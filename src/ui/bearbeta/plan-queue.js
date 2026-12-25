@@ -31,7 +31,7 @@
         const my = ++turn; s.reading = true; draw(); const all = (await datasets.list()).filter((d) => d.kind === 'plan' && d.plan && d.plan.slag === 'detaljplan' && String(d.plan.status) === 'laga kraft'); const plans = []; const others = []; let drawnAt = performance.now();
         for (const d of all) { try {
           // A plan opened only to be read is let go of again: each open one has an engine and a worker of its own (P-1291).
-          const was = datasets.isOpen(d.id); const p = await progress.read(d.id); if (!was && store.get().selectedId !== d.id && !datasets.holds(d.id)) datasets.close(d.id); if (my !== turn || gone) return;
+          const was = datasets.isOpen(d.id); const p = await progress.read(d.id); if (!was && store.get().selectedId !== d.id && !datasets.holds(d.id) && !datasets.changing(d.id)) datasets.close(d.id); if (my !== turn || gone) return;
           if (progress.isOld(d)) { plans.push(p); s.plans = plans.slice(); if (plans.length === 1 || performance.now() - drawnAt > 300) { draw(); drawnAt = performance.now(); } } else others.push(p); } catch (err) { D.log('plan-queue', err); } }
         s.plans = plans; const near = await progress.neighbours(plans.concat(others)); if (my !== turn || gone) return;
         const mine = new Set(plans.map((p) => p.id)); s.near = near.filter((x) => mine.has(x.a.id) || mine.has(x.b.id)); s.reading = false; for (const id of Array.from(s.chosen)) if (!mine.has(id)) s.chosen.delete(id); draw();

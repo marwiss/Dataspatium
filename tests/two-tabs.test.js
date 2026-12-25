@@ -8,15 +8,16 @@
   const datasets = D.require('data/datasets');
   const idb = D.require('platform/storage/idb');
   const sqlite = D.require('engines/sqlite');
+  const sync = D.require('platform/sync'); const recipes = D.require('data/recipes'); const comments = D.require('data/comments');
   const { t } = D.require('ui/i18n');
   const created = [];
   const until = async (/** @type {() => any} */ fn, what = '') => { for (let n = 0; n < 200; n++) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); } throw new Error('timeout: ' + what); };
   const make = async (/** @type {string} */ name) => { const meta = await datasets.create({ name, columns: [{ name: 'a', type: 'text', label: 'a' }], rows: [['först']] }); created.push(meta.id); await datasets.flushSaves(); return meta.id; };
   /** Another tab, as its own handle at the stored file: it writes the file and the record, and says nothing to anybody. */
-  async function otherTab(/** @type {string} */ id, /** @type {string} */ value, /** @type {Record<string, any>} */ more = {}) {
+  async function otherTab(/** @type {string} */ id, /** @type {string} */ value, /** @type {Record<string, any>} */ more = {}, statement = '') {
     const engine = new sqlite.SqliteEngine(); await engine.start(); await engine.open(/** @type {any} */ (await idb.loadBlob('ds:' + id)));
     try {
-      await engine.run('update data set a = ?', [value]);
+      if (statement) await engine.run(statement); else await engine.run('update data set a = ?', [value]);
       await idb.saveBlob('ds:' + id, await engine.export());
       await idb.putDataset(Object.assign({}, await idb.getDataset(id), { updatedAt: new Date(Date.now() + 50).toISOString(), rev: idb.stamp() }, more));
     } finally { engine.terminate(); }
@@ -51,6 +52,98 @@
     assert.ok(!datasets.hasPendingSaves(id), 'nothing waits when it is chosen');
     return 'ok';
   }, 30000);
+
+  /** The other tab has saved, and its word reaches this one in this very moment. */
+  const heardOf = async (/** @type {string} */ id, /** @type {string} */ statement, value = '') => {
+    await otherTab(id, value, {}, statement); const { updatedAt } = await idb.getDataset(id);
+    window.dispatchEvent(new StorageEvent('storage', { key: sync.NAME, newValue: JSON.stringify({ tab: 'another', kind: 'datasets', action: 'saved', payload: { id, name: '', updatedAt } }) }));
+  };
+  const heard = (/** @type {string} */ id, /** @type {string} */ value) => heardOf(id, '', value);
+  /** Does `then` once, when the open dataset has done the first statement with the word in it. */
+  const after = async (/** @type {string} */ id, /** @type {string} */ word, /** @type {() => Promise<any>} */ then) => {
+    const { engine } = await datasets.ensureOpen(id); const run = engine.run; let done = false;
+    engine.run = async function (/** @type {string} */ sql, /** @type {any[]} */ ...rest) { const got = await run.call(this, sql, ...rest); if (!done && sql.includes(word)) { done = true; await then(); } return got; };
+    return () => { delete engine.run; if (!done) throw new Error('never run: ' + word); };
+  };
+  const cell = (/** @type {string} */ id, value = 'min') => recipes.apply(id, 'edit_cell', { rowid: 1, column: 'a', value });
+
+  test('two tabs: a change on its way when the other tab saves is not lost: a cell, a long step, a comment, a statement and one that is saved at the end', async (assert) => {
+    /** @type {Record<string, [string, (id: string) => Promise<any>, (id: string) => Promise<any>]>} */
+    const ways = {
+      cell: ['release dm_op', cell, here],
+      'long step': ['savepoint dm_op', cell, here],
+      comment: ['insert into _comments', (id) => comments.add(id, { text: 'min', author: 'A' }), async (id) => (await comments.list(id)).map((/** @type {any} */ c) => c.text).join()],
+      statement: ['update data', async (id) => { await change(id, 'min'); datasets.scheduleSave(id, 0); }, here],
+      'saved at the end': ['update data', async (id) => { await change(id, 'min'); await datasets.save(id); }, here],
+    };
+    const got = [];
+    for (const [name, [word, act, read]] of Object.entries(ways)) {
+      const id = await make('På väg: ' + name); const met = await after(id, word, async () => { await heard(id, 'andras'); if (name === 'long step') await new Promise((r) => setTimeout(r, 3500)); });
+      let said = ''; try { await act(id); } catch (_err) { said = 'refused'; } met();
+      await datasets.flushSaves(); got.push([name, said, datasets.inClash(id), await read(id), await stored(id)]);
+      if (datasets.inClash(id)) await datasets.resolveClash(id, 'theirs');
+    }
+    assert.deepEqual(got, Object.keys(ways).map((name) => [name, '', true, 'min', 'andras']));
+    return 'ok';
+  }, 60000);
+
+  test('two tabs: a change that nobody asks to have saved is asked about too, and goes along when the dataset is put in the trash', async (assert) => {
+    const id = await make('Ingen sparar'); await change(id, 'min'); await heard(id, 'andras');
+    await until(() => datasets.inClash(id), 'the question'); assert.deepEqual([await here(id), await stored(id)], ['min', 'andras']); await datasets.resolveClash(id, 'theirs');
+    await change(id, 'med'); await datasets.trash([id]); assert.equal(await stored(id), 'med'); await datasets.restore([id]);
+    await datasets.borrow(id, async () => {}); datasets.close(id); await datasets.borrow(id, () => change(id, 'lånad')); assert.equal(await here(id), 'lånad', 'not closed with it'); await datasets.save(id);
+    return 'ok';
+  }, 60000);
+
+  test('two tabs: nothing left to save holds nothing: the other tab\'s is read when a change failed, was taken back or met no row, and after what is no change', async (assert) => {
+    const id = await make('Inget kvar'); const e = async () => (await datasets.ensureOpen(id)).engine; const bad = (/** @type {Promise<any>} */ p) => p.then(() => { throw new Error('it went through'); }, () => {});
+    /** @type {Record<string, () => Promise<any>>} */
+    const ways = {
+      read: async () => { await here(id); await datasets.columnStats(id, 'a'); await comments.list(id); },
+      index: async () => (await e()).run('create index if not exists i_a on data(a)'),
+      'for the moment': async () => { await (await e()).run('create temp table t_a (x)'); },
+      'no row': async () => (await e()).run('update data set a = ? where a = ?', ['x', 'finns inte']),
+      failed: async () => bad((await e()).run('update data set b = 1')),
+      'failed rows': async () => bad((await e()).insertRows('data', ['b'], [[1]])),
+      'taken back': async () => { const x = await e(); await x.run('savepoint p'); await x.run("update data set a = 'halv'"); await x.run('rollback to p'); await x.run('release p'); },
+      'failed step': async () => bad(recipes.apply(id, 'sql', { statement: 'update data set finns_inte = 1' })),
+      aid: async () => { await datasets.updateMeta(id, { savedViews: [] }, { quiet: true }); },
+      saved: async () => { await change(id, 'sparad'); await datasets.save(id); },
+    };
+    for (const [name, act] of Object.entries(ways)) {
+      await act(); assert.equal(datasets.changing(id), false, name); await heard(id, name);
+      assert.deepEqual([await here(id), datasets.inClash(id), datasets.hasPendingSaves(id)], [name, false, false], name);
+    }
+    // A step that is taken back after the word came: then it is read.
+    const x = await e(); await x.run('savepoint p'); await x.run("update data set a = 'halv'"); await heard(id, 'sist'); assert.equal(await here(id), 'halv', 'not taken away in the middle');
+    await x.run('rollback to p'); await x.run('release p'); await until(async () => (await here(id)) === 'sist', 'the other tab\'s'); assert.ok(!datasets.inClash(id), 'without a question');
+    // The same with a step of the app that writes and then fails: the word came in between.
+    const met = await after(id, 'savepoint dm_op', () => heard(id, 'efter steget')); await bad(recipes.apply(id, 'sql', { statement: "update data set a = 'halv'; update data set finns_inte = 1" })); met();
+    await until(async () => (await here(id)) === 'efter steget', 'the other tab\'s after the step'); assert.deepEqual([datasets.changing(id), datasets.inClash(id), datasets.hasPendingSaves(id)], [false, false, false]);
+    return 'ok';
+  }, 60000);
+
+  test('two tabs: a table, a model and a graph that are only read and asked are never held, and what the other tab saves is read', async (assert) => {
+    const table = await make('Bara läst'); const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;'; document.body.appendChild(root);
+    const model = (await D.require('io/import').run(new File([D.require('tests/fixtures/ifc').ifcText({ walls: 2, name: 'last.ifc' })], 'last.ifc'), { format: 'model' }, null, 'Bara läst modell')).id; created.push(model);
+    const graph = D.require('data/graph'); const net = (await graph.createGraphDataset({ name: 'Bara läst graf', graph: { directed: true, nodes: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], edges: [{ source: 'a', target: 'b', type: 'TILL' }] }, source: { kind: 'test' } })).id; created.push(net);
+    await datasets.flushSaves(); const all = [table, model, net]; for (const id of all) datasets.close(id);
+    const held = new Set(); const look = setInterval(() => { for (const id of all) if (datasets.changing(id)) held.add(id); }, 5);
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root); await shell.reloadDatasets();
+      for (const id of all) for (const mode of ['hantera', 'soka', 'bearbeta', 'kontrollera', 'analysera', 'visualisera']) { shell.store.set({ selectedId: id }); await shell.setMode(mode); await new Promise((r) => setTimeout(r, 400)); }
+      await shell.setMode('hantera');
+      for (const id of all) { await datasets.query(id, { limit: 5 }); await comments.list(id); await D.require('data/query').select(id, 'select count(*) from data'); const column = id === table ? 'a' : 'namn'; await D.require('data/rules').run(id, [{ id: 'r1', type: 'notnull', column }, { id: 'r2', type: 'reference', column, dataset: table, refColumn: 'a' }]); await datasets.exportBytes(id); }
+      await graph.whole(net); await D.require('data/model').original(model);
+      await datasets.flushSaves(); assert.deepEqual([Array.from(held, (id) => all.indexOf(id)), all.map((id) => datasets.isOpen(id)), all.map((id) => datasets.changing(id))], [[], [true, true, true], [false, false, false]], 'never held');
+      const rows = await Promise.all(all.map((id) => datasets.count(id)));
+      for (const id of all) await heardOf(id, 'delete from data where rowid = (select max(rowid) from data)');
+      for (const [i, id] of all.entries()) await until(async () => (await datasets.count(id)) === rows[i] - 1, 'read again: ' + i);
+      assert.deepEqual(all.map((id) => datasets.inClash(id)), [false, false, false]);
+    } finally { clearInterval(look); root.remove(); for (const x of Array.from(document.querySelectorAll('.dm-toast'))) x.remove(); }
+    return 'ok';
+  }, 120000);
 
   test('two tabs: keep mine writes it over the other\'s, with the versions of both, and a third save asks again', async (assert) => {
     const id = await clash('Behåll min');
