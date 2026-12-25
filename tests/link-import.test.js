@@ -14,10 +14,11 @@
   /** @returns {Promise<any>} */ const links = () => D.ensure(['import'], () => D.require('io/link-import'));
   const failure = async (/** @type {() => any} */ fn) => { try { await fn(); return ''; } catch (err) { return /** @type {any} */ (err).message; } };
   /** Run with the real consent: `answer` is the asker's, and the questions are kept in `asked`. */
-  async function asking(/** @type {any} */ answer, /** @type {(asked: any[]) => Promise<any>} */ fn) {
+  async function asking(/** @type {any} */ answer, /** @type {(asked: any[], listen: () => void) => Promise<any>} */ fn) {
     const had = localStorage.getItem('dataspatium.consent'); const state = had === 'granted' ? null : await consent.state('url'); const asked = /** @type {any[]} */ ([]);
     localStorage.removeItem('dataspatium.consent');
-    try { await consent.set('url', null); consent.setAsker(async (/** @type {string} */ purpose, /** @type {any} */ info) => { asked.push([purpose, info.host, !!info.perHost]); return answer; }); return await fn(asked); } finally {
+    const listen = () => consent.setAsker(async (/** @type {string} */ purpose, /** @type {any} */ info) => { asked.push([purpose, info.host, !!info.perHost]); return answer; });
+    try { await consent.set('url', null); listen(); return await fn(asked, listen); } finally {
       consent.setAsker(null); await consent.setHost('url', HOST, null); await consent.set('url', state); if (had !== null) localStorage.setItem('dataspatium.consent', had);
     }
   }
@@ -74,8 +75,8 @@
     const real = globalThis.fetch; const calls = /** @type {string[]} */ ([]); const text = await fixtures.ifcFile().text();
     globalThis.fetch = /** @type {any} */ (function (/** @type {any} */ input, /** @type {any} */ init) { const url = String((input && input.url) || input); if (!url.startsWith('https://' + HOST)) return real.call(globalThis, input, init); calls.push(init.method); return Promise.resolve(new Response(text, { headers: { 'content-type': 'application/octet-stream' } })); });
     try {
-      await asking({ allow: true, remember: false }, async (asked) => {
-        history.replaceState(null, '', location.pathname + location.search + '#/inhamta?hamta=' + encodeURIComponent(FILE)); const shell = await D.require('app').start(root); const card = await waitFor(() => root.querySelector('[data-link-card]'), 20000, 'the card');
+      await asking({ allow: true, remember: false }, async (asked, listen) => {
+        history.replaceState(null, '', location.pathname + location.search + '#/inhamta?hamta=' + encodeURIComponent(FILE)); const shell = await D.require('app').start(root); const card = await waitFor(() => root.querySelector('[data-link-card]'), 20000, 'the card'); listen(); // the shell has set its own dialog as the asker
         const fact = (/** @type {string} */ id) => card.querySelector(`[data-link-fact="${id}"]`).textContent;
         assert.deepEqual([fact('host'), fact('name'), fact('address'), fact('size'), fact('license')], [HOST, 'Hus A.ifc', FILE, t('link.size.unasked'), t('link.license.unasked')]);
         await wait(300); assert.deepEqual([calls.length, asked.filter((a) => a[1] === HOST).length], [0, 0], 'nothing fetched and nothing asked by itself'); assert.equal(location.hash, '#/inhamta', 'the address is out of the bar');
