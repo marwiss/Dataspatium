@@ -749,16 +749,17 @@
       ctx.font = font(SIZE.small);
       tagged(ctx, 'P', () => wrap(text, SIZE.small, room).forEach((l, i) => ctx.fillText(l, x + side + 3, y + 3 + i * SIZE.small * PT * 1.35)));
     }
-    /** A scale bar in metres, black and white, about `mm` (50) mm long (HMK: a scale bar in metres first). */
+    /** A scale bar's length in metres, about `mm` on the paper, and its parts, which stand at numbers of as few digits as can be: 2,5 in five, 2 in four. */
+    function barOf(scale, mm = 50) { const total = nice((mm * scale) / 1000); return { total, parts: /^[0.]*2[0.]*$/.test(String(total)) ? 4 : 5 }; }
+    /** A scale bar in metres, black and white, about `mm` (50) mm long (HMK: a scale bar in metres first), with its decimals when a part is less than a metre. */
     function scaleBar(ctx, x, y, scale, mm = 50) {
-      const total = nice((mm * scale) / 1000);
-      const parts = total % 5 === 0 || String(total).startsWith('5') ? 5 : 4;
+      const { total, parts } = barOf(scale, mm);
       const len = (total * 1000) / scale; const seg = len / parts; const hh = 1.6;
       ctx.lineWidth = LINE_THIN; ctx.strokeStyle = '#000000'; ctx.setLineDash([]);
       for (let i = 0; i < parts; i++) { ctx.fillStyle = i % 2 ? '#ffffff' : '#000000'; ctx.fillRect(x + i * seg, y, seg, hh); }
       ctx.strokeRect(x, y, len, hh);
       ctx.fillStyle = '#000000'; ctx.font = font(SIZE.small); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      for (let i = 0; i <= parts; i++) ctx.fillText(grouped((total / parts) * i).replace(/\.\d+$/, ''), x + i * seg, y + hh + 0.8);
+      for (let i = 0; i <= parts; i++) ctx.fillText(total >= 100 ? grouped((total / parts) * i) : i18n.formatNumber((total / parts) * i, { maximumFractionDigits: 3 }), x + i * seg, y + hh + 0.8);
       ctx.textAlign = 'left'; ctx.fillText('m', x + len + 2.5, y - 0.2);
       ctx.textBaseline = 'alphabetic';
     }
@@ -919,6 +920,6 @@
       const entryOf = (r) => (r && r.katalogreferens && cat ? cat.byId.get(String(r.katalogreferens).toLowerCase()) || null : null);
       return { rows: rows.map((r, i) => Object.assign({ _i: i }, r)), info, crs: info.crs, entryOf, title: info.namn || meta.name, digitised: D.require('data/plan-exchange').isDigitised(meta) };
     }
-    return { build, buildAsync, geometryOf, picture, frameOf: (name) => roomOf(PAPERS[name]), inputOf, toPdf, toSvg, ofDataset, ROOM, PAPERS, SCALES, CHOICES, PT, TEXT_ON, scaleFor, textSize, viewExtent };
+    return { build, buildAsync, barOf, geometryOf, picture, frameOf: (name) => roomOf(PAPERS[name]), inputOf, toPdf, toSvg, ofDataset, ROOM, PAPERS, SCALES, CHOICES, PT, TEXT_ON, scaleFor, textSize, viewExtent };
   });
 })();

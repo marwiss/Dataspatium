@@ -2221,7 +2221,7 @@ Argument:
 - `settings` (text): inställningarna som ett JSON-objekt {namn: värde}, så som list_sheet_settings har dem; i update_sheet tar null bort en.
 - `before` (heltal, får utelämnas): numret på bladet det läggs före; null för sist.
 
-Svar: `sheet`, `title`, `settings`, `sheets`.
+Svar: `sheet`, `title`, `settings`, `sheets`, `note`.
 
 Exempel:
 
@@ -2256,7 +2256,7 @@ Argument:
 - `start` (heltal, får utelämnas): numret {n} har på det första bladet; null för dess plats bland bladen.
 - `before` (heltal, får utelämnas): numret på bladet de läggs före; null för sist.
 
-Svar: `sheets`, `views`, `rooms`, `list`, `left_out`.
+Svar: `sheets`, `views`, `rooms`, `list`, `left_out`, `note`.
 
 Exempel:
 
@@ -2291,7 +2291,7 @@ Argument:
 - `start` (heltal, får utelämnas): numret {n} har på det första bladet; null för dess plats bland bladen.
 - `before` (heltal, får utelämnas): numret på bladet de läggs före; null för sist.
 
-Svar: `sheets`, `views`, `rooms`, `list`, `left_out`, `total`.
+Svar: `sheets`, `views`, `rooms`, `list`, `left_out`, `total`, `note`.
 
 Exempel:
 
@@ -2319,7 +2319,7 @@ Argument:
 - `sheet` (heltal): bladets nummer, ur list_sheets.
 - `settings` (text): inställningarna som ett JSON-objekt {namn: värde}, så som list_sheet_settings har dem; i update_sheet tar null bort en.
 
-Svar: `sheet`, `title`, `settings`, `before`.
+Svar: `sheet`, `title`, `settings`, `before`, `note`.
 
 Exempel:
 
