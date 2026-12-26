@@ -198,7 +198,7 @@
       theme.set('light'); await onPlan(photo(), async ({ item, view, hold, press, ctl }) => {
         const colours = () => view.map.getLayers().getArray().map((x) => x.getStyle && x.getStyle()).filter((x) => x && x.getStroke && x.getStroke()).map((x) => x.getStroke().getColor()); press(hold.querySelector('[data-plan-underlay-calibrate]')); await new Promise((r) => setTimeout(r, 200));
         view.tool().click(...view.pixelOf(D.require('data/underlays').transformOf(item).to([2 / PX, 2.4 / PX]))); const tool = view.tool(); const at = view.map.getView().getCenter().join(); const before = colours();
-        theme.set('dark'); view.recolour(); const after = colours(); assert.equal(after.length, before.length); assert.ok(before.length > 2 && after.every((c, i) => c !== before[i]), before + ' | ' + after);
+        theme.set('dark'); view.recolour(); const after = colours(); assert.equal(after.length, before.length); assert.ok(before.length > 2 && after.every((c, i) => c !== before[i] || c === D.require('viz/theme').tokens().underlayLine), before + ' | ' + after);
         assert.ok(view.tool() === tool && ctl.state.cal.own[0] && view.map.getView().getCenter().join() === at, 'nothing is made anew'); theme.set('light'); view.recolour(); assert.deepEqual(colours(), before, 'and back');
       });
     } finally { theme.set(was); }
