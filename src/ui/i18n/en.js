@@ -18708,6 +18708,8 @@
     'shell.loading.eta': 'about {time} left',
     'shell.loading.abort': 'Cancel the download',
     'shell.mode.failed': 'The mode {mode} could not be loaded',
+    'shell.view.failed': '{name} could not be shown',
+    'shell.view.retry.tip': 'Reads the dataset once more',
     'shell.mode.retry': 'Try again',
     'shell.mode.retry.hint': 'Loads the files of the mode once more',
     'shell.part.failed': 'A part of the app could not be loaded ({file}). Try again, or reload the page.',

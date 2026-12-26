@@ -18730,6 +18730,8 @@
     'shell.loading.eta': 'cirka {time} kvar',
     'shell.loading.abort': 'Avbryt hämtningen',
     'shell.mode.failed': 'Läget {mode} kunde inte laddas',
+    'shell.view.failed': '{name} kunde inte visas',
+    'shell.view.retry.tip': 'Läser datamängden en gång till',
     'shell.mode.retry': 'Försök igen',
     'shell.mode.retry.hint': 'Laddar lägets filer en gång till',
     'shell.part.failed': 'En del av appen kunde inte laddas ({file}). Försök igen, eller ladda om sidan.',

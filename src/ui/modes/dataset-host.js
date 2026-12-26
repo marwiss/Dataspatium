@@ -239,14 +239,19 @@
           // The table in a window of its own follows to the next dataset, as far as that has a view to stand beside.
           if (loose && loose.window) table = null; else closeLoose();
           // The page of the dataset before stands until the next view has made its own, and works on nothing meanwhile (P-2028).
-          if (shell.holdView) shell.holdView();
+          if (shell.holdView) shell.holdView(mode.id);
           rowsSection = null;
           search = ''; selectedColumn = null; statsOf = null; activeList = null; tableFile = null; listWhere = null; usingSelection = false; currentId = ds.id; lastUpdated = ds.updatedAt;
           // What could be undone before the page was read in again is known when the view draws its buttons.
-          Promise.all([defaultView(ds), recipes.recall(ds.id)]).then(([id]) => { if (currentId !== ds.id || !slots) return; viewId = id || (mode.draw ? 'map' : null); showTable = !viewId; renderMain(ds); if (loose) fillLoose(ds); });
+          Promise.all([defaultView(ds), recipes.recall(ds.id)]).then(([id]) => { if (currentId !== ds.id || !slots) return; viewId = id || (mode.draw ? 'map' : null); showTable = !viewId; renderMain(ds); if (loose) fillLoose(ds); }).catch((err) => { if (currentId === ds.id && slots) shell.viewFailed(err, ds.name, () => drawAnew(ds)); });
         } else if (showTable) { if (table) { refresh(ds); updateUndo(); } }
         else if (ds.updatedAt !== lastUpdated) { lastUpdated = ds.updatedAt; renderMain(ds); if (loose && table) refresh(ds); }
       }
+
+      /** The page of a dataset once more, after one that did not come. @param {any} ds */
+      function drawAnew(ds) { if (!slots || currentId !== ds.id) return; if (kindView) { kindView.destroy(); kindView = null; kindViewFor = null; } currentId = null; render(); }
+      /** The page held is never left standing when the one it waits for does not come (ui/shell awaitView). @param {Promise<any>} coming @param {any} ds */
+      const awaited = (coming, ds) => { if (shell.awaitView) void shell.awaitView(coming, ds.name, () => drawAnew(ds)); };
 
       /** The table, or the document, gallery or map view; a map view the tier now hides gives way to the kind's own view or the table. */
       function renderMain(ds) {
@@ -254,7 +259,7 @@
         const mod = viewId ? KIND_VIEWS[viewId] : null;
         if (showTable || !mod) { closeLoose(); overlays.detach(); renderList(); drawTable(ds); renderInspector(ds); return; }
         if (!loose) table = null;
-        if (kindView && kindViewFor !== viewId) { kindView.destroy(); kindView = null; if (shell.holdView) shell.holdView(); }
+        if (kindView && kindViewFor !== viewId) { kindView.destroy(); kindView = null; if (shell.holdView) shell.holdView(mode.id); }
         if (!kindView) {
           const was = kept.take(viewId, ds);
           // Left in a part that Rita has not got (STEP-kod, Graf): 3D there.
@@ -287,7 +292,8 @@
           // A view without a section of its own in the object panel takes away the last view's; the others draw theirs (onLeft).
           if (!kindView.leftPanel) renderList();
         }
-        drawnFor = ds.id; kindView.render(ds, viewSlots()).catch((err) => D.require('ui/overlays').failed(shell, err));
+        drawnFor = ds.id; const coming = kindView.render(ds, viewSlots()); awaited(coming, ds);
+        coming.catch((err) => D.require('ui/overlays').failed(shell, err));
       }
 
       /** Where a view's inspector and its work area go while Tabell shows. */
@@ -355,7 +361,8 @@
        * loads; only other errors are reported, so that no rejection is left unhandled.
        */
       function drawTable(ds) {
-        renderTable(ds).catch(async (err) => {
+        const coming = renderTable(ds); awaited(coming, ds);
+        coming.catch(async (err) => {
           if (ds && (await services.datasets.get(ds.id).catch(() => null))) D.require('ui/overlays').failed(shell, err);
           else D.log('bearbeta', 'the dataset went away while its table loaded', err);
         });
