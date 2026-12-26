@@ -1290,6 +1290,71 @@ await dm_run("update_schedule_rules", dataset="Huset", schedule=None, rules=[{"t
 dm_run("update_schedule_rules", dataset = "Huset", schedule = NULL, rules = list(list(task = "Resa stomme", storey = "Plan 1", ifc_class = "IfcWall"), list(by = "tag")))
 ```
 
+### create_setting_out_points
+
+Makes a list of setting-out points of a model.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `ifc_class` (text, may be left out): the elements whose corners are wanted, by their IFC class, such as IfcFooting, IfcColumn or IfcWall.
+- `elements` (list, may be left out): these elements instead, by their GlobalIds.
+- `grid` (yes or no, may be left out): the crossings of the grid's axes too; null for yes when the model has a grid.
+- `storey` (text, may be left out): only this storey, by its name.
+- `prefix` (text, may be left out): a text before every number, such as P.
+- `name` (text, may be left out): the new dataset's name, or null for the app's own.
+
+Answer: `id`, `name`, `points`, `without`, `crs`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_setting_out_points --args '{"dataset": "Huset", "ifc_class": "IfcFooting", "elements": null, "grid": true, "storey": null, "prefix": "P", "name": null}'
+```
+
+```python
+await dm_run("create_setting_out_points", dataset="Huset", ifc_class="IfcFooting", elements=None, grid=True, storey=None, prefix="P", name=None)
+```
+
+```r
+dm_run("create_setting_out_points", dataset = "Huset", ifc_class = "IfcFooting", elements = NULL, grid = TRUE, storey = NULL, prefix = "P", name = NULL)
+```
+
+### compare_setting_out
+
+Holds points measured in against the model's setting-out points.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `ifc_class` (text, may be left out): the elements whose corners are wanted, by their IFC class, such as IfcFooting, IfcColumn or IfcWall.
+- `elements` (list, may be left out): these elements instead, by their GlobalIds.
+- `grid` (yes or no, may be left out): the crossings of the grid's axes too; null for yes when the model has a grid.
+- `storey` (text, may be left out): only this storey, by its name.
+- `prefix` (text, may be left out): a text before every number, such as P.
+- `measured` (text): the table of points measured in: dataset id or exact name.
+- `tolerance_mm` (number): the tolerance in plan and in height, in millimetres: the project's own, asked of the person.
+
+Answer: `dataset`, `measured`, `tolerance_mm`, `compared`, `not_measured`, `unknown`, `x_is_north`, `outside`, `points`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run compare_setting_out --args '{"dataset": "Huset", "ifc_class": "IfcFooting", "elements": null, "grid": true, "storey": null, "prefix": "P", "measured": "Inmätning", "tolerance_mm": 10}'
+```
+
+```python
+await dm_run("compare_setting_out", dataset="Huset", ifc_class="IfcFooting", elements=None, grid=True, storey=None, prefix="P", measured="Inmätning", tolerance_mm=10)
+```
+
+```r
+dm_run("compare_setting_out", dataset = "Huset", ifc_class = "IfcFooting", elements = NULL, grid = TRUE, storey = NULL, prefix = "P", measured = "Inmätning", tolerance_mm = 10)
+```
+
 ### list_quantities
 
 Lists a model's quantities, by type, storey or material.

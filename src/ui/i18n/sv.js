@@ -13245,6 +13245,8 @@
     'commands.schedule.none': '{name} har ingen tidplan.',
     'commands.schedule.which': 'Modellen har flera tidplaner. Ange schedule: {list}.',
     'commands.schedule.rule': 'Regel {n}: {why}',
+    'commands.do.create_setting_out_points': 'Gör utsättningspunkter ur {name}',
+    'commands.do.compare_setting_out': 'Jämför inmätta punkter med {name}',
     'commands.do.check_ids': 'Pröva modellen mot en IDS',
     'commands.do.check_schema': 'Pröva modellen mot IFC-schemat',
     'commands.do.find_clashes': 'Sök krockar',

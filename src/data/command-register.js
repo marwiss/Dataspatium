@@ -512,6 +512,30 @@
       "example": {"dataset": "Huset", "schedule": null, "rules": [{"task": "Resa stomme", "storey": "Plan 1", "ifc_class": "IfcWall"}, {"by": "tag"}]}
     },
     {
+      "name": "create_setting_out_points",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.4.0",
+      "writes": true,
+      "summary": {"sv": "Gör en lista med utsättningspunkter ur en modell.", "en": "Makes a list of setting-out points of a model."},
+      "description": "Makes a dataset of numbered points to set a building out by: the corners in plan of a class of elements or of those named, and the crossings of the grid's axes, with northing, easting and height when the model has a place on the map (crs), else in the model's own coordinates (crs null). A round element gives its centre, and points within a millimetre of each other on a storey are one. The height is the storey's, not the element's own. without counts the elements that have no shape in plan. export_dataset gives it as CSV or DXF.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}, "ifc_class": {"type": ["string", "null"], "description": "the elements whose corners are wanted, by their IFC class, such as IfcFooting, IfcColumn or IfcWall"}, "elements": {"type": ["array", "null"], "items": {"type": "string"}, "description": "these elements instead, by their GlobalIds"}, "grid": {"type": ["boolean", "null"], "description": "the crossings of the grid's axes too; null for yes when the model has a grid"}, "storey": {"type": ["string", "null"], "description": "only this storey, by its name"}, "prefix": {"type": ["string", "null"], "maxLength": 20, "description": "a text before every number, such as P"}, "name": {"type": ["string", "null"], "maxLength": 200, "description": "the new dataset's name, or null for the app's own"}}, "required": ["dataset", "ifc_class", "elements", "grid", "storey", "prefix", "name"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "points": {"type": "integer"}, "without": {"type": "integer"}, "crs": {"type": ["string", "null"]}}, "required": ["id", "name", "points", "without", "crs"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "ifc_class": "IfcFooting", "elements": null, "grid": true, "storey": null, "prefix": "P", "name": null}
+    },
+    {
+      "name": "compare_setting_out",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.4.0",
+      "writes": false,
+      "summary": {"sv": "Jämför inmätta punkter med modellens utsättningspunkter.", "en": "Holds points measured in against the model's setting-out points."},
+      "description": "Holds a table of points measured on the site (a column with the number and two or three with the coordinates) against the model's setting-out points of the same numbers, so the other arguments must be those the points were made with. Answers how many were compared, how many are not measured or unknown, and those outside the tolerance with how far off they are to the east, to the north and in height. x_is_north says that the list's x was read as north, since the points fit best so. Nothing is kept. A round element gives its centre, and points within a millimetre of each other on a storey are one. The height is the storey's, not the element's own.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}, "ifc_class": {"type": ["string", "null"], "description": "the elements whose corners are wanted, by their IFC class, such as IfcFooting, IfcColumn or IfcWall"}, "elements": {"type": ["array", "null"], "items": {"type": "string"}, "description": "these elements instead, by their GlobalIds"}, "grid": {"type": ["boolean", "null"], "description": "the crossings of the grid's axes too; null for yes when the model has a grid"}, "storey": {"type": ["string", "null"], "description": "only this storey, by its name"}, "prefix": {"type": ["string", "null"], "maxLength": 20, "description": "a text before every number, such as P"}, "measured": {"type": "string", "description": "the table of points measured in: dataset id or exact name"}, "tolerance_mm": {"type": "number", "minimum": 1, "maximum": 1000, "description": "the tolerance in plan and in height, in millimetres: the project's own, asked of the person"}}, "required": ["dataset", "ifc_class", "elements", "grid", "storey", "prefix", "measured", "tolerance_mm"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"dataset": {"type": "string"}, "measured": {"type": "string"}, "tolerance_mm": {"type": "number"}, "compared": {"type": "integer"}, "not_measured": {"type": "integer"}, "unknown": {"type": "integer"}, "x_is_north": {"type": "boolean"}, "outside": {"type": "integer"}, "points": {"type": "array", "items": {"type": "object", "properties": {"number": {"type": "string"}, "name": {"type": ["string", "null"]}, "storey": {"type": ["string", "null"]}, "off_mm": {"type": "array", "items": {"type": ["number", "null"]}, "description": "to the east, to the north and up"}, "off_plan_mm": {"type": "number"}}, "required": ["number", "name", "storey", "off_mm", "off_plan_mm"], "additionalProperties": false}}, "truncated": {"type": "boolean"}}, "required": ["dataset", "measured", "tolerance_mm", "compared", "not_measured", "unknown", "x_is_north", "outside", "points", "truncated"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "ifc_class": "IfcFooting", "elements": null, "grid": true, "storey": null, "prefix": "P", "measured": "Inmätning", "tolerance_mm": 10}
+    },
+    {
       "name": "list_quantities",
       "group": "model",
       "tier": "bim-gis",

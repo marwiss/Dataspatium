@@ -13223,6 +13223,8 @@
     'commands.schedule.none': '{name} has no schedule.',
     'commands.schedule.which': 'The model has several schedules. Give schedule: {list}.',
     'commands.schedule.rule': 'Rule {n}: {why}',
+    'commands.do.create_setting_out_points': 'Make setting-out points of {name}',
+    'commands.do.compare_setting_out': 'Hold points measured in against {name}',
     'commands.do.check_ids': 'Try the model against an IDS',
     'commands.do.check_schema': 'Try the model against the IFC schema',
     'commands.do.find_clashes': 'Find clashes',

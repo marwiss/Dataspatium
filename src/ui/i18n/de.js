@@ -13069,6 +13069,8 @@
     'commands.schedule.none': '{name} hat keinen Terminplan.',
     'commands.schedule.which': 'Das Modell hat mehrere Terminpläne. Gib schedule an: {list}.',
     'commands.schedule.rule': 'Regel {n}: {why}',
+    'commands.do.create_setting_out_points': 'Absteckpunkte aus {name} erstellen',
+    'commands.do.compare_setting_out': 'Eingemessene Punkte mit {name} vergleichen',
     'commands.do.check_ids': 'Das Modell gegen eine IDS prüfen',
     'commands.do.check_schema': 'Das Modell gegen das IFC-Schema prüfen',
     'commands.do.find_clashes': 'Kollisionen suchen',

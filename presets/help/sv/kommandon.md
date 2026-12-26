@@ -1290,6 +1290,71 @@ await dm_run("update_schedule_rules", dataset="Huset", schedule=None, rules=[{"t
 dm_run("update_schedule_rules", dataset = "Huset", schedule = NULL, rules = list(list(task = "Resa stomme", storey = "Plan 1", ifc_class = "IfcWall"), list(by = "tag")))
 ```
 
+### create_setting_out_points
+
+Gör en lista med utsättningspunkter ur en modell.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `ifc_class` (text, får utelämnas): elementen vars hörn som ska med, efter IFC-klass, till exempel IfcFooting, IfcColumn eller IfcWall.
+- `elements` (lista, får utelämnas): de här elementen i stället, med sina GlobalId.
+- `grid` (ja eller nej, får utelämnas): även modulnätets korsningar; null för ja när modellen har ett modulnät.
+- `storey` (text, får utelämnas): bara den här våningen, med sitt namn.
+- `prefix` (text, får utelämnas): en text före varje nummer, till exempel P.
+- `name` (text, får utelämnas): den nya datamängdens namn, eller null för appens eget.
+
+Svar: `id`, `name`, `points`, `without`, `crs`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_setting_out_points --args '{"dataset": "Huset", "ifc_class": "IfcFooting", "elements": null, "grid": true, "storey": null, "prefix": "P", "name": null}'
+```
+
+```python
+await dm_run("create_setting_out_points", dataset="Huset", ifc_class="IfcFooting", elements=None, grid=True, storey=None, prefix="P", name=None)
+```
+
+```r
+dm_run("create_setting_out_points", dataset = "Huset", ifc_class = "IfcFooting", elements = NULL, grid = TRUE, storey = NULL, prefix = "P", name = NULL)
+```
+
+### compare_setting_out
+
+Jämför inmätta punkter med modellens utsättningspunkter.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `ifc_class` (text, får utelämnas): elementen vars hörn som ska med, efter IFC-klass, till exempel IfcFooting, IfcColumn eller IfcWall.
+- `elements` (lista, får utelämnas): de här elementen i stället, med sina GlobalId.
+- `grid` (ja eller nej, får utelämnas): även modulnätets korsningar; null för ja när modellen har ett modulnät.
+- `storey` (text, får utelämnas): bara den här våningen, med sitt namn.
+- `prefix` (text, får utelämnas): en text före varje nummer, till exempel P.
+- `measured` (text): tabellen med inmätta punkter: datamängdens id eller exakta namn.
+- `tolerance_mm` (tal): toleransen i plan och i höjd, i millimeter: projektets egen, som personen anger.
+
+Svar: `dataset`, `measured`, `tolerance_mm`, `compared`, `not_measured`, `unknown`, `x_is_north`, `outside`, `points`, `truncated`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run compare_setting_out --args '{"dataset": "Huset", "ifc_class": "IfcFooting", "elements": null, "grid": true, "storey": null, "prefix": "P", "measured": "Inmätning", "tolerance_mm": 10}'
+```
+
+```python
+await dm_run("compare_setting_out", dataset="Huset", ifc_class="IfcFooting", elements=None, grid=True, storey=None, prefix="P", measured="Inmätning", tolerance_mm=10)
+```
+
+```r
+dm_run("compare_setting_out", dataset = "Huset", ifc_class = "IfcFooting", elements = NULL, grid = TRUE, storey = NULL, prefix = "P", measured = "Inmätning", tolerance_mm = 10)
+```
+
 ### list_quantities
 
 Listar mängderna i en modell, per typ, våning eller material.

@@ -47,14 +47,6 @@
       "functions": [
         "module:ocr"
       ]
-    },
-    {
-      "task": "P-2880",
-      "reason": "setting-out points",
-      "most": 1,
-      "functions": [
-        "module:set-out"
-      ]
     }
   ],
   "by_hand": [

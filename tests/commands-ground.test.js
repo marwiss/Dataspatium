@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Tests of the commands between drawings, models and the ground: a DXF drawing made a map layer with the system it names, without a layer,
- * and refused where its coordinates do not fit (P-2874); cut and fill against a slope counted by hand (P-2875). Made-up places. No network.
+ * and refused where its coordinates do not fit (P-2874); cut and fill against a slope counted by hand
+ * (P-2875); setting-out points and those measured in (P-2880). Made-up places. No network.
  */
 (function () {
   'use strict';
@@ -57,5 +58,23 @@
     } finally { await clean(before); }
     return 'ok';
   }, 120000);
-  // --- next
+  test('commands-ground: setting-out points of a model, and those measured in held against them', async (assert) => {
+    const before = await there();
+    try {
+      const m = await D.require('io/import').run(new File([D.require('tests/fixtures/ifc').ifcText()], 'utsattning.ifc', { type: 'application/x-step' }), { format: 'model' }, null, 'Utsättningshuset');
+      const args = { dataset: 'Utsättningshuset', ifc_class: 'IfcWall', elements: null, grid: null, storey: null, prefix: 'P' };
+      const made = await run(assert, 'create_setting_out_points', Object.assign({ name: null }, args));
+      assert.ok(made.points >= 4 && made.name === t('setout.name', { name: 'Utsättningshuset' }) && made.without === 0, JSON.stringify(made));
+      const cols = (await datasets.columns(made.id)).map((c) => c.name); const rows = await datasets.allRows(made.id); const at = (n) => cols.indexOf(n); assert.ok(rows.length === made.points && rows[0][at('punkt')] === 'P1');
+      const guid = String(rows[0][at('guid')]); const some = await run(assert, 'create_setting_out_points', { dataset: m.id, elements: [guid, 'finnsinte'], grid: false, name: 'En vägg' }); assert.ok(some.points >= 4 && some.points <= made.points && some.without === 1 && some.name === 'En vägg', JSON.stringify(some));
+      // Measured in: the first 30 mm off, the last not at all.
+      const [x, y, z] = made.crs ? ['ost', 'nord', 'hojd'] : ['x', 'y', 'z'];
+      const list = await datasets.create({ name: 'Inmätt', columns: [{ name: 'Punkt', type: 'text' }, { name: 'E', type: 'number' }, { name: 'N', type: 'number' }, { name: 'H', type: 'number' }], rows: rows.slice(0, -1).map((r, i) => [r[at('punkt')], r[at(x)] + (i ? 0 : 0.03), r[at(y)], r[at(z)]]) });
+      const got = await run(assert, 'compare_setting_out', Object.assign({ measured: 'Inmätt', tolerance_mm: 10 }, args));
+      assert.deepEqual([got.compared, got.not_measured, got.unknown, got.outside, got.points.map((p) => [p.number, p.off_plan_mm])], [made.points - 1, 1, 0, 1, [['P1', 30]]]);
+      const n = (await datasets.list('all')).length; assert.equal((await run(assert, 'compare_setting_out', Object.assign({}, args, { measured: list.id, tolerance_mm: 50 }))).outside, 0); assert.equal((await datasets.list('all')).length, n, 'nothing kept');
+      await refused(assert, 'create_setting_out_points', { dataset: m.id, ifc_class: 'IfcPile', grid: false }, t('setout.none')); const bad = await commands.run('create_setting_out_points', { dataset: m.id, ifc_class: 'IfcWall', storey: 'Plan 99' }, yes); assert.ok(!bad.ok && bad.error.startsWith('Plan 99'), bad.error);
+    } finally { await clean(before); }
+    return 'ok';
+  }, 120000);
 })();
