@@ -58,6 +58,23 @@
     return `${r.seconds} s`;
   }, 240000);
 
+  test('design checks: an edge without a guard says which side it is and how long, and a hatch over a hole or a breast under a window is no fall (P-3090)', async (assert) => {
+    const design = await D.ensure(['draw'], () => D.require('analysis/design-checks')); const core = D.require('analysis/design-core').dataspatiumDesignCore;
+    const box = (a, b) => { const [x, y, z] = a; const [X, Y, Z] = b; return { pos: [x, y, z, X, y, z, X, Y, z, x, Y, z, x, y, Z, X, y, Z, X, Y, Z, x, Y, Z], ix: [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7] }; };
+    // A floor of 6 × 6 m as one body, with a hole of 2 × 1 m in it, over the ground floor.
+    const floor = { id: 1, kind: 'floor', pos: /** @type {number[]} */ ([]), ix: /** @type {number[]} */ ([]) }; const xs = [0, 2, 4, 6]; const ys = [0, 2, 3, 6];
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (i !== 1 || j !== 1) { const b = box([xs[i], ys[j], 2.8], [xs[i + 1], ys[j + 1], 3]); const n = floor.pos.length / 3; floor.pos.push(...b.pos); floor.ix.push(...b.ix.map((k) => k + n)); }
+    const base = Object.assign({ id: 2, kind: 'floor' }, box([-1, -1, -0.2], [7, 7, 0])); const run = (...more) => core({ items: [floor, base, ...more] }).findings.D06;
+    const sides = (list) => list[0].sides.map((s) => [s.hole ? 'hole' : 'edge', s.side, s.length, s.fall].join(' ')).sort();
+    const outer = ['edge e 6 3', 'edge n 6 3', 'edge s 6 3', 'edge w 6 3']; const open = run(); assert.deepEqual(sides(open), outer.concat(['hole e 1 3', 'hole n 2 3', 'hole s 2 3', 'hole w 1 3']).sort());
+    assert.deepEqual(sides(run(Object.assign({ id: 3, kind: 'door' }, box([2, 2, 2.95], [4, 3, 3])))), outer, 'a hatch lies over the hole');
+    assert.deepEqual(sides(run(Object.assign({ id: 3, kind: 'cover' }, box([2, 2, 2.6], [4, 3, 2.62])))).length, 8, 'a ceiling under it is none');
+    const breast = Object.assign({ id: 4, kind: 'wall' }, box([0, -0.2, 3], [6, 0, 3.7])); const pane = Object.assign({ id: 5, kind: 'guard' }, box([0, -0.12, 3.7], [6, -0.08, 4.9]));
+    assert.ok(sides(run(breast)).includes('edge s 6 3'), 'a breast of 0.7 m alone is too low'); assert.ok(!sides(run(breast, pane)).some((s) => s.startsWith('edge s')), 'with its window it guards');
+    const said = design.detailOf({ id: 'D06' }, open[0]); assert.ok(said.includes(t('designcheck.D06.side.n')) && !/designcheck|\{/.test(said) && said.endsWith('…'), said);
+    return said;
+  }, 60000);
+
   test('design checks: a column in a door\'s swing, on the side it opens to and up to its height, and in front of it by the person\'s own depth (P-815)', async (assert) => {
     const design = await D.ensure(['draw'], () => D.require('analysis/design-checks'));
     // The door between the rooms, 1 m wide at x 4.05-4.15 and y 2.5-3.5; its frame is the house's, so that it opens toward +y.

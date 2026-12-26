@@ -166,14 +166,14 @@
       const stopped = () => !!(options.stop && options.stop());
       await turns.next();
       if (stopped()) return null;
-      const tk = theme.tokens();
+      const tk = Object.assign({}, theme.tokens());
       const frame = frameOf(storey);
       const projection = new ol.proj.Projection({ code: 'DM-STOREY', units: 'm', extent: [-EXTENT, -EXTENT, EXTENT, EXTENT] });
       el.classList.add('dm-ol', 'dm-ol-storey');
       el.tabIndex = 0;
 
       const stroke = (color, width, dash) => new ol.style.Stroke({ color, width, lineDash: dash });
-      const styles = {
+      const stylesOf = () => ({
         /** What a step takes away, until the preview is made without it. */ leaving: new ol.style.Style({ stroke: stroke(tk.error, 2, [6, 4]), fill: new ol.style.Fill({ color: olMod.rgba(tk.error, 0.08) }), zIndex: 6 }),
         outline: new ol.style.Style({ stroke: stroke(tk.muted, 1), fill: new ol.style.Fill({ color: olMod.rgba(tk.border, 0.35) }) }),
         space: new ol.style.Style({ stroke: stroke(tk.faint, 1, [4, 4]) }),
@@ -195,14 +195,14 @@
         handle: new ol.style.Style({ image: new ol.style.RegularShape({ points: 4, radius: 7, angle: Math.PI / 4, fill: new ol.style.Fill({ color: tk.background }), stroke: stroke(tk.accent, 2) }) }),
         // Redigera form (F604 a): the middle of a side, dragged to make a corner, smaller and hollow.
         mid: new ol.style.Style({ image: new ol.style.Circle({ radius: 3, fill: new ol.style.Fill({ color: tk.background }), stroke: stroke(tk.accent, 1.5) }) }),
-      };
+      }); const styles = stylesOf();
       // The plan as a plan drawing (G13): what is cut is filled between its outer lines, drawn as one line round what stands together and one
       // fill over it, so that walls joined in a corner read as one; doors, windows and what lies over the cut are lines.
       const cutAt = (/** @type {any} */ ft) => ft.get('dmCut') || ft.getGeometry();
       const mass = (/** @type {string} */ line, /** @type {string} */ fill) => [new ol.style.Style({ geometry: cutAt, stroke: stroke(line, 2.6), zIndex: 1 }), new ol.style.Style({ geometry: cutAt, stroke: stroke(fill, 0.6), fill: new ol.style.Fill({ color: fill }), zIndex: 2 })];
       /** The outline's sides one by one, so that the dashes of two roof faces meet on the side they share (viz/plan-marks). */
       const sidesAt = (/** @type {any} */ ft) => { const g = ft.getGeometry(); return g.getType() === 'Polygon' ? new ol.geom.MultiLineString(marks.sidesOf(g.getCoordinates())) : g; };
-      const drawing = {
+      const drawingOf = () => ({
         cut: mass(tk.text, theme.interpolateHex(tk.background, tk.text, 0.4)), draftCut: mass(tk.accent, theme.interpolateHex(tk.background, tk.accent, 0.3)),
         cutChosen: new ol.style.Style({ geometry: cutAt, stroke: stroke(tk.accent, 3), fill: new ol.style.Fill({ color: olMod.rgba(tk.accent, 0.25) }), zIndex: 5 }),
         thin: new ol.style.Style({ stroke: stroke(tk.muted, 1, [8, 3, 2, 3]) }), slab: new ol.style.Style({ stroke: stroke(tk.muted, 1), fill: new ol.style.Fill({ color: olMod.rgba(tk.border, 0.12) }), zIndex: 0 }),
@@ -212,9 +212,9 @@
         hole: new ol.style.Style({ fill: new ol.style.Fill({ color: tk.background }), zIndex: 2.5 }),
         draftOver: new ol.style.Style({ geometry: sidesAt, stroke: stroke(tk.accent, 1.5, [8, 5]), zIndex: 4 }), draftSymbol: new ol.style.Style({ stroke: stroke(tk.accent, 1.5), zIndex: 4 }), draftUnsure: new ol.style.Style({ stroke: stroke(tk.accent, 1, [4, 3]), zIndex: 4 }),
         draftHole: new ol.style.Style({ stroke: stroke(tk.accent, 1), fill: new ol.style.Fill({ color: tk.background }), zIndex: 3 }),
-      };
+      }); const drawing = drawingOf();
       /** The plan under the storey, by kind (data/plan-underlay.KINDS). */
-      const under = {
+      const underOf = () => ({
         boundary: new ol.style.Style({ stroke: stroke(tk.text, 2, [14, 4, 2, 4]) }),
         kvarter: new ol.style.Style({ stroke: stroke(olMod.rgba(tk.ok, 0.5), 1), fill: new ol.style.Fill({ color: olMod.rgba(tk.ok, 0.07) }) }),
         allman: new ol.style.Style({ stroke: stroke(olMod.rgba(tk.muted, 0.5), 1), fill: new ol.style.Fill({ color: olMod.rgba(tk.muted, 0.08) }) }),
@@ -226,10 +226,10 @@
         building: new ol.style.Style({ stroke: stroke(tk.muted, 1), fill: new ol.style.Fill({ color: olMod.rgba(tk.muted, 0.22) }) }),
         marked: new ol.style.Style({ stroke: stroke(tk.accent, 3), fill: new ol.style.Fill({ color: olMod.rgba(tk.accent, 0.15) }), image: new ol.style.Circle({ radius: 7, stroke: stroke(tk.accent, 2) }) }),
         point: new ol.style.Style({ image: new ol.style.RegularShape({ points: 4, radius: 6, radius2: 0, angle: Math.PI / 4, stroke: stroke(tk.text, 1.5) }) }),
-      };
+      }); const under = underOf();
       /** A linked model's elements (P-11): thin, and fainter than the model's own. */
-      /** What lies outside the whole one is inside. */ const faintStyle = new ol.style.Style({ stroke: stroke(olMod.rgba(tk.muted, 0.35), 1), fill: new ol.style.Fill({ color: olMod.rgba(tk.muted, 0.03) }) });
-      const linkedStyle = new ol.style.Style({ stroke: stroke(olMod.rgba(tk.muted, 0.7), 1), fill: new ol.style.Fill({ color: olMod.rgba(tk.muted, 0.1) }) });
+      /** What lies outside the whole one is inside. */ const faintOf = () => new ol.style.Style({ stroke: stroke(olMod.rgba(tk.muted, 0.35), 1), fill: new ol.style.Fill({ color: olMod.rgba(tk.muted, 0.03) }) });
+      const faintStyle = faintOf(); const linkedOf = () => new ol.style.Style({ stroke: stroke(olMod.rgba(tk.muted, 0.7), 1), fill: new ol.style.Fill({ color: olMod.rgba(tk.muted, 0.1) }) }); const linkedStyle = linkedOf();
       const feature = (geometry, item, kind) => { const ft = new ol.Feature({ geometry }); ft.set('dmId', item.id); ft.set('dmKind', kind); ft.set('dmType', item.type); if (item.whole !== undefined && item.whole !== null) ft.set('dmWhole', item.whole); if (typeof item.top === 'number') ft.set('dmTop', item.top); if (item.over) ft.set('dmOver', true); if (item.low) ft.set('dmLow', true); if (item.drains) { ft.set('dmDrains', item.drains); ft.set('dmOwn', geometry); } return ft; };
       const pace = turns.pace();
       /** A source of a storey's elements, made in turns: a large storey has thousands (P-893). @param {any[]} items @param {(item: any) => any} make */
@@ -422,6 +422,7 @@
       /** The linked models under the storey (P-11), a layer each by its slot in the federation. @type {Map<number, any>} */
       const linked = new Map();
       /** What the holder of the view does when it goes (ui/bearbeta/plan-underlays). @type {Array<() => void>} */
+      /** How many times the colours have been changed (recolour). */ let toned = 0;
       const gone = [];
       const chosen = new Set();
       /** @type {{click: Function, move?: Function, key?: Function, press?: Function, release?: Function}|null} */ let tool = null;
@@ -557,7 +558,7 @@
        * The squares of an empty paper (`options.paper`, P-2391): metres, or the next of 5, 10, 50 … where a metre is too few pixels to be
        * seen, a little past the view's edges. They are neither snapped to nor picked, and stand for no IfcGrid.
        */
-      const paperLines = new ol.source.Vector(); const paperLayer = new ol.layer.Vector({ source: paperLines, style: new ol.style.Style({ stroke: new ol.style.Stroke({ color: olMod.rgba(tk.muted, 0.28), width: 1 }) }), zIndex: -2, updateWhileInteracting: false });
+      const paperOf = () => new ol.style.Style({ stroke: stroke(olMod.rgba(tk.muted, 0.28), 1) }); const paperStyle = paperOf(); const paperLines = new ol.source.Vector(); const paperLayer = new ol.layer.Vector({ source: paperLines, style: paperStyle, zIndex: -2, updateWhileInteracting: false });
       function drawPaper() {
         const size = map.getSize(); if (!size || !size[0] || !size[1]) return;
         const res = view.getResolution(); let step = 1; for (let i = 0; step / res < 10; i++) step *= i % 2 ? 2 : 5;
@@ -1085,6 +1086,18 @@
         hitDetectionRenderer: () => {},
       });
       /**
+       * The colours of the theme chosen now, in the plan as it stands (P-3091): nothing is made anew, so the view, the tool and what has been
+       * pointed at stay. The styles keep who they are, since layers and features hold them, and take the new ones' strokes, fills and marks.
+       */
+      function recolour() {
+        Object.assign(tk, theme.tokens()); toned++;
+        const take = (/** @type {any} */ old, /** @type {any} */ now) => {
+          if (Array.isArray(old)) old.forEach((x, i) => take(x, now[i])); else if (typeof old.setStroke === 'function') { old.setStroke(now.getStroke()); old.setFill(now.getFill()); old.setImage(now.getImage()); old.setText(now.getText()); } else for (const k of Object.keys(old)) take(old[k], now[k]);
+        };
+        take([styles, drawing, under, faintStyle, linkedStyle, paperStyle], [stylesOf(), drawingOf(), underOf(), faintOf(), linkedOf(), paperOf()]);
+        map.getLayers().forEach((/** @type {any} */ x) => x.changed());
+      }
+      /**
        * Lays a drawing under the storey (K5, data/underlays), or puts a new one in place of the one with the same key: `lines` (a
        * DXF's polylines) or a raster `image` on its `corners` (lower left, lower right, upper right, upper left), in the storey's
        * plane in metres, with its opacity (0–1) and whether it shows. The lines snap as the plan's do; the raster is never snapped
@@ -1102,10 +1115,10 @@
         if (Array.isArray(d.lines)) source.addFeatures(d.lines.filter((l) => Array.isArray(l) && l.length >= 2).map((l) => new ol.Feature(new ol.geom.LineString(l))));
         // A DXF's texts, as high as they stand in the drawing; too small to read they are left out. Never snapped to.
         if (Array.isArray(d.texts)) source.addFeatures(d.texts.map((x) => {
-          const ft = new ol.Feature(new ol.geom.Point(x.at)); ft.set('dmText', x.text); let last = 0; let style = /** @type {any} */ (null);
+          const ft = new ol.Feature(new ol.geom.Point(x.at)); ft.set('dmText', x.text); let last = ''; let style = /** @type {any} */ (null);
           ft.setStyle((/** @type {any} */ _ft, /** @type {number} */ res) => {
             const px = Math.round(x.size / res); if (px < 4 || px > 400) return undefined;
-            if (px !== last) { last = px; style = new ol.style.Style({ text: new ol.style.Text({ text: x.text, font: `${px}px ${tk.font}`, rotation: -x.turn * Math.PI / 180, rotateWithView: true, textAlign: x.share === 0.5 ? 'center' : x.share ? 'right' : 'left', textBaseline: 'alphabetic', fill: new ol.style.Fill({ color: tk.underlayLine }), overflow: true }) }); }
+            if (px + ' ' + toned !== last) { last = px + ' ' + toned; style = new ol.style.Style({ text: new ol.style.Text({ text: x.text, font: `${px}px ${tk.font}`, rotation: -x.turn * Math.PI / 180, rotateWithView: true, textAlign: x.share === 0.5 ? 'center' : x.share ? 'right' : 'left', textBaseline: 'alphabetic', fill: new ol.style.Fill({ color: tk.underlayLine }), overflow: true }) }); }
             return style;
           });
           return ft;
@@ -1458,7 +1471,7 @@
       }
       const api = { map, frame, still, name: storey.name, setOwnTurn, setHidden, setShaped, setLeaving, leavingIds: () => [...leaving], showGrid, drawnIds: () => Array.from(drawn()), setDiff, setLinked, showLinked, linkedDrawn, setPale, holdStill, standAs, left, whole: () => !!fitted && fitted === stands(), fittedAt: () => fittedWidth,
         // Turned while the whole plan is in view, it is fitted into it anew.
-        setNorth: (/** @type {any} */ north, /** @type {boolean} */ up) => { const whole = !!fitted && fitted === stands(); setNorth(north, up); if (whole) fit(); }, north: () => ({ turn: northTurn, up: northUp }), rayIfc, marked: () => [...chosen], middleOf, pickAt, hitsAt, spaceAt, wholeOf, topOf, cornerNear, snapNear, lineNear, setHelpLines, setRoutes, fitRoute, routesDrawn: () => routes.getFeatures().length, setSketch, setFigures, sketchLabels, setDraft, draftSeen, drafted, draftedSlabs, draftedKinds, draftedSite, draftAt, draftOn, axisOf, fixedOf, homeOf, outlineOf, typeOf, dim, setWithin, focus: () => el.focus({ preventScroll: true }), gridNear, setUnderlay, underlaid, setDrawing, drawingStyle, dropDrawing, drawingsShown, belowShown: () => below.getFeatures().length, dimensionsShown: () => annotated.getFeatures().length, gridAt, gridsOf: () => [...gridInfo.values()], gridTags, bubblesShown: () => grids.getFeatures().filter((ft) => ft.get('dmGrid')).reduce((n, ft) => { const c = ft.getGeometry().getCoordinates(); const a = c[0]; const b = c[c.length - 1]; return n + (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-9 ? 1 : 2); }, 0), onDestroy, getCenter: () => view.getCenter(), setTool, select, handleAt, handlesShown, fit, pixelOf, screenOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
+        setNorth: (/** @type {any} */ north, /** @type {boolean} */ up) => { const whole = !!fitted && fitted === stands(); setNorth(north, up); if (whole) fit(); }, north: () => ({ turn: northTurn, up: northUp }), recolour, rayIfc, marked: () => [...chosen], middleOf, pickAt, hitsAt, spaceAt, wholeOf, topOf, cornerNear, snapNear, lineNear, setHelpLines, setRoutes, fitRoute, routesDrawn: () => routes.getFeatures().length, setSketch, setFigures, sketchLabels, setDraft, draftSeen, drafted, draftedSlabs, draftedKinds, draftedSite, draftAt, draftOn, axisOf, fixedOf, homeOf, outlineOf, typeOf, dim, setWithin, focus: () => el.focus({ preventScroll: true }), gridNear, setUnderlay, underlaid, setDrawing, drawingStyle, dropDrawing, drawingsShown, belowShown: () => below.getFeatures().length, dimensionsShown: () => annotated.getFeatures().length, gridAt, gridsOf: () => [...gridInfo.values()], gridTags, bubblesShown: () => grids.getFeatures().filter((ft) => ft.get('dmGrid')).reduce((n, ft) => { const c = ft.getGeometry().getCoordinates(); const a = c[0]; const b = c[c.length - 1]; return n + (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-9 ? 1 : 2); }, 0), onDestroy, getCenter: () => view.getCenter(), setTool, select, handleAt, handlesShown, fit, pixelOf, screenOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
       // The handle stays on the element, for the tests and the view that holds it.
       /** @type {any} */ (el)._dmStorey = api;
       return api;
