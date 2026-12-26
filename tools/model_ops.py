@@ -74,7 +74,7 @@ SV = {
     "merge_walls": "Slår ihop två väggar som möts ände mot ände på en linje till den första.",
     "align_walls": "Flyttar väggar i sidled så att deras yta till vänster eller höger om en parallell vägg, eller deras mitt, ligger i linje med den väggens.",
     "extend_walls": "Förlänger väggar upp till undersidan av ett bjälklag ovanför och kopplar dem till det.",
-    "create_footings": "Lägger en grundsula under var och en av väggarna, centrerad under väggen med överkanten vid väggens underkant.",
+    "create_footings": "Lägger en grundsula under var och en av väggarna, centrerad under väggen med överkanten vid väggens underkant, eller under plattan på mark som väggen står på.",
     "change_class": "Ger byggdelar en annan IFC-klass på plats, som en proxy som blir en dörr, och behåller deras GlobalId och STEP-id.",
     "define_pset_template": "Definierar en egen egenskapsuppsättning för projektet som en mall i projektbiblioteket.",
     "set_attributes": "Sätter namn, beskrivning, långt namn, objekttyp eller tagg på objekt, vart och ett sitt eget, som en tabell hämtad med GlobalId anger dem.",

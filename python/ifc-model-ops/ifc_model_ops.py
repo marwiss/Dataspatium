@@ -43,7 +43,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.159.0"
+__version__ = "1.162.0"
 # How far the end of a wall's Axis may lie off its x and still be straight, in metres: Bonsai leaves a few micrometres (1.43.0).
 AXIS_SKEW = 1e-5
 # Corners of an outline closer than this, in metres, are one corner: walls of other programs that meet a few micrometres apart
@@ -5576,16 +5576,35 @@ class _Schedules:
                 queue += self.nested_under(t, "IfcTask")
         return list(out.values())
 
-    def span_schedule(self, schedule):
-        """phase_span, in IFC2X3 too: a schedule's start and finish made to span its tasks', nested ones too, where they have dates."""
+    def given_days(self, schedule):
+        """Which of a schedule's StartTime and FinishTime somebody gave it, asked before its tasks are changed: a start (1.160.0) that is
+        neither the day its first task starts, which it then got from the tasks, nor the time the schedule was made, which stands there
+        when no start is given (another program may write the two a moment apart, so the day of the making counts, unless the start is that
+        day's midnight, as a day is written), and a finish (1.161.0) that is not the day its last task ends."""
+        if schedule is None or not schedule.is_a("IfcWorkSchedule"):
+            return ()
+        start, finish, made = (self.when(getattr(schedule, k)) or "" for k in ("StartTime", "FinishTime", "CreationDate"))
+        found = [self.times(t) for t in self.every_task(schedule)]
+        out = []
+        if start and start != made and (start[:10] != made[:10] or start[10:] in ("", "T00:00:00")) and start[:10] != min((t["start"][:10] for t in found if t["start"]), default=None):
+            out.append("StartTime")
+        if finish and finish[:10] != max((t["finish"][:10] for t in found if t["finish"]), default=None):
+            out.append("FinishTime")
+        return tuple(out)
+
+    def span_schedule(self, schedule, given=()):
+        """phase_span, in IFC2X3 too: a schedule's start and finish made to span its tasks', nested ones too, where they have dates. A start
+        or finish somebody gave (given_days, asked before the change) stays when it is before the first task's or after the last one's."""
         if schedule is None or not schedule.is_a("IfcWorkSchedule"):
             return
         if self.m.schema != "IFC2X3":
-            self.phase_span(schedule)
+            self.phase_span(schedule, given)
             return
         found = [self.times(t) for t in self.every_task(schedule)]
         for name, day in (("StartTime", min((t["start"][:10] for t in found if t["start"]), default=None)), ("FinishTime", max((t["finish"][:10] for t in found if t["finish"]), default=None))):
             was = getattr(schedule, name)
+            if name in given and day and (self.when(was)[:10] < day if name == "StartTime" else self.when(was)[:10] > day):
+                continue
             if day and (self.when(was) or "")[:10] != day:
                 setattr(schedule, name, self.calendar_date(day))
                 self.drop_when(was)
@@ -5594,7 +5613,7 @@ class _Schedules:
     def op_create_work_schedule(self, op):
         """A work schedule (1.58.0) with a ref: an IfcWorkSchedule of the name, its Identification, Description, PredefinedType (ACTUAL,
         BASELINE, PLANNED or NOTDEFINED) and its days. IFC requires a StartTime: without a start it is the time the schedule is made,
-        until its tasks have dates, which it then spans (span_schedule). It is declared to the project, or a part of the IfcWorkPlan
+        until its tasks have dates, which it then spans (span_schedule); a start given stays when it is before them (1.160.0), and a finish given when it is after them (1.161.0). It is declared to the project, or a part of the IfcWorkPlan
         named, made when the model has none of the name (IfcRelAggregates). IFC2X3 requires an identification."""
         name = self.own_name(op, "work schedule")
         identification, description = self.own_texts(op, "identification", "description")
@@ -5778,6 +5797,7 @@ class _Schedules:
                 raise DataspatiumError("the task cannot follow %r, which it is nested in" % (_ifc_text(above.Name) or ""))
             above = self.nested_in(above)
         times = self.planned({k: op.get(k) for k in ("start", "finish", "duration", "worktime")}, self.NO_TIMES, op.get("milestone") is True, calendar)
+        own = self.given_days(schedule)
         task = self.root("IfcTask", name)
         task.Description, task.IsMilestone = description, op.get("milestone") is True
         if old:
@@ -5796,7 +5816,7 @@ class _Schedules:
         for t in after:
             self.note_sequence(self.sequence(t, task, "FINISH_START", 0))
         self.note_inside(task)
-        self.span_schedule(schedule)
+        self.span_schedule(schedule, own)
         self.touch_old(schedule)
         self.nest_procedures(task, points)
         self.register(task)
@@ -5820,6 +5840,8 @@ class _Schedules:
         again = self.recurrence_given(op["recurrence"]) if op.get("recurrence") is not None else None
         if not values and again is None:
             raise DataspatiumError("give start, finish, duration, worktime, completion, actual_start, actual_finish or recurrence")
+        schedule = self.schedule_of(task)
+        own = self.given_days(schedule)
         if values:
             self.write_times(task, values)
         if again is not None:
@@ -5829,8 +5851,7 @@ class _Schedules:
         self.note_inside(task)
         for t in self.nested_under(task, "IfcTask"):
             self.note_inside(t)
-        schedule = self.schedule_of(task)
-        self.span_schedule(schedule)
+        self.span_schedule(schedule, own)
         self.touch(task)
         self.touch_old(schedule)
 
@@ -5867,10 +5888,11 @@ class _Schedules:
             if r.RelatingProcess in whole or r.RelatedProcess in whole:
                 raise DataspatiumError("a sequence goes from %r to %r, and a task has no order against its own whole: take it away with link_tasks first" % (label(r.RelatingProcess), label(r.RelatedProcess)))
         was, before = self.nested_in(task), self.schedule_of(task)
+        schedule = home if home.is_a("IfcWorkControl") else self.schedule_of(home)
+        own = {s: self.given_days(s) for s in (before, schedule)}
         for r in list(self.m.get_inverse(task)):
             if r.is_a("IfcRelNests") and task in r.RelatedObjects:
                 self.leave_relation(r, task)
-        schedule = home if home.is_a("IfcWorkControl") else self.schedule_of(home)
         self.control_tasks(task, list(moved.values()), schedule, home == schedule)
         if home.is_a("IfcTask"):
             self.relate("IfcRelNests", home, "RelatingObject", "RelatedObjects", [task])
@@ -5887,8 +5909,8 @@ class _Schedules:
         for r in rels:
             self.note_sequence(r)
         self.note_inside(task)
-        for s in dict.fromkeys((before, schedule)):
-            self.span_schedule(s)
+        for s, given in own.items():
+            self.span_schedule(s, given)
         self.touch(task)
         for x in dict.fromkeys(x for x in (was, before, home, schedule) if x is not None):
             self.touch_old(x)
@@ -28636,6 +28658,15 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
         layers_to_parts {ids, layers: [{..., taper}]}: a slab that falls toward drains over a level underside, whose layer with taper true takes up the fall; create_slab and
         edit_element give such a slab a type with layers, without a layer set usage.
 
+    Since 1.162.0 (catalogue 1.136.0):
+        create_footings without below lays the footings under the slab the walls stand on, and takes them as far as the walls' bodies reach; a note says so.
+
+    Since 1.161.0 (catalogue 1.135.0):
+        A work schedule keeps a finish somebody gave it too, when that is after its last task.
+
+    Since 1.160.0 (catalogue 1.134.0):
+        A work schedule keeps a start somebody gave it when that is before its first task, and read_element says the documents tied to an object and the tasks about it.
+
     Since 1.159.0 (catalogue 1.133.0):
         The walls that extend_walls connected to a slab follow it as those of a roof do, and both follow what transform_elements and the other moves do with it.
 
@@ -36384,7 +36415,9 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
     def op_create_footings(self, op):
         """A strip footing under each wall of ids (Bonsai's footing along walls, PLAN 15 b): an IfcFooting STRIP_FOOTING in the wall's
         storey, width wide and depth deep, centred under the wall's body with its top at the wall's base, or below metres under it (1.77.0),
-        named name or Footing.
+        named name or Footing. Without below, a footing that would lie in a slab the wall stands on, such as a slab on ground, lies under that
+        slab instead, and a note says how far down (1.162.0); one that below puts in a slab is told. An end that meets no other footing of this
+        step reaches as far as the wall's body, so past the middle of a corner.
         With type (an IfcFootingType whose profile is a rectangle, define_type's) its width and depth are the profile's, it takes the
         type, its body is the profile swept along it with an IfcMaterialProfileSetUsage and an Axis through the profile's centre, as
         IFC4.3 asks of a profiled element (IFC4 and later). Footings of this step whose walls meet are joined as walls are (join_walls):
@@ -36422,6 +36455,7 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
             a, u, _n, length, off = self.wall_line(f)
             runs.append({"wall": w, "f": f, "a": a, "u": u, "length": length, "off": off, "cut": [0.0, 0.0], "joints": []})
         self.footing_joints(runs, width)
+        drops = self.footing_drops(runs, width, depth, None if op.get("below") is None else below)
         made = []
         for r in runs:
             f, a, u = r["f"], r["a"], r["u"]
@@ -36429,7 +36463,7 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
             storey = f["storey"]
             footing = self.root("IfcFooting", op.get("name") or "Footing")
             footing.ObjectPlacement = self.placement(storey.ObjectPlacement, self.u(a[0]), self.u(a[1]), f["z"], u[0], u[1])
-            top = f["base"] - self.u(below)
+            top = f["base"] - self.u(drops[len(made)])
             if profile is None:
                 footing.Representation = self.box(self.u(hi - lo), self.u(width), self.u(depth), self.u(lo), self.u(r["off"] - width / 2.0), top - self.u(depth))
             else:
@@ -36458,6 +36492,49 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
 
     FOOTING_REACH = 0.001
 
+    def footing_drops(self, runs, width, depth, below):
+        """How far under each wall's base the top of its footing lies, in metres. With below None it is 0, or down to the underside of a slab under
+        more than half of the wall that the footing would lie in; else below, and a footing in such a slab is told (1.162.0). A run's ends that
+        no other run meets are taken out to the wall's body first (its cut)."""
+        slabs = [(e, p) for e in self.m.by_type("IfcSlab") for p in [self.prism_of(e)] if p is not None]
+        slabs.sort(key=lambda x: -x[1][2])
+        tol, drops, under, within = self.FOOTING_REACH, [], {}, {}
+        for r in runs:
+            f, form, line = r["f"], r["f"]["form"], r["f"]["line"]
+            lo, hi, a, b = min(form["lo"]), max(form["hi"]), line[0][0], line[1][0]
+            past = (a - lo, hi - b) if b >= a else (hi - a, b - lo)
+            for k in (0, 1):
+                if k not in r.get("met", ()):
+                    r["cut"][k] = max(0.0, past[k] * self.scale)
+            start = f["base"]
+            base = _cs_at(f["S"], (0.0, 0.0, f["z"] + start))[2] * self.scale
+            top = base - (below or 0.0)
+            half = min(width, f["width"]) / 2.0
+            strip = []
+            for x, y in ((0.0, -half), (r["length"], -half), (r["length"], half), (0.0, half)):
+                y += r["off"]
+                at = (r["a"][0] + r["u"][0] * x - r["u"][1] * y, r["a"][1] + r["u"][1] * x + r["u"][0] * y)
+                strip.append(tuple(c * self.scale for c in _cs_at(f["S"], (self.u(at[0]), self.u(at[1]), 0.0))[:2]))
+            if slabs:
+                from shapely.geometry import Polygon
+                strip = Polygon(strip)
+            for e, (foot, z0, z1) in slabs:
+                if z0 < top - tol and z1 > top - depth + tol and foot.intersection(strip).area > strip.area / 2.0:
+                    if below is None:
+                        top = z0
+                        under.setdefault((e.id(), round(base - top, 3)), []).append(r["wall"])
+                    else:
+                        within.setdefault((e.id(), round(base - z0, 3)), []).append(r["wall"])
+            drops.append(base - top)
+        for (i, deep), walls in under.items():
+            self.note_once("the footing%s of %s lie%s under slab %s, with the top %g m under the wall%s base: the wall%s on it" % (
+                "s" if len(walls) > 1 else "", _ifc_list([self.element_label(w) for w in walls]), "" if len(walls) > 1 else "s", self.element_label(self.m.by_id(i)), deep,
+                "s'" if len(walls) > 1 else "'s", "s stand" if len(walls) > 1 else " stands"))
+        for (i, deep), walls in within.items():
+            self.note_once("the footing%s of %s lie%s in slab %s: below %g, or null, lays the top at the slab's underside" % (
+                "s" if len(walls) > 1 else "", _ifc_list([self.element_label(w) for w in walls]), "" if len(walls) > 1 else "s", self.element_label(self.m.by_id(i)), deep))
+        return drops
+
     def footing_joints(self, runs, width):
         """Where the walls of create_footings meet, by their axes in the storey's plane: an end at another's end (not in line) is an L,
         an end on another's axis between its ends a T. Sets each run's cut (metres added at its start and end, negative to stop
@@ -36480,6 +36557,8 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
                             mk, ok = (k, m) if main is r else (m, k)
                             main["cut"][mk] += width / 2.0
                             other["cut"][ok] -= width / 2.0
+                            r.setdefault("met", set()).add(k)
+                            q.setdefault("met", set()).add(m)
                             mi, oi = (i, j) if main is r else (j, i)
                             main["joints"].append((oi, ("ATSTART", "ATEND")[mk], ("ATSTART", "ATEND")[ok]))
                 for (abut, ai), (through, ti) in (((r, i), (q, j)), ((q, j), (r, i))):
@@ -36489,6 +36568,7 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
                         across = abs(d[0] * through["u"][1] - d[1] * through["u"][0])
                         if across <= tol and tol < along < through["length"] - tol:
                             abut["cut"][k] -= width / 2.0
+                            abut.setdefault("met", set()).add(k)
                             abut["joints"].append((ti, ("ATSTART", "ATEND")[k], "ATPATH"))
 
     @staticmethod
@@ -44585,8 +44665,9 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
             task = self.nested_in(task)  # IFC2X3's, whose inverse is Decomposes, too (1.58.0)
         return None
 
-    def phase_span(self, schedule):
-        """A schedule's StartTime and FinishTime made to span its tasks' scheduled dates, those of nested tasks too, where they have them."""
+    def phase_span(self, schedule, given=()):
+        """A schedule's StartTime and FinishTime made to span its tasks' scheduled dates, those of nested tasks too, where they have them. A
+        start or finish somebody gave (given_days) stays when it is before the first task's or after the last one's."""
         starts, finishes = [], []
         for t in self.every_task(schedule):
             tt = getattr(t, "TaskTime", None)
@@ -44594,9 +44675,10 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
                 starts.append(str(tt.ScheduleStart))
             if tt is not None and tt.ScheduleFinish:
                 finishes.append(str(tt.ScheduleFinish))
-        if starts:
+        if starts and not ("StartTime" in given and schedule.StartTime[:10] < min(starts)[:10]):
             schedule.StartTime = min(starts)
-        schedule.FinishTime = max(finishes) if finishes else schedule.FinishTime
+        if finishes and not ("FinishTime" in given and schedule.FinishTime[:10] > max(finishes)[:10]):
+            schedule.FinishTime = max(finishes)
 
     def phase_of(self, given, key="phase"):
         """A phase, an IfcTask, by its GlobalId, STEP id or ref, or by its name (the model's only task of that name)."""
@@ -44642,6 +44724,7 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
         schedule = self.schedule_named(op.get("schedule"), make=True)
         if any((_ifc_text(t.Name) or "").lower() == name.lower() for t in self.phase_tasks(schedule)):
             raise DataspatiumError("the schedule %r has a phase named %r already; give its elements to it with assign_phase" % (_ifc_text(schedule.Name), name))
+        own = self.given_days(schedule)
         task = self.root("IfcTask", name)
         task.Identification, task.Description, task.IsMilestone = identification, description, False
         self.predefined(task, kind)  # checked against the file's schema: IFC4 lacks ADJUSTMENT, CALIBRATION and the others IFC 4.3 added
@@ -44660,7 +44743,7 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
             was = getattr(after.TaskTime, "ScheduleFinish", None) if after.TaskTime is not None else None
             if was and start and str(was)[:10] >= start:
                 self.note_once("phase %r starts %s, before %r finishes (%s), which it follows" % (name, start, _ifc_text(after.Name), str(was)[:10]))
-        self.phase_span(schedule)
+        self.phase_span(schedule, own)
         if schedule.id() not in {c["id"] for c in self.created}:
             self.touch(schedule)
         self.register(task)
@@ -44731,6 +44814,7 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
             raise DataspatiumError("confirm must be true: remove a phase only when the person asked for it")
         task = self.phase_of(op.get("id"), "id")
         schedule = self.schedule_of(task)
+        own = self.given_days(schedule)
         going, todo = [], [task]
         while todo:
             t = todo.pop()
@@ -44759,7 +44843,7 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
                 self.drop_when(d)
             self.drop_history(history)
         elif schedule is not None:
-            self.span_schedule(schedule)
+            self.span_schedule(schedule, own)
             self.touch(schedule)
 
     def phase_facts(self):
@@ -56573,6 +56657,60 @@ def find_elements(model, ifc_class=None, name=None, storey=None, type_name=None,
             "more": max(0, len(found) - offset - limit)}
 
 
+def _read_documents(r, e):
+    """The documents tied to an object (IfcRelAssociatesDocument), each once: {name, identification, location, description, revision,
+    valid_until}, what a reference leaves out taken from the document it is to. The STEP id guard is no document."""
+    out = {}
+    for rel in sorted(getattr(e, "HasAssociations", None) or (), key=lambda x: x.id()):
+        d = info = rel.RelatingDocument if rel.is_a("IfcRelAssociatesDocument") else None
+        if d is None:
+            continue
+        if d.is_a("IfcDocumentReference"):
+            info = getattr(d, "ReferencedDocument", None) or next(iter(getattr(d, "ReferenceToDocument", None) or ()), None)
+        if STEP_ID_GUARD in (d.Name, getattr(info, "Name", None)):
+            continue
+
+        def said(*names):
+            return next((_read_text(_ifc_text(v)) for x in (d, info) if x is not None for v in (getattr(x, n, None) for n in names) if v and isinstance(v, str)), None)
+        until = [ChangeSet.when(getattr(x, "ValidUntil", None)) for x in (d, info) if x is not None]
+        out[d.id()] = {"name": said("Name"), "identification": said("Identification", "ItemReference", "DocumentId"), "location": said("Location"),
+                       "description": said("Description"), "revision": said("Revision"), "valid_until": next((x for x in until if x), None)}
+    return list(out.values())
+
+
+def _read_task(r, t, elements=False):
+    """A task, such as an entry of a logbook, as read_element says it: what it is, the schedule it stands in, its days, how much of it is
+    done (0 to 1) and its status; with `elements` also what it is about (IfcRelAssignsToProcess, and IfcRelAssignsToProduct)."""
+    time = t.TaskTime if hasattr(t, "TaskTime") else ChangeSet.old_time(t)[1]
+    kind = getattr(t, "PredefinedType", None)
+    top, seen, schedule = t, set(), None
+    while top is not None and top.id() not in seen and schedule is None:
+        seen.add(top.id())
+        schedule = next((x.RelatingControl for x in sorted(top.HasAssignments or (), key=lambda x: x.id()) if x.is_a("IfcRelAssignsToControl") and x.RelatingControl.is_a("IfcWorkControl")), None)
+        whole = r.whole.get(top.id())
+        top = whole if whole is not None and whole.is_a("IfcProcess") else None
+    out = {**r.name(t), "kind": _read_text(_ifc_text(t.ObjectType)) if kind in (None, "USERDEFINED", "NOTDEFINED") else kind, "schedule": _read_text(_ifc_text(schedule.Name)) if schedule is not None else None,
+           "status": _read_text(_ifc_text(getattr(t, "Status", None))), "completion": getattr(time, "Completion", None)}
+    out.update({name: ChangeSet.when(getattr(time, attribute, None)) for name, attribute in ChangeSet.TIME_NAMES.items()})
+    if elements:
+        about = {x.id(): x for rel in getattr(t, "OperatesOn", None) or () for x in rel.RelatedObjects or () if x.is_a("IfcProduct") or x.is_a("IfcGroup")}
+        about.update({x.RelatingProduct.id(): x.RelatingProduct for x in t.HasAssignments or () if x.is_a("IfcRelAssignsToProduct") and x.RelatingProduct.is_a("IfcProduct")})
+        out["elements"] = {"count": len(about), "elements": [r.name(x) for _, x in sorted(about.items())[:READ_REFS]]}
+    return out
+
+
+def _read_tasks(r, e):
+    """The tasks an object is given to, or that are given to it, the latest first (_read_task)."""
+    tasks = {}
+    for rel in getattr(e, "HasAssignments", None) or ():
+        if rel.is_a("IfcRelAssignsToProcess") and rel.RelatingProcess is not None and rel.RelatingProcess.is_a("IfcTask"):
+            tasks[rel.RelatingProcess.id()] = rel.RelatingProcess
+    for rel in getattr(e, "ReferencedBy", None) or ():
+        if rel.is_a("IfcRelAssignsToProduct"):
+            tasks.update({x.id(): x for x in rel.RelatedObjects or () if x.is_a("IfcTask")})
+    return sorted((_read_task(r, t) for t in tasks.values()), key=lambda x: (x["actual_finish"] or x["actual_start"] or x["finish"] or x["start"] or "", x["id"]), reverse=True)
+
+
 def read_element(model, id=None, ref=None):
     """One element, type, room or other object with a GlobalId, by its STEP id or GlobalId (1.143.0; `ref` is the older name of `id`): what
     `find_elements` says of it, and
@@ -56581,6 +56719,9 @@ def read_element(model, id=None, ref=None):
         `read_properties` gives them), "type_properties", "materials" (names), "classifications" ([{"system", "code", "name"}]) and
         "relations", those it has of: "inside" and "part_of" (one element), and "parts", "contents", "openings", "fills", "filled_by", "voids",
         "occurrences", "groups", "connected", "bounds" (the rooms it bounds) and "bounded_by" ({"count", "elements"}, at most 20 named)
+        "documents" (1.160.0: {"count", "documents": the first 20, each with its name, identification, location, description, revision and
+        valid_until}), "tasks" ({"count", "tasks": the 20 latest tasks and logbook entries about it, each with its kind, schedule, status,
+        completion, 0 to 1, start, finish, actual_start and actual_finish}) and, of an IfcTask, "task" (the same, and the "elements" it is about)
 
     Long texts and lists are cut, and at most 40 sets with 40 values each are given; "cut" says so."""
     if (ref if id is None else id) is None:
@@ -56625,6 +56766,11 @@ def read_element(model, id=None, ref=None):
     if t is not None:
         relations["type"] = r.name(t)
     out["relations"] = {k: v for k, v in relations.items() if v is not None}
+    documents, tasks = _read_documents(r, e), _read_tasks(r, e)
+    out["documents"] = {"count": len(documents), "documents": documents[:READ_REFS]}
+    out["tasks"] = {"count": len(tasks), "tasks": tasks[:READ_REFS]}
+    if e.is_a("IfcTask"):
+        out["task"] = _read_task(r, e, elements=True)
     return out
 
 

@@ -259,6 +259,8 @@
     ]) assert.equal(words.wordsOf(text), t(key, values), key);
     for (const [text, key, values] of [
       ["task 'Stomme' starts 2027-03-01 breaks its sequence FINISH_START after 'Grund', whose finish is 2027-03-10", 'core.note.task.sequence', { task: 'Stomme', before: 'Grund' }],
+      ["the work schedule 'Loggbok' starts 2027-02-20 now and not 2027-03-01 as given: a schedule spans its tasks, and the first of them starts then", 'core.note.schedule.start', { name: 'Loggbok', day: '2027-02-20', given: '2027-03-01' }],
+      ["the work schedule 'Loggbok' finishes 2027-04-02 now and not 2027-03-31 as given: a schedule spans its tasks, and the last of them finishes then", 'core.note.schedule.finish', { name: 'Loggbok', day: '2027-04-02', given: '2027-03-31' }],
       ['the unit of length could not be read (#5 is an IfcContextDependentUnit, which has no size in metres): mm is named in its place, and every number stays', 'core.note.units.mended', { unit: 'mm' }],
       ['the file names no unit of length, so its numbers are taken for metres', 'core.note.units.metres', {}],
       ['units converted (length MILLIMETRE): 812 values recalculated in 300 instances', 'core.note.units.done', { units: 'length MILLIMETRE', n: '812', m: '300' }],

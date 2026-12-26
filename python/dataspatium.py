@@ -4132,7 +4132,7 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     if written is not None:
         written = {"core": written.get("core"), "named": written.get("named"), "kept": top if written.get("kept") is None else written["kept"]}
     cs = _ChangeSet(model, changeset_id=opts.get("changeset_id") or None, history={"application": app}, libraries=libraries, written=written, defer=True)
-    given = {s.id(): _ifc_start_of(cs, s) for s in model.by_type("IfcWorkSchedule")}
+    given = _ifc_given_days(cs)
     lap("read")
     try:
         cs.apply(ops)
@@ -4144,7 +4144,7 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
         raise
     _ifc_keep_guard(model)
     lap("steps")
-    cs.notes.extend(_ifc_start_notes(cs, given, ops))
+    cs.notes.extend(_ifc_span_notes(cs, given, ops))
     note = _ifc_crs_note(model) if cs.created else None
     if note:
         cs.notes.append(note)
@@ -4282,28 +4282,29 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
                       ensure_ascii=False, default=str)
 
 
-def _ifc_start_of(cs, schedule):
-    """A work schedule's first day and whether somebody gave it: (day, given). A start that its tasks already span, or that is only the
-    time the schedule was made, is nobody's."""
-    day = (cs.when(schedule.StartTime) or "")[:10]
-    first = min((x[:10] for x in (cs.times(t)["start"] for t in cs.every_task(schedule)) if x), default=None)
-    return day, bool(day) and day != first and day != (cs.when(schedule.CreationDate) or "")[:10]
+def _ifc_given_days(cs):
+    """The first and last day somebody gave each work schedule, as the core tells them (given_days), before the steps: {id: {attribute: day}}."""
+    return {s.id(): {k: cs.when(getattr(s, k))[:10] for k in cs.given_days(s)} for s in cs.m.by_type("IfcWorkSchedule")}
 
 
-def _ifc_start_notes(cs, before, ops):
-    """A note for each work schedule whose given first day the change set moved by its tasks, which the core lets a schedule span
-    (P-3049): `before` is _ifc_start_of by STEP id, as the model was; a schedule that the steps made has the start they gave it."""
+def _ifc_span_notes(cs, before, ops):
+    """A note for each work schedule whose given first or last day the change set moved, since a task starts before it or finishes after
+    it (P-3049, P-3084): `before` is _ifc_given_days, as the model was; a schedule that the steps made has the days they gave it."""
     out = []
     asked = [op.get("args") if isinstance(op.get("args"), dict) else op for op in ops if isinstance(op, dict) and op.get("tool") == "create_work_schedule"]
     for s in cs.m.by_type("IfcWorkSchedule"):
-        day = (cs.when(s.StartTime) or "")[:10]
-        if s.id() in before:
-            was, given = before[s.id()]
-        else:
-            was = next((str(a["start"])[:10] for a in asked if a.get("start") and str(a.get("name") or "").strip() == (_ifc_text(s.Name) or "")), "")
-            given = bool(was)
-        if given and day and day != was:
-            out.append("the work schedule %r starts %s now and not %s as given: a schedule spans its tasks, and the first of them starts then" % (_ifc_text(s.Name) or "", day, was))
+        name = _ifc_text(s.Name) or ""
+        given = before.get(s.id())
+        if given is None:
+            mine = next((a for a in asked if str(a.get("name") or "").strip() == name), {})
+            given = {k: str(mine[x])[:10] for k, x in (("StartTime", "start"), ("FinishTime", "finish")) if mine.get(x)}
+        times = [cs.times(t) for t in cs.every_task(s)] if given else []
+        for key, day, said in (("StartTime", min((x["start"][:10] for x in times if x["start"]), default=None),
+                                "the work schedule %r starts %s now and not %s as given: a schedule spans its tasks, and the first of them starts then"),
+                               ("FinishTime", max((x["finish"][:10] for x in times if x["finish"]), default=None),
+                                "the work schedule %r finishes %s now and not %s as given: a schedule spans its tasks, and the last of them finishes then")):
+            if given.get(key) and day and day != given[key] and (cs.when(getattr(s, key)) or "")[:10] == day:
+                out.append(said % (name, day, given[key]))
     return out
 
 
@@ -6699,76 +6700,7 @@ def _ifc_compare(a, b, **given):
     return compare_versions(a, b, **given)
 
 
-def _ifc_brief(e):
-    """An object as the core's reads name one."""
-    return {"id": e.id(), "global_id": getattr(e, "GlobalId", None), "ifc_class": e.is_a(), "name": _ifc_text(getattr(e, "Name", None))}
-
-
-def _ifc_documents_of(e):
-    """The documents tied to an object (IfcRelAssociatesDocument), each once: {name, identification, location, description, revision,
-    valid_until}, what a reference leaves out taken from the document it is to."""
-    out = {}
-    for r in getattr(e, "HasAssociations", None) or ():
-        if not r.is_a("IfcRelAssociatesDocument") or r.RelatingDocument is None:
-            continue
-        d = info = r.RelatingDocument
-        if d.is_a("IfcDocumentReference"):
-            info = getattr(d, "ReferencedDocument", None) or next(iter(getattr(d, "ReferenceToDocument", None) or ()), None)
-        if STEP_ID_GUARD in (d.Name, getattr(info, "Name", None)):
-            continue
-
-        def said(*names):
-            return next((_ifc_text(v) for x in (d, info) if x is not None for v in (getattr(x, n, None) for n in names) if isinstance(v, str) and v), None)
-        out[d.id()] = {"name": said("Name"), "identification": said("Identification", "ItemReference", "DocumentId"), "location": said("Location"),
-                       "description": said("Description"), "revision": said("Revision"), "valid_until": said("ValidUntil")}
-    return list(out.values())
-
-
-def _ifc_task_said(t, elements=False):
-    """A task, such as an entry of a logbook, as read_element says it: what it is, the schedule it stands in, its days, how much of it is
-    done (0 to 1) and its status; with `elements` also what it is about (IfcRelAssignsToProcess, and IfcRelAssignsToProduct)."""
-    time = t.TaskTime if hasattr(t, "TaskTime") else _CoreChangeSet.old_time(t)[1]
-    kind = getattr(t, "PredefinedType", None)
-    top, seen, schedule = t, set(), None
-    while top is not None and top.id() not in seen and schedule is None:
-        seen.add(top.id())
-        schedule = next((r.RelatingControl for r in getattr(top, "HasAssignments", None) or () if r.is_a("IfcRelAssignsToControl") and r.RelatingControl.is_a("IfcWorkControl")), None)
-        up = [r.RelatingObject for a in ("Nests", "Decomposes") for r in getattr(top, a, None) or ()]
-        top = next((x for x in up if x.is_a("IfcProcess")), None)
-    out = dict(_ifc_brief(t), kind=_ifc_text(t.ObjectType) if kind in (None, "USERDEFINED", "NOTDEFINED") else kind, schedule=_ifc_text(schedule.Name) if schedule is not None else None,
-               status=_ifc_text(getattr(t, "Status", None)), completion=getattr(time, "Completion", None))
-    for name, attribute in _CoreChangeSet.TIME_NAMES.items():
-        out[name] = _CoreChangeSet.when(getattr(time, attribute, None))
-    if elements:
-        about = {x.id(): x for r in getattr(t, "OperatesOn", None) or () for x in r.RelatedObjects or () if x.is_a("IfcProduct") or x.is_a("IfcGroup")}
-        about.update({r.RelatingProduct.id(): r.RelatingProduct for r in getattr(t, "HasAssignments", None) or () if r.is_a("IfcRelAssignsToProduct") and r.RelatingProduct.is_a("IfcProduct")})
-        out["elements"] = {"count": len(about), "elements": [_ifc_brief(x) for _, x in sorted(about.items())[:20]]}
-    return out
-
-
-def _ifc_read_element(model, id):
-    """The core's read_element with what else the file ties to the object (P-3050): `documents`, `tasks` (the tasks and entries of a logbook
-    it is given to, the latest first) and, of a task, `task` (_ifc_task_said)."""
-    out = read_element(model, id)
-    e = model.by_id(out["id"])
-    documents = _ifc_documents_of(e)
-    tasks = {}
-    for r in getattr(e, "HasAssignments", None) or ():
-        if r.is_a("IfcRelAssignsToProcess") and r.RelatingProcess is not None and r.RelatingProcess.is_a("IfcTask"):
-            tasks[r.RelatingProcess.id()] = r.RelatingProcess
-    for r in getattr(e, "ReferencedBy", None) or ():
-        if r.is_a("IfcRelAssignsToProduct"):
-            tasks.update({x.id(): x for x in r.RelatedObjects or () if x.is_a("IfcTask")})
-    said = sorted((_ifc_task_said(t) for t in tasks.values()), key=lambda x: (x["actual_finish"] or x["actual_start"] or x["finish"] or x["start"] or "", x["id"]), reverse=True)
-    out["documents"] = {"count": len(documents), "documents": documents[:20]}
-    out["tasks"] = {"count": len(said), "tasks": said[:20]}
-    if e.is_a("IfcTask"):
-        out["task"] = _ifc_task_said(e, elements=True)
-    return out
-
-
-_CORE_READS = {f.__name__: f for f in (find_elements, list_rooms, suspect_classes, compare_versions)}
-_CORE_READS["read_element"] = _ifc_read_element
+_CORE_READS = {f.__name__: f for f in (find_elements, read_element, list_rooms, suspect_classes, compare_versions)}
 
 
 def _ifc_read_files(name, in_files, args):
