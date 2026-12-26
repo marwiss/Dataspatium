@@ -6,7 +6,8 @@
  * change, so that the figures can be held against each other. Nothing here decides whether a figure is good.
  *
  * DEFINITIONS (change one, and the figures before it can no longer be compared: raise RULES)
- *   start     An app as a new visitor meets it: the tier with no choice made, Swedish, no dataset, every section folded as at first.
+ *   start     An app as a new visitor meets it: the tier with no choice made, Swedish, no dataset, every section folded as at first,
+ *             nothing agreed to about the network (what is asked is answered no and told as `asked`).
  *             What a task needs beyond that is a file the person has (the task takes it in itself) or is named in the task's `from`.
  *   click     One press with the pointer on the screen, whatever it hits: a button, a tab, a field to write in, a place in a view, the
  *             button of a side panel that is shut in a narrow window, the cross of a message in the way. A choice in a list is two:
@@ -19,14 +20,14 @@
  *   seen      The words that can be seen at the moment of a press: text and the values of fields inside the window, not hidden, not
  *             cut off by the box they are in and not under something else (under a dialog the page counts as covered). A word is what
  *             stands between spaces and has a letter or a digit. The cells of a table are told apart, as `data`. Text drawn in a
- *             canvas (a map, a plan, a model) is not counted, nor tips, which show only when the pointer rests.
+ *             canvas (a map, a plan, a model) is not counted, nor tips, which show only when the pointer rests. The messages that pass
+ *             (toasts) are looked through, since they are there or gone by the clock; how many came is told as `messages`.
  *   to read   The words from the beginning of the part of the screen where the press is made (menu, dialog, message, tool row, top
  *             bar, left, right, middle), in the order of the page, up to and with the words of what is pressed, the scrolled away
  *             too, without cells of tables; for a choice in a list also the rows down to the chosen one. It is what one who does not
  *             know the place passes on the way: more than an expert reads, and the same rule before and after. In a view: none.
  *   app       From the last event of a step (the press or the choice) until what the step waits for is there and the page has not
- *             changed for CALM ms, that quiet time not counted. The test page has loaded all of the app's scripts and answered yes to
- *             the network, so the first loading is not in it, and a machine on GitHub is slower than most: read it as before against after.
+ *             changed for CALM ms, that quiet time not counted. The test page has loaded all of the app's scripts, so the first loading is not in it, and a machine on GitHub is slower than most: read it as before against after.
  */
 (function () {
   'use strict';
@@ -65,9 +66,10 @@
       const there = (/** @type {any} */ el, /** @type {any} */ clip, /** @type {any} */ r) => {
         const x = r.left + r.width / 2; const y = r.top + r.height / 2; if (r.width < 1 || r.height < 1 || x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return false;
         if (clip.boxes.some((/** @type {any} */ b) => x < b.left || x > b.right || y < b.top || y > b.bottom)) return false;
-        const hit = document.elementFromPoint(x, y); return !!hit && (clip.through || hit === el || el.contains(hit) || hit.contains(el));
+        const hit = document.elementsFromPoint(x, y).find((h) => !h.closest('.dm-toasts, .dm-toast')); return !!hit && (clip.through || hit === el || el.contains(hit) || hit.contains(el));
       };
       walkText(document.body, (n, el, text) => {
+        if (el.closest('.dm-toasts, .dm-toast')) return;
         const clip = clips(el); if (!clip) return; const key = el.closest(CELLS) ? 'data' : 'words';
         if (n.nodeType !== 3) { if (there(el, clip, el.getBoundingClientRect())) count[key] += wordsIn(text).length; return; }
         const range = document.createRange();
@@ -88,7 +90,7 @@
     // ---- the meter ----
     /** Listens to everything a person does on the page until `stop`. @param {any} g */
     function meter(g) {
-      const presses = /** @type {any[]} */ ([]); const sum = { clicks: 0, typed: 0, dialogs: 0, files: 0, modes: 0 };
+      const presses = /** @type {any[]} */ ([]); const sum = { clicks: 0, typed: 0, dialogs: 0, files: 0, modes: 0, messages: 0 };
       const m = { presses, sum, last: 0, changed: 0, give: /** @type {File[]} */ ([]), pick: 0 }; let down = false; let hidden = false;
       const press = (/** @type {any} */ target, /** @type {string} */ kind) => {
         const own = target.closest(PRESSED) || target; const field = own.querySelector && target.closest('input, select, textarea'); const word = field ? squash((field.labels && field.labels[0] && field.labels[0].textContent) || field.getAttribute('aria-label')) : target.matches('canvas') ? '' : squash(own.textContent);
@@ -105,7 +107,7 @@
       const onChange = (/** @type {any} */ e) => { if (e.target.matches('input, select, textarea')) m.last = performance.now(); };
       const ignore = (/** @type {any} */ n) => { const el = n.nodeType === 1 ? n : n.parentElement; return !!el && !!el.closest('.dm-tooltip, #results, #summary'); };
       const watch = new MutationObserver((list) => {
-        for (const x of list) { if (ignore(x.target)) continue; m.changed = performance.now(); if (x.type === 'attributes' && x.attributeName === 'open' && /** @type {any} */ (x.target).matches('dialog') && /** @type {any} */ (x.target).open) sum.dialogs++; }
+        for (const x of list) { if (ignore(x.target)) continue; m.changed = performance.now(); for (const n of /** @type {any} */ (x.addedNodes)) if (n.nodeType === 1 && n.matches('.dm-toast')) sum.messages++; if (x.type === 'attributes' && x.attributeName === 'open' && /** @type {any} */ (x.target).matches('dialog') && /** @type {any} */ (x.target).open) sum.dialogs++; }
       });
       watch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
       let mode = g.shell.store.get().mode; const off = g.shell.store.subscribe((/** @type {any} */ s) => { const now = (s && s.mode) || g.shell.store.get().mode; if (now !== mode) { mode = now; sum.modes++; } });
@@ -173,7 +175,7 @@
         return squash(q('[data-model-said]').textContent);
       } },
       { id: 'hus', name: 'Rita ett hus, 11 gånger 7 meter', from: 'ingenting', async run(g, { step }) {
-        await step('rita ett hus', () => g.press(/^Rita ett hus/, { inside: '.dm-center' }), () => q('[data-model-tool="house"][pressed="true"]') && g.seen('[data-model-tools-build="house.width"]').length);
+        await step('rita ett hus', () => g.press(/^Rita ett hus/, { inside: '.dm-center' }), () => q('[data-model-tool="house"][pressed="true"]') && Array.from(document.querySelectorAll('[data-model-tools-build="house.width"]')).some(drawn));
         await step('bredd', async () => { await g.write(t('house.width'), '11'); }, () => true);
         await step('djup', async () => { await g.write(t('house.depth'), '7'); }, () => true);
         await step('tryck i planen', async () => { const el = await waitFor(() => g.seen('.dm-center .ol-viewport')[0] || g.seen('.dm-center canvas')[0], 10000, 'the plan'); const why = await g.at(el, { x: 0.4, y: 0.6 }); if (why) throw new Error('the plan is ' + why); }, () => { const el = q('[data-model-waits]'); return el && !el.hidden && drawn(el); });
@@ -188,7 +190,7 @@
     async function measure(task, o = {}) {
       const datasets = D.require('data/datasets'); const tier = D.require('platform/tier'); const idb = D.require('platform/storage/idb'); const was = await idb.getSetting('ui.tier', null); const kept = await harness.kept();
       const had = await datasets.list('all'); if (had.length) throw new Error('the workspace is not empty: ' + had.map((/** @type {any} */ d) => d.name).join(', '));
-      await tier.set(tier.DEFAULT); let g = /** @type {any} */ (null); let m = /** @type {any} */ (null); const steps = /** @type {any[]} */ ([]);
+      const yes = localStorage.getItem('dataspatium.consent'); localStorage.removeItem('dataspatium.consent'); await tier.set(tier.DEFAULT); let g = /** @type {any} */ (null); let m = /** @type {any} */ (null); const steps = /** @type {any[]} */ ([]);
       try {
         g = await gang.start(); await waitFor(() => q('[data-first]') && !g.root.querySelector('[data-mode-loading]'), 20000, 'the first page'); await wait(300); m = meter(g);
         // What is written and chosen passes through tests/gang by the names of the fields: counted there, not by the events, which the app repeats.
@@ -197,9 +199,9 @@
         const step = async (/** @type {string} */ label, /** @type {() => Promise<any>} */ act, /** @type {() => any} */ ready) => { if (o.before) await o.before(label); const n = m.presses.length; await act(); const ms = await calm(m, ready, label); steps.push({ label, ms, presses: m.presses.slice(n) }); };
         const said = await task.run(g, { step, m, store: () => g.shell.store.get() }); const end = seen(); if (o.before) await o.before('klart');
         const p = m.presses; const total = (/** @type {string} */ k) => p.reduce((/** @type {number} */ s, /** @type {any} */ x) => s + Number(x[k]), 0);
-        return { id: task.id, name: task.name, from: task.from, said, steps, clicks: m.sum.clicks, typed: m.sum.typed, dialogs: m.sum.dialogs, files: m.sum.files, modes: m.sum.modes, scrolls: total('scrolled'), wordless: total('wordless'), read: total('read'), seenMean: Math.round(total('words') / p.length), seenMost: Math.max(...p.map((/** @type {any} */ x) => x.words)), endWords: end.words, endData: end.data, ms: steps.reduce((s, x) => s + x.ms, 0), slowest: steps.slice().sort((a, b) => b.ms - a.ms)[0], stopped: g.stopped.length };
+        return { id: task.id, name: task.name, from: task.from, said, steps, clicks: m.sum.clicks, typed: m.sum.typed, dialogs: m.sum.dialogs, files: m.sum.files, modes: m.sum.modes, scrolls: total('scrolled'), wordless: total('wordless'), read: total('read'), seenMean: Math.round(total('words') / p.length), seenMost: Math.max(...p.map((/** @type {any} */ x) => x.words)), endWords: end.words, endData: end.data, ms: steps.reduce((s, x) => s + x.ms, 0), slowest: steps.slice().sort((a, b) => b.ms - a.ms)[0], stopped: g.stopped.length, messages: m.sum.messages, asked: g.asked.slice() };
       } finally {
-        if (m) m.stop(); if (g) await g.leave(); for (const d of await datasets.list('all')) await datasets.remove(d.id).catch(() => {}); await harness.takeAway(kept); await tier.set(was === null ? tier.DEFAULT : was); if (was === null) await idb.deleteSetting('ui.tier');
+        if (m) m.stop(); if (g) await g.leave(); if (yes !== null) localStorage.setItem('dataspatium.consent', yes); for (const d of await datasets.list('all')) await datasets.remove(d.id).catch(() => {}); await harness.takeAway(kept); await tier.set(was === null ? tier.DEFAULT : was); if (was === null) await idb.deleteSetting('ui.tier');
       }
     }
     return { RULES, TASKS, measure, seen, toRead, wordsIn };
