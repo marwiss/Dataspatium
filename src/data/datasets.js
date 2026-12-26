@@ -495,6 +495,8 @@
     /** @param {(id: string) => void} fn @returns {() => void} the end of it */
     function onRead(fn) { readers.add(fn); return () => { readers.delete(fn); }; }
     const seen = (/** @type {string} */ id) => { for (const fn of readers) fn(id); };
+    /** Whether somebody follows what is read now: an AI asks while there is data that it may not have (data/ai-policy). */
+    const watched = () => readers.size > 0;
     async function ensureOpen(id) {
       seen(id);
       const existing = openHandles.get(id);
@@ -1717,7 +1719,7 @@
       openMeta: (id) => (openHandles.get(id) || {}).meta || null, replaceBytes, rebuild, snapshot, listVersions, lookVersions, versionBytes, restoreVersion, aside, deleteVersion, compareVersion, createFromQuery, copyInto, appendRows,
       createEmpty, setZones, appendImportRows, finishImport, abortImport,
       shortNameFrom, uniqueShortName, validateShortName, ensureShortNames, bytesOf, version, whole, normalizeFolder, normalizeTags, folderPaths, KINDS, SENSITIVITIES,
-      widen, widenToText, updateMeta, remove, trash, restore, moveToPlace, copyToPlace, adoptPlace, forgetPlace, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, fewOpen, close, borrow, isOpen, subscribe, onRead, took: seen, tieHandle, tieTo, lookAgain, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
+      widen, widenToText, updateMeta, remove, trash, restore, moveToPlace, copyToPlace, adoptPlace, forgetPlace, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, fewOpen, close, borrow, isOpen, subscribe, onRead, watched, took: seen, tieHandle, tieTo, lookAgain, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
     };
   });
 })();
