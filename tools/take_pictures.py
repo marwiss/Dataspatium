@@ -38,7 +38,7 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGE = (ROOT / "tests" / "scenes.html").as_uri()
 VIEWS = [(1400, 1000, "light"), (1400, 1000, "dark"), (768, 1024, "light"), (768, 1024, "dark")]
-LANG_VIEWS = [(1100, 900, "light"), (390, 844, "light")]
+LANG_VIEWS = [(1100, 900, "light"), (1100, 900, "dark"), (390, 844, "light")]
 BROWSERS = [
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",

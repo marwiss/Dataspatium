@@ -122,6 +122,15 @@
     } finally { await clean(); }
   }, 180000);
 
+  test('building web: made in the German app the page is in German', async (assert) => {
+    await load(); const web = D.require('docgen/building-web'); const i18n = D.require('ui/i18n'); const before = i18n.language(); await i18n.loadLanguage('de'); i18n.setLanguage('de', { persist: false });
+    try {
+      const m = await web.gather((await model()).id); const s = Object.assign(web.defaults(m), { scope: 'permit', stage: 'permit', day: '2026-12-23', heading: 'Haus' }); assert.equal(s.lang, 'de'); const site = await web.build(await web.choose(m, s), m);
+      const doc = new DOMParser().parseFromString(dec(site.entries['index.html']), 'text/html'); assert.equal(doc.documentElement.lang, 'de'); assert.ok(doc.getElementById('skede').textContent.includes('Bauantragsunterlage') && doc.querySelector('#ritningar h2').textContent === 'Zeichnungen' && doc.querySelector('#delar h2').textContent === 'Die Teile des Gebäudes', doc.body.textContent.slice(0, 300));
+      const data = dataOf(site); assert.equal(data.lang, 'de'); assert.ok(data.kinds.some((k) => k.label === 'Wände'), JSON.stringify(data.kinds));
+    } finally { i18n.setLanguage(before, { persist: false }); await clean(); }
+  }, 180000);
+
   /** The page in a frame, its own files put in as the browser would have fetched them. */
   const opened = async (/** @type {any[]} */ frames, site, hash = '') => {
     const frame = document.createElement('iframe'); frame.style.cssText = 'position:fixed; left:0; top:0; width:1200px; height:800px; opacity:0.01; pointer-events:none;'; frames.push(frame);

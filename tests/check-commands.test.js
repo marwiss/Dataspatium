@@ -24,6 +24,17 @@
     return r;
   }
 
+  test('check commands: in German the checks, the analyses and the commands are told in German, by the names of the app', async (assert) => {
+    const i18n = D.require('ui/i18n'); const before = i18n.language(); await i18n.loadLanguage('de'); await i18n.loadLanguage('en');
+    try {
+      i18n.setLanguage('de', { persist: false }); const all = await commands.run('list_checks', { dataset: null }); assert.ok(all.ok && all.result.checks.every((c) => register.entry(c.address).summary.de === c.title), JSON.stringify(all).slice(0, 300));
+      for (const [name, key] of [['check.health', 'modelhealth.title'], ['check.permit', 'permit.title'], ['analysis.schedule', 'model.tool.schedule'], ['analysis.words', 'text.tool.words']]) assert.equal(register.called(name, name.split('.')[0]), i18n.t(key), name);
+      assert.equal(i18n.inWords({ sv: 'a', en: 'b' }), 'b', 'English where the German is missing'); i18n.setLanguage('en', { persist: false }); assert.equal(register.called('check.rooms', 'check'), 'Rooms');
+    } finally { i18n.setLanguage(before, { persist: false }); }
+    for (const c of register.ENTRIES.concat(D.require('data/command-register').COMMANDS)) assert.ok(c.summary.de && c.summary.de !== c.summary.en, c.address || c.name);
+    return 'ok';
+  });
+
   test('check commands: every post has what runs it, and its arguments are what the module takes (P-2783)', async (assert) => {
     const runs = await D.ensure(['kontrollera'], () => D.require('data/check-law-runs').RUNS);
     assert.deepEqual(register.of('check').map((e) => e.address.slice(6)).sort(), Object.keys(runs).sort(), 'the register and the runners');

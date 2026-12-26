@@ -276,7 +276,7 @@
     try {
       const kinds = D.require('io/export-kinds');
       const svg = await (await kinds.make(plan.id, 'plan-sheet-svg', { paper: 'A2', scale: 1500, status: 'Samrådshandling', date: '2026-01-02' })).text();
-      assert.ok(svg.includes('width="594mm" height="420mm"') && svg.includes('Skala 1:1 500 (A2)') && !svg.includes('(A3)'), 'A2 at 1:1500, without an A3 scale');
+      assert.ok(svg.includes('width="594mm" height="420mm"') && /1:1[\s.,\u00a0\u202f]?500 \(A2\)/.test(svg) && !svg.includes('(A3)'), 'A2 at 1:1500, without an A3 scale');
       assert.ok(svg.includes('SAMRÅDSHANDLING') && svg.includes('2026-01-02'), 'the status and the day it was drawn up');
       const choice = {};
       form = D.require('ui/viz/plan-sheet-form').create(plan.id, choice);

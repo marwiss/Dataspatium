@@ -120,7 +120,7 @@
       assert.equal(ways.querySelectorAll('[data-ways-storey]').length, 2, 'both storeys of the way');
       $('[data-ways-storey="Plan 1"] button').click(); await until(() => plan() === 'line,stair,end', 'the rest of it below');
       const limit = $('[data-ways-limit]'); limit.value = '15'; limit.dispatchEvent(new Event('change'));
-      await until(() => $('[data-ways-verdict="over"]'), 'against the limit written'); assert.ok(/22 §/.test($('[data-ways-verdict]').textContent) || /section 22/.test($('[data-ways-verdict]').textContent), 'how the stair is counted');
+      await until(() => $('[data-ways-verdict="over"]'), 'against the limit written'); assert.ok(/22 §|section 22|§ 22/.test($('[data-ways-verdict]').textContent), 'how the stair is counted');
       // Between two places, clicked on the plan: the second follows on the first.
       const mode = $('[data-ways-mode]'); mode.value = 'between'; mode.dispatchEvent(new Event('change'));
       (await until(() => $('[data-ways-place="a"] button'), 'the places')).click(); await until(() => $('[data-ways-place="a"][pressed="true"]'), 'pointing');

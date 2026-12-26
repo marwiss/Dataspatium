@@ -70,7 +70,7 @@
     const flow = assistant.toFlow(r.steps, 'Från AI');
     assert.deepEqual(flow.steps.map((s) => s.params.command), ['apply_operation'], 'the writing steps that ran become a flow');
     const first = JSON.parse(world.bodies[0]);
-    assert.ok(/Svenska \(sv\)|\(sv\)/.test(first.system) || /\(en\)/.test(first.system), 'the language in the system text');
+    assert.ok(first.system.includes(`(${D.require('ui/i18n').language()})`), 'the language in the system text');
     assert.ok(first.tools.some((x) => x.name === 'ask_person') && first.tools.some((x) => x.name === 'run_sql'), 'commands and ask_person as tools');
     const second = JSON.parse(world.bodies[1]);
     assert.ok(JSON.stringify(second.messages).includes('[data from the app]'), 'answers marked as data');

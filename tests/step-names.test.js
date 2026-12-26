@@ -85,7 +85,7 @@
     const said = (/** @type {string} */ name) => tools.describeParts({ tool: 'create_element', ref: 'new-1', ifc_class: 'IfcVirtualElement', predefined_type: 'PROVISIONFORVOID', name, storey: 'Plan 1' }, null, (/** @type {any} */ id) => ({ text: String(id) })).map((/** @type {any} */ p) => (typeof p === 'string' ? p : p.text)).join('');
     try {
       for (const [l, name, whole] of [['sv', 'Hål 250 × 250 för V1', 'Hål 250 × 250 för V1 (hålförslag)'], ['de', 'Durchbruch 250 × 250 für V1', 'Durchbruch 250 × 250 für V1 (vorgeschlagener Durchbruch)'], ['en', 'Hole 250 × 250 for V1', 'Hole 250 × 250 for V1 (proposed hole)']]) {
-        i18n.setLanguage(l, { persist: false }); assert.ok(said(name).includes(whole), said(name)); assert.ok(said('X1').includes(i18n.t('thing.kind.PROVISIONFORVOID') + ' X1'), 'another name after the word: ' + said('X1'));
+        i18n.setLanguage(l, { persist: false }); assert.ok(said(name).includes(whole), said(name)); assert.ok(said('X1').toLowerCase().includes((i18n.t('thing.kind.PROVISIONFORVOID') + ' X1').toLowerCase()), 'another name after the word: ' + said('X1'));
       }
     } finally { i18n.setLanguage(before, { persist: false }); }
     return 'ok';

@@ -469,7 +469,7 @@
         await set('[data-model-tools-build="house.wingWidth"]', '6'); await clicks([[2, 1]]); await wait(800); await shot('vinkel'); await shot('fler-alternativ', { show: '[data-model-tools-build="house.type.ground"]' });
       } },
       { name: 'husmatt-matt', async run() {
-        await s.open(await s.drawn({ style: true, arc: true })); await storey(); press('[data-model-tool="walldims"]'); await wait(500); await shot('verktyget', { show: '.dm-right [data-model-tools-build]' });
+        await s.draw(await s.drawn({ style: true, arc: true })); await storey(); await s.menu('measure', 'walldims'); await shot('verktyget', { show: '.dm-right [data-model-tools-build]' });
         await clicks([[4, 0.17]]); await wait(500); await shot('en-vagg'); await clicks([[9.83, 4]]); await wait(500); await shot('tva-vaggar'); await clicks([[13 + 3 * Math.cos(Math.PI / 4), 3 * Math.sin(Math.PI / 4)]]); await wait(500); await shot('bojd-vagg');
       } },
       // What the usability trial changed (P-2383 to P-2394), as a person meets it.
@@ -1116,7 +1116,7 @@
         press('[data-room-offer-take]'); await wait(600); await shot('steget', { show: '.dm-right [data-ai-changes]' });
       } },
       { name: 'rumdelas-sla-ihop', async run() {
-        const text = D.require('tests/fixtures/drawing-house').ifcText({}); const inner = s.ids(text, 'IFCWALL').slice(-1)[0]; await s.open(await s.model(text, 'Kvarnen A-modell'), [inner]); await storey();
+        const text = D.require('tests/fixtures/drawing-house').ifcText({}); const inner = s.ids(text, 'IFCWALL').slice(-1)[0]; await s.draw(await s.model(text, 'Kvarnen A-modell'), [inner]); await storey();
         press(await until(() => q('[data-model-own-tool="delete"]'), 'Ta bort')); await until(() => q('[data-room-offer="join"]'), 'Slå ihop rummen'); await shot('fraga', { show: '.dm-right [data-ai-changes]' });
         press('[data-room-offer-take]'); await wait(600); await shot('steget', { show: '.dm-right [data-ai-changes]' });
       } },
@@ -1454,7 +1454,7 @@
         await op.keepLegend(ds.id, m, Object.keys(map.COLOURS).map((id) => ({ id, colour: map.COLOURS[id], at: place.toGround(map.LEGEND[id]), heading: says[id] ? says[id][0] : 'Sjö', skip: !says[id], tema: 'markochvattenanvandning', typ: says[id] ? says[id][1] : '' })));
         await s.mode('hantera'); await s.mode('bearbeta', ds); await until(() => q('.dm-plan-view[data-plan-layers-drawn]'), 'the map again'); await step('legend'); await shot('teckenforklaring', { show: '[data-opdigi-step="legend"]' });
         await step('find'); press('[data-opdigi-run]'); await until(() => q('[data-opdigi-one]'), 'the areas', 60000); await wait(700); await shot('forslag', { show: '[data-opdigi-one]' });
-        press('[data-opdigi-approve]'); await until(() => /1 godk|1 appr/.test((q('[data-opdigi-count]') || { textContent: '' }).textContent), 'approved', 30000); await wait(900); await shot('nasta', { show: '[data-opdigi-one]' });
+        press('[data-opdigi-approve]'); await until(() => /1 godk|1 appr|1 freig/.test((q('[data-opdigi-count]') || { textContent: '' }).textContent), 'approved', 30000); await wait(900); await shot('nasta', { show: '[data-opdigi-one]' });
         const doc = await D.require('io/import').runFiles([new File([['# Bostäder, befintliga', 'Husen byggdes på 1960-talet och kompletteras i lucktomterna.', '# Skog', 'Skogen brukas och är öppen för friluftsliv.', '# Arbetsområde', 'Verkstäder och lager med plats för fler.', '# Trafik', 'Vägen byggs om.'].join('\n\n')], 'op-1992.md')], { format: 'documents' }, 'Planens text'); await s.listed(doc.id);
         await op.keepFrame(ds.id, m, [[20, 480], [880, 20]].map(place.toGround)); await op.keepUncertainty(ds.id, m, 25); const text = D.require('data/op-text'); await s.mode('hantera'); await s.mode('bearbeta', ds); await until(() => q('.dm-plan-view[data-plan-layers-drawn]'), 'the map once more');
         await step('legend'); await shot('kartbilden', { show: '[data-opdigi-frame]' }); await step('text'); press(await until(() => q('[data-opdigi-text-read]'), 'the text')); await until(() => q('[data-opdigi-sections]'), 'the sections'); await wait(300); await shot('avsnitt'); q('dialog[open]').close();
@@ -1469,7 +1469,7 @@
         await edit.addArea(ds.id, { tema: 'plangeometri', innehallstyp: 'Plangeometri', geometry: box(15.2, 59.27, 0.02, 0.02) }); await edit.addArea(ds.id, { tema: 'markochvattenanvandning', innehallstyp: 'Bostadsbebyggelse', namn: 'Kvarnbacken', geometry: box(15.202, 59.272, 0.008, 0.008) }); const ri = await edit.addArea(ds.id, { tema: 'riksintressen', innehallstyp: 'Naturvård', namn: 'Ådalen', geometry: box(15.212, 59.28, 0.006, 0.006) });
         await s.mode('bearbeta', ds); await until(() => q('.dm-plan-view[data-plan-layers-drawn]'), 'the map'); press(await until(() => q('.dm-right [data-plan-facts-edit]'), 'the facts')); await until(() => q('dialog[open] [data-plan-facts]'), 'the dialog'); await wait(500); await shot('dialogen');
         press('dialog[open] [data-plan-underlag-add]'); await wait(300); await shot('underlag', { show: 'dialog[open] [data-plan-underlag-add]' }); q('dialog[open] [data-plan-facts-more]').open = true; await wait(300); await shot('fler', { show: 'dialog[open] [data-plan-fact="beslutandeOrgnr"]' }); q('dialog[open]').close();
-        (await until(() => { const b = q('[data-plan-group="data"]'); return b && b.items && b.items().find((x) => x.label === D.t('plan.edit.start')); }, 'to edit')).onSelect(); await until(() => q('[data-plan-edit-bar]'), 'editing', 20000); await wait(900); const row = (await D.require('data/datasets').allRows(ds.id)).length; if (row !== 3) throw new Error('rows: ' + row);
+        press('[data-plan-draw-mode]'); await until(() => q('[data-plan-edit-bar]') && q('.dm-plan-view[data-plan-layers-drawn]'), 'the plan in Rita', 30000); await wait(900); const row = (await D.require('data/datasets').allRows(ds.id)).length; if (row !== 3) throw new Error('rows: ' + row);
         const view = /** @type {any} */ (q('.dm-plan-view'))._dmPlan; await D.require('tests/ol-helpers').clickAt({ el: q('.dm-plan-view'), handle: view }, [15.215, 59.283]); await until(() => q(`[data-plan-area-edit="${ri}"]`), 'the area'); all('[data-plan-area-edit] details').forEach((d) => { d.open = true; }); await wait(400); await shot('ytans-falt', { show: '[data-plan-area-ri-link]' });
         await s.mode('kontrollera', ds); await until(() => q('[data-kontrollera-kind]'), 'the checks', 30000); await wait(1200); await shot('kontrollera', { show: '[data-card="kind-rules"]' });
       } },
@@ -2827,7 +2827,7 @@
     /** A finding of a check opened and pictured. @param {string} sel @param {string} label */
     async function opened(sel, label) { const row = await until(() => q(sel), sel, 10000); const box = row.matches('dm-collapsible, details') ? row : row.querySelector('dm-collapsible, details'); if (box) box.open = true; await wait(300); await shot(label, { show: sel }); }
     /** The preview of a drawing in Visualisera is ready, and as it was set last. */
-    async function drawnSheet() { await wait(1500); await until(() => { const i = q('[data-drawing-preview]'); return i && i.getAttribute('src') && i.complete && i.naturalWidth && /1:\d|\d rader/.test(q('[data-drawing-about]').textContent); }, 'the drawing', 60000); await wait(1200); }
+    async function drawnSheet() { await wait(1500); await until(() => { const i = q('[data-drawing-preview]'); return i && i.getAttribute('src') && i.complete && i.naturalWidth && /1:\d|\d (rader|rows|Zeilen)/.test(q('[data-drawing-about]').textContent); }, 'the drawing', 60000); await wait(1200); }
     /** Ritningar in Visualisera, of a model. @param {any} ds */
     /** A model's drawings over the whole window, one at a time. @param {any} ds @param {any[]} list [label, index] */
     async function onPaper(ds, list) {

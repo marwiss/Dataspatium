@@ -22,7 +22,7 @@
     const metres = (v) => `${i18n.formatNumber(v, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`;
     const numberIn = (v) => { const s = String(v || '').replace(/[\s\u00a0\u202f]/g, '').replace(',', '.'); return s && Number.isFinite(Number(s)) ? Number(s) : NaN; };
     /** A number as it is typed in a field, with the language's decimal comma. @param {any} v */
-    const typed = (v) => { const s = String(Math.round(Number(v) * 100) / 100); return /,/.test(i18n.formatNumber(1.5)) ? s.replace('.', ',') : s; };
+    const inField = (v) => { const s = String(Math.round(Number(v) * 100) / 100); return /,/.test(i18n.formatNumber(1.5)) ? s.replace('.', ',') : s; };
 
     /**
      * @param {any} ctx shell context
@@ -84,8 +84,8 @@
           const got = await scan.sheet(item);
           if (gone || my !== reading) return;
           const kept = s.notes.drafts[scan.keyOf(item)] || s.notes.scans.find((x) => scan.keyOf(x) === scan.keyOf(item));
-          s.small = got.small; s.canvas = got.canvas; s.transform = kept && kept.transform === 'affine' ? 'affine' : 'helmert'; s.scale = kept && kept.scale ? typed(kept.scale) : s.scale;
-          s.dpi = got.dpi || kept && kept.dpi ? typed(got.dpi || kept.dpi) : '';
+          s.small = got.small; s.canvas = got.canvas; s.transform = kept && kept.transform === 'affine' ? 'affine' : 'helmert'; s.scale = kept && kept.scale ? inField(kept.scale) : s.scale;
+          s.dpi = got.dpi || kept && kept.dpi ? inField(got.dpi || kept.dpi) : '';
           // Points kept in another grid (the plan's was assumed and has been named since) are carried over.
           const from = kept && kept.crs;
           s.pairs = scan.pairsOf(kept, got.canvas).map((p) => { const q = from && from !== grid() ? scan.convert(p.e, p.n, from, grid()) : null; return Object.assign({}, p, q ? { e: q[0], n: q[1] } : {}); });
@@ -302,6 +302,6 @@
         destroy() { if (waiting) remember(); disarm(); gone = true; if (marks && marks.hd.alive()) marks.hd.map.removeLayer(marks.layer); dropSheet(); side.remove(); },
       };
     }
-    return { create, PICK, typed };
+    return { create, PICK, inField };
   });
 })();

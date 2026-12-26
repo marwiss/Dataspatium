@@ -41,7 +41,7 @@
       return out;
     }
     /** The commands for dm_commands(): name, whether it changes something, and what it does in the app's language. */
-    const listed = (commands) => { const lang = D.require('ui/i18n').language() === 'sv' ? 'sv' : 'en'; return commands.list().map((c) => ({ name: c.name, writes: c.writes, what: (c.summary && c.summary[lang]) || c.description })); };
+    const listed = (commands) => commands.list().map((c) => ({ name: c.name, writes: c.writes, what: (c.summary && D.require('ui/i18n').inWords(c.summary)) || c.description }));
     /**
      * What dm_help(name) prints: the command's part of the help page Kommandon, which is written from the register, with the example of
      * the language that asks; an operation by its address, from describe_operation; without a name, what there is.

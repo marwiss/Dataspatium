@@ -20,7 +20,7 @@
     /** Whether the tier and the country in effect show a post. @param {any} e */
     const shown = (e) => e.for.some((/** @type {string} */ k) => tier.shows('kind:' + k)) && national(e);
     /** A post as a row of the lists. @param {any} e */
-    const rowOf = (e) => { const [group, id] = e.address.split('.'); return { address: e.address, id, group, for: e.for.join(', '), title: e.summary[D.require('ui/i18n').language() === 'sv' ? 'sv' : 'en'], writes: false, needs: e.needs }; };
+    const rowOf = (e) => { const [group, id] = e.address.split('.'); return { address: e.address, id, group, for: e.for.join(', '), title: D.require('ui/i18n').inWords(e.summary), writes: false, needs: e.needs }; };
     /** The posts of a list, those for one kind when it is given. @param {'check'|'analysis'} list @param {string} [kind] */
     const listed = (list, kind) => register.of(list).filter((/** @type {any} */ e) => shown(e) && (!kind || e.for.includes(kind))).map(rowOf);
     /** @param {string} name an address or a name @param {'check'|'analysis'} list @returns {any} */

@@ -50,7 +50,7 @@
       const setsFor = (scope, sets) => sets.map((s) => s.name).filter((name) => (scope === 'whole' ? true : scope === 'permit' ? /^Pset_\w*Common$/.test(name) : false));
       /** The settings to start from. @param {any} model */
       function defaults(model) {
-        return { heading: str(model.info.building) || str(model.info.project) || str(model.name), publisher: '', contact: '', colour: '#1f4e79', logo: null, lang: i18n.language() === 'sv' ? 'sv' : 'en', stage: 'draft', day: i18n.formatDate(new Date()), scope: 'outside', sets: null, basics: true, rooms: false, persons: false, guard: false, drawings: true, ifcFile: false };
+        return { heading: str(model.info.building) || str(model.info.project) || str(model.name), publisher: '', contact: '', colour: '#1f4e79', logo: null, lang: i18n.language(), stage: 'draft', day: i18n.formatDate(new Date()), scope: 'outside', sets: null, basics: true, rooms: false, persons: false, guard: false, drawings: true, ifcFile: false };
       }
       /** What a choice comes to once it is looked over: what does not go with the scope is off. @param {any} s */
       function settled(s) {

@@ -322,7 +322,9 @@
         return new RegExp('^' + re + plain(own.slice(from)) + '$').test(text);
       }));
     }
-    return { t, tIn, owns, keyOf, chain, listOf, formatNumber, formatBytes, formatDateTime, formatDate, setLanguage, loadLanguage, unloadLanguage, language, locale, has, hasChoice, keys, loaded, detect, browserLanguage, docsUrl, NAMES, LANGUAGES, KEY };
+    /** A text that is kept in several languages beside each other: the app's language, else English. @param {{sv: string, en: string, de?: string}} texts */
+    const inWords = (texts) => texts[current] || texts.en;
+    return { t, tIn, inWords, owns, keyOf, chain, listOf, formatNumber, formatBytes, formatDateTime, formatDate, setLanguage, loadLanguage, unloadLanguage, language, locale, has, hasChoice, keys, loaded, detect, browserLanguage, docsUrl, NAMES, LANGUAGES, KEY };
   });
   // Instantiate right away so that Dataspatium.t exists before any other module's factory runs.
   D.require('ui/i18n');
