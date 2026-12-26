@@ -781,7 +781,7 @@
       const tk = theme.tokens();
       const width = size.width || 800; const height = size.height || 480;
       const tr = size.to ? { to: size.to } : transform(prepared, def, width, height);
-      const parts = [`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`, `<rect width="${width}" height="${height}" fill="${tk.background}"/>`];
+      const parts = [`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`, `<rect width="${width}" height="${height}" fill="${size.to ? '#ffffff' : tk.background}"/>`];
       // A comprehensive plan's hatches as patterns, one per kind and colour (viz/op-symbols draws the same lines on a canvas).
       const op = D.has('viz/op-symbols') ? D.require('viz/op-symbols') : null;
       const patterns = new Map();
