@@ -7499,6 +7499,7 @@
     'xplan.export.wrong': 'The app\'s own checks found {n} faults. See them under Check the file.',
     'xplan.export.none': 'The app\'s own checks found no faults. The file has not been tried against the standard\'s schema files.',
     'xplan.err.xml': 'The plan\'s file cannot be read as XML.',
+    'xplan.err.many': 'The plan\'s file has more than two million elements. It can be shown and handed on, but not changed.',
     'xplan.err.doctype': 'The file has a document type declaration and is not changed.',
     'xplan.err.moved': 'The plan\'s file has changed since the step was made, so the step no longer fits.',
     'xplan.err.encoding': 'The app only changes files in UTF-8 or Latin-1. This one is {name}.',

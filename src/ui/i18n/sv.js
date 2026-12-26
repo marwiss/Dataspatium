@@ -7521,6 +7521,7 @@
     'xplan.export.wrong': 'Appens egna kontroller hittade {n} fel. Se dem under Kontrollera filen.',
     'xplan.export.none': 'Appens egna kontroller hittade inga fel. Filen är inte prövad mot standardens schemafiler.',
     'xplan.err.xml': 'Planens fil går inte att läsa som XML.',
+    'xplan.err.many': 'Planens fil har fler än två miljoner element. Den kan visas och lämnas vidare men inte ändras.',
     'xplan.err.doctype': 'Filen har en dokumenttypsdeklaration och ändras inte.',
     'xplan.err.moved': 'Planens fil har ändrats sedan steget gjordes, så steget passar inte längre.',
     'xplan.err.encoding': 'Appen ändrar bara filer i UTF-8 eller Latin-1. Den här är {name}.',

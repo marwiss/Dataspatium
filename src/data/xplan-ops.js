@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/xplan-ops', ['data/operations', 'data/datasets', 'data/dataset-files', 'data/whole-tables'], (ops, datasets, files, wholeTables) => {
+  D.define('data/xplan-ops', ['data/operations', 'data/datasets', 'data/dataset-files', 'data/whole-tables', 'data/xplan-worker'], (ops, datasets, files, wholeTables, worker) => {
     const t = (/** @type {string} */ k, /** @type {any} */ p) => D.t(k, p);
     /** What reads and changes the file's text, loaded with the first change (the group 'xplan'). */
     const parts = () => D.ensure(['xplan'], () => ({ docs: D.require('data/xplan-doc'), edit: D.require('data/xplan-edit') }));
@@ -21,8 +21,8 @@
     const VERSIONS = ['5.0', '5.1', '5.2', '5.3', '5.4', '6.0', '6.1'];
     /** The changed file's sort in `_files`. */
     const KIND = files.CHANGED;
-    /** A larger plan is shown and handed on, but not changed: every change reads the whole file again. */
-    const MOST = 30 * 1024 * 1024;
+    /** A larger plan is shown and handed on, but not changed: every change reads the whole file again, a large one in a worker (P-2828). */
+    const MOST = 100 * 1024 * 1024;
     const q = (/** @type {any} */ s) => '"' + String(s).replace(/"/g, '""') + '"';
     const same = (/** @type {any} */ a, /** @type {any} */ b) => { const w = (/** @type {any} */ v) => (v === undefined || v === null || v === '' ? null : v); const [x, y] = [w(a), w(b)]; return x === y || (x !== null && y !== null && (typeof x === 'object' || typeof y === 'object' ? JSON.stringify(x) === JSON.stringify(y) : String(x) === String(y))); };
     /** Whether a dataset is a German plan with the file it was read from. @param {any} meta */
@@ -32,22 +32,35 @@
 
     /** The plan's file: as it came, and as it is now. @param {string} id @returns {Promise<{name: string, original: string, text: string, encoding: string, bytes: Uint8Array}>} */
     async function fileOf(id) {
-      const { docs } = await parts(); const [first] = await files.list(id, 'original'); const own = first ? await files.read(id, first.name, 'original') : null; if (!own) throw new Error(t('xplan.err.nofile')); if (own.bytes.length > MOST) throw new Error(t('xplan.err.large', { max: MOST / 1048576 }));
-      const was = docs.decode(own.bytes); const now = await files.read(id, first.name, KIND); return { name: first.name, original: was.text, encoding: was.encoding, text: now ? docs.decode(now.bytes).text : was.text, bytes: now ? now.bytes : own.bytes };
+      const { docs } = await parts(); const f = await bytesOf(id); const decode = (/** @type {Uint8Array} */ bytes) => (f.large ? worker.ask('decode', { bytes }) : docs.decode(bytes)); const was = await decode(f.original);
+      return { name: f.name, original: was.text, encoding: was.encoding, text: f.now ? (await decode(f.now)).text : was.text, bytes: f.now || f.original };
+    }
+    /** The plan's file in bytes: as it came, and as it is now when it has been changed. @param {string} id @returns {Promise<{name: string, original: Uint8Array, now: Uint8Array|null, large: boolean}>} */
+    async function bytesOf(id) {
+      const [first] = await files.list(id, 'original'); const own = first ? await files.read(id, first.name, 'original') : null; if (!own) throw new Error(t('xplan.err.nofile')); if (own.bytes.length > MOST) throw new Error(t('xplan.err.large', { max: MOST / 1048576 }));
+      const now = await files.read(id, first.name, KIND); return { name: first.name, original: own.bytes, now: now ? now.bytes : null, large: worker.large(own.bytes.length) };
     }
     /** A text read as Inhämta reads it. @param {string} name @param {string} text @param {string} encoding */
     async function readText(name, text, encoding) {
-      const { docs } = await parts(); const importer = D.require('io/importers/detaljplan'); const got = await importer.read(new File([/** @type {any} */ (docs.encode(text, encoding))], name.replace(/^.*\//, ''), { type: 'application/gml+xml' }));
-      const columns = importer.columnsFor(got.plan).map((/** @type {any} */ c) => c.name); const seen = new Map();
+      const { docs } = await parts(); const importer = D.require('io/importers/detaljplan'); return keyed(await importer.read(new File([/** @type {any} */ (docs.encode(text, encoding))], name.replace(/^.*\//, ''), { type: 'application/gml+xml' })));
+    }
+    /** What the reader gave, with a key for each row. @param {any} got */
+    function keyed(got) {
+      const importer = D.require('io/importers/detaljplan'); const columns = importer.columnsFor(got.plan).map((/** @type {any} */ c) => c.name); const seen = new Map();
       const rows = got.rows.map((/** @type {any} */ r) => { const id = String(r.objektid || ''); const n = (seen.get(id) || 0) + 1; seen.set(id, n); return { key: n > 1 ? id + '\u0000' + n : id, row: r }; }); return { plan: got.plan, columns, rows };
     }
     const list = (/** @type {any} */ v) => { let a = v; try { if (typeof v === 'string') a = JSON.parse(v); } catch (_e) { a = null; } if (!Array.isArray(a) || !a.length) throw new Error(t('xplan.err.changes')); return a; };
 
     /** What a step makes of the plan, worked out before anything is written. @param {any} ctx @param {any} p */
     async function work(ctx, p) {
-      const meta = await datasets.get(ctx.datasetId); if (!holds(meta)) throw new Error(t('xplan.err.nofile')); const { edit } = await parts(); const file = await fileOf(ctx.datasetId);
+      const meta = await datasets.get(ctx.datasetId); if (!holds(meta)) throw new Error(t('xplan.err.nofile')); const { docs, edit } = await parts(); const raw = await bytesOf(ctx.datasetId);
+      if (raw.large) {
+        const got = await worker.ask('change', Object.assign({ original: raw.original, now: raw.now, crs: String(meta.plan.crs || '') }, p.back ? { back: list(p.back) } : { changes: list(p.changes) })); if (got && got.same) throw new Error(t('xplan.err.same'));
+        if (got) return { file: { name: raw.name }, made: got.made, bytes: got.bytes, was: keyed(got.was), now: keyed(got.now), diff: got.diff };
+      }
+      const file = await fileOf(ctx.datasetId); if (raw.large) await docs.prepare(file.text);
       const made = p.back ? Object.assign({ ids: [] }, edit.patch(file.text, list(p.back))) : edit.change(file.text, list(p.changes), String(meta.plan.crs || '')); if (made.text === file.text) throw new Error(t('xplan.err.same'));
-      const [was, now] = [await readText(file.name, file.text, file.encoding), await readText(file.name, made.text, file.encoding)]; return { file, made, was, now, diff: edit.compare(file.original, made.text).length };
+      const [was, now] = [await readText(file.name, file.text, file.encoding), await readText(file.name, made.text, file.encoding)]; return { file, made, bytes: docs.encode(made.text, file.encoding), was, now, diff: raw.large ? (await worker.ask('compare', { before: file.original, after: made.text })).length : edit.compare(file.original, made.text).length };
     }
     /** The table as it is, by the reader's keys. @param {any} ctx */
     async function table(ctx) {
@@ -78,7 +91,7 @@
         // Rows a person has added to the table stand after the plan's own.
         for (const [key, r] of had) if (!was.has(key) && !kept.has(key)) rows.push(r);
         const handle = await datasets.ensureOpen(ctx.datasetId); const plan = Object.assign({}, handle.meta.plan); for (const k of new Set(Object.keys(job.was.plan).concat(Object.keys(job.now.plan)))) if (same(plan[k], job.was.plan[k])) { if (job.now.plan[k] === undefined) delete plan[k]; else plan[k] = job.now.plan[k]; }
-        if (job.diff) plan.andrad = job.diff; else delete plan.andrad; const bytes = (await parts()).docs.encode(job.made.text, job.file.encoding);
+        if (job.diff) plan.andrad = job.diff; else delete plan.andrad; const bytes = job.bytes;
         const next = await wholeTables.staged(e, { data: cols }); for (let i = 0; i < rows.length; i += 5000) await next.insert('data', rows.slice(i, i + 5000)); await files.ensureTable(e);
         /** @type {any[]} */ const more = [{ sql: `delete from ${files.TABLE} where kind = ?`, params: [KIND] }];
         if (job.diff) more.push({ sql: `insert into ${files.TABLE} (name, kind, type, size, bytes) values (?, ?, ?, ?, ?)`, params: [job.file.name, KIND, 'application/gml+xml', bytes.byteLength, bytes] });
@@ -97,9 +110,9 @@
       const { edit } = await parts(); const made = changes.map((c) => ((c.do === 'add' || c.do === 'text') && !c.id ? Object.assign({ id: edit.newId() }, c) : c)); const result = await D.require('data/recipes').apply(id, 'xplan_edit', { changes: JSON.stringify(made) }, description ? { description } : {}); await datasets.flushSaves(); return result;
     }
     /** The plan's file opened for reading: its tree and objects. @param {string} id */
-    const openPlan = async (id) => { const { edit } = await parts(); const f = await fileOf(id); const meta = await datasets.get(id); return Object.assign(edit.open(f.text, String((meta.plan || {}).crs || '')), { file: f }); };
+    const openPlan = async (id) => { const { docs, edit } = await parts(); const f = await fileOf(id); const meta = await datasets.get(id); if (worker.large(f.text.length)) await docs.prepare(f.text); return Object.assign(edit.open(f.text, String((meta.plan || {}).crs || '')), { file: f }); };
     /** What has been changed in a plan since it was read in. @param {string} id */
-    const changes = async (id) => { const { edit } = await parts(); const f = await fileOf(id); return edit.compare(f.original, f.text); };
+    const changes = async (id) => { const { edit } = await parts(); const f = await fileOf(id); return worker.large(f.text.length) && f.text !== f.original ? worker.ask('compare', { before: f.original, after: f.text }) : edit.compare(f.original, f.text); };
     /** How many rows and facts of the table say something else than the plan's file, which an export of the file does not carry. @param {string} id @returns {Promise<number>} */
     async function apart(id) {
       const f = await fileOf(id); const read = await readText(f.name, f.text, f.encoding); const handle = await datasets.ensureOpen(id); const { cols, rows } = await table({ engine: handle.engine, columns: handle.columns }); const was = new Map(read.rows.map((x) => [x.key, x.row])); let n = 0;

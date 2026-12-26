@@ -143,6 +143,7 @@
     'chat.clients': 'Connected programs: {names}.',
     'chat.clients.none': 'No AI program has connected yet.',
     'chat.sent': 'What the AI program reads in the app is sent to the service that the program uses. Disconnect by turning remote control off or closing the bridge\'s window or the AI program.',
+    'xplan.err.many': 'The plan\'s file has more than two million elements. It can be shown and handed on, but not changed.',
     'solids.round': 'Round corners (mm)',
     'solids.round.tip': 'The radius of the outline\'s corners. Empty or 0 gives straight corners again. Arcs you have drawn yourself do not change.',
     'solids.cut': 'Cut through',
