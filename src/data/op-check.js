@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/op-check', ['data/datasets', 'data/dataset-files', 'data/plan', 'data/geo', 'data/op-model', 'data/op-catalog', 'data/op-sections-check', 'data/natspec-op', 'viz/op-symbols'], (datasets, dsFiles, plan, geo, model, opCatalog, opSections, spec, opSymbols) => {
+  D.define('data/op-check', ['data/datasets', 'data/dataset-files', 'data/plan', 'data/geo', 'data/op-model', 'data/op-catalog', 'data/op-sections-check', 'data/natspec-op', 'viz/op-symbols', 'data/natspec-words'], (datasets, dsFiles, plan, geo, model, opCatalog, opSections, spec, opSymbols, { wordsOf }) => {
     const str = (v) => (v === null || v === undefined ? '' : String(v)).trim();
     const factsOf = (r) => { try { const e = JSON.parse(str(r.egenskaper) || '{}'); return e && typeof e === 'object' && !Array.isArray(e) ? e : {}; } catch (_e) { return {}; } };
     const listOf = (v) => (Array.isArray(v) ? v : v === undefined || v === null || v === '' ? [] : [v]);
@@ -22,7 +22,7 @@
     /** A requirement with its words in the UI language, or null. @param {string} id @returns {{id: string, level: string, checked: boolean, text: string}|null} */
     function requirement(id) {
       const r = BY_ID.get(id); if (!r) return null;
-      return { id: r.id, level: r.level, checked: r.checked, text: String(D.require('ui/i18n').language()) === 'sv' ? r.sv : r.en };
+      return { id: r.id, level: r.level, checked: r.checked, text: wordsOf(r) };
     }
 
     // ---- lines ------------------------------------------------------------------------------------------------

@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/natspec-dp', ['ui/i18n'], (i18n) => {
+  D.define('data/natspec-dp', ['data/natspec-words'], ({ wordsOf }) => {
     /** @type {Array<{id: string, level: string, checked: boolean, needs?: string, source: string, sv: string, en: string}>} */
     const REQUIREMENTS = [
       {"id": "DP-Krav-0002", "level": "stop", "checked": true, "source": "natspec 4.1, 6", "sv": "Varje detaljplan har en geometri.", "en": "Every plan has a geometry."},
@@ -48,18 +48,16 @@
     ];
     const BY_ID = new Map(REQUIREMENTS.map((r) => [r.id, r]));
     /**
-     * The findings in a check's detail, each with its requirement's words in the UI language (Swedish where the language is
-     * Swedish, else English) or null for an id the list does not know; "and N more" is kept as `more`.
+     * The findings in a check's detail, each with its requirement's words in the UI language or null for an id the list does not know; "and N more" is kept as `more`.
      * @param {string} detail @returns {{items: Array<{level: string, id: string, object: string, text: string|null}>, more: number}}
      */
     function findings(detail) {
       const items = []; let more = 0;
-      const sv = String(i18n.language ? i18n.language() : 'sv') === 'sv';
       for (const part of String(detail || '').split(/;\s*/)) {
         const m = /^(stop|warning):\s*([A-Za-z]+-(?:[A-Za-z]+-)?\d+)\s*(?:\((.*)\))?$/.exec(part.trim());
         if (m) {
           const r = BY_ID.get(m[2]);
-          items.push({ level: m[1], id: m[2], object: m[3] || '', text: r ? (sv ? r.sv : r.en) : null });
+          items.push({ level: m[1], id: m[2], object: m[3] || '', text: r ? wordsOf(r) : null });
           continue;
         }
         const n = /^and (\d+) more$/.exec(part.trim());
@@ -70,7 +68,7 @@
     /** A requirement with its words in the UI language, or null. @param {string} id @returns {{id: string, level: string, source: string, text: string}|null} */
     function requirement(id) {
       const r = BY_ID.get(id);
-      return r ? { id: r.id, level: r.level, source: r.source, text: String(i18n.language ? i18n.language() : 'sv') === 'sv' ? r.sv : r.en } : null;
+      return r ? { id: r.id, level: r.level, source: r.source, text: wordsOf(r) } : null;
     }
     return { VERSION: "4.1", REQUIREMENTS, findings, requirement };
   });

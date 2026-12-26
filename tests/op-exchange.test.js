@@ -212,6 +212,7 @@
       assert.equal(r.checked, !!check.TRIED[r.id] || check.KEPT.has(r.id) || check.ELSEWHERE.has(r.id), r.id + ' is tried when it says so');
     }
     assert.ok(Object.keys(check.TRIED).every((id) => check.requirement(id)), 'no rule without its words');
+    const { DE } = D.require('data/natspec-words'); const ids = spec.requirements.concat(D.require('data/natspec-dp').REQUIREMENTS).map((r) => r.id); assert.deepEqual(Object.keys(DE).sort(), ids.sort(), 'and all have theirs in German');
     return 'ok';
   }, 30000);
 
