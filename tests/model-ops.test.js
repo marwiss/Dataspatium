@@ -108,14 +108,14 @@
     assert.equal(cs.ops.length, 1, 'nothing refused was added');
   });
 
-  test('model-ops: set_document (core 1.9.0) names its document, checks the address, cuts the texts but never the address, and is described by the identification, else the name, else the address, as the server (SA-311)', async (assert) => {
+  test('model-ops: set_document (core 1.9.0) names its document, checks the address, cuts the texts but never the address, and is described by the name with the identification and the address, or what there is of them (SA-311, P-3051)', async (assert) => {
     await ready();
     const writeTools = D.require('ai/write-tools');
     const { t } = D.require('ui/i18n');
     const cs = writeTools.create('model-ops');
     const plan = writeTools.call(cs, 'set_document', { ids: [7], name: 'Detaljplan för Provby', identification: '1280-P2020/1', location: 'https://example.org/plans/1', description: null, remove: null });
     assert.deepEqual(writeTools.toWheel(cs)[0], { tool: 'set_document', ids: [7], name: 'Detaljplan för Provby', identification: '1280-P2020/1', location: 'https://example.org/plans/1', description: null });
-    assert.equal(plan.description, t('ai.change.set_document', { ids: '7', doc: '1280-P2020/1' }));
+    assert.equal(plan.description, t('ai.change.set_document', { ids: '7', doc: 'Detaljplan för Provby (1280-P2020/1)' }) + t('ai.change.set_document.location', { value: 'https://example.org/plans/1' }), 'the name, the identification and the address (P-3051)');
     assert.equal(writeTools.call(cs, 'set_document', { ids: [7], name: 'Planen' }).description, t('ai.change.set_document', { ids: '7', doc: 'Planen' }), 'the name without an identification');
     assert.equal(writeTools.call(cs, 'set_document', { ids: [7], location: ' https://example.org/p ' }).description, t('ai.change.set_document', { ids: '7', doc: 'https://example.org/p' }), 'the address, trimmed');
     cs.ops.splice(1, 2);

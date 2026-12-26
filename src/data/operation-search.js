@@ -172,7 +172,9 @@
       // What makes a thing of its own goes before the one that makes any element; what moves or takes away any element goes before those of one kind.
       const list = makes(asked[0] + '_') || any.some(makes) ? named.filter(makes).concat(named.some(makes) ? [] : any) : change ? named.filter((n) => /\bedit_/.test(n)).slice(0, 2).concat(any) : any.concat(named.filter((n) => !makes(n)));
       const sure = same.concat(list);
-      return Array.from(new Set(sure.length ? sure : hits.map((r) => r.name))).slice(0, most);
+      // Else those that have every word in their name or title; a word found somewhere in a description is no likeness.
+      const words = termsOf(asked.join(' ')); const like = () => hits.filter((r) => { const x = read(r); return words.length && words.every((term) => met(term, x) >= 4); }).map((r) => r.name);
+      return Array.from(new Set(sure.length ? sure : like())).slice(0, most);
     }
     /** The operations that take all the fields given, the one with the fewest others first. @param {string[]} fields @param {Row[]} rows @param {number} [most] @returns {string[]} */
     const taking = (fields, rows, most = 3) => (fields.length ? rows.filter((r) => fields.every((f) => (r.args || []).includes(f))).sort((a, b) => (a.args || []).length - (b.args || []).length).slice(0, most).map((r) => r.name) : []);
