@@ -162,6 +162,18 @@
     return 'ok';
   }, 60000);
 
+  test('personal ways: a German table\'s names and phone numbers are found by its headings, its values and in running text', async (assert) => {
+    await group('share'); const scan = D.require('data/share-scan'); const names = ['Nachname', 'Sachbearbeiterin', 'geprüft von', 'Eigentümer', 'zuständig', 'Rufnummer', 'Bauteil', 'Ort', 'Prüfung'];
+    const ds = await datasets.create({ name: 'Liste', columns: names.map((name) => ({ name, type: 'text' })), rows: [['Müller', 'AB', 'cd', 'Wohnbau GmbH', 'Jürgen Müller', '030 1234', 'Außenwand', 'Neue Straße', 'bestanden'], ['Schäfer', 'EF', 'gh', 'Stadt', 'Zur Linden, Sabine', '030 5678', 'Innentür', 'Alter Markt', 'offen'], ['Groß', 'IJ', 'kl', 'Land', 'Wolfgang von Berg', '030 9012', 'Dach', 'Am Tor', 'offen']] });
+    try {
+      assert.deepEqual(Object.fromEntries((await scan.columnFindings(ds.id)).map((f) => [f.column, f.kind])), { Nachname: 'person', Sachbearbeiterin: 'person', 'geprüft von': 'person', Eigentümer: 'person.maybe', zuständig: 'person', Rufnummer: 'phone' }, 'and nothing of parts, places and checks');
+      const texts = { mobile: 'Anruf unter 0171 2345678 ab acht', slash: '0151/12345678', zero: 'Tel. +49 (0)30 1234567', plain: '+49 30 1234567', part: 'Artikel 0171-23 45 6', gtin: '4006381333931', area: 'Raum 0155 mit 12 m²', time: '2026-12-26 11:30' };
+      assert.deepEqual((await scan.personalTexts(texts)).sort(), ['mobile', 'plain', 'slash', 'zero']);
+      const { maskText } = D.require('data/personal-texts'); assert.equal(await maskText(texts.zero), 'Tel. [***]'); assert.equal(await maskText(texts.mobile), 'Anruf unter [***] ab acht');
+    } finally { await datasets.remove(ds.id); }
+    return 'ok';
+  }, 60000);
+
   test('personal ways: columns with people\'s names are found by their values, a column called Namn is named, and things are left alone (K33)', async (assert) => {
     await group('share'); const scan = D.require('data/share-scan');
     const people = [['Anna Lind', 'Berg, Erik', 'Kök', 'Stora Torget', 'Vägg A1'], ['Erik af Berg', 'Lind, Anna', 'Hall', 'Norra Skolan', 'Vägg A2'], ['Karin Ek-Holm', 'Ek, Karin', 'Sovrum', 'Gamla Bron', 'Dörr B']];

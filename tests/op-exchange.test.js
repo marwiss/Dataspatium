@@ -41,6 +41,12 @@
   const plainly = (p) => { const out = JSON.parse(JSON.stringify(p, (k, v) => (v && typeof v === 'object' && v.varde !== undefined && 'grupp' in v ? `${v.grupp}: ${v.varde}` : v))); if (out['feature:typ'] === 'oversiktsplan') delete out.versionGiltigFran; delete out.geometri; return sorted(out); };
   const table = async (id, sql) => { const { engine } = await datasets.ensureOpen(id); const r = await engine.exec(sql); return r[0] ? r[0].values : []; };
 
+  test('op exchange: an event that is denied is none of the plan\'s events', async (assert) => {
+    await load(); const { eventOf } = D.require('data/op-model');
+    assert.deepEqual(['Laga kraft', 'laga_kraft', 'överklagat', 'fattat', 'Antagande', 'ej laga kraft', 'inte överklagat', 'ännu inte antagen'].map(eventOf), ['laga kraft', 'laga kraft', 'överklagat', 'fattat', 'fattat', '', '', '']);
+    return 'ok';
+  });
+
   test('op exchange: a plan with every field comes back with the same fields, and nothing to say about what it lacks', async (assert) => {
     await load();
     const id = await importPlan(FULL(), 'ÖP med allt');

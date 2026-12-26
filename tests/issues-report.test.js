@@ -61,7 +61,7 @@
     assert.deepEqual(data.counts, [2, 1, 1, 1], 'open, in progress, done, unknown');
     assert.equal(data.overdue, 1);
     assert.deepEqual(data.issues.find((x) => x.guid === 'g1').elements.map((e) => e.guid), ['e1', 'e2'], 'one issue with its elements');
-    const html = await (await report.pageFor(meta.id)).text();
+    const html = await (await report.pageFor(meta.id)).text(); assert.ok(html.includes(`<strong>3</strong>${t('issues.report.open')}`), 'one whose status says nothing is counted with the open');
     assert.ok(html.includes('Dörr &lt;saknas&gt;') && !html.includes('Dörr <saknas>'), 'the title is escaped');
     assert.ok(html.includes('Beskrivning &amp; mer'), 'and the description');
     assert.ok(!html.includes('Ärenderapport <b>'), 'and the name');

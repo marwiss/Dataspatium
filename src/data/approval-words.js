@@ -5,7 +5,8 @@
  * model (ai/person-only), in an issue here or on a server (data/commands, data/commands-issues), nor in what a table writes in a model.
  * The words are those of the languages the app and its country packages have. A text that denies the approval, or asks for one, is none:
  * "Not approved", "För godkännande". Code is only looked through for words to show the person (`linesOf`), never refused by them: what
- * code does cannot be read out of its text.
+ * code does cannot be read out of its text. `said` reads any other word of a status the same way, such as an issue that is closed or a plan
+ * in force, so that "not closed" and "ej antagen" are never read as a yes.
  */
 (function () {
   'use strict';
@@ -27,6 +28,30 @@
     const plain = (v) => String(v).normalize('NFKD').replace(/[\u0300-\u036f\u00ad\u200b-\u200f\u2060\ufeff]/g, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
     /** Whether a status says that something is approved or signed; one that denies it or waits for it does not. @param {any} v */
     const approves = (v) => typeof v === 'string' && SAYS.test(plain(v).replace(AFTER, ' ').replace(TURNED, ' '));
+
+    /** What turns a word round wherever it stands before it in the same clause, and what does so only next to it. */
+    const FAR = /(?<!\w)(?:not|never|cannot|ej|inte|icke|ikke|ikki|ekki|nicht|nie|noch|annu|kein\w*|awaiting|awaits|pending|avventer|afventer|vantar|invantar|wartet|partly|partially|almost|nearly|delvis|nastan|teilweise|fast)(?!\w)/;
+    const NEAR = new RegExp(`(?<!\\w)(?:${NOT}|${AHEAD})(?: (?:the|an|a|die|der|das|eine|be|been|being|bli|blive|vara|werden|vunnit|vinner|fatt))*$`);
+    const LATER = /^(?:pending|requested|required|needed|saknas|kravs|vantar|ausstehend|erforderlich|fehlt)(?!\w)/;
+    /** @type {Map<string, RegExp>} */ const readers = new Map();
+    /**
+     * Whether a text says one of these words: true when it does, false when each is denied, awaited, half done or asked about ("not yet
+     * closed", "unresolved", "ej antagen", "nästan klar", "klar?"), null when it has none of them.
+     * @param {any} v @param {string} words a pattern of whole words, in lower case with their accents @returns {boolean|null}
+     */
+    function said(v, words) {
+      let re = readers.get(words); if (!re) { re = new RegExp(`(?<![\\p{L}\\p{N}])(un|o)?(?:${words})(?![\\p{L}\\p{N}])`, 'gu'); readers.set(words, re); }
+      let out = /** @type {boolean|null} */ (null);
+      for (const clause of String(v === null || v === undefined ? '' : v).normalize('NFC').split(/(?<=\?)|[.,;:()[\]\n]/)) {
+        const s = clause.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').toLowerCase().replace(/[^\p{L}\p{N}?]+/gu, ' ').trim();
+        for (const m of s.matchAll(re)) {
+          const before = plain(s.slice(0, m.index)); const after = plain(s.slice(m.index + m[0].length));
+          if (!m[1] && !s.endsWith('?') && !FAR.test(before) && !NEAR.test(before) && !LATER.test(after)) return true;
+          out = false;
+        }
+      }
+      return out;
+    }
 
     /** The names of what holds a status, and of what says by itself that something is approved, by whom and when. */
     const STATUS = /(?<!\p{L})(?:\w*status|state|tillstand|zustand|tilstand|tila)(?!\p{L})/u;
@@ -57,6 +82,6 @@
     const CODE = new RegExp(`(?<!\\w)(?:${APPROVE}|${SIGN})`);
     /** The lines of code that speak of approving or signing, counted from 1. @param {string} code @returns {number[]} */
     const linesOf = (code) => String(code || '').split('\n').flatMap((line, i) => (CODE.test(plain(line)) || /approval/i.test(line) ? [i + 1] : []));
-    return { approves, field, sets, linesOf };
+    return { approves, said, field, sets, linesOf };
   });
 })();

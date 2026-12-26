@@ -633,7 +633,7 @@
 
     /**
      * Personal data inside running text: e-mail addresses, Nordic identity numbers that pass their own checks, and phone
-     * numbers in the international or mobile form. Names and addresses cannot be recognised this way.
+     * numbers in the international form or a mobile's, Swedish or German. Names and addresses cannot be recognised this way.
      */
     var PERSONAL = [
       { re: /[^\s@<>"',;:()\[\]{}]+@[^\s@<>"',;:()\[\]{}]+\.[A-Za-z]{2,}/g },
@@ -643,6 +643,8 @@
       { re: /\b\d{6}-\d{4}\b/g, kinds: ['dk_cpr'] },
       { re: /\+\d{1,3}[ -]?\d(?:[ -]?\d){6,11}\b/g },
       { re: /\b07\d[- ]?\d{3}[- ]?\d{2}[- ]?\d{2}\b/g },
+      { re: /\+\d{1,3} ?\(0\) ?\d(?:[ /-]{0,3}\d){6,11}\b/g },
+      { re: /\b01[5-7]\d(?: ?[/-] ?| )?\d(?:[ -]?\d){6,7}\b/g },
     ];
     var MASK = '[***]';
     function isPersonal(pattern, match) {

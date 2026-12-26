@@ -85,6 +85,17 @@
         const door = row && row.more.querySelector('button'); if (!door || await at(door)) return false;
         say('opened Fler flikar'); await wait(100); return !!document.querySelector('.dm-menu');
       }
+      /**
+       * The model's tools in Analysera are one list in a narrow window, with the groups as its headings: a tool is chosen in it, and a
+       * group's name leads a person to the list. @param {string|RegExp} want @param {string} [sel] the part it is in @returns {Promise<any>} the list, when it has that name
+       */
+      async function picked(want, sel) {
+        const heads = (/** @type {any} */ x) => Array.from(x.querySelectorAll('optgroup')); const offers = (/** @type {any} */ x) => x.options.some((/** @type {any} */ o) => fits(want, squash(o.label)));
+        const list = seenNow('.dm-tool-pick').find((x) => (!sel || x.closest(sel)) && (offers(x) || heads(x).some((g) => fits(want, squash(g.label))))); if (!list) return null;
+        if (offers(list)) { await choose(list, want); return list; }
+        const why = await reach(list.querySelector('select')); if (why) throw new Error(`the list of tools is ${why}`);
+        const group = heads(list).find((g) => fits(want, squash(g.label))); say(`"${squash(group.label)}" is a heading in the list of tools: ${Array.from(group.children, (/** @type {any} */ o) => squash(o.textContent)).join(', ')}`); await wait(30); return list;
+      }
       /** Press what has a name. @param {string|RegExp} want @param {{inside?: string, ms?: number, last?: boolean}} [o] inside: a selector of the part it is in */
       async function press(want, o = {}) {
         let why = 'not on the screen'; const t0 = performance.now(); let menu = false;
@@ -95,6 +106,7 @@
             if (/** @type {any} */ (el).disabled || el.getAttribute('aria-disabled') === 'true') why = 'switched off' + (el.getAttribute('data-tip') ? ': ' + el.getAttribute('data-tip') : '');
             else { why = await at(el); if (!why) { say(`pressed "${nameOf(el)}"`); await wait(30); return el; } }
           }
+          if (!el && !menu) { const list = await picked(want, o.inside); if (list) return list; }
           if (!el && !menu && await listed(want, o.inside)) { menu = true; continue; }
           if (!el && performance.now() - t0 > 1000) unfold((panel) => (!o.inside || inside(panel, o.inside).length || panel.closest(o.inside)) && Array.from(panel.querySelectorAll(PRESS)).some((x) => fits(want, nameOf(x))));
           if (performance.now() - t0 > (o.ms || 10000)) { const e = new Error(`"${want}": ${why}. There are: ${names(o.inside && all(o.inside).length ? o.inside : '').join(' | ').slice(0, 1500)}`); /** @type {any} */ (e).why = why; throw e; }
