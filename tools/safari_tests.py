@@ -244,8 +244,10 @@ def run_page(safari: Safari, url: str, until: float) -> dict:
     seen, opened, at, errors, told = 0, None, None, 0, False
     passed = failed = not_run = 0
     moved = time.monotonic()
-    active, asked = None, 0.0
+    asked = 0.0
     safari.do('POST', 'url', {'url': url})
+    active = safari.run('return document.hasFocus();')
+    say(f"  window: opened {'in front' if active else 'not in front'}")
     to_front()
     while time.monotonic() < until:
         try:
