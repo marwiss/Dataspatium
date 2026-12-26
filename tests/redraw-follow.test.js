@@ -121,6 +121,18 @@
     return 'ok';
   }, 60000);
 
+  test('redraw: a long button in a narrow panel breaks its text instead of being cut', async (assert) => {
+    await ready(); const { h } = D.require('ui/base'); const basic = D.require('ui/basic');
+    const pane = h('div', { style: 'width: 240px; overflow: auto' }, h('div', { class: 'dm-model-tool-fields' }, basic.button({ label: 'Nach zurückgebliebenen Markierungen im Modell suchen', icon: 'history', size: 'sm' }), basic.button({ label: 'Neu', size: 'sm' })));
+    document.body.appendChild(pane);
+    try {
+      const [long, short] = Array.from(pane.querySelectorAll('button')).map((b) => b.getBoundingClientRect()); const edge = pane.getBoundingClientRect().right;
+      assert.ok(pane.scrollWidth <= pane.clientWidth, `${pane.scrollWidth} > ${pane.clientWidth}`); assert.ok(long.right <= edge + 0.5, `${long.right} > ${edge}`);
+      assert.ok(long.height > short.height || long.width > short.width); assert.ok(short.top >= long.bottom, 'the next one lies below');
+    } finally { pane.remove(); }
+    return 'ok';
+  });
+
   test('redraw: a junction is found by its roads and its corners, and reckoned anew by their new course', async (assert) => {
     await ready(); const J = D.require('data/junction'); const X = D.require('data/junction-redraw'); const def = (/** @type {number[]} */ start, /** @type {number} */ direction, /** @type {number} */ length, /** @type {number} */ z, /** @type {number} */ g) => drafts().lineOf({ start, direction, horizontal: [{ type: 'line', length }], start_height: z, vertical: [{ type: 'gradient', length: null, start_gradient: g }], cant: [], referents: [] });
     const [main, side] = [def([0, 0], 0, 200, 10, 0.01), def([100, 0], 90, 80, 11, 0.015)]; const wide = (/** @type {number} */ w) => ({ base: 0, left: { w: w / 2, fall: 0.025 }, right: { w: w / 2, fall: 0.025 } });

@@ -13,7 +13,7 @@
     const n = i18n.formatNumber;
 
     /** What a changed topic gets, in words. @param {any} x a topic of data/bcf-merge `plan` */
-    const what = (x) => i18n.listOf(x.fields.concat(x.clashes).map((f) => merge.labelOf(f).toLowerCase()).concat(x.pictures ? [t('bcf.merge.pictures', { n: x.pictures })] : [], x.comments ? [t('bcf.merge.comments', { n: x.comments })] : []));
+    const what = (x) => i18n.listOf(x.fields.concat(x.clashes).map((f) => D.inline(merge.labelOf(f))).concat(x.pictures ? [t('bcf.merge.pictures', { n: x.pictures })] : [], x.comments ? [t('bcf.merge.comments', { n: x.comments })] : []));
     /** @param {any} p of data/bcf-merge `plan` @returns {HTMLElement[]} */
     function summary(p) {
       const list = (key, items, text) => h('li', { 'data-bcf-merge-count': `${key}:${items.length}` }, t('bcf.merge.' + key, { n: n(items.length) }),

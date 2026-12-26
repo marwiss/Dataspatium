@@ -275,6 +275,10 @@
       const free = el.getBoundingClientRect().bottom;
       toast.above(foot);
       await waitFor(() => el.getBoundingClientRect().bottom <= foot.getBoundingClientRect().top, 3000, 'over the fields');
+      // A foot whose fields are scrolled moves the message no higher: it left the window's top before.
+      const at = el.getBoundingClientRect().top; const long = document.createElement('div'); long.style.height = '3000px'; foot.style.overflow = 'auto'; foot.appendChild(long); foot.scrollTop = 2000;
+      assert.ok(foot.scrollTop > 1000, 'the foot is scrolled'); const other = toast.show('Prov 2', { timeout: 0 });
+      try { assert.ok(other.getBoundingClientRect().bottom <= foot.getBoundingClientRect().top && el.getBoundingClientRect().top >= 0 && at - el.getBoundingClientRect().top < 200, `${el.getBoundingClientRect().top} ${at}`); } finally { other.remove(); }
       foot.hidden = true; foot.style.display = 'none';
       await waitFor(() => Math.abs(el.getBoundingClientRect().bottom - free) < 1, 3000, 'back at the edge');
     } finally { el.remove(); foot.remove(); }
