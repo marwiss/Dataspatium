@@ -107,6 +107,7 @@ SV = {
     "relate_interference": "Säger att två element möts eller korsar varandra (IfcRelInterferesElements), som en vägg och röret genom den, eller tar bort det.",
     "set_performance_history": "Skriver vad en byggnad eller en mätare har använt av el, värme, vatten, bränsle och ånga varje år, med källan (IfcPerformanceHistory).",
     "set_library": "Hänvisar objekt och typer till en post i ett bibliotek utanför modellen, som en produktdatabas (IfcLibraryReference), eller tar bort hänvisningen.",
+    "set_library_information": "Säger vad biblioteket som filen är heter, dess version, dag, utgivare, adress och licens, så att filen kan delas som den är.",
     "connect_ports": "Kopplar ihop två portar på två element, från källan till mottagaren, eller tar bort kopplingen.",
     "create_grid": "Lägger till ett rutnät i en tomt, en byggnad eller en våning, rektangulärt eller axel för axel (IfcGrid).",
     "edit_grid": "Flyttar, döper om, lägger till eller tar bort ett rutnäts axlar.",

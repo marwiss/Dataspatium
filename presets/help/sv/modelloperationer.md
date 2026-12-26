@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Rita lägger i ett
 ändringsset (se [Modellera](modellera.md) och [Analysera](analysera.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), katalog 1.135.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), katalog 1.137.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -190,6 +190,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`change_group_class`](#changegroupclass) | Ger system och grupper en annan klass på plats, som ett IfcSystem som blir ett distributionssystem, med samma GlobalId och medlemmar. | ändrar | – |
 | [`relate_interference`](#relateinterference) | Säger att två element möts eller korsar varandra (IfcRelInterferesElements), som en vägg och röret genom den, eller tar bort det. | ändrar | – |
 | [`set_library`](#setlibrary) | Hänvisar objekt och typer till en post i ett bibliotek utanför modellen, som en produktdatabas (IfcLibraryReference), eller tar bort hänvisningen. | ändrar | – |
+| [`set_library_information`](#setlibraryinformation) | Säger vad biblioteket som filen är heter, dess version, dag, utgivare, adress och licens, så att filen kan delas som den är. | ändrar | – |
 | [`create_line`](#createline) | Ritar en linje i rummet som berättar något, till exempel vattnets väg (IfcAnnotation). | skapar | en |
 | [`set_line_events`](#setlineevents) | Anger var vägens skevning och bredd ändras längs linjen, och ritar vägens kanter som egna linjer. | ändrar | – |
 | [`create_surface_feature`](#createsurfacefeature) | Lägger en vägmarkering eller annat på ytan av ett element (IfcSurfaceFeature). | skapar | en |
@@ -1603,6 +1604,14 @@ Hänvisar objekt och typer till en post i ett bibliotek utanför modellen, som e
 Argument: `ids` (lista med heltal | text), `library` (text), `identification` (text | null), `name` (text | null), `location` (text | null), `remove` (sant eller falskt | null).
 
 Gränser: `max_ids` 500, `document_text_length` 255 tecken, `location_length` 2000 tecken.
+
+## set_library_information
+
+Säger vad biblioteket som filen är heter, dess version, dag, utgivare, adress och licens, så att filen kan delas som den är.
+
+Argument: `name` (text | null), `description` (text | null), `version` (text | null), `date` (text | null), `publisher` (text | null), `location` (text | null), `license` (objekt | null), `project_library` (text | null).
+
+Gränser: `document_text_length` 255 tecken, `location_length` 2000 tecken, `description_length` 2000 tecken.
 
 ## create_line
 

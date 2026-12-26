@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Draw put in a change
 set (see [Modelling](modellera.md) and [Analyse](analysera.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), catalogue 1.135.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), catalogue 1.137.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -190,6 +190,7 @@ set (see [Modelling](modellera.md) and [Analyse](analysera.md)). They come from 
 | [`change_group_class`](#changegroupclass) | Give systems and groups another class, such as an IfcSystem made an IfcDistributionSystem, keeping their GlobalIds. | changes | – |
 | [`relate_interference`](#relateinterference) | Say that two elements meet or cross, such as a wall and the pipe through it, or take that away. | changes | – |
 | [`set_library`](#setlibrary) | Refer objects and types to an entry of a library outside the model, such as a product in a product database. | changes | – |
+| [`set_library_information`](#setlibraryinformation) | Say the name, version, date, publisher, address and license of the library that this file is. | changes | – |
 | [`create_line`](#createline) | Draw a line in space that tells of something, such as the way the water runs (IfcAnnotation). | creates | one |
 | [`set_line_events`](#setlineevents) | Set where a road's crossfall and width change along an alignment, and draw its edges. | changes | – |
 | [`create_surface_feature`](#createsurfacefeature) | Put a marking or another surface feature on an element, such as a road's lane line. | creates | one |
@@ -1963,6 +1964,16 @@ Refer objects and types (ids, GlobalIds or refs) to an entry of a library outsid
 Arguments: `ids` (list of whole number | text), `library` (text), `identification` (text | null), `name` (text | null), `location` (text | null), `remove` (true or false | null).
 
 Limits: `max_ids` 500, `document_text_length` 255 characters, `location_length` 2000 characters.
+
+## set_library_information
+
+Say the name, version, date, publisher, address and license of the library that this file is.
+
+Say what the library this file is, is called and which version it is, so that the file can be shared as it stands: name, description, version (a text such as 3 or 2026-B), date (the version's day, YYYY-MM-DD), publisher (the organisation's name, never a person's), location (the address the library is published at, https alone, without a user name or password in it; left out when there is none) and license: {id, name, location}, where id is the license's SPDX id, such as CC-BY-4.0, or LicenseRef-... for one without, and location the address of its text. Never guessed: a license is given only when the publisher has said it. Written in IFC as an IfcLibraryInformation and, for the license, an IfcDocumentInformation whose Purpose is License, both related to the file's IfcProjectLibrary, which is made, and named so, when there is none; in IFC2X3, which has no project library, to its IfcProject, and there a description has no place. What the library says already is changed in place, unless it is related to types or anything else too, which then keep it while the library gets its own; the same step twice changes nothing. A library that says more than once what it is, or has several licenses, is refused with a list of them. A person who was the publisher is replaced by the organisation. A field left out or null keeps what it has, and an empty text takes it off; license is given whole, and {} takes it off. project_library, the GlobalId of an IfcProjectLibrary, is needed only when the file has several. Where the types in the library came from (append_type, set_library) is not changed. read_library_information reads it all.
+
+Arguments: `name` (text | null), `description` (text | null), `version` (text | null), `date` (text | null), `publisher` (text | null), `location` (text | null), `license` (object | null), `project_library` (text | null).
+
+Limits: `document_text_length` 255 characters, `location_length` 2000 characters, `description_length` 2000 characters.
 
 ## create_line
 

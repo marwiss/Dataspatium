@@ -184,8 +184,8 @@
     }
     /**
      * The types of an IFC file (typesOf in the worker), for a library of types: {types: [{guid, name, ifcClass, predefinedType,
-     * description, origin}]}, origin the library a type was taken from ({library, version}) or null. The worker stays. @param {Uint8Array} bytes @param {{onProgress?: (share: number) => void}} [options]
-     * @returns {Promise<{types: any[]}>}
+     * description, origin}]}, origin the library a type was taken from ({library, version}) or null, and `libraries`: what the file says of itself as a library, as the core's read_library_information says it. The worker stays. @param {Uint8Array} bytes @param {{onProgress?: (share: number) => void}} [options]
+     * @returns {Promise<{types: any[], libraries?: any[]}>}
      */
     async function types(bytes, options = {}) {
       const copy = (await turns.copy(bytes)).buffer;
