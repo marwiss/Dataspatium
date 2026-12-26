@@ -63,8 +63,8 @@
       const from = page.indexOf(`\n### ${cmd.name}\n`); if (from < 0) return `${cmd.name}\n\n${cmd.description}`;
       const rest = page.slice(from + 1); const end = rest.slice(4).search(/^#{2,3} /m);
       const part = (end < 0 ? rest : rest.slice(0, end + 4)).replace(/^### /, '');
-      // Of the examples only the one of the language that asks.
-      return part.replace(/^```(\w+)\n([\s\S]*?)^```\n/gm, (_m, kind, code) => (kind === language ? code : '')).replace(/`([^`\n]+)`/g, '$1').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\n{3,}/g, '\n\n').trim();
+      // The page is in Swedish and English: another language has at least what the command does. Of the examples only the one of the language that asks.
+      return part.replace(cmd.summary ? cmd.summary[lang] : '\u0000', () => D.require('ui/i18n').inWords(cmd.summary)).replace(/^```(\w+)\n([\s\S]*?)^```\n/gm, (_m, kind, code) => (kind === language ? code : '')).replace(/`([^`\n]+)`/g, '$1').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\n{3,}/g, '\n\n').trim();
     }
     const failed = (error, refused) => Object.assign({ ok: false, error: String(error) }, refused ? { refused: true } : {});
 

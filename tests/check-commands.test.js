@@ -29,6 +29,8 @@
     try {
       i18n.setLanguage('de', { persist: false }); const all = await commands.run('list_checks', { dataset: null }); assert.ok(all.ok && all.result.checks.every((c) => register.entry(c.address).summary.de === c.title), JSON.stringify(all).slice(0, 300));
       for (const [name, key] of [['check.health', 'modelhealth.title'], ['check.permit', 'permit.title'], ['analysis.schedule', 'model.tool.schedule'], ['analysis.words', 'text.tool.words']]) assert.equal(register.called(name, name.split('.')[0]), i18n.t(key), name);
+      const way = D.require('data/code-commands').session({ language: 'python' }); const listed = await way.ask('?commands', '{}'); assert.equal(listed.result.find((c) => c.name === 'read_rows').what, 'Liest Zeilen, gefiltert und sortiert.');
+      const help = await way.ask('?help', '{"name": "read_rows"}'); assert.ok(help.ok && help.result.startsWith('read_rows\n\nLiest Zeilen, gefiltert und sortiert.\n') && help.result.includes('dm_run('), String(help.result || help.error).slice(0, 200));
       assert.equal(i18n.inWords({ sv: 'a', en: 'b' }), 'b', 'English where the German is missing'); i18n.setLanguage('en', { persist: false }); assert.equal(register.called('check.rooms', 'check'), 'Rooms');
     } finally { i18n.setLanguage(before, { persist: false }); }
     for (const c of register.ENTRIES.concat(D.require('data/command-register').COMMANDS)) assert.ok(c.summary.de && c.summary.de !== c.summary.en, c.address || c.name);
