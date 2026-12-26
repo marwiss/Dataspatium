@@ -647,6 +647,8 @@ dm-table .dm-cell-editor { width: 100%; height: 28px; margin: 0; padding: 0 var(
 /* A row that is approved is read whole: its words break over as many lines as they need, the box at the first. */
 .dm-check-whole { align-items: flex-start; }
 .dm-check-whole span { overflow: visible; white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+/* A requirement names its property with its set, one long word: it breaks rather than widening the dialog. */
+[data-reqsheet-row] { overflow-wrap: anywhere; }
 fieldset > .dm-check span { white-space: normal; }
 .dm-check input { accent-color: var(--dm-accent); margin: 0; flex: 0 0 auto; }
 .dm-more > summary { cursor: pointer; font-size: var(--dm-text-sm); color: var(--dm-accent); list-style: none; }

@@ -527,4 +527,17 @@
     } finally { for (const x of made) await D.require('data/datasets').remove(x).catch(() => null); }
     return 'seconds ' + JSON.stringify(took);
   }, 420000);
+
+  test('line forms: a long mark breaks in its row, one alone is as wide as its text, and a note under a name keeps a width to read in', async (assert) => {
+    const { h } = D.require('ui/base'); const cell = (/** @type {string} */ text) => h('td', { class: 'dm-nowrap', text });
+    const row = h('div', { class: 'dm-row-wrap' }, h('dm-badge', { text: 'Ungünstigster berechneter Weg: mindestens 63,4 Pa bis zum letzten Luftdurchlass' })); const alone = h('dm-badge', { text: 'Über 55' });
+    const note = h('td', null, h('div', { text: 'F4' }), h('div', { class: 'dm-help dm-xs', text: 'Die Spannung fehlt; der Spannungsfall bis zum Verteiler ist nicht ganz bekannt' }));
+    const box = h('div', { class: 'dm-stack-sm', style: 'width: 320px; overflow: auto' }, row, alone, h('div', { class: 'dm-control-scroll' }, h('table', { class: 'dm-columns-table' }, h('tbody', null, h('tr', null, note, cell('L1, L2, L3 und Neutralleiter'), cell('Typ K5, 2,5 mm² in Rohr verlegt'))))));
+    document.body.appendChild(box);
+    try {
+      assert.ok(box.scrollWidth <= box.clientWidth, `${box.scrollWidth} > ${box.clientWidth}`); assert.ok(row.firstElementChild.getBoundingClientRect().height > alone.getBoundingClientRect().height, 'two lines');
+      assert.ok(alone.getBoundingClientRect().width < 160, String(alone.getBoundingClientRect().width)); assert.ok(note.getBoundingClientRect().width >= 160, String(note.getBoundingClientRect().width));
+    } finally { box.remove(); }
+    return 'ok';
+  });
 })();
