@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/python-bridge', ['engines/python', 'engines/python/catalog', 'data/datasets', 'data/selected-frame', 'platform/turns', 'data/code-commands'], (pymod, catalog, datasets, selectedFrame, turns, codeCommands) => {
+  D.define('data/python-bridge', ['engines/python', 'engines/python/catalog', 'data/datasets', 'data/selected-frame', 'platform/turns', 'data/code-commands', 'data/code-origin'], (pymod, catalog, datasets, selectedFrame, turns, codeCommands, codeOrigin) => {
     const DATA_DIR = '/data';
     const OUT_DIR = '/data/out';
     const HELPER_DIR = '/home/pyodide';
@@ -35,7 +35,7 @@
     const CHANGESET_BYTES = 4 * 1024 * 1024;
     /** The core's copy (python/ifc-model-ops/LICENSE): ifc-model-ops at this commit, byte for byte (B-113, F190 a). */
     const CORE = Object.freeze({ asset: 'python/ifc-model-ops/ifc_model_ops.py', module: 'ifc_model_ops.py', repository: 'https://github.com/marwiss/IFC-Model-Ops',
-      commit: '13d7cfcee610c8d3bfba243742c938fe3f4d0206', sha256: '364393316cf9cc751a53f5cf9e7ed7cd965ddef5c35cb2297c7c06a4914fcb08', version: '1.155.0',
+      commit: 'c8c53f8ebe39b505f4b39cc6b9412ed6389375db', sha256: '423b267f8d862d44c1a1827627c78dc54fdcce43f8b9bbaf77d4ff8ebffc9600', version: '1.156.3',
       conformance: 'python/ifc-model-ops/conformance/provhuset.json', planning: 'python/ifc-model-ops/conformance/planering.json' });
     /**
      * The wheels a change set needs: IfcOpenShell, and ifc5d when a step measures base quantities on the geometry
@@ -57,6 +57,7 @@
         /** Download progress while starting: {received, total} or null. */
         this.progress = null;
         /** @type {Map<string, string>} dataset id -> its version mirrored */ this.mirrored = new Map();
+        /** What the session's code has read (data/code-origin). */ this.origin = codeOrigin.session();
         /** stdout/stderr lines of the running command, in order. @type {Array<{kind: string, text: string}>} */
         this.streams = [];
         /** An AI started the code that runs, and the models of its that were refused. */ this.ai = false; this.refused = /** @type {string[]} */ ([]);
@@ -197,7 +198,7 @@
             this.setState(quiet ? 'idle' : 'error');
             // A failed start is not replayed forever: the next start() tries again with a fresh engine.
             const failed = this.engine;
-            this.engine = null; this.ready = null; this.mirrored.clear(); this.progress = null;
+            this.engine = null; this.ready = null; this.mirrored.clear(); this.origin.clear(); this.progress = null;
             if (failed) { try { await failed.close(); } catch (_err) { /* already gone */ } }
             throw err;
           }
@@ -330,12 +331,15 @@
         return fetched;
       }
 
+      /** What a step's code has read beside the dataset it is given (data/code-origin). @param {string} code @returns {Promise<string[]>} */
+      async stepRead(code) { const list = await datasets.list(); this.origin.note(code, this.resolveIds(this.referencedNames(code), list), list); return this.origin.step([...this.mirrored.keys()]); }
+
       /**
        * A code step in a recipe: run `def step(df): ...` on the dataset bytes (a SQLite file) and return the resulting
        * file. Used by data/code-steps; a Python error is thrown with its traceback. `ask: false`: a recipe replayed by a flow at
        * start, which asks for nothing (see run()).
        * @param {string} code @param {ArrayBuffer|Uint8Array} bytes @param {{limit?: number, name?: string, ask?: boolean}} [options]
-       * @returns {Promise<{bytes: ArrayBuffer, rows: number, columns: string[], log: Array<{kind: string, text: string}>}>}
+       * @returns {Promise<{bytes: ArrayBuffer, rows: number, columns: string[], log: Array<{kind: string, text: string}>, read: string[]}>}
        */
       async runStep(code, bytes, options = {}) {
         await this.take(options); this.userCode = true;
@@ -348,7 +352,7 @@
           const info = await this.engine.evalJson(`_dataspatium._run_step(${JSON.stringify(String(code))}, "/data/step/in.sqlite", "/data/step/out.sqlite", ${options.limit ? Number(options.limit) : 'None'}, ${JSON.stringify(String(options.name || ''))})`);
           const out = await this.engine.readFile('/data/step/out.sqlite');
           for (const p of ['/data/step/in.sqlite', '/data/step/out.sqlite']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
-          return { bytes: await turns.own(out), rows: Number(info && info.rows) || 0, columns: (info && info.columns) || [], log: this.streams.slice() };
+          return { bytes: await turns.own(out), rows: Number(info && info.rows) || 0, columns: (info && info.columns) || [], log: this.streams.slice(), read: await this.stepRead(code) };
         } finally {
           this.streams = [];
           if (this.state === 'busy') this.setState('ready');
@@ -381,6 +385,7 @@
           const ids = this.resolveIds(this.referencedNames(code), list);
           const frame = options.frame && selectedFrame.wants(code) ? options.frame : null;
           if (frame) ids.push(frame.id);
+          this.origin.note(code, ids, list);
           await this.mirror(ids);
           installed = await this.ensurePackages((await this.referencedPackages(frame ? `${code}\ndm_read("")` : code, options)), options);
           if (frame && (await this.engine.evalJson(`_dataspatium._offer_df(${JSON.stringify(frame.id)}, globals())`)) === 'given') entries.push({ kind: 'meta', text: D.t('analysera.df.given', { name: frame.name }) });
@@ -440,11 +445,11 @@
               try { info = JSON.parse(new TextDecoder().decode(await this.engine.readFile(path + '.json'))) || {}; } catch (_err) { info = {}; }
               if (this.ai) { const guard = await D.ensure(['draw'], () => D.require('data/approval-guard')); try { await guard.made(bytes, [info.from, ...this.mirrored.keys()]); } catch (err) { this.refused.push(String(info.name || name)); throw err; } }
               const meta = await D.ensure(['model'], () => D.require('data/model').createIfcDataset({ name: String(info.name || name.replace(/\.ifc$/, '')), fileName: String(info.file || name), bytes, description: String(info.description || ''), source: { kind: 'python', from: info.from || null } }));
-              created.push(meta);
+              created.push(await datasets.tieTo(meta.id, this.origin.wrote([...this.mirrored.keys()])));
               try { await this.engine.unlink(path + '.json'); } catch (_err) { /* ignore */ }
             } else {
               const meta = await datasets.importBytes(bytes);
-              if (this.ai && !(await D.ensure(['draw'], () => D.require('data/approval-guard').stays(meta, [...this.mirrored.keys()])))) this.refused.push(meta.name); else created.push(meta);
+              if (this.ai && !(await D.ensure(['draw'], () => D.require('data/approval-guard').stays(meta, [...this.mirrored.keys()])))) this.refused.push(meta.name); else created.push(await datasets.tieTo(meta.id, this.origin.wrote([...this.mirrored.keys()])));
             }
           } catch (err) { D.log('python', 'import from Python failed', err); }
           try { await this.engine.unlink(path); } catch (_err) { /* ignore */ }
@@ -556,7 +561,7 @@
           await this.ensurePackages((await this.referencedPackages(code, options)).concat(['ifcopenshell']), options);
           this.streams = [];
           const info = await this.engine.evalJson(`_dataspatium._ifc_step(${JSON.stringify(String(code))}, "/data/step/model.in", "/data/step/model-out.ifc", ${JSON.stringify(String(options.name || ''))})`);
-          return this.takeIfc('/data/step/model-out.ifc', info, [MODEL, MODEL + '.json', '/data/step/step-in.ifc']);
+          return Object.assign(await this.takeIfc('/data/step/model-out.ifc', info, [MODEL, MODEL + '.json', '/data/step/step-in.ifc']), { read: await this.stepRead(code) });
         }, options);
       }
 
@@ -1246,7 +1251,7 @@
         return this.start();
       }
       /** What only the session that has ended had. */
-      forget() { if (this.calls) this.calls.end(); this.calls = null; this.lent = false; this.inner = null; this.ready = null; this.mirrored.clear(); this.mplReady = false; this.plotlyReady = false; this.plotlyFigures.clear(); this.progress = null; }
+      forget() { if (this.calls) this.calls.end(); this.calls = null; this.lent = false; this.inner = null; this.ready = null; this.mirrored.clear(); this.origin.clear(); this.mplReady = false; this.plotlyReady = false; this.plotlyFigures.clear(); this.progress = null; }
     }
 
     function cleanError(err) {

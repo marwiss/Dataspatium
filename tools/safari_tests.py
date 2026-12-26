@@ -8,8 +8,8 @@ opened with ?lines=1 (tests/setup.js then keeps its lines in DATASPATIUM_LINES),
 starts a page that crashed anew: the file that was running then counts as one failure, and the files after it run in a page of their own.
 Before the suite a page without the app is asked for a canvas (P-1673): where this machine's Safari gives none even there, the suite gets
 ?canvas=software (every canvas of the tests in memory) or ?canvas=none; a test that is refused one is told as not run, which is not a pass.
-Safari shows no focus (:focus, :focus-visible, :focus-within) in a window that is not in front, whatever has the focus in the page; so its window is
-put in front, and again when something else has taken the place (P-2968).
+Safari shows no focus (:focus, :focus-visible, :focus-within) while a question of its own, such as the one for the position, lies over the page, and
+nobody answers it here; so the lines tell when the page loses the keyboard and has it again, and tests/setup.js answers for the person (P-2968).
 Only the standard library is used, and nothing outside this computer is called.
 
     python3 -I tools/safari_tests.py "tests/index.html?shard=1/4" [--width 1400] [--height 1000] [--timeout 3600] [--file]
@@ -165,19 +165,6 @@ def say(text: str):
     print(text, flush=True)
 
 
-def to_front():
-    """Puts Safari's window in front of the others, as a person who uses it has it."""
-    for command in (['osascript', '-e', 'tell application "Safari" to activate'], ['open', '-a', 'Safari']):
-        try:
-            done = subprocess.run(command, capture_output=True, text=True, timeout=30)
-        except (OSError, subprocess.TimeoutExpired) as err:
-            say(f'  {command[0]}: {err!r}'[:300])
-            continue
-        if done.returncode == 0:
-            return
-        say(f'  {command[0]}: {done.stderr.strip()}'[:300])
-
-
 def with_query(url: str, **params: str) -> str:
     """The address with these parameters put in; an empty value takes one away."""
     parts = urllib.parse.urlsplit(url)
@@ -244,11 +231,9 @@ def run_page(safari: Safari, url: str, until: float) -> dict:
     seen, opened, at, errors, told = 0, None, None, 0, False
     passed = failed = not_run = 0
     moved = time.monotonic()
-    asked = 0.0
     safari.do('POST', 'url', {'url': url})
     active = safari.run('return document.hasFocus();')
-    say(f"  window: opened {'in front' if active else 'not in front'}")
-    to_front()
+    say(f"  keyboard: {'the page has it' if active else 'the page is without it'} at the start")
     while time.monotonic() < until:
         try:
             state = safari.run(READ, seen)
@@ -277,10 +262,7 @@ def run_page(safari: Safari, url: str, until: float) -> dict:
             say('  about: ' + json.dumps(safari.run(ABOUT)))
         if state['active'] != active:
             active = state['active']
-            say(f"  window: {'in front' if active else 'not in front'} at {json.dumps((at or {}).get('test'))}")
-        if not active and time.monotonic() - asked > 20:
-            asked = time.monotonic()
-            to_front()
+            say(f"  keyboard: {'the page has it again' if active else 'the page has lost it'} at {json.dumps((at or {}).get('test'))}")
         for line in state['lines']:
             seen += 1
             moved = time.monotonic()

@@ -115,7 +115,7 @@
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
     assert.equal(Array.from(digest).map((b) => b.toString(16).padStart(2, '0')).join(''), CORE.sha256, 'the SHA-256 of the copied file');
     assert.ok(text.includes(`__version__ = "${CORE.version}"`) && text.includes('FORM = "dataspatium-tools/1"'), 'ifc-model-ops ' + CORE.version);
-    assert.equal(CORE.commit, '13d7cfcee610c8d3bfba243742c938fe3f4d0206');
+    assert.equal(CORE.commit, 'c8c53f8ebe39b505f4b39cc6b9412ed6389375db');
     for (const lang of ['sv', 'en']) {
       const doc = await D.assets.loadText(`docs/${lang}/licenser.md`);
       assert.ok(doc.includes(CORE.commit) && doc.includes(CORE.sha256), `the licences (${lang}) give the commit and the SHA-256 of the copy`);
@@ -180,6 +180,10 @@
     created.push(ds.meta.id);
     assert.equal(ds.meta.rowCount, 2);
     assert.ok(ds.meta.id !== meta.id, 'a new dataset');
+    // What it is made of: all that was there when the code named none, and the one it read by name.
+    assert.ok(ds.meta.source.read.includes(meta.id) && ds.meta.source.read.length === b.mirrored.size, JSON.stringify(ds.meta.source));
+    const named = (await b.run('df = dm_read("Pythontest")\ndm_write(df, "Kopia två")')).entries.find((e) => e.kind === 'dataset'); created.push(named.meta.id);
+    assert.deepEqual(named.meta.source.read.slice().sort(), [meta.id, ds.meta.id].sort(), 'the one it named; what the engine wrote is a copy of the same name, which counts too');
     assert.ok(!fs.has('/data/out/ds_py1.sqlite'), 'output file removed after import');
     assert.equal(b.resolveIds(['pythontest', 'Pythontest', 'nope'], await datasets.list()).length, 2);
     assert.deepEqual(b.referencedNames('a = dm_read("x"); b = dm_read(\'y\')'), ['x', 'y']);

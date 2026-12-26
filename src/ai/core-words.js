@@ -1459,6 +1459,7 @@
       { of: '%s %s had no type, so %s keeps its layers', key: 'core.note.built.type', names: ['kind', 'wall', 'type'] },
       { of: 'the %s that slab %s had is replaced', key: 'core.note.built.form', names: ['what', 'wall'] },
       { of: 'slab %s is one body of layers again; %s went%s', key: 'core.note.built.back', names: ['wall', 'parts'] },
+      { of: 'the layer set usage of slab %s said that its layers are of one thickness, which they are not, so parts_to_layers gives none back; its type keeps the layers', key: 'core.note.falls.usage', names: ['slab'] },
       { of: 'slab %s has the layers of its type and falls over a level underside, so they are not of one thickness and it has no layer set usage; layers_to_parts builds it up with taper on the layer that takes up the fall', key: 'core.note.falls.uneven', names: ['slab'] },
       { of: 'the layers of slab %s do not say what its joists were of: %s', key: 'core.note.built.joists', names: ['wall', 'material'] },
       { re: /^type (.+) is made of (\d+) parts?, of (\d+) types?(?:; .*)?$/, key: 'core.note.type.parts', names: ['type', 'count', 'kinds'] },

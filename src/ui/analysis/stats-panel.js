@@ -338,7 +338,7 @@
         const name = await ui.dialog.prompt(t('text.dataset.name'), { title: t('text.create.dataset'), value: `${r.datasetName}: ${t('stats.tool.' + r.tool)}` });
         if (!name) return;
         try {
-          const meta = await datasets.create({ name, columns: r.table.columns.map((c) => ({ name: c.name, type: c.type })), rows: r.table.rows, description: r.code, source: { kind: 'derived' } });
+          const meta = await datasets.create({ name, columns: r.table.columns.map((c) => ({ name: c.name, type: c.type })), rows: r.table.rows, description: r.code, source: { kind: 'derived', read: [r.datasetId] } });
           announce(meta);
         } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
       }

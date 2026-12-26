@@ -3759,7 +3759,7 @@
           if (!slots || !ds || strip) return;
           const id = ds.id;
           const allSteps = (kind) => (steps, from) => { const out = session('change').addSteps(steps, from === 'file' ? { from: kind } : {}); dropSession(); renderInspector(); return Promise.resolve(out); };
-          const same = { name: () => (ds ? ds.name : ''), leadTo: (/** @type {any} */ made) => ({ label: t('align.open'), onClick: () => { D.require('data/open-in').open(ctx, made.id); } }), folder: () => (ds && ds.folder) || '', onClose: () => { const fields = !!taskFields(); closeStrip(); syncHead(); if (fields) renderInspector(); },
+          const same = { name: () => (ds ? ds.name : ''), leadTo: (/** @type {any} */ made) => ({ label: t('align.open'), onClick: () => { D.require('data/open-in').open(ctx, made.id); } }), folder: () => (ds && ds.folder) || '', origin: () => [id], onClose: () => { const fields = !!taskFields(); closeStrip(); syncHead(); if (fields) renderInspector(); },
             add: toolStep, ops: () => (ai && ai.state ? ai.state.changeset.ops : []), picked: () => (s.picked.length ? s.picked : s.selected ? [s.selected] : []).map(Number).filter((x) => !fed.isLinked(x)),
             locked: (x) => (stepColors().some((g) => g.kind === 'added' && g.ids.includes(x.id)) ? t('step.edit.new') : null),
             mark: (ids) => { s.stack = ids.map((x) => ({ id: x, point: null })); s.stackFrom = 'similar'; s.picked = ids.slice(); void quietly(selectElement(ids.length ? ids[ids.length - 1] : null, 'list')); },

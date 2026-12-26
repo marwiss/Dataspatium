@@ -37,8 +37,8 @@
      * @returns {any} ui/bearbeta/plan-measure's tool with `ground` (ui/bearbeta/map-ground) and `sections()` for the inspector
      */
     function create(ctx, api) {
-      const tool = planMeasure.create(ctx, { map: true, handle: api.handle, grid: () => gridOf(api.handle(), api.dataset()), snapSources: api.sources, before: api.before, name: () => String((api.dataset() || {}).name || ''), changed: api.changed, measured: () => later(), pixel: () => pixelOf(api.handle(), api.dataset()) });
-      const ground = D.require('ui/bearbeta/map-ground').create(ctx, { handle: api.handle, measured: () => tool.kept(), name: () => String((api.dataset() || {}).name || '') });
+      const tool = planMeasure.create(ctx, { map: true, handle: api.handle, grid: () => gridOf(api.handle(), api.dataset()), snapSources: api.sources, before: api.before, name: () => String((api.dataset() || {}).name || ''), origin: () => [(api.dataset() || {}).id].filter(Boolean), changed: api.changed, measured: () => later(), pixel: () => pixelOf(api.handle(), api.dataset()) });
+      const ground = D.require('ui/bearbeta/map-ground').create(ctx, { handle: api.handle, measured: () => tool.kept(), name: () => String((api.dataset() || {}).name || ''), origin: () => (api.dataset() || {}).id || '' });
       const earthworks = D.require('ui/bearbeta/map-earthworks').create(ctx, { dataset: api.dataset, measured: () => tool.kept() });
       // A shape drawn is in its layer only once the drawing's own event is over, so the ground follows a moment after.
       let timer = 0;

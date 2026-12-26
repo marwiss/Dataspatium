@@ -292,8 +292,8 @@
         objectives: () => D.require('ui/bearbeta/resource-forms').objective(aims()),
         calendar: () => calendarForm.create({ bytes: () => file(), targets: /** @type {any} */ (worksBy), ops: () => (options.ops ? options.ops() : []), add: options.add }),
         film: () => filmForm.create({ span: () => span, frame, before: () => { stop(); kept = s.day; stood = slider ? slider.value : ''; }, after: () => { setDay(kept); if (slider && stood !== '') slider.value = stood; }, name: () => t('film.name', { name: options.name() }) }),
-        curve: () => costCurve.create({ bytes: () => file(), schedule: s.schedule, name: options.name, folder: options.folder, leadTo: options.leadTo, mark: options.mark }),
-        load: () => D.require('ui/bearbeta/resource-load').create({ bytes: () => file(), schedule: s.schedule, name: options.name, folder: options.folder, leadTo: options.leadTo, pick: (id) => { if (s.model && s.model.tasks.has(id)) { openForm('load'); show1(id); } } }),
+        curve: () => costCurve.create({ bytes: () => file(), schedule: s.schedule, name: options.name, folder: options.folder, origin: options.origin, leadTo: options.leadTo, mark: options.mark }),
+        load: () => D.require('ui/bearbeta/resource-load').create({ bytes: () => file(), schedule: s.schedule, name: options.name, folder: options.folder, origin: options.origin, leadTo: options.leadTo, pick: (id) => { if (s.model && s.model.tasks.has(id)) { openForm('load'); show1(id); } } }),
         path: () => D.require('ui/bearbeta/schedule-path-form').create({ net, model: () => s.model, room: many().room, addAll: many().addAll, draw: (x) => { s.path = x; body(); }, pick: show1 }),
         baseline: () => D.require('ui/bearbeta/schedule-baseline-form').create(Object.assign(many(), { today: progress.today, draw: (/** @type {any} */ x) => { s.base = x; reach(); render(); }, pick: show1 })),
         print: () => D.require('ui/bearbeta/gantt-sheet-form').create({ model: () => s.model, schedule: () => s.schedule, name: options.name, shown: () => ({ folded: new Set(s.folded), path: s.path, base: s.base, critical }) }),
@@ -373,7 +373,7 @@
       async function table() {
         const { columns, rows } = schedule.tableOf(s.model, s.schedule, t);
         const name = t('schedule4d.table.name', { name: options.name() });
-        const meta = await datasets.create({ name, columns, rows, source: { kind: 'derived', tool: 'model:schedule4d' }, folder: options.folder ? options.folder() : '' });
+        const meta = await datasets.create({ name, columns, rows, source: { kind: 'derived', tool: 'model:schedule4d', read: options.origin ? options.origin() : [] }, folder: options.folder ? options.folder() : '' });
         overlays.toast.show(t('schedule4d.table.made', { name: meta.name }), { kind: 'ok', action: options.leadTo ? options.leadTo(meta) : undefined });
         return meta;
       }
