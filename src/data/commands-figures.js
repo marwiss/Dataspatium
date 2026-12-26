@@ -168,7 +168,7 @@
       /** The database a model is counted with, the person's choices, and every row counted, as Klimatpåverkan does. @param {any} kit @param {string} id @param {string} asked conservative or typical */
       async function figuresOf({ figures, source, declaration }, id, asked) {
         // The values are fetched, or taken in from the authority's file, by the person: without them there is no figure to give.
-        const now = await figures.of(id, { value: asked }); if (!now.db) throw new Error(t('commands.err.climate.source', { why: source.sourceText(null, now.basis) }));
+        const now = await figures.of(id, { value: asked, read: true }); if (!now.db) throw new Error(t('commands.err.climate.source', { why: source.sourceText(null, now.basis) }));
         const [area, site] = await Promise.all([declaration.modelArea(id), declaration.site(id, now.basis)]); return Object.assign(now, { area, site });
       }
       /** The source of the values, as every climate command gives it. */

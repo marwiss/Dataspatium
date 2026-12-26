@@ -65,7 +65,7 @@
       await tried('u', async () => uValues(await D.require('analysis/energy').envelopeOf(id)));
       await tried('energy', async () => { const number = D.require('analysis/energy-number'); return energyValues(await number.kept(id), number); });
       await tried('climate', async () => {
-        const figures = D.require('analysis/climate-figures'); const now = await figures.of(id); if (!now.db) return []; const life = D.require('analysis/climate-life');
+        const figures = D.require('analysis/climate-figures'); const now = await figures.of(id, { read: true }); if (!now.db) return []; const life = D.require('analysis/climate-life');
         const { built, outside } = await figures.wholeLife(id, now, { household: false });
         return climateValues(built, { version: String(now.db.version || ''), value: now.value, years: life.YEARS, year: now.db.year, margin: now.db.margin, outside });
       });

@@ -89,10 +89,10 @@
     const mayStand = () => D.require('data/ruleset-choice').ruledBy('climate', 'FI');
     /**
      * The rows of the elements that stand already (`Status` EXISTING), counted like the new ones and marked with `stands`; none unless the person has said that they
-     * belong to the building. @param {string} id @param {Choice} c choice's @param {any} options climate.compute's, with `settled` @returns {Promise<{rows: any[], elements: any[], outside?: any}>} `outside` climate-external decide's
+     * belong to the building. @param {string} id @param {Choice} c choice's @param {any} options climate.compute's, with `settled` and climate-external decide's `read` @returns {Promise<{rows: any[], elements: any[], outside?: any}>} `outside` climate-external decide's
      */
     async function standing(id, c, options) {
-      if (!c.stays || !mayStand()) return { rows: [], elements: [] }; const decided = await D.require('analysis/climate-external').decide(id, await climate.gather(id, { all: true }), options.settled);
+      if (!c.stays || !mayStand()) return { rows: [], elements: [] }; const decided = await D.require('analysis/climate-external').decide(id, await climate.gather(id, { all: true }), options.settled, { read: options.read });
       const elements = decided.elements.filter((e) => e.status === 'EXISTING'); const ids = new Set(elements.map((e) => e.id)); if (!ids.size) return { rows: [], elements };
       return { rows: (await turns.through(climate.computeSteps(decided.posts.filter((p) => ids.has(p.id)), { db: options.db, choices: options.choices, value: options.value }), turns.SHORT)).map((r) => Object.assign(r, { stands: true })), elements, outside: decided.outside };
     }

@@ -24,14 +24,14 @@
   const resource = (id, name, more) => Object.assign({ id, name, nameEn: name, synonyms: '', unit: 'kg', density: 2400, areal: null, waste: 1, category: name, group: '6', a1a3: { typical: 0.08, conservative: 0.1 }, a4: 0.01, a5: null, transport: [] }, more);
   /** Runs `fn` with the made-up database, one painted house and a topology that is read only when `python.on`. */
   async function apart(fn) {
-    await D.ensure(['engines', 'analysera', 'kontrollera', 'bearbeta']); const country = D.require('data/country'); const before = country.choice(); const had = await Promise.all(SETTINGS.map((k) => idb.getSetting(k, null))); const { bridge } = D.require('data/python-bridge'); const real = [bridge.state, bridge.runIfcTopology];
+    await D.ensure(['engines', 'analysera', 'kontrollera', 'bearbeta']); const country = D.require('data/country'); const before = country.choice(); const had = await Promise.all(SETTINGS.map((k) => idb.getSetting(k, null))); const { bridge } = D.require('data/python-bridge'); const external = D.require('analysis/climate-external'); const real = [bridge.state, bridge.runIfcTopology, bridge.runIfcTopologyBehind, external.quiet.pause]; external.quiet.pause = 50;
     const ds = await D.require('io/import').run(new File([house()], 'Kvarn.ifc'), { format: 'model' }, null, 'Kvarnen'); created.push(ds.id);
     const [a, b] = (await (await datasets.ensureOpen(ds.id)).engine.exec("select id from data where typ = 'IfcWall' order by id"))[0].values.map((r) => Number(r[0])); const python = { read: 0, asked: /** @type {any[]} */ ([]), fail: /** @type {any} */ (null), set: (/** @type {string} */ state) => { bridge.state = state; } };
     try {
       await country.set('SE'); await idb.setSetting(DB, { version: '09.09.000', published: '2026-01-01', fetchedAt: '2026-12-01T00:00:00Z', energy: [], resources: [resource('1', 'Betong'), resource('2', 'Målarfärg', { density: 1500, a1a3: { typical: 1, conservative: 2 } }), resource('3', 'Lera', { density: 1500 })] });
-      bridge.runIfcTopology = async (_bytes, o) => { python.read++; python.asked.push(o && o.ask); if (python.fail) throw python.fail; return [{ closed: true, external: [{ wall: a }], rooms: [{ walls: [a, b] }] }]; }; bridge.state = 'idle';
+      bridge.runIfcTopology = async (_bytes, o) => { python.read++; python.asked.push(o && o.ask); if (python.fail) throw python.fail; return [{ closed: true, external: [{ wall: a }], rooms: [{ walls: [a, b] }] }]; }; bridge.runIfcTopologyBehind = (/** @type {any} */ bytes) => bridge.runIfcTopology(bytes, { ask: false }); bridge.state = 'idle';
       return await fn(ds, { a, b, python });
-    } finally { [bridge.state, bridge.runIfcTopology] = real; await country.set(before); for (const [i, k] of SETTINGS.entries()) { if (had[i] === null) await idb.deleteSetting(k); else await idb.setSetting(k, had[i]); } }
+    } finally { [bridge.state, bridge.runIfcTopology, bridge.runIfcTopologyBehind, external.quiet.pause] = real; await country.set(before); for (const [i, k] of SETTINGS.entries()) { if (had[i] === null) await idb.deleteSetting(k); else await idb.setSetting(k, had[i]); } }
   }
   /** The figure of every way, in kg, and what each says of what it could not tell. */
   async function everywhere(id, ref) {

@@ -11372,6 +11372,8 @@
     'climate.external.python_not_running': 'IsExternal ist für {n} {n|Bauteil|Bauteile} unbekannt, da Python nicht gestartet ist',
     'climate.external.packages_not_fetched': 'IsExternal ist für {n} {n|Bauteil|Bauteile} unbekannt, da IfcOpenShell nicht geladen ist',
     'climate.external.topology_failed': 'IsExternal ist für {n} {n|Bauteil|Bauteile} unbekannt, da die Wände des Gebäudes nicht gelesen werden konnten',
+    'climate.external.topology_waits': 'IsExternal ist für {n} {n|Bauteil|Bauteile} unbekannt, bis die Wände gelesen sind; das geschieht, wenn das Modell einige Sekunden unverändert ist',
+    'climate.external.topology_earlier': 'Was außen und innen liegt, ist wie vor der letzten Änderung; die Wände werden neu gelesen, wenn das Modell einige Sekunden unverändert ist',
     'climate.note.settle': '{uncertain} {uncertain|Bauteil zählt|Bauteile zählen} mit unsicherer Kategorie, {undecided} nicht bestimmbar; siehe „Zu klären“.',
     'climate.note.missing': '{n} Zeilen haben keine Menge und zählen nicht.',
     'climate.note.missing.one': '1 Zeile hat keine Menge und zählt nicht.',
