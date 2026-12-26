@@ -32,9 +32,8 @@
         const s = String(words || '').trim().toLowerCase();
         if (/^(ej|inte|icke|not|un|nicht)[\s_-]*(godkän|approv|accept|freigegeb|genehmig|akzept)|abgelehn|zurückgewies|avslag|avvis|avböj|refus|reject|declin|denied/.test(s)) return 'refused';
         if (/(?<!oför)ändra|(?<!unver)änder|(?<!un)chang|revis|modif|amend/.test(s)) return 'changed';
-        // One that denies or awaits it, such as "not yet approved", is no approval, whatever stands between the words.
-        if (/(?<!\p{L})(not|never|without|await(s|ing)?|pending|ej|inte|icke|utan|väntar|inväntar|nicht|keine?|ohne|wartet|ausstehend)(?!\p{L})[^.;,]*(godkän|approv|accept|released|freig|genehmig|akzept)/u.test(s)) return '';
-        return (/godkän|approv|accept|freigegeben|freigabe|genehmig|akzeptiert/.test(s) && approvalWords.approves(s)) || /(?<!un)released/.test(s) ? 'approved' : '';
+        // One that denies or awaits it, such as "not yet approved", is no approval.
+        return approvalWords.said(words, 'godkän(?:d|da|t|ts)|approved|accepted|accepterad|accepterat|released|freigegeben|genehmigt|akzeptiert') && (approvalWords.approves(String(words)) || /released/.test(s)) ? 'approved' : '';
       }
       /** The names the app gives a proposal say its size, in the language it was made in. */
       const NAMED = [/^(Hål|Hole) (\d+) × (\d+) (för|for) ([^]+)$/, /^(Runt hål|Round hole) Ø (\d+) (för|for) ([^]+)$/];

@@ -8,12 +8,13 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/issues', ['viz/theme', 'data/datasets'], (theme, datasets) => {
-    /** What a status usually means, read from its words: 0 open, 1 in progress, 2 done; 3 when the words say nothing. */
+  D.define('data/issues', ['viz/theme', 'data/datasets', 'data/approval-words'], (theme, datasets, statusWords) => {
+    /** The words of an issue that is done, which only count when nothing denies them (data/approval-words' said). */
+    const DONE = 'resolved|closed|done|rejected|abandoned|löst(?:a|es)?|stängd|stängt|stängda|klar|klart|klara|klarmarkera(?:d|t|de)|avklara(?:d|t|de)|avsluta(?:d|t|de)|avsluttet|avvisa(?:d|t|de)|avvist|åtgärda(?:d|t|de|ts)|erledigt|geschlossen|abgeschlossen|gelöst|behoben|fertig|abgelehnt';
+    /** What the other words of a status mean: 1 in progress, 0 open. */
     const RANKS = [
-      [/progress|pågå|under|arbete|work|review|gransk/i, 1],
-      [/resolved|löst|closed|stäng|done|klar|avslut|rejected|avvis/i, 2],
-      [/open|öppe|\bny\b|new|active|aktiv|request|begär|todo|att göra/i, 0],
+      [/progress|pågå|under|arbete|work|review|gransk|bearbeitung|prüfung/i, 1],
+      [/open|öppe|offen|\bny\b|\bneu|new|active|aktiv|request|begär|todo|att göra/i, 0],
     ];
     /**
      * The six review statuses of Swedish practice (BEAst's status words, which Praxi uses for review with BCF), as a mapping only: what
@@ -36,13 +37,16 @@
     /** The columns the tool Ärenden can group by. */
     const SUMMARY_GROUPS = ['topic_status', 'topic_type', 'priority', 'assigned_to', 'element_typ', 'element_vaning'];
 
-    /** @param {any} status @returns {number} 0 open, 1 in progress, 2 done, 3 unknown */
+    /** @param {any} status @returns {number} 0 open, 1 in progress, 2 done, 3 unknown, which every count takes as open */
     function rank(status) {
       const s = String(status || '');
       const review = REVIEW_RANK.get(s.trim().replace(/\s+/g, ' ').toLowerCase());
       if (review !== undefined) return review;
-      const hit = RANKS.find(([re]) => re.test(s));
-      return hit ? hit[1] : 3;
+      const done = statusWords.said(s, DONE);
+      if (RANKS[0][0].test(s)) return 1;
+      // "Not closed" and "olöst" are open; what the words do not tell counts as not done.
+      if (done !== null) return done ? 2 : 0;
+      return RANKS[1][0].test(s) ? 0 : 3;
     }
     /** Badge colours follow what a status means (rank, also the Swedish review statuses); unknown statuses are plain. */
     const BADGE = ['warn', 'accent', 'ok'];
@@ -141,7 +145,7 @@
         const guid = guidAt >= 0 ? r[guidAt] : null;
         if (guid) {
           a.topics.add(String(guid));
-          if (rank(statusAt >= 0 ? r[statusAt] : '') < 2) a.open.add(String(guid));
+          if (rank(statusAt >= 0 ? r[statusAt] : '') !== 2) a.open.add(String(guid));
         }
         const eg = elementAt >= 0 ? r[elementAt] : null;
         if (eg) a.elements.add(String(eg));

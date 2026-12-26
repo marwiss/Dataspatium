@@ -50,7 +50,7 @@
     function body(data) {
       const t = (k, p) => D.t(k, p);
       const s = (v) => (v === null || v === undefined ? '' : String(v));
-      const sum = [['issues.report.open', data.counts[0]], ['issues.report.progress', data.counts[1]], ['issues.report.done', data.counts[2]], ['issues.report.overdue', data.overdue]]
+      const sum = [['issues.report.open', data.counts[0] + data.counts[3]], ['issues.report.progress', data.counts[1]], ['issues.report.done', data.counts[2]], ['issues.report.overdue', data.overdue]]
         .map(([k, n]) => `<div><strong>${esc(String(n))}</strong>${esc(t(k))}</div>`).join('');
       // The defaults of the lists in words, among the values the report has; the element keeps the status as the project writes it.
       const among = Object.fromEntries(['status', 'type', 'priority'].map((k) => [k, new Set(data.issues.map((x) => x[k]))]));

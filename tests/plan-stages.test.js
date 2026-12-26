@@ -21,6 +21,11 @@
     assert.equal(of('Antagen, ej vunnit laga kraft'), 'antagen'); assert.equal(of('Antagen men inte laga kraft'), 'antagen'); assert.equal(of('Överklagad'), 'antagen');
     assert.equal(of('Upphävd'), 'upphavd'); assert.equal(of('Planförslag'), 'arbete'); assert.equal(of('pågående'), 'arbete');
     assert.equal(of('', { datumLagakraft: '2024-01-15' }), 'lagakraft'); assert.equal(of('', { datumPaborjat: '2022-03-01' }), 'arbete'); assert.equal(of('okänt'), '');
+    // One that is denied is not reached, whatever stands between the words.
+    assert.deepEqual(['Ej antagen', 'ännu inte antagen', 'har inte fått laga kraft', 'inte ännu vunnit laga kraft', 'ej gällande', 'inte upphävd', 'väntar på laga kraft', 'Samråd, ej antagen'].map((x) => of(x)), ['', '', '', '', '', '', '', 'samrad']);
+    assert.deepEqual([of('Antagen ej laga kraft'), of('Antagen (inte överklagad)'), of('Planen vann laga kraft 2024'), of('ej antagen', { datumPaborjat: '2024-01-01' })], ['antagen', 'antagen', 'lagakraft', 'arbete']);
+    assert.deepEqual(['antagen', 'Antagen av KF', 'laga kraft', 'Laga kraft 2024-01-15', 'vedtaget', 'í gildi', 'voimassa', 'in Kraft', 'wirksam', 'Rechtskräftig', '13'].filter((x) => !stages.adopted(x)), [], 'adopted or in force');
+    assert.deepEqual(['ej antagen', 'ännu inte antagen', 'ej laga kraft', 'har inte vunnit laga kraft', 'inför laga kraft', 'ekki í gildi', 'ei voimassa', 'nicht in Kraft', 'noch nicht wirksam', 'unwirksam', 'samråd', '', '2013'].filter((x) => stages.adopted(x)), [], 'neither');
     const f = { status: 'laga kraft', datumPaborjat: '2022-03-01', datumAntagande: '2023-12-01', datumLagakraft: '2024-01-15T00:00:00' };
     assert.deepEqual(stages.STAGES.map((s) => stages.dayOf(f, s)), ['2022-03-01', '', '', '2023-12-01', '2024-01-15']);
     return 'ok';
