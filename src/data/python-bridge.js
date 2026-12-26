@@ -644,10 +644,12 @@
        * Both are IFC files, not dataset files. Read-only: nothing is written back, and the engine gets copies, since it takes over
        * what it is given and the caller may compare the same base again.
        * @param {ArrayBuffer|Uint8Array} baseBytes the base version as the server keeps it @param {ArrayBuffer|Uint8Array} modelBytes the model's file now
+       * @param {{signal?: AbortSignal, onProgress?: (info: {done: number, total: number}) => void}} [options] as for runIfcRead
        * @returns {Promise<{changes: any[], truncated: boolean, instances: number, unexpressed: {created: number, deleted: number, relations: number, geometry: number}}>}
        */
-      async runIfcProposal(baseBytes, modelBytes) {
-        return this.ifcJob(async () => {
+      async runIfcProposal(baseBytes, modelBytes, options = {}) {
+        return this.stoppable(options.signal, async () => {
+          this.telling = options.onProgress || null;
           const paths = ['/data/step/proposal-base.ifc', '/data/step/proposal-model.ifc'];
           await this.engine.writeFile(paths[0], await turns.copy(baseBytes));
           await this.engine.writeFile(paths[1], await turns.copy(modelBytes));
@@ -656,6 +658,7 @@
             this.streams = [];
             return await this.engine.evalJson(`_dataspatium._ifc_proposal_files("${paths[0]}", "${paths[1]}")`);
           } finally {
+            this.telling = null;
             for (const p of paths) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
           }
         });
@@ -946,10 +949,13 @@
 
       /**
        * One of the core's reads by its name (the wheel's `_ifc_read_files`; the commands find_elements, read_element, list_rooms,
-       * suspect_classes and compare_versions). @param {string} name @param {any[]} models as `give` takes them @param {any} args @returns {Promise<any>}
+       * suspect_classes and compare_versions). @param {string} name @param {any[]} models as `give` takes them @param {any} args
+       * @param {{signal?: AbortSignal, onProgress?: (info: {done: number, total: number}) => void}} [options] signal stops it, with an AbortError; onProgress is told of the elements compare_versions has read
+       * @returns {Promise<any>}
        */
-      async runIfcRead(name, models, args) {
-        return this.ifcJob(async () => {
+      async runIfcRead(name, models, args, options = {}) {
+        return this.stoppable(options.signal, async () => {
+          this.telling = options.onProgress || null;
           const paths = models.map((_m, i) => `/data/step/read-${i}.in`);
           try {
             for (let i = 0; i < models.length; i++) await this.give(paths[i], models[i]);
@@ -957,6 +963,7 @@
             this.streams = [];
             return await this.engine.evalJson(`_dataspatium._ifc_read_files(${JSON.stringify(name)}, ${JSON.stringify(paths)}, __import__("json").loads(${JSON.stringify(JSON.stringify(args || {}))}))`);
           } finally {
+            this.telling = null;
             for (const p of paths) for (const q of [p, p + '.json', p + '.ifc']) { try { await this.engine.unlink(q); } catch (_err) { /* ignore */ } }
           }
         });

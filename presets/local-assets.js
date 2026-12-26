@@ -10,9 +10,9 @@ Dataspatium.assets.addEntries({
  "python/dataspatium.py": {
   "file": "python/dataspatium.py.js",
   "encoding": "text",
-  "size": 410608,
+  "size": 410898,
   "library": "dataspatium",
-  "fileSize": 430319
+  "fileSize": 430626
  },
  "python/ifc-model-ops/ifc_model_ops.py": {
   "file": "python/ifc-model-ops/ifc_model_ops.py.js",

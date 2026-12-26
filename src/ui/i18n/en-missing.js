@@ -26,6 +26,7 @@
     'climate.note.unsure': '{n} elements have an uncertain category; see To settle.',
     'climate.note.unsure.one': '1 element has an uncertain category; see To settle.',
     'climate.note.noarea': 'There is no gross floor area, so the climate impact per m² is not counted; see Gross area and energy.',
+    'cde.propose.comparing': 'Comparing with the version that the model was fetched as …',
     'aipolicy.refused': 'The project {project} on {server} only lets an AI on your own computer read its data. Whoever manages the project on the server can change that.',
     'aipolicy.unread': 'The app cannot read which AI the project {project} on {server} allows. Until it can, only an AI on your own computer may read. Sign in to the server under Import and try again.',
     'aipolicy.who': 'Whoever manages the project on {server} can change that.',

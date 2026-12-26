@@ -18899,6 +18899,7 @@
     'cde.stored.log': 'Version {version} as the server stored it, with {n} ids moved',
     'cde.stored.version.log': 'Version {version} from the server',
     'cde.stored.log.one': 'Version {version} as the server stored it, with one id moved',
+    'cde.propose.comparing': 'Comparing with the version that the model was fetched as …',
     'cde.merge.running': 'Merging with version {latest} …',
     'cde.merge.log': 'Merged with version {latest} on the server, which came after version {base}',
     'cde.merge.done': 'The server has had version {latest} since the model was fetched as version {base}. The app merged what came between with your changes, and the model here is now the merged one; the proposal is made against version {latest}. The merge can be undone.',

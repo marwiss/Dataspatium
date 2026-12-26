@@ -18921,6 +18921,7 @@
     'cde.stored.log': 'Version {version} som servern sparade, med {n} flyttade id',
     'cde.stored.version.log': 'Version {version} från servern',
     'cde.stored.log.one': 'Version {version} som servern sparade, med ett flyttat id',
+    'cde.propose.comparing': 'Jämför med versionen som modellen hämtades som …',
     'cde.merge.running': 'Sammanfogar med version {latest} …',
     'cde.merge.log': 'Sammanfogad med version {latest} på servern, som kommit sedan version {base}',
     'cde.merge.done': 'Servern har fått version {latest} sedan modellen hämtades som version {base}. Appen sammanfogade det som kommit emellan med dina ändringar, och modellen här är nu den sammanfogade; förslaget görs mot version {latest}. Sammanfogningen går att ångra.',
