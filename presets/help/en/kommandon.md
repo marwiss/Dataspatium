@@ -1266,7 +1266,7 @@ Arguments:
 - `dataset` (text): dataset id or exact name, from list_datasets.
 - `id` (whole number, text): Its STEP id or GlobalId.
 
-Answer: `id`, `global_id`, `ifc_class`, `name`, `predefined_type`, `storey`, `type`, `attributes`, `properties`, `quantities`, `type_properties`, `cut`, `materials`, `classifications`, `relations`.
+Answer: `id`, `global_id`, `ifc_class`, `name`, `predefined_type`, `storey`, `type`, `attributes`, `properties`, `quantities`, `type_properties`, `cut`, `materials`, `classifications`, `relations`, `documents`, `tasks`, `task`.
 
 Example:
 
@@ -2112,7 +2112,7 @@ Arguments:
 - `steps` (text): the steps as a JSON array of {"tool": operation name, its arguments beside it}; refs new-1, new-2 … name what earlier steps made.
 - `note` (text, may be left out): why, in a sentence, kept with the step.
 
-Answer: `done`, `steps`, `errors`, `findings`, `created`, `changed`, `deleted`, `notes`, `losses`, `changeset_id`, `wrong`, `preview`.
+Answer: `done`, `steps`, `errors`, `findings`, `created`, `changed`, `deleted`, `notes`, `losses`, `changeset_id`, `wrong`, `preview`, `clashes`.
 
 Example:
 

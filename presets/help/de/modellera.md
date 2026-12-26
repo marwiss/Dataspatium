@@ -12,6 +12,8 @@ sich, bevor Sie es freigegeben haben.
 4. Setzen Sie Türen und Fenster, indem Sie in die Wand klicken, danach Decken und ein Dach.
 5. Sehen Sie sich rechts unter *Änderungen* die Schritte an. Klicken Sie auf *Vorschau* und dann auf *Freigeben*.
 
+Die Vorschau meldet, wenn das Neue einer Tür oder einem Fenster im Weg steht oder in etwas anderes hineinragt, etwa ein Kanal durch einen Träger.
+
 ## Vorhandenes ändern
 
 Wählen Sie ein Bauteil und klicken Sie rechts auf *Ändern*, um Name, Maße, Material und Klasse zu ändern. In der Werkzeugleiste können Sie
