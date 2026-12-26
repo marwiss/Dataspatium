@@ -32,9 +32,9 @@
      * @returns {Promise<{said: string[], clashes: {tried: number, count: number, left_out: number, untried: string|null, list: Array<{kind: 'clash'|'opening', a: any, b: any, depth: number}>}}|null>} null when nothing was made or moved
      */
     async function of(id, bytes, report) {
-      const near = report && report.near; if (!near || near.error || (!near.tried.length && !near.openings.length)) return null;
+      const near = report && report.near; if (near && near.error) D.log('change-clashes', near.error); if (!near || (!near.error && !near.tried.length && !near.openings.length)) return null;
       const none = (/** @type {string} */ why) => ({ said: [t('changes.near.' + why)], clashes: { tried: 0, count: 0, left_out: 0, untried: why, list: [] } });
-      if (bytes.length > LARGEST) return none('large');
+      if (near.error) return none('failed'); if (bytes.length > LARGEST) return none('large');
       try {
         const pair = (/** @type {any} */ a, /** @type {any} */ b) => (Number(a) < Number(b) ? a + ' ' + b : b + ' ' + a); const together = new Set(near.joined.map((/** @type {any} */ x) => pair(x[0], x[1])));
         const got = await ifc.clash([{ bytes, a: near.tried, b: null, passages: near.openings }], { mode: 'intersection', tolerance: DEEP, spaces: false });

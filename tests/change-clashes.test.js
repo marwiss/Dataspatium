@@ -32,7 +32,7 @@
     assert.deepEqual([got.clashes.count, got.clashes.left_out, got.clashes.tried, got.clashes.untried], [2, 1, 2, null], said); assert.ok(got.said.length === 2 && got.said.every((x) => !/changes\.near|\{/.test(x)) && got.said[0].includes('Kortvagg (IfcWall)'), said);
     // The duct was moved, and went through the beam in the model as it was too: the change did not make that.
     const moved = await way.of(ds.id, bytes, { near: { made: [], moved: [ids.Kanal], tried: [ids.Kanal], joined: near.joined, openings: [] } }); assert.deepEqual([moved.clashes.count, moved.said], [0, []], JSON.stringify(moved));
-    assert.equal(await way.of(ds.id, bytes, { near: { made: [], moved: [], tried: [], joined: [], openings: [] } }), null); assert.equal(await way.of(ds.id, bytes, { near: { error: 'fel' } }), null);
+    assert.equal(await way.of(ds.id, bytes, { near: { made: [], moved: [], tried: [], joined: [], openings: [] } }), null); assert.equal((await way.of(ds.id, bytes, { near: { error: 'fel' } })).clashes.untried, 'failed', 'said, not kept quiet');
     const large = await way.of(ds.id, /** @type {any} */ ({ length: 41e6 }), { near }); assert.deepEqual([large.clashes.untried, large.said], ['large', [t('changes.near.large')]]);
     return said.slice(0, 500);
   }, 120000);
@@ -46,7 +46,7 @@
     const rect = { profile: 'rectangle', depth: 6, along: 'x', x: 0.2, y: 0.3 };
     const wall = (name, start, end, thickness) => ({ tool: 'create_wall', name, start, end, thickness, height: 2.7, storey: 'Plan 1' });
     const first = await change([wall('Lång', [0, 0], [6, 0], 0.2), wall('Gavel', [0, 0], [0, 4], 0.2), { tool: 'create_opening', wall_id: 'new-1', offset: 2, sill: 0, width: 0.9, height: 2.1, fill: 'door' }, { tool: 'create_element', ifc_class: 'IfcBeam', predefined_type: 'BEAM', name: 'Hallbalk', at: [0, 2], z: 2.3, rotation: 0, shape: rect }]);
-    assert.ok(first.clashes && first.clashes.count === 0 && first.clashes.untried === null, 'walls that meet, and a door in its wall: ' + JSON.stringify(first.clashes));
+    assert.ok(first.clashes && first.clashes.count === 0 && first.clashes.untried === null, 'walls that meet, and a door in its wall: ' + JSON.stringify([first.clashes, await D.require('data/ifc-ops').previewChangeset(m.id, steps([wall('Prov', [20, 0], [22, 0], 0.2)]), { near: true }).then((x) => [Object.keys(x.report), x.report.notes])]));
     const short = [wall('Kort', [2.875, 0.05], [2.875, 3], 0.1)];
     const tried = await run('check_model_changes', { dataset: m.id, steps: steps(short), preview: true }); const seen = JSON.stringify([tried.preview.clashes, tried.preview.notes]);
     const [hit] = tried.preview.clashes.list.filter((x) => x.kind === 'opening'); assert.ok(hit && hit.a.ifc_class === 'IfcDoor' && hit.b.name === 'Kort' && Math.abs(hit.depth - 0.075) < 0.006, seen); assert.ok(tried.preview.notes.some((x) => x.includes('Kort') && x.includes('75')), seen);
