@@ -105,12 +105,12 @@ def plan(message: str, ref: str = "prov/x", tag: bool = False, by_hand: bool = F
             parts = []
         parts += [("zip", b, s) for b in BOTH for s in ("1/3", "2/3", "3/3", "lazy")]
     pictures = []
-    scenes = re.search(r"\[bilder(?:=([a-z0-9][a-z0-9,-]*))?\]", message)
+    scenes = re.search(r"\[bilder(?:-([a-z]{2}))?(?:=([a-z0-9][a-z0-9,-]*))?\]", message)
     if scenes and not tag and not gate:
         if any(p != "zip" for p, _b, _s in parts) and not only:
             told.append("[bilder] takes pictures instead of the suite in Edge and Firefox; with [files=...] those files run too.")
             parts = [r for r in parts if r[0] == "zip"]
-        pictures = [dict(scenes=scenes[1] or "", shard=f"{i}/{n}") for n in [1 if scenes[1] else 4] for i in range(1, n + 1)]
+        pictures = [dict(scenes=scenes[2] or "", lang=scenes[1] or "", shard=f"{i}/{n}") for n in [1 if scenes[2] and scenes[2].count(",") < 20 else 4] for i in range(1, n + 1)]
     if not whole and not tag and not only:
         for word in ("firefox", "768", "python"):
             if has(word) and not (word == "firefox" and has("ocr")):
@@ -156,6 +156,7 @@ def examples() -> list[str]:
         ("Mend [firefox] [768]", {}, edge, 2),
         ("Read [ocr] [firefox]", {}, f"{edge} ocr/edge ocr/firefox", 0),
         ("Look [bilder=a]", {}, "pictures:1", 1),
+        ("Look [bilder-de=a,b-c]", {}, "pictures:1", 1),
         ("Look [bilder] [files=a]", {}, "files/edge pictures:4", 0),
         ("Release [zip]", {}, zipped, 1),
         ("Release [zip] [files=a]", {}, f"files/edge {zipped}", 0),

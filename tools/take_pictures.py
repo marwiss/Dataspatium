@@ -9,11 +9,12 @@ The browser finds no host, so nothing reaches the net; what the page tried to re
   sheets/<scene>-<nn>-<state>.png            the four of a state on one sheet, to look through
 and measures.txt holds the page's errors, what it tried to fetch and what was measured in each picture (tests/scenes.js audit).
 
-    python -I tools/take_pictures.py --out pictures [--scenes p744,lagen-tomma] [--shard 1/3] [--jobs 2]
+    python -I tools/take_pictures.py --out pictures [--scenes p744,lagen-tomma] [--shard 1/3] [--jobs 2] [--lang de]
     python -I tools/take_pictures.py --check      # the scenes against the tests they are taken from (needs node, opens no browser)
 
 A name in --scenes stands for every scene that begins with it. On GitHub the job is started by [bilder] or [bilder=name,name] in the
-message of the head commit of a prov/ branch (.github/workflows/tests.yml). Exit code: 0 every scene reached its states, 1 one did not,
+message of the head commit of a prov/ branch (.github/workflows/tests.yml), and by [bilder-de=name] with the app in German: a language's
+pictures are taken at 1100×900 and 390×844 in light, where long words show. Exit code: 0 every scene reached its states, 1 one did not,
 2 no browser or no such scene.
 """
 from __future__ import annotations
@@ -37,6 +38,7 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGE = (ROOT / "tests" / "scenes.html").as_uri()
 VIEWS = [(1400, 1000, "light"), (1400, 1000, "dark"), (768, 1024, "light"), (768, 1024, "dark")]
+LANG_VIEWS = [(1100, 900, "light"), (390, 844, "light")]
 BROWSERS = [
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
@@ -351,7 +353,7 @@ def made_page(browser: Browser, page: Page, folder: pathlib.Path, name: str) -> 
         own.close()
 
 
-def take(browser: Browser, scene: dict, out: pathlib.Path) -> dict:
+def take(browser: Browser, scene: dict, out: pathlib.Path, lang: str = "") -> dict:
     """One scene. The answer: its lines for measures.txt, and whether it reached its end."""
     name, lines, states, started = scene["name"], [], 0, time.time()
     folder = out / name
@@ -361,6 +363,8 @@ def take(browser: Browser, scene: dict, out: pathlib.Path) -> dict:
     try:
         if not until(page, "!!globalThis.DATASPATIUM_SCENES", 120):
             raise TimeoutError("the page did not start")
+        if lang:
+            page.run("(async () => { const i = Dataspatium.require('ui/i18n'); await i.loadLanguage(%s); i.setLanguage(%s); return 1; })()" % ((json.dumps(lang),) * 2))
         source = (ROOT / "tests" / scene["file"]).read_text(encoding="utf-8") if scene["file"] else None
         page.run(f"void DATASPATIUM_SCENES.run({json.dumps(name)}, {json.dumps(source)})", wait=False)
         while True:
@@ -382,7 +386,7 @@ def take(browser: Browser, scene: dict, out: pathlib.Path) -> dict:
                 page.run("DATASPATIUM_SCENES.next()")
                 continue
             files, measured = [], collections.OrderedDict()
-            for width, height, theme in VIEWS + [(w, 1000, theme) for w in scene["widths"] for theme in ("light", "dark")]:
+            for width, height, theme in LANG_VIEWS if lang else VIEWS + [(w, 1000, theme) for w in scene["widths"] for theme in ("light", "dark")]:
                 page.size(width, height)
                 page.run(f"DATASPATIUM_SCENES.ready({json.dumps(theme)})")
                 to = folder / f"{states:02d}-{label}-{width}-{theme}.png"
@@ -433,6 +437,7 @@ def main() -> int:
     parser.add_argument("--scenes", default="", help="names or their beginnings, with commas; empty for all")
     parser.add_argument("--shard", default="1/1")
     parser.add_argument("--jobs", type=int, default=2)
+    parser.add_argument("--lang", default="", help="the app's language in the pictures, such as de")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     if args.check:
@@ -465,7 +470,7 @@ def main() -> int:
                 except IndexError:
                     return
                 try:
-                    got = take(browser, scene, out)
+                    got = take(browser, scene, out, args.lang)
                 except OSError as err:  # the browser is gone: the scene counts as failed, and the rest goes on in a new one
                     got = {"name": scene["name"], "failed": True, "states": 0, "lines": [f"== {scene['name']}: FAILED: {err}"]}
                     browser.close()
