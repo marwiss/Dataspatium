@@ -506,7 +506,7 @@
       panel.state.providerId = cloud.id;
       const before = hits.length;
       await panel.ask('Vilka väggar saknar brandklass?');
-      assert.equal(panel.state.error, t('ai.err.policy.project', { project: 'Testprojekt', host: providers.hostOf(cloud.baseUrl) }), panel.state.error);
+      assert.equal(panel.state.error, t('ai.err.policy.project', { project: 'Testprojekt', host: providers.hostOf(cloud.baseUrl) }) + ' ' + t('aipolicy.who', { server: withOps.name }), panel.state.error);
       assert.ok(!hits.slice(before).some((h) => /messages/.test(h)), 'nothing went to the provider');
       // The propose button is not offered without the role.
       panel.setMode('change');

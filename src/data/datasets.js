@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/datasets', ['engines/sqlite', 'platform/storage/idb', 'data/types', 'platform/sync', 'platform/storage/places', 'data/place-versions', 'data/heading-rows', 'platform/turns', 'platform/digest', 'data/credit', 'data/whole-tables'], (sqlite, idb, types, sync, places, placeVersions, headingRows, turns, digest, credit, wholeTables) => {
+  D.define('data/datasets', ['engines/sqlite', 'platform/storage/idb', 'data/types', 'platform/sync', 'platform/storage/places', 'data/place-versions', 'data/heading-rows', 'platform/turns', 'platform/digest', 'data/credit', 'data/whole-tables', 'data/project-ties'], (sqlite, idb, types, sync, places, placeVersions, headingRows, turns, digest, credit, wholeTables, ties) => {
     /** @type {Map<string, {engine: any, meta: any, columns: any[]}>} */
     const openHandles = new Map();
     const listeners = new Set();
@@ -213,7 +213,7 @@
       const zones = zonesIn(input.columns.map((c, i) => ({ name: names[i], zone: c.zone })));
       const meta = {
         id, name: input.name || D.t('datasets.untitled'), shortName, description: input.description || '', createdAt: now, updatedAt: now,
-        rowCount: 0, columnCount: columns.length, source: (await credit.inherit(input.source, get)) || null, importOptions: zones ? Object.assign({}, input.importOptions || {}, { zones }) : input.importOptions || null,
+        rowCount: 0, columnCount: columns.length, source: (await ties.inherit(await credit.inherit(input.source, get), get)) || null, importOptions: zones ? Object.assign({}, input.importOptions || {}, { zones }) : input.importOptions || null,
         folder: normalizeFolder(input.folder), tags: normalizeTags(input.tags), kind: KINDS.includes(input.kind) ? input.kind : 'table',
       };
       await engine.insertRows('_meta', ['key', 'value'], metaToRows(meta));
@@ -480,7 +480,13 @@
 
     /** Opens in progress: callers that ask for the same dataset at the same time share one handle. */
     const opening = new Map();
+    /** Told each time a dataset's content is taken out, whoever asks: data/ai-policy follows what a command from outside reads. @type {Set<(id: string) => void>} */
+    const readers = new Set();
+    /** @param {(id: string) => void} fn @returns {() => void} the end of it */
+    function onRead(fn) { readers.add(fn); return () => { readers.delete(fn); }; }
+    const seen = (/** @type {string} */ id) => { for (const fn of readers) fn(id); };
     async function ensureOpen(id) {
+      seen(id);
       const existing = openHandles.get(id);
       if (existing) return existing;
       if (!opening.has(id)) opening.set(id, openHandle(id).finally(() => opening.delete(id)));
@@ -600,6 +606,7 @@
     }
     /** A dataset's stored file: in its place (a folder, read there) or in the browser. @param {any} record */
     async function storedFile(record) {
+      seen(record.id);
       const got = record.place ? await places.read(record.place, record.placeFile) : await idb.loadBlob('ds:' + record.id);
       if (!got) throw new Error(D.t('err.dataset.file'));
       // The engine takes an ArrayBuffer of its own (it is transferred to the worker).
@@ -1096,6 +1103,7 @@
     }
     /** The file of a version, from the folder or the browser; null when it is gone. @param {string} id @param {number} n @returns {Promise<ArrayBuffer|null>} */
     async function versionBytes(id, n) {
+      seen(id);
       const record = await idb.getDataset(id);
       const v = ((record && record.versions) || []).find((x) => x.n === n);
       if (!v || !v.file || !record.place) return idb.loadBlob(`ds:${id}:v${n}`);
@@ -1682,7 +1690,7 @@
       openMeta: (id) => (openHandles.get(id) || {}).meta || null, replaceBytes, rebuild, snapshot, listVersions, lookVersions, versionBytes, restoreVersion, aside, deleteVersion, compareVersion, createFromQuery, copyInto, appendRows,
       createEmpty, setZones, appendImportRows, finishImport, abortImport,
       shortNameFrom, uniqueShortName, validateShortName, ensureShortNames, bytesOf, version, whole, normalizeFolder, normalizeTags, folderPaths, KINDS, SENSITIVITIES,
-      widen, widenToText, updateMeta, remove, trash, restore, moveToPlace, copyToPlace, adoptPlace, forgetPlace, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, fewOpen, close, borrow, isOpen, subscribe, lookAgain, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
+      widen, widenToText, updateMeta, remove, trash, restore, moveToPlace, copyToPlace, adoptPlace, forgetPlace, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, fewOpen, close, borrow, isOpen, subscribe, onRead, lookAgain, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
     };
   });
 })();

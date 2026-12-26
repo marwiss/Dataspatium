@@ -19,8 +19,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/commands-proposals', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check', 'data/commands-tables', 'data/commands-ground', 'data/commands-models', 'data/approval-words', 'data/commands-ready'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, proposalCommands, pictures, pictureCommands, flowCheck, tableCommands, groundCommands, modelCommands, approvalWords, readyCommands) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/commands-proposals', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check', 'data/commands-tables', 'data/commands-ground', 'data/commands-models', 'data/approval-words', 'data/commands-ready', 'data/ai-policy'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, proposalCommands, pictures, pictureCommands, flowCheck, tableCommands, groundCommands, modelCommands, approvalWords, readyCommands, aiPolicy) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200; const MAX_PARTS = 500;
       const MAX_TEXT = 8000;
@@ -252,7 +252,9 @@
         // the person's own hand is not.
         const parent = options.by ? null : options.ai ? aiLog.parent() : options.saved ? flowEntry : null;
         const by = options.by || (parent ? parent.by : options.ai ? { way: 'program' } : null);
-        return by ? logged(name, args, options, by, parent) : runNow(name, args, options);
+        // For whom it runs in the end, for what the projects let an AI read: one that a model on this computer started stays with it.
+        const asker = parent ? Object.assign({}, parent.by, { device: aiLog.running().every((e) => e.by.device) }) : options.ai && !options.by && flowEntry ? flowEntry.by : by;
+        return by ? logged(name, args, Object.assign({}, options, { asker }), by, parent) : runNow(name, args, options);
       }
       /** The entry of the flow that runs: its own, or the command's that started it. @type {any} */ let flowEntry = null;
       let flowEnds = /** @type {((r: any) => void)|null} */ (null);
@@ -323,6 +325,16 @@
       }
       /** Runs a command, whoever asked for it. @param {string} name @param {any} args @param {any} options @returns {Promise<any>} */
       async function runNow(name, args, options) {
+        const asked = resolve(name, args); const cmd = registry.get(asked.name);
+        if (!cmd || !shown(cmd.name) || !aiPolicy.outside(options, options.asker)) return runChecked(name, args, options);
+        // The one gate for data of a project that lets no AI outside the computer read it (data/ai-policy), before anything is looked up or asked.
+        /** @type {any} */ let said; try { said = await aiPolicy.gate(cmd, asked.args, { lists: () => Promise.all(Object.values(ITEMS).map((f) => f())), files: outputs, project: cdeTie }); } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; }
+        if (said.no) return { ok: false, refused: true, error: said.no };
+        if (!said.view) return runChecked(name, args, options);
+        const w = aiPolicy.watch(said.view); let out; try { out = await runChecked(name, args, options); } finally { await w.end(); }
+        return aiPolicy.after(said.view, cmd, out, { files: outputs, read: w.read });
+      }
+      async function runChecked(name, args, options) {
         const asked = resolve(name, args); const cmd = registry.get(asked.name);
         if (!cmd) return { ok: false, error: t('commands.err.unknown', { name: String(name) }) };
         // The one place every caller (flows, the bridge, the assistant) runs commands: what the tier hides is refused here.
@@ -1037,6 +1049,16 @@
         if (named.length === 1) return named[0];
         throw new Error(t(named.length ? 'commands.err.ambiguous' : 'commands.err.missing', { what: t('commands.what.' + what), ref: String(ref) }));
       };
+      /** The project a command names on a server, for its policy; null when the command itself will say what is wrong. @param {any} a */
+      async function cdeTie(a) {
+        const opencde = await openCde(); let c; try { c = pick(await cdeSources(), a.source, 'connector'); } catch (_e) { return null; }
+        const tie = { connectorId: c.id, connectorName: c.name, host: hostOf(c.baseUrl), projectId: String(a.project), projectName: String(a.project) };
+        if (!opencde.signedIn(c)) return null;
+        if (await D.require('platform/consent').state('opencde') !== 'granted') return tie;
+        let list; try { list = await opencde.projects(c); } catch (_e) { return tie; }
+        let p; try { p = one(list, a.project, (x) => x.project_id, (x) => x.name, 'project'); } catch (_e) { return null; }
+        return Object.assign(tie, { projectId: p.project_id, projectName: p.name || p.project_id });
+      }
       const cdeProject = async (opencde, connector, ref) => one(await opencde.projects(connector), ref, (p) => p.project_id, (p) => p.name, 'project');
       /**
        * The words a command writes to a server, through the review of personal data that the issues panel uses (ui/share/issue-review):

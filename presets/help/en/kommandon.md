@@ -22,7 +22,7 @@ Reads.
 
 No arguments.
 
-Answer: `datasets`.
+Answer: `datasets`, `withheld`.
 
 Example:
 
@@ -284,7 +284,7 @@ Arguments:
 
 - `type` (text): what to list: `flows`, `charts`, `dashboards`, `documents`, `scripts`, `lists`.
 
-Answer: `items`.
+Answer: `items`, `withheld`.
 
 Example:
 
@@ -446,7 +446,7 @@ Arguments:
 - `status` (text, may be left out): only those with this status; null for all.
 - `elements` (list, may be left out): only those that point at any of these GlobalIds; null for all.
 
-Answer: `datasets`, `issues`, `total`, `truncated`.
+Answer: `datasets`, `issues`, `total`, `truncated`, `withheld`.
 
 Example:
 
@@ -1619,7 +1619,7 @@ Arguments:
 
 - `dataset` (text, may be left out): only those of this model, or null for all.
 
-Answer: `models`.
+Answer: `models`, `withheld`.
 
 Example:
 
@@ -3889,7 +3889,7 @@ Arguments:
 
 - `limit` (whole number, may be left out): how many entries at most, 200 or fewer (50).
 
-Answer: `entries`, `total`, `removed_before`.
+Answer: `entries`, `total`, `removed_before`, `withheld`.
 
 Example:
 
@@ -3913,7 +3913,7 @@ Reads.
 
 No arguments.
 
-Answer: `files`.
+Answer: `files`, `withheld`.
 
 Example:
 

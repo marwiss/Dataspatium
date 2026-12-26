@@ -22,7 +22,7 @@ Läser.
 
 Inga argument.
 
-Svar: `datasets`.
+Svar: `datasets`, `withheld`.
 
 Exempel:
 
@@ -284,7 +284,7 @@ Argument:
 
 - `type` (text): vad som ska listas: `flows`, `charts`, `dashboards`, `documents`, `scripts`, `lists`.
 
-Svar: `items`.
+Svar: `items`, `withheld`.
 
 Exempel:
 
@@ -446,7 +446,7 @@ Argument:
 - `status` (text, får utelämnas): bara de med den här statusen; null för alla.
 - `elements` (lista, får utelämnas): bara de som pekar på något av de här GlobalId:na; null för alla.
 
-Svar: `datasets`, `issues`, `total`, `truncated`.
+Svar: `datasets`, `issues`, `total`, `truncated`, `withheld`.
 
 Exempel:
 
@@ -1619,7 +1619,7 @@ Argument:
 
 - `dataset` (text, får utelämnas): bara de för den här modellen, eller null för alla.
 
-Svar: `models`.
+Svar: `models`, `withheld`.
 
 Exempel:
 
@@ -3889,7 +3889,7 @@ Argument:
 
 - `limit` (heltal, får utelämnas): högst så många rader, 200 eller färre (50).
 
-Svar: `entries`, `total`, `removed_before`.
+Svar: `entries`, `total`, `removed_before`, `withheld`.
 
 Exempel:
 
@@ -3913,7 +3913,7 @@ Läser.
 
 Inga argument.
 
-Svar: `files`.
+Svar: `files`, `withheld`.
 
 Exempel:
 

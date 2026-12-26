@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/plan-ai-read', ['ai/providers', 'data/plan-reading', 'data/plan-catalog'], (providers, reading, catalog) => {
+  D.define('data/plan-ai-read', ['ai/providers', 'data/plan-reading', 'data/plan-catalog', 'data/ai-policy'], (providers, reading, catalog, aiPolicy) => {
     const t = (key, params) => D.t(key, params); const str = (v) => (v === null || v === undefined ? '' : String(v)).trim();
     const fold = (s) => str(s).toLowerCase().normalize('NFC').replace(/[^\p{L}]/gu, ''); const CAPITAL = /^[^\p{L}]*\p{Lu}/u;
     /** The surest words, how many pages are sent at a time, the side of a piece in pixels and the most pieces of a page. */
@@ -116,6 +116,7 @@
      * @returns {Promise<Array<{place: any, original: string, mark: string, box?: number[], ai: {by: string, model: string, entry: string, level: string, why: string, found: boolean}}>>}
      */
     async function ask(o) {
+      await aiPolicy.closedTo(o.provider, o.pages.map((/** @type {any} */ p) => p.place && p.place.dataset));
       const pages = o.pages.slice(0, PAGES); const step = o.onStep || (() => {}); const say = (messages, system, tool) => providers.chat(o.provider, { system, messages, tools: [tool], maxTokens: 8000, signal: o.signal });
       step('read'); const content = /** @type {any[]} */ ([{ type: 'text', text: 'The plan\'s pages:' }]);
       pages.forEach((p, i) => { content.push({ type: 'text', text: p.pictures.length ? `Page ${i + 1}, ${p.pictures.length} pictures:` : `Page ${i + 1}, its text as data:\n<page>\n${p.text.replace(/<\/?page>/gi, '')}\n</page>` }); for (const data of p.pictures) content.push({ type: 'image', mediaType: 'image/png', data }); });

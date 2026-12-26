@@ -20,8 +20,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/plan-ai', ['ui/base', 'ui/basic', 'ai/providers', 'ai/agent', 'ai/plan-tools', 'ui/bearbeta/ai-panel', 'data/plan-edit', 'data/plan-links', 'data/recipes', 'viz/theme', 'platform/storage/idb', 'ui/bearbeta/ai-run', 'ui/bearbeta/ai-providers'],
-    (base, basic, providers, agent, planTools, aiPanel, planEdit, planLinks, recipes, theme, idb, aiRun, aiProviders) => {
+  D.define('ui/bearbeta/plan-ai', ['ui/base', 'ui/basic', 'ai/providers', 'ai/agent', 'ai/plan-tools', 'ui/bearbeta/ai-panel', 'data/plan-edit', 'data/plan-links', 'data/recipes', 'viz/theme', 'platform/storage/idb', 'ui/bearbeta/ai-run', 'ui/bearbeta/ai-providers', 'data/ai-policy'],
+    (base, basic, providers, agent, planTools, aiPanel, planEdit, planLinks, recipes, theme, idb, aiRun, aiProviders, aiPolicy) => {
       const { h, t, i18n, replace } = base;
       const MODES = ['ask', 'change', 'build'];
       const LAST_SETTING = 'ai.lastProvider';
@@ -102,14 +102,16 @@
           run.start(); render();
           abort = new AbortController();
           try {
-            const kit = use.tools.kit({ datasetId: options.datasetId, mode: s.mode, changeset: changing() ? s.changeset : null, env: { view: options.view, sources: options.sources } });
+            // The other data on the map that the provider may not read is not named to it (data/ai-policy).
+            const closed = await aiPolicy.closedTo(p, [options.datasetId]); const sources = options.sources && closed ? () => (options.sources() || []).filter((/** @type {any} */ x) => !closed.dataset(x.id)) : options.sources;
+            const kit = use.tools.kit({ datasetId: options.datasetId, mode: s.mode, changeset: changing() ? s.changeset : null, env: { view: options.view, sources } });
             const out = await agent.ask({ provider: p, datasetId: options.datasetId, question, history: s.history, kit, ask: s.mode === 'build' ? run.ask(askPerson) : undefined, signal: abort.signal,
               onEvent: (ev) => { run.event(ev); if (ev.type === 'tool') { s.steps.push(ev.step); renderSteps(); } } });
             s.answer = out.answer; s.left = out.leftOut; s.steps = out.steps; s.areas = out.elements.map(String); s.usage = out.usage;
             // A change or a build that ended without a step says so, with the AI's words (B-83).
             s.none = changing() && !s.changeset.steps.length && out.stopped !== 'cancelled';
             // The next question continues the conversation, with the words only.
-            s.history = s.history.concat([{ role: 'user', content: question }, { role: 'assistant', content: out.answer }]).slice(-10);
+            const local = await aiPolicy.keepsHere(p); s.history = s.history.concat([{ role: 'user', content: question, local }, { role: 'assistant', content: out.answer, local }]).slice(-10);
             s.exchanges.push({ question, answer: out.answer });
             if (changing()) {
               // A preview shows one change set; a changed set needs a new one.

@@ -302,10 +302,7 @@
           const question = how.back === true ? stepWriter.backQuestion(s.changeset, brief) : building() ? [factsBlock(), brief].filter(Boolean).join('\n\n') : checking() && !brief ? t('ai.check.question.default') : brief;
           if (s.busy || !p || !(building() ? brief || factsGiven() : checking() ? brief || s.attachments.length : brief)) return;
           // A project that allows only local models (Dataregium's F29 a) refuses a cloud provider for its model, before anything is sent.
-          if (s.material && !providers.isLocal(p.baseUrl)) {
-            if (s.projectPolicy === undefined) s.projectPolicy = await opencde.aiPolicy(s.material.connector, s.material.cde.projectId).catch(() => null);
-            if (s.projectPolicy === 'local') { s.error = t('ai.err.policy.project', { project: s.material.cde.projectName || s.material.cde.projectId, host: providers.hostOf(p.baseUrl) }); render(); return; }
-          }
+          try { await D.require('data/ai-policy').closedTo(p, [options.datasetId]); } catch (err) { s.error = String((err && err.message) || err); render(); return; }
           s.busy = true; s.error = ''; s.answer = ''; s.steps = []; s.elements = []; s.usage = null; s.none = false; s.lastQuestion = s.question;
           const logged = await logOwn('ask_model', t('ailog.panel.ask'), { question }, false, p);
           run.start(); render();
@@ -322,7 +319,7 @@
             // A change or a build that ended without a step says so, with the AI's words (B-83).
             s.none = (s.mode === 'change' || s.mode === 'build') && !s.changeset.ops.length && out.stopped !== 'cancelled';
             // The next question continues the conversation, but only the words: the tool traffic is not carried on.
-            s.history = s.history.concat([{ role: 'user', content: how.back === true ? brief : question }, { role: 'assistant', content: out.answer }]).slice(-10);
+            const local = await D.require('data/ai-policy').keepsHere(p); s.history = s.history.concat([{ role: 'user', content: how.back === true ? brief : question, local }, { role: 'assistant', content: out.answer, local }]).slice(-10);
             s.exchanges.push({ question: how.back === true ? brief : question, answer: out.answer, elements: out.elements.length });
             if (changing()) {
               // A preview shows one change set; a changed set needs a new one.
