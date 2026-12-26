@@ -26,7 +26,7 @@
       }
       if (o.installations !== false) {
         for (const x of [1, 2, 3, 4, 5]) part('Rör ' + x, 'IFCPIPESEGMENT', [x, 0, 1], [0.1, 2, 0.1], '$,.RIGIDSEGMENT.');
-        part('Kanal 8', 'IFCDUCTSEGMENT', [8, -0.55, 0.95], [0.2, 0.9, 0.2], '$,.RIGIDSEGMENT.'); part('Spjäll 8', 'IFCDAMPER', [8, 0, 0.95], [0.2, 0.2, 0.2], '$,.FIREDAMPER.'); part('Kanal 8b', 'IFCDUCTSEGMENT', [8, 0.55, 0.95], [0.2, 0.9, 0.2], '$,.RIGIDSEGMENT.');
+        part('Kanal 8', 'IFCDUCTSEGMENT', [8, -0.525, 0.95], [0.2, 0.95, 0.2], '$,.RIGIDSEGMENT.'); part('Spjäll 8', 'IFCDAMPER', [8, 0, 0.95], [0.2, 0.1, 0.2], '$,.FIREDAMPER.'); part('Kanal 8b', 'IFCDUCTSEGMENT', [8, 0.525, 0.95], [0.2, 0.95, 0.2], '$,.RIGIDSEGMENT.');
         part('Kabel 9', 'IFCCABLESEGMENT', [9, 0, 2], [0.03, 2, 0.03], '$,.CABLESEGMENT.'); part('Stege', 'IFCCABLECARRIERSEGMENT', [5, 3, 1], [0.2, 0.1, 3], '$,.CABLELADDERSEGMENT.'); part('Rör inne', 'IFCPIPESEGMENT', [1, 5, 1], [0.1, 1, 0.1], '$,.RIGIDSEGMENT.'); part('Rör utanför', 'IFCPIPESEGMENT', [10.5, 0, 1], [0.1, 2, 0.1], '$,.RIGIDSEGMENT.');
         m.contain(m.storeys[0], ['Rör 1', 'Rör 2', 'Rör 3', 'Rör 4', 'Rör 5', 'Kanal 8', 'Spjäll 8', 'Kanal 8b', 'Kabel 9', 'Stege', 'Rör inne', 'Rör utanför'].map((k) => ids[k]));
       }

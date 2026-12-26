@@ -92,6 +92,8 @@
         } finally { ifc.release(); }
         const raw = lines ? await workerParts.compute('fire-penetrations', core.source, 'dataspatiumVoidProvisionCore', { items, cross: true }, items.flatMap((x) => [x.pos.buffer, x.ix.buffer])) : { passes: [], empty: [] };
         const elementOf = (/** @type {string} */ key) => { const i = key.lastIndexOf(':'); const from = key.slice(0, i); const id = Number(key.slice(i + 1)); const got = said.get(from); const x = got.holes.get(id) || got.rows.get(id) || { id, guid: '', typ: '', namn: '', vaning: '' }; return { id, guid: x.guid, typ: x.typ, namn: x.namn, vaning: x.vaning, datasetId: from, rating: got.rating.get(id) || x.rating || '' }; };
+        // The pipe or the duct stands for the penetration, not the damper or the valve in it, whichever order they are drawn in.
+        const first = (/** @type {any} */ a, /** @type {any} */ b) => Number(!/Segment$/.test(a.typ)) - Number(!/Segment$/.test(b.typ)) || a.id - b.id;
         const kindOf = (/** @type {any} */ x) => said.get(x.datasetId).kinds.get(x.id) || '';
         /** What fills an opening and is no door, window, pipe or duct is there to close it, whatever class it has. @param {string|null} key @returns {any[]} */
         const filling = (key) => { if (!key) return []; const i = key.lastIndexOf(':'); const from = key.slice(0, i); const got = said.get(from); return got.holes.get(Number(key.slice(i + 1))).fills.map((/** @type {number} */ x) => elementOf(from + ':' + x)).filter((/** @type {any} */ x) => x.typ && !/^Ifc(Door|Window)/.test(x.typ) && !LINE.test(x.typ.toUpperCase())); };
@@ -99,7 +101,7 @@
           const hole = x.hole ? elementOf(x.hole) : null; const seals = filling(x.hole); for (const k of x.seals) { const s = elementOf(k); if (!seals.some((y) => y.id === s.id && y.datasetId === s.datasetId)) seals.push(s); }
           return { host: elementOf(x.host), hole, seals, demand: (hole && hole.rating) || asked.get(x.host) || '', width: x.width, height: x.height };
         };
-        const every = raw.passes.map((/** @type {any} */ x) => { const through = x.keys.map(elementOf); const p = Object.assign(whole(x), { through, shape: x.shape, dampers: through.filter((/** @type {any} */ y) => DAMPERS.includes(kindOf(y))) }); return Object.assign(p, { state: stateOf(p) }); });
+        const every = raw.passes.map((/** @type {any} */ x) => { const through = x.keys.map(elementOf).sort(first); const p = Object.assign(whole(x), { through, shape: x.shape, dampers: through.filter((/** @type {any} */ y) => DAMPERS.includes(kindOf(y))) }); return Object.assign(p, { state: stateOf(p) }); });
         const passes = every.filter((/** @type {any} */ p) => p.demand); const plain = every.length - passes.length; const empty = raw.empty.map(whole).filter((/** @type {any} */ x) => x.demand && !x.seals.length);
         const lists = { B01: passes.filter((/** @type {any} */ p) => p.state === 'open'), B02: passes.filter((/** @type {any} */ p) => p.state === 'weaker'), B03: passes.filter((/** @type {any} */ p) => !p.hole && !p.shape), B04: empty, B05: passes.filter((/** @type {any} */ p) => p.state === 'unknown') };
         const checks = Object.fromEntries(Object.entries(lists).map(([id, list]) => [id, { count: list.length, level: id === 'B05' ? 'info' : undefined,
