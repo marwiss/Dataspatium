@@ -39,6 +39,11 @@
       for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 0x8000)));
       return btoa(s);
     }
-    return { escapeHtml, imageSource, base64Of };
+    /** A text of at most `most` characters: whole, else cut between two words with … (in a word only when that word alone is too long). @param {any} v @param {number} most */
+    function atWord(v, most) {
+      const s = String(v === null || v === undefined ? '' : v).trim(); if (s.length <= most) return s;
+      const cut = s.slice(0, most); const at = cut.lastIndexOf(' '); return (at > 0 ? cut.slice(0, at).replace(/[\s,;:(]+$/, '') : cut.slice(0, most - 1)) + '…';
+    }
+    return { escapeHtml, imageSource, base64Of, atWord };
   });
 })();

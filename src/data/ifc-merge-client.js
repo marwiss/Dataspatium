@@ -102,7 +102,10 @@
      */
     async function merge(baseBytes, oursBytes, theirsBytes, options = {}) {
       const give = !!options.transfer;
-      return run([await bufferOf(baseBytes, give), await bufferOf(oursBytes, give), await bufferOf(theirsBytes, give)], options);
+      const result = await run([await bufferOf(baseBytes, give), await bufferOf(oursBytes, give), await bufferOf(theirsBytes, give)], options);
+      // The base has every record both sides changed; handed over, it is gone, and the values go without their units.
+      await D.require('ui/thing-words').tellUnits(result.conflicts, async () => (baseBytes instanceof Uint8Array ? baseBytes : new Uint8Array(baseBytes)));
+      return result;
     }
 
     /**
@@ -124,6 +127,7 @@
       const cde = options.cde || (meta.source && meta.source.cde);
       const ours = cde && cde.documentId ? await D.ensure(['share'], () => D.require('data/review-memory').withAdded(datasetId, cde, own.bytes, baseBytes instanceof Uint8Array ? baseBytes : new Uint8Array(baseBytes))) : own.bytes;
       const result = await run([await bufferOf(baseBytes, give), await bufferOf(ours, true), await bufferOf(theirsBytes, give)], Object.assign({ quantities: true }, options, { idFloor: floor }));
+      await D.require('ui/thing-words').tellUnits(result.conflicts, async () => (baseBytes.byteLength ? (baseBytes instanceof Uint8Array ? baseBytes : new Uint8Array(baseBytes)) : ((await model.original(datasetId)) || { bytes: null }).bytes));
       return Object.assign(result, { fileName: own.name });
     }
 
@@ -221,7 +225,7 @@
      * `version_index`; and besides `kind`, `section`, `entity`, `index` (the attribute's index), `ref`, `deletedBy`, `duplicateIfKept`
      * (for a deleted and changed instance, the deleting side's records {id, side, globalId} that would share its GlobalId if the
      * changed one were kept, IfcMerge's rules 9.1; null otherwise), `elements` {id, guid, type, name} the objects it lies in (at most five of
-     * `elementsTotal`), `cause` what the conflict comes from (the worker's causesOf), one object for all the conflicts of a cause, and, for a
+     * `elementsTotal`), `unit` the symbol of what its value is counted in (ui/thing-words tellUnits), `cause` what the conflict comes from (the worker's causesOf), one object for all the conflicts of a cause, and, for a
      * resolved item, `chosen`, with `untouched` for what one side deleted and the other had left as it was.
      * @param {any[]} list @param {{versionIndex?: number|null}} [options] @returns {any[]}
      */
@@ -231,7 +235,7 @@
       return list.map((d) => ({ id: Number(d.id), side: d.side === 'ours' ? 'ours' : 'theirs', globalId: String(d.globalId || '') }));
     }
     /** The objects a conflict lies in, where the worker looked for them. @param {any} c */
-    const lies = (c) => (Array.isArray(c.elements) ? { elements: c.elements, elementsTotal: Number(c.elementsTotal) || 0, ...(c.record ? { record: String(c.record) } : {}), ...(c.cause ? { cause: c.cause } : {}), ...(c.untouched ? { untouched: true } : {}) } : {});
+    const lies = (c) => (Array.isArray(c.elements) ? { elements: c.elements, elementsTotal: Number(c.elementsTotal) || 0, ...(c.record ? { record: String(c.record) } : {}), ...(c.cause ? { cause: c.cause } : {}), ...(c.unit ? { unit: String(c.unit) } : {}), ...(c.untouched ? { untouched: true } : {}) } : {});
     function details(list, options = {}) {
       return (list || []).map((c) => {
         const attribute = attributeOf(c);

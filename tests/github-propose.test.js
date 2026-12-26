@@ -186,7 +186,7 @@
     assert.ok(box && box.getAttribute('data-cde-merge-conflicts') === '1', 'the conflict in the card');
     assert.equal(box.querySelector('h4').textContent, t('github.merge.conflict.title', { n: '1', branch: 'main' }));
     const line = box.querySelector('[data-cde-merge-conflict="0"]');
-    assert.ok(line.getAttribute('data-kind') === 'attribute' && line.textContent.includes('Wall 3 north') && !line.textContent.includes('1MergeCorpusGuid000010.Name') && !!line.querySelector('[data-tip="1MergeCorpusGuid000010.Name"]') && line.textContent.includes("'Wall 3 north'") && line.textContent.includes("'Wall 3 south'"), line.textContent);
+    assert.ok(line.getAttribute('data-kind') === 'attribute' && line.textContent.includes('Wall 3 north') && !line.textContent.includes('1MergeCorpusGuid000010.Name') && !!line.querySelector('[data-tip="1MergeCorpusGuid000010.Name"]') && line.textContent.includes('Wall 3 north (') && line.textContent.includes('Wall 3 south ('), line.textContent);
     assert.ok(box.textContent.includes(t('github.merge.conflict.hint', { branch: 'main' })), 'what to do');
     assert.equal(await fileOf(meta.id), file(c.oursFile), 'the model unchanged');
     assert.equal((await datasets.get(meta.id)).source.github.blob, blob, 'on its base still');

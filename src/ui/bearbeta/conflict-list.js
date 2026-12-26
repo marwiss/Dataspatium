@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/conflict-list', ['ui/base', 'ui/basic', 'data/datasets'], (base, basic, datasets) => {
+  D.define('ui/bearbeta/conflict-list', ['ui/base', 'ui/basic', 'data/datasets', 'ui/thing-words'], (base, basic, datasets, thingWords) => {
     const { h, t, i18n } = base;
     /** The objects shown at first, and by each press of Visa fler. */
     const STEP = 30;
@@ -99,6 +99,7 @@
         if (x.kind === 'same-tie') return String(x.tie || '');
         if (x.table && x.kind !== 'attribute') return t('tablejoin.whole.' + x.kind);
         if (own) return name || t('work.clash.whole');
+        if (x.record && thingWords.valuesOf(x)) return thingWords.conflictName(x, `${x.entity} ${x.record}`);
         const of = x.record ? String(x.record) : String(x.entity || '');
         return name && !(x.record && /^(NominalValue|\w+Value)$/.test(name)) ? `${of}.${name}` : of || name;
       }
@@ -110,8 +111,8 @@
         const open = list.filter(can); const settled = open.filter((x) => sideOf(picks, String(x.key))).length;
         const set = (xs, side) => { for (const x of xs) picks[String(x.key)] = side || 'none'; on.pick(); on.redraw(); };
         const row = (x) => {
-          const key = String(x.key);
-          const text = t(x.kind === 'attribute' ? 'work.clash.row' : 'work.clash.row.whole', { what: thing(x), base: x.table ? cell(x.base) : plain(x.base), ours: did(x, 'ours'), theirs: did(x, 'theirs') });
+          const key = String(x.key); const said = thingWords.valuesOf(x);
+          const text = said ? t('work.clash.row', Object.assign({ what: thing(x) }, said)) : t(x.kind === 'attribute' ? 'work.clash.row' : 'work.clash.row.whole', { what: thing(x), base: x.table ? cell(x.base) : plain(x.base), ours: did(x, 'ours'), theirs: did(x, 'theirs') });
           return h('li', { class: 'dm-row-wrap', 'data-compare-clash': String(x.step_id || '') }, h('span', { class: 'dm-small dm-grow', text }),
             can(x) ? basic.select(t('cde.merge.choice'), [{ value: '', label: t('cde.merge.choice.none') }, { value: 'ours', label: t('cde.merge.choice.ours') }, { value: 'theirs', label: t('cde.merge.choice.theirs') }],
               sideOf(picks, key), (v) => set([x], v), { 'data-compare-clash-pick': key }) : h('span', { class: 'dm-warn dm-small', 'data-conflict-stuck': x.kind, text: t(x.kind === 'duplicate-globalid' ? 'work.clash.stuck.guid' : 'work.clash.stuck') }));

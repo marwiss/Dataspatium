@@ -204,8 +204,8 @@
       /** The records of the model here by their ids, which name the collisions; null when it cannot be read. */
       async function labelsOf(mine) {
         const own = host.dataset ? host.dataset() : null; const id = host.datasetId || (own && own.id); if (!id) return null;
-        const ids = (mine.details || mine.conflicts.map((k) => thingWords.rowOf(String(k)))).map((x) => x.step_id);
-        try { return thingWords.recordLabels(new TextDecoder().decode((await D.require('data/model').original(id)).bytes), ids); } catch (err) { D.log('cde', err); return null; }
+        const rows = mine.details || mine.conflicts.map((k) => thingWords.rowOf(String(k)));
+        try { return await thingWords.readLabels((await D.require('data/model').original(id)).bytes, rows); } catch (err) { D.log('cde', err); return null; }
       }
       /** A manager makes a clean proposal the document's next version on the server; the local model is not touched. */
       async function approve(options = {}) {
@@ -368,7 +368,7 @@
     }
 
     /** What a collision is about: the thing's name and the attribute's word, or the key when the record is not known. */
-    const nameOf = (d, mine) => thingWords.conflictName(d, thingWords.labelOf(d, mine.labels, mine.details || []));
+    const nameOf = (d, mine) => thingWords.conflictName(d, thingWords.labelOf(d, mine.labels, mine.details || []), thingWords.thingOn(d, mine.labels));
     /** A value of the change set's form in words, for the collisions. */
     function conflictValue(v) {
       if (v === null || v === undefined) return '–';
@@ -413,7 +413,8 @@
      * @param {any} d an entry of conflict_details @param {any} mine the proposal, with the names of its records
      */
     function conflictLine(d, mine) {
-      return thingWords.sentences(t('ai.change.conflict.line', { key: nameOf(d, mine), base: conflictValue(d.base), theirs: conflictValue(d.theirs), ours: conflictValue(d.ours), n: String(d.version_index || '–') }), [twinsOf(d), reasonOf(d)]);
+      const v = thingWords.valuesOf(d, thingWords.labelOf(d, mine.labels, mine.details || [])) || { base: conflictValue(d.base), theirs: conflictValue(d.theirs), ours: conflictValue(d.ours) };
+      return thingWords.sentences(t('ai.change.conflict.line', { key: nameOf(d, mine), ...v, n: String(d.version_index || '–') }), [twinsOf(d), reasonOf(d)]);
     }
     /**
      * A collision on a whole instance (Dataregium's `#<step>` without an attribute): it was deleted or changed class in the latest

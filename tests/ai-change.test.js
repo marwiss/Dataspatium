@@ -551,7 +551,7 @@
           // OB-19 d: the three values per collision, the person keeps the proposal, and it goes again against the latest version.
           assert.equal(panel.state.error, t('ai.change.approve.server.conflict.choose', { k: '1' }), 'told to choose');
           const row = panel.el.querySelector('[data-ai-conflict="0"]');
-          assert.ok(row.textContent.startsWith('FireRating') && row.querySelector('[data-tip="#1062.NominalValue"]'), 'the record by its name, the key in the tip: ' + row.textContent);
+          assert.ok(row.textContent.startsWith(t('ifcvalue.FireRating')) && row.querySelector('[data-tip="#1062.NominalValue"]'), 'the record by its name, the key in the tip: ' + row.textContent);
           assert.ok(row && row.textContent.includes('EI60') && row.textContent.includes('EI120') && row.textContent.includes('EI90') && row.textContent.includes('4'), 'base, what came between and the proposal: ' + (row && row.textContent));
           assert.ok(row.textContent.includes(t('cde.merge.duplicate.kept', { guid: '2DuplicateKeptGuid0001', ids: '#77', who: t('cde.merge.side.theirs', { latest: '4' }) })), 'the server\'s duplicate_if_kept said in words (ifc3way)');
           assert.ok(row.textContent.includes('EI90. '), 'a full stop between the value and what follows (P-829): ' + row.textContent);
@@ -575,7 +575,7 @@
           assert.ok(!panel.el.querySelector('[data-ai-approved-server]'), 'not approved');
         } else if (answer === 'conflict') {
           const list = panel.el.querySelector('[data-ai-approve-conflicts]'); const said = list && list.querySelector('li').textContent;
-          assert.ok(said.startsWith('FireRating') && said.endsWith(t('record.attr.NominalValue')), 'the record and the attribute by their names: ' + said);
+          assert.ok(said.startsWith(t('ifcvalue.FireRating')) && !said.includes('NominalValue'), 'the property in the app\'s word: ' + said);
           assert.equal(panel.state.error, t('ai.change.approve.server.conflict', { k: '1', keys: said }), 'the collisions in the person\'s words');
           assert.ok(list && list.getAttribute('data-ai-approve-conflicts') === '1' && list.querySelector('li').getAttribute('data-tip') === '#1062.NominalValue', 'the key in the tip');
           assert.ok(!panel.el.querySelector('[data-ai-approved-server]'), 'not approved');

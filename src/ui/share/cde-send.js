@@ -26,7 +26,7 @@
   const D = globalThis.Dataspatium;
   D.define('ui/share/cde-send', ['ui/base', 'ui/basic', 'data/datasets', 'data/kinds', 'data/model', 'data/ifc-ops', 'data/ifc-merge', 'api/connectors', 'ui/share/review', 'data/share-scan', 'platform/tier', 'ui/settings/tier', 'data/ifc-validation', 'data/dangling', 'ui/thing-words', 'ui/share/conflict-groups'], (base, basic, datasets, kinds, model, ifcOps, ifcMerge, connectors, review, shareScan, tier, tierUi, validation, dangling, thingWords, conflictGroups) => {
     const { h, t, i18n, replace } = base;
-    const { brief, recordLabels, labelOf: labelIn } = thingWords;
+    const { brief, labelOf: labelIn } = thingWords;
     /** The file's own name and the program that wrote it, in its header, which are no collisions (data/ifc-merge). */
     const HEADER_NAME = /^FILE_NAME\.(name|0|preprocessor_version|4)$/i;
     /** A side's value in a conflict row: "borttagen" where base had it and the side has not. @param {any} x @param {string} side */
@@ -74,7 +74,8 @@
         text = `${kind}: ${t('cde.merge.file.' + (x.ours !== null ? x.ours : x.theirs), { side: sideName(side, theirs) })}`;
       } else if (x.kind === 'duplicate-globalid') {
         text = `${kind}: ${t('cde.merge.duplicate', { guid: String(x.guid || '?'), ref: String(x.ref), id: String(x.step_id), ours: brief(x.ours), theirs: brief(x.theirs) })}`;
-      } else {
+      } else if (thingWords.valuesOf(x)) text = thingWords.valueLine(x, theirs);
+      else {
         text = t('cde.merge.row', { kind, key: thingWords.mergeName(x), base: brief(x.base), ours: brief(x.ours), theirs: brief(x.theirs), ourOp: opName(x.ops.ours), theirOp: opName(x.ops.theirs) });
         const more = [x.deletedBy ? (x.kind === 'reference-to-deleted' && x.ref !== null ? t('cde.merge.deleted', { ref: String(x.ref), who: sideName(x.deletedBy, theirs) }) : t('cde.merge.deleted.self', { who: sideName(x.deletedBy, theirs) })) : ''];
         // Kept, the changed instance would share its GlobalId with what the deleting side added (IfcMerge 0.4.0, its rules 9.1).
@@ -466,7 +467,7 @@
        */
       const send = (/** @type {any} */ options) => during(() => sendNow(options));
       async function sendNow(options = {}) {
-        let d = ds();
+        let d = ds(); let tell = '';
         // Only a BCF document needs the project chosen here; the Documents API's page asks for the project itself, and opens on this one.
         const bcfDocument = s.how === 'bcf' && !options.asVersionOf;
         if (!d || !s.connector || s.busy || (bcfDocument && !s.projectId)) return;
@@ -598,7 +599,7 @@
             if (s.merge) s.merge.mark = null;
             const at = ((await datasets.get(d.id)) || d).source; const project = (at && at.cde && at.cde.connectorId === s.connector.id && at.cde.projectId) || s.projectId;
             if (D.has('ui/datasets/server-place')) D.require('ui/datasets/server-place').changed(s.connector.id, String(project || ''));
-            shell.log(s.done, 'ok'); ui.toast.show(s.done, { kind: 'ok', timeout: 8000 });
+            shell.log(s.done, 'ok'); tell = s.done;
             // Sharing is part of the dataset's history, as with bundles.
             try { await datasets.appendLog(await datasets.ensureOpen(d.id), 'shared', { name: t('cde.send.log', { host: opencde.hostOf(s.connector.baseUrl) }) }); datasets.scheduleSave(d.id); } catch (err) { D.log('cde', err); }
           }
@@ -627,6 +628,8 @@
           }
         }
         s.busy = ''; s.progress = null; render();
+        // The receipt in the card says it; the message only where the card is out of sight.
+        if (tell) ui.toast.show(tell, { kind: 'ok', timeout: 8000, seenIn: el.querySelector('[data-cde-done]') });
         const c = s.conflict;
         if (c && c.origin !== 'merge' && c.details.length && options.asVersionOf && d && model.isModel(d) && !model.isDxf(d) && s.what !== 'bundle') await readOwn(c, d.id);
       }
@@ -1242,7 +1245,7 @@
         // Why the row is a collision, which the server says since Dataregium 0.7.5 (`reason`, SA-445), and what would share its
         // GlobalId if the changed one were kept (`duplicate_if_kept`, SA-257).
         const why = (x) => { const words = D.require('ui/share/change-proposal'); return [words.twinsOf(x, latest), words.reasonOf(x, latest)]; };
-        const line = (x) => thingWords.sentences(t('cde.send.conflict.row', { key: thingWords.conflictName(x, labelOf(x)), op: ['set', 'add', 'delete', 'keep'].includes(x.op || 'set') ? opName(x.op || 'set') : String(x.op), base: bare(x, x.base) || brief(x.base), ours: bare(x, x.ours) || sideValue(x, 'ours'), theirs: sideValue(x, 'theirs') }), why(x));
+        const line = (x) => thingWords.sentences(thingWords.valueLine(x, t('cde.merge.side.theirs', { latest }), labelOf(x) || ' ', thingWords.thingOn(x, c.labels)) || t('cde.send.conflict.row', { key: thingWords.conflictName(x, labelOf(x)), op: ['set', 'add', 'delete', 'keep'].includes(x.op || 'set') ? opName(x.op || 'set') : String(x.op), base: bare(x, x.base) || brief(x.base), ours: bare(x, x.ours) || sideValue(x, 'ours'), theirs: sideValue(x, 'theirs') }), why(x));
         // A choice per conflict (F603 a) when the model is the document's working copy: the app then fetches the latest version,
         // merges here with the choices and sends the version on it. The server's details carry no kind, so every row with a key may
         // be chosen; what the merge here cannot settle is listed again with its own choices.
@@ -1251,7 +1254,7 @@
         const picks = c.picks || (c.picks = {});
         if (canResolve && !c.labels && !c.labelling) {
           c.labelling = true;
-          model.original(d.id).then((own) => { c.labels = recordLabels(new TextDecoder().decode(own.bytes), c.details.map((x) => x.step_id), c.details.map((x) => x.guid)); if (s.conflict === c) render(); })
+          model.original(d.id).then(async (own) => { c.labels = await thingWords.readLabels(own.bytes, c.details); if (s.conflict === c) render(); })
             .catch((err) => D.log('cde', err));
         }
         const theirs = t('cde.merge.side.theirs', { latest }); const go = (/** @type {Record<string, string>} */ map) => {

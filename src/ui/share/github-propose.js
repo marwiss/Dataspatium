@@ -135,7 +135,7 @@
      */
     const propose = (/** @type {any} */ ctx, /** @type {any} */ d, /** @type {any} */ options) => D.require('platform/consent').during(() => proposeNow(ctx, d, options));
     async function proposeNow(ctx, d, options = {}) {
-      const s = stateOf(d.id);
+      const s = stateOf(d.id); let tell = '';
       if (s.busy) return;
       Object.assign(s, { busy: true, error: '', notes: [], done: null, merge: null, merging: null });
       refresh();
@@ -194,11 +194,12 @@
         s.done = { number: sent.pr.number, url: sent.pr.url, branch, base };
         const done = t('github.propose.done', { number: String(sent.pr.number), base, branch });
         ctx.shell.log(done, 'ok');
-        if (ctx.ui.toast) ctx.ui.toast.show(done, { kind: 'ok', timeout: 8000 });
+        tell = done;
       } catch (err) {
         s.error = message(err);
         ctx.shell.log(s.error, 'error');
       } finally { s.busy = false; refresh(); }
+      if (tell && ctx.ui.toast) ctx.ui.toast.show(tell, { kind: 'ok', timeout: 8000, seenIn: document.querySelector('[data-github-propose-done]') });
     }
 
     /** The sentences of the merge with the base branch, for the list Till CDE shows too. @param {any} m */
