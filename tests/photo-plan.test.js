@@ -192,6 +192,19 @@
     return 'ok';
   }, 120000);
 
+  test('photo plan P-3091: another theme chosen while a photo is measured gives the plan its colours, with the view and the points as they were', async (assert) => {
+    const theme = D.require('ui/theme'); const was = theme.get();
+    try {
+      theme.set('light'); await onPlan(photo(), async ({ item, view, hold, press, ctl }) => {
+        const colours = () => view.map.getLayers().getArray().map((x) => x.getStyle && x.getStyle()).filter((x) => x && x.getStroke && x.getStroke()).map((x) => x.getStroke().getColor()); press(hold.querySelector('[data-plan-underlay-calibrate]')); await new Promise((r) => setTimeout(r, 200));
+        view.tool().click(...view.pixelOf(D.require('data/underlays').transformOf(item).to([2 / PX, 2.4 / PX]))); const tool = view.tool(); const at = view.map.getView().getCenter().join(); const before = colours();
+        theme.set('dark'); view.recolour(); const after = colours(); assert.equal(after.length, before.length); assert.ok(before.length > 2 && after.every((c, i) => c !== before[i] || c === D.require('viz/theme').tokens().underlayLine), before + ' | ' + after);
+        assert.ok(view.tool() === tool && ctl.state.cal.own[0] && view.map.getView().getCenter().join() === at, 'nothing is made anew'); theme.set('light'); view.recolour(); assert.deepEqual(colours(), before, 'and back');
+      });
+    } finally { theme.set(was); }
+    return 'ok';
+  }, 120000);
+
   test('photo plan P-2999: the commands take a photo\'s corners and a length, and tell what its doors say of the scale', async (assert) => {
     const corners = askew(0.28, 0.2, 0.06); const p = photo({ corners });
     await onPlan(p, async () => {
