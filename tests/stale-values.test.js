@@ -24,8 +24,12 @@
     const got = of(rows({ ...merged, ifc_stale_values: 90, ifc_stale_elements: [qty.WALL, "x' or 1=1", ...Array.from({ length: 80 }, (_x, i) => '2QtoWall' + String(i).padStart(14, '0'))] }), true);
     assert.deepEqual([got.count, got.guids.length, got.guids[1]], [90, 50, '2QtoWall00000000000000'], 'at most fifty, and only GlobalIds');
     assert.ok(words(got).includes(t('stalevalues.first', { n: 50 })) && words(got).startsWith(t('stalevalues.stale', { n: 90 })));
-    const why = ['many', 'unread', 'guid', '<b>'].map((w) => words(of(rows({ ...merged, ifc_stale_untried: w }), true)));
-    assert.deepEqual(why, ['many', 'unread', 'rows', 'rows'].map((w) => t('stalevalues.untried', { why: t('stalevalues.why.' + w) }))); assert.ok(!why.includes(words(of(rows({ ...merged, ifc_stale_values: 0 }), true))), 'not tried is never said as nothing stale');
+    const part = (/** @type {any} */ o) => of(rows({ ...merged, ...o }), true); const some = part({ ifc_stale_values: 0, ifc_stale_untried_count: 7 });
+    assert.deepEqual([some.state, some.untried, words(some)], ['partly', 7, `${t('stalevalues.partly')} ${t('stalevalues.rest', { n: 7 })}`], 'nothing stale is said only of what could be tried'); assert.ok(!words(some).includes(t('stalevalues.fits')));
+    assert.equal(words(part({ ...STALE, ifc_stale_untried_count: 1 })), `${t('stalevalues.stale', { n: 2 })} ${t('stalevalues.rest', { n: 1 })}`);
+    assert.deepEqual([0, 'x', -1].map((n) => part({ ifc_stale_values: 0, ifc_stale_untried_count: n }).state), ['fits', 'fits', 'fits']);
+    const why = ['many', 'unread', 'limits', 'guid', '<b>'].map((w) => words(of(rows({ ...merged, ifc_stale_untried: w }), true)));
+    assert.deepEqual(why, ['many', 'unread', 'limits', 'rows', 'rows'].map((w) => t('stalevalues.untried', { why: t('stalevalues.why.' + w) }))); assert.ok(!why.includes(words(of(rows({ ...merged, ifc_stale_values: 0 }), true))), 'not tried is never said as nothing stale');
     assert.equal(words(of([], true)), '');
     return 'ok';
   });
@@ -56,7 +60,9 @@
       const work = async () => { const r = await commands.run('cde_compute_quantities', { dataset: o.id }, yes); assert.ok(r.ok, r.error); return r.result; };
       let got = await check(); assert.deepEqual([got.state, got.server_version, got.reason], ['pending', 3, t('stalevalues.pending')]); assert.deepEqual([(await work()).state, o.asked.length], ['pending', 0]);
       o.says({ ifc_stale_untried: 'many' }); got = await check(); assert.deepEqual([got.state, got.count, got.elements], ['untried', 0, []]); assert.ok(got.reason.includes(t('stalevalues.why.many')));
-      o.says({ ifc_stale_values: 0 }); got = await check(); assert.deepEqual([got.state, got.reason], ['fits', null]);
+      o.says({ ifc_stale_values: 0 }); got = await check(); assert.deepEqual([got.state, got.untried, got.reason], ['fits', 0, null]);
+      o.says({ ifc_stale_values: 0, ifc_stale_untried_count: 7 }); got = await check(); assert.deepEqual([got.state, got.count, got.untried], ['partly', 0, 7]); assert.ok(got.reason.endsWith(t('stalevalues.rest', { n: 7 }))); assert.deepEqual([(await work()).state, o.asked.length], ['partly', 0]);
+      o.says({ ...STALE, ifc_stale_untried_count: 7 }); got = await check(); assert.deepEqual([got.state, got.untried, got.reason], ['stale', 7, t('stalevalues.rest', { n: 7 })]);
       o.says(STALE); got = await check(); assert.deepEqual([got.state, got.count, got.elements, got.truncated], ['stale', 2, [{ guid: qty.WALL, name: qty.NAME, room: false }], false]); assert.equal(await o.now(), o.text, 'asking changes nothing');
       const no = await commands.run('cde_compute_quantities', { dataset: o.id }); assert.ok(!no.ok && no.refused && !o.asked.length, 'it needs the person\'s yes');
       const done = await work(); assert.deepEqual([done.state, done.names, done.elements, done.reason], ['done', [qty.NAME], 1, null]);
@@ -79,12 +85,13 @@
         await card.start(); await until(async () => { await refreshed(); return see(card, '[data-cde-stale="pending"]'); }, 'the reading that goes on');
         assert.equal(see(card, '[data-cde-stale]').textContent, t('stalevalues.pending')); assert.ok(!see(card, '[data-cde-merge-rooms-run]'), 'nothing to work out yet');
         const press = async (/** @type {any} */ says, /** @type {string} */ state) => { o.says(says); see(card, '[data-cde-stale-ask]').click(); await until(async () => { await refreshed(); return see(card, `[data-cde-stale="${state}"]`); }, state); };
-        await press(STALE, 'stale'); assert.equal(see(card, '[data-cde-stale]').textContent, t('stalevalues.stale', { n: 2 }));
+        await press({ ...STALE, ifc_stale_untried_count: 7 }, 'stale'); assert.equal(see(card, '[data-cde-stale]').textContent, `${t('stalevalues.stale', { n: 2 })} ${t('stalevalues.rest', { n: 7 })}`);
         await until(() => see(card, '[data-cde-merge-rooms-run]'), 'Räkna om'); assert.equal((await D.require('data/merge-rooms').due(o.id)).length, 1, 'asked about before the model is sent');
-        see(card, '[data-cde-merge-rooms-run]').click(); await until(async () => { await refreshed(); return !(await D.require('data/merge-rooms').due(o.id)).length && !see(card, '[data-cde-stale]') && !see(card, '[data-cde-merge-rooms-run]'); }, 'worked out, and nothing is stale any more');
+        see(card, '[data-cde-merge-rooms-run]').click(); await until(async () => { await refreshed(); return !(await D.require('data/merge-rooms').due(o.id)).length && see(card, '[data-cde-stale="rest"]') && !see(card, '[data-cde-merge-rooms-run]'); }, 'worked out, and what was not tried is still said');
+        assert.equal(see(card, '[data-cde-stale]').textContent, t('stalevalues.rest', { n: 7 })); const source = (await datasets.get(o.id)).source; await datasets.updateMeta(o.id, { source: { ...source, staleValues: { ...source.staleValues, untried: 0 } } }); await refreshed(); assert.ok(!see(card, '[data-cde-stale]'), 'and nothing when all was tried');
         assert.equal(await o.now(), o.right); await recipes.undo(o.id); assert.equal(await o.now(), o.text);
       } finally { card.destroy(); card.el.remove(); }
-      for (const [says, state] of /** @type {[any, string][]} */ ([[{ ifc_stale_untried: 'unread' }, 'untried'], [{ ifc_stale_values: 0 }, 'fits']])) {
+      for (const [says, state] of /** @type {[any, string][]} */ ([[{ ifc_stale_untried: 'unread' }, 'untried'], [{ ifc_stale_untried: 'limits' }, 'untried'], [{ ifc_stale_values: 0, ifc_stale_untried_count: 7 }, 'partly'], [{ ifc_stale_values: 0 }, 'fits']])) {
         o.says(says); const source = Object.assign({}, (await datasets.get(o.id)).source); delete source.staleValues; await datasets.updateMeta(o.id, { source }); shown = await datasets.get(o.id);
         const next = D.require('ui/share/cde-send').create(ctx, { dataset: () => shown }); document.body.appendChild(next.el);
         try { await next.start(); await until(async () => { shown = await datasets.get(o.id); next.render && next.render(); return see(next, `[data-cde-stale="${state}"]`); }, state); assert.ok(see(next, '[data-cde-stale]').classList.contains(state === 'fits' ? 'dm-help' : 'dm-warn')); assert.ok(!see(next, '[data-cde-stale-ask]')); } finally { next.destroy(); next.el.remove(); }

@@ -1325,13 +1325,13 @@
         if (!cde) throw new Error(t('commands.err.cde.join', { name: d.name }));
         return { d, cde, stale };
       }
-      /** The reason in words where the server could not say. @param {any} stale @param {any} got */
-      const staleReason = (stale, got) => (got.state === 'unasked' ? t('stalevalues.unasked') : got.state === 'untried' || got.state === 'pending' ? stale.words(got) : null);
+      /** The reason in words where the server could not say, or not of everything. @param {any} stale @param {any} got */
+      const staleReason = (stale, got) => (got.state === 'unasked' ? t('stalevalues.unasked') : ['untried', 'partly', 'pending'].includes(got.state) ? stale.words(got) : stale.rest(got) || null);
       define({
         name: 'cde_check_quantities',
         async run(a) {
           const { d, cde, stale } = await staleOf(a); const got = await stale.ask(d.id); const list = got.left ? got.left.rooms : [];
-          return { id: d.id, name: d.name, server_version: Number(cde.versionIndex), state: got.state, count: got.count, elements: list.map((/** @type {any} */ x) => ({ guid: x.guid, name: x.name, room: !!x.bounds })), truncated: got.guids.length >= stale.NAMED, reason: staleReason(stale, got) };
+          return { id: d.id, name: d.name, server_version: Number(cde.versionIndex), state: got.state, count: got.count, untried: got.untried, elements: list.map((/** @type {any} */ x) => ({ guid: x.guid, name: x.name, room: !!x.bounds })), truncated: got.guids.length >= stale.NAMED, reason: staleReason(stale, got) };
         },
       });
       define({

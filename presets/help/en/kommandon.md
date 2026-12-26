@@ -4492,7 +4492,7 @@ Arguments:
 
 - `dataset` (text): the model: dataset id or exact name.
 
-Answer: `id`, `name`, `server_version`, `state`, `count`, `elements`, `truncated`, `reason`.
+Answer: `id`, `name`, `server_version`, `state`, `count`, `untried`, `elements`, `truncated`, `reason`.
 
 Example:
 

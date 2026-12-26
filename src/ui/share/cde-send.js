@@ -970,6 +970,7 @@
         }
         const out = []; const waits = !!had && had.state === 'pending';
         if (had && (had.state !== 'stale' || !had.named || D.require('data/merge-rooms').left(d).length)) out.push(h('p', { class: had.state === 'fits' || waits ? 'dm-help dm-xs' : 'dm-warn dm-xs', role: 'status', 'data-cde-stale': had.state, text: stale.words(had) }));
+        else if (had && had.untried) out.push(h('p', { class: 'dm-warn dm-xs', role: 'status', 'data-cde-stale': 'rest', text: stale.rest(had) })); // worked out, but for what the server could not try
         if (mine.error) out.push(h('p', { class: 'dm-warn dm-xs', 'data-cde-stale-error': '', text: mine.error }));
         if (waits) out.push(h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('stalevalues.ask'), icon: 'refresh-cw', size: 'sm', title: t('stalevalues.ask.hint'), loading: mine.busy, 'data-cde-stale-ask': '', onClick: async () => { mine.busy = true; mine.error = ''; render(); try { await staleAsk(d.id, mine); } catch (err) { mine.error = String((err && err.message) || err); } mine.busy = false; render(); } })));
         return out;

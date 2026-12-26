@@ -4492,7 +4492,7 @@ Argument:
 
 - `dataset` (text): modellen: datamängdens id eller exakta namn.
 
-Svar: `id`, `name`, `server_version`, `state`, `count`, `elements`, `truncated`, `reason`.
+Svar: `id`, `name`, `server_version`, `state`, `count`, `untried`, `elements`, `truncated`, `reason`.
 
 Exempel:
 
