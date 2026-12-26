@@ -13,7 +13,7 @@
   const loaded = () => new Promise((resolve, reject) => D.ensure(['bearbeta'], resolve).catch(reject));
   const NAMES = { lines: 'Linjer', arcs: 'Bågar', fills: 'Fyllda ytor', colors: { red: 'röd', orange: 'orange', yellow: 'gul', green: 'grön', cyan: 'cyan', blue: 'blå', violet: 'violett', magenta: 'magenta' } };
   const { photo, askew, file, PX } = D.require('tests/photo-plan-fixture');
-  const kernel = () => D.require('data/scan-lines').kernel(D.require('data/scan-colors').kernel(), D.require('data/scan-swings').kernel());
+  const kernel = () => D.require('data/scan-lines').whole();
   const read = (p) => kernel().solve({ rgba: p.rgba, width: p.width, height: p.height, factor: 1, top: p.height, names: NAMES });
   /** What Bygg delar finds in a drawing at so many metres a pixel, with the roles it proposes. */
   function found(drawing, factor) {
@@ -40,6 +40,16 @@
     const doors = got.finds.openings.filter((x) => x.kind === 'door' && x.operation); assert.equal(doors.length, 6, text); assert.ok(doors.every((x) => Math.abs(x.width - 0.85) <= 0.06), text);
     const windows = got.finds.openings.filter((x) => x.kind === 'window'); assert.deepEqual(windows.map((x) => Math.round(x.at[0] * 10) / 10).sort((a, b) => a - b), [4.9, 13.3], 'the bands in the outer wall are windows: ' + text);
     return 'ok';
+  }, 60000);
+
+  test('photo plan P-2999: piers with windows between them, broken pale lines and an outside of dashes and dots are walls, and a stair or a lift beside a wall is none', async (assert) => {
+    await loaded();
+    const got = found(read(photo({ hard: true })), PX); const text = said(got); const { walls, openings } = got.finds; const [X, Y] = [2, 2.4];
+    assert.deepEqual(missing(got.finds), [], text); assert.equal(walls.length, 10, 'and no wall that is none: ' + text);
+    const front = walls.find((w) => Math.abs(w.start[0] - X) < 0.1 && Math.abs(w.end[0] - X) < 0.1); assert.ok(front && Math.abs(front.t - 0.36) < 0.03, text);
+    const windows = openings.filter((x) => x.kind === 'window'); assert.equal(windows.length, 2, text); for (const [i, y, width] of [[0, 1.9, 1.2], [1, 5.55, 1.3]]) { const w = windows.sort((a, b) => a.at[1] - b.at[1])[i]; assert.ok(Math.abs(w.at[0] - X) < 0.1 && Math.abs(w.at[1] - Y - y) < 0.1 && Math.abs(w.width - width) < 0.12, text); }
+    assert.equal(openings.filter((x) => x.kind === 'door' && x.operation).length, 6, text);
+    return text.slice(0, 300);
   }, 60000);
 
   test('photo plan P-2999: a ruler laid under the plan is no wall, and gives no scale', async (assert) => {
@@ -94,9 +104,9 @@
     await onPlan(photo(), async ({ item, ctl, waitFor, press, dialog }) => {
       ctl.openParts(item); const box = await waitFor(dialog, 'the dialog'); const note = () => box.querySelector('[data-plan-scale-note]'); const list = box.querySelector('[data-plan-parts-scale]');
       assert.equal(note().getAttribute('data-plan-scale-note'), 'doors.large', note().textContent); assert.ok(note().textContent.includes(D.t('model.plan.scale.doors.large')) && /1[,.](7[6-9]|8\d?) m/.test(note().textContent), note().textContent);
-      assert.deepEqual([Number(list.value), item.scale], [100, 100], 'nothing is changed unasked'); assert.ok(note().querySelector('[data-plan-scale-calibrate]'), 'Kalibrera beside');
+      assert.deepEqual([Number(list.value), item.scale], [100, 100], 'nothing is changed unasked'); assert.ok(note().querySelector('[data-plan-scale-calibrate]'), 'Kalibrera beside'); assert.equal(box.querySelector('[data-plan-parts-scale-text]').hidden, true, 'said once');
       const real = PX / D.require('data/underlays').UNITS.px; assert.ok(list.options.some((x) => Math.abs(Number(x.value) / real - 1) < 0.03 && x.label.includes(D.t('model.plan.scale.by.doors'))), JSON.stringify(list.options));
-      press(note().querySelector('[data-plan-scale-use]')); assert.equal(note().getAttribute('data-plan-scale-note'), 'ok'); assert.ok(Math.abs(Number(list.value) / real - 1) < 0.03);
+      press(note().querySelector('[data-plan-scale-use]')); assert.equal(note().getAttribute('data-plan-scale-note'), 'ok'); assert.equal(box.querySelector('[data-plan-parts-scale-text]').hidden, false); assert.ok(Math.abs(Number(list.value) / real - 1) < 0.03);
       await waitFor(() => { const x = box.querySelector('[data-plan-parts-role="' + D.t('model.plan.parts.layer.lines') + '"]'); return x && x.value === 'wall'; }, 'the lines proposed as walls in the new scale'); assert.equal(item.scale, 100, 'the underlay waits for the choice');
       const go = Array.from(document.querySelectorAll('dialog[open] dm-button')).find((b) => /** @type {any} */ (b).label === D.t('model.plan.parts.go') || b.textContent.trim() === D.t('model.plan.parts.go')); press(go);
       const panel = ctl.state.parts.panel; await waitFor(() => panel.state.step === 'finds', 'the parts'); assert.ok(Math.abs(item.scale / real - 1) < 0.03, String(item.scale));

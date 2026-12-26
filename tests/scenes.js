@@ -1343,9 +1343,9 @@
       { name: 'p2999-skala', widths: [390], async run() {
         const { line, ctl, at } = await photographed({ ruler: true }); await shot('underlag', { show: '[data-model-plan-underlays]' });
         press(await until(() => line.querySelector('[data-plan-underlay-parts]'), 'Bygg delar')); const box = await until(() => q('[data-plan-parts-dialog]'), 'the dialog'); await until(() => box.querySelector('[data-plan-scale-note]'), 'what the scale makes of the doors'); await shot('fraga');
-        // Nothing is found of what is taken for stairs.
-        for (const x of all('[data-plan-parts-role]')) { x.value = x.getAttribute('data-plan-parts-role') === D.t('model.plan.parts.layer.lines') ? 'stair' : ''; x.dispatchEvent(new Event('change')); }
-        press(Array.from(box.closest('dialog').querySelectorAll('.dm-dialog-actions dm-button')).pop()); await until(() => q('[data-model-plan] [data-plan-scale-note]'), 'Inga delar hittades'); await shot('inga-delar', { show: '[data-model-plan-underlays]' });
+        // Doors alone have no wall to stand in.
+        const lines = box.querySelector('[data-plan-parts-role="' + D.t('model.plan.parts.layer.lines') + '"]'); lines.value = ''; lines.dispatchEvent(new Event('change'));
+        press(Array.from(box.closest('dialog').querySelectorAll('.dm-dialog-actions dm-button')).pop()); await until(() => q('[data-model-plan] [data-plan-scale-note]'), 'Inga delar hittades'); await shot('inga-delar', { show: '[data-plan-parts]' });
         press('[data-model-plan] [data-plan-scale-calibrate]'); await until(() => q('[data-plan-underlay-cal-measure]'), 'Kalibrera'); await shot('kalibrera', { show: '[data-plan-underlay-cal-measure]' });
         await clicks([at(2, 2.4), at(16, 2.4)]); await set('[data-plan-underlay-cal-length]', '14'); await shot('en-langd', { show: '[data-plan-underlay-cal-measure]' });
         press('[data-plan-underlay-cal-apply]'); await until(() => q('[data-model-plan] [data-plan-scale-note]'), 'what the doors say'); await shot('efterat', { show: '[data-model-plan-underlays]' });

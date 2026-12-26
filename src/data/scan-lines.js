@@ -15,8 +15,8 @@
   'use strict';
   const D = globalThis.Dataspatium;
 
-  /** @param {any} [colors] data/scan-colors' kernel: with it a picture's coloured pens are read apart, each in layers of its own (P-2999) @param {any} [swings] data/scan-swings', for the doors among them */
-  function dataspatiumScanLines(colors, swings) {
+  /** @param {any} [colors] data/scan-colors' kernel: with it a picture's coloured pens are read apart, each in layers of its own (P-2999) @param {any} [swings] data/scan-swings', for the doors among them @param {any} [mend] data/scan-mend's, for the lines a camera has broken */
+  function dataspatiumScanLines(colors, swings, mend) {
     'use strict';
     /** The most lines kept, and the share of ink over which a picture is no drawing. */
     const MOST = 60000; const DENSE = 0.45;
@@ -309,6 +309,7 @@
           pens[i].arcs = pens[i].arcs.filter((a) => !(Math.abs(dist(a.c, got.c) - Math.abs(a.r - got.r)) < 5 && dist(a.c, got.c) < got.r)); pens[i].arcs.push(Object.assign({ swing: true }, got));
         } });
       }
+      if (apart && mend) for (const x of read) x.lines = mend.mended(x.lines, x.pen);
       const dir = directionOf(read.flatMap((x) => x.lines.concat(x.rings.flat())));
       const items = []; const add = (x) => { items.push(Object.assign({ id: items.length + 1, ins: -1 }, x)); };
       for (const { lines, rings, arcs, color } of read) {
@@ -329,7 +330,7 @@
         }
       }
       if (!items.length) throw new Error('scanempty');
-      return { units: '', items, inserts: [], cut, mixed: true, grain: 0.7 * o.factor, pen };
+      return { units: '', items, inserts: [], cut, mixed: true, grain: 0.7 * o.factor, pen, ...(apart ? { photo: true } : {}) };
     }
     /**
      * The letters of a picture without its lines, black on white and cut to where they are.
@@ -354,7 +355,7 @@
     return { solve, letters, inkOf, depth, penOf, corners, lineOf, sumsOf };
   }
 
-  D.define('data/scan-lines', ['data/scan-colors', 'data/scan-swings'], (scanColors, scanSwings) => {
+  D.define('data/scan-lines', ['data/scan-colors', 'data/scan-swings', 'data/scan-mend'], (scanColors, scanSwings, scanMend) => {
     /** The longest side a picture is read at, in pixels: an A1 at 150 dots per inch. */
     const SIDE = 5000;
     /** A picture's pixels, no longer than SIDE. @param {any} image a canvas, or what a canvas draws */
@@ -370,7 +371,7 @@
       return new Promise((resolve, reject) => {
         const stopped = () => new DOMException('stopped', 'AbortError');
         if (signal && signal.aborted) { reject(stopped()); return; }
-        const source = dataspatiumScanLines.toString() + '\n' + scanColors.kernel.toString() + '\n' + scanSwings.kernel.toString() + '\nself.onmessage = function (ev) { try { self.postMessage({ ok: true, result: dataspatiumScanLines(dataspatiumScanColors(), dataspatiumScanSwings())[ev.data.what](ev.data) }); } catch (err) { self.postMessage({ ok: false, error: String((err && err.message) || err) }); } };';
+        const source = dataspatiumScanLines.toString() + '\n' + scanColors.kernel.toString() + '\n' + scanSwings.kernel.toString() + '\n' + scanMend.kernel.toString() + '\nself.onmessage = function (ev) { try { self.postMessage({ ok: true, result: dataspatiumScanLines(dataspatiumScanColors(), dataspatiumScanSwings(), dataspatiumScanMend())[ev.data.what](ev.data) }); } catch (err) { self.postMessage({ ok: false, error: String((err && err.message) || err) }); } };';
         const worker = D.workers.create({ namespace: 'scan-lines', source, name: 'scan-lines', net: 'none' });
         const end = (fn, value) => { worker.terminate(); if (signal) signal.removeEventListener('abort', stop); fn(value); };
         const stop = () => end(reject, stopped());
@@ -441,6 +442,7 @@
       });
       return boxes.length ? items.filter((x) => !x.pts || !x.pts.length || !within(x.pts)) : items.slice();
     }
-    return { read, texts, phrases, withoutLetters, SIDE, kernel: dataspatiumScanLines };
+    return { read, texts, phrases, withoutLetters, SIDE, kernel: dataspatiumScanLines,
+      /** The reading as the worker has it, with what a photo needs. */ whole: () => dataspatiumScanLines(scanColors.kernel(), scanSwings.kernel(), scanMend.kernel()) };
   });
 })();

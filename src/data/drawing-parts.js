@@ -300,7 +300,7 @@
       const known = Array.from(layers.values()).map((l) => l.guess);
       if (!known.includes('door')) for (const [name, n] of swings) if (n >= 0.3 * layers.get(name).lines) layers.get(name).guess = 'door';
       if (known.includes('wall')) return;
-      const grain = Math.min(0.015, (Number(drawing.grain) || 0) * factor); const o = Object.assign({}, DEFAULTS, { grain, off: DEFAULTS.off + grain });
+      const grain = Math.min(0.015, (Number(drawing.grain) || 0) * factor); const o = Object.assign({}, DEFAULTS, { grain, off: DEFAULTS.off + grain, photo: !!drawing.photo });
       const scores = [];
       for (const [name, list] of segs) {
         if (list.length > 200000 || layers.get(name).guess) continue;
@@ -371,7 +371,7 @@
         if (r.l < o.minWall) return;
         for (const j of index.near(r.a, r.b, o.maxThickness)) {
           const q = runs[j];
-          if (j <= i || q.l < o.minWall || Math.abs(cross(r.u[0], r.u[1], q.u[0], q.u[1])) > Math.max(0.0125, Math.min(0.06, 2 * o.grain / Math.min(r.l, q.l)))) continue;
+          if (j <= i || q.l < o.minWall || Math.abs(cross(r.u[0], r.u[1], q.u[0], q.u[1])) > Math.max(0.0125, Math.min(0.06, (o.photo ? 3.5 : 2) * o.grain / Math.min(r.l, q.l)))) continue;
           const [p0, p1] = [on(r, q.a), on(r, q.b)];
           const lo = Math.max(0, Math.min(p0[0], p1[0])); const hi = Math.min(r.l, Math.max(p0[0], p1[0]));
           if (hi - lo < o.minWall) continue;
@@ -381,9 +381,17 @@
           if (t > o.maxThickness + 1e-6 || t <= o.off) continue;
           const pair = { i, j, lo, hi, d, t, skew: Math.abs(at(hi) - at(lo)) };
           near[i].push(pair); near[j].push(pair);
-          if (t >= o.minThickness - 1e-6 && hi - lo >= Math.min(0.3, 0.9 * t)) pairs.push(pair);
+          // On a photo the strokes of a letter and the ends of a fitting are as broad as they are long.
+          if (t >= o.minThickness - 1e-6 && hi - lo >= (o.photo ? Math.min(0.45, 1.3 * t) : Math.min(0.3, 0.9 * t))) pairs.push(pair);
         }
       });
+      // On a photo a flight's steps are in the walls' pen: four lines or more of one length, as far from each other as a step is deep.
+      if (o.photo) {
+        const alike = near.map((list, k) => list.map((p) => { const n = p.i === k ? p.j : p.i; const m = runs[n]; return { n, y: on(runs[k], [(m.a[0] + m.b[0]) / 2, (m.a[1] + m.b[1]) / 2])[1], same: p.hi - p.lo >= 0.8 * Math.max(runs[k].l, m.l) }; }).filter((x) => x.same && Math.abs(x.y) > 0.18 && Math.abs(x.y) < 0.42));
+        const between = alike.map((list) => list.some((x) => x.y > 0 && list.some((z) => z.y < 0 && Math.abs(x.y + z.y) < 0.2 * x.y)));
+        const steps = new Set(); alike.forEach((list, k) => { if (between[k] && list.some((x) => between[x.n])) for (const n of [k, ...list.map((x) => x.n)]) steps.add(n); });
+        if (steps.size) for (let n = pairs.length - 1; n >= 0; n--) if (steps.has(pairs[n].i) && steps.has(pairs[n].j)) pairs.splice(n, 1);
+      }
       // How common each thickness is, by the length of the pairs that have it.
       const common = new Map(); let most = 0;
       for (const p of pairs) { const k = Math.round(p.t / 0.01); common.set(k, (common.get(k) || 0) + (p.hi - p.lo)); }
@@ -404,14 +412,16 @@
         const out = beside.filter((m) => m < -o.off || m > p.t + o.off);
         p.held = out.some((m) => { const lo = Math.min(0, m); const hi = Math.max(p.t, m); return hi - lo <= o.maxThickness && chain([0, ...beside, p.t].filter((x) => x >= lo && x <= hi).sort((x, y) => x - y)); });
       }
-      const score = (p) => (p.hi - p.lo) * (0.3 + weight(p.t) / (most || 1)) * (p.held ? 0.01 : p.layers ? 4 : 1);
+      // On a photo, what stands beside a wall is drawn in its pen: a stair's side or a lift's is no second face of a wall that has one nearer, in a thickness more of the walls have.
+      if (o.photo) for (const p of pairs) p.beside = p.t > 0.25 && [p.i, p.j].some((k) => near[k].some((q) => q !== p && q.t >= o.minThickness && q.t < 0.65 * p.t && weight(q.t) > weight(p.t) && q.hi - q.lo >= 0.4 * (p.hi - p.lo)));
+      const score = (p) => (p.hi - p.lo) * (0.3 + weight(p.t) / (most || 1)) * (p.held || p.beside ? 0.01 : p.layers ? 4 : 1);
       pairs.sort((p, q) => score(q) - score(p) || p.t - q.t);
       const used = runs.map(() => /** @type {number[][]} */ ([]));
       const pieces = [];
       const mark = (k, r, lo, hi) => { const x = on(runs[k], [r.a[0] + r.u[0] * lo, r.a[1] + r.u[1] * lo])[0]; const y = on(runs[k], [r.a[0] + r.u[0] * hi, r.a[1] + r.u[1] * hi])[0]; used[k].push(x < y ? [x, y] : [y, x]); };
       const back = (k, r) => used[k].map(([x, y]) => { const q = runs[k]; const p = on(r, [q.a[0] + q.u[0] * x, q.a[1] + q.u[1] * x])[0]; const s = on(r, [q.a[0] + q.u[0] * y, q.a[1] + q.u[1] * y])[0]; return p < s ? [p, s] : [s, p]; });
       for (const p of pairs) {
-        const r = runs[p.i]; const n = [-r.u[1], r.u[0]];
+        const r = runs[p.i]; const n = [-r.u[1], r.u[0]]; if (p.beside && (used[p.i].length || used[p.j].length)) continue;
         for (const [lo, hi] of without([p.lo, p.hi], used[p.i].concat(back(p.j, r)))) {
           if (hi - lo < Math.max(o.minWall, Math.min(0.3, 0.9 * p.t))) continue;
           const q = runs[p.j];
@@ -473,9 +483,11 @@
           const q = pieces[j];
           if (j <= i || Math.abs(p.t - q.t) > 0.011 + o.grain) continue;
           const [r, s] = p.l >= q.l ? [p, q] : [q, p];
-          if (Math.abs(cross(r.u[0], r.u[1], s.u[0], s.u[1])) > Math.max(0.0125, Math.min(0.05, o.off / s.l))) continue;
+          if (Math.abs(cross(r.u[0], r.u[1], s.u[0], s.u[1])) > Math.max(0.0125, Math.min(0.05, (o.photo ? 2.5 : 1) * o.off / s.l))) continue;
           const e0 = on(r, s.a); const e1 = on(r, s.b);
-          if (Math.abs(e0[1]) > 0.012 + o.grain || Math.abs(e1[1]) > 0.012 + o.grain) continue;
+          // The camera bends a long front a little: the further off a pier stands, the less exactly it lies on this one's line.
+          const slack = 0.012 + o.grain + (o.photo ? 0.02 + 0.015 * Math.max(0, Math.min(e0[0], e1[0]) - r.l, -Math.max(e0[0], e1[0])) : 0);
+          if (Math.abs(e0[1]) > slack || Math.abs(e1[1]) > slack) continue;
           if (Math.min(e0[0], e1[0]) > r.l + o.maxGap || Math.max(e0[0], e1[0]) < -o.maxGap) continue;
           same.join(i, j);
         }
@@ -483,8 +495,13 @@
       return same.lists().map((ids) => {
         const long = pieces[ids.reduce((m, i) => (pieces[i].l > pieces[m].l ? i : m), ids[0])];
         const parts = ids.map((i) => { const p = pieces[i]; const x = on(long, p.a)[0]; const y = on(long, p.b)[0]; return { from: Math.min(x, y), to: Math.max(x, y), p }; }).sort((x, y) => x.from - y.from);
-        const s = { a: long.a, u: long.u, t: ids.reduce((sum, i) => sum + pieces[i].t * pieces[i].l, 0) / ids.reduce((sum, i) => sum + pieces[i].l, 0), parts, gaps: /** @type {any[]} */ ([]) };
+        const s = { a: long.a, u: long.u, shut: false, t: ids.reduce((sum, i) => sum + pieces[i].t * pieces[i].l, 0) / ids.reduce((sum, i) => sum + pieces[i].l, 0), parts, gaps: /** @type {any[]} */ ([]) };
         const world = (x, y) => [s.a[0] + s.u[0] * x - s.u[1] * y, s.a[1] + s.u[1] * x + s.u[0] * y];
+        /** A line across the wall's end, between its faces. */
+        const cap = (x, much = 0.8) => index.near(world(x, -s.t / 2), world(x, s.t / 2), 0.02 + 2 * o.grain).some((k) => {
+          const r = runs[k]; const e = [r.a, r.b].map((p) => on({ a: s.a, u: s.u }, p));
+          return Math.abs(e[0][0] - x) < 0.02 + 2 * o.grain && Math.abs(e[1][0] - x) < 0.02 + 2 * o.grain && Math.abs(e[0][1] - e[1][1]) >= much * s.t;
+        });
         for (let i = 0; i + 1 < parts.length; i++) {
           const from = Math.max(...parts.slice(0, i + 1).map((x) => x.to)); const to = parts[i + 1].from;
           if (to - from <= 1e-6) continue;
@@ -493,14 +510,10 @@
             const r = runs[k]; const e = [r.a, r.b].map((p) => on({ a: s.a, u: s.u }, p));
             return Math.abs(cross(s.u[0], s.u[1], r.u[0], r.u[1])) < 0.02 && Math.abs(e[0][1] - side) < 0.015 + o.grain && Math.min(e[0][0], e[1][0]) <= from + 0.01 + o.grain && Math.max(e[0][0], e[1][0]) >= to - 0.01 - o.grain;
           });
-          /** A line across the wall's end, between its faces. */
-          const cap = (x) => index.near(world(x, -s.t / 2), world(x, s.t / 2), 0.02 + 2 * o.grain).some((k) => {
-            const r = runs[k]; const e = [r.a, r.b].map((p) => on({ a: s.a, u: s.u }, p));
-            return Math.abs(e[0][0] - x) < 0.02 + 2 * o.grain && Math.abs(e[1][0] - x) < 0.02 + 2 * o.grain && Math.abs(e[0][1] - e[1][1]) >= 0.8 * s.t;
-          });
           const faces = [over(s.t / 2), over(-s.t / 2)];
           s.gaps.push({ from, to, one: faces[0] || faces[1], capped: cap(from) && cap(to) });
         }
+        s.shut = !!o.photo && cap(parts[0].from, 0.5) && cap(Math.max(...parts.map((x) => x.to)), 0.5);
         return s;
       });
     }
@@ -514,6 +527,13 @@
         const t = Math.round(sum / (long || 1) / step) * step;
         for (; i < j; i++) list[i].t = t;
       }
+    }
+    /** The walls of a photo that stand together, as a building's do: a legend, a title or a frame has a few strokes by itself far from them. @param {any[]} walls @param {any} left */
+    function plansOf(walls, left) {
+      if (walls.length < 2) return walls; const FAR = 2; const index = grid(cellFor(walls.flatMap((w) => [w.a, w.b]))); walls.forEach((w, i) => index.add(i, w.a, w.b)); const same = groups(walls.length);
+      walls.forEach((w, i) => { for (const j of index.near(w.a, w.b, FAR)) { if (j <= i || same.find(i) === same.find(j)) continue; const q = walls[j]; if (Math.min(toSeg(w.a, [q.a, q.b]), toSeg(w.b, [q.a, q.b]), toSeg(q.a, [w.a, w.b]), toSeg(q.b, [w.a, w.b])) <= FAR) same.join(i, j); } });
+      const long = (ids) => ids.reduce((sum, i) => sum + dist(walls[i].a, walls[i].b), 0); const lists = same.lists(); const most = Math.max(...lists.map(long)); const stay = new Set(lists.filter((ids) => long(ids) >= 0.15 * most).flat());
+      left.small += walls.length - stay.size; return walls.filter((_w, i) => stay.has(i));
     }
     /** The lines of a drawing whose layers do not tell walls from doors, without the leaf and what else is drawn in a doorway: along a swing's radius and no longer. */
     function outOfDoorways(segs, swings) {
@@ -679,7 +699,7 @@
       // A drawing with x to the north (data/underlays): its x and y change places first.
       const to = (q) => { const p = pl.swapped ? [q[1], q[0]] : q; return [pl.origin[0] + f * (c * p[0] - sn * p[1]), pl.origin[1] + f * (sn * p[0] + c * p[1])]; };
       // How exact the points are, in metres: at most what still tells one thin wall's faces apart.
-      o.grain = Math.min(0.015, Math.max(0, Number(drawing.grain) || 0) * f); o.off += o.grain;
+      o.grain = Math.min(0.015, Math.max(0, Number(drawing.grain) || 0) * f); o.off += o.grain; o.photo = !!drawing.photo;
       const layers = options.layers || {}; const blocks = options.blocks || {};
       const picked = options.picked ? new Set(options.picked.ids) : null;
       const found = options.existing || {};
@@ -834,7 +854,7 @@
           if (g.from - from < Math.max(0.5, 1.5 * s.t)) why.push('short');
           if (parts.some((p) => p.p.skew > 0.01 + 2 * o.grain)) why.push('skew');
           if (h.broken) why.push('broken');
-          if (g.from - from > o.minWall) walls.push({ a: along(h, from), b: along(h, g.from), u: s.u, t: s.t, why, openings: h.openings.filter((x) => (x.from + x.to) / 2 > from && (x.from + x.to) / 2 < g.from).map((x) => Object.assign({}, x, { p: along(h, x.from), q: along(h, x.to) })) });
+          if (g.from - from > o.minWall) walls.push({ a: along(h, from), b: along(h, g.from), u: s.u, t: s.t, shut: s.shut, why, openings: h.openings.filter((x) => (x.from + x.to) / 2 > from && (x.from + x.to) / 2 < g.from).map((x) => Object.assign({}, x, { p: along(h, x.from), q: along(h, x.to) })) });
           from = g.to;
         }
       });
@@ -891,6 +911,8 @@
       });
       // On a photo two short strokes beside each other that reach no wall are a mark or a fitting.
       if (drawing.mixed) walls = walls.filter((w) => w.openings.length || dist(w.a, w.b) >= 0.5 || w.met || !(left.small += 1));
+      if (o.photo) walls = walls.filter((w) => w.openings.length || w.t <= 0.25 || dist(w.a, w.b) >= 1.5 || w.met || w.shut || !(left.small += 1));
+      if (o.photo) walls = plansOf(walls, left);
       // What the plan shows of the walls below its cut, under a sloping roof.
       const below = spare.filter((it) => it.kind === 'path' && /-seen$/i.test(it.layer) && layers[it.layer.slice(0, -5)] === 'wall');
       if (below.length && below.length <= 20000) walls.push(...low.complete(walls, straight(below), by.space.filter((it) => it.kind === 'path' && it.closed).map((it) => tidyRing(it.pts, 0.002)), o));

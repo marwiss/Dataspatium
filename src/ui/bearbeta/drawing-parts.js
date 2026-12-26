@@ -183,11 +183,13 @@
         let done = /** @type {(value: any) => void} */ (() => {}); const image = o.item.kind === 'image'; const scaleText = s.scale.own ? 'scale.said' : o.laid && o.laid() ? (image ? '' : 'scale.laid') : image ? 'scale.image' : 'scale.unknown';
         // What the scale makes of the doors and of the whole, and the way on when no building is like that (P-2999).
         const sized = h('div', { 'data-plan-parts-sized': '' });
-        const tellSized = () => { replace(sized, scaleNote.create({ item: o.item, facts: s.facts, scale: c.scale, always: image && !(o.laid && o.laid()), use: (n) => { const list = /** @type {any} */ (scaleRow).querySelector('[data-plan-parts-scale]'); if (list) list.value = String(n); toScale(n); }, calibrate: o.calibrate ? () => done('calibrate') : undefined })); };
+        // The note says the same and more when the size is unreasonable.
+        const plain = scaleText ? h('p', { class: 'dm-help dm-small', 'data-plan-parts-scale-text': '', text: say(scaleText, { n: scaleName(s.scale.own || o.item.scale) }) }) : null;
+        const tellSized = () => { if (plain && s.facts) plain.hidden = !!scaleNote.words(o.item, s.facts, c.scale).odd; replace(sized, scaleNote.create({ item: o.item, facts: s.facts, scale: c.scale, always: image && !(o.laid && o.laid()), use: (n) => { const list = /** @type {any} */ (scaleRow).querySelector('[data-plan-parts-scale]'); if (list) list.value = String(n); toScale(n); }, calibrate: o.calibrate ? () => done('calibrate') : undefined })); };
         const toScale = (/** @type {number} */ n) => { c.scale = n; tellExact(); tellSized(); rescaled(c).then((now) => { if (now) { first = copy({ layers: c.layers, blocks: c.blocks }); drawSource(); drawMeasures(); } }).catch(fail); };
         const scaleRow = s.from === 'dxf' ? null : h('div', { class: 'dm-stack-sm' },
           scales.length > 1 ? basic.select(say('scale'), scales.map((n) => ({ value: String(n), label: [scaleName(n), n === s.scale.own ? say('scale.own') : n === o.item.scale ? say('scale.now') : hint && n === hint.scale ? t('model.plan.scale.by.' + hint.by) : ''].filter(Boolean).join(', ') || ratio(n) })), String(c.scale), (v) => { toScale(Number(v)); }, { title: say('scale.tip'), 'data-plan-parts-scale': '' }) : null, sized,
-          scaleText ? h('p', { class: 'dm-help dm-small', 'data-plan-parts-scale-text': '', text: say(scaleText, { n: scaleName(s.scale.own || o.item.scale) }) }) : null, exact,
+          plain, exact,
           // A picture's letters are no texts until they are read: the reading asks before it fetches anything.
           s.source ? h('div', { class: 'dm-row-wrap' }, basic.button({ label: say('texts'), icon: 'scan-line', size: 'sm', title: say('texts.tip'), 'data-plan-parts-texts': '', onClick: () => done('texts') }), s.read >= 0 ? h('span', { class: 'dm-help dm-small', role: 'status', text: say('texts.n', { n: count(s.read) }) }) : null) : null);
         if (scaleRow) { tellExact(); tellSized(); }

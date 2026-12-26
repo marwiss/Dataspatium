@@ -17,7 +17,7 @@
     const { grid, cellFor, runsOf } = tools;
     const TAU = 2 * Math.PI;
     /** The largest radius of a curved wall (m), as the core takes it, and the shortest arc proposed. */
-    const MAX_RADIUS = 1000; const MIN_ARC = 0.5; /** The least thickness of a wall that has windows in it (m), where nothing but a band says so. */ const THIN = 0.2;
+    const MAX_RADIUS = 1000; const MIN_ARC = 0.5; /** The least thickness of a wall that has windows in it (m), where nothing but a band says so, and how far a band may lie outside it: the panes are drawn at one face, with the sill. */ const THIN = 0.2; const OUT = 0.12;
     const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
     const cross = (ax, ay, bx, by) => ax * by - ay * bx;
     const turned = (a) => ((a % TAU) + TAU) % TAU;
@@ -93,9 +93,9 @@
         for (const g of s.gaps) {
           const l = g.to - g.from; if (g.filled || l < o.minGap || l > o.maxGap || h.openings.some((x) => Math.min(x.to, g.to) - Math.max(x.from, g.from) > 0.05)) continue; let got = 0; let end = g.from;
           const over = [...new Set(index.near(at(g.from), at(g.to), s.t / 2 + tol))].map((i) => { const p = rings[i].map(on); return { lo: Math.min(...p.map((q) => q[0])), hi: Math.max(...p.map((q) => q[0])), low: Math.min(...p.map((q) => q[1])), high: Math.max(...p.map((q) => q[1])) }; })
-            .filter((x) => x.low >= -s.t / 2 - 2 * tol && x.high <= s.t / 2 + 2 * tol && x.hi - x.lo > 2 * (x.high - x.low) && x.lo >= g.from - 0.2 && x.hi <= g.to + 0.2).sort((x, y) => x.lo - y.lo);
+            .filter((x) => x.low >= -s.t / 2 - OUT && x.high <= s.t / 2 + OUT && Math.abs(x.low + x.high) < 1.2 * s.t && x.high - x.low < s.t && x.hi - x.lo > 2 * (x.high - x.low) && x.lo >= g.from - 0.2 && x.hi <= g.to + 0.2).sort((x, y) => x.lo - y.lo);
           for (const x of over) { got += Math.max(0, Math.min(x.hi, g.to) - Math.max(x.lo, end)); end = Math.max(end, x.hi); }
-          if (got < 0.75 * l) continue; g.filled = true; h.openings.push({ from: g.from, to: g.to, fill: 'window', side: 'left', operation: null, block: '', why: ['glazed'] });
+          if (got < 0.65 * l) continue; g.filled = true; h.openings.push({ from: g.from, to: g.to, fill: 'window', side: 'left', operation: null, block: '', why: ['glazed'] });
         }
       }
     }

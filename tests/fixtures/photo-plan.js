@@ -14,8 +14,9 @@
     const GREY = [118, 112, 106]; const ORANGE = [226, 168, 104]; const LIGHT = [204, 178, 146]; const BLUE = [92, 142, 158]; const RED = [178, 72, 70]; const PURPLE = [138, 40, 110];
 
     /**
-     * A photo of the plan. `corners` is where the sheet's four corners lie in it (from the upper left, clockwise), as shares of the picture.
-     * @param {{w?: number, h?: number, corners?: number[][], ruler?: boolean, ink?: (c: number[]) => number[]}} [o]
+     * A photo of the plan. `corners` is where the sheet's four corners lie in it (from the upper left, clockwise), as shares of the picture. `hard`: a front of piers with
+     * windows between, whose pale lines come in pieces, an outer wall whose outside is dashed and dotted, and a stair and a lift beside a wall.
+     * @param {{w?: number, h?: number, corners?: number[][], ruler?: boolean, hard?: boolean, ink?: (c: number[]) => number[]}} [o]
      */
     function photo(o = {}) {
       const w = o.w || 1500; const h = o.h || 1100; const rgba = new Uint8ClampedArray(w * h * 4); let seed = 7; const ink = o.ink || ((c) => c);
@@ -37,13 +38,24 @@
       const wall = (p, q, t, gaps = []) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); const u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; const at = (x, y) => [p[0] + u[0] * x - u[1] * y, p[1] + u[1] * x + u[0] * y]; let from = 0; for (const [x, y] of [...gaps, [l, l]]) { for (const s of [-t / 2, t / 2]) line(at(from, s), at(x, s), GREY); if (x < l) line(at(x, -t / 2), at(x, t / 2), GREY); if (from > 0) line(at(from, -t / 2), at(from, t / 2), GREY); from = y; } };
       // A corridor between two rows of rooms, 14 × 8 m, 2 m in on the sheet.
       const [X, Y] = [2, 2.4];
-      wall([X, Y], [X + 14, Y], 0.3); wall([X + 14, Y], [X + 14, Y + 8], 0.3); wall([X + 14, Y + 8], [X, Y + 8], 0.3, [[2, 3.5], [10.4, 11.9]]); wall([X, Y + 8], [X, Y], 0.3);
+      wall([X, Y], [X + 14, Y], 0.3); wall([X + 14, Y], [X + 14, Y + 8], 0.3);
+      if (!o.hard) { wall([X + 14, Y + 8], [X, Y + 8], 0.3, [[2, 3.5], [10.4, 11.9]]); wall([X, Y + 8], [X, Y], 0.3); } else {
+        /** A pale line in pieces, each a little out of the way. */
+        const pale = (p, q) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); const n = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l]; let k = 0; for (let i = 0; i < l; i += 0.55) { const e = Math.min(l, i + 0.47); const at = (x, s) => [p[0] + (q[0] - p[0]) * x / l + n[0] * s * PX, p[1] + (q[1] - p[1]) * x / l + n[1] * s * PX]; if (e - i > 0.05) line(at(i, k % 2 ? 0.7 : -0.5), at(e, k % 3 ? -0.6 : 0.6), GREY); k++; } };
+        // The front: three piers, open to the inside of their ends where the windows' panes begin, and the panes at the inner face.
+        for (const [a, b] of [[-0.15, 1.3], [2.5, 4.9], [6.2, 8.15]]) { pale([X - 0.18, Y + a], [X - 0.18, Y + b]); pale([X + 0.18, Y + a], [X + 0.18, Y + b]); for (const y of [a, b]) line([X - 0.18, Y + y], [X + 0.08, Y + y], GREY); }
+        for (const [a, b] of [[1.3, 2.5], [4.9, 6.2]]) for (let i = 0; i < 12; i++) line([X + 0.08 + i * PX, Y + a + 0.03], [X + 0.08 + i * PX, Y + b - 0.03], LIGHT, 1.5);
+        line([X + 0.18, Y + 7.85], [X + 13.85, Y + 7.85], GREY); for (let i = -0.18; i < 13.7; i += 0.75) { line([X + i, Y + 8.15], [X + i + 0.4, Y + 8.15], GREY); line([X + i + 0.56, Y + 8.15], [X + i + 0.59, Y + 8.15], GREY); }
+        // The stair's side 0.4 m from the wall, with its steps, and the lift's car as far from it on the other side.
+        line([X + 8.75, Y + 5.2], [X + 8.75, Y + 7.5], GREY); line([X + 7.6, Y + 5.2], [X + 7.6, Y + 7.5], GREY); for (let i = 0; i < 9; i++) line([X + 7.6, Y + 5.2 + i * 0.28], [X + 8.75, Y + 5.2 + i * 0.28], RED, 1);
+        box(X + 9.65, Y + 5.7, X + 10.9, Y + 7.3, GREY);
+      }
       wall([X + 0.15, Y + 3], [X + 13.85, Y + 3], 0.1, [[1, 1.85], [5.5, 6.35], [10, 10.85]]); wall([X + 0.15, Y + 4.6], [X + 13.85, Y + 4.6], 0.1, [[2, 2.85], [6.5, 7.35], [11, 11.85]]);
       for (const x of [4.5, 9.2]) { wall([X + x, Y + 0.15], [X + x, Y + 2.95], 0.1); wall([X + x, Y + 4.65], [X + x, Y + 7.85], 0.1); }
       for (const x of [1, 5.5, 10]) door([X + 0.15 + x, Y + 2.95], 0.85, -Math.PI / 2, 1);
       for (const x of [2, 6.5, 11]) door([X + 0.15 + x, Y + 4.65], 0.85, Math.PI / 2, -1);
       // Two windows in the upper outer wall, whose panes have run together into a band.
-      for (const x of [2.1, 10.5]) for (let i = 0; i < 10; i++) line([X + x + 0.02, Y + 7.92 + i * PX], [X + x + 1.48, Y + 7.92 + i * PX], LIGHT, 1.5);
+      if (!o.hard) for (const x of [2.1, 10.5]) for (let i = 0; i < 10; i++) line([X + x + 0.02, Y + 7.92 + i * PX], [X + x + 1.48, Y + 7.92 + i * PX], LIGHT, 1.5);
       // A basin and a shower, names, the way out and an exit sign in a doorway.
       for (const x of [3.6, 12.6]) { box(X + x, Y + 0.2, X + x + 0.6, Y + 0.6, BLUE); arc([X + x + 0.3, Y + 0.6], 0.3, 0, Math.PI, BLUE, 2); box(X + x - 0.2, Y + 6.8, X + x + 0.7, Y + 7.7, BLUE); arc([X + x + 0.25, Y + 7.25], 0.4, 0, 2 * Math.PI, BLUE, 2); }
       for (const [x, y] of [[1.4, 1.4], [6, 1.4], [10.6, 1.4], [1.4, 6.2], [6, 6.2], [10.4, 6.2]]) for (let i = 0; i < 5; i++) { line([X + x + i * 0.2, Y + y], [X + x + i * 0.2, Y + y + 0.22], RED); line([X + x + i * 0.2, Y + y + 0.22], [X + x + i * 0.2 + 0.1, Y + y + 0.22], RED); }
