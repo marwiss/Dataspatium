@@ -10,7 +10,7 @@
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
   const commands = D.require('data/commands'); commands.setStrict(true); const datasets = D.require('data/datasets'); const t = D.require('ui/i18n').t;
-  /** @type {string[]} */ const asked = []; /** @type {Set<string>} */ let before = new Set();
+  /** @type {string[]} */ const charts = []; /** @type {string[]} */ const papers = []; /** @type {string[]} */ const asked = []; /** @type {Set<string>} */ let before = new Set();
   /** The AI's own way in: a yes for every change, and the answer or the error as it reads them. @param {string} name @param {any} [args] */
   const ai = (name, args = {}) => commands.run(name, args, { ai: true, approve: async (/** @type {any} */ cmd) => { asked.push(cmd.name); return true; } });
   const base64 = (/** @type {ArrayBuffer} */ bytes) => { let s = ''; const u = new Uint8Array(bytes); for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
@@ -72,6 +72,84 @@
     assert.ok(!no.ok && no.error && reviews === 2, 'the review came both times'); assert.ok(out.files.length === 1 && /\.bcf/i.test(out.files[0]), JSON.stringify(out));
     const back = (await ok('import_file', { name: out.files[0], content_base64: base64(await commands.take(out.files[0]).blob.arrayBuffer()) })).datasets[0].id; const issues = (await ok('list_issues', { dataset: back })).issues;
     assert.deepEqual(issues.map((/** @type {any} */ i) => [i.title, i.elements.length]).sort(), [[first.issue.title, 2], [second.issue.title, 1]].sort(), JSON.stringify(issues)); return `${health.total} + ${design.total} findings, ${clash.count} clash, ${issues.length} issues`;
+  }, 200000);
+
+  test('work-orders: two alternatives are held against each other by quantities, climate and cost, with a chart and a report', async (assert) => {
+    asked.length = 0; const ok = async (/** @type {string} */ name, /** @type {any} */ args) => { const r = await ai(name, args); assert.ok(r.ok, `${name}: ${r.error}`); return r.result; }; const idb = D.require('platform/storage/idb'); const small = D.require('tests/fixtures/small-ifc'); const DB = 'klimat:databas'; const had = await idb.getSetting(DB, null);
+    /** Four outer walls and a slab, with a cost schedule that covers the walls. */
+    const house = (/** @type {string} */ name, /** @type {string} */ material, /** @type {number} */ thick, /** @type {number} */ price) => {
+      const s = small.start({ name: name + '.ifc' }); const walls = [0, 1, 2, 3].map((i) => s.add(`IFCWALL('${s.G()}',$,'Yttervägg ${i + 1}',$,$,#${s.place(i * 10)},#${s.box(8, thick, 3)},$,.SOLIDWALL.)`)); s.quantities(walls, 'Qto_WallBaseQuantities', { NetVolume: ['VOLUME', 24 * thick], NetSideArea: ['AREA', 24] });
+      const slab = s.add(`IFCSLAB('${s.G()}',$,'Platta',$,$,#${s.place(50)},#${s.box(8, 8, 0.2)},$,.BASESLAB.)`); s.quantities([slab], 'Qto_SlabBaseQuantities', { NetVolume: ['VOLUME', 12.8], NetArea: ['AREA', 64] }); s.properties(walls, 'Pset_WallCommon', { IsExternal: 'IFCBOOLEAN(.T.)' }); s.contain(s.storeys[0], walls.concat(slab));
+      for (const [ids, m] of /** @type {Array<[number[], string]>} */ ([[walls, material], [[slab], 'Betong']])) s.add(`IFCRELASSOCIATESMATERIAL('${s.G()}',$,$,$,(${ids.map((x) => '#' + x)}),#${s.add(`IFCMATERIAL('${m}',$,$)`)})`);
+      const plan = s.add(`IFCCOSTSCHEDULE('${s.G()}',$,'Kalkyl',$,$,$,.ESTIMATE.,$,$,$)`); const item = s.add(`IFCCOSTITEM('${s.G()}',$,'Ytterväggar',$,$,'1',$,(#${s.add(`IFCCOSTVALUE($,$,IFCMONETARYMEASURE(${price}.),$,$,$,$,$,$,$)`)}),(#${s.add("IFCQUANTITYAREA('NetSideArea',$,$,96.,$)")}))`);
+      s.add(`IFCRELASSIGNSTOCONTROL('${s.G()}',$,$,$,(#${item}),$,#${plan})`); s.add(`IFCRELASSIGNSTOCONTROL('${s.G()}',$,$,$,(${walls.map((x) => '#' + x)}),$,#${item})`); return s.text();
+    };
+    const resource = (/** @type {string} */ id, /** @type {string} */ name, /** @type {any} */ density, /** @type {number} */ a, unit = 'kg') => ({ id, name, nameEn: name, synonyms: '', unit, density, areal: null, waste: 1, category: 'Prov', group: '6', a1a3: { typical: a, conservative: a }, a4: 0, a5: 0, transport: [] });
+    try {
+      await idb.deleteSetting(DB);
+      const A = (await ok('import_file', { name: 'Alternativ A.ifc', text: house('A', 'Betong', 0.2, 2000) })).datasets[0]; const B = (await ok('import_file', { name: 'Alternativ B.ifc', text: house('B', 'Stomme 17', 0.3, 1500) })).datasets[0]; const both = [A, B];
+      const wrong = await ai('list_quantities', { dataset: A.id, category: 'väggar' }); assert.ok(!wrong.ok && wrong.error.includes('byggdel'), 'the categories there are: ' + wrong.error);
+      const diff = await ok('list_quantities', { dataset: B.id, groups: ['material'], category: 'byggdel', against: A.id }); assert.deepEqual(diff.differences, { added: 1, gone: 0, changed: 1 });
+      // Without the database the person is told what to do; with it, what lacks a figure is chosen among its resources.
+      const none = await ai('compute_climate', { dataset: A.id }); assert.ok(!none.ok && none.error.includes(t('model.tool.climate')), none.error);
+      await idb.setSetting(DB, { version: '0.1', published: '2026-01-01', fetchedAt: '2026-12-01T00:00:00Z', energy: [], resources: [resource('1', 'Betong, prov', 2400, 0.1), resource('2', 'Konstruktionsvirke, prov', 500, 0.05), resource('3', 'Dörr, prov', null, 9, 'st')] });
+      assert.deepEqual((await ok('compute_climate', { dataset: B.id })).lacking.map((/** @type {any} */ x) => [x.material, x.reason]), [['Stomme 17', 'no_resource']]);
+      const wood = (await ok('list_climate_materials', { dataset: B.id, lacking: true, text: 'virke' })).resources[0]; const door = await ai('change_climate_data', { dataset: B.id, resources: { 'Stomme 17': '3' } }); assert.ok(!door.ok && / st /.test(door.error) && door.error.includes('volume'), door.error);
+      await ok('change_climate_data', { dataset: B.id, resources: { 'Stomme 17': wood.id } });
+      const climate = []; const costs = []; for (const d of both) { climate.push(await ok('compute_climate', { dataset: d.id })); costs.push(await ok('list_costs', { dataset: d.id })); }
+      assert.deepEqual([climate.map((c) => c.complete), climate.map((c) => Math.round(c.total_kg))], [[true, true], [7680, 3792]], JSON.stringify(climate.map((c) => c.total_kg)));
+      assert.deepEqual(costs.map((c) => [c.schedules[0].total, c.items[0].price, c.items[0].quantity, c.items[0].elements, c.elements.without_item]), [[192000, 2000, 96, 4, [{ ifc_class: 'IfcSlab', type_name: null, elements: 1 }]], [144000, 1500, 96, 4, [{ ifc_class: 'IfcSlab', type_name: null, elements: 1 }]]], JSON.stringify(costs[0]));
+      const missing = await ai('list_costs', { dataset: A.id, schedule: 'Budget' }); assert.ok(!missing.ok && missing.error.includes('Kalkyl'), missing.error);
+      // The take-offs in one table know which alternative each row is of.
+      const lists = []; for (const [i, d] of both.entries()) lists.push((await ok('create_quantity_list', { dataset: d.id, groups: ['material'], category: 'byggdel', name: 'AB'[i] + ' mängder' })).id);
+      const all = await ok('create_combined_table', { datasets: lists, name: 'Mängder A och B', source_column: 'alternativ' }); assert.deepEqual((await ok('read_rows', { dataset: all.id, columns: ['alternativ', 'material', 'volym_m3'] })).rows.map((/** @type {any[]} */ r) => [r[0], r[1], Math.round(r[2] * 10) / 10]), [['A mängder', 'Betong', 32], ['B mängder', 'Betong', 12.8], ['B mängder', 'Stomme 17', 28.8]]);
+      const sums = (await ok('import_file', { name: 'jamforelse.csv', text: 'alternativ,klimat_kg,kostnad\n' + both.map((d, i) => `${d.name},${climate[i].total_kg},${costs[i].schedules[0].total}`).join('\n') + '\n' })).datasets[0].id;
+      const bad = await ai('create_chart', { dataset: sums, name: 'Klimat', type: 'bar', x: 'alternativet', y: 'klimat_kg' }); assert.ok(!bad.ok && bad.error.includes('alternativ, klimat_kg, kostnad'), bad.error);
+      const chart = await ok('create_chart', { dataset: sums, name: 'Klimat per alternativ', type: 'bar', x: 'alternativ', y: 'klimat_kg' }); charts.push(chart.id); const twin = await ok('create_chart', { dataset: sums, name: 'Klimat per alternativ', type: 'bar', x: 'alternativ', y: 'kostnad' }); charts.push(twin.id); assert.equal(twin.name, 'Klimat per alternativ (2)', 'two charts are never asked for by one name');
+      const picture = await ok('render_chart', { chart: chart.name, format: 'png' }); assert.ok(picture.files.length === 1, JSON.stringify(Object.keys(picture)));
+      // A template that cannot be read is refused when it is written; one with tags that say nothing is made, and the places are told.
+      const open = await ai('create_document', { name: 'Fel', body: '# x\n\n{{#rader}}{{alternativ}}' }); assert.ok(!open.ok && open.error.includes('rader'), open.error);
+      const loose = await ok('create_document', { name: 'Fel', body: '# x\n\n{{tabell}}\n\n{{diagram:Klimat}}\n\n{{#tabell}}kolumner: alternativ, pris{{/tabell}}' }); papers.push(loose.id); const told = await ok('generate_document', { document: loose.id, dataset: sums, format: 'md' }); const said = told.problems.join(' '); assert.ok(['{{tabell}}', '{{diagram:Klimat}}', 'pris'].every((x) => said.includes(x)), said);
+      const report = await ok('create_document', { name: 'Två alternativ', body: `# Två alternativ\n\n{{antal_rader}} alternativ, ur {{datamangd}}. ${climate[0].source.text}\n\n{{#tabell}}{{/tabell}}\n\n{{diagram "${chart.name}" | bredd: 500}}\n\n{{diagram "${twin.name}" | bredd: 500}}\n\n{{#rader}}\n- {{alternativ}}: {{klimat_kg}} kg\n{{/rader}}\n\nPlattan ingår inte i kostnaden.` }); papers.push(report.id);
+      const files = []; for (const format of ['docx', 'pdf', 'html']) { const out = await ok('generate_document', { document: report.name, dataset: sums, format }); assert.ok(!out.problems, JSON.stringify(out.problems)); files.push(...out.files); }
+      const page = await commands.take(files[2]).blob.text(); assert.ok((page.match(/<img /g) || []).length === 2 && page.includes('Alternativ B') && !page.includes('{{'), page.slice(0, 600));
+      assert.ok(['create_dataset', 'import_file', 'change_climate_data', 'create_chart', 'create_document'].filter((x) => x !== 'create_dataset').every((x) => asked.includes(x)), 'each change waited for a yes: ' + asked.join(', ')); return files.join(', ');
+    } finally { if (had) await idb.setSetting(DB, had); else await idb.deleteSetting(DB); for (const id of charts.splice(0)) await D.require('viz/charts').remove(id); for (const id of papers.splice(0)) await D.require('docgen/documents').remove(id); }
+  }, 200000);
+
+  test('work-orders: a second alternative is made of the first, with its own estimate, and the costs are read back', async (assert) => {
+    if (!/[?&]python=1/.test(location.search) && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1)';
+    await D.ensure(['engines', 'recipes', 'model-new', 'bearbeta']); await D.require('data/python-bridge').bridge.start();
+    const ok = async (/** @type {string} */ name, /** @type {any} */ args) => { const r = await ai(name, args); assert.ok(r.ok, `${name}: ${r.error}`); return r.result; };
+    const first = (await ok('import_file', { name: 'Kalkylhus.ifc', text: D.require('tests/fixtures/plan-house').house })).datasets[0]; const other = await ok('copy_dataset', { dataset: first.id, name: 'Kalkylhus, alternativ 2' });
+    const none = await ok('list_costs', { dataset: other.id }); assert.deepEqual([none.schedules, none.items, none.currency], [[], [], null]); const walls = none.elements.without_item.filter((/** @type {any} */ g) => g.ifc_class.startsWith('IfcWall')).reduce((/** @type {number} */ n, /** @type {any} */ g) => n + g.elements, 0); assert.ok(walls > 0, JSON.stringify(none.elements));
+    const guids = (await ok('run_sql', { dataset: other.id, sql: "select guid from data where typ like 'IfcWall%'" })).rows.map((/** @type {any[]} */ r) => r[0]); assert.equal(guids.length, walls);
+    const steps = [{ tool: 'create_cost_schedule', name: 'Kalkyl', predefined_type: 'ESTIMATE', currency: 'SEK' }, { tool: 'create_cost_item', schedule: 'new-1', name: 'Väggar', values: [{ amount: 1200, unit_basis: { value: 1, unit: 'm2' } }], quantities: [{ name: 'Area', value: 30, unit: 'm2' }] }, { tool: 'create_cost_item', schedule: 'new-1', name: 'Etablering', values: null, quantities: null }, { tool: 'assign_cost', item: 'new-2', ids: guids }];
+    const tried = await ok('check_model_changes', { dataset: other.id, steps, preview: true }); assert.equal(tried.wrong, 0, JSON.stringify(tried)); assert.ok((await ok('change_model', { dataset: other.id, steps, note: 'Kalkyl för alternativ 2' })).done);
+    const got = await ok('list_costs', { dataset: other.id, schedule: 'Kalkyl' }); assert.deepEqual([got.currency, got.schedules[0].total, got.items.map((/** @type {any} */ k) => [k.name, k.total, k.elements])], ['SEK', 36000, [['Väggar', 36000, walls], ['Etablering', null, 0]]], JSON.stringify(got)); assert.ok(!got.elements.without_item.some((/** @type {any} */ g) => g.ifc_class.startsWith('IfcWall')));
+    assert.equal((await ok('list_costs', { dataset: first.id })).schedules.length, 0, 'the first is as it was'); const beside = await ok('compare_model_groups', { a: first.id, b: other.id }); assert.deepEqual([beside.costs.counts.added, beside.costs.added.map((/** @type {any} */ x) => x.name).sort()], [3, ['Etablering', 'Kalkyl', 'Väggar']]); return `${walls} walls`;
+  }, 900000);
+
+  test('work-orders: a set of drawings: the views, the sheets, the measures, the title block, and the files that go out', async (assert) => {
+    asked.length = 0; const ok = async (/** @type {string} */ name, /** @type {any} */ args) => { const r = await ai(name, args); assert.ok(r.ok, `${name}: ${r.error}`); return r.result; };
+    const id = (await ok('import_file', { name: 'uppdrag-ritningar.ifc', text: D.require('tests/fixtures/drawing-house').ifcText() })).datasets[0].id; const first = await ok('list_sheets', { dataset: id }); assert.equal(first.defined, false); const usual = first.sheets.length;
+    // The settings say how each is written, with values that can be sent back as they stand.
+    const settings = Object.fromEntries((await ok('list_sheet_settings', {})).settings.map((/** @type {any} */ x) => [x.setting, x])); const facets = JSON.parse(settings.include.value); assert.ok(facets[0].entity.name && settings.measures.value.includes('"both"') && settings.schedule.value.includes('"doors"'), settings.schedule.value);
+    const share = { paper: 'A3', scale: 100, measures: 'both' }; const plan = { dataset: id, of: 'storeys', settings: share, name: 'A-40-1-{nnn} {storey}' }; const tried = await ok('check_sheets', plan); assert.equal(tried.sheets, first.storeys.length);
+    const plans = await ok('create_sheets', plan); assert.deepEqual([plans.sheets, plans.total], [tried.sheets, usual + tried.sheets]); const mine = plans.list.map((/** @type {any} */ x) => x.sheet);
+    // The letters A and B are taken by the usual sections.
+    const add = async (/** @type {any} */ more) => { const got = await ok('add_sheet', { dataset: id, settings: more }); mine.push(got.sheet); return got; };
+    const cut = await add({ kind: 'section', line: [[4, -1], [4, 9]], scale: 100 }); assert.equal(cut.settings.id, 'C', cut.title); await add({ kind: 'elevation', side: '+x', scale: 100 });
+    const doors = await add({ kind: 'schedule', schedule: 'doors' }); assert.ok(doors.settings.schedule.columns.length > 2, doors.title); const own = await add({ kind: 'schedule', schedule: { name: 'Väggar', applicability: [{ entity: { name: 'IFCWALL' } }], columns: [{ path: 'Name' }] } });
+    for (const [more, word] of /** @type {Array<[any, string]>} */ ([[{ kind: 'schedule', schedule: 'dörrar' }, '"doors"'], [{ kind: 'schedule', schedule: { name: 'Allt', applicability: 'IfcDoor', columns: [{ path: 'Name' }] } }, 'entity'], [{ kind: 'plan', storey: first.storeys[0], cut: 40 }, '0.1 to 20'], [{ kind: 'plan', storey: 'Vinden' }, first.storeys[0]]])) { const no = await ai('add_sheet', { dataset: id, settings: more }); assert.ok(!no.ok && no.error.includes(word), JSON.stringify([more, no.error])); }
+    const note = await ok('update_sheet', { dataset: id, sheet: mine[0], settings: { notes: [{ text: 'Ny dörr', at: [1, 2], to: [2.5, 0.3] }], legend: true } }); assert.equal(note.settings.measures, 'both', 'the others stay');
+    await ok('update_title_block', { dataset: id, property: 'Exempelby 1:2', drawn: 'Uppdragsprovet' });
+    // Every sheet is looked at: a word when it cannot be right, none when it is.
+    for (const sheet of mine) { const seen = await ok('render_sheet', { dataset: id, sheet, format: 'svg' }); assert.equal(seen.note, null, `${seen.title}: ${seen.note}`); if (sheet === mine[0]) { const page = await commands.take(seen.file).blob.text(); assert.deepEqual(['Ny dörr', 'Exempelby 1:2', first.storeys[0], 'Uppdragsprovet'].filter((x) => !page.includes(x)), [], 'the note and the title block'); } }
+    const far = await ok('add_sheet', { dataset: id, settings: { kind: 'section', line: [[100, -1], [100, 9]], depth: 1, scale: 100 } }); assert.equal((await ok('render_sheet', { dataset: id, sheet: far.sheet, format: 'svg' })).note, `${far.title}: ${t('drawing.empty')}`);
+    await ok('update_sheet', { dataset: id, sheet: far.sheet, settings: { line: [[4, -1], [4, 9]], scale: 10 } }); assert.ok((await ok('render_sheet', { dataset: id, sheet: far.sheet, format: 'svg' })).note.includes(t('drawing.form.toobig'))); await ok('delete_sheet', { dataset: id, sheet: far.sheet });
+    const pdf = (await ok('export_dataset', { dataset: id, format: 'model-drawings', sheets: mine })).files; const pages = ((await commands.take(pdf[0]).blob.text()).match(/\/Type \/Page\b/g) || []).length; assert.ok(pages >= mine.length, `${pages} pages of ${mine.length} sheets`);
+    const dxf = (await ok('export_dataset', { dataset: id, format: 'model-drawings-dxf', sheets: mine.slice(0, 1) })).files; assert.ok((await commands.take(dxf[0]).blob.text()).includes('ENTITIES')); assert.ok(own.title.includes('Väggar') && ['create_sheets', 'add_sheet', 'update_sheet', 'update_title_block', 'delete_sheet'].every((x) => asked.includes(x)), 'each change waited for a yes: ' + asked.join(', ')); return `${mine.length} sheets, ${pages} pages`;
   }, 200000);
 
   test('work-orders: cleaned up', async () => { for (const d of await datasets.list()) if (!before.has(d.id)) await datasets.remove(d.id); return 'ok'; });

@@ -35,7 +35,7 @@
     const wrong = await commands.run('create_chart', { dataset: meta.id, name: 'x', type: 'radar', x: 'kommun', y: null, color: null, aggregate: null }, trusted);
     assert.ok(!wrong.ok && /radar|bar/.test(wrong.error), 'an unknown type is refused: ' + wrong.error);
     const noCol = await commands.run('create_chart', { dataset: meta.id, name: 'x', type: 'bar', x: 'saknas', y: null, color: null, aggregate: null }, trusted);
-    assert.ok(!noCol.ok && noCol.error === t('commands.err.column', { name: 'saknas' }));
+    assert.ok(!noCol.ok && noCol.error.startsWith(t('commands.err.column', { name: 'saknas' })) && noCol.error.length > t('commands.err.column', { name: 'saknas' }).length + 10);
     const map = await commands.run('create_map', { dataset: meta.id, name: 'Kommunerna', basemap: 'osm' }, trusted);
     assert.ok(map.ok, map.error);
     chartIds.push(map.result.id);

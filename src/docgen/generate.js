@@ -53,7 +53,10 @@
       }
       if (options.ask === false) ctx._ask = false;
       const rendered = await template.renderTemplate(body, ctx);
-      const problems = Array.from(new Set((rendered.images || []).filter((i) => i && i.error).map((i) => String(i.error))));
+      const problems = Array.from(new Set((rendered.images || []).concat(rendered.tables || []).filter((i) => i && i.error).map((i) => String(i.error))));
+      for (const x of rendered.tables || []) if (x.missing && x.missing.length) problems.push(D.t('doc.err.columns.left', { columns: x.missing.join(', ') }));
+      // A tag that names nothing leaves an empty place. The templates of models and findings ask for what may not be there.
+      if (!doc.context && !doc.controlplan && !doc.findings && rendered.unknown.length) problems.push(D.t('doc.err.tags', { tags: rendered.unknown.join(', '), table: '{{#tabell}}{{/tabell}}', chart: '{{diagram "Namn"}}', rows: '{{antal_rader}}' }));
       // The source's terms ask to be credited wherever its data are used: a template that says nothing of it gets it last (P-2474).
       const from = credit.of(ctx._meta || (doc.context ? await D.require('data/datasets').get(datasetId) : null)); const plain = (/** @type {any} */ s) => String(s).replace(/\\(?=[\\`*_[\]|#>+.)-])|\s/g, '');
       if (from) {

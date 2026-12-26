@@ -16,7 +16,7 @@
       const deriving = () => D.ensure(['recipes'], () => D.require('data/derive'));
       const columnsOf = async (d) => (await datasets.columns(d.id)).map((c) => c.name);
       /** A column named in the call must be there: SQLite reads a name it does not know as a text. */
-      const known = (names, wanted, d) => { const none = wanted.find((n) => !names.includes(n)); if (none !== undefined) throw new Error(t('commands.err.column', { name: `${none} (${d.name})` })); };
+      const known = (names, wanted, d) => { const none = wanted.find((n) => !names.includes(n)); if (none !== undefined) throw new Error(D.require('data/check-answer').noColumn(none, names, d.name)); };
       const nameOf = (v) => String(v || '').trim();
       const made = async (meta) => ({ id: meta.id, name: meta.name, rows: meta.rowCount || 0, columns: (await datasets.columns(meta.id)).map((c) => ({ name: c.name, type: c.type })) });
 
@@ -42,7 +42,8 @@
         name: 'create_combined_table',
         async run(a) {
           const derive = await deriving(); const list = []; for (const ref of a.datasets) list.push(await dataset(ref));
-          return made(await derive.append(list.map((d) => d.id), nameOf(a.name) || await derive.freeName(t('derive.appended.name'))));
+          const from = nameOf(a.source_column); const taken = from ? (await Promise.all(list.map(columnsOf))).flat().find((n) => n.toLowerCase() === from.toLowerCase()) : undefined; if (taken !== undefined) throw new Error(t('op.err.column.exists', { name: taken }));
+          return made(await derive.append(list.map((d) => d.id), nameOf(a.name) || await derive.freeName(t('derive.appended.name')), from ? { column: from, names: list.map((d) => d.name) } : undefined));
         },
       });
       define({

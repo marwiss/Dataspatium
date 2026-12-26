@@ -24,7 +24,8 @@
       const settingsOf = (textOf) => { let v; try { v = JSON.parse(textOf || '{}'); } catch (_e) { throw new Error(t('commands.err.json')); } if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error(t('commands.err.json')); return v; };
       function numbered(def, n) { if (!def.drawings[n - 1]) throw new Error(say('err.number', { n, of: def.drawings.length })); return n - 1; }
       /** The drawing with the settings asked for, checked: null takes one away, and what is not taken is an error. */
-      async function changed(id, had, asked) {
+      async function changed(id, had, given) {
+        const asked = Object.assign({}, given); if (typeof asked.schedule === 'string') { if (!settings.READY.includes(asked.schedule)) throw new Error(say('err.value', { name: 'schedule', value: settings.SETTINGS.schedule[0] })); asked.schedule = D.require('analysis/schedule').template(asked.schedule); }
         for (const key of Object.keys(asked)) if (!settings.SETTINGS[key]) throw new Error(say('err.unknown', { name: key, list: Object.keys(settings.SETTINGS).join(', ') }));
         const next = Object.assign({}, had); for (const [key, v] of Object.entries(asked)) if (v === null) delete next[key]; else next[key] = v;
         // An overview map's picture is not sent out, so a sheet's own list written back has it again.
@@ -55,8 +56,11 @@
       define({
         name: 'add_sheet',
         async run(a) {
-          const d = await modelDataset(a.dataset); const got = await changed(d.id, {}, settingsOf(a.settings)); let at = 0;
-          const def = await drawings.change(d.id, (x) => { at = a.before ? numbered(x, a.before) : x.drawings.length; x.drawings.splice(at, 0, got); return x; });
+          const d = await modelDataset(a.dataset); const asked = settingsOf(a.settings); const got = await changed(d.id, {}, asked); let at = 0;
+          const def = await drawings.change(d.id, (x) => {
+            // A section without a letter gets the first free one: two called A–A cannot be told apart, in the set or on the plan.
+            if (got.kind === 'section' && !asked.id) { const taken = new Set(drawings.flat(x.drawings).filter((s) => s.kind === 'section').map((s) => s.id)); got.id = Array.from({ length: 702 }, (_x, i) => (i > 25 ? String.fromCharCode(64 + Math.floor(i / 26)) : '') + String.fromCharCode(65 + (i % 26))).find((s) => !taken.has(s)) || 'A'; }
+            at = a.before ? numbered(x, a.before) : x.drawings.length; x.drawings.splice(at, 0, got); return x; });
           return Object.assign(row(def.drawings[at], at), { sheets: def.drawings.length });
         },
       });
