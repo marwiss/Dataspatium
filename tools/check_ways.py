@@ -37,10 +37,10 @@ VERBS = {"add", "apply", "change", "check", "compare", "compute", "copy", "creat
 TIERS = {"documents", "bim-gis", "experimental"}
 
 
-# What the wheel adds to the answer of a core read until the core gives it itself; the rest must be the core's own (P-3042).
-ADDED = {"read_element": {"place"}}
-# The same of the rows of an answer's list (P-3027, P-3042).
-ADDED_ROWS = {"list_rooms": ("rooms", {"outline", "floor"})}
+# What the wheel adds to the answer of a core read until the core gives it itself, by its name; the rest must be the core's own. Nothing since 1.164.0 (P-3042).
+ADDED = {}
+# The same of the rows of an answer's list, as (list, fields).
+ADDED_ROWS = {}
 
 
 def source(path):

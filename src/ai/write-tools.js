@@ -173,16 +173,8 @@
     /** A set of the model's own as the guidance names it: country, origin and project, then the set's name (SE-ACME-42_Acoustics). */
     const OWN_SET = /^[A-Z]{2}-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)?(?:_[A-Za-z0-9]+)?$/;
     const PASCAL = /^[A-Z][A-Za-z0-9]*$/;
-    /** What z is of an element, which the catalogue does not say (P-3037): the core draws what stands up from z and lays what lies with its middle there. */
-    const HEIGHT = 'metres above the storey, of the element\'s underside when its shape stands (along z or null, a covering too): a washbasin whose rim is to be at 0.85 and that is 0.15 high has z 0.7. When its shape lies (along x) z is the middle of its profile, or the top or the bottom that shape.line says. With a type it is where the type\'s origin comes, mostly its underside. null is 0, the floor of the storey.';
     /** The tools as the providers see them: the catalogue's. */
-    const TOOLS = CATALOGUE.TOOLS.map((/** @type {any} */ tool) => (tool.name === 'create_element' ? withHeight(tool) : tool));
-    /** The tool with that said of its z, a copy. @param {any} tool */
-    function withHeight(tool) {
-      const copy = structuredClone(tool);
-      (function walk(/** @type {any} */ x) { if (!x || typeof x !== 'object') return; const p = x.properties; if (p && p.z && p.at && p.rotation && !p.z.description) p.z.description = HEIGHT; else for (const k of Object.keys(x)) walk(x[k]); })(copy.parameters);
-      return copy;
-    }
+    const TOOLS = CATALOGUE.TOOLS;
     /** Those an AI gets: approving and signing are the person's (ai/person-only). */
     const AI_TOOLS = personOnly.without(TOOLS);
     const has = (name) => TOOLS.some((tool) => tool.name === name);
