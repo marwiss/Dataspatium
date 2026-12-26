@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/python-bridge', ['engines/python', 'engines/python/catalog', 'data/datasets', 'data/selected-frame', 'platform/turns', 'data/code-commands', 'data/code-origin'], (pymod, catalog, datasets, selectedFrame, turns, codeCommands, codeOrigin) => {
+  D.define('data/python-bridge', ['engines/python', 'engines/python/catalog', 'data/datasets', 'data/selected-frame', 'platform/turns', 'data/code-commands', 'data/code-origin', 'platform/consent'], (pymod, catalog, datasets, selectedFrame, turns, codeCommands, codeOrigin, consent) => {
     const DATA_DIR = '/data';
     const OUT_DIR = '/data/out';
     const HELPER_DIR = '/home/pyodide';
@@ -43,6 +43,13 @@
      * @param {any[]} changes @returns {string[]}
      */
     const changesetPackages = (changes) => ['ifcopenshell'].concat((changes || []).some((op) => op && op.tool === 'compute_quantities') ? ['ifc5d'] : []);
+    /** The steps whose old quantities the core counts anew with ifc5d when an opening or a wall is of a form it does not reckon itself (P-3140, core 1.168.0). */
+    const MAY_MEASURE = new Set(['edit_type', 'swap_fill', 'move_opening', 'edit_element']);
+    /**
+     * What a change set does better with and goes without: ifc5d for the steps of MAY_MEASURE, as Dataregium has it. Without it the core counts the volume,
+     * and takes the other old quantities away with a note. @param {any[]} changes @returns {string[]}
+     */
+    const asidePackages = (changes) => (!changesetPackages(changes).includes('ifc5d') && (changes || []).some((op) => op && MAY_MEASURE.has(op.tool)) ? ['ifc5d'] : []);
 
     class PythonBridge {
       /** @param {{createEngine?: () => any}} [options] a factory for tests */
@@ -62,7 +69,7 @@
         /** stdout/stderr lines of the running command, in order. @type {Array<{kind: string, text: string}>} */
         this.streams = [];
         /** An AI started the code that runs, and the models of its that were refused. */ this.ai = false; this.refused = /** @type {string[]} */ ([]);
-        this.mplReady = false;
+        this.mplReady = false; this.asideSettled = false;
         this.plotlyReady = false;
         /** plotly figures shown this session (key -> figure JSON), exported by viz/plotly on the main thread. */
         this.plotlyFigures = new Map();
@@ -293,7 +300,7 @@
        * only leaves Python to report the missing module. matplotlib gets the Agg backend and the app's theme before
        * it is first used. With `ask: false` (a flow at start) only a consent already kept lets wheels be fetched, and a wheel
        * it may not fetch fails the command with that ConsentError before any code runs, so the flow's log says why.
-       * @param {string[]} names package names from catalog.referenced() @param {{ask?: boolean}} [options]
+       * @param {string[]} names package names from catalog.referenced() @param {{ask?: boolean, aside?: boolean}} [options] aside: a failure is always thrown (ensureAside)
        * @returns {Promise<string[]>} packages newly made available
        */
       async ensurePackages(names, options = {}) {
@@ -305,7 +312,7 @@
           fetched = res.packages;
         } catch (err) {
           D.log('python-bridge', err && err.name === 'ConsentError' ? 'packages not allowed' : 'packages failed', err);
-          if (options.ask === false && err && err.name === 'ConsentError') throw err;
+          if (options.aside || (options.ask === false && err && err.name === 'ConsentError')) throw err;
           return fetched;
         }
         const closure = catalog.closure(names);
@@ -334,6 +341,15 @@
           } catch (err) { D.log('python', 'plotly setup failed', err); }
         }
         return fetched;
+      }
+
+      /**
+       * Packages that a job goes on without: a no, no network or a run that may not ask stops nothing. What a person said no to, or could not be fetched, is
+       * not asked for again before Python starts anew. @param {string[]} names @param {{ask?: boolean}} [options]
+       */
+      async ensureAside(names, options = {}) {
+        if (!names.length || this.asideSettled) return;
+        try { await this.ensurePackages(names, Object.assign({}, options, { aside: true })); this.asideSettled = true; } catch (err) { this.asideSettled = options.ask !== false; D.log('python-bridge', 'the change goes on without ' + names.join(', '), err); }
       }
 
       /** What a step's code has read beside the dataset it is given (data/code-origin). @param {string} code @returns {Promise<string[]>} */
@@ -613,7 +629,7 @@
           // The libraries the steps name (append_type, update_type; data/type-library): each an IFC file, by its key.
           const libPaths = [];
           if ((options.libraries || []).length) wheel.libraries = await this.giveLibraries(options.libraries, libPaths);
-          await this.ensurePackages(changesetPackages(changes).concat(options.express ? ['pytest'] : [], idsPath || large ? ['ifctester'] : []), options.express ? Object.assign({ why: D.t('consent.why.express') }, options) : options);
+          await consent.during(async () => { await this.ensurePackages(changesetPackages(changes).concat(options.express ? ['pytest'] : [], idsPath || large ? ['ifctester'] : []), options.express ? Object.assign({ why: D.t('consent.why.express') }, options) : options); await this.ensureAside(asidePackages(changes), options); });
           this.streams = [];
           const info = await this.engine.evalJson(`_dataspatium._ifc_changeset("/data/step/model.in", ${JSON.stringify(JSON.stringify(changes))}, "/data/step/model-out.ifc", ${JSON.stringify(JSON.stringify(wheel))})`);
           if (options.keep && sized && info && info.kept && info.kept.left === 0 && await this.engine.evalJson(`_dataspatium._ifc_open_later(${JSON.stringify(MODEL)})`)) this.openAgain(options.wanted);
@@ -1255,7 +1271,7 @@
         return this.start();
       }
       /** What only the session that has ended had. */
-      forget() { if (this.calls) this.calls.end(); this.calls = null; this.lent = false; this.inner = null; this.ready = null; this.mirrored.clear(); this.origin.clear(); this.mplReady = false; this.plotlyReady = false; this.plotlyFigures.clear(); this.progress = null; }
+      forget() { if (this.calls) this.calls.end(); this.calls = null; this.lent = false; this.inner = null; this.ready = null; this.mirrored.clear(); this.origin.clear(); this.mplReady = false; this.asideSettled = false; this.plotlyReady = false; this.plotlyFigures.clear(); this.progress = null; }
     }
 
     function cleanError(err) {
@@ -1265,6 +1281,6 @@
     function unattendedRefusal(err) { return !!(err && err.name === 'ConsentError' && err.reason === 'unattended'); }
 
     const bridge = new PythonBridge();
-    return { bridge, PythonBridge, CORE, changesetPackages };
+    return { bridge, PythonBridge, CORE, changesetPackages, asidePackages };
   });
 })();
