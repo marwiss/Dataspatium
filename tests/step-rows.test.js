@@ -133,6 +133,35 @@ print(json.dumps(out))`);
     return said.trim().slice(0, 400);
   }, 180000);
 
+  test('step rows: in a large model the schema\'s rules find on what was written and what it names all that they find in the whole file (P-2953)', async (assert) => {
+    if (!await ready()) return 'skipped: Python components not cached (open the page with ?python=1)';
+    const bridge = bridgeOf(); await bridge.writeFile('/data/prov/regler.ifc', new TextEncoder().encode(house().text));
+    const r = await bridge.run(`
+import json, ifcopenshell, dataspatium as d
+P = "/data/prov/regler.ifc"; base = d._ifc_open(P); had = set(d._ifc_express(base))
+def first(m, cls): return next(iter(m.by_type(cls)))
+def orphan(m):
+    s = next(x for x in m.by_type("IfcProductDefinitionShape")); r = s.Representations[-1]
+    s.Representations = [m.create_entity("IfcShapeRepresentation", *[r[k] for k in range(4)])]
+def depth(m): first(m, "IfcExtrudedAreaSolid").Depth = -1.0
+def name(m): first(m, "IfcProject").Name = None
+def psets(m):
+    for _ in "ab": m.create_entity("IfcRelDefinesByProperties", ifcopenshell.guid.new(), RelatedObjects=[first(m, "IfcRailing")], RelatingPropertyDefinition=m.create_entity("IfcPropertySet", ifcopenshell.guid.new(), Name="A", HasProperties=[m.create_entity("IfcPropertySingleValue", Name="x")]))
+def same(m): first(m, "IfcRailing").Name = "Nytt"
+most, d.EXPRESS_MAX_ENTITIES, out = d.EXPRESS_MAX_ENTITIES, 0, []
+try:
+    for work in (orphan, depth, name, psets, same):
+        m = d._ifc_open(P); t = d._IfcTouched(m); work(m); t.let_go(); rows = d._IfcRows(m, t); assert rows.write(P, "/data/prov/ut.ifc"), rows.why
+        whole = sorted([f["rule"], f["id"]] for k, f in d._ifc_express(m).items() if k not in had and f["rule"])
+        got = d._ifc_express_new(base, m, size=1, ids=rows.written(), also=rows.checked(), limit=99)
+        out.append([work.__name__, sorted([f["rule"], f["id"]] for f in got["findings"]) == whole, len(whole), got["partial"]["checked"]])
+finally:
+    d.EXPRESS_MAX_ENTITIES = most
+print(json.dumps(out))`);
+    const said = r.entries.filter((/** @type {any} */ e) => e.kind !== 'input').map((/** @type {any} */ e) => e.text).join(''); assert.ok(said.includes('[['), said); const got = JSON.parse(said.slice(said.indexOf('[[')));
+    assert.deepEqual(got.map((/** @type {any[]} */ x) => [x[0], x[1], x[2] > 0]), [['orphan', true, true], ['depth', true, true], ['name', true, true], ['psets', true, true], ['same', true, false]], said); return said.trim().slice(0, 300);
+  }, 180000);
+
   test('step rows: a file with the same STEP id on two rows is refused with the id, not as one the memory was too small for (P-2312)', async (assert) => {
     const sizes = D.require('data/model-size'); const { t } = D.require('ui/i18n'); const words = t('model.err.twice', { id: '#12' });
     assert.equal(sizes.told(new Error('ValueError: The STEP id #12 stands on more than one row of the file')).message, words);

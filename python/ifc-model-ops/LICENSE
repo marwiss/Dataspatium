@@ -4,9 +4,9 @@ ifc-model-ops's core in Dataspatium
 ifc_model_ops.py in this folder is the file ifc_model_ops.py of the ifc-model-ops repository
 (https://github.com/marwiss/IFC-Model-Ops), copied unchanged, byte for byte:
 
-  commit   84354773bf41a28b42383eb4241e8fcb26e3b754 (tagged v1.155.0)
+  commit   8f318be30a19dc0a0152d82866e13978efeffdb6 (tagged v1.155.0)
   version  1.155.0 (__version__), the catalogue model-ops.json 1.129.0
-  SHA-256  3e58d4f938cbd88354755744a1dceb05cd4c81689c19213a2c931b4b36d13e06
+  SHA-256  364393316cf9cc751a53f5cf9e7ed7cd965ddef5c35cb2297c7c06a4914fcb08
 
 ifc-model-ops is written by Dataspatium's own licensor. Its repository is licensed under AGPL-3.0-or-later with additional terms
 under section 7, and its copyright holder lets Dataspatium use its copy under Dataspatium's own licence (the repository's README,

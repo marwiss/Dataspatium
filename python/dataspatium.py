@@ -1628,6 +1628,10 @@ class _IfcRows:
         there = lambda i: self.row(i) is not None  # noqa: E731
         return sorted(i for i in out if there(i))
 
+    def written(self):
+        """The ids of what is new or was written anew."""
+        return [int(row[1:row.index(b"=")]) for row in self.after]
+
     def size(self):
         """How many instances the file has now."""
         return self.touched.count - len(self.before) + len(self.after)
@@ -3839,16 +3843,16 @@ def _ifc_schema_new(base, model, findings, errors, limit=50):
     return new[:limit], sum(1 for f in new if f.get("level") == "error"), {"errors": len(old), "findings": old[:10]}
 
 
-def _ifc_express_new(base, model, limit=20, size=None, ids=None):
+def _ifc_express_new(base, model, limit=20, size=None, ids=None, also=()):
     """The EXPRESS rules at approval: {"ran", "errors", "findings"} with only what the base did not break already (the base is checked
     only when the candidate has findings), or {"ran": false, "note"} for a model above EXPRESS_MAX_ENTITIES or without the rules. In such
-    a large model the rules are tried on the instances the change set wrote (ids) and what refers to them alone (P-2311; the core's broken_rules since
+    a large model the rules are tried on the instances the change set wrote (ids), what refers to them and what they name (also) alone (P-2311, P-2953; the core's broken_rules since
     1.125.0): `partial` {"checked", "instances", "untried"} then says how many that was and which rules, those of the whole file, were not."""
     try:
         size = sum(1 for _ in model) if size is None else size  # the instances, not the highest id, which a guard of a long history raises
         if size > EXPRESS_MAX_ENTITIES:
             left = {"ran": False, "errors": 0, "findings": [], "note": "the schema's rules were left out on a model of %d instances" % size}
-            got = broken_rules(model, ids, base) if ids else None
+            got = broken_rules(model, ids, base, also=also) if ids or also else None
             if got is None:
                 return left
             new = []
@@ -4041,7 +4045,7 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
         rules = {"findings": [], "errors": 0, "warnings": 0, "rules": {}, "error": "%s: %s" % (type(exc).__name__, exc)}
     lap("rules")
     # A model too large for the EXPRESS rules says so in its preview too, which then holds for the approval (data/ifc-ops).
-    express = _ifc_express_new(base, model, size=size, ids=changed_ids) if opts.get("express") or size > EXPRESS_MAX_ENTITIES else None
+    express = _ifc_express_new(base, model, size=size, **({"ids": rows.written(), "also": changed_ids or ()} if rows.why is None else {"ids": changed_ids})) if opts.get("express") or size > EXPRESS_MAX_ENTITIES else None
     findings, errors = _ifc_rule_findings(findings, errors, rules, express)
     lap("express")
     try:
