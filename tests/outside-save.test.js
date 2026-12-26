@@ -24,12 +24,12 @@
     const token = 'provnyckel'; const queue = /** @type {any[]} */ ([]); const items = new Map(); let seq = 0;
     const json = (/** @type {number} */ status, /** @type {any} */ body) => ({ ok: status < 300, status, json: async () => body });
     return {
-      token, ask: (/** @type {string} */ name, /** @type {any} */ args, /** @type {(() => any)|undefined} */ at = undefined) => { const it = /** @type {any} */ ({ id: 'c' + (++seq), name, args, state: 'queued', at }); items.set(it.id, it); queue.push(it); return it; },
+      token, ask: (/** @type {string} */ name, /** @type {any} */ args, /** @type {(() => any)|undefined} */ at = undefined, /** @type {any} */ client = undefined) => { const it = /** @type {any} */ ({ id: 'c' + (++seq), name, args, state: 'queued', at, client }); items.set(it.id, it); queue.push(it); return it; },
       transport: async (/** @type {string} */ url, /** @type {any} */ init) => {
         const path = new URL(url).pathname; const body = init.body ? JSON.parse(init.body) : {}; const one = /^\/commands\/(c\d+)(\/result)?$/.exec(path); const it = one && items.get(one[1]);
         if (path === '/') return json(200, { name: 'Dataspatium-databasbrygga', version: '2.6.0', platform: 'linux', allowWrite: false, kinds: ['sqlite'], maxRows: 100000, fetch: true, commands: true });
         if (path === '/commands/catalog') return json(200, { registered: (body.commands || []).length });
-        if (path === '/commands/next') { const next = queue.shift(); if (!next) return json(200, {}); next.state = 'running'; return json(200, { id: next.id, name: next.name, args: next.args }); }
+        if (path === '/commands/next') { const next = queue.shift(); if (!next) return json(200, {}); next.state = 'running'; return json(200, { id: next.id, name: next.name, args: next.args, client: next.client }); }
         if (it && one[2]) { if (it.at) it.seen = await it.at(); Object.assign(it, body, { state: 'done' }); return json(200, { id: it.id, state: 'done' }); }
         return it ? json(200, { id: it.id, name: it.name, state: it.state }) : json(404, { error: path });
       },
@@ -54,6 +54,26 @@
       const read = await done(srv.ask('list_datasets', {})); assert.ok(read.ok && read.result.save_error, 'said until it is saved');
       const yes = await rename('antal_fullt', 'antal_igen', async () => stored(m.id, 'antal_igen')); assert.ok(yes.ok && yes.seen && !yes.result.save_error, JSON.stringify(yes.result));
     } finally { idb.saveBlob = own; await remote.setOn(false); remote.setAsker(null); await bridge.disconnect().catch(() => {}); bridge.setTransport(null); }
+  }, 90000);
+
+  test('outside save: one that fails after the answer is told by the next answer, a read too, to another program and in a new session, until it is saved', async (assert) => {
+    const m = await table('Misslyckas efteråt'); const srv = program(); bridge.setTransport(srv.transport); const own = idb.saveBlob; let fail = /** @type {any} */ (null);
+    remote.setAsker({ confirm: async () => true, approve: async () => true, log: () => {} });
+    const asked = async (/** @type {string} */ name, /** @type {any} */ args, /** @type {any} */ client) => { const it = srv.ask(name, args, undefined, client); await waitFor(() => it.state === 'done', 20000, name); assert.ok(it.ok, String(it.error)); return it.result; };
+    const one = { name: 'Program A', version: '1', session: 's1' }; const other = { name: 'Program B', version: '2', session: 's2' };
+    const on = async () => { await remote.setOn(true); await waitFor(() => remote.status().connected, 15000, 'the bridge'); };
+    try {
+      await bridge.connect('http://127.0.0.1:1', srv.token); await on();
+      idb.saveBlob = () => new Promise((_r, reject) => { fail = reject; });
+      const first = await asked('table.rename_column', { dataset: m.id, column: 'antal', name: 'antal_sen' }, one); assert.deepEqual([first.saving, first.save_error], [true, undefined], 'still saving');
+      fail(new Error('QuotaExceededError')); await waitFor(() => datasets.refusals().length, 5000, 'the refusal'); const said = t('commands.save.refused', { name: 'Misslyckas efteråt', error: 'QuotaExceededError' });
+      assert.equal((await asked('list_datasets', {}, one)).save_error, said, 'the same program'); assert.equal((await asked('list_datasets', {}, other)).save_error, said, 'another program');
+      await remote.setOn(false); await on(); assert.equal((await asked('list_datasets', {}, { name: 'Program A', version: '1', session: 's3' })).save_error, said, 'a new session');
+      // A project that lets no AI read it: that something is not saved is told, not its name.
+      const policy = D.require('data/ai-policy'); const view = policy.view; policy.view = async () => ({ dataset: (/** @type {string} */ id) => id === m.id });
+      try { assert.equal((await D.require('data/outside-save').after({ ok: true, result: {} })).result.save_error, t('commands.save.hidden')); } finally { policy.view = view; }
+      idb.saveBlob = own; await datasets.saveNow(m.id); assert.ok(!('save_error' in await asked('list_datasets', {}, other)), 'saved');
+    } finally { idb.saveBlob = own; await datasets.flushSaves().catch(() => {}); await remote.setOn(false); remote.setAsker(null); await bridge.disconnect().catch(() => {}); bridge.setTransport(null); }
   }, 90000);
 
   test('outside save: a save that takes long is told as saving, by the next answer too, until it is done; a failed command says what could not be saved', async (assert) => {

@@ -789,6 +789,17 @@
       "example": {}
     },
     {
+      "address": "check.fire_penetrations",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:fire-penetrations"],
+      "summary": {"sv": "Listar rör, kanaler och kablar genom väggar och bjälklag med brandklass, och om modellen visar en tätning (Brandtätning).", "en": "Lists the pipes, ducts and cables through walls and slabs with a fire rating, and whether the model shows a seal (Fire sealing)."},
+      "description": "Linked models are read too. B01: no seal in the model. B02: the seal's class is lower. B03: no opening drawn. B04: an opening with nothing in it. B05: the seal's class is not told. The requirement is the opening's FireRating, else the wall's or the slab's. Penetrations where the model gives no FireRating are counted in untried, never as passed. A seal is IfcDiscreteAccessory FILLER, IfcFastener MORTAR, what fills the opening (IfcRelFillsElement), or an element named as a fire seal.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
       "address": "check.bsdd",
       "for": ["model"],
       "needs": ["net"],

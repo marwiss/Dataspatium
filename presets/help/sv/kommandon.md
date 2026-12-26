@@ -8,7 +8,7 @@ Kommandona är appens funktioner utan gränssnitt: i flöden, från kommandorade
 - En åtgärd eller operation är också ett kommando med sin adress: `table.rename_column` eller `model.create_wall`, med `dataset` och operationens argument. Modellens operationer står i [Modelloperationer](modelloperationer.md); planernas, kartlagrens och ritningarnas listar `list_operations`.
 - En AI får ett körningsnummer när ett kommando tar längre än ungefär 50 sekunder. `read_run` hämtar svaret och `stop_run` avbryter. De finns bara för den AI-anslutning som startade kommandot. En ändring görs hel eller inte alls. Hade en plan eller ett flöde hunnit med några steg ligger de kvar, och svaret säger vilka.
 - En bild i ett svar står i `image` med `mime_type`, `base64`, `width` och `height`. En AI får den som en bild. Högst 1 000 000 tecken base64 ryms.
-- Ett kommando utifrån svarar när det som ändrats är sparat i webbläsaren. Tar det mer än fem sekunder, som i en stor modell, står `saving` i svaret, och i varje senare svar tills det är sparat: låt fliken vara öppen så länge. Gick det inte att spara säger `save_error` varför.
+- Ett kommando utifrån svarar när det som ändrats är sparat i webbläsaren. Tar det mer än fem sekunder, som i en stor modell, står `saving` i svaret, och i varje senare svar tills det är sparat: låt fliken vara öppen så länge. Gick det inte att spara säger `save_error` varför. Misslyckas det efter ett svar med `saving`, står `save_error` i nästa svar, också i det från en läsning som `list_datasets`, i en ny session och till ett annat program, tills det är sparat: fråga alltså en gång till efter `saving`.
 - Ett gammalt namn fungerar, men visas inte i listorna. Svaret säger det nya i `renamed_to`.
 - I appens Python och R kör `dm_run` ett kommando, `dm_commands` listar dem och `dm_help` visar argumenten. I Python skrivs `await` framför. Det gäller kod som du själv kör: konsolen, en anteckningsbok eller ett sparat skript, aldrig ett steg i ett recept eller ett diagrams kod. Efter ett nej frågar körningen inte igen.
 - I R körs ett uttryck om från början när det bett om ett kommando, med svaret på plats. Variabler, filer och slumptal återställs först. Skriv därför helst `svar <- dm_run(…)` på en egen rad, i synnerhet i en lång slinga. En lista med ett enda värde skrivs `list(…)`.
@@ -5218,6 +5218,14 @@ Inga argument.
 ### check.void_provisions
 
 Prövar hålförslagen mot det som går genom dem och det de sitter i (Hålförslag).
+
+För slagen: `model`.
+
+Inga argument.
+
+### check.fire_penetrations
+
+Listar rör, kanaler och kablar genom väggar och bjälklag med brandklass, och om modellen visar en tätning (Brandtätning).
 
 För slagen: `model`.
 

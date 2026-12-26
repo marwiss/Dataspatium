@@ -425,6 +425,6 @@
         }
         return answersOf(got, provisions);
       }
-      return { KINDS, SETS, renamed, holeOf, resize, unhole, follow, mayFollow, apart, isRound, nowOf, sizeText, send, answersAt, kindOf, read, measure, propose, proposalIn, answer, troubles, outdated, run, cut, issueOf, bcfFile, answersIn, goes, sidesOf };
+      return { KINDS, SETS, renamed, holeOf, resize, unhole, follow, mayFollow, apart, isRound, nowOf, sizeText, send, answersAt, kindOf, read, measure, propose, proposalIn, answer, troubles, outdated, run, cut, issueOf, bcfFile, answersIn, goes, sidesOf, SOLID, OPENINGS, placed, bytesOf, typesOf };
     });
 })();

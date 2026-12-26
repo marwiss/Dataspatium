@@ -5,15 +5,17 @@
  * and in tests. It measures the hole a wall or a slab needs where something goes through it, and tries each provision against the bodies
  * as they are now: what goes through it, whether that still has room, whether it goes through the whole thickness, and whether the wall
  * or the slab is open there. Nothing is compared with an earlier version, so a change shows whichever program made it.
+ * With `cross` it lists instead every pipe, duct or cable through a wall or a slab, in a hole or not, for the fire check (P-3093).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
 
   /**
-   * @param {{items: Array<{key: string, role: 'provision'|'hole'|'host'|'other'|'line', pos: Float64Array, ix: Uint32Array, whole?: boolean, across?: number[], wants?: string[]}>, ask?: {host: string, through: string, gap: number}|null}} input
+   * @param {{items: Array<{key: string, role: 'provision'|'hole'|'host'|'other'|'line'|'seal'|'thing', pos: Float64Array, ix: Uint32Array, of?: string, door?: boolean, whole?: boolean, across?: number[], wants?: string[]}>, ask?: {host: string, through: string, gap: number}|null, cross?: boolean}} input
    *   bodies in one system, Z up, metres; whole: a covering, which counts only where it goes through by itself (a pipe's insulation, not a layer of the wall); line: what may go on from the one asked about, as a pipe's next length; hole: an opening that is made, tried as a provision is and never in the way of one; ask: the hole one wall or slab needs, in place of trying the provisions
-   * @returns {any} for ask: {opening: {width, height, depth, centre, normal, across, flat}|null, through: string[]}; else {found: Array<{key, host, through, margin,
+   *   cross: what goes through each host; `of`: the host an opening is made in, and `door`: a door or a window fills it; seal: what may seal a hole; thing: anything else that a hole may be for
+   * @returns {any} for cross: {passes: Array<{host, keys, hole, shape, seals, width, height, centre}>, empty: Array<{host, hole, seals, width, height}>}, hole: the opening's key, shape: the host is open there with no opening in the file; for ask: {opening: {width, height, depth, centre, normal, across, flat}|null, through: string[]}; else {found: Array<{key, host, through, margin,
    *   short, open, opening, needed, fit, near, round}>}: margin the least room left on a side in metres (null when nothing goes through), short: it no longer goes through the whole
    *   thickness, open: 'open', 'part' or 'closed', opening: the provision's own place and size, needed: {width, height}, the size that would give 50 mm all round about the same middle; fit: the hole for what goes through where it is now, near: what that is when nothing goes through the provision any more
    */
@@ -83,10 +85,10 @@
     /** Whether what runs so goes through the whole thickness: a pipe cut level with the floor does too (G495). */
     var reaches = function (run, f) { return run[0] < f.slab[0] + 0.001 && run[1] > f.slab[1] - 0.001; };
     /** A body within a host together with those that go on from its end on the same line there; null when nothing of it is within. */
-    var joined = function (F, x) {
+    var joined = function (F, x, from) {
       var w = within(x, F); if (!w) return null;
       var out = { box: w.box.slice(), run: w.run.slice(), pts: w.pts, keys: [x.key] }; var room = [0, 1].map(function (k) { return Math.max(0.05, (w.box[k + 2] - w.box[k]) / 2); });
-      var left = items.filter(function (y) { return y !== x && (y.role === 'other' || y.role === 'line') && !y.whole === !x.whole && near(y.box, F.box); });
+      var left = (from || items).filter(function (y) { return y !== x && (y.role === 'other' || y.role === 'line') && !y.whole === !x.whole && near(y.box, F.box); });
       for (var more = true; more;) {
         more = false;
         left = left.filter(function (y) {
@@ -113,6 +115,43 @@
       var c = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
       return { width: up(box[2] - box[0] + 2 * GAP), height: up(box[3] - box[1] + 2 * GAP), diameter: up(2 * far(pts, c) + 2 * GAP), depth: r(F.slab[1] - F.slab[0]), centre: pointOf(F, c[0], c[1], (F.slab[0] + F.slab[1]) / 2), normal: F.n, across: F.u, flat: F.flat };
     };
+
+    /** A body's triangles seen along a host's normal, and whether a place there is covered by one. */
+    var seenOf = function (x, f) { var out = []; triangles(x, function (p) { var q = p.map(function (c) { return [dot(c, f.u), dot(c, f.v)]; }); var area = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1]); if (Math.abs(area) > 1e-9) out.push([q, area > 0 ? 1 : -1]); }); return out; };
+    var covers = function (list, m) { return list.some(function (e) { var q = e[0]; return [0, 1, 2].every(function (i) { var a = q[i]; var c = q[(i + 1) % 3]; return ((c[0] - a[0]) * (m[1] - a[1]) - (c[1] - a[1]) * (m[0] - a[0])) * e[1] >= 0; }); }); };
+    if (input.cross) {
+      var passes = []; var empty = []; var FACE = 0.05; var CLOSE = 0.05; var AWAY = [0.02, 0.05, 0.1, 0.2, 0.3, 0.5];
+      items.filter(function (x) { return x.role === 'host'; }).forEach(function (h) {
+        var here = items.filter(function (x) { return x !== h && x.role !== 'host' && near(x.box, h.box); }); var lines = here.filter(function (x) { return x.role === 'other'; });
+        var F = frameOf(h, { across: [1, 0, 0] }); var flatOf = function (x) { var s = reach(x, F.u); var t = reach(x, F.v); return [s[0], t[0], s[1], t[1]]; };
+        var holes = items.filter(function (x) { return x.role === 'hole' && x.of === h.key; }).map(function (x) { return { x: x, box: flatOf(x), seen: seenOf(x, F), used: false }; });
+        if (!lines.length && !holes.length) return;
+        // A collar or a plate may sit on the face of the wall, beside its thickness.
+        var seals = here.filter(function (x) { var d = reach(x, F.n); return x.role === 'seal' && d[0] < F.slab[1] + FACE && d[1] > F.slab[0] - FACE; }).map(function (x) { return { key: x.key, box: flatOf(x) }; });
+        var sealing = function (box) { return seals.filter(function (s) { return meet([box[0] - CLOSE, box[1] - CLOSE, box[2] + CLOSE, box[3] + CLOSE], s.box); }).map(function (s) { return s.key; }); };
+        var solid = null; var used = [];
+        lines.forEach(function (x) {
+          if (used.indexOf(x.key) >= 0) return; var w = joined(F, x, lines); if (!w || !reaches(w.run, F)) return; used = used.concat(w.keys);
+          var c = [(w.box[0] + w.box[2]) / 2, (w.box[1] + w.box[3]) / 2]; var half = [(w.box[2] - w.box[0]) / 2, (w.box[3] - w.box[1]) / 2]; var points = [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]].map(function (p) { return [c[0] + p[0] * half[0], c[1] + p[1] * half[1]]; });
+          var hole = holes.find(function (o) { return covers(o.seen, c); }) || holes.find(function (o) { return meet(o.box, w.box) && points.some(function (p) { return covers(o.seen, p); }); }); var shape = false;
+          if (hole && hole.x.door) return; if (hole) hole.used = true;
+          else {
+            solid = solid || seenOf(h, F);
+            if (!points.some(function (p) { return covers(solid, p); })) {
+              // The wall is open here with no opening of its own in the file: a hole in the shape when the wall goes on at every side, else past the wall.
+              shape = [[1, 0], [-1, 0], [0, 1], [0, -1]].every(function (d) { return AWAY.some(function (far) { return covers(solid, [c[0] + d[0] * (half[0] + far), c[1] + d[1] * (half[1] + far)]); }); });
+              if (!shape) return;
+            }
+          }
+          passes.push({ host: h.key, keys: w.keys, hole: hole ? hole.x.key : null, shape: shape, seals: sealing(w.box), width: r(w.box[2] - w.box[0]), height: r(w.box[3] - w.box[1]), centre: pointOf(F, c[0], c[1], (F.slab[0] + F.slab[1]) / 2) });
+        });
+        holes.forEach(function (o) {
+          if (o.used || o.x.door || here.some(function (x) { if (x.role !== 'other' && x.role !== 'thing') return false; var w = near(x.box, o.x.box) && within(x, F); return !!w && meet(w.box, o.box); })) return;
+          empty.push({ host: h.key, hole: o.x.key, seals: sealing(o.box), width: r(o.box[2] - o.box[0]), height: r(o.box[3] - o.box[1]) });
+        });
+      });
+      return { passes: passes, empty: empty };
+    }
 
     if (input.ask) {
       var by = function (key) { return items.find(function (x) { return x.key === key; }) || null; };

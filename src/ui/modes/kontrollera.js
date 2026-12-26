@@ -680,6 +680,7 @@
           { id: 'clash', group: 'model', title: 'model.tool.clash', untried: true, make: () => clashCard(ds) },
           { id: 'sheet-clashes', group: 'model', title: 'sheetclash.title', run: true, make: lazy('ui/kinds/sheet-clash-card', (m) => m.create(ctx, ds)) },
           { id: 'void-provisions', group: 'model', title: 'voidprov.title', run: true, make: () => voidCard.create(ctx, ds) },
+          { id: 'fire-penetrations', group: 'model', title: 'firepen.title', run: true, make: lazy('ui/kinds/fire-penetration-card', (m) => m.create(ctx, ds)) },
           { id: 'cloud', group: 'model', title: 'cloudcheck.title', run: true, make: () => cloudCard.create(ctx, ds), maybe: true },
           { id: 'terrain', group: 'model', title: 'tincheck.title', run: true, make: lazy('ui/kinds/terrain-card', (m) => m.create(ctx, ds)), maybe: true },
           { id: 'logcheck', group: 'model', title: 'logcheck.title', run: true, make: lazy('ui/kinds/logbook-card', (m) => m.create(ctx, ds)), maybe: true },
