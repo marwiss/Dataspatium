@@ -99,6 +99,8 @@
       const once = (what) => (l) => { let of = known.get(l); if (!of) known.set(l, of = {}); if (!(what in of)) of[what] = layerRows[what](l); return of[what]; };
       const kindOf = once('kindOf'); const fieldsOf = once('fieldsOf');
       /** A feature as the drawing tools take it: its attributes by name, and its place. */
+      /** What an AI has just changed, marked on the map. */
+      const aiMarks = D.require('ui/ai/map-marks').create({ handle: () => handle, dataset: () => ds });
       const asFeature = (row) => ({ layer: keyOf(row.fil, row.lager), properties: Object.assign({}, layerRows.attributes(row), { _rowid: row._rowid }), geometry: geometryOf(row) });
       const layerOf = (sel) => s.layers.find((l) => l.key === sel.layer) || { rows: [] };
       /** The drawing tools (ui/bearbeta/layer-draw) on the rows of this dataset's layers (data/layer-rows). */
@@ -270,7 +272,7 @@
           back = null;
           showPending();
           editor.mapDrawn(hd);
-          ai.mapDrawn();
+          ai.mapDrawn(); aiMarks.mapDrawn();
           syncTools();
           renderInspector();
           if (hd.info.basemapView) { const load = orthoLoad; orthoLoad = false; await basemapChoice.drawView(hd, { load, redraw: () => { orthoLoad = true; draw(); } }); }
@@ -376,7 +378,7 @@
         D.require('ui/pane-sections').render(slots.right, 'pane.right.bearbeta', items);
       }
 
-      function destroy() { seq++; if (unDrawn) { unDrawn(); unDrawn = null; } ai.destroy(); measurer.destroy(); editor.destroy(); if (unEdit) { unEdit(); unEdit = null; } if (options.overlays) options.overlays.detach(); if (handle) { handle.finalize(); handle = null; } groups = []; ctl = null; mapEl = null; slots = null; barEl = null; basemapEl = null; dataMenu = null; }
+      function destroy() { seq++; if (unDrawn) { unDrawn(); unDrawn = null; } ai.destroy(); aiMarks.destroy(); measurer.destroy(); editor.destroy(); if (unEdit) { unEdit(); unEdit = null; } if (options.overlays) options.overlays.detach(); if (handle) { handle.finalize(); handle = null; } groups = []; ctl = null; mapEl = null; slots = null; barEl = null; basemapEl = null; dataMenu = null; }
       return { render, destroy, keep, begun, leftPanel, state: s, editor, drawInto, ai, measurer, get handle() { return handle; }, get layers() { return ctl; }, get groups() { return groups; }, get viewBar() { return barEl; } };
     }
     return { create, layersOf, attributesOf };

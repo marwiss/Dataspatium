@@ -130,17 +130,33 @@
     }
     const isPicture = (name) => /\.(jpe?g|png|webp|gif|heic)$/i.test(name || '');
 
+    /**
+     * The issues of a dataset as BCF items (data/bcf-xml write): what the tables say, with the viewpoints of the file last read. The files
+     * attached to an issue are left out, as nobody has looked in them, and `left` counts them; so are the lists of people of the project.
+     * @param {string} id @returns {Promise<{items: any[], project: {id?: string, name?: string}, extensions: any, left: number}>}
+     */
+    async function itemsOf(id) {
+      const meta = await datasets.get(id); const all = await datasets.list(); const notes = beside(meta, all, 'comment'); const base = await lastRead(id); let left = 0;
+      const said = notes ? await rowsIn(notes.id) : []; const filled = (/** @type {any} */ r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v === '' ? null : v]));
+      const items = (await rowsIn(id)).map((row) => {
+        const guid = low(row.guid); const old = base && base.topics.find((x) => low(x.guid) === guid); const topic = Object.assign({}, old, filled(row), { labels: word(row.labels).split(',').map((x) => x.trim()).filter(Boolean) });
+        const refs = (old && old.document_references) || []; topic.document_references = refs.filter((x) => !x.document_guid); left += refs.length - topic.document_references.length;
+        return { topic, header: (old && old.header_files) || [], comments: said.filter((c) => low(c.topic_guid) === guid).map(filled), viewpoints: old ? Array.from(viewsOf(base, old.guid).values()) : [] };
+      });
+      return { items, project: (base && base.project) || {}, extensions: Object.assign({}, base && base.extensions, { users: [] }), left };
+    }
+
     /** Comments or components as a dataset beside the topics. @param {any} meta the topics @param {'comments'|'components'} kind @param {{columns: string[], rows: any[][]}} tb */
     const createBeside = (meta, kind, tb) => datasets.create({ name: `${meta.name}: ${t('opencde.kind.' + kind)}`, columns: tb.columns.map((c) => ({ name: c, type: 'text' })), rows: tb.rows, source: meta.source });
 
     /**
-     * Take the file in as `plan` says. Each dataset that changes is first kept as a version. @param {any} p of plan @returns {Promise<any>} the dataset of topics
+     * Take the file in as `plan` says. Each dataset that changes is first kept as a version, named by `p.label` when there is one. @param {any} p of plan @returns {Promise<any>} the dataset of topics
      */
     async function apply(p) {
       const { meta, read } = p; const touched = new Set(p.fresh.concat(p.changed).map((x) => x.guid));
       const silent = p.topics.some((x) => Object.keys(x.take).length);
       if (!touched.size && !silent) return datasets.get(meta.id);
-      const label = t('bcf.merge.version', { date: i18n.formatDateTime(new Date().toISOString()) });
+      const label = p.label || t('bcf.merge.version', { date: i18n.formatDateTime(new Date().toISOString()) });
       const merged = await mergedFile(p.base, read);
       await datasets.snapshot(meta.id, label);
       const handle = await datasets.ensureOpen(meta.id);
@@ -179,6 +195,6 @@
       }
       return datasets.get(meta.id);
     }
-    return { find, plan, apply, createBeside, labelOf };
+    return { find, plan, apply, createBeside, labelOf, itemsOf, isTopics, beside, rowsIn, lastRead };
   });
 })();

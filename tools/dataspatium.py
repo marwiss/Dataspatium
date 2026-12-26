@@ -39,9 +39,11 @@ itself. Close the app's window with that profile before a run: a browser holds i
 import argparse
 import base64
 import json
+import math
 import os
 import pathlib
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -65,6 +67,7 @@ class Client:
         self.bridge = bridge.rstrip("/")
         self.token = token
         self.timeout = timeout
+        self.client = {"name": "dataspatium.py", "version": VERSION, "session": secrets.token_hex(8)}
 
     def call(self, method, path, body=None, timeout=70):
         data = json.dumps(body).encode("utf-8") if body is not None else None
@@ -94,7 +97,7 @@ class Client:
     def run(self, name, args, timeout=None):
         """Queues the command and waits for the answer: {ok, result, error}. Ctrl+C cancels it on the bridge and waits for the app's
         last word, briefly."""
-        started = self.call("POST", "/commands", {"name": name, "args": args or {}})
+        started = self.call("POST", "/commands", {"client": self.client, "name": name, "args": args or {}})
         cid = started["id"]
         try:
             return self.wait(cid, timeout or self.timeout)
@@ -153,16 +156,57 @@ def save_file(out, path):
 
 
 # ---------------------------------------------------------------------------- MCP over stdio
+# The words, the two tools and the picture are the bridge's own for /mcp (tools/db_bridge.py), which is not imported: this file stands alone.
+MCP_RUNNING = "The command still runs, or waits for the person's answer in the app. Call read_run with this number for its answer, or stop_run to stop it."
+MCP_SILENT = "The app has not been heard from for a while: it may be closed, or busy with the command. " + MCP_RUNNING
+MCP_NO_RUN = "This connection has no run with that number"
+MCP_RUN = {"type": "string", "description": "the number of the run, as the command's answer gave it"}
+MCP_RUN_TOOLS = [
+    {"name": "read_run", "description": "The answer of a command that took long, by the number of its run. It waits a while for the answer, and says so when the command still runs.",
+     "inputSchema": {"type": "object", "properties": {"run": MCP_RUN}, "required": ["run"]}, "annotations": {"readOnlyHint": True}},
+    {"name": "stop_run", "description": "Stops a command that still runs or waits, by the number of its run. A change is made whole or not at all; the steps of a plan or a flow that were done stay, and the answer names them.",
+     "inputSchema": {"type": "object", "properties": {"run": MCP_RUN}, "required": ["run"]}, "annotations": {"readOnlyHint": False, "destructiveHint": False}},
+]
+# The most base64 characters of a picture in an answer, and how each kind of picture begins.
+MAX_PICTURE = 1000000
+PICTURES = {"image/png": "iVBORw0KGgo", "image/jpeg": "/9j/", "image/webp": "UklGR"}
+
+
+def mcp_content(ok, result, error):
+    """The answer of a command as MCP content: a picture ({image: {mime_type, base64, …}}) is a picture and the rest text."""
+    image = result.get("image") if ok and isinstance(result, dict) else None
+    if isinstance(image, dict) and "base64" in image:
+        data, kind = str(image.get("base64") or ""), str(image.get("mime_type") or "")
+        if len(data) > MAX_PICTURE:
+            ok, error = False, "The picture is too large for an answer: %d characters in base64, and at most %d fit. Ask for a smaller one." % (len(data), MAX_PICTURE)
+        elif kind not in PICTURES or not data.startswith(PICTURES[kind]) or len(data) % 4 or not re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", data):
+            ok, error = False, "The app's answer has a picture that cannot be read"
+        else:
+            rest = dict(result, image={k: v for k, v in image.items() if k != "base64"})
+            return {"content": [{"type": "image", "data": data, "mimeType": kind}, {"type": "text", "text": json.dumps(rest, ensure_ascii=False)}], "isError": False}
+    return {"content": [{"type": "text", "text": json.dumps(result if ok else {"error": error}, ensure_ascii=False)}], "isError": not ok}
+
+
 class Mcp:
     """A Model Context Protocol server: the app's commands as tools, every call relayed through the bridge."""
 
-    def __init__(self, client):
+    # A call waits this long for its answer before it gets the number of the run: an AI program gives up after a minute or more.
+    WAIT = 50.0
+    STOP_WAIT = 10.0
+
+    def __init__(self, client, wait=0):
         self.client = client
+        self.wait = float(wait or self.WAIT)
+        self.lock = threading.Lock()
+        self.runs = set()
+        self.calls = {}
 
     def tools(self):
         cat = self.client.catalog()
         out = []
         for c in cat.get("commands") or []:
+            if c["name"] in ("read_run", "stop_run"):
+                continue
             schema = c.get("parameters") or {"type": "object", "properties": {}}
             desc = str(c.get("description") or "")
             if c.get("writes"):
@@ -170,7 +214,59 @@ class Mcp:
             out.append({"name": c["name"], "description": desc, "inputSchema": schema, "annotations": {"readOnlyHint": not c.get("writes")}})
         if not cat.get("connected"):
             sys.stderr.write("dataspatium mcp: no app is connected to the bridge yet\n")
-        return out
+        return out + MCP_RUN_TOOLS
+
+    def call(self, name, args, mid):
+        """A tool call: the command's answer, or the number of its run when that takes long; read_run and stop_run take it from there.
+        Only the runs that this connection started are known here."""
+        if name in ("read_run", "stop_run"):
+            cid = str(args.get("run") or "")
+            with self.lock:
+                mine = cid in self.runs
+            if not mine:
+                return mcp_content(False, None, MCP_NO_RUN)
+            return self.stop(cid) if name == "stop_run" else self.answer(cid)
+        cid = self.client.call("POST", "/commands", {"client": self.client.client, "name": name, "args": args})["id"]
+        with self.lock:
+            self.runs.add(cid)
+            self.calls[json.dumps(mid)] = cid
+        try:
+            return self.answer(cid)
+        finally:
+            with self.lock:
+                self.calls.pop(json.dumps(mid), None)
+
+    def settled(self, cid, wait):
+        end = time.time() + wait
+        while True:
+            out = self.client.call("GET", "/commands/%s?wait=%d" % (cid, max(0, min(30, math.ceil(end - time.time())))))
+            if out.get("state") in ("done", "cancelled") or time.time() >= end:
+                return out
+            time.sleep(0.3)
+
+    def answer(self, cid):
+        out = self.settled(cid, self.wait)
+        if out.get("state") in ("done", "cancelled"):
+            return mcp_content(bool(out.get("ok")), out.get("result"), out.get("error"))
+        words = MCP_RUNNING if self.client.catalog().get("connected") else MCP_SILENT
+        return mcp_content(True, {"run": cid, "state": "stopping" if out.get("state") == "cancelling" else out.get("state"), "message": words}, None)
+
+    def cancel(self, cid):
+        try:
+            self.client.cancel(cid)
+        except BridgeError:  # done already, or gone
+            pass
+
+    def stop(self, cid):
+        self.cancel(cid)
+        out = self.settled(cid, self.STOP_WAIT)
+        if out.get("state") not in ("done", "cancelled"):
+            said = {"state": "stopping", "message": "The app stops it as soon as what it is doing is whole. Call read_run to see how it ended."}
+        elif out.get("ok"):
+            said = {"state": "finished", "message": "The command was done before it could be stopped. Call read_run for its answer."}
+        else:
+            said = {"state": "stopped", "message": str(out.get("error") or "")}
+        return mcp_content(True, dict({"run": cid}, **said), None)
 
     def handle(self, msg):
         method = msg.get("method")
@@ -178,9 +274,17 @@ class Mcp:
         params = msg.get("params") or {}
         if method == "initialize":
             wanted = str(params.get("protocolVersion") or "")
+            if isinstance(params.get("clientInfo"), dict):
+                self.client.client = dict(params["clientInfo"], session=self.client.client.get("session"))
             version = wanted if wanted in MCP_VERSIONS else MCP_VERSIONS[-1]
             return {"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": version, "capabilities": {"tools": {"listChanged": False}}, "serverInfo": {"name": "dataspatium", "version": VERSION},
                                                             "instructions": "The tools are the commands of the Dataspatium app open on this computer. Read with list_datasets, describe_dataset, read_rows and run_sql before changing anything; a tool that changes something runs only after the person approves it in the app. For a building model (IFC), list_operations with group model lists the modelling operations and describe_operation gives one's arguments, query_model reads the model, check_model_changes tries steps without changing anything, and change_model applies them as one undoable change set."}}
+        if method == "notifications/cancelled":
+            with self.lock:
+                cid = self.calls.get(json.dumps(params.get("requestId")))
+            if cid:
+                self.cancel(cid)
+            return None
         if method == "notifications/initialized" or (method or "").startswith("notifications/"):
             return None
         if method == "ping":
@@ -192,18 +296,27 @@ class Mcp:
                 return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32000, "message": str(err)}}
         if method == "tools/call":
             name = str(params.get("name") or "")
-            args = params.get("arguments") or {}
+            args = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
             try:
-                out = self.client.run(name, args)
+                result = self.call(name, args, mid)
             except BridgeError as err:
-                out = {"ok": False, "error": str(err)}
-            text = json.dumps(out.get("result") if out.get("ok") else {"error": out.get("error")}, ensure_ascii=False)
-            return {"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": text}], "isError": not out.get("ok")}}
+                result = mcp_content(False, None, str(err))
+            return {"jsonrpc": "2.0", "id": mid, "result": result}
         if mid is None:
             return None
         return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "Method not found: " + str(method)}}
 
     def serve(self, stdin=sys.stdin, stdout=sys.stdout):
+        """One message a line. A tool call has a thread of its own, so that a run can be stopped, and others asked, while it waits."""
+        said = threading.Lock()
+
+        def say(answer):
+            if answer is not None:
+                with said:
+                    stdout.write(json.dumps(answer, ensure_ascii=False) + "\n")
+                    stdout.flush()
+
+        waiting = []
         for line in stdin:
             line = line.strip()
             if not line:
@@ -211,15 +324,22 @@ class Mcp:
             try:
                 msg = json.loads(line)
             except ValueError:
-                stdout.write(json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}) + "\n")
-                stdout.flush()
+                say({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}})
                 continue
-            messages = msg if isinstance(msg, list) else [msg]
-            for m in messages:
-                answer = self.handle(m) if isinstance(m, dict) else None
-                if answer is not None:
-                    stdout.write(json.dumps(answer, ensure_ascii=False) + "\n")
-                    stdout.flush()
+            for m in msg if isinstance(msg, list) else [msg]:
+                if not isinstance(m, dict):
+                    continue
+                if m.get("method") == "tools/call":
+                    one = threading.Thread(target=lambda m=m: say(self.handle(m)), daemon=True)
+                    one.start()
+                    waiting = [x for x in waiting if x.is_alive()] + [one]
+                else:
+                    say(self.handle(m))
+        for one in waiting:
+            one.join(self.wait + 30)
+        # The program is gone, and with it the only one who could read an answer or stop what still runs.
+        for cid in list(self.runs):
+            self.cancel(cid)
 
 
 # ---- running the app without a window (IB-13) -------------------------------------------------------------------------------
@@ -403,7 +523,8 @@ def main(argv=None):
     pl = sub.add_parser("plan", help="run a flow file as a plan (the person approves it once in the app)")
     pl.add_argument("file")
     pl.add_argument("--name", default="")
-    sub.add_parser("mcp", help="serve the commands as MCP tools over stdio")
+    m = sub.add_parser("mcp", help="serve the commands as MCP tools over stdio")
+    m.add_argument("--wait", type=float, default=0, help="how many seconds a call waits before it gets the number of its run (default 50)")
     for name, text in (("open", "open the app in its own browser profile"),
                        ("headless", "run the flows at start without a window, in that profile"),
                        ("schedule", "print the command that runs `headless` every day (changes nothing itself)")):
@@ -426,7 +547,7 @@ def main(argv=None):
             print(json.dumps(client.catalog(), ensure_ascii=False, indent=2))
             return 0
         if a.what == "mcp":
-            Mcp(client).serve()
+            Mcp(client, a.wait).serve()
             return 0
         if a.what == "cancel":
             print(json.dumps(client.cancel(a.id), ensure_ascii=False, indent=2))

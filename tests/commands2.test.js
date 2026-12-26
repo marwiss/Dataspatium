@@ -102,6 +102,11 @@
       assert.ok(files.ok && files.result.files[0].name === 'hus.ifc' && files.result.files[0].model === true && files.result.files[0].version === 2);
       const fetched = await commands.run('cde_fetch_file', { source: 'Kommandoserver', project: 'Bygglov', file: 'hus.ifc' }, trusted);
       assert.ok(fetched.ok && fetched.result.id === 'ds-x' && calls[2][0] === 'import' && calls[2][1] === 'p1', JSON.stringify(fetched));
+      stub('fetchComments', async (_c, projectId, list) => ({ columns: ['topic_guid', 'topic', 'guid', 'date', 'author', 'comment', 'viewpoint_guid'], rows: [[list[0].guid, list[0].title, 'c9', '2026-12-01T10:00:00Z', 'Granskaren', 'Se väggen', 'v1']] }));
+      stub('fetchComponents', async (_c, projectId, list) => ({ columns: ['topic', 'topic_guid', 'viewpoint_guid', 'role', 'ifc_guid', 'color'], rows: [[list[0].title, list[0].guid, 'v1', 'selection', '0Vagg', null], [list[0].title, list[0].guid, 'v1', 'coloring', '0Dorr', 'FF0000']] }));
+      const whole = await commands.run('cde_read_topic', { source: 'Kommandoserver', project: 'Bygglov', topic: 'spricka i vägg' });
+      assert.ok(whole.ok && whole.result.topic.guid === 'g1' && whole.result.comments[0].comment === 'Se väggen' && whole.result.viewpoints === 1 && !whole.result.truncated, JSON.stringify(whole));
+      assert.deepEqual(whole.result.elements.map((x) => [x.guid, x.role, x.color]), [['0Vagg', 'selection', null], ['0Dorr', 'coloring', 'FF0000']]);
       const missing = await commands.run('cde_fetch_file', { source: 'Kommandoserver', project: 'Bygglov', file: 'finns-inte.ifc' }, trusted);
       assert.ok(!missing.ok && missing.error === t('commands.err.missing', { what: t('commands.what.file'), ref: 'finns-inte.ifc' }));
       const noProject = await commands.run('cde_list_topics', { source: 'Kommandoserver', project: 'Okänt' });
@@ -208,6 +213,14 @@
     assert.ok(bad.ok && bad.result.wrong === 3 && bad.result.steps.every((s) => s.error), JSON.stringify(bad.result).slice(0, 300));
     const json = await commands.run('check_model_changes', { dataset: model.id, steps: '{"tool": "create_wall"}', preview: null });
     assert.ok(!json.ok && json.error === t('commands.err.steps'), json.error);
+    // A storey the model does not have is told, with those it has; one an earlier step makes, a ref and building/storey are not.
+    const storeyed = await datasets.create({ name: 'Kommandoprov våningar', columns: ['id', 'kategori', 'vaning'].map((name) => ({ name, type: name === 'id' ? 'integer' : 'text' })), rows: [[1, 'byggdel', 'Plan 1'], [2, 'byggdel', 'Plan 2']], kind: 'model' });
+    created.push(storeyed.id);
+    const wallIn = (storey) => ({ tool: 'create_wall', arguments: { storey, start: [0, 0], end: [6, 0], thickness: 0.2, height: 2.7, name: null } });
+    const madeStep = { tool: 'create_storeys_and_grid', arguments: { storeys: [{ name: 'Vind', elevation: 5.4 }], grid: null } };
+    const triedIn = await commands.run('check_model_changes', { dataset: storeyed.id, steps: JSON.stringify([wallIn('Plan 7'), wallIn('Vind'), wallIn('plan 1'), wallIn('Hus A/Plan 2'), wallIn(null), madeStep, wallIn('Vind')]), preview: null });
+    assert.deepEqual(triedIn.result && triedIn.result.steps.map((s) => !!s.error), [true, true, false, false, false, false, false], JSON.stringify(triedIn.result || triedIn.error).slice(0, 700));
+    assert.ok(/Plan 7.*Plan 1, Plan 2/.test(triedIn.result.steps[0].error), triedIn.result.steps[0].error);
     const notModel = await commands.run('check_model_changes', { dataset: table.id, steps: STEPS, preview: null });
     assert.ok(!notModel.ok && notModel.error === t('commands.err.model', { name: table.name }), notModel.error);
     // A preview from outside never starts Python: the read says so (Python is not running in this test).

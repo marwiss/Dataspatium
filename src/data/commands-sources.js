@@ -20,10 +20,12 @@
       layer: { tile: 'newlayer', keys: { geometry: 'geometry', crs: 'crs', columns: 'columns' } },
       table: { tile: 'newtable', keys: { columns: 'columns' } },
     };
+    /** Datasets made of a result, as Skapa datamängd under Analysera makes them, and what each is told with. */
+    const FROM = { sql: ['dataset', 'sql'], analysis: ['dataset', 'analysis', 'arguments'] };
     const PICTURES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 
-    /** @param {{define: (what: any) => any, dataset: (ref: string) => Promise<any>, modelDataset: (ref: string) => Promise<any>, pick: (list: any[], ref: string, what: string) => any, keep: (files: any[]) => string[]}} own */
-    function add({ define, dataset, modelDataset, pick, keep }) {
+    /** @param {{define: (what: any) => any, dataset: (ref: string) => Promise<any>, modelDataset: (ref: string) => Promise<any>, pick: (list: any[], ref: string, what: string) => any, keep: (files: any[]) => string[], ownArguments: (post: any, text: string) => any}} own */
+    function add({ define, dataset, modelDataset, pick, keep, ownArguments }) {
       const made = (d) => ({ id: d.id, name: d.name, kind: d.kind || 'table', rows: d.rowCount || 0 });
       const jsonOf = (text) => {
         let v; try { v = JSON.parse(text || '{}'); } catch (_e) { throw new Error(t('commands.err.json')); }
@@ -98,9 +100,27 @@
       });
 
       // ---------------------------------------------------------------------------- new datasets and their care
+      /** A dataset of what a question or an analysis gives, with its shapes. @param {any} a the command's arguments @param {any} ctx */
+      async function fromResult(a, ctx) {
+        const given = jsonOf(a.values); const keys = FROM[/** @type {'sql'} */ (a.kind)]; const unknown = Object.keys(given).filter((k) => !keys.includes(k));
+        if (unknown.length || keys.slice(0, 2).some((k) => !String(given[k] || '').trim())) throw new Error(unknown.length ? t('commands.err.source.values', { names: unknown.join(', '), list: keys.join(', ') }) : t('commands.err.new.from', { kind: a.kind, list: keys.slice(0, 2).join(', ') }));
+        const d = await dataset(String(given.dataset));
+        if (a.kind === 'sql') {
+          const query = D.require('data/query'); const sql = String(given.sql).trim().replace(/;\s*$/, '');
+          // Tried first where nothing can be written: a statement that would change data is refused here.
+          try { await query.select(d.id, sql, { limit: 1, readOnly: true }); } catch (err) { throw query.changes(err) ? new Error(t('commands.err.readonly')) : err; }
+          return made(await query.createDataset(d.id, sql, { name: a.name || t('commands.new.sql.name', { name: d.name }) }));
+        }
+        const answers = D.require('data/check-answer'); const e = answers.find(String(given.analysis), 'analysis'); const args = ownArguments(e, typeof given.arguments === 'string' ? given.arguments : JSON.stringify(given.arguments || {}));
+        const got = await answers.tableOf(d, e.address, args, ctx); const types = D.require('data/types').inferColumns(got.columns.map((c) => c.name), got.rows.slice(0, 2000), {}); const called = D.require('data/check-register').called(e.address, 'analysis');
+        const columns = got.columns.map((c, i) => ({ name: c.name, type: c.type || types[i].type, label: c.label || c.name }));
+        const at = await datasets.create({ name: a.name || t('commands.new.analysis.name', { analysis: called, name: d.name }), columns, rows: got.rows, description: [got.summary].concat(got.untried.map((u) => u.reason)).filter(Boolean).join(' '), source: { kind: 'derived', from: d.id, tool: e.address, settings: args } });
+        return made(at);
+      }
       define({
         name: 'create_dataset',
-        async run(a) {
+        async run(a, ctx = {}) {
+          if (Object.prototype.hasOwnProperty.call(FROM, a.kind)) return fromResult(a, ctx);
           const spec = NEW[a.kind]; const form = D.require('ui/datasets/new-dataset');
           // What the tier or the country hides in Ny datamängd is not made here either.
           if (!form.shownItems().some((x) => x.id === spec.tile)) throw new Error(t('commands.err.new.hidden', { kind: a.kind }));
@@ -173,15 +193,16 @@
       define({ name: 'search_bsdd', async run(a) { return tool('', 'search_bsdd', a); } });
       define({ name: 'cde_query_graph', async run(a) { const { dataset: ref, query, ...rest } = a; return tool((await modelDataset(ref)).id, 'server_query', Object.assign(rest, { name: query })); } });
       /** A picture drawn off screen, kept among the files commands have made. */
-      async function picture(a, name) {
+      async function picture(a, name, ctx) {
         const d = await modelDataset(a.dataset); const args = Object.assign({}, a); delete args.dataset;
         const { picture: p, ...said } = await tool(d.id, name, args, { images: true });
         const bytes = Uint8Array.from(atob(p.data), (c) => c.charCodeAt(0));
-        const files = keep([{ name: D.require('platform/files').safeName(d.name, PICTURES[p.mediaType] || 'png'), blob: new Blob([bytes], { type: p.mediaType }) }]);
-        return Object.assign({ files }, said);
+        const blob = new Blob([bytes], { type: p.mediaType }); const shown = await ctx.show(blob, { datasets: [d] });
+        const files = keep([{ name: D.require('platform/files').safeName(d.name, PICTURES[p.mediaType] || 'png'), blob }]);
+        return Object.assign({ files }, said, shown);
       }
-      define({ name: 'render_view', run: (a) => picture(a, 'render_view') });
-      define({ name: 'render_section', run: (a) => picture(a, 'plan_or_section') });
+      define({ name: 'render_view', run: (a, ctx = {}) => picture(a, 'render_view', ctx) });
+      define({ name: 'render_section', run: (a, ctx = {}) => picture(a, 'plan_or_section', ctx) });
     }
     return { add, NEW_KINDS: Object.keys(NEW), SOURCE_KINDS: ['api', 'database', 'example', 'boundaries', 'sample_model'] };
   });

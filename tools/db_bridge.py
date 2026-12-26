@@ -30,8 +30,15 @@ With --dwg-converter "COMMAND" it turns a DWG drawing from the app into DXF with
 {out} the DXF file, {infolder} and {outfolder} their folders; without any of them the two files are put last. It runs without a
 shell (never a batch file), in a folder of its own that is removed afterwards. The page sends only the drawing's bytes.
 
+With --chat (what tools/start-bridge.sh and .command give) an AI chat on this computer reaches the app: --allow-commands, and the app
+opens in the browser with a link whose code is given for the token once, within two minutes (POST /pair {code} -> {token}), so that the
+token never stands in an address. An AI program connects over MCP (Streamable HTTP, POST /mcp) with a key of its own that opens
+nothing else (GET /chat -> {url, key, clients}, for the app); /mcp refuses every request that has an Origin, so no page reaches it.
+What it may do is what the app's commands may: what changes something is approved by the person in the app.
+
 Usage:
   python tools/db_bridge.py
+  python tools/db_bridge.py --port 8765 --chat
   python tools/db_bridge.py --port 8731 --allow-write
   python tools/db_bridge.py --allow-edit
   python tools/db_bridge.py --dwg-converter "dwg2dxf -y -o {out} {in}"
@@ -40,7 +47,8 @@ Options: --port N (0 = random), --token T (default random), --allow-write, --max
   --allow-origin O (repeatable; default "null" and https://marwiss.github.io; localhost origins are always allowed),
   --allow-host H (repeatable; the hosts /fetch may reach, none by default), --max-fetch-mb N (default 50),
   --allow-edit, --freecad PATH, --blender PATH, --qgis PATH, --folder PATH, --max-folder-mb N (default 512),
-  --dwg-converter COMMAND.
+  --dwg-converter COMMAND, --allow-commands, --chat, --app ADDRESS (the app --chat opens), --no-browser (only print the link),
+  --mcp-wait SECONDS (how long a call over /mcp waits before it gets the number of its run; read_run and stop_run take it from there).
 
 Protocol (JSON): GET / (info), GET /sources, POST /tables {source}, POST /columns {source, table},
   POST /rows {source, table, limit, filter, projection}, POST /query {source, sql, limit, approved}, GET /log, GET or POST /stop,
@@ -62,15 +70,18 @@ takes an optional JSON filter and projection (MongoDB's own, never JavaScript), 
 GET / tells which drivers are installed (drivers: {kind: {name, ok, version, via, package}}).
 """
 import argparse
+import atexit
 import base64
 import datetime
 import decimal
 import glob
+import hmac
 import importlib
 import io
 import json
 import math
 import os
+import pathlib
 import re
 import secrets
 import shutil
@@ -86,6 +97,7 @@ import time
 import http.client
 import ipaddress
 import urllib.parse
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 try:
@@ -94,7 +106,7 @@ try:
 except ImportError:  # pragma: no cover - optional
     pyodbc = None
 
-VERSION = "2.14.0"
+VERSION = "2.16.0"
 
 
 def parse_args():
@@ -107,6 +119,10 @@ def parse_args():
     p.add_argument("--allow-host", action="append", default=None)
     p.add_argument("--max-fetch-mb", type=int, default=50)
     p.add_argument("--allow-commands", action="store_true", help="let programs on this computer run the app's commands through the bridge")
+    p.add_argument("--chat", action="store_true", help="for an AI chat: --allow-commands, and the app opens in the browser with a link that connects it once")
+    p.add_argument("--app", default="", help="the app's address for --chat; by default index.html beside this folder, otherwise the app on the web")
+    p.add_argument("--mcp-wait", type=float, default=0, help="how many seconds a call from an AI program waits before it gets the number of its run (default 50)")
+    p.add_argument("--no-browser", action="store_true", help="with --chat: print the link and open nothing")
     p.add_argument("--allow-edit", action="store_true", help="let the app open a model in FreeCAD or Blender with Bonsai, or a plan or map layers in QGIS, on this computer")
     p.add_argument("--freecad", default="", help="FreeCAD's program file, when it is not in its usual place")
     p.add_argument("--blender", default="", help="Blender's program file (with Bonsai), when it is not in its usual place")
@@ -968,6 +984,13 @@ def kinds():
     return ["sqlite"] + (["dsn", "odbc", "access", "excel"] if pyodbc else []) + [k for d in DRIVERS + [MONGO] if d.load() is not None for k in d.kinds]
 
 
+def client_of(info):
+    """{name, version, session} of a program, by what it says itself (session: one connection of it, no secret): without control characters, and short."""
+    info = info if isinstance(info, dict) else {}
+    clean = lambda x: "".join(c for c in str(x or "") if c.isprintable()).strip()[:60]
+    return {"name": clean(info.get("title") or info.get("name")), "version": clean(info.get("version")), "session": clean(info.get("session"))}
+
+
 class Commands:
     """POST /commands from a program on this computer (the CLI tools/dataspatium.py, an MCP client), picked up by the app that has
     Styrning utifrån on (GET /commands/next), run there under the app's own rules (a writing command is approved by the person)
@@ -978,7 +1001,9 @@ class Commands:
 
     MAX_QUEUE = 100
     MAX_WAIT = 60.0
-    TTL = 300.0
+    TTL = 1800.0
+    MAX_DONE = 100
+    MAX_AGE = 6 * 3600.0
     PAGE_TIMEOUT = 90.0
 
     def __init__(self):
@@ -988,6 +1013,7 @@ class Commands:
         self.catalog = None
         self.seen = 0.0
         self.seq = 0
+        self.mcp = None
 
     def connected(self):
         return self.catalog is not None and time.time() - self.seen < self.PAGE_TIMEOUT
@@ -1004,7 +1030,9 @@ class Commands:
             self._expire()
             return {"connected": self.connected(), "commands": list(self.catalog or []), "queued": len(self.queue)}
 
-    def submit(self, body):
+    def submit(self, body, client=None):
+        """Queue a command; `client` is the program that asks, {name, version}, as it says itself."""
+        client = client or client_of(body.get("client"))
         with self.lock:
             self._expire()
             if not self.connected():
@@ -1017,7 +1045,7 @@ class Commands:
             args = body.get("args")
             self.seq += 1
             cid = "c%d-%s" % (self.seq, secrets.token_hex(4))
-            self.items[cid] = {"id": cid, "name": name, "args": args if isinstance(args, dict) else {}, "state": "queued", "at": time.time()}
+            self.items[cid] = {"id": cid, "name": name, "args": args if isinstance(args, dict) else {}, "client": client, "state": "queued", "at": time.time()}
             self.queue.append(cid)
             self.lock.notify_all()
             return 202, {"id": cid, "state": "queued"}
@@ -1026,6 +1054,11 @@ class Commands:
         """The next queued command for the app, or {} after `wait` seconds."""
         with self.lock:
             end = time.time() + wait
+            # The app runs one command at a time and answers before it asks for the next: one still running was lost with its page.
+            for it in self.items.values():
+                if it["state"] in ("running", "cancelling"):
+                    it.update({"state": "done", "ok": False, "error": MCP_LOST, "lost": True, "done_at": time.time()})
+            self.lock.notify_all()
             while True:
                 self.seen = time.time()
                 self._expire()
@@ -1034,18 +1067,22 @@ class Commands:
                     it = self.items[cid]
                     it["state"] = "running"
                     it["started"] = time.time()
-                    return {"id": cid, "name": it["name"], "args": it["args"]}
+                    return {"id": cid, "name": it["name"], "args": it["args"], "client": it["client"], "clients": self.clients()}
                 left = end - time.time()
                 if left <= 0:
-                    return {}
+                    return {"clients": self.clients()}
                 self.lock.wait(min(left, 5.0))
+
+    def clients(self):
+        """The names of the AI programs that have connected over /mcp."""
+        return self.mcp.clients() if self.mcp else []
 
     def finish(self, cid, body):
         with self.lock:
             it = self.items.get(cid)
             if not it:
                 return 404, {"error": "Okänt kommando " + cid}
-            it.update({"state": "done", "cancelled": it["state"] == "cancelling", "ok": bool(body.get("ok")), "result": body.get("result"), "error": body.get("error"), "done_at": time.time()})
+            it.update({"state": "done", "lost": False, "cancelled": it["state"] == "cancelling", "ok": bool(body.get("ok")), "result": body.get("result"), "error": body.get("error"), "done_at": time.time()})
             self.seen = time.time()
             self.lock.notify_all()
             return 200, {"id": cid, "state": "done"}
@@ -1061,6 +1098,11 @@ class Commands:
                 if it["state"] in ("done", "cancelled", "cancelling") or time.time() >= end:
                     return 200, {k: it.get(k) for k in ("id", "name", "state", "ok", "result", "error", "cancelled")}
                 self.lock.wait(min(end - time.time(), 5.0))
+
+    def alive(self):
+        """The app asked about the command it runs: it is there, however long that takes."""
+        with self.lock:
+            self.seen = time.time()
 
     def cancel(self, cid):
         """A queued command is cancelled at once; a running one is marked, and the app stops it at its next check."""
@@ -1080,14 +1122,19 @@ class Commands:
             return 409, {"error": "Kommandot är redan klart", "id": cid, "state": it["state"]}
 
     def _expire(self):
+        """What is done goes after a while, and the oldest first when they are many; what waits or runs stays while the app is there."""
         now = time.time()
-        for cid in list(self.items):
-            it = self.items[cid]
-            old = (it.get("done_at") and now - it["done_at"] > self.TTL) or (not it.get("done_at") and now - it["at"] > 2 * self.TTL)
-            if old:
-                self.items.pop(cid, None)
-                if cid in self.queue:
-                    self.queue.remove(cid)
+        done = sorted((it["done_at"], cid) for cid, it in self.items.items() if it.get("done_at"))
+        gone = {cid for at, cid in done if now - at > self.TTL} | {cid for _at, cid in done[:-self.MAX_DONE]}
+        for cid, it in self.items.items():
+            age = now - it["at"]
+            if not it.get("done_at") and (age > self.MAX_AGE or (age > 600 and not self.connected())):
+                gone.add(cid)
+        for cid in gone:
+            self.items.pop(cid, None)
+            if cid in self.queue:
+                self.queue.remove(cid)
+
 
 
 # ---- a model opened in FreeCAD or Blender with Bonsai, a GeoPackage in QGIS (--allow-edit) ----
@@ -1643,13 +1690,285 @@ class Converter:
             self.lock.release()
 
 
+# ---- an AI chat (--chat) ----
+WEB_APP = "https://marwiss.github.io/Dataspatium/"
+MCP_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
+MCP_WORDS = ("The tools are the commands of the Dataspatium app open on this computer. Read with list_datasets, describe_dataset, read_rows and run_sql before "
+             "changing anything; a tool that changes something waits until the person has approved it in the app. A tool that takes long answers with "
+             "the number of its run: read_run gives its answer later, and stop_run stops it.")
+MCP_RUNNING = "The command still runs, or waits for the person's answer in the app. Call read_run with this number for its answer, or stop_run to stop it."
+MCP_LOST = "The app was closed, loaded anew or disconnected while the command ran, so its answer is gone. Look at the data to see whether it was done."
+MCP_SILENT = "The app has not been heard from for a while: it may be closed, or busy with the command. " + MCP_RUNNING
+MCP_NO_RUN = "This connection has no run with that number"
+MCP_RUN = {"type": "string", "description": "the number of the run, as the command's answer gave it"}
+MCP_RUN_TOOLS = [
+    {"name": "read_run", "description": "The answer of a command that took long, by the number of its run. It waits a while for the answer, and says so when the command still runs.",
+     "inputSchema": {"type": "object", "properties": {"run": MCP_RUN}, "required": ["run"]}, "annotations": {"readOnlyHint": True}},
+    {"name": "stop_run", "description": "Stops a command that still runs or waits, by the number of its run. A change is made whole or not at all; the steps of a plan or a flow that were done stay, and the answer names them.",
+     "inputSchema": {"type": "object", "properties": {"run": MCP_RUN}, "required": ["run"]}, "annotations": {"readOnlyHint": False, "destructiveHint": False}},
+]
+# The most base64 characters of a picture in an answer, and how each kind of picture begins.
+MAX_PICTURE = 1000000
+PICTURES = {"image/png": "iVBORw0KGgo", "image/jpeg": "/9j/", "image/webp": "UklGR"}
+
+
+def mcp_content(ok, result, error):
+    """The answer of a command as MCP content: a picture ({image: {mime_type, base64, …}}) is a picture and the rest text."""
+    image = result.get("image") if ok and isinstance(result, dict) else None
+    if isinstance(image, dict) and "base64" in image:
+        data, kind = str(image.get("base64") or ""), str(image.get("mime_type") or "")
+        if len(data) > MAX_PICTURE:
+            ok, error = False, "The picture is too large for an answer: %d characters in base64, and at most %d fit. Ask for a smaller one." % (len(data), MAX_PICTURE)
+        elif kind not in PICTURES or not data.startswith(PICTURES[kind]) or len(data) % 4 or not re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", data):
+            ok, error = False, "The app's answer has a picture that cannot be read"
+        else:
+            rest = dict(result, image={k: v for k, v in image.items() if k != "base64"})
+            return {"content": [{"type": "image", "data": data, "mimeType": kind}, {"type": "text", "text": json.dumps(rest, ensure_ascii=False)}], "isError": False}
+    return {"content": [{"type": "text", "text": json.dumps(result if ok else {"error": error}, ensure_ascii=False)}], "isError": not ok}
+
+
+class Pairing:
+    """The one-time code of the link that opens the app: it is given for the token once, within TTL seconds, so that the token itself
+    never stands in an address or in the browser's history. The code is never logged, and an answer never repeats it."""
+
+    TTL = 120.0
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.code = ""
+        self.until = 0.0
+
+    def fresh(self):
+        with self.lock:
+            self.code = secrets.token_urlsafe(24)
+            self.until = time.monotonic() + self.TTL
+            return self.code
+
+    def take(self, code):
+        """Whether this is the code, which is then used up; a wrong one leaves it."""
+        with self.lock:
+            ok = bool(self.code) and time.monotonic() < self.until and hmac.compare_digest(self.code.encode(), str(code or "").encode())
+            if ok:
+                self.code = ""
+            return ok
+
+
+class Mcp:
+    """The app's commands as the tools of a Model Context Protocol server over HTTP (POST /mcp, one JSON answer each). It has a key of
+    its own, which opens nothing else in the bridge: the AI program that keeps the key never holds the app's token."""
+
+    WAIT = 50.0
+    STOP_WAIT = 10.0
+    MAX_SESSIONS = 50
+    MAX_BODY = 16 * 1024 * 1024
+
+    def __init__(self, commands, wait=0):
+        """`wait`: how long a call waits for its answer before it gets the number of the run; an AI program gives up after a minute or more."""
+        self.commands = commands
+        self.wait = float(wait or self.WAIT)
+        self.runs = {}
+        self.key = secrets.token_urlsafe(24)
+        self.lock = threading.Lock()
+        self.sessions = {}
+        self.calls = {}
+        commands.mcp = self
+
+    def clients(self):
+        with self.lock:
+            return sorted({s["name"] for s in self.sessions.values()})
+
+    def open(self, info):
+        """A session of a program, by the name it says it has."""
+        client = client_of(info)
+        client["name"] = client["name"] or "MCP"
+        # Tells this connection from another of the same name in the app; it opens nothing.
+        client["session"] = secrets.token_hex(8)
+        sid = secrets.token_urlsafe(18)
+        with self.lock:
+            many = list(self.sessions)[:max(0, len(self.sessions) - self.MAX_SESSIONS + 1)]
+        for old in many:
+            self.close(old)
+        with self.lock:
+            self.sessions[sid] = client
+        return sid
+
+    def close(self, sid):
+        """The connection ends, and with it what it started: nobody could read the answer or stop it any more."""
+        with self.lock:
+            known = self.sessions.pop(sid, None) is not None
+            runs = self.runs.pop(sid, set())
+        for cid in runs:
+            self.commands.cancel(cid)
+        return known
+
+    def known(self, sid):
+        with self.lock:
+            return sid in self.sessions
+
+    def tools(self):
+        out = []
+        for c in self.commands.shown()["commands"]:
+            if c["name"] in ("read_run", "stop_run"):
+                continue
+            words = str(c.get("description") or "") + (" Changes the app: the person approves it in the app before it runs." if c.get("writes") else "")
+            out.append({"name": c["name"], "description": words, "inputSchema": c.get("parameters") or {"type": "object", "properties": {}}, "annotations": {"readOnlyHint": not c.get("writes")}})
+        return out + MCP_RUN_TOOLS
+
+    def call(self, params, sid, mid):
+        name, args = params.get("name"), params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+        if name in ("read_run", "stop_run"):
+            cid = str(args.get("run") or "")
+            with self.lock:
+                mine = cid in self.runs.get(sid, ())
+            if not mine:
+                return mcp_content(False, None, MCP_NO_RUN)
+            return self.stop(cid) if name == "stop_run" else self.answer(cid, sid, None)
+        with self.lock:
+            client = self.sessions.get(sid) or {"name": "MCP", "version": "", "session": ""}
+        status, out = self.commands.submit({"name": name, "args": args}, client)
+        if status != 202:
+            return mcp_content(False, None, out.get("error"))
+        with self.lock:
+            self.runs.setdefault(sid, set()).add(out["id"])
+        return self.answer(out["id"], sid, mid)
+
+    def settled(self, cid, wait):
+        """The state of a run, waited for until it is done or `wait` seconds have gone."""
+        end = time.time() + wait
+        while True:
+            status, out = self.commands.status(cid, max(0.0, min(30.0, end - time.time())))
+            if status != 200:
+                return {"state": "done", "ok": False, "error": MCP_NO_RUN}
+            if out["state"] in ("done", "cancelled") or time.time() >= end:
+                return out
+            if out["state"] == "cancelling":
+                time.sleep(0.3)
+
+    def answer(self, cid, sid, mid):
+        """What the command answered, or the number of its run when that takes longer than a program waits. `mid` is the request that a
+        cancel from the program names; one that only reads the run stops nothing when it is taken back."""
+        slot = (sid, json.dumps(mid))
+        if mid is not None:
+            with self.lock:
+                self.calls[slot] = cid
+        try:
+            out = self.settled(cid, self.wait)
+        finally:
+            if mid is not None:
+                with self.lock:
+                    self.calls.pop(slot, None)
+        if out["state"] in ("done", "cancelled"):
+            return mcp_content(bool(out.get("ok")), out.get("result"), out.get("error"))
+        return mcp_content(True, {"run": cid, "state": "stopping" if out["state"] == "cancelling" else out["state"], "message": MCP_RUNNING if self.commands.connected() else MCP_SILENT}, None)
+
+    def stop(self, cid):
+        self.commands.cancel(cid)
+        out = self.settled(cid, self.STOP_WAIT)
+        if out["state"] not in ("done", "cancelled"):
+            said = {"state": "stopping", "message": "The app stops it as soon as what it is doing is whole. Call read_run to see how it ended."}
+        elif out.get("ok"):
+            said = {"state": "finished", "message": "The command was done before it could be stopped. Call read_run for its answer."}
+        else:
+            said = {"state": "stopped", "message": str(out.get("error") or "")}
+        return mcp_content(True, dict({"run": cid}, **said), None)
+
+    def handle(self, msg, sid):
+        """(HTTP status, answer or None, the session opened or "")."""
+        if not isinstance(msg, dict):
+            return 400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "One JSON-RPC message per request"}}, ""
+        method, mid = str(msg.get("method") or ""), msg.get("id")
+        params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
+        if method == "initialize" and mid is not None:
+            wanted = str(params.get("protocolVersion") or "")
+            result = {"protocolVersion": wanted if wanted in MCP_VERSIONS else MCP_VERSIONS[0], "capabilities": {"tools": {"listChanged": False}},
+                      "serverInfo": {"name": "dataspatium", "version": VERSION}, "instructions": MCP_WORDS}
+            return 200, {"jsonrpc": "2.0", "id": mid, "result": result}, self.open(params.get("clientInfo") if isinstance(params.get("clientInfo"), dict) else {})
+        if not self.known(sid):
+            # The bridge was started again: 404 makes the program begin a new session (MCP, Streamable HTTP).
+            return (404 if sid else 400), {"jsonrpc": "2.0", "id": mid, "error": {"code": -32001, "message": "Unknown session: initialize first"}}, ""
+        if mid is None:
+            if method == "notifications/cancelled":
+                with self.lock:
+                    cid = self.calls.get((sid, json.dumps(params.get("requestId"))))
+                if cid:
+                    self.commands.cancel(cid)
+            return 202, None, ""
+        if method == "ping":
+            result = {}
+        elif method == "tools/list":
+            result = {"tools": self.tools()}
+        elif method == "tools/call":
+            result = self.call(params, sid, mid)
+        else:
+            return 200, {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "Method not found: " + method}}, ""
+        return 200, {"jsonrpc": "2.0", "id": mid, "result": result}, ""
+
+
+def app_address(given=""):
+    """The app that --chat opens: the address given, index.html of the folder the bridge lies in, or the app on the web."""
+    if given:
+        return given.split("#")[0]
+    root = pathlib.Path(__file__).resolve().parent.parent
+    return (root / "index.html").as_uri() if (root / "src" / "boot.js").is_file() else WEB_APP
+
+
+def open_link(link):
+    """Open the link in the person's browser. A system that is handed a file's address drops what stands after #, so a page of one line
+    goes there; it is removed when the code in it no longer holds. Safari lets a page in a folder go only to pages of the same folder, so
+    on a Mac it is put beside the app's own page when it may be, and otherwise in a folder of its own."""
+    if not link.lower().startswith("file:"):
+        return webbrowser.open(link)
+    app = None
+    if sys.platform == "darwin":
+        # Without symbolic links in its path (as /var is one): Safari compares the folders as they really are.
+        app = pathlib.Path(urllib.parse.unquote(urllib.parse.urlsplit(link).path)).resolve()
+        link = app.as_uri() + "#" + link.partition("#")[2]
+    text = '<!DOCTYPE html><meta charset="utf-8"><title>Dataspatium</title><script>location.replace(%s)</script>' % json.dumps(link).replace("<", "\\u003c")
+
+    def write(file):
+        with os.fdopen(os.open(file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as out:
+            out.write(text)
+
+    page = None
+    if app:
+        beside = app.parent / ("dataspatium-%s.html" % secrets.token_hex(6))
+        try:
+            for old in app.parent.glob("dataspatium-*.html"):
+                # Left by a bridge that was ended without a chance to tidy.
+                if re.fullmatch(r"dataspatium-[0-9a-f]{12}\.html", old.name) and time.time() - old.stat().st_mtime > Pairing.TTL:
+                    old.unlink(missing_ok=True)
+            write(beside)
+            page = beside
+        except OSError:
+            pass  # a folder nobody may write in
+    folder = None
+    if not page:
+        folder = tempfile.mkdtemp(prefix="dataspatium-")
+        page = pathlib.Path(folder, "dataspatium.html")
+        write(page)
+
+    def remove():
+        if folder:
+            shutil.rmtree(folder, ignore_errors=True)
+        else:
+            page.unlink(missing_ok=True)
+
+    timer = threading.Timer(Pairing.TTL, remove)
+    timer.daemon = True
+    timer.start()
+    atexit.register(remove)
+    return webbrowser.open(page.as_uri())
+
+
 class Bridge:
     def __init__(self, args):
         self.allow_write = args.allow_write
         self.max_rows = args.max_rows
         self.allow_hosts = sorted({h.strip().lower() for h in (getattr(args, "allow_host", None) or []) if h.strip()})
         self.max_fetch = max(1, int(getattr(args, "max_fetch_mb", 50) or 50)) * 1024 * 1024
-        self.commands = Commands() if getattr(args, "allow_commands", False) else None
+        self.commands = Commands() if getattr(args, "allow_commands", False) or getattr(args, "chat", False) else None
+        self.mcp = Mcp(self.commands, getattr(args, "mcp_wait", 0)) if self.commands else None
+        self.pairing = Pairing()
         self.edits = Edits({"freecad": getattr(args, "freecad", ""), "bonsai": getattr(args, "blender", ""), "qgis": getattr(args, "qgis", "")}) if getattr(args, "allow_edit", False) else None
         self.folder = Folder(args.folder, getattr(args, "max_folder_mb", 512)) if getattr(args, "folder", "") else None
         self.converter = Converter(args.dwg_converter) if getattr(args, "dwg_converter", "") else None
@@ -1935,14 +2254,16 @@ def make_handler(bridge, token, allow_origins, server_box):
             pass
 
         def origin_ok(self, origin):
-            return origin in allow_origins or origin.startswith("http://localhost") or origin.startswith("http://127.0.0.1")
+            return origin in allow_origins or bool(re.match(r"^http://(localhost|127\.0\.0\.1)(:\d{1,5})?$", origin))
 
-        def send_json(self, status, obj):
+        def send_json(self, status, obj, headers=None):
             data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
             try:
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Content-Length", str(len(data)))
+                for k, v in (headers or {}).items():
+                    self.send_header(k, v)
                 self.cors()
                 self.end_headers()
                 self.wfile.write(data)
@@ -1971,7 +2292,8 @@ def make_handler(bridge, token, allow_origins, server_box):
             self.cors()
             self.end_headers()
 
-        def guard(self):
+        def local(self):
+            """From a page the bridge knows, or no page at all, and to this computer by its own name (against DNS rebinding)."""
             origin = self.headers.get("Origin")
             if origin and not self.origin_ok(origin):
                 self.send_json(403, {"error": "Ursprunget tillåts inte: " + origin})
@@ -1980,10 +2302,80 @@ def make_handler(bridge, token, allow_origins, server_box):
             if host not in ("127.0.0.1", "localhost"):
                 self.send_json(403, {"error": "Bara 127.0.0.1"})
                 return False
+            return True
+
+        def guard(self):
+            if not self.local():
+                return False
             if self.headers.get("Authorization") != "Bearer " + token:
                 self.send_json(401, {"error": "Fel eller saknad token"})
                 return False
             return True
+
+        def small(self, limit):
+            """The body when it is JSON of at most `limit` bytes, otherwise None and the refusal sent."""
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = -1
+            if n < 0 or n > limit:
+                self.send_json(413, {"error": "Begäran är för stor"})
+                return None
+            try:
+                got = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
+            except ValueError:
+                self.send_json(400, {"error": "Begäran är inte JSON"})
+                return None
+            return got if got is not None else {}
+
+        def pair(self):
+            """POST /pair {code}: the token, for the one-time code of the link that the bridge opened the app with."""
+            if not self.local():
+                return
+            b = self.small(1024)
+            if b is None:
+                return
+            if isinstance(b, dict) and bridge.pairing.take(b.get("code")):
+                self.send_json(200, {"token": token})
+            else:
+                self.send_json(403, {"error": "Länken har redan använts eller gått ut. Tryck Enter i bryggans fönster för en ny."})
+
+        def mcp(self):
+            """/mcp: an AI program on this computer, never a page: a browser says its Origin and is refused whatever it is."""
+            if self.headers.get("Origin") is not None:
+                self.send_json(403, {"error": "/mcp är för program på datorn, inte för webbsidor"})
+                return
+            if not self.local():
+                return
+            if not bridge.mcp:
+                self.send_json(403, {"error": "Bryggan startades utan --chat eller --allow-commands"})
+                return
+            if not hmac.compare_digest((self.headers.get("Authorization") or "").encode(), ("Bearer " + bridge.mcp.key).encode()):
+                self.send_json(401, {"error": "Fel eller saknad nyckel"}, {"WWW-Authenticate": "Bearer"})
+                return
+            sid = self.headers.get("Mcp-Session-Id") or ""
+            if self.command == "DELETE":
+                self.send_json(200 if bridge.mcp.close(sid) else 404, {})
+                return
+            if self.command != "POST":
+                self.send_json(405, {"error": "Bara POST"}, {"Allow": "POST, DELETE"})
+                return
+            b = self.small(Mcp.MAX_BODY)
+            if b is None:
+                return
+            status, out, opened = bridge.mcp.handle(b, sid)
+            if out is None:
+                self.send_response(status)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self.send_json(status, out, {"Mcp-Session-Id": opened} if opened else None)
+
+        def do_DELETE(self):
+            if self.path == "/mcp":
+                self.mcp()
+            elif self.guard():
+                self.send_json(404, {"error": "Okänd sökväg " + self.path})
 
         def body(self):
             n = int(self.headers.get("Content-Length") or 0)
@@ -2010,6 +2402,9 @@ def make_handler(bridge, token, allow_origins, server_box):
             return False
 
         def do_GET(self):
+            if self.path == "/mcp":
+                self.mcp()
+                return
             if not self.guard():
                 return
             path, _, query = self.path.partition("?")
@@ -2029,10 +2424,16 @@ def make_handler(bridge, token, allow_origins, server_box):
                         self.send_json(200, bridge.commands.next(self.wait_of(query)))
                 elif path.startswith("/commands/"):
                     if self.commands_allowed():
+                        if self.headers.get("Origin"):
+                            bridge.commands.alive()  # the app, about the command it runs
                         status, result = bridge.commands.status(path[len("/commands/"):], self.wait_of(query))
                         self.send_json(status, result)
                 elif self.path == "/":
                     self.send_json(200, bridge.info())
+                elif self.path == "/chat":
+                    # What the app puts in the text for an AI program: the address and the key that opens /mcp and nothing else.
+                    if self.commands_allowed():
+                        self.send_json(200, {"url": "http://127.0.0.1:%d/mcp" % server_box[0].server_address[1], "key": bridge.mcp.key, "clients": bridge.mcp.clients()})
                 elif self.path == "/sources":
                     self.send_json(200, bridge.sources())
                 elif self.path == "/log":
@@ -2046,6 +2447,12 @@ def make_handler(bridge, token, allow_origins, server_box):
                 self.send_json(500, {"error": str(err)})
 
         def do_POST(self):
+            if self.path == "/mcp":
+                self.mcp()
+                return
+            if self.path == "/pair":
+                self.pair()
+                return
             if not self.guard():
                 return
             b = {}
@@ -2141,6 +2548,34 @@ def make_handler(bridge, token, allow_origins, server_box):
     return Handler
 
 
+class BridgeServer(ThreadingHTTPServer):
+    # On Windows the option would let a second bridge take the port of the first.
+    allow_reuse_address = os.name != "nt"
+
+
+def start_chat(bridge, args, port):
+    """The app opened with a one-time link, and a new link each time the person presses Enter in the window."""
+    app = app_address(args.app)
+
+    def link():
+        url = "%s#/hantera/bryggan?port=%d&kod=%s" % (app, port, bridge.pairing.fresh())
+        if args.no_browser or not open_link(url):
+            print("Öppna länken i webbläsaren där du har appen (gäller en gång, i två minuter):")
+        else:
+            print("Appen öppnas i din webbläsare. Har du den i en annan webbläsare, öppna länken där i stället (gäller en gång, i två minuter):")
+        print(url)
+        print("Tryck Enter här för en ny länk, till exempel när appen har laddats om. Ctrl+C stoppar bryggan.")
+        sys.stdout.flush()
+
+    def keys():
+        for _ in sys.stdin:
+            link()
+
+    link()
+    if sys.stdin and sys.stdin.isatty():
+        threading.Thread(target=keys, daemon=True).start()
+
+
 def main():
     args = parse_args()
     token = args.token or secrets.token_urlsafe(18)
@@ -2156,7 +2591,10 @@ def main():
     except ValueError as err:
         sys.exit(str(err))
     box = [None]
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(bridge, token, allow_origins, box))
+    try:
+        server = BridgeServer(("127.0.0.1", port), make_handler(bridge, token, allow_origins, box))
+    except OSError as err:
+        sys.exit("Kunde inte lyssna på port %d (%s). Bryggan kanske redan är igång i ett annat fönster; annars prova --port med ett annat nummer." % (port, err.strerror or err))
     box[0] = server
     print("Dataspatium-databasbrygga %s lyssnar på http://127.0.0.1:%d/" % (VERSION, port))
     print("Token: " + token)
@@ -2180,6 +2618,8 @@ def main():
     if missing:
         print("Drivrutiner som saknas: %s. Installera dem med: pip install %s" % (", ".join("%s (%s)" % (d.title, d.label) for d in missing), " ".join(d.package for d in missing)))
     sys.stdout.flush()
+    if args.chat:
+        start_chat(bridge, args, port)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

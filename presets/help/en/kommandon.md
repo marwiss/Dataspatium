@@ -6,6 +6,8 @@ The commands are the app's functions without its interface: in flows, from the c
 - Text sent to a server goes through the review before sharing first. With nobody at the screen nothing is sent.
 - Arguments that may be null can be left out. Arguments that are JSON can be written as text or as objects and lists.
 - An operation is also a command by its address: `table.rename_column` or `model.create_wall`, with `dataset` and the operation's arguments. The model's operations are in [Model operations](modelloperationer.md); `list_operations` lists those of plans, map layers and drawings.
+- An AI gets the number of a run when a command takes longer than about 50 seconds. `read_run` gets the answer and `stop_run` stops it. They exist only for the AI connection that started the command. A change is made whole or not at all. The steps a plan or a flow had time for stay, and the answer names them.
+- A picture in an answer stands in `image` with `mime_type`, `base64`, `width` and `height`. An AI gets it as a picture. At most 1,000,000 characters of base64 fit.
 - An old name works but is not listed. The answer gives the new one in `renamed_to`.
 - In the app's Python and R `dm_run` runs a command, `dm_commands` lists them and `dm_help` shows the arguments. In Python `await` stands before it. This is for code that you run yourself: the console, a notebook or a saved script, never a step in a recipe or a chart's code. After a no the run does not ask again.
 - In R an expression that has asked for a command is evaluated again from its start, with the answer in place. Variables, files and random numbers are put back first. So write `answer <- dm_run(…)` on a line of its own when you can, above all in a long loop. A list of a single value is written `list(…)`.
@@ -148,6 +150,121 @@ await dm_run("run_sql", dataset="Befolkning", sql="select kommun, sum(antal) as 
 dm_run("run_sql", dataset = "Befolkning", sql = "select kommun, sum(antal) as summa from data group by kommun")
 ```
 
+### create_grouped_table
+
+Groups a table and adds it up into a new dataset.
+
+Changes.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `group_by` (list, may be left out): the columns to group by, or null for the whole table.
+- `measures` (list): what to work out for each group.
+- `name` (text, may be left out): the new dataset's name, or null for the app's own.
+
+Answer: `id`, `name`, `rows`, `columns`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_grouped_table --args '{"dataset": "Befolkning", "group_by": ["län"], "measures": [{"function": "sum", "column": "antal", "name": "invånare"}], "name": null}'
+```
+
+```python
+await dm_run("create_grouped_table", dataset="Befolkning", group_by=["län"], measures=[{"function": "sum", "column": "antal", "name": "invånare"}], name=None)
+```
+
+```r
+dm_run("create_grouped_table", dataset = "Befolkning", group_by = list("län"), measures = list(list(`function` = "sum", column = "antal", name = "invånare")), name = NULL)
+```
+
+### create_joined_table
+
+Joins two datasets on common keys into a new one.
+
+Changes.
+
+Arguments:
+
+- `left` (text): dataset id or exact name, from list_datasets.
+- `right` (text): dataset id or exact name, from list_datasets.
+- `keys` (list): the pairs of columns that must be equal, all of them.
+- `type` (text, may be left out): left keeps every row of left, inner only those with a match (left): `left`, `inner`.
+- `columns` (list, may be left out): the columns to take from right, or null for all but the keys.
+- `name` (text, may be left out): the new dataset's name, or null for the app's own.
+
+Answer: `id`, `name`, `rows`, `columns`, `unmatched`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_joined_table --args '{"left": "Befolkning", "right": "Kommuner", "keys": [{"left": "kommun", "right": "namn"}], "type": "left", "columns": null, "name": null}'
+```
+
+```python
+await dm_run("create_joined_table", left="Befolkning", right="Kommuner", keys=[{"left": "kommun", "right": "namn"}], type="left", columns=None, name=None)
+```
+
+```r
+dm_run("create_joined_table", left = "Befolkning", right = "Kommuner", keys = list(list(left = "kommun", right = "namn")), type = "left", columns = NULL, name = NULL)
+```
+
+### create_combined_table
+
+Puts the rows of several datasets together into a new one.
+
+Changes.
+
+Arguments:
+
+- `datasets` (list): dataset ids or exact names, in the order of the rows.
+- `name` (text, may be left out): the new dataset's name, or null for the app's own.
+
+Answer: `id`, `name`, `rows`, `columns`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_combined_table --args '{"datasets": ["Mätning 2025", "Mätning 2026"], "name": "Mätningar"}'
+```
+
+```python
+await dm_run("create_combined_table", datasets=["Mätning 2025", "Mätning 2026"], name="Mätningar")
+```
+
+```r
+dm_run("create_combined_table", datasets = c("Mätning 2025", "Mätning 2026"), name = "Mätningar")
+```
+
+### find_similar_values
+
+Finds different spellings of the same value in a column.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `column` (text): column name.
+- `limit` (whole number, may be left out): the most groups (50).
+
+Answer: `column`, `groups`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run find_similar_values --args '{"dataset": "Befolkning", "column": "kommun", "limit": null}'
+```
+
+```python
+await dm_run("find_similar_values", dataset="Befolkning", column="kommun", limit=None)
+```
+
+```r
+dm_run("find_similar_values", dataset = "Befolkning", column = "kommun", limit = NULL)
+```
+
 ### list_items
 
 Lists saved things: flows, charts, dashboards, templates, scripts or lists.
@@ -225,6 +342,192 @@ await dm_run("refresh_dataset", dataset="Befolkning")
 
 ```r
 dm_run("refresh_dataset", dataset = "Befolkning")
+```
+
+### list_versions
+
+Lists a dataset's saved versions.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+
+Answer: `dataset`, `versions`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_versions --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("list_versions", dataset="Huset")
+```
+
+```r
+dm_run("list_versions", dataset = "Huset")
+```
+
+### create_version
+
+Saves the dataset as it is now as a version.
+
+Changes.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `label` (text, may be left out): what the version is called; null for Version and its number.
+
+Answer: `dataset`, `version`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_version --args '{"dataset": "Huset", "label": "Före ombyggnaden"}'
+```
+
+```python
+await dm_run("create_version", dataset="Huset", label="Före ombyggnaden")
+```
+
+```r
+dm_run("create_version", dataset = "Huset", label = "Före ombyggnaden")
+```
+
+### restore_version
+
+Puts a dataset back to a saved version.
+
+Changes.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `version` (whole number): the version's number, from list_versions.
+
+Answer: `dataset`, `version`, `kept`, `waiting_steps`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run restore_version --args '{"dataset": "Huset", "version": 2}'
+```
+
+```python
+await dm_run("restore_version", dataset="Huset", version=2)
+```
+
+```r
+dm_run("restore_version", dataset = "Huset", version = 2)
+```
+
+### list_issues
+
+Lists the issues in the app, with comments and the elements they point at.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text, may be left out): the issues' dataset: id or exact name; null for all.
+- `issue` (text, may be left out): only this one: its guid or exact title; null for all.
+- `status` (text, may be left out): only those with this status; null for all.
+
+Answer: `datasets`, `issues`, `total`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_issues --args '{"status": "Open"}'
+```
+
+```python
+await dm_run("list_issues", status="Open")
+```
+
+```r
+dm_run("list_issues", status = "Open")
+```
+
+### create_issue
+
+Makes an issue in the app, with elements of a model.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text, may be left out): the dataset of issues it goes into: id or exact name, from list_issues; null for a new one.
+- `name` (text, may be left out): what a new dataset is called; null for Issues and the model's name.
+- `title` (text): the title.
+- `description` (text, may be left out): what it is about; null for none.
+- `type` (text, may be left out): the kind of issue, such as Issue, Request or Clash; null for Issue.
+- `status` (text, may be left out): the status, null for Open; one that says approved is the person's own to give and is refused.
+- `priority` (text, may be left out): the priority; null for none.
+- `assigned_to` (text, may be left out): who is to see to it, as the project writes it; null for nobody.
+- `due_date` (text, may be left out): the day it is to be done, as 2026-12-31; null for none.
+- `labels` (text, may be left out): labels with commas between; null for none.
+- `comment` (text, may be left out): a first comment; null for none.
+- `model` (text, may be left out): the model the elements are in: dataset id or exact name; null without elements.
+- `elements` (list, may be left out): GlobalId of the model's elements it points at; they get a camera towards them. null for none.
+- `author` (text, may be left out): who writes it, as the person says; null for Dataspatium.
+
+Answer: `dataset`, `issue`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_issue --args '{"title": "Dörren saknar brandklass", "model": "Huset", "elements": ["1hqIFTRjfV6AWq_bMtnZwI"], "priority": "High"}'
+```
+
+```python
+await dm_run("create_issue", title="Dörren saknar brandklass", model="Huset", elements=["1hqIFTRjfV6AWq_bMtnZwI"], priority="High")
+```
+
+```r
+dm_run("create_issue", title = "Dörren saknar brandklass", model = "Huset", elements = list("1hqIFTRjfV6AWq_bMtnZwI"), priority = "High")
+```
+
+### change_issue
+
+Changes or comments on an issue in the app.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the dataset of issues: id or exact name, from list_issues.
+- `issue` (text): the issue: its guid or exact title.
+- `title` (text, may be left out): the title; null leaves it.
+- `description` (text, may be left out): what it is about; null leaves it, empty takes it away.
+- `type` (text, may be left out): the kind of issue, such as Issue, Request or Clash; null leaves it, empty takes it away.
+- `status` (text, may be left out): the status; one that says approved is the person's own to give and is refused; null leaves it.
+- `priority` (text, may be left out): the priority; null leaves it, empty takes it away.
+- `assigned_to` (text, may be left out): who is to see to it, as the project writes it; null leaves it, empty takes it away.
+- `due_date` (text, may be left out): the day it is to be done, as 2026-12-31; null leaves it, empty takes it away.
+- `labels` (text, may be left out): labels with commas between; null leaves it, empty takes it away.
+- `comment` (text, may be left out): a comment to add; null for none.
+- `model` (text, may be left out): the model the elements are in: dataset id or exact name; null without elements.
+- `elements` (list, may be left out): GlobalId of more elements it points at; null for none.
+- `author` (text, may be left out): who writes it, as the person says; null for Dataspatium.
+
+Answer: `dataset`, `changed`, `issue`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run change_issue --args '{"dataset": "Ärenden Huset", "issue": "Dörren saknar brandklass", "status": "Closed", "comment": "Åtgärdat"}'
+```
+
+```python
+await dm_run("change_issue", dataset="Ärenden Huset", issue="Dörren saknar brandklass", status="Closed", comment="Åtgärdat")
+```
+
+```r
+dm_run("change_issue", dataset = "Ärenden Huset", issue = "Dörren saknar brandklass", status = "Closed", comment = "Åtgärdat")
 ```
 
 ### compare_saved_version
@@ -315,13 +618,13 @@ dm_run("fetch_source", source = "geodataportalen", endpoint = "search", values =
 
 ### create_dataset
 
-Creates a new, empty model, plan, map layer or table.
+Creates a new dataset: an empty model, plan, map layer or table, or the result of an SQL statement or an analysis.
 
 Changes.
 
 Arguments:
 
-- `kind` (text): what to make: `model`, `plan`, `detailed_plan`, `layer`, `table`.
+- `kind` (text): what to make: `model`, `plan`, `detailed_plan`, `layer`, `table`, `sql`, `analysis`.
 - `name` (text, may be left out): the new dataset's name, or null for the kind's own.
 - `values` (text, may be left out): the kind's fields as a JSON object, or null for the defaults.
 
@@ -435,21 +738,22 @@ Reads; was `model_operations`.
 Arguments:
 
 - `group` (text, may be left out): table (also null): everything apply_operation runs; check: the checks run_check runs; analysis: the analyses run_analysis runs; model: the modelling operations of ifc-model-ops and the model's read tools; plan, layer, drawing: those of plans, map layers and DXF drawings; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code).
+- `text` (text, may be left out): words to search for, all of them in the address, the title or the description; with group null in every group.
 
 Answer: `operations`, `groups`, `form`, `version`.
 
 Example:
 
 ```sh
-python tools/dataspatium.py run list_operations --args '{"group": "model"}'
+python tools/dataspatium.py run list_operations --args '{"group": "model", "text": "wall"}'
 ```
 
 ```python
-await dm_run("list_operations", group="model")
+await dm_run("list_operations", group="model", text="wall")
 ```
 
 ```r
-dm_run("list_operations", group = "model")
+dm_run("list_operations", group = "model", text = "wall")
 ```
 
 ### describe_operation
@@ -599,6 +903,7 @@ Arguments:
 - `check` (text): a check from list_checks, such as check.health.
 - `arguments` (text, may be left out): the check's arguments as JSON (describe_operation), or null for its own defaults.
 - `limit` (whole number, may be left out): how many rows to answer, at most 200 (default 50).
+- `offset` (whole number, may be left out): how many rows to skip; the next rows when truncated is true.
 
 Answer: `status`, `address`, `dataset`, `summary`, `columns`, `rows`, `total`, `truncated`, `untried`, `notes`, `checks`, `details`.
 
@@ -654,6 +959,7 @@ Arguments:
 - `analysis` (text): an analysis from list_analyses, such as analysis.trend.
 - `arguments` (text, may be left out): the analysis's arguments as JSON (describe_operation), or null for its own defaults.
 - `limit` (whole number, may be left out): how many rows to answer, at most 200 (default 50).
+- `offset` (whole number, may be left out): how many rows to skip; the next rows when truncated is true.
 
 Answer: `status`, `address`, `dataset`, `summary`, `columns`, `rows`, `total`, `truncated`, `untried`, `notes`, `facts`.
 
@@ -1159,6 +1465,76 @@ await dm_run("add_sheet", dataset="Huset", settings={"kind": "plan", "storey": "
 dm_run("add_sheet", dataset = "Huset", settings = list(kind = "plan", storey = "Plan 1", paper = "A3", scale = 100))
 ```
 
+### check_sheets
+
+Counts the sheets create_sheets would make.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `of` (text): storeys: a plan of each storey (or a ceiling plan, with kind in settings); rooms: a plan of each room, cut to it; walls: every wall of each room seen from inside, the interior elevations: `storeys`, `rooms`, `walls`.
+- `settings` (text, may be left out): the settings all of them share as a JSON object, as list_sheet_settings has them: paper, scale, tags, measures and so on; null for the usual.
+- `storeys` (list, may be left out): only these storeys, by name; null for all.
+- `rooms` (list, may be left out): only these rooms, by number and name as list_rooms has them; null for all.
+- `sides` (list, may be left out): for walls: only those that lie to the north, east, south or west; null for all.
+- `per_sheet` (whole number, may be left out): the most drawings on one sheet, laid in a grid; null for 1, and for walls all of a room's.
+- `name` (text, may be left out): the drawings' names as a pattern with {storey}, {room}, {side}, {detail} (the place on the sheet: 1, 2 …) and {n} (the sheet's number; {nnn} for 001); a wall's name is printed on the sheet, the others stand in the lists and the PDF; null for the app's own.
+- `start` (whole number, may be left out): the number {n} has on the first sheet, null for its place among the sheets.
+- `before` (whole number, may be left out): the number of the sheet they go before, null for last.
+
+Answer: `sheets`, `views`, `rooms`, `list`, `left_out`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run check_sheets --args '{"dataset": "Huset", "of": "walls", "settings": {"paper": "A3", "scale": 50}, "name": "{room} {side}"}'
+```
+
+```python
+await dm_run("check_sheets", dataset="Huset", of="walls", settings={"paper": "A3", "scale": 50}, name="{room} {side}")
+```
+
+```r
+dm_run("check_sheets", dataset = "Huset", of = "walls", settings = list(paper = "A3", scale = 50), name = "{room} {side}")
+```
+
+### create_sheets
+
+Makes many sheets at once: per storey, per room or of every room's walls.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `of` (text): storeys: a plan of each storey (or a ceiling plan, with kind in settings); rooms: a plan of each room, cut to it; walls: every wall of each room seen from inside, the interior elevations: `storeys`, `rooms`, `walls`.
+- `settings` (text, may be left out): the settings all of them share as a JSON object, as list_sheet_settings has them: paper, scale, tags, measures and so on; null for the usual.
+- `storeys` (list, may be left out): only these storeys, by name; null for all.
+- `rooms` (list, may be left out): only these rooms, by number and name as list_rooms has them; null for all.
+- `sides` (list, may be left out): for walls: only those that lie to the north, east, south or west; null for all.
+- `per_sheet` (whole number, may be left out): the most drawings on one sheet, laid in a grid; null for 1, and for walls all of a room's.
+- `name` (text, may be left out): the drawings' names as a pattern with {storey}, {room}, {side}, {detail} (the place on the sheet: 1, 2 …) and {n} (the sheet's number; {nnn} for 001); a wall's name is printed on the sheet, the others stand in the lists and the PDF; null for the app's own.
+- `start` (whole number, may be left out): the number {n} has on the first sheet, null for its place among the sheets.
+- `before` (whole number, may be left out): the number of the sheet they go before, null for last.
+
+Answer: `sheets`, `views`, `rooms`, `list`, `left_out`, `total`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_sheets --args '{"dataset": "Huset", "of": "walls", "settings": {"paper": "A3", "scale": 50}, "name": "{room} {side}"}'
+```
+
+```python
+await dm_run("create_sheets", dataset="Huset", of="walls", settings={"paper": "A3", "scale": 50}, name="{room} {side}")
+```
+
+```r
+dm_run("create_sheets", dataset = "Huset", of = "walls", settings = list(paper = "A3", scale = 50), name = "{room} {side}")
+```
+
 ### update_sheet
 
 Changes a sheet's settings.
@@ -1257,7 +1633,7 @@ Arguments:
 - `sheet` (whole number): the sheet's number, from list_sheets.
 - `format` (text, may be left out): null for png: `png`, `svg`, `pdf`.
 
-Answer: `file`, `title`, `note`.
+Answer: `file`, `title`, `note`, `image`.
 
 Example:
 
@@ -1399,6 +1775,64 @@ await dm_run("read_drawing_parts", dataset="Huset", underlay=1, roles={"A-WALL":
 dm_run("read_drawing_parts", dataset = "Huset", underlay = 1, roles = list(`A-WALL` = "wall"), wall_height = 2.7, uncertain = FALSE)
 ```
 
+### read_drawing_look
+
+Reads the lines, fill and typeface of an underlay.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `underlay` (whole number, may be left out): the underlay's number, from list_underlays; null when the model has one.
+- `scale` (number, may be left out): the scale the model's drawing is to have, 100 for 1:100: needed for a DXF's texts and hatchings.
+
+Answer: `underlay`, `drawing`, `look`, `text_height`, `font`, `walls_by_name`, `notes`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run read_drawing_look --args '{"dataset": "Huset", "underlay": 1}'
+```
+
+```python
+await dm_run("read_drawing_look", dataset="Huset", underlay=1)
+```
+
+```r
+dm_run("read_drawing_look", dataset = "Huset", underlay = 1)
+```
+
+### change_drawing_look
+
+Changes the lines, fill and text of the model's drawings.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `drawing` (text, may be left out): one drawing by its name; null for all.
+- `look` (object, may be left out): as read_drawing_look answers it.
+- `text_height` (number, may be left out): the capitals' height, mm on paper.
+- `reset` (yes or no, may be left out): true takes the look away.
+
+Answer: `drawings`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run change_drawing_look --args '{"dataset": "Huset", "look": {"cut": 0.35, "fill": "solid", "fill_color": "#808080"}}'
+```
+
+```python
+await dm_run("change_drawing_look", dataset="Huset", look={"cut": 0.35, "fill": "solid", "fill_color": "#808080"})
+```
+
+```r
+dm_run("change_drawing_look", dataset = "Huset", look = list(cut = 0.35, fill = "solid", fill_color = "#808080"))
+```
+
 ### list_type_libraries
 
 Lists the type libraries and the types in them.
@@ -1483,7 +1917,7 @@ dm_run("search_bsdd", text = "fire door", limit = NULL)
 
 Draws a picture of the model from a view.
 
-Changes; from the tier BIM and GIS.
+Reads; from the tier BIM and GIS.
 
 Arguments:
 
@@ -1497,7 +1931,7 @@ Arguments:
 - `isolate` (yes or no, may be left out): draw only the elements in ids.
 - `projection` (text, may be left out): how the depth is drawn (perspective): `perspective`, `orthographic`.
 
-Answer: `files`, `shows`, `count`.
+Answer: `files`, `shows`, `count`, `image`.
 
 Example:
 
@@ -1517,7 +1951,7 @@ dm_run("render_view", dataset = "Huset", view = "front", azimuth = NULL, elevati
 
 Draws a picture of a storey's plan or a section.
 
-Changes; from the tier BIM and GIS.
+Reads; from the tier BIM and GIS.
 
 Arguments:
 
@@ -1530,7 +1964,7 @@ Arguments:
 - `start` (list, may be left out): where the section's line begins, [x, y] in metres.
 - `end` (list, may be left out): where the section's line ends, [x, y] in metres.
 
-Answer: `files`, `shows`, `count`.
+Answer: `files`, `shows`, `count`, `image`.
 
 Example:
 
@@ -1765,6 +2199,201 @@ await dm_run("change_drawing", dataset="Plan 1", steps=[{"tool": "add_text", "at
 dm_run("change_drawing", dataset = "Plan 1", steps = list(list(tool = "add_text", at = c(1000, 2000), text = "Kök", height = 200, layer = "Text")), note = "Rummens namn")
 ```
 
+### create_placed_scan
+
+Puts a scanned plan map in its place with pairs of points and tells the error in each.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `plan` (text): the plan: dataset id or exact name.
+- `sheet` (text): the map sheet: the id or exact name of a dataset with pictures or a PDF document.
+- `file` (text, may be left out): the picture or the document in the dataset, null for the first.
+- `page` (whole number, may be left out): the PDF's page, null for 1.
+- `points` (list): the points on the sheet and the same points on the ground.
+- `crs` (text, may be left out): the points' system as EPSG:3006 and so on, null for the plan's own.
+- `transform` (text, may be left out): null for helmert: `helmert`, `affine`.
+- `scale` (number, may be left out): the scale the sheet states, 1000 for 1:1000.
+- `dpi` (number, may be left out): the pixels per inch the paper was scanned with; a PDF's page is known.
+- `accept_doubtful` (yes or no, may be left out): true: keep it though one point does not agree with the rest.
+
+Answer: `placed`, `plan`, `sheet`, `file`, `page`, `crs`, `transform`, `points`, `mean_error`, `largest_error`, `doubtful_point`, `pixel`, `rotation`, `scale`, `uncertainty`, `raster`, `uncertain`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_placed_scan --args '{"plan": "Stadsplanen", "sheet": "Plankartor", "points": [{"x": 0.12, "y": 0.81, "easting": 674010.2, "northing": 6580020.5}, {"x": 0.86, "y": 0.79, "easting": 674310.8, "northing": 6580031.1}, {"x": 0.84, "y": 0.15, "easting": 674305.4, "northing": 6580292.7}], "scale": 1000}'
+```
+
+```python
+await dm_run("create_placed_scan", plan="Stadsplanen", sheet="Plankartor", points=[{"x": 0.12, "y": 0.81, "easting": 674010.2, "northing": 6580020.5}, {"x": 0.86, "y": 0.79, "easting": 674310.8, "northing": 6580031.1}, {"x": 0.84, "y": 0.15, "easting": 674305.4, "northing": 6580292.7}], scale=1000)
+```
+
+```r
+dm_run("create_placed_scan", plan = "Stadsplanen", sheet = "Plankartor", points = list(list(x = 0.12, y = 0.81, easting = 674010.2, northing = 6580020.5), list(x = 0.86, y = 0.79, easting = 674310.8, northing = 6580031.1), list(x = 0.84, y = 0.15, easting = 674305.4, northing = 6580292.7)), scale = 1000)
+```
+
+### find_scan_areas
+
+Finds the areas of a plan map in its place, as proposals that a person compares with the map.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `plan` (text): the plan: dataset id or exact name.
+- `sheet` (text, may be left out): the sheet: the dataset it came from or the placed map, null for the only one.
+- `file` (text, may be left out): the sheet's file, when the dataset has several.
+- `page` (whole number, may be left out): the PDF's page, when several are placed.
+- `lines` (text, may be left out): which lines divide the map of a detailed plan: all, only the wide ones, or none (its colours alone); null for all: `all`, `wide`, `none`.
+- `least_area` (number, may be left out): the smallest area (m²), null for the app's own.
+- `limit` (whole number, may be left out): how many to answer, at most 200 (default 50).
+
+Answer: `plan`, `by`, `count`, `truncated`, `crs`, `areas`, `not_kept`, `next`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run find_scan_areas --args '{"plan": "Stadsplanen", "lines": "all", "least_area": 20}'
+```
+
+```python
+await dm_run("find_scan_areas", plan="Stadsplanen", lines="all", least_area=20)
+```
+
+```r
+dm_run("find_scan_areas", plan = "Stadsplanen", lines = "all", least_area = 20)
+```
+
+### read_provisions
+
+Reads the provisions out of an old plan's documents, with what they may be today and how sure that is.
+
+Changes; may have to ask you, so it does not run in a flow at start; from the tier BIM and GIS.
+
+Arguments:
+
+- `plan` (text): the plan: dataset id or exact name.
+- `source` (text): what is read: the id or exact name of a dataset with a document or pictures.
+- `file` (text, may be left out): the document or the picture in the dataset, null for the first.
+- `pages` (text, may be left out): the PDF's pages, as 1-3, 5; null for all, at most 40 at a time.
+- `day` (text, may be left out): the plan's day as 1965-06-10, null for the day the plan was adopted or got legal force.
+- `limit` (whole number, may be left out): how many to answer, at most 200 (default 50).
+
+Answer: `plan`, `source`, `day`, `found`, `pages`, `count`, `truncated`, `provisions`, `uncertain`, `next`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run read_provisions --args '{"plan": "Stadsplanen", "source": "Planbestämmelserna", "pages": "1-2", "day": "1965-06-10"}'
+```
+
+```python
+await dm_run("read_provisions", plan="Stadsplanen", source="Planbestämmelserna", pages="1-2", day="1965-06-10")
+```
+
+```r
+dm_run("read_provisions", plan = "Stadsplanen", source = "Planbestämmelserna", pages = "1-2", day = "1965-06-10")
+```
+
+### compute_earthworks
+
+Works out cut and fill for areas or buildings against the ground.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the areas: a map layer with polygons, or a building model whose buildings are taken.
+- `ground` (text): the ground: a dataset with heights (a height raster, points, a surface or a point cloud).
+- `level` (number, may be left out): the level to cut and fill to, in metres in the ground's height system; null for each area's own or the balance.
+- `level_column` (text, may be left out): the layer's column with a level for each area, which goes before level.
+- `planned` (text, may be left out): a planned ground instead of levels: another dataset with heights, or a model with its finished ground.
+- `plots` (text, may be left out): a layer whose polygons the volumes are divided among, such as plots.
+- `factor` (number, may be left out): how much room what is dug takes loose, over its volume in the ground; null for not worked out, and never assumed.
+- `limit` (whole number, may be left out): the most areas and plots listed (100); the total has them all.
+
+Answer: `dataset`, `ground`, `total`, `basis`, `areas`, `plots`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run compute_earthworks --args '{"dataset": "Terrasser", "ground": "Höjder", "level": 52.3, "level_column": null, "planned": null, "plots": "Tomter", "factor": 1.3, "limit": null}'
+```
+
+```python
+await dm_run("compute_earthworks", dataset="Terrasser", ground="Höjder", level=52.3, level_column=None, planned=None, plots="Tomter", factor=1.3, limit=None)
+```
+
+```r
+dm_run("compute_earthworks", dataset = "Terrasser", ground = "Höjder", level = 52.3, level_column = NULL, planned = NULL, plots = "Tomter", factor = 1.3, limit = NULL)
+```
+
+### create_earthworks_layer
+
+Saves cut and fill as a map layer, as a picture too.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the areas: a map layer with polygons, or a building model whose buildings are taken.
+- `ground` (text): the ground: a dataset with heights (a height raster, points, a surface or a point cloud).
+- `level` (number, may be left out): the level to cut and fill to, in metres in the ground's height system; null for each area's own or the balance.
+- `level_column` (text, may be left out): the layer's column with a level for each area, which goes before level.
+- `planned` (text, may be left out): a planned ground instead of levels: another dataset with heights, or a model with its finished ground.
+- `plots` (text, may be left out): a layer whose polygons the volumes are divided among, such as plots.
+- `factor` (number, may be left out): how much room what is dug takes loose, over its volume in the ground; null for not worked out, and never assumed.
+- `picture` (yes or no, may be left out): true for a picture of the depths too, to lay on the map.
+- `name` (text, may be left out): the new dataset's name, or null for the app's own.
+
+Answer: `id`, `name`, `rows`, `picture`, `dataset`, `ground`, `total`, `basis`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_earthworks_layer --args '{"dataset": "Terrasser", "ground": "Höjder", "level": 52.3, "level_column": null, "planned": null, "plots": null, "factor": null, "picture": true, "name": null}'
+```
+
+```python
+await dm_run("create_earthworks_layer", dataset="Terrasser", ground="Höjder", level=52.3, level_column=None, planned=None, plots=None, factor=None, picture=True, name=None)
+```
+
+```r
+dm_run("create_earthworks_layer", dataset = "Terrasser", ground = "Höjder", level = 52.3, level_column = NULL, planned = NULL, plots = NULL, factor = NULL, picture = TRUE, name = NULL)
+```
+
+### create_layer_from_drawing
+
+Makes a DXF drawing a map layer.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the drawing: dataset id or exact name.
+- `crs` (text, may be left out): the drawing's coordinate system, such as EPSG:3006, or null for the one it names or fits.
+- `unit` (text, may be left out): the drawing's unit, or null for the one it names or fits: `mm`, `cm`, `dm`, `m`, `km`, `in`, `ft`, `yd`.
+- `without_layers` (list, may be left out): the drawing's layers to leave out, by their names.
+- `name` (text, may be left out): the new dataset's name, or null for the app's own.
+
+Answer: `id`, `name`, `rows`, `crs`, `crs_from`, `unit`, `unit_from`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_layer_from_drawing --args '{"dataset": "Grundkarta", "crs": "EPSG:3006", "unit": null, "without_layers": ["Text"], "name": null}'
+```
+
+```python
+await dm_run("create_layer_from_drawing", dataset="Grundkarta", crs="EPSG:3006", unit=None, without_layers=["Text"], name=None)
+```
+
+```r
+dm_run("create_layer_from_drawing", dataset = "Grundkarta", crs = "EPSG:3006", unit = NULL, without_layers = list("Text"), name = NULL)
+```
+
 ## Charts, maps and dashboards
 
 ### create_chart
@@ -1854,11 +2483,44 @@ await dm_run("add_map_layer", chart="Skolorna", dataset="Vägar")
 dm_run("add_map_layer", chart = "Skolorna", dataset = "Vägar")
 ```
 
+### change_map
+
+Changes a saved map: colour by value, labels, legend, the order of the layers, extent and scale.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `chart` (text): the map chart's id or exact name.
+- `name` (text, may be left out): a new name.
+- `basemap` (text, may be left out): none or osm (OpenStreetMap): `none`, `osm`.
+- `legend` (yes or no, may be left out): .
+- `height` (whole number, may be left out): the map's height (px).
+- `view` (object, may be left out): the part shown: bounds, or a centre with a scale, or a scale alone about the same centre.
+- `order` (list, may be left out): the layers from the top down; those not named stay under them.
+- `layers` (list, may be left out): the layers to change.
+
+Answer: `id`, `name`, `basemap`, `legend`, `height`, `view`, `layers`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run change_map --args '{"chart": "Skolorna", "legend": true, "view": {"center": [16.55, 59.61], "scale": 20000}, "layers": [{"layer": "Skolor", "color_by": "elever", "mode": "graduated", "classes": 4, "label": "namn"}]}'
+```
+
+```python
+await dm_run("change_map", chart="Skolorna", legend=True, view={"center": [16.55, 59.61], "scale": 20000}, layers=[{"layer": "Skolor", "color_by": "elever", "mode": "graduated", "classes": 4, "label": "namn"}])
+```
+
+```r
+dm_run("change_map", chart = "Skolorna", legend = TRUE, view = list(center = c(16.55, 59.61), scale = 20000), layers = list(list(layer = "Skolor", color_by = "elever", mode = "graduated", classes = 4, label = "namn")))
+```
+
 ### render_chart
 
 Draws a saved chart as a file.
 
-Changes.
+Reads.
 
 Arguments:
 
@@ -1866,7 +2528,7 @@ Arguments:
 - `format` (text): file format: `png`, `svg`, `pdf`.
 - `group_column` (text, may be left out): column to make one chart per value of.
 
-Answer: `done`, `files`, `problems`.
+Answer: `done`, `files`, `problems`, `image`.
 
 Example:
 
@@ -1880,6 +2542,63 @@ await dm_run("render_chart", chart="Per kommun", format="png")
 
 ```r
 dm_run("render_chart", chart = "Per kommun", format = "png")
+```
+
+### render_map
+
+Draws a plan, a layer or a DXF drawing as a picture, the whole or a part.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `bounds` (list, may be left out): the part to draw, [least x, least y, greatest x, greatest y]: metres in the coordinate system the answer names, degrees (longitude, latitude), or a DXF's own units; null for all of it.
+- `background` (text, may be left out): a raster to lay under it: dataset id or exact name.
+
+Answer: `file`, `bounds`, `crs`, `unit`, `units_per_pixel`, `note`, `image`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run render_map --args '{"dataset": "Detaljplanen", "bounds": [674100, 6580200, 674300, 6580350], "background": null}'
+```
+
+```python
+await dm_run("render_map", dataset="Detaljplanen", bounds=[674100, 6580200, 674300, 6580350], background=None)
+```
+
+```r
+dm_run("render_map", dataset = "Detaljplanen", bounds = c(674100, 6580200, 674300, 6580350), background = NULL)
+```
+
+### render_page
+
+Draws a page of a PDF or a picture in the workspace, the whole or a part.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text): a document or a collection of pictures: dataset id or exact name, from list_datasets.
+- `file` (text, may be left out): the file's name in the dataset (the first).
+- `page` (whole number, may be left out): the page of the PDF (1).
+- `bounds` (list, may be left out): the part to draw, [left, lower, right, upper] in mm on the page or in the picture's pixels; null for all of it.
+
+Answer: `file`, `shows`, `page`, `pages`, `size`, `bounds`, `unit`, `units_per_pixel`, `image`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run render_page --args '{"dataset": "Ritningarna", "file": null, "page": 2, "bounds": [0, 0, 200, 150]}'
+```
+
+```python
+await dm_run("render_page", dataset="Ritningarna", file=None, page=2, bounds=[0, 0, 200, 150])
+```
+
+```r
+dm_run("render_page", dataset = "Ritningarna", file = NULL, page = 2, bounds = c(0, 0, 200, 150))
 ```
 
 ### create_dashboard
@@ -2036,7 +2755,11 @@ Changes.
 Arguments:
 
 - `dataset` (text): dataset id or exact name, from list_datasets.
-- `format` (text): file format; original: the file as it was read in, unchanged; plan-xplan: a German plan with the changes made in the app; those of a kind (model-, plan-, raster-, graph formats) only for a dataset of that kind, and the error lists what this one has: `xlsx`, `csv`, `pdf`, `ods`, `json`, `geojson`, `kml`, `gpx`, `gpkg`, `dxf`, `xml`, `sqlite`, `datapackage`, `dcat`, `quality`, `parquet`, `sav`, `dta`, `rds`, `graphml`, `gexf`, `graph-json`, `cypher`, `graph-csv`, `ifcx-original`, `document-originals`, `document-text`, `images-zip`, `images-sheet`, `plan-sheet`, `plan-sheet-svg`, `plan-provisions`, `plan-description`, `plan-interpretation`, `plan-original`, `plan-xplan`, `plan-delivery`, `plan-detaljplan`, `plan-oversiktsplan`, `model-original`, `model-view-reference`, `model-view-transfer`, `model-ifczip`, `model-ifcxml`, `model-ifcjson`, `model-selection`, `model-storeys`, `model-landxml`, `model-properties`, `model-quantities`, `model-svg`, `model-pdf`, `model-quantities-xlsx`, `model-glb`, `model-glb-elements`, `model-obj`, `model-stl`, `model-usdz`, `model-3mf`, `model-drawings`, `model-drawings-svg`, `model-drawings-dxf`, `model-drawings-bonsai`, `model-bip`, `model-trafikverket`, `model-cityjson`, `model-byggnad`, `model-control-plan`, `model-ifcx-changes`, `model-ifcx-layers`, `raster-original`, `raster-image`, `ids-original`, `schedule-pdf`, `original`.
+- `format` (text): file format; original: the file as it was read in, unchanged; plan-xplan: a German plan with the changes made in the app; bcf: a dataset of issues with their comments and pictures, which the person reviews as the file is made; those of a kind (model-, plan-, raster-, graph formats) only for a dataset of that kind, and the error lists what this one has: `xlsx`, `csv`, `pdf`, `ods`, `json`, `geojson`, `kml`, `gpx`, `gpkg`, `dxf`, `xml`, `sqlite`, `datapackage`, `dcat`, `quality`, `bcf`, `parquet`, `sav`, `dta`, `rds`, `graphml`, `gexf`, `graph-json`, `cypher`, `graph-csv`, `ifcx-original`, `document-originals`, `document-text`, `images-zip`, `images-sheet`, `plan-sheet`, `plan-sheet-svg`, `plan-provisions`, `plan-description`, `plan-interpretation`, `plan-original`, `plan-xplan`, `plan-delivery`, `plan-detaljplan`, `plan-oversiktsplan`, `model-original`, `model-view-reference`, `model-view-transfer`, `model-ifczip`, `model-ifcxml`, `model-ifcjson`, `model-selection`, `model-storeys`, `model-landxml`, `model-properties`, `model-quantities`, `model-svg`, `model-pdf`, `model-quantities-xlsx`, `model-glb`, `model-glb-elements`, `model-obj`, `model-stl`, `model-usdz`, `model-3mf`, `model-drawings`, `model-drawings-svg`, `model-drawings-dxf`, `model-drawings-bonsai`, `model-bip`, `model-trafikverket`, `model-cityjson`, `model-byggnad`, `model-control-plan`, `model-ifcx-changes`, `model-ifcx-layers`, `raster-original`, `raster-image`, `ids-original`, `schedule-pdf`, `original`.
+- `sheets` (list, may be left out): only these of a model's sheets, by the number list_sheets gives, for the formats model-drawings, model-drawings-svg and model-drawings-dxf; null for all.
+- `storeys` (list, may be left out): only the sheets with a plan of these storeys, by name, for the same formats; null for all.
+- `paper` (text, may be left out): the paper, for a model's sheets (A3, A2 or A1) and for plan-sheet; null for each sheet's own.
+- `scale` (whole number, may be left out): the scale, 50 for 1:50, for a model's sheets and for plan-sheet; null for each sheet's own.
 
 Answer: `done`, `files`, `problems`.
 
@@ -2052,6 +2775,32 @@ await dm_run("export_dataset", dataset="Befolkning", format="xlsx")
 
 ```r
 dm_run("export_dataset", dataset = "Befolkning", format = "xlsx")
+```
+
+### list_ai_log
+
+Lists what the AI and programs from outside have done in the app.
+
+Reads.
+
+Arguments:
+
+- `limit` (whole number, may be left out): how many entries at most, 200 or fewer (50).
+
+Answer: `entries`, `total`, `removed_before`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_ai_log --args '{"limit": 20}'
+```
+
+```python
+await dm_run("list_ai_log", limit=20)
+```
+
+```r
+dm_run("list_ai_log", limit = 20)
 ```
 
 ### list_files
@@ -2214,6 +2963,34 @@ await dm_run("run_plan", name="Två läsningar", steps=[{"type": "command", "par
 
 ```r
 dm_run("run_plan", name = "Två läsningar", steps = list(list(type = "command", params = list(command = "list_datasets", args = list()))))
+```
+
+### check_flow
+
+Tries a plan of many commands without running it.
+
+Reads.
+
+Arguments:
+
+- `steps` (text, may be left out): the steps as a JSON array, as in run_plan.
+- `flow` (text, may be left out): or a saved flow: its id or name.
+- `preview` (yes or no, may be left out): also try the steps of change_model on a copy of the model (needs the app's Python running).
+
+Answer: `ok`, `wrong`, `unsure`, `waits`, `commands`, `changes`, `steps`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run check_flow --args '{"steps": [{"type": "command", "params": {"command": "read_rows", "args": {"dataset": "Kommuner"}}}], "flow": null, "preview": null}'
+```
+
+```python
+await dm_run("check_flow", steps=[{"type": "command", "params": {"command": "read_rows", "args": {"dataset": "Kommuner"}}}], flow=None, preview=None)
+```
+
+```r
+dm_run("check_flow", steps = list(list(type = "command", params = list(command = "read_rows", args = list(dataset = "Kommuner")))), flow = NULL, preview = NULL)
 ```
 
 ## Code
@@ -2428,6 +3205,34 @@ await dm_run("cde_fetch_file", source="Dataregium", project="Bygglov", file="hus
 
 ```r
 dm_run("cde_fetch_file", source = "Dataregium", project = "Bygglov", file = "hus.ifc")
+```
+
+### cde_read_topic
+
+Reads an issue on the server, with comments and the elements it points at.
+
+Reads; may have to ask you, so it does not run in a flow at start; from the tier BIM and GIS.
+
+Arguments:
+
+- `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import.
+- `project` (text): the project's id or exact name (cde_list_projects).
+- `topic` (text): the topic's guid or exact title.
+
+Answer: `topic`, `comments`, `elements`, `viewpoints`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run cde_read_topic --args '{"source": "Dataregium", "project": "Bygglov", "topic": "Fukt i källaren"}'
+```
+
+```python
+await dm_run("cde_read_topic", source="Dataregium", project="Bygglov", topic="Fukt i källaren")
+```
+
+```r
+dm_run("cde_read_topic", source = "Dataregium", project = "Bygglov", topic = "Fukt i källaren")
 ```
 
 ### cde_create_topic

@@ -51,10 +51,12 @@
 
     /**
      * A context that writes SVG. `toSvg()` gives the elements drawn so far (with the patterns' defs first), to be put in an <svg>.
-     * @param {{idPrefix?: string}} [options] @returns {any}
+     * `lettering` sets every text `wide` times as wide as its typeface has it, and slanted (P-2833). @param {{idPrefix?: string, lettering?: {wide?: number, italic?: boolean}|null}} [options] @returns {any}
      */
     function create(options = {}) {
-      const prefix = String(options.idPrefix || 'p');
+      const prefix = String(options.idPrefix || 'p'); const wide = (options.lettering && options.lettering.wide) || 1; const slanted = !!(options.lettering && options.lettering.italic);
+      /** A font as the lettering has it. */
+      const lettered = (font) => (slanted && parseFont(font).style === 'normal' ? 'italic ' + font.replace(/^\s*normal\s+/, '') : font);
       const out = [];
       const defs = [];
       let ids = 0;
@@ -136,8 +138,9 @@
         strokeText(s, x, y) { out.push(textEl(s, x, y, ` fill="none"${strokeAttrs()}`)); },
         measureText(s) {
           measurer = measurer || (typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null);
-          if (!measurer) return { width: String(s).length * fontSize(st.font) * 0.55 };
-          measurer.font = st.font; return measurer.measureText(String(s));
+          if (!measurer) return { width: String(s).length * fontSize(st.font) * 0.55 * wide };
+          measurer.font = lettered(st.font); const m = measurer.measureText(String(s));
+          return wide === 1 ? m : { width: m.width * wide, actualBoundingBoxLeft: m.actualBoundingBoxLeft * wide, actualBoundingBoxRight: m.actualBoundingBoxRight * wide, actualBoundingBoxAscent: m.actualBoundingBoxAscent, actualBoundingBoxDescent: m.actualBoundingBoxDescent, fontBoundingBoxAscent: m.fontBoundingBoxAscent, fontBoundingBoxDescent: m.fontBoundingBoxDescent };
         },
         /**
          * A pattern of a vector tile `size` wide and high, drawn by `draw(ctx)` in the tile's own coordinates (createPattern's
@@ -160,12 +163,14 @@
       };
       /** A text element at x, y through the transform, turned with it, in the current font. */
       function textEl(s, x, y, paintAttr) {
-        const f = parseFont(st.font);
+        const f = parseFont(lettered(st.font));
         const base = y + (shiftsOf(st.font)[st.textBaseline] || 0) * f.size;
         const turn = Math.atan2(st.m[1], st.m[0]);
         const el = (text, lx, ly, size, anchor) => {
           const p = tp(lx, ly);
-          const rot = Math.abs(turn) > 1e-6 ? ` transform="rotate(${n((turn * 180) / Math.PI)} ${n(p[0])} ${n(p[1])})"` : '';
+          // Turned about its point, then set wider or narrower from it, so that x and y are where it stands whatever its lettering.
+          const moves = [Math.abs(turn) > 1e-6 ? `rotate(${n((turn * 180) / Math.PI)} ${n(p[0])} ${n(p[1])})` : '', wide !== 1 ? `matrix(${n(wide)} 0 0 1 ${n(p[0] * (1 - wide))} 0)` : ''].filter(Boolean).join(' ');
+          const rot = moves ? ` transform="${moves}"` : '';
           return `<text x="${n(p[0])}" y="${n(p[1])}" font-family="${esc(f.family)}" font-size="${n(size * k())}"${f.weight !== 'normal' ? ` font-weight="${esc(f.weight)}"` : ''}${f.style !== 'normal' ? ` font-style="${esc(f.style)}"` : ''} text-anchor="${anchor}"${paintAttr}${alpha()}${rot}>${esc(text)}</text>`;
         };
         const str = String(s);
@@ -173,7 +178,7 @@
         // An index below the line (e₁) as smaller digits set lower, run by run, since the plan map's typeface has no subscript
         // digits: the PDF would lose them, where the screen borrows them from another face.
         const runs = str.split(/([₀-₉]+)/).filter(Boolean).map((r) => (SUBSCRIPT.test(r) ? { text: Array.from(r, (c) => String(c.charCodeAt(0) - 0x2080)).join(''), sub: true } : { text: r, sub: false }));
-        const width = (r) => widthOf(r.text, fontWith(f, r.sub ? f.size * SUB_SIZE : f.size));
+        const width = (r) => wide * widthOf(r.text, fontWith(f, r.sub ? f.size * SUB_SIZE : f.size));
         const total = runs.reduce((a, r) => a + width(r), 0);
         const anchor = ANCHOR[st.textAlign] || 'start';
         let at = x - (anchor === 'middle' ? total / 2 : anchor === 'end' ? total : 0);

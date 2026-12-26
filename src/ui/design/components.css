@@ -130,6 +130,10 @@ dialog.dm-dialog {
 }
 dialog.dm-dialog[data-size="lg"] { width: min(900px, calc(100vw - 32px)); }
 dialog.dm-dialog[data-size="xl"] { width: calc(100vw - 32px); max-width: none; }
+/* Aside, so that what is asked for is seen in the view behind (ui/approve). */
+dialog.dm-dialog[data-beside] { margin: auto var(--dm-s-4) var(--dm-s-4) auto; width: min(420px, calc(100vw - 32px)); }
+dialog.dm-dialog[data-beside]::backdrop { background: transparent; }
+@media (max-width: 1099px) { dialog.dm-dialog[data-beside] { margin: auto auto var(--dm-s-4); width: calc(100vw - 32px); } dialog.dm-dialog[data-beside] .dm-dialog-body { max-height: 30vh; } }
 dialog.dm-dialog::backdrop { background: var(--dm-backdrop); }
 dialog.dm-dialog .dm-dialog-head { display: flex; align-items: center; justify-content: space-between; padding: var(--dm-s-4) var(--dm-s-5) 0; }
 /* Placed, so that a hidden element far down in the body scrolls with it and not the whole dialog, its title with it. */
@@ -678,6 +682,8 @@ dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); over
 canvas[data-drawing] { cursor: crosshair; }
 /* Vattnets väg: the ground from above, pressed where the water is asked about. */
 .dm-runoff-map { display: block; max-width: 100%; max-height: 70vh; align-self: flex-start; cursor: crosshair; }
+/* The picture an AI or a program asks for, before it goes (ui/picture-ask). */
+.dm-picture-ask { display: block; max-width: 100%; max-height: 45vh; object-fit: contain; align-self: flex-start; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); }
 /* Struktur in the object panel (B-155): the choice of structure and the search over the tree. */
 .dm-model-structure-pane { display: flex; flex-direction: column; gap: var(--dm-s-2); min-width: 0; }
 
