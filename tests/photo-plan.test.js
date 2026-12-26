@@ -162,4 +162,53 @@
     });
     return 'ok';
   }, 120000);
+
+  /** Where the sheet's corners are in a photo taken with the camera tilted so many radians each way, as shares of the picture. */
+  function askew(rx, ry, rz) {
+    const [A, B] = [1500 * PX, 1100 * PX]; return [[-A / 2, -B / 2], [A / 2, -B / 2], [A / 2, B / 2], [-A / 2, B / 2]].map((p) => {
+      let [x, y] = [p[0] * Math.cos(rz) - p[1] * Math.sin(rz), p[0] * Math.sin(rz) + p[1] * Math.cos(rz)]; let z = y * Math.sin(rx); y *= Math.cos(rx); [x, z] = [x * Math.cos(ry) + z * Math.sin(ry), z * Math.cos(ry) - x * Math.sin(ry)]; const d = 19 + z; return [x * 1300 / d / 1500 + 0.5, y * 1300 / d / 1100 + 0.5]; });
+  }
+  test('photo plan P-2999: four corners make an askew photo straight, with the sides in their own proportion, and its parts are found', async (assert) => {
+    await loaded();
+    const straight = D.require('data/picture-straight'); const kernel2 = straight.kernel(); const corners = askew(0.28, 0.2, 0.06); const p = photo({ corners }); const q = straight.cornersOf([corners[2], corners[0], corners[3], corners[1]]);
+    assert.deepEqual(q.map((x) => x.map((v) => v.toFixed(3))), corners.map((x) => x.map((v) => v.toFixed(3))), 'in whatever order they are pointed at'); const at = kernel2.plan(q, p.width, p.height).rectangle; const [w, h] = [at[2] - at[0], at[3] - at[1]]; assert.ok(Math.abs(w / h / (1500 / 1100) - 1) < 0.01, w / h);
+    assert.equal(straight.cornersOf([[0, 0], [1, 0], [0.5, 0.01], [0, 1]]), null, 'three on a line are no corners'); assert.equal(straight.cornersOf([[0, 0], [1, 1]]), null);
+    const factor = 1500 * PX / w; const got = found(read(kernel2.straightened({ rgba: p.rgba, width: p.width, height: p.height, corners: q })), factor); const text = said(got); const was = found(read(p), factor);
+    const doors = (x) => x.finds.openings.filter((y) => y.kind === 'door' && y.operation).length; const level = (x) => x.finds.walls.filter((y) => y.length > 2 && Math.min(Math.abs(y.start[0] - y.end[0]), Math.abs(y.start[1] - y.end[1])) > 0.01 * y.length).length;
+    assert.equal(level(got), 0, 'every long wall is level or upright: ' + text); assert.ok(level(was) > 3, 'which they were not'); assert.ok(doors(got) >= 5, text); const long = (x) => x.finds.walls.reduce((n, y) => n + y.length, 0); assert.ok(long(got) > 70, long(got) + text);
+    return text.slice(0, 300);
+  }, 60000);
+
+  test('photo plan P-2999: Räta upp points at four corners in the plan, keeps the photo where it was, and gives it back as it came', async (assert) => {
+    const corners = askew(0.28, 0.2, 0.06);
+    await onPlan(photo({ corners }), async ({ item, view, hold, waitFor, press, toasts, ctl }) => {
+      const underlays = D.require('data/underlays'); const before = JSON.parse(JSON.stringify(item)); const shown = await underlays.sourceOf(item); const mid = (it, src) => underlays.transformOf(it).to(src.size.map((v) => v / 2));
+      press(hold.querySelector('[data-plan-underlay-straight]')); const count = () => hold.querySelector('[data-plan-underlay-straight-n]').getAttribute('data-plan-underlay-straight-n');
+      const pick = (list) => { for (const p of list) view.tool().click(...view.pixelOf(underlays.transformOf(item).to([p[0] * shown.size[0], (1 - p[1]) * shown.size[1]]))); };
+      pick([[0.1, 0.1], [0.5, 0.5], [0.9, 0.9], [0.95, 0.95]]); press(hold.querySelector('[data-plan-underlay-straight-apply]')); await waitFor(() => toasts.includes(D.t('model.plan.underlays.straight.bad')), 'that it is no four-sided figure'); assert.equal(count(), '0', 'and they are pointed at anew');
+      pick(corners); assert.deepEqual([count(), view.tool()], ['4', null]); press(hold.querySelector('[data-plan-underlay-straight-apply]')); await waitFor(() => item.corners && !ctl.state.loading.size, 'the photo made straight');
+      const now = await underlays.sourceOf(item); assert.deepEqual(now.came, shown.size); assert.ok(item.corners.every((p, i) => Math.hypot(p[0] - corners[i][0], p[1] - corners[i][1]) < 0.01), JSON.stringify(item.corners)); assert.deepEqual([item.scale, item.rotation], [before.scale, before.rotation]);
+      const [a, b] = [mid(before, shown), mid(item, now)]; assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 5, 'about where it was: ' + a + ' ' + b);
+      // It is kept with the model, and read straight.
+      await ctl.flush(); assert.deepEqual((await underlays.read((await D.require('data/datasets').list()).find((x) => x.name === 'Modellen').id))[0].corners, item.corners);
+      const lines = await D.require('data/underlay-drawing').read(item); assert.ok(lines.source.items.filter((x) => x.kind === 'path' && x.pts.length === 2 && Math.hypot(x.pts[0][0] - x.pts[1][0], x.pts[0][1] - x.pts[1][1]) > 300).every((x) => Math.min(Math.abs(x.pts[0][0] - x.pts[1][0]), Math.abs(x.pts[0][1] - x.pts[1][1])) < 6), 'the long lines level and upright');
+      press(hold.querySelector('[data-plan-underlay-straight]')); press(hold.querySelector('[data-plan-underlay-straight-back]')); await waitFor(() => !item.corners && !ctl.state.loading.size, 'the photo as it came'); assert.ok(Math.hypot(item.origin[0] - before.origin[0], item.origin[1] - before.origin[1]) < 0.02, item.origin + ' ' + before.origin);
+    });
+    return 'ok';
+  }, 120000);
+
+  test('photo plan P-2999: the commands take a photo\'s corners and a length, and tell what its doors say of the scale', async (assert) => {
+    const corners = askew(0.28, 0.2, 0.06); const p = photo({ corners });
+    await onPlan(p, async () => {
+      const { run } = D.require('data/commands'); const commands = { run: async (name, args) => { const got = await run(name, args, { approve: async () => true }); return got.ok ? { ok: true, data: got.result } : got; } }; const list = await D.require('data/datasets').list(); const photoId = list.find((x) => x.name === 'Fotad plan').id; const made = await commands.run('create_dataset', { kind: 'model', name: 'Fotohuset', values: { storey: 'Plan 1', elevation: 0 } }); assert.ok(made.ok, JSON.stringify(made)); const id = made.data.id;
+      try {
+        const px = (x) => [x[0] * p.width, (1 - x[1]) * p.height]; const lay = (args) => commands.run('add_underlay', Object.assign({ dataset: id, drawing: photoId }, args));
+        const bare = await lay({}); assert.ok(bare.ok && !bare.data.scale_sure, JSON.stringify(bare)); const odd = await commands.run('read_drawing_parts', { dataset: id }); assert.ok(odd.ok && odd.data.door_width > 1.35 && odd.data.scale_suggested < 70 && odd.data.notes[0].includes(D.t('model.plan.scale.doors.large')), JSON.stringify(odd.data ? [odd.data.door_width, odd.data.scale_suggested, odd.data.notes] : odd));
+        const got = await lay({ corners: corners.map(px), drawing_points: [corners[0], corners[1]].map(px), length: 1500 * PX }); assert.ok(got.ok && got.data.scale_from === 'length', JSON.stringify(got));
+        const parts = await commands.run('read_drawing_parts', { dataset: id }); assert.ok(parts.ok && Math.abs(parts.data.door_width - 0.85) < 0.05, JSON.stringify(parts.data ? [parts.data.door_width, parts.data.notes] : parts)); assert.ok(parts.data.counts.find((x) => x.kind === 'door').found >= 5 && parts.data.counts.find((x) => x.kind === 'wall').found >= 8, JSON.stringify(parts.data.counts));
+        assert.ok(!(await lay({ corners: [[0, 0], [10, 10], [20, 20], [30, 30]] })).ok);
+      } finally { await D.require('data/datasets').remove(id).catch(() => {}); }
+    });
+    return 'ok';
+  }, 120000);
 })();

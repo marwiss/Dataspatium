@@ -9,6 +9,7 @@
  * An item: `{dataset, kind: 'dxf'|'image'|'pdf', file?, page?, storey, origin: [x, y], scale, rotation, units, opacity, visible}`.
  * `file` is the picture or the PDF document in a collection (the first when none), `page` the PDF's page (from 1). The underlay's
  * own coordinates are the DXF's drawing units, the picture's pixels or the PDF page's points, from the lower left corner with y up;
+ * `corners` are the four corners a photo is made straight by (data/picture-straight): its own coordinates are then the straight picture's.
  * `swapped` is a drawing with x to the north: its x and y change places first. `units` says what one is (`UNITS`: a DXF's as confirmed
  * at its import, else from $INSUNITS, else the person's choice; px at 96 per inch; pt at 72 per inch), and `scale` multiplies after that (a picture or a page at 1:100 has 100). A point (u, v) of the underlay lies at
  * origin + R(rotation) · (u, v) · units · scale in the storey's plane, in metres, as the modelling tools' points (viz/ol-storey).
@@ -16,7 +17,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/underlays', ['data/datasets', 'data/dataset-files', 'data/model', 'data/dxf', 'data/kinds'], (datasets, dsFiles, model, dxf, kinds) => {
+  D.define('data/underlays', ['data/datasets', 'data/dataset-files', 'data/model', 'data/dxf', 'data/kinds', 'data/picture-straight'], (datasets, dsFiles, model, dxf, kinds, straight) => {
     /** The form of `_meta.underlays`. */
     const FORM = 'dataspatium-underlays/1';
     /** The most underlays kept waiting for a storey that was undone: those of a long PDF. */
@@ -44,7 +45,8 @@
       const origin = Array.isArray(item.origin) ? [finite(item.origin[0], 0), finite(item.origin[1], 0)] : [0, 0];
       const units = UNITS[item.units] ? item.units : item.kind === 'image' ? 'px' : item.kind === 'pdf' ? 'pt' : 'm';
       const scale = finite(item.scale, 1) > 0 ? finite(item.scale, 1) : 1;
-      return Object.assign({ dataset: String(item.dataset), kind: item.kind }, item.file ? { file: String(item.file) } : {}, item.kind === 'pdf' ? { page: Math.max(1, Math.round(finite(item.page, 1))) } : {},
+      const corners = item.kind === 'image' && item.corners ? straight.cornersOf(item.corners) : null;
+      return Object.assign({ dataset: String(item.dataset), kind: item.kind }, corners ? { corners } : {}, item.file ? { file: String(item.file) } : {}, item.kind === 'pdf' ? { page: Math.max(1, Math.round(finite(item.page, 1))) } : {},
         { storey: String(item.storey || ''), origin, scale, rotation: finite(item.rotation, 0), units, opacity: Math.min(1, Math.max(0, finite(item.opacity, 0.6))), visible: item.visible !== false }, item.kind === 'dxf' && item.swapped ? { swapped: true } : {},
         // Which of the file's drawings Bygg delar has laid where the model has it.
         item.kind === 'dxf' && Number.isInteger(item.drawing) && item.drawing >= 0 ? { drawing: item.drawing } : {},
@@ -161,6 +163,19 @@
       return { origin: [0, 1].map((i) => round((item.origin || [0, 0])[i] + at[i] - now[i])), scale };
     }
 
+    /**
+     * What a photo gets when it is made straight by four of its points, in the coordinates it has now, or as it came again (`points` null):
+     * its corners, and the origin that keeps the middle of the rectangle where it is. Null when the points are no four corners.
+     * @param {any} item @param {{size: number[], came?: number[]}} src sourceOf's @param {number[][]|null} points @returns {{corners: number[][]|undefined, origin: number[]}|null}
+     */
+    function straightened(item, src, points) {
+      const came = src.came || src.size; const now = straight.between(item.corners, came); const corners = points ? straight.cornersOf(points.map((p) => { const q = now.from(p); return [q[0] / came[0], 1 - q[1] / came[1]]; })) : item.corners; if (!corners) return null;
+      // The middle of the four corners is where their diagonals cross, the same spot in every perspective.
+      const [a, b, c, d] = corners.map((p) => [p[0] * came[0], (1 - p[1]) * came[1]]); const den = (a[0] - c[0]) * (b[1] - d[1]) - (a[1] - c[1]) * (b[0] - d[0]); const k = ((a[0] - b[0]) * (b[1] - d[1]) - (a[1] - b[1]) * (b[0] - d[0])) / den; const mid = [a[0] + k * (c[0] - a[0]), a[1] + k * (c[1] - a[1])];
+      const next = straight.between(points ? corners : null, came); const tr = transformOf(item); const was = tr.to(now.to(mid)); const is = tr.to(next.to(mid));
+      return { corners: points ? corners : undefined, origin: [0, 1].map((i) => round(item.origin[i] + was[i] - is[i])) };
+    }
+
     /** @type {Map<string, Promise<any>>} */ const cache = new Map();
     const keep = (key, make) => {
       if (cache.has(key)) { const p = cache.get(key); cache.delete(key); cache.set(key, p); return p; }
@@ -186,8 +201,8 @@
       if (!got) throw new Error(D.t(file && which === 'original' ? 'document.original.missing' : 'model.plan.underlays.nofile'));
       return got;
     }
-    /** What an item shows, whatever its placement: its dataset, file and page. @param {any} item */
-    const keyOf = (item) => [item.dataset, item.kind, item.file || '', item.kind === 'pdf' ? item.page || 1 : ''].join('|');
+    /** What an item shows, whatever its placement: its dataset, file, page and corners. @param {any} item */
+    const keyOf = (item) => [item.dataset, item.kind, item.file || '', item.kind === 'pdf' ? item.page || 1 : ''].join('|') + (item.corners ? '|' + JSON.stringify(item.corners) : '');
     /**
      * What an underlay shows, read once per dataset, file and page: a DXF drawing's lines (flat polylines in its own units) with
      * the units confirmed at its import, else its $INSUNITS's, and whether its axes are swapped, or a raster with its size in its own
@@ -207,7 +222,9 @@
         }
         if (item.kind === 'image') {
           const got = await bytesOf(item, 'preview');
-          const image = await bitmapOf(got.bytes, got.type);
+          const came = await bitmapOf(got.bytes, got.type);
+          if (item.corners) { const image = await straight.straighten(came, item.corners); const size = [came.width, came.height]; if (came.close) came.close(); return { kind: 'image', image, size: [image.width, image.height], came: size }; }
+          const image = came;
           return { kind: 'image', image, size: [image.width, image.height] };
         }
         const got = await bytesOf(item, 'original');
@@ -288,6 +305,6 @@
       return [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[1]))];
     }
 
-    return { settle, retake, FORM, UNITS, DXF_UNITS, KINDS, PDF_DPI, normalize, itemsOf, read, readAway, write, hold, change, candidates, filesOf, transformOf, twoPoint, oneLength, keyOf, sourceOf, bytesOf, bitmapOf, pdfPage, geometryOf, extentOf, originTurned, forget };
+    return { settle, retake, FORM, UNITS, DXF_UNITS, KINDS, PDF_DPI, normalize, itemsOf, read, readAway, write, hold, change, candidates, filesOf, transformOf, twoPoint, oneLength, straightened, keyOf, sourceOf, bytesOf, bitmapOf, pdfPage, geometryOf, extentOf, originTurned, forget };
   });
 })();

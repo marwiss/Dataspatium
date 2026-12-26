@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/underlay-drawing', ['data/model', 'data/underlays', 'data/pdf-lines', 'data/scan-lines', 'data/drawing-parts', 'data/drawing-scale'], (model, underlays, pdfLines, scanLines, parts, drawingScale) => {
+  D.define('data/underlay-drawing', ['data/model', 'data/underlays', 'data/pdf-lines', 'data/scan-lines', 'data/drawing-parts', 'data/drawing-scale', 'data/picture-straight'], (model, underlays, pdfLines, scanLines, parts, drawingScale, straight) => {
     const say = (key, params) => D.t('model.plan.parts.' + key, params);
     /** The dots per inch a page that is a picture is read at. */
     const DPI = 200;
@@ -25,8 +25,9 @@
       const shown = await underlays.sourceOf(item);
       const got = await underlays.bytesOf(item, 'original').catch(() => null);
       // The preview is the plan's own and stays; the original was decoded for this alone.
-      const own = got ? await underlays.bitmapOf(got.bytes, got.type).catch(() => null) : null;
-      return { image: own || shown.image, size: shown.size, close: () => { if (own && own.close) own.close(); } };
+      let own = got ? await underlays.bitmapOf(got.bytes, got.type).catch(() => null) : null;
+      if (own && item.corners) { const came = own; own = await straight.straighten(came, item.corners); if (came.close) came.close(); }
+      return { image: own || shown.image, size: shown.size, close: () => { if (own && own.close) own.close(); else if (own && own.getContext) own.width = 0; } };
     }
     /** A page drawn as it is read, on white paper. @param {any} page @param {number[]} size */
     async function drawn(page, size) {

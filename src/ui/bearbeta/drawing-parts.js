@@ -61,7 +61,7 @@
         /** The sections and elevations among the same dataset's pages (data/drawing-set), and what they say the model lacks. */ seen: /** @type {any[]} */ ([]), lacks: /** @type {any} */ (null), told: /** @type {string[]} */ ([]),
         /** The groups unfolded, and those listed whole. */ open: /** @type {Set<string>} */ (new Set()), all: /** @type {Set<string>} */ (new Set()),
       };
-      const memo = [o.item.dataset, o.item.file || '', o.item.page || ''].join('|'); const reading = new AbortController();
+      const memo = underlays.keyOf(o.item); const reading = new AbortController();
       let alive = true; let seq = 0; let layer = /** @type {any} */ (null); let ol = /** @type {any} */ (null);
       let pointer = /** @type {any} */ (null); let before = null;
       const toast = (text, kind) => ctx.ui.toast.show(text, { kind });

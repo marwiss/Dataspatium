@@ -1174,6 +1174,7 @@
       'src/viz/plan-flow.js',
       'src/viz/plan-way.js',
       'src/ui/bearbeta/ways-panel.js',
+      'src/data/picture-straight.js',
       'src/data/underlays.js',
       'src/data/local-grids.js',
       'src/data/plan-scan.js',
@@ -1184,6 +1185,7 @@
       'src/data/page-storeys.js',
       'src/data/drawing-scale.js',
       'src/ui/bearbeta/scale-note.js',
+      'src/ui/bearbeta/underlay-straight.js',
       'src/ui/bearbeta/underlay-measure.js',
       'src/ui/bearbeta/plan-underlays.js',
       // Bygg delar ur ritningen (P-448, P-429): the lines of a DXF, a PDF page or a scan as walls, slabs, spaces, columns, a grid, doors and windows.

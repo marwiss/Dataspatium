@@ -25,7 +25,7 @@
     /** @param {{define: (what: any) => any, modelDataset: (ref: string) => Promise<any>, dataset: (ref: string) => Promise<any>}} own */
     function add({ define, dataset, modelDataset }) {
       const kit = () => D.ensure(['bearbeta', 'ai'], () => ({ underlays: D.require('data/underlays'), reading: D.require('data/underlay-drawing'), parts: D.require('data/drawing-parts'), finds: D.require('data/drawing-finds'), set: D.require('data/drawing-set'), pages: D.require('data/page-storeys'),
-        apart: D.require('data/drawings-apart'), note: D.require('ui/bearbeta/scale-note'), sizes: D.require('data/drawing-scale'), tools: D.require('ui/bearbeta/model-tools'), place: D.require('data/underlay-place'), storey: D.require('viz/ol-storey') }));
+        apart: D.require('data/drawings-apart'), note: D.require('ui/bearbeta/scale-note'), sizes: D.require('data/drawing-scale'), straight: D.require('data/picture-straight'), tools: D.require('ui/bearbeta/model-tools'), place: D.require('data/underlay-place'), storey: D.require('viz/ol-storey') }));
 
       /** The model's storeys with their plans, each by the key the steps and the underlays name it with. */
       async function storeysOf(k, d) {
@@ -98,12 +98,18 @@
           if (a.model_points && (a.origin || a.scale || a.rotation)) throw new Error(say('err.both'));
           if (a.units && kind !== 'dxf') throw new Error(say('err.units'));
           const item = k.underlays.normalize({ dataset: from.id, kind, file: file && file.name, page: a.page, storey: at.key, origin: [0, 0], scale: kind === 'dxf' ? 1 : ASSUMED, rotation: a.rotation || 0, units: kind === 'dxf' ? a.units || 'mm' : undefined, opacity: a.opacity === undefined ? 0.6 : a.opacity, visible: true });
-          const src = await k.underlays.sourceOf(item); const uncertain = /** @type {string[]} */ ([]);
+          let src = await k.underlays.sourceOf(item); const came = src.size;
+          if (a.corners) {
+            // A photo made straight: the points are still those of the picture as it came.
+            if (kind !== 'image') throw new Error(say('err.corners.kind')); const got = Array.isArray(a.corners) && a.corners.every((p) => Array.isArray(p) && p.length === 2) ? k.straight.cornersOf(a.corners.map((p) => [p[0] / came[0], 1 - p[1] / came[1]])) : null; if (!got) throw new Error(t('model.plan.underlays.straight.bad'));
+            item.corners = got; src = await k.underlays.sourceOf(item);
+          }
+          const uncertain = /** @type {string[]} */ ([]);
           if (kind === 'dxf') { if (!a.units && src.units) item.units = src.units; if (src.swapped) item.swapped = true; if (!a.units && !src.units) uncertain.push(say('units')); if (src.cut) uncertain.push(t('model.plan.underlays.cut')); }
           const page = await pageFacts(k, item, src); const said = page.own;
           let scaled = kind === 'dxf' ? 'drawing' : said ? 'drawing' : 'assumed'; if (said) item.scale = said;
           if (a.scale && !long) { item.scale = a.scale; scaled = 'given'; }
-          const ownPoints = () => pair(a.drawing_points, 'drawing_points').map((p) => p.map((v) => v * perOwn(kind)));
+          const ownPoints = () => pair(a.drawing_points, 'drawing_points').map((p) => k.straight.between(item.corners, came).to(p.map((v) => v * perOwn(kind))));
           if (long) { const own = ownPoints(); const got = k.underlays.oneLength(item, own[0], own[1], long); if (!got) throw new Error(t('model.plan.underlays.cal.same')); item.scale = got.scale; scaled = 'length'; if (a.paper_length) uncertain.push(say('paper')); }
           let placed = ''; let sure = true;
           if (a.model_points) {
