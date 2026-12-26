@@ -101,6 +101,12 @@
         return { source: lines, from: 'scan', scale };
       } finally { await doc.destroy(); }
     }
-    return { read, texts, sheetScale };
+    /** The scale a PDF page says it is drawn in, by its own words alone; null for a page that says none or several, and for a picture. @param {any} item @returns {Promise<number|null>} */
+    async function scaleOn(item) {
+      if (item.kind !== 'pdf') return null;
+      const doc = await D.require('engines/pdf').open((await underlays.bytesOf(item, 'original')).bytes);
+      try { const page = await pageOf(doc, item); const v = page.getViewport({ scale: 1 }); return pageScale((await pdfLines.texts(page)).map((/** @type {any} */ x) => x.text), [v.width, v.height], page).own; } finally { await doc.destroy(); }
+    }
+    return { read, texts, sheetScale, scaleOn };
   });
 })();
