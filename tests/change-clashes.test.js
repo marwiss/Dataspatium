@@ -37,6 +37,20 @@
     return said.slice(0, 500);
   }, 120000);
 
+  test('change-clashes: a duct through a roof of two slabs is one clash with the roof, with the slabs as its parts, as find_clashes tells it', async (assert) => {
+    await D.ensure(['draw']); const m = D.require('tests/fixtures/small-ifc').start({ name: 'takplattor.ifc' }); const guid = /** @type {Record<string, string>} */ ({});
+    const put = (cls, name, at, size, tail = ',$,.NOTDEFINED.') => m.add(`${cls}('${(guid[name] = m.G())}',$,'${name}',$,$,#${m.place(...at)},${size ? '#' + m.box(...size) : '$'}${tail})`);
+    const roof = put('IFCROOF', 'Tak', [0, 0, 0], null); const slabs = [put('IFCSLAB', 'Platta 1', [-1.1, 0, 3], [2, 2, 0.2]), put('IFCSLAB', 'Platta 2', [1.1, 0, 3], [2, 2, 0.2])]; m.aggregate(roof, slabs);
+    const duct = put('IFCDUCTSEGMENT', 'Kanal', [0, 0, 3.05], [4, 0.1, 0.1]); const wall = put('IFCWALL', 'Vagg', [1.1, 0, 0], [2, 0.2, 3.1]); m.contain(m.storeys[0], [roof, duct, wall]);
+    const ds = await D.require('io/import').run(m.file(), { format: 'model' }, null, 'Takplattor'); created.push(ds.id); const bytes = new Uint8Array((await D.require('data/model').original(ds.id)).bytes); const way = D.require('analysis/change-clashes'); const near = (more) => ({ near: Object.assign({ made: [], moved: [], tried: [], joined: [], openings: [] }, more) });
+    const got = await way.of(ds.id, bytes, near({ made: [duct], tried: [duct], joined: [[duct, wall]] })); const said = JSON.stringify(got); assert.deepEqual([got.clashes.count, got.said.length, got.clashes.left_out], [1, 1, 0], said);
+    const [one] = got.clashes.list; const k = one.a.name === 'Tak' ? 'a' : 'b'; assert.deepEqual([one[k].guid, one[k].ifc_class, one[k === 'a' ? 'b' : 'a'].name, one.parts.map((x) => [x.side, x.guid, x.ifc_class, x.name].join(' ')).sort()], [guid.Tak, 'IfcRoof', 'Kanal', ['Platta 1', 'Platta 2'].map((x) => [k, guid[x], 'IfcSlab', x].join(' '))], said); assert.ok(got.said[0].includes('Tak (IfcRoof)'), said);
+    const after = await commands.run('find_clashes', { a: { dataset: ds.id, types: null }, b: { dataset: ds.id, types: ['IfcDuctSegment'] }, mode: 'intersection' }); assert.ok(after.ok, after.error); const pairOf = (x) => [x.a.guid, x.b.guid].sort().join(' '); assert.ok(after.result.clashes.map(pairOf).includes(pairOf(one)), JSON.stringify(after.result.clashes));
+    // The wall under the roof is what a building is made of; and a duct that was moved, and lay in both slabs before, is not the change's.
+    const built = await way.of(ds.id, bytes, near({ made: [wall], tried: [wall], joined: [[duct, wall]] })); assert.deepEqual([built.clashes.count, built.clashes.left_out], [0, 1], JSON.stringify(built)); const moved = await way.of(ds.id, bytes, near({ moved: [duct], tried: [duct], joined: [[duct, wall]] })); assert.equal(moved.clashes.count, 0, JSON.stringify(moved));
+    return said.slice(0, 400);
+  }, 120000);
+
   test("change-clashes: a wall before a door and a duct through a beam are said by the commands, a schedule's moved days too, and an element read has its documents and entries (?python=1)", async (assert) => {
     let real = false; try { real = new URLSearchParams(location.search).get('python') === '1'; } catch (_e) { /* no address */ }
     await D.ensure(['bearbeta', 'engines', 'recipes', 'model-new', 'draw'], () => true); if (!real && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them)';

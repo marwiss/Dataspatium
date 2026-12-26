@@ -59,6 +59,8 @@
       }
       return tree;
     }
+    /** The wholes and parts of a file that no dataset holds yet: a changed model. @param {Uint8Array} bytes @returns {Promise<Tree>} */
+    async function fromBytes(bytes) { return treeOf((await ifcStep.wholes(bytes)).map((/** @type {any} */ e) => ({ id: e.id, cls: e.cls, parent: e.parent, body: !!e.views && (!e.views.length || !e.views.every((/** @type {string} */ v) => NO_BODY.test(`'${v}'`))) }))); }
     /** The wholes over an element, the nearest first. @param {Tree} tree @param {number} id */
     function over(tree, id) { const out = []; for (let x = tree.up.get(id); x !== undefined && x !== id && !out.includes(x); x = tree.up.get(x)) out.push(x); return out; }
     const ofSlabs = (/** @type {Tree} */ tree, /** @type {number} */ id) => OF_SLABS.test(tree.cls.get(id) || '');
@@ -155,6 +157,6 @@
       }
       return { list: Array.from(by.values()), own, inWhole, inner, folded };
     }
-    return { treeOf, read, over, wholesOf, homeOf, partsOf, hostOf, slabHit, oneBody, toldAs, told };
+    return { treeOf, read, fromBytes, over, wholesOf, homeOf, partsOf, hostOf, slabHit, oneBody, toldAs, told };
   });
 })();

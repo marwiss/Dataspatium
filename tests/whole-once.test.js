@@ -66,6 +66,34 @@
     return 'ok';
   }, 60000);
 
+  test('whole-once: a stair hit in its landing, in a structural model: whose it is, the hole, the approvals given before and what is kept', async (assert) => {
+    await D.ensure(['analysera', 'draw', 'recipes', 'kontrollera', 'dela']); const clash = D.require('analysis/clash'); const review = D.require('analysis/clash-review'); const store = D.require('data/clash-store'); const voids = D.require('analysis/void-provisions'); const triage = D.require('analysis/clash-triage');
+    const m = D.require('tests/fixtures/small-ifc').start({ name: 'trapphus.ifc' }); const guid = /** @type {Record<string, string>} */ ({});
+    const put = (/** @type {string} */ cls, /** @type {string} */ name, /** @type {number[]} */ at, /** @type {number[]|null} */ size, tail = ',$,.NOTDEFINED.') => m.add(`${cls}('${(guid[name] = m.G())}',$,'${name}',$,$,#${m.place(...at)},${size ? '#' + m.box(...size) : '$'}${tail})`);
+    // A stair of a flight and two landings, a pipe through one of them and a duct through both; and a roof of two slabs with a pipe through each.
+    const stair = put('IFCSTAIR', 'Trappa', [0, 0, 0], null); m.aggregate(stair, [put('IFCSTAIRFLIGHT', 'Lopp', [-4, 0, 0], [2, 1, 1], ',$,$,$,$,$,.NOTDEFINED.'), put('IFCSLAB', 'Vilplan 1', [0, 0, 1], [2, 2, 0.2]), put('IFCSLAB', 'Vilplan 2', [0, 0, 2.5], [2, 2, 0.2])]);
+    const roof = put('IFCROOF', 'Tak', [10, 0, 0], null); m.aggregate(roof, [put('IFCSLAB', 'Takplatta 1', [10, 0, 5], [2, 2, 0.2]), put('IFCSLAB', 'Takplatta 2', [12.5, 0, 5], [2, 2, 0.2])]);
+    m.contain(m.storeys[0], [stair, roof, put('IFCPIPESEGMENT', 'Ror', [0.5, 0.5, 0.5], [0.1, 0.1, 1]), put('IFCDUCTSEGMENT', 'Kanal', [-0.5, 0, 0.5], [0.2, 0.2, 3]), put('IFCDUCTSEGMENT', 'Takkanal', [11.25, 0, 5.05], [4, 0.1, 0.1])]);
+    const ds = await D.require('io/import').run(m.file(), { format: 'model' }, null, 'K-20-V-001'); const id = ds.id;
+    try {
+      const run = await clash.run({ mode: 'intersection', a: { datasetId: id, types: ['IfcStair', 'IfcRoof'] }, b: { datasetId: id, types: ['IfcPipeSegment', 'IfcDuctSegment'] } }); const of = (/** @type {string} */ x) => run.clashes.find((/** @type {any} */ c) => c.b.namn === x);
+      assert.deepEqual(run.clashes.map((/** @type {any} */ c) => [c.a.namn, c.b.namn, c.a.hits.length, !!c.a.slab].join(' ')).sort(), ['Tak Takkanal 2 false', 'Trappa Kanal 2 false', 'Trappa Ror 1 true']);
+      assert.deepEqual([!!voids.sidesOf(of('Ror')), !!voids.sidesOf(of('Kanal')), !!voids.sidesOf(of('Takkanal'))], [true, false, true], 'a hole is offered in the one landing, and in a roof as before'); const hole = await voids.measure(run, of('Ror')); assert.deepEqual([hole.host.namn, hole.through.namn], ['Vilplan 1', 'Ror']);
+      const whose = (/** @type {string} */ name) => triage.triage(run, { names: { [id]: name } }).map((/** @type {any} */ x) => x.a); assert.deepEqual([whose('K-20-V-001'), whose('A-40-V-001')], [['str', 'str', 'str'], ['arc', 'arc', 'arc']], 'the slabs say whose the stair and the roof are');
+      assert.deepEqual(clash.tableOf(run, { names: { [id]: 'K-20-V-001' } }).rows.map((/** @type {any[]} */ r) => r[clash.COLUMNS.findIndex((/** @type {any} */ c) => c.name === 'disciplin_a')]), ['str', 'str', 'str'], 'and so does the table');
+      // Who answers: the whole's own, else the one all the parts hit have, else the model's.
+      const plan = (/** @type {string} */ name) => Number(new RegExp(`#(\\d+)=IFC\\w+\\('[^']*',\\$,'${name}'`).exec(m.text())[1]); const group = (/** @type {string} */ name, /** @type {number[]} */ ids) => ({ kind: 'party', name, ids }); const namer = D.require('data/model-parties').namer;
+      const party = (/** @type {any[]} */ groups) => { const p = namer([{ id, model: { groups } }]); return p(id, roof, of('Takkanal').a.hitParts.map((/** @type {any} */ x) => x.id)); };
+      assert.deepEqual([party([group('K AB', [plan('Takplatta 1'), plan('Takplatta 2')])]), party([group('K AB', [plan('Takplatta 1')])]), party([group('K AB', [plan('Takplatta 1'), plan('Takplatta 2')]), group('A AB', [roof])])], ['K AB', '', 'A AB']);
+      // What was approved of the slabs before the roof was told for them stands when it was both, and is taken back with the roof.
+      const c = of('Takkanal'); const rows = [{ key: clash.keyOf(c), clash: c }]; const value = store.valueOf(c, false); const key = (/** @type {string} */ x) => 'clash/hard/' + [guid[x], guid.Takkanal].sort().join('/'); const give = (/** @type {string} */ x) => store.approve(id, [{ key: key(x), value }], true, { who: 'Provaren', why: 'Hålet är ritat' });
+      await give('Takplatta 1'); let work = await review.record(id, run); assert.deepEqual([work.approved.has(rows[0].key), work.changed.get(rows[0].key).parts], [false, 1], 'one slab is not approved');
+      await give('Takplatta 2'); work = await review.record(id, run); assert.deepEqual([work.approved.get(rows[0].key).parts, work.approved.get(rows[0].key).why], [2, 'Hålet är ritat'], 'and now both are, so the roof is');
+      await review.approve(id, rows, false); assert.equal((await store.approvals(id)).size, 0, 'taken back for the roof, nothing of the slabs comes back');
+    } finally { await datasets.remove(id, { quiet: true }); }
+    return 'ok';
+  }, 90000);
+
   test('whole-once: the points agreed with the server, on numbers', async (assert) => {
     await D.ensure(['kontrollera']); const w = D.require('analysis/clash-wholes');
     // Walls 1 (2 a stud, 3 a board, 4 a door with the leaf 5) and 11 (12, 13) without bodies; 21 (22) and 31 (32) with; 6 a frame in wall 1 of the stud 7; 8 a finish on wall 1; 41 a truss of 42 with its bolt 43; 20 a duct.
