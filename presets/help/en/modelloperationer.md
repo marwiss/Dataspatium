@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Draw put in a change
 set (see [Modelling](modellera.md) and [Analyse](analysera.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), catalogue 1.135.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), catalogue 1.136.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -588,7 +588,7 @@ Limits: `max_ids` 500, `min_wall_length` 0.01 m.
 
 Put a strip footing under each of the walls given.
 
-Put a strip footing (IfcFooting STRIP_FOOTING) under each wall that create_wall made (ids, each an id, GlobalId or ref): width wide and depth deep in metres, from the wall's start to its end, centred under the wall's body with its top at the wall's base, in the wall's storey, named name (null: Footing). type (catalogue 1.24.0; null: none) is a footing type that define_type gave a rectangular profile: the footings take it, their width and depth are its profile's (width and depth null, or the same), and their bodies are the profile swept along the walls with an IfcMaterialProfileSetUsage and an Axis. Footings of one step whose walls meet are joined as walls are: at a corner the footing of the longer wall reaches past it and the other stops short, at a T the abutting one stops at the other's side, each joint with an IfcRelConnectsPathElements. Each wall given gets a ref to its footing, in the order given. Since catalogue 1.67.0 below puts the footing's top that many metres under the wall's base (null: at it).
+Put a strip footing (IfcFooting STRIP_FOOTING) under each wall that create_wall made (ids, each an id, GlobalId or ref): width wide and depth deep in metres, from the wall's start to its end, centred under the wall's body with its top at the wall's base, in the wall's storey, named name (null: Footing). type (catalogue 1.24.0; null: none) is a footing type that define_type gave a rectangular profile: the footings take it, their width and depth are its profile's (width and depth null, or the same), and their bodies are the profile swept along the walls with an IfcMaterialProfileSetUsage and an Axis. Footings of one step whose walls meet are joined as walls are: at a corner the footing of the longer wall reaches past it and the other stops short, at a T the abutting one stops at the other's side, each joint with an IfcRelConnectsPathElements. Each wall given gets a ref to its footing, in the order given. Since catalogue 1.67.0 below puts the footing's top that many metres under the wall's base; since 1.136.0 null puts it at the base, or at the underside of a slab the wall stands on (a slab on ground), and a note says how far down, while 0 keeps it at the base. The end of a footing that meets no other of the step reaches as far as the wall's body.
 
 Arguments: `ids` (list of whole number | text), `width` (number | null), `depth` (number | null), `below` (number | null), `name` (text | null), `type` (whole number | text | null).
 

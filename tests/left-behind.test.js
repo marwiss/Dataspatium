@@ -133,6 +133,9 @@
     // Laid by those steps they lie under their walls, and are offered again when a wall moves on, before any preview.
     const steps = (/** @type {any[]} */ list) => list.flatMap((x) => laid(x, null)).map((s) => Object.assign({ tool: s.tool }, s.args)); const once = [foot({ width: 0.6, depth: 0.3 }), ...gable(1)]; const fitted = once.concat(steps(got)); assert.deepEqual(bases(fitted, plan()), []);
     assert.deepEqual(bases(fitted.concat([move([2], 1)]), plan()).map((/** @type {any} */ x) => [x.to, x.next]), [['new-1', [[0.15, -0.15], [12.15, -0.15], [12.15, 0.45], [0.15, 0.45]]], ['new-2', [[12.15, 0.45], [12.15, 7.85], [11.55, 7.85], [11.55, 0.45]]]]);
+    // An end that no other footing of the step meets goes as far as the wall's body, past the middle of the corner (P-3031).
+    const cornered = plan(); cornered.outlines.push(/** @type {any} */ ({ id: 1, type: 'IfcWall', name: 'V1', rings: [[[0, 0], [10, 0], [9.7, 0.3], [0.3, 0.3]]] }));
+    assert.deepEqual(bases([foot({ width: 0.6, depth: 0.3 }), ...gable(1)], cornered)[0].ring, [[0, -0.15], [10.15, -0.15], [10.15, 0.45], [0, 0.45]]);
     const typed = foot({ type: 'new-9' }); assert.deepEqual(bases([typed, ...gable(1)], plan(), { width: (/** @type {any} */ ref) => (ref === 'new-9' ? 0.6 : null) }).map((/** @type {any} */ x) => laid(x, null)[0].args), [{ id: 'new-1', start: [0.15, 0.15], end: [11.15, 0.15] }, { ids: ['new-2'], dx: 1, dy: 0, dz: 0 }]);
     assert.deepEqual(bases([typed, ...gable(1)], plan()), [], 'a type whose width is not known waits for the preview');
     return 'ok';

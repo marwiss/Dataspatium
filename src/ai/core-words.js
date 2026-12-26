@@ -1397,6 +1397,9 @@
       // A schedule's given first or last day moved by its tasks (the wheel's _ifc_span_notes; P-3049, P-3084).
       { re: /^the work schedule ['"](.*?)['"] starts (\S+) now and not (\S+) as given: a schedule spans its tasks/, key: 'core.note.schedule.start', names: ['name', 'day', 'given'] },
       { re: /^the work schedule ['"](.*?)['"] finishes (\S+) now and not (\S+) as given: a schedule spans its tasks/, key: 'core.note.schedule.finish', names: ['name', 'day', 'given'] },
+      // Footings and the slab their walls stand on (create_footings, P-3031).
+      { re: /^the footings? of (.+) lies? under slab (.+), with the top ([-+\d.e]+) m under the wall/, key: 'core.note.footing.under', names: ['walls', 'slab', 'depth'] },
+      { re: /^the footings? of (.+) lies? in slab (.+): below ([-+\d.e]+), or null, lays the top/, key: 'core.note.footing.within', names: ['walls', 'slab', 'depth'] },
       { of: 'type %r came with its %d parts and %d new types of them', key: 'core.note.typelib.came', names: ['type', 'n', 'types'] },
       { of: 'type %r is here already and is used as it is; the library\'s is otherwise in its %s (update_type takes it)', key: 'core.note.typelib.reused', names: ['type', 'differs'] },
       { of: 'the library counts in other units, so the properties of type %r here and there were not compared', key: 'core.note.typelib.units', names: ['type'] },

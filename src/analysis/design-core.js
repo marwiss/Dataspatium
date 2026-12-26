@@ -257,7 +257,61 @@
     if (input.only === 'ways') return { ways: joins };
 
     // ---- what one can reach from outside ----
-    rooms.forEach(function (r) { if (!linked.has(r.n) && !r.external) findings.D01.push({ id: r.id, detail: '', storey: r.storey }); });
+    /**
+     * The parts of a room that a wall cuts off with no way in (P-3068): the room's floor in squares, without those a wall stands on, and of each part whether a door,
+     * an opening, a stair, a lift or an open side to another room leads there. A wall that ends below a door's height divides nothing.
+     * @returns {{size: number, at: number[]}[]} square metres and a point of each
+     */
+    var cutOff = function (r) {
+      var z = Math.min(r.lo + 1.9, r.hi - 0.1); var IN = 0.2; var LEAST_PART = 1;
+      if (!els.some(function (e) { return e.kind === 'wall' && e.lo < z && e.hi > z && e.box[0] < r.box[2] - IN && e.box[2] > r.box[0] + IN && e.box[1] < r.box[3] - IN && e.box[3] > r.box[1] + IN; })) return [];
+      var w = r.box[2] - r.box[0]; var d = r.box[3] - r.box[1]; var step = Math.max(0.1, Math.sqrt(w * d) / 200); var nx = Math.ceil(w / step); var ny = Math.ceil(d / step);
+      var part = new Int32Array(nx * ny).fill(-1); var parts = []; var i;
+      var own = r.up.map(function (t) { return t.p; });
+      for (i = 0; i < part.length; i++) {
+        var x = r.box[0] + (i % nx + 0.5) * step; var y = r.box[1] + (Math.floor(i / nx) + 0.5) * step;
+        if (own.some(function (p) { return inside(p, x, y); }) && !walled(x, y, z)) part[i] = -2;
+      }
+      for (i = 0; i < part.length; i++) {
+        if (part[i] !== -2) continue;
+        var n = parts.length; var queue = [i]; var size = 0; part[i] = n;
+        while (queue.length) {
+          var c = queue.pop(); var cx = c % nx; size++;
+          [cx > 0 ? c - 1 : -1, cx < nx - 1 ? c + 1 : -1, c - nx, c + nx].forEach(function (q) { if (q >= 0 && q < part.length && part[q] === -2) { part[q] = n; queue.push(q); } });
+        }
+        parts.push({ size: size * step * step, at: [r.box[0] + (i % nx + 0.5) * step, r.box[1] + (Math.floor(i / nx) + 0.5) * step], way: 0 });
+      }
+      if (parts.filter(function (p) { return p.size >= LEAST_PART; }).length < 2) return [];
+      /** The part at a point or beside it. */
+      var partAt = function (x, y) {
+        for (var k = 0; k * step <= 0.4; k++) for (var a = -k; a <= k; a++) for (var b = -k; b <= k; b++) {
+          if (Math.max(Math.abs(a), Math.abs(b)) !== k) continue;
+          var cx = Math.floor((x - r.box[0]) / step) + a; var cy = Math.floor((y - r.box[1]) / step) + b;
+          if (cx >= 0 && cy >= 0 && cx < nx && cy < ny && part[cy * nx + cx] >= 0) return parts[part[cy * nx + cx]];
+        }
+        return null;
+      };
+      var way = function (x, y, much) { var p = partAt(x, y); if (p) p.way += much; };
+      doors.concat(els.filter(function (e) { return e.kind === 'opening' && e.hi - e.lo >= 1.8; })).forEach(function (e) {
+        if (e.hi < r.lo || e.lo > r.hi || e.box[0] > r.box[2] + 1 || e.box[2] < r.box[0] - 1 || e.box[1] > r.box[3] + 1 || e.box[3] < r.box[1] - 1) return;
+        // A door between two parts of the same room leads into both.
+        sidesOf(e).point.forEach(function (p) { if (p && roomAt(p[0], p[1], e.lo + 1) === r) way(p[0], p[1], 1); });
+      });
+      rim(r.up, 0.05).forEach(function (s) {
+        var q = roomAt(s.x + s.nx * 0.05, s.y + s.ny * 0.05, r.lo + 1);
+        if (q && q !== r && !walled(s.x, s.y, r.lo + 1)) way(s.x - s.nx * step, s.y - s.ny * step, s.length / 0.7);
+      });
+      els.forEach(function (e) {
+        if ((e.kind !== 'stair' && e.kind !== 'lift') || e.hi < r.lo - 0.5 || e.lo > r.hi) return;
+        for (var x = e.box[0]; x <= e.box[2]; x += 0.3) for (var y = e.box[1]; y <= e.box[3]; y += 0.3) way(x, y, 1);
+      });
+      return parts.filter(function (p) { return p.size >= LEAST_PART && p.way < 1; });
+    };
+    rooms.forEach(function (r) {
+      if (r.external) return;
+      if (!linked.has(r.n)) findings.D01.push({ id: r.id, detail: '', storey: r.storey });
+      else cutOff(r).forEach(function (p) { findings.D01.push({ id: r.id, detail: 'part', storey: r.storey, amount: Math.round(p.size * 10) / 10 }); });
+    });
     var ground = function (w) { return w.at ? supportAt(w.at[0], w.at[1], w.door.lo + 0.6, 'ground') : null; };
     var lowest = Math.min.apply(null, outer.map(function (w) { return w.door.lo; }).concat(Infinity));
     var entrances = outer.filter(function (w) { var g = ground(w); return g !== null ? w.door.lo - g < 0.6 : w.door.lo < lowest + 1.5; });
