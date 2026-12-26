@@ -25,6 +25,13 @@ DOC = "kommandon.md"
 SV = {
     "only these files in the dataset, by name; null for all": "bara de här filerna i datamängden, med namn; null för alla",
     "the text's language; null for the app's. English is read alongside": "textens språk; null för appens. Engelska läses jämte",
+    "how many points of the history, newest first (20, at most 100)": "hur många punkter i historiken, nyast först (20, högst 100)",
+    "version, upload, conflict or proposal": "version, upload (uppladdning), conflict (krock) eller proposal (förslag)",
+    "the version the sender had": "versionen som avsändaren hade",
+    "the version the server merged it with, or the one it conflicted with": "versionen som servern slog ihop den med, eller den som den krockade med",
+    "the version settles a conflict by choice": "versionen löser en krock med val",
+    "the version an upload, a conflict or a proposal became": "versionen som en uppladdning, en krock eller ett förslag blev",
+    "how long a conflict that is not settled is kept": "hur länge en olöst krock sparas",
     "how many characters of the text to answer (4000)": "hur många tecken av texten som svaras (4000)",
     "the id of the dataset that has the text": "id för datamängden som har texten",
     "pages read this time": "sidor som lästes den här gången",

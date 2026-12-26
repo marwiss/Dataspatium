@@ -211,11 +211,15 @@
       assert.equal(shell.el.getAttribute('data-drawer'), 'closed');
       // A tablet turned to portrait (P-286): the inspector stays as a sheet, and turned back it is a column; one that was hidden stays so.
       const at = (side) => shell.el.getAttribute('data-' + side);
+      const inside = Array.from(shell.slots.right.childNodes); shell.slots.right.replaceChildren(document.createElement('button'));
       shell.el.setAttribute('data-right', 'open'); shell.el.setAttribute('data-left', 'open');
       shell.turnPanel('right', true); shell.turnPanel('left', true);
       assert.deepEqual([at('left'), at('right')], ['closed', 'sheet'], 'portrait: the inspector is a sheet, still shown');
       shell.closeSheets();
       shell.turnPanel('right', false); shell.turnPanel('left', false);
+      // One that only tells what the view is makes way, so that it does not lie over the view (P-3096).
+      const line = document.createElement('p'); line.setAttribute('data-check-about', 'x'); shell.slots.right.replaceChildren(line);
+      shell.turnPanel('right', true); assert.equal(at('right'), 'closed', 'a line alone covers nothing'); shell.turnPanel('right', false); shell.slots.right.replaceChildren(...inside);
       assert.deepEqual([at('left'), at('right')], ['open', 'open'], 'landscape: the columns again, also after the sheet was closed');
       shell.el.setAttribute('data-right', 'closed');
       shell.turnPanel('right', true);

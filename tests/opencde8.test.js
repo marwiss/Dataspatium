@@ -207,7 +207,7 @@
       // The page as a list with who, when and the message; choosing a point compares it.
       const items = [...panel.el.querySelectorAll('[data-compare-history-item]')];
       assert.equal(items.length, 98, 'the page as a list');
-      assert.ok(items[0].textContent === server[0].label && items[0].getAttribute('aria-current') === 'true', 'the chosen point marked');
+      assert.ok(items[0].textContent.includes('Nya fönster') && items[0].textContent.includes('anna') && items[0].getAttribute('aria-current') === 'true', 'the chosen point marked');
       const sidesBefore = W.sides.length;
       /** @type {any} */ (items[1]).click();
       await waitFor(() => !panel.state.busy && W.sides.length > sidesBefore, 5000, 'the list compares');

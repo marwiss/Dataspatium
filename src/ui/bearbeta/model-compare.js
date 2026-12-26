@@ -343,7 +343,7 @@
       const fileThere = () => !!s.result && !s.result.other.bytes && !!(serverVersionOf(s.of) || serverCommitOf(s.of));
       /** A point of the document's history as a choice, compared with this version through the server's sides (its phase 5.5). */
       function historyChoice(e) {
-        const params = { other: String(e.mergedWith || ''), settled: e.settled ? t('compare.history.version.merged.owner', { n: e.settled }) : '', n: String(e.versionIndex || e.mergedWith || '–'), date: e.date ? i18n.formatDateTime(e.date) : '', author: e.author, subject: e.subject.slice(0, 80), expires: e.expiresAt ? i18n.formatDateTime(e.expiresAt) : '' };
+        const params = { other: String(e.mergedWith || ''), settled: e.settled ? t('compare.history.version.merged.owner', { n: e.settled }) : '', n: String(e.versionIndex || e.mergedWith || '–'), date: e.date ? i18n.formatDateTime(e.date) : '', author: e.author, subject: ((e.kind === 'version' && e.message && points.words(e).split('\n')[0]) || e.subject).slice(0, 80), expires: e.expiresAt ? i18n.formatDateTime(e.expiresAt) : '' };
         const key = e.kind === 'conflict' && opencde.expired(e.expiresAt) ? 'compare.history.conflict.gone' : e.kind === 'conflict' && !e.expiresAt ? 'compare.history.conflict.settled' : e.kind === 'version' && e.resolves ? 'compare.history.version.settles' : e.kind === 'version' && e.mergedWith ? 'compare.history.version.merged' : 'compare.history.' + e.kind;
         const said = e.kind === 'conflict' ? e.message.trim().split('\n')[0].slice(0, 80) : '';
         return { datasetId: ds.id, server: e.commit, sides: { a: Number(cde.versionIndex), b: e.kind === 'version' && e.versionIndex ? e.versionIndex : e.commit }, expiresAt: e.expiresAt, history: true, label: t(key, params) + (said ? ' · ' + said : '') };
@@ -368,15 +368,19 @@
         const label = t('compare.server.revision', { code: String(r.code || r.number || ''), state: t('places.server.state.' + r.state), status: r.status ? ', ' + String(r.status) : '', n: String(hit.last) });
         return { datasetId: ds.id, server: 'revision:' + String(r.revision_id || r.number), versionIndex: hit.last, sides: history ? { a: mine, b: hit.last } : null, label };
       }
+      /** What tells and draws the history, there once the server's part is loaded; the server it came from, and its rows on the page. @type {any} */
+      let points = null; let rowsOf = /** @type {any} */ (null); let historyFrom = /** @type {any} */ (null); let rows = /** @type {any} */ (null);
       /** A page of the document's history as the choices, newest first; this version itself is left out. */
       async function loadHistory(connector, skip) {
         const page = await opencde.history(connector, cde.documentId, { top: opencde.HISTORY_TOP, skip });
+        points = D.require('data/version-history'); rowsOf = D.require('ui/bearbeta/history-list');
         await opencde.tellMerges(connector, cde.documentId, page.entries);
         // The server counts only while there is more than the page, so the last page keeps the count of the one before.
         const told = await D.ensure(['bearbeta'], () => D.require('data/element-history'));
         // A later page tells of its own part only; what lies above it stood on the page before.
         const unchanged = told.unchangedOf(page.entries, skip ? 0 : await told.latestOf(opencde, connector, cde.documentId));
-        s.history = { unchanged: told.rangesOf(unchanged), alike: unchanged.length, total: page.total !== null ? page.total : (s.history && s.history.total) || null, more: page.more, top: page.top, skip: page.skip, count: page.entries.length };
+        s.history = { unchanged: told.rangesOf(unchanged), alike: unchanged.length, total: page.total !== null ? page.total : (s.history && s.history.total) || null, more: page.more, top: page.top, skip: page.skip, count: page.entries.length, entries: page.entries };
+        historyFrom = connector;
         serverChoices = page.entries.filter((e) => !(e.kind === 'version' && e.versionIndex === Number(cde.versionIndex))).map(historyChoice);
         await load();
         if (serverChoices.length) s.choice = keyOf(serverChoices[0]);
@@ -524,15 +528,19 @@
         s.adopting = false; render();
         return !s.latest;
       }
-      /** The page's points of the history as a list (who, when and the message), each compared with this version when chosen. */
+      /** The page's points of the history with their branches (ui/bearbeta/history-list), each compared with this version when chosen. */
       function historyList() {
-        const list = serverChoices.filter((c) => c.history);
-        if (!list.length) return null;
-        return h('div', { class: 'dm-list dm-list-scroll', role: 'list', 'data-compare-history-list': String(list.length) }, list.map((c) => {
-          const key = keyOf(c);
-          return h('button', { type: 'button', class: 'dm-list-item', role: 'listitem', 'aria-current': key === s.choice ? 'true' : null, disabled: s.busy || null, title: t('compare.history.item.tip'), 'data-compare-history-item': key,
-            onclick: () => { s.choice = key; run(); } }, h('span', { class: 'dm-list-main dm-small', text: c.label }));
-        }));
+        const p = s.history; const before = rows; const at = before && before.of === p ? before.el.scrollTop : 0;
+        if (before) before.destroy();
+        rows = null;
+        if (!p || !p.entries.length) return null;
+        const made = Object.assign(rowsOf.create({ history: points, entries: p.entries, here: Number(cde.versionIndex), chosen: s.choice, busy: s.busy, keyOf: (/** @type {any} */ e) => keyOf({ server: e.commit }), expired: opencde.expired,
+          choose: (/** @type {string} */ key) => { s.choice = key; run(); },
+          message: async (/** @type {number} */ n) => { const c = await opencde.versionCommit(historyFrom, cde.documentId, n); return c ? c.message : ''; } }), { of: p });
+        rows = made;
+        // Drawn again at each choice: the list stands where it was read.
+        if (at) queueMicrotask(() => { made.el.scrollTop = at; });
+        return made.el;
       }
       /** The versions the list lacks, being the same file as the one before (G745). */
       const alikeLine = (/** @type {any} */ p) => (p.alike ? h('p', { class: 'dm-help dm-xs', 'data-compare-history-unchanged': String(p.alike), text: t('elhistory.server.unchanged', { n: p.alike, list: i18n.listOf(p.unchanged) }) }) : null);
@@ -707,7 +715,7 @@
         return h('div', { class: 'dm-stack-sm', ['data-compare-' + key]: String(group.count) },
           h('h4', { text: `${t(label)} (${i18n.formatNumber(group.count)})` }),
           h('p', { class: 'dm-help dm-xs', text: t(hint) }),
-          h('ul', { class: 'dm-list dm-xs' }, shown.map((x) => h('li', { class: 'dm-small', text: t(x.objects ? 'compare.instance.objects' : 'compare.instance', { id: '#' + x.id, type: x.type, change: t('compare.change.' + x.change), side: t('compare.side.' + x.side), n: i18n.formatNumber(x.objects) }) }))),
+          h('ul', { class: 'dm-list dm-xs' }, shown.map((x) => h('li', { class: 'dm-small', text: t(x.objects ? 'compare.instance.objects' : 'compare.instance', { id: '#' + x.id, type: x.type, change: t('compare.change.' + x.change), n: i18n.formatNumber(x.objects) }) }))),
           group.count > shown.length ? h('p', { class: 'dm-help dm-xs', text: t('compare.more', { n: i18n.formatNumber(group.count - shown.length) }) }) : null);
       }
       /** The references that either file has to an instance it lacks: what they lead to could not be compared (P-530). */
@@ -799,7 +807,7 @@
       }
       // The words of Bara de valda follow the selection.
       const unlisten = selection.subscribe(() => followChosen());
-      function destroy() { progress.stop(); unlisten(); s.changes = false; publish(); if (s.result && options.preview) { s.result = null; Promise.resolve(options.preview(null)).catch(() => {}); } }
+      function destroy() { progress.stop(); if (rows) rows.destroy(); unlisten(); s.changes = false; publish(); if (s.result && options.preview) { s.result = null; Promise.resolve(options.preview(null)).catch(() => {}); } }
       const ready = load().then(() => {
         if (conflict || joinWith) s.choice = keyOf(serverChoices[0]);
         render();

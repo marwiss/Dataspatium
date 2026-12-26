@@ -2922,7 +2922,7 @@
     /**
      * A page of a document's history in its project's repository (Dataregium's phase 5.5): the commits that change the document's
      * file, newest first, each with `commit`, `parents`, `kind` (version, upload, proposal or conflict), `versionIndex`,
-     * `baseVersionIndex`, `mergedWith`, `expiresAt` (a conflict's), `author` (a user name), `date`, `subject` and `message` (what the sender of a conflict wrote, from Dataregium 0.7.7). `top` is at most 500
+     * `baseVersionIndex`, `mergedWith`, `expiresAt` (a conflict's), `author` (a user name), `date`, `subject` and `message` (the whole commit message; `messaged` false when the server does not give it here, as Dataregium 0.5.0 for a version: then versionCommit has it). `top` is at most 500
      * (100 unless asked), `skip` where the page starts; `total` is the server's X-Total-Count and `more` whether it names a next page
      * (Link rel="next"), both only when there is more than the page. Null when the server keeps no history.
      * @param {any} connector @param {string} documentId @param {{top?: number, skip?: number, signal?: AbortSignal}} [options]
@@ -2939,7 +2939,7 @@
         commit: String(e.commit).toLowerCase(), parents: Array.isArray(e.parents) ? e.parents.filter(isCommit).map(String) : [],
         kind: HISTORY_KINDS.includes(e.kind) ? e.kind : 'upload', versionIndex: intOrNull(e.version_index), baseVersionIndex: intOrNull(e.base_version_index),
         mergedWith: intOrNull(e.merged_with_version_index), resolves: e.resolves_conflict === true, expiresAt: typeof e.expires_at === 'string' ? e.expires_at : null,
-        author: String(e.author || ''), date: String(e.date || ''), subject: String(e.subject || ''), message: typeof e.message === 'string' ? e.message : '' }));
+        author: String(e.author || ''), date: String(e.date || ''), subject: String(e.subject || ''), message: typeof e.message === 'string' ? e.message : '', messaged: typeof e.message === 'string' }));
       return { entries, total: page.total, more: page.more, top, skip };
     }
     /**

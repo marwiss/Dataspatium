@@ -4345,6 +4345,35 @@ await dm_run("cde_list_files", source="Dataregium", project="Bygglov")
 dm_run("cde_list_files", source = "Dataregium", project = "Bygglov")
 ```
 
+### cde_list_versions
+
+Reads a file's history on the server: the versions, what they were built on and what the sender wrote.
+
+Reads; may have to ask you, so it does not run in a flow at start.
+
+Arguments:
+
+- `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import.
+- `project` (text): the project's id or exact name (cde_list_projects).
+- `file` (text): the file's exact name or document id.
+- `limit` (whole number, may be left out): how many points of the history, newest first (20, at most 100).
+
+Answer: `file`, `document_id`, `entries`, `total`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run cde_list_versions --args '{"source": "Dataregium", "project": "Bygglov", "file": "hus.ifc", "limit": 10}'
+```
+
+```python
+await dm_run("cde_list_versions", source="Dataregium", project="Bygglov", file="hus.ifc", limit=10)
+```
+
+```r
+dm_run("cde_list_versions", source = "Dataregium", project = "Bygglov", file = "hus.ifc", limit = 10)
+```
+
 ### cde_fetch_file
 
 Fetches a file from the server as a dataset.

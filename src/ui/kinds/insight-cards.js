@@ -232,8 +232,8 @@
         const kv = /** @type {any} */ (h('dm-kv'));
         kv.items = [
           c.subject ? { label: t('cde.commit.subject'), value: c.subject } : null,
-          // The choices made in a conflict stand line by line in the message (P-3060).
-          c.resolves && said.length ? { label: t('cde.commit.choices'), value: said.join(' ') } : null,
+          // What the sender wrote; the choices made in a conflict stand there line by line (P-3060).
+          said.length ? { label: t(c.resolves ? 'cde.commit.choices' : 'cde.commit.message'), value: said.join(' ') } : null,
           c.author ? { label: t('cde.commit.author'), value: c.author } : null,
           c.committer && c.committer !== c.author ? { label: t('cde.commit.committer'), value: c.committer } : null,
           c.date ? { label: t('cde.commit.date'), value: i18n.formatDateTime(c.date) } : null,

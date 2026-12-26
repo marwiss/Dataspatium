@@ -1,0 +1,114 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * A document's history on a server as versions, branches and words (P-3094, P-3060): the sender's own words in a commit's message, the
+ * version each point was made on, how the branches run, and the list in Jämför versioner with the messages an older server gives one
+ * at a time; the command that reads the same; and the inspector that only tells what the view is, which makes way on a turned tablet
+ * (P-3096). The shapes are Dataregium's, 0.5.0 and 0.5.1.
+ */
+(function () {
+  'use strict';
+  const D = /** @type {any} */ (globalThis).Dataspatium;
+  const { test } = D.require('tests/harness');
+  const { t } = D.require('ui/i18n');
+  const hex = (/** @type {number} */ n) => n.toString(16).padStart(40, '0');
+  const whole = (/** @type {string} */ subject, /** @type {string} */ text, /** @type {number} */ n) => `${subject}\n\n${text ? text + '\n\n' : ''}Dataregium-Document: d-1\nDataregium-Version: ${n}`;
+  const version = (/** @type {number} */ n, /** @type {any} */ o) => Object.assign({ commit: hex(n), parents: n > 1 ? [hex(n - 1)] : [], kind: 'version', versionIndex: n, baseVersionIndex: n > 1 ? n - 1 : null, mergedWith: null, resolves: false, expiresAt: null, author: 'anna', date: `2026-12-0${n}T08:00:00Z`, subject: 'Huset: version ' + n, message: '', messaged: false }, o);
+  const side = (/** @type {number} */ c, /** @type {any} */ o) => Object.assign({ commit: hex(c), kind: 'upload', versionIndex: null, baseVersionIndex: null, mergedWith: null, resolves: false, expiresAt: null, date: '2026-12-05T08:00:00Z', message: '', messaged: true }, o);
+  /** Newest first: 3 merged by the server from an upload on 1, 4 settling bo's conflict from 2, 5 straight on; and a conflict that waits. */
+  const house = () => [
+    side(103, { kind: 'conflict', parents: [hex(4)], mergedWith: 5, author: 'cia', subject: 'Huset: upload on version 4 that did not merge with version 5', expiresAt: '2099-01-01T00:00:00Z' }),
+    version(5, { author: 'cia', message: whole('Huset: version 5', 'Taket är lagt.\n\nTakstolarna står på bärlinjen.', 5), messaged: true }),
+    version(4, { parents: [hex(3), hex(102)], baseVersionIndex: 3, mergedWith: 3, resolves: true, author: 'bo' }),
+    side(102, { kind: 'conflict', parents: [hex(2)], mergedWith: 3, author: 'bo', subject: 'Huset: upload on version 2 that did not merge with version 3', message: 'Huset: upload on version 2 that did not merge with version 3' }),
+    version(3, { parents: [hex(2), hex(101)], baseVersionIndex: 1, mergedWith: 2, author: 'bo', settled: 1 }),
+    side(101, { parents: [hex(1)], versionIndex: 3, author: 'bo', subject: 'Huset: upload on version 1' }),
+    version(2, {}), version(1, {}),
+  ];
+
+  test('version history: the words of a message are the sender\'s, without the server\'s heading and its lines', async (assert) => {
+    const h = D.require('data/version-history');
+    assert.equal(h.said(whole('Huset: version 5', 'Taket.\n\nTvå rader\noch en till', 5), 'Huset: version 5'), 'Taket.\n\nTvå rader\noch en till', 'the blank lines of the sender stay');
+    assert.equal(h.said(whole('Huset: version 5', '', 5), 'Huset: version 5'), '', 'nothing written');
+    assert.equal(h.said('Nya dörrar\r\nrad två', 'Upload that did not merge'), 'Nya dörrar\nrad två', 'another first line is the sender\'s');
+    assert.equal(h.said('Taket\n\nDataregium är servern här', ''), 'Taket\n\nDataregium är servern här', 'a last paragraph in words stays');
+    assert.equal(h.words({ subject: 'Huset: version 5', message: '' }), '', 'the server\'s own heading says no more than the row');
+    assert.equal(h.words({ subject: 'Nya fönster', message: '' }), 'Nya fönster');
+  });
+
+  test('version history: each point stands on the version its sender had, and the branches run from there to what they became', async (assert) => {
+    const h = D.require('data/version-history'); const list = house();
+    assert.deepEqual(h.told(list).map((/** @type {any} */ x) => [x.builtOn, x.into]), [[4, null], [4, null], [2, null], [2, 4], [1, null], [1, 3], [1, null], [null, null]]);
+    const { lanes, rows } = h.graph(list);
+    assert.equal(lanes, 3, 'one upload stands beside another\'s branch');
+    assert.deepEqual(rows.map((/** @type {any} */ r) => r.lane), [1, 0, 0, 1, 0, 2, 0, 0], 'the versions on one line, the rest beside it');
+    const at = (/** @type {number} */ n) => rows[list.findIndex((e) => e.kind === 'version' && e.versionIndex === n)];
+    assert.deepEqual([at(4).from, at(4).to], [[1], [1]], 'the waiting conflict leaves 4, and the settled one comes in there');
+    assert.deepEqual([at(2).from, at(1).from, at(1).below], [[1], [2], []], 'the merged upload leaves 1, and nothing goes on below');
+    assert.deepEqual([at(4).who[1], at(4).then[1]], ['cia', 'bo'], 'each branch by its own author, also where one ends and the next begins');
+    // A page that ends in the middle keeps its lines open downwards, and many branches share the outermost.
+    assert.deepEqual(h.graph(list.slice(0, 2)).rows[1].below.sort(), [0, 1]);
+    const many = Array.from({ length: 9 }, (_, i) => side(200 + i, { kind: 'conflict', parents: [hex(1)], author: 'bo' })).concat([version(1, {})]);
+    assert.equal(h.graph(many).lanes, h.MOST_LANES + 1);
+  });
+
+  test('version history: the list tells how each version came in, and asks for a message only when its row is in view', async (assert) => {
+    D.require('ui/components'); const { create } = await D.ensure(['bearbeta', 'cde'], () => D.require('ui/bearbeta/history-list'));
+    const list = Array.from({ length: 60 }, (_, i) => version(70 - i, { commit: hex(500 + i), parents: [hex(501 + i)], date: '2026-12-01T08:00:00Z' })).concat(house());
+    const asked = /** @type {number[]} */ ([]); let most = 0; let now = 0; let chosen = '';
+    const make = () => create({ history: D.require('data/version-history'), entries: list, here: 5, chosen: hex(4), busy: false, keyOf: (/** @type {any} */ e) => e.commit, choose: (/** @type {string} */ k) => { chosen = k; }, expired: () => false,
+      message: async (/** @type {number} */ n) => { asked.push(n); most = Math.max(most, ++now); await new Promise((r) => setTimeout(r, 20)); now--; return whole('Huset: version ' + n, 'Ändring nummer ' + n, n); } });
+    const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;top:0;width:300px;z-index:9'; document.body.append(box);
+    let made = make(); box.append(made.el); made.el.style.maxHeight = '320px';
+    const until = async (/** @type {() => any} */ fn) => { for (let i = 0; i < 150 && !fn(); i++) await new Promise((r) => setTimeout(r, 40)); return fn(); };
+    try {
+      const rows = Array.from(made.el.children);
+      assert.ok(await until(() => rows[0].textContent.includes('Ändring nummer 70')), 'the first message came');
+      await new Promise((r) => setTimeout(r, 200));
+      assert.ok(asked.length < 20 && most <= 3, `only what is in view, a few at a time: ${asked.length}, ${most}`);
+      const row = (/** @type {string} */ sel, /** @type {string} */ key) => made.el.querySelector(`[data-compare-history-kind="${sel}"] [data-compare-history-item="${key}"]`);
+      const how = (/** @type {any} */ el) => el.querySelector('[data-compare-history-how]').textContent;
+      assert.equal(how(row('version', hex(3))), [t('compare.history.how.on', { n: '1' }), t('compare.history.how.merged', { n: '2', settled: t('compare.history.version.merged.owner', { n: 1 }) })].join(' '));
+      assert.equal(how(row('version', hex(4))), [t('compare.history.how.on', { n: '2' }), t('compare.history.how.settles', { n: '3' })].join(' '));
+      assert.equal(how(row('conflict', hex(102))), [t('compare.history.how.on', { n: '2' }), t('compare.history.how.settled', { n: '4' })].join(' '));
+      assert.ok(how(row('conflict', hex(103))).includes('2099'), 'the one that waits, until when');
+      assert.equal(how(row('version', hex(1))), t('compare.history.how.first'));
+      const here = made.el.querySelector('[data-compare-history-here]');
+      assert.ok(here && here.textContent.includes('Takstolarna') && !here.textContent.includes('Dataregium-') && here.textContent.includes(t('compare.history.row.here')), 'the version here is told, not chosen');
+      row('version', hex(3)).scrollIntoView(); row('version', hex(3)).click();
+      assert.equal(chosen, hex(3));
+      assert.ok(await until(() => row('version', hex(3)).textContent.includes('Ändring nummer 3')), 'asked for once scrolled to');
+      assert.equal(row('version', hex(4)).getAttribute('aria-current'), 'true');
+      assert.ok(made.el.scrollWidth <= made.el.clientWidth, 'nothing wider than the panel');
+      // The dots stand on the line, whatever the row's height.
+      const dot = rows[0].querySelector('.dm-history-dot').getBoundingClientRect(); const line = rows[0].querySelector('.dm-history-down').getBoundingClientRect();
+      assert.ok(Math.abs(dot.left + dot.width / 2 - (line.left + line.width / 2)) <= 1 && Math.abs(line.bottom - rows[1].getBoundingClientRect().top) <= 1, 'the line runs from the dot to the next row');
+      // Drawn again: what has come is not asked for again.
+      const before = asked.length; made.destroy(); made = make(); box.replaceChildren(made.el);
+      assert.ok(made.el.children[0].textContent.includes('Ändring nummer 70'));
+      made.el.style.maxHeight = '200px'; await new Promise((r) => setTimeout(r, 300)); assert.ok(asked.length === before, 'nothing again: ' + (asked.length - before));
+    } finally { made.destroy(); box.remove(); }
+  });
+
+  test('version history: cde_list_versions reads the same for an AI, with the messages an older server gives apart', async (assert) => {
+    const commands = await D.ensure(['ai'], () => D.require('data/commands')).catch(() => D.require('data/commands'));
+    const opencde = await D.ensure(['cde'], () => D.require('api/families/opencde')); const connectors = D.require('api/connectors');
+    const connector = { id: 'cde-hist-test', name: 'Historikserver', baseUrl: 'https://cde.example.test/', family: { type: 'opencde' }, endpoints: [], auth: { type: 'none' } };
+    const kept = /** @type {Record<string, any>} */ ({}); const real = connectors.list; const asked = /** @type {number[]} */ ([]); let pages = house();
+    const stub = (/** @type {string} */ k, /** @type {any} */ fn) => { kept[k] = opencde[k]; opencde[k] = fn; };
+    connectors.list = async (/** @type {any[]} */ ...a) => (await real.apply(connectors, a)).concat([connector]);
+    stub('signedIn', () => true); stub('projects', async () => [{ project_id: 'p1', name: 'Bygglov' }]); stub('filesList', async () => [{ filename: 'hus.ifc', documentId: 'd-1', model: true }]);
+    stub('history', async (/** @type {any} */ _c, /** @type {string} */ id, /** @type {any} */ o) => (id === 'd-1' && pages ? { entries: pages.slice(0, o.top), total: pages.length > o.top ? pages.length : null, more: pages.length > o.top, top: o.top, skip: 0 } : null));
+    stub('versionCommit', async (/** @type {any} */ _c, /** @type {string} */ _d, /** @type {number} */ n) => { asked.push(n); return { message: whole('Huset: version ' + n, 'Ord ' + n, n) }; });
+    try {
+      const args = { source: 'Historikserver', project: 'Bygglov', file: 'hus.ifc', limit: 3 };
+      const r = await commands.run('cde_list_versions', args);
+      assert.ok(r.ok, JSON.stringify(r));
+      assert.deepEqual(r.result.entries.map((/** @type {any} */ e) => [e.kind, e.version, e.built_on, e.message]), [['conflict', null, 4, ''], ['version', 5, 4, 'Taket är lagt.\n\nTakstolarna står på bärlinjen.'], ['version', 4, null, 'Ord 4']]);
+      assert.deepEqual([asked, r.result.total, r.result.truncated], [[4], 8, true], 'only the message that was missing');
+      pages = /** @type {any} */ (null);
+      const none = await commands.run('cde_list_versions', args);
+      assert.ok(!none.ok && JSON.stringify(none).includes(t('elhistory.server.none')), 'a server without a history says so: ' + JSON.stringify(none));
+    } finally { connectors.list = real; Object.assign(opencde, kept); }
+  });
+})();

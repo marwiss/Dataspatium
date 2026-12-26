@@ -3256,7 +3256,7 @@
         try {
           var fa = argsOf({ b: f.b, starts: [h.indexOf('(', fn)], ends: [h.length] }, 0);
           // A name with a path holds the user's folder; the file's name alone says nothing of anyone.
-          out.header = strs(fa[2]).concat(strs(fa[3]), strs(fa[6]), strs(fa[0]).filter(function (s) { return /[\\/]/.test(s); })).filter(function (s) { return !PLACEHOLDER.test(s) && !isCode(s); });
+          out.header = strs(fa[2]).concat(strs(fa[3]), strs(fa[6]), strs(fa[0]).filter(function (s) { return /[\\/]/.test(s) && !/^\/dev\/(null|stdout)$/.test(s); })).filter(function (s) { return !PLACEHOLDER.test(s) && !isCode(s); });
         } catch (_e) { out.header = []; }
       }
       out.header.forEach(function (w) { values.add(w); });

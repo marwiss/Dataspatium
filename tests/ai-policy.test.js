@@ -126,7 +126,7 @@
 
   test('ai-policy: the commands to a server, the lists, the log, the files and code from outside give nothing of a closed project', async (assert) => {
     const s = await ready(); const at = { source: cons.cde.id }; const fetched = () => hits.filter((x) => /topics|documents\/1/.test(x) && !/ai-policy/.test(x)).length;
-    for (const [name, args] of /** @type {Array<[string, any]>} */ ([['cde_list_topics', { project: 'Kvarteret Stängt' }], ['cde_read_topic', { project: 'p-local', topic: 't-1' }], ['cde_list_files', { project: 'p-local' }], ['cde_fetch_file', { project: 'p-local', file: 'hus.ifc' }], ['cde_add_comment', { project: 'p-local', topic: 't-1', comment: 'x' }], ['cde_create_topic', { project: 'p-local', title: 'x' }]])) {
+    for (const [name, args] of /** @type {Array<[string, any]>} */ ([['cde_list_topics', { project: 'Kvarteret Stängt' }], ['cde_read_topic', { project: 'p-local', topic: 't-1' }], ['cde_list_files', { project: 'p-local' }], ['cde_list_versions', { project: 'p-local', file: 'hus.ifc' }], ['cde_fetch_file', { project: 'p-local', file: 'hus.ifc' }], ['cde_add_comment', { project: 'p-local', topic: 't-1', comment: 'x' }], ['cde_create_topic', { project: 'p-local', title: 'x' }]])) {
       const n = fetched(); const got = await outside(name, Object.assign({}, at, args), { approve: async () => { throw new Error('asked'); } });
       assert.ok(mute(got, shutBy('Kvarteret Stängt')), name + JSON.stringify([got, got.held])); assert.equal(fetched(), n, name + ' fetched nothing');
     }
