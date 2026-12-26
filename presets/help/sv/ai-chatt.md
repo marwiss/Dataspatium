@@ -35,6 +35,18 @@ får den en ny nyckel, och då klistrar du in en ny text i AI-programmet.
 Ett kommando som ändrar något stannar i appen tills du har svarat. Du ser vem som frågar, vad som ska göras och varje steg. Säger du nej
 ändras inget, och AI:n får veta det. AI:n kan aldrig godkänna, publicera eller signera något åt dig.
 
+## Se vad AI:n gör
+
+Medan AI:n arbetar står det i raden överst vad den gör och i vilket läge. Vyn går dit AI:n är, men står kvar medan du själv skriver eller
+ritar. Slå av det med *Följ AI:n* i loggen. Det AI:n vill ändra visas i vyn bakom frågan när det går, och det den har ändrat märks ut i
+tabellen, på kartan och i modellen.
+
+- *Stopp* avbryter det som pågår, även en lång körning, och slår av styrningen. Det som redan är ändrat står kvar.
+- Loggen öppnar du genom att trycka på texten i raden, eller med fliken *AI:n* i *Logg*. Där står varje kommando med tid, vem som bad om det
+  och vad som ändrades. *Visa* tar dig dit, och *Ångra* tar tillbaka den senaste ändringen i en datamängd.
+- Där står också det som din egen kod, dina flöden och AI:n i en modell har kört. Lösenord och nycklar skrivs aldrig in. Loggen ligger
+  bara i webbläsaren, och du kan spara eller rensa den.
+
 ## Stäng av
 
 - Styrningen är av varje gång du öppnar appen. Slå av den tidigare med *Låt program på datorn styra appen via bryggan* i *Hantera*,

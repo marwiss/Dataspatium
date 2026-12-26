@@ -115,7 +115,8 @@
     async function resolveTable(spec, ctx) {
       if (spec.kalla === 'kolumner') {
         const cols = ['namn', 'typ', 'etikett', 'beskrivning', 'enhet'].concat(ctx.kolumner.some((k) => k.vardeetiketter) ? ['vardeetiketter'] : []);
-        return { caption: spec.rubrik, columns: cols, rows: ctx.kolumner.map((k) => cols.map((c) => k[c] || '')), numeric: cols.map(() => false) };
+        const heads = { namn: 'common.name', typ: 'common.type', etikett: 'param.label', beskrivning: 'common.description', enhet: 'column.unit', vardeetiketter: 'column.valuelabels' };
+        return { caption: spec.rubrik, columns: cols.map((c) => D.t(heads[/** @type {keyof typeof heads} */ (c)])), rows: ctx.kolumner.map((k) => cols.map((c) => k[c] || '')), numeric: cols.map(() => false) };
       }
       const columns = ctx._columns;
       const wanted = spec.kolumner.length ? spec.kolumner.filter((n) => columns.some((c) => c.name === n)) : columns.map((c) => c.name);

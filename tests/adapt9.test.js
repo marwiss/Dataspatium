@@ -173,7 +173,7 @@
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 3000, 'dataset');
       shell.store.set({ selectedId: meta.id });
       shell.activate('hantera');
-      /** @type {HTMLElement} */ (await waitFor(() => Array.from(root.querySelectorAll('dm-tabs [role="tab"], dm-tabs button')).find((b) => b.textContent.trim() === t('dcat.tab')), 3000, 'the tab')).click();
+      /** @type {HTMLElement} */ (await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"], .dm-center dm-tabs button')).find((b) => b.textContent.trim() === t('dcat.tab')), 3000, 'the tab')).click();
       const publisher = await waitFor(() => inputOf(root, t('dcat.publisher')), 3000, 'the form');
       assert.equal(/** @type {any} */ (publisher).value, 'Myndigheten');
       assert.ok(root.textContent.includes(t('dcat.complete')));

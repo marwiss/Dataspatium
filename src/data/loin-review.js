@@ -6,8 +6,8 @@
  * reason. No answers are weighed together and none is computed.
  *
  * The answers lie with the approved findings in the model's own SQLite file (data/approvals): the day, the name the person may give and why, travelling with the model,
- * under the review's care of names when it leaves the app, and never in the IFC file. IFC's IfcApproval could hold an answer, but not
- * tie it to the IfcObjective it answers (IfcResourceApprovalRelationship, which the core does not write). An answer about one object stands before the one about its
+ * under the review's care of names when it leaves the app. The IFC file gets them, without the name, only when the person asks for it
+ * (data/loin-approvals, P-2796). An answer about one object stands before the one about its
  * type, and says so when what the app reads has changed since.
  */
 (function () {

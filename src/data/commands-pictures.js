@@ -4,7 +4,8 @@
  * Pictures of what is not a building model, for whom cannot see the app's windows (P-2861): `render_map` draws a plan, a layer, a table
  * with places, a raster or a DXF drawing, whole or a part, with its place (viz/map-picture); `render_page` draws a page of a PDF or a
  * picture of a collection, whole or a part, in the page's own measures, the same as add_underlay takes its points in. The picture goes in
- * the answer after the person's yes (data/picture-answers); the file stays in the app, as the other pictures' do.
+ * the answer after the person's yes (data/picture-answers); the file stays in the app, as the other pictures' do. `read_picture_text` (P-2878)
+ * reads the text in them on this computer (data/ocr) and answers the text, never the picture.
  *
  * `chartFacts` says of a saved chart which datasets it is drawn of, and whether a photo or a scan may stand in it: a chart of pictures, a
  * map with a raster or a service's pictures, a specification with a picture in it, and code that reads one.
@@ -17,6 +18,8 @@
     const MM = 72 / 25.4;
     /** The longest side of a page's picture in pixels, and the finest a part of a PDF is drawn (dots an inch). */
     const LONG = 1800; const DPI = 400;
+    /** The most pictures or pages read at a time, and how sure (percent) a reading has to be not to be told of. */
+    const READ = 40; const SURE = 70;
     const round = (/** @type {number} */ v, d = 1000) => Math.round(v * d) / d;
     /** Kinds of datasets that hold pictures or pages. */
     const HOLDS = /^(images|document|raster)$/;
@@ -94,6 +97,35 @@
           const bounds = (got.bounds || [0, 0, got.size[0], got.size[1]]).map((/** @type {number} */ v) => round(v));
           const [out] = keep([{ name: named(ds, kind === 'pdf' ? 'png' : 'jpg', got.pages > 1 ? String(page) : ''), blob }], await origin([ds.id]));
           return Object.assign({ file: out, shows: file.name, page, pages: got.pages, size: got.size.map((/** @type {number} */ v) => round(v)), bounds, unit: kind === 'pdf' ? 'mm' : 'px', units_per_pixel: perPixel(bounds, shown.image, got.canvas.width) }, shown);
+        },
+      });
+      // Text in pictures and scanned pages (P-2878), read on this computer; the reading's own parts are fetched with consent the first time.
+      define({
+        name: 'read_picture_text',
+        async run(/** @type {any} */ a, /** @type {any} */ ctx = {}) {
+          const ds = await dataset(a.dataset); const profile = kinds.of(ds); const pictures = profile === kinds.PROFILES.images; if (!pictures && profile !== kinds.PROFILES.document) throw new Error(t('pictures.err.page.kind', { name: ds.name }));
+          const ocr = await D.ensure(['ocr', 'import', 'recipes'], () => D.require('data/ocr')); const notes = /** @type {string[]} */ ([]);
+          const all = pictures ? (await D.require('data/dataset-files').list(ds.id, 'preview')).map((/** @type {any} */ f) => ({ name: f.name })) : ((await datasets.ensureOpen(ds.id)).meta.documents || []).filter(ocr.isPdf);
+          const lost = (a.files || []).find((/** @type {string} */ n) => !all.some((/** @type {any} */ f) => f.name === n)); if (lost || !all.length) throw new Error(lost ? t('commands.underlay.err.file', { name: lost, list: all.map((/** @type {any} */ f) => f.name).slice(0, 20).join(', ') }) : t('pictures.err.page.kind', { name: ds.name }));
+          const from = a.files && a.files.length ? all.filter((/** @type {any} */ f) => a.files.includes(f.name)) : all; const language = a.language || D.require('ui/i18n').language();
+          const signal = { stop: false }; const stop = () => { signal.stop = true; }; if (ctx.signal) { if (ctx.signal.aborted) stop(); else ctx.signal.addEventListener('abort', stop, { once: true }); }
+          const options = Object.assign({ language, signal }, ctx.unattended ? { ask: false } : {}); let into = ds.id; let left = 0; const files = /** @type {any[]} */ ([]); const read = /** @type {Array<{file: string, pages: number[]}>} */ ([]);
+          try {
+            if (pictures) {
+              const made = await ocr.picturesToDocuments(ds.id, from.slice(0, READ).map((/** @type {any} */ f) => f.name), Object.assign({ name: t('ocr.collection.name', { name: ds.name }) }, options)); if (!made) throw new Error(t('commands.err.cancelled'));
+              into = made.id; for (const d of (await datasets.ensureOpen(into)).meta.documents) { files.push({ file: d.name, pages: 1, words: d.words, confidence: Math.round(d.ocr.confidence) }); read.push({ file: d.name, pages: [1] }); } left = from.length - files.length;
+            } else for (const d of from) {
+              const pages = await ocr.pagesWithoutText(ds.id, d); const room = READ - files.reduce((n, f) => n + f.pages, 0); const got = room > 0 && !signal.stop ? await ocr.readDocument(ds.id, d, Object.assign({ most: room }, options)) : { pages: 0, words: 0, confidence: 0 };
+              left += pages.length - got.pages; if (got.pages) { files.push({ file: d.name, pages: got.pages, words: got.words, confidence: got.confidence }); read.push({ file: d.name, pages: pages.slice(0, got.pages) }); }
+            }
+          } finally { if (ctx.signal) ctx.signal.removeEventListener('abort', stop); D.require('engines/ocr').terminate(); }
+          let text = ''; const { engine } = await datasets.ensureOpen(into);
+          for (const r of read) for (const page of r.pages) {
+            const rows = await engine.exec('select text from data where dokument = ? and sida = ? order by stycke', [r.file, page]); const said = (rows[0] ? rows[0].values : []).map((/** @type {any[]} */ v) => String(v[0])).join('\n');
+            text += (text ? '\n\n' : '') + `[${r.file}${pictures ? '' : ' · ' + page}]\n` + said;
+          }
+          const most = a.limit || 4000; if (left) notes.push(t('commands.read.left', { n: left })); if (!files.length && !left) notes.push(t('commands.read.nothing')); for (const f of files) if (f.confidence < SURE) notes.push(t('commands.read.unsure', { name: f.file, n: f.confidence }));
+          return { dataset: into, language, files, text: text.slice(0, most), truncated: text.length > most, left, uncertain: notes };
         },
       });
     }

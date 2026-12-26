@@ -63,13 +63,14 @@
 
     /**
      * The requirements a model states itself: its objectives that name a source or are requirements, whoever wrote them.
-     * @param {string} id @returns {Promise<Array<{id: number, name: string, source: string, text: string, intent: string, actor: string, document: {name: string, url: string, status: string}|null, aspects: Array<{key: string, name: string, value: string}>, objects: number}>>}
+     * @param {string} id @returns {Promise<Array<{id: number, name: string, source: string, text: string, intent: string, actor: string, document: {name: string, url: string, status: string}|null, aspects: Array<{id: number, key: string, name: string, value: string}>, objects: number}>>}
      */
     async function stated(id) {
       const file = await D.require('data/model').original(id); if (!file) return []; await D.ensure(['ai']);
       const got = await D.require('data/model-resources').load(file.bytes); const keys = new Map(ASPECTS.map(([key, name]) => [name.toLowerCase(), key]));
+      const own = got.metricIds || {};
       return got.objectives.filter((/** @type {any} */ o) => o.source || o.qualifier === 'REQUIREMENT').map((/** @type {any} */ o) => ({ id: o.id, name: str(o.name), source: str(o.source), text: str(o.description), objects: o.objects.length, intent: str(o.intent), actor: str(o.creating_actor), document: documentOf(o.standard),
-        aspects: o.metrics.filter((/** @type {any} */ m) => m.value !== null).map((/** @type {any} */ m) => ({ key: keys.get(str(m.name).toLowerCase()) || '', name: str(m.name), value: str(m.value) })) }));
+        aspects: o.metrics.map((/** @type {any} */ m, /** @type {number} */ i) => ({ m, id: Number((own[o.id] || [])[i]) || 0 })).filter((/** @type {any} */ x) => x.m.value !== null).map((/** @type {any} */ { m, id: at }) => ({ id: at, key: keys.get(str(m.name).toLowerCase()) || '', name: str(m.name), value: str(m.value) })) }));
     }
     /** A document of the model as it is told: its name with the edition, and an address only when it is a web page's. @param {any} x */
     function documentOf(x) {

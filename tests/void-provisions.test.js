@@ -81,6 +81,7 @@
     await ready(); const [list, analysis, climate] = await D.ensure(['draw', 'analysera'], () => [D.require('analysis/quantity-list'), D.require('analysis/model'), D.require('analysis/climate')]);
     for (const pure of [true, false]) {
       const ds = await load(house({ pure }), pure ? 'Hål 4.3' : 'Hål 4'); const without = await load(house({ pure, provisions: false }), pure ? 'Utan 4.3' : 'Utan 4');
+      assert.deepEqual([ds.model.elements, ds.model.provisions], [without.model.elements, 2], 'nor among the building elements that the list of datasets counts (P-2884)');
       for (const source of ['file', 'geometry', 'mixed']) {
         const settings = { groups: ['typ'], category: 'byggdel', source }; const [got, bare] = [await list.compute(ds.id, settings), await list.compute(without.id, settings)];
         assert.deepEqual(got.rows, bare.rows, `${source} ${pure}`); assert.ok(got.rows.length > 1); assert.equal(got.coverage.provisions, 2); assert.equal(got.coverage.total, bare.coverage.total); assert.ok(D.require('analysis/quantity-coverage').lines(got.coverage).includes(t('coverage.provisions', { n: 2 }))); assert.ok(!bare.coverage.provisions);

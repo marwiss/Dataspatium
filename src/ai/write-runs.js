@@ -4,7 +4,7 @@
  * Catalogue 1.53.0 (core 1.62.0) for ai/write-tools: pipes, ducts and cables along a path with round bends and ports of their own
  * (create_element's shape.bend and ports), a space drawn by its outline (create_spatial's outline and height), and the operations
  * split_segment, create_fitting, append_element, create_wall_framing, create_reinforcing_bar and create_stirrups. Catalogue 1.77.0 (core
- * 1.89.0): insert_in_segment, resize_run and set_run_fall, and create_fitting's cross and cap. A call is checked as
+ * 1.89.0): insert_in_segment, resize_run and set_run_fall, and create_fitting's cross and cap. Catalogue 1.123.0: create_run. A call is checked as
  * far as it can be without the model; the rest is the core's to check. `describe` says a step in the person's language.
  */
 (function () {
@@ -152,6 +152,34 @@
           const op = put({ tool: 'create_fitting', kind, segments }, { radius: number(a, 'radius', { positive: true }), length: within(a, 'length', 0, LIMITS.max_depth, { positive: true }), end, name: label(a, 'name') });
           return put(op, { type: given(a.type) ? h.idOrRef(cs, a.type, 'type') : null, predefined_type: word(a, 'predefined_type') });
         },
+        create_run(cs, a) {
+          const cls = given(a.ifc_class) ? String(a.ifc_class).trim() : '';
+          if (!/^Ifc(Pipe|Duct|CableCarrier|Cable|Flow)Segment$/.test(cls)) throw new Error('ifc_class must be IfcPipeSegment, IfcDuctSegment, IfcCableCarrierSegment or IfcCableSegment (IfcFlowSegment in IFC2X3)');
+          if (!Array.isArray(a.path) || a.path.length < 2 || a.path.length > LIMITS.path_max_points || a.path.some((p) => !Array.isArray(p) || p.length < 2 || p.length > 3 || !p.every(finite))) throw new Error(`path must be 2 to ${LIMITS.path_max_points} points, [x, y] or [x, y, z] in metres`);
+          const path = a.path.map((p) => p.slice()); const far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], (p[2] || 0) - (q[2] || 0));
+          for (let i = 1; i < path.length; i++) if (far(path[i - 1], path[i]) < 0.01) throw new Error(`points ${i} and ${i + 1} of path are less than 0.01 m apart`);
+          if (far(path[0], path[path.length - 1]) < 1e-6) throw new Error('the path ends where it begins; a run has two ends: end it a point before');
+          const s = a.shape; const profile = s && typeof s === 'object' && given(s.profile) ? String(s.profile).trim().toLowerCase() : '';
+          if (!ENUMS.run_profiles.includes(profile)) throw new Error(`shape must be an object with profile, one of ${ENUMS.run_profiles.join(', ')}`);
+          const shape = /** @type {any} */ ({ profile });
+          for (const k of SIZES) {
+            if ((SECTIONS[profile] || []).includes(k)) shape[k] = number(s, k, { positive: true, required: true });
+            else if (given(s[k])) throw new Error(`shape.${k} is not a size of ${profile}; leave it null`);
+          }
+          if (shape.wall && shape.wall * 2 >= (shape.radius ? shape.radius * 2 : Math.min(shape.x, shape.y))) throw new Error('shape.wall must be less than half the section');
+          if (given(s.section)) { if (!/hollow$/.test(profile)) throw new Error('shape.section is the designation of a hollow section; leave it null'); shape.section = String(s.section).trim(); }
+          if (profile === 'type' && !given(a.type)) throw new Error('shape.profile type takes the profile of the type; give type');
+          const flow = given(a.flow) ? String(a.flow).trim().toLowerCase() : null;
+          if (flow && !ENUMS.run_flows.includes(flow)) throw new Error(`flow must be ${ENUMS.run_flows.join(', ')} or null`);
+          const ref = (/** @type {string} */ key) => (given(a[key]) ? h.idOrRef(cs, a[key], key) : null);
+          const port = (/** @type {string} */ key) => {
+            const id = ref(key); const made = id === null ? null : h.stepOf(cs, id);
+            if (made && made.tool !== 'create_port') throw new Error(`${key} ${id} is made by ${made.tool}; it names a port (create_port's or create_run's ref, or a port's GlobalId or id)`);
+            return id;
+          };
+          return put({ tool: 'create_run', ifc_class: cls, path, shape }, { storey: label(a, 'storey'), bend: within(a, 'bend', 0, LIMITS.max_depth, { positive: true }), type: ref('type'), bend_type: ref('bend_type'), predefined_type: word(a, 'predefined_type'),
+            object_type: label(a, 'object_type'), name: label(a, 'name'), flow, system_type: word(a, 'system_type'), from_port: port('from_port'), to_port: port('to_port') });
+        },
         insert_in_segment(cs, a) {
           if (!given(a.id)) throw new Error('id is required: the segment to put it in');
           if (!given(a.element)) throw new Error('element is required: what is put in the segment, such as a valve, a damper or a pump');
@@ -276,6 +304,13 @@
         split_segment: (op) => t('ai.change.split_segment', { ref: op.ref || '', id: one(op.id), at: fmt(op.at) }) + (op.gap ? t('ai.change.split_segment.gap', { gap: fmt(op.gap) }) : ''),
         create_fitting: (op) => t('ai.change.create_fitting.' + op.kind, { ref: op.ref || '', name: named(op), a: op.segments.slice(0, { tee: -1, cross: -2 }[op.kind] || 1).map(one).join(', '), b: op.segments.slice(op.kind === 'cross' ? -2 : -1).map(one).join(', ') })
           + (op.end ? t('ai.change.create_fitting.end.' + op.end) : '') + facts('create_fitting', op, ['radius', 'length']),
+        create_run: (op) => {
+          const refs = op.refs || []; let far = 0; for (let i = 1; i < op.path.length; i++) far += Math.hypot(...[0, 1, 2].map((k) => (op.path[i][k] || 0) - (op.path[i - 1][k] || 0)));
+          const bends = Math.max(0, refs.length - op.path.length - 1);
+          return t('ai.change.create_run.' + (/^Ifc(Pipe|Duct|CableCarrier|Cable)/.exec(op.ifc_class) || ['', 'Flow'])[1], { refs: refs.length ? `${refs[0]} – ${refs[refs.length - 1]}` : '', name: named(op), length: fmt(Math.round(far * 100) / 100), storey: op.storey || t('ai.change.storey.lowest') })
+            + (op.shape.profile === 'type' ? '' : ', ' + sectionText(op.shape)) + t('ai.change.create_run.bends', { n: bends }) + (has(op.bend) && bends ? t('ai.change.shape.bend', { radius: fmt(op.bend) }) : '') + (op.system_type ? ', ' + op.system_type : '')
+            + (has(op.from_port) ? t('ai.change.create_run.from', { port: one(op.from_port) }) : '') + (has(op.to_port) ? t('ai.change.create_run.to', { port: one(op.to_port) }) : '');
+        },
         insert_in_segment: (op) => t('ai.change.insert_in_segment', { ref: op.ref || '', element: one(op.element), id: one(op.id), at: fmt(op.at) }) + (op.reverse ? t('ai.change.insert_in_segment.reverse') : ''),
         resize_run: (op) => t('ai.change.resize_run', { ids: h.idsText(op.ids), section: sectionText(op.shape) }) + (op.extent ? t('ai.change.resize_run.' + op.extent) : '') + facts('resize_run', op, ['radius', 'length']),
         set_run_fall: (op) => t(op.ids ? 'ai.change.set_run_fall' : 'ai.change.set_run_fall.all', { ids: h.idsText(op.ids), value: fmt(Math.round(op.per_mille * 1e5) / 1e6) }) + (has(op.outlet) ? t('ai.change.set_run_fall.outlet', { outlet: one(op.outlet) }) : t('ai.change.set_run_fall.flow')),
@@ -301,6 +336,6 @@
         isRun, bend, ports, outline, elementText, spatialText,
       };
     }
-    return { KINDS, CREATES: ['split_segment', 'create_fitting', 'insert_in_segment', 'append_element', 'create_wall_framing', 'create_reinforcing_bar', 'create_stirrups'], create };
+    return { KINDS, CREATES: ['split_segment', 'create_fitting', 'create_run', 'insert_in_segment', 'append_element', 'create_wall_framing', 'create_reinforcing_bar', 'create_stirrups'], create };
   });
 })();

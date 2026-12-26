@@ -1083,7 +1083,7 @@
        * Lays a drawing under the storey (K5, data/underlays), or puts a new one in place of the one with the same key: `lines` (a
        * DXF's polylines) or a raster `image` on its `corners` (lower left, lower right, upper right, upper left), in the storey's
        * plane in metres, with its opacity (0–1) and whether it shows. The lines snap as the plan's do; the raster is never snapped
-       * to. @param {string} key @param {{lines?: number[][][], image?: any, corners?: number[][], opacity?: number, visible?: boolean}} d
+       * to. @param {string} key @param {{lines?: number[][][], texts?: Array<{text: string, at: number[], size: number, turn: number, share: number}>, image?: any, corners?: number[][], opacity?: number, visible?: boolean}} d
        */
       function setDrawing(key, d) {
         dropDrawing(key);
@@ -1095,6 +1095,16 @@
           source.addFeature(ft);
         }
         if (Array.isArray(d.lines)) source.addFeatures(d.lines.filter((l) => Array.isArray(l) && l.length >= 2).map((l) => new ol.Feature(new ol.geom.LineString(l))));
+        // A DXF's texts, as high as they stand in the drawing; too small to read they are left out. Never snapped to.
+        if (Array.isArray(d.texts)) source.addFeatures(d.texts.map((x) => {
+          const ft = new ol.Feature(new ol.geom.Point(x.at)); ft.set('dmText', x.text); let last = 0; let style = /** @type {any} */ (null);
+          ft.setStyle((/** @type {any} */ _ft, /** @type {number} */ res) => {
+            const px = Math.round(x.size / res); if (px < 4 || px > 400) return undefined;
+            if (px !== last) { last = px; style = new ol.style.Style({ text: new ol.style.Text({ text: x.text, font: `${px}px ${tk.font}`, rotation: -x.turn * Math.PI / 180, rotateWithView: true, textAlign: x.share === 0.5 ? 'center' : x.share ? 'right' : 'left', textBaseline: 'alphabetic', fill: new ol.style.Fill({ color: tk.underlayLine }), overflow: true }) }); }
+            return style;
+          });
+          return ft;
+        }));
         // Under the plan at the place (−1): a raster would hide its areas otherwise.
         const layer = new ol.layer.Vector({ source, style: styles.drawing, zIndex: -2, opacity: d.opacity === undefined ? 1 : d.opacity, visible: d.visible !== false });
         layer.set('dmDrawing', key);
@@ -1153,7 +1163,7 @@
       const drawingsShown = () => Array.from(drawings.entries()).map(([key, layer]) => {
         const fts = layer.getSource().getFeatures();
         const raster = fts.find((ft) => ft.get('dmRaster'));
-        return { key, lines: fts.filter((ft) => !ft.get('dmRaster')).length, raster: !!raster, extent: layer.getSource().getExtent().slice(), corners: raster ? raster.getGeometry().getCoordinates().slice(0, 4) : null, opacity: layer.getOpacity(), visible: layer.getVisible() };
+        return { key, lines: fts.filter((ft) => !ft.get('dmRaster') && !ft.get('dmText')).length, texts: fts.filter((ft) => ft.get('dmText')).map((ft) => ft.get('dmText')), raster: !!raster, extent: layer.getSource().getExtent().slice(), corners: raster ? raster.getGeometry().getCoordinates().slice(0, 4) : null, opacity: layer.getOpacity(), visible: layer.getVisible() };
       });
       /** What to do when the view goes (its holder's own clean-up). @param {() => void} fn */
       const onDestroy = (fn) => { gone.push(fn); };

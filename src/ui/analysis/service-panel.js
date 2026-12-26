@@ -72,7 +72,7 @@
       // The costs need the elements' shapes, so the lives can be filled in while they are read.
       const pricing = service.price(ds.id, groups).catch((err) => { D.log('service-life', err); return null; });
       replace(host, h('div', { class: 'dm-row-end' }, setting('start', 1000, 3000), setting('period', 1, 500), pick, plan, write, save), error,
-        h('div', { 'data-service': ds.id }, h('table', { class: 'dm-columns-table' }, h('thead', null, h('tr', null, h('th', { scope: 'col', text: t('service.kind') }),
+        h('div', { class: 'dm-control-scroll', 'data-service': ds.id }, h('table', { class: 'dm-columns-table' }, h('thead', null, h('tr', null, h('th', { scope: 'col', text: t('service.kind') }),
           h('th', Object.assign({ scope: 'col', text: t('service.col.antal') }, num)), h('th', Object.assign({ scope: 'col', text: t('service.amount') }, num)), h('th', { scope: 'col', text: t('service.life') }), h('th', { scope: 'col', text: t('service.when') }), head)),
         h('tbody', null, groups.map(row)))), years);
       count();

@@ -306,8 +306,8 @@
       } finally { data.columnsOf = columnsOf; }
       assert.ok(root.querySelector('.dm-gallery-card') && !root.querySelector('.dm-center[data-held]'), 'the gallery stands and answers');
       shell.activate('exportera');
-      await waitFor(() => root.querySelectorAll('dm-tabs [role="tab"]').length === 3, 5000, 'export tabs');
-      /** @type {HTMLElement} */ (root.querySelectorAll('dm-tabs [role="tab"]')[1]).click();
+      await waitFor(() => root.querySelectorAll('.dm-center dm-tabs [role="tab"]').length === 3, 5000, 'export tabs');
+      /** @type {HTMLElement} */ (root.querySelectorAll('.dm-center dm-tabs [role="tab"]')[1]).click();
       await waitFor(() => Array.from(root.querySelectorAll('.dm-list-item')).some((b) => b.textContent.includes('UI-diagram')), 5000, 'chart listed in Exportera');
       return 'ok';
     } finally {

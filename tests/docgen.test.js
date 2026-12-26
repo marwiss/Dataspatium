@@ -276,15 +276,15 @@
       const shell = await D.require('app').start(root);
       shell.store.set({ selectedId: id });
       shell.activate('exportera');
-      await waitFor(() => root.querySelectorAll('dm-tabs [role="tab"]').length === 3, 5000, 'three tabs');
-      /** @type {HTMLElement} */ (root.querySelectorAll('dm-tabs [role="tab"]')[2]).click();
+      await waitFor(() => root.querySelectorAll('.dm-center dm-tabs [role="tab"]').length === 3, 5000, 'three tabs');
+      /** @type {HTMLElement} */ (root.querySelectorAll('.dm-center dm-tabs [role="tab"]')[2]).click();
       await waitFor(() => root.querySelector('.dm-doc-preview h1'), 20000, 'document preview');
       assert.ok(root.querySelector('.dm-doc-preview h1').textContent.includes('Doktest'), 'preview shows the dataset name');
       assert.ok(root.querySelector('.dm-doc-preview table'), 'preview has a table');
       const sel = /** @type {any} */ (root.querySelector('.dm-form-grid dm-select'));
       assert.ok(sel.options.length >= 3, 'templates listed: ' + sel.options.length);
       assert.ok(Array.from(root.querySelectorAll('dm-button')).some((b) => b.getAttribute('label') === t('doc.create')), 'create button');
-      /** @type {HTMLElement} */ (root.querySelectorAll('dm-tabs [role="tab"]')[1]).click();
+      /** @type {HTMLElement} */ (root.querySelectorAll('.dm-center dm-tabs [role="tab"]')[1]).click();
       await waitFor(() => Array.from(root.querySelectorAll('.dm-list-item')).some((b) => b.textContent.includes('Doktest-diagram')), 5000, 'chart listed');
       return 'ok';
     } finally {

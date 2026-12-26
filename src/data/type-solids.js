@@ -84,6 +84,41 @@
       return { shapes: shapes.sort((p, q) => p.far - q.far).map((x) => ({ body: x.body, key: x.key, rings: x.rings.map((/** @type {number[][]} */ r) => r.map(fit)) })), origin: fit([0, 0]) };
     }
 
+    /**
+     * An outline with each corner between two straight sides rounded by a radius (P-2642): an arc that meets both sides, in a corner that goes out
+     * as in one that goes in. Null when it has no such corner, or when a side is too short for its two arcs. @param {number[][]} ring @param {number} r in metres @returns {number[][]|null}
+     */
+    function rounded(ring, r) {
+      const n = ring.length; const out = /** @type {number[][]} */ ([]); const left = ring.map((p, i) => { const q = ring[(i + 1) % n]; return arcs.isArc(p) ? Infinity : Math.hypot(q[0] - p[0], q[1] - p[1]); }); let any = false;
+      ring.forEach((p, i) => {
+        const before = (i + n - 1) % n; const [a, b] = [ring[before], ring[(i + 1) % n]]; if (arcs.isArc(a) || arcs.isArc(p)) { out.push(p); return; }
+        const [u, v] = [unit([a[0] - p[0], a[1] - p[1]]), unit([b[0] - p[0], b[1] - p[1]])]; const open = Math.acos(Math.max(-1, Math.min(1, dot([u[0], u[1], 0], [v[0], v[1], 0])))); if (open > Math.PI - 0.0175 || open < 0.0175) { out.push(p); return; }
+        const d = r / Math.tan(open / 2); left[before] -= d; left[i] -= d; any = true; const m = unit([u[0] + v[0], u[1] + v[1]]); const far = r / Math.sin(open / 2) - r;
+        out.push([p[0] + u[0] * d, p[1] + u[1] * d, p[0] + m[0] * far, p[1] + m[1] * far].map(tidy), [p[0] + v[0] * d, p[1] + v[1] * d].map(tidy));
+      });
+      return any && left.every((l) => l > 1e-4) ? out : null;
+    }
+
+    /** Whether a ring lies wholly inside another, or wholly outside when `apart`. @param {number[][]} ring @param {number[][]} other @param {boolean} [apart] */
+    function clear(ring, other, apart = false) {
+      const [a, b] = [ring, other].map((r) => arcs.chords(r)); const side = (/** @type {number[]} */ p, /** @type {number[]} */ q, /** @type {number[]} */ c) => (q[0] - p[0]) * (c[1] - p[1]) - (q[1] - p[1]) * (c[0] - p[0]);
+      /** Two sides in one line do not meet unless they overlap. */ const near = (/** @type {number[]} */ p, /** @type {number[]} */ q, /** @type {number[]} */ c, /** @type {number[]} */ d, /** @type {number} */ k) => Math.max(p[k], q[k]) >= Math.min(c[k], d[k]) && Math.max(c[k], d[k]) >= Math.min(p[k], q[k]);
+      const within = (/** @type {number[]} */ p, /** @type {number[][]} */ r) => r.reduce((is, q, i) => { const s = r[(i + 1) % r.length]; return (q[1] > p[1]) !== (s[1] > p[1]) && p[0] < (s[0] - q[0]) * (p[1] - q[1]) / (s[1] - q[1]) + q[0] ? !is : is; }, false);
+      const meet = a.some((p, i) => { const q = a[(i + 1) % a.length]; return b.some((c, k) => { const d = b[(k + 1) % b.length]; return near(p, q, c, d, 0) && near(p, q, c, d, 1) && side(p, q, c) * side(p, q, d) <= 0 && side(c, d, p) * side(c, d, q) <= 0; }); });
+      return !meet && (apart ? !within(a[0], b) && !within(b[0], a) : within(a[0], b));
+    }
+    /** Whether an outline drawn on a face can be cut through the body: its end or its beginning, whose outline goes all through. @param {Face|null|undefined} face */
+    const cuts = (face) => !!face && (face.side === 'end' || face.side === 'start');
+    /**
+     * The holes of a body with one more, drawn on its end or its beginning and cut all through (P-2642). @param {Body} b @param {Face} face one of its own @param {number[][]} ring drawn on the face
+     * @returns {number[][][]|null} null when it does not lie inside the body, clear of the holes it has
+     */
+    function cutThrough(b, face, ring) {
+      const [[x0, x1], [y0, y1]] = boxOf(rings(b)[0].map((s) => s.p)); const mx = (x0 + x1) / 2; const my = (y0 + y1) / 2; const s = face.side === 'start' ? -1 : 1;
+      const hole = arcs.mapped(ring, (/** @type {number[]} */ p) => [tidy(mx + s * p[0]), tidy(my + p[1])]); const now = b.holes || [];
+      return clear(hole, /** @type {number[][]} */ (b.outline)) && now.every((h) => clear(hole, h, true)) ? now.concat([hole]) : null;
+    }
+
     /** What set_type_solids takes for the bodies, those of the type by their number and only with what is changed of them. @param {Body[]} bodies @returns {any[]} */
     const written = (bodies) => bodies.map((b) => {
       if (b.keep === null || b.keep === undefined) return Object.assign({ outline: b.outline }, (b.holes || []).length ? { holes: b.holes } : {}, { point: b.point, x_axis: b.x_axis, z_axis: b.z_axis, depth: b.depth });
@@ -93,6 +128,6 @@
     const changed = (bodies, had) => bodies.length !== had || written(bodies).some((s, i) => s.keep !== i || Object.keys(s).length > 1);
     /** Whether a body of the type is no solid, beside which IFC takes no extruded one. @param {Body} b */
     const loose = (b) => !b.outline && /FaceSet|SurfaceModel|Boolean|HalfSpace|BoundingBox|GeometricSet/.test(String(b.ifc_class || ''));
-    return { PLANES, faces, placed, sizeOf, drawnOn, picture, written, changed, loose };
+    return { PLANES, rounded, cuts, cutThrough, faces, placed, sizeOf, drawnOn, picture, written, changed, loose };
   });
 })();

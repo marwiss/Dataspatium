@@ -16,8 +16,8 @@
     const BESIDE = ['openModelTypes', 'openModelGeoref', 'openModelPlace', 'openModelApprovals', 'openModelIssues', 'openModelCompare', 'openModelCoordination', 'openModelAi', 'openPlanAi', 'openMapAi', 'openPlanFacts'];
     /** @param {Record<string, any>} [extra] the store's keys that come with the dataset @returns {'draw'|'look'} */
     const purposeOf = (extra) => (extra && DRAWS.some((k) => extra[k]) ? 'draw' : 'look');
-    /** Whether the plan can be drawn in: a comprehensive plan or a Swedish detailed plan. @param {any} ds */
-    const planDrawable = (ds) => { const p = (ds && ds.plan) || {}; return (p.slag === 'oversiktsplan' && p.land !== 'DE') || !p.land || p.land === 'SE'; };
+    /** Whether the plan can be drawn in: a comprehensive plan, a Swedish detailed plan, or a German plan whose own file the app changes (data/xplan-ops, with Germany's package). @param {any} ds */
+    const planDrawable = (ds) => { const p = (ds && ds.plan) || {}; return p.land === 'DE' ? !!p.xplan && D.has('data/xplan-ops') && D.require('data/xplan-ops').editable(ds) : p.slag === 'oversiktsplan' || !p.land || p.land === 'SE'; };
     const { isLayer } = layerKind;
     /** Whether the dataset has a form that Rita can change in the tier in effect; a map layer is a table on the map. @param {any} ds */
     function drawable(ds) {

@@ -634,7 +634,7 @@
       /** The elements to settle, in groups: what they count as now, why, and a choice of category for the whole group. */
       function settle(ds, resultEl, decided, hooks) {
         const groups = climate.settleGroups(decided.elements, settled || {});
-        const now = (g) => t('climate.settle.now', { category: t('climate.cat.' + g.category) }) + (g.uncertain ? ' (' + t('climate.decision.uncertain').toLowerCase() + ')' : '');
+        const now = (g) => t('climate.settle.now', { category: t('climate.cat.' + g.category) }) + (g.uncertain ? ' (' + D.inline(t('climate.decision.uncertain')) + ')' : '');
         const lines = groups.map((g, i) => {
           const sel = basic.select('', [{ value: '', label: t('climate.settle.rules') }].concat(SETTLE_TO.map((c) => ({ value: c, label: t('climate.cat.' + c) }))), g.choice,
             (v) => settleGroup(ds, g, v, i), { 'aria-label': t('climate.settle.choose', { name: g.label }), 'data-climate-settle': String(i), inline: true });

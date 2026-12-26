@@ -60,7 +60,9 @@
           if (!id || !slots) return;
           store.set({ openChartId: null });
           // The chart shown answers nothing while the one asked for is read (P-2028).
-          shell.holdView(); const record = await charts.get(id).catch(() => null);
+          shell.holdView('visualisera'); const record = await charts.get(id).catch(() => null);
+          // The person has gone to another mode meanwhile: it is opened when they come back, and nothing is asked there (P-2882).
+          if (!slots) { if (record && !store.get().openChartId) store.set({ openChartId: id }); return; }
           if (record) await openChart(record); else shell.letView();
         }
         /**
@@ -74,6 +76,7 @@
           const ds = store.get().datasets.find((d) => d.id === asked.datasetId);
           if (!ds) return;
           const saved = (await charts.list()).find((c) => c.kind === 'model' && c.model && c.model.datasetId === ds.id && typeof c.model.drawing === 'number');
+          if (!slots) { if (!store.get().openModelDrawings) store.set({ openModelDrawings: asked }); return; }
           // The drawing asked for by its place in the definition (Hantera's tree); the form keeps the choice when the picture is saved.
           const drawing = Number.isInteger(asked.drawing) ? asked.drawing : 0;
           if (saved) { if (asked.drawing !== undefined) saved.model.drawing = drawing; await openChart(saved); return; }
@@ -229,7 +232,7 @@
           if (!fresh && dirty && !(await confirmDiscard())) { shell.letView(); return; }
           view = 'chart'; chart = JSON.parse(JSON.stringify(record)); chartBase = fresh ? null : JSON.parse(JSON.stringify(record)); dirty = fresh; dashboard = null;
           disposePreview(); if (rpanel) { rpanel.destroy(); rpanel = null; } controls = null;
-          if (shell.holdView) shell.holdView();
+          if (shell.holdView) shell.holdView('visualisera');
           const mine = chart;
           const got = mine.datasetId ? await D.require('viz/data').columnsOf(mine.datasetId, mine.kind === 'vega' && mine.vega ? mine.vega.table : null).catch(() => []) : [];
           // The person has gone to the gallery, a dashboard or another chart meanwhile: what they chose stands.

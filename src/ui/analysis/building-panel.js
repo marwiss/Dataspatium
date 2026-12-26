@@ -53,7 +53,7 @@
           own.unshift(basic.select(t('banalys.cool.by'), ['rooms', 'hours'].map((x) => ({ value: x, label: t('banalys.cool.by.' + x) })), v.coolBy, (x) => change(ds, v, { coolBy: x }), { 'data-building-coolby': '' }), said(['coolDay', 'date'])); own.push(said(['coolWeather', 'text']));
         } else if (asked === 'air') own.push(basic.select(t('banalys.use'), ['dwelling', 'work'].map((x) => ({ value: x, label: t('banalys.use.' + x) })), v.use, (x) => change(ds, v, { use: x }), { 'data-building-use': '' }));
         // The solar cells follow no edition; the heating's power and energy are the app's own balance.
-        const when = RULED.includes(asked) && rules.ruledBy(analysis.subjectOf(asked, v.use), 'SE') ? await ruleDate.create(ds, 'building', rules.current(analysis.subjectOf(asked, v.use)).set.key === 'bbr' ? 'bbr' : 'bfs2024', options.redraw) : null;
+        const when = RULED.includes(asked) && rules.ruledBy(analysis.subjectOf(asked, analysis.useOf(asked, v)), 'SE') ? await ruleDate.create(ds, 'building', rules.current(analysis.subjectOf(asked, analysis.useOf(asked, v))).set.key === 'bbr' ? 'bbr' : 'bfs2024', options.redraw) : null;
         return [h('div', { class: 'dm-row-wrap' }, choice, ...own), ...folded, when ? when.el : null].filter(Boolean);
       }
       /** The chosen analysis of a model. @param {any} ds @returns {Promise<any>} as the model panel's `out` */
@@ -71,7 +71,7 @@
             options.change ? basic.button({ label: t('banalys.cool.write'), icon: 'save', size: 'sm', disabled: !steps.length, title: t(steps.length ? 'banalys.cool.write.tip' : 'banalys.cool.write.none'), 'data-building-write': '', onClick: () => options.change(ds, steps) }) : null);
         }
         out.name = `${ds.name}: ${t('banalys.kind.' + asked)}`; out.without = Array.isArray(got.without) ? got.without.length : got.without || 0;
-        const subject = analysis.subjectOf(asked, got.v.use); if (subject) out.rules = rules.stamp([subject]);
+        const subject = analysis.subjectOf(asked, analysis.useOf(asked, got.v)); if (subject) out.rules = rules.stamp([subject]);
         return out;
       }
       return { fields, compute, kind: () => kind, setKind: (k) => { kind = k; } };

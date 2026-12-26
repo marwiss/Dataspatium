@@ -3,7 +3,8 @@
 /**
  * The log of what an AI does in the app (P-2839, B-413): one entry for each command that somebody else than the person's own hand runs,
  * an AI program or the command line through the bridge or the app's own assistant, with what those start in turn. data/commands writes
- * it, in the one place every caller passes. An entry has when, who, what in words, where, the arguments cut short, whether the person
+ * it, in the one place every caller passes. What the person has set going is there too (P-2885): their own code's dm_run, their flows and
+ * the model's AI panel; those are `own`: nothing is shown at work for them, and Stop, which is the AI's, does not end them. An entry has when, who, what in words, where, the arguments cut short, whether the person
  * approved, how it went, how long it took and what was changed.
  *
  * It stays in this browser (a setting each, `ailog:`), up to MAX entries: the oldest that only read go first, and what has been taken
@@ -17,6 +18,8 @@
     const PREFIX = 'ailog:'; const DROPPED = 'ailogDropped';
     const tuning = { max: 2000, every: 50 };
     const HIDDEN = '•••';
+    /** The ways that are the person's own doing: code they run, a flow, the steps they approve in the model's AI panel. */
+    const OWN = ['code', 'flow', 'panel'];
     const listeners = new Set();
     /** The commands under way, in the order they began. @type {Map<string, {entry: any, controller: AbortController}>} */
     const live = new Map();
@@ -104,7 +107,7 @@
       const at = new Date();
       const entry = { id: at.toISOString() + '-' + String(++seq).padStart(4, '0') + Math.random().toString(36).slice(2, 5), at: at.toISOString(), ms: 0, by: { way: o.by.way, name: cut(masked(o.by.name || ''), 60), version: cut(masked(o.by.version || ''), 60) },
         command: o.name, operation: o.operation || '', title: cut(masked(o.title), 300), args: short(o.args), writes: !!o.writes, mode: o.mode || null, dataset: o.dataset ? { id: o.dataset.id, name: o.dataset.name } : null,
-        parent: o.parent ? o.parent.id : null, approved: null, state: 'running', error: '', changed: null, made: [], undo: null, undone: null, live: true };
+        own: OWN.includes(o.by.way), parent: o.parent ? o.parent.id : null, approved: null, state: 'running', error: '', changed: null, made: [], undo: null, undone: null, live: true };
       live.set(entry.id, { entry, controller: new AbortController() });
       void save(entry); tell('begin', entry);
       return entry;
@@ -118,9 +121,9 @@
       if (++sinceTrim >= tuning.every) { sinceTrim = 0; writing = writing.then(trim).catch((err) => D.log('ai-log', 'old entries', err)); }
     }
     const signalOf = (entry) => { const x = live.get(entry.id); return x ? x.controller.signal : null; };
-    /** The commands under way. */
-    const running = () => Array.from(live.values(), (x) => x.entry);
-    /** Who a command is run for when its caller does not say: the command that started it, else a program without a name. */
+    /** An AI's commands under way; with `all` the person's own too. @param {boolean} [all] */
+    const running = (all) => Array.from(live.values(), (x) => x.entry).filter((e) => all || !e.own);
+    /** The command of an AI that started one whose caller does not say who it is for. */
     const parent = () => running().pop() || null;
 
     /** The entries, newest first, and what is no longer there. @param {number} [limit] @returns {Promise<{entries: any[], total: number, dropped: {read: number, wrote: number, until: string}|null}>} */
@@ -141,7 +144,7 @@
     function onStop(fn) { stoppers.add(fn); return () => stoppers.delete(fn); }
     /** The person stops the AI: what goes on ends at its next check, and the way in is closed. */
     function stop() {
-      for (const x of live.values()) x.controller.abort();
+      for (const x of live.values()) if (!x.entry.own) x.controller.abort();
       for (const fn of Array.from(stoppers)) { try { fn(); } catch (err) { console.error('[ai-log] stop', err); } }
     }
     /** What can be taken back of an entry: its steps while they are the last ones, or what it made. @param {any} entry @returns {Promise<'steps'|'made'|null>} */

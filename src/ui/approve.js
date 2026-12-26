@@ -13,7 +13,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('ui/approve', ['ui/base', 'ui/overlays', 'ui/whole'], (base, overlays, whole) => {
-    const { h, t, i18n } = base;
+    const { h, t, i18n, replace } = base;
     const CODE = ['code', 'sql'];
 
     /** The steps of a command as they were sent, for when nobody can say them in words. @param {any} args */
@@ -30,7 +30,7 @@
 
     /**
      * Ask the person to approve a writing command; `source` names who asks ('bridge' for a program on the computer, 'flow' for a step of a flow that runs, 'code' for Python or R, named in `language`).
-     * @param {{name: string}} cmd @param {any} args @param {{source?: string, language?: string, client?: {name: string, version: string}}} [options] @returns {Promise<boolean>}
+     * @param {{name: string}} cmd @param {any} args @param {{source?: string, language?: string, client?: {name: string, version: string}, signal?: AbortSignal}} [options] `signal`: the question goes away when the one who asks has stopped @returns {Promise<boolean>}
      */
     async function approve(cmd, args, options = {}) {
       const given = args && typeof args === 'object' ? args : {};
@@ -80,15 +80,20 @@
 
       // What it would change is marked in the view behind (data/ai-marks) once it has been tried, and the dialog moves aside for it.
       const marks = D.require('data/ai-marks'); const line = h('p', { class: 'dm-tb-ai-counts', role: 'status', 'data-approve-proposal': '' }); line.hidden = true; body.insertBefore(line, body.children[2] || null);
+      // A few of a table's cells as they are and as they would be.
+      const few = h('ul', { class: 'dm-small', 'data-approve-cells': '' }); few.hidden = true; line.after(few); const cell = (/** @type {any} */ v) => { const s = v === null || v === undefined ? t('approve.proposal.empty') : typeof v === 'number' ? i18n.formatNumber(v, { maximumFractionDigits: 9 }) : String(v); return s.length > 80 ? s.slice(0, 79) + '…' : s; };
       // The top bar's Stopp cannot be reached while the question stands, so it is here too.
       const aiLog = D.has('data/ai-log') ? D.require('data/ai-log') : null; const atWork = !!aiLog && aiLog.running().length > 0;
       let of = '';
       const aside = (/** @type {string} */ id) => {
         const p = marks.proposal(id); if (!p && id !== of) return; of = p ? id : '';
         const dlg = body.closest('dialog'); if (dlg) dlg.toggleAttribute('data-beside', !!p);
-        line.hidden = !p; if (p) line.replaceChildren(h('span', { text: t('approve.proposal') }), ...Object.entries({ added: '+', changed: '~', removed: '\u2212' }).filter(([k]) => p.n[k]).map(([k, sign]) => h('span', { 'data-change': k, text: sign + ' ' + t('ailog.n.' + k, { n: i18n.formatNumber(p.n[k]) }) })));
+        line.hidden = !p; if (p) line.replaceChildren(h('span', { text: t('approve.proposal') }), ...Object.entries({ added: '+', changed: '~', removed: '\u2212' }).filter(([k]) => p.n[k]).map(([k, sign]) => h('span', { 'data-change': k, text: sign + ' ' + t('ailog.n.' + k, { n: i18n.formatNumber(p.n[k]) }) })), p.columns.length ? t('ailog.n.columns', { names: i18n.listOf(p.columns.map(whole.seen), 3) }) : '', (p.gone || []).length ? t('approve.proposal.gone', { names: i18n.listOf(p.gone.map(whole.seen), 3) }) : '');
+        replace(few, p && p.samples && p.samples.length ? p.samples.map((/** @type {any} */ s) => h('li', { class: 'dm-wrap-anywhere', text: whole.seen(t('approve.proposal.cell', { row: s.row, column: s.column, from: cell(s.from), to: cell(s.to) })) })) : null); few.hidden = !few.firstChild;
       };
-      const unmarks = marks.subscribe(aside);
+      if (options.signal && options.signal.aborted) return false;
+      const unmarks = marks.subscribe(aside); const gone = () => { const dlg = body.closest('dialog'); if (dlg) dlg.close(); };
+      if (options.signal) options.signal.addEventListener('abort', gone, { once: true });
       const yes = await overlays.dialog.open({
         title: t('assistant.approve.title'), size: steps || codes.length ? 'lg' : 'md', body: () => { flow.start(); setTimeout(() => marks.proposals().forEach(aside), 0); return body; },
         actions: [...(atWork ? [{ label: t('ailog.stop.ai'), title: t('ailog.stop.tip'), value: 'stop', attrs: { 'data-approve-stop': '' } }] : []), { label: t('common.cancel'), value: false }, { label: t('assistant.approve.ok'), variant: 'primary', value: true, primary: true,
@@ -99,7 +104,7 @@
             note.dataset.approveLeft = 'unread'; note.hidden = false; note.textContent = t('approve.unread'); if (last) last.scrollIntoView({ block: 'center' }); return false;
           } }],
       });
-      unmarks(); if (yes === 'stop' && aiLog) aiLog.stop();
+      unmarks(); if (options.signal) options.signal.removeEventListener('abort', gone); if (yes === 'stop' && aiLog) aiLog.stop();
       return yes === true;
     }
 

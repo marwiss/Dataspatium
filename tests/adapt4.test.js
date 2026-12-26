@@ -110,7 +110,7 @@
       await waitFor(() => el.textContent.includes('Vem är det här?'), 3000, 'the comment');
       shell.store.set({ selectedId: net.id });
       shell.activate('hantera');
-      const commentsTab = await waitFor(() => Array.from(root.querySelectorAll('dm-tabs [role="tab"], dm-tabs button')).find((b) => b.textContent.trim() === t('comments.title')), 5000, 'the tab');
+      const commentsTab = await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"], .dm-center dm-tabs button')).find((b) => b.textContent.trim() === t('comments.title')), 5000, 'the tab');
       /** @type {HTMLElement} */ (commentsTab).click();
       const show = await waitFor(() => button(root, t('comments.show')), 5000, 'the way back');
       assert.ok(root.textContent.includes('Vem är det här?') && root.textContent.includes('Bo'), 'says what it is about');

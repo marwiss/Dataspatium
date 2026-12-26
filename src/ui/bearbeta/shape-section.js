@@ -24,7 +24,7 @@
     function describe(facts) {
       const body = shapes.bodyOf(facts); const item = body.item; const solid = body.solid || item || {}; const pr = solid.profile || null; const n = (v) => i18n.formatNumber(v);
       const form = body.form === 'several' ? t('model.shape.form.several', { n: n(facts.items.length) }) : body.form === 'parts' ? t('model.shape.form.parts', { n: n(facts.parts.length) }) : t('model.shape.form.' + body.form);
-      const rows = [{ label: t('model.shape.body'), value: body.solid && body.form !== 'extrusion' ? `${form}, ${t('model.shape.form.extrusion').toLowerCase()}` : form }];
+      const rows = [{ label: t('model.shape.body'), value: body.solid && body.form !== 'extrusion' ? `${form}, ${D.inline(t('model.shape.form.extrusion'))}` : form }];
       if (pr) rows.push({ label: t('model.shape.profile'), value: [t('model.shape.profile.' + pr.kind), pr.name].filter(Boolean).join(' · ') });
       if (body.cuts.length) rows.push({ label: t('model.shape.cuts'), value: n(body.cuts.length) });
       if (item && item.faces) rows.push({ label: t('model.shape.faces'), value: n(item.faces) });

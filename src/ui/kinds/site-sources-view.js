@@ -49,7 +49,7 @@
           h('div', { class: 'dm-help dm-xs' }, t('interests.layer', { layer: x.layer }) + (x.authority ? ' ' + t('interests.authority', { authority: x.authority }) : ''),
             x.link ? ' ' : null, x.link ? h('a', { href: x.link, target: '_blank', rel: 'noopener noreferrer', text: t('interests.more') }) : null))))
           : h('p', { class: 'dm-small', text: t('interests.none') }),
-        h('p', { class: 'dm-help dm-xs', text: t('interests.support', { kinds: interests.NOT_MAPPED.map((k) => t('interests.kind.' + k).toLowerCase()).join(', ') }) })));
+        h('p', { class: 'dm-help dm-xs', text: t('interests.support', { kinds: interests.NOT_MAPPED.map((k) => D.inline(t('interests.kind.' + k))).join(', ') }) })));
       const loadsPart = () => {
         if (!s.climate) return null;
         const kv = /** @type {any} */ (h('dm-kv'));

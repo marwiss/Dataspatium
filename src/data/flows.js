@@ -466,6 +466,8 @@
         const controller = new AbortController();
         if (options.signal) { if (options.signal.aborted) controller.abort(); else options.signal.addEventListener('abort', () => controller.abort(), { once: true }); }
         const working = JSON.parse(JSON.stringify(flow));
+        // The commands log a flow that runs, also one without a command among its steps (data/ai-log).
+        if (D.has('data/commands')) D.require('data/commands');
         running = { flow: working, index: 0, controller };
         const result = { flowId: working.id, name: working.name, ok: true, aborted: false, startedAt: new Date().toISOString(), endedAt: '', steps: [], files: [] };
         const frame = { scope: {}, signal: controller.signal, fetch: options.fetch, result, made: [], continueOnError: !!working.continueOnError, unattended: !!options.unattended, ai: !!options.ai || !!working.ai, approve: options.asks || working.asks ? asking(options) : null, every: options.asks === true || !!working.asks };

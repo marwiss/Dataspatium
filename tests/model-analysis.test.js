@@ -30,6 +30,8 @@
 
   test('model analyses: the figures, areas, lists and schedules of a model are the tools\' own (P-2783)', async (assert) => made(async (keep, read) => {
     const ds = await read(house(), 'Hus'); const before = (await datasets.get(ds.id)).updatedAt; const tables = D.require('analysis/model-tables');
+    const wide = await tables.scheduleTable(ds, JSON.stringify({ applicability: [{ entity: { name: 'IFCELEMENT' } }], columns: [{ path: 'Name' }] }));
+    assert.ok(wide.rows.length === 0 && wide.note.includes(D.require('ui/i18n').t('schedule.note.exact', { list: 'IFCELEMENT' })), 'why a wide class finds nothing (P-2884): ' + wide.note);
     const board = await ask(assert, 'model_board', ds); assert.ok(board.rows.length > 2 && board.untried.length >= 3 && why(board).every((w) => w === 'absent'), JSON.stringify(board.untried));
     for (const [by, own] of [['storeys', 'storeys'], ['rooms', 'rooms'], ['measured_rooms', 'measuredRooms']]) { const r = await ask(assert, 'areas', ds, { by }); assert.deepEqual(r.total, (await tables.areasTable(ds.id, own)).rows.length, by); }
     await country.set('SE'); await refused(assert, 'areas', ds, { by: 'living' }, /living/);

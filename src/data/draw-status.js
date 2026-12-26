@@ -43,6 +43,8 @@
       if (name === 'create_elements') return (Array.isArray(a.items) ? a.items : []).flatMap((/** @type {any} */ x) => classes(String(a.operation || ''), Object.assign({}, a.common, x), typeOf));
       // A fitting is of its segments' kind: a pipe's an IfcPipeFitting.
       if (name === 'create_fitting') return (Array.isArray(a.segments) ? a.segments : []).slice(0, 1).map((/** @type {any} */ x) => String(typeOf(x) || '').replace(/Segment$/i, 'Fitting'));
+      // A run's segments and then its bends; its two end ports have no status.
+      if (name === 'create_run') { const cls = String(a.ifc_class || ''); return Array.isArray(a.path) && a.path.length > 2 ? [cls, cls.replace(/Segment$/i, 'Fitting')] : [cls]; }
       if (COPIES.includes(name)) return (Array.isArray(a.ids) ? a.ids : [a.id]).map((/** @type {any} */ x) => String(typeOf(x) || ''));
       return MAKES[name] ? [String(a.ifc_class || MAKES[name])] : [];
     }
@@ -52,6 +54,7 @@
       const op = typeof id === 'string' ? ops.find((x) => x.ref === id || (x.refs || []).includes(id)) : null; if (!op) return String(typeOf(id) || '');
       if (op.tool === 'create_opening') return op.fill === 'door' ? 'IfcDoor' : op.fill === 'window' ? 'IfcWindow' : 'IfcOpeningElement';
       if (MADE[op.tool]) return MADE[op.tool];
+      if (op.tool === 'create_run') { const i = op.refs.indexOf(id); const cls = String(op.ifc_class); return i > op.refs.length - 3 ? 'IfcDistributionPort' : i < op.path.length - 1 ? cls : cls.replace(/Segment$/i, 'Fitting'); }
       const list = classes(op.tool, op, (x) => (x === id ? '' : classOf(x, ops, typeOf))); return list[op.refs ? op.refs.indexOf(id) % list.length : 0] || String(typeOf(id) || '');
     }
     /** A step with the status chosen where the step itself takes one and has none. @param {string} name @param {any} args @param {{status: string, schema: string}} at */
@@ -67,7 +70,7 @@
      */
     function follow(name, args, out, at) {
       if (!at.status || !out || out.error) return null;
-      const ids = out.refs && out.refs.length ? out.refs : out.ref ? [out.ref] : [];
+      const ids = out.refs && out.refs.length ? (name === 'create_run' ? out.refs.slice(0, -2) : out.refs) : out.ref ? [out.ref] : [];
       const made = ids.length ? classes(name, args, at.typeOf) : [];
       return made.length && made.every((c) => takes(c, at.schema)) ? { ids: ids.slice(), status: at.status } : null;
     }

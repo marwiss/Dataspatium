@@ -5,32 +5,34 @@
  * step `xplan_edit` (data/xplan-ops): the object chosen on the map (its use, figures, heights, words and shape), the plan's own data and
  * written provisions, a new area drawn on the map, and what has been changed since the plan was read in, with the app's own checks of
  * the file (data/xplan-check). The fields are those the plan's version of the standard has for the class, and their names stand in
- * German, as the law and the reader have them. Only with Germany's package (data/country `view:xplan-edit`).
+ * German, as the law and the reader have them. In Rita (P-2829) the same tools stand in the view bar too, with undo and redo. Only with Germany's package (data/country `view:xplan-edit`).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/xplan-form', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/collapsible', 'data/xplan-ops', 'data/xplan-edit', 'data/xplan-names', 'data/xplan-doc', 'data/xplan-check', 'data/xplan-words', 'data/geo', 'io/importers/gml', 'viz/ol', 'viz/theme'], (base, basic, overlays, collapsible, ops, edit, names, docs, checks, words, geo, gml, olMod, theme) => {
+  D.define('ui/bearbeta/xplan-form', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/collapsible', 'data/xplan-ops', 'data/xplan-edit', 'data/xplan-names', 'data/xplan-doc', 'data/xplan-check', 'data/xplan-words', 'data/geo', 'io/importers/gml', 'viz/ol', 'viz/theme', 'data/recipes'], (base, basic, overlays, collapsible, ops, edit, names, docs, checks, words, geo, gml, olMod, theme, recipes) => {
     const { h, t, i18n } = base; const { wordOf, classWord, lineOf } = words;
     const comma = () => i18n.formatNumber(1.5).replace(/\d/g, '') || '.';
     /** The figures shown at once for an area; the others are chosen from a list when they are wanted. */
     const FIRST = ['allgArtDerBaulNutzung', 'besondereArtDerBaulNutzung', 'GRZ', 'GFZ', 'Z', 'bauweise', 'gliederung1', 'text', 'schluessel', 'gesetzlicheGrundlage', 'name', 'nummer', 'planArt', 'rechtsstand', 'inkrafttretensDatum', 'wirksamkeitsDatum'];
+    /** The plan's own edge, the first thing drawn in a new plan. */
+    const EDGE = 'edge'; const newWord = (/** @type {string} */ cls) => (cls === EDGE ? names.labelOf('raeumlicherGeltungsbereich') : classWord(cls));
     /** An object's id without the part a row is about ('f:GRZ' is of 'f'). @param {any} objektid @param {any} doc */
     function idIn(objektid, doc) { let id = String(objektid || ''); while (id && !doc.byId.has(id)) id = id.includes(':') ? id.slice(0, id.lastIndexOf(':')) : ''; return id; }
 
     /**
      * @param {any} ctx shell context
-     * @param {{dataset: () => any, handle: () => any, marker: () => string, selected: () => any, pick: (id: string) => void, changed: () => void, inspector: () => void, beforeTool: () => void}} api
+     * @param {{dataset: () => any, handle: () => any, marker: () => string, selected: () => any, picked?: () => any[], pick: (id: string) => void, changed: () => void, inspector: () => void, beforeTool: () => void, draw?: boolean, tool?: () => void}} api
      */
     function create(ctx, api) {
-      const s = { key: '', doc: /** @type {any} */ (null), error: '', loading: false, busy: false, extra: /** @type {Set<string>} */ (new Set()), heights: 0, tried: /** @type {any} */ (null), list: /** @type {any[]|null} */ (null), newClass: '', part: '', covers: /** @type {boolean|null} */ (null) };
+      const s = { key: '', doc: /** @type {any} */ (null), error: '', loading: false, busy: false, extra: /** @type {Set<string>} */ (new Set()), heights: 0, tried: /** @type {any} */ (null), list: /** @type {any[]|null} */ (null), newClass: '', part: '', covers: /** @type {boolean|null} */ (null), keep: /** @type {boolean|null} */ (null) };
       /** The tool on the map: a shape being changed or a new area being drawn. @type {any} */
       let tool = null; let gone = false;
       const say = (/** @type {any} */ err) => { overlays.toast.show(String((err && err.message) || err), { kind: 'error', timeout: 9000 }); D.log('xplan-form', err); };
       /** The plan's file, read again when the dataset has changed; the inspector is drawn again when it is there. */
       function load() {
         const ds = api.dataset(); const key = `${ds.id}|${api.marker()}`; if (s.key === key) return; s.key = key; s.doc = null; s.error = ''; s.loading = true; s.tried = null; s.list = null; s.heights = 0;
-        ops.openPlan(ds.id).then((doc) => { if (s.key !== key || gone) return; s.doc = doc; s.loading = false; api.inspector(); }, (err) => { if (s.key !== key || gone) return; s.error = String((err && err.message) || err); s.loading = false; api.inspector(); });
+        ops.openPlan(ds.id).then((doc) => { if (s.key !== key || gone) return; s.doc = doc; s.loading = false; started(); }, (err) => { if (s.key !== key || gone) return; s.error = String((err && err.message) || err); s.loading = false; api.inspector(); });
       }
       /** Changes made as one step, with what is said of them. @param {any[]} changes @param {string} words */
       async function run(changes, words) {
@@ -57,7 +59,7 @@
         const parts = [h('p', { class: 'dm-small', 'data-xplan-object': cls, text: names.isPlan(cls) ? wordOf(cls === 'BP_Plan' ? 'bpType' : 'fpType', now('planArt'), version) || cls : names.isText(cls) ? 'Textabschnitt' : classWord(cls) })]; const box = h('div', { class: 'dm-stack-sm' }, fields.map((f) => f.el)); parts.push(box);
         const pu = names.purposeOf(cls, version); let purposes = null;
         if (pu) {
-          const had = edit.props(doc, node, pu.name).map((/** @type {any} */ x) => { const v = pu.wrap ? docs.child(x.children[0] || null, 'allgemein') : x; return v ? docs.textOf(doc.text, v) : ''; }).filter(Boolean); const many = names.manyPurposes(cls, version); const count = many ? had.length + 1 : 1;
+          const had = edit.purposesOf(doc, node).map((/** @type {any} */ x) => x.code).filter(Boolean); const many = names.manyPurposes(cls, version); const count = many ? had.length + 1 : 1;
           const list = names.codesOf(pu.list, version).filter((c) => wordOf(pu.list, c, version) || had.includes(c)).map((c) => ({ value: c, label: wordOf(pu.list, c, version) || c }));
           const els = Array.from({ length: count }, (_v, i) => { const el = /** @type {any} */ (h('dm-select', { label: names.labelOf(pu.name) + (count > 1 ? ' ' + (i + 1) : ''), 'data-xplan-purpose': String(i) })); el.options = [{ value: '', label: t('xplan.none') }].concat(list); el.value = had[i] || ''; return el; }); box.append(...els);
           purposes = { had, value: () => Array.from(new Set(els.map((el) => String(el.value || '')).filter(Boolean))) };
@@ -94,7 +96,7 @@
         if (JSON.stringify(made.coordinates).includes('null')) throw new Error(t('xplan.err.crs')); return edit.settle(doc, made);
       }
       function stopTool(redraw = true) {
-        if (!tool) return; const x = tool; tool = null; const handle = x.handle; for (const i of x.interactions) handle.map.removeInteraction(i); for (const l of x.layers) handle.map.removeLayer(l); handle.setInteractive(true); handle.el.removeAttribute('data-xplan-tool'); if (redraw) api.changed();
+        if (!tool) return; const x = tool; tool = null; const handle = x.handle; for (const i of x.interactions) handle.map.removeInteraction(i); for (const l of x.layers) handle.map.removeLayer(l); handle.setInteractive(true); handle.el.removeAttribute('data-xplan-tool'); if (api.tool) api.tool(); if (redraw) api.changed();
       }
       const accent = (/** @type {any} */ ol) => { const c = theme.tokens().accent; return new ol.style.Style({ stroke: new ol.style.Stroke({ color: c, width: 2 }), fill: new ol.style.Fill({ color: 'rgba(0,0,0,0)' }), image: new ol.style.Circle({ radius: 5, fill: new ol.style.Fill({ color: c }) }) }); };
       const rowId = (/** @type {any} */ f) => { const r = f.get('row'); return r ? idIn(r.objektid, s.doc) : ''; };
@@ -104,7 +106,7 @@
         const feats = handle.areaSource.getFeatures().filter((/** @type {any} */ f) => rowId(f) === id); if (!feats.length) { say(new Error(t('xplan.err.noshape'))); return; }
         const mod = new ol.interaction.Modify({ source: handle.areaSource, deleteCondition: olMod.dropsCorner(ol) }); const changed = new Set(); mod.on('modifyend', (/** @type {any} */ e) => { for (const f of e.features.getArray()) if (rowId(f)) changed.add(rowId(f)); handle.syncAreas(); });
         const snap = new ol.interaction.Snap({ source: handle.areaSource }); const marks = olMod.cornerMarks(ol, feats, accent(ol)); marks.setZIndex(handle.nextZ()); handle.map.addLayer(marks); for (const i of [mod, snap]) handle.map.addInteraction(i); handle.setInteractive(false); handle.el.setAttribute('data-xplan-tool', 'shape');
-        tool = { mode: 'shape', id, handle, interactions: [mod, snap], layers: [marks], changed }; api.inspector();
+        tool = { mode: 'shape', id, handle, interactions: [mod, snap], layers: [marks], changed }; started();
       }
       /** The shapes changed, as one step: each object once, though the reader has several rows of it. */
       async function saveShape() {
@@ -115,22 +117,42 @@
           stopTool(false); if (!(await run(changes, t('xplan.did.shape', { n: changes.length })))) api.changed();
         } catch (err) { say(err); }
       }
+      /** A line or an area drawn over the plan, for what is to be done with it. @param {string} mode @param {'Polygon'|'LineString'} type @param {string} id @param {(g: any) => Promise<any>} done */
+      function sketch(mode, type, id, done) {
+        const handle = api.handle(); if (!handle) { say(new Error(t('xplan.err.map'))); return; } api.beforeTool(); stopTool(false); const ol = handle.ol; const source = new ol.source.Vector(); const layer = new ol.layer.Vector({ source, style: accent(ol), zIndex: handle.nextZ() });
+        const d = new ol.interaction.Draw({ source, type, style: accent(ol) }); const snap = new ol.interaction.Snap({ source: handle.areaSource }); handle.map.addLayer(layer); for (const i of [d, snap]) handle.map.addInteraction(i); handle.setInteractive(false); handle.el.setAttribute('data-xplan-tool', mode);
+        d.on('drawend', (/** @type {any} */ e) => { const g = e.feature.getGeometry(); setTimeout(async () => { try { const shape1 = inFile(g); stopTool(false); if (!(await done(shape1))) api.changed(); } catch (err) { stopTool(); say(err); } }, 0); });
+        tool = { mode, id, handle, interactions: [d, snap], layers: [layer], changed: new Set() }; started();
+      }
+      const split = (/** @type {string} */ id) => sketch('split', 'LineString', id, (line) => run([{ do: 'split', id, line }], t('xplan.did.split')));
+      const cut = (/** @type {string} */ id) => sketch('cut', 'Polygon', id, (geometry) => run([{ do: 'cut', id, geometry, keep: s.keep === null ? covering(id) : s.keep }], t('xplan.did.cut')));
+      const covering = (/** @type {string} */ id) => edit.props(s.doc, s.doc.byId.get(id), 'flaechenschluss').some((/** @type {any} */ x) => /^(true|1)$/.test(docs.textOf(s.doc.text, x)));
+      /** The areas chosen that can be made one: two or more of one class. @returns {string[]} */
+      function joinable() { const ids = Array.from(new Set((api.picked ? api.picked() : []).map((/** @type {any} */ r) => idIn(r.objektid, s.doc)).filter(Boolean))); const list = ids.map((id) => s.doc.byId.get(id)); return ids.length > 1 && list.every((n) => names.isArea(n.local) && n.local === list[0].local && edit.shapeNode(s.doc, n)) ? ids : []; }
+      const joinAll = () => { const ids = joinable(); if (ids.length) void run([{ do: 'join', ids }], t('xplan.did.join', { n: ids.length })).then((got) => { if (got) api.pick(ids[0]); }); };
       /** Draw a new area of a class. @param {string} cls */
       function draw(cls) {
         const handle = api.handle(); if (!handle) { say(new Error(t('xplan.err.map'))); return; } api.beforeTool(); stopTool(false); const ol = handle.ol; const source = new ol.source.Vector(); const layer = new ol.layer.Vector({ source, style: accent(ol), zIndex: handle.nextZ() });
         const d = new ol.interaction.Draw({ source, type: 'Polygon', style: accent(ol), trace: true, traceSource: handle.areaSource }); const snap = new ol.interaction.Snap({ source: handle.areaSource }); handle.map.addLayer(layer); for (const i of [d, snap]) handle.map.addInteraction(i); handle.setInteractive(false); handle.el.setAttribute('data-xplan-tool', 'draw');
-        d.on('drawend', (/** @type {any} */ e) => { const g = e.feature.getGeometry(); setTimeout(async () => { try { const geometry = inFile(g); stopTool(false); const got = await run([Object.assign({ do: 'add', class: cls, geometry, covers: coversOf(cls) }, s.part ? { bereich: s.part } : {})], t('xplan.did.add', { name: classWord(cls) })); if (got && got.ids && got.ids[0]) api.pick(got.ids[0]); else api.changed(); } catch (err) { stopTool(); say(err); } }, 0); });
-        tool = { mode: 'draw', handle, interactions: [d, snap], layers: [layer], changed: new Set() }; api.inspector();
+        d.on('drawend', (/** @type {any} */ e) => { const g = e.feature.getGeometry(); setTimeout(async () => { try { const geometry = inFile(g); stopTool(false); if (cls === EDGE) { const plan = s.doc.list.find((/** @type {any} */ n) => names.isPlan(n.local)); if (!(await run([{ do: 'shape', id: docs.idOf(plan), geometry }], t('xplan.did.add', { name: newWord(cls) })))) api.changed(); return; }
+          const got = await run([Object.assign({ do: 'add', class: cls, geometry, covers: coversOf(cls) }, s.part ? { bereich: s.part } : {})], t('xplan.did.add', { name: classWord(cls) })); if (got && got.ids && got.ids[0]) api.pick(got.ids[0]); else api.changed(); } catch (err) { stopTool(); say(err); } }, 0); });
+        tool = { mode: 'draw', handle, interactions: [d, snap], layers: [layer], changed: new Set() }; started();
       }
+      const started = () => { api.inspector(); if (api.tool) api.tool(); };
       const coversOf = (/** @type {string} */ cls) => (s.covers === null ? cls !== 'BP_UeberbaubareGrundstuecksFlaeche' : s.covers);
 
       // ---- the sections -----------------------------------------------------------------------------------------------------------
+      const quit = () => basic.button({ label: t('common.cancel'), icon: 'x', size: 'sm', title: t('xplan.cancel.tip'), 'data-xplan-tool-cancel': '', onClick: () => stopTool() });
       const failed = (/** @type {string} */ text) => [h('p', { class: 'dm-error dm-small', 'data-xplan-error': '', text })];
       /** The object chosen. @param {any} node */
       function objectPart(node) {
         const doc = s.doc; const id = docs.idOf(node); if (tool && tool.mode === 'shape') return [h('p', { class: 'dm-small', text: t('xplan.shape.hint') }), h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('xplan.shape.save'), icon: 'check', size: 'sm', title: t('xplan.save.hint'), variant: 'primary', 'data-xplan-shape-save': '', onClick: saveShape }), basic.button({ label: t('common.cancel'), icon: 'x', size: 'sm', title: t('xplan.cancel.tip'), 'data-xplan-shape-cancel': '', onClick: () => stopTool() }))];
-        const place = names.isText(node.local) ? null : edit.shapeNode(doc, node); const stiff = place && (edit.curved(place) || edit.borrowed(place)); const parts = form(node);
-        const acts = [place && !names.isPlan(node.local) ? basic.button({ label: t('xplan.shape'), icon: 'spline', size: 'sm', title: stiff ? t(edit.curved(place) ? 'xplan.err.arc' : 'xplan.err.borrowed') : t('xplan.shape.tip'), disabled: stiff ? '' : null, 'data-xplan-shape': '', onClick: () => shape(id) }) : null,
+        if (tool && tool.mode === 'split' && tool.id === id) return [h('p', { class: 'dm-small', text: t('xplan.split.hint') }), quit()];
+        if (tool && tool.mode === 'cut' && tool.id === id) { const keep = /** @type {any} */ (h('dm-switch', { label: t('xplan.cut.keep'), help: t('xplan.cut.keep.help'), 'data-xplan-cut-keep': '' })); keep.checked = s.keep === null ? covering(id) : s.keep; keep.addEventListener('change', () => { s.keep = !!keep.checked; }); return [h('p', { class: 'dm-small', text: t('xplan.cut.hint') }), keep, quit()]; }
+        const place = names.isText(node.local) ? null : edit.shapeNode(doc, node); const stiff = place && edit.curved(place); const parts = form(node); const area = !!place && names.isArea(node.local) && /Polygon|Surface/.test(place.local);
+        const acts = [place && !names.isPlan(node.local) ? basic.button({ label: t('xplan.shape'), icon: 'spline', size: 'sm', title: t(stiff ? 'xplan.err.arc' : 'xplan.shape.tip'), disabled: stiff ? '' : null, 'data-xplan-shape': '', onClick: () => shape(id) }) : null,
+          stiff ? basic.button({ label: t('xplan.straighten'), icon: 'spline', size: 'sm', title: t('xplan.straighten.tip'), 'data-xplan-straighten': '', onClick: () => run([{ do: 'straighten', id }], t('xplan.did.straighten')) }) : null,
+          area && !stiff ? basic.button({ label: t('viewbar.split'), icon: 'scissors', size: 'sm', title: t('xplan.split.tip'), 'data-xplan-split': '', onClick: () => split(id) }) : null, area && !stiff ? basic.button({ label: t('xplan.cut'), icon: 'circle-dot', size: 'sm', title: t('xplan.cut.tip'), 'data-xplan-cut': '', onClick: () => cut(id) }) : null,
           names.isPlan(node.local) ? null : basic.button({ label: t('common.delete'), icon: 'trash-2', size: 'sm', title: t('xplan.remove.tip'), 'data-xplan-remove': '', onClick: () => run([{ do: 'remove', id }], t('xplan.did.remove', { name: nameOf(node) })) })];
         parts.push(h('div', { class: 'dm-row-wrap' }, acts));
         // The written provisions that go for this area.
@@ -140,15 +162,17 @@
         return parts;
       }
       function textName(/** @type {any} */ x) { const say1 = (/** @type {string} */ k) => { const p = edit.props(s.doc, x, k)[0]; return p ? docs.textOf(s.doc.text, p) : ''; }; const name = [say1('schluessel'), say1('text')].filter(Boolean).join(' ') || docs.idOf(x); return name.length > 70 ? name.slice(0, 69) + '…' : name; }
+      /** The classes a new area of the plan can have. @returns {string[]} */
+      function addable() { const plan = s.doc.list.find((/** @type {any} */ n) => names.isPlan(n.local)); if (plan && !edit.shapeNode(s.doc, plan)) return [EDGE]; const list = edit.ADDABLE.filter((c) => plan && c.slice(0, 2) === plan.local.slice(0, 2) && !names.absent(c, s.doc.version)); return list.filter((c, i) => list.findIndex((x) => classWord(x) === classWord(c)) === i); }
       /** A new area, and a new written provision. */
       function newPart() {
-        const doc = s.doc; const plan = doc.list.find((/** @type {any} */ n) => names.isPlan(n.local)); const list = edit.ADDABLE.filter((c) => plan && c.slice(0, 2) === plan.local.slice(0, 2) && !names.absent(c, doc.version)); if (!list.includes(s.newClass)) s.newClass = list[0] || '';
+        const doc = s.doc; const list = addable(); if (!list.includes(s.newClass)) s.newClass = list[0] || '';
         if (tool && tool.mode === 'draw') return [h('p', { class: 'dm-small', text: t('xplan.draw.hint') }), basic.button({ label: t('common.cancel'), icon: 'x', size: 'sm', title: t('xplan.cancel.tip'), 'data-xplan-draw-cancel': '', onClick: () => stopTool() })];
         const areas = doc.list.filter((/** @type {any} */ n) => /^(BP|FP)_Bereich$/.test(n.local)); if (areas.length > 1 && !s.part) s.part = docs.idOf(areas[0]); if (areas.length < 2) s.part = '';
         const covers = /** @type {any} */ (h('dm-switch', { label: t('xplan.covers'), help: t('xplan.covers.help'), 'data-xplan-covers': '' })); covers.checked = coversOf(s.newClass); covers.addEventListener('change', () => { s.covers = !!covers.checked; });
-        return [basic.select(t('xplan.new.class'), list.map((c) => ({ value: c, label: classWord(c) })), s.newClass, (/** @type {string} */ v) => { s.newClass = v; s.covers = null; api.inspector(); }, { 'data-xplan-new-class': '' }),
-          areas.length > 1 ? basic.select('Geltungsbereich', areas.map((/** @type {any} */ n) => ({ value: docs.idOf(n), label: [n, 'nummer', 'name'].slice(1).map((k) => { const x = edit.props(doc, n, /** @type {string} */ (k))[0]; return x ? docs.textOf(doc.text, x) : ''; }).filter(Boolean).join(' ') || docs.idOf(n) })), s.part, (/** @type {string} */ v) => { s.part = v; }, { 'data-xplan-new-part': '' }) : null,
-          covers, h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('xplan.draw'), icon: 'pen-tool', size: 'sm', title: t('xplan.draw.tip'), 'data-xplan-draw': '', onClick: () => draw(s.newClass) }), basic.button({ label: t('xplan.text.new'), icon: 'file-text', size: 'sm', title: t('xplan.text.new.tip'), 'data-xplan-text-new': '', onClick: newText }))].filter(Boolean);
+        return [basic.select(t('xplan.new.class'), list.map((c) => ({ value: c, label: newWord(c) })), s.newClass, (/** @type {string} */ v) => { s.newClass = v; s.covers = null; api.inspector(); }, { 'data-xplan-new-class': '' }),
+          s.newClass === EDGE ? h('p', { class: 'dm-help dm-small', 'data-xplan-edge-first': '', text: t('xplan.edge.first') }) : null, areas.length > 1 ? basic.select('Geltungsbereich', areas.map((/** @type {any} */ n) => ({ value: docs.idOf(n), label: [n, 'nummer', 'name'].slice(1).map((k) => { const x = edit.props(doc, n, /** @type {string} */ (k))[0]; return x ? docs.textOf(doc.text, x) : ''; }).filter(Boolean).join(' ') || docs.idOf(n) })), s.part, (/** @type {string} */ v) => { s.part = v; }, { 'data-xplan-new-part': '' }) : null,
+          s.newClass === EDGE ? null : covers, h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('xplan.draw'), icon: 'pen-tool', size: 'sm', title: t('xplan.draw.tip'), 'data-xplan-draw': '', onClick: () => draw(s.newClass) }), basic.button({ label: t('xplan.text.new'), icon: 'file-text', size: 'sm', title: t('xplan.text.new.tip'), 'data-xplan-text-new': '', onClick: newText }))].filter(Boolean);
       }
       async function newText() {
         const field = (/** @type {string} */ name, /** @type {any} */ attrs = {}) => /** @type {any} */ (h('dm-input', Object.assign({ label: names.labelOf(name), 'data-xplan-text': name }, attrs))); const [mark, words, law] = [field('schluessel'), field('text', { rows: '5' }), field('gesetzlicheGrundlage')];
@@ -157,21 +181,44 @@
       }
       /** What has been changed since the plan was read in, and the app's checks of the file. */
       function statePart() {
-        const ds = api.dataset(); const n = Number((ds.plan || {}).andrad) || 0; const parts = [h('p', { class: 'dm-small', 'data-xplan-changed': String(n), text: n ? t('xplan.changed', { n }) : t('xplan.unchanged') })];
+        const ds = api.dataset(); const n = Number((ds.plan || {}).andrad) || 0; const parts = [h('p', { class: 'dm-small', 'data-xplan-changed': String(n), text: ((/** @type {string} */ own) => (n ? t('xplan.changed' + own, { n }) : t('xplan.unchanged' + own)))((ds.source || {}).kind === 'new' ? '.new' : '') })];
         if (n && !s.list) { const key = s.key; ops.changes(ds.id).then((list) => { if (s.key === key && !gone) { s.list = list; api.inspector(); } }, say); }
+        if (D.require('data/xplan-whole').isAnswer(s.doc)) parts.push(h('p', { class: 'dm-small', text: t('xplan.whole.about') }), h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('xplan.whole'), icon: 'file-output', size: 'sm', title: t('xplan.whole.tip'), 'data-xplan-whole': '', onClick: () => void run([{ do: 'whole' }], t('xplan.did.whole')) })));
         if (s.list && s.list.length) parts.push(h('ul', { class: 'dm-small', 'data-xplan-changes': '' }, s.list.slice(0, 40).map((x) => h('li', { text: lineOf(x) }))), s.list.length > 40 ? h('p', { class: 'dm-help dm-xs', text: t('xplan.more.rows', { n: s.list.length - 40 }) }) : null);
         parts.push(h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('xplan.check'), icon: 'list-checks', size: 'sm', title: t('xplan.check.tip'), 'data-xplan-check': '', onClick: async () => { try { const text = s.doc.text; const got = await checks.check(text); if (gone || !s.doc || s.doc.text !== text) return; s.tried = got; api.inspector(); } catch (err) { say(err); } } })));
         if (s.tried) parts.push(checkBlock(s.tried)); return parts.filter(Boolean);
       }
+      // ---- the view bar, in Rita ----------------------------------------------------------------------------------------------------
+      /** The object chosen, and its shape when its corners can be moved. */
+      function chosen() {
+        const row = s.doc && api.selected(); const id = row ? idIn(row.objektid, s.doc) : ''; const node = id ? s.doc.byId.get(id) : null; if (!node || names.isPlan(node.local) || names.isText(node.local)) return null;
+        const place = edit.shapeNode(s.doc, node); return { id, node, place, stiff: !place || edit.curved(place), area: !!place && /Polygon|Surface/.test(place.local) };
+      }
+      const stepBack = (/** @type {'undo'|'redo'} */ way) => async () => { try { stopTool(false); const label = await D.require('data/plan-edit')[way](api.dataset().id); ctx.shell.log(t(way === 'undo' ? 'bearbeta.undone' : 'plan.edit.redone', { label }), 'ok'); s.key = ''; api.changed(); } catch (err) { say(err); } };
+      const toggle = (/** @type {string} */ mode, /** @type {() => void} */ on) => () => { if (tool && tool.mode === mode) { if (mode === 'shape') void saveShape(); else stopTool(); } else if (s.doc) on(); };
+      /** The tools of the view bar (ui/components/view-bar) by their names there. @returns {Record<string, Function>} */
+      const barActions = () => ({
+        drawArea: toggle('draw', () => { const list = addable(); if (!list.includes(s.newClass)) s.newClass = list[0] || ''; if (s.newClass) draw(s.newClass); }), editVertices: toggle('shape', () => { const c = chosen(); if (c && !c.stiff) shape(c.id); }),
+        split: toggle('split', () => { const c = chosen(); if (c && c.area && !c.stiff) split(c.id); }), hole: toggle('cut', () => { const c = chosen(); if (c && c.area && !c.stiff) cut(c.id); }), join: () => { if (!tool && s.doc) joinAll(); },
+        remove: () => { const c = !tool && chosen(); if (c) void run([{ do: 'remove', id: c.id }], t('xplan.did.remove', { name: nameOf(c.node) })); }, undo: stepBack('undo'), redo: stepBack('redo'),
+      });
+      function barState() {
+        const pressed = /** @type {string[]} */ ([]); const off = /** @type {string[]} */ ([]); const c = chosen(); const busy = !!tool || !s.doc; const id = api.dataset().id; const say1 = (/** @type {string} */ name, /** @type {boolean} */ on, /** @type {boolean} */ can) => { if (on) pressed.push(name); else if (!can) off.push(name); };
+        say1('drawArea', !!tool && tool.mode === 'draw', !busy); say1('editVertices', !!tool && tool.mode === 'shape', !busy && !!c && !c.stiff); say1('split', !!tool && tool.mode === 'split', !busy && !!c && c.area && !c.stiff); say1('hole', !!tool && tool.mode === 'cut', !busy && !!c && c.area && !c.stiff); say1('join', false, !busy && joinable().length > 1); say1('remove', false, !busy && !!c); say1('undo', false, !busy && recipes.canUndo(id)); say1('redo', false, !busy && recipes.canRedo(id)); return { pressed, off };
+      }
+      const barAttrs = () => ({ drawArea: { title: t('xplan.draw.tip') }, editVertices: { title: t('xplan.shape.tip') }, split: { title: t('xplan.split.tip') }, hole: { title: t('xplan.cut.tip') }, join: { title: t('xplan.join.tip') }, remove: { title: t('xplan.remove.tip') } });
+      const toolLabel = () => (!tool ? '' : tool.mode === 'draw' ? `${t('viewbar.drawArea')} · ${newWord(s.newClass)}` : t(tool.mode === 'shape' ? 'viewbar.editVertices' : tool.mode === 'split' ? 'viewbar.split' : 'xplan.cut'));
       return {
+        barActions, barState, barAttrs, toolLabel, hint: () => (tool ? t(`xplan.${tool.mode}.hint`) : ''),
         /** The inspector's sections: [{id, heading, children, closed, attrs}]. */
         sections() {
           if (!ops.editable(api.dataset())) return []; load(); const doc = s.doc; const wrap = (/** @type {string} */ id, /** @type {string} */ heading, /** @type {any[]} */ children, closed = false) => ({ id: 'xplan-' + id, heading, children, closed, attrs: { ['data-xplan-section']: id } });
           if (!doc) return [wrap('state', t('xplan.title'), s.error ? failed(s.error) : [h('p', { class: 'dm-help dm-small', text: t('common.loading') })])];
-          const row = api.selected(); const id = tool && tool.mode === 'shape' ? tool.id : row ? idIn(row.objektid, doc) : ''; const node = id ? doc.byId.get(id) : null; const plan = doc.list.find((/** @type {any} */ n) => names.isPlan(n.local));
-          const out = []; if (node && !names.isPlan(node.local)) out.push(wrap('object', t('xplan.object'), objectPart(node))); if (plan) out.push(wrap('plan', t('xplan.plan'), form(plan), !(node && names.isPlan(node.local)))); out.push(wrap('new', t('xplan.new'), newPart(), !(tool && tool.mode === 'draw')), wrap('state', t('xplan.title'), statePart())); return out;
+          const row = api.selected(); const id = tool && tool.mode !== 'draw' ? tool.id : row ? idIn(row.objektid, doc) : ''; const node = id ? doc.byId.get(id) : null; const plan = doc.list.find((/** @type {any} */ n) => names.isPlan(n.local));
+          const out = []; const many = joinable(); if (many.length) out.push(wrap('join', t('viewbar.join'), [h('p', { class: 'dm-small', text: t('xplan.join.about', { n: many.length, name: nameOf(doc.byId.get(many[0])) }) }), basic.button({ label: t('viewbar.join'), icon: 'combine', size: 'sm', title: t('xplan.join.tip'), 'data-xplan-join': '', onClick: joinAll })]));
+          if (node && !names.isPlan(node.local)) out.push(wrap('object', t('xplan.object'), objectPart(node))); if (plan) out.push(wrap('plan', t('xplan.plan'), form(plan), !(node && names.isPlan(node.local)))); out.push(wrap('new', t('xplan.new'), newPart(), !(api.draw || (tool && tool.mode === 'draw'))), wrap('state', t('xplan.title'), statePart())); return out;
         },
-        escape() { if (!tool) return false; stopTool(); return true; }, get busy() { return !!tool; }, get tool() { return tool; }, saveShape, shape, draw,
+        escape() { if (!tool) return false; stopTool(); return true; }, get busy() { return !!tool; }, get tool() { return tool; }, saveShape, shape, draw, split, cut,
         forget() { s.key = ''; }, destroy() { gone = true; if (tool) stopTool(false); },
       };
     }

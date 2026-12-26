@@ -30,6 +30,7 @@
 # for each size, and [perf-large=change-300,mb-400] only these (tests/perf-large.js); [perf-large=linked=150] only that size, and with +trace what holds the page.
 # One with [zip] makes the release's ZIP of the commit (tools/release_zip.py), unpacks it and runs the whole suite out of it from file:// in both
 # browsers; the archive is the run's artifact and its SHA-256 is in the log (P-2340). No secrets are used, and no course files.
+# One with [localhost-python] has tests/python.test.js from a web server too, with Python, in Edge (P-2836); prov/samlad always has it.
 name: Tests
 on:
   push:
@@ -243,7 +244,7 @@ jobs:
           $page = 'tests/index.html'
           $size = @{ Width = 1400; Height = 1000 }
           $query = @()
-          if ($env:PART -like 'files*' -or $env:PART -like 'touch*') { $query += "files=$env:SHARD" } elseif ($env:SHARD) { $query += "shard=$env:SHARD" }
+          if ($env:PART -like 'files*' -or $env:PART -like 'touch*' -or $env:PART -eq 'localhost-python') { $query += "files=$env:SHARD" } elseif ($env:SHARD) { $query += "shard=$env:SHARD" }
           switch ($env:PART) {
             { $_ -in '768', 'files-768' } { $size = @{ Width = 768; Height = 1024 } }
             'touch' { $size = @{ Width = 768; Height = 1024; Touch = $true }; $query += 'touch=1', 'python=1' }
@@ -283,8 +284,9 @@ jobs:
               if ($env:SHARD -eq 'lazy') { $page = 'tests/lazy.html'; $query = @() }
               $page = 'file:///' + $said[-1].Replace('\', '/') + '/' + $page
             }
-            { $_ -in 'python', 'files-python' } { $query += 'python=1' }
-            'localhost' {
+            { $_ -in 'python', 'files-python', 'localhost-python' } { $query += 'python=1' }
+            # With localhost-python the page is isolated, and Python's packages find other things there than from file:// (P-2836).
+            { $_ -in 'localhost', 'localhost-python' } {
               Start-Process python -ArgumentList '-m', 'http.server', '8137', '--bind', '127.0.0.1' -WindowStyle Hidden
               Start-Sleep 3
               $page = 'http://127.0.0.1:8137/tests/index.html'

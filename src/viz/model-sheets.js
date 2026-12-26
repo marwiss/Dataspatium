@@ -545,14 +545,31 @@
       const at = chain.at.filter((v) => v >= box[k] - 1e-6 && v <= box[k + 2] + 1e-6);
       return at.length >= 2 ? { side: chain.side, at } : null;
     }
+    /**
+     * Where the measures stand along a chain on the paper: over the middle of their steps, and one wider than its step outside the marks at
+     * its ends (P-2887), within the chain so that nothing passes through it, and a row further out where another stands there.
+     * @param {number[][]} steps each step's ends along the chain (mm) @param {string[]} texts @param {number} k
+     * @returns {Array<{shift: number, out: number}|null>} mm along from the step's middle and out from the line; null for one with room
+     */
+    function chainPlaces(steps, texts, k) {
+      const [lo, hi] = [Math.min(...steps.flat()), Math.max(...steps.flat())]; const put = /** @type {number[][]} */ ([]);
+      return steps.map((s, i) => {
+        const w = roomFor.sizeOf(texts[i], k)[0]; const mid = (s[0] + s[1]) / 2; if (w <= Math.abs(s[1] - s[0]) - 0.4) return null;
+        const at = hi - lo > w + 0.8 ? Math.min(hi - w / 2 - 0.4, Math.max(lo + w / 2 + 0.4, mid)) : mid; let row = 0;
+        while (row < 2 && put.some((p) => p[2] === row && p[0] < at + w / 2 + 0.3 && p[1] > at - w / 2 - 0.3)) row++;
+        put.push([at - w / 2, at + w / 2, row]); return { shift: at - mid, out: 1.5 + row * 2.8 * k };
+      });
+    }
     /** A chain drawn outside its side, `off` mm out: each step measured, the way round that puts the measure outside. */
     function drawChain(ctx, toMm, chain, ext, off, h) {
       const pt = (v) => (chain.side === '-y' ? [v, ext[1]] : chain.side === '+y' ? [v, ext[3]] : chain.side === '-x' ? [ext[0], v] : [ext[2], v]);
       // Bottom and right run with the axis, top and left against it, so that the measure's normal points out.
       const back = chain.side === '+y' || chain.side === '-x';
+      const along = chain.side[1] === 'y' ? 0 : 1; const ends = chain.at.map((v) => toMm(pt(v))[along]); const steps = chain.at.slice(1); const texts = steps.map((v, i) => mm(v - chain.at[i]));
+      const places = chainPlaces(steps.map((_v, i) => [ends[i], ends[i + 1]]), texts, h.k || 1);
       for (let i = 0; i + 1 < chain.at.length; i++) {
         const a = pt(chain.at[i]); const b = pt(chain.at[i + 1]);
-        measure(ctx, toMm(back ? b : a), toMm(back ? a : b), off, mm(chain.at[i + 1] - chain.at[i]), h);
+        measure(ctx, toMm(back ? b : a), toMm(back ? a : b), off, texts[i], h, places[i] && { out: places[i].out, shift: along ? [0, places[i].shift] : [places[i].shift, 0] });
       }
     }
     /** The storeys' heights as a chain on the left of a section or an elevation, from the lowest floor to the top. */
@@ -561,9 +578,9 @@
       return list.length >= 2 ? { side: '-x', at: list } : null;
     }
     /** The box of a measure's text, which stands on its line. @returns {{at: number[], angle: number, size: number[]}} */
-    const textBox = (x, y, angle, text, k) => { const size = roomFor.sizeOf(text, k); const up = 0.6 + size[1] / 2; return { at: [x + Math.sin(angle) * up, y - Math.cos(angle) * up], angle, size }; };
-    /** A measure between two points on the paper (mm) with ticks, its text along it, `off` mm to the side of the measured line. */
-    function measure(ctx, p, q, off, text, h) {
+    const textBox = (x, y, angle, text, k, gap = 0.6) => { const size = roomFor.sizeOf(text, k); const up = gap + (gap < 0 ? -1 : 1) * size[1] / 2; return { at: [x + Math.sin(angle) * up, y - Math.cos(angle) * up], angle, size }; };
+    /** A measure between two points on the paper (mm) with ticks, its text along it, `off` mm to the side of the measured line. `place` for one that its own step has no room for (chainPlaces). */
+    function measure(ctx, p, q, off, text, h, place = null) {
       const len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
       const nx = -(q[1] - p[1]) / len; const ny = (q[0] - p[0]) / len;
       const a = [p[0] + nx * off, p[1] + ny * off]; const b = [q[0] + nx * off, q[1] + ny * off];
@@ -577,11 +594,14 @@
       for (const e of [a, b]) { ctx.moveTo(e[0] - (ux + nx) * 0.9, e[1] - (uy + ny) * 0.9); ctx.lineTo(e[0] + (ux + nx) * 0.9, e[1] + (uy + ny) * 0.9); }
       ctx.stroke();
       const angle = roomFor.readable(Math.atan2(q[1] - p[1], q[0] - p[0]));
-      ctx.save(); ctx.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); ctx.rotate(angle);
-      ctx.font = h.font(h.SIZE.small); ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-      if (h.texts) h.texts.push(textBox((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, angle, text, h.k || 1));
-      if (h.clear) { const size = roomFor.sizeOf(text, h.k || 1); roomFor.clear(ctx, [0, -0.6 - size[1] / 2], size); }
-      ctx.fillText(text, 0, -0.6);
+      const at = [(a[0] + b[0]) / 2 + (place ? place.shift[0] : 0), (a[1] + b[1]) / 2 + (place ? place.shift[1] : 0)];
+      // Outside is over the line as it is read, or under it.
+      const gap = !place ? 0.6 : nx * Math.sin(angle) - ny * Math.cos(angle) >= 0 ? place.out : -place.out;
+      ctx.save(); ctx.translate(at[0], at[1]); ctx.rotate(angle);
+      ctx.font = h.font(h.SIZE.small); ctx.textAlign = 'center'; ctx.textBaseline = gap < 0 ? 'top' : 'bottom';
+      if (h.texts) h.texts.push(textBox(at[0], at[1], angle, text, h.k || 1, gap));
+      if (h.clear) { const size = roomFor.sizeOf(text, h.k || 1); roomFor.clear(ctx, [0, -gap - (gap < 0 ? -1 : 1) * size[1] / 2], size); }
+      ctx.fillText(text, 0, -gap);
       ctx.restore();
       ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     }
@@ -605,14 +625,14 @@
       ctx.font = h.font(h.SIZE.small); ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(text, 0, -0.6); if (h.texts) h.texts.push(textBox(line[m][0], line[m][1], angle, text, h.k || 1));
       ctx.restore(); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     }
-    /** Where a section's line runs on a plan: its ends `margin` metres' share outside the extent, from its left as it is seen; null when it goes past it. @param {any} s @param {number[]} ext @param {number} [margin] */
-    function markEnds(s, ext, margin = MARGIN) {
-      const { view, near } = s.view ? s : views.section(s); const over = margin * 0.7;
-      return views.lineIn(view, near, ext) && views.lineIn(view, near, [ext[0] - over, ext[1] - over, ext[2] + over, ext[3] + over]);
+    /** Where a section's line runs on a plan: its ends so many metres outside the extent, from its left as it is seen; null when it goes past it. @param {any} s @param {number[]} ext @param {number[]} [over] left, lower, right, upper */
+    function markEnds(s, ext, over = [0.7, 0.7, 0.7, 0.7].map((v) => v * MARGIN)) {
+      const { view, near } = s.view ? s : views.section(s);
+      return views.lineIn(view, near, ext) && views.lineIn(view, near, [ext[0] - over[0], ext[1] - over[1], ext[2] + over[2], ext[3] + over[3]]);
     }
     /** A section's mark on the plan: a dash-dot line across, its letter at each end with its sheet's number (P-909) and an arrow the way it looks. */
-    function sectionMark(ctx, toMm, s, ext, h, margin = MARGIN, own = 0) {
-      const ends = markEnds(s, ext, margin);
+    function sectionMark(ctx, toMm, s, ext, h, over, own = 0) {
+      const ends = markEnds(s, ext, over);
       if (!ends) return;
       ctx.layer = 'SECTIONS';
       const a = toMm(ends[0]); const b = toMm(ends[1]);
@@ -869,14 +889,22 @@
       const past = (side, at) => (overallAt(at).includes(side) ? outAt(side, at) + 4 * big : chains.some((c) => c.side === side) ? offAt(side, at) + 4 * big : walls.length ? 8 * big : 3);
       const axes = d.grid === false ? [] : sheetGrid.axesOf(o.step); const over = MARGIN * 0.7 - 1e-6; const marksAt = (k, lower) => marked2.filter((p) => (lower ? p[k] <= ext[k] - over : p[k] >= ext[k + 2] + over)).map((p) => p[1 - k]);
       const gridAt = (at) => (axes.length ? sheetGrid.planGrid(axes, { ext, scale: at, k, crop: !!box, off: { left: past('-x', at), bottom: past('-y', at), right: past('+x', at), top: past('+y', at) }, marks: { top: marksAt(1, false), bottom: marksAt(1, true), left: marksAt(0, true), right: marksAt(0, false) } }) : null);
+      // The sections' marks stand outside the measures of the sides they cross, letters, numbers and all (P-2887).
+      const SECTION_SIDES = ['-x', '-y', '+x', '+y']; const crossing = SECTION_SIDES.map((side, i) => marked2.some((p) => (i < 2 ? p[i] < ext[i] - 0.01 : p[i - 2] > ext[i] + 0.01)));
+      let tight = false; const markHalf = (i) => (i % 2 ? 1.3 * big : Math.max(1.6, ...crossed.map((s) => roomFor.sizeOf(sheetMarks.text(s.sheets, o.sheet && o.sheet[0]), big)[0] / 2)));
+      const crossedAt = (at) => SECTION_SIDES.map((side, i) => { const own = (0.7 * parts.marginOf(at, !!box) * 1000) / at; return crossing[i] && !tight ? Math.max(own, past(side, at) + markHalf(i) + 0.5) : own; });
+      const crossedNeed = (at) => crossedAt(at).map((v, i) => (crossing[i] && !tight ? v + markHalf(i) + 0.5 : 0));
       // The elevations' marks (P-909) stand outside the measures and the axes' tags of their sides, on a plan shown whole.
       const fronts = ceiling || box ? [] : o.elevations || []; const SIDE_AT = { '-x': 0, '-y': 1, '+x': 2, '+y': 3 };
       const outside = (side, g, at) => Math.max(past(side, at), g ? g.need[SIDE_AT[side]] : 0);
-      const viewsAt = (at, g) => sheetMarks.placesOf(fronts, { ext, scale: at, margin: parts.marginOf(at, !!box), off: (side) => outside(side, g, at), taken: (side) => marksAt(side[1] === 'y' ? 1 : 0, side[0] === '-'), own: o.sheet && o.sheet[0], k });
+      const viewsAt = (at, g) => sheetMarks.placesOf(fronts, { ext, scale: at, margin: parts.marginOf(at, !!box), off: (side) => outside(side, g, at), taken: (side) => marksAt(side[1] === 'y' ? 1 : 0, side[0] === '-'), own: o.sheet && o.sheet[0], k, crossed: (side) => crossedNeed(at)[SIDE_AT[side]] });
       const spill = sheetLinks.spillOf(o.linked, ext, box);
       const neighbours = !!(o.linked && o.linked.boxes && o.linked.boxes.length);
-      const room = axes.length || fronts.length || spill || neighbours ? (at) => { const g = gridAt(at); const need = g ? g.need.slice() : [0, 0, 0, 0]; if (neighbours) for (const side of ['-x', '-y', '+x', '+y']) need[SIDE_AT[side]] = Math.max(need[SIDE_AT[side]], past(side, at) + 2); for (const x of viewsAt(at, g)) need[SIDE_AT[x.view.side]] = Math.max(need[SIDE_AT[x.view.side]], x.off + sheetMarks.TALL * big); return sheetLinks.wider(need, spill, at); } : null;
-      const L = parts.layoutOf(ext, d, room); if (o.measure) return laidOut(ext, room, d, L);
+      const room = axes.length || fronts.length || spill || neighbours || crossed.length ? (at) => { const g = gridAt(at); const need = g ? g.need.slice() : [0, 0, 0, 0]; if (neighbours) for (const side of ['-x', '-y', '+x', '+y']) need[SIDE_AT[side]] = Math.max(need[SIDE_AT[side]], past(side, at) + 2); crossedNeed(at).forEach((v, i) => { need[i] = Math.max(need[i], v); }); for (const x of viewsAt(at, g)) need[SIDE_AT[x.view.side]] = Math.max(need[SIDE_AT[x.view.side]], x.off + sheetMarks.TALL * big); return sheetLinks.wider(need, spill, at); } : null;
+      let L = parts.layoutOf(ext, d, room);
+      // The drawing's scale goes before the marks' room: where they would make it smaller, or leave the frame, they stand as near as the margin has them.
+      if (crossed.length) { tight = true; const near = parts.layoutOf(ext, d, room); if (near.scale < L.scale || (near.fits && !L.fits)) L = near; else tight = false; }
+      if (o.measure) return laidOut(ext, room, d, L);
       const scale = L.scale; const grid = gridAt(scale);
       const middle = [(whole[0] + whole[2]) / 2, (whole[1] + whole[3]) / 2];
       const rooms = (storey.rooms || []).map((r) => ({ name: String(r.name || ''), area: Math.round(areaOf(r.tris) * 10) / 10, at: middleOf(r.tris), outline: r.outline, height: r.height, paint: o.colours ? o.colours(r.id) : null, tag: (o.tags && o.tags.get(r.id)) || null })).filter((r) => !box || !r.at || within(r.at));
@@ -976,7 +1004,7 @@
               if (r.tag) r.tag.lines.forEach((line, i) => ctx.fillText(line, c[0], c[1] + (1.8 + (i + 1) * sheetTags.LINE) * k));
               const b = roomBoxes.find((x) => x[0] === r.at[0] && x[1] === r.at[1]); h.texts.push({ at: [c[0], c[1] + (b[5] - b[3]) / 2], angle: 0, size: [2 * b[2], b[3] + b[5]] });
             }
-            for (const s of crossed) sectionMark(ctx, toMm, s, ext, h, L.margin, o.sheet && o.sheet[0]);
+            for (const s of crossed) sectionMark(ctx, toMm, s, ext, h, crossedAt(scale).map((v) => (v * scale) / 1000), o.sheet && o.sheet[0]);
             if (S) sheetServices.write(ctx, toMm, S, h);
             if (o.run) D.require('viz/run-marks').draw(ctx, toMm, o.run, ext, h);
             drawOwn(ctx, toMm, d, K, h, T, places);
@@ -1050,8 +1078,10 @@
             ctx.layer = 'LEVELS';
             ctx.lineWidth = h.LINE_THIN; ctx.strokeStyle = '#000000'; ctx.fillStyle = '#000000';
             ctx.setLineDash([3, 1.5]);
+            // To the heights' own line and not past it, where a short height has its measure (P-2887).
+            const left = heights ? Math.min(L.margin * 0.6, (offsetAt('-x') * scale) / 1000) : L.margin * 0.6;
             for (const l of levels) {
-              const a = toMm([ext[0] - L.margin * 0.6, l.floor]); const b = toMm([W.right + L.margin * 0.3, l.floor]);
+              const a = toMm([ext[0] - left, l.floor]); const b = toMm([W.right + L.margin * 0.3, l.floor]);
               ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
             }
             ctx.setLineDash([]);

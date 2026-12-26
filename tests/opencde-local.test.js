@@ -35,7 +35,7 @@
     const key = 'dataspatium.consent'; const override = localStorage.getItem(key); localStorage.removeItem(key);
     const prior = await D.require('tests/harness').consentKept('opencde'); await consent.set('opencde', null);
     const realFetch = globalThis.fetch; const realOpen = window.open; const before = (await connectors.list()).map((c) => c.id);
-    const world = /** @type {any} */ ({ mode: 'up', allow: true, asked: /** @type {string[]} */ ([]), calls: /** @type {any[]} */ ([]), opened: /** @type {string[]} */ ([]), paths: /** @type {any} */ (answersOf()) });
+    const world = /** @type {any} */ ({ mode: 'up', status: {}, allow: true, asked: /** @type {string[]} */ ([]), calls: /** @type {any[]} */ ([]), opened: /** @type {string[]} */ ([]), paths: /** @type {any} */ (answersOf()) });
     globalThis.fetch = /** @type {any} */ (async function (/** @type {any} */ input, /** @type {any} */ init) {
       const url = String(input && input.url ? input.url : input);
       if (!/^http:\/\/(127\.0\.0\.1|localhost):87\d\d\//.test(url)) return realFetch.call(globalThis, input, init);
@@ -43,7 +43,7 @@
       world.calls.push({ url, path, method: (init && init.method) || 'GET', body: init && init.body, opaque });
       if (world.mode === 'down' || (world.mode === 'closed' && !opaque)) throw new TypeError('Failed to fetch');
       const data = world.paths[path];
-      return new Response(typeof data === 'string' ? data : JSON.stringify(data || { message: 'Not Found' }), { status: data ? 200 : 404, headers: { 'Content-Type': 'application/json' } });
+      return new Response(typeof data === 'string' ? data : JSON.stringify(data || { message: 'Not Found' }), { status: data ? (world.status[path] || 200) : 404, headers: { 'Content-Type': 'application/json' } });
     });
     window.open = /** @type {any} */ ((/** @type {any} */ url) => { world.opened.push(String(url || '')); return null; });
     const asker = async (/** @type {any} */ purpose, /** @type {any} */ info) => { world.asked.push(`${purpose} ${info.host}`); return { allow: world.allow, remember: false }; };
@@ -132,6 +132,38 @@
         const ui = D.require('ui/api/opencde-view').create({ connector, ctx: {}, log() {}, onDataset() {} }); box.appendChild(ui.el); ui.start();
         await until(() => Array.from(box.querySelectorAll('.dm-error')).some((e) => e.textContent === t('opencde.local.err.silent', { host: `127.0.0.1:${PORT}` }) || e.textContent === t('opencde.local.err.silent.web', { host: `127.0.0.1:${PORT}` })), 'what is missing');
         assert.equal(/** @type {any} */ (box.querySelector('[data-opencde-local]')).textContent, t('opencde.local.badge'));
+      });
+    } finally { box.remove(); }
+  });
+
+  test('opencde local: a server set up again no longer knows the app, and the sign-in of the source registers it anew (P-2835)', async (assert) => {
+    await D.ensure(['sources']); const local = D.require('api/families/opencde-local'); const opencde = D.require('api/families/opencde'); const box = document.createElement('div'); document.body.appendChild(box);
+    const TOKEN = '/oauth2/token'; const REG = '/foundation/oauth2/reg';
+    try {
+      await own(async (w) => {
+        const { connector } = await local.connect({ port: PORT });
+        const clientOf = async () => /** @type {any} */ (await connectors.get(ID)).auth.clientId;
+        /** Presses Logga in on the source's own page; gives the client the sign-in window was opened for. */
+        const signIn = async () => {
+          w.calls.length = 0; w.opened.length = 0; box.replaceChildren();
+          const ui = D.require('ui/api/opencde-view').create({ connector: await connectors.get(ID), ctx: {}, log() {}, onDataset() {} }); box.appendChild(ui.el); ui.start();
+          await wait(100); assert.equal(w.calls.length + w.opened.length, 0, 'nothing before the press');
+          press(box, '[data-opencde-signin]');
+          const url = await until(() => w.opened.find((/** @type {string} */ u) => u.startsWith(BASE + '/oauth2/authorize')) || (box.querySelector('.dm-error') && box.textContent.includes(t('opencde.manual.blocked')) && 'blocked') || (box.textContent.includes(t('opencde.manual.blocked')) && 'blocked'), 'the sign-in begun');
+          opencde.cancelPopup(); await wait(50); return url;
+        };
+        const registered = () => w.calls.filter((/** @type {any} */ c) => c.path === REG).length;
+        // The server knows the client and says no to the code: nothing is registered.
+        w.paths[TOKEN] = { error: 'invalid_grant', error_description: 'unknown authorization code' }; w.status[TOKEN] = 400;
+        await signIn(); assert.equal(registered(), 0, 'a known client is kept'); assert.equal(await clientOf(), 'made-up-local-client');
+        // Set up again: the client is unknown there, and the app gets a new one before the window goes to the server.
+        w.paths[TOKEN] = { error: 'invalid_client', error_description: 'client authentication failed' }; w.status[TOKEN] = 401; w.paths[REG] = { client_id: 'made-up-client-of-the-new-server' };
+        const url = await signIn(); assert.equal(await clientOf(), 'made-up-client-of-the-new-server', 'kept with the source');
+        assert.ok(registered() >= 1, 'registered'); if (url !== 'blocked') assert.equal(new URL(url).searchParams.get('client_id'), 'made-up-client-of-the-new-server');
+        const asked = w.calls.find((/** @type {any} */ c) => c.path === TOKEN); const form = new URLSearchParams(asked.body); assert.equal(form.get('code'), 'none', 'no real code is sent'); assert.equal(form.get('client_id'), 'made-up-local-client');
+        assert.equal((await connectors.list()).filter((/** @type {any} */ c) => local.isLocal(c) && local.portIn(c.baseUrl) === PORT).length, 1, 'the same source');
+        // A client with a secret was handed out by somebody: it is never replaced.
+        secrets.set(ID, { clientSecret: 'made-up-secret' }); await signIn(); assert.equal(registered(), 0, 'a client with a secret stays'); assert.ok(!w.calls.some((/** @type {any} */ c) => c.path === TOKEN));
       });
     } finally { box.remove(); }
   });

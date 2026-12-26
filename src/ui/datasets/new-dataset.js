@@ -25,6 +25,8 @@
       { id: 'newsite', icon: 'map', label: 'import.sources.newsite', sub: 'import.sources.newsite.hint', feature: 'source:newmodel', group: 'kontrollera' },
       { id: 'newplan', icon: 'layers', label: 'import.sources.newplan', sub: 'import.sources.newplan.hint', group: 'recipes' },
       { id: 'newdetailplan', icon: 'grid-2x2', label: 'import.sources.newdetailplan', sub: 'import.sources.newdetailplan.hint', group: 'recipes' },
+      // A Bebauungsplan or Flächennutzungsplan in XPlanGML (P-2798), Germany's package.
+      { id: 'newgermanplan', icon: 'grid-2x2', label: 'newgermanplan.title', sub: 'newgermanplan.sub', group: 'xplan' },
       { id: 'newlayer', icon: 'map', label: 'import.sources.newlayer', sub: 'import.sources.newlayer.hint', feature: 'source:newlayer', group: 'field' },
       { id: 'newtable', icon: 'table', label: 'import.sources.newtable', sub: 'import.sources.newtable.hint', group: 'field' },
     ];
@@ -309,7 +311,7 @@
         el.addEventListener(options ? 'change' : 'input', () => { values[key] = el.value; });
         return el;
       }
-      const types = () => ['text', 'integer', 'number', 'date', 'boolean'].map((x) => t('type.' + x).toLowerCase()).join(', ');
+      const types = () => ['text', 'integer', 'number', 'date', 'boolean'].map((x) => D.inline(t('type.' + x))).join(', ');
       const newDetailPlan = { values: /** @type {any} */ ({ crs: 'EPSG:3006' }), municipalities: /** @type {any[]|null} */ (null), busy: false, error: '', result: null };
       function drawNewDetailPlan() {
         if (!ready('recipes')) return;
@@ -344,6 +346,25 @@
           ],
           make: () => planNew.createDetailed(Object.assign({}, v, { kommun: ((st.municipalities || []).find((m) => m.code === v.kommunkod) || {}).name || '' })),
           after: (done) => [{ key: 'draw', label: 'newdetailplan.draw', icon: 'pencil', store: { openDrawing: { datasetId: done.id } } }, { key: 'open', label: 'newplan.open', icon: 'layers', store: null }],
+        });
+      }
+      const newGermanPlan = { values: /** @type {any} */ ({}), busy: false, error: '', result: null };
+      function drawNewGermanPlan() {
+        if (!ready('xplan')) return;
+        const maker = D.require('data/xplan-new'); const geo = D.require('data/geo'); const v = Object.assign(newGermanPlan.values, Object.assign({}, maker.DEFAULTS, newGermanPlan.values));
+        const f = (key, attrs, options) => createField('newgermanplan', v, key, attrs, options); const types = maker.typesOf(v.kind, v.version); if (!types.some((x) => x.value === v.type)) v.type = types[0].value;
+        const again = (el) => { el.addEventListener('change', () => draw()); return el; };
+        createForm({
+          id: 'newgermanplan', icon: 'grid-2x2', state: newGermanPlan,
+          fields: [
+            again(f('kind', { label: t('newgermanplan.kind') }, maker.KINDS.map((x) => ({ value: x, label: x === 'BP' ? 'Bebauungsplan' : 'Flächennutzungsplan' })))), f('type', { label: 'Art des Plans' }, types),
+            f('name', { label: t('newgermanplan.name'), placeholder: t('newgermanplan.default.' + v.kind) }), f('number', { label: t('newgermanplan.number') }),
+            f('municipality', { label: t('newgermanplan.municipality') }), f('municipality_code', { label: t('newgermanplan.code'), help: t('newgermanplan.code.help') }),
+            f('crs', { label: t('newplan.crs'), help: t('newgermanplan.crs.help') }, maker.CRS.map((code) => ({ value: 'EPSG:' + code, label: geo.crsText(code) }))),
+            again(f('version', { label: t('newgermanplan.version'), help: t('newgermanplan.version.help') }, D.require('data/xplan-new').VERSIONS.map((x) => ({ value: x, label: 'XPlanGML ' + x })))),
+          ],
+          make: () => maker.create(Object.assign({}, v)),
+          after: (done) => [{ key: 'draw', label: 'newgermanplan.draw', icon: 'pencil', store: { openDrawing: { datasetId: done.id } } }],
         });
       }
       const newLayer = { values: /** @type {any} */ ({ geometry: 'point', crs: 'EPSG:3006' }), busy: false, error: '', result: null };
@@ -384,8 +405,8 @@
         });
       }
 
-      const STATES = { newmodel: newModel, newplan: newPlan, newdetailplan: newDetailPlan, newlayer: newLayer, newtable: newTable };
-      const DRAW = { newmodel: drawNewModel, newsite: drawNewSite, newplan: drawNewPlan, newdetailplan: drawNewDetailPlan, newlayer: drawNewLayer, newtable: drawNewTable };
+      const STATES = { newmodel: newModel, newplan: newPlan, newdetailplan: newDetailPlan, newgermanplan: newGermanPlan, newlayer: newLayer, newtable: newTable };
+      const DRAW = { newmodel: drawNewModel, newsite: drawNewSite, newplan: drawNewPlan, newdetailplan: drawNewDetailPlan, newgermanplan: drawNewGermanPlan, newlayer: drawNewLayer, newtable: drawNewTable };
       /** Whether the next form drawn gives its first field the focus: it was asked for in a menu that is gone. */ let toFocus = false;
       function draw() {
         if (!slots || !DRAW[current]) return;

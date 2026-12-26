@@ -113,12 +113,14 @@
       /** The tree's own actions, whose Ta bort (its tool, Delete and the snabbmeny) waits for the page. @type {any} */
       let treeActions = null;
       const actionsHere = () => treeActions || (treeActions = Object.assign({}, batch.treeActions(ctx), { remove: async (/** @type {any} */ units) => (changing ? false : batch.removeUnits(ctx, units)) }));
+      /** A page of its own that is read first: one that fails is said, and the page before is not left held. @param {Promise<any>} coming @param {string} name */
+      function comes(coming, name) { if (shell.awaitView) void shell.awaitView(coming, name, () => render()); coming.catch((err) => D.require('ui/overlays').failed(shell, err)); }
       function render() {
         if (!slots) return;
         const my = ++drawn;
         const state = store.get();
         // The page of what was chosen before works on that: it answers nothing until the next one stands.
-        if (state.selectedId !== shownId && slots.center.firstChild) { shell.holdView(); changing = true; }
+        if (state.selectedId !== shownId && slots.center.firstChild) { shell.holdView('hantera'); changing = true; }
         shownId = state.selectedId;
         if (!state.datasets.some((d) => d.id === shownId)) changing = false;
         const selectedIds = state.selectedIds || [];
@@ -146,13 +148,14 @@
         if (!newId && newUi) newUi.leave();
         if (newId) renderNew(newId);
         else if (state.selectedId === SAVED) { if (!savedUi) savedUi = savedFetches.create(ctx); savedUi.render({ center: slots.center, right: slots.right }); }
-        else if (state.selectedId === SERVERS) renderServers(my).catch((err) => D.require('ui/overlays').failed(shell, err));
+        else if (state.selectedId === SERVERS) comes(renderServers(my), t('servers.title'));
         else if (state.selectedId === LIBRARY) renderLibrary();
         else if (state.selectedId === FLOWS) renderFlows();
-        else if (state.selectedId === WORKSPACE) { renderWorkspace(my).catch((err) => D.require('ui/overlays').failed(shell, err)); renderWorkspaceInspector(); }
+        else if (state.selectedId === WORKSPACE) { comes(renderWorkspace(my), t('datasets.storage.title')); renderWorkspaceInspector(); }
         else if (selected) {
           // The dataset can be removed (here or in another tab) while its views load; only report other errors.
-          renderDataset(selected, my).catch(async (err) => { if (await services.datasets.get(selected.id)) D.require('ui/overlays').failed(shell, err); }).finally(() => { if (my === drawn) changing = false; });
+          const coming = renderDataset(selected, my); if (shell.awaitView) void shell.awaitView(coming, selected.name, () => render());
+          coming.catch(async (err) => { if (await services.datasets.get(selected.id)) D.require('ui/overlays').failed(shell, err); }).finally(() => { if (my === drawn) changing = false; });
           renderInspector(selected);
         }
         else { renderEmpty(); lone('hint', paneSections.hint(t('mode.hantera.desc'))); }
@@ -324,7 +327,7 @@
             // Described in its own units; the paragraph or picture table is one view of it.
             ...kinds.facts(ds),
             { label: t('common.created'), value: i18n.formatDateTime(ds.createdAt) },
-            { label: t('common.updated'), value: i18n.formatDateTime(ds.updatedAt) },
+            { label: t('common.updated'), value: i18n.formatDateTime(services.datasets.changedAt(ds)) },
             collection ? null : { label: t('datasets.rows'), value: i18n.formatNumber(ds.rowCount || 0) },
             collection ? null : { label: t('datasets.columns'), value: String(ds.columnCount || 0) },
             { label: t('common.size'), value: i18n.formatBytes(ds.byteSize || 0) },

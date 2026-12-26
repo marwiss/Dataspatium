@@ -23,6 +23,8 @@
       { id: 'paper', icon: 'pencil', form: 'newmodel', make: model, open: (/** @type {string} */ id) => ({ openModelPlan: { datasetId: id } }) },
       { id: 'map', icon: 'map', form: 'newlayer', make: (/** @type {any} */ v) => D.require('data/layer-new').create({ name: v.name, geometry: v.geometry, crs: 'EPSG:3006' }), open: (/** @type {string} */ id) => ({ openDrawing: { datasetId: id } }) },
       { id: 'plan', icon: 'grid-2x2', form: 'newdetailplan', make: (/** @type {any} */ v) => D.require('data/plan-new').createDetailed({ name: v.name, crs: 'EPSG:3006' }), open: (/** @type {string} */ id) => ({ openDrawing: { datasetId: id } }) },
+      // A German plan names its municipality in its file, so the whole form comes first.
+      { id: 'germanplan', icon: 'grid-2x2', form: 'newgermanplan', whole: true },
     ];
     /** How many of the workspace's own datasets the link lists. */
     const RECENT = 8;
@@ -43,6 +45,7 @@
       /** @param {typeof WAYS[number]} way */
       async function begin(way) {
         if (s.making) return;
+        if (way.whole) { store.set({ selectedId: newDataset.pageOf(way.form) }); shell.activate('hantera'); return; }
         s.making = way.id; s.error = ''; options.redraw();
         try {
           const made = await way.make({ name: nameFor(way.id), schema: s.schema || undefined, geometry: s.geometry });

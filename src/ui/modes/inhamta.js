@@ -80,7 +80,7 @@
      * Deep links to what is no source and moved to Hantera (a source holds datasets): the forms that make
      * a new dataset (ui/datasets/new-dataset) and the saved fetches, a list of datasets already in the workspace.
      */
-    const TO_HANTERA = ['newmodel', 'newsite', 'newplan', 'newdetailplan', 'newlayer', 'newtable', 'saved'];
+    const TO_HANTERA = ['newmodel', 'newsite', 'newplan', 'newdetailplan', 'newgermanplan', 'newlayer', 'newtable', 'saved'];
     /** The sources whose form adds a source of a family (ui/api/family-dialog), with the form's options and its lead. */
     const FAMILY_FORMS = {
       database: { options: { group: 'databases' }, lead: 'families.database.lead' },
@@ -412,7 +412,7 @@
           const q = catalogFilter.trim().toLowerCase();
           const list = catalogueConnectors().filter((c) => !countryFilter || !c.country || countryFilter.has(c.country)).filter((c) => !q || [c.name, c.publisher, c.description].join(' ').toLowerCase().includes(q));
           replace(listEl, list.length ? list.map((c) => h('div', { class: 'dm-list-row', 'data-catalog': c.id },
-            h('div', { class: 'dm-list-item dm-list-item-static' }, ui.icon(connectorIcon(c), 16), h('span', { class: 'dm-list-main' }, h('span', { class: 'dm-truncate', text: c.name }), h('span', { class: 'dm-list-sub dm-truncate', text: connectorSub(c) }))),
+            h('div', { class: 'dm-list-item dm-list-item-static' }, ui.icon(connectorIcon(c), 16), h('span', { class: 'dm-list-main' }, h('span', { text: c.name }), h('span', { class: 'dm-list-sub', text: connectorSub(c) }))),
             ui.button({ title: t('tip.preset.add'), label: t('api.catalog.add'), icon: 'plus', size: 'sm', 'data-catalog-add': c.id, onClick: () => addPreset(c) }))) : h('p', { class: 'dm-help', text: t('api.catalog.none') }));
         };
         const search = /** @type {any} */ (h('dm-input', { type: 'search', placeholder: t('api.catalog.search'), 'aria-label': t('api.catalog.search'), inline: true }));

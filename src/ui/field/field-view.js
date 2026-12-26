@@ -82,7 +82,7 @@
       // ---- a new, empty dataset ---------------------------------------------------------------------------------
       async function newDataset() {
         const name = /** @type {any} */ (h('dm-input', { label: t('field.new.name') }));
-        const columns = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '7', mono: true, label: t('field.new.columns'), help: t('field.new.columns.help', { types: ['text', 'integer', 'number', 'date', 'boolean'].map((x) => t('type.' + x).toLowerCase()).join(', ') }) }));
+        const columns = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '7', mono: true, label: t('field.new.columns'), help: t('field.new.columns.help', { types: ['text', 'integer', 'number', 'date', 'boolean'].map((x) => D.inline(t('type.' + x))).join(', ') }) }));
         const ok = await ui.dialog.open({ title: t('field.new.dataset'), help: 'insamling#formuläret', body: h('div', { class: 'dm-stack' }, name, columns), actions: [{ label: t('common.cancel'), value: false }, { label: t('field.new.create'), variant: 'primary', value: true, primary: true }] });
         if (ok !== true) return;
         const meta = await collect.createEmpty(name.value.trim() || t('field.new.default'), columns.value);

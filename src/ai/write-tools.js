@@ -217,6 +217,8 @@
       'nested_in', 'stair',
       // catalogue 1.53.0: create_fitting's
       'segments', ...writeLines.NAMING,
+      // catalogue 1.123.0: create_run's
+      'bend_type', 'from_port', 'to_port',
       // catalogue 1.77.0: set_run_fall's
       'outlet',
       // catalogue 1.54.0: a member's or a load's model, on and group, and a resource's and an objective's; a combination's groups are rows
@@ -3040,7 +3042,7 @@
           const date = opt('date');
           if (date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('date must be YYYY-MM-DD, or null');
           if (a.remove !== undefined && a.remove !== null && typeof a.remove !== 'boolean') throw new Error('remove must be true, false or null');
-          const op = { tool: name, name: approvalName, identifier: opt('identifier'), status: opt('status'), level: opt('level'), description: opt('description'), date, ids: idList(cs, a.ids) };
+          const op = { tool: name, name: approvalName, identifier: opt('identifier'), status: opt('status'), level: opt('level'), description: given(a.description) ? String(a.description).trim().slice(0, LIMITS.description_length || TEXT) || null : null, date, ids: idList(cs, a.ids) };
           if (given(a.identifier) && String(a.identifier).trim().length > TEXT) throw new Error(`identifier has at most ${TEXT} characters, as the approval is found by it`);
           // The requirement it answers, and one of its metrics (catalogue 1.116.0); an empty objective unties it.
           for (const key of ['objective', 'metric']) if (typeof a[key] === 'string' && (a[key].trim() || key === 'objective')) op[key] = a[key].trim().slice(0, TEXT); else if (Number.isInteger(a[key]) && a[key] > 0) op[key] = a[key];
@@ -3617,6 +3619,7 @@
       // array_elements one per copy: the first copies of all the elements given, then the second ones, and so on.
       else if (name === 'array_elements') op.refs = Array.from({ length: (op.count - 1) * op.ids.length }, () => `new-${++cs.refs}`);
       else if (name === 'array_along') op.refs = Array.from({ length: op.count - 1 }, () => `new-${++cs.refs}`);
+      else if (name === 'create_run') op.refs = Array.from({ length: D.require('data/run-steps').count(op) }, () => `new-${++cs.refs}`);
       // create_elements one per item, in the items' order, and none for the ports it connects.
       else if (name === 'create_elements') { if (many.gives(op.operation)) op.refs = op.items.map(() => `new-${++cs.refs}`); }
       else if (CREATES.includes(name)) { cs.refs++; op.ref = `new-${cs.refs}`; }
@@ -3713,7 +3716,7 @@
     }
     /** All that a look in 3D sets, each in words. @param {any} x @returns {string[]} */
     const surfaceFacts = (x) => [t('ai.change.set_material_style.surface', { colour: x.colour || x }), given(x.transparency) ? t('ai.change.set_material_style.transparency', { n: fmt(Math.round(x.transparency * 1000) / 10) }) : '',
-      given(x.roughness) ? t('ai.change.set_material_style.roughness', { n: fmt(x.roughness) }) : '', x.reflectance ? t('ai.change.set_material_style.reflectance', { name: t('model.structure.change.reflectance.' + x.reflectance).toLowerCase() }) : ''].filter(Boolean);
+      given(x.roughness) ? t('ai.change.set_material_style.roughness', { n: fmt(x.roughness) }) : '', x.reflectance ? t('ai.change.set_material_style.reflectance', { name: D.inline(t('model.structure.change.reflectance.' + x.reflectance)) }) : ''].filter(Boolean);
     /** A property's value of any kind as text: a range, a list, a table, a reference or a complex property. @param {any} v @returns {string} */
     const propertyText = (v) => (Array.isArray(v) ? v.map(propertyText).join(' | ') : v && typeof v === 'object'
       ? ('list' in v ? `[${listText(v.list.map(fmt))}]` : 'defining' in v ? listText(v.defining.map((d, i) => `${fmt(d)} → ${fmt(v.defined[i])}`))
@@ -4309,7 +4312,7 @@
         for (const key of ['part_of', 'host', 'nested_in', 'stair', 'assembly', 'to', 'building', 'phase', 'sequence_after']) if (o[key] !== undefined && o[key] !== null && !(key === 'to' && o.tool === 'grade_terrain')) o[key] = swap(o[key]);
         // catalogue 1.45.0: add_to_assembly's whole, create_port's element, connect_ports' ports and realizing element, and create_group's
         // parent, spatial element and port (the core reads a GlobalId in each).
-        for (const key of ['whole', 'element', 'port', 'other', 'realizing_element', 'origin_port', 'outlet']) if (o[key] !== undefined && o[key] !== null) o[key] = swap(o[key]);
+        for (const key of ['whole', 'element', 'port', 'other', 'realizing_element', 'origin_port', 'outlet', 'bend_type', 'from_port', 'to_port']) if (o[key] !== undefined && o[key] !== null) o[key] = swap(o[key]);
         // catalogue 1.48.0: the storeys, hosts, parents and clippers of ai/write-repairs, adopt_guids' elements and assign's container.
         if (repairs.has(o.tool)) for (const key of writeRepairs.NAMING) if (o[key] !== undefined && o[key] !== null) o[key] = swap(o[key]);
         if (planning.has(o.tool)) for (const key of writePlanning.NAMING) if (o[key] !== undefined && o[key] !== null) o[key] = swap(o[key]);

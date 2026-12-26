@@ -37,7 +37,7 @@
       out.push(S('energy'), '');
       if (d.energy.rows.length) out.push(table([t('climate.energy.resource'), t('climate.col.mangd'), t('climate.col.enhet'), 'kg CO₂e'], d.energy.rows.map((e) => [e.resource ? e.resource.name : e.id, num(e.amount, 2), e.unit, e.gwp === null ? t('climate.energy.uncounted') : num(e.gwp)])), '');
       else out.push(lit(t('climate.open.energy')), '');
-      out.push(S('data'), '', lit(t('climate.report.data', { value: t('climate.value.' + d.value).toLowerCase() })), '', d.total.specificShare === null ? '' : lit(t('climate.report.specific', { share: num(d.total.specificShare) })), '');
+      out.push(S('data'), '', lit(t('climate.report.data', { value: D.inline(t('climate.value.' + d.value)) })), '', d.total.specificShare === null ? '' : lit(t('climate.report.specific', { share: num(d.total.specificShare) })), '');
       if (d.epds.length) out.push(table([t('impact.epd.number'), t('climate.epd.value'), t('climate.epd.indicator'), t('climate.epd.waste.short'), t('climate.col.poster')], d.epds.map((u) => [declaration.epdName(u.epd.number), `${num(u.epd.perUnit, 4)} kg CO₂e/${t('impact.unit.' + u.epd.unitId)}`, u.epd.indicator, t(u.epd.waste ? 'common.yes' : 'common.no'), i18n.formatNumber(u.rows)])), '');
       const shared = d.epds.filter((u) => u.whole);
       if (shared.length) out.push(lit(t('climate.report.whole')), '', table([t('impact.epd.number'), t('climate.col.element'), t('climate.col.poster'), 'A1–A3 (kg CO₂e)'], shared.map((u) => [declaration.epdName(u.epd.number), i18n.formatNumber(u.whole.elements), i18n.formatNumber(u.whole.rows), num(u.whole.a1a3)]), 1), '');

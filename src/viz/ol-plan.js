@@ -38,13 +38,13 @@
      * @param {{crs: number, rows: any[], slag: string, layers: any[], symbols: Map<string, any>, hidden: Set<string>,
      *   entryOf?: (row: any) => any, basemap?: any, tileFactory?: Function, labels?: boolean, codes?: boolean, labelText?: (row: any) => string,
      *   onPick?: (rows: any[], opts: {toggle?: boolean}) => void, onBox?: (rows: any[], add: boolean) => void, boxMode?: () => boolean,
-     *   onMoved?: () => void, onFit?: () => void, hiddenCats?: Iterable<string>, basemapTone?: boolean, room?: number,
+     *   onMoved?: () => void, onFit?: () => void, hiddenCats?: Iterable<string>, basemapTone?: boolean, room?: number, home?: number[]|null,
      *   onPickBoundary?: (b: {type: string, coords: number[][]}) => boolean|void, building?: {ring: number[][], failed: boolean}|null,
      *   buildings?: Array<{ring: number[][], failed: boolean}>}} o `buildings` (or one `building`) the buildings checked against the
      *   plan (data/plan-check: their footprints in degrees), drawn as outlines above the plan, in the error colour when a check
      *   failed (P4); `onPickBoundary` a click on a boundary line (its type
      *   and its chain; false lets the click choose the area instead); `basemapTone` the
-     *   background map toned down in grey (F512 a); `room` the first view's surroundings, times the plan's size (F514 a); `hiddenCats` a comprehensive plan's categories hidden
+     *   background map toned down in grey (F512 a); `home` where an empty plan's map begins; `room` the first view's surroundings, times the plan's size (F514 a); `hiddenCats` a comprehensive plan's categories hidden
      *   (the legend's eyes); `onPick` gets `tap` for a click and `toggle` for Shift, Ctrl or a long press `onFit` is what the fit button and the view bar do (the plan view's fit, with
      *   the other datasets over the plan)
      */
@@ -679,7 +679,7 @@
       let first = null;
       const firstFit = () => { fit(null, o.room); const c = view.getCenter(); first = c ? [c[0], c[1], view.getResolution()] : null; };
       const settle = () => { const c = view.getCenter(); if (first && c && c[0] === first[0] && c[1] === first[1] && view.getResolution() === first[2]) firstFit(); };
-      if (!extentOf(false)) { view.setCenter(toMap([15, 62])); view.setResolution(2000); ownView(); } else if (map.getSize() && map.getSize()[0]) firstFit(); else map.once('change:size', firstFit);
+      if (!extentOf(false)) { view.setCenter(toMap(o.home || [15, 62])); view.setResolution(o.home ? 1200 : 2000); ownView(); } else if (map.getSize() && map.getSize()[0]) firstFit(); else map.once('change:size', firstFit);
       map.on('change:size', settle);
       ready.then(() => { refreshLabels(); setTimeout(() => map.un('change:size', settle), 1000); });
       const handle = {

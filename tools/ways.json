@@ -17,14 +17,6 @@
         "module:ifcx-edit",
         "module:api/families/opencde-ifcx"
       ]
-    },
-    {
-      "task": "P-2878",
-      "reason": "text read in pictures and scanned pages",
-      "most": 1,
-      "functions": [
-        "module:ocr"
-      ]
     }
   ],
   "by_hand": [

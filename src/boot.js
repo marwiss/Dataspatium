@@ -635,7 +635,7 @@
     // with ifc-model-ops's catalogue they take their tools and limits from.
     { name: 'model-new', needs: ['model'], scripts: [
       'src/ai/model-ops.js',
-      'src/ai/many-steps.js', 'src/data/type-pieces.js', 'src/data/object-origin.js', 'src/data/type-solids.js', 'src/data/draft-moves.js', 'src/data/port-uses.js', 'src/data/run-net.js', 'src/data/cable-joint.js',
+      'src/data/run-steps.js', 'src/ai/many-steps.js', 'src/data/type-pieces.js', 'src/data/object-origin.js', 'src/data/type-solids.js', 'src/data/draft-moves.js', 'src/data/port-uses.js', 'src/data/run-net.js', 'src/data/cable-joint.js',
       'src/ai/ref-paths.js',
       'src/ai/write-forms.js',
       'src/ai/write-repairs.js', 'src/ai/write-planning.js', 'src/ai/write-many.js', 'src/ai/write-parts.js', 'src/ai/write-turns.js', 'src/ai/write-runs.js', 'src/ai/write-lines.js', 'src/ai/write-analysis.js',
@@ -930,7 +930,10 @@
       'src/data/xplan-names.js',
       'src/data/xplan-words.js',
       'src/data/xplan-edit.js',
+      'src/data/xplan-shapes.js',
+      'src/data/xplan-whole.js',
       'src/data/xplan-check.js',
+      'src/data/xplan-new.js',
       'src/ui/bearbeta/xplan-form.js',
       'src/io/exporters/xplan.js',
     ] },
@@ -1170,6 +1173,7 @@
       'src/data/drawing-shapes.js',
       'src/data/drawings-apart.js',
       'src/data/drawing-low-walls.js',
+      'src/data/drawing-stairs.js',
       'src/data/drawing-parts.js',
       'src/data/pdf-lines.js',
       'src/data/scan-lines.js',
@@ -1488,7 +1492,7 @@
       'src/analysis/buried-pipes.js',
       'src/ui/kinds/profile-view.js', 'src/ui/kinds/buried-card.js',
       'src/docgen/model-quality.js',
-      'src/data/loin-ids.js', 'src/ui/kinds/loin-card.js',
+      'src/data/loin-ids.js', 'src/data/loin-approvals.js', 'src/ui/kinds/loin-approve.js', 'src/ui/kinds/loin-card.js',
       'src/ui/kinds/quality-cards.js',
       'src/ui/kinds/requirement-sheet-card.js', 'src/ui/kinds/handover-cards.js',
       'src/data/ifc-needed.js',
@@ -1872,7 +1876,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.3.0-20261226-0157';
+  const BUILD = 'dataspatium-0.4.0-20261226-0201';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

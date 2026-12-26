@@ -345,6 +345,7 @@
       assert.ok(status.hidden, 'the status line goes when the run ends');
       assert.ok(/två våningar/.test(panel.el.querySelector('[data-ai-answer]').textContent), 'the answer');
       assert.ok(!panel.el.querySelector('[data-ai-ask]').hasAttribute('loading'));
+      const e = (await D.require('data/ai-log').list()).entries.find((x) => x.command === 'ask_model'); assert.ok(e && e.own && e.by.way === 'panel' && e.state === 'done' && !e.writes && e.dataset.id === ds.id, 'the question is in the log (P-2885)');
     } finally { panel.destroy(); panel.el.remove(); }
     return 'ok';
   }, 30000);

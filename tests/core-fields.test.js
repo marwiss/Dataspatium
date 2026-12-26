@@ -253,10 +253,14 @@
       ['the model has no currency for the amounts: give it with create_cost_schedule\'s currency or set_units, such as SEK', 'core.err.cost.currency', {}],
       ['the model holds numbers in the unit it has (length METRE): convert true recalculates them', 'core.err.units.convert', { units: 'length METRE' }],
       ["the analysis model is turned from the building, and IFC2X3 cannot hold a support along the building's axes there: hold x and y alike, or upgrade the model", 'core.err.support.turned', {}],
+      ["the model's unit of length cannot be read, so nothing is written in it (the project names 2 units of length): name the unit its numbers are in with set_units first, with length and convert false", 'core.err.unit.length', {}],
+      ["the model's AREAUNIT cannot be read, so its measures cannot be told: x", 'core.err.unit.unread', { unit: 'AREAUNIT' }],
       ['an IfcOpeningElement cannot be made alone: it is a hole in one element (IfcRelVoidsElement); create_opening makes it', 'core.err.class.alone', { cls: 'IfcOpeningElement' }],
     ]) assert.equal(words.wordsOf(text), t(key, values), key);
     for (const [text, key, values] of [
       ["task 'Stomme' starts 2027-03-01 breaks its sequence FINISH_START after 'Grund', whose finish is 2027-03-10", 'core.note.task.sequence', { task: 'Stomme', before: 'Grund' }],
+      ['the unit of length could not be read (#5 is an IfcContextDependentUnit, which has no size in metres): mm is named in its place, and every number stays', 'core.note.units.mended', { unit: 'mm' }],
+      ['the file names no unit of length, so its numbers are taken for metres', 'core.note.units.metres', {}],
       ['units converted (length MILLIMETRE): 812 values recalculated in 300 instances', 'core.note.units.done', { units: 'length MILLIMETRE', n: '812', m: '300' }],
     ]) assert.equal(words.noteOf(text), t(key, values), key);
   });

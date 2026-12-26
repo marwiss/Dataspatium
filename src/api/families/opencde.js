@@ -287,6 +287,28 @@
       if (failed) throw failed;
       return connector;
     }
+    /**
+     * A server on this computer that has been set up again knows nothing of the client the app has kept, and its sign-in page would only
+     * say so to the person (P-2835). It is asked at its token address with a code that is none: `invalid_client` (RFC 6749 5.2) is the
+     * answer of a server that does not know the client, and the app registers anew; any other answer leaves the source as it is. A
+     * client with a secret was handed out by somebody, and is never replaced. @param {any} connector
+     * @returns {Promise<boolean>} whether the app was registered anew
+     */
+    async function knownAgain(connector) {
+      const auth = connector.auth || {}; const creds = secrets.get(connector.id) || {};
+      const host = (() => { try { return new URL(connector.baseUrl).hostname; } catch (_e) { return ''; } })();
+      if (!answers.isLoopback(host) || !auth.clientId || creds.clientSecret) return false;
+      const back = redirectUri() || answers.MANUAL_REDIRECT;
+      answers.safe(auth.tokenUrl);
+      const body = new URLSearchParams({ grant_type: 'authorization_code', code: 'none', code_verifier: verifier(), redirect_uri: back, client_id: auth.clientId });
+      const res = await send(connector, { url: auth.tokenUrl, method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: body.toString(), retries: 0, rateKey: connector.id }, { kind: 'token' });
+      if (res.ok || describeOAuthError(res.text).code !== 'invalid_client') return false;
+      const reg = await register(connector.baseUrl, { redirectUri: back, bcfVersion: connector.family && connector.family.bcfVersion });
+      auth.clientId = reg.clientId;
+      if (reg.clientSecret) secrets.set(connector.id, { clientSecret: reg.clientSecret }); else await secrets.forget(connector.id);
+      if (connector.id) await connectors.save(connector);
+      return true;
+    }
     const CALLBACK_CHANNEL = 'dataspatium-oauth';
     const CALLBACK_KEY = 'dataspatium.oauth.callback';
     const POPUP_NAME = 'dataspatium-opencde-login';
@@ -459,6 +481,7 @@
       const auth = connector.auth || {};
       if (!auth.authUrl || !auth.tokenUrl) throw new Error(t('opencde.err.no.oauth'));
       await answers.allowSignIn(connector);
+      await knownAgain(connector);
       const redirect = options.redirectUri || redirectUri();
       if (!redirect) throw new Error(t('opencde.err.file'));
       const v = verifier(); const state = randomState();
@@ -475,6 +498,7 @@
     async function manualStart(connector, redirect) {
       await ensureAuthUrls(connector);
       await answers.allowSignIn(connector);
+      await knownAgain(connector);
       const auth = connector.auth || {};
       const v = verifier(); const state = randomState();
       const url = new URL(auth.authUrl);

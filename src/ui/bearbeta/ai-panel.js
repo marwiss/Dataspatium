@@ -284,6 +284,16 @@
         }
         const cdeKnown = knowCde();
         /** @param {{back?: boolean}} [how] back: the change set goes back with the question as its comment (P-419) */
+        /** A line of its own in the log of what an AI does (data/ai-log): what was asked, or the steps approved. @param {string} name @param {string} title @param {any} args @param {boolean} writes @param {any} p the provider */
+        async function logOwn(name, title, args, writes, p) {
+          await D.ensure(['flows']); const aiLog = D.require('data/ai-log'); const aiChanges = D.require('data/ai-changes'); const ds = await datasets.get(options.datasetId).catch(() => null);
+          const was = writes ? await aiChanges.before(options.datasetId).catch(() => null) : null; let open = true;
+          const entry = aiLog.begin({ name, title, args, by: { way: 'panel', name: [p.name, p.model].filter(Boolean).join(' ') }, writes, mode: 'rita', dataset: ds }); if (writes) entry.approved = true;
+          return { async end(/** @type {any} */ how) {
+            if (!open) return; open = false; aiLog.end(entry, how);
+            if (was && how.state === 'done') { const found = await aiChanges.after(was).catch((/** @type {any} */ err) => { D.log('ai-panel', 'the log', err); return null; }); if (found) aiLog.change(entry, { changed: found.changed, undo: found.undo, focus: found.marks ? Object.keys(found.marks.kinds).slice(0, 200).map(Number) : null }); }
+          } };
+        }
         async function askNow(how = {}) {
           const p = provider();
           const brief = s.question.trim();
@@ -297,6 +307,7 @@
             if (s.projectPolicy === 'local') { s.error = t('ai.err.policy.project', { project: s.material.cde.projectName || s.material.cde.projectId, host: providers.hostOf(p.baseUrl) }); render(); return; }
           }
           s.busy = true; s.error = ''; s.answer = ''; s.steps = []; s.elements = []; s.usage = null; s.none = false; s.lastQuestion = s.question;
+          const logged = await logOwn('ask_model', t('ailog.panel.ask'), { question }, false, p);
           run.start(); render();
           abort = new AbortController();
           try {
@@ -306,6 +317,7 @@
             if (s.injection && s.injection.count) log(t('ai.injection.log', { n: i18n.formatNumber(s.injection.count) }), 'warn');
             render();
             const out = await agent.ask({ provider: p, datasetId: options.datasetId, question, history: s.history, injection: s.injection ? Number(s.injection.count) || 0 : 0, changeset: changing() ? s.changeset : null, build: building(), check: checking(), findings: checking() ? s.findings : undefined, ids: building() ? await requirements() : null, images: withPictures() ? s.attachments.map((a, i) => ({ mediaType: a.mediaType, data: a.data, caption: captionOf(a, i + 1), name: a.name, where: a.where, when: a.when })) : undefined, ask: building() ? run.ask(askPerson) : undefined, confirm: confirmTaking, script: run.ask(D.require('ui/bearbeta/script-approval').approve), server: await server.forRun({ changing: changing() && !checking(), provider: p, signal: abort.signal }), signal: abort.signal, onEvent: (ev) => { run.event(ev); if (ev.type === 'tool') { s.steps.push(ev.step); renderSteps(); } } });
+            logged.end({ state: out.stopped === 'cancelled' ? 'stopped' : 'done' });
             s.answer = out.answer; s.left = out.leftOut; s.steps = out.steps; s.elements = out.elements; s.usage = out.usage;
             // A change or a build that ended without a step says so, with the AI's words (B-83).
             s.none = (s.mode === 'change' || s.mode === 'build') && !s.changeset.ops.length && out.stopped !== 'cancelled';
@@ -319,7 +331,7 @@
               if (checking()) log(t('ai.check.log', { n: i18n.formatNumber(s.findings.findings.length) }), 'ok');
             } else log(t('ai.log.answered', { tools: String(out.steps.length), input: i18n.formatNumber(out.usage.input), output: i18n.formatNumber(out.usage.output) }), out.stopped === 'answered' ? 'ok' : 'warn');
             await idb.setSetting(LAST_SETTING, p.id);
-          } catch (err) { fail(err); }
+          } catch (err) { logged.end({ state: 'error', error: String((err && err.message) || err) }); fail(err); }
           await knowCde();
           run.stop();
           abort = null; s.busy = false; s.question = ''; render();
@@ -960,7 +972,7 @@
           if (asked && !(await overlays.dialog.confirm(asked, { okLabel: t('ai.change.confirm.ok'), danger: true }))) return;
           // What IfcOpenShell could not read of the file goes with the approval (T-06): the person says yes to that, knowing it.
           if (readLoss.any(report.losses) && !(await overlays.dialog.confirm(`${t('readloss.confirm')}\n\n${readLoss.lines(report.losses).join('\n')}`, { okLabel: t('readloss.ok'), danger: true }))) return;
-          s.approving = true; held = false; s.error = ''; render();
+          s.approving = true; held = false; s.error = ''; render(); let logged = /** @type {any} */ (null);
           try {
             // The AI and what it was asked only when some of the steps are its own: a later proposal of the model reads them here (P-647).
             const p = stepWriter.hasAi(s.changeset) ? provider() : null;
@@ -972,7 +984,10 @@
             s.preview = null; held = true; fileSize = -1;
             if (options.preview) await options.preview({ colors, keep: true });
             const apply = () => recipes.apply(options.datasetId, 'ifc_changeset', { changes: JSON.stringify(writeTools.toModel(s.changeset)), provenance: JSON.stringify(provenance), changeset_id: s.changeset.id }, { description: said, undoLabel: said });
+            // The AI's steps that the person approves are in the log of what an AI does (P-2885); steps drawn by hand are not.
+            if (p) logged = await logOwn('change_model', said, { steps: ops.length }, true, p);
             const result = await (keeper ? keeper.approve(apply) : apply());
+            if (logged) await logged.end({ state: 'done' });
             const express = result && result.report && result.report.express;
             const part = express && express.partial;
             if (express) log(express.ran ? t('ai.change.express.ok') : part ? t('ai.change.express.part', { checked: i18n.formatNumber(part.checked), n: i18n.formatNumber(part.instances) }) : t('ai.change.express.skipped', { note: String(express.note || '') }), express.ran || part ? 'ok' : 'warn');
@@ -983,7 +998,7 @@
             log(msg, 'ok'); overlays.toast.show(msg, { kind: 'ok', timeout: 8000, reminder: true });
             for (const line of readLoss.lines(report.losses)) log(line, 'warn');
             if (options.onApproved) options.onApproved(result, report);
-          } catch (err) { failChange(err); if (held && options.preview) { held = false; await Promise.resolve(options.preview(null)).catch(() => {}); } }
+          } catch (err) { if (logged) await logged.end({ state: 'error', error: String((err && err.message) || err) }); failChange(err); if (held && options.preview) { held = false; await Promise.resolve(options.preview(null)).catch(() => {}); } }
           held = false;
           s.approving = false; render();
         }

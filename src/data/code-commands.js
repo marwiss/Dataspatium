@@ -93,11 +93,11 @@
         if (cmd) args = fitted(told ? told.ok && told.result.parameters : cmd.parameters, args);
         const approve = options.unattended || !asker || !asker.approve ? undefined : async (c, a) => {
           if (refused || signal.aborted) return false;
-          const yes = (await /** @type {any} */ (asker).approve(c, a, { source: 'code', language: LANGUAGES[String(options.language)] })) === true;
+          const yes = (await /** @type {any} */ (asker).approve(c, a, { source: 'code', language: LANGUAGES[String(options.language)], signal })) === true;
           if (!yes) refused = true;
           return yes && !signal.aborted;
         };
-        const out = await around(() => commands.run(name, args, { approve, signal, unattended: !!options.unattended, ai: !!options.ai }), !!(cmd && cmd.writes));
+        const out = await around(() => commands.run(name, args, Object.assign({ approve, signal, unattended: !!options.unattended, ai: !!options.ai }, options.ai ? {} : { by: { way: 'code', name: LANGUAGES[String(options.language)] } })), !!(cmd && cmd.writes));
         if (asker && asker.log) asker.log(out.ok ? D.t('code.command.done', { name, language: LANGUAGES[String(options.language)] }) : D.t('code.command.failed', { name, language: LANGUAGES[String(options.language)], error: String(out.error || '') }), out.ok ? 'info' : 'warn');
         return out;
       }

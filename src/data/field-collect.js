@@ -200,7 +200,7 @@
         const names = new Set(KNOWN_TYPES.flatMap((type) => [type, D.t('type.' + type).toLowerCase()]));
         for (const line of String(text || '').split('\n').map((x) => x.trim()).filter(Boolean)) {
           const at = line.lastIndexOf(':');
-          if (at > 0 && !names.has(line.slice(at + 1).trim().toLowerCase())) throw new Error(D.t('field.err.type', { line, types: KNOWN_TYPES.map((type) => D.t('type.' + type).toLowerCase()).join(', ') }));
+          if (at > 0 && !names.has(line.slice(at + 1).trim().toLowerCase())) throw new Error(D.t('field.err.type', { line, types: KNOWN_TYPES.map((type) => D.inline(D.t('type.' + type))).join(', ') }));
         }
       }
       /**

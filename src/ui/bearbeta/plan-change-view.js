@@ -105,7 +105,7 @@
       const d = r.diff; const byId = new Map(o.rows.map((x) => [str(x.objektid), x]));
       const go = (row, words) => { const here = byId.get(str(row.objektid)); return here ? basic.button({ label: words, size: 'sm', variant: 'ghost', title: t('planchange.go.hint'), 'data-plan-change-area': str(row.objektid), onClick: () => o.pick([here]) }) : h('span', { class: 'dm-small', text: words }); };
       const section = (how) => (x) => h('span', { class: 'dm-small', text: t('planchange.section.' + how, { name: str(x.rubrik) || str(x.avsnitt) }) });
-      const SORTS = /** @type {Array<[string, HTMLElement[]]>} */ ([['changed', d.changed.map((c) => go(c.row, t('planchange.changed.line', { name: changes.nameOf(c.row), what: c.fields.map((k) => t(LABELS[k]).toLowerCase()).join(', ') })))],
+      const SORTS = /** @type {Array<[string, HTMLElement[]]>} */ ([['changed', d.changed.map((c) => go(c.row, t('planchange.changed.line', { name: changes.nameOf(c.row), what: c.fields.map((k) => D.inline(t(LABELS[k]))).join(', ') })))],
         ['added', d.added.map((x) => go(x, changes.nameOf(x)))], ['removed', d.removed.map((x) => h('span', { class: 'dm-small', text: changes.nameOf(x) }))],
         ['sections', d.sections.changed.map(section('changed')).concat(d.sections.added.map(section('added')), d.sections.removed.map(section('removed')))]]);
       const some = SORTS.filter(([, lines]) => lines.length); const marks = changes.markSteps(change, r.now.rows, r.base.rows, d);

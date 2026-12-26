@@ -59,6 +59,26 @@
     const own = p.create(null); for (const [x, y] of [[200, 200], [240, 200], [240, 160]]) own.click(x, y); assert.equal(own.result()[1][0], -0.02, 'and a profile along a line to the left, as before');
   }, 60000);
 
+  test('type-solids: corners are rounded by a radius, and an outline on an end is cut through the body (P-2642)', async (assert) => {
+    await ready(['ai', 'bearbeta']); const { t } = D.require('ui/base'); const s = D.require('data/type-solids'); const arcs = D.require('data/arc-outline'); const near = (/** @type {number} */ a, /** @type {number} */ b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} is not ${b}`);
+    const area = (/** @type {number[][]} */ ring) => Math.abs(ring.reduce((sum, p, i) => { const q = ring[(i + 1) % ring.length]; return sum + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
+    // Four corners of a circle's quarter: what goes is (4 - pi) r2, both ways round; a corner that goes in is filled, five out and one in.
+    for (const ring of [SQUARE, SQUARE.slice().reverse()]) { const r = /** @type {number[][]} */ (s.rounded(ring, 0.1)); assert.deepEqual([r.length, r.filter(arcs.isArc).length], [8, 4]); near(area(arcs.chords(r)), 0.48 - (4 - Math.PI) * 0.01, 2e-4); for (const p of r.filter(arcs.isArc)) near(Math.min(...SQUARE.map((c) => Math.hypot(c[0] - p[2], c[1] - p[3]))), 0.1 * (Math.SQRT2 - 1)); }
+    const el = [[0, 0], [1, 0], [1, 0.4], [0.4, 0.4], [0.4, 1], [0, 1]]; near(area(arcs.chords(/** @type {number[][]} */ (s.rounded(el, 0.05)))), 0.64 - 4 * (1 - Math.PI / 4) * 0.0025, 2e-4);
+    assert.deepEqual([s.rounded(SQUARE, 0.2), s.rounded(SQUARE, 0.3), s.rounded([[1, 0, 0, 1], [-1, 0, 0, -1]], 0.1)], [null, null, null], 'no room, and no corner'); assert.equal(/** @type {number[][]} */ (s.rounded([[0, 0], [1, 0], [1, 1, 0.5, 1.5], [0, 1]], 0.1)).filter(arcs.isArc).length, 3, 'a side that is an arc stays');
+    // Cut: from the end as it is seen, from the beginning mirrored, and nothing outside or over another hole.
+    const b = seat({}); const [end, start] = s.faces(b, 0); const ring = [[0.1, -0.05], [0.2, -0.05], [0.2, 0.05]]; assert.deepEqual(s.cutThrough(b, end, ring), [[[0.7, 0.15], [0.8, 0.15], [0.8, 0.25]]]); assert.deepEqual(s.cutThrough(b, start, ring), [[[0.5, 0.15], [0.4, 0.15], [0.4, 0.25]]]);
+    const holed = Object.assign({}, b, { holes: s.cutThrough(b, end, ring) }); assert.equal(s.cutThrough(holed, end, ring), null); assert.equal(s.cutThrough(b, end, ring.map((p) => [p[0] + 0.5, p[1]])), null); assert.equal(/** @type {any[]} */ (s.cutThrough(holed, end, ring.map((p) => [p[0] - 0.4, p[1]]))).length, 2); assert.deepEqual([s.cuts(end), s.cuts(start), s.cuts(s.faces(b, 0)[2]), s.cuts(s.PLANES[0])], [true, true, false, false]);
+    let answer = /** @type {any} */ ({ outline: ring, holes: [] }); const f = D.require('ui/bearbeta/type-solids').create(facts([seat({})], {}), { changed: () => {}, outline: async () => answer }); document.body.append(f.node); const q = (/** @type {string} */ sel) => /** @type {any} */ (f.node.querySelector(sel));
+    try {
+      const write = (/** @type {string} */ v) => { const el2 = q('[data-solids-round="0"]'); el2.value = v; el2.dispatchEvent(new Event('change')); };
+      write('100'); assert.equal(f.wrong(), ''); assert.equal(f.result()[0].outline.length, 8); write('50'); assert.deepEqual(f.result()[0].outline, s.rounded(SQUARE, 0.05), 'from the straight corners, not from the rounded'); write('300'); assert.equal(f.wrong(), t('solids.err.round')); write(''); assert.deepEqual(f.result()[0].outline || SQUARE, SQUARE); assert.equal(q('[data-solids-error]').textContent, f.wrong() === t('solids.err.same') ? '' : f.wrong());
+      f.choose('0:side1'); assert.ok(q('[data-solids-cut]').disabled); f.choose('0:end'); assert.ok(!q('[data-solids-cut]').disabled); await f.cut(); assert.deepEqual(f.result()[0].holes, [[[0.7, 0.15], [0.8, 0.15], [0.8, 0.25]]]); await f.cut(); assert.equal(q('[data-solids-error]').textContent, t('solids.err.cut')); assert.equal(f.state.bodies.length, 1); answer = null; await f.cut();
+      assert.ok(q('[data-solids-cut]').getAttribute('data-tip') || q('[data-solids-cut]').title || q('[data-solids-cut] [data-tip]'));
+      write('50'); const w = D.require('ai/write-tools'); assert.ok(w.call(w.create('rundad'), 'set_type_solids', { type: 7, solids: f.result() }).ok, 'the step takes it');
+    } finally { f.node.remove(); }
+  }, 60000);
+
   test('type-solids: the step, what is refused at once, and the core\'s words', async (assert) => {
     await ready(['ai']); const w = D.require('ai/write-tools'); const { t } = D.require('ui/base'); const cs = w.create('solids'); const call = (/** @type {any} */ args) => w.call(cs, 'set_type_solids', args); const last = () => cs.ops[cs.ops.length - 1];
     const solids = [{ keep: 0, depth: null }, { outline: SQUARE.concat([SQUARE[0]]), holes: null, point: [0, 0, 1], x_axis: null, z_axis: [0, -1, 0], depth: 0.2 }]; const made = call({ type: 7, solids }); assert.ok(made.ok, JSON.stringify(made));
@@ -109,6 +129,9 @@
       // A back on the face that looks away from the front, and the seat made thicker.
       const back = s.faces(got.solids[0], 0).find((/** @type {any} */ f) => f.z_axis[1] === 1); const bodies = [Object.assign(got.solids[0], { depth: 0.05, deep: true }), s.drawnOn(back, [[-0.6, 0], [0.6, 0], [0.6, 0.5], [-0.6, 0.5]], [], 0.02)];
       await change('again', [['set_type_solids', { type, solids: s.written(bodies) }]]); const after = await io.typeSolidsOf(id, type, []); assert.deepEqual(after.solids.map(s.sizeOf), [[1.2, 0.4, 0.05], [1.2, 0.5, 0.02]]); assert.deepEqual(after.solids[1].z_axis, [0, 1, 0]); assert.ok(Math.abs(after.solids[1].point[1] - 0.4) < 1e-6);
+      // The seat's corners rounded and a hole cut through it (P-2642), as the core reads them back.
+      const seatNow = after.solids[0]; const ring = [[0.2, -0.05], [0.3, -0.05], [0.3, 0.05], [0.2, 0.05]]; Object.assign(seatNow, { holes: s.cutThrough(seatNow, s.faces(seatNow, 0)[0], ring), outline: s.rounded(seatNow.outline, 0.05), drawn: true });
+      await change('round', [['set_type_solids', { type, solids: s.written(after.solids) }]]); const round = (await io.typeSolidsOf(id, type, [])).solids[0]; assert.deepEqual([round.outline.length, round.outline.filter((/** @type {number[]} */ p) => p.length === 4).length, round.holes.length, s.sizeOf(round)], [8, 4, 2, [1.2, 0.4, 0.05]]);
       const no = await io.typeSolidsOf(id, type, [{ tool: 'nonsense' }]); assert.ok(no.refused && no.step, 'a step before it that cannot be carried out is said');
     } finally { await D.require('data/datasets').remove(id).catch(() => {}); }
   }, 600000);
