@@ -60,25 +60,15 @@
       '    for ident, count, parts in head["elements"]:',
       '        size = sum(p[0] for p in parts); out[names.get(ident)] = round(D._mesh_volume(verts[v:v + count], index[i:i + size].reshape(-1, 3).astype(np.int64)), 3); v += count; i += size',
       '    return out',
-      'def rounds(path, times):',
-      '    held = D._csg_copy(D._ifc_open(path)); e = held.by_type("IfcColumn")[0]; out = []',
-      '    for k in range(times):',
-      '        s = ifcopenshell.geom.settings(); s.set("use-world-coords", True)',
-      '        try:',
-      '            out.append(round(D._mesh_volume(*D._kernel_mesh(ifcopenshell.geom.create_shape(s, e).geometry, set())), 3))',
-      '        except Exception as x:',
-      '            out.append(str(x)[:60])',
-      '    return out',
-      'print("ROUNDS", json.dumps(rounds("/data/step/csg-a.ifc", 12)))',
-      'print("CSG", json.dumps({"drawn": drawn("/data/step/csg-a.ifc"), "version": ifcopenshell.version, "file": measured("/data/step/csg-a.ifc"), "written": measured("/data/step/csg-b.ifc")}))',
+      'print("CSG", json.dumps({"drawn": drawn("/data/step/csg-a.ifc"), "again": drawn("/data/step/csg-a.ifc"), "version": ifcopenshell.version, "file": measured("/data/step/csg-a.ifc"), "written": measured("/data/step/csg-b.ifc")}))',
     ].join('\n'));
     const said = run.entries.map((/** @type {any} */ e) => String(e.text || '')).join(''); const got = /CSG (\{.*\})/.exec(said);
     assert.ok(got, said.slice(-900));
-    console.log('DATASPATIUM-LOG: CSG rounds: ' + (/ROUNDS (\[.*?\])/.exec(said) || [])[1]);
     console.log('DATASPATIUM-LOG: CSG in Python: ' + /** @type {RegExpExecArray} */ (got)[1]);
     const facts = JSON.parse(/** @type {RegExpExecArray} */ (got)[1]); const exact = TOOLS.map((x) => [x[0], x[4]]).concat([['alone', Math.PI * 0.25 * 7]]);
     for (const [name, want] of /** @type {Array<[string, number]>} */ (exact)) assert.ok(Math.abs(facts.file.table[name] - want) < 0.02, `${name}: ${facts.file.table[name]}, not ${want}`);
-    for (const [name, want] of exact) assert.ok(Math.abs(facts.drawn[name] - want) < 0.02, `drawn ${name}: ${facts.drawn[name]}, not ${want}`);
+    // Safari once drew the first cylinder as the two bodies together, 61.569, in a session where the later readings were right (P-3004): the second drawing tells whether it stays.
+    for (const [name, want] of exact) assert.ok(Math.abs(facts.drawn[name] - want) < 0.02, `drawn ${name}: ${facts.drawn[name]}, and drawn once more ${facts.again[name]}, not ${want}`);
     // Räkna mängder: the core's compute_quantities writes the same volumes, gross and net (P-1994).
     for (const [name, want] of exact) { const said = Object.values(facts.file.qto[name] || {}); assert.ok(said.length > 0 && said.every((v) => Math.abs(v - want) < 0.02), `${name}: ${JSON.stringify(facts.file.qto[name])}, not ${want}; ${facts.file.said}`); }
     assert.equal(facts.file.kept, true, 'the model is not changed');
