@@ -94,7 +94,7 @@
       panel.destroy(); panel.el.remove(); panel = D.require('ui/bearbeta/model-compare').create({ shell: { log: () => {} } }, now, { preview: () => {} }); document.body.appendChild(panel.el);
       await waitFor(() => panel.state.choices.length, 3000, 'the choices'); panel.state.choice = was.id; await panel.run();
       // How far the measuring has come is told, and Avbryt ends the comparison with the panel as it was before.
-      const told = []; await modelDiff.diff(other.id, { datasetId: was.id }, { onProgress: (p) => { if (p.phase === 'measures') told.push([p.done, p.total]); } });
+      const told = []; await modelDiff.diff(other.id, { datasetId: was.id }, { core: false, onProgress: (p) => { if (p.phase === 'measures') told.push([p.done, p.total]); } });
       assert.ok(told.length && told[told.length - 1][0] === told[told.length - 1][1] && told.every((x) => x[0] <= x[1]), JSON.stringify(told));
       const going = panel.run(); const stop = /** @type {any} */ (panel.el.querySelector('[data-compare-stop] button')); assert.ok(stop, 'a button to stop it'); stop.click(); await going;
       assert.deepEqual([panel.state.busy, panel.state.result, panel.state.error, !!panel.el.querySelector('[data-compare-stop]')], [false, null, '', false]);

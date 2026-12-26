@@ -135,7 +135,9 @@
       if (options.core && theirs.some((x) => classes.has(x.typ))) found = await options.core();
       const by = found ? 'core' : 'app';
       if (!found) found = await diffPairs.pair(mine, theirs, options.measure || null, !!got.remade);
-      for (const x of found.pairs) {
+      // In the table's order, whoever paired them.
+      const order = new Map(mine.map((x, i) => [x.guid, i])); const rank = (x) => { const n = order.get(x.here); return n === undefined ? Infinity : n; };
+      for (const x of found.pairs.slice().sort((x, y) => rank(x) - rank(y) || 0)) {
         const [e, o] = [a.get(x.here), b.get(x.there)];
         if (!e || !o || got.pairedHere.has(x.here) || got.pairedThere.has(x.there)) continue;
         got.pairs.push([x.here, e, x.there, o, x.why]); got.pairedHere.add(x.here); got.pairedThere.add(x.there); how.set(x.here, { sure: x.sure, why: x.why });
