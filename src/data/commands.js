@@ -19,8 +19,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/operation-search', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/commands-proposals', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check', 'data/commands-tables', 'data/commands-ground', 'data/commands-models', 'data/approval-words', 'data/commands-ready', 'data/ai-policy', 'data/python-ask', 'data/open-holes'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, operationSearch, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, proposalCommands, pictures, pictureCommands, flowCheck, tableCommands, groundCommands, modelCommands, approvalWords, readyCommands, aiPolicy, python, openHoles) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/operation-search', 'data/operation-help', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/commands-proposals', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check', 'data/commands-tables', 'data/commands-ground', 'data/commands-models', 'data/approval-words', 'data/commands-ready', 'data/ai-policy', 'data/python-ask', 'data/open-holes'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, operationSearch, operationHelp, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, proposalCommands, pictures, pictureCommands, flowCheck, tableCommands, groundCommands, modelCommands, approvalWords, readyCommands, aiPolicy, python, openHoles) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200; const MAX_PARTS = 500;
       const MAX_VERSIONS = 100;
@@ -489,6 +489,9 @@
         const seen = new Set(); const all = lists.flatMap((l) => l.operations).filter((x) => !seen.has(x.address) && !!seen.add(x.address));
         const rows = all.map((x) => { const own = about.get(x.address); return { name: x.address, title: x.title, about: own ? own.description : /^table\./.test(x.address) ? told('op.' + x.id + '.help') : '', args: own ? Object.keys((own.parameters && own.parameters.properties) || {}) : [], said: own ? told('ai.change.' + x.id) : x.group || '', of: x }; });
         const { hits, partly } = operationSearch.search(a.text, rows);
+        // What no operation is named for has its own, in the order they are used, with an example that is whole (P-3052).
+        const how = operationHelp.how(a.text); const own = how ? how.operations.map((x) => all.find((y) => y.address === x)).filter(Boolean) : [];
+        if (how && all.some((x) => x.address === how.operations[0])) return { operations: own.concat(partly ? [] : hits.map((x) => x.of).filter((x) => !own.includes(x)).slice(0, 10)), groups: first.groups, example: { command: 'change_model', about: t('commands.how.' + how.id), steps: how.steps } };
         return Object.assign({ operations: hits.map((x) => x.of), groups: first.groups }, partly ? { partly: true } : {});
       }
       define({
@@ -516,7 +519,7 @@
           const own = /^(check|analysis)\./.exec(String(a.operation));
           if (own) { const e = checkAnswer.find(String(a.operation), /** @type {any} */ (own[1])); const { needs, ...x } = checkAnswer.rowOf(e); return Object.assign(x, { help: [e.description, needs.length ? `Needs ${needs.join(', ')}.` : ''].filter(Boolean).join(' ') || null, parameters: e.parameters }); }
           if (places.of(String(a.operation))) { const [group, name] = String(a.operation).split('.'); return places.describe(group, name); }
-          const at = /^(table|model)\.(.+)$/.exec(String(a.operation)); const id = at ? at[2] : String(a.operation);
+          const at = /^(table|model)\.(.+)$/.exec(String(a.operation)); const [id, part = ''] = at && at[1] === 'model' ? at[2].split('.') : [at ? at[2] : String(a.operation)];
           if (!at || at[1] === 'table') {
             try {
               const op = operation(id); const help = t('op.' + op.id + '.help');
@@ -526,7 +529,12 @@
           const hit = await modelTool(id, ctx.ai);
           if (!hit) throw new Error(await noModelTool(id));
           const { arguments: _names, ...row } = modelRow(hit.tool, hit.writes);
-          return Object.assign(row, { help: hit.tool.description, parameters: hit.tool.parameters });
+          const schema = operationHelp.nowSchema(hit.tool.parameters); const told = operationHelp.told(hit.tool.name, hit.tool.description, operationHelp.namesIn(schema));
+          if (!part) return Object.assign(row, { help: told.common, parameters: schema });
+          const kind = told.parts.find((x) => x.key === part); if (!kind) throw new Error(told.parts.length ? t('commands.err.parts', { name: row.address, part, list: told.parts.map((x) => x.key).join(', ') }) : t('commands.err.operation', { name: String(a.operation) }));
+          // Of the arguments only those that are another kind's own are left out.
+          const others = operationHelp.others(hit.tool.name, part); const { parts: _parts, ...one } = row;
+          return Object.assign(one, { address: row.address + '.' + part, help: kind.text, parameters: Object.assign({}, schema, { properties: Object.fromEntries(Object.entries(schema.properties || {}).filter(([k]) => !others.includes(k))) }, schema.required ? { required: schema.required.filter((/** @type {string} */ k) => !others.includes(k)) } : {}) });
         },
       });
       define({
@@ -664,7 +672,9 @@
         const rows = (reads ? queries : made.concat(queries)).map((/** @type {any} */ x) => ({ name: 'model.' + x.name, title: '', about: x.description, args: Object.keys((x.parameters || {}).properties || {}) }));
         return operationSearch.near(id, rows);
       }
-      const modelRow = (x, writes) => Object.assign({ address: 'model.' + x.name, id: x.name, group: 'model', for: 'model', title: D.require('ai/model-ops').SUMMARIES[x.name] || firstSentence(x.description), writes }, writes ? {} : { arguments: Object.keys((x.parameters || {}).properties || {}) });
+      /** The kinds of building element a long operation is told by, each described by its own address (P-3026). @param {any} x */
+      const partsOf = (x) => { const { parts } = operationHelp.told(x.name, x.description, operationHelp.namesIn(x.parameters)); return parts.length ? { parts: parts.map((p) => `model.${x.name}.${p.key}`) } : {}; };
+      const modelRow = (x, writes) => Object.assign({ address: 'model.' + x.name, id: x.name, group: 'model', for: 'model', title: operationHelp.now(D.require('ai/model-ops').SUMMARIES[x.name] || firstSentence(x.description)), writes }, writes ? partsOf(x) : { arguments: Object.keys((x.parameters || {}).properties || {}) });
       /** The answer model_operations gave before list_operations and describe_operation took it over, for saved flows and programs. */
       async function modelOperations(name, ai = false) {
         const { ops: made, queries, catalogue } = await modelCatalogue(ai);

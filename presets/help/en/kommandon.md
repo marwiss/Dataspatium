@@ -804,7 +804,7 @@ Arguments:
 - `group` (text, may be left out): table (also null): everything apply_operation runs; check: the checks run_check runs; analysis: the analyses run_analysis runs; model: the modelling operations of ifc-model-ops and the model's read tools; plan, layer, drawing: those of plans, map layers and DXF drawings; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code).
 - `text` (text, may be left out): words to search for, all of them, in Swedish, English or German; the operations whose name has them come first; with group null in every group.
 
-Answer: `operations`, `groups`, `form`, `version`, `partly`.
+Answer: `operations`, `groups`, `form`, `version`, `partly`, `example`.
 
 Example:
 
@@ -830,7 +830,7 @@ Arguments:
 
 - `operation` (text): an address, such as table.rename_column, model.create_wall, layer.add_feature, check.health or analysis.trend; without a group, table's comes first.
 
-Answer: `address`, `id`, `group`, `for`, `title`, `help`, `parameters`, `writes`.
+Answer: `address`, `id`, `group`, `for`, `title`, `help`, `parameters`, `writes`, `parts`.
 
 Example:
 

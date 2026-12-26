@@ -55,7 +55,7 @@
         if (!told.ok) throw new Error(told.error);
         const o = told.result; const given = Object.entries((o.parameters && o.parameters.properties) || {});
         const must = (o.parameters && o.parameters.required) || [];
-        return [name, o.title || '', o.help && o.help !== o.title ? o.help : '', '- dataset', ...given.map(([k, v]) => `- ${k} (${[].concat(v.type || 'any').join('|')}${must.includes(k) ? '' : ', ' + D.t('code.help.may')})${v.description ? ': ' + v.description : ''}`)].filter(Boolean).join('\n');
+        return [name, o.title || '', o.help && o.help !== o.title ? o.help : '', '- dataset', ...given.map(([k, v]) => `- ${k} (${[].concat(v.type || 'any').join('|')}${must.includes(k) ? '' : ', ' + D.t('code.help.may')})${v.description ? ': ' + v.description : ''}`), o.parts ? D.t('code.help.parts', { list: o.parts.join(', ') }) : ''].filter(Boolean).join('\n');
       }
       if (!cmd) throw new Error(D.t('commands.err.unknown', { name }));
       const lang = D.require('ui/i18n').language() === 'sv' ? 'sv' : 'en';

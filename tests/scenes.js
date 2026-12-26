@@ -2299,8 +2299,8 @@
       // P-964, P-937, P-942: walls to fit again, a room to divide and the severities of the findings in the view (a graph's edges: the scene of the graph)
       { name: 'vaggtak-passa', take: ['wall-fits', "the line under the steps and the chosen roof"], at: [['tak', "draw(); assert.ok((host", "Object.assign(host.style, { width: '320px', padding: '16px' });"], ['raden', "press('[data-near-fix]'); assert"]] },
       { name: 'vaggtak-foljer', take: ['left-behind', 'the lines under the steps lay'], at: [['raderna', "press('roof'); press('roof');", "Object.assign(host.style, { width: '320px', padding: '16px' });"]] },
-      // P-1237: the tool's fields over the foot of the 3D view in a narrow window.
-      { name: 'vaggtak-verktyg-3d', async run() { await s.draw(await s.house()); await wait(1500); await shot('innan'); await s.menu('build', 'wall'); await wait(800); await shot('vagg'); } },
+      // P-1237: the tool's fields over the foot of the 3D view in a narrow window; covered: the picture where the check of what hides the view is tried too (P-3080).
+      { name: 'vaggtak-verktyg-3d', widths: [390], covered: 'vagg', async run() { await s.draw(await s.house()); await wait(1500); await shot('innan'); await s.menu('build', 'wall'); await wait(800); await shot('vagg'); } },
       // M9: the provisions for void: the list with one that no longer fits, the answers of a BCF file, and one proposed from a clash
       { name: 'halforslag-kortet', async run() {
         const make = D.require('tests/fixtures/void-house').make; const ds = await s.model(make({ answer: 'Godkänt', note: 'Under balken', duct: { wide: 0.4 } }).text, 'Kvarnen V-modell'); await s.mode('kontrollera', ds, 'void-provisions'); await shot('innan', { show: '[data-card="void-provisions"]' });
@@ -3071,7 +3071,7 @@
 
     // ---- what is measured in a picture ----
     return {
-      s, list: () => SCENES.map((x) => ({ name: x.name, widths: x.widths || [], file: x.take ? x.take[0] + '.test.js' : null })), SCENES, cut, run, ready, audit: () => D.require('tests/screen-audit').audit(),
+      s, list: () => SCENES.map((x) => ({ name: x.name, widths: x.widths || [], covered: x.covered || null, file: x.take ? x.take[0] + '.test.js' : null })), SCENES, cut, run, ready, audit: () => D.require('tests/screen-audit').audit(),
       page: () => state.picture && state.picture.page,
       state: () => ({ scene: state.scene, picture: state.picture && state.picture.label, page: !!(state.picture && state.picture.page), step: state.step, errors: state.errors, done: state.done }), next: () => go(),
     };
