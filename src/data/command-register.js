@@ -793,6 +793,20 @@
       "covers": ["internal:climate_choice"]
     },
     {
+      "name": "change_climate_life_cycle",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.6.0",
+      "writes": true,
+      "json": ["declarations", "materials", "lives", "building"],
+      "summary": {"sv": "Anger uppgifter för klimatberäkningen av en modells hela livscykel.", "en": "Sets the data for the climate calculation of a model's whole life."},
+      "description": "Sets what compute_climate_life_cycle needs beside the climate database: an environmental product declaration's A1-A3 for a material, its values of the other modules and its service life, the service life of a kind of element, and figures for the whole building by module. The person sees every value with its source and what it replaces, and approves. Every value needs its source, and none is made up; null takes away what is kept. An entry replaces the whole earlier entry of the same material, kind of element or module. That a declaration has been reviewed is the person's own word and is given by the person in the app; until then the declaration's A1-A3 is kept but may not count, and note says so. The energy the building uses is not set here, since what a household uses may be personal data. Everything is kept as one step of the model's history, which undo takes back.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "declarations": {"type": ["string", "null"], "description": "JSON: {\"the material's key or name\" (list_climate_materials): {\"number\", \"value\": kg CO2e per unit for A1-A3, \"unit\": kg, m3, m2 or st, \"indicator\": GWP-GHG, GWP-fossil or GWP-total, \"for_waste\": true when it counts for the waste too} or null}"}, "materials": {"type": ["string", "null"], "description": "JSON: {\"the material's key or name\": {\"source\", \"kind\": epd or default, \"unit\", \"indicator\", \"no_biogenic\": true when the product holds no biogenic carbon, \"service_life\": whole years, \"values\": {module: kg CO2e per unit}} or null}; modules a1a3, a4, a5, b1, b2, b3, c1, c2, c3, c4, d1"}, "lives": {"type": ["string", "null"], "description": "JSON: {\"the type's name, or the IFC class of elements without a type\": {\"years\": whole years, \"source\"} or null}"}, "building": {"type": ["string", "null"], "description": "JSON: {module: {\"kg\": kg CO2e, \"per_m2\": true when it is per square metre of gross floor area, \"kind\": own or default, \"source\"} or null}; modules b1, b2, b3, b4, c1, c2, c3, c4, d1"}}, "required": ["dataset", "declarations", "materials", "lives", "building"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"dataset": {"type": "string"}, "changed": {"type": "array", "items": {"type": "object", "properties": {"part": {"type": "string", "enum": ["declarations", "materials", "lives", "building"]}, "name": {"type": "string"}, "from": {"type": "string"}, "to": {"type": "string"}, "note": {"type": ["string", "null"], "description": "why a declaration does not count as it is"}}, "required": ["part", "name", "from", "to", "note"], "additionalProperties": false}}, "open": {"type": "array", "items": {"type": "string"}, "description": "what the calculation of the whole life still lacks"}}, "required": ["dataset", "changed", "open"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "declarations": null, "materials": "{\"Betong\": {\"source\": \"EPD 123\", \"kind\": \"epd\", \"unit\": \"kg\", \"indicator\": \"GWP-GHG\", \"service_life\": 60, \"values\": {\"c3\": 0.01}}}", "lives": null, "building": null},
+      "covers": ["internal:climate_data"]
+    },
+    {
       "name": "check_model_changes",
       "group": "model",
       "tier": "bim-gis",

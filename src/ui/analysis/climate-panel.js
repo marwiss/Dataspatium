@@ -647,7 +647,7 @@
           surfaces.map((g, i) => h('div', { class: 'dm-row-wrap', 'data-climate-surface-row': String(i), 'data-climate-surface-sure': String(g.sure) },
             h('span', { class: 'dm-grow' }, h('strong', { text: `${g.label} (${i18n.formatNumber(g.count)})` }), h('br'), h('span', { class: 'dm-help', text: `${g.text} · ${kept(g)}` })),
             basic.select('', [{ value: '', label: t('climate.settle.rules') }, { value: 'ingar', label: t('climate.settle.surface.ingar') }, { value: 'ingar_inte', label: t('climate.settle.surface.ingar_inte') }], g.choice,
-              (v) => settleGroup(ds, { guids: g.keys }, v, i, 'surface'), { 'aria-label': t('climate.settle.surface.choose', { name: g.label }), 'data-climate-surface': String(i), inline: true })))) : null;
+              (v) => settleGroup(ds, { label: g.label, guids: g.keys }, v, i, 'surface'), { 'aria-label': t('climate.settle.surface.choose', { name: g.label }), 'data-climate-surface': String(i), inline: true })))) : null;
         const table = Object.assign(climate.settleTable(decided.elements, decided.posts), { name: `${ds.name}: ${t('climate.view.settle')}`, note: t('climate.note.settle.list') });
         const head = h('div', { class: 'dm-row-wrap', 'data-climate-result': 'settle' },
           h('span', { class: 'dm-help dm-grow', text: groups.length || surfaces.length ? t('climate.note.settle.help') : t('climate.note.settle.none') }),
@@ -656,7 +656,8 @@
       }
       /** Settle a whole group, of elements or of surface layers; the empty choice hands it back to the rules. */
       async function settleGroup(ds, group, value, index, what = 'settle') {
-        settled = await climate.settle(ds.id, Object.fromEntries(group.guids.map((g) => [g, value || null])));
+        const to = t(!value ? 'climate.settle.rules' : what === 'surface' ? 'climate.settle.surface.' + value : 'climate.cat.' + value);
+        await figures.keep(ds.id, { settled: Object.fromEntries(group.guids.map((/** @type {string} */ g) => [g, value || null])) }, t('commands.climate.settle.step', { name: group.label, n: i18n.formatNumber(group.guids.length), to })); settled = await climate.settled(ds.id);
         refresh();
         refocus(`[data-climate-${what}="${index}"]`);
       }

@@ -12,7 +12,7 @@
   const f = D.require('tests/strip-fixture');
   const load = () => D.ensure(['analysera'], () => D.require('analysis/climate-life'));
   const near = (a, b) => typeof a === 'number' && Math.abs(a - b) < 1e-6;
-  const KEYS = ['klimat:databas', 'klimat:resurser', 'klimat:kategorier', 'klimat:epd', 'klimat:byggplats', 'klimat:livscykel', 'klimat:livscykel:material', 'analysis.energyNumber'];
+  const KEYS = ['klimat:databas', 'klimat:resurser', 'klimat:kategorier', 'klimat:epd', 'klimat:byggplats', 'klimat:livscykel', 'klimat:livscykel:material', 'klimat:tidigare', 'analysis.energyNumber'];
   const row = (id, key, category, rule, mass, gwp) => ({ id, key, label: key, category, rule, volume: null, area: null, mass, resource: null, gwp, specific: null, epd: null, epdReason: '' });
   const ROWS = [row(1, 'm:betong', 'barande', 'frame', 1000, { a1a3: 100, a4: 10, a5: 5, total: 115 }), row(2, 'm:gips', 'inner', 'partition', 100, { a1a3: 20, a4: 2, a5: 1, total: 23 }),
     row(3, 'm:ror', 'ingar_inte', 'services', null, null), row(4, 'm:trä', 'ingar_inte', 'furnishing', 50, { a1a3: 5, a4: 0, a5: 0, total: 5 }), row(5, 'm:x', 'oklar', 'proxy', 50, { a1a3: 5, a4: 0, a5: 0, total: 5 })];

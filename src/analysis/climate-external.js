@@ -26,10 +26,10 @@
     datasets.subscribe((/** @type {string} */ type, /** @type {any} */ x) => { if (!x || !x.id) return;
       if (type === 'deleted') { for (const k of Array.from(kept.keys())) if (k === x.id || k.startsWith(x.id + '@')) kept.delete(k); last.delete(x.id); const w = waits.get(x.id); if (w) { clearTimeout(w.timer); w.views.clear(); } } else if (['dirty', 'updated', 'replaced'].includes(type)) void stepped(x.id);
     });
-    /** What the model's walls are as they are now: its last step but a choice of climate resources, which moves no wall. A saved version does not change. @param {string} id @param {Saved|null} [saved] */
+    /** What the model's walls are as they are now: its last step but what is said for the climate tools, which moves no wall. A saved version does not change. @param {string} id @param {Saved|null} [saved] */
     async function keyOf(id, saved) {
       if (saved) return 'saved';
-      const { engine, meta } = await datasets.ensureOpen(id); const r = await engine.exec("select rowid, ts from _log where coalesce(details, '') not like '%\"climate_choice\"%' order by rowid desc limit 1");
+      const { engine, meta } = await datasets.ensureOpen(id); const r = await engine.exec("select rowid, ts from _log where coalesce(details, '') not like '%\"climate_choice\"%' and coalesce(details, '') not like '%\"climate_data\"%' order by rowid desc limit 1");
       return [r[0] ? r[0].values[0].join() : '', (meta.model || {}).maxId || '', meta.rowCount || 0].join('|');
     }
     /** What has been derived for the model as it is now, null when nothing has. @param {string} id @param {Saved|null} [saved] @returns {Promise<Map<number, boolean>|null>} */

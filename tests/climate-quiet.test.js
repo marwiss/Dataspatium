@@ -4,7 +4,7 @@
  * A view that shows a climate figure never holds up the drawing (analysis/climate-external): the walls are read once the model has stood
  * still, only while such a view is open, a storey at a time and behind everything else Python is asked for. Until then what was read last
  * counts, and the view says so. The model and the values are made up. With the real Pyodide (`?python=1` or cached components) the reading
- * by storeys gives the same as the whole one, and the times are told: how long it takes, and how long a step made meanwhile waits.
+ * by storeys gives the same as the whole one, and the times are told: how long it takes, and how long a step made meanwhile waits; `?quiet=large` adds a model of 1780 walls and 26 MB.
  */
 (function () {
   'use strict';
@@ -86,7 +86,7 @@
     await D.ensure(['engines', 'analysera']); const { bridge } = D.require('data/python-bridge'); const ops = D.require('data/ifc-ops'); const told = [];
     await bridge.start(); await bridge.ensurePackages(['ifcopenshell']);
     const log = (/** @type {string} */ s) => { told.push(s); console.log('DATASPATIUM-LOG: perf: ' + s); }; const ms = (/** @type {number} */ x) => Math.round(x) + ' ms'; const letGo = () => bridge.run('1 + 1');
-    for (const [storeys, nx, ny, sets] of /** @type {number[][]} */ ([[4, 6, 5, 0], [10, 10, 8, 40]])) {
+    for (const [storeys, nx, ny, sets] of /** @type {number[][]} */ ([[4, 6, 5, 0]].concat(/[?&]quiet=large\b/.test(location.search) ? [[10, 10, 8, 40]] : []))) {
       const text = block(storeys, nx, ny, sets); const id = await read(text, 'Kvarteret ' + storeys); const wall = (await (await datasets.ensureOpen(id)).engine.exec("select id from data where lower(typ) = 'ifcwall' order by id limit 1"))[0].values[0][0];
       const steps = [{ tool: 'set_attributes', items: [{ id: Number(wall), description: 'Prov' }] }]; const head = `${storeys} plan, ${storeys * (nx * (ny + 1) + ny * (nx + 1))} väggar, ${(text.length / 1e6).toFixed(1)} MB`;
       const timed = async (/** @type {() => Promise<any>} */ fn) => { const a = performance.now(); const r = await fn(); return { ms: performance.now() - a, r }; };
