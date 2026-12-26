@@ -620,6 +620,54 @@
       "example": {"coordination": "Samordning Huset"}
     },
     {
+      "name": "list_design_questions",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.4.0",
+      "writes": false,
+      "summary": {"sv": "Listar modellens designalternativ och jämför deras mängder.", "en": "Lists the model's design alternatives and compares their quantities."},
+      "description": "The questions left open in a model's design, each with its alternatives (named sets of elements) and the one that is shown, null when all are. With question the alternatives' quantities beside each other too, by class: the count, net and gross volume (m3) and area (m2) and length (m), as the file's own quantities say. measured says how many of the elements have the quantity: when it is less than elements the sum is too small, and in_others counts those measured in the whole or the parts they belong to.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}, "question": {"type": ["string", "null"], "description": "only this question, with its comparison; null for all without"}}, "required": ["dataset", "question"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"dataset": {"type": "string"}, "questions": {"type": "array", "items": {"type": "object", "properties": {"question": {"type": "string"}, "shown": {"type": ["string", "null"]}, "alternatives": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "elements": {"type": "array", "items": {"type": "string"}}}, "required": ["name", "elements"], "additionalProperties": false}}}, "required": ["question", "shown", "alternatives"], "additionalProperties": false}}, "comparison": {"type": ["array", "null"], "items": {"type": "object", "properties": {"ifc_class": {"type": "string"}, "measure": {"type": "string", "enum": ["count", "volume", "gross_volume", "area", "gross_area", "length"]}, "values": {"type": "array", "items": {"type": "object", "properties": {"alternative": {"type": "string"}, "value": {"type": ["number", "null"]}, "elements": {"type": "integer"}, "measured": {"type": "integer"}, "in_others": {"type": "integer"}}, "required": ["alternative", "value", "elements", "measured", "in_others"], "additionalProperties": false}}}, "required": ["ifc_class", "measure", "values"], "additionalProperties": false}}}, "required": ["dataset", "questions", "comparison"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "question": "Trappans läge"}
+    },
+    {
+      "name": "create_design_question",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.4.0",
+      "writes": true,
+      "summary": {"sv": "Lägger till en öppen fråga med designalternativ i en modell.", "en": "Adds an open question with design alternatives to a model."},
+      "description": "Adds a question left open in the design, such as the stair's place, with its alternatives as named sets of elements that are in the model. One alternative is shown at a time in 3D and in plan, and elements of none are always shown. The alternatives are the app's own and lie beside the model: IFC has no way to say them, and the IFC file holds the elements of all of them, whichever is shown.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}, "question": {"type": "string", "maxLength": 200, "description": "what is not decided yet, such as Trappans läge"}, "alternatives": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "elements": {"type": "array", "items": {"type": "string"}, "description": "the GlobalIds of its elements"}}, "required": ["name", "elements"], "additionalProperties": false}, "description": "the alternatives, in their order", "maxItems": 50}, "shown": {"type": ["string", "null"], "description": "the alternative to show, or null for all"}}, "required": ["dataset", "question", "alternatives", "shown"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"dataset": {"type": "string"}, "question": {"type": "string"}, "shown": {"type": ["string", "null"]}, "alternatives": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "elements": {"type": "array", "items": {"type": "string"}}}, "required": ["name", "elements"], "additionalProperties": false}}}, "required": ["dataset", "question", "shown", "alternatives"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "question": "Trappans läge", "alternatives": [{"name": "A: rak trappa", "elements": ["2O2Fr$t4X7Zf8NOew3FLOH"]}], "shown": null}
+    },
+    {
+      "name": "update_design_question",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.4.0",
+      "writes": true,
+      "summary": {"sv": "Ändrar en fråga: dess alternativ, dess namn eller vilket som visas.", "en": "Changes a question: its alternatives, its name or which one is shown."},
+      "description": "Changes a question of a model's design: which alternative is shown, its name, or its alternatives, which replace those there are. No element is changed or deleted: to decide on one, delete the elements only the others have with change_model, which the person approves. undo does not take this back.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}, "question": {"type": "string", "description": "the question's name, from list_design_questions"}, "name": {"type": ["string", "null"], "maxLength": 200, "description": "a new name, or null to keep it"}, "alternatives": {"type": ["array", "null"], "items": {"type": "object", "properties": {"name": {"type": "string"}, "elements": {"type": "array", "items": {"type": "string"}, "description": "the GlobalIds of its elements"}}, "required": ["name", "elements"], "additionalProperties": false}, "description": "all the alternatives, or null to keep them", "maxItems": 50}, "shown": {"type": ["string", "null"], "description": "the alternative to show, an empty text for all, or null to keep it"}}, "required": ["dataset", "question", "name", "alternatives", "shown"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"dataset": {"type": "string"}, "question": {"type": "string"}, "shown": {"type": ["string", "null"]}, "alternatives": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "elements": {"type": "array", "items": {"type": "string"}}}, "required": ["name", "elements"], "additionalProperties": false}}}, "required": ["dataset", "question", "shown", "alternatives"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "question": "Trappans läge", "name": null, "alternatives": null, "shown": "A: rak trappa"}
+    },
+    {
+      "name": "delete_design_question",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.4.0",
+      "writes": true,
+      "summary": {"sv": "Tar bort en fråga och dess alternativ; elementen är kvar.", "en": "Deletes a question and its alternatives; the elements stay."},
+      "description": "Takes away a question of a model's design with its alternatives. The elements stay in the model, and all of them are shown. undo does not bring it back.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}, "question": {"type": "string", "description": "the question's name, from list_design_questions"}}, "required": ["dataset", "question"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"dataset": {"type": "string"}, "question": {"type": "string"}, "deleted": {"type": "boolean"}}, "required": ["dataset", "question", "deleted"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "question": "Trappans läge"}
+    },
+    {
       "name": "list_quantities",
       "group": "model",
       "tier": "bim-gis",

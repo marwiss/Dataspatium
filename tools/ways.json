@@ -9,14 +9,6 @@
       ]
     },
     {
-      "task": "P-2873",
-      "reason": "design alternatives of a model",
-      "most": 1,
-      "functions": [
-        "module:design-options"
-      ]
-    },
-    {
       "task": "P-2876",
       "reason": "an IFC5 graph of a model, tier Experimental",
       "most": 1,

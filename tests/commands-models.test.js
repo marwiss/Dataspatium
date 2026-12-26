@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Tests of the commands for what is kept beside a model: the rules that give a schedule's tasks their elements, what they take and the
- * steps they give (P-2879); the files of the building's diary (P-2877); coordination models (P-2871). Made-up houses. No network.
+ * steps they give (P-2879); the files of the building's diary (P-2877); coordination models (P-2871); design alternatives (P-2873). Made-up houses. No network.
  */
 (function () {
   'use strict';
@@ -70,5 +70,20 @@
     } finally { await clean(before); }
     return 'ok';
   }, 120000);
-  // --- next
+  test('commands-models: design alternatives are kept beside the model, compared, shown one at a time and taken away', async (assert) => {
+    const before = await there();
+    try {
+      const d = await house(3, 'Alternativhuset'); const { engine } = await datasets.ensureOpen(d.id); const [w1, w2, w3] = (await engine.exec("select guid from data where typ like 'IfcWall%' order by id limit 3"))[0].values.map((r) => String(r[0])); const sum = (await datasets.get(d.id)).updatedAt;
+      const made = await run(assert, 'create_design_question', { dataset: 'Alternativhuset', question: 'Väggens läge', alternatives: [{ name: 'A', elements: [w1] }, { name: 'B', elements: [w2, w3] }], shown: 'b' });
+      assert.deepEqual([made.shown, made.alternatives.map((x) => x.elements.length)], ['B', [1, 2]]); const designs = D.require('data/design-options'); assert.deepEqual(designs.hiddenOf(await designs.read(d.id)), [w1], 'the other is hidden in the view');
+      const got = await run(assert, 'list_design_questions', { dataset: d.id, question: 'väggens läge' }); const count = got.comparison.find((r) => r.measure === 'count'); assert.deepEqual(count.values.map((v) => [v.alternative, v.value]), [['A', 1], ['B', 2]]); assert.equal((await run(assert, 'list_design_questions', { dataset: d.id })).comparison, null);
+      const all = await run(assert, 'update_design_question', { dataset: d.id, question: 'Väggens läge', name: 'Väggen', alternatives: null, shown: '' }); assert.deepEqual([all.question, all.shown, all.alternatives.length], ['Väggen', null, 2]);
+      const less = await run(assert, 'update_design_question', { dataset: d.id, question: 'Väggen', name: null, alternatives: [{ name: 'A', elements: [w1, w1] }], shown: null }); assert.deepEqual(less.alternatives, [{ name: 'A', elements: [w1] }]);
+      await refused(assert, 'create_design_question', { dataset: d.id, question: 'Väggen', alternatives: [] }, t('designs.taken', { name: 'Väggen' }));
+      await refused(assert, 'update_design_question', { dataset: d.id, question: 'Väggen', alternatives: [{ name: 'A', elements: ['finnsinte'] }] }, t('commands.issue.err.elements', { name: 'Alternativhuset', list: 'finnsinte' }));
+      await refused(assert, 'update_design_question', { dataset: d.id, question: 'Väggen', shown: 'C' }, t('commands.err.among', { what: 'C', name: 'Alternativhuset', list: 'A' }));
+      await run(assert, 'delete_design_question', { dataset: d.id, question: 'Väggen' }); assert.deepEqual((await run(assert, 'list_design_questions', { dataset: d.id })).questions, []); assert.equal((await datasets.get(d.id)).updatedAt, sum, 'the model is as it was');
+    } finally { await clean(before); }
+    return 'ok';
+  }, 60000);
 })();

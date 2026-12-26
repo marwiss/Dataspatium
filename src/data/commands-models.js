@@ -3,7 +3,8 @@
 /**
  * The commands for what is kept beside a model and never in its IFC file: the rules that give a schedule's tasks their elements (P-2879,
  * data/schedule-rules), the files that events of the building's diary name (P-2877, data/log-files) and the coordination models, which
- * are datasets of their own: which files are drawn together, in which version and who answers for each (P-2871, data/coordination). Each does what its panel does; what would change the model itself is answered as steps for change_model, so that
+ * are datasets of their own: which files are drawn together, in which version and who answers for each (P-2871, data/coordination),
+ * and the design alternatives (P-2873, data/design-options). Each does what its panel does; what would change the model itself is answered as steps for change_model, so that
  * the person approves it there. The posts are in data/command-register.
  */
 (function () {
@@ -134,7 +135,52 @@
           await c.apply(got.host, await c.read(d.id)); return Object.assign(await coordinationTold(c, await datasets.get(d.id)), { missing: got.missing });
         },
       });
-      // --- next
+      // ---------------------------------------------------------------------------- the design alternatives
+      const designing = () => D.ensure(['bearbeta'], () => D.require('data/design-options'));
+      const questionTold = (q) => ({ question: q.name, shown: q.shown, alternatives: q.alternatives.map((x) => ({ name: x.name, elements: x.guids })) });
+      const questionIn = (questions, ref, d) => { const i = questions.findIndex((q) => low(q.name) === low(ref)); if (i < 0) throw among(ref, d, questions.map((q) => q.name)); return i; };
+      /** The alternatives asked for, each name once and each element in the model. */
+      async function alternativesOf(designs, d, list) {
+        const out = list.map((x) => ({ name: nameOf(x.name), guids: Array.from(new Set(x.elements)) })); const twice = out.find((x, i) => out.findIndex((y) => low(y.name) === low(x.name)) !== i);
+        if (out.some((x) => !x.name)) throw new Error(t('commands.err.noname')); if (twice) throw new Error(t('designs.taken', { name: twice.name }));
+        const all = Array.from(new Set(out.flatMap((x) => x.guids))); const found = await designs.elementsOf(d.id, all); const lost = all.filter((g) => !found.has(g)); if (lost.length) throw new Error(t('commands.issue.err.elements', { name: d.name, list: lost.slice(0, 10).join(', ') })); return out;
+      }
+      /** The one shown, '' for all of them. */
+      const shownOf = (q, shown, d) => { if (!shown) return null; const hit = q.alternatives.find((x) => low(x.name) === low(shown)); if (!hit) throw among(shown, d, q.alternatives.map((x) => x.name)); return hit.name; };
+      define({
+        name: 'list_design_questions',
+        async run(a) {
+          const designs = await designing(); const d = await modelDataset(a.dataset); const questions = await designs.read(d.id); if (!a.question) return { dataset: d.name, questions: questions.map(questionTold), comparison: null };
+          const q = questions[questionIn(questions, a.question, d)]; const rows = await designs.comparison(d.id, q.alternatives); const WORDS = { grossVolume: 'gross_volume', grossArea: 'gross_area' };
+          return { dataset: d.name, questions: [questionTold(q)], comparison: rows.map((r) => ({ ifc_class: r.type, measure: WORDS[r.measure] || r.measure, values: r.values.map((v, i) => ({ alternative: q.alternatives[i].name, value: v.of ? v.value : null, elements: v.count, measured: v.of, in_others: v.told })) })) };
+        },
+      });
+      define({
+        name: 'create_design_question',
+        async run(a) {
+          const designs = await designing(); const d = await modelDataset(a.dataset); const questions = await designs.read(d.id); const name = nameOf(a.question);
+          if (!name) throw new Error(t('commands.err.noname')); if (questions.some((q) => low(q.name) === low(name))) throw new Error(t('designs.taken', { name }));
+          const q = { name, shown: /** @type {string|null} */ (null), alternatives: await alternativesOf(designs, d, a.alternatives) }; q.shown = shownOf(q, a.shown, d);
+          await designs.write(d.id, questions.concat([q])); return Object.assign({ dataset: d.name }, questionTold(q));
+        },
+      });
+      define({
+        name: 'update_design_question',
+        async run(a) {
+          const designs = await designing(); const d = await modelDataset(a.dataset); const questions = await designs.read(d.id); const at = questionIn(questions, a.question, d); const q = Object.assign({}, questions[at]);
+          if (a.name !== null && a.name !== undefined) { const name = nameOf(a.name); if (!name) throw new Error(t('commands.err.noname')); if (questions.some((x, i) => i !== at && low(x.name) === low(name))) throw new Error(t('designs.taken', { name })); q.name = name; }
+          if (a.alternatives) { q.alternatives = await alternativesOf(designs, d, a.alternatives); if (!q.alternatives.some((x) => x.name === q.shown)) q.shown = null; }
+          if (a.shown !== null && a.shown !== undefined) q.shown = shownOf(q, a.shown, d);
+          await designs.write(d.id, questions.map((x, i) => (i === at ? q : x))); return Object.assign({ dataset: d.name }, questionTold(q));
+        },
+      });
+      define({
+        name: 'delete_design_question',
+        async run(a) {
+          const designs = await designing(); const d = await modelDataset(a.dataset); const questions = await designs.read(d.id); const at = questionIn(questions, a.question, d);
+          await designs.write(d.id, questions.filter((_q, i) => i !== at)); return { dataset: d.name, question: questions[at].name, deleted: true };
+        },
+      });
     }
     return { add };
   });

@@ -1549,6 +1549,119 @@ await dm_run("apply_coordination_model", coordination="Samordning Huset")
 dm_run("apply_coordination_model", coordination = "Samordning Huset")
 ```
 
+### list_design_questions
+
+Listar modellens designalternativ och jämför deras mängder.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `question` (text, får utelämnas): bara den här frågan, med jämförelsen; null för alla utan.
+
+Svar: `dataset`, `questions`, `comparison`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_design_questions --args '{"dataset": "Huset", "question": "Trappans läge"}'
+```
+
+```python
+await dm_run("list_design_questions", dataset="Huset", question="Trappans läge")
+```
+
+```r
+dm_run("list_design_questions", dataset = "Huset", question = "Trappans läge")
+```
+
+### create_design_question
+
+Lägger till en öppen fråga med designalternativ i en modell.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `question` (text): det som inte är bestämt än, till exempel Trappans läge.
+- `alternatives` (lista): alternativen i ordning.
+- `shown` (text, får utelämnas): alternativet som ska visas, eller null för alla.
+
+Svar: `dataset`, `question`, `shown`, `alternatives`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_design_question --args '{"dataset": "Huset", "question": "Trappans läge", "alternatives": [{"name": "A: rak trappa", "elements": ["2O2Fr$t4X7Zf8NOew3FLOH"]}], "shown": null}'
+```
+
+```python
+await dm_run("create_design_question", dataset="Huset", question="Trappans läge", alternatives=[{"name": "A: rak trappa", "elements": ["2O2Fr$t4X7Zf8NOew3FLOH"]}], shown=None)
+```
+
+```r
+dm_run("create_design_question", dataset = "Huset", question = "Trappans läge", alternatives = list(list(name = "A: rak trappa", elements = list("2O2Fr$t4X7Zf8NOew3FLOH"))), shown = NULL)
+```
+
+### update_design_question
+
+Ändrar en fråga: dess alternativ, dess namn eller vilket som visas.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `question` (text): frågans namn, från list_design_questions.
+- `name` (text, får utelämnas): ett nytt namn, eller null för att behålla det.
+- `alternatives` (lista, får utelämnas): alla alternativ, eller null för att behålla dem.
+- `shown` (text, får utelämnas): alternativet som ska visas, en tom text för alla, eller null för att behålla det.
+
+Svar: `dataset`, `question`, `shown`, `alternatives`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run update_design_question --args '{"dataset": "Huset", "question": "Trappans läge", "name": null, "alternatives": null, "shown": "A: rak trappa"}'
+```
+
+```python
+await dm_run("update_design_question", dataset="Huset", question="Trappans läge", name=None, alternatives=None, shown="A: rak trappa")
+```
+
+```r
+dm_run("update_design_question", dataset = "Huset", question = "Trappans läge", name = NULL, alternatives = NULL, shown = "A: rak trappa")
+```
+
+### delete_design_question
+
+Tar bort en fråga och dess alternativ; elementen är kvar.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `question` (text): frågans namn, från list_design_questions.
+
+Svar: `dataset`, `question`, `deleted`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run delete_design_question --args '{"dataset": "Huset", "question": "Trappans läge"}'
+```
+
+```python
+await dm_run("delete_design_question", dataset="Huset", question="Trappans läge")
+```
+
+```r
+dm_run("delete_design_question", dataset = "Huset", question = "Trappans läge")
+```
+
 ### list_quantities
 
 Listar mängderna i en modell, per typ, våning eller material.

@@ -1549,6 +1549,119 @@ await dm_run("apply_coordination_model", coordination="Samordning Huset")
 dm_run("apply_coordination_model", coordination = "Samordning Huset")
 ```
 
+### list_design_questions
+
+Lists the model's design alternatives and compares their quantities.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `question` (text, may be left out): only this question, with its comparison; null for all without.
+
+Answer: `dataset`, `questions`, `comparison`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_design_questions --args '{"dataset": "Huset", "question": "Trappans läge"}'
+```
+
+```python
+await dm_run("list_design_questions", dataset="Huset", question="Trappans läge")
+```
+
+```r
+dm_run("list_design_questions", dataset = "Huset", question = "Trappans läge")
+```
+
+### create_design_question
+
+Adds an open question with design alternatives to a model.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `question` (text): what is not decided yet, such as Trappans läge.
+- `alternatives` (list): the alternatives, in their order.
+- `shown` (text, may be left out): the alternative to show, or null for all.
+
+Answer: `dataset`, `question`, `shown`, `alternatives`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_design_question --args '{"dataset": "Huset", "question": "Trappans läge", "alternatives": [{"name": "A: rak trappa", "elements": ["2O2Fr$t4X7Zf8NOew3FLOH"]}], "shown": null}'
+```
+
+```python
+await dm_run("create_design_question", dataset="Huset", question="Trappans läge", alternatives=[{"name": "A: rak trappa", "elements": ["2O2Fr$t4X7Zf8NOew3FLOH"]}], shown=None)
+```
+
+```r
+dm_run("create_design_question", dataset = "Huset", question = "Trappans läge", alternatives = list(list(name = "A: rak trappa", elements = list("2O2Fr$t4X7Zf8NOew3FLOH"))), shown = NULL)
+```
+
+### update_design_question
+
+Changes a question: its alternatives, its name or which one is shown.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `question` (text): the question's name, from list_design_questions.
+- `name` (text, may be left out): a new name, or null to keep it.
+- `alternatives` (list, may be left out): all the alternatives, or null to keep them.
+- `shown` (text, may be left out): the alternative to show, an empty text for all, or null to keep it.
+
+Answer: `dataset`, `question`, `shown`, `alternatives`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run update_design_question --args '{"dataset": "Huset", "question": "Trappans läge", "name": null, "alternatives": null, "shown": "A: rak trappa"}'
+```
+
+```python
+await dm_run("update_design_question", dataset="Huset", question="Trappans läge", name=None, alternatives=None, shown="A: rak trappa")
+```
+
+```r
+dm_run("update_design_question", dataset = "Huset", question = "Trappans läge", name = NULL, alternatives = NULL, shown = "A: rak trappa")
+```
+
+### delete_design_question
+
+Deletes a question and its alternatives; the elements stay.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `question` (text): the question's name, from list_design_questions.
+
+Answer: `dataset`, `question`, `deleted`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run delete_design_question --args '{"dataset": "Huset", "question": "Trappans läge"}'
+```
+
+```python
+await dm_run("delete_design_question", dataset="Huset", question="Trappans läge")
+```
+
+```r
+dm_run("delete_design_question", dataset = "Huset", question = "Trappans läge")
+```
+
 ### list_quantities
 
 Lists a model's quantities, by type, storey or material.
