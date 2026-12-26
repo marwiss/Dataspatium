@@ -215,18 +215,35 @@
        * @returns {Promise<{ok: boolean, result?: any, error?: string, refused?: boolean}>}
        */
       async function run(name, args, options = {}) {
-        // What an AI or a program runs is logged and shown while it happens (data/ai-log); the person's own hand and flows are not.
-        const by = options.by || (options.ai ? (aiLog.parent() || {}).by || { way: 'program' } : null);
-        return by ? logged(name, args, options, by) : runNow(name, args, options);
+        // What an AI or a program runs is logged and shown while it happens (data/ai-log), and the steps of a flow are logged under it;
+        // the person's own hand is not.
+        const parent = options.by ? null : options.ai ? aiLog.parent() : options.saved ? flowEntry : null;
+        const by = options.by || (parent ? parent.by : options.ai ? { way: 'program' } : null);
+        return by ? logged(name, args, options, by, parent) : runNow(name, args, options);
       }
+      /** The entry of the flow that runs: its own, or the command's that started it. @type {any} */ let flowEntry = null;
+      let flowEnds = /** @type {((r: any) => void)|null} */ (null);
+      flows.subscribe((type, x) => {
+        if (type === 'start' && x) {
+          flowEntry = aiLog.running(true).reverse().find((e) => /^run_(flow|plan)$/.test(e.command)) || null; if (flowEntry) return;
+          const made = /** @type {any[]} */ ([]); const touched = new Map();
+          const entry = flowEntry = aiLog.begin({ name: 'run_flow', title: t('ailog.flow', { name: x.name }), args: {}, by: { way: 'flow', name: x.name }, writes: true, mode: 'hantera' });
+          const unfollow = datasets.subscribe((kind, d) => { if (!d || !d.id) return; if (kind === 'created' && !d.trashed) made.push({ id: d.id, name: d.name }); else if (kind === 'dirty') touched.set(d.id, ''); });
+          flowEnds = async (r) => {
+            unfollow(); for (const d of made) touched.delete(d.id); for (const id of touched.keys()) { const d = await datasets.get(id).catch(() => null); if (d) touched.set(id, d.name); else touched.delete(id); }
+            const wrong = (r.steps || []).find((/** @type {any} */ s) => !s.ok);
+            aiLog.end(entry, /** @type {any} */ ({ state: r.aborted ? 'stopped' : r.ok ? 'done' : 'error', error: r.ok ? '' : String((wrong && wrong.message) || ''), made, touched: Array.from(touched, ([id, name]) => ({ id, name })), writes: made.length + touched.size > 0 }));
+          };
+        } else if (type === 'end') { const ends = flowEnds; flowEntry = flowEnds = null; if (ends) ends(x || {}); }
+      });
       /** A look at what the last command changed, which the next one that changes something waits for. */
       let looking = /** @type {Promise<any>} */ (Promise.resolve());
-      /** A command run for an AI or a program: its entry in the log, Stop, and what it changed. @param {string} name @param {any} args @param {any} options @param {any} by */
-      async function logged(name, args, options, by) {
+      /** A command run for an AI or a program: its entry in the log, Stop, and what it changed. @param {string} name @param {any} args @param {any} options @param {any} by @param {any} parent */
+      async function logged(name, args, options, by, parent) {
         const asked = resolve(name, args); const cmd = registry.get(asked.name); const a = asked.args && typeof asked.args === 'object' ? asked.args : {};
         const writes = !!(cmd && cmd.writes); const ref = a.dataset || a.to || (cmd && cmd.group === 'model' ? a.a : null);
         const ds = ref ? await dataset(String(ref)).catch(() => null) : null;
-        const entry = aiLog.begin({ name: asked.name, operation: asked.address || a.operation || a.check || a.analysis || a.tool || '', title: D.require('data/step-words').title(asked.name, a), args: a, by, writes, mode: aiLog.modeOf(asked.name, a, ds), dataset: ds, parent: aiLog.parent() });
+        const entry = aiLog.begin({ name: asked.name, operation: asked.address || a.operation || a.check || a.analysis || a.tool || '', title: D.require('data/step-words').title(asked.name, a), args: a, by, writes, mode: aiLog.modeOf(asked.name, a, ds), dataset: ds, parent });
         const stopped = /** @type {AbortSignal} */ (aiLog.signalOf(entry)); const own = new AbortController(); const abort = () => own.abort();
         for (const s of [stopped, options.signal]) { if (s && s.aborted) abort(); else if (s) s.addEventListener('abort', abort, { once: true }); }
         let was = /** @type {any} */ (null); const touched = new Map(); const made = /** @type {any[]} */ ([]); const nested = /^(run_flow|run_plan|run_script|run_r|run_python)$/.test(asked.name);
@@ -241,7 +258,8 @@
           if (yes) await look();
           return yes;
         } : undefined;
-        if (options.trusted) await look();
+        // A step of the person's own flow is not compared, which would take time from it: what it reached stands with the flow.
+        if (options.trusted && by.way !== 'flow') await look();
         /** @type {any} */ let out;
         try { out = await runNow(name, args, Object.assign({}, options, { signal: own.signal }, approve ? { approve } : {})); } finally {
           unfollow(); for (const s of [stopped, options.signal]) if (s) s.removeEventListener('abort', abort);
@@ -251,12 +269,13 @@
         for (const id of touched.keys()) { const d = await datasets.get(id).catch(() => null); if (d && !own_.some((x) => x.id === id)) touched.set(id, d.name); else touched.delete(id); }
         const missed = out.ok && out.result && out.result.done === false;
         aiLog.end(entry, { state: out.ok ? (missed ? 'error' : 'done') : own.signal.aborted ? 'stopped' : out.refused || out.person ? 'refused' : 'error', error: out.ok ? (missed ? notDone(out.result) : '') : String(out.error || ''), made: own_, touched: Array.from(touched, ([id, n]) => ({ id, name: n })) });
-        if (was && out.ok) {
+        // One that was stopped or went wrong may have done something first.
+        if (was) {
           looking = aiChanges.after(was).then((found) => {
             if (!found.changed && !found.undo) return;
             // What Visa points out: the first of what is new or changed.
             aiLog.change(entry, { changed: found.changed, undo: found.undo, focus: found.marks ? Object.keys(found.marks.kinds).slice(0, 200).map(Number) : null });
-            if (found.marks) aiMarks.add(was.id, found.marks);
+            if (found.marks && !entry.own) aiMarks.add(was.id, found.marks);
           }).catch((err) => D.log('commands', 'what was changed could not be told', err)).then(letProposal);
         } else letProposal();
         return out;
@@ -645,6 +664,11 @@
        * @param {string} name @param {any} a @returns {Promise<{id: string, marks: any}|null>}
        */
       async function proposalOf(name, a) {
+        if (name === 'apply_operation') {
+          const d = await dataset(a.dataset); let params = null; try { params = JSON.parse(a.params || '{}'); } catch (_e) { return null; }
+          const op = operation(a.operation); for (const p of op.params || []) if (params[p.name] === undefined && p.default !== undefined && !p.later) params[p.name] = p.default;
+          const found = await aiChanges.tried(d.id, op.id, params); return found && { id: d.id, marks: found };
+        }
         const group = /^change_(model|plan|layer)$/.exec(name); if (!group) return null;
         if (group[1] !== 'model') { const got = await places.placed(/** @type {any} */ (group[1]), a.dataset, a.steps); return got && { id: got.id, marks: { by: 'rows', shapes: got.shapes } }; }
         const python = D.groups.loaded('engines') ? D.require('data/python-bridge').bridge : null;

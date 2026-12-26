@@ -21,6 +21,9 @@
 
     /** Who an entry is from, in words. @param {any} by */
     function whoOf(by) {
+      if (by && by.way === 'code') return t('ailog.who.code', { language: by.name });
+      if (by && by.way === 'flow') return t('ailog.who.flow', { name: by.name });
+      if (by && by.way === 'panel') return [t('ailog.who.panel'), by.name].filter(Boolean).join(' · ');
       if (by && by.name) return by.name + (by.way === 'bridge' && by.version ? ' ' + by.version : '');
       return t(by && by.way === 'bridge' ? 'ailog.who.bridge' : by && by.way === 'assistant' ? 'ailog.who.assistant' : 'ailog.who.program');
     }
@@ -48,7 +51,7 @@
       async function undoLast() {
         const e = last; if (!e) return;
         try { if (await log.undo(e)) overlays.toast.show(t('ailog.undone', { what: e.title }), { kind: 'ok' }); else overlays.toast.show(t('ailog.undo.late'), { kind: 'info', timeout: 9000 }); } catch (err) { overlays.failed(shell, err); }
-        last = (await log.list(100)).entries.find((x) => x.undo && !x.undone) || null; draw();
+        last = (await log.list(100)).entries.find((x) => x.undo && !x.undone && !x.own) || null; draw();
       }
       const top = () => { const all = log.running(); return all.find((e) => e.asking) || all[all.length - 1] || null; };
       function draw() {
@@ -74,7 +77,8 @@
         if (b) speak(t('ailog.spoken.done', { n: i18n.formatNumber(b.n), w: i18n.formatNumber(b.wrote) }));
       }
       const unlog = log.subscribe((type, e) => {
-        if (gone()) return;
+        // The person's own code and flows are only written down.
+        if (gone() || (e && e.own)) return;
         if (type === 'begin') {
           clearTimeout(endTimer);
           if (!burst) burst = { n: 0, wrote: 0, last: e };

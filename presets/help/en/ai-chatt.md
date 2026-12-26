@@ -35,6 +35,18 @@ again it gets a new key, and you paste a new text into the AI program.
 A command that changes something waits in the app until you have answered. You see who asks, what is to be done and every step. If you say
 no nothing changes, and the AI is told. The AI can never approve, publish or sign anything for you.
 
+## See what the AI does
+
+While the AI works, the bar at the top says what it is doing and in which mode. The view goes to where the AI is, but stays while you
+write or draw yourself. Turn that off with *Follow the AI* in the log. What the AI wants to change is shown in the view behind the question
+when possible, and what it has changed is marked in the table, on the map and in the model.
+
+- *Stop* cancels what is under way, a long run too, and turns off the control. What is already changed stays.
+- Open the log by pressing the text in the bar, or with the tab *The AI* in *Log*. It has every command with its time, who asked for it
+  and what was changed. *Show* takes you there, and *Undo* takes back the latest change in a dataset.
+- What your own code, your flows and the AI in a model have run is there too. Passwords and keys are never written in. The log stays in
+  the browser, and you can save or clear it.
+
 ## Turn it off
 
 - Remote control is off every time you open the app. Turn it off earlier with *Let programs on this computer control the app through the

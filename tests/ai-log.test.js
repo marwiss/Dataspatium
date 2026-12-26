@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Tests of what the person sees of an AI at work (P-2839, P-2840, B-413): every command run for an AI or a program is in the log and the
- * person's own are not; secrets are masked; the log says what was changed and takes it back; it is kept, capped and says so; Stopp ends
+ * person's own hand is not, but their code and flows are, as their own (P-2885); secrets are masked; the log says what was changed and takes it back; it is kept, capped and says so; Stopp ends
  * the command and closes the way in; the top bar, the followed view and the marks in the table, on the map and in the model.
  */
 (function () {
@@ -124,6 +124,50 @@
     } finally { await datasets.remove(ds.id); await datasets.remove(other.id); }
     return 'ok';
   }, 60000);
+
+  test('ai log: what an operation would change in a table is said before the yes, tried on a copy; what cannot be tried so is not', async (assert) => {
+    await D.ensure(['flows']); const ds = await table('Förslagstabell'); const seen = /** @type {any[]} */ ([]);
+    const value = async () => (await (await datasets.ensureOpen(ds.id)).engine.exec('select antal from data order by rowid'))[0].values.map((r) => r[0]);
+    const ask = (operation, params) => run('apply_operation', { dataset: ds.id, operation, params: JSON.stringify(params) }, { approve: async () => { seen.push(await waitFor(() => marks.showing(ds.id), 1500).catch(() => null)); return false; } });
+    try {
+      await ask('edit_cell', { rowid: 2, column: 'antal', value: '33' }); let p = seen.pop(); assert.ok(p && p.proposed && p.kinds[2] === 'changed' && p.cells[2].join() === 'antal' && p.n.changed === 1, JSON.stringify(p));
+      assert.deepEqual(p.samples, [{ row: 'Borås', column: 'antal', from: 3, to: 33 }], 'the cell as it is and would be'); assert.ok(!marks.showing(ds.id), 'gone with the no');
+      await ask('drop_columns', { columns: ['antal'] }); p = seen.pop(); assert.ok(p && p.gone.join() === 'antal', JSON.stringify(p));
+      assert.deepEqual(await value(), [10, 3, 5], 'nothing done'); assert.deepEqual((await datasets.columns(ds.id)).map((c) => c.name), ['kommun', 'antal']);
+      const changes = D.require('data/ai-changes'); assert.equal(await changes.tried(ds.id, 'edit_cell', { rowid: 1, column: 'antal', value: '10' }), null, 'no change is no proposal');
+    } finally { marks.clear(); await datasets.remove(ds.id); }
+    return 'ok';
+  });
+
+  test('ai log: the dialog says the cells, and closes when the one who asked has stopped', async (assert) => {
+    const ds = await table('Dialogtabell'); const gone = new AbortController(); const { approve } = D.require('ui/approve');
+    try {
+      const going = run('apply_operation', edit(ds.id, 2, 33), { signal: gone.signal, approve: (cmd, args) => approve(cmd, args, { source: 'bridge', signal: gone.signal }) });
+      const list = /** @type {any} */ (await waitFor(() => document.querySelector('dialog[open] [data-approve-cells]:not([hidden])'), 8000, 'the cells')); assert.ok(list.textContent.includes(t('approve.proposal.cell', { row: 'Borås', column: 'antal', from: '3', to: '33' })), list.textContent);
+      gone.abort(); await waitFor(() => !document.querySelector('dialog[open]'), 3000, 'the dialog closed'); const out = await going; assert.ok(!out.ok); assert.equal((await newest('apply_operation')).state, 'stopped');
+      assert.equal(await approve({ name: 'apply_operation' }, edit(ds.id, 2, 33), { signal: gone.signal }), false, 'and none is opened afterwards');
+    } finally { marks.clear(); await datasets.remove(ds.id); }
+    return 'ok';
+  }, 30000);
+
+  test('ai log: the person\'s code and flows are logged as their own, show nobody at work, and Stopp does not end them', async (assert) => {
+    await D.ensure(['flows']); await log().clear(); const ds = await table('Egna körningar'); const flows = D.require('data/flows'); const l = log(); let atWork = -1; const heard = l.subscribe((type) => { if (type === 'begin') atWork = Math.max(atWork, l.running().length); });
+    try {
+      const own = await D.require('data/commands').run('apply_operation', edit(ds.id, 1, 11), { approve: yes, by: { way: 'code', name: 'python' } }); assert.ok(own.ok, own.error); const code = await newest('apply_operation');
+      assert.ok(code.own && code.by.way === 'code' && code.by.name === 'python' && code.changed.changed === 1 && !marks.of(ds.id), JSON.stringify(code)); assert.equal(await l.undoable(code), 'steps', 'taken back from the log as an AI\'s');
+      const step = (value) => ({ type: 'command', params: { command: 'apply_operation', args: edit(ds.id, 3, value) } });
+      const r = await flows.run({ id: 'x-egna', name: 'Mitt flöde', steps: [step(50)] }, {}); assert.ok(r.ok, JSON.stringify(r)); await waitFor(async () => { const e = await newest('run_flow'); return e && e.state === 'done'; }, 4000, 'the flow logged');
+      const list = (await l.list()).entries; const flow = list.find((e) => e.command === 'run_flow'); const inner = list.find((e) => e.command === 'apply_operation' && e.parent === flow.id);
+      assert.ok(flow.own && flow.by.way === 'flow' && flow.title.includes('Mitt flöde') && inner && inner.own && inner.approved !== false, JSON.stringify(list)); assert.equal(atWork, 0, 'nobody at work'); assert.ok(!marks.of(ds.id));
+      // Stopp is the AI's.
+      let answer = /** @type {any} */ (null); const held = D.require('data/commands').run('apply_operation', edit(ds.id, 1, 12), { by: { way: 'code', name: 'r' }, approve: () => new Promise((res) => { answer = res; }) });
+      await waitFor(() => answer, 4000, 'asked'); l.stop(); answer(true); assert.ok((await held).ok, 'their own goes on');
+      // The steps of a plan an AI runs stand under it, and are the AI's.
+      const plan = await run('run_plan', { name: 'AI-plan', steps: JSON.stringify([step(60)]) }); assert.ok(plan.ok, plan.error); await D.require('data/commands').looked(); const after = (await l.list()).entries; const p = after.find((e) => e.command === 'run_plan');
+      assert.ok(!p.own && after.some((e) => e.parent === p.id && !e.own && e.by.name === 'Provprogrammet') && after.filter((e) => e.command === 'run_flow').length === 1, JSON.stringify(after.slice(0, 3)));
+    } finally { heard(); marks.clear(); await datasets.remove(ds.id); }
+    return 'ok';
+  }, 30000);
 
   test('ai log: the tab beside the events lists the commands, shows where, undoes and empties', async (assert) => {
     await D.ensure(['flows']); await log().clear(); const ds = await table('Fliktabell');

@@ -175,7 +175,7 @@
      * the units confirmed at its import, else its $INSUNITS's, and whether its axes are swapped, or a raster with its size in its own
      * units (a picture's pixels, a PDF page's points).
      * @param {any} item
-     * @returns {Promise<{kind: 'dxf', lines: number[][], units: string, swapped: boolean, bounds: number[], cut: boolean}|{kind: 'image'|'pdf', image: any, size: number[], pages?: number}>}
+     * @returns {Promise<{kind: 'dxf', lines: number[][], texts: any[], units: string, swapped: boolean, bounds: number[], cut: boolean}|{kind: 'image'|'pdf', image: any, size: number[], pages?: number}>}
      */
     function sourceOf(item) {
       const key = [item.dataset, item.kind, item.file || '', item.kind === 'pdf' ? item.page || 1 : ''].join('|');
@@ -186,7 +186,7 @@
           const out = await dxf.lines(got.bytes);
           const facts = ((await datasets.get(item.dataset)) || {}).model; const said = (facts && facts.place) || {}; const units = said.units || (out.summary && out.summary.units);
           const b = out.summary && out.summary.bounds;
-          return { kind: 'dxf', lines: out.lines, units: UNITS[units] && DXF_UNITS.concat(['dm']).includes(units) ? units : '', swapped: !!said.swapped, bounds: Array.isArray(b) ? b : [0, 0, 1, 1], cut: !!out.cut };
+          return { kind: 'dxf', lines: out.lines, texts: out.texts || [], units: UNITS[units] && DXF_UNITS.concat(['dm']).includes(units) ? units : '', swapped: !!said.swapped, bounds: Array.isArray(b) ? b : [0, 0, 1, 1], cut: !!out.cut };
         }
         if (item.kind === 'image') {
           const got = await bytesOf(item, 'preview');
@@ -227,7 +227,7 @@
      * What an item draws in the storey's plane: a DXF's polylines ([[x, y], …] each), or a raster's corners (lower left, lower
      * right, upper right, upper left).
      * @param {any} item @param {any} src from sourceOf
-     * @returns {{lines?: number[][][], corners?: number[][], image?: any}}
+     * @returns {{lines?: number[][][], texts?: Array<{text: string, at: number[], size: number, turn: number, share: number}>, corners?: number[][], image?: any}}
      */
     function geometryOf(item, src) {
       const tr = transformOf(item);
@@ -238,7 +238,12 @@
           for (let i = 0; i + 1 < flat.length; i += 2) pts.push(tr.to([flat[i], flat[i + 1]]));
           if (pts.length >= 2) lines.push(pts);
         }
-        return { lines };
+        // A text goes with its drawing: its foot, a step along it, and its height in the storey's metres.
+        const texts = (src.texts || []).map((x) => {
+          const a = x.turn * Math.PI / 180; const at = tr.to(x.at); const on = tr.to([x.at[0] + Math.cos(a), x.at[1] + Math.sin(a)]);
+          return { text: x.text, at, size: x.size * tr.factor, turn: Math.atan2(on[1] - at[1], on[0] - at[0]) * 180 / Math.PI, share: x.share };
+        });
+        return { lines, texts };
       }
       const [w, hgt] = src.size;
       return { image: src.image, corners: [[0, 0], [w, 0], [w, hgt], [0, hgt]].map(tr.to) };

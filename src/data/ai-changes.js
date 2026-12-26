@@ -21,18 +21,22 @@
     async function content(id, handle) {
       const at = datasets.contentMarker(id);
       if (last && last.id === id && at && last.at === at) return last.rows;
-      const names = handle.columns.map((c) => c.name);
-      const total = Number((rowsOf(await handle.engine.exec('select count(*) from data'))[0] || [0])[0]);
+      const out = await readAll(handle.engine, handle.columns); if (out) last = { id, at, rows: out };
+      return out;
+    }
+    /** @param {any} engine @param {any[]} columns @returns {Promise<{names: string[], rows: Map<number, any[]>}|null>} */
+    async function readAll(engine, columns) {
+      const names = columns.map((c) => c.name);
+      const total = Number((rowsOf(await engine.exec('select count(*) from data'))[0] || [0])[0]);
       if (total > LIMITS.rows || total * names.length > LIMITS.cells) return null;
       const rows = new Map(); let from = null;
       for (;;) {
-        const page = rowsOf(await handle.engine.exec(`select rowid${names.map((n) => ', ' + q(n)).join('')} from data ${from === null ? '' : 'where rowid > ? '}order by rowid limit ${LIMITS.page}`, from === null ? [] : [from]));
+        const page = rowsOf(await engine.exec(`select rowid${names.map((n) => ', ' + q(n)).join('')} from data ${from === null ? '' : 'where rowid > ? '}order by rowid limit ${LIMITS.page}`, from === null ? [] : [from]));
         for (const r of page) rows.set(Number(r[0]), r.slice(1));
         if (page.length < LIMITS.page) break;
         from = page[page.length - 1][0];
       }
-      const out = { names, rows }; last = { id, at, rows: out };
-      return out;
+      return { names, rows };
     }
     const lastLog = async (handle) => Number((rowsOf(await handle.engine.exec('select max(rowid) from _log'))[0] || [0])[0]) || 0;
 
@@ -99,6 +103,25 @@
       const changed = /** @type {any} */ ({ unit: was.model ? 'objects' : 'rows', added: kinds.filter((k) => k === 'added').length, changed: kinds.filter((k) => k === 'changed').length, removed: found.removed.length, columns: found.columns });
       return { marks: kinds.length || found.removed.length || found.columns.length ? found : null, changed, undo };
     }
+    /**
+     * What an operation would change in a table, tried on a copy, with a few of the cells as they are and would be; null when it cannot
+     * be told so. @param {string} id @param {string} opId @param {any} params
+     */
+    async function tried(id, opId, params) {
+      const handle = await datasets.ensureOpen(id); if (isModel(handle.meta)) return null;
+      const was = await content(id, handle); if (!was) return null;
+      const now = await recipes.onCopy(id, opId, params, readAll); if (!now) return null;
+      const found = /** @type {any} */ (compare(was, now, handle.meta, handle.columns)); const samples = [];
+      const nameOf = (/** @type {any[]} */ r, /** @type {string[]} */ names, /** @type {string[]} */ but) => { const i = names.findIndex((n, j) => !but.includes(n) && typeof r[j] === 'string' && r[j] && r[j].length < 60); return i < 0 ? '' : String(r[i]); };
+      for (const [rowid, columns] of Object.entries(found.cells)) {
+        if (samples.length >= 5) break;
+        const [a, b] = [was.rows.get(Number(rowid)), now.rows.get(Number(rowid))]; const c = columns[0];
+        samples.push({ row: nameOf(a, was.names, columns) || String(rowid), column: c, from: a[was.names.indexOf(c)], to: b[now.names.indexOf(c)] });
+      }
+      const gone = was.names.filter((n) => !now.names.includes(n));
+      if (!Object.keys(found.kinds).length && !found.removed.length && !found.columns.length && !gone.length) return null;
+      return Object.assign(found, { samples, gone });
+    }
     /** Whether the command's own steps are the last ones still. @param {string} id @param {{n: number, log: number}|null} undo */
     async function canUndo(id, undo) {
       if (!undo || !undo.n) return false;
@@ -106,6 +129,6 @@
       await recipes.recall(id);
       return recipes.undoMarks(id).length >= undo.n && await lastLog(await datasets.ensureOpen(id)) === undo.log;
     }
-    return { LIMITS, before, after, canUndo, compare, lastLog: async (/** @type {string} */ id) => lastLog(await datasets.ensureOpen(id)) };
+    return { LIMITS, before, after, canUndo, compare, tried, lastLog: async (/** @type {string} */ id) => lastLog(await datasets.ensureOpen(id)) };
   });
 })();

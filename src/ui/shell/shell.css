@@ -88,7 +88,7 @@
 @media (prefers-reduced-motion: reduce) { .dm-tb-ai .dm-tb-ai-main dm-icon { animation: none; } }
 /* What an AI has just changed in a table: the row's bar at its edge and the cells it wrote in; the first column says it in words. */
 dm-table .dm-tr[data-change] > .dm-td:first-child { box-shadow: inset var(--dm-change-bar-w) 0 0 var(--dm-change); }
-dm-table .dm-tr[data-change="added"] > .dm-td, dm-table .dm-td[data-change] { background: var(--dm-change-soft); }
+dm-table .dm-tr:is([data-change="added"], [data-change="removed"]) > .dm-td, dm-table .dm-td[data-change] { background: var(--dm-change-soft); }
 dm-table .dm-td[data-change] { box-shadow: inset 0 -2px 0 var(--dm-change); }
 .dm-tb-sep { width: 1px; height: var(--dm-s-5); background: var(--dm-border); flex: 0 0 auto; margin: 0 var(--dm-s-1); }
 .dm-tb-save { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; color: var(--dm-ok); flex: 0 0 auto; }
@@ -983,6 +983,8 @@ body.dm-presenting { overflow: hidden; }
 .dm-model-strip-time [data-schedule4d-slider] { flex: 1 1 calc(var(--dm-gantt-slider-w) / 2); min-width: 0; }
 /* The width it asks for before it folds is small, so that the close button after it never stands on a row of its own. */
 .dm-model-strip-end { flex: 1 1 var(--dm-gantt-slider-w); margin-left: auto; min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--dm-s-1); }
+/* Kostnader has more buttons than that width holds: they keep one row, under the sum where it gets narrow (P-2884). */
+.dm-model-strip[data-costs5d] .dm-model-strip-end { flex-basis: auto; }
 /* Narrow: the close button stays beside the title, and the other actions get the row under it to themselves. */
 @media (max-width: 1099px) {
   .dm-model-strip-head > :first-child > .dm-model-strip-end { order: 1; flex: 1 0 100%; margin-left: 0; justify-content: flex-start; gap: 0; }

@@ -39,7 +39,13 @@
       async function open() {
         const mine = key; const c = await drop.choice(ds.id, mine); if (!hooks.isCurrent() || mine !== key) return;
         const chosen = /** @type {Set<number>} */ (new Set()); const answers = h('div', { class: 'dm-stack-sm', 'data-pdrop': ds.id }); const losses = h('div'); const sizing = h('div', { class: 'dm-stack-sm' }); let askedNow = '';
-        const again = () => { drop.keep(ds.id, mine, c).catch((err) => D.log('pressure-drop', err)); draw(); };
+        const again = () => { drop.keep(ds.id, mine, c).catch((err) => D.log('pressure-drop', err)); steady(draw); };
+        /** Draws the answers with the field in focus still where it was: what stands above it grows and shrinks (P-2884). @param {() => void} go */
+        const steady = (go) => {
+          const el = body.contains(document.activeElement) ? document.activeElement : null; const was = el ? el.getBoundingClientRect().top : 0; go(); if (!el || !el.isConnected) return;
+          let box = /** @type {any} */ (body.parentElement); while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+          if (box) box.scrollTop += el.getBoundingClientRect().top - was;
+        };
         const input = (/** @type {string} */ label, /** @type {string} */ title, /** @type {any} */ value, /** @type {any} */ attrs, /** @type {(el: any) => void} */ set) => { const el = /** @type {any} */ (h('dm-input', Object.assign({ label, title, value: value === null ? '' : String(value) }, attrs))); el.addEventListener('change', () => { set(el); again(); }); return el; };
         /** A figure of the person's, null when it is empty or outside what it may be. */
         const number = (/** @type {string} */ name, /** @type {number} */ min, /** @type {number} */ max, more = {}) => input(t('pdrop.' + name), t(`pdrop.${name}.tip`), /** @type {any} */ (c)[name], Object.assign({ type: 'number', step: 'any', min: String(min), max: String(max), ['data-pdrop-' + name]: '' }, more),

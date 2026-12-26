@@ -298,6 +298,24 @@
       return op.preview(ctx, ops.ownNames(op, params, handle.columns));
     }
 
+    /**
+     * An operation done on a copy of the dataset, which nobody else sees: its rows and columns afterwards. Null for one that needs more
+     * than the table itself (another dataset, a model, code, something fetched), found out by what it reaches for.
+     * @template T @param {string} id @param {string} opId @param {Record<string, any>} params @param {(engine: any, columns: any[]) => Promise<T>} read @returns {Promise<T|null>}
+     */
+    async function onCopy(id, opId, params, read) {
+      const op = ops.get(opId); if (op.prepare || /^(python_step|r_step|ifc_)/.test(opId)) return null;
+      const handle = await datasets.ensureOpen(id); if (kinds.of(handle.meta).computed) return null;
+      const engine = new (D.require('engines/sqlite').SqliteEngine)(); const beyond = {};
+      const stop = { get() { throw beyond; } };
+      try {
+        await engine.start(); await engine.open(await datasets.exportBytes(id));
+        for (const r of ((await engine.exec("select name from sqlite_master where type = 'index' and name like '\\_idx\\_%' escape '\\'"))[0] || { values: [] }).values) await engine.run(`drop index ${ops.q(r[0])}`);
+        const ctx = Object.defineProperties(ops.makeContext(engine, handle.columns), { datasetId: stop, ask: stop });
+        await op.apply(ctx, ops.ownNames(op, params, handle.columns));
+        return await read(engine, ctx.columns);
+      } catch (err) { if (err === beyond) return null; throw err; } finally { engine.terminate(); }
+    }
     function canUndo(id) { const s = undoStacks.get(id); return !!(s && s.length); }
     /** What the last undoable change of a dataset is known by, null without one: whether another change has come since. @param {string} id */
     function undoMark(id) { const s = undoStacks.get(id); return s && s.length ? s[s.length - 1] : null; }
@@ -470,6 +488,6 @@
 
     /** The copies from before the last steps that Ångra holds, newest first; `bytes` reads one, the whole dataset as a file. @param {string} id @returns {Promise<Array<{label: string, bytes: () => Promise<ArrayBuffer>}>>} */
     async function copies(id) { await recall(id); return (undoStacks.get(id) || []).filter((x) => !x.inverse).reverse().map((x) => ({ label: String(x.label || ''), bytes: () => undoKeep.bytesOf(id, x) })); }
-    return { apply, together, copies, preview, undo, redo, recall, canUndo, canRedo, undoMark, undoMarks, undoLabel, redoLabel, steps, standing, onOneRow, replay, toSQL, toR, exportJson, describe };
+    return { apply, together, copies, preview, onCopy, undo, redo, recall, canUndo, canRedo, undoMark, undoMarks, undoLabel, redoLabel, steps, standing, onOneRow, replay, toSQL, toR, exportJson, describe };
   });
 })();

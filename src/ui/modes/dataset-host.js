@@ -773,12 +773,15 @@
         // Jämför versioner's changes shown (ui/bearbeta/model-compare, store compareChanges): a first column names each element's.
         const idAt = changes && changes.datasetId === src ? cols.findIndex((c) => c.name === 'id') : -1;
         // What an AI has just changed in a table's rows (data/ai-marks) has the same column, and its rows and cells are marked.
-        const byRow = idAt < 0 ? D.require('data/ai-marks').of(src) : null; const rowMarks = byRow && byRow.by === 'rows' && Object.keys(byRow.kinds).length ? byRow : null;
+        // What it asks to do is marked too, while the person decides: the rows it would take away still stand here.
+        const byRow = idAt < 0 ? D.require('data/ai-marks').showing(src) : null; const asks = !!(byRow && byRow.proposed);
+        const kindsNow = byRow && byRow.by === 'rows' ? (asks ? Object.assign({}, byRow.kinds, Object.fromEntries(byRow.removed.map((/** @type {any} */ x) => [x.id, 'removed']))) : byRow.kinds) : {};
+        const rowMarks = Object.keys(kindsNow).length ? { kinds: kindsNow, cells: byRow.cells } : null;
         const change = (id) => { const kind = (rowMarks || changes).kinds[Number(id)]; return kind ? t('compare.kind.label.' + kind) : ''; }; // blank, not 'tom', for no change
         const colNames = D.require('data/column-names'); const home = src === ds.id ? ds : store.get().datasets.find((d) => d.id === src) || null;
         const marked = (/** @type {any[]} */ r) => Object.assign([change(r[0])].concat(r.slice(1)), { change: rowMarks.kinds[r[0]], changed: rowMarks.cells[r[0]] });
         const data = {
-          columns: (idAt >= 0 || rowMarks ? [{ key: CHANGE_KEY, label: t('compare.column'), type: 'text', readonly: true, description: t(rowMarks || changes.ai ? 'ailog.column.tip' : 'compare.column.tip'),
+          columns: (idAt >= 0 || rowMarks ? [{ key: CHANGE_KEY, label: t('compare.column'), type: 'text', readonly: true, description: t(asks ? 'ailog.column.tip.asked' : rowMarks || changes.ai ? 'ailog.column.tip' : 'compare.column.tip'),
             tones: { [t('compare.kind.label.removed')]: 'error', [t('compare.kind.label.changed')]: 'warn', [t('compare.kind.label.added')]: 'ok' } }] : [])
             .concat(cols.map((c) => ({ key: c.name, label: colNames.labelOf(c, home), type: c.type, description: colNames.aboutOf(c, home), unit: c.unit }))),
           rowCount: total + others.length,

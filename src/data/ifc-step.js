@@ -788,7 +788,7 @@
       }
       // A part of a type, aggregated or nested, is what each occurrence of the type is to have, a placeholder, and no element that stands in the building (P-2634, P-2726).
       var inTypes = typePartsOf(f, rooted);
-      var elements = []; var properties = []; var quantities = []; var storeyCounts = new Map(); var typeCounts = new Map();
+      var elements = []; var provisions = 0; var properties = []; var quantities = []; var storeyCounts = new Map(); var typeCounts = new Map();
       var done = 0;
       rooted.byType.forEach(function (list, t) {
         var name = f.typeNames[t];
@@ -831,6 +831,8 @@
           var pretty = prettyType(name);
           var category = STRUCTURE.test(name) ? 'struktur' : ROOMS.test(name) ? 'rum' : ANALYSED.test(name) ? 'analys' : 'byggdel';
           elements.push([id, a[0], pretty, category, a[2] || null, a[3] || null, typeof a[4] === 'string' ? a[4] : null, typeof a[7] === 'string' ? a[7] : null, storey, typeArgs ? (typeArgs[2] || null) : null, mats.length ? mats.join(', ') : null, classes.length ? classes.join(', ') : null, hasP ? JSON.stringify(pset) : null, hasQ ? JSON.stringify(qset) : null]);
+          // A proposed hole is a question, nothing built: a row of the table, but not counted as a building element (P-2884).
+          if (asks || (name === 'IFCBUILDINGELEMENTPROXY' && a[8] && a[8].e === 'PROVISIONFORVOID')) provisions++;
           if (category === 'byggdel') { typeCounts.set(pretty, (typeCounts.get(pretty) || 0) + 1); if (home !== null) storeyCounts.set(home, (storeyCounts.get(home) || 0) + 1); }
           if (++done % 5000 === 0) report(0.5 + 0.4 * Math.min(1, done / Math.max(1, f.count / 10)));
         }
@@ -853,7 +855,8 @@
         if (isRooted || KEPT.test(tn)) entities.push([f.ids[e], prettyType(tn), latin.decode(f.b.subarray(f.starts[e] + 1, Math.max(f.starts[e] + 1, f.ends[e] - 1)))]);
       }
       var summary = summaryOf(f);
-      summary.elements = elements.filter(function (r) { return r[3] === 'byggdel'; }).length;
+      summary.elements = elements.filter(function (r) { return r[3] === 'byggdel'; }).length - provisions;
+      if (provisions) summary.provisions = provisions;
       summary.rows = elements.length;
       summary.rooms = elements.filter(function (r) { return r[3] === 'rum'; }).length;
       summary.properties = properties.length;
