@@ -10,5 +10,11 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
+    'drawing.marks': 'Doors and windows',
+    'drawing.marks.left': '{n} tags of doors and windows do not fit at the scale of the drawing and are left out. Choose a larger scale or show a part of the plan.',
+    'drawing.marks.left.one': 'One tag of a door or a window does not fit at the scale of the drawing and is left out. Choose a larger scale or show a part of the plan.',
+    'drawing.measures': 'Measures',
+    'drawing.measures.left': '{n} measures of walls and rooms do not fit at the scale of the drawing and are left out. Choose a larger scale or show a part of the plan.',
+    'drawing.measures.left.one': 'One measure of a wall or a room does not fit at the scale of the drawing and is left out. Choose a larger scale or show a part of the plan.',
   }));
 })();
