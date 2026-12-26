@@ -98,7 +98,8 @@ class Memory(threading.Thread):
         self.k.CloseHandle(w.HANDLE(h))
         return c.private
 
-    def look(self):
+    def tree(self, pid):
+        """A browser's processes with the private memory of each, in GB."""
         h = self.k.CreateToolhelp32Snapshot(2, 0)
         e = Entry()
         e.size = ctypes.sizeof(e)
@@ -108,15 +109,18 @@ class Memory(threading.Thread):
             children.setdefault(e.parent, []).append(e.pid)
             more = self.k.Process32Next(w.HANDLE(h), ctypes.byref(e))
         self.k.CloseHandle(w.HANDLE(h))
+        seen, queue = set(), [pid]
+        while queue:
+            p = queue.pop()
+            if p not in seen:
+                seen.add(p)
+                queue += children.get(p, [])
+        return {p: self.private(p) / 2**30 for p in seen}
+
+    def look(self):
         total = 0
         for role, pid in list(self.windows.items()):
-            seen, queue = set(), [pid]
-            while queue:
-                p = queue.pop()
-                if p not in seen:
-                    seen.add(p)
-                    queue += children.get(p, [])
-            used = sum(map(self.private, seen)) / 2**30
+            used = sum(self.tree(pid).values())
             total += used
             self.most[role] = max(self.most.get(role, 0), used)
         s = self.machine()
@@ -207,12 +211,12 @@ HELPERS = """(async () => { const D = Dataspatium; await D.ensure(['families', '
 class Window(cdp.Page):
     """One role's app, in a browser and a profile of its own."""
 
-    def __init__(self, role, folder, server, memory):
+    def __init__(self, role, folder, server, memory, flags=()):
         self.role, self.server = role, server
         profile = folder / f"profile-{role}"
         self.process = subprocess.Popen([EDGE, "--headless=new", "--disable-gpu", "--enable-unsafe-swiftshader", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-background-networking", "--disable-component-update",
                                          "--disable-features=msImplicitSignin", "--lang=sv-SE", "--disable-popup-blocking", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
-                                         "--window-size=1400,1000", f"--user-data-dir={profile}", "--remote-debugging-port=0", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                         "--window-size=1400,1000", *flags, f"--user-data-dir={profile}", "--remote-debugging-port=0", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         memory.windows[role] = self.process.pid
         told, end, words = profile / "DevToolsActivePort", time.time() + 90, []
         while len(words) < 2:
@@ -234,6 +238,8 @@ class Window(cdp.Page):
         self.wait(READY, 120)
         time.sleep(4)  # over http the page loads itself once more for its service worker
         self.wait(READY, 120)
+        if not server:  # a window by itself (tools/measure_python.py)
+            return
         self.sign_in()
         if not self.run(HELPERS % {"server": json.dumps(SERVER), "project": json.dumps(server.project)}):
             raise SystemExit(f"{role}: the server is no source of the app")
@@ -401,6 +407,18 @@ def pictures(window, model, to):
     to.write_bytes(base64.b64decode(window.run(script % json.dumps(model), timeout=300).split(",", 1)[1]))
 
 
+def serve():
+    """The app from this folder, on 127.0.0.1:8080."""
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+    class Many(http.server.ThreadingHTTPServer):
+        request_queue_size = 256  # five windows ask for their scripts at once; the five of the standard refuse some
+
+    threading.Thread(target=Many(("127.0.0.1", 8080), functools.partial(Quiet, directory=str(ROOT))).serve_forever, daemon=True).start()
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--out", required=True)
@@ -419,14 +437,7 @@ def main():
     server = Server(work / "server")
     server.people({**{r: x["name"] for r, x in runs["roles"].items()}, MANAGER: "manager"})
 
-    class Quiet(http.server.SimpleHTTPRequestHandler):
-        def log_message(self, *_args):
-            pass
-
-    class Many(http.server.ThreadingHTTPServer):
-        request_queue_size = 256  # five windows ask for their scripts at once; the five of the standard refuse some
-
-    threading.Thread(target=Many(("127.0.0.1", 8080), functools.partial(Quiet, directory=str(ROOT))).serve_forever, daemon=True).start()
+    serve()
     memory.start()
     manager = Window(MANAGER, work, server, memory)
     say("  the project's AI policy: " + str(manager.five("policy").get("ai_policy")))
