@@ -355,7 +355,7 @@
         },
       };
       /** A format that is not a table's own, which an engine or its kind's writer makes, or null. @param {string} id */
-      const ownFormat = (id) => exporter.FORMATS.find((f) => f.id === id && (f.kind || f.viaR || f.tool)) || null;
+      const ownFormat = (id) => exporter.FORMATS.find((f) => f.id === id && (f.kind || f.viaR || f.tool || f.issues)) || null;
       /** @type {((q: {question: string, options: any[], free: boolean, signal?: AbortSignal}) => Promise<any>)|null} */ let asker = null;
       /** Who answers the step ask: the shell's dialog, a test's stand-in, or nobody (the step then fails). */
       function setAsker(fn) { asker = typeof fn === 'function' ? fn : null; }

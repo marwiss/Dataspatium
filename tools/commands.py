@@ -247,7 +247,7 @@ SV = {
     "the content as text, such as CSV, JSON or IFC": "innehållet som text, till exempel CSV, JSON eller IFC",
     "the content of any file as base64, at most 64 MB": "innehållet i vilken fil som helst som base64, högst 64 MB",
     "the file's exact name, from list_files": "filens exakta namn, ur list_files",
-    "file format; original: the file as it was read in, unchanged; plan-xplan: a German plan with the changes made in the app; those of a kind (model-, plan-, raster-, graph formats) only for a dataset of that kind, and the error lists what this one has": "filformat; original: filen som den lästes in, oförändrad; plan-xplan: en tysk plan med ändringarna som gjorts i appen; de som hör till ett slag (modell-, plan-, raster- och grafformat) bara för en datamängd av det slaget, och felet räknar upp vad den här har",
+    "file format; original: the file as it was read in, unchanged; plan-xplan: a German plan with the changes made in the app; bcf: a dataset of issues with their comments and pictures, which the person reviews as the file is made; those of a kind (model-, plan-, raster-, graph formats) only for a dataset of that kind, and the error lists what this one has": "filformat; original: filen som den lästes in, oförändrad; plan-xplan: en tysk plan med ändringarna som gjorts i appen; bcf: en datamängd med ärenden, med kommentarer och bilder, som personen granskar när filen skrivs; de som hör till ett slag (modell-, plan-, raster- och grafformat) bara för en datamängd av det slaget, och felet räknar upp vad den här har",
     "the description": "beskrivningen",
     "the file's exact name or document id": "filens exakta namn eller dokument-id",
     "the map chart's id or exact name": "kartans id eller exakta namn",

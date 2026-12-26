@@ -630,6 +630,8 @@
       /** What a step's file is made of, before it is made. A chart of code or a map, and a document with its charts, may hold more than their dataset. @param {string} type @param {any} p */
       async function madeOf(type, p) {
         if (type === 'export') {
+          // Reviewed as it was made (io/exporters/bcf-file), so it is not asked about again when it is fetched.
+          if (p.format === 'bcf') return { reviewed: true };
           // `original` is the format the dataset's own file has.
           const own = p.format === 'original' ? D.require('io/export').originalFormat(await datasets.get(p.datasetId)) : null;
           const chosen = ['sheets', 'storeys', 'paper', 'scale'].some((k) => p[k]) ? await D.ensure(['export'], () => D.require('io/export-choice').of(p.datasetId, p.format, p)) : null;
