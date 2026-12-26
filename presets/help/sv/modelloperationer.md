@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Rita lägger i ett
 ändringsset (se [Modellera](modellera.md) och [Analysera](analysera.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), katalog 1.123.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), katalog 1.124.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -1750,7 +1750,7 @@ Drar en hel rör-, kanal- eller kabelsträcka längs punkter i ett steg, med bö
 
 Argument: `storey` (text | null), `ifc_class` (text), `path` (lista med [x, y]), `shape` (objekt), `bend` (tal | null), `type` (heltal | text | null), `bend_type` (heltal | text | null), `predefined_type` (text | null), `object_type` (text | null), `name` (text | null), `flow` (text | null), `system_type` (text | null), `from_port` (heltal | text | null), `to_port` (heltal | text | null).
 
-Gränser: `path_max_points` 100, `max_depth` 200 m, `text_length` 200 tecken.
+Gränser: `min_bend_angle` 0,5°, `path_max_points` 100, `max_depth` 200 m, `text_length` 200 tecken.
 
 ## manage_changeset
 

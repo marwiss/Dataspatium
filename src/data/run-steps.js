@@ -1,17 +1,17 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * What create_run (core 1.148.0) makes of a run, told apart as the steps it stands for: a segment on each straight stretch, a bend where the
+ * What create_run (core 1.148.0, its least turn in the limits since 1.149.0) makes of a run, told apart as the steps it stands for: a segment on each straight stretch, a bend where the
  * path turns, and the ports at its two ends, which have the step's refs in that order. For whoever reads a change set's steps one by one
  * and for a later step that names one of them (ai/many-steps). The bends' room is reckoned as the core does it. Pure; metres in the storey's plane.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/run-steps', [], () => {
+  D.define('data/run-steps', ['ai/model-ops'], (modelOps) => {
     const TOOL = 'create_run';
-    /** The least turn that is a bend, degrees; at a smaller one the two segments meet as they are. */
-    const LEAST = 0.5;
+    /** The least turn that is a bend, degrees, from the core's catalogue; at a smaller one the two segments meet as they are. */
+    const LEAST = modelOps.LIMITS.min_bend_angle;
     const EPS = 1e-6;
     const PORTS = /** @type {Record<string, string>} */ ({ IfcPipeSegment: 'PIPE', IfcDuctSegment: 'DUCT', IfcCableCarrierSegment: 'CABLECARRIER', IfcCableSegment: 'CABLE' });
     const sub = (/** @type {number[]} */ a, /** @type {number[]} */ b) => a.map((v, i) => v - b[i]);
