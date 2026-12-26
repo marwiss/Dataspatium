@@ -226,7 +226,7 @@
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === mid.id), 3000, 'dataset');
       shell.activate('hantera');
       shell.store.set({ selectedId: mid.id });
-      const tabs = await waitFor(() => rootEl.querySelector('dm-tabs'), 5000, 'tabs');
+      const tabs = await waitFor(() => rootEl.querySelector('.dm-center dm-tabs'), 5000, 'tabs');
       const tab = await waitFor(() => Array.from(tabs.querySelectorAll('[role="tab"]')).find((b) => b.textContent.includes(t('provenance.title'))), 3000, 'the tab');
       tab.click();
       const view = await waitFor(() => rootEl.querySelector('[data-provenance] .dm-provenance-graph'), 5000, 'the graph');
@@ -370,7 +370,7 @@
         shell.ctx.services.files.download = (b, n) => { downloads.push({ blob: b, name: n }); };
         try {
           shell.activate('dela');
-          const tab = await waitFor(() => Array.from(root.querySelectorAll('dm-tabs [role="tab"]')).find((b) => b.textContent.includes(t('dela.tabs.publish'))), 5000, 'the tab');
+          const tab = await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((b) => b.textContent.includes(t('dela.tabs.publish'))), 5000, 'the tab');
           tab.click();
           const action = await waitFor(() => buttonIn(root, t('site.action')), 5000, 'the button');
           action.click();

@@ -242,9 +242,9 @@
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === savedTable.id), 3000, 'dataset');
       shell.store.set({ selectedId: model.id });
       shell.activate('analysera');
-      const outer = await waitFor(() => Array.from(root.querySelectorAll('dm-tabs [role="tab"]')).find((b) => b.textContent.trim() === t('analysera.tabs.model')), 10000, 'the model tab');
+      const outer = await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((b) => b.textContent.trim() === t('analysera.tabs.model')), 10000, 'the model tab');
       outer.click();
-      const tab = await waitFor(() => Array.from(root.querySelectorAll('dm-tabs [role="tab"]')).find((b) => b.textContent.trim() === t('model.tool.issues')), 10000, 'the tool tab');
+      const tab = await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((b) => b.textContent.trim() === t('model.tool.issues')), 10000, 'the tool tab');
       tab.click();
       const result = await waitFor(() => { const el = root.querySelector('.dm-tool-result'); return el && el.querySelector('dm-table') && el.textContent.includes(savedTable.name) ? el : null; }, 10000, 'the counts for the saved table');
       assert.ok(result, 'the note names the table');
@@ -313,7 +313,7 @@
         await waitFor(() => shell.store.get().datasets.some((d) => d.id === table.id), 3000, 'dataset');
         shell.store.set({ selectedId: table.id });
         shell.activate('dela');
-        const tab = await waitFor(() => Array.from(root.querySelectorAll('dm-tabs [role="tab"]')).find((b) => b.textContent.includes(t('dela.tabs.cde'))), 5000, 'the tab');
+        const tab = await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((b) => b.textContent.includes(t('dela.tabs.cde'))), 5000, 'the tab');
         tab.click();
         const free = () => { const x = /** @type {any} */ (root.querySelector('[data-cde-send]')); return x && !x.disabled && !x.loading ? x : null; };
         await waitFor(free, 8000, 'the send button, once the projects are read');
@@ -370,7 +370,7 @@
       const out = await D.require('data/share-scan').exportCopy(await datasets.get(m.id), 'model-view-reference', {}); assert.equal(out.filename, 'Vyhus Reference View.ifc', 'not the model\'s own name');
       await withApp(async (shell, root) => {
         await waitFor(() => shell.store.get().datasets.some((d) => d.id === m.id), 5000, 'the model'); shell.store.set({ selectedId: m.id }); shell.activate('dela');
-        (await waitFor(() => Array.from(root.querySelectorAll('dm-tabs [role="tab"]')).find((b) => b.textContent.includes(t('dela.tabs.cde'))), 5000, 'the tab')).click();
+        (await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((b) => b.textContent.includes(t('dela.tabs.cde'))), 5000, 'the tab')).click();
         const select = (label) => /** @type {any} */ (Array.from(root.querySelectorAll('dm-select')).find((x) => x.getAttribute('label') === t(label)));
         const pick = (label, value) => { const el = select(label); el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); };
         const version = () => root.querySelector('[data-cde-send-version]'); await waitFor(version, 15000, 'the model itself is its next version');

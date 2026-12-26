@@ -88,7 +88,7 @@
       shell.ctx.services.files.download = (blob, name) => { got.push({ blob, name }); };
       try {
         shell.activate('dela');
-        const tab = await waitFor(() => Array.from(root.querySelectorAll('dm-tabs [role="tab"], dm-tabs button')).find((b) => b.textContent.trim() === t('dela.tabs.publish')), 3000, 'the tab');
+        const tab = await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"], .dm-center dm-tabs button')).find((b) => b.textContent.trim() === t('dela.tabs.publish')), 3000, 'the tab');
         /** @type {HTMLElement} */ (tab).click();
         const heading = await waitFor(() => Array.from(root.querySelectorAll('h4')).find((x) => x.textContent === t('dela.publish.issues')), 5000, 'the issue reports');
         const rows = [];
