@@ -94,6 +94,30 @@
       });
       return { lanes, rows };
     }
-    return { said, words, told, graph, MOST_LANES };
+    /**
+     * The points with none above one that was built on it, otherwise as they came: git lists by time, and what is made within the same second
+     * may come with the older first. A version stands above every earlier one, also when the one between them is not listed.
+     * @param {any[]} entries newest first @returns {any[]}
+     */
+    function inOrder(entries) {
+      const by = new Map(entries.map((e) => [e.commit, e])); const versions = entries.filter((e) => e.kind === 'version' && e.versionIndex).sort((a, b) => a.versionIndex - b.versionIndex);
+      const after = /** @type {Map<any, any[]>} */ (new Map(entries.map((e) => [e, []]))); const built = (/** @type {any} */ e, /** @type {any} */ on) => { if (on && on !== e) /** @type {any[]} */ (after.get(on)).push(e); };
+      for (const e of entries) {
+        for (const p of e.parents || []) built(e, by.get(p));
+        if (e.kind !== 'version' && !by.has((e.parents || [])[0])) built(e, versions.filter((v) => v.versionIndex <= (Number(e.baseVersionIndex) || 0)).pop());
+      }
+      versions.forEach((v, i) => built(v, versions[i - 1]));
+      const out = /** @type {any[]} */ ([]); const seen = new Set();
+      for (const e of entries) {
+        // What was built on it goes first; a stack, since a page holds five hundred.
+        const stack = [e];
+        while (stack.length) {
+          const x = stack[stack.length - 1]; seen.add(x); const next = /** @type {any[]} */ (after.get(x)).find((c) => !seen.has(c));
+          if (next) stack.push(next); else { stack.pop(); if (!out.includes(x)) out.push(x); }
+        }
+      }
+      return out;
+    }
+    return { said, words, told, graph, inOrder, MOST_LANES };
   });
 })();

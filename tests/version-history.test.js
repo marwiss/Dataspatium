@@ -79,6 +79,18 @@
     assert.deepEqual([h.told(more)[0].met, h.told(more)[1].into, h.told(more)[4].into], [3, 5, 5]);
   });
 
+  test('version history: what was made within the same second still stands with the newer above what it was built on', async (assert) => {
+    const h = D.require('data/version-history'); const names = (/** @type {any[]} */ l) => l.map((e) => (e.kind === 'version' ? '' : e.kind[0]) + (e.versionIndex || e.mergedWith));
+    // As Dataregium 0.5.1 gave 104 points: a conflict on version 1 brings that one in before version 2.
+    const same = [side(900, { kind: 'conflict', parents: [hex(1)], baseVersionIndex: 1, mergedWith: 4, author: 'bo' }), version(4, {}), version(3, {}), version(1, {}), version(2, {})];
+    assert.deepEqual(names(h.inOrder(same)), ['c4', '4', '3', '2', '1']); assert.deepEqual(h.graph(h.inOrder(same), true).rows.map((/** @type {any} */ r) => r.below.length), [1, 2, 2, 2, 0], 'and the lines hold');
+    assert.deepEqual(h.inOrder(house()), house(), 'what is in order stays as it came'); assert.deepEqual(h.inOrder([]), []);
+    const back = h.inOrder(house().reverse()); const at = (/** @type {string} */ c) => back.findIndex((e) => e.commit === c); assert.ok(back.length === 8 && back.every((e, i) => e.parents.every((/** @type {string} */ p) => at(p) > i)), 'whatever the order was: ' + names(back));
+    // Version 3 has version 2's file and is not listed: 4 follows a commit that is not there.
+    assert.deepEqual(names(h.inOrder([version(2, {}), version(4, {}), version(1, {}), side(901, { kind: 'conflict', parents: [hex(3)], baseVersionIndex: 3, mergedWith: 4 })])), ['c4', '4', '2', '1']);
+    const long = Array.from({ length: 500 }, (_, i) => version(i + 1, {})); assert.deepEqual(h.inOrder(long).map((/** @type {any} */ e) => e.versionIndex), long.map((e) => e.versionIndex).reverse(), 'a whole page the wrong way round');
+  });
+
   test('version history: the list tells how each version came in, and asks for a message only when its row is in view', async (assert) => {
     D.require('ui/components'); const { create } = await D.ensure(['bearbeta', 'cde'], () => D.require('ui/bearbeta/history-list'));
     const list = Array.from({ length: 60 }, (_, i) => version(70 - i, { commit: hex(500 + i), parents: [hex(501 + i)], date: '2026-12-01T08:00:00Z' })).concat(house());
