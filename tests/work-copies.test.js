@@ -258,6 +258,8 @@
     /** The room's model as version 2 with ours made here, and theirs as the server's version 3. */
     const made = async () => {
       await connect(); W.latest = 3; W.files = { 2: fx.file('wall', 'base'), 3: fx.file('wall', 'theirs') };
+      // The base kept from the tests before is another file of the same version.
+      await opencde.keepBase(connector, 'doc-w', 2, enc.encode(W.files[2]));
       const ds = await importer.run(new File([fx.file('wall', 'base')], 'model.ifc', { type: 'application/x-step' }), { format: 'model' }, null, 'Rum i kopia'); created.push(ds.id); const meta = await datasets.get(ds.id);
       await datasets.updateMeta(ds.id, { source: Object.assign({}, meta.source || { kind: 'file' }, { cde: { connectorId: connector.id, connectorName: connector.name, host: 'tests', projectId: 'p-w', projectName: 'Projektet', kind: 'document', documentId: 'doc-w', versionIndex: 2, fetchedAt: new Date().toISOString() } }) });
       await new Promise((r) => setTimeout(r, 5)); bridge.runIfcApply = async () => /** @type {any} */ ({ bytes: enc.encode(fx.file('wall', 'ours')), info: { changed: 1, rows: 1, file: 'model.ifc' }, log: [] });
@@ -276,7 +278,7 @@
         ds = await made(); const r = await work.join(ds.id); assert.deepEqual([r.state, r.rooms.state, calls, asked.length], ['joined', 'done', 2, 2], 'the button does it at once when Python runs, and asks for nothing');
         assert.ok(work.words('x', r).includes(t('mergerooms.done', { n: 1, names: 'Room 1' }))); await recipes.undo(ds.id); await recipes.undo(ds.id); assert.equal(await textOf(ds.id), fx.file('wall', 'ours'), 'two steps back');
       });
-    } finally { bridge.runIfcChangeset = real.change; bridge.runIfcApply = real.apply; bridge.state = real.state; ask.ready = real.ready; }
+    } finally { bridge.runIfcChangeset = real.change; bridge.runIfcApply = real.apply; bridge.state = real.state; ask.ready = real.ready; await opencde.keepBase(connector, 'doc-w', 2, enc.encode(file(corpus.cases['01-add-wall-each-side'].baseFile))); }
     return 'ok';
   }, 90000);
 
