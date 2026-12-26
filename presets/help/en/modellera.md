@@ -25,7 +25,7 @@ Write the measure in figures while you draw, or open *Exact input*. *Snapping* p
 ## From a drawing
 
 1. Bring the drawing in as a PDF in *Import* and open the model in *Draw*, *2D*.
-2. Open *Underlays* and choose the page under *Add underlay*. If the file has a plan for each storey, choose *a storey per page*: the pages
+2. Open *Underlays* and choose the page under *Add underlay*. If the file has a plan for each storey, choose the line with a storey per page: the pages
    are laid on each other by their grid lines, and the levels are read from section and elevation.
 3. Press *Build parts*. The app proposes walls, doors, windows, columns and rooms. What is uncertain is marked, with the reason.
 4. Put the proposals in *Changes*, preview and approve. Once the walls are in the model, floors and a gable roof can be built under

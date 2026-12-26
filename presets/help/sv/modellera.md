@@ -25,7 +25,7 @@ Skriv måttet med siffror medan du ritar, eller öppna *Exakt inmatning*. *Fäst
 ## Ur en ritning
 
 1. Hämta ritningen som PDF i *Inhämta* och öppna modellen i *Rita*, *2D*.
-2. Öppna *Underlag* och välj sidan under *Lägg till underlag*. Har filen en plan per våning väljer du *en våning per sida*: sidorna läggs på
+2. Öppna *Underlag* och välj sidan under *Lägg till underlag*. Har filen en plan per våning väljer du alternativet med en våning per sida: sidorna läggs på
    varandra efter stomlinjerna, och nivåerna läses ur sektion och fasad.
 3. Tryck på *Bygg delar*. Appen föreslår väggar, dörrar, fönster, pelare och rum. Det osäkra är märkt, med skälet.
 4. Lägg förslagen i *Ändringar*, förhandsvisa och godkänn. När väggarna finns i modellen kan bjälklag och sadeltak byggas under
