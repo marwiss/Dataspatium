@@ -91,8 +91,10 @@
   .dm-tb-ai .dm-tb-ai-main { position: static; }
   .dm-topbar .dm-tb-ai .dm-tb-ai-words { left: auto; right: var(--dm-s-2); max-width: calc(100% - 2 * var(--dm-s-2)); box-sizing: border-box; }
   .dm-tb-ai [data-ai-undo-last], .dm-tb-ai [data-ai-marks-clear] { display: none; }
-  .dm-drawer-head { flex-wrap: wrap; height: auto; padding: 0 var(--dm-s-2); }
-  .dm-drawer-head > .dm-row { margin-left: auto; }
+  /* Stopp takes the place of the saved mark and the notices while something goes on. */
+  .dm-tb-ai:is([data-ai-work="reading"], [data-ai-work="writing"], [data-ai-work="asking"], [data-ai-work="between"]) ~ :is(.dm-tb-save, .dm-tb-save + .dm-tb-pop + .dm-tb-pop) { display: none; }
+  .dm-drawer .dm-drawer-head { flex-wrap: wrap; height: auto; padding: 0 var(--dm-s-2); }
+  .dm-drawer .dm-drawer-head > .dm-row { margin-left: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .dm-tb-ai .dm-tb-ai-main dm-icon { animation: none; } }
 /* What an AI has just changed in a table: the row's bar at its edge and the cells it wrote in; the first column says it in words. */
