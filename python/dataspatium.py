@@ -1346,8 +1346,39 @@ _ifc_open_kept = {}
 def _ifc_let_go():
     """The models kept open go; the app says so before any other job."""
     if _ifc_open_kept:
+        path = _ifc_open_kept.get("source")
+        if path and os.path.exists(path):
+            os.remove(path)
         _ifc_open_kept.clear()
         gc.collect()
+
+
+IFC_AGAIN_MAX = 30000000  # bytes: a larger file takes so long to read that what the person does next would wait for it
+
+
+def _ifc_open_later(path):
+    """Keeps the file of a preview whose changed model could not be taken back, for _ifc_open_again; false when both models are there, or none, or the
+    file is large."""
+    if _ifc_open_kept.get("base") is None or _ifc_open_kept.get("work") is not None or os.path.getsize(path) > IFC_AGAIN_MAX:
+        return "false"
+    os.replace(path, path + ".kept")
+    _ifc_open_kept["source"] = path + ".kept"
+    return "true"
+
+
+def _ifc_open_again():
+    """Reads the file that _ifc_open_later kept once more, while nobody waits, so that the next change of it has both its models open (P-2940)."""
+    path = _ifc_open_kept.pop("source", None)
+    if path is None or not os.path.exists(path):
+        return "false"
+    try:
+        said = _SPF_RECODED[0]
+        gc.collect()
+        _ifc_open_kept["work"] = _ifc_open(path)
+        _SPF_RECODED[0] = said
+    finally:
+        os.remove(path)
+    return "true"
 
 
 def _ifc_file_key(path, known):
@@ -2922,25 +2953,29 @@ def _ifc_global_new(base, model):
             for rule, _ in sorted(after - before)]
 
 
-def _ifc_integrity(model):
+def _ifc_integrity(model, near=None):
     """What breaks the model's relationships, keyed so that a base and its candidate can be compared: openings without a host,
     doors and windows without an opening, elements outside the spatial structure, and relationships with nothing on one side.
     A door or window outside an opening is a warning: IFC allows it (a door made from a proxy by change_class, one in a frame of its
-    own), and it is often a sign that its opening was forgotten."""
+    own), and it is often a sign that its opening was forgotten. near (STEP ids): only those instances are tried."""
     out = {}
+    close = None if near is None else [model.by_id(i) for i in near if _ifc_has(model, i)]
+
+    def of(cls):
+        return model.by_type(cls) if close is None else [e for e in close if e.is_a(cls)]
 
     def add(kind, e, message, level="error"):
         key = "%s:%s" % (kind, getattr(e, "GlobalId", None) or e.id())
         out[key] = {"level": level, "kind": "integrity", "ifc_class": e.is_a(), "id": e.id(), "attribute": None, "message": message}
 
-    for o in model.by_type("IfcOpeningElement"):
+    for o in of("IfcOpeningElement"):
         if not (getattr(o, "VoidsElements", None) or ()):
             add("opening", o, "opening without a host element")
     for cls in ("IfcDoor", "IfcWindow"):
-        for e in model.by_type(cls):
+        for e in of(cls):
             if not (getattr(e, "FillsVoids", None) or ()):
                 add("filling", e, "%s without an opening" % cls, "warning")
-    for e in model.by_type("IfcElement"):
+    for e in of("IfcElement"):
         if e.is_a("IfcFeatureElement"):
             continue
         if (getattr(e, "ContainedInStructure", None) or ()) or (getattr(e, "Decomposes", None) or ()) or (getattr(e, "FillsVoids", None) or ()):
@@ -2952,13 +2987,23 @@ def _ifc_integrity(model):
                       ("IfcRelDefinesByProperties", "RelatedObjects"), ("IfcRelAssociatesMaterial", "RelatedObjects"),
                       ("IfcRelDefinesByType", "RelatedObjects")):
         try:
-            rels = model.by_type(cls)
+            rels = of(cls)
         except Exception:
             continue
         for r in rels:
             if not (getattr(r, attr, None) or ()):
                 add("empty", r, "%s with no %s" % (cls, attr))
     return out
+
+
+def _ifc_integrity_new(base, model, near=None):
+    """What a change broke in the model's relationships (_ifc_integrity): the candidate's findings that the base has not. near: the instances
+    written anew and what they name or named (_IfcRows.checked), outside which nothing can have altered: when nothing is wrong with those the rest
+    of a large model is not gone through (P-2940)."""
+    if near is not None and not _ifc_integrity(model, near):
+        return []
+    before = _ifc_integrity(base)
+    return [f for key, f in _ifc_integrity(model).items() if key not in before]
 
 
 # ---- buildingSMART's normative rules (recommendation 8 of the native IFC study, 2026-11-12) -------------------------
@@ -3082,7 +3127,7 @@ class _Rules:
     that concern the whole model (GRF001, GRF003, GRF005), and `run(scope)` both, on every instance or on the step ids in scope. A
     finding is {level, kind "rule", rule, ifc_class, id, guid, attribute, message}, keyed so that a base and its candidate compare."""
 
-    def __init__(self, model):
+    def __init__(self, model, guids=None):
         self.m = model
         schema = str(getattr(model, "schema", "") or "").upper()
         self.family = "IFC4X3" if schema.startswith("IFC4X3") else "IFC2X3" if schema.startswith("IFC2X3") else "IFC4"
@@ -3093,7 +3138,7 @@ class _Rules:
         self.values = table["values"]
         self._precision = None
         self._templates = False
-        self._guids = None
+        self._guids = guids  # how many instances have each GlobalId, when the caller knows it
 
     # -- helpers
     @property
@@ -3119,7 +3164,7 @@ class _Rules:
         if self._guids is None:
             self._guids = {}
             for e in self.m.by_type("IfcRoot"):
-                g = getattr(e, "GlobalId", None)
+                g = e[0]  # its GlobalId
                 self._guids[g] = self._guids.get(g, 0) + 1
         return self._guids
 
@@ -3656,11 +3701,28 @@ def _ifc_max_id(model):
         return max((e.id() for e in model), default=0)
 
 
-def _ifc_rules_new(base, model, touched=(), made=None):
+def _ifc_guids_after(base, model, touched, facts):
+    """How many instances of the changed model have each GlobalId: the base's, counted once for a file (facts, kept with its open models), with those
+    of what the change touched and made counted anew (P-2940)."""
+    had = facts.get("guids") or _Rules(base).guids
+    if len(had) <= _IfcTouched.WAS_MAX:  # those of a huge model take too much of Python's memory to be kept
+        facts["guids"] = had
+    out = dict(had)
+    for i in touched.old | touched.made:
+        for m, n in ((base, -1), (model, 1)):
+            e = m.by_id(i) if (n > 0 or i in touched.old) and _ifc_has(m, i) else None
+            if e is not None and e.is_a("IfcRoot"):
+                g = getattr(e, "GlobalId", None)
+                out[g] = out.get(g, 0) + n
+    return out
+
+
+def _ifc_rules_new(base, model, touched=(), made=None, guids=None, before_guids=None):
     """The rules' findings on a candidate that its base did not have (_ifc_changeset): the instances the change set added (step ids
     above the base's), the ones it touched with their property and quantity sets and their types are tried, a finding on an instance
     the base has counts only when the base's instance lacks it, and the model-level rules count when the base passed them. `made`: the
-    ids of what the change set made (_IfcTouched), without which the whole model is gone through for them."""
+    ids of what the change set made (_IfcTouched), without which the whole model is gone through for them. guids: how many instances have
+    each GlobalId (_ifc_guids_after), before_guids in the base, counted here when they are not given."""
     top = _ifc_max_id(base)
     scope = {e.id() for e in model if e.id() > top} if made is None else {i for i in made if i > top and _ifc_has(model, i)}  # the ids may start far above the base's own (a guard of a long history)
     for i in touched:
@@ -3675,11 +3737,11 @@ def _ifc_rules_new(base, model, touched=(), made=None):
                 scope.add(d.id())
         for rel in (getattr(e, "IsTypedBy", None) or ()):
             scope.add(rel.RelatingType.id())
-    candidate = _Rules(model).run(scope)
+    candidate = _Rules(model, guids).run(scope)
     old = [f for f in candidate.values() if f.get("id") is not None and f["id"] <= top]
     before = {}
     if old:
-        rules = _Rules(base)
+        rules = _Rules(base, before_guids)
         for i in {f["id"] for f in old}:
             try:
                 for f in rules.of(base.by_id(i)):
@@ -3879,11 +3941,16 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     # The models of the preview before, when it was of this very file: the one taken back is changed anew, the other is the base (P-2312).
     kept_key = _ifc_file_key(source, known) if opts.get("keep") or _ifc_open_kept else None
     base = model = None
+    facts = {}  # what is the same for every change of this file
     if _ifc_open_kept.get("key") == kept_key and kept_key is not None:
+        facts = _ifc_open_kept.get("facts") or facts
         base, model, _SPF_RECODED[0] = _ifc_open_kept["base"], _ifc_open_kept["work"], _ifc_open_kept["recoded"]
         if model is None:
             base, model = None, base
     opened = (base is not None) + (model is not None)
+    later = _ifc_open_kept.get("source")
+    if later and os.path.exists(later):
+        os.remove(later)
     _ifc_open_kept.clear()
     if model is None:
         gc.collect()
@@ -3961,8 +4028,7 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     findings, errors, had = _ifc_schema_new(base, model, findings, errors)
     lap("schema")
     try:
-        before = _ifc_integrity(base)
-        broken = [f for key, f in _ifc_integrity(model).items() if key not in before] + _ifc_global_new(base, model)
+        broken = _ifc_integrity_new(base, model, changed_ids if rows.why is None else None) + _ifc_global_new(base, model)
     except Exception as exc:
         broken = [{"level": "error", "kind": "integrity", "ifc_class": None, "id": None, "attribute": None, "message": "integrity check failed: %s" % exc}]
     findings = broken[:20] + findings
@@ -3970,7 +4036,7 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     errors += sum(1 for f in broken if f.get("level") == "error")
     lap("relations")
     try:
-        rules = _ifc_rules_new(base, model, [r.get("id") for r in cs.created + list(cs.changed.values())], touched.made)
+        rules = _ifc_rules_new(base, model, [r.get("id") for r in cs.created + list(cs.changed.values())], touched.made, _ifc_guids_after(base, model, touched, facts) if rows.why is None else None, facts.get("guids"))
     except Exception as exc:
         rules = {"findings": [], "errors": 0, "warnings": 0, "rules": {}, "error": "%s: %s" % (type(exc).__name__, exc)}
     lap("rules")
@@ -3986,7 +4052,7 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     # Only the storeys whose walls the change set touched: a preview of other changes on a large model stays quick.
     storeys = {r.get("storey") for r in cs.created + list(cs.changed.values()) + cs.deleted if str(r.get("ifc_class") or "").startswith(("IfcWall", "IfcCurtainWall"))}
     try:
-        topology = _ifc_topology(model, storeys=storeys) if storeys else []
+        topology = cs.topology_after(storeys) if storeys else []  # what the steps have read of it already is not read again
     except Exception as exc:
         topology = {"error": str(exc) or type(exc).__name__}
     extra = {"wrote": {"rows": len(rows.after)} if rows.why is None else {"whole": rows.why}, "rules": {k: v for k, v in rules.items() if k != "findings"}, "losses": losses, "before": had}
@@ -3996,7 +4062,7 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
         extra["ids"] = _ifc_ids_brief(model, opts["ids"])
     elements = len(model.by_type("IfcElement")) - sum(model.by_id(x).is_a("IfcElement") for x in _ifc_placeholders(model))
     if opts.get("keep"):
-        _ifc_open_kept.update(key=kept_key, base=base, work=model if touched.back() else None, recoded=recoded)
+        _ifc_open_kept.update(key=kept_key, base=base, work=model if touched.back() else None, recoded=recoded, facts=facts)
         extra["kept"] = {"used": opened, "left": 2 if _ifc_open_kept["work"] is not None else 1}
     lap("rest")
     return json.dumps(dict({"times": times, "elements": elements, "entities": size, "file": file_name, "operations": len(ops),

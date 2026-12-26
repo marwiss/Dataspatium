@@ -69,6 +69,7 @@
         /** A command the code asked for is under way and may use Python meanwhile, since the code only waits. */ this.lent = false;
         /** What the code's run had when such a command's job took Python: put back when the job is done. @type {any} */ this.inner = null;
         /** @type {((info: {done: number, total: number}) => void)|null} who hears how far the job under way has come */ this.telling = null;
+        /** The reading of a preview's model that is to come (openAgain), and what it gives when done. @type {{}|null} */ this.again = null; /** @type {Promise<any>|null} */ this.opened = null;
         /** Those who stand in line for Python: work that nobody waits for gives way to them (`behind`). */ this.waiting = 0;
         this.listeners = new Set();
       }
@@ -588,7 +589,7 @@
        * @returns {Promise<{bytes: Uint8Array, info: any, log: Array<{kind: string, text: string}>}>}
        */
       async runIfcChangeset(changes, bytes, options = {}) {
-        const sized = bytes && bytes.ifc ? bytes.ifc.byteLength : 0;  // before the bytes are handed over
+        this.again = null; const sized = bytes && bytes.ifc ? bytes.ifc.byteLength : 0;  // before the bytes are handed over
         return this.ifcJob(async () => {
           await this.give(MODEL, bytes);
           const wheel = {};
@@ -606,8 +607,19 @@
           await this.ensurePackages(changesetPackages(changes).concat(options.express ? ['pytest'] : [], idsPath || large ? ['ifctester'] : []), options.express ? Object.assign({ why: D.t('consent.why.express') }, options) : options);
           this.streams = [];
           const info = await this.engine.evalJson(`_dataspatium._ifc_changeset("/data/step/model.in", ${JSON.stringify(JSON.stringify(changes))}, "/data/step/model-out.ifc", ${JSON.stringify(JSON.stringify(wheel))})`);
+          if (options.keep && info && info.kept && info.kept.left === 1 && await this.engine.evalJson(`_dataspatium._ifc_open_later(${JSON.stringify(MODEL)})`)) this.openAgain();
           return this.takeIfc('/data/step/model-out.ifc', Object.assign({ name: options.name || '' }, info || {}), [MODEL, MODEL + '.json', '/data/step/changeset-in.ifc'].concat(idsPath ? [idsPath] : [], libPaths));
         }, Object.assign({ models: true }, options));
+      }
+
+      /**
+       * The model that a preview changed and could not take back is read once more while nobody waits, so that the next change of the same file finds
+       * both its models open (P-2940): reading takes longer than most steps. Whatever comes before it takes its place.
+       */
+      openAgain() {
+        const mine = this.again = {}; const wanted = () => this.again === mine && this.modelsOpen && !this.waiting;
+        this.opened = new Promise((resolve) => setTimeout(resolve, 200)).then(() => this.ifcJob(() => this.engine.evalJson('_dataspatium._ifc_open_again()'), { ask: false, behind: wanted }))
+          .catch((err) => { if (err && err.name !== 'AbortError') D.log('python', 'the model could not be read again', err); return false; });
       }
 
       /**
