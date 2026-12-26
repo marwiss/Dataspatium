@@ -1023,6 +1023,18 @@
       "covers": ["ai:plan-fact-tools.get_plan_facts", "ai:plan-fact-tools.compare_versions", "ai:dp-tools.get_plan_overview", "ai:dp-tools.get_provision", "ai:dp-tools.list_provisions", "ai:dp-tools.search_catalogue", "ai:plan-tools.get_area", "ai:plan-tools.get_plan_overview", "ai:plan-tools.get_section", "ai:plan-tools.list_areas", "ai:plan-tools.list_links", "ai:plan-tools.list_sections", "ai:xplan-tools.get_object", "ai:xplan-tools.get_plan_overview", "ai:xplan-tools.list_objects", "ai:xplan-tools.list_properties"]
     },
     {
+      "name": "check_plan_schema",
+      "group": "places",
+      "tier": "bim-gis",
+      "since": "0.5.0",
+      "writes": false,
+      "summary": {"sv": "Prövar en tysk plans fil mot egna schemafiler (XSD).", "en": "Tries a German plan's file against schema files of your own (XSD)."},
+      "description": "Tries the XPlanGML file of a German plan, as it is now, against the XSD schema files given in a ZIP: those of the plan's version of XPlanGML and all they import (GML 3.2 and more). No schema is in the app and none is fetched; what is missing in the ZIP is told. status: fail when something differs from the schemas, follows when nothing does and everything was tried, partly when nothing does in what could be tried, untried when no file describes the plan's version. Not even follows says that the plan is valid: the standard's other rules and the law are not tried. It needs Python and changes nothing.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the plan: dataset id or exact name"}, "schemas_base64": {"type": "string", "description": "a ZIP of the .xsd files, in their folders, as base64"}, "limit": {"type": ["integer", "null"], "description": "at most this many findings, null for 200", "minimum": 1, "maximum": 1000}}, "required": ["dataset", "schemas_base64", "limit"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"status": {"type": "string", "enum": ["fail", "follows", "partly", "untried"]}, "summary": {"type": "string"}, "namespace": {"type": "string", "description": "the plan's own, with its version"}, "schema_files": {"type": "integer", "description": "how many of the files were used"}, "missing": {"type": "array", "items": {"type": "string"}, "description": "addresses the schemas name that are not among the files"}, "unreadable": {"type": "array", "items": {"type": "string"}}, "unresolved": {"type": "array", "items": {"type": "string"}, "description": "what the schemas refer to that was not found"}, "findings": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": ["string", "null"], "description": "the object's gml:id"}, "class": {"type": ["string", "null"]}, "path": {"type": "string"}, "reason": {"type": "string"}}, "required": ["id", "class", "path", "reason"], "additionalProperties": false}}, "truncated": {"type": "boolean"}}, "required": ["status", "summary", "namespace", "schema_files", "missing", "unreadable", "unresolved", "findings", "truncated"], "additionalProperties": false},
+      "example": {"dataset": "Bebauungsplan", "schemas_base64": "UEsDBBQAAAAIAA==", "limit": 100}
+    },
+    {
       "name": "check_plan_changes",
       "group": "places",
       "tier": "bim-gis",

@@ -138,6 +138,23 @@
   }
   const byName = async (name) => (await model.rowsOf(ds.id, `select rowid, * from data where namn = '${name}'`))[0];
 
+  /** The bar in a phone's width (366 px of 390): what stands past its edge, what is hidden, and what Fler alternativ holds. @param {any} bar */
+  async function phoneBar(bar) {
+    const was = bar.style.cssText;
+    bar.style.cssText = 'flex: none; width: 366px; max-width: 366px;';
+    await wait(150);
+    const right = bar.getBoundingClientRect().right;
+    const tools = /** @type {any[]} */ (Array.from(bar.querySelectorAll('.dm-view-bar-lead :is(dm-button, dm-menu-button, dm-input, dm-select), .dm-view-bar-trail > :is(dm-button, dm-menu-button), :scope > :is(dm-button, dm-menu-button)')));
+    const name = (el) => el.getAttribute('label') || el.getAttribute('aria-label') || '';
+    const seen = tools.filter((el) => el.getClientRects().length);
+    const search = bar.querySelector('[data-bar-slim]').getBoundingClientRect();
+    const out = { all: tools.map(name), over: bar.scrollWidth - bar.clientWidth, outside: seen.filter((el) => el.getBoundingClientRect().right > right + 0.5).map(name),
+      hidden: tools.filter((el) => el.hidden && el.tagName === 'DM-BUTTON' && el.hasAttribute('data-bar-overflow')).map(name), menu: bar._more.items().map((x) => x.label), search: search.width };
+    bar.style.cssText = was;
+    await wait(150);
+    return out;
+  }
+
   test('model graph: the tab Graf with its tools in the bar, the choice both ways, Struktur following, Grannskap growing, colours and Visa i 3D', async (assert) => {
     await house();
     const wall = await byName('Vägg 1.1');
@@ -163,6 +180,14 @@
         const b = /** @type {HTMLElement} */ (bar.querySelector(sel + ' button'));
         assert.ok(b && b.getAttribute('data-tip') && (b.getAttribute('aria-label') || b.textContent.trim()), 'a tip and a name: ' + sel);
       }
+      // As narrow as a phone's: nothing past the edge, the search left, and what is not seen is in Fler alternativ.
+      const slack = await phoneBar(bar);
+      assert.ok(slack.all.length >= 6, 'the tools are there: ' + slack.all.join());
+      assert.deepEqual(slack.outside, [], 'no tool past the edge of a bar of 366 px');
+      assert.ok(slack.over <= 0, 'the bar itself is no wider: ' + slack.over);
+      assert.ok(slack.search >= 90, 'the search still in sight');
+      assert.ok(slack.hidden.length && slack.hidden.every((x) => slack.menu.includes(x)), 'the rest in Fler alternativ: ' + slack.hidden.join() + ' / ' + slack.menu.join());
+      assert.ok(bar.scrollWidth <= bar.clientWidth + 1, 'whole again at its own width');
       // Back to 3D: the modelling tools again.
       const tab3d = /** @type {HTMLElement} */ (Array.from(root.querySelectorAll('[data-view-tabs] [role="tab"]')).find((x) => x.textContent.trim() === t('bearbeta.tab.model')));
       tab3d.click();

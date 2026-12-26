@@ -88,6 +88,6 @@
       if (!from.columns.length || !from.rows.length) throw new Error([t('commands.err.new.empty', { name: e.address })].concat(untried.map((/** @type {any} */ u) => u.reason)).join(' '));
       return { address: e.address, columns: from.columns.map((/** @type {any} */ c) => (typeof c === 'string' ? { name: c } : c)), rows: from.rows, summary: got.summary || '', untried };
     }
-    return { listed, find, rowOf, shown, checkOf, analysisOf, tableOf };
+    return { pythonFor, listed, find, rowOf, shown, checkOf, analysisOf, tableOf };
   });
 })();

@@ -61,9 +61,14 @@
 
     /**
      * Try a plan's text. `findings` hold {level: 'wrong' or 'look', what, id, cls, name, value}: `what` is the end of the i18n key
-     * xplan.find.*. @param {string} text
+     * xplan.find.*. A large one is tried in a worker (data/xplan-worker), which leaves the covering areas to the page: Turf is here.
+     * @param {string} text @param {boolean} [there] in the worker: what covers is told, not tried @returns {Promise<any>}
      */
-    async function check(text) {
+    async function check(text, there = false) {
+      if (!there && D.has('data/xplan-worker') && D.require('data/xplan-worker').large(text.length)) {
+        const got = await D.require('data/xplan-worker').ask('check', { text });
+        if (got) { const { rest } = got; delete got.rest; got.cover = await covered(rest.plans, rest.covers, rest.whole, (/** @type {string} */ level, /** @type {string} */ what, /** @type {any} */ n, /** @type {any} */ extra) => { if (got.findings.length >= MOST) { got.more++; return; } got.findings.push(Object.assign({ level, what, id: docs.idOf(n), cls: n.local, called: n.called || '' }, extra)); }); return got; }
+      }
       const calledOf = (/** @type {any} */ n) => { for (const k of ['name', 'nummer', 'schluessel']) { const x = n.children.find((/** @type {any} */ c) => c.name === doc.x + k); const v = x ? docs.textOf(doc.text, x).trim() : ''; if (v) return v.length > 80 ? v.slice(0, 79) + '…' : v; } return ''; };
       const findings = []; let more = 0; const say = (/** @type {string} */ level, /** @type {string} */ what, /** @type {any} */ n, /** @type {any} */ extra = {}) => { if (findings.length >= MOST) { more++; return; } findings.push(Object.assign({ level, what, id: n ? docs.idOf(n) : '', cls: n ? n.local : '', called: n ? calledOf(n) : '' }, extra)); };
       const doc = edit.open(text); const { version, root } = doc; const known = names.VERSIONS.includes(version); const unknown = { objects: 0, props: 0 }; const seen = { objects: doc.list.length, version, shapes: 0, curved: 0 };
@@ -103,6 +108,7 @@
         const run = edit.runs(node)[0]; if (run && !edit.points(doc, run).how.srs) say('look', 'nosrs', n); const got = polygons(doc, node); for (const w of got.wrong) say(w === 'turned' ? 'look' : 'wrong', 'shape.' + w, n);
         if (got.wrong.some((w) => w !== 'turned')) { if (covering || names.isPlan(n.local)) whole = false; continue; } if (names.isPlan(n.local)) plans.push({ n, polys: got.polys }); else if (covering) covers.push({ n, polys: got.polys });
       }
+      const plain = (/** @type {any[]} */ list) => list.map((x) => ({ n: { local: x.n.local, called: calledOf(x.n), attrs: { 'gml:id': docs.idOf(x.n) } }, polys: x.polys })); if (there) return { version, known, seen, unknown, findings, more, cover: '', tried: TRIED, untried: UNTRIED, rest: { plans: plain(plans), covers: plain(covers), whole } };
       const cover = await covered(plans, covers, whole, say);
       return { version, known, seen, unknown, findings, more, cover, tried: TRIED, untried: UNTRIED };
     }

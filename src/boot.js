@@ -487,6 +487,7 @@
       'src/data/plan-nordic.js',
       'src/data/plan-xplan.js',
       'src/data/plan-xplan-fp.js',
+      'src/data/xplan-worker.js',
       'src/data/op-model.js',
       'src/data/op-template.js',
       'src/data/op-qgis.js',
@@ -865,6 +866,7 @@
       'src/io/xml-scan.js',
       'src/data/epd-file.js',
       'src/io/importers/gml.js',
+      'src/data/xplan-read.js',
       'src/io/importers/planbeskrivning.js',
       'src/io/importers/cityjson.js',
       'src/io/importers/landxml.js',
@@ -934,8 +936,10 @@
       'src/data/xplan-shapes.js',
       'src/data/xplan-whole.js',
       'src/data/xplan-check.js',
+      'src/data/xplan-schema.js',
       'src/data/xplan-new.js',
       'src/ui/bearbeta/xplan-form.js',
+      'src/ui/kinds/xplan-schema-card.js',
       'src/io/exporters/xplan.js',
     ] },
     // Files that hold a scene (P-431): USD, COLLADA and 3MF, read with the first such file.
@@ -1878,7 +1882,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.4.0-20261226-0355';
+  const BUILD = 'dataspatium-0.4.0-20261226-0358';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */
