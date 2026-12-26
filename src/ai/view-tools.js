@@ -127,6 +127,26 @@
       return ids.length ? { ids } : { error: `no element with geometry on a storey named ${storey}; the storeys are ${(await storeyNames(datasetId)).join(', ') || 'none'}` };
     }
 
+    /**
+     * The storeys that are drawn with their heights (P-3043): `z`, the storey's own level, which the steps' heights count from
+     * (data/storey-names floorOf), and the top and the underside of its floor slab, null where none lies near the level.
+     * @param {string} datasetId @param {any} meshes @param {number[]|null} visible @param {string|null} [only] @returns {Promise<{storey: string, z: number, floor_top: number|null, floor_underside: number|null}[]>}
+     */
+    async function levelsOf(datasetId, meshes, visible, only = null) {
+      const facts = (((await datasets.get(datasetId)) || {}).model || {}).storeys || []; const same = (/** @type {any} */ x) => String(x || '').toLowerCase(); const shown = visible ? new Set(visible) : null;
+      const r = await (await datasets.ensureOpen(datasetId)).engine.exec("select id, typ, vaning from data where vaning is not null and vaning != ''"); const on = new Map();
+      for (const [id, typ, storey] of r[0] ? r[0].values : []) if (meshes.byElement.has(Number(id)) && (!shown || shown.has(Number(id)))) { const k = same(storey); if (!on.has(k)) on.set(k, []); on.get(k).push([Number(id), String(typ).toUpperCase()]); }
+      return facts.filter((/** @type {any} */ s) => on.has(same(s.name)) && (!only || same(s.name) === same(only))).slice(0, 40).map((/** @type {any} */ s) => {
+        const mine = on.get(same(s.name)); const z = storeys.floorOf(s.frame, s.elevation, extentOf(meshes, mine.map((/** @type {any} */ x) => x[0])));
+        const slabs = mine.filter((/** @type {any} */ x) => x[1] === 'IFCSLAB').map((/** @type {any} */ x) => extentOf(meshes, [x[0]])).filter((/** @type {any} */ b) => Math.abs(b.max[2] - z) <= 0.5);
+        // The largest of them is the storey's floor; a landing or a step in the slab is not.
+        const size = (/** @type {any} */ b) => (b.max[0] - b.min[0]) * (b.max[1] - b.min[1]); const floor = slabs.sort((/** @type {any} */ a, /** @type {any} */ b) => size(b) - size(a))[0];
+        return { storey: String(s.name), z: round(z), floor_top: floor ? round(floor.max[2]) : null, floor_underside: floor ? round(floor.min[2]) : null };
+      });
+    }
+    /** Their heights in words. @param {{storey: string, z: number, floor_top: number|null, floor_underside: number|null}[]} levels */
+    const levelsText = (levels) => (levels.length ? ` Heights: ${levels.map((x) => `${x.storey} at z ${x.z} m${x.floor_top === null ? '' : `, the top of its floor slab at ${x.floor_top} m and the underside at ${x.floor_underside} m`}`).join('; ')}. The steps' heights count from the storey's z.` : '');
+
     async function renderView(datasetId, a, options) {
       const cand = await candidateOf(datasetId, a, options);
       const real = cand && !cand.missing ? cand : null;
@@ -191,9 +211,10 @@
         const floor = storeys.floorOf(own.frame, own.elevation, box); const z = floor + cutHeight;
         // The plane's direction points to the side cut away (BCF), here everything above the cut.
         const section = [{ location: [centre[0], centre[1], z], direction: [0, 0, 1] }];
-        const shows = `The plan of storey ${a.storey}, cut ${round(cutHeight)} m above its floor (z ${round(floor)} m, cut at z ${round(z)} m), seen from above with north (the model's y axis) up, orthographic: ${count} elements of the storey; what lies above the cut is not drawn.` + changes.words;
+        const levels = await levelsOf(datasetId, meshes, visible, String(a.storey));
+        const shows = `The plan of storey ${a.storey}, cut ${round(cutHeight)} m above its floor (z ${round(floor)} m, cut at z ${round(z)} m), seen from above with north (the model's y axis) up, orthographic: ${count} elements of the storey; what lies above the cut is not drawn.` + levelsText(levels) + changes.words;
         return shoot(datasetId, { visible, section, projection: 'orthographic', direction: draw.VIEWS.top, selected: touched, frame: [] },
-          Object.assign({ shows, kind, storey: String(a.storey), cut: { floor_z: round(floor), cut_height: round(cutHeight), z: round(z) }, count, extent }, changes.field ? { changes: changes.field } : {}), meshes);
+          Object.assign({ shows, kind, storey: String(a.storey), cut: { floor_z: round(floor), cut_height: round(cutHeight), z: round(z) }, levels, count, extent }, changes.field ? { changes: changes.field } : {}), meshes);
       }
       let start; let end; let along;
       const pt = (p) => Array.isArray(p) && p.length >= 2 && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1]));
@@ -212,9 +233,10 @@
       const away = [-left[0], -left[1], 0];
       const section = [{ location: [start[0], start[1], centre[2]], direction: away }];
       const facing = Math.round(((Math.atan2(left[0], left[1]) * 180 / Math.PI) + 360) % 360);
-      const shows = `A vertical section along ${along}, seen looking towards azimuth ${facing}° (0 north, 90 east), orthographic: ${count} elements${given(a.storey) ? ' of storey ' + a.storey : ''}; what lies on the viewer's side of the plane is cut away.` + changes.words;
+      const levels = await levelsOf(datasetId, meshes, visible, given(a.storey) ? String(a.storey) : null);
+      const shows = `A vertical section along ${along}, seen looking towards azimuth ${facing}° (0 north, 90 east), orthographic: ${count} elements${given(a.storey) ? ' of storey ' + a.storey : ''}; what lies on the viewer's side of the plane is cut away.` + levelsText(levels) + changes.words;
       return shoot(datasetId, { visible, section, projection: 'orthographic', direction: away, selected: touched, frame: [] },
-        Object.assign({ shows, kind, storey: given(a.storey) ? String(a.storey) : null, cut: { start: start.map(round), end: end.map(round), looking: facing }, count, extent }, changes.field ? { changes: changes.field } : {}), meshes);
+        Object.assign({ shows, kind, storey: given(a.storey) ? String(a.storey) : null, cut: { start: start.map(round), end: end.map(round), looking: facing }, levels, count, extent }, changes.field ? { changes: changes.field } : {}), meshes);
     }
 
     /**

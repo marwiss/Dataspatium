@@ -31,7 +31,9 @@
     await ready();
     const { LIMITS, ENUMS, TOOLS } = D.require('ai/model-ops');
     const writeTools = D.require('ai/write-tools');
-    assert.ok(writeTools.TOOLS === TOOLS, 'the same tools');
+    const plain = structuredClone(writeTools.TOOLS); const z = plain.find((tool) => tool.name === 'create_element').parameters.properties.z;
+    assert.deepEqual(plain.map((tool) => tool.name), TOOLS.map((tool) => tool.name), 'the same tools'); assert.ok(/underside/.test(JSON.stringify(z)), 'how the height is read (P-3037)');
+    (function bare(/** @type {any} */ x) { if (!x || typeof x !== 'object') return; const p = x.properties; if (p && p.z && p.at && p.rotation) delete p.z.description; Object.values(x).forEach(bare); })(plain.find((tool) => tool.name === 'create_element')); assert.deepEqual(plain, TOOLS, 'and nothing else is said of them');
     assert.equal(writeTools.MAX_OPS, LIMITS.max_steps);
     const lists = { TYPE_KINDS: 'type_kinds', MATERIAL_CATEGORIES: 'material_categories', LAYER_ROLES: 'layer_roles', STATUSES: 'statuses', ROLES: 'roles', ELEMENT_CLASSES: 'element_classes', DOOR_OPERATIONS: 'door_operations', WINDOW_PARTITIONS: 'window_partitions' };
     for (const [name, key] of Object.entries(lists)) assert.deepEqual(writeTools[name], ENUMS[key], name);

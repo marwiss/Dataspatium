@@ -445,6 +445,7 @@ SV = {
     "file format; original: the file as it was read in, unchanged (models, plans, rasters, documents); xplangml: a German plan with the changes made in the app": "filformat; original: filen som den lästes in, oförändrad (modeller, planer, raster, dokument); xplangml: en tysk plan med ändringarna gjorda i appen",
     "flow id or name": "flödets id eller namn",
     "its arguments as a JSON object, or null": "dess argument som ett JSON-objekt, eller null",
+    "its arguments as a JSON object, or null. query_elements: ifc_class, storey, name_contains, type_name, property_set, property_name, property_value, missing_property, limit; get_element: id or guid; get_topology: storey; get_parameters: ids; search_ifc_class: query, limit; get_class_suspects: check, limit; the others take none": "dess argument som ett JSON-objekt, eller null. query_elements: ifc_class, storey, name_contains, type_name, property_set, property_name, property_value, missing_property, limit; get_element: id eller guid; get_topology: storey; get_parameters: ids; search_ifc_class: query, limit; get_class_suspects: check, limit; de andra tar inga",
     "list id or name": "listans id eller namn",
     "none (also null) or osm": "none (också null) eller osm",
     "priority": "prioritet",

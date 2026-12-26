@@ -1109,7 +1109,7 @@ Argument:
 
 - `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
 - `tool` (text): ett läsverktyg, som get_model_overview eller query_elements.
-- `arguments` (text, får utelämnas): dess argument som ett JSON-objekt, eller null.
+- `arguments` (text, får utelämnas): dess argument som ett JSON-objekt, eller null. query_elements: ifc_class, storey, name_contains, type_name, property_set, property_name, property_value, missing_property, limit; get_element: id eller guid; get_topology: storey; get_parameters: ids; search_ifc_class: query, limit; get_class_suspects: check, limit; de andra tar inga.
 
 Exempel:
 
@@ -1267,7 +1267,7 @@ Argument:
 - `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
 - `id` (heltal, text): objektets STEP-id eller GlobalId.
 
-Svar: `id`, `global_id`, `ifc_class`, `name`, `predefined_type`, `storey`, `type`, `attributes`, `properties`, `quantities`, `type_properties`, `cut`, `materials`, `classifications`, `relations`, `documents`, `tasks`, `task`.
+Svar: `id`, `global_id`, `ifc_class`, `name`, `predefined_type`, `storey`, `type`, `place`, `attributes`, `properties`, `quantities`, `type_properties`, `cut`, `materials`, `classifications`, `relations`, `documents`, `tasks`, `task`.
 
 Exempel:
 
@@ -2817,7 +2817,7 @@ Argument:
 - `start` (lista, får utelämnas): var sektionens linje börjar, [x, y] i meter.
 - `end` (lista, får utelämnas): var sektionens linje slutar, [x, y] i meter.
 
-Svar: `files`, `shows`, `count`, `image`.
+Svar: `files`, `shows`, `count`, `levels`, `image`.
 
 Exempel:
 

@@ -154,6 +154,28 @@
       const partly = top < terms.length; const hits = told.filter((x) => x.got === top).sort((a, b) => b.score - a.score || a.i - b.i).map((x) => x.row);
       return { hits: partly ? hits.slice(0, o.most || 20) : hits, partly };
     }
-    return { search, termsOf };
+    /** The operation that does something to any element, by what its name begins with: what is meant by one that does not exist, such as move_wall. @type {Array<[RegExp, string[]]>} */
+    const ANY = [[/^(create|add|make|new|insert|place|skapa|erstelle)$/, ['create_element']], [/^(delete|remove|erase)$/, ['delete_elements']], [/^(move|rotate|turn|place)$/, ['transform_elements', 'edit_element']], [/^(edit|change|modify|update|resize|rename|set|raise|lower)$/, ['edit_element']]];
+    /**
+     * The operations nearest to a name that none has (P-3030), the nearest first: one with the same words in another number or order, those named for
+     * the thing, and the one that does it to any element. @param {string} name @param {Row[]} rows @param {number} [most] @returns {string[]} their addresses
+     */
+    function near(name, rows, most = 3) {
+      const asked = wordsOf(String(name).slice(0, 80).replace(/^[a-z]+\./, '').replace(/_/g, ' ')).map(bare); if (!asked.length) return [];
+      const read_ = rows.map((row) => ({ row, own: wordsOf(String(row.name).replace(/^[a-z]+\./, '').replace(/_/g, ' ')).map(bare) }));
+      const same = read_.filter((x) => x.own.length === asked.length && x.own.every((w) => asked.includes(w))).map((x) => x.row.name);
+      const { hits } = search(asked.join(' '), rows, { most: 10 });
+      // Named for the thing itself, not only for what is done to it.
+      const things = termsOf(asked.slice(1).join(' ')); const named = hits.filter((r) => { const x = read(r); return things.length && things.every((term) => met(term, x) >= 7); }).map((r) => r.name);
+      const any = (ANY.find(([re]) => re.test(asked[0])) || [null, []])[1].flatMap((id) => rows.filter((r) => String(r.name).replace(/^[a-z]+\./, '') === id).map((r) => r.name));
+      const makes = (/** @type {string} */ n) => /^([a-z]+\.)?(create|add|append|insert)_/.test(n); const change = any.some((n) => /edit_element$/.test(n)) && any.length === 1;
+      // What makes a thing of its own goes before the one that makes any element; what moves or takes away any element goes before those of one kind.
+      const list = makes(asked[0] + '_') || any.some(makes) ? named.filter(makes).concat(named.some(makes) ? [] : any) : change ? named.filter((n) => /\bedit_/.test(n)).slice(0, 2).concat(any) : any.concat(named.filter((n) => !makes(n)));
+      const sure = same.concat(list);
+      return Array.from(new Set(sure.length ? sure : hits.map((r) => r.name))).slice(0, most);
+    }
+    /** The operations that take all the fields given, the one with the fewest others first. @param {string[]} fields @param {Row[]} rows @param {number} [most] @returns {string[]} */
+    const taking = (fields, rows, most = 3) => (fields.length ? rows.filter((r) => fields.every((f) => (r.args || []).includes(f))).sort((a, b) => (a.args || []).length - (b.args || []).length).slice(0, most).map((r) => r.name) : []);
+    return { search, termsOf, near, taking };
   });
 })();

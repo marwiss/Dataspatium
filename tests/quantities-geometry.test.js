@@ -90,7 +90,7 @@
     const i18n = D.require('ui/i18n');
     if (!writeTools.has('compute_quantities')) {
       const cs = writeTools.create('q');
-      assert.deepEqual(writeTools.call(cs, 'compute_quantities', { ids: null }), { error: 'unknown tool compute_quantities' }, 'catalogue 1.36.0 has no such operation');
+      assert.ok(/no operation compute_quantities/.test(String(writeTools.call(cs, 'compute_quantities', { ids: null }).error)), 'catalogue 1.36.0 has no such operation');
     }
     await withTool(async () => {
       const cs = writeTools.create('q');

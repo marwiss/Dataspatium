@@ -181,6 +181,8 @@
       assert.equal((await read('read_element', { dataset: ids[1], id: wall[1] })).name, 'Nytt namn');
       const rooms = await read('list_rooms', { dataset: ids[0], contents: true });
       assert.ok(rooms.count === rooms.rooms.length && rooms.rooms.every((r) => r.contents), JSON.stringify(rooms).slice(0, 300));
+      const [hall] = rooms.rooms; assert.deepEqual([hall.floor, hall.contents.IfcDoor.elements.map((x) => x.name).sort()], [0, ['Innerdörr', 'Ytterdörr']], 'the room\'s doors (P-3027): ' + JSON.stringify(hall.contents)); assert.deepEqual(hall.outline.map((p) => p.join()).sort(), ['0.1,0.1', '0.1,5.9', '2.9,0.1', '2.9,5.9'], 'its outline as the steps take it');
+      const door = await read('read_element', { dataset: ids[0], id: hall.contents.IfcDoor.elements.find((x) => x.name === 'Innerdörr').global_id }); assert.deepEqual([door.place.storey, door.place.at, door.place.z, door.place.rotation, door.place.box.max], ['Plan 1', [3, 2], 0, 90, [3.025, 2.9, 2.1]], JSON.stringify(door.place));
       assert.ok((await read('suspect_classes', { dataset: ids[0] })).bodies > 0, 'bodies');
       const diff = await read('compare_versions', { a: ids[0], b: ids[1] });
       assert.deepEqual([diff.by, diff.added, diff.removed, diff.changed.map((c) => [c.guid, c.attributes.map((x) => [x.path, x.old, x.new])])], ['step', [], [], [[wall[1], [['Name', wall[3], 'Nytt namn']]]]]);

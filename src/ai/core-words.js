@@ -20,6 +20,15 @@
      * @type {Array<{re: RegExp, key: string, names: string[]}>}
      */
     const PATTERNS = [
+      // A step that names no operation, or a field it has not (ai/write-tools, P-3030), and a read without ids.
+      { re: /^there is no operation (\S+); nearest are (.+)$/, key: 'core.err.write.operation.near', names: ['name', 'list'] },
+      { re: /^there is no operation (\S+)$/, key: 'core.err.write.operation', names: ['name'] },
+      { re: /^(\S+) has no such field: (.+?); its fields are ([^;]+); (.+?) takes? all that was given$/, key: 'core.err.write.field.near', names: ['name', 'field', 'list', 'others'] },
+      { re: /^(\S+) has no such field: (.+?); its fields are ([^;]+)$/, key: 'core.err.write.field', names: ['name', 'field', 'list'] },
+      { re: /^give ids: STEP ids or GlobalIds of the elements$/, key: 'core.err.read.ids', names: [] },
+      { re: /^give query: the thing in English IFC words, or in Swedish or German/, key: 'core.err.read.query', names: [] },
+      { re: /^give id or guid$/, key: 'core.err.read.one', names: [] },
+      { re: /^no such element$/, key: 'core.err.read.none', names: [] },
       // The core's reads, by their commands (find_elements, read_element, list_rooms, suspect_classes; core 1.146.0).
       { re: /^there is no storey named (.+?); the storeys are (.+)$/, key: 'core.err.read.storey', names: ['name', 'list'] },
       { re: /^(\S+) is no class of (IFC\S+)$/, key: 'core.err.read.schema', names: ['cls', 'schema'] },

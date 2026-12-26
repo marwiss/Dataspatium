@@ -396,6 +396,7 @@
         tab.click();
         const send = await waitFor(() => { const x = /** @type {any} */ (root.querySelector('[data-cde-send]')); return x && !x.disabled && !x.loading ? x : null; }, 8000, 'the send button, once the projects are read');
         world.parts = [];
+        const first = /** @type {any} */ (root.querySelector('[data-cde-message]')); assert.equal(first.getAttribute('label'), t('cde.send.message.first')); first.value = 'Första uttaget'; first.dispatchEvent(new Event('input', { bubbles: true }));
         send.click();
         const done = await waitFor(() => root.querySelector('[data-cde-done]'), 20000, 'done').catch((err) => { const card = root.querySelector('.dm-center'); throw new Error(`${err.message}; pressed button still there: ${send.isConnected}; parts: ${world.parts.length}; dialog: ${(document.querySelector('dialog[open]') || {}).textContent || ''}; panel: ${card ? card.textContent.slice(0, 800) : ''}`); });
         assert.ok(done.textContent.includes('1'), done.textContent);
@@ -404,7 +405,7 @@
         assert.ok(world.parts[0].headers.Authorization, 'the bearer token on the part that asks for it');
         const started = mine().filter((r) => /upload-documents$/.test(r.url)).map(bodyOf).pop();
         assert.equal(started.files[0].file_name.endsWith('.csv'), true, started.files[0].file_name);
-        assert.equal(started.files[0].document_id, undefined);
+        assert.equal(started.files[0].document_id, undefined); assert.equal(started.files[0].message, 'Första uttaget', 'the first version has a message too (P-3021)');
         // Now as a new version of a document the dataset came from.
         await datasets.updateMeta(table.id, { source: { kind: 'file', fileName: 'skickad.csv', cde: { connectorId: connector.id, host: 'test', projectId: PROJECT, projectName: 'Bygglovet', kind: 'document', documentId: 'doc-old', versionIndex: 1, reference: BASE + '/x' } } });
         world.lastDocumentId = 'doc-old';
