@@ -157,10 +157,10 @@
       }
       /** The sections and elevations of a dataset, with what is not sure of them in `notes`. */
       async function read(k, from, o, notes) {
-        if (!(await k.underlays.filesOf(from, 'pdf')).length) throw new Error(t('drawing.heights.err.kind', { name: from.name }));
+        if ((k.underlays.candidates([from])[0] || {}).kind !== 'dxf' && !(await k.underlays.filesOf(from, 'pdf')).length) throw new Error(t('drawing.heights.err.kind', { name: from.name }));
         const got = await k.set.gather(from, o); if (!got.seen.length) throw new Error(t('drawing.heights.err.none', { name: from.name })); const list = (test) => got.seen.filter(test).map((x) => x.from.page).join(', ');
         if (got.unread.length) notes.push(t('drawing.heights.note.unread', { pages: got.unread.join(', ') })); const [assumed, scans] = [list((x) => !x.scaleSure), list((x) => x.scan)];
-        if (assumed) notes.push(t('drawing.heights.note.assumed', { n: ASSUMED, pages: assumed })); if (scans) notes.push(t('drawing.heights.note.scan', { pages: scans })); return got;
+        if (assumed) notes.push(got.seen.some((x) => x.from.dxf) ? say('units') : t('drawing.heights.note.assumed', { n: ASSUMED, pages: assumed })); if (scans) notes.push(t('drawing.heights.note.scan', { pages: scans })); return got;
       }
       define({
         name: 'read_drawing_heights',

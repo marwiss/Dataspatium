@@ -24,7 +24,7 @@
     function create(got, host) {
       const st = { bodies: /** @type {any[]} */ ((got.solids || []).map((/** @type {any} */ s) => Object.assign({}, s))), face: '', turn: 0, below: false }; const had = st.bodies.length; const ask = host.outline || ((now, plane) => profile.open(now, null, plane));
       const svg = document.createElementNS(NS, 'svg'); for (const [k, v] of Object.entries({ viewBox: `0 0 ${SIDE} ${SIDE * 0.75}`, class: 'dm-sketch', role: 'img', 'aria-label': t('solids.picture') })) svg.setAttribute(k, v);
-      const list = h('div', { class: 'dm-stack-sm', 'data-solids-list': '' }); const errorEl = h('p', { class: 'dm-error dm-small', role: 'alert', 'data-solids-error': '' });
+      const list = h('div', { class: 'dm-stack-sm', 'data-solids-list': '' }); const errorEl = h('p', { class: 'dm-error dm-small', role: 'alert', 'data-solids-error': '' }); /** Why the form cannot be used yet, and what to do. */ const still = h('p', { class: 'dm-help dm-small', 'data-solids-still': '' });
       const where = /** @type {any} */ (h('dm-select', { label: t('solids.face'), title: t('solids.face.tip'), 'data-solids-face': '' })); where.addEventListener('change', () => choose(String(where.value || '')));
       const nameOf = (/** @type {number} */ i) => t('solids.body', { n: i + 1 });
       const all = () => st.bodies.flatMap((b, i) => solids.faces(b, i).map((/** @type {any} */ f) => ({ f, label: `${nameOf(i)}: ${t('solids.face.' + f.side, { n: f.n })}, ${mm(f.width)} × ${mm(f.height)} mm` }))).concat(solids.PLANES.map((/** @type {any} */ f) => ({ f, label: t('solids.plane.' + f.side) })));
@@ -37,7 +37,10 @@
         if (st.bodies.some((b) => [b.axis ? null : b].concat(b.cuts || []).some((/** @type {any} */ x) => x && x.outline && !x.axis && !(x.depth >= LEAST && x.depth <= MOST)))) return t('solids.err.depth', { least: mm(LEAST), most: mm(MOST) });
         return st.bodies.some((b) => b.keep === null) && st.bodies.some(solids.loose) ? t('solids.err.loose') : '';
       }
+      /** Whether a measure is half written, so that no picture can be made of it: the last one stays till it is whole. */
+      const unread = () => st.bodies.some((b) => (b.axis ? !(b.angle > 0) || (b.side && !(b.gap >= 0)) : b.outline && !(b.depth > 0)) || (b.cuts || []).some((/** @type {any} */ c) => !c.axis && !(c.depth > 0)));
       function paint() {
+        if (svg.firstChild && unread()) return;
         svg.replaceChildren(); const seen = solids.picture(st.bodies, st.turn, st.below, SIDE); const make = (/** @type {string} */ tag, /** @type {any} */ attrs) => { const el = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v)); svg.append(el); return el; };
         for (const x of seen.shapes) {
           const el = make('path', { d: x.rings.map((/** @type {number[][]} */ r) => 'M' + r.map((p) => p.join(' ')).join('L') + 'Z').join(''), 'fill-rule': 'evenodd', class: x.cut ? 'dm-sketch-cut' : x.key && x.key === st.face ? 'dm-sketch-made' : 'dm-sketch-body' }); if (!x.key) continue;
@@ -51,7 +54,7 @@
       function making(/** @type {any} */ b, /** @type {number} */ i) {
         const way = /** @type {any} */ (h('dm-select', { label: t('solids.way'), title: t('solids.way.tip'), 'data-solids-way': String(i) })); way.options = ['extrude', 'turn'].map((v) => ({ value: v, label: t('solids.way.' + v) })); way.value = b.axis ? 'turn' : 'extrude';
         way.addEventListener('change', () => { if ((way.value === 'turn') === !!b.axis) return; if (b.axis) Object.assign(b, { axis: null, angle: null, side: undefined, gap: undefined, depth: DEPTH, deep: true, spun: false }); else { Object.assign(b, { side: 'left', gap: 0, angle: 360, depth: null, deep: false, axis: [] }); settle(b); } fresh(''); });
-        const number = (/** @type {string} */ key, /** @type {string} */ value, /** @type {(v: any) => void} */ set) => { const el = /** @type {any} */ (h('dm-input', { inputmode: 'decimal', inline: '', label: t('solids.' + key), value, title: t(`solids.${key}.tip`), [`data-solids-${key}`]: String(i) })); el.addEventListener('change', () => { set(el.value); choose(st.face); say(); }); return el; };
+        const number = (/** @type {string} */ key, /** @type {string} */ value, /** @type {(v: any) => void} */ set) => { const el = /** @type {any} */ (h('dm-input', { inputmode: 'decimal', inline: '', label: t('solids.' + key), value, title: t(`solids.${key}.tip`), [`data-solids-${key}`]: String(i) })); for (const when of ['input', 'change']) el.addEventListener(when, () => { set(el.value); choose(st.face); say(); }); return el; };
         if (!b.axis) return [way, number('depth', mm(b.depth), (v) => { b.depth = metres(v); b.deep = true; })];
         if (!b.side) { const now = solids.besideOf(b); if (now) Object.assign(b, now); }
         const beside = /** @type {any} */ (h('dm-select', { label: t('solids.axis'), title: t('solids.axis.tip'), 'data-solids-axis': String(i) })); beside.options = (b.side ? [] : ['own']).concat(['left', 'right', 'below', 'above']).map((v) => ({ value: v, label: t('solids.axis.' + v) })); beside.value = b.side || 'own';
@@ -60,7 +63,7 @@
       }
       /** A row for each thing cut out of a body. */
       const carved = (/** @type {any} */ b, /** @type {number} */ i) => (b.cuts || []).map((/** @type {any} */ c, /** @type {number} */ k) => {
-        const size = /** @type {any[]} */ (solids.sizeOf(c)); const name = `${i}.${k}`; const deep = c.axis ? null : /** @type {any} */ (h('dm-input', { inputmode: 'decimal', inline: '', label: t('solids.depth'), value: mm(c.depth), title: t('solids.pocket.tip'), 'data-solids-pocket': name })); if (deep) deep.addEventListener('change', () => { c.depth = metres(deep.value); b.cut = true; say(); });
+        const size = /** @type {any[]} */ (solids.sizeOf(c)); const name = `${i}.${k}`; const deep = c.axis ? null : /** @type {any} */ (h('dm-input', { inputmode: 'decimal', inline: '', label: t('solids.depth'), value: mm(c.depth), title: t('solids.pocket.tip'), 'data-solids-pocket': name })); if (deep) for (const when of ['input', 'change']) deep.addEventListener(when, () => { c.depth = metres(deep.value); b.cut = true; paint(); say(); });
         return h('div', { class: 'dm-row-wrap', 'data-solids-carved': name }, h('span', { class: 'dm-small', text: t(c.axis ? 'solids.pocket.turned' : 'solids.pocket', { n: k + 1, x: mm(size[0]), y: mm(size[1]) }) }), deep,
           basic.button({ label: t('solids.pocket.remove', { n: k + 1 }), icon: 'trash-2', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('solids.pocket.remove.tip'), 'data-solids-fill': name, onClick: () => { b.cuts = b.cuts.filter((/** @type {any} */ x) => x !== c); b.cut = true; fresh(''); } }));
       });
@@ -69,13 +72,13 @@
           const size = solids.sizeOf(b); const away = basic.button({ label: t('solids.remove', { n: i + 1 }), icon: 'trash-2', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('solids.remove.tip'), 'data-solids-remove': String(i), onClick: () => { st.bodies.splice(i, 1); fresh(''); } });
           if (!size) return h('div', { class: 'dm-row-wrap', 'data-solids-body': String(i) }, h('span', { class: 'dm-small', text: t('solids.other', { name: nameOf(i), cls: String(b.ifc_class || '') }) }), away);
           const round = /** @type {any} */ (h('dm-input', { inputmode: 'decimal', inline: '', label: t('solids.round'), value: b.radius ? mm(b.radius) : '', title: t('solids.round.tip'), 'data-solids-round': String(i) }));
-          round.addEventListener('change', () => { const r = String(round.value || '').trim() ? metres(round.value) : 0; const from = b.sharp || b.outline; const made = r === 0 ? from : r > 0 ? solids.rounded(from, r) : null; b.bad = !made; if (made) Object.assign(b, { sharp: from, outline: made, radius: r, drawn: b.drawn || made !== b.outline || r > 0 }); if (made) settle(b); round.error = made ? '' : t('solids.err.round'); choose(st.face); say(); });
+          for (const when of ['input', 'change']) round.addEventListener(when, () => { const r = String(round.value || '').trim() ? metres(round.value) : 0; const from = b.sharp || b.outline; const made = r === 0 ? from : r > 0 ? solids.rounded(from, r) : null; b.bad = !made; if (made) Object.assign(b, { sharp: from, outline: made, radius: r, drawn: b.drawn || made !== b.outline || r > 0 }); if (made) settle(b); round.error = made ? '' : t('solids.err.round'); choose(st.face); say(); });
           if (b.bad) round.error = t('solids.err.round');
           return h('div', { class: 'dm-row-wrap', 'data-solids-body': String(i) }, h('span', { class: 'dm-small', text: `${nameOf(i)}: ${mm(size[0])} × ${mm(size[1])} mm` }), making(b, i), round,
             basic.button({ label: t('solids.redraw'), icon: 'square-pen', size: 'sm', variant: 'ghost', title: t('solids.redraw.tip'), 'data-solids-redraw': String(i), onClick: () => { void redraw(b); } }), away, carved(b, i));
         }).concat(st.bodies.length ? [] : [h('p', { class: 'dm-help dm-small', text: t('solids.none') })]));
       }
-      function say() { errorEl.textContent = st.bodies.length ? wrong() : ''; host.changed(); }
+      function say() { errorEl.textContent = st.bodies.length ? wrong() : ''; still.textContent = errorEl.textContent ? '' : !st.bodies.length ? t('solids.err.none') : solids.changed(st.bodies, had) ? '' : t('solids.err.same'); host.changed(); }
       function fresh(/** @type {string} */ key) { rows(); choose(key || st.face); say(); }
       async function redraw(/** @type {any} */ b) { const made = await ask({ outline: b.outline, holes: b.holes || [] }, { title: t('solids.redraw'), guide: [] }); if (!made) return; Object.assign(b, { outline: made.outline, holes: made.holes, drawn: true, sharp: null, radius: 0, bad: false }); settle(b); fresh(''); }
       /** Rita på ytan: an outline on the face chosen, extruded out from it. */
@@ -100,7 +103,7 @@
       const told = [got.occurrences ? t('solids.follow', { n: got.occurrences }) : t('solids.alone'), got.own ? t('solids.own', { n: got.own }) : ''].filter(Boolean).join(' ');
       const node = h('div', { class: 'dm-stack-sm', 'data-type-solids': '' }, h('p', { class: 'dm-help dm-small', text: t('solids.intro') }), h('p', { class: 'dm-small', 'data-solids-told': '', text: told }),
         h('div', { class: 'dm-sketch-parts' }, h('div', { class: 'dm-stack-sm' }, svg, h('div', { class: 'dm-row-wrap', role: 'group', 'aria-label': t('solids.view') }, turn('left', 'rotate-cw', () => { st.turn = (st.turn + 3) % 4; }), turn('right', 'rotate-ccw', () => { st.turn = (st.turn + 1) % 4; }), turn('below', 'arrow-up-down', () => { st.below = !st.below; }))),
-          h('div', { class: 'dm-stack-sm' }, list, where, basic.button({ label: t('solids.draw'), icon: 'pencil', size: 'sm', title: t('solids.draw.tip'), 'data-solids-draw': '', onClick: () => { void draw(); } }), carver, cutter, errorEl)));
+          h('div', { class: 'dm-stack-sm' }, list, where, basic.button({ label: t('solids.draw'), icon: 'pencil', size: 'sm', title: t('solids.draw.tip'), 'data-solids-draw': '', onClick: () => { void draw(); } }), carver, cutter, errorEl, still)));
       fresh('');
       return { node, state: st, wrong: () => wrong() || (solids.changed(st.bodies, had) ? '' : t('solids.err.same')), result: () => solids.written(st.bodies), draw, cut, carve, choose };
     }

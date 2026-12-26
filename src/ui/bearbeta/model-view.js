@@ -3450,7 +3450,7 @@
           // Only what can be used on what is shown: Redigera form on a part without parts of its own, Sammansättning on one that may have them.
           tools: () => (looking() ? [] : [['shape', s.object.id !== null && !wholes().isWhole(s.object.id)], ['assembly', true], ['layerparts', !D.require('ui/bearbeta/form-tools').MISSING.includes('layerparts') && /^Ifc(Wall|Slab)/.test(String((structureNodes[s.object.id] || {}).c || ''))]].filter(([, may]) => may && modelTools).map(([name]) => modelTools.menuItem(name)).filter((x) => !x.disabled && x.onSelect).map((x) => Object.assign(x, { tip: x.hint })).concat([{ id: 'new-type', label: t('object.new.layers'), icon: 'plus', tip: t('model.typemaker.open.tip'), onSelect: () => typeForm(null) }])),
           editType: (id) => { const c = String((structureNodes[id] || {}).c || ''); return !looking() && EDITABLE_TYPE.test(c) ? () => typeForm(id) : null; },
-          makeType: (id) => (looking() ? null : makeTypeOf(id)), followType: (id, name) => (looking() ? null : followTypeOf(id, name)), splitType: (id, name, back) => (looking() ? null : splitTypeOf(id, name, back)), newType: () => (looking() ? null : beginType), waiting: waitingTypes, showTypes: () => { if (shell && shell.showPanel) shell.showPanel('left'); }, bare: isBare, giveForm: (id, name) => (looking() ? null : giveFormOf(id, name)), drawForm: (id, name) => (looking() ? null : drawFormOf(id, name)), changeClass: (id, name) => (looking() ? null : classOfType(id, name)), placeType: (id) => (looking() ? null : placeTypeOf(id)), log: (err) => D.require('ui/overlays').failed(shell, err) });
+          makeType: (id) => (looking() ? null : makeTypeOf(id)), followType: (id, name) => (looking() ? null : followTypeOf(id, name)), splitType: (id, name, back) => (looking() ? null : splitTypeOf(id, name, back)), newType: () => (looking() ? null : beginType), waiting: waitingTypes, madeOf: (ref) => { for (const [id, made] of madeRefs ? madeRefs.ids : []) if (String(made) === ref && structureNodes[id]) return Number(id); return null; }, showTypes: () => { if (shell && shell.showPanel) shell.showPanel('left'); }, bare: isBare, giveForm: (id, name) => (looking() ? null : giveFormOf(id, name)), drawForm: (id, name) => (looking() ? null : drawFormOf(id, name)), changeClass: (id, name) => (looking() ? null : classOfType(id, name)), placeType: (id) => (looking() ? null : placeTypeOf(id)), log: (err) => D.require('ui/overlays').failed(shell, err) });
         return objectView;
       }
       /** The classes of types that Redigera typ (ui/bearbeta/type-maker) takes. */ const EDITABLE_TYPE = /^Ifc(Wall|Slab|Roof|Covering|Column|Beam|Member|Footing|PipeSegment|DuctSegment|CableCarrierSegment|CableSegment)Type$/i;
@@ -3519,7 +3519,7 @@
           await D.ensure(['ai', 'model-new']); const said = await D.require('ui/bearbeta/type-new').ask({ schema: String(facts().schema || '') }); if (!said || !ds || ds.id !== of) return;
           await objectStep('create_type', { name: said.name, ifc_class: said.cls });
           // In a narrow window Ändringar came over the object panel, where the new type is drawn: the type is shown, and the step waits as before.
-          if (narrowQuery && narrowQuery.matches && s.object.open) { shell.closeSheets(); objects().typesInSight(); }
+          if (s.object.open) { if (narrowQuery && narrowQuery.matches) shell.closeSheets(); objects().typesInSight((waitingTypes().filter((x) => x.name === said.name).pop() || {}).ref); }
         })());
       }
       /** Ändra klass on a type, by its id or by the ref of a step that begins it. @param {number|string} id @param {string} name @returns {(() => void)|null} */
@@ -3548,7 +3548,9 @@
         if (!ds || ref === null || /^Ifc(Door|Window|Space|SpatialZone)\w*(Type|Style)$/.test(cls) || (/^Ifc(Wall|Slab|Covering)/.test(cls) && !isBare(Number(id))) || !may('set_type_solids')) return null; const of = ds.id;
         return () => quietly((async () => {
           const steps = stepsNow(); const solids = await D.require('ui/bearbeta/type-solids').open({ name, pending: steps.length > 0, read: () => D.require('data/ifc-ops').typeSolidsOf(of, ref, steps) });
-          if (solids && ds && ds.id === of) await objectStep('set_type_solids', { type: ref, solids });
+          if (!solids || !ds || ds.id !== of) return; const done = await objectStep('set_type_solids', { type: ref, solids }); if (done && done.error) return;
+          // The view stays on the type drawn: it is shown at once, or when the preview has it.
+          if (s.object.open && objectView && ds && ds.id === of) { if (waits) objectView.awaitType(ref); else if (s.object.type !== id && objectView.lone() === null && s.object.id === null) quietly(objectView.openType(id)); }
         })());
       }
       /** Flytta nollpunkten (P-2707) of what Objekt shows: the type's, when the object has one with a form; told first, then a step. @param {number} id @returns {((to: any) => void)|null} */

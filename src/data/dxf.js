@@ -640,8 +640,8 @@
         // @ts-ignore data/drawings-apart stands beside this function too; a page or a picture is one drawing
         return Object.assign(kernel.summarise(HELD, msg.factor || 1), { cut: HELD.cut, drawings: msg.text === undefined ? [] : dataspatiumDrawingsApart(HELD, msg.factor || 1) });
       }
-      // The straight lines and the texts alone, for what a plan says of its storey (data/drawing-storey).
-      if (msg.type === 'lines') return { items: HELD.items.filter(function (x) { return x.kind === 'text' || (x.kind === 'path' && !(x.curves && x.curves.length)); }) };
+      // The straight lines, the circles (a grid's bubbles) and the texts alone, for what a plan says of its storey (data/drawing-storey).
+      if (msg.type === 'lines') return { items: HELD.items.filter(function (x) { return x.kind === 'text' || x.kind === 'circle' || (x.kind === 'path' && !(x.curves && x.curves.length)); }) };
       return msg.type === 'pick' ? kernel.pick(HELD, msg.query) : kernel.recognise(HELD, msg.options);
     }
     self.onmessage = function (ev) {

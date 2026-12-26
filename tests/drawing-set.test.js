@@ -80,5 +80,42 @@
     return JSON.stringify(last.roof);
   }, 900000);
 
+  /** Pages of the house's PDF as one DXF in millimetres, 40 m from each other. */
+  const dxfOf = async (doc, pages, name) => {
+    const ents = []; let x0 = 0;
+    for (const n of pages) {
+      const { items } = (await page(doc, n)).source; const mm = (p) => [p[0] * FACTOR * 1000 + x0, p[1] * FACTOR * 1000]; const all = items.flatMap((x) => (x.c ? [x.c] : x.pts)); const left = Math.min(...all.map((p) => p[0])) * FACTOR * 1000; const right = Math.max(...all.map((p) => p[0])) * FACTOR * 1000; x0 -= left;
+      for (const x of items) {
+        if (x.kind === 'text') { const [a, b] = mm(x.c); const h = x.h * FACTOR * 1000; ents.push([0, 'TEXT', 8, 'TEXT', 10, a - h * 0.4 * x.text.length, 20, b - h / 2, 40, h, 1, x.text]); continue; }
+        const pts = x.pts.map(mm); ents.push([0, 'LWPOLYLINE', 8, String(x.layer || 'LINES'), 90, pts.length, 70, x.closed ? 1 : 0, ...pts.flatMap((p) => [10, p[0], 20, p[1]])]);
+      }
+      x0 += right + 40000;
+    }
+    const text = [0, 'SECTION', 2, 'HEADER', 9, '$INSUNITS', 70, 4, 0, 'ENDSEC', 0, 'SECTION', 2, 'ENTITIES', ...ents.flat(), 0, 'ENDSEC', 0, 'EOF'].join('\n') + '\n';
+    const d = await D.require('io/import').run(new File([text], name + '.dxf'), { format: 'model' }, null, name); made.push(d.id); return d;
+  };
+
+  test('drawing set P-2993: the heights out of a DXF with the section and the elevation beside the plan, by the command and for a plan in another file', async (assert) => {
+    await D.ensure(['bearbeta', 'ai']); const doc = await pdf('Källa'); const d = await dxfOf(doc, [1, 3, 4], 'Hus i DXF'); const m = await D.require('io/import').run(new File([EMPTY], 'Hus.ifc'), { format: 'ifc' }, null, 'Hus DXF'); made.push(m.id);
+    const got = await run(assert, 'read_drawing_heights', { dataset: m.id, drawing: d.id }); const told = JSON.stringify([got.pages, got.notes]);
+    assert.deepEqual(got.pages.map((x) => [x.page, x.kind]), [[2, 'section'], [3, 'elevation']], told); assert.deepEqual(got.storeys.map((x) => [x.name, x.level, x.sure, x.from.length]), [['Plan 1', 0, true, 2], ['Plan 2', 2.8, true, 2]], told);
+    assert.deepEqual([got.floors.map((x) => [x.storey, x.thickness]), got.roof.shape, got.roof.pitch, got.roof.eaves, got.roof.ridge], [[['Plan 1', 0.3], ['Plan 2', 0.3]], 'gable', 30, 5.2, 7.509]); assert.ok(got.storeys[1].from[0].includes('Hus i DXF'), 'said with the file: ' + got.storeys[1].from[0]);
+    await run(assert, 'add_underlay', { dataset: m.id, drawing: doc.id, page: 1, origin: [-11, -9.5] }); const parts = await run(assert, 'read_drawing_parts', { dataset: m.id, heights_from: d.id }); assert.deepEqual([parts.measures.wall_height, parts.measures.slab_thickness], [2.8, 0.3]);
+    // Bygg delar on a plan alone in its file: the file with the sections is chosen in the dialog.
+    const alone = await dxfOf(doc, [1], 'Bara planen'); const ui = D.require('ui/bearbeta/drawing-parts'); const el = document.createElement('div'); el.style.cssText = 'position:fixed;left:0;top:0;width:900px;height:600px'; document.body.appendChild(el);
+    const plan = (name, z) => ({ name, elevation: z, frame: { origin: [0, 0, z], angle: 0 }, outlines: [], axes: [], grids: [], fills: [] }); const PLANS = { 'Plan 1': plan('Plan 1', 0) }; const view = await D.require('viz/ol-storey').create(el, PLANS['Plan 1']); let panel = /** @type {any} */ (null); ui.forget();
+    const until = async (/** @type {() => any} */ fn, /** @type {string} */ what) => { for (let i = 0; i < 700; i++) { const v = fn(); if (v) return v; await new Promise((r) => setTimeout(r, 30)); } throw new Error('no ' + what + (panel ? ' ' + panel.state.step + ' ' + panel.state.error : '')); };
+    try {
+      panel = ui.create({ ui: { toast: { show: () => {} } } }, { view, item: { dataset: alone.id, kind: 'dxf', storey: 'Plan 1', origin: [0, 0], rotation: 0, scale: 1, units: 'mm', opacity: 1, visible: true }, name: 'Bara planen', storey: 'Plan 1', done: () => {},
+        host: { storeys: () => ['Plan 1'], planOf: (k) => PLANS[k], load: async () => {}, types: () => [], ops: () => [], roofed: async () => false, add: (steps) => ({ added: steps.length, refused: null }) } });
+      el.appendChild(panel.el); const dialog = await until(() => document.querySelector('[data-plan-parts-dialog]'), 'dialog'); const pick = () => dialog.querySelector('[data-plan-parts-heights-of]'); const select = await until(() => pick() && (pick().matches('select') ? pick() : pick().querySelector('select')), 'the files');
+      assert.equal(panel.state.seen.length, 0, 'the plan alone says no heights'); assert.ok(Array.from(select.options).some((/** @type {any} */ o) => o.value === d.id) && !dialog.querySelector('[data-plan-parts-heights]'));
+      select.value = d.id; select.dispatchEvent(new Event('change', { bubbles: true })); await until(() => panel.state.seen.length === 2 && dialog.querySelector('[data-plan-parts-heights]'), 'the heights of the other file');
+      const go = Array.from(dialog.closest('dialog').querySelectorAll('.dm-dialog-actions dm-button')).pop(); (go.querySelector('button') || go).click(); await until(() => panel.state.step === 'finds', 'finds');
+      assert.deepEqual([panel.state.choice.heights, panel.state.choice.measures.wallHeight, panel.state.finds.walls.length > 3], [true, 2.8, true]);
+    } finally { document.querySelectorAll('dialog[open]').forEach((x) => x.remove()); if (panel) panel.destroy(); view.destroy(); el.remove(); }
+    return told.slice(0, 200);
+  }, 120000);
+
   test('drawing set: cleanup', async () => { for (const id of made) await datasets.remove(id).catch(() => {}); return 'ok'; });
 })();

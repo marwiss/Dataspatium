@@ -17,11 +17,12 @@
     const plain = (s) => String(s || '').trim().toLowerCase();
 
     /**
-     * The pages of a dataset's PDF documents that are a section or an elevation, read. @param {any} ds
+     * The pages of a dataset's PDF documents, or the drawings of a DXF file, that are a section or an elevation, read. @param {any} ds
      * @param {{file?: string|null, pages?: number[]|null, scale?: number|null, known?: string[], signal?: AbortSignal}} [o] pages: those to read, whatever they say they are
      * @returns {Promise<{seen: Array<{read: any, from: {name: string, file: string, page: number, kind: string, title: string}, scale: number, scaleSure: boolean, scan: boolean, roofPlan?: boolean}>, plans: number, unread: number[]}>}
      */
     async function gather(ds, o = {}) {
+      if ((underlays.candidates([ds])[0] || {}).kind === 'dxf') return ofDxf(ds, o);
       const files = (await underlays.filesOf(ds, 'pdf')).filter((f) => !o.file || f.name === o.file); const seen = []; let plans = 0; let roofPlan = false; const unread = [];
       const stopped = () => { if (o.signal && o.signal.aborted) throw new DOMException('stopped', 'AbortError'); };
       for (const file of files) {
@@ -43,8 +44,26 @@
       }
       if (roofPlan) for (const x of seen) x.roofPlan = true; return { seen, plans, unread };
     }
+    /** The same of a DXF drawing, whose sections and elevations lie beside each other in one file: they are numbered as they lie, from the left. @param {any} ds @param {any} o as `gather` @returns {Promise<any>} */
+    async function ofDxf(ds, o) {
+      const item = underlays.normalize({ dataset: ds.id, kind: 'dxf', storey: '', origin: [0, 0], scale: 1, rotation: 0, units: 'mm', opacity: 1, visible: true }); const src = /** @type {any} */ (await underlays.sourceOf(item)); const unit = src.units || 'mm'; const seen = []; let plans = 0; let roofPlan = false; const unread = [];
+      const { source } = await drawings.read(item, { signal: o.signal }); const factor = underlays.UNITS[unit] * (o.scale || 1); const session = await parts.open(source, factor);
+      try {
+        const all = (await session.lines()).items.map((x) => (src.swapped ? Object.assign({}, x, x.pts ? { pts: x.pts.map((p) => [p[1], p[0]]) } : {}, x.c ? { c: [x.c[1], x.c[0]] } : {}) : x)); const list = src.swapped ? [] : session.summary.drawings || [];
+        for (const [i, d] of (list.length ? list : [null]).entries()) {
+          if (o.signal && o.signal.aborted) throw new DOMException('stopped', 'AbortError'); if (o.pages && !o.pages.includes(i + 1)) continue; const b = d && apart.areaOf(d, factor); const within = (p) => !b || (p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3]);
+          const items = b ? all.filter((x) => within(x.c || x.pts[0])) : all; const texts = items.filter((x) => x.kind === 'text'); const kind = (d && d.kind === 'plan' && !o.pages ? '' : heights.kindOf(d && d.name ? [{ text: d.name, h: 1 }].concat(texts.map((x) => Object.assign({}, x, { h: 0 }))) : texts)); if (!texts.length) unread.push(i + 1);
+          if (!kind && texts.some((x) => heights.ROOF_PLAN.test(x.text))) roofPlan = true; if (!kind && !o.pages) { plans++; continue; }
+          const title = (d && d.name) || (texts.filter((x) => heights.kindOf([x])).sort((x, y) => y.h - x.h)[0] || { text: '' }).text;
+          seen.push({ read: heights.read({ items }, { factor, kind: /** @type {'section'|'elevation'} */ (kind || 'section'), known: o.known }), from: { name: ds.name, file: ds.name, page: i + 1, kind: kind || 'section', title: title.slice(0, 80), dxf: true }, scale: o.scale || 1, scaleSure: !!src.units, scan: false });
+        }
+      } finally { session.close(); }
+      if (roofPlan) for (const x of seen) /** @type {any} */ (x).roofPlan = true; return { seen, plans, unread };
+    }
+    /** The datasets whose sections and elevations could say the heights, besides the drawing's own. @param {any[]} list @param {string} own @returns {Array<{id: string, name: string}>} */
+    const sources = (list, own) => underlays.candidates(list).filter((x) => x.kind !== 'image' && x.id !== own).map((x) => ({ id: x.id, name: x.name }));
     /** Where a value was read, in words. @param {any} from */
-    const sourceOf = (from) => say('from', { title: from.title || say('kind.' + from.kind), page: from.page });
+    const sourceOf = (from) => (from.dxf ? say('from.file', { title: from.title || say('kind.' + from.kind), name: from.name }) : fromPage(from)); const fromPage = (from) => say('from', { title: from.title || say('kind.' + from.kind), page: from.page });
 
     /** A storey's walls' outer outline in its plane, or null. @param {any} plan data/ifc-step's storey */
     function footprintOf(plan) {
@@ -220,6 +239,6 @@
       const by = new Map(); for (const x of got.by.values()) { const s = sourceOf(x.from); by.set(s, (by.get(s) || 0) + 1); }
       return Array.from(by, ([s, n]) => say('note.openings', { n, from: s })).concat(got.missing.length ? [say('note.missing', { n: got.missing.length })] : []);
     }
-    return { gather, against, plansOf, tell, flat, slabUnder, lift, liftNotes, measures, sourceOf, words, reasons, footprintOf };
+    return { gather, sources, against, plansOf, tell, flat, slabUnder, lift, liftNotes, measures, sourceOf, words, reasons, footprintOf };
   });
 })();

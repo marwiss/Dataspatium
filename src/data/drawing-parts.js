@@ -429,32 +429,40 @@
     function reached(hosts, found, index, o) {
       const atEnd = (h, way) => h.openings.some((x) => Math.abs(way > 0 ? x.to - h.to : x.from - h.from) < 0.03);
       const most = (t) => Math.max(o.minWall, Math.min(0.3, 0.9 * t)) + 0.02;
+      /** A line across a wall's line, between its faces, at a place along it. */
+      const acrossAt = (h, x) => { const { a, u, t } = h.s; const m = [a[0] + u[0] * x, a[1] + u[1] * x]; return found.index.near([m[0] + u[1] * t / 2, m[1] - u[0] * t / 2], [m[0] - u[1] * t / 2, m[1] + u[0] * t / 2], 0.02 + 2 * o.grain).some((k) => { const r = found.runs[k]; const [p, q] = [r.a, r.b].map((v) => [(v[0] - m[0]) * u[0] + (v[1] - m[1]) * u[1], cross(u[0], u[1], v[0] - m[0], v[1] - m[1])]); return Math.max(Math.abs(p[0]), Math.abs(q[0])) < 0.02 + 2 * o.grain && Math.min(p[1], q[1]) < -0.4 * t && Math.max(p[1], q[1]) > 0.4 * t; }); };
+      const capped = (h, way) => acrossAt(h, way > 0 ? h.to : h.from);
       for (const h of hosts) {
         if (h.model || h.glass || h.s.at) continue;
         const { a, u, t } = h.s;
         for (const way of [-1, 1]) {
-          if (!atEnd(h, way)) continue;
-          const end = way > 0 ? h.to : h.from; const e = [a[0] + u[0] * end, a[1] + u[1] * end]; let best = null; const bits = [];
-          for (const i of new Set(index.near(e, e, most(t) + o.maxThickness))) {
+          const known = atEnd(h, way); if (!known && !capped(h, way)) continue;
+          const end = way > 0 ? h.to : h.from; const e = [a[0] + u[0] * end, a[1] + u[1] * end]; let best = null; let hole = 0; const bits = [];
+          for (const i of new Set(index.near(e, known ? e : [e[0] + u[0] * o.maxGap * way, e[1] + u[1] * o.maxGap * way], most(t) + o.maxThickness))) {
             const q = hosts[i]; if (q === h || q.s.at) continue;
             const sin = Math.abs(cross(u[0], u[1], q.s.u[0], q.s.u[1])); if (sin < 0.17) continue;
             const lean = Math.sqrt(Math.max(0, 1 - sin * sin)) / sin; const s = cross(q.s.a[0] - e[0], q.s.a[1] - e[1], q.s.u[0], q.s.u[1]) / cross(u[0], u[1], q.s.u[0], q.s.u[1]) * way;
             const d = s - q.s.t / 2 / sin;
             // The bit's own end and the far wall's outer face look like a wall too, thicker than it is long.
             if (!q.model && !q.openings.length && q.to - q.from < q.s.t) { if (Math.abs(d) < 0.03) bits.push(q); continue; }
-            if (d <= 0.03 || d > most(t) || (best && d >= best)) continue;
+            if (d <= 0.03 || d > (known ? most(t) : o.maxGap + most(t)) || (best && d >= best)) continue;
             const x = [e[0] + u[0] * s * way, e[1] + u[1] * s * way]; const m = (x[0] - q.s.a[0]) * q.s.u[0] + (x[1] - q.s.a[1]) * q.s.u[1]; const room = t / 2 / sin + q.s.t / 2 * lean + 0.06;
             if (m < q.from - room - (atEnd(q, -1) ? most(q.s.t) : 0) || m > q.to + room + (atEnd(q, 1) ? most(q.s.t) : 0)) continue;
             // Both faces are drawn over most of the bit.
-            const far = [e[0] + u[0] * d * way, e[1] + u[1] * d * way]; const side = [0, 0];
+            const far = [e[0] + u[0] * d * way, e[1] + u[1] * d * way]; const side = [0, 0]; const starts = [d, d];
             for (const k of found.index.near(e, far, t / 2 + 0.05)) {
               const r = found.runs[k]; if (Math.abs(cross(u[0], u[1], r.u[0], r.u[1])) > 0.05) continue;
               const v = [r.a, r.b].map((p) => [((p[0] - e[0]) * u[0] + (p[1] - e[1]) * u[1]) * way, cross(u[0], u[1], p[0] - e[0], p[1] - e[1])]); const off = (v[0][1] + v[1][1]) / 2;
               if (Math.abs(Math.abs(off) - t / 2) > 0.02 + o.off) continue;
-              const n = off > 0 ? 1 : 0; side[n] = Math.max(side[n], Math.min(d, Math.max(v[0][0], v[1][0])) - Math.max(0, Math.min(v[0][0], v[1][0])));
+              const n = off > 0 ? 1 : 0; if (Math.max(v[0][0], v[1][0]) > d - 0.03 && Math.min(v[0][0], v[1][0]) > 0.03) starts[n] = Math.min(starts[n], v[0][0], v[1][0]);
+              side[n] = Math.max(side[n], Math.min(d, Math.max(v[0][0], v[1][0])) - Math.max(0, Math.min(v[0][0], v[1][0])));
             }
-            if (Math.min(...side) >= 0.6 * d) best = d;
+            if (known) { if (Math.min(...side) >= 0.6 * d) { best = d; hole = 0; } continue; }
+            // No door, no window: an opening all the same where the wall's end is closed by a line and both faces begin again at one place, with a line across, just before the wall beyond.
+            const stub = d - starts[0]; if (Math.abs(starts[0] - starts[1]) > 0.02 + 2 * o.grain || stub < 0.03 || stub > most(t) || starts[0] < o.minGap || starts[0] > o.maxGap || !acrossAt(h, end + starts[0] * way)) continue;
+            best = d; hole = starts[0];
           }
+          if (best && hole) h.openings.push({ from: way > 0 ? end : end - hole, to: way > 0 ? end + hole : end, fill: null, side: 'left', operation: null, block: '', why: ['gap'], splits: true });
           if (best) { for (const q of bits) q.bit = true; if (way > 0) h.to += best; else h.from -= best; }
         }
       }

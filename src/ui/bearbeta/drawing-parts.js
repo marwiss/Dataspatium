@@ -57,7 +57,7 @@
         session: /** @type {any} */ (null), summary: /** @type {any} */ (null), finds: /** @type {any} */ (null), choice: /** @type {any} */ (null),
         /** The finds left out. */ off: /** @type {Set<string>} */ (new Set()),
         /** The lines pointed at, and the first corner of a box. */ picked: /** @type {Map<number, number[][][]>} */ (new Map()), box: /** @type {number[]|null} */ (null),
-        /** The sections and elevations among the same dataset's pages (data/drawing-set), and what they say the model lacks. */ seen: /** @type {any[]} */ ([]), lacks: /** @type {any} */ (null), told: /** @type {string[]} */ ([]),
+        /** The sections and elevations among the same dataset's pages (data/drawing-set), and what they say the model lacks. */ seen: /** @type {any[]} */ ([]), lacks: /** @type {any} */ (null), /** The dataset they are read from, and the others there are to choose. */ heightsOf: '', others: /** @type {Array<{id: string, name: string}>} */ ([]), told: /** @type {string[]} */ ([]),
         /** The groups unfolded, and those listed whole. */ open: /** @type {Set<string>} */ (new Set()), all: /** @type {Set<string>} */ (new Set()),
       };
       const memo = [o.item.dataset, o.item.file || '', o.item.page || ''].join('|'); const reading = new AbortController();
@@ -100,9 +100,9 @@
         const got = set.measures(s.seen, at, storeysNow(), c.typed); if (got.wallHeight) c.measures.wallHeight = got.wallHeight; if (got.slabThickness) c.measures.slabThickness = got.slabThickness; return got.notes;
       }
       /** The sections and elevations of the same PDF, read once when Bygg delar opens; one that cannot be read stops nothing. */
-      async function readSet() {
-        if (o.item.kind !== 'pdf') return;
-        const ds = await D.require('data/datasets').get(o.item.dataset); const files = ds ? await underlays.filesOf(ds, 'pdf') : []; if (files.reduce((n, x) => n + x.pages, 0) < 2) return;
+      async function readSet(id = o.item.dataset, session = s.session) {
+        const datasets = D.require('data/datasets'); s.seen = []; s.heightsOf = id; const ds = await datasets.get(id); if (!ds) return; const own = id === o.item.dataset;
+        if (own && o.item.kind === 'image') return; if (own && o.item.kind === 'pdf' && (await underlays.filesOf(ds, 'pdf')).reduce((n, x) => n + x.pages, 0) < 2) return; if (own && o.item.kind === 'dxf' && !(session && (session.summary.drawings || []).length > 1)) return;
         await o.host.load(); s.seen = (await set.gather(ds, { known: storeysNow().map((x) => x.plan.name), signal: reading.signal })).seen;
       }
       /** What the drawings say that neither the model nor the change set has. */
@@ -155,8 +155,13 @@
         };
         const heightsNow = h('div', { class: 'dm-stack-xs', role: 'status', 'data-plan-parts-heights-from': '' }); const heights = /** @type {any} */ (h('dm-switch', { label: say('heights'), title: say('heights.tip'), 'data-plan-parts-heights': '' }));
         heights.checked = !!c.heights; heights.addEventListener('change', () => { c.heights = !!heights.checked; drawMeasures(); });
+        // The sections can lie in another file than the plan.
+        const pick = !s.others.length ? null : basic.select(say('heights.of'), [{ value: o.item.dataset, label: say('heights.own') }].concat(s.others.map((x) => ({ value: x.id, label: x.name }))), s.heightsOf || o.item.dataset, (v) => {
+          replace(heightsNow, pick, h('p', { class: 'dm-help dm-small', text: t('pagestoreys.level.reading') }));
+          readSet(v).catch((err) => { D.log('drawing-parts', 'sections', err); }).then(() => { if (!alive) return; c.heights = s.seen.length > 0; heights.checked = c.heights; drawMeasures(); });
+        }, { title: say('heights.of.tip'), 'data-plan-parts-heights-of': '' });
         const drawMeasures = () => {
-          const from = propose(c); replace(heightsNow, s.seen.length ? heights : null, from.map((text) => h('p', { class: 'dm-help dm-small', text })));
+          const from = propose(c); replace(heightsNow, pick, s.seen.length ? heights : pick && s.heightsOf !== o.item.dataset ? h('p', { class: 'dm-help dm-small', 'data-plan-parts-heights-none': '', text: say('heights.none') }) : null, from.map((text) => h('p', { class: 'dm-help dm-small', text })));
           const roles = rolesOf(c);
           none.textContent = roles.size ? '' : say('none');
           replace(measures, Object.entries(MEASURES).filter(([, m]) => m.roles.some((r) => roles.has(r))).map(([k]) => field(k, c.measures[k], (v) => { c.measures[k] = v; c.typed[k] = true; })));
@@ -505,7 +510,7 @@
           const had = s.source && textsRead.get(memo); if (had) takeTexts(had);
           const session = await parts.open(got.source, tr().factor / o.item.scale * proposedScale());
           if (!alive) { session.close(); return; }
-          await readSet().catch((err) => { if (alive) D.log('drawing-parts', 'sections', err); }); if (!alive) { session.close(); return; }
+          s.others = await D.require('data/datasets').list().then((list) => set.sources(list, o.item.dataset)).catch(() => []); await readSet(o.item.dataset, session).catch((err) => { if (alive) D.log('drawing-parts', 'sections', err); }); if (!alive) { session.close(); return; }
           layer = new ol.layer.Vector({ source: new ol.source.Vector(), zIndex: 3, style: styleOf });
           view.map.addLayer(layer);
           s.session = session; s.summary = session.summary; s.choice = startChoice(); s.step = 'choose'; render();

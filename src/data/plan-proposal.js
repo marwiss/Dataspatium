@@ -10,7 +10,7 @@
  * model's lowest point, as in the check. `create` makes them a new detailed plan (data/plan-new): the plan boundary as the building's
  * box widened by MARGIN metres and each provision as a property area over the building's footprint; the plan's uses are left to the
  * person, who draws them in the plan view. The formulations are the plan's own text, in Swedish as the catalogue gives them.
- * Asks nothing, fetches nothing.
+ * `stepsFor` gives the same provisions as steps for a plan there is, and `addTo` puts them in it. Asks nothing, fetches nothing.
  */
 (function () {
   'use strict';
@@ -82,6 +82,29 @@
       return planNew.createDetailed({ name: input.name, crs: input.crs || 'EPSG:3006' }, rows);
     }
 
-    return { MARGIN, STEP, PROVISIONS, swedish, proposalOf, shapesOf, create };
+    /**
+     * The proposal as steps for a plan, the same for the command generate_plan_steps and for the button beside it. @param {any} result plan-check-card.run's result @param {any} [plan] the plan's facts, null for a
+     * new plan, whose steps begin with the plan area @returns {Promise<{items: any[], code: number, steps: any[]}>}
+     */
+    async function stepsFor(result, plan = null) {
+      const tools = await D.ensure(['ai'], () => D.require('ai/plan-tools')); const items = proposalOf(result); const code = tools.crsOf(plan || { crs: 'EPSG:3006' }); if (!items.length) return { items, code, steps: [] };
+      const { boundary, footprint } = shapesOf(result.building); const wkt = (/** @type {any} */ g) => tools.wktOf(tools.toGrid(g, code)); const catalog = D.require('data/plan-catalog'); const none = { lower: null, upper: null, label: null, copy_from: null };
+      const steps = /** @type {any[]} */ (plan ? [] : [Object.assign({ tool: 'add_provision', kind: 'planomrade', catalogue_id: null, values: null, geometry_wkt: wkt(boundary) }, none)]);
+      for (const it of items) {
+        const entry = await catalog.get(it.row.katalogreferens); const [variable] = entry ? planEdit.variablesOf(entry.formulering) : [];
+        if (!variable) throw new Error(D.t('commands.err.plan.catalogue', { text: it.row.formulering }));
+        steps.push(Object.assign({ tool: 'add_provision', kind: 'egenskap', catalogue_id: it.row.katalogreferens, values: [{ name: variable.name, value: swedish(it.value) }], geometry_wkt: wkt(footprint) }, none));
+      }
+      return { items, code, steps };
+    }
+    /** Puts the proposed provisions in a detailed plan as one step of its log, which the app's undo takes back. @param {any} result @param {string} planId @returns {Promise<number>} how many */
+    async function addTo(result, planId) {
+      const { meta } = await D.require('data/datasets').ensureOpen(planId); const { steps } = await stepsFor(result, meta.plan || {}); if (!steps.length) throw new Error(D.t('planproposal.err.none'));
+      const tools = D.require('ai/dp-tools'); const cs = tools.create(planId);
+      for (const { tool, ...args } of steps) { const got = await tools.write(cs, tool, args, {}); if (got && got.error) throw new Error(String(got.error)); }
+      await planEdit.applyChanges(planId, tools.toSteps(cs), { tool: 'plan-proposal', at: new Date().toISOString() }); return steps.length;
+    }
+
+    return { MARGIN, STEP, PROVISIONS, swedish, proposalOf, shapesOf, create, stepsFor, addTo };
   });
 })();

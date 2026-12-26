@@ -13,7 +13,7 @@
   D.define('tests/fixtures/plan-pdf', [], () => {
     const AT = [100, 90]; const PAPER = [420, 297];
     const NAMES = ['A-WALL', 'A-DOOR', 'A-WINDOW', 'A-COLUMN', 'A-GRID', 'A-ROOM-TEXT', 'A-STAIR', 'A-FRAME'];
-    /** @param {{scale?: string, walls?: 'grey'|'lines', font?: string, wide?: number, corners?: 'layer'|'number', porch?: string}} [o] porch: three columns in a row outside the south wall, with these words among them; scale: what the title says, '' for nothing; walls: filled grey or with lines of 45° 1.5 mm apart; font: the PDF's own typeface, set `wide` percent wide; corners: the other house, its rooms' names on a layer of their own or on the fittings' @returns {Uint8Array} */
+    /** @param {{scale?: string, walls?: 'grey'|'lines', font?: string, wide?: number, corners?: 'layer'|'number', bare?: boolean, porch?: string}} [o] bare: the other house's inner door 100 mm from the outer wall has no symbol; porch: three columns in a row outside the south wall, with these words among them; scale: what the title says, '' for nothing; walls: filled grey or with lines of 45° 1.5 mm apart; font: the PDF's own typeface, set `wide` percent wide; corners: the other house, its rooms' names on a layer of their own or on the fittings' @returns {Uint8Array} */
     function pdf(o = {}) {
       const says = o.scale === undefined ? 'SKALA 1:100 (A3)' : o.scale; const k = 72 / 25.4;
       const p = (x, y) => `${((AT[0] + x / 100) * k).toFixed(3)} ${((AT[1] + y / 100) * k).toFixed(3)}`; const out = /** @type {string[]} */ ([]); const LAYERS = o.corners || o.porch !== undefined ? NAMES.concat('A-FITTINGS') : NAMES;
@@ -32,7 +32,7 @@
           shape([9550, 0], [10000, 0], [10000, 7000], [0, 7000], [0, 1200], [300, 1200], [300, 4000], [350, 4000], [350, 4120], [300, 4120], [300, 6700], [9700, 6700], [9700, 4120], [9600, 4120], [9600, 4000], [9700, 4000], [9700, 300], [9550, 300]),
           shape([1250, 4000], [6000, 4000], [6000, 3850], [6200, 3850], [6200, 4000], [8700, 4000], [8700, 4120], [1250, 4120]), rect(3000, 2700, 120, 100), rect(1500, 2500, 120, 100));
         // Doors 150, 50, 100 and 0 mm from the wall beyond them, one in the wall with the free end, and a window 150 mm from the corner.
-        on('A-DOOR', 0.25, line(6200, 2950, 7100, 2950), quarter(6200, 2950, 900, 1, 0, 0, 1) + ' S', line(350, 4120, 350, 5020), quarter(350, 4120, 900, 0, 1, 1, 0) + ' S', line(8700, 4120, 8700, 5020), quarter(8700, 4120, 900, 0, 1, 1, 0) + ' S',
+        on('A-DOOR', 0.25, line(6200, 2950, 7100, 2950), quarter(6200, 2950, 900, 1, 0, 0, 1) + ' S', line(350, 4120, 350, 5020), quarter(350, 4120, 900, 0, 1, 1, 0) + ' S', o.bare ? '' : line(8700, 4120, 8700, 5020), o.bare ? '' : quarter(8700, 4120, 900, 0, 1, 1, 0) + ' S',
           line(300, 1200, 1200, 1200), quarter(300, 1200, 900, 1, 0, 0, -1) + ' S', line(3120, 1800, 4020, 1800), quarter(3120, 1800, 900, 1, 0, 0, 1) + ' S');
         on('A-WINDOW', 0.18, [0, 120, 180, 300].map((y) => line(8050, y, 9550, y)));
         const rooms = [[3900, 3300, '201', 'HALL', '20,1 m²'], [7000, 2000, '202', 'VARDAGSRUM / KÖK', '13,0 m²'], [4500, 5600, '203', 'KONTOR', '24,3 m²']].flatMap(([x, y, ...list]) => list.map((s, i) => text(Number(x), Number(y) - 400 * i, 2.5, String(s))));

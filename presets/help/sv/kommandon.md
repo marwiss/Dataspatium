@@ -2551,9 +2551,9 @@ Läser; från nivån BIM och GIS.
 Argument:
 
 - `dataset` (text): modellen: datamängdens id eller exakta namn.
-- `drawing` (text): datamängden med PDF:en: id eller exakt namn.
+- `drawing` (text): datamängden med PDF:en eller DXF-ritningen: id eller exakt namn.
 - `file` (text, får utelämnas): ett av datamängdens dokument; null för alla.
-- `pages` (lista, får utelämnas): sidorna att läsa; null för dem som säger att de är en sektion eller fasad.
+- `pages` (lista, får utelämnas): sidorna att läsa, eller en DXF-fils ritningar räknade från vänster; null för dem som säger att de är en sektion eller fasad.
 - `scale` (tal, får utelämnas): 100 för 1:100; null för den skala varje sida anger.
 
 Svar: `pages`, `storeys`, `floors`, `roof`, `notes`, `steps`.
@@ -2593,7 +2593,7 @@ Argument:
 - `stair_rise` (tal, får utelämnas): trappans höjd i meter; null för höjden till våningen ovanför, annars 3.
 - `leave_out` (lista, får utelämnas): fynd, med sina id, som inte ska vara med i stegen.
 - `uncertain` (ja eller nej, får utelämnas): om också de osäkra fynden är med i stegen; null för ja.
-- `heights_from` (text, får utelämnas): datamängden med PDF:en vars sektioner och fasader säger hur högt dörrarna och fönstren sitter, hur tjockt bjälklaget är och hur höga den översta våningens väggar är (ofta ritningen själv); null för att använda måtten som anges.
+- `heights_from` (text, får utelämnas): datamängden med PDF:en eller DXF-ritningen vars sektioner och fasader säger hur högt dörrarna och fönstren sitter, hur tjockt bjälklaget är och hur höga den översta våningens väggar är (ofta ritningen själv); null för att använda måtten som anges.
 
 Svar: `underlay`, `storey`, `read_from`, `scale`, `scale_stated`, `exact_mm`, `layers`, `parts`, `measures`, `counts`, `uncertain`, `finds`, `finds_cut`, `not_read`, `notes`, `steps`.
 
