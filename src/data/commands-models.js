@@ -123,7 +123,7 @@
       define({
         name: 'update_coordination_model',
         async run(a, ctx = {}) {
-          const { c, d } = await coordinationOf(a.coordination, ctx.closed); const { host } = await c.adopt(d.id); if (!host) throw new Error(t('coord.find.nohost'));
+          const { c, d } = await coordinationOf(a.coordination, ctx.closed); const { host } = await c.adopt(d.id, ctx.closed); if (!host) throw new Error(t('coord.find.nohost'));
           const who = await responsibleOf(a.responsible, Object.fromEntries((await c.read(d.id)).map((f) => [f.dataset, f.responsible || ''])));
           return coordinationTold(c, await c.save(host, { id: d.id, name: nameOf(a.name) || d.name, responsible: who, keep: !!a.keep_versions }));
         },
@@ -131,7 +131,7 @@
       define({
         name: 'apply_coordination_model',
         async run(a, ctx = {}) {
-          const { c, d } = await coordinationOf(a.coordination, ctx.closed); const got = await c.adopt(d.id); if (!got.host) throw new Error(t('coord.find.nohost'));
+          const { c, d } = await coordinationOf(a.coordination, ctx.closed); const got = await c.adopt(d.id, ctx.closed); if (!got.host) throw new Error(t('coord.find.nohost'));
           await c.apply(got.host, await c.read(d.id)); return Object.assign(await coordinationTold(c, await datasets.get(d.id)), { missing: got.missing });
         },
       });

@@ -18,6 +18,8 @@
       if (path === '/foundation/oauth2/token') return json({ access_token: 'tok', refresh_token: 'r', expires_in: 3600 });
       if (path === '/foundation/1.0/current-user') return json({ id: 'anna', name: 'Anna' });
       if (path === '/bcf/3.0/projects') return json([{ project_id: 'l-shut', name: 'Vanadinprojektet' }, { project_id: 'l-open', name: 'Granprojektet' }]);
+      if (path === '/bcf/3.0/projects/l-open/topics') return json([{ guid: 't-1', title: 'Fukt i källaren', topic_status: 'Open', creation_date: '2026-12-01T10:00:00Z', creation_author: 'anna@example.test' }]);
+      if (/^\/bcf\/3\.0\/projects\/l-open\/topics\/t-1\/(comments|viewpoints)$/.test(path)) return json([]);
       const asked = /\/projects\/([^/]+)\/ai-policy$/.exec(path); if (asked) return json({ project_id: asked[1], ai_policy: asked[1] === 'l-shut' ? 'local' : 'cloud' });
       return json({ message: 'Not Found' }, 404);
     }

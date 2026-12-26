@@ -187,12 +187,12 @@
     }
     /**
      * The files of a coordination model found in this workspace and their ids written in it (from another computer, or files taken in
-     * anew). @param {string} id @returns {Promise<{host: string, found: number, missing: string[]}>} host: '' when the model in the middle is not here
+     * anew). @param {string} id @param {(id: string) => boolean} [closed] the models that whoever asks may not read, which are not looked among @returns {Promise<{host: string, found: number, missing: string[]}>} host: '' when the model in the middle is not here
      */
-    async function adopt(id) {
+    async function adopt(id, closed) {
       const all = await readAll(id); const meta = await datasets.get(id);
       const models = [];
-      for (const d of await datasets.list()) if (!d.trashed && model.isModel(d) && !model.isDxf(d)) models.push(Object.assign({ dataset: d.id, file: d.name }, await markOf(d)));
+      for (const d of await datasets.list()) if (!d.trashed && !(closed && closed(d.id)) && model.isModel(d) && !model.isDxf(d)) models.push(Object.assign({ dataset: d.id, file: d.name }, await markOf(d)));
       const map = recognise(all.files, models);
       const here = (x) => map.get(x) || x;
       const from = meta.source.host; const host = map.get(from) || '';
