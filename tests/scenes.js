@@ -160,7 +160,7 @@
     const MODES = ['inhamta', 'hantera', 'soka', 'rita', 'bearbeta', 'kontrollera', 'analysera', 'visualisera', 'exportera', 'dela'];
     const modes = (name, make) => ({ name, async run() { await s.app(); const ds = make ? await make() : null; for (const m of MODES) { try { await s.mode(m, ds); } catch (err) { state.errors.push(m + ': ' + say(err)); } await shot(m); } } });
     /** The tools' forms, each chosen in its menu. */
-    const tools = (name, group, ids) => ({ name, async run() { await s.open(await s.drawn({ style: true })); for (const id of ids) { try { await s.menu(group, id); await shot(id, { show: '.dm-right [data-model-tools-build], .dm-right [data-any-class]' }); } catch (err) { state.errors.push(id + ': ' + say(err)); } } } });
+    const tools = (name, group, ids) => ({ name, async run() { await s.draw(await s.drawn({ style: true })); for (const id of ids) { try { await s.menu(group, id); await shot(id, { show: '.dm-right [data-model-tools-build], .dm-right [data-any-class]' }); } catch (err) { state.errors.push(id + ': ' + say(err)); } } } });
 
     /** In a test that has made a PDF (`blob`): its first page drawn, by the app's own reader. */
     const PDF_PAGE = "{ const reader = await D.ensure(['pdf'], () => D.require('engines/pdf')); const page = document.createElement('canvas'); document.body.appendChild(page); await reader.render(await reader.open(new Uint8Array(await blob.arrayBuffer())), 1, page, { width: Math.min(innerWidth, 740) }); }";
