@@ -353,6 +353,65 @@ def made_page(browser: Browser, page: Page, folder: pathlib.Path, name: str) -> 
         own.close()
 
 
+# The 3D view with a tool's fields over its foot (narrow windows): what the fields may not hide. Null when there is none in the picture.
+DOCK = """(() => { const dock = [...document.querySelectorAll('.dm-model-pane > .dm-model-tool-dock')].find((x) => x.offsetHeight && getComputedStyle(x).position === 'absolute');
+  const host = dock && [...dock.parentElement.querySelectorAll('.dm-model-host:not(.dm-model-plan)')].find((x) => x.offsetHeight && x.querySelector('canvas'));
+  const box = (el) => { const r = el.getBoundingClientRect(); return [Math.max(0, r.left), Math.max(0, r.top), Math.min(innerWidth, r.right), Math.min(innerHeight, r.bottom)].map(Math.round); };
+  return host ? { host: box(host), dock: box(dock) } : null; })()"""
+DRAWN = "new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => r(1), 150))))"
+APART = """(async (a, b, host, dock) => {
+  const read = async (s) => { const i = await createImageBitmap(new Blob([Uint8Array.from(atob(s), (c) => c.charCodeAt(0))], { type: 'image/png' })); const c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); return c.getImageData(0, 0, i.width, i.height); };
+  const [one, two] = [await read(a), await read(b)]; let all = 0; let apart = 0;
+  for (let y = host[1]; y < Math.min(host[3], one.height); y++) for (let x = host[0]; x < Math.min(host[2], one.width); x++) {
+    if (x >= dock[0] - 12 && x <= dock[2] + 12 && y >= dock[1] - 12 && y <= dock[3] + 12) continue;
+    const i = (y * one.width + x) * 4; all++; if (Math.abs(one.data[i] - two.data[i]) + Math.abs(one.data[i + 1] - two.data[i + 1]) + Math.abs(one.data[i + 2] - two.data[i + 2]) > 12) apart++;
+  }
+  return all ? apart / all : null; })"""
+STYLES = "((css) => { const old = document.getElementById('dm-picture-check'); if (old) old.remove(); if (css) { const s = document.createElement('style'); s.id = 'dm-picture-check'; s.textContent = css; document.head.append(s); } return 1; })"
+
+
+def hidden_part(page: Page, css: str = "") -> float | None:
+    """How much of the 3D view beside a tool's fields looks another way when the fields are hidden: the browser drew something of them there, which
+    no script in the page can see (P-3080). None when no fields lie over a 3D view. css: styles to try it with."""
+    at = page.run(DOCK)
+    if not at:
+        return None
+    try:
+        if css:  # out of the layout and back, so that it is drawn anew
+            page.run(f"{STYLES}({json.dumps(css + ' .dm-model-tool-dock { display: none !important; }')})")
+            page.run(DRAWN)
+            page.run(f"{STYLES}({json.dumps(css)})")
+        page.run(DRAWN)
+        shown = page.picture()
+        page.run(f"{STYLES}({json.dumps(css + ' .dm-model-tool-dock { opacity: 0 !important; }')})")
+        page.run(DRAWN)
+        bare = page.picture()
+        return page.run(f"{APART}({json.dumps(base64.b64encode(shown).decode())}, {json.dumps(base64.b64encode(bare).decode())}, {at['host']}, {at['dock']})")
+    finally:
+        page.run(f"{STYLES}('')")
+        page.run(DRAWN)
+
+
+COVER = 0.02
+PLAIN = ".dm-model-pane > .dm-model-tool-dock { background: var(--dm-surface) !important; }"
+PATCH = ".dm-model-pane > .dm-model-tool-dock::before { content: ''; position: fixed; inset: 0 0 60% 0; background: var(--dm-surface); }"
+
+
+def covered(page: Page, where: str, control: bool) -> tuple[list[str], bool]:
+    """The lines about what covers the 3D view, and whether it holds. control: the check is tried too, with an empty area over the view, which it
+    must see, and with the plain colour that the browser once drew twice, of which it only says whether this browser does so."""
+    part = hidden_part(page)
+    if part is None:
+        return ([f"  FAILED: no tool's fields over the 3D view to try ({where})"], False) if control else ([], True)
+    lines = [f"  FAILED: {part:.0%} of the 3D view is hidden beside the tool's fields ({where})"] if part > COVER else []
+    if control:
+        patch, plain = hidden_part(page, PATCH) or 0, hidden_part(page, PLAIN) or 0
+        lines.append(f"    CONTROL {where}: {part:.1%} hidden as it is, {patch:.1%} with an empty area over the view, {plain:.1%} with the dock's plain colour (red above {COVER:.0%})")
+        if patch <= COVER:
+            lines.append("  FAILED: the check does not see an empty area over the 3D view")
+    return lines, not any("FAILED:" in x for x in lines)
+
+
 def take(browser: Browser, scene: dict, out: pathlib.Path, lang: str = "") -> dict:
     """One scene. The answer: its lines for measures.txt, and whether it reached its end."""
     name, lines, states, started = scene["name"], [], 0, time.time()
@@ -392,6 +451,10 @@ def take(browser: Browser, scene: dict, out: pathlib.Path, lang: str = "") -> di
                 to = folder / f"{states:02d}-{label}-{width}-{theme}.png"
                 to.write_bytes(page.picture())
                 files.append(to)
+                if width < 1100:
+                    told, held = covered(page, f"{states:02d}-{label}-{width}-{theme}", label == scene.get("covered") and width < 760)
+                    lines += told
+                    failed = failed or not held
                 for line in page.run("DATASPATIUM_SCENES.audit()"):
                     measured.setdefault(line, []).append(f"{width} {theme}")
             page.size(*VIEWS[0][:2])
@@ -479,7 +542,7 @@ def main() -> int:
                 results[scene["name"]] = got
                 print(got["lines"][0], flush=True)
                 for line in got["lines"]:
-                    if "FAILED:" in line and line != got["lines"][0]:
+                    if ("FAILED:" in line or "CONTROL " in line) and line != got["lines"][0]:
                         print(line, flush=True)
 
         for _ in range(max(1, args.jobs) - 1):

@@ -75,4 +75,16 @@
     } finally { line.remove(); }
     return 'ok';
   });
+
+  // Chromium drew the plain colour of a scrolling box a second time, over the top of the 3D view, and hid the model there. Only the picture shows it
+  // (tools/take_pictures.py measures it there); here the style that keeps it away is held.
+  test('phone rows: a tool\'s fields over the 3D view have the clear picture over their colour, and lie at its foot (P-3080)', async (assert) => {
+    const pane = (/** @type {string} */ more) => `<div class="dm-model-pane" style="position:relative; height:500px"><div class="dm-model-host" style="height:500px"></div><div class="dm-model-tool-dock" ${more}><div class="dm-model-tool-fields"><label>Höhe <input value="2,7"></label></div></div></div>`;
+    await phone(pane(''), (doc, q) => {
+      const dock = q('.dm-model-tool-dock'); const s = /** @type {Window} */ (doc.defaultView).getComputedStyle(dock); assert.equal(s.position, 'absolute', 'over the view');
+      assert.ok(/gradient/.test(s.backgroundImage), 'the colour alone is drawn twice: ' + s.backgroundImage); assert.ok(!/^(?:transparent|rgba\(0, 0, 0, 0\))$/.test(s.backgroundColor), 'the fields have a ground: ' + s.backgroundColor);
+      const host = q('.dm-model-host').getBoundingClientRect(); const r = dock.getBoundingClientRect(); assert.ok(r.height > 0 && r.height < host.height / 2 && Math.abs(r.bottom - q('.dm-model-pane').getBoundingClientRect().bottom) < 2, `the fields take ${r.height} of ${host.height}`);
+    });
+    return 'ok';
+  });
 })();
