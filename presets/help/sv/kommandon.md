@@ -1348,6 +1348,34 @@ await dm_run("compare_versions", a="Huset", b="Huset ny", by_guid=None, whole=No
 dm_run("compare_versions", a = "Huset", b = "Huset ny", by_guid = NULL, whole = NULL, entries = NULL)
 ```
 
+### compare_model_groups
+
+Jämför grupper, egenskapsmallar, tidplaner och kostnader i två modeller.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `a` (text): den tidigare modellen: datamängdens id eller exakta namn, från list_datasets.
+- `b` (text): den senare modellen, på samma sätt.
+- `limit` (heltal, får utelämnas): hur många rader varje lista har som mest (200).
+
+Svar: `a`, `b`, `new_guids`, `groups`, `templates`, `schedules`, `costs`, `not_compared`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run compare_model_groups --args '{"a": "Huset", "b": "Huset ny", "limit": null}'
+```
+
+```python
+await dm_run("compare_model_groups", a="Huset", b="Huset ny", limit=None)
+```
+
+```r
+dm_run("compare_model_groups", a = "Huset", b = "Huset ny", limit = NULL)
+```
+
 ### list_schedule_rules
 
 Listar reglerna som ger tidplanens uppgifter deras element, och vad de tar.

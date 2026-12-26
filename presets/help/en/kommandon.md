@@ -1348,6 +1348,34 @@ await dm_run("compare_versions", a="Huset", b="Huset ny", by_guid=None, whole=No
 dm_run("compare_versions", a = "Huset", b = "Huset ny", by_guid = NULL, whole = NULL, entries = NULL)
 ```
 
+### compare_model_groups
+
+Compares groups, property templates, schedules and costs of two models.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `a` (text): The earlier model: dataset id or exact name, from list_datasets.
+- `b` (text): The later model, in the same way.
+- `limit` (whole number, may be left out): the most rows of each list (200).
+
+Answer: `a`, `b`, `new_guids`, `groups`, `templates`, `schedules`, `costs`, `not_compared`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run compare_model_groups --args '{"a": "Huset", "b": "Huset ny", "limit": null}'
+```
+
+```python
+await dm_run("compare_model_groups", a="Huset", b="Huset ny", limit=None)
+```
+
+```r
+dm_run("compare_model_groups", a = "Huset", b = "Huset ny", limit = NULL)
+```
+
 ### list_schedule_rules
 
 Lists the rules that give a schedule's tasks their elements, and what they take.

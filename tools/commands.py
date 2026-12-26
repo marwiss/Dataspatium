@@ -239,6 +239,8 @@ SV = {
     "the dataset of the search: id or exact name": "datamängden med sökresultatet: id eller exakt namn",
     "the most files fetch_linked_files takes at a time": "det största antalet filer som fetch_linked_files tar åt gången",
     "the files' addresses, or their names when no two have the same": "filernas adresser, eller deras namn när inga två heter lika",
+    "The earlier model: dataset id or exact name, from list_datasets": "den tidigare modellen: datamängdens id eller exakta namn, från list_datasets",
+    "The later model, in the same way": "den senare modellen, på samma sätt",
     "the first set": "den första mängden",
     "the second set": "den andra mängden",
     "what counts as a clash": "vad som räknas som en krock",
