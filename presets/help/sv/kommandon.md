@@ -2468,8 +2468,11 @@ Argument:
 - `scale` (tal, får utelämnas): hur många gånger större byggnaden är än ritningen: 100 för 1:100; null för det ritningen anger.
 - `origin` (lista, får utelämnas): var ritningens nedre vänstra hörn (en DXF:s nollpunkt) ligger, [x, y] i meter i våningens plan.
 - `rotation` (tal, får utelämnas): grader moturs.
-- `drawing_points` (lista, får utelämnas): två punkter på ritningen, [[x, y], [x, y]]: millimeter på papperet från sidans nedre vänstra hörn, en DXF:s egna enheter eller en bilds pixlar från dess nedre vänstra hörn; tillsammans med model_points ger de skalan, läget och vridningen.
+- `drawing_points` (lista, får utelämnas): två punkter på ritningen, [[x, y], [x, y]]: millimeter på papperet från sidans nedre vänstra hörn, en DXF:s egna enheter eller en bilds pixlar från dess nedre vänstra hörn; tillsammans med model_points ger de skalan, läget och vridningen, tillsammans med length eller paper_length bara skalan.
 - `model_points` (lista, får utelämnas): var de två punkterna ligger, [[x, y], [x, y]] i meter i våningens plan.
+- `length` (tal, får utelämnas): avståndet mellan de två drawing_points i byggnaden, i meter, i stället för model_points.
+- `paper_length` (tal, får utelämnas): avståndet mellan dem på det utskrivna papperet, i centimeter, avläst på en linjal; scale är då skalan som ritningen anger, null för 100.
+- `corners` (lista, får utelämnas): för ett foto taget snett: de fyra hörnen på något som är en rektangel (ritningens ram, papperet), i bildens pixlar från dess nedre vänstra hörn; bilden visas rak, och drawing_points är fortfarande pixlar i bilden som den kom.
 - `units` (text, får utelämnas): en DXF:s enheter; null för det filen anger: `m`, `cm`, `mm`, `in`, `ft`.
 - `opacity` (tal, får utelämnas): 0 till 1; null för 0,6.
 
@@ -2595,7 +2598,7 @@ Argument:
 - `uncertain` (ja eller nej, får utelämnas): om också de osäkra fynden är med i stegen; null för ja.
 - `heights_from` (text, får utelämnas): datamängden med PDF:en vars sektioner och fasader säger hur högt dörrarna och fönstren sitter, hur tjockt bjälklaget är och hur höga den översta våningens väggar är (ofta ritningen själv); null för att använda måtten som anges.
 
-Svar: `underlay`, `storey`, `read_from`, `scale`, `scale_stated`, `exact_mm`, `layers`, `parts`, `measures`, `counts`, `uncertain`, `finds`, `finds_cut`, `not_read`, `notes`, `steps`.
+Svar: `underlay`, `storey`, `read_from`, `scale`, `scale_stated`, `scale_suggested`, `door_width`, `exact_mm`, `layers`, `parts`, `measures`, `counts`, `uncertain`, `finds`, `finds_cut`, `not_read`, `notes`, `steps`.
 
 Exempel:
 
