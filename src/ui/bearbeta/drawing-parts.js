@@ -90,6 +90,7 @@
       }
       /** The model's storeys as the drawings are set against them. */
       const storeysNow = () => o.host.storeys().map((key) => ({ key, plan: o.host.planOf(key) })).filter((x) => x.plan);
+      const beside = (c) => finds.gridsBeside(storeysNow(), o.host.ops(), c.storey, o.host.planOf(o.storey), say('grid.name'));
       /** The heights nobody has typed: the sections' and elevations', else the model's own. @param {any} c @returns {string[]} where they come from */
       function propose(c) {
         if (!c.typed.wallHeight) c.measures.wallHeight = storeyHeight(c.storey);
@@ -281,7 +282,7 @@
           await o.host.load();
           const p = planes(c.storey);
           const finds = await s.session.recognise({ place: { origin: it.origin, factor: tr().factor, angle: (Number(it.rotation) || 0) * Math.PI / 180, swapped: !!it.swapped }, layers: c.layers, blocks: c.blocks, area: c.from !== 'lines' && s.summary.drawings[c.drawing] ? apart.areaOf(s.summary.drawings[c.drawing], tr().factor) : null,
-            picked: c.from === 'lines' ? { ids: Array.from(s.picked.keys()), role: c.role } : null, tolerances: { minThickness: c.thin, maxThickness: Math.max(c.thick, c.thin), outlineGap: c.gap }, rise: c.measures.stairRise, existing: existingOf(p.plan, o.host.ops(), c.storey, p.back) });
+            picked: c.from === 'lines' ? { ids: Array.from(s.picked.keys()), role: c.role } : null, tolerances: { minThickness: c.thin, maxThickness: Math.max(c.thick, c.thin), outlineGap: c.gap }, rise: c.measures.stairRise, existing: Object.assign(existingOf(p.plan, o.host.ops(), c.storey, p.back), { lines: beside(c).lines }) });
           if (!alive || my !== seq) return;
           s.told = s.seen.length && c.heights && p.plan ? set.liftNotes(set.lift(finds, s.seen, p.plan.name, pages.axesOf(storeysNow().map((x) => x.plan), o.host.planOf(o.storey)))) : [];
           await lookSet(); if (!alive || my !== seq) return;
@@ -324,7 +325,7 @@
       function stepsNow() {
         const c = s.choice; const p = planes(c.storey);
         return parts.steps(s.finds, Object.assign({ keep: isKept, storey: c.storey, map: p.map, turn: p.turn, room: Math.max(0, MAX_STEPS - o.host.ops().length), types: chosenTypes(), newTypes: o.host.types(),
-          existingWalls: existingOf(p.plan, o.host.ops(), c.storey, p.back).walls.map((w) => w.pts), gridName: say('grid.name'), spaceName: t('model.edit.space.name.default'), deckName: say('find.deck'), canopyName: say('find.canopy'), typeName, spaceHeight: null, mark: c.mark ? markOf() : null }, c.measures));
+          existingWalls: existingOf(p.plan, o.host.ops(), c.storey, p.back).walls.map((w) => w.pts), gridName: beside(c).name, spaceName: t('model.edit.space.name.default'), deckName: say('find.deck'), canopyName: say('find.canopy'), typeName, spaceHeight: null, mark: c.mark ? markOf() : null }, c.measures));
       }
       /** Puts the finds kept in the change set: whole or not at all; what had no room is looked for again. */
       function add() {

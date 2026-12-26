@@ -188,7 +188,7 @@
             if (a.part && !drawings[a.part - 1]) throw new Error(say('err.part', { n: a.part, of: drawings.length }));
             const which = a.part ? a.part - 1 : k.apart.forStorey(drawings, at.key); const lay = which < 0 ? null : k.finds.laid(drawings, item, at.plan, which);
             const spot = Object.assign({}, item, lay ? { origin: lay.origin } : {}); const { factor } = k.underlays.transformOf(spot);
-            const existing = k.finds.existingOf(at.plan, [], at.key, (p) => p);
+            const beside = k.finds.gridsBeside(storeys, [], at.key, at.plan, t('model.plan.parts.grid.name')); const existing = Object.assign(k.finds.existingOf(at.plan, [], at.key, (p) => p), { lines: beside.lines });
             const rise = a.stair_rise || k.finds.heightOf(at.plan, storeys.map((x) => x.plan), true);
             const got = await session.recognise({ place: { origin: spot.origin, factor, angle: (Number(spot.rotation) || 0) * Math.PI / 180, swapped: !!spot.swapped }, layers: roles.layers, blocks: roles.blocks, area: which < 0 ? null : k.apart.areaOf(drawings[which], factor), picked: null, tolerances: {}, rise, existing });
             const heights = a.heights_from ? await heightsFor(k, got, await dataset(a.heights_from), at, storeys, a, notes, ctx.signal) : null;
@@ -204,7 +204,7 @@
             const measures = Object.assign(M, { wallHeight: k.finds.heightOf(at.plan, storeys.map((x) => x.plan)), stairRise: rise }, heights || {}, Object.fromEntries(Object.entries({ wallHeight: a.wall_height, doorHeight: a.door_height, windowHeight: a.window_height, sill: a.sill, slabThickness: a.slab_thickness }).filter(([, v]) => v !== undefined)));
             const types = (await D.require('data/type-library').typesOf(d.id)).filter((x) => x.kind && x.guid).map((x) => ({ ref: x.guid, kind: x.kind, name: x.name || null, width: (x.layers || []).length ? x.layers.reduce((n, l) => n + (Number(l.thickness) || 0), 0) : (x.opening && x.opening.width) || null, height: (x.opening && x.opening.height) || null }));
             const made = k.parts.steps(got, Object.assign({ keep: kept, storey: at.key, room: D.require('ai/model-ops').LIMITS.max_steps, types: k.finds.chosenTypes(got, (kind) => types.filter((x) => x.kind === kind), {}, measures), newTypes: types, existingWalls: existing.walls.map((w) => w.pts),
-              gridName: t('model.plan.parts.grid.name'), spaceName: t('model.edit.space.name.default'), deckName: t('model.plan.parts.find.deck'), canopyName: t('model.plan.parts.find.canopy'), typeName: (x) => k.finds.typeName(x, measures), spaceHeight: null, mark: null }, measures));
+              gridName: beside.name, spaceName: t('model.edit.space.name.default'), deckName: t('model.plan.parts.find.deck'), canopyName: t('model.plan.parts.find.canopy'), typeName: (x) => k.finds.typeName(x, measures), spaceHeight: null, mark: null }, measures));
             // What is unsure comes first and is always there; the sure ones are cut when the answer is full.
             const order = all.slice().sort((x, y) => Number(!!x.sure) - Number(!!y.sure)); const unsure = all.filter((x) => !x.sure).length; const shown = order.slice(0, Math.max(MOST_FINDS, unsure));
             const words = (x) => (x.exists ? ['exists'] : []).concat(x.why || []).map((w) => t('model.plan.parts.why.' + w));

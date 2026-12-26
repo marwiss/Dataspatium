@@ -55,6 +55,13 @@
     return told.slice(0, 300);
   }, 120000);
 
+  test('drawing set: a grid on another storey is the building\'s own, drafted or not, and a new one never takes a name that is used', (assert) => {
+    const { gridsBeside } = D.require('data/drawing-finds'); const frame = { origin: [0, 0], angle: 0 }; const plan = (name, grids = []) => ({ key: name, plan: { name, elevation: 0, frame, own: frame, grids } });
+    const one = plan('Plan 1', [{ name: 'Rutnät', tag: 'a', pts: [[0, 1], [9, 1]] }]); const two = plan('Plan 2'); const ops = [{ tool: 'create_grid', container: 'Plan 1', name: 'Rutnät 2', u_axes: [{ tag: 'B', start: [0, 7], end: [9, 7] }], v_axes: [] }];
+    const got = gridsBeside([one, two], ops, 'Plan 2', two.plan, 'Rutnät'); assert.deepEqual([got.name, got.lines.map((x) => [x.tag, x.c])], ['Rutnät 3', [['A', [0, 1]], ['B', [0, 7]]]]);
+    const own = gridsBeside([one, two], [], 'Plan 1', one.plan, 'Rutnät'); assert.deepEqual([own.name, own.lines.length], ['Rutnät 2', 0]); assert.equal(gridsBeside([two], [], 'Plan 2', two.plan, 'Rutnät').name, 'Rutnät'); return 'ok';
+  });
+
   test('drawing set: the whole house by the commands, from an empty model to walls, openings, floors and a roof of the heights drawn (?python=1)', async (assert) => {
     let real = false; try { real = new URLSearchParams(location.search).get('python') === '1'; } catch (_e) { /* no address */ }
     await D.ensure(['bearbeta', 'engines', 'model-new'], () => true); if (!real && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them)';

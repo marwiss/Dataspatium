@@ -667,7 +667,7 @@
      * The finds: what the drawing's lines, by the roles chosen, are in the storey's plane.
      * @param {any} drawing data/dxf's `partsOf`
      * @param {{place: {origin: number[], factor: number, angle: number, swapped?: boolean}, layers?: Record<string, string>, blocks?: Record<string, string>, picked?: {ids: number[], role: string}|null, area?: number[]|null, tolerances?: any, rise?: number,
-     *   existing?: {walls?: Array<{id: any, pts: number[][], t: number}>, columns?: number[][][], slabs?: number[][][], roofs?: number[][][], spaces?: number[][][], stairs?: number[][][], tags?: string[], openings?: Array<{at: number[]}>}}} options
+     *   existing?: {walls?: Array<{id: any, pts: number[][], t: number}>, columns?: number[][][], slabs?: number[][][], roofs?: number[][][], spaces?: number[][][], stairs?: number[][][], tags?: string[], lines?: Array<{tag: string, u: number[], c: number[]}>, openings?: Array<{at: number[]}>}}} options
      */
     function recognise(drawing, options) {
       const o = Object.assign({}, DEFAULTS, options.tolerances || {});
@@ -1043,7 +1043,7 @@
       porches(out, model, said.concat(picked ? labels : []), found);
       // A page's texts lie on a layer of their own, the axes' too.
       const tagged = by.grid.some((x) => x.kind === 'text') ? [] : by.label.filter((x) => x.kind === 'text');
-      out.grid = gridOf(by.grid.concat(tagged, picked && options.picked && options.picked.role === 'grid' ? labels.filter((x) => !x.at) : []), straight(by.grid, 'grid'), o, left, found.tags || []);
+      out.grid = gridOf(by.grid.concat(tagged, picked && options.picked && options.picked.role === 'grid' ? labels.filter((x) => !x.at) : []), straight(by.grid, 'grid'), o, left, found.tags || [], found.lines || []);
       return out;
     }
     /** A wall's line as points: its ends, and for a curved one points along it. */
@@ -1145,7 +1145,9 @@
      * A grid of straight axes in two directions with the labels at their ends. An axis without a label gets the next free one and says
      * so; axes in a third direction are left out, since IFC's rows of axes do not cross themselves.
      */
-    function gridOf(items, segs, o, left, tags) {
+    function gridOf(items, segs, o, left, tags, elsewhere) {
+      // A line of the same name in the same place, in a grid of another storey, is the building's own: no second one is made.
+      const drawnAlready = (tag, a, b) => elsewhere.some((y) => { const l = dist(a, b) || 1; return y.tag === String(tag).trim().toUpperCase() && Math.abs((b[0] - a[0]) * y.u[1] - (b[1] - a[1]) * y.u[0]) / l < 0.01 && Math.abs((a[0] - y.c[0]) * y.u[1] - (a[1] - y.c[1]) * y.u[0]) < 0.05; });
       const bubbles = items.filter((x) => x.kind === 'circle');
       const inBubble = (p) => bubbles.some((b) => dist(p, b.c) <= b.r * 1.02);
       const lines = runsOf(segs.filter((s) => !(inBubble(s[0]) && inBubble(s[1]))), Object.assign({}, o, { off: 0.01 }), 0.7).filter((r) => r.l >= 1);
@@ -1179,7 +1181,7 @@
           if (x.tag && seen.has(x.tag)) { x.why.push('twin'); x.tag = ''; }
           if (x.tag) seen.add(x.tag); else if (!x.why.length) x.why.push('nolabel');
           const flip = x.l.u[0] * u[0] + x.l.u[1] * u[1] < 0;
-          all.push({ id: 'g' + (all.length + 1), kind: 'axis', dir: i ? 'v' : 'u', tag: x.tag, start: pt(flip ? x.l.b : x.l.a), end: pt(flip ? x.l.a : x.l.b), why: x.why, sure: !x.why.length, exists: !!x.tag && tags.includes(x.tag) });
+          all.push({ id: 'g' + (all.length + 1), kind: 'axis', dir: i ? 'v' : 'u', tag: x.tag, start: pt(flip ? x.l.b : x.l.a), end: pt(flip ? x.l.a : x.l.b), why: x.why, sure: !x.why.length, exists: !!x.tag && (tags.includes(x.tag) || drawnAlready(x.tag, x.l.a, x.l.b)) });
         }
       });
       for (const x of all) {

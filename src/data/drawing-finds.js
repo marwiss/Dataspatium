@@ -62,6 +62,20 @@
       }
       return out;
     }
+    /**
+     * The grids of the building besides a storey's own, those the change set drafts among them: their lines in the plane shown, and a name no grid has.
+     * @param {Array<{key: string, plan: any}>} storeys @param {any[]} ops @param {string} key the storey the parts go to @param {any} shown the plan whose plane the lines are given in @param {string} base
+     * @returns {{lines: any[], name: string}}
+     */
+    function gridsBeside(storeys, ops, key, shown, base) {
+      const names = new Set(); const plans = [];
+      for (const x of storeys) {
+        const drafted = (ops || []).filter((op) => op && op.tool === 'create_grid' && op.container === x.key); for (const g of (x.plan.grids || [])) names.add(g.name); for (const op of drafted) names.add(op.name);
+        if (x.key !== key) plans.push(Object.assign({}, x.plan, { grids: (x.plan.grids || []).concat(drafted.flatMap((op) => (op.u_axes || []).concat(op.v_axes || []).filter((a) => a.start && a.end).map((a) => ({ tag: a.tag, pts: [a.start, a.end] })))) }));
+      }
+      let name = base; for (let n = 2; names.has(name); n++) name = `${base} ${n}`;
+      return { lines: shown ? D.require('data/page-storeys').axesOf(plans, shown) : [], name };
+    }
     /** A storey's height to the next one above, when that is a storey's height; else 3 m. @param {any} plan data/ifc-step's storey @param {any[]} plans every storey's @param {boolean} [exact] to the millimetre, as a stair needs it */
     function heightOf(plan, plans, exact = false) {
       const z = (p) => (p && p.elevation !== null && p.elevation !== undefined ? Number(p.elevation) : NaN);
@@ -119,6 +133,6 @@
     }
     /** What is told of a find that is no doubt about it: a column outside the outer walls, and the words that stand there. @param {any} x @returns {string[]} */
     const aboutOf = (x) => (x.outside ? [say(x.said ? 'about.outside.said' : 'about.outside', { text: x.said || '' })] : x.said ? [say('about.said', { text: x.said })] : []);
-    return { aboutOf, MEASURES, existingOf, heightOf, lying, laid, typeName, chosenTypes, labelOf };
+    return { gridsBeside, aboutOf, MEASURES, existingOf, heightOf, lying, laid, typeName, chosenTypes, labelOf };
   });
 })();
