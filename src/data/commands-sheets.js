@@ -22,6 +22,8 @@
       const row = (d, i) => ({ sheet: i + 1, title: drawings.titleOf(d), settings: shown(d) });
       const blockOf = (def) => { const b = def.block || {}; return Object.assign(Object.fromEntries(titleBlock.FIELDS.map((k) => [k, b[k] || null])), { logo: !!b.logo }); };
       const settingsOf = (textOf) => { let v; try { v = JSON.parse(textOf || '{}'); } catch (_e) { throw new Error(t('commands.err.json')); } if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error(t('commands.err.json')); return v; };
+      /** What of a sheet's labels says nothing in the model, or null. */
+      const noteOf = async (id, d) => { const tags = drawings.flat([d]).flatMap((x) => x.tags || []); return (tags.length && (await D.ensure(['bearbeta'], () => D.require('data/drawing-labels').lackingOf(id, tags)))) || null; };
       function numbered(def, n) { if (!def.drawings[n - 1]) throw new Error(say('err.number', { n, of: def.drawings.length })); return n - 1; }
       /** The drawing with the settings asked for, checked: null takes one away, and what is not taken is an error. */
       async function changed(id, had, given) {
@@ -61,7 +63,7 @@
             // A section without a letter gets the first free one: two called A–A cannot be told apart, in the set or on the plan.
             if (got.kind === 'section' && !asked.id) { const taken = new Set(drawings.flat(x.drawings).filter((s) => s.kind === 'section').map((s) => s.id)); got.id = Array.from({ length: 702 }, (_x, i) => (i > 25 ? String.fromCharCode(64 + Math.floor(i / 26)) : '') + String.fromCharCode(65 + (i % 26))).find((s) => !taken.has(s)) || 'A'; }
             at = a.before ? numbered(x, a.before) : x.drawings.length; x.drawings.splice(at, 0, got); return x; });
-          return Object.assign(row(def.drawings[at], at), { sheets: def.drawings.length });
+          return Object.assign(row(def.drawings[at], at), { sheets: def.drawings.length, note: await noteOf(d.id, got) });
         },
       });
       define({
@@ -69,7 +71,7 @@
         async run(a) {
           const d = await modelDataset(a.dataset); const asked = settingsOf(a.settings); const was = await drawings.read(d.id); const at = numbered(was, a.sheet); const got = await changed(d.id, was.drawings[at], asked);
           const def = await drawings.change(d.id, (x) => { x.drawings[at] = got; return x; });
-          return Object.assign(row(def.drawings[at], at), { before: shown(was.drawings[at]) });
+          return Object.assign(row(def.drawings[at], at), { before: shown(was.drawings[at]), note: await noteOf(d.id, got) });
         },
       });
       /** What create_sheets makes, before it is made: the sheets, where they go and how many there are. */
@@ -83,7 +85,7 @@
         // The settings they share are the same on each, so the first says whether they can be taken.
         const first = got.sheets[0]; await changed(d.id, {}, Object.assign({}, own, first)); const clean = drawings.normalise({ drawings: got.sheets }).drawings;
         const list = clean.map((x, i) => ({ sheet: at + 1 + i, titles: drawings.onSheet(x).filter(drawings.isDrawing).map(drawings.titleOf) }));
-        return { id: d.id, at, clean, list, answer: { sheets: clean.length, views: got.views, rooms: got.rooms, list: list.slice(0, 100), left_out: got.left_out } };
+        return { id: d.id, at, clean, list, answer: { sheets: clean.length, views: got.views, rooms: got.rooms, list: list.slice(0, 100), left_out: got.left_out, note: await noteOf(d.id, clean[0]) } };
       }
       define({
         name: 'check_sheets',

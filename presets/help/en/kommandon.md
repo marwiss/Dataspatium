@@ -2221,7 +2221,7 @@ Arguments:
 - `settings` (text): the settings as a JSON object {name: value}, as list_sheet_settings has them; in update_sheet null takes one away.
 - `before` (whole number, may be left out): the number of the sheet it goes before, null for last.
 
-Answer: `sheet`, `title`, `settings`, `sheets`.
+Answer: `sheet`, `title`, `settings`, `sheets`, `note`.
 
 Example:
 
@@ -2256,7 +2256,7 @@ Arguments:
 - `start` (whole number, may be left out): the number {n} has on the first sheet, null for its place among the sheets.
 - `before` (whole number, may be left out): the number of the sheet they go before, null for last.
 
-Answer: `sheets`, `views`, `rooms`, `list`, `left_out`.
+Answer: `sheets`, `views`, `rooms`, `list`, `left_out`, `note`.
 
 Example:
 
@@ -2291,7 +2291,7 @@ Arguments:
 - `start` (whole number, may be left out): the number {n} has on the first sheet, null for its place among the sheets.
 - `before` (whole number, may be left out): the number of the sheet they go before, null for last.
 
-Answer: `sheets`, `views`, `rooms`, `list`, `left_out`, `total`.
+Answer: `sheets`, `views`, `rooms`, `list`, `left_out`, `total`, `note`.
 
 Example:
 
@@ -2319,7 +2319,7 @@ Arguments:
 - `sheet` (whole number): the sheet's number, from list_sheets.
 - `settings` (text): the settings as a JSON object {name: value}, as list_sheet_settings has them; in update_sheet null takes one away.
 
-Answer: `sheet`, `title`, `settings`, `before`.
+Answer: `sheet`, `title`, `settings`, `before`, `note`.
 
 Example:
 

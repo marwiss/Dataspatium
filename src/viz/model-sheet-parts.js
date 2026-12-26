@@ -46,7 +46,7 @@
     }
     /**
      * Where a drawing stands on its sheet: its paper, its scale (the one chosen, else the largest that holds it above the
-     * declaration), the margin around it in metres, viz/plan-sheet's focus that centres it, and whether it fits the frame.
+     * declaration), the margin around it in metres, viz/plan-sheet's focus that centres it, and whether all that is drawn is within the frame; the margin is air, and may go.
      * One of several on a sheet (`cell`, the scale it got; viz/sheet-cells) has only its margin around it.
      * @param {number[]} ext [u0, v0, u1, v1] @param {{paper?: string, orientation?: string, scale?: number, crop?: any, cell?: number}} [o]
      * @param {((scale: number) => number[])|null} [room] the millimetres that stand outside the extent at a scale, as grown takes them
@@ -63,7 +63,10 @@
       // Moved up above the declaration when there is room for that, else centred in the frame.
       const shift = fits(ext, scale, f, cropped, true, room) ? ((FREE_BELOW / 2) * scale) / 1000 : 0;
       const e = grown(ext, scale, cropped, room);
-      return { paper, orientation, scale, margin, fits: fits(ext, scale, f, cropped, false, room), focus: [e[0] - margin, e[1] - margin - shift, e[2] + margin, e[3] + margin - shift] };
+      const outside = room ? room(scale).map((v) => (v * scale) / 1000) : [0, 0, 0, 0]; const half = (/** @type {number} */ mm) => (mm * scale) / 2000 + 1e-6;
+      const [u, v] = [(e[0] + e[2]) / 2, (e[1] + e[3]) / 2 - shift];
+      const holds = u - (ext[0] - outside[0]) <= half(f.w) && ext[2] + outside[2] - u <= half(f.w) && v - (ext[1] - outside[1]) <= half(f.h) && ext[3] + outside[3] - v <= half(f.h);
+      return { paper, orientation, scale, margin, fits: holds, focus: [e[0] - margin, e[1] - margin - shift, e[2] + margin, e[3] + margin - shift] };
     }
 
     // ---- the area shown (P-517) -------------------------------------------------------------------------------------------------

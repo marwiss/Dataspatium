@@ -368,6 +368,7 @@
         if (state.size && type.channels.includes('size')) enc.size = encode(state.size, { alias: aliases.size });
         if (state.facet && type.channels.includes('facet')) { enc.facet = Object.assign(encode(state.facet, { alias: aliases.facet }), { columns: state.facetColumns || 3 }); }
         applyAxes(state, type, enc, markDef, horizontal);
+        if (!horizontal && !grid && !isNum(state.labelAngle)) lieDown(enc.x, data.values, spec.width);
         if (state.labels && type.mark === 'bar' && y) {
           const text = Object.assign({}, y); delete text.axis; delete text.stack; delete text.scale;
           spec.layer = [{ mark: markDef }, labelLayer(state, enc, horizontal, Object.assign(text, { format: state.yFormat || ',.0f' }))];
@@ -421,6 +422,12 @@
     }
 
     const isNum = (v) => v !== undefined && v !== null && v !== '' && Number.isFinite(Number(v));
+    /** Vega-Lite stands the names under a chart on end, however few they are: they lie down when all have room beside each other. */
+    function lieDown(x, rows, width) {
+      if (!x || !x.field || x.bin || x.timeUnit || !['nominal', 'ordinal'].includes(x.type) || !rows || !rows.length) return;
+      const names = new Set(rows.map((r) => String(r[x.field]))); const longest = Array.from(names).reduce((n, s) => Math.max(n, s.length), 0);
+      if (names.size * (longest * 6.5 + 10) <= (Number(width) || 480)) x.axis = Object.assign({ labelAngle: 0 }, x.axis || {});
+    }
     /**
      * Axis settings from the builder: limits (domainMin/domainMax), scale type, zero baseline, label angle,
      * gridlines and mark opacity. Values outside the limits are clipped.

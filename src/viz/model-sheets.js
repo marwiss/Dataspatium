@@ -158,7 +158,7 @@
         { text: t('siteplan.file', { file: String(facts.file || '') }), at: 'file' },
         { text: t('siteplan.sha', { sha: String(facts.sha256 || '').slice(0, 16) }), gap: 1 },
         { text: t('plan.sheet.printed', { date: facts.date }), gap: 1.5 },
-        { text: t('drawing.law'), size: 'small', gap: 1 },
+        { text: t(facts.added ? 'drawing.law.added' : 'drawing.law'), size: 'small', gap: 1 },
         // A code that opens the model in the app (P-222), when the drawing asks for one.
         ...(facts.qr ? [{ qr: facts.qr, text: t('drawing.qr.text') }] : []),
       ];
@@ -767,7 +767,8 @@
     function labelledOf(d, tags, elements, K, o) {
       if (!tags) return null;
       const f = 1000 / o.scale; const r = (sheetNotes.RADIUS + 0.4) * Math.max(1, o.k);
-      return sheetTags.place(elements, (id) => tags.get(id) || null, { scale: o.scale, k: o.k, box: o.box, taken: takenOf(d, o).concat((K ? K.marks : []).map((m) => [m.at[0] * f - r, -m.at[1] * f - r, m.at[0] * f + r, -m.at[1] * f + r])) });
+      const placed = sheetTags.place(elements, (id) => tags.get(id) || null, { scale: o.scale, k: o.k, box: o.box, taken: takenOf(d, o).concat((K ? K.marks : []).map((m) => [m.at[0] * f - r, -m.at[1] * f - r, m.at[0] * f + r, -m.at[1] * f + r])) });
+      return Object.assign(placed, { lacking: /** @type {any} */ (tags).lacking || [] });
     }
     /**
      * The labels of a plan with its road signs' codes among them (P-2226), as 3D and the plan in Rita write them. A sign's board is often over the cut and not
@@ -775,7 +776,7 @@
      */
     function codedOf(d, tags, codes, elements, K, o) {
       if (!codes.length) return labelledOf(d, tags, elements, K, o);
-      const all = new Map(tags || []); for (const x of codes) all.set(x.id, { lines: sheetTags.linesOf([x.text]), element: x.element });
+      const all = /** @type {any} */ (new Map(tags || [])); all.lacking = tags && /** @type {any} */ (tags).lacking; for (const x of codes) all.set(x.id, { lines: sheetTags.linesOf([x.text]), element: x.element });
       const drawn = new Set(elements.filter((e) => e.segs.length).map((e) => e.id)); const here = codes.filter((x) => !drawn.has(x.id)).map((x) => ({ id: x.id, segs: [x.at[0] - 0.02, x.at[1], x.at[0] + 0.02, x.at[1]], cut: false }));
       return labelledOf(d, all, elements.concat(here), K, o);
     }
@@ -800,7 +801,7 @@
     /** The lists a drawing asks for, as sections of the column (P-842). @param {any} d @param {any} K keynotesOf's @param {any} look viz/sheet-notes legendSection's */
     const listsOf = (d, K, look, T = null) => [T && T.left ? { heading: t('drawing.tags'), lines: [t('drawing.tags.left', { n: T.left })] } : null, K ? sheetNotes.keynoteSection(K.list) : null, d.legend ? sheetNotes.legendSection(Object.assign({ look: d.look, hidden: HIDDEN, crop: !!d.crop, keynotes: !!(K && K.list.length) }, look)) : null].filter(Boolean);
     /** What the lists have, for the tests. */
-    const listFacts = (K, lists, T = null, signs = []) => Object.assign({}, signs.length ? { signs } : {}, T ? { tags: T.tags, tagsLeft: T.left } : {}, K ? { keynotes: K.list, marks: K.marks } : {}, lists.some((s) => s.legend) ? { legend: lists.find((s) => s.legend).items.map((x) => x.text) } : {});
+    const listFacts = (K, lists, T = null, signs = []) => Object.assign({}, signs.length ? { signs } : {}, T ? { tags: T.tags, tagsLeft: T.left, tagsLacking: T.lacking || [] } : {}, K ? { keynotes: K.list, marks: K.marks } : {}, lists.some((s) => s.legend) ? { legend: lists.find((s) => s.legend).items.map((x) => x.text) } : {});
     /** Some names in a row, each once, and how many more there are. @param {string[]} list */
     const named = (list) => { const all = [...new Set(list.filter(Boolean))]; return all.slice(0, 12).join(', ') + (all.length > 12 ? ` + ${all.length - 12}` : ''); };
     /** The drawing's own texts, or their numbers, and the keynotes; in CAD, which has no column, the texts themselves. */
@@ -1334,18 +1335,22 @@
      */
     async function tagsOf(c, d, files = []) {
       if (!d.tags) return null;
-      const out = new Map(); const { valuesOf } = D.require('data/drawing-labels');
+      const out = /** @type {any} */ (new Map()); const { valuesOf, lacks } = D.require('data/drawing-labels'); const all = d.tags.map(() => new Map());
       for (const f of [{ id: c.id, slot: 0 }, ...files]) {
         const keys = f.slot ? await drawingsMod.keysOf(f.id) : c.keys; const guid = (id) => (keys.get(id) || {}).guid;
-        for (const g of d.tags) {
+        for (const [n, g] of d.tags.entries()) {
           const only = g.only ? new Set(g.only) : null; let values;
           // A mesh or a drawing among the linked files has no values to say.
           try { values = await valuesOf(f.id, g.cls, g.paths); } catch (err) { if (!f.slot) throw err; D.log('model-sheets', 'labels', err); break; }
-          for (const [id, v] of values) { const lines = only && !only.has(guid(id)) ? [] : sheetTags.linesOf(v); if (lines.length) out.set(f.slot + id, { lines, element: f.slot ? null : guid(id) || id }); }
+          for (const [id, v] of values) { all[n].set(f.slot + id, v); const lines = only && !only.has(guid(id)) ? [] : sheetTags.linesOf(v); if (lines.length) out.set(f.slot + id, { lines, element: f.slot ? null : guid(id) || id }); }
         }
       }
+      // A label that no element has a value for is said beside the drawing: a property written wrong looks the same as none.
+      out.lacking = d.tags.flatMap((/** @type {any} */ g, /** @type {number} */ n) => lacks(g.cls, g.paths, all[n]));
       return out;
     }
+    /** Whether something is written or set on a drawing by hand: free notes and signs. @param {any} d */
+    const addedTo = (d) => !!((d.notes && d.notes.length) || (d.signs && d.signs.length));
     /** The model's installations (analysis/service-parts), read once and only when a drawing asks for them; without any, an empty network. @param {any} c contextOf's */
     const servicesOf = async (c) => (c.services = c.services || (await D.require('analysis/service-parts').read(c.id)) || { parts: new Map(), systems: [] });
     /** The sections of the definition with their lines, to mark on the plans. */
@@ -1461,7 +1466,7 @@
       const style = (id) => { const grey = links && links.grey(id); const usual = grey ? links.look : styleOf(g.elements.get(id), inks); const own = grey || !d.look ? usual : lookedAt(usual, d.look, inks.ink); return asks(id) ? Object.assign({}, own, { dash: HIDDEN.dash, material: '', hatch: null, open: true, paint: undefined }) : own; };
       const quick = measure === true && !links; const unseen = quick || (measure === 'texts' && !links);
       const doc = drawingsMod.documentOf(c.documents, c.revisions, d);
-      const facts = Object.assign({}, c.facts, { doc, qr: d.qr && !quick ? await qrOf(c) : null });
+      const facts = Object.assign({}, c.facts, { doc, qr: d.qr && !quick ? await qrOf(c) : null, added: addedTo(d) });
       const targets = { plan: 'PLAN_VIEW', ceiling: 'REFLECTED_PLAN_VIEW', section: 'SECTION_VIEW', elevation: 'ELEVATION_VIEW' };
       const paint = (material, scale) => hatch.paintOf(material, c.styles, { view: targets[d.kind], scale, ink: inks.ink, own: d.styles !== 'app' });
       // The details taken from this drawing: those of the same storey, line or side; a detail has none marked.
@@ -1601,7 +1606,7 @@
       if (!main) return null;
       // The sheet list asks only how the drawings share the sheet, and at what scales.
       if (measure === true) { const { cells: laid } = cells.arrange(items, parts.frameOf(main.paper, main.orientation)); const own = laid.filter((x) => x.item.o); return { paper: main.paper, cells: own.map((x) => x.item.o), scales: [...new Set(own.map((x) => x.scale))], site: {} }; }
-      const facts = Object.assign({}, c.facts, { doc: drawingsMod.documentOf(c.documents, c.revisions, d), qr: d.qr ? await qrOf(c) : null });
+      const facts = Object.assign({}, c.facts, { doc: drawingsMod.documentOf(c.documents, c.revisions, d), qr: d.qr ? await qrOf(c) : null, added: items.some((x) => x.o && addedTo(x.o.of)) });
       const made = await cells.compose(items, main, (kind, what) => titleOf(kind, what, facts));
       // Each drawing as the definition has it, for the steps to IFC and for CAD.
       const of = items.filter((i) => i.o).map((i) => i.o.of); made.cells.forEach((o, i) => { o.of = of[i]; });
@@ -1844,8 +1849,8 @@
     }
     /** Where a model lies on the map, for its overview map (viz/overview-map). @param {any} ds @returns {Promise<{crs: string, at: number[], ring: number[][]}|null>} */
     const placeOf = async (ds) => mapPlaceOf(await contextOf(ds));
-    /** What stands on a drawing cannot say itself: that it was not calculated exactly and why, that it is larger than its paper, and that nothing is on it. @param {any} f its facts */
-    const saidOf = (f) => [f.reserve || '', f.fits === false ? t('drawing.form.toobig') : '', f.empty ? t('drawing.empty') : ''].filter(Boolean).join(' ');
+    /** What stands on a drawing cannot say itself: that it was not calculated exactly and why, that it is larger than its paper, that nothing is on it, and which labels no element has. @param {any} f its facts */
+    const saidOf = (f) => [f.reserve || '', f.fits === false ? t('drawing.form.toobig') : '', f.empty ? t('drawing.empty') : '', ...(f.tagsLacking || [])].filter(Boolean).join(' ');
     /** Says it to `options.tell`. */
     function tellOf(sheets, options) {
       const said = sheets.flatMap((s) => s.cells || [s]).filter((o) => o.facts && saidOf(o.facts)).map((o) => `${o.label}: ${saidOf(o.facts)}`);
