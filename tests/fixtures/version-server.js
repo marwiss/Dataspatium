@@ -17,7 +17,7 @@
     const json = (data, status, headers) => Object.assign({ kind: 'text', data: JSON.stringify(data) }, status ? { status } : {}, headers ? { headers } : {});
     /** The walls of a file, by GlobalId: their names and their whole records. @param {string} text */
     const walls = (text) => new Map(Array.from(text.matchAll(/^#(\d+)=\s*IFCWALL(?:STANDARDCASE)?\(\s*'([^']{22})'\s*,\s*[^,]*,\s*'((?:[^']|'')*)'/gm)).map((m) => [m[2], { step: Number(m[1]), name: m[3] }]));
-    /** @param {Record<string, string>} bases the person's name by the address @param {{settles?: boolean, strict?: boolean}} [options] strict: it refuses for another field; settles: the server takes the conflict a version settles (Dataregium 0.5.0) */
+    /** @param {Record<string, string>} bases the person's name by the address @param {{settles?: boolean, strict?: boolean, stale?: boolean}} [options] stale: it goes through its own merges for stale quantities, a version's `said` being the metadata it has written; strict: it refuses for another field; settles: the server takes the conflict a version settles (Dataregium 0.5.0) */
     function create(bases, options = {}) {
       const at = Object.keys(bases);
       const w = { moved: 0, retry: false, asks: /** @type {any[]|null} */ (null), versions: /** @type {any[]} */ ([]), history: /** @type {any[]} */ ([]), requests: /** @type {any[]} */ ([]), session: /** @type {any} */ (null), commits: new Map(), sides: /** @type {any[]} */ ([]) };
@@ -79,7 +79,7 @@
         const body = () => { try { return JSON.parse(String(req.body)); } catch (_e) { return {}; } };
         if (path === '/.well-known/dataregium') return json({ server: { name: 'Dataregium', version: '0.8.3' }, apis: { foundation: '1.0', bcf: '3.0', documents: '1.0' }, scopes: ['profile', 'bcf', 'documents'], extensions: {
           ifc_diff: { enabled: true, url: '/documents/1.0/documents/{document_id}/versions/{version_index}/ifc-diff/{other_index}', sides_url: '/documents/1.0/documents/{document_id}/ifc-diff?a={a}&b={b}' },
-          git: { enabled: true, ifcmerge: true, resolves_conflicts: options.settles === true ? true : undefined, max_message: 2000, history_url: '/documents/1.0/documents/{document_id}/history', commit_url: '/documents/1.0/documents/{document_id}/versions/{version_index}/commit' },
+          git: { enabled: true, ifcmerge: true, resolves_conflicts: options.settles === true ? true : undefined, stale_values: options.stale === true ? true : undefined, max_message: 2000, history_url: '/documents/1.0/documents/{document_id}/history', commit_url: '/documents/1.0/documents/{document_id}/versions/{version_index}/commit' },
           revert: { enabled: true, url: '/documents/1.0/documents/{document_id}/revert' } } });
         if (path === '/foundation/versions') return json({ versions: [{ api_id: 'foundation', version_id: '1.0' }, { api_id: 'bcf', version_id: '3.0' }, { api_id: 'documents', version_id: '1.0' }] });
         if (path === '/foundation/1.0/auth') return json({ oauth2_auth_url: base + '/foundation/oauth2/auth', oauth2_token_url: base + '/foundation/oauth2/token' });
@@ -113,7 +113,7 @@
           if (one[2] === 'commit') return json({ commit: v.commit, parents: [], author: v.author, committer: v.author, date: v.date, message: whole(v), base_version_index: v.built, merged_with_version_index: v.merged, side_commit: v.side || undefined, resolves_conflict: v.side ? true : undefined });
           // The highest STEP id the document has had up to the version, which a client's new instances go above.
           const top = w.versions.slice(0, v.index).reduce((n, y) => Math.max(n, ...Array.from(dec.decode(y.bytes).matchAll(/^#(\d+)=/gm), (m) => Number(m[1]))), 0);
-          return json({ metadata: [{ name: 'ifc_max_step_id', value: [String(top)], data_type: 'integer32' }].concat(v.merged ? [{ name: 'merged_with_version_index', value: [String(v.merged)], data_type: 'integer32' }].concat(v.side ? [] : [{ name: 'ifc_merge_resolved', value: ['1'], data_type: 'integer32' }]) : []) });
+          return json({ metadata: [{ name: 'ifc_max_step_id', value: [String(top)], data_type: 'integer32' }].concat(v.merged ? [{ name: 'merged_with_version_index', value: [String(v.merged)], data_type: 'integer32' }].concat(v.side ? [] : [{ name: 'ifc_merge_resolved', value: ['1'], data_type: 'integer32' }]) : []).concat(v.said || []) });
         }
         return json({ message: 'Not Found' }, 404);
       }
