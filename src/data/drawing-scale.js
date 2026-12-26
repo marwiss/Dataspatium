@@ -40,7 +40,7 @@
       const near = (p, r) => { const out = new Set(); const n = Math.min(3, Math.ceil(r / cell)); for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) for (const k of ends.get(key([p[0] + i * cell, p[1] + j * cell])) || []) out.add(k); return out; };
       const leafed = (c, r, tips) => { const reach = 0.15 * r; for (const i of near(c, reach)) { const x = lines[i]; if (tips.some((t) => (dist(x.a, c) <= reach && dist(x.b, t) <= reach) || (dist(x.b, c) <= reach && dist(x.a, t) <= reach))) return true; } return false; };
       const quarter = o.arcs.filter((x) => x[2] > 0 && x[3] > 1.2 && x[3] < 1.95); const sure = quarter.filter((x) => x[8]);
-      const doors = sure.length ? sure : quarter.filter((x) => leafed([x[0], x[1]], x[2], [[x[4], x[5]], [x[6], x[7]]]));
+      const doors = sure.length ? quarter.filter((x) => x[8] || sure.some((y) => Math.abs(x[2] / y[2] - 1) < 0.12)) : quarter.filter((x) => leafed([x[0], x[1]], x[2], [[x[4], x[5]], [x[6], x[7]]]));
       const width = common(doors.map((x) => /** @type {[number, number]} */ ([x[2], x[2]])), 0.2);
       // The distance between two lines along each other that the most length has: only between lines much longer than they lie apart.
       const pairs = /** @type {Array<[number, number]>} */ ([]); const some = lines.filter((x) => x.l > 0.02 * long).slice(0, 2500); const most = long / 25;

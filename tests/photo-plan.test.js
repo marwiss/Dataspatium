@@ -40,11 +40,13 @@
     const wall = (p, q, t, gaps = []) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); const u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; const at = (x, y) => [p[0] + u[0] * x - u[1] * y, p[1] + u[1] * x + u[0] * y]; let from = 0; for (const [x, y] of [...gaps, [l, l]]) { for (const s of [-t / 2, t / 2]) line(at(from, s), at(x, s), GREY); if (x < l) line(at(x, -t / 2), at(x, t / 2), GREY); if (from > 0) line(at(from, -t / 2), at(from, t / 2), GREY); from = y; } };
     // A corridor between two rows of rooms, 14 × 8 m, 2 m in on the sheet.
     const [X, Y] = [2, 2.4];
-    wall([X, Y], [X + 14, Y], 0.3); wall([X + 14, Y], [X + 14, Y + 8], 0.3); wall([X + 14, Y + 8], [X, Y + 8], 0.3); wall([X, Y + 8], [X, Y], 0.3);
+    wall([X, Y], [X + 14, Y], 0.3); wall([X + 14, Y], [X + 14, Y + 8], 0.3); wall([X + 14, Y + 8], [X, Y + 8], 0.3, [[2, 3.5], [10.4, 11.9]]); wall([X, Y + 8], [X, Y], 0.3);
     wall([X + 0.15, Y + 3], [X + 13.85, Y + 3], 0.1, [[1, 1.85], [5.5, 6.35], [10, 10.85]]); wall([X + 0.15, Y + 4.6], [X + 13.85, Y + 4.6], 0.1, [[2, 2.85], [6.5, 7.35], [11, 11.85]]);
     for (const x of [4.5, 9.2]) { wall([X + x, Y + 0.15], [X + x, Y + 2.95], 0.1); wall([X + x, Y + 4.65], [X + x, Y + 7.85], 0.1); }
     for (const x of [1, 5.5, 10]) door([X + 0.15 + x, Y + 2.95], 0.85, -Math.PI / 2, 1);
     for (const x of [2, 6.5, 11]) door([X + 0.15 + x, Y + 4.65], 0.85, Math.PI / 2, -1);
+    // Two windows in the upper outer wall, whose panes have run together into a band.
+    for (const x of [2.1, 10.5]) for (let i = 0; i < 10; i++) line([X + x + 0.02, Y + 7.92 + i * PX], [X + x + 1.48, Y + 7.92 + i * PX], LIGHT, 1.5);
     // A basin and a shower, names, the way out and an exit sign in a doorway.
     for (const x of [3.6, 12.6]) { box(X + x, Y + 0.2, X + x + 0.6, Y + 0.6, BLUE); arc([X + x + 0.3, Y + 0.6], 0.3, 0, Math.PI, BLUE, 2); box(X + x - 0.2, Y + 6.8, X + x + 0.7, Y + 7.7, BLUE); arc([X + x + 0.25, Y + 7.25], 0.4, 0, 2 * Math.PI, BLUE, 2); }
     for (const [x, y] of [[1.4, 1.4], [6, 1.4], [10.6, 1.4], [1.4, 6.2], [6, 6.2], [10.4, 6.2]]) for (let i = 0; i < 5; i++) { line([X + x + i * 0.2, Y + y], [X + x + i * 0.2, Y + y + 0.22], RED); line([X + x + i * 0.2, Y + y + 0.22], [X + x + i * 0.2 + 0.1, Y + y + 0.22], RED); }
@@ -78,6 +80,14 @@
     assert.deepEqual(missing(got.finds), [], text);
     assert.equal(got.finds.walls.length, 10, 'and no wall that is none: ' + text);
     const doors = got.finds.openings.filter((x) => x.kind === 'door' && x.operation); assert.equal(doors.length, 6, text); assert.ok(doors.every((x) => Math.abs(x.width - 0.85) <= 0.06), text);
+    const windows = got.finds.openings.filter((x) => x.kind === 'window'); assert.deepEqual(windows.map((x) => Math.round(x.at[0] * 10) / 10).sort((a, b) => a - b), [4.9, 13.3], 'the bands in the outer wall are windows: ' + text);
+    return 'ok';
+  }, 60000);
+
+  test('photo plan P-2999: a ruler laid under the plan is no wall, and gives no scale', async (assert) => {
+    await loaded();
+    const drawing = read(photo({ ruler: true })); const got = found(drawing, PX); const text = said(got); assert.ok(got.finds.walls.every((w) => Math.min(w.start[1], w.end[1]) > 2.2), text); assert.equal(got.finds.walls.length, 10, text); assert.deepEqual(missing(got.finds), [], text);
+    const scale = D.require('data/drawing-scale'); const by = scale.suggest(scale.kernel().facts(scale.handed(drawing))); assert.ok(by.by === 'doors' && Math.abs(by.factor / PX - 1) < 0.04, JSON.stringify(by));
     return 'ok';
   }, 60000);
 

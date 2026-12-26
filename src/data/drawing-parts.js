@@ -371,7 +371,7 @@
         if (r.l < o.minWall) return;
         for (const j of index.near(r.a, r.b, o.maxThickness)) {
           const q = runs[j];
-          if (j <= i || q.l < o.minWall || Math.abs(cross(r.u[0], r.u[1], q.u[0], q.u[1])) > 0.0125) continue;
+          if (j <= i || q.l < o.minWall || Math.abs(cross(r.u[0], r.u[1], q.u[0], q.u[1])) > Math.max(0.0125, Math.min(0.06, 2 * o.grain / Math.min(r.l, q.l)))) continue;
           const [p0, p1] = [on(r, q.a), on(r, q.b)];
           const lo = Math.max(0, Math.min(p0[0], p1[0])); const hi = Math.min(r.l, Math.max(p0[0], p1[0]));
           if (hi - lo < o.minWall) continue;
@@ -808,6 +808,7 @@
       const panes = straight(by.wall.concat(spare)).filter((s) => dist(s[0], s[1]) > 0.04);
       looks = 0;
       if (panes.length <= 300000) try { shapes.windows(hosts, panes, o); shapes.windowsRound(bows.hosts, panes, by.wall.concat(by.door, spare), o); } catch (err) { if (/** @type {any} */ (err).message !== 'crowded') throw err; }
+      if (drawing.mixed) shapes.bands(hosts, spare.filter((x) => x.kind === 'path' && x.closed && x.pts.length > 3).map((x) => x.pts), o);
       looks = 0;
       reached(hosts, wallsFound, hostIndex, o);
       // The walls: a series is cut at the gaps nothing says are openings.

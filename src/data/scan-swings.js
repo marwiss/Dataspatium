@@ -52,6 +52,15 @@
         }
         return got / n;
       };
+      /** The circle moved onto the middle of the line: a smaller one a little nearer lies on most of it too, and the door's width is its radius. */
+      const fitted = (x) => {
+        const n = Math.max(16, Math.min(64, Math.round(x.r))); const drawn = (cx, cy, r) => { let sum = 0; for (let i = 0; i < n; i++) { const k = x.from + (4 + 82 * i / (n - 1)) * RAD; const [u, v] = [Math.cos(k), Math.sin(k)]; const on = (d) => at(cx + (r + d) * u, cy + (r + d) * v); sum += Math.min(40, Math.max(0, on(0) - Math.max(Math.min(on(-3), on(-5)), Math.min(on(3), on(5))))); } return sum / n; };
+        let c = x.c; let r = x.r; let most = drawn(c[0], c[1], r); const far = 0.35 * x.r;
+        // The end of the leaf stays, and the hinge is looked for along it first.
+        for (let q = 0.8 * x.r; q <= 1.3 * x.r; q += 1) { const [cx, cy] = [x.c[0] + (x.r - q) * Math.cos(x.dir), x.c[1] + (x.r - q) * Math.sin(x.dir)]; const got = drawn(cx, cy, q); if (got > most) { most = got; c = [cx, cy]; r = q; } }
+        for (const step of [3, 1.5, 0.75]) for (let turns = 0, on = true; on && turns < 12; turns++) { on = false; for (const [i, j, k] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 0, -1], [-1, 0, -1], [0, 1, -1], [0, -1, -1]]) { const [cx, cy, cr] = [c[0] + i * step, c[1] + j * step, r + k * step]; if (dist([cx, cy], x.c) > far || Math.abs(cr - x.r) > far) continue; const got = drawn(cx, cy, cr); if (got > most + 0.05) { most = got; c = [cx, cy]; r = cr; on = true; } } }
+        return { c, r, drawn: most };
+      };
       /** How much of a circle beside the swing is drawn too: among rays and tiles there are quarter circles everywhere. */
       const beside = (c, r, from, turn) => {
         let most = 0; for (const off of [-0.2 * r, -0.1 * r - 3, 0.1 * r + 3]) { let got = 0; const n = 24; for (let i = 0; i < n; i++) { const k = from + turn * (12 + 66 * i / (n - 1)) * RAD; const x = Math.cos(k); const y = Math.sin(k); const v = (d) => at(c[0] + (r + off + d) * x, c[1] + (r + off + d) * y); if (Math.max(v(0), v(-1), v(1)) >= Math.max(Math.min(v(-3), v(-5)), Math.min(v(3), v(5))) + DARKER) got++; } most = Math.max(most, got / n); }
@@ -86,14 +95,13 @@
             for (let r = Math.max(least, 0.85 * x.l, 0.86 * usual); r <= Math.min(1.2 * x.l, usual ? 1.14 * usual : Infinity); r += 1) {
               const got = share(c, r, dir, turn); if (!got || (best && got + 1 <= best.score)) continue;
               const more = leaf(c, r, dir); if (more < 0.8) continue; const less = beside(c, r, dir, turn); if (less > 0.45) continue;
-              const score = got + more - less; if (score < (usual ? 1.45 : 1.3)) continue; if (!best || score > best.score) best = { c, r, from: turn > 0 ? dir : dir - Math.PI / 2, sweep: Math.PI / 2, share: got, score };
+              const score = got + more - less; if (score < (usual ? 1.45 : 1.3)) continue; if (!best || score > best.score) best = { c, r, dir, from: turn > 0 ? dir : dir - Math.PI / 2, sweep: Math.PI / 2, share: got, score };
             }
           }
         }
-        if (!best) continue;
-        found.push(best);
+        if (best) found.push(Object.assign(best, fitted(best)));
       }
-      found.sort((a, b) => b.score - a.score || b.r - a.r); const out = [];
+      found.sort((a, b) => b.drawn - a.drawn || b.r - a.r); const out = [];
       // One swing a door, whichever of its leaf's lines asked.
       for (const x of found) if (!out.some((y) => same(x, y))) out.push(x);
       return out;
@@ -108,7 +116,7 @@
       const near = lists.map((list) => list.filter((x) => x.r >= 0.68 * best && x.r <= 1.6 * best)); const many = Math.max(...near.map((x) => x.length));
       // The doors are drawn with one pen, or two: a stray one in another is a fitting.
       // The doors whose leaf the photo has broken up are asked for again, now that their width is known.
-      return near.map((list, i) => { if (!many || list.length < 0.3 * many) return []; const more = many > 1 ? find(Object.assign({}, o, planes[i], { usual: best })) : []; return list.concat(more.filter((x) => !list.some((y) => same(x, y)))); });
+      return near.map((list, i) => { if (!many || list.length < 0.4 * many) return []; const more = many > 1 ? find(Object.assign({}, o, planes[i], { usual: best })) : []; const out = []; for (const x of list.concat(more).sort((a, b) => b.drawn - a.drawn || b.r - a.r)) if (!out.some((y) => same(x, y))) out.push(x); return out; });
     }
     return { find, among };
   }
