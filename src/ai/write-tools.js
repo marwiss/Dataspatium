@@ -1514,15 +1514,15 @@
       return op;
     }
     /**
-     * set_type_solids (catalogue 1.121.0): type a type, and its solids: those it has by keep, as they are or with what is given changed, and new
-     * ones by their outline, plane and depth. The core refuses a type drawn in another way. @param {{ops: any[], refs: number}} cs @param {any} a
+     * set_type_solids (catalogue 1.121.0; axis, angle and cuts 1.125.0): type a type, and its solids: those it has by keep, as they are or with what is
+     * given changed, and new ones by their outline, plane and depth, or axis and angle, less their cuts, drawn the same way. The core refuses a type drawn in another way. @param {{ops: any[], refs: number}} cs @param {any} a
      */
     function typeSolidsOp(cs, a) {
       if (!given(a.type)) throw new Error('type is required: the ref, GlobalId or id of the type to draw');
-      if (!Array.isArray(a.solids) || !a.solids.length || a.solids.length > LIMITS.max_type_solids) throw new Error(`solids must be 1 to ${LIMITS.max_type_solids} solids {keep, outline, holes, point, x_axis, z_axis, depth}; a type keeps at least one`);
-      const KEYS = ['keep', 'outline', 'holes', 'point', 'x_axis', 'z_axis', 'depth']; const kept = new Set();
-      const solids = a.solids.map((/** @type {any} */ s, /** @type {number} */ i) => {
-        const what = `solids[${i}]`; const out = /** @type {any} */ ({}); if (!s || typeof s !== 'object' || Array.isArray(s) || Object.keys(s).some((k) => !KEYS.includes(k))) throw new Error(`${what} must be {${KEYS.join(', ')}}`);
+      if (!Array.isArray(a.solids) || !a.solids.length || a.solids.length > LIMITS.max_type_solids) throw new Error(`solids must be 1 to ${LIMITS.max_type_solids} solids {keep, outline, holes, point, x_axis, z_axis, depth, axis, angle, cuts}; a type keeps at least one`);
+      const FORM = ['outline', 'holes', 'point', 'x_axis', 'z_axis', 'depth', 'axis', 'angle']; const CUTS = /** @type {any} */ (LIMITS).max_type_cuts || 50; const kept = new Set();
+      const one = (/** @type {any} */ s, /** @type {string} */ what, /** @type {string[]} */ KEYS) => {
+        const out = /** @type {any} */ ({}); if (!s || typeof s !== 'object' || Array.isArray(s) || Object.keys(s).some((k) => !KEYS.includes(k))) throw new Error(`${what} must be {${KEYS.join(', ')}}`);
         const ring = (/** @type {any} */ v, /** @type {string} */ key) => { const pts = Array.isArray(v) ? corners(v.map((p) => corner(p, `${what}.${key}`))) : []; if (pts.length < 3 || pts.length > LIMITS.max_outline) throw new Error(`${what}.${key} must be 3 to ${LIMITS.max_outline} [x, y] corners in metres, in the solid's plane`); return pts; };
         if (given(s.keep)) { if (!Number.isInteger(s.keep) || s.keep < 0) throw new Error(`${what}.keep must be the number of a solid the type has now, from 0`); if (kept.has(s.keep)) throw new Error('solids names the same solid twice in keep; give the second one by its outline'); kept.add(s.keep); out.keep = s.keep; }
         if (given(s.outline)) out.outline = ring(s.outline, 'outline');
@@ -1530,9 +1530,14 @@
         for (const key of ['point', 'x_axis', 'z_axis']) if (given(s[key])) out[key] = vector3(s[key], `${what}.${key}`);
         for (const key of ['x_axis', 'z_axis']) if (out[key] && !out[key].some((/** @type {number} */ v) => v !== 0)) throw new Error(`${what}.${key} must point somewhere`);
         if (given(s.depth)) { if (!finite(s.depth) || s.depth < 0.0005 || s.depth > LIMITS.max_depth) throw new Error(`${what}.depth must be 0.0005 to ${LIMITS.max_depth} m`); out.depth = s.depth; }
-        if (out.keep === undefined && (!out.outline || out.depth === undefined)) throw new Error(`${what}: a new solid needs outline, its corners in the plane, and depth`);
+        if (given(s.axis)) { if (!Array.isArray(s.axis) || s.axis.length !== 2 || !s.axis.every((/** @type {any} */ p) => Array.isArray(p) && p.length === 2 && p.every(finite)) || Math.hypot(s.axis[0][0] - s.axis[1][0], s.axis[0][1] - s.axis[1][1]) < 1e-6) throw new Error(`${what}.axis must be two different points [x, y] in metres, in the solid's plane`); out.axis = s.axis; }
+        if (given(s.angle)) { if (!finite(s.angle) || s.angle < 0.1 || s.angle > 360) throw new Error(`${what}.angle must be 0.1 to 360 degrees`); out.angle = s.angle; }
+        if (out.depth !== undefined && (out.axis || out.angle !== undefined)) throw new Error(`${what}: give depth to extrude the outline, or axis and angle to turn it, not both`);
+        if (given(s.cuts)) { if (!Array.isArray(s.cuts) || s.cuts.length > CUTS) throw new Error(`${what}.cuts must be at most ${CUTS} {${FORM.join(', ')}}`); out.cuts = s.cuts.map((/** @type {any} */ c, /** @type {number} */ k) => one(c, `${what}.cuts[${k}]`, FORM)); }
+        if (out.keep === undefined && (!out.outline || out.depth === undefined && !out.axis)) throw new Error(`${what}: a new solid needs outline, its corners in the plane, and depth, or axis to be turned about`);
         return out;
-      });
+      };
+      const solids = a.solids.map((/** @type {any} */ s, /** @type {number} */ i) => one(s, `solids[${i}]`, ['keep'].concat(FORM, 'cuts')));
       return { tool: 'set_type_solids', type: idOrRef(cs, a.type, 'type'), solids };
     }
     /**
