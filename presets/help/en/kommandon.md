@@ -1757,6 +1757,62 @@ await dm_run("compute_climate", dataset="Huset", by=None, value=None, limit=None
 dm_run("compute_climate", dataset = "Huset", by = NULL, value = NULL, limit = NULL)
 ```
 
+### list_climate_materials
+
+Lists a model's materials with their climate resource and what lacks a figure.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `lacking` (yes or no, may be left out): true: only the materials that lack a figure.
+- `text` (text, may be left out): words to search the database's resources for.
+- `limit` (whole number, may be left out): the most lines of each list (200).
+
+Answer: `dataset`, `source`, `materials`, `more`, `resources`, `resources_more`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_climate_materials --args '{"dataset": "Huset", "lacking": true, "text": "betong", "limit": null}'
+```
+
+```python
+await dm_run("list_climate_materials", dataset="Huset", lacking=True, text="betong", limit=None)
+```
+
+```r
+dm_run("list_climate_materials", dataset = "Huset", lacking = TRUE, text = "betong", limit = NULL)
+```
+
+### change_climate_data
+
+Chooses climate resources for a model's materials.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `resources` (text): a resource for each material, as JSON: {"the material's key or name": resource id, null or ""}.
+
+Answer: `dataset`, `changed`, `lacking`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run change_climate_data --args '{"dataset": "Huset", "resources": "{\"Betong\": \"6000000001\"}"}'
+```
+
+```python
+await dm_run("change_climate_data", dataset="Huset", resources="{\"Betong\": \"6000000001\"}")
+```
+
+```r
+dm_run("change_climate_data", dataset = "Huset", resources = "{\"Betong\": \"6000000001\"}")
+```
+
 ### check_model_changes
 
 Tries modelling steps without changing the model.
@@ -1811,6 +1867,66 @@ await dm_run("change_model", dataset="Huset", steps=[{"tool": "set_status", "ids
 
 ```r
 dm_run("change_model", dataset = "Huset", steps = list(list(tool = "set_status", ids = list("2O2Fr$t4X7Zf8NOew3FLOH"), status = "EXISTING")), note = "Befintlig vägg")
+```
+
+### generate_site_steps
+
+Proposes the steps of a site model from an area on the map.
+
+Reads; may have to ask you, so it does not run in a flow at start; from the tier BIM and GIS.
+
+Arguments:
+
+- `area` (text): the area in WGS 84 as JSON: [west, south, east, north] or its points [[longitude, latitude], …].
+- `dataset` (text, may be left out): the model placed on the map that the steps are for, null for a new one.
+- `cell` (number, may be left out): the terrain's cell in metres, null for the finest that the area allows.
+- `terrain` (yes or no, may be left out): false leaves the terrain out, null: with it.
+- `layers` (text, may be left out): what stands and lies there, as JSON: [{"kind": buildings, boundaries, plan, roads, water, landcover or trees, "dataset": id or name, "heights": a point cloud for the buildings' heights, "most": the most trees}].
+- `building_height` (number, may be left out): a building's height in metres where the source has none (6).
+- `road_width` (number, may be left out): a road's width in metres where the source has none (6).
+
+Answer: `dataset`, `area_m2`, `cell_m`, `municipality`, `crs`, `elevation`, `layers`, `step_count`, `steps`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run generate_site_steps --args '{"area": "[15.21, 59.27, 15.214, 59.272]", "dataset": null, "cell": null, "terrain": null, "layers": "[{\"kind\": \"buildings\", \"dataset\": \"Byggnader\"}]", "building_height": null, "road_width": null}'
+```
+
+```python
+await dm_run("generate_site_steps", area="[15.21, 59.27, 15.214, 59.272]", dataset=None, cell=None, terrain=None, layers="[{\"kind\": \"buildings\", \"dataset\": \"Byggnader\"}]", building_height=None, road_width=None)
+```
+
+```r
+dm_run("generate_site_steps", area = "[15.21, 59.27, 15.214, 59.272]", dataset = NULL, cell = NULL, terrain = NULL, layers = "[{\"kind\": \"buildings\", \"dataset\": \"Byggnader\"}]", building_height = NULL, road_width = NULL)
+```
+
+### compute_georeference
+
+Computes a model's place on the map from points known in both.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `points` (text): the points as JSON: [{"x", "y" in the model in metres, "east", "north" on the map}, …].
+- `crs` (text): the map's system, such as EPSG:3006.
+- `height` (number, may be left out): the height above the sea of the model's zero, null when it is not known.
+
+Answer: `crs`, `eastings`, `northings`, `rotation`, `latitude`, `longitude`, `scale`, `residuals_m`, `rms_m`, `checked`, `steps`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run compute_georeference --args '{"points": "[{\"x\": 0, \"y\": 0, \"east\": 500000, \"north\": 6580000}, {\"x\": 10, \"y\": 0, \"east\": 500010, \"north\": 6580000}]", "crs": "EPSG:3006", "height": 12}'
+```
+
+```python
+await dm_run("compute_georeference", points="[{\"x\": 0, \"y\": 0, \"east\": 500000, \"north\": 6580000}, {\"x\": 10, \"y\": 0, \"east\": 500010, \"north\": 6580000}]", crs="EPSG:3006", height=12)
+```
+
+```r
+dm_run("compute_georeference", points = "[{\"x\": 0, \"y\": 0, \"east\": 500000, \"north\": 6580000}, {\"x\": 10, \"y\": 0, \"east\": 500010, \"north\": 6580000}]", crs = "EPSG:3006", height = 12)
 ```
 
 ### list_sheets
@@ -2493,6 +2609,93 @@ await dm_run("change_plan", dataset="Översiktsplanen", steps=[{"tool": "edit_ar
 dm_run("change_plan", dataset = "Översiktsplanen", steps = list(list(tool = "edit_area", objektid = "a12", name = "Norra ängen")), note = "Nytt namn efter samrådet")
 ```
 
+### generate_plan_steps
+
+Proposes plan provisions from a volume study.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model with the volume: dataset id or exact name, from list_datasets.
+- `plan` (text, may be left out): the detailed plan the provisions are for, null for a new one.
+
+Answer: `dataset`, `plan`, `crs`, `ground`, `provisions`, `step_count`, `steps`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run generate_plan_steps --args '{"dataset": "Volymstudie", "plan": null}'
+```
+
+```python
+await dm_run("generate_plan_steps", dataset="Volymstudie", plan=None)
+```
+
+```r
+dm_run("generate_plan_steps", dataset = "Volymstudie", plan = NULL)
+```
+
+### check_plan_merge
+
+Tries a merge of two edited copies of one plan.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the plan that is changed: dataset id or exact name, from list_datasets.
+- `copy` (text): the other copy, which stays as it is: dataset id or exact name, from list_datasets.
+- `base` (text, may be left out): the version both copies came from: an id of bases, null for the nearest.
+- `choices` (text, may be left out): a side for conflicts, as a JSON object {"the conflict's key": "ours" or "theirs"}.
+- `others` (text, may be left out): the side for the conflicts not in choices, null to leave them open: `ours`, `theirs`.
+
+Answer: `bases`, `base`, `taken`, `taken_more`, `conflicts`, `conflicts_more`, `open`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run check_plan_merge --args '{"dataset": "Detaljplan för Kvarnen", "copy": "Kvarnen, kollegans kopia", "base": null, "choices": null, "others": null}'
+```
+
+```python
+await dm_run("check_plan_merge", dataset="Detaljplan för Kvarnen", copy="Kvarnen, kollegans kopia", base=None, choices=None, others=None)
+```
+
+```r
+dm_run("check_plan_merge", dataset = "Detaljplan för Kvarnen", copy = "Kvarnen, kollegans kopia", base = NULL, choices = NULL, others = NULL)
+```
+
+### merge_plans
+
+Merges two edited copies of one plan.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the plan that is changed: dataset id or exact name, from list_datasets.
+- `copy` (text): the other copy, which stays as it is: dataset id or exact name, from list_datasets.
+- `base` (text, may be left out): the version both copies came from: an id of bases, null for the nearest.
+- `choices` (text, may be left out): a side for conflicts, as a JSON object {"the conflict's key": "ours" or "theirs"}.
+- `others` (text, may be left out): the side for the conflicts not in choices, null to leave them open: `ours`, `theirs`.
+
+Answer: `done`, `rows`, `base`, `taken`, `taken_more`, `conflicts`, `conflicts_more`, `open`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run merge_plans --args '{"dataset": "Detaljplan för Kvarnen", "copy": "Kvarnen, kollegans kopia", "base": null, "choices": "{\"area:h:provision\": \"theirs\"}", "others": null}'
+```
+
+```python
+await dm_run("merge_plans", dataset="Detaljplan för Kvarnen", copy="Kvarnen, kollegans kopia", base=None, choices="{\"area:h:provision\": \"theirs\"}", others=None)
+```
+
+```r
+dm_run("merge_plans", dataset = "Detaljplan för Kvarnen", copy = "Kvarnen, kollegans kopia", base = NULL, choices = "{\"area:h:provision\": \"theirs\"}", others = NULL)
+```
+
 ### query_layer
 
 Reads a map layer with one of the read tools.
@@ -2822,6 +3025,32 @@ await dm_run("create_layer_from_drawing", dataset="Grundkarta", crs="EPSG:3006",
 
 ```r
 dm_run("create_layer_from_drawing", dataset = "Grundkarta", crs = "EPSG:3006", unit = NULL, without_layers = list("Text"), name = NULL)
+```
+
+### find_place
+
+Searches for a place or an address on the map.
+
+Reads; may have to ask you, so it does not run in a flow at start; from the tier BIM and GIS.
+
+Arguments:
+
+- `text` (text): the place, or an address where the service has them.
+
+Answer: `places`, `addresses`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run find_place --args '{"text": "Örebro"}'
+```
+
+```python
+await dm_run("find_place", text="Örebro")
+```
+
+```r
+dm_run("find_place", text = "Örebro")
 ```
 
 ## Charts, maps and dashboards

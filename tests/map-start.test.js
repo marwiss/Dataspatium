@@ -246,4 +246,21 @@
     });
     return 'ok';
   });
+
+  test('place search: the command find_place answers name, position and source, asks the consent once, and sends no personal data (P-2793)', async (assert) => {
+    const commands = D.require('data/commands'); const find = (/** @type {string} */ text) => commands.run('find_place', { text }, { approve: async () => true });
+    await asking('SE', async (w) => {
+      const box = (/** @type {number} */ x) => ({ type: 'Polygon', coordinates: [[[x, 57.4], [x + 0.1, 57.4], [x + 0.1, 57.45], [x, 57.45], [x, 57.4]]] });
+      w.answer = (/** @type {URL} */ u) => (/^kod IN /.test(u.searchParams.get('cql_filter') || '') ? { features: PLACES.map((p, i) => ({ properties: { kod: p.kod }, geometry: box(15 + i) })) } : scb(u));
+      const got = await find('Storgatan 5, 702 10, Provby');
+      assert.deepEqual([got.ok, got.result.addresses, w.asked.length], [true, false, 1], JSON.stringify(got));
+      assert.deepEqual(got.result.places.map((/** @type {any} */ p) => [p.name, p.longitude, p.latitude, p.extent, p.source]), [['Provby', 16.05, 57.425, [16, 57.4, 16.1, 57.45], 'SCB (CC0)'], ['Provbyholm', 15.05, 57.425, [15, 57.4, 15.1, 57.45], 'SCB (CC0)']]);
+      assert.ok(!w.fetched.some((/** @type {URL} */ u) => /Storgatan/.test(u.href)), 'the street stays here');
+      w.fetched.length = 0; w.asked.length = 0;
+      const no = await find('anna.prov@example.org'); assert.ok(!no.ok && no.error === t('commands.err.place.personal') && !w.fetched.length && !w.asked.length, JSON.stringify(no));
+      w.allow = false; const denied = await find('Provby'); assert.ok(!denied.ok && w.asked.length === 1 && !w.fetched.length, 'a no sends nothing');
+    });
+    await asking('FI', async (w) => { const none = await find('Koeby'); assert.ok(!none.ok && none.error === t('commands.err.place.service') && !w.asked.length, 'a country without a service'); });
+    return 'ok';
+  });
 })();
