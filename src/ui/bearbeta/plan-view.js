@@ -146,10 +146,10 @@
       const nameOf = (id) => { const r = s.byId.get(planLinks.key(id)); return r ? (s.slag === 'oversiktsplan' ? r.namn || r.innehallstyp : r.beteckning || plan.shownTemplate(r.formulering)) || '' : ''; };
       /** Editing a plan (ui/bearbeta/plan-edit): its buttons and bar, the map's drawing and the inspector's fields. */
       // Mät in the inspector (PLAN 29 b): it lets go of the editor's tools before it starts, and they of it (`beforeTool`).
-      const measurer = planMeasure.create(ctx, { handle: () => handle, pixel: () => (handle && handle.info.basemapImage ? handle.info.basemapImage.resolution : null), grid: () => planGrid(), snapSources: () => (options.overlays && options.overlays.snapSources ? options.overlays.snapSources() : []), before: () => { for (let i = 0; i < 4 && editor.escape(); i++) { /* every tool at work */ } }, changed: () => onTool(), hintLine: true, name: () => (ds ? ds.name : '') });
+      const measurer = planMeasure.create(ctx, { handle: () => handle, origin: () => (ds ? [ds.id] : []), pixel: () => (handle && handle.info.basemapImage ? handle.info.basemapImage.resolution : null), grid: () => planGrid(), snapSources: () => (options.overlays && options.overlays.snapSources ? options.overlays.snapSources() : []), before: () => { for (let i = 0; i < 4 && editor.escape(); i++) { /* every tool at work */ } }, changed: () => onTool(), hintLine: true, name: () => (ds ? ds.name : '') });
       /** The workspace's terrain the 3D ground was read from, for a plan of another country. */
-      let groundName = '';
-      const measurer3d = planMeasure3d.create(ctx, { handle: () => h3, grid: () => planGrid(), name: () => (ds ? ds.name : ''), source: () => ({ own: !swedish() || !!groundName, name: groundName }), changed: () => onTool(), hintLine: true });
+      let groundName = ''; let groundId = '';
+      const measurer3d = planMeasure3d.create(ctx, { handle: () => h3, grid: () => planGrid(), name: () => (ds ? ds.name : ''), origin: () => [ds && ds.id, groundId].filter(Boolean), source: () => ({ own: !swedish() || !!groundName, name: groundName }), changed: () => onTool(), hintLine: true });
       const editor = planEdit.create(ctx, { draw: !!options.draw, beforeTool: () => { if (measurer.mode) measurer.stop(); if (scanner) scanner.escape(); if (digitise) digitise.finder.escape(); if (german) german.escape(); }, state: () => s, dataset: () => ds, grid: () => planGrid(), snapSources: () => (options.overlays && options.overlays.snapSources ? options.overlays.snapSources() : []).concat(digitise ? digitise.finder.snapSources() : []), pick: (rows) => pick(rows), redrawing, drawn, idle: () => { const d = held; held = null; if (d && slots && ds && d.id === ds.id) render(d, slots); }, changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, inspector: () => renderInspector(), syncBar: () => { if (barEl) barEl.sync(); onTool(); } });
       /** The form that changes a German plan's own file (ui/bearbeta/xplan-form), loaded with the group 'xplan' the first time such a plan is shown with Germany's package. */
       let german = /** @type {any} */ (null); let germanAsked = false;
@@ -776,10 +776,10 @@
           // The ground from Lantmäteriet's terrain model, on the person's press only (its consent and key, api/heights), or from a
           // terrain of the workspace (data/plan-ground): the only way for a plan of another country, which that model does not cover
           // (P-748, G648), and beside it for a Swedish plan when the workspace has a terrain (P-2607).
-          const abroad = !swedish(); let own = ''; groundName = '';
+          const abroad = !swedish(); let own = ''; let ownId = ''; groundName = ''; groundId = '';
           const ownHeights = async (pts) => {
             const got = await D.require('data/plan-ground').ofWorkspace(ctx.store.get().datasets || [], pts);
-            own = got ? got.name : '';
+            own = got ? got.name : ''; ownId = got ? got.id : '';
             return { heights: pts.map((p) => (got ? got.at(p[0], p[1]) : null)) };
           };
           const reliefButton = (/** @type {boolean} */ here, /** @type {any} */ attrs) => { const relief = ui.button({ label: t(here ? 'plan.3d.terrain.own' : 'plan.3d.terrain'), icon: 'chart-area', size: 'sm', title: t(here ? 'plan.3d.terrain.own.hint' : 'plan.3d.terrain.hint'), ...attrs,
@@ -792,7 +792,7 @@
                 if (!r.ok) { ui.toast.show(t(here ? 'plan.3d.terrain.own.none' : 'plan.3d.terrain.none'), { kind: 'warn' }); relief.disabled = false; return; }
                 lead.textContent = t(here ? 'plan.3d.terrain.own.done' : 'plan.3d.terrain.done', { name: own, relief: i18n.formatNumber(Math.round(r.relief * 10) / 10), base: i18n.formatNumber(Math.round(r.base * 10) / 10) }) + (r.absolute ? ' ' + t('plan.3d.terrain.absolute', { n: r.absolute }) : '') + (r.below ? ' ' + t('plan.3d.terrain.below', { n: r.below }) : '');
                 n3.parts = n3.parts.filter((p) => p !== absNote);
-                n3.own = null; n3.terrain = null; groundName = here ? own : '';
+                n3.own = null; n3.terrain = null; groundName = here ? own : ''; groundId = here ? ownId : '';
                 fillMenus();
                 syncHint();
                 measurer3d.viewDrawn();

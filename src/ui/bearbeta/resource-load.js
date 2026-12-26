@@ -62,7 +62,7 @@
       }
       async function table() {
         const { columns, rows } = resload.tableOf(s.got, t);
-        const meta = await datasets.create({ name: title(), columns, rows, source: { kind: 'derived', tool: 'model:resourceload' }, folder: o.folder ? o.folder() : '' });
+        const meta = await datasets.create({ name: title(), columns, rows, source: { kind: 'derived', tool: 'model:resourceload', read: o.origin ? o.origin() : [] }, folder: o.folder ? o.folder() : '' });
         overlays.toast.show(t('schedule4d.table.made', { name: meta.name }), { kind: 'ok', action: o.leadTo ? o.leadTo(meta) : undefined });
         return meta;
       }

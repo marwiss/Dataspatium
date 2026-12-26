@@ -43,14 +43,14 @@
 
     /**
      * Make the layer as a dataset, with no features yet. Asks nothing and fetches nothing.
-     * @param {Parameters<typeof settings>[0] & {beside?: boolean}} input `beside`: made while something else is looked at, which stays chosen
+     * @param {Parameters<typeof settings>[0] & {beside?: boolean, read?: string[]}} input `beside`: made while something else is looked at, which stays chosen
      * @returns {Promise<any>} the dataset's meta
      */
     async function create(input) {
       const s = settings(input);
       return datasets.create({
         name: s.name, rows: [], columns: s.columns.concat([{ name: GEOMETRY, type: 'text' }]),
-        source: Object.assign({ kind: 'new', format: 'kartlager', geometry: s.geometry, crs: s.crs, createdAt: new Date().toISOString() }, input.beside ? { beside: true } : {}),
+        source: Object.assign({ kind: 'new', format: 'kartlager', geometry: s.geometry, crs: s.crs, createdAt: new Date().toISOString() }, input.beside ? { beside: true } : {}, input.read && input.read.length ? { read: input.read } : {}),
         importOptions: { crs: s.crs },
         description: D.t('newlayer.description', { kind: D.t('newlayer.geometry.' + s.geometry), crs: geo.crsText(s.crs) }),
       });

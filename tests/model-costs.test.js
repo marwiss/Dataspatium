@@ -101,7 +101,7 @@
     assert.deepEqual(await costs.quantitiesIn(bytes, [5]), [{ id: 5, namn: 'Length', varde: 4 }], 'in metres, as the model\'s table has it');
     assert.deepEqual([...await costs.heldIn(bytes, [7, 16])], [7]);
     const added = [];
-    const strip = view.create({ name: () => 'x', choose: () => {}, add: async (tool, args) => { added.push(args); return {}; }, onClose: () => {}, quantities: async (ids) => ids.map((id) => ({ id, namn: 'Length', varde: 5 })) });
+    const strip = view.create({ name: () => 'x', origin: () => ['ds_huset0001'], choose: () => {}, add: async (tool, args) => { added.push(args); return {}; }, onClose: () => {}, quantities: async (ids) => ids.map((id) => ({ id, namn: 'Length', varde: 5 })) });
     document.body.appendChild(strip.el);
     try {
       await strip.show('a', async () => bytes);
@@ -109,6 +109,7 @@
       await strip.update([strip.state.model.items.get(11)]); assert.equal(added.length, 0, 'the beam\'s own length is not written over');
       assert.ok(strip.el.querySelector('[data-costs5d-take="11"]').hasAttribute('disabled'));
       await strip.update(strip.differing()); assert.deepEqual(added, [{ id: 16, attributes: { LengthValue: 10000 } }]);
+      const table = await strip.table(); try { assert.deepEqual(table.source.read, ['ds_huset0001'], 'the model it is made of'); } finally { await D.require('data/datasets').remove(table.id); }
     } finally { strip.destroy(); }
     // B is a part that is all of A: the item that covers both has the length once, as the file says (P-2650).
     const whole = view.create({ name: () => 'x', choose: () => {}, add: async () => ({}), onClose: () => {}, quantities: async (ids) => ids.map((id) => ({ id, namn: 'Length', varde: 5 })), wholes: async (ids) => { assert.deepEqual(ids, [5, 6]); return new Map([[5, [6]]]); } });

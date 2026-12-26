@@ -39,7 +39,7 @@
     /**
      * The 3D measuring tool of one plan view.
      * @param {any} ctx the mode's context (ui)
-     * @param {{handle: () => any, grid: () => any, name?: () => string, source?: () => {own: boolean, name: string}, changed?: () => void, hintLine?: boolean}} api the 3D view's handle, the plan's
+     * @param {{handle: () => any, grid: () => any, name?: () => string, origin?: () => string[], source?: () => {own: boolean, name: string}, changed?: () => void, hintLine?: boolean}} api the 3D view's handle, the plan's
      *   grid code and its name (`source`: whether the ground is read from a terrain of the workspace, as for a plan of another country, and
      *   that terrain's name), what hears that measuring started, stopped or moved a step, and whether the view's hint line says what to do next
      */
@@ -228,7 +228,7 @@
         const line = t('measure3d.profile.line');
         const rows = r.stations.map((s) => { const p = measure.toPlanGrid(s.ll, source().own ? planCrs() : 3006); return [line, s.at, s.z, p[0], p[1]]; });
         try {
-          const made = await profile.save(name, rows, { measured: '3d', step: r.step, fetchedAt: new Date().toISOString() }, 1, source().own ? t('profile.axis.height.own') : undefined);
+          const made = await profile.save(name, rows, { measured: '3d', step: r.step, fetchedAt: new Date().toISOString(), read: api.origin ? api.origin() : [] }, 1, source().own ? t('profile.axis.height.own') : undefined);
           const msg = t('measure3d.profile.saved', { name: made.dataset.name, n: rows.length });
           const { shell, store } = ctx;
           if (shell && shell.log) shell.log(msg, 'ok');

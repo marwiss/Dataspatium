@@ -177,6 +177,49 @@
     await datasets.remove(born.id); return 'ok';
   }, 60000);
 
+  test('ai-policy: what SQL, a step, a tool or code makes of a closed dataset follows it (P-2995)', async (assert) => {
+    const s = await ready(); const shut = shutBy('Kvarteret Stängt'); const name = (await datasets.get(s.shut.id)).shortName; assert.ok(name, 'a short name'); const mine = /** @type {any[]} */ ([]);
+    try {
+      // Joined by its short name, from a dataset that is open.
+      const joined = await D.require('data/query').createDataset(s.own.id, `select b.rum from data a join ${name} b on a.rum = b.rum`, { name: 'Hopslaget' }); mine.push(joined);
+      assert.deepEqual((await datasets.get(joined.id)).source.read, [s.shut.id]); assert.equal((await read(joined)).held, shut);
+      // A step that takes values in from it closes the dataset it is run on; one that takes in nothing does not.
+      const step = await table('Steg', { kind: 'manual' }); mine.push(step); const recipes = D.require('data/recipes');
+      await recipes.apply(step.id, 'sql', { statement: 'update data set yta = 1' }); assert.equal((await read(step)).ok, true, 'its own values'); assert.ok(!(await datasets.get(step.id)).source.read);
+      await recipes.apply(step.id, 'sql', { statement: `update data set rum = (select rum from ${name} limit 1)` }); assert.equal((await read(step)).held, shut); await datasets.flushSaves();
+      assert.deepEqual((await datasets.get(step.id)).source.read, [s.shut.id], 'kept with the data');
+      // A tool of a view says what it read, and what is made of that table follows in turn.
+      const cost = await table('Kassaflöde', { kind: 'derived', tool: 'model:cashflow', read: [s.shut.id] }); const next = await table('Av kassaflödet', { kind: 'derived', read: [cost.id] }); mine.push(cost, next);
+      for (const d of [cost, next]) assert.equal((await read(d)).held, shut, d.name);
+      await datasets.tieTo(next.id, [s.open.id, s.open.id, next.id]); assert.deepEqual((await datasets.get(next.id)).source.read, [cost.id, s.open.id], 'added once, and never itself');
+      const fine = await table('Av öppet', { kind: 'derived', read: [s.open.id] }); mine.push(fine); assert.equal((await read(fine)).ok, true, 'one made of an open project is open');
+    } finally { for (const d of mine) await datasets.remove(d.id).catch(() => {}); }
+    return 'ok';
+  }, 60000);
+
+  test('ai-policy: code that names its datasets is tied to them, and code that names none to all it could read (P-2995)', async (assert) => {
+    const one = D.require('data/code-origin'); const all = ['ds_a', 'ds_b', 'ds_c'];
+    /** What a session's output is made of after these runs. */ const after = (/** @type {Array<[string, string[]]>} */ ...runs) => { const o = one.session(); for (const [code, ids] of runs) o.note(code, ids); return [o.wrote(all), o.step(all)]; };
+    assert.deepEqual(after(['x = 1', []]), [all, []], 'none is named'); assert.deepEqual(after(['a = dm_read("a")', ['ds_a']]), [['ds_a'], ['ds_a']]);
+    assert.deepEqual(after(['a <- dm_read("a")', ['ds_a']], ['b <- dm_read_properties(\'b\')', ['ds_b']], ['dm_write(a)', []]), [['ds_a', 'ds_b'], ['ds_a', 'ds_b']], 'what an earlier run read is still there');
+    for (const code of ['a = dm_read(name)', 'a = dm_read("a" if x else y)\nb = dm_read(n)', 'dm_index()', 'open("/data/ds_b.sqlite")', 'import sqlite3', 'await dm_run("read_rows", dataset=x)', 'list.files(d)', 'dm_read("finns inte")']) assert.deepEqual(after(['a = dm_read("a")', ['ds_a']], [code, []]), [all, all], code);
+    const twins = one.session(); twins.note('dm_read("Hus")', ['ds_a'], [{ id: 'ds_a', name: 'Hus' }, { id: 'ds_b', name: 'hus' }, { id: 'ds_c', name: 'Annat' }]); assert.deepEqual(twins.wrote(all), ['ds_a', 'ds_b'], 'two of the same name');
+    const o = one.session(); o.note('dm_index()', []); o.clear(); o.note('dm_read("a")', ['ds_a']); assert.deepEqual(o.wrote(all), ['ds_a'], 'a new session'); return 'ok';
+  });
+
+  test('ai-policy: the issues are counted without those of a closed dataset (P-2995)', async (assert) => {
+    const s = await ready(); const mine = /** @type {any[]} */ ([]);
+    const topics = async (/** @type {string} */ name, /** @type {any} */ source, /** @type {string[]} */ titles) => { const d = await datasets.create({ name, columns: ['guid', 'title', 'topic_status'].map((x) => ({ name: x, type: 'text' })), rows: titles.map((x, i) => [`${name}-${i}`, x, 'Open']), source: Object.assign({ format: 'bcf' }, source) }); mine.push(d); return d; };
+    try {
+      const closed = await topics('Stängda', home(cons.cde, 'p-local', 'Kvarteret Stängt'), ['Hemlig spricka', 'Hemlig fukt', 'Hemlig dörr']); await topics('Öppna', { kind: 'query', from: [s.open.id] }, ['Lucka']);
+      const all = { dataset: null, issue: null, status: null }; const whole = (await commands.run('list_issues', all)).result; const got = await outside('list_issues', all);
+      assert.ok(got.ok, got.error); assert.deepEqual([whole.total - got.result.total, whole.issues.length - got.result.issues.length], [3, 3]); assert.equal(got.result.total, got.result.issues.length);
+      assert.ok(!/Hemlig|Stängda/.test(JSON.stringify(got.result)) && got.held.includes('Kvarteret Stängt'), JSON.stringify(got.result)); assert.ok(got.result.issues.some((/** @type {any} */ x) => x.title === 'Lucka'));
+      assert.equal((await outside('list_issues', Object.assign({}, all, { dataset: closed.id }))).held, shutBy('Kvarteret Stängt'));
+    } finally { for (const d of mine) await datasets.remove(d.id).catch(() => {}); }
+    return 'ok';
+  }, 60000);
+
   test('ai-policy: the app\'s own AI is held to it with a provider in the cloud, and not with a model on this computer', async (assert) => {
     const s = await ready(); const cloud = { id: 'pc', name: 'Moln', baseUrl: 'https://ai.example.test', model: 'm', kind: 'openai' }; const here = Object.assign({}, cloud, { id: 'ph', baseUrl: 'http://localhost:11434' });
     const real = providers.chat; const sent = /** @type {any[]} */ ([]); let turn = 0;

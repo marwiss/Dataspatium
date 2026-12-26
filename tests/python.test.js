@@ -180,6 +180,10 @@
     created.push(ds.meta.id);
     assert.equal(ds.meta.rowCount, 2);
     assert.ok(ds.meta.id !== meta.id, 'a new dataset');
+    // What it is made of: all that was there when the code named none, and the one it read by name.
+    assert.ok(ds.meta.source.read.includes(meta.id) && ds.meta.source.read.length === b.mirrored.size, JSON.stringify(ds.meta.source));
+    const named = (await b.run('df = dm_read("Pythontest")\ndm_write(df, "Kopia två")')).entries.find((e) => e.kind === 'dataset'); created.push(named.meta.id);
+    assert.deepEqual(named.meta.source.read.slice().sort(), [meta.id, ds.meta.id].sort(), 'the one it named; what the engine wrote is a copy of the same name, which counts too');
     assert.ok(!fs.has('/data/out/ds_py1.sqlite'), 'output file removed after import');
     assert.equal(b.resolveIds(['pythontest', 'Pythontest', 'nope'], await datasets.list()).length, 2);
     assert.deepEqual(b.referencedNames('a = dm_read("x"); b = dm_read(\'y\')'), ['x', 'y']);

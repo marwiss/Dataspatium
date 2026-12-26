@@ -461,6 +461,7 @@
           const made = await m3.saveProfile();
           try {
             assert.ok(made && made.dataset.rowCount === pr.stations.length, 'a row per point: ' + (made && made.dataset.rowCount));
+            assert.ok(made.dataset.source.profile.read.length, 'what it was measured in: ' + JSON.stringify(made.dataset.source));
             const cols = (await datasets.columns(made.dataset.id)).map((c) => c.name);
             assert.equal(cols.join(), 'linje,avstand_m,hojd_m,ost,nord', 'the profile\'s columns');
             const rows = await datasets.query(made.dataset.id, { limit: 2 });

@@ -152,12 +152,13 @@
     const calendar = ["#9050=IFCWORKCALENDAR('0StripCalendar00009050',$,'Vardagar',$,$,$,(#9051),$,.FIRSTSHIFT.);", "#9051=IFCWORKTIME('Vecka',$,$,#9052,$,$);", '#9052=IFCRECURRENCEPATTERN(.WEEKLY.,$,(1,2,3,4,5),$,$,$,$,$);', "#9054=IFCRELASSIGNSTOCONTROL('0StripCalendar00009054',$,$,$,(#9001),$,#9050);"];
     const made = /** @type {any[]} */ ([]);
     const open = async (lines) => {
-      const view = D.require('ui/bearbeta/schedule-view').create({ name: () => 'Huset', onDay: () => {}, choose: () => {}, add: async (tool, args) => { made.push([tool, args.worktime]); return { ref: 'new-' + made.length }; }, make: () => {}, onClose: () => {} });
+      const view = D.require('ui/bearbeta/schedule-view').create({ name: () => 'Huset', origin: () => ['ds_huset0001'], onDay: () => {}, choose: () => {}, add: async (tool, args) => { made.push([tool, args.worktime]); return { ref: 'new-' + made.length }; }, make: () => {}, onClose: () => {} });
       document.body.appendChild(view.el); await view.show('a', async () => fixture.file(lines)); view.openForm('task'); return { view, form: view.form().view };
     };
     const add = async (form, name) => { Object.assign(form.state.values, { name, start: '2026-02-02', finish: '2026-02-06' }); await form.go(); assert.equal(form.state.error, ''); };
     const one = await open(fixture.PLAN.concat(calendar));
     try {
+      const table = await one.view.table(); try { assert.deepEqual(table.source.read, ['ds_huset0001'], 'the model it is made of'); } finally { await D.require('data/datasets').remove(table.id); }
       // The close button shares its row with the rest of the head however wide the strip is.
       const box = (sel) => one.view.el.querySelector(sel).getBoundingClientRect();
       for (const width of [320, 420, 520, 620, 760, 1000]) {
