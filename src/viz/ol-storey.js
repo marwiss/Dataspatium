@@ -516,7 +516,12 @@
         const [w, d] = ft.get('dmSize').map((/** @type {number} */ v) => v / res); const lines = ft.get('dmTexts').find((/** @type {string[]} */ l) => l.length * 15 <= d && l.every((x) => wideOf(x) <= w - 6));
         if (!lines) return undefined;
         const [dx, dy] = clearOf(ft, Math.max(...lines.map(wideOf)), lines.length * 15, res);
-        return new ol.style.Style({ text: new ol.style.Text({ text: lines.join('\n'), offsetX: dx, offsetY: dy, font: nameFont, fill: new ol.style.Fill({ color: tk.text }), stroke: new ol.style.Stroke({ color: tk.background, width: 3 }), overflow: true }) });
+        return new ol.style.Style({ text: new ol.style.Text(Object.assign({ text: lines.join('\n'), offsetX: dx, offsetY: dy, font: nameFont, fill: new ol.style.Fill({ color: tk.text }), overflow: true }, behind(ft))) });
+      };
+      /** What a room's name stands on: a drawing under it has the room's name too, so there the text gets a ground of its own (P-2974); else an edge. @param {any} ft */
+      const behind = (ft) => {
+        const c = ft.getGeometry().getCoordinates(); const over = Array.from(drawings.values()).some((l) => l.getVisible() && l.getOpacity() > 0 && ol.extent.containsCoordinate(l.getSource().getExtent(), c));
+        return over ? { backgroundFill: new ol.style.Fill({ color: tk.background }), backgroundStroke: stroke(tk.border, 1), padding: [2, 4, 2, 4] } : { stroke: new ol.style.Stroke({ color: tk.background, width: 3 }) };
       };
       const plainStyle = (ft) => (chosen.has(ft.get('dmId')) || chosenPart(ft) ? styles.chosen
         : within && !within.ids.has(ft.get('dmId')) ? outsideStyle(ft)
@@ -525,7 +530,7 @@
       const added = new ol.source.Vector();
       /** A room of the change set: a dot at its point with its number or name beside it. */
       const roomStyle = (ft) => new ol.style.Style({ image: new ol.style.Circle({ radius: 5, fill: new ol.style.Fill({ color: olMod.rgba(tk.accent, 0.35) }), stroke: stroke(tk.accent, 1.5) }),
-        text: new ol.style.Text({ text: ft.get('dmLabel') || '', offsetY: -14, font: `600 12px ${tk.font}`, fill: new ol.style.Fill({ color: tk.text }), stroke: new ol.style.Stroke({ color: tk.background, width: 3 }), overflow: true }) });
+        text: new ol.style.Text(Object.assign({ text: ft.get('dmLabel') || '', offsetY: -16, font: `600 12px ${tk.font}`, fill: new ol.style.Fill({ color: tk.text }), overflow: true }, behind(ft))) });
       /** The outlets', switches', luminaires' and detectors' symbols (P-984), each chosen with its element. */
       const placeOf = (/** @type {any} */ m) => (m.out ? [m.at, [m.at[0] + m.out[0], m.at[1] + m.out[1]]] : [m.at]);
       const deviceMarks = new ol.source.Vector({ features: devices.marksOf(storey).map((m) => { const ft = new ol.Feature(new ol.geom.Point(m.at)); ft.set('dmId', m.id); ft.set('dmSymbol', m.symbol); ft.set('dmMark', placeOf(m)); return ft; }) });
@@ -1109,7 +1114,7 @@
         const layer = new ol.layer.Vector({ source, style: styles.drawing, zIndex: -2, opacity: d.opacity === undefined ? 1 : d.opacity, visible: d.visible !== false });
         layer.set('dmDrawing', key);
         drawings.set(key, layer);
-        map.addLayer(layer);
+        map.addLayer(layer); names.changed(); draft.changed();
         // The drawings come after the first fit: an empty storey nobody has moved is fitted to them.
         if (!tool && layer.getVisible() && ((bare && untouched()) || (byDrawing && fitted === stands()))) fit();
       }
@@ -1119,13 +1124,14 @@
         if (!layer) return;
         if (d.opacity !== undefined) layer.setOpacity(d.opacity);
         if (d.visible !== undefined) layer.setVisible(!!d.visible);
+        names.changed(); draft.changed();
       }
       /** Takes a drawing away. @param {string} key */
       function dropDrawing(key) {
         const layer = drawings.get(key);
         if (!layer) return;
         map.removeLayer(layer);
-        drawings.delete(key);
+        drawings.delete(key); names.changed(); draft.changed();
       }
       /** The linked models' sources that show. */
       function linkedShown() { return [...linked.values()].filter((l) => l.getVisible()).map((l) => l.getSource()); }
