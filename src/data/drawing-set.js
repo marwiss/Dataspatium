@@ -116,10 +116,31 @@
       const got = heights.match(finds, seen.map((x) => ({ read: x.read, look: heights.facing(x.read.grid, own.length ? own : axes), from: x.from })), storey);
       for (const x of finds.openings) {
         const y = got.by.get(x.id);
-        if (y) { Object.assign(x, { sill: y.sill, height: y.height, heightFrom: y.from }); if (y.why.length) { x.why = (x.why || []).concat(y.why.map((w) => 'height.' + w)); x.sure = false; } } else if (got.missing.includes(x.id)) x.heightMissing = true;
+        if (y) { Object.assign(x, { sill: y.sill, height: y.height, heightFrom: y.from }); if (y.why.length) { x.why = (x.why || []).concat(y.why.map((w) => 'height.' + w)); x.sure = false; } } else if (got.missing.includes(x.id) && x.kind === 'window') { x.why = (x.why || []).concat('height.missing'); x.sure = false; }
       }
       return got;
     }
-    return { gather, against, lift, sourceOf, footprintOf };
+    const words = (/** @type {any[]} */ list) => Array.from(new Set(list.map(sourceOf))).join('; '); const reasons = (/** @type {any} */ x) => x.why.map((/** @type {string} */ w) => say('why.' + w));
+    const num = (/** @type {number} */ v, /** @type {number} */ digits) => D.require('ui/i18n').formatNumber(v, { maximumFractionDigits: digits });
+    /**
+     * The measures the drawings give a storey's own parts: how high its walls are and how thick its floor is, each with its source in `notes`.
+     * @param {any[]} seen @param {any} at the storey's plan @param {Array<{key: string, plan: any}>} storeys @param {{wallHeight?: boolean, slabThickness?: boolean}} [said] those a person has given
+     * @returns {{wallHeight?: number, slabThickness?: number, notes: string[]}}
+     */
+    function measures(seen, at, storeys, said = {}) {
+      const out = /** @type {{wallHeight?: number, slabThickness?: number, notes: string[]}} */ ({ notes: [] }); const all = against(seen, { storeys, hasRoof: true }); const floor = all.floors.find((x) => plain(x.storey) === plain(at.name));
+      if (floor && !said.slabThickness) { out.slabThickness = floor.thickness; out.notes.push([say('note.slab', { t: num(floor.thickness * 1000, 0), from: words(floor.from) })].concat(reasons(floor)).join(' ')); }
+      const level = Number(at.elevation) || 0; if (said.wallHeight || storeys.some((x) => Number(x.plan.elevation) > level + 0.5)) return out;
+      // The top storey of the model: up to the next one drawn, else to the eaves.
+      const above = all.storeys.find((x) => x.level > level + 0.5); const roof = all.roof; const eaves = roof && roof.eaves !== null ? roof.eaves - level : NaN;
+      if (above) { out.wallHeight = mm(above.level - level); out.notes.push([say('note.wall.next', { h: num(out.wallHeight, 3), name: above.name, from: words(above.from) })].concat(reasons(above)).join(' ')); } else if (eaves >= 1 && eaves <= 8) { out.wallHeight = mm(eaves); out.notes.push(say('note.wall', { h: num(out.wallHeight, 3), from: words(roof.from) })); }
+      return out;
+    }
+    /** What `lift` found, in words. @param {{by: Map<string, any>, missing: string[]}} got */
+    function liftNotes(got) {
+      const by = new Map(); for (const x of got.by.values()) { const s = sourceOf(x.from); by.set(s, (by.get(s) || 0) + 1); }
+      return Array.from(by, ([s, n]) => say('note.openings', { n, from: s })).concat(got.missing.length ? [say('note.missing', { n: got.missing.length })] : []);
+    }
+    return { gather, against, lift, liftNotes, measures, sourceOf, words, reasons, footprintOf };
   });
 })();

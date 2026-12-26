@@ -151,14 +151,9 @@
       }
       /** What a dataset's sections and elevations say of a storey's heights: on the finds, and as the measures of the rest, with the source in `notes`. */
       async function heightsFor(k, got, from, at, storeys, a, notes, signal) {
-        const { seen, plans: _plans } = await read(k, from, { known: storeys.map((x) => x.plan.name), signal }, notes); const out = /** @type {Record<string, number>} */ ({});
-        const lifted = k.set.lift(got, seen, at.plan.name, k.pages.axesOf(storeys.map((x) => x.plan), at.plan)); const by = new Map(); for (const x of lifted.by.values()) { const s = k.set.sourceOf(x.from); by.set(s, (by.get(s) || 0) + 1); }
-        for (const [s, n] of by) notes.push(t('drawing.heights.note.openings', { n, from: s })); if (lifted.missing.length) notes.push(t('drawing.heights.note.missing', { n: lifted.missing.length }));
-        const all = k.set.against(seen, { storeys, hasRoof: true }); const floor = all.floors.find((x) => x.storey.toLowerCase() === String(at.plan.name).toLowerCase()); const words = (list) => Array.from(new Set(list.map(k.set.sourceOf))).join('; ');
-        if (floor && !a.slab_thickness) { out.slabThickness = floor.thickness; notes.push([t('drawing.heights.note.slab', { t: num(floor.thickness * 1000, 0), from: words(floor.from) })].concat(floor.why.map((w) => t('drawing.heights.why.' + w))).join(' ')); }
-        const level = Number(at.plan.elevation); const highest = !storeys.some((x) => Number(x.plan.elevation) > level + 0.5);
-        if (highest && all.roof && all.roof.eaves !== null && all.roof.eaves - level >= 1 && all.roof.eaves - level <= 8 && !a.wall_height) { out.wallHeight = round(all.roof.eaves - level); notes.push(t('drawing.heights.note.wall', { h: num(out.wallHeight, 3), from: words(all.roof.from) })); }
-        return out;
+        const { seen } = await read(k, from, { known: storeys.map((x) => x.plan.name), signal }, notes); const lifted = k.set.lift(got, seen, at.plan.name, k.pages.axesOf(storeys.map((x) => x.plan), at.plan));
+        const own = k.set.measures(seen, at.plan, storeys, { wallHeight: !!a.wall_height, slabThickness: !!a.slab_thickness }); notes.push(...k.set.liftNotes(lifted), ...own.notes);
+        return Object.fromEntries(Object.entries({ wallHeight: own.wallHeight, slabThickness: own.slabThickness }).filter(([, v]) => v !== undefined));
       }
       /** The sections and elevations of a dataset, with what is not sure of them in `notes`. */
       async function read(k, from, o, notes) {

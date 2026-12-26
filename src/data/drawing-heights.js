@@ -45,7 +45,7 @@
         let name = (x.text.slice(0, hit.index) + ' ' + x.text.slice(hit.index + hit[0].length)).replace(/^[\s:()]+|[\s:()]+$/g, '').replace(/(^|\s)m(?=\s|$)/g, '').trim();
         // A name that stands apart, on the same line or the one above.
         if (!name) { const near = texts.filter((y) => y !== x && !LEVEL.test(y.text) && /\p{L}{2}/u.test(y.text) && Math.abs(y.c[1] - x.c[1]) < 1.8 * h && Math.abs(y.c[0] - x.c[0]) < 12 * h).sort((a, b) => dist(a.c, x.c) - dist(b.c, x.c))[0]; name = near ? near.text : ''; }
-        const lines = level.filter((s) => Math.abs(s[0][1] - x.c[1]) < 2.2 * h && Math.min(s[0][0], s[1][0]) < x.c[0] + wide + 4 * h && Math.max(s[0][0], s[1][0]) > x.c[0] - wide - 4 * h).map((s) => s[0][1]);
+        const lines = level.filter((s) => Math.abs(s[0][1] - x.c[1]) < 2.2 * h && Math.min(s[0][0], s[1][0]) < x.c[0] + wide + 4 * h && Math.max(s[0][0], s[1][0]) > x.c[0] - wide - 4 * h).sort((a, b) => dist(b[0], b[1]) - dist(a[0], a[1])).map((s) => s[0][1]);
         const storey = pages.pageOf([{ text: name, h: 1 }], [1190, 842], known); const role = (NAMES.find(([, re]) => /** @type {RegExp} */ (re).test(name)) || [])[0] || (storey.name ? 'storey' : 'other');
         found.push({ z, name, role: String(role), storey: role === 'storey' ? storey.name : '', text: x.text, at: lines.length ? lines : [x.c[1]], drawn: lines.length > 0 });
       }
@@ -55,7 +55,8 @@
         const near = found.map((_x, i) => Math.min(...votes.filter((w) => w.i === i).map((w) => Math.abs(w.zero - v.zero)))).filter((d) => d <= SAME); const sum = near.reduce((a, b) => a + b, 0);
         if (near.length > most || (near.length === most && sum < off)) { most = near.length; off = sum; zero = v.zero; }
       }
-      for (const x of found) { const d = x.at.map((y) => y * f - zero - x.z).sort((a, b) => Math.abs(a) - Math.abs(b))[0]; Object.assign(x, { off: mm(d), agrees: Math.abs(d) <= SAME }); delete x.at; }
+      // One that agrees with none is said by its longest line: a mark's little triangle has a level side too.
+      for (const x of found) { const all = x.at.map((y) => y * f - zero - x.z); const d = all.slice().sort((a, b) => Math.abs(a) - Math.abs(b)).find((v) => Math.abs(v) <= SAME) ?? all[0]; Object.assign(x, { off: mm(d), agrees: Math.abs(d) <= SAME }); delete x.at; }
       const heights = new Set(found.filter((x) => x.agrees).map((x) => x.z));
       return { levels: found.sort((a, b) => a.z - b.z), zero, sure: heights.size >= 2 };
     }
