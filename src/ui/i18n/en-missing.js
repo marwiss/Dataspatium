@@ -95,5 +95,15 @@
     'cde.commit.choices': 'Choices in the conflict',
     'compare.history.version.settles': 'Version {n}, merged after a conflict · {date} · {author}: {subject}',
     'compare.history.conflict.settled': 'Conflict with version {n}, settled in a later version · {date} · {author}',
+    'designcheck.D06.hole': 'the {side} edge of the hole, {length} m, fall {fall} m',
+    'designcheck.D06.edge': 'the edge facing {side}, {length} m, fall {fall} m',
+    'designcheck.D06.side.n': 'north',
+    'designcheck.D06.side.ne': 'north-east',
+    'designcheck.D06.side.e': 'east',
+    'designcheck.D06.side.se': 'south-east',
+    'designcheck.D06.side.s': 'south',
+    'designcheck.D06.side.sw': 'south-west',
+    'designcheck.D06.side.w': 'west',
+    'designcheck.D06.side.nw': 'north-west',
   }));
 })();

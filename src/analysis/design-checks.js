@@ -186,7 +186,7 @@
       const checks = {};
       for (const c of CHECKS) {
         const list = raw.findings[c.id] || [];
-        const found = list.map((x) => { const r = rows.get(x.id) || {}; return { id: x.id, guid: r.guid || '', typ: x.id === null ? 'IfcBuildingStorey' : r.typ || '', namn: x.id === null ? x.storey : [r.namn, x.storey].filter(Boolean).join(', '), detail: x.detail, length: x.length, fall: x.fall, clear: x.clear, others: namesOf(x.others, rows), parts: x.parts,
+        const found = list.map((x) => { const r = rows.get(x.id) || {}; return { id: x.id, guid: r.guid || '', typ: x.id === null ? 'IfcBuildingStorey' : r.typ || '', namn: x.id === null ? x.storey : [r.namn, x.storey].filter(Boolean).join(', '), detail: x.detail, length: x.length, fall: x.fall, ...(x.sides ? { sides: x.sides } : {}), clear: x.clear, others: namesOf(x.others, rows), parts: x.parts,
           storey: x.storey || '', box: x.box || null, ...(x.amount !== undefined ? { amount: x.amount } : {}), ...(x.to && info.fits && info.fits.has(x.id) && info.fits.has(x.to) ? { to: x.to } : {}), ...(x.rooms ? { ids: x.rooms } : {}), ...(x.others ? { with: x.others.map((id) => (rows.get(id) || {}).guid || '#' + id) } : {}) }; });
         checks[c.id] = {
           count: list.length, found, ids: list.flatMap((x) => (x.id === null ? x.rooms || [] : [x.id])),
@@ -206,7 +206,10 @@
     /** What a check found in an element, in words. @param {{id: string}} c @param {any} x @returns {string} */
     function detailOf(c, x) {
       const n = (v) => i18n.formatNumber(v, { maximumFractionDigits: 2 });
-      if (c.id === 'D06') return i18n.t('designcheck.D06.found', { length: n(x.length), fall: n(x.fall) });
+      if (c.id === 'D06') {
+        const sides = x.sides || []; const said = sides.slice(0, 4).map((s) => i18n.t('designcheck.D06.' + (s.hole ? 'hole' : 'edge'), { side: i18n.t('designcheck.D06.side.' + s.side), length: n(s.length), fall: n(s.fall) }));
+        return [i18n.t('designcheck.D06.found', { length: n(x.length), fall: n(x.fall) }), said.concat(sides.length > 4 ? ['…'] : []).join('; ')].filter(Boolean).join(': ');
+      }
       if (c.id === 'D07') return i18n.t(`designcheck.D07.${x.detail}`, { names: x.others.slice(0, 4).join(', ') + (x.others.length > 4 ? ' …' : '') });
       if (c.id === 'D08') return x.parts.map((p) => i18n.t(`designcheck.D08.${p.kind}`, { amount: n(p.amount), length: n(p.length) })).join('; ');
       if (c.id === 'D09') return x.parts.map((p) => i18n.t(`designcheck.D09.${p.kind}`, { mm: n(p.amount * 1000) })).join('; ');

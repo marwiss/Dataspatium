@@ -27,9 +27,7 @@
      * elevation, which counts from the building's zero, when the elements agree; else their lowest point). */
     function storeyOf(meshes, name, elevation, ids, frame) {
       const box = extentOf(meshes, ids);
-      const own = [frame && Array.isArray(frame.origin) ? frame.origin[2] : null, elevation].find((z) => typeof z === 'number' && z >= box.min[2] - 1 && z <= box.max[2]);
-      const floor = own === undefined ? box.min[2] : own;
-      return { name, elevation, ids, box, floor };
+      return { name, elevation, ids, box, floor: storeyNames.floorOf(frame, elevation, box) };
     }
     /**
      * What the placement and the phone's drawings read of a model: its meshes, its storeys with their elements, the site and the
