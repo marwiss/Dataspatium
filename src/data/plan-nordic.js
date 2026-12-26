@@ -112,7 +112,7 @@
     const FI_LETTER_COLORS = [[/^A/, 'brun'], [/^C/, 'röd'], [/^P/, 'röd'], [/^Y/, 'röd'], [/^K/, 'lila'], [/^T/, 'grå'], [/^V/, 'grön'], [/^R/, 'orange'], [/^L/, 'ljusgrå'], [/^E/, 'grå'], [/^W/, 'blå'], [/^M/, 'ljusgrön'], [/^S/, 'mörkgrön']];
     const FI_WORD_COLORS = [[/asu|pientalo|kerrostalo|kyla|taajama/, 'brun'], [/keskusta/, 'röd'], [/palvelu|julkis|yleis/, 'röd'], [/liike|toimisto|kaupal/, 'lila'], [/tyopaikk|teollisuus|varasto|tuotanto/, 'grå'], [/virkistys|puisto|urheilu|leikki|viher/, 'grön'], [/loma|matkailu/, 'orange'], [/liikenne|katu|tie|rautatie|satama|lento/, 'ljusgrå'], [/erityis|yhdyskunta|energia|jate|hautaus/, 'grå'], [/vesi/, 'blå'], [/maa|metsa|maatalous/, 'ljusgrön'], [/suojelu|luonnon/, 'mörkgrön']];
     let fiCodes = null;
-    /** The embedded RY_Kaavamaarayslaji code list: code → {fi, sv, en, kort, niva, over}. */
+    /** The embedded RY_Kaavamaarayslaji code list: code → {fi, sv, en, de, kort, niva, over}; the German names are the app's own, as the list has none. */
     async function loadKaavamaarayslaji() {
       if (fiCodes) return fiCodes;
       const text = await D.assets.loadText('presets/plan/fi-kaavamaarayslaji.json');
@@ -148,7 +148,7 @@
      * @param {any} data @param {{lang?: string, codes?: Map<string, any>}} [options]
      */
     function fromKaavatietomalli(data, options = {}) {
-      const lang = options.lang === 'sv' ? 'sv' : options.lang === 'en' ? 'en' : 'fi';
+      const lang = ['sv', 'en', 'de'].includes(String(options.lang)) ? String(options.lang) : 'fi';
       const codes = options.codes || new Map();
       const area = asObject(data.geographicalArea) || {};
       const crsOf = (g) => { const o = asObject(g); return o && o.srid ? 'EPSG:' + str(o.srid) : null; };
