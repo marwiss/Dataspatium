@@ -60,7 +60,7 @@
     const text = (await template.renderTemplate(codebook.body, ctx)).text;
     assert.ok(/Enhet: personer/.test(text) && /Beskrivning: Folkmängd den 31 december/.test(text), 'codebook lists the metadata: ' + text.slice(0, 400));
     const tbl = await template.resolveTable({ kalla: 'kolumner', rubrik: 'Kolumner', kolumner: [] }, ctx);
-    assert.deepEqual(tbl.columns, ['namn', 'typ', 'etikett', 'beskrivning', 'enhet']);
+    assert.deepEqual(tbl.columns, ['Namn', 'Typ', 'Etikett', 'Beskrivning', 'Enhet']);
     const xml = await (await exporter.toXml(id)).text();
     assert.ok(/enhet="personer"/.test(xml) && /beskrivning="Folkmängd den 31 december"/.test(xml), 'XML attributes');
     return 'ok';

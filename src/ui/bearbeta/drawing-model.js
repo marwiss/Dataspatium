@@ -24,7 +24,7 @@
         const res = await dxfModel.create(id);
         say(t(res.crs ? 'dxf.model.done.placed' : 'dxf.model.done', { name: res.dataset.name, storey: res.storey, crs: geo.crsText(res.crs) }), 'ok');
         if (res.placeError) say(t('dxf.model.noplace', { error: res.placeError }), 'warn');
-        await D.require('data/open-in').open({ store, shell }, res.dataset.id, { openModelPlan: { datasetId: res.dataset.id } });
+        await D.require('data/open-in').open({ store, shell }, res.dataset.id, { openModelPlan: { datasetId: res.dataset.id } }, 'draw');
         return res.dataset.id;
       } catch (err) {
         say(t('dxf.model.error', { error: String((err && err.message) || err) }), 'error');

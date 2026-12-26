@@ -98,6 +98,28 @@
     assert.ok(i18n.docsUrl().endsWith('#readme'), 'Swedish docs are the repository README');
   });
 
+  test('i18n: a text inside a sentence keeps the capital of a German noun', async (assert) => {
+    const before = i18n.language(); await i18n.loadLanguage('de');
+    try {
+      i18n.setLanguage('de', { persist: false });
+      const words = D.require('ui/thing-words');
+      assert.equal(words.classWord('IfcWall'), 'Wand');
+      assert.equal(words.wordsOf({ cls: 'IfcWall', name: 'V1' }), 'V1 (Wand)');
+      for (const [said, small] of [['Strom', 'Strom'], ['Fossile Brennstoffe', 'fossile Brennstoffe'], ['Höhe des Bords', 'Höhe des Bords'], ['Nicht bestanden', 'nicht bestanden'], ['Im Text genannt', 'im Text genannt'], ['Inhaltstyp', 'Inhaltstyp'], ['Neubau', 'Neubau']]) assert.equal(D.inline(said), small);
+      i18n.setLanguage('sv', { persist: false });
+      assert.equal(D.inline('Höjd'), 'höjd'); assert.equal(words.wordsOf({ cls: 'IfcWall', name: 'V1' }), 'V1 (vägg)');
+    } finally { i18n.setLanguage(before, { persist: false }); }
+  });
+
+  test('i18n: the German texts write their numbers with a decimal comma, as the Swedish do', async (assert) => {
+    await i18n.loadLanguage('de'); const wrong = [];
+    for (const key of i18n.keys('de')) {
+      const de = i18n.tIn('de', key).replace(/Version \d+\.\d+/g, '');
+      for (const number of i18n.tIn('sv', key).match(/(?<![\d.,])\d+,\d+(?![\d,.]*\d)/g) || []) if (new RegExp('(?<![\\d.,])' + number.replace(',', '\\.') + '(?!\\d|\\.\\d)').test(de)) wrong.push(`${key}: ${number}`);
+    }
+    assert.deepEqual(wrong, []);
+  });
+
   test('i18n: the choice is remembered in localStorage and detected on the next start', (assert) => {
     const saved = localStorage.getItem(i18n.KEY);
     try {

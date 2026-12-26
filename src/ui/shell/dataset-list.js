@@ -188,7 +188,7 @@
       const copy = list.slice();
       if (sort === 'name') copy.sort((a, b) => a.name.localeCompare(b.name, i18n.locale()));
       else if (sort === 'rows') copy.sort((a, b) => (b.rowCount || 0) - (a.rowCount || 0));
-      else copy.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+      else copy.sort((a, b) => datasets.changedAt(b).localeCompare(datasets.changedAt(a)));
       return copy;
     }
 

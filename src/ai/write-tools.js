@@ -3716,7 +3716,7 @@
     }
     /** All that a look in 3D sets, each in words. @param {any} x @returns {string[]} */
     const surfaceFacts = (x) => [t('ai.change.set_material_style.surface', { colour: x.colour || x }), given(x.transparency) ? t('ai.change.set_material_style.transparency', { n: fmt(Math.round(x.transparency * 1000) / 10) }) : '',
-      given(x.roughness) ? t('ai.change.set_material_style.roughness', { n: fmt(x.roughness) }) : '', x.reflectance ? t('ai.change.set_material_style.reflectance', { name: t('model.structure.change.reflectance.' + x.reflectance).toLowerCase() }) : ''].filter(Boolean);
+      given(x.roughness) ? t('ai.change.set_material_style.roughness', { n: fmt(x.roughness) }) : '', x.reflectance ? t('ai.change.set_material_style.reflectance', { name: D.inline(t('model.structure.change.reflectance.' + x.reflectance)) }) : ''].filter(Boolean);
     /** A property's value of any kind as text: a range, a list, a table, a reference or a complex property. @param {any} v @returns {string} */
     const propertyText = (v) => (Array.isArray(v) ? v.map(propertyText).join(' | ') : v && typeof v === 'object'
       ? ('list' in v ? `[${listText(v.list.map(fmt))}]` : 'defining' in v ? listText(v.defining.map((d, i) => `${fmt(d)} → ${fmt(v.defined[i])}`))

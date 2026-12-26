@@ -421,7 +421,7 @@
         move_spatial: (op) => t(op.parent === null ? 'ai.change.move_spatial.project' : 'ai.change.move_spatial', { id: name(op.id), parent: name(op.parent) }) + (op.keep_place === false ? t('ai.change.move_spatial.along') : ''),
         join_walls: (op) => t('ai.change.join_walls.' + op.join, { ids: idsText(op.ids), a: name(op.ids[0]), b: name(op.ids[1]) })
           + (op.corners || []).map((c) => ', ' + (c.through !== undefined ? t('ai.change.join_walls.corner.through', { a: name(c.walls[0]), b: name(c.walls[1]), through: name(c.through) })
-            : t('ai.change.join_walls.corner', { a: name(c.walls[0]), b: name(c.walls[1]), join: t('model.edit.join.kind.' + (c.join || op.join)).toLowerCase() }))).join(''),
+            : t('ai.change.join_walls.corner', { a: name(c.walls[0]), b: name(c.walls[1]), join: D.inline(t('model.edit.join.kind.' + (c.join || op.join))) }))).join(''),
         clip_elements: (op) => t(op.remove ? 'ai.change.clip_elements.remove' : 'ai.change.clip_elements' + (op.keep ? '.' + op.keep : ''), { ids: idsText(op.ids), by: name(op.by) }),
       };
       return {

@@ -38,7 +38,7 @@
     const TYPES = { 1000: 'Flächennutzungsplan', 2000: 'Gemeinsamer Flächennutzungsplan', 3000: 'Regionaler Flächennutzungsplan', 4000: 'Flächennutzungsplan mit regionalplanerischen Festlegungen', 5000: 'Sachlicher Teilflächennutzungsplan', 9999: 'Sonstige Planart' };
     /** The steps that are called something else than a Bebauungsplan's. */
     const STEPS = Object.assign({}, STATUS, { 3000: 'Planbeschluss', 4000: 'Wirksam', 4500: '4500', 45000: '45000', 45001: '45001' });
-    const ROADS = Object.assign({}, CLASSES.SO_Strassenverkehr[2], { 1300: 'Ortsdurchfahrt', 1400: 'Sonstiger Verkehrsweg', 140010: 'Überführender Verkehrsweg', 140011: 'Unterführender Verkehrsweg', 140013: 'Landwirtschaftlicher Verkehr', 3000: 'Carsharing', 3100: 'Bikesharing', 3200: 'B+R-Anlage', 3300: 'Parkhaus' });
+    const ROADS = Object.assign({}, CLASSES.SO_Strassenverkehr[2], { 1300: 'Ortsdurchfahrt', 1400: 'Sonstiger Verkehrsweg', 14010: 'Überführender Verkehrsweg', 14011: 'Unterführender Verkehrsweg', 140010: 'Überführender Verkehrsweg', 140011: 'Unterführender Verkehrsweg', 140013: 'Landwirtschaftlicher Verkehr', 3000: 'Carsharing', 3100: 'Bikesharing', 3200: 'B+R-Anlage', 3300: 'Parkhaus' });
     const OUTSIDE = { 1000: 'Land- oder Forstwirtschaft', 10000: 'Aussiedlerhof', 10001: 'Altenteil', 10002: 'Reiterhof', 10003: 'Gartenbaubetrieb', 10004: 'Baumschule', 1200: 'Versorgung oder ortsgebundener Betrieb', 12000: 'Wasser', 12001: 'Gas', 12002: 'Wärme', 12003: 'Elektrizität', 12004: 'Telekommunikation', 12005: 'Abwasser', 1400: 'Ortsgebundener Gewerbebetrieb', 1600: 'Besonderes Vorhaben', 1800: 'Erneuerbare Energien', 18000: 'Windenergie', 18001: 'Wasserenergie', 18002: 'Solarenergie', 18003: 'Biomasse', 2000: 'Kernenergie', 20000: 'Nutzung der Kernenergie', 20001: 'Entsorgung radioaktiver Abfälle', 99990: 'Einzelhof', 99991: 'Bebaute Fläche im Außenbereich' };
     const CLIMATE = { 1000: 'Erhalt von Freiflächen mit Vegetation', 10000: 'Erhalt privater Grünflächen', 10001: 'Erhalt öffentlicher Grünflächen', 10002: 'Erhalt einer Kaltluftschneise' };
     /** The classes that say the same as one of a Bebauungsplan. */
@@ -77,7 +77,7 @@
       const features = got.features || []; const rows = [];
       const plans = features.filter((f) => f.type === 'FP_Plan'); const p = (plans[0] && plans[0].props) || {};
       const sections = features.filter((f) => f.type === 'FP_Bereich'); const sectionOf = new Map(sections.map((f) => [str(f.id), str(f.props.name) || str(f.props.nummer)]));
-      const texts = features.filter((f) => TEXT.test(f.type) && READ.test(f.type));
+      const texts = features.filter((f) => TEXT.test(f.type));
       const place = (g) => (g ? geo.toWgs84(g, got.crs || undefined) : null);
       const targets = (v) => list(v).map((href) => href.replace(/^.*#/, ''));
       const add = (o) => {
@@ -95,11 +95,11 @@
         const q = f.props || {}; const flat = /Polygon/.test((f.geometry && f.geometry.type) || '');
         const [heading, name, names, colour] = OWN[f.type] || CLASSES[LIKE[f.type] || f.type] || [H.sonst, spoken(f.type)];
         const characters = version >= 6 ? CHARACTER.new : /^FP_/.test(f.type) ? CHARACTER.fp : CHARACTER.so;
-        const said0 = str(q.rechtscharakter); const character = characters[said0] || (!said0 && /^FP_/.test(f.type) ? 'own' : UNSAID);
+        const said0 = xplan.characterOf(q); const character = characters[said0] || (!said0 && /^FP_/.test(f.type) ? 'own' : UNSAID);
         const tema = character === 'own' ? heading : character;
         // An area lying over the others (flaechenschluss false) and what another plan or law says fill nothing.
         const fills = (c) => (character === 'own' && flat && str(q.flaechenschluss) !== 'false' ? c || '' : '');
-        const facts = xplan.factsOf(q); const inside = sections.length > 1 ? targets(q.gehoertZuBereich).map((id) => sectionOf.get(id)).filter(Boolean) : [];
+        const facts = xplan.factsOf(q); const inside = sections.length > 1 ? targets(q.gehoertZuBereich || q.gehoertZuFP_Bereich || q.gehoertNachrichtlichZuBereich).map((id) => sectionOf.get(id)).filter(Boolean) : [];
         if (inside.length) facts.bereich = inside.join('; ');
         const base = { objektid: f.id, tema, geometry: f.geometry, facts };
         if (f.type === 'FP_BebauungsFlaeche') {
@@ -110,7 +110,7 @@
             precisering: special.concat(str(q.nutzungText), str(q['sondernutzung.nutzungText']), measuresOf(q), str(q.text)) }));
           continue;
         }
-        const kinds = Object.keys(q).filter((k) => /^(zweckbestimmung|weitereZweckbestimmung\d*|artDerFestlegung)(\.allgemein)?$/.test(k) || (k === 'massnahme' && f.type === 'FP_AnpassungKlimawandel')).flatMap((k) => list(q[k])).filter((c) => c !== '9999');
+        const kinds = Object.keys(q).filter((k) => /^(zweckbestimmung|besondereZweckbestimmung|weitere(Besond)?Zweckbestimmung\d*|artDerFestlegung)(\.allgemein)?$/.test(k) || (k === 'massnahme' && f.type === 'FP_AnpassungKlimawandel')).flatMap((k) => list(q[k])).filter((c) => c !== '9999');
         const words = names ? Array.from(new Set(kinds)).map((c) => code(names, c)).join(', ') : '';
         add(Object.assign(base, { innehallstyp: name + (words ? ': ' + words : ''), namn: str(q.gliederung1), kompletterande: kinds.join(', '), farg: fills(colour),
           precisering: [q.abbaugut, q.aufschuettungsmaterial, q.vorbehalt, q.vorhaben, q.vormerkung, q.nutzung, q.kurzbeschreibung, q.textlicheErgaenzung, q['zweckbestimmung.textlicheErgaenzung'], q.sonstZiel, q.text, q.aufschrift] }));
@@ -138,6 +138,8 @@
       return { plan, rows, plans: plans.length, sheets: xplan.sheetsOf(plans[0], features, /^(FP_Bereich|\w+_Raster\w+)$/) };
     }
 
-    return { read, placeOf, isUse, THEMES, OUTLINE, TYPES };
+    /** What a class is called and its codes in words, from its own table or from the class of a Bebauungsplan that says the same. @param {string} cls */
+    const wordsOf = (cls) => /** @type {any} */ (OWN)[cls] || CLASSES[/** @type {any} */ (LIKE)[cls] || cls] || null;
+    return { read, placeOf, isUse, wordsOf, THEMES, OUTLINE, TYPES };
   });
 })();

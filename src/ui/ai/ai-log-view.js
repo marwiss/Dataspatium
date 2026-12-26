@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/ai/ai-log-view', ['ui/base', 'ui/basic', 'ui/overlays', 'data/ai-log', 'ui/ai/ai-work', 'platform/files'], (base, basic, overlays, log, work, files) => {
+  D.define('ui/ai/ai-log-view', ['ui/base', 'ui/basic', 'ui/overlays', 'data/ai-log', 'data/ai-marks', 'ui/ai/ai-work', 'platform/files'], (base, basic, overlays, log, marks, work, files) => {
     const { h, t, replace, i18n } = base;
     const PAGE = 100;
     const TONE = { done: 'ok', error: 'error', refused: 'warn', stopped: 'warn', running: 'info', lost: 'warn' };
@@ -32,7 +32,9 @@
       const listEl = h('ol', { class: 'dm-ailog-list', 'aria-label': t('ailog.title') }); const foot = h('div', { class: 'dm-ailog-foot' });
       const follow = /** @type {any} */ (h('dm-switch', { label: t('ailog.follow'), title: t('ailog.follow.tip'), 'data-ai-follow': '' }));
       follow.checked = work.follows(); follow.addEventListener('change', () => { work.setFollow(!!follow.checked); });
-      const el = h('div', { class: 'dm-ailog', 'data-ai-log': '' }, listEl, foot);
+      const marked = h('div', { class: 'dm-ailog-marked', hidden: true }, basic.button({ label: t('ailog.marks.clear'), title: t('ailog.marks.clear.tip'), icon: 'x', size: 'sm', 'data-ai-log-unmark': '', onClick: () => marks.clear() }));
+      const seeMarks = () => { marked.hidden = !marks.ids().length; }; seeMarks(); const unmark = marks.subscribe(() => { if (shell.leftPage()) unmark(); else seeMarks(); });
+      const el = h('div', { class: 'dm-ailog', 'data-ai-log': '' }, marked, listEl, foot);
 
       function row(e) {
         const state = stateOf(e); const parts = effect(e);

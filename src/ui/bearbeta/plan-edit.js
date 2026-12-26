@@ -121,42 +121,7 @@
     }
     /** The polygons of an area as single Polygon geometries. @param {any} g GeoJSON */
     const polygonsIn = (g) => (!g ? [] : g.type === 'Polygon' ? [g] : g.type === 'MultiPolygon' ? g.coordinates.map((c) => ({ type: 'Polygon', coordinates: c })) : []);
-    /**
-     * An area cut along a line (B-105 b), in the map's plane: the line carried on straight from its ends to well outside the area,
-     * the side of it left of its way, and the area's parts on each side (Turf's intersect and difference, which put the same
-     * points on the cut in both). Empty when the line does not cut it. @param {any} turf @param {any} area GeoJSON
-     * @param {number[][]} line @returns {any[]} Polygon geometries
-     */
-    function cutAlong(turf, area, line) {
-      if (line.length < 2) return [];
-      const bb = turf.bbox(turf.featureCollection([turf.feature(area), turf.lineString(line)]));
-      const pad = Math.max(bb[2] - bb[0], bb[3] - bb[1]) || 1;
-      const box = [bb[0] - pad, bb[1] - pad, bb[2] + pad, bb[3] + pad];
-      const w = box[2] - box[0]; const hh = box[3] - box[1]; const round = 2 * (w + hh);
-      // From b on away from a to the box, with the place on the box's edge counted counterclockwise from its lower left corner.
-      const out = (a, b) => {
-        const dx = b[0] - a[0]; const dy = b[1] - a[1];
-        const hits = [];
-        if (dx > 0) hits.push([(box[2] - b[0]) / dx, 'right']); else if (dx < 0) hits.push([(box[0] - b[0]) / dx, 'left']);
-        if (dy > 0) hits.push([(box[3] - b[1]) / dy, 'top']); else if (dy < 0) hits.push([(box[1] - b[1]) / dy, 'bottom']);
-        const [k, side] = hits.reduce((m, x) => (x[0] < m[0] ? x : m));
-        const p = [b[0] + dx * k, b[1] + dy * k];
-        if (side === 'right') p[0] = box[2]; else if (side === 'left') p[0] = box[0]; else if (side === 'top') p[1] = box[3]; else p[1] = box[1];
-        const s = side === 'bottom' ? p[0] - box[0] : side === 'right' ? w + p[1] - box[1] : side === 'top' ? w + hh + box[2] - p[0] : 2 * w + hh + box[3] - p[1];
-        return { p, s };
-      };
-      const start = out(line[1], line[0]); const end = out(line[line.length - 2], line[line.length - 1]);
-      // Round the box from the end back to the start, counterclockwise, through the corners between.
-      const corners = [[w, [box[2], box[1]]], [w + hh, [box[2], box[3]]], [2 * w + hh, [box[0], box[3]]], [round, [box[0], box[1]]]];
-      const way = (start.s - end.s + round) % round;
-      const between = corners.map(([s, c]) => [(s - end.s + round) % round, c]).filter(([d]) => d > 0 && d < way).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
-      const ring = [start.p].concat(line, [end.p], between, [start.p]);
-      const side = turf.polygon([ring]);
-      const fc = turf.featureCollection([turf.feature(area), side]);
-      const left = turf.intersect(fc); const right = turf.difference(fc);
-      if (!left || !right) return [];
-      return polygonsIn(left.geometry).concat(polygonsIn(right.geometry));
-    }
+    const cutAlong = clipShapes.cutAlong;
     /** Several geometries of one kind as one (a MultiPolygon, MultiLineString or MultiPoint); one stays as it is. */
     function combine(list) {
       const parts = list.filter((g) => g && g.type);

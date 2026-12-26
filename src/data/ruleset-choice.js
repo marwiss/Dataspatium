@@ -93,7 +93,7 @@
      */
     function basis(f, subject, t) {
       const word = t('rulesets.s.' + subject);
-      const p = { subject: word.charAt(0).toLocaleLowerCase() + word.slice(1), country: f.set ? country.nameOf(t, f.set.country, f.set.state || null) : country.nameOf(t, f.country, /** @type {any} */ (f).state), name: f.set ? f.set.name : '', source: f.source };
+      const p = { subject: D.inline(word, (s) => s.charAt(0).toLocaleLowerCase() + s.slice(1)), country: f.set ? country.nameOf(t, f.set.country, f.set.state || null) : country.nameOf(t, f.country, /** @type {any} */ (f).state), name: f.set ? f.set.name : '', source: f.source };
       const first = !f.set ? t(rulesets.OPTIONAL.includes(subject) && options(subject).length ? 'rulesets.basis.unused' : 'rulesets.basis.none', p) : f.set.terms === 'app' ? t('rulesets.basis.app', p) : !held(f.set) ? t('rulesets.basis.name', p) : t(f.chosen ? 'rulesets.basis.chosen' : 'rulesets.basis.default', p);
       return first + (f.set && f.set.values && f.set.values.guide ? ' ' + t('rulesets.basis.guide') : '') + (f.set && f.set.values && f.set.values.limits ? ' ' + t('rulesets.basis.limits') : '') + (Object.keys(f.own).length ? ' ' + t(f.source ? 'rulesets.basis.own' : 'rulesets.basis.own.bare', p) : '');
     }

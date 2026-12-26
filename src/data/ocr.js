@@ -11,6 +11,8 @@
   D.define('data/ocr', ['data/datasets', 'data/dataset-files', 'engines/ocr', 'platform/turns'], (datasets, dsFiles, engine, turns) => {
     /** An A4 page at about 200 dots per inch, which is what reading needs without taking too long. */
     const PAGE_WIDTH = 1654;
+    /** What the engine is told: the language, and whether it may ask for its parts (`ask: false` when nobody is there to answer). @param {any} o */
+    const how = (o) => Object.assign({ language: o.language }, o.ask === false ? { ask: false } : {});
     const countWords = (s) => (String(s).match(/[\p{L}\p{N}]+/gu) || []).length;
 
     /**
@@ -38,7 +40,7 @@
     /** @param {any} doc from the dataset's list of documents @returns {boolean} */
     const isPdf = (doc) => !!doc && (doc.type === 'pdf' || /\.pdf$/i.test(doc.name || ''));
     /**
-     * The pages of a PDF that have no text.
+     * The pages of a PDF that have no text. One read by machine is not among them, also when nothing stood on it.
      * @param {string} id @param {any} doc @returns {Promise<number[]>}
      */
     async function pagesWithoutText(id, doc) {
@@ -47,7 +49,7 @@
       const r = await handle.engine.exec("select distinct sida from data where dokument = ? and text is not null and trim(text) != ''", [doc.name]);
       const have = new Set((r[0] ? r[0].values : []).map((row) => Number(row[0])));
       const out = [];
-      for (let page = 1; page <= (Number(doc.pages) || 1); page++) if (!have.has(page)) out.push(page);
+      for (let page = 1; page <= (Number(doc.pages) || 1); page++) if (!have.has(page) && !readingOf(doc, page)) out.push(page);
       return out;
     }
     /** The share of a document that was read by machine, for the document's own line. @param {any} doc @param {number} page @returns {any} */
@@ -70,12 +72,12 @@
       try { const res = await engine.read(await pagePicture(pdf, opened, page), { language: options.language }); return { text: paragraphsOf(res.text).join('\n'), confidence: res.confidence }; } finally { await opened.destroy(); }
     }
     /**
-     * Read the pages of a PDF that have no text. Pages already read stay if it is stopped.
-     * @param {string} id @param {any} doc @param {{language?: string, onProgress?: (done: number, total: number) => void, signal?: {stop?: boolean}}} [options]
+     * Read the pages of a PDF that have no text, or the first `most` of them. Pages already read stay if it is stopped.
+     * @param {string} id @param {any} doc @param {{language?: string, ask?: boolean, most?: number, onProgress?: (done: number, total: number) => void, signal?: {stop?: boolean}}} [options]
      * @returns {Promise<{pages: number, words: number, confidence: number}>}
      */
     async function readDocument(id, doc, options = {}) {
-      const pages = await pagesWithoutText(id, doc);
+      const pages = (await pagesWithoutText(id, doc)).slice(0, options.most || Infinity);
       if (!pages.length) return { pages: 0, words: 0, confidence: 0 };
       const file = await dsFiles.read(id, doc.name, 'original');
       if (!file) throw new Error(D.t('ocr.err.original'));
@@ -86,7 +88,7 @@
         for (let i = 0; i < pages.length; i++) {
           if (options.signal && options.signal.stop) break;
           if (options.onProgress) options.onProgress(i, pages.length);
-          const res = await engine.read(await pagePicture(pdf, opened, pages[i]), { language: options.language });
+          const res = await engine.read(await pagePicture(pdf, opened, pages[i]), how(options));
           out.push({ page: pages[i], paragraphs: paragraphsOf(res.text) });
           sure.push(res.confidence);
         }
@@ -111,17 +113,17 @@
     }
     /**
      * The text in a picture of a collection.
-     * @param {string} id @param {string} name @param {{language?: string}} [options] @returns {Promise<{text: string, confidence: number}>}
+     * @param {string} id @param {string} name @param {{language?: string, ask?: boolean}} [options] @returns {Promise<{text: string, confidence: number}>}
      */
     async function readPicture(id, name, options = {}) {
       const file = await dsFiles.read(id, name, 'preview');
       if (!file) throw new Error(D.t('ocr.err.original'));
-      return engine.read(await normalised(new Blob([file.bytes], { type: file.type })), { language: options.language });
+      return engine.read(await normalised(new Blob([file.bytes], { type: file.type })), how(options));
     }
     /**
      * Pictures as a document collection, one document per picture. The picture collection stays as it is.
      * @param {string} id @param {string[]} names
-     * @param {{language?: string, name?: string, onProgress?: (done: number, total: number) => void, signal?: {stop?: boolean}}} [options]
+     * @param {{language?: string, ask?: boolean, name?: string, onProgress?: (done: number, total: number) => void, signal?: {stop?: boolean}}} [options]
      * @returns {Promise<any>} the new dataset, or null when nothing was read
      */
     async function picturesToDocuments(id, names, options = {}) {

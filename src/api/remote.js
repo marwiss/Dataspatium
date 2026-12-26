@@ -81,7 +81,7 @@
       if (!bridge.isConnected()) { state.reason = 'bridge'; state.connected = false; notify(); return; }
       const mine = controller = new AbortController();
       const signal = mine.signal;
-      const asSteering = { openView: open, wanted: () => !signal.aborted };
+      const mineOpen = open; const asSteering = { openView: open, wanted: () => !signal.aborted };
       const call = (/** @type {string} */ path, /** @type {any} */ body) => bridge.call(path, body, asSteering);
       loop = (async () => {
         try {
@@ -118,11 +118,12 @@
             // The bridge cannot tell the person's command line from an AI over MCP, so both are held to what an AI may do. A picture goes in
             // the answer after the person's yes to the program that asked (data/picture-answers): this connection, while the switch is on.
             const client = clientOf(next.client);
-            const out = await commands.run(name, next.args, { approve: (cmd, args) => (asker && asker.approve ? asker.approve(cmd, args, { source: 'bridge', client }) : Promise.resolve(false)), signal: own.signal, ai: true, by: from(next),
+            const out = await commands.run(name, next.args, { approve: (cmd, args) => (asker && asker.approve ? asker.approve(cmd, args, { source: 'bridge', client, signal: own.signal }) : Promise.resolve(false)), signal: own.signal, ai: true, by: from(next),
               pictures: { view: open, session: client.session, to: client.name, ask: (what) => (asker && asker.picture ? asker.picture(what) : Promise.resolve(false)) } });
             running = false; signal.removeEventListener('abort', onAbort);
+            // Stopped or turned off meanwhile: the one who asked is told so all the same, or a long run (read_run) would look as if it went on.
+            if (signal.aborted) { await bridge.call('/commands/' + id + '/result', { ok: out.ok, result: out.ok ? out.result : null, error: out.ok ? null : `${out.error || ''} ${t('remote.stopped.person')}`.trim() }, { openView: mineOpen, last: true }).catch((err) => D.log('remote', 'the last answer', err)); break; }
             state.running = ''; notify();
-            if (signal.aborted) break;
             await call('/commands/' + id + '/result', { ok: out.ok, result: out.ok ? out.result : null, error: out.ok ? null : String(out.error || '') });
           }
         } catch (err) {

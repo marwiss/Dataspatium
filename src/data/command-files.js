@@ -83,7 +83,7 @@
       // What waits to be saved is written first: until then a changed dataset has its old `updatedAt`.
       await datasets.flushSaves().catch((/** @type {any} */ err) => D.log('commands', err));
       const metas = await Promise.all(Array.from(new Set(ids.filter(Boolean))).map((id) => datasets.get(id)));
-      return { of: metas.filter(Boolean).map((m) => ({ id: m.id, at: String(m.updatedAt || '') })), format: how.format || '', all: !!(how.all || how.format), ...(how.chosen ? { chosen: how.chosen } : {}) };
+      return { of: metas.filter(Boolean).map((m) => ({ id: m.id, at: datasets.changedAt(m) })), format: how.format || '', all: !!(how.all || how.format), ...(how.chosen ? { chosen: how.chosen } : {}) };
     }
 
     /**
@@ -97,7 +97,7 @@
       // What the person has reviewed as it was made, a package, is not asked about twice; the command itself is approved each time.
       const made = kept.made && !kept.made.reviewed ? kept.made : null; const done = !!(kept.made && kept.made.reviewed);
       if (made) await datasets.flushSaves();
-      for (const o of (made && made.of) || []) { const now = await datasets.get(o.id); if (!now || String(now.updatedAt || '') !== o.at) throw new Error(t('commands.err.file.old', { name })); }
+      for (const o of (made && made.of) || []) { const now = await datasets.get(o.id); if (!now || datasets.changedAt(now) !== o.at) throw new Error(t('commands.err.file.old', { name })); }
       const out = done ? { name, blob: kept.blob, changed: false } : await reviewed(name, kept.blob, made);
       if (ctx.signal && ctx.signal.aborted) throw new Error(t('commands.err.cancelled'));
       fits(out.blob);

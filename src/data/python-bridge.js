@@ -35,7 +35,7 @@
     const CHANGESET_BYTES = 4 * 1024 * 1024;
     /** The core's copy (python/ifc-model-ops/LICENSE): ifc-model-ops at this commit, byte for byte (B-113, F190 a). */
     const CORE = Object.freeze({ asset: 'python/ifc-model-ops/ifc_model_ops.py', module: 'ifc_model_ops.py', repository: 'https://github.com/marwiss/IFC-Model-Ops',
-      commit: '7918c46c33fd4f355cbc213292d90043b8a68e5c', sha256: '6f938f7bc61087dd957c9b46b5ccf2fa493b2babf3960838cfc29267adcde003', version: '1.149.0',
+      commit: '07c6fbea7fad8b5a3261bf2e3c5bf1885e54c52f', sha256: '6f938f7bc61087dd957c9b46b5ccf2fa493b2babf3960838cfc29267adcde003', version: '1.149.0',
       conformance: 'python/ifc-model-ops/conformance/provhuset.json', planning: 'python/ifc-model-ops/conformance/planering.json' });
     /**
      * The wheels a change set needs: IfcOpenShell, and ifc5d when a step measures base quantities on the geometry
@@ -385,7 +385,7 @@
           }
         } catch (err) { D.log('python', 'plot collection failed', err); }
         for (const meta of made.concat(await this.collectOutputs())) entries.push({ kind: 'dataset', meta });
-        for (const changeset of await this.collectChangesets()) entries.push({ kind: 'changeset', changeset });
+        entries.push(...await this.changesetEntries(!!options.ai));
         if (this.state === 'busy') this.setState('ready');
         return { entries, ms: performance.now() - t0 };
       }
@@ -426,6 +426,20 @@
           try { await this.engine.unlink(path); } catch (_err) { /* ignore */ }
         }
         return created;
+      }
+
+      /**
+       * The change sets a run left, as what it gave. The steps of code an AI started are the AI's own: a change set that approves or signs
+       * is the person's to make (ai/person-only), so it is told of and not taken. @param {boolean} ai @returns {Promise<any[]>}
+       */
+      async changesetEntries(ai) {
+        const out = [];
+        for (const changeset of await this.collectChangesets()) {
+          const only = ai ? await D.ensure(['model-new'], () => D.require('ai/person-only')) : null;
+          const no = only && await only.check(changeset.dataset, only.stepsIn(changeset.steps));
+          out.push(no ? { kind: 'stderr', text: D.t('python.changeset.person', { name: changeset.name }) + '\n' } : { kind: 'changeset', changeset });
+        }
+        return out;
       }
 
       /**

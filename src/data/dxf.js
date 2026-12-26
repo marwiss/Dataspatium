@@ -261,6 +261,8 @@
       enter(null);
       // The polylines as flat [x0, y0, x1, y1, …] after the block transforms, for an underlay in the plan (K5); none when not asked.
       var sink = wantLines ? [] : null; var sinkCoords = 0; var sinkCut = false;
+      // Its texts beside them, a line of text each: where its foot stands, its height, its turn in degrees and how it hangs on its place.
+      var texts = []; var MAX_TEXTS = 20000;
       var extend = function (x, y) { if (x < minX) minX = x; if (y < minY) minY = y; if (x > maxX) maxX = x; if (y > maxY) maxY = y; };
       var colorOf = function (e, inherited) {
         if (e.color !== undefined && e.color !== null) return e.color;
@@ -412,6 +414,17 @@
             if (!str) break;
             var at = apply(m, pos);
             var turn = e.turn || [e.flags & 2 ? -1 : 1, e.flags & 4 ? -1 : 1];
+            if (sink) {
+              // Read from the left also where a mirrored block turns it: an underlay is there to be read.
+              var tall = (e.textHeight || e.height || 1) * Math.hypot(m[0], m[1]); var held = hung(e, str, tall); var way = (e.rotation || 0) * Math.PI / 180;
+              var ax = m[0] * Math.cos(way) + m[2] * Math.sin(way); var ay = m[1] * Math.cos(way) + m[3] * Math.sin(way); var angle = Math.atan2(ay, ax);
+              str.split('\n').forEach(function (one, i) {
+                if (!one.trim() || !(tall > 0) || !Number.isFinite(at[0] + at[1] + tall)) return;
+                if (texts.length >= MAX_TEXTS) { sinkCut = true; return; }
+                var under = held.down + i * tall * 1.2;
+                texts.push({ text: one, at: [at[0] + under * Math.sin(angle), at[1] - under * Math.cos(angle)], size: tall, turn: angle * 180 / Math.PI, share: held.share });
+              });
+            }
             if (m[0] * m[3] - m[1] * m[2] < 0 || turn[0] * turn[1] < 0) { body = mirrored(e, m, at, turn, str); break; }
             var scale = Math.hypot(m[0], m[1]);
             var size = (e.textHeight || e.height || 1) * scale;
@@ -512,7 +525,7 @@
       // The coordinate system, when the file's first comments name it (io/dxf-write writes it there).
       var system = /^\s*999\s*\r?\n[^\r\n]*EPSG:(\d{4,5})/.exec(text.slice(0, 2000));
       if (system) summary.crs = 'EPSG:' + system[1];
-      if (sink) return { summary: summary, lines: sink, cut: sinkCut };
+      if (sink) return { summary: summary, lines: sink, texts: texts, cut: sinkCut };
       return { summary: summary, rows: rows, svg: parts.join(''), extra: extra };
     }
 
@@ -620,7 +633,7 @@
     function answer(msg) {
       if (!msg.type) return convert(msg.text, !!msg.lines);
       // @ts-ignore the recognition stands beside this function in the worker
-      var kernel = dataspatiumDrawingParts(dataspatiumDrawingShapes, dataspatiumLowWalls);
+      var kernel = dataspatiumDrawingParts(dataspatiumDrawingShapes, dataspatiumLowWalls, dataspatiumStairs);
       // A drawing read elsewhere (a PDF page, a scan; data/drawing-parts open) comes in lots.
       if (msg.type === 'hold') { if (msg.first) HELD = msg.drawing; for (var i = 0; i < msg.items.length; i++) HELD.items.push(msg.items[i]); return HELD.items.length; }
       if (msg.type === 'parts') { if (msg.text !== undefined) HELD = partsOf(msg.text); 

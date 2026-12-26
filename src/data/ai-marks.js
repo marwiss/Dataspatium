@@ -36,7 +36,7 @@
     const of = (id) => (id && held.get(id)) || null;
     /** What an AI has asked to do, while the person decides (ui/approve): drawn like the changes, but not made. @type {Map<string, any>} */ const asked = new Map();
     /**
-     * @param {string} id @param {{by: 'elements'|'rows', kinds?: Record<string, any>, removed?: any[], bytes?: Uint8Array, shapes?: Array<{kind: string, geometry: any}>}|null} p a model's
+     * @param {string} id @param {{by: 'elements'|'rows', kinds?: Record<string, any>, removed?: any[], bytes?: Uint8Array, shapes?: Array<{kind: string, geometry: any}>, cells?: any, columns?: string[], gone?: string[], samples?: any[]}|null} p a model's
      *   candidate file with its elements by kind, or the places on a map with theirs; null when it is decided
      */
     function propose(id, p) {

@@ -64,7 +64,7 @@
       /** The case chosen, with what it rests on in words. @param {any} ds @returns {Promise<{id: string, note: string}>} */
       async function partCase(ds) {
         await onDay(ds); const c = partCases.current(day); if (!c) return { id: '', note: '' }; const got = /** @type {any} */ (partCases.pick(((await values(ds)).partCase || {})[c.country], day)); const more = `energy.case.note.${c.country}.${got.id}`;
-        return { id: got.id, note: [t('energy.case.source' + (got.means ? '.means' : Object.keys(got.alter).length ? '' : '.none'), { what: t('energy.case.' + got.id), source: got.source }), i18n.has(more) ? t(more) : ''].filter(Boolean).join(' ') };
+        return { id: got.id, note: [t('energy.case.source' + (got.means ? '.means' : Object.keys(got.alter).length ? '' : '.none'), { what: D.inline(t('energy.case.' + got.id), (s) => s.charAt(0).toLowerCase() + s.slice(1)), source: got.source }), i18n.has(more) ? t(more) : ''].filter(Boolean).join(' ') };
       }
 
       /** The thermal bridges' field, for Um. @param {any} ds @returns {Promise<any[]>} */

@@ -1315,6 +1315,7 @@
         }
         /** The log opened on what an AI has done. */
         showAiLog() {
+          this.closeSheets();
           if (this.el.getAttribute('data-drawer') !== 'open') this.toggle('drawer');
           return this.logTab('ai').catch((err) => this.partFailed(err));
         }
@@ -1404,7 +1405,7 @@
           // '__workspace' is the workspace entry's id in the Hantera dataset list (WORKSPACE in ui/modes/hantera).
           cmds.push({ id: 'workspace', label: t('datasets.storage.title'), hint: t('datasets.backup'), group: t('palette.group.actions'), icon: 'hard-drive', run: () => { this.activate('hantera'); this.store.set({ selectedId: '__workspace' }); } });
           cmds.push({ id: 'theme', label: t('shell.theme'), group: t('palette.group.actions'), icon: THEME_ICON[theme.get()], run: () => this.toggleTheme() });
-          for (const size of theme.TEXT_SIZES) cmds.push({ id: 'text:' + size, label: t('shell.textsize') + ': ' + t('shell.textsize.' + size).toLocaleLowerCase(i18n.locale()), group: t('palette.group.actions'), icon: 'text-size', keywords: [t('shell.textsize.words')], run: () => { theme.setTextSize(size); this.fitTopbar(); } });
+          for (const size of theme.TEXT_SIZES) cmds.push({ id: 'text:' + size, label: t('shell.textsize') + ': ' + D.inline(t('shell.textsize.' + size)), group: t('palette.group.actions'), icon: 'text-size', keywords: [t('shell.textsize.words')], run: () => { theme.setTextSize(size); this.fitTopbar(); } });
           // A deep link to the current mode and dataset (#/<mode>/<short name>), for notes, QR codes and e-mails.
           cmds.push({
             id: 'link', label: t('shell.link.copy'), hint: t('shell.link.hint'), group: t('palette.group.actions'), icon: 'link',

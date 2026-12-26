@@ -21,6 +21,9 @@
 
     /** Who an entry is from, in words. @param {any} by */
     function whoOf(by) {
+      if (by && by.way === 'code') return t('ailog.who.code', { language: by.name });
+      if (by && by.way === 'flow') return t('ailog.who.flow', { name: by.name });
+      if (by && by.way === 'panel') return [t('ailog.who.panel'), by.name].filter(Boolean).join(' · ');
       if (by && by.name) return by.name + (by.way === 'bridge' && by.version ? ' ' + by.version : '');
       return t(by && by.way === 'bridge' ? 'ailog.who.bridge' : by && by.way === 'assistant' ? 'ailog.who.assistant' : 'ailog.who.program');
     }
@@ -34,7 +37,7 @@
     function create(shell) {
       const store = shell.store; const ctx = { store, shell };
       const text = h('span', { class: 'dm-tb-ai-text' });
-      const main = h('button', { type: 'button', class: 'dm-tb-btn dm-tb-ai-main', title: t('ailog.open.tip'), 'data-ai-open': '', onclick: () => shell.showAiLog() }, icons.icon('sparkles', 16), text);
+      const main = h('button', { type: 'button', class: 'dm-tb-btn dm-tb-ai-main', 'data-tip': t('ailog.open.tip'), 'aria-label': t('ailog.open.tip'), 'data-ai-open': '', onclick: () => shell.showAiLog() }, icons.icon('sparkles', 16), text);
       const stop = basic.button({ label: t('ailog.stop'), title: t('ailog.stop.tip'), icon: 'octagon-x', size: 'sm', class: 'dm-tb-ai-stop', 'data-ai-stop': '', onClick: () => stopNow() });
       const drop = basic.button({ label: t('ailog.marks.clear'), title: t('ailog.marks.clear.tip'), icon: 'x', 'icon-only': true, size: 'sm', variant: 'ghost', 'data-ai-marks-clear': '', onClick: () => marks.clear() });
       const back = basic.button({ label: t('common.undo'), title: t('ailog.undo.tip'), icon: 'undo-2', 'icon-only': true, size: 'sm', variant: 'ghost', 'data-ai-undo-last': '', onClick: () => undoLast() });
@@ -48,7 +51,7 @@
       async function undoLast() {
         const e = last; if (!e) return;
         try { if (await log.undo(e)) overlays.toast.show(t('ailog.undone', { what: e.title }), { kind: 'ok' }); else overlays.toast.show(t('ailog.undo.late'), { kind: 'info', timeout: 9000 }); } catch (err) { overlays.failed(shell, err); }
-        last = (await log.list(100)).entries.find((x) => x.undo && !x.undone) || null; draw();
+        last = (await log.list(100)).entries.find((x) => x.undo && !x.undone && !x.own) || null; draw();
       }
       const top = () => { const all = log.running(); return all.find((e) => e.asking) || all[all.length - 1] || null; };
       function draw() {
@@ -61,7 +64,9 @@
         const mode = e && e.mode ? t('mode.' + e.mode) : '';
         const what = state === 'marks' || (state === 'between' && some) ? t('ailog.changed', { what: changedWords(n) }) : e ? [mode, state === 'asking' ? t('ailog.asking', { what: e.title }) : e.title].filter(Boolean).join(' · ') : '';
         const count = Object.entries({ added: '+', changed: '~', removed: '\u2212' }).filter(([k]) => n[k]).map(([k, sign]) => h('span', { 'data-change': k, text: sign + i18n.formatNumber(n[k]) }));
-        replace(text, some && (state === 'marks' || state === 'between') ? h('span', { class: 'dm-tb-ai-counts' }, count) : state === 'idle' ? null : h('span', { class: 'dm-tb-ai-words', text: what })); main.setAttribute('data-tip', e && state !== 'marks' ? `${whoOf(e.by)}: ${what}${kept ? '. ' + t('ailog.kept') : ''}` : what + '. ' + t('ailog.open.tip')); main.setAttribute('aria-label', what);
+        replace(text, some && (state === 'marks' || state === 'between') ? h('span', { class: 'dm-tb-ai-counts' }, count) : state === 'idle' ? null : h('span', { class: 'dm-tb-ai-words', text: what })); const tip = e && state !== 'marks' ? `${whoOf(e.by)}: ${what}${kept ? '. ' + t('ailog.kept') : ''}` : (what ? what + '. ' : '') + t('ailog.open.tip');
+        // Without words, or with numbers alone (+3 ~2), its name is what the tip says; else the words that are seen.
+        main.setAttribute('data-tip', tip); main.setAttribute('aria-label', what && text.querySelector('.dm-tb-ai-words') ? what : tip);
         for (const b of shell.modeNav.children) b.toggleAttribute('data-ai-here', !!now && b.getAttribute('data-mode') === now.mode);
         const wide = el.offsetWidth; if (was !== el.hidden || Math.abs(wide - width) > 1) { shell.fitTopbar(); width = el.offsetWidth; }
       }
@@ -74,7 +79,8 @@
         if (b) speak(t('ailog.spoken.done', { n: i18n.formatNumber(b.n), w: i18n.formatNumber(b.wrote) }));
       }
       const unlog = log.subscribe((type, e) => {
-        if (gone()) return;
+        // The person's own code and flows are only written down.
+        if (gone() || (e && e.own)) return;
         if (type === 'begin') {
           clearTimeout(endTimer);
           if (!burst) burst = { n: 0, wrote: 0, last: e };
@@ -145,7 +151,8 @@
         if (asked && own && e.focus && (mode === 'rita' || mode === 'bearbeta')) {
           await openIn.open(ctx, own.id, e.changed && e.changed.unit === 'objects' ? { openElement: { datasetId: own.id, id: e.focus[0], ids: e.focus } } : openIn.isLayer(own) || own.kind === 'plan' ? {} : { openRow: { datasetId: own.id, rowid: e.focus[0] } }, mode === 'rita' ? 'draw' : 'look'); return;
         }
-        if (ds && store.get().selectedId !== ds.id) store.set({ selectedId: ds.id });
+        // A panel laid over the workspace would hide what is shown.
+        shell.closeSheets(); if (ds && store.get().selectedId !== ds.id) store.set({ selectedId: ds.id });
         if (store.get().mode !== mode) await shell.activate(mode);
       }
       draw();

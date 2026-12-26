@@ -168,7 +168,7 @@
       function loadGerman() {
           if (!germanAsked) {
             germanAsked = true; germanComing = D.ensure(['xplan'], () => D.require('ui/bearbeta/xplan-form')).then((form) => {
-              german = form.create(ctx, { draw: !!options.draw, tool: () => { onTool(); if (barEl) barEl.sync(); }, dataset: () => ds, handle: () => (s.view === 'map' ? handle : null), marker: () => String(datasets.contentMarker(ds.id) || '') + '|' + ((ds.plan || {}).andrad || 0), selected: () => (s.picked.length === 1 ? s.selected : null), inspector: () => renderInspector(), beforeTool: () => { if (measurer.mode) measurer.stop(); editor.escape(); if (scanner) scanner.escape(); },
+              german = form.create(ctx, { draw: !!options.draw, tool: () => { onTool(); if (barEl) barEl.sync(); }, dataset: () => ds, handle: () => (s.view === 'map' ? handle : null), marker: () => String(datasets.contentMarker(ds.id) || '') + '|' + ((ds.plan || {}).andrad || 0), selected: () => (s.picked.length === 1 ? s.selected : null), picked: () => s.picked, inspector: () => renderInspector(), beforeTool: () => { if (measurer.mode) measurer.stop(); editor.escape(); if (scanner) scanner.escape(); },
                 changed: () => again(), pick: async (/** @type {string} */ id) => { s.updatedAt = null; if (ds && slots) await render(ds, slots); // Its record is saved a moment later and draws the plan again.
                 for (let i = 0; i < 4 && redrawing(); i++) await drawn(); const row = s.rows.find((r) => String(r.objektid) === id); if (row) pick([row]); } }); renderInspector();
             }).catch((err) => { D.log('xplan', err); ui.toast.show(String((err && err.message) || err), { kind: 'error' }); });
@@ -1192,7 +1192,7 @@
           items.push(fold('selected', t('plan.selected'), parts, { attrs: { 'data-plan-selected': '' } }));
         } else if (s.boundary) items.push(fold('selected', t('plan.selected'), [boundaryDetails(s.boundary)], { attrs: { 'data-plan-selected': '' } }));
         const xparts = germanSections(); const xfold = (/** @type {any} */ x) => fold(x.id, x.heading, x.children, { held: !!(german && german.busy), closed: x.closed, attrs: x.attrs });
-        for (const x of xparts) if (x.id === 'xplan-object') items.push(xfold(x));
+        for (const x of xparts) if (x.id === 'xplan-object' || x.id === 'xplan-join') items.push(xfold(x));
         // In edit mode the areas chosen can be given one provision or linked to a ställningstagande (ui/bearbeta/plan-edit).
         const linking = editor.selection();
         if (linking) items.push(card('linking', linking, t('plan.edit.link')));
@@ -1201,7 +1201,7 @@
         if (about) items.push(card('object-sections', about, t('plan.sections.object')));
         // Om planen: the plan's facts, its status to change, and the archive package it came from.
         items.push(fold('about', t('plan.about'), aboutParts(info), { attrs: { 'data-plan-about': '' } }));
-        for (const x of xparts) if (x.id !== 'xplan-object') items.push(xfold(x));
+        for (const x of xparts) if (x.id !== 'xplan-object' && x.id !== 'xplan-join') items.push(xfold(x));
         // An older plan digitised step by step (P-1056): open for a plan that is being so, else folded.
         const digitising = digitiseBlock();
         // While its own tool chooses on the map it stays open: the choice is shown and approved in it (G628).

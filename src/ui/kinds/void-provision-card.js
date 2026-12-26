@@ -57,7 +57,7 @@
           const bcfXml = D.require('data/bcf-xml'); const known = (id) => (store.get().datasets || []).find((d) => d.id === id);
           const header = (issue) => Array.from(new Set(issue.sides.map((x) => x.datasetId))).flatMap((id) => bcfXml.headerOf(known(id)));
           const made = []; for (const p of s.result.provisions) if (p.guid) made.push(await voids.issueOf(p, { t }));
-          const saved = await (await D.ensure(['share'], () => D.require('ui/share/review'))).saveBcf(ctx, { project: ds.name, file: `${ds.name} ${t('voidprov.title').toLowerCase()}`, issues: made,
+          const saved = await (await D.ensure(['share'], () => D.require('ui/share/review'))).saveBcf(ctx, { project: ds.name, file: `${ds.name} ${D.inline(t('voidprov.title'))}`, issues: made,
             build: (author, issues) => voids.bcfFile(issues, { t, projectName: ds.name, author, header }) });
           if (saved) shell.log(t('voidprov.bcf.saved', { n: fmt(made.length), name: saved.name }), 'ok');
         } catch (err) { ui.toast.show(said(err), { kind: 'error' }); }

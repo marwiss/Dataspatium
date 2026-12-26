@@ -10,6 +10,7 @@
   D.define('ui/thing-words', ['ui/i18n'], (i18n) => {
     const { t } = i18n; const PLACES = ['ai.change.cls.', 'model.name.', 'meshifc.class.'];
     /** The keys of the class words by their lower case, for a class as a STEP file writes it (IFCWALL). @type {{of: string, map: Map<string, string>}|null} */ let words = null;
+    /** The first letter small. @param {string} word */ const first = (word) => word.charAt(0).toLowerCase() + word.slice(1);
     function keyOf(plain) {
       const key = PLACES.map((x) => x + plain).find((x) => i18n.has(x));
       if (key || plain !== plain.toUpperCase()) return key || '';
@@ -20,7 +21,7 @@
     /** A class in the person's language, and as it is written where the app has no word for it. @param {string} cls @returns {string} */
     function classWord(cls) {
       const plain = cls.replace(/(StandardCase|ElementedCase)$/i, ''); const key = keyOf(plain);
-      if (key) { const word = t(key); return word.charAt(0).toLowerCase() + word.slice(1); }
+      if (key) return D.inline(t(key), first);
       if (/^IfcRel(?!axation)/.test(plain)) return t('ai.change.cls.rel', { cls: plain });
       return /^Ifc\w+(Type|Style)$/.test(plain) ? t('ai.change.cls.type', { cls: classWord(plain.replace(/(Type|Style)$/, '')) }) : plain;
     }
@@ -39,7 +40,7 @@
     const KINDS = ['thing.kind.', 'model.typemaker.predefined.', 'model.edit.assembly.type.', 'model.structure.system.', 'model.edit.pipe.system.'];
     /** The kinds whose word says a property of the thing and not the thing: "Rör (böjlig)". */
     const SAYS = /^(RIGIDSEGMENT|FLEXIBLESEGMENT|DATA|POWER|CONNECTOR|TRANSITION|JUNCTION|ENTRY|EXIT|CROSS|BEND|REDUCER|TEE|OBSTRUCTION)$/;
-    const lower = (/** @type {string} */ word) => (/^\p{Lu}(?!\p{Lu}|-)/u.test(word) ? word.charAt(0).toLowerCase() + word.slice(1) : word);
+    const lower = (/** @type {string} */ word) => (/^\p{Lu}(?!\p{Lu}|-)/u.test(word) ? D.inline(word, first) : word);
     /** A predefined type in the person's language, '' where the app has no word for it. @param {string} value @param {string} [cls] its class, whose own words come first */
     function kindWord(value, cls) {
       const key = (cls ? [`model.structure.predefined.${cls}.`] : []).concat(KINDS).map((x) => x + value).find((x) => i18n.has(x));

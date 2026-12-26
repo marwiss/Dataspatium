@@ -19,8 +19,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check', 'data/commands-tables', 'data/commands-ground', 'data/commands-models'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, pictures, pictureCommands, flowCheck, tableCommands, groundCommands, modelCommands) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check', 'data/commands-tables', 'data/commands-ground', 'data/commands-models', 'data/approval-words'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, pictures, pictureCommands, flowCheck, tableCommands, groundCommands, modelCommands, approvalWords) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200; const MAX_PARTS = 500;
       const MAX_TEXT = 8000;
@@ -181,15 +181,42 @@
         return missing.length ? Object.assign({}, args, { params: JSON.stringify(Object.assign(params, Object.fromEntries(missing.map((p) => [p.name, p.default])))) }) : args;
       }
 
+      /** The commands with a status of an issue's. */
+      const STATUS_COMMANDS = new Set(['create_issue', 'change_issue', 'cde_create_topic']);
+      /** The operations that choose, order or name rows and columns, and write no value. */
+      const CHOOSES = /^(regex_filter|delete_rows?|keep_top|sort_rows|remove_\w+|drop_columns|reorder_columns|sample_rows|set_type)$/;
+      /**
+       * Whether an operation on a table writes an approval: a value in a table of issues, which an export or a server takes as the issue's
+       * status, or a table written in a model whose columns say it. What a formula puts together is not seen. @param {any} a apply_operation's arguments
+       */
+      async function tableApproves(a) {
+        const id = String(a.operation).replace(/^table\./, ''); let params; try { params = operationParams(a); } catch (_e) { return false; }
+        const texts = (/** @type {any} */ v) => (typeof v === 'string' ? (/^\s*[[{]/.test(v) ? (() => { try { return texts(JSON.parse(v)); } catch (_e) { return [v]; } })() : [v]) : v && typeof v === 'object' ? Object.values(v).flatMap(texts) : []);
+        if (id === 'ifc_apply_table') {
+          const from = await dataset(params.table).catch(() => null); if (!from) return false; const { engine } = await datasets.ensureOpen(from.id);
+          for (const c of await datasets.columns(from.id)) {
+            const q = datasets.quoteIdent(c.name); const got = await engine.exec(`select distinct ${q} from data where ${q} is not null limit 5000`);
+            const names = [c.name, c.sourceName, c.label].filter(Boolean).map((x) => String(x).split('.').pop());
+            if ((got[0] ? got[0].values : []).some((/** @type {any[]} */ r) => names.some((n) => approvalWords.field(n, r[0], { own: true })))) return true;
+          }
+          return false;
+        }
+        const at = await dataset(a.dataset).catch(() => null); if (!at || CHOOSES.test(id) || !(at.source && at.source.format === 'bcf')) return false;
+        return texts(params).some(approvalWords.approves);
+      }
       /**
        * Why an AI may not run a command with these arguments: a step of theirs approves or signs, or changes an approval that is there
-       * (ai/person-only). Null when it may; what is wrong with the arguments otherwise, the run says.
+       * (ai/person-only), or it writes a status with the words that say so (data/approval-words): in an issue here or on a server, in a
+       * table of issues, in what a table writes in a model, or in a sheet. Null when it may; what is wrong with the arguments otherwise, the run says.
        * @param {string} name @param {any} args @returns {Promise<string|null>}
        */
       async function personsPart(name, args) {
         const asked = resolve(name, args); const a = asked.args || {}; let steps = null;
+        if (STATUS_COMMANDS.has(asked.name) && approvalWords.approves(a.status)) return t('commands.issue.err.approve', { value: a.status });
+        if (/_(sheets?|title_block)$/.test(asked.name) && approvalWords.sets(a)) return t('commands.err.person');
         if (asked.name === 'change_model' || asked.name === 'check_model_changes') steps = a.steps;
         else if (asked.name === 'apply_operation' && String(a.operation).replace(/^table\./, '') === 'ifc_changeset') steps = a.params;
+        else if (asked.name === 'apply_operation' && await tableApproves(a)) return t('commands.err.person');
         if (asked.name === 'create_flow') {
           const all = /** @type {any[]} */ ([]); try { const list = JSON.parse(a.steps); if (!flows.check(list)) D.require('data/step-words').walk(list, (s) => { if (s.type === 'command') all.push(s.params); }); } catch (_e) { return null; }
           for (const p of all) { let inner = p.args || {}; if (typeof inner === 'string') { try { inner = JSON.parse(inner); } catch (_e) { continue; } } const no = await personsPart(p.command, inner); if (no) return no; }
@@ -216,18 +243,35 @@
        * @returns {Promise<{ok: boolean, result?: any, error?: string, refused?: boolean}>}
        */
       async function run(name, args, options = {}) {
-        // What an AI or a program runs is logged and shown while it happens (data/ai-log); the person's own hand and flows are not.
-        const by = options.by || (options.ai ? (aiLog.parent() || {}).by || { way: 'program' } : null);
-        return by ? logged(name, args, options, by) : runNow(name, args, options);
+        // What an AI or a program runs is logged and shown while it happens (data/ai-log), and the steps of a flow are logged under it;
+        // the person's own hand is not.
+        const parent = options.by ? null : options.ai ? aiLog.parent() : options.saved ? flowEntry : null;
+        const by = options.by || (parent ? parent.by : options.ai ? { way: 'program' } : null);
+        return by ? logged(name, args, options, by, parent) : runNow(name, args, options);
       }
+      /** The entry of the flow that runs: its own, or the command's that started it. @type {any} */ let flowEntry = null;
+      let flowEnds = /** @type {((r: any) => void)|null} */ (null);
+      flows.subscribe((type, x) => {
+        if (type === 'start' && x) {
+          flowEntry = aiLog.running(true).reverse().find((e) => /^run_(flow|plan)$/.test(e.command)) || null; if (flowEntry) return;
+          const made = /** @type {any[]} */ ([]); const touched = new Map();
+          const entry = flowEntry = aiLog.begin({ name: 'run_flow', title: t('ailog.flow', { name: x.name }), args: {}, by: { way: 'flow', name: x.name }, writes: true, mode: 'hantera' });
+          const unfollow = datasets.subscribe((kind, d) => { if (!d || !d.id) return; if (kind === 'created' && !d.trashed) made.push({ id: d.id, name: d.name }); else if (kind === 'dirty') touched.set(d.id, ''); });
+          flowEnds = async (r) => {
+            unfollow(); for (const d of made) touched.delete(d.id); for (const id of touched.keys()) { const d = await datasets.get(id).catch(() => null); if (d) touched.set(id, d.name); else touched.delete(id); }
+            const wrong = (r.steps || []).find((/** @type {any} */ s) => !s.ok);
+            aiLog.end(entry, /** @type {any} */ ({ state: r.aborted ? 'stopped' : r.ok ? 'done' : 'error', error: r.ok ? '' : String((wrong && wrong.message) || ''), made, touched: Array.from(touched, ([id, name]) => ({ id, name })), writes: made.length + touched.size > 0 }));
+          };
+        } else if (type === 'end') { const ends = flowEnds; flowEntry = flowEnds = null; if (ends) ends(x || {}); }
+      });
       /** A look at what the last command changed, which the next one that changes something waits for. */
       let looking = /** @type {Promise<any>} */ (Promise.resolve());
-      /** A command run for an AI or a program: its entry in the log, Stop, and what it changed. @param {string} name @param {any} args @param {any} options @param {any} by */
-      async function logged(name, args, options, by) {
+      /** A command run for an AI or a program: its entry in the log, Stop, and what it changed. @param {string} name @param {any} args @param {any} options @param {any} by @param {any} parent */
+      async function logged(name, args, options, by, parent) {
         const asked = resolve(name, args); const cmd = registry.get(asked.name); const a = asked.args && typeof asked.args === 'object' ? asked.args : {};
         const writes = !!(cmd && cmd.writes); const ref = a.dataset || a.to || (cmd && cmd.group === 'model' ? a.a : null);
         const ds = ref ? await dataset(String(ref)).catch(() => null) : null;
-        const entry = aiLog.begin({ name: asked.name, operation: asked.address || a.operation || a.check || a.analysis || a.tool || '', title: D.require('data/step-words').title(asked.name, ds && a.dataset ? Object.assign({}, a, { dataset: ds.name }) : a), args: a, by, writes, mode: aiLog.modeOf(asked.name, a, ds), dataset: ds, parent: aiLog.parent() });
+        const entry = aiLog.begin({ name: asked.name, operation: asked.address || a.operation || a.check || a.analysis || a.tool || '', title: D.require('data/step-words').title(asked.name, ds && a.dataset ? Object.assign({}, a, { dataset: ds.name }) : a), args: a, by, writes, mode: aiLog.modeOf(asked.name, a, ds), dataset: ds, parent });
         const stopped = /** @type {AbortSignal} */ (aiLog.signalOf(entry)); const own = new AbortController(); const abort = () => own.abort();
         for (const s of [stopped, options.signal]) { if (s && s.aborted) abort(); else if (s) s.addEventListener('abort', abort, { once: true }); }
         let was = /** @type {any} */ (null); const touched = new Map(); const made = /** @type {any[]} */ ([]); const nested = /^(run_flow|run_plan|run_script|run_r|run_python)$/.test(asked.name);
@@ -242,7 +286,8 @@
           if (yes) await look();
           return yes;
         } : undefined;
-        if (options.trusted) await look();
+        // A step of the person's own flow is not compared, which would take time from it: what it reached stands with the flow.
+        if (options.trusted && by.way !== 'flow') await look();
         /** @type {any} */ let out;
         try { out = await runNow(name, args, Object.assign({}, options, { signal: own.signal, entry }, approve ? { approve } : {})); } finally {
           unfollow(); for (const s of [stopped, options.signal]) if (s) s.removeEventListener('abort', abort);
@@ -252,12 +297,13 @@
         for (const id of touched.keys()) { const d = await datasets.get(id).catch(() => null); if (d && !own_.some((x) => x.id === id)) touched.set(id, d.name); else touched.delete(id); }
         const missed = out.ok && out.result && out.result.done === false;
         aiLog.end(entry, { state: out.ok ? (missed ? 'error' : 'done') : own.signal.aborted ? 'stopped' : out.refused || out.person ? 'refused' : 'error', error: out.ok ? (missed ? notDone(out.result) : '') : String(out.error || ''), made: own_, touched: Array.from(touched, ([id, n]) => ({ id, name: n })) });
-        if (was && out.ok) {
+        // One that was stopped or went wrong may have done something first.
+        if (was) {
           looking = aiChanges.after(was).then((found) => {
             if (!found.changed && !found.undo) return;
             // What Visa points out: the first of what is new or changed.
             aiLog.change(entry, { changed: found.changed, undo: found.undo, focus: found.marks ? Object.keys(found.marks.kinds).slice(0, 200).map(Number) : null });
-            if (found.marks) aiMarks.add(was.id, found.marks);
+            if (found.marks && !entry.own) aiMarks.add(was.id, found.marks);
           }).catch((err) => D.log('commands', 'what was changed could not be told', err)).then(letProposal);
         } else letProposal();
         return out;
@@ -689,6 +735,11 @@
        * @param {string} name @param {any} a @returns {Promise<{id: string, marks: any}|null>}
        */
       async function proposalOf(name, a) {
+        if (name === 'apply_operation') {
+          const d = await dataset(a.dataset); let params = null; try { params = JSON.parse(a.params || '{}'); } catch (_e) { return null; }
+          const op = operation(a.operation); for (const p of op.params || []) if (params[p.name] === undefined && p.default !== undefined && !p.later) params[p.name] = p.default;
+          const found = await aiChanges.tried(d.id, op.id, params); return found && { id: d.id, marks: found };
+        }
         const group = /^change_(model|plan|layer)$/.exec(name); if (!group) return null;
         if (group[1] !== 'model') { const got = await places.placed(/** @type {any} */ (group[1]), a.dataset, a.steps); return got && { id: got.id, marks: { by: 'rows', shapes: got.shapes } }; }
         const python = D.groups.loaded('engines') ? D.require('data/python-bridge').bridge : null;

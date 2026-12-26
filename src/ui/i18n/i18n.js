@@ -287,8 +287,23 @@
       return lang === 'sv' ? DOCS_BASE + '#readme' : DOCS_BASE + '/blob/main/docs/' + lang + '/README.md';
     }
 
+    /** German words that are no nouns, first in a text of the app's: they are written small inside a sentence. */
+    const SMALL_DE = /^(?:nach|ohne|keine?r?|im|am|in|an|auf|aus|mit|von|über|unter|dem|der|die|das|demselben|wie|außen|nicht|ja|nein|neu|matt|starr|gerade|normal|größer|unsicher|konservativ|typisch|bestanden|unbekannt|vorhanden|abzubrechen|temporär|flexibel|getrennt|abgerundet|waagerecht|tragend|barrierefrei|brennbar|drahtlos|beurteilt|oberirdisch|unterirdisch)(?![\p{L}-])/iu;
+    /** An adjective before its noun ("Fossile Brennstoffe"). */
+    const ADJECTIVE_DE = /^\p{Lu}\p{Ll}+(?:e|er|es|en|em) \p{Lu}\p{Ll}/u;
+    /**
+     * A text of the app's set inside a sentence or in parentheses: small letters, but in German a noun keeps its capital ("V1 (Wand)").
+     * @param {string} text @param {(text: string) => string} [lower] how the other languages write it, all in small letters unless given
+     * @returns {string}
+     */
+    function inline(text, lower = (s) => s.toLocaleLowerCase(locale())) {
+      if (current !== 'de' || !languages.de) return lower(text);
+      return SMALL_DE.test(text) || ADJECTIVE_DE.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
+    }
+
     apply();
     D.t = t;
+    D.inline = inline;
     /**
      * True when a text is one of the app's own, with whatever values it was filled with: some text of the active language, or of its
      * fallbacks, has the same words around its values. A text with next to no words of its own around its values tells nothing.

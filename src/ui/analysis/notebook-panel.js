@@ -194,7 +194,7 @@
       }
       function shareJson() {
         syncSources();
-        const name = files.safeName(nb.name || t('nb.default.name').toLowerCase(), 'nb.json');
+        const name = files.safeName(nb.name || D.inline(t('nb.default.name')), 'nb.json');
         files.download(new Blob([notebooks.exportJson(nb)], { type: 'application/json' }), name);
         overlays.toast.show(t('nb.export.done', { name }), { kind: 'ok' });
       }

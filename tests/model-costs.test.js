@@ -144,6 +144,8 @@
       assert.equal(q('[data-costs5d-total]').getAttribute('data-costs5d-total'), '3550');
       const bare = Array.from(root.querySelectorAll('[data-costs5d] dm-button')).filter((b) => !(b.getAttribute('title') || b.querySelector('button[data-tip]')));
       assert.deepEqual(bare.map((b) => b.outerHTML.slice(0, 120)), [], 'every button has its tip');
+      const tops = Array.from(root.querySelectorAll('[data-costs5d] .dm-model-strip-end > *')).map((b) => { const r = b.getBoundingClientRect(); return Math.round(r.top + r.height / 2); });
+      assert.ok(tops.length > 7 && Math.max(...tops) - Math.min(...tops) < 6, 'the buttons in one row (P-2884): ' + tops);
       // Över tiden opens under the head and closes again.
       q('[data-cashflow-open]').click(); await waitFor(() => q('[data-cost-curve]'), 20000, 'the costs over time');
       q('[data-cashflow-open]').click(); await waitFor(() => !q('[data-cost-curve]'), 5000, 'closed');

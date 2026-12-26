@@ -19,14 +19,6 @@
       ]
     },
     {
-      "task": "P-2878",
-      "reason": "text read in pictures and scanned pages",
-      "most": 1,
-      "functions": [
-        "module:ocr"
-      ]
-    },
-    {
       "task": "P-2762",
       "reason": "found by P-2867 and without a task of its own: a model's ready dashboard, a height profile along lines, two inspections compared, and the files a search result points at",
       "most": 4,
@@ -59,6 +51,7 @@
       "functions": [
         "ai-work:stop",
         "ai-work:marks-clear",
+        "ai-work:log-unmark",
         "ai-work:follow",
         "ai-work:show",
         "ai-work:undo",

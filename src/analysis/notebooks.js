@@ -200,10 +200,10 @@
       async function exportNotebook(nb, format, options = {}) {
         const fmt = EXPORT_FORMATS.find((f) => f.id === format);
         if (!fmt) throw new Error(D.t('err.unknown.format', { format }));
-        if (format === 'ipynb') return { blob: new Blob([D.require('analysis/ipynb').write(nb, options)], { type: fmt.mime }), filename: files.safeName(options.filename || nb.name || D.t('nb.default.name').toLowerCase(), fmt.ext), format };
+        if (format === 'ipynb') return { blob: new Blob([D.require('analysis/ipynb').write(nb, options)], { type: fmt.mime }), filename: files.safeName(options.filename || nb.name || D.inline(D.t('nb.default.name')), fmt.ext), format };
         const ast = toAst(nb, options);
         const title = nb.name || markdown.title(ast) || D.t('nb.default.name');
-        const base = options.filename || nb.name || D.t('nb.default.name').toLowerCase();
+        const base = options.filename || nb.name || D.inline(D.t('nb.default.name'));
         let blob;
         if (format === 'html') blob = new Blob([builders.toHtml(ast, { title })], { type: fmt.mime });
         else if (format === 'docx') blob = await office.toDocx(ast, { title, description: D.t('nb.created.by') });

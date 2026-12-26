@@ -12,7 +12,7 @@
 
   test('xplan-new: a new plan of either kind in every version has what the app\'s checks ask for, but its edge until it is drawn (P-2798)', async (assert) => {
     await D.ensure(['plan', 'import', 'xplan']); const maker = D.require('data/xplan-new'); const checks = D.require('data/xplan-check'); const names = D.require('data/xplan-names'); const edit = D.require('data/xplan-edit'); let n = 0;
-    for (const version of names.VERSIONS) for (const kind of maker.KINDS) {
+    for (const version of maker.VERSIONS) for (const kind of maker.KINDS) {
       const base = { name: 'Am <Probe> & Weg', kind, version, number: '7', municipality: 'Musterstadt', municipality_code: '06999001', crs: 'EPSG:25832' }; const bare = maker.text(maker.settings(base)); const first = await checks.check(bare);
       assert.deepEqual(first.findings.map((/** @type {any} */ f) => f.what), ['noshape'], `${kind} ${version}: only its edge is missing`); assert.equal(first.unknown.props + first.unknown.objects, 0); assert.ok(bare.includes('Am &lt;Probe&gt; &amp; Weg'));
       const whole = maker.text(maker.settings(Object.assign({ boundary_wkt: box(0, 0, 200, 100) }, base))); const got = await checks.check(whole); assert.deepEqual(got.findings, [], `${kind} ${version}: with its edge`); assert.deepEqual([got.version, got.known], [version, true]);
