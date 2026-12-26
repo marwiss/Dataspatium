@@ -12,6 +12,7 @@
     /** Metres between two storeys when nothing says another height, and the most pages offered at once. */
     const HEIGHT = 3; const MOST = 60;
     const OTHER = /situationsplan|site ?plan|sektion|section|(?<!ab)schnitt|snitt|leikkaus|snið|fasad|facade|façade|elevation|ansicht|julkisivu|útlit|oppriss|opriss|detalj|detail|förteckning|schedule|takplan|roof ?plan|lageplan|fassade|dachaufsicht|dachdraufsicht|raumliste/i;
+    const ROOF = /takplan|roof ?plan|dachaufsicht|tagplan/i;
     /** What a page calls a storey, with its rank from the lowest up; `n` takes the number said, `b` counts it down from the ground. German abbreviations are read in capitals only, and not where UG and KG are a company's. */
     const NAMES = [
       [/(?<![\p{L}\d:.,])\d{1,2}\.?\s*(?:UG|Untergescho(?:ss|ß)|UNTERGESCHOSS)(?!\p{L}|\s*\(haft)/u, 'b'],
@@ -44,9 +45,10 @@
       const list = (texts || []).filter((x) => x && x.text && x.text.length <= 200).slice().sort((a, b) => b.h - a.h);
       let name = ''; let rank = /** @type {number|null} */ (null); let height = 0; let other = 0;
       for (const x of list) {
-        if (!other && OTHER.test(x.text)) other = x.h;
-        if (name) continue;
         const own = known.filter((k) => says(x.text, k)).sort((a, b) => b.length - a.length)[0];
+        // A roof plan is a storey's when the model has the roof as one.
+        if (!other && OTHER.test(x.text) && !(own && ROOF.test(x.text))) other = x.h;
+        if (name) continue;
         const hit = NAMES.map(([re, r]) => { const m = /** @type {RegExp} */ (re).exec(x.text); const said = () => Number(/** @type {any} */ (/[-–−]?\d+/.exec(/** @type {any} */ (m)[0]))[0].replace(/[–−]/, '-')); return m ? { text: m[0], rank: r === 'n' ? said() : r === 'b' ? -1 - said() : Number(r) } : null; }).find(Boolean);
         if (!own && !hit) continue;
         name = own || nice(/** @type {any} */ (hit).text); rank = hit ? hit.rank : null; height = x.h;
@@ -61,12 +63,13 @@
      * one of those the new ones begin above the highest, basements under the lowest), and off for a page of something else than a plan.
      * @param {Array<{name: string, rank: number|null, other: boolean, scale: number|null}>} pages in the file's order @param {Array<{name: string, elevation: number|null}>} storeys the model's
      * @param {(n: number) => string} nameOf the name of a storey nothing names
-     * @returns {Array<{page: number, on: boolean, name: string, elevation: number, scale: number|null}>}
+     * @returns {Array<{page: number, on: boolean, name: string, elevation: number, scale: number|null, at?: {page: number, part?: number}, half?: boolean, box?: number[]}>} page: the row's number; at, half and box as
+     *   the page came with them: the document's page and which of its drawings, whether it is a part of a storey divided on several, and where on the page it lies
      */
     function propose(pages, storeys, nameOf) {
       const known = new Map((storeys || []).filter((x) => x.name).map((x) => [plain(x.name), x])); const taken = new Set();
       const rows = pages.map((p, i) => {
-        const twin = p.name && taken.has(plain(p.name)); if (p.name && !p.other) taken.add(plain(p.name));
+        const twin = p.name && !p.half && taken.has(plain(p.name)); if (p.name && !p.other) taken.add(plain(p.name));
         return { page: i + 1, on: !p.other && !twin, name: p.name, elevation: NaN, scale: p.scale, rank: p.rank };
       });
       const levels = (storeys || []).filter((x) => x.name && x.elevation !== null && Number.isFinite(Number(x.elevation))).map((x) => ({ name: x.name, z: Number(x.elevation) })).sort((a, b) => a.z - b.z);
@@ -82,20 +85,22 @@
       if (anchor < 0 && order.length) { anchor = Math.max(0, order.findIndex((r) => r.rank === null || r.rank >= 0)); order[anchor].elevation = !levels.length ? 0 : metre((order[anchor].rank ?? 0) >= 0 ? levels[levels.length - 1].z + HEIGHT : levels[0].z - HEIGHT); }
       /** The level a storey's height from another, past the model's storeys that stand there. @param {number} from @param {number} step */
       const next = (from, step) => { let z = metre(from + step); for (let hit; (hit = levels.find((x) => Math.abs(x.z - z) < 0.5)); ) z = metre(hit.z + step); return z; };
-      for (let i = anchor + 1; i < order.length; i++) if (!Number.isFinite(order[i].elevation)) order[i].elevation = next(order[i - 1].elevation, HEIGHT);
-      for (let i = anchor - 1; i >= 0; i--) order[i].elevation = next(order[i + 1].elevation, -HEIGHT);
-      return rows.map((r) => ({ page: r.page, on: r.on, name: r.name, elevation: Number.isFinite(r.elevation) ? r.elevation : 0, scale: r.scale }));
+      /** The other half of a storey divided on several pages has its level already. */
+      const twin = (r) => { const x = order.find((y) => y !== r && plain(y.name) === plain(r.name) && Number.isFinite(y.elevation)); return x ? x.elevation : NaN; };
+      for (let i = anchor + 1; i < order.length; i++) if (!Number.isFinite(order[i].elevation)) { const own = twin(order[i]); order[i].elevation = Number.isFinite(own) ? own : next(order[i - 1].elevation, HEIGHT); }
+      for (let i = anchor - 1; i >= 0; i--) { const own = twin(order[i]); order[i].elevation = Number.isFinite(own) ? own : next(order[i + 1].elevation, -HEIGHT); }
+      return rows.map((r, i) => Object.assign({ page: r.page, on: r.on, name: r.name, elevation: Number.isFinite(r.elevation) ? r.elevation : 0, scale: r.scale }, pages[i].at ? { at: pages[i].at } : {}, pages[i].half ? { half: true } : {}, pages[i].box ? { box: pages[i].box } : {}));
     }
     /** What is wrong with the rows chosen, as a key of the texts and what it is about; null when nothing is. @param {any[]} rows @param {number} scale */
     function wrong(rows, scale) {
-      const on = rows.filter((r) => r.on); const seen = new Set();
+      const on = rows.filter((r) => r.on); const seen = new Map();
       if (!on.length) return { key: 'none', page: 0 };
       if (!(scale > 0)) return { key: 'scale', page: 0 };
       for (const r of on) {
         if (!plain(r.name)) return { key: 'name', page: r.page };
-        if (seen.has(plain(r.name))) return { key: 'twin', page: r.page, name: r.name.trim() };
+        if (seen.has(plain(r.name)) && !(r.half && seen.get(plain(r.name)))) return { key: 'twin', page: r.page, name: r.name.trim() };
         if (!Number.isFinite(r.elevation)) return { key: 'level', page: r.page };
-        seen.add(plain(r.name));
+        seen.set(plain(r.name), !!r.half);
       }
       return null;
     }
@@ -105,13 +110,13 @@
     const AGREE = 0.1; const SHARED = 3;
     /**
      * The grid lines a page's drawing names: a ring with a letter or a number in it, and a line that goes straight out from it. A name
-     * that stands on two different lines is no name. @param {{items: any[]}} drawing data/pdf-lines `read`
+     * that stands on two different lines is no name. @param {{items: any[]}} drawing data/pdf-lines `read` @param {number} [paper] the drawing's units per point of paper, for one in natural size
      * @returns {Array<{tag: string, u: number[], c: number[]}>} the line's direction and a point on it, in points
      */
-    function gridOf(drawing) {
+    function gridOf(drawing, paper = 1) {
       const texts = []; const segs = []; const rings = [];
       for (const x of (drawing && drawing.items) || []) {
-        if (x.kind === 'text') { const tag = String(x.text || '').trim(); if (TAG.test(tag)) texts.push({ tag: tag.toUpperCase(), c: x.c }); } else if (x.kind === 'circle') { if (x.r >= RING[0] && x.r <= RING[1]) rings.push(x); } else if (x.kind === 'path') for (let i = 0; i + 1 < x.pts.length; i++) segs.push([x.pts[i], x.pts[i + 1]]);
+        if (x.kind === 'text') { const tag = String(x.text || '').trim(); if (TAG.test(tag)) texts.push({ tag: tag.toUpperCase(), c: x.c }); } else if (x.kind === 'circle') { if (x.r >= RING[0] * paper && x.r <= RING[1] * paper) rings.push(x); } else if (x.kind === 'path') for (let i = 0; i + 1 < x.pts.length; i++) segs.push([x.pts[i], x.pts[i + 1]]);
       }
       const found = new Map();
       for (const x of texts) {
@@ -125,7 +130,7 @@
           if (!found.has(x.tag)) found.set(x.tag, []); found.get(x.tag).push({ tag: x.tag, u: way, c: a.slice(), l });
         }
       }
-      const one = (list) => list.every((x) => Math.abs(x.u[0] * list[0].u[1] - x.u[1] * list[0].u[0]) < 0.01 && Math.abs((x.c[0] - list[0].c[0]) * x.u[1] - (x.c[1] - list[0].c[1]) * x.u[0]) < 3);
+      const one = (list) => list.every((x) => Math.abs(x.u[0] * list[0].u[1] - x.u[1] * list[0].u[0]) < 0.01 && Math.abs((x.c[0] - list[0].c[0]) * x.u[1] - (x.c[1] - list[0].c[1]) * x.u[0]) < 3 * paper);
       // The longest piece tells the direction best.
       return Array.from(found.values()).filter(one).map((list) => list.sort((a, b) => b.l - a.l)[0]).map(({ tag, u, c }) => ({ tag, u, c }));
     }
@@ -220,8 +225,8 @@
     function planOf(rows, o) {
       const known = new Map(o.storeys.map((x) => [plain(x.name), x.key])); const on = rows.filter((r) => r.on);
       /** Where a page's corner lies: with the first one's, or so that the two middles meet. */
-      const cornerOf = (r) => (o.place === 'middle' && o.size && r.size ? o.origin.map((v, q) => metre(v + underlays.UNITS.pt * (o.scale * /** @type {number[]} */ (o.size)[q] - scaleOf(r, o) * r.size[q]) / 2)) : o.origin.slice());
-      const lined = o.grid ? byGrid(rows, o, cornerOf) : new Map(); const lead = o.axes ? on.find((r) => lined.has(r.page)) : null;
+      const at = (r, p) => (r.box ? p.map((v, q) => metre(v - underlays.UNITS.pt * scaleOf(r, o) * r.box[q])) : p); const cornerOf = (r) => at(r, o.place === 'middle' && o.size && r.size ? o.origin.map((v, q) => metre(v + underlays.UNITS.pt * (o.scale * /** @type {number[]} */ (o.size)[q] - scaleOf(r, o) * r.size[q]) / 2)) : o.origin.slice());
+      const once = new Set(); const lined = o.grid ? byGrid(rows, o, cornerOf) : new Map(); const lead = o.axes ? on.find((r) => lined.has(r.page)) : null;
       /** A page without such lines beside those laid by the model: by its sheet with the first of them, and turned as that one. */
       const beside = (r) => {
         const at = lined.get(lead.page); if (o.place !== 'middle' || !r.size || !lead.size) return at;
@@ -231,10 +236,10 @@
         const at = lined.get(r.page) || (lead ? beside(r) : { origin: cornerOf(r), rotation: 0 }); const way = lead && o.planeOf ? o.planeOf(r.name) : null; if (!way) return at;
         const p = turned(at.origin, way.angle); return { origin: [metre(p[0] + way.at[0]), metre(p[1] + way.at[1])], rotation: degrees(at.rotation * Math.PI / 180 + way.angle) };
       };
-      const fresh = on.filter((r) => !known.has(plain(r.name))).sort((a, b) => a.elevation - b.elevation);
+      const fresh = on.filter((r) => !known.has(plain(r.name)) && !once.has(plain(r.name)) && once.add(plain(r.name))).sort((a, b) => a.elevation - b.elevation);
       return {
         step: fresh.length ? { tool: 'create_storeys_and_grid', args: Object.assign({ storeys: fresh.map((r) => ({ name: r.name.trim(), elevation: metre(r.elevation), description: null, long_name: null })), grid: null }, o.building ? { building: o.building } : {}) } : null,
-        items: on.map((r) => { const at = placeOf(r); return underlays.normalize({ dataset: o.dataset, kind: 'pdf', file: o.file, page: r.page, storey: known.get(plain(r.name)) || o.keyOf(r.name.trim()), origin: at.origin.slice(), scale: scaleOf(r, o), rotation: at.rotation, units: 'pt', opacity: 0.6, visible: true, made: fresh.includes(r) }); }),
+        items: on.map((r) => { const at = placeOf(r); return underlays.normalize({ dataset: o.dataset, kind: 'pdf', file: o.file, page: r.at ? r.at.page : r.page, ...(r.at && r.at.part ? { drawing: r.at.part - 1 } : {}), storey: known.get(plain(r.name)) || o.keyOf(r.name.trim()), origin: at.origin.slice(), scale: scaleOf(r, o), rotation: at.rotation, units: 'pt', opacity: 0.6, visible: true, made: once.has(plain(r.name)) }); }),
       };
     }
     /**

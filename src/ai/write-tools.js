@@ -3917,6 +3917,8 @@
     const unsaid = (name, said) => { const n = String(name || ''); return n === said ? '' : n.startsWith(said + ' ') ? n.slice(said.length + 1) : n; };
     /** A step that names what it makes by the word it begins with says it once: "Byglar Byglar runt" (G594). @param {string} s */
     const once = (s) => s.replace(/^((?:new-\d+)? *)(\p{L}{3,}) \2(?=[ ,:]|$)/u, '$1$2');
+    /** What a document is called: its name with its number after, a sum of its bytes being no number to read. @param {any} op */
+    function documentName(op) { const sum = /^sha256:/.test(op.identification || ''); return op.name ? op.name + (op.identification && !sum && op.identification !== op.name ? ` (${op.identification})` : '') : sum ? op.location || op.identification : op.identification || op.location; }
     /**
      * A step in the person's language. typeOf, when given, names a type (or a road or bridge) of the model that a step refers to by its GlobalId, and gives
      * its thickness where the step takes it from the type (the tools' Typ, B-168). @param {any} op @param {(guid: string) => any} [typeOf]
@@ -4080,7 +4082,7 @@
         case 'set_responsible_party': return t('ai.change.set_responsible_party', { organization: op.organization, role: op.role ? ` (${partyRole(op)})` : '' })
           + (op.designation ? t('ai.change.party.designation', { designation: op.designation }) : '') + (op.contact_role ? t('ai.change.party.contact', { contact: op.contact_role }) : '')
           + (op.contact_person ? t('ai.change.party.person') : op.contact_person === '' ? t('ai.change.party.noperson') : '');
-        case 'set_document': return t(op.remove ? 'ai.change.set_document.remove' : 'ai.change.set_document', { ids: idsText(op.ids), doc: /^sha256:/.test(op.identification || '') ? op.name || op.location || op.identification : op.identification || op.name || op.location })
+        case 'set_document': return t(op.remove ? 'ai.change.set_document.remove' : 'ai.change.set_document', { ids: idsText(op.ids), doc: documentName(op) }) + (op.location && op.location !== documentName(op) ? t('ai.change.set_document.location', { value: op.location }) : '')
           + ['revision', 'created', 'revised', 'valid_from', 'valid_until', 'purpose'].filter((k) => op[k]).map((k) => t('ai.change.set_document.' + k, { value: op[k] })).join('');
         case 'set_group': if (given(op.id)) return t(op.remove ? 'ai.change.set_group.id.remove' : 'ai.change.set_group.id', { ids: idsText(op.ids), id: typeof op.id === 'number' ? '#' + op.id : op.id }) + (op.long_name ? `, ${op.long_name}` : '');
           return op.remove ? t(`ai.change.set_group.${op.kind}.remove`, { ids: idsText(op.ids), name: op.name })

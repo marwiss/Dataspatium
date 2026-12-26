@@ -69,7 +69,7 @@
      * reads the file's records once, and only a file with conflicts is read.
      */
     function ownersOf(models, conflicts) {
-      var MOST = 500; var DEEP = 10;
+      var MOST = 5000; var DEEP = 10;
       [1, 0, 2].forEach(function (k) {
         var ents = models[k].entities;
         var front = new Map(); var seen = new Map();
@@ -84,7 +84,7 @@
             refsOf(rec).forEach(function (r) { var t = typeOfRec(ents.get(r)).toUpperCase(); if (guidOf(ents.get(r)) && !/^IFCREL/.test(t) && !CARRIES.test(t)) add(next, r, c); });
           } else if (guid && !CARRIES.test(type)) {
             if (!found.has(c)) found.set(c, []);
-            found.get(c).push({ id: id, guid: guid, type: type, name: textOf(self.Ifc3Way.splitRecord(rec).attrs[2]) || '' });
+            found.get(c).push(thingOf(rec, id));
           } else if (!COMMON.test(type)) {
             if (!next.has(id)) next.set(id, []);
             next.get(id).push(c);
@@ -114,6 +114,11 @@
         found.forEach(function (list, c) { c.elements = list.slice(0, 5); c.elementsTotal = list.length; });
       });
       return conflicts;
+    }
+    /** An object as the page names it; a room by its long name, which is what it is called. */
+    function thingOf(rec, id) {
+      var type = typeOfRec(rec).toUpperCase(); var a = self.Ifc3Way.splitRecord(rec).attrs;
+      return { id: id, guid: guidOf(rec), type: type, name: (type === 'IFCSPACE' && textOf(a[7])) || textOf(a[2]) || '' };
     }
     /** The conflict's key as data/ifc-merge details gives it ("<GlobalId>.Name", "#<id>.Name", "#<id>"). */
     function keyOf(c) {
@@ -246,16 +251,18 @@
      * The person's choices made into edits of the losing side, so that the same script merges again without the conflict: the
      * losing side's record or attribute goes back to base's, so that the winning side's change is the only one (IfcMerge's rules
      * 9.1). A reference to a record the other side deleted: keeping the reference restores base's record on the deleting side;
-     * keeping the deletion takes the attribute back to base's on the referring side. Returns the edits per side and what was chosen.
+     * keeping the deletion takes the attribute back to base's on the referring side. What nobody chose follows the choice of its cause
+     * (`decided`, sidesOf), and so do the surfaces of a room's boundaries (P-3061). Returns the edits per side and what was chosen.
      */
-    function editsOf(conflicts, choices, bounds) {
+    function editsOf(conflicts, choices, bounds, decided) {
       var edits = { ours: [], theirs: [] }; var chosen = []; var derived = 0;
       for (var i = 0; i < conflicts.length; i++) {
         var c = conflicts[i];
         if (!choosable(c) || c.section === 'header') continue;
         var key = keyOf(c);
         var own = bounds ? bounds.sideOf(c) : null;
-        var side = own || choiceOf(c, choices);
+        if (own && (c.kind === 'attribute' || c.kind === 'entity')) (c.elements || []).forEach(function (e) { if (e.type === 'IFCSPACE' && decided.has(e.guid)) own = decided.get(e.guid); });
+        var side = own || choiceOf(c, choices) || (c.cause && decided.get(c.cause.roots[0].guid));
         if (side !== 'ours' && side !== 'theirs') continue;
         if (own) { bounds.left(c, own === 'ours' ? 'theirs' : 'ours').forEach(function (e) { edits[own === 'ours' ? 'theirs' : 'ours'].push(e); }); derived++; }
         var loser = side === 'ours' ? 'theirs' : 'ours';
@@ -265,12 +272,177 @@
           var rels = c[loser + 'Ties'] || [];
           for (var r = 0; r < rels.length; r++) edits[loser].push({ id: rels[r].rel, attr: rels[r].attr, remove: [c.id], tie: c.tie });
         } else if (c.kind === 'reference-to-deleted') {
-          if (side === c.deletedBy) edits[loser].push({ id: c.id, attr: c.attribute });
+          // A boundary of the losing side's own that names what went, a door for one, goes with it.
+          if (own && bounds.isNew(c.id)) edits[loser].push({ id: c.id, drop: true });
+          else if (side === c.deletedBy) edits[loser].push({ id: c.id, attr: c.attribute });
           else edits[c.deletedBy].push({ id: c.ref, attr: null });
         } else edits[loser].push({ id: c.id, attr: null });
         if (!own) chosen.push({ key: key, kind: c.kind, chosen: side });
       }
       return { edits: edits, chosen: chosen, derived: derived };
+    }
+    /**
+     * A record that one side deleted and the other left as it was but for who owns it (IfcRoot.OwnerHistory): the first change in a
+     * model gives every object without a history one, and that is no change of the person's, so the deletion stands (P-3056).
+     */
+    function untouched(c, models) {
+      if (c.kind !== 'delete-modify' || c.section !== 'data' || (c.deletedBy !== 'ours' && c.deletedBy !== 'theirs')) return false;
+      var was = models[0].entities.get(c.id); var is = models[c.deletedBy === 'ours' ? 2 : 1].entities.get(c.id);
+      if (!was || !is || guidOf(was) === null || typeOfRec(was) !== typeOfRec(is)) return false;
+      var a = self.Ifc3Way.splitRecord(was).attrs; var b = self.Ifc3Way.splitRecord(is).attrs;
+      return a.length === b.length && a.every(function (x, i) { return i === 1 || x.trim() === b[i].trim(); });
+    }
+    /**
+     * What the objects of the three files have to do with each other, by GlobalId: a room with what bounds it (`rooms`), a wall with
+     * its openings and what fills them (`hosts` upwards, `holds` downwards), and walls that meet (`meets`).
+     */
+    function tiesBetween(models) {
+      var out = { rooms: new Map(), hosts: new Map(), holds: new Map(), meets: new Map(), things: new Map() };
+      var add = function (map, a, b) { if (!map.has(a)) map.set(a, new Set()); map.get(a).add(b); };
+      var at = { IFCRELVOIDSELEMENT: [4, 5], IFCRELFILLSELEMENT: [4, 5], IFCRELCONNECTSPATHELEMENTS: [5, 6] };
+      models.forEach(function (m) {
+        m.entities.forEach(function (rec) {
+          var type = typeOfRec(rec).toUpperCase(); var bound = BOUNDARY.test(type); var spec = bound ? [4, 5] : at[type];
+          if (!spec) return;
+          var s = self.Ifc3Way.splitRecord(rec); if (!s || s.attrs.length <= spec[1]) return;
+          var ids = spec.map(function (i) { return refsOf(s.attrs[i])[0]; });
+          var two = ids.map(function (id) { return id === undefined ? null : guidOf(m.entities.get(id)); });
+          if (!two[0] || !two[1]) return;
+          two.forEach(function (g, i) { if (!out.things.has(g)) out.things.set(g, thingOf(m.entities.get(ids[i]), ids[i])); });
+          if (bound) add(out.rooms, two[1], two[0]);
+          else if (type === 'IFCRELCONNECTSPATHELEMENTS') { add(out.meets, two[0], two[1]); add(out.meets, two[1], two[0]); } else { add(out.hosts, two[1], two[0]); add(out.holds, two[0], two[1]); }
+        });
+      });
+      return out;
+    }
+    /** Records that only carry or tie, whose conflicts are no change of an object's own form. */
+    var NOT_FORM = /^IFC(REL|PROPERTY|QUANTITY|ELEMENTQUANTITY|COMPLEXPROPERTY)/;
+    /**
+     * What the conflicts come from (P-3056), so that the person answers one question for each cause: a wall that both sides moved or
+     * reshaped, with the walls that end at it and the rooms beside it, whose outlines, quantities and boundaries were worked out from
+     * it; and an object that one side took away, with what went with it. `cause` on each such conflict: {kind: 'moved' | 'changed' |
+     * 'deleted', by, roots, follows, rooms}, one object shared by all the conflicts of the cause. Two walls beside the same room are
+     * one cause, since the room can only follow one side.
+     */
+    function causesOf(models, conflicts) {
+      if (!conflicts.some(function (c) { return (c.elements || []).length; })) return conflicts;
+      var ties = tiesBetween(models); var things = new Map(); var form = new Set(); var hit = new Set(); var gone = new Map();
+      var whole = function (c) { return Array.isArray(c.elements) && c.elements.length > 0 && c.elements.length === Number(c.elementsTotal); };
+      var deletes = function (c) { return c.kind === 'delete-modify' || c.kind === 'reference-to-deleted'; };
+      var missing = function (e, side) { return side === 'ours' || side === 'theirs' ? models[0].entities.has(e.id) && !models[SIDES.indexOf(side)].entities.has(e.id) : false; };
+      // What a person writes of a thing (its name, its properties) comes from no move: a question of its own.
+      var written = function (c) {
+        if (deletes(c)) return false;
+        return /^IFC(COMPLEX)?PROPERTY/i.test(String(c.entity || '')) || (!!c.attributeName && c.elements.some(function (e) { return e.id === c.id; }) && !/^(ObjectPlacement|Representation|Overall(Width|Height))$/.test(c.attributeName));
+      };
+      conflicts.forEach(function (c) {
+        if (!whole(c) || written(c)) return;
+        c.elements.forEach(function (e) {
+          if (!things.has(e.guid) || e.at) things.set(e.guid, e);
+          if (deletes(c)) { if (missing(e, c.deletedBy)) gone.set(e.guid, c.deletedBy); return; }
+          hit.add(e.guid);
+          if (c.elements.length === 1 && !NOT_FORM.test(String(c.entity || '').toUpperCase())) form.add(e.guid);
+        });
+      });
+      var each = function (map, g, fn) { if (map.has(g)) map.get(g).forEach(fn); };
+      var both = function (e) { return !!e.moved && e.moved.ours > 0.0005 && e.moved.theirs > 0.0005; };
+      /** Union of what belongs together. */
+      var parent = new Map();
+      var top = function (g) { while (parent.get(g) !== g) g = parent.get(g); return g; };
+      var join = function (a, b) { if (!parent.has(a)) parent.set(a, a); if (!parent.has(b)) parent.set(b, b); a = top(a); b = top(b); if (a !== b) parent.set(b, a); };
+      var root = new Set();
+      form.forEach(function (g) { if (!/^IFC(SPACE|OPENING)/.test(things.get(g).type)) root.add(g); });
+      // A wall that ends at one that moved, or a door in it, follows it: it stands still, or went along its own line or with the wall.
+      var follows = function (g, by) {
+        var e = things.get(g); var x = things.get(by);
+        if (!both(x) || by === g) return false;
+        if (!both(e) || e.along) return !x.along;
+        return ['ours', 'theirs'].every(function (s) { return x.at && e.at && x.at[s] && e.at[s] && x.at[s].every(function (v, i) { return Math.abs((v - x.at.base[i]) - (e.at[s][i] - e.at.base[i])) < 0.0005; }); }) && ties.hosts.has(g);
+      };
+      Array.from(root).forEach(function (g) {
+        var led = false;
+        var look = function (by) { if (form.has(by) && follows(g, by)) led = true; };
+        each(ties.meets, g, look); each(ties.hosts, g, function (o) { look(o); each(ties.hosts, o, look); });
+        if (led) root.delete(g);
+      });
+      root.forEach(function (g) {
+        join(g, g);
+        each(ties.rooms, g, function (r) { if (hit.has(r)) join(g, r); });
+        each(ties.meets, g, function (w) { if (hit.has(w) && !root.has(w)) join(g, w); });
+        each(ties.holds, g, function (o) { join(g, o); each(ties.holds, o, function (f) { if (!root.has(f) && !gone.has(f)) join(g, f); each(ties.rooms, f, function (r) { if (hit.has(r)) join(g, r); }); }); });
+      });
+      // What went with something taken away: its opening, and what filled it.
+      gone.forEach(function (side, g) {
+        if (parent.has(g) && root.has(g)) return;
+        join('- ' + g, '- ' + g);
+        each(ties.hosts, g, function (h) { if (gone.get(h) === side) join('- ' + h, '- ' + g); });
+      });
+      var causes = new Map();
+      parent.forEach(function (_p, name) { var k = top(name); if (!causes.has(k)) causes.set(k, []); causes.get(k).push(name); });
+      causes.forEach(function (names, k) {
+        var del = k.slice(0, 2) === '- '; var guids = names.map(function (n) { return del ? n.slice(2) : n; });
+        var thing = function (g) { var e = things.get(g) || ties.things.get(g); return { id: e.id, guid: e.guid, type: e.type, name: e.name, moved: e.moved, at: e.at }; };
+        var heads = del ? guids.filter(function (g) { var up = false; each(ties.hosts, g, function (h) { if (guids.indexOf(h) >= 0) up = true; }); return !up; }) : guids.filter(function (g) { return root.has(g); });
+        // An opening by itself is nothing to a person: what fills it is.
+        if (del) heads = heads.map(function (g) { var f = null; if (/^IFCOPENING/.test(thing(g).type)) each(ties.holds, g, function (x) { if (guids.indexOf(x) >= 0) f = x; }); return f || g; });
+        var order = function (g) { return /^IFCSPACE/.test(thing(g).type) ? 1 : 0; };
+        var rest = guids.filter(function (g) { return heads.indexOf(g) < 0 && !/^IFCOPENING/.test(thing(g).type); }).sort(function (a, b) { return order(a) - order(b); });
+        causes.set(k, { kind: del ? 'deleted' : heads.some(function (g) { return both(things.get(g)); }) ? 'moved' : 'changed', by: del ? gone.get(guids[0]) : null, roots: heads.map(thing), follows: rest.map(thing), rooms: rest.filter(function (g) { return order(g) === 1; }).length });
+      });
+      conflicts.forEach(function (c) {
+        if (!whole(c) || written(c)) return;
+        var del = deletes(c); var tie = /^IFCREL/i.test(String(c.entity || '')) || c.elements.length > 1;
+        var of = c.elements.map(function (e) { var n = (del && gone.has(e.guid) ? '- ' : '') + e.guid; return parent.has(n) ? top(n) : null; });
+        if (del) of = of.filter(function (k) { return k && k.slice(0, 2) === '- '; });
+        var known = of.filter(Boolean);
+        if (known.length && (tie || known.length === of.length) && known.every(function (k) { return k === known[0]; })) c.cause = causes.get(known[0]);
+      });
+      return conflicts;
+    }
+    /**
+     * The side chosen for each cause, by the GlobalIds of all it concerns, from the choices of its conflicts when they agree: what is
+     * not a question of its own (a room's boundaries, a conflict that a choice brings up) is settled the same way (P-3061).
+     */
+    function sidesOf(conflicts, choices, decided) {
+      var said = new Map();
+      conflicts.forEach(function (c) {
+        if (!c.cause || !choosable(c)) return;
+        var side = choiceOf(c, choices); if (!said.has(c.cause)) said.set(c.cause, new Set());
+        if (side) said.get(c.cause).add(side);
+      });
+      said.forEach(function (sides, cause) {
+        var side = Array.from(sides)[0];
+        if (sides.size === 1 && (side === 'ours' || side === 'theirs')) cause.roots.concat(cause.follows).forEach(function (e) { decided.set(e.guid, side); });
+      });
+    }
+    /**
+     * The rooms whose boundaries both sides wrote anew, with new GlobalIds (as the core does when a room's outline changes): merged,
+     * each would stand twice (P-3061). The losing side's new boundaries of such a room go, with their surfaces: the side chosen for
+     * the room's cause wins, else the latest version. Those of a thing that only the losing side has drawn stay: nothing else tells of it. Returns edits as editsOf, and how many boundaries.
+     */
+    function doubledRooms(models, decided) {
+      var edits = { ours: [], theirs: [] }; var n = 0; var known = new Set();
+      models[0].entities.forEach(function (rec) { if (BOUNDARY.test(typeOfRec(rec))) known.add(guidOf(rec)); });
+      var guids = models.map(function (m) { var all = null; return function (g) { if (!all) { all = new Set(); m.entities.forEach(function (rec) { var x = guidOf(rec); if (x) all.add(x); }); } return all.has(g); }; });
+      var fresh = [1, 2].map(function (s) {
+        var by = new Map();
+        models[s].entities.forEach(function (rec, id) {
+          if (!BOUNDARY.test(typeOfRec(rec)) || known.has(guidOf(rec))) return;
+          var split = self.Ifc3Way.splitRecord(rec); var room = split ? guidOf(models[s].entities.get(refsOf(split.attrs[4])[0])) : null;
+          if (room) { if (!by.has(room)) by.set(room, []); by.get(room).push(id); }
+        });
+        return by;
+      });
+      var bounds = null;
+      fresh[0].forEach(function (_list, room) {
+        if (!fresh[1].has(room)) return;
+        var s = decided.get(room) === 'ours' ? 2 : 1; var side = SIDES[s];
+        if (!bounds) bounds = boundsOf(models);
+        fresh[s - 1].get(room).forEach(function (id) {
+          var by = guidOf(models[s].entities.get(refsOf(self.Ifc3Way.splitRecord(models[s].entities.get(id)).attrs[5])[0])); if (by && !guids[0](by) && !guids[3 - s](by)) return;
+          n++; edits[side].push({ id: id, drop: true }); bounds.left({ id: id }, side).forEach(function (e) { edits[side].push(e); }); });
+      });
+      return { edits: edits, n: n };
     }
     var BOUNDARY = /^IFCRELSPACEBOUNDARY/i;
     /**
@@ -304,10 +476,11 @@
         sideOf: function (c) {
           if (c.section !== 'data' || typeof c.id !== 'number') return null;
           var rel = BOUNDARY.test(String(c.entity || ''));
-          if (c.kind === 'delete-modify' && (rel || surfaces(0).has(c.id))) return c.deletedBy === 'ours' || c.deletedBy === 'theirs' ? c.deletedBy : null;
+          if ((c.kind === 'delete-modify' || c.kind === 'reference-to-deleted') && (rel || surfaces(0).has(c.id))) return c.deletedBy === 'ours' || c.deletedBy === 'theirs' ? c.deletedBy : null;
           if (rel) return c.kind === 'attribute' && c.attribute === 6 ? 'theirs' : null;
           return (c.kind === 'attribute' || c.kind === 'entity') && surfaces(0).has(c.id) ? 'theirs' : null;
         },
+        isNew: function (id) { return !models[0].entities.has(id); },
         /** What the losing side drew for the conflict's record, its own records only, to be taken out of its file. */
         left: function (c, loser) {
           var i = SIDES.indexOf(loser); var set = surfaces(i); var ents = models[i].entities; var base = models[0].entities;
@@ -415,8 +588,9 @@
             var y = ties[j];
             if (queued.has(y)) continue;
             if (!here.has(y)) {
-              // Only when everything it ties is here or tying too: a relationship is no way back for another deleted object.
-              var other = refsOf(base.get(y)).some(function (r) { return r !== id && !queued.has(r) && base.has(r) && !here.has(r) && !TYING.test(typeOfRec(base.get(r))) && guidOf(base.get(r)) !== null; });
+              // Only when everything it ties is here or tying too: a relationship is no way back for another deleted object, but a door's hole comes with it.
+              var fills = /^IFCRELFILLSELEMENT$/i.test(typeOfRec(base.get(y))) && !/^IFCOPENING/i.test(typeOfRec(rec));
+              var other = refsOf(base.get(y)).some(function (r) { return r !== id && !queued.has(r) && base.has(r) && !here.has(r) && !TYING.test(typeOfRec(base.get(r))) && guidOf(base.get(r)) !== null && !(fills && /^IFCOPENING/i.test(typeOfRec(base.get(r)))); });
               if (!other) take(y);
               continue;
             }
@@ -813,25 +987,37 @@
     /**
      * How far each side moved the object a conflict lies in, in metres ({ours, theirs}, on its entry in `elements`), from where its
      * own placement stood in base; nothing for one that stands still, or in a file whose length unit is not a metre with a prefix.
+     * `at` has where it stood and stands in its own placement, in metres, and `along` says that both moved it along its own line.
      */
     function movesOf(models, conflicts) {
       var PREFIX = { MILLI: 0.001, CENTI: 0.01, DECI: 0.1, KILO: 1000 }; var unit = 0;
       models[0].entities.forEach(function (rec) { if (!unit && /^IFCSIUNIT$/i.test(typeOfRec(rec)) && /\.LENGTHUNIT\./i.test(rec)) { var p = /\.LENGTHUNIT\.\s*,\s*(?:\$|\.(\w+)\.)/i.exec(rec); unit = p ? (p[1] ? PREFIX[p[1].toUpperCase()] || 0 : 1) : 0; } });
       if (!unit) return conflicts;
       var attrsOf = function (ents, id) { var rec = ents.get(id); var s = rec ? self.Ifc3Way.splitRecord(rec) : null; return s ? s.attrs : []; };
-      var at = function (ents, id) {
-        for (var i = 0, path = [5, 1, 0]; i < path.length; i++) { id = refsOf(attrsOf(ents, id)[path[i]])[0]; if (id === undefined) return null; }
+      var numbers = function (ents, id) {
         var m = /^\(([^()]*)\)$/.exec(String(attrsOf(ents, id)[0] || '').trim()); var v = m ? m[1].split(',').map(Number) : [];
         return v.length > 1 && v.every(isFinite) ? v : null;
+      };
+      var at = function (ents, id) {
+        for (var i = 0, path = [5, 1, 0]; i < path.length; i++) { id = refsOf(attrsOf(ents, id)[path[i]])[0]; if (id === undefined) return null; }
+        return numbers(ents, id);
+      };
+      /** The direction of the object's own line in the plan, its placement's reference direction. */
+      var line = function (ents, id) {
+        var place = refsOf(attrsOf(ents, refsOf(attrsOf(ents, id)[5])[0])[1])[0]; var a = attrsOf(ents, place); var d = refsOf(a[a.length - 1])[0];
+        return (d !== undefined && numbers(ents, d)) || [1, 0];
       };
       var known = new Map();
       conflicts.forEach(function (c) { (c.elements || []).forEach(function (e) {
         if (!known.has(e.id)) {
           var p = models.map(function (m) { return at(m.entities, e.id); });
           var far = function (q) { if (!p[0] || !q) return 0; var s = 0; for (var i = 0; i < 3; i++) s += Math.pow((q[i] || 0) - (p[0][i] || 0), 2); return Math.sqrt(s) * unit; };
-          known.set(e.id, { ours: far(p[1]), theirs: far(p[2]) });
+          var d = line(models[0].entities, e.id);
+          var on = function (q) { return !!p[0] && !!q && Math.abs((q[0] - p[0][0]) * d[1] - (q[1] - p[0][1]) * d[0]) * unit < 0.0005 && Math.abs((q[2] || 0) - (p[0][2] || 0)) * unit < 0.0005; };
+          var metres = function (q) { return q ? q.map(function (v) { return v * unit; }) : null; };
+          known.set(e.id, { ours: far(p[1]), theirs: far(p[2]), at: p[0] && p[1] && p[2] ? { base: metres(p[0]), ours: metres(p[1]), theirs: metres(p[2]) } : null, along: on(p[1]) && on(p[2]) });
         }
-        var got = known.get(e.id); if (got.ours > 0.0005 || got.theirs > 0.0005) e.moved = got;
+        var got = known.get(e.id); if (got.ours > 0.0005 || got.theirs > 0.0005) { e.moved = { ours: got.ours, theirs: got.theirs }; if (got.at) e.at = got.at; if (got.along) e.along = true; }
       }); });
       return conflicts;
     }
@@ -885,14 +1071,41 @@
         // A record taken back may bring conflicts of its own (what it uses, deleted on the losing side), so a few rounds at most.
         var chosen = []; var derived = 0; var twins = new Map();
         var bounds = r.ok ? null : boundsOf(models);
-        if (!choices && !bounds) raw = null;
+        var decided = new Map(); var kept = [];
+        var left = function () { return r.ok ? [] : r.conflicts.filter(function (c) { return untouched(c, models); }); };
+        if (!choices && !bounds && !left().length && !doubledRooms(models, decided).n) raw = null;
         var first = r;
         // Base's bytes for a side's edits: the side's own encoding, which only an aligned side in UTF-8 has otherwise than base.
         var baseFor = [null, raw && raw[0], raw && raw[0]];
         var merged = function () { return settled(models, self.Ifc3Way.merge(models[0], models[1], models[2], { idFloor: floor, chunks: true })); };
+        /** The edits made on the sides' bytes, which are read again. Whether there was anything to do. */
+        var put = function (edits) {
+          var any = false;
+          for (var s = 1; s < 3; s++) {
+            var edited = applyEdits(baseFor[s], raw[s], edits[SIDES[s]]);
+            if (edited) { raw[s] = edited; models[s] = parse(s, edited); any = true; }
+          }
+          return any;
+        };
         var settle = function () {
+          choose();
+          if (!raw || !r.ok) return;
+          // No room's boundaries stand twice; a merge this would spoil is left as it was.
+          var twice = doubledRooms(models, decided); if (!twice.n) return;
+          var had = [raw.slice(), models.slice(), r];
+          if (put(twice.edits)) r = merged();
+          if (r.ok) derived += twice.n; else { raw = had[0]; models = had[1]; r = had[2]; }
+        };
+        var choose = function () {
           first = r;
           if (!raw || r.ok || r.conflicts.some(function (c) { return c.kind === 'file'; })) return;
+          for (var idle = left(), again0 = 0; idle.length && again0 < 3; idle = left(), again0++) {
+            var back = { ours: [], theirs: [] };
+            idle.forEach(function (c) { back[c.deletedBy === 'ours' ? 'theirs' : 'ours'].push({ id: c.id, attr: null }); });
+            idle = idle.map(function (c) { return Object.assign(readable(c, models), { chosen: c.deletedBy, untouched: true }); });
+            if (!put(back)) break;
+            kept = kept.concat(idle); r = merged(); first = r;
+          }
           // An element written anew on the side that loses: its record is the old one again before the choices are made into edits.
           if (choices) {
             var anew = r.conflicts.filter(function (c) {
@@ -909,13 +1122,10 @@
             if (chosen.length) r = merged();
           }
           for (var round = 0; round < 3 && !r.ok && !r.conflicts.some(function (c) { return c.kind === 'file'; }); round++) {
-            var plan = tieEdits(closeRestores(editsOf(r.conflicts.map(function (c) { return readable(c, models); }), choices || {}, bounds), models), models);
-            var again = false;
-            for (var s = 1; s < 3; s++) {
-              var edited = applyEdits(baseFor[s], raw[s], plan.edits[SIDES[s]]);
-              if (edited) { raw[s] = edited; models[s] = parse(s, edited); again = true; }
-            }
-            if (!again) break;
+            var met = r.conflicts.map(function (c) { return readable(c, models); });
+            if (choices) sidesOf(causesOf(models, movesOf(models, ownersOf(models, met))), choices, decided);
+            var plan = tieEdits(closeRestores(editsOf(met, choices || {}, bounds, decided), models), models);
+            if (!put(plan.edits)) break;
             if (bounds) bounds = boundsOf(models);
             derived += plan.derived;
             report(0.7);
@@ -974,7 +1184,7 @@
           if (!aligned) one.forEach(function (to, from) { if (!after.has(from) && models[1].entities.has(from) && !ids.has(from)) r.renumbered.push([from, to]); });
         }
         // A merge with the person's choices is read once more: a reference to a record the file lacks stops it (H3, gap 56).
-        if (bytes && (chosen.length || derived)) {
+        if (bytes && (chosen.length || derived || kept.length)) {
           var done = self.Ifc3Way.parse(bytes); var hanging = danglingIn(done, 5);
           if (chosen.length && !hanging.count) r.nothing = !saysMore(done, models[2]);
           if (hanging.count && !chosen.length) {
@@ -987,10 +1197,10 @@
           }
         }
         // What was decided by itself is listed in Dela, its first twenty with the objects they lie in.
-        var owned = r.resolved.map(function (c) { return readable(c, models); });
+        var owned = kept.concat(r.resolved.map(function (c) { return readable(c, models); }));
         ownersOf(models, owned.slice(0, 20));
         var result = { ok: r.ok, bytes: bytes ? bytes.buffer : null, renumbered: r.renumbered, stats: r.stats, aligned: aligned, chosen: chosen, derived: derived, touched: r.ok ? touchedOf(models, ids) : null, nothing: !!r.nothing,
-          conflicts: movesOf(models, ownersOf(models, r.conflicts.map(function (c) { return readable(c, models); }))), resolved: owned };
+          conflicts: causesOf(models, movesOf(models, ownersOf(models, r.conflicts.map(function (c) { return readable(c, models); })))), resolved: owned };
         self.postMessage({ id: msg.id, ok: true, result: result }, bytes ? [bytes.buffer] : []);
       }).catch(function (err) {
         self.postMessage({ id: msg.id, ok: false, error: String((err && err.message) || err), code: (err && err.code) || null, input: (err && err.input) || null, line: err && typeof err.line === 'number' ? err.line : null, count: err && typeof err.count === 'number' ? err.count : null });

@@ -90,7 +90,7 @@
       const at = cs.ops.indexOf(old);
       if (at < 0) return { error: `step ${n} is no longer in the change set` };
       cs.ops = cs.ops.map((op) => (op === old ? made : op));
-      return Object.assign(out, { step: at + 1, revised: true });
+      return withGaps(cs.datasetId, cs.ops, made, Object.assign(out, { step: at + 1, revised: true }));
     }
 
     /** A call of the AI's: a write tool, revise_step or search_classes. @param {any} cs @param {string} name @param {any} args @returns {Promise<any>} */
@@ -99,7 +99,17 @@
       if (name === classCheck.SEARCH_TOOL.name) return classCheck.search(args);
       if (name === REVISE_TOOL.name) return revise(cs, args);
       if (name === 'manage_changeset') return manage(cs, args);
-      return write(cs, name, args);
+      const out = await write(cs, name, args);
+      // Walls that end below the roof drawn or edited, or over the wall drawn, are told at once, with the step that brings them up (P-3067).
+      return out && out.ok ? withGaps(cs.datasetId, cs.ops, cs.ops[cs.ops.length - 1], out) : out;
+    }
+    /** An answer with what data/roof-gaps says of its step; the answer as it is when that cannot be told. @param {string} datasetId @param {any[]} ops @param {any} op @param {any} out */
+    async function withGaps(datasetId, ops, op, out) {
+      if (!op || !/^(create_roof|create_wall|edit_element)$/.test(op.tool)) return out;
+      try {
+        const said = await (await D.ensure(['wall-tops'], () => D.require('data/roof-gaps'))).told(datasetId, ops, op);
+        return said ? Object.assign(out, { note: [out.note, said.note].filter(Boolean).join('; '), next: said.next }) : out;
+      } catch (err) { D.log('step-writer', err); return out; }
     }
 
     /**

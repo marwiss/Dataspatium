@@ -22,12 +22,14 @@
      * @param {(p: number[]) => number[]} back from the storey's plane to the one shown
      */
     function existingOf(plan, ops, storey, back) {
-      const out = { walls: /** @type {any[]} */ ([]), columns: /** @type {any[]} */ ([]), slabs: /** @type {any[]} */ ([]), roofs: /** @type {any[]} */ ([]), spaces: /** @type {any[]} */ ([]), stairs: /** @type {any[]} */ ([]), tags: /** @type {string[]} */ ([]), openings: /** @type {any[]} */ ([]) };
+      const out = { walls: /** @type {any[]} */ ([]), columns: /** @type {any[]} */ ([]), slabs: /** @type {any[]} */ ([]), roofs: /** @type {any[]} */ ([]), holes: ((plan && plan.floorVoids) || []).map((x) => x.ring.map(back)), ramps: /** @type {any[]} */ ([]), rails: /** @type {any[]} */ ([]), spaces: /** @type {any[]} */ ([]), stairs: /** @type {any[]} */ ([]), tags: /** @type {string[]} */ ([]), openings: /** @type {any[]} */ ([]) };
       const rings = new Map();
       for (const x of (plan && plan.outlines) || []) {
         const ring = x.rings && x.rings[0]; if (!ring) continue;
         if (/Wall/.test(x.type)) { if (!rings.has(x.id)) rings.set(x.id, []); rings.get(x.id).push(...ring); }
-        const list = /Column/.test(x.type) ? out.columns : /Slab|Roof/.test(x.type) && x.over ? out.roofs : /Slab/.test(x.type) ? out.slabs : /Space/.test(x.type) ? out.spaces : /Stair/.test(x.type) ? out.stairs : null;
+        // A railing is drawn in pieces, and lies where all of them do.
+        if (/Railing/.test(x.type)) { out.rails.push(x.rings.flat().map(back)); continue; }
+        const list = /Column/.test(x.type) ? out.columns : /Slab|Roof/.test(x.type) && x.over ? out.roofs : /Slab/.test(x.type) ? out.slabs : /Space/.test(x.type) ? out.spaces : /Stair/.test(x.type) ? out.stairs : /Ramp/.test(x.type) ? out.ramps : null;
         if (list) list.push(ring.map(back));
       }
       for (const x of (plan && plan.axes) || []) {
@@ -40,7 +42,7 @@
       const middle = (a, u, w) => back([a[0] + u[0] * w / 2, a[1] + u[1] * w / 2]);
       for (const x of (plan && plan.fills) || []) if (x.origin) out.openings.push({ at: middle(x.origin, [Math.cos(x.angle || 0), Math.sin(x.angle || 0)], x.width || 0) });
       const box = (p, r) => [[p[0] - r, p[1] - r], [p[0] + r, p[1] - r], [p[0] + r, p[1] + r], [p[0] - r, p[1] + r]].map(back);
-      const drafted = new Map(); const stairs = new Set();
+      const drafted = new Map(); const stairs = new Set(); const floors = new Set(((plan && plan.outlines) || []).filter((x) => /Slab/.test(x.type)).map((x) => x.id));
       for (const op of D.require('ai/many-steps').each(ops)) {
         if (op.tool === 'create_grid' && op.container === storey) for (const x of (op.u_axes || []).concat(op.v_axes || [])) out.tags.push(String(x.tag));
         if (op.tool === 'create_opening' && drafted.has(op.wall_id)) {
@@ -53,10 +55,13 @@
           const st = op.stair; const a = (Number(op.rotation) || 0) * Math.PI / 180; const l = st.end || st.spiral ? 0 : ((st.first || st.risers || 2) - 1) * (st.tread_length || 0.27) / 2;
           out.stairs.push(box(st.end ? [(op.at[0] + st.end[0]) / 2, (op.at[1] + st.end[1]) / 2] : [op.at[0] + Math.cos(a) * l, op.at[1] + Math.sin(a) * l], 0.1));
         }
+        if (op.tool === 'create_slab_opening' && op.outline && floors.has(op.slab_id)) out.holes.push(op.outline.map(back));
         if (op.storey !== storey) continue;
+        if (op.tool === 'create_element' && op.ifc_class === 'IfcRamp' && op.at && op.ramp) { const a = (Number(op.rotation) || 0) * Math.PI / 180; const l = (op.ramp.length || 0) / 2; out.ramps.push(box([op.at[0] + Math.cos(a) * l, op.at[1] + Math.sin(a) * l], 0.1)); }
+        if (op.tool === 'create_element' && op.ifc_class === 'IfcRailing' && op.railing && op.railing.path) out.rails.push(op.railing.path.map(back));
         if (op.tool === 'create_roof' && op.outline) out.roofs.push(op.outline.map(back));
         if (op.tool === 'create_wall' && op.start && op.end) { drafted.set(op.ref, op); out.walls.push({ id: op.ref, pts: parts.axisOf(op).map(back), t: op.thickness || 0.2 }); }
-        if (op.tool === 'create_slab' && op.outline) out.slabs.push(D.require('data/arc-outline').chords(op.outline).map(back));
+        if (op.tool === 'create_slab' && op.ref) floors.add(op.ref); if (op.tool === 'create_slab' && op.outline) out.slabs.push(D.require('data/arc-outline').chords(op.outline).map(back));
         if (op.tool === 'create_element' && op.ifc_class === 'IfcColumn') { const o = op.shape && op.shape.outline; if (op.at) out.columns.push(box(op.at, 0.05)); else if (o) out.columns.push(o.map(back)); }
         if (op.tool === 'create_spaces') for (const x of op.rooms || []) if (x.at) out.spaces.push(box(x.at, 0.05));
       }
@@ -127,12 +132,14 @@
         case 'axis': return say('find.axis', { tag: x.tag });
         case 'space': return `${[x.number, x.name].filter(Boolean).join(' ') || t('model.edit.space.name.default')}, ${metres(x.area)} m²`;
         case 'stair': return say('find.stair', { n: x.n, w: mm(x.width), g: mm(x.going) }) + (x.spiral ? ', ' + say('find.stair.spiral', { a: Math.round((x.n - 1) * x.spiral.step * 180 / Math.PI), side: say('find.stair.' + (x.spiral.dir > 0 ? 'left' : 'right')) }) : '') + x.turns.map((q) => ', ' + say('find.stair.' + (q.winders ? 'winding' : q.type), { side: q.side ? say('find.stair.' + q.side) : '' })).join('');
+        case 'ramp': return say('find.ramp', { w: mm(x.width), l: metres(x.length) }) + (x.rise ? ', ' + say('find.ramp.rise', { h: mm(x.rise) }) : '');
+        case 'railing': return say('find.railing', { l: metres(x.length), h: mm(x.height) });
         case 'slab': case 'hole': case 'deck': case 'canopy': return `${say('find.' + x.kind)}, ${metres(parts.areaOf(x.ring))} m²`;
         default: return say('find.' + x.kind, { w: mm(x.width) }) + op;
       }
     }
     /** What is told of a find that is no doubt about it: a column outside the outer walls, and the words that stand there. @param {any} x @returns {string[]} */
-    const aboutOf = (x) => (x.outside ? [say(x.said ? 'about.outside.said' : 'about.outside', { text: x.said || '' })] : x.said ? [say('about.said', { text: x.said })] : []);
+    const signed = (z) => (z < 0 ? '−' : '+') + metres(Math.abs(z)); const aboutOf = (x) => (x.outside ? [say(x.said ? 'about.outside.said' : 'about.outside', { text: x.said || '' })] : x.said ? [say('about.said', { text: x.said })] : []).concat(x.level && x.kind === 'space' ? [say('about.level', { h: signed(x.level) })] : [], x.holes ? [say('about.holes', { a: metres(x.holes) })] : [], x.outdoor ? [say('about.outdoor')] : [], x.kind === 'wall' && x.base ? [say('about.base', { h: signed(x.base) })] : [], x.parapet ? [say('about.parapet')] : [], x.kind === 'hole' && x.signs ? [say('about.signs', { list: x.signs.map((w) => say('sign.' + w)).join(', ') })] : []);
     return { gridsBeside, aboutOf, MEASURES, existingOf, heightOf, lying, laid, typeName, chosenTypes, labelOf };
   });
 })();

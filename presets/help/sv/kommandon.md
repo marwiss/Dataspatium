@@ -1266,7 +1266,7 @@ Argument:
 - `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
 - `id` (heltal, text): objektets STEP-id eller GlobalId.
 
-Svar: `id`, `global_id`, `ifc_class`, `name`, `predefined_type`, `storey`, `type`, `attributes`, `properties`, `quantities`, `type_properties`, `cut`, `materials`, `classifications`, `relations`.
+Svar: `id`, `global_id`, `ifc_class`, `name`, `predefined_type`, `storey`, `type`, `attributes`, `properties`, `quantities`, `type_properties`, `cut`, `materials`, `classifications`, `relations`, `documents`, `tasks`, `task`.
 
 Exempel:
 
@@ -2112,7 +2112,7 @@ Argument:
 - `steps` (text): stegen som en JSON-lista av {"tool": operationens namn, argumenten bredvid}; new-1, new-2 … betecknar det som tidigare steg gjort.
 - `note` (text, får utelämnas): varför, i en mening som sparas med steget.
 
-Svar: `done`, `steps`, `errors`, `findings`, `created`, `changed`, `deleted`, `notes`, `losses`, `changeset_id`, `wrong`, `preview`.
+Svar: `done`, `steps`, `errors`, `findings`, `created`, `changed`, `deleted`, `notes`, `losses`, `changeset_id`, `wrong`, `preview`, `clashes`.
 
 Exempel:
 
@@ -2464,16 +2464,20 @@ Argument:
 - `drawing` (text): ritningen: id eller exakt namn på en datamängd med ett PDF-dokument, en DXF-ritning eller bilder.
 - `file` (text, får utelämnas): dokumentet eller bilden i datamängden; null för den första.
 - `page` (heltal, får utelämnas): PDF:ens sida; null för 1.
+- `part` (heltal, får utelämnas): vilken av flera ritningar på sidan; null för våningens.
 - `storey` (text, får utelämnas): våningens namn, byggnad/namn eller GlobalId; null för den lägsta som används.
 - `scale` (tal, får utelämnas): hur många gånger större byggnaden är än ritningen: 100 för 1:100; null för det ritningen anger.
 - `origin` (lista, får utelämnas): var ritningens nedre vänstra hörn (en DXF:s nollpunkt) ligger, [x, y] i meter i våningens plan.
 - `rotation` (tal, får utelämnas): grader moturs.
-- `drawing_points` (lista, får utelämnas): två punkter på ritningen, [[x, y], [x, y]]: millimeter på papperet från sidans nedre vänstra hörn, en DXF:s egna enheter eller en bilds pixlar från dess nedre vänstra hörn; tillsammans med model_points ger de skalan, läget och vridningen.
+- `drawing_points` (lista, får utelämnas): två punkter på ritningen, [[x, y], [x, y]]: millimeter på papperet från sidans nedre vänstra hörn, en DXF:s egna enheter eller en bilds pixlar från dess nedre vänstra hörn; tillsammans med model_points ger de skalan, läget och vridningen, tillsammans med length eller paper_length bara skalan.
 - `model_points` (lista, får utelämnas): var de två punkterna ligger, [[x, y], [x, y]] i meter i våningens plan.
+- `length` (tal, får utelämnas): avståndet mellan de två drawing_points i byggnaden, i meter, i stället för model_points.
+- `paper_length` (tal, får utelämnas): avståndet mellan dem på det utskrivna papperet, i centimeter, avläst på en linjal; scale är då skalan som ritningen anger, null för 100.
+- `corners` (lista, får utelämnas): för ett foto taget snett: de fyra hörnen på något som är en rektangel (ritningens ram, papperet), i bildens pixlar från dess nedre vänstra hörn; bilden visas rak, och drawing_points är fortfarande pixlar i bilden som den kom.
 - `units` (text, får utelämnas): en DXF:s enheter; null för det filen anger: `m`, `cm`, `mm`, `in`, `ft`.
 - `opacity` (tal, får utelämnas): 0 till 1; null för 0,6.
 
-Svar: `underlay`, `drawing`, `name`, `kind`, `file`, `page`, `storey`, `origin`, `scale`, `rotation`, `units`, `visible`, `opacity`, `replaced`, `paper`, `scale_stated`, `scales_mentioned`, `scale_from`, `scale_sure`, `placed_by`, `place_sure`, `extent`, `uncertain`.
+Svar: `underlay`, `drawing`, `name`, `kind`, `file`, `page`, `storey`, `origin`, `scale`, `rotation`, `units`, `visible`, `opacity`, `replaced`, `paper`, `scale_stated`, `scales_mentioned`, `scale_from`, `scale_sure`, `placed_by`, `place_sure`, `extent`, `parts`, `uncertain`.
 
 Exempel:
 
@@ -2551,9 +2555,9 @@ Läser; från nivån BIM och GIS.
 Argument:
 
 - `dataset` (text): modellen: datamängdens id eller exakta namn.
-- `drawing` (text): datamängden med PDF:en: id eller exakt namn.
+- `drawing` (text): datamängden med PDF:en eller DXF-ritningen: id eller exakt namn.
 - `file` (text, får utelämnas): ett av datamängdens dokument; null för alla.
-- `pages` (lista, får utelämnas): sidorna att läsa; null för dem som säger att de är en sektion eller fasad.
+- `pages` (lista, får utelämnas): sidorna att läsa, eller en DXF-fils ritningar räknade från vänster; null för dem som säger att de är en sektion eller fasad.
 - `scale` (tal, får utelämnas): 100 för 1:100; null för den skala varje sida anger.
 
 Svar: `pages`, `storeys`, `floors`, `roof`, `notes`, `steps`.
@@ -2574,7 +2578,7 @@ dm_run("read_drawing_heights", dataset = "Huset", drawing = "Husritningar", file
 
 ### read_drawing_parts
 
-Läser byggdelar ur ett underlag: väggar, dörrar, fönster, pelare, trappor, rum och nät.
+Läser byggdelar ur ett underlag: väggar, dörrar, fönster, pelare, hål i bjälklag, trappor, ramper, räcken, rum och nät.
 
 Läser; från nivån BIM och GIS.
 
@@ -2585,6 +2589,7 @@ Argument:
 - `roles` (text, får utelämnas): vad lager och block är, som ett JSON-objekt {namn: roll} i stället för det namnen föreslår: wall, slab, space, column, grid, door, window, stair, label eller null för inget; ett block är door, window, column eller stair.
 - `stairs` (text, får utelämnas): vad en person säger om funna trappor, som ett JSON-objekt {fyndets id: {"risers": antal steg från golv till golv, "reverse": true för att byta fot och topp, false när riktningen är rätt}}.
 - `part` (heltal, får utelämnas): vilken av flera ritningar i filen; null för våningens.
+- `join` (ja eller nej, får utelämnas): false läser bara det här bladet när våningen är delad på två; null sätter ihop dem.
 - `wall_height` (tal, får utelämnas): meter; null för höjden till våningen ovanför, annars 3.
 - `door_height` (tal, får utelämnas): meter; null för 2,1.
 - `window_height` (tal, får utelämnas): meter; null för 1,2.
@@ -2593,9 +2598,9 @@ Argument:
 - `stair_rise` (tal, får utelämnas): trappans höjd i meter; null för höjden till våningen ovanför, annars 3.
 - `leave_out` (lista, får utelämnas): fynd, med sina id, som inte ska vara med i stegen.
 - `uncertain` (ja eller nej, får utelämnas): om också de osäkra fynden är med i stegen; null för ja.
-- `heights_from` (text, får utelämnas): datamängden med PDF:en vars sektioner och fasader säger hur högt dörrarna och fönstren sitter, hur tjockt bjälklaget är och hur höga den översta våningens väggar är (ofta ritningen själv); null för att använda måtten som anges.
+- `heights_from` (text, får utelämnas): datamängden med PDF:en eller DXF-ritningen vars sektioner och fasader säger hur högt dörrarna och fönstren sitter, hur tjockt bjälklaget är och hur höga den översta våningens väggar är (ofta ritningen själv); null för att använda måtten som anges.
 
-Svar: `underlay`, `storey`, `read_from`, `scale`, `scale_stated`, `exact_mm`, `layers`, `parts`, `measures`, `counts`, `uncertain`, `finds`, `finds_cut`, `not_read`, `notes`, `steps`.
+Svar: `underlay`, `storey`, `read_from`, `scale`, `scale_stated`, `scale_suggested`, `door_width`, `exact_mm`, `layers`, `parts`, `joined`, `not_joined`, `measures`, `counts`, `uncertain`, `finds`, `finds_cut`, `not_read`, `notes`, `steps`.
 
 Exempel:
 

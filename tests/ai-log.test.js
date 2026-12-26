@@ -111,14 +111,25 @@
         await waitFor(() => pill.getAttribute('data-ai-work') === 'marks', 5000, 'at rest'); assert.ok(main.getAttribute('aria-label').includes(t('ailog.n.changed.one')) && main.getAttribute('aria-label') === main.getAttribute('data-tip'), 'the numbers in words: ' + main.getAttribute('aria-label')); assert.ok(pill.textContent.includes('~1') && root.querySelector('[data-ai-spoken]').getAttribute('aria-live') === 'polite', pill.textContent);
         pill.querySelector('[data-ai-marks-clear] button').click(); await waitFor(() => pill.hidden && !root.querySelector('dm-table .dm-tr[data-change]'), 5000, 'the marks gone');
         // What the person has written in the workspace holds the view.
-        shell.store.set({ selectedId: other.id }); await waitFor(() => root.querySelector('.dm-center dm-table'), 5000, 'the table'); const field = document.createElement('input'); shell.slots.center.appendChild(field); field.focus(); field.value = 'halvskrivet'; field.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
-        assert.equal(shell.aiWork.busy(), 'written'); assert.ok((await run('apply_operation', edit(ds.id, 1, 43))).ok); await wait(150);
+        // Its own table first: the one before it stands there until then, and what is written in a view that is drawn anew is gone with it (Safari draws later).
+        shell.store.set({ selectedId: other.id }); await waitFor(() => { const x = root.querySelector('.dm-center dm-table'); const text = (x && x.textContent) || ''; return text.includes('10') && !text.includes('42'); }, 5000, 'the table'); await wait(300); const field = document.createElement('input'); shell.slots.center.appendChild(field); field.focus(); field.value = 'halvskrivet'; field.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+        assert.equal(shell.aiWork.busy(), 'written'); assert.ok((await run('apply_operation', edit(ds.id, 1, 43))).ok); await wait(150); assert.ok(field.isConnected, 'what was written stands, for no view is drawn anew');
         assert.equal(shell.store.get().selectedId, other.id, 'not taken from the person'); field.remove(); marks.clear();
         // Stopp.
         const off = log().onStop(() => { turnedOff++; }); let refuse = /** @type {any} */ (null);
         const held = run('apply_operation', edit(ds.id, 1, 44), { approve: () => new Promise((r) => { refuse = r; }) }); await waitFor(() => refuse, 5000, 'asked');
         pill.querySelector('[data-ai-stop] button').click(); refuse(true); const out = await held; off();
         assert.ok(!out.ok && turnedOff === 1, JSON.stringify(out)); assert.equal((await newest('apply_operation')).state, 'stopped');
+        // A comparison of two versions says how far it has come, and Stopp reaches the work in Python (P-2978).
+        await D.ensure(['engines', 'recipes']); const ops = D.require('data/ifc-ops'); const { bridge: python } = D.require('data/python-bridge'); const real = ops.coreRead; const state = python.state; const versions = /** @type {any[]} */ ([]);
+        try {
+          for (const name of ['Före', 'Efter']) versions.push(await datasets.create({ name: 'Jämförd ' + name, columns: [{ name: 'id', type: 'integer' }], rows: [[1]], kind: 'model' }));
+          let given = /** @type {any} */ (null); python.state = 'ready'; ops.coreRead = (_name, _ids, _args, o) => new Promise((_ok, no) => { given = o; o.signal.addEventListener('abort', () => no(Object.assign(new Error('x'), { name: 'AbortError' }))); });
+          const long = run('compare_versions', { a: versions[0].id, b: versions[1].id }); await waitFor(() => given, 5000, 'the comparison begun'); given.onProgress({ done: 425, total: 1000 });
+          const words = () => [pill.querySelector('.dm-tb-ai-words'), line].map((x) => (x ? x.textContent : '')).join(' ') + main.getAttribute('aria-label'); await waitFor(() => /42\s%/.test(words()), 5000, 'how far: ' + words());
+          pill.querySelector('[data-ai-stop] button').click(); const ended = await long; assert.ok(!ended.ok && ended.error === t('python.interrupted'), JSON.stringify(ended));
+          const e = await newest('compare_versions'); assert.ok(e.state === 'stopped' && !('far' in (await D.require('platform/storage/idb').getSetting(log().PREFIX + e.id, {}))), JSON.stringify(e));
+        } finally { ops.coreRead = real; python.state = state; for (const v of versions) await datasets.remove(v.id); }
         // A flow that was stopped is told as such, not as a fault.
         const stopper = new AbortController(); setTimeout(() => stopper.abort(), 200); await D.require('data/flows').run({ id: 'x-stoppad', name: 'Stoppat flöde', steps: [{ type: 'repeat', id: 'u', params: { until: 'round >= 50', wait_seconds: 1, max_rounds: 50 }, steps: [{ type: 'command', params: { command: 'list_datasets', args: {} } }] }] }, { signal: stopper.signal });
         const said = await waitFor(() => Array.from(document.querySelectorAll('.dm-toast')).find((x) => x.textContent.includes('Stoppat flöde')), 5000, 'told'); assert.equal(said.getAttribute('data-kind'), 'info', said.outerHTML.slice(0, 200));

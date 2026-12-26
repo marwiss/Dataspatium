@@ -17,7 +17,7 @@
     const { grid, cellFor, runsOf } = tools;
     const TAU = 2 * Math.PI;
     /** The largest radius of a curved wall (m), as the core takes it, and the shortest arc proposed. */
-    const MAX_RADIUS = 1000; const MIN_ARC = 0.5;
+    const MAX_RADIUS = 1000; const MIN_ARC = 0.5; /** The least thickness of a wall that has windows in it (m), where nothing but a band says so, and how far a band may lie outside it: the panes are drawn at one face, with the sill. */ const THIN = 0.2; const OUT = 0.12;
     const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
     const cross = (ax, ay, bx, by) => ax * by - ay * bx;
     const turned = (a) => ((a % TAU) + TAU) % TAU;
@@ -78,6 +78,24 @@
           if (q === h || q.model || q.s.c || q.s.t >= s.t) continue;
           const e = [q.from, q.to].map((x) => on([q.s.a[0] + q.s.u[0] * x, q.s.a[1] + q.s.u[1] * x]));
           if (panes.some((w) => e.every((p) => Math.abs(p[1]) <= half + tol && p[0] >= w.from - 0.05 && p[0] <= w.to + 0.05))) q.glass = true;
+        }
+      }
+    }
+
+    /**
+     * The windows of a photographed plan whose thin panes have run together into one coloured band (P-2999): a narrow surface that fills a
+     * gap between two pieces of an outer wall, inside it. @param {any[]} hosts @param {number[][][]} rings the surfaces nothing else has taken @param {any} o
+     */
+    function bands(hosts, rings, o) {
+      if (!rings.length) return; const index = grid(cellFor(rings.flat())); rings.forEach((r, i) => { for (let k = 0; k < r.length; k++) index.add(i, r[k], r[(k + 1) % r.length]); }); const tol = 0.012 + o.grain;
+      for (const h of hosts) {
+        const s = h.s; if (h.model || s.c || s.t < THIN) continue; const on = (p) => [(p[0] - s.a[0]) * s.u[0] + (p[1] - s.a[1]) * s.u[1], cross(s.u[0], s.u[1], p[0] - s.a[0], p[1] - s.a[1])]; const at = (x) => [s.a[0] + s.u[0] * x, s.a[1] + s.u[1] * x];
+        for (const g of s.gaps) {
+          const l = g.to - g.from; if (g.filled || l < o.minGap || l > o.maxGap || h.openings.some((x) => Math.min(x.to, g.to) - Math.max(x.from, g.from) > 0.05)) continue; let got = 0; let end = g.from;
+          const over = [...new Set(index.near(at(g.from), at(g.to), s.t / 2 + tol))].map((i) => { const p = rings[i].map(on); return { lo: Math.min(...p.map((q) => q[0])), hi: Math.max(...p.map((q) => q[0])), low: Math.min(...p.map((q) => q[1])), high: Math.max(...p.map((q) => q[1])) }; })
+            .filter((x) => x.low >= -s.t / 2 - OUT && x.high <= s.t / 2 + OUT && Math.abs(x.low + x.high) < 1.2 * s.t && x.high - x.low < s.t && x.hi - x.lo > 2 * (x.high - x.low) && x.lo >= g.from - 0.2 && x.hi <= g.to + 0.2).sort((x, y) => x.lo - y.lo);
+          for (const x of over) { got += Math.max(0, Math.min(x.hi, g.to) - Math.max(x.lo, end)); end = Math.max(end, x.hi); }
+          if (got < 0.65 * l) continue; g.filled = true; h.openings.push({ from: g.from, to: g.to, fill: 'window', side: 'left', operation: null, block: '', why: ['glazed'] });
         }
       }
     }
@@ -316,7 +334,7 @@
       }
       walls.forEach((w, i) => { w.a = ends[i].a; w.b = ends[i].b; });
     }
-    return { windows, curved, chained, within, windowsRound, arcsFrom, host, hostOf, roundOf, along, meet, bent, onArc };
+    return { windows, bands, curved, chained, within, windowsRound, arcsFrom, host, hostOf, roundOf, along, meet, bent, onArc };
   }
 
   D.define('data/drawing-shapes', [], () => ({ make: dataspatiumDrawingShapes, source: dataspatiumDrawingShapes.toString() }));

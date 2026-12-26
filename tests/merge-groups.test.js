@@ -4,7 +4,8 @@
  * Tests for what a merge says and leaves (P-2325): both sides' own application, person and organisation are one in the merged file,
  * since the schema wants an application once (G718); a wall both moved is one row in Dela with how far each moved it, one choice for all
  * its conflicts and names without the file's codes (G716, G725); a press without a choice says so beside the button (G717); and with
- * every choice for the latest version the merge says that nothing of one's own is left (G728).
+ * every choice for the latest version the merge says that nothing of one's own is left (G728). A wall two moved is one question with what follows (P-3056), its rooms are
+ * worked out before the model goes (P-3061), and the version names the conflict it settles (P-3060).
  */
 (function () {
   'use strict';
@@ -53,7 +54,7 @@
     assert.equal(groups.length, 1, 'one wall');
     const side = t('cde.merge.side.theirs', { latest: '5' }); const head = headOf(groups[0], { theirs: side });
     assert.ok(head.startsWith('Ytterv\u00e4gg') && !head.includes('X2'), 'its name without the file\'s codes: ' + head);
-    assert.ok(/1[.,]4 m/.test(head) && /0[.,]4 m/.test(head) && head.includes(side) && head.includes(t('cde.merge.side.ours')), 'how far each moved it: ' + head);
+    assert.ok(/1[.,]4 m/.test(head) && /0[.,]4 m/.test(head) && head.includes(side) && head.includes(t('cde.merge.ask', { name: '\u0001', ours: '\u0001', theirs: '\u0001', side }).split('\u0001')[2]), 'how far each moved it: ' + head);
     assert.ok(!D.require('ui/thing-words').mergeName(list[0]).includes('X2'), 'nor in the row under it');
     /** @type {Record<string, string>} */ const picks = {}; let applied = 0;
     const out = choiceList(list, picks, (x) => String(x.key), (x) => ifcMerge.choosable(x), { row: 'data-cde-merge-conflict', theirs: side, apply: () => { applied++; } });
@@ -81,6 +82,162 @@
     assert.ok(none.ok && none.nothing === true, 'nothing left: ' + dec.decode(none.bytes));
     const wall = await merge(model({ x: 1400, more: more.concat(`#41=IFCWALL('${g('41')}',#34,'Min',$,$,$,$,$,$);`) }), theirs, { choices: { '*': 'theirs' } });
     assert.ok(wall.ok && wall.nothing === false, 'the wall is left');
+    return 'ok';
+  }, 60000);
+
+  /**
+   * An invented house of its own (P-3056): the inner wall 'IV K' with a door between the rooms K and V, as an app writes it, with the
+   * rooms' areas and boundaries worked out from the wall; and a door 'Gamla' in the outer wall. A side moves the wall to `x`, writes
+   * the boundaries anew under GlobalIds of its own (`own`), and has taken the old door away (`gone`) or only stamped it (`stamp`).
+   * @param {{x?: number, own?: string, gone?: boolean, stamp?: boolean}} [o]
+   */
+  const house = (o = {}) => {
+    const x = o.x || 6000; const n = o.own ? (o.own === 'a' ? 300 : 400) : 100; const id = (/** @type {string} */ s) => g(o.own ? o.own + s : s);
+    const bound = (/** @type {number} */ k, /** @type {number} */ room, /** @type {number} */ by, /** @type {string} */ name) => [`#${n + k}=IFCRELSPACEBOUNDARY1STLEVEL('${id('9' + k)}',$,'${name}',$,#${room},#${by},#${n + k + 1},.PHYSICAL.,.INTERNAL.,$);`,
+      `#${n + k + 1}=IFCCONNECTIONSURFACEGEOMETRY(#${n + k + 2},$);`, `#${n + k + 2}=IFCPLANE(#${n + k + 3});`, `#${n + k + 3}=IFCAXIS2PLACEMENT3D(#${n + k + 4},$,$);`, `#${n + k + 4}=IFCCARTESIANPOINT((${x}.,0.,${k}.));`];
+    const placed = (/** @type {number} */ k, /** @type {string} */ to, /** @type {string} */ point) => [`#${k}=IFCLOCALPLACEMENT(${to},#${k + 1});`, `#${k + 1}=IFCAXIS2PLACEMENT3D(#${k + 2},$,$);`, `#${k + 2}=IFCCARTESIANPOINT((${point}));`];
+    const area = (/** @type {number} */ k, /** @type {number} */ room, /** @type {number} */ v) => [`#${k}=IFCQUANTITYAREA('NetFloorArea',$,$,${v}.,$);`, `#${k + 1}=IFCELEMENTQUANTITY('${g(String(k + 1))}',$,'Qto_SpaceBaseQuantities',$,$,(#${k}));`, `#${k + 2}=IFCRELDEFINESBYPROPERTIES('${g(String(k + 2))}',$,$,$,(#${room}),#${k + 1});`];
+    return model({ more: [
+      ...placed(24, '$', `${x}.,0.,0.`), `#30=IFCWALL('${g('30')}',$,'IV K',$,$,#24,$,$,$);`,
+      ...placed(31, '#24', '0.,900.,0.'), `#34=IFCOPENINGELEMENT('${g('34')}',$,'Hal K',$,$,#31,$,$,$);`, `#35=IFCRELVOIDSELEMENT('${g('35')}',$,$,$,#30,#34);`,
+      ...placed(36, '#31', '0.,0.,0.'), `#39=IFCDOOR('${g('39')}',$,'Dörr K',$,$,#36,$,$,2100.,900.,$,$,$);`, `#40=IFCRELFILLSELEMENT('${g('40')}',$,$,$,#34,#39);`,
+      `#50=IFCSPACE('${g('50')}',$,'101',$,$,#51,$,'Kök',.ELEMENT.,.INTERNAL.,$);`, ...placed(51, '$', '0.,0.,0.'), `#60=IFCSPACE('${g('60')}',$,'102',$,$,#61,$,'Vardagsrum',.ELEMENT.,.INTERNAL.,$);`, ...placed(61, '$', `${x}.,0.,0.`),
+      ...area(70, 50, x / 100), ...area(80, 60, 120 - x / 100), ...bound(0, 50, 30, 'K wall'), ...bound(10, 60, 30, 'V wall'), ...bound(20, 50, 39, 'K door'),
+      ...(o.stamp ? maker(200, '1.0') : []), ...(o.gone ? [] : [`#90=IFCOPENINGELEMENT('${g('90')}',${o.stamp ? '#204' : '$'},'Hal G',$,$,$,$,$,$);`, `#91=IFCRELVOIDSELEMENT('${g('91')}',$,$,$,#10,#90);`, `#92=IFCDOOR('${g('92')}',${o.stamp ? '#204' : '$'},'Gamla',$,$,$,$,$,2100.,900.,$,$,$);`, `#93=IFCRELFILLSELEMENT('${g('93')}',$,$,$,#90,#92);`]),
+    ] });
+  };
+  const houses = (/** @type {any} */ options) => ifcMerge.merge(enc.encode(house()), enc.encode(house({ x: 5600, own: 'a', stamp: true })), enc.encode(house({ x: 6400, own: 'b', gone: true })), options);
+  /** The boundaries of a file: whose room, by what, and where the surface stands. @param {string} text */
+  const boundaries = (text) => Array.from(text.matchAll(/^#\d+=IFCRELSPACEBOUNDARY1STLEVEL\('[^']*',[^,]*,'([^']*)',\$,#(\d+),#(\d+),#(\d+)/gm), (m) => {
+    let at = m[4]; for (let i = 0; i < 3; i++) at = (new RegExp(`^#${at}=[A-Z0-9]+\\(#(\\d+)`, 'm').exec(text) || [])[1];
+    return `${m[1]} ${(new RegExp(`^#${at}=IFCCARTESIANPOINT\\(\\((\\d+)`, 'm').exec(text) || [])[1]}`;
+  }).sort();
+
+  test('merge groups (P-3056, P-3061): a wall two people moved is one question with the two places and what follows, an answer holds for all of it, and a door only stamped stays deleted', async (assert) => {
+    await D.ensure(['dela']);
+    const { groupsOf, choiceList, choiceWords } = D.require('ui/share/conflict-groups');
+    const got = await houses({}); const list = ifcMerge.details(got.conflicts, { versionIndex: 2 }); const side = t('cde.merge.side.theirs', { latest: '2' });
+    assert.ok(list.length > 3, 'conflicts in the file: ' + list.length); assert.equal(groupsOf(list).length, 1, 'one question: ' + JSON.stringify(groupsOf(list).map((x) => [x.key, x.list.map((y) => y.key)])));
+    assert.deepEqual(got.resolved.filter((x) => x.untouched && /DOOR$/i.test(String(x.entity))).map((x) => x.chosen), ['theirs'], 'the door the other took away is no question: ' + JSON.stringify(got.resolved.map((x) => [x.entity, x.chosen, x.untouched])));
+    // A name both have written is asked about for itself, beside the move.
+    const both = await ifcMerge.merge(enc.encode(house()), enc.encode(house({ x: 5600, own: 'a' }).replace("'IV K'", "'IV K1'")), enc.encode(house({ x: 6400, own: 'b' }).replace("'IV K'", "'IV K2'")), {});
+    const two = groupsOf(ifcMerge.details(both.conflicts, { versionIndex: 2 })); assert.deepEqual([two.length, two.filter((x) => x.cause).length], [2, 1], 'the move and the name: ' + JSON.stringify(two.map((x) => [x.key, x.list.map((y) => y.key)])));
+    /** @type {Record<string, string>} */ const picks = {}; const state = /** @type {any} */ ({});
+    const out = choiceList(list, picks, (x) => String(x.key), (x) => ifcMerge.choosable(x), { row: 'data-cde-merge-conflict', theirs: side, note: { max: 2000, state, before: 'Väggen flyttad' } });
+    assert.equal(out.asked, 1);
+    const box = document.createElement('div'); box.append(...out.rows, /** @type {HTMLElement} */ (out.controls)); document.body.appendChild(box);
+    try {
+      const asks = /** @type {any} */ (box.querySelector('[data-cde-merge-cause="moved"] .dm-choice-row')).textContent;
+      const five = D.require('ui/i18n').formatNumber(5.6) + ' m'; const six = D.require('ui/i18n').formatNumber(6.4) + ' m';
+      assert.ok(asks.startsWith(t('cde.merge.ask', { name: 'IV K', ours: five, theirs: six, side })), 'in words: ' + asks);
+      assert.ok(['Dörr K', 'Kök', 'Vardagsrum'].every((x) => asks.includes(x)) && asks.includes(t('cde.merge.ask.rooms')) && !/IFC|#\d/.test(asks), 'and what follows: ' + asks);
+      const whole = /** @type {any} */ (box.querySelector('[data-cde-merge-pick-element]')); const field = /** @type {any} */ (box.querySelector('[data-cde-merge-message]'));
+      assert.equal(field.value, 'Väggen flyttad', 'nothing chosen yet');
+      whole.value = 'ours'; whole.dispatchEvent(new Event('change', { bubbles: true }));
+      const line = t('cde.merge.said.cause.ours', { name: 'IV K', ours: five, theirs: six, side });
+      assert.deepEqual(field.value.split('\n'), ['Väggen flyttad', t('cde.merge.said', { side }), line], 'the choice in the message (P-3060)');
+      assert.deepEqual(choiceWords(list, picks, side), [line]);
+      field.value = 'Med egna ord'; field.dispatchEvent(new Event('input', { bubbles: true }));
+      /** @type {any} */ (box.querySelector('[data-cde-merge-all="theirs"]')).click();
+      assert.deepEqual([field.value, state.text], ['Med egna ord', 'Med egna ord'], 'what the person wrote stays');
+    } finally { box.remove(); }
+    for (const [choices, x] of /** @type {[any, number][]} */ ([[picks, 6400], [{ '*': 'ours' }, 5600], [Object.fromEntries(list.map((y) => [y.key, 'ours'])), 5600]])) {
+      const r = await houses({ choices }); assert.ok(r.ok, x + ': ' + JSON.stringify(r.conflicts).slice(0, 300)); const text = dec.decode(r.bytes);
+      assert.deepEqual(boundaries(text), [`K door ${x}`, `K wall ${x}`, `V wall ${x}`], x + ': every boundary once, at the wall chosen');
+      assert.deepEqual(Array.from(text.matchAll(/'NetFloorArea',\$,\$,(\d+)/g), (m) => Number(m[1])), [x / 100, 120 - x / 100], x + ': the areas follow'); assert.ok(!text.includes("'Gamla'") && !text.includes("'Hal G'"), x + ': the old door is not brought back');
+      const defined = new Set(Array.from(text.matchAll(/^#(\d+)=/gm), (m) => m[1])); const loose = Array.from(text.slice(text.indexOf('DATA;')).replace(/'(?:[^']|'')*'/g, "''").matchAll(/#(\d+)/g), (m) => m[1]).filter((k) => !defined.has(k));
+      assert.deepEqual(loose, [], 'no reference to a record that went');
+    }
+    return 'ok';
+  }, 60000);
+
+  test('merge groups (P-3056): a long list opens in full, and a choice for a row there counts', async (assert) => {
+    await D.ensure(['dela']);
+    const list = Array.from({ length: 24 }, (_x, i) => ({ key: `k${i}.Name`, guid: g(String(500 + i)), attribute: 'Name', op: 'set', base: 'A', ours: 'B', theirs: 'C' }));
+    /** @type {Record<string, string>} */ const picks = {}; const out = D.require('ui/share/conflict-groups').choiceList(list, picks, (x) => String(x.key), () => true, { row: 'data-cde-merge-conflict', theirs: 'version 2' });
+    const box = document.createElement('div'); box.append(...out.rows); document.body.appendChild(box);
+    try {
+      assert.equal(out.asked, 24); assert.equal(box.querySelectorAll('[data-cde-merge-conflict]').length, 20);
+      const rest = /** @type {any} */ (box.querySelector('details[data-cde-merge-rest="4"]')); assert.equal(rest.querySelector('summary').textContent, t('cde.merge.rest', { n: '4' }));
+      rest.open = true; await new Promise((done) => setTimeout(done, 50));
+      assert.equal(box.querySelectorAll('[data-cde-merge-conflict]').length, 24, 'all of them');
+      const last = /** @type {any} */ (box.querySelector('[data-cde-merge-pick="k23.Name"]')); last.value = 'ours'; last.dispatchEvent(new Event('change', { bubbles: true }));
+      assert.deepEqual(picks, { 'k23.Name': 'ours' });
+    } finally { box.remove(); }
+    return 'ok';
+  }, 30000);
+
+  test('merge groups (P-3056): what one side took away is asked about first, by itself, and a choice for all opens what was hidden and names it', async (assert) => {
+    await D.ensure(['dela']); const { groupsOf, choiceList } = D.require('ui/share/conflict-groups');
+    // The door one side took away and the other named, beside the wall both moved.
+    const named = (/** @type {string} */ s) => s.replace("'Gamla'", "'Gamla 2'"); assert.ok(house({}).includes("'Gamla'") && !house({ x: 6400, own: 'b', gone: true }).includes("'Gamla'"), 'the door stands in one only');
+    const got = await ifcMerge.merge(enc.encode(house()), enc.encode(named(house({ x: 5600, own: 'a', stamp: true }))), enc.encode(house({ x: 6400, own: 'b', gone: true })), {}); const asked = groupsOf(ifcMerge.details(got.conflicts, { versionIndex: 2 }));
+    assert.deepEqual(asked.map((x) => x.cause && x.cause.kind), ['deleted', 'moved'], JSON.stringify(asked.map((x) => [x.key, x.list.map((y) => y.key)]))); assert.ok(asked[0].cause.roots[0].name.includes('Gamla'), asked[0].cause.roots[0].name);
+    // Kept, the door stands in its hole in the wall again; let go of, nothing of it is left.
+    for (const side of ['ours', 'theirs']) {
+      const r = await ifcMerge.merge(enc.encode(house()), enc.encode(named(house({ x: 5600, own: 'a', stamp: true }))), enc.encode(house({ x: 6400, own: 'b', gone: true })), { choices: { '*': side } }); assert.ok(r.ok, JSON.stringify(r.conflicts).slice(0, 300)); const text = dec.decode(r.bytes);
+      assert.deepEqual([/^#92=IFCDOOR\(.*'Gamla 2'/m, /^#90=IFCOPENINGELEMENT/m, /^#91=IFCRELVOIDSELEMENT\(.*#10,#90\)/m, /^#93=IFCRELFILLSELEMENT\(.*#90,#92\)/m].map((x) => x.test(text)), Array(4).fill(side === 'ours'), side);
+    }
+    const list = Array.from({ length: 23 }, (_x, i) => ({ key: `k${i}.Name`, guid: g(String(500 + i)), attribute: 'Name', op: 'set', base: 'A', ours: 'B', theirs: 'C', elements: [{ guid: g(String(500 + i)), type: 'IFCWALL', name: 'V' + i }], elementsTotal: 1 }));
+    list.push(/** @type {any} */ ({ key: 'door', kind: 'delete-modify', deletedBy: 'theirs', guid: g('600'), elements: [{ guid: g('600'), type: 'IFCDOOR', name: 'Dörr sovrum 2' }], elementsTotal: 1 }));
+    /** @type {Record<string, string>} */ const picks = {}; const out = choiceList(list, picks, (x) => x.elements[0].name, () => true, { row: 'data-cde-merge-conflict', theirs: 'version 2' }); const box = document.createElement('div'); box.append(...out.rows, /** @type {HTMLElement} */ (out.controls)); document.body.appendChild(box);
+    try {
+      assert.equal(/** @type {any} */ (box.querySelector('[data-cde-merge-conflict]')).textContent.startsWith('Dörr sovrum 2'), true, 'the door taken away stands first');
+      const seen = () => Array.from(box.querySelectorAll('[data-cde-merge-conflict]')); assert.equal(seen().length, 20);
+      /** @type {any} */ (box.querySelector('[data-cde-merge-all="ours"]')).click(); await new Promise((done) => setTimeout(done, 50));
+      assert.equal(seen().length, 24, 'the rest opened, each once'); assert.ok(seen().every((x) => /** @type {any} */ (x.querySelector('dm-select')).value === 'ours'), 'each with its answer'); assert.deepEqual(picks, { '*': 'ours' });
+      const said = /** @type {any} */ (box.querySelector('[data-cde-merge-unchosen]')).textContent; assert.ok(['V19', 'V20', 'V21', 'V22'].every((x) => said.includes(x)) && !said.includes('V18'), 'what was hidden is named: ' + said);
+    } finally { box.remove(); }
+    return 'ok';
+  }, 60000);
+
+  test('merge groups (P-3060): a version made of the choices names the conflict it settles where the server takes it, and goes without where it does not, or no longer has it', async (assert) => {
+    const { opencde, families } = await D.ensure(['cde'], () => ({ opencde: D.require('api/families/opencde'), families: D.require('api/families/databases') }));
+    const server = D.require('tests/fixtures/version-server'); const connectors = D.require('api/connectors');
+    for (const settles of [true, false]) {
+      const base = 'dataspatium-asset://tests/settles-' + settles; const options = { settles, strict: false }; const world = server.create({ [base]: 'anna' }, options); let connector = /** @type {any} */ (null);
+      try {
+        connector = (await families.createConnector('opencde', { baseUrl: base, clientId: 'dataspatium', clientSecret: '' })).connector; await opencde.login(connector, { popup: world.signIn, redirectUri: server.REDIRECT });
+        const up = (/** @type {string|Uint8Array} */ body, /** @type {any} */ o) => opencde.uploadDocument(connector, new File([/** @type {any} */ (body)], 'hus.ifc'), Object.assign({ redirectUri: server.REDIRECT, popup: world.uploadPage }, o));
+        const starts = () => world.requests.filter((r) => /\/upload-documents$/.test(r.url)).map((r) => JSON.parse(String(r.body)).files[0]);
+        await up(model(), { projectId: server.PROJECT }); await up(model({ x: 400 }), { documentId: server.DOC, baseVersionIndex: 1 });
+        const refused = await up(model({ x: 1400 }), { documentId: server.DOC, baseVersionIndex: 1, message: 'Min' }).catch((/** @type {any} */ e) => e);
+        assert.equal(refused.status, 412); assert.ok(/^[0-9a-f]{40}$/.test(refused.conflictCommit), 'kept on a branch');
+        const third = await up(model({ x: 1400 }), { documentId: server.DOC, baseVersionIndex: 2, message: 'Vald', resolvesConflict: refused.conflictCommit });
+        assert.equal(Number(third.version_index), 3); assert.equal(starts().pop().resolves_conflict_commit, settles ? refused.conflictCommit : undefined, settles ? 'named' : 'a server that does not know the field is not sent it');
+        const list = (await opencde.history(connector, server.DOC)).entries; const commit = await opencde.versionCommit(connector, server.DOC, 3);
+        assert.deepEqual([list[0].resolves, commit.resolves, commit.sideCommit], [settles, settles, settles ? refused.conflictCommit : null], 'read back');
+        if (!settles) continue;
+        const before = starts().length;
+        const fourth = await up(model({ x: 1500 }), { documentId: server.DOC, baseVersionIndex: 3, message: 'Igen', resolvesConflict: 'ab'.repeat(20) });
+        assert.equal(Number(fourth.version_index), 4); assert.deepEqual(starts().slice(before).map((x) => 'resolves_conflict_commit' in x), [true, false], 'gone there: sent again without it');
+        // Any other refusal is said as it is, and nothing is sent again.
+        options.strict = true; const count = starts().length; const other = await up(model({ x: 1600 }), { documentId: server.DOC, baseVersionIndex: 4, message: 'Fel', resolvesConflict: 'cd'.repeat(20) }).catch((/** @type {any} */ e) => e); options.strict = false;
+        assert.deepEqual([other.status, other.field, starts().length - count], [400, 'message', 1], 'another field: ' + other.message);
+      } finally { world.stop(); if (connector) { await opencde.logout(connector).catch(() => {}); await connectors.remove(connector.id); } }
+    }
+    return 'ok';
+  }, 60000);
+
+  test('merge groups (P-3061): a merge that left rooms to work out is asked about before it goes, and goes only on an answer', async (assert) => {
+    await D.ensure(['dela']);
+    const { roomsFirst } = D.require('ui/share/cde-send'); const rooms = D.require('data/merge-rooms'); const datasets = D.require('data/datasets'); const real = Object.assign({}, rooms);
+    const ds = await datasets.create({ name: 'Rum', columns: [{ name: 'a', type: 'text' }], rows: [['1']], source: { kind: 'test', cde: { versionIndex: 2 } } });
+    /** @type {any[]} */ const asked = []; let reply = /** @type {any} */ (false); let works = true; let ran = 0;
+    const ui = { dialog: { open: async (/** @type {any} */ o) => { asked.push(o); return reply; } } };
+    const left = () => ({ rooms: [{ id: 50, guid: g('50'), name: 'Kök' }], nameless: 0, through: [], state: 'due', detail: '' });
+    try {
+      rooms.ready = () => false; rooms.recompute = async (/** @type {string} */ id, /** @type {any} */ x) => { ran++; if (works) { x.state = 'done'; await rooms.keepDue(id, x); } else { x.state = 'failed'; x.detail = 'inget Python i provet'; } };
+      assert.deepEqual(await roomsFirst(ui, ds.id), { go: true, note: '' }, 'nothing left: nothing asked'); assert.equal(asked.length, 0);
+      await rooms.keepDue(ds.id, left(), 2);
+      assert.deepEqual(await roomsFirst(ui, ds.id), { go: false, note: '' }, 'a dialog closed sends nothing'); assert.ok(asked[0].body.textContent.includes('Kök'), 'the room is named'); assert.equal(ran, 0, 'and Python is not started');
+      reply = 'anyway'; assert.deepEqual(await roomsFirst(ui, ds.id), { go: true, note: t('mergerooms.ask.note', { names: 'Kök' }) }, 'sent as it is, the message says so');
+      works = false; reply = 'work'; const open = ui.dialog.open; ui.dialog.open = async (o) => { const r = await open(o); reply = false; return r; };
+      assert.equal((await roomsFirst(ui, ds.id)).go, false); assert.ok(asked[asked.length - 1].body.textContent.includes('inget Python i provet'), 'a failure is told and asked about again');
+      works = true; rooms.ready = () => true; const n = asked.length;
+      assert.equal((await roomsFirst(ui, ds.id)).go, true); assert.equal(asked.length, n, 'worked out without a question when Python runs'); assert.deepEqual(await rooms.due(ds.id), [], 'and done');
+      await rooms.keepDue(ds.id, left(), 1); assert.deepEqual(await rooms.due(ds.id), [], 'another version stands there now');
+    } finally { Object.assign(rooms, real); await datasets.remove(ds.id); }
     return 'ok';
   }, 60000);
 })();

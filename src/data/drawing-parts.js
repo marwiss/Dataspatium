@@ -236,6 +236,8 @@
       if (!block && /-(seen|hidden|above|layers|section)$/.test(n)) return '';
       if (!block && /(^|[^a-z])(dim|dims|m[åa]tt|iden|hatch|patt|skraff)/.test(n)) return '';
       if (/r[äa]cke|rekk|rail|hral|gel[äa]nder|handlist/.test(n)) return '';
+      // Revit's own families, whose names say the kind of door or window and not that it is one.
+      if (block && /(single|double)[- ]?(flush|panel|glass)/.test(n)) return 'door'; if (block && /(^|[^a-z])(fixed|casement|awning|hopper)([^a-z]|$)/.test(n)) return 'window';
       for (const [role, re] of WORDS) if (/** @type {RegExp} */ (re).test(n)) return !block || BLOCK_ROLES.includes(String(role)) ? String(role) : '';
       // A layer of nothing but text by its name has the rooms' names; what is written elsewhere than in a room names none.
       if (!block && /(^|[^a-zåäö])(texte?r?|texts|txt)([^a-zåäö]|$)/.test(n)) return 'label';
@@ -284,10 +286,12 @@
      */
     function proposed(drawing, layers, factor) {
       const swings = new Map(); const segs = new Map();
+      // Swings the picture's reading has found by their leaves (data/scan-swings) say which pen draws the doors; the bows of the others are fittings and signs.
+      const sure = drawing.items.some((it) => it.swing);
       for (const it of drawing.items) {
         const l = layers.get(it.layer); if (!l || l.guess) continue;
         if (it.kind === 'text') continue;
-        if (it.kind === 'arc') { if (isSwing(it, factor)) swings.set(it.layer, (swings.get(it.layer) || 0) + 1); continue; }
+        if (it.kind === 'arc') { if (isSwing(it, factor) && (!sure || it.swing)) swings.set(it.layer, (swings.get(it.layer) || 0) + 1); continue; }
         if (it.kind !== 'path') continue;
         if (!segs.has(it.layer)) segs.set(it.layer, []);
         const list = segs.get(it.layer); const n = it.pts.length; const p = it.pts.map((x) => [x[0] * factor, x[1] * factor]);
@@ -298,7 +302,7 @@
       const known = Array.from(layers.values()).map((l) => l.guess);
       if (!known.includes('door')) for (const [name, n] of swings) if (n >= 0.3 * layers.get(name).lines) layers.get(name).guess = 'door';
       if (known.includes('wall')) return;
-      const grain = Math.min(0.015, (Number(drawing.grain) || 0) * factor); const o = Object.assign({}, DEFAULTS, { grain, off: DEFAULTS.off + grain });
+      const grain = Math.min(0.015, (Number(drawing.grain) || 0) * factor); const o = Object.assign({}, DEFAULTS, { grain, off: DEFAULTS.off + grain, photo: !!drawing.photo });
       const scores = [];
       for (const [name, list] of segs) {
         if (list.length > 200000 || layers.get(name).guess) continue;
@@ -369,7 +373,7 @@
         if (r.l < o.minWall) return;
         for (const j of index.near(r.a, r.b, o.maxThickness)) {
           const q = runs[j];
-          if (j <= i || q.l < o.minWall || Math.abs(cross(r.u[0], r.u[1], q.u[0], q.u[1])) > 0.0125) continue;
+          if (j <= i || q.l < o.minWall || Math.abs(cross(r.u[0], r.u[1], q.u[0], q.u[1])) > Math.max(0.0125, Math.min(0.06, (o.photo ? 3.5 : 2) * o.grain / Math.min(r.l, q.l)))) continue;
           const [p0, p1] = [on(r, q.a), on(r, q.b)];
           const lo = Math.max(0, Math.min(p0[0], p1[0])); const hi = Math.min(r.l, Math.max(p0[0], p1[0]));
           if (hi - lo < o.minWall) continue;
@@ -379,9 +383,17 @@
           if (t > o.maxThickness + 1e-6 || t <= o.off) continue;
           const pair = { i, j, lo, hi, d, t, skew: Math.abs(at(hi) - at(lo)) };
           near[i].push(pair); near[j].push(pair);
-          if (t >= o.minThickness - 1e-6 && hi - lo >= Math.min(0.3, 0.9 * t)) pairs.push(pair);
+          // On a photo the strokes of a letter and the ends of a fitting are as broad as they are long.
+          if (t >= o.minThickness - 1e-6 && hi - lo >= (o.photo ? Math.min(0.45, 1.3 * t) : Math.min(0.3, 0.9 * t))) pairs.push(pair);
         }
       });
+      // On a photo a flight's steps are in the walls' pen: four lines or more of one length, as far from each other as a step is deep.
+      if (o.photo) {
+        const alike = near.map((list, k) => list.map((p) => { const n = p.i === k ? p.j : p.i; const m = runs[n]; return { n, y: on(runs[k], [(m.a[0] + m.b[0]) / 2, (m.a[1] + m.b[1]) / 2])[1], same: p.hi - p.lo >= 0.8 * Math.max(runs[k].l, m.l) }; }).filter((x) => x.same && Math.abs(x.y) > 0.18 && Math.abs(x.y) < 0.42));
+        const between = alike.map((list) => list.some((x) => x.y > 0 && list.some((z) => z.y < 0 && Math.abs(x.y + z.y) < 0.2 * x.y)));
+        const steps = new Set(); alike.forEach((list, k) => { if (between[k] && list.some((x) => between[x.n])) for (const n of [k, ...list.map((x) => x.n)]) steps.add(n); });
+        if (steps.size) for (let n = pairs.length - 1; n >= 0; n--) if (steps.has(pairs[n].i) && steps.has(pairs[n].j)) pairs.splice(n, 1);
+      }
       // How common each thickness is, by the length of the pairs that have it.
       const common = new Map(); let most = 0;
       for (const p of pairs) { const k = Math.round(p.t / 0.01); common.set(k, (common.get(k) || 0) + (p.hi - p.lo)); }
@@ -402,14 +414,16 @@
         const out = beside.filter((m) => m < -o.off || m > p.t + o.off);
         p.held = out.some((m) => { const lo = Math.min(0, m); const hi = Math.max(p.t, m); return hi - lo <= o.maxThickness && chain([0, ...beside, p.t].filter((x) => x >= lo && x <= hi).sort((x, y) => x - y)); });
       }
-      const score = (p) => (p.hi - p.lo) * (0.3 + weight(p.t) / (most || 1)) * (p.held ? 0.01 : p.layers ? 4 : 1);
+      // On a photo, what stands beside a wall is drawn in its pen: a stair's side or a lift's is no second face of a wall that has one nearer, in a thickness more of the walls have.
+      if (o.photo) for (const p of pairs) p.beside = p.t > 0.25 && [p.i, p.j].some((k) => near[k].some((q) => q !== p && q.t >= o.minThickness && q.t < 0.65 * p.t && weight(q.t) > weight(p.t) && q.hi - q.lo >= 0.4 * (p.hi - p.lo)));
+      const score = (p) => (p.hi - p.lo) * (0.3 + weight(p.t) / (most || 1)) * (p.held || p.beside ? 0.01 : p.layers ? 4 : 1);
       pairs.sort((p, q) => score(q) - score(p) || p.t - q.t);
       const used = runs.map(() => /** @type {number[][]} */ ([]));
       const pieces = [];
       const mark = (k, r, lo, hi) => { const x = on(runs[k], [r.a[0] + r.u[0] * lo, r.a[1] + r.u[1] * lo])[0]; const y = on(runs[k], [r.a[0] + r.u[0] * hi, r.a[1] + r.u[1] * hi])[0]; used[k].push(x < y ? [x, y] : [y, x]); };
       const back = (k, r) => used[k].map(([x, y]) => { const q = runs[k]; const p = on(r, [q.a[0] + q.u[0] * x, q.a[1] + q.u[1] * x])[0]; const s = on(r, [q.a[0] + q.u[0] * y, q.a[1] + q.u[1] * y])[0]; return p < s ? [p, s] : [s, p]; });
       for (const p of pairs) {
-        const r = runs[p.i]; const n = [-r.u[1], r.u[0]];
+        const r = runs[p.i]; const n = [-r.u[1], r.u[0]]; if (p.beside && (used[p.i].length || used[p.j].length)) continue;
         for (const [lo, hi] of without([p.lo, p.hi], used[p.i].concat(back(p.j, r)))) {
           if (hi - lo < Math.max(o.minWall, Math.min(0.3, 0.9 * p.t))) continue;
           const q = runs[p.j];
@@ -429,32 +443,40 @@
     function reached(hosts, found, index, o) {
       const atEnd = (h, way) => h.openings.some((x) => Math.abs(way > 0 ? x.to - h.to : x.from - h.from) < 0.03);
       const most = (t) => Math.max(o.minWall, Math.min(0.3, 0.9 * t)) + 0.02;
+      /** A line across a wall's line, between its faces, at a place along it. */
+      const acrossAt = (h, x) => { const { a, u, t } = h.s; const m = [a[0] + u[0] * x, a[1] + u[1] * x]; return found.index.near([m[0] + u[1] * t / 2, m[1] - u[0] * t / 2], [m[0] - u[1] * t / 2, m[1] + u[0] * t / 2], 0.02 + 2 * o.grain).some((k) => { const r = found.runs[k]; const [p, q] = [r.a, r.b].map((v) => [(v[0] - m[0]) * u[0] + (v[1] - m[1]) * u[1], cross(u[0], u[1], v[0] - m[0], v[1] - m[1])]); return Math.max(Math.abs(p[0]), Math.abs(q[0])) < 0.02 + 2 * o.grain && Math.min(p[1], q[1]) < -0.4 * t && Math.max(p[1], q[1]) > 0.4 * t; }); };
+      const capped = (h, way) => acrossAt(h, way > 0 ? h.to : h.from);
       for (const h of hosts) {
         if (h.model || h.glass || h.s.at) continue;
         const { a, u, t } = h.s;
         for (const way of [-1, 1]) {
-          if (!atEnd(h, way)) continue;
-          const end = way > 0 ? h.to : h.from; const e = [a[0] + u[0] * end, a[1] + u[1] * end]; let best = null; const bits = [];
-          for (const i of new Set(index.near(e, e, most(t) + o.maxThickness))) {
+          const known = atEnd(h, way); if (!known && !capped(h, way)) continue;
+          const end = way > 0 ? h.to : h.from; const e = [a[0] + u[0] * end, a[1] + u[1] * end]; let best = null; let hole = 0; const bits = [];
+          for (const i of new Set(index.near(e, known ? e : [e[0] + u[0] * o.maxGap * way, e[1] + u[1] * o.maxGap * way], most(t) + o.maxThickness))) {
             const q = hosts[i]; if (q === h || q.s.at) continue;
             const sin = Math.abs(cross(u[0], u[1], q.s.u[0], q.s.u[1])); if (sin < 0.17) continue;
             const lean = Math.sqrt(Math.max(0, 1 - sin * sin)) / sin; const s = cross(q.s.a[0] - e[0], q.s.a[1] - e[1], q.s.u[0], q.s.u[1]) / cross(u[0], u[1], q.s.u[0], q.s.u[1]) * way;
             const d = s - q.s.t / 2 / sin;
             // The bit's own end and the far wall's outer face look like a wall too, thicker than it is long.
             if (!q.model && !q.openings.length && q.to - q.from < q.s.t) { if (Math.abs(d) < 0.03) bits.push(q); continue; }
-            if (d <= 0.03 || d > most(t) || (best && d >= best)) continue;
+            if (d <= 0.03 || d > (known ? most(t) : o.maxGap + most(t)) || (best && d >= best)) continue;
             const x = [e[0] + u[0] * s * way, e[1] + u[1] * s * way]; const m = (x[0] - q.s.a[0]) * q.s.u[0] + (x[1] - q.s.a[1]) * q.s.u[1]; const room = t / 2 / sin + q.s.t / 2 * lean + 0.06;
             if (m < q.from - room - (atEnd(q, -1) ? most(q.s.t) : 0) || m > q.to + room + (atEnd(q, 1) ? most(q.s.t) : 0)) continue;
             // Both faces are drawn over most of the bit.
-            const far = [e[0] + u[0] * d * way, e[1] + u[1] * d * way]; const side = [0, 0];
+            const far = [e[0] + u[0] * d * way, e[1] + u[1] * d * way]; const side = [0, 0]; const starts = [d, d];
             for (const k of found.index.near(e, far, t / 2 + 0.05)) {
               const r = found.runs[k]; if (Math.abs(cross(u[0], u[1], r.u[0], r.u[1])) > 0.05) continue;
               const v = [r.a, r.b].map((p) => [((p[0] - e[0]) * u[0] + (p[1] - e[1]) * u[1]) * way, cross(u[0], u[1], p[0] - e[0], p[1] - e[1])]); const off = (v[0][1] + v[1][1]) / 2;
               if (Math.abs(Math.abs(off) - t / 2) > 0.02 + o.off) continue;
-              const n = off > 0 ? 1 : 0; side[n] = Math.max(side[n], Math.min(d, Math.max(v[0][0], v[1][0])) - Math.max(0, Math.min(v[0][0], v[1][0])));
+              const n = off > 0 ? 1 : 0; if (Math.max(v[0][0], v[1][0]) > d - 0.03 && Math.min(v[0][0], v[1][0]) > 0.03) starts[n] = Math.min(starts[n], v[0][0], v[1][0]);
+              side[n] = Math.max(side[n], Math.min(d, Math.max(v[0][0], v[1][0])) - Math.max(0, Math.min(v[0][0], v[1][0])));
             }
-            if (Math.min(...side) >= 0.6 * d) best = d;
+            if (known) { if (Math.min(...side) >= 0.6 * d) { best = d; hole = 0; } continue; }
+            // No door, no window: an opening all the same where the wall's end is closed by a line and both faces begin again at one place, with a line across, just before the wall beyond.
+            const stub = d - starts[0]; if (Math.abs(starts[0] - starts[1]) > 0.02 + 2 * o.grain || stub < 0.03 || stub > most(t) || starts[0] < o.minGap || starts[0] > o.maxGap || !acrossAt(h, end + starts[0] * way)) continue;
+            best = d; hole = starts[0];
           }
+          if (best && hole) h.openings.push({ from: way > 0 ? end : end - hole, to: way > 0 ? end + hole : end, fill: null, side: 'left', operation: null, block: '', why: ['gap'], splits: true });
           if (best) { for (const q of bits) q.bit = true; if (way > 0) h.to += best; else h.from -= best; }
         }
       }
@@ -471,9 +493,11 @@
           const q = pieces[j];
           if (j <= i || Math.abs(p.t - q.t) > 0.011 + o.grain) continue;
           const [r, s] = p.l >= q.l ? [p, q] : [q, p];
-          if (Math.abs(cross(r.u[0], r.u[1], s.u[0], s.u[1])) > Math.max(0.0125, Math.min(0.05, o.off / s.l))) continue;
+          if (Math.abs(cross(r.u[0], r.u[1], s.u[0], s.u[1])) > Math.max(0.0125, Math.min(0.05, (o.photo ? 2.5 : 1) * o.off / s.l))) continue;
           const e0 = on(r, s.a); const e1 = on(r, s.b);
-          if (Math.abs(e0[1]) > 0.012 + o.grain || Math.abs(e1[1]) > 0.012 + o.grain) continue;
+          // The camera bends a long front a little: the further off a pier stands, the less exactly it lies on this one's line.
+          const slack = 0.012 + o.grain + (o.photo ? 0.02 + 0.015 * Math.max(0, Math.min(e0[0], e1[0]) - r.l, -Math.max(e0[0], e1[0])) : 0);
+          if (Math.abs(e0[1]) > slack || Math.abs(e1[1]) > slack) continue;
           if (Math.min(e0[0], e1[0]) > r.l + o.maxGap || Math.max(e0[0], e1[0]) < -o.maxGap) continue;
           same.join(i, j);
         }
@@ -481,8 +505,13 @@
       return same.lists().map((ids) => {
         const long = pieces[ids.reduce((m, i) => (pieces[i].l > pieces[m].l ? i : m), ids[0])];
         const parts = ids.map((i) => { const p = pieces[i]; const x = on(long, p.a)[0]; const y = on(long, p.b)[0]; return { from: Math.min(x, y), to: Math.max(x, y), p }; }).sort((x, y) => x.from - y.from);
-        const s = { a: long.a, u: long.u, t: ids.reduce((sum, i) => sum + pieces[i].t * pieces[i].l, 0) / ids.reduce((sum, i) => sum + pieces[i].l, 0), parts, gaps: /** @type {any[]} */ ([]) };
+        const s = { a: long.a, u: long.u, shut: false, t: ids.reduce((sum, i) => sum + pieces[i].t * pieces[i].l, 0) / ids.reduce((sum, i) => sum + pieces[i].l, 0), parts, gaps: /** @type {any[]} */ ([]) };
         const world = (x, y) => [s.a[0] + s.u[0] * x - s.u[1] * y, s.a[1] + s.u[1] * x + s.u[0] * y];
+        /** A line across the wall's end, between its faces. */
+        const cap = (x, much = 0.8) => index.near(world(x, -s.t / 2), world(x, s.t / 2), 0.02 + 2 * o.grain).some((k) => {
+          const r = runs[k]; const e = [r.a, r.b].map((p) => on({ a: s.a, u: s.u }, p));
+          return Math.abs(e[0][0] - x) < 0.02 + 2 * o.grain && Math.abs(e[1][0] - x) < 0.02 + 2 * o.grain && Math.abs(e[0][1] - e[1][1]) >= much * s.t;
+        });
         for (let i = 0; i + 1 < parts.length; i++) {
           const from = Math.max(...parts.slice(0, i + 1).map((x) => x.to)); const to = parts[i + 1].from;
           if (to - from <= 1e-6) continue;
@@ -491,14 +520,10 @@
             const r = runs[k]; const e = [r.a, r.b].map((p) => on({ a: s.a, u: s.u }, p));
             return Math.abs(cross(s.u[0], s.u[1], r.u[0], r.u[1])) < 0.02 && Math.abs(e[0][1] - side) < 0.015 + o.grain && Math.min(e[0][0], e[1][0]) <= from + 0.01 + o.grain && Math.max(e[0][0], e[1][0]) >= to - 0.01 - o.grain;
           });
-          /** A line across the wall's end, between its faces. */
-          const cap = (x) => index.near(world(x, -s.t / 2), world(x, s.t / 2), 0.02 + 2 * o.grain).some((k) => {
-            const r = runs[k]; const e = [r.a, r.b].map((p) => on({ a: s.a, u: s.u }, p));
-            return Math.abs(e[0][0] - x) < 0.02 + 2 * o.grain && Math.abs(e[1][0] - x) < 0.02 + 2 * o.grain && Math.abs(e[0][1] - e[1][1]) >= 0.8 * s.t;
-          });
           const faces = [over(s.t / 2), over(-s.t / 2)];
           s.gaps.push({ from, to, one: faces[0] || faces[1], capped: cap(from) && cap(to) });
         }
+        s.shut = !!o.photo && cap(parts[0].from, 0.5) && cap(Math.max(...parts.map((x) => x.to)), 0.5);
         return s;
       });
     }
@@ -512,6 +537,13 @@
         const t = Math.round(sum / (long || 1) / step) * step;
         for (; i < j; i++) list[i].t = t;
       }
+    }
+    /** The walls of a photo that stand together, as a building's do: a legend, a title or a frame has a few strokes by itself far from them. @param {any[]} walls @param {any} left */
+    function plansOf(walls, left) {
+      if (walls.length < 2) return walls; const FAR = 2; const index = grid(cellFor(walls.flatMap((w) => [w.a, w.b]))); walls.forEach((w, i) => index.add(i, w.a, w.b)); const same = groups(walls.length);
+      walls.forEach((w, i) => { for (const j of index.near(w.a, w.b, FAR)) { if (j <= i || same.find(i) === same.find(j)) continue; const q = walls[j]; if (Math.min(toSeg(w.a, [q.a, q.b]), toSeg(w.b, [q.a, q.b]), toSeg(q.a, [w.a, w.b]), toSeg(q.b, [w.a, w.b])) <= FAR) same.join(i, j); } });
+      const long = (ids) => ids.reduce((sum, i) => sum + dist(walls[i].a, walls[i].b), 0); const lists = same.lists(); const most = Math.max(...lists.map(long)); const stay = new Set(lists.filter((ids) => long(ids) >= 0.15 * most).flat());
+      left.small += walls.length - stay.size; return walls.filter((_w, i) => stay.has(i));
     }
     /** The lines of a drawing whose layers do not tell walls from doors, without the leaf and what else is drawn in a doorway: along a swing's radius and no longer. */
     function outOfDoorways(segs, swings) {
@@ -677,7 +709,7 @@
       // A drawing with x to the north (data/underlays): its x and y change places first.
       const to = (q) => { const p = pl.swapped ? [q[1], q[0]] : q; return [pl.origin[0] + f * (c * p[0] - sn * p[1]), pl.origin[1] + f * (sn * p[0] + c * p[1])]; };
       // How exact the points are, in metres: at most what still tells one thin wall's faces apart.
-      o.grain = Math.min(0.015, Math.max(0, Number(drawing.grain) || 0) * f); o.off += o.grain;
+      o.grain = Math.min(0.015, Math.max(0, Number(drawing.grain) || 0) * f); o.off += o.grain; o.photo = !!drawing.photo;
       const layers = options.layers || {}; const blocks = options.blocks || {};
       const picked = options.picked ? new Set(options.picked.ids) : null;
       const found = options.existing || {};
@@ -700,9 +732,9 @@
       const labels = []; const spare = [];
       // A figure whose numbers a broken file has made endless is no part of anything, and the index could not hold it.
       const real = (v) => Math.abs(v) < 1e12; const sound = (it) => (!it.c || (real(it.c[0]) && real(it.c[1]))) && (it.r === undefined || real(it.r)) && (it.pts || []).every((p) => real(p[0]) && real(p[1]));
-      // One drawing of several in the file: what has its middle there.
+      // One drawing of several in the file: what has its middle there, but for the drawing's own title (data/drawings-apart `areaOf`).
       const area = options.area || null;
-      const inArea = (it) => { let p = it.c; if (it.kind !== 'text') { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const q of it.pts) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); } p = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; } return p[0] >= area[0] && p[0] <= area[2] && p[1] >= area[1] && p[1] <= area[3]; };
+      const inArea = (it) => { let p = it.c; if (it.kind !== 'text') { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const q of it.pts) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); } p = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; } return !(area.length > 4 && p[0] >= area[4] && p[0] <= area[6] && p[1] >= area[5] && p[1] <= area[7]) && p[0] >= area[0] && p[0] <= area[2] && p[1] >= area[1] && p[1] <= area[3]; };
       for (const it of drawing.items) {
         if (!sound(it) || (area && !inArea(it))) continue;
         const at = roleOf(it);
@@ -806,6 +838,7 @@
       const panes = straight(by.wall.concat(spare)).filter((s) => dist(s[0], s[1]) > 0.04);
       looks = 0;
       if (panes.length <= 300000) try { shapes.windows(hosts, panes, o); shapes.windowsRound(bows.hosts, panes, by.wall.concat(by.door, spare), o); } catch (err) { if (/** @type {any} */ (err).message !== 'crowded') throw err; }
+      if (drawing.mixed) shapes.bands(hosts, spare.filter((x) => x.kind === 'path' && x.closed && x.pts.length > 3).map((x) => x.pts), o);
       looks = 0;
       reached(hosts, wallsFound, hostIndex, o);
       // The walls: a series is cut at the gaps nothing says are openings.
@@ -831,7 +864,7 @@
           if (g.from - from < Math.max(0.5, 1.5 * s.t)) why.push('short');
           if (parts.some((p) => p.p.skew > 0.01 + 2 * o.grain)) why.push('skew');
           if (h.broken) why.push('broken');
-          if (g.from - from > o.minWall) walls.push({ a: along(h, from), b: along(h, g.from), u: s.u, t: s.t, why, openings: h.openings.filter((x) => (x.from + x.to) / 2 > from && (x.from + x.to) / 2 < g.from).map((x) => Object.assign({}, x, { p: along(h, x.from), q: along(h, x.to) })) });
+          if (g.from - from > o.minWall) walls.push({ a: along(h, from), b: along(h, g.from), u: s.u, t: s.t, shut: s.shut, why, openings: h.openings.filter((x) => (x.from + x.to) / 2 > from && (x.from + x.to) / 2 < g.from).map((x) => Object.assign({}, x, { p: along(h, x.from), q: along(h, x.to) })) });
           from = g.to;
         }
       });
@@ -861,7 +894,7 @@
           return best ? best.x : e;
         });
       });
-      walls.forEach((w, i) => { w.a = moved[i][0]; w.b = moved[i][1]; });
+      walls.forEach((w, i) => { w.met = moved[i][0] !== w.a || moved[i][1] !== w.b; w.a = moved[i][0]; w.b = moved[i][1]; });
       // Two walls that cross: the shorter ends on the longer from both sides, as the core joins them.
       const cutAt = walls.map(() => /** @type {number[]} */ ([]));
       const crossIndex = grid(cellFor(walls.length ? walls.flatMap((w) => [w.a, w.b]) : [[0, 0]]));
@@ -883,8 +916,13 @@
         return stops.slice(1).map((to2, k) => {
           const [x, y] = [stops[k], to2]; const at = (s) => [w.a[0] + w.u[0] * s, w.a[1] + w.u[1] * s];
           return Object.assign({}, w, { a: at(x), b: at(y), openings: w.openings.filter((q) => { const m = ((q.p[0] + q.q[0]) / 2 - w.a[0]) * w.u[0] + ((q.p[1] + q.q[1]) / 2 - w.a[1]) * w.u[1]; return m >= x && m < y; }) });
-        });
+        // A bit between two crossing walls that is all gap is the way between them, no wall.
+        }).filter((v) => !v.openings.length || v.openings.some((q) => q.fill) || dist(v.a, v.b) - v.openings.reduce((sum, q) => sum + dist(q.p, q.q), 0) > 0.3);
       });
+      // On a photo two short strokes beside each other that reach no wall are a mark or a fitting.
+      if (drawing.mixed) walls = walls.filter((w) => w.openings.length || dist(w.a, w.b) >= 0.5 || w.met || !(left.small += 1));
+      if (o.photo) walls = walls.filter((w) => w.openings.length || w.t <= 0.25 || dist(w.a, w.b) >= 1.5 || w.met || w.shut || !(left.small += 1));
+      if (o.photo) walls = plansOf(walls, left);
       // What the plan shows of the walls below its cut, under a sloping roof.
       const below = spare.filter((it) => it.kind === 'path' && /-seen$/i.test(it.layer) && layers[it.layer.slice(0, -5)] === 'wall');
       if (below.length && below.length <= 20000) walls.push(...low.complete(walls, straight(below), by.space.filter((it) => it.kind === 'path' && it.closed).map((it) => tidyRing(it.pts, 0.002)), o));
@@ -990,6 +1028,11 @@
         out.columns.push(Object.assign({ id: 'c' + (out.columns.length + 1), kind: 'column', ring: r.ring.map(pt), gap: r.gap, why, sure: !why.length, exists: (found.columns || []).some((x) => inside(x, r.centre) || dist(centreOf(x), r.centre) < 0.1) }, shape));
       }
 
+      // A page whose pens say nothing of what they draw: a stair is told by its risers, its walking line and its words, and only one that has some of them is.
+      if (drawing.mixed && !by.stair.length && !picked && spare.length) {
+        const thin = spare.filter((x) => x.kind !== 'arc'); const segs = straight(thin).filter((s) => { const l = dist(s[0], s[1]); return l > 0.05 && l < 12; });
+        if (segs.length <= 20000) { const got = stairs.find(segs, thin, labels, { grain: o.grain, rise: options.rise, existing: found.stairs }); out.stairs = got.stairs.filter((x) => !x.unmade && !x.why.includes('noway') && x.width >= 0.6 && x.width <= 4 && x.going >= 0.2 && x.going <= 0.4).map((x, i) => Object.assign(x, { id: 't' + (i + 1) })); }
+      }
       // ---- stairs
       if (by.stair.length) {
         const got = stairs.find(straight(by.stair).filter((s) => dist(s[0], s[1]) > 1e-3), by.stair.filter((x) => x.kind !== 'text'), labels, { grain: o.grain, rise: options.rise, existing: found.stairs });
@@ -1016,11 +1059,13 @@
         out.spaces.push({ id: 'r' + (out.spaces.length + 1), kind: 'space', ring: r.ring.map(pt), at: pt(at), area: r.area, gap: r.gap, name: named.name, number: named.number, why, face, sure: false, off: false, own: false, exists: (found.spaces || []).some((x) => inside(x, at)) });
       }
       // A room nobody has drawn the outline of (a printed plan) is what the walls enclose round its text; without a name there is none.
-      const loose = new Map(); for (const x of tags) { const i = enclosed(x.c); if (i >= 0 && !inFace.has(i)) loose.set(i, (loose.get(i) || []).concat(x)); }
-      for (const [i, texts] of Array.from(loose, ([k, list]) => /** @type {[number, any[]]} */ ([k, namesOf(list)])).sort((x, y) => x[1][0].c[1] - y[1][0].c[1] || x[1][0].c[0] - y[1][0].c[0])) {
+      // A number on a dimension line is a measure: no room's, where the room has another.
+      const measured = (x) => { const v = Number(x.text) / 1000; return /^\d{4,5}$/.test(x.text) && spare.concat(items).some((y) => y.kind === 'path' && !y.closed && y.pts.some((p, i) => { const q = y.pts[i + 1]; if (!q || dist(p, q) < 0.95 * v) return false; const k = Math.abs(q[0] - p[0]) < 0.01 ? 0 : Math.abs(q[1] - p[1]) < 0.01 ? 1 : -1; return k >= 0 && Math.abs(p[k] - x.c[k]) < 1.6 * x.h && Math.min(p[1 - k], q[1 - k]) < x.c[1 - k] - 0.3 * v && Math.max(p[1 - k], q[1 - k]) > x.c[1 - k] + 0.3 * v; })); };
+      const loose = new Map(); const beside = new Set(tags.filter(measured)); for (const x of tags) { const i = enclosed(x.c); if (i >= 0 && !inFace.has(i)) loose.set(i, (loose.get(i) || []).concat(x)); }
+      for (const [i, texts] of Array.from(loose, ([k, list]) => /** @type {[number, any[]]} */ ([k, namesOf(list.some((x) => !beside.has(x) && /^\S*\d/.test(x.text)) ? list.filter((x) => !beside.has(x)) : list)])).sort((x, y) => x[1][0].c[1] - y[1][0].c[1] || x[1][0].c[0] - y[1][0].c[0])) {
         const lines = linesOf(texts); const named = roomName(lines);
         if (!named.name) continue;
-        const why = lines.length > 3 || named.name.length > 40 ? ['texts'] : []; if (named.number && numbers.has(named.number)) { why.push('twin'); named.number = ''; } if (named.number) numbers.add(named.number);
+        const why = named.lines > 3 || named.name.length > 40 ? ['texts'] : []; if (named.number && numbers.has(named.number)) { why.push('twin'); named.number = ''; } if (named.number) numbers.add(named.number);
         const at = texts[0].c; const ring = toFaces(enclosed.faces[i], thick); inFace.set(i, 1);
         out.spaces.push({ id: 'r' + (out.spaces.length + 1), kind: 'space', ring: ring.map(pt), at: pt(at), area: Math.abs(areaOf(ring)), gap: 0, name: named.name, number: named.number, why, face: i, sure: false, off: false, own: false, exists: (found.spaces || []).some((x) => inside(x, at)) });
       }
@@ -1045,6 +1090,12 @@
       porches(out, model, said.concat(picked ? labels : []), found);
       // A page's texts lie on a layer of their own, the axes' too.
       const tagged = by.grid.some((x) => x.kind === 'text') ? [] : by.label.filter((x) => x.kind === 'text');
+      // The grid of a page whose pens say nothing: the lines that go straight out from a ring with a name in it.
+      if (drawing.mixed && !by.grid.length && !picked) {
+        const rings = spare.filter((x) => x.kind === 'circle' && x.r >= 0.15 && x.r <= 2 && labels.some((y) => dist(y.c, x.c) < 0.6 * x.r && /^[A-ZÅÄÖ0-9][A-ZÅÄÖ0-9.']{0,3}$/i.test(String(y.text).trim())));
+        const lines = rings.length < 2 ? [] : spare.filter((x) => x.kind === 'path' && !x.closed && x.pts.length === 2 && dist(x.pts[0], x.pts[1]) > 1 && rings.some((r) => [x.pts, [x.pts[1], x.pts[0]]].some(([a, b]) => { const l = dist(a, b); const d = dist(a, r.c); return d > 0.8 * r.r && d < 1.6 * r.r && Math.abs(cross((b[0] - a[0]) / l, (b[1] - a[1]) / l, r.c[0] - a[0], r.c[1] - a[1])) < 0.15 * r.r; })));
+        by.grid.push(...rings, ...lines);
+      }
       out.grid = gridOf(by.grid.concat(tagged, picked && options.picked && options.picked.role === 'grid' ? labels.filter((x) => !x.at) : []), straight(by.grid, 'grid'), o, left, found.tags || [], found.lines || []);
       return out;
     }
@@ -1151,13 +1202,13 @@
     }
     /** A room's number and name among the lines of text in it; an area, a height or a scale is neither. */
     function roomName(lines) {
-      let number = ''; const name = [];
+      let number = ''; const name = []; let n = 0;
       for (const line of lines) {
-        if (/^[a-zåäö.:= ]*\d+([.,]\d+)?\s*(m2|m²|kvm|m\^2|mm|cm|m)\s*$/i.test(line) || /^[+±-]\s?\d/.test(line)) continue;
+        if (/^[a-zåäö.:= ]*\d+([.,]\d+)?\s*(m2|m²|kvm|m\^2|mm|cm|m)\s*$/i.test(line) || /^[+±-]\s?\d/.test(line) || /^(upp|ned|up|down|dn|auf|ab)?\s*\d{1,2}\s*(st|stg|steg|trappsteg|trin|trinn|stufen|r|risers?)\.?$/i.test(line)) continue; n++;
         const both = /^([A-ZÅÄÖ]{0,3}[-.]?\d{1,5}[A-Z]?)\s+([^\d].*)$/i.exec(line);
         if (!number && both) { number = both[1]; name.push(both[2]); } else if (!number && /^[A-ZÅÄÖ]{0,3}[-. ]?\d{1,5}([-.]\d{1,4})*[A-Z]?$/i.test(line)) number = line; else if (/[a-zåäöæø]/i.test(line)) name.push(line);
       }
-      return { number: number.slice(0, 60), name: name.join(' ').replace(/\s+/g, ' ').slice(0, 200) };
+      return { number: number.slice(0, 60), name: name.join(' ').replace(/\s+/g, ' ').slice(0, 200), lines: n };
     }
 
     // ---- axes and their labels
@@ -1260,7 +1311,7 @@
         const items = typeof source === 'string' ? [] : source.items;
         for (let i = 0; i < items.length; i += LOT) await worker.call({ type: 'hold', first: i === 0, drawing: Object.assign({}, source, { items: [] }), items: items.slice(i, i + LOT) });
         const summary = await worker.call(Object.assign({ type: 'parts', factor }, typeof source === 'string' ? { text: source } : {}));
-        return { summary, recognise: (options) => worker.call({ type: 'recognise', options }), pick: (query) => worker.call({ type: 'pick', query }), close: () => worker.stop() };
+        return { summary, recognise: (options) => worker.call({ type: 'recognise', options }), pick: (query) => worker.call({ type: 'pick', query }), /** The drawing's lines and texts, as data/drawing-storey reads them; with all, its curves and blocks too, as data/drawing-heights does. */ lines: async (all = false) => (typeof source === 'string' ? worker.call({ type: 'lines', all }) : source), close: () => worker.stop() };
       } catch (err) { worker.stop(); throw err; }
     }
 
@@ -1296,7 +1347,7 @@
      * open or shared with another has its own outline, and another that no kept wall encloses is left out. At most `room` steps, one for up to 500 walls, openings, columns, slabs or holes (create_elements): the rest
      * are counted in `rest`, whole finds always.
      * @param {any} finds kernel `recognise` @param {{keep: (find: any) => boolean, storey: string, map?: (p: number[]) => number[], turn?: number, room: number, types?: Record<string, string>, newTypes?: any[], existingWalls?: number[][][],
-     *   gridName: string, spaceName: string, deckName?: string, canopyName?: string, typeName: (x: any) => string, wallHeight: number, doorHeight: number, windowHeight: number, sill: number, slabThickness: number, spaceHeight: number|null, stairRise?: number, mark?: {name: string, status: string, description: string, date: string}|null}} o
+     *   gridName: string, slabUnder?: (ring: number[][]) => number|string|null, parapetName?: string, spaceName: string, deckName?: string, canopyName?: string, typeName: (x: any) => string, wallHeight: number, doorHeight: number, windowHeight: number, sill: number, slabThickness: number, spaceHeight: number|null, stairRise?: number, mark?: {name: string, status: string, description: string, date: string}|null}} o
      *   map and turn: the storey's plane the steps go to, when it is not the one shown; mark: the approval ({name, status, description,
      *   date}) every part made is related to, IFC's own way to say that nobody has verified it yet (IfcApproval, P-429)
      */
@@ -1332,7 +1383,7 @@
       for (const x of finds.openings) if (x.wall.find) { if (!byWall.has(x.wall.find)) byWall.set(x.wall.find, []); byWall.get(x.wall.find).push(x); }
       const opening = (x, ref, offset) => {
         const fill = FILLS.includes(x.kind) ? x.kind : null; const key = fill ? fillKey(x) : ''; const type = fill ? typeOf(key) : '';
-        const height = x.height || (x.kind === 'window' ? o.windowHeight : o.doorHeight); const sill = x.sill !== undefined ? x.sill : x.kind === 'window' ? o.sill : 0;
+        const height = x.height || (x.kind === 'window' ? o.windowHeight : o.doorHeight); const sill = x.sill !== undefined ? x.sill : mm((x.kind === 'window' ? o.sill : 0) + (x.level || 0));
         const width = to5(x.width);
         const typed = type === 'new' ? made.get(key) : type || null;
         // A type's own width, and the new type's of whole centimetres, is centred where the drawing has the opening.
@@ -1360,7 +1411,7 @@
         for (const g of splits.concat([{ offset: l, width: 0 }])) { if (g.offset - from > 0.05) parts.push([from, g.offset]); from = g.offset + g.width; }
         for (const [x, y] of parts) {
           const p = (s) => (s === 0 ? w.start : s === l ? w.end : kernel.along(w, s).map(mm));
-          step('create_wall', { storey: o.storey, start: at(p(x)), end: at(p(y)), ...(w.through ? { through: at(x === 0 && y === l ? w.through : p((x + y) / 2)) } : {}), thickness: type ? null : w.t, height: o.wallHeight, name: null, type });
+          step('create_wall', { storey: o.storey, start: at(p(x)), end: at(p(y)), ...(w.through ? { through: at(x === 0 && y === l ? w.through : p((x + y) / 2)) } : {}), thickness: type ? null : w.t, height: w.height || mm(o.wallHeight - (w.base || 0)), name: w.parapet ? o.parapetName || null : null, type, ...(w.base ? { base: w.base } : {}) });
           const ref = part(); axes.push(kernel.axisOf(w));
           later(own.filter((q) => q.offset + q.width / 2 >= x && q.offset + q.width / 2 < y), ref, x);
         }
@@ -1377,8 +1428,8 @@
       for (const x of finds.columns) {
         if (!kept(x)) continue;
         if (!fits({ create_element: 1 })) { rest++; continue; }
-        const shape = Object.assign({ profile: x.profile, depth: o.wallHeight, along: 'z' }, x.profile === 'rectangle' ? { x: x.x, y: x.y } : x.profile === 'circle' ? { radius: x.radius } : { outline: x.ring.map(at) });
-        step('create_element', { storey: o.storey, ifc_class: 'IfcColumn', predefined_type: 'COLUMN', type: null, name: null, at: x.profile === 'polygon' ? null : at(x.at), z: 0, rotation: x.profile === 'polygon' ? null : mm(x.rotation + turn), shape });
+        const shape = Object.assign({ profile: x.profile, depth: mm(o.wallHeight - (x.base || 0)), along: 'z' }, x.profile === 'rectangle' ? { x: x.x, y: x.y } : x.profile === 'circle' ? { radius: x.radius } : { outline: x.ring.map(at) });
+        step('create_element', { storey: o.storey, ifc_class: 'IfcColumn', predefined_type: 'COLUMN', type: null, name: null, at: x.profile === 'polygon' ? null : at(x.at), z: x.base || 0, rotation: x.profile === 'polygon' ? null : mm(x.rotation + turn), shape });
         part(); taken.add(x.id);
       }
       const holed = [];
@@ -1390,15 +1441,26 @@
         const ref = part(); taken.add(x.id);
         for (const h of holes) holed.push([h, ref]);
       }
+      // An opening the plan tells of goes in the floor the model has there; without one it waits for the floor (data/drawing-set).
+      for (const h of finds.holes) if (h.slab === undefined && kept(h)) { const host = o.slabUnder ? o.slabUnder(h.ring) : null; if (host !== null && fits({ create_slab_opening: 1 })) holed.push([h, host]); }
       for (const [h, ref] of holed) { step('create_slab_opening', { slab_id: ref, outline: h.ring.map(at), at: null, width: null, length: null, depth: null, side: null, name: null }); part(); taken.add(h.id); }
       /** Where the stairs' steps lie: each one by itself, since its parts name the stair made in the step before. */
       const alone = new Set();
       for (const x of finds.stairs || []) {
         if (!kept(x)) continue;
-        const list = stairs.steps(x, { storey: o.storey, rise: o.stairRise, at: (p) => at([mm(p[0]), mm(p[1])]), turn }); if (!list.length) continue;
+        const list = stairs.steps(x, { storey: o.storey, rise: x.rise || o.stairRise, at: (p) => at([mm(p[0]), mm(p[1])]), turn }); if (!list.length) continue;
+        const lifted = (args) => { if (x.z) { if ('top' in args) args.top = mm(args.top + x.z); else if (typeof args.z === 'number') args.z = mm(args.z + x.z); } return args; };
         if (!fits({ stair: list.length })) { rest++; continue; }
-        let whole = ''; for (const s of list) { alone.add(out.length); step(s.tool, s.args(whole)); const ref = part(); whole = whole || ref; }
+        let whole = ''; for (const s of list) { alone.add(out.length); step(s.tool, lifted(s.args(whole))); const ref = part(); whole = whole || ref; }
         taken.add(x.id);
+      }
+      for (const x of (finds.ramps || []).filter(kept)) {
+        if (!fits({ create_element: 1 })) { rest++; continue; } const [a, b] = x.line; const way = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI + turn;
+        step('create_element', { storey: o.storey, ifc_class: 'IfcRamp', predefined_type: 'STRAIGHT_RUN_RAMP', type: null, name: null, at: at([mm(a[0]), mm(a[1])]), z: x.z || 0, rotation: mm(((way % 360) + 360) % 360), shape: null, ramp: { length: x.length, rise: x.rise, width: x.width, thickness: null, landing: null } }); part(); taken.add(x.id);
+      }
+      for (const x of (finds.rails || []).filter(kept)) {
+        if (!fits({ create_element: 1 })) { rest++; continue; }
+        step('create_element', { storey: o.storey, ifc_class: 'IfcRailing', predefined_type: 'GUARDRAIL', type: null, name: null, at: null, z: 0, rotation: null, shape: null, railing: { path: x.line.map(at), height: x.height, rail: null, spacing: null, panel: null } }); part(); taken.add(x.id);
       }
       const rooms = finds.spaces.filter(kept);
       if (rooms.length) {
@@ -1408,8 +1470,10 @@
           const some = list.slice(i, i + 200);
           roomsPlanned += some.length - 1;
           if (!fits({ create_spaces: 1 })) { roomsPlanned -= some.length - 1; rest += some.length; continue; }
-          step('create_spaces', { storey: o.storey, rooms: some.map((x) => ({ at: x.own ? null : at(x.at), index: null, ...(x.own ? { outline: x.ring.map(at) } : {}), name: x.name || o.spaceName, long_name: null, number: x.number || null, room_type: null })), height: o.spaceHeight || null });
-          some.forEach((x) => { part(); taken.add(x.id); });
+          step('create_spaces', { storey: o.storey, rooms: some.map((x) => ({ at: x.own ? null : at(x.at), index: null, ...(x.own ? { outline: x.ring.map(at) } : {}), name: x.name || o.spaceName, long_name: null, number: x.number || null, room_type: null, ...(x.outdoor ? { external: true } : {}) })), height: o.spaceHeight || null });
+          const lifts = new Map(); some.forEach((x) => { const ref = part(); taken.add(x.id); if (x.level) lifts.set(x.level, (lifts.get(x.level) || []).concat(ref)); });
+          // A space stands on its own floor.
+          for (const [dz, ids] of lifts) if (fits({ transform_elements: 1 })) step('transform_elements', { ids, dx: 0, dy: 0, dz }); else rest++;
         }
       }
       for (const x of (finds.decks || []).filter(kept)) { if (!fits({ create_slab: 1 })) { rest++; continue; } step('create_slab', { storey: o.storey, outline: x.ring.map(at), thickness: x.thickness, name: o.deckName || null, type: null }); part(); taken.add(x.id); }

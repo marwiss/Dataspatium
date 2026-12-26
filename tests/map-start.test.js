@@ -224,6 +224,10 @@
         // A no: no map, and the button is there to be pressed again.
         w.allow = false; const before = map(); show().querySelector('button').click();
         await until(() => map() && map() !== before && show(), 'the button after a no');
+        // The background says what the map shows, and the wheel scrolls the form past the map until it is chosen (P-3001).
+        const base = () => form.el.querySelector('[data-site-from-map-basemap]'); await until(() => base().value === 'none', 'no background, and none said'); assert.equal(form.state.basemap, 'none');
+        const wheel = (/** @type {any} */ o = {}) => { const canvas = /** @type {any} */ (form.el.querySelector('[data-site-from-map-view]')).querySelector('.ol-viewport'); const r = canvas.getBoundingClientRect(); const e = new WheelEvent('wheel', Object.assign({ deltaY: 120, bubbles: true, cancelable: true, clientX: r.left + 40, clientY: r.top + 40 }, o)); canvas.dispatchEvent(e); return e.defaultPrevented; };
+        /** @type {any} */ (document.activeElement).blur(); assert.deepEqual([wheel(), wheel({ ctrlKey: true })], [false, true], 'the wheel alone scrolls, with Ctrl it zooms');
         assert.ok(w.asked[1].purpose === 'basemaps' && w.asked[1].host === 'tile.openstreetmap.org', 'asked at the press');
         // A yes: the tiles, over the same part.
         w.allow = true; show().querySelector('button').click();

@@ -64,7 +64,7 @@
         const was = el.hidden; el.hidden = state === 'idle'; el.setAttribute('data-ai-work', state);
         /** @type {any} */ (stop).hidden = !(now || burst); /** @type {any} */ (drop).hidden = !(some && !now); /** @type {any} */ (back).hidden = !(some && !now && last && last.undo && !last.undone);
         const mode = e && e.mode ? t('mode.' + e.mode) : '';
-        const what = state === 'marks' || (state === 'between' && some) ? t('ailog.changed', { what: changedWords(n) }) : e ? [mode, state === 'asking' ? t('ailog.asking', { what: e.title }) : e.title, about].filter(Boolean).join(' · ') : '';
+        const what = state === 'marks' || (state === 'between' && some) ? t('ailog.changed', { what: changedWords(n) }) : e ? [mode, state === 'asking' ? t('ailog.asking', { what: e.title }) : e.title, about, now && now.far ? i18n.formatNumber(Math.floor(now.far * 100)) + ' %' : ''].filter(Boolean).join(' · ') : '';
         const count = Object.entries({ added: '+', changed: '~', removed: '\u2212' }).filter(([k]) => n[k]).map(([k, sign]) => h('span', { 'data-change': k, text: sign + i18n.formatNumber(n[k]) }));
         replace(text, some && (state === 'marks' || state === 'between') ? h('span', { class: 'dm-tb-ai-counts' }, count) : state === 'idle' ? null : h('span', { class: 'dm-tb-ai-words', text: what })); const worded = !!text.querySelector('.dm-tb-ai-words') && !!what; if (line.textContent !== (worded ? what : '')) line.textContent = worded ? what : ''; line.hidden = !worded; const tip = e && state !== 'marks' ? `${whoOf(e.by)}: ${what}${kept ? '. ' + t('ailog.kept') : ''}` : (what ? what + '. ' : '') + t('ailog.open.tip');
         // Without words, or with numbers alone (+3 ~2), its name is what the tip says; else the words that are seen.
@@ -96,7 +96,10 @@
         } else if (type === 'change') { if (e.undo && !e.undone && !e.live) last = e; } else if (type === 'dropped' && e.now) shell.log(t('ailog.line.dropped', { n: i18n.formatNumber(e.now), until: i18n.formatDateTime(e.until) }), 'warn');
         say();
       });
-      const unmark = marks.subscribe(() => { if (!gone()) { publish(); say(); } });
+      /** Marks from when the app was open last (P-3054): the last change can be taken back as before. */
+      let recalled = false;
+      function recall() { if (recalled || last || !marks.any() || log.running().length) return; recalled = true; log.list(100).then((got) => { last = last || got.entries.find((/** @type {any} */ x) => x.undo && !x.undone && !x.own && x.dataset && marks.of(x.dataset.id)) || null; if (!gone()) draw(); }).catch((err) => D.log('ai-work', err)); }
+      const unmark = marks.subscribe(() => { if (!gone()) { recall(); publish(); say(); } });
       /** The marks of the model chosen for its table and its structure, which name a change as they do Jämför versioner's (store `compareChanges`), unless those are shown. */
       function publish() {
         const now = store.get(); const m = marks.of(now.selectedId); const shown = now.compareChanges;
@@ -158,6 +161,7 @@
         if (store.get().mode !== mode) await shell.activate(mode);
       }
       draw();
+      recall();
       return { el, tuning, busy, show, stop: stopNow, draw, follows, setFollow, spoken };
     }
     return { create, whoOf, changedWords, follows, setFollow };

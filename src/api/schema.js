@@ -137,7 +137,9 @@
             // How OAuth2 client credentials reach the token URL: a Basic header (the default) or the form body (client_secret_post).
             clientAuth: { type: 'string', enum: ['header', 'body'] },
             // oauth2_pkce through another source: the OpenCDE source whose sign-in this source uses (the project's geodata on the CDE).
-            via: { type: 'string' } },
+            via: { type: 'string' },
+            // The page of a server on this computer that the client is registered to come back to when the app is opened as a file.
+            fileReturn: { type: 'string' } },
         },
         // What was measured for the service's CORS from a folder (file://, origin null) and from the web version (api/reach).
         cors: { type: 'object', properties: { file: { type: 'boolean' }, web: { type: 'boolean' } } },

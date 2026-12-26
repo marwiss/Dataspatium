@@ -78,12 +78,11 @@
       const connector = options.connector || await connectors.get(id);
       if (!connector) throw new Error(t('cde.err.noconnector', { host: options.host || '' }));
       if (opencde.signedIn(connector)) return connector;
-      if (!opencde.redirectUri()) throw new Error(t('issues.err.file'));
       let win = windows.get(connector.id) || null;
       windows.delete(connector.id);
       // Changed since it was read, and now with a host to ask about: no empty window over that question either.
       if (win) { await family(); if (D.require('api/families/opencde-answers').unasked(connector)) { close(win); win = null; } }
-      try { await opencde.login(connector, win ? { window: win } : {}); } catch (err) { close(win); throw err; }
+      try { await opencde.login(connector, win ? { window: win, elsewhere: true } : { elsewhere: true }); } catch (err) { close(win); throw err; }
       return connector;
     }
     return { prepare, press, onPress, ensure };

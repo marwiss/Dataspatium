@@ -829,12 +829,23 @@
         var roomy = build(driver, core, msg.files.map(function (file, i) { return { bytes: apart[i], place: file.place, of: file }; }), function (file) { return wanted(file.of); }, function () {}, origin).models;
         res.clashes = res.clashes.concat(inSpaces(core, roomy, sets, setA, setB, msg.options));
       }
-      var found = res.clashes.concat(res.touches || []);
+      var passages = []; loaded.models.forEach(function (list, i) { passages = passages.concat(inPassages(core, list, msg.files[i].passages, origin)); });
+      var found = res.clashes.concat(res.touches || [], passages);
       for (var c = 0; c < found.length; c++) {
         var pt = found[c].point;
         found[c].point = [pt[0] + origin[0], pt[1] + origin[1], pt[2] + origin[2]];
       }
-      return { pairs: res.pairs, clashes: res.clashes, touches: res.touches, a: setA.length, b: setB.length, drawn: drawn, widened: loaded.widened, layered: loaded.layered };
+      return { pairs: res.pairs, clashes: res.clashes, touches: res.touches, passages: passages, a: setA.length, b: setB.length, drawn: drawn, widened: loaded.widened, layered: loaded.layered };
+    }
+    /** What stands in the free space before a door or a window: each given as a box of eight corners, metres in IFC's axes, bottom first and round, with the elements (`others`) that may stand in it. */
+    function inPassages(core, list, passages, origin) {
+      var out = []; var by = new Map(list.map(function (e) { return [e.id, e]; }));
+      (passages || []).forEach(function (p) {
+        var pos = p.box.map(function (v, i) { return v - origin[i % 3]; });
+        var free = core.element(p.id, [core.part(pos, [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7])]); free.model = 0;
+        core.clash([free], p.others.map(function (id) { return by.get(id); }).filter(Boolean), { mode: 'intersection', tolerance: 0.01 }).clashes.forEach(function (c) { out.push({ a: p.id, b: c.b, depth: c.depth || 0, point: c.point }); });
+      });
+      return out;
     }
     /**
      * What stands in the service space of another element: `a` has the space and `b` is in it. A space has its element's key, so its own body is
@@ -1272,16 +1283,16 @@
     }
     /**
      * Clash detection in the worker: set A against set B, in one file or across several (analysis/clash-core).
-     * @param {Array<{bytes: Uint8Array, a: number[]|null|undefined, b: number[]|null|undefined, place?: number[]|null, reach?: Record<number, {out: number, full: number, bend?: number}>|null}>} files a and b
+     * @param {Array<{bytes: Uint8Array, a: number[]|null|undefined, b: number[]|null|undefined, place?: number[]|null, reach?: Record<number, {out: number, full: number, bend?: number}>|null, passages?: Array<{id: number, box: number[], others: number[]}>|null}>} files a and b
      *   list the element ids of each set in that file; null means every element with geometry, a missing list means none; place the
-     *   matrix that carries the file into the first's coordinates (data/federation placeLink); reach the pipes and bends whose material has insulation (analysis/profile-insulation), by id
+     *   matrix that carries the file into the first's coordinates (data/federation placeLink); passages the free space before doors and windows, and what may stand in it (analysis/change-clashes), answered in `passages`; reach the pipes and bends whose material has insulation (analysis/profile-insulation), by id
      * @param {{mode?: string, tolerance?: number, clearance?: number, across?: boolean, spaces?: boolean}} options metres; spaces: also what stands in an element's service space, of the kind 'space'; across: only elements of
      *   different files against each other
      * @param {{onProgress?: (p: {phase: string, done: number, total?: number}) => void, engine?: string}} [hooks]
-     * @returns {Promise<{pairs: number, clashes: any[], a: number, b: number, widened: number, layered: number}>} layered: of the widened, those whose insulation is told by a layer; points in the model's coordinates, Z up, metres
+     * @returns {Promise<{pairs: number, clashes: any[], passages?: any[], a: number, b: number, widened: number, layered: number}>} layered: of the widened, those whose insulation is told by a layer; points in the model's coordinates, Z up, metres
      */
     async function clash(files, options, hooks = {}) {
-      const sent = (await copied(files)).map((f) => ({ bytes: f.bytes, a: f.a === undefined ? [] : f.a, b: f.b === undefined ? [] : f.b, place: f.place || null, reach: f.reach || null }));
+      const sent = (await copied(files)).map((f) => ({ bytes: f.bytes, a: f.a === undefined ? [] : f.a, b: f.b === undefined ? [] : f.b, place: f.place || null, reach: f.reach || null, passages: f.passages || null }));
       return run(files.map((f) => f.bytes), { type: 'clash', files: sent, options: options || {} }, sent.map((f) => f.bytes), hooks, hooks.onProgress);
     }
     /**

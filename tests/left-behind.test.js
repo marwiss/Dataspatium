@@ -94,7 +94,7 @@
   }, 30000);
 
   test('left behind: the note on walls under a roof goes when a later step fits them (G378)', async (assert) => {
-    const { stillSaid } = D.require('data/left-behind'); const note = "walls fitted under roof #80 'Tak' keep the shape they had; extend_walls fits them again"; const roof = { tool: 'edit_element', id: 80, outline: [[0, 0]] }; const fit = { tool: 'extend_walls', ids: [1], to: 80 };
+    const { stillSaid } = D.require('data/left-behind'); const note = "wall #1 'V1' keeps the shape it had under roof #80 'Tak' before it changed: roof #80 comes down to 1.2 m above the base of wall #1: the wall must stand wholly under the roof. Fit it with {\"tool\": \"extend_walls\", \"ids\": [\"gWall\"], \"to\": \"gRoof\"}"; const roof = { tool: 'edit_element', id: 80, outline: [[0, 0]] }; const fit = { tool: 'extend_walls', ids: [1], to: 80 };
     assert.deepEqual([[roof], [roof, fit], [fit, roof], [roof, Object.assign({}, fit, { to: 81 })]].map((ops) => stillSaid([note, 'other'], ops).length), [2, 1, 2, 2]);
     // The roof by its GlobalId, or by a slab of it, on either side (P-1993).
     const read = [{ roofs: [{ id: 80, guid: 'gRoof', parts: [81, 'gSlab'] }], outlines: [{ id: 90, guid: 'gOther', type: 'IfcRoof' }] }];

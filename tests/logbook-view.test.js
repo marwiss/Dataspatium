@@ -21,7 +21,8 @@
     `#9711=IFCTASK(${G(11)},$,'Provtryckning','Utan anm',$,$,$,'COMPLETED',$,.F.,$,#9721,.MAINTENANCE.);`, `#9712=IFCTASK(${G(12)},$,'Lagning',$,$,$,$,'COMPLETED',$,.F.,$,#9722,.RENOVATION.);`, `#9713=IFCTASK(${G(13)},$,'Spricka',$,'DAMAGE',$,$,'COMPLETED',$,.F.,$,$,.USERDEFINED.);`,
     "#9721=IFCTASKTIME($,$,$,$,$,$,$,$,$,$,$,$,$,$,$,$,$,'2026-05-12T00:00:00',$,1.);", "#9722=IFCTASKTIME($,$,$,$,$,$,$,$,$,$,$,$,$,$,$,$,$,'2025-06-01T00:00:00',$,1.);",
     `#9731=IFCRELASSIGNSTOCONTROL(${G(31)},$,$,$,(#9711,#9712,#9713),$,#9701);`, `#9735=IFCRELASSIGNSTOPROCESS(${G(35)},$,$,$,(#${wall}),$,#9711,$);`,
-    `#9761=IFCDOCUMENTINFORMATION('sha256:${SUM}','Intyg',$,$,$,$,$,$,$,$,$,$,$,$,$,$,$);`, `#9763=IFCRELASSOCIATESDOCUMENT(${G(63)},$,$,$,(#9711),#9761);`];
+    `#9761=IFCDOCUMENTINFORMATION('sha256:${SUM}','Intyg',$,$,$,$,$,$,$,$,$,$,$,$,$,$,$);`, `#9763=IFCRELASSOCIATESDOCUMENT(${G(63)},$,$,$,(#9711),#9761);`,
+    `#9765=IFCDOCUMENTINFORMATION('SC-1','Typintyg',$,$,$,$,$,$,$,$,$,$,$,$,'2030-01-01',$,$);`, `#9767=IFCRELASSOCIATESDOCUMENT(${G(67)},$,$,$,(#${wall}),#9765);`];
   const wallsOf = (text) => [...text.matchAll(/^#(\d+)\s*=\s*IFCWALL(?:STANDARDCASE)?\(/gm)].map((m) => Number(m[1]));
   /** The small house, with a diary or without. @param {boolean} diary */
   async function house(diary) {
@@ -111,7 +112,7 @@
       for (const [i, answer] of [[0, null], [1, 'delete'], [2, 'mark']]) { const asked = section.askKeep(ds, h.walls); const box = await dialog('[data-log-keep="1"]'); assert.ok(box.textContent.includes('Provtryckning')); press(box, i); assert.equal(await asked, answer); }
       const bare = await house(false); made.push(bare.meta.id); const other = await datasets.get(bare.meta.id); assert.equal(await section.askKeep(other, bare.walls), 'delete', 'nothing to ask'); assert.equal(await section.read(other), null, 'no file is read for it'); assert.equal(section.askKeep(other, bare.walls), null);
       let added = 0; const at = section.create({ dataset: () => ds, element: () => ({ id: h.walls[0] }), add: () => { added++; } }); document.body.append(at.el);
-      try { await at.sync(); assert.ok(at.el.querySelector('[data-log-section-events="1"]').textContent.includes('Intyg')); /** @type {any} */ (at.el.querySelector('[data-log-section-add] button')).click(); assert.equal(added, 1); } finally { at.destroy(); }
+      try { await at.sync(); assert.ok(at.el.querySelector('[data-log-section-events="1"]').textContent.includes('Intyg')); const own = at.el.querySelector('[data-log-section-papers="1"]'); assert.ok(own && /Typintyg.*SC-1.*2030-01-01/.test(String(own.textContent)), 'the wall\'s own certificate'); assert.deepEqual([section.papersOn(ds, h.walls[0]).length, section.papersOn(ds, h.walls[1]).length], [1, 0]); /** @type {any} */ (at.el.querySelector('[data-log-section-add] button')).click(); assert.equal(added, 1); } finally { at.destroy(); }
     } finally { for (const id of made) await datasets.remove(id).catch(() => null); }
     return 'ok';
   }, 120000);

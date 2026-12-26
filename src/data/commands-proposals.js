@@ -171,19 +171,10 @@
         name: 'generate_plan_steps',
         async run(a) {
           const d = await modelDataset(a.dataset); const plan = a.plan ? await dataset(a.plan) : null;
-          await D.ensure(['kontrollera', 'ai']); const card = D.require('ui/kinds/plan-check-card'); const proposal = D.require('data/plan-proposal'); const tools = D.require('ai/plan-tools');
+          await D.ensure(['kontrollera', 'ai']); const card = D.require('ui/kinds/plan-check-card'); const proposal = D.require('data/plan-proposal');
           if (plan && !card.plansIn([plan]).length) throw new Error(t('commands.err.plan.detailed', { name: plan.name }));
-          const result = await card.run(d.id, plan ? plan.id : '', await datasets.list()); const items = proposal.proposalOf(result);
+          const result = await card.run(d.id, plan ? plan.id : '', await datasets.list()); const { items, code, steps } = await proposal.stepsFor(result, plan ? (await datasets.ensureOpen(plan.id)).meta.plan || {} : null);
           if (!items.length) throw new Error(t('commands.err.plan.study', { name: d.name }));
-          const info = plan ? (await datasets.ensureOpen(plan.id)).meta.plan || {} : { crs: 'EPSG:3006' }; const code = tools.crsOf(info);
-          const { boundary, footprint } = proposal.shapesOf(result.building); const wkt = (/** @type {any} */ g) => tools.wktOf(tools.toGrid(g, code));
-          const catalog = D.require('data/plan-catalog'); const planEdit = D.require('data/plan-edit'); const none = { lower: null, upper: null, label: null, copy_from: null };
-          const steps = /** @type {any[]} */ (plan ? [] : [Object.assign({ tool: 'add_provision', kind: 'planomrade', catalogue_id: null, values: null, geometry_wkt: wkt(boundary) }, none)]);
-          for (const it of items) {
-            const entry = await catalog.get(it.row.katalogreferens); const [variable] = entry ? planEdit.variablesOf(entry.formulering) : [];
-            if (!variable) throw new Error(t('commands.err.plan.catalogue', { text: it.row.formulering }));
-            steps.push(Object.assign({ tool: 'add_provision', kind: 'egenskap', catalogue_id: it.row.katalogreferens, values: [{ name: variable.name, value: proposal.swedish(it.value) }], geometry_wkt: wkt(footprint) }, none));
-          }
           return {
             dataset: d.name, plan: plan ? plan.name : null, crs: 'EPSG:' + code, ground: result.ground && result.ground.from === 'terrain' ? 'terrain' : 'model',
             provisions: items.map((it) => ({ limits: { nock: 'ridge_height', total: 'total_height', area: 'building_area', pitch: 'roof_pitch' }[it.key], wording: it.row.formulering, value: it.value, measured: it.measured, unit: it.row.enhet })),

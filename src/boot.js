@@ -370,6 +370,7 @@
       'src/engines/r/remote-packages.js',
       'src/engines/r/r-engine.js',
       'src/engines/python/catalog.js',
+      'src/engines/python/wasm-locals.js',
       'src/engines/python/python-engine.js',
       'src/data/selected-frame.js', 'src/data/code-origin.js',
       'src/data/code-commands.js',
@@ -646,11 +647,15 @@
       'src/ai/step-names.js',
       'src/ai/person-only.js',
       'src/ai/write-tools.js',
+      // The steps in words with their elements' names, also for the question before a program's steps are done (P-3051).
+      'src/data/element-names.js', 'src/ui/bearbeta/change-steps.js',
       'src/ui/bearbeta/party.js',
       'src/data/ifc-start.js',
       'src/data/ifc-new.js',
     ] },
     // Text read from pictures and scanned pages (Tesseract as a component): the engine, the reading and its dialog.
+    // The walls as the steps leave them, and those that end below a roof: for the tools of Rita and the answer to an AI (P-3067).
+    { name: 'wall-tops', needs: ['model-new', 'step'], scripts: ['src/data/roof-faces.js', 'src/data/plan-moves.js', 'src/data/arc-slide.js', 'src/data/wall-follow.js', 'src/data/gable-walls.js', 'src/data/wall-fits.js', 'src/data/roof-gaps.js'] },
     { name: 'ocr', needs: [], scripts: [
       'src/engines/ocr/ocr-engine.js',
       'src/data/ocr.js',
@@ -674,6 +679,7 @@
       'src/engines/ifc/clearances.js',
       'src/engines/ifc/profile-reach.js',
       'src/engines/ifc/ifc-engine.js',
+      'src/analysis/change-clashes.js',
       'src/viz/model-rays.js',
       'src/viz/model-looks.js',
       'src/viz/model-walk.js',
@@ -752,7 +758,7 @@
       'src/analysis/ways.js',
       'src/data/log-events.js', 'src/data/log-steps.js', 'src/data/waste-log.js', 'src/data/upkeep.js',
       'src/data/fault-report.js', 'src/data/faults.js',
-      'src/data/model-basis.js', 'src/data/element-names.js',
+      'src/data/model-basis.js',
       'src/analysis/building-model.js',
       'src/analysis/heat-storage.js',
       'src/analysis/sun-skin.js',
@@ -981,6 +987,7 @@
     // change proposals (P-440): D.ensure(['cde']) where a source is a CDE; a statistics or database source never loads it.
     { name: 'cde', needs: ['families'], scripts: [
       'src/api/families/opencde-answers.js',
+      'src/api/families/opencde-file-return.js',
       'src/api/families/opencde.js',
       // A Dataregium on the own computer, found and added in one press (P-2110).
       'src/api/families/opencde-local.js',
@@ -1077,7 +1084,7 @@
     ] },
     // A STEP record's values read and written, and the schema behind them (F612 a): STEP-kod, and the bridge list's try copy (P-1134).
     { name: 'step-values', needs: [], scripts: ['src/data/step-attr.js'] },
-    { name: 'bearbeta', needs: ['step-values', 'lines', 'plan', 'cards', 'model-new', 'ocr', 'draw', 'docgen', 'field', 'api'], scripts: [
+    { name: 'bearbeta', needs: ['step-values', 'lines', 'plan', 'cards', 'model-new', 'wall-tops', 'ocr', 'draw', 'docgen', 'field', 'api'], scripts: [
       'src/data/element-ids.js',
       'src/ui/bearbeta/surface-pictures.js',
       'src/analysis/text.js',
@@ -1174,6 +1181,7 @@
       'src/viz/plan-flow.js',
       'src/viz/plan-way.js',
       'src/ui/bearbeta/ways-panel.js',
+      'src/data/picture-straight.js',
       'src/data/underlays.js',
       'src/data/local-grids.js',
       'src/data/plan-scan.js',
@@ -1182,6 +1190,10 @@
       'src/data/dxf-model.js',
       'src/ui/bearbeta/drawing-model.js',
       'src/data/page-storeys.js',
+      'src/data/drawing-scale.js',
+      'src/ui/bearbeta/scale-note.js',
+      'src/ui/bearbeta/underlay-straight.js',
+      'src/ui/bearbeta/underlay-measure.js',
       'src/ui/bearbeta/plan-underlays.js',
       // Bygg delar ur ritningen (P-448, P-429): the lines of a DXF, a PDF page or a scan as walls, slabs, spaces, columns, a grid, doors and windows.
       'src/data/drawing-shapes.js',
@@ -1190,6 +1202,9 @@
       'src/data/drawing-stairs.js',
       'src/data/drawing-parts.js',
       'src/data/pdf-lines.js',
+      'src/data/scan-colors.js',
+      'src/data/scan-swings.js',
+      'src/data/scan-mend.js',
       'src/data/scan-lines.js',
       'src/data/scan-hatch.js',
       'src/data/plan-trace.js',
@@ -1212,7 +1227,7 @@
       'src/data/op-review.js',
       'src/ui/bearbeta/plan-op-finish.js',
       'src/ui/bearbeta/plan-op-digitise.js',
-      'src/data/underlay-drawing.js', 'src/data/drawing-finds.js', 'src/data/drawing-heights.js', 'src/data/house-steps.js', 'src/data/drawing-set.js', 'src/data/drawing-look.js',
+      'src/data/underlay-drawing.js', 'src/data/drawing-finds.js', 'src/data/drawing-heights.js', 'src/data/drawing-storey.js', 'src/data/house-steps.js', 'src/data/stair-openings.js', 'src/data/drawing-halves.js', 'src/data/drawing-set.js', 'src/data/drawing-look.js',
       'src/ui/bearbeta/drawing-parts.js',
       'src/ui/bearbeta/page-storeys.js',
       // Modell ur foton (P-153): cameras and points solved from marks in photos, the parts they say, and pictures out of a film.
@@ -1281,7 +1296,7 @@
       // Balk's height counted to its top, middle or underside (P-972).
       'src/ui/bearbeta/beam-level.js',
       // Tak's height given as the ridge's instead of the pitch (P-963).
-      'src/data/roof-faces.js', 'src/ui/bearbeta/roof-ridge.js',
+      'src/ui/bearbeta/roof-ridge.js',
       'src/ui/bearbeta/build-tools.js',
       'src/ui/bearbeta/repair-tool.js',
       // Byggdelar ur volym (P-128): a simple volume as storeys, walls, slabs and a roof.
@@ -1294,7 +1309,7 @@
       'src/ui/bearbeta/help-lines.js',
       'src/data/measure-text.js',
       'src/ui/bearbeta/measure-input.js',
-      'src/data/plan-moves.js', 'src/data/arc-slide.js', 'src/data/wall-follow.js', 'src/viz/draft-bodies.js', 'src/viz/draft-layers.js', 'src/ui/bearbeta/wall-moves.js', 'src/data/gable-walls.js', 'src/ui/bearbeta/roof-gables.js', 'src/data/wall-fits.js', 'src/data/room-parts.js', 'src/ui/bearbeta/chosen-offers.js', 'src/ui/bearbeta/wall-gap.js',
+      'src/viz/draft-bodies.js', 'src/viz/draft-layers.js', 'src/ui/bearbeta/wall-moves.js', 'src/ui/bearbeta/roof-gables.js', 'src/data/room-parts.js', 'src/ui/bearbeta/chosen-offers.js', 'src/ui/bearbeta/wall-gap.js',
       // What a step leaves almost done (P-998): walls that nearly meet, shapes beside their neighbour's boundary.
       'src/data/near-walls.js', 'src/data/left-behind.js', 'src/data/near-shapes.js', 'src/data/near-floors.js', 'src/ui/bearbeta/near-notes.js',
       'src/ui/bearbeta/gap-marks.js',
@@ -1401,7 +1416,6 @@
       'src/ui/bearbeta/ai-providers.js',
       'src/ui/bearbeta/ai-suite.js',
       'src/ai/core-words.js', 'src/ai/finding-words.js', 'src/ai/same-step.js',
-      'src/ui/bearbeta/change-steps.js',
       'src/ui/share/proposal-steps.js',
       // Dela rummet and Slå ihop rummen (P-906).
       'src/ui/bearbeta/room-offers.js',
@@ -1892,7 +1906,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.7.0-20261226-1356';
+  const BUILD = 'dataspatium-0.8.0-20261226-1427';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

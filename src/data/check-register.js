@@ -761,7 +761,7 @@
       "needs": [],
       "covers": ["check:defects"],
       "summary": {"sv": "Samlar modellens brister ur alla kontroller i en lista, de allvarligaste först (Brister).", "en": "Gathers a model's defects from every check in one list, the gravest first (Defects).", "de": "Sammelt die Mängel des Modells aus allen Prüfungen in einer Liste, die schwersten zuerst (Mängel)."},
-      "description": "Runs model health, the import, design, room and network checks, and adds what the checks kept with the model said. A check never made of the model is told in untried. Findings a person has approved are left out and counted in notes.",
+      "description": "Runs model health, the import, design, room and network checks, and adds what the checks kept with the model said. A defect of a house left open (a wall that ends below the roof, a room without a ceiling, a storey or a room that is not reached) has why and next, the operations that mend it, for change_model; extend_walls comes complete where the core can take the walls. A check never made of the model is told in untried. Findings a person has approved are left out and counted in notes.",
       "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
       "arguments_sv": {},
       "example": {}

@@ -34,11 +34,11 @@
     const whole = await model('Design hel');
     const r = await design.run(whole.ds.id);
     assert.deepEqual([r.rooms, r.doors, r.stairs, r.entrances, r.unread], [4, 3, 1, 1, [{ why: 'swing', checks: ['D07'] }, { why: 'ground', checks: ['D08'] }, OPEN]], 'no door of the house says how it opens, and it has no ground');
-    assert.deepEqual(r.absent, ['D09'], 'no beam: neither passed nor missing');
-    assert.deepEqual(found(r), { D06: [whole.ids.Trappa] }, 'the stair\'s two open sides');
-    const side = r.checks[0].examples[0];
+    assert.deepEqual(r.absent, ['D09', 'D11'], 'no beam and no roof: neither passed nor missing'); const bare2 = { D12: [whole.ids['Hall 2'], whole.ids['Rum 2']] };
+    assert.deepEqual(found(r), { D06: [whole.ids.Trappa], ...bare2 }, 'the stair\'s two open sides, and the upper rooms, for the house has no roof (P-3068)');
+    const side = r.checks.find((c) => c.id === 'D06').examples[0];
     assert.ok(side.length > 2 && side.length < 3.5 && side.fall > 2 && side.fall < 2.8, JSON.stringify(side));
-    assert.deepEqual(found(await design.run(whole.ds.id, { fall: 3 })), {}, 'a deeper fall asked for');
+    assert.deepEqual(found(await design.run(whole.ds.id, { fall: 3 })), bare2, 'a deeper fall asked for');
     const other = ifc.DEFAULT === 'ifclite' ? 'web-ifc' : 'ifclite';
     const kinds = Object.keys(design.KIND); const bytes = new TextEncoder().encode(house().text);
     const count = async (engine) => (await ifc.bodies(bytes, kinds, { engine })).map((b) => `${b.id} ${b.type}`).sort();
@@ -54,7 +54,7 @@
     assert.deepEqual(['Bjalklag 1', 'Bjalklag 2', 'Bjalklag 3'].map((n) => edges.includes(rail.ids[n])), [true, true, true], 'the three open sides of the hole');
     assert.ok(!edges.includes(rail.ids['Bjalklag 4']), 'not where the stair comes up');
     const bare = await design.run((await model('Design utan rum', { rooms: false })).ds.id);
-    assert.deepEqual([bare.unread, bare.checks.filter((c) => c.status === 'unread').map((c) => c.id).sort()], [[{ why: 'rooms', checks: ['D01', 'D02', 'D03', 'D04'] }, { why: 'swing', checks: ['D07'] }, { why: 'ground', checks: ['D08'] }, OPEN], ['D01', 'D02', 'D03', 'D04', 'D07', 'D08', 'D10']], 'not made is not passed');
+    assert.deepEqual([bare.unread, bare.checks.filter((c) => c.status === 'unread').map((c) => c.id).sort()], [[{ why: 'rooms', checks: ['D01', 'D02', 'D03', 'D04', 'D12'] }, { why: 'swing', checks: ['D07'] }, { why: 'ground', checks: ['D08'] }, OPEN], ['D01', 'D02', 'D03', 'D04', 'D07', 'D08', 'D10', 'D12']], 'not made is not passed');
     return `${r.seconds} s`;
   }, 240000);
 
@@ -209,7 +209,7 @@
       assert.deepEqual(['front', 'buried', 'hang', 'toward', 'bearing'].map((k) => /** @type {any} */ (card.querySelector(`[data-design-${k}]`)).value), ['', '', '', '', ''], 'no figures of the app\'s own');
       assert.ok(!/designcheck\./.test(card.textContent), 'every text is there');
       const kept = await waitFor(async () => (await D.require('data/ifc-validation').results(ds.id)).design, 3000, 'the counts kept');
-      assert.deepEqual(kept.checks.map((c) => c.id), ['D06']);
+      assert.deepEqual(kept.checks.map((c) => c.id).sort(), ['D06', 'D12']);
       press('[data-design-mark="D06"]');
       await waitFor(() => shell.store.get().mode === 'bearbeta', 5000, 'Bearbeta');
       const chosen = D.require('data/selection').get();

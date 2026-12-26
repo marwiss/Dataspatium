@@ -27,8 +27,8 @@
     const engine = new sqlite.SqliteEngine(); await engine.start(); await engine.open(/** @type {any} */ (await idb.loadBlob('ds:' + id)));
     try { return (await engine.exec('select a from data'))[0].values[0][0]; } finally { engine.terminate(); }
   }
-  /** What is shown here. A reading under way when the other tab's word closes the dataset is cut off (code 'ended'), and read again, as the views do. */
-  const here = async (/** @type {string} */ id) => { const read = async () => (await datasets.query(id))[0][0]; try { return await read(); } catch (err) { if (/** @type {any} */ (err).code !== 'ended') throw err; return read(); } };
+  /** What is shown here. The app itself reads again what the other tab's save cut off (P-2960), so this does not. */
+  const here = async (/** @type {string} */ id) => (await datasets.query(id))[0][0];
   const change = async (/** @type {string} */ id, /** @type {string} */ value) => { const { engine } = await datasets.ensureOpen(id); await engine.run('update data set a = ?', [value]); };
   /** Both have changed it, and this tab has tried to save. */
   async function clash(/** @type {string} */ name) {

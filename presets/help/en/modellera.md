@@ -11,6 +11,8 @@ approved it.
 4. Add doors and windows by clicking in the wall, and then slabs and a roof.
 5. Look at the steps under *Changes* on the right. Press *Preview* and then *Approve*.
 
+The preview says so when what is new stands in the way of a door or a window, or goes into something else, such as a duct through a beam.
+
 ## Change what is there
 
 Choose an element and press *Change* on the right for its name, measures, material and class. The toolbar has move, copy, turn, extend and
@@ -28,11 +30,15 @@ Write the measure in figures while you draw, or open *Exact input*. *Snapping* p
 2. Open *Underlays* and choose the page under *Add underlay*. If the file has a plan for each storey, choose the line with a storey per page: the pages
    are laid on each other by their grid lines, and the levels are read from section and elevation.
 3. Press *Build parts*. The app proposes walls, doors, windows, columns and rooms. What is uncertain is marked, with the reason.
-4. Put the proposals in *Changes*, preview and approve. Once the walls are in the model, floors and a gable roof can be built under
+4. Put the proposals in *Changes*, preview and approve. Once the walls are in the model, floors and the roof can be built under
    *From section and elevation*.
 
 The heights are taken from the sections and elevations of the same PDF, and each height says which page it comes from. What no drawing
-shows is assumed: check it.
+shows is assumed: check it. Openings in floors, floors at different levels, ramps, railings and roof terraces are read from the plan's words, levels and
+crosses, and the openings are compared with the section. For the stairs, openings in the floor above are proposed.
+
+A sheet with several drawings is read drawing by drawing, in the scale written at each. If a storey is divided on two sheets, lay both on the storey: the
+app joins them by grid lines and match line, and says so if they do not agree.
 
 ## Good to know
 

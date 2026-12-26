@@ -1,9 +1,9 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Loggbok in the inspector (P-2001): what has happened to the chosen element, with the way to a new event, and what is asked before an element with
+ * Loggbok in the inspector (P-2001): what has happened to the chosen element and the documents tied to it (P-3050), with the way to a new event, and what is asked before an element with
  * events is deleted: the events would stay without what they were about, so it can be marked as demolished instead. The diary is read once per
- * saved version, and only of a model that has a work schedule.
+ * saved version, and only of a model that has a work schedule or documents.
  */
 (function () {
   'use strict';
@@ -17,7 +17,7 @@
       const key = keyOf(ds); if (held.key === key && held.coming) return held.coming;
       const mine = { key, read: /** @type {any} */ (null), done: false, coming: /** @type {any} */ (null) }; held = mine;
       mine.coming = (async () => {
-        const { engine } = await datasets.ensureOpen(ds.id); const r = await engine.exec("select 1 from _entities where upper(typ) in ('IFCWORKSCHEDULE', 'IFCEVENT') limit 1").catch(() => []);
+        const { engine } = await datasets.ensureOpen(ds.id); const r = await engine.exec("select 1 from _entities where upper(typ) in ('IFCWORKSCHEDULE', 'IFCEVENT', 'IFCRELASSOCIATESDOCUMENT') limit 1").catch(() => []);
         const file = r[0] && r[0].values.length ? await model.original(ds.id) : null; mine.read = file ? await logEvents.load(file.bytes) : null; mine.done = true; return mine.read;
       })();
       mine.coming.catch(() => { if (held === mine) held = { key: '', read: null, coming: null }; });
@@ -29,6 +29,10 @@
       const got = ds && held.key === keyOf(ds) ? held.read : null; if (!got) return [];
       const on = new Set(ids.map(Number)); return logEvents.done(got).filter((e) => e.kind !== 'LOGBOOKENTRY' && e.elements.some((x) => on.has(x.id)));
     }
+    /** The documents tied to an element itself, of what has been read: a certificate, a manual. @param {any} ds @param {number} id @returns {any[]} */
+    function papersOn(ds, id) { const got = ds && held.key === keyOf(ds) ? held.read : null; return got ? (got.papers || []).filter((x) => x.on.includes(Number(id))) : []; }
+    /** A document in a line: what it is called, and its number or link when that says more. @param {any} p */
+    const paperText = (p) => { const name = p.name || (p.sum ? '' : p.identification) || p.location; return [name, p.sum || p.identification === name ? '' : p.identification, p.until ? `${t('logbook.papers.until')} ${p.until}` : ''].filter(Boolean).join(' · '); };
     /**
      * What becomes of elements with events. One pressed before the diary has been read waits for it; a diary that cannot be read stops nothing.
      * @param {any} ds @param {any[]} ids @returns {Promise<'delete'|'mark'|null>|null} null at once when none is known to have any; in the promise when nothing is to be done
@@ -53,13 +57,14 @@
         const key = `${keyOf(ds)}:${x.id}`; if (key === drawn) return;
         const my = ++turn; if (!(held.key === keyOf(ds) && held.read)) replace(el, h('dm-progress', { indeterminate: true, label: t('logbook.diary.loading') }));
         let error = ''; await read(ds).catch((err) => { error = String((err && err.message) || err); }); if (my !== turn) return;
-        drawn = error ? '' : key; const list = eventsOn(ds, [x.id]);
+        drawn = error ? '' : key; const list = eventsOn(ds, [x.id]); const papers = papersOn(ds, x.id);
         replace(el, error ? h('p', { class: 'dm-error dm-small', role: 'alert', text: error }) : list.length ? h('ol', { class: 'dm-list dm-stack-xs dm-small', 'data-log-section-events': String(list.length) }, list.map((e) => h('li', { 'data-log-section-event': e.guid }, h('strong', { text: [e.from ? `${e.from} – ${e.day}` : e.day, logEvents.kindText(e.kind)].filter(Boolean).join(' · ') }), h('div', { text: [e.name, e.about].filter(Boolean).join(': ') }),
           e.documents.length ? h('div', { class: 'dm-help', text: e.documents.map((d) => d.name || d.identification || d.location).join(', ') }) : null))) : h('p', { class: 'dm-help dm-small', 'data-log-section-none': '', text: t('logbook.section.none') }),
+        papers.length ? h('div', { class: 'dm-stack-xs dm-small', 'data-log-section-papers': String(papers.length) }, h('strong', { text: t('logbook.papers.title') }), h('ul', { class: 'dm-list' }, papers.map((p) => h('li', { text: paperText(p) })))) : null,
         h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('logbook.form.open'), icon: 'plus', size: 'sm', title: t('logbook.section.add.tip'), 'data-log-section-add': '', onClick: () => o.add() })));
       }
       return { el, sync, destroy: () => { turn++; el.remove(); } };
     }
-    return { read, prime, eventsOn, askKeep, create };
+    return { read, prime, eventsOn, papersOn, askKeep, create };
   });
 })();

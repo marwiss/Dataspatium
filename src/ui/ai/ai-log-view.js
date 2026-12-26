@@ -74,7 +74,7 @@
           dropped ? h('p', { class: dropped.wrote ? 'dm-warn dm-small' : 'dm-help dm-small', 'data-ai-log-dropped': '', text: t('ailog.dropped', { read: i18n.formatNumber(dropped.read), wrote: i18n.formatNumber(dropped.wrote), until: i18n.formatDateTime(dropped.until) }) }) : null);
       }
       async function read() { clearTimeout(timer); timer = 0; const got = await log.list(limit); entries = got.entries; total = got.total; dropped = got.dropped; if (shown) draw(); }
-      const unlog = log.subscribe(() => { if (shell.leftPage()) { unlog(); clearTimeout(timer); return; } if (shown && !timer) timer = window.setTimeout(() => { read().catch((err) => D.log('ai-log', err)); }, 250); });
+      const unlog = log.subscribe((type) => { if (type === 'far') return; if (shell.leftPage()) { unlog(); clearTimeout(timer); return; } if (shown && !timer) timer = window.setTimeout(() => { read().catch((err) => D.log('ai-log', err)); }, 250); });
 
       /** The whole log as a file, once its texts have been through the review (personal data masked unless the person keeps it). */
       async function saveFile() {

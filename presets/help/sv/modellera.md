@@ -11,6 +11,8 @@ godkänt.
 4. Lägg till dörrar och fönster genom att klicka i väggen, och sedan bjälklag och tak.
 5. Titta på stegen under *Ändringar* till höger. Tryck på *Förhandsvisa* och sedan på *Godkänn*.
 
+Förhandsvisningen säger till om det nya står i vägen för en dörr eller ett fönster, eller går in i något annat, till exempel en kanal genom en balk.
+
 ## Ändra det som finns
 
 Välj en byggdel och tryck på *Ändra* till höger för namn, mått, material och klass. I verktygsraden finns flytta, kopiera, vrid, förläng och
@@ -28,11 +30,15 @@ Skriv måttet med siffror medan du ritar, eller öppna *Exakt inmatning*. *Fäst
 2. Öppna *Underlag* och välj sidan under *Lägg till underlag*. Har filen en plan per våning väljer du alternativet med en våning per sida: sidorna läggs på
    varandra efter stomlinjerna, och nivåerna läses ur sektion och fasad.
 3. Tryck på *Bygg delar*. Appen föreslår väggar, dörrar, fönster, pelare och rum. Det osäkra är märkt, med skälet.
-4. Lägg förslagen i *Ändringar*, förhandsvisa och godkänn. När väggarna finns i modellen kan bjälklag och sadeltak byggas under
+4. Lägg förslagen i *Ändringar*, förhandsvisa och godkänn. När väggarna finns i modellen kan bjälklag och tak byggas under
    *Ur sektion och fasad*.
 
 Höjderna tas ur sektioner och fasader i samma PDF, och vid varje höjd står sidan den kommer från. Det ingen ritning visar är antaget:
-kontrollera det.
+kontrollera det. Hål i bjälklag, golv på olika nivåer, ramper, räcken och takterrasser läses ur planens texter, nivåer och kryss, och hålen jämförs
+med sektionen. För trapporna föreslås hål i bjälklaget ovanför.
+
+Ett blad med flera ritningar läses var för sig, i den skala som står vid varje ritning. Är en våning delad på två blad lägger du båda på våningen: appen fogar
+ihop dem efter stomlinjer och delningslinje, och säger till om de inte stämmer.
 
 ## Bra att veta
 

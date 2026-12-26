@@ -41,9 +41,7 @@
         pairs: [{ x: '', y: '', e: '', n: '' }, { x: '', y: '', e: '', n: '' }], fitted: /** @type {any} */ (null), fitError: '', fitOpen: false, basemap: 'none', orthos: [], note: '', adding: false, gone: false,
         fromPlan: /** @type {{busy: boolean, lines: string[], error: string, done: boolean}} */ ({ busy: false, lines: [], error: '', done: false }) };
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-place-map': '' });
-      const mapEl = h('div', { 'aria-label': t('place.map'), 'data-place-map-view': '' });
-      // The panel scrolls past the map: the wheel zooms it once it is chosen (clicked or tabbed to), or with Ctrl.
-      mapEl.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey && !mapEl.contains(document.activeElement)) e.stopPropagation(); }, { capture: true, passive: true });
+      const mapEl = basemapChoice.calmWheel(h('div', { 'aria-label': t('place.map'), 'data-place-map-view': '' }));
       let handle = null; let marks = null; let seq = 0; let bounds = null;
       /** Visa karta over the empty map (ui/viz/map-start), until the model stands on it. */ let start = /** @type {HTMLElement|null} */ (null);
       const search = mapStart.search({ map: () => handle, key: 'place' });

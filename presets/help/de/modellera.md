@@ -12,6 +12,8 @@ sich, bevor Sie es freigegeben haben.
 4. Setzen Sie Türen und Fenster, indem Sie in die Wand klicken, danach Decken und ein Dach.
 5. Sehen Sie sich rechts unter *Änderungen* die Schritte an. Klicken Sie auf *Vorschau* und dann auf *Freigeben*.
 
+Die Vorschau meldet, wenn das Neue einer Tür oder einem Fenster im Weg steht oder in etwas anderes hineinragt, etwa ein Kanal durch einen Träger.
+
 ## Vorhandenes ändern
 
 Wählen Sie ein Bauteil und klicken Sie rechts auf *Ändern*, um Name, Maße, Material und Klasse zu ändern. In der Werkzeugleiste können Sie
@@ -31,10 +33,14 @@ Schreiben Sie das Maß beim Zeichnen als Zahl, oder öffnen Sie *Genaue Eingabe*
    die Zeile mit einem Geschoss pro Seite: Die Seiten werden nach den Achsen aufeinandergelegt, und die Höhen werden aus Schnitt und Ansicht gelesen.
 3. Klicken Sie auf *Bauteile erzeugen*. Die App schlägt Wände, Türen, Fenster, Stützen und Räume vor. Unsicheres ist mit Grund markiert.
 4. Fügen Sie die Vorschläge zu *Änderungen* hinzu, sehen Sie die Vorschau an und geben Sie sie frei. Sobald die Wände im Modell sind, lassen
-   sich Decken und ein Satteldach unter *Aus Schnitt und Ansicht* bauen.
+   sich Decken und Dach unter *Aus Schnitt und Ansicht* bauen.
 
 Die Höhen stammen aus den Schnitten und Ansichten derselben PDF, und bei jeder Höhe steht die Seite, aus der sie kommt. Was keine Zeichnung
-zeigt, ist angenommen: Prüfen Sie es.
+zeigt, ist angenommen: Prüfen Sie es. Öffnungen in Decken, Böden auf verschiedenen Höhen, Rampen, Geländer und Dachterrassen werden aus den Texten, Höhen und
+Kreuzen im Grundriss gelesen, und die Öffnungen werden mit dem Schnitt verglichen. Für die Treppen werden Öffnungen in der Decke darüber vorgeschlagen.
+
+Ein Blatt mit mehreren Zeichnungen wird Zeichnung für Zeichnung gelesen, im jeweils angegebenen Maßstab. Ist ein Geschoss auf zwei Blätter verteilt, legen Sie
+beide unter das Geschoss: Die App fügt sie nach Achsen und Anschlusslinie zusammen und meldet, wenn sie nicht zueinander passen.
 
 ## Gut zu wissen
 

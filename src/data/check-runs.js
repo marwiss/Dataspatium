@@ -49,7 +49,7 @@
     function plainly(checks, o = {}) {
       const rows = checks.flatMap((c) => (c.rows || []).map((/** @type {any[]} */ r) => [c.id, c.title, c.severity, ...r]));
       return { columns: o.table ? o.table.columns : COLUMNS, rows: o.table ? o.table.rows : rows, total: checks.reduce((n, c) => n + (['fail', 'warn', 'info'].includes(c.status) ? c.count : 0), 0), summary: o.summary || '',
-        checks: checks.map((c) => ({ id: c.id, title: c.title, severity: c.severity, status: c.status, count: c.count })), untried: o.untried || [], notes: o.notes || [] };
+        checks: checks.map((c) => ({ id: c.id, title: c.title, severity: c.severity, status: c.status, count: c.count, ...(c.next ? { why: c.why, fix: c.fix, next: c.next } : {}) })), untried: o.untried || [], notes: o.notes || [] };
     }
     /** Findings that say that something could not be tried, and those that only say what it was tried against. */
     const NOT_TRIED = /^(op\.(rules\.untried|sections\.(none|no))|xplan\.(check\.(untried|unknown)|cover\.\w+)|plan\.(force\.unsure|status\.empty)|graph\.alike\.untried)$/; const SAID = /^op\.(catalog\.version|sections\.(later|origin)$)/;

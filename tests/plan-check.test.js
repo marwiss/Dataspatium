@@ -1604,6 +1604,10 @@
       // A volume study (P4): the provisions a new plan could set for the building, made a plan that the building passes.
       const proposed = Array.from(root.querySelectorAll('[data-planproposal-item]')).map((li) => li.getAttribute('data-planproposal-item'));
       assert.ok(proposed.includes('total') && proposed.includes('area'), 'proposed: ' + proposed.join(', '));
+      // The same provisions put in the plan that is chosen, after a yes, as one step that undo takes back (P-2986).
+      const inPlan = async () => (await D.require('data/plan-meter').planOf(p.id)).rows.length; const was = await inPlan(); const added = await D.require('data/plan-proposal').stepsFor(await D.require('ui/kinds/plan-check-card').run(meta.id, p.id, shell.store.get().datasets), p.plan || {});
+      assert.ok(root.querySelector('[data-planproposal-add] button') && added.steps.length === proposed.length && added.steps.every((/** @type {any} */ x) => x.tool === 'add_provision' && x.kind === 'egenskap'), JSON.stringify(added.steps));
+      assert.equal(await D.require('data/plan-proposal').addTo(await D.require('ui/kinds/plan-check-card').run(meta.id, p.id, shell.store.get().datasets), p.id), proposed.length); assert.equal(await inPlan(), was + proposed.length); await D.require('data/recipes').undo(p.id); assert.equal(await inPlan(), was, 'one undo');
       /** @type {any} */ (root.querySelector('[data-planproposal-create] button')).click();
       const made2 = await waitFor(() => shell.store.get().datasets.find((d) => d.kind === 'plan' && /Provhus/.test(d.name || '')), 20000, 'the plan proposal');
       made.push(made2.id);

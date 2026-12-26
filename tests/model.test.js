@@ -430,21 +430,27 @@
       assert.ok(names.indexOf(t('analysera.tabs.model')) > names.indexOf(t('analysera.tabs.regex')), 'after Regex');
       assert.ok(names.indexOf(t('analysera.tabs.model')) < names.indexOf(t('analysera.tabs.notebook')), 'before the notebook');
       // Egenskaper opens on the model's first property at once, not on a sentence that there is none.
-      const press = (text) => /** @type {HTMLElement} */ (Array.from(root.querySelectorAll('.dm-center dm-tabs button')).find((b) => b.textContent.trim() === text)).click();
-      // The tools stand in groups (P-1324): the first row has the groups, the second only the tools of the one open.
-      const { groupOf, GROUPS, IFC_TOOLS, CHECK_TOOLS } = D.require('ui/analysis/model-panel');
+      // The tools stand in groups (P-1324): the first row has the groups, the second only the tools of the one open; on a narrow window they are one list.
+      const way = D.require('tests/open-check'); const list = () => way.toolList(root); const tool = (id) => way.tool(root, id);
+      const { GROUPS, IFC_TOOLS, CHECK_TOOLS } = D.require('ui/analysis/model-panel');
       assert.deepEqual(GROUPS.flatMap(([, ids]) => ids).sort(), IFC_TOOLS.filter((x) => !CHECK_TOOLS.includes(x)).sort(), 'every tool stands in one group');
-      const tool = (id) => { press(t('model.toolgroup.' + groupOf(id))); press(t('model.tool.' + id)); };
-      const shown = () => Array.from(root.querySelectorAll('.dm-center [data-model-analysis-tools] button')).map((b) => b.textContent.trim());
-      assert.deepEqual(shown(), GROUPS[0][1].map((id) => t('model.tool.' + id)), 'the first group');
-      tool('properties');
+      const named = (els) => Array.from(els, (x) => x.textContent.trim());
+      if (list()) {
+        const heads = Array.from(list().querySelectorAll('optgroup')); const groups = GROUPS.map(([id]) => t('model.toolgroup.' + id));
+        assert.deepEqual(heads.map((g) => g.label), groups.filter((g) => heads.some((x) => x.label === g)), 'the groups are the headings, in their order'); assert.ok(heads.length > 2, 'several of them');
+        assert.deepEqual(named(heads[0].children), GROUPS[0][1].map((id) => t('model.tool.' + id)), 'the first group');
+      }
+      else assert.deepEqual(named(root.querySelectorAll('.dm-center [data-model-analysis-tools] button')), GROUPS[0][1].map((id) => t('model.tool.' + id)), 'the first group');
+      await tool('properties');
       const values = await waitFor(() => root.querySelector('[data-model-result="properties"]:not([hidden])'), 8000, 'the first property');
       await waitFor(() => values.querySelector('.dm-tr'), 5000, 'its values');
       assert.ok(!root.querySelector('.dm-center').textContent.includes(t('model.properties.none')));
-      tool('list');
-      press(t('model.toolgroup.data'));
-      assert.equal(root.querySelector('.dm-center [data-model-analysis-tools] [aria-selected="true"]').textContent.trim(), t('model.tool.properties'), 'a group opens on the tool last used in it');
-      press(t('model.toolgroup.amounts'));
+      await tool('list');
+      if (list()) { await tool('properties'); assert.equal(list().value, 'properties', 'the list says the tool in use'); await tool('list'); } else {
+        await way.tab(root, t('model.toolgroup.data'));
+        assert.equal(root.querySelector('.dm-center [data-model-analysis-tools] [aria-selected="true"]').textContent.trim(), t('model.tool.properties'), 'a group opens on the tool last used in it');
+        await way.tab(root, t('model.toolgroup.amounts'));
+      }
       await waitFor(() => { const el = root.querySelector('[data-model-result="list"]'); return el && el.textContent.includes(t('model.code.langd')); }, 8000, 'the kind of a quantity in words');
       // A drawing opens as SVG with its layers in the inspector.
       const drawingMeta = await imports.run(fixtures.dxfFile(), { format: 'model' }, null, 'Vyritning');

@@ -21,7 +21,7 @@
       let list = args && args.steps; if (typeof list === 'string') { try { list = JSON.parse(list); } catch (_e) { return null; } }
       return Array.isArray(list) ? { steps: list.map((s, i) => { const { tool = null, ...rest } = s && typeof s === 'object' && !Array.isArray(s) ? s : { value: s }; return { n: String(i + 1), title: String(tool || (s && s.type) || ''), args: rest }; }) } : null;
     }
-    /** What a command holds: its steps, or its code (data/commands `explain`). @param {{name: string}} cmd @param {any} args @returns {Promise<{steps?: Array<{n: string, title: string, error?: string, args: any}>, code?: string, error?: string}>} `error`: why it cannot be said in words, or done */
+    /** What a command holds: its steps, or its code (data/commands `explain`). @param {{name: string}} cmd @param {any} args @returns {Promise<{steps?: Array<{n: string, title: string, error?: string, things?: Array<{text: string, id: string}>, args: any}>, code?: string, error?: string}>} `error`: why it cannot be said in words, or done */
     async function holds(cmd, args) {
       let said = null; let error = '';
       if (D.has('data/commands')) { try { said = await D.require('data/commands').explain(cmd.name, args); } catch (err) { D.log('approve', err); error = String((err && err.message) || err); } }
@@ -56,7 +56,10 @@
         const list = h('ul', { class: 'dm-stack-sm', 'data-approve-steps': '' }); body.append(list);
         for (const s of steps) {
           const text = whole.linesOf(s.args); const pre = text ? h('pre', { class: 'dm-help-code dm-wrap-anywhere' }) : null;
-          flow.add(200, () => { list.append(h('li', { class: 'dm-small dm-wrap-anywhere', 'data-approve-step': s.n }, h('strong', { text: `${s.n}. ${whole.seen(s.title)}` }), s.error ? h('p', { class: 'dm-error dm-small', text: whole.seen(s.error) }) : null, pre)); });
+          // What the step is about, each with its name and then its ids (P-3051).
+          const about = s.things && s.things.length ? h('p', { class: 'dm-help dm-small', 'data-approve-things': String(s.things.length) }) : null;
+          flow.add(200, () => { list.append(h('li', { class: 'dm-small dm-wrap-anywhere', 'data-approve-step': s.n }, h('strong', { text: `${s.n}. ${whole.seen(s.title)}` }), s.error ? h('p', { class: 'dm-error dm-small', text: whole.seen(s.error) }) : null, about, pre)); });
+          if (about) flow.text(about, s.things.map((/** @type {any} */ x) => `${whole.seen(x.text)} (${x.id})`).join('; '));
           if (pre) flow.text(pre, text);
         }
       }
