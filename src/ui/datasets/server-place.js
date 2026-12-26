@@ -380,7 +380,7 @@
      * @param {any} opencde @param {any} connector
      */
     function signInHere(opencde, connector) {
-      if (!opencde.redirectUri()) { openSource(connector); return; }
+      if (!opencde.redirectUri() && !opencde.answersApp(connector)) { openSource(connector); return; }
       const early = opencde.openLoginWindow(connector);
       opencde.login(connector, { window: early }).catch((err) => {
         if (early && !early.closed) { try { early.close(); } catch (_e) { /* already gone */ } }

@@ -736,7 +736,7 @@
           const drop = () => { if (early && !early.closed) { try { early.close(); } catch (_e) { /* already gone */ } } };
           s.busy = 'send'; s.sent = null; drawSave();
           try {
-            if (!opencde.signedIn(connector)) { if (!opencde.redirectUri()) throw new Error(t('issues.err.file')); await opencde.login(connector, { window: early }); }
+            if (!opencde.signedIn(connector)) await opencde.login(connector, { window: early, elsewhere: true });
             const photoSend = D.require('ui/share/photo-send');
             if (!s.unsent) {
               const p = await partsOf();

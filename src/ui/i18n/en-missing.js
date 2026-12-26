@@ -10,5 +10,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
+    'opencde.manual.hint.local': 'The server on this computer can hand the answer to the app itself. Ask whoever starts it to set DATAREGIUM_FILE_RETURN_ENABLED=true and start it again; then there is nothing to paste.',
+    'opencde.err.file.handover': 'The server had your yes, but its answer did not reach the app in time. Sign in again.',
   }));
 })();
