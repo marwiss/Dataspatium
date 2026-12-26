@@ -64,8 +64,8 @@
       { code: 'GL', nordic: true, languages: ['kl', 'da'], law: ['BR06 (Hjemmestyrets bekendtgørelse nr. 13 af 18. august 2006)', 'Byggeri (Inatsisartutlov nr. 13 af 26. maj 2010, LBK nr. 76 af 08/12/2023)', 'Planlægning og arealanvendelse (Inatsisartutlov nr. 17 af 17. november 2010, LBK nr. 4 af 25/01/2024)'], crs: NONE },
       // The federation's acts; the building regulations stand with the state. No compound system: 5555 and 5556 carry the older DHHN92, and there is none with UTM and DHHN2016.
       { code: 'DE', nordic: false, languages: ['de'], law: ['BauGB (3. November 2017)', 'BauNVO (21. November 2017)', 'PlanZV (18. Dezember 1990)', 'GModG (8. August 2020)', 'ArbStättV (12. August 2004)'], crs: { plan: [25832, 25833], compound: [] },
-        states: [{ code: 'HE', name: 'Hessen', law: ['HBO (28. Mai 2018)'] }].concat([['BW', 'Baden-Württemberg'], ['BY', 'Bayern', 'BayBO (14. August 2007)'], ['BE', 'Berlin'], ['BB', 'Brandenburg'], ['HB', 'Bremen'], ['HH', 'Hamburg'], ['MV', 'Mecklenburg-Vorpommern'], ['NI', 'Niedersachsen'],
-          ['NW', 'Nordrhein-Westfalen', 'BauO NRW 2018 (21. Juli 2018)'], ['RP', 'Rheinland-Pfalz'], ['SL', 'Saarland'], ['SN', 'Sachsen'], ['ST', 'Sachsen-Anhalt'], ['SH', 'Schleswig-Holstein'], ['TH', 'Thüringen']].map(([code, name, law]) => ({ code, name, law: law ? [law] : [] }))) },
+        states: [{ code: 'HE', name: 'Hessen', law: ['HBO (28. Mai 2018)'] }].concat([['BW', 'Baden-Württemberg', 'LBO (16. März 2026)'], ['BY', 'Bayern', 'BayBO (14. August 2007)'], ['BE', 'Berlin'], ['BB', 'Brandenburg'], ['HB', 'Bremen'], ['HH', 'Hamburg'], ['MV', 'Mecklenburg-Vorpommern'], ['NI', 'Niedersachsen', 'NBauO (3. April 2012)', 'DVO-NBauO (26. September 2012)'],
+          ['NW', 'Nordrhein-Westfalen', 'BauO NRW 2018 (21. Juli 2018)'], ['RP', 'Rheinland-Pfalz'], ['SL', 'Saarland'], ['SN', 'Sachsen'], ['ST', 'Sachsen-Anhalt'], ['SH', 'Schleswig-Holstein'], ['TH', 'Thüringen']].map(([code, name, ...law]) => ({ code, name, law }))) },
     ]).map((c) => Object.assign(c, { area: rulesets.namesOf(c.code, 'area')[0] || '', classification: rulesets.namesOf(c.code, 'classification'), heights: rulesets.namesOf(c.code, 'heights')[0] || '' }));
     /**
      * Where a law of a package is read: the official collection's own page, by the name in `law`, looked up on
@@ -96,6 +96,9 @@
       'ArbStättV (12. August 2004)': 'https://www.gesetze-im-internet.de/arbst_ttv_2004/',
       'BayBO (14. August 2007)': 'https://www.gesetze-bayern.de/Content/Document/BayBO',
       'BauO NRW 2018 (21. Juli 2018)': 'https://recht.nrw.de',
+      'LBO (16. März 2026)': 'https://www.landtag-bw.de/files/live/sites/LTBW/files/dokumente/gesetzblaetter/2026/GBl2026044.pdf',
+      'NBauO (3. April 2012)': 'https://voris.wolterskluwer-online.de/browse/document/919d9cd8-c18b-3a6e-a487-6caca4e62097',
+      'DVO-NBauO (26. September 2012)': 'https://voris.wolterskluwer-online.de/browse/document/ea3b178e-a1f4-3df9-80b2-377125be46ac',
       'HBO (28. Mai 2018)': 'https://wirtschaft.hessen.de/sites/wirtschaft.hessen.de/files/2025-11/hbo_broschuere_stand_oktober_2025-baupaket_i_2.pdf',
     };
     /**

@@ -105,9 +105,11 @@
     const CITE = /** @type {Record<string, Record<string, string>>} */ ({
       NW: { act: 'BauO NRW', plan: '§ 6 Abs. 5', border: '§ 6 Abs. 1', open: '§ 6 Abs. 2', garage: '§ 6 Abs. 8', around: '§ 6 Abs. 12' },
       BY: { act: 'BayBO', plan: 'Art. 6 Abs. 5', border: 'Art. 6 Abs. 1', open: 'Art. 6 Abs. 2', garage: 'Art. 6 Abs. 7', around: 'Art. 6' },
+      BW: { act: 'LBO BW', plan: '§ 74 Abs. 1 Nr. 7', border: '§ 5 Abs. 1', open: '§ 5 Abs. 2', garage: '§ 6 Abs. 1', around: '§ 6 Abs. 3' },
+      NI: { act: 'NBauO', plan: '§ 9 Abs. 1 Nr. 2a', planAct: 'BauGB', border: '§ 5 Abs. 5', open: '§ 6 Abs. 1', garage: '§ 5 Abs. 8', around: '§ 5' },
     });
     /** A text of Hesse's act, or the one for the other states with their act and section in it. @param {string} key @param {string} state @param {Record<string, any>} [p] @param {string} [cite] */
-    const said = (key, state, p = {}, cite = '') => { const c = CITE[state]; return c ? t(key + '.state', Object.assign({ act: c.act, section: c[cite] || '' }, p)) : t(key, p); };
+    const said = (key, state, p = {}, cite = '') => { const c = CITE[state]; const own = key + '.' + state; return c ? t(i18n.has(own) ? own : key + '.state', Object.assign({ act: c[cite + 'Act'] || c.act, section: c[cite] || '' }, p)) : t(key, p); };
     /** The texts whose words or section differ between the acts, with the section they point at. */
     const VARIES = { plan: 'plan', steep: '', 'state.day': '', 'boundary.fetched': '', 'edition.before': '' };
     const n = (/** @type {any} */ v, /** @type {number} */ most = 2, /** @type {number} */ least = 0) => i18n.formatNumber(v, { maximumFractionDigits: most, minimumFractionDigits: least });
@@ -132,7 +134,7 @@
     /** @param {any} f */
     const titleOf = (f) => t('germany.check.' + f.check) + (f.rule ? ' (' + f.rule.replace(/(§§?) /g, '$1\u00a0') + ')' : '');
     /** What a finding rests on, in words. @param {any} f */
-    const assumedOf = (f) => f.assume.map((/** @type {string} */ a) => { const p = { margin: n(germany.MARGIN) + '\u00a0m' }; return a === 'state' ? t('germany.assume.nostate', { states: acts() }) : Object.prototype.hasOwnProperty.call(VARIES, a) ? said('germany.assume.' + a, f.state, p, /** @type {any} */ (VARIES)[a]) : t('germany.assume.' + a, p); }).join(' ');
+    const assumedOf = (f) => f.assume.map((/** @type {string} */ a) => { const p = { margin: n(germany.MARGIN) + '\u00a0m' }; return a === 'state' ? t('germany.assume.nostate', { states: acts() }) : Object.prototype.hasOwnProperty.call(VARIES, a) ? said('germany.assume.' + a, f.state, p, /** @type {any} */ (VARIES)[a]) : t(i18n.has(`germany.assume.${a}.${f.state}`) ? `germany.assume.${a}.${f.state}` : 'germany.assume.' + a, p); }).join(' ');
     /** What the person has said of the plot, kept for the model. @param {string} id @returns {Promise<{plot: number|null, side: number|null, zone: string, law?: string}|null>} */
     const factsOf = (id) => idb.getSetting(KEPT + id, null);
 
