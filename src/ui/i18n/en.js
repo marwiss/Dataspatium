@@ -5952,6 +5952,7 @@
     'remote.joined': 'A program that calls itself {name} has connected to the app through the bridge.',
     'ailog.who.relay': 'A program by the server',
     'relay.approve': 'A program that calls itself {name} wants to do this, by the server {server}:',
+    'chat.computer': 'On a computer',
     'relay.title': 'Claude on a tablet or a phone',
     'relay.what': 'The commands go by your own server, so nothing has to be started on a computer.',
     'relay.turnon': 'Turn on by {server}',

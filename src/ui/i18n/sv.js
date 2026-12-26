@@ -6013,6 +6013,7 @@
     'remote.stopped.person': 'Personen har stoppat det i appen och slagit av styrningen.',
     'ailog.who.relay': 'Ett program genom servern',
     'relay.approve': 'Ett program som kallar sig {name} vill göra det här, genom servern {server}:',
+    'chat.computer': 'På en dator',
     'relay.title': 'Claude på surfplatta eller telefon',
     'relay.what': 'Kommandona går genom din egen server, så inget behöver startas på en dator.',
     'relay.turnon': 'Slå på genom {server}',

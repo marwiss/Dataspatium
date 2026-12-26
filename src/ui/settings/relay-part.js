@@ -47,8 +47,8 @@
     }
     const stateText = remote.relayText;
 
-    /** The part of the dialog, or null when no server has it. @param {any} ctx @param {() => void} render draws the dialog again @param {(err: any) => void} fail */
-    function part(ctx, render, fail) {
+    /** The part of the dialog, or null when no server has it. @param {any} ctx @param {() => void} render draws the dialog again @param {(err: any) => void} fail @param {boolean} [second] another way stands above it, with the dialog's main button */
+    function part(ctx, render, fail, second = false) {
       const s = remote.status(); const mine = s.way === 'relay';
       const head = h('h3', { text: t('relay.title') });
       if (s.on && mine) {
@@ -70,7 +70,7 @@
       return h('section', { class: 'dm-stack', 'data-relay': 'off' }, head, h('p', { text: t('relay.what') }),
         said ? h('p', { class: 'dm-warn dm-small', role: 'status', 'data-relay-state': s.reason, text: said }) : null,
         found.map((/** @type {any} */ c) => { const server = c.name || opencde.hostOf(c.baseUrl); const move = mine && s.reason === 'other' && s.name === server;
-          return h('div', null, basic.button({ label: t(move ? 'relay.move.yes' : 'relay.turnon', { server }), title: t('relay.turnon.tip'), icon: 'smartphone', variant: 'primary', 'data-relay-on': c.id, onClick: async () => { try { if (await turnOn(ctx, c, { takeOver: move })) render(); } catch (err) { fail(err); } } })); }));
+          return h('div', null, basic.button({ label: t(move ? 'relay.move.yes' : 'relay.turnon', { server }), title: t('relay.turnon.tip'), icon: 'smartphone', variant: second ? 'default' : 'primary', 'data-relay-on': c.id, onClick: async () => { try { if (await turnOn(ctx, c, { takeOver: move })) render(); } catch (err) { fail(err); } } })); }));
     }
     /** Looks again when the dialog opens: a server may have turned it on, and the person may have signed in. */
     function again() { found = null; }

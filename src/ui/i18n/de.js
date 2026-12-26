@@ -41855,6 +41855,7 @@
     'remote.joined': 'Ein Programm, das sich {name} nennt, hat sich über die Brücke mit der App verbunden.',
     'ailog.who.relay': 'Ein Programm über den Server',
     'relay.approve': 'Ein Programm, das sich {name} nennt, möchte dies über den Server {server} tun:',
+    'chat.computer': 'Auf einem Computer',
     'relay.title': 'Claude auf Tablet oder Telefon',
     'relay.what': 'Die Befehle gehen über Ihren eigenen Server, auf einem Computer muss nichts gestartet werden.',
     'relay.turnon': 'Über {server} einschalten',
