@@ -43,8 +43,8 @@
      * @param {any} bridge @param {string} code @param {string[]} ids what the run reads @param {number} found how many of them the code names @param {any[]} list
      */
     async function bring(bridge, code, ids, found, list) {
-      const asked = datasets.watched(); const count = () => { for (const id of bridge.origin.step([...bridge.mirrored.keys()])) datasets.took(id); };
-      if (asked) count();
+      const asked = datasets.watched(); const count = (/** @type {string} */ left) => { for (const id of bridge.origin.step([...bridge.mirrored.keys()])) datasets.took(id, left); };
+      if (asked) count(bridge.called);
       const only = asked && bridge.origin.known(code, found);
       bridge.origin.note(code, ids, only ? list.filter((d) => ids.includes(d.id)) : list);
       if (only) {
@@ -52,7 +52,8 @@
         for (const id of [...bridge.mirrored.keys()]) if (!ids.includes(id)) { try { await bridge.unmirror(id); } catch (err) { datasets.took(id); D.log('code-origin', 'a file stays', id, err); } }
       } else if (bridge.narrow) await bridge.mirrorAll();
       await bridge.mirror(ids, { only });
-      if (asked && !only) count();
+      // Code that may read any dataset does so in a new session too; what the session alone has is gone from one.
+      if (asked && !only) count(otherwise(String(code), found) ? '' : bridge.called);
     }
     /**
      * The same before a recipe's step, whose error has as much of what it read as its table: it counts before it runs, as for `bring`. A

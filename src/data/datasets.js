@@ -490,11 +490,11 @@
 
     /** Opens in progress: callers that ask for the same dataset at the same time share one handle. */
     const opening = new Map();
-    /** Told each time a dataset's content is taken out, whoever asks: data/ai-policy follows what a command from outside reads. @type {Set<(id: string) => void>} */
+    /** Told each time a dataset's content is taken out, whoever asks: data/ai-policy follows what a command from outside reads. @type {Set<(id: string, left?: string) => void>} */
     const readers = new Set();
-    /** @param {(id: string) => void} fn @returns {() => void} the end of it */
+    /** @param {(id: string, left?: string) => void} fn told `left` when it was read before: the engine whose session still has it @returns {() => void} the end of it */
     function onRead(fn) { readers.add(fn); return () => { readers.delete(fn); }; }
-    const seen = (/** @type {string} */ id) => { for (const fn of readers) fn(id); };
+    const seen = (/** @type {string} */ id, left = '') => { for (const fn of readers) fn(id, left); };
     /** Whether somebody follows what is read now: an AI asks while there is data that it may not have (data/ai-policy). */
     const watched = () => readers.size > 0;
     async function ensureOpen(id) {

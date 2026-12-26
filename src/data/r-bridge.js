@@ -153,6 +153,7 @@
         const list = await datasets.list(); this.narrow = false;
         return this.mirror(list.filter((m) => (m.byteSize || 0) <= MIRROR_LIMIT).map((m) => m.id), { start: true });
       }
+      /** The engine's name, as the button that starts it again has it. */ get called() { return 'R'; }
       /** Take a dataset's file away from /data. @param {string} id */
       async unmirror(id) { await this.engine.webR.FS.unlink(`${DATA_DIR}/${id}.sqlite`); this.mirrored.delete(id); }
 

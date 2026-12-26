@@ -28361,6 +28361,7 @@
     'aipolicy.withheld.one': '1 entry is not handed out to an AI outside the computer. The person at the app sees in the AI log which project it is about.',
     'aipolicy.held': 'The answer is not handed out to an AI outside the computer. The person at the app sees in the AI log which project it is about.',
     'aipolicy.held.done': 'The command is done, but its answer is not handed out to an AI outside the computer. The person at the app sees in the AI log which project it is about.',
+    'aipolicy.session': '{engine} has read the data earlier in this session, which is why the answer was held back. Choose “Restart {engine}” under Analyse and let the AI ask again.',
     'ai.change.propose.persons': 'Persons\' names are not sent to the server: they are only in the steps here. The organisations go along.',
     'ai.change.propose.persons.left': 'A step that only names a person is left out: {steps}.',
     'ai.change.propose.persons.only': 'The steps only name persons, and persons\' names are not sent to the server. There is nothing to propose.',

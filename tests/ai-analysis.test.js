@@ -42,7 +42,7 @@
     const got = await trend(open); assert.ok(got.ok, got.error); assert.equal(await lies(), open.id + '.sqlite', 'the closed one is out of reach'); assert.ok(!SECRET.test(await index()));
     assert.equal(out(await mine('cat(2 + 2)')), '4'); assert.equal(await lies(), whole, 'and there again for the person'); assert.ok((await index()).includes('Zirkonfolket'));
     assert.ok((await trend(open)).ok, 'nothing of it was read'); assert.equal(out(await mine('v <- dm_read("Zirkonfolket"); cat(nrow(v))')), '8');
-    const held = await trend(open); assert.deepEqual([held.ok, held.error], [false, t('aipolicy.held')], 'the session has it in a variable'); assert.ok(!SECRET.test(JSON.stringify(held))); await cold(r()); assert.ok((await trend(open)).ok, 'a new session has not'); return 'ok';
+    const held = await trend(open); assert.deepEqual([held.ok, held.error], [false, t('aipolicy.held')], 'the session has it in a variable'); assert.ok(held.held.endsWith(t('aipolicy.session', { engine: 'R' })), held.held); assert.ok(!SECRET.test(JSON.stringify(held))); await cold(r()); assert.ok((await trend(open)).ok, 'a new session has not'); return 'ok';
   }), 240000);
 
   test('ai-analysis: a chart drawn by code that finds a closed table by a name worked out is held back, and one that names an open table is drawn', async (assert) => within(async (world) => {
@@ -61,6 +61,9 @@
     const free = await replay(from, to); assert.ok(free.ok, 'nothing closed was read: ' + free.error); const mine = await bridge.run(code.mine); assert.ok(!mine.entries.some((/** @type {any} */ e) => e.kind === 'error'), JSON.stringify(mine.entries));
     const no = await replay(from, other); assert.ok(!no.ok && !/987123/.test(JSON.stringify(no)), 'the error has its values: ' + JSON.stringify(no)); assert.equal(no.error, t('aipolicy.held'));
     const done = await replay(long, other); assert.deepEqual([done.ok, done.error], [false, t('aipolicy.held.done')], JSON.stringify(done)); const seen = await outside('read_rows', { dataset: other.name }, 0, FREE); assert.ok(!seen.ok && !/987123/.test(JSON.stringify(seen)), 'what was made of it is closed too');
+    // The person is told why and what to do; the AI is told neither, in the answer or in the log.
+    const advice = t('aipolicy.session', { engine: lang === 'r' ? 'R' : 'Python' }); for (const x of [no, done]) assert.ok(x.held.endsWith(advice) && !JSON.stringify(x).includes(advice) && !SECRET.test(JSON.stringify(x)), x.held);
+    const log = await outside('list_ai_log', { limit: 50 }, 0, FREE); assert.ok(log.ok && !JSON.stringify(log).includes(advice), 'the log as the AI reads it'); assert.ok((await D.require('data/ai-log').list(50)).entries.some((/** @type {any} */ e) => String(e.held || '').endsWith(advice)), 'the log as the person has it');
     await cold(bridge); const again = await replay(from, to); assert.ok(again.ok, 'a new session: ' + again.error); return 'ok';
   }
   test('ai-analysis: a recipe\'s step in R that uses what the session has read of a closed table is held back, with its error', async (assert) => within((world) => steps(assert, world, r(), 'r', { fail: 'function(df) { if (exists("v")) stop(paste(v$antal, collapse = " ")); df }', count: 'function(df) { df$x <- if (exists("v")) v$antal[3] else 0; df }', mine: 'v <- dm_read("Zirkonfolket")' })), 240000);
@@ -68,7 +71,7 @@
   test('ai-analysis: a recipe\'s step that finds a closed table by a name worked out is held back, with its error', async (assert) => within(async (world) => {
     const from = await table('Granfolket', 3); const to = await table('Lindfolket', 4); await cold(r()); await D.require('data/recipes').apply(from.id, 'r_step', { code: 'function(df) { v <- tryCatch(dm_read(paste0("Zir", "konfolket")), error = function(e) NULL); if (!is.null(v)) stop(paste(v$antal, collapse = " ")); df }' });
     const shut = await table('Zirkonfolket', 987123); await world.close(shut.id); await cold(r()); await r().start(); const no = await outside('replay_recipe', { from: from.name, to: to.name }, 0, FREE);
-    assert.ok(!no.ok && !/987123/.test(JSON.stringify(no)), JSON.stringify(no)); assert.equal(no.error, t('aipolicy.held')); return 'ok';
+    assert.ok(!no.ok && !/987123/.test(JSON.stringify(no)), JSON.stringify(no)); assert.equal(no.error, t('aipolicy.held')); assert.ok(no.held && !no.held.includes(t('aipolicy.session', { engine: 'R' })), 'a new session would not help'); return 'ok';
   }), 240000);
 
   /**
