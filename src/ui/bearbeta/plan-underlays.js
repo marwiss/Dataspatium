@@ -219,6 +219,8 @@
       function openParts(item) {
         const was = s.parts && s.parts.item === item;
         stopParts(); stopCalibration();
+        // The placement's fields would stand between the buttons and what is found.
+        if (!was) s.placing = null;
         if (!was) s.parts = { item, panel: D.require('ui/bearbeta/drawing-parts').create(ctx, { view, item, name: nameOf(item), storey: o.storey, host: o.parts, placed: () => { save(); draw(item).catch((err) => D.log('plan-underlays', err)); }, laid: () => item.kind === 'dxf' || item.scale !== PAPER_SCALE, done: () => { s.parts = null; render(); } }) };
         render();
       }
@@ -430,6 +432,8 @@
       const letGo = underlays.hold(o.datasetId, { ready, flush, items: () => s.items, take });
       return api;
     }
-    return { create, follow, PICK, PAPER_SCALE };
+    /** The line stands open the next time a model's plan is shown: a model made of a drawing goes on with Bygg delar. @param {string} id */
+    const openLine = (id) => { opened.set(id, true); };
+    return { create, follow, openLine, PICK, PAPER_SCALE };
   });
 })();

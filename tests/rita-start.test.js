@@ -3,7 +3,7 @@
 /**
  * Tests of Rita's first page, Vad vill du rita? (P-2391, ui/bearbeta/draw-start): the way from it to a wall drawn on empty paper, with a
  * mouse and with a finger, by the pointer's own events where they would be; a house, a map and a detailed plan begun with one press; the
- * page when a table is chosen; and the words on the buttons Lägg till and Ändra. Own test data; nothing is fetched.
+ * page when a table is chosen, or a plan on a PDF page, which a model is made of; and the words on the buttons Lägg till and Ändra. Own test data; nothing is fetched.
  */
 (function () {
   'use strict';
@@ -123,4 +123,35 @@
     q('[data-draw-start-way="paper"]').click(); await waitFor(plan, 60000, 'the paper'); assert.equal(chosen().name, t('rita.start.paper.name'));
     return 'ok';
   }), 120000);
+  test('rita-start: a plan on a PDF page becomes a model with the page underneath, and what Bygg delar finds is in sight', async (assert) => inRita(assert, async ({ shell, waitFor, q, chosen, plan }) => {
+    const doc = await D.require('io/import').runFiles([new File([D.require('tests/fixtures/plan-pdf').pdf()], 'Plan.pdf', { type: 'application/pdf' })], { format: 'documents' }, 'Provblad'); await waitFor(() => shell.store.get().datasets.some((/** @type {any} */ d) => d.id === doc.id), 5000, 'listed');
+    shell.store.set({ selectedId: doc.id }); const tile = await waitFor(() => q('[data-draw-start-way="drawing"]'), 10000, 'the way'); assert.equal(tile, q('[data-draw-start-ways], .dm-draw-start-ways').firstElementChild, 'first of the ways'); tile.click();
+    await waitFor(plan, 60000, 'the plan'); assert.equal(chosen().name, t('dxf.model.name', { name: 'Provblad' }));
+    const laid = await D.require('data/underlays').read(chosen().id); assert.deepEqual(laid.map((/** @type {any} */ x) => [x.dataset, x.kind, x.file, x.page, x.scale]), [[doc.id, 'pdf', 'Plan.pdf', 1, 100]]);
+    await waitFor(() => q('[data-plan-underlay-parts]'), 10000, 'Bygg delar, open at once');
+    // Bygg delar with the placement's fields open, as they are for a drawing just laid.
+    if (!q('[data-plan-underlay-placement]')) (await waitFor(() => q('[data-plan-underlay-place]'), 10000, 'Placering')).click(); await waitFor(() => q('[data-plan-underlay-placement]'), 5000, 'the fields'); q('[data-plan-underlay-parts]').click();
+    const body = await waitFor(() => document.querySelector('dialog[open] [data-plan-parts-dialog]'), 60000, 'what the lines become'); const go = Array.from(/** @type {Element} */ (body.closest('dialog')).querySelectorAll('button')).find((b) => b.textContent.trim() === t('model.plan.parts.go')); /** @type {any} */ (go).click();
+    const sum = await waitFor(() => q('[data-plan-parts-sum]'), 60000, 'the finds'); assert.equal(sum.getAttribute('data-plan-parts-sum'), '18'); assert.equal(q('[data-plan-underlay-placement]'), null, 'the fields are away');
+    await wait(300); const at = q('[data-plan-parts-sum]').getBoundingClientRect(); const add = q('[data-plan-parts-do="add"]').getBoundingClientRect(); const seen = document.elementFromPoint(at.left + 10, at.top + at.height / 2);
+    assert.ok(seen && q('[data-plan-parts-sum]').contains(seen), 'the finds are in sight'); assert.ok(add.bottom <= innerHeight, 'and so is the button'); return 'ok';
+  }), 240000);
+  test('rita-start: a plan on a PDF page, from Bygg delar to an approved building in 3D (?python=1)', async (assert) => {
+    let real = false; try { real = new URLSearchParams(location.search).get('python') === '1'; } catch (_e) { /* no address */ }
+    await D.ensure(['bearbeta', 'engines', 'model-new'], () => true); if (!real && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them)';
+    return inRita(assert, async ({ shell, waitFor, q, plan }) => {
+      const doc = await D.require('io/import').runFiles([new File([D.require('tests/fixtures/plan-pdf').pdf()], 'Plan.pdf', { type: 'application/pdf' })], { format: 'documents' }, 'Provblad');
+      const model = (await D.require('data/ifc-new').create({ name: 'Provhuset' })).dataset; const storey = model.model.storeys[0].name;
+      await D.require('data/underlays').write(model.id, [{ dataset: doc.id, kind: 'pdf', file: 'Plan.pdf', page: 1, storey, origin: [0, 0], scale: 100, rotation: 0, opacity: 0.6, visible: true }]);
+      await waitFor(() => shell.store.get().datasets.filter((/** @type {any} */ d) => d.id === doc.id || d.id === model.id).length === 2, 5000, 'listed'); await D.require('data/open-in').open({ store: shell.store, shell }, model.id, { openModelPlan: { datasetId: model.id } }, 'draw');
+      await waitFor(plan, 60000, 'the plan'); if (!q('[data-plan-underlay-parts]')) q('[data-plan-underlays-toggle]').click(); (await waitFor(() => q('[data-plan-underlay-parts]'), 10000, 'Bygg delar')).click();
+      const body = await waitFor(() => document.querySelector('dialog[open] [data-plan-parts-dialog]'), 60000, 'what the lines become'); /** @type {any} */ (Array.from(/** @type {Element} */ (body.closest('dialog')).querySelectorAll('button')).find((b) => b.textContent.trim() === t('model.plan.parts.go'))).click();
+      const stair = await waitFor(() => q('dm-switch[data-plan-parts-group="stair"]'), 60000, 'the finds'); stair.checked = true; stair.dispatchEvent(new Event('change')); (await waitFor(() => q('[data-plan-parts-do="add"]'), 5000, 'Lägg i Ändringar')).click();
+      const said = () => { const el = q('[data-model-waits-said]'); return el ? el.getAttribute('data-model-waits-said') + ': ' + el.textContent : 'none'; }; const press = async (/** @type {string} */ label) => { const b = await waitFor(() => { const x = q('[data-model-waits-approve]'); return x && x.textContent.trim() === label && !x.hasAttribute('disabled') && !x.hasAttribute('loading') ? x : null; }, 400000, label + ', ' + said()).catch((/** @type {any} */ err) => { throw new Error(err.message + ' now ' + said()); }); (b.querySelector('button') || b).click(); };
+      await press(t('ai.change.preview')); await press(t('ai.change.approve')); await waitFor(() => !q('[data-model-waits-approve]') || /error/.test(said()), 400000, 'approved'); assert.equal(said(), 'none');
+      const file = await D.require('data/model').original(model.id); const text = new TextDecoder().decode(file.bytes); const n = (/** @type {string} */ c) => (text.match(new RegExp(`=\\s*${c}\\(`, 'gi')) || []).length;
+      assert.deepEqual(['IfcWall', 'IfcDoor', 'IfcWindow', 'IfcColumn', 'IfcStair', 'IfcSpace', 'IfcGridAxis'].map((c) => [c, n(c)]), [['IfcWall', 5], ['IfcDoor', 2], ['IfcWindow', 2], ['IfcColumn', 1], ['IfcStair', 1], ['IfcSpace', 2], ['IfcGridAxis', 5]]);
+      q('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'model:3d' } })); await waitFor(() => { const c = q('.dm-center canvas'); return c && c.getClientRects().length && c.width > 100; }, 60000, '3D'); return 'ok';
+    });
+  }, 900000);
 })();

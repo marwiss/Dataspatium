@@ -40,7 +40,7 @@
     await ai();
     const { t } = D.require('ui/base'); const whole = await facts('whole'); const x = toolOf({ 5: whole, 6: whole }); await x.ready();
     assert.equal(x.els.filter((/** @type {Element} */ e) => e.hasAttribute('data-layer-part')).length, 4, 'a choice per layer');
-    assert.equal(x.tool.step(), 'model.edit.layerparts.step'); assert.ok(x.at('spacing') && x.at('fill') && x.at('material') && x.at('width'));
+    assert.equal(x.tool.step(), 'model.edit.layerparts.step'); assert.ok(x.at('spacing') && x.at('fill') && x.at('material') && x.at('width')); assert.equal(x.at('width').textContent, t('model.edit.layerparts.width', { n: '2' }), 'the width says whose it is');
     x.press('go'); assert.deepEqual([x.added.length, x.s.error], [0, t('model.edit.layerparts.material.needed')], 'studs with insulation between them must be of something');
     const rules = x.tool.state.layerparts.rules; rules[2].material = 'C24'; rules[1].width = '1,2'; x.draw(); assert.ok(/2 v[äa]ggar|2 walls/.test(x.at('count').textContent), x.at('count').textContent);
     x.press('go'); const none = { spacing: null, thickness: null, top_plates: null, header: null, fill: null, width: null, material: null, material_category: null };
@@ -57,6 +57,10 @@
       const x = toolOf({ 5: f }); await x.ready(); const rules = x.tool.state.layerparts.rules;
       assert.deepEqual(rules.map((/** @type {any} */ r) => r.as), ['solid', 'sheet', 'insulation', 'solid'], name); assert.equal(x.at('bent').textContent, t('model.edit.layerparts.bent')); assert.equal(x.at('spacing'), null);
       assert.ok(!Array.from(x.els[2].querySelectorAll('option')).some((o) => /** @type {HTMLOptionElement} */ (o).value === 'frame'), name + ': no frame to choose');
+      // The count is of what is typed, also before the field is left.
+      const box = document.createElement('div'); document.body.appendChild(box); box.append(...x.els.filter(Boolean)); const count = () => box.querySelector('[data-model-tools-form="layerparts.count"]').textContent; const width = x.at('width');
+      assert.ok(count().includes(t('model.edit.layerparts.count.sheet', { n: '1' })) && !/\b1 skivor\b/.test(count()), 'one sheet: ' + count()); assert.equal(width.getAttribute('placeholder'), t('model.edit.layerparts.width.none'));
+      width.value = '1,2'; width.dispatchEvent(new Event('input')); assert.ok(count().includes(t('model.edit.layerparts.count.sheet', { n: '4' })), 'typed: ' + count()); assert.equal(rules[1].width, '', 'the rule waits'); box.remove();
       x.press('go'); assert.equal(x.added[0][1].layers[2].as, 'insulation');
     }
     const long = D.require('ui/bearbeta/layer-parts-tool').wallOf(1, curve); assert.ok(long.bent && Math.abs(long.length - 4.48) < 0.02, String(long.length));

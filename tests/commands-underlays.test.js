@@ -72,6 +72,20 @@
     return told.slice(0, 400);
   }, 120000);
 
+  test('commands-underlays: a wall goes on past a door close to the corner, and a room is named by its own text', async (assert) => {
+    for (const corners of ['layer', 'number']) {
+      const m = await empty('Hörnhuset ' + corners); const doc = await pages('Hörnplan ' + corners, { corners }); await run(assert, 'add_underlay', { dataset: m.id, drawing: doc.id, origin: [-10, -9] });
+      const got = await run(assert, 'read_drawing_parts', { dataset: m.id, wall_height: 2.7 }); const of = (kind) => got.finds.filter((x) => x.kind === kind); const told = JSON.stringify([got.layers, got.not_read]) + JSON.stringify(got.finds.map((x) => [x.kind, x.what, x.reasons, x.points]));
+      assert.deepEqual(['wall', 'door', 'window', 'space'].map((kind) => of(kind).length), [7, 5, 1, 3], told);
+      const wall = (x0, y0, x1, y1) => of('wall').some((w) => [w.points, w.points.slice().reverse()].some((p) => near(p.flat(), [x0, y0, x1, y1], 0.02)));
+      assert.ok(wall(6.1, 0.15, 6.1, 4.06), 'past the door 150 mm from the inner wall: ' + told); assert.ok(wall(0.15, 4.06, 9.85, 4.06), 'past the doors 50 and 100 mm from the outer walls: ' + told);
+      assert.ok(wall(0.15, 0.15, 9.85, 0.15) && wall(0.15, 0.15, 0.15, 6.85), 'the corners past the window and the door: ' + told); assert.ok(wall(3.06, 0.15, 3.06, 2.7), 'a bit that reaches no wall is none of it: ' + told);
+      assert.ok(of('space').every((x) => x.sure), told); assert.deepEqual(of('space').map((x) => x.what.split(', ')[0]).sort(), ['201 HALL', '202 VARDAGSRUM / KÖK', '203 KONTOR']);
+      assert.equal((await run(assert, 'check_model_changes', { dataset: m.id, steps: got.steps })).wrong, 0);
+    }
+    return 'ok';
+  }, 120000);
+
   test('commands-underlays: a page goes by the model\'s own grid, and an open plan shows what a command laid', async (assert) => {
     const m = await model('Hus med bredd'); const doc = await pages('Planritning 3');
     const mid = await run(assert, 'add_underlay', { dataset: m.id, drawing: doc.id }); assert.deepEqual([mid.placed_by, mid.place_sure], ['middle', false]); assert.ok(mid.uncertain.includes(t('commands.underlay.place.middle')));

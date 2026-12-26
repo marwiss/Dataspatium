@@ -31,11 +31,13 @@
      */
     async function turnOn(ctx, connector, options = {}) {
       const server = connector.name || opencde.hostOf(connector.baseUrl);
-      const yes = options.takeOver ? await overlays.dialog.confirm(...D.require('ui/careful').of('relay.move', { server })) : await overlays.dialog.confirm(...D.require('ui/careful').of('relay.on', { server, host: opencde.hostOf(connector.baseUrl) }));
-      if (!yes) return false;
+      const [text, how] = options.takeOver ? D.require('ui/careful').of('relay.move', { server }) : D.require('ui/careful').of('relay.on', { server, host: opencde.hostOf(connector.baseUrl) });
+      // The sign-in window opens in the press of the yes itself: Firefox blocks one that opens after something was awaited.
+      let early = /** @type {Window|null} */ (null);
+      const inPress = () => { if (!relay.signedIn(connector) && !(options.signIn && options.signIn.popup)) early = opencde.openLoginWindow(connector); return true; };
+      if (!(await overlays.dialog.confirm(text, Object.assign({ check: inPress }, how)))) return false;
       let root = ''; const view = {}; // one yes to the internet question is enough, also when it is not kept
       await consent.during(async () => {
-        const early = relay.signedIn(connector) || (options.signIn && options.signIn.popup) ? null : opencde.openLoginWindow(connector);
         try { await consent.require('opencde', { host: opencde.hostOf(connector.baseUrl), openView: view }); } catch (err) { if (early) early.close(); throw err; }
         root = await relay.endpoint(connector); if (!root) { if (early) early.close(); throw new Error(t('relay.err.refused')); }
         if (!relay.signedIn(connector)) await relay.signIn(connector, Object.assign({ window: early }, options.signIn));

@@ -21,6 +21,7 @@ HELPER = "src/ui/sign-in.js"
 OWN = {
     "src/ui/api/opencde-view.js", "src/ui/datasets/server-place.js", "src/ui/bearbeta/model-issues.js",
     "src/ui/share/cde-send.js", "src/ui/kinds/photo-place.js", "src/ui/api/admin-panel.js",
+    "src/ui/settings/relay-part.js",
 }
 #: Files whose sign-in belongs to a button of another file.
 FOR = {

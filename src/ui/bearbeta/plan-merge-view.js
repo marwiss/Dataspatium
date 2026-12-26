@@ -84,7 +84,9 @@
             m && m.drawShapes && c.what === 'area' && shapesOf(c).length ? basic.button({ label: t('planmerge.map'), icon: 'eye', size: 'sm', variant: 'ghost', pressed: s.shown === c.key ? 'true' : 'false', title: t('planmerge.map.hint'), 'data-plan-merge-map': c.key, onClick: () => { show(s.shown === c.key ? '' : c.key); draw(); } }) : null));
       }
       function takenPart(taken) {
-        const line = (x) => h('li', { class: 'dm-small', text: t('planmerge.op.' + x.op, { text: x.text }) });
+        // Of the plan's facts it is said which: that a merge moves the plan to another status is no small thing.
+        const factOf = (/** @type {any} */ f) => `${i18n.has('plan.field.' + f.key) ? t('plan.field.' + f.key) : f.key}: ${f.from || t('planmerge.empty')} → ${f.to || t('planmerge.empty')}`;
+        const line = (x) => h('li', { class: 'dm-small', text: t('planmerge.op.' + x.op, { text: x.facts ? `${x.text} (${x.facts.map(factOf).join('; ')})` : x.text }) });
         return h('div', { class: 'dm-stack-xs', 'data-plan-merge-taken': String(taken.length) },
           h('p', { class: 'dm-small', text: t(taken.length ? 'planmerge.taken' : 'planmerge.taken.none', { n: fmt(taken.length) }) }),
           h('ul', { class: 'dm-stack-xs' }, taken.slice(0, TAKEN).map(line), taken.length > TAKEN ? h('li', { class: 'dm-help dm-small', text: t('planstages.more', { n: fmt(taken.length - TAKEN) }) }) : null));

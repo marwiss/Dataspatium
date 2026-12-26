@@ -22,10 +22,10 @@
     /**
      * @param {{state: () => ReturnType<typeof fresh>, read: () => any, load: () => Promise<any>, whole: () => any, chosen: () => number[], choose: (ids: number[]) => any,
      *   layers: (id: number) => Promise<Array<{name: string, thickness: number}>>, typeShape: (type: number|null) => Promise<Array<{name: string, thickness: number}>>, clear: () => void, drawn: (id: number) => boolean, show: () => void, fit: () => void, flat: () => boolean, setFlat: (on: boolean) => void,
-     *   back: () => void, changed: () => void, left: () => void, busy: () => boolean, pane: () => HTMLElement|null, focus: () => void, tools: () => any[], editType: (id: number) => (() => void)|null, followType: (id: number, name: string) => (() => void)|null, splitType: (id: number, name: string, back: boolean) => (() => void)|null, newType: () => (() => void)|null, waiting: () => Array<{ref: string, name: string, cls: string, formed: boolean}>, bare: (id: number) => boolean, giveForm: (id: number, name: string) => (() => void)|null, drawForm: (id: number|string, name: string) => (() => void)|null, changeClass: (id: number|string, name: string) => (() => void)|null, makeType: (id: number) => {run: () => void, off: string}|null, placeType: (id: number) => (() => void)|null, log: (err: any) => void}} host
+     *   back: () => void, changed: () => void, left: () => void, busy: () => boolean, pane: () => HTMLElement|null, focus: () => void, tools: () => any[], editType: (id: number) => (() => void)|null, followType: (id: number, name: string) => (() => void)|null, splitType: (id: number, name: string, back: boolean) => (() => void)|null, newType: () => (() => void)|null, waiting: () => Array<{ref: string, name: string, cls: string, formed: boolean}>, bare: (id: number) => boolean, giveForm: (id: number, name: string) => (() => void)|null, drawForm: (id: number|string, name: string) => (() => void)|null, changeClass: (id: number|string, name: string) => (() => void)|null, showTypes?: () => void, makeType: (id: number) => {run: () => void, off: string}|null, placeType: (id: number) => (() => void)|null, log: (err: any) => void}} host
      *   read, load: the file's structures, as ui/bearbeta/whole-mode takes them; whole: that mode; layers: an element's material layers, from the file; drawn: whether the 3D view has an element's shape; show: draws what `visible` says; fit: shows all of it;
      *   typeShape: draws a type that has no occurrences by itself and gives its layers, null: draws none; clear: the panels that lie over the view on a narrow screen go;
-     *   back: leaves Objekt; changed: the tabs and the inspector follow; left: the object panel does; tools: a menu's items; editType: opens Redigera typ on a type, null when it takes none of its kind; splitType: Dela upp i delar on a door or window type, or Rita som en form on one made of parts (`back`; P-2641), null for other types; newType: Ny typ without a form, waiting: those begun that nothing draws yet, bare: whether a type lacks a form, giveForm: an object's form to such a type, drawForm: Rita form on a type without parts (P-2639), changeClass: Ändra klass on a type (P-2706); makeType: Gör till typ on an object without a type (P-2635), `off` why it cannot be, null when the object takes none; placeType: Placera on a type, null when no tool sets it out
+     *   back: leaves Objekt; changed: the tabs and the inspector follow; left: the object panel does; tools: a menu's items; editType: opens Redigera typ on a type, null when it takes none of its kind; splitType: Dela upp i delar on a door or window type, or Rita som en form on one made of parts (`back`; P-2641), null for other types; newType: Ny typ without a form, waiting: those begun that nothing draws yet, bare: whether a type lacks a form, giveForm: an object's form to such a type, drawForm: Rita form on a type without parts (P-2639), changeClass: Ändra klass on a type (P-2706); makeType: Gör till typ on an object without a type (P-2635), `off` why it cannot be, null when the object takes none; placeType: Placera on a type, null when no tool sets it out; showTypes: the object panel comes forward
      */
     function create(host) {
       const quietly = (p) => { Promise.resolve(p).catch(host.log); };
@@ -128,13 +128,14 @@
         if (menu) menu.items = () => typeItems().concat(host.tools()).filter(Boolean);
         const alone = lone();
         if (alone !== null) {
-          replace(bar, h('strong', { 'aria-current': 'location', 'data-object-shown-type': String(alone), text: name(alone) }), h('span', { class: 'dm-muted', 'data-object-unused': '', text: '· ' + unused(alone) }), placeButton(alone, 'data-object-place'),
+          replace(bar, h('strong', { 'aria-current': 'location', 'data-object-shown-type': String(alone), text: name(alone) }), h('span', { class: 'dm-muted', 'data-object-unused': '', text: '· ' + unused(alone) }), host.bare(alone) ? asButton(drawItem(alone), 'data-object-draw') : null, placeButton(alone, 'data-object-place'),
             basic.button({ label: t('object.back'), icon: 'arrow-up', size: 'sm', variant: 'ghost', title: t('object.back.tip'), 'data-object-up': '', onClick: up }), menu);
           return;
         }
         if (!x || s.id === null) {
           const one = host.chosen().length === 1;
           replace(bar, h('span', { role: 'status', 'data-object-none': '', text: t(x ? 'object.none' : 'object.reading') }),
+            x && host.showTypes ? basic.button({ label: t('object.types'), icon: 'shapes', size: 'sm', variant: 'ghost', title: t('object.types.go.tip'), 'data-object-types-go': '', onClick: typesInSight }) : null,
             x && one ? basic.button({ label: t('object.open'), icon: 'shapes', size: 'sm', title: t('object.open.tip'), 'data-object-open-chosen': '', onClick: () => quietly(open(host.chosen()[0])) }) : null, menu);
           return;
         }
@@ -147,6 +148,11 @@
           basic.button({ label: t(path.length > 1 ? 'model.whole.up' : 'object.back'), icon: 'arrow-up', size: 'sm', variant: 'ghost', title: t(path.length > 1 ? 'model.whole.up.tip' : 'object.back.tip'), 'data-object-up': '', onClick: up }),
           h('span', { class: 'dm-row-wrap', role: 'group', 'aria-label': t('object.side') }, side(false, 'bearbeta.tab.model'), side(true, 'model.tab.2d')),
           basic.button({ label: t('object.faint'), icon: 'square-dashed', size: 'sm', variant: 'ghost', pressed: String(s.faint), title: t('object.faint.tip'), 'data-object-faint': '', onClick: () => { s.faint = !s.faint; draw(); host.show(); } }), menu);
+      }
+      /** The object panel's Typer, which may lie far below the datasets: opened and in sight, with the focus in its search. */
+      function typesInSight() {
+        host.showTypes(); const fold = /** @type {any} */ (typesEl.closest('dm-collapsible')); if (fold && fold.reveal) fold.reveal();
+        requestAnimationFrame(() => { (fold || typesEl).scrollIntoView({ block: 'start' }); const find = /** @type {any} */ (typesEl.querySelector('[data-object-types-search] input, [data-object-new-type] button')); if (find) find.focus({ preventScroll: true }); });
       }
       /** What a type without occurrences is said to be: a part of other types, or not used. @param {number} ty */
       const unused = (ty) => { const over = parts.typesOver(index(), ty); return over.length ? t('object.type.part', { name: over.map(name).join(', ') }) : t('object.type.unused'); };
@@ -257,7 +263,8 @@
       function drawTypes() {
         const s = st(); const x = index(); if (!s.open || !x) { replace(typesEl); return; }
         const all = parts.typesOf(x).map((c) => ({ cls: c.cls, types: c.types.slice() })); const wait = host.waiting(); waited = wait.map((w) => w.ref + w.name + w.cls + w.formed).join('|');
-        for (const w of wait) { let c = all.find((k) => k.cls === w.cls); if (!c) { c = { cls: w.cls, types: [] }; all.push(c); } c.types.push({ id: w.ref, name: w.name, count: 0, waits: true, formed: w.formed }); }
+        for (const w of wait) { if (!folds.has('cls:' + w.cls)) folds.set('cls:' + w.cls, true); // Its class stays open when the preview has drawn it and it waits no more.
+          let c = all.find((k) => k.cls === w.cls); if (!c) { c = { cls: w.cls, types: [] }; all.push(c); } c.types.push({ id: w.ref, name: w.name, count: 0, waits: true, formed: w.formed }); }
         const begin = host.newType(); const fresh = begin ? basic.button({ label: t('object.new'), icon: 'plus', size: 'sm', title: t('object.new.tip'), 'data-object-new-type': '', onClick: begin }) : null;
         const small = (/** @type {any} */ y) => { const run = host.drawForm(y.id, y.name); const tag = classButton(y); const pen = run ? basic.button({ label: t('solids.open'), icon: 'square-pen', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('solids.open.tip', { name: y.name }), 'data-object-waiting-draw': y.id, onClick: run }) : null; return pen || tag ? h('span', { class: 'dm-row' }, pen, tag || null) : undefined; };
         const classButton = (/** @type {any} */ y) => { const run = host.changeClass(y.id, y.name); return run ? basic.button({ label: t('object.class'), icon: 'tag', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('object.class.tip', { name: y.name }), 'data-object-waiting-class': y.id, onClick: run }) : undefined; };
@@ -296,7 +303,7 @@
           u.wholes.length ? h('div', { class: 'dm-row-wrap' }, ...u.wholes.slice(0, 20).map((g) => basic.button({ label: g.ids.length > 1 ? t('object.times', { name: g.name, n: i18n.formatNumber(g.ids.length) }) : g.name, size: 'sm', variant: 'ghost', title: t('object.used.open.tip', { name: g.name, cls: g.cls }), 'data-object-used-whole': String(g.id), onClick: () => quietly(open(g.id)) }))) : null);
       }
       function destroy() { if (kept) { kept.removeEventListener('keydown', onKey, true); kept.removeAttribute('data-object-open'); kept.style.removeProperty('--dm-object-bar-h'); } if (sized) sized.disconnect(); kept = null; bar.remove(); ix = null; }
-      return { occurs: (/** @type {number} */ ty) => { const x = index(); return !!x && (x.usedBy.get(ty) || []).length > 0; }, typeOf: (/** @type {number} */ id) => { const x = index(); if (!x) return null; if (x.usedBy.has(id)) return null; const ty = x.typeBy.get(id); return ty === undefined ? null : ty; }, ready, visible, lone, faint, open, openType, opener, enter, enterFrom, leave, up, attach, refresh, sections, subject, used, draw, destroy, bar };
+      return { typesInSight, occurs: (/** @type {number} */ ty) => { const x = index(); return !!x && (x.usedBy.get(ty) || []).length > 0; }, typeOf: (/** @type {number} */ id) => { const x = index(); if (!x) return null; if (x.usedBy.has(id)) return null; const ty = x.typeBy.get(id); return ty === undefined ? null : ty; }, ready, visible, lone, faint, open, openType, opener, enter, enterFrom, leave, up, attach, refresh, sections, subject, used, draw, destroy, bar };
     }
     return { create, fresh };
   });

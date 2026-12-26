@@ -98,7 +98,7 @@
       const names = new Map(Object.entries(ops).map(([k, v]) => [v, k]));
       const items = []; let numbers = 0; let cut = false; let picture = 0;
       const start = { m: times([1, 0, 0, -1, 0, hgt], view.transform), width: 1, dashed: false, stroke: '#000000', fill: '#000000', box: [0, 0, w, hgt] };
-      let s = Object.assign({}, start); const kept = []; const content = []; let hidden = 0; let masks = 0; const groups = [];
+      let s = Object.assign({}, start); const kept = []; const content = []; let hidden = 0; let masks = 0; const groups = []; const shown = /** @type {Array<{text: string, layer: string}>} */ ([]);
       /** The path being made: subpaths of pieces, each a straight line or a sampled curve. */
       let path = /** @type {any[]} */ ([]); let clip = false;
       const to = (x, y) => [s.m[0] * x + s.m[2] * y + s.m[4], s.m[1] * x + s.m[3] * y + s.m[5]];
@@ -260,6 +260,10 @@
             }
             hidden += x.off; content.push(x); break;
           }
+          case 'showText': case 'showSpacedText': case 'nextLineShowText': case 'nextLineSetSpacingShowText': {
+            const glyphs = args.find((x) => Array.isArray(x)); if (glyphs) shown.push({ text: glyphs.map((g) => (g && typeof g.unicode === 'string' ? g.unicode : '')).join(''), layer: layerOf('') });
+            break;
+          }
           case 'endMarkedContent': { const x = content.pop(); if (x) { hidden -= x.off; if (x.name) flush(); } break; }
           case 'paintImageXObject': case 'paintInlineImageXObject': case 'paintImageMaskXObject': case 'paintJpegXObject': if (!hidden) seen(); break;
           case 'paintImageXObjectRepeat': case 'paintInlineImageXObjectGroup': case 'paintImageMaskXObjectGroup': case 'paintImageMaskXObjectRepeat': seen(); break;
@@ -268,8 +272,8 @@
       }
       flush();
       const drawn = items.length;
-      const words = await textsOf(page, view, hgt); pen = -1;
-      for (const x of words) add(o.text, { kind: 'text', c: x.c, h: x.h, text: x.text });
+      const words = await textsOf(page, view, hgt, ownersOf(shown)); pen = -1;
+      for (const x of words) add(o.text, Object.assign({ kind: 'text', c: x.c, h: x.h, text: x.text }, x.own ? { own: x.own } : {}));
       return { units: 'pt', items, inserts: [], cut, mixed: true, grain: GRAIN, size: [w, hgt], words: words.map((x) => x.text), scanned: drawn < 60 && picture > 0.4 * w * hgt, ...(o.look ? { look: { pens, of: penOf, letters: await lettersOf(page, view, hgt) } } : {}) };
     }
 
@@ -285,8 +289,25 @@
       return out;
     }
 
-    /** The page's texts, those that stand on one line close together as one, each with its middle and height. */
-    async function textsOf(page, view, hgt) {
+    const bare = (text) => String(text).normalize('NFKC').replace(/\s+/g, '');
+    /**
+     * Whose layer each of the page's texts lies on: they come in the order they are drawn, but without their layer, so each is looked up
+     * among the letters drawn on from the one before. @param {Array<{text: string, layer: string}>} shown @returns {(text: string) => string}
+     */
+    function ownersOf(shown) {
+      if (!shown.some((x) => x.layer)) return () => '';
+      const ends = []; let all = ''; for (const x of shown) { all += bare(x.text); ends.push(all.length); }
+      let at = 0; let k = 0;
+      return (text) => {
+        const s = bare(text); if (!s) return '';
+        const i = all.indexOf(s, at); if (i < 0 || (s.length < 4 && i > at + 200)) return '';
+        at = i + s.length; while (ends[k] <= i) k++;
+        return shown[k].layer;
+      };
+    }
+
+    /** The page's texts, those that stand on one line close together as one, each with its middle, its height and its own layer when the file has one. */
+    async function textsOf(page, view, hgt, ownerOf = (_text) => '') {
       let got; try { got = await page.getTextContent(); } catch (_err) { return []; }
       const base = times([1, 0, 0, -1, 0, hgt], view.transform); const out = []; let last = null;
       for (const it of (got && got.items) || []) {
@@ -294,14 +315,15 @@
         const m = times(base, it.transform); const h = Math.hypot(m[2], m[3]); const l = Math.hypot(m[0], m[1]); if (!(h > 0.1) || !(l > 0)) continue;
         const u = [m[0] / l, m[1] / l]; const wide = Number(it.width) || 0; const a = [m[4], m[5]];
         if (!it.str.trim()) { if (last) last.gap = true; continue; }
-        if (last) {
+        const own = ownerOf(it.str);
+        if (last && last.own === own) {
           const x = (a[0] - last.b[0]) * u[0] + (a[1] - last.b[1]) * u[1]; const y = Math.abs((a[0] - last.b[0]) * u[1] - (a[1] - last.b[1]) * u[0]);
           if (Math.abs(u[0] * last.u[1] - u[1] * last.u[0]) < 0.01 && Math.abs(h - last.h) < 0.15 * h && y < 0.15 * h && x > -0.3 * h && x < 0.7 * h && last.text.length < 500) { last.text += (last.gap || x > 0.15 * h ? ' ' : '') + it.str; last.b = [a[0] + u[0] * wide, a[1] + u[1] * wide]; last.gap = false; continue; }
         }
         if (out.length >= 50000) break;
-        last = { text: it.str, a, b: [a[0] + u[0] * wide, a[1] + u[1] * wide], u, h, gap: false }; out.push(last);
+        last = { text: it.str, a, b: [a[0] + u[0] * wide, a[1] + u[1] * wide], u, h, own, gap: false }; out.push(last);
       }
-      return out.map((x) => ({ text: x.text.replace(/\s+/g, ' ').trim(), h: x.h, c: [(x.a[0] + x.b[0]) / 2 - x.u[1] * 0.35 * x.h, (x.a[1] + x.b[1]) / 2 + x.u[0] * 0.35 * x.h] })).filter((x) => x.text);
+      return out.map((x) => ({ text: x.text.replace(/\s+/g, ' ').trim(), h: x.h, own: x.own, c: [(x.a[0] + x.b[0]) / 2 - x.u[1] * 0.35 * x.h, (x.a[1] + x.b[1]) / 2 + x.u[0] * 0.35 * x.h] })).filter((x) => x.text);
     }
 
     /**

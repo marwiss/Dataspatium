@@ -89,6 +89,11 @@
       assert.ok(panel.el.querySelector('[data-place-map-check="site"]'), 'the check of the site alone');
       const [e0, n0] = geo.fromWgs84(13 + 11 / 60, 55.7, 3006);
       assert.ok(near(Number(panel.state.values.eastings), e0, 0.01) && near(Number(panel.state.values.northings), n0, 0.01), 'the origin from the site\'s latitude and longitude');
+      // The map stands before the numbers it fills in, and a number is written as the language writes it.
+      const field = /** @type {any} */ (panel.el.querySelector('[data-place-map-field="eastings"]'));
+      assert.ok(panel.el.querySelector('[data-place-map-view]').compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING, 'the map before the fields');
+      const sign = D.require('ui/i18n').formatNumber(1.5).charAt(1);
+      assert.equal(String(field.value), panel.state.values.eastings.replace('.', sign), 'the decimal sign'); assert.ok(panel.state.values.eastings.includes('.'), 'the example has decimals');
       const crs = /** @type {any} */ (panel.el.querySelector('[data-place-map-crs]'));
       assert.ok(crs.options.some((o) => o.value === '3011') && !crs.options.some((o) => o.value === '3857'), 'the SWEREF 99 zones and no Web Mercator');
       // Coordinates that are not where the system is used are said to be so.
@@ -135,6 +140,8 @@
       assert.ok(f && near(f.rotation, 12) && p2.el.querySelector('[data-place-map-fit-result]'), 'the fit and its result');
       /** @type {any} */ (p2.el.querySelector('[data-place-map-fit-use]')).click();
       assert.ok(near(Number(p2.state.values.eastings), 154100, 0.001) && near(Number(p2.state.values.rotation), 12, 1e-6), 'used');
+      p2.state.values.eastings = '';
+      p2.setOrigin(NaN, NaN); assert.ok(!p2.el.querySelector('[data-plan-basis]') && !p2.el.querySelector('[data-place-map-from-plan]'), 'nothing about the place before there is one');
       p2.state.values.eastings = '';
       assert.equal(await p2.apply(), 0);
       assert.equal(p2.state.error, t('place.err.origin'), 'no origin, no step');

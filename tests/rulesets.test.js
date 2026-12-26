@@ -35,6 +35,11 @@
     assert.equal(thrown, 2, 'what is not there is said, never guessed');
   });
 
+  test('rulesets: a name that says its own country does not get it twice', (assert) => {
+    const { t } = D.require('ui/base'); const choice = D.require('data/ruleset-choice'); const words = (/** @type {string} */ id, /** @type {string} */ subject) => choice.basis({ set: D.require('data/rulesets').of(id), own: {} }, subject, t);
+    const eu = words('eu-lifecycle-2026-52', 'lifecycle'); assert.equal(eu.split('(EU)').length, 2, eu); assert.ok(eu.includes('(EU) 2026/52'), eu);
+  });
+
   test('rulesets: the Swedish checks and calculations count by the figures they had (P-1501)', async (assert) => {
     await D.ensure(['analysera', 'kontrollera', 'issues']);
     const energy = D.require('analysis/energy'); const number = D.require('analysis/energy-number'); const a = D.require('analysis/building-analysis');

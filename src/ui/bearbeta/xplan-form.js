@@ -231,7 +231,7 @@
         h('p', { class: 'dm-help dm-xs', 'data-xplan-tried-what': '', text: t('xplan.check.tried', { what: r.tried.filter((/** @type {string} */ k) => k !== 'cover' || r.cover === 'tried').map((/** @type {string} */ k) => t('xplan.tried.' + k)).join(', ') }) }),
         r.cover !== 'tried' ? h('p', { class: 'dm-help dm-xs', text: t('xplan.cover.' + r.cover) }) : null,
         h('p', { class: 'dm-help dm-xs', 'data-xplan-untried': '', text: t('xplan.check.untried', { what: r.untried.map((/** @type {string} */ k) => t('xplan.untried.' + k)).join(', ') }) }),
-        r.unknown.objects || r.unknown.props || r.seen.curved ? h('p', { class: 'dm-help dm-xs', text: t('xplan.check.unknown', { objects: r.unknown.objects, props: r.unknown.props, curved: r.seen.curved }) }) : null);
+        r.unknown.objects || r.unknown.props || r.seen.curved ? h('p', { class: 'dm-help dm-xs', text: /** @type {Array<[string, number]>} */ ([['objects', r.unknown.objects], ['props', r.unknown.props], ['curved', r.seen.curved]]).filter(([, n]) => n).map(([key, n]) => t('xplan.check.unknown.' + key, { n })).join(' ') }) : null);
     }
     return { create, wordOf, classWord, idIn, lineOf, checkBlock };
   });
