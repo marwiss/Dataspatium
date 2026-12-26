@@ -167,7 +167,7 @@
           const same = !!cs && !!was && was.ops === JSON.stringify(cs.ops);
           if (same) { s.preview = was.preview; shownPreview = Object.assign({}, was.shown, { refs: Object.assign({}, was.shown.refs, { of: cs, first: cs.ops[0] }) }); }
           render();
-          if (cs && approvalAsked.take(options.datasetId, JSON.stringify(cs.ops))) setTimeout(() => { void approveAtView(); }, 0);
+          const press = cs && approvalAsked.take(options.datasetId, JSON.stringify(cs.ops)); if (press) setTimeout(() => { void approveAtView(press.look); }, 0);
           return same ? shownPreview : null;
         }
         /** What the view was last given to show for the preview. @type {any} */ let shownPreview = null;
@@ -1011,19 +1011,20 @@
         }
         /** Whether all the steps are the person's own: what was drawn by hand is known, what the AI or a file gave is to be seen first (OB-18.3), and so is everything when the model's file has changed since. */
         const ownSteps = () => !s.moved && s.changeset.ops.every((op) => !op.app || op.app.by === 'hand');
-        /** The steps that Godkänn was pressed for, while they are tried. */ let wanted = '';
+        /** The steps that Godkänn was pressed for, while they are tried, and whether the press was only to see them. */ let wanted = ''; let looks = false;
         /**
          * Godkänn, at the view (P-2395) and in Ändringar alike: steps not tried yet are tried first, so that what fails is said before anything is made, and the
          * person's own are then approved at once. Steps of the AI or a file stop at the preview, for the person to look at. A press is never lost without a word (P-2603):
          * it waits for a trial under way, and goes with the steps to the panel that takes this one's place.
+         * @param {boolean} [look] a press from the panel before, made to see the steps and not to approve them (P-2920)
          */
-        async function approveAtView() {
+        async function approveAtView(look = false) {
           if (s.approving || wanted || !s.changeset.ops.length) return;
-          if (gone) { approvalAsked.pass(options.datasetId, JSON.stringify(s.changeset.ops)); return; }
+          if (gone) { approvalAsked.pass(options.datasetId, JSON.stringify(s.changeset.ops), look || (!s.preview && !ownSteps())); return; }
           const tell = (/** @type {string} */ key) => overlays.toast.show(t(key), { kind: 'warn' });
           if (s.busy) { tell('changes.approve.busy'); return; }
-          const { cs, last } = markOf(s.changeset); const n = s.changeset.ops.length; const seen = !!s.preview; const own = ownSteps();
-          wanted = JSON.stringify(cs.ops);
+          const { cs, last } = markOf(s.changeset); const n = s.changeset.ops.length; const seen = !!s.preview && !look; const own = ownSteps() && !look;
+          wanted = JSON.stringify(cs.ops); looks = !seen && !own;
           // One that tries itself is waited for; when it gave nothing, the steps are tried for the press.
           try { if (s.previewing) await trying; if (!gone && !s.preview) await previewNow(); } finally { wanted = ''; }
           // The panel after this one has been given the press (destroy).
@@ -1352,8 +1353,8 @@
             if (d.mode === 'build' && s.mode === 'ask') s.mode = 'build';
             return true;
           } });
-        const leaves = keeper ? approvalAsked.stand(options.datasetId, { steps: () => JSON.stringify(s.changeset.ops), approve: () => approveAtView() }) : () => {};
-        function destroy() { release(); keepDraft(); gone = true; leaves(); if (wanted) approvalAsked.pass(options.datasetId, wanted); onServer.destroy(); if (options.keepTalk) talk.keep(options.datasetId, s); compared.destroy(); clearTimeout(autoTimer); clearTimeout(movedTimer); unfetch.forEach((off) => { if (off) off(); }); unwatch(); unsubscribe(); keys.destroy(); cancel(); run.stop(); site.destroy(); if (s.preview && options.preview) { s.preview = null; Promise.resolve(options.preview(null)).catch(() => {}); } }
+        const leaves = keeper ? approvalAsked.stand(options.datasetId, { steps: () => JSON.stringify(s.changeset.ops), approve: (look) => approveAtView(look) }) : () => {};
+        function destroy() { release(); keepDraft(); gone = true; leaves(); if (wanted) approvalAsked.pass(options.datasetId, wanted, looks); onServer.destroy(); if (options.keepTalk) talk.keep(options.datasetId, s); compared.destroy(); clearTimeout(autoTimer); clearTimeout(movedTimer); unfetch.forEach((off) => { if (off) off(); }); unwatch(); unsubscribe(); keys.destroy(); cancel(); run.stop(); site.destroy(); if (s.preview && options.preview) { s.preview = null; Promise.resolve(options.preview(null)).catch(() => {}); } }
         load().then(render);
         return { el, changesEl, destroy, render, state: s, /** Whether the checks before and after an approval are still shown (G379). */ comparing: () => compared.state.approved && !!compared.state.got, stepText: (op) => names.text(op, s.changeset.ops),
           /** The last step's words, with the names read first. */ lastWords: async () => { const op = s.changeset.ops[s.changeset.ops.length - 1]; if (!op) return ''; await names.ready([op]); return names.text(op, s.changeset.ops); }, run, check, site, ask: (question) => { s.question = question; return askNow(); }, sendBack, attach: (list) => { s.attachments = s.attachments.concat(list || []); render(); }, addFacts, mark, load, preview: () => previewNow(), approve: approveNow, approveAtView, ownSteps, rejectAsked, reject: rejectNow, propose: proposeNow, approveOnServer: flow.approve, resolveConflicts: flow.resolve, setMode: (m) => { s.mode = MODES.includes(m) ? m : 'ask'; render(); },
