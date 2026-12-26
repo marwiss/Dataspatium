@@ -70,7 +70,7 @@
 
   test('slab split: Karm och bågar sends of a door\'s light, threshold and casings only what differs, and one emptied is taken away (P-967)', async (assert) => {
     await ready(); const { extraChange, EXTRAS } = D.require('ui/bearbeta/type-fills'); const none = Object.fromEntries(EXTRAS.flat().map((/** @type {string} */ k) => [k, null])); const read = (/** @type {string} */ x) => Number(x.replace(',', '.'));
-    const has = Object.assign({}, none, { transom_offset: 2.1, transom_thickness: 0.05, threshold_thickness: 0.025, threshold_depth: 0.1, casing_thickness: 0.07, casing_depth: 0.02 }); const texts = Object.fromEntries(Object.entries(has).map(([k, v]) => [k, String(v)]));
+    const has = Object.assign({}, none, { transom_offset: 2.1, leaf_gap: 0.02, transom_thickness: 0.05, threshold_thickness: 0.025, threshold_depth: 0.1, casing_thickness: 0.07, casing_depth: 0.02 }); const texts = Object.fromEntries(Object.entries(has).map(([k, v]) => [k, String(v)]));
     const of = (/** @type {any} */ values, /** @type {any} */ now) => extraChange(values, now, read);
     assert.deepEqual([of(texts, has).args, of({}, none).args, of({ transom_offset: '0', casing_thickness: '0' }, none).args], [{}, {}, {}], 'nothing changed, nothing sent');
     assert.deepEqual(of(Object.assign({}, texts, { transom_offset: '', threshold_thickness: '', casing_thickness: '0' }), has).args, { transom_thickness: 0, threshold_thickness: 0, casing_thickness: 0 });
