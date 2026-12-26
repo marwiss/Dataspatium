@@ -148,7 +148,7 @@
       }
       async function saveBcf(r) {
         try {
-          const saved = await (await D.ensure(['share'], () => D.require('ui/share/review'))).saveBcf(ctx, { project: ds.name, file: `${ds.name} ${t('kontrollera.federated').toLowerCase()}`, cde: ds.source && ds.source.cde,
+          const saved = await (await D.ensure(['share'], () => D.require('ui/share/review'))).saveBcf(ctx, { project: ds.name, file: `${ds.name} ${D.inline(t('kontrollera.federated'))}`, cde: ds.source && ds.source.cde,
             build: (author) => federated.bcfFile(r, { t, projectName: ds.name, scope: clash.scopeOf(ds), colors: colors(), author }) });
           if (!saved) return;
           const done = t('kontrollera.federated.bcf.saved', { n: fmt(r.findings.length), name: saved.name }); shell.log(done, 'ok'); ui.toast.show(done, { kind: 'ok' });

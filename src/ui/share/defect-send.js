@@ -85,7 +85,7 @@
       const review = await D.ensure(['share'], () => D.require('ui/share/review'));
       const at = server ? idsIssues.receiverOf(to) : idsIssues.FILE; const was = (await idsIssues.sent(ds.id))[at] || {};
       if (!server) {
-        const saved = await review.saveBcf(ctx, { project: ds.name, file: `${ds.name} ${t('defects.title').toLowerCase()}`, issues: all, names,
+        const saved = await review.saveBcf(ctx, { project: ds.name, file: `${ds.name} ${D.inline(t('defects.title'))}`, issues: all, names,
           build: (author, given) => idsIssues.file(given, [], was, fileOptions(ds, t('defects.title'), author)) });
         if (!saved) return null;
         if (all.length > own.length) await idsIssues.keep(ds.id, at, was);

@@ -63,7 +63,7 @@
       rows: got.rows.map((x) => [t('energy.m.r.' + x.id), r(x.value, x.unit === '%' || x.unit === '″' ? 1 : 3), x.unit, x.limit, x.least, x.state === 'missing' ? '' : t('energy.m.is.' + x.state), [t(x.model ? 'energy.l.from.model' : 'energy.n.from.typed'), got.source, x.least === null || got.mode === 'least' ? '' : rules.leastSource].filter(Boolean).join(', ')]) });
     /** The answer in words. @param {ReturnType<typeof evaluate>} got @param {number} unknown @param {(key: string, p?: any) => string} t @param {(v: number) => string} n */
     function noteOf(got, unknown, t, n) {
-      const names = (state) => got.rows.filter((x) => x.state === state).map((x) => { const s = t('energy.m.r.' + x.id); return s.charAt(0).toLowerCase() + s.slice(1); }).join('; ');
+      const names = (state) => got.rows.filter((x) => x.state === state).map((x) => { return D.inline(t('energy.m.r.' + x.id), (s) => s.charAt(0).toLowerCase() + s.slice(1)); }).join('; ');
       return [t(`energy.m.state.${got.state === 'ok' && got.mode === 'least' ? 'least' : got.state}`, { below: names('below'), left: names('left'), missing: names('missing') }), got.state === 'below' && names('missing') ? t('energy.m.also.missing', { missing: names('missing') }) : '',
         unknown && got.rows.length ? t('energy.unknown', { n: n(unknown) }) : '', got.rows.length && got.mode !== 'table' ? t('energy.m.mode.' + got.mode) : '', t('energy.m.note')].filter(Boolean).join(' ');
     }

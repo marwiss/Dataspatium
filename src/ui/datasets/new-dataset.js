@@ -309,7 +309,7 @@
         el.addEventListener(options ? 'change' : 'input', () => { values[key] = el.value; });
         return el;
       }
-      const types = () => ['text', 'integer', 'number', 'date', 'boolean'].map((x) => t('type.' + x).toLowerCase()).join(', ');
+      const types = () => ['text', 'integer', 'number', 'date', 'boolean'].map((x) => D.inline(t('type.' + x))).join(', ');
       const newDetailPlan = { values: /** @type {any} */ ({ crs: 'EPSG:3006' }), municipalities: /** @type {any[]|null} */ (null), busy: false, error: '', result: null };
       function drawNewDetailPlan() {
         if (!ready('recipes')) return;

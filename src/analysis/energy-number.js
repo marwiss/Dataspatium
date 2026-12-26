@@ -124,7 +124,7 @@
       return [
         t('energy.n.verdict.' + got.verdict, { etal: n(got.etal, 1), limit: n(got.limit, 1), missing: list(got.missing) }),
         t('energy.n.power.' + got.powerVerdict, { pel: n(got.pel, 1), limit: n(got.powerLimit, 1), missing: list(got.missingPower) }),
-        got.etal !== null && got.blank.length ? t('energy.n.blank', { names: got.blank.map((c) => t('energy.n.carrier.' + c).toLowerCase()).join(', ') }) : '',
+        got.etal !== null && got.blank.length ? t('energy.n.blank', { names: got.blank.map((c) => D.inline(t('energy.n.carrier.' + c))).join(', ') }) : '',
         t('energy.n.caveat'), t('energy.n.source')].filter(Boolean).join(' ');
     }
 

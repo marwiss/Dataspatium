@@ -271,7 +271,7 @@
           const inferred = areas.every((a) => a.kalla === 'text');
           return h('li', { 'data-plan-object-section': s.avsnitt },
             h('div', { class: 'dm-row-wrap' }, s.typ ? h('dm-badge', { kind: isStatement(s) ? 'accent' : null, text: typeLabel(s) }) : null, h('strong', { text: headingOf(s) }), inferred ? textBadge() : null),
-            many ? h('p', { class: 'dm-small', 'data-plan-covers': '', text: t('plan.select.covers', { areas: namesLine(areas.map((a) => label(a.row) + (a.kalla === 'text' && !inferred ? ` (${t('plan.link.text').toLowerCase()})` : ''))) }) }) : null,
+            many ? h('p', { class: 'dm-small', 'data-plan-covers': '', text: t('plan.select.covers', { areas: namesLine(areas.map((a) => label(a.row) + (a.kalla === 'text' && !inferred ? ` (${D.inline(t('plan.link.text'))})` : ''))) }) }) : null,
             bodyOf(s) ? h('p', { class: 'dm-small dm-plan-section-text', text: excerpt(bodyOf(s)) }) : null,
             h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('plan.sections.reveal'), icon: 'book-open', size: 'sm', title: t('plan.sections.reveal.hint'), 'data-plan-reveal': s.avsnitt, onClick: () => reveal(s) }),
               editor ? editor.objectSectionTools(s, areas.map((a) => a.row)) : null));

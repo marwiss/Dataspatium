@@ -107,7 +107,7 @@
     const text = (await template.renderTemplate(codebook.body, ctx)).text;
     assert.ok(text.includes(': 1 = Man; 2 = Kvinna'), 'the built-in codebook lists the value labels: ' + text.slice(0, 600));
     const tbl = await template.resolveTable({ kalla: 'kolumner', rubrik: '', kolumner: [] }, ctx);
-    assert.deepEqual(tbl.columns, ['namn', 'typ', 'etikett', 'beskrivning', 'enhet', 'vardeetiketter'], 'the column table gets a value label column');
+    assert.deepEqual(tbl.columns, ['Namn', 'Typ', 'Etikett', 'Beskrivning', 'Enhet', 'Värdeetiketter'], 'the column table gets a value label column');
     const prof = await D.require('data/profile').profile(meta.id);
     assert.deepEqual(prof.columns.find((c) => c.name === 'kon').valueLabels.labels, [[1, 'Man'], [2, 'Kvinna']]);
     const xml = await (await exporter.toXml(meta.id)).text();
