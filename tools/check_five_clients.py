@@ -301,7 +301,7 @@ class Window(cdp.Page):
 
 
 # ----------------------------------------------------------------------------------------------------------------- the runs
-def play(window, commands, model, made):
+def play(window, commands, model, made, pictures=None, turn=""):
     """Plays a role's commands. A GlobalId that a command of the record made is, in the later ones, the one made here."""
     for i, c in enumerate(commands):
         text = json.dumps(c["args"], ensure_ascii=False).replace("$MODEL", model)
@@ -317,14 +317,17 @@ def play(window, commands, model, made):
         say(f"  {'ok  ' if ok else 'FAIL'} {window.role} {c['command']} {i + 1}/{len(commands)}: {time.time() - began:.0f} s" + ("" if ok else " " + json.dumps(out, ensure_ascii=False)[:600]))
         if not ok:
             bad.append(f"{window.role} {c['command']} {i + 1}")
+        elif pictures:
+            tools = ", ".join(dict.fromkeys(str(x.get("tool")) for x in c["args"].get("steps") or [])) or c["command"]
+            pictures.take(window, model, f"{turn}{window.role}-{i + 1}", f"{i + 1}. {tools}")
         ids = [x.get("guid") or x.get("global_id") or x.get("GlobalId") for x in (result.get("created") or []) if isinstance(x, dict)] if isinstance(result, dict) else []
         made.update({a: b for a, b in zip(c.get("created") or [], ids) if a and b})
 
 
 class Trial:
-    def __init__(self, out, server, windows, expected):
+    def __init__(self, out, server, windows, expected, pictures, names):
         self.out, self.server, self.windows, self.expected = out, server, windows, expected
-        self.rows = []
+        self.rows, self.pictures, self.names = [], pictures, names
 
     def check(self, name, base, ours, theirs, result, wanted):
         """Holds one version to its three sides with check_merge.py, in the server's Python, which has IfcOpenShell."""
@@ -404,13 +407,64 @@ class Trial:
             result = base64.b64decode(any_window.five("bytes", document, version))
             self.check(f"{title}-v{version}-{there or 'base'}+{role}", base, ours, before, result, self.wanted(there, role))
             there, before, last = there + role, result, result
+            order_told = "All five sent at once" if title == "together" else "A pair that clashes on purpose, " + " and ".join(title[5:]) if title.startswith("clash") else "Sent in the order " + " ".join(title)
+            shown = any_window.run("(async () => { const b = Uint8Array.from(atob(%s), (c) => c.charCodeAt(0)); return (await Dataspatium.require('io/import').run(new File([b], 'version.ifc'), { format: 'model' }, null, 'version')).id; })()" % json.dumps(b64(result)), timeout=300)
+            self.pictures.take(any_window, shown, f"{title}-v{version}", f"{order_told}. Version {version}: {self.names[role]} joined in", False)
         return last
 
 
-def pictures(window, model, to):
-    """The model from the same place every time, as the app's 3D view draws it."""
-    script = """(async () => { const r = await Dataspatium.require('viz/model-draw').picture(%s, { viewpoint: { perspective_camera: { camera_view_point: { x: -9, y: -13, z: 12 }, camera_direction: { x: 0.62, y: 0.68, z: -0.39 }, camera_up_vector: { x: 0.24, y: 0.27, z: 0.93 }, field_of_view: 45 } } }, { width: 1200, height: 800, type: 'image/png' }); return r.url; })()"""
-    to.write_bytes(base64.b64decode(window.run(script % json.dumps(model), timeout=300).split(",", 1)[1]))
+CAMERA = {"perspective_camera": {"camera_view_point": {"x": -9, "y": -13, "z": 12}, "camera_direction": {"x": 0.62, "y": 0.68, "z": -0.39}, "camera_up_vector": {"x": 0.24, "y": 0.27, "z": 0.93}, "field_of_view": 45}}
+
+
+class Pictures:
+    """The house from the same place every time, as each window's own 3D view draws it, and the film made of them. Only the model is
+    drawn, never the page, so no form, name or key can be in a frame."""
+
+    def __init__(self, out):
+        self.out, self.steps, self.versions, self.seconds, self.lock = out / "pictures", [], [], [], threading.Lock()
+        self.out.mkdir(parents=True, exist_ok=True)
+
+    def take(self, window, model, name, caption, steps=True):
+        began = time.time()
+        try:
+            url = window.run("""(async () => (await Dataspatium.require('viz/model-draw').picture(%s, { viewpoint: %s }, { width: 1200, height: 800, type: 'image/jpeg' })).url)()""" % (json.dumps(model), json.dumps(CAMERA)), timeout=300)
+        except (RuntimeError, OSError, TimeoutError) as err:  # a picture that is missing says so and stops nothing
+            say(f"  no picture {name}: {str(err)[:200]}")
+            return
+        (self.out / f"{name}.{'png' if url.startswith('data:image/png') else 'jpg'}").write_bytes(base64.b64decode(url.split(",", 1)[1]))
+        with self.lock:
+            self.seconds.append(time.time() - began)
+            (self.steps if steps else self.versions).append((window.role, caption, url))
+
+    def film(self, window, names, to):
+        """Made in the browser itself (MediaRecorder): the five windows beside each other, then the house version by version."""
+        if not self.steps or not self.versions:
+            return
+        window.run("globalThis.film = { steps: [], versions: [] }; true")
+        for kind, rows in (("steps", self.steps), ("versions", self.versions)):
+            for role, caption, url in rows:
+                window.run(f"film.{kind}.push({json.dumps([role, caption, url])}); true")
+        got = window.run(FILM % json.dumps({"names": names, "order": ORDER}), timeout=600)
+        (to.with_suffix("." + got["type"])).write_bytes(base64.b64decode(got["film"]))
+        say(f"  film: {got['seconds']:.0f} s, {len(got['film']) * 3 // 4 / 1e6:.1f} MB, {got['type']}; {len(self.steps) + len(self.versions)} pictures of {sum(self.seconds) / len(self.seconds):.1f} s each, {max(self.seconds):.1f} s at the most")
+
+
+FILM = """(async () => { const told = %s; const W = 1600; const H = 900; const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  const load = (url) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('a picture could not be read')); i.src = url; });
+  for (const k of ['steps', 'versions']) for (const x of film[k]) x[2] = await load(x[2]);
+  const text = (s, x, y, size, colour, width) => { g.font = size + 'px "Segoe UI", sans-serif'; g.fillStyle = colour; let t = s; while (t.length > 4 && g.measureText(t).width > width) t = t.slice(0, -2); g.fillText(t === s ? s : t + ' …', x, y); };
+  const fit = (i, x, y, w, h) => { const k = Math.min(w / i.width, h / i.height); g.drawImage(i, x + (w - i.width * k) / 2, y + (h - i.height * k) / 2, i.width * k, i.height * k); };
+  const clear = () => { g.fillStyle = '#1f2933'; g.fillRect(0, 0, W, H); }; const cells = {};
+  const five = (now) => { clear(); [...told.order].forEach((r, n) => { const x = (n %% 3) * 533; const y = Math.floor(n / 3) * 450; const v = cells[r];
+      if (v) fit(v[2], x + 6, y + 48, 521, 346); text(told.names[r], x + 14, y + 34, 22, r === now ? '#ffd166' : '#ffffff', 505); if (v) text(v[1], x + 14, y + 424, 18, '#cbd5e1', 505); });
+    text('Five windows, one house, the same first version', 1080, 510, 22, '#ffffff', 500); ['Each window changes its own copy at the same time.', 'No AI takes part in this run: the commands are', 'played again from a list, and a script answers', 'the approvals.'].forEach((s, n) => text(s, 1080, 556 + n * 30, 18, '#cbd5e1', 500)); };
+  const whole = (v) => { clear(); fit(v[2], 0, 0, W, 830); text(v[1], 30, 874, 28, '#ffffff', W - 60); };
+  const type = ['video/mp4;codecs=avc1.42E028', 'video/mp4', 'video/webm'].find((x) => MediaRecorder.isTypeSupported(x)); five(''); const rec = new MediaRecorder(c.captureStream(10), { mimeType: type, videoBitsPerSecond: 4000000 }); const parts = [];
+  rec.ondataavailable = (e) => parts.push(e.data); const over = new Promise((ok) => { rec.onstop = ok; }); rec.start(1000); const began = Date.now();
+  const show = async (draw, ms) => { for (const end = Date.now() + ms; Date.now() < end;) { draw(); await new Promise((r) => setTimeout(r, 100)); } };
+  await show(() => five(''), 1500); for (const v of film.steps) { cells[v[0]] = v; await show(() => five(v[0]), 1500); } await show(() => five(''), 1500); for (const v of film.versions) await show(() => whole(v), 2200);
+  rec.stop(); await over; const b = new Uint8Array(await new Blob(parts).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768));
+  return { film: btoa(s), type: type.includes('mp4') ? 'mp4' : 'webm', seconds: (Date.now() - began) / 1000 }; })()"""
 
 
 def serve():
@@ -461,18 +515,19 @@ def main():
             if not got["ok"]:
                 raise SystemExit(f"{role}: version 1 was not fetched: {got['error']}")
             models[role] = got["result"]["id"]
-        pictures(windows["A"], models["A"], out / "version-1.png")
+        pictures = Pictures(out)
+        names = {r: x["name"].replace("-", " ") for r, x in runs["roles"].items()}
+        for role in ORDER:
+            pictures.take(windows[role], models[role], f"0{role}-version-1", "version 1")
         made = {r: {} for r in ORDER}
         began = time.time()
         with concurrent.futures.ThreadPoolExecutor(5) as pool:
-            list(pool.map(lambda r: play(windows[r], runs["roles"][r]["clean"], models[r], made[r]), ORDER))
+            list(pool.map(lambda r: play(windows[r], runs["roles"][r]["clean"], models[r], made[r], pictures), ORDER))
         say(f"  the five have changed their models at the same time, in {time.time() - began:.0f} s")
         files = {r: base64.b64decode(windows[r].five("model", models[r])) for r in ORDER}
-        trial = Trial(out, server, windows, runs["expected_conflicts"])
+        trial = Trial(out, server, windows, runs["expected_conflicts"], pictures, names)
         last = trial.deliver("together", document, base, files, ORDER, True)
         (out / "merged.ifc").write_bytes(last)
-        shown = windows["A"].run("(async () => { const b = Uint8Array.from(atob(%s), (c) => c.charCodeAt(0)); return (await Dataspatium.require('io/import').run(new File([b], 'merged.ifc'), { format: 'model' }, null, 'merged')).id; })()" % json.dumps(base64.b64encode(last).decode()), timeout=300)
-        pictures(windows["A"], shown, out / "version-merged.png")
         for order in [] if a.clean_only else runs["orders"]:
             again = windows[order[0]].five("make", base64.b64encode(base).decode())
             trial.deliver(order, again, base, files, order, False)
@@ -480,11 +535,17 @@ def main():
             pairs = runs["clash_pairs"]
             both = {}
             for role in dict.fromkeys(r for pair in pairs for r in pair):
-                play(windows[role], runs["roles"][role]["clash"], models[role], made[role])
+                play(windows[role], runs["roles"][role]["clash"], models[role], made[role], pictures, "clash-")
                 both[role] = base64.b64decode(windows[role].five("model", models[role]))
             for pair in pairs:
                 again = windows[pair[0]].five("make", base64.b64encode(base).decode())
                 trial.deliver("clash" + "".join(pair), again, base, both, "".join(pair), False)
+        for role in ORDER[1:]:  # the film is made by one window, with the memory of the others given back
+            windows.pop(role).close()
+        try:
+            pictures.film(windows["A"], names, out / "five-clients")
+        except (RuntimeError, OSError, TimeoutError) as err:
+            fault(f"the film was not made: {str(err)[:300]}")
         (out / "result.json").write_text(json.dumps({"versions": trial.rows, "faults": bad}, ensure_ascii=False, indent=1), encoding="utf-8")
     finally:
         say("Memory, the most each window took (private, GB): " + ", ".join(f"{r} {v:.2f}" for r, v in memory.most.items()))
