@@ -556,7 +556,7 @@
           const op = operation(a.operation);
           const params = operationParams(a);
           for (const p of op.params || []) if (params[p.name] === undefined && p.default !== undefined && !p.later) params[p.name] = p.default;
-          const result = await recipes.apply(d.id, op.id, params, askOf(ctx));
+          const result = await recipes.apply(d.id, op.id, params, Object.assign({ ai: !!(ctx && ctx.ai) }, askOf(ctx)));
           const after = await datasets.get(d.id);
           return { done: recipes.describe(op.id, params, result), rows: after ? after.rowCount || 0 : null, columns: after ? after.columnCount || 0 : null, changed: typeof result.rows === 'number' ? result.rows : null };
         },
@@ -771,7 +771,7 @@
           const tried = reportOf(got.report);
           if (tried.errors) return { done: false, steps, preview: tried };
           const provenance = { source: 'bridge', note: a.note ? String(a.note).slice(0, 500) : '', at: new Date().toISOString() };
-          const result = await recipes.apply(d.id, 'ifc_changeset', { changes, provenance: JSON.stringify(provenance), changeset_id: cs.id }, askOf(ctx));
+          const result = await recipes.apply(d.id, 'ifc_changeset', { changes, provenance: JSON.stringify(provenance), changeset_id: cs.id }, Object.assign({ ai: !!(ctx && ctx.ai) }, askOf(ctx)));
           return Object.assign({ done: true, changeset_id: cs.id, steps }, reportOf(result && result.report));
         },
       });

@@ -226,7 +226,7 @@
      * @param {string} id dataset id
      * @param {string} opId
      * @param {Record<string, any>} params
-     * @param {{noUndo?: boolean, noLog?: boolean, logAction?: string, description?: string, ask?: boolean, redo?: boolean, undoLabel?: string, replay?: any}} [options] `replay`: the chain of steps this one is replayed in (replayNow); `undoLabel`: what the undo is called when
+     * @param {{ai?: boolean, noUndo?: boolean, noLog?: boolean, logAction?: string, description?: string, ask?: boolean, redo?: boolean, undoLabel?: string, replay?: any}} [options] `replay`: the chain of steps this one is replayed in (replayNow); `undoLabel`: what the undo is called when
      *   several steps are taken back with it (the ones after the first are applied with noUndo); `ask: false`
      *   (a flow at start): the operation gets it as `ctx.ask`, and its engines and fetches then ask for nothing
      */
@@ -246,6 +246,7 @@
       ctx.datasetId = id;
       ctx.ask = options.ask;
       ctx.replay = options.replay;
+      ctx.ai = !!options.ai; // an AI's change of a model leaves its approvals alone (data/approval-guard)
       const guard = D.has('data/protected-columns') ? D.require('data/protected-columns') : null;
       const guarded = guard ? guard.list(handle.meta, handle.columns) : [];
       const columnsBefore = handle.columns.map((c) => ({ name: c.name, type: c.type }));
@@ -453,7 +454,7 @@
      */
     const onOneRow = (step) => step.op === 'edit_cell' || step.op === 'add_row' || step.op === 'delete_row';
 
-    /** @param {string} targetId @param {any[]} recipeSteps @param {{ask?: boolean}} [options] `ask` as for apply() */
+    /** @param {string} targetId @param {any[]} recipeSteps @param {{ask?: boolean, ai?: boolean}} [options] `ask` and `ai` as for apply() */
     const replay = (targetId, recipeSteps, options = {}) => step(targetId, async () => { await recall(targetId); return replayNow(targetId, recipeSteps, options); });
     /** An error of a step in words a person can act on: the core's own refusal without its traceback (ai/core-words, of the group ai). @param {any} err @returns {Promise<string>} */
     async function saidOf(err) {
@@ -478,7 +479,7 @@
             entry = { bytes: await handle.engine.export(), label: '' };
           }
           chain.step = step;
-          await apply(targetId, step.op, step.params, { ask: options.ask, noUndo: together, replay: chain }); done.push({ step, ok: true });
+          await apply(targetId, step.op, step.params, { ask: options.ask, ai: options.ai, noUndo: together, replay: chain }); done.push({ step, ok: true });
         }
         catch (err) { done.push({ step, ok: false, error: await saidOf(err) }); break; }
       }
