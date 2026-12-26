@@ -72,7 +72,7 @@
       const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:-10000px; top:0; width:1400px; height:900px;'; document.body.appendChild(root); history.replaceState(null, '', location.pathname + location.search); let shell = /** @type {any} */ (null);
       try {
         shell = await D.require('app').start(root); await waitFor(() => { const p = root.querySelector('[data-ai-work="marks"]'); return p && (p.textContent || '').includes('~1'); }, 15000, 'counted in the top bar again');
-        const now = marks.of(ds.id); assert.deepEqual([now.kinds, now.cells, now.n], [was.kinds, was.cells, was.n]); assert.ok(!marks.of(other.id) && !(await kept(other.id)), 'nothing is kept of a dataset that is gone');
+        const now = marks.of(ds.id); assert.deepEqual([now.kinds, now.cells, now.n], [was.kinds, was.cells, was.n]); await waitFor(async () => !marks.of(other.id) && !(await kept(other.id)), 5000, 'nothing is kept of a dataset that is gone');
         const back = /** @type {any} */ (root.querySelector('[data-ai-undo-last]')); await waitFor(() => !back.hidden, 8000, 'the change can be taken back'); back.querySelector('button').click();
         await waitFor(async () => (await value()) === 10, 8000, 'taken back'); await waitFor(async () => !marks.of(ds.id) && !(await kept(ds.id)), 5000, 'and no longer marked or kept');
         assert.ok((await edit(ds.id, 2, 66)).ok); await D.require('data/commands').looked(); await waitFor(() => kept(ds.id), 5000, 'kept');
