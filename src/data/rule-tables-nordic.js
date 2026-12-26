@@ -218,7 +218,11 @@
     // North Rhine-Westphalia and Bavaria (P-2768). What rests on DIN 18065 and DIN 18040 is not tried, nor the dwellings that must be reached without barriers (§ 49, Art. 48).
     const nw = of('DE', { access: 'DE-NW-BAUO2018', safety: 'DE-NW-BAUO2018', fire: 'DE-NW-BAUO2018' }, 'NW');
     const by = of('DE', { access: 'DE-BY-BAYBO', safety: 'DE-BY-BAYBO', fire: 'DE-BY-BAYBO' }, 'BY');
+    // Baden-Württemberg and Lower Saxony, the latter with its regulation. The wheelchair users' rooms rest on DIN 18040 there too.
+    const bw = of('DE', { access: 'DE-BW-LBO', safety: 'DE-BW-LBO', fire: 'DE-BW-LBO' }, 'BW');
+    const ni = of('DE', { access: 'DE-NI-NBAUO', safety: 'DE-NI-NBAUO', fire: 'DE-NI-DVONBAUO' }, 'NI');
     function STATES() {
+      const dvo = (/** @type {any} */ limit) => Object.assign({ act: 'DE-NI-DVONBAUO' }, limit, SOFT);
       const car = (/** @type {string} */ cond) => Object.assign({ min: 1.1, also: [{ value: 'long_side', min: 1.4, judge: 2.1, soft: true }], cond }, SOFT);
       return [
         nw('access', 'room-height', '§ 46 Abs. 1', Object.assign({ min: 2.2, judge: 2.4, cond: 'de.nw.room' }, SOFT), 'Aufenthaltsräume müssen eine lichte Raumhöhe von mindestens 2,40 m haben'),
@@ -235,6 +239,33 @@
         nw('fire', 'escape-window', '§ 37 Abs. 5', Object.assign({ min: 0.8, judge: 0.9 + FRAME, also: [{ value: 'height', min: 1, judge: 1.2 + FRAME, soft: true }], cond: 'de.nw.window' }, SOFT), 'müssen im Lichten mindestens 0,90 m x 1,20 m groß'),
         nw('fire', 'escape-sill', '§ 37 Abs. 5', Object.assign({ max: 1.2, cond: 'exit' }, SOFT), 'nicht höher als 1,20 m über der Fußbodenoberkante angeordnet sein'),
         nw('fire', 'escape-rise', '§ 33 Abs. 3', Object.assign({ max: 8, cond: 'de.rise' }, SOFT), 'mehr als 8 m über der Geländeoberfläche liegt, dürfen nur errichtet werden, wenn die Feuerwehr über die erforderlichen Rettungsgeräte'),
+        bw('access', 'room-height', '§ 34 Abs. 1', Object.assign({ min: 2.2, judge: 2.3, cond: 'de.bw.room' }, SOFT), 'Die lichte Höhe von Aufenthaltsräumen muss mindestens betragen'),
+        bw('access', 'lifts', '§ 29 Abs. 2', Object.assign({ min: 1, when: { field: 'rise', over: 13 }, cond: 'de.bw.lift' }, SOFT), 'von mehr als 13 m müssen Aufzüge in ausreichender Zahl haben'),
+        bw('access', 'lift-size', '§ 29 Abs. 6', car('de.by.car'), 'müssen eine nutzbare Grundfläche von mindestens 1,1 m Breite und 2,1 m Tiefe, zur Aufnahme eines Rollstuhls von mindestens 1,1 m Breite und 1,4 m Tiefe haben'),
+        bw('access', 'lift-door', '§ 29 Abs. 6', Object.assign({ min: 0.9, judge: 0.9 + FRAME, cond: 'de.state.liftdoor' }, SOFT), 'Türen müssen eine lichte Durchgangsbreite von mindestens 0,9 m haben'),
+        bw('safety', 'stair-handrails', '§ 28 Abs. 5', Object.assign({ min: 1, cond: 'de.bw.handrail' }, SOFT), 'Treppen müssen mindestens einen festen und griffsicheren Handlauf haben'),
+        bw('safety', 'floor-edge', '§ 16 Abs. 4', Object.assign({ max: 0, when: { field: 'fall', over: 1 }, cond: 'de.edge' }, SOFT), 'unmittelbar an mehr als 1 m tiefer liegende Flächen angrenzen'),
+        bw('safety', 'window-sill', '§ 16 Abs. 6', Object.assign({ min: 0.8, judge: 0.9, when: { field: 'fall', over: 1 }, cond: 'de.bw.sill' }, SOFT), 'notwendige Umwehrungen und Fensterbrüstungen müssen mindestens 0,9 m hoch sein'),
+        bw('safety', 'guard-height', '§ 16 Abs. 6', Object.assign({ min: 0.8, judge: 0.9, when: { field: 'fall', over: 1 }, cond: 'de.bw.guard' }, SOFT), 'Die Höhe darf auf 0,8 m verringert werden, wenn die Tiefe des oberen Abschlusses der Umwehrung mindestens 0,2 m beträgt'),
+        bw('safety', 'guard-openings', '§ 16 Abs. 8', Object.assign({ max: 0.12, cond: 'de.bw.open' }, SOFT), 'bei vertikaler Anordnung der Brüstungselemente nicht breiter als 12 cm sein'),
+        bw('safety', 'guard-gap', '§ 16 Abs. 7', Object.assign({ max: 0.06, cond: 'de.bw.gap' }, SOFT), 'und den zu sichernden Flächen darf waagerecht gemessen nicht mehr als 6 cm betragen'),
+        bw('fire', 'escape-window', '§ 28c Abs. 2', Object.assign({ min: 0.6, judge: 0.9 + FRAME, also: [{ value: 'height', min: 0.9, judge: 1.2 + FRAME, soft: true }], cond: 'de.bw.window' }, SOFT), 'müssen im Lichten mindestens 0,9 m breit und 1,2 m hoch sein'),
+        bw('fire', 'escape-sill', '§ 28c Abs. 2', Object.assign({ max: 1.2, cond: 'exit' }, SOFT), 'nicht höher als 1,2 m über der Fußbodenoberkante angeordnet sein'),
+        ni('access', 'room-height', '§ 43 Abs. 1', Object.assign({ min: 2.2, judge: 2.4, cond: 'de.ni.room' }, SOFT), 'eine lichte Höhe von mindestens 2,40 m über mindestens zwei Dritteln ihrer Grundfläche haben'),
+        ni('access', 'room-area', '§ 28 Abs. 1', dvo({ min: 6, cond: 'de.ni.area' }), 'Aufenthaltsräume, ausgenommen Küchen, müssen eine Grundfläche von mindestens 6 m² haben'),
+        ni('access', 'door-width', '§ 20 Abs. 3', dvo({ min: 0.9, judge: 0.9 + FRAME, cond: 'de.door' }), 'müssen eine lichte Durchgangsbreite von mindestens 0,90 m haben'),
+        ni('access', 'lifts', '§ 38 Abs. 2', Object.assign({ min: 1, when: { field: 'rise', over: 12.25 }, cond: 'de.ni.lift' }, SOFT), 'deren Fußboden mehr als 12,25 m über der Eingangsebene liegt, müssen Aufzüge in ausreichender Zahl und Anordnung haben'),
+        ni('access', 'lift-size', '§ 21 Abs. 4', dvo(car('de.ni.car')), 'muss die Fahrkorbgrundfläche mindestens 1,10 m × 1,40 m betragen, wenn Rollstühle aufzunehmen sind'),
+        ni('safety', 'stair-handrails', '§ 34 Abs. 3', Object.assign({ min: 1, judge: 2, cond: 'de.ni.handrail' }, SOFT), 'Notwendige Treppen müssen beiderseits Handläufe haben'),
+        ni('safety', 'floor-edge', '§ 4 Abs. 1', dvo({ max: 0, when: { field: 'fall', over: 1 }, cond: 'de.edge' }), 'mehr als 1 m tiefer liegenden Flächen benachbart sind'),
+        ni('safety', 'window-sill', '§ 4 Abs. 3', dvo({ min: 0.8, when: { field: 'fall', over: 1 }, cond: 'de.sill' }), 'Fensterbrüstungen müssen bei einer Absturzhöhe von 1 m bis 12 m mindestens 0,80 m'),
+        ni('safety', 'window-sill', '§ 4 Abs. 3', dvo({ min: 0.9, when: { field: 'fall', over: 12 }, cond: 'de.sill.high' }), 'bei einer Absturzhöhe von mehr als 12 m mindestens 0,90 m hoch sein', 'window-sill-12'),
+        ni('safety', 'guard-height', '§ 4 Abs. 2', dvo({ min: 0.9, when: { field: 'fall', over: 1 }, cond: 'de.ni.guard' }), 'müssen bei einer Absturzhöhe bis zu 12 m mindestens 0,90 m'),
+        ni('safety', 'guard-height', '§ 4 Abs. 2', dvo({ min: 1.1, when: { field: 'fall', over: 12 }, cond: 'de.guard.high' }), 'im Übrigen mindestens 1,10 m hoch sein', 'guard-height-12'),
+        ni('safety', 'guard-openings', '§ 4 Abs. 4', dvo({ max: 0.12, cond: 'de.open' }), 'bei einer Breite von mehr als 12 cm nicht höher als 12 cm'),
+        ni('safety', 'guard-gap', '§ 4 Abs. 4', dvo({ max: 0.06, cond: 'children' }), 'und den zu sichernden Flächen darf nicht größer als 6 cm sein'),
+        ni('fire', 'escape-window', '§ 20 Abs. 2', Object.assign({ min: 0.9, judge: 0.9 + FRAME, also: [{ value: 'height', min: 1.2, judge: 1.2 + FRAME, soft: true }], cond: 'de.window' }, SOFT), 'müssen im Lichten mindestens 0,90 m × 1,20 m sein'),
+        ni('fire', 'escape-sill', '§ 20 Abs. 2', Object.assign({ max: 1.2, cond: 'exit' }, SOFT), 'Die Höhe ihrer Brüstungen darf nicht mehr als 1,20 m betragen'),
         by('access', 'room-height', 'Art. 45 Abs. 1', Object.assign({ min: 2.2, judge: 2.4, cond: 'de.by.room' }, SOFT), 'Aufenthaltsräume müssen eine lichte Raumhöhe von mindestens 2,40 m, im Dachgeschoss über der Hälfte ihrer Nutzfläche 2,20 m haben'),
         by('access', 'door-width', 'Art. 35 Abs. 2', Object.assign({ min: 0.9, judge: 0.9 + FRAME, cond: 'de.door' }, SOFT), 'Eingangstüren von Wohnungen, die über Aufzüge erreichbar sein müssen, müssen eine lichte Durchgangsbreite von mindestens 0,90 m haben'),
         by('access', 'lifts', 'Art. 37 Abs. 4', Object.assign({ min: 1, when: { field: 'rise', over: 13 }, cond: 'de.by.lift' }, SOFT), 'von mehr als 13 m müssen Aufzüge in ausreichender Zahl haben'),

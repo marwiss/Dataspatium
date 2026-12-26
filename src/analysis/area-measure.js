@@ -194,6 +194,6 @@
         got.bta === null ? t('areas.m.nobta') : '', standing.goneText(got.gone), sourceOf(t)].filter(Boolean).join(' ');
     }
 
-    return { WARM, sourceOf, celsius, judge, measure, tableOf, noteOf, NAMES: { COLD, BEDROOM, DWELLING, SIDE, UNIT } };
+    return { WARM, TEMPERATURE, sourceOf, celsius, judge, measure, tableOf, noteOf, NAMES: { COLD, BEDROOM, DWELLING, SIDE, UNIT } };
   });
 })();

@@ -38,8 +38,8 @@
     function scan(text) { const had = ahead; ahead = null; if (had && had.text === text) return had.root; const steps = scanning(text, Infinity); return /** @type {XNode} */ (steps.next().value); }
     /** Make the tree of a large text in turns, so that the page is not held; the next `scan` of the text takes it. @param {string} text */
     async function prepare(text) {
-      const steps = scanning(text, 4000); let since = performance.now();
-      for (let s = steps.next(); ; s = steps.next()) { if (s.done) { ahead = { text, root: /** @type {XNode} */ (s.value) }; return; } if (performance.now() - since > 25) { await new Promise((r) => { setTimeout(r, 0); }); since = performance.now(); } }
+      const steps = scanning(text, 500); let since = performance.now();
+      for (let s = steps.next(); ; s = steps.next()) { if (s.done) { ahead = { text, root: /** @type {XNode} */ (s.value) }; return; } if (performance.now() - since > 12) { await new Promise((r) => { setTimeout(r, 0); }); since = performance.now(); } }
     }
     /** The tree, with a stop after every `turn` elements. @param {string} text @param {number} turn @returns {Generator<void, XNode>} */
     function* scanning(text, turn) {

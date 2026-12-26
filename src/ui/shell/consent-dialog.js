@@ -19,7 +19,7 @@
       'api.github.com': 'GitHub', 'raw.githubusercontent.com': 'GitHub', 'media.githubusercontent.com': 'GitHub', 'tile.openstreetmap.org': 'OpenStreetMap',
       '.boverket.se': 'Boverket', '.lantmateriet.se': 'Lantmäteriet', '.scb.se': 'SCB', '.smhi.se': 'SMHI', '.sgu.se': 'SGU', '.geonorge.no': 'Kartverket', '.kartverket.no': 'Kartverket',
       '.trafikverket.se': 'Trafikverket', '.naturvardsverket.se': 'Naturvårdsverket', '.maanmittauslaitos.fi': 'Lantmäteriverket (Maanmittauslaitos)',
-      '.datafordeler.dk': 'Datafordeler', '.geodatenzentrum.de': 'BKG', '.hessen.de': 'Hessen', '.buildingsmart.org': 'buildingSMART', 'photon.komoot.io': 'Photon (komoot)',
+      '.datafordeler.dk': 'Datafordeler', '.geodatenzentrum.de': 'BKG', '.hessen.de': 'Hessen', '.nrw.de': 'Nordrhein-Westfalen', '.niedersachsen.de': 'Niedersachsen', '.buildingsmart.org': 'buildingSMART', 'photon.komoot.io': 'Photon (komoot)',
     };
     const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 

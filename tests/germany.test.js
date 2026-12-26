@@ -56,17 +56,19 @@
     return 'ok';
   }));
 
-  test('germany: North Rhine-Westphalia\'s and Bavaria\'s own rules hold where they are chosen, with their sections (P-2768)', async (assert) => keeping(async () => {
-    await D.ensure(['kontrollera']); const lib = D.require('data/rule-library'); await country.set('DE'); const from = /** @type {any} */ ({ NW: ['BauO NRW §', 14, '2024-01-01'], BY: ['BayBO Art.', 10, '2026-05-01'] });
-    for (const code of ['NW', 'BY']) {
+  test('germany: the other states\' own rules hold where they are chosen, with their sections (P-2768)', async (assert) => keeping(async () => {
+    await D.ensure(['kontrollera']); const lib = D.require('data/rule-library'); await country.set('DE'); const from = /** @type {any} */ ({ NW: ['BauO NRW §', 14, '2024-01-01'], BY: ['BayBO Art.', 10, '2026-05-01'], BW: ['LBO BW §', 12, '2026-03-16'], NI: [/^(DVO-)?NBauO §/, 15, '2025-07-01'] });
+    for (const code of ['NW', 'BW', 'NI', 'BY']) {
       await country.setState(code); assert.equal(country.lacking(), ''); const [name, count, day] = from[code]; const rules = lib.inEffect();
       assert.ok(rules.length === count && rules.every((/** @type {any} */ r) => !r.bare && r.id.startsWith(`de-${code.toLowerCase()}-`)), rules.map((/** @type {any} */ r) => r.id).join());
-      for (const r of rules) { const words = lib.titleOf(r) + lib.helpOf(r); assert.ok(!/rulelib\.|undefined|NaN|HBO/.test(words) && lib.reference(r).startsWith(name) && r.quote.length > 10 && r.written === '2026-12-26', r.id + ': ' + lib.reference(r) + words); }
+      for (const r of rules) { const words = lib.titleOf(r) + lib.helpOf(r); assert.ok(!/rulelib\.|undefined|NaN|HBO/.test(words) && (typeof name === 'string' ? lib.reference(r).startsWith(name) : name.test(lib.reference(r))) && r.quote.length > 10 && r.written === '2026-12-26', r.id + ': ' + lib.reference(r) + words); }
       for (const s of ['permit', 'access', 'safety', 'fire', 'daylight']) { const set = choice.current(s, day).set; assert.ok(set && set.state === code && set.acts[0].url.startsWith('https://'), s); const before = new Date(Date.parse(day) - 864e5).toISOString().slice(0, 10); assert.equal(choice.current(s, before).set, null, s + ' before'); }
     }
     const at = (/** @type {any} */ data, /** @type {string} */ id) => { const r = lib.evaluate(data).find((/** @type {any} */ x) => x.rule.id === id); return r.items.map((/** @type {any} */ x) => x.status).join(); };
     const windows = { windows: [[0.6, 1], [0.7, 1.1], [0.5, 1]].map(([width, height], i) => ({ guid: 'W' + i, label: '', width, height, exit: 1, sill: 1, rise: 3, fall: 3 })) }; assert.equal(at(windows, 'de-by-escape-window').split(',').sort().join(), 'ok,warn,warn');
     await country.setState('NW'); assert.equal(at(windows, 'de-nw-escape-window'), 'warn,warn,warn');
+    await country.setState('BW'); const stays = { stays: [2.5, 2.25, 2.1].map((height, i) => ({ guid: 'R' + i, label: '', height, floor: 5 + i })) }; assert.equal(at(stays, 'de-bw-room-height').split(',').sort().join(), 'ok,warn,warn');
+    await country.setState('NI'); assert.equal(at(stays, 'de-ni-room-area').split(',').sort().join(), 'ok,ok,warn'); assert.ok(lib.reference(lib.inEffect().find((/** @type {any} */ r) => r.id === 'de-ni-room-area')).startsWith('DVO-NBauO § 28'));
     return 'ok';
   }));
 
@@ -116,7 +118,7 @@
     const pick = /** @type {any} */ (el.querySelector('[data-country-state]')); assert.ok(pick && el.querySelector('[data-country-lacking="choose"]'), 'a state to choose, and what it means that none is');
     await cards.chooseState({}, 'HE', () => { drawn += 1; }); assert.equal(drawn, 1); el = card();
     assert.ok(!el.querySelector('[data-country-lacking]') && Array.from(el.querySelectorAll('[data-country-laws] a')).some((x) => /HBO/.test(String(x.textContent))) && el.querySelectorAll('[data-country-laws] a').length === 6, 'the act of the state and the federation\'s five');
-    await cards.chooseState({}, 'NI'); assert.ok(card().querySelector('[data-country-lacking="unmapped"]').textContent.includes('Niedersachsen'));
+    await cards.chooseState({}, 'TH'); assert.ok(card().querySelector('[data-country-lacking="unmapped"]').textContent.includes('Thüringen'));
     await country.setState('HE'); const set = choice.current('safety').set; assert.ok(set.name.includes('2025') && set.read === '2026-12-25' && set.acts[0].amended === 'GVBl. 2025 Nr. 66' && set.standards.join() === 'DIN 18065:2020-08');
     const rules = D.require('ui/settings/rulesets').rulesetsCard({}); document.body.appendChild(rules);
     try { const text = JSON.stringify(Array.from(rules.querySelectorAll('dm-kv')).map((x) => /** @type {any} */ (x).items || [])); assert.ok(text.includes(t('rulesets.standards.text', { names: 'DIN 18065:2020-08' })) && text.includes(t('country.DE') + ', Hessen') && text.includes(t('rulesets.coming.baupaket2')), text.slice(0, 900)); } finally { rules.remove(); }
@@ -139,8 +141,8 @@
     const all = [e('wall', 0.2), e('window', 1.2), e('door', 1.7), e('roof', 0.22), e('floor', 0.27), e('rooflight', 1.8), e('curtainwall', 1.6)]; const verdicts = (/** @type {any} */ x) => Object.fromEntries(x.sum.parts.map((/** @type {any} */ p) => [p.part, p.judge ? 'judge' : p.alterOk]));
     assert.deepEqual(verdicts(of(all, 'altered')), { wall: true, curtainwall: false, window: true, rooflight: 'judge', door: true, roof: 'judge', floor: 'judge' });
     assert.equal(cases.pick('', day).id, 'altered'); assert.deepEqual(verdicts(of(all, 'alteredmild')), { wall: true, curtainwall: true, window: true, rooflight: true, door: true, roof: true, floor: null }, 'no requirement for the floor');
-    // A dwelling, and a case older than the act in the app, are held to nothing.
-    const dwelling = of(all, 'dwelling'); assert.ok(dwelling.sum.parts.every((p) => p.alterOk === null && p.alter === null) && !dwelling.extra.rows.length && !dwelling.extra.note.includes(t('energy.x.fine', { what: '' }).slice(0, 12)), dwelling.extra.note);
+    // A dwelling is held to the reference building as a whole, not part by part, and a case older than the act in the app to nothing.
+    const dwelling = of(all, 'dwelling'); assert.ok(dwelling.sum.parts.every((p) => p.alterOk === null && p.alter === null) && dwelling.extra.rows.length === 1 && !dwelling.extra.note.includes(t('energy.x.fine', { what: '' }).slice(0, 12)), dwelling.extra.note);
     assert.equal(cases.pick('altered', '2026-07-01'), null); assert.ok(energy.summary({ elements: all, unknown: 0 }, 'bfs2026', 'multi', 0, 'altered', '2026-07-01').parts.every((p) => p.alter === null)); assert.ok(energy.basis('', t, '2026-07-01').includes(t('country.DE')) && !energy.basis('', t, '2026-07-01').includes('GModG'), 'no act in the app that day');
     // The means: by area, a floor in full or by half, a door with the walls or the windows.
     const means = (/** @type {any[]} */ elements, kase = 'premises', more = {}) => Object.fromEntries(checks.meansOf(Object.assign({ elements, unknown: 0 }, more), cases.pick(kase, day).means).map((m) => [m.id, m]));
