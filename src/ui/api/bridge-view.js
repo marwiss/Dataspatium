@@ -161,7 +161,7 @@
           if (!err || err.status !== 428) { fail(err); return; }
           state.busy = ''; render();
           const ok = await overlays.dialog.open({
-            title: t('bridge.approve.title'),
+            title: t('bridge.approve.title'), careful: true,
             body: h('div', { class: 'dm-stack-sm' }, h('p', { text: t('bridge.approve.text', { name: bridge.sourceLabel(state.source) }) }), h('pre', { class: 'dm-help-code', text: sql })),
             actions: [{ label: t('common.cancel'), value: false }, { label: t('bridge.approve.ok'), variant: 'primary', value: true, primary: true }],
           });

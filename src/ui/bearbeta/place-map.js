@@ -191,11 +191,8 @@
         const p = place();
         if (!p) return { error: t('place.err.origin') };
         for (const key of ['height', 'rotation']) if (String(s.values[key]).trim() && !Number.isFinite(num(key))) return { error: t('element.edit.err.number', { field: t('place.' + key) }) };
-        const ll = georef.lonLatOf(crsName(), p.eastings, p.northings);
-        if (!ll) return { error: t('place.err.crs', { crs: crsName() }) };
-        const height = num('height');
-        return { args: { latitude: Math.round(ll[1] * 1e8) / 1e8, longitude: Math.round(ll[0] * 1e8) / 1e8, elevation: Number.isFinite(height) ? height : null,
-          crs: crsName(), eastings: p.eastings, northings: p.northings, rotation: p.rotation, site_name: null, vertical_datum: null } };
+        const args = georef.siteArgs(crsName(), p, num('height'));
+        return args ? { args } : { error: t('place.err.crs', { crs: crsName() }) };
       }
       /**
        * Hämta ur planen: what applies at the place given, written as steps on IFC's places (data/site-facts). The place is the one in

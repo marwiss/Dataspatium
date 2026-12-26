@@ -127,6 +127,8 @@
       'template:builtin-kontrollplan-sammanstallning': 'SE', 'template:builtin-kontrollplan-utlatande': 'SE',
       'template:builtin-kontrollplan-dagordning': 'SE', 'template:builtin-kontrollplan-protokoll': 'SE',
       // The AI's tools for plans, Sweden's, and for the rules with a section, wherever the register has such rules (P-1669).
+      // The commands that propose the site and the provisions by them: Lantmäteriet's heights, the planbestämmelsekatalog.
+      'cmd:generate_site_steps': 'SE', 'cmd:generate_plan_steps': 'SE',
       'ai:get_site_rules': 'SE', 'ai:check_plan': 'SE', 'ai:check_rules': 'rules:access.rules', 'ai:read_section': 'rules:access.rules',
     };
     /**

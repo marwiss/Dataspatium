@@ -852,6 +852,8 @@
     const active = D.net.active; const done = D.net.record('http://127.0.0.1:9/strom'); done.answered(200); const entry = D.net.log().pop();
     assert.deepEqual([D.net.active, entry.status], [active + 1, 200], 'the status is known while it is in flight'); await wait(15); done(200); done(200);
     assert.ok(D.net.active === active && D.net.log().pop().ms >= 10, 'the time is to the end, and it ends once');
+    // Asking whether there is anything to do is in the log, but nothing the app is busy with (P-2916).
+    const idle = D.net.record('http://127.0.0.1:9/next', 'GET', { waits: true }); assert.deepEqual([D.net.active, D.net.log().pop().url], [active, 'http://127.0.0.1:9/next']); idle(200); assert.equal(D.net.active, active, 'and it takes nothing away when it ends');
     return 'ok';
   });
 })();

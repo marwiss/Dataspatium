@@ -31,7 +31,7 @@
     srv.transport = async (url, init) => {
       const u = new URL(url);
       const body = init.body ? JSON.parse(init.body) : {};
-      srv.calls.push({ path: u.pathname, body });
+      srv.calls.push({ path: u.pathname, body, ...(init.waits ? { waits: true } : {}) });
       if (u.pathname === '/pair') { const ok = !!srv.code && body.code === srv.code; if (ok) srv.code = ''; srv.pairedWith = (init.headers || {}).Authorization || ''; return ok ? json(200, { token: srv.token }) : json(403, { error: 'Länken har redan använts' }); }
       if ((init.headers || {}).Authorization !== 'Bearer ' + srv.token) return json(401, { error: 'Fel eller saknad token' });
       if (u.pathname === '/') return json(200, { name: 'Dataspatium-databasbrygga', version: '2.6.0', platform: 'linux', allowWrite: false, kinds: ['sqlite'], maxRows: 100000, fetch: true, commands: srv.commands });
@@ -107,6 +107,8 @@
       const r5 = await waitFor(() => srv.done(id5), 15000, 'the approval answered');
       assert.ok(!r5.ok && r5.error === t('commands.err.person') && asked.length === askedBefore, r5.error);
       assert.equal(remote.status().count, 5, 'five commands counted');
+      // Only the asking is told as such: an answer and the catalogue are calls like any other (P-2916).
+      assert.deepEqual(Array.from(new Set(srv.calls.filter((c) => c.waits).map((c) => c.path.replace(/c\d+/, 'x')))).sort().filter((x) => !['/commands/next', '/commands/x'].includes(x)), []); assert.ok(srv.calls.some((c) => c.path === '/commands/next') && srv.calls.every((c) => c.path !== '/commands/next' || c.waits));
       // Off: the polling stops, and what is queued afterwards stays in the queue.
       await remote.setOn(false);
       assert.equal(remote.status().on, false);

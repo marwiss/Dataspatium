@@ -16,6 +16,8 @@
   D.define('data/xplan-check', ['data/xplan-doc', 'data/xplan-names', 'data/xplan-edit', 'data/clip-shapes', 'data/xplan-shapes'], (docs, names, edit, clipShapes, shapes) => {
     /** What is looked at, and what is not: the ends of i18n keys (xplan.tried.*, xplan.untried.*). */
     const TRIED = ['version', 'ids', 'refs', 'order', 'values', 'shapes', 'cover'];
+    /** The shapes that carry an id; a ring and an edge within one have none. */
+    const SHAPES = /^(Point|LineString|Polygon|(Orientable|Composite)?(Curve|Surface)|Multi(Point|Curve|Surface|LineString|Polygon|Geometry))$/;
     const UNTRIED = ['schema', 'rules', 'documents', 'law'];
     /** How many findings are kept one by one, and how many corners a ring may have to be held against itself. */
     const MOST = 200; const CORNERS = 3000;
@@ -62,11 +64,14 @@
      * xplan.find.*. @param {string} text
      */
     async function check(text) {
-      const findings = []; let more = 0; const say = (/** @type {string} */ level, /** @type {string} */ what, /** @type {any} */ n, /** @type {any} */ extra = {}) => { if (findings.length >= MOST) { more++; return; } findings.push(Object.assign({ level, what, id: n ? docs.idOf(n) : '', cls: n ? n.local : '' }, extra)); };
+      const calledOf = (/** @type {any} */ n) => { for (const k of ['name', 'nummer', 'schluessel']) { const x = n.children.find((/** @type {any} */ c) => c.name === doc.x + k); const v = x ? docs.textOf(doc.text, x).trim() : ''; if (v) return v.length > 80 ? v.slice(0, 79) + '…' : v; } return ''; };
+      const findings = []; let more = 0; const say = (/** @type {string} */ level, /** @type {string} */ what, /** @type {any} */ n, /** @type {any} */ extra = {}) => { if (findings.length >= MOST) { more++; return; } findings.push(Object.assign({ level, what, id: n ? docs.idOf(n) : '', cls: n ? n.local : '', called: n ? calledOf(n) : '' }, extra)); };
       const doc = edit.open(text); const { version, root } = doc; const known = names.VERSIONS.includes(version); const unknown = { objects: 0, props: 0 }; const seen = { objects: doc.list.length, version, shapes: 0, curved: 0 };
       if (root.local === 'FeatureCollection') say('look', 'service', null); else if (root.local !== 'XPlanAuszug' || root.name !== doc.x + root.local) say('wrong', 'root', null, { name: root.name }); if (!known) say('look', 'version', null, { value: version });
       // Ids and references.
       const ids = new Map(); for (const e of docs.all(root)) { const id = docs.idOf(e); if (!id) continue; if (ids.has(id)) say('wrong', 'twice', e, { value: id }); else ids.set(id, e); }
+      // A shape has an id of its own, which GML's profile for XPlanGML asks for up to 6.0; how many lack one is said once.
+      if (known && version < '6.1') { const bare = doc.list.flatMap((/** @type {any} */ n) => Array.from(docs.all(n)).filter((/** @type {any} */ e) => e.name === doc.g + e.local && SHAPES.test(e.local) && !docs.idOf(e)).map(() => n)); if (bare.length) say('wrong', 'noshapeid', bare[0], { value: bare.length }); }
       for (const n of doc.list) {
         if (!docs.idOf(n)) say('wrong', 'noid', n);
         for (const e of docs.all(n)) {

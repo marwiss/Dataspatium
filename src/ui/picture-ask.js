@@ -22,7 +22,7 @@
         h('p', { class: 'dm-help dm-small', text: t('pictures.ask.size', { width: i18n.formatNumber(what.image.width), height: i18n.formatNumber(what.image.height) }) }),
         h('p', { class: what.photo ? 'dm-warn dm-small' : 'dm-help dm-small', 'data-picture-lasts': '', text: t(what.photo ? 'pictures.ask.photo' : what.lasts ? 'pictures.ask.lasts' : 'pictures.ask.once', { names }) }));
       // The question goes away with the command: a cancel from the program, Stop, or the control turned off.
-      const dialog = overlays.dialog.open({ title: t('pictures.ask.title'), size: 'md', body: (/** @type {(v: any) => void} */ done) => { if (what.signal) what.signal.addEventListener('abort', () => done(false), { once: true }); return body; }, actions: [{ label: t('common.cancel'), value: false }, { label: t('pictures.ask.ok'), variant: 'primary', value: true, primary: true }] });
+      const dialog = overlays.dialog.open({ title: t('pictures.ask.title'), careful: true, size: 'md', body: (/** @type {(v: any) => void} */ done) => { if (what.signal) what.signal.addEventListener('abort', () => done(false), { once: true }); return body; }, actions: [{ label: t('common.cancel'), value: false }, { label: t('pictures.ask.ok'), variant: 'primary', value: true, primary: true }] });
       return (await dialog) === true;
     }
     return { ask };

@@ -630,6 +630,14 @@
 
     /** A Scale's deviation from the unit's in millimetres per kilometre (parts per million). @param {{scale: number, unit: number}} f */
     const perKm = (f) => (f && Number(f.unit) ? (Number(f.scale) / Number(f.unit) - 1) * 1e6 : 0);
-    return { perKm, FAR, GRID_FACTOR, ANGLE, TRUE_NORTH, OFFSET, SYSTEMS, toMap, fromMap, bearingOf, rotationOf, fit, convergence, convergenceOf, fromTrueNorth, trueNorthOf, lonLatOf, systemsAt, checks, crsOf, placementOf, rigidOf, mapPlaceOf, headOf, headSource, diagnose, northOf };
+    /**
+     * set_site's arguments for a place on the map, its latitude and longitude counted from it; null for a system that cannot be counted.
+     * @param {string} crs such as EPSG:3006 @param {{eastings: number, northings: number, rotation: number}} at @param {number|null} [height] of the project's zero
+     */
+    function siteArgs(crs, at, height = null) {
+      const ll = lonLatOf(crs, at.eastings, at.northings); if (!ll) return null;
+      return { latitude: Math.round(ll[1] * 1e8) / 1e8, longitude: Math.round(ll[0] * 1e8) / 1e8, elevation: typeof height === 'number' && Number.isFinite(height) ? height : null, crs, eastings: at.eastings, northings: at.northings, rotation: at.rotation, site_name: null, vertical_datum: null };
+    }
+    return { perKm, FAR, GRID_FACTOR, ANGLE, TRUE_NORTH, OFFSET, SYSTEMS, toMap, fromMap, bearingOf, rotationOf, fit, convergence, convergenceOf, fromTrueNorth, trueNorthOf, lonLatOf, siteArgs, systemsAt, checks, crsOf, placementOf, rigidOf, mapPlaceOf, headOf, headSource, diagnose, northOf };
   });
 })();

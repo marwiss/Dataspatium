@@ -39,7 +39,9 @@
     /**
      * A body given as a function receives `done(value)`, which closes the dialog with that value (choices made
      * inside the body, such as a list of languages). An action's `check` that answers false, or a promise of false, keeps the dialog open.
-     * @param {{title?: string, body?: Node|string|((done: (value?: any) => void) => Node), actions?: Array<{label: string, variant?: string, value?: any, primary?: boolean, close?: boolean, attrs?: Record<string, string>, check?: () => boolean|Promise<boolean>}>, size?: string, closable?: boolean, help?: string}} options
+     * A `careful` dialog, one whose yes hands something out or lets something be done for the person, starts on its no: an Enter or a
+     * space on its way when the dialog came up is never a yes.
+     * @param {{careful?: boolean, title?: string, body?: Node|string|((done: (value?: any) => void) => Node), actions?: Array<{label: string, variant?: string, value?: any, primary?: boolean, close?: boolean, attrs?: Record<string, string>, check?: () => boolean|Promise<boolean>}>, size?: string, closable?: boolean, help?: string}} options
      * @returns {Promise<any>} resolves with the chosen action's value (undefined when dismissed)
      */
     function open(options) {
@@ -90,19 +92,20 @@
         // Without a field the main button, but never one that takes something away: then the next one, or Stäng.
         const safe = (i) => actions[i].variant !== 'danger';
         const primary = actionEls.find((_, i) => safe(i) && (actions[i].primary || actions[i].variant === 'primary'));
-        const button = primary || actionEls.find((_, i) => safe(i)) || /** @type {any} */ (dlg.querySelector('.dm-dialog-close'));
+        const no = options.careful ? actionEls.find((_, i) => !actions[i].value && !actions[i].primary) || /** @type {any} */ (dlg.querySelector('.dm-dialog-close')) : null;
+        const button = no || primary || actionEls.find((_, i) => safe(i)) || /** @type {any} */ (dlg.querySelector('.dm-dialog-close'));
         if (button) button.focus();
       });
     }
 
     /**
      * @param {string} message
-     * @param {{title?: string, okLabel?: string, cancelLabel?: string, danger?: boolean}} [opts]
+     * @param {{title?: string, okLabel?: string, cancelLabel?: string, danger?: boolean, careful?: boolean}} [opts]
      * @returns {Promise<boolean>}
      */
     async function confirm(message, opts = {}) {
       const result = await open({
-        title: opts.title || t('dialog.confirm.title'),
+        title: opts.title || t('dialog.confirm.title'), careful: opts.careful,
         // Each line of the question is a paragraph of its own.
         body: h('div', { class: 'dm-stack-xs' }, String(message).split(/\n+/).map((line) => h('p', { text: line }))),
         actions: [

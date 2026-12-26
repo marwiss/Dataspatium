@@ -432,7 +432,7 @@
           // approval is in the start list (ui/approve), so that it needs no group of a higher tier, nor a network for one.
           const remote = D.require('api/remote');
           remote.setAsker({
-            confirm: () => overlays.dialog.confirm(t('remote.confirm'), { title: t('remote.switch') }),
+            confirm: () => overlays.dialog.confirm(t('remote.confirm'), { title: t('remote.switch'), careful: true }),
             approve: (cmd, args, options) => D.require('ui/approve').approve(cmd, args, options),
             picture: (what) => D.ensure(['flows'], () => D.require('ui/picture-ask').ask(what)),
             joined: (name) => this.toast(t('remote.joined', { name }), { kind: 'info', timeout: 15000 }),

@@ -1757,6 +1757,62 @@ await dm_run("compute_climate", dataset="Huset", by=None, value=None, limit=None
 dm_run("compute_climate", dataset = "Huset", by = NULL, value = NULL, limit = NULL)
 ```
 
+### list_climate_materials
+
+Listar en modells material med klimatresurs och det som saknar siffra.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `lacking` (ja eller nej, får utelämnas): true: bara de material som saknar siffra.
+- `text` (text, får utelämnas): ord att söka efter bland databasens resurser.
+- `limit` (heltal, får utelämnas): högst så många rader i varje lista (200).
+
+Svar: `dataset`, `source`, `materials`, `more`, `resources`, `resources_more`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_climate_materials --args '{"dataset": "Huset", "lacking": true, "text": "betong", "limit": null}'
+```
+
+```python
+await dm_run("list_climate_materials", dataset="Huset", lacking=True, text="betong", limit=None)
+```
+
+```r
+dm_run("list_climate_materials", dataset = "Huset", lacking = TRUE, text = "betong", limit = NULL)
+```
+
+### change_climate_data
+
+Väljer klimatresurser för en modells material.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `resources` (text): en resurs per material, som JSON: {"materialets nyckel eller namn": resursens id, null eller ""}.
+
+Svar: `dataset`, `changed`, `lacking`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run change_climate_data --args '{"dataset": "Huset", "resources": "{\"Betong\": \"6000000001\"}"}'
+```
+
+```python
+await dm_run("change_climate_data", dataset="Huset", resources="{\"Betong\": \"6000000001\"}")
+```
+
+```r
+dm_run("change_climate_data", dataset = "Huset", resources = "{\"Betong\": \"6000000001\"}")
+```
+
 ### check_model_changes
 
 Prövar steg i en modell utan att ändra den.
@@ -1811,6 +1867,66 @@ await dm_run("change_model", dataset="Huset", steps=[{"tool": "set_status", "ids
 
 ```r
 dm_run("change_model", dataset = "Huset", steps = list(list(tool = "set_status", ids = list("2O2Fr$t4X7Zf8NOew3FLOH"), status = "EXISTING")), note = "Befintlig vägg")
+```
+
+### generate_site_steps
+
+Föreslår stegen till en platsmodell ur ett område på kartan.
+
+Läser; kan behöva fråga dig, och körs därför inte i ett flöde vid start; från nivån BIM och GIS.
+
+Argument:
+
+- `area` (text): området i WGS 84 som JSON: [väster, söder, öster, norr] eller dess punkter [[longitud, latitud], …].
+- `dataset` (text, får utelämnas): den modell med läge på kartan som stegen gäller; null för en ny.
+- `cell` (tal, får utelämnas): terrängens cell i meter; null för den finaste som området tillåter.
+- `terrain` (ja eller nej, får utelämnas): false utelämnar terrängen; null: med terräng.
+- `layers` (text, får utelämnas): det som står och ligger där, som JSON: [{"kind": buildings (byggnader), boundaries (fastighetsgränser), plan (detaljplan), roads (vägar), water (vatten), landcover (marktäcke) eller trees (träd), "dataset": id eller namn, "heights": ett punktmoln för byggnadernas höjder, "most": högst så många träd}].
+- `building_height` (tal, får utelämnas): en byggnads höjd i meter när källan saknar den (6).
+- `road_width` (tal, får utelämnas): en vägs bredd i meter när källan saknar den (6).
+
+Svar: `dataset`, `area_m2`, `cell_m`, `municipality`, `crs`, `elevation`, `layers`, `step_count`, `steps`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run generate_site_steps --args '{"area": "[15.21, 59.27, 15.214, 59.272]", "dataset": null, "cell": null, "terrain": null, "layers": "[{\"kind\": \"buildings\", \"dataset\": \"Byggnader\"}]", "building_height": null, "road_width": null}'
+```
+
+```python
+await dm_run("generate_site_steps", area="[15.21, 59.27, 15.214, 59.272]", dataset=None, cell=None, terrain=None, layers="[{\"kind\": \"buildings\", \"dataset\": \"Byggnader\"}]", building_height=None, road_width=None)
+```
+
+```r
+dm_run("generate_site_steps", area = "[15.21, 59.27, 15.214, 59.272]", dataset = NULL, cell = NULL, terrain = NULL, layers = "[{\"kind\": \"buildings\", \"dataset\": \"Byggnader\"}]", building_height = NULL, road_width = NULL)
+```
+
+### compute_georeference
+
+Räknar ut modellens läge på kartan ur punkter som är kända i båda.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `points` (text): punkterna som JSON: [{"x", "y" i modellen i meter, "east", "north" på kartan}, …].
+- `crs` (text): kartans koordinatsystem, till exempel EPSG:3006.
+- `height` (tal, får utelämnas): höjden över havet för modellens nolla; null när den inte är känd.
+
+Svar: `crs`, `eastings`, `northings`, `rotation`, `latitude`, `longitude`, `scale`, `residuals_m`, `rms_m`, `checked`, `steps`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run compute_georeference --args '{"points": "[{\"x\": 0, \"y\": 0, \"east\": 500000, \"north\": 6580000}, {\"x\": 10, \"y\": 0, \"east\": 500010, \"north\": 6580000}]", "crs": "EPSG:3006", "height": 12}'
+```
+
+```python
+await dm_run("compute_georeference", points="[{\"x\": 0, \"y\": 0, \"east\": 500000, \"north\": 6580000}, {\"x\": 10, \"y\": 0, \"east\": 500010, \"north\": 6580000}]", crs="EPSG:3006", height=12)
+```
+
+```r
+dm_run("compute_georeference", points = "[{\"x\": 0, \"y\": 0, \"east\": 500000, \"north\": 6580000}, {\"x\": 10, \"y\": 0, \"east\": 500010, \"north\": 6580000}]", crs = "EPSG:3006", height = 12)
 ```
 
 ### list_sheets
@@ -2493,6 +2609,93 @@ await dm_run("change_plan", dataset="Översiktsplanen", steps=[{"tool": "edit_ar
 dm_run("change_plan", dataset = "Översiktsplanen", steps = list(list(tool = "edit_area", objektid = "a12", name = "Norra ängen")), note = "Nytt namn efter samrådet")
 ```
 
+### generate_plan_steps
+
+Föreslår planbestämmelser ur en volymstudie.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen med volymen: datamängdens id eller exakta namn.
+- `plan` (text, får utelämnas): detaljplanen som bestämmelserna gäller; null för en ny.
+
+Svar: `dataset`, `plan`, `crs`, `ground`, `provisions`, `step_count`, `steps`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run generate_plan_steps --args '{"dataset": "Volymstudie", "plan": null}'
+```
+
+```python
+await dm_run("generate_plan_steps", dataset="Volymstudie", plan=None)
+```
+
+```r
+dm_run("generate_plan_steps", dataset = "Volymstudie", plan = NULL)
+```
+
+### check_plan_merge
+
+Prövar att slå ihop två ändrade kopior av samma plan.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): planen som ändras: datamängdens id eller exakta namn.
+- `copy` (text): den andra kopian, som inte ändras: datamängdens id eller exakta namn.
+- `base` (text, får utelämnas): versionen som båda kopiorna utgår från: ett id ur bases; null för den närmaste.
+- `choices` (text, får utelämnas): en sida för konflikterna, som ett JSON-objekt {"konfliktens nyckel": "ours" eller "theirs"}.
+- `others` (text, får utelämnas): sidan för de konflikter som inte står i choices; null lämnar dem öppna: `ours`, `theirs`.
+
+Svar: `bases`, `base`, `taken`, `taken_more`, `conflicts`, `conflicts_more`, `open`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run check_plan_merge --args '{"dataset": "Detaljplan för Kvarnen", "copy": "Kvarnen, kollegans kopia", "base": null, "choices": null, "others": null}'
+```
+
+```python
+await dm_run("check_plan_merge", dataset="Detaljplan för Kvarnen", copy="Kvarnen, kollegans kopia", base=None, choices=None, others=None)
+```
+
+```r
+dm_run("check_plan_merge", dataset = "Detaljplan för Kvarnen", copy = "Kvarnen, kollegans kopia", base = NULL, choices = NULL, others = NULL)
+```
+
+### merge_plans
+
+Slår ihop två ändrade kopior av samma plan.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): planen som ändras: datamängdens id eller exakta namn.
+- `copy` (text): den andra kopian, som inte ändras: datamängdens id eller exakta namn.
+- `base` (text, får utelämnas): versionen som båda kopiorna utgår från: ett id ur bases; null för den närmaste.
+- `choices` (text, får utelämnas): en sida för konflikterna, som ett JSON-objekt {"konfliktens nyckel": "ours" eller "theirs"}.
+- `others` (text, får utelämnas): sidan för de konflikter som inte står i choices; null lämnar dem öppna: `ours`, `theirs`.
+
+Svar: `done`, `rows`, `base`, `taken`, `taken_more`, `conflicts`, `conflicts_more`, `open`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run merge_plans --args '{"dataset": "Detaljplan för Kvarnen", "copy": "Kvarnen, kollegans kopia", "base": null, "choices": "{\"area:h:provision\": \"theirs\"}", "others": null}'
+```
+
+```python
+await dm_run("merge_plans", dataset="Detaljplan för Kvarnen", copy="Kvarnen, kollegans kopia", base=None, choices="{\"area:h:provision\": \"theirs\"}", others=None)
+```
+
+```r
+dm_run("merge_plans", dataset = "Detaljplan för Kvarnen", copy = "Kvarnen, kollegans kopia", base = NULL, choices = "{\"area:h:provision\": \"theirs\"}", others = NULL)
+```
+
 ### query_layer
 
 Läser ett kartlager med ett av läsverktygen.
@@ -2822,6 +3025,32 @@ await dm_run("create_layer_from_drawing", dataset="Grundkarta", crs="EPSG:3006",
 
 ```r
 dm_run("create_layer_from_drawing", dataset = "Grundkarta", crs = "EPSG:3006", unit = NULL, without_layers = list("Text"), name = NULL)
+```
+
+### find_place
+
+Söker en ort eller adress på kartan.
+
+Läser; kan behöva fråga dig, och körs därför inte i ett flöde vid start; från nivån BIM och GIS.
+
+Argument:
+
+- `text` (text): orten, eller en adress där tjänsten har adresser.
+
+Svar: `places`, `addresses`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run find_place --args '{"text": "Örebro"}'
+```
+
+```python
+await dm_run("find_place", text="Örebro")
+```
+
+```r
+dm_run("find_place", text = "Örebro")
 ```
 
 ## Diagram, kartor och dashboards

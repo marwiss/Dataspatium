@@ -160,7 +160,7 @@
         try {
           const opencde = await D.ensure(['cde'], () => D.require('api/families/opencde'));
           const connector = await signIn.ensure(cde.connectorId, { host: cde.host, opencde });
-          const ok = await ui.dialog.confirm(t('clash.send.confirm', { n: fmt(r.findings.length), project: cde.projectName || cde.projectId, host: cde.host }), { okLabel: t('clash.send') });
+          const ok = await ui.dialog.confirm(t('clash.send.confirm', { n: fmt(r.findings.length), project: cde.projectName || cde.projectId, host: cde.host }), { okLabel: t('clash.send'), careful: true });
           if (!ok) return;
           const ext = (await opencde.extensions(connector, cde.projectId).catch(() => null)) || {};
           const pick = (list, ...wanted) => { const l = Array.isArray(list) ? list : []; for (const w of wanted) { const x = l.find((v) => w.test(String(v))); if (x) return x; } return l[0] || null; };
