@@ -673,7 +673,7 @@
       "needs": [],
       "covers": ["analysis-geo:measure"],
       "summary": {"sv": "Räknar yta, längd, mittpunkt och utbredning per objekt på kartan (Mått).", "en": "Reckons area, length, centre and extent per object on the map (Measures)."},
-      "description": "The geometry itself is left out of the rows, as in every one of these.",
+      "description": "The geometry itself is left out of the rows, as in every one of these. area_km2 is exact to the square metre for what is smaller than a square kilometre: 0.0006 is 600 m².",
       "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
       "arguments_sv": {},
       "example": {}
@@ -1014,7 +1014,7 @@
       "needs": [],
       "covers": ["analysis-model:schedule"],
       "summary": {"sv": "Gör en förteckning, som dörrar, fönster eller rum (Förteckning).", "en": "Makes a schedule, such as doors, windows or rooms (Schedule)."},
-      "description": "The definition used is among the facts, to change and give back.",
+      "description": "The definition used is among the facts, to change and give back. With grandTotal in it the last row is the sum of the others; a dataset made of the answer (create_dataset, kind analysis) is without that row.",
       "parameters": {"type": "object", "properties": {"template": {"type": ["string", "null"], "enum": ["doors", "windows", "rooms", "walls", "materials", "finishes", "finishbuy", "members", "cutting", "bars", "pipes", "ducts", "installations", "installorder", "pipecut", "ductcut", "strata", "alongline", "roadequipment", "provisions"], "description": "one of the app's schedules (doors)"}, "definition": {"type": ["string", "null"], "description": "a definition of your own as JSON, in place of a template"}}, "required": ["template", "definition"], "additionalProperties": false},
       "arguments_sv": {"template": "en av appens förteckningar (doors)", "definition": "en egen definition som JSON, i stället för en mall"},
       "example": {"template": "rooms"}
@@ -1036,7 +1036,7 @@
       "needs": [],
       "covers": ["analysis-model:service"],
       "summary": {"sv": "Räknar när byggdelarna byts, av deras livslängder (Livslängd och byten).", "en": "Counts when the elements are replaced, by their service lives (Service life and replacements)."},
-      "description": "Service lives the person has written in the tool hold here too.",
+      "description": "How long an element lasts is what the model says, ServiceLifeDuration of Pset_ServiceLife, and it can be written there with set_properties (change_model) as {\"set_point\": \"P25Y\"} for 25 years; what the person has written in the tool holds before it. The app has no service lives of its own: ask the person, or take them from a table of theirs. An element without one is listed without a year.",
       "parameters": {"type": "object", "properties": {"start": {"type": ["integer", "null"], "minimum": 1000, "maximum": 3000, "description": "the first year; left out, this year or the one kept"}, "years": {"type": ["integer", "null"], "minimum": 1, "maximum": 500, "description": "how many years are counted (50)"}}, "required": ["start", "years"], "additionalProperties": false},
       "arguments_sv": {"start": "det första året; utelämnat i år eller det som sparats", "years": "hur många år som räknas (50)"},
       "example": {"start": 2026, "years": 50}

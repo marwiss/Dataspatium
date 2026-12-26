@@ -94,7 +94,7 @@
     async function tableOf(ds, name, args, ctx) {
       const e = find(name, 'analysis'); const got = await made(e, ds, args, ctx); const from = got.whole || got; const untried = got.untried || [];
       if (!from.columns.length || !from.rows.length) throw new Error([t('commands.err.new.empty', { name: e.address })].concat(untried.map((/** @type {any} */ u) => u.reason)).join(' '));
-      return { address: e.address, columns: from.columns.map((/** @type {any} */ c) => (typeof c === 'string' ? { name: c } : c)), rows: from.rows, summary: got.summary || '', untried };
+      return { address: e.address, columns: from.columns.map((/** @type {any} */ c) => (typeof c === 'string' ? { name: c } : c)), rows: from.rows, summary: got.summary || '', untried, facts: got.facts || [] };
     }
     /** What is wrong with a column's name, and the names there are. @param {any} name @param {string[]} names @param {string} [of] the dataset, when more than one is asked of */
     const noColumn = (name, names, of) => {

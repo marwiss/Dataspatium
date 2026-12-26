@@ -261,6 +261,9 @@
     assert.deepEqual(all.steps.map((x) => (x.tool === 'create_elements' ? `${x.args.operation} ${x.args.items.length}` : x.tool)), ['create_grid', 'create_wall 5', 'define_type', 'define_type', 'create_opening 3', 'create_element', 'create_slab', 'create_slab_opening', 'create_spaces'], 'kind by kind, many in a step');
     // Every opening names its own wall and type.
     for (const x of each(all).filter((q) => q.tool === 'create_opening')) { assert.equal(each(all).find((q) => q.ref === x.wall_id).tool, 'create_wall'); assert.equal(each(all).find((q) => q.ref === x.type).kind, x.fill); }
+    // A type of the file with nothing of it yet has no size to take: the step gives it, and leaves it to a type that has one.
+    const had = (width) => { const of = sizes.fills.map((x, i) => ({ ref: `0type${i}00000000000000000`.slice(0, 22), key: x.key, kind: x.kind, width: width && x.width })); const made = parts.steps(f, Object.assign({}, options, { types: Object.fromEntries(of.map((x) => [x.key, x.ref])), newTypes: of })); return made.steps.flatMap((s) => (s.args.operation === 'create_opening' ? s.args.items.map((x) => Object.assign({}, s.args.common, x)) : s.tool === 'create_opening' ? [s.args] : [])).filter((x) => x.type).map((x) => x.width > 0 && x.height > 0); };
+    assert.ok(had(false).length >= 2 && had(false).every((x) => x) && had(true).every((x) => !x), JSON.stringify([had(false), had(true)]));
     // A wall left out takes its door with it, and the room it closed.
     const some = run({ keep: (x) => x.id !== f.openings[0].wall.find });
     assert.equal(count(some, 'create_wall'), 4); assert.ok(count(some, 'create_opening') < 3); assert.ok(some.leftOut.open >= 1, 'a room that no longer closes is not asked for');
