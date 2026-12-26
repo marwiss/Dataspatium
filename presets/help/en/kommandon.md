@@ -4592,7 +4592,9 @@ For the kinds: `model`.
 - `plot` (number, may be left out): the plot's area (m²).
 - `side` (number, may be left out): garages, parking and other side areas (m²).
 - `zone` (text, may be left out): the kind of area: trade (Gewerbe- or Industriegebiet) or other: `other`, `trade`.
-- `fetch` (yes or no, may be left out): also fetch the parcels, with the consent for the net (false).
+- `law` (text, may be left out): 34 when no Bebauungsplan rules the distances and the place lies in a built-up part (BauGB § 34): `34`.
+- `day` (text, may be left out): the day of the case (YYYY-MM-DD); else the one kept with the model, or today.
+- `fetch` (yes or no, may be left out): also fetch the parcels, and with law 34 the buildings round it, with the consent for the net (false).
 
 ### check.floor_area
 

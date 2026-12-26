@@ -6817,7 +6817,7 @@ def _ifc_rule_measures(model):
     """What the rule library (data/rule-library, the card Regler med paragraf) measures in a model, in metres and as ratios:
     per ramp flight (IfcRampFlight) its slope as rise over run from Pset_RampFlightCommon.Slope in the file's angle unit and its
     ClearWidth, per door (IfcDoor) its OverallWidth and OverallHeight, or Qto_DoorBaseQuantities' Width and Height where the
-    attributes are empty; per building (IfcBuilding) the difference between its highest and lowest storey (`rise`, from Elevation,
+    attributes are empty, and whether it is a lift's (`lift`, 1 when it is part of one or its name says so); per building (IfcBuilding) the difference between its highest and lowest storey (`rise`, from Elevation,
     or from the placement where IFC4.3 leaves Elevation out), its storeys (`storeys`) and its lifts (`lifts`, IfcTransportElement of
     the predefined type ELEVATOR in its storeys or spaces), for the building class its storeys above and below ground (`above`,
     `below`: Pset_BuildingStoreyCommon.AboveGround, or the storey's level where the model does not say, `by_level` counting those),
@@ -6863,6 +6863,12 @@ def _ifc_rule_measures(model):
         ramps.append({"guid": flight.GlobalId, "label": label(flight), "slope": ratio,
                       "clear_width": round(width * length, 4) if width is not None else None})
     doors = []
+    # A lift's own doors: parts of the lift, or doors whose name says it.
+    of_lift = set()
+    for t in model.by_type("IfcTransportElement"):
+        for p in ifcopenshell.util.element.get_decomposition(t):
+            of_lift.add(p.id())
+    lift_words = re.compile(r"aufzug|fahrstuhl|(^|[^a-z])(hiss|lift|heis|elevator)|hissdörr|hissi(n)?ovi", re.I)
     for door in model.by_type("IfcDoor"):
         qto = ifcopenshell.util.element.get_pset(door, "Qto_DoorBaseQuantities") or {}
         width = number(getattr(door, "OverallWidth", None))
@@ -6873,7 +6879,8 @@ def _ifc_rule_measures(model):
             height = number(qto.get("Height"))
         doors.append({"guid": door.GlobalId, "label": label(door),
                       "width": round(width * length, 4) if width is not None else None,
-                      "height": round(height * length, 4) if height is not None else None})
+                      "height": round(height * length, 4) if height is not None else None,
+                      "lift": 1 if door.id() in of_lift or lift_words.search(" ".join(str(getattr(door, k, None) or "") for k in ("Name", "ObjectType", "Description"))) else 0})
     def building_of(e):
         seen = 0
         while e is not None and seen < 50:

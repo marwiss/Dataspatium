@@ -27,7 +27,7 @@
      * @returns {(subject: string, tells: string, section: string, limit: any, quote: string, id?: string) => any}
      */
     const of = (country, acts, state) => (subject, tells, section, limit, quote, id = tells) => {
-      const { act: other, ...rest } = limit; const a = rulesets.act(other || acts[subject]); const set = rulesets.list(country, subject).find((s) => s.values && s.values.rules && s.state === state);
+      const { act: other, ...rest } = limit; const a = rulesets.act(other || acts[subject]); const set = rulesets.list(country, subject).find((s) => s.values && s.values.rules && !s.values.as && s.state === state);
       if (!set) throw new Error(`No set with rules in the register: ${country} ${subject}`);
       return Object.assign({ id: `${country.toLowerCase()}${state ? '-' + state.toLowerCase() : ''}-${id}`, tells, set: set.id, subject, property: 0, foreign: true, regulation: { id: a.id, forfattning: a.short || a.name, ikraft: a.from, link: a.url }, paragraph: section, section, quote, written: '2026-12-23' }, rest);
     };
@@ -200,6 +200,8 @@
       he('access', 'door-width', '§ 40 Abs. 3', Object.assign({ min: 0.9, judge: 0.9 + FRAME, cond: 'de.door' }, SOFT), 'Eingangstüren von Wohnungen, die über Aufzüge erreichbar sein müssen, müssen eine lichte Durchgangsbreite von mindestens 0,90 m haben'),
       he('access', 'lifts', '§ 42 Abs. 5', Object.assign({ min: 1, when: { field: 'rise', over: 13 }, cond: 'de.lift' }, SOFT), 'von mehr als 13 m müssen Aufzüge in ausreichender Zahl haben'),
       he('access', 'lift-size', '§ 42 Abs. 6', Object.assign({ min: 1.1, also: [{ value: 'long_side', min: 2.1, soft: true }], cond: 'de.car' }, SOFT), 'müssen eine nutzbare Grundfläche von mindestens 1,10 m x 2,10 m haben'),
+      he('access', 'lift-door', '§ 42 Abs. 6', Object.assign({ min: 0.9, judge: 0.9 + FRAME, cond: 'de.liftdoor' }, SOFT), 'Türen müssen eine lichte Durchgangsbreite von mindestens 0,90 m haben'),
+      he('access', 'home-reach', '§ 54 Abs. 1', Object.assign({ max: 0, cond: 'de.homes' }, SOFT), 'müssen mindestens 20 Prozent der Wohnungen barrierefrei erreichbar und zugänglich sein, höchstens jedoch 20 Wohnungen'),
       he('safety', 'stair-handrails', '§ 37 Abs. 6', Object.assign({ min: 1, cond: 'de.handrail' }, SOFT), 'Treppen müssen einen festen und griffsicheren Handlauf haben'),
       he('safety', 'floor-edge', '§ 41 Abs. 1', Object.assign({ max: 0, when: { field: 'fall', over: 1 }, cond: 'de.edge' }, SOFT), 'unmittelbar an mehr als 1 m tiefer liegende Flächen angrenzen'),
       he('safety', 'window-sill', '§ 41 Abs. 3', Object.assign({ min: 0.8, when: { field: 'fall', over: 1 }, cond: 'de.sill' }, SOFT), 'Außer im Erdgeschoss müssen Fensterbrüstungen mindestens 0,80 m, bei einer Absturzhöhe über 12 m mindestens 0,90 m hoch sein'),

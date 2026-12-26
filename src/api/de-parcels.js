@@ -15,6 +15,8 @@
     /** Metres round the building: more than any Abstandsfläche of a building of 100 metres. */
     const REACH = 50;
     const TYPES = ['ave:Flurstueck', 'ave:Nutzung'];
+    /** The buildings' outlines, asked for only where the surroundings decide (BauGB § 34). */
+    const BUILDINGS = 'ave:GebaeudeBauwerk';
     const CRS = 'urn:ogc:def:crs:EPSG::25832';
     const MOST = 2000;
     /** @type {string} */ let override = '';
@@ -23,21 +25,24 @@
     /** Whether the app knows a state's cadastral service. @param {string} state */
     const has = (state) => Object.prototype.hasOwnProperty.call(SERVICES, state);
 
-    /** The requests' addresses for a building's outline (SWEREF 99 TM). @param {string} base @param {number[][]} outline */
-    function urlsOf(base, outline) {
+    /** The box round a building's outline (SWEREF 99 TM), in EPSG:25832. @param {number[][]} outline */
+    function boxOf(outline) {
       const zone = geo.TM_ZONES[25832]; const at = outline.map((p) => { const w = geo.swerefToWgs84(p[0], p[1]); return geo.tmFromWgs84(w[0], w[1], Object.assign({ falseN: 0 }, zone)); });
       const xs = at.map((p) => p[0]); const ys = at.map((p) => p[1]);
-      const box = [Math.floor((Math.min(...xs) - REACH) / 10) * 10, Math.floor((Math.min(...ys) - REACH) / 10) * 10, Math.ceil((Math.max(...xs) + REACH) / 10) * 10, Math.ceil((Math.max(...ys) + REACH) / 10) * 10];
-      return TYPES.map((type) => `${base}?service=WFS&version=2.0.0&request=GetFeature&typeNames=${encodeURIComponent(type)}&srsName=${encodeURIComponent(CRS)}&count=${MOST}&bbox=${box.join(',')},${encodeURIComponent(CRS)}`);
+      return [Math.floor((Math.min(...xs) - REACH) / 10) * 10, Math.floor((Math.min(...ys) - REACH) / 10) * 10, Math.ceil((Math.max(...xs) + REACH) / 10) * 10, Math.ceil((Math.max(...ys) + REACH) / 10) * 10];
+    }
+    /** The requests' addresses. @param {string} base @param {number[][]} outline @param {boolean} [buildings] */
+    function urlsOf(base, outline, buildings = false) {
+      const box = boxOf(outline); return TYPES.concat(buildings ? [BUILDINGS] : []).map((type) => `${base}?service=WFS&version=2.0.0&request=GetFeature&typeNames=${encodeURIComponent(type)}&srsName=${encodeURIComponent(CRS)}&count=${MOST}&bbox=${box.join(',')},${encodeURIComponent(CRS)}`);
     }
     /**
-     * The parcels and the land use round a building. @param {string} state @param {number[][]} outline in SWEREF 99 TM @param {{signal?: AbortSignal}} [options]
+     * The parcels and the land use round a building. @param {string} state @param {number[][]} outline in SWEREF 99 TM @param {{signal?: AbortSignal, buildings?: boolean}} [options]
      * @returns {Promise<any>} data/germany-boundary read's answer
      */
     async function fetchAround(state, outline, options = {}) {
       const service = SERVICES[/** @type {'HE'} */ (state)]; if (!service) throw new Error(D.t('germany.err.noservice'));
       const gml = await D.ensure(['import'], () => D.require('io/importers/gml')); const features = [];
-      for (const url of urlsOf(override || service.url, outline)) {
+      for (const url of urlsOf(override || service.url, outline, options.buildings === true)) {
         const res = await http.request({ url, method: 'GET', rateKey: service.id, signal: options.signal });
         if (!res.ok) throw http.httpError(res, service.name);
         if (!gml.sniff(res.text)) throw new Error(D.t('germany.err.answer'));
@@ -45,7 +50,7 @@
         if (got.features.length >= MOST) throw new Error(D.t('germany.err.many'));
         features.push(...got.features);
       }
-      return boundary.read(features);
+      return boundary.read(features, boxOf(outline));
     }
     return { SERVICES, REACH, has, urlsOf, fetchAround, setAddress };
   });

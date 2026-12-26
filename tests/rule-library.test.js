@@ -383,6 +383,9 @@
       '  {"tool": "create_element", "storey": "Plan 1", "ifc_class": "IfcRamp", "name": "R1", "at": [12, 0], "shape": None, "ramp": {"length": 5, "rise": 0.5, "width": 1.3, "thickness": None, "landing": 1.5}},',
       '  {"tool": "create_element", "storey": "Plan 1", "ifc_class": "IfcStair", "name": "S1", "at": [20, 2], "z": 0, "rotation": None, "shape": None, "stair": {"risers": None, "riser_height": None, "tread_length": None, "width": 1, "thickness": 0.2, "landing": None, "rise": None, "max_riser": 0.18, "end": [20, 6.5]}, "part_of": None, "host": None},',
       '  {"tool": "create_element", "storey": None, "ifc_class": "IfcRailing", "predefined_type": "HANDRAIL", "name": "S1 rails", "at": None, "z": None, "rotation": None, "shape": None, "stair": None, "railing": {"path": None, "height": 0.9, "rail": 0.04, "spacing": 1.2, "panel": None, "sides": "both", "inset": 0.05}, "part_of": "new-4", "host": None}])',
+      'w = [ifcopenshell.guid.new() for _ in range(2)]',
+      'm.create_entity("IfcDoor", w[0], None, "Aufzugstür EG", OverallWidth=0.9)',
+      'm.create_entity("IfcDoor", w[1], None, "Facelift door", OverallWidth=0.9)',
       'print("MEASURES", json.dumps(dataspatium._ifc_rule_measures(m)))',
     ].join('\n');
     const out = await bridge.run(code);
@@ -390,6 +393,7 @@
     const line = text.split('\n').find((l) => l.startsWith('MEASURES '));
     assert.ok(line, 'measured: ' + JSON.stringify(out.entries.map((e) => (e.text || '').slice(0, 600))));
     const measures = JSON.parse(line.slice(9));
+    assert.deepEqual(measures.doors.map((/** @type {any} */ d) => d.lift), [0, 1, 0], 'a lift door by its name');
     assert.equal(measures.ramps.length, 1);
     assert.ok(Math.abs(measures.ramps[0].slope - 0.1) < 1e-6 && Math.abs(measures.ramps[0].clear_width - 1.3) < 1e-6, JSON.stringify(measures.ramps));
     assert.ok(Math.abs(measures.doors[0].width - 0.85) < 1e-6 && Math.abs(measures.doors[0].height - 2.1) < 1e-6, JSON.stringify(measures.doors));

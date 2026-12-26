@@ -34,13 +34,19 @@
       assert.ok(choice.basis(choice.figures('fire'), 'fire', t).includes(code ? 'Bayern' : t('country.state.nochoice')), 'the result says whose act is missing');
     }
     await country.setState('HE'); assert.equal(country.lacking(), '');
-    const rules = lib.inEffect(); assert.ok(rules.length === 15 && rules.every((r) => !r.bare && r.id.startsWith('de-he-')), 'Hesse\'s own rules');
+    const rules = lib.inEffect(); assert.ok(rules.length === 17 && rules.every((r) => !r.bare && r.id.startsWith('de-he-')), 'Hesse\'s own rules');
     for (const r of rules) {
       const words = lib.titleOf(r) + lib.helpOf(r); assert.ok(!/rulelib\.|undefined|NaN/.test(words) && lib.reference(r).startsWith('HBO §') && r.quote.length > 10 && r.written === '2026-12-25', r.id + ': ' + words);
       assert.ok(r.judge === undefined || (r.min === undefined ? r.judge <= r.max : r.judge >= r.min), r.id);
     }
-    assert.deepEqual(statuses(lib.evaluate(read)), { 'de-he-room-height': 'warn', 'de-he-door-width': 'warn', 'de-he-lifts': 'warn', 'de-he-lift-size': 'warn', 'de-he-stair-handrails': 'ok', 'de-he-floor-edge': 'none', 'de-he-window-sill': 'ok', 'de-he-window-sill-12': 'warn', 'de-he-guard-height': 'ok', 'de-he-guard-height-12': 'warn',
+    assert.deepEqual(statuses(lib.evaluate(read)), { 'de-he-room-height': 'warn', 'de-he-door-width': 'warn', 'de-he-lifts': 'warn', 'de-he-lift-size': 'warn', 'de-he-lift-door': 'none', 'de-he-home-reach': 'none', 'de-he-stair-handrails': 'ok', 'de-he-floor-edge': 'none', 'de-he-window-sill': 'ok', 'de-he-window-sill-12': 'warn', 'de-he-guard-height': 'ok', 'de-he-guard-height-12': 'warn',
       'de-he-guard-openings': 'ok', 'de-he-guard-gap': 'warn', 'de-he-escape-window': 'warn', 'de-he-escape-sill': 'warn', 'de-he-escape-rise': 'warn' });
+    // Lift doors by their own measure, and the dwellings that a fifth of them lacks; two dwellings are asked for nothing (P-2771).
+    const more = lib.evaluate({ doors: [[0.8, 1], [0.95, 1], [1.05, 1], [0.6, 0], [null, 1]].map(([width, lift], i) => ({ guid: 'D' + i, label: 'D' + i, width, lift })), dwellings: [[12, 2], [5, 0], [2, 1], [6, null]].map(([homes, lacking], i) => ({ guid: 'H' + i, label: 'H' + i, homes, lacking })) });
+    const items = (/** @type {string} */ id) => more.find((r) => r.rule.id === id).items.map((x) => [x.guid, x.status]).sort(); assert.deepEqual([items('de-he-lift-door'), items('de-he-home-reach')], [[['D0', 'warn'], ['D1', 'warn'], ['D2', 'ok'], ['D4', 'unknown']], [['H0', 'warn'], ['H1', 'ok'], ['H3', 'unknown']]]);
+    // A case from before the amendment follows the older wording, whose figures here are the same; the register keeps them apart.
+    for (const s of ['permit', 'access', 'safety', 'fire', 'daylight']) assert.deepEqual(['2018-07-06', '2025-10-13', '2025-10-14'].map((day) => (choice.current(s, day).set || { key: '' }).key), ['', 'hbo2018', 'hbo2025'], s);
+    const older = lib.inEffect().map((r) => r.id); await choice.choose('access', 'de-he-access-hbo2018'); assert.deepEqual(lib.inEffect().map((r) => r.id), older); await choice.choose('access', null);
     assert.equal(lib.evaluate(read).find((r) => r.rule.id === 'de-he-lifts').items.length, 1, 'only the building above 13 m');
     // Another country's choice of state does nothing, and a state's set is not for another state.
     const id = choice.current('fire').set.id; await choice.choose('fire', id); await country.setState('BY'); assert.equal(choice.current('fire').set, null, 'Hesse\'s set is not used in Bavaria');

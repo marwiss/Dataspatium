@@ -88,6 +88,10 @@
     // Hesse's building act as it stands after the third amendment (in force 2025-10-14). The official gazette was searched issue by issue up to 2026-12-22 (nr. 127): no later change to the act was found.
     const HBO = { id: 'DE-HE-HBO2018', name: 'Hessische Bauordnung (HBO) vom 28. Mai 2018', short: 'HBO', from: '2025-10-14', url: 'https://wirtschaft.hessen.de/sites/wirtschaft.hessen.de/files/2025-11/hbo_broschuere_stand_oktober_2025-baupaket_i_2.pdf', amended: 'GVBl. 2025 Nr. 66', amendedFrom: '2025-10-14' };
     const hessen = (/** @type {string} */ subject, /** @type {string} */ part, /** @type {any} */ values, /** @type {string[]} */ standards = []) => Object.assign({ id: `de-he-${subject}-hbo2025`, key: 'hbo2025', country: 'DE', state: 'HE', subject, name: `HBO ${part}, Oktober 2025`, from: '2025-10-14', terms: 'act', read: '2026-12-25', coming: 'baupaket2', acts: [HBO], values }, standards.length ? { standards } : {});
+    // The act before that amendment, for a case from before its day (P-2771). The official amending act says what it changed, and the consolidated text of 2020 with the chamber of architects' list of later changes that nothing else the app counts by did.
+    const HBO_BEFORE = { id: 'DE-HE-HBO2018-2025-05', name: 'Hessische Bauordnung (HBO) vom 28. Mai 2018', short: 'HBO', from: '2018-07-07', url: 'https://www.akh.de/fileadmin/Beratung/Recht/Gesetze/HBO/HBO-2020.pdf', amended: 'GVBl. 2025 Nr. 29', amendedFrom: '2025-05-15' };
+    /** The set before the amendment; `as`: whose rules in data/rule-tables it goes by, as their figures are the same. */
+    const hessenBefore = (/** @type {string} */ subject, /** @type {string} */ part, /** @type {any} */ values, /** @type {string[]} */ standards = []) => Object.assign({ id: `de-he-${subject}-hbo2018`, key: 'hbo2018', country: 'DE', state: 'HE', subject, name: `HBO ${part}, vor Oktober 2025`, from: '2018-07-07', before: '2025-10-14', terms: 'act', read: '2026-12-26', acts: [HBO_BEFORE], values: Object.assign({}, values, values.rules ? { as: `de-he-${subject}-hbo2025` } : {}) }, standards.length ? { standards } : {});
     const ASR = (/** @type {string} */ no, /** @type {string} */ from, /** @type {string} */ amended, /** @type {string} */ amendedFrom) => ({ id: 'DE-ASR-' + no, name: 'ASR ' + no, short: 'ASR ' + no, from, url: `https://vorschriften.bgn-branchenwissen.de/daten/tr/asr_${no.toLowerCase().replace('.', '_')}/titel.htm`, amended, amendedFrom });
     const names = (/** @type {string} */ country, /** @type {string} */ subject, /** @type {string[]} */ list) => list.map((name) => ({ id: `${country}-${subject}-${name}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'), key: name, country, subject, name, terms: 'name' }));
 
@@ -382,12 +386,17 @@
         // § 19 (4): garages, parking and annexes may take the area half over, at most to 0.8. § 22 (2): the longest building in offene Bauweise, metres.
         values: { over: 1.5, cap: 0.8, length: 50 } },
       // § 2 (5): when a storey counts. § 6 (4) and (5): the Abstandsfläche by the wall's height, `trade` in Gewerbe- and Industriegebiete, a roof over `steep` degrees by a third and over `wall` as the wall. § 6 (10): what may stand at the boundary.
+      hessenBefore('permit', '§§ 2, 6', { storey: { over: 1.4, height: 2.3, share: 0.75 }, distance: { factor: 0.4, trade: 0.2, least: 3, piece: 16, steep: 45, wall: 70, closed: 1.5, dormer: { back: 0.5, third: 0.2, whole: 0.5 } }, small: { area: 100, height: 3 } }),
       hessen('permit', '§§ 2, 6', { storey: { over: 1.4, height: 2.3, share: 0.75 }, distance: { factor: 0.4, trade: 0.2, least: 2.5, piece: 16, steep: 45, wall: 70, closed: 1.5, dormer: { back: 0.5, third: 0.2, whole: 0.5 } }, small: { area: 100, height: 3 } }),
+      hessenBefore('access', '§§ 40, 42, 50', { rules: true }, ['DIN 18040-1:2010-10', 'DIN 18040-2:2011-09']),
       hessen('access', '§§ 40, 42, 50', { rules: true }, ['DIN 18040-1:2010-10', 'DIN 18040-2:2011-09']),
+      hessenBefore('safety', '§§ 37, 41', { rules: true }, ['DIN 18065:2020-08']),
       hessen('safety', '§§ 37, 41', { rules: true }, ['DIN 18065:2020-08']),
       // § 38 (2): the way to a notwendiger Treppenraum or out; the act does not say how it is measured (`along`), so a longer way along the walls than the straight one is for a person.
+      hessenBefore('fire', '§§ 36, 38, 40', { rules: true, escape: { DE35: 35 }, level: 1, way: { common: 1, straight: true } }),
       hessen('fire', '§§ 36, 38, 40', { rules: true, escape: { DE35: 35 }, level: 1, way: { common: 1, straight: true } }),
       // § 50 (2): the raw openings of the windows, not their glass.
+      hessenBefore('daylight', '§ 50', { glass: 0.125, opening: true }),
       hessen('daylight', '§ 50', { glass: 0.125, opening: true }),
       // The federation's energy act (GModG, called GEG until 2026-07-28), two editions by the day of the application (§ 111). The figures the app holds are the same in both; the calculation standards differ. They stand in data/part-cases.
       ...[['2026', '2026-07-29', '2027-01-01', 'DIN V 18599:2018-09'], ['2027', '2027-01-01', '', 'DIN/TS 18599:2025-10']].map(([year, from, before, standard]) => Object.assign({ id: 'de-energy-gmodg' + year, key: 'gmodg' + year, country: 'DE', subject: 'energy', name: `GModG §§ 19, 36, 39, ${year}`, from, terms: 'act', read: '2026-12-25',
