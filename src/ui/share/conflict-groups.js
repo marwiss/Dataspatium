@@ -50,6 +50,15 @@
       });
     }
     /**
+     * The choices as they stand in a message: a heading and a line for each; a table's are counted, since its cells may hold anything.
+     * @param {any[]} list @param {Record<string, string>} picks @param {string} theirs @param {(guid: string) => string} [labelOf] @returns {string} '' when nothing is chosen
+     */
+    function noteOf(list, picks, theirs, labelOf) {
+      const cells = list.filter((x) => x.table); const sideOf = (/** @type {any} */ x) => picks[String(x.key)] || picks['*'];
+      const lines = cells.length ? ['ours', 'theirs'].map((s) => ({ s, n: cells.filter((x) => sideOf(x) === s).length })).filter((x) => x.n).map((x) => t('cde.merge.said.table.' + x.s, { n: x.n, side: theirs })) : choiceWords(list, picks, theirs, labelOf);
+      return lines.length ? [t('cde.merge.said', { side: theirs }), ...lines].join('\n') : '';
+    }
+    /**
      * The conflicts by what they come from, else by the element they lie in: the one object the merge found for it, else the GlobalId the server gives; a record
      * that several objects share, or that no object was found for, is a group of its own kind. What one side took away comes first, the rest in the order they came.
      * @param {any[]} list @returns {{key: string, element: any|null, cause: any|null, list: any[]}[]}
@@ -152,7 +161,7 @@
       /** The message of the version to come, with the choices in it, written again at each choice until the person writes in it. @param {any} of */
       function noteField(of) {
         const field = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '3', label: t('cde.send.message'), help: t('cde.merge.message.help', { n: i18n.formatNumber(of.max) }), 'data-cde-merge-message': '' }));
-        const write = () => { if (!of.state.own) { const lines = choiceWords(list, picks, o.theirs, o.nameOf); of.state.text = (lines.length ? [of.before || '', t('cde.merge.said', { side: o.theirs }), ...lines] : [of.before || '']).filter(Boolean).join('\n').slice(0, of.max); } field.value = of.state.text || ''; };
+        const write = () => { if (!of.state.own) { of.state.text = [of.before || '', noteOf(list, picks, o.theirs, o.nameOf)].filter(Boolean).join('\n').slice(0, of.max); } field.value = of.state.text || ''; };
         field.addEventListener('input', () => { of.state.own = true; of.state.text = String(field.value || '').slice(0, of.max); });
         note = write; write(); return field;
       }
@@ -175,6 +184,6 @@
         said);
       return { rows, controls, asked: groups.length };
     }
-    return { groupsOf, headOf, askOf, choiceWords, choiceList };
+    return { groupsOf, headOf, askOf, choiceWords, noteOf, choiceList };
   });
 })();

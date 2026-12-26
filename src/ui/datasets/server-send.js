@@ -1422,7 +1422,9 @@
         const choice = await choiceFields(d, info.format, true);
         // Saving on the own server asks for the words alone; the pictures that stay behind are told all the same.
         if (info.brief) choice.els = choice.els.slice(2);
-        const message = input(t('cde.container.message'), '', { 'data-server-message': '' });
+        // What was chosen when the copy was merged stands there, to be read and changed before it goes (P-3060).
+        const copy = !info.copyOn && d.source && d.source.cde && d.source.cde.documentId === at.doc ? d.source.cde : {};
+        const message = input(t('cde.container.message'), String(copy.chose || ''), Object.assign({ 'data-server-message': '' }, copy.chose ? { type: 'textarea', rows: '4' } : {}));
         const dialog = {
           title: t('cde.container.version.title', { name: node.label }), help: 'server',
           body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'version' }, h('p', { class: 'dm-help', text: t(info.copyOn ? 'samefile.send.hint' : info.brief ? 'ownsave.version.hint' : 'cde.container.version.hint', { name: d.name, server: connector.name, n: String(info.copyOn || (d.source && d.source.cde && d.source.cde.versionIndex) || '?') }) }), choice.els, message),
@@ -1436,15 +1438,15 @@
           const ok = await ask(dialog, { message }, async () => {
             file = await reviewed(Object.assign(choice.value(), { versionOf: own, to: { kind: 'server', connectorId: connector.id, documentId: String(at.doc) } }));
             if (!file) return;
-            const words = String(message.value || '').trim();
+            const words = await cdeSend.wordsWith(d, file, String(message.value || '').trim());
             // Past the containers' API the server does not look at someone else's lock (P-525): the person is told first.
             if (!info.container && !(await D.require('ui/share/upload-lock').ask(ui, connector, at.project, at.doc, label))) return;
             // A server that does not look at the version a file builds on gets nothing over a later one (P-166).
             if (!info.container && base !== undefined && !(await D.require('ui/share/version-guard').clear(ui, connector, { documentId: at.doc, versionIndex: base, name: d.name }))) return;
             files = await logbook().before(opencde, connector, { project: at.project, documentId: String(at.doc) }, d, file);
             version = info.container
-              ? await opencde.containerVersion(connector, at.project, at.doc, file, { baseVersionIndex: base, message: words })
-              : await opencde.uploadDocument(connector, file, { documentId: at.doc, baseVersionIndex: base, message: words, popup: cdeSend.askedPopup(ui) });
+              ? await opencde.containerVersion(connector, at.project, at.doc, file, { baseVersionIndex: base, message: words, resolvesConflict: copy.resolves })
+              : await opencde.uploadDocument(connector, file, { documentId: at.doc, baseVersionIndex: base, message: words, resolvesConflict: copy.resolves, popup: cdeSend.askedPopup(ui) });
           });
           if (!ok || !file) return;
           if (!version) { toast(t('cde.send.cancelled'), 'info'); return; }
@@ -1467,6 +1469,7 @@
         } catch (err) {
           // The server found that others have changed the same things: the app's own merge shows them object by object, with a choice.
           if (copyOf && err && err.code === 'version_conflict' && D.require('data/work-copies').mergeable(d)) {
+            await D.require('data/work-copies').clashed(d.id, err.conflictCommit);
             const told = await D.require('ui/share/version-guard').joined(ctx, connector, d, true).then(() => true, (e) => { D.log('server-send', e); return false; });
             const state = told ? await D.require('data/work-copies').facts(await datasets.get(d.id)) : null;
             if (state && (state.state === 'conflict' || state.base !== Number(d.source.cde.versionIndex))) { reload(at.projectRow); return; }
