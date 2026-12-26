@@ -221,7 +221,7 @@ HELPERS = """(async () => { const D = Dataspatium; await D.ensure(['families', '
     // The own copy becomes the merge, as a step in its history, and the rooms both drew in are worked out anew: what Dela does with a merge.
     settle: async (id, base, theirs, choices, version) => { const m = D.require('data/ifc-merge'); const r = await m.mergeModel(id, u(base), u(theirs), { choices });
       if (!r.ok) return { ok: false, chosen: (r.chosen || []).length, left: (r.conflicts || []).length };
-      await m.adopt(id, r, { version }); await D.ensure(['share', 'dela'], () => null); const rooms = await D.ensure(['share'], () => D.require('data/merge-rooms')); const left = await rooms.gather(id, r); if (left) await rooms.recompute(id, left, null);
+      await m.adopt(id, r, { version }); await D.ensure(['share', 'dela'], () => null); const rooms = await D.ensure(['share'], () => D.require('data/merge-rooms')); const left = await rooms.gather(id, r, await rooms.due(id)); if (left) await rooms.recompute(id, left, null);
       return { ok: true, chosen: (r.chosen || []).length, left: 0, rooms: left ? { state: left.state, names: left.rooms.map((x) => x.name), detail: left.detail || '' } : null, bytes: await globalThis.five.model(id) }; },
     copy: async (bytes, name) => (await D.require('io/import').run(new File([u(bytes)], name + '.ifc'), { format: 'model' }, null, name)).id,
     defects: async (id) => { const design = await D.ensure(['draw', 'kontrollera'], () => D.require('analysis/design-checks')); const r = await design.run(id); const checks = {};
@@ -436,7 +436,7 @@ class Trial:
 
         def send(at):
             i, role = at
-            time.sleep(max(0, gate + 0.3 * i - time.time()))
+            time.sleep(max(0, gate + 0.15 * i - time.time()))
             began = time.time()
             got = self.windows[role].five("send", document, b64(files[role]), 1, messages[role])
             self.took(role, "send", began)
@@ -597,24 +597,30 @@ def main():
             first = None
             for i, order in enumerate(round_["orders"]):
                 title = f"r{n}-{order}"
-                own = document if i == 0 else windows["A"].five("make", b64(start))
-                last = trial.deliver(title, own, start, files, order, messages)
-                role = order[-1]  # another window each time
-                last, model = trial.rooms(role, title, last)
-                path = out / f"{title}.ifc"
-                path.write_bytes(last)
-                trial.defects(role, title, model, round_["defects"])
-                if first is None:
-                    first = path
-                    pictures(windows[role], model, out / f"round-{n}.png")
-                    continue
-                r = trial.outside("--alike", first, path, "--out", out / f"{title}-alike.json")
-                say(f"  {title} against {first.stem}: " + " ".join(r.stdout.split())[:1200])
-                if r.returncode:
-                    fault(f"{title} is not the same model as {first.stem} {r.stderr[-300:]}")
+                try:
+                    own = document if i == 0 else windows["A"].five("make", b64(start))
+                    last = trial.deliver(title, own, start, files, order, messages)
+                    role = order[-1]  # another window each time
+                    last, model = trial.rooms(role, title, last)
+                    path = out / f"{title}.ifc"
+                    path.write_bytes(last)
+                    trial.defects(role, title, model, round_["defects"])
+                    if first is None:
+                        first = path
+                        pictures(windows[role], model, out / f"round-{n}.png")
+                        continue
+                    r = trial.outside("--alike", first, path, "--out", out / f"{title}-alike.json")
+                    say(f"  {title} against {first.stem}: " + " ".join(r.stdout.split())[:1200])
+                    if r.returncode:
+                        fault(f"{title} is not the same model as {first.stem} {r.stderr[-300:]}")
+                except (RuntimeError, TimeoutError) as err:  # the other orders are tried all the same
+                    fault(f"{title} stopped: {str(err)[:900]}")
             say(f"  the orders of round {n}: {', '.join(trial.orders)}")
             if len(set(trial.orders)) < 3:
                 fault(f"round {n}: the versions came in {len(set(trial.orders))} orders, and three are wanted")
+            if first is None:
+                fault(f"round {n}: no order came to its end, and the next round has nothing to begin with")
+                break
             start = first.read_bytes()
         (out / "events.json").write_text(json.dumps({"about": "recorded commands, no AI", "events": events}, ensure_ascii=False, indent=1), encoding="utf-8")
         (out / "result.json").write_text(json.dumps({"versions": trial.rows, "seconds": times, "faults": bad}, ensure_ascii=False, indent=1), encoding="utf-8")
