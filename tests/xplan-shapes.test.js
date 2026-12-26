@@ -5,7 +5,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
-  const { make, E0, N0, G } = D.require('tests/fixtures/xplan-plan');
+  const { make, E0, N0, G, bent } = D.require('tests/fixtures/xplan-plan');
   const load = async () => { await D.ensure(['plan', 'import', 'xplan']); return { edit: D.require('data/xplan-edit'), shapes: D.require('data/xplan-shapes'), checks: D.require('data/xplan-check'), docs: D.require('data/xplan-doc'), names: D.require('data/xplan-names') }; };
   const poly = (/** @type {number[][]} */ a) => ({ type: 'Polygon', coordinates: [G(a.concat([a[0]]))] }); const line = (/** @type {number[][]} */ a) => ({ type: 'LineString', coordinates: G(a) });
   const size = (/** @type {any} */ k, /** @type {any} */ doc, /** @type {string} */ id) => { const g = k.shapes.geometryOf(doc, doc.byId.get(id)); return (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).reduce((/** @type {number} */ s, /** @type {any} */ p) => s + p.reduce((/** @type {number} */ a, /** @type {any} */ r, /** @type {number} */ i) => a + (i ? -1 : 1) * Math.abs(k.edit.areaOf(r)), 0), 0); };
@@ -27,14 +27,6 @@
     const src = make('6.0'); const no = (/** @type {any} */ c) => fails(() => k.edit.change(src, [c])); assert.equal(no({ do: 'split', id: 'wa', line: line([[300, 0], [300, 50]]) }), D.t('xplan.err.split')); assert.equal(no({ do: 'join', ids: ['wa', 'gr'] }), D.t('xplan.err.join.class')); assert.equal(no({ do: 'join', ids: ['wa'] }), D.t('xplan.err.join.two')); assert.equal(no({ do: 'cut', id: 'wa', geometry: poly([[120, 20], [140, 20], [140, 40]]) }), D.t('xplan.err.cut.none')); assert.equal(no({ do: 'cut', id: 'gr', geometry: poly([[90, -10], [210, -10], [210, 110], [90, 110]]) }), D.t('xplan.err.cut.all'));
     const apart = k.edit.change(src, [{ do: 'add', class: 'BP_GruenFlaeche', id: 'weit', geometry: poly([[20, 70], [40, 70], [40, 90]]) }]).text; assert.equal(fails(() => k.edit.change(apart, [{ do: 'join', ids: ['gr', 'weit'] }])), D.t('xplan.err.join.apart')); return n + ' plans';
   }, 60000);
-
-  /** The plan with the edge between its two areas an arc that bulges east, written in both, or (`lend`) once and borrowed by the green area. */
-  function bent(/** @type {string} */ version, lend = false) {
-    const p = (/** @type {number[][]} */ a) => G(a).map((x) => `${x[0].toFixed(3)} ${x[1].toFixed(3)}`).join(' '); const seg = (/** @type {number[][]} */ a) => `<gml:curveMember><gml:LineString><gml:posList>${p(a)}</gml:posList></gml:LineString></gml:curveMember>`; const arc = (/** @type {number[][]} */ a, /** @type {string} */ id = '') => `<gml:curveMember><gml:Curve${id}><gml:segments><gml:Arc><gml:posList>${p(a)}</gml:posList></gml:Arc></gml:segments></gml:Curve></gml:curveMember>`;
-    const ring = (/** @type {string} */ inner) => `<gml:Polygon srsName="EPSG:25832"><gml:exterior><gml:Ring>${inner}</gml:Ring></gml:exterior></gml:Polygon>`; const wa = ring(seg([[0, 100], [0, 0], [100, 0]]) + arc([[100, 0], [120, 50], [100, 100]], lend ? ' gml:id="bogen"' : '') + seg([[100, 100], [0, 100]]));
-    const gr = ring(seg([[100, 0], [200, 0], [200, 100], [100, 100]]) + (lend ? '<gml:curveMember><gml:OrientableCurve orientation="-"><gml:baseCurve xlink:href="#bogen"/></gml:OrientableCurve></gml:curveMember>' : arc([[100, 100], [120, 50], [100, 0]])));
-    const put = (/** @type {string} */ s, /** @type {string} */ id, /** @type {string} */ shape) => s.replace(new RegExp(`(gml:id="${id}">[\\s\\S]*?<xplan:position>)[\\s\\S]*?(</xplan:position>)`), (_all, a, b) => a + shape + b); let k = 0; const named = (/** @type {string} */ s) => s.replace(/<gml:(Polygon|LineString|Curve|OrientableCurve)(?=[ >])(?![^>]*gml:id)/g, (all) => `${all} gml:id="k${++k}"`); return put(put(make(version), 'wa', named(wa)), 'gr', named(gr));
-  }
 
   test('xplan-shapes: an arc keeps its form when its end moves, and as short edges it is the same in both neighbours, so that the areas can be divided (P-2824)', async (assert) => {
     const k = await load(); for (const version of ['5.4', '6.1']) {
