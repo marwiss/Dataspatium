@@ -59,7 +59,7 @@
     const { text } = D.require('tests/house-fixture').house(); const made = [];
     try {
       for (const [name, size] of /** @type {Array<[string, number]>} */ ([['Anläggningen', 300e6], ['Biblioteket', 150e6]])) { const m = await D.require('data/model').createIfcDataset({ name, fileName: name + '.ifc', bytes: new TextEncoder().encode(text) }); made.push(m.id); await (await datasets.ensureOpen(m.id)).engine.run('update _files set size = ?', [size]); }
-      const [own, lib] = made; const ops = D.require('data/ifc-ops'); const bridge = await D.ensure(['engines'], () => D.require('data/python-bridge').bridge); const state = bridge.state; const real = bridge.runIfcChangeset; const given = /** @type {any[]} */ ([]);
+      const [own, lib] = made; const ops = D.require('data/ifc-ops'); const bridge = await D.ensure(['engines'], () => D.require('data/python-bridge').bridge); for (let i = 0; i < 300 && bridge.state === 'busy'; i++) await new Promise((x) => setTimeout(x, 50)); const state = bridge.state; const real = bridge.runIfcChangeset; const given = /** @type {any[]} */ ([]);
       const words = t('model.err.large.beside', { size: formatBytes(300e6), beside: formatBytes(150e6), max: formatBytes(sizes.LIMITS.change) }); const steps = [{ tool: 'append_type', library: lib, type: 'x' }];
       try {
         bridge.runIfcChangeset = async (/** @type {any[]} */ _c, /** @type {any} */ m, /** @type {any} */ o) => { given.push([m.name, o.libraries.length]); return { bytes: m.ifc, info: {}, log: [] }; };
@@ -76,7 +76,7 @@
     const { text } = D.require('tests/house-fixture').house(); const meta = await D.require('data/model').createIfcDataset({ name: 'För stor för Python', fileName: 'stor.ifc', bytes: new TextEncoder().encode(text) });
     try {
       const handle = await datasets.ensureOpen(meta.id); await handle.engine.run('update _files set size = 700000000');
-      const bridge = await D.ensure(['engines'], () => D.require('data/python-bridge').bridge); const state = bridge.state;
+      const bridge = await D.ensure(['engines'], () => D.require('data/python-bridge').bridge); for (let i = 0; i < 300 && bridge.state === 'busy'; i++) await new Promise((x) => setTimeout(x, 50)); const state = bridge.state;
       const words = (/** @type {number} */ max) => t('model.err.large.python', { size: formatBytes(700e6), max: formatBytes(max) }); const ops = D.require('data/ifc-ops');
       assert.equal(await said(() => ops.previewChangeset(meta.id, [{ tool: 'set_attributes', items: [{ id: 1, name: 'Prov' }] }])), words(sizes.LIMITS.change));
       assert.equal(await said(() => ops.basicsOf(meta.id)), words(sizes.LIMITS.change)); assert.equal(await said(() => bridge.ifcTool(meta.id, 'ids', { ids: '/data/ids/prov.ids' })), words(sizes.LIMITS.change), 'a check too (P-2142)'); assert.equal(bridge.state, state, 'Python stands as it did');
