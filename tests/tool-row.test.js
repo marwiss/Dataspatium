@@ -135,7 +135,7 @@
   test('tool row: the tools of a view that is closed answer nothing while the next one is read (P-2028)', async (assert) => withRow(assert, ['table', 'map', 'plan'], async ({ page, step, open, waitFor, q, root }) => {
     const menus = () => Array.from(document.querySelectorAll('[role="menu"]')).filter((el) => el.getClientRects().length).length; const dialogs = () => document.querySelectorAll('dialog[open]').length;
     const versions = () => q('.dm-toolrow [data-table-tool="versions"] button'); const data = () => q('.dm-toolrow [data-view-menu="data"] button');
-    open('table'); await page('table'); const old = versions(); old.focus();
+    open('table'); await page('table'); await waitFor(() => { versions().focus(); return document.activeElement === versions(); }, 3000, 'the focus on the button'); const old = versions();
     await step('from the table', async () => {
       open('map'); assert.ok(q('.dm-toolrow').hasAttribute('data-held') && versions() === old, 'the old row stands, held'); assert.equal(document.activeElement, old, 'the focus where it was');
       old.click(); for (const key of ['Enter', ' ']) assert.ok(!old.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })), 'the key does nothing');
