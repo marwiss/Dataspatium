@@ -119,7 +119,7 @@
      */
     const HOW = [
       { id: 'logbook', words: ['logbook', 'loggbok', 'loggböck', 'logbok', 'logbog', 'dagbok', 'dagböck', 'diary', 'diaries', 'logbuch', 'logbüch', 'tagebuch', 'tagebüch'],
-        operations: ['model.create_work_schedule', 'model.create_task', 'model.set_task_time', 'model.set_entity_attributes', 'model.assign_phase', 'model.set_document', 'model.read_element', 'check.logcheck'],
+        operations: ['model.create_work_schedule', 'model.create_task', 'model.set_task_time', 'model.set_entity_attributes', 'model.assign_phase', 'model.set_document', 'check.logcheck'],
         steps: [{ tool: 'create_work_schedule', name: 'Logbook', identification: 'LOGBOOK', predefined_type: 'ACTUAL' }, { tool: 'create_task', schedule: 'new-1', name: 'Filter changed', predefined_type: 'MAINTENANCE' },
           { tool: 'set_task_time', task: 'new-2', actual_finish: '2026-12-01', completion: 1 }, { tool: 'set_entity_attributes', id: 'new-2', attributes: { Status: 'COMPLETED' } }, { tool: 'assign_phase', ids: ['GlobalId'], phase: 'new-2' }] },
       { id: 'reuse', words: ['reuse', 'reusing', 'reusab', 'salvag', 'återbruk', 'återanvänd', 'ombruk', 'genbrug', 'wiederverwend'],

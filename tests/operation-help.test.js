@@ -77,7 +77,7 @@
       const made = await change([{ tool: 'create_wall', name: 'Vägg', start: [0, 0], end: [6, 0], thickness: 0.2, height: 2.7, storey: 'Plan 1' }]); const wall = made.created.find((/** @type {any} */ x) => x.name === 'Vägg').guid;
       const text = async () => new TextDecoder().decode((await D.require('data/model').original(m.id)).bytes);
       for (const how of help.HOW) await change(JSON.parse(JSON.stringify((await run('list_operations', { group: 'model', text: how.words[0] })).example.steps).replace(/"GlobalId"/g, JSON.stringify(wall))));
-      const read = await D.require('data/log-events').load(m.id); const [event] = read.events; assert.ok(read.diary && read.events.length === 1 && event.done && event.day === '2026-12-01' && event.elements.length === 1, JSON.stringify([read.diary, read.events]).slice(0, 700));
+      const read = await D.require('data/log-events').load((await D.require('data/model').original(m.id)).bytes); const [event] = read.events; assert.ok(read.diary && read.events.length === 1 && event.done && event.day === '2026-12-01' && event.elements.length === 1, JSON.stringify([read.diary, read.events]).slice(0, 700));
       const { rows } = await D.require('analysis/reuse').gather(m.id, read); assert.deepEqual(rows.map((/** @type {any} */ r) => [r.name, r.stock, r.condition, r.day]), [['Vägg', 'Reuse', 'Good', '2026-12-01']]);
       // The days a schedule was given, and what is said when a task's new days go outside them (P-3049).
       const plan = (await change([{ tool: 'create_work_schedule', name: 'Tidplan', predefined_type: 'PLANNED', start: '2027-03-01', finish: '2027-06-30' }])).created.find((/** @type {any} */ x) => x.ifc_class === 'IfcWorkSchedule').guid;
