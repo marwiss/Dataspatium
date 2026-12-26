@@ -2082,7 +2082,7 @@ Arguments:
 
 - `dataset` (text): dataset id or exact name, from list_datasets.
 - `steps` (text): the steps as a JSON array of {"tool": operation name, its arguments beside it}; refs new-1, new-2 … name what earlier steps made.
-- `preview` (yes or no, may be left out): also try the steps on a copy of the model (needs the app's Python running).
+- `preview` (yes or no, may be left out): also try the steps on a copy of the model (needs the app's Python, which starts after the person's yes).
 
 Answer: `steps`, `wrong`, `preview`.
 
@@ -2112,7 +2112,7 @@ Arguments:
 - `steps` (text): the steps as a JSON array of {"tool": operation name, its arguments beside it}; refs new-1, new-2 … name what earlier steps made.
 - `note` (text, may be left out): why, in a sentence, kept with the step.
 
-Answer: `done`, `steps`, `errors`, `findings`, `created`, `changed`, `deleted`, `notes`, `losses`, `changeset_id`, `wrong`, `preview`.
+Answer: `done`, `steps`, `errors`, `findings`, `created`, `changed`, `deleted`, `warnings`, `notes`, `losses`, `changeset_id`, `wrong`, `preview`.
 
 Example:
 
@@ -4111,7 +4111,7 @@ Arguments:
 
 - `steps` (text, may be left out): the steps as a JSON array, as in run_plan.
 - `flow` (text, may be left out): or a saved flow: its id or name.
-- `preview` (yes or no, may be left out): also try the steps of change_model on a copy of the model (needs the app's Python running).
+- `preview` (yes or no, may be left out): also try the steps of change_model on a copy of the model (needs the app's Python, which starts after the person's yes).
 
 Answer: `ok`, `wrong`, `unsure`, `waits`, `commands`, `changes`, `steps`.
 
@@ -4181,6 +4181,32 @@ await dm_run("run_r", code="nrow(dm_read(\"Befolkning\"))")
 
 ```r
 dm_run("run_r", code = "nrow(dm_read(\"Befolkning\"))")
+```
+
+### start_python
+
+Starts the app's Python.
+
+Changes.
+
+Arguments:
+
+- `reason` (text, may be left out): why, in a sentence, shown to the person.
+
+Answer: `running`, `version`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run start_python --args '{"reason": null}'
+```
+
+```python
+await dm_run("start_python", reason=None)
+```
+
+```r
+dm_run("start_python", reason = NULL)
 ```
 
 ### run_python

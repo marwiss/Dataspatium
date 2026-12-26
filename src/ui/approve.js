@@ -58,7 +58,7 @@
           const text = whole.linesOf(s.args); const pre = text ? h('pre', { class: 'dm-help-code dm-wrap-anywhere' }) : null;
           // What the step is about, each with its name and then its ids (P-3051).
           const about = s.things && s.things.length ? h('p', { class: 'dm-help dm-small', 'data-approve-things': String(s.things.length) }) : null;
-          flow.add(200, () => { list.append(h('li', { class: 'dm-small dm-wrap-anywhere', 'data-approve-step': s.n }, h('strong', { text: `${s.n}. ${whole.seen(s.title)}` }), s.error ? h('p', { class: 'dm-error dm-small', text: whole.seen(s.error) }) : null, about, pre)); });
+          flow.add(200, () => { list.append(h('li', { class: 'dm-small dm-wrap-anywhere', 'data-approve-step': s.n }, h('strong', { text: `${s.n}. ${whole.seen(s.title)}` }), s.error ? h('p', { class: 'dm-error dm-small', text: whole.seen(s.error) }) : null, about, s.note ? h('p', { class: 'dm-warn dm-small dm-wrap-anywhere', 'data-approve-note': '', text: whole.seen(s.note) }) : null, pre)); });
           if (about) flow.text(about, s.things.map((/** @type {any} */ x) => `${whole.seen(x.text)} (${x.id})`).join('; '));
           if (pre) flow.text(pre, text);
         }
@@ -79,12 +79,14 @@
       const raw = h('pre', { class: 'dm-help-code dm-wrap-anywhere' }); let shown = ''; try { shown = whole.seen(JSON.stringify(args, null, 2) || ''); } catch (_e) { shown = whole.seen(args); }
       const more = h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), h('p', { class: 'dm-help dm-small', text: t('commands.do.command', { name: cmd.name }) }), raw);
       if (shown.length <= 4000) raw.append(shown); else more.addEventListener('toggle', () => { if (/** @type {any} */ (more).open && !raw.firstChild) raw.append(shown); });
-      body.append(flow.end, more, h('p', { class: 'dm-help dm-small', text: t('assistant.approve.hint') }), note);
+      body.append(flow.end, more, h('p', { class: 'dm-help dm-small', text: t(cmd.name === 'start_python' ? 'approve.python.hint' : 'assistant.approve.hint') }), note);
 
       // What it would change is marked in the view behind (data/ai-marks) once it has been tried, and the dialog moves aside for it.
       const marks = D.require('data/ai-marks'); const line = h('p', { class: 'dm-tb-ai-counts', role: 'status', 'data-approve-proposal': '' }); line.hidden = true; body.insertBefore(line, body.children[2] || null);
       // A few of a table's cells as they are and as they would be.
       const few = h('ul', { class: 'dm-small', 'data-approve-cells': '' }); few.hidden = true; line.after(few); const cell = (/** @type {any} */ v) => { const s = v === null || v === undefined ? t('approve.proposal.empty') : typeof v === 'number' ? i18n.formatNumber(v, { maximumFractionDigits: 9 }) : String(v); return s.length > 80 ? s.slice(0, 79) + '…' : s; };
+      // What the change does to the ways into the rooms (analysis/room-reach), as soon as it has been worked out.
+      const warned = h('ul', { class: 'dm-warn dm-small', role: 'status', 'data-approve-warnings': '' }); warned.hidden = true; few.after(warned);
       // The top bar's Stopp cannot be reached while the question stands, so it is here too.
       const aiLog = D.has('data/ai-log') ? D.require('data/ai-log') : null; const atWork = !!aiLog && aiLog.running().length > 0;
       let of = '';
@@ -93,6 +95,7 @@
         const dlg = body.closest('dialog'); if (dlg) dlg.toggleAttribute('data-beside', !!p);
         line.hidden = !p; if (p) line.replaceChildren(h('span', { text: t('approve.proposal') }), ...Object.entries({ added: '+', changed: '~', removed: '\u2212' }).filter(([k]) => p.n[k]).map(([k, sign]) => h('span', { 'data-change': k, text: sign + ' ' + t('ailog.n.' + k, { n: i18n.formatNumber(p.n[k]) }) })), p.columns.length ? t('ailog.n.columns', { names: i18n.listOf(p.columns.map(whole.seen), 3) }) : '', (p.gone || []).length ? t('approve.proposal.gone', { names: i18n.listOf(p.gone.map(whole.seen), 3) }) : '');
         replace(few, p && p.samples && p.samples.length ? p.samples.map((/** @type {any} */ s) => h('li', { class: 'dm-wrap-anywhere', text: whole.seen(t('approve.proposal.cell', { row: s.row, column: s.column, from: cell(s.from), to: cell(s.to) })) })) : null); few.hidden = !few.firstChild;
+        replace(warned, p && p.warnings ? p.warnings.map((/** @type {any} */ w) => h('li', { class: 'dm-wrap-anywhere', text: whole.seen(w.text) })) : null); warned.hidden = !warned.firstChild;
       };
       if (options.signal && options.signal.aborted) return false;
       const unmarks = marks.subscribe(aside); const gone = () => { const dlg = body.closest('dialog'); if (dlg) dlg.close(); };

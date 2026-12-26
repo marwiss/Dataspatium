@@ -19,8 +19,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/commands-proposals', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check', 'data/commands-tables', 'data/commands-ground', 'data/commands-models', 'data/approval-words', 'data/commands-ready', 'data/ai-policy'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, proposalCommands, pictures, pictureCommands, flowCheck, tableCommands, groundCommands, modelCommands, approvalWords, readyCommands, aiPolicy) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/commands-proposals', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check', 'data/commands-tables', 'data/commands-ground', 'data/commands-models', 'data/approval-words', 'data/commands-ready', 'data/ai-policy', 'data/python-ask', 'data/open-holes'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, proposalCommands, pictures, pictureCommands, flowCheck, tableCommands, groundCommands, modelCommands, approvalWords, readyCommands, aiPolicy, python, openHoles) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200; const MAX_PARTS = 500;
       const MAX_TEXT = 8000;
@@ -288,7 +288,7 @@
         let asking = false; let proposed = ''; const letProposal = () => { if (proposed) aiMarks.propose(proposed, null); proposed = ''; };
         const approve = options.approve ? async (/** @type {any} */ c, /** @type {any} */ shown) => {
           aiLog.change(entry, { asking: true }); let yes = false; asking = true;
-          proposalOf(c.name, shown).then((p) => { if (p && asking) { proposed = p.id; aiMarks.propose(p.id, p.marks); } }).catch((err) => D.log('commands', 'the proposal could not be shown', err));
+          proposalOf(c.name, shown).then((p) => { if (p && asking) { proposed = p.id; aiMarks.propose(p.id, p.marks); if (p.later) p.later.then((warnings) => { if (warnings.length && asking && proposed === p.id) aiMarks.propose(p.id, Object.assign({}, p.marks, { warnings })); }); } }).catch((err) => D.log('commands', 'the proposal could not be shown', err));
           try { yes = (await options.approve(c, shown)) === true; } finally { asking = false; if (!yes) letProposal(); aiLog.change(entry, { asking: false, approved: entry.approved === false ? false : yes }); }
           if (yes) await look();
           return yes;
@@ -694,7 +694,7 @@
           if (out.error) wrong++;
           steps.push(Object.assign({ step: i + 1, tool: s.tool }, out.error ? { error: out.error } : { description: out.description, ref: out.ref || null, refs: out.refs || null, note: out.note || null }));
         });
-        if (!wrong && cs.ops.length === steps.length) await gapsIn(datasetId, cs.ops, steps);
+        if (!wrong && cs.ops.length === steps.length) { await gapsIn(datasetId, cs.ops, steps); await holesIn(datasetId, cs.ops, steps); }
         return { cs, steps, wrong };
       }
       /** The walls that the steps leave below a roof when all are done, told once a roof, on the step that drew or edited it last or else on the wall's (P-3067). @param {string} datasetId @param {any[]} ops @param {any[]} steps */
@@ -709,6 +709,14 @@
           }
         } catch (err) { D.log('commands', err); }
       }
+      /** The holes in the walls that the steps leave when they delete a door or a window (P-3024). @param {string} datasetId @param {any[]} ops @param {any[]} steps */
+      async function holesIn(datasetId, ops, steps) {
+        try {
+          (await openHoles.left(datasetId, ops)).forEach((list, i) => { const said = openHoles.told(list); if (said) Object.assign(steps[i], said, { note: [steps[i].note, said.note].filter(Boolean).join('; ') }); });
+        } catch (err) { D.log('commands', err); }
+      }
+      /** What a change does to the ways into the rooms (P-3025); nothing when it cannot be told. @param {string} id @param {any} got the trial's @param {any[]} ops @returns {Promise<any[]>} */
+      const reachIn = (id, got, ops) => D.ensure(['draw'], () => D.require('analysis/room-reach').told(id, got.bytes, ops)).catch((err) => { D.log('commands', 'the ways into the rooms', err); return []; });
       /**
        * The answers' next steps once the change is made: its refs are gone, so what it made is named by its GlobalId.
        * @param {any[]} steps @param {any} report
@@ -717,6 +725,8 @@
         const guids = new Map(((report && report.created) || []).filter((/** @type {any} */ x) => x.ref && x.guid).map((/** @type {any} */ x) => [String(x.ref), x.guid])); const now = (/** @type {any} */ id) => guids.get(String(id)) || id;
         return steps.map((s) => (s.next ? Object.assign({}, s, { next: { tool: s.next.tool, args: Object.assign({}, s.next.args, { ids: s.next.args.ids.map(now), to: now(s.next.args.to) }) } }) : s));
       }
+      /** A command in words with its dataset, for the question whether Python may start. @param {string} name @param {any} a @param {any} d */
+      const titleOf = (name, a, d) => D.require('data/step-words').title(name, a) + ' · ' + d.name;
       /** What a change set's report says, cut for an answer. */
       function reportOf(report) {
         const r = report || {};
@@ -733,27 +743,28 @@
       }
       define({
         name: 'query_model',
-        async run(a) {
+        async run(a, ctx = {}) {
           const d = await modelDataset(a.dataset);
           if (!LOCAL_QUERIES.includes(a.tool)) throw new Error(t('commands.err.model.tool', { name: String(a.tool) }));
           let args;
           try { args = JSON.parse(a.arguments || '{}'); } catch (_e) { throw new Error(t('commands.err.json')); }
-          const out = await (await modelToolsOf()).call(d.id, a.tool, args && typeof args === 'object' ? args : {});
+          const ask = async () => (await modelToolsOf()).call(d.id, a.tool, args && typeof args === 'object' ? args : {});
+          let out = await ask();
+          if (out && out.needs === 'python') { await python.need(ctx, titleOf('query_model', a, d)); out = await ask(); }
           if (out && out.error) throw new Error(String(out.error));
           return out;
         },
       });
       /**
        * The core's reads (the catalogue's `reads`, B-404) by their own names and arguments, with a dataset for the model; the answer is
-       * the core's. Python starts only on the person's action, and a read from outside is none: without it the read says so.
+       * the core's. When Python does not run the person is asked whether it may start (data/python-ask, P-3023).
        * @param {string} name @param {string[]} given the arguments that are datasets @param {any} [preset] what the app gives when null
        */
       const defineRead = (name, given, preset) => define({
         name,
-        async run(a) {
-          const ids = []; for (const k of given) ids.push((await modelDataset(a[k])).id);
-          const python = D.groups.loaded('engines') ? D.require('data/python-bridge').bridge : null;
-          if (!python || !(python.state === 'ready' || python.state === 'busy')) throw new Error(t('commands.err.python.read'));
+        async run(a, ctx = {}) {
+          const of = []; for (const k of given) of.push(await modelDataset(a[k])); const ids = of.map((d) => d.id);
+          await python.need(ctx, titleOf(name, a, of[0]));
           const rest = Object.assign({}, preset, a); for (const k of given) delete rest[k];
           try { return await D.require('data/ifc-ops').coreRead(name, ids, rest); } catch (err) {
             throw new Error(await D.ensure(['ai'], () => D.require('ai/core-words').refusalOf(err)));
@@ -764,15 +775,17 @@
       defineRead('compare_versions', ['a', 'b'], { entries: MAX_ROWS });
       define({
         name: 'check_model_changes',
-        async run(a) {
+        async run(a, ctx = {}) {
           const d = await modelDataset(a.dataset);
           const { cs, steps, wrong } = await changeSetOf(d.id, a.steps);
           const out = { steps, wrong };
           if (a.preview && !wrong) {
-            // Python starts only on the person's action, and a read from outside is none: the preview waits for it.
-            const python = D.groups.loaded('engines') ? D.require('data/python-bridge').bridge : null;
-            if (!python || !(python.state === 'ready' || python.state === 'busy')) out.preview = { error: t('commands.err.python') };
-            else out.preview = reportOf((await D.require('data/ifc-ops').previewChangeset(d.id, JSON.stringify((await writeToolsOf()).toModel(cs)), { changesetId: cs.id })).report);
+            // The steps are checked whether Python may start or not; only the copy waits for it.
+            if (!(await python.ready(ctx, titleOf('check_model_changes', a, d)))) out.preview = { error: t('commands.err.python.read') };
+            else {
+              const got = await D.require('data/ifc-ops').previewChangeset(d.id, JSON.stringify((await writeToolsOf()).toModel(cs)), { changesetId: cs.id });
+              out.preview = Object.assign(reportOf(got.report), { warnings: await reachIn(d.id, got, cs.ops) });
+            }
           }
           return out;
         },
@@ -781,7 +794,8 @@
       async function tryModel(id, text) {
         const { cs, steps, wrong } = await changeSetOf(id, text); if (wrong) return { cs, steps, wrong };
         const changes = JSON.stringify((await writeToolsOf()).toModel(cs));
-        return { cs, steps, wrong, changes, got: await D.require('data/ifc-ops').previewChangeset(id, changes, { changesetId: cs.id }) };
+        const got = await D.require('data/ifc-ops').previewChangeset(id, changes, { changesetId: cs.id });
+        return { cs, steps, wrong, changes, got, reach: reachIn(id, got, cs.ops) };
       }
       const tryKey = (/** @type {string} */ id, /** @type {string} */ text) => id + ':' + datasets.contentMarker(id) + ':' + text;
       /** The last trial made while the person decided. @type {{key: string, done: Promise<any>}|null} */
@@ -789,7 +803,7 @@
       /**
        * What a command would change, for the views to mark while the person decides (data/ai-marks): the model tried on a copy, when
        * Python runs already (a question from outside never starts it), or the places on the map. Null when it cannot be told beforehand.
-       * @param {string} name @param {any} a @returns {Promise<{id: string, marks: any}|null>}
+       * @param {string} name @param {any} a @returns {Promise<{id: string, marks: any, later?: Promise<any[]>}|null>} later: what it does to the ways into the rooms, which takes longer
        */
       async function proposalOf(name, a) {
         if (name === 'apply_operation') {
@@ -799,29 +813,29 @@
         }
         const group = /^change_(model|plan|layer)$/.exec(name); if (!group) return null;
         if (group[1] !== 'model') { const got = await places.placed(/** @type {any} */ (group[1]), a.dataset, a.steps); return got && { id: got.id, marks: { by: 'rows', shapes: got.shapes } }; }
-        const python = D.groups.loaded('engines') ? D.require('data/python-bridge').bridge : null;
-        if (!python || !(python.state === 'ready' || python.state === 'busy')) return null;
+        if (!python.running()) return null;
         const d = await modelDataset(a.dataset); const mine = trying = { key: tryKey(d.id, a.steps), done: tryModel(d.id, a.steps) };
         mine.done.catch(() => { if (trying === mine) trying = null; });
-        const { got } = await mine.done; if (!got) return null;
+        const { got, reach } = await mine.done; if (!got) return null;
         const kinds = /** @type {Record<string, string>} */ ({}); const list = (/** @type {any} */ x) => (Array.isArray(x) ? x : []); const r = got.report;
         for (const e of list(r.changed)) if (Number(e.id)) kinds[Number(e.id)] = 'changed';
         for (const e of list(r.created)) if (Number(e.id)) kinds[Number(e.id)] = 'added';
-        return { id: d.id, marks: { by: 'elements', kinds, bytes: got.bytes, removed: list(r.deleted).map((/** @type {any} */ e) => ({ id: Number(e.id) || 0, guid: e.guid || '', typ: e.ifc_class || '', namn: e.name || '', vaning: e.storey || '' })) } };
+        return { id: d.id, later: reach, marks: { by: 'elements', kinds, bytes: got.bytes, removed: list(r.deleted).map((/** @type {any} */ e) => ({ id: Number(e.id) || 0, guid: e.guid || '', typ: e.ifc_class || '', namn: e.name || '', vaning: e.storey || '' })) } };
       }
       define({
         name: 'change_model',
         async run(a, ctx = {}) {
           const d = await modelDataset(a.dataset);
           // Tried already while the person decided, the same steps on the same file are not tried again.
-          const { cs, steps, wrong, changes, got } = trying && trying.key === tryKey(d.id, a.steps) ? await trying.done : await tryModel(d.id, a.steps);
+          const { cs, steps, wrong, changes, got, reach } = trying && trying.key === tryKey(d.id, a.steps) ? await trying.done : await tryModel(d.id, a.steps);
           trying = null;
           if (wrong) return { done: false, steps, wrong };
           const tried = reportOf(got.report);
           if (tried.errors) return { done: false, steps, preview: tried };
           const provenance = { source: 'bridge', note: a.note ? String(a.note).slice(0, 500) : '', at: new Date().toISOString() };
+          const warnings = (await reach) || []; // read of the model as it was, before it is changed
           const result = await recipes.apply(d.id, 'ifc_changeset', { changes, provenance: JSON.stringify(provenance), changeset_id: cs.id }, Object.assign({ ai: !!(ctx && ctx.ai) }, askOf(ctx)));
-          return Object.assign({ done: true, changeset_id: cs.id, steps: nextMade(steps, result && result.report) }, reportOf(result && result.report));
+          return Object.assign({ done: true, changeset_id: cs.id, steps: nextMade(steps, result && result.report) }, reportOf(result && result.report), warnings.length ? { warnings } : {});
         },
       });
 
@@ -846,7 +860,7 @@
         if (kind) {
           const list = JSON.parse(a.steps); const d = kind[1] === 'model' ? await modelDataset(a.dataset) : null;
           const said = d ? await named(d.id, await changeSetOf(d.id, a.steps)) : await places.said(kind[1], a.dataset, a.steps);
-          return { steps: list.map((s, i) => { const { tool, ...rest } = s; const x = said[i] || {}; return { n: String(i + 1), title: x.description || String(tool), error: x.error, things: x.things, args: rest }; }) };
+          return { steps: list.map((s, i) => { const { tool, ...rest } = s; const x = said[i] || {}; return { n: String(i + 1), title: x.description || String(tool), error: x.error, ...(x.holes ? { note: openHoles.words(x.holes) } : {}), things: x.things, args: rest }; }) };
         }
         if (/^(run_plan|run_flow|create_flow)$/.test(asked.name)) {
           // The places are the log's (2, 2.1); a step of a flow that is made asks again when it runs.
@@ -1193,6 +1207,11 @@
       define({
         name: 'run_r',
         async run(a, ctx = {}) { return codeAnswer(await D.ensure(['engines'], () => D.require('data/r-bridge').bridge.run(String(a.code), Object.assign({ commands: true, ai: !!ctx.ai }, askOf(ctx))))); },
+      });
+      define({
+        name: 'start_python',
+        // Its yes is the person's already, so what remains is the start.
+        async run(_a, ctx = {}) { await python.ready(Object.assign({}, ctx, { trusted: true }), ''); return { running: true, version: String(D.require('data/python-bridge').bridge.version || '') }; },
       });
       define({
         name: 'run_python',

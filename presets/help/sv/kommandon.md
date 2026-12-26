@@ -2082,7 +2082,7 @@ Argument:
 
 - `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
 - `steps` (text): stegen som en JSON-lista av {"tool": operationens namn, argumenten bredvid}; new-1, new-2 … betecknar det som tidigare steg gjort.
-- `preview` (ja eller nej, får utelämnas): pröva också stegen på en kopia av modellen (kräver att appens Python är igång).
+- `preview` (ja eller nej, får utelämnas): pröva också stegen på en kopia av modellen (kräver appens Python, som startar efter personens ja).
 
 Svar: `steps`, `wrong`, `preview`.
 
@@ -2112,7 +2112,7 @@ Argument:
 - `steps` (text): stegen som en JSON-lista av {"tool": operationens namn, argumenten bredvid}; new-1, new-2 … betecknar det som tidigare steg gjort.
 - `note` (text, får utelämnas): varför, i en mening som sparas med steget.
 
-Svar: `done`, `steps`, `errors`, `findings`, `created`, `changed`, `deleted`, `notes`, `losses`, `changeset_id`, `wrong`, `preview`.
+Svar: `done`, `steps`, `errors`, `findings`, `created`, `changed`, `deleted`, `warnings`, `notes`, `losses`, `changeset_id`, `wrong`, `preview`.
 
 Exempel:
 
@@ -4111,7 +4111,7 @@ Argument:
 
 - `steps` (text, får utelämnas): stegen som en JSON-lista, som i run_plan.
 - `flow` (text, får utelämnas): eller ett sparat flöde: dess id eller namn.
-- `preview` (ja eller nej, får utelämnas): pröva också stegen i change_model på en kopia av modellen (kräver att appens Python är igång).
+- `preview` (ja eller nej, får utelämnas): pröva också stegen i change_model på en kopia av modellen (kräver appens Python, som startar efter personens ja).
 
 Svar: `ok`, `wrong`, `unsure`, `waits`, `commands`, `changes`, `steps`.
 
@@ -4181,6 +4181,32 @@ await dm_run("run_r", code="nrow(dm_read(\"Befolkning\"))")
 
 ```r
 dm_run("run_r", code = "nrow(dm_read(\"Befolkning\"))")
+```
+
+### start_python
+
+Startar appens Python.
+
+Ändrar.
+
+Argument:
+
+- `reason` (text, får utelämnas): varför, i en mening, som visas för personen.
+
+Svar: `running`, `version`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run start_python --args '{"reason": null}'
+```
+
+```python
+await dm_run("start_python", reason=None)
+```
+
+```r
+dm_run("start_python", reason = NULL)
 ```
 
 ### run_python

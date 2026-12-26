@@ -101,7 +101,12 @@
       if (name === 'manage_changeset') return manage(cs, args);
       const out = await write(cs, name, args);
       // Walls that end below the roof drawn or edited, or over the wall drawn, are told at once, with the step that brings them up (P-3067).
+      if (out && out.ok && name === 'delete_elements') return withHoles(cs.datasetId, cs.ops, out);
       return out && out.ok ? withGaps(cs.datasetId, cs.ops, cs.ops[cs.ops.length - 1], out) : out;
+    }
+    /** An answer with the holes in the walls that the deleting leaves (data/open-holes, P-3024). @param {string} datasetId @param {any[]} ops @param {any} out */
+    async function withHoles(datasetId, ops, out) {
+      try { const holes = await D.ensure(['flows'], () => D.require('data/open-holes')); const said = holes.told((await holes.left(datasetId, ops))[ops.length - 1]); return said ? Object.assign(out, said, { note: [out.note, said.note].filter(Boolean).join('; ') }) : out; } catch (err) { D.log('step-writer', err); return out; }
     }
     /** An answer with what data/roof-gaps says of its step; the answer as it is when that cannot be told. @param {string} datasetId @param {any[]} ops @param {any} op @param {any} out */
     async function withGaps(datasetId, ops, op, out) {

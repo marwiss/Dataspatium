@@ -223,11 +223,11 @@
     assert.ok(/Plan 7.*Plan 1, Plan 2/.test(triedIn.result.steps[0].error), triedIn.result.steps[0].error);
     const notModel = await commands.run('check_model_changes', { dataset: table.id, steps: STEPS, preview: null });
     assert.ok(!notModel.ok && notModel.error === t('commands.err.model', { name: table.name }), notModel.error);
-    // A preview from outside never starts Python: the read says so (Python is not running in this test).
+    // A preview that nobody can be asked about never starts Python: the read says so (Python is not running in this test).
     const idle = !D.groups.loaded('engines') || !['ready', 'busy'].includes(D.require('data/python-bridge').bridge.state);
     if (idle) {
       const pre = await commands.run('check_model_changes', { dataset: model.id, steps: STEPS, preview: true });
-      assert.ok(pre.ok && pre.result.preview && pre.result.preview.error === t('commands.err.python'), JSON.stringify(pre.result || pre.error).slice(0, 300));
+      assert.ok(pre.ok && pre.result.preview && pre.result.preview.error === t('commands.err.python.read'), JSON.stringify(pre.result || pre.error).slice(0, 300));
     }
 
     // Reading: only the local read tools, through the model tools.

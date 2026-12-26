@@ -134,7 +134,7 @@
     return 'ok';
   });
 
-  test("register: the core's reads take a dataset for the model, never start Python and say a refusal in the app's words", async (assert) => {
+  test("register: the core's reads take a dataset for the model, never start Python unasked and say a refusal in the app's words", async (assert) => {
     await D.ensure(['engines', 'recipes', 'model-new']);
     const ifcOps = D.require('data/ifc-ops'); const { bridge } = D.require('data/python-bridge');
     const make = async (name) => { const m = await datasets.create({ name, columns: [{ name: 'id', type: 'integer' }], rows: [[1]], kind: 'model' }); created.push(m.id); return m; };

@@ -125,7 +125,7 @@
     /** Whoever asks and is not known to run on this computer: not the person's own flow or code, nor the app's assistant with a model here. @param {any} options @param {any} by */
     const outside = (options, by) => !!options.ai && !(by && (by.way === 'flow' || by.way === 'code' || by.device === true));
     /** Commands about the app itself or the public's data: their words never name a dataset. */
-    const OPEN = new Set(['list_operations', 'describe_operation', 'find_place', 'read_section', 'search_bsdd', 'compute_georeference', 'list_sheet_settings', 'list_sources', 'cde_list_sources', 'cde_list_projects']);
+    const OPEN = new Set(['start_python', 'list_operations', 'describe_operation', 'find_place', 'read_section', 'search_bsdd', 'compute_georeference', 'list_sheet_settings', 'list_sources', 'cde_list_sources', 'cde_list_projects']);
     /** Words that are written or looked for and point at nothing; an id in them counts all the same. */
     const FREE = new Set(['name', 'title', 'description', 'text', 'comment', 'note', 'message', 'label', 'labels', 'author', 'responsible', 'assigned_to', 'drawn', 'tags', 'folder', 'storey', 'storeys', 'rooms', 'column', 'columns', 'ifc_class', 'type_name', 'content_base64', 'type', 'kind', 'format', 'status', 'priority']);
     /** Code, where a name stands among other words, and SQL, where it is an identifier. */

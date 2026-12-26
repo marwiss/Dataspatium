@@ -116,12 +116,12 @@
       }
       return out;
     }
-    /** A model's bodies as the core takes them: {ds, rows, items, transfer, fits}. @param {string} datasetId @param {boolean} [more] what the later checks read too */
-    async function bodiesOf(datasetId, more = false) {
+    /** A model's bodies as the core takes them: {ds, rows, items, transfer, fits}. @param {string} datasetId @param {boolean} [more] what the later checks read too @param {{bytes: Uint8Array, f: any}|null} [from] a changed file of the model with its facts, in place of the saved one */
+    async function bodiesOf(datasetId, more = false, from = null) {
       const ds = await datasets.get(datasetId);
-      const original = ds ? await model.original(datasetId) : null;
+      const original = from || (ds ? await model.original(datasetId) : null);
       if (!original) throw new Error(D.t('clash.err.nofile', { name: ds ? ds.name : datasetId }));
-      const f = await facts(datasetId);
+      const f = from ? from.f : await facts(datasetId);
       const bytes = original.bytes instanceof Uint8Array ? original.bytes : new Uint8Array(original.bytes);
       const items = []; const transfer = []; const kinds = more ? Object.assign({}, KIND, MORE) : KIND;
       const plan = more ? await ifcStep.plan(bytes) : {}; const swings = swingsOf(plan);
@@ -145,6 +145,11 @@
       const b = await bodiesOf(datasetId);
       return (await compute({ items: b.items, only: 'ways' }, b.transfer)).ways;
     }
+    /**
+     * How each room is come to from outside, and through which others (analysis/room-reach). @param {string} datasetId @param {{bytes: Uint8Array, f: any}|null} [from] a changed file in place of the saved one
+     * @returns {Promise<{raw: {entrances: number, rooms: Array<{id: number, storey: string, way: 'ok'|'shut'|'cut', through: number[]}>}, rows: Map<number, any>}>}
+     */
+    async function reach(datasetId, from = null) { const b = await bodiesOf(datasetId, false, from); return { raw: await compute({ items: b.items, only: 'reach' }, b.transfer), rows: b.rows }; }
     /**
      * Try a model dataset's design.
      * @param {string} datasetId @param {{fall?: number, guard?: number, front?: number, buried?: number, hang?: number, toward?: number, bearing?: number, headroom?: number}} [options] metres; front: the free
@@ -215,6 +220,6 @@
       if (c.id === 'D12') return i18n.t(`designcheck.D12.${x.detail}`, { amount: n(x.amount) });
       return x.detail && i18n.has(`designcheck.${c.id}.${x.detail}`) ? i18n.t(`designcheck.${c.id}.${x.detail}`) : '';
     }
-    return { limitsNow, headroomNow, CHECKS, FALL, GUARD, HEADROOM: headroom.LIMIT, KIND, facts, factsOf, READ, run, ways, resultOf, detailOf };
+    return { limitsNow, headroomNow, CHECKS, FALL, GUARD, HEADROOM: headroom.LIMIT, KIND, facts, factsOf, READ, run, ways, reach, resultOf, detailOf };
   });
 })();
