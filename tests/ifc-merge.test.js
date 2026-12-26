@@ -565,7 +565,7 @@
     // The wall by its name, not the merge's key, which stands in the row's tip (P-827).
     const named = (name, attribute) => { const words = D.require('ui/thing-words'); return `${words.wordsOf({ cls: 'IFCWALL', name })}, ${words.attributeWord(attribute)}:`; };
     const expect = {
-      '05-same-attribute-conflict': [['attribute', [named('Wall 3 north', 'Name'), "'Wall 3 north'", "'Wall 3 south'", t('cde.merge.op.set')]]],
+      '05-same-attribute-conflict': [['attribute', [named('Wall 3 north', 'Name'), 'Wall 3 north (', 'Wall 3 south (']]],
       '07-delete-vs-change': [['delete-modify', [t('cde.merge.deleted.self', { who: t('cde.merge.side.ours') }), t('cde.merge.op.delete')]],
         ['reference-to-deleted', [named('Wall 3', 'ObjectPlacement'), t('cde.merge.deleted', { ref: '52', who: t('cde.merge.side.ours') }), t('cde.merge.op.keep')]],
         ['reference-to-deleted', [named('Wall 3', 'Representation'), '#58']]],
@@ -766,11 +766,11 @@
       const thing = (cls, name) => D.require('ui/thing-words').wordsOf({ cls, name });
       const words = panel.el.querySelector('[data-cde-conflicts]').textContent;
       assert.ok(words.includes('IFCDOOR Testy B') && words.includes(t('cde.send.conflict.row', { key: thing('IfcDoor', 'Testy B'), op: t('cde.merge.op.set'), base: 'IFCDOOR Testy B', ours: 'IFCDOOR Testy B', theirs: t('cde.send.conflict.deleted') })), 'a deleted record by its class and name: ' + words.slice(0, 400));
-      assert.ok(words.includes("'Provdörr'"), 'STEP\'s escapes as characters');
+      assert.ok(words.includes('Provdörr') && !words.includes('X2'), 'STEP\'s escapes as characters');
       const rowOf = (key) => Array.from(panel.el.querySelectorAll('[data-cde-conflict-row] [data-tip]')).find((x) => x.getAttribute('data-tip') === key);
-      assert.ok(rowOf('#585.Description').textContent.startsWith(thing('IfcDoor', 'Testy B') + ', ' + t('record.attr.Description') + ' '), 'the thing and the attribute\'s word, the key in the tip: ' + rowOf('#585.Description').textContent);
+      assert.ok(rowOf('#585.Description').textContent.startsWith(thing('IfcDoor', 'Testy B') + ', ' + t('record.attr.Description') + ': '), 'the thing and the attribute\'s word, the key in the tip: ' + rowOf('#585.Description').textContent);
       // The record's class and name from the model here, where the server's details give no class (R7, FU-3684).
-      const labelled = await waitFor(() => { const row = rowOf(k); return row && /^Wall 3/.test(row.textContent) && row.textContent.includes(', ' + t('record.attr.Name') + ' ('); }, 5000, 'the class from the model here');
+      const labelled = await waitFor(() => { const row = rowOf(k); return row && /^Wall 3/.test(row.textContent) && row.textContent.includes(', ' + t('record.attr.Name') + ': '); }, 5000, 'the class from the model here');
       assert.ok(labelled, panel.el.querySelector('[data-cde-conflicts]').textContent.slice(0, 300));
       pick(report.closest('[data-cde-conflicts]'), 'ours');
       report.querySelector('[data-cde-merge-apply]').click();

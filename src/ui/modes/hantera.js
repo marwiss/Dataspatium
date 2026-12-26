@@ -25,8 +25,8 @@
       const { ui, services, store, shell } = ctx;
       // Writing to a pinned server from the tree: a dataset dropped on its project or folder, and a container's snabbmeny.
       const writer = serverSend.create(ctx);
-      /** The dataset page shown and what it scrolls, so that it keeps its place when it is drawn again. `waiting` is the place a drawing not finished has yet to go to. @type {{id: string, tab: string, el: HTMLElement, waiting: number|null}|null} */
-      let page = null;
+      /** What the dataset page shown scrolls, and what keeps it in place when it is drawn again: the card from the CDE where it is in sight. @type {{id: string, el: HTMLElement}|null} */
+      let page = null; const place = D.require('ui/keep-place').create(['[data-card="cde"]']);
       let slots = null; let tab = 'overview'; let unsubscribe = null; let unsubFolder = null;
       /** The inspector as sections (ui/pane-sections, B-154): one part alone without a heading, several that fold. */
       const inspect = (sections, item = '') => paneSections.render(slots.right, RIGHT, sections, item);
@@ -65,7 +65,7 @@
         services.importer.loadAhead();
       }
       function deactivate() {
-        slots = null;
+        place.stop(); slots = null;
         if (libraryUi) { libraryUi.destroy(); libraryUi = null; }
         if (unsubscribe) unsubscribe();
         if (unsubFolder) unsubFolder();
@@ -299,8 +299,7 @@
         // A table has no view of its own: its rows open in Bearbeta.
         const own = kinds.lookOf(ds).open || { label: 'import.open.bearbeta', hint: 'newtable.open.hint', icon: 'pencil' };
         const scroll = h('div', { class: 'dm-view-body', tabindex: '-1' }, body);
-        const top = page && page.id === ds.id && page.tab === tab ? (page.waiting === null ? page.el.scrollTop : page.waiting) : 0;
-        const mine = page = { id: ds.id, tab, el: scroll, waiting: /** @type {number|null} */ (top) };
+        place.hold(page && page.el, `${ds.id} ${tab}`); page = { id: ds.id, el: scroll };
         replace(slots.center, viewBar.frame({
           attrs: { 'data-dataset-page': ds.id, 'data-item': ds.id },
           head: viewBar.head({
@@ -312,7 +311,6 @@
           bar: viewBar.create({ label: t('datasets.tools'), lead: tools }),
         }));
         changing = false;
-        const keep = () => { mine.waiting = null; if (top && scroll.isConnected) scroll.scrollTop = top; };
         // The page's cards and views are the group 'cards' (src/boot.js), loaded with the first dataset page or ahead on idle time.
         if (['overview', 'comments', 'describe', 'provenance'].includes(tab) && !D.groups.loaded('cards')) replace(body, h('p', { class: 'dm-help', text: t('common.loading') }));
         if (tab === 'overview') {
@@ -384,7 +382,7 @@
             h('ul', { class: 'dm-list' }, log.map((e) => h('li', { class: 'dm-list-item dm-list-item-static', 'data-history-step': e.action }, ui.icon(e.action === 'comment' ? 'message-square' : 'history', 14),
               h('span', { class: 'dm-list-main' }, h('span', { text: `${i18n.formatDateTime(e.ts)} · ${changelog.actionLabel(e.action)}${by(e)}` }), h('span', { class: 'dm-list-sub dm-truncate', text: describe(e) })))))));
         }
-        keep();
+        place.put(scroll);
       }
 
       /** Comments on the dataset and its columns: the list (resolve, delete) and a form for a new one. */

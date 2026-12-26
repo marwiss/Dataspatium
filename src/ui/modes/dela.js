@@ -33,6 +33,8 @@
       /** What the share sheet is asked for, kept while the tab is drawn anew. */
       const wanted = { what: 'dataset', format: 'csv' };
       let cdePanel = null;
+      /** What a sending came to stays in sight when the dataset has changed and the page is drawn again. */
+      const place = D.require('ui/keep-place').create(['[data-cde-answer]', '[data-cde-done]', '[data-github-propose-done]']); let fills = 0;
       /** Ärenden (G8, B-143): the issues of the model chosen, from its CDE (ui/bearbeta/model-issues), and the elements of the one chosen. */
       let issuesPanel = null;
       let issuesFor = '';
@@ -51,7 +53,7 @@
         render();
       }
       const dropCde = () => { if (cdePanel) { cdePanel.destroy(); cdePanel = null; } };
-      function deactivate() { slots = null; drawn++; if (unsubscribe) { unsubscribe(); unsubscribe = null; } dropGithub(); dropDevices(); dropCde(); dropIssues(); }
+      function deactivate() { place.stop(); slots = null; drawn++; if (unsubscribe) { unsubscribe(); unsubscribe = null; } dropGithub(); dropDevices(); dropCde(); dropIssues(); }
 
       function render() {
         if (!slots) return;
@@ -63,7 +65,7 @@
         tabsEl.tabs = TABS.map((id) => ({ id, label: t('dela.tabs.' + id), icon: TAB_ICONS[id] }));
         tabsEl.active = tab;
         tabsEl.addEventListener('dm-change', (e) => { tab = /** @type {CustomEvent} */ (e).detail.id; render(); });
-        const body = h('div', { class: 'dm-stack' });
+        const body = h('div', { class: 'dm-stack' }); place.hold(slots.center, `${tab} ${state.selectedId || ''}`);
         // The tabs that send a model's file say so when a step can put its georeference right (B-201).
         const sent = ['paket', 'github', 'devices', 'cde'].includes(tab) ? selected() : null;
         replace(slots.center, h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('share-2', 20), t('dela.title'))), whoCard(), tabsEl, sent ? D.require('ui/share/georef-note').create(ctx, sent) : null, body);
@@ -73,7 +75,8 @@
         if (tab !== 'cde') dropCde();
         if (tab !== 'issues') dropIssues();
         const fill = { paket: renderPaket, github: renderGithub, devices: renderDevices, share: renderShare, publish: renderPublish, cde: renderCde, issues: renderIssues, receive: renderReceive }[tab];
-        Promise.resolve(fill(body)).catch(fail);
+        const now = ++fills; place.put(slots.center);
+        Promise.resolve(fill(body)).then(() => { if (slots && now === fills) place.put(slots.center); }).catch(fail);
         renderInspector().catch(fail);
       }
 
@@ -445,7 +448,7 @@
         ctx.palette.register(() => [{ id: 'bundle', label: t('bundle.title'), hint: t('bundle.create'), group: t('palette.group.actions'), icon: 'package', run: () => share.shareBundle(ctx) }]);
       }
 
-      return { id: 'dela', activate, deactivate, get devicesPanel() { return devicesPanel; }, get issuesPanel() { return issuesPanel; } };
+      return { id: 'dela', activate, deactivate, get devicesPanel() { return devicesPanel; }, get issuesPanel() { return issuesPanel; }, get cdePanel() { return cdePanel; } };
     }
     return { createMode, TABS };
   });

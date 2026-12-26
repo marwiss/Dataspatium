@@ -277,7 +277,7 @@
     await panel.approveOnServer({ confirmed: true });
     assert.equal(panel.state.error, t('ai.change.approve.server.conflict.choose', { k: '1' }), 'told to choose');
     const row = panel.el.querySelector('[data-ai-conflict="0"]');
-    assert.ok(row.textContent.startsWith('FireRating') && row.querySelector('[data-tip="#1062.NominalValue"]'), 'the record by its name, the key in the tip: ' + row.textContent);
+    assert.ok(row.textContent.startsWith(t('ifcvalue.FireRating')) && row.querySelector('[data-tip="#1062.NominalValue"]'), 'the record by its name, the key in the tip: ' + row.textContent);
     assert.ok(row && row.textContent.includes('EI60') && row.textContent.includes('EI120') && row.textContent.includes('EI90'), 'base, what came between and the proposal: ' + (row && row.textContent));
     // The document moved on after the proposal went (the app merges before a proposal on a stale base, tests/ifc-merge.test.js).
     world.latest = 4;

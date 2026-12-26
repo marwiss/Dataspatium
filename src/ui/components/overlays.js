@@ -312,7 +312,16 @@
       if (!feetSizes && typeof ResizeObserver === 'function') feetSizes = new ResizeObserver(placeToasts);
       if (feetSizes) feetSizes.observe(el);
     }
+    /** Whether an element stands in sight: in the window and in every box it is scrolled in. @param {Element|null|undefined} el */
+    function inSight(el) {
+      if (!el || !el.isConnected || !el.getClientRects().length) return false;
+      const a = el.getBoundingClientRect(); let top = 0; let foot = innerHeight; let left = 0; let right = innerWidth;
+      for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) { const style = getComputedStyle(up); if (style.overflow !== 'visible') { const b = up.getBoundingClientRect(); top = Math.max(top, b.top); foot = Math.min(foot, b.bottom); left = Math.max(left, b.left); right = Math.min(right, b.right); } if (style.position === 'fixed') break; }
+      return a.top >= top - 1 && a.top + Math.min(a.height, 24) <= foot + 1 && a.right > left && a.left < right;
+    }
+    /** @param {any} text @param {any} [opts] `seenIn`: the receipt that may say the same; in sight it is enough, and nothing is shown */
     function show(text, opts = {}) {
+      if (opts.seenIn && String(opts.seenIn.textContent).includes(String(text)) && inSight(opts.seenIn)) return null;
       if (!container) { container = h('div', { class: 'dm-toasts', role: 'status', 'aria-live': 'polite' }); }
       // Over a modal dialog, whose backdrop would hide them and which alone can be pressed: the toasts stand in it while it is open.
       const home = Array.from(document.querySelectorAll('dialog.dm-dialog')).filter((d) => /** @type {HTMLDialogElement} */ (d).open).pop() || document.body;

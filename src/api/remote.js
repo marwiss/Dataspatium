@@ -21,7 +21,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('api/remote', ['api/bridge', 'platform/tier'], (bridge, tier) => {
+  D.define('api/remote', ['api/bridge', 'platform/tier', 'platform/text'], (bridge, tier, { atWord }) => {
+    /** The longest name of a program that is told whole. */ const NAME = 100;
     /** data/commands, which loads with the group 'flows' (src/boot.js) when the switch goes on and a bridge answers. */
     const commandsOf = () => D.ensure(['flows'], () => D.require('data/commands'));
     /** The answer when what the command did is saved, or with word that it is being saved (P-3074). @param {any} out @param {any} commands @param {string} name @param {AbortSignal} signal */
@@ -48,7 +49,7 @@
     const t = (k, p) => D.t(k, p);
     let stops = /** @type {any} */ (null);
     /** Who a queued command is from, for the log: what the program says of itself, which proves nothing. @param {any} next */
-    const from = (next) => { const c = next && next.client; const of = (/** @type {any} */ v) => String(v || '').slice(0, 60); return { way: at.way, name: of(c && typeof c === 'object' ? c.name : c), version: of(c && c.version) }; };
+    const from = (next) => { const c = next && next.client; const of = (/** @type {any} */ v) => atWord(v || '', NAME); return { way: at.way, name: of(c && typeof c === 'object' ? c.name : c), version: of(c && c.version) }; };
 
     function notify() { for (const fn of Array.from(listeners)) { try { fn(status()); } catch (err) { console.error('[remote] listener failed', err); } } }
     /** @param {(s: any) => void} fn */
@@ -89,10 +90,10 @@
       state.connected = false; state.running = ''; state.clients = [];
     }
     /** Who asks, as the bridge passes on what the program says of itself. `session` tells one connection from another of the same name; empty when the bridge gives none. @param {any} c @returns {{name: string, version: string, session: string}} */
-    const clientOf = (c) => ({ name: String((c && c.name) || '').slice(0, 60), version: String((c && c.version) || '').slice(0, 60), session: String((c && c.session) || '').slice(0, 60) });
+    const clientOf = (c) => ({ name: atWord((c && c.name) || '', NAME), version: String((c && c.version) || '').slice(0, 60), session: String((c && c.session) || '').slice(0, 60) });
     /** The programs that have connected to the bridge's MCP server, as it tells them with every answer; a new one is said. @param {any} list */
     function heard(list) {
-      const now = (Array.isArray(list) ? list : []).map((x) => String(x).slice(0, 60)); if (now.join('\n') === state.clients.join('\n')) return;
+      const now = (Array.isArray(list) ? list : []).map((x) => atWord(x, NAME)); if (now.join('\n') === state.clients.join('\n')) return;
       const fresh = now.filter((x) => !state.clients.includes(x)); state.clients = now; notify();
       for (const name of fresh) { if (asker && asker.log) asker.log(t('remote.joined', { name }), 'warn'); if (asker && asker.joined) asker.joined(name); }
     }
@@ -185,6 +186,6 @@
       if (!state.on || at !== BRIDGE) return;
       if (bridge.isConnected()) { if (!loop) start(); } else { stop(); state.reason = 'bridge'; notify(); }
     });
-    return { WAIT, PAUSE, CANCEL_POLL, status, relayText, subscribe, setAsker, setOn, view, start, stop };
+    return { WAIT, PAUSE, CANCEL_POLL, clientOf, status, relayText, subscribe, setAsker, setOn, view, start, stop };
   });
 })();

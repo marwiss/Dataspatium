@@ -987,8 +987,11 @@ def kinds():
 def client_of(info):
     """{name, version, session} of a program, by what it says itself (session: one connection of it, no secret): without control characters, and short."""
     info = info if isinstance(info, dict) else {}
-    clean = lambda x: "".join(c for c in str(x or "") if c.isprintable()).strip()[:60]
-    return {"name": clean(info.get("title") or info.get("name")), "version": clean(info.get("version")), "session": clean(info.get("session"))}
+    clean = lambda x: "".join(c for c in str(x or "") if c.isprintable()).strip()
+    named = clean(info.get("title") or info.get("name"))
+    if len(named) > 100:  # between two words, as the app does it
+        named = (named[:100].rpartition(" ")[0].rstrip(" ,;:(") or named[:99]) + "\u2026"
+    return {"name": named, "version": clean(info.get("version"))[:60], "session": clean(info.get("session"))[:60]}
 
 
 class Commands:

@@ -77,7 +77,11 @@ class Client:
     def named(self, name):
         """A single run of the command line is a program of its own, so a yes in the app to give it pictures would end with it: without a
         name none is asked for more than the one picture. A program that runs several names itself (--as), and its runs are then one."""
-        name = "".join(c for c in name if c.isprintable()).strip()[:40]
+        name = "".join(c for c in name if c.isprintable()).strip()
+        if len(name) > 80:
+            # Between two words, as the bridge and the app do it.
+            cut = name[:80].rpartition(" ")[0].rstrip(" ,;:(") or name[:79]
+            name = cut + "\u2026"
         self.client["session"] = hashlib.sha256(("%s\n%s" % (self.token, name)).encode("utf-8")).hexdigest()[:16] if name else ""
         if name:
             self.client["name"] = "%s (dataspatium.py)" % name

@@ -650,7 +650,7 @@
           h('h4', { text: t('compare.clashes', { n: i18n.formatNumber(list.length) }) }),
           h('p', { class: 'dm-help dm-xs', text: t('compare.clashes.hint') }),
           h('ul', { class: 'dm-list dm-xs' }, list.slice(0, SHOW).map((c) => h('li', { class: 'dm-row-wrap', 'data-compare-clash': String(c.id) },
-            h('span', { class: 'dm-small dm-grow', text: t('compare.clash.row', { element: c.element ? line(c.element) : '#' + c.id, attribute: c.attribute || '–', base: value(brief(c.x.base)), ours: value(brief(c.x.ours)), theirs: value(brief(c.x.theirs)) }) }),
+            h('span', { class: 'dm-small dm-grow', text: t('compare.clash.row', { element: c.element ? line(c.element) : '#' + c.id, attribute: c.x.record ? D.require('ui/thing-words').conflictName(c.x, `${c.x.entity} ${c.x.record}`) : c.attribute || '–', ...(D.require('ui/thing-words').valuesOf(c.x) || { base: value(brief(c.x.base)), ours: value(brief(c.x.ours)), theirs: value(brief(c.x.theirs)) }) }) }),
             // The element chosen and brought into view in 3D, so that the person sees which one it is.
             options.select && c.element ? basic.button({ icon: 'eye', size: 'sm', variant: 'ghost', title: t('compare.clash.show'), 'aria-label': t('compare.clash.show'), 'data-compare-clash-show': String(c.id), onClick: () => options.select([c.id]) }) : null))));
       }

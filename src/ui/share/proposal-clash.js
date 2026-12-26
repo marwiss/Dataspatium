@@ -31,16 +31,16 @@
       const latest = String((err.merge && err.merge.latestVersionIndex) || (rows[0] && rows[0].version_index) || '');
       if (!rows.length) return { whole: true, latest, count: 0, lines: [] };
       let labels = /** @type {Map<any, string>} */ (new Map());
-      try { labels = thingWords.recordLabels(new TextDecoder().decode(await original()), rows.map((/** @type {any} */ x) => x.step_id), rows.map((/** @type {any} */ x) => x.guid)); } catch (error) { D.log('proposals', 'the names were not read', error); }
+      try { labels = await thingWords.readLabels(await original(), rows); } catch (error) { D.log('proposals', 'the names were not read', error); }
       const n = latest || '?';
       const line = (/** @type {any} */ x) => {
-        const key = thingWords.conflictName(x, labels.get(x.guid) || thingWords.labelOf(x, labels, rows));
+        const label = labels.get(x.guid) || thingWords.labelOf(x, labels, rows); const key = thingWords.conflictName(x, label, thingWords.thingOn(x, labels));
         const gone = (/** @type {any} */ v) => v === null || v === undefined;
         const side = gone(x.ours) && !gone(x.theirs) ? 'ours' : gone(x.theirs) && !gone(x.ours) ? 'theirs' : 'either';
         if (x.reason === 'entity_deleted_and_modified' || x.reason === 'required_entity_deleted') return t(`proposals.clash.${x.reason}.${side}`, { key, n });
         if (x.reason === 'class_changed' || x.reason === 'duplicate_global_id') return t('proposals.clash.' + x.reason, { key, n });
         if (x.reason === 'same-tie') return t('proposals.clash.same-tie', { key, n, theirs: sideOf(x.theirs), ours: sideOf(x.ours) });
-        return x.base === undefined && x.ours === undefined && x.theirs === undefined ? key : t('proposals.clash.line', { key, n, base: words.conflictValue(x.base), theirs: words.conflictValue(x.theirs), ours: words.conflictValue(x.ours) });
+        return x.base === undefined && x.ours === undefined && x.theirs === undefined ? key : t('proposals.clash.line', { key, n, ...(thingWords.valuesOf(x, label) || { base: words.conflictValue(x.base), theirs: words.conflictValue(x.theirs), ours: words.conflictValue(x.ours) }) });
       };
       const lines = rows.slice(0, SHOWN).map(line);
       if (rows.length > SHOWN) lines.push(t('proposals.clash.more', { n: i18n.formatNumber(rows.length - SHOWN) }));

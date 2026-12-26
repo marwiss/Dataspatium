@@ -13,6 +13,7 @@
     const { h, t, i18n, replace } = base;
     /** How many elements are listed, and how many conflicts under each; a choice for an element or for all reaches the rest. */
     const GROUPS = 20; const ROWS = 10;
+    /** How many values of one element are said each on a line of its own, in the message and unfolded in the list. */ const VALUES = 5;
 
     /** What a thing is called: its name alone, which the person gave it, else its class. @param {any} e */
     const nameOf = (e) => { const own = thingWords.plain(e.name || ''); return own || thingWords.wordsOf({ cls: e.type, name: '' }); };
@@ -45,6 +46,9 @@
       return groupsOf(list).flatMap((g) => {
         const said = Array.from(new Set(g.list.map(own))); if (said.length === 1 && !said[0]) return [];
         const side = said.length > 1 ? 'both' : said[0]; const c = g.cause;
+        // A value or a few are said as they were and as they are, one line each.
+        const held = c || g.list.length > VALUES ? [] : g.list.map((/** @type {any} */ x) => (x.entity ? thingWords.valuesOf(x) : null));
+        if (held.length && held.every(Boolean)) return g.list.flatMap((/** @type {any} */ x, /** @type {number} */ i) => { const s = own(x); return s ? [t('cde.merge.said.cause.' + s, { name: capital(thingWords.mergeName(x)), ours: /** @type {any} */ (held[i]).ours, theirs: /** @type {any} */ (held[i]).theirs, side: theirs })] : []; });
         if (!c || side === 'both') return [t('cde.merge.said.' + side, { name: nameOfGroup(g, labelOf), side: theirs })];
         return c.roots.map((/** @type {any} */ e) => { const x = sidesOf(c, e); return t('cde.merge.said.cause.' + side, { name: capital(nameOf(e)), ours: x.ours, theirs: x.theirs, side: theirs }); });
       });
@@ -151,7 +155,7 @@
         const keys = can ? g.list.filter(can).map((x) => String(x.key)) : [];
         return h('li', { class: 'dm-stack-xs', 'data-cde-merge-element': g.element ? g.element.guid : g.key, 'data-cde-merge-cause': g.cause ? g.cause.kind : null },
           h('div', { class: 'dm-choice-row' }, h('span', { class: 'dm-small dm-grow', text: headOf(g, o) }), keys.length ? picker(keys, { 'data-cde-merge-pick-element': g.element ? g.element.guid : g.key }) : null),
-          h('details', { class: 'dm-more' }, h('summary', { text: t('cde.merge.group.rows', { n: g.list.length }) }),
+          h('details', { class: 'dm-more', open: g.list.length <= VALUES && g.list.every((/** @type {any} */ x) => thingWords.valuesOf(x)) ? '' : null }, h('summary', { text: t('cde.merge.group.rows', { n: g.list.length }) }),
             h('ul', { class: 'dm-list dm-xs' }, g.list.slice(0, ROWS).map((x) => rowOf(x, 'li'))),
             g.list.length > ROWS ? opened(g.list.slice(ROWS), (x) => rowOf(x, 'li')) : null));
       };
