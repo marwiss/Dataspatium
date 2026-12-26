@@ -34,7 +34,7 @@
     /** Metadata of the dataset kinds (set by their importers), restored with the file on undo and version restore. */
     const KIND_META_KEYS = ['graph', 'plan', 'documents', 'images', 'model', 'models', 'field', 'facets', 'dcat', 'raster', 'layers', 'ids', 'ifcx', 'drawings', 'classTable', 'scheduleRules', 'guidMoves', 'photoPoints', 'builder', 'caseProperty', 'climateValues', 'requirementTable'];
     /** Tables with people's words about a model (data/approvals, data/clash-store) and the files of its diary (data/log-files), not its content: an undo or a restored version keeps those there are now. */
-    const KEPT_TABLES = ['_clash_checks', '_clash_found', '_clash_approved', '_approved', '_clash_tests', '_clash_distances', '_control_plan', '_control_verif', '_control_files', '_control_plan_info', '_logbook_files'];
+    const KEPT_TABLES = ['_clash_checks', '_clash_found', '_clash_parts', '_clash_approved', '_approved', '_clash_tests', '_clash_distances', '_control_plan', '_control_verif', '_control_files', '_control_plan_info', '_logbook_files'];
     /** Kinds of datasets: what the file holds and which views apply (data/kinds says what each one is). */
     const KINDS = ['table', 'graph', 'document', 'images', 'model', 'plan', 'raster', 'layers', 'ids', 'ifcx'];
 

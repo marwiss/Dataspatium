@@ -89,6 +89,26 @@
     } finally { D.log = log; }
   }, 900000);
 
+  test('change-clashes: change_model with a duct through a roof of two slabs tells one clash with the roof and its parts, as find_clashes does afterwards (?python=1)', async (assert) => {
+    let real = false; try { real = new URLSearchParams(location.search).get('python') === '1'; } catch (_e) { /* no address */ }
+    await D.ensure(['bearbeta', 'engines', 'recipes', 'model-new', 'draw'], () => true); if (!real && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them)';
+    const run = async (name, args) => { const r = await commands.run(name, args, yes); assert.ok(r.ok, name + ': ' + r.error); return r.result; }; await D.require('data/python-bridge').bridge.start();
+    const m = D.require('tests/fixtures/small-ifc').start({ name: 'taket.ifc' }); const guid = /** @type {Record<string, string>} */ ({});
+    const put = (cls, name, at, size) => m.add(`${cls}('${(guid[name] = m.G())}',$,'${name}',$,$,#${m.place(...at)},${size ? '#' + m.box(...size) : '$'},$,.NOTDEFINED.)`);
+    const roof = put('IFCROOF', 'Tak', [0, 0, 0], null); m.aggregate(roof, [put('IFCSLAB', 'Platta 1', [-1.1, 0, 3], [2, 2, 0.2]), put('IFCSLAB', 'Platta 2', [1.1, 0, 3], [2, 2, 0.2])]); m.contain(m.storeys[0], [roof]);
+    const ds = await D.require('io/import').run(m.file(), { format: 'model' }, null, 'Taket'); created.push(ds.id);
+    const steps = JSON.stringify([{ tool: 'create_run', ifc_class: 'IfcDuctSegment', path: [[-2.5, 0, 3.1], [2.5, 0, 3.1]], shape: { profile: 'rectangle', x: 0.1, y: 0.1 }, storey: 'Plan 1', name: 'Kanal' }]);
+    const check = (/** @type {any} */ clashes, /** @type {string[]} */ notes, /** @type {string} */ what) => {
+      const said = what + ': ' + JSON.stringify([clashes, notes]); assert.ok(clashes && clashes.count === 1 && clashes.untried === null, said); const [one] = clashes.list; const k = one.a.ifc_class === 'IfcRoof' ? 'a' : 'b'; const other = one[k === 'a' ? 'b' : 'a'];
+      assert.deepEqual([one.kind, one[k].guid, one[k].name, other.ifc_class, one.parts.map((x) => [x.side, x.guid, x.ifc_class, x.name].join(' ')).sort()], ['clash', guid.Tak, 'Tak', 'IfcDuctSegment', ['Platta 1', 'Platta 2'].map((x) => [k, guid[x], 'IfcSlab', x].join(' '))], said);
+      assert.ok(notes.some((x) => x.includes('Tak (IfcRoof)')), said); return other.guid;
+    };
+    const tried = await run('check_model_changes', { dataset: ds.id, steps, preview: true }); check(tried.preview.clashes, tried.preview.notes, 'preview');
+    const done = await run('change_model', { dataset: ds.id, steps, note: null }); assert.ok(done.done, JSON.stringify(done).slice(0, 900)); const duct = check(done.clashes, done.notes, 'change');
+    const after = await run('find_clashes', { a: { dataset: ds.id, types: null }, b: { dataset: ds.id, types: ['IfcDuctSegment'] }, mode: 'intersection' }); assert.deepEqual(after.clashes.map((x) => [x.a.guid, x.b.guid].sort()), [[guid.Tak, duct].sort()], JSON.stringify(after.clashes));
+    return JSON.stringify(done.clashes).slice(0, 700);
+  }, 900000);
+
   test('change-clashes: cleanup', async (assert) => {
     for (const id of created) await datasets.remove(id).catch(() => null);
     assert.ok(true); return 'ok';
