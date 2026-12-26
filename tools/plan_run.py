@@ -46,8 +46,8 @@ def plan(message: str, ref: str = "prov/x", tag: bool = False, by_hand: bool = F
         model += [("perf-compare", "edge", "")]
     # [perf-large] measures every size, [perf-large=change-300,mb-400] only these; +trace after a size ([perf-large=linked-150+trace])
     # follows the opening of the linked models and says what held the page. [perf-large=linked=150] is read too.
-    # work-100, compare-350, upgrade-40 and house-10 are tests/perf-work.js. change-400+jobs, +rest, +checks, +schema, +dense and +text choose the changes and the file (tests/perf-large.js).
-    one = r"(?:linked|mb|change|read|work|compare|upgrade|house)[-=]\d{1,4}(?:\+(?:trace|jobs|rest|checks|schema|dense|text))*"
+    # work-100, compare-350, upgrade-40, house-10 and block-10 are tests/perf-work.js. change-400+jobs, +rest, +checks, +schema, +dense and +text choose the changes and the file (tests/perf-large.js).
+    one = r"(?:linked|mb|change|read|work|compare|upgrade|house|block)[-=]\d{1,4}(?:\+(?:trace|jobs|rest|checks|schema|dense|text))*"
     if has("perf-large"):
         model += [("perf-large", "edge", size) for size in ("linked=40", "linked=150", "mb=290", "mb=400", "mb=740", "mb=990", "change=300", "change=400", "read=400")]
     for sizes in re.findall(r"\[perf-large=(" + one + "(?:," + one + r")*)\]", message):
