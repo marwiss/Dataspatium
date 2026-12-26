@@ -259,12 +259,13 @@
     try {
       return await withRow(assert, ['table', 'model'], async (app) => {
         const { shell, ds, waitFor } = app; saved = await charts.save(charts.create('vega', ds.table, 'Diagram')); await shell.activate('visualisera'); await waitFor(() => app.q('.dm-gallery-card'), 20000, 'the gallery');
-        for (const [ask, name, when] of /** @type {any[]} */ ([[{ openModelDrawings: { datasetId: ds.model.id } }, 'list', 'the drawings of a model'], [{ openChartId: saved.id }, 'get', 'a chart']])) {
+        for (const [ask, name, when] of /** @type {any[]} */ ([[{ openChartId: saved.id }, 'get', 'a chart'], [{ openModelDrawings: { datasetId: ds.model.id } }, 'list', 'the drawings of a model']])) {
           await shell.activate('visualisera'); await new Promise((go) => setTimeout(go, 300)); const real = name === 'list' ? list : get; const g = gate(); let asked = false;
           charts[name] = async (/** @type {any[]} */ ...a) => { asked = true; await g.shut; return real(...a); };
           shell.store.set(ask); await waitFor(() => asked, 5000, 'the chart asked for'); charts[name] = real;
           shell.store.set({ selectedId: ds.table.id }); await shell.activate('rita'); await answers(app, assert, when + ', still read');
-          g.open(); await answers(app, assert, when + ', read');
+          g.open(); await answers(app, assert, when + ', read'); assert.ok(!document.querySelector('dialog[open]'), when + ': nothing is asked in Rita');
+          await shell.activate('visualisera'); await waitFor(() => app.q('.dm-center .dm-view-title') && !app.q('.dm-gallery-card') && !app.q('.dm-center').hasAttribute('data-held'), 20000, when + ', opened on the way back');
         }
       });
     } finally { charts.list = list; charts.get = get; if (saved) await charts.remove(/** @type {any} */ (saved).id).catch(() => {}); }
@@ -275,7 +276,7 @@
     try {
       shell.store.set({ selectedId: ds.table.id }); await shell.activate('rita'); await answers(app, assert, 'at first');
       recipes.recall = async (/** @type {any} */ id) => { if (!before.has(id)) await g.shut; return recall(id); };
-      q('[data-draw-start-way="house"]').click(); await waitFor(() => !before.has(shell.store.get().selectedId) && q('.dm-center').hasAttribute('data-held'), 30000, 'the building chosen, and its view read');
+      q('[data-draw-start-way="house"]').click(); await waitFor(() => !before.has(shell.store.get().selectedId) && !q('.dm-center [data-draw-start]'), 30000, 'the building chosen, and its view read');
       shell.store.set({ selectedId: ds.table.id }); await answers(app, assert, 'back before the view came'); g.open(); await answers(app, assert, 'when the view was read');
     } finally { recipes.recall = recall; g.open(); for (const d of shell.store.get().datasets) if (!before.has(d.id)) await datasets.remove(d.id).catch(() => {}); }
   }), 120000);
