@@ -90,9 +90,9 @@
       const PLAN = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 }, outlines: [], axes: [] };
       const host = { storeys: () => ['Plan 1'], planOf: () => PLAN, load: async () => {}, types: () => [], ops: () => [], add: () => ({ added: 0, refused: null }) };
       view = await D.require('viz/ol-storey').create(el, PLAN); D.require('ui/bearbeta/drawing-parts').forget(); const all = await datasets.list();
-      ctl = D.require('ui/bearbeta/plan-underlays').create({ ui: { toast: { show: (x) => toasts.push(x) } } }, { view, datasetId: made[1].id, storey: 'Plan 1', el: hold, datasets: () => all, parts: host }); await ctl.ready;
+      const line = async () => { ctl = D.require('ui/bearbeta/plan-underlays').create({ ui: { toast: { show: (x) => toasts.push(x) } } }, { view, datasetId: made[1].id, storey: 'Plan 1', el: hold, datasets: () => all, parts: host }); await ctl.ready; return ctl; }; await line();
       const item = await ctl.add({ id: made[0].id, kind: 'image' }); if (!ctl.state.open) press(hold.querySelector('[data-plan-underlays-toggle]'));
-      await act({ item, ctl, view, hold, waitFor, press, toasts, dialog: () => /** @type {any} */ (document.querySelector('[data-plan-parts-dialog]')) });
+      await act({ item, ctl, anew: async () => { await ctl.flush(); ctl.destroy(); return line(); }, view, hold, waitFor, press, toasts, dialog: () => /** @type {any} */ (document.querySelector('[data-plan-parts-dialog]')) });
     } finally {
       document.querySelectorAll('dialog[open]').forEach((x) => x.remove());
       if (ctl) ctl.destroy(); if (view) view.destroy(); el.remove(); hold.remove(); D.require('data/underlays').forget(); D.require('data/underlay-drawing').forget();
@@ -164,6 +164,18 @@
       await ctl.flush(); assert.deepEqual((await underlays.read((await D.require('data/datasets').list()).find((x) => x.name === 'Modellen').id))[0].corners, item.corners);
       const lines = await D.require('data/underlay-drawing').read(item); assert.ok(lines.source.items.filter((x) => x.kind === 'path' && x.pts.length === 2 && Math.hypot(x.pts[0][0] - x.pts[1][0], x.pts[0][1] - x.pts[1][1]) > 300).every((x) => Math.min(Math.abs(x.pts[0][0] - x.pts[1][0]), Math.abs(x.pts[0][1] - x.pts[1][1])) < 6), 'the long lines level and upright');
       press(hold.querySelector('[data-plan-underlay-straight]')); press(hold.querySelector('[data-plan-underlay-straight-back]')); await waitFor(() => !item.corners && !ctl.state.loading.size, 'the photo as it came'); assert.ok(Math.hypot(item.origin[0] - before.origin[0], item.origin[1] - before.origin[1]) < 0.02, item.origin + ' ' + before.origin);
+    });
+    return 'ok';
+  }, 120000);
+
+  test('photo plan P-3019: the plan made anew while a photo is measured or straightened, as when a tablet is turned, keeps what was pointed at', async (assert) => {
+    await onPlan(photo(), async ({ item, anew, view, hold, waitFor, press, dialog, ctl }) => {
+      const underlays = D.require('data/underlays'); const pick = (p) => view.tool().click(...view.pixelOf(underlays.transformOf(item).to([p[0] / PX, p[1] / PX])));
+      press(hold.querySelector('[data-plan-underlay-straight]')); pick([1, 1]); pick([15, 1]); let now = await anew(); assert.deepEqual([now.state.straight.own.length, !!view.tool(), !!hold.querySelector('[data-plan-underlay-straight-panel]')], [2, true, true]); assert.equal(now.state.straight.item, now.state.items[0]);
+      press(hold.querySelector('[data-plan-underlay-calibrate]')); assert.equal(now.state.straight, null); pick([2, 2.4]); now = await anew(); assert.ok(now.state.cal.own[0] && !now.state.cal.own[1] && now.state.cal.step === 1); pick([16, 2.4]); assert.ok(now.state.cal.own[1] && !view.tool());
+      press(hold.querySelector('[data-plan-underlay-cal-cancel]')); now = await anew(); assert.equal(now.state.cal, null, 'given up is given up');
+      // The dialog of the plan before: Kalibrera there begins it in the one shown now.
+      now.openParts(now.state.items[0]); const box = await waitFor(dialog, 'the dialog'); now = await anew(); press(await waitFor(() => box.querySelector('[data-plan-scale-calibrate]'), 'Kalibrera')); await waitFor(() => now.state.cal, 'measured in the plan shown'); assert.ok(ctl !== now);
     });
     return 'ok';
   }, 120000);

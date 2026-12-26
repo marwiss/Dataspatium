@@ -42,7 +42,7 @@
 
     /**
      * @param {any} ctx the shell's context (ui)
-     * @param {{view: any, item: any, name: string, storey: string, host: any, done: () => void, go?: boolean, again?: () => void, calibrate?: () => void, placed?: () => void, laid?: () => boolean}} o the plan's handle, the underlay with its
+     * @param {{view: any, item: any, name: string, storey: string, host: any, done: () => void, go?: boolean, again?: (measured: boolean) => void, calibrate?: () => void, placed?: () => void, laid?: () => boolean}} o the plan's handle, the underlay with its
      *   name, the storey shown, what the model view gives (`storeys`, `planOf`, `types`, `ops`, `load`, `add`), `done`, called when closed,
      *   `go`: the choices remembered are taken without the dialog, `again`: that done in the plan shown now,
      *   `calibrate`, the person rather measures the scale, `placed`, called when the underlay has got another scale here, and `laid`, whether a person has given it one
@@ -216,7 +216,7 @@
             h('div', { class: 'dm-row-wrap dm-parts-measures' }, field('thin', c.thin, (v) => { c.thin = v; }), field('thick', c.thick, (v) => { c.thick = v; }), field('gap', c.gap, (v) => { c.gap = v; }))));
         const ok = await overlays.dialog.open({ title: say('title', { name: o.name }), size: 'lg', body: (finish) => { done = finish; return body; }, actions: [{ label: t('common.cancel'), value: false }, { label: say('go'), variant: 'primary', value: true, primary: true }] });
         // The plan was made anew while the dialog stood open (a tablet turned): what was chosen goes on in the one shown now.
-        if (!alive) { if (ok === true && o.again) { s.choice = c; remember(); o.again(); } return; }
+        if (!alive) { if ((ok === true || ok === 'calibrate') && o.again) { s.choice = c; remember(); o.again(ok === 'calibrate'); } return; }
         if (ok === 'calibrate') { /** @type {any} */ (o.calibrate)(); return; }
         if (ok === 'texts') { s.choice = c; await readTexts(); if (alive) await choose(); return; }
         if (!ok) { if (s.finds) startToggling(); else if (s.step === 'point') startPointing(); else close(); return; }

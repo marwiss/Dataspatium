@@ -21,6 +21,7 @@
     const opened = new Map();
     /** The height given by hand to Bygg delar's list. */ let listHeight = '';
     /** The lines of underlays that show, the model's storeys as last seen, and the underlays that went with a storey undone, per model. */
+    /** What was pointed at when a line was made anew (a tablet turned, another theme): Kalibrera and Räta upp go on in the next one. @type {Map<string, any>} */ const pointed = new Map();
     const lines = new Map(); const seen = new Map(); const away = new Map(); let following = Promise.resolve();
     /**
      * The underlays follow the model's storeys (P-1844): those laid with a storey made for them go when it is undone, and come back when
@@ -237,8 +238,16 @@
         stopParts(); stopCalibration(); stopStraight();
         // The placement's fields would stand between the buttons and what is found.
         if (!was) s.placing = null;
-        if (!was) s.parts = { item, panel: D.require('ui/bearbeta/drawing-parts').create(ctx, { view, item, name: nameOf(item), storey: o.storey, host: o.parts, go, again: () => { const line = lines.get(o.datasetId); const same = line && line.state.items.find((/** @type {any} */ x) => keyOf(x) === keyOf(item)); if (same && line.storey === item.storey) line.openParts(same, true); }, calibrate: () => { calibrate(item); render(); }, placed: () => { save(); draw(item).catch((err) => D.log('plan-underlays', err)); }, laid: () => item.kind === 'dxf' || scaled(item), done: () => { s.parts = null; render(); } }) };
+        if (!was) s.parts = { item, panel: D.require('ui/bearbeta/drawing-parts').create(ctx, { view, item, name: nameOf(item), storey: o.storey, host: o.parts, go, again: (/** @type {boolean} */ measured) => { inNext(item, (line, same) => (measured ? line.calibrate(same) : line.openParts(same, true))).catch((err) => D.log('plan-underlays', err)); }, calibrate: () => { calibrate(item); render(); }, placed: () => { save(); draw(item).catch((err) => D.log('plan-underlays', err)); }, laid: () => item.kind === 'dxf' || scaled(item), done: () => { s.parts = null; render(); } }) };
         render();
+      }
+      /** The line that shows now, once it has its underlays: this one was taken away while a question stood open. @param {any} item @param {(line: any, same: any) => void} act */
+      async function inNext(item, act) {
+        for (let i = 0; i < 100; i++) {
+          const line = lines.get(o.datasetId); if (line) await line.ready;
+          if (line && lines.get(o.datasetId) === line) { const same = line.state.items.find((/** @type {any} */ x) => keyOf(x) === keyOf(item)); if (same && line.storey === item.storey) act(line, same); return; }
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
       }
       function stopParts() { if (s.parts) s.parts.panel.destroy(); s.parts = null; }
 
@@ -468,11 +477,19 @@
       function destroy() {
         if (!alive) return;
         flush().catch((err) => D.log('plan-underlays', err));
+        const open = s.cal || s.straight; pointed.delete(o.datasetId); if (open) pointed.set(o.datasetId, { key: keyOf(open.item), storey: o.storey, cal: s.cal && Object.assign({}, s.cal), own: s.straight && s.straight.own, at: performance.now() });
         stopParts(); stopStraight(); stopPointing();
         alive = false; if (lines.get(o.datasetId) === api) lines.delete(o.datasetId); letGo();
         delete /** @type {any} */ (o.el)._dmUnderlays;
       }
       view.onDestroy(destroy);
+      /** Goes on with what was being pointed at in the line before this one. */
+      function goOn() {
+        const was = pointed.get(o.datasetId); pointed.delete(o.datasetId); if (!was || was.storey !== o.storey || performance.now() - was.at > 20000 || s.cal || s.straight || s.parts) return;
+        const item = here().find((x) => keyOf(x) === was.key); if (!item) return;
+        if (was.cal) { s.cal = Object.assign(was.cal, { item }); if (was.cal.step >= 0) point(was.cal.step); } else { straighten(item); /** @type {any} */ (s.straight).own.push(...was.own); if (was.own.length === 4) stopPointing(); }
+        marks();
+      }
       render();
       const ready = (async () => {
         try { s.items = await underlays.read(o.datasetId); } catch (err) { D.log('plan-underlays', err); s.items = []; }
@@ -481,7 +498,7 @@
         await Promise.all(here().filter((x) => x.visible).map((x) => draw(x)));
         // The files of the collections shown, so that their names and pages can be chosen.
         await Promise.all(here().filter((x) => x.kind !== 'dxf').map((x) => filesOf(x.dataset, x.kind).catch(() => [])));
-        if (alive) render();
+        if (alive) { goOn(); render(); }
       })();
       const api = { state: s, storey: o.storey, ready, add, fetchFile, addPages, layPages, take, remove, calibrate, straighten, applyStraight, point, applyCalibration, openParts, flush, keyOf, destroy };
       /** @type {any} */ (o.el)._dmUnderlays = api; lines.set(o.datasetId, api);

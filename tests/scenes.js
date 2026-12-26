@@ -2947,7 +2947,7 @@
     /** Clicks in the storey's plan, in metres, as the tool takes them; the last place is also where the pointer rests. @param {number[][]} points */
     async function clicks(points) {
       const el = await until(() => { const x = q('[data-model-plan] .dm-model-plan-map'); return x && x._dmStorey && x._dmStorey.tool() && x; }, 'the plan with a tool'); const view = el._dmStorey;
-      for (const p of points) { const [x, y] = view.pixelOf(p); view.tool().move(x, y); view.tool().click(x, y); await wait(200); }
+      for (const p of points) { const [x, y] = view.pixelOf(p); if (view.tool().move) view.tool().move(x, y); view.tool().click(x, y); await wait(200); }
     }
     /** The pointer rests at a place in the storey's plan, so that what is being drawn follows it. @param {number[]} p */
     async function hover(p) { const view = q('[data-model-plan] .dm-model-plan-map')._dmStorey; const [x, y] = view.pixelOf(p); view.tool().move(x, y); await wait(200); }
