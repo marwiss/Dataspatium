@@ -213,7 +213,9 @@ HELPERS = """(async () => { const D = Dataspatium; await D.ensure(['families', '
     run: async (name, args) => { let asked = 0;
       const out = await D.require('data/commands').run(name, args, { ai: true, by: { way: 'bridge', name: 'check_five_clients.py', version: '1' }, approve: async (cmd, a) => { asked++; return cmd.name === name && Object.keys(args).every((k) => String(a[k]) === String(args[k])); } }); return { ok: out.ok, error: out.error || null, result: out.result, asked }; },
     make: async (bytes) => { const m = await oc.createContainer(c, project, { title: 'Provhuset', path: '/' }, file(u(bytes)), {}); return String((m.container && m.container.document_id) || (m.version && m.version.document_id)); },
-    send: async (doc, bytes, base, message, resolves) => { try { const v = await oc.containerVersion(c, project, doc, file(u(bytes)), { baseVersionIndex: base, message, resolvesConflict: resolves || null }); return { version: Number(v && v.version_index) || null }; } catch (err) { return told(err); } },
+    // What the server itself answered on the way is told too: the app asks again without a word when only the moment was wrong (P-3110).
+    send: async (doc, bytes, base, message, resolves) => { const log = D.require('api/cde-log'); const before = new Set(log.list().map((e) => e.id)); const raw = () => log.list().filter((e) => !before.has(e.id) && e.status >= 400).map((e) => `${e.operation} ${e.status}`);
+      try { const v = await oc.containerVersion(c, project, doc, file(u(bytes)), { baseVersionIndex: base, message, resolvesConflict: resolves || null }); return { version: Number(v && v.version_index) || null, raw: raw() }; } catch (err) { return { ...told(err), raw: raw() }; } },
     bytes: async (doc, version) => b((await oc.baseBytesOf(c, doc, version)).bytes),
     model: async (id) => b((await D.require('data/model').original(id)).bytes),
     conflicts: async (base, ours, theirs) => { const r = await D.require('data/ifc-merge').merge(u(base), u(ours), u(theirs), { quantities: true }); const l = D.require('data/ifc-merge').details(r.conflicts || [], { versionIndex: 2 });
@@ -360,6 +362,7 @@ class Trial:
     def __init__(self, out, server, windows, times):
         self.out, self.server, self.windows, self.times = out, server, windows, times
         self.rows, self.orders = [], []
+        self.refusals = self.unseen = 0
 
     def took(self, role, what, began):
         self.times.setdefault(role, {}).setdefault(what, []).append(round(time.time() - began, 1))
@@ -435,6 +438,15 @@ class Trial:
             fault(f"{title}: {role}: the rooms were not worked out: {m['rooms']}")
         return base64.b64decode(m["bytes"]), asked, (m.get("rooms") or {}).get("guids") or [], (m.get("rooms") or {}).get("measured") or []
 
+    def answered(self, title, role, got):
+        """The server's own refusals of one sending; those beyond the one that a person is asked about were asked again by the app, unseen."""
+        raw = got.get("raw") or []
+        seen = 1 if got.get("details") or got.get("conflicts") else 0
+        self.unseen += max(0, len(raw) - seen)
+        self.refusals += seen
+        if raw:
+            say(f"  {title}: {role}: the server refused {len(raw)} times: {', '.join(raw)}; {seen} with conflicts")
+
     def deliver(self, title, document, start, files, order, messages):
         """The five files sent on version 1 at the same time, begun in the order; what is refused is settled in the app and sent on the latest."""
         gate = time.time() + 1.5
@@ -452,6 +464,8 @@ class Trial:
         overlap = max(a[2] for a in answers) < min(a[3] for a in answers)
         say(f"  {title}: all five sent within {max(a[2] for a in answers) - min(a[2] for a in answers):.1f} s; " + ("the last had begun before the first had an answer" if overlap else "some had an answer before the last began"))
         stored, asked_of, worked_of, measured_of = {1: ""}, {}, {}, {}
+        for role, got, _b, _e in answers:
+            self.answered(title, role, got)
 
         def became(role, version):
             stored[version] = role
@@ -481,6 +495,7 @@ class Trial:
                 else:  # the document had moved on between the look and the sending
                     time.sleep(1)
                 got = self.windows[role].five("send", document, b64(own), on, messages[role], resolves)
+                self.answered(title, role, got)
                 if got.get("version"):
                     became(role, got["version"])
             if not got.get("version"):
@@ -659,6 +674,7 @@ def main():
             say(f"Seconds, {role}: " + "; ".join(f"{k} {', '.join(map(str, v))}" for k, v in x.items()))
         for x in windows.values():
             x.close()
+    say(f"The server refused {trial.refusals} sendings with conflicts, and {trial.unseen} without, which were sent again")
     say(f"===== five clients: {len(bad)} wrong")
     return 1 if bad else 0
 
