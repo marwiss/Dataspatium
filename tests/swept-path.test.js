@@ -83,6 +83,15 @@
     assert.ok(Math.max(...end.units[0].body.map(r)) > 17.3, 'farther out than its front corner'); assert.ok(Math.hypot(15 + 1.95, 2.3) < 17.2); const long = swept.drive(round(20, 1), made('Lmodf', { 'trailer.front': '1,6', 'trailer.rear': '0' })); assert.equal(long[0].units.length, 4); assert.equal(swept.mostOf(long).bends.length, 3); return 'ok';
   });
 
+  test('swept path: a missing measure keeps its capital in German inside the sentence', async (assert) => {
+    await load(); const i18n = D.require('ui/i18n'); const before = i18n.language(); await i18n.loadLanguage('de'); const { list } = D.require('ui/bearbeta/vehicle-choice');
+    try {
+      i18n.setLanguage('de', { persist: false }); assert.equal(list(['trailer.front']), 'Überhang vorn am Anhänger');
+      i18n.setLanguage('sv', { persist: false }); assert.equal(list(['trailer.front']), i18n.t('swept.trailer.front').replace(' (m)', '').toLowerCase());
+    } finally { i18n.setLanguage(before, { persist: false }); }
+    return 'ok';
+  });
+
   test('swept path: a design vehicle is chosen, its source said, and its measures are the person\'s own once changed (P-2045)', async (assert) => {
     await load(); const { t } = D.require('ui/i18n'); const KEY = 'dataspatium.swept-vehicle'; const was = localStorage.getItem(KEY); localStorage.removeItem(KEY); let f = /** @type {any} */ (null);
     try {

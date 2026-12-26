@@ -6,7 +6,7 @@
   const D = globalThis.Dataspatium;
   D.define('ui/bearbeta/vehicle-choice', ['ui/base', 'ui/basic', 'data/design-vehicles'], (base, basic, vehicles) => {
     const { h, t, i18n } = base; const { SOURCE, STANDARDS } = vehicles; const source = `${SOURCE.id} ${SOURCE.edition}`;
-    const fmt = (/** @type {number} */ v) => i18n.formatNumber(v, { maximumFractionDigits: 3 }); const list = (/** @type {string[]} */ keys) => keys.map((k) => t('swept.' + k).replace(/ \([^()]*\)$/, '').toLowerCase()).join(', ');
+    const fmt = (/** @type {number} */ v) => i18n.formatNumber(v, { maximumFractionDigits: 3 }); const list = (/** @type {string[]} */ keys) => keys.map((k) => D.inline(t('swept.' + k).replace(/ \([^()]*\)$/, ''))).join(', ');
     /** The list, with the person's own measures first. @param {any} v the vehicle @param {() => void} chosen after it has been filled in and kept @param {any} [more] attributes */
     const select = (v, chosen, more = {}) => basic.select(t('swept.standard'), [{ value: '', label: t('swept.standard.none') }].concat(STANDARDS.map((x) => ({ value: x.code, label: t('swept.vehicle.' + x.code) }))), v.standard || '', (code) => { vehicles.choose(v, code); vehicles.keep(v); chosen(); }, Object.assign({ title: t('swept.standard.tip', { source }) }, more));
     /** What the vehicle is called where its result stands: with its source, or that the measures are the person's own. @param {any} v */
