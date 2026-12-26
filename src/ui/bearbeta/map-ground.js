@@ -108,7 +108,7 @@
         const name = await ui.dialog.prompt(t('common.name'), { title: t('ground.save'), okLabel: t('common.save'), value: t('ground.save.name', { name: host.name ? host.name() : '' }) });
         if (!name || !name.trim()) return;
         try {
-          const meta = await ground.saveLayer(list, name.trim());
+          const meta = await ground.saveLayer(list, name.trim(), [host.origin ? host.origin() : '', s.heights, s.lines].filter(Boolean));
           const msg = t('ground.saved', { name: meta.name });
           shell.log(msg, 'ok');
           ui.toast.show(msg, { kind: 'ok', action: { label: t('ground.open'), onClick: () => { D.require('data/open-in').open({ store: ctx.store, shell: shell }, meta.id); } } });

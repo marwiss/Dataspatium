@@ -280,8 +280,12 @@
       const description = options.description || describe(opId, params, result);
       // A recipe replayed on the same dataset (an API update) is already in its log.
       if (!options.noLog) await datasets.appendLog(handle, options.logAction || 'op', { op: opId, params: redactSecrets(op, ctx.logged || params), result: result || {}, description });
+      // What the step took in from other datasets stays written with the data (data/project-ties).
+      const tied = await datasets.tieHandle(handle, (JSON.stringify(params).match(/\bds_[a-z0-9]{8,}\b/g) || []).concat(ctx.readFrom || []));
       await datasets.refreshCounts(handle);
       datasets.scheduleSave(id);
+      // The list of datasets is what tells whom the data belongs to, so a new tie is there at once.
+      if (tied) await datasets.saveNow(id).catch((/** @type {any} */ err) => D.log('recipes', 'the tie was not saved yet', err));
       // What no dialog could foresee (a pivot, a code step, SQL) is told afterwards, with the way back.
       const gone = guard && guarded.length ? guard.lost(guarded, columnsBefore, handle.columns) : [];
       if (gone.length && !options.noLog) datasets.notify('protected-lost', { id, columns: gone });

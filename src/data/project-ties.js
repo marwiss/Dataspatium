@@ -43,7 +43,7 @@
     async function inherit(source, get) {
       if (!source || typeof source !== 'object') return source;
       const own = new Set(of({ source }).map(keyOf)); const homes = new Map();
-      for (const id of refs({ source }).slice(0, 200)) {
+      for (const id of refs({ source })) {
         for (const tie of of(await get(id).catch(() => null))) if (!own.has(keyOf(tie))) homes.set(keyOf(tie), { connectorId: tie.connectorId, host: tie.host, projectId: tie.projectId });
       }
       return homes.size ? Object.assign({}, source, { homes: (source.homes || []).concat(Array.from(homes.values())) }) : source;

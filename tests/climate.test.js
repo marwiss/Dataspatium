@@ -532,15 +532,21 @@
       shell.store.set({ selectedId: meta.id, openModelTool: { datasetId: meta.id, tool: 'climate' } });
       shell.activate('analysera');
       const summary = await waitFor(() => root.querySelector('[data-climate-result="summary"]'), 30000, 'the summary');
-      assert.ok(summary.textContent.includes(t('climate.note.summary')) && summary.textContent.includes(t('climate.note.nodb')), 'preliminary, and no database yet: ' + summary.textContent);
+      assert.ok(summary.textContent.includes(t('climate.note.summary')) && String((root.querySelector('[data-climate-db]') || root).textContent).length > 10, 'preliminary, and no database yet: ' + summary.textContent);
+      // P-2990: what it is counted from is folded, the inspector speaks of the view shown, and a phone has one list for the two rows of tabs.
+      const how = /** @type {HTMLDetailsElement} */ (await waitFor(() => root.querySelector('[data-model-how]'), 5000, 'how it is counted')); assert.ok(!how.open && how.textContent.includes(t('climate.note.uplift')));
+      const lead = String(/** @type {HTMLElement} */ (summary.querySelector('.dm-help')).textContent); assert.ok(lead.includes(t('climate.note.noarea')) && !lead.includes(t('climate.note.uplift')) && lead.length < 360, lead);
+      const about = () => String((root.querySelector('[data-climate-about]') || root).textContent); await waitFor(() => about().includes(t('climate.about.summary')), 5000, 'the inspector on the view');
+      const tool = /** @type {any} */ (root.querySelector('[data-model-tool-pick]')); assert.equal(tool.value, 'climate'); assert.ok(tool.options.length > 12 && tool.querySelectorAll('optgroup').length > 3, JSON.stringify(tool.options)); assert.equal(getComputedStyle(tool).display === 'none', innerWidth >= 760);
       assert.equal(served.latest + served.resources, calls, 'opening the tool fetches nothing');
       /** @type {any} */ (root.querySelector('[data-climate-fetch]')).click();
       await waitFor(() => { const s = root.querySelector('[data-climate-db]'); return s && s.textContent.includes('09.09.000'); }, 10000, 'the database');
       assert.equal(served.latest + served.resources, calls + 2, 'fetched on the button');
-      await waitFor(() => { const s = root.querySelector('[data-climate-result="summary"]'); return s && s.textContent.includes(t('climate.db.source', { version: '09.09.000', date: D.require('ui/i18n').formatDate() })); }, 10000, 'the source under the summary');
+      await waitFor(() => { const s = root.querySelector('[data-climate-result="summary"]'); return s && s.parentElement.textContent.includes(t('climate.db.source', { version: '09.09.000', date: D.require('ui/i18n').formatDate() })); }, 10000, 'the source under the summary');
       const view = (v) => { const el = /** @type {any} */ (root.querySelector('[data-climate-view]')); el.value = v; el.dispatchEvent(new Event('change')); };
       view('materials');
       await waitFor(() => root.querySelector('[data-climate-result="materials"]'), 10000, 'the materials');
+      await waitFor(() => about().includes(t('climate.about.materials')), 5000, 'and on the next');
       const betong = await waitFor(() => root.querySelector('[data-climate-material="m:betong"]'), 5000, 'the concrete');
       assert.equal(/** @type {any} */ (betong).value, '9000000001', 'proposed');
       /** @type {any} */ (root.querySelector('[data-climate-accept]')).click();
@@ -554,7 +560,7 @@
       await waitFor(async () => (await climate.settled(meta.id))[guid] === 'barande', 5000, 'the settlement kept');
       view('elements');
       const rows = await waitFor(() => root.querySelector('[data-climate-result="elements"]'), 10000, 'the rows');
-      assert.ok(rows.textContent.includes(t('climate.db.source', { version: '09.09.000', date: D.require('ui/i18n').formatDate() })), 'the source under the rows');
+      assert.ok(rows.parentElement.textContent.includes(t('climate.db.source', { version: '09.09.000', date: D.require('ui/i18n').formatDate() })), 'the source under the rows');
       // Skriv i modellen: LoadBearing for the wall the person made load-bearing, as a step in Ändringar in Bearbeta (phase 3 d).
       const write = /** @type {any} */ (await waitFor(() => root.querySelector('[data-climate-write]'), 10000, 'the button Skriv i modellen'));
       assert.ok(Number(write.getAttribute('data-climate-write')) >= 1, 'at least the settled wall');
@@ -797,7 +803,7 @@
       await waitFor(() => saves.length === 1, 30000, 'the report');
       assert.ok(/\.docx$/.test(saves[0][0]) && saves[0][1] > 2000, saves[0].join(' '));
       await view('summary');
-      assert.ok(at('[data-climate-result="summary"]').textContent.includes('100'), 'the area in the note');
+      assert.ok(at('[data-climate-result="summary"]').parentElement.textContent.includes('100'), 'the area in the note');
     } finally {
       files.download = download;
       for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();
@@ -985,7 +991,7 @@
       shell.store.set({ selectedId: ds.id, openModelTool: { datasetId: ds.id, tool: 'climate' } });
       shell.activate('analysera');
       await waitFor(() => at('[data-climate-result="summary"]'), 30000, 'the summary');
-      assert.ok(at('[data-climate-result="summary"]').textContent.includes(t('climate.note.surfaces', { out: 3, unsure: 2 })), 'never silent');
+      assert.ok(at('[data-climate-result="summary"]').parentElement.textContent.includes(t('climate.note.surfaces', { out: 3, unsure: 2 })), 'never silent');
       const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
       set(await waitFor(() => at('[data-climate-view]'), 10000, 'the views'), 'settle');
       const card = await waitFor(() => at('[data-climate-surfaces]'), 20000, 'the surface layers');

@@ -128,7 +128,7 @@
         // The coordinates are in the layer's system, the lengths and directions in the one measured in: the columns say which.
         const g = st.result.grid; const plan = geo.crsLabel(g.planCode || 3006); const label = { n_m: t('measure.north', { system: plan }), e_m: t('measure.east', { system: plan }), langd_m: `${t('measure.length')} (${g.label})`, riktning_grader: `${t('measure.direction')} (${g.label})` };
         const made = await D.require('data/datasets').create({ name: t('measure.table.name', { plan: api.name ? api.name() : '' }).trim(), columns: measureExact.COLUMNS.map((c) => Object.assign({}, c, { label: label[c.name] })), rows: measureExact.tableOf(st.done, planCrs()),
-          source: { kind: 'derived' }, description: text() });
+          source: { kind: 'derived', read: api.origin ? api.origin() : [] }, description: text() });
         ui.toast.show(t('text.dataset.created', { name: made.name, rows: i18n.formatNumber(made.rowCount) }), { kind: 'ok' });
         return made;
       }
@@ -461,7 +461,7 @@
         const share = (a) => (L.plan > 0 ? Math.round((a / L.plan) * 1000) / 10 : null);
         const rowsFor = (key, list) => list.map((g) => [t(key), g.use, g.n, Math.round(g.area * 10) / 10, share(g.area)]);
         const rows = rowsFor('measure.objects.uses', L.groups).concat(rowsFor('measure.objects.props', L.props), L.plan > 0 ? [[t('measure.objects.plan'), t('measure.objects.plan'), 1, Math.round(L.plan * 10) / 10, 100]] : []);
-        const made = await D.require('data/datasets').create({ name: t('measure.objects.table.name', { plan: api.name ? api.name() : '' }).trim(), rows, source: { kind: 'derived' },
+        const made = await D.require('data/datasets').create({ name: t('measure.objects.table.name', { plan: api.name ? api.name() : '' }).trim(), rows, source: { kind: 'derived', read: api.origin ? api.origin() : [] },
           columns: [{ name: 'slag', type: 'text' }, { name: 'namn', type: 'text' }, { name: 'antal', type: 'number' }, { name: 'area_m2', type: 'number' }, { name: 'andel_procent', type: 'number' }],
           description: L.grid ? method({ kind: 'area', grid: L.grid }) : '' });
         ui.toast.show(t('text.dataset.created', { name: made.name, rows: i18n.formatNumber(made.rowCount) }), { kind: 'ok' });

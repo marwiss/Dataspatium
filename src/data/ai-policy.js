@@ -12,6 +12,9 @@
  * - `gate` is the one place in the way of the commands (data/commands runNow): before the arguments are looked at and before anybody is
  *   asked it refuses what names such data, and code that could read all of it. `after` looks at the answer: lists are given without what
  *   belongs to the project, and an answer that names or was read out of it is held back.
+ * - Whoever asks from outside is told that something is held back and how many entries, never which project or server. What is not there
+ *   and what is held back have the same answer, so that a guessed name is not confirmed. The person reads the project, the server and who
+ *   can change it in the AI log (`held` on an answer, which is not copied when the answer is sent).
  */
 (function () {
   'use strict';
@@ -19,7 +22,7 @@
   D.define('data/ai-policy', ['data/datasets', 'data/project-ties', 'platform/consent'], (datasets, ties, consent) => {
     const t = (/** @type {string} */ k, /** @type {any} */ p) => D.t(k, p);
     /** How long an answer and a failure are kept, and how long a server may take, in ms; the tests shorten them. */
-    const tuning = { keep: 120000, retry: 15000, wait: 10000 };
+    const tuning = { keep: 120000, retry: 15000, wait: 10000, all: 20000, atOnce: 6 };
     /** @typedef {{local: boolean, read: boolean, project: string, server: string}} Said */
     /** @type {Map<string, {until: number, said: Promise<Said>}>} */ const kept = new Map();
     const hostOf = (/** @type {any} */ c) => { try { return new URL(String(c.baseUrl)).host; } catch (_e) { return ''; } };
@@ -50,10 +53,29 @@
       const said = await /** @type {any} */ (kept.get(key)).said;
       return tie.projectName ? Object.assign({}, said, { project: tie.projectName }) : said;
     }
+    /**
+     * What many projects of one server say, a few at a time. When the server has failed that many times in a row, or the time is out, the
+     * rest count as local without being asked. @param {any[]} list @returns {Promise<Said[]>}
+     */
+    async function askAll(list) {
+      const out = /** @type {Said[]} */ ([]); let next = 0; let failed = 0; const until = Date.now() + tuning.all;
+      await Promise.all(Array.from({ length: Math.min(tuning.atOnce, list.length) }, async () => {
+        while (next < list.length) {
+          const n = next++; const tie = list[n];
+          if (failed >= tuning.atOnce || Date.now() > until) { out[n] = { local: true, read: false, project: tie.projectName || tie.projectId, server: tie.connectorName || tie.host || '?' }; continue; }
+          out[n] = await ask(tie); failed = out[n].read ? 0 : failed + 1;
+        }
+      }));
+      return out;
+    }
     /** Forgets what was read. */
     function forget() { kept.clear(); }
-    /** Why something is not handed out, in words: which project, and who can change it. @param {Said} said */
+    /** Why something is not handed out, in words for the person: which project, and who can change it. @param {Said} said */
     const refusal = (said) => t(said.read ? 'aipolicy.refused' : 'aipolicy.unread', { project: said.project, server: said.server });
+    /** The same for several, each once. @param {Said[]} list */
+    const refusals = (list) => Array.from(new Set(list.map(refusal))).slice(0, 5).join(' ');
+    /** An answer with what the person alone is to read beside it: not enumerable, so that it follows neither a copy nor what is sent. @template {object} T @param {T} out @param {string} held @returns {T} */
+    const tell = (out, held) => Object.defineProperty(out, 'held', { value: held, configurable: true });
 
     // ---------------------------------------------------------------------------- what belongs to such a project
     const low = (/** @type {any} */ s) => String(s).trim().toLocaleLowerCase('sv');
@@ -63,7 +85,7 @@
     /**
      * The datasets that no AI outside this computer may read, or null when there are none. The trash is part of it.
      * @returns {Promise<null|View>}
-     * @typedef {{current: (name: any) => boolean, dataset: (id: any) => Said|null, named: (ref: any) => Said|null, titled: (name: string) => Said|null, inText: (text: string) => Said|null, item: (x: any) => Said|null, exists: (id: any) => boolean, follow: (lists: any[][]) => void, any: Said}} View
+     * @typedef {{current: (name: any) => boolean, dataset: (id: any) => Said|null, named: (ref: any) => Said|null, titled: (name: string) => Said|null, inText: (text: string) => Said|null, project: (text: string) => Said|null, item: (x: any) => Said|null, exists: (id: any) => boolean, follow: (lists: any[][]) => void, any: Said}} View
      */
     async function view() {
       const all = await datasets.list('all'); const services = new Map((await D.require('api/connectors').list()).filter(serves).map((/** @type {any} */ c) => [c.id, serves(c)]));
@@ -89,7 +111,8 @@
       };
       return {
         any: /** @type {Said} */ (closed.values().next().value), exists: (id) => known.has(id), current: (n) => called.has(n), dataset: (id) => closed.get(String(id)) || null,
-        named: (ref) => closed.get(String(ref)) || items.get(String(ref)) || names.get(low(ref)) || null, titled: (n) => titles.get(n) || null, inText, item: (x) => (x && items.get(x.id)) || null,
+        named: (ref) => closed.get(String(ref)) || items.get(String(ref)) || names.get(low(ref)) || null, titled: (n) => titles.get(n) || null, inText,
+        project: (text) => Array.from(closed.values()).find((s) => s.project.length > 2 && low(text).includes(low(s.project))) || null, item: (x) => (x && items.get(x.id)) || null,
         /** What is saved about the datasets, list by list; one may name another. */
         follow(lists) {
           const list = lists.flat().filter((x) => x && x.id);
@@ -105,8 +128,8 @@
     const OPEN = new Set(['list_operations', 'describe_operation', 'find_place', 'read_section', 'search_bsdd', 'compute_georeference', 'list_sheet_settings', 'list_sources', 'cde_list_sources', 'cde_list_projects']);
     /** Words that are written or looked for and point at nothing; an id in them counts all the same. */
     const FREE = new Set(['name', 'title', 'description', 'text', 'comment', 'note', 'message', 'label', 'labels', 'author', 'responsible', 'assigned_to', 'drawn', 'tags', 'folder', 'storey', 'storeys', 'rooms', 'column', 'columns', 'ifc_class', 'type_name', 'content_base64', 'type', 'kind', 'format', 'status', 'priority']);
-    /** Code and SQL, where a name stands among other words. */
-    const CODE = new Set(['sql', 'code', 'body', 'expression']);
+    /** Code, where a name stands among other words, and SQL, where it is an identifier. */
+    const CODE = new Set(['code', 'body', 'expression']); const SQL = new Set(['sql', 'statement']);
     /** Code reads every dataset there is, so nothing says what it takes. */
     const CODES = /^(run_r|run_python|run_script)$/; const CODE_STEP = /"(run_r|run_python|run_script|r_step|python_step|table\.r_step|table\.python_step)"|"type":"code"|"scriptId":/;
     /** Without a dataset these are about all of them. */
@@ -122,35 +145,57 @@
         if (/^\s*[[{]/.test(x)) { let inner; try { inner = JSON.parse(x); } catch (_e) { inner = null; } if (inner) return walk(inner, key, depth + 1); }
         if (CODE.has(key)) return v.inText(x);
         for (const id of x.match(/\bds_[a-z0-9]{8,}\b/g) || []) { const s = v.dataset(id); if (s) return s; }
+        if (SQL.has(key)) { for (const word of D.require('data/query').identifiers(x)) { const s = v.named(word); if (s) return s; } return null; }
         return FREE.has(key) ? null : v.named(x);
       };
       return walk(args, '', 0);
     }
     /**
-     * Before a command from outside runs. @param {any} cmd its post @param {any} args @param {{lists: () => Promise<any[][]>, files: Map<string, any>, project: (args: any) => Promise<any>}} own
-     *   lists: what is saved about the datasets; files: what commands have made; project: the tie of a command to a server's project
-     * @returns {Promise<{no: string|null, view: View|null}>}
+     * Before a command from outside runs. @param {any} cmd its post @param {any} args @param {{lists: () => Promise<any[][]>, files: Map<string, any>, project: (args: any) => Promise<any>, server: (args: any) => Promise<any>}} own
+     *   lists: what is saved about the datasets; files: what commands have made; project: the ties of a command to a server's project
+     *   (`missing` in words when there is none); server: the server alone, as a tie without a project
+     * @returns {Promise<Gate>}
+     * @typedef {{no: any, view: View|null, tidy: null|((result: any) => Promise<any>), shut: string[]}} Gate no: the answer when it is
+     *   refused; tidy: what takes the closed ones out of a list; shut: what kinds a missing name of may be one that is held back
      */
     async function gate(cmd, args, own) {
-      const a = args && typeof args === 'object' ? args : {};
-      const tie = cmd.group === 'server' && a.project ? await own.project(a) : cmd.name === 'fetch_source' && a.source ? serves((await D.require('api/connectors').list()).find((/** @type {any} */ c) => c.id === a.source || low(c.name) === low(a.source))) : null;
-      if (tie) { const said = await ask(tie); if (said.local) return { no: refusal(said), view: null }; }
-      const v = await view(); if (!v || OPEN.has(cmd.name)) return { no: null, view: v };
+      const a = args && typeof args === 'object' ? args : {}; const shut = /** @type {string[]} */ ([]); let tidy = /** @type {any} */ (null);
+      const no = (/** @type {string} */ held, key = 'aipolicy.hidden') => ({ no: tell({ ok: false, refused: true, error: t(key) }, held), view: null, tidy: null, shut });
+      if (cmd.group === 'server' && a.project) {
+        const at = await own.project(a); if (at && at.missing) return no(at.missing);
+        const said = at ? (await askAll(at.ties)).find((s) => s.local) : null; if (said) return no(refusal(said));
+      }
+      if (cmd.name === 'cde_list_projects') {
+        const server = await own.server(a);
+        if (server) tidy = async (/** @type {any} */ r) => { const said = await askAll(r.projects.map((/** @type {any} */ p) => Object.assign({}, server, { projectId: String(p.id), projectName: String(p.name || '') }))); return without(r, 'projects', (/** @type {any} */ _p, /** @type {number} */ i) => (said[i].local ? said[i] : null)); };
+      } else if (cmd.group !== 'server' && (typeof a.source === 'string' || cmd.name === 'list_sources')) {
+        const list = (await D.require('api/connectors').list()).filter(serves); const said = await Promise.all(list.map((/** @type {any} */ c) => ask(serves(c)))); /** @type {Map<string, Said>} */ const by = new Map();
+        list.forEach((/** @type {any} */ c, /** @type {number} */ i) => { if (said[i].local) by.set(c.id, said[i]).set(low(c.name), said[i]); });
+        const hit = typeof a.source === 'string' && (by.get(a.source) || by.get(low(a.source))); if (hit) return no(refusal(hit));
+        if (by.size) { shut.push('source'); if (cmd.name === 'list_sources') tidy = async (/** @type {any} */ r) => without(r, 'sources', (/** @type {any} */ s) => by.get(s.id) || null); }
+      }
+      const v = await view(); if (v) shut.push('dataset', 'script', 'list', 'chart', 'dashboard', 'document', 'flow'); if (v && cmd.name === 'fetch_file') shut.push('file');
+      if (!v || OPEN.has(cmd.name)) return { no: null, view: v, tidy, shut };
       v.follow(await own.lists());
       let hit = pointed(v, a);
       const flow = cmd.name === 'run_flow' || (cmd.name === 'check_flow' && a.flow) ? (await own.lists()).flat().find((x) => x && x.steps && (x.id === a.flow || low(x.name) === low(a.flow))) : null;
-      if (!hit && (CODES.test(cmd.name) || CODE_STEP.test(JSON.stringify([a.steps && typeof a.steps === 'string' ? parsed(a.steps) : a.steps, a.operation, flow && flow.steps])))) return { no: t('aipolicy.code', { why: refusal(v.any) }), view: v };
-      if (!hit && WHOLE.has(cmd.name) && !a.dataset && !(a.datasets && a.datasets.length)) hit = v.any;
+      if (!hit && (CODES.test(cmd.name) || CODE_STEP.test(JSON.stringify([a.steps && typeof a.steps === 'string' ? parsed(a.steps) : a.steps, a.operation, flow && flow.steps])))) return no(refusal(v.any), 'aipolicy.code');
+      if (!hit && WHOLE.has(cmd.name) && !a.dataset && !(a.datasets && a.datasets.length)) return no(refusal(v.any), 'aipolicy.whole');
       if (!hit && cmd.name === 'fetch_file' && own.files.has(String(a.file))) hit = fileOf(v, own.files.get(String(a.file)));
-      return { no: hit ? refusal(hit) : null, view: v };
+      return hit ? no(refusal(hit)) : { no: null, view: v, tidy, shut };
     }
     const parsed = (/** @type {string} */ s) => { try { return JSON.parse(s); } catch (_e) { return s; } };
     /** A file a command made: whose data is in it. One that nothing is known of counts as such a project's. @param {View} v @param {any} f */
     const fileOf = (v, f) => (f.of ? f.of.map((/** @type {string} */ id) => v.dataset(id)).find(Boolean) || (f.of.every((/** @type {string} */ id) => v.exists(id)) ? null : v.any) : v.any);
 
+    /** A list of an answer without some of its rows, how many that were, and for the person whose they are. @param {any} r @param {string} key @param {(x: any, i: number) => Said|null} whose */
+    function without(r, key, whose) {
+      const gone = /** @type {Said[]} */ ([]); const list = r[key].filter((/** @type {any} */ x, /** @type {number} */ i) => { const s = whose(x, i); if (s) gone.push(s); return !s; });
+      return gone.length ? tell(Object.assign({}, r, { [key]: list, withheld: t('aipolicy.withheld', { n: gone.length }) }), refusals(gone)) : r;
+    }
     /** A list without what belongs to such a project, and how many were left out. @param {View} v @param {string} name @param {any} result @param {Map<string, any>} files */
     function sieved(v, name, result, files) {
-      if (!result || typeof result !== 'object') return result; let gone = 0; let why = v.any;
+      if (!result || typeof result !== 'object') return result; const gone = /** @type {Said[]} */ ([]);
       const mine = (/** @type {any} */ x) => {
         if (name === 'list_files') return files.has(x.name) ? fileOf(v, files.get(x.name)) : null;
         if (name === 'list_items') return v.item(x) || (x.dataset && v.dataset(x.dataset)) || null;
@@ -161,9 +206,11 @@
       const out = Object.assign({}, result);
       for (const [k, list] of Object.entries(out)) {
         if (!Array.isArray(list)) continue;
-        out[k] = list.filter((x) => { const s = x && typeof x === 'object' ? mine(x) : null; if (s) { gone++; why = s; } return !s; }).map((x) => (name === 'list_ai_log' && x.dataset && !v.current(x.dataset) ? Object.assign({}, x, { dataset: null }) : x));
+        // What was refused stands in the log without the name, as it does when the name was of nothing.
+        const kept = (/** @type {any} */ x) => { const s = x && typeof x === 'object' ? mine(x) : null; if (s && name === 'list_ai_log' && x.state === 'refused') return Object.assign({}, x, { dataset: null }); if (s) gone.push(s); return s ? null : x; };
+        out[k] = list.map((x) => ({ x: kept(x), was: x })).filter((y) => y.x !== null || y.was === null).map(({ x }) => (name === 'list_ai_log' && x.dataset && !v.current(x.dataset) ? Object.assign({}, x, { dataset: null }) : x));
       }
-      if (gone) { if (typeof out.total === 'number') out.total = Math.max(0, out.total - gone); out.withheld = t('aipolicy.withheld', { n: gone, why: refusal(why) }); }
+      if (gone.length) { if (name !== 'list_issues' && typeof out.total === 'number') out.total = Math.max(0, out.total - gone.length); out.withheld = t('aipolicy.withheld', { n: gone.length }); tell(out, refusals(gone)); }
       return out;
     }
     /** Whether an answer names such a dataset, by its id or by its name in a field that names one. @param {View} v @param {any} x @param {string} key @param {number} depth @returns {Said|null} */
@@ -173,14 +220,26 @@
       for (const id of x.match(/\bds_[a-z0-9]{8,}\b/g) || []) { const s = v.dataset(id); if (s) return s; }
       return /^(name|dataset|datasets|model|models|plan|source|from|title)$/.test(key) ? v.titled(x) : null;
     }
+    /** Whether an error says that a name is of nothing, of the kinds where it may as well be held back. @param {string[]} shut @param {string} error */
+    function nothing(shut, error) {
+      if (!shut.length) return false; const mark = '\u0001'; const like = (/** @type {string} */ s) => wordy(s).split(mark).join('[^\\n]*');
+      const said = shut.map((k) => t('commands.err.missing', { what: t('commands.what.' + k), ref: mark })); if (shut.includes('dataset')) said.push(t('sql.err.table', { name: mark }));
+      return new RegExp(said.map(like).join('|')).test(error);
+    }
     /**
-     * What a command from outside answers, looked at before it is handed out. @param {View} v @param {any} cmd @param {any} out its answer @param {{files: Map<string, any>, read: Set<string>}} own read: the datasets that were read meanwhile
+     * What a command from outside answers, looked at before it is handed out. @param {{view: View|null, tidy?: any, shut?: string[]}} g what the gate gave @param {any} cmd @param {any} out its answer @param {{files: Map<string, any>, read: Set<string>}} own read: the datasets that were read meanwhile
+     * @returns {Promise<any>}
      */
-    function after(v, cmd, out, own) {
-      const touched = Array.from(own.read).map((id) => v.dataset(id)).find(Boolean) || null;
-      const held = (/** @type {Said} */ s) => ({ ok: false, error: t(cmd.writes && out.ok ? 'aipolicy.held.done' : 'aipolicy.held', { why: refusal(s) }) });
-      if (!out.ok) { const s = touched || v.inText(String(out.error || '')); return s ? Object.assign({}, out, { error: held(s).error }) : out; }
-      if (LISTS.has(cmd.name)) return Object.assign({}, out, { result: sieved(v, cmd.name, out.result, own.files) });
+    async function after(g, cmd, out, own) {
+      const v = g.view; const touched = (v && Array.from(own.read).map((id) => v.dataset(id)).find(Boolean)) || null;
+      const held = (/** @type {Said} */ s) => tell({ ok: false, error: t(cmd.writes && out.ok ? 'aipolicy.held.done' : 'aipolicy.held') }, refusal(s));
+      if (!out.ok) {
+        if (touched) return held(touched); const error = String(out.error || ''); const s = v && (v.inText(error) || v.project(error));
+        return s || nothing(g.shut || [], error) ? tell({ ok: false, refused: true, error: t('aipolicy.hidden') }, s ? refusal(s) : error) : out;
+      }
+      const listed = (/** @type {any} */ result) => { const r = Object.assign({}, out, { result }); return result && result.held ? tell(r, result.held) : r; };
+      if (g.tidy) return listed(await g.tidy(out.result));
+      if (!v) return out; if (LISTS.has(cmd.name)) return listed(sieved(v, cmd.name, out.result, own.files));
       const s = touched || spoken(v, out.result, '', 0); return s ? held(s) : out;
     }
     /**
@@ -192,10 +251,7 @@
       const leave = datasets.subscribe((/** @type {string} */ type, /** @type {any} */ x) => { if (type === 'created' && x && x.id) made.push(x.id); });
       return { read, async end() {
         stop(); leave(); const from = Array.from(read).filter((id) => v.dataset(id)); if (!from.length) return;
-        for (const id of made) {
-          const d = await datasets.get(id).catch(() => null); if (!d) continue;
-          const source = await ties.inherit(Object.assign({}, d.source || {}, { read: from }), (x) => datasets.get(x)); await datasets.updateMeta(id, { source });
-        }
+        for (const id of made) if (await datasets.get(id).catch(() => null)) await datasets.tieTo(id, from);
       } };
     }
 
@@ -214,7 +270,7 @@
     async function around(v, fn) {
       if (!v) return fn();
       const w = watch(v); let out; try { out = await fn(); } finally { await w.end(); }
-      const s = Array.from(w.read).map((id) => v.dataset(id)).find(Boolean); return s ? { error: t('aipolicy.held', { why: refusal(s) }) } : out;
+      const s = Array.from(w.read).map((id) => v.dataset(id)).find(Boolean); return s ? tell({ error: t('aipolicy.held') }, refusal(s)) : out;
     }
     /** Whether what is said with a provider stays on this computer: a model here, while there is data that no other may read. @param {any} provider */
     const keepsHere = async (provider) => (await service()).isLocal(provider.baseUrl) && !!(await view());

@@ -158,7 +158,7 @@
           const raster = await D.ensure(['raster'], () => D.require('data/raster'));
           const meta = await raster.fromView(Object.assign({ grid: 3857 }, pic), {
             name: t('geo.terrain.raster.name', { name: out.source.name }), fileName: 'markhojd.png', preset: null, publisher: 'Lantmäteriet', license: { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
-            attribution: t('geo.terrain.attribution'), source: { kind: 'terrain', table: t('geo.terrain.raster.name', { name: out.source.name }), cell: out.grid.cell },
+            attribution: t('geo.terrain.attribution'), source: { kind: 'terrain', table: t('geo.terrain.raster.name', { name: out.source.name }), cell: out.grid.cell, read: [out.source.id].filter(Boolean) },
           });
           const msg = t('geo.terrain.raster.done', { name: meta.name });
           shell.log(msg, 'ok');

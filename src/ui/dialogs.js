@@ -65,11 +65,13 @@
         const names = new Map(tiles().map((x) => [x, { name: (x.querySelector('strong') || x).textContent || '', more: (x.querySelector('.dm-help') || x).textContent || '' }]));
         const narrow = () => {
           const query = String(find.value || '').trim(); const best = new Map();
+          const rankOf = (/** @type {HTMLElement} */ tile, /** @type {string} */ heading) => { const a = names.get(tile) || { name: '', more: '' }; return findWords.rank(query, { name: a.name, words: findWords.of('op', String(tile.dataset.op)), more: `${a.more} ${heading}` }); };
+          const found = new Map(); if (query) { const list = tiles(); const got = list.map((x) => rankOf(x, ((x.closest('[data-op-group]') || x).querySelector('h4') || x).textContent || '')); findWords.sift(got).forEach((s, i) => { found.set(list[i], Object.assign(got[i], { score: s })); }); }
           for (const group of stands) {
             if (group.dataset.opGroup === 'common') { group.hidden = !!query; for (const tile of Array.from(group.querySelectorAll('[data-op-common]'))) /** @type {HTMLElement} */ (tile).hidden = !!query; best.set(group, -1); continue; }
-            const heading = (group.querySelector('h4') || group).textContent || ''; const own = /** @type {HTMLElement[]} */ (Array.from(group.querySelectorAll('[data-op]'))); const got = new Map();
+            const own = /** @type {HTMLElement[]} */ (Array.from(group.querySelectorAll('[data-op]'))); const got = new Map();
             for (const tile of own) {
-              const id = String(tile.dataset.op); const a = names.get(tile) || { name: '', more: '' }; const r = query ? findWords.rank(query, { name: a.name, words: findWords.of('op', id), more: `${a.more} ${heading}` }) : { score: 1, by: [] };
+              const id = String(tile.dataset.op); const r = query ? found.get(tile) : { score: 1, by: [] };
               tile.hidden = !r.score; got.set(tile, query ? r.score * 10 - findWords.place(id) : 0);
               const old = tile.querySelector('.dm-find-why'); if (old) old.remove();
               const why = r.score ? findWords.why(r.by) : ''; if (why) tile.append(h('span', { class: 'dm-help dm-find-why', text: why }));

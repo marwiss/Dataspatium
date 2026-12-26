@@ -82,7 +82,7 @@
     const bytes = new TextEncoder().encode(plain.replace(/ENDSEC;\s*END-ISO-10303-21;/, () => extra.join('\n') + '\nENDSEC;\nEND-ISO-10303-21;'));
     const host = document.createElement('div'); host.style.cssText = 'position:fixed; left:0; top:0; width:800px; z-index:9000; background:white;'; document.body.appendChild(host);
     const marked = [];
-    const view = form.create({ bytes: async () => bytes, name: () => 'Hus', mark: (ids) => marked.push(...ids) });
+    const view = form.create({ bytes: async () => bytes, name: () => 'Hus', origin: () => ['ds_huset0001'], mark: (ids) => marked.push(...ids) });
     try {
       host.append(view.el); await view.ready;
       assert.equal(host.querySelector('[data-cashflow-timed]').getAttribute('data-cashflow-timed'), '1200');
@@ -90,6 +90,7 @@
       assert.ok(host.querySelector('[data-cashflow-left="untimed"]').textContent.includes('1'), 'the wall without a task');
       host.querySelector('[data-cashflow-mark="untimed"]').click();
       assert.deepEqual(marked, [walls[1]]);
+      const table = await view.table(); try { assert.deepEqual(table.source.read, ['ds_huset0001'], 'the model it is made of'); } finally { await D.require('data/datasets').remove(table.id); }
       const t0 = performance.now();
       while (host.querySelectorAll('[data-cashflow-chart][data-drawn] canvas').length < 2) { if (performance.now() - t0 > 60000) throw new Error('the charts were not drawn: ' + host.textContent.slice(0, 300)); await new Promise((r) => setTimeout(r, 30)); }
       const week = form.specOf([{ monday: 20820, week: '2027-W01', cost: 5, sum: 5 }], 'cost', 'SEK').encoding;

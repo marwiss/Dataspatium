@@ -1157,6 +1157,17 @@
         D.shell.store.set({ selectedId: ds.id }); await sheets(ds); await shot('formular'); const pick = q('[data-drawing-pick]'); pick.value = '2'; pick.dispatchEvent(new Event('change', { bubbles: true })); await wait(3000); await shot('formular-sektion', { show: '[data-drawing-axis]' });
       } },
       // P-2967: the sheets of a small house and of a larger storey, with two sections near each other.
+      // The climate tool on a phone and wide, and Placera på kartan in the inspector (P-2990, P-2991).
+      { name: 'p2990-klimat', widths: [1400, 390], async run() {
+        const ds = await s.house(); await D.require('data/country').set('SE'); await D.ensure(['analysera']); D.shell.store.set({ selectedId: ds.id, openModelTool: { datasetId: ds.id, tool: 'climate' } }); await D.shell.activate('analysera');
+        await until(() => q('[data-climate-result="summary"]'), 'the summary', 60000); await wait(800); await shot('per-kategori'); await set('[data-climate-view]', 'materials'); await until(() => q('[data-climate-result="materials"]'), 'the materials', 30000); await shot('material'); await shot('inspektoren', { show: '[data-climate-about]' });
+      } },
+      { name: 'p2991-placera', widths: [1400, 390], async run() {
+        const ds = await s.house(); await D.require('data/country').set('SE'); await D.ensure(['bearbeta']); const { h } = D.require('ui/base');
+        const panel = D.require('ui/bearbeta/place-map').create({ datasetId: ds.id, text: async () => D.require('tests/house-fixture').house().text, bounds: () => ({ min: [0, 0, 0], max: [12, 8, 6] }), add: () => ({ ok: true }), onDone: () => {} });
+        document.body.appendChild(h('div', { style: 'position: fixed; inset: 0 auto 0 0; width: 320px; overflow: auto; z-index: 50; background: var(--dm-surface); padding: var(--dm-s-3);' }, panel.el));
+        await until(() => panel.el.querySelector('[data-place-map-view] .ol-viewport'), 'the map'); await wait(500); await shot('panelen');
+      } },
       { name: 'p2967-litet-hus', async run() {
         const ds = await s.model(D.require('tests/fixtures/drawing-house').ifcText({ gable: true }), 'Kvarnen A-modell'); const plan = { kind: 'plan', storey: 'Plan 1', measures: 'both' };
         await D.require('data/model-drawings').write(ds.id, { drawings: [{ ...plan, name: 'A-40-1-101 Plan 1' }, { ...plan, scale: 50, measures: 'walls' }, { kind: 'section', id: 'A', axis: 'x', at: 4 }, { kind: 'section', id: 'B', axis: 'x', at: 4.5, flip: true }, { kind: 'section', id: 'C', axis: 'y', at: 3 }, { kind: 'section', id: 'D', axis: 'y', at: 3.5 }, { kind: 'elevation', side: '-y' }] });
