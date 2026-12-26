@@ -87,7 +87,7 @@
         function stepLine(step) {
           const state = step.ok ? t('assistant.step.ok') : step.refused ? t('assistant.step.refused') : t('assistant.step.failed');
           return h('li', { class: step.ok ? '' : 'dm-error', 'data-assistant-step': step.command },
-            h('span', { text: D.require('data/step-words').title(step.command, step.args), 'data-tip': step.command }), h('span', { text: ' · ' + state + (step.error && !step.refused ? ': ' + String(step.error).slice(0, 200) : '') }));
+            h('span', { text: D.require('data/step-words').title(step.command, step.args), 'data-tip': step.command }), h('span', { text: ' · ' + state + (step.held ? ': ' + step.held : step.error && !step.refused ? ': ' + String(step.error).slice(0, 200) : '') }));
         }
         function exchangeView(ex) {
           const writes = (ex.all || []).filter((x) => x.ok && x.writes).length;

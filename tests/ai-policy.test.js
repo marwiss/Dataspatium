@@ -39,7 +39,11 @@
   const outside = (/** @type {string} */ name, /** @type {any} */ args, /** @type {any} */ more = {}) => commands.run(name, args, Object.assign({ ai: true, by: { way: 'bridge', name: 'Prov', version: '1' } }, more));
   const rowsOf = (/** @type {any} */ d) => ({ dataset: d.id || d, columns: null, filters: null, order_by: null, descending: null, limit: 5, offset: null });
   const read = (/** @type {any} */ d) => outside('read_rows', rowsOf(d));
-  const shutBy = (/** @type {string} */ project) => t('aipolicy.refused', { project, server: cons.cde.name });
+  /** What the person reads: the project, the server and who can change it. */ const shutBy = (/** @type {string} */ project) => t('aipolicy.refused', { project, server: cons.cde.name });
+  const HIDDEN = t('aipolicy.hidden');
+  /** Whether an answer holds back and names nothing: neither the project, the server nor a dataset, though the person is told which. */
+  const mute = (/** @type {any} */ got, /** @type {string} */ held, /** @type {string} */ words = HIDDEN) => got.ok === false && got.error === words && got.held === held && !NAMES.test(JSON.stringify(got));
+  const NAMES = /Kvarteret Stängt|p-local|p-fails|ai-policy-|Dataregium|Stängt hus|Valv/;
   /** Everything the tests make stands here, and is taken away at the end. @type {any} */ let set = null;
   async function ready() {
     if (set) return set;
@@ -52,13 +56,12 @@
 
   test('ai-policy: a project for local models is closed to a command from outside before anyone is asked, one for the cloud and a server without a policy are open', async (assert) => {
     const s = await ready(); const no = await read(s.shut);
-    assert.ok(!no.ok && no.refused === true && no.error === shutBy('Kvarteret Stängt'), JSON.stringify(no));
-    assert.ok(!/Valv|Stängt hus/.test(no.error), 'nothing of the data in the words');
+    assert.ok(mute(no, shutBy('Kvarteret Stängt')) && no.refused === true, JSON.stringify([no, no.held]));
     for (const d of [s.open, s.bare, s.own]) { const got = await read(d); assert.ok(got.ok && got.result.rows.length === 2, d.name + JSON.stringify(got.error)); }
     assert.equal((await read('stängt HUS')).ok, false, 'by its name');
     let asked = 0; const approve = async () => { asked++; return true; };
     for (const [name, args] of /** @type {Array<[string, any]>} */ ([['update_dataset', { dataset: s.shut.id, name: 'Nytt namn' }], ['export_dataset', { dataset: s.shut.id, format: 'csv' }], ['copy_dataset', { dataset: s.shut.id }], ['delete_dataset', { dataset: s.shut.id }], ['apply_operation', { dataset: s.own.id, operation: 'join', params: JSON.stringify({ with: s.shut.id }) }], ['export_package', { datasets: null }], ['run_plan', { name: 'x', steps: JSON.stringify([{ type: 'command', params: { command: 'describe_dataset', args: { dataset: s.shut.id } } }]) }]])) {
-      const got = await outside(name, args, { approve }); assert.ok(!got.ok && got.error === shutBy('Kvarteret Stängt'), name + ' ' + JSON.stringify(got));
+      const got = await outside(name, args, { approve }); assert.ok(mute(got, shutBy('Kvarteret Stängt'), name === 'export_package' ? t('aipolicy.whole') : HIDDEN), name + ' ' + JSON.stringify([got, got.held]));
     }
     assert.equal(asked, 0, 'nobody was asked'); assert.equal((await datasets.get(s.shut.id)).name, 'Stängt hus');
     // The person's own run, their own code and a flow of theirs are not an AI's.
@@ -70,15 +73,15 @@
     await ready();
     for (const [name, source, project] of /** @type {Array<[string, any, string]>} */ ([['Svarar fel', home(cons.cde, 'p-fails'), 'p-fails'], ['Server nere', home(cons.down, 'p-cloud'), 'p-cloud'], ['Källan borta', home({ id: 'borta-kalla', name: 'Borta' }, 'p-cloud'), 'p-cloud']])) {
       const d = await table(name, source); const got = await read(d);
-      assert.ok(!got.ok && got.error === t('aipolicy.unread', { project, server: source.cde.connectorName }), name + JSON.stringify(got)); await datasets.remove(d.id);
+      assert.ok(mute(got, t('aipolicy.unread', { project, server: source.cde.connectorName })), name + JSON.stringify([got, got.held])); await datasets.remove(d.id);
     }
-    const odd = await table('Okänt värde', home(cons.cde, 'p-odd')); assert.equal((await read(odd)).error, shutBy('p-odd')); await datasets.remove(odd.id);
+    const odd = await table('Okänt värde', home(cons.cde, 'p-odd')); assert.equal((await read(odd)).held, shutBy('p-odd')); await datasets.remove(odd.id);
     assert.equal(await opencde.aiPolicy(cons.cde, 'p-fails'), 'local', 'whatever the capability gives as its default');
     const consent = D.require('platform/consent'); const { state, require: required } = consent; let asks = 0;
     try {
       consent.state = async (/** @type {string} */ p) => (p === 'opencde' ? 'unknown' : state(p)); consent.require = async (/** @type {any[]} */ ...a) => { asks++; return required(...a); }; policy.forget();
       const n = hits.length; const got = await read(set.open);
-      assert.equal(got.error, t('aipolicy.unread', { project: 'Kvarteret Öppet', server: cons.cde.name })); assert.ok(asks === 0 && hits.length === n, 'neither asked for nor fetched');
+      assert.equal(got.held, t('aipolicy.unread', { project: 'Kvarteret Öppet', server: cons.cde.name })); assert.ok(asks === 0 && hits.length === n, 'neither asked for nor fetched');
     } finally { consent.state = state; consent.require = required; policy.forget(); }
     return 'ok';
   }, 60000);
@@ -87,7 +90,7 @@
     const s = await ready(); assert.deepEqual([policy.tuning.keep, policy.tuning.retry], [120000, 15000]); const kept = Object.assign({}, policy.tuning); const asked = () => hits.filter((x) => x.endsWith('p-cloud/ai-policy')).length;
     try {
       policy.forget(); assert.equal((await read(s.open)).ok, true); const n = asked(); says['p-cloud'] = 'local'; assert.equal((await read(s.open)).ok, true, 'kept'); assert.equal(asked(), n, 'not asked again');
-      policy.forget(); policy.tuning.keep = 0; assert.equal((await read(s.open)).error, shutBy('Kvarteret Öppet')); says['p-cloud'] = 'cloud'; await new Promise((r) => setTimeout(r, 5)); assert.equal((await read(s.open)).ok, true, 'open again');
+      policy.forget(); policy.tuning.keep = 0; assert.equal((await read(s.open)).held, shutBy('Kvarteret Öppet')); says['p-cloud'] = 'cloud'; await new Promise((r) => setTimeout(r, 5)); assert.equal((await read(s.open)).ok, true, 'open again');
     } finally { Object.assign(policy.tuning, kept); says['p-cloud'] = 'cloud'; policy.forget(); }
     return 'ok';
   }, 60000);
@@ -96,14 +99,14 @@
     const s = await ready();
     const both = await table('Samordnat', { kind: 'coordination', host: s.open.id, files: [{ dataset: s.open.id }, { dataset: s.shut.id }] });
     const derived = await table('Rumslista', { kind: 'query', from: [s.shut.id] }); const second = await table('Summering', { kind: 'query', from: derived.id });
-    for (const d of [both, derived, second]) assert.equal((await read(d)).error, shutBy('Kvarteret Stängt'), d.name);
+    for (const d of [both, derived, second]) assert.ok(mute(await read(d), shutBy('Kvarteret Stängt')), d.name);
     assert.deepEqual((await datasets.get(derived.id)).source.homes, [{ connectorId: cons.cde.id, host: 'x', projectId: 'p-local' }], 'the ids, not the name');
     await datasets.remove(derived.id); assert.equal((await read(second)).ok, false, 'its own maker is gone');
     // What is saved about a dataset follows it.
     const flows = D.require('data/flows'); const flow = flows.blank('Stängt flöde'); flow.steps = [{ type: 'command', params: { command: 'describe_dataset', args: { dataset: s.shut.name } } }]; const saved = await flows.save(flow);
     try {
-      assert.equal((await outside('run_flow', { flow: saved.id }, { approve: async () => true })).error, shutBy('Kvarteret Stängt'));
-      const items = await outside('list_items', { type: 'flows' }); assert.ok(items.ok && !items.result.items.some((/** @type {any} */ x) => x.id === saved.id) && items.result.withheld.includes('Kvarteret Stängt'), JSON.stringify(items));
+      assert.equal((await outside('run_flow', { flow: saved.id }, { approve: async () => true })).held, shutBy('Kvarteret Stängt'));
+      const items = await outside('list_items', { type: 'flows' }); assert.ok(items.ok && !items.result.items.some((/** @type {any} */ x) => x.id === saved.id) && items.result.withheld && items.held === shutBy('Kvarteret Stängt') && !NAMES.test(JSON.stringify(items)), JSON.stringify(items));
     } finally { await flows.remove(saved.id); for (const d of [both, second]) await datasets.remove(d.id); }
     assert.deepEqual(ties.of({ source: { other: { projectId: 'p' } } }), [], 'a project without a server is none'); return 'ok';
   }, 60000);
@@ -112,28 +115,65 @@
     const s = await ready(); const at = { source: cons.cde.id }; const fetched = () => hits.filter((x) => /topics|documents\/1/.test(x) && !/ai-policy/.test(x)).length;
     for (const [name, args] of /** @type {Array<[string, any]>} */ ([['cde_list_topics', { project: 'Kvarteret Stängt' }], ['cde_read_topic', { project: 'p-local', topic: 't-1' }], ['cde_list_files', { project: 'p-local' }], ['cde_fetch_file', { project: 'p-local', file: 'hus.ifc' }], ['cde_add_comment', { project: 'p-local', topic: 't-1', comment: 'x' }], ['cde_create_topic', { project: 'p-local', title: 'x' }]])) {
       const n = fetched(); const got = await outside(name, Object.assign({}, at, args), { approve: async () => { throw new Error('asked'); } });
-      assert.equal(got.error, shutBy('Kvarteret Stängt'), name); assert.equal(fetched(), n, name + ' fetched nothing');
+      assert.ok(mute(got, shutBy('Kvarteret Stängt')), name + JSON.stringify([got, got.held])); assert.equal(fetched(), n, name + ' fetched nothing');
     }
     const topics = await outside('cde_list_topics', Object.assign({ project: 'Kvarteret Öppet' }, at)); assert.ok(topics.ok && topics.result.rows.length === 1, JSON.stringify(topics));
     const list = await outside('list_datasets', {}); const names = list.result.datasets.map((/** @type {any} */ d) => d.name);
-    assert.ok(names.includes('Öppet hus') && !names.includes('Stängt hus') && list.result.withheld, JSON.stringify(list.result.withheld));
+    assert.ok(names.includes('Öppet hus') && !names.includes('Stängt hus') && list.result.withheld && !NAMES.test(JSON.stringify(list)) && list.held.includes('Kvarteret Stängt'), JSON.stringify([list, list.held]));
     assert.ok((await commands.run('list_datasets', {})).result.datasets.some((/** @type {any} */ d) => d.name === 'Stängt hus'), 'the person\'s own list is whole');
     await read(s.shut); const log = await outside('list_ai_log', { limit: 200 }); assert.ok(log.ok && !/Stängt hus|Rumslista/.test(JSON.stringify(log.result)), 'the log, also for one that is gone');
     // A file the person's own command made of it.
     const file = (await commands.run('export_dataset', { dataset: s.shut.id, format: 'csv' }, { trusted: true })).result.files[0];
-    const files = await outside('list_files', {}); assert.ok(!files.result.files.some((/** @type {any} */ f) => f.name === file) && files.result.withheld, JSON.stringify(files)); assert.equal((await outside('fetch_file', { file }, { approve: async () => true })).error, shutBy('Kvarteret Stängt'));
-    const code = await outside('run_python', { code: 'print(1)' }, { approve: async () => true }); assert.ok(!code.ok && code.error === t('aipolicy.code', { why: shutBy('Kvarteret Stängt') }), JSON.stringify(code));
+    const files = await outside('list_files', {}); assert.ok(!files.result.files.some((/** @type {any} */ f) => f.name === file) && files.result.withheld, JSON.stringify(files)); { const [hit, miss] = [await outside('fetch_file', { file }, { approve: async () => true }), await outside('fetch_file', { file: 'finns-inte.csv' }, { approve: async () => true })]; assert.deepEqual(hit, miss); assert.equal(hit.error, HIDDEN); }
+    const code = await outside('run_python', { code: 'print(1)' }, { approve: async () => true }); assert.ok(!code.ok && mute(code, shutBy('Kvarteret Stängt'), t('aipolicy.code')), JSON.stringify(code));
     assert.equal((await outside('run_sql', { dataset: s.own.id, sql: 'select * from "Stängt hus"' })).ok, false);
     const missing = await read('finns inte'); assert.ok(!missing.ok && !missing.error.includes('Stängt hus'), missing.error); return 'ok';
+  }, 60000);
+
+  test('ai-policy: a guessed name is not confirmed: what is held back and what is not there have the same answer, and the log says which to the person alone', async (assert) => {
+    const s = await ready(); const yes = { approve: async () => true }; const same = async (/** @type {string} */ name, /** @type {(ref: string) => any} */ args, /** @type {string[]} */ there) => {
+      const [hit, miss] = [await outside(name, args(there[0]), yes), await outside(name, args(there[1] || 'Finns alls inte'), yes)]; assert.deepEqual(hit, miss, name); assert.ok(!hit.ok && hit.error === HIDDEN && !NAMES.test(JSON.stringify(hit)), JSON.stringify(hit)); return miss;
+    };
+    const short = (await datasets.get(s.shut.id)).shortName; const flows = D.require('data/flows'); const flow = flows.blank('Hemligt flöde'); flow.steps = [{ type: 'command', params: { command: 'describe_dataset', args: { dataset: s.shut.id } } }]; const saved = await flows.save(flow);
+    try {
+      await same('read_rows', rowsOf, ['Stängt hus']); await same('read_rows', rowsOf, [s.shut.id, 'ds_finnsinte01']); await same('describe_dataset', (dataset) => ({ dataset }), ['stängt hus']); await same('delete_dataset', (dataset) => ({ dataset }), ['Stängt hus']);
+      await same('run_sql', (x) => ({ dataset: s.own.id, sql: `select * from ${x}` }), [short, 'finns_inte']); await same('run_flow', (ref) => ({ flow: ref }), ['Hemligt flöde']);
+      const none = await same('cde_list_topics', (project) => ({ source: cons.cde.id, project }), ['Kvarteret Stängt']); assert.ok(none.held.includes('Finns alls inte'), 'the person is told that it is not there: ' + none.held);
+      await same('cde_list_files', (project) => ({ source: cons.cde.id, project }), ['p-local']);
+      // What is wrong whatever the name is comes first, also for one that is held back.
+      const bad = (/** @type {string} */ dataset) => outside('read_rows', { dataset, columns: 5 }); assert.deepEqual(await bad('Stängt hus'), await bad('Finns alls inte')); assert.ok((await bad('Stängt hus')).error !== HIDDEN);
+      // In the log as an AI reads it the two look the same; the person's own has the project, the server and who can change it.
+      await read('Stängt hus'); await read('Finns alls inte'); const seen = (await outside('list_ai_log', { limit: 2 })).result.entries; assert.deepEqual(seen.map((/** @type {any} */ e) => [e.command, e.dataset, e.state]), [['read_rows', null, 'refused'], ['read_rows', null, 'refused']]);
+      const own = (await D.require('data/ai-log').list(3)).entries.filter((/** @type {any} */ e) => e.command === 'read_rows'); assert.deepEqual([own[1].held, own[1].error], [shutBy('Kvarteret Stängt'), HIDDEN]); assert.ok(own[0].held.includes('Finns alls inte'));
+      // The words of a string in SQL are not a name.
+      assert.equal((await outside('run_sql', { dataset: s.own.id, sql: "select 'Stängt hus' as x" })).ok, true);
+    } finally { await flows.remove(saved.id); }
+    return 'ok';
+  }, 60000);
+
+  test('ai-policy: the projects of a server are listed without those that are closed or cannot be read, and many are asked a few at a time', async (assert) => {
+    await ready(); const at = { source: cons.cde.id }; const got = await outside('cde_list_projects', at);
+    assert.ok(got.ok && got.result.withheld === t('aipolicy.withheld', { n: 1 }), JSON.stringify(got)); assert.deepEqual(got.result.projects.map((/** @type {any} */ p) => p.name), ['Kvarteret Öppet']); assert.ok(!NAMES.test(JSON.stringify(got)) && got.held === shutBy('Kvarteret Stängt'), got.held);
+    assert.equal((await commands.run('cde_list_projects', at)).result.projects.length, 2, 'the person\'s own list is whole');
+    assert.equal((await outside('cde_list_projects', at, { asker: null, by: { way: 'assistant', name: 'x', device: true } })).result.projects.length, 2, 'and that of a model on this computer');
+    const bare = await outside('cde_list_projects', { source: cons.bare.id }); if (bare.ok) assert.ok(!bare.result.withheld, 'a server without a policy');
+    // A hundred: at most six at once, the second time none; a server that fails is not asked a hundred times.
+    const many = Array.from({ length: 100 }, (_x, i) => ({ project_id: `m-${i}`, name: `Projekt ${i}` })); const keep = { projects: opencde.projects, policy: opencde.aiPolicyRead }; let calls = 0; let now = 0; let most = 0; let fails = false;
+    try {
+      opencde.projects = async () => many; opencde.aiPolicyRead = async (/** @type {any} */ _c, /** @type {string} */ id) => { calls++; most = Math.max(most, ++now); await new Promise((r) => setTimeout(r, 1)); now--; if (fails) throw new Error('busy'); return id.endsWith('7') ? 'local' : 'cloud'; };
+      const all = await outside('cde_list_projects', at); assert.deepEqual([all.result.projects.length, calls, most], [90, 100, 6]); assert.equal(all.result.withheld, t('aipolicy.withheld', { n: 10 })); await outside('cde_list_projects', at); assert.equal(calls, 100, 'kept');
+      policy.forget(); fails = true; calls = 0; const none = await outside('cde_list_projects', at); assert.deepEqual([none.result.projects.length, none.result.withheld], [0, t('aipolicy.withheld', { n: 100 })]); assert.ok(calls <= 20, 'calls: ' + calls);
+    } finally { opencde.projects = keep.projects; opencde.aiPolicyRead = keep.policy; policy.forget(); }
+    return 'ok';
   }, 60000);
 
   test('ai-policy: an answer read out of a closed dataset is held back though the arguments named none', async (assert) => {
     const s = await ready(); const v = /** @type {any} */ (await policy.view()); const w = policy.watch(v); const none = { files: new Map(), read: new Set() };
     await datasets.query(s.shut.id, 'select 1'); const born = await table('Ur stängt', { kind: 'manual' }); await w.end();
     assert.ok(w.read.has(s.shut.id)); assert.equal((await read(born)).ok, false, 'what was made meanwhile is tied to it');
-    assert.equal(policy.after(v, { name: 'x', writes: true }, { ok: true, result: { n: 1 } }, { files: new Map(), read: w.read }).error, t('aipolicy.held.done', { why: shutBy('Kvarteret Stängt') }));
-    assert.equal(policy.after(v, { name: 'x' }, { ok: true, result: { list: [{ name: 'Stängt hus' }] } }, none).ok, false);
-    assert.ok(!policy.after(v, { name: 'x' }, { ok: false, error: 'No such column in Stängt hus' }, none).error.includes('Stängt hus'));
+    assert.ok(mute(await policy.after({ view: v }, { name: 'x', writes: true }, { ok: true, result: { n: 1 } }, { files: new Map(), read: w.read }), shutBy('Kvarteret Stängt'), t('aipolicy.held.done')));
+    assert.ok(mute(await policy.after({ view: v }, { name: 'x' }, { ok: true, result: { list: [{ name: 'Stängt hus' }] } }, none), shutBy('Kvarteret Stängt'), t('aipolicy.held')));
+    for (const error of ['No such column in Stängt hus', 'The project Kvarteret Stängt is closed']) assert.ok(mute(await policy.after({ view: v }, { name: 'x' }, { ok: false, error }, none), shutBy('Kvarteret Stängt')), error);
     await datasets.remove(born.id); return 'ok';
   }, 60000);
 
@@ -144,7 +184,7 @@
     providers.chat = async (/** @type {any} */ _p, /** @type {any} */ req) => { sent.push(JSON.parse(JSON.stringify(req.messages))); return turn++ % 2 ? { text: 'klart', content: [], toolCalls: [], usage: { input: 1, output: 1 } } : { text: '', content: [{ type: 'tool_use', id: 'c1', name: 'read_rows', input: call.args }], toolCalls: [call], usage: { input: 1, output: 1 } }; };
     try {
       const assistant = D.require('ai/assistant'); const agent = D.require('ai/agent');
-      const far = await assistant.run({ provider: cloud, task: 'läs', approve: async () => true }); assert.equal(far.steps[0].error, shutBy('Kvarteret Stängt')); assert.ok(!JSON.stringify(sent).includes('Valv'), 'nothing went'); assert.equal(far.local, false);
+      const far = await assistant.run({ provider: cloud, task: 'läs', approve: async () => true }); assert.deepEqual([far.steps[0].error, far.steps[0].held], [HIDDEN, shutBy('Kvarteret Stängt')], 'the panel says which'); assert.ok(!NAMES.test(JSON.stringify(sent)), 'nothing went, nor whose it is'); assert.equal(far.local, false);
       const near = await assistant.run({ provider: here, task: 'läs', approve: async () => true }); assert.equal(near.steps[0].ok, true, near.steps[0].error); assert.equal(near.local, true);
       // What was said with the model here does not follow to another.
       sent.length = 0; await assistant.run({ provider: cloud, task: 'och nu?', history: near.messages, approve: async () => true }); assert.ok(!JSON.stringify(sent).includes('Valv'), 'the earlier answers stay');
@@ -156,7 +196,7 @@
       assert.equal(sent.length, 0, 'before anything is sent');
       // A tool of the plan's and the map's AI that reaches a closed dataset beside the one that is open.
       turn = 0; const kit = { system: 's', tools: [{ name: 'read_rows', description: 'x', parameters: { type: 'object', properties: {} } }], call: async () => ({ rows: (await datasets.query(s.shut.id, 'select * from data')).rows }) };
-      const asked = await agent.ask({ provider: cloud, datasetId: s.own.id, question: 'x', kit }); assert.ok(/Kvarteret Stängt/.test(asked.steps[0].error) && !JSON.stringify(sent).includes('Valv'), JSON.stringify(asked.steps));
+      const asked = await agent.ask({ provider: cloud, datasetId: s.own.id, question: 'x', kit }); assert.ok(asked.steps[0].error === t('aipolicy.held') && !/Kvarteret Stängt/.test(JSON.stringify(sent)) && !JSON.stringify(sent).includes('Valv'), JSON.stringify(asked.steps));
     } finally { providers.chat = real; }
     return 'ok';
   }, 60000);

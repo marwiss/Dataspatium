@@ -131,7 +131,7 @@
               result = out.ok ? out.result : { error: out.error, refused: !!out.refused };
               // A picture goes beside the words of the answer, not in them.
               if (out.ok && result && result.image) { image = { mediaType: result.image.mime_type, data: result.image.base64 }; result = Object.assign({}, result, { image: 'attached' }); }
-              steps.push({ command: call.name, args: call.args, ok: out.ok, error: out.ok ? null : out.error, refused: !!out.refused, writes: !!(cmd && cmd.writes), ms: Math.round(performance.now() - t0) });
+              steps.push({ command: call.name, args: call.args, ok: out.ok, error: out.ok ? null : out.error, held: out.held || null, refused: !!out.refused, writes: !!(cmd && cmd.writes), ms: Math.round(performance.now() - t0) });
             }
             emit({ type: 'step', step: steps[steps.length - 1] });
             results.push(Object.assign({ id: call.id, name: call.name, content: resultText(result) }, image ? { image } : {}));

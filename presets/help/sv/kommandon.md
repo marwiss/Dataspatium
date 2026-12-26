@@ -580,7 +580,7 @@ Argument:
 - `text` (text, får utelämnas): ord som ska finnas i namnet eller beskrivningen.
 - `source` (text, får utelämnas): en källas id eller exakta namn, för att få dess hämtningar.
 
-Svar: `sources`, `more`, `endpoints`, `endpoints_more`.
+Svar: `sources`, `more`, `endpoints`, `endpoints_more`, `withheld`.
 
 Exempel:
 
@@ -4212,7 +4212,7 @@ Argument:
 
 - `source` (text): OpenCDE-källans id eller namn (cde_list_sources); den ska vara inloggad under Inhämta.
 
-Svar: `projects`.
+Svar: `projects`, `withheld`.
 
 Exempel:
 
