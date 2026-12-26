@@ -222,7 +222,7 @@ HELPERS = """(async () => { const D = Dataspatium; await D.ensure(['families', '
     settle: async (id, base, theirs, choices, version) => { const m = D.require('data/ifc-merge'); const r = await m.mergeModel(id, u(base), u(theirs), { choices });
       if (!r.ok) return { ok: false, chosen: (r.chosen || []).length, left: (r.conflicts || []).length };
       await m.adopt(id, r, { version }); await D.ensure(['share', 'dela'], () => null); const rooms = await D.ensure(['share'], () => D.require('data/merge-rooms')); const left = await rooms.gather(id, r, await rooms.due(id)); if (left) await rooms.recompute(id, left, null);
-      return { ok: true, chosen: (r.chosen || []).length, left: 0, rooms: left ? { state: left.state, names: left.rooms.map((x) => x.name), detail: left.detail || '' } : null, bytes: await globalThis.five.model(id) }; },
+      return { ok: true, chosen: (r.chosen || []).length, left: 0, rooms: left ? { state: left.state, names: left.rooms.map((x) => x.name), guids: left.rooms.map((x) => x.guid), detail: left.detail || '' } : null, bytes: await globalThis.five.model(id) }; },
     copy: async (bytes, name) => (await D.require('io/import').run(new File([u(bytes)], name + '.ifc'), { format: 'model' }, null, name)).id,
     defects: async (id) => { const design = await D.ensure(['draw', 'kontrollera'], () => D.require('analysis/design-checks')); const r = await design.run(id); const checks = {};
       for (const c of r.checks) if (['D01', 'D02', 'D03', 'D04', 'D05', 'D06', 'D11', 'D12', 'D13'].includes(c.id) && c.found.length) checks[c.id] = c.found.map((x) => [x.namn.replace(/, [^,]*$/, ''), x.detail].filter(Boolean).join(' ')).sort();
@@ -367,7 +367,7 @@ class Trial:
     def outside(self, *words):
         return subprocess.run([str(self.server.python), "-X", "utf8", str(ROOT / "tools" / "check_merge.py"), *map(str, words)], capture_output=True, text=True, encoding="utf-8")
 
-    def check(self, name, base, ours, theirs, result, role, there, asked):
+    def check(self, name, base, ours, theirs, result, role, there, asked, worked):
         """Holds one version to its three sides with check_merge.py, in the server's Python, which has IfcOpenShell."""
         folder = self.out / "merges" / name
         folder.mkdir(parents=True, exist_ok=True)
@@ -385,10 +385,13 @@ class Trial:
             kinds[f["kind"]] = kinds.get(f["kind"], 0) + 1
         say(f"  {name}: {a['count']}; both changed: {names or 'nothing'} ({len(a['conflicts']) - len(real)} only in what is worked out again); to explain: {kinds or 'nothing'}")
         self.rows.append({"version": name, "counts": a["count"], "conflicts": names, "faults": kinds, "asked": asked})
-        # The boundaries of a room that both drew in are one side's until the rooms are worked out anew, which is tried at the end; a room follows the wall that
-        # was chosen, whole; and a line that nothing uses says nothing. Whatever else is not as it should be was lost or made up.
+        # The boundaries of a room that both drew in are one side's until the rooms are worked out anew, which is tried at the end; a room that was asked about
+        # follows the wall that was chosen, whole; one that the app worked out anew in this very merge (worked, its GlobalId) has an owner history of that step;
+        # and a line that nothing uses says nothing. Whatever else is not as it should be was lost or made up.
+        def room(f):
+            return str(f.get("name", "")).startswith("IfcSpace") and (f["name"].split(": ", 1)[-1] in asked or f["kind"] == "an owner history of no side" and f.get("where") in worked)
         lost = [f for f in a["faults"] if f["kind"] not in ("a loose line that no side has", "used by nothing") and "IfcRelSpaceBoundary" not in str(f.get("name", "")) + str(f.get("where", ""))
-                and not (real and str(f.get("name", "")).startswith("IfcSpace"))]
+                and not room(f)]
         if lost:
             fault(f"{name}: lost or wrong: " + json.dumps(lost[:8], ensure_ascii=False)[:1500])
         if real and not asked:
@@ -425,10 +428,10 @@ class Trial:
         happened("choice", order=title, role=role, count=m["chosen"], sides=asked, who="script", why="the choices of the runs file")
         if not m["ok"] or m["left"] or (found["list"] and not m["chosen"]):
             fault(f"{title}: {role}: the merge with every conflict chosen was not done")
-            return None, asked
+            return None, asked, []
         if (m.get("rooms") or {}).get("state") not in (None, "done"):
             fault(f"{title}: {role}: the rooms were not worked out: {m['rooms']}")
-        return base64.b64decode(m["bytes"]), asked
+        return base64.b64decode(m["bytes"]), asked, (m.get("rooms") or {}).get("guids") or []
 
     def deliver(self, title, document, start, files, order, messages):
         """The five files sent on version 1 at the same time, begun in the order; what is refused is settled in the app and sent on the latest."""
@@ -446,7 +449,7 @@ class Trial:
             answers = list(pool.map(send, enumerate(order)))
         overlap = max(a[2] for a in answers) < min(a[3] for a in answers)
         say(f"  {title}: all five sent within {max(a[2] for a in answers) - min(a[2] for a in answers):.1f} s; " + ("the last had begun before the first had an answer" if overlap else "some had an answer before the last began"))
-        stored, asked_of = {1: ""}, {}
+        stored, asked_of, worked_of = {1: ""}, {}, {}
 
         def became(role, version):
             stored[version] = role
@@ -465,8 +468,10 @@ class Trial:
                 happened("refused", order=title, role=role, code=f"{got.get('status')} {got.get('code')}", said=str(got.get("error", "")))
                 resolves = None
                 if got.get("details") or got.get("conflicts"):
+                    held = got.get("details") or got["conflicts"]
+                    say(f"      the server left {len(held)} to a person: " + json.dumps([x.get("key", x) if isinstance(x, dict) else x for x in list(held)[:3]], ensure_ascii=False)[:300])
                     latest, began, resolves = max(stored), time.time(), got.get("commit")
-                    own, asked_of[role] = self.settle(title, role, document, start, files[role], latest, "".join(stored.values()))
+                    own, asked_of[role], worked_of[role] = self.settle(title, role, document, start, files[role], latest, "".join(stored.values()))
                     self.took(role, "merge", began)
                     if own is None:
                         break
@@ -485,7 +490,7 @@ class Trial:
         for version in sorted(stored)[1:]:
             role = stored[version]
             result = base64.b64decode(self.windows[order[0]].five("bytes", document, version))
-            self.check(f"{title}-v{version}-{there or 'start'}+{role}", start, files[role], before, result, role, there, asked_of.get(role, {}))
+            self.check(f"{title}-v{version}-{there or 'start'}+{role}", start, files[role], before, result, role, there, asked_of.get(role, {}), worked_of.get(role, []))
             there, before = there + role, result
         return before
 
