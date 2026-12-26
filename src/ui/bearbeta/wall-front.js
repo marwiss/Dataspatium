@@ -169,7 +169,7 @@
       /** What is written in a field and not taken in yet: a drag that begins there and then takes it first (G312). @type {(() => void)|null} */ let written = null;
       let held = /** @type {any} */ (null); let scale = 1; let high = 0;
       const tip = (/** @type {string} */ key) => ({ title: t(`wallfront.${key}.tip`), 'data-wall-front': key });
-      const svg = document.createElementNS(NS, 'svg'); const table = h('div'); const tools = h('div', { class: 'dm-row-wrap' });
+      const svg = document.createElementNS(NS, 'svg'); const table = h('div', { class: 'dm-control-scroll' }); const tools = h('div', { class: 'dm-row-wrap' });
       const errorEl = h('p', { class: 'dm-error dm-small', role: 'alert', 'data-wall-front-error': '', hidden: true });
       for (const [k, v] of Object.entries({ class: 'dm-sketch dm-sketch-wide', role: 'img', 'aria-label': t('wallfront.sketch') })) svg.setAttribute(k, v);
       const make = (/** @type {string} */ tag, /** @type {any} */ attrs, /** @type {string} */ text = '') => { const el = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v)); if (text) el.textContent = text; svg.append(el); return el; };
