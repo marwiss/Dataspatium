@@ -1341,12 +1341,13 @@
       } },
       // A photographed plan under a storey: what its scale makes of it, one known length, and four corners (P-2999, P-3002).
       { name: 'p2999-skala', widths: [390], async run() {
-        const { line, ctl, at } = await photographed({ ruler: true }); await shot('underlag', { show: '[data-model-plan-underlays]' });
+        const { line, ctl, at } = await photographed({ ruler: true }); const { PX } = D.require('tests/photo-plan-fixture'); await shot('underlag', { show: '[data-model-plan-underlays]' });
         press(await until(() => line.querySelector('[data-plan-underlay-parts]'), 'Bygg delar')); const box = await until(() => q('[data-plan-parts-dialog]'), 'the dialog'); await until(() => box.querySelector('[data-plan-scale-note]'), 'what the scale makes of the doors'); await shot('fraga');
-        // Doors alone have no wall to stand in.
-        const lines = box.querySelector('[data-plan-parts-role="' + D.t('model.plan.parts.layer.lines') + '"]'); lines.value = ''; lines.dispatchEvent(new Event('change'));
-        press(Array.from(box.closest('dialog').querySelectorAll('.dm-dialog-actions dm-button')).pop()); await until(() => q('[data-model-plan] [data-plan-scale-note]'), 'Inga delar hittades'); await shot('inga-delar', { show: '[data-plan-parts]' });
-        press('[data-model-plan] [data-plan-scale-calibrate]'); await until(() => q('[data-plan-underlay-cal-measure]'), 'Kalibrera'); await shot('kalibrera', { show: '[data-plan-underlay-cal-measure]' });
+        press(box.closest('dialog').querySelector('.dm-dialog-actions dm-button')); await until(() => !q('[data-plan-parts-dialog]'), 'the dialog closed');
+        // A house two metres long has no walls.
+        const item = ctl.state.items[0]; item.scale *= PX / 8 / D.require('data/underlays').transformOf(item).factor; press(await until(() => q('[data-plan-underlay-parts]'), 'Bygg delar')); const small = await until(() => q('[data-plan-parts-dialog]'), 'the dialog'); await until(() => { const x = small.querySelector('[data-plan-scale-note]'); return x && x.getAttribute('data-plan-scale-note') !== 'ok'; }, 'that the doors are too narrow');
+        press(Array.from(small.closest('dialog').querySelectorAll('.dm-dialog-actions dm-button')).pop()); await until(() => q('[data-model-plan] [data-plan-scale-note]'), 'Inga delar hittades'); await shot('inga-delar', { show: '[data-plan-parts]' });
+        press('[data-model-plan] [data-plan-scale-calibrate]'); await until(() => q('[data-plan-underlay-cal-measure]'), 'Kalibrera'); await wait(500); await shot('kalibrera', { show: '[data-plan-underlay-cal-measure]' });
         await clicks([at(2, 2.4), at(16, 2.4)]); await set('[data-plan-underlay-cal-length]', '14'); await shot('en-langd', { show: '[data-plan-underlay-cal-measure]' });
         press('[data-plan-underlay-cal-apply]'); await until(() => q('[data-model-plan] [data-plan-scale-note]'), 'what the doors say'); await shot('efterat', { show: '[data-model-plan-underlays]' });
         // Ten centimetres of the ruler, with the wrong scale of the drawing.
@@ -1356,7 +1357,7 @@
       } },
       { name: 'p2999-rata', widths: [390], async run() {
         const corners = D.require('tests/photo-plan-fixture').askew(0.28, 0.2, 0.06); const { line, ctl } = await photographed({ corners });
-        press(line.querySelector('[data-plan-underlay-straight]')); await until(() => q('[data-plan-underlay-straight-panel]'), 'Räta upp'); await shot('rata-upp', { show: '[data-plan-underlay-straight-panel]' });
+        press(line.querySelector('[data-plan-underlay-straight]')); await until(() => q('[data-plan-underlay-straight-panel]'), 'Räta upp'); await wait(500); await shot('rata-upp', { show: '[data-plan-underlay-straight-panel]' });
         const item = ctl.state.items[0]; const underlays = D.require('data/underlays'); const { size } = await underlays.sourceOf(item);
         await clicks(corners.map((p) => underlays.transformOf(item).to([p[0] * size[0], (1 - p[1]) * size[1]]))); await shot('fyra-horn', { show: '[data-plan-underlay-straight-panel]' });
         press('[data-plan-underlay-straight-apply]'); await until(() => item.corners && !ctl.state.loading.size, 'the photo made straight'); await wait(800); await shot('rakt', { show: '[data-model-plan-underlays]' });

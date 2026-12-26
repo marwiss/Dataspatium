@@ -298,25 +298,25 @@
         if (pointer && view.tool() === pointer) view.setTool(before);
         pointer = null; before = null;
       }
-      /** The four corners of a photo pointed at; the clicks go to nothing's ends, since the photo has none. @param {any} item */
-      function straighten(item) {
-        stopCalibration(); stopParts(); stopStraight(); s.straight = { item, own: [] }; before = view.tool();
+      /** The four corners of a photo pointed at; the clicks go to nothing's ends, since the photo has none. @param {any} item @param {boolean} [look] whether it is shown whole */
+      function straighten(item, look = true) {
+        stopCalibration(); stopParts(); stopStraight(); s.placing = null; s.straight = { item, own: [] }; before = view.tool();
         pointer = { click: (/** @type {number} */ x, /** @type {number} */ y) => { const c = s.straight; if (!c || c.own.length >= 4) return; c.own.push(underlays.transformOf(c.item).from(view.map.getCoordinateFromPixel([x, y]))); if (c.own.length === 4) stopPointing(); marks(); render(); },
           key: (/** @type {any} */ ev) => { if (ev.key === 'Escape') { if (ev.preventDefault) ev.preventDefault(); stopStraight(); render(); } } };
-        view.setTool(pointer);
+        view.setTool(pointer); if (look) whole(item, () => !!s.straight).catch((err) => D.log('plan-underlays', err));
       }
       function stopStraight() { if (!s.straight) return; stopPointing(); s.straight = null; marks(); }
       /** The photo made straight by the corners, or as it came. @param {boolean} on */
       async function applyStraight(on) {
         const c = s.straight; if (!c) return false; const src = await underlays.sourceOf(c.item); const got = underlays.straightened(c.item, /** @type {any} */ (src), on ? c.own : null);
-        if (!got) { ui.toast.show(t('model.plan.underlays.straight.bad'), { kind: 'warn' }); c.own = []; straighten(c.item); render(); return false; }
+        if (!got) { ui.toast.show(t('model.plan.underlays.straight.bad'), { kind: 'warn' }); c.own = []; straighten(c.item, false); render(); return false; }
         const measured = scaled(c.item); stopStraight(); if (got.corners) c.item.corners = got.corners; else delete c.item.corners; c.item.origin = got.origin; s.checks.delete(keyOf(c.item)); changed(c.item); render();
         if (measured) ui.toast.show(t('model.plan.underlays.straight.measure'), { kind: 'info' }); return true;
       }
       function calibrate(item) {
         stopStraight(); stopCalibration(); stopParts();
-        s.cal = measure.begin(item);
-        point(0);
+        s.placing = null; s.cal = measure.begin(item);
+        point(0); if (item.kind !== 'dxf') whole(item, () => !!s.cal).catch((err) => D.log('plan-underlays', err));
       }
       function stopCalibration() { stopPointing(); s.cal = null; marks(); }
       /** The two pairs of points as a placement. */
@@ -341,9 +341,14 @@
         const item = c.item; Object.assign(item, got); stopCalibration(); changed(item); check(item).catch((err) => D.log('plan-underlays', err)); render();
         return true;
       }
+      /** An underlay whole in the plan, so that what is to be pointed at is seen, whatever its scale is: the rows under the plan have come first, since they change its height. @param {any} item @param {() => boolean} [still] */
+      async function whole(item, still = () => true) {
+        const src = await underlays.sourceOf(item); await new Promise((resolve) => setTimeout(resolve, 60)); if (!alive || !still()) return;
+        view.map.updateSize(); view.map.getView().fit(underlays.extentOf(item, src), { padding: [24, 24, 24, 24] });
+      }
       /** The underlay whole in the plan, and what its new scale makes of its doors. @param {any} item */
       async function check(item) {
-        const key = keyOf(item); const src = await underlays.sourceOf(item); if (!alive) return; const ext = underlays.extentOf(item, src); view.map.getView().fit(ext);
+        const key = keyOf(item); await whole(item); if (!alive) return;
         if (item.kind === 'dxf') return; s.checks.set(key, null); render();
         const facts = await D.require('data/underlay-drawing').factsFor(item).catch((/** @type {any} */ err) => { D.log('plan-underlays', 'scale', err); return undefined; });
         if (facts) s.checks.set(key, facts); else s.checks.delete(key); if (alive) render();
@@ -490,7 +495,7 @@
       function goOn() {
         const was = pointed.get(o.datasetId); pointed.delete(o.datasetId); if (!was || was.storey !== o.storey || performance.now() - was.at > 20000 || s.cal || s.straight || s.parts) return;
         const item = here().find((x) => whichOf(s.items, x) === was.which); if (!item) return;
-        if (was.cal) { s.cal = Object.assign(was.cal, { item }); if (was.cal.step >= 0) point(was.cal.step); } else { straighten(item); /** @type {any} */ (s.straight).own.push(...was.own); if (was.own.length === 4) stopPointing(); }
+        if (was.cal) { s.cal = Object.assign(was.cal, { item }); if (was.cal.step >= 0) point(was.cal.step); if (item.kind !== 'dxf') whole(item, () => !!s.cal).catch((err) => D.log('plan-underlays', err)); } else { straighten(item); /** @type {any} */ (s.straight).own.push(...was.own); if (was.own.length === 4) stopPointing(); }
         marks();
       }
       render();

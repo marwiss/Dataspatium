@@ -154,7 +154,8 @@
     const corners = askew(0.28, 0.2, 0.06);
     await onPlan(photo({ corners }), async ({ item, view, hold, waitFor, press, toasts, ctl }) => {
       const underlays = D.require('data/underlays'); const before = JSON.parse(JSON.stringify(item)); const shown = await underlays.sourceOf(item); const mid = (it, src) => underlays.transformOf(it).to(src.size.map((v) => v / 2));
-      press(hold.querySelector('[data-plan-underlay-straight]')); const count = () => hold.querySelector('[data-plan-underlay-straight-n]').getAttribute('data-plan-underlay-straight-n');
+      press(hold.querySelector('[data-plan-underlay-straight]')); assert.equal(ctl.state.placing, null, 'the placement gives room'); const [bw, bh] = view.map.getSize();
+      await waitFor(() => [[0, 0], [shown.size[0], 0], shown.size, [0, shown.size[1]]].every((p) => { const [x, y] = view.pixelOf(underlays.transformOf(item).to(p)); return x > 0 && y > 0 && x < bw && y < bh; }), 'the whole photo in the plan'); const count = () => hold.querySelector('[data-plan-underlay-straight-n]').getAttribute('data-plan-underlay-straight-n');
       const pick = (list) => { for (const p of list) view.tool().click(...view.pixelOf(underlays.transformOf(item).to([p[0] * shown.size[0], (1 - p[1]) * shown.size[1]]))); };
       pick([[0.1, 0.1], [0.5, 0.5], [0.9, 0.9], [0.95, 0.95]]); press(hold.querySelector('[data-plan-underlay-straight-apply]')); await waitFor(() => toasts.includes(D.t('model.plan.underlays.straight.bad')), 'that it is no four-sided figure'); assert.equal(count(), '0', 'and they are pointed at anew');
       pick(corners); assert.deepEqual([count(), view.tool()], ['4', null]); press(hold.querySelector('[data-plan-underlay-straight-apply]')); await waitFor(() => item.corners && !ctl.state.loading.size, 'the photo made straight');
