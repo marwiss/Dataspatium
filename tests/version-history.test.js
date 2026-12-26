@@ -38,7 +38,8 @@
     assert.equal(h.words({ subject: 'Huset: version 1.0', message: whole('Huset: version 1.0', '', 1) }), '', 'a version named 1.0');
     const made = (/** @type {string} */ text) => ({ subject: 'Bredare dörr', message: `Bredare dörr\n\n${whole('Huset: version 6', text, 6)}\nDataregium-Proposal: p-1` });
     assert.equal(h.words(made('Kravet är 900 mm.')), 'Bredare dörr\n\nKravet är 900 mm.', 'the title and the description, without the server\'s line');
-    assert.equal(h.words(made('')), 'Bredare dörr');
+    assert.equal(h.words(made('')), 'Bredare dörr'); const set = 'Change set 0114fa19-4183-42ab-88ed-3166ab20df4c';
+    assert.deepEqual([h.words(made('Kravet är 900 mm.\n\n' + set)), h.words(made(set))], ['Bredare dörr\n\nKravet är 900 mm.', 'Bredare dörr'], 'nor the number of the change set');
   });
 
   test('version history: each point stands on the version its sender had, and the branches run from there to what they became', async (assert) => {

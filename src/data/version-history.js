@@ -15,10 +15,12 @@
     const MOST_LANES = 6;
     /** The line Dataregium writes itself, which says no more than the row does; the version's name is the sender's own, such as 1.0. */
     const OWN_SUBJECT = /: (?:version \S.{0,60}|upload on version \d+\b.*|change set on version \d+)$/i;
+    /** What the server adds last to the words of a version made of a proposal. */
+    const CHANGE_SET = /(?:^|\n)\s*Change set [0-9a-f]{8}-[0-9a-f-]{27}\s*$/i;
     /**
      * The sender's own words in a commit's message: without the subject the message begins with (when it is the server's own line) and
      * without the last paragraph of `Dataregium-` lines. A version made of a proposal begins with the proposal's title, which stays, and the
-     * server's line comes after it. @param {any} message @param {any} [subject] @returns {string}
+     * server's line comes after it and its number for the change set last; neither is anybody's words. @param {any} message @param {any} [subject] @returns {string}
      */
     function said(message, subject = '') {
       let text = String(message || '').replace(/\r\n?/g, '\n').trim();
@@ -27,7 +29,7 @@
       const at = text.lastIndexOf('\n\n'); const last = text.slice(at < 0 ? 0 : at).trim();
       if (last && last.split('\n').every((line) => /^Dataregium-[A-Za-z-]+:/.test(line.trim()))) text = at < 0 ? '' : text.slice(0, at).trim();
       const [own, ...rest] = text.split('\n');
-      if (headed && !OWN_SUBJECT.test(first) && OWN_SUBJECT.test(own.trim())) text = [first, rest.join('\n').trim()].filter(Boolean).join('\n\n');
+      if (headed && !OWN_SUBJECT.test(first) && OWN_SUBJECT.test(own.trim())) text = [first, rest.join('\n').replace(CHANGE_SET, '').trim()].filter(Boolean).join('\n\n');
       return text;
     }
     /** What a point says: the sender's words, or its subject when that is more than the server's own line. @param {any} e */

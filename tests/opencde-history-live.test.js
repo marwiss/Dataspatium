@@ -51,7 +51,7 @@
   }
   /** A new document with its first words from Dela; gives its id. */
   async function firstFrom(/** @type {string} */ name, /** @type {string} */ words, /** @type {string} */ text, page = false) {
-    const ds = await D.require('io/import').run(file(text), { format: 'model' }, null, 'Historikhuset ' + (page ? 'B ' : 'A ') + RUN); at.made.push(ds.id); const dela = await sharing(name, ds.id, page);
+    const ds = await D.require('io/import').run(file(text, page ? 'granne.ifc' : 'historik.ifc'), { format: 'model' }, null, 'Historikhuset ' + (page ? 'B ' : 'A ') + RUN); at.made.push(ds.id); const dela = await sharing(name, ds.id, page);
     try {
       dela.panel.state.what = 'original'; dela.panel.render(); const field = await waitFor(() => dela.panel.el.querySelector('[data-cde-message]'), 10000, 'the field for the words'); assertField(field);
       field.value = words; field.dispatchEvent(new Event('input', { bubbles: true })); await dela.panel.send({}); if (dela.panel.state.error || !dela.panel.state.done) throw new Error('not sent: ' + dela.panel.state.error + ' ' + dela.panel.state.done);
