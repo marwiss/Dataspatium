@@ -831,8 +831,6 @@
     ] },
     // An AI program on the computer beside the app (P-2834): the bridge's one-time link and the text to paste.
     { name: 'chat', needs: [], scripts: ['src/ui/settings/chat-dialog.js'] },
-    // The way there by the person's own server, for a tablet or a phone (P-2963): loaded when it is chosen in the dialog above.
-    { name: 'relay', needs: ['cde'], scripts: ['src/api/relay.js', 'src/ui/settings/relay-part.js'] },
     // Hantera's library: what comes with the app and the person's own, to add to the workspace.
     { name: 'library', needs: ['recipes', 'flows'], scripts: [
       'src/data/library.js',
@@ -1017,6 +1015,8 @@
       'src/data/ifc-runs.js', 'src/ui/share/server-run.js',
       'src/ui/share/proposal-clash.js',
     ] },
+    // The way there by the person's own server, for a tablet or a phone (P-2963): loaded when it is chosen in the dialog of the group chat.
+    { name: 'relay', needs: ['cde'], scripts: ['src/api/relay.js', 'src/ui/settings/relay-part.js'] },
     { name: 'ai-tools', needs: ['cde', 'draw'], scripts: [
       'src/api/bsdd.js',
       'src/data/bsdd-check.js',
@@ -1888,7 +1888,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.6.0-20261226-0728';
+  const BUILD = 'dataspatium-0.6.0-20261226-0757';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

@@ -117,7 +117,7 @@
         }
         return st;
       };
-      const groups = [];
+      const groups = []; const labels = /** @type {any[]} */ ([]);
       prepared.layers.forEach((item, i) => {
         // Whom the dataset's source asks to credit, beside the background map's; shown as HTML, so escaped (P-2474).
         const source = new ol.source.Vector({ attributions: item.credit ? [text.escapeHtml(item.credit)] : undefined });
@@ -137,9 +137,19 @@
         if (item.layer.label) layer.set('dmLabel', (f) => { const v = f.get('dm').properties[item.layer.label]; return v === null || v === undefined ? '' : String(v); });
         if (options.onSelect && item.layer.kind !== 'measures') layer.set('dmPick', (f) => { const d = f.get('dm'); options.onSelect({ layer: d.layer, properties: d.properties, geometry: d.geometry }); });
         map.addLayer(layer);
+        // The labels written beside the objects, over every layer; one that would lie on another waits for a closer look.
+        if (item.layer.written && item.layer.label) {
+          const tk = D.require('viz/theme').tokens(); const names = new Map(); const said = (/** @type {any} */ f) => leaflet.writtenOf(item, f.get('dm'));
+          labels.push(new ol.layer.Vector({ className: 'dm-ol-labels', source, declutter: true, zIndex: FEATURES_Z + prepared.layers.length + i, style: (/** @type {any} */ f) => {
+            const s = said(f); if (!s) return undefined; const point = /Point/.test(f.getGeometry().getType()); const key = point + s;
+            if (!names.has(key)) names.set(key, new ol.style.Style({ text: new ol.style.Text({ text: s, font: `600 12px ${tk.font}`, overflow: true, offsetX: point ? 12 : 0, textAlign: point ? 'left' : 'center', fill: new ol.style.Fill({ color: tk.text }), stroke: new ol.style.Stroke({ color: tk.background, width: 3 }) }) }));
+            return names.get(key);
+          } }));
+        }
         groups.push({ layer: item.layer, group: layer, source, legend: item.legend, count: feats.length, type });
       });
-      let z = FEATURES_Z + groups.length;
+      for (const l of labels) map.addLayer(l);
+      let z = FEATURES_Z + groups.length * 2;
 
       // ---- clicks and tooltips ----
       const tip = olMod.hub(map, el, { active: () => state.interactive });
@@ -217,7 +227,7 @@
       }
 
       const ready = new Promise((resolve) => { let done = false; const finish = () => { if (!done) { done = true; resolve(undefined); } }; map.once('rendercomplete', finish); setTimeout(finish, 3000); });
-      const legend = leaflet.legendOrder(prepared.layers.filter((l) => l.layer.visible !== false)).map((l) => ({ name: l.layer.name, entries: l.legend }));
+      const legend = leaflet.legendOrder(prepared.layers.filter((l) => l.layer.visible !== false)).map((l) => ({ name: l.legend.length > 1 ? leaflet.legendHead(l.layer) : l.layer.name, entries: l.legend }));
       const handle = {
         kind: 'map', ol, map, view, el, proj, code, crs: code, info, groups, legend, imagery, rasters, adapter, ready, readGeometry, toMap,
         toLonLat: (c) => ol.proj.toLonLat(c, proj),

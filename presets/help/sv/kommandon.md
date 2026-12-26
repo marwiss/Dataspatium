@@ -444,6 +444,7 @@ Argument:
 - `dataset` (text, får utelämnas): datamängden med ärenden: id eller exakt namn; null för alla.
 - `issue` (text, får utelämnas): bara det här: dess guid eller exakta titel; null för alla.
 - `status` (text, får utelämnas): bara de med den här statusen; null för alla.
+- `elements` (lista, får utelämnas): bara de som pekar på något av de här GlobalId:na; null för alla.
 
 Svar: `datasets`, `issues`, `total`, `truncated`.
 
@@ -3478,7 +3479,7 @@ Argument:
 - `layers[].values[].to` (tal, får utelämnas)
 - `layers[].values[].color` (text, får utelämnas)
 - `layers[].values[].label` (text, får utelämnas)
-- `layers[].label` (text, får utelämnas): kolumnen som skrivs vid varje objekt; en tom text för ingen.
+- `layers[].label` (text, får utelämnas): kolumnen som skrivs vid varje objekt på kartan och i dess bild, där en etikett inte hamnar på en annan; en tom text för ingen.
 - `layers[].designations` (ja eller nej, får utelämnas): plan_symbols: markanvändningens beteckningar skrivs också.
 - `layers[].color` (text, får utelämnas): en färg, som #2b6cb0.
 - `layers[].opacity` (tal, får utelämnas): 0 till 1: fyllningen, eller ett helt bildlager.
@@ -3949,6 +3950,38 @@ await dm_run("export_package", datasets=["Huset"], name="Bygglov", message=None)
 
 ```r
 dm_run("export_package", datasets = list("Huset"), name = "Bygglov", message = NULL)
+```
+
+### export_logbook
+
+Skapar byggnadens loggbok som filer.
+
+Ändrar; kan behöva fråga dig, och körs därför inte i ett flöde vid start.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `formats` (lista, får utelämnas): filerna som görs: docx, pdf eller html att läsa, xlsx, csv eller json som data, icdd en länkad container (ISO 21597) med allt och det som ligger bredvid; null för docx.
+- `name` (text, får utelämnas): byggnadens namn i loggboken, null för modellens.
+- `with_model` (ja eller nej, får utelämnas): om IFC-filen ligger i containern (true).
+- `with_datasets` (lista, får utelämnas): andra datamängder som följer med i containern, till exempel en underhållstabell: id eller exakta namn.
+- `control_plan` (ja eller nej, får utelämnas): om kontrollplanens punkter och deras bilagor följer med (true).
+- `consumption` (ja eller nej, får utelämnas): om byggnadens förbrukning per år och månad följer med (false): en enda bostads kan vara personuppgifter, så fråga personen.
+
+Svar: `files`, `products`, `materials`, `hazards`, `documents`, `missing`, `waiting_steps`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run export_logbook --args '{"dataset": "Huset", "formats": ["docx", "icdd"], "with_datasets": ["Underhållsplan"]}'
+```
+
+```python
+await dm_run("export_logbook", dataset="Huset", formats=["docx", "icdd"], with_datasets=["Underhållsplan"])
+```
+
+```r
+dm_run("export_logbook", dataset = "Huset", formats = c("docx", "icdd"), with_datasets = list("Underhållsplan"))
 ```
 
 ## Flöden

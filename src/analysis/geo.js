@@ -93,6 +93,8 @@
     const isLine = (f) => f.geometry && /LineString$/.test(f.geometry.type);
     const isPoint = (f) => f.geometry && /Point$/.test(f.geometry.type);
     const round = (v, d = 4) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * Math.pow(10, d)) / Math.pow(10, d) : null);
+    /** Square metres as km², to the square metre below one km²: a house is not 0. */
+    const km2 = (m2) => round(m2 / 1e6, m2 < 1e6 ? 6 : 4);
     /** A representative point of a feature: the point itself, or the centroid. */
     const pointOf = (turf, f) => (isPoint(f) && f.geometry.type === 'Point' ? f : turf.centroid(f));
 
@@ -127,7 +129,7 @@
         if (i && i % CHUNK === 0) { await pause(); if (options.onProgress) options.onProgress(i, src.features.length); }
         const f = src.features[i];
         const c = turf.centroid(f).geometry.coordinates; const b = bboxOf(turf, f);
-        rows.push(propsRow(f.properties || {}, own).concat([...(told ? [] : [f.geometry.type]), isPolygon(f) ? round(areaOf(turf, f) / 1e6) : null, isLine(f) ? round(lengthOf(turf, f)) : null, round(c[0], 6), round(c[1], 6), round(b[0], 6), round(b[1], 6), round(b[2], 6), round(b[3], 6), JSON.stringify(f.geometry)]));
+        rows.push(propsRow(f.properties || {}, own).concat([...(told ? [] : [f.geometry.type]), isPolygon(f) ? km2(areaOf(turf, f)) : null, isLine(f) ? round(lengthOf(turf, f)) : null, round(c[0], 6), round(c[1], 6), round(b[0], 6), round(b[1], 6), round(b[2], 6), round(b[3], 6), JSON.stringify(f.geometry)]));
       }
       return { columns: cols, rows };
     }
@@ -205,7 +207,7 @@
         const f = src.features[i];
         const b = turf.buffer(f, radius / 1000, { units: 'kilometers', steps: options.steps || 16 });
         if (!b) continue;
-        rows.push(propsRow(reshaped(f.properties, b.geometry), own).concat([radius, round(areaOf(turf, b) / 1e6), JSON.stringify(b.geometry)]));
+        rows.push(propsRow(reshaped(f.properties, b.geometry), own).concat([radius, km2(areaOf(turf, b)), JSON.stringify(b.geometry)]));
       }
       return { columns: cols, rows };
     }
@@ -229,7 +231,7 @@
           let cur = polysA[i];
           try { for (const q of polysB) { if (!cur || !overlaps(polysA[i].bbox, q.bbox)) continue; cur = turf.difference(turf.featureCollection([cur, q])); } } catch (_err) { failed++; continue; }
           if (!cur) continue;
-          rows.push(propsRow(reshaped(polysA[i].properties, cur.geometry), ownA).concat([round(areaOf(turf, cur) / 1e6), JSON.stringify(cur.geometry)]));
+          rows.push(propsRow(reshaped(polysA[i].properties, cur.geometry), ownA).concat([km2(areaOf(turf, cur)), JSON.stringify(cur.geometry)]));
         }
         return { columns: cols, rows, failed };
       }
@@ -242,7 +244,7 @@
           let x = null;
           try { x = turf.intersect(turf.featureCollection([polysA[i], q])); } catch (_err) { failed++; }
           if (!x) continue;
-          rows.push(propsRow(reshaped(polysA[i].properties, x.geometry), ownA).concat(ownB.map((c) => ((q.properties || {})[c.name] === undefined ? null : q.properties[c.name])), [round(areaOf(turf, x) / 1e6), JSON.stringify(x.geometry)]));
+          rows.push(propsRow(reshaped(polysA[i].properties, x.geometry), ownA).concat(ownB.map((c) => ((q.properties || {})[c.name] === undefined ? null : q.properties[c.name])), [km2(areaOf(turf, x)), JSON.stringify(x.geometry)]));
         }
       }
       return { columns: cols, rows, failed };
@@ -261,7 +263,7 @@
         let u = feats[0];
         if (feats.length > 1) { try { u = turf.union(turf.featureCollection(feats)); } catch (_err) { failed++; continue; } }
         if (!u) continue;
-        rows.push((col ? [k === '' ? null : (feats[0].properties || {})[column]] : []).concat([feats.length, round(areaOf(turf, u) / 1e6), JSON.stringify(u.geometry)]));
+        rows.push((col ? [k === '' ? null : (feats[0].properties || {})[column]] : []).concat([feats.length, km2(areaOf(turf, u)), JSON.stringify(u.geometry)]));
       }
       return { columns: cols, rows, failed };
     }

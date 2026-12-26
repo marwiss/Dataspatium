@@ -119,7 +119,9 @@
         return { caption: spec.rubrik, columns: cols.map((c) => D.t(heads[/** @type {keyof typeof heads} */ (c)])), rows: ctx.kolumner.map((k) => cols.map((c) => k[c] || '')), numeric: cols.map(() => false) };
       }
       const columns = ctx._columns;
-      const wanted = spec.kolumner.length ? spec.kolumner.filter((n) => columns.some((c) => c.name === n)) : columns.map((c) => c.name);
+      // All of the rows' columns, but not the shapes themselves: a map shows them.
+      const found = spec.kolumner.length ? null : D.require('viz/leaflet').geometryColumn(columns); const shape = found && !/typ(e)?$/i.test(found) ? found : null;
+      const wanted = spec.kolumner.length ? spec.kolumner.filter((n) => columns.some((c) => c.name === n)) : columns.map((c) => c.name).filter((n) => n !== shape || columns.length === 1);
       if (!wanted.length) return { caption: spec.rubrik, columns: [], rows: [], numeric: [], error: D.t('doc.err.columns', { columns: spec.kolumner.join(', ') }) };
       const data = await vizData.fetchRows(ctx._datasetId, { fields: wanted, filters: ctx._filters.concat(spec.filter), limit: spec.topp, orderBy: spec.sortera ? spec.sortera.col : undefined, orderDir: spec.sortera ? spec.sortera.dir : undefined });
       const types = Object.fromEntries(columns.map((c) => [c.name, c.type]));
