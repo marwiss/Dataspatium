@@ -28,7 +28,7 @@
     /** @param {any} shell */
     function create(shell) {
       let limit = PAGE; let entries = /** @type {any[]} */ ([]); let total = 0; let dropped = /** @type {any} */ (null); let shown = false; let timer = 0;
-      const open = new Set(); const rows = new Map();
+      const open = new Set(); const openSent = new Set(); const rows = new Map();
       const listEl = h('ol', { class: 'dm-ailog-list', 'aria-label': t('ailog.title') }); const foot = h('div', { class: 'dm-ailog-foot' });
       const follow = /** @type {any} */ (h('dm-switch', { label: t('ailog.follow'), title: t('ailog.follow.tip'), 'data-ai-follow': '' }));
       follow.checked = work.follows(); follow.addEventListener('change', () => { work.setFollow(!!follow.checked); });
@@ -36,6 +36,15 @@
       const seeMarks = () => { marked.hidden = !marks.ids().length; }; seeMarks(); const unmark = marks.subscribe(() => { if (shell.leftPage()) unmark(); else seeMarks(); });
       const el = h('div', { class: 'dm-ailog', 'data-ai-log': '' }, marked, listEl, foot);
 
+      const list = (/** @type {any[]} */ rows_) => h('dl', { class: 'dm-ailog-more' }, rows_.filter(Boolean).map(([k, v]) => h('div', {}, h('dt', { text: k }), h('dd', { text: v }))));
+      /** What a row holds: in the app's words first, and the command with its arguments as they were sent under Fler alternativ (P-3117). @param {any} e @returns {HTMLElement[]} */
+      function unfolded(e) {
+        const sent = [[t('ailog.command'), e.command + (e.operation ? ' · ' + e.operation : '')], ...e.args.filter((/** @type {any} */ x) => !(e.steps && x[0] === 'note'))]; const note = e.steps && e.args.find((/** @type {any} */ x) => x[0] === 'note');
+        return [list([[t('ailog.when'), i18n.formatDateTime(e.at) + (e.live ? '' : ' · ' + t('ailog.ms', { s: i18n.formatNumber(e.ms / 1000, { maximumFractionDigits: 1 }) }))],
+          e.steps && e.steps.length > 1 ? [t('ailog.steps'), e.steps.map((/** @type {string} */ s, /** @type {number} */ i) => `${i + 1}. ${s}`).join('\n')] : null, note ? [t('approve.arg.note'), note[1]] : null,
+          e.approved === null ? null : [t('ailog.approved'), t(e.approved ? 'common.yes' : 'common.no')], e.error ? [t('common.error'), e.error] : null, e.held ? [t('ailog.held'), e.held] : null]),
+        h('details', { class: 'dm-more', 'data-ai-sent': '', open: openSent.has(e.id) ? '' : null, ontoggle: (/** @type {any} */ ev) => { if (ev.target.open) openSent.add(e.id); else openSent.delete(e.id); } }, h('summary', { text: t('common.more') }), list(sent))];
+      }
       function row(e) {
         const state = stateOf(e); const parts = effect(e);
         const undo = !e.undone && e.state === 'done' && (e.undo || (e.made || []).length) && lastOf(e);
@@ -44,8 +53,7 @@
             h('summary', {}, h('time', { datetime: e.at, text: time(e.at) }), h('dm-badge', { kind: state === 'undone' ? 'warn' : TONE[e.state], text: t('ailog.state.' + state) }),
               h('span', { class: 'dm-ailog-what' }, h('strong', { text: e.title }), h('span', { class: 'dm-muted', text: [placeOf(e), work.whoOf(e.by)].filter(Boolean).join(' · ') })),
               h('span', { class: 'dm-ailog-effect', text: parts })),
-            h('dl', { class: 'dm-ailog-more' }, [[t('ailog.when'), i18n.formatDateTime(e.at) + (e.live ? '' : ' · ' + t('ailog.ms', { s: i18n.formatNumber(e.ms / 1000, { maximumFractionDigits: 1 }) }))], [t('ailog.command'), e.command + (e.operation ? ' · ' + e.operation : '')],
-              e.approved === null ? null : [t('ailog.approved'), t(e.approved ? 'common.yes' : 'common.no')], e.error ? [t('common.error'), e.error] : null, e.held ? [t('ailog.held'), e.held] : null, ...e.args].filter(Boolean).map(([k, v]) => h('div', {}, h('dt', { text: k }), h('dd', { text: v }))))),
+            ...unfolded(e)),
           h('span', { class: 'dm-ailog-acts' },
             e.dataset || (e.made || []).length || e.mode ? basic.button({ label: t('ailog.show'), title: t('ailog.show.tip'), icon: 'eye', size: 'sm', variant: 'ghost', 'data-ai-show': '', onClick: () => shell.aiWork.show(e, true).catch((err) => overlays.failed(shell, err)) }) : null,
             undo ? basic.button({ label: t(e.undo ? 'common.undo' : 'ailog.trash'), title: t(e.undo ? 'ailog.undo.tip' : 'ailog.trash.tip'), icon: e.undo ? 'undo-2' : 'trash-2', size: 'sm', variant: 'ghost', 'data-ai-undo': '', onClick: () => takeBack(e) }) : null));
@@ -63,7 +71,7 @@
         const keep = document.activeElement && listEl.contains(document.activeElement) ? document.activeElement.closest('li') : null; const at = keep && [...rows].find(([, x]) => x.li === keep);
         const seen = new Set(); let before = listEl.firstChild;
         for (const e of entries) {
-          const mark = JSON.stringify([stateOf(e), e.changed, e.image, e.made, e.touched, !!e.undo && lastOf(e), e.ms]); seen.add(e.id); let had = rows.get(e.id);
+          const mark = JSON.stringify([stateOf(e), e.title, e.changed, e.image, e.made, e.touched, !!e.undo && lastOf(e), e.ms]); seen.add(e.id); let had = rows.get(e.id);
           if (!had || had.mark !== mark) { const li = row(e); if (had) { if (before === had.li) before = li; had.li.replaceWith(li); } had = { li, mark }; rows.set(e.id, had); }
           if (had.li !== before) listEl.insertBefore(had.li, before); else before = before.nextSibling;
         }
@@ -89,7 +97,7 @@
       }
       async function empty() {
         if (!(await overlays.dialog.confirm(t('ailog.clear.text'), { title: t('ailog.clear'), okLabel: t('ailog.clear'), danger: true }))) return;
-        await log.clear(); limit = PAGE; open.clear(); await read();
+        await log.clear(); limit = PAGE; open.clear(); openSent.clear(); await read();
       }
       const tools = [follow, basic.button({ label: t('ailog.save'), title: t('ailog.save.tip'), icon: 'download', 'icon-only': true, size: 'sm', variant: 'ghost', 'data-ai-log-save': '', onClick: () => saveFile().catch((err) => overlays.failed(shell, err)) }),
         basic.button({ label: t('ailog.clear'), title: t('ailog.clear.tip'), icon: 'trash-2', 'icon-only': true, size: 'sm', variant: 'ghost', 'data-ai-log-clear': '', onClick: () => { void empty(); } })];

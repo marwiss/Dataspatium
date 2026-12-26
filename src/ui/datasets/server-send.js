@@ -1454,7 +1454,7 @@
           if (!version) { toast(t('cde.send.cancelled'), 'info'); return; }
           await cdeSend.remember(file, connector, at.doc, version.version_index);
           let done = t('cde.send.done.document', { name: version.title || file.name, version: String(version.version_number || version.version_index) });
-          if (version.sent && version.sent.form === 'patch') done += ' ' + t('cde.send.patch', { sent: formatBytes(version.sent.bytes), file: formatBytes(version.sent.fileBytes), n: String(version.sent.lines) });
+          if (version.sent && version.sent.form === 'patch') done += ' ' + t('cde.send.patch', { sent: formatBytes(version.sent.bytes), file: formatBytes(version.sent.fileBytes) });
           done += logbook().said(files);
           // Merged by the server with what came between (ifc3way) or with ids moved: the stored version becomes the model, as Dela's
           // sending does, so that the next version does not undo a colleague's changes with the file that went up.

@@ -232,7 +232,7 @@
       const picks = m.picks || (m.picks = {});
       const listed = conflictGroups.choiceList(details, picks, (x) => mergeLine(x, words.theirs), actions.resolve ? (x) => D.require('data/ifc-merge').choosable(x) : null,
         { row: 'data-cde-merge-conflict', theirs: words.theirs, tips: true, note: actions.note, apply: () => { if (actions.resolve) actions.resolve(Object.assign({}, picks)); } });
-      return h('div', { class: 'dm-card dm-stack-sm', 'data-cde-merge': 'conflicts', 'data-cde-merge-conflicts': String(details.length) },
+      return h('div', { class: 'dm-card dm-stack-sm', role: 'group', 'aria-label': words.title, 'data-cde-merge': 'conflicts', 'data-cde-merge-conflicts': String(details.length) },
         h('h4', { text: words.title }),
         chosen,
         h('ul', { class: 'dm-list dm-xs' }, listed.rows),
@@ -472,7 +472,7 @@
         if (!d || !s.connector || s.busy || (bcfDocument && !s.projectId)) return;
         // A BCF document belongs to the BCF API, BIM och GIS (platform/tier), also capped by the server's own tier.
         if (bcfDocument && !tier.shows('cde.bcf', { server: s.connector.id })) return;
-        dangling.clear(d.id); s.busy = 'send'; s.error = ''; s.done = ''; s.checking = null; s.progress = null; s.conflict = null; s.merge = null; render();
+        dangling.clear(d.id); s.answered = true; s.busy = 'send'; s.error = ''; s.done = ''; s.checking = null; s.progress = null; s.conflict = null; s.merge = null; render();
         try {
           d = Object.assign({}, d, await datasets.get(d.id));
           // A model sent as the next version of its own document is first merged here with what came on the server since it was
@@ -531,7 +531,7 @@
               // Sent as a STEP patch against its base (Dataregium's F284 a): how much went instead of the whole file.
               if (version.sent && version.sent.form === 'patch') {
                 const bytes = (n) => i18n.formatBytes(n);
-                s.done += ' ' + t('cde.send.patch', { sent: bytes(version.sent.bytes), file: bytes(version.sent.fileBytes), n: Number(version.sent.lines) });
+                s.done += ' ' + t('cde.send.patch', { sent: bytes(version.sent.bytes), file: bytes(version.sent.fileBytes) });
               }
               s.done += logbookServer.said(files);
               const same = options.asVersionOf && d.source && d.source.cde && d.source.cde.documentId === options.asVersionOf;
@@ -866,7 +866,7 @@
         let start = d && d.source && d.source.cde;
         if (!d || !start || !start.documentId || !s.connector || start.connectorId !== s.connector.id || s.busy || !s.steps || s.stepsFor !== d.id) return;
         let words = /** @type {any} */ (null); let refused = /** @type {any} */ (null);
-        s.busy = 'propose'; s.error = ''; s.done = ''; s.proposalNote = ''; s.conflict = null; s.merge = null; s.words = given; render();
+        s.answered = true; s.busy = 'propose'; s.error = ''; s.done = ''; s.proposalNote = ''; s.conflict = null; s.merge = null; s.words = given; render();
         try {
           // As the dataset is now: a merge taken back has just moved it, and the list the card reads may be a moment behind.
           start = ((await datasets.get(d.id)).source || {}).cde || start;
@@ -1136,7 +1136,7 @@
               offer ? proposalView() : own ? h('div', { class: 'dm-stack-sm' }, ...mergeBox(d)) : null);
           }
         }
-        if (s.error) nodes.push(h('p', { class: 'dm-error', text: s.error }));
+        if (s.error) nodes.push(h('p', { class: 'dm-error', 'data-cde-error': '', text: s.error }));
         // The references the server refused the file for stay until the next sending, also after a visit to Bearbeta (P-310).
         if (ds() && dangling.of(ds().id)) nodes.push(D.require('ui/share/dangling-list').create(ctx, ds().id));
         if (s.conflict) nodes.push(conflictReport(s.conflict));
@@ -1144,8 +1144,20 @@
         if (s.done && s.busy !== 'send') nodes.push(h('p', { class: s.done === t('cde.send.cancelled') ? 'dm-help' : 'dm-success', role: 'status', 'data-cde-done': '', text: s.done }));
         if (s.checking && s.busy !== 'send') nodes.push(h('p', { class: s.checking.status === 'issues' ? 'dm-warn dm-small' : 'dm-help dm-small', role: 'status', 'data-cde-checking': s.checking.status, text: s.checking.text }));
         if (s.checking && s.checking.ask && s.busy !== 'send') nodes.push(h('div', { class: 'dm-row' }, basic.button({ label: t('validation.follow.ask'), icon: 'refresh-cw', size: 'sm', title: t('validation.follow.ask.tip'), disabled: !!s.checking.busy, 'data-cde-checking-ask': '', onClick: s.checking.ask })));
+        const at = document.activeElement; const held = !!at && el.contains(at) && at.hasAttribute('data-cde-answer');
         replace(el, h('div', { class: 'dm-card dm-stack' }, nodes));
+        // A conflict has the version's message in its own field, with the choices in it: one field at a time (P-3116).
+        const upper = /** @type {any} */ (el.querySelector('[data-cde-message]')); if (upper && el.querySelector('[data-cde-merge-message]')) upper.hidden = true;
         renderProgress(); renderMerging();
+        if (s.answered && !s.busy) { s.answered = false; showAnswer(true); } else if (held) showAnswer(false);
+      }
+      /** What a sending or a proposal came to is brought into view and takes the focus, which was on the button that is gone, so that a screen reader says it (P-3116). @param {boolean} scroll */
+      function showAnswer(scroll) {
+        const box = /** @type {HTMLElement|null} */ (['[data-cde-conflicts]', '[data-cde-merge="conflicts"]', '[data-cde-merge="held"]', '[data-cde-error]', '[data-cde-done]'].map((x) => el.querySelector(x)).find(Boolean) || null);
+        if (!box || !el.isConnected) return;
+        const at = document.activeElement; box.tabIndex = -1; box.setAttribute('data-cde-answer', '');
+        if (!at || at === document.body || el.contains(at)) box.focus({ preventScroll: true });
+        if (scroll) box.scrollIntoView({ block: box.offsetHeight > innerHeight / 2 ? 'start' : 'nearest' });
       }
       /** What was chosen when the model was merged outside Dela stands in the message once (P-3060), and goes with it when another dataset is chosen. @param {any} d @param {any} own its document here, or null */
       function choicesTold(d, own) {
@@ -1221,8 +1233,9 @@
           nameOf: (guid) => (c.labels && c.labels.get(guid)) || '',
           apply: () => { s.message = c.note.text || ''; go(Object.assign({}, picks)); } });
         const open = !whole && !c.reading && !(canResolve && c.clean);
-        return h('div', { class: 'dm-card dm-stack-sm', 'data-cde-conflicts': String(whole ? 0 : c.keys.length) },
-          h('h4', { text: whole ? t('cde.send.conflict.whole', { latest }) : t('cde.send.conflict.title', { n: c.details.length ? listed.asked : c.keys.length, latest }) }),
+        const title = whole ? t('cde.send.conflict.whole', { latest }) : t('cde.send.conflict.title', { n: c.details.length ? listed.asked : c.keys.length, latest });
+        return h('div', { class: 'dm-card dm-stack-sm', role: 'group', 'aria-label': title, 'data-cde-conflicts': String(whole ? 0 : c.keys.length) },
+          h('h4', { text: title }),
           // What neither side has, but the merged file would (origin "merge"): said first, since nothing is wrong in either version.
           c.origin === 'merge' ? h('p', { class: 'dm-help dm-small', 'data-cde-conflict-origin': 'merge', text: t('cde.conflict.origin.merge') }) : null,
           c.reading ? h('p', { class: 'dm-help dm-small', role: 'status', 'data-cde-conflict-reading': '', text: t('cde.send.conflict.reading', { latest }) }) : null,
@@ -1231,9 +1244,11 @@
           open && !c.details.length ? h('p', { class: 'dm-help dm-xs', text: t('compare.more', { n: i18n.formatNumber(c.keys.length) }) }) : null,
           open ? listed.controls : null,
           h('p', { class: 'dm-help dm-small', text: t(listed.controls || c.reading || c.clean ? 'cde.send.conflict.hint.choose' : 'cde.send.conflict.hint', { latest }) }),
-          // How the version went and on which base (gap 53): a patch is built from the base kept here, the whole file is merged as it is.
-          c.sent ? h('p', { class: 'dm-help dm-xs', 'data-cde-conflict-sent': c.sent.form, text: t('cde.send.conflict.sent.' + c.sent.form, { base: c.sent.base === null ? '?' : String(c.sent.base) }) }) : null,
-          branchPart(c));
+          // Under Fler alternativ: how the version went and on which base (gap 53; a patch is built from the base kept here, the whole file is merged as it is), and the server's name for what it keeps.
+          branchPart(c),
+          c.sent || c.commit ? h('details', { class: 'dm-more', 'data-cde-conflict-more': '' }, h('summary', { text: t('common.more') }),
+            c.sent ? h('p', { class: 'dm-help dm-small', 'data-cde-conflict-sent': c.sent.form, text: t('cde.send.conflict.sent.' + c.sent.form, { base: c.sent.base === null ? '?' : String(c.sent.base) }) }) : null,
+            c.commit ? h('p', { class: 'dm-help dm-small', 'data-cde-conflict-commit': '', text: t('cde.send.conflict.commit', { commit: c.commit.slice(0, 12) }) }) : null) : null);
       }
       /** The branch the server keeps the upload on (Dataregium's phase 5.5): compared with the latest version in 3D until it is gone. */
       function branchPart(c) {
@@ -1244,7 +1259,7 @@
         // Only an IFC model is drawn in 3D, which is all ifcmerge merges anyway.
         const drawn = !!d && model.isModel(d) && !model.isDxf(d);
         return h('div', { class: 'dm-row-wrap', 'data-cde-conflict-branch': c.commit },
-          h('span', { class: 'dm-help dm-small dm-grow', text: date ? t('cde.send.conflict.kept', { date, commit: c.commit.slice(0, 12) }) : t('cde.send.conflict.kept.open', { commit: c.commit.slice(0, 12) }) }),
+          h('span', { class: 'dm-help dm-small dm-grow', text: date ? t('cde.send.conflict.kept', { date }) : t('cde.send.conflict.kept.open') }),
           drawn ? ui.button({ label: t('cde.send.conflict.compare'), icon: 'layers', size: 'sm', loading: s.busy === 'branch', title: t('cde.send.conflict.compare.hint'), 'data-cde-conflict-compare': '', onClick: () => compareBranch() }) : null);
       }
       /**

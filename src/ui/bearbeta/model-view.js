@@ -1337,6 +1337,7 @@
         feedStrip();
         if (!hadBytes && !(preview && preview.bytes)) {
           if (preview && preview.colors && !dayState) { if (handle) handle.setColors(preview.colors); } else applyColors().catch((err) => D.log('model-view', err));
+          lookThrough();
           await applyOverlay();
           await applyPlanDiff();
           if (structureView) { if (structureStale()) showStructure(); else drawStructure(); }
@@ -1366,6 +1367,17 @@
           return showAi();
         }).catch((/** @type {any} */ err) => D.log('model-view', 'what was removed', err));
         return laid.preview;
+      }
+      let lookedAt = /** @type {{hd: any, from: string, seq: number}} */ ({ hd: null, from: '', seq: 0 }); let lookTimer = 0;
+      /** What an AI has added or changed is seen through what covers it while its marks are shown (P-3118): asked when they are drawn, and again when the camera has come to rest, until one is covered. */
+      function lookThrough() {
+        clearTimeout(lookTimer); const hd = handle; if (!hd || !hd.setThrough) return;
+        const p = s.preview; const on = p && p.ai && p.colors && p.colors.length && !dayState && !systemOnly && !s.object.open && !(wholeMode && wholeMode.visible());
+        if (!on) { hd.setThrough(null); lookedAt.hd = null; return; }
+        const seq = aiLaid ? aiLaid.seq : 0; const same = lookedAt.hd === hd && lookedAt.seq === seq; if ((same && hd.through()) || onPlan() || !host || !host.getClientRects().length) return;
+        const from = JSON.stringify(hd.view()); if (same && lookedAt.from === from) return; lookedAt = { hd, from, seq };
+        const of = (/** @type {string} */ kind) => p.colors.filter((/** @type {any} */ g) => g.kind === kind).flatMap((/** @type {any} */ g) => g.ids);
+        try { hd.setThrough(hd.coveredFrom(of('added'), of('changed'))); } catch (err) { D.log('model-view', 'what covers the marks', err); }
       }
       /** The marks drawn, or taken away, unless something of the person's own is previewed. */
       async function showAi() {
@@ -4635,6 +4647,7 @@
           showShells(hd, candidate);
           if (s.planRead || details || analysing) drawGrids3d();
           if (s.preview && s.preview.ai) hd.setColors(s.preview.colors);
+          hd.onView(() => { if (handle === hd && s.preview && s.preview.ai && !hd.through()) { clearTimeout(lookTimer); lookTimer = window.setTimeout(lookThrough, 300); } });
           if (s.preview && s.preview.overlay) applyOverlay().catch((err) => D.log('model-view', 'overlay', err));
           if (modelTools) { modelTools.attach(); takeUpStep(); }
           drawDraft3d();

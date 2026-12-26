@@ -16,6 +16,22 @@
     const { h, t, i18n, replace } = base;
     const CODE = ['code', 'sql'];
 
+    /** Whether a step holds a text its line in words shortens, or one of several lines. @param {any} v @returns {boolean} */
+    const tooLong = (v) => (typeof v === 'string' ? v.length > 79 || v.includes('\n') : !!v && typeof v === 'object' && Object.values(v).some(tooLong));
+    /** Whether a step holds a value that its words do not say: a number, a yes, or a text that is no id, class or word of the operation's own. @param {any} args @param {string} words */
+    function unsaid(args, words) {
+      const low = words.toLowerCase(); const numbers = (words.replace(/[\s\u00a0\u202f](?=\d{3}(?!\d))/g, '').replace(/\u2212/g, '-').match(/-?\d+(?:[.,]\d+)?/g) || []).map((x) => Math.abs(Number(x.replace(',', '.'))));
+      const near = (/** @type {number} */ n) => [1, 100, 1000].some((k) => numbers.some((x) => Math.abs(x - n * k) <= Math.max(0.006, n * k * 0.002)));
+      const OPEN = /^(value|name|text|description|long_name|title|purpose|identification|source|location)$/;
+      const walk = (/** @type {any} */ v, /** @type {string} */ key) => {
+        if (typeof v === 'number') return v !== 0 && !near(Math.abs(v));
+        if (typeof v === 'string') return !!v.trim() && !low.includes(v.toLowerCase()) && !/^(new-\d+|[0-3][0-9A-Za-z_$]{21})$/.test(v) && (OPEN.test(key) || !/^([a-z][a-z0-9_]*|[A-Z][A-Z0-9_]*|Ifc\w+|[PQ]set_\w+|Qto_\w+)$/.test(v));
+        if (v === true) return key !== 'confirm';
+        if (Array.isArray(v)) return v.some((x) => walk(x, key));
+        return !!v && typeof v === 'object' && Object.entries(v).some(([k, x]) => !/^(ids?|ref|\w+_ids?)$/.test(k) && walk(x, k));
+      };
+      return walk(args, '');
+    }
     /** The steps of a command as they were sent, for when nobody can say them in words. @param {any} args */
     function sent(args) {
       let list = args && args.steps; if (typeof list === 'string') { try { list = JSON.parse(list); } catch (_e) { return null; } }
@@ -49,16 +65,19 @@
       const rows = own && own.length ? own : Object.entries(given).filter(([k, v]) => k !== 'dataset' && !(steps && k === 'steps') && !(CODE.includes(k) && typeof v === 'string') && v !== undefined && v !== null);
       if (rows.length) {
         const list = h('ul', { class: 'dm-stack-xs' }); body.append(list);
-        for (const [label, value] of rows) { const text = whole.valueText(value); const li = h('li', { class: 'dm-small dm-wrap-anywhere' }); flow.add(0, () => { li.append(whole.seen(label) + ': '); list.append(li); }); flow.text(li, text); }
+        for (const [label, value] of rows) { const text = whole.valueText(value); const li = h('li', { class: 'dm-small dm-wrap-anywhere' }); flow.add(0, () => { const key = 'approve.arg.' + label; li.append(whole.seen(own || !i18n.has(key) ? label : t(key)) + ': '); list.append(li); }); flow.text(li, text); }
       }
       if (steps) {
         body.append(h('p', { 'data-approve-count': String(steps.length) }, h('strong', { text: t('approve.steps', { n: steps.length }) })));
         const list = h('ul', { class: 'dm-stack-sm', 'data-approve-steps': '' }); body.append(list);
         for (const s of steps) {
           const text = whole.linesOf(s.args); const pre = text ? h('pre', { class: 'dm-help-code dm-wrap-anywhere' }) : null;
+          // What was sent stands under Fler alternativ (P-3117), and open where the words above cannot carry it: a fault, a long text or code. Values they leave out are told of.
+          const long = !!s.error || !s.said || tooLong(s.args); const more = pre ? h('details', { class: 'dm-more', 'data-approve-sent': '', open: long ? '' : null }, h('summary', { text: t('common.more') }), pre) : null;
+          const less = more && !long && unsaid(s.args, `${s.title} ${s.note || ''} ${(s.things || []).map((/** @type {any} */ x) => x.text).join(' ')}`) ? h('p', { class: 'dm-warn dm-small', 'data-approve-unsaid': '', text: t('approve.more.not') }) : null;
           // What the step is about, each with its name and then its ids (P-3051).
           const about = s.things && s.things.length ? h('p', { class: 'dm-help dm-small', 'data-approve-things': String(s.things.length) }) : null;
-          flow.add(200, () => { list.append(h('li', { class: 'dm-small dm-wrap-anywhere', 'data-approve-step': s.n }, h('strong', { text: `${s.n}. ${whole.seen(s.title)}` }), s.error ? h('p', { class: 'dm-error dm-small', text: whole.seen(s.error) }) : null, about, s.note ? h('p', { class: 'dm-warn dm-small dm-wrap-anywhere', 'data-approve-note': '', text: whole.seen(s.note) }) : null, pre)); });
+          flow.add(200, () => { list.append(h('li', { class: 'dm-small dm-wrap-anywhere', 'data-approve-step': s.n }, h('strong', { text: `${s.n}. ${whole.seen(s.title)}` }), s.error ? h('p', { class: 'dm-error dm-small', text: whole.seen(s.error) }) : null, about, s.note ? h('p', { class: 'dm-warn dm-small dm-wrap-anywhere', 'data-approve-note': '', text: whole.seen(s.note) }) : null, less, more)); });
           if (about) flow.text(about, s.things.map((/** @type {any} */ x) => `${whole.seen(x.text)} (${x.id})`).join('; '));
           if (pre) flow.text(pre, text);
         }
