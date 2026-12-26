@@ -7315,6 +7315,8 @@
     'plan.format.kommuneplan-gpkg': 'Kommuneplan (Norge, GeoPackage)',
     'op.xplan_edit': 'Tyska planen ändrad',
     'op.xplan_edit.changes': 'Ändringarna som JSON-lista: [{"do":"set","id":"planens eller ytans gml:id","name":"GRZ","value":"0.4"}, …]. do är set, purpose, height, shape, corners, add, text, link eller remove',
+    'op.xplan_edit.back': 'Planens uppgifter före ändringen (JSON, för Ångra)',
+    'op.xplan_edit.rows': 'Det som var skrivet i rader som togs bort (JSON, för Ångra)',
     'op.xplan_edit.note': 'Planen ändrades i sin egen fil (XPlanGML) i appen',
     'export.format.plan-xplan': 'Planen med ändringarna (XPlanGML)',
     'export.format.plan-xplan.archive': 'Arkivet med den ändrade planen (XPlanArchiv)',

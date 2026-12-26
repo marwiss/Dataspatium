@@ -33450,6 +33450,8 @@
     'country.NO.note': 'Norwegen: Die Maße folgen TEK17 Kapitel 5 und 6, Flächen werden nach NS 3940:2012 berechnet (NS 3940:2023 ist für Pläne ab 2027 vorgeschlagen), und das Gebäude wird gegen plan- og bygningsloven § 29-4 und byggesaksforskriften § 4-1 geprüft. Norwegische IDS-Vorlagen und eine norwegische Regelbibliothek gibt es noch nicht.',
     'op.xplan_edit': 'Plan geändert',
     'op.xplan_edit.changes': 'Die Änderungen als JSON-Liste: [{"do":"set","id":"gml:id des Plans oder der Fläche","name":"GRZ","value":"0.4"}, …]. do ist set, purpose, height, shape, corners, add, text, link oder remove',
+    'op.xplan_edit.back': 'Der Plan vor der Änderung (JSON, für Rückgängig)',
+    'op.xplan_edit.rows': 'Was in den entfernten Zeilen stand (JSON, für Rückgängig)',
     'op.xplan_edit.note': 'Der Plan wurde in seiner eigenen Datei (XPlanGML) in der App geändert',
     'export.format.plan-xplan': 'Plan mit den Änderungen (XPlanGML)',
     'export.format.plan-xplan.archive': 'Archiv mit dem geänderten Plan (XPlanArchiv)',
