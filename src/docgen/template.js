@@ -36,7 +36,7 @@
     // NUL marks the block tokens, so a value never carries one.
     const fmt = (v) => (v === null || v === undefined ? '' : (typeof v === 'number' ? i18n.formatNumber(v) : String(v).replace(/\u0000/g, '')));
     /** Whether a column holds years, by its name (ar, byggår, year): 2024 is then written without a space. @param {any} c */
-    const isYear = (c) => (c.type === 'integer' || c.type === 'number') && [c.name, c.label].some((x) => /(^|[^a-zåäö])(ar|aar|år|year|vuosi|ár)$|årtal|artal|(bygg|bygd|start|slut|bas|mät|födelse|skol|kalender|budget|inkomst|val|installations|tillverknings|renoverings|planerat)[ _]?(år|ar)$|^year/i.test(String(x || '').trim()));
+    const isYear = (c) => (c.type === 'integer' || c.type === 'number') && [c.name, c.label].some((x) => /(^|[^a-zåäö])(ar|aar|år|year|vuosi|ár)$|årtal|artal|(bygg|bygd|start|slut|bas|mät|födelse|skol|kalender|budget|inkomst|val|installations|tillverknings|renoverings|planerat)[ _]?(år|ar)$|^year|jahr$/i.test(String(x || '').trim()));
     /** A value of a column: a year as it is written, yes and no as words, other numbers with the language's separators. @param {any} v @param {any} c */
     const fmtOf = (v, c) => (c && c.type === 'boolean' && /^(0|1|true|false)$/i.test(String(v)) ? t(/^(1|true)$/i.test(String(v)) ? 'common.yes' : 'common.no') : typeof v === 'number' && c && Number.isInteger(v) && v >= 1000 && v <= 2999 && isYear(c) ? String(v) : fmt(v));
     const pad = (n) => String(n).padStart(2, '0');
@@ -54,7 +54,7 @@
         else if (k === 'sortera') { const sm = v.match(/^(.*?)(?:\s+(fallande|stigande))?$/i); spec.sortera = { col: sm[1].trim(), dir: sm[2] && /fallande/i.test(sm[2]) ? 'desc' : 'asc' }; }
         else if (k === 'topp') spec.topp = Math.max(1, Math.min(5000, Number(v) || 50));
         // Conditions are joined with "och" (Swedish, the template language) or "and"; "innehåller"/"contains" test substrings.
-        else if (k === 'filter') for (const cond of v.split(/\s+(?:och|and)\s+/i)) { const fm = cond.match(/^(\S+)\s*(!=|>=|<=|=|>|<|innehåller|innehaller|contains)\s*(.*)$/i); if (fm) spec.filter.push({ field: fm[1], op: /inneh|contains/i.test(fm[2]) ? 'contains' : fm[2], value: fm[3].trim() }); }
+        else if (k === 'filter') for (const cond of v.split(/\s+(?:och|and|und)\s+/i)) { const fm = cond.match(/^(\S+)\s*(!=|>=|<=|=|>|<|innehåller|innehaller|contains|enthält)\s*(.*)$/i); if (fm) spec.filter.push({ field: fm[1], op: /inneh|contains|enthält/i.test(fm[2]) ? 'contains' : fm[2], value: fm[3].trim() }); }
         else if (k === 'rubrik') spec.rubrik = v;
         else if (k === 'kalla') spec.kalla = key(v) === 'kolumner' ? 'kolumner' : 'rader';
       }

@@ -12,7 +12,7 @@
     const maps = () => tier.shows('chart:map');
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
     const MAX_CATEGORIES = 30;
-    const YEAR_NAME = /^(år|ar|aar|årtal|year|vuosi)$/i;
+    const YEAR_NAME = /^(år|ar|aar|årtal|year|jahr|baujahr|vuosi)$/i;
     const isNumber = (c) => c.type === 'number' || c.type === 'integer';
     const t = (key, params) => D.t(key, params);
 
