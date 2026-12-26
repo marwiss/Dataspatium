@@ -9,9 +9,16 @@
  * or a tablet may lose the page for it.
  *
  * In the python worker the module is therefore given to the browser with those locals as variables of the module (globals), whose state
- * is not kept at every meeting: the same function in 0.04 GB and 0.05 s. The published file is not changed; this is done to the bytes in memory as they are
- * compiled. A function that is entered again before it has ended would then share them, so only functions with more than
- * `MANY` locals are rewritten, which such a description is and which runs once. Whatever is not understood is left as it is.
+ * is not kept at every meeting: the same function in 0.04 GB and 0.05 s.
+ *
+ * What makes that safe:
+ * - Only a function with more than `locals` locals and more than `bytes` bytes is touched; no other in the wheels is near it.
+ * - A local is zero at each call and belongs to that call. The globals are set to zero at the start of each call, and a mark says that the
+ *   function is running: were it entered again before it had ended, it stops with an error instead of reckoning with another call's
+ *   values. It marks itself done at every way out but an exception, after which a new call also stops with an error.
+ * - Whatever is not understood leaves the module as it was, and so does a result the browser does not accept; the console says so.
+ * - The downloaded file is checked against its SHA-256 before it is kept, and it is kept as it came: this is done to a copy in the
+ *   worker's memory each time it is compiled, so another build of the library works too (LGPL).
  */
 (function () {
   'use strict';
@@ -19,11 +26,12 @@
 
   /**
    * The module with the locals of its largest functions as globals, or the very same bytes when it has no such function. Runs inside
-   * the worker: standalone. @param {ArrayBuffer|ArrayBufferView} source @returns {ArrayBuffer|ArrayBufferView}
+   * the worker: standalone. @param {ArrayBuffer|ArrayBufferView} source @param {{locals?: number, bytes?: number, told?: (text: string) => void}} [options]
+   * locals, bytes: a function with more than both is rewritten; told: hears why a module that has one is left as it is @returns {ArrayBuffer|ArrayBufferView}
    */
-  function fewerLocals(source) {
+  function fewerLocals(source, options) {
     'use strict';
-    var MANY = 2000;
+    var MANY = (options && options.locals) || 2000; var LARGE = options && options.bytes !== undefined ? options.bytes : 300000; var many = [];
     var view = /** @type {any} */ (source);
     var b = ArrayBuffer.isView(view) ? new Uint8Array(view.buffer, view.byteOffset, view.byteLength) : new Uint8Array(view);
     var at = 0;
@@ -52,12 +60,12 @@
       for (at = 8; at < b.length;) { var id = b[at++]; var size = leb(); var s = { id: id, from: at, to: at + size }; sections.push(s); if (id) where[id] = s; at += size; }
       if (!where[10] || !where[1] || !where[3]) return source;
       // Which functions have so many locals: only their declarations are read.
-      var many = []; var i; var k; var n; var end; var total;
+      var i; var k; var n; var end; var total;
       at = where[10].from; var functions = leb();
-      for (i = 0; i < functions; i++) { size = leb(); end = at + size; total = 0; for (n = leb(); n > 0; n--) { total += leb(); at++; } if (total > MANY) many.push({ index: i, to: end }); at = end; }
+      for (i = 0; i < functions; i++) { size = leb(); end = at + size; total = 0; for (n = leb(); n > 0; n--) { total += leb(); at++; } if (total > MANY && size > LARGE) many.push({ index: i, to: end }); at = end; }
       if (!many.length) return source;
-      var params = []; at = where[1].from;
-      for (n = leb(); n > 0; n--) { if (b[at++] !== 0x60) throw new Error('a type that is no function'); k = leb(); params.push(k); at += k; k = leb(); at += k; }
+      var params = []; var results = []; at = where[1].from;
+      for (n = leb(); n > 0; n--) { if (b[at++] !== 0x60) throw new Error('a type that is no function'); k = leb(); params.push(k); at += k; k = leb(); results.push(k === 0 ? 0x40 : k === 1 ? b[at] : -1); at += k; }
       var typeOf = []; at = where[3].from; for (n = leb(); n > 0; n--) typeOf.push(leb());
       var globals = 0;
       if (where[2]) {
@@ -74,10 +82,16 @@
       for (i = 0; i < functions; i++) {
         var head = at; size = leb(); end = at + size;
         if (!many.some(function (m) { return m.index === i; })) { code.put(b.subarray(head, end)); at = end; continue; }
-        var first = params[typeOf[i]]; var base = globals + own + added.length; var body = new Out(Math.ceil(size * 1.3)); body.put([0]);
+        var first = params[typeOf[i]]; var base = globals + own + added.length; var body = new Out(Math.ceil(size * 1.3)); 
+        var result = results[typeOf[i]]; if (result === -1 || result === undefined) throw new Error('a function with more than one result');
+        // The mark that it runs: entered again meanwhile, it stops. The body stands in a block, so that a branch out of it comes to the unmarking.
+        var mark = enc(globals + own + added.length); added.push(0x7f); base++; var unmark = [0x41, 0, 0x24].concat(mark);
+        body.put([0].concat([0x23], mark, [0x04, 0x40, 0x00, 0x0b, 0x41, 1, 0x24], mark));
         for (n = leb(); n > 0; n--) { k = leb(); var type = b[at++]; for (; k > 0; k--) { body.put(zero(type)); body.put([0x24].concat(enc(globals + own + added.length))); added.push(type); } }
+        body.put([0x02, result]);
         while (at < end) {
           var from = at; var o = step();
+          if (o === 0x0f) body.put(unmark); else if (o === 0x12 || o === 0x13) throw new Error('a tail call');
           if (o === 0x20 || o === 0x21 || o === 0x22) {
             var to = at; at = from + 1; var x = leb(); at = to;
             if (x >= first) { var g = enc(base + x - first); if (o !== 0x20) body.put([0x24].concat(g)); if (o !== 0x21) body.put([0x23].concat(g)); continue; }
@@ -85,7 +99,7 @@
           body.put(b.subarray(from, at));
         }
         if (at !== end) throw new Error('a function does not add up');
-        code.put(enc(body.n)); code.put(body.done());
+        body.put(unmark.concat([0x0b])); code.put(enc(body.n)); code.put(body.done());
       }
       var vars = new Out(added.length * 8 + 64 + (where[6] ? where[6].to - ownFrom : 0)); vars.put(enc(own + added.length));
       if (where[6]) vars.put(b.subarray(ownFrom, where[6].to));
@@ -97,16 +111,21 @@
         if (!written && s.id >= 6 && s.id <= 12) { section(6, vars.done()); written = true; if (s.id === 6) return; }
         section(s.id, s.id === 10 ? code.done() : b.subarray(s.from, s.to));
       });
-      return out.b.slice(0, out.n);
-    } catch (_err) { return source; }
+      var slim = out.b.slice(0, out.n);
+      if (!WebAssembly.validate(slim)) throw new Error('the browser does not accept the rewritten module');
+      return slim;
+    } catch (err) {
+      if (many.length && options && options.told) options.told('a WebAssembly function with very many locals is compiled as it is, which may take gigabytes of memory: ' + String((err && err.message) || err));
+      return source;
+    }
   }
 
-  /** Has the worker's own WebAssembly take modules through `fewerLocals`. Runs inside the worker. @param {(bytes: any) => any} slim */
+  /** Has the worker's own WebAssembly take modules through `fewerLocals`. Runs inside the worker. @param {(bytes: any, options: any) => any} slim */
   function slimWebAssembly(slim) {
     'use strict';
     var W = self.WebAssembly; var Module = W.Module; var compile = W.compile; var instantiate = W.instantiate;
     // Pyodide hands over a wheel's modules as Int8Array.
-    var given = function (x) { return x instanceof ArrayBuffer || ArrayBuffer.isView(x) ? slim(x) : x; };
+    var given = function (x) { return x instanceof ArrayBuffer || ArrayBuffer.isView(x) ? slim(x, { told: function (text) { console.warn('[python] ' + text); } }) : x; };
     W.Module = new Proxy(Module, { construct: function (target, args, as) { return Reflect.construct(target, [given(args[0])].concat(args.slice(1)), as === W.Module ? target : as); } });
     W.compile = function (x) { var a = Array.prototype.slice.call(arguments); a[0] = given(x); return compile.apply(W, a); };
     W.instantiate = function (x) { var a = Array.prototype.slice.call(arguments); a[0] = given(x); return instantiate.apply(W, a); };
