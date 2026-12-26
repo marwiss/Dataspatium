@@ -2977,7 +2977,7 @@
           if (typed) op.type = typed.ref;
           const below = number(a, 'below'); // How far under the walls' base its top lies (catalogue 1.67.0).
           if (below !== null && (below < 0 || below > LIMITS.max_depth)) throw new Error(`below is 0 to ${LIMITS.max_depth} m, or null`);
-          if (below) op.below = below;
+          if (below !== null) op.below = below; // 0 is at the base also over a slab, null under the slab (catalogue 1.136.0)
           return op;
         }
         case 'delete_elements': {
@@ -4129,7 +4129,7 @@
         case 'create_footings': {
           const size = op.width !== null && op.depth !== null ? t('ai.change.create_footings.size', { width: fmt(op.width), depth: fmt(op.depth) }) : '';
           return t(op.type ? 'ai.change.create_footings.typed' : 'ai.change.create_footings', { refs: (op.refs || []).join(', '), ids: idsText(op.ids), type: op.type || '', size, width: fmt(op.width), depth: fmt(op.depth), name: op.name ? ' ' + op.name : '' })
-            + (op.below ? t('ai.change.create_footings.below', { value: fmt(op.below) }) : '');
+            + (given(op.below) ? t('ai.change.create_footings.below', { value: fmt(op.below) }) : '');
         }
         case 'lift_type': return t('ai.change.lift_type', { type: op.type, library: libraryName(op.library) });
         case 'edit_fill_type': {

@@ -148,8 +148,7 @@
           height: tidy(o.height - (i < top || attic ? o.floor.thickness : 0)) }));
       }
       if (o.footings) {
-        add('create_footings', (/** @type {any} */ refs) => ({ ids: walls[0].map((/** @type {number} */ i) => refs[i]), width: o.footing.width, depth: o.footing.depth, name: o.names.footing }));
-        add('transform_elements', (/** @type {any} */ _refs, /** @type {string[]} */ before) => ({ ids: before, dx: 0, dy: 0, dz: -o.ground.thickness }));
+        add('create_footings', (/** @type {any} */ refs) => ({ ids: walls[0].map((/** @type {number} */ i) => refs[i]), width: o.footing.width, depth: o.footing.depth, below: o.ground.thickness, name: o.names.footing }));
       }
       return steps;
     }

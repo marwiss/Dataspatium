@@ -8,7 +8,8 @@
  * - A dataset belongs to the projects it names and to those of the datasets it was made from (data/project-ties); what is saved about it
  *   (a chart, a list, a document, a script, a flow) follows it.
  * - The policy is read with the sign-in there is, never with a new question: without the consent, the sign-in or an answer the project
- *   counts as local. An answer is kept for two minutes, and a failure for fifteen seconds, in memory.
+ *   counts as local. An answer is kept for two minutes, and a failure for fifteen seconds, in memory; before anybody is refused for an
+ *   answer that was kept, the project is asked once more, so that a policy just changed holds at once (P-3071).
  * - `gate` is the one place in the way of the commands (data/commands runNow): before the arguments are looked at and before anybody is
  *   asked it refuses what names such data, and code that could read all of it. `after` looks at the answer: lists are given without what
  *   belongs to the project, and an answer that names or was read out of it is held back.
@@ -22,9 +23,9 @@
   D.define('data/ai-policy', ['data/datasets', 'data/project-ties', 'platform/consent'], (datasets, ties, consent) => {
     const t = (/** @type {string} */ k, /** @type {any} */ p) => D.t(k, p);
     /** How long an answer and a failure are kept, and how long a server may take, in ms; the tests shorten them. */
-    const tuning = { keep: 120000, retry: 15000, wait: 10000, all: 20000, atOnce: 6 };
+    const tuning = { keep: 120000, retry: 15000, again: 3000, wait: 10000, all: 20000, atOnce: 6 };
     /** @typedef {{local: boolean, read: boolean, project: string, server: string}} Said */
-    /** @type {Map<string, {until: number, said: Promise<Said>}>} */ const kept = new Map();
+    /** @type {Map<string, {until: number, at?: number, shut?: boolean, said: Promise<Said>}>} */ const kept = new Map();
     const hostOf = (/** @type {any} */ c) => { try { return new URL(String(c.baseUrl)).host; } catch (_e) { return ''; } };
 
     /** What a project says, read now. @param {any} tie @returns {Promise<Said>} */
@@ -47,8 +48,8 @@
     async function ask(tie) {
       const key = ties.keyOf(tie); const hit = kept.get(key);
       if (!hit || Date.now() > hit.until) {
-        const entry = { until: Infinity, said: read(tie) }; kept.set(key, entry);
-        entry.said.then((s) => { entry.until = Date.now() + (s.read ? tuning.keep : tuning.retry); });
+        const entry = /** @type {any} */ ({ until: Infinity, said: read(tie) }); kept.set(key, entry);
+        entry.said.then((s) => { entry.at = Date.now(); entry.shut = s.read && s.local; entry.until = entry.at + (s.read ? tuning.keep : tuning.retry); });
       }
       const said = await /** @type {any} */ (kept.get(key)).said;
       return tie.projectName ? Object.assign({}, said, { project: tie.projectName }) : said;
@@ -67,6 +68,11 @@
         }
       }));
       return out;
+    }
+    /** Forgets the noes that were kept, other than those just read, so that they are asked for again before anybody is refused. @returns {boolean} whether there were any */
+    function renew() {
+      let some = false; for (const [k, x] of kept) if (x.shut && Date.now() - Number(x.at) >= tuning.again) { kept.delete(k); some = true; }
+      return some;
     }
     /** Forgets what was read. */
     function forget() { kept.clear(); }
@@ -158,7 +164,9 @@
      * @typedef {{no: any, view: View|null, tidy: null|((result: any) => Promise<any>), shut: string[]}} Gate no: the answer when it is
      *   refused; tidy: what takes the closed ones out of a list; shut: what kinds a missing name of may be one that is held back
      */
-    async function gate(cmd, args, own) {
+    async function gate(cmd, args, own) { const g = await judged(cmd, args, own); return g.no && renew() ? judged(cmd, args, own) : g; }
+    /** `gate` with what is known of the projects now. @param {any} cmd @param {any} args @param {any} own @returns {Promise<Gate>} */
+    async function judged(cmd, args, own) {
       const a = args && typeof args === 'object' ? args : {}; const shut = /** @type {string[]} */ ([]); let tidy = /** @type {any} */ (null);
       const no = (/** @type {string} */ held, key = 'aipolicy.hidden') => ({ no: tell({ ok: false, refused: true, error: t(key) }, held), view: null, tidy: null, shut });
       if (cmd.group === 'server' && a.project) {
@@ -263,7 +271,8 @@
      */
     async function closedTo(provider, ids) {
       const providers = await service(); if (providers.isLocal(provider.baseUrl)) return null;
-      const v = await view(); const said = v && ids.map((id) => v.dataset(id)).find(Boolean); if (!said) return v;
+      const hit = (/** @type {View|null} */ w) => (w && ids.map((id) => w.dataset(id)).find(Boolean)) || null;
+      let v = await view(); let said = hit(v); if (said && renew()) { v = await view(); said = hit(v); } if (!said) return v;
       throw new Error(said.read ? t('ai.err.policy.project', { project: said.project, host: providers.hostOf(provider.baseUrl) }) + ' ' + t('aipolicy.who', { server: said.server }) : refusal(said));
     }
     /** A tool of the app's own AI: an answer read out of what the provider may not have is held back. @template T @param {View|null} v @param {() => Promise<T>} fn @returns {Promise<T|{error: string}>} */

@@ -95,6 +95,19 @@
     return 'ok';
   }, 60000);
 
+  test('ai-policy: a no that was kept is asked for once more before a command is refused, so that a policy just changed holds at once (P-3071)', async (assert) => {
+    const s = await ready(); const kept = Object.assign({}, policy.tuning); assert.equal(kept.again, 3000); const asked = () => hits.filter((x) => x.endsWith('p-local/ai-policy')).length; const cloud = { baseUrl: 'https://ai.example', model: 'm', type: 'openai' };
+    try {
+      policy.forget(); assert.equal((await read(s.shut)).ok, false); let n = asked(); assert.equal((await read(s.shut)).ok, false); assert.equal(asked(), n, 'not asked again within three seconds');
+      policy.tuning.again = 0; assert.equal((await read(s.shut)).held, shutBy('Kvarteret Stängt')); assert.equal(asked(), n + 1, 'asked once more, and still closed');
+      n = asked(); assert.equal((await read(s.own)).ok, true); assert.equal(asked(), n, 'nothing is asked where nothing is refused');
+      says['p-local'] = 'cloud'; const got = await read(s.shut); assert.ok(got.ok && got.result.rows.length === 2, 'opened: the very next command is let in ' + JSON.stringify(got.error));
+      says['p-local'] = 'local'; policy.forget(); let no = ''; await policy.closedTo(cloud, [s.shut.id]).catch((/** @type {any} */ err) => { no = String(err.message); }); assert.ok(no.includes('Kvarteret Stängt'), no);
+      says['p-local'] = 'cloud'; assert.equal(await policy.closedTo(cloud, [s.shut.id]), null, 'and so is the app\'s own AI');
+    } finally { Object.assign(policy.tuning, kept); says['p-local'] = 'local'; policy.forget(); }
+    return 'ok';
+  }, 60000);
+
   test('ai-policy: a federation with one closed part and a table made of a closed one follow it, also when what it was made of is gone', async (assert) => {
     const s = await ready();
     const both = await table('Samordnat', { kind: 'coordination', host: s.open.id, files: [{ dataset: s.open.id }, { dataset: s.shut.id }] });
