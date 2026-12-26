@@ -37,11 +37,14 @@
     return said;
   }), 240000);
 
-  test('house versions: in version 12, which the facit found no fault in, Brister finds none either (P-3068)', async (assert) => on(12, async (ds, design) => {
+  test('house versions: in version 12, which the facit found no fault in, Brister finds none either, and of the rest only what is so (P-3068)', async (assert) => on(12, async (ds, design) => {
     const r = await design.run(ds.id); assert.deepEqual(found(r), {}); assert.deepEqual([r.rooms, r.doors, r.stairs, r.entrances], [9, 9, 1, 1]); assert.deepEqual(await clashes(ds), []);
     const all = await D.require('analysis/defects').gather(ds.id); assert.deepEqual(all.failed, []);
     const told = all.defects.map((/** @type {any} */ d) => `${d.severity} ${d.key} ${d.count}: ${d.title} ${JSON.stringify((d.examples || []).slice(0, 3).map((/** @type {any} */ x) => [x.namn, x.detail]))}`);
-    assert.deepEqual(told.filter((/** @type {string} */ x) => /^(critical|major)/.test(x)), [], 'and no other check a grave one');
+    // What the facit never tried, each read in the file itself: no map conversion and no latitude, three parts without ports, four runs with an open end, and
+    // a waste pipe with both its ends at 0.1 m. Anything beyond these is either false or a new check to be read in the file in the same way.
+    const grave = all.defects.filter((/** @type {any} */ d) => /^(critical|major)$/.test(d.severity)).map((/** @type {any} */ d) => `${d.key} ${d.count}`).sort();
+    assert.deepEqual(grave, ['health/H02 1', 'network/N01 3', 'network/N02 4', 'network/N13 1'], told.join(' | '));
     return told.join(' | ') || t('defects.none');
   }), 240000);
 })();
