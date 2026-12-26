@@ -45,7 +45,7 @@
   /** The history: 130 commits, newest first; the second is a conflict that has expired, the fifth this version (2). */
   const HISTORY = Array.from({ length: 130 }, (_, i) => {
     if (i === 0) return { commit: hex(1000), parents: [hex(1001)], kind: 'version', version_index: 3, base_version_index: 2, author: 'anna', date: '2026-11-27T10:00:00Z', subject: 'Nya fönster' };
-    if (i === 1) return { commit: CONFLICT, parents: [hex(1000)], kind: 'conflict', merged_with_version_index: 3, expires_at: '2026-11-01T00:00:00Z', author: 'bo', date: '2026-11-26T10:00:00Z', subject: 'Upload that did not merge', message: 'Nya dörrar\nrad två' };
+    if (i === 1) return { commit: CONFLICT, parents: [hex(1004)], kind: 'conflict', merged_with_version_index: 3, expires_at: '2026-11-01T00:00:00Z', author: 'bo', date: '2026-11-26T10:00:00Z', subject: 'Upload that did not merge', message: 'Nya dörrar\nrad två' };
     if (i === 2) return { commit: FILECOMMIT, parents: [hex(1004)], kind: 'proposal', base_version_index: 2, proposal_url: BASE + '/bcf/3.0/projects/p-h/topics/t-f/ifc-proposal', author: 'anna', date: '2026-11-25T10:00:00Z', subject: 'Change set t-f' };
     if (i === 3) return { commit: hex(1003), parents: [hex(1004)], kind: 'upload', version_index: 3, author: 'anna', date: '2026-11-24T10:00:00Z', subject: 'Upload' };
     if (i === 4) return { commit: hex(1004), parents: [hex(1005)], kind: 'version', version_index: 2, author: 'anna', date: '2026-11-23T10:00:00Z', subject: 'Version 2' };
