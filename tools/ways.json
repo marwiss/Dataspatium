@@ -9,14 +9,6 @@
       ]
     },
     {
-      "task": "P-2871",
-      "reason": "the coordination model as an object of its own",
-      "most": 1,
-      "functions": [
-        "module:coordination"
-      ]
-    },
-    {
       "task": "P-2872",
       "reason": "a new table out of others: joined, grouped or put together",
       "most": 1,
