@@ -392,7 +392,7 @@
         await waitFor(() => shell.store.get().datasets.some((d) => d.id === table.id), 3000, 'dataset');
         shell.store.set({ selectedId: table.id });
         shell.activate('dela');
-        const tab = await waitFor(() => Array.from(root.querySelectorAll('dm-tabs [role="tab"]')).find((b) => b.textContent.includes(t('dela.tabs.cde'))), 5000, 'the tab');
+        const tab = await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((b) => b.textContent.includes(t('dela.tabs.cde'))), 5000, 'the tab');
         tab.click();
         const send = await waitFor(() => { const x = /** @type {any} */ (root.querySelector('[data-cde-send]')); return x && !x.disabled && !x.loading ? x : null; }, 8000, 'the send button, once the projects are read');
         world.parts = [];

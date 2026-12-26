@@ -308,7 +308,7 @@
       history.replaceState(null, '', location.pathname + location.search); const shell = await D.require('app').start(root); const own = shell.ctx.services.files.download; shell.ctx.services.files.download = files.download;
       try {
         await waitFor(() => shell.store.get().datasets.some((d) => d.id === house.id), 'the model'); shell.store.set({ selectedId: house.id }); shell.activate('dela');
-        (await waitFor(() => Array.from(root.querySelectorAll('dm-tabs [role="tab"]')).find((b) => b.textContent.includes(t('dela.tabs.publish'))), 'the tab')).click();
+        (await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((b) => b.textContent.includes(t('dela.tabs.publish'))), 'the tab')).click();
         const line = await waitFor(() => { const name = Array.from(root.querySelectorAll('.dm-center *')).find((x) => !x.children.length && x.textContent.trim() === template.name); let up = name; while (up && !up.querySelector('dm-button')) up = up.parentElement; return up; }, 'the line of the template');
         press(line.querySelector('dm-button')); await waitFor(() => saved.length, 'the page');
       } finally { shell.ctx.services.files.download = own; }

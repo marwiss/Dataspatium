@@ -47,7 +47,7 @@
   }
   const button = (root, text) => Array.from(root.querySelectorAll('dm-button')).find((b) => b.textContent.trim() === text);
   const click = (el) => /** @type {HTMLElement} */ (el.querySelector('button')).click();
-  const tabButton = (root, text) => Array.from(root.querySelectorAll('dm-tabs [role="tab"], dm-tabs button')).find((b) => b.textContent.trim() === text);
+  const tabButton = (root, text) => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"], .dm-center dm-tabs button')).find((b) => b.textContent.trim() === text);
   const NET = () => ({
     directed: true,
     nodes: ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, labels: ['X'], name: 'Namn ' + id, properties: {} })),
