@@ -104,6 +104,21 @@
         assert.deepEqual(guids, w.guids.slice().sort(), w.name);
       }
     } finally { clash.run = kept; }
+    const shapes = await file('krockformer.ifc', shared.shapes.ifc.join('\n'), 'ifc');
+    for (const c of shared.shapes.cases) {
+      const got = await commands.run('find_clashes', { a: Object.assign({ dataset: shapes.id }, c.a), b: Object.assign({ dataset: shapes.id }, c.b), mode: 'intersection' }); assert.ok(got.ok, `${c.name}: ${got.error}`); const r = got.result;
+      assert.deepEqual([r.count, r.set_a, r.set_b, r.untried, r.empty, !!r.note], [c.answer.count, c.answer.set_a, c.answer.set_b, c.answer.untried, c.answer.empty, !!c.answer.empty], c.name);
+    }
+    // The parts a whole was hit in are in the check's own result, which the command's answer is made of.
+    const helheter = await file('krockhelheter.ifc', shared.wholes.ifc.join('\n'), 'ifc'); let last = /** @type {any} */ (null); clash.run = async (/** @type {any[]} */ ...args) => { last = await kept(...args); return last; };
+    try {
+      for (const c of shared.wholes.cases) {
+        const got = await commands.run('find_clashes', { a: Object.assign({ dataset: helheter.id }, c.a), b: Object.assign({ dataset: helheter.id }, c.b), mode: 'intersection' }); assert.ok(got.ok, `${c.name}: ${got.error}`); const r = got.result;
+        const list = (/** @type {any[]} */ x) => x.map((y) => y.pair.slice().sort().join(' ') + ': ' + y.parts.slice().sort().join(' ')).sort();
+        assert.deepEqual([r.count, r.set_a, r.set_b, r.untried], [c.answer.count, c.answer.set_a, c.answer.set_b, c.answer.untried], c.name);
+        assert.deepEqual(list(last.clashes.map((/** @type {any} */ x) => ({ pair: [x.a.guid, x.b.guid], parts: (x.a.hits || []).concat(x.b.hits || []) }))), list(c.clashes), c.name);
+      }
+    } finally { clash.run = kept; }
     const none = await commands.run('find_clashes', { a: { dataset: m.id, types: ['IfcDoor'], where: { property: { set: 'Pset_DoorCommon', name: 'FireRating', value: 'EI60' } } }, b: { dataset: m.id, types: ['IfcDuctSegment'] }, mode: 'intersection', group_by: 'element' });
     assert.ok(none.ok, none.error); assert.deepEqual([none.result.count, none.result.set_a, none.result.clashes, none.result.groups], [0, 0, [], []], 'a side where nothing is left is no error');
     assert.deepEqual(none.result.empty, ['a', 'b']); assert.ok(/^Nothing was tried/.test(none.result.note) && /IfcDoor to try under the conditions/.test(none.result.note), 'and says that nothing was tried: ' + none.result.note);

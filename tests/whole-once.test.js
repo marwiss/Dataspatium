@@ -30,6 +30,42 @@
     return 'ok';
   });
 
+  test('whole-once: a slab of a roof, a stair or a ramp without a body is a part of it, on numbers', async (assert) => {
+    await D.ensure(['kontrollera']); const w = D.require('analysis/clash-wholes');
+    // 1 a roof of the slabs 2 and 3 (3 of the layer 4) and the covering 5; 20 a duct.
+    const el = (/** @type {number} */ id, /** @type {string} */ cls, /** @type {number|null} */ parent, body = true) => ({ id, cls, parent, body, hasParts: false, volume: null });
+    const c = (/** @type {number} */ a, /** @type {number} */ b, depth = 0.01, more = {}) => Object.assign({ am: 0, bm: 0, a, b, depth }, more); const pairs = (/** @type {any} */ r) => r.list.map((/** @type {any} */ x) => [x.a, x.b, x.depth]);
+    const make = (/** @type {string} */ cls, body = false) => w.treeOf([el(1, cls, null, body), el(2, 'IfcSlabStandardCase', 1), el(3, 'IfcSlab', 1, false), el(4, 'IfcBuildingElementPart', 3), el(5, 'IfcCovering', 1)]);
+    for (const cls of ['IfcRoof', 'IfcStair', 'IfcRamp']) {
+      const tree = make(cls); const r = w.told([c(2, 20), c(20, 4, 0.05)], [tree]); assert.deepEqual([pairs(r), r.list[0].ap, w.partsOf(tree, 1), w.homeOf(tree, 4)], [[[1, 20, 0.05]], [2, 4], [2, 3, 4, 5], 1], cls);
+      const own = make(cls, true); assert.deepEqual([pairs(w.told([c(2, 20), c(4, 20)], [own])), w.partsOf(own, 1), w.homeOf(own, 4)], [[[2, 20, 0.01], [3, 20, 0.01]], [5], 3], cls + ' with a body');
+      assert.deepEqual([w.slabHit(tree, 1, [2]), w.slabHit(tree, 1, [4]), w.slabHit(tree, 1, [2, 4]), w.slabHit(tree, 1, [5]), w.slabHit(tree, 1, []), w.slabHit(own, 1, [2])], [2, 3, null, null, null, null], 'the slab a hole is made in');
+    }
+    for (const cls of ['IfcElementAssembly', 'IfcWall', 'IfcSlab']) { const tree = make(cls); assert.deepEqual([w.partsOf(tree, 1), pairs(w.told([c(2, 20), c(5, 20)], [tree]))], [[5], [[2, 20, 0.01], [1, 20, 0.01]]], cls + ' has no slab for a part'); }
+    const roof = [make('IfcRoof')]; const only = (/** @type {number[]} */ ...ids) => (/** @type {number} */ _f, /** @type {string} */ _s, /** @type {number} */ id) => ids.includes(id);
+    assert.deepEqual(pairs(w.told([c(2, 20), c(4, 20)], roof, only(2, 3, 20))), [[2, 20, 0.01], [3, 20, 0.01]], 'who asks for slabs has each slab');
+    const two = w.told([c(4, 2, 0.02)], roof, only(2, 3)); assert.deepEqual([pairs(two), two.list[0].ap], [[[3, 2, 0.02]], [4]], 'two slabs of one roof, one of them of layers');
+    assert.deepEqual([pairs(w.told([c(4, 2)], roof, only(1))), pairs(w.told([c(4, 2)], roof, only(1, 2)))], [[], []], 'and not unless both were asked for');
+    assert.deepEqual([w.told([c(2, 4, 0, { kind: 'clearance', distance: 0 })], roof)].map((r) => [r.list.length, r.inner]), [[0, 1]], 'that they lie near each other is how the roof is built');
+    return 'ok';
+  });
+
+  test('whole-once: the hole for a pipe through a roof of slabs is made in the slab, and a roof with only a box is without a body', async (assert) => {
+    await D.ensure(['kontrollera', 'dela']); const clash = D.require('analysis/clash'); const m = D.require('tests/fixtures/small-ifc').start({ name: 'takhal.ifc' }); const guid = m.G();
+    const ctx = Number(/#(\d+)=IFCGEOMETRICREPRESENTATIONCONTEXT/.exec(m.text())[1]); const box = m.add(`IFCBOUNDINGBOX(#${m.add('IFCCARTESIANPOINT((-4.,-2.,0.))')},8.,4.,0.2)`);
+    const roof = m.add(`IFCROOF('${m.G()}',$,'Tak',$,$,#${m.place(0, 0, 2)},#${m.add(`IFCPRODUCTDEFINITIONSHAPE($,$,(#${m.add(`IFCSHAPEREPRESENTATION(#${ctx},'Box','BoundingBox',(#${box}))`)}))`)},$,.FLAT_ROOF.)`);
+    m.aggregate(roof, [m.add(`IFCSLAB('${guid}',$,'Takplatta',$,$,#${m.place(0, 0, 2)},#${m.box(4, 4, 0.2)},$,.ROOF.)`), m.add(`IFCSLAB('${m.G()}',$,'Andra',$,$,#${m.place(5, 0, 2)},#${m.box(4, 4, 0.2)},$,.ROOF.)`)]);
+    const pipe = m.add(`IFCPIPESEGMENT('${m.G()}',$,'Ror',$,$,#${m.place(0, 0, 1)},#${m.box(0.1, 0.1, 2)},$,.RIGIDSEGMENT.)`); m.contain(m.storeys[0], [roof, pipe]);
+    const ds = await D.require('io/import').run(m.file(), { format: 'model' }, null, 'Takhal');
+    try {
+      const got = await clash.run({ a: { datasetId: ds.id, types: ['IfcRoof'] }, b: { datasetId: ds.id, types: ['IfcPipeSegment'] }, mode: 'intersection' }); assert.deepEqual(got.clashes.map((/** @type {any} */ c) => [c.a.namn, c.a.hits, c.b.namn]), [['Tak', [guid], 'Ror']]);
+      const remedy = D.require('analysis/clash-remedy'); const p = await remedy.propose(got, got.clashes[0], { moves: 'b' }); assert.deepEqual([p.mover.namn, p.host && p.host.namn, !!p.opening], ['Ror', 'Takplatta', true]);
+      const steps = await remedy.holeOf(got, p.host, p.opening); assert.deepEqual(steps.map((/** @type {any} */ x) => [x.tool, x.args.slab_id]), [['create_slab_opening', guid]]);
+      const hole = await D.require('analysis/void-provisions').measure(got, got.clashes[0]); assert.deepEqual([hole.host.namn, hole.through.namn], ['Takplatta', 'Ror']);
+    } finally { await datasets.remove(ds.id, { quiet: true }); }
+    return 'ok';
+  }, 60000);
+
   test('whole-once: the points agreed with the server, on numbers', async (assert) => {
     await D.ensure(['kontrollera']); const w = D.require('analysis/clash-wholes');
     // Walls 1 (2 a stud, 3 a board, 4 a door with the leaf 5) and 11 (12, 13) without bodies; 21 (22) and 31 (32) with; 6 a frame in wall 1 of the stud 7; 8 a finish on wall 1; 41 a truss of 42 with its bolt 43; 20 a duct.
@@ -79,9 +115,10 @@
     const type = m.add(`IFCDOORTYPE('${m.G()}',$,'Dorrtyp',$,$,$,$,$,$,.DOOR.,.NOTDEFINED.,$,$)`); m.aggregate(type, [put('IFCPLATE', 'Platshallare', [0, 0, 0], null)]); m.contain(m.storeys[0], top.concat(duct));
     const ds = await D.require('io/import').run(m.file(), { format: 'model' }, null, 'Namngivna');
     try {
-      const run = async (/** @type {string[]|null} */ types) => { const r = await clash.run({ a: { datasetId: ds.id, types }, b: { datasetId: ds.id, types: ['IfcDuctSegment'] }, mode: 'intersection', tolerance: 0.002 }); return [r.clashes.map((/** @type {any} */ c) => [c.a.namn, c.b.namn].find((x) => x !== 'Kanal')).sort(), r.missing, r.parted]; };
+      const sizes = /** @type {number[]} */ ([]); const run = async (/** @type {string[]|null} */ types) => { const r = await clash.run({ a: { datasetId: ds.id, types }, b: { datasetId: ds.id, types: ['IfcDuctSegment'] }, mode: 'intersection', tolerance: 0.002 }); sizes.push(r.setA); return [r.clashes.map((/** @type {any} */ c) => [c.a.namn, c.b.namn].find((x) => x !== 'Kanal')).sort(), r.missing, r.parted]; };
       for (const [cls, name] of [['IfcWall', 'Vagg'], ['IfcSlab', 'Platta'], ['IfcDoor', 'Dorr']]) assert.deepEqual(await run([cls]), [[name], 0, 0], cls + ' is met by its parts, and told as itself');
       assert.deepEqual(await run(['IfcPlate']), [['Del 0', 'Del 1', 'Del 2'], 0, 0], 'who names the parts has the parts'); assert.deepEqual(await run(null), [['Dorr', 'Platta', 'Vagg'], 0, 0], 'everything');
+      assert.deepEqual(sizes, [1, 1, 1, 3, 7], 'a whole without a body is one of the set, and its parts only when they are asked for');
       const plates = await clash.run({ a: { datasetId: ds.id, types: ['IfcPlate'] }, b: { datasetId: ds.id, types: ['IfcPlate'] }, mode: 'intersection' }); assert.deepEqual([plates.setA, plates.setB, plates.missing], [3, 3, 0], 'the plate of the type is in no set, and not said to lack a shape');
       assert.equal((await clash.idsOf(ds.id, ['IfcPlate'])).length, 3); return 'ok';
     } finally { await datasets.remove(ds.id, { quiet: true }); }
