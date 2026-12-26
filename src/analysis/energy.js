@@ -15,8 +15,8 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('analysis/energy', ['data/datasets', 'analysis/schedule', 'viz/model-draw', 'data/rulesets', 'data/ruleset-choice', 'data/part-cases', 'analysis/curtain-parts', 'platform/turns', 'data/element-standing'], (datasets, schedule, draw, rulesets, choice, partCases, curtain, turns, standing) => {
-    /** The envelope's parts in the order shown. */
-    const PARTS = ['wall', 'curtainwall', 'window', 'rooflight', 'door', 'roof', 'floor'];
+    /** The envelope's parts in the order shown; those against the ground only where the act tells them apart (analysis/envelope-sides). */
+    const PARTS = ['wall', 'curtainwall', 'window', 'rooflight', 'door', 'roof', 'floor', 'groundwall', 'groundfloor'];
     /** The rules by edition (data/rulesets): Um's limit per kind of building (null: the rules do not apply) and U's per part for an alteration. */
     const RULES = Object.fromEntries(rulesets.list('SE', 'energy').map((s) => { const v = rulesets.valuesOf(s.id); return [s.key, { source: s.name, um: v.um, alter: v.alter }]; }));
     const BUILDINGS = ['house1', 'house2', 'multi', 'premises', 'small'];

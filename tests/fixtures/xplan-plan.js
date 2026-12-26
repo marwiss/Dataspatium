@@ -22,6 +22,13 @@
           : place('BP_BaugebietsTeilFlaeche', 'wa', box(0, 0, 100, 100), true, [v('GFZ', '0.8'), v('GRZ', '0.40'), v('Z', '2'), v('besondereArtDerBaulNutzung', '1200'), v('bauweise', '1000'), '<eigen:notiz art="x"><![CDATA[bleibt < so >]]></eigen:notiz>'], ['t1']) + place('BP_UeberbaubareGrundstuecksFlaeche', 'ub', box(10, 10, 60, 30), false, []) + place('BP_GruenFlaeche', 'gr', box(100, 0, 100, 100), true, []))
         + text('t1', '1.1', 'Gartenbaubetriebe sind nicht zulässig.') + text('t2', '2', 'Niederschlagswasser ist zu versickern.') + `\t<gml:featureMember><eigen:Ding gml:id="z"><eigen:wert>1</eigen:wert></eigen:Ding></gml:featureMember>${nl}</xplan:XPlanAuszug>${nl}<!-- Ende -->`;
     }
-    return { E0, N0, G, area, box, make };
+    /** The plan with the edge between its two areas an arc that bulges east, written in both, or (`lend`) once and borrowed by the green area. */
+    function bent(/** @type {string} */ version, lend = false) {
+      const p = (/** @type {number[][]} */ a) => G(a).map((x) => `${x[0].toFixed(3)} ${x[1].toFixed(3)}`).join(' '); const seg = (/** @type {number[][]} */ a) => `<gml:curveMember><gml:LineString><gml:posList>${p(a)}</gml:posList></gml:LineString></gml:curveMember>`; const arc = (/** @type {number[][]} */ a, /** @type {string} */ id = '') => `<gml:curveMember><gml:Curve${id}><gml:segments><gml:Arc><gml:posList>${p(a)}</gml:posList></gml:Arc></gml:segments></gml:Curve></gml:curveMember>`;
+      const ring = (/** @type {string} */ inner) => `<gml:Polygon srsName="EPSG:25832"><gml:exterior><gml:Ring>${inner}</gml:Ring></gml:exterior></gml:Polygon>`; const wa = ring(seg([[0, 100], [0, 0], [100, 0]]) + arc([[100, 0], [120, 50], [100, 100]], lend ? ' gml:id="bogen"' : '') + seg([[100, 100], [0, 100]]));
+      const gr = ring(seg([[100, 0], [200, 0], [200, 100], [100, 100]]) + (lend ? '<gml:curveMember><gml:OrientableCurve orientation="-"><gml:baseCurve xlink:href="#bogen"/></gml:OrientableCurve></gml:curveMember>' : arc([[100, 100], [120, 50], [100, 0]])));
+      const put = (/** @type {string} */ s, /** @type {string} */ id, /** @type {string} */ shape) => s.replace(new RegExp(`(gml:id="${id}">[\\s\\S]*?<xplan:position>)[\\s\\S]*?(</xplan:position>)`), (_all, a, b) => a + shape + b); let k = 0; const named = (/** @type {string} */ s) => s.replace(/<gml:(Polygon|LineString|Curve|OrientableCurve)(?=[ >])(?![^>]*gml:id)/g, (all) => `${all} gml:id="k${++k}"`); return put(put(make(version), 'wa', named(wa)), 'gr', named(gr));
+    }
+    return { E0, N0, G, area, box, make, bent };
   });
 })();

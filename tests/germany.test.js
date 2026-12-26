@@ -139,8 +139,8 @@
     const all = [e('wall', 0.2), e('window', 1.2), e('door', 1.7), e('roof', 0.22), e('floor', 0.27), e('rooflight', 1.8), e('curtainwall', 1.6)]; const verdicts = (/** @type {any} */ x) => Object.fromEntries(x.sum.parts.map((/** @type {any} */ p) => [p.part, p.judge ? 'judge' : p.alterOk]));
     assert.deepEqual(verdicts(of(all, 'altered')), { wall: true, curtainwall: false, window: true, rooflight: 'judge', door: true, roof: 'judge', floor: 'judge' });
     assert.equal(cases.pick('', day).id, 'altered'); assert.deepEqual(verdicts(of(all, 'alteredmild')), { wall: true, curtainwall: true, window: true, rooflight: true, door: true, roof: true, floor: null }, 'no requirement for the floor');
-    // A dwelling, and a case older than the act in the app, are held to nothing.
-    const dwelling = of(all, 'dwelling'); assert.ok(dwelling.sum.parts.every((p) => p.alterOk === null && p.alter === null) && !dwelling.extra.rows.length && !dwelling.extra.note.includes(t('energy.x.fine', { what: '' }).slice(0, 12)), dwelling.extra.note);
+    // A dwelling is held to the reference building as a whole, not part by part, and a case older than the act in the app to nothing.
+    const dwelling = of(all, 'dwelling'); assert.ok(dwelling.sum.parts.every((p) => p.alterOk === null && p.alter === null) && dwelling.extra.rows.length === 1 && !dwelling.extra.note.includes(t('energy.x.fine', { what: '' }).slice(0, 12)), dwelling.extra.note);
     assert.equal(cases.pick('altered', '2026-07-01'), null); assert.ok(energy.summary({ elements: all, unknown: 0 }, 'bfs2026', 'multi', 0, 'altered', '2026-07-01').parts.every((p) => p.alter === null)); assert.ok(energy.basis('', t, '2026-07-01').includes(t('country.DE')) && !energy.basis('', t, '2026-07-01').includes('GModG'), 'no act in the app that day');
     // The means: by area, a floor in full or by half, a door with the walls or the windows.
     const means = (/** @type {any[]} */ elements, kase = 'premises', more = {}) => Object.fromEntries(checks.meansOf(Object.assign({ elements, unknown: 0 }, more), cases.pick(kase, day).means).map((m) => [m.id, m]));
