@@ -3,7 +3,7 @@
 /**
  * What a change of a model puts in the way of something (analysis/change-clashes; P-3029, P-3040): the clash engine on a small file with the
  * elements to try made up, and with ?python=1 the commands check_model_changes and change_model on a house of their own, together with the
- * schedule's moved start (P-3049) and what read_element says of documents and logbook entries (P-3050). No network.
+ * schedule's moved days (P-3049, P-3084) and what read_element says of documents and logbook entries (P-3050). No network.
  */
 (function () {
   'use strict';
@@ -37,7 +37,7 @@
     return said.slice(0, 500);
   }, 120000);
 
-  test("change-clashes: a wall before a door and a duct through a beam are said by the commands, a schedule's moved start too, and an element read has its documents and entries (?python=1)", async (assert) => {
+  test("change-clashes: a wall before a door and a duct through a beam are said by the commands, a schedule's moved days too, and an element read has its documents and entries (?python=1)", async (assert) => {
     let real = false; try { real = new URLSearchParams(location.search).get('python') === '1'; } catch (_e) { /* no address */ }
     await D.ensure(['bearbeta', 'engines', 'recipes', 'model-new', 'draw'], () => true); if (!real && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them)';
     const heard = /** @type {string[]} */ ([]); const log = D.log; D.log = (/** @type {any[]} */ ...x) => { if (x[0] === 'change-clashes') heard.push(x.slice(1).map((y) => String((y && y.stack) || y)).join(' ')); return log.apply(D, x); }; try {
@@ -55,11 +55,15 @@
     assert.ok(duct.clashes.list.length === 1 && duct.clashes.list[0].kind === 'clash' && [duct.clashes.list[0].a.name, duct.clashes.list[0].b.name].includes('Hallbalk'), told); assert.ok(duct.notes.some((x) => x.includes('Hallbalk')), told);
     // A name alone puts nothing in the way: no new hit, though the duct is still there.
     const long = first.created.find((x) => x.name === 'Lång').guid; const named = await change([{ tool: 'set_entity_attributes', id: long, attributes: { Name: 'Långvägg' } }]); assert.equal(named.clashes, null, JSON.stringify(named.clashes));
-    // The schedule.
-    const diary = await change([{ tool: 'create_work_schedule', name: 'Loggbok', start: '2026-03-01' }]); const schedule = diary.created.find((x) => x.ifc_class === 'IfcWorkSchedule').guid;
-    const post = await change([{ tool: 'create_task', schedule, name: 'Besiktning', start: '2026-03-08', finish: '2026-03-08' }]); const moved = post.notes.filter((x) => x.includes('2026-03-01') && x.includes('2026-03-08')); assert.equal(moved.length, 1, JSON.stringify(post.notes));
-    assert.ok(!D.require('ai/core-words').noteOf(moved[0]).startsWith('the work schedule'), 'the panel says it in its own words');
-    const later = await change([{ tool: 'create_task', schedule, name: 'Efterkontroll', start: '2026-03-10', finish: '2026-03-10' }]); assert.ok(!later.notes.some((x) => x.includes('2026-03-01')), 'told once: ' + JSON.stringify(later.notes));
+    // The schedule: the days it was given stay while its tasks lie between them, and a task outside moves them, which is said (P-3049, P-3084).
+    const diary = await change([{ tool: 'create_work_schedule', name: 'Loggbok', start: '2026-03-01', finish: '2026-03-31' }]); const schedule = diary.created.find((x) => x.ifc_class === 'IfcWorkSchedule').guid;
+    const days = async () => (/IFCWORKSCHEDULE\([^;]*;/i.exec(new TextDecoder().decode((await D.require('data/model').original(m.id)).bytes)) || [''])[0].match(/'\d{4}-\d\d-\d\d/g).slice(-2).map((x) => x.slice(1));
+    const task1 = (name, day) => [{ tool: 'create_task', schedule, name, start: day, finish: day }]; const about = (r) => r.notes.filter((x) => x.includes('Loggbok')); const words = D.require('ai/core-words');
+    const post = await change(task1('Besiktning', '2026-03-08')); assert.deepEqual([await days(), about(post)], [['2026-03-01', '2026-03-31'], []], 'the given days stay, and nothing is said');
+    const early = await change(task1('Förbesiktning', '2026-02-20')); assert.deepEqual([await days(), about(early).length], [['2026-02-20', '2026-03-31'], 1], JSON.stringify(early.notes)); assert.ok(['2026-02-20', '2026-03-01'].every((x) => about(early)[0].includes(x)), about(early)[0]);
+    const late = await change(task1('Efterkontroll', '2026-04-02')); assert.deepEqual([await days(), about(late).length], [['2026-02-20', '2026-04-02'], 1], JSON.stringify(late.notes)); assert.ok(['2026-04-02', '2026-03-31'].every((x) => about(late)[0].includes(x)), about(late)[0]);
+    for (const r of [early, late]) assert.ok(!words.noteOf(about(r)[0]).startsWith('the work schedule'), 'the panel says it in its own words');
+    const later = await change(task1('Slutsyn', '2026-04-10')); assert.deepEqual([await days(), about(later)], [['2026-02-20', '2026-04-10'], []], 'told once');
     // The door's own certificate and entry, tied to it in the file.
     const text = new TextDecoder().decode((await D.require('data/model').original(m.id)).bytes); const at = (cls, name) => Number((new RegExp(`^#(\\d+)\\s*=\\s*${cls}\\([^;]*?'${name}'`, 'im').exec(text) || [])[1]); const task = at('IFCTASK', 'Besiktning'); const door = Number((/^#(\d+)\s*=\s*IFCDOOR\(/im.exec(text) || [])[1]); assert.ok(task && door, `${task} ${door}`);
     const more = [`#990001=IFCDOCUMENTINFORMATION('SC-1','Typgodkännande',$,$,$,$,$,$,$,$,$,$,$,$,'2030-01-01',$,$);`.replace('ä', '\\X2\\00E4\\X0\\'), `#990002=IFCRELASSOCIATESDOCUMENT('1aaaaaaaaaaaaaaaaaaaa1',$,$,$,(#${door}),#990001);`, `#990003=IFCRELASSIGNSTOPROCESS('1aaaaaaaaaaaaaaaaaaaa2',$,$,$,(#${door}),$,#${task},$);`];

@@ -29011,6 +29011,7 @@
     'changes.approve.lost': 'The change was not approved, since the view changed while it was being tried. The steps are still in Changes. Approve again.',
     'changes.moved': 'The model\'s file has changed since the {n} steps were made. Preview them again before you approve: the objects may have changed or been removed.',
     'core.note.schedule.start': 'The schedule {name} starts on {day} instead of {given} as given. A schedule spans its tasks, and the first of them starts then.',
+    'core.note.schedule.finish': 'The schedule {name} finishes on {day} instead of {given} as given. A schedule spans its tasks, and the last of them finishes then.',
     'changes.near.opening': '{b} stands in the way of {a}: it goes {mm} mm in over the opening.',
     'changes.near.clash': '{a} and {b} go {mm} mm into each other.',
     'changes.near.more': '{n} more stand in the way or go into each other. Checking for clashes shows them all.',

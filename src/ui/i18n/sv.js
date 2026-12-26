@@ -29033,6 +29033,7 @@
     'changes.approve.lost': 'Ändringen godkändes inte, eftersom vyn byttes medan den provades. Stegen finns kvar i Ändringar. Godkänn igen.',
     'changes.moved': 'Modellens fil har ändrats sedan de {n} stegen gjordes. Förhandsvisa dem igen innan du godkänner: objekten kan ha ändrats eller tagits bort.',
     'core.note.schedule.start': 'Tidplanen {name} börjar {day} i stället för {given}, som angavs. En tidplan omfattar sina uppgifter, och den första av dem börjar då.',
+    'core.note.schedule.finish': 'Tidplanen {name} slutar {day} i stället för {given}, som angavs. En tidplan omfattar sina uppgifter, och den sista av dem slutar då.',
     'changes.near.opening': '{b} står i vägen för {a}: {mm} mm in framför öppningen.',
     'changes.near.clash': '{a} och {b} går {mm} mm in i varandra.',
     'changes.near.more': '{n} till står i vägen eller går in i varandra. Kontrollera krockar visar alla.',
