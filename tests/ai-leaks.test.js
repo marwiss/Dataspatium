@@ -48,8 +48,7 @@
     const shutNotes = await table('Zirkonkommentarer', ['guid', 'topic_guid', 'comment', 'author', 'date'], [['c-1', 'g-1', 'Obsidianskälet', 'Kryptonit', '2026-12-01']], Object.assign({}, bcf, shut));
     const openTable = await table('Granlistan', ['kommun', 'namn'], [['Ale', 'Hall'], ['Borås', 'Rum']], { kind: 'manual' }); const openModel = await model('Granhuset', 'Plan 1');
     const lists = D.require('data/flows'); const flow = lists.blank('Zirkonflödet'); flow.steps = [{ type: 'command', params: { command: 'describe_dataset', args: { dataset: shutTable.id } } }]; const saved = await lists.save(flow);
-    // The two models side by side, and what the person did with the closed one a moment ago.
-    await D.require('data/model-links').write(openModel.id, [shutModel.id]).catch(() => {});
+    // What was asked of the closed ones a moment ago stands in the log.
     for (const d of [shutTable, shutModel]) await outside('describe_dataset', { dataset: d.name });
     set = { c, shutTable, shutModel, shutIssues, shutNotes, openIssues, openTable, openModel, flow: saved }; return set;
   }
@@ -72,9 +71,9 @@
   }
   const all = Object.values(register.COMMANDS);
   /** What a run of a command said, or that it took too long, which is no answer and is told apart. @param {string} name @param {any} args @param {number} n */
-  async function said(name, args, n) {
+  async function said(name, args, n, more = {}) {
     const stop = new AbortController(); let timer = /** @type {any} */ (null);
-    const got = await Promise.race([outside(name, args, n, { signal: stop.signal }), new Promise((ok) => { timer = setTimeout(() => { stop.abort(); ok({ late: name }); }, 15000); })]); clearTimeout(timer); return got;
+    const got = await Promise.race([outside(name, args, n, Object.assign({ signal: stop.signal }, more)), new Promise((ok) => { timer = setTimeout(() => { stop.abort(); ok({ late: name }); }, 15000); })]); clearTimeout(timer); return got;
   }
   /** Where the words stand in an answer. */ const where = (/** @type {any} */ got) => { const text = JSON.stringify(got); const at = text.search(SECRET); return at < 0 ? '' : text.slice(Math.max(0, at - 90), at + 60); };
 
@@ -105,12 +104,12 @@
   }, 420000);
 
   test('ai-leaks: a name that is held back and one that is not there have the same answer in every command', async (assert) => {
-    const s = await ready(); const apart = /** @type {string[]} */ ([]); let asked = 0; let n = 0;
+    const s = await ready(); const apart = /** @type {string[]} */ ([]); let asked = 0; let n = 0; const byHand = { unattended: false }; // as an AI asks: with the person at the app
     await alone(async () => {
       for (const cmd of all) {
         for (const [hit, miss] of [[s.shutTable.name, 'Finnsintevis'], [s.shutModel.name, 'Finnsinte'], [s.shutTable.id, 'ds_finnsinte0000'], [s.shutIssues.name, 'Finnsintealls']]) {
           let refs = 0; const as = (/** @type {string} */ name) => named(cmd.example, () => { refs++; return name; }); const [there, none] = [as(hit), as(miss)]; if (!refs) continue; asked++;
-          const [a, b] = [await said(cmd.name, there, n), await said(cmd.name, none, n)]; n++; const plain = (/** @type {any} */ got, /** @type {string} */ name) => JSON.stringify(got).split(name).join('#');
+          const [a, b] = [await said(cmd.name, there, n, byHand), await said(cmd.name, none, n, byHand)]; n++; const plain = (/** @type {any} */ got, /** @type {string} */ name) => JSON.stringify(got).split(name).join('#');
           if (plain(a, hit) !== plain(b, miss)) apart.push(`${cmd.name} ${hit}: ${plain(a, hit).slice(0, 160)} / ${plain(b, miss).slice(0, 160)}`);
         }
       }
