@@ -48,6 +48,11 @@
         return word;
       }
       const stands = (/** @type {any} */ id) => statusOf(id) === 'EXISTING';
+      /** Whether a step, or taking out (`remove`), hangs on what the file says of its openings and that has not been read yet (P-2943). @param {string} name @param {any} args @returns {boolean} */
+      function undecided(name, args) {
+        if (!args || !offered() || kit.facts()) return false; if (name !== 'remove' && kit.status() !== 'NEW') return false;
+        return name === 'create_opening' ? args.depth === null || args.depth === undefined : name === 'move_opening' || (/^(remove|transform_elements|copy_elements)$/.test(name) && (args.ids || []).some(isFill));
+      }
       /** Whether the hole of a door or a window has a piece of wall with a status already. @param {any} id @param {string} status */
       function hasPiece(id, status) {
         const facts = kit.facts(); const f = facts && facts.fills.get(key(id));
@@ -164,7 +169,7 @@
         return h('div', { class: 'dm-stack-sm', 'data-rebuild-offer': what }, h('p', { class: 'dm-small', text: t('rebuild.offer.' + what) }), what === 'fill' ? el : null,
           h('div', { class: 'dm-row-wrap' }, basic.button({ label: t(`rebuild.offer.${what}.go`), icon: 'brick-in', size: 'sm', title: t(`rebuild.offer.${what}.tip`), 'data-rebuild-offer-go': '', onClick: () => add(what === 'fill' ? filled([id], how) : [...hole(id, 'DEMOLISH'), piece(id, 'DEMOLISH')]) })));
       }
-      return { offered, statusOf, wallOf, stepsFor, mayDemolish, demolish, askDemolish, closed, askDrop, lacks, offer };
+      return { offered, undecided, statusOf, wallOf, stepsFor, mayDemolish, demolish, askDemolish, closed, askDrop, lacks, offer };
     }
     return { create };
   });
