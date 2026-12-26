@@ -105,10 +105,11 @@
       if (!caps || !caps.server || !caps.apis) throw failed('other', t('opencde.local.err.other', { host: http.hostOf(base) }));
       const version = String(caps.server.version || '');
       if (known && opencde.signedIn(known)) return { connector: known, added: false, version };
-      // Opened from a folder the app has no page to come back to: the person copies the address the sign-in ends at.
-      const reg = await reached(() => opencde.register(base, { redirectUri: opencde.redirectUri() || answers.MANUAL_REDIRECT }));
+      // Opened from a folder the app has no page to come back to: the server's own takes the answer when it is on, else the person copies the address.
+      const reg = await reached(() => opencde.registerHere(base, { caps }));
       const made = await databases.createConnector('opencde', { baseUrl: base, clientId: reg.clientId, clientSecret: reg.clientSecret || '' });
       if (made.discoveryError) throw new Error(made.discoveryError);
+      if (reg.fileReturn) made.connector.auth.fileReturn = reg.fileReturn;
       const name = known ? known.name : port === PORT ? t('opencde.local.name') : t('opencde.local.name.port', { port: String(port) });
       return { connector: await connectors.save(Object.assign(made.connector, { name })), added: !known, version };
     }

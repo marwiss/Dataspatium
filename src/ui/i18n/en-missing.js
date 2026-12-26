@@ -10,6 +10,8 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
+    'opencde.manual.hint.local': 'The server on this computer can hand the answer to the app itself. Ask whoever starts it to set DATAREGIUM_FILE_RETURN_ENABLED=true and start it again; then there is nothing to paste.',
+    'opencde.err.file.handover': 'The server had your yes, but its answer did not reach the app in time. Sign in again.',
     'aipolicy.refused': 'The project {project} on {server} only lets an AI on your own computer read its data. Whoever manages the project on the server can change that.',
     'aipolicy.unread': 'The app cannot read which AI the project {project} on {server} allows. Until it can, only an AI on your own computer may read. Sign in to the server under Import and try again.',
     'aipolicy.who': 'Whoever manages the project on {server} can change that.',

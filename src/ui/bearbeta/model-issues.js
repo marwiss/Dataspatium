@@ -97,8 +97,7 @@
         if (!s.connector) return;
         const at = here(); const done = working('login'); s.error = ''; render();
         try {
-          if (!opencde.redirectUri()) throw new Error(t('issues.err.file'));
-          await opencde.login(at.connector);
+          await opencde.login(at.connector, { elsewhere: true });
           if (at.is()) await load();
         } catch (err) { fail(err, at); }
         done(); render();

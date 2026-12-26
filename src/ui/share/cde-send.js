@@ -399,8 +399,7 @@
       async function signInNow() {
         const turn = asking; s.busy = 'login'; s.error = ''; render();
         try {
-          if (!opencde.redirectUri()) throw new Error(t('issues.err.file'));
-          await opencde.login(s.connector);
+          await opencde.login(s.connector, { elsewhere: true });
           if (turn === asking) await loadLimits();
           if (turn === asking) await loadProjects();
         } catch (err) { if (turn === asking) fail(err); }
