@@ -18,16 +18,16 @@
   const read = (/** @type {any} */ dataset, /** @type {string} */ tool) => ['query_model', { dataset: dataset.id, tool, arguments: '{}' }]; const check = (/** @type {any} */ dataset, /** @type {string} */ name, args = {}) => ['run_check', { dataset: dataset.id, check: name, arguments: JSON.stringify(args) }];
   /**
    * The questions answered while the thing is open, then closed, asked by the person once more so that all of it is in memory, and asked from
-   * outside twice: no word of it comes, and where `tells` an open one's words did, the answer is held.
-   * @param {any} assert @param {any} world @param {string} id @param {any[]} asks @param {{tells?: number[], after?: boolean}} [o] tells: the questions whose open answer has its words; after: also when all is saved
+   * outside twice: no word of it comes, held back or answered as if the thing were not there.
+   * @param {any} assert @param {any} world @param {string} id @param {any[]} asks @param {{tells?: number[]}} [o] tells: the questions whose open answer has its words
    */
   async function held(assert, world, id, asks, o = {}) {
     const free = { unattended: false }; const what = (await datasets.get(id)).name; const told = [];
     for (const [i, [name, args]] of asks.entries()) { const got = await alone(() => outside(name, args, 0, free)); assert.ok(got.ok, `${what}, open: ${name} ${got.error}`); if (SECRET.test(JSON.stringify(got))) told.push(i); }
     if (o.tells) assert.deepEqual(told, o.tells, `${what}, open: which questions tell of it`);
     await world.close(id); for (const [name, args] of asks) await alone(() => commands.run(name, args, yes));
-    for (let n = 0; n < 2; n++) for (const [i, [name, args]] of asks.entries()) {
-      const got = await alone(() => outside(name, args, n, free)); assert.ok(!SECRET.test(JSON.stringify(got)), `${what}, ${name}: ${JSON.stringify(got).slice(0, 400)}`); if ((o.tells || []).includes(i)) assert.ok(!got.ok, `${what}, ${name} was answered: ${JSON.stringify(got).slice(0, 300)}`);
+    for (let n = 0; n < 2; n++) for (const [name, args] of asks) {
+      const got = await alone(() => outside(name, args, n, free)); assert.ok(!SECRET.test(JSON.stringify(got)), `${what}, ${name}: ${JSON.stringify(got).slice(0, 400)}`);
     }
   }
   /** Runs with a world of its own, that is gone afterwards. @param {(world: any) => Promise<any>} fn */

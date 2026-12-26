@@ -41,7 +41,7 @@ def main():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    token = secrets.token_urlsafe(24)
+    token = secrets.token_hex(24)
     root = "http://127.0.0.1:%d" % port
     if kind == "ps":
         cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools/db-bridge.ps1"), "-Port", str(port), "-Token", token, "-AllowCommands"]
@@ -80,8 +80,12 @@ def main():
                 break
             except OSError:
                 time.sleep(0.2)
+        else:
+            raise AssertionError("the bridge never came")
         url = (ROOT / "tests/index.html").as_uri() + "?" + urllib.parse.urlencode({"files": "command-line-live", "commandbridge": root, "commandtoken": token})
-        page = subprocess.Popen([exe, "--headless", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--enable-logging=stderr", "--v=0", "--user-data-dir=" + profile, url],
+        # A page of the check's own; Ubuntu lets no program outside its own list make the sandbox.
+        loose = ["--no-sandbox"] if sys.platform.startswith("linux") else []
+        page = subprocess.Popen([exe, *loose, "--headless", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--enable-logging=stderr", "--v=0", "--user-data-dir=" + profile, url],
                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         threading.Thread(target=lambda: [lines.append(x.decode("utf-8", "replace").strip()) for x in page.stderr], daemon=True).start()
         for _ in range(240):
@@ -124,7 +128,7 @@ def main():
             at = SECRET.search(text)
             assert not at, "%s was told: %s" % (what, text[max(0, at.start() - 100):at.end() + 60])
     except Exception:
-        print("\n".join(x[:400] for x in lines if "DATASPATIUM" in x or "FAIL" in x))
+        print("\n".join(x[:400].replace(token, "...") for x in said[-12:] + lines[:6] + [y for y in lines if "DATASPATIUM" in y or "FAIL" in y][-12:]))
         raise
     finally:
         for proc in (page, bridge):

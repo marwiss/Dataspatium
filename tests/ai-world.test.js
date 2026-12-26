@@ -38,7 +38,7 @@
     const flows = D.require('data/flows'); const flow = flows.blank('Månadsrapport'); flow.steps = [{ type: 'command', params: { command: 'describe_dataset', args: { dataset: 'Befolkning' } } }]; await flows.save(flow);
     // The examples as they stand, with the elements of this house. What takes the most away comes last.
     const late = /^(delete_|restore_version|cde_)/; const list = Object.values(register.COMMANDS); examples = list.filter((c) => !late.test(c.name)).concat(list.filter((c) => late.test(c.name))).map((c) => c.name);
-    world.args = (/** @type {string} */ name) => JSON.parse(JSON.stringify(register.COMMANDS[name].example).replace('2O2Fr$t4X7Zf8NOew3FLOH', guids.wall).replace('2URDdD0Ek1X8xPSrd8IFjh', guids.door).replace('1hqIFTRjfV6AWq_bMtnZwI', guids.door)); return world;
+    world.args = (/** @type {string} */ name) => JSON.parse(JSON.stringify(/** @type {any} */ (list.find((c) => c.name === name)).example).replace('2O2Fr$t4X7Zf8NOew3FLOH', guids.wall).replace('2URDdD0Ek1X8xPSrd8IFjh', guids.door).replace('1hqIFTRjfV6AWq_bMtnZwI', guids.door)); return world;
   }
   /** Every example asked for once. @returns {Promise<{ok: string[], not: string[], leaks: string[]}>} */
   async function askAll() {
