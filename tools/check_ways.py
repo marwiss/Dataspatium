@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WAYS = ROOT / "tools" / "ways.json"
 SHARED = ROOT / "presets" / "shared-commands.json"
 VERBS = {"add", "apply", "change", "check", "compare", "compute", "copy", "create", "delete", "describe", "export", "fetch", "find", "generate", "import", "list", "merge",
-         "query", "read", "refresh", "render", "replay", "restore", "run", "search", "start", "summarize", "suspect", "undo", "update"}
+         "query", "read", "refresh", "render", "replay", "restore", "run", "search", "send", "start", "summarize", "suspect", "undo", "update"}
 TIERS = {"documents", "bim-gis", "experimental"}
 
 
@@ -189,7 +189,7 @@ def named(name):
 
 
 def text_problems(cmd, tier=True):
-    out = [f"no {what}" for what, there in (("Swedish text", (cmd.get("summary") or {}).get("sv")), ("English text", (cmd.get("summary") or {}).get("en")),
+    out = [f"no {what}" for what, there in (("Swedish text", (cmd.get("summary") or {}).get("sv")), ("English text", (cmd.get("summary") or {}).get("en")), ("German text", not tier or (cmd.get("summary") or {}).get("de")),
                                            ("description", cmd.get("description")), ("answer (returns)", (cmd.get("returns") or {}).get("type")), ("example", isinstance(cmd.get("example"), dict))) if not there]
     if tier and cmd.get("tier") not in TIERS:
         out.append("no tier")
@@ -203,7 +203,7 @@ OWN = {"dataset", "check", "analysis", "arguments", "args", "tool", "limit"}
 
 def address_problems(e):
     """What is missing in the post of a check or an analysis (src/data/check-register.js)."""
-    out = [f"no {lang} summary" for lang in ("sv", "en") if not (e["summary"].get(lang) or "").strip()]
+    out = [f"no {lang} summary" for lang in ("sv", "en", "de") if not (e["summary"].get(lang) or "").strip()]
     if not e["for"] or not e["covers"]:
         out.append("it says no kind it is for, or covers nothing")
     if set(e["needs"]) - {"net", "file", "python"}:

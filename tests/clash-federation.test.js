@@ -250,6 +250,12 @@
     assert.ok(hashed.includes('… har mätt'), 'the name taken out of the reason where it is a word of its own: ' + hashed);
     assert.equal(await text({ clashes: 'remove' }), '[[],null]');
     assert.ok((await text({})).includes('Provaren'), 'kept when the person chooses so');
+    // The parts a whole was hit in go with the run, and their names through the same review.
+    await store.replace(m.id, 'here;intersection;0.002;', () => ({ run: { pairs: ['A | K'], clashes: new Map([['clash/hard/1/2', Object.assign({}, old, { a: Object.assign({}, old.a, { hitParts: [{ guid: guid(3), typ: 'IfcMember', namn: 'Regel 19850101-1236' }] }) })]]) }, answer: null }));
+    const partsIn = async (/** @type {any} */ tr) => { const copy = await datasets.importBytes(await scan.copy(m.id, tr), { name: 'kopia' }, { quiet: true }); try { return ((await (await datasets.ensureOpen(copy.id)).engine.exec('select sida, guid, klass, namn from _clash_parts'))[0] || { values: [] }).values.map((/** @type {any[]} */ r) => r.join(' ')); } finally { await datasets.remove(copy.id, { quiet: true }); } };
+    const [masked] = await partsIn({ clashes: 'hash' }); assert.ok(masked.startsWith(`a ${guid(3)} IfcMember Regel`) && !masked.includes('19850101'), masked); assert.deepEqual(await partsIn({ clashes: 'remove' }), []);
+    await datasets.replaceBytes(m.id, before, { action: 'undo' });
+    assert.equal((await store.last(m.id, 'here;intersection;0.002;')).clashes.get('clash/hard/1/2').a.hitParts[0].typ, 'IfcMember', 'an undo keeps them');
     return 'ok';
   }, 60000);
 

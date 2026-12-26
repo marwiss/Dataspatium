@@ -44,7 +44,7 @@ from ifc_model_ops import (
     _topo_outward, _topo_pairs, _topo_plan, _topo_point, _topo_settings, _topo_snap, _topo_thickness, CS_COMPOUND,
     CS_RH2000, CS_SWEREF_ZONES, DEPRECATED_VALUES, IFC_NEW_SCHEMAS, STEP_ID_GUARD, TOPOLOGY_MAX_WALLS, TOPOLOGY_MIN_ROOM,
     TOPOLOGY_MIN_WIDTH, ModelOpsError, FACT_CLASSES, __version__ as _CORE_VERSION, facts, georeference_report, named_in, new_model, _kernel_scale, header_facts, migrate_schema, set_header, to_view,
-    _csg_copy, _kernel_mesh, _mesh_volume, _solids_along, _stray_caps, compare_versions, find_elements, list_rooms, read_element, suspect_classes, volumes_along, _read_place,
+    _csg_copy, _kernel_mesh, _mesh_volume, _solids_along, _stray_caps, compare_versions, find_elements, list_rooms, read_element, read_library_information, suspect_classes, volumes_along, _read_place,
 )
 
 
@@ -6702,7 +6702,7 @@ def _ifc_compare(a, b, **given):
     return compare_versions(a, b, **given)
 
 
-_CORE_READS = {f.__name__: f for f in (find_elements, read_element, list_rooms, suspect_classes, compare_versions)}
+_CORE_READS = {f.__name__: f for f in (find_elements, read_element, list_rooms, suspect_classes, compare_versions, read_library_information)}
 
 
 def _ifc_read_files(name, in_files, args):

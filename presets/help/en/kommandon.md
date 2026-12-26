@@ -804,7 +804,7 @@ Arguments:
 - `group` (text, may be left out): table (also null): everything apply_operation runs; check: the checks run_check runs; analysis: the analyses run_analysis runs; model: the modelling operations of ifc-model-ops and the model's read tools; plan, layer, drawing: those of plans, map layers and DXF drawings; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code).
 - `text` (text, may be left out): words to search for, all of them, in Swedish, English or German; the operations whose name has them come first; with group null in every group.
 
-Answer: `operations`, `groups`, `form`, `version`, `partly`.
+Answer: `operations`, `groups`, `form`, `version`, `partly`, `example`.
 
 Example:
 
@@ -830,7 +830,7 @@ Arguments:
 
 - `operation` (text): an address, such as table.rename_column, model.create_wall, layer.add_feature, check.health or analysis.trend; without a group, table's comes first.
 
-Answer: `address`, `id`, `group`, `for`, `title`, `help`, `parameters`, `writes`.
+Answer: `address`, `id`, `group`, `for`, `title`, `help`, `parameters`, `writes`, `parts`.
 
 Example:
 
@@ -1339,6 +1339,32 @@ await dm_run("suspect_classes", dataset="Huset", rules=None, limit=None)
 
 ```r
 dm_run("suspect_classes", dataset = "Huset", rules = NULL, limit = NULL)
+```
+
+### read_library_information
+
+Says what a library's file says of itself: name, version, date, publisher, address and license.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+
+Answer: `schema`, `count`, `libraries`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run read_library_information --args '{"dataset": "Typer"}'
+```
+
+```python
+await dm_run("read_library_information", dataset="Typer")
+```
+
+```r
+dm_run("read_library_information", dataset = "Typer")
 ```
 
 ### compare_versions
@@ -4454,6 +4480,37 @@ await dm_run("cde_merge_dataset", dataset="hus", key=None)
 
 ```r
 dm_run("cde_merge_dataset", dataset = "hus", key = NULL)
+```
+
+### cde_send_library
+
+Puts a library of types on the server, after the review before sharing.
+
+Changes; may have to ask you, so it does not run in a flow at start; sends text from the app; from the tier BIM and GIS.
+
+Arguments:
+
+- `library` (text): the library, an IFC model: dataset id or exact name, from list_datasets.
+- `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import.
+- `project` (text): the project's id or exact name (cde_list_projects).
+- `level` (text): whose library it becomes: `user`, `asset`, `organisation`, `project`.
+- `next_version_of` (text, may be left out): the id or exact name of the library on that level that this is the next version of; null for a new library.
+- `name` (text, may be left out): a new library's name; null for the dataset's.
+
+Answer: `level`, `library`, `name`, `version`, `same_file`, `missing`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run cde_send_library --args '{"library": "Typer", "source": "Dataregium", "project": "Bygglov", "level": "user", "next_version_of": null, "name": null}'
+```
+
+```python
+await dm_run("cde_send_library", library="Typer", source="Dataregium", project="Bygglov", level="user", next_version_of=None, name=None)
+```
+
+```r
+dm_run("cde_send_library", library = "Typer", source = "Dataregium", project = "Bygglov", level = "user", next_version_of = NULL, name = NULL)
 ```
 
 ### cde_read_topic

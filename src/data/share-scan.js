@@ -35,7 +35,7 @@
     const plain = (/** @type {string} */ s) => String(s).toLowerCase().replace(/ø/g, 'o').replace(/æ/g, 'ae').normalize('NFKD').replace(/[^a-z]/g, '');
     const FILES = '_files';
     /** What a model's checks kept (data/clash-store, data/approvals), which has a part of its own: the names of those who approved, their reasons and elements' names. */
-    const CLASHES = ['_clash_checks', '_clash_found', '_clash_approved', '_approved'];
+    const CLASHES = ['_clash_checks', '_clash_found', '_clash_parts', '_clash_approved', '_approved'];
     /** The two tables with approvals: every check's, and the clashes' own in a file from before (data/approvals moves them in). */
     const APPROVED = ['_approved', '_clash_approved'];
     /** The files of the model's diary (data/log-files), which have a part of their own. */ const LOG_FILES = '_logbook_files';
@@ -543,6 +543,7 @@
       }
       if (tr.clashes === 'hash') { const salt = tr.salt || randomSalt(); for (const table of APPROVED.filter((x) => there.includes(x))) await engine.run(`update ${table} set vem = dm_hash(vem, ?, 8) where vem != ''`, [salt]); }
       if (there.includes('_clash_found')) for (const c of ['a_namn', 'b_namn']) await engine.run(`update _clash_found set ${c} = dm_mask_personal(${c}) where dm_has_personal(${c}) = 1`);
+      if (there.includes('_clash_parts')) await engine.run('update _clash_parts set namn = dm_mask_personal(namn) where dm_has_personal(namn) = 1');
     }
     /** Whether the copy's columns have descriptions (files from before them have none). */
     async function describedColumns(engine) { const r = await engine.exec('pragma table_info(_columns)'); return (r[0] ? r[0].values : []).some((row) => row[1] === 'description'); }

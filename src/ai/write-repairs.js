@@ -6,7 +6,7 @@
  * merge_stacked, repair_geometry), the tree's moves (set_group_parent, nest_elements, reference_elements, move_spatial), an asset's facts (set_asset),
  * how long elements last (set_service_life)
  * and the walls' joints and clippings (join_walls, clip_elements); and those of catalogue 1.74.0: a port and a system's class changed in
- * place (edit_port, change_group_class), two elements that meet (relate_interference) and a library's entry (set_library). `build` checks a call as far as the change set shows it and gives
+ * place (edit_port, change_group_class), two elements that meet (relate_interference) and a library's entry (set_library), and what the file says of itself as a library (set_library_information, 1.137.0). `build` checks a call as far as the change set shows it and gives
  * the step, with only what is given on it; what needs the model is the core's to check. `describe` says the step in the person's
  * language. A message never quotes what was sent.
  */
@@ -259,6 +259,30 @@
           if (a.remove === true) op.remove = true;
           return op;
         },
+        set_library_information(_cs, a) {
+          const op = /** @type {any} */ ({ tool: 'set_library_information' }); const URI = /^https:\/\/[^\s/?#@\\]+(?:[/?#]\S*)?$/;
+          for (const [key, most] of /** @type {Array<[string, number]>} */ ([['name', LIMITS.document_text_length], ['description', LIMITS.description_length], ['version', LIMITS.document_text_length], ['date', 10], ['publisher', LIMITS.document_text_length], ['location', LIMITS.location_length]])) {
+            if (a[key] === undefined || a[key] === null) continue;  // null keeps, an empty text takes it off
+            if (typeof a[key] !== 'string') throw new Error(`${key} is a text, or null`);
+            op[key] = a[key].trim(); if (op[key].length > most) throw new Error(`${key} is longer than ${most} characters`);
+          }
+          if (op.name === '') throw new Error('a library has a name; give another one instead of taking it off');
+          if (op.date && !(/^\d{4}-\d{2}-\d{2}$/.test(op.date) && new Date(op.date + 'T00:00:00Z').toJSON()?.slice(0, 10) === op.date)) throw new Error('date must be a day as YYYY-MM-DD');
+          if (op.location && !URI.test(op.location)) throw new Error('location must be a web address that begins with https://, without a user name or password in it, or null');
+          if (a.license !== undefined && a.license !== null) {
+            if (typeof a.license !== 'object' || Array.isArray(a.license)) throw new Error('license must be {id, name, location}, or {} to take it off');
+            const said = Object.fromEntries(['id', 'name', 'location'].map((k) => [k, String(a.license[k] ?? '').trim()]).filter(([, v]) => v));
+            if (Object.keys(said).length) {
+              if (!said.id || !said.name) throw new Error('a license has an id (its SPDX id, or LicenseRef-... for one without) and a name');
+              if (!/^[A-Za-z0-9][A-Za-z0-9.+-]*$/.test(said.id)) throw new Error('license id must be an SPDX id such as CC-BY-4.0, or LicenseRef-... for a license without one');
+              if (said.location && !URI.test(said.location)) throw new Error('license location must be a web address that begins with https://, without a user name or password in it, or null');
+            }
+            op.license = said;
+          }
+          if (Object.keys(op).length === 1) throw new Error('give name, description, version, date, publisher, location or license');
+          if (given(a.project_library)) op.project_library = String(a.project_library).trim();
+          return op;
+        },
         set_performance_history(cs, a) {
           const op = /** @type {any} */ ({ tool: 'set_performance_history', name: String(given(a.name) ? a.name : '').trim() });
           if (!op.name || op.name.length > LIMITS.text_length) throw new Error(`name is the performance history's name, 1 to ${LIMITS.text_length} characters`);
@@ -415,6 +439,8 @@
             values: x.values.slice(0, 6).map((/** @type {any} */ r) => (r.value === null ? t('ai.change.consumed.off', { year: r.month || r.year }) : `${r.month || r.year}: ${fmt(r.value)} ${x.unit === 'm3' ? 'm³' : x.unit}`)).join(', ') + (x.values.length > 6 ? ' …' : '') })))
           .concat(op.source ? t('ai.change.set_performance_history.source', { source: op.source.name || op.source.identification || op.source.location }) : '').join(''),
         set_library: (op) => t(op.remove ? 'ai.change.set_library.remove' : 'ai.change.set_library', { ids: idsText(op.ids), library: op.library, entry: op.identification || op.name || op.location || '' }),
+        set_library_information: (op) => t('ai.change.set_library_information', { facts: listed(['name', 'description', 'version', 'date', 'publisher', 'location'].filter((k) => op[k] !== undefined).map((k) => `${t('library.facts.' + k)} ${op[k] || '–'}`)
+          .concat(op.license ? `${t('library.facts.license')} ${op.license.id ? `${op.license.name} (${op.license.id})` : '–'}` : [])) }),
         nest_elements: (op) => t(op.host === null ? 'ai.change.nest_elements.out' : 'ai.change.nest_elements', { ids: idsText(op.ids), host: name(op.host) }),
         reference_elements: (op) => t(!op.remove ? 'ai.change.reference_elements' : op.structures ? 'ai.change.reference_elements.out' : 'ai.change.reference_elements.out.all', { ids: idsText(op.ids), structures: idsText(op.structures || []) }),
         set_service_life: (op) => t(op.years === null ? 'ai.change.set_service_life.off' : 'ai.change.set_service_life', { ids: idsText(op.ids), n: op.years }) + (op.source ? t('ai.change.set_service_life.source', { source: op.source }) : ''),

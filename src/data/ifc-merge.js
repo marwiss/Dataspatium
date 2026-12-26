@@ -418,7 +418,8 @@
     /**
      * The rooms whose boundaries both sides wrote anew, with new GlobalIds (as the core does when a room's outline changes): merged,
      * each would stand twice (P-3061). The losing side's new boundaries of such a room go, with their surfaces: the side chosen for
-     * the room's cause wins, else the latest version. Those of a thing that only the losing side has drawn stay: nothing else tells of it. Returns edits as editsOf, and how many boundaries.
+     * the room's cause wins, else the latest version. Those of a thing that only the losing side has drawn stay: nothing else tells of it. A boundary
+     * that stays and pointed at one that goes (a window's at its wall's) points where base had it, or nowhere. Returns edits as editsOf, and how many boundaries.
      */
     function doubledRooms(models, decided) {
       var edits = { ours: [], theirs: [] }; var n = 0; var known = new Set();
@@ -433,14 +434,25 @@
         });
         return by;
       });
-      var bounds = null;
+      var bounds = null; var gone = [new Set(), new Set()];
       fresh[0].forEach(function (_list, room) {
         if (!fresh[1].has(room)) return;
         var s = decided.get(room) === 'ours' ? 2 : 1; var side = SIDES[s];
         if (!bounds) bounds = boundsOf(models);
         fresh[s - 1].get(room).forEach(function (id) {
           var by = guidOf(models[s].entities.get(refsOf(self.Ifc3Way.splitRecord(models[s].entities.get(id)).attrs[5])[0])); if (by && !guids[0](by) && !guids[3 - s](by)) return;
-          n++; edits[side].push({ id: id, drop: true }); bounds.left({ id: id }, side).forEach(function (e) { edits[side].push(e); }); });
+          n++; gone[s - 1].add(id); edits[side].push({ id: id, drop: true }); bounds.left({ id: id }, side).forEach(function (e) { edits[side].push(e); }); });
+      });
+      gone.forEach(function (ids, i) {
+        if (ids.size) models[i + 1].entities.forEach(function (rec, id) {
+          if (ids.has(id) || !BOUNDARY.test(typeOfRec(rec))) return;
+          var was = models[0].entities.get(id); var old = was ? self.Ifc3Way.splitRecord(was).attrs : null;
+          self.Ifc3Way.splitRecord(rec).attrs.forEach(function (a, k) {
+            if (k < 9 || !refsOf(a).some(function (x) { return ids.has(x); })) return;
+            var back = !!old && old.length > k && refsOf(old[k]).every(function (x) { return models[i + 1].entities.has(x); });
+            edits[SIDES[i + 1]].push(back ? { id: id, attr: k } : { id: id, attr: k, empty: true });
+          });
+        });
       });
       return { edits: edits, n: n };
     }
@@ -806,6 +818,12 @@
           seen.add(e.id + ':' + e.attr);
           var kept = refsOf(new TextDecoder().decode(u.subarray(rl[e.attr][0], rl[e.attr][1]))).filter(function (x) { return e.remove.indexOf(x) < 0; });
           splices.push({ at: rl[e.attr][0], end: rl[e.attr][1], bytes: new TextEncoder().encode('(' + kept.map(function (x) { return '#' + x; }).join(',') + ')') });
+          continue;
+        }
+        if (e.empty) {
+          var el = s && !seen.has(e.id + ':*') && !seen.has(e.id + ':' + e.attr) ? attributeRanges(u, s[0], s[1]) : null;
+          if (!el || e.attr >= el.length) continue;
+          seen.add(e.id + ':' + e.attr); splices.push({ at: el[e.attr][0], end: el[e.attr][1], bytes: new TextEncoder().encode('$') });
           continue;
         }
         if (!b) continue;

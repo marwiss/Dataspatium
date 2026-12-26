@@ -804,7 +804,7 @@ Argument:
 - `group` (text, får utelämnas): table (också null): allt som apply_operation kör; check: kontrollerna som run_check kör; analysis: analyserna som run_analysis kör; model: modelleringens operationer i ifc-model-ops och modellens läsverktyg; plan, layer, drawing: planernas, kartlagrens och DXF-ritningarnas; eller en del av table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code).
 - `text` (text, får utelämnas): sökord som alla ska finnas, på svenska, engelska eller tyska; de operationer som har dem i namnet kommer först; med group null söks alla grupper.
 
-Svar: `operations`, `groups`, `form`, `version`, `partly`.
+Svar: `operations`, `groups`, `form`, `version`, `partly`, `example`.
 
 Exempel:
 
@@ -830,7 +830,7 @@ Argument:
 
 - `operation` (text): en adress, som table.rename_column, model.create_wall, layer.add_feature, check.health eller analysis.trend; utan grupp söks table först.
 
-Svar: `address`, `id`, `group`, `for`, `title`, `help`, `parameters`, `writes`.
+Svar: `address`, `id`, `group`, `for`, `title`, `help`, `parameters`, `writes`, `parts`.
 
 Exempel:
 
@@ -1339,6 +1339,32 @@ await dm_run("suspect_classes", dataset="Huset", rules=None, limit=None)
 
 ```r
 dm_run("suspect_classes", dataset = "Huset", rules = NULL, limit = NULL)
+```
+
+### read_library_information
+
+Säger vad en biblioteksfil uppger om sig själv: namn, version, dag, utgivare, adress och licens.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+
+Svar: `schema`, `count`, `libraries`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run read_library_information --args '{"dataset": "Typer"}'
+```
+
+```python
+await dm_run("read_library_information", dataset="Typer")
+```
+
+```r
+dm_run("read_library_information", dataset = "Typer")
 ```
 
 ### compare_versions
@@ -4454,6 +4480,37 @@ await dm_run("cde_merge_dataset", dataset="hus", key=None)
 
 ```r
 dm_run("cde_merge_dataset", dataset = "hus", key = NULL)
+```
+
+### cde_send_library
+
+Lägger ett typbibliotek på servern, efter granskningen före delning.
+
+Ändrar; kan behöva fråga dig, och körs därför inte i ett flöde vid start; skickar text från appen; från nivån BIM och GIS.
+
+Argument:
+
+- `library` (text): biblioteket, en IFC-modell: datamängdens id eller exakta namn, ur list_datasets.
+- `source` (text): OpenCDE-källans id eller namn (cde_list_sources); den ska vara inloggad under Inhämta.
+- `project` (text): projektets id eller exakta namn (cde_list_projects).
+- `level` (text): vems bibliotek det blir: `user`, `asset`, `organisation`, `project`.
+- `next_version_of` (text, får utelämnas): id eller exakt namn på det bibliotek på den nivån som detta är nästa version av; null för ett nytt bibliotek.
+- `name` (text, får utelämnas): ett nytt biblioteks namn; null för datamängdens.
+
+Svar: `level`, `library`, `name`, `version`, `same_file`, `missing`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run cde_send_library --args '{"library": "Typer", "source": "Dataregium", "project": "Bygglov", "level": "user", "next_version_of": null, "name": null}'
+```
+
+```python
+await dm_run("cde_send_library", library="Typer", source="Dataregium", project="Bygglov", level="user", next_version_of=None, name=None)
+```
+
+```r
+dm_run("cde_send_library", library = "Typer", source = "Dataregium", project = "Bygglov", level = "user", next_version_of = NULL, name = NULL)
 ```
 
 ### cde_read_topic

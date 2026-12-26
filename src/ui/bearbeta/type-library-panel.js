@@ -18,7 +18,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/type-library-panel', ['ui/base', 'ui/basic', 'ui/overlays', 'data/type-library', 'ui/bearbeta/type-gallery', 'ui/thing-words', 'data/element-names', 'data/model'], (base, basic, overlays, typeLibrary, typeGallery, thingWords, elementNames, model) => {
+  D.define('ui/bearbeta/type-library-panel', ['ui/base', 'ui/basic', 'ui/overlays', 'data/type-library', 'ui/bearbeta/type-gallery', 'ui/thing-words', 'data/element-names', 'data/model', 'data/datasets'], (base, basic, overlays, typeLibrary, typeGallery, thingWords, elementNames, model, datasets) => {
     const { h, t, i18n, replace } = base;
     /** A type's label: its name and what it is a type of, in the person's language. @param {any} x */
     const labelOf = (x) => `${x.name || t('model.types.unnamed')} · ${thingWords.classWord(String(x.ifcClass || '').replace(/(Type|Style)$/, ''))}${x.parts ? ' · ' + t('model.types.parts', { n: x.parts }) : ''}`;
@@ -46,12 +46,12 @@
     /**
      * The panel. `datasetId` gives the model's dataset, `marked` the elements marked in the view (their ids), `add(tool, args)` puts
      * a step in the change set and returns whether it was taken, `ask` tells what an update does and resolves with whether it is to be done, `types` the change set's own types ({ref, name}), `onFetch`
-     * goes to Inhämta to read a library in, and `onShare(library)` puts one on the model's server (P-532) and resolves with what was done.
-     * @param {{datasetId: () => string|null, marked: () => Array<number|string>, add: (tool: string, args: any) => boolean, ask?: (type: any, library: string) => Promise<boolean>, types?: () => any[], onFetch?: () => void, onShare?: (library: string) => Promise<string|null>}} options
+     * goes to Inhämta to read a library in, `onFacts(library)` asks for what a library says of itself and writes it (P-3059), and `onShare(library)` puts one on the model's server (P-532) and resolves with what was done.
+     * @param {{datasetId: () => string|null, marked: () => Array<number|string>, add: (tool: string, args: any) => boolean, ask?: (type: any, library: string) => Promise<boolean>, types?: () => any[], onFetch?: () => void, onShare?: (library: string) => Promise<string|null>, onFacts?: (library: string) => Promise<string|null>}} options
      */
     function create(options) {
       const el = h('div', { class: 'dm-stack-sm', 'data-type-library': '' });
-      const s = { libs: /** @type {any[]} */ ([]), server: /** @type {any[]} */ ([]), onServer: false, serverBusy: false, sharing: false, shared: '', lib: '', libTypes: /** @type {any[]} */ ([]), type: '', own: /** @type {any[]} */ ([]), stale: /** @type {any[]} */ ([]), update: '', target: '', loading: true, error: '', at: '' };
+      const s = { libs: /** @type {any[]} */ ([]), server: /** @type {any[]} */ ([]), onServer: false, serverBusy: false, sharing: false, noting: false, shared: '', lib: '', libTypes: /** @type {any[]} */ ([]), type: '', own: /** @type {any[]} */ ([]), stale: /** @type {any[]} */ ([]), update: '', target: '', loading: true, error: '', at: '' };
       /** The classes of the elements marked, by STEP id, as they are read. @type {Map<number, string>} */ const classes = new Map(); let classesOf = '';
       const gallery = typeGallery.create({ onSelect: (guid) => { s.type = guid; render(); } });
 
@@ -94,6 +94,28 @@
         s.sharing = true; s.error = ''; s.shared = ''; render();
         try { s.shared = (await options.onShare(s.lib)) || ''; if (s.shared && s.server.length) { s.sharing = false; await loadServer(); return; } } catch (err) { s.error = String((err && err.message) || err); }
         s.sharing = false; render();
+      }
+      /** What the library chosen says of itself, asked for and written in its file; the open model's own is a step of the change set. */
+      async function note() {
+        if (s.noting || !s.lib) return;
+        s.noting = true; s.error = ''; s.shared = ''; render();
+        try { const said = await options.onFacts(s.lib); if (said) { s.noting = false; await load(); s.shared = said; render(); return; } } catch (err) { s.error = String((err && err.message) || err); }
+        s.noting = false; render();
+      }
+      async function noteOwn() {
+        const id = options.datasetId(); if (!id) return; s.error = '';
+        try {
+          const facts = D.require('ui/bearbeta/library-facts'); const meta = await datasets.get(id); const got = await facts.ask(Object.assign({ name: String(meta.name || '') }, await facts.read(id)));
+          if (got && options.datasetId() === id) for (const [tool, args] of facts.stepsOf(got)) step(tool, args);
+        } catch (err) { s.error = String((err && err.message) || err); render(); }
+      }
+      /** The library an update is taken from: of several of the same name that hold the type the person says which. @param {any} x a row of stale @returns {Promise<string|null>} */
+      async function fromWhich(x) {
+        const all = [x].concat(x.others); let at = x.library;
+        const body = h('div', { class: 'dm-stack-sm', 'data-type-library-which': '' }, h('p', { text: t('model.types.which.hint', { name: x.name || t('model.types.unnamed'), library: x.libraryName }) }),
+          basic.select(t('model.types.library'), all.map((r) => ({ value: r.library, label: `${r.libraryName} (${versionText(r.now)})` })), at, (v) => { at = v; }, { 'data-type-library-which-lib': '' }));
+        const ok = await overlays.dialog.open({ title: t('model.types.which'), body, actions: [{ label: t('common.cancel'), value: false }, { label: t('model.types.stale.update'), variant: 'primary', value: true, primary: true, attrs: { 'data-type-library-which-go': '' } }] });
+        return ok === true ? at : null;
       }
       /** A library's label: its name and count, and for a library of the server's, its level. @param {any} x */
       const libLabel = (x) => (x.server ? `${x.name} (${LEVELS.has(x.level) ? t('model.types.server.level.' + x.level) : x.level}${x.count == null ? '' : ', ' + x.count})` : `${x.name} (${x.count})`);
@@ -145,7 +167,7 @@
             h('h5', { text: t('model.types.stale') }),
             ...s.stale.map((x) => h('div', { class: 'dm-row-wrap', 'data-type-library-stale-type': x.guid },
               h('span', { class: 'dm-small', text: t('model.types.stale.item', { name: labelOf(x), library: x.libraryName, was: versionText(x.was), now: versionText(x.now) }) }),
-              basic.button({ label: t('model.types.stale.update'), icon: 'refresh-cw', size: 'sm', title: t('model.types.stale.tip'), 'data-type-library-stale-update': x.guid, onClick: () => { void update(x, x.library); } })))) : null,
+              basic.button({ label: t('model.types.stale.update'), icon: 'refresh-cw', size: 'sm', title: t('model.types.stale.tip'), 'data-type-library-stale-update': x.guid, onClick: async () => { const from = (x.others || []).length ? await fromWhich(x) : x.library; if (from) void update(x, from); } })))) : null,
           up.length ? h('div', { class: 'dm-row-wrap' },
             basic.select(t('model.types.update.type'), up.map((x) => ({ value: x.guid, label: labelOf(x) })), s.update, (v) => { s.update = v; }, { inline: '', 'data-type-library-update-type': '' }),
             basic.button({ label: t('model.types.update'), icon: 'refresh-cw', size: 'sm', title: t('model.types.update.tip'), 'data-type-library-update': '', onClick: () => { void update(up.find((x) => x.guid === s.update), s.lib); } })) : null,
@@ -158,6 +180,9 @@
             basic.button({ label: t('model.types.server'), icon: 'database', size: 'sm', title: t('model.types.server.tip'), loading: s.serverBusy, 'data-type-library-server': '', onClick: () => { void loadServer(); } })) : null,
           s.onServer && options.onShare && s.lib && !typeLibrary.isRemote(s.lib) ? h('div', { class: 'dm-row-wrap' },
             basic.button({ label: t('library.send'), icon: 'upload', size: 'sm', variant: 'ghost', title: t('library.send.tip'), loading: s.sharing, 'data-type-library-share': '', onClick: () => { void share(); } })) : null,
+          options.onFacts && (s.lib && !typeLibrary.isRemote(s.lib) || options.datasetId()) ? h('div', { class: 'dm-row-wrap' },
+            options.onFacts && s.lib && !typeLibrary.isRemote(s.lib) ? basic.button({ label: t('library.facts'), icon: 'info', size: 'sm', variant: 'ghost', title: t('library.facts.tip'), loading: s.noting, 'data-type-library-facts': '', onClick: () => { void note(); } }) : null,
+            options.onFacts && options.datasetId() ? basic.button({ label: t('library.facts.own'), icon: 'file-text', size: 'sm', variant: 'ghost', title: t('library.facts.own.tip'), 'data-type-library-facts-own': '', onClick: () => { void noteOwn(); } }) : null) : null,
           s.shared ? h('p', { class: 'dm-help dm-small', role: 'status', 'data-type-library-shared': '', text: s.shared }) : null,
           h('div', { class: 'dm-row-wrap' },
             basic.button({ label: t('model.types.purge'), icon: 'trash-2', size: 'sm', variant: 'ghost', title: t('model.types.purge.tip'), 'data-type-library-purge': '', onClick: async () => {
