@@ -130,8 +130,8 @@
         if (!model.isDxf(ds)) return { absent: t('commands.check.none.drawing') };
         const names = /** @type {Record<string, string>} */ ({ layer: 'lager', type: 'typ' }); return told(await analysis.drawing(ds.id, [names[a.by] || a.by || 'lager', names[a.then] || a.then || '']), { summary: ds.name });
       },
-      issue_summary: ifc(async (ds, a) => {
-        const list = issues.tablesFor((await datasets.list()).filter((/** @type {any} */ d) => !d.trashed), ds); if (!list.length) return { absent: t('model.issues.none') };
+      issue_summary: ifc(async (ds, a, ctx) => {
+        const list = issues.tablesFor((await datasets.list()).filter((/** @type {any} */ d) => !d.trashed && !(ctx && ctx.closed && ctx.closed(d.id))), ds); if (!list.length) return { absent: t('model.issues.none') };
         const names = /** @type {Record<string, string>} */ ({ status: 'topic_status', type: 'topic_type', element_type: 'element_typ', storey: 'element_vaning' }); const of = (/** @type {string|undefined} */ v) => (v ? names[v] || v : ''); const out = await tables.issuesTable(a.table ? one(list, a.table, ['id', 'name'], 'dataset') : list[0], [of(a.by) || 'topic_status', of(a.then)]);
         return told(out);
       }),

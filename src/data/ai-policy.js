@@ -12,7 +12,8 @@
  *   answer that was kept, the project is asked once more, so that a policy just changed holds at once (P-3071).
  * - `gate` is the one place in the way of the commands (data/commands runNow): before the arguments are looked at and before anybody is
  *   asked it refuses what names such data, and code that could read all of it. `after` looks at the answer: lists are given without what
- *   belongs to the project, and an answer that names or was read out of it is held back.
+ *   belongs to the project, and an answer that names or was read out of it is held back. What the app says in words of its own (a summary,
+ *   a note, a reason) is given with the name taken out.
  * - Whoever asks from outside is told that something is held back and how many entries, never which project or server. What is not there
  *   and what is held back have the same answer, so that a guessed name is not confirmed. The person reads the project, the server and who
  *   can change it in the AI log (`held` on an answer, which is not copied when the answer is sent).
@@ -86,12 +87,19 @@
     // ---------------------------------------------------------------------------- what belongs to such a project
     const low = (/** @type {any} */ s) => String(s).trim().toLocaleLowerCase('sv');
     const wordy = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    /** The words of the app's own texts, in the language it is in. @type {{code: string, words: Set<string>}|null} */ let spoke = null;
+    /** Whether a name is one such word, with or without figures ("Byggnad", "Plan 2"), which says nothing of a dataset. @param {string} name */
+    function everyday(name) {
+      const i18n = D.require('ui/i18n'); const code = i18n.language();
+      if (!spoke || spoke.code !== code) { const words = new Set(); for (const key of i18n.keys(code)) for (const w of low(t(key)).match(/\p{L}+/gu) || []) words.add(w); spoke = { code, words }; }
+      const of = low(name).match(/\p{L}+/gu) || []; return !of.length || (of.length === 1 && spoke.words.has(of[0]));
+    }
     /** The project whose geodata a source of its own serves (api/families/opencde-geo), or null. @param {any} c @returns {any} */
     const serves = (c) => (c && c.cde && c.cde.projectId ? { connectorId: String(c.cde.connectorId || ''), connectorName: '', host: '', projectId: String(c.cde.projectId), projectName: String(c.cde.projectName || '') } : null);
     /**
      * The datasets that no AI outside this computer may read, or null when there are none. The trash is part of it.
      * @returns {Promise<null|View>}
-     * @typedef {{current: (name: any) => boolean, dataset: (id: any) => Said|null, named: (ref: any) => Said|null, titled: (name: string) => Said|null, inText: (text: string) => Said|null, project: (text: string) => Said|null, item: (x: any) => Said|null, exists: (id: any) => boolean, follow: (lists: any[][]) => void, any: Said}} View
+     * @typedef {{current: (name: any) => boolean, dataset: (id: any) => Said|null, named: (ref: any) => Said|null, titled: (name: string) => Said|null, inText: (text: string) => Said|null, worded: (text: string, mask: string) => string, project: (text: string) => Said|null, item: (x: any) => Said|null, exists: (id: any) => boolean, follow: (lists: any[][]) => void, any: Said}} View
      */
     async function view() {
       const all = await datasets.list('all'); const services = new Map((await D.require('api/connectors').list()).filter(serves).map((/** @type {any} */ c) => [c.id, serves(c)]));
@@ -108,7 +116,7 @@
       const titles = new Map(all.filter((d) => closed.has(d.id)).map((d) => [d.name, /** @type {Said} */ (closed.get(d.id))])); /** @type {Map<string, Said>} */ const names = new Map(); /** @type {Map<string, Said>} */ const items = new Map();
       const name = (/** @type {any} */ x, /** @type {Said} */ s) => { for (const n of [x.name, x.shortName]) if (n && low(n)) names.set(low(n), s); };
       for (const d of all) if (closed.has(d.id)) name(d, /** @type {Said} */ (closed.get(d.id)));
-      let words = /** @type {RegExp|null} */ (null);
+      let words = /** @type {RegExp|null} */ (null); let said_ = /** @type {{list: Map<string, boolean>, re: RegExp}|null} */ (null);
       const inText = (/** @type {string} */ text) => {
         for (const id of text.match(/\bds_[a-z0-9]{8,}\b/g) || []) if (closed.has(id)) return /** @type {Said} */ (closed.get(id));
         for (const [id, s] of items) if (text.includes(id)) return s;
@@ -118,11 +126,20 @@
       return {
         any: /** @type {Said} */ (closed.values().next().value), exists: (id) => known.has(id), current: (n) => called.has(n), dataset: (id) => closed.get(String(id)) || null,
         named: (ref) => closed.get(String(ref)) || items.get(String(ref)) || names.get(low(ref)) || null, titled: (n) => titles.get(n) || null, inText,
+        worded(text, mask) {
+          if (!said_) {
+            // A name inside the longer one of a dataset that is open is that one's, and one word that the app uses itself tells nothing.
+            const own = all.filter((d) => !closed.has(d.id)).flatMap((d) => [d.name, d.shortName]).filter((n) => n && inText(n)).map(low);
+            const list = new Map(Array.from(names.keys(), (n) => [n, true])); for (const s of closed.values()) if (s.project.length > 2) list.set(low(s.project), true); for (const n of own) list.set(n, false);
+            said_ = { list, re: new RegExp('(?<![\\p{L}\\p{N}_])(?:' + Array.from(list.keys()).sort((a, b) => b.length - a.length).map(wordy).join('|') + ')(?![\\p{L}\\p{N}_])', 'giu') };
+          }
+          const { list, re } = said_; return text.replace(re, (m) => (list.get(low(m)) === false || everyday(m) ? m : mask));
+        },
         project: (text) => Array.from(closed.values()).find((s) => s.project.length > 2 && low(text).includes(low(s.project))) || null, item: (x) => (x && items.get(x.id)) || null,
         /** What is saved about the datasets, list by list; one may name another. */
         follow(lists) {
           const list = lists.flat().filter((x) => x && x.id);
-          for (let more = true; more;) { more = false; for (const x of list) if (!items.has(x.id)) { const s = inText(JSON.stringify(x).replace(/\\[nrt"\\]/g, ' ')); if (s) { items.set(x.id, s); name(x, s); words = null; more = true; } } }
+          for (let more = true; more;) { more = false; for (const x of list) if (!items.has(x.id)) { const s = inText(JSON.stringify(x).replace(/\\[nrt"\\]/g, ' ')); if (s) { items.set(x.id, s); name(x, s); words = said_ = null; more = true; } } }
         },
       };
     }
@@ -221,13 +238,25 @@
       if (gone.length) { if (name !== 'list_issues' && typeof out.total === 'number') out.total = Math.max(0, out.total - gone.length); out.withheld = t('aipolicy.withheld', { n: gone.length }); tell(out, refusals(gone)); }
       return out;
     }
-    /** Whether an answer names such a dataset, by its id or by its name in a field that names one. @param {View} v @param {any} x @param {string} key @param {number} depth @returns {Said|null} */
-    function spoken(v, x, key, depth) {
-      if (x && typeof x === 'object') { for (const [k, y] of Object.entries(x)) { const s = depth < 40 ? spoken(v, y, Array.isArray(x) ? key : k, depth + 1) : v.any; if (s) return s; } return null; }
+    /** Whether an answer names such a dataset, by its id or by its name in a field that names one. @param {View} v @param {any} x @param {string} key @param {number} depth @param {boolean} [own] the app's own AI, whose tools are about one dataset: a storey called "Plan 1" is not another dataset of that name @returns {Said|null} */
+    function spoken(v, x, key, depth, own) {
+      if (x && typeof x === 'object') { for (const [k, y] of Object.entries(x)) { const s = depth < 40 ? spoken(v, y, Array.isArray(x) ? key : k, depth + 1, own) : v.any; if (s) return s; } return null; }
       if (typeof x !== 'string' || !x) return null;
       for (const id of x.match(/\bds_[a-z0-9]{8,}\b/g) || []) { const s = v.dataset(id); if (s) return s; }
-      return /^(name|dataset|datasets|model|models|plan|source|from|title)$/.test(key) ? v.titled(x) : null;
+      if (own && everyday(x)) return null;
+      return /^(name|dataset|datasets|model|models|plan|source|from|title|drawing|raster|sheet|schedule|library|host|against|with|copy|table|chart|dashboard|flow|missing)$/.test(key) ? v.titled(x) : null;
     }
+    /** Where an answer has the app's own words, not what a dataset holds. */
+    const WORDED = /^(summary|notes|message|why|reasons?|fix|hint|warnings?|next|problems?|errors?|wrong|unread|unreadable|unresolved|uncertain|skipped|left_out|not_read|not_compared|missing|shows)$/;
+    /** An answer with the names of such data taken out of the app's own words; the same object when there is none. @param {View} v @param {any} x @param {string} [key] @param {number} [depth] @returns {any} */
+    function bare(v, x, key = '', depth = 0) {
+      if (typeof x === 'string') return x && WORDED.test(key) ? v.worded(x, t('aipolicy.name')) : x;
+      if (!x || typeof x !== 'object' || depth > 40) return x;
+      let out = x; for (const [k, y] of Object.entries(x)) { const z = bare(v, y, Array.isArray(x) || WORDED.test(key) ? key : k, depth + 1); if (z !== y) { if (out === x) out = Array.isArray(x) ? x.slice() : Object.assign({}, x); out[k] = z; } }
+      return out;
+    }
+    /** Whether an answer says in the app's words that a name is of nothing, where it may as well be held back. @param {string[]} shut @param {any} x @param {string} [key] @param {number} [depth] @returns {boolean} */
+    const vain = (shut, x, key = '', depth = 0) => (typeof x === 'string' ? WORDED.test(key) && nothing(shut, x) : !!x && typeof x === 'object' && depth < 40 && Object.entries(x).some(([k, y]) => vain(shut, y, Array.isArray(x) || WORDED.test(key) ? key : k, depth + 1)));
     /** Whether an error says that a name is of nothing, of the kinds where it may as well be held back. @param {string[]} shut @param {string} error */
     function nothing(shut, error) {
       if (!shut.length) return false; const mark = '\u0001'; const like = (/** @type {string} */ s) => wordy(s).split(mark).join('[^\\n]*');
@@ -247,8 +276,10 @@
       }
       const listed = (/** @type {any} */ result) => { const r = Object.assign({}, out, { result }); return result && result.held ? tell(r, result.held) : r; };
       if (g.tidy) return listed(await g.tidy(out.result));
-      if (!v) return out; if (LISTS.has(cmd.name)) return listed(sieved(v, cmd.name, out.result, own.files));
-      const s = touched || spoken(v, out.result, '', 0); return s ? held(s) : out;
+      if (!v) return out; if (LISTS.has(cmd.name)) { const r = sieved(v, cmd.name, out.result, own.files); return listed(r && r.held ? tell(Object.assign({}, bare(v, r)), r.held) : bare(v, r)); }
+      const s = touched || spoken(v, out.result, '', 0); if (s) return held(s);
+      if (!OPEN.has(cmd.name) && vain(g.shut || [], out.result)) return tell({ ok: false, refused: true, error: t('aipolicy.hidden') }, refusal(v.any));
+      const result = bare(v, out.result); return result === out.result ? out : Object.assign({}, out, { result });
     }
     /**
      * Follows what is read while something runs. A dataset made of such data meanwhile is tied to its project.
@@ -279,7 +310,8 @@
     async function around(v, fn) {
       if (!v) return fn();
       const w = watch(v); let out; try { out = await fn(); } finally { await w.end(); }
-      const s = Array.from(w.read).map((id) => v.dataset(id)).find(Boolean); return s ? tell({ error: t('aipolicy.held') }, refusal(s)) : out;
+      const s = Array.from(w.read).map((id) => v.dataset(id)).find(Boolean); const hit = s || spoken(v, out, '', 0, true); if (hit) return tell({ error: t('aipolicy.held') }, refusal(hit));
+      return bare(v, out);
     }
     /** Whether what is said with a provider stays on this computer: a model here, while there is data that no other may read. @param {any} provider */
     const keepsHere = async (provider) => (await service()).isLocal(provider.baseUrl) && !!(await view());

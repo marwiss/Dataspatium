@@ -28280,6 +28280,7 @@
     'aipolicy.unread': 'Appen kan inte läsa vilken AI som projektet {project} på {server} tillåter. Då gäller att bara en AI på din egen dator får läsa. Logga in på servern under Inhämta och försök igen.',
     'aipolicy.who': 'Den som förvaltar projektet på {server} kan ändra det.',
     'ailog.held': 'Hölls inne',
+    'aipolicy.name': '(namn som inte lämnas ut)',
     'aipolicy.hidden': 'Det som efterfrågas finns inte, eller lämnas inte ut till en AI utanför datorn. Personen vid appen ser i AI-loggen vad det gäller.',
     'aipolicy.whole': 'Det här gäller alla datamängder i appen, och minst en lämnas inte ut till en AI utanför datorn. Ange en datamängd i stället. Personen vid appen ser i AI-loggen vilket projekt det gäller.',
     'aipolicy.code': 'Kod kan läsa alla datamängder i appen, och minst en lämnas inte ut till en AI utanför datorn. Personen vid appen ser i AI-loggen vilket projekt det gäller.',

@@ -111,7 +111,7 @@
     /** What a page's or a picture's lines say of its scale (data/drawing-scale), kept for the last few. @type {Map<string, Promise<any>>} */ const known = new Map();
     /** @param {any} item @param {any} [source] its lines, when they are read already @param {AbortSignal} [signal] @returns {Promise<any|null>} null for a DXF, which has its units */
     function factsFor(item, source, signal) {
-      if (item.kind === 'dxf') return Promise.resolve(null); const key = underlays.keyOf(item);
+      if (item.kind === 'dxf') return Promise.resolve(null); D.require('data/datasets').took(item.dataset); const key = underlays.keyOf(item);
       if (!known.has(key)) { const got = (async () => drawingScale.factsOf(source || (await read(item, { signal })).source))(); got.catch(() => { known.delete(key); }); known.set(key, got); while (known.size > 12) known.delete(/** @type {string} */ (known.keys().next().value)); }
       return /** @type {Promise<any>} */ (known.get(key));
     }

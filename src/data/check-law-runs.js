@@ -39,7 +39,7 @@
     }
     /** What the site's layers say, as notes. @param {any[]} conditions */
     const conditionsOf = (conditions) => (conditions || []).filter((c) => c.inside || c.hole || c.distance !== null).map((c) => `${t('plancheck.cond.theme.' + c.theme)}: ` + (c.inside ? (c.labels.length ? t('plancheck.cond.inside.labels', { labels: c.labels.join(', ') }) : t('plancheck.cond.inside')) : c.hole ? t('plancheck.cond.hole') : t('plancheck.cond.near', { distance: fmt(c.distance) })) + ' ' + c.layer);
-    const listOf = async () => (await datasets.list()).filter((/** @type {any} */ d) => !d.trashed);
+    const listOf = async (/** @type {any} */ ctx) => (await datasets.list()).filter((/** @type {any} */ d) => !d.trashed && !(ctx && ctx.closed && ctx.closed(d.id)));
     /** Findings of a country's card, each with lines that have a status of their own. @param {any[]} findings @param {{titleOf: (f: any) => string, linesOf: (f: any) => any[], asked: (f: any) => boolean, whyOf: (f: any) => string}} o asked: a requirement, not only a freedom from the permit */
     const national = (findings, o) => numbered(findings.map((f) => {
       const lines = o.linesOf(f); const bad = lines.filter((l) => l.status === 'fail'); const status = f.status !== 'fail' ? TRIED[f.status] || 'unread' : o.asked(f) ? 'fail' : 'info'; const count = status === 'fail' || status === 'info' ? Math.max(1, bad.length) : 0; const title = o.titleOf(f);
@@ -95,8 +95,8 @@
         const checks = [{ id: 'control', title: t('ovk.title'), severity: 'major', status: r.overdue ? 'fail' : r.needed === 'no' || r.next ? 'pass' : 'unread', count: r.overdue ? 1 : 0, why: next || t('ovk.why.' + r.why), rows: r.overdue ? [['IfcBuilding', null, null, null, next]] : [] }];
         return plainly(checks, { summary: badge, untried: unreadOf(checks), notes: notes.concat([t('ovk.why.' + r.why), next, r.certificate ? t('ovk.certificate.' + r.certificate) : '', r.needed === 'no' ? '' : t('ovk.duties')]) });
       },
-      async plan_fit(ds, args) {
-        const m = need('ui/kinds/plan-check-card'); const list = await listOf(); let plan = args.plan ? await other(args.plan, (d) => m.plansIn([d]).length > 0) : null;
+      async plan_fit(ds, args, ctx) {
+        const m = need('ui/kinds/plan-check-card'); const list = await listOf(ctx); let plan = args.plan ? await other(args.plan, (d) => m.plansIn([d]).length > 0) : null;
         return measured(async () => {
           if (!plan) { const at = await m.originOf(ds.id); if (at) plan = (await need('data/plan-basis').basisOf(ds.id, at, list)).plans[0] || null; }
           const r = await m.run(ds.id, plan ? plan.id : '', list, { complement: args.complement === true }); const checks = numbered(r.findings.map(planned)); const untried = unreadOf(checks);
@@ -104,9 +104,9 @@
           const near = r.neighbours; return plainly(checks, { summary: [ds.name, plan ? plan.name || plan.namn : ''].filter(Boolean).join(': '), untried, notes: conditionsOf(r.conditions).concat([near ? t('plancheck.neighbours.count', { near: near.near, around: near.around, nearDist: need('data/site-facts').NEIGHBOURS.near, aroundDist: need('data/site-facts').NEIGHBOURS.around }) : '', t('commands.check.board')]) });
         });
       },
-      async site_trial(ds, args) {
+      async site_trial(ds, args, ctx) {
         const { CANNOT } = need('ui/kinds/site-trial-card'); return measured(async () => {
-          const r = await need('data/site-trial').run(ds.id, { e: args.east, n: args.north, turn: args.turn || 0 }, await listOf()); const v = r.verdict; const checks = numbered(r.findings.map(planned));
+          const r = await need('data/site-trial').run(ds.id, { e: args.east, n: args.north, turn: args.turn || 0 }, await listOf(ctx)); const v = r.verdict; const checks = numbered(r.findings.map(planned));
           const inside = v.conditions.map((/** @type {string} */ k) => t('plancheck.cond.theme.' + k)); if (inside.length) checks.push({ id: 'conditions', title: t('plancheck.conditions'), severity: 'major', status: 'warn', count: inside.length, rows: inside.map((/** @type {string} */ x) => ['IfcBuilding', null, null, null, x]) });
           if (r.neighbours && r.neighbours.overlapping) checks.push({ id: 'overlapping', title: t('plancheck.neighbours'), severity: 'major', status: 'warn', count: r.neighbours.overlapping, rows: [['IfcBuilding', null, null, null, t('plancheck.neighbours.overlapping', { n: r.neighbours.overlapping })]] });
           const silent = r.conditions.filter((/** @type {any} */ c) => !c.inside && !c.hole && c.distance === null); const untried = unreadOf(checks); if (!r.plan) untried.unshift(left('plan', t(`sitetrial.verdict.${v.key}.help`))); else if (v.key === 'proposal') untried.unshift(left('proposal', t('sitetrial.verdict.proposal.help')));
@@ -155,14 +155,14 @@
         });
         return plainly(checks, { summary: `${ds.name}: ${granted.name}`, untried: unreadOf(checks), notes: notes.concat([t('asbuilt.support')]) });
       },
-      norway: (ds, args) => measured(async () => {
-        const m = need('ui/kinds/norway-check-card'); const r = await m.run(ds.id, { fetch: args.fetch === true, list: await listOf() }); const whyOf = (/** @type {any} */ f) => f.assume.filter((/** @type {string} */ a) => a !== 'sunk').map((/** @type {string} */ a) => t('norway.assume.' + a)).join(' ');
+      norway: (ds, args, ctx) => measured(async () => {
+        const m = need('ui/kinds/norway-check-card'); const r = await m.run(ds.id, { fetch: args.fetch === true, list: await listOf(ctx) }); const whyOf = (/** @type {any} */ f) => f.assume.filter((/** @type {string} */ a) => a !== 'sunk').map((/** @type {string} */ a) => t('norway.assume.' + a)).join(' ');
         // What a building may be without an application is a freedom: one that is larger needs an application, and is no fault.
         const checks = national(r.findings, { titleOf: m.titleOf, linesOf: m.linesOf, whyOf, asked: (f) => ['height', 'plan', 'distance'].includes(f.check) });
         return plainly(checks, { summary: `${t('norway.title')}: ${ds.name}`, untried: unreadOf(checks).concat((r.plansHere || []).length ? [] : [left('plan', t('norway.noplan'))]), notes: [r.measures.sunk ? t('norway.assume.sunk') : '', r.terrain ? `${t('norway.terrain')}: ${r.terrain}` : '', t('norway.support')] });
       }),
-      germany: (ds, args) => measured(async () => {
-        const m = need('ui/kinds/germany-check-card'); const kept = (await m.factsOf(ds.id)) || {}; const facts = Object.assign({ plot: kept.plot || null, side: kept.side ?? null, zone: kept.zone || '', law: kept.law || '' }, given(args, { plot: 'plot', side: 'side', zone: 'zone', law: 'law', day: 'day' })); const r = await m.run(ds.id, Object.assign({ fetch: args.fetch === true, list: await listOf() }, facts));
+      germany: (ds, args, ctx) => measured(async () => {
+        const m = need('ui/kinds/germany-check-card'); const kept = (await m.factsOf(ds.id)) || {}; const facts = Object.assign({ plot: kept.plot || null, side: kept.side ?? null, zone: kept.zone || '', law: kept.law || '' }, given(args, { plot: 'plot', side: 'side', zone: 'zone', law: 'law', day: 'day' })); const r = await m.run(ds.id, Object.assign({ fetch: args.fetch === true, list: await listOf(ctx) }, facts));
         const checks = national(r.findings, { titleOf: m.titleOf, linesOf: (f) => f.lines.map((/** @type {any} */ x) => ({ status: x.status, said: m.saidOf(x) + (x.text ? ` "${x.text}"` : '') })), whyOf: m.assumedOf, asked: () => true });
         return plainly(checks, { summary: `${t('germany.name')}: ${ds.name}`, untried: unreadOf(checks).concat(r.plans.length ? [] : [left('plan', t(r.placed ? 'germany.noplan' : 'germany.noplace'))], r.othersLeft ? [left('others', t('germany.others.left', { n: r.othersLeft }))] : []).concat(r.housesLeft ? [left('others', r.housesLeft > 0 ? t('germany.houses.left', { n: r.housesLeft }) : t('germany.houses.wide'))] : []), notes: (r.credit ? [r.credit] : []).concat((r.housesMay || []).map((/** @type {string} */ x) => t('germany.houses.may.' + x, { distance: fmt(r.housesApart, 1) + '\u00a0m' })), [r.terrain ? `${t('germany.m.terrain')}: ${r.terrain}` : '', t('germany.support')]) });
       }),

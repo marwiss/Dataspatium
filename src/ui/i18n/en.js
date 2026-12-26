@@ -28258,6 +28258,7 @@
     'aipolicy.unread': 'The app cannot read which AI the project {project} on {server} allows. Until it can, only an AI on your own computer may read. Sign in to the server under Import and try again.',
     'aipolicy.who': 'Whoever manages the project on {server} can change that.',
     'ailog.held': 'Held back',
+    'aipolicy.name': '(a name that is not handed out)',
     'aipolicy.hidden': 'What is asked for does not exist, or is not handed out to an AI outside the computer. The person at the app sees in the AI log what it is about.',
     'aipolicy.whole': 'This is about every dataset in the app, and at least one is not handed out to an AI outside the computer. Name a dataset instead. The person at the app sees in the AI log which project it is about.',
     'aipolicy.code': 'Code can read every dataset in the app, and at least one is not handed out to an AI outside the computer. The person at the app sees in the AI log which project it is about.',

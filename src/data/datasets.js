@@ -834,6 +834,8 @@
     const ONE_MESSAGE = 20000;
     /** A marker that changes whenever a dataset's content may have changed (saves and unsaved edits alike). */
     async function version(id) {
+      // What was read before is kept with the version (data/plan-basis, data/model-links …): whoever asks for it is about to use the content.
+      seen(id);
       const open = openHandles.get(id);
       if (open) return `${open.meta.updatedAt || ''}#${open.revision || 0}`;
       const record = await idb.getDataset(id);
@@ -1715,7 +1717,7 @@
       openMeta: (id) => (openHandles.get(id) || {}).meta || null, replaceBytes, rebuild, snapshot, listVersions, lookVersions, versionBytes, restoreVersion, aside, deleteVersion, compareVersion, createFromQuery, copyInto, appendRows,
       createEmpty, setZones, appendImportRows, finishImport, abortImport,
       shortNameFrom, uniqueShortName, validateShortName, ensureShortNames, bytesOf, version, whole, normalizeFolder, normalizeTags, folderPaths, KINDS, SENSITIVITIES,
-      widen, widenToText, updateMeta, remove, trash, restore, moveToPlace, copyToPlace, adoptPlace, forgetPlace, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, fewOpen, close, borrow, isOpen, subscribe, onRead, tieHandle, tieTo, lookAgain, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
+      widen, widenToText, updateMeta, remove, trash, restore, moveToPlace, copyToPlace, adoptPlace, forgetPlace, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, fewOpen, close, borrow, isOpen, subscribe, onRead, took: seen, tieHandle, tieTo, lookAgain, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
     };
   });
 })();

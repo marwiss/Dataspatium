@@ -42262,6 +42262,7 @@
     'aipolicy.unread': 'Die App kann nicht lesen, welche KI das Projekt {project} auf {server} erlaubt. Bis dahin darf nur eine KI auf dem eigenen Computer lesen. Unter „Importieren“ beim Server anmelden und erneut versuchen.',
     'aipolicy.who': 'Wer das Projekt auf {server} verwaltet, kann das ändern.',
     'ailog.held': 'Zurückgehalten',
+    'aipolicy.name': '(ein Name, der nicht herausgegeben wird)',
     'aipolicy.hidden': 'Das Gefragte gibt es nicht, oder es wird nicht an eine KI außerhalb des Computers gegeben. Die Person an der App sieht im KI-Protokoll, worum es geht.',
     'aipolicy.whole': 'Das betrifft alle Datensätze der App, und mindestens einer wird nicht an eine KI außerhalb des Computers gegeben. Stattdessen einen Datensatz nennen. Die Person an der App sieht im KI-Protokoll, um welches Projekt es geht.',
     'aipolicy.code': 'Code kann alle Datensätze der App lesen, und mindestens einer wird nicht an eine KI außerhalb des Computers gegeben. Die Person an der App sieht im KI-Protokoll, um welches Projekt es geht.',
