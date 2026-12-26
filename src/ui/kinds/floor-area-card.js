@@ -103,7 +103,7 @@
       floorArea.read(ds.id, code).then(async (kept) => { if (!kept.plot && fields.plot) kept.plot = await plotOf(ds.id); if (!touched) { Object.assign(facts, kept); show(); } }).catch(fail);
       return h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'floor-area', 'data-floor-code': code },
         h('h3', { text: t('floorarea.title.' + key) }), h('p', { class: 'dm-help', text: t('floorarea.help.' + key) }),
-        h('div', { class: 'dm-row-wrap' }, Object.values(fields)), answer);
+        h('div', { class: 'dm-stack-sm' }, Object.values(fields)), answer);
     }
     return { card, run, plotOf };
   });

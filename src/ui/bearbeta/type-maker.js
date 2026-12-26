@@ -379,7 +379,7 @@
       /** Redigera typ: the type, then its name, PredefinedType and layers, and Spara. */
       function renderEdit() {
         const x = s.was;
-        const kindLabel = (y) => t('ai.change.type.' + y.kind);
+        const classLabel = (y) => t('ai.change.type.' + y.kind);
         const list = s.types;
         // The type's PredefinedType is offered even when it is not of the list (NOTDEFINED, a program's own), so that the form shows it.
         const offers = x ? offered(x.kind) : []; const values = offers.concat(offers.length && x.predefined && !offers.includes(x.predefined) ? [x.predefined] : []);
@@ -388,7 +388,7 @@
           list === null ? h('p', { class: 'dm-help dm-small', 'data-type-maker-loading': '', text: t('model.typemaker.edit.loading') })
             : !list.length ? h('p', { class: 'dm-help dm-small', 'data-type-maker-none': '', text: t('model.typemaker.edit.none') })
               : h('div', { class: 'dm-model-tool-fields' },
-                basic.select(t('model.typemaker.edit.type'), [{ value: '', label: t('model.typemaker.edit.choose.none') }].concat(list.map((y) => ({ value: y.id, label: `${y.name || y.id} (${kindLabel(y)})` }))), s.chosen, (v) => choose(v), { inline: '', title: t('model.typemaker.edit.type.tip'), 'data-type-maker-type': '' })),
+                basic.select(t('model.typemaker.edit.type'), [{ value: '', label: t('model.typemaker.edit.choose.none') }].concat(list.map((y) => ({ value: y.id, label: `${y.name || y.id} (${classLabel(y)})` }))), s.chosen, (v) => choose(v), { inline: '', title: t('model.typemaker.edit.type.tip'), 'data-type-maker-type': '' })),
           x ? h('div', { class: 'dm-model-tool-fields' },
             nameField(s.edit.name, (v) => { s.edit.name = v; }),
             values.length ? basic.select(t('model.typemaker.predefined'), [{ value: '', label: t('model.typemaker.predefined.none') }].concat(values.map((v) => ({ value: v, label: kindLabel(v) }))), s.edit.predefined, (v) => { s.edit.predefined = v; }, { inline: '', title: t('model.typemaker.predefined.tip'), 'data-type-maker-predefined': '' }) : null) : null,

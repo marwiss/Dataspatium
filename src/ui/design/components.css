@@ -250,7 +250,7 @@ dm-dropzone dm-icon { color: var(--dm-accent); }
 dm-dropzone input[type="file"] { display: none; }
 
 /* Key-value list */
-dm-kv { display: grid; grid-template-columns: minmax(min(calc(var(--dm-tool-label-w) * 1.15), 45%), 40%) minmax(0, 1fr); gap: var(--dm-s-1) var(--dm-s-3); font-size: var(--dm-text-sm); }
+dm-kv { display: grid; grid-template-columns: minmax(min(calc(var(--dm-tool-label-w) * 1.15), 45%), 44%) minmax(0, 1fr); gap: var(--dm-s-1) var(--dm-s-3); font-size: var(--dm-text-sm); }
 /* The largest text (F692 a) lets the names take the width they need, up to a little more than half, so that a long word is not broken. */
 :root[data-text="largest"] dm-kv { grid-template-columns: fit-content(56%) minmax(0, 1fr); }
 dm-kv dt { color: var(--dm-text-muted); min-width: 0; overflow-wrap: anywhere; }
