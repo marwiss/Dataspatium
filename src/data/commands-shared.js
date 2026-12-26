@@ -40,8 +40,8 @@
       return { title: ids.title || null, status: count('fail') ? 'fail' : count('pass') ? 'pass' : 'not_applicable', specifications: told.length, failed: count('fail'), not_applicable: count('not_applicable'), results: all.slice(0, limit), truncated: all.length > limit };
     }
 
-    /** The groups given when nothing is said, and the most names an error lists. */
-    const GROUPS = 200; const NAMES = 10;
+    /** The groups given when nothing is said, and the most names and characters an error about a name has. */
+    const GROUPS = 200; const NAMES = 10; const MOST = 300;
     const orderOf = (x, y) => (x === y ? 0 : x === null ? 1 : y === null ? -1 : x < y ? -1 : 1);
     /**
      * The clash check's result as the answer of find_clashes, with groups when they are asked for. Pure; the server gives the same (presets/shared-clash-cases.json).
@@ -61,6 +61,15 @@
       const most = a.group_limit || GROUPS; const place = new Map(groups.map((g, i) => [g, i < most ? i : null]));
       answer.clashes.forEach((c, i) => { c.group = place.get(found.get(sorted[i].group)); });
       return Object.assign(answer, { groups: groups.slice(0, most).map((g) => ({ element: of(g.element), side: g.b > g.a ? 'b' : 'a', count: g.a + g.b, severity: g.severity })), group_count: groups.length, groups_truncated: groups.length > most });
+    }
+    /** The error for a name a model does not have: some that it has, and how many more, within MOST characters. @param {string} what @param {string} name the model's @param {string[]} have */
+    function unknownName(what, name, have) {
+      for (let n = Math.min(NAMES, have.length); ; n--) {
+        const list = have.slice(0, n).join(', ') || '–'; const more = have.length - n;
+        const said = t('commands.err.among', { what, name, list: more ? t('commands.err.among.more', { list, n: more }) : list });
+        if (said.length <= MOST) return said;
+        if (!n) return said.slice(0, MOST - 1) + '…';
+      }
     }
     /** A side's `where` as analysis/clash-sides has conditions, or null. @param {any} where @param {string} at @param {any} sides */
     function conditionsOf(where, at, sides) {
@@ -109,7 +118,7 @@
           const side = async (k) => {
             const s = a[k]; const d = await modelDataset(s.dataset); names[d.id] = d.name; only[k] = conditionsOf(s.where, `${k}.where`, sides);
             const no = only[k] ? await sides.unknown(d.id, only[k]) : null;
-            if (no) throw new Error(t('commands.err.among', { what: `${k}.where.${no.part === 'set' ? 'property.set' : no.part === 'property' ? 'property.name' : no.part} "${no.name}"`, name: d.name, list: no.have.slice(0, NAMES).join(', ') + (no.have.length > NAMES ? ` … (${no.have.length})` : '') || '–' }));
+            if (no) throw new Error(unknownName(`${k}.where.${no.part === 'set' ? 'property.set' : no.part === 'property' ? 'property.name' : no.part} "${no.name}"`, d.name, no.have));
             return { datasetId: d.id, types: s.types && s.types.length ? s.types : null };
           };
           const spec = { a: await side('a'), b: await side('b'), only, mode: a.mode, tolerance: a.tolerance ?? undefined, clearance: a.clearance ?? undefined };
@@ -117,6 +126,6 @@
         },
       });
     }
-    return { add, idsAnswer, clashAnswer, conditionsOf };
+    return { add, idsAnswer, clashAnswer, conditionsOf, unknownName };
   });
 })();

@@ -12971,6 +12971,7 @@
     'commands.do.find_similar_values': 'Verschiedene Schreibweisen in der Spalte {name} finden',
     'commands.do.create_layer_from_drawing': 'Die Zeichnung {name} zu einer Kartenebene machen',
     'commands.err.among': '{what} gibt es in {name} nicht. Vorhanden sind: {list}.',
+    'commands.err.among.more': '{list} und {n} weitere',
     'commands.err.clash.missing': '{at}.property: missing true findet, was das Merkmal nicht hat, also muss value null sein.',
     'commands.err.clash.empty': '{at}.property: value ist leer. Geben Sie einen Wert an, null für jeden, oder missing true für das, was das Merkmal nicht hat.',
     'commands.do.compute_earthworks': 'Aushub und Auffüllung für {name} berechnen',

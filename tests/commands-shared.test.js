@@ -103,6 +103,10 @@
         assert.deepEqual(guids, w.guids.slice().sort(), w.name);
       }
     } finally { clash.run = kept; }
+    const none = await commands.run('find_clashes', { a: { dataset: m.id, types: ['IfcDoor'], where: { property: { set: 'Pset_DoorCommon', name: 'FireRating', value: 'EI60' } } }, b: { dataset: m.id, types: ['IfcDuctSegment'] }, mode: 'intersection', group_by: 'element' });
+    assert.ok(none.ok, none.error); assert.deepEqual([none.result.count, none.result.set_a, none.result.clashes, none.result.groups], [0, 0, [], []], 'a side where nothing is left is no error');
+    const many = Array.from({ length: 25 }, (_x, i) => `System ${i} ` + 'x'.repeat(i < 10 ? 20 : 0)); const said = own.unknownName('a.where.system "T"', 'Huset', many);
+    assert.ok(said.length <= 300 && said.includes('System 0 ') && /25|1[5-9]|2\d/.test(said), said); assert.ok(own.unknownName('a.where.system "' + 'y'.repeat(400) + '"', 'Huset', many).length <= 300);
     const real = await commands.run('find_clashes', { a: { dataset: m.id, types: ['IfcDuctSegment'], where: { storey: 'Plan 2' } }, b: { dataset: m.id, types: ['IfcDoor'], where: { property: { set: 'Pset_DoorCommon', name: 'FireRating', missing: true } } }, mode: 'clearance', group_by: 'element' });
     assert.ok(real.ok, real.error); assert.deepEqual([real.result.untried, real.result.groups, real.result.group_count, real.result.groups_truncated], [3, [], 0, false], 'two ducts and a door are asked for, and none is drawn');
     return `${shared.cases.length} cases, ${shared.where.length} conditions`;
