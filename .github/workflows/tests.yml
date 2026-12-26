@@ -443,7 +443,7 @@ jobs:
       - name: Run
         run: |
           code=0
-          python -X utf8 tools/check_five_clients.py --out "$RUNNER_TEMP/out" > >(tee "$RUNNER_TEMP/result.txt") || code=$?
+          python -X utf8 tools/measure_python.py --out "$RUNNER_TEMP/out" > >(tee "$RUNNER_TEMP/result.txt") || code=$?
           sleep 1
           { echo '```'; cut -c1-900 "$RUNNER_TEMP/result.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $code
