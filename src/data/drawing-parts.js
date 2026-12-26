@@ -1219,9 +1219,11 @@
         const width = to5(x.width);
         const typed = type === 'new' ? made.get(key) : type || null;
         // A type's own width, and the new type's of whole centimetres, is centred where the drawing has the opening.
-        const own = typed ? (type === 'new' ? width : Number(((o.newTypes || []).find((y) => y.ref === type) || {}).width) || x.width) : x.width;
+        const known = typed && type !== 'new' ? (o.newTypes || []).find((y) => y.ref === type) : null; const own = typed ? (type === 'new' ? width : Number((known || {}).width) || x.width) : x.width;
+        // A type in the file that nothing is of yet says no size of its own: the step gives it.
+        const unsized = !!known && !(Number(known.width) > 0);
         step('create_opening', Object.assign({ wall_id: ref, offset: mm(Math.max(0, offset + (x.width - own) / 2)), sill, fill, name: null, type: typed, side: typed ? x.side : null },
-          typed ? { width: null, height: null } : { width: x.width, height }));
+          typed ? (unsized ? { width, height } : { width: null, height: null }) : { width: x.width, height }));
         part(); taken.add(x.id);
       };
       /** The openings of a list, with the types they are the first to need. */
