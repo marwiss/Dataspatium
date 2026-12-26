@@ -1176,7 +1176,7 @@
         const values = f.kind === 'door' ? writeTools.DOOR_OPERATIONS : writeTools.WINDOW_PARTITIONS;
         const now = f[key] && values.includes(f[key]) ? [] : [{ value: '', label: f[key] ? t('element.edit.type.keep', { name: f[key] }) : t('element.edit.unchanged') }];
         const choice = basic.select(t('element.edit.fill.' + key), now.concat(values.map((v) => ({ value: v, label: v }))), s.fillValues[key] || f[key] || '', (v) => { s.fillValues[key] = v; }, { inline: '', title: t('element.edit.fill.' + key + '.tip'), 'data-element-edit-fill': key });
-        // A door's light above, threshold and casings on a row of their own.
+        // A door's light above, threshold, gap under the leaf and casings on a row of their own; the gap is read from the form, which may not say it.
         const extras = f.kind !== 'door' ? [] : typeFills.EXTRAS.flat();
         const field = (/** @type {string} */ m) => {
           const input = /** @type {any} */ (h('dm-input', { label: t('element.edit.fill.' + m), value: measureShown(s.fillValues[m]), inline: '', inputmode: 'decimal', title: t('element.edit.fill.' + m + '.tip'), 'data-element-edit-fill': m }));
@@ -1184,7 +1184,8 @@
           return input;
         };
         const line = h('p', { class: 'dm-help dm-xs', 'data-element-edit-fill-type': String(s.typed.id), text: t(f.kind === 'door' ? 'element.edit.fill.doors' : 'element.edit.fill.windows', { name: s.typed.name || s.typed.ifc_class, n: Number(f.occurrences) || 0 }) });
-        return [h('strong', { class: 'dm-xs', text: t('element.edit.fill') }), line, h('div', { class: 'dm-row-wrap' }, choice, ...FILL_MEASURES.map(field)), extras.length ? h('div', { class: 'dm-row-wrap' }, ...extras.map(field)) : null].filter(Boolean);
+        return [h('strong', { class: 'dm-xs', text: t('element.edit.fill') }), line, h('div', { class: 'dm-row-wrap' }, choice, ...FILL_MEASURES.map(field)), extras.length ? h('div', { class: 'dm-row-wrap' }, ...extras.map(field)) : null,
+          extras.length && f.leaf_gap === null ? h('p', { class: 'dm-help dm-xs', 'data-element-edit-fill-gap': '', text: t('element.edit.fill.leaf_gap.unread') }) : null].filter(Boolean);
       }
       /** Farligt ämne: the substance, what it is and where, and the element or its type; only where the templates offer Pset_Risk. */
       function hazardRow() {

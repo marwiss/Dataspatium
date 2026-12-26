@@ -17,10 +17,10 @@
     const { t, i18n } = base;
     const KINDS = ['door', 'window', 'curtain_wall'];
     const ENUMS = modelOps.ENUMS || {};
-    /** A door type's light above, threshold and casings: the measure that says it is there, and the one that may be left to the core. */
-    const EXTRAS = [['transom_offset', 'transom_thickness'], ['threshold_thickness', 'threshold_depth'], ['casing_thickness', 'casing_depth']];
+    /** A door type's light above, threshold, gap under the leaf and casings: the measure that says it is there, and the one that may be left to the core. */
+    const EXTRAS = [['transom_offset', 'transom_thickness'], ['threshold_thickness', 'threshold_depth'], ['leaf_gap'], ['casing_thickness', 'casing_depth']];
     /**
-     * What edit_fill_type gets for the light, the threshold and the casings: only what differs from the type; one emptied is taken away.
+     * What edit_fill_type gets for the light, the threshold, the gap and the casings: only what differs from the type; one emptied is taken away.
      * @param {any} values the texts by key @param {any} now the type's, null for what it lacks @param {(raw: string) => number} read
      * @returns {{args: any, bad: string}} bad: the key whose text is no measure
      */
@@ -30,8 +30,9 @@
       for (const [main, more] of EXTRAS) {
         const v = raw(main) ? read(raw(main)) : 0;
         if (!Number.isFinite(v) || v < 0) return { args, bad: main };
-        if (!v) { if (had(main) ? now[main] > 0 : main === 'threshold_thickness' && raw(main)) args[main === 'transom_offset' ? more : main] = 0; continue; }
+        if (!v) { if (had(main) ? now[main] > 0 : (main === 'threshold_thickness' || main === 'leaf_gap') && raw(main)) args[main === 'transom_offset' ? more : main] = 0; continue; }
         if (differs(main, v)) args[main] = v;
+        if (!more) continue;
         const w = raw(more) ? read(raw(more)) : null;
         if (w !== null && !(w > 0)) return { args, bad: more };
         if (w !== null && differs(more, w)) args[more] = w;
@@ -44,7 +45,7 @@
     const PREDEFINED = { door: ['DOOR', 'GATE', 'TRAPDOOR'], window: ['WINDOW', 'SKYLIGHT', 'LIGHTDOME'] };
     /** The sizes in metres each kind starts from: the core's own. */
     const SIZES = {
-      door: { width: 0.9, height: 2.1, lining_depth: 0.05, transom_offset: '', transom_thickness: '', threshold_thickness: '', threshold_depth: '', casing_thickness: '', casing_depth: '' }, window: { width: 1.2, height: 1.2, lining_depth: 0.05 },
+      door: { width: 0.9, height: 2.1, lining_depth: 0.05, transom_offset: '', transom_thickness: '', threshold_thickness: '', threshold_depth: '', leaf_gap: '', casing_thickness: '', casing_depth: '' }, window: { width: 1.2, height: 1.2, lining_depth: 0.05 },
       curtain_wall: { member_width: 0.05, member_depth: 0.15, transom_width: '', transom_depth: '', panel_thickness: 0.03 },
     };
     const start = () => ({ door: Object.assign({ operation: 'SINGLE_SWING_LEFT' }, SIZES.door), window: Object.assign({ partitioning: 'SINGLE_PANEL' }, SIZES.window), curtain_wall: Object.assign({ panel_material: '' }, SIZES.curtain_wall) });
@@ -62,7 +63,7 @@
         const [key, values] = own;
         return [basic.select(t('element.edit.fill.' + key), values.map((v) => ({ value: v, label: label(`model.typemaker.${key}.${v}`) })), o[key], (v) => { o[key] = v; }, { inline: '', title: t('element.edit.fill.' + key + '.tip'), 'data-type-maker-fill': key }),
           size('width'), size('height'), size('lining_depth'),
-          ...(kind === 'door' ? EXTRAS.flat().map((k) => kit.optional(t('element.edit.fill.' + k), o[k], { title: t(`element.edit.fill.${k}.tip`), 'data-type-maker-fill': k }, (/** @type {any} */ v) => { o[k] = v; }, k === 'threshold_thickness')) : [])];
+          ...(kind === 'door' ? EXTRAS.flat().map((k) => kit.optional(t('element.edit.fill.' + k), o[k], { title: t(`element.edit.fill.${k}.tip`), 'data-type-maker-fill': k }, (/** @type {any} */ v) => { o[k] = v; }, k === 'threshold_thickness' || k === 'leaf_gap')) : [])];
       }
       return [kit.text(t('model.typemaker.fill.panel_material'), o.panel_material, attr('panel_material'), (v) => { o.panel_material = v; }), size('member_width'), size('member_depth'),
         ...['transom_width', 'transom_depth'].map((key) => kit.optional(t('model.typemaker.fill.' + key), o[key], attr(key), (v) => { o[key] = v; })), size('panel_thickness')];

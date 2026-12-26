@@ -61,10 +61,11 @@
     assert.deepEqual([op.transom_offset, op.threshold_thickness, op.casing_thickness, 'transom_thickness' in op, 'casing_depth' in op], [2.05, 0, 0.07, false, false], 'only what is given: ' + JSON.stringify(done));
     for (const words of [t('ai.change.edit_fill_type.transom_offset', { value: said('2.05') }), t('ai.change.edit_fill_type.threshold_thickness.none'), t('ai.change.edit_fill_type.casing_thickness', { value: said('0.07') })]) assert.ok(done.description.includes(words), done.description);
     assert.ok(call('define_type', Object.assign({}, DOOR, { name: 'D2' })).ok); assert.ok(!Object.keys(cs.ops[1]).some((k) => /transom|threshold|casing/.test(k)), 'an older change set keeps its form');
-    const no = /** @type {Array<[any, RegExp]>} */ ([[{ transom_thickness: 0.05 }, /needs transom_offset/], [{ casing_depth: 0.02 }, /need casing_thickness/], [{ transom_offset: 0.9 }, /transom_offset must be/], [{ kind: 'window', operation: null, partitioning: 'SINGLE_PANEL', threshold_thickness: 0.02 }, /a door type's/]]);
+    const no = /** @type {Array<[any, RegExp]>} */ ([[{ transom_thickness: 0.05 }, /needs transom_offset/], [{ casing_depth: 0.02 }, /need casing_thickness/], [{ transom_offset: 0.9 }, /transom_offset must be/], [{ kind: 'window', operation: null, partitioning: 'SINGLE_PANEL', threshold_thickness: 0.02 }, /a door type's/], [{ leaf_gap: 0.2 }, /leaf_gap must be/]]);
     for (const [more, why] of no) { const out = call('define_type', Object.assign({}, DOOR, { name: 'D3' }, more)); assert.ok(why.test(out.error || ''), JSON.stringify(more) + ' ' + out.error); }
     const slides = call('define_type', Object.assign({}, DOOR, { name: 'D4', operation: 'SLIDING_TO_LEFT', transom_offset: 2, casing_thickness: 0.07 })); assert.ok(slides.ok, JSON.stringify(slides));
     assert.ok(/a door type's/.test(call('edit_fill_type', { type: 9, partitioning: 'SINGLE_PANEL', transom_offset: 2 }).error)); assert.ok(call('edit_fill_type', { type: 9, transom_thickness: 0, casing_thickness: 0 }).ok);
+    const gap = call('edit_fill_type', { type: 9, leaf_gap: 0.02 }); assert.ok(gap.ok && cs.ops[cs.ops.length - 1].leaf_gap === 0.02 && gap.description.includes(t('ai.change.edit_fill_type.leaf_gap', { value: said('0.02') })), JSON.stringify(gap));
   });
 
   test('slab split: Karm och bågar sends of a door\'s light, threshold and casings only what differs, and one emptied is taken away (P-967)', async (assert) => {
@@ -74,6 +75,7 @@
     assert.deepEqual([of(texts, has).args, of({}, none).args, of({ transom_offset: '0', casing_thickness: '0' }, none).args], [{}, {}, {}], 'nothing changed, nothing sent');
     assert.deepEqual(of(Object.assign({}, texts, { transom_offset: '', threshold_thickness: '', casing_thickness: '0' }), has).args, { transom_thickness: 0, threshold_thickness: 0, casing_thickness: 0 });
     assert.deepEqual(of({ transom_offset: '2,05', casing_thickness: '0,07', casing_depth: '0,015' }, none).args, { transom_offset: 2.05, casing_thickness: 0.07, casing_depth: 0.015 });
+    assert.deepEqual([of({ leaf_gap: '0,02' }, none).args, of({ leaf_gap: '' }, { leaf_gap: 0.02 }).args, of({ leaf_gap: '0' }, none).args, of({ leaf_gap: '0.02' }, { leaf_gap: 0.02 }).args], [{ leaf_gap: 0.02 }, { leaf_gap: 0 }, { leaf_gap: 0 }, {}], 'the gap under the leaf (P-3041)');
     assert.deepEqual([of({ transom_offset: 'hög' }, none).bad, of({ casing_thickness: '0.07', casing_depth: '-1' }, none).bad], ['transom_offset', 'casing_depth']);
   });
 
@@ -91,6 +93,9 @@
       ["1 part across the line stays whole with slab 'B1': 'Balk'", 'core.note.split.whole', { slab: "'B1'", parts: "'Balk'" }],
       ['transom_thickness must be at most 0.1 m, twice the lining\'s thickness, for SLIDING_TO_LEFT', 'core.err.door.sliding', { most: said('0.1') }],
       ["the casing of type D1 lies inside wall V (0.4 m) on one side, since the type's doors stand in walls of different thicknesses, the thinnest 0.25 m; give the doors", 'core.note.casing', { type: 'D1', wall: 'V', thickness: said('0.4'), least: said('0.25') }],
+      ['leaf_gap must be 0 to 0.1 m', 'core.err.leafgap', { most: said('0.1') }],
+      ['leaf_gap 0.1 m leaves nothing of the leaf of a door 0.3 m high', 'core.err.leafgap.low', { gap: said('0.1'), height: said('0.3') }],
+      ['the form of type D1 does not say how far its leaf is above the threshold or the floor, so it is drawn with no gap there; give leaf_gap when it has one', 'core.note.leafgap', { type: 'D1' }],
       ['a door 2.1 m high is too low for a light above its leaf; it takes 2.4 m', 'core.err.door.low', { height: said('2.1'), least: said('2.4') }],
     ]);
     for (const [text, key, values] of list) assert.equal(key.startsWith('core.note') ? noteOf(text) : wordsOf(text), t(key, values), text);
@@ -103,7 +108,7 @@
       const { bridge } = D.require('data/python-bridge'); await bridge.start(); for (let i = 0; bridge.state === 'busy' && i < 1200; i++) await new Promise((r) => setTimeout(r, 50));
       const { dataset } = await D.require('data/ifc-new').create({ name: 'Delprov', schema: 'IFC4X3_ADD2', storey: 'Plan 1' }); made.push(dataset.id); const cs = tools.create(dataset.id);
       const steps = /** @type {Array<[string, any]>} */ ([['create_slab', { storey: 'Plan 1', outline: [[0, 0], [10, 0], [10, 6], [0, 6]], thickness: 0.2, name: 'Golv', type: null }], ['create_slab_opening', { slab_id: 'new-1', outline: null, at: [8, 3], width: 1, length: 1, depth: null, side: null, name: 'Hål' }],
-        ['split_slab', { id: 'new-1', line: [[6, 1], [6, 5]] }], ['create_wall', { storey: 'Plan 1', start: [0, 10], end: [8, 10], thickness: 0.2, height: 2.6, name: 'V', type: null }], ['define_type', Object.assign({}, DOOR, { transom_offset: 2.05, casing_thickness: 0.07 })],
+        ['split_slab', { id: 'new-1', line: [[6, 1], [6, 5]] }], ['create_wall', { storey: 'Plan 1', start: [0, 10], end: [8, 10], thickness: 0.2, height: 2.6, name: 'V', type: null }], ['define_type', Object.assign({}, DOOR, { transom_offset: 2.05, leaf_gap: 0.02, casing_thickness: 0.07 })],
         ['create_opening', { wall_id: 'new-4', offset: 2, sill: 0, width: null, height: null, fill: 'door', name: 'Dörr', type: 'new-5' }],
         ['define_type', Object.assign({}, DOOR, { name: 'Skjut', operation: 'SLIDING_TO_LEFT', transom_offset: 2.05, casing_thickness: 0.07 })]]);
       for (const [name, args] of steps) { const out = tools.call(cs, name, args); assert.ok(out.ok, name + ': ' + JSON.stringify(out)); }
@@ -112,7 +117,7 @@
       const slabs = (res.report.created || []).filter((/** @type {any} */ e) => e.ifc_class === 'IfcSlab'); assert.equal(slabs.length, 2);
       const again = await importer.run(new File([res.bytes], 'delprov.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, 'Delprov 2'); made.push(again.id);
       const door = (res.report.created || []).find((/** @type {any} */ e) => e.ifc_class === 'IfcDoor'); const type = (res.report.created || []).find((/** @type {any} */ e) => e.ifc_class === 'IfcDoorType'); const { fill } = await ifcOps.editInfoOf(again.id, door.guid);
-      assert.ok(near(fill.transom_offset, 2.05) && fill.transom_thickness > 0 && near(fill.casing_thickness, 0.07) && fill.threshold_thickness > 0, 'read back: ' + JSON.stringify(fill));
+      assert.ok(near(fill.transom_offset, 2.05) && fill.transom_thickness > 0 && near(fill.casing_thickness, 0.07) && fill.threshold_thickness > 0 && near(fill.leaf_gap, 0.02), 'read back: ' + JSON.stringify(fill));
       const cs2 = tools.create(again.id); assert.ok(tools.call(cs2, 'edit_fill_type', { type: type.guid, transom_thickness: 0, threshold_thickness: 0, casing_thickness: 0 }).ok);
       const second = await ifcOps.previewChangeset(again.id, tools.toWheel(cs2)); assert.equal(second.report.errors, 0, JSON.stringify(second.report.findings));
       const third = await importer.run(new File([second.bytes], 'delprov3.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, 'Delprov 3'); made.push(third.id); const gone = (await ifcOps.editInfoOf(third.id, door.guid)).fill;

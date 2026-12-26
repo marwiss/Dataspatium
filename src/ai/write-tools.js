@@ -1079,8 +1079,8 @@
       if (op.casing_depth !== undefined && op.casing_thickness === undefined) throw new Error('casings need casing_thickness, their width along the wall');
       return op;
     }
-    /** A door type's transom, threshold and casings (catalogue 1.63.0) and their ranges in metres; a thickness of 0 takes one away. */
-    const DOOR_EXTRAS = { transom_offset: [1.1, 20], transom_thickness: [0, 0.5], threshold_depth: [0.01, 2], threshold_thickness: [0, 0.2], casing_depth: [0.001, 0.2], casing_thickness: [0, 0.5] };
+    /** A door type's transom, threshold and casings (catalogue 1.63.0) and the gap under its leaf (1.139.0), and their ranges in metres; a thickness or a gap of 0 takes one away. */
+    const DOOR_EXTRAS = { transom_offset: [1.1, 20], transom_thickness: [0, 0.5], threshold_depth: [0.01, 2], threshold_thickness: [0, 0.2], leaf_gap: [0, 0.1], casing_depth: [0.001, 0.2], casing_thickness: [0, 0.5] };
     /** Those given, checked, on the step: only what is given lands there. @param {any} a @param {any} op @param {string} kind the type's when it is known */
     function doorExtras(a, op, kind) {
       const keys = Object.keys(DOOR_EXTRAS).filter((k) => given(a[k]));
