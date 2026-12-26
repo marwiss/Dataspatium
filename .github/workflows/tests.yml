@@ -18,7 +18,9 @@
 # containers the same way (tools/check_dataregium.py), in tier 2 with PostgreSQL alone and with people and passwords made in the run; one with
 # [dataregium-graph] tries what belongs to tier 3 against a server with Neo4j too, and both words both. [dataregium-large] has models of 300 and 500 MB
 # changed and checked by that server, and says what it took (P-2108). One with [startfil] installs that server with its own start file on
-# a Windows and a Linux machine and tries Anslut there in their browsers (tools/check_startfile.py). One with [chatt] tries the way in for an AI chat on three systems (tools/check_bridge.py, tools/build_extension.py). One with [program] has the app's files opened in other programs on Linux
+# a Windows and a Linux machine and tries Anslut there in their browsers (tools/check_startfile.py). One with [fem-klienter] has five windows
+# of the app work at once in one invented house on that server and merge in several orders (tools/check_five_clients.py); that script answers the
+# approvals, and prov/samlad and a tag never have it. One with [chatt] tries the way in for an AI chat on three systems (tools/check_bridge.py, tools/build_extension.py). One with [program] has the app's files opened in other programs on Linux
 # (tools/check_programs.py): FreeCAD, LibreCAD (GPL-2.0), GDAL (MIT), Blender with Bonsai (GPL-3.0) and the formats' own validators, which too are
 # only run there, and so does a pushed tag v*, with walls whose volumes are known, edits in Bonsai and an answered BCF file (P-1458); at a tag
 # it informs and stops nothing. The programs' archives are kept in GitHub's cache, which the job "kept" fills on main every fifth day.
@@ -448,6 +450,34 @@ jobs:
           sleep 1
           { echo '```'; grep -E '^  (ok|FAIL)|FAIL \||cdetasks|=====' "$RUNNER_TEMP/result.txt" | cut -c1-900 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $code
+  five-clients:
+    # Five windows with Python at once, one invented house and the server's three-way merge (P-3003). No AI takes part, and the script answers the approvals.
+    if: startsWith(github.ref, 'refs/heads/prov/') && contains(github.event.head_commit.message, '[fem-klienter]') && github.ref_name != 'prov/samlad'
+    name: five clients in one house
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run
+        run: |
+          code=0
+          python -X utf8 tools/check_five_clients.py --out "$RUNNER_TEMP/out" > >(tee "$RUNNER_TEMP/result.txt") || code=$?
+          sleep 1
+          { echo '```'; cut -c1-900 "$RUNNER_TEMP/result.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+      # The server's log is left out: it names the first administrator's password.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: five-clients
+          path: ${{ runner.temp }}/out
+          retention-days: 3
+          if-no-files-found: ignore
   startfile:
     # Dataregium's own start file installs the server on the machine, as it does for a person, and the app connects to it (P-2303).
     if: startsWith(github.ref, 'refs/heads/prov/') && contains(github.event.head_commit.message, '[startfil]')
