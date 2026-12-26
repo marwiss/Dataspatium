@@ -600,7 +600,7 @@
       }
       /** The side chosen per conflict of a join, by its key; the choice for all under '*'. @type {Record<string, string>} */
       const picks = joinWith ? Object.assign({}, joinWith.picks) : {};
-      let joining = false;
+      let joining = false; const fits = D.require('ui/bearbeta/room-fit').box(ds.id, 'data-compare-fits');
       /** Slå ihop med mina val: the join made again with the choices; what is left comes back as conflicts. */
       async function settle() {
         const chosen = Object.fromEntries(Object.entries(picks).filter(([, v]) => v));
@@ -613,7 +613,7 @@
           r = await work.join(ds.id, Object.assign({ choices: chosen }, beside ? { document: String(beside.documentId) } : {}));
           const words = t(r.moved ? 'work.join.moved' : 'work.join.' + r.state, { name: ds.name, n: r.conflicts.length, from: String(r.from), to: String(r.to) }) + (r.rooms ? ' ' + D.require('data/merge-rooms').words(r.rooms) : '') + (r.note ? ' ' + r.note : '') + (r.saved ? ' ' + t('work.join.saved', { name: r.saved }) : '');
           overlays.toast.show(words, { kind: r.state === 'joined' ? 'ok' : 'warn' }); ctx.shell.log(`${ds.name}: ${words}`, r.state === 'joined' ? 'ok' : 'warn');
-          if (r.state === 'joined') s.fits = D.require('ui/bearbeta/room-fit').rowsOf(r);
+          if (r.state === 'joined') D.require('ui/bearbeta/room-fit').hold(ds.id, r);
           if (r.state !== 'lost') {
             clashes = r.conflicts;
             // The choices made stay for what is left: the next round merges from the start with all that still hold.
@@ -765,7 +765,7 @@
           s.error ? h('p', { class: 'dm-error', text: s.error }) : null,
           joinWith ? clashSection() : null,
           // Rooms with walls from both sides, each with the way to put it right.
-          s.fits && s.fits.length ? h('div', { class: 'dm-stack-sm', 'data-compare-fits': '' }, D.require('ui/bearbeta/room-fit').view(ds.id, s.fits, { redraw: () => render(), disabled: joining })) : null,
+          fits.el,
           r ? h('div', { class: 'dm-stack-sm', 'data-compare-result': '' },
             h('p', { class: 'dm-small', 'data-compare-counts': '', text: t('compare.counts', { other: r.other.label, here: i18n.formatNumber(r.counts.here), there: i18n.formatNumber(r.counts.there), added: i18n.formatNumber(r.counts.onlyHere), removed: i18n.formatNumber(r.counts.onlyThere), changed: i18n.formatNumber(r.counts.changed) }) }),
             r.by ? h('p', { class: 'dm-help dm-xs', 'data-compare-by': r.by, text: t('compare.by.' + r.by) }) : null,
@@ -810,7 +810,7 @@
       }
       // The words of Bara de valda follow the selection.
       const unlisten = selection.subscribe(() => followChosen());
-      function destroy() { progress.stop(); if (rows) rows.destroy(); unlisten(); s.changes = false; publish(); if (s.result && options.preview) { s.result = null; Promise.resolve(options.preview(null)).catch(() => {}); } }
+      function destroy() { progress.stop(); fits.stop(); if (rows) rows.destroy(); unlisten(); s.changes = false; publish(); if (s.result && options.preview) { s.result = null; Promise.resolve(options.preview(null)).catch(() => {}); } }
       const ready = load().then(() => {
         if (conflict || joinWith) s.choice = keyOf(serverChoices[0]);
         render();

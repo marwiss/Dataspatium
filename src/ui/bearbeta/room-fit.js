@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/room-fit', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/thing-words'], (base, basic, overlays, thingWords) => {
+  D.define('ui/bearbeta/room-fit', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/thing-words', 'data/datasets'], (base, basic, overlays, thingWords, datasets) => {
     const { h, t, i18n } = base;
     const MOST = 20;
     /** @typedef {{guid: string, name: string, walls: string[], state: 'due'|'busy'|'done'|'failed', text: string, step?: any}} Row */
@@ -67,6 +67,21 @@
           x.state === 'done' ? null : h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('roomfit.button'), icon: 'refresh-cw', size: 'sm', title: t('roomfit.tip'), loading: x.state === 'busy', disabled: !!options.disabled || (busy && x.state !== 'busy'), 'data-room-fit-do': '', onClick: () => { void fit(datasetId, x, options); } })));
       });
     }
-    return { rowsOf, areasOf, areaWords, fit, view };
+    /** The rooms of a join in Jämför versioner by their model: the panel begins anew on the version joined, and is closed and opened. @type {Map<string, {rows: Row[], mark: any}>} */
+    const held = new Map(); /** @type {Set<(id: string) => void>} */ const drawn = new Set();
+    /** @param {string} datasetId @param {any} joined data/work-copies join's answer */
+    function hold(datasetId, joined) { const rows = rowsOf(joined); if (rows.length) held.set(datasetId, { rows, mark: joined.mark }); else held.delete(datasetId); for (const fn of drawn) fn(datasetId); }
+    /** The rooms held for a model, drawn again when they or the model change; none once the join is taken back. @param {string} datasetId @param {string} attribute the box's own @returns {{el: HTMLElement, stop: () => void}} */
+    function box(datasetId, attribute) {
+      const el = h('div', { class: 'dm-stack-sm', [attribute]: '' });
+      const draw = () => {
+        const now = held.get(datasetId); const stands = !!now && D.require('data/recipes').undoMarks(datasetId).includes(now.mark); el.hidden = !stands;
+        el.replaceChildren(...(now && stands ? view(datasetId, now.rows, { mark: now.mark, redraw: () => { for (const fn of drawn) fn(datasetId); } }) : []));
+      };
+      const own = (/** @type {string} */ id) => { if (id === datasetId) draw(); }; drawn.add(own); draw();
+      const off = datasets.subscribe((/** @type {string} */ type, /** @type {any} */ x) => { if (x && x.id === datasetId && held.has(datasetId) && (type === 'updated' || type === 'saved')) draw(); else if (type === 'deleted' && x) held.delete(x.id); });
+      return { el, stop: () => { drawn.delete(own); off(); } };
+    }
+    return { rowsOf, areasOf, areaWords, fit, view, hold, box };
   });
 })();
