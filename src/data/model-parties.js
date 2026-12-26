@@ -36,7 +36,7 @@
       for (const ds of list) for (const g of groupsOf(ds)) if (g.kind === 'party') out.set(g.name, (out.get(g.name) || 0) + g.count);
       return Array.from(out, ([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name));
     }
-    /** The party that answers for an element, '' when none is said. @param {any[]} list the models @returns {(datasetId: string, id: number) => string} */
+    /** The party that answers for an element, '' when none is said: its own, else the one that all the parts given of it have, else the model's. @param {any[]} list the models @returns {(datasetId: string, id: number, parts?: number[]) => string} */
     function namer(list) {
       const files = new Map();
       for (const ds of list) {
@@ -44,7 +44,10 @@
         for (const g of groupsIn(ds)) if (g.kind === 'party') for (const id of g.ids) if (!byId.has(Number(id))) byId.set(Number(id), String(g.name));
         files.set(ds.id, { byId, own: ownOf(ds) });
       }
-      return (datasetId, id) => { const f = files.get(datasetId); return f ? f.byId.get(Number(id)) || f.own : ''; };
+      return (datasetId, id, parts = []) => {
+        const f = files.get(datasetId); if (!f) return ''; const own = f.byId.get(Number(id)); if (own) return own;
+        const said = new Set(parts.map((x) => f.byId.get(Number(x)) || '')); return (said.size === 1 && Array.from(said)[0]) || f.own;
+      };
     }
     return { ownOf, groupsOf, any, listOf, namer };
   });

@@ -193,6 +193,8 @@
     }
     /** What an element, or a whole with its parts, is drawn by (wholePiecesOf in the worker): {cls, parts, seat: how high over its storey, pieces}. @param {Uint8Array} bytes @param {number} element its STEP id @returns {Promise<{cls: string, parts: number, seat: number|null, pieces: any[]}>} */
     async function pieces(bytes, element) { const copy = (await turns.copy(bytes)).buffer; return call({ type: 'pieces', bytes: copy, element }, undefined, [copy]); }
+    /** The elements made of others and their parts, each with the RepresentationIdentifiers of its shape, null without one (wholesOf in the worker). @param {Uint8Array} bytes @returns {Promise<Array<{id: number, cls: string, parent: number|null, views: string[]|null}>>} */
+    async function wholes(bytes) { const copy = (await turns.copy(bytes)).buffer; return call({ type: 'wholes', bytes: copy }, undefined, [copy]); }
     /** The names of some elements' types, as [STEP id, name]; those without a type, or with one that has no name, are left out. @param {Uint8Array} bytes @param {number[]} ids @returns {Promise<Array<[number, string]>>} */
     async function typeNames(bytes, ids) { const copy = (await turns.copy(bytes)).buffer; return call({ type: 'typeNames', bytes: copy, ids }, undefined, [copy]); }
     /** Some entities by their STEP ids, as [id, the class in capitals, its arguments' text], also the geometry's that _entities leaves out. @param {Uint8Array} bytes @param {number[]} ids @returns {Promise<Array<[number, string, string]>>} */
@@ -583,6 +585,6 @@
       }
       return `'${out}'`;
     }
-    return { summary, tables, climate, plan, terrains, grounds, personal, ownNames, injection, classes, types, pieces, entities, templates, structures, approvals, anchors, placements, shapes, shapesOfTwo, setup, health, healthMends, imported, controlPlan, graph, validate, graphAsk, shape, barCounts, runShapes, mouths, portSizes, flowValues, electricValues, soundValues, graphStop, withGuard, details, part, idCheck, stop, newGlobalId, globalIdOf, uuidOf, stepString, drawing, materialSets, typeNames };
+    return { summary, tables, climate, plan, terrains, grounds, personal, ownNames, injection, classes, types, pieces, wholes, entities, templates, structures, approvals, anchors, placements, shapes, shapesOfTwo, setup, health, healthMends, imported, controlPlan, graph, validate, graphAsk, shape, barCounts, runShapes, mouths, portSizes, flowValues, electricValues, soundValues, graphStop, withGuard, details, part, idCheck, stop, newGlobalId, globalIdOf, uuidOf, stepString, drawing, materialSets, typeNames };
   });
 })();

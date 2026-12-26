@@ -87,8 +87,9 @@
     const shared = JSON.parse(await D.assets.loadText('presets/shared-clash-cases.json')); await D.ensure(['kontrollera']);
     const own = D.require('data/commands-shared'); const sides = D.require('analysis/clash-sides'); const clash = D.require('analysis/clash'); const post = commands.get('find_clashes');
     const side = (e) => ({ datasetId: e.model, id: e.id, guid: e.guid || '', typ: e.ifc_class, namn: e.name || '', vaning: '' });
+    const hit = (c, k) => { const l = (c.parts || []).filter((p) => p.side === k).map((p) => ({ typ: p.ifc_class, namn: p.name || '' })); return l.length ? { hitParts: l } : {}; };
     for (const c of shared.cases) {
-      const got = own.clashAnswer({ clashes: c.clashes.map((x) => Object.assign({}, x, { a: side(x.a), b: side(x.b) })), setA: c.set_a, setB: c.set_b, missing: c.untried, parted: 0, truncated: c.cut }, c.arguments, c.models);
+      const got = own.clashAnswer({ clashes: c.clashes.map((x) => Object.assign({}, x, { a: Object.assign(side(x.a), hit(x, 'a')), b: Object.assign(side(x.b), hit(x, 'b')) })), setA: c.set_a, setB: c.set_b, missing: c.untried, parted: 0, truncated: c.cut }, c.arguments, c.models);
       assert.deepEqual(got, c.answer, c.name); assert.deepEqual(commands.check(post.returns, got), [], c.name);
     }
     const m = await file('krockprov.ifc', shared.ifc.join('\n'), 'ifc'); const { engine } = await datasets.ensureOpen(m.id); const kept = clash.run; /** @type {any} */ let asked = null;

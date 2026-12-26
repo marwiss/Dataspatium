@@ -118,7 +118,9 @@
       function sidesOf(c) {
         // What lies around a pipe stands for the pipe (analysis/clash-coverings).
         const [a, b] = [c.a, c.b].map((x) => (x.covers ? Object.assign({}, x, { guid: '' }, x.covers) : x));
-        return SOLID.test(a.typ) && goes(b.typ) ? { host: a, through: b } : SOLID.test(b.typ) && goes(a.typ) ? { host: b, through: a } : null;
+        // A stair or a ramp that was hit in one slab, its landing, has the hole in that (analysis/clash, solidOf).
+        const solid = (/** @type {any} */ x) => SOLID.test(x.typ) || !!x.slab;
+        return solid(a) && goes(b.typ) ? { host: a, through: b } : solid(b) && goes(a.typ) ? { host: b, through: a } : null;
       }
       const goes = (typ) => !NOT_THROUGH.test(typ) && typ !== 'IfcCovering';
 
