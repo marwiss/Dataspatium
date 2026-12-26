@@ -68,9 +68,9 @@
     try {
       const res = await bridge.run(['import ifcopenshell.geom, ifcopenshell.util.shape as sh, ifcopenshell.util.element as ue, ifcopenshell.validate as va, json', `m = dm_ifc(${JSON.stringify(ds.name)})`, 's = ifcopenshell.geom.settings()',
         "v = {e.Name: [round(sh.get_volume(ifcopenshell.geom.create_shape(s, e).geometry), 3), (ue.get_pset(e, 'Pset_%sCommon' % e.is_a()[3:], 'Status') or [''])[0], [r.RelatingOpeningElement.Name for r in e.FillsVoids]] for e in m.by_type('IfcElement') if not e.is_a('IfcOpeningElement')}",
-        'lg = va.json_logger(); va.validate(m, lg, express_rules=False)', "print('SVAR' + json.dumps([v, len(lg.statements), sorted(len(o.HasFillings) for o in m.by_type('IfcOpeningElement'))]))"].join('\n'));
-      const line = res.entries.filter((/** @type {any} */ e) => e.kind === 'stdout').map((/** @type {any} */ e) => String(e.text || '')).join('').split('SVAR')[1]; t.ok(!!line, JSON.stringify(res.entries).slice(0, 600)); const [v, faults, fills] = JSON.parse(line.split('\n')[0]);
-      t.deepEqual(v.Vagg, [4.8, 'EXISTING', []]); t.deepEqual([v['Bit Igen'], v['Bit Hal']], [[0.3, 'NEW', ['Oppning Igen']], [0.3, 'DEMOLISH', ['Oppning Hal']]]); t.deepEqual([v['Fonster Igen'], v['Fonster Hal']], [[0.1, 'DEMOLISH', ['Oppning Igen']], [0.1, 'NEW', ['Oppning Hal']]]); t.deepEqual([faults, fills], [0, [2, 2]]);
+        'lg = va.json_logger(); va.validate(m, lg, express_rules=False)', "print('SVAR' + json.dumps([v, len(lg.statements), sorted(len(o.HasFillings) for o in m.by_type('IfcOpeningElement')), getattr(ifcopenshell.geom.create_shape, 'dm_odd', None)]))"].join('\n'));
+      const line = res.entries.filter((/** @type {any} */ e) => e.kind === 'stdout').map((/** @type {any} */ e) => String(e.text || '')).join('').split('SVAR')[1]; t.ok(!!line, JSON.stringify(res.entries).slice(0, 600)); const [v, faults, fills, odd] = JSON.parse(line.split('\n')[0]);
+      t.deepEqual(v.Vagg, [4.8, 'EXISTING', []]); t.deepEqual([v['Bit Igen'], v['Bit Hal']], [[0.3, 'NEW', ['Oppning Igen']], [0.3, 'DEMOLISH', ['Oppning Hal']]]); t.deepEqual([v['Fonster Igen'], v['Fonster Hal']], [[0.1, 'DEMOLISH', ['Oppning Igen']], [0.1, 'NEW', ['Oppning Hal']]]); t.deepEqual([faults, fills], [0, [2, 2]]); if (odd !== null) console.log(`DATASPATIUM-LOG: ${odd} drawings of shapes left out in this session of Python (P-3063)`);
     } finally { await datasets.remove(ds.id, { quiet: true }); }
   }, 240000);
 })();

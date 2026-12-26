@@ -126,7 +126,10 @@
     const { wall } = await south(); const f = D.require('ui/bearbeta/wall-front').create(wall); const box = document.createElement('div'); box.style.cssText = 'width: 300px; overflow: auto'; box.appendChild(f.node); document.body.appendChild(box);
     try {
       const own = f.node.querySelector('table').parentElement; assert.ok(own.scrollWidth > own.clientWidth, 'the table is wider than the box');
-      assert.ok(box.scrollWidth <= box.clientWidth, `${box.scrollWidth} > ${box.clientWidth}`); assert.ok(own.clientHeight >= f.node.querySelector('table').offsetHeight, 'the whole table is seen on its height');
+      assert.ok(box.scrollWidth <= box.clientWidth, `${box.scrollWidth} > ${box.clientWidth}`); const table = f.node.querySelector('table');
+      // Safari makes room for the scrollbar under the table first when it draws, not in the layout that is asked for here: 103 of 116 px at once, 116 after the frame.
+      const until = performance.now() + 1000; while (own.clientHeight < table.offsetHeight && performance.now() < until) await new Promise((r) => setTimeout(r, 20));
+      assert.ok(own.clientHeight >= table.offsetHeight, `the whole table is seen on its height: ${own.clientHeight} of ${table.offsetHeight}`);
     } finally { box.remove(); }
     return 'ok';
   });

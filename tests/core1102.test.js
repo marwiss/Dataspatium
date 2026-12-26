@@ -49,13 +49,15 @@
       'out["related"] = [[p.Name for p in r.RelatedProducts] for r in model.by_type("IfcRelPositions")]',
       'road = ifcopenshell.open("/data/step/road-1102.ifc")', 'held = ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(), road.by_id(129))', 'along = m._solids_along(road)',
       'out["strays"] = len(m._kernel_mesh(held.geometry, along)[1]) * 3 < len(held.geometry.faces)', 'out["old"] = [abs(m._plain_volume(held.geometry))] if out["strays"] else m._caps_back(road, held.geometry, along)',
+      // Safari once gave nothing here, in a session where all else was right (P-2927): the shape drawn once more tells whether it stays.
+      'once = ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(), road.by_id(129))', 'out["again"] = m._caps_back(road, once.geometry, along)', 'out["sizes"] = [[len(g.geometry.verts), len(g.geometry.faces), len(g.geometry.item_ids)] for g in (held, once)]',
       'model = new()', 'd._ChangeSet(model).apply([{"tool": "create_storeys_and_grid", "storeys": [{"name": "Plan 1", "elevation": 0}], "grid": None}, {"tool": "create_alignment", "name": "Line", "start": [5, -3], "direction": 0, "start_height": 10, "horizontal": [{"type": "arc", "length": 45.3, "start_radius": 70}], "vertical": [{"type": "gradient", "length": None, "start_gradient": 0}]}, {"tool": "create_element", "ifc_class": "IfcCourse", "name": "Layer", "shape": {"profile": "polygon", "outline": [[-1, -0.5], [1, -0.5], [1, 0], [-1, 0]], "alignment": {"id": "Line"}}}])',
       'held = ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(), model.by_type("IfcCourse")[0])', 'out["arc"] = m._caps_back(model, held.geometry, m._solids_along(model)) if not out["strays"] else [abs(m._plain_volume(held.geometry))]', 'print("SAID" + json.dumps(out))'].join('\n');
     const res = await bridge.run(script); const line = res.entries.map((/** @type {any} */ e) => e.text || '').join('\n').split('\n').find((/** @type {string} */ x) => x.startsWith('SAID')); assert.ok(line, JSON.stringify(res.entries).slice(-1500));
     const out = JSON.parse(String(line).slice(4)); console.log('DATASPATIUM-LOG: core 1.102: ' + line);
     assert.deepEqual(out.grids, MOVES.map((x) => x[1])); assert.deepEqual([out.nodes, out.related], [['Knut 1', 'Knut 2'], [['Layer']]]);
     // What 0.9.0 gave for the road's wearing course at the origin (tests/core199), reckoned from the browser kernel's right shape, which divides the curves a little otherwise (ALONG_RECKONED).
-    assert.ok(out.old.some((/** @type {number} */ v) => Math.abs(v - 25.076140231874916) < 25 * 2e-4), JSON.stringify(out.old));
+    assert.ok(out.old.some((/** @type {number} */ v) => Math.abs(v - 25.076140231874916) < 25 * 2e-4), `${JSON.stringify(out.old)}, and drawn once more ${JSON.stringify(out.again)}; sizes ${JSON.stringify(out.sizes)}`);
     // The same of a layer along an arc from its start, by 0.9.0.post1.
     assert.ok(out.arc.some((/** @type {number} */ v) => Math.abs(v - 48.79173063259026) < 48 * 2e-4), JSON.stringify(out.arc)); return 'ok';
   }, 420000);

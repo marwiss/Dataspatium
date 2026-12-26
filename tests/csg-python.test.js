@@ -75,4 +75,32 @@
     const made = await bridge.runIfcExport(enc.encode(text), 'glb'); assert.deepEqual([made.info.elements, made.info.failed], [5, []], 'the cylinder alone is exported too');
     return 'exact: ' + TOOLS.map((x) => x[0] + ' ' + x[4].toFixed(3)).join(', ');
   }, 300000);
+
+  test('csg in Python: in Safari a shape is drawn until two drawings agree: one drawn wrongly is left out, one that cannot be drawn is an error, and other browsers draw once (P-3063)', async (assert) => {
+    const catalog = D.require('engines/python/catalog'); const { bridge } = D.require('data/python-bridge');
+    const real = (() => { try { return new URLSearchParams(location.search).get('python') === '1'; } catch (_e) { return false; } })();
+    if (!real && !(await catalog.cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1)';
+    await bridge.start(); await bridge.ensurePackages(['ifcopenshell']); await bridge.engine.mkdir('/data/step'); await bridge.engine.writeFile('/data/step/csg-c.ifc', new TextEncoder().encode(file()));
+    const run = await bridge.run([
+      'import json, types, ifcopenshell, ifcopenshell.geom',
+      'D = _dataspatium; now = ifcopenshell.geom.create_shape; own = getattr(now, "dm_own", now); m = ifcopenshell.open("/data/step/csg-c.ifc")',
+      'draw = lambda n: own(ifcopenshell.geom.settings(), m.by_id(n))',
+      'right, other, third = draw(300), draw(100), draw(400); g = right.geometry',
+      'fourth = types.SimpleNamespace(geometry=types.SimpleNamespace(verts=tuple(2 * x for x in g.verts), faces=g.faces, material_ids=g.material_ids))',
+      'def fares(*drawn):',
+      '    left = list(drawn); fake = types.SimpleNamespace(create_shape=lambda *a: (_ for _ in ()).throw(RuntimeError("cannot")) if left[0] is None and left.pop(0) is None else left.pop(0))',
+      '    D._draw_twice(fake)',
+      '    try:',
+      '        got = fake.create_shape(1, 2); said = "right" if got.geometry.verts == right.geometry.verts else "wrong"',
+      '    except RuntimeError as x:',
+      '        said = str(x)',
+      '    return [said, len(drawn) - len(left), fake.create_shape.dm_odd]',
+      'out = {"same": fares(right, draw(300)), "first": fares(other, right, draw(300)), "second": fares(right, other, draw(300)), "failed once": fares(None, right, draw(300)), "failed": fares(None, None), "never": fares(right, other, third, fourth)}',
+      'print("TWICE", json.dumps({"fares": out, "on": hasattr(now, "dm_own"), "webkit": D._in_webkit(), "odd": getattr(now, "dm_odd", None)}))',
+    ].join('\n'));
+    const said = run.entries.map((/** @type {any} */ e) => String(e.text || '')).join(''); const got = /TWICE (\{.*\})/.exec(said); assert.ok(got, said.slice(-900)); const facts = JSON.parse(/** @type {RegExpExecArray} */ (got)[1]);
+    assert.deepEqual(facts.fares, { same: ['right', 2, 0], first: ['right', 3, 1], second: ['right', 3, 1], 'failed once': ['right', 3, 1], failed: ['cannot', 2, 0], never: ['no two drawings of the shape agree', 4, 0] });
+    const safari = /AppleWebKit\//.test(navigator.userAgent) && !/Chrom(e|ium)\//.test(navigator.userAgent); assert.deepEqual([facts.on, facts.webkit], [safari, safari], 'on in Safari alone');
+    return safari ? `${facts.odd} drawings left out in this session` : 'drawn once here';
+  }, 300000);
 })();

@@ -309,7 +309,9 @@
   test('ifc engines: IfcOpenShell gives the wall of layers the same look (with Python)', async (assert) => {
     if (new URLSearchParams(location.search).get('python') !== '1' && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1)';
     const { bridge } = D.require('data/python-bridge');
-    try { for (const [clear, want] of /** @type {any[]} */ (LOOKS)) assert.equal(coloursOf(await engine.packed((await bridge.runIfcMeshes(encode(layeredText(clear)))).bin)), want, String(clear)); } finally { engine.release(); }
+    const drawn = async (/** @type {number[]} */ clear) => { const out = await bridge.runIfcMeshes(encode(layeredText(clear))); return { look: coloursOf(await engine.packed(out.bin)), info: JSON.stringify(out.info) }; };
+    // Safari once drew nothing for the first wall (P-2927): the wall drawn once more tells whether it stays.
+    try { for (const [clear, want] of /** @type {any[]} */ (LOOKS)) { const one = await drawn(clear); assert.equal(one.look, want, one.look === want ? '' : `${clear}, told ${one.info}, and drawn once more ${JSON.stringify(await drawn(clear))}`); } } finally { engine.release(); }
     return 'ok';
   }, 900000);
 

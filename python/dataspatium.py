@@ -78,11 +78,85 @@ def _close_rings(shapely):
     creation.linearrings = shapely.linearrings = linearrings
 
 
+# ---- shapes drawn twice in Safari --------------------------------------------------------------------
+
+SHAPE_DRAWS = 4  # the most times a shape is drawn for two drawings to agree
+
+
+def _in_webkit():
+    """Whether Python runs in Safari's engine, which every browser on an iPhone or iPad has too."""
+    try:
+        from js import navigator
+        agent = str(navigator.userAgent)
+    except (ImportError, AttributeError):
+        return False
+    return "AppleWebKit/" in agent and re.search(r"Chrom(e|ium)/", agent) is None
+
+
+def _shape_same(a, b, rough=False):
+    """Whether two drawings of a shape are the same: point by point and face by face, or (rough) in their numbers and their volume."""
+    import numpy as np
+    a, b = (getattr(x, "geometry", x) for x in (a, b))
+    sizes = [(len(g.verts), len(g.faces), len(g.material_ids)) for g in (a, b)]
+    if sizes[0] != sizes[1]:
+        return False
+    va, vb = (np.asarray(g.verts, dtype=np.float64).reshape(-1, 3) for g in (a, b))
+    fa, fb = (np.asarray(g.faces, dtype=np.int64).reshape(-1, 3) for g in (a, b))
+    if not rough:
+        return bool((fa == fb).all() and tuple(a.material_ids) == tuple(b.material_ids) and (np.abs(va - vb) <= 1e-9 * np.maximum(1.0, np.abs(va))).all())
+    if not len(fa):
+        return True
+    at = va.mean(axis=0)
+    one, two = (float(np.einsum("ij,ij->i", c[:, 0], np.cross(c[:, 1], c[:, 2])).sum()) / 6.0 for c in ((va - at)[fa], (vb - at)[fb]))
+    return abs(one - two) <= 1e-6 * max(1.0, abs(one))
+
+
+def _draw_twice(geom):
+    """Let every shape of IfcOpenShell's be drawn twice, and until two drawings agree. The compiled code has now and then given one shape wrong in
+    Safari and the next drawing of it right: an opening left standing in its wall (5.1 m3 of 4.8), a cylinder added to its block and not cut out
+    of it, a wall with no body (P-3063, P-2927). In thousands of drawings with nothing else going on it did not happen, so the reason is not known.
+    A shape of which no two drawings agree is an error, as one that cannot be drawn is. `dm_odd` on the function counts the drawings left out."""
+    own = geom.create_shape
+    if hasattr(own, "dm_own"):
+        return
+
+    @functools.wraps(own)
+    def create_shape(*args, **kwargs):
+        made, failed = [], None
+        for _ in range(SHAPE_DRAWS):
+            try:
+                one = own(*args, **kwargs)
+            except RuntimeError as err:
+                if failed is not None:
+                    raise  # twice: it cannot be drawn
+                failed = err
+                continue
+            body = getattr(one, "geometry", one)
+            if not all(hasattr(body, k) for k in ("verts", "faces", "material_ids")):
+                return one  # a shape of another kind, or none
+            if any(_shape_same(x, one) for x in made):
+                create_shape.dm_odd += len(made) - 1 + (failed is not None)
+                return one
+            made.append(one)
+        for i, x in enumerate(made):
+            if any(_shape_same(x, y, True) for y in made[i + 1:]):
+                create_shape.dm_odd += 1
+                return x
+        raise RuntimeError("no two drawings of the shape agree")
+
+    create_shape.dm_own, create_shape.dm_odd = own, 0
+    geom.create_shape = create_shape
+
+
+_AT_IMPORT = {"shapely": _close_rings, **({"ifcopenshell.geom": _draw_twice} if _in_webkit() else {})}
+
+
 class _RingsAtImport:
-    """_close_rings as soon as shapely is imported, by the core, by the app or by the person's own code: it is fetched long after this module."""
+    """_close_rings as soon as shapely is imported, by the core, by the app or by the person's own code: it is fetched long after this module.
+    In Safari _draw_twice for IfcOpenShell's shapes in the same way."""
 
     def find_spec(self, name, path=None, target=None):
-        if name != "shapely":
+        if name not in _AT_IMPORT:
             return None
         spec = next((s for s in (f.find_spec(name, path, target) for f in sys.meta_path if f is not self and hasattr(f, "find_spec")) if s is not None), None)
         if spec is None or spec.loader is None:
@@ -91,7 +165,7 @@ class _RingsAtImport:
 
         def exec_module(module):
             run(module)
-            _close_rings(module)
+            _AT_IMPORT[name](module)
 
         spec.loader.exec_module = exec_module
         return spec
