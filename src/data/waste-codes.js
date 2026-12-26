@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * The waste codes for construction and demolition waste (P-2043): chapter 17 of the list of waste and others that are common in demolition, word
- * for word in Swedish and English, with the source and the wording they were taken from, which code the app proposes for a material, and the codes of treatment (P-2003).
+ * for word in Swedish, English and German, with the source and the wording they were taken from, which code the app proposes for a material, and the codes of treatment (P-2003).
  *
  * The app only proposes. Whoever produces the waste classifies it (avfallsförordningen 2 kap. 1-3 §§), and a model does not say what a
  * material is contaminated with, so a hazardous code (`*`) is never proposed. The code of a mixture is proposed only when the
@@ -19,6 +19,7 @@
     const SOURCES = {
       sv: { name: 'Avfallsförordningen (2020:614) bilaga 3', wording: 'SFS 2026:1447', url: 'https://data.riksdagen.se/dokument/sfs-2020-614.html' },
       en: { name: 'Commission Decision 2000/532/EC', wording: '2015-06-01', url: 'https://eur-lex.europa.eu/eli/dec/2000/532' },
+      de: { name: 'Entscheidung 2000/532/EG der Kommission', wording: '2015-06-01', url: 'https://eur-lex.europa.eu/eli/dec/2000/532' },
     };
     /** Chapter 17: the code, whether it is hazardous waste (the asterisk), the Swedish and the English text. @type {Array<[string, boolean, string, string]>} */
     const ROWS = [
@@ -110,8 +111,98 @@
       ['20 01 43', true, 'Förbrukade litiumbaserade batterier som ingår i 16 06 07.', 'waste lithium-based batteries included in 16 06 07.'],
       ['20 01 44', false, 'Andra förbrukade batterier än de som anges i 20 01 42 och 20 01 43.', 'waste batteries other than those mentioned in 20 01 42 and 20 01 43'],
     ];
-    /** @param {Array<[string, boolean, string, string]>} rows @returns {Array<{code: string, hazardous: boolean, sv: string, en: string}>} */
-    const listOf = (rows) => rows.map(([code, hazardous, sv, en]) => ({ code, hazardous, sv, en }));
+    /**
+     * The German texts of the codes, word for word from the same decision (the consolidated text of 2015-06-01; the batteries from (EU) 2025/934), without the
+     * footnotes' numbers. Germany's own list (Abfallverzeichnis-Verordnung) has the same codes. Read 2026-12-26. @type {Record<string, string>}
+     */
+    const GERMAN = {
+      '17 01 01': 'Beton',
+      '17 01 02': 'Ziegel',
+      '17 01 03': 'Fliesen und Keramik',
+      '17 01 06': 'Gemische aus oder getrennte Fraktionen von Beton, Ziegeln, Fliesen und Keramik, die gefährliche Stoffe enthalten',
+      '17 01 07': 'Gemische aus Beton, Ziegeln, Fliesen und Keramik mit Ausnahme derjenigen, die unter 17 01 06 fallen',
+      '17 02 01': 'Holz',
+      '17 02 02': 'Glas',
+      '17 02 03': 'Kunststoff',
+      '17 02 04': 'Glas, Kunststoff und Holz, die gefährliche Stoffe enthalten oder durch gefährliche Stoffe verunreinigt sind',
+      '17 03 01': 'kohlenteerhaltige Bitumengemische',
+      '17 03 02': 'Bitumengemische mit Ausnahme derjenigen, die unter 17 03 01 fallen',
+      '17 03 03': 'Kohlenteer und teerhaltige Produkte',
+      '17 04 01': 'Kupfer, Bronze, Messing',
+      '17 04 02': 'Aluminium',
+      '17 04 03': 'Blei',
+      '17 04 04': 'Zink',
+      '17 04 05': 'Eisen und Stahl',
+      '17 04 06': 'Zinn',
+      '17 04 07': 'gemischte Metalle',
+      '17 04 09': 'Metallabfälle, die durch gefährliche Stoffe verunreinigt sind',
+      '17 04 10': 'Kabel, die Öl, Kohlenteer oder andere gefährliche Stoffe enthalten',
+      '17 04 11': 'Kabel mit Ausnahme derjenigen, die unter 17 04 10 fallen',
+      '17 05 03': 'Boden und Steine, die gefährliche Stoffe enthalten',
+      '17 05 04': 'Boden und Steine mit Ausnahme derjenigen, die unter 17 05 03 fallen',
+      '17 05 05': 'Baggergut, das gefährliche Stoffe enthält',
+      '17 05 06': 'Baggergut mit Ausnahme desjenigen, das unter 17 05 05 fällt',
+      '17 05 07': 'Gleisschotter, der gefährliche Stoffe enthält',
+      '17 05 08': 'Gleisschotter mit Ausnahme desjenigen, der unter 17 05 07 fällt',
+      '17 06 01': 'Dämmmaterial, das Asbest enthält',
+      '17 06 03': 'anderes Dämmmaterial, das aus gefährlichen Stoffen besteht oder solche Stoffe enthält',
+      '17 06 04': 'Dämmmaterial mit Ausnahme desjenigen, das unter 17 06 01 und 17 06 03 fällt',
+      '17 06 05': 'asbesthaltige Baustoffe',
+      '17 08 01': 'Baustoffe auf Gipsbasis, die durch gefährliche Stoffe verunreinigt sind',
+      '17 08 02': 'Baustoffe auf Gipsbasis mit Ausnahme derjenigen, die unter 17 08 01 fallen',
+      '17 09 01': 'Bau- und Abbruchabfälle, die Quecksilber enthalten',
+      '17 09 02': 'Bau- und Abbruchabfälle, die PCB enthalten (z. B. PCB-haltige Dichtungsmassen, PCB-haltige Bodenbeläge auf Harzbasis, PCB-haltige Isolierverglasungen, PCB-haltige Kondensatoren)',
+      '17 09 03': 'sonstige Bau- und Abbruchabfälle (einschließlich gemischte Abfälle), die gefährliche Stoffe enthalten',
+      '17 09 04': 'gemischte Bau- und Abbruchabfälle mit Ausnahme derjenigen, die unter 17 09 01, 17 09 02 und 17 09 03 fallen',
+      '08 01 11': 'Farb- und Lackabfälle, die organische Lösemittel oder andere gefährliche Stoffe enthalten',
+      '08 01 12': 'Farb- und Lackabfälle mit Ausnahme derjenigen, die unter 08 01 11 fallen',
+      '08 01 17': 'Abfälle aus der Farb- oder Lackentfernung, die organische Lösemittel oder andere gefährliche Stoffe enthalten',
+      '08 01 18': 'Abfälle aus der Farb- oder Lackentfernung mit Ausnahme derjenigen, die unter 08 01 17 fallen',
+      '08 04 09': 'Klebstoff- und Dichtmassenabfälle, die organische Lösemittel oder andere gefährliche Stoffe enthalten',
+      '08 04 10': 'Klebstoff- und Dichtmassenabfälle mit Ausnahme derjenigen, die unter 08 04 09 fallen',
+      '13 01 01': 'Hydrauliköle, die PCB enthalten',
+      '13 02 08': 'andere Maschinen-, Getriebe- und Schmieröle',
+      '13 03 01': 'Isolier- und Wärmeübertragungsöle, die PCB enthalten',
+      '13 07 01': 'Heizöl und Diesel',
+      '14 06 01': 'Fluorchlorkohlenwasserstoffe, HFCKW, HFKW',
+      '15 01 01': 'Verpackungen aus Papier und Pappe',
+      '15 01 02': 'Verpackungen aus Kunststoff',
+      '15 01 03': 'Verpackungen aus Holz',
+      '15 01 04': 'Verpackungen aus Metall',
+      '15 01 06': 'gemischte Verpackungen',
+      '15 01 07': 'Verpackungen aus Glas',
+      '15 01 10': 'Verpackungen, die Rückstände gefährlicher Stoffe enthalten oder durch gefährliche Stoffe verunreinigt sind',
+      '15 02 02': 'Aufsaug- und Filtermaterialien (einschließlich Ölfilter a. n. g.), Wischtücher und Schutzkleidung, die durch gefährliche Stoffe verunreinigt sind',
+      '15 02 03': 'Aufsaug- und Filtermaterialien, Wischtücher und Schutzkleidung mit Ausnahme derjenigen, die unter 15 02 02 fallen',
+      '16 02 09': 'Transformatoren und Kondensatoren, die PCB enthalten',
+      '16 02 10': 'gebrauchte Geräte, die PCB enthalten oder damit verunreinigt sind, mit Ausnahme derjenigen, die unter 16 02 09 fallen',
+      '16 02 11': 'gebrauchte Geräte, die Fluorchlorkohlenwasserstoffe, HFCKW, HFKW enthalten',
+      '16 02 12': 'gebrauchte Geräte, die freies Asbest enthalten',
+      '16 02 13': 'gefährliche Bauteile enthaltende gebrauchte Geräte mit Ausnahme derjenigen, die unter 16 02 09 bis 16 02 12 fallen',
+      '16 02 14': 'gebrauchte Geräte mit Ausnahme derjenigen, die unter 16 02 09 bis 16 02 13 fallen',
+      '16 02 15': 'aus gebrauchten Geräten entfernte gefährliche Bauteile',
+      '16 02 16': 'aus gebrauchten Geräten entfernte Bauteile mit Ausnahme derjenigen, die unter 16 02 15 fallen',
+      '16 05 04': 'gefährliche Stoffe enthaltende Gase in Druckbehältern (einschließlich Halonen)',
+      '16 05 05': 'Gase in Druckbehältern mit Ausnahme derjenigen, die unter 16 05 04 fallen',
+      '16 06 01': 'Blei-Säure-Altbatterien',
+      '16 06 02': 'Nickel-Cadmium-Altbatterien',
+      '16 06 03': 'Quecksilber enthaltende Altbatterien',
+      '16 06 04': 'Alkali-Altbatterien (mit Ausnahme derjenigen, die unter 16 06 03 fallen)',
+      '16 06 07': 'Lithium-Altbatterien',
+      '16 06 13': 'gemischte Altbatterien',
+      '16 07 08': 'ölhaltige Abfälle',
+      '20 01 21': 'Leuchtstoffröhren und andere quecksilberhaltige Abfälle',
+      '20 01 23': 'gebrauchte Geräte, die Fluorchlorkohlenwasserstoffe enthalten',
+      '20 01 35': 'gebrauchte elektrische und elektronische Geräte, die gefährliche Bauteile enthalten, mit Ausnahme derjenigen, die unter 20 01 21 und 20 01 23 fallen',
+      '20 01 36': 'gebrauchte elektrische und elektronische Geräte mit Ausnahme derjenigen, die unter 20 01 21, 20 01 23 und 20 01 35 fallen',
+      '20 01 37': 'Holz, das gefährliche Stoffe enthält',
+      '20 01 38': 'Holz mit Ausnahme desjenigen, das unter 20 01 37 fällt',
+      '20 01 42': 'Altbatterien, die unter 16 06 01 bis 16 06 04, 16 06 08 bis 16 06 11 oder 16 06 14 fallen, und gemischte Altbatterien, die diese Altbatterien umfassen, einschließlich 16 06 07',
+      '20 01 43': 'unter 16 06 07 fallende Lithium-Altbatterien',
+      '20 01 44': 'Altbatterien mit Ausnahme derjenigen, die unter 20 01 42 und 20 01 43 fallen',
+    };
+    /** @param {Array<[string, boolean, string, string]>} rows @returns {Array<{code: string, hazardous: boolean, sv: string, en: string, de: string}>} */
+    const listOf = (rows) => rows.map(([code, hazardous, sv, en]) => ({ code, hazardous, sv, en, de: GERMAN[code] }));
     const CODES = listOf(ROWS); const ALL = CODES.concat(listOf(OTHER));
     const BY_CODE = new Map(ALL.map((c) => [c.code, c]));
     /** Whether a hazardous code holds only when the substances reach the limits (2 kap. 3 §), so that the waste is to be tried. @param {any} v */
@@ -121,39 +212,39 @@
     /**
      * How the waste is treated: the codes R 1-R 13 (avfallsförordningen bilaga 1, directive 2008/98/EC annex II) and D 1-D 15 (bilaga 2, annex I), their
      * main text, and the outcomes each can be. The outcomes are the app's proposal and no statute text; with several the person says which. D 11 is forbidden and has none.
-     * @type {Array<{code: string, outcomes: string[], sv: string, en: string}>}
+     * @type {Array<{code: string, outcomes: string[], sv: string, en: string, de: string}>}
      */
     const TREATMENTS = [
-      { code: 'R 1', outcomes: ['energy'], sv: 'Användning främst som bränsle eller annan energikälla.', en: 'Use principally as a fuel or other means to generate energy' },
-      { code: 'R 2', outcomes: ['recycling'], sv: 'Återställande eller regenerering av lösningsmedel.', en: 'Solvent reclamation/regeneration' },
-      { code: 'R 3', outcomes: ['reuse', 'recycling', 'backfilling'], sv: 'Materialåtervinning eller återställande av organiska ämnen som inte används som lösningsmedel.', en: 'Recycling/reclamation of organic substances which are not used as solvents (including composting and other biological transformation processes)' },
-      { code: 'R 4', outcomes: ['reuse', 'recycling'], sv: 'Materialåtervinning eller återställande av metaller eller metallföreningar.', en: 'Recycling/reclamation of metals and metal compounds' },
-      { code: 'R 5', outcomes: ['reuse', 'recycling', 'backfilling'], sv: 'Materialåtervinning eller återställande av andra oorganiska material.', en: 'Recycling/reclamation of other inorganic materials' },
-      { code: 'R 6', outcomes: ['recycling'], sv: 'Regenerering av syror eller baser.', en: 'Regeneration of acids or bases' },
-      { code: 'R 7', outcomes: ['recovery'], sv: 'Återvinning av komponenter som används för att minska föroreningar.', en: 'Recovery of components used for pollution abatement' },
-      { code: 'R 8', outcomes: ['recovery'], sv: 'Återvinning av katalysatorkomponenter.', en: 'Recovery of components from catalysts' },
-      { code: 'R 9', outcomes: ['recycling'], sv: 'Omraffinering av olja eller annan återanvändning av olja.', en: 'Oil re-refining or other reuses of oil' },
-      { code: 'R 10', outcomes: ['recovery'], sv: 'Markspridning med positiva effekter på jordbruket eller ekologin.', en: 'Land treatment resulting in benefit to agriculture or ecological improvement' },
-      { code: 'R 11', outcomes: ['reuse', 'recycling', 'backfilling', 'recovery'], sv: 'Användning av avfall som har uppkommit genom någon sådan hantering som avses i R 1-R 10.', en: 'Use of waste obtained from any of the operations numbered R 1 to R 10' },
-      { code: 'R 12', outcomes: ['interim'], sv: 'Utväxling av avfall som ska bli föremål för någon sådan hantering som avses i R 1-R 11.', en: 'Exchange of waste for submission to any of the operations numbered R 1 to R 11' },
-      { code: 'R 13', outcomes: ['interim'], sv: 'Lagring av avfall före någon sådan hantering som avses i R 1-R 12.', en: 'Storage of waste pending any of the operations numbered R 1 to R 12 (excluding temporary storage, pending collection, on the site where the waste is produced)' },
-      { code: 'D 1', outcomes: ['landfill'], sv: 'Deponering på eller under markytan.', en: 'Deposit into or on to land (e.g. landfill, etc.)' },
-      { code: 'D 2', outcomes: ['disposal'], sv: 'Behandling i markbädd.', en: 'Land treatment (e.g. biodegradation of liquid or sludgy discards in soils, etc.)' },
-      { code: 'D 3', outcomes: ['disposal'], sv: 'Djupinjicering.', en: 'Deep injection (e.g. injection of pumpable discards into wells, salt domes or naturally occurring repositories, etc.)' },
-      { code: 'D 4', outcomes: ['disposal'], sv: 'Invallning.', en: 'Surface impoundment (e.g. placement of liquid or sludgy discards into pits, ponds or lagoons, etc.)' },
-      { code: 'D 5', outcomes: ['landfill'], sv: 'Särskilt utformad markdeponering.', en: 'Specially engineered landfill (e.g. placement into lined discrete cells which are capped and isolated from one another and the environment, etc.)' },
-      { code: 'D 6', outcomes: ['disposal'], sv: 'Utsläpp till andra vatten än hav och oceaner.', en: 'Release into a water body except seas/oceans' },
-      { code: 'D 7', outcomes: ['disposal'], sv: 'Utsläpp till hav eller oceaner.', en: 'Release to seas/oceans including sea-bed insertion' },
-      { code: 'D 8', outcomes: ['interim'], sv: 'Biologisk behandling som inte omfattas av någon annan punkt i denna bilaga och som leder till en slutprodukt i form av en förening eller blandning som bortskaffas med någon sådan hantering som anges i D 1-D 12.', en: 'Biological treatment not specified elsewhere in this Annex which results in final compounds or mixtures which are discarded by means of any of the operations numbered D 1 to D 12' },
-      { code: 'D 9', outcomes: ['interim'], sv: 'Fysikalisk kemisk behandling som inte omfattas av någon annan punkt i denna bilaga och som leder till en slutprodukt i form av en förening eller blandning som bortskaffas med någon sådan hantering som anges i D 1-D 12 (t.ex. avdunstning, torkning eller kalcinering).', en: 'Physico-chemical treatment not specified elsewhere in this Annex which results in final compounds or mixtures which are discarded by means of any of the operations numbered D 1 to D 12 (e.g. evaporation, drying, calcination, etc.)' },
-      { code: 'D 10', outcomes: ['incineration'], sv: 'Förbränning på land.', en: 'Incineration on land' },
-      { code: 'D 11', outcomes: [], sv: 'Förbränning till havs.', en: 'Incineration at sea' },
-      { code: 'D 12', outcomes: ['landfill'], sv: 'Permanent lagring.', en: 'Permanent storage (e.g. emplacement of containers in a mine, etc.)' },
-      { code: 'D 13', outcomes: ['interim'], sv: 'Sammansmältning eller blandning före en hantering som anges i D 1-D 12.', en: 'Blending or mixing prior to submission to any of the operations numbered D 1 to D 12' },
-      { code: 'D 14', outcomes: ['interim'], sv: 'Omförpackning före något sådant bortskaffande som anges i D 1-D 13.', en: 'Repackaging prior to submission to any of the operations numbered D 1 to D 13' },
-      { code: 'D 15', outcomes: ['interim'], sv: 'Lagring före något sådant bortskaffande som anges i D 1-D 14.', en: 'Storage pending any of the operations numbered D 1 to D 14 (excluding temporary storage, pending collection, on the site where the waste is produced)' },
+      { code: 'R 1', outcomes: ['energy'], sv: 'Användning främst som bränsle eller annan energikälla.', en: 'Use principally as a fuel or other means to generate energy', de: 'Hauptverwendung als Brennstoff oder als anderes Mittel der Energieerzeugung' },
+      { code: 'R 2', outcomes: ['recycling'], sv: 'Återställande eller regenerering av lösningsmedel.', en: 'Solvent reclamation/regeneration', de: 'Rückgewinnung/Regenerierung von Lösemitteln' },
+      { code: 'R 3', outcomes: ['reuse', 'recycling', 'backfilling'], sv: 'Materialåtervinning eller återställande av organiska ämnen som inte används som lösningsmedel.', en: 'Recycling/reclamation of organic substances which are not used as solvents (including composting and other biological transformation processes)', de: 'Recycling/Rückgewinnung organischer Stoffe, die nicht als Lösemittel verwendet werden (einschließlich der Kompostierung und sonstiger biologischer Umwandlungsverfahren)' },
+      { code: 'R 4', outcomes: ['reuse', 'recycling'], sv: 'Materialåtervinning eller återställande av metaller eller metallföreningar.', en: 'Recycling/reclamation of metals and metal compounds', de: 'Recycling/Rückgewinnung von Metallen und Metallverbindungen' },
+      { code: 'R 5', outcomes: ['reuse', 'recycling', 'backfilling'], sv: 'Materialåtervinning eller återställande av andra oorganiska material.', en: 'Recycling/reclamation of other inorganic materials', de: 'Recycling/Rückgewinnung von anderen anorganischen Stoffen' },
+      { code: 'R 6', outcomes: ['recycling'], sv: 'Regenerering av syror eller baser.', en: 'Regeneration of acids or bases', de: 'Regenerierung von Säuren und Basen' },
+      { code: 'R 7', outcomes: ['recovery'], sv: 'Återvinning av komponenter som används för att minska föroreningar.', en: 'Recovery of components used for pollution abatement', de: 'Wiedergewinnung von Bestandteilen, die der Bekämpfung von Verunreinigungen dienen' },
+      { code: 'R 8', outcomes: ['recovery'], sv: 'Återvinning av katalysatorkomponenter.', en: 'Recovery of components from catalysts', de: 'Wiedergewinnung von Katalysatorenbestandteilen' },
+      { code: 'R 9', outcomes: ['recycling'], sv: 'Omraffinering av olja eller annan återanvändning av olja.', en: 'Oil re-refining or other reuses of oil', de: 'Erneute Ölraffination oder andere Wiederverwendungen von Öl' },
+      { code: 'R 10', outcomes: ['recovery'], sv: 'Markspridning med positiva effekter på jordbruket eller ekologin.', en: 'Land treatment resulting in benefit to agriculture or ecological improvement', de: 'Aufbringung auf den Boden zum Nutzen der Landwirtschaft oder zur ökologischen Verbesserung' },
+      { code: 'R 11', outcomes: ['reuse', 'recycling', 'backfilling', 'recovery'], sv: 'Användning av avfall som har uppkommit genom någon sådan hantering som avses i R 1-R 10.', en: 'Use of waste obtained from any of the operations numbered R 1 to R 10', de: 'Verwendung von Abfällen, die bei einem der unter R 1 bis R 10 aufgeführten Verfahren gewonnen werden' },
+      { code: 'R 12', outcomes: ['interim'], sv: 'Utväxling av avfall som ska bli föremål för någon sådan hantering som avses i R 1-R 11.', en: 'Exchange of waste for submission to any of the operations numbered R 1 to R 11', de: 'Austausch von Abfällen, um sie einem der unter R 1 bis R 11 aufgeführten Verfahren zu unterziehen' },
+      { code: 'R 13', outcomes: ['interim'], sv: 'Lagring av avfall före någon sådan hantering som avses i R 1-R 12.', en: 'Storage of waste pending any of the operations numbered R 1 to R 12 (excluding temporary storage, pending collection, on the site where the waste is produced)', de: 'Lagerung von Abfällen bis zur Anwendung eines der unter R 1 bis R 12 aufgeführten Verfahren (ausgenommen zeitweilige Lagerung – bis zur Sammlung – auf dem Gelände der Entstehung der Abfälle)' },
+      { code: 'D 1', outcomes: ['landfill'], sv: 'Deponering på eller under markytan.', en: 'Deposit into or on to land (e.g. landfill, etc.)', de: 'Ablagerungen in oder auf dem Boden (z.B. Deponien usw.)' },
+      { code: 'D 2', outcomes: ['disposal'], sv: 'Behandling i markbädd.', en: 'Land treatment (e.g. biodegradation of liquid or sludgy discards in soils, etc.)', de: 'Behandlung im Boden (z.B. biologischer Abbau von flüssigen oder schlammigen Abfällen im Erdreich usw.)' },
+      { code: 'D 3', outcomes: ['disposal'], sv: 'Djupinjicering.', en: 'Deep injection (e.g. injection of pumpable discards into wells, salt domes or naturally occurring repositories, etc.)', de: 'Verpressung (z.B. Verpressung pumpfähiger Abfälle in Bohrlöcher, Salzdome oder natürliche Hohlräume usw.)' },
+      { code: 'D 4', outcomes: ['disposal'], sv: 'Invallning.', en: 'Surface impoundment (e.g. placement of liquid or sludgy discards into pits, ponds or lagoons, etc.)', de: 'Oberflächenaufbringung (z.B. Ableitung flüssiger oder schlammiger Abfälle in Gruben, Teiche oder Lagunen usw.)' },
+      { code: 'D 5', outcomes: ['landfill'], sv: 'Särskilt utformad markdeponering.', en: 'Specially engineered landfill (e.g. placement into lined discrete cells which are capped and isolated from one another and the environment, etc.)', de: 'Speziell angelegte Deponien (z.B. Ablagerung in abgedichteten, getrennten Räumen, die gegeneinander und gegen die Umwelt verschlossen und isoliert werden, usw.)' },
+      { code: 'D 6', outcomes: ['disposal'], sv: 'Utsläpp till andra vatten än hav och oceaner.', en: 'Release into a water body except seas/oceans', de: 'Einleitung in ein Gewässer mit Ausnahme von Meeren/Ozeanen' },
+      { code: 'D 7', outcomes: ['disposal'], sv: 'Utsläpp till hav eller oceaner.', en: 'Release to seas/oceans including sea-bed insertion', de: 'Einleitung in Meere/Ozeane einschließlich Einbringung in den Meeresboden' },
+      { code: 'D 8', outcomes: ['interim'], sv: 'Biologisk behandling som inte omfattas av någon annan punkt i denna bilaga och som leder till en slutprodukt i form av en förening eller blandning som bortskaffas med någon sådan hantering som anges i D 1-D 12.', en: 'Biological treatment not specified elsewhere in this Annex which results in final compounds or mixtures which are discarded by means of any of the operations numbered D 1 to D 12', de: 'Biologische Behandlung, die nicht an anderer Stelle in diesem Anhang beschrieben ist und durch die Endverbindungen oder Gemische entstehen, die mit einem der unter D 1 bis D 12 aufgeführten Verfahren entsorgt werden' },
+      { code: 'D 9', outcomes: ['interim'], sv: 'Fysikalisk kemisk behandling som inte omfattas av någon annan punkt i denna bilaga och som leder till en slutprodukt i form av en förening eller blandning som bortskaffas med någon sådan hantering som anges i D 1-D 12 (t.ex. avdunstning, torkning eller kalcinering).', en: 'Physico-chemical treatment not specified elsewhere in this Annex which results in final compounds or mixtures which are discarded by means of any of the operations numbered D 1 to D 12 (e.g. evaporation, drying, calcination, etc.)', de: 'Chemisch-physikalische Behandlung, die nicht an anderer Stelle in diesem Anhang beschrieben ist und durch die Endverbindungen oder Gemische entstehen, die mit einem der unter D 1 bis D 12 aufgeführten Verfahren entsorgt werden (z.B. Verdampfen, Trocknen, Kalzinieren usw.)' },
+      { code: 'D 10', outcomes: ['incineration'], sv: 'Förbränning på land.', en: 'Incineration on land', de: 'Verbrennung an Land' },
+      { code: 'D 11', outcomes: [], sv: 'Förbränning till havs.', en: 'Incineration at sea', de: 'Verbrennung auf See' },
+      { code: 'D 12', outcomes: ['landfill'], sv: 'Permanent lagring.', en: 'Permanent storage (e.g. emplacement of containers in a mine, etc.)', de: 'Dauerlagerung (z.B. Lagerung von Behältern in einem Bergwerk usw.)' },
+      { code: 'D 13', outcomes: ['interim'], sv: 'Sammansmältning eller blandning före en hantering som anges i D 1-D 12.', en: 'Blending or mixing prior to submission to any of the operations numbered D 1 to D 12', de: 'Vermengung oder Vermischung vor Anwendung eines der unter D 1 bis D 12 aufgeführten Verfahren' },
+      { code: 'D 14', outcomes: ['interim'], sv: 'Omförpackning före något sådant bortskaffande som anges i D 1-D 13.', en: 'Repackaging prior to submission to any of the operations numbered D 1 to D 13', de: 'Neuverpacken vor Anwendung eines der unter D 1 bis D 13 aufgeführten Verfahren' },
+      { code: 'D 15', outcomes: ['interim'], sv: 'Lagring före något sådant bortskaffande som anges i D 1-D 14.', en: 'Storage pending any of the operations numbered D 1 to D 14 (excluding temporary storage, pending collection, on the site where the waste is produced)', de: 'Lagerung bis zur Anwendung eines der unter D 1 bis D 14 aufgeführten Verfahren (ausgenommen zeitweilige Lagerung – bis zur Sammlung – auf dem Gelände der Entstehung der Abfälle)' },
     ];
-    /** @param {any} v `R 4`, `r4` @returns {{code: string, outcomes: string[], sv: string, en: string}|null} */
+    /** @param {any} v `R 4`, `r4` @returns {{code: string, outcomes: string[], sv: string, en: string, de: string}|null} */
     const treatment = (v) => { const m = /^\s*([RD])\s*(\d{1,2})\s*$/i.exec(String(v || '')); return (m && TREATMENTS.find((x) => x.code === `${m[1].toUpperCase()} ${Number(m[2])}`)) || null; };
     /** The outcome of a treatment: the one it has, else the person's when it is one of those it can be, else ''. @param {any} v @param {any} [said] */
     const outcomeOf = (v, said) => { const x = treatment(v); return !x ? '' : x.outcomes.length === 1 ? x.outcomes[0] : x.outcomes.includes(String(said)) ? String(said) : ''; };
@@ -164,28 +255,28 @@
     /** The codes that stand for a mixture. */
     const MIXED = new Set(['17 01 07', '17 04 07', '17 09 04']);
     /**
-     * The codes of one material within a fraction, by the words that name it, in the Nordic languages and English: `word` the whole
+     * The codes of one material within a fraction, by the words that name it, in the Nordic languages, English and German: `word` the whole
      * word, `edge` at its start or end, `any` anywhere.
      * @type {Record<string, Array<{code: string, word?: string[], edge?: string[], any?: string[]}>>}
      */
     const MATERIALS = {
       mineral: [
         { code: '17 01 01', any: ['beton', 'concrete', 'steyp'] },
-        { code: '17 01 02', edge: ['tegl'], any: ['tegel', 'brick', 'tiili'] },
-        { code: '17 01 03', edge: ['kakel'], any: ['klinker', 'clinker', 'keramik', 'ceramic', 'keraami'] },
-        { code: '17 05 04', word: ['sten', 'stein', 'stone', 'kivi', 'sandsten', 'sandstone'], any: ['natursten', 'naturstein', 'granit', 'marmor', 'marble', 'kalksten', 'limestone', 'skiffer', 'slate'] },
+        { code: '17 01 02', edge: ['tegl'], any: ['tegel', 'brick', 'tiili', 'ziegel'] },
+        { code: '17 01 03', edge: ['kakel', 'fliese', 'fliesen'], any: ['klinker', 'clinker', 'keramik', 'ceramic', 'keraami', 'steinzeug', 'steingut'] },
+        { code: '17 05 04', word: ['sten', 'stein', 'stone', 'kivi', 'sandsten', 'sandstone', 'sandstein'], any: ['natursten', 'naturstein', 'granit', 'marmor', 'marble', 'kalksten', 'limestone', 'kalkstein', 'skiffer', 'slate', 'schiefer'] },
       ],
       metall: [
-        { code: '17 04 01', edge: ['brons', 'bronze'], any: ['koppar', 'kobber', 'copper', 'kupari', 'mässing', 'messing', 'brass'] },
+        { code: '17 04 01', edge: ['brons', 'bronze'], any: ['koppar', 'kobber', 'copper', 'kupfer', 'kupari', 'mässing', 'messing', 'brass'] },
         { code: '17 04 02', any: ['aluminium', 'aluminum'] },
-        { code: '17 04 03', word: ['bly', 'lead', 'lyijy'] },
+        { code: '17 04 03', word: ['bly', 'lead', 'lyijy', 'blei'] },
         { code: '17 04 04', word: ['sink'], edge: ['zink', 'zinc'] },
-        { code: '17 04 05', edge: ['stål', 'stál', 'steel', 'järn', 'jern', 'iron', 'teräs', 'rauta'], any: ['rostfri', 'stainless'] },
-        { code: '17 04 06', word: ['tenn', 'tina'] },
+        { code: '17 04 05', edge: ['stål', 'stál', 'steel', 'stahl', 'eisen', 'järn', 'jern', 'iron', 'teräs', 'rauta'], any: ['rostfri', 'stainless'] },
+        { code: '17 04 06', word: ['tenn', 'tina', 'zinn'] },
       ],
       ovrigt: [
-        { code: '17 03 02', any: ['bitum', 'asfalt', 'asphalt', 'takpapp', 'kattohuopa'] },
-        { code: '17 06 04', word: ['stenull', 'steinull', 'steinuld', 'stenuld', 'glasull', 'glassull', 'glasuld', 'rockwool'], any: ['mineralull', 'mineraluld', 'mineralvilla', 'vuorivilla', 'lasivilla', 'isolering', 'isolasjon', 'insulation', 'mineral wool', 'glass wool', 'stone wool', 'rock wool'] },
+        { code: '17 03 02', any: ['bitum', 'asfalt', 'asphalt', 'takpapp', 'dachpappe', 'kattohuopa'] },
+        { code: '17 06 04', word: ['stenull', 'steinull', 'steinuld', 'stenuld', 'glasull', 'glassull', 'glasuld', 'steinwolle', 'glaswolle', 'rockwool'], any: ['mineralull', 'mineraluld', 'mineralvilla', 'mineralwolle', 'dämmstoff', 'dämmung', 'dämmplatte', 'vuorivilla', 'lasivilla', 'isolering', 'isolasjon', 'insulation', 'mineral wool', 'glass wool', 'stone wool', 'rock wool'] },
       ],
     };
     const wordsOf = (/** @type {any} */ s) => String(s || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
@@ -196,7 +287,7 @@
         || words.some((w) => (m.word || []).includes(w) || (m.edge || []).some((x) => w.startsWith(x) || w.endsWith(x)))).map((m) => m.code);
     }
     /** Words for substances that make waste hazardous: a material named so gets no ordinary code of its own, and is to be examined. */
-    const SUSPECT = /asbest|eternit|(^| )pcb|kreosot|creosote|stenkolstjär|coal tar|kvicksilver|mercury/;
+    const SUSPECT = /asbest|eternit|(^| )pcb|kreosot|creosote|stenkolstjär|coal tar|(^| )(?:steinkohlen|kohlen)?teer|kvicksilver|mercury|quecksilber|holzschutzmittel|(^| )(?:kmf|pak)( |$)/;
     /** @param {any[]} texts */
     const suspect = (...texts) => texts.some((x) => SUSPECT.test(wordsOf(x).join(' ')));
     /**
@@ -215,7 +306,7 @@
       }
       return { code: whole, mixed: MIXED.has(whole) };
     }
-    /** A code of the list, written `17 01 01` with or without the asterisk and the spaces, or null. @param {any} v @returns {{code: string, hazardous: boolean, sv: string, en: string}|null} */
+    /** A code of the list, written `17 01 01` with or without the asterisk and the spaces, or null. @param {any} v @returns {{code: string, hazardous: boolean, sv: string, en: string, de: string}|null} */
     function get(v) {
       const digits = String(v || '').replace(/[\s*]/g, '');
       return (/^\d{6}$/.test(digits) && BY_CODE.get(digits.replace(/(\d\d)(?=\d)/g, '$1 '))) || null;
@@ -230,9 +321,11 @@
     }
     /** A code as it is written, with the asterisk of a hazardous one. @param {any} v */
     const written = (v) => { const c = get(v); return c ? c.code + (c.hazardous ? '*' : '') : String(v || ''); };
-    /** The text of a code, in Swedish for a Swedish reader and in English for others, without its full stop. @param {any} v @param {string} [lang] */
-    const textOf = (v, lang = 'sv') => { const c = get(v); return c ? (lang === 'sv' ? c.sv : c.en).replace(/\.$/, '') : ''; };
+    /** A code's or a treatment's text in a language, without its full stop. @param {any} x one of ALL or TREATMENTS @param {string} lang */
+    const textIn = (x, lang) => String((['sv', 'de'].includes(lang) && x[lang]) || x.en).replace(/\.$/, '');
+    /** The text of a code, in the reader's language and in English where it has none, without its full stop. @param {any} v @param {string} [lang] */
+    const textOf = (v, lang = 'sv') => { const c = get(v); return c ? textIn(c, lang) : ''; };
 
-    return { SOURCES, CODES, ALL, WHOLE, MIXED, OUTCOMES, TREATMENTS, TRANSPORTS, tried, treatment, outcomeOf, propose, suspect, get, fractionOf, written, textOf };
+    return { SOURCES, CODES, ALL, WHOLE, MIXED, OUTCOMES, TREATMENTS, TRANSPORTS, tried, treatment, outcomeOf, propose, suspect, get, fractionOf, written, textOf, textIn };
   });
 })();
