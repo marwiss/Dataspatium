@@ -1,7 +1,7 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * The card *Pröva mot Bebauungsplan och HBO* in Kontrollera for an IFC model while the country for modelling is Germany (P-2737). On the
+ * The card *Pröva mot Bebauungsplan och Bauordnung* in Kontrollera for an IFC model while the country for modelling is Germany (P-2737). On the
  * person's press the building is measured from the model and held against the German plans of the workspace it stands in and against the
  * state's building act (data/germany-check). The ground is the workspace's terrain where it has one, since the act counts from the
  * natural ground, else the one the model draws. *Hämta fastigheten* fetches the parcels and the land use round the building from the
@@ -94,10 +94,20 @@
       const others = parts.place ? await othersOf(id, building, apart.list, o.list || [], terrain ? terrain.at : null, parts.parts) : { list: [], more: 0 };
       const plot = o.plot || (near && !near.why ? near.area : null);
       const day = o.day || (await dates.dayOf(id)).day;
-      const got = germany.check(building, { state: code, day, groundAt: terrain ? terrain.at : own, ground: terrain ? 'terrain' : own ? 'model' : '', plans, others: others.list, houses: apart.list.length > 1 ? apart.list.map((b, i) => ({ name: t('germany.house', { n: i + 1 }), building: b, near: near && near.houses && near.houses.length === apart.list.length ? near.houses[i] : null })) : [], boundary: near, plot, side: o.side, zone: /** @type {any} */ (o.zone || ''), inner: o.law === '34' });
+      const middle = parts.place && outlineOf(building).length ? outlineOf(building)[0] : null; const at = middle && Number.isFinite(middle[0]) && Number.isFinite(middle[1]) ? geo.swerefToWgs84(middle[0], middle[1]) : null;
+      const got = germany.check(building, { state: code, at, day, groundAt: terrain ? terrain.at : own, ground: terrain ? 'terrain' : own ? 'model' : '', plans, others: others.list, houses: apart.list.length > 1 ? apart.list.map((b, i) => ({ name: t('germany.house', { n: i + 1 }), building: b, near: near && near.houses && near.houses.length === apart.list.length ? near.houses[i] : null })) : [], boundary: near, plot, side: o.side, zone: /** @type {any} */ (o.zone || ''), inner: o.law === '34' });
       return Object.assign(got, { day, houses: apart.list.length, housesMay: apart.may, housesApart: apart.apart, housesLeft: Number.isFinite(apart.left) ? apart.left : -1, othersLeft: others.more, near, terrain: terrain ? terrain.name : '', placed: !!parts.place, building, plans: plans.map((p) => ({ id: p.id, name: p.name, bauNVO: p.bauNVO })), stateName: state ? state.name : '' });
     }
 
+    /** The sections of each act that the words point at. */
+    const CITE = /** @type {Record<string, Record<string, string>>} */ ({
+      NW: { act: 'BauO NRW', plan: '§ 6 Abs. 5', border: '§ 6 Abs. 1', open: '§ 6 Abs. 2', garage: '§ 6 Abs. 8', around: '§ 6 Abs. 12' },
+      BY: { act: 'BayBO', plan: 'Art. 6 Abs. 5', border: 'Art. 6 Abs. 1', open: 'Art. 6 Abs. 2', garage: 'Art. 6 Abs. 7', around: 'Art. 6' },
+    });
+    /** A text of Hesse's act, or the one for the other states with their act and section in it. @param {string} key @param {string} state @param {Record<string, any>} [p] @param {string} [cite] */
+    const said = (key, state, p = {}, cite = '') => { const c = CITE[state]; return c ? t(key + '.state', Object.assign({ act: c.act, section: c[cite] || '' }, p)) : t(key, p); };
+    /** The texts whose words or section differ between the acts, with the section they point at. */
+    const VARIES = { plan: 'plan', steep: '', 'state.day': '', 'boundary.fetched': '', 'edition.before': '' };
     const n = (/** @type {any} */ v, /** @type {number} */ most = 2, /** @type {number} */ least = 0) => i18n.formatNumber(v, { maximumFractionDigits: most, minimumFractionDigits: least });
     /** A span as text; an open one by what is certain. @param {{lo: number, hi: number}|null|undefined} v @param {string} unit @param {number} [most] @param {number} [least] */
     const span = (v, unit, most = 2, least = 0) => (!v ? t('germany.nothing') : !Number.isFinite(v.hi) ? t('germany.atleast', { value: n(v.lo, most, least) + unit }) : Math.abs(v.hi - v.lo) < 1e-9 ? n(v.lo, most, least) + unit : n(v.lo, most, least) + '–' + n(v.hi, most, least) + unit);
@@ -107,12 +117,12 @@
     function saidOf(x, bare = false) {
       const house = !bare && x.extra && x.extra.house ? x.extra.house + ': ' : '';
       if (x.what === 'facade') {
-        const has = x.extra.distance === null ? '' : ' ' + t('germany.facade.has', { distance: n(x.extra.distance, 2, 2) + '\u00a0m' }) + (x.note ? ' ' + t('germany.facade.' + x.note, { beside: x.extra.beside }) : '');
-        const by = x.extra.by ? ' ' + t('germany.facade.by.' + x.extra.by) : '';
+        const has = x.extra.distance === null ? '' : ' ' + t('germany.facade.has', { distance: n(x.extra.distance, 2, 2) + '\u00a0m' }) + (x.note ? ' ' + said('germany.facade.' + x.note, x.extra.state, { beside: x.extra.beside }, x.note) : '');
+        const by = x.extra.by ? ' ' + (x.extra.by === 'plan' ? said('germany.facade.by.plan', x.extra.state, {}, 'plan') : t('germany.facade.by.' + x.extra.by)) : '';
         return house + t('germany.facade', { bearing: x.extra.bearing, height: span(x.value, '\u00a0m', 2, 2), needs: span(x.limit, '\u00a0m', 2, 2) }) + by + has;
       }
-      if (x.what === 'apart') return t('germany.apart.' + x.status, { name: x.extra.name, other: x.extra.other, distance: n(x.extra.distance, 2, 2) + '\u00a0m' }) + (x.note ? ' ' + t('germany.beside.' + x.note) : '');
-      if (x.what === 'beside') return t('germany.beside.' + x.status, { name: x.extra.name, distance: n(x.extra.distance, 2, 2) + '\u00a0m' }) + (x.note ? ' ' + t('germany.beside.' + x.note) : '');
+      if (x.what === 'apart') return t('germany.apart.' + x.status, { name: x.extra.name, other: x.extra.other, distance: n(x.extra.distance, 2, 2) + '\u00a0m' }) + (x.note ? ' ' + said('germany.beside.' + x.note, x.extra.state, {}, x.note) : '');
+      if (x.what === 'beside') return t('germany.beside.' + x.status, { name: x.extra.name, distance: n(x.extra.distance, 2, 2) + '\u00a0m' }) + (x.note ? ' ' + said('germany.beside.' + x.note, x.extra.state, {}, x.note) : '');
       if (x.what.startsWith('around.')) { const u = x.what === 'around.area' ? '\u00a0m²' : x.what === 'around.share' ? '' : '\u00a0m'; return t('germany.line.' + x.what, { value: span(x.value, u, 2), range: span(x.limit, u, 2), n: x.extra.n }) + ' ' + t('germany.around.' + x.note); }
       const unit = /** @type {any} */ (UNIT)[x.what] || ''; const value = span(x.value, unit, x.what === 'storeys' ? 0 : x.what === 'area' || x.what === 'floor' || x.what === 'mass' ? 1 : unit ? 2 : 3);
       return house + t('germany.line.' + x.what, { value, limit: x.limit && x.limit.most !== null && x.limit.most !== undefined ? n(x.limit.most) + unit : '' });
@@ -120,7 +130,7 @@
     /** @param {any} f */
     const titleOf = (f) => t('germany.check.' + f.check) + (f.rule ? ' (' + f.rule.replace(/(§§?) /g, '$1\u00a0') + ')' : '');
     /** What a finding rests on, in words. @param {any} f */
-    const assumedOf = (f) => f.assume.map((/** @type {string} */ a) => t('germany.assume.' + a, { margin: n(germany.MARGIN) + '\u00a0m' })).join(' ');
+    const assumedOf = (f) => f.assume.map((/** @type {string} */ a) => { const p = { margin: n(germany.MARGIN) + '\u00a0m' }; return a === 'state' ? t('germany.assume.nostate') : Object.prototype.hasOwnProperty.call(VARIES, a) ? said('germany.assume.' + a, f.state, p, /** @type {any} */ (VARIES)[a]) : t('germany.assume.' + a, p); }).join(' ');
     /** What the person has said of the plot, kept for the model. @param {string} id @returns {Promise<{plot: number|null, side: number|null, zone: string, law?: string}|null>} */
     const factsOf = (id) => idb.getSetting(KEPT + id, null);
 
@@ -169,16 +179,16 @@
       }
       /** The act's edition and the day it was read, or that the state's act is not at hand. @param {any} r */
       function basisOf(r) {
-        const set = germany.mapped(r.measures.state) && germany.editionOf(r.day) !== 'none' ? rulesets.of(germany.editionOf(r.day) ? 'de-he-permit-hbo2018' : 'de-he-permit-hbo2025') : null;
-        return h('p', { class: 'dm-help dm-xs', 'data-germany-basis': '', text: (set ? t('germany.basis', { name: set.name, read: set.read }) : germany.mapped(r.measures.state) ? t('germany.assume.state.day') : t(r.stateName ? 'germany.basis.state' : 'germany.basis.none', { state: r.stateName })) + ' ' + t('germany.support') });
+        const set = germany.setOf(r.measures.state, r.day);
+        return h('p', { class: 'dm-help dm-xs', 'data-germany-basis': '', text: (set ? t('germany.basis', { name: set.name, read: set.read }) : germany.mapped(r.measures.state) ? said('germany.assume.state.day', r.measures.state) : t(r.stateName ? 'germany.basis.state' : 'germany.basis.none', { state: r.stateName })) + ' ' + t('germany.support') });
       }
       function draw() {
         const r = st.result; const code = (country.state() || {}).code || '';
-        replace(el, h('h3', { text: t('germany.title') }), h('p', { class: 'dm-help', text: t('germany.help') }), dated, h('div', { class: 'dm-row-wrap' }, Object.values(fields)),
+        replace(el, h('h3', { text: t('germany.name') }), h('p', { class: 'dm-help', text: t('germany.about') }), dated, h('div', { class: 'dm-row-wrap' }, Object.values(fields)),
           h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('germany.run'), icon: 'ruler', size: 'sm', loading: st.busy, title: t('germany.run.hint'), 'data-germany-run': '', onClick: () => press() }),
-            parcels.has(code) ? ui.button({ label: t('germany.fetch'), icon: 'download', size: 'sm', variant: 'ghost', disabled: st.busy, title: t('germany.fetch.hint'), 'data-germany-fetch': '', onClick: () => press(true) }) : null),
+            parcels.has(code) ? ui.button({ label: t('germany.fetch'), icon: 'download', size: 'sm', variant: 'ghost', disabled: st.busy, title: t('germany.fetch.tip'), 'data-germany-fetch': '', onClick: () => press(true) }) : null),
           st.error ? h('p', { class: 'dm-error dm-small', 'data-germany-error': '', text: st.error }) : null, consentWay.button(st.error, () => press(true)),
-          r ? measuresOf(r) : null, r && (r.houses > 1 || r.housesLeft || (r.housesMay || []).length) ? h('p', { class: 'dm-small', 'data-germany-houses': String(r.houses), text: [r.houses > 1 ? t('germany.houses', { n: r.houses }) : '', r.housesLeft > 0 ? t('germany.houses.left', { n: r.housesLeft }) : r.housesLeft ? t('germany.houses.wide') : ''].concat((r.housesMay || []).map((/** @type {string} */ m) => t('germany.houses.may.' + m, { distance: n(r.housesApart, 1) + '\u00a0m' }))).filter(Boolean).join(' ') }) : null, r && r.measures.storeys && r.measures.storeys.list.length ? h('ul', { class: 'dm-stack-xs' }, r.measures.storeys.list.map((/** @type {any} */ s) => h('li', { class: 'dm-small', 'data-germany-storey': s.name, 'data-state': s.state }, t('germany.storey.' + s.state, { name: s.name, height: n(s.height, 2, 2) + '\u00a0m', area: n(s.gross, 1) + '\u00a0m²' }) + (s.why ? ' ' + t('germany.storey.why.' + s.why) : '')))) : null,
+          r ? measuresOf(r) : null, r && (r.houses > 1 || r.housesLeft || (r.housesMay || []).length) ? h('p', { class: 'dm-small', 'data-germany-houses': String(r.houses), text: [r.houses > 1 ? t('germany.houses', { n: r.houses }) : '', r.housesLeft > 0 ? t('germany.houses.left', { n: r.housesLeft }) : r.housesLeft ? t('germany.houses.wide') : ''].concat((r.housesMay || []).map((/** @type {string} */ m) => t('germany.houses.may.' + m, { distance: n(r.housesApart, 1) + '\u00a0m' }))).filter(Boolean).join(' ') }) : null, r && r.measures.storeys && r.measures.storeys.list.length ? h('ul', { class: 'dm-stack-xs' }, r.measures.storeys.list.map((/** @type {any} */ s) => h('li', { class: 'dm-small', 'data-germany-storey': s.name, 'data-state': s.state }, t('germany.storey.' + s.state, { name: s.name, height: n(s.height, 2, 2) + '\u00a0m', area: n(s.gross, 1) + '\u00a0m²' }) + (s.why ? ' ' + t('germany.storey.why.' + s.why + (CITE[r.measures.state] ? '.' + r.measures.state : '')) : '')))) : null,
           r && !r.plans.length ? h('p', { class: 'dm-small', 'data-germany-noplan': '', text: t(r.placed ? 'germany.noplan' : 'germany.noplace') }) : null, r ? h('div', { class: 'dm-stack-sm' }, r.findings.map(findingOf)) : null, r && r.othersLeft ? h('p', { class: 'dm-small', 'data-germany-others-left': '', text: t('germany.others.left', { n: r.othersLeft }) }) : null, r ? basisOf(r) : null);
       }
       draw();

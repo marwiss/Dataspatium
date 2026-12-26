@@ -4585,7 +4585,7 @@ For the kinds: `model`.
 
 ### check.germany
 
-Tries the building against the Bebauungsplan, BauNVO and the state's distances (Check against the Bebauungsplan and HBO).
+Tries the building against the Bebauungsplan, BauNVO and the state's distances (Check against the Bebauungsplan and the Bauordnung).
 
 For the kinds: `model`.
 

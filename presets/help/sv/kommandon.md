@@ -4585,7 +4585,7 @@ För slagen: `model`.
 
 ### check.germany
 
-Prövar byggnaden mot Bebauungsplan, BauNVO och delstatens krav på avstånd (Pröva mot Bebauungsplan och HBO).
+Prövar byggnaden mot Bebauungsplan, BauNVO och delstatens krav på avstånd (Pröva mot Bebauungsplan och Bauordnung).
 
 För slagen: `model`.
 

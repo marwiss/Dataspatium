@@ -3,7 +3,7 @@
 /**
  * The German parcels (*Flurstücke*) and the land use round a building, for the *Abstandsflächen* and the plot's area (data/germany-boundary,
  * P-2737). A state keeps its own cadastre: Hesse's *ALKIS vereinfacht* is an open WFS without a key that answers every origin (tried
- * 2026-12-25), the same address as in presets/geodata. Fetched only on the person's press, and api/http asks the consent for the purpose
+ * 2026-12-25), the same address as in presets/geodata, and so is North Rhine-Westphalia's of the same product (2026-12-26). Bavaria's is not open. Fetched only on the person's press, and api/http asks the consent for the purpose
  * api and the host. What leaves the app is the box round the building, widened by REACH and rounded outwards to whole ten metres.
  */
 (function () {
@@ -11,7 +11,8 @@
   const D = globalThis.Dataspatium;
   D.define('api/de-parcels', ['api/http', 'data/geo', 'data/germany-boundary'], (http, geo, boundary) => {
     /** The cadastral service of each state that has one here. */
-    const SERVICES = { HE: { id: 'hessen-alkis', name: 'Hessen: ALKIS vereinfacht', url: 'https://www.gds.hessen.de/wfs2/aaa-suite/cgi-bin/alkis/vereinf/wfs' } };
+    const SERVICES = { HE: { id: 'hessen-alkis', name: 'Hessen: ALKIS vereinfacht', url: 'https://www.gds.hessen.de/wfs2/aaa-suite/cgi-bin/alkis/vereinf/wfs' },
+      NW: { id: 'nrw-alkis', name: 'Nordrhein-Westfalen: ALKIS vereinfacht', url: 'https://www.wfs.nrw.de/geobasis/wfs_nw_alkis_vereinfacht' } };
     /** Metres round the building: more than any Abstandsfläche of a building of 100 metres. */
     const REACH = 50;
     const TYPES = ['ave:Flurstueck', 'ave:Nutzung'];
@@ -40,12 +41,12 @@
      * @returns {Promise<any>} data/germany-boundary read's answer
      */
     async function fetchAround(state, outline, options = {}) {
-      const service = SERVICES[/** @type {'HE'} */ (state)]; if (!service) throw new Error(D.t('germany.err.noservice'));
+      const service = SERVICES[/** @type {'HE'|'NW'} */ (state)]; if (!service) throw new Error(D.t('germany.err.noservice'));
       const gml = await D.ensure(['import'], () => D.require('io/importers/gml')); const features = [];
       for (const url of urlsOf(override || service.url, outline, options.buildings === true)) {
         const res = await http.request({ url, method: 'GET', rateKey: service.id, signal: options.signal });
         if (!res.ok) throw http.httpError(res, service.name);
-        if (!gml.sniff(res.text)) throw new Error(D.t('germany.err.answer'));
+        if (!gml.sniff(res.text)) throw new Error(D.t('germany.err.reply', { name: service.name }));
         const got = await gml.read(res.text);
         if (got.features.length >= MOST) throw new Error(D.t('germany.err.many'));
         features.push(...got.features);
