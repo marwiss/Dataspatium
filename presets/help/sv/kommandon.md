@@ -1239,6 +1239,434 @@ await dm_run("compare_versions", a="Huset", b="Huset ny", by_guid=None, whole=No
 dm_run("compare_versions", a = "Huset", b = "Huset ny", by_guid = NULL, whole = NULL, entries = NULL)
 ```
 
+### list_schedule_rules
+
+Listar reglerna som ger tidplanens uppgifter deras element, och vad de tar.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `schedule` (text, får utelämnas): tidplanens namn, nummer eller GlobalId, eller null när modellen har en.
+- `with_steps` (ja eller nej, får utelämnas): true för stegen som gör kopplingarna.
+
+Svar: `dataset`, `schedule`, `rules`, `adds`, `without_task`, `without_elements`, `steps`, `more_steps`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_schedule_rules --args '{"dataset": "Huset", "schedule": null, "with_steps": true}'
+```
+
+```python
+await dm_run("list_schedule_rules", dataset="Huset", schedule=None, with_steps=True)
+```
+
+```r
+dm_run("list_schedule_rules", dataset = "Huset", schedule = NULL, with_steps = TRUE)
+```
+
+### update_schedule_rules
+
+Sätter reglerna som ger tidplanens uppgifter deras element.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `schedule` (text, får utelämnas): tidplanens namn, nummer eller GlobalId, eller null när modellen har en.
+- `rules` (lista): alla regler i ordning; en tom lista tar bort dem.
+
+Svar: `dataset`, `schedule`, `rules`, `adds`, `without_task`, `without_elements`, `steps`, `more_steps`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run update_schedule_rules --args '{"dataset": "Huset", "schedule": null, "rules": [{"task": "Resa stomme", "storey": "Plan 1", "ifc_class": "IfcWall"}, {"by": "tag"}]}'
+```
+
+```python
+await dm_run("update_schedule_rules", dataset="Huset", schedule=None, rules=[{"task": "Resa stomme", "storey": "Plan 1", "ifc_class": "IfcWall"}, {"by": "tag"}])
+```
+
+```r
+dm_run("update_schedule_rules", dataset = "Huset", schedule = NULL, rules = list(list(task = "Resa stomme", storey = "Plan 1", ifc_class = "IfcWall"), list(by = "tag")))
+```
+
+### create_setting_out_points
+
+Gör en lista med utsättningspunkter ur en modell.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `ifc_class` (text, får utelämnas): elementen vars hörn som ska med, efter IFC-klass, till exempel IfcFooting, IfcColumn eller IfcWall.
+- `elements` (lista, får utelämnas): de här elementen i stället, med sina GlobalId.
+- `grid` (ja eller nej, får utelämnas): även modulnätets korsningar; null för ja när modellen har ett modulnät.
+- `storey` (text, får utelämnas): bara den här våningen, med sitt namn.
+- `prefix` (text, får utelämnas): en text före varje nummer, till exempel P.
+- `name` (text, får utelämnas): den nya datamängdens namn, eller null för appens eget.
+
+Svar: `id`, `name`, `points`, `without`, `crs`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_setting_out_points --args '{"dataset": "Huset", "ifc_class": "IfcFooting", "elements": null, "grid": true, "storey": null, "prefix": "P", "name": null}'
+```
+
+```python
+await dm_run("create_setting_out_points", dataset="Huset", ifc_class="IfcFooting", elements=None, grid=True, storey=None, prefix="P", name=None)
+```
+
+```r
+dm_run("create_setting_out_points", dataset = "Huset", ifc_class = "IfcFooting", elements = NULL, grid = TRUE, storey = NULL, prefix = "P", name = NULL)
+```
+
+### compare_setting_out
+
+Jämför inmätta punkter med modellens utsättningspunkter.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `ifc_class` (text, får utelämnas): elementen vars hörn som ska med, efter IFC-klass, till exempel IfcFooting, IfcColumn eller IfcWall.
+- `elements` (lista, får utelämnas): de här elementen i stället, med sina GlobalId.
+- `grid` (ja eller nej, får utelämnas): även modulnätets korsningar; null för ja när modellen har ett modulnät.
+- `storey` (text, får utelämnas): bara den här våningen, med sitt namn.
+- `prefix` (text, får utelämnas): en text före varje nummer, till exempel P.
+- `measured` (text): tabellen med inmätta punkter: datamängdens id eller exakta namn.
+- `tolerance_mm` (tal): toleransen i plan och i höjd, i millimeter: projektets egen, som personen anger.
+
+Svar: `dataset`, `measured`, `tolerance_mm`, `compared`, `not_measured`, `unknown`, `x_is_north`, `outside`, `points`, `truncated`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run compare_setting_out --args '{"dataset": "Huset", "ifc_class": "IfcFooting", "elements": null, "grid": true, "storey": null, "prefix": "P", "measured": "Inmätning", "tolerance_mm": 10}'
+```
+
+```python
+await dm_run("compare_setting_out", dataset="Huset", ifc_class="IfcFooting", elements=None, grid=True, storey=None, prefix="P", measured="Inmätning", tolerance_mm=10)
+```
+
+```r
+dm_run("compare_setting_out", dataset = "Huset", ifc_class = "IfcFooting", elements = NULL, grid = TRUE, storey = NULL, prefix = "P", measured = "Inmätning", tolerance_mm = 10)
+```
+
+### list_logbook_files
+
+Listar filerna som är sparade till byggnadens dagbok.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+
+Svar: `dataset`, `files`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_logbook_files --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("list_logbook_files", dataset="Huset")
+```
+
+```r
+dm_run("list_logbook_files", dataset = "Huset")
+```
+
+### add_logbook_file
+
+Sparar en fil till byggnadens dagbok bredvid modellen.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `name` (text, får utelämnas): filens namn med ändelse; null för namnet den har i datamängden den kommer från.
+- `content_base64` (text, får utelämnas): innehållet som base64.
+- `from` (text, får utelämnas): eller en datamängd med dokument eller bilder som har filen: id eller exakt namn.
+- `file` (text, får utelämnas): filen i den datamängden, null för den första.
+
+Svar: `dataset`, `identification`, `name`, `type`, `bytes`, `was_there`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run add_logbook_file --args '{"dataset": "Huset", "name": null, "content_base64": null, "from": "Intyg", "file": "ventilation.pdf"}'
+```
+
+```python
+await dm_run("add_logbook_file", dataset="Huset", name=None, content_base64=None, from_="Intyg", file="ventilation.pdf")
+```
+
+```r
+dm_run("add_logbook_file", dataset = "Huset", name = NULL, content_base64 = NULL, from = "Intyg", file = "ventilation.pdf")
+```
+
+### delete_logbook_file
+
+Tar bort en fil ur dagboken som inget i modellen pekar på.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `identification` (text): filens identifikation, sha256: och dess summa, från list_logbook_files.
+
+Svar: `dataset`, `name`, `deleted`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run delete_logbook_file --args '{"dataset": "Huset", "identification": "sha256:0000000000000000000000000000000000000000000000000000000000000000"}'
+```
+
+```python
+await dm_run("delete_logbook_file", dataset="Huset", identification="sha256:0000000000000000000000000000000000000000000000000000000000000000")
+```
+
+```r
+dm_run("delete_logbook_file", dataset = "Huset", identification = "sha256:0000000000000000000000000000000000000000000000000000000000000000")
+```
+
+### list_coordination_models
+
+Listar samordningsmodellerna och hur deras filer står sig mot nu.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text, får utelämnas): bara de för den här modellen, eller null för alla.
+
+Svar: `models`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_coordination_models --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("list_coordination_models", dataset="Huset")
+```
+
+```r
+dm_run("list_coordination_models", dataset = "Huset")
+```
+
+### create_coordination_model
+
+Sparar en samordningsmodell: vilka filer, vilken version och vem som ansvarar.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `name` (text, får utelämnas): den nya datamängdens namn, eller null för appens eget.
+- `files` (lista, får utelämnas): modellerna att länka till den, eller null för de som är länkade nu.
+- `responsible` (lista, får utelämnas): vem som ansvarar för vilken fil.
+- `keep_versions` (ja eller nej, får utelämnas): true för att också spara en version av varje fil, så att den kan visas senare; det tar lika mycket plats som filerna.
+
+Svar: `id`, `name`, `model`, `saved_at`, `files`, `views`, `issues`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_coordination_model --args '{"dataset": "Huset", "name": null, "files": ["Stommen", "Rören"], "responsible": [{"dataset": "Stommen", "responsible": "Konstruktören"}], "keep_versions": false}'
+```
+
+```python
+await dm_run("create_coordination_model", dataset="Huset", name=None, files=["Stommen", "Rören"], responsible=[{"dataset": "Stommen", "responsible": "Konstruktören"}], keep_versions=False)
+```
+
+```r
+dm_run("create_coordination_model", dataset = "Huset", name = NULL, files = c("Stommen", "Rören"), responsible = list(list(dataset = "Stommen", responsible = "Konstruktören")), keep_versions = FALSE)
+```
+
+### update_coordination_model
+
+Sparar nuläget i en samordningsmodell.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `coordination` (text): samordningsmodellen: datamängdens id eller exakta namn, från list_coordination_models.
+- `name` (text, får utelämnas): ett nytt namn, eller null för att behålla det.
+- `responsible` (lista, får utelämnas): vem som ansvarar för vilken fil.
+- `keep_versions` (ja eller nej, får utelämnas): true för att också spara en version av varje fil, så att den kan visas senare; det tar lika mycket plats som filerna.
+
+Svar: `id`, `name`, `model`, `saved_at`, `files`, `views`, `issues`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run update_coordination_model --args '{"coordination": "Samordning Huset", "name": null, "responsible": null, "keep_versions": null}'
+```
+
+```python
+await dm_run("update_coordination_model", coordination="Samordning Huset", name=None, responsible=None, keep_versions=None)
+```
+
+```r
+dm_run("update_coordination_model", coordination = "Samordning Huset", name = NULL, responsible = NULL, keep_versions = NULL)
+```
+
+### apply_coordination_model
+
+Länkar just de filer som en samordningsmodell sparade.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `coordination` (text): samordningsmodellen: datamängdens id eller exakta namn, från list_coordination_models.
+
+Svar: `id`, `name`, `model`, `saved_at`, `files`, `views`, `issues`, `missing`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run apply_coordination_model --args '{"coordination": "Samordning Huset"}'
+```
+
+```python
+await dm_run("apply_coordination_model", coordination="Samordning Huset")
+```
+
+```r
+dm_run("apply_coordination_model", coordination = "Samordning Huset")
+```
+
+### list_design_questions
+
+Listar modellens designalternativ och jämför deras mängder.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `question` (text, får utelämnas): bara den här frågan, med jämförelsen; null för alla utan.
+
+Svar: `dataset`, `questions`, `comparison`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_design_questions --args '{"dataset": "Huset", "question": "Trappans läge"}'
+```
+
+```python
+await dm_run("list_design_questions", dataset="Huset", question="Trappans läge")
+```
+
+```r
+dm_run("list_design_questions", dataset = "Huset", question = "Trappans läge")
+```
+
+### create_design_question
+
+Lägger till en öppen fråga med designalternativ i en modell.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `question` (text): det som inte är bestämt än, till exempel Trappans läge.
+- `alternatives` (lista): alternativen i ordning.
+- `shown` (text, får utelämnas): alternativet som ska visas, eller null för alla.
+
+Svar: `dataset`, `question`, `shown`, `alternatives`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_design_question --args '{"dataset": "Huset", "question": "Trappans läge", "alternatives": [{"name": "A: rak trappa", "elements": ["2O2Fr$t4X7Zf8NOew3FLOH"]}], "shown": null}'
+```
+
+```python
+await dm_run("create_design_question", dataset="Huset", question="Trappans läge", alternatives=[{"name": "A: rak trappa", "elements": ["2O2Fr$t4X7Zf8NOew3FLOH"]}], shown=None)
+```
+
+```r
+dm_run("create_design_question", dataset = "Huset", question = "Trappans läge", alternatives = list(list(name = "A: rak trappa", elements = list("2O2Fr$t4X7Zf8NOew3FLOH"))), shown = NULL)
+```
+
+### update_design_question
+
+Ändrar en fråga: dess alternativ, dess namn eller vilket som visas.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `question` (text): frågans namn, från list_design_questions.
+- `name` (text, får utelämnas): ett nytt namn, eller null för att behålla det.
+- `alternatives` (lista, får utelämnas): alla alternativ, eller null för att behålla dem.
+- `shown` (text, får utelämnas): alternativet som ska visas, en tom text för alla, eller null för att behålla det.
+
+Svar: `dataset`, `question`, `shown`, `alternatives`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run update_design_question --args '{"dataset": "Huset", "question": "Trappans läge", "name": null, "alternatives": null, "shown": "A: rak trappa"}'
+```
+
+```python
+await dm_run("update_design_question", dataset="Huset", question="Trappans läge", name=None, alternatives=None, shown="A: rak trappa")
+```
+
+```r
+dm_run("update_design_question", dataset = "Huset", question = "Trappans läge", name = NULL, alternatives = NULL, shown = "A: rak trappa")
+```
+
+### delete_design_question
+
+Tar bort en fråga och dess alternativ; elementen är kvar.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `question` (text): frågans namn, från list_design_questions.
+
+Svar: `dataset`, `question`, `deleted`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run delete_design_question --args '{"dataset": "Huset", "question": "Trappans läge"}'
+```
+
+```python
+await dm_run("delete_design_question", dataset="Huset", question="Trappans läge")
+```
+
+```r
+dm_run("delete_design_question", dataset = "Huset", question = "Trappans läge")
+```
+
 ### list_quantities
 
 Listar mängderna i en modell, per typ, våning eller material.

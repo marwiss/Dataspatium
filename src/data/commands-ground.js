@@ -1,8 +1,9 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * The commands between drawings, models and the ground: a DXF drawing as a map layer (P-2874, data/dxf-geo)
- * and the volumes to dig away and to fill (P-2875, data/earthworks). Each does what its button
+ * The commands between drawings, models and the ground: a DXF drawing as a map layer (P-2874, data/dxf-geo),
+ * the volumes to dig away and to fill (P-2875, data/earthworks), and the points to set a model out by, with those measured in held
+ * against them (P-2880, data/set-out). Each does what its button
  * does and says what it took for given: a system or a unit that was not in the call is named with where it came from, so that a guess
  * is never taken for a fact. The posts are in data/command-register.
  */
@@ -67,7 +68,32 @@
           return Object.assign({ id: made.id, name: made.name, rows: made.rowCount || 0, picture: picture ? { id: picture.id, name: picture.name } : null }, said);
         },
       });
-      // --- next
+      // ---------------------------------------------------------------------------- the setting-out points
+      /** The points as Utsättningspunkter gives them, numbered alike for the same choices. @param {any} a the call's arguments */
+      async function pointsOf(a) {
+        const setOut = await D.ensure(['kontrollera'], () => D.require('data/set-out')); const d = await modelDataset(a.dataset); const read = await setOut.read(d.id);
+        const cls = String(a.ifc_class || ''); if (cls && !/^Ifc[A-Za-z0-9]+$/.test(cls)) throw new Error(t('commands.err.among', { what: cls, name: d.name, list: read.classes.join(', ') || '–' })); if (a.storey) known([a.storey], read.storeys, d);
+        const got = setOut.pointsOf(read.plan, { ids: a.elements || [], cls, grid: a.grid === null || a.grid === undefined ? read.grid : a.grid, storey: a.storey || '', prefix: nameOf(a.prefix) });
+        if (!got.points.length) throw new Error(t('setout.none'));
+        return { setOut, d, got, table: setOut.tableOf(got.points, read.place, (k) => t(k)) };
+      }
+      define({
+        name: 'create_setting_out_points',
+        async run(a) {
+          const { setOut, d, got, table } = await pointsOf(a); const made = await setOut.save(table, nameOf(a.name) || t('setout.name', { name: d.name }), d.id);
+          return { id: made.id, name: made.name, points: got.points.length, without: got.without, crs: table.mapped ? table.crsName : null };
+        },
+      });
+      define({
+        name: 'compare_setting_out',
+        async run(a) {
+          const { d, got, table } = await pointsOf(a); const measured = D.require('data/set-out-measured'); const list = await dataset(a.measured);
+          const out = measured.compare(got.points, table.mapped, await measured.read(list.id), a.tolerance_mm); if (!out.rows.length) throw new Error(t('setout.back.nomatch'));
+          const bad = out.rows.filter((r) => !r.ok); const most = 200;
+          return { dataset: d.name, measured: list.name, tolerance_mm: a.tolerance_mm, compared: out.rows.length, not_measured: out.without, unknown: out.unknown, x_is_north: !!out.swapped, outside: out.outside,
+            points: bad.slice(0, most).map((r) => ({ number: r.no, name: r.name || null, storey: r.storey || null, off_mm: r.off, off_plan_mm: r.plan })), truncated: bad.length > most };
+        },
+      });
     }
     return { add };
   });

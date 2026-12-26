@@ -1239,6 +1239,434 @@ await dm_run("compare_versions", a="Huset", b="Huset ny", by_guid=None, whole=No
 dm_run("compare_versions", a = "Huset", b = "Huset ny", by_guid = NULL, whole = NULL, entries = NULL)
 ```
 
+### list_schedule_rules
+
+Lists the rules that give a schedule's tasks their elements, and what they take.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `schedule` (text, may be left out): the schedule's name, number or GlobalId, or null when the model has one.
+- `with_steps` (yes or no, may be left out): true for the steps that make the links.
+
+Answer: `dataset`, `schedule`, `rules`, `adds`, `without_task`, `without_elements`, `steps`, `more_steps`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_schedule_rules --args '{"dataset": "Huset", "schedule": null, "with_steps": true}'
+```
+
+```python
+await dm_run("list_schedule_rules", dataset="Huset", schedule=None, with_steps=True)
+```
+
+```r
+dm_run("list_schedule_rules", dataset = "Huset", schedule = NULL, with_steps = TRUE)
+```
+
+### update_schedule_rules
+
+Sets the rules that give a schedule's tasks their elements.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `schedule` (text, may be left out): the schedule's name, number or GlobalId, or null when the model has one.
+- `rules` (list): all the rules, in their order; an empty list takes them away.
+
+Answer: `dataset`, `schedule`, `rules`, `adds`, `without_task`, `without_elements`, `steps`, `more_steps`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run update_schedule_rules --args '{"dataset": "Huset", "schedule": null, "rules": [{"task": "Resa stomme", "storey": "Plan 1", "ifc_class": "IfcWall"}, {"by": "tag"}]}'
+```
+
+```python
+await dm_run("update_schedule_rules", dataset="Huset", schedule=None, rules=[{"task": "Resa stomme", "storey": "Plan 1", "ifc_class": "IfcWall"}, {"by": "tag"}])
+```
+
+```r
+dm_run("update_schedule_rules", dataset = "Huset", schedule = NULL, rules = list(list(task = "Resa stomme", storey = "Plan 1", ifc_class = "IfcWall"), list(by = "tag")))
+```
+
+### create_setting_out_points
+
+Makes a list of setting-out points of a model.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `ifc_class` (text, may be left out): the elements whose corners are wanted, by their IFC class, such as IfcFooting, IfcColumn or IfcWall.
+- `elements` (list, may be left out): these elements instead, by their GlobalIds.
+- `grid` (yes or no, may be left out): the crossings of the grid's axes too; null for yes when the model has a grid.
+- `storey` (text, may be left out): only this storey, by its name.
+- `prefix` (text, may be left out): a text before every number, such as P.
+- `name` (text, may be left out): the new dataset's name, or null for the app's own.
+
+Answer: `id`, `name`, `points`, `without`, `crs`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_setting_out_points --args '{"dataset": "Huset", "ifc_class": "IfcFooting", "elements": null, "grid": true, "storey": null, "prefix": "P", "name": null}'
+```
+
+```python
+await dm_run("create_setting_out_points", dataset="Huset", ifc_class="IfcFooting", elements=None, grid=True, storey=None, prefix="P", name=None)
+```
+
+```r
+dm_run("create_setting_out_points", dataset = "Huset", ifc_class = "IfcFooting", elements = NULL, grid = TRUE, storey = NULL, prefix = "P", name = NULL)
+```
+
+### compare_setting_out
+
+Holds points measured in against the model's setting-out points.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `ifc_class` (text, may be left out): the elements whose corners are wanted, by their IFC class, such as IfcFooting, IfcColumn or IfcWall.
+- `elements` (list, may be left out): these elements instead, by their GlobalIds.
+- `grid` (yes or no, may be left out): the crossings of the grid's axes too; null for yes when the model has a grid.
+- `storey` (text, may be left out): only this storey, by its name.
+- `prefix` (text, may be left out): a text before every number, such as P.
+- `measured` (text): the table of points measured in: dataset id or exact name.
+- `tolerance_mm` (number): the tolerance in plan and in height, in millimetres: the project's own, asked of the person.
+
+Answer: `dataset`, `measured`, `tolerance_mm`, `compared`, `not_measured`, `unknown`, `x_is_north`, `outside`, `points`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run compare_setting_out --args '{"dataset": "Huset", "ifc_class": "IfcFooting", "elements": null, "grid": true, "storey": null, "prefix": "P", "measured": "Inmätning", "tolerance_mm": 10}'
+```
+
+```python
+await dm_run("compare_setting_out", dataset="Huset", ifc_class="IfcFooting", elements=None, grid=True, storey=None, prefix="P", measured="Inmätning", tolerance_mm=10)
+```
+
+```r
+dm_run("compare_setting_out", dataset = "Huset", ifc_class = "IfcFooting", elements = NULL, grid = TRUE, storey = NULL, prefix = "P", measured = "Inmätning", tolerance_mm = 10)
+```
+
+### list_logbook_files
+
+Lists the files kept for the building's diary.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+
+Answer: `dataset`, `files`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_logbook_files --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("list_logbook_files", dataset="Huset")
+```
+
+```r
+dm_run("list_logbook_files", dataset = "Huset")
+```
+
+### add_logbook_file
+
+Keeps a file for the building's diary beside the model.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `name` (text, may be left out): the file's name with its ending; null for the name it has in the dataset it comes from.
+- `content_base64` (text, may be left out): the content as base64.
+- `from` (text, may be left out): or a dataset of documents or pictures that has the file: id or exact name.
+- `file` (text, may be left out): the file in that dataset, null for the first.
+
+Answer: `dataset`, `identification`, `name`, `type`, `bytes`, `was_there`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run add_logbook_file --args '{"dataset": "Huset", "name": null, "content_base64": null, "from": "Intyg", "file": "ventilation.pdf"}'
+```
+
+```python
+await dm_run("add_logbook_file", dataset="Huset", name=None, content_base64=None, from_="Intyg", file="ventilation.pdf")
+```
+
+```r
+dm_run("add_logbook_file", dataset = "Huset", name = NULL, content_base64 = NULL, from = "Intyg", file = "ventilation.pdf")
+```
+
+### delete_logbook_file
+
+Deletes a file of the diary that nothing in the model names.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `identification` (text): the file's identification, sha256: and its sum, from list_logbook_files.
+
+Answer: `dataset`, `name`, `deleted`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run delete_logbook_file --args '{"dataset": "Huset", "identification": "sha256:0000000000000000000000000000000000000000000000000000000000000000"}'
+```
+
+```python
+await dm_run("delete_logbook_file", dataset="Huset", identification="sha256:0000000000000000000000000000000000000000000000000000000000000000")
+```
+
+```r
+dm_run("delete_logbook_file", dataset = "Huset", identification = "sha256:0000000000000000000000000000000000000000000000000000000000000000")
+```
+
+### list_coordination_models
+
+Lists the coordination models and how their files stand now.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text, may be left out): only those of this model, or null for all.
+
+Answer: `models`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_coordination_models --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("list_coordination_models", dataset="Huset")
+```
+
+```r
+dm_run("list_coordination_models", dataset = "Huset")
+```
+
+### create_coordination_model
+
+Saves a coordination model: which files, which version and who answers for each.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `name` (text, may be left out): the new dataset's name, or null for the app's own.
+- `files` (list, may be left out): the models to link to it, or null for those linked now.
+- `responsible` (list, may be left out): who answers for which file.
+- `keep_versions` (yes or no, may be left out): true to keep a version of each file too, so that it can be shown later; it takes as much room as the files.
+
+Answer: `id`, `name`, `model`, `saved_at`, `files`, `views`, `issues`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_coordination_model --args '{"dataset": "Huset", "name": null, "files": ["Stommen", "Rören"], "responsible": [{"dataset": "Stommen", "responsible": "Konstruktören"}], "keep_versions": false}'
+```
+
+```python
+await dm_run("create_coordination_model", dataset="Huset", name=None, files=["Stommen", "Rören"], responsible=[{"dataset": "Stommen", "responsible": "Konstruktören"}], keep_versions=False)
+```
+
+```r
+dm_run("create_coordination_model", dataset = "Huset", name = NULL, files = c("Stommen", "Rören"), responsible = list(list(dataset = "Stommen", responsible = "Konstruktören")), keep_versions = FALSE)
+```
+
+### update_coordination_model
+
+Saves the present state in a coordination model.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `coordination` (text): the coordination model: dataset id or exact name, from list_coordination_models.
+- `name` (text, may be left out): a new name, or null to keep it.
+- `responsible` (list, may be left out): who answers for which file.
+- `keep_versions` (yes or no, may be left out): true to keep a version of each file too, so that it can be shown later; it takes as much room as the files.
+
+Answer: `id`, `name`, `model`, `saved_at`, `files`, `views`, `issues`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run update_coordination_model --args '{"coordination": "Samordning Huset", "name": null, "responsible": null, "keep_versions": null}'
+```
+
+```python
+await dm_run("update_coordination_model", coordination="Samordning Huset", name=None, responsible=None, keep_versions=None)
+```
+
+```r
+dm_run("update_coordination_model", coordination = "Samordning Huset", name = NULL, responsible = NULL, keep_versions = NULL)
+```
+
+### apply_coordination_model
+
+Links just the files a coordination model saved.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `coordination` (text): the coordination model: dataset id or exact name, from list_coordination_models.
+
+Answer: `id`, `name`, `model`, `saved_at`, `files`, `views`, `issues`, `missing`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run apply_coordination_model --args '{"coordination": "Samordning Huset"}'
+```
+
+```python
+await dm_run("apply_coordination_model", coordination="Samordning Huset")
+```
+
+```r
+dm_run("apply_coordination_model", coordination = "Samordning Huset")
+```
+
+### list_design_questions
+
+Lists the model's design alternatives and compares their quantities.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `question` (text, may be left out): only this question, with its comparison; null for all without.
+
+Answer: `dataset`, `questions`, `comparison`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_design_questions --args '{"dataset": "Huset", "question": "Trappans läge"}'
+```
+
+```python
+await dm_run("list_design_questions", dataset="Huset", question="Trappans läge")
+```
+
+```r
+dm_run("list_design_questions", dataset = "Huset", question = "Trappans läge")
+```
+
+### create_design_question
+
+Adds an open question with design alternatives to a model.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `question` (text): what is not decided yet, such as Trappans läge.
+- `alternatives` (list): the alternatives, in their order.
+- `shown` (text, may be left out): the alternative to show, or null for all.
+
+Answer: `dataset`, `question`, `shown`, `alternatives`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_design_question --args '{"dataset": "Huset", "question": "Trappans läge", "alternatives": [{"name": "A: rak trappa", "elements": ["2O2Fr$t4X7Zf8NOew3FLOH"]}], "shown": null}'
+```
+
+```python
+await dm_run("create_design_question", dataset="Huset", question="Trappans läge", alternatives=[{"name": "A: rak trappa", "elements": ["2O2Fr$t4X7Zf8NOew3FLOH"]}], shown=None)
+```
+
+```r
+dm_run("create_design_question", dataset = "Huset", question = "Trappans läge", alternatives = list(list(name = "A: rak trappa", elements = list("2O2Fr$t4X7Zf8NOew3FLOH"))), shown = NULL)
+```
+
+### update_design_question
+
+Changes a question: its alternatives, its name or which one is shown.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `question` (text): the question's name, from list_design_questions.
+- `name` (text, may be left out): a new name, or null to keep it.
+- `alternatives` (list, may be left out): all the alternatives, or null to keep them.
+- `shown` (text, may be left out): the alternative to show, an empty text for all, or null to keep it.
+
+Answer: `dataset`, `question`, `shown`, `alternatives`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run update_design_question --args '{"dataset": "Huset", "question": "Trappans läge", "name": null, "alternatives": null, "shown": "A: rak trappa"}'
+```
+
+```python
+await dm_run("update_design_question", dataset="Huset", question="Trappans läge", name=None, alternatives=None, shown="A: rak trappa")
+```
+
+```r
+dm_run("update_design_question", dataset = "Huset", question = "Trappans läge", name = NULL, alternatives = NULL, shown = "A: rak trappa")
+```
+
+### delete_design_question
+
+Deletes a question and its alternatives; the elements stay.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `question` (text): the question's name, from list_design_questions.
+
+Answer: `dataset`, `question`, `deleted`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run delete_design_question --args '{"dataset": "Huset", "question": "Trappans läge"}'
+```
+
+```python
+await dm_run("delete_design_question", dataset="Huset", question="Trappans läge")
+```
+
+```r
+dm_run("delete_design_question", dataset = "Huset", question = "Trappans läge")
+```
+
 ### list_quantities
 
 Lists a model's quantities, by type, storey or material.

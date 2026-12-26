@@ -127,6 +127,6 @@
       const out = made.format === 'model-selection' ? await scan.exportCopy(ds, 'model-original', tr, { model: { bytes: new Uint8Array(await blob.arrayBuffer()), name } }) : await scan.exportCopy(ds, made.format, tr, made.chosen || {});
       return { name: out.filename, blob: out.blob, changed: true };
     }
-    return { bring, handOut, origin, MAX_BYTES };
+    return { bring, handOut, origin, fromBase64, MAX_BYTES };
   });
 })();
