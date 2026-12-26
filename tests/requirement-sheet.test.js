@@ -191,6 +191,8 @@
       press('[data-reqsheet-fix="2-5"]'); const pick = at2('[data-reqsheet-where]'); pick.value = 'Name'; pick.dispatchEvent(new Event('change', { bubbles: true })); const word = at2('[data-reqsheet-where-text]'); assert.ok(!word.hidden); word.value = 'Entré'; word.dispatchEvent(new Event('input', { bubbles: true }));
       assert.ok(at2('[data-reqsheet-now]').textContent.includes(t('reqsheet.where.said', { attr: 'Name', text: 'Entré' }))); press('[data-reqsheet-done]'); assert.ok(at2('[data-reqsheet-row="2-5"]').textContent.includes('Entré'));
       const col = at2('[data-reqsheet-col="property"]'); col.value = '2'; col.dispatchEvent(new Event('change', { bubbles: true })); assert.ok(!at2('[data-reqsheet-matrix]') && at2('[data-reqsheet-col="value"]'), 'a list again');
+      // On a phone a property with its set is one word longer than the row, and the dialog does not grow sideways.
+      const list2 = at2('[data-reqsheet-row]').closest('ul'); list2.style.width = '240px'; for (const x of list2.querySelectorAll('[data-reqsheet-row]')) assert.ok(x.scrollWidth <= x.clientWidth, `${x.textContent}: ${x.scrollWidth} > ${x.clientWidth}`);
       // The dialog of the sheet, whatever else is open.
       /** @type {any} */ (at2('[data-reqsheet-col]').closest('dialog').querySelector('.dm-dialog-actions dm-button button')).click(); assert.equal(await done, null, 'closed without a file');
     } finally { for (const d of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (d).close(); await datasets.remove(ds.id); }
