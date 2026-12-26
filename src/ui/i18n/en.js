@@ -11813,6 +11813,8 @@
     'climate.about.life': 'Climate impact over the building\'s whole life cycle, as a basis. It is not part of the climate declaration.',
     'climate.about.life.plain': 'Climate impact over the building\'s whole life cycle, as a basis.',
     'model.tool.pick': 'Tool',
+    'model.tool.about.climate': 'Counts the model\'s climate impact and gives the basis of a preliminary climate declaration.',
+    'model.tool.about.climate.plain': 'Counts the climate impact of the model\'s materials.',
     'climate.note.summary': 'Preliminary climate declaration per category, A1–A5 in kg CO₂e.',
     'climate.note.quantities': 'The quantities are the model\'s. Check them before a climate declaration is handed in.',
     'climate.note.unsure': '{n} elements have an uncertain category; see To settle.',

@@ -756,8 +756,8 @@
        */
       function inspector() {
         const ds = selected();
-        /** The climate tool has views with little in common, so the text is the shown view's. */
-        const climateAbout = () => { const a = climatePanel().about(); return h('div', { class: 'dm-stack-xs', 'data-climate-about': '' }, h('strong', { class: 'dm-small', text: a.title }), h('p', { class: 'dm-help dm-small', text: a.text })); };
+        /** The climate tool has views with little in common, so what the shown view is about stands under what the tool does. */
+        const climateAbout = () => { const a = climatePanel().about(); return h('div', { class: 'dm-stack-xs', 'data-climate-about': '' }, h('p', { class: 'dm-help dm-small', text: toolText('climate', 'about.') }), h('strong', { class: 'dm-small', text: a.title }), h('p', { class: 'dm-help dm-small', text: a.text })); };
         return [
           ...(picked && picked.tool === s.tool && usable(ds) ? [{ id: 'row', title: t('model.row'), content: pickedView() }] : []),
           { id: 'tool', title: toolText(s.tool), content: s.tool === 'climate' ? climateAbout() : h('p', { class: 'dm-help dm-small', text: toolText(s.tool, 'about.') }) },

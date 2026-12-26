@@ -11835,6 +11835,8 @@
     'climate.about.life': 'Klimatpåverkan under byggnadens hela livscykel, som underlag. Den ingår inte i klimatdeklarationen.',
     'climate.about.life.plain': 'Klimatpåverkan under byggnadens hela livscykel, som underlag.',
     'model.tool.pick': 'Verktyg',
+    'model.tool.about.climate': 'Räknar modellens klimatpåverkan och ger underlag till en preliminär klimatdeklaration.',
+    'model.tool.about.climate.plain': 'Räknar klimatpåverkan från modellens material.',
     'climate.note.summary': 'Preliminär klimatdeklaration per kategori, A1–A5 i kg CO₂e.',
     'climate.note.quantities': 'Mängderna är modellens. Stäm av dem innan en klimatdeklaration lämnas in.',
     'climate.note.unsure': '{n} byggdelar har en osäker kategori; se Att avgöra.',

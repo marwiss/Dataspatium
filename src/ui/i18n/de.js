@@ -11331,6 +11331,8 @@
     'climate.write': 'In das Modell schreiben',
     'climate.write.hint': 'Legt die Festlegungen, für die es in IFC einen Platz gibt, als Schritte in „Änderungen“ in {drawMode}, wo sie sich in der Vorschau ansehen und freigeben lassen: das abgeleitete IsExternal und das, was die gewählten Kategorien über IsExternal und LoadBearing sagen, für {n} {n|Bauteil|Bauteile}, sowie die gewählte Ressource der Klimadatenbank für {m} {m|Material|Materialien}, mit ihrer Dichte, wo sie in der Datei fehlt. Festlegungen ohne Platz in IFC bleiben in der App bei diesem Modell ({kept} {kept|Bauteil|Bauteile}), ebenso nicht übernommene Vorschläge.',
     'climate.loading': 'Modell wird gelesen …',
+    'model.tool.about.climate': 'Berechnet die Klimawirkung des Modells und liefert die Grundlage für eine vorläufige Klimadeklaration (klimatdeklaration).',
+    'model.tool.about.climate.plain': 'Berechnet die Klimawirkung der Materialien des Modells.',
     'climate.note.summary': 'Vorläufige Klimadeklaration nach Kategorie, A1–A5 in kg CO₂e.',
     'climate.note.layers': 'Vorläufig, A1–A5 in kg CO₂e nach Schicht des Gebäudes. Die Schichten 4 und 6 und die Oberflächenschichten in 5 gehören heute nicht zur Deklaration.',
     'climate.note.elements': '{n} Zeilen, eine pro Bauteil und Material.',
