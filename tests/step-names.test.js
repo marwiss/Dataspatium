@@ -141,6 +141,8 @@
       // The word before a name that begins with it is said once (P-1245), and stays before any other name.
       const word = t('model.name.wall'); const hole = (/** @type {string} */ id) => namer.text({ tool: 'create_opening', ref: 'new-9', wall_id: id, offset: 1, sill: 0, width: 1, height: 2, fill: null }, ops);
       assert.ok(hole('new-1').includes(made(word, 1)) && !hole('new-1').toLowerCase().includes(`${word} ${word}`.toLowerCase()), hole('new-1')); assert.ok(hole('new-2').toLowerCase().includes(`${word} gaveln`.toLowerCase()), hole('new-2'));
+      const alignment = (/** @type {string} */ name) => tools.describe({ tool: 'create_alignment', ref: 'new-8', name }); const own = t('model.edit.alignment.name', { n: 1 });
+      assert.ok(alignment(own).includes(t('ai.change.create_alignment.same', { ref: 'new-8', name: own })) && alignment('E4').includes(t('ai.change.create_alignment', { ref: 'new-8', name: 'E4' })), alignment(own));
       const changed = namer.text(ops[3], ops);
       assert.ok(changed.includes('IfcRel') && changed.includes('Stomme') && !/800[12]/.test(changed), changed);
       const goal = { tool: 'assign_objective', objective: 8003, ids: [Number(wall.id)], remove: false }; await namer.ready([goal]); assert.ok(namer.text(goal, [goal]).includes('Tyst sovrum') && !namer.text(goal, [goal]).includes('8003'), 'a requirement by its name (G480): ' + namer.text(goal, [goal]));

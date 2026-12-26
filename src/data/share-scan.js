@@ -80,6 +80,15 @@
         else if (c.type === 'text' && PERSON_NAME.test(String(c.name).toLowerCase().normalize('NFKD').replace(/[^a-z]/g, '')) && !seen(c.name)) out.push({ column: c.name, kind: 'person' });
       }
       const handle = await datasets.ensureOpen(id);
+      // Numbers kept as numbers: by the column's name, and by the values alone when every one of at least five is a German tax number. The check
+      // digit of the Steuernummer fits up to four in ten numbers taken at random, so without the name it is told as a guess.
+      for (const c of columns) {
+        if (seen(c.name) || !['text', 'integer', 'number'].includes(c.type)) continue;
+        if (c.type !== 'text' && rules.ID_NAME.test(c.name)) { const kind = await rules.likelyIdKind(id, c.name); if (kind) { out.push({ column: c.name, kind: 'identifier', detail: kind }); continue; } }
+        const v = `cast(${q(c.name)} as text)`; const r = await handle.engine.exec(`select count(distinct ${v}), min(${v} regexp '^([0-9]{10,11}|[0-9]{13})$' and not dm_valid_id(${v}, 'se_orgnr')), min(dm_valid_id(${v}, 'de_idnr')), min(dm_valid_id(${v}, 'de_stnr')) from (select ${q(c.name)} from data where ${q(c.name)} is not null limit 2000)`);
+        const [n, plainDigits, idnr, stnr] = r[0] ? r[0].values[0].map(Number) : [0];
+        if (n >= 5 && plainDigits && (idnr || stnr)) out.push({ column: c.name, kind: idnr ? 'identifier' : 'identifier.maybe', detail: idnr ? 'de_idnr' : 'de_stnr' });
+      }
       // A column whose values are written as first and last names, whatever it is called, and one called Namn in a table: a name there can be a thing's too, so when the values do not say it is named and kept (K33).
       const table = !handle.meta.kind || handle.meta.kind === 'table';
       for (const c of columns) {
@@ -135,7 +144,7 @@
       for (const c of handle.columns) {
         if (c.type !== 'text' || flagged.has(c.name) || derived.has(c.name)) continue;
         const n = number(await engine.exec(`select count(*) from data where dm_has_personal(${q(c.name)}) = 1`));
-        if (n) parts.push({ id: 'text:' + c.name, kind: 'text', column: c.name, count: n, choices: ['keep', 'mask', 'drop'], start: 'mask' });
+        if (n) parts.push({ id: 'text:' + c.name, kind: 'text', column: c.name, count: n, guess: number(await engine.exec(`select count(*) from data where dm_personal_guess(${q(c.name)}) = 1`)), choices: ['keep', 'mask', 'drop'], start: 'mask' });
       }
       // A raster's attribution is its files' Copyright text, as their column `kalla` is (data/raster), and follows the choice for that
       // column. When only the attribution holds personal data (the column was edited since), it gets a choice of its own.
@@ -151,7 +160,7 @@
         if (!cols.length) continue;
         const hit = cols.map((c) => `dm_has_personal(${q(c)}) = 1`).join(' or ');
         const n = number(await engine.exec(`select count(*) from ${q(table)} where ${hit}`));
-        if (n) parts.push({ id: 'side:' + table, kind: 'side', table, count: n, choices: ['keep', 'mask', 'remove'], start: 'mask' });
+        if (n) parts.push({ id: 'side:' + table, kind: 'side', table, count: n, guess: number(await engine.exec(`select count(*) from ${q(table)} where ${cols.map((c) => `dm_personal_guess(${q(c)}) = 1`).join(' or ')}`)), choices: ['keep', 'mask', 'remove'], start: 'mask' });
       }
       // The names of the files that go along, and what the pictures say of who took them and with what.
       if (tables.includes(FILES)) {
@@ -297,17 +306,17 @@
       const raw = await D.require('data/ifc-step').personal(bytes);
       return Object.assign({ raw }, await piecesIn(engine, raw.texts));
     }
-    /** The texts among those given that hold personal data, and the pieces that do. @param {any} engine @param {string[]} all @returns {Promise<{texts: string[], matches: string[]}>} */
+    /** The texts among those given that hold personal data, and the pieces that do. @param {any} engine @param {string[]} all @returns {Promise<{texts: string[], matches: string[], guess: number}>} guess: the texts with a number that is only guessed to be one */
     async function piecesIn(engine, all) {
-      const texts = []; const matches = new Set();
+      let guess = 0; const texts = []; const matches = new Set();
       for (let i = 0; i < all.length; i += 20000) {
-        const r = await engine.exec('select value, dm_personal_matches(value) from json_each(?) where dm_has_personal(value) = 1', [JSON.stringify(all.slice(i, i + 20000))]);
-        for (const row of r[0] ? r[0].values : []) { texts.push(String(row[0])); for (const m of JSON.parse(String(row[1] || '[]'))) matches.add(m); }
+        const r = await engine.exec('select value, dm_personal_matches(value), dm_personal_guess(value) from json_each(?) where dm_has_personal(value) = 1', [JSON.stringify(all.slice(i, i + 20000))]);
+        for (const row of r[0] ? r[0].values : []) { texts.push(String(row[0])); guess += Number(row[2]); for (const m of JSON.parse(String(row[1] || '[]'))) matches.add(m); }
       }
-      return { texts, matches: Array.from(matches) };
+      return { texts, matches: Array.from(matches), guess };
     }
     /** The same with no dataset at hand (data/review-memory forCheck). @param {string[]} all */
-    const personalPieces = async (all) => (all.length ? piecesIn(await scratchEngine(), all) : { texts: [], matches: [] });
+    const personalPieces = async (all) => (all.length ? piecesIn(await scratchEngine(), all) : { texts: [], matches: [], guess: 0 });
     /** The last scans, by dataset and version: a review opens often, and the file only changes with a new version. */
     const ifcScans = new Map();
     /**
@@ -325,7 +334,7 @@
         if (ifcScans.size > 8) ifcScans.clear();
         ifcScans.set(key, found);
       }
-      const { raw, texts, matches } = found;
+      const { raw, texts, matches, guess } = found;
       const python = pythonRuns();
       const all = ['keep', 'hash', 'remove'];
       const part = (name, count, names, start, extra) => (count ? Object.assign({ id: 'ifc:' + name, kind: 'ifc.' + name, count, names: names.filter(Boolean).slice(0, 5),
@@ -338,7 +347,7 @@
         part('actors', raw.actors.length, raw.actors.map((a) => a.label), 'hash'),
         // What one home uses each year may be personal data (P-2011, P-2155): it is kept or taken out, as there is no name to write a code for.
         part('consumption', raw.consumption || 0, [], 'remove', { choices: python ? ['keep', 'remove'] : ['keep'], withPython: { choices: ['keep', 'remove'], start: 'remove' } }),
-        part('text', texts.length, [], 'remove', { matches, who: matches }),
+        part('text', texts.length, [], 'remove', { matches, who: matches, guess }),
       ].filter(Boolean);
     }
     /** The IFC parts to change in the copy ({persons: 'hash', ...}), or null when everything is kept. */

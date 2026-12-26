@@ -303,6 +303,6 @@
       return lines.join('\n') + '\n';
     }
 
-    return { splitValues, TYPES, FORMATS, ID_KINDS, OPERATORS, list, save, add, remove, run, suggest, failingRows, describe, toMarkdown, violation, prepare };
+    return { splitValues, TYPES, FORMATS, ID_KINDS, ID_NAME, likelyIdKind, OPERATORS, list, save, add, remove, run, suggest, failingRows, describe, toMarkdown, violation, prepare };
   });
 })();
