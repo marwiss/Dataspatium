@@ -179,6 +179,29 @@
     return 'ok';
   });
 
+  test('germany-check: Bremen and Thuringia by their own acts (P-2923)', async (assert) => {
+    await ready(); const g = D.require('data/germany-check'); const rulesets = D.require('data/rulesets'); const vals = (state) => rulesets.valuesOf(g.PERMIT[state]); const TWO = ['HB', 'TH'];
+    const each = (storeys) => TWO.map((state) => { const s = g.storeysOf({ storeys }, 0, vals(state)).list.pop(); return s.state + (s.why ? ':' + s.why : ''); });
+    // Bremen counts by the street too, which is not known: between well under the ground and 2 m over it a person judges.
+    assert.deepEqual([each([storey('KG', -4, -1.2, 90)]), each([storey('KG', -1.6, 1.2, 90)]), each([storey('KG', -0.8, 1.8, 90)])], [['no:cellar', 'no:cellar'], ['maybe:cellar', 'no:cellar'], ['maybe:cellar', 'maybe:low']]);
+    // Set back: Bremen by the storey below, Thuringia not at all. Under a roof: Bremen by the storey below, Thuringia by its own area.
+    assert.deepEqual([each([storey('EG', 0, 3, 90), storey('SG', 3, 6, 55)]), each([storey('EG', 0, 3, 90), storey('DG', 3, 7, 90, 52)]), each([storey('EG', 0, 3, 90), storey('DG', 3, 7, 90, 62)])], [['no:setback', 'yes'], ['no:roof', 'no:roof'], ['maybe:roof', 'maybe:roof']]);
+    // Bremen from floor to floor, but the topmost to the underside of the roof; Thuringia by the rooms.
+    assert.deepEqual([each([storey('EG', 0, 2.5, 90)]), each([storey('EG', 0, 2.1, 90)])], [['maybe:low', 'maybe:low'], ['no:low', 'no:low']]); const lower = g.storeysOf({ storeys: [storey('EG', 0, 2.5, 90), storey('OG', 2.5, 5.5, 90)] }, 0, vals('HB')).list; assert.deepEqual(lower.map((s) => s.state), ['yes', 'yes']);
+    const f = facade(0, [0, 0], [12, 0], [0, 1], 12); const wall = (pitch) => TWO.map((state) => { const h = g.wallHeight(f, { pitch: { min: pitch, max: pitch }, roofTop: 12 }, (x) => x, vals(state)); return [h.lo, h.hi]; }); assert.deepEqual([wall(50), wall(75)], [[[6, 8], [6, 6]], [[6, 12], [6, 12]]]);
+    const tall = (h, more = {}) => building(Object.assign({ facades: building().facades.map((x) => Object.assign({}, x, { edge: { min: h, mid: h, max: h } })), storeys: Array.from({ length: Math.round(h / 3) }, (_x, i) => storey('G' + i, i * 3, i * 3 + 3, 80)), top: h, roofTop: h }, more));
+    const near = (d) => ({ why: null, least: d, area: 400, labels: ['1'], facades: [0, 1, 2, 3].map(() => ({ distance: d, open: false, beside: '' })) });
+    const need = (h, o = {}, d = 9) => TWO.map((state) => { const x = find(g.check(tall(h), Object.assign({ state, zone: 'other', boundary: near(d) }, o)), 'distance'); return [x.lines[0].limit.lo, x.lines[0].limit.hi, x.status].join(' '); });
+    assert.deepEqual([need(9), need(15), need(15, {}, 5), need(15, { zone: 'trade' }), need(15, { inner: true }, 5)], [['3 3.6 ok', '3 3.6 ok'], ['6 6 ok', '6 6 ok'], ['6 6 fail', '6 6 fail'], ['3 3 ok', '3 3 ok'], ['6 6 unknown', '6 6 unknown']], 'where no plan rules, the surroundings may let the house stand nearer');
+    const card = D.require('ui/kinds/germany-check-card'); const words = { HB: 'BremLBO', TH: 'ThürBO' };
+    for (const state of TWO) {
+      const r = g.check(tall(9, { pitch: { min: 72, max: 72 }, roofTop: 12 }), { state, inner: true, boundary: near(2), plans: [{ id: 'p', name: 'P', rows: PLAN([]), bauNVO: '' }] }); const x = find(r, 'distance'); const said = card.assumedOf(x) + x.lines.map((l) => card.saidOf(l)).join(' ');
+      assert.ok(said.includes(words[state]) && x.rule.startsWith(words[state] + ' §') && x.assume.includes('low') && said.includes(state === 'TH' ? 'GVBl. 2026 S. 150' : 'Brem.GBl. 2026 S. 623') && !/HBO|Hess|germany\.|undefined|NRW|\{/.test(said), said); assert.equal(said.includes('§ 54a'), state === 'TH');
+      const day = new Date(Date.parse(rulesets.of(g.PERMIT[state]).from) - 864e5).toISOString().slice(0, 10); assert.deepEqual(find(g.check(building(), { state, day, boundary: near(9) }), 'distance').assume, ['state.day']);
+    }
+    return 'ok';
+  });
+
   test('germany-check: the building\'s volume, dormers by their width, and two houses\' strips against each other (P-2769)', async (assert) => {
     await ready(); const g = D.require('data/germany-check'); const use = (list, o = {}, b = building()) => find(g.check(b, Object.assign({ state: 'HE', plans: [{ id: 'p', name: 'P', rows: PLAN(list), bauNVO: 'Version vom 21.11.2017' }] }, o)), 'use');
     // Two storeys of 80 m² and 3 m: 480 m³.

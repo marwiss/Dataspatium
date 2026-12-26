@@ -269,7 +269,7 @@
       const regulation = plain(a.regulation); const paragraph = plain(a.paragraph);
       const found = a.rule ? rules.filter((r) => r.id === String(a.rule)) : !paragraph ? [] : rules.filter((r) => { const at = plain(r.section); return (!regulation || plain(r.regulation.forfattning).includes(regulation)) && at.startsWith(paragraph) && !/^\d/.test(at.slice(paragraph.length)); });
       if (!found.length) return { error: (a.rule ? `no rule ${a.rule} in the workspace's country; ` : 'no rule rests on that section, so the app does not hold its words; ') + `the rules are ${rules.map((r) => `${r.id} (${library.reference(r)})`).join(', ')}`, links: Array.from(new Set(rules.map((r) => r.regulation.link))) };
-      return { country: D.require('data/country').current(), sections: found.map((r) => ({ rule: r.id, reference: library.reference(r), text: r.quote || null, advice: r.advice || null, read: r.written, link: r.regulation.link })) };
+      return { country: D.require('data/country').current(), sections: found.map((r) => ({ rule: r.id, reference: library.reference(r), text: r.quote || null, note: r.quote ? null : library.unquoted(r), advice: r.advice || null, read: r.written, link: r.regulation.link })) };
     }
     /**
      * read_section (PLAN 28.7 P5, the AI reads the section): a section's text in force through api/bfs, by a rule of the library

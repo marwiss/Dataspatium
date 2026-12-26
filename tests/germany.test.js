@@ -57,11 +57,11 @@
   }));
 
   test('germany: the other states\' own rules hold where they are chosen, with their sections (P-2768)', async (assert) => keeping(async () => {
-    await D.ensure(['kontrollera']); const lib = D.require('data/rule-library'); await country.set('DE'); const from = /** @type {any} */ ({ NW: ['BauO NRW §', 14, '2024-01-01'], BY: ['BayBO Art.', 10, '2026-05-01'], BW: ['LBO BW §', 12, '2026-03-16'], NI: [/^(DVO-)?NBauO §/, 15, '2025-07-01'], SN: ['SächsBO §', 15, '2022-06-08'], BE: ['BauO Bln §', 17, '2026-07-23'], HH: ['HBauO §', 14, '2026-01-01'], RP: ['LBauO RP §', 14, '2026-01-01'], BB: ['BbgBO §', 15, '2026-06-30'] });
-    for (const code of ['NW', 'BW', 'NI', 'SN', 'BE', 'HH', 'RP', 'BB', 'BY']) {
+    await D.ensure(['kontrollera']); const lib = D.require('data/rule-library'); await country.set('DE'); const from = /** @type {any} */ ({ NW: ['BauO NRW §', 14, '2024-01-01'], BY: ['BayBO Art.', 10, '2026-05-01'], BW: ['LBO BW §', 12, '2026-03-16'], NI: [/^(DVO-)?NBauO §/, 15, '2025-07-01'], SN: ['SächsBO §', 15, '2022-06-08'], BE: ['BauO Bln §', 17, '2026-07-23'], HH: ['HBauO §', 14, '2026-01-01'], RP: ['LBauO RP §', 14, '2026-01-01'], BB: ['BbgBO §', 15, '2026-06-30'], HB: ['BremLBO §', 12, '2024-07-01'], TH: ['ThürBO §', 15, '2024-07-19'] });
+    for (const code of ['NW', 'BW', 'NI', 'SN', 'BE', 'HH', 'RP', 'BB', 'HB', 'TH', 'BY']) {
       await country.setState(code); assert.equal(country.lacking(), ''); const [name, count, day] = from[code]; const rules = lib.inEffect();
       assert.ok(rules.length === count && rules.every((/** @type {any} */ r) => !r.bare && r.id.startsWith(`de-${code.toLowerCase()}-`)), rules.map((/** @type {any} */ r) => r.id).join());
-      for (const r of rules) { const words = lib.titleOf(r) + lib.helpOf(r); assert.ok(!/rulelib\.|undefined|NaN|HBO/.test(words) && (typeof name === 'string' ? lib.reference(r).startsWith(name) : name.test(lib.reference(r))) && r.quote.length > 10 && r.written === '2026-12-26', r.id + ': ' + lib.reference(r) + words); }
+      for (const r of rules) { const words = lib.titleOf(r) + lib.helpOf(r); assert.ok(!/rulelib\.|undefined|NaN|HBO/.test(words) && (typeof name === 'string' ? lib.reference(r).startsWith(name) : name.test(lib.reference(r))) && (['HB', 'TH'].includes(code) ? r.quote === '' && /(GBl\.|GVBl\.) 2026 S\. \d+/.test(lib.unquoted(r)) && (await lib.verify(r)).section.text === '' : r.quote.length > 10) && r.written === '2026-12-26', r.id + ': ' + lib.reference(r) + words); }
       for (const s of ['permit', 'access', 'safety', 'fire', 'daylight']) { const set = choice.current(s, day).set; assert.ok(set && set.state === code && set.acts[0].url.startsWith('https://'), s); const before = new Date(Date.parse(day) - 864e5).toISOString().slice(0, 10); assert.equal(choice.current(s, before).set, null, s + ' before'); }
     }
     const at = (/** @type {any} */ data, /** @type {string} */ id) => { const r = lib.evaluate(data).find((/** @type {any} */ x) => x.rule.id === id); return r.items.map((/** @type {any} */ x) => x.status).join(); };
@@ -73,6 +73,8 @@
     const flats = { dwellings: [[3, 1, 1], [5, 2, 0], [2, 1, 1]].map(([homes, storey, share], i) => ({ guid: 'H' + i, label: '', homes, storey, share })), buildings: [{ guid: 'B', label: '', rise: 14, storeys: 5, lifts: 0 }, { guid: 'C', label: '', rise: 12, storeys: 4, lifts: 0 }], guards: [{ guid: 'G', label: '', height: 1, fall: 3, opening: 0.11, gap: 0.05 }] };
     const count = (/** @type {string} */ id) => at(flats, id).split(',').sort().join(); await country.setState('BE'); assert.deepEqual([count('de-be-lifts'), count('de-be-guard-gap'), count('de-be-home-storey')], ['warn', 'warn', 'warn,warn']);
     await country.setState('BB'); assert.deepEqual([count('de-bb-lifts'), count('de-bb-home-storey')], ['warn', 'warn']); await country.setState('RP'); assert.equal(count('de-rp-home-share'), 'ok,warn');
+    // Bremen asks for a lift from 10.25 m and two handrails, Thuringia from 13 m.
+    await country.setState('HB'); assert.deepEqual([count('de-hb-lifts'), count('de-hb-home-storey')], ['warn,warn', 'warn,warn']); await country.setState('TH'); assert.deepEqual([count('de-th-lifts'), lib.reference(lib.inEffect().find((/** @type {any} */ r) => r.id === 'de-th-home-storey')).startsWith('ThürBO § 53')], ['warn', true]);
     return 'ok';
   }));
 
@@ -122,7 +124,9 @@
     const pick = /** @type {any} */ (el.querySelector('[data-country-state]')); assert.ok(pick && el.querySelector('[data-country-lacking="choose"]'), 'a state to choose, and what it means that none is');
     await cards.chooseState({}, 'HE', () => { drawn += 1; }); assert.equal(drawn, 1); el = card();
     assert.ok(!el.querySelector('[data-country-lacking]') && Array.from(el.querySelectorAll('[data-country-laws] a')).some((x) => /HBO/.test(String(x.textContent))) && el.querySelectorAll('[data-country-laws] a').length === 6, 'the act of the state and the federation\'s five');
-    await cards.chooseState({}, 'TH'); assert.ok(card().querySelector('[data-country-lacking="unmapped"]').textContent.includes('Thüringen'));
+    await cards.chooseState({}, 'ST'); assert.ok(card().querySelector('[data-country-lacking="unmapped"]').textContent.includes('Sachsen-Anhalt'));
+    // Bremen's and Thuringia's sets say which wording was read and what was not looked at.
+    await country.setState('TH'); const th = D.require('ui/settings/rulesets').rulesetsCard({}); document.body.appendChild(th); try { assert.ok(JSON.stringify(Array.from(th.querySelectorAll('dm-kv')).map((x) => /** @type {any} */ (x).items || [])).includes(t('rulesets.wording.TH'))); } finally { th.remove(); }
     await country.setState('HE'); const set = choice.current('safety').set; assert.ok(set.name.includes('2025') && set.read === '2026-12-25' && set.acts[0].amended === 'GVBl. 2025 Nr. 66' && set.standards.join() === 'DIN 18065:2020-08');
     const rules = D.require('ui/settings/rulesets').rulesetsCard({}); document.body.appendChild(rules);
     try { const text = JSON.stringify(Array.from(rules.querySelectorAll('dm-kv')).map((x) => /** @type {any} */ (x).items || [])); assert.ok(text.includes(t('rulesets.standards.text', { names: 'DIN 18065:2020-08' })) && text.includes(t('country.DE') + ', Hessen') && text.includes(t('rulesets.coming.baupaket2')), text.slice(0, 900)); } finally { rules.remove(); }

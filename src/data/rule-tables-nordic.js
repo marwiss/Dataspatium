@@ -30,7 +30,7 @@
     const of = (country, acts, state) => (subject, tells, section, limit, quote, id = tells) => {
       const { act: other, ...rest } = limit; const a = rulesets.act(other || acts[subject]); const set = rulesets.list(country, subject).find((s) => s.values && s.values.rules && !s.values.as && s.state === state);
       if (!set) throw new Error(`No set with rules in the register: ${country} ${subject}`);
-      return Object.assign({ id: `${country.toLowerCase()}${state ? '-' + state.toLowerCase() : ''}-${id}`, tells, set: set.id, subject, property: 0, foreign: true, regulation: { id: a.id, forfattning: a.short || a.name, ikraft: a.from, link: a.url }, paragraph: section, section, quote, written: '2026-12-23' }, rest);
+      return Object.assign({ id: `${country.toLowerCase()}${state ? '-' + state.toLowerCase() : ''}-${id}`, tells, set: set.id, subject, property: 0, foreign: true, regulation: { id: a.id, forfattning: a.short || a.name, ikraft: a.from, link: a.url, wording: a.wording || '' }, paragraph: section, section, quote, written: '2026-12-23' }, rest);
     };
     const window = (/** @type {number} */ width, /** @type {number} */ height) => ({ min: width, judge: width + FRAME, also: [{ value: 'height', min: height, judge: height + FRAME, soft: true }, { value: 'sum', min: 1.5, judge: 1.5 + 2 * FRAME, soft: true, quiet: true }], cond: 'exit', soft: true });
     /** The rules of P-1766 were read on their own day. */
@@ -222,9 +222,9 @@
     const bw = of('DE', { access: 'DE-BW-LBO', safety: 'DE-BW-LBO', fire: 'DE-BW-LBO' }, 'BW');
     const ni = of('DE', { access: 'DE-NI-NBAUO', safety: 'DE-NI-NBAUO', fire: 'DE-NI-DVONBAUO' }, 'NI');
     const car = (/** @type {string} */ cond) => Object.assign({ min: 1.1, also: [{ value: 'long_side', min: 1.4, judge: 2.1, soft: true }], cond }, SOFT);
-    // Saxony, Berlin, Hamburg, Rhineland-Palatinate and Brandenburg (P-2923). A stair's width (LBauO RP § 33 (5)) is not tried, as the app does not measure it.
+    // Saxony, Berlin, Hamburg, Rhineland-Palatinate, Brandenburg, Bremen and Thuringia (P-2923). The acts' own words stand here for all but Bremen and Thuringia: the terms of the sites they were read at do not say that they may be repeated, so those two have the figure and the section alone. A stair's width (LBauO RP § 33 (5)) is not tried, as the app does not measure it.
     const maker = (/** @type {string} */ state, /** @type {string} */ id) => of('DE', { access: id, safety: id, fire: id }, state);
-    const sn = maker('SN', 'DE-SN-SAECHSBO'); const be = maker('BE', 'DE-BE-BAUOBLN'); const hh = maker('HH', 'DE-HH-HBAUO'); const rp = maker('RP', 'DE-RP-LBAUO'); const bb = maker('BB', 'DE-BB-BBGBO');
+    const sn = maker('SN', 'DE-SN-SAECHSBO'); const be = maker('BE', 'DE-BE-BAUOBLN'); const hh = maker('HH', 'DE-HH-HBAUO'); const rp = maker('RP', 'DE-RP-LBAUO'); const bb = maker('BB', 'DE-BB-BBGBO'); const hb = maker('HB', 'DE-HB-BREMLBO'); const th = maker('TH', 'DE-TH-THUERBO');
     const DOOR = 0.9 + FRAME;
     /** What these four took from the model building act in the same words. @param {any} r the state's maker @param {{door: string, window: string, car: string, m?: string, by?: string, guard?: string}} s the subsections and the words that differ */
     function MODEL(r, s) {
@@ -248,7 +248,7 @@
       r('fire', 'escape-rise', '§ 33 Abs. 3', Object.assign({ max: 8, cond: 'de.rise' }, SOFT), 'dürfen nur errichtet werden, wenn die Feuerwehr über die erforderlichen Rettungsgeräte'),
     ];
     const tall = (/** @type {any} */ r, /** @type {string} */ cond, /** @type {string} */ quote) => r('access', 'lifts', '§ 39 Abs. 4', Object.assign({ min: 1, when: { field: 'rise', over: 13 }, cond }, SOFT), quote);
-    const homes = (/** @type {any} */ r, /** @type {string} */ cond, /** @type {number} */ n) => r('access', 'home-storey', '§ 50 Abs. 1', Object.assign({ max: 0, when: { field: 'homes', over: n }, cond }, SOFT), 'müssen die Wohnungen eines Geschosses barrierefrei');
+    const homes = (/** @type {any} */ r, /** @type {string} */ cond, /** @type {number} */ n, quote = 'müssen die Wohnungen eines Geschosses barrierefrei', section = '§ 50 Abs. 1') => r('access', 'home-storey', section, Object.assign({ max: 0, when: { field: 'homes', over: n }, cond }, SOFT), quote);
     const FIVE = () => [
       sn('access', 'room-height', '§ 47 Abs. 1', Object.assign({ min: 2.3, judge: 2.4, cond: 'de.sn.room' }, SOFT), 'Aufenthaltsräume müssen eine lichte Raumhöhe von mindestens 2,40 m haben'),
       tall(sn, 'de.state.lift', 'von mehr als 13 m müssen Aufzüge in ausreichender Zahl haben'), homes(sn, 'de.state.homes', 2), ...MODEL(sn, { door: '2', window: '4', car: 'de.by.car', by: ' mal ' }), ...SILLS(sn),
@@ -276,6 +276,32 @@
       rp('fire', 'escape-rise', '§ 15 Abs. 4', Object.assign({ max: 8, cond: 'de.rp.rise' }, SOFT), 'diese Stellen dürfen bei Gebäuden der Gebäudeklassen 2 und 3 nicht mehr als 8 m über der Geländeoberfläche liegen'),
       bb('access', 'room-height', '§ 47 Abs. 1', Object.assign({ min: 2.2, judge: 2.3, cond: 'de.bw.room' }, SOFT), 'Aufenthaltsräume müssen eine lichte Raumhöhe von mindestens 2,30 Meter haben'),
       tall(bb, 'de.bb.lift', 'mit einer Höhe von mehr als 13 Meter müssen Aufzüge in ausreichender Zahl haben'), homes(bb, 'de.bb.homes', 4), ...MODEL(bb, { door: '3', window: '5', car: 'de.by.car', m: ' Meter' }), ...SILLS(bb, ' Meter'),
+      hb('access', 'room-height', '§ 47 Abs. 1', Object.assign({ min: 2.2, judge: 2.4, cond: 'de.by.room' }, SOFT), ''),
+      hb('access', 'lifts', '§ 39 Abs. 4', Object.assign({ min: 1, when: { field: 'rise', over: 10.25 }, cond: 'de.hb.lift' }, SOFT), ''), homes(hb, 'de.hb.homes', 2, ''),
+      hb('safety', 'stair-handrails', '§ 34 Abs. 6', Object.assign({ min: 1, judge: 2, cond: 'de.ni.handrail' }, SOFT), ''),
+      hb('safety', 'floor-edge', '§ 38 Abs. 1', Object.assign({ max: 0, when: { field: 'fall', over: 1 }, cond: 'de.edge' }, SOFT), ''),
+      hb('safety', 'window-sill', '§ 38 Abs. 3', Object.assign({ min: 0.8, when: { field: 'fall', over: 1 }, cond: 'de.state.sill' }, SOFT), ''),
+      hb('safety', 'window-sill', '§ 38 Abs. 3', Object.assign({ min: 0.9, when: { field: 'fall', over: 12 }, cond: 'de.sill.high' }, SOFT), '', 'window-sill-12'),
+      hb('safety', 'guard-height', '§ 38 Abs. 4', Object.assign({ min: 0.8, judge: 0.9, when: { field: 'fall', over: 1 }, cond: 'de.hb.guard' }, SOFT), ''),
+      hb('safety', 'guard-height', '§ 38 Abs. 4', Object.assign({ min: 1.1, when: { field: 'fall', over: 12 }, cond: 'de.guard.high' }, SOFT), '', 'guard-height-12'),
+      hb('safety', 'guard-openings', '§ 38 Abs. 5', Object.assign({ max: 0.12, cond: 'de.hb.open' }, SOFT), ''),
+      hb('fire', 'escape-window', '§ 37 Abs. 4', Object.assign({ min: 0.9, judge: DOOR, also: [{ value: 'height', min: 1.2, judge: 1.2 + FRAME, soft: true }], cond: 'de.window' }, SOFT), ''),
+      hb('fire', 'escape-sill', '§ 37 Abs. 4', Object.assign({ max: 1.2, cond: 'exit' }, SOFT), ''),
+      th('access', 'room-height', '§ 50 Abs. 1', Object.assign({ min: 2.2, judge: 2.4, cond: 'de.by.room' }, SOFT), ''),
+      th('access', 'door-width', '§ 40 Abs. 3', Object.assign({ min: 0.9, judge: DOOR, cond: 'de.door' }, SOFT), ''),
+      th('access', 'lifts', '§ 42 Abs. 4', Object.assign({ min: 1, when: { field: 'rise', over: 13 }, cond: 'de.hh.lift' }, SOFT), ''),
+      th('access', 'lift-size', '§ 42 Abs. 5', car('de.by.car'), ''),
+      th('access', 'lift-door', '§ 42 Abs. 5', Object.assign({ min: 0.9, judge: DOOR, cond: 'de.state.liftdoor' }, SOFT), ''),
+      homes(th, 'de.th.homes', 2, '', '§ 53 Abs. 1'),
+      th('safety', 'stair-handrails', '§ 37 Abs. 6', Object.assign({ min: 1, cond: 'de.handrail' }, SOFT), ''),
+      th('safety', 'floor-edge', '§ 41 Abs. 1', Object.assign({ max: 0, when: { field: 'fall', over: 1 }, cond: 'de.edge' }, SOFT), ''),
+      th('safety', 'window-sill', '§ 41 Abs. 3', Object.assign({ min: 0.8, when: { field: 'fall', over: 1 }, cond: 'de.state.sill' }, SOFT), ''),
+      th('safety', 'window-sill', '§ 41 Abs. 3', Object.assign({ min: 0.9, when: { field: 'fall', over: 12 }, cond: 'de.sill.high' }, SOFT), '', 'window-sill-12'),
+      th('safety', 'guard-height', '§ 41 Abs. 3', Object.assign({ min: 0.9, when: { field: 'fall', over: 1 }, cond: 'de.nw.guard' }, SOFT), ''),
+      th('safety', 'guard-height', '§ 41 Abs. 3', Object.assign({ min: 1.1, when: { field: 'fall', over: 12 }, cond: 'de.guard.high' }, SOFT), '', 'guard-height-12'),
+      th('fire', 'escape-window', '§ 40 Abs. 5', Object.assign({ min: 0.9, judge: DOOR, also: [{ value: 'height', min: 1.2, judge: 1.2 + FRAME, soft: true }], cond: 'de.window' }, SOFT), ''),
+      th('fire', 'escape-sill', '§ 40 Abs. 5', Object.assign({ max: 1.2, cond: 'exit' }, SOFT), ''),
+      th('fire', 'escape-rise', '§ 36 Abs. 3', Object.assign({ max: 8, cond: 'de.rise' }, SOFT), ''),
     ];
     function STATES() {
       const dvo = (/** @type {any} */ limit) => Object.assign({ act: 'DE-NI-DVONBAUO' }, limit, SOFT);

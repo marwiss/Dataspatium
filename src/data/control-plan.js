@@ -580,7 +580,7 @@
         const rule = r && r.rule;
         if (!rule || rule.bare || have.has(rule.id) || !(r.items || []).length) continue;
         const c = r.counts || {};
-        await add(id, { title: rules.titleOf(rule), properties: rule.property ? [rule.property] : [], requirement: rules.reference(rule), requirementText: rule.quote || `${rules.titleOf(rule)}. ${tt('rulelib.unquoted')}`,
+        await add(id, { title: rules.titleOf(rule), properties: rule.property ? [rule.property] : [], requirement: rules.reference(rule), requirementText: rule.quote || `${rules.titleOf(rule)}. ${rule.regulation.wording ? rules.unquoted(rule) : tt('rulelib.unquoted')}`,
           requirementRef: rules.requirementOf(rule), method: 'measure', documentation: 'protocol', elements: r.items.map((x) => x.guid).filter(Boolean),
           basis: tt('controlplan.rules.basis', { n: r.items.length, fail: c.fail || 0, warn: c.warn || 0, unknown: c.unknown || 0 }) });
         have.add(rule.id); made++;
