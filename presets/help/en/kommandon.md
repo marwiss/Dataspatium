@@ -150,6 +150,121 @@ await dm_run("run_sql", dataset="Befolkning", sql="select kommun, sum(antal) as 
 dm_run("run_sql", dataset = "Befolkning", sql = "select kommun, sum(antal) as summa from data group by kommun")
 ```
 
+### create_grouped_table
+
+Groups a table and adds it up into a new dataset.
+
+Changes.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `group_by` (list, may be left out): the columns to group by, or null for the whole table.
+- `measures` (list): what to work out for each group.
+- `name` (text, may be left out): the new dataset's name, or null for the app's own.
+
+Answer: `id`, `name`, `rows`, `columns`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_grouped_table --args '{"dataset": "Befolkning", "group_by": ["län"], "measures": [{"function": "sum", "column": "antal", "name": "invånare"}], "name": null}'
+```
+
+```python
+await dm_run("create_grouped_table", dataset="Befolkning", group_by=["län"], measures=[{"function": "sum", "column": "antal", "name": "invånare"}], name=None)
+```
+
+```r
+dm_run("create_grouped_table", dataset = "Befolkning", group_by = list("län"), measures = list(list(`function` = "sum", column = "antal", name = "invånare")), name = NULL)
+```
+
+### create_joined_table
+
+Joins two datasets on common keys into a new one.
+
+Changes.
+
+Arguments:
+
+- `left` (text): dataset id or exact name, from list_datasets.
+- `right` (text): dataset id or exact name, from list_datasets.
+- `keys` (list): the pairs of columns that must be equal, all of them.
+- `type` (text, may be left out): left keeps every row of left, inner only those with a match (left): `left`, `inner`.
+- `columns` (list, may be left out): the columns to take from right, or null for all but the keys.
+- `name` (text, may be left out): the new dataset's name, or null for the app's own.
+
+Answer: `id`, `name`, `rows`, `columns`, `unmatched`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_joined_table --args '{"left": "Befolkning", "right": "Kommuner", "keys": [{"left": "kommun", "right": "namn"}], "type": "left", "columns": null, "name": null}'
+```
+
+```python
+await dm_run("create_joined_table", left="Befolkning", right="Kommuner", keys=[{"left": "kommun", "right": "namn"}], type="left", columns=None, name=None)
+```
+
+```r
+dm_run("create_joined_table", left = "Befolkning", right = "Kommuner", keys = list(list(left = "kommun", right = "namn")), type = "left", columns = NULL, name = NULL)
+```
+
+### create_combined_table
+
+Puts the rows of several datasets together into a new one.
+
+Changes.
+
+Arguments:
+
+- `datasets` (list): dataset ids or exact names, in the order of the rows.
+- `name` (text, may be left out): the new dataset's name, or null for the app's own.
+
+Answer: `id`, `name`, `rows`, `columns`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_combined_table --args '{"datasets": ["Mätning 2025", "Mätning 2026"], "name": "Mätningar"}'
+```
+
+```python
+await dm_run("create_combined_table", datasets=["Mätning 2025", "Mätning 2026"], name="Mätningar")
+```
+
+```r
+dm_run("create_combined_table", datasets = c("Mätning 2025", "Mätning 2026"), name = "Mätningar")
+```
+
+### find_similar_values
+
+Finds different spellings of the same value in a column.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `column` (text): column name.
+- `limit` (whole number, may be left out): the most groups (50).
+
+Answer: `column`, `groups`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run find_similar_values --args '{"dataset": "Befolkning", "column": "kommun", "limit": null}'
+```
+
+```python
+await dm_run("find_similar_values", dataset="Befolkning", column="kommun", limit=None)
+```
+
+```r
+dm_run("find_similar_values", dataset = "Befolkning", column = "kommun", limit = NULL)
+```
+
 ### list_items
 
 Lists saved things: flows, charts, dashboards, templates, scripts or lists.
@@ -2182,6 +2297,103 @@ await dm_run("read_provisions", plan="Stadsplanen", source="Planbestämmelserna"
 dm_run("read_provisions", plan = "Stadsplanen", source = "Planbestämmelserna", pages = "1-2", day = "1965-06-10")
 ```
 
+### compute_earthworks
+
+Works out cut and fill for areas or buildings against the ground.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the areas: a map layer with polygons, or a building model whose buildings are taken.
+- `ground` (text): the ground: a dataset with heights (a height raster, points, a surface or a point cloud).
+- `level` (number, may be left out): the level to cut and fill to, in metres in the ground's height system; null for each area's own or the balance.
+- `level_column` (text, may be left out): the layer's column with a level for each area, which goes before level.
+- `planned` (text, may be left out): a planned ground instead of levels: another dataset with heights, or a model with its finished ground.
+- `plots` (text, may be left out): a layer whose polygons the volumes are divided among, such as plots.
+- `factor` (number, may be left out): how much room what is dug takes loose, over its volume in the ground; null for not worked out, and never assumed.
+- `limit` (whole number, may be left out): the most areas and plots listed (100); the total has them all.
+
+Answer: `dataset`, `ground`, `total`, `basis`, `areas`, `plots`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run compute_earthworks --args '{"dataset": "Terrasser", "ground": "Höjder", "level": 52.3, "level_column": null, "planned": null, "plots": "Tomter", "factor": 1.3, "limit": null}'
+```
+
+```python
+await dm_run("compute_earthworks", dataset="Terrasser", ground="Höjder", level=52.3, level_column=None, planned=None, plots="Tomter", factor=1.3, limit=None)
+```
+
+```r
+dm_run("compute_earthworks", dataset = "Terrasser", ground = "Höjder", level = 52.3, level_column = NULL, planned = NULL, plots = "Tomter", factor = 1.3, limit = NULL)
+```
+
+### create_earthworks_layer
+
+Saves cut and fill as a map layer, as a picture too.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the areas: a map layer with polygons, or a building model whose buildings are taken.
+- `ground` (text): the ground: a dataset with heights (a height raster, points, a surface or a point cloud).
+- `level` (number, may be left out): the level to cut and fill to, in metres in the ground's height system; null for each area's own or the balance.
+- `level_column` (text, may be left out): the layer's column with a level for each area, which goes before level.
+- `planned` (text, may be left out): a planned ground instead of levels: another dataset with heights, or a model with its finished ground.
+- `plots` (text, may be left out): a layer whose polygons the volumes are divided among, such as plots.
+- `factor` (number, may be left out): how much room what is dug takes loose, over its volume in the ground; null for not worked out, and never assumed.
+- `picture` (yes or no, may be left out): true for a picture of the depths too, to lay on the map.
+- `name` (text, may be left out): the new dataset's name, or null for the app's own.
+
+Answer: `id`, `name`, `rows`, `picture`, `dataset`, `ground`, `total`, `basis`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_earthworks_layer --args '{"dataset": "Terrasser", "ground": "Höjder", "level": 52.3, "level_column": null, "planned": null, "plots": null, "factor": null, "picture": true, "name": null}'
+```
+
+```python
+await dm_run("create_earthworks_layer", dataset="Terrasser", ground="Höjder", level=52.3, level_column=None, planned=None, plots=None, factor=None, picture=True, name=None)
+```
+
+```r
+dm_run("create_earthworks_layer", dataset = "Terrasser", ground = "Höjder", level = 52.3, level_column = NULL, planned = NULL, plots = NULL, factor = NULL, picture = TRUE, name = NULL)
+```
+
+### create_layer_from_drawing
+
+Makes a DXF drawing a map layer.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the drawing: dataset id or exact name.
+- `crs` (text, may be left out): the drawing's coordinate system, such as EPSG:3006, or null for the one it names or fits.
+- `unit` (text, may be left out): the drawing's unit, or null for the one it names or fits: `mm`, `cm`, `dm`, `m`, `km`, `in`, `ft`, `yd`.
+- `without_layers` (list, may be left out): the drawing's layers to leave out, by their names.
+- `name` (text, may be left out): the new dataset's name, or null for the app's own.
+
+Answer: `id`, `name`, `rows`, `crs`, `crs_from`, `unit`, `unit_from`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_layer_from_drawing --args '{"dataset": "Grundkarta", "crs": "EPSG:3006", "unit": null, "without_layers": ["Text"], "name": null}'
+```
+
+```python
+await dm_run("create_layer_from_drawing", dataset="Grundkarta", crs="EPSG:3006", unit=None, without_layers=["Text"], name=None)
+```
+
+```r
+dm_run("create_layer_from_drawing", dataset = "Grundkarta", crs = "EPSG:3006", unit = NULL, without_layers = list("Text"), name = NULL)
+```
+
 ## Charts, maps and dashboards
 
 ### create_chart
@@ -2543,7 +2755,7 @@ Changes.
 Arguments:
 
 - `dataset` (text): dataset id or exact name, from list_datasets.
-- `format` (text): file format; original: the file as it was read in, unchanged; plan-xplan: a German plan with the changes made in the app; those of a kind (model-, plan-, raster-, graph formats) only for a dataset of that kind, and the error lists what this one has: `xlsx`, `csv`, `pdf`, `ods`, `json`, `geojson`, `kml`, `gpx`, `gpkg`, `dxf`, `xml`, `sqlite`, `datapackage`, `dcat`, `quality`, `parquet`, `sav`, `dta`, `rds`, `graphml`, `gexf`, `graph-json`, `cypher`, `graph-csv`, `ifcx-original`, `document-originals`, `document-text`, `images-zip`, `images-sheet`, `plan-sheet`, `plan-sheet-svg`, `plan-provisions`, `plan-description`, `plan-interpretation`, `plan-original`, `plan-xplan`, `plan-delivery`, `plan-detaljplan`, `plan-oversiktsplan`, `model-original`, `model-view-reference`, `model-view-transfer`, `model-ifczip`, `model-ifcxml`, `model-ifcjson`, `model-selection`, `model-storeys`, `model-landxml`, `model-properties`, `model-quantities`, `model-svg`, `model-pdf`, `model-quantities-xlsx`, `model-glb`, `model-glb-elements`, `model-obj`, `model-stl`, `model-usdz`, `model-3mf`, `model-drawings`, `model-drawings-svg`, `model-drawings-dxf`, `model-drawings-bonsai`, `model-bip`, `model-trafikverket`, `model-cityjson`, `model-byggnad`, `model-control-plan`, `model-ifcx-changes`, `model-ifcx-layers`, `raster-original`, `raster-image`, `ids-original`, `schedule-pdf`, `original`.
+- `format` (text): file format; original: the file as it was read in, unchanged; plan-xplan: a German plan with the changes made in the app; bcf: a dataset of issues with their comments and pictures, which the person reviews as the file is made; those of a kind (model-, plan-, raster-, graph formats) only for a dataset of that kind, and the error lists what this one has: `xlsx`, `csv`, `pdf`, `ods`, `json`, `geojson`, `kml`, `gpx`, `gpkg`, `dxf`, `xml`, `sqlite`, `datapackage`, `dcat`, `quality`, `bcf`, `parquet`, `sav`, `dta`, `rds`, `graphml`, `gexf`, `graph-json`, `cypher`, `graph-csv`, `ifcx-original`, `document-originals`, `document-text`, `images-zip`, `images-sheet`, `plan-sheet`, `plan-sheet-svg`, `plan-provisions`, `plan-description`, `plan-interpretation`, `plan-original`, `plan-xplan`, `plan-delivery`, `plan-detaljplan`, `plan-oversiktsplan`, `model-original`, `model-view-reference`, `model-view-transfer`, `model-ifczip`, `model-ifcxml`, `model-ifcjson`, `model-selection`, `model-storeys`, `model-landxml`, `model-properties`, `model-quantities`, `model-svg`, `model-pdf`, `model-quantities-xlsx`, `model-glb`, `model-glb-elements`, `model-obj`, `model-stl`, `model-usdz`, `model-3mf`, `model-drawings`, `model-drawings-svg`, `model-drawings-dxf`, `model-drawings-bonsai`, `model-bip`, `model-trafikverket`, `model-cityjson`, `model-byggnad`, `model-control-plan`, `model-ifcx-changes`, `model-ifcx-layers`, `raster-original`, `raster-image`, `ids-original`, `schedule-pdf`, `original`.
 - `sheets` (list, may be left out): only these of a model's sheets, by the number list_sheets gives, for the formats model-drawings, model-drawings-svg and model-drawings-dxf; null for all.
 - `storeys` (list, may be left out): only the sheets with a plan of these storeys, by name, for the same formats; null for all.
 - `paper` (text, may be left out): the paper, for a model's sheets (A3, A2 or A1) and for plan-sheet; null for each sheet's own.

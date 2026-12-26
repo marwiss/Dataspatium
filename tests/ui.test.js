@@ -612,6 +612,18 @@
     assert.ok(Object.values(d3.params).includes('Ort') && Object.values(d3.params).includes('Antal'), 'the columns proposed are there from the start');
   }, 30000);
 
+  test('ui: the views of a model stay on one row and give up their icons when the head is narrow, and get them back (P-2740)', (assert) => {
+    const { h } = D.require('ui/base'); const tabs = /** @type {any} */ (h('dm-tabs', { class: 'dm-view-tabs' }));
+    const head = h('header', { class: 'dm-view-head dm-model-head' }, h('span', { class: 'dm-view-tabs-wrap' }, tabs)); const box = h('div', { style: 'position:fixed; left:0; top:0; width:900px;' }, head); document.body.appendChild(box);
+    try {
+      tabs.tabs = ['3D', '2D', '3D + 2D', 'STEP', 'Graph', 'Tabelle'].map((label, i) => ({ id: 't' + i, label, icon: 'package' })); const last = () => tabs.list.lastElementChild.getBoundingClientRect(); const lines = () => new Set(Array.from(tabs.list.children, (/** @type {any} */ b) => Math.round(b.getBoundingClientRect().height))).size;
+      tabs.fit(); assert.ok(!tabs.classList.contains('dm-tabs-tight'), 'with room the icons stay');
+      const full = last().right - tabs.getBoundingClientRect().left; box.style.width = Math.round(full - 20) + 'px'; tabs.fit();
+      assert.ok(tabs.classList.contains('dm-tabs-tight') && last().right <= head.getBoundingClientRect().right + 1 && lines() === 1, `the last tab ends at ${last().right} of ${head.getBoundingClientRect().right}`);
+      box.style.width = '900px'; tabs.fit(); assert.ok(!tabs.classList.contains('dm-tabs-tight'), 'and back');
+    } finally { box.remove(); }
+  });
+
   test('ui: tabs that would need a second row give up their icons when that is enough for one', (assert) => {
     const { h } = D.require('ui/base');
     const box = /** @type {HTMLElement} */ (h('div', { style: 'position:absolute; left:0; top:0; width:2000px;' }));

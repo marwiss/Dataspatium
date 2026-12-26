@@ -62,6 +62,8 @@
     function create(ds, fmt, state) {
       // A plan given back as it came is not read, and nothing in it is replaced.
       if (fmt.id === 'plan-original' || fmt.id === 'plan-xplan') { state.choice = 'keep'; return h('div', { 'data-export-personal': 'asis' }, h('p', { class: 'dm-help dm-small', text: t(fmt.id === 'plan-xplan' ? 'export.personal.asis.changed' : 'export.personal.asis') })); }
+      // The review before sharing asks about the people, the texts and the pictures of the issues when the file is made.
+      if (fmt.id === 'bcf') { state.choice = 'keep'; return h('div', { 'data-export-personal': 'asked' }, h('p', { class: 'dm-help dm-small', text: t('export.personal.asked') })); }
       const el = h('div', { class: 'dm-stack-sm', 'data-export-personal': '' }, h('p', { class: 'dm-help dm-small', text: t('export.personal.looking') }));
       look(ds).then((found) => {
         const got = carried(found, ds, fmt); const n = got.columns.length + got.parts.length;

@@ -28,9 +28,14 @@
       }
       /** Whether the window has the narrow layout (the same breakpoint as the stylesheets). */
       narrow() { return matchMedia('(max-width: 1099px)').matches; }
-      /** Tabs that would take a second row give up their icons first, when that is enough for one row; in a narrow window the last ones then go into a list. The heads of the views have their own rules. */
+      /** Tabs that would take a second row give up their icons first, when that is enough for one row; in a narrow window the last ones then go into a list. The heads of the views have their own rules; a model's and a plan's stay on one row and give up the icons there. */
       fit() {
-        if (!this.list || !this.clientWidth || this.classList.contains('dm-view-tabs')) return;
+        if (!this.list || !this.clientWidth) return;
+        if (this.classList.contains('dm-view-tabs')) {
+          this.classList.remove('dm-tabs-tight');
+          if (this.list.scrollWidth > this.list.clientWidth + 1) this.classList.add('dm-tabs-tight');
+          return;
+        }
         const all = /** @type {HTMLElement[]} */ (Array.from(this.list.children));
         const rows = () => all.length > 1 && all[all.length - 1].offsetTop > all[0].offsetTop;
         const held = all.includes(/** @type {HTMLElement} */ (document.activeElement));
