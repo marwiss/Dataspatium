@@ -64,7 +64,7 @@
           let entry; let row; let way;
           if (comprehensive) {
             // The legend says what each colour became, and that is the person's to say (data/op-digitise).
-            const maps = k.digitise.maps(await datasets.list(), notes).filter((/** @type {any} */ m) => (!at || m.id === at.id) && (!a.file || m.file === a.file)).filter((/** @type {any} */ m, /** @type {number} */ _i, /** @type {any[]} */ all) => all.length === 1 || k.digitise.entryOf(notes, m).legend.length);
+            const maps = k.digitise.maps((await datasets.list()).filter((x) => !(ctx.closed && ctx.closed(x.id))), notes).filter((/** @type {any} */ m) => (!at || m.id === at.id) && (!a.file || m.file === a.file)).filter((/** @type {any} */ m, /** @type {number} */ _i, /** @type {any[]} */ all) => all.length === 1 || k.digitise.entryOf(notes, m).legend.length);
             if (maps.length !== 1) throw new Error(say(maps.length ? 'err.which' : 'err.noplace', { n: maps.length })); entry = await k.digitise.find(d.id, maps[0], o); way = 'legend';
             row = (/** @type {any} */ x) => { const l = entry.legend.find((/** @type {any} */ r) => r.id === x.row) || {}; return { area: k.digitise.groundArea(entry, x), extent: placeIn(k.digitise.shapeOf(entry, x.rings)), kind: 'area', colour: l.colour ? k.digitise.hex(l.colour) : null, drawn: null, sign: null, texts: [l.heading].filter(Boolean) }; };
           } else {

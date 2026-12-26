@@ -302,7 +302,7 @@
           const question = how.back === true ? stepWriter.backQuestion(s.changeset, brief) : building() ? [factsBlock(), brief].filter(Boolean).join('\n\n') : checking() && !brief ? t('ai.check.question.default') : brief;
           if (s.busy || !p || !(building() ? brief || factsGiven() : checking() ? brief || s.attachments.length : brief)) return;
           // A project that allows only local models (Dataregium's F29 a) refuses a cloud provider for its model, before anything is sent.
-          try { await D.require('data/ai-policy').closedTo(p, [options.datasetId]); } catch (err) { s.error = String((err && err.message) || err); render(); return; }
+          try { await D.require('data/ai-policy').closedTo(p, [options.datasetId].concat(withPictures() ? s.attachments.map((a) => a.dataset) : [], Array.from(s.facts).filter(([, text]) => question.includes(text)).map(([id]) => id)).filter(Boolean)); } catch (err) { s.error = String((err && err.message) || err); render(); return; }
           s.busy = true; s.error = ''; s.answer = ''; s.steps = []; s.elements = []; s.usage = null; s.none = false; s.lastQuestion = s.question;
           const logged = await logOwn('ask_model', t('ailog.panel.ask'), { question }, false, p);
           run.start(); render();
@@ -313,7 +313,7 @@
             s.injection = await injection.scan(options.datasetId).catch((err) => { D.log('ai', 'the scan for instructions to an AI failed', err); return null; });
             if (s.injection && s.injection.count) log(t('ai.injection.log', { n: i18n.formatNumber(s.injection.count) }), 'warn');
             render();
-            const out = await agent.ask({ provider: p, datasetId: options.datasetId, question, history: s.history, injection: s.injection ? Number(s.injection.count) || 0 : 0, changeset: changing() ? s.changeset : null, build: building(), check: checking(), findings: checking() ? s.findings : undefined, ids: building() ? await requirements() : null, images: withPictures() ? s.attachments.map((a, i) => ({ mediaType: a.mediaType, data: a.data, caption: captionOf(a, i + 1), name: a.name, where: a.where, when: a.when })) : undefined, ask: building() ? run.ask(askPerson) : undefined, confirm: confirmTaking, script: run.ask(D.require('ui/bearbeta/script-approval').approve), server: await server.forRun({ changing: changing() && !checking(), provider: p, signal: abort.signal }), signal: abort.signal, onEvent: (ev) => { run.event(ev); if (ev.type === 'tool') { s.steps.push(ev.step); renderSteps(); } } });
+            const out = await agent.ask({ provider: p, datasetId: options.datasetId, question, history: s.history, injection: s.injection ? Number(s.injection.count) || 0 : 0, changeset: changing() ? s.changeset : null, build: building(), check: checking(), findings: checking() ? s.findings : undefined, ids: building() ? await requirements() : null, images: withPictures() ? s.attachments.map((a, i) => ({ mediaType: a.mediaType, data: a.data, caption: captionOf(a, i + 1), name: a.name, where: a.where, when: a.when, dataset: a.dataset })) : undefined, ask: building() ? run.ask(askPerson) : undefined, confirm: confirmTaking, script: run.ask(D.require('ui/bearbeta/script-approval').approve), server: await server.forRun({ changing: changing() && !checking(), provider: p, signal: abort.signal }), signal: abort.signal, onEvent: (ev) => { run.event(ev); if (ev.type === 'tool') { s.steps.push(ev.step); renderSteps(); } } });
             logged.end({ state: out.stopped === 'cancelled' ? 'stopped' : 'done' });
             s.answer = out.answer; s.left = out.leftOut; s.steps = out.steps; s.elements = out.elements; s.usage = out.usage;
             // A change or a build that ended without a step says so, with the AI's words (B-83).
@@ -427,7 +427,7 @@
             if (!f) continue;
             const where = row[1] !== null && row[1] !== undefined && row[2] !== null && row[2] !== undefined && Number.isFinite(Number(row[1])) && Number.isFinite(Number(row[2]))
               ? { lat: Number(row[1]), lon: Number(row[2]), alt: row[3] === null || row[3] === undefined || !Number.isFinite(Number(row[3])) ? null : Number(row[3]) } : null;
-            try { s.attachments.push(Object.assign({ name, mediaType: 'image/jpeg', data: await shrink(new Blob([f.bytes], { type: f.type })), label: s.nextLabel }, where ? { where } : null, row[4] ? { when: String(row[4]) } : null)); } catch (err) { fail(err); }
+            try { s.attachments.push(Object.assign({ name, dataset: datasetId, mediaType: 'image/jpeg', data: await shrink(new Blob([f.bytes], { type: f.type })), label: s.nextLabel }, where ? { where } : null, row[4] ? { when: String(row[4]) } : null)); } catch (err) { fail(err); }
           }
           render();
         }

@@ -20,14 +20,14 @@
     /** @param {{define: (what: any) => any, dataset: (ref: string) => Promise<any>, modelDataset: (ref: string) => Promise<any>}} own */
     function add({ define, dataset, modelDataset }) {
       const merging = () => D.ensure(['cde'], () => D.require('data/bcf-merge'));
-      async function issuesDataset(ref) {
+      async function issuesDataset(ref, closed) {
         const merge = await merging(); const d = await dataset(ref);
-        if (!merge.isTopics(d)) throw new Error(say('err.dataset', { name: d.name, list: (await datasets.list()).filter(merge.isTopics).map((x) => x.name).join(', ') || '–' }));
+        if (!merge.isTopics(d)) throw new Error(say('err.dataset', { name: d.name, list: (await datasets.list()).filter((x) => merge.isTopics(x) && !(closed && closed(x.id))).map((x) => x.name).join(', ') || '–' }));
         return d;
       }
       /** The issues of a dataset with their comments and the elements they point at. */
-      async function read(d) {
-        const merge = await merging(); const all = await datasets.list(); const notes = merge.beside(d, all, 'comment'); const parts = merge.beside(d, all, 'ifc_guid');
+      async function read(d, closed) {
+        const merge = await merging(); const all = (await datasets.list()).filter((x) => !(closed && closed(x.id))); const notes = merge.beside(d, all, 'comment'); const parts = merge.beside(d, all, 'ifc_guid');
         const by = (rows) => { const m = new Map(); for (const r of rows) { const k = low(r.topic_guid); if (!m.has(k)) m.set(k, []); m.get(k).push(r); } return m; };
         const said = by(notes ? await merge.rowsIn(notes.id) : []); const about = by(parts ? await merge.rowsIn(parts.id) : []);
         return (await merge.rowsIn(d.id)).map((r) => Object.assign({ dataset: d.name, guid: r.guid }, Object.fromEntries(Object.entries(FIELDS).map(([k, c]) => [k, r[c] || null])), {
@@ -64,29 +64,29 @@
       define({
         name: 'list_issues',
         async run(a, ctx = {}) {
-          const merge = await merging(); const sets = a.dataset ? [await issuesDataset(a.dataset)] : (await datasets.list()).filter(merge.isTopics);
-          const every = []; for (const d of sets) if (!ctx.closed || !ctx.closed(d.id)) every.push(...await read(d)); const parts = a.elements && new Set(a.elements.map(String));
+          const merge = await merging(); const sets = a.dataset ? [await issuesDataset(a.dataset, ctx.closed)] : (await datasets.list()).filter(merge.isTopics);
+          const every = []; for (const d of sets) if (!ctx.closed || !ctx.closed(d.id)) every.push(...await read(d, ctx.closed)); const parts = a.elements && new Set(a.elements.map(String));
           const hits = every.filter((x) => (!a.status || low(x.status) === low(a.status)) && (!a.issue || low(x.guid) === low(a.issue) || low(x.title) === low(a.issue)) && (!parts || x.elements.some((g) => parts.has(g))));
           return { datasets: sets.map((d) => ({ id: d.id, name: d.name, issues: Number(d.rowCount) || 0 })), issues: hits.slice(0, MAX), total: hits.length, truncated: hits.length > MAX };
         },
       });
       define({
         name: 'create_issue',
-        async run(a) {
-          const fields = fieldsOf(a); if (!fields.title) throw new Error(say('err.title')); const into = a.dataset ? await issuesDataset(a.dataset) : null; const merge = await merging();
+        async run(a, ctx = {}) {
+          const fields = fieldsOf(a); if (!fields.title) throw new Error(say('err.title')); const into = a.dataset ? await issuesDataset(a.dataset, ctx.closed) : null; const merge = await merging();
           const author = bcfXml.authorOf(null, a.author); const now = new Date().toISOString(); const m = a.model ? await modelDataset(a.model) : null;
           const topic = Object.assign({ guid: bcfXml.newGuid(), creation_date: now, creation_author: author }, fields, { labels: String(fields.labels || '').split(',').map((x) => x.trim()).filter(Boolean) });
           const name = String(a.name || '').trim() || [t('issues.title'), m && m.name].filter(Boolean).join(' ');
           const blob = await bcfXml.write([{ topic, comments: commentOf(a, author), viewpoints: await viewOf(a), header: m ? bcfXml.headerOf(m) : [] }], { projectName: into ? into.name : name, author });
           const d = into ? await merge.apply(await merge.plan(into, await bcfXml.read(await bytesOf(blob))))
             : await D.require('io/import').run(new File([blob], 'arenden.bcf', { type: 'application/zip' }), { format: 'bcf', arrival: async () => null }, null, name);
-          return { dataset: { id: d.id, name: d.name, issues: Number(d.rowCount) || 0 }, issue: named(await read(d), topic.guid, d) };
+          return { dataset: { id: d.id, name: d.name, issues: Number(d.rowCount) || 0 }, issue: named(await read(d, ctx.closed), topic.guid, d) };
         },
       });
       define({
         name: 'change_issue',
-        async run(a) {
-          const d = await issuesDataset(a.dataset); const was = named(await read(d), a.issue, d); const guid = low(was.guid); const merge = await merging(); const fields = fieldsOf(a);
+        async run(a, ctx = {}) {
+          const d = await issuesDataset(a.dataset, ctx.closed); const was = named(await read(d, ctx.closed), a.issue, d); const guid = low(was.guid); const merge = await merging(); const fields = fieldsOf(a);
           const row = (await merge.rowsIn(d.id)).find((r) => low(r.guid) === guid); const changed = Object.keys(fields).filter((c) => String(row[c] || '') !== String(fields[c] || ''));
           const author = bcfXml.authorOf(null, a.author); const comments = commentOf(a, author); const viewpoints = await viewOf(a);
           if (!changed.length && !comments.length && !viewpoints.length) throw new Error(say('err.nothing'));
@@ -105,7 +105,7 @@
             await datasets.appendLog(handle, 'bcf', { added: 0, changed: 1, unchanged: Math.max(0, (Number(d.rowCount) || 1) - 1) }); await datasets.save(d.id);
           }
           const words = Object.fromEntries(Object.entries(FIELDS).map(([k, c]) => [c, k]));
-          return { dataset: d.name, changed: changed.map((c) => ({ field: words[c], was: row[c] || null, now: fields[c] || null })), issue: named(await read(await datasets.get(d.id)), guid, d) };
+          return { dataset: d.name, changed: changed.map((c) => ({ field: words[c], was: row[c] || null, now: fields[c] || null })), issue: named(await read(await datasets.get(d.id), ctx.closed), guid, d) };
         },
       });
     }

@@ -340,9 +340,9 @@
      * kontrollera the first time; fetches nothing.
      * @param {string} datasetId
      */
-    async function siteRules(datasetId) {
+    async function siteRules(datasetId, closed) {
       const siteFacts = await D.ensure(['kontrollera'], () => D.require('data/site-facts'));
-      const f = await siteFacts.forModel(datasetId, await datasets.list());
+      const f = await siteFacts.forModel(datasetId, (await datasets.list()).filter((d) => !(closed && closed(d.id))));
       if (!f.place) return { place: null, note: 'The model has no georeference. The person places it with Placera på kartan in Bearbeta; then the rules of the place can be read.' };
       return { place: { e: f.at.e, n: f.at.n, crs: 'EPSG:3006' }, basis: f.basis,
         ...(f.basis === 'forslag' ? { note: 'The plan is a proposal that has not gained legal force: it does not bind and may change before adoption. Tell the person so.' } : {}),
@@ -360,7 +360,7 @@
     async function planCheckOf(datasetId, options = {}) {
       const changeset = options.changeset;
       const [siteFacts, meter, step, model] = await D.ensure(['bearbeta', 'kontrollera'], () => ['data/site-facts', 'data/plan-meter', 'data/ifc-step', 'data/model'].map((m) => D.require(m)));
-      const list = await datasets.list();
+      const list = (await datasets.list()).filter((d) => !(options.closed && options.closed(d.id)));
       const f = await siteFacts.forModel(datasetId, list);
       if (!f.place) return { place: null, note: 'The model has no georeference. The person places it with Placera på kartan in Bearbeta; then it can be tried against the plan.' };
       const planId = f.plan && f.plan.slag !== 'oversiktsplan' ? f.plan.id : null;
@@ -392,7 +392,7 @@
      * Run one tool. Unknown names and bad arguments give an error object, never an exception, so the model can go on. `images`
      * says that the provider sees pictures: only then do the picture tools draw one (ai/view-tools).
      * `changeset` is the open change set that check_plan counts.
-     * @param {string} datasetId @param {string} name @param {any} args @param {{images?: boolean, changeset?: any}} [options]
+     * @param {string} datasetId @param {string} name @param {any} args @param {{images?: boolean, changeset?: any, closed?: (id: string) => boolean}} [options] closed: the datasets that whoever asks may not read, which are as if they were not there
      */
     async function call(datasetId, name, args, options = {}) {
       const a = args && typeof args === 'object' ? args : {};
@@ -404,7 +404,7 @@
           case 'query_elements': return await query(datasetId, a);
           case 'get_element': return await element(datasetId, a);
           case 'get_view_context': return await viewContext(datasetId);
-          case 'get_site_rules': return await siteRules(datasetId);
+          case 'get_site_rules': return await siteRules(datasetId, options.closed);
           case 'check_plan': return await planCheckOf(datasetId, options);
           case 'check_rules': return await rulesCheck(datasetId);
           case 'read_section': return await sectionRead(a);

@@ -194,7 +194,7 @@
        * Whether an operation on a table writes an approval: a value in a table of issues, which an export or a server takes as the issue's
        * status, or a table written in a model whose columns say it. What a formula puts together is not seen. @param {any} a apply_operation's arguments
        */
-      async function tableApproves(a) {
+      async function tableApproves(a, dataset) {
         const id = String(a.operation).replace(/^table\./, ''); let params; try { params = operationParams(a); } catch (_e) { return false; }
         const texts = (/** @type {any} */ v) => (typeof v === 'string' ? (/^\s*[[{]/.test(v) ? (() => { try { return texts(JSON.parse(v)); } catch (_e) { return [v]; } })() : [v]) : v && typeof v === 'object' ? Object.values(v).flatMap(texts) : []);
         if (id === 'ifc_apply_table') {
@@ -215,21 +215,23 @@
        * table of issues, in what a table writes in a model, or in a sheet. Null when it may; what is wrong with the arguments otherwise, the run says.
        * @param {string} name @param {any} args @returns {Promise<string|null>}
        */
-      async function personsPart(name, args) {
+      async function personsPart(name, args, held) {
+        // One that is held back is as one that is not there: the answer never tells them apart.
+        const at_ = async (/** @type {any} */ ref) => { const d = await dataset(ref); if (held && held(d.id)) throw new Error('held back'); return d; };
         const asked = resolve(name, args); const a = asked.args || {}; let steps = null;
         if (STATUS_COMMANDS.has(asked.name) && approvalWords.approves(a.status)) return t('commands.issue.err.approve', { value: a.status });
         if (/_(sheets?|title_block)$/.test(asked.name) && approvalWords.sets(a)) return t('commands.err.person');
         if (asked.name === 'change_model' || asked.name === 'check_model_changes') steps = a.steps;
         else if (asked.name === 'apply_operation' && String(a.operation).replace(/^table\./, '') === 'ifc_changeset') steps = a.params;
-        else if (asked.name === 'apply_operation' && await tableApproves(a)) return t('commands.err.person');
+        else if (asked.name === 'apply_operation' && await tableApproves(a, at_)) return t('commands.err.person');
         if (asked.name === 'create_flow') {
           const all = /** @type {any[]} */ ([]); try { const list = JSON.parse(a.steps); if (!flows.check(list)) D.require('data/step-words').walk(list, (s) => { if (s.type === 'command') all.push(s.params); }); } catch (_e) { return null; }
-          for (const p of all) { let inner = p.args || {}; if (typeof inner === 'string') { try { inner = JSON.parse(inner); } catch (_e) { continue; } } const no = await personsPart(p.command, inner); if (no) return no; }
+          for (const p of all) { let inner = p.args || {}; if (typeof inner === 'string') { try { inner = JSON.parse(inner); } catch (_e) { continue; } } const no = await personsPart(p.command, inner, held); if (no) return no; }
           return null;
         }
         if (!steps) return null;
         const personOnly = await D.ensure(['model-new'], () => D.require('ai/person-only'));
-        const at = await dataset(a.dataset).catch(() => null); // none: the run says so
+        const at = await at_(a.dataset).catch(() => null); // none: the run says so
         return (await personOnly.check(at ? at.id : '', personOnly.stepsIn(steps))) ? t('commands.err.person') : null;
       }
 
@@ -323,18 +325,23 @@
         const key = BESIDE[cmd.name]; if (!key) return fn();
         const d = await dataset(args.dataset); return recipes.beside(d.id, key, D.require('data/step-words').title(cmd.name, Object.assign({}, args, { dataset: d.name })), fn);
       }
+      /** The answer when what may be read could not be told: nothing of it, with the reason for the person alone. @param {any} err */
+      function heldBack(err) {
+        console.error('[commands] what an AI may read', err);
+        return Object.defineProperty({ ok: false, refused: true, error: t('aipolicy.hidden') }, 'held', { value: D.require('data/query').words(err), configurable: true });
+      }
       /** Runs a command, whoever asked for it. @param {string} name @param {any} args @param {any} options @returns {Promise<any>} */
       async function runNow(name, args, options) {
         const asked = resolve(name, args); const cmd = registry.get(asked.name);
         if (!cmd || !shown(cmd.name) || !aiPolicy.outside(options, options.asker)) return runChecked(name, args, options);
         // What is wrong whatever the names stand for is said first, so that it does not tell a name that is held back from one of nothing.
         const given = options.saved ? asked.args : laid(asked.name, asked.args);
-        if (check(cmd.parameters, given).length || await personsPart(cmd.name, given).catch(() => null) || (asked.address && cmd.name === 'change_model' && !(await modelTool(asked.address.slice('model.'.length)).catch(() => null)))) return runChecked(name, args, options);
+        if (check(cmd.parameters, given).length || await personsPart(cmd.name, given, () => true).catch(() => null) || (asked.address && cmd.name === 'change_model' && !(await modelTool(asked.address.slice('model.'.length)).catch(() => null)))) return runChecked(name, args, options);
         // The one gate for data of a project that lets no AI outside the computer read it (data/ai-policy), before anything is looked up or asked.
-        /** @type {any} */ let said; try { said = await aiPolicy.gate(cmd, asked.args, { lists: () => Promise.all(Object.values(ITEMS).map((f) => f())), files: outputs, project: cdeTies, server: cdeServer }); } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; }
+        /** @type {any} */ let said; try { said = await aiPolicy.gate(cmd, asked.args, { lists: () => Promise.all(Object.values(ITEMS).map((f) => f())), files: outputs, project: cdeTies, server: cdeServer }); } catch (err) { return heldBack(err); }
         if (said.no) return said.no;
         const seen = said.view; const w = seen ? aiPolicy.watch(seen) : null; let out; try { out = await runChecked(name, args, seen ? Object.assign({}, options, { closed: (/** @type {string} */ id) => !!seen.dataset(id) }) : options); } finally { if (w) await w.end(); }
-        return aiPolicy.after(said, cmd, out, { files: outputs, read: w ? w.read : new Set() });
+        try { return await aiPolicy.after(said, cmd, out, { files: outputs, read: w ? w.read : new Set() }); } catch (err) { return heldBack(err); }
       }
       async function runChecked(name, args, options) {
         const asked = resolve(name, args); const cmd = registry.get(asked.name);
@@ -350,7 +357,7 @@
           try { if (!(await modelTool(id))) return { ok: false, error: t('commands.err.model.tool', { name: id }) }; } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; }
         }
         if (options.ai) {
-          const persons = await personsPart(cmd.name, given);
+          const persons = await personsPart(cmd.name, given, options.closed);
           if (persons) return { ok: false, person: true, error: persons };
         }
         if (asked.address && places.of(asked.address) && cmd.writes) { try { await places.guard(asked.address, given.dataset); } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; } }
@@ -736,12 +743,12 @@
       }
       define({
         name: 'query_model',
-        async run(a) {
+        async run(a, ctx = {}) {
           const d = await modelDataset(a.dataset);
           if (!LOCAL_QUERIES.includes(a.tool)) throw new Error(t('commands.err.model.tool', { name: String(a.tool) }));
           let args;
           try { args = JSON.parse(a.arguments || '{}'); } catch (_e) { throw new Error(t('commands.err.json')); }
-          const out = await (await modelToolsOf()).call(d.id, a.tool, args && typeof args === 'object' ? args : {});
+          const out = await (await modelToolsOf()).call(d.id, a.tool, args && typeof args === 'object' ? args : {}, { closed: ctx.closed });
           if (out && out.error) throw new Error(String(out.error));
           return out;
         },

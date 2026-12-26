@@ -211,6 +211,7 @@
      * @returns {Promise<{kind: 'dxf', lines: number[][], texts: any[], units: string, swapped: boolean, bounds: number[], cut: boolean}|{kind: 'image'|'pdf', image: any, size: number[], pages?: number}>}
      */
     function sourceOf(item) {
+      datasets.took(item.dataset); // also when it is kept from before
       return keep(keyOf(item), async () => {
         if (item.kind === 'dxf') {
           const got = await model.original(item.dataset);

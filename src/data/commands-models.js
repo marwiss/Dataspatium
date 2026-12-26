@@ -93,7 +93,7 @@
       });
       // ---------------------------------------------------------------------------- the coordination models
       const coordinating = () => D.ensure(['kontrollera'], () => D.require('data/coordination'));
-      async function coordinationOf(ref) { const c = await coordinating(); const d = await dataset(ref); if (!c.isOne(d)) throw among(d.name, { name: t('coord.title') }, (await datasets.list()).filter((x) => c.isOne(x)).map((x) => x.name)); return { c, d }; }
+      async function coordinationOf(ref, closed) { const c = await coordinating(); const d = await dataset(ref); if (!c.isOne(d)) throw among(d.name, { name: t('coord.title') }, (await datasets.list()).filter((x) => c.isOne(x) && !(closed && closed(x.id))).map((x) => x.name)); return { c, d }; }
       /** A coordination model against its files as they are. */
       async function coordinationTold(c, d) {
         const held = await c.readAll(d.id); const [all, trash] = (await Promise.all([datasets.list(), datasets.list('trash')])).map((l) => new Map(l.map((x) => [x.id, x]))); const host = all.get(d.source.host) || null;
@@ -122,16 +122,16 @@
       });
       define({
         name: 'update_coordination_model',
-        async run(a) {
-          const { c, d } = await coordinationOf(a.coordination); const { host } = await c.adopt(d.id); if (!host) throw new Error(t('coord.find.nohost'));
+        async run(a, ctx = {}) {
+          const { c, d } = await coordinationOf(a.coordination, ctx.closed); const { host } = await c.adopt(d.id); if (!host) throw new Error(t('coord.find.nohost'));
           const who = await responsibleOf(a.responsible, Object.fromEntries((await c.read(d.id)).map((f) => [f.dataset, f.responsible || ''])));
           return coordinationTold(c, await c.save(host, { id: d.id, name: nameOf(a.name) || d.name, responsible: who, keep: !!a.keep_versions }));
         },
       });
       define({
         name: 'apply_coordination_model',
-        async run(a) {
-          const { c, d } = await coordinationOf(a.coordination); const got = await c.adopt(d.id); if (!got.host) throw new Error(t('coord.find.nohost'));
+        async run(a, ctx = {}) {
+          const { c, d } = await coordinationOf(a.coordination, ctx.closed); const got = await c.adopt(d.id); if (!got.host) throw new Error(t('coord.find.nohost'));
           await c.apply(got.host, await c.read(d.id)); return Object.assign(await coordinationTold(c, await datasets.get(d.id)), { missing: got.missing });
         },
       });

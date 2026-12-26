@@ -59,9 +59,9 @@
       /** The words a conflict is settled by: its key without the sign that parts a section's document from its bookmark. */
       const said = (/** @type {string} */ key) => key.replace(/\u0000/g, '|');
       /** The merge asked for, made but not written. @param {any} a the command's arguments */
-      async function merged(a) {
+      async function merged(a, closed) {
         const pm = await D.ensure(['bearbeta'], () => D.require('data/plan-merge')); const stages = D.require('data/plan-stages');
-        const ours = await dataset(a.dataset); const copy = await dataset(a.copy); const list = await datasets.list();
+        const ours = await dataset(a.dataset); const copy = await dataset(a.copy); const list = (await datasets.list()).filter((d) => !(closed && closed(d.id)));
         for (const d of [ours, copy]) if (d.kind !== 'plan') throw new Error(t('commands.err.plan', { name: d.name }));
         const same = stages.versionsOf(ours, list);
         if (!same.some((/** @type {any} */ v) => v.id === copy.id)) throw new Error(t('commands.err.merge.copy', { name: copy.name, list: same.map((/** @type {any} */ v) => v.name).join(', ') || '–' }));
@@ -86,8 +86,8 @@
       });
       define({
         name: 'check_plan_merge',
-        async run(a) {
-          const m = await merged(a);
+        async run(a, ctx = {}) {
+          const m = await merged(a, ctx.closed);
           return Object.assign({ bases: m.bases.map((/** @type {any} */ b) => ({ id: b.id, kind: b.kind, dataset: b.name, label: b.label || null, saved: b.day || null })) }, told(m));
         },
       });
@@ -102,8 +102,8 @@
           }));
           return steps.length ? { steps: steps.map((s, i) => Object.assign({ n: String(i + 1) }, s)) } : null;
         },
-        async run(a) {
-          const m = await merged(a);
+        async run(a, ctx = {}) {
+          const m = await merged(a, ctx.closed);
           // Nothing is written before every conflict has its side, nor when the copy has nothing that the plan lacks.
           if (m.result.open || (!m.result.taken.length && !m.result.conflicts.length)) return Object.assign({ done: false, rows: 0 }, told(m));
           const done = await m.pm.apply(m.ours.id, m.mine, m.result, { id: m.copy.id, name: m.copy.name, state: m.theirs });
@@ -169,11 +169,11 @@
       // ---------------------------------------------------------------------------- the provisions, from a volume study
       define({
         name: 'generate_plan_steps',
-        async run(a) {
+        async run(a, ctx = {}) {
           const d = await modelDataset(a.dataset); const plan = a.plan ? await dataset(a.plan) : null;
           await D.ensure(['kontrollera', 'ai']); const card = D.require('ui/kinds/plan-check-card'); const proposal = D.require('data/plan-proposal');
           if (plan && !card.plansIn([plan]).length) throw new Error(t('commands.err.plan.detailed', { name: plan.name }));
-          const result = await card.run(d.id, plan ? plan.id : '', await datasets.list()); const { items, code, steps } = await proposal.stepsFor(result, plan ? (await datasets.ensureOpen(plan.id)).meta.plan || {} : null);
+          const result = await card.run(d.id, plan ? plan.id : '', (await datasets.list()).filter((x) => !(ctx.closed && ctx.closed(x.id)))); const { items, code, steps } = await proposal.stepsFor(result, plan ? (await datasets.ensureOpen(plan.id)).meta.plan || {} : null);
           if (!items.length) throw new Error(t('commands.err.plan.study', { name: d.name }));
           return {
             dataset: d.name, plan: plan ? plan.name : null, crs: 'EPSG:' + code, ground: result.ground && result.ground.from === 'terrain' ? 'terrain' : 'model',
