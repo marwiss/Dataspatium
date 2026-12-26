@@ -9,11 +9,11 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/drawing-heights', ['data/drawing-parts', 'data/page-storeys'], (parts, pages) => {
+  D.define('data/drawing-heights', ['data/drawing-parts', 'data/page-storeys', 'data/feet-inches'], (parts, pages, feet) => {
     const SECTION = /sektion|section|schnitt|(?<!\p{L})snitt|leikkaus|snið/iu; const ELEVATION = /fasad|facade|façade|elevation|ansicht|julkisivu|útlit|oppriss|opriss/iu;
     /** A level as drawings write it: +2,800, -0.150 or ±0; a sign is needed, for a bare number is a measure. */
     const LEVEL = /(?:^|[\s(:])([+±]|[-−–](?=\s?\d))\s?(\d{1,3}(?:[.,]\d{1,3})?)(?=$|[\s)m])/;
-    /** The same with no sign, as Revit writes it at a level's head: metres with three decimals or whole millimetres. Only where a level's name stands by it, and the page's other levels agree. */
+    /** The same with no sign, as Revit writes it at a level's head: metres with three decimals or whole millimetres, and feet and inches (data/feet-inches). Only where a level's name stands by it, and the page's other levels agree. */
     const BARE = /^\s*(\d{1,3}[.,]\d{3}|\d{3,6}|0)\s*$/;
     const PITCH = /(?:^|[^\d.,])(\d{1,2}(?:[.,]\d{1,2})?)\s?(?:°|º|grader\b|degrees\b|grad\b)/i;
     /** What a level's name says it is of; a storey's own is told by data/page-storeys. */
@@ -51,14 +51,15 @@
       /** How far apart two texts stand: straight over each other only the height counts, however long they are. */
       const far = (a, b) => { const w = (y) => y.text.length * 0.3 * (y.h || 1); return Math.hypot(Math.max(0, Math.abs(a.c[0] - b.c[0]) - Math.abs(w(a) - w(b)) - (b.h || 1)), a.c[1] - b.c[1]); };
       for (const x of texts) {
-        const said = LEVEL.exec(x.text); const bare = said ? null : BARE.exec(x.text); const hit = said || bare; if (!hit) continue;
-        const z = bare ? (/[.,]/.test(bare[1]) ? numberOf(bare[1]) : Number(bare[1]) / 1000) : (/[-−–]/.test(hit[1]) ? -1 : 1) * numberOf(hit[2]); const h = x.h || 1; const wide = x.text.length * 0.35 * h;
-        let name = (bare ? '' : x.text.slice(0, hit.index) + ' ' + x.text.slice(hit.index + hit[0].length)).replace(/^[\s:()]+|[\s:()]+$/g, '').replace(/(^|\s)m(?=\s|$)/g, '').trim();
+        const inches = feet.mark(x.text); const said = inches ? null : LEVEL.exec(x.text); const bare = said || (inches && (inches.signed || isLevel(inches.rest, known))) ? null : inches ? /** @type {any} */ (inches) : BARE.exec(x.text); const hit = said || inches || bare; if (!hit) continue;
+        // One in feet and inches without a sign, 10'-0", is a length unless a level's name stands with it or by it, as a bare number is.
+        const z = inches ? inches.z : bare ? (/[.,]/.test(bare[1]) ? numberOf(bare[1]) : Number(bare[1]) / 1000) : (/[-−–]/.test(hit[1]) ? -1 : 1) * numberOf(hit[2]); const h = x.h || 1; const wide = x.text.length * 0.35 * h;
+        let name = (bare ? '' : inches ? inches.rest : x.text.slice(0, hit.index) + ' ' + x.text.slice(hit.index + hit[0].length)).replace(/^[\s:()]+|[\s:()]+$/g, '').replace(/(^|\s)m(?=\s|$)/g, '').trim();
         // A name that stands apart, on the same line or the one above.
-        if (!name) { const near = texts.filter((y) => y !== x && !LEVEL.test(y.text) && (!bare || isLevel(y.text, known)) && /\p{L}{2}/u.test(y.text) && Math.abs(y.c[1] - x.c[1]) < (bare ? 3 : 1.8) * h && Math.abs(y.c[0] - x.c[0]) < 12 * h).sort((a, b) => (bare ? far(a, x) - far(b, x) : dist(a.c, x.c) - dist(b.c, x.c)))[0]; name = near ? near.text : ''; } if (bare && !name) continue;
+        if (!name) { const near = texts.filter((y) => y !== x && !LEVEL.test(y.text) && !feet.mark(y.text) && (!bare || isLevel(y.text, known)) && /\p{L}{2}/u.test(y.text) && Math.abs(y.c[1] - x.c[1]) < (bare ? 3 : 1.8) * h && Math.abs(y.c[0] - x.c[0]) < 12 * h).sort((a, b) => (bare ? far(a, x) - far(b, x) : dist(a.c, x.c) - dist(b.c, x.c)))[0]; name = near ? near.text : ''; } if (bare && !name) continue;
         const lines = level.filter((s) => Math.abs(s[0][1] - x.c[1]) < 2.2 * h && Math.min(s[0][0], s[1][0]) < x.c[0] + wide + 4 * h && Math.max(s[0][0], s[1][0]) > x.c[0] - wide - 4 * h).sort((a, b) => dist(b[0], b[1]) - dist(a[0], a[1])).map((s) => s[0][1]);
         const storey = pages.pageOf([{ text: name, h: 1 }], [1190, 842], known); const role = (NAMES.find(([, re]) => /** @type {RegExp} */ (re).test(name)) || [])[0] || (storey.name ? 'storey' : 'other'); if (role === 'roof') storey.name = known.find((k) => ROOF_PLAN.test(k)) || nice(name);
-        found.push({ z, name, role: String(role), storey: role === 'storey' || role === 'roof' ? storey.name : '', text: x.text, at: lines.length ? lines : [x.c[1]], drawn: lines.length > 0, ...(bare ? { bare: true } : {}) });
+        found.push({ z, name, role: String(role), storey: role === 'storey' || role === 'roof' ? storey.name : '', text: x.text, at: lines.length ? lines : [x.c[1]], drawn: lines.length > 0, ...(bare || (inches && !inches.signed) ? { bare: true } : {}) });
       }
       // The zero most of them agree on: the page's y where the level is 0.
       const votes = found.flatMap((x, i) => x.at.map((y, k) => ({ i, k, zero: y * f - x.z }))); let zero = NaN; let most = 0; let off = Infinity;

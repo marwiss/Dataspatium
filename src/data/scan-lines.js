@@ -388,11 +388,12 @@
      * The lines of a picture, found in a worker.
      * @param {any} image a canvas, or what a canvas draws @param {number[]} size the picture's size in the underlay's own units
      * @param {{lines: string, arcs: string, fills: string, colors?: Record<string, string>}} names the layers' names @param {AbortSignal} [signal]
+     * @param {number} [per] the units a millimetre of the paper has, for a page, which knows its size; a picture is taken for an A1
      * @returns {Promise<any>} the drawing data/drawing-parts reads
      */
-    async function read(image, size, names, signal) {
+    async function read(image, size, names, signal, per) {
       const p = pixelsOf(image);
-      return inWorker('solve', Object.assign(p, { factor: size[0] / p.width, top: size[1], names }), signal);
+      return Object.assign(await inWorker('solve', Object.assign(p, { factor: size[0] / p.width, top: size[1], names }), signal), { scanned: true, per: per || Math.max(size[0], size[1]) / 841 });
     }
     /**
      * The words of a line of the reading that stand close together as one text, those too unsure or without a letter or figure left out.

@@ -108,7 +108,7 @@
         if (!c.typed.stairRise) c.measures.stairRise = storeyHeight(c.storey, true);
         if (!c.typed.slabThickness) c.measures.slabThickness = MEASURES.slabThickness.value;
         const at = c.heights && s.seen.length ? o.host.planOf(c.storey) : null; if (!at) return [];
-        const got = set.measures(s.seen, at, storeysNow(), c.typed); if (got.wallHeight) c.measures.wallHeight = got.wallHeight; if (got.slabThickness) c.measures.slabThickness = got.slabThickness; return got.notes;
+        const got = set.measures(s.seen, at, storeysNow(), c.typed); if (got.wallHeight) c.measures.wallHeight = got.wallHeight; if (got.slabThickness) c.measures.slabThickness = got.slabThickness; const split = s.seen.filter((x) => x.scan && x.from.part).map((x) => x.from.page).join(', '); return got.notes.concat(split ? [t('drawing.heights.note.split', { pages: split })] : []);
       }
       /** The sections and elevations of the same PDF, read once when Bygg delar opens; one that cannot be read stops nothing. */
       async function readSet(id = o.item.dataset, session = s.session) {
@@ -128,7 +128,7 @@
       /** Moves the underlay so that a drawing of the file lies where the model has it. @param {number} i @returns {boolean} whether it moved */
       function lay(i) {
         // A sheet's drawing chosen by hand stays the underlay's.
-        if (o.item.kind === 'pdf' && s.choice.typed.drawing && s.summary.drawings[i]) o.item.drawing = i;
+        if ((o.item.kind === 'pdf' || s.from === 'scan') && s.choice.typed.drawing && s.summary.drawings[i]) o.item.drawing = i;
         const got = finds.laid(s.summary.drawings, o.item, o.host.planOf(o.storey), i); if (!got) return false;
         o.item.drawing = i; if (!got.moved) return false;
         o.item.origin = got.origin;
@@ -202,13 +202,13 @@
           s.source ? h('div', { class: 'dm-row-wrap' }, basic.button({ label: say('texts'), icon: 'scan-line', size: 'sm', title: say('texts.tip'), 'data-plan-parts-texts': '', onClick: () => done('texts') }), s.read >= 0 ? h('span', { class: 'dm-help dm-small', role: 'status', text: say('texts.n', { n: count(s.read) }) }) : null) : null);
         if (scaleRow) { tellExact(); tellSized(); }
         // Several drawings beside each other in the file: the one to read.
-        const drawings = s.summary.drawings || []; const where = h('p', { class: 'dm-help dm-small', role: 'status', 'data-plan-parts-drawing-text': '' });
-        const which = /** @type {any} */ (basic.select(say('drawing'), [{ value: '', label: say('drawing.all') }].concat(drawings.map((x, i) => ({ value: String(i), label: x.name || say('drawing.n', { n: i + 1 }) }))), '',
+        const drawings = s.summary.drawings || []; const proposed = apart.isGuess(drawings) ? apart.likely(drawings, c.storey) : -1; const where = h('p', { class: 'dm-help dm-small', role: 'status', 'data-plan-parts-drawing-text': '' });
+        const which = /** @type {any} */ (basic.select(say('drawing'), [{ value: '', label: say('drawing.all') }].concat(drawings.map((x, i) => ({ value: String(i), label: [x.name || say('drawing.n', { n: i + 1 }), i === proposed ? say('drawing.proposed') : ''].filter(Boolean).join(', ') }))), '',
           (v) => { c.drawing = v === '' ? -1 : Number(v); c.typed = Object.assign({}, c.typed, { drawing: c.storey }); tellWhich(); }, { title: say('drawing.tip'), 'data-plan-parts-drawing': '' }));
         const tellWhich = () => {
           const d = drawings[c.drawing]; const side = (k) => metres((d.box[k + 2] - d.box[k]) * tr().factor);
           which.value = d ? String(c.drawing) : '';
-          where.textContent = !d ? say('drawing.all.help') : !d.offset ? say('drawing.stays', { x: side(0), y: side(1) }) : lying() !== c.drawing ? say('drawing.moves') : say('drawing.lies');
+          where.textContent = !d && apart.isGuess(drawings) ? apart.told(drawings, c.storey) + ' ' + say('drawing.guess') : !d ? say('drawing.all.help') : !d.offset ? say('drawing.stays', { x: side(0), y: side(1) }) : lying() !== c.drawing ? say('drawing.moves') : say('drawing.lies');
         };
         if (drawings.length) tellWhich();
         const body = h('div', { class: 'dm-stack', 'data-plan-parts-dialog': '' },
@@ -253,7 +253,9 @@
         if (got.scale.said.length) s.choice.scale = proposedScale();
         const session = await parts.open(s.source, tr().factor / o.item.scale * s.choice.scale);
         if (!alive) { session.close(); return; }
-        s.session.close(); s.session = session; s.summary = session.summary;
+        const had = s.summary.drawings.length; s.session.close(); s.session = session; s.summary = session.summary;
+        // With the titles read a sheet can be told apart otherwise: the drawing taken before is asked for again.
+        if (s.summary.drawings.length !== had) { s.choice.typed = Object.assign({}, s.choice.typed, { drawing: '' }); s.choice.drawing = apart.which(s.summary.drawings, Object.assign({}, o.item, { drawing: undefined }), s.choice.storey); }
         for (const x of s.summary.layers) if (!(x.name in s.choice.layers) || (x.guess === 'label' && !s.choice.layers[x.name])) s.choice.layers[x.name] = x.guess || '';
       }
       /** The texts read put among the drawing's lines, in place of the strokes they are made of. @param {{items: any[], scale: any}} got */

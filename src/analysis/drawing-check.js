@@ -233,6 +233,7 @@
     /** Which of a file's drawings lies on the storey: the one that covers most of it where the underlay lies now. */
     function drawingOn(/** @type {any[]} */ list, /** @type {any} */ item, /** @type {any} */ have, /** @type {any} */ tr) {
       if (item.drawing !== undefined && list[item.drawing]) return list[item.drawing];
+      if (apart.isGuess(list)) return null; // a scanned sheet's drawings are only proposed: read whole until a person has taken one
       const b = boxOf(have); let best = null; let most = 0;
       for (const d of list) { const c = [[0, 1], [2, 1], [2, 3], [0, 3]].map(([i, j]) => tr.to([d.box[i], d.box[j]])); const [xs, ys] = [c.map((p) => p[0]), c.map((p) => p[1])]; const over = Math.max(0, Math.min(b[2], Math.max(...xs)) - Math.max(b[0], Math.min(...xs))) * Math.max(0, Math.min(b[3], Math.max(...ys)) - Math.max(b[1], Math.min(...ys))); if (over > most) { most = over; best = d; } }
       return best || list[apart.forStorey(list, item.storey)] || null;

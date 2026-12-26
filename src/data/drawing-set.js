@@ -38,8 +38,8 @@
         for (const x of found) {
           stopped(); const item = { dataset: ds.id, kind: 'pdf', file: file.name, page: x.n };
           const got = await drawings.read(item, { signal: o.signal }).catch((err) => { if (err && err.name === 'AbortError') throw err; D.log('drawing-set', err); unread.push(x.n); return null; }); if (!got) continue;
-          // A sheet with several drawings on it: each section and elevation for itself, in its own scale.
-          const all = apart.find(got.source, underlays.UNITS.pt * ASSUMED); const views = all.map((v, i) => ({ v, i, kind: heights.kindOf([{ text: v.name, h: 1 }]) })); if (all.some((v) => heights.ROOF_PLAN.test(v.name))) roofPlan = true;
+          // A sheet with several drawings on it: each section and elevation for itself, in its own scale; a scanned one's only when every title is read, and it is told.
+          const all = apart.find(got.source, underlays.UNITS.pt * ASSUMED).filter((_v, _i, list) => !apart.isGuess(list) || list.every((v) => v.guess.sure === 'high')); const views = all.map((v, i) => ({ v, i, kind: heights.kindOf([{ text: v.name, h: 1 }]) })); if (all.some((v) => heights.ROOF_PLAN.test(v.name))) roofPlan = true;
           const list = !all.length ? [{ v: null, i: -1, kind: x.kind }] : views.some((y) => y.kind) ? views.filter((y) => y.kind) : o.pages ? [Object.assign(views[0], { kind: 'section' })] : []; if (!list.length) { plans++; continue; }
           for (const { v, i, kind } of list) {
             const own = (v && v.scale) || got.scale.own; const scale = o.scale || own || ASSUMED; const factor = underlays.UNITS.pt * scale; const items = v ? apart.within(got.source.items, v, factor) : got.source.items;
@@ -58,10 +58,10 @@
         const held = await session.lines(true); const all = held.items.map((x) => (src.swapped ? Object.assign({}, x, x.pts ? { pts: x.pts.map((p) => [p[1], p[0]]) } : {}, x.c ? { c: [x.c[1], x.c[0]] } : {}) : x)); const list = src.swapped ? [] : session.summary.drawings || [];
         for (const [i, d] of (list.length ? list : [null]).entries()) {
           if (o.signal && o.signal.aborted) throw new DOMException('stopped', 'AbortError'); if (o.pages && !o.pages.includes(i + 1)) continue;
-          const items = d ? apart.within(all, d, factor) : all; const texts = items.filter((x) => x.kind === 'text'); const kind = (d && d.kind === 'plan' && !o.pages ? '' : heights.kindOf(d && d.name ? [{ text: d.name, h: 1 }].concat(texts.map((x) => Object.assign({}, x, { h: 0 }))) : texts)); if (!texts.length) unread.push(i + 1);
+          const own = o.scale || (d && d.scale) || 1; const f = underlays.UNITS[unit] * own; const items = d ? apart.within(all, d, f) : all; const texts = items.filter((x) => x.kind === 'text'); const kind = (d && d.kind === 'plan' && !o.pages ? '' : heights.kindOf(d && d.name ? [{ text: d.name, h: 1 }].concat(texts.map((x) => Object.assign({}, x, { h: 0 }))) : texts)); if (!texts.length) unread.push(i + 1);
           if (!kind && texts.some((x) => heights.ROOF_PLAN.test(x.text))) roofPlan = true; if (!kind && !o.pages) { plans++; continue; }
           const title = (d && d.name) || (texts.filter((x) => heights.kindOf([x])).sort((x, y) => y.h - x.h)[0] || { text: '' }).text;
-          seen.push({ read: heights.read({ items, inserts: held.inserts }, { factor, kind: /** @type {'section'|'elevation'} */ (kind || 'section'), known: o.known, paper: underlays.UNITS.pt * ASSUMED / factor }), from: { name: ds.name, file: ds.name, page: i + 1, kind: kind || 'section', title: title.slice(0, 80), dxf: true }, scale: o.scale || 1, scaleSure: !!src.units, scan: false });
+          seen.push({ read: heights.read({ items, inserts: held.inserts }, { factor: f, kind: /** @type {'section'|'elevation'} */ (kind || 'section'), known: o.known, paper: underlays.UNITS.pt * ASSUMED / f }), from: { name: ds.name, file: ds.name, page: i + 1, kind: kind || 'section', title: title.slice(0, 80), dxf: true }, scale: own, scaleSure: !!src.units, scan: false });
         }
       } finally { session.close(); }
       if (roofPlan) for (const x of seen) /** @type {any} */ (x).roofPlan = true; return { seen, plans, unread };

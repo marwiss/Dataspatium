@@ -97,7 +97,7 @@
         if (!drawing || stopped()) throw new DOMException('stopped', 'AbortError');
         const scale = pageScale(drawing.words, drawing.size, page);
         if (!drawing.scanned) { if (!drawing.items.length) throw new Error(say('err.pdfempty')); const { look, ...source } = drawing; return Object.assign({ source, from: /** @type {const} */ ('pdf'), scale }, look ? { look } : {}); }
-        const lines = await scanLines.read(await drawn(page, drawing.size), drawing.size, names(), o.signal);
+        const lines = await scanLines.read(await drawn(page, drawing.size), drawing.size, names(), o.signal, 72 / 25.4);
         for (const x of drawing.items) if (x.kind === 'text') lines.items.push(Object.assign({}, x, { id: lines.items.length + 1 }));
         return { source: lines, from: 'scan', scale };
       } finally { await doc.destroy(); }
