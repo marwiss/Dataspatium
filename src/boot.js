@@ -727,7 +727,7 @@
       'src/analysis/clash-coverings.js',
       'src/analysis/clash-wholes.js',
       'src/analysis/profile-insulation.js',
-      'src/analysis/clash-sides.js',
+      'src/data/step-file.js', 'src/analysis/clash-sides.js',
       'src/analysis/clash.js',
       'src/analysis/clash-remedy.js',
       'src/analysis/clash-matrix.js',
@@ -1606,7 +1606,7 @@
       'src/ui/kinds/georef-card.js',
       'src/ui/kinds/bsdd-card.js',
       // Trafikverkets brolista (P-1109).
-      'src/data/step-file.js', 'src/data/bridge-places.js', 'src/data/bip-places.js', 'src/data/bridge-list.js', 'src/data/bridge-ids.js', 'src/ui/kinds/bridge-list-card.js',
+      'src/data/bridge-places.js', 'src/data/bip-places.js', 'src/data/bridge-list.js', 'src/data/bridge-ids.js', 'src/ui/kinds/bridge-list-card.js',
       // The base map before a detailed plan (P-1052).
       'src/data/base-map-check.js', 'src/docgen/base-map-report.js', 'src/ui/kinds/base-map-card.js',
       'src/ui/kinds/class-edition-card.js',
@@ -1878,7 +1878,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.4.0-20261226-0321';
+  const BUILD = 'dataspatium-0.4.0-20261226-0334';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

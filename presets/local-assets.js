@@ -714,6 +714,13 @@ Dataspatium.assets.addEntries({
   "library": "dataspatium",
   "fileSize": 6313
  },
+ "presets/shared-clash-cases.json": {
+  "file": "presets/shared-clash-cases.json.js",
+  "encoding": "text",
+  "size": 46962,
+  "library": "dataspatium",
+  "fileSize": 53690
+ },
  "presets/bibliotek/index.json": {
   "file": "presets/bibliotek/index.json.js",
   "encoding": "gzip+base64",
@@ -929,231 +936,231 @@ Dataspatium.assets.addEntries({
   "encoding": "text",
   "size": 3708,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/testa.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 4341,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/ifc-klasser.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 4789,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/fraga-modellen.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 2605,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/ai-chatt.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 4943,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/ofullstandigt-underlag.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 2493,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/anvandarguide.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 2346,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/lagen.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 2040,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/kallor.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 2149,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/format.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1853,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/soka.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1162,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/bearbeta.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1749,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/analysera.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1914,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/visualisera.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1729,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/grafer.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1488,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/dokument.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1626,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/floden.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1568,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/insamling.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1892,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/kartor.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1902,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/planer.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1983,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/cad-bim.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 2050,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/modellera.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1912,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/kontrollera.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 2240,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/mangder.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1850,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/ai.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 2511,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/arenden.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1686,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/dela.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 2114,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/server.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1976,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/faq.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 3548,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/kommandon.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
-  "size": 175941,
+  "size": 182953,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/modelloperationer.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 102789,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/licenser.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 24961,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/sv/sakerhet.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 212356,
   "library": "dataspatium",
-  "fileSize": 599554
+  "fileSize": 606687
  },
  "docs/de/kom-igang.md": {
   "file": "presets/help/de.js",
@@ -1356,231 +1363,231 @@ Dataspatium.assets.addEntries({
   "encoding": "text",
   "size": 3648,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/testa.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 4280,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/ifc-klasser.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 4737,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/fraga-modellen.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 2666,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/ai-chatt.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 4967,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/ofullstandigt-underlag.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 2579,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/anvandarguide.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 2343,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/lagen.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 2080,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/kallor.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 2102,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/format.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1897,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/soka.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1133,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/bearbeta.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1666,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/analysera.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1917,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/visualisera.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1736,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/grafer.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1480,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/dokument.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1694,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/floden.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1493,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/insamling.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1886,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/kartor.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1910,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/planer.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1933,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/cad-bim.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 2101,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/modellera.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1863,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/kontrollera.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 2388,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/mangder.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1850,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/ai.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 2520,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/arenden.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1709,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/dela.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 2143,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/server.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1954,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/faq.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 3539,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/kommandon.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
-  "size": 174198,
+  "size": 181096,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/modelloperationer.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 421682,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/licenser.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 25529,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "docs/en/sakerhet.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 213197,
   "library": "dataspatium",
-  "fileSize": 918628
+  "fileSize": 925647
  },
  "README.md": {
   "file": "presets/help/readme.js",

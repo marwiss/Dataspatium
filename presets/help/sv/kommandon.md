@@ -75,6 +75,9 @@ Argument:
 - `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
 - `columns` (lista, får utelämnas): kolumnernas namn, eller null för alla.
 - `filters` (lista, får utelämnas): villkor som alla ska gälla, eller null.
+- `filters[].column` (text): kolumnens namn.
+- `filters[].op` (text): jämförelse: `=`, `!=`, `<`, `<=`, `>`, `>=`, `contains`, `starts_with`, `is_null`, `not_null`.
+- `filters[].value` (text, tal, ja eller nej, får utelämnas): värdet att jämföra med; null för is_null och not_null.
 - `order_by` (text, får utelämnas): kolumn att ordna efter.
 - `descending` (ja eller nej, får utelämnas): ordna från det största.
 - `limit` (heltal, får utelämnas): antal rader, 1–200.
@@ -161,6 +164,9 @@ Argument:
 - `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
 - `group_by` (lista, får utelämnas): kolumnerna att gruppera efter, eller null för hela tabellen.
 - `measures` (lista): vad som räknas ut för varje grupp.
+- `measures[].function` (text): `sum`, `avg`, `min`, `max`, `count`, `count_distinct`, `median`.
+- `measures[].column` (text, får utelämnas): kolumnen att räkna på; null bara för count, som då räknar raderna.
+- `measures[].name` (text, får utelämnas): den nya kolumnens namn, eller null för funktionen och kolumnen.
 - `name` (text, får utelämnas): den nya datamängdens namn, eller null för appens eget.
 
 Svar: `id`, `name`, `rows`, `columns`.
@@ -190,6 +196,8 @@ Argument:
 - `left` (text): datamängdens id eller exakta namn, ur list_datasets.
 - `right` (text): datamängdens id eller exakta namn, ur list_datasets.
 - `keys` (lista): kolumnparen som ska vara lika, alla.
+- `keys[].left` (text)
+- `keys[].right` (text)
 - `type` (text, får utelämnas): left behåller alla rader i left, inner bara de som har en träff (left): `left`, `inner`.
 - `columns` (lista, får utelämnas): kolumnerna att ta från right, eller null för alla utom nycklarna.
 - `name` (text, får utelämnas): den nya datamängdens namn, eller null för appens eget.
@@ -1179,26 +1187,38 @@ Läser; från nivån BIM och GIS.
 Argument:
 
 - `a` (objekt): den första mängden.
-- `b` (objekt): den andra mängden.
+- `a.dataset` (text): modellen: datamängdens id eller exakta namn.
+- `a.types` (lista, får utelämnas): IFC-klasser; null för alla objekt.
+- `a.where` (objekt, får utelämnas): villkor som alla ska gälla; null för inga.
+- `a.where.storey` (text, får utelämnas): bara det som står på den här våningen; exakt namn.
+- `a.where.system` (text, får utelämnas): bara det som hör till det här systemet (IfcSystem och dess slag); exakt namn.
+- `a.where.property` (objekt, får utelämnas): bara det som har den här egenskapen; objektets eget värde går före typens.
+- `a.where.property.set` (text): egenskapsuppsättningen, till exempel Pset_DoorCommon.
+- `a.where.property.name` (text): egenskapen, till exempel FireRating.
+- `a.where.property.value` (text, tal, ja eller nej, får utelämnas): värdet, null för vilket som helst: en text exakt, ett tal i filens enhet, eller true eller false för ett ja- eller nej-värde; texten "true" är inget sådant värde.
+- `a.where.property.missing` (ja eller nej, får utelämnas): true för de objekt som saknar egenskapen, och då är value null; null för nej.
+- `b` (objekt): den andra mängden. Samma fält som `a`.
 - `mode` (text): vad som räknas som en krock: `intersection`, `clearance`.
 - `tolerance` (tal, får utelämnas): hur djupt objekt får gå in i varandra, i meter; null för 0,002, som appen och servern har gemensamt.
 - `clearance` (tal, får utelämnas): avståndet som krävs i läget clearance; null för 0,05.
 - `limit` (heltal, får utelämnas): högst så många fynd i svaret; null för 200.
+- `group_by` (text, får utelämnas): element delar in krockarna i grupper, var och en under det av de två objekten som har flest krockar, a när de har lika många; null för inga grupper: `element`.
+- `group_limit` (heltal, får utelämnas): högst så här många grupper i svaret, null för 200; läses bara med group_by.
 
-Svar: `count`, `set_a`, `set_b`, `untried`, `clashes`, `truncated`.
+Svar: `count`, `set_a`, `set_b`, `untried`, `clashes`, `truncated`, `groups`, `group_count`, `groups_truncated`.
 
 Exempel:
 
 ```sh
-python tools/dataspatium.py run find_clashes --args '{"a": {"dataset": "Huset", "types": ["IfcWall"]}, "b": {"dataset": "Installationer", "types": ["IfcDuctSegment"]}, "mode": "intersection"}'
+python tools/dataspatium.py run find_clashes --args '{"a": {"dataset": "Installationer", "types": ["IfcDuctSegment"], "where": {"storey": "Plan 2", "system": "Tilluft 1", "property": null}}, "b": {"dataset": "Stomme", "types": ["IfcBeam"], "where": null}, "mode": "intersection", "group_by": "element", "limit": 50}'
 ```
 
 ```python
-await dm_run("find_clashes", a={"dataset": "Huset", "types": ["IfcWall"]}, b={"dataset": "Installationer", "types": ["IfcDuctSegment"]}, mode="intersection")
+await dm_run("find_clashes", a={"dataset": "Installationer", "types": ["IfcDuctSegment"], "where": {"storey": "Plan 2", "system": "Tilluft 1", "property": None}}, b={"dataset": "Stomme", "types": ["IfcBeam"], "where": None}, mode="intersection", group_by="element", limit=50)
 ```
 
 ```r
-dm_run("find_clashes", a = list(dataset = "Huset", types = list("IfcWall")), b = list(dataset = "Installationer", types = list("IfcDuctSegment")), mode = "intersection")
+dm_run("find_clashes", a = list(dataset = "Installationer", types = list("IfcDuctSegment"), where = list(storey = "Plan 2", system = "Tilluft 1", property = NULL)), b = list(dataset = "Stomme", types = list("IfcBeam"), where = NULL), mode = "intersection", group_by = "element", limit = 50)
 ```
 
 ### find_elements
@@ -1415,6 +1435,13 @@ Argument:
 - `dataset` (text): modellen: datamängdens id eller exakta namn.
 - `schedule` (text, får utelämnas): tidplanens namn, nummer eller GlobalId, eller null när modellen har en.
 - `rules` (lista): alla regler i ordning; en tom lista tar bort dem.
+- `rules[].task` (text, får utelämnas): uppgiften med sitt GlobalId, sin kod eller sitt namn; null med by.
+- `rules[].by` (text, får utelämnas): i stället för en uppgift, varje uppgift vars kod står i det här fältet hos elementet: `tag`, `type_name`, `object_type`, `classification`, `name`, `storey`, `property`.
+- `rules[].storey` (text, får utelämnas)
+- `rules[].ifc_class` (text, får utelämnas)
+- `rules[].type` (text, får utelämnas): typens namn eller elementets ObjectType.
+- `rules[].property` (text, får utelämnas): en egenskap som Uppsättning.Namn, till exempel Pset_WallCommon.LoadBearing.
+- `rules[].value` (text, får utelämnas): egenskapens värde; null för vilket som helst som är ifyllt.
 
 Svar: `dataset`, `schedule`, `rules`, `adds`, `without_task`, `without_elements`, `steps`, `more_steps`.
 
@@ -1618,6 +1645,8 @@ Argument:
 - `name` (text, får utelämnas): den nya datamängdens namn, eller null för appens eget.
 - `files` (lista, får utelämnas): modellerna att länka till den, eller null för de som är länkade nu.
 - `responsible` (lista, får utelämnas): vem som ansvarar för vilken fil.
+- `responsible[].dataset` (text)
+- `responsible[].responsible` (text): ett företag, ett fackområde eller en roll.
 - `keep_versions` (ja eller nej, får utelämnas): true för att också spara en version av varje fil, så att den kan visas senare; det tar lika mycket plats som filerna.
 
 Svar: `id`, `name`, `model`, `saved_at`, `files`, `views`, `issues`.
@@ -1647,6 +1676,8 @@ Argument:
 - `coordination` (text): samordningsmodellen: datamängdens id eller exakta namn, från list_coordination_models.
 - `name` (text, får utelämnas): ett nytt namn, eller null för att behålla det.
 - `responsible` (lista, får utelämnas): vem som ansvarar för vilken fil.
+- `responsible[].dataset` (text)
+- `responsible[].responsible` (text): ett företag, ett fackområde eller en roll.
 - `keep_versions` (ja eller nej, får utelämnas): true för att också spara en version av varje fil, så att den kan visas senare; det tar lika mycket plats som filerna.
 
 Svar: `id`, `name`, `model`, `saved_at`, `files`, `views`, `issues`.
@@ -1729,6 +1760,8 @@ Argument:
 - `dataset` (text): modellen: datamängdens id eller exakta namn.
 - `question` (text): det som inte är bestämt än, till exempel Trappans läge.
 - `alternatives` (lista): alternativen i ordning.
+- `alternatives[].name` (text)
+- `alternatives[].elements` (lista): dess elements GlobalId.
 - `shown` (text, får utelämnas): alternativet som ska visas, eller null för alla.
 
 Svar: `dataset`, `question`, `shown`, `alternatives`.
@@ -1759,6 +1792,8 @@ Argument:
 - `question` (text): frågans namn, från list_design_questions.
 - `name` (text, får utelämnas): ett nytt namn, eller null för att behålla det.
 - `alternatives` (lista, får utelämnas): alla alternativ, eller null för att behålla dem.
+- `alternatives[].name` (text)
+- `alternatives[].elements` (lista): dess elements GlobalId.
 - `shown` (text, får utelämnas): alternativet som ska visas, en tom text för alla, eller null för att behålla det.
 
 Svar: `dataset`, `question`, `shown`, `alternatives`.
@@ -2497,6 +2532,17 @@ Argument:
 - `dataset` (text): modellen: datamängdens id eller exakta namn.
 - `drawing` (text, får utelämnas): en ritning, med dess namn; null för alla.
 - `look` (objekt, får utelämnas): så som read_drawing_look svarar.
+- `look.cut` (tal, får utelämnas): bredden på linjerna för det som snittas, mm på pappret.
+- `look.open` (tal, får utelämnas): bredden på snittade dörrar, fönster och räcken, mm.
+- `look.seen` (tal, får utelämnas): bredden på det som syns, mm.
+- `look.ink` (text, får utelämnas): linjernas färg, #rrggbb.
+- `look.fill` (text, får utelämnas): det som fyller väggar och liknande där de snittas, oavsett material: `none`, `solid`, `lines`.
+- `look.fill_color` (text, får utelämnas): fyllningens färg, #rrggbb.
+- `look.angles` (lista, får utelämnas): en eller två vinklar för fyllningens linjer, grader.
+- `look.spacing` (tal, får utelämnas): mellan fyllningens linjer, mm på pappret.
+- `look.hatch` (tal, får utelämnas): bredden på fyllningens linjer, mm.
+- `look.wide` (tal, får utelämnas): texternas bredd, 1 för appens eget typsnitt.
+- `look.italic` (ja eller nej, får utelämnas): lutande texter.
 - `text_height` (tal, får utelämnas): versalernas höjd, mm på papperet.
 - `reset` (ja eller nej, får utelämnas): true tar bort utseendet.
 
@@ -2982,6 +3028,11 @@ Argument:
 - `file` (text, får utelämnas): bilden eller dokumentet i datamängden; null för det första.
 - `page` (heltal, får utelämnas): PDF:ens sida; null för 1.
 - `points` (lista): punkterna på bladet och samma punkter på marken: x och y som andelar av bildens bredd och höjd, 0–1, med öst och nord i meter; out: punkten räknas inte med.
+- `points[].x` (tal)
+- `points[].y` (tal)
+- `points[].easting` (tal)
+- `points[].northing` (tal)
+- `points[].out` (ja eller nej, får utelämnas): true: punkten räknas inte med, och bara dess avstånd anges.
 - `crs` (text, får utelämnas): punkternas koordinatsystem, till exempel EPSG:3006; null för planens eget.
 - `transform` (text, får utelämnas): null för helmert: `helmert`, `affine`.
 - `scale` (tal, får utelämnas): skalan som står på bladet, 1000 för 1:1000.
@@ -3290,11 +3341,35 @@ Argument:
 - `chart` (text): kartans id eller exakta namn.
 - `name` (text, får utelämnas): ett nytt namn.
 - `basemap` (text, får utelämnas): none (ingen) eller osm (OpenStreetMap): `none`, `osm`.
-- `legend` (ja eller nej, får utelämnas): .
+- `legend` (ja eller nej, får utelämnas)
 - `height` (heltal, får utelämnas): kartans höjd (px).
 - `view` (objekt, får utelämnas): det som visas: bounds (väster, söder, öster, norr), eller center (longitud, latitud) med scale (10000 för 1:10 000), eller bara scale kring samma mitt; crs när koordinaterna inte är grader; all: true visar allt.
+- `view.bounds` (lista, får utelämnas): väst, syd, öst, nord.
+- `view.center` (lista, får utelämnas): longitud och latitud, eller öst och nord med crs.
+- `view.scale` (tal, får utelämnas): 10000 för 1:10 000.
+- `view.crs` (text, får utelämnas): koordinaternas system, som EPSG:3006; null för grader.
+- `view.all` (ja eller nej, får utelämnas): true: ingen sparad del, allt visas.
 - `order` (lista, får utelämnas): lagren uppifrån och ned; de som inte nämns ligger kvar under.
 - `layers` (lista, får utelämnas): lagren som ändras: layer (namn, id eller plats uppifrån), color_by (kolumnen som ger färgen), mode (category, graduated eller plan_symbols), classes, values (egna färger och texter i teckenförklaringen), label (kolumnen som skrivs ut), opacity, visible, remove med mera.
+- `layers[].layer` (text): lagrets namn, dess id eller dess plats uppifrån, som 1.
+- `layers[].name` (text, får utelämnas): ett nytt namn.
+- `layers[].remove` (ja eller nej, får utelämnas): true: ta bort lagret ur kartan; dess datamängd blir kvar.
+- `layers[].visible` (ja eller nej, får utelämnas)
+- `layers[].color_by` (text, får utelämnas): kolumnen vars värden ger färgerna; en tom text för en enda färg.
+- `layers[].mode` (text, får utelämnas): null: graduated för tal, annars category. plan_symbols: en översiktsplans egna symboler: `category`, `graduated`, `plan_symbols`.
+- `layers[].classes` (heltal, får utelämnas): hur många klasser tal delas in i.
+- `layers[].values` (lista, får utelämnas): egna färger och texter i teckenförklaringen: value för en kategori, from och to för en klass av tal.
+- `layers[].values[].value` (text, tal, ja eller nej, får utelämnas)
+- `layers[].values[].from` (tal, får utelämnas)
+- `layers[].values[].to` (tal, får utelämnas)
+- `layers[].values[].color` (text, får utelämnas)
+- `layers[].values[].label` (text, får utelämnas)
+- `layers[].label` (text, får utelämnas): kolumnen som skrivs vid varje objekt; en tom text för ingen.
+- `layers[].designations` (ja eller nej, får utelämnas): plan_symbols: markanvändningens beteckningar skrivs också.
+- `layers[].color` (text, får utelämnas): en färg, som #2b6cb0.
+- `layers[].opacity` (tal, får utelämnas): 0 till 1: fyllningen, eller ett helt bildlager.
+- `layers[].weight` (tal, får utelämnas): linjens bredd (px).
+- `layers[].radius` (tal, får utelämnas): en punkts radie (px).
 
 Svar: `id`, `name`, `basemap`, `legend`, `height`, `view`, `layers`.
 
@@ -4287,6 +4362,8 @@ För slagen: `model`.
 - `underlay` (text, får utelämnas): en ritning, med datamängdens id eller namn; null för alla som ligger under modellen.
 - `storey` (text, får utelämnas): bara ritningarna under den här våningen.
 - `layers` (lista, får utelämnas): vad lager och block är, när namnen inte säger det.
+- `layers[].name` (text): lagrets eller blockets namn.
+- `layers[].role` (text): tom: används inte: ``, `wall`, `slab`, `space`, `column`, `grid`, `door`, `window`, `label`.
 - `exact_mm` (tal, får utelämnas): mindre skillnader räknas som lika (20).
 - `near_mm` (tal, får utelämnas): hur långt bort en flyttad del söks (500).
 

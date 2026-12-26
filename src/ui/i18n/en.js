@@ -13444,6 +13444,8 @@
     'commands.do.find_similar_values': 'Find different spellings in the column {name}',
     'commands.do.create_layer_from_drawing': 'Make the drawing {name} a map layer',
     'commands.err.among': 'There is no {what} in {name}. Those there are: {list}.',
+    'commands.err.clash.missing': '{at}.property: missing true finds what lacks the property, so value must be null.',
+    'commands.err.clash.empty': '{at}.property: value is empty. Give a value, null for any, or missing true for what lacks the property.',
     'commands.do.compute_earthworks': 'Work out cut and fill for {name}',
     'commands.do.create_earthworks_layer': 'Save cut and fill for {name}',
     'commands.do.list_schedule_rules': 'List the rules for the schedule in {name}',

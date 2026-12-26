@@ -13466,6 +13466,8 @@
     'commands.do.find_similar_values': 'Hitta olika stavningar i kolumnen {name}',
     'commands.do.create_layer_from_drawing': 'Gör ritningen {name} till ett kartlager',
     'commands.err.among': '{what} finns inte i {name}. De som finns är {list}.',
+    'commands.err.clash.missing': '{at}.property: missing true hittar det som saknar egenskapen, så value ska vara null.',
+    'commands.err.clash.empty': '{at}.property: value är tom. Ange ett värde, null för vilket som helst, eller missing true för det som saknar egenskapen.',
     'commands.do.compute_earthworks': 'Räkna schakt och fyllning för {name}',
     'commands.do.create_earthworks_layer': 'Spara schakt och fyllning för {name}',
     'commands.do.list_schedule_rules': 'Lista reglerna för tidplanen i {name}',
