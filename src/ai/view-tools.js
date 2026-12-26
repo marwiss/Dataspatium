@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ai/view-tools', ['data/datasets', 'viz/model-draw'], (datasets, draw) => {
+  D.define('ai/view-tools', ['data/datasets', 'viz/model-draw', 'data/storey-names'], (datasets, draw, storeys) => {
     const WIDTH = 1024;
     const HEIGHT = 768;
     const MAX_BYTES = 300 * 1024;
@@ -183,12 +183,13 @@
       const extent = extentText(box);
       if (kind === 'plan') {
         const cutHeight = finite(a.cut_height) ? Math.max(0.05, Math.min(20, Number(a.cut_height))) : 1.2;
-        const z = box.min[2] + cutHeight;
+        const said = (((await datasets.get(datasetId)) || {}).model || {}).storeys || []; const own = said.find((/** @type {any} */ s) => String(s.name).toLowerCase() === String(a.storey).toLowerCase()) || {};
+        const floor = storeys.floorOf(own.frame, own.elevation, box); const z = floor + cutHeight;
         // The plane's direction points to the side cut away (BCF), here everything above the cut.
         const section = [{ location: [centre[0], centre[1], z], direction: [0, 0, 1] }];
-        const shows = `The plan of storey ${a.storey}, cut ${round(cutHeight)} m above its floor (z ${round(box.min[2])} m, cut at z ${round(z)} m), seen from above with north (the model's y axis) up, orthographic: ${count} elements of the storey; what lies above the cut is not drawn.` + changes.words;
+        const shows = `The plan of storey ${a.storey}, cut ${round(cutHeight)} m above its floor (z ${round(floor)} m, cut at z ${round(z)} m), seen from above with north (the model's y axis) up, orthographic: ${count} elements of the storey; what lies above the cut is not drawn.` + changes.words;
         return shoot(datasetId, { visible, section, projection: 'orthographic', direction: draw.VIEWS.top, selected: touched, frame: [] },
-          Object.assign({ shows, kind, storey: String(a.storey), cut: { floor_z: round(box.min[2]), cut_height: round(cutHeight), z: round(z) }, count, extent }, changes.field ? { changes: changes.field } : {}), meshes);
+          Object.assign({ shows, kind, storey: String(a.storey), cut: { floor_z: round(floor), cut_height: round(cutHeight), z: round(z) }, count, extent }, changes.field ? { changes: changes.field } : {}), meshes);
       }
       let start; let end; let along;
       const pt = (p) => Array.isArray(p) && p.length >= 2 && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1]));

@@ -296,9 +296,25 @@
         if (t.rail) { if (t.hi >= z + GUARD - 0.05 && t.lo <= z + 0.6) ok = true; return; }
         lo.set(t.el, Math.min(t.lo, lo.has(t.el) ? lo.get(t.el) : Infinity)); hi.set(t.el, Math.max(t.hi, hi.has(t.el) ? hi.get(t.el) : -Infinity));
       });
-      hi.forEach(function (h, n) { if (h >= z + GUARD - 0.05 && lo.get(n) <= z + 0.6) ok = true; });
-      return ok;
+      if (ok) return true;
+      // A wall's breast and the window over it guard together: what follows on, one over the other, is one height.
+      var top = z + 0.6;
+      Array.from(hi.keys()).sort(function (a, b) { return lo.get(a) - lo.get(b); }).forEach(function (n) { if (lo.get(n) <= top + (top > z + 0.6 ? 0.05 : 0)) top = Math.max(top, hi.get(n)); });
+      return top >= z + GUARD - 0.05;
     };
+    /** Whether a hatch, a grating or a floor's covering lies over the hole beside an edge. */
+    var lids = grid(function (t, e) { return t.up > 0.7 && (e.kind === 'door' || e.kind === 'guard' || e.kind === 'cover'); });
+    var lidded = function (x, y, z) {
+      var hit = false;
+      near(lids, x, y, 0, function (t) { if (!hit && t.hi <= z + 0.5 && t.lo >= z - (els[t.el].kind === 'cover' ? 0.1 : FALL) && inside(t.p, x, y)) hit = true; });
+      return hit;
+    };
+    /** Whether the same element goes on across the air beside its edge: the edge is a hole's. */
+    var across = function (e, s) {
+      for (var d = 0.4; d <= 8; d += 0.2) { var x = s.x + s.nx * d; var y = s.y + s.ny * d; if (e.up.some(function (t) { return Math.abs((t.lo + t.hi) / 2 - s.z) < 0.3 && inside(t.p, x, y); })) return true; }
+      return false;
+    };
+    var WAYS = ['e', 'ne', 'n', 'nw', 'w', 'sw', 's', 'se'];
     var edges = new Map();
     els.forEach(function (e) {
       if ((e.kind !== 'floor' && e.kind !== 'stair') || !e.up.length) return;
@@ -306,14 +322,21 @@
         // A gap narrower than OUT is stepped over, and the next tread, right beside, is a step up.
         var beside = supportAt(s.x + s.nx * 0.1, s.y + s.ny * 0.1, s.z + 0.3); var below = supportAt(s.x + s.nx * OUT, s.y + s.ny * OUT, s.z + 0.3);
         var fall = s.z - Math.max(beside === null ? base : beside, below === null ? base : below);
-        if (!(fall > FALL) || guarded(s.x, s.y, s.z)) return;
+        if (!(fall > FALL) || guarded(s.x, s.y, s.z) || lidded(s.x + s.nx * OUT, s.y + s.ny * OUT, s.z)) return;
         var id = e.kind === 'stair' ? e.group : e.id; var f = edges.get(id);
-        if (!f) { f = { id: id, detail: e.kind, storey: e.storey, length: 0, fall: 0, point: null }; edges.set(id, f); }
+        if (!f) { f = { id: id, detail: e.kind, storey: e.storey, length: 0, fall: 0, point: null, sides: new Map() }; edges.set(id, f); }
         f.length += s.length;
+        // The sides it is along: by the way they face and the line they lie on, so that two holes and the outer edge are told apart.
+        var way = Math.round(Math.atan2(s.ny, s.nx) / (Math.PI / 4)); var key = [way, Math.round((s.x * s.nx + s.y * s.ny) / 0.3)].join(' ') + (e.kind === 'stair' ? '' : ' ' + e.n); var one = f.sides.get(key);
+        if (!one) { one = { way: way, hole: e.kind === 'floor' && across(e, s), length: 0, fall: 0 }; f.sides.set(key, one); }
+        one.length += s.length; one.fall = Math.max(one.fall, fall);
         if (fall > f.fall) { f.fall = fall; f.point = [s.x + o[0], s.y + o[1], s.z + o[2]]; }
       });
     });
-    edges.forEach(function (f) { if (f.length >= 0.5) { f.length = Math.round(f.length * 10) / 10; f.fall = Math.round(f.fall * 100) / 100; findings.D06.push(f); } });
+    edges.forEach(function (f) { if (f.length >= 0.5) { f.length = Math.round(f.length * 10) / 10; f.fall = Math.round(f.fall * 100) / 100;
+      // A hole's edge on the north side faces south, into the hole.
+      f.sides = Array.from(f.sides.values()).filter(function (x) { return x.length >= 0.05; }).sort(function (a, b) { return b.length - a.length; }).map(function (x) { return { side: WAYS[(x.way + (x.hole ? 4 : 0) + 8) % 8], hole: x.hole, length: Math.round(x.length * 10) / 10, fall: Math.round(x.fall * 100) / 100 }; });
+      findings.D06.push(f); } });
     findings.D06.sort(function (a, b) { return b.fall * b.length - a.fall * a.length; });
     // ---- what stands where a door swings, or in front of it (P-815) ----
     /** A polygon kept on one side of a line or a level: `off` is 0 or more for what is kept. */
