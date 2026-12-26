@@ -26,7 +26,7 @@
       assert.ok(host.textContent.includes('101') && host.textContent.includes('Öster')); assert.equal(host.querySelectorAll('[data-room-fit-do]').length, 2);
       const grown = ["space 101 'Kontor' was fitted to the walls round it: 92.04 m² where it had 76.44 m², 15.60 m² more", "FLOORING of space 101 keeps the old outline: update_coverings with the space fits it to it"]; notes = grown;
       const press = async (/** @type {number} */ i) => { const b = /** @type {any} */ (host.querySelectorAll('[data-room-fit]')[i]).querySelector('[data-room-fit-do]'); b.click(); for (let n = 0; n < 200 && (rows[i].state === 'busy'); n++) await new Promise((r) => setTimeout(r, 10)); };
-      await press(0); assert.deepEqual([rows[0].state, applied.length, forgot], ['due', 0, 1], 'no is no step'); assert.ok(/92[.,]04/.test(asked) && /76[.,]44/.test(asked) && /15[.,]60/.test(asked), asked); assert.ok(!/update_coverings/.test(asked) && asked.split('\n').length === 3, 'the finishes in words: ' + asked);
+      await press(0); assert.deepEqual([rows[0].state, applied.length, forgot], ['due', 0, 1], 'no is no step'); assert.ok(/92[.,]04/.test(asked) && /76[.,]44/.test(asked) && /15[.,]60/.test(asked), asked); assert.ok(!/update_coverings|FLOORING/.test(asked) && asked.includes(t('model.edit.covering.kind.FLOORING')) && asked.split('\n').length === 3, 'the finishes in words: ' + asked);
       answer = true; await press(0); assert.deepEqual([rows[0].state, applied.length, applied[0][1], JSON.parse(applied[0][2].changes)], ['done', 1, 'ifc_changeset', [{ tool: 'fit_spaces', ids: ['rum101'] }]]);
       assert.ok(/15[.,]60/.test(host.textContent), host.textContent); assert.ok(ifcMerge.standing('x', mark), 'the merge can still be made again');
       // A smaller room, then a step taken back with Ångra: that room waits again and the merge stands.
@@ -34,7 +34,7 @@
       await recipes.undo('x'); redraw(); assert.deepEqual([rows.map((x) => x.state), ifcMerge.standing('x', mark)], [['done', 'due'], true]);
       // Refused: said in the app's words, no step, and the button is still there.
       notes = "<IfcSpace #12 '102'> keeps its outline: the walls round it do not close a room; wall ends stand open at (12, 0), (12, 8). Close the walls, or draw a room separation line (create_separation_line), first"; await press(1);
-      assert.deepEqual([rows[1].state, applied.length], ['failed', 2]); const why = host.querySelector('[data-room-fit-why]').textContent; assert.ok(why.includes('(12, 8)') && !why.includes('create_separation_line') && why.startsWith(t('roomfit.failed', { why: '' })), why);
+      assert.deepEqual([rows[1].state, applied.length], ['failed', 2]); const why = host.querySelector('[data-room-fit-why]').textContent; assert.ok(why.includes('(12, 8)') && why.includes('102') && !/IfcSpace|#12/.test(why) && !why.includes('create_separation_line') && why.startsWith(t('roomfit.failed', { why: '' })), why);
       notes = ["1 space fitted the walls already: 102"]; await press(1); assert.deepEqual([rows[1].state, rows[1].text, applied.length], ['done', t('roomfit.fits', { room: '102' }), 2]);
       // Another step after it: the merge no longer stands. Without it, taking the merge back takes the room's step first.
       stack.push({ label: 'other' }); assert.equal(ifcMerge.standing('x', mark), false); stack.pop();

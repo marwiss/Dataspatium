@@ -27,6 +27,11 @@
       return t(more > 0 ? 'roomfit.area.more' : more < 0 ? 'roomfit.area.less' : 'roomfit.area.same', { room, now: m2(a.now), was: m2(a.was), diff: m2(Math.abs(more)) });
     }
 
+    /** The finishes by the app's words, not IFC's. @param {string} text @returns {string} */
+    const finishes = (text) => text.replace(/\b[A-Z]{5,}\b/g, (k) => (i18n.has('model.edit.covering.kind.' + k) ? t('model.edit.covering.kind.' + k) : k));
+    /** The room by its name where the core names it by class and STEP number. @param {string} text @param {string} name @returns {string} */
+    const named = (text, name) => text.replace(/<?IfcSpace #\d+(?: '(?:[^'\\]|\\.)*'| "[^"]*")?>?/, () => name);
+
     /**
      * Fit one room, when the person has said yes to what it becomes. Never throws: the row says how it went.
      * @param {string} datasetId @param {Row} row @param {{mark?: any, redraw?: () => void}} [options] mark: the merge's undo mark, which the step goes with while the merge is the model's last change
@@ -39,7 +44,7 @@
         const changes = JSON.stringify([{ tool: 'fit_spaces', ids: [row.guid] }]); const { report } = await ops.previewChangeset(datasetId, changes);
         const notes = (report.notes || []).map(String); const areas = areasOf(notes);
         if (!areas && notes.some((/** @type {string} */ x) => /fitted the walls already/.test(x))) { ops.forgetPreview(); row.state = 'done'; row.text = t('roomfit.fits', { room: row.name }); return; }
-        const said = notes.filter((/** @type {string} */ x) => !/was fitted to the walls round it/.test(x)).map(words.noteOf);
+        const said = notes.filter((/** @type {string} */ x) => !/was fitted to the walls round it/.test(x)).map((/** @type {string} */ x) => finishes(words.noteOf(x)));
         const ok = await overlays.dialog.confirm([areas ? areaWords(row.name, areas) : t('roomfit.quantities', { room: row.name }), ...said, t('roomfit.ask')].join('\n'), { title: t('roomfit.button'), okLabel: t('roomfit.do') });
         if (!ok) { ops.forgetPreview(); row.state = 'due'; return; }
         const { standing, follows } = D.require('data/ifc-merge'); const after = options.mark && standing(datasetId, options.mark);
@@ -48,7 +53,7 @@
         row.state = 'done'; row.text = areas ? areaWords(row.name, areas) : t('roomfit.done', { room: row.name });
       } catch (err) {
         D.log('room-fit', err); row.state = 'failed';
-        row.text = await D.ensure(['ai'], () => D.require('ai/core-words').refusalOf(err)).catch(() => String((err && err.message) || err));
+        row.text = named(await D.ensure(['ai'], () => D.require('ai/core-words').refusalOf(err)).catch(() => String((err && err.message) || err)), row.name);
       } finally { redraw(); }
     }
 
