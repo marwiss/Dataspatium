@@ -62,6 +62,12 @@
     const sure = await run(assert, 'read_drawing_parts', { dataset: m.id, uncertain: false }); assert.ok(sure.finds.every((x) => x.sure || !x.in_steps)); assert.equal(sure.uncertain, got.uncertain, 'what is not taken is still told');
     const bare = await run(assert, 'read_drawing_parts', { dataset: m.id, roles: { 'A-COLUMN': null } }); assert.equal(bare.counts.find((x) => x.kind === 'column'), undefined); assert.equal(bare.layers.find((x) => x.name === 'A-COLUMN').role, null);
     for (const [args, text] of [[{ roles: { Tak: 'wall' } }, 'Tak'], [{ roles: { 'A-WALL': 'tak' } }, 'tak'], [{ leave_out: ['x9'] }, 'x9']]) { const bad = await commands.run('read_drawing_parts', Object.assign({ dataset: m.id }, args)); assert.ok(!bad.ok && bad.error.includes(String(text)), JSON.stringify(bad)); }
+    // The page's stair has 11 of the storey's risers and no arrow: told of, and built as a person says it is.
+    const stair = of('stair')[0]; assert.ok(stair && !stair.sure && !stair.in_steps && stair.what.includes('11'), JSON.stringify(stair)); assert.equal(stair.reasons.length, 2);
+    const asked = await run(assert, 'read_drawing_parts', { dataset: m.id, wall_height: 2.7, stair_rise: 2.7, stairs: { [stair.id]: { risers: 15, reverse: true } } }); const st = asked.finds.find((x) => x.kind === 'stair'); assert.ok(st.in_steps && st.sure, JSON.stringify(st));
+    const made = asked.steps.filter((x) => x.arguments.ifc_class === 'IfcStair'); assert.equal(made.length, 1); assert.deepEqual([made[0].arguments.stair.risers, made[0].arguments.stair.rise, asked.measures.stair_rise], [15, 2.7, 2.7]); assert.deepEqual(st.points[0], stair.points[1], 'turned round');
+    assert.equal((await run(assert, 'check_model_changes', { dataset: m.id, steps: asked.steps })).wrong, 0);
+    for (const stairs of [{ t9: { risers: 12 } }, { [stair.id]: { risers: 1 } }]) assert.ok(!(await commands.run('read_drawing_parts', { dataset: m.id, stairs })).ok);
     assert.equal(await versionOf(m.id), was, 'reading changes nothing');
     return told.slice(0, 400);
   }, 120000);

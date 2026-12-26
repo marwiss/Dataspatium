@@ -139,8 +139,8 @@
       });
 
       // ---------------------------------------------------------------------------- the parts in the drawing
-      const KINDS = ['wall', 'door', 'window', 'opening', 'column', 'slab', 'hole', 'space', 'axis'];
-      const pointsOf = (x) => (x.start && x.end ? [x.start].concat(x.through ? [x.through] : [], [x.end]) : x.pts || (x.ring ? x.ring : x.at ? [x.at] : [])).map(pt);
+      const KINDS = ['wall', 'door', 'window', 'opening', 'column', 'slab', 'hole', 'stair', 'space', 'axis'];
+      const pointsOf = (x) => (x.line ? x.line : x.start && x.end ? [x.start].concat(x.through ? [x.through] : [], [x.end]) : x.pts || (x.ring ? x.ring : x.at ? [x.at] : [])).map(pt);
       /** The layers and blocks as the choice has them: the roles asked for over those their names propose. */
       function rolesOf(k, summary, asked) {
         const names = new Set(summary.layers.concat(summary.blocks).map((x) => x.name)); const strange = Object.keys(asked).filter((n) => !names.has(n));
@@ -153,8 +153,8 @@
         name: 'read_drawing_parts',
         async run(a, ctx = {}) {
           const k = await kit(); const d = await modelDataset(a.dataset); const list = await k.underlays.read(d.id); const no = numbered(list, a.underlay); const item = list[no];
-          let asked = {}; try { asked = JSON.parse(a.roles || '{}'); } catch (_e) { throw new Error(t('commands.err.json')); }
-          if (!asked || typeof asked !== 'object' || Array.isArray(asked)) throw new Error(t('commands.err.json'));
+          const object = (text) => { let v; try { v = JSON.parse(text || '{}'); } catch (_e) { v = null; } if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error(t('commands.err.json')); return v; };
+          const asked = object(a.roles); const stairsAs = object(a.stairs);
           const storeys = await storeysOf(k, d); const at = storeys.find((x) => x.key === item.storey); if (!at) throw new Error(say('err.storey', { name: item.storey, list: storeys.map((x) => x.key).join(', ') }));
           const read = await k.reading.read(item, { signal: ctx.signal }); const notes = /** @type {string[]} */ ([]);
           const session = await k.parts.open(read.source, k.underlays.transformOf(item).factor);
@@ -164,12 +164,18 @@
             const which = a.part ? a.part - 1 : k.apart.forStorey(drawings, at.key); const lay = which < 0 ? null : k.finds.laid(drawings, item, at.plan, which);
             const spot = Object.assign({}, item, lay ? { origin: lay.origin } : {}); const { factor } = k.underlays.transformOf(spot);
             const existing = k.finds.existingOf(at.plan, [], at.key, (p) => p);
-            const got = await session.recognise({ place: { origin: spot.origin, factor, angle: (Number(spot.rotation) || 0) * Math.PI / 180, swapped: !!spot.swapped }, layers: roles.layers, blocks: roles.blocks, area: which < 0 ? null : k.apart.areaOf(drawings[which], factor), picked: null, tolerances: {}, existing });
-            const all = got.walls.concat(got.openings, got.columns, got.slabs, got.holes, got.spaces, got.grid ? got.grid.axes : []);
+            const rise = a.stair_rise || k.finds.heightOf(at.plan, storeys.map((x) => x.plan), true);
+            const got = await session.recognise({ place: { origin: spot.origin, factor, angle: (Number(spot.rotation) || 0) * Math.PI / 180, swapped: !!spot.swapped }, layers: roles.layers, blocks: roles.blocks, area: which < 0 ? null : k.apart.areaOf(drawings[which], factor), picked: null, tolerances: {}, rise, existing });
+            for (const [id, v] of Object.entries(stairsAs)) {
+              const i = got.stairs.findIndex((x) => x.id === id); if (i < 0) throw new Error(say('err.stair', { id, list: got.stairs.map((x) => x.id).join(', ') || '-' }));
+              const n = v && v.risers; if (!v || typeof v !== 'object' || (n !== undefined && n !== null && !(Number.isInteger(n) && n >= 2 && n <= 100))) throw new Error(say('err.risers', { id }));
+              got.stairs[i] = k.parts.stairAs(got.stairs[i], { risers: n || null, reverse: typeof v.reverse === 'boolean' ? v.reverse : null });
+            }
+            const all = got.walls.concat(got.openings, got.columns, got.slabs, got.holes, got.stairs, got.spaces, got.grid ? got.grid.axes : []);
             const out = new Set(a.leave_out || []); const strange = Array.from(out).filter((id) => !all.some((x) => x.id === id)); if (strange.length) throw new Error(say('err.find', { id: strange[0] }));
             const kept = (x) => !x.exists && !x.off && !out.has(x.id) && (x.sure || a.uncertain !== false) && (!x.wall || !x.wall.find || kept(all.find((w) => w.id === x.wall.find))) && (!x.slab || kept(all.find((s) => s.id === x.slab)));
             const M = Object.fromEntries(Object.entries(k.finds.MEASURES).map(([key, m]) => [key, m.value]));
-            const measures = Object.assign(M, { wallHeight: k.finds.heightOf(at.plan, storeys.map((x) => x.plan)) }, Object.fromEntries(Object.entries({ wallHeight: a.wall_height, doorHeight: a.door_height, windowHeight: a.window_height, sill: a.sill, slabThickness: a.slab_thickness }).filter(([, v]) => v !== undefined)));
+            const measures = Object.assign(M, { wallHeight: k.finds.heightOf(at.plan, storeys.map((x) => x.plan)), stairRise: rise }, Object.fromEntries(Object.entries({ wallHeight: a.wall_height, doorHeight: a.door_height, windowHeight: a.window_height, sill: a.sill, slabThickness: a.slab_thickness }).filter(([, v]) => v !== undefined)));
             const types = (await D.require('data/type-library').typesOf(d.id)).filter((x) => x.kind && x.guid).map((x) => ({ ref: x.guid, kind: x.kind, name: x.name || null, width: (x.layers || []).length ? x.layers.reduce((n, l) => n + (Number(l.thickness) || 0), 0) : (x.opening && x.opening.width) || null }));
             const made = k.parts.steps(got, Object.assign({ keep: kept, storey: at.key, room: D.require('ai/model-ops').LIMITS.max_steps, types: k.finds.chosenTypes(got, (kind) => types.filter((x) => x.kind === kind), {}, measures), newTypes: types, existingWalls: existing.walls.map((w) => w.pts),
               gridName: t('model.plan.parts.grid.name'), spaceName: t('model.edit.space.name.default'), typeName: (x) => k.finds.typeName(x, measures), spaceHeight: null, mark: null }, measures));
@@ -189,7 +195,7 @@
             return { underlay: no + 1, storey: at.key, read_from: read.from, scale: item.scale, scale_stated: read.scale.own, exact_mm: read.from === 'dxf' ? null : Math.max(1, Math.round(grain)),
               layers: summary.layers.map((x) => ({ name: x.name, role: roles.layers[x.name] || null, block: false })).concat(summary.blocks.map((x) => ({ name: x.name, role: roles.blocks[x.name] || null, block: true }))),
               parts: drawings.map((x, i) => ({ part: i + 1, name: x.name || null, read: i === which })),
-              measures: { wall_height: measures.wallHeight, door_height: measures.doorHeight, window_height: measures.windowHeight, sill: measures.sill, slab_thickness: measures.slabThickness },
+              measures: { wall_height: measures.wallHeight, door_height: measures.doorHeight, window_height: measures.windowHeight, sill: measures.sill, slab_thickness: measures.slabThickness, stair_rise: measures.stairRise },
               counts, uncertain: unsure, finds: shown.map((x) => ({ id: x.id, kind: x.kind, what: k.finds.labelOf(x), sure: !!x.sure, reasons: words(x), in_steps: made.taken.has(x.id), points: pointsOf(x) })), finds_cut: all.length - shown.length,
               not_read: Object.entries(got.left).filter(([, n]) => n > 0).map(([key, n]) => t('model.plan.parts.left.' + key, { n: num(n) })), notes, steps: made.steps.map((x) => ({ tool: x.tool, arguments: x.args })) };
           } finally { session.close(); }

@@ -10,7 +10,8 @@
  * block transforms), puts it in the storey's plane in metres by the underlay's placement, and answers finds. Every find says whether
  * it is sure (`sure`) and why not (`why`, codes the panel puts in words); what it could not use is counted in `left`, never guessed.
  * Windows drawn as lines in a gap and curved walls are data/drawing-shapes' part of it, handed in as `shapesOf`,
- * and what shows of walls below the cut is data/drawing-low-walls', handed in as `lowOf`.
+ * and what shows of walls below the cut is data/drawing-low-walls', handed in as `lowOf`;
+ * stairs are data/drawing-stairs', handed in as `stairsOf`.
  * Near things are found through a spatial index (`grid`), never by comparing all pairs.
  *
  * A page of a PDF document (data/pdf-lines) or a scanned drawing (data/scan-lines) comes as the same drawing, with `mixed` (its layers
@@ -25,13 +26,13 @@
   'use strict';
   const D = globalThis.Dataspatium;
 
-  function dataspatiumDrawingParts(/** @type {any} */ shapesOf, /** @type {any} */ lowOf) {
+  function dataspatiumDrawingParts(/** @type {any} */ shapesOf, /** @type {any} */ lowOf, /** @type {any} */ stairsOf) {
     'use strict';
     const low = lowOf();
     const RAD = Math.PI / 180;
     /** What a layer or the lines chosen can become, and what a block can. */
-    const ROLES = ['wall', 'slab', 'space', 'column', 'grid', 'door', 'window', 'label'];
-    const BLOCK_ROLES = ['door', 'window', 'column'];
+    const ROLES = ['wall', 'slab', 'space', 'column', 'grid', 'door', 'window', 'stair', 'label'];
+    const BLOCK_ROLES = ['door', 'window', 'column', 'stair'];
     /** The measures, in metres: how thin and thick a wall is, how large a gap a door or a window leaves, and how exact lines are. */
     const DEFAULTS = {
       minThickness: 0.04, maxThickness: 0.5, minWall: 0.15,
@@ -88,7 +89,7 @@
         lists: () => { const out = new Map(); for (let i = 0; i < n; i++) { const r = find(i); if (!out.has(r)) out.set(r, []); out.get(r).push(i); } return Array.from(out.values()); } };
     }
 
-    const shapes = shapesOf({ grid, cellFor, runsOf });
+    const shapes = shapesOf({ grid, cellFor, runsOf }); const stairs = stairsOf({ runsOf });
 
     // ---- outlines
     const areaOf = (r) => { let a = 0; for (let i = 0; i < r.length; i++) { const p = r[i]; const q = r[(i + 1) % r.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
@@ -222,6 +223,7 @@
       ['grid', /stomlin|modullin|raster(?!bild)|\bmodul|(^|[^a-z])(grid|axis|axes|akse|akselin|achse|achsen|s-grid|a-grid)/],
       ['door', /d[öo]rr|\bdoor|(^|[^a-z]|ifc)door|d[øo]r(er|e)?([^a-z]|$)|(^|[^a-zåäö])ovi|t[uü]er|tür|(^|[^a-z])dr([^a-z]|$)/],
       ['window', /f[öo]nster|window|glaz|vindu|vindue|ikkuna|fenster|gluggi|(^|[^a-z])(wdw|win)([^a-z]|$)/],
+      ['stair', /trapp|stair|(^|[^a-z])strs([^a-z]|$)|treppe|porras|portaat|stig[ia]|þrep/],
       ['wall', /v[äa]gg|(^|[^a-z]|ifc)wall|vegg|v[æa]eg|v[æ]g|sein[äa]|(^|[^a-z])wand|w[äa]nde/],
       ['column', /pelare|column|(^|[^a-z])(cols?|columns)([^a-z]|$)|s[øo]yle|s[öo]jle|pilari|st[üu]tze/],
       ['space', /(^|[^a-z])rum(syta|sgr|skont|s?area)?([^a-z]|$)|rumsyta|room|space|(^|[^a-z])area([^a-z]|$)|(^|[^a-z])rom([^a-z]|$)|huone|raumfl/],
@@ -233,6 +235,7 @@
       // What the app's own DXF draws of a class beside its cut: seen below it, hidden, above it, the lines between its layers, and its cut in a section.
       if (!block && /-(seen|hidden|above|layers|section)$/.test(n)) return '';
       if (!block && /(^|[^a-z])(dim|dims|m[åa]tt|iden|hatch|patt|skraff)/.test(n)) return '';
+      if (/r[äa]cke|rekk|rail|hral|gel[äa]nder|handlist/.test(n)) return '';
       for (const [role, re] of WORDS) if (/** @type {RegExp} */ (re).test(n)) return !block || BLOCK_ROLES.includes(String(role)) ? String(role) : '';
       return '';
     }
@@ -614,8 +617,8 @@
     /**
      * The finds: what the drawing's lines, by the roles chosen, are in the storey's plane.
      * @param {any} drawing data/dxf's `partsOf`
-     * @param {{place: {origin: number[], factor: number, angle: number, swapped?: boolean}, layers?: Record<string, string>, blocks?: Record<string, string>, picked?: {ids: number[], role: string}|null, area?: number[]|null, tolerances?: any,
-     *   existing?: {walls?: Array<{id: any, pts: number[][], t: number}>, columns?: number[][][], slabs?: number[][][], spaces?: number[][][], tags?: string[], openings?: Array<{at: number[]}>}}} options
+     * @param {{place: {origin: number[], factor: number, angle: number, swapped?: boolean}, layers?: Record<string, string>, blocks?: Record<string, string>, picked?: {ids: number[], role: string}|null, area?: number[]|null, tolerances?: any, rise?: number,
+     *   existing?: {walls?: Array<{id: any, pts: number[][], t: number}>, columns?: number[][][], slabs?: number[][][], spaces?: number[][][], stairs?: number[][][], tags?: string[], openings?: Array<{at: number[]}>}}} options
      */
     function recognise(drawing, options) {
       const o = Object.assign({}, DEFAULTS, options.tolerances || {});
@@ -627,7 +630,7 @@
       const layers = options.layers || {}; const blocks = options.blocks || {};
       const picked = options.picked ? new Set(options.picked.ids) : null;
       const found = options.existing || {};
-      const left = { curved: 0, single: 0, nowall: 0, small: 0, big: 0, crossed: 0, direction: 0, nolabel: 0, alone: 0, crowded: 0 };
+      const left = { curved: 0, single: 0, nowall: 0, small: 0, big: 0, crossed: 0, direction: 0, nolabel: 0, alone: 0, crowded: 0, treads: 0 };
       looks = 0;
 
       /** What an item is part of: the outermost block with a role of its own, else its layer's role (or the lines chosen). */
@@ -834,7 +837,7 @@
       if (below.length && below.length <= 20000) walls.push(...low.complete(walls, straight(below), by.space.filter((it) => it.kind === 'path' && it.closed).map((it) => tidyRing(it.pts, 0.002)), o));
       const arcs = shapes.arcsFrom(bows.hosts, o);
       shapes.meet(walls, arcs);
-      const out = { walls: [], openings: [], slabs: [], holes: [], spaces: [], columns: [], grid: null, left };
+      const out = { walls: [], openings: [], slabs: [], holes: [], spaces: [], columns: [], stairs: [], grid: null, left };
       const modelIndex = grid(cellFor(model.length ? model.flatMap((w) => [w.a, w.b]) : [[0, 0]]));
       model.forEach((w, i) => modelIndex.add(i, w.a, w.b));
       const here = (list, p, reach) => (list || []).some((x) => dist(x, p) <= reach);
@@ -932,6 +935,12 @@
         const why = reasons(r).filter((x) => x !== 'curved'); const shape = columnShape(r);
         if (shape.profile === 'polygon') why.push('shape');
         out.columns.push(Object.assign({ id: 'c' + (out.columns.length + 1), kind: 'column', ring: r.ring.map(pt), gap: r.gap, why, sure: !why.length, exists: (found.columns || []).some((x) => inside(x, r.centre) || dist(centreOf(x), r.centre) < 0.1) }, shape));
+      }
+
+      // ---- stairs
+      if (by.stair.length) {
+        const got = stairs.find(straight(by.stair).filter((s) => dist(s[0], s[1]) > 1e-3), by.stair.filter((x) => x.kind !== 'text'), labels, { grain: o.grain, rise: options.rise, existing: found.stairs });
+        out.stairs = got.stairs; left.treads = got.left;
       }
 
       // ---- rooms: named by the texts in them, and made where walls enclose them
@@ -1087,8 +1096,8 @@
     return { ROLES, BLOCK_ROLES, DEFAULTS, guess, summarise, recognise, rooms, axisOf, along: shapes.along, areas, pick, inside, areaOf: (r) => Math.abs(areaOf(r)) };
   }
 
-  D.define('data/drawing-parts', ['data/dxf', 'ai/many-steps', 'data/drawing-shapes', 'data/drawings-apart', 'data/drawing-low-walls'], (dxf, many, shapes, apart, low) => {
-    const kernel = dataspatiumDrawingParts(shapes.make, low.make);
+  D.define('data/drawing-parts', ['data/dxf', 'ai/many-steps', 'data/drawing-shapes', 'data/drawings-apart', 'data/drawing-low-walls', 'data/drawing-stairs'], (dxf, many, shapes, apart, low, stairs) => {
+    const kernel = dataspatiumDrawingParts(shapes.make, low.make, stairs.make);
     const mm = (v) => Math.round(v * 1000) / 1000;
     /** A door's or a window's width to 5 mm: finer than that is how the lines were drawn, and coarser loses a door of 885. */
     const to5 = (v) => Math.round(v * 200) / 200;
@@ -1108,7 +1117,7 @@
      * @param {string|any} source the DXF file, or a drawing already read (data/pdf-lines, data/scan-lines) @param {number} [factor] metres per drawing unit
      */
     async function open(source, factor = 1) {
-      const worker = dxf.createWorker(shapes.source + '\n' + apart.source + '\n' + low.source + '\n' + dataspatiumDrawingParts.toString());
+      const worker = dxf.createWorker(shapes.source + '\n' + apart.source + '\n' + low.source + '\n' + stairs.source + '\n' + dataspatiumDrawingParts.toString());
       try {
         // A page can have a million lines: handed over in lots, so that the page is never held up.
         const items = typeof source === 'string' ? [] : source.items;
@@ -1150,7 +1159,7 @@
      * open or shared with another has its own outline, and another that no kept wall encloses is left out. At most `room` steps, one for up to 500 walls, openings, columns, slabs or holes (create_elements): the rest
      * are counted in `rest`, whole finds always.
      * @param {any} finds kernel `recognise` @param {{keep: (find: any) => boolean, storey: string, map?: (p: number[]) => number[], turn?: number, room: number, types?: Record<string, string>, newTypes?: any[], existingWalls?: number[][][],
-     *   gridName: string, spaceName: string, typeName: (x: any) => string, wallHeight: number, doorHeight: number, windowHeight: number, sill: number, slabThickness: number, spaceHeight: number|null, mark?: {name: string, status: string, description: string, date: string}|null}} o
+     *   gridName: string, spaceName: string, typeName: (x: any) => string, wallHeight: number, doorHeight: number, windowHeight: number, sill: number, slabThickness: number, spaceHeight: number|null, stairRise?: number, mark?: {name: string, status: string, description: string, date: string}|null}} o
      *   map and turn: the storey's plane the steps go to, when it is not the one shown; mark: the approval ({name, status, description,
      *   date}) every part made is related to, IFC's own way to say that nobody has verified it yet (IfcApproval, P-429)
      */
@@ -1243,6 +1252,15 @@
         for (const h of holes) holed.push([h, ref]);
       }
       for (const [h, ref] of holed) { step('create_slab_opening', { slab_id: ref, outline: h.ring.map(at), at: null, width: null, length: null, depth: null, side: null, name: null }); part(); taken.add(h.id); }
+      /** Where the stairs' steps lie: each one by itself, since its parts name the stair made in the step before. */
+      const alone = new Set();
+      for (const x of finds.stairs || []) {
+        if (!kept(x)) continue;
+        const list = stairs.steps(x, { storey: o.storey, rise: o.stairRise, at: (p) => at([mm(p[0]), mm(p[1])]), turn }); if (!list.length) continue;
+        if (!fits({ stair: list.length })) { rest++; continue; }
+        let whole = ''; for (const s of list) { alone.add(out.length); step(s.tool, s.args(whole)); const ref = part(); whole = whole || ref; }
+        taken.add(x.id);
+      }
       const rooms = finds.spaces.filter(kept);
       if (rooms.length) {
         const face = kernel.rooms(axes); const used = new Set();
@@ -1256,8 +1274,9 @@
         }
       }
       if (o.mark) for (let i = 0; i < parts.length; i += MARKED) step('set_approval', Object.assign({ identifier: null, level: null }, o.mark, { ids: parts.slice(i, i + MARKED) }));
-      return { steps: many.gather(out), taken, rest, leftOut };
+      const lots = [[]]; out.forEach((x, i) => { if (alone.has(i)) lots.push([x], []); else lots[lots.length - 1].push(x); });
+      return { steps: lots.flatMap((x) => (x.length ? many.gather(x) : [])), taken, rest, leftOut };
     }
-    return Object.assign({ open, sizesOf, wallKey, fillKey, typeFor, steps }, kernel);
+    return Object.assign({ open, sizesOf, wallKey, fillKey, typeFor, steps, stairAs: stairs.chosen }, kernel);
   });
 })();

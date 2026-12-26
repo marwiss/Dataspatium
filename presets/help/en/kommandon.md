@@ -1741,7 +1741,7 @@ dm_run("delete_underlay", dataset = "Huset", underlay = 1)
 
 ### read_drawing_parts
 
-Reads building parts out of an underlay: walls, doors, windows, columns, spaces and the grid.
+Reads building parts out of an underlay: walls, doors, windows, columns, stairs, spaces and the grid.
 
 Reads; from the tier BIM and GIS.
 
@@ -1749,13 +1749,15 @@ Arguments:
 
 - `dataset` (text): the model: dataset id or exact name.
 - `underlay` (whole number, may be left out): the underlay's number, from list_underlays; null when the model has one.
-- `roles` (text, may be left out): what layers and blocks are, as a JSON object {name: role} over what their names propose: wall, slab, space, column, grid, door, window, label, or null for nothing; a block is door, window or column.
+- `roles` (text, may be left out): what layers and blocks are, as a JSON object {name: role} over what their names propose: wall, slab, space, column, grid, door, window, stair, label, or null for nothing; a block is door, window, column or stair.
+- `stairs` (text, may be left out): what a person says of stairs found, as a JSON object {find id: {"risers": from floor to floor, "reverse": true to swap foot and top, false when the direction is right}}.
 - `part` (whole number, may be left out): which of several drawings in the file, null for the storey's.
 - `wall_height` (number, may be left out): metres, null for the height to the storey above, else 3.
 - `door_height` (number, may be left out): metres, null for 2.1.
 - `window_height` (number, may be left out): metres, null for 1.2.
 - `sill` (number, may be left out): the height under a window in metres, null for 0.9.
 - `slab_thickness` (number, may be left out): metres, null for 0.25.
+- `stair_rise` (number, may be left out): what a stair rises in metres, null for the height to the storey above, else 3.
 - `leave_out` (list, may be left out): finds, by their id, to leave out of the steps.
 - `uncertain` (yes or no, may be left out): whether the steps have the uncertain finds too, null for yes.
 

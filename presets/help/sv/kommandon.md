@@ -1741,7 +1741,7 @@ dm_run("delete_underlay", dataset = "Huset", underlay = 1)
 
 ### read_drawing_parts
 
-Läser byggdelar ur ett underlag: väggar, dörrar, fönster, pelare, rum och nät.
+Läser byggdelar ur ett underlag: väggar, dörrar, fönster, pelare, trappor, rum och nät.
 
 Läser; från nivån BIM och GIS.
 
@@ -1749,13 +1749,15 @@ Argument:
 
 - `dataset` (text): modellen: datamängdens id eller exakta namn.
 - `underlay` (heltal, får utelämnas): underlagets nummer, ur list_underlays; null när modellen har ett enda.
-- `roles` (text, får utelämnas): vad lager och block är, som ett JSON-objekt {namn: roll} i stället för det namnen föreslår: wall, slab, space, column, grid, door, window, label eller null för inget; ett block är door, window eller column.
+- `roles` (text, får utelämnas): vad lager och block är, som ett JSON-objekt {namn: roll} i stället för det namnen föreslår: wall, slab, space, column, grid, door, window, stair, label eller null för inget; ett block är door, window, column eller stair.
+- `stairs` (text, får utelämnas): vad en person säger om funna trappor, som ett JSON-objekt {fyndets id: {"risers": antal steg från golv till golv, "reverse": true för att byta fot och topp, false när riktningen är rätt}}.
 - `part` (heltal, får utelämnas): vilken av flera ritningar i filen; null för våningens.
 - `wall_height` (tal, får utelämnas): meter; null för höjden till våningen ovanför, annars 3.
 - `door_height` (tal, får utelämnas): meter; null för 2,1.
 - `window_height` (tal, får utelämnas): meter; null för 1,2.
 - `sill` (tal, får utelämnas): höjden under ett fönster i meter; null för 0,9.
 - `slab_thickness` (tal, får utelämnas): meter; null för 0,25.
+- `stair_rise` (tal, får utelämnas): trappans höjd i meter; null för höjden till våningen ovanför, annars 3.
 - `leave_out` (lista, får utelämnas): fynd, med sina id, som inte ska vara med i stegen.
 - `uncertain` (ja eller nej, får utelämnas): om också de osäkra fynden är med i stegen; null för ja.
 

@@ -620,7 +620,7 @@
     function answer(msg) {
       if (!msg.type) return convert(msg.text, !!msg.lines);
       // @ts-ignore the recognition stands beside this function in the worker
-      var kernel = dataspatiumDrawingParts(dataspatiumDrawingShapes, dataspatiumLowWalls);
+      var kernel = dataspatiumDrawingParts(dataspatiumDrawingShapes, dataspatiumLowWalls, dataspatiumStairs);
       // A drawing read elsewhere (a PDF page, a scan; data/drawing-parts open) comes in lots.
       if (msg.type === 'hold') { if (msg.first) HELD = msg.drawing; for (var i = 0; i < msg.items.length; i++) HELD.items.push(msg.items[i]); return HELD.items.length; }
       if (msg.type === 'parts') { if (msg.text !== undefined) HELD = partsOf(msg.text); 
