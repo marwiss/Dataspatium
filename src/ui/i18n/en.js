@@ -19161,6 +19161,8 @@
     'mergerooms.nameless': '{n} rooms without a name have changes from both sides. Name them in Process, and their boundary surfaces are worked out anew.',
     'mergerooms.nameless.one': 'A room without a name has changes from both sides. Name it in Process, and its boundary surfaces are worked out anew.',
     'mergerooms.through': 'The wall {wall} from one side goes through the room {room} from the other. Divide the room in Draw.',
+    'mergerooms.where': 'The button Work out the boundaries anew is in Share, which also asks before the model is sent.',
+    'mergerooms.unread': 'The boundary surfaces of the rooms could not be tried after the merge: {detail}',
     'mergerooms.button': 'Work out the boundaries anew',
     'mergerooms.button.hint': 'Works out the rooms\' boundary surfaces against walls, slabs, doors and windows anew; starts Python and can be undone',
     'mergerooms.step': 'Boundary surfaces worked out anew for {n} rooms after the merge',

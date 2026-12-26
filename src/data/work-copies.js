@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/work-copies', ['data/datasets', 'platform/storage/idb', 'platform/consent', 'api/connectors', 'api/families/opencde', 'data/ifc-merge', 'data/ifc-ops', 'data/model', 'engines/sqlite'], (datasets, idb, consent, connectors, opencde, ifcMerge, ifcOps, model, sqlite) => {
+  D.define('data/work-copies', ['data/datasets', 'platform/storage/idb', 'platform/consent', 'api/connectors', 'api/families/opencde', 'data/ifc-merge', 'data/merge-rooms', 'data/ifc-ops', 'data/model', 'engines/sqlite'], (datasets, idb, consent, connectors, opencde, ifcMerge, mergeRooms, ifcOps, model, sqlite) => {
     const t = (k, p) => D.t(k, p);
     const PREFIX = 'work:';
     /** The conflicts kept with a copy at most; the count is kept whole. */
@@ -175,10 +175,11 @@
     const joining = new Set();
     /**
      * Join a copy with the server's latest version. @param {string} id
-     * @param {{choices?: Record<string, string>, key?: string, onProgress?: (share: number) => void, document?: string}} [options] document: the shared document of a
+     * @param {{choices?: Record<string, string>, key?: string, onProgress?: (share: number) => void, document?: string, python?: () => Promise<boolean>}} [options] python: asks whether Python may start, when rooms wait for it (without it they wait); document: the shared document of a
      *   model with two homes, joined without changing home (P-2302); choices: the side kept per
      *   conflict, as chosen among the conflicts kept with the copy; key: the column that tells a table's rows, remembered in the dataset
-     * @returns {Promise<{state: 'same'|'joined'|'conflicts'|'lost'|'key', from: number, to: number, conflicts: any[], drafts: number, picks?: Record<string, string>, moved?: boolean, saved?: string, keys?: string[], table?: boolean, note?: string}>}
+     * @returns {Promise<{state: 'same'|'joined'|'conflicts'|'lost'|'key', from: number, to: number, conflicts: any[], drafts: number, picks?: Record<string, string>, moved?: boolean, saved?: string, keys?: string[], table?: boolean, note?: string, rooms?: any}>}
+     *   rooms: how it stands with the rooms both sides changed around (data/merge-rooms), null when there are none
      *   key: the column that tells a table's rows is to be chosen among `keys` (none: no column can); note: what came into a table
      *   picks: the choices that still hold for the conflicts; moved: the server had a later version than the one chosen for, so the
      *   conflicts are shown again; saved: the name of the version the model was saved as before a change of one's own was given up
@@ -196,7 +197,9 @@
         const got = await opencde.newerVersion(connector, { source: { cde } });
         const to = got.newer ? Number(got.version.version_index) : from;
         const drafts = (await idb.getDrafts(id).catch(() => [])).length;
-        if (!(to > from)) { await keep(d, { latest: from, checkedAt: new Date().toISOString(), error: '', conflict: null, earlier: null }, home); return { state: 'same', from, to: from, conflicts: [], drafts }; }
+        // The rooms an earlier merge left, read before the copy moves to another version; also worked out when there is nothing new to take in.
+        const held = isTable(d) ? [] : await mergeRooms.due(id);
+        if (!(to > from)) { await keep(d, { latest: from, checkedAt: new Date().toISOString(), error: '', conflict: null, earlier: null }, home); return { state: 'same', from, to: from, conflicts: [], drafts, rooms: held.length ? await settleRooms(id, null, held, null, options) : null }; }
         const table = isTable(d) ? await D.ensure(['recipes'], () => D.require('data/table-merge')) : null;
         if (table && options.key) await table.remember(id, options.key);
         const base = table ? await opencde.baseFile(connector, cde) : (await opencde.baseBytesOf(connector, String(cde.documentId), from)).bytes;
@@ -222,7 +225,7 @@
         if (!table && ifcMerge.reading(result.stats).lost > 0) return { state: 'lost', from, to, conflicts: [], drafts };
         const { saved, text } = await ifcMerge.saveFirst(id, result, { version: to, mark });
         await (table || ifcMerge).adopt(id, result, { version: to, description: t('cde.merge.log', { latest: String(to), base: String(from) }) + text });
-        const meta = await datasets.get(id);
+        const merged = D.require('data/recipes').undoMark(id); const meta = await datasets.get(id);
         // The fetch time stays: the steps since then are still the person's own, now on top of the latest version.
         const side = String(meta.source.cde.documentId) === home ? 'cde' : 'other';
         await datasets.updateMeta(id, { source: Object.assign({}, meta.source, { [side]: Object.assign({}, meta.source[side], { versionIndex: to, reference: opencde.versionReference(connector, got.version) }, table ? { fileName: theirName } : {}) }) });
@@ -231,14 +234,30 @@
           await opencde.keepBase(connector, String(cde.documentId), to, theirs);
         }
         await keep(await datasets.get(id), { latest: to, number, commit: '', checkedAt: new Date().toISOString(), error: '', conflict: null, earlier: null }, home);
-        return { state: 'joined', from, to, conflicts: [], drafts, picks: {}, saved, table: !!table, note: table ? table.note(result) : '' };
+        const rooms = table ? null : await settleRooms(id, result, held, merged, options);
+        return { state: 'joined', from, to, conflicts: [], drafts, picks: {}, saved, table: !!table, note: table ? table.note(result) : '', rooms };
       } finally { joining.delete(id); }
+    }
+
+    /**
+     * The rooms both sides changed around, after the join (P-259, P-3061): kept with the copy until their boundary surfaces are worked
+     * out anew, at once when Python runs or may start. A fault never takes the join back; it is told.
+     * @param {string} id @param {any} result the merge's, or null when only what an earlier one left is worked out @param {any[]} held @param {any} mark the merge's undo mark @param {any} options join's
+     */
+    async function settleRooms(id, result, held, mark, options) {
+      let left = /** @type {any} */ (null);
+      try {
+        left = await mergeRooms.gather(id, result, held); if (!left || !left.rooms.length) return left;
+        const cde = documentOf(await datasets.get(id)); await mergeRooms.keepDue(id, left, cde ? Number(cde.versionIndex) : null);
+        if (mergeRooms.ready() || (options.python && (await options.python()))) await mergeRooms.recompute(id, left, mark);
+        return left;
+      } catch (err) { D.log('work-copies', 'the rooms after the join', err); return Object.assign(left || { rooms: held, nameless: 0, through: [] }, { state: 'failed', detail: String((err && err.message) || err) }); }
     }
 
     /** What a join gave, in words, for the button and for the command. @param {string} name @param {any} r `join`'s answer @returns {string} */
     function words(name, r) {
       const key = r.state === 'key' ? (r.keys.length ? 'tablejoin.stopped' : 'tablejoin.nokey') : r.table && r.state === 'conflicts' ? 'tablejoin.conflicts' : 'work.join.' + r.state;
-      return t(key, { name, n: r.conflicts.length, from: String(r.from), to: String(r.to) }) + (r.state === 'joined' && r.drafts ? ' ' + t('work.join.drafts') : '') + (r.note ? ' ' + r.note : '') + (r.saved ? ' ' + t('work.join.saved', { name: r.saved }) : '');
+      return t(key, { name, n: r.conflicts.length, from: String(r.from), to: String(r.to) }) + (r.state === 'joined' && r.drafts ? ' ' + t('work.join.drafts') : '') + (r.rooms ? ' ' + mergeRooms.words(r.rooms) : '') + (r.note ? ' ' + r.note : '') + (r.saved ? ' ' + t('work.join.saved', { name: r.saved }) : '');
     }
 
     /** What a model has that was never sent: its steps and drafts. @param {any} d */

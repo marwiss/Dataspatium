@@ -39,9 +39,9 @@
      * What a join gave, said to the person; conflicts open Jämför versioner. @param {any} ctx @param {string} name @param {any} r of data/work-copies join @param {string} id @param {string} [document]
      */
     function tell(ctx, name, r, id, document) {
-      const words = work.words(name, r);
-      ctx.ui.toast.show(words, { kind: r.state === 'joined' || r.state === 'same' ? 'ok' : 'warn', timeout: 10000 });
-      ctx.shell.log(`${name}: ${words}`, r.state === 'joined' || r.state === 'same' ? 'ok' : 'warn');
+      const words = work.words(name, r); const kind = (r.state === 'joined' || r.state === 'same') && (!r.rooms || r.rooms.state === 'done') ? 'ok' : 'warn';
+      ctx.ui.toast.show(words, { kind, timeout: 10000 });
+      ctx.shell.log(`${name}: ${words}`, kind);
       if (r.state === 'conflicts' && !r.table) openConflicts(ctx, id, { to: r.to, details: r.conflicts, picks: r.picks }, document);
     }
     /** Jämför versioner on the conflicts of a copy; a table's in a dialog of their own. @param {any} ctx @param {string} id @param {{to: number, details: any[], picks?: Record<string, string>}} conflict @param {string} [document] */
