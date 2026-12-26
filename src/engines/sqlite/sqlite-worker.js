@@ -596,9 +596,11 @@
       if (state === '24' || state === '22') return eleven([0, 0, 4, 3, 0, 2, 7, 6, 5, 4, 3, 2]);
       return eleven([0, 5, 4, 3, 0, 2, 7, 6, 5, 4, 3, 2]);
     }
-    /** The 13 digits a Steuernummer may stand for as an assessment prints it: each form belongs to some of the states. */
+    /** The 13 digits a Steuernummer may stand for as an assessment prints it, with or without its slashes: each form belongs to some of the states. */
     function taxForms(s) {
       if (/^\d{13}$/.test(s)) return [s];
+      if (/^\d{10}$/.test(s)) return taxForms(s.replace(/^(..)(...)/, '$1/$2/')).concat(taxForms(s.replace(/^(.{5})/, '$1/')));
+      if (/^\d{11}$/.test(s)) return taxForms(s.replace(/^(...)(...)/, '$1/$2/')).concat(taxForms(s.replace(/^(...)(....)/, '$1/$2/')));
       var g = s.split(/ ?\/ ?| /); var form = g.map(function (x) { return x.length; }).join('/');
       var put = function (lands) { return lands.map(function (l) { return l + '0' + g.slice(1).join(''); }); };
       if (!g.every(function (x) { return /^\d+$/.test(x); })) return [];
@@ -704,8 +706,14 @@
      * Personal data inside running text: e-mail addresses, Nordic and German identity numbers that pass their own checks, and phone
      * numbers in the international form or a mobile's, Swedish or German. A Steuernummer after its own word counts as it is written;
      * without the word only as an assessment prints it with slashes, or in 13 digits that are no article's number, and with a check digit
-     * that fits: a case's number with a year in the middle (123/2024/0045) and a telephone's (07121/12345) are none. Names and addresses cannot be recognised this way.
+     * that fits: a case's number with a year in the middle (123/2024/0045) and a telephone's (07121/12345) are none, nor what follows the
+     * word of a case, a plot, an article or a drawing. Without slashes and its own word it needs a word of taxes near it. The check digit
+     * of some state fits up to four in ten numbers taken at random, so what is found without its own word is a `guess`
+     * (dm_personal_guess), and the review before sharing says so. Names and addresses cannot be recognised this way.
      */
+    var TAXES = '(?:finanz(?:amt|ämter|behörde)|(?:einkommen|umsatz|mehrwert|lohn|gewerbe|körperschaft|grund|erbschaft)steuer|steuer(?:bescheid|erklärung|pflicht|zahler|berat|konto|akte|schuld|lich)|\\bust\\b|\\belster\\b)';
+    var NO_TAX = '(?<!(?:\\baz|aktenzeichen|geschäftszeichen|\\bgesch\\.?-?z|\\bgz|\\bdnr|diarienr|flurstück|\\bflst|artikel|\\bart\\.?-?nr|(?:best|bestell|artikel|rechnungs|auftrags|plan|zeichnungs)\\.?-?(?:nr|nummer)|blatt)\\.?:?\\s{0,3})';
+    var BARE = '(?:\\d{10,11}|\\d{2,3} \\d{3} \\d{5})(?![\\w/-]|[.,]\\d)';
     var PERSONAL = [
       { re: /[^\s@<>"',;:()\[\]{}]+@[^\s@<>"',;:()\[\]{}]+\.[A-Za-z]{2,}/g },
       { re: /\b\d{6}[-+ABCDEFUVWXY]\d{3}[0-9A-Y]\b/g, kinds: ['fi_hetu'] },
@@ -717,10 +725,11 @@
       { re: /\+\d{1,3} ?\(0\) ?\d(?:[ /-]{0,3}\d){6,11}\b/g },
       { re: /\b01[5-7]\d(?: ?[/-] ?| )?\d(?:[ -]?\d){6,7}\b/g },
       { re: /(?<=(?:steuer-?\s?(?:nummer|nr)|\bst\.?-?\s?nr)\.?\s{0,3}[:=]?\s{0,3})(?:\d{2,3} ?[ /] ?\d{3} ?[ /] ?\d{5}|\d{5} ?[ /] ?\d{5}|\d{3} ?[ /] ?\d{4} ?[ /] ?\d{4}|\d{13}|\d{10,11})(?!\d)/gi },
-      { re: /(?<![\w.,/-])(?:\d{2,3}\/\d{3}\/\d{5}|[1-9]\d{4}\/\d{5}|\d{3}\/(?!(?:19|20)\d{2}\/)\d{4}\/\d{4})(?![\w/-]|[.,]\d)/g, kinds: ['de_stnr'] },
-      { re: /(?<![\w.,/-])\d{13}(?![\w/-]|[.,]\d)/g, kinds: ['de_stnr'], not: isGtin },
+      { re: new RegExp('(?<![\\w.,/-])(?=\\d)' + NO_TAX + '(?:\\d{2,3}\\/\\d{3}\\/\\d{5}|[1-9]\\d{4}\\/\\d{5}|\\d{3}\\/(?!(?:19|20)\\d{2}\\/)\\d{4}\\/\\d{4})(?![\\w/-]|[.,]\\d)', 'gi'), kinds: ['de_stnr'], guess: true },
+      { re: /(?<![\w.,/-])\d{13}(?![\w/-]|[.,]\d)/g, kinds: ['de_stnr'], not: isGtin, guess: true },
       { re: /(?<![\w.,/-])[1-9]\d(?:\d{9}|(?: \d{3}){3})(?![\w/-]|[.,]\d)/g, kinds: ['de_idnr'] },
       { re: /\b\d{2} ?\d{6} ?[A-Z] ?\d{2} ?\d\b/g, kinds: ['de_svnr'] },
+      { re: new RegExp('(?<![\\w.,/-])(?=\\d)' + NO_TAX + '(?:(?<=' + TAXES + '[^\\n]{0,60})' + BARE + '|' + BARE + '(?=[^\\n]{0,40}' + TAXES + '))', 'gi'), kinds: ['de_stnr'], guess: true },
     ];
     var MASK = '[***]';
     function isPersonal(pattern, match) {
@@ -741,6 +750,13 @@
         out = out.replace(pattern.re, function (m) { return isPersonal(pattern, m) ? MASK : m; });
       });
       return out;
+    }
+    /** Whether a text holds a number that is only guessed to be personal data (a `guess` of PERSONAL), beside what is recognised for sure. */
+    function guessedPersonal(x) {
+      if (hasPersonal(x) !== 1) return 0;
+      var rest = x;
+      PERSONAL.forEach(function (pattern) { if (!pattern.guess) rest = rest.replace(pattern.re, function (m) { return isPersonal(pattern, m) ? MASK : m; }); });
+      return PERSONAL.some(function (pattern) { return pattern.guess && (rest.match(pattern.re) || []).some(function (m) { return isPersonal(pattern, m); }); }) ? 1 : 0;
     }
     /**
      * The pieces of a text that hasPersonal recognises, as a JSON list (null when there are none): the review before sharing
@@ -766,6 +782,7 @@
       database.create_function('dm_date_diff', function (a, b, unit) { return dateDiff(a, b, unit); });
       database.create_function('dm_valid_id', function (x, kind) { return validId(x, kind); });
       database.create_function('dm_has_personal', function (x) { return hasPersonal(x); });
+      database.create_function('dm_personal_guess', function (x) { return guessedPersonal(x); });
       database.create_function('dm_mask_personal', function (x) { return maskPersonal(x); });
       database.create_function('dm_personal_matches', function (x) { return personalMatches(x); });
       database.create_function('dm_hash', function (text, salt, length) {
