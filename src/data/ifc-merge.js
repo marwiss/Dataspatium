@@ -330,8 +330,13 @@
       var whole = function (c) { return Array.isArray(c.elements) && c.elements.length > 0 && c.elements.length === Number(c.elementsTotal); };
       var deletes = function (c) { return c.kind === 'delete-modify' || c.kind === 'reference-to-deleted'; };
       var missing = function (e, side) { return side === 'ours' || side === 'theirs' ? models[0].entities.has(e.id) && !models[SIDES.indexOf(side)].entities.has(e.id) : false; };
+      // What a person writes of a thing (its name, its properties) comes from no move: a question of its own.
+      var written = function (c) {
+        if (deletes(c)) return false;
+        return /^IFC(COMPLEX)?PROPERTY/i.test(String(c.entity || '')) || (!!c.attributeName && c.elements.some(function (e) { return e.id === c.id; }) && !/^(ObjectPlacement|Representation|Overall(Width|Height))$/.test(c.attributeName));
+      };
       conflicts.forEach(function (c) {
-        if (!whole(c)) return;
+        if (!whole(c) || written(c)) return;
         c.elements.forEach(function (e) {
           if (!things.has(e.guid) || e.at) things.set(e.guid, e);
           if (deletes(c)) { if (missing(e, c.deletedBy)) gone.set(e.guid, c.deletedBy); return; }
@@ -385,7 +390,7 @@
         causes.set(k, { kind: del ? 'deleted' : heads.some(function (g) { return both(things.get(g)); }) ? 'moved' : 'changed', by: del ? gone.get(guids[0]) : null, roots: heads.map(thing), follows: rest.map(thing), rooms: rest.filter(function (g) { return order(g) === 1; }).length });
       });
       conflicts.forEach(function (c) {
-        if (!whole(c)) return;
+        if (!whole(c) || written(c)) return;
         var del = deletes(c); var tie = /^IFCREL/i.test(String(c.entity || '')) || c.elements.length > 1;
         var of = c.elements.map(function (e) { var n = (del && gone.has(e.guid) ? '- ' : '') + e.guid; return parent.has(n) ? top(n) : null; });
         if (del) of = of.filter(function (k) { return k && k.slice(0, 2) === '- '; });
@@ -413,11 +418,12 @@
     /**
      * The rooms whose boundaries both sides wrote anew, with new GlobalIds (as the core does when a room's outline changes): merged,
      * each would stand twice (P-3061). The losing side's new boundaries of such a room go, with their surfaces: the side chosen for
-     * the room's cause wins, else the latest version. Returns edits as editsOf, and how many boundaries.
+     * the room's cause wins, else the latest version. Those of a thing that only the losing side has drawn stay: nothing else tells of it. Returns edits as editsOf, and how many boundaries.
      */
     function doubledRooms(models, decided) {
       var edits = { ours: [], theirs: [] }; var n = 0; var known = new Set();
       models[0].entities.forEach(function (rec) { if (BOUNDARY.test(typeOfRec(rec))) known.add(guidOf(rec)); });
+      var guids = models.map(function (m) { var all = null; return function (g) { if (!all) { all = new Set(); m.entities.forEach(function (rec) { var x = guidOf(rec); if (x) all.add(x); }); } return all.has(g); }; });
       var fresh = [1, 2].map(function (s) {
         var by = new Map();
         models[s].entities.forEach(function (rec, id) {
@@ -432,7 +438,9 @@
         if (!fresh[1].has(room)) return;
         var s = decided.get(room) === 'ours' ? 2 : 1; var side = SIDES[s];
         if (!bounds) bounds = boundsOf(models);
-        fresh[s - 1].get(room).forEach(function (id) { n++; edits[side].push({ id: id, drop: true }); bounds.left({ id: id }, side).forEach(function (e) { edits[side].push(e); }); });
+        fresh[s - 1].get(room).forEach(function (id) {
+          var by = guidOf(models[s].entities.get(refsOf(self.Ifc3Way.splitRecord(models[s].entities.get(id)).attrs[5])[0])); if (by && !guids[0](by) && !guids[3 - s](by)) return;
+          n++; edits[side].push({ id: id, drop: true }); bounds.left({ id: id }, side).forEach(function (e) { edits[side].push(e); }); });
       });
       return { edits: edits, n: n };
     }

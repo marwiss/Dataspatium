@@ -86,7 +86,7 @@
     await p.mode('dela'); await p.pick(who.id);
     await p.press(() => p.all('.dm-center [role="tab"]').find((b) => squash(b.textContent) === t('dela.tabs.cde')), t('dela.tabs.cde'));
   }
-  const outcome = (p) => p.see('.dm-center [data-cde-done]') || p.see('.dm-center [data-cde-conflicts]') || p.see('.dm-center .dm-error');
+  const outcome = (p) => p.see('.dm-center [data-cde-done]') || (p.see('.dm-center [data-cde-conflict-reading]') ? null : p.see('.dm-center [data-cde-conflicts]')) || p.see('.dm-center .dm-error');
   /** Where Dela stands, for a step that timed out: the server's last requests, what is asked and what the card shows. */
   const standing = (p) => `asked of the server: ${x.world.requests.slice(-6).map((r) => (r.method || 'GET') + ' ' + r.url.replace(/^.*versions-(.)/, '$1:')).join(', ')}; dialogs: ${Array.from(document.querySelectorAll('dialog[open]')).map((d) => squash(d.textContent).slice(0, 200)).join(' / ') || 'none'}; the card: ${squash((p.root.querySelector('.dm-center') || {}).textContent).slice(0, 1500)}`;
   /** The model sent as the next version, with a message. @returns {Promise<any>} what Dela says of it */

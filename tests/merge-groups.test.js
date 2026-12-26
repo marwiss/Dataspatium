@@ -54,7 +54,7 @@
     assert.equal(groups.length, 1, 'one wall');
     const side = t('cde.merge.side.theirs', { latest: '5' }); const head = headOf(groups[0], { theirs: side });
     assert.ok(head.startsWith('Ytterv\u00e4gg') && !head.includes('X2'), 'its name without the file\'s codes: ' + head);
-    assert.ok(/1[.,]4 m/.test(head) && /0[.,]4 m/.test(head) && head.includes(side) && head.includes(t('cde.merge.side.ours')), 'how far each moved it: ' + head);
+    assert.ok(/1[.,]4 m/.test(head) && /0[.,]4 m/.test(head) && head.includes(side) && head.includes(t('cde.merge.ask', { name: '\u0001', ours: '\u0001', theirs: '\u0001', side }).split('\u0001')[2]), 'how far each moved it: ' + head);
     assert.ok(!D.require('ui/thing-words').mergeName(list[0]).includes('X2'), 'nor in the row under it');
     /** @type {Record<string, string>} */ const picks = {}; let applied = 0;
     const out = choiceList(list, picks, (x) => String(x.key), (x) => ifcMerge.choosable(x), { row: 'data-cde-merge-conflict', theirs: side, apply: () => { applied++; } });
@@ -119,6 +119,9 @@
     const got = await houses({}); const list = ifcMerge.details(got.conflicts, { versionIndex: 2 }); const side = t('cde.merge.side.theirs', { latest: '2' });
     assert.ok(list.length > 3, 'conflicts in the file: ' + list.length); assert.equal(groupsOf(list).length, 1, 'one question: ' + JSON.stringify(groupsOf(list).map((x) => [x.key, x.list.map((y) => y.key)])));
     assert.deepEqual(got.resolved.filter((x) => x.untouched && /DOOR$/i.test(String(x.entity))).map((x) => x.chosen), ['theirs'], 'the door the other took away is no question: ' + JSON.stringify(got.resolved.map((x) => [x.entity, x.chosen, x.untouched])));
+    // A name both have written is asked about for itself, beside the move.
+    const both = await ifcMerge.merge(enc.encode(house()), enc.encode(house({ x: 5600, own: 'a' }).replace("'IV K'", "'IV K1'")), enc.encode(house({ x: 6400, own: 'b' }).replace("'IV K'", "'IV K2'")), {});
+    const two = groupsOf(ifcMerge.details(both.conflicts, { versionIndex: 2 })); assert.deepEqual([two.length, two.filter((x) => x.cause).length], [2, 1], 'the move and the name: ' + JSON.stringify(two.map((x) => [x.key, x.list.map((y) => y.key)])));
     /** @type {Record<string, string>} */ const picks = {}; const state = /** @type {any} */ ({});
     const out = choiceList(list, picks, (x) => String(x.key), (x) => ifcMerge.choosable(x), { row: 'data-cde-merge-conflict', theirs: side, note: { max: 2000, state, before: 'Väggen flyttad' } });
     assert.equal(out.asked, 1);
