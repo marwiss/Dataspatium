@@ -111,6 +111,15 @@
     } finally { i18n.setLanguage(before, { persist: false }); }
   });
 
+  test('i18n: the German texts write their numbers with a decimal comma, as the Swedish do', async (assert) => {
+    await i18n.loadLanguage('de'); const wrong = [];
+    for (const key of i18n.keys('de')) {
+      const de = i18n.tIn('de', key).replace(/Version \d+\.\d+/g, '');
+      for (const number of i18n.tIn('sv', key).match(/(?<![\d.,])\d+,\d+(?![\d,.]*\d)/g) || []) if (new RegExp('(?<![\\d.,])' + number.replace(',', '\\.') + '(?!\\d|\\.\\d)').test(de)) wrong.push(`${key}: ${number}`);
+    }
+    assert.deepEqual(wrong, []);
+  });
+
   test('i18n: the choice is remembered in localStorage and detected on the next start', (assert) => {
     const saved = localStorage.getItem(i18n.KEY);
     try {
