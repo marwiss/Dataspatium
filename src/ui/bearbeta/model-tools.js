@@ -1165,8 +1165,17 @@
         const main = s.made.slice(at).find((x) => /^(create_opening|copy_elements)$/.test(x.name)); lastRef = main ? main.ref : null; lastRefs = main ? main.refs : [];
         D.require('ui/overlays').toast.show(t('rebuild.said.' + got.say), { kind: got.say === 'moved.close' ? 'warn' : 'info', timeout: 20000 }); return true;
       }
+      /** What was done before the file had said what stands in its openings (P-2943), in turn; null when nothing waits. @type {Array<() => any>|null} */
+      let early = null;
+      /** Whether these steps wait for the openings to be read; `again` does them then. @param {Array<[string, any]>} steps @param {() => any} again */
+      function waits(steps, again) {
+        if (early) { early.push(again); return true; }
+        const wait = !rebuilding && !queued && options.openingsWait && steps.some(([name, args]) => rebuild.undecided(name, args)) ? options.openingsWait() : null; if (!wait) return false;
+        early = [again]; wait.then((same) => { const all = early || []; early = null; if (!same) return; for (const one of all) one(); drawSketch(); render(); }); return true;
+      }
       /** @param {string} name @param {any} given @param {any} [was] where an opening that is moved was @returns {boolean} */
       function add(name, given, was) {
+        if (waits([[name, given]], () => add(name, given, was))) return false;
         // In a curved wall a door or a window goes along the arc, as move_opening says how far, so that it is drawn there before the core has laid it (P-2562, data/arc-slide).
         const bent = queued || !/^(transform|copy|array)_elements$/.test(name) ? null : arcSlide.stepsFor(name, given, wallMover.reading);
         if (bent) { if ('error' in bent) { s.error = t('model.edit.arc.' + bent.error); render(); return false; } return addAll(bent.steps); }
@@ -1226,6 +1235,7 @@
        * @param {Array<{tool: string, args: any}>} list @returns {boolean}
        */
       function addAll(list) {
+        if (waits(list.map((/** @type {any} */ x) => [x.tool, typeof x.args === 'function' ? null : x.args]), () => addAll(list))) return false;
         const held = s.made.length; const refs = [];
         for (const [i, step] of list.entries()) {
           const at = s.made.length;
@@ -1339,6 +1349,7 @@
        * of it (ui/bearbeta/delete-contents; null: nothing to delete). @param {number|string} id @param {(ok: boolean) => void} [then] ok: whether it goes; one marked as demolished instead stays, and stays chosen
        */
       function remove(id, then) {
+        if (waits([['remove', { ids: [id] }]], () => remove(id, then))) return;
         if (rebuild.closed([id]).length) { rebuild.askDrop([id]).then((go) => { if (go) removeKnown(id, then); else if (then) then(false); }).catch((err) => { s.error = String((err && err.message) || err); render(); }); return; }
         if (!rebuild.mayDemolish([id])) { removeKnown(id, then); return; }
         rebuild.askDemolish([id]).then((how) => { if (how === 'delete') { removeKnown(id, then); return; } if (how) addAll(how.steps); if (then) then(false); render(); }).catch((err) => { s.error = String((err && err.message) || err); render(); });
@@ -2885,6 +2896,7 @@
       }
       /** Ta bort for several: one step for those that hold nothing, and one for each that asks what becomes of what it holds; cancelled, none goes. @param {any[]} ids */
       async function removeMany(ids) {
+        if (waits([['remove', { ids }]], () => removeMany(ids))) return;
         if (rebuild.closed(ids).length && !(await rebuild.askDrop(ids))) return;
         if (rebuild.mayDemolish(ids)) { const how = await rebuild.askDemolish(ids); if (how !== 'delete') { if (how) addAll(how.steps); render(); return; } }
         const known = options.history ? options.history(ids) : null; const how = known ? await known : 'delete'; if (!how) return;
@@ -4330,7 +4342,7 @@
         replace(promptEl, h('div', Object.assign({ class: 'dm-model-hint', 'data-model-tools-card': s.tool || 'none', role: 'status', 'aria-live': 'polite' }, picked.length ? { 'data-tip': picked.join(' · ') } : {}),
           s.tool ? h('span', { class: 'dm-model-hint-tool' }, icons.icon(ICONS[s.tool], 14), h('strong', { text: t('model.edit.tool.' + s.tool) })) : null,
           locking() ? h('span', { class: 'dm-model-hint-lock', 'data-model-tools-lock': s.lock.length !== null ? 'length' : 'angle' }, icons.icon('lock', 12), document.createTextNode(lockText())) : null,
-          h('span', { class: 'dm-model-hint-step', 'data-model-tools-hint': s.tool || 'none', 'data-model-tools-step': step, /* A refusal that says the same stands alone (G483). */ hidden: s.error && s.error === t(step) ? true : null, text: t(step) }),
+          h('span', { class: 'dm-model-hint-step', 'data-model-tools-hint': s.tool || 'none', 'data-model-tools-step': step, 'data-tip': [t(step), ...picked].filter(Boolean).join(' · ') || null, /* A refusal that says the same stands alone (G483). */ hidden: s.error && s.error === t(step) ? true : null, text: t(step) }),
           makesParts() && drawnAs().status && (!options.schema || drawStatus.offered(options.schema() || '')) ? h('span', { class: 'dm-model-hint-lock', 'data-model-tools-drawn-as': drawnAs().status, 'data-tip': t('model.edit.drawstatus.now.tip', { status: t('model.edit.props.status.' + drawnAs().status) }) }, icons.icon('draw-status', 12), document.createTextNode(t('model.edit.props.status.' + drawnAs().status))) : null,
           keys ? h('span', { class: 'dm-help', 'data-model-tools-keys': keys, 'data-tip': t(keys), text: t(keys) }) : null,
           takenText() ? h('span', { 'data-model-tools-taken': String(s.picked), text: takenText() }) : null,

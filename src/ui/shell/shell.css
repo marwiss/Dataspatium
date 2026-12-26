@@ -10,8 +10,8 @@
   height: 100vh;
   height: 100dvh; /* the height the browser's own bars leave free (tablets, phones); 100vh hid the top and the bottom */
   grid-template-columns: var(--dm-panel-w) minmax(0, 1fr) var(--dm-inspector-w);
-  grid-template-rows: var(--dm-topbar-h) minmax(0, 1fr) auto auto;
-  grid-template-areas: "top top top" "left center right" "drawer drawer drawer" "tools tools tools";
+  grid-template-rows: var(--dm-topbar-h) minmax(0, 1fr) auto auto auto;
+  grid-template-areas: "top top top" "left center right" "drawer drawer drawer" "ai ai ai" "tools tools tools";
   background: var(--dm-bg);
   position: relative; /* the sheets lie in its grid (below) */
 }
@@ -80,16 +80,15 @@
 [data-change="changed"] { --dm-change: var(--dm-change-changed); --dm-change-soft: var(--dm-change-changed-soft); }
 [data-change="removed"] { --dm-change: var(--dm-change-removed); --dm-change-soft: var(--dm-change-removed-soft); }
 .dm-tb-ai-counts [data-change] { background: var(--dm-change-soft); box-shadow: inset 0 -2px 0 var(--dm-change); }
-/* Where the row has no room for the words they stand under the symbol while something goes on. */
-.dm-topbar:is(.dm-fit-4, .dm-fit-5, .dm-fit-6, .dm-fit-7, .dm-fit-8, .dm-fit-9, .dm-fit-10) .dm-tb-ai-words { position: absolute; top: calc(100% + var(--dm-s-2)); right: 0; z-index: var(--dm-z-drawer); width: max-content; max-width: min(48ch, 80vw); padding: var(--dm-s-2) var(--dm-s-3); border: 1px solid var(--dm-accent); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); box-shadow: var(--dm-shadow-lg); pointer-events: none; }
+/* Where the row has no room for the words they have a line of their own over the tool row (ui/ai/ai-work): it takes its height from below, so nothing is covered and what stands above does not move. */
+.dm-ai-line { grid-area: ai; display: none; min-width: 0; padding: var(--dm-s-1) var(--dm-s-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--dm-accent-soft); border-top: 1px solid var(--dm-accent); color: var(--dm-text); font-size: var(--dm-text-sm); }
+.dm-topbar:is(.dm-fit-4, .dm-fit-5, .dm-fit-6, .dm-fit-7, .dm-fit-8, .dm-fit-9, .dm-fit-10) .dm-tb-ai-words { display: none; }
+.dm-topbar:is(.dm-fit-4, .dm-fit-5, .dm-fit-6, .dm-fit-7, .dm-fit-8, .dm-fit-9, .dm-fit-10) ~ .dm-ai-line:not([hidden]) { display: block; }
 .dm-mode-btn[data-ai-here] { box-shadow: inset 0 0 0 2px var(--dm-accent); }
-@media (max-width: 1099px) { .dm-tb-ai-words { position: absolute; top: calc(100% + var(--dm-s-2)); right: 0; z-index: var(--dm-z-drawer); width: max-content; max-width: min(48ch, 60vw); padding: var(--dm-s-2) var(--dm-s-3); border: 1px solid var(--dm-accent); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); box-shadow: var(--dm-shadow-lg); pointer-events: none; } .dm-tb-ai-main { min-width: 44px; } }
-/* On a phone the words lie across the window under the row, and what takes the changes back is in the log, so that Hjälp and Fler alternativ keep their places. */
+@media (max-width: 1099px) { .dm-tb-ai-words { display: none; } .dm-ai-line:not([hidden]) { display: block; } .dm-tb-ai-main { min-width: 44px; } }
+/* On a phone what takes the changes back is in the log, so that Hjälp and Fler alternativ keep their places. */
 @media (max-width: 599px) {
   .dm-tb-ai .dm-tb-ai-counts [data-change]:not(:first-child) { display: none; }
-  .dm-topbar { position: relative; }
-  .dm-tb-ai .dm-tb-ai-main { position: static; }
-  .dm-topbar .dm-tb-ai .dm-tb-ai-words { left: auto; right: var(--dm-s-2); max-width: calc(100% - 2 * var(--dm-s-2)); box-sizing: border-box; }
   .dm-tb-ai [data-ai-undo-last], .dm-tb-ai [data-ai-marks-clear] { display: none; }
   /* Stopp takes the place of the saved mark and the notices while something goes on. */
   .dm-tb-ai:is([data-ai-work="reading"], [data-ai-work="writing"], [data-ai-work="asking"], [data-ai-work="between"]) ~ :is(.dm-tb-save, .dm-tb-save + .dm-tb-pop + .dm-tb-pop) { display: none; }
@@ -318,7 +317,7 @@ dm-splitter:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-
 /* Beside the bar's buttons there is no room for ten names, so the modes have a row of their own under them (P-1647, P-2401), which is
    scrolled where it is too long. A phone on its side keeps one row: it has no height to spare. */
 @media (max-width: 599px), (max-width: 1099px) and (min-height: 481px) {
-  .dm-shell { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+  .dm-shell { grid-template-rows: auto minmax(0, 1fr) auto auto auto; }
   .dm-topbar { flex-wrap: wrap; row-gap: 0; }
   .dm-modes-frame { order: 1; flex: 1 1 100%; }
   .dm-modes { flex: 1 1 100%; }
@@ -1495,6 +1494,7 @@ button.dm-gantt-fold, .dm-gantt-label { cursor: pointer; }
 .dm-ol .ol-hidden { display: none; }
 .dm-ol-message { position: absolute; left: 50%; bottom: calc(var(--dm-s-8) + var(--dm-hint-over, 0px)); transform: translateX(-50%); padding: var(--dm-s-1) var(--dm-s-3); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); box-shadow: var(--dm-shadow); font-size: var(--dm-text-sm); pointer-events: none; z-index: 1; }
 .dm-ol-message[hidden] { display: none; }
+.dm-plan-place { padding: var(--dm-s-2) var(--dm-s-3); }
 .dm-map-start { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 1; }
 .dm-map-start > * { pointer-events: auto; }
 /* The maps of geodata in OpenLayers (viz/ol-map) lie on the surface, not on the plan's paper, and show a feature's label as a tip. */

@@ -76,7 +76,7 @@
             return Object.assign(out, { parts: (c.own || []).map((x) => ({ what: t(x.label), then: x.then, now: x.now, added: x.added, removed: x.removed, more_added: x.moreAdded, more_removed: x.moreRemoved })) });
           }
           const diff = await D.ensure(['bearbeta'], () => D.require('data/model-diff').diff(d.id, { datasetId: d.id, snapshot: v.n }, { signal: ctx.signal }));
-          Object.assign(out, { elements: told(diff, most), new_guids: some(diff.renewed || [], most).list.map((e) => Object.assign(element(e), { was: e.guidThere, sure: !!e.sure })) });
+          Object.assign(out, { elements: told(diff, most), new_guids: some(diff.renewed || [], most).list.map((e) => Object.assign(element(e), { was: e.guidThere, sure: !!e.sure, why: e.why })) });
           if (diff.groups) Object.assign(out, { groups: told(diff.groups, most) }, Object.fromEntries(Object.entries(diff.plans || {}).map(([k, x]) => [k, told(x, most)])));
           // What could not be compared is said, so that silence is not taken for sameness.
           const unread = (diff.shapes ? [] : ['shapes']).concat(diff.groups ? [] : ['groups', 'templates', 'schedules', 'costs']);
@@ -102,6 +102,11 @@
         if (groups.length > 2) throw new Error(t('commands.err.quantities.groups'));
         return { groups: groups.map((g) => GROUPS[g]), category: a.category || '', source: a.source || 'file' };
       }
+      /** Refuses a category that no element of the model has: an empty list would look like a model without them. @param {any} d @param {any} a */
+      async function categoryOf(d, a) {
+        if (!a.category) return; const has = (await model.rowsOf(d.id, 'select distinct kategori from data where kategori is not null order by kategori')).map((r) => String(r.kategori));
+        if (!has.includes(a.category)) throw new Error(t('commands.err.among', { what: a.category, name: d.name, list: has.join(', ') || '–' }));
+      }
       /** The model, refused when it is a drawing: its lengths and areas are of layers, not of elements. */
       async function building(ref) {
         const d = await modelDataset(ref);
@@ -111,7 +116,7 @@
       define({
         name: 'list_quantities',
         async run(a) {
-          const d = await building(a.dataset); const settings = settingsOf(a); const most = a.limit || MAX;
+          const d = await building(a.dataset); const settings = settingsOf(a); await categoryOf(d, a); const most = a.limit || MAX;
           const lists = await D.ensure(['draw'], () => D.require('analysis/quantity-list'));
           const table = (out) => { const rows = some(out.rows, most); return { columns: out.columns.map((c) => ({ name: c.name, type: c.type })), rows: rows.list, more: rows.more }; };
           if (a.against) {
@@ -129,35 +134,53 @@
       define({
         name: 'create_quantity_list',
         async run(a) {
-          const d = await building(a.dataset); const settings = settingsOf(a);
+          const d = await building(a.dataset); const settings = settingsOf(a); await categoryOf(d, a);
           const lists = await D.ensure(['draw'], () => D.require('analysis/quantity-list'));
           const made = await lists.create(d.id, settings, String(a.name || '').trim() || t('commands.quantities.name', { name: d.name }));
           return { id: made.id, name: made.name, rows: made.rowCount || 0, without: made.source.coverage.without, coverage: D.require('analysis/quantity-coverage').lines(made.source.coverage) };
         },
       });
 
+      // ---------------------------------------------------------------------------- the costs
+      define({
+        name: 'list_costs',
+        async run(a) {
+          const d = await building(a.dataset); const file = await model.original(d.id); if (!file || !file.bytes) throw new Error(t('model.err.nofile')); const most = a.limit || MAX;
+          const [costs, coverage, standing] = await D.ensure(['ai'], () => [D.require('data/model-costs'), D.require('data/cost-coverage'), D.require('data/element-standing')]);
+          const read = await coverage.load(file.bytes); const money = read.money; const named = (/** @type {any} */ s) => s.guid === a.schedule || s.name === a.schedule;
+          if (a.schedule && money.schedules.filter(named).length !== 1) throw new Error(t('commands.err.among', { what: a.schedule, name: d.name, list: money.schedules.map((s) => s.name || s.guid || '–').join(', ') || '–' }));
+          const shown = money.schedules.filter((s) => !a.schedule || named(s)); const guid = (id) => (money.items.get(id) ? money.items.get(id).guid : null);
+          const items = some(shown.flatMap((s) => costs.rowsOf(money, s.id).map((x) => ({ s, k: x.item }))), most);
+          const [rows, there] = await Promise.all([model.rowsOf(d.id, "select id, typ, typnamn, namn from data where kategori = 'byggdel'"), datasets.ensureOpen(d.id).then((o) => standing.among(standing.askOf(o.engine), ['EXISTING']))]);
+          const got = coverage.of(read, rows.map((r) => (there.has(Number(r.id)) ? Object.assign({ status: 'EXISTING' }, r) : r))); const groups = (list) => coverage.groups(list).slice(0, most).map((g) => ({ ifc_class: g.typ, type_name: g.typnamn || null, elements: g.ids.length }));
+          const said = (/** @type {any} */ s) => s.total !== 0 || s.roots.some((id) => (money.items.get(id) || {}).total !== null);
+          return { dataset: d.name, currency: money.currency || null,
+            schedules: shown.map((s) => ({ guid: s.guid || null, name: s.name || null, type: s.type || null, status: s.status || null, total: said(s) ? s.total : null, items: costs.rowsOf(money, s.id).length, items_without_cost: s.left })),
+            items: items.list.map(({ s, k }) => ({ guid: k.guid, schedule: s.guid || null, parent: k.parent === null ? null : guid(k.parent), identification: k.identification || null, name: k.name || null, price: k.rate, quantity: k.quantity, unit: k.unit || k.unmeasured || null, total: k.total, elements: k.elements.length })), more: items.more,
+            elements: { counted: got.count, without_item: groups(got.missing), without_price: groups(got.unpriced), existing: got.existing } };
+        },
+      });
+
       // ---------------------------------------------------------------------------- the climate
       /** Why a row has no figure, or '' when it has one. */
       const lacks = (r, choices) => (r.gwp && r.gwp.a1a3 !== null ? '' : choices[r.key] === '' ? 'none_chosen' : r.asks === 'grade' ? 'strength_class' : r.asks === 'lambda' ? 'thermal_conductivity' : r.asks ? 'count' : !r.resource ? 'no_resource' : !r.gwp ? 'no_quantity' : 'no_value');
-      const climateKit = () => D.ensure(['analysera'], () => ({ climate: D.require('analysis/climate'), source: D.require('analysis/climate-source'), declaration: D.require('analysis/climate-declaration'), choice: D.require('data/ruleset-choice'), standing: D.require('data/element-standing'), turns: D.require('platform/turns'), kept: D.require('analysis/climate-kept'), composite: D.require('analysis/climate-composite') }));
+      const climateKit = () => D.ensure(['analysera'], () => ({ climate: D.require('analysis/climate'), figures: D.require('analysis/climate-figures'), source: D.require('analysis/climate-source'), declaration: D.require('analysis/climate-declaration'), choice: D.require('data/ruleset-choice'), standing: D.require('data/element-standing'), turns: D.require('platform/turns'), kept: D.require('analysis/climate-kept'), composite: D.require('analysis/climate-composite') }));
       /** The database a model is counted with, the person's choices, and every row counted, as Klimatpåverkan does. @param {any} kit @param {string} id @param {string} asked conservative or typical */
-      async function figures({ climate, source, declaration, turns, kept }, id, asked) {
+      async function figuresOf({ figures, source, declaration }, id, asked) {
         // The values are fetched, or taken in from the authority's file, by the person: without them there is no figure to give.
-        const { basis, db } = await source.current(id); if (!db) throw new Error(t('commands.err.climate.source', { why: source.sourceText(null, basis) }));
-        const value = basis || db.margin ? 'conservative' : asked;
-        const [choices, settled, data, area, site] = await Promise.all([kept.choices(id, basis), kept.settled(id), climate.gather(id), declaration.modelArea(id), declaration.site(id, basis)]);
-        const [specific, transport] = await Promise.all([declaration.specificFor(id, data.posts, basis), declaration.transportFor(id, db)]);
-        const decided = await turns.through(climate.decideSteps(data, { settled }));
-        return { basis, db, value, choices: choices || {}, area, site, decided, rows: await turns.through(climate.computeSteps(decided.posts, { db, choices: choices || {}, value, specific, transport })) };
+        const now = await figures.of(id, { value: asked, read: true }); if (!now.db) throw new Error(t('commands.err.climate.source', { why: source.sourceText(null, now.basis) }));
+        const [area, site] = await Promise.all([declaration.modelArea(id), declaration.site(id, now.basis)]); return Object.assign(now, { area, site });
       }
+      /** The source of the values, as every climate command gives it. */
+      const sourceOf = ({ source }, { db, basis }) => ({ text: source.sourceText(db, basis), indicator: source.shortText(db), version: db.version === undefined ? null : String(db.version), year: db.year === undefined ? null : Number(db.year), fetched_at: db.fetchedAt || null });
       define({
         name: 'compute_climate',
         async run(a, ctx = {}) {
           const d = await building(a.dataset); const most = a.limit || MAX;
-          const kit = await climateKit(); const { climate, source, declaration, choice, standing } = kit;
+          const kit = await climateKit(); const { climate, declaration, choice, standing } = kit;
           const swedish = choice.ruledBy('climate', 'SE'); const by = a.by || (swedish ? CATEGORY : LAYER);
           if (by === CATEGORY && !swedish) throw new Error(t('commands.err.climate.category'));
-          const now = await figures(kit, d.id, a.value || 'conservative'); const { basis, db, choices, area, site, decided, rows, value } = now;
+          const now = await figuresOf(kit, d.id, a.value || 'conservative'); const { db, choices, area, site, decided, rows, value } = now;
           if (ctx.signal && ctx.signal.aborted) throw new Error(t('commands.err.cancelled'));
           const per = declaration.areaOf(site, area).value; const energy = declaration.energyOf(site, db); const inSum = (r) => by === LAYER || climate.DECLARED.includes(r.category);
           const round = (v) => climate.round(v, 1); const keyOf = (r) => (by === LAYER ? (r.layer ? String(r.layer) : '') : r.category);
@@ -175,19 +198,38 @@
           const lacking = some(Array.from(missing.values()).map((m) => ({ material: m.material, reason: m.reason, elements: m.ids.size })).sort((x, y) => y.elements - x.elements), most);
           const counted = declared.filter((r) => !lacks(r, choices || {}));
           return {
-            dataset: d.name, by, source: { text: source.sourceText(db, basis), indicator: source.shortText(db), version: db.version === undefined ? null : String(db.version), year: db.year === undefined ? null : Number(db.year), fetched_at: db.fetchedAt || null }, value,
+            dataset: d.name, by, source: sourceOf(kit, now), value,
             total_kg: all, complete: !missing.size && !!declared.length && decided.elements.every((e) => e.category !== 'oklar' || by === LAYER) && !(siteEnergy && siteEnergy.counted < siteEnergy.rows),
             area_m2: per === null ? null : round(per), per_m2_kg: all === null || !per ? null : climate.round(all / per, 2), groups, site_energy: siteEnergy,
             rows: total.rows, counted: total.counted, lacking: lacking.list, lacking_more: lacking.more,
             without_a4: counted.filter((r) => r.gwp.a4 === null).length, without_a5: counted.filter((r) => r.gwp.a5 === null).length, proposed: counted.filter((r) => !r.chosen && !r.specific).length,
-            undecided: decided.elements.filter((e) => e.category === 'oklar').length, uncertain: decided.elements.filter((e) => e.uncertain).length, left_out: standing.text(standing.summary(decided.left, decided.elements)) || null,
+            is_external: decided.outside, undecided: decided.elements.filter((e) => e.category === 'oklar').length, uncertain: decided.elements.filter((e) => e.uncertain).length, left_out: standing.text(standing.summary(decided.left, decided.elements)) || null,
+          };
+        },
+      });
+
+      define({
+        name: 'compute_climate_life_cycle',
+        async run(a, ctx = {}) {
+          const d = await building(a.dataset); const kit = await climateKit(); const { climate, figures, standing } = kit; const life = D.require('analysis/climate-life'); const limits = D.require('analysis/climate-limits');
+          const now = await figuresOf(kit, d.id, a.value || 'conservative'); if (ctx.signal && ctx.signal.aborted) throw new Error(t('commands.err.cancelled'));
+          // What a household uses may be personal data: the energy of the tool Energi counts here only when it is of typical use, as in the logbook.
+          const { built, input, elements, choice, outside, withheld } = await figures.wholeLife(d.id, now, { household: false }); const held = limits.current(); const judged = held ? limits.judge(Object.assign({ elements }, input), held.values, choice.limit) : null;
+          const kg = (v) => climate.round(v, 1); const per = (v) => climate.round(v, 2);
+          return {
+            dataset: d.name, source: sourceOf(kit, now), value: now.value, years: life.YEARS, replacements: built.count, area_m2: built.area === null || built.area === undefined ? null : kg(built.area),
+            total_kg: kg(built.total.value), per_m2_kg: per(built.total.perArea), complete: built.total.whole && !built.undecided,
+            modules: built.modules.map((m) => ({ module: m.id, name: life.nameOf(m.id), group: m.group, in_total: m.group[0] !== 'D', kg: kg(m.value), per_m2_kg: per(m.perArea), state: m.status, counted: m.rows, of: m.of, rests_on: Object.entries(m.kinds).map(([kind, n]) => ({ kind, n })) })),
+            groups: built.groups.map((g) => ({ group: g.group, kg: kg(g.value), per_m2_kg: per(g.perArea), complete: g.whole })),
+            limits: judged && held ? judged.lines.map((x) => ({ rules: held.set.name, from: held.from || null, use: x.kind ? limits.kindName(held.set, x.kind) : null, modules: x.modules, value: x.value, limit: x.limit, per_year: x.yearly, state: x.state, text: limits.verdict(x) })) : [],
+            open: life.open(built).map((x) => x.text), energy_withheld: withheld, is_external: outside, left_out: standing.text(standing.summary(now.decided.left, now.decided.elements)) || null,
           };
         },
       });
 
       /** The model's materials with what each is counted with, one of them by its key or its label. @param {any} kit @param {string} id */
       async function materials(kit, id) {
-        const now = await figures(kit, id, 'conservative'); const list = kit.climate.materialsOf(now.decided.posts); const picked = kit.climate.resolve(list, now.db, now.choices);
+        const now = await figuresOf(kit, id, 'conservative'); const list = kit.climate.materialsOf(now.decided.posts); const picked = kit.climate.resolve(list, now.db, now.choices);
         const why = new Map(); for (const r of now.rows) { const w = lacks(r, now.choices); if (w && !why.has(r.key)) why.set(r.key, w); }
         return Object.assign(now, { list, picked, why, own: new Set(now.rows.filter((r) => r.specific).map((r) => r.key)) });
       }
@@ -220,7 +262,7 @@
           if (!m) throw new Error(t('commands.err.climate.material', { name: ref }));
           const r = id === null || id === '' ? null : now.db.resources.find((x) => String(x.id) === String(id));
           if (r === undefined) throw new Error(t('commands.err.climate.resource', { id: String(id) }));
-          if (r && !kit.climate.compatible(r, m.kinds)) throw new Error(t('commands.err.climate.unit', { name: r.name, material: m.label }));
+          if (r && !kit.climate.compatible(r, m.kinds)) throw new Error(t('commands.err.climate.unit', { name: r.name, material: m.label, unit: r.unit, has: m.kinds.join(', ') || '–' }));
           const was = now.picked.get(m.key); const from = was && was.resource ? was.resource.name : null;
           return { m, id: id === null ? null : r ? String(r.id) : '', from, to: r ? r.name : null, said: r ? r.name : t(id === null ? 'climate.choice.proposal' : 'climate.resource.none') };
         });
@@ -233,9 +275,66 @@
         async run(a) {
           const { d, kit, now, changes } = await asked(a);
           // A count given for the resource before (so many storeys, kW or kWh) goes with it, as in the panel.
-          await kit.climate.choose(d.id, Object.fromEntries(changes.flatMap((c) => [[c.m.key, c.id], [kit.composite.timesKeyOf(c.m.key), null]])), now.basis);
+          const picks = Object.fromEntries(changes.flatMap((c) => [[c.m.key, c.id], [kit.composite.timesKeyOf(c.m.key), null]]));
+          await kit.figures.choose(d.id, { basis: now.basis, db: now.db, choices: now.choices, posts: now.decided.posts }, picks);
           const after = await materials(kit, d.id);
           return { dataset: d.name, changed: changes.map((c) => { const p = after.picked.get(c.m.key); return { key: c.m.key, material: c.m.label, from: c.from, to: p && p.resource ? p.resource.name : null, lacks: after.why.get(c.m.key) || null }; }), lacking: after.why.size };
+        },
+      });
+      /** What the life cycle is told, each part read out of its JSON and tried as the views try it, in the order it was given. @param {any} a the command's arguments */
+      async function lifeAsked(a) {
+        const d = await building(a.dataset); const kit = await climateKit(); const now = await materials(kit, d.id); const life = D.require('analysis/climate-life'); const service = D.require('analysis/service-life'); const { declaration } = kit; const { basis } = now;
+        const has = (x) => !!x && typeof x === 'object' && !Array.isArray(x); const wrong = (name, key, p) => { throw new Error(`${name}: ${t(key, p)}`); };
+        const parts = ['declarations', 'materials', 'lives', 'building'].map((k) => { let v = {}; if (a[k]) try { v = JSON.parse(a[k]); } catch (_e) { v = null; } if (!has(v)) throw new Error(t('commands.err.climate.life.empty')); return Object.entries(v); }); const [declared, entered, lived, whole] = parts;
+        if (!parts.some((x) => x.length)) throw new Error(t('commands.err.climate.life.empty'));
+        const materialOf = (ref) => { const list = now.list.filter((m) => m.key === ref); const by = list.length ? list : now.list.filter((m) => m.label === ref); if (by.length !== 1) throw new Error(t('commands.err.climate.material', { name: ref })); return by[0]; };
+        const num = (v, digits = 6) => D.require('ui/i18n').formatNumber(v, { maximumFractionDigits: digits }); const none = t('commands.climate.life.none'); const text = (v) => String(v === null || v === undefined ? '' : v).trim(); const words = (...list) => list.filter(Boolean).join(', ');
+        const unitOf = (name, v) => { const u = v === undefined || v === null ? 'kg' : String(v); if (!life.UNITS.includes(u)) wrong(name, 'commands.err.climate.life.unit', { list: life.UNITS.join(', ') }); return u; };
+        const indicatorOf = (name, v) => (declaration.INDICATORS.includes(v) ? v : wrong(name, 'commands.err.climate.life.indicator', { list: declaration.INDICATORS.join(', ') })); const years = (n) => t('commands.climate.life.years', { n: num(n) });
+        const saidOf = { epd: (e) => (e ? words(e.number, e.perUnit === null || e.perUnit === undefined ? '' : `${life.nameOf('a1a3')} ${num(e.perUnit)} kg CO₂e/${e.unitId}`, e.indicator) : none),
+          life: (e) => (e ? words(e.source, ...Object.entries(e.values).map(([k, v]) => `${life.nameOf(k)} ${num(v)} kg CO₂e/${e.unitId}`), e.indicator, e.life ? years(e.life) : '') : none),
+          lives: (e) => (e ? words(years(e.life), e.source) : none), building: (rows) => (rows && rows.length ? rows.map((o) => words(`${o.amount === null ? '–' : num(o.amount)} kg CO₂e${o.per === 'm2' ? '/m²' : ''}`, o.source)).join('; ') : none) };
+        const changes = /** @type {any[]} */ ([]); const put = (part, key, name, from, to) => { if (changes.some((c) => c.part === part && c.key === key)) throw new Error(t('commands.err.climate.life.twice', { name })); changes.push({ part, key, name, to, from: saidOf[part](from), said: saidOf[part](to) }); };
+        const [epds, entries, service_, choice] = await Promise.all([declaration.epds(d.id), life.entries(d.id), service.choice(d.id), life.choice(d.id, basis)]);
+        for (const [ref, v] of declared) {
+          const m = materialOf(ref); if (v === null) { put('epd', m.key, m.label, epds[m.key], null); continue; }
+          if (!has(v) || !text(v.number)) wrong(m.label, 'climate.epd.err.number'); if (!Number.isFinite(v.value)) wrong(m.label, 'climate.epd.err.value');
+          // That a declaration has been reviewed is the person's own word, which they give in Klimatpåverkan.
+          put('epd', m.key, m.label, epds[m.key], { number: text(v.number), perUnit: v.value, unitId: unitOf(m.label, v.unit), indicator: indicatorOf(m.label, v.indicator), reviewed: false, waste: v.for_waste === true });
+        }
+        for (const [ref, v] of entered) {
+          const m = materialOf(ref); if (v === null) { put('life', m.key, m.label, entries[m.key], null); continue; }
+          if (!has(v)) wrong(m.label, 'climate.life.err.none'); const values = has(v.values) ? v.values : {}; const lives = v.service_life !== null && v.service_life !== undefined;
+          for (const [k, x] of Object.entries(values)) { if (!life.FIELDS.includes(k)) wrong(m.label, 'commands.err.climate.life.module', { name: k, list: life.FIELDS.join(', ') }); if (!Number.isFinite(x)) wrong(m.label, 'climate.life.err.number'); }
+          const any = Object.keys(values).length > 0; if (!any && !lives) wrong(m.label, 'climate.life.err.none'); if (lives && !service.lifeOf(v.service_life)) wrong(m.label, 'climate.life.err.life'); if (!text(v.source)) wrong(m.label, 'climate.life.err.source');
+          put('life', m.key, m.label, entries[m.key], life.cleanEntry({ kind: v.kind, source: v.source, unitId: unitOf(m.label, v.unit), indicator: any ? indicatorOf(m.label, v.indicator) : '', noBio: v.no_biogenic === true, life: v.service_life, values }));
+        }
+        if (lived.length) {
+          const groups = await service.read(d.id); const nameOf = (g) => g.typnamn || g.typ;
+          for (const [ref, v] of lived) {
+            const list = groups.filter((g) => g.key === ref); const by = list.length ? list : groups.filter((g) => nameOf(g) === ref); if (by.length !== 1) throw new Error(t('commands.err.climate.life.group', { name: ref, list: groups.slice(0, 20).map(nameOf).join(', ') }));
+            const [g] = by; const was = service_.lives[g.key] ? { life: service_.lives[g.key], source: service.sourceOf(g, service_) } : null; if (v === null) { put('lives', g.key, nameOf(g), was, null); continue; }
+            if (!has(v) || !service.lifeOf(v.years)) wrong(nameOf(g), 'climate.life.err.life'); if (!text(v.source)) wrong(nameOf(g), 'climate.life.err.source'); put('lives', g.key, nameOf(g), was, { life: v.years, source: text(v.source) });
+          }
+        }
+        for (const [module, v] of whole) {
+          if (!life.OWN.includes(module)) throw new Error(t('commands.err.climate.life.module', { name: module, list: life.OWN.join(', ') })); const name = life.nameOf(module); const was = choice.own.filter((o) => o.module === module); if (v === null) { put('building', module, name, was, null); continue; }
+          if (!has(v) || !Number.isFinite(v.kg)) wrong(name, 'climate.life.err.number'); if (!text(v.source)) wrong(name, 'climate.life.err.source');
+          put('building', module, name, was, [{ module, amount: v.kg, per: v.per_m2 === true ? 'm2' : 'all', kind: v.kind === 'default' ? 'default' : 'own', source: text(v.source) }]);
+        }
+        return { d, kit, now, changes };
+      }
+      const lineOf = (c) => t('commands.climate.life.line', { part: t('commands.climate.life.' + c.part), name: c.name, to: c.said, from: c.from });
+      define({
+        name: 'change_climate_life_cycle',
+        /** Each value with its source, and what was there before, for the one who approves it. */
+        async explain(a) { const { changes } = await lifeAsked(a); return { steps: changes.map((c, i) => ({ n: String(i + 1), title: lineOf(c), args: {} })) }; },
+        async run(a) {
+          const { d, kit, now, changes } = await lifeAsked(a); const by = /** @type {Record<string, Record<string, any>>} */ ({}); for (const c of changes) (by[c.part] = by[c.part] || {})[c.key] = c.to;
+          await kit.figures.keep(d.id, by, t('commands.climate.life.step', { list: changes.map(lineOf).join('; ') }).slice(0, 2000), now.basis);
+          const figures = await figuresOf(kit, d.id, 'conservative'); const after = await kit.figures.wholeLife(d.id, figures, { household: false });
+          /** Why a declaration that was given does not count, or null: under the rules it may have to be reviewed, or measure something else. */ const noteOf = (c) => { const r = c.part === 'epd' && c.to ? figures.rows.find((x) => x.key === c.key && x.epdReason) : null; return r ? t('climate.epd.why.' + r.epdReason) : null; };
+          return { dataset: d.name, changed: changes.map((c) => ({ part: { epd: 'declarations', life: 'materials' }[c.part] || c.part, name: c.name, from: c.from, to: c.said, note: noteOf(c) })), open: D.require('analysis/climate-life').open(after.built).map((x) => x.text) };
         },
       });
     }

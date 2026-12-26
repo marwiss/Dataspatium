@@ -38,7 +38,7 @@
       if (!loaded) loaded = D.assets.loadText('presets/energi/sverige.json').then((s) => JSON.parse(s)).catch((err) => { loaded = null; throw err; });
       return loaded;
     }
-    const num = (v) => { if (v === null || v === undefined || String(v).trim() === '') return null; const n = Number(String(v).replace(/[\s\u00a0]/g, '').replace(',', '.')); return Number.isFinite(n) && n >= 0 ? n : null; };
+    const num = (v, signed = false) => { if (v === null || v === undefined || String(v).trim() === '') return null; const n = Number(String(v).replace(/[\s\u00a0]/g, '').replace(',', '.')); return Number.isFinite(n) && (signed || n >= 0) ? n : null; };
 
     /** Etal's limit for one category. @param {number} table @param {string} category @param {number} area Atemp, m² @param {number} fgeo */
     function limitOf(table, category, area, fgeo) {

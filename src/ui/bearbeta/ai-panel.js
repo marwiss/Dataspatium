@@ -896,7 +896,7 @@
           const held = heldText(proposal);
           if (!canGo(proposal)) { failChange(new Error(held)); render(); return; }
           render();
-          if (!(await overlays.dialog.confirm([held, personsText(proposal)].filter(Boolean).join(' '), { title: t('ai.change.propose.title'), okLabel: t('ai.change.propose.send') }))) return;
+          if (!(await overlays.dialog.confirm(...D.require('ui/careful').of('ai.propose', [held, personsText(proposal)].filter(Boolean).join(' '))))) return;
           await proposeNow({ title: values.title, description: String(values.description || '').replace(said, () => proposalText(proposal)) });
         }
         /**
@@ -983,7 +983,9 @@
             // The preview's drawing stays with its colours until the new version is drawn (P-41), which has none.
             s.preview = null; held = true; fileSize = -1;
             if (options.preview) await options.preview({ colors, keep: true });
-            const apply = () => recipes.apply(options.datasetId, 'ifc_changeset', { changes: JSON.stringify(writeTools.toModel(s.changeset)), provenance: JSON.stringify(provenance), changeset_id: s.changeset.id }, { description: said, undoLabel: said, ai: !!p && !ops.some((op) => D.require('ai/person-only').isPersons(op.tool)) });
+            // What the person's own steps approve is theirs; the rest of a change with the AI's in it leaves the model's approvals alone (P-2920).
+            const wheel = writeTools.toModel(s.changeset); const own = D.require('ai/person-only').ownIn(wheel, ops);
+            const apply = () => recipes.apply(options.datasetId, 'ifc_changeset', { changes: JSON.stringify(wheel), provenance: JSON.stringify(provenance), changeset_id: s.changeset.id }, { description: said, undoLabel: said, ai: stepWriter.hasAi(s.changeset) ? { own } : false });
             // The AI's steps that the person approves are in the log of what an AI does (P-2885); steps drawn by hand are not.
             if (p) logged = await logOwn('change_model', said, { steps: ops.length }, true, p);
             const result = await (keeper ? keeper.approve(apply) : apply());

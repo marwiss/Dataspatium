@@ -366,14 +366,14 @@
         h('p', { class: 'dm-help dm-small', text: t('review.note.extras') }));
       // Answered before, for every kind there is: it goes as answered. What else the person is to see is shown all the same.
       const quiet = !!question && !question.asked && !sensitive.length && !unread.length && !extrasUnread && !alike && !others.length && !options.versions && !signed;
-      const ok = quiet || await ctx.ui.dialog.open({ title: t('review.title'), help: 'dela#granskning-före-delning', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t(sensitive.length || unread.length || extrasUnread ? 'review.sensitivity.continue' : 'review.continue'), variant: 'primary', value: true, primary: true, check: question ? question.check : undefined }] });
+      const ok = quiet || await ctx.ui.dialog.open({ careful: 'review.copy', title: t('review.title'), help: 'dela#granskning-före-delning', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t(sensitive.length || unread.length || extrasUnread ? 'review.sensitivity.continue' : 'review.continue'), variant: 'primary', value: true, primary: true, check: question ? question.check : undefined }] });
       if (ok !== true) return null;
       const memoryKey = (key) => { const [, type, what] = key.split(SEP); return type === 'column' ? 'column:' + what : what; };
       // Names that were taken out before and would now go: asked about once, and what is chosen then holds the next time.
       const back = Array.from(choices).filter(([key, choice]) => { const w = memories.get(key.split(SEP)[0]).was(memoryKey(key)); return choice === 'keep' && w && w.choice !== 'keep'; }).map(([key]) => key);
       if (back.length) {
         const list = back.map((key) => { const w = memories.get(key.split(SEP)[0]).was(memoryKey(key)); const p = partsByKey.get(key); return t('review.memory.back.item', { what: p ? partLabel(p) : key.split(SEP)[2], since: since(w.version) }); });
-        const again = await ctx.ui.dialog.open({ title: t('review.memory.back.title'), help: 'dela#granskning-före-delning',
+        const again = await ctx.ui.dialog.open({ careful: 'review.back', title: t('review.memory.back.title'), help: 'dela#granskning-före-delning',
           body: h('div', { class: 'dm-stack', 'data-review-back': String(back.length) }, h('p', { class: 'dm-warn', text: t('review.memory.back.text') }), h('ul', { class: 'dm-stack-xs' }, list.map((x) => h('li', { text: x })))),
           actions: [{ label: t('common.cancel'), value: false }, { label: t('review.memory.back.send'), value: 'send' }, { label: t('review.memory.back.replace'), variant: 'primary', value: 'replace', primary: true }] });
         if (again !== 'send' && again !== 'replace') return null;
@@ -474,7 +474,7 @@
         alike,
         found.size ? h('p', { 'data-review-warn': options.to ? 'server' : '', text: options.to ? t(options.to.project ? 'review.warn.server' : 'review.warn.server.only', options.to) : t('review.warn.help') }) : null,
         found.size ? h('ul', { class: 'dm-stack-xs' }, Array.from(found, ([id, list]) => h('li', { text: `${names.get(id) || id}: ${list.columns.map((f) => f.column).concat(list.parts.map((p) => partLabel(p) + (p.marks ? `. ${marksWords(p.marks)}` : ''))).join(', ')}` }))) : null);
-      const ok = await ctx.ui.dialog.open({ title: t('review.warn.title'), help: 'dela#granskning-före-delning', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t(sensitive.length || unread.length ? 'review.sensitivity.continue' : 'review.continue'), variant: 'primary', value: true, primary: true }] });
+      const ok = await ctx.ui.dialog.open({ careful: 'review.warn', title: t('review.warn.title'), help: 'dela#granskning-före-delning', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t(sensitive.length || unread.length ? 'review.sensitivity.continue' : 'review.continue'), variant: 'primary', value: true, primary: true }] });
       return ok === true;
     }
 
@@ -501,7 +501,7 @@
         h('p', { class: 'dm-help dm-small', text: t('review.material.people') }),
         info.places ? placesPicker(t('review.material.places', { n: i18n.formatNumber(info.places) }), places, (v) => { places = v === 'keep' ? 'keep' : 'drop'; }) : null,
         info.places ? h('p', { class: 'dm-help dm-small', text: t('review.material.places.help') }) : null);
-      const ok = await dialog.open({ title: t(info.kind === 'findings' ? 'review.findings.title' : 'review.material.title'), help: 'dela#granskning-före-delning', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('review.continue'), variant: 'primary', value: true, primary: true }] });
+      const ok = await dialog.open({ careful: 'review.material', title: t(info.kind === 'findings' ? 'review.findings.title' : 'review.material.title'), help: 'dela#granskning-före-delning', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('review.continue'), variant: 'primary', value: true, primary: true }] });
       return ok === true ? { places } : null;
     }
 
@@ -539,7 +539,7 @@
         h('p', { text: t('review.changes.help', { n: i18n.formatNumber(changes.length), server: String(info.server || ''), project: String(info.project || '') }) }),
         sel,
         h('p', { class: 'dm-help dm-small', text: t('review.changes.note') }));
-      const ok = await dialog.open({ title: t('review.title'), help: 'dela#granskning-före-delning', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('review.continue'), variant: 'primary', value: true, primary: true }] });
+      const ok = await dialog.open({ careful: 'review.changes', title: t('review.title'), help: 'dela#granskning-före-delning', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('review.continue'), variant: 'primary', value: true, primary: true }] });
       if (ok !== true) return null;
       if (choice === 'keep') return { changes, dropped: 0 };
       const out = changes.filter((_c, i) => !flagged.includes(i));
@@ -581,7 +581,7 @@
       const quiet = !!question && !question.asked;
       const body = h('div', { class: 'dm-stack', 'data-review-steps-dialog': '' }, h('p', { text: t(`review.${about}.help`, { server: server ? server.label : String(info.server || '') }) }), question ? question.el : null, sel, h('p', { class: 'dm-help dm-small', text: t(`review.${about}.note`) }));
       const dialog = (ctx && ctx.ui && ctx.ui.dialog) || D.require('ui/overlays').dialog;
-      const ok = quiet || await dialog.open({ title: t('review.title'), help: 'dela#granskning-före-delning', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('review.continue'), variant: 'primary', value: true, primary: true, check: question ? question.check : undefined }] });
+      const ok = quiet || await dialog.open({ careful: 'review.steps', title: t('review.title'), help: 'dela#granskning-före-delning', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('review.continue'), variant: 'primary', value: true, primary: true, check: question ? question.check : undefined }] });
       if (ok !== true) return null;
       if (question) {
         await question.keep().catch((/** @type {any} */ err) => D.log('review', 'the answer was not kept', err));
@@ -623,7 +623,7 @@
         words ? wordsBlock(words, (v) => { choices.words = v; }) : null,
         people && people.length ? sel('organisation', t('review.points.organisation', { n: i18n.formatNumber(people.length), names: people.slice(0, 5).map((x) => x.name || x.initials).join(', ') }), ['keep', 'hash', 'drop'], 'organisation') : null,
         h('p', { class: 'dm-help dm-small', text: t('review.points.note') }));
-      const ok = await dialog.open({ title: t('review.title'), help: 'dela#granskning-före-delning', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('review.continue'), variant: 'primary', value: true, primary: true }] });
+      const ok = await dialog.open({ careful: 'review.points', title: t('review.title'), help: 'dela#granskning-före-delning', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('review.continue'), variant: 'primary', value: true, primary: true }] });
       if (ok !== true) return null;
       const numbered = shareScan.numberedNames(info.organisation || []);
       const out = /** @type {any} */ (await shareScan.cleanPoints(list, { who: found.who ? choices.who : 'keep', texts: found.texts ? choices.texts : 'keep', pictures: found.pictures ? choices.pictures : 'keep', words: choices.words }, numbered));
@@ -710,7 +710,7 @@
           x.item.kind === 'notebook' ? ['mask', 'strip', 'omit', 'keep'] : ['mask', 'omit', 'keep'], x.choice, (v) => { x.choice = v; }, { 'data-review-entry': x.item.name })),
         signed ? picker(t('review.sender', { name }), ['unnamed', 'keep'], sender, (v) => { sender = v; }, { 'data-review-sender': '' }) : null,
         h('p', { class: 'dm-help dm-small', text: t('review.note') }));
-      const ok = await ctx.ui.dialog.open({ title: t('review.title'), help: 'dela#granskning-före-delning', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('review.continue'), variant: 'primary', value: true, primary: true }] });
+      const ok = await ctx.ui.dialog.open({ careful: 'review.entries', title: t('review.title'), help: 'dela#granskning-före-delning', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('review.continue'), variant: 'primary', value: true, primary: true }] });
       if (ok !== true) return null;
       const out = [];
       for (const item of items) {
@@ -751,7 +751,7 @@
         found.unsure.length ? picker(t('review.document.unsure', { names: some(found.unsure) }), ['unnamed', 'keep'], choices.unsure, (v) => { choices.unsure = v; }, { 'data-review-document-unsure': '' }) : null,
         found.parties.length ? picker(t('review.document.parties', { names: some(found.parties) }), ['keep', 'unnamed'], choices.parties, (v) => { choices.parties = v; }, { 'data-review-document-parties': '' }) : null,
         more);
-      const ok = await dialog.open({ title: t('review.title'), help: 'dela#granskning-före-delning', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('review.continue'), variant: 'primary', value: true, primary: true }] });
+      const ok = await dialog.open({ careful: 'review.handover', title: t('review.title'), help: 'dela#granskning-före-delning', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('review.continue'), variant: 'primary', value: true, primary: true }] });
       if (ok !== true) return null;
       const own = String(more.value || '').split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean);
       return Object.assign({}, options, { reviewed: { texts: choices.texts, names: own.concat(choices.people === 'unnamed' ? found.people : [], choices.unsure === 'unnamed' ? found.unsure : [], choices.parties === 'unnamed' ? found.parties : []) } });
@@ -790,7 +790,7 @@
       const body = h('div', { class: 'dm-stack', 'data-review-ifcx': '' },
         values.length ? h('p', { 'data-review-ifcx-values': values.join(' '), text: t('review.ifcx.values', { list: values.join(', '), server: String(info.server || '') }) }) : null,
         about);
-      const ok = await dialog.open({ title: t('review.title'), help: 'dela#granskning-före-delning', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('review.continue'), variant: 'primary', value: true, primary: true }] });
+      const ok = await dialog.open({ careful: 'review.ifcx', title: t('review.title'), help: 'dela#granskning-före-delning', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('review.continue'), variant: 'primary', value: true, primary: true }] });
       return ok === true ? { silent: choice === 'keep' ? [] : words } : null;
     }
 

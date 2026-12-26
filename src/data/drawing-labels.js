@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/drawing-labels', ['data/datasets', 'analysis/schedule', 'ui/i18n'], (datasets, schedule, i18n) => {
+  D.define('data/drawing-labels', ['data/datasets', 'analysis/schedule', 'ui/i18n', 'data/ifc-names'], (datasets, schedule, i18n, ifcNames) => {
     /** What every element can say of itself, before its own properties, and what a room can. */
     const OWN = ['Name', 'Tag', 'type.Name', 'PredefinedType', 'material.Name', 'classification.Identification']; const ROOM = ['LongName'];
     /** The most properties of a class, and the most steps in the search for the paths behind some texts. */
@@ -35,6 +35,14 @@
       const got = await schedule.run(id, { applicability: [{ entity: { name: cls } }], columns: paths.map((path) => ({ path })) }, { provisions: true });
       return new Map(Array.from(got.byId, ([el, v]) => [Number(el), v.slice(0, paths.length).map(wordsOf)]));
     }
+    /** What of a label says nothing: a class without elements, and a path no element has a value for, which a name written wrong looks like. In words. @param {string} cls @param {string[]} paths @param {Map<number, any[]>} values valuesOf's */
+    function lacks(cls, paths, values) {
+      const name = ifcNames.of(cls) || cls; const rows = Array.from(values.values());
+      if (!rows.length) return [i18n.t('drawing.tags.noclass', { cls: name })];
+      return paths.filter((_p, i) => !rows.some((v) => String(v[i] === null || v[i] === undefined ? '' : v[i]).trim())).map((path) => i18n.t('drawing.tags.novalue', { cls: name, path }));
+    }
+    /** The same in words of a sheet's `tags` before it is drawn, '' when each label says something. @param {string} id @param {Array<{cls: string, paths: string[]}>} [tags] */
+    async function lackingOf(id, tags = []) { const out = []; for (const g of tags) out.push(...lacks(g.cls, g.paths, await valuesOf(id, g.cls, g.paths))); return out.join(' '); }
 
     /**
      * The paths whose values, one after the other with a comma between, are the most of the texts: at least half, since a value may have changed after the text
@@ -90,6 +98,6 @@
       }
       return { tags, rest };
     }
-    return { OWN, ROOM, classesOf, pathsOf, valuesOf, pathsBehind, namedIn, fromFile };
+    return { OWN, ROOM, classesOf, pathsOf, valuesOf, lacks, lackingOf, pathsBehind, namedIn, fromFile };
   });
 })();

@@ -38,6 +38,10 @@
       if (!head.length && !got.steps.length) throw new Error(t('sitemodel.err.nolayers'));
       return { steps: head.concat(got.steps), elevation: built.elevation, layers: got.layers };
     }
-    return { placeOf, build };
+    /** The place's own name, else the origin's latitude and longitude. @param {any} plan @param {string} [municipality] */
+    const nameOf = (plan, municipality) => { const at = (/** @type {number} */ v) => D.require('ui/i18n').formatNumber(v, { maximumFractionDigits: 4 }); return municipality ? D.t('sitemodel.name.place', { place: municipality }) : plan ? D.t('sitemodel.name.at', { lat: at(plan.latitude), lon: at(plan.longitude) }) : D.t('sitemodel.name.none'); };
+    /** What data/ifc-new makes the site's new model of: a project and a site, no building. @param {string} name @param {string} [municipality] */
+    const newModel = (name, municipality) => ({ name, schema: 'IFC4', project: name, site: municipality || name, siteOnly: true });
+    return { placeOf, build, nameOf, newModel };
   });
 })();

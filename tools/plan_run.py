@@ -31,7 +31,7 @@ def plan(message: str, ref: str = "prov/x", tag: bool = False, by_hand: bool = F
     if whole:
         parts += [("1400", "firefox", f"{i}/3") for i in (1, 2, 3)]
         parts += [("768", b, f"{i}/3") for b in BOTH for i in (1, 2, 3)] + [("lazy", "firefox", "")]
-        parts += [("localhost", "edge", f"{i}/2") for i in (1, 2)] + [("python", "edge", f"{i}/3") for i in (1, 2, 3)]
+        parts += [("localhost", "edge", f"{i}/3") for i in (1, 2, 3)] + [("python", "edge", f"{i}/3") for i in (1, 2, 3)]
     # Python from a web server, where the page is isolated; beside the files asked for, [localhost-python] adds it.
     if whole or has("localhost-python"):
         parts += [("localhost-python", "edge", "python")]
@@ -168,9 +168,9 @@ def examples() -> list[str]:
         if rows(out) != want or len(out["told"]) != told:
             wrong.append(f"{message}: {rows(out)} and {len(out['told'])} told, not {want} and {told}")
     whole = plan("Merge [webkit] [files=a]", ref="prov/samlad", left=["1/6"])
-    if len(whole["parts"]) != 25 or whole["webkit"] != ["shard=1/6"] or len(whole["told"]) != 1:
+    if len(whole["parts"]) != 26 or whole["webkit"] != ["shard=1/6"] or len(whole["told"]) != 1:
         wrong.append(f"prov/samlad: {len(whole['parts'])} parts, {rows(whole)}")
-    if len(plan("Merge [zip]", ref="prov/samlad")["parts"]) != 33:
+    if len(plan("Merge [zip]", ref="prov/samlad")["parts"]) != 34:
         wrong.append("prov/samlad with [zip] does not run every part and the ZIP")
     return wrong
 

@@ -51,7 +51,11 @@
       const press = root.querySelector('[data-drawing-look-fetch]'); (press.querySelector('button') || press).click(); await waitFor(() => /Förlagan/.test((root.querySelector('[data-drawing-look-told]') || {}).textContent || '') && root.querySelector('[data-drawing-look-reset]'), 40000, 'the look');
       const section = root.querySelector('[data-drawing-section="look"]'); assert.ok(!/drawing\.look\.|undefined/.test(section.textContent), section.textContent);
       await waitFor(async () => { const d = (await drawings.read(ds.id)).drawings[0]; return d.look && d.look.fill === 'solid'; }, 10000, 'the look kept');
-      const all = root.querySelector('[data-drawing-look-all]'); (all.querySelector('button') || all).click(); await waitFor(async () => { const d = (await drawings.read(ds.id)).drawings[1]; return d.look && d.look.from === 'Förlagan'; }, 10000, 'the same on the elevation'); form.dispose();
+      const all = root.querySelector('[data-drawing-look-all]'); (all.querySelector('button') || all).click(); await waitFor(async () => { const d = (await drawings.read(ds.id)).drawings[1]; return d.look && d.look.from === 'Förlagan'; }, 10000, 'the same on the elevation');
+      // Only the text's height taken is said as that, not as nothing.
+      const looks = D.require('data/drawing-look'); const real = looks.read; looks.read = async () => ({ look: null, text: null, from: 'Bara text', notes: [] }); const told = () => (root.querySelector('[data-drawing-look-told]') || {}).textContent || ''; const fetch = () => { const b = root.querySelector('[data-drawing-look-fetch]'); (b.querySelector('button') || b).click(); };
+      try { fetch(); await waitFor(() => told().includes(t('drawing.look.nothing', { name: 'Bara text' })), 5000, 'nothing'); looks.read = async () => ({ look: null, text: 2.5, from: 'Bara text', notes: [] }); fetch(); await waitFor(() => told().includes(t('drawing.look.text', { name: 'Bara text' })), 5000, 'the text\'s height'); } finally { looks.read = real; }
+      form.dispose();
       const after = await svgOf(); assert.ok(/fill="#(7f7f7f|808080)"/.test(after), 'the walls are filled as the original\'s'); assert.ok(/<text [^>]*font-style="italic"[^>]*transform="[^"]*matrix\(0\.(79|8|81) 0 0 1/.test(after), after.slice(after.indexOf('<text'), after.indexOf('<text') + 300));
 
       // The PDF has the texts where the sheet has them, as wide as they are drawn.

@@ -37,8 +37,10 @@
         for (const x of c.examples) { named.add(x.id); rows.push(row(x, o.detail ? o.detail(c, x) : x.detail || '')); }
         for (const id of c.ids || []) if (!named.has(id) && c.examples.length < c.count) rows.push(row({ id }));
       }
+      // Why a finding matters and what mends it, as the card tells it, where the card has the words.
+      const meaning = (/** @type {any} */ c) => { const out = /** @type {any} */ ({}); if (c.status !== 'fail' && c.status !== 'info') return out; for (const k of ['why', 'fix']) { const own = `${key}.${c.id}.${k}`; const said = (/^IFC2X3/i.test(r.schema || '') ? [own + '.ifc2x3', own] : [own]).map((x) => [x, t(x)]).find(([x, s]) => s !== x); if (said && !/\{\w+\}/.test(said[1])) out[k] = said[1]; } return out; };
       return { columns: o.table ? o.table.columns : COLUMNS, rows: o.table ? o.table.rows : rows, total: o.table ? 0 : found.reduce((/** @type {number} */ n, /** @type {any} */ c) => n + c.count, 0), summary: o.summary || '',
-        checks: r.checks.map((/** @type {any} */ c) => ({ id: c.id, title: title(c.id), severity: c.severity, status: c.status, count: c.count })), untried, notes: o.notes || [] };
+        checks: r.checks.map((/** @type {any} */ c) => Object.assign({ id: c.id, title: title(c.id), severity: c.severity, status: c.status, count: c.count }, meaning(c))), untried, notes: o.notes || [] };
     }
     /**
      * An answer of checks made here, each {id, title, severity, status, count, rows: [[class, name, guid, id, what was found]]}: a check that was

@@ -19,6 +19,27 @@
     }
   }
 
+  test('ui: a heading whose word would run in under its button takes the room, and the button shows its symbol alone', async (assert) => {
+    D.require('ui/components'); const { button: make } = D.require('ui/basic'); const box = document.createElement('div'); box.style.cssText = 'position:fixed; left:0; top:0;'; document.body.append(box);
+    try {
+      const el = D.require('ui/collapsible').create({ heading: 'Georeferenzierung (H02)', count: '1 Befund', level: 1, actions: [make({ label: 'Auf der Karte platzieren', icon: 'map-pin', size: 'sm' })] }, 'x'); box.append(el);
+      const title = el.querySelector('.dm-collapsible-title'); const count = el.querySelector('.dm-collapsible-count'); const button = el.querySelector('.dm-collapsible-actions dm-button');
+      // The observer comes with a frame, however late a loaded machine draws it: wait for the state, and say the measures where it never comes.
+      const said = () => `word ${Math.round(word)}, heading ${title.scrollWidth}/${title.clientWidth}, buttons ${el.actionsEl.offsetWidth}, section ${el.clientWidth}`;
+      const settle = async (/** @type {number} */ width, /** @type {boolean} */ alone) => { box.style.width = width + 'px'; const end = performance.now() + 5000; while (button.hasAttribute('icon-only') !== alone && performance.now() < end) await new Promise((r) => setTimeout(r, 20)); await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); };
+      // The widths come from the word as this browser draws it: just too narrow for it beside the whole button, and room for all.
+      let word = 0; box.style.width = '900px'; await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+      const range = document.createRange(); range.setStart(title.firstChild, 0); range.setEnd(title.firstChild, 'Georeferenzierung'.length); word = range.getBoundingClientRect().width;
+      const beside = title.getBoundingClientRect().left - el.getBoundingClientRect().left + count.getBoundingClientRect().right - title.getBoundingClientRect().right + el.actionsEl.offsetWidth; const narrow = Math.floor(beside + word) - 10; const wide = Math.ceil(beside + title.getBoundingClientRect().width) + 20;
+      for (const [width, alone] of /** @type {Array<[number, boolean]>} */ ([[wide, false], [narrow, true], [wide, false]])) {
+        await settle(width, alone);
+        assert.equal(button.hasAttribute('icon-only'), alone, `at ${width}: ${said()}`); assert.ok(title.scrollWidth <= title.clientWidth + 1, `the heading whole at ${width}: ${said()}`);
+        assert.ok(count.getBoundingClientRect().right <= button.getBoundingClientRect().left + 1, 'clear of the button at ' + width); assert.equal(count.getClientRects().length && Math.round(count.getBoundingClientRect().height / parseFloat(getComputedStyle(count).lineHeight)), 1, 'the number on one line at ' + width);
+      }
+      assert.ok(button.querySelector('button').getAttribute('data-tip') === null || button.querySelector('button').getAttribute('data-tip') !== '', 'its tip'); await settle(narrow, true); assert.equal(button.querySelector('button').getAttribute('aria-label'), 'Auf der Karte platzieren', 'and its name');
+    } finally { box.remove(); }
+  });
+
   test('base: a day in a text is never broken after its hyphens, wherever a text is drawn, and the text is unchanged (P-2321)', (assert) => {
     const { h, write } = D.require('ui/base'); const said = 'Gäller från 2026-01-15 och läst 2026-12-24, i plan-2026-12-24.gml.'; const host = h('div', { style: { width: '1px' } }); document.body.appendChild(host);
     try {

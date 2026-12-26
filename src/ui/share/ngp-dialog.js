@@ -90,9 +90,7 @@
           try { if (str((copy.plan || {}).objektid) !== what.object) await D.require('data/datasets').updateMeta(copy.id, { plan: Object.assign({}, copy.plan, { objektid: what.object }) }, { quiet: true }); out = await exporterOf(ds).build(copy.id); } finally { await services.datasets.remove(copy.id, { quiet: true }); }
           const same = ngp.subject(out); if (!same || same.object !== what.object) throw new Error(t('ngpsend.err.subject'));
           const have = (s.was && s.was.refs) || {}; const still = new Set(ngp.documentsOf(out).map((d) => d.key)); const left = documents.filter((d) => !have[d.key] && still.has(d.key)); const files = left.filter((d) => d.way === 'file' && d.file); const links = left.filter((d) => d.way === 'link');
-          const body = h('div', { class: 'dm-stack-sm', 'data-ngpsend-confirm': '' }, h('p', { text: t('ngpsend.confirm', { host }) }), h('ul', {}, h('li', { text: t('ngpsend.confirm.plan', { name: ds.name, code: provider, size: i18n.formatNumber(Math.ceil(JSON.stringify(out).length / 1024)) }) }),
-            files.map((d) => h('li', { text: t(d.clean && !d.asis ? 'ngpsend.confirm.file.clean' : 'ngpsend.confirm.file', { name: d.file ? d.file.name : '' }) })), links.map((d) => h('li', { text: t('ngpsend.confirm.link', { name: d.name, href: d.href }) }))), files.length ? h('p', { class: 'dm-warn dm-small', text: t('ngpsend.confirm.files') }) : null);
-          if (await ui.dialog.open({ title: t('ngpsend.confirm.title'), body, actions: [{ label: t('common.cancel'), value: false }, { label: t('ngpsend.confirm.yes'), variant: 'primary', value: true, primary: true }] }) !== true || signal.aborted) return;
+          if (await askSend(ui, { host, name: ds.name, code: provider, size: JSON.stringify(out).length, files, links }) !== true || signal.aborted) return;
           s.got = null;
           await ngp.send({ place, file: out, provider, documents: files.concat(links).map((d) => ({ key: d.key, way: d.way, href: d.href, file: d.clean && !d.asis && d.file ? new File([d.clean.bytes], d.file.name, { type: d.file.type }) : d.file })), was: s.was, signal, keep, onStep: (k, p) => { s.step = t('ngpsend.step.' + k) + (p.all ? ` (${p.n}/${p.all})` : ''); draw(); } });
           shell.log(t('ngpsend.sent', { name: ds.name, host }), 'ok'); await follow(TURNS, signal);
@@ -149,6 +147,12 @@
       const check = D.require('data/op-check'); const datasets = D.require('data/datasets');
       try { const got = await check.run(ds, D.require('data/plan').fromRows((await datasets.columns(ds.id)).map((c) => c.name), await datasets.allRows(ds.id))); const stop = ((got && got.found) || []).filter((f) => f.level === 'stop' && !f.as).map((f) => { const r = check.requirement(f.id); return r ? `${r.id}: ${r.text}` : f.id; }); return { stop, warning: [], tried: true, untried: byLevel(((got && got.untried) || []).map((id) => check.requirement(id))) }; } catch (err) { D.log('ngp-dialog', err); return none; }
     }
-    return { open };
+    /** What is sent and where, once more before it goes. @param {any} ui @param {{host: string, name: string, code: string, size: number, files: any[], links: any[]}} what @returns {Promise<any>} */
+    function askSend(ui, { host, name, code, size, files, links }) {
+      const body = h('div', { class: 'dm-stack-sm', 'data-ngpsend-confirm': '' }, h('p', { text: t('ngpsend.confirm', { host }) }), h('ul', {}, h('li', { text: t('ngpsend.confirm.plan', { name, code, size: i18n.formatNumber(Math.ceil(size / 1024)) }) }),
+        files.map((d) => h('li', { text: t(d.clean && !d.asis ? 'ngpsend.confirm.file.clean' : 'ngpsend.confirm.file', { name: d.file ? d.file.name : '' }) })), links.map((d) => h('li', { text: t('ngpsend.confirm.link', { name: d.name, href: d.href }) }))), files.length ? h('p', { class: 'dm-warn dm-small', text: t('ngpsend.confirm.files') }) : null);
+      return ui.dialog.open({ title: t('ngpsend.confirm.title'), careful: 'ngp.send', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('ngpsend.confirm.yes'), variant: 'primary', value: true, primary: true }] });
+    }
+    return { open, askSend };
   });
 })();

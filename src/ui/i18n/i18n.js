@@ -102,10 +102,11 @@
       // The mode where a form is changed: Rita, or Bearbeta in a tier without it (platform/tier RITA_FROM).
       drawMode: (code) => tIn(code, D.has('platform/tier') && D.require('platform/tier').shows('mode:rita') ? 'mode.rita' : 'mode.bearbeta'),
     };
-    const fill = (text, params, code = current) => text.replace(/\{(\w+)(?:\|([^{}|]*)\|([^{}|]*))?\}/g, (m, name, one, many) => {
+    const fill = (text, params, code = current) => text.replace(/\{(\w+)(?:\|([^{}|]*)\|([^{}|]*))?\}/g, (m, name, one, many, at) => {
       const given = params ? params[name] : undefined; const value = given === undefined && Object.hasOwn(WORDS, name) ? WORDS[name](code) : given;
       if (many !== undefined) return String(value) === '1' ? one : many;
-      return value === undefined ? m : String(value);
+      // A sentence filled in before a full stop brings its own: one of them is enough.
+      return value === undefined ? m : text[at + m.length] === '.' && text[at + m.length + 1] !== '.' ? String(value).replace(/([^.])\.\s*$/, '$1') : String(value);
     });
     const KEY = 'dataspatium.lang';
     const DOCS_BASE = 'https://github.com/marwiss/Dataspatium';

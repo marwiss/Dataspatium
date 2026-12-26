@@ -85,7 +85,8 @@
     await start(); const a = await layer('Nejprov'); const log = D.require('data/ai-log'); await log.clear();
     const entry = async () => { await commands.looked(); return (await log.list()).entries.find((e) => e.command === 'render_map'); };
     try {
-      const by = caller({ answer: false }); const no = await mapOf(a, by); assert.deepEqual([no.ok, no.refused, no.error, no.result], [false, true, t('pictures.err.refused'), undefined]);
+      let waits = false; const by = caller({ answer: false }); const plain = by.ask; by.ask = async (what) => { waits = log.running().some((e) => e.command === 'render_map' && e.asking); return plain(what); };
+      const no = await mapOf(a, by); assert.ok(waits && !(await entry()).asking, 'the top bar says that it waits for the person while it does'); assert.deepEqual([no.ok, no.refused, no.error, no.result], [false, true, t('pictures.err.refused'), undefined]);
       const row = await entry(); assert.deepEqual([row.image.sent, row.image.datasets, row.image.to], [false, ['Nejprov'], 'Provprogrammet'], 'the log says that it was not handed out');
       await mapOf(a, by); assert.equal(by.said.length, 2, 'a no is no answer to the next question');
       for (const ask of [undefined, async () => 'yes', async () => { throw new Error('closed'); }]) { const odd = caller(); odd.ask = ask; const got = await mapOf(a, odd); assert.ok(!got.ok && got.refused, String(ask)); }

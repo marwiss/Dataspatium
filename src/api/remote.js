@@ -82,7 +82,7 @@
       const mine = controller = new AbortController();
       const signal = mine.signal;
       const mineOpen = open; const asSteering = { openView: open, wanted: () => !signal.aborted };
-      const call = (/** @type {string} */ path, /** @type {any} */ body) => bridge.call(path, body, asSteering);
+      const call = (/** @type {string} */ path, /** @type {any} */ body, waits = false) => bridge.call(path, body, waits ? Object.assign({ waits }, asSteering) : asSteering);
       loop = (async () => {
         try {
           const info = await bridge.info(true, asSteering);
@@ -93,7 +93,7 @@
           await call('/commands/catalog', { commands: commands.list() });
           state.connected = true; state.reason = ''; state.error = ''; notify();
           while (!signal.aborted) {
-            const next = await call('/commands/next?wait=' + WAIT);
+            const next = await call('/commands/next?wait=' + WAIT, undefined, true);
             if (signal.aborted) break;
             if (next) heard(next.clients);
             if (!next || !next.id) { await sleep(PAUSE, signal); continue; }
@@ -109,7 +109,7 @@
             (async () => {
               while (running && !own.signal.aborted) {
                 let st = null;
-                try { st = await call('/commands/' + id + '?wait=' + WAIT); } catch (_e) { st = null; }
+                try { st = await call('/commands/' + id + '?wait=' + WAIT, undefined, true); } catch (_e) { st = null; }
                 if (!running) break;
                 if (st && (st.state === 'cancelling' || st.state === 'cancelled')) { own.abort(); break; }
                 await sleep(CANCEL_POLL, own.signal);

@@ -24,7 +24,8 @@
       async function count() {
         const ds = o.dataset(); if (!ds || !open()) return;
         const kitNow = await kit(); if (!s.chosen) s.chosen = await kitNow.chosen();
-        const stamp = s.chosen.includes('climate') ? await kitNow.stamp(ds.id) : ''; const d = o.draft(); const key = JSON.stringify([ds.id, ds.updatedAt, s.chosen, d.ops, stamp]);
+        const climate = s.chosen.includes('climate'); if (climate) await D.ensure(['analysera'], () => D.require('analysis/climate-external').watch(ds.id, el, { alive: () => open() && (o.dataset() || {}).id === ds.id && /** @type {string[]} */ (s.chosen).includes('climate'), done: sync }));
+        const stamp = climate ? await kitNow.stamp(ds.id) : ''; const d = o.draft(); const key = JSON.stringify([ds.id, ds.updatedAt, s.chosen, d.ops, stamp]);
         if (s.key === key && s.drawn === ds.id && s.candidate === d.candidate) return;
         const my = ++turn; s.key = key; s.candidate = d.candidate; if (s.drawn !== ds.id) { s.got = null; render(); }
         try { const got = await kitNow.of(ds.id, s.chosen, d); if (my !== turn) return; s.got = got; s.error = ''; } catch (err) { if (my !== turn) return; s.key = ''; s.got = null; s.error = String((err && err.message) || err); }

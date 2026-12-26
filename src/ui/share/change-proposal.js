@@ -215,7 +215,7 @@
         const connector = await connectors.get(cde.connectorId);
         if (!connector) return;
         const project = projectOf(cde);
-        if (!options.confirmed && !(await overlays.dialog.confirm(t('ai.change.approve.server.confirm', { title: mine.title, project })))) return;
+        if (!options.confirmed && !(await overlays.dialog.confirm(...D.require('ui/careful').of('ai.approve.server', { title: mine.title, project })))) return;
         s.approvingServer = true; s.error = ''; render();
         try {
           const version = await opencde.approveProposal(connector, mine.approveUrl, mine.trial.id);

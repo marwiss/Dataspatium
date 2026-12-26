@@ -602,7 +602,7 @@
         } catch (err) {
           if (!err || err.status !== 428) throw err;
           const ok = await ui.dialog.open({
-            title: t('bridge.approve.title'),
+            title: t('bridge.approve.title'), careful: 'bridge.sql',
             body: h('div', { class: 'dm-stack-sm' }, h('p', { text: t('bridge.approve.text', { name: bridge.sourceLabel(source) }) }), h('pre', { class: 'dm-help-code', text: code })),
             actions: [{ label: t('common.cancel'), value: false }, { label: t('bridge.approve.ok'), variant: 'primary', value: true, primary: true }],
           });

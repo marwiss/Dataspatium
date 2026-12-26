@@ -58,20 +58,23 @@
   /**
    * Record one request: counted while in flight, with url, method, status and duration in the log. The returned function ends it
    * once, with the HTTP status, or 'redirect' for a redirect that was not followed (anything else counts as an error).
-   * @param {string} url @param {string} [method] @returns {((status: any) => void) & {answered: (status: any) => void}}
+   * One that `waits` (a program on this computer is asked whether it has anything to say, api/remote) is in the log but not in the count:
+   * it stands open the whole time and says nothing of what the app is doing.
+   * @param {string} url @param {string} [method] @param {{waits?: boolean}} [o] @returns {((status: any) => void) & {answered: (status: any) => void}}
    */
-  function record(url, method) {
+  function record(url, method, o = {}) {
+    const one = o.waits ? 0 : 1;
     const entry = { at: Date.now(), url: String(url), method: String(method || 'GET').toUpperCase(), status: null, ms: null };
     activity.log.push(entry);
     if (activity.log.length > LOG_MAX) activity.log.shift();
-    activity.active++;
+    activity.active += one;
     notify();
     let open = true;
     const said = (status) => { entry.ms = Date.now() - entry.at; entry.status = typeof status === 'number' ? status : status === 'redirect' ? 'redirect' : 'error'; };
     const done = (status) => {
       if (!open) return;
       open = false;
-      activity.active--;
+      activity.active -= one;
       said(status);
       notify();
     };
@@ -112,7 +115,7 @@
   }
   /** Track one request made here, until its answer has been read. */
   function track(url, init, promise) {
-    const done = record(url, init && init.method);
+    const done = record(url, init && init.method, { waits: !!(init && init.waits) });
     return promise.then((res) => { const status = res && res.status; done.answered(status); return follow(res, () => done(status)); }, (err) => { done(null); throw err; });
   }
 

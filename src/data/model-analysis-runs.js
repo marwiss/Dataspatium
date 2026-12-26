@@ -37,7 +37,7 @@
     const RUNS = {
       model_board: ifc(async (ds) => {
         const board = need('analysis/model-board'); const name = (/** @type {string} */ id) => t('board.card.' + id); const failed = /** @type {any[]} */ ([]);
-        const cards = (await Promise.all(board.cardsFor().map((/** @type {string} */ id) => board.card(ds, id).catch((/** @type {any} */ err) => { D.log('model-board', id, err); failed.push(left('error', `${name(id)}: ${String((err && err.message) || err)}`)); return null; })))).filter(Boolean);
+        const cards = (await Promise.all(board.cardsFor().map((/** @type {string} */ id) => board.card(ds, id, { read: true }).catch((/** @type {any} */ err) => { D.log('model-board', id, err); failed.push(left('error', `${name(id)}: ${String((err && err.message) || err)}`)); return null; })))).filter(Boolean);
         return told(board.tableOf(cards, t), { summary: t('board.note'), untried: failed.concat(cards.filter((/** @type {any} */ c) => c.missing).map((/** @type {any} */ c) => left('absent', `${name(c.id)}: ${t('board.missing.' + c.missing)}`))) });
       }),
       road_quantities: ifc((ds, a) => D.ensure(['road'], async () => {

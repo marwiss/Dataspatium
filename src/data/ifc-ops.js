@@ -282,14 +282,20 @@
      * The building's topology (decision F46 a) for the read tool get_topology and the card Topologi in Kontrollera: per storey the
      * rooms, which rooms border which, the external walls with the façade they face and the open wall ends. Like the preview it
      * starts Python when it is not running, so only the person's action may call it while Python is idle. The dataset is untouched.
-     * @param {string} datasetId @returns {Promise<any[]>} one entry per storey (python/dataspatium.py `_ifc_topology`)
+     * @param {string} datasetId @param {{engine?: any, ask?: boolean}} [options] `engine` a saved version's (data/model-diff openOther) instead of the model as it is; `ask` false never asks to fetch a package
+     * @returns {Promise<any[]>} one entry per storey (python/dataspatium.py `_ifc_topology`)
      */
-    async function topologyOf(datasetId) {
+    async function topologyOf(datasetId, options = {}) {
       const meta = await datasets.get(datasetId);
       if (!meta || !model.isModel(meta) || model.isDxf(meta)) throw new Error(D.t('op.err.ifc.notmodel'));
-      const handle = await datasets.ensureOpen(datasetId);
-      const out = await (await bridge()).runIfcTopology(await whole(handle.engine));
+      const engine = options.engine || (await datasets.ensureOpen(datasetId)).engine;
+      const out = await (await bridge()).runIfcTopology(await whole(engine), options.ask === false ? { ask: false } : {});
       return Array.isArray(out) ? out : [];
+    }
+    /** The same behind everything else, while `wanted` (the bridge's runIfcTopologyBehind); null when it has to be begun anew. @param {string} datasetId @param {() => boolean} wanted @returns {Promise<any[]|null>} */
+    async function topologyBehind(datasetId, wanted) {
+      const { engine } = await datasets.ensureOpen(datasetId);
+      return (await bridge()).runIfcTopologyBehind(await whole(engine), wanted);
     }
     /** The model dataset an IFC tool reads (IFC, not DXF), or the error the person can act on. @param {string} datasetId */
     async function modelMeta(datasetId) {
@@ -552,6 +558,6 @@
       return { changes: Array.isArray(out.changes) ? out.changes : [], truncated: !!out.truncated, instances: Number(out.instances) || 0,
         unexpressed: { created: Number(un.created) || 0, deleted: Number(un.deleted) || 0, relations: Number(un.relations) || 0, geometry: Number(un.geometry) || 0 } };
     }
-    return { python, applyTable, changeset, party, stored, edited, facts, hold, previewChangeset, forgetPreview, topologyOf, classSearch, classReportOf, nativeReportOf, coreRead, parametersOf, copyOf, editInfoOf, templatesOf, basicsOf, ruleMeasuresOf, phasesOf, typeFollowOf, originFactsOf, libraryUpdateOf, fillSplitOf, typeSolidsOf, refuseExpress, stepsSinceFetch, askedAi, whatOf, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
+    return { python, applyTable, changeset, party, stored, edited, facts, hold, previewChangeset, forgetPreview, topologyOf, topologyBehind, classSearch, classReportOf, nativeReportOf, coreRead, parametersOf, copyOf, editInfoOf, templatesOf, basicsOf, ruleMeasuresOf, phasesOf, typeFollowOf, originFactsOf, libraryUpdateOf, fillSplitOf, typeSolidsOf, refuseExpress, stepsSinceFetch, askedAi, whatOf, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
   });
 })();

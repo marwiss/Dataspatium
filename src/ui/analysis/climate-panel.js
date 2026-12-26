@@ -23,7 +23,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/analysis/climate-panel', ['ui/base', 'ui/basic', 'analysis/climate', 'api/klimatdatabas', 'analysis/climate-declaration', 'analysis/climate-form', 'analysis/climate-transport', 'docgen/climate-report', 'data/ruleset-choice', 'analysis/climate-composite', 'analysis/climate-source', 'platform/turns', 'data/element-standing', 'ui/analysis/left-out', 'analysis/climate-kept', 'ui/analysis/climate-sources', 'analysis/climate-doubt', 'ui/analysis/climate-doubt-card'], (base, basic, climate, klimatdb, declaration, form, transport, report, choice, composite, source, turns, standing, leftOut, climateKept, sources, doubts, doubtCard) => {
+  D.define('ui/analysis/climate-panel', ['ui/base', 'ui/basic', 'analysis/climate', 'api/klimatdatabas', 'analysis/climate-declaration', 'analysis/climate-form', 'analysis/climate-transport', 'docgen/climate-report', 'data/ruleset-choice', 'analysis/climate-composite', 'analysis/climate-source', 'platform/turns', 'data/element-standing', 'ui/analysis/left-out', 'analysis/climate-kept', 'ui/analysis/climate-sources', 'analysis/climate-doubt', 'ui/analysis/climate-doubt-card', 'analysis/climate-external', 'analysis/climate-figures'], (base, basic, climate, klimatdb, declaration, form, transport, report, choice, composite, source, turns, standing, leftOut, climateKept, sources, doubts, doubtCard, external, figures) => {
     const { h, t, i18n, replace } = base;
     const VIEWS = ['summary', 'layers', 'elements', 'materials', 'site', 'settle', 'form', 'declaration', 'life'];
     /** Without the Swedish declaration's rules (B-289): what is measured, with every element counted; its categories, form and basis are not shown. */
@@ -37,14 +37,12 @@
     /** The choice that each element of a material has the row of its own strength class (P-2246); taken back, never kept. */ const OWN_GRADE = 'byggdelens';
     const EPD_UNITS = ['kg', 'm3', 'm2', 'st'];
     const SETTLE_TO = ['grund', 'barande', 'skarm', 'inner', 'ingar_inte'];
-    const OPENINGS = /^IFC(WALL|WALLSTANDARDCASE|WALLELEMENTEDCASE|DOOR|DOORSTANDARDCASE|WINDOW|WINDOWSTANDARDCASE)$/;
 
     /** @param {any} ctx shell context @param {{refresh?: () => void}} [options] refresh draws the fields and the result again */
     function create(ctx, options = {}) {
       const { ui, shell } = ctx;
       const s = { view: 'summary', value: 'conservative', busy: '', format: 'docx', against: '' };
       /** The model's facts, per dataset and version: {key, promise}. @type {{key: string, promise: Promise<any>}|null} */ let gathered = null;
-      /** IsExternal from the topology, per dataset and version. @type {{key: string, map: Map<number, boolean>}|null} */ let topo = null;
       /** The kept database: undefined until read, null when there is none. @type {any} */ let db;
       /** Which database counts: '' for Boverket's, else the word of the country's own (analysis/climate-source). */ let basis = '';
       /** @type {Record<string, string>|null} */ let choices = null;
@@ -57,12 +55,13 @@
       /** The builder as entered for each model, only in memory unless the person has ticked to keep it. @type {Map<string, any>} */ const builders = new Map();
       const refresh = () => { if (options.refresh) options.refresh(); };
       const number = (v, digits = 1) => i18n.formatNumber(v, { maximumFractionDigits: digits });
-      const keyOf = (ds) => ds.id + ':' + (ds.updatedAt || '');
+      /** The state of each model's building, read when it is loaded: a choice of resource changes no element, and nothing is read again for it. @type {Map<string, string>} */ const states = new Map();
+      const keyOf = (ds) => ds.id + ':' + (states.get(ds.id) || ds.updatedAt || '');
 
       /** What the inspector says of the values, null until it has been drawn: it is drawn before the values are read. */ let said = /** @type {string|null} */ (null);
       const sourced = () => (db || basis ? sourceText() : t('climate.inspector.source'));
       async function load(ds) {
-        basis = await source.basis(); db = await source.db(basis, ds.id);
+        states.set(ds.id, await external.keyOf(ds.id)); basis = await source.basis(); db = await source.db(basis, ds.id);
         if (said !== null && said !== sourced()) { said = null; if (options.told) options.told(); }
         choices = await climate.choices(ds.id, basis);
         settled = await climate.settled(ds.id);
@@ -88,20 +87,16 @@
           return doubts.split(await turns.through(doubts.findSteps(rows, facts, { db, basis, value, choices: choices || {}, counts: groups ? (/** @type {any} */ r) => groups.includes(r.category) : undefined, now, others })), (await climateKept.of(ds.id)).right);
         } catch (err) { D.log('climate-panel', err); return null; }
       }
-      const derivedFor = (ds) => (topo && topo.key === keyOf(ds) ? topo.map : null);
       const sourceText = () => source.sourceText(db || null, basis);
       /** A text of the source that counts: the country's own, or Boverket's. @param {string} id @param {string} otherwise @param {any} [p] */
       const wording = (id, otherwise, p) => t(basis ? `climate.${basis}.${id}` : otherwise, p);
-      /** Walls, doors and windows whose IsExternal the file does not give. */
-      const missingExternal = (data) => data.elements.filter((e) => !e.left && e.external === null && OPENINGS.test(String(e.cls || '').toUpperCase())).length;
 
       /** The choices above the result: what to show, which A1–A3 value, the database and IsExternal from the topology. */
       async function fields(ds) {
         await load(ds); if (!views().includes(s.view)) s.view = views()[0];
         const data = await dataOf(ds).catch(() => null);
-        const missing = data && data.hasFile ? missingExternal(data) : 0;
-        const derived = derivedFor(ds);
-        const decided = data && data.hasFile ? await turns.through(climate.decideSteps(data, { derived, settled })) : null;
+        const missing = data && data.hasFile ? external.missing(data) : 0;
+        const decided = data && data.hasFile ? await external.decide(ds.id, data, settled) : null; const derived = decided ? decided.derived : null;
         const out = decided ? climate.stepsOf(decided.elements) : null;
         const mats = decided && db ? climate.materialStepsOf(decided.posts, db, choices || {}, await source.library(db), data.materialProps) : null;
         const steps = (out ? out.steps : []).concat(mats ? mats.steps : []); const national = source.own();
@@ -118,7 +113,7 @@
             h('span', { class: 'dm-help dm-grow', 'data-climate-db': '', text: sourceText() }),
             basis ? null : ui.button({ label: t(db ? 'climate.db.refetch' : 'climate.db.fetch'), icon: 'download', size: 'sm', variant: db ? 'ghost' : 'primary', loading: s.busy === 'db', title: t(db ? 'climate.db.refetch.hint' : 'climate.db.fetch.hint'), 'data-climate-fetch': '', onClick: () => fetchDb() }),
             basis ? nationalFiles(ds) : null,
-            missing && !derived ? ui.button({ label: t('climate.topology'), icon: 'scan-line', size: 'sm', loading: s.busy === 'topology', title: t('climate.topology.hint', { n: i18n.formatNumber(missing) }), 'data-climate-topology': '', onClick: () => deriveExternal(ds) }) : null,
+            missing && (!derived || decided.outside.why) ? ui.button({ label: t('climate.topology'), icon: 'scan-line', size: 'sm', loading: s.busy === 'topology', title: t('climate.topology.hint', { n: i18n.formatNumber(missing) }), 'data-climate-topology': '', onClick: () => deriveExternal(ds) }) : null,
             steps.length ? ui.button({ label: t('climate.write'), icon: 'save', size: 'sm', title: t('climate.write.hint', { n: i18n.formatNumber(out ? out.written : 0), m: i18n.formatNumber(mats ? mats.written : 0), kept: i18n.formatNumber(out ? out.kept : 0) }), 'data-climate-write': String(out ? out.written : 0), 'data-climate-write-materials': String(mats ? mats.written : 0), onClick: () => writeSteps(ds, steps) }) : null),
         ];
       }
@@ -176,8 +171,7 @@
         if (s.busy) return;
         s.busy = 'topology'; refresh();
         try {
-          const map = climate.externalFromTopology(await D.require('data/ifc-ops').topologyOf(ds.id));
-          topo = { key: keyOf(ds), map };
+          const map = await external.derive(ds.id);
           shell.log(t('climate.topology.done', { n: i18n.formatNumber(map.size) }), 'ok');
         } catch (err) {
           const msg = String((err && err.message) || err).trim().split('\n').pop() || '';
@@ -196,6 +190,7 @@
         out.push(standing.text(standing.summary(decided.left, decided.elements)));
         const derived = decided.elements.filter((e) => e.externalFrom).length;
         if (derived) out.push(t('climate.note.derived', { n: i18n.formatNumber(derived) }));
+        if (external.note(decided.outside)) out.push(external.note(decided.outside) + '.');
         const solid = climate.solidOf(rows);
         if (solid) out.push(t('coverage.gross.used', { n: i18n.formatNumber(solid) }));
         const unsure = decided.elements.filter((e) => e.uncertain).length;
@@ -237,7 +232,9 @@
         // What the browser had for every model is told of whichever view it is, since the figures do not have it (P-2490, P-2510).
         const list = Array.from(new Map(decided.posts.map((/** @type {any} */ p) => [p.key, p])).values()); const guids = decided.elements.map((/** @type {any} */ e) => e.guid).filter(Boolean); const earlier = await climateKept.earlier(ds.id, list.map((/** @type {any} */ m) => m.key), basis, guids);
         const doubt = hooks.isCurrent() ? await doubtOf(ds, data, rows, site) : null; if (!hooks.isCurrent()) return { cards: [], doubt };
-        return { doubt, cards: [doubt ? doubtCard.card(ctx, ds, doubt, doubtState, () => { refresh(); refocus('[data-climate-doubt] summary'); }) : null,
+        // The tables say it in their note; these views have none.
+        const untold = ['declaration', 'life', 'settle'].includes(s.view) ? external.note(decided.outside) : '';
+        return { doubt, cards: [untold ? h('p', { class: 'dm-help dm-small', 'data-climate-untold': '', text: untold + '.' }) : null, doubt ? doubtCard.card(ctx, ds, doubt, doubtState, () => { refresh(); refocus('[data-climate-doubt] summary'); }) : null,
           // What is left out since it is not new stands over the result, whichever view has it (P-2483).
           leftOut.card(ctx, ds, decided.left, decided.elements, swedish() ? t('standing.rule.SE') : ''),
           earlier.keys.length || earlier.elements ? sources.earlierCard(ctx, ds, earlier, { materials: list, db, basis, guids }, refresh) : null].filter(Boolean) };
@@ -254,7 +251,8 @@
           return;
         }
         if (!hooks.isCurrent()) return;
-        const decided = await turns.through(climate.decideSteps(data, { derived: derivedFor(ds), settled }));
+        external.watch(ds.id, resultEl, { alive: () => hooks.isCurrent() && resultEl.isConnected, done: () => { if (s.view !== 'form' && s.view !== 'site') refresh(); } });
+        const decided = await external.decide(ds.id, data, settled);
         const rows = await turns.through(climate.computeSteps(decided.posts, { db, choices: choices || {}, value: /** @type {any} */ (s.value), specific: declaration.specificOf(data.posts, data.epds, epds || {}, basis), transport: declaration.transportOf(site, db) }));
         if (!hooks.isCurrent()) return;
         if (s.view !== 'form' && s.view !== 'site') { Object.assign(decided, await overResult(ds, decided, data, rows, site, hooks)); if (!hooks.isCurrent()) return; }
@@ -267,7 +265,7 @@
           return;
         }
         if (s.view === 'site') { siteView(ds, resultEl, data, site); return; }
-        if (s.view === 'life') { await D.require('ui/analysis/climate-life-panel').show(ctx, ds, resultEl, { decided, rows, site, area: declaration.areaOf(site, data.area).value, db, standing: { db, choices: choices || {}, settled, derived: derivedFor(ds), value: basis ? 'conservative' : s.value } }, { isCurrent: hooks.isCurrent, refresh, refocus, createDataset: hooks.createDataset }); return decided; }
+        if (s.view === 'life') { await D.require('ui/analysis/climate-life-panel').show(ctx, ds, resultEl, { decided, rows, site, area: declaration.areaOf(site, data.area).value, db, standing: { db, choices: choices || {}, settled, value: basis ? 'conservative' : s.value } }, { isCurrent: hooks.isCurrent, refresh, refocus, createDataset: hooks.createDataset }); return decided; }
         if (s.view === 'declaration') {
           const ref = s.against ? (await versionsOf(ds)).find((c) => refKey(c) === s.against) : null;
           let against = null; let failed = '';
@@ -307,7 +305,7 @@
         const diff = D.require('analysis/quantity-diff'); const name = t('climate.against.title', { name: against.label });
         const list = (x, key) => (x.rows.length ? h('ul', { class: 'dm-stack-xs', ['data-climate-against-' + key]: String(x.rows.length) }, x.rows.slice(0, MOST_LINES).map((r) => h('li', { class: 'dm-small', text: diff.line(r) })),
           x.rows.length > MOST_LINES ? h('li', { class: 'dm-help dm-small', text: t('kontrollera.classes.more', { n: i18n.formatNumber(x.rows.length - MOST_LINES) }) }) : null) : h('p', { class: 'dm-help dm-small', text: t('climate.against.same') }));
-        return h('div', { class: 'dm-card dm-stack-sm', 'data-climate-against-card': '' }, h('h4', { text: name }), h('p', { class: 'dm-help dm-small', text: t('climate.against.note') + ' ' + t('climate.against.order', { name: against.label }) }),
+        return h('div', { class: 'dm-card dm-stack-sm', 'data-climate-against-card': '' }, h('h4', { text: name }), h('p', { class: 'dm-help dm-small', text: t('climate.against.note') + ' ' + t('climate.against.order', { name: against.label }) + (external.note(against.outside) ? ` ${against.label}: ${external.note(against.outside)}.` : '') }),
           h('strong', { class: 'dm-small', text: t('climate.against.figures') }), list(against.figures, 'figures'), h('strong', { class: 'dm-small', text: t('climate.against.quantities') }), list(against.quantities, 'quantities'),
           against.quantities.rows.length ? h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('text.create.dataset'), title: t('tip.dataset'), icon: 'table', size: 'sm', 'data-climate-against-save': '', onClick: () => hooks.createDataset(Object.assign({ name: `${ds.name}: ${name}` }, against.quantities)) })) : null);
       }
@@ -391,7 +389,9 @@
       }
       /** Keep the person's choices of resource and draw again, with the focus back on the select that changed. */
       async function choose(ds, picks, focusKey) {
-        choices = await climate.choose(ds.id, picks, basis);
+        // The same step as the command change_climate_data, so that undo takes it back (P-2911).
+        await figures.choose(ds.id, { basis, db, choices, posts: (await external.decide(ds.id, await dataOf(ds), settled)).posts }, picks);
+        choices = await climate.choices(ds.id, basis);
         refresh();
         if (focusKey) refocus(`[data-climate-material="${CSS.escape(focusKey)}"]`);
       }
@@ -647,7 +647,7 @@
           surfaces.map((g, i) => h('div', { class: 'dm-row-wrap', 'data-climate-surface-row': String(i), 'data-climate-surface-sure': String(g.sure) },
             h('span', { class: 'dm-grow' }, h('strong', { text: `${g.label} (${i18n.formatNumber(g.count)})` }), h('br'), h('span', { class: 'dm-help', text: `${g.text} · ${kept(g)}` })),
             basic.select('', [{ value: '', label: t('climate.settle.rules') }, { value: 'ingar', label: t('climate.settle.surface.ingar') }, { value: 'ingar_inte', label: t('climate.settle.surface.ingar_inte') }], g.choice,
-              (v) => settleGroup(ds, { guids: g.keys }, v, i, 'surface'), { 'aria-label': t('climate.settle.surface.choose', { name: g.label }), 'data-climate-surface': String(i), inline: true })))) : null;
+              (v) => settleGroup(ds, { label: g.label, guids: g.keys }, v, i, 'surface'), { 'aria-label': t('climate.settle.surface.choose', { name: g.label }), 'data-climate-surface': String(i), inline: true })))) : null;
         const table = Object.assign(climate.settleTable(decided.elements, decided.posts), { name: `${ds.name}: ${t('climate.view.settle')}`, note: t('climate.note.settle.list') });
         const head = h('div', { class: 'dm-row-wrap', 'data-climate-result': 'settle' },
           h('span', { class: 'dm-help dm-grow', text: groups.length || surfaces.length ? t('climate.note.settle.help') : t('climate.note.settle.none') }),
@@ -656,7 +656,8 @@
       }
       /** Settle a whole group, of elements or of surface layers; the empty choice hands it back to the rules. */
       async function settleGroup(ds, group, value, index, what = 'settle') {
-        settled = await climate.settle(ds.id, Object.fromEntries(group.guids.map((g) => [g, value || null])));
+        const to = t(!value ? 'climate.settle.rules' : what === 'surface' ? 'climate.settle.surface.' + value : 'climate.cat.' + value);
+        await figures.keep(ds.id, { settled: Object.fromEntries(group.guids.map((/** @type {string} */ g) => [g, value || null])) }, t('commands.climate.settle.step', { name: group.label, n: i18n.formatNumber(group.guids.length), to })); settled = await climate.settled(ds.id);
         refresh();
         refocus(`[data-climate-${what}="${index}"]`);
       }

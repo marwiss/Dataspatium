@@ -80,5 +80,27 @@
     return 'ok';
   });
 
+  test('approve: a question whose yes hands something out or lets an AI do something starts on its no', async (assert) => {
+    await D.ensure(['flows', 'assistant', 'chat']); const overlays = D.require('ui/overlays'); const label = () => { const at = /** @type {any} */ (document.activeElement); const b = at && at.closest('dm-button'); return b && b.closest('dialog[open]') ? b.getAttribute('label') || b.textContent.trim() : at && at.tagName; };
+    const shut = async (/** @type {Promise<any>} */ asked, /** @type {string} */ what, /** @type {string} */ no) => {
+      const dlg = /** @type {HTMLDialogElement} */ (await waitFor(() => document.querySelector('dialog[open]'), 8000, what)); await new Promise((r) => setTimeout(r, 30));
+      assert.equal(label(), no, what); /** @type {HTMLElement} */ (document.activeElement).click(); const got = await asked; assert.ok(!dlg.isConnected, what + ' is closed'); return got;
+    };
+    const image = { mime_type: 'image/gif', base64: 'R0lGODlhAQABAAAAACwAAAAAAQABAAA=', width: 1, height: 1 }; const picture = D.require('ui/picture-ask').ask;
+    for (const photo of [true, false]) assert.equal(await shut(picture({ image, shows: 'Karta', photo, to: 'Program', datasets: ['Tomten'], lasts: !photo }), photo ? 'a photo' : 'a drawn picture', t('common.cancel')), false);
+    const approve = D.require('ui/approve').approve; assert.equal(await shut(approve({ name: 'run_python' }, { code: 'print(1)' }, { source: 'bridge' }), 'code', t('common.cancel')), false);
+    // While an AI works the approval has Stopp too, and that is not where it starts.
+    const aiLog = D.require('data/ai-log'); const e = aiLog.begin({ name: 'set_values', title: 'Prov', by: { way: 'bridge', name: 'Prov' }, writes: true });
+    try { assert.equal(await shut(approve({ name: 'run_python' }, { code: 'print(1)' }, { source: 'bridge' }), 'beside Stopp', t('common.cancel')), false); } finally { aiLog.end(e, { state: 'done' }); }
+    assert.equal(await shut(overlays.dialog.confirm('Skicka?', { okLabel: 'Skicka', careful: 'clash.send' }), 'a careful confirmation', t('common.cancel')), false);
+    // A box to tick beside such a question is not where it starts either. Every such question is opened in tests/careful.test.js.
+    const box = document.createElement('input'); box.type = 'checkbox'; box.checked = true; const acts = () => [{ label: 'Nej', value: false }, { label: 'Ja', value: true, primary: true }];
+    assert.equal(await shut(overlays.dialog.open({ title: 'Prov', careful: 'approve', body: box, actions: acts() }), 'beside a box', 'Nej'), false); assert.equal(box.checked, true);
+    // The bridge offering an AI chat all there is in the app.
+    assert.equal(await shut(D.require('ui/settings/chat').connect({}, { port: 8765, code: 'x' }), 'an AI chat', t('common.cancel')), false);
+    assert.equal(await shut(overlays.dialog.confirm('Fortsätt?', { okLabel: 'Fortsätt' }), 'any other starts on its yes as before', 'Fortsätt'), true);
+    return 'ok';
+  }, 60000);
+
   test('approve: cleanup', async () => { for (const x of undo) await x().catch(() => {}); });
 })();

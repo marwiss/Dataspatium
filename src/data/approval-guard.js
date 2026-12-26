@@ -7,7 +7,8 @@
  * that code left behind (the bridges to Python and R). An approval, or a tie of one to a thing, a person or another approval, that was
  * not there is refused, and so is one that is gone while what it approved still stands. What is compared is what they say, since the
  * numbers in a file may change: an approval by its attributes and those who asked and answered, a thing by its GlobalId, and a thing
- * without one by its number and class, or by what it holds. Whether an approved thing was itself changed is not looked at.
+ * without one by its number and class, or by what it holds. Whether an approved thing was itself changed is not looked at. A change set
+ * may hold steps of the person's own beside the AI's: what those approve is theirs, and all else is compared as before (P-2920).
  */
 (function () {
   'use strict';
@@ -83,10 +84,28 @@
     }
     const APPROVAL = 'IFCAPPROVAL';
     /**
-     * What a file says of approvals: each by what it says, and every tie of one to something. @param {Record<string, [string, string]>} got
-     * @returns {{approvals: Set<string>, ties: {approval: string, keys: string[], at: string}[]}} keys: the ways the tie is known by; at: the thing by GlobalId, or number and class
+     * The person's own steps among an AI's (set_approval, or an approval's attributes set by hand), as the guard reads them.
+     * @typedef {{key: string, status: string|null, remove: boolean, ids: Set<string>, anew: boolean, party: boolean, tie: boolean}} Own
+     * @param {any[]} steps @returns {{steps: Own[], entities: Set<string>}} entities: those whose attributes the person set, by number or GlobalId
      */
-    function facts(got) {
+    function ownOf(steps) {
+      const out = /** @type {Own[]} */ ([]); const entities = /** @type {Set<string>} */ (new Set()); const text = (/** @type {any} */ v) => String(v === null || v === undefined ? '' : v).trim();
+      for (const op of steps) {
+        if (op.tool === 'set_entity_attributes') { entities.add(text(op.id).replace(/^#/, '')); continue; }
+        if (!text(op.identifier) && !text(op.name)) continue;
+        const list = (Array.isArray(op.ids) ? op.ids : []).map((/** @type {any} */ x) => (x && typeof x === 'object' ? 'new' : text(x).replace(/^#/, ''))); const known = list.filter((/** @type {string} */ x) => /^\d+$/.test(x) || x.length === 22);
+        out.push({ key: text(op.identifier) ? 'id:' + text(op.identifier) : 'name:' + text(op.name), status: text(op.status) || null, remove: !!op.remove, ids: new Set(known), anew: known.length < list.length,
+          party: ['requested_by', 'given_by', 'requested_by_person', 'given_by_person'].some((k) => op[k] !== null && op[k] !== undefined), tie: op.objective !== null && op.objective !== undefined });
+      }
+      return { steps: out, entities };
+    }
+    /**
+     * What a file says of approvals: each by what it says, and every tie of one to something. @param {Record<string, [string, string]>} got
+     * @param {{steps: Own[], entities: Set<string>}} [own] the person's own steps: an approval of theirs is known by its name alone
+     * @returns {{approvals: Set<string>, status: Map<string, string>, ties: {approval: string, keys: string[], at: string, ref: string, cls: string, mine: boolean}[]}} keys: the ways the tie is known by; at: the
+     *   thing by GlobalId, or number and class; ref: its number; mine: a tie whose attributes the person set; status: what the person's approvals say
+     */
+    function facts(got, own = { steps: [], entities: new Set() }) {
       const known = /** @type {Map<string, string>} */ (new Map());
       /** @param {string} id @param {number} [deep] @returns {string} */
       function told(id, deep = 0) {
@@ -97,50 +116,67 @@
         const out = x[0] + '(' + x[1].replace(/'(?:[^']|'')*'|#\d+|\s+/g, (m) => (m[0] === "'" ? JSON.stringify(said(m)) : m[0] === '#' ? told(m.slice(1), deep + 1) : '')) + ')';
         known.set(id, out); return out;
       }
+      const status = /** @type {Map<string, string>} */ (new Map());
+      /** An approval as it is compared: by all it says, or by its name when a step of the person's own is about it. @param {string} id */
+      function label(id) {
+        if (own.entities.has(id)) return 'own:#' + id; if (!own.steps.length) return told(id);
+        const a = split(got[id][1]).map((x) => { const v = x.trim(); return v[0] === "'" ? said(v).trim() : ''; }); const old = a.length < 8; // IFC2X3 has them in another order
+        const names = ['id:' + a[old ? 6 : 0], 'name:' + a[old ? 5 : 1]]; const step = own.steps.find((x) => names.includes(x.key)); if (!step) return told(id);
+        status.set('own:' + step.key, a[old ? 2 : 4]); return 'own:' + step.key;
+      }
       const refsOf = (/** @type {string} */ s) => (s.replace(/'(?:[^']|'')*'/g, '').match(/#\d+/g) || []).map((r) => r.slice(1));
       const approvals = /** @type {Set<string>} */ (new Set()); const ties = /** @type {any[]} */ ([]);
       for (const [id, [cls, args]] of Object.entries(got)) {
-        if (cls === APPROVAL) { approvals.add(told(id)); continue; }
+        if (cls === APPROVAL) { approvals.add(label(id)); continue; }
         if (!/^IFC\w*APPROVAL/.test(cls)) continue;
+        const guidOf = /^\s*'([^']{22})'/.exec(args); const mine = own.entities.has(id) || !!(guidOf && own.entities.has(guidOf[1]));
         const all = split(args); if (cls.startsWith('IFCREL')) all.splice(0, 2); // its own GlobalId and who made it
         const words = all.map((a) => (refsOf(a).length ? '' : a.replace(/'(?:[^']|'')*'/g, (m) => JSON.stringify(said(m))))).join('|');
         const members = all.flatMap((a, i) => refsOf(a).map((ref) => ({ i, ref, x: got[ref] })));
         for (const a of members) {
           if (!a.x || a.x[0] !== APPROVAL) continue;
-          const others = members.filter((m) => m !== a && !(m.i === a.i && m.x && m.x[0] === APPROVAL)); const head = `${cls}|${words}|${a.i}:${told(a.ref)}|`;
+          const others = members.filter((m) => m !== a && !(m.i === a.i && m.x && m.x[0] === APPROVAL)); const head = `${cls}|${words}|${a.i}:${label(a.ref)}|`;
           for (const m of others) {
             const guid = m.x && /^\s*'([^']{22})'/.exec(m.x[1]); const at = guid ? guid[1] : `#${m.ref}:${m.x ? m.x[0] : ''}`;
-            ties.push({ approval: told(a.ref), at, keys: (guid ? [guid[1]] : [at, told(m.ref)]).map((k) => `${head}${m.i}:${k}`) });
+            ties.push({ approval: label(a.ref), at, ref: m.ref, cls: m.x ? m.x[0] : '', mine, keys: (guid ? [guid[1]] : [at, told(m.ref)]).map((k) => `${head}${m.i}:${k}`) });
           }
         }
       }
-      return { approvals, ties };
+      return { approvals, status, ties };
     }
-    /** @param {Uint8Array} bytes @returns {Promise<{approvals: Set<string>, ties: any[]}>} */
-    const read = async (bytes) => facts(await onParts(bytes, dataspatiumApprovalParts));
+    /** @param {Uint8Array} bytes @param {{steps: Own[], entities: Set<string>}} [own] @returns {Promise<ReturnType<typeof facts>>} */
+    const read = async (bytes, own) => facts(await onParts(bytes, dataspatiumApprovalParts), own);
     /** A function that stands alone, on a file's parts: here for a small file, in a worker for a large one. @param {Uint8Array} bytes @param {Function} fn @param {any[]} [more] */
     const onParts = (bytes, fn, more = []) => (bytes.length <= scan.HERE ? Promise.resolve(fn([new TextDecoder('latin1').decode(bytes)], ...more)) : scan.inWorker(bytes, `(parts) => (${fn})(parts, ...${JSON.stringify(more)})`));
 
     /**
      * Whether an AI may have made a file out of others. @param {Uint8Array|null} was the model as it was, or null when it is made anew @param {Uint8Array} now
      * @param {() => Promise<Uint8Array[]>} [sources] the models it may have come from, read only when it holds an approval
-     * @returns {Promise<boolean>}
+     * @param {any[]} [steps] the person's own steps in the change @returns {Promise<boolean>}
      */
-    async function kept(was, now, sources) {
-      let next; try { next = await read(now); } catch (err) { D.log('approval-guard', err); return false; }
-      const before = was ? await read(was) : null;
+    async function kept(was, now, sources, steps = []) {
+      const own = ownOf(steps); let next; try { next = await read(now, own); } catch (err) { D.log('approval-guard', err); return false; }
+      const before = was ? await read(was, own) : null;
       if (!next.approvals.size && !next.ties.length && !(before && (before.approvals.size || before.ties.length))) return true;
       const from = before ? [before] : []; if (sources) for (const b of await sources()) from.push(await read(b));
       const approvals = new Set(from.flatMap((f) => [...f.approvals])); const ties = new Set(from.flatMap((f) => f.ties.flatMap((t) => t.keys)));
-      if ([...next.approvals].some((a) => !approvals.has(a)) || next.ties.some((t) => !t.keys.some((k) => ties.has(k)))) return false;
+      const byPerson = (/** @type {string} */ label) => own.steps.filter((x) => 'own:' + x.key === label);
+      /** Whether a step of the person's own reaches this tie: a thing it names, one made in the same change, or who asked, answered or is to be answered. */
+      const reached = (/** @type {any} */ t, /** @type {boolean} */ gone) => t.mine || t.approval.startsWith('own:#') || byPerson(t.approval).some((x) => (!gone || x.remove ? x.ids.has(t.at) || x.ids.has(t.ref) : false)
+        || (gone && x.remove && t.at[0] === '#') || (x.party && /^IFC(PERSON|ORGANIZATION|PERSONANDORGANIZATION|ACTORROLE)$/.test(t.cls)) || (x.tie && /^IFC(OBJECTIVE|METRIC)$/.test(t.cls)));
+      if ([...next.approvals].some((a) => !approvals.has(a) && !byPerson(a).some((x) => !x.remove))) return false;
+      // What the person's approval says now is what they wrote, or what it said before.
+      for (const [a, now_] of next.status) { const told = byPerson(a).filter((x) => x.status && !x.remove); if (told.length ? !told.some((x) => x.status === now_) : now_ !== ((before && before.status.get(a)) || '')) return false; }
+      const more = next.ties.filter((t) => !t.keys.some((k) => ties.has(k)) && !reached(t, false)); if (more.some((t) => !byPerson(t.approval).some((x) => x.anew))) return false;
+      if (more.length && was && (await onParts(was, dataspatiumStillThere, [[...new Set(more.map((t) => t.at))]])).length) return false;
       if (!before) return true;
       // Gone, while what it was about still stands: taken away. With the thing itself it goes as it should.
-      const has = new Set(next.ties.flatMap((t) => t.keys)); const gone = before.ties.filter((t) => !t.keys.some((k) => has.has(k)));
+      const has = new Set(next.ties.flatMap((t) => t.keys)); const gone = before.ties.filter((t) => !t.keys.some((k) => has.has(k)) && !reached(t, true));
       if (gone.length && (await onParts(now, dataspatiumStillThere, [[...new Set(gone.map((t) => t.at))]])).length) return false;
-      return [...before.approvals].every((a) => next.approvals.has(a) || gone.some((t) => t.approval === a));
+      return [...before.approvals].every((a) => next.approvals.has(a) || a.startsWith('own:#') || byPerson(a).some((x) => x.remove) || gone.some((t) => t.approval === a));
     }
-    /** Refuses a new version of a model that an AI made. @param {Uint8Array} was @param {Uint8Array} now @returns {Promise<void>} */
-    async function version(was, now) { if (!(await kept(was, now))) throw refused(); }
+    /** Refuses a new version of a model that an AI made. @param {Uint8Array} was @param {Uint8Array} now @param {any[]} [steps] the person's own steps in it @returns {Promise<void>} */
+    async function version(was, now, steps) { if (!(await kept(was, now, undefined, steps))) throw refused(); }
     /** Refuses a model that an AI's code made. @param {Uint8Array} bytes @param {(string|null|undefined)[]} ids the datasets the code was given @returns {Promise<void>} */
     async function made(bytes, ids) {
       const sources = async () => {

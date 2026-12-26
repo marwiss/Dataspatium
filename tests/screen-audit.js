@@ -9,6 +9,8 @@
   'use strict';
   const D = /** @type {any} */ (globalThis).Dataspatium;
   D.define('tests/screen-audit', [], () => {
+    /** The first words of the app's text keys (ai, model …). @type {Set<string>|null} */ let first = null;
+    const areas = () => first || (first = new Set(D.require('ui/i18n').keys('sv').map((/** @type {string} */ k) => k.split('.')[0])));
     /** What is wrong to the eye: sideways scrolling, texts cut off, buttons on each other, small touch targets, low contrast, keys for texts. @param {ParentNode} [root] the part of the page */
     function audit(root = document.body) {
       /** @type {Set<string>} */ const out = new Set(); const narrow = innerWidth < 1100; const body = document.documentElement;
@@ -26,7 +28,10 @@
         if (over && /hidden|clip/.test(cs.overflowX) && own && !e.closest('.dm-left .dm-list-item, .dm-left [role="treeitem"], .dm-left .dm-list-sub, .dm-left .dm-truncate') && !e.getAttribute('data-tip') && !e.title && !e.closest('[data-tip]')) out.add(`CUT ${word(e)} ${e.scrollWidth} > ${e.clientWidth}`);
         const pane = own && e.closest('.dm-right, .dm-left, dialog');
         if (pane) { const p = pane.getBoundingClientRect(); if ((r.right > p.right + 1 || r.left < p.left - 1) && !e.closest('.dm-table-scroll, .dm-gantt, pre')) out.add(`OUTSIDE ${word(e)} by ${Math.round(Math.max(r.right - p.right, p.left - r.left))}`); }
-        if (own && /^[a-z][a-z0-9]*(\.[a-zA-Z0-9_]+){1,}$/.test(own) && !/\.[a-z]{2,4}$/.test(own)) out.add('KEY ' + word(e));
+        const key = (/** @type {string} */ x) => /^[a-z][a-z0-9]*(\.[a-zA-Z0-9_]+){1,}$/.test(x) && !/\.[a-z]{2,4}$/.test(x);
+        if (own && key(own)) out.add('KEY ' + word(e));
+        // What a choice offers is not drawn until it opens; a table's column (towns.Town) is no key.
+        if (e.tagName === 'SELECT') for (const x of e.options) if (key(x.text.trim()) && areas().has(x.text.trim().split('.')[0])) out.add(`KEY ${x.text.trim()} in ${word(e)}`);
         if (own && !e.closest('[disabled], [aria-disabled="true"]')) {
           const c = rgb(cs.color); let b = null; for (let p = e; p && !b; p = p.parentElement) { const g = rgb(getComputedStyle(p).backgroundColor); if (g && g[3] > 0.95) b = g; }
           if (c && b && c[3] > 0.95) { const [hi, lo] = [lum(c), lum(b)].sort((m, n) => n - m); const k = (hi + 0.05) / (lo + 0.05); if (k < 4.5) out.add(`CONTRAST ${word(e)} ${k.toFixed(1)}`); }

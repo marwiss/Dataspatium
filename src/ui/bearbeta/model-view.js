@@ -1644,12 +1644,14 @@
         D.require('data/draw-status').keep(ds.id, status).catch((err) => D.log('model-view', 'draw status', err));
       }
       /** What stands in the openings of the walls (data/opening-fills, P-2546), read once for each version when it is asked for; null until then. */
-      let openingsRead = { key: '', facts: /** @type {any} */ (null) };
+      let openingsRead = { key: '', facts: /** @type {any} */ (null), wait: /** @type {Promise<boolean>|null} */ (null) };
       function openingFacts() {
         if (!ds || isDxf() || facts().geometry === 'server' || facts().points) return null; const k = `${ds.id}:${ds.updatedAt || ''}`; if (openingsRead.key === k) return openingsRead.facts;
-        const mine = openingsRead = { key: k, facts: null };
-        D.require('data/opening-fills').read(ds.id).then((got) => { mine.facts = got; if (openingsRead === mine && slots) renderInspector(); }).catch((err) => D.log('model-view', 'openings', err)); return null;
+        const id = ds.id; const mine = openingsRead = { key: k, facts: null, wait: /** @type {Promise<boolean>|null} */ (null) };
+        mine.wait = D.require('data/opening-fills').read(ds.id).then((got) => { mine.facts = got; }).catch((err) => D.log('model-view', 'openings', err)).then(() => { mine.wait = null; if (openingsRead === mine && slots) renderInspector(); return !!(ds && ds.id === id && slots); }); return null;
       }
+      /** The reading of the openings while it goes on, null when it is done or cannot be: what hangs on it waits (P-2943); false when the model has been left meanwhile. */
+      const openingsWait = () => { openingFacts(); return openingsRead.wait; };
       /** The button of a door or a window whose hole lacks its piece of wall (ui/bearbeta/rebuild-holes). @param {any} e */
       function rebuildOffer(e) {
         if (!modelTools || !/^Ifc(Door|Window)/i.test(String(e.typ || ''))) return null; openingFacts(); const name = stepName(Number(e.id));
@@ -1724,7 +1726,7 @@
           placement: async () => { const [planCheck] = await D.ensure(['kontrollera'], () => [D.require('data/plan-check')]); return ds ? planCheck.placeOf(ds.id) : null; },
           // The same place as data/georef reads it, with its scale and heights, for lines out of a LandXML file (P-1090).
           mapPlace: async () => { const head = ds ? await D.require('data/model-links').headOf(ds.id) : null; return head ? D.require('data/georef').placementOf(head) : null; },
-          extent: siteExtent, siteKnown: () => { if (siteStale) loadModelSite(); return siteRead.catch(() => {}); }, terrains: () => modelTerrains, stairs: () => modelStairs, openPorts, runs: openRuns, obstacles: obstaclesIn, drawnAs: { now: () => drawnAs.status, set: setDrawnAs }, openingFacts, schema: () => facts().schema || '', ops: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []),
+          extent: siteExtent, siteKnown: () => { if (siteStale) loadModelSite(); return siteRead.catch(() => {}); }, terrains: () => modelTerrains, stairs: () => modelStairs, openPorts, runs: openRuns, obstacles: obstaclesIn, drawnAs: { now: () => drawnAs.status, set: setDrawnAs }, openingFacts, openingsWait, schema: () => facts().schema || '', ops: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []),
           buildings: () => modelBuildings || (facts().building ? [facts().building] : []), unbuilt: () => !!modelBuildings && !modelBuildings.length, site: () => facts().site || null, footprints: existingFootprints, volume: volumeOf, datasets: () => store.get().datasets || [],
           // The steps the plan read does not have: all of them, or those after the candidate shown.
           pending: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops.slice(s.preview && s.preview.bytes ? Number(s.preview.steps) || 0 : 0) : []),

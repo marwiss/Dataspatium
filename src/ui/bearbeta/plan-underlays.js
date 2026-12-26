@@ -62,7 +62,7 @@
       const view = o.view;
       const s = {
         /** Every underlay of the model, on every storey. @type {any[]} */ items: [],
-        open: !!opened.get(o.datasetId), placing: /** @type {any} */ (null), loading: new Set(), errors: new Map(),
+        open: !!opened.get(o.datasetId), fetching: false, placing: /** @type {any} */ (null), loading: new Set(), errors: new Map(),
         /** The units a DXF gives itself ($INSUNITS), per dataset. @type {Map<string, string>} */ fileUnits: new Map(),
         /** The files of a collection, per dataset. @type {Map<string, any[]>} */ files: new Map(),
         /** Kalibrera: the underlay, the step pointed at (or -1), its own points and the model's. */
@@ -151,6 +151,22 @@
         save();
         await draw(item);
         return item;
+      }
+      /**
+       * Hämta en fil (P-2914): a drawing, a picture or a PDF of the computer's taken into the workspace, beside the model that stays
+       * chosen, and laid under the storey at once. @param {File} [given] the file (tests)
+       */
+      async function fetchFile(given) {
+        const file = given || (await D.require('platform/files').pick({ accept: '.dxf,.pdf,image/png,image/jpeg,image/webp' }))[0]; if (!file || s.fetching) return null;
+        s.fetching = true; render();
+        try {
+          const importer = await D.ensure(['import'], () => D.require('io/import')); const format = /\.dxf$/i.test(file.name) ? 'model' : /\.pdf$/i.test(file.name) ? 'documents' : 'images';
+          const meta = await importer.run(file, format === 'images' ? { format, originals: true, beside: true } : { format, beside: true }, null, importer.baseName(file.name));
+          if (ctx.shell) await ctx.shell.reloadDatasets();
+          const c = underlays.candidates([meta])[0]; if (!c) throw new Error(t('commands.err.import.unknown', { name: file.name }));
+          // The plan may have been drawn anew meanwhile: the line that stands there now takes it, when it is of the same storey.
+          const line = alive ? api : lines.get(o.datasetId); return line && line.storey === o.storey ? await line.add(c) : null;
+        } finally { s.fetching = false; if (alive) render(); }
       }
       /** The plan zoomed out so that a drawing beside what it shows is seen with it. */
       function showBoth(ext, shown) { view.map.getView().fit([Math.min(ext[0], shown[0]), Math.min(ext[1], shown[1]), Math.max(ext[2], shown[2]), Math.max(ext[3], shown[3])]); }
@@ -384,10 +400,11 @@
           });
           adder = sel;
         } else adder = h('span', { class: 'dm-help dm-xs', 'data-plan-underlays-none': '', text: t('model.plan.underlays.none') });
+        const fetcher = o.look ? null : ui.button({ label: t('model.plan.underlays.fetch'), icon: 'upload', size: 'sm', loading: s.fetching, title: t('model.plan.underlays.fetch.tip'), 'data-plan-underlays-fetch': '', onClick: () => { fetchFile().catch((err) => { D.log('plan-underlays', err); toast(err); }); } });
         // Bygg delar's list and the plan share the height as the person wants it (G538), kept while the app is open.
         const edge = s.parts ? h('dm-splitter', { for: 'strip', 'aria-label': t('model.plan.parts.split') }) : null;
         if (edge) { edge.addEventListener('dm-resize', () => { listHeight = o.el.style.getPropertyValue('--dm-strip-own-h'); }); if (listHeight) o.el.style.setProperty('--dm-strip-own-h', listHeight); }
-        replace(o.el, edge, h('div', { class: 'dm-row-wrap' }, toggle, adder), list.map(entry));
+        replace(o.el, edge, h('div', { class: 'dm-row-wrap' }, toggle, adder, fetcher), list.map(entry));
       }
 
       function destroy() {
@@ -408,7 +425,7 @@
         await Promise.all(here().filter((x) => x.kind !== 'dxf').map((x) => filesOf(x.dataset, x.kind).catch(() => [])));
         if (alive) render();
       })();
-      const api = { state: s, ready, add, addPages, take, remove, calibrate, point, applyCalibration, openParts, flush, keyOf, destroy };
+      const api = { state: s, storey: o.storey, ready, add, fetchFile, addPages, take, remove, calibrate, point, applyCalibration, openParts, flush, keyOf, destroy };
       /** @type {any} */ (o.el)._dmUnderlays = api; lines.set(o.datasetId, api);
       const letGo = underlays.hold(o.datasetId, { ready, flush, items: () => s.items, take });
       return api;

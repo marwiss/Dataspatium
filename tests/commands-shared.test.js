@@ -83,5 +83,34 @@
     assert.ok(real.ok, real.error); assert.deepEqual([real.result.count, real.result.untried], [0, 4], 'three walls and a door that nothing is drawn for are not said to be free of clashes');
   });
 
+  test('commands-shared: find_clashes gives the groups and leaves the elements that the server gives and leaves (presets/shared-clash-cases.json)', async (assert) => {
+    const shared = JSON.parse(await D.assets.loadText('presets/shared-clash-cases.json')); await D.ensure(['kontrollera']);
+    const own = D.require('data/commands-shared'); const sides = D.require('analysis/clash-sides'); const clash = D.require('analysis/clash'); const post = commands.get('find_clashes');
+    const side = (e) => ({ datasetId: e.model, id: e.id, guid: e.guid || '', typ: e.ifc_class, namn: e.name || '', vaning: '' });
+    for (const c of shared.cases) {
+      const got = own.clashAnswer({ clashes: c.clashes.map((x) => Object.assign({}, x, { a: side(x.a), b: side(x.b) })), setA: c.set_a, setB: c.set_b, missing: c.untried, parted: 0, truncated: c.cut }, c.arguments, c.models);
+      assert.deepEqual(got, c.answer, c.name); assert.deepEqual(commands.check(post.returns, got), [], c.name);
+    }
+    const m = await file('krockprov.ifc', shared.ifc.join('\n'), 'ifc'); const { engine } = await datasets.ensureOpen(m.id); const kept = clash.run; /** @type {any} */ let asked = null;
+    clash.run = async (s) => { asked = s; return { clashes: [], setA: 0, setB: 0 }; };
+    try {
+      for (const w of shared.where) {
+        const got = await commands.run('find_clashes', { a: { dataset: m.name, types: w.types, where: w.where }, b: { dataset: m.id, types: null }, mode: 'intersection' });
+        if (w.error) { assert.ok(!got.ok && w.error.every((x) => got.error.includes(x)), `${w.name}: ${got.ok || got.error}`); continue; }
+        assert.ok(got.ok, `${w.name}: ${got.error}`); assert.equal(asked.only.b, null);
+        const left = await sides.keep(m.id, await clash.idsOf(m.id, w.types), asked.only.a);
+        const guids = left.length ? (await engine.exec(`select guid from data where id in (${left.join(', ')}) order by guid`))[0].values.map((r) => r[0]) : [];
+        assert.deepEqual(guids, w.guids.slice().sort(), w.name);
+      }
+    } finally { clash.run = kept; }
+    const none = await commands.run('find_clashes', { a: { dataset: m.id, types: ['IfcDoor'], where: { property: { set: 'Pset_DoorCommon', name: 'FireRating', value: 'EI60' } } }, b: { dataset: m.id, types: ['IfcDuctSegment'] }, mode: 'intersection', group_by: 'element' });
+    assert.ok(none.ok, none.error); assert.deepEqual([none.result.count, none.result.set_a, none.result.clashes, none.result.groups], [0, 0, [], []], 'a side where nothing is left is no error');
+    const many = Array.from({ length: 25 }, (_x, i) => `System ${i} ` + 'x'.repeat(i < 10 ? 20 : 0)); const said = own.unknownName('a.where.system "T"', 'Huset', many);
+    assert.ok(said.length <= 300 && said.includes('System 0 ') && /25|1[5-9]|2\d/.test(said), said); assert.ok(own.unknownName('a.where.system "' + 'y'.repeat(400) + '"', 'Huset', many).length <= 300);
+    const real = await commands.run('find_clashes', { a: { dataset: m.id, types: ['IfcDuctSegment'], where: { storey: 'Plan 2' } }, b: { dataset: m.id, types: ['IfcDoor'], where: { property: { set: 'Pset_DoorCommon', name: 'FireRating', missing: true } } }, mode: 'clearance', group_by: 'element' });
+    assert.ok(real.ok, real.error); assert.deepEqual([real.result.untried, real.result.groups, real.result.group_count, real.result.groups_truncated], [3, [], 0, false], 'two ducts and a door are asked for, and none is drawn');
+    return `${shared.cases.length} cases, ${shared.where.length} conditions`;
+  });
+
   test('commands-shared: cleanup', async () => { for (const id of made) await datasets.remove(id).catch(() => {}); return `${made.length} datasets`; });
 })();
