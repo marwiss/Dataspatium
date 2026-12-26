@@ -119,6 +119,8 @@
         assert.deepEqual(await said(name, args(s.shutIssues.name), 0), await said(name, args('Finnsintealls'), 0), name);
       }
     });
+    const steps = (/** @type {string} */ dataset) => ({ name: 'Granflödet', steps: JSON.stringify([{ type: 'command', params: { command: 'read_rows', args: { dataset } } }]) });
+    const fine = await outside('create_flow', steps(s.openTable.name)); assert.ok(fine.ok, 'a flow about open data is made: ' + fine.error);
     assert.deepEqual(apart, []); assert.ok(asked > 200, String(asked)); return `${asked} pairs`;
   }, 420000);
 

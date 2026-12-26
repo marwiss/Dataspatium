@@ -325,6 +325,16 @@
         const key = BESIDE[cmd.name]; if (!key) return fn();
         const d = await dataset(args.dataset); return recipes.beside(d.id, key, D.require('data/step-words').title(cmd.name, Object.assign({}, args, { dataset: d.name })), fn);
       }
+      /** Throws when a step of a flow names a dataset that is not there; what a step takes from one before it is not known yet. @param {any} text the steps */
+      async function namesThere(text) {
+        let list = text; if (typeof text === 'string') { try { list = JSON.parse(text); } catch (_e) { return; } } if (!Array.isArray(list) || flows.check(list)) return; // the run says what is wrong with them
+        const refs = /** @type {string[]} */ ([]);
+        D.require('data/step-words').walk(list, (s) => {
+          if (s.type !== 'command' || !s.params) return; let args = s.params.args || {}; if (typeof args === 'string') { try { args = JSON.parse(args); } catch (_e) { return; } }
+          const asked = resolve(s.params.command, args); const cmd = registry.get(asked.name); if (cmd) refs.push(...datasetsNamed(cmd.parameters, asked.args));
+        });
+        for (const ref of refs) if (ref && !ref.includes('{{')) await dataset(ref);
+      }
       /** The answer when what may be read could not be told: nothing of it, with the reason for the person alone. @param {any} err */
       function heldBack(err) {
         console.error('[commands] what an AI may read', err);
@@ -340,6 +350,8 @@
         // The one gate for data of a project that lets no AI outside the computer read it (data/ai-policy), before anything is looked up or asked.
         /** @type {any} */ let said; try { said = await aiPolicy.gate(cmd, asked.args, { lists: () => Promise.all(Object.values(ITEMS).map((f) => f())), files: outputs, project: cdeTies, server: cdeServer }); } catch (err) { return heldBack(err); }
         if (said.no) return said.no;
+        // A flow is kept without a look at what its steps name: one that names nothing there is answered as one that names what is held back.
+        if (said.view && cmd.name === 'create_flow') { try { await namesThere(given.steps); } catch (err) { return heldBack(err); } }
         const seen = said.view; const w = seen ? aiPolicy.watch(seen) : null; let out; try { out = await runChecked(name, args, seen ? Object.assign({}, options, { closed: (/** @type {string} */ id) => !!seen.dataset(id) }) : options); } finally { if (w) await w.end(); }
         try { return await aiPolicy.after(said, cmd, out, { files: outputs, read: w ? w.read : new Set() }); } catch (err) { return heldBack(err); }
       }
