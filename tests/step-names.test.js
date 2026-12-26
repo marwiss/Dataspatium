@@ -28,6 +28,18 @@
     return types.includes('number') || types.includes('integer') ? 1.5 : types.includes('boolean') ? false : 'x';
   }
 
+  test('step names: a footing whose name begins with what it is has the word once, in each language (P-3130)', async (assert) => {
+    const i18n = D.require('ui/i18n'); const { tools } = await load(); const language = i18n.language();
+    try {
+      for (const [code, word] of [['sv', 'Grundsula'], ['en', 'Strip footing'], ['de', 'Streifenfundament']]) {
+        assert.equal(await i18n.loadLanguage(code), true, 'dictionary loaded: ' + code); assert.ok(i18n.setLanguage(code, { persist: false }), 'switched to ' + code);
+        const op = (/** @type {string} */ name) => ({ tool: 'create_footings', refs: ['new-1', 'new-2'], ids: [1, 2], name, width: 0.6, depth: 0.3, below: 0.2, type: null });
+        const said = (/** @type {string} */ name) => tools.describeParts(op(name), null, (/** @type {any} */ id) => ({ text: 'V' + id })).map((/** @type {any} */ p) => (typeof p === 'string' ? p : p.text)).join('');
+        for (const name of [word, word + ' 1', word.toLowerCase()]) for (const text of [said(name), tools.describe(op(name))]) assert.equal(text.toLowerCase().split(word.toLowerCase()).length, 2, code + ' once: ' + text);
+        assert.ok(said(word + ' 1').startsWith(word + ' 1 '), said(word + ' 1')); assert.ok(said('S1').startsWith(word + ' S1 '), 'a name of its own keeps the word: ' + said('S1'));
+      }
+    } finally { i18n.setLanguage(language, { persist: false }); }
+  });
   test('step names: every operation of the catalogue that takes an id says the thing by its name, with the id in the tip', async (assert) => {
     const { tools, names, ops } = await load();
     const places = names.places(); const takes = Array.from(new Set(places.map((p) => p[0])));

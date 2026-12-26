@@ -3927,8 +3927,8 @@
     }
     /** A name without the word that stands before it already: "Dörr 1" after "Dörr" is "1". @param {any} name @param {string} said */
     const unsaid = (name, said) => { const n = String(name || ''); return n === said ? '' : n.startsWith(said + ' ') ? n.slice(said.length + 1) : n; };
-    /** A step that names what it makes by the word it begins with says it once: "Byglar Byglar runt" (G594). @param {string} s */
-    const once = (s) => s.replace(/^((?:new-\d+)? *)(\p{L}{3,}) \2(?=[ ,:]|$)/u, '$1$2');
+    /** A step that names what it makes by the words it begins with says them once, as the name has them: "Byglar Byglar runt" (G594), "Strip footing Strip footing 1 under" (P-3130). @param {string} s */
+    const once = (s) => s.replace(/^((?:new-\d+(?:, )?)* *)(\p{L}{3,}(?: \p{L}+){0,2}) (\2)(?=[ ,:]|$)/iu, '$1$3');
     /** What a document is called: its name with its number after, a sum of its bytes being no number to read. @param {any} op */
     function documentName(op) { const sum = /^sha256:/.test(op.identification || ''); return op.name ? op.name + (op.identification && !sum && op.identification !== op.name ? ` (${op.identification})` : '') : sum ? op.location || op.identification : op.identification || op.location; }
     /**
@@ -4067,7 +4067,7 @@
         }
         case 'set_reference_designation': return t('ai.change.set_reference_designation', { items: (op.designations || []).map((d) => `${fmt(d.id)} ${d.designation === null ? t('ai.change.set_reference_designation.none') : d.designation}`).join(', ') });
         case 'remove_classification': return t('ai.change.remove_classification', { ids: targetsText(op), system: op.system, cls: op.code || op.name ? [op.code, op.code ? null : op.name].filter(Boolean).join(' ') : t('ai.change.remove_classification.all') });
-        case 'assign': return t('ai.change.assign', { ids: idsText(op.ids), storey: given(op.container) ? t('ai.change.assign.container', { container: typeof op.container === 'number' ? '#' + op.container : op.container }) : op.storey ? t('ai.change.assign.storey', { storey: op.storey }) : '', material: op.material ? t('ai.change.assign.material', { material: op.category && ifcSaid.category(op.category).toLowerCase() !== String(op.material).toLowerCase() ? `${op.material} (${ifcSaid.category(op.category)})` : op.material }) : '' });
+        case 'assign': return t('ai.change.assign', { ids: idsText(op.ids), storey: given(op.container) ? t('ai.change.assign.container', { container: typeof op.container === 'number' ? '#' + op.container : op.container }) : op.storey ? t('ai.change.assign.storey', { storey: op.storey }) : '', material: op.material ? t('ai.change.assign.material', { material: op.category && ![op.category, D.inline(t('element.edit.category.' + op.category))].some((x) => x.toLowerCase() === String(op.material).toLowerCase()) ? `${op.material} (${ifcSaid.category(op.category)})` : op.material }) : '' });
         case 'set_material': {
           const r = op.resource;
           const facts = [op.category ? t('ai.change.set_material.category', { category: ifcSaid.category(op.category) }) : null,

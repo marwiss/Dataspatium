@@ -33,14 +33,17 @@
     try {
       const one = await ask([{ tool: 'delete_elements', ids: [column], confirm: true }], (box) => {
         const row = box.querySelector('[data-approve-step]'); assert.ok(/Pelare hall/.test(row.querySelector('strong').textContent)); const more = /** @type {any} */ (row.querySelector('details[data-approve-sent]'));
-        assert.ok(more && !more.open && /ids: \[/.test(more.textContent) && !row.querySelector('[data-approve-unsaid]'), 'what was sent, folded in: ' + row.innerHTML.slice(0, 500)); assert.ok(box.textContent.includes(t('approve.arg.note') + ': Pelaren') && !/note:/.test(box.textContent), 'its explanation by a word of the app');
+        assert.ok(more && !more.open && /ids: \[/.test(more.textContent) && !row.querySelector('[data-approve-unsaid]'), 'what was sent, folded in: ' + row.innerHTML.slice(0, 500)); assert.ok(box.textContent.includes(t('approve.arg.note') + ': Pelaren') && !/note:/.test(box.textContent), 'its explanation by a word of the app'); const whole = box.querySelector('details[data-approve-whole]'); assert.ok(whole.querySelector('summary').textContent === t('approve.more.whole') && whole.getBoundingClientRect().top - whole.parentElement.getBoundingClientRect().top < 2, 'the last one says that it is the whole command, with no empty line above it');
       });
       assert.ok(/Pelare hall/.test(one.title) && one.title !== t('commands.do.change_model', { n: 1 }) && one.steps.length === 1, JSON.stringify(one)); assert.equal(log.running().length, 0);
       const two = await ask([{ tool: 'set_attributes', items: [{ id: walls[0], name: 'Fasad' }] }, { tool: 'delete_elements', ids: [column], confirm: true }], () => {}); assert.ok(two.title === t('ailog.steps.more', { what: two.steps[0], n: 1 }) && two.steps.length === 2, two.title);
       // A long text, which the words shorten, stands open; a number the words do not say is told of.
       await ask([{ tool: 'set_attributes', items: [{ id: walls[0], name: 'x'.repeat(120) }] }], (box) => assert.ok(/** @type {any} */ (box.querySelector('details[data-approve-sent]')).open, 'a long one is open'));
+      await ask([{ tool: 'assign', ids: [column], material: 'steel', category: 'steel' }, { tool: 'set_properties', ids: [column], pset: 'Pset_ColumnCommon', properties: [{ name: 'LoadBearing', value: true }] }], (box) => {
+        assert.ok(!/steel.*\(/i.test(box.querySelector('[data-approve-step] strong').textContent), 'a material is not said twice: ' + box.querySelector('[data-approve-step] strong').textContent); assert.ok(!box.querySelector('[data-approve-unsaid]'), 'the words say a property and its yes');
+      });
       const root = document.createElement('div'); document.body.append(root); const view = D.require('ui/ai/ai-log-view').create({ leftPage: () => false, aiWork: {} }); root.append(view.el);
-      try { await view.setShown(true); const row = /** @type {HTMLElement} */ (root.querySelectorAll('[data-ai-entry="change_model"]')[1]); assert.equal(row.querySelector('.dm-ailog-what strong').textContent, two.title); const sent = /** @type {any} */ (row.querySelector('[data-ai-sent]')); assert.ok(!sent.open && sent.textContent.includes('change_model') && row.textContent.includes('2. ' + two.steps[1]), row.textContent); } finally { root.remove(); }
+      try { await view.setShown(true); const row = /** @type {HTMLElement} */ (root.querySelectorAll('[data-ai-entry="change_model"]')[2]); assert.equal(row.querySelector('.dm-ailog-what strong').textContent, two.title); const sent = /** @type {any} */ (row.querySelector('[data-ai-sent]')); assert.ok(!sent.open && sent.textContent.includes('change_model') && row.textContent.includes('2. ' + two.steps[1]), row.textContent); } finally { root.remove(); }
     } finally { for (const x of document.querySelectorAll('dialog[open]')) /** @type {any} */ (x).close(); await log.clear(); marks.clear(); await datasets.remove(d.id); }
     return 'ok';
   }, 120000);
