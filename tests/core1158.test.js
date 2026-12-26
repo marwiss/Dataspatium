@@ -1,6 +1,6 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
-/** The core 1.158.0 in the app: a room's own height can be changed (1.157.0) and the walls connected to a roof follow it; what it notes and refuses in the app's words, the field in Ändra, and both with the browser's own IfcOpenShell (?python=1). */
+/** The cores 1.157.0 to 1.159.0 in the app: a room's own height can be changed, and the walls connected to a roof or a slab follow it; what it notes and refuses in the app's words, the field in Ändra, and both with the browser's own IfcOpenShell (?python=1). */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
@@ -31,6 +31,19 @@ out["after"] = high()
 out["slab"] = run({"tool": "create_slab", "storey": "Plan 1", "outline": ring, "thickness": 0.2, "top": 2.55, "name": "Vindsbjalklag"})
 out["room"] = run({"tool": "edit_element", "id": room.GlobalId, "height": 2.35})
 out["height"] = d._ChangeSet(model).parameters(room)["height"]
+m2 = m.new_model()
+m2 = m2[0] if isinstance(m2, tuple) else m2
+c2 = d._ChangeSet(m2)
+c2.apply([{"tool": "create_storeys_and_grid", "storeys": [{"name": "Plan 1", "elevation": 0}, {"name": "Plan 2", "elevation": 3}], "grid": None},
+          {"tool": "create_wall", "storey": "Plan 1", "start": [0, 0], "end": [6, 0], "thickness": 0.2, "height": 2.4, "name": "V"},
+          {"tool": "create_slab", "storey": "Plan 2", "outline": ring, "thickness": 0.25, "name": "Bjalklag"},
+          {"tool": "extend_walls", "ids": ["new-1"], "to": "new-2"}])
+wall, floor = c2.refs["new-1"], c2.refs["new-2"]
+out["floor"] = []
+for step in ({"tool": "edit_element", "id": floor.GlobalId, "thickness": 0.3}, {"tool": "transform_elements", "ids": [floor.GlobalId], "dx": 0, "dy": 0, "dz": -0.2}):
+    c = d._ChangeSet(m2)
+    c.apply([step])
+    out["floor"].append([d._ChangeSet(m2).parameters(wall)["height"], c.notes])
 out["kept"] = kept == [e.GlobalId for e in walls + [roof, room]]
 print("SAID" + json.dumps(out))`;
 
@@ -41,12 +54,14 @@ print("SAID" + json.dumps(out))`;
       ["coverings #9 'A', #10 'B' keep the old height of space #2 'Rum': update_coverings with under_slab true fits them to the new one", 'core.note.room.cover.high', { elements: "#9 'A', #10 'B'", room: "#2 'Rum'" }],
       ["walls #1 'V', #3 'W' follow roof #8 'Tak', which changed", 'core.note.roof.follow', { walls: "#1 'V', #3 'W'", roof: "#8 'Tak'" }],
       ["wall #1 'V' follows roof #8 'Tak', which changed; update_coverings fits the coverings on #1 'V'", 'core.note.roof.follow.dressed', { walls: "#1 'V'", roof: "#8 'Tak'", dressed: "#1 'V'" }],
-      [`wall #1 'V' keeps the shape it had under roof #8 'Tak' before it changed: the roof moved without it. Fit it ${step}`, 'core.note.roof.moved', { walls: "#1 'V'", roof: "#8 'Tak'" }],
+      ["walls #1 'V', #3 'W' follow slab #7 'Bjälklag', which changed", 'core.note.slab.follow', { walls: "#1 'V', #3 'W'", slab: "#7 'Bjälklag'" }],
+      ["wall #1 'V' follows slab #7 'Bjälklag', which changed; update_coverings fits the coverings on #1 'V'", 'core.note.slab.follow.dressed', { walls: "#1 'V'", slab: "#7 'Bjälklag'", dressed: "#1 'V'" }],
       ["NetWallArea of space #2 'Rum' is as it was before its new height; compute_quantities measures it anew", 'core.note.room.netwall', { room: "#2 'Rum'" }],
     ]);
     for (const [text, key, p] of notes) assert.equal(noteOf(text), t(key, p), text);
     const why = "opening #5 'F' in wall #1 would reach above the underside of roof #8; lower it first with edit_element (height, sill), or ask the person what to do with it";
     const kept = noteOf(`wall #1 'V' keeps the shape it had under roof #8 'Tak' before it changed: ${why}. Fit it ${step}`); assert.ok(kept.includes(wordsOf(why)) && !/extend_walls|edit_element/.test(kept), kept);
+    const beside = noteOf(`wall #1 'V' keeps the shape it had under slab #7 'Bjälklag' before it changed: wall #1 does not stand under slab #7. Fit it ${step}`); assert.ok(beside.includes("#7 'Bjälklag'") && !/extend_walls|keeps/.test(beside), beside);
     const into = noteOf("spaces #2 'Rum', #3 'Hall' reach 0.15 m into slab #7 'Bjälklag': give them height 2.55 with edit_element"); assert.ok(/#2 'Rum', #3 'Hall'/.test(into) && !/edit_element|spaces/.test(into), into);
     for (const [end, key] of [['it has no body', 'none'], ['its body is not one outline extruded straight up', 'form'], ['it shares its body with another', 'shared']]) assert.equal(wordsOf(`IfcSpace #2 'Rum' keeps its height: ${end}. edit_element can still change its name`), t('core.err.room.height.' + key, { room: "IfcSpace #2 'Rum'" }));
   });
@@ -69,6 +84,7 @@ print("SAID" + json.dumps(out))`;
     const out = JSON.parse(String(line).slice(4)); const { noteOf } = D.require('ai/core-words'); const said = (/** @type {string[]} */ list, /** @type {RegExp} */ re) => list.find((x) => re.test(x));
     const roof = said(out.roof, /follow roof/); assert.ok(roof && noteOf(roof) !== roof, JSON.stringify(out.roof)); assert.ok(out.after > out.before + 0.2, `${out.before} to ${out.after}`);
     const slab = said(out.slab, /into slab/); assert.ok(slab && /height 2\.35 /.test(slab) && noteOf(slab) !== slab, JSON.stringify(out.slab));
+    assert.deepEqual(out.floor.map((/** @type {any} */ x) => x[0]), [2.7, 2.5], 'the wall under a floor that is made thicker, and then lowered'); for (const [, list] of out.floor) { const x = said(list, /follows slab/); assert.ok(x && noteOf(x) !== x, JSON.stringify(list)); }
     assert.ok(!said(out.room, /into slab/), JSON.stringify(out.room)); assert.equal(out.height, 2.35); assert.ok(out.kept, 'every GlobalId is kept'); return 'ok';
   }, 600000);
 })();
