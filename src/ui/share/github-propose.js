@@ -105,7 +105,7 @@
         s.merge = { state: 'failed', branch: where.base, detail: message(err) };
         return false;
       } finally { s.merging = null; }
-      s.merge = { state: result.ok ? 'clean' : 'conflicts', branch: where.base, details: ifcMerge.details(result.conflicts), resolved: ifcMerge.details(result.resolved), renumbered: result.renumbered.length, reading: ifcMerge.reading(result.stats), encodings: s.encodings || {}, chosen: result.chosen || [], tells: ifcMerge.tells(result), picks: s.choices ? Object.assign({}, s.choices.map) : {}, sha: theirs.sha };
+      s.merge = { state: result.ok ? 'clean' : 'conflicts', branch: where.base, details: ifcMerge.details(result.conflicts), resolved: ifcMerge.details(result.resolved), renumbered: result.renumbered.length, reading: ifcMerge.reading(result.stats), encodings: s.encodings || {}, chosen: result.chosen || [], tells: ifcMerge.tells(result, false), fits: D.require('ui/bearbeta/room-fit').rowsOf(result), picks: s.choices ? Object.assign({}, s.choices.map) : {}, sha: theirs.sha };
       if (!result.ok) { ctx.shell.log(t('github.merge.conflict.title', { n: i18n.formatNumber(result.conflicts.length), branch: where.base }), 'warn'); return false; }
       if (s.merge.reading.lost > 0) {
         const ask = await cdeSend.confirmLoss(ctx.ui, s.merge, mergeWords(s.merge).theirs);
@@ -228,7 +228,7 @@
           repo && !(values && values.token) ? h('p', { class: 'dm-help dm-small', 'data-github-propose-token': '', text: t('github.propose.needs.token') }) : null,
           h('div', { class: 'dm-row-wrap' }, ctx.ui.button({ label: t('github.propose'), icon: 'share-2', loading: s.busy, disabled: !repo, title: t('github.propose.button.hint'), 'data-github-propose': '', onClick: () => run(d) })),
           s.merging !== null ? h('dm-progress', { value: String(Math.round(s.merging * 100)), label: t('github.merge.running', { branch: base }), 'data-github-merging': '' }) : null,
-          s.merge ? h('div', { 'data-github-merge': s.merge.state }, cdeSend.mergeView(s.merge, mergeWords(s.merge), { again: (map) => mergeAgain(d, map), redo: ifcMerge.standing(d.id, s.merge.mark), rooms: () => roomsAgain(d, s), resolve: (map) => chosen(d, s, map) })) : null,
+          s.merge ? h('div', { 'data-github-merge': s.merge.state }, cdeSend.mergeView(s.merge, mergeWords(s.merge), { again: (map) => mergeAgain(d, map), redo: ifcMerge.standing(d.id, s.merge.mark), fits: () => D.require('ui/bearbeta/room-fit').view(d.id, s.merge.fits, { mark: s.merge.mark, redraw: refresh, disabled: !!s.busy }), rooms: () => roomsAgain(d, s), resolve: (map) => chosen(d, s, map) })) : null,
           s.notes.map((text) => h('p', { class: 'dm-help dm-small', 'data-github-propose-note': '', text })),
           s.error ? h('p', { class: 'dm-error', 'data-github-propose-error': '', text: s.error }) : null,
           s.done ? h('p', { class: 'dm-success', 'data-github-propose-done': String(s.done.number) },

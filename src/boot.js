@@ -471,7 +471,7 @@
       'src/data/drawing-templates.js',
       'src/data/mesh-model.js', 'src/data/site-drape.js', 'src/viz/cloud-colors.js',
       'src/data/ifc-merge-client.js',
-      'src/data/merge-rooms.js',
+      'src/data/merge-rooms.js', 'src/ui/bearbeta/room-fit.js',
       'src/data/ifc-patch.js',
       'src/data/ifc-edit.js',
       'src/data/type-library.js',

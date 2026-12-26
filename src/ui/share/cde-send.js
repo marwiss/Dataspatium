@@ -189,7 +189,7 @@
      * @param {{state: string, details?: any[], resolved?: any[], renumbered?: number, reading?: any, encodings?: any, open?: boolean}} m
      * @param {{theirs: string, done: string, failed: string, title: string, hint: string, fileHint: string}} words the other side's
      *   name and the sentences of the place
-     * @param {{again?: (encodings: Record<string, string>) => void, redo?: boolean, resolve?: (picks: Record<string, string>) => void, rooms?: () => void, note?: any}} [actions]
+     * @param {{again?: (encodings: Record<string, string>) => void, redo?: boolean, resolve?: (picks: Record<string, string>) => void, rooms?: () => void, fits?: () => HTMLElement[], note?: any}} [actions]
      *   resolve: a choice per conflict, merged again with them (choiceList, F603 a); rooms: works out the rooms' surfaces (roomLines); note: the version's message with the choices (choiceList)
      */
     function mergeView(m, words, actions = {}) {
@@ -214,6 +214,7 @@
           chosen,
           m.saved ? h('p', { class: 'dm-help dm-xs', 'data-cde-merge-saved': '', text: t('work.join.saved', { name: m.saved }) }) : null,
           ...(m.tells || []).map((/** @type {string} */ text) => h('p', { class: 'dm-help dm-xs', 'data-cde-merge-tells': '', text })),
+          ...(actions.fits ? actions.fits() : []),
           ...roomLines(m, actions.rooms),
           ...readingLines,
           m.renumbered ? h('p', { class: 'dm-help dm-xs', 'data-cde-merge-renumbered': String(m.renumbered), text: t('cde.merge.renumbered', { n: i18n.formatNumber(m.renumbered) }) }) : null,
@@ -821,7 +822,7 @@
           shell.log(t('cde.merge.failed', { latest: String(to), base: String(from), detail: s.merge.detail }), 'warn');
           return { cde, baseBytes };
         } finally { s.merging = null; }
-        s.merge = { datasetId: d.id, from, to, version: options.base === false, state: result.ok ? 'clean' : 'conflicts', details: ifcMerge.details(result.conflicts, { versionIndex: to }), resolved: ifcMerge.details(result.resolved, { versionIndex: to }), renumbered: result.renumbered.length, reading: ifcMerge.reading(result.stats), encodings, chosen: result.chosen || [], tells: ifcMerge.tells(result), nothing: result.nothing, picks: choices ? Object.assign({}, choices) : {}, note: {} };
+        s.merge = { datasetId: d.id, from, to, version: options.base === false, state: result.ok ? 'clean' : 'conflicts', details: ifcMerge.details(result.conflicts, { versionIndex: to }), resolved: ifcMerge.details(result.resolved, { versionIndex: to }), renumbered: result.renumbered.length, reading: ifcMerge.reading(result.stats), encodings, chosen: result.chosen || [], tells: ifcMerge.tells(result, false), fits: D.require('ui/bearbeta/room-fit').rowsOf(result), nothing: result.nothing, picks: choices ? Object.assign({}, choices) : {}, note: {} };
         if (!result.ok) { shell.log(t('cde.merge.conflict.title', { n: result.conflicts.length, latest: String(to) }), 'warn'); return null; }
         // Bytes that would be lost: the person decides before the merge becomes the model and anything goes.
         if (s.merge.reading.lost > 0) {
@@ -936,7 +937,7 @@
         mergingEl = s.merging !== null ? h('div', { 'data-cde-merging': '' }) : null;
         // A version already sent holds the merge (send lets go of its mark): only a proposal, or a sending that stopped, can redo it.
         const redo = !!(d && s.merge && ifcMerge.standing(d.id, s.merge.mark));
-        return [mergingEl, s.merge && d && s.merge.datasetId === d.id ? mergeView(s.merge, mergeWords(s.merge), { again: (map) => mergeAgain(d.id, map), redo, rooms: () => roomsAgain(d.id, s.merge),
+        return [mergingEl, s.merge && d && s.merge.datasetId === d.id ? mergeView(s.merge, mergeWords(s.merge), { again: (map) => mergeAgain(d.id, map), redo, fits: () => D.require('ui/bearbeta/room-fit').view(d.id, s.merge.fits, { mark: s.merge.mark, redraw: render, disabled: !!s.busy }), rooms: () => roomsAgain(d.id, s.merge),
           note: s.merge.version ? { max: s.messageMax, state: s.merge.note, before: s.message } : undefined,
           resolve: (map) => { const list = new Map(((s.choices && s.choices.datasetId === d.id && s.choices.list) || []).concat(s.merge.details || []).map((/** @type {any} */ x) => [String(x.key), x])); s.choices = { datasetId: d.id, map, to: s.merge.to, list: Array.from(list.values()) }; if (s.merge.version) s.message = s.merge.note.text || ''; if (s.again) s.again(); } }) : null, ...roomsLeft(d)];
       }

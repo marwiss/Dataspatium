@@ -117,7 +117,7 @@
         const recipes = D.require('data/recipes');
         await recipes.apply(datasetId, 'ifc_changeset', { changes: JSON.stringify(changes), provenance: JSON.stringify({ card: 'merge-rooms', at: new Date().toISOString() }) }, { description: D.t('mergerooms.step', { n: changes.length }) });
         // The step belongs to the merge: taking the merge back takes it back first.
-        if (mark) mark.after = recipes.undoMark(datasetId);
+        if (mark) D.require('data/ifc-merge').follows(mark, recipes.undoMark(datasetId));
         left.state = 'done'; await keepDue(datasetId, left);
       } catch (err) {
         D.log('merge-rooms', err);

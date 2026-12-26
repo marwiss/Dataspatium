@@ -146,11 +146,11 @@
       return datasets.get(datasetId);
     }
 
-    /** What went back with the answers though it was no conflict, and the rooms whose outline follows one side's walls only (P-3083), as sentences. @param {any} result @returns {string[]} */
-    function tells(result) {
+    /** What went back with the answers though it was no conflict, and the rooms whose outline follows one side's walls only (P-3083), as sentences. @param {any} result @param {boolean} [rooms] false: the rooms are told where they can be fitted (ui/bearbeta/room-fit) @returns {string[]} */
+    function tells(result, rooms = true) {
       const words = D.require('ui/thing-words'); const list = (/** @type {string[]} */ names) => { const all = Array.from(new Set(names)); return all.slice(0, 8).join(', ') + (all.length > 8 ? ' …' : ''); };
       const nameOf = (/** @type {any} */ e) => words.plain(e.name || '') || words.wordsOf({ cls: e.type, name: '' });
-      const back = result.followed || []; const left = result.outlines || [];
+      const back = result.followed || []; const left = (rooms && result.outlines) || [];
       return (back.length ? [D.t('cde.merge.followed', { list: list(back.map(nameOf)) })] : []).concat(left.slice(0, 5).map((/** @type {any} */ x) => D.t('cde.merge.outline', { room: words.plain(x.name || '') || x.guid, walls: list(x.walls.map((/** @type {string} */ w) => words.plain(w))) })));
     }
 
@@ -174,13 +174,15 @@
 
     /**
      * Whether a merge that became the model is still its last change, so that it can be taken back and made again (another encoding,
-     * P-523); the rooms' surfaces worked out after it (data/merge-rooms, `mark.after`) go with it.
+     * P-523); what was worked out after it (`follows`) goes with it.
      * @param {string} datasetId @param {any} mark the model's undoMark (data/recipes) right after adopt
      */
     function standing(datasetId, mark) {
-      const last = mark && D.has('data/recipes') ? D.require('data/recipes').undoMark(datasetId) : null;
-      return !!last && (last === mark || last === mark.after);
+      const all = mark && D.has('data/recipes') ? D.require('data/recipes').undoMarks(datasetId) : []; const at = all.lastIndexOf(mark);
+      return at >= 0 && all.slice(at + 1).every((/** @type {any} */ x) => (mark.after || []).includes(x));
     }
+    /** A step worked out after the merge, which belongs to it: the rooms' surfaces (data/merge-rooms), a room fitted to its walls (ui/bearbeta/room-fit). @param {any} mark @param {any} step its undoMark */
+    function follows(mark, step) { mark.after = (mark.after || []).concat([step]); }
     /**
      * Take back a merge that became the model: its step is undone, and the dataset points at the version it was before the merge.
      * @param {string} datasetId @param {any} mark as in standing
@@ -188,7 +190,8 @@
     async function takeBack(datasetId, mark) {
       if (!standing(datasetId, mark)) throw new Error(D.t('ifcmerge.err.changed'));
       const recipes = D.require('data/recipes');
-      if (recipes.undoMark(datasetId) !== mark) await recipes.undo(datasetId);
+      // What was worked out after it goes first: the rooms' surfaces, and the rooms fitted to their walls.
+      for (let n = recipes.undoMarks(datasetId).length; n > 0 && recipes.undoMark(datasetId) !== mark; n--) await recipes.undo(datasetId);
       await recipes.undo(datasetId);
       const meta = await datasets.get(datasetId);
       if (meta && meta.source && meta.source.roomsDue) await datasets.updateMeta(datasetId, { source: Object.assign({}, meta.source, { roomsDue: undefined }) });
@@ -276,6 +279,6 @@
       return x.kind === 'reference-to-deleted' && (x.deletedBy === 'ours' || x.deletedBy === 'theirs') && typeof x.ref === 'number' && typeof x.index === 'number';
     }
 
-    return { SOURCE, ENCODINGS, writer, merge, mergeModel, saveFirst, tells, adopt, standing, takeBack, details, reading, choosable };
+    return { SOURCE, ENCODINGS, writer, merge, mergeModel, saveFirst, tells, adopt, standing, follows, takeBack, details, reading, choosable };
   });
 })();
