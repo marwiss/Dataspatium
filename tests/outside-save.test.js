@@ -52,6 +52,9 @@
       const no = await rename('antal_utifran', 'antal_fullt', null); idb.saveBlob = own;
       assert.ok(no.ok && no.result.save_error === t('commands.save.refused', { name: 'Sparas först', error: 'QuotaExceededError' }), JSON.stringify([no.result, no.error]));
       const read = await done(srv.ask('list_datasets', {})); assert.ok(read.ok && read.result.save_error, 'said until it is saved');
+      // A project that lets no AI read it: that something is not saved is told, not its name.
+      const policy = D.require('data/ai-policy'); const view = policy.view; policy.view = async () => ({ dataset: (/** @type {string} */ id) => id === m.id });
+      try { assert.equal((await D.require('data/outside-save').after({ ok: true, result: {} })).result.save_error, t('commands.save.hidden')); } finally { policy.view = view; }
       const yes = await rename('antal_fullt', 'antal_igen', async () => stored(m.id, 'antal_igen')); assert.ok(yes.ok && yes.seen && !yes.result.save_error, JSON.stringify(yes.result));
     } finally { idb.saveBlob = own; await remote.setOn(false); remote.setAsker(null); await bridge.disconnect().catch(() => {}); bridge.setTransport(null); }
   }, 90000);
