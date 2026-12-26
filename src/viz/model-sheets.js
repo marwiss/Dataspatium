@@ -1109,7 +1109,7 @@
           }),
         },
         label: head, ext, drawing: d, room, snaps: () => markable(section.cuts, section.beyond),
-        facts: { scale, fits: L.fits, details: details.map((x) => ({ id: x.id, scale: x.scale })), layered: (section.cuts || []).filter((c) => c.stack).length, levels: levels.length, width: ext[2] - ext[0], height: ext[3] - ext[1], at: section.at, cut: (section.cuts || []).length, ground: G, words: W, reserve: reserve.join(' '), beyond: (section.beyond || []).length,
+        facts: { scale, fits: L.fits, details: details.map((x) => ({ id: x.id, scale: x.scale })), layered: (section.cuts || []).filter((c) => c.stack).length, levels: levels.length, width: ext[2] - ext[0], height: ext[3] - ext[1], at: section.at, cut: (section.cuts || []).length, ground: G, words: W, reserve: reserve.join(' '), beyond: (section.beyond || []).length, empty: !(section.cuts || []).length && !(section.beyond || []).length,
           across, heights: heights ? heights.at.slice(1).map((v, i) => Math.round((v - heights.at[i]) * 1000)) : [], marked, ...sheetLinks.factsOf(o.linked), ...gridFacts(grid), ...listFacts(K, lists, T, places.signs) },
         // The drawing as IFC holds one (B-147): beyond the cut its view depth, else to the model's far side (reach).
         ifc: sectionIfcOf(view, look, ext, scale, typeof section.depth === 'number' ? section.depth : (section.reach || ext[2] - ext[0]), { notes: d.notes, signs: places.signs, grid, marks: marksFor(d, K), tags: T ? T.tags.filter((x) => x.element) : [], k, pad: box ? 0 : MARGIN }),
@@ -1844,9 +1844,11 @@
     }
     /** Where a model lies on the map, for its overview map (viz/overview-map). @param {any} ds @returns {Promise<{crs: string, at: number[], ring: number[][]}|null>} */
     const placeOf = async (ds) => mapPlaceOf(await contextOf(ds));
-    /** Says to `options.tell` which drawings were not calculated exactly, and why. */
+    /** What stands on a drawing cannot say itself: that it was not calculated exactly and why, that it is larger than its paper, and that nothing is on it. @param {any} f its facts */
+    const saidOf = (f) => [f.reserve || '', f.fits === false ? t('drawing.form.toobig') : '', f.empty ? t('drawing.empty') : ''].filter(Boolean).join(' ');
+    /** Says it to `options.tell`. */
     function tellOf(sheets, options) {
-      const said = sheets.flatMap((s) => s.cells || [s]).filter((o) => o.facts && o.facts.reserve).map((o) => `${o.label}: ${o.facts.reserve}`);
+      const said = sheets.flatMap((s) => s.cells || [s]).filter((o) => o.facts && saidOf(o.facts)).map((o) => `${o.label}: ${saidOf(o.facts)}`);
       if (said.length && options.tell) options.tell(said.join(' '));
     }
     /** The sheets built (viz/plan-sheet), the process guide's step marked. */

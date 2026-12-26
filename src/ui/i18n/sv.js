@@ -29816,6 +29816,7 @@
     'drawing.form.styles.app': 'Appens',
     'drawing.form.styles.help': 'Modellen anger själv hur de här materialen ritas där de snittas: {materials}.',
     'drawing.form.toobig': 'Ritningen ryms inte på papperet i den skalan. Välj ett större papper, en mindre skala eller en del av ritningen.',
+    'drawing.empty': 'Inget av modellen kom med på ritningen. Pröva ett annat läge, till exempel en linje genom byggnaden.',
     'drawing.form.model.group': 'Ritningar i modellen',
     'drawing.form.model.about': 'Ritningarna i IFC-filen. Ta bort lägger ett steg i modellens ändringsset i {drawMode}, där du förhandsvisar och godkänner. Inställningarna här och elementen som ritningen visar står kvar.',
     'drawing.form.model.remove': 'Ta bort {name} ur modellen',

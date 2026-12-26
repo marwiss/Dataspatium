@@ -29194,6 +29194,7 @@
     'drawing.form.styles.app': 'Aus der App',
     'drawing.form.styles.help': 'Das Modell sagt selbst, wie diese Materialien im Schnitt gezeichnet werden: {materials}.',
     'drawing.form.toobig': 'Die Zeichnung passt in diesem Maßstab nicht auf das Papier. Größeres Papier, einen kleineren Maßstab oder einen Teil der Zeichnung wählen.',
+    'drawing.empty': 'Nichts vom Modell ist auf der Zeichnung. Eine andere Lage versuchen, etwa eine Linie durch das Gebäude.',
     'drawing.form.model.group': 'Zeichnungen im Modell',
     'drawing.form.model.about': 'Die Zeichnungen in der IFC-Datei. „Entfernen“ legt einen Schritt in die Änderungen des Modells in {drawMode}, zur Vorschau und Freigabe. Die Einstellungen hier und die Bauteile der Zeichnung bleiben.',
     'drawing.form.model.remove': '{name} aus dem Modell entfernen',

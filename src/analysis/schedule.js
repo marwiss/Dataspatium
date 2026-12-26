@@ -216,6 +216,8 @@
       let d = input;
       if (typeof d === 'string') { try { d = JSON.parse(d); } catch (err) { throw fail('schedule.err.json', { message: String((err && err.message) || err) }); } }
       if (!d || typeof d !== 'object' || Array.isArray(d)) throw fail('schedule.err.definition');
+      // A selection that is no list would else be a schedule of everything.
+      if (d.applicability !== undefined && d.applicability !== null && !Array.isArray(d.applicability)) throw fail('schedule.err.facet', { n: 1 });
       const applicability = (Array.isArray(d.applicability) ? d.applicability : []).map(facetOf);
       if (!Array.isArray(d.columns) || !d.columns.length) throw fail('schedule.err.columns');
       const seen = new Set();

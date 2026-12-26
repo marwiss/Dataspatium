@@ -29794,6 +29794,7 @@
     'drawing.form.styles.app': 'From the app',
     'drawing.form.styles.help': 'The model itself says how these materials are drawn where they are cut: {materials}.',
     'drawing.form.toobig': 'The drawing does not fit the paper at that scale. Choose a larger paper, a smaller scale or a part of the drawing.',
+    'drawing.empty': 'Nothing of the model came on the drawing. Try another place, such as a line through the building.',
     'drawing.form.model.group': 'Drawings in the model',
     'drawing.form.model.about': 'The drawings in the IFC file. Remove puts a step in the change set of the model in {drawMode}, where you preview and approve. The settings here and the elements the drawing shows are kept.',
     'drawing.form.model.remove': 'Remove {name} from the model',
