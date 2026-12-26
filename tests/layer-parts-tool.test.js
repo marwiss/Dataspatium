@@ -57,6 +57,10 @@
       const x = toolOf({ 5: f }); await x.ready(); const rules = x.tool.state.layerparts.rules;
       assert.deepEqual(rules.map((/** @type {any} */ r) => r.as), ['solid', 'sheet', 'insulation', 'solid'], name); assert.equal(x.at('bent').textContent, t('model.edit.layerparts.bent')); assert.equal(x.at('spacing'), null);
       assert.ok(!Array.from(x.els[2].querySelectorAll('option')).some((o) => /** @type {HTMLOptionElement} */ (o).value === 'frame'), name + ': no frame to choose');
+      // The count is of what is typed, also before the field is left.
+      const box = document.createElement('div'); document.body.appendChild(box); box.append(...x.els.filter(Boolean)); const count = () => box.querySelector('[data-model-tools-form="layerparts.count"]').textContent; const width = x.at('width');
+      assert.ok(count().includes(t('model.edit.layerparts.count.sheet', { n: '1' })) && !/\b1 skivor\b/.test(count()), 'one sheet: ' + count()); assert.equal(width.getAttribute('placeholder'), t('model.edit.layerparts.width.none'));
+      width.value = '1,2'; width.dispatchEvent(new Event('input')); assert.ok(count().includes(t('model.edit.layerparts.count.sheet', { n: '4' })), 'typed: ' + count()); assert.equal(rules[1].width, '', 'the rule waits'); box.remove();
       x.press('go'); assert.equal(x.added[0][1].layers[2].as, 'insulation');
     }
     const long = D.require('ui/bearbeta/layer-parts-tool').wallOf(1, curve); assert.ok(long.bent && Math.abs(long.length - 4.48) < 0.02, String(long.length));

@@ -51,7 +51,7 @@
         const box = h('figure', { class: 'dm-inspection-side', ['data-inspection-' + which]: f ? f.condition || '' : null });
         const said = !f ? t('inspcompare.nofinding') : [t('ai.check.badge.condition', { condition: f.condition ? t('ai.check.condition.' + f.condition) : '–' }), f.title, f.action ? t('ai.check.action', { action: f.action }) : ''].filter(Boolean).join(' · ');
         const caption = h('figcaption', { class: 'dm-small' }, h('strong', { text: label }), h('span', { text: ' ' + said }));
-        const none = () => replace(box, h('p', { class: 'dm-help dm-xs', text: t('inspcompare.nophoto') }), caption);
+        const none = () => replace(box, caption, h('p', { class: 'dm-help dm-xs', text: t('inspcompare.nophoto') })); // the days of the two sides stay in line
         if (!name) { if (f) none(); else replace(box, caption); return box; }
         const img = h('img', { alt: t('viz.pdf.alt', { name }), loading: 'lazy' });
         replace(box, img, caption);
@@ -68,7 +68,7 @@
       function draw() {
         if (gone) return;
         const off = !!s.busy; const got = s.got;
-        const labelOf = (/** @type {any} */ c) => [c.name, c.date, c.same ? '' : t('inspcompare.other', { name: c.model || '–' })].filter(Boolean).join(' · ');
+        const labelOf = (/** @type {any} */ c) => [c.name, String(c.name).includes(c.date) ? '' : c.date, c.same ? '' : t('inspcompare.other', { name: c.model || '–' })].filter(Boolean).join(' · ');
         // Tables saved before with one name and one day are told apart by when they were saved (K26).
         const twins = (/** @type {any} */ c) => s.choices.filter((x) => labelOf(x) === labelOf(c)).length > 1 || (c.name === ds.name && c.made);
         const options = [{ value: '', label: t('inspcompare.choose.none') }].concat(s.choices.map((c) => ({ value: c.id, label: labelOf(c) + (twins(c) ? ' · ' + t('inspcompare.made', { when: i18n.formatDateTime(c.made) }) : '') })));

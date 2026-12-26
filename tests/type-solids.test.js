@@ -132,7 +132,12 @@
     const dialog = (/** @type {string} */ sel) => /** @type {any} */ (Array.from(document.querySelectorAll('dialog ' + sel)).pop()); const press = (/** @type {any} */ el) => { (el.querySelector('button') || el).click(); };
     try {
       history.replaceState(null, '', location.pathname + location.search); const shell = await D.require('app').start(root); id = (await D.require('io/import').run(new File([f.text()], 'form.ifc'), { format: 'model' }, null, 'Form')).id;
-      await until(() => shell.store.get().datasets.some((/** @type {any} */ d) => d.id === id), 5000, 'in the store'); shell.store.set({ openElement: { datasetId: id, id: bench, ids: [bench] } }); shell.activate('rita');
+      await until(() => shell.store.get().datasets.some((/** @type {any} */ d) => d.id === id), 5000, 'in the store'); shell.store.set({ selectedId: id }); shell.activate('rita');
+      // With no object open the line leads to Typer, wherever in the object panel it lies.
+      const go = await until(() => { const x = q('[data-object-types-go]'); if (!x && q('[data-view-tabs]') && !q('[data-object-none]')) q('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'model:object' } })); return x; }, 60000, 'Typer in the line');
+      const typed = await until(() => q('.dm-left [data-object-new-type]'), 10000, 'Typer'); const fold = typed.closest('dm-collapsible'); fold.open = false; press(go);
+      await until(() => fold.open && q('.dm-left [data-object-new-type]').contains(document.activeElement), 5000, 'Typer opened, the focus on what is there'); const at = q('.dm-left [data-object-new-type]').getBoundingClientRect(); assert.ok(at.top >= 0 && at.bottom <= innerHeight, 'in sight: ' + JSON.stringify(at));
+      await shell.activate('hantera'); shell.store.set({ openElement: { datasetId: id, id: bench, ids: [bench] } }); shell.activate('rita');
       await until(() => { const b = q('[data-model-open-object] button'); if (b && !q('[data-object-shown]')) b.click(); return q(`[data-object-shown="${bench}"]`) && q('.dm-left [data-object-new-type] button'); }, 60000, 'Ny typ under Typer');
       press(q('[data-object-new-type]')); await until(() => dialog('[data-type-new-name]'), 30000, 'Ny typ'); const name = dialog('[data-type-new-name]'); name.value = 'Skåp'; name.dispatchEvent(new Event('input')); press(dialog('[data-type-new-go]'));
       const pen = await until(() => q('.dm-left [data-object-waiting-draw]'), 10000, 'Rita form on the waiting type'); const ref = pen.getAttribute('data-object-waiting-draw'); const asked = /** @type {any[]} */ ([]);

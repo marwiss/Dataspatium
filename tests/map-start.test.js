@@ -239,7 +239,7 @@
     await asking('SE', async (w) => {
       w.answer = scb; const el = document.createElement('div'); const moved = /** @type {any[]} */ ([]);
       const map = { el, proj: 'EPSG:3857', ol: { proj: { transformExtent: (/** @type {any} */ b) => b } }, fitExtent: (/** @type {any} */ b) => moved.push(b) };
-      const s = search({ map: () => map, key: 'prov-yes' }); const said = () => s.el.querySelector('[data-map-search-said]').textContent; const { t } = D.require('ui/i18n');
+      const s = search({ map: () => map, key: 'prov-yes' }); document.body.appendChild(s.el); const said = () => s.el.querySelector('[data-map-search-said]').textContent; const { t } = D.require('ui/i18n');
       const pick = async (/** @type {number} */ n) => { s.el.querySelector('[data-map-search-hit] button').click(); await until(() => moved.length === n && said().includes('SCB (CC0)') && !said().includes(t('mapstart.search.busy')), 'the place'); };
       const sentence = (/** @type {string} */ key) => t(key, { place: '#', credit: '' }).split('#')[1].slice(0, 12);
       s.el.querySelector('[data-map-search]').value = 'Provby'; el.appendChild(document.createElement('i')).setAttribute('data-map-start-show', '');
@@ -247,7 +247,7 @@
       assert.equal(w.asked.length, first, 'the place chosen is not a new question: ' + JSON.stringify(w.asked.map((q) => q.host)));
       assert.ok(said().includes(sentence('mapstart.search.moved')), 'nothing to see yet: ' + said());
       el.replaceChildren(); await pick(2); assert.ok(!said().includes(sentence('mapstart.search.moved')), 'on a map: ' + said());
-      await s.run('Provby'); assert.ok(w.asked.length > first, 'the next search asks');
+      await s.run('Provby'); assert.ok(w.asked.length > first, 'the next search asks'); s.el.remove();
     });
     return 'ok';
   });
