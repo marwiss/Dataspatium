@@ -1231,6 +1231,13 @@ button.dm-gantt-fold, .dm-gantt-label { cursor: pointer; }
 .dm-parts-row > dm-select { flex: 0 1 50%; min-width: 0; }
 .dm-parts-measures { align-items: flex-start; }
 .dm-parts-measures > * { flex: 1 1 calc(var(--dm-s-8) * 5); min-width: 0; }
+.dm-sheet-map { max-width: 100%; max-height: 26vh; }
+.dm-sheet-map > path { fill: none; stroke: var(--dm-text-muted); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.dm-sheet-map-one { cursor: pointer; }
+.dm-sheet-map-one rect { fill: var(--dm-accent); fill-opacity: 0.08; stroke: var(--dm-accent); stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.dm-sheet-map-one:hover rect { fill-opacity: 0.2; }
+.dm-sheet-map-one.is-chosen rect { fill-opacity: 0.3; stroke-width: 3; stroke-dasharray: none; }
+.dm-sheet-map-one text { fill: var(--dm-text); font-size: var(--dm-text-2xl); font-weight: 600; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: var(--dm-surface); stroke-width: 6; }
 .dm-parts-table { max-height: 34vh; overflow: auto; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); }
 .dm-parts-table > .dm-parts-row { padding: var(--dm-s-1) var(--dm-s-3); }
 .dm-parts-table > .dm-parts-row + .dm-parts-row { border-top: 1px solid var(--dm-border); }
