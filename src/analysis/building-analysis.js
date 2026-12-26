@@ -56,7 +56,9 @@
     /** The figures the analyses are held against (data/rulesets): BFS 2024:7, 2024:8 and AFS 2023:12. */
     const FIRE = rulesets.valuesOf('se-fire-bfs2024');
     /** The subject of the register each analysis is held against, and what of it the workspace uses (its choice and own figures, data/ruleset-choice). */
-    const subjectOf = (kind, use) => ({ daylight: 'daylight', escape: 'fire', air: use === 'work' ? 'workair' : 'air', reverberation: 'acoustics' }[kind] || '');
+    const subjectOf = (kind, use) => ({ daylight: 'daylight', escape: use === 'work' ? 'work' : 'fire', air: use === 'work' ? 'workair' : 'air', reverberation: 'acoustics' }[kind] || '');
+    /** What the rooms are used for, which the register's subject goes by: of a way to an exit it is told by the class chosen (a workplace's own guide values). @param {string} kind @param {any} v */
+    const useOf = (kind, v) => (kind === 'escape' ? (forWork(v.occupancy) ? 'work' : '') : v.use);
     const rulesFor = (kind, use) => { const subject = subjectOf(kind, use); return subject ? choice.figures(subject) : null; };
     const { STAY, BED, LIVING, UNIT } = shared.ROOMS;
     /** Places outdoors, by their name. */
@@ -93,7 +95,10 @@
       return Array.from(units.values()).map((u) => ({ unit: u.unit, area: u.area, share: u.lit / u.area }));
     }
     /** The rules of escape in effect that have distances, null where the app holds none for the country. @returns {any} */
-    const escapeRules = () => { const f = /** @type {any} */ (choice.figures('fire')).values; return f && f.escape ? f : null; };
+    const escapeRules = (occupancy = '') => { const f = /** @type {any} */ (choice.figures(forWork(occupancy) ? 'work' : 'fire')).values; return f && f.escape ? f : null; };
+    /** The classes of the workplaces' own rules, only where the person has chosen those (Germany's ASR A2.3, P-2845). @returns {Record<string, any>} */
+    const workClasses = () => (/** @type {any} */ (choice.figures('work')).values || {}).escape || {};
+    const forWork = (/** @type {string} */ occupancy) => !!occupancy && Object.hasOwn(workClasses(), occupancy);
     /** Whether the distances go by an alarm and sprinklers together and by the height of the rooms (Finland). */
     const byProtection = () => { const f = escapeRules(); return !!f && Object.values(f.escape).some(Array.isArray); };
     /**
@@ -102,10 +107,12 @@
      * @param {number|null} [height] the rooms' mean height, metres; the strictest when it is not told @returns {number|null} null when no class is chosen
      */
     function escapeLimit(occupancy, sprinkler, height = null) {
-      const f = escapeRules(); const m = f ? f.escape[occupancy] : null; if (!m) return null;
+      const f = escapeRules(occupancy); const m = f ? f.escape[occupancy] : null; if (!m) return null;
       if (Array.isArray(m)) { const x = m[Number(sprinkler) || 0]; return Array.isArray(x) ? x[0] + (x[1] - x[0]) * Math.min(1, Math.max(0, ((height || 3) - 3) / 7)) : x; }
       return !sprinkler || !f.sprinkler ? m : m * (f.sprinkler[occupancy] || f.sprinkler.any);
     }
+    /** The straight line between a way's ends, 0 for one on several storeys or without its points. @param {any} r */
+    const straightOf = (r) => { const w = r.way || []; const p = w.length === 1 ? w[0].pts || [] : []; return p.length > 1 ? Math.hypot(p[0][0] - p[p.length - 1][0], p[0][1] - p[p.length - 1][1]) : 0; };
     /**
      * A room's way against the longest one. The app measures at right angles to the nearest exit and cannot tell which part of the way leads one
      * way only; where the rules count that part twice, or measure the shortest way that can be walked, only what holds in every case is said.
@@ -114,6 +121,8 @@
      */
     function wayVerdict(r, limit, occupancy, way, level) {
       const whole = ways.measured(r, level); if (!way) return whole > limit ? 'over' : 'within';
+      // A limit for the straight line and another, `along` times it, for the walk (ASR A2.3 section 5): too far only on one storey, where the line and the shortest walk are known; past a stair the exit may be nearer.
+      if (way.along) return whole <= limit ? 'within' : !r.level && r.from !== 'stair' && (straightOf(r) > limit || r.distance / Math.SQRT2 > limit * way.along) ? 'guide' : 'judge';
       // At right angles a way is at most the square root of two longer than the shortest. How a stair is counted is not in such rules themselves:
       // their usual factor (`level`) counts towards what is within, but nothing is too far by it alone, and without one a stair is for a person.
       const least = way.straight ? r.distance / Math.SQRT2 : whole; const most = way.straight && r.level && !level ? Infinity : whole * ((way.once || []).includes(occupancy) ? 1 : way.common);
@@ -214,7 +223,7 @@
     const run = (id, kind, v) => datasets.whole(id, () => runNow(id, kind, v));
     async function runNow(id, kind, v) {
       // What the workspace used when the analysis was made goes with its answer.
-      const rules = rulesFor(kind, v.use); const got = await runOf(id, kind, v); return rules ? Object.assign(got, { rules }) : got;
+      const rules = rulesFor(kind, useOf(kind, v)); const got = await runOf(id, kind, v); return rules ? Object.assign(got, { rules }) : got;
     }
     async function runOf(id, kind, v) {
       if (kind === 'heat') return heatOf(id, v); if (kind === 'cooling') return cooling.run(id, v);
@@ -222,7 +231,7 @@
       if (!file) throw new Error(D.t('model.structure.nofile'));
       const bytes = bytesOf(file);
       if (kind === 'solar') return solarOf(id, bytes, v);
-      if (kind === 'escape') return Object.assign(await ways.escape(id), { kind, v, limit: escapeLimit(v.occupancy, byProtection() ? Number(v.protection) : !!v.sprinkler, num(v.roomHeight)), way: (escapeRules() || {}).way, steep: (escapeRules() || {}).level });
+      if (kind === 'escape') return Object.assign(await ways.escape(id), { kind, v, limit: escapeLimit(v.occupancy, byProtection() ? Number(v.protection) : !!v.sprinkler, num(v.roomHeight)), way: (escapeRules(v.occupancy) || {}).way, steep: (escapeRules(v.occupancy) || {}).level });
       const sunny = kind === 'sun'; const outdoors = (r) => r.external || PATIO.test(`${r.name} ${r.longName}`);
       const place = sunny ? await sunAt.placeOf(id) : null; if (sunny && !place) return { kind, rooms: [], v, place };
       const suns = sunny ? sunsOf(place, /** @type {any} */ (v)) : [];
@@ -335,10 +344,10 @@
     /** What the table rests on, what is missing, and the source. @param {any} got @param {(key: string, p?: any) => string} t @param {(n: any, d?: number) => string} n @returns {string} */
     function noteOf(got, t, n) {
       if (got.kind === 'cooling') return cooling.partsOf(got, t, n).all;
-      const v = got.v; const rules = got.rules || rulesFor(got.kind, v.use); const national = !rules ? country.is('SE') : !!rules.set && rules.set.country === 'SE';
+      const v = got.v; const rules = got.rules || rulesFor(got.kind, useOf(got.kind, v)); const national = !rules ? country.is('SE') : !!rules.set && rules.set.country === 'SE';
       const older = !!rules && !!rules.set && rules.set.key === 'bbr'; // the edition the workspace has chosen for its older cases
-      const limited = got.kind === 'escape' && !national && !!rules && !!rules.values && !!rules.values.escape; const land = limited ? '.' + String(rules.set.country).toLowerCase() : '';
-      const source = [limited && got.way ? '' : t((national ? 'banalys.source.' : 'banalys.method.') + got.kind + (national && older ? '.bbr' : '')), rules ? choice.basis(got.kind === 'escape' && rules.values && !rules.values.escape ? Object.assign({}, rules, { set: null }) : rules, subjectOf(got.kind, v.use), t) : ''].filter(Boolean).join(' '); const say = (list) => list.filter(Boolean).join(' ');
+      const limited = got.kind === 'escape' && !national && !!rules && !!rules.values && !!rules.values.escape; const land = limited ? '.' + String(rules.set.country).toLowerCase() + (rules.set.subject === 'work' ? '.work' : '') : '';
+      const source = [limited && got.way ? '' : t((national ? 'banalys.source.' : 'banalys.method.') + got.kind + (national && older ? '.bbr' : '')), rules ? choice.basis(got.kind === 'escape' && rules.values && !rules.values.escape ? Object.assign({}, rules, { set: null }) : rules, subjectOf(got.kind, useOf(got.kind, v)), t) : ''].filter(Boolean).join(' '); const say = (list) => list.filter(Boolean).join(' ');
       const station = got.station ? t('banalys.station.' + got.kind, { station: got.station.name, km: n(got.station.km, 0) }) : '';
       if (got.kind === 'heat') return say([t('banalys.note.heat', { indoor: n(got.input.indoor), constant: n(got.constant) }), got.missing.length ? t('banalys.missing', { list: got.missing.map((m) => t('banalys.missing.' + m, { n: n(got.elements) })).join(', ') }) : '', station, source]);
       if (got.kind === 'solar') return !got.surfaces.length ? t('banalys.noroof') : say([t('banalys.note.solar', { usable: n(num(v.usable)), modules: n(num(v.modules)), ratio: n(num(v.ratio), 2) }), t('banalys.north.' + (got.north || 'none')), station || t('banalys.noplace'), source]);
@@ -371,9 +380,9 @@
       return say([judged, [v.alphaFloor, v.alphaCeiling, v.alphaWall].some((x) => num(x) === null) ? t('banalys.noalpha') : '', num(v.target) === null ? '' : t('banalys.note.reverberation', { target: n(num(v.target), 2) }), shape, source]);
     }
     /** The occupancy classes of the rules in effect; none where the app holds no rules for escape in the country. */
-    const occupancies = () => Object.keys((escapeRules() || {}).escape || {}).sort();
+    const occupancies = () => Object.keys((escapeRules() || {}).escape || {}).sort().concat(Object.keys(workClasses()));
     /** Whether the rules in effect lengthen the way where there are sprinklers. */
     const sprinklers = () => !!(escapeRules() || {}).sprinkler;
-    return { subjectOf, occupancies, sprinklers, ownTarget, KINDS, DEFAULTS, OCCUPANCY: Object.keys(FIRE.escape).sort(), tables, kept, keep, daylightSum, facadeOf, escapeLimit, byProtection, wayVerdict, airNeed, roomAir, countedGlass, reverberation, heating, tilted, nearest, sunsOf, run, tableOf, noteOf, sunParts, NAMES: { PATIO, STAIRWELL, CORRIDOR } };
+    return { subjectOf, useOf, occupancies, sprinklers, ownTarget, KINDS, DEFAULTS, OCCUPANCY: Object.keys(FIRE.escape).sort(), tables, kept, keep, daylightSum, facadeOf, escapeLimit, byProtection, wayVerdict, airNeed, roomAir, countedGlass, reverberation, heating, tilted, nearest, sunsOf, run, tableOf, noteOf, sunParts, NAMES: { PATIO, STAIRWELL, CORRIDOR } };
   });
 })();

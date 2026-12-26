@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/xplan-check', ['data/xplan-doc', 'data/xplan-names', 'data/xplan-edit', 'data/clip-shapes'], (docs, names, edit, clipShapes) => {
+  D.define('data/xplan-check', ['data/xplan-doc', 'data/xplan-names', 'data/xplan-edit', 'data/clip-shapes', 'data/xplan-shapes'], (docs, names, edit, clipShapes, shapes) => {
     /** What is looked at, and what is not: the ends of i18n keys (xplan.tried.*, xplan.untried.*). */
     const TRIED = ['version', 'ids', 'refs', 'order', 'values', 'shapes', 'cover'];
     const UNTRIED = ['schema', 'rules', 'documents', 'law'];
@@ -75,11 +75,11 @@
       for (const n of doc.list) {
         if (!docs.idOf(n)) say('wrong', 'noid', n);
         for (const e of docs.all(n)) {
-          const at = edit.target(e); if (!at) continue; const to = ids.get(at); if (!to) { say('wrong', 'lost', n, { name: e.local, value: at }); continue; } if (e.parent !== n || e.name !== doc.x + e.local) continue;
-          const right = e.local === 'gehoertZuBereich' || e.local === 'bereich' ? /_Bereich$/.test(to.local) : e.local === 'refTextInhalt' || e.local === 'texte' ? names.isText(to.local) : e.local === 'gehoertZuPlan' ? names.isPlan(to.local) || /_Plan$/.test(to.local) : true; if (!right) say('wrong', 'sort', n, { name: e.local, value: to.local });
+          const at = edit.target(e); if (!at) { const out = e.parent === n && e.name === doc.x + e.local && (names.isPartProp(e.local) || names.isContentProp(e.local) || /^(bereich|refTextInhalt|texte|gehoertZuPlan)$/.test(e.local)) ? Object.entries(e.attrs).find(([a, v]) => /(^|:)href$/.test(a) && String(v)) : null; if (out) say('look', 'away', n, { name: e.local, value: String(out[1]).slice(0, 200) }); continue; } const to = ids.get(at); if (!to) { say('wrong', 'lost', n, { name: e.local, value: at }); continue; } if (e.parent !== n || e.name !== doc.x + e.local) continue;
+          const right = names.isPartProp(e.local) || e.local === 'bereich' ? /_Bereich$/.test(to.local) : e.local === 'refTextInhalt' || e.local === 'texte' ? names.isText(to.local) : e.local === 'gehoertZuPlan' ? names.isPlan(to.local) || /_Plan$/.test(to.local) : true; if (!right) say('wrong', 'sort', n, { name: e.local, value: to.local });
         }
         // An object of a part of the plan is named by both, for the standard has the reference both ways.
-        for (const e of edit.props(doc, n, 'gehoertZuBereich')) { const b = ids.get(edit.target(e)); if (b && !edit.props(doc, b, 'planinhalt').some((/** @type {any} */ x) => edit.target(x) === docs.idOf(n))) say('look', 'oneway', n, { value: docs.idOf(b) }); }
+        for (const e of n.children.filter((/** @type {any} */ c) => c.name === doc.x + c.local && names.isPartProp(c.local) && !names.isText(n.local))) { const b = ids.get(edit.target(e)); if (b && !b.children.some((/** @type {any} */ x) => names.isContentProp(x.local) && edit.target(x) === docs.idOf(n))) say('look', 'oneway', n, { value: docs.idOf(b) }); }
       }
       // Properties: their order and values, for the classes the app knows.
       for (const n of doc.list) {
@@ -90,13 +90,16 @@
           if (c.local === 'hoehenangabe' && c.children[0]) for (const h of c.children[0].children) if (/^h(Min|Max|Zwingend)?$/.test(h.local)) { const bad = wrongValue(doc, h, { sort: 'number', uom: 'm' }, version); if (bad) say('wrong', 'value.' + bad, n, { name: h.local, value: docs.textOf(doc.text, h) || h.attrs.uom || '' }); }
         }
         for (const name of names.writable(n.local, version)) if (names.propOf(n.local, name, version).must && !edit.props(doc, n, name).length) say('wrong', 'missing', n, { name });
-        const pu = names.purposeOf(n.local, version); if (pu) for (const c of edit.props(doc, n, pu.name)) { const v = pu.wrap ? docs.child(c.children[0] || null, 'allgemein') : c; if (v && !names.codesOf(pu.list, version).includes(docs.textOf(doc.text, v))) say('wrong', 'value.code', n, { name: pu.name, value: docs.textOf(doc.text, v) }); }
+        const pu = names.purposeOf(n.local, version); if (pu) for (const x of edit.purposesOf(doc, n)) { const fine = pu.all.length > 1 && pu.all.includes('besondereZweckbestimmung') ? /Besond|besondere/.test(x.el.local) === x.code.length > 4 : true; if (x.code && (!fine || !names.codesOf(pu.list, version).includes(x.code))) say('wrong', 'value.code', n, { name: x.el.local, value: x.code }); }
       }
       // Shapes, and whether the covering areas cover.
       const plans = []; const covers = []; let whole = true;
       for (const n of doc.list) {
         const node = edit.shapeNode(doc, n); if (!node) { if (names.isPlan(n.local)) say('wrong', 'noshape', n); continue; } seen.shapes++; const covering = names.isArea(n.local) && edit.props(doc, n, 'flaechenschluss').some((/** @type {any} */ x) => /^(true|1)$/.test(docs.textOf(doc.text, x))) && !edit.props(doc, n, 'ebene').some((/** @type {any} */ x) => Number(docs.textOf(doc.text, x)) !== 0);
-        if (edit.curved(node) || edit.borrowed(node)) { seen.curved++; if (covering || names.isPlan(n.local)) whole = false; continue; }
+        if (edit.curved(node) || edit.borrowed(node)) {
+          // Arcs as short edges and borrowed edges followed: the same in both neighbours. What the app cannot read so is counted.
+          let g = null; try { g = shapes.geometryOf(doc, n); } catch (_e) { g = null; } const polys = !g || !/Polygon/.test(g.type) ? null : g.type === 'Polygon' ? [g.coordinates] : g.coordinates; if (!polys && (!g || covering || names.isPlan(n.local))) { seen.curved++; if (covering || names.isPlan(n.local)) whole = false; } else if (polys && names.isPlan(n.local)) plans.push({ n, polys }); else if (polys && covering) covers.push({ n, polys }); continue;
+        }
         const run = edit.runs(node)[0]; if (run && !edit.points(doc, run).how.srs) say('look', 'nosrs', n); const got = polygons(doc, node); for (const w of got.wrong) say(w === 'turned' ? 'look' : 'wrong', 'shape.' + w, n);
         if (got.wrong.some((w) => w !== 'turned')) { if (covering || names.isPlan(n.local)) whole = false; continue; } if (names.isPlan(n.local)) plans.push({ n, polys: got.polys }); else if (covering) covers.push({ n, polys: got.polys });
       }

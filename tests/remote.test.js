@@ -185,6 +185,23 @@
     return 'ok';
   }, 30000);
 
+  test('remote: Stopp in the app ends a long plan before its next step, the program is told, and the log has how it went', async (assert) => {
+    const srv = fakeBridge(); bridge.setTransport(srv.transport); remote.setAsker({ confirm: async () => true, approve: async () => true, log: () => {} });
+    const wants = (n) => JSON.stringify([{ type: 'repeat', id: 'u', params: { until: 'round >= 500', wait_seconds: 1, max_rounds: 500 }, steps: [{ type: 'command', params: { command: 'list_datasets', args: {} } }] }].slice(0, n));
+    const logged = async () => { const l = D.require('data/ai-log'); return (await l.list()).entries.find((e) => e.command === 'run_plan'); };
+    try {
+      for (const how of ['person', 'program']) {
+        await bridge.connect('http://127.0.0.1:1', srv.token); await remote.setOn(true); await waitFor(() => remote.status().connected, 5000, 'connected');
+        const id = srv.enqueue('run_plan', { name: 'Lång ' + how, steps: wants(1) }); await waitFor(async () => { const all = (await D.require('data/ai-log').list()).entries; const plan = all.find((e) => e.command === 'run_plan'); return plan && plan.state === 'running' && all.some((e) => e.parent === plan.id && e.state === 'done'); }, 8000, 'its first step');
+        assert.equal((await logged()).state, 'running', 'at work in the log');
+        if (how === 'person') D.require('data/ai-log').stop(); else assert.equal(srv.cancel(id), 202);
+        const done = await waitFor(() => srv.done(id), 8000, 'the program told'); assert.equal(done.ok, false); assert.equal(done.error.includes(t('remote.stopped.person')), how === 'person', done.error); assert.ok(/1\. ./.test(done.error), 'with what was done: ' + done.error);
+        const e = await waitFor(async () => { const x = await logged(); return x.state !== 'running' && x; }, 4000, 'its end in the log'); assert.ok(e.state === 'stopped' && /1\. ./.test(e.error), JSON.stringify(e)); assert.equal(remote.status().on, how !== 'person', 'the way in is closed by the person\'s Stopp only');
+      }
+    } finally { await remote.setOn(false); remote.setAsker(null); await bridge.disconnect().catch(() => {}); bridge.setTransport(null); }
+    return 'ok';
+  }, 60000);
+
   test('remote: the link of the bridge connects an AI chat after a yes, its code is used once and leaves the address, and who connects and asks is said', async (assert) => {
     await D.ensure(['chat']);
     const chat = D.require('ui/settings/chat');

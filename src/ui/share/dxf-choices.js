@@ -19,7 +19,7 @@
     /** Whether an export format has these choices. @param {string} format */
     const has = (format) => format === 'dxf' || format === 'model-drawings-dxf';
     /** What the fields were made for: made again when the dataset has changed. */
-    const keyOf = (ds, format) => [ds.id, format, ds.updatedAt || ''].join('|');
+    const keyOf = (ds, format) => [ds.id, format, datasets.changedAt(ds)].join('|');
     /**
      * The fields of a DXF export. The columns come a moment later, when the dataset is read.
      * @param {any} ds @param {string} format @param {any} state kept by the form: units, layer, text and objects, which the export takes

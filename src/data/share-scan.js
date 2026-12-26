@@ -314,7 +314,7 @@
      * @param {any} handle @param {{name: string, size: number}} file @param {Uint8Array|null} [instead] the bytes that go in the place of the model's own file
      */
     async function ifcParts(handle, file, instead = null) {
-      const key = `${handle.meta.id}|${handle.meta.updatedAt || ''}|${file.size}`;
+      const key = `${handle.meta.id}|${datasets.changedAt(handle.meta)}|${file.size}`;
       let found = instead ? await ifcScan(handle.engine, instead) : ifcScans.get(key);
       if (!found) {
         const bytes = await originalBytes(handle.engine);

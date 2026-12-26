@@ -23,7 +23,7 @@
       LIVING: /vardagsrum|allrum|storstuga|alrum|olohuone|wohnzimmer|wohnraum|wohnküche|wohnbereich|(^|[^a-zåäöæø])(wohnen(?![a-zäöüß])|living|lounge|family room|studio|(dag|daglig)?stue|stofa)/i,
       BED: /sovrum|gästrum|soverom|makuuhuone|svefnherbergi|(schlaf|kinder|gäste)zimmer|schlafraum|schlafbereich|(^|[^a-zåäöæø])((?<!(?:bad|wc|dusche|flur)[ -]*)(schlafen|kind|gast)(?![a-zäöüß]|[ -]*(?:wc|bad|dusche))|bed ?room|(sove|gæste|børne)?værelse)/i,
       STORE: /(^|[^a-zåäöæø])[a-zåäöæø]*bod(?![a-zåäöæø])|förråd|oppbevaring|opbevaring|varasto|geymsla|storage|(abstell|vorrats)(raum|kammer)|speisekammer|kellerabteil/i,
-      WORK: /büro|konferenzraum|arbeitsraum|arbeitsplatz|werkstatt|besprechung|sekretariat|kontor|arbetsrum|(^|[^a-zåäöæø])(office|workshop|meeting room)/i,
+      WORK: /büro|konferenzraum|arbeitsraum|arbeitsplatz|werkst[aä]tt|werkhalle|labor(?:atori|(?![a-zäöüß]))|empfang(?![a-zäöüß])|besprechung|sekretariat|kontor|arbetsrum|(^|[^a-zåäöæø])(office|workshop|meeting room)/i,
       UNIT: /lägenhet|lgh|bostad|bruksenhet|boenhet|leilighet|bolig|lejlighed|asunto|huoneisto|íbúð|wohnung|wohneinheit|apartment|dwelling|flat/i,
     };
     /** The heat a litre of air per second takes up per degree, in watts. */

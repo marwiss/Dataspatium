@@ -164,7 +164,7 @@
           + (f.value !== null && f.sources.length ? ' ' + (f.accuracy === null ? t('plancheck.boundary.untold', { sources: f.sources.join(', ') }) : t('plancheck.boundary.accuracy', { sources: f.sources.join(', '), accuracy: num(f.accuracy) })) : ''),
         complement: () => [t(f.value === null ? 'plancheck.height.untried' : 'plancheck.complement.value', { value: num(f.value), limit: num(f.limit), where: t(f.inPlan ? 'plancheck.complement.inplan' : 'plancheck.complement.outside'), para: f.inPlan ? 4 : 5 }),
           f.within ? t('plancheck.within', { over: num(Math.abs(f.value - f.limit)), within: num(f.within) }) : '',
-          t('plancheck.complement.conditions', { list: f.conditions.map((c) => t('plancheck.complement.' + c.key, { value: f.buried && c.key === 'ridge' ? '–' : num(c.value, c.key === 'ridge' ? 2 : 1), limit: num(c.limit, 1) }) + ': ' + t('plancheck.status.' + c.status).toLowerCase()).join('; ') }),
+          t('plancheck.complement.conditions', { list: f.conditions.map((c) => t('plancheck.complement.' + c.key, { value: f.buried && c.key === 'ridge' ? '–' : num(c.value, c.key === 'ridge' ? 2 : 1), limit: num(c.limit, 1) }) + ': ' + D.inline(t('plancheck.status.' + c.status))).join('; ') }),
           reference(), t('plancheck.complement.note')].filter(Boolean).join(' '),
         outside: () => t(f.bounded ? 'plancheck.outside.bounds' : 'plancheck.outside', { share: num(f.share * 100, 0) }),
         nouse: () => t('plancheck.nouse', { share: num(f.share * 100, 0) }),

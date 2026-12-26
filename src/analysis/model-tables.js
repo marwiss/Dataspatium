@@ -38,7 +38,9 @@
     /** A schedule from its definition as JSON. @param {any} ds @param {string} text */
     async function scheduleTable(ds, text) {
       const out = /** @type {any} */ (await quantityList.compute(ds.id, text, schedule.TOOL));
-      return Object.assign(out, { note: t('schedule.note', { n: n(out.elements), rows: n(out.rows.length) }), name: `${ds.name}: ${out.definition.name || t('model.tool.schedule')}` });
+      // Nothing found with a class named: as in IDS it stands for itself alone, which a wider class such as IfcElement does not show (P-2884).
+      const named = out.elements || (out.coverage && out.coverage.provisions) ? [] : (out.definition.applicability || []).flatMap((/** @type {any} */ f) => { const v = f.entity && f.entity.name; return typeof v === 'string' ? [v] : (v && v.enumeration) || []; });
+      return Object.assign(out, { note: t('schedule.note', { n: n(out.elements), rows: n(out.rows.length) }) + (named.length ? ' ' + t('schedule.note.exact', { list: named.join(', ') }) : ''), name: `${ds.name}: ${out.definition.name || t('model.tool.schedule')}` });
     }
     /** One of the app's schedules as JSON. @param {string} name a key of schedule.TEMPLATES */
     const templateText = (name) => JSON.stringify(schedule.compact(schedule.template(name)), null, 2);

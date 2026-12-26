@@ -382,7 +382,7 @@
       if (Array.from(choices).some(([key, choice]) => choice !== 'keep' && key.includes(SEP + 'part' + SEP + 'ifc:')) && !shareScan.pythonRuns()) {
         try { await D.ensure(['engines'], () => D.require('data/python-bridge').bridge.start()); } catch (err) {
           D.log('review', 'python start failed', err);
-          await ctx.ui.dialog.open({ title: t('review.title'), body: h('p', { class: 'dm-error', text: t('review.ifc.start.stopped', { error: String((err && err.message) || err) }) }), actions: [{ label: t('common.close'), value: false, primary: true }] });
+          await ctx.ui.dialog.open({ title: t('review.title'), body: h('p', { class: 'dm-error', text: t('review.ifc.start.stopped', { error: String((err && err.message) || err).replace(/\.$/, '') }) }), actions: [{ label: t('common.close'), value: false, primary: true }] });
           return null;
         }
       }

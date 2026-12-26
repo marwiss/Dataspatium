@@ -34,8 +34,8 @@
      * Where the elevations' marks stand: outside what stands on their sides, clear of the sections' letters along the side, or outside
      * those too on a side too short for both.
      * @param {Array<{side: string, look?: number[], name: string, sheets: number[]}>} views the side each stands on and the way it looks, slanting when the building stands askew
-     * @param {{ext: number[], scale: number, margin: number, off: (side: string) => number, taken: (side: string) => number[], own?: number, k?: number}} o
-     *   ext the plan's extent and margin the metres around it, off the millimetres that measures and axes take on a side, taken where the sections cross
+     * @param {{ext: number[], scale: number, margin: number, off: (side: string) => number, taken: (side: string) => number[], own?: number, k?: number, crossed?: (side: string) => number}} o
+     *   crossed the millimetres the sections' marks reach on a side, ext the plan's extent and margin the metres around it, off the millimetres that measures and axes take on a side, taken where the sections cross
      * @returns {Array<{view: any, words: string, along: number, off: number}>} along in metres, off in millimetres
      */
     function placesOf(views, o) {
@@ -51,7 +51,7 @@
         const free = PLACES.find((x) => clear(x) >= need && apart(x)); const at = free === undefined ? 0.5 : free;
         // The sections' marks stand at 0.7 of the margin, with what they say up to 12 mm further out.
         // Two of the same side (P-948, one of them turned) stand beside each other, or the next outside the last.
-        const out = free === undefined ? Math.max(o.off(v.side), beside.length && taken.length === 0 ? 0 : 0.7 * o.margin * f + 12, ...beside.map((x) => x.off + TALL * k)) : o.off(v.side);
+        const out = free === undefined ? Math.max(o.off(v.side), beside.length && taken.length === 0 ? 0 : Math.max(0.7 * o.margin * f + 12, o.crossed ? o.crossed(v.side) : 0), ...beside.map((x) => x.off + TALL * k)) : o.off(v.side);
         put.push({ view: v, words, along: lo + at * (hi - lo), off: out });
       }
       return put;

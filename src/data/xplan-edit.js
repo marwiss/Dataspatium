@@ -13,7 +13,11 @@
  * - `text` {values, for}: a new written provision, for the areas named or for the whole plan. `link` {id, text, on}: a text for an area.
  * - `remove` {id}: an area or a text, with every reference to it and the labels that were only its.
  *
- * What the app does not know in a file is never moved. A shape with arcs is not changed, for corners cannot say an arc. Pure.
+ * - `split`, `join`, `cut` and `straighten`: areas divided, joined and cut, and arcs as short edges (data/xplan-shapes; `ready` first).
+ * - `whole` {id}: a map service's answer written as a plan file (data/xplan-whole); id is the file's own.
+ *
+ * What the app does not know in a file is never moved. A shape with arcs is not redrawn, for corners cannot say an arc; an arc whose end
+ * moves keeps its form. An edge borrowed from another object is copied before it changes for one of them. Pure.
  */
 (function () {
   'use strict';
@@ -81,13 +85,16 @@
     function setPurpose(/** @type {any} */ doc, /** @type {any} */ c) {
       const n = nodeOf(doc, c.id); const p = names.purposeOf(n.local, doc.version); if (!p) throw new Error(t('xplan.err.prop', { name: 'zweckbestimmung', cls: n.local, version: doc.version }));
       const codes = Array.from(new Set((c.codes || []).map(String))); for (const x of codes) written({ sort: 'code', list: p.list }, p.name, x, doc.version);
-      if (codes.length > 1 && !names.manyPurposes(n.local, doc.version)) throw new Error(t('xplan.err.one', { name: p.name, version: doc.version }));
-      const had = props(doc, n, p.name); const codeOf = (/** @type {any} */ x) => { if (!p.wrap) return docs.textOf(doc.text, x); const a = docs.child(x.children[0] || null, 'allgemein'); return a ? docs.textOf(doc.text, a) : ''; };
-      const kept = new Set(); const out = [];
-      for (const x of had) { const k = codeOf(x); if (codes.includes(k) && !kept.has(k)) kept.add(k); else out.push(gone(doc, x)); }
-      const fresh = codes.filter((x) => !kept.has(x)); if (fresh.length) out.push(insert(doc, n, p.name, orderFor(doc, n), fresh.map((x) => element(doc, p.name, purposeText(doc, p, x)))));
-      return out;
+      const at = names.purposeProps(n.local, doc.version, codes); if (!at) throw new Error(t(names.manyPurposes(n.local, doc.version) ? 'xplan.err.room' : 'xplan.err.one', { name: p.name, version: doc.version }));
+      const had = purposesOf(doc, n); const kept = new Set(); const out = []; const stay = new Set(at.map((x) => x.join()));
+      // What is written where it should be stays as it is; in 4.0 each has a place of its own.
+      for (const x of had) { const k = [x.el.local, x.code].join(); if (stay.has(k) && !kept.has(k)) kept.add(k); else out.push(gone(doc, x.el)); }
+      const order = orderFor(doc, n); const fresh = at.filter((x) => !kept.has(x.join())); const put = []; for (const name of order.filter((k) => fresh.some((x) => x[0] === k))) put.push(insert(doc, n, name, order, fresh.filter((x) => x[0] === name).map((x) => element(doc, name, purposeText(doc, p, x[1])))));
+      // What comes in stands before what goes at the same place.
+      return put.concat(out);
     }
+    /** What an area is for: each code with its element, from every property that may hold one. @param {any} doc @param {any} n @returns {Array<{el: any, code: string}>} */
+    function purposesOf(doc, n) { const p = names.purposeOf(n.local, doc.version); return !p ? [] : p.all.flatMap((name) => props(doc, n, name)).map((/** @type {any} */ el) => { const v = p.wrap ? docs.child(el.children[0] || null, 'allgemein') : el; return { el, code: v ? docs.textOf(doc.text, v) : '' }; }); }
     const purposeText = (/** @type {any} */ doc, /** @type {any} */ p, /** @type {string} */ code) => (p.wrap ? element(doc, p.wrap, element(doc, 'allgemein', code)) : code);
 
     /** The parts of a height that the app writes. */
@@ -98,6 +105,7 @@
       if (!c.values) return x ? [gone(doc, x)] : [];
       for (const k of Object.keys(c.values)) if (!HEIGHT_PARTS[/** @type {'h'} */ (k)]) throw new Error(t('xplan.err.prop', { name: k, cls: 'XP_Hoehenangabe', version: doc.version }));
       const box = x ? x.children[0] : null; if (x && !box) throw new Error(t('xplan.err.noheight')); const out = []; const fresh = [];
+      if (!box && doc.version < '4.1' && !String(c.values.hoehenbezug || '').trim()) throw new Error(t('xplan.err.from'));
       for (const name of names.HEIGHT) {
         if (!Object.prototype.hasOwnProperty.call(c.values, name)) continue;
         const p = HEIGHT_PARTS[/** @type {'h'} */ (name)]; const v = c.values[name]; const old = box ? props(doc, box, name)[0] : null; const empty = v === null || v === undefined || String(v).trim() === '';
@@ -159,6 +167,15 @@
       if (first.local === 'posList') return [{ at: first.open, del: doc.text.slice(first.open, first.close), ins: next.map((w) => w.join(' ')).join(' ') }];
       const pad = docs.indentAt(doc.text, first.start); return [{ at: first.start, del: doc.text.slice(first.start, last.end), ins: next.map((w) => `<${first.name}>${w.join(' ')}</${first.name}>`).join(pad) }];
     }
+    /** Every element of the file by its id, reckoned once. @param {any} doc @returns {Map<string, any>} */
+    function elements(doc) { if (!doc.every) { doc.every = new Map(); for (const e of docs.all(doc.root)) { const id = docs.idOf(e); if (id && !doc.every.has(id)) doc.every.set(id, e); } } return doc.every; }
+    /** The element a member borrows; null when it borrows none. A file made to follow without end stops. @param {any} doc @param {any} x */
+    function follow(doc, x) { const from = x.children.length ? null : elements(doc).get(target(x)); if (from && (doc.followed = (doc.followed || 0) + 1) > 200000) throw new Error(t('xplan.err.shape')); return from || null; }
+    /** The runs of a shape with those of the edges it borrows. @param {any} doc @param {any} node @param {number} deep @returns {any[]} */
+    function allRuns(doc, node, deep = 0) { const out = runs(node); if (deep < 12) for (const x of docs.all(node)) { const from = follow(doc, x); if (from) out.push(...allRuns(doc, from, deep + 1)); } return out; }
+    /** How a shape's positions are written, with the corners it has. @param {any} doc @param {any} node @returns {{how: any, list: any[]}} */
+    function howOf(doc, node) { const all = allRuns(doc, node).map((r) => points(doc, r)); const how = all[0] ? all[0].how : writing(doc, node, []); return { how: Object.assign({}, how, { srs: node.attrs.srsName || how.srs }), list: all.filter((x) => x.how.dim === how.dim && x.how.swap === how.swap).flatMap((x) => x.list) }; }
+    const degreesOf = (/** @type {any} */ doc) => { const { code } = crsOf(doc); return code >= 4000 && code < 5000; };
     /** The lines of a geometry in GML's order: for each area its edge and its holes. @param {any} g GeoJSON @returns {number[][][]} */
     const linesOf = (g) => (g.type === 'Point' ? [[g.coordinates]] : g.type === 'MultiPoint' ? g.coordinates.map((/** @type {any} */ p) => [p]) : g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' || g.type === 'Polygon' ? g.coordinates : g.type === 'MultiPolygon' ? g.coordinates.flat() : []);
     const areaOf = (/** @type {number[][]} */ ring) => { let a = 0; for (let i = 0; i < ring.length - 1; i++) a += (ring[i][0] - ring[0][0]) * (ring[i + 1][1] - ring[0][1]) - (ring[i + 1][0] - ring[0][0]) * (ring[i][1] - ring[0][1]); return a / 2; };
@@ -194,15 +211,15 @@
     const shapeNode = (/** @type {any} */ doc, /** @type {any} */ n) => { for (const k of SHAPED) { const p = props(doc, n, k)[0]; if (p && p.children[0]) return p.children[0]; } return null; };
     /** Whether an object's shape has arcs, which corners cannot say. @param {any} node */
     const curved = (node) => { for (const e of docs.all(node)) if (CURVED.test(e.local)) return true; return false; };
-    /** Whether an object's shape borrows an edge from another object (xlink:href), as a surface built of shared curves does. @param {any} node */
-    const borrowed = (node) => { for (const e of docs.all(node)) if (Object.keys(e.attrs).some((a) => /(^|:)href$/.test(a))) return true; return false; };
+    /** Whether an object's shape borrows an edge from another object (xlink:href), as a surface built of shared curves does, or turns one: its corners do not stand in the order of the edge. @param {any} node */
+    const borrowed = (node) => { for (const e of docs.all(node)) if (e.attrs.orientation === '-' || Object.keys(e.attrs).some((a) => /(^|:)href$/.test(a))) return true; return false; };
     function shapeOf(/** @type {any} */ doc, /** @type {any} */ n, /** @type {any} */ given) {
-      const node = shapeNode(doc, n); if (!node) throw new Error(t('xplan.err.noshape')); if (curved(node)) throw new Error(t('xplan.err.arc')); if (borrowed(node)) throw new Error(t('xplan.err.borrowed'));
+      const node = shapeNode(doc, n); if (!node) throw new Error(t('xplan.err.noshape')); if (curved(node)) throw new Error(t('xplan.err.arc'));
       const g = fit(given); const had = runs(node); const lines = linesOf(g); const kind = (/** @type {string} */ s) => (/Polygon/.test(s) || /Surface/.test(s) ? 'area' : /Point/.test(s) ? 'point' : 'line'); if (kind(g.type) !== kind(node.local)) throw new Error(t('xplan.err.kind'));
-      const simple = had.every((r) => /^(LinearRing|LineString|LineStringSegment|Point)$/.test(r.owner.local)) && had.length === lines.length && ringsAlike(doc, node, g);
+      const simple = !borrowed(node) && had.every((r) => /^(LinearRing|LineString|LineStringSegment|Point)$/.test(r.owner.local)) && had.length === lines.length && ringsAlike(doc, node, g);
       if (simple) return had.flatMap((r, i) => writeRun(doc, r, lines[i])).concat(envelope(doc, n, g));
-      const all = had.length ? points(doc, { list: had.flatMap((r) => r.list), owner: node }) : { how: writing(doc, node, []), list: [] };
-      return [{ at: node.start, del: doc.text.slice(node.start, node.end), ins: geometryText(doc, g, Object.assign({}, all.how, { srs: node.attrs.srsName || all.how.srs }), all) }].concat(envelope(doc, n, g));
+      const all = howOf(doc, node);
+      return [{ at: node.start, del: doc.text.slice(node.start, node.end), ins: geometryText(doc, g, all.how, all) }].concat(envelope(doc, n, g));
     }
     /** Whether a geometry has as many areas as the element, each with as many holes, and one straight ring each. @param {any} doc @param {any} node @param {any} g */
     function ringsAlike(doc, node, g) {
@@ -221,13 +238,18 @@
       }
       return out;
     }
+    /** An arc whose ends moved keeps its form: the point between turns and grows with them. Only arcs given by three points. @param {string} kind @param {number[][]} had @param {number[][]} next changed in place */
+    function bend(kind, had, next) {
+      if (!/^(Arc|ArcString)$/.test(kind)) throw new Error(t('xplan.err.arc.kind', { name: kind }));
+      for (let i = 0; i + 2 < had.length; i += 2) { const [a, m, b] = [had[i], had[i + 1], had[i + 2]]; const [p, q, r] = [next[i], next[i + 1], next[i + 2]]; if (!near(m, q) || (near(a, p) && near(b, r))) continue; const [dx, dy] = [b[0] - a[0], b[1] - a[1]]; const l = dx * dx + dy * dy; if (!l) throw new Error(t('xplan.err.shape')); const [u, v] = [((m[0] - a[0]) * dx + (m[1] - a[1]) * dy) / l, ((m[1] - a[1]) * dx - (m[0] - a[0]) * dy) / l]; const [ex, ey] = [r[0] - p[0], r[1] - p[1]]; next[i + 1] = [p[0] + u * ex - v * ey, p[1] + u * ey + v * ex]; }
+    }
     /** Corners moved wherever they stand: in the areas, the lines and points, the plan's edge and its parts'. @param {any} doc @param {any} c */
     function moveCorners(doc, c) {
       const moves = (c.moves || []).filter((/** @type {any} */ m) => Array.isArray(m) && m.length === 2 && m.flat().every(Number.isFinite)); if (!moves.length) throw new Error(t('xplan.err.shape')); const out = []; let hit = 0;
       for (const n of doc.list) {
         const node = shapeNode(doc, n); if (!node) continue; let touched = false; const lines = [];
-        for (const r of runs(node)) { const had = points(doc, r); const next = had.list.map((/** @type {any} */ p) => { const m = moves.find((/** @type {any} */ x) => near(x[0], p.xy)); if (m) { touched = true; return m[1]; } return p.xy; }); lines.push([r, next]); }
-        if (!touched) continue; if (curved(node)) throw new Error(t('xplan.err.arc')); hit++;
+        for (const r of runs(node)) { let here = false; const had = points(doc, r).list.map((/** @type {any} */ p) => p.xy); const next = had.map((/** @type {any} */ p) => { const m = moves.find((/** @type {any} */ x) => near(x[0], p)); if (m) { touched = true; here = true; return m[1].slice(); } return p; }); if (here && CURVED.test(r.owner.local)) bend(r.owner.local, had, next); lines.push([r, next]); }
+        if (!touched) continue; hit++;
         for (const [r, next] of lines) out.push(...writeRun(doc, r, next));
         out.push(...envelope(doc, n, { type: 'MultiLineString', coordinates: lines.map((x) => x[1]) }).filter((s) => !out.some((o) => o.at === s.at)));
       }
@@ -276,19 +298,19 @@
       const plan = doc.list.find((/** @type {any} */ n) => names.isPlan(n.local)); if (!plan || plan.local.slice(0, 2) !== cls.slice(0, 2)) throw new Error(t('xplan.err.class', { name: cls, version }));
       const part = partOf(doc, c.bereich); const id = c.id ? String(c.id) : uuid(); if (doc.byId.has(id) || !/^[A-Za-z_][\w.-]*$/.test(id)) throw new Error(t('xplan.err.id', { id })); const g = fit(c.geometry); if (!/Polygon/.test(g.type)) throw new Error(t('xplan.err.kind'));
       const model = shapeNode(doc, plan) || shapeNode(doc, doc.list.find((/** @type {any} */ n) => shapeNode(doc, n)) || plan); if (!model) throw new Error(t('xplan.err.noedge'));
-      const run = runs(model)[0]; const how = run ? points(doc, run).how : writing(doc, model, []); const values = Object.assign({ rechtscharakter: '1000' }, version >= '6' && cls === 'FP_BebauungsFlaeche' ? { rechtscharakter: '3000' } : {}, c.values || {}); const order = names.orderOf(cls, version);
-      const made = new Map([['gehoertZuBereich', [`<${doc.x}gehoertZuBereich${href(doc, docs.idOf(part))}/>`]], ['position', [element(doc, 'position', geometryText(doc, g, Object.assign({}, how, { srs: model.attrs.srsName || how.srs, dim: 2 })))]], ['flaechenschluss', [element(doc, 'flaechenschluss', String(c.covers === undefined ? cls !== 'BP_UeberbaubareGrundstuecksFlaeche' : !!c.covers))]]]);
+      const run = runs(model)[0]; const how = run ? points(doc, run).how : writing(doc, model, []); const values = Object.assign({ rechtscharakter: '1000' }, version >= '6' && /^FP_/.test(cls) ? { rechtscharakter: '3000' } : {}, c.values || {}); const order = names.orderOf(cls, version);
+      const [up, down] = [names.partProp(cls, version), names.contentProp(cls, version)]; const made = new Map([[up, [`<${doc.x}${up}${href(doc, docs.idOf(part))}/>`]], ['position', [element(doc, 'position', geometryText(doc, g, Object.assign({}, how, { srs: model.attrs.srsName || how.srs, dim: 2 })))]], ['flaechenschluss', [element(doc, 'flaechenschluss', String(c.covers === undefined ? cls !== 'BP_UeberbaubareGrundstuecksFlaeche' : !!c.covers))]]]);
       for (const [k, v] of Object.entries(values)) { if (v === null || v === undefined || String(v).trim() === '') continue; const p = names.propOf(cls, k, version); if (!p) throw new Error(t('xplan.err.prop', { name: k, cls, version })); made.set(k, [element(doc, k, written(p, k, v, version), p.uom)]); }
-      const pu = names.purposeOf(cls, version); const codes = (c.purpose || []).map(String); if (codes.length) { if (!pu) throw new Error(t('xplan.err.prop', { name: 'zweckbestimmung', cls, version })); if (codes.length > 1 && !names.manyPurposes(cls, version)) throw new Error(t('xplan.err.one', { name: pu.name, version })); made.set(pu.name, codes.map((/** @type {string} */ x) => element(doc, pu.name, purposeText(doc, pu, written({ sort: 'code', list: pu.list }, pu.name, x, version))))); }
+      const pu = names.purposeOf(cls, version); const codes = (c.purpose || []).map(String); if (codes.length) { if (!pu) throw new Error(t('xplan.err.prop', { name: 'zweckbestimmung', cls, version })); const at = names.purposeProps(cls, version, codes); if (!at) throw new Error(t(names.manyPurposes(cls, version) ? 'xplan.err.room' : 'xplan.err.one', { name: pu.name, version })); for (const [name, x] of at) made.set(name, (made.get(name) || []).concat(element(doc, name, purposeText(doc, pu, written({ sort: 'code', list: pu.list }, pu.name, x, version))))); }
       const last = doc.list[doc.list.length - 1]; const pad = last.children[0] ? docs.indentAt(doc.text, last.children[0].start) : ''; const close = pad ? docs.indentAt(doc.text, last.start) : '';
       const body = `<${doc.x}${cls} ${doc.g || 'gml:'}id="${id}">${order.flatMap((k) => made.get(k) || []).map((s) => pad + s).join('')}${close}</${doc.x}${cls}>`;
-      return { id, splices: [insert(doc, part, 'planinhalt', names.orderOf(part.local, version), [`<${doc.x}planinhalt${href(doc, id)}/>`]), member(doc, body)].concat(envelope(doc, { children: [] }, g)) };
+      return { id, splices: [insert(doc, part, down, names.orderOf(part.local, version), [`<${doc.x}${down}${href(doc, id)}/>`]), member(doc, body)].concat(envelope(doc, { children: [] }, g)) };
     }
     /** The areas the app makes new. */
-    const ADDABLE = ['BP_BaugebietsTeilFlaeche', 'BP_UeberbaubareGrundstuecksFlaeche', 'BP_GruenFlaeche', 'BP_GemeinbedarfsFlaeche', 'BP_StrassenVerkehrsFlaeche', 'FP_BebauungsFlaeche'];
+    const ADDABLE = ['BP_BaugebietsTeilFlaeche', 'BP_UeberbaubareGrundstuecksFlaeche', 'BP_GruenFlaeche', 'BP_GemeinbedarfsFlaeche', 'BP_StrassenVerkehrsFlaeche', 'BP_WaldFlaeche', 'BP_LandwirtschaftsFlaeche', 'FP_BebauungsFlaeche', 'FP_Gruen', 'FP_Gemeinbedarf', 'FP_WaldFlaeche', 'FP_LandwirtschaftsFlaeche', 'FP_Landwirtschaft'];
     function addText(/** @type {any} */ doc, /** @type {any} */ c) {
-      const plan = doc.list.find((/** @type {any} */ n) => names.isPlan(n.local)); if (!plan) throw new Error(t('xplan.err.root')); const cls = doc.version >= '6' ? 'XP_TextAbschnitt' : plan.local.slice(0, 2) + '_TextAbschnitt'; const id = c.id ? String(c.id) : uuid(); if (doc.byId.has(id) || !/^[A-Za-z_][\w.-]*$/.test(id)) throw new Error(t('xplan.err.id', { id }));
-      const values = Object.assign({ rechtscharakter: doc.version >= '6' && plan.local[0] === 'F' ? '3000' : '1000' }, c.values || {}); if (!String(values.text || '').trim()) throw new Error(t('xplan.err.notext'));
+      const plan = doc.list.find((/** @type {any} */ n) => names.isPlan(n.local)); if (!plan) throw new Error(t('xplan.err.root')); const cls = names.textClass(plan.local, doc.version); const id = c.id ? String(c.id) : uuid(); if (doc.byId.has(id) || !/^[A-Za-z_][\w.-]*$/.test(id)) throw new Error(t('xplan.err.id', { id }));
+      const values = Object.assign(names.propOf(cls, 'rechtscharakter', doc.version) ? { rechtscharakter: doc.version >= '6' && plan.local[0] === 'F' ? '3000' : '1000' } : {}, c.values || {}); if (!String(values.text || '').trim()) throw new Error(t('xplan.err.notext'));
       const made = names.orderOf(cls, doc.version).filter((k) => values[k] !== undefined && values[k] !== null && String(values[k]).trim() !== '').map((k) => { const p = names.propOf(cls, k, doc.version); if (!p) throw new Error(t('xplan.err.prop', { name: k, cls, version: doc.version })); return element(doc, k, written(p, k, values[k], doc.version)); });
       const last = doc.list[doc.list.length - 1]; const pad = last.children[0] ? docs.indentAt(doc.text, last.children[0].start) : ''; const close = pad ? docs.indentAt(doc.text, last.start) : '';
       const areas = (c.for || []).map((/** @type {any} */ a) => nodeOf(doc, a)); const to = areas.length ? areas.map((/** @type {any} */ a) => insert(doc, a, 'refTextInhalt', orderFor(doc, a), [`<${doc.x}refTextInhalt${href(doc, id)}/>`])) : [insert(doc, plan, 'texte', orderFor(doc, plan), [`<${doc.x}texte${href(doc, id)}/>`])];
@@ -307,7 +329,13 @@
       return out;
     }
 
-    const DO = { set: setValue, purpose: setPurpose, height: setHeight, shape: setShape, corners: moveCorners, link: linkText, remove };
+    const shapes = () => D.require('data/xplan-shapes');
+    /** A shape changed or an object gone: those that borrow an edge of it get their own first. */
+    const lent = (/** @type {any} */ fn) => (/** @type {any} */ doc, /** @type {any} */ c) => { const out = fn(doc, c); return shapes().once(out.concat(shapes().lendNoMore(doc, nodeOf(doc, c.id)))); };
+    /** Loads what some of the changes need (Turf), before `change`. @param {any[]} changes */
+    const ready = (changes) => shapes().ready(changes);
+    const MADE = { add: addArea, text: addText, split: (/** @type {any} */ doc, /** @type {any} */ c) => shapes().split(doc, c), join: (/** @type {any} */ doc, /** @type {any} */ c) => shapes().join(doc, c), cut: (/** @type {any} */ doc, /** @type {any} */ c) => shapes().cut(doc, c) };
+    const DO = { set: setValue, purpose: setPurpose, height: setHeight, shape: lent(setShape), corners: moveCorners, link: linkText, remove: lent(remove), straighten: (/** @type {any} */ doc, /** @type {any} */ c) => shapes().straighten(doc, c), whole: (/** @type {any} */ doc, /** @type {any} */ c) => D.require('data/xplan-whole').whole(doc, c) };
     /**
      * Make changes in order. `back` takes them back, one set of splices per change, the last first; `ids` are those of what was added.
      * @param {string} text @param {any[]} changes @param {string} [crs] as in `open` @returns {{text: string, back: any[][], ids: string[]}}
@@ -317,8 +345,9 @@
       for (const c of changes) {
         const doc = open(now, crs); if (!edits(doc.version)) throw new Error(t('xplan.err.version', { version: doc.version, versions: names.VERSIONS[0] + '–' + names.VERSIONS[names.VERSIONS.length - 1] }));
         const kind = String((c && c.do) || ''); let splices;
-        if (kind === 'add' || kind === 'text') { const made = kind === 'add' ? addArea(doc, c) : addText(doc, c); ids.push(made.id); splices = made.splices; }
-        else { const fn = DO[/** @type {'set'} */ (kind)]; if (!fn) throw new Error(t('xplan.err.do', { name: kind || '–', list: Object.keys(DO).concat('add', 'text').join(', ') })); splices = fn(doc, c); }
+        const make = Object.prototype.hasOwnProperty.call(MADE, kind) ? MADE[/** @type {'add'} */ (kind)] : null;
+        if (make) { const made = /** @type {any} */ (make(doc, c)); ids.push(...(made.ids || [made.id])); splices = made.splices; }
+        else { const fn = DO[/** @type {'set'} */ (kind)]; if (!fn) throw new Error(t('xplan.err.do', { name: kind || '–', list: Object.keys(DO).concat(Object.keys(MADE)).join(', ') })); splices = fn(doc, c); }
         if (!splices.length) continue; const r = docs.splice(now, splices); now = r.text; back.unshift(r.back);
       }
       return { text: now, back, ids };
@@ -333,7 +362,7 @@
      * @param {string} before @param {string} after
      */
     function compare(before, after) {
-      if (before === after) return []; const a = open(before); const b = open(after); const out = []; const raw = (/** @type {any} */ doc, /** @type {any} */ n) => doc.text.slice(n.start, n.end);
+      if (before === after) return []; const a = open(before); const b = open(after); const out = a.root.local === b.root.local ? [] : [{ id: '', cls: b.root.local, what: 'whole', props: /** @type {any[]} */ ([]) }]; const raw = (/** @type {any} */ doc, /** @type {any} */ n) => doc.text.slice(n.start, n.end);
       for (const [id, n] of a.byId) if (!b.byId.has(id)) out.push({ id, cls: n.local, what: 'removed', props: [] });
       for (const [id, n] of b.byId) {
         const was = a.byId.get(id); if (!was) { out.push({ id, cls: n.local, what: 'added', props: [] }); continue; } if (raw(a, was) === raw(b, n)) continue;
@@ -345,6 +374,6 @@
       }
       return out;
     }
-    return { newId: uuid, crsOf, settle, open, edits, change, patch, compare, ADDABLE, curved, borrowed, shapeNode, props, target, runs, points, sameUnit, near, areaOf };
+    return { newId: uuid, crsOf, settle, open, edits, change, patch, compare, ADDABLE, purposesOf, curved, borrowed, shapeNode, props, target, runs, points, sameUnit, near, areaOf, ready, nodeOf, inherited, words, fit, writeRun, geometryText, howOf, degreesOf, elements, follow, href, member, insert, gone, remove, redraw: shapeOf, CURVED };
   });
 })();

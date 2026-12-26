@@ -229,6 +229,7 @@
       const before = new TextDecoder().decode((await model.original(ds.id)).bytes);
       const changesetId = panel.state.changeset.id;
       await panel.approve();
+      const line = (await D.require('data/ai-log').list()).entries.find((e) => e.command === 'change_model'); assert.ok(line && line.own && line.by.way === 'panel' && line.approved && line.state === 'done' && line.dataset.id === ds.id, 'what was approved is in the log (P-2885): ' + JSON.stringify(line));
       assert.ok(/^[0-9a-f]{32}$/.test(changesetId), 'the change set has its own id');
       assert.deepEqual(changesetIds, [changesetId, changesetId], 'the preview and the approval derive the GlobalIds from the same id');
       assert.ok(panel.state.changeset.id && panel.state.changeset.id !== changesetId, 'the next change set has a new id');

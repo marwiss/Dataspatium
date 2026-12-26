@@ -359,7 +359,7 @@
           h('div', { class: 'dm-row-wrap' },
             basic.button({ title: t('tip.recipe.r'), label: t('recipe.copy.r'), icon: 'copy', disabled: !steps.length, onClick: () => copy(recipes.toR(ctx.datasetId)) }),
             basic.button({ title: t('tip.recipe.sql'), label: t('recipe.copy.sql'), icon: 'copy', disabled: !steps.length, onClick: () => copy(recipes.toSQL(ctx.datasetId)) }),
-            basic.button({ label: t('recipe.download'), title: t('tip.recipe.download'), icon: 'download', disabled: !steps.length, onClick: async () => { const meta = await datasets.get(ctx.datasetId); files.download(new Blob([recipes.exportJson(steps, meta ? meta.name : '')], { type: 'application/json' }), files.safeName(t('recipe.file', { name: meta ? meta.name : t('recipe.default.name').toLowerCase() }), 'recipe.json')); } })),
+            basic.button({ label: t('recipe.download'), title: t('tip.recipe.download'), icon: 'download', disabled: !steps.length, onClick: async () => { const meta = await datasets.get(ctx.datasetId); files.download(new Blob([recipes.exportJson(steps, meta ? meta.name : '')], { type: 'application/json' }), files.safeName(t('recipe.file', { name: meta ? meta.name : D.inline(t('recipe.default.name')) }), 'recipe.json')); } })),
           rowSwitch,
           others.length && steps.length ? h('div', { class: 'dm-row-end' }, target, basic.button({ title: t('tip.recipe.run'), label: t('recipe.replay'), icon: 'play', 'data-recipe-replay': '', onClick: () => replay(target.value, steps) })) : null,
           h('div', { class: 'dm-row' }, basic.button({ label: t('recipe.import'), title: t('tip.recipe.import'), icon: 'upload', onClick: async () => {

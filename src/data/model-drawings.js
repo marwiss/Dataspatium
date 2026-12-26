@@ -318,7 +318,7 @@
       const clean = normalise(def, await storeysOf(handle));
       handle.meta.drawings = clean;
       await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['drawings', JSON.stringify(clean)]);
-      await datasets.save(id);
+      await datasets.saveSheets(id);
       return clean;
     }
     /** The open forms' own copies of the definitions, per model (ui/viz/drawing-form). @type {Map<string, {ready: Promise<any>, flush: () => Promise<any>, take: (def: any) => void}>} */ const held = new Map();

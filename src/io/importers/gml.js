@@ -30,6 +30,16 @@
     const WFS = /^https?:\/\/www\.opengis\.net\/wfs(\/2\.0)?$/;
     const isGml = (el) => GML.test(el.namespaceURI || '');
     const kids = (el) => Array.from(el.children || []);
+    const XLINK = 'http://www.w3.org/1999/xlink';
+    /** Elements by gml:id per document, with how many borrowed ones have been followed: a file made to follow without end stops. */
+    const byId = new WeakMap(); const FOLLOWED = 200000;
+    /** What a member or base element holds: its own element, or the one of the same file it points to (xlink:href="#…"), as an edge two areas share is written once. @param {Element} el @returns {Element|undefined} */
+    function held(el) {
+      const own = kids(el)[0]; if (own) return own; const id = /^#(.+)$/.exec(el.getAttributeNS ? el.getAttributeNS(XLINK, 'href') || '' : ''); if (!id || !el.ownerDocument) return undefined;
+      let known = byId.get(el.ownerDocument); if (!known) { known = { map: new Map(), n: 0 }; byId.set(el.ownerDocument, known); for (const e of Array.from(el.ownerDocument.getElementsByTagName('*'))) for (const x of Array.from(e.attributes)) if (x.localName === 'id' && !known.map.has(x.value)) known.map.set(x.value, e); }
+      const to = known.map.get(id[1]); return to && !to.contains(el) && ++known.n <= FOLLOWED ? to : undefined;
+    }
+    const heldList = (/** @type {Element} */ el) => { const one = held(el); return one ? [one] : []; };
     const kid = (el, name) => kids(el).find((c) => c.localName === name) || null;
     const text = (el) => (el ? String(el.textContent || '').trim() : '');
     /** Time to give the page back: after this many milliseconds of reading, the next slice waits for a macrotask. */
@@ -154,8 +164,8 @@
       const y = (s(a) * (c[0] - b[0]) + s(b) * (a[0] - c[0]) + s(c) * (b[0] - a[0])) / d;
       return { x, y, r: Math.hypot(a[0] - x, a[1] - y) };
     }
-    /** Points along the arc from a through b to c (or the whole circle), about every 4 degrees. */
-    function arcPoints(a, b, c, whole) {
+    /** Points along the arc from a through b to c (or the whole circle), about every 4 degrees, or within `step` of the arc with at most `most` edges. @param {number[]} a @param {number[]} b @param {number[]} c @param {boolean} [whole] @param {number} [step] @param {number} [most] */
+    function arcPoints(a, b, c, whole, step, most = 720) {
       const k = circle3(a, b, c);
       if (!k) return whole ? [a, b, c, a] : [a, b, c];
       const ang = (p) => Math.atan2(p[1] - k.y, p[0] - k.x);
@@ -165,7 +175,7 @@
       // The arc runs from a to c the way that passes b.
       let sweep = t1 <= t2 ? t2 - t0 : t2 - t0 - 2 * Math.PI;
       if (whole) sweep = t1 <= t2 || Math.abs(t2 - t0) < 1e-12 ? 2 * Math.PI : -2 * Math.PI;
-      const n = Math.max(2, Math.ceil(Math.abs(sweep) / (4 * Math.PI / 180)));
+      const n = Math.max(2, Math.min(most, Math.ceil(Math.abs(sweep) / (step ? 2 * Math.acos(Math.max(0, 1 - step / k.r)) : 4 * Math.PI / 180))));
       const out = [];
       for (let i = 0; i <= n; i++) { const t = t0 + (sweep * i) / n; out.push([k.x + k.r * Math.cos(t), k.y + k.r * Math.sin(t)]); }
       out[0] = a.slice(0, 2); if (!whole) out[n] = c.slice(0, 2); else out[n] = a.slice(0, 2);
@@ -183,7 +193,7 @@
      * @param {Element} el @param {any} r a reading()
      */
     function geometry(el, r) {
-      const members = (names) => kids(el).filter((c) => names.includes(c.localName)).flatMap((m) => (/Members$/.test(m.localName) ? kids(m) : kids(m).slice(0, 1)));
+      const members = (names) => kids(el).filter((c) => names.includes(c.localName)).flatMap((m) => (/Members$/.test(m.localName) ? kids(m) : heldList(m)));
       switch (el.localName) {
         case 'Point': return r.point(el);
         case 'LineString': case 'LinearRing': { const c = r.positions(el); return c.length ? { type: 'LineString', coordinates: c } : null; }
@@ -230,9 +240,9 @@
           }
           case 'ArcByCenterPoint': case 'CircleByCenterPoint': return byCentre(g, r);
           case 'Curve': { const segs = kid(g, 'segments'); return segs ? join(kids(segs).map(one)) : []; }
-          case 'CompositeCurve': case 'Ring': return join(kids(g).filter((m) => /^curveMembers?$/.test(m.localName)).flatMap((m) => (m.localName === 'curveMembers' ? kids(m) : kids(m).slice(0, 1))).map(one));
+          case 'CompositeCurve': case 'Ring': return join(kids(g).filter((m) => /^curveMembers?$/.test(m.localName)).flatMap((m) => (m.localName === 'curveMembers' ? kids(m) : heldList(m))).map(one));
           case 'OrientableCurve': {
-            const base = kid(g, 'baseCurve'); const inner = base ? kids(base)[0] : null;
+            const base = kid(g, 'baseCurve'); const inner = base ? held(base) : null;
             const c = inner ? one(inner) : [];
             return g.getAttribute('orientation') === '-' ? c.slice().reverse() : c;
           }
@@ -240,7 +250,7 @@
         }
       };
       // A property or member element holds the line; the line itself is handled the same way.
-      const target = isGml(el) && !/Member$|Property$|^(exterior|interior|outerBoundaryIs|innerBoundaryIs|baseCurve)$/.test(el.localName) ? el : kids(el)[0];
+      const target = isGml(el) && !/Member$|Property$|^(exterior|interior|outerBoundaryIs|innerBoundaryIs|baseCurve)$/.test(el.localName) ? el : held(el);
       return target ? one(target) : [];
     }
     /** An arc or circle given by its centre, radius and angles; a radius in metres in a system of degrees is made degrees. */
@@ -271,7 +281,7 @@
     }
     /** The polygons of a surface: its patches, its members, an orientable surface's base, or a polygon as one. */
     function surfacePolygons(el, r) {
-      const target = isGml(el) && !/Member$|Property$|^(baseSurface|exterior|interior)$/.test(el.localName) ? el : kids(el)[0];
+      const target = isGml(el) && !/Member$|Property$|^(baseSurface|exterior|interior)$/.test(el.localName) ? el : held(el);
       if (!target) return [];
       switch (target.localName) {
         case 'Polygon': case 'PolygonPatch': case 'Rectangle': case 'Triangle': { const rings = polygonRings(target, r); return rings.length ? [rings] : []; }
@@ -279,7 +289,7 @@
           const patches = kid(target, 'patches') || kid(target, 'polygonPatches') || kid(target, 'trianglePatches');
           return patches ? kids(patches).flatMap((p) => surfacePolygons(p, r)) : [];
         }
-        case 'CompositeSurface': case 'Shell': return kids(target).filter((m) => /^surfaceMembers?$/.test(m.localName)).flatMap((m) => (m.localName === 'surfaceMembers' ? kids(m) : kids(m).slice(0, 1))).flatMap((s) => surfacePolygons(s, r));
+        case 'CompositeSurface': case 'Shell': return kids(target).filter((m) => /^surfaceMembers?$/.test(m.localName)).flatMap((m) => (m.localName === 'surfaceMembers' ? kids(m) : heldList(m))).flatMap((s) => surfacePolygons(s, r));
         case 'OrientableSurface': { const base = kid(target, 'baseSurface'); return base ? surfacePolygons(base, r) : []; }
         case 'Solid': { const ext = kid(target, 'exterior'); return ext ? surfacePolygons(ext, r) : []; }
         case 'MultiSurface': case 'MultiPolygon': { const g = geometry(target, r); return g ? (g.type === 'Polygon' ? [g.coordinates] : g.coordinates) : []; }
@@ -313,7 +323,6 @@
       return own.length ? own : (Array.from(root.getElementsByTagName('*')).some(isGeometry) ? [root] : []);
     }
     const idOf = (f) => { for (const a of Array.from(f.attributes)) if ((a.localName === 'id' && GML.test(a.namespaceURI || '')) || a.name === 'fid') return a.value; return null; };
-    const XLINK = 'http://www.w3.org/1999/xlink';
     const XSI = 'http://www.w3.org/2001/XMLSchema-instance';
     /** Properties of the GML namespace that are not data. */
     const GML_SKIP = new Set(['boundedBy', 'location', 'metaDataProperty']);
@@ -467,6 +476,6 @@
       return { columns, rows, meta: Object.assign({ format: 'gml', layer: layer.label, layers: got.layers.map((l) => l.label) }, got.crs ? { crs: got.crs } : {}) };
     }
 
-    return { id: 'gml', detect, sniff, preview, parse, read, records, tabulate, srsInfo, plausible };
+    return { id: 'gml', detect, sniff, preview, parse, read, records, tabulate, srsInfo, plausible, arcPoints };
   });
 })();

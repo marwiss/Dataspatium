@@ -69,7 +69,7 @@
         const dropped = tr ? (tr.drop || []).length : 0;
         // A name with personal data in it is masked in the list too, when the review chose so.
         const shownName = tr ? await (await shareScan()).nameOf(meta, tr) : meta.name;
-        entries.push({ id: meta.id, kind: meta.kind, name: shownName, rowCount: meta.rowCount, columnCount: Math.max(0, (meta.columnCount || 0) - dropped), updatedAt: meta.updatedAt, folder: meta.folder || '', tags: meta.tags || [], file: path, review: tr ? { hash: tr.hash || [], drop: tr.drop || [] } : undefined, trashed: meta.trashed && options.kind !== 'bundle' ? meta.trashed : undefined });
+        entries.push({ id: meta.id, kind: meta.kind, name: shownName, rowCount: meta.rowCount, columnCount: Math.max(0, (meta.columnCount || 0) - dropped), updatedAt: datasets.changedAt(meta), folder: meta.folder || '', tags: meta.tags || [], file: path, review: tr ? { hash: tr.hash || [], drop: tr.drop || [] } : undefined, trashed: meta.trashed && options.kind !== 'bundle' ? meta.trashed : undefined });
       }
       // A bundle leaves the app: charts, dashboards and notebooks follow only for the chosen datasets, and the review's choices
       // for what they hold (options.extras: path -> keep, mask, strip or drop) are applied to the copies.
@@ -468,8 +468,8 @@
       for (const meta of list) {
         const path = `datasets/${meta.id}.sqlite`; const e = listed.get(path);
         // From before what lies in the folder was remembered: the folder's own list says that it is this very state of it.
-        if (!known[path] && e && e.updatedAt === meta.updatedAt) { const look = await folder.stat(root, path); if (look) known[path] = { mark: look.mark, sig: await sigOf(path, await look.bytes()), at: meta.updatedAt }; }
-        await put(path, meta, !options.force && !!known[path] && known[path].at === meta.updatedAt, async () => new Uint8Array(await datasets.exportBytes(meta.id)));
+        if (!known[path] && e && e.updatedAt === datasets.changedAt(meta)) { const look = await folder.stat(root, path); if (look) known[path] = { mark: look.mark, sig: await sigOf(path, await look.bytes()), at: datasets.changedAt(meta) }; }
+        await put(path, Object.assign({}, meta, { updatedAt: datasets.changedAt(meta) }), !options.force && !!known[path] && known[path].at === datasets.changedAt(meta), async () => new Uint8Array(await datasets.exportBytes(meta.id)));
       }
       const { files } = await collect({ datasetIds: [], trash: true }); const own = JSON.parse(String(files[MANIFEST]));
       const names = new Map(LISTS.flatMap((key) => (own[key] || []).map((/** @type {any} */ e) => [e.file, e])));
@@ -516,7 +516,7 @@
                 else {
                   const got = await restoreEntries({ [c.path]: bytes }, { replaceIds: new Set([c.id]), received: { name: root.name } });
                   if (got.skipped.length) throw new Error(got.skipped.join('\n'));
-                  known[c.path] = Object.assign({ at: (await datasets.get(c.id)).updatedAt }, seen); continue;
+                  known[c.path] = Object.assign({ at: datasets.changedAt(await datasets.get(c.id)) }, seen); continue;
                 }
               } else await takeSmall(c.path, bytes, choice === 'theirs');
             }
@@ -552,7 +552,7 @@
         const had = await small(); const existing = new Set((await datasets.list('all')).map((m) => m.id));
         const res = await restoreEntries(entries, { skipIds: existing, dedupe: true });
         // Only what came in from its file is known to be here: another one here with the same name in the folder is still a clash.
-        const now = await small(); const came = new Map(res.imported.map((m) => [`datasets/${m.id}.sqlite`, m.updatedAt]));
+        const now = await small(); const came = new Map(res.imported.map((m) => [`datasets/${m.id}.sqlite`, datasets.changedAt(m)]));
         for (const [path, mark] of marks) {
           if (path === MANIFEST || !(came.has(path) || (now.has(path) && !had.has(path)))) continue;
           known[path] = { mark, sig: await sigOf(path, entries[path]), at: came.get(path) };

@@ -145,7 +145,7 @@
         + (x.main ? ' ' + t('energy.f.main', { kind: kindName(set, x.main, t) }) : shared(set.values.frame, x.kinds) && x.limit !== null ? ' ' + t('energy.f.shared', { kwh: n(shared(set.values.frame, x.kinds)) }) : ''))
         .concat(alsoOf(set.values.frame, input).map((x) => t('energy.f.also.' + x.state, { limit: n(x.limit) })))
         .concat(emissionOf(set.values.frame, input).filter((x) => x.state !== 'none').map((x) => t('energy.f.emission.' + x.state, { kind: kindName(set, x.kind, t), value: n(x.value), limit: n(x.limit), missing: x.missing.map((m) => t('energy.f.missing.' + m)).join(', ') })))
-        .concat(got.blank.length ? [t('energy.n.blank', { names: got.blank.map((c) => t('energy.f.carrier.' + c).toLowerCase()).join(', ') })] : [], [t('energy.f.caveat'), t('energy.f.note.' + set.country), set.values.frame.emission ? t('energy.f.emission.note') : '']).filter(Boolean).join(' ');
+        .concat(got.blank.length ? [t('energy.n.blank', { names: got.blank.map((c) => D.inline(t('energy.f.carrier.' + c))).join(', ') })] : [], [t('energy.f.caveat'), t('energy.f.note.' + set.country), set.values.frame.emission ? t('energy.f.emission.note') : '']).filter(Boolean).join(' ');
     }
     return { num, current, kindName, needName, asked, limitOf, airOf, picked, evaluate, alsoOf, emissionOf, tableOf, noteOf };
   });

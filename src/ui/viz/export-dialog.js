@@ -100,14 +100,14 @@
         let result = null;
         if (fileFormats.length) {
           result = await batch.run(chart, Object.assign({ formats: fileFormats, pattern: pattern.value }, common));
-          const name = files.safeName(t('viz.batch.file', { name: chart.name || t('viz.chart.word').toLowerCase(), column: column.value }), 'zip');
+          const name = files.safeName(t('viz.batch.file', { name: chart.name || D.inline(t('viz.chart.word')), column: column.value }), 'zip');
           files.download(result.blob, name);
           overlays.toast.show(t('viz.batch.done', { n: result.count, name }) + (result.errors.length ? ' ' + t('viz.batch.errors', { n: result.errors.length }) : '') + (result.left ? ' ' + result.left : ''), { kind: result.errors.length || result.left ? 'warn' : 'ok', timeout: 10000 });
         }
         if (chosen.includes('pptx')) {
           // One presentation with a slide per group rather than one file per group.
           const deck = await batch.deck(chart, common);
-          const name = files.safeName(t('viz.batch.file', { name: chart.name || t('viz.chart.word').toLowerCase(), column: column.value }), 'pptx');
+          const name = files.safeName(t('viz.batch.file', { name: chart.name || D.inline(t('viz.chart.word')), column: column.value }), 'pptx');
           files.download(deck.blob, name);
           overlays.toast.show(t('viz.export.pptx.done', { name, n: deck.count }) + (deck.errors.length ? ' ' + t('viz.batch.errors', { n: deck.errors.length }) : '') + (deck.left ? ' ' + deck.left : ''), { kind: deck.errors.length || deck.left ? 'warn' : 'ok', timeout: 10000 });
           if (!result) result = { blob: deck.blob, count: deck.count, files: [name], errors: deck.errors };

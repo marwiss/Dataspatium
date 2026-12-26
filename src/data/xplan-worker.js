@@ -15,7 +15,7 @@
     /** A file of at most this many bytes is read on the page: starting a worker would take longer than reading it. */
     const AT_ONCE = 4 * 1024 * 1024;
     const READ = ['data/encoding', 'data/geo', 'io/xml-scan', 'io/importers/gml', 'data/plan-xplan', 'data/plan-xplan-fp', 'data/xplan-read'];
-    const EDIT = ['data/xplan-doc', 'data/xplan-names', 'data/xplan-edit', 'data/clip-shapes', 'data/xplan-shapes', 'data/xplan-check'];
+    const EDIT = ['data/xplan-doc', 'data/xplan-names', 'data/xplan-edit', 'data/clip-shapes', 'data/xplan-shapes', 'data/xplan-whole', 'data/xplan-check'];
     const large = (/** @type {number} */ size) => size > AT_ONCE && typeof Worker !== 'undefined';
 
     /** The worker: `dmModules` is put in front of it, a function that takes the registry and gives [name, deps, factory] of each. */
@@ -44,7 +44,7 @@
         check: (/** @type {any} */ m) => D2.require('data/xplan-check').check(m.text, true),
         change: async (/** @type {any} */ m) => {
           const docs = D2.require('data/xplan-doc'); const edit = D2.require('data/xplan-edit'); const was = docs.decode(m.original); const text = m.now ? docs.decode(m.now).text : was.text;
-          if (!m.back && edit.ready) await edit.ready(m.changes); const got = m.back ? Object.assign({ ids: [] }, edit.patch(text, m.back)) : edit.change(text, m.changes, m.crs); if (got.text === text) return { same: true };
+          if (!m.back) await edit.ready(m.changes); const got = m.back ? Object.assign({ ids: [] }, edit.patch(text, m.back)) : edit.change(text, m.changes, m.crs); if (got.text === text) return { same: true };
           return { made: { back: got.back, ids: got.ids }, bytes: docs.encode(got.text, was.encoding), was: await reader().read(text), now: await reader().read(got.text), diff: edit.compare(was.text, got.text).length };
         },
       };

@@ -73,12 +73,13 @@
      * One call to the bridge: GET without a body, POST with one. The 'databases' consent is asked once; with `ask: false` it is
      * not asked, and only one kept for good lets the call through. `openView`: what the call belongs to while it is open (the steering,
      * api/remote), where a one-time yes holds; `wanted`: whether it still is, asked before the question and before the call.
-     * @param {string} path @param {any} [body] @param {{ask?: boolean, openView?: object, wanted?: () => boolean}} [options]
+     * `last`: the answer to what the steering took before it was turned off: sent when the yes that let the command in still holds, never asked about.
+     * @param {string} path @param {any} [body] @param {{ask?: boolean, openView?: object, wanted?: () => boolean, last?: boolean}} [options]
      */
     async function call(path, body, options = {}) {
       const conn = connection();
       if (!conn) throw new BridgeError(D.t('bridge.err.notconnected'), 0);
-      await consent.require('databases', Object.assign({ host: hostOf(conn.url), ask: options.ask }, options.openView ? { openView: options.openView } : {}, options.wanted ? { wanted: options.wanted } : {}, options.sends ? { sends: options.sends } : {}));
+      await consent.require('databases', Object.assign({ host: hostOf(conn.url), ask: options.ask }, options.openView ? { openView: options.openView } : {}, options.last ? { wanted: () => false } : options.wanted ? { wanted: options.wanted } : {}, options.sends ? { sends: options.sends } : {}));
       if (options.wanted && !options.wanted()) throw new BridgeError(D.t('bridge.err.notconnected'), 0);
       const init = { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + conn.token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' };
       let res;

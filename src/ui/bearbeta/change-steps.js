@@ -125,7 +125,7 @@
         }
         const x = known.get(key); const place = x ? apart(ops).get(x.id) : ''; const text = x ? wordsOf(x) + (place ? ` (${place})` : '') : '';
         // A type of a library stands after the word type in its step.
-        const word = !x || !x.cls ? '' : x.library && /(Type|Style)$/i.test(x.cls) ? t('model.types.type').toLowerCase() : thingWords.kindOf(x.cls, x.kind);
+        const word = !x || !x.cls ? '' : x.library && /(Type|Style)$/i.test(x.cls) ? D.inline(t('model.types.type')) : thingWords.kindOf(x.cls, x.kind);
         return text ? { text, name: (x.name || x.type) && (x.name || x.type) + (place ? ` (${place})` : ''), word, tip: [x.cls, '#' + x.id, x.guid ? 'GlobalId ' + x.guid : '', x.storey].filter(Boolean).join(' · ') } : null;
       };
       // A door or window that slides in its wall says how far, not by x and y (P-1489).

@@ -83,7 +83,9 @@
           }
           replace(el,
             h('div', { class: 'dm-page-head' },
-              h('h1', null, icons.icon(isGeodata || family === 'geoportal' ? 'map' : isNeo4j ? 'database' : isOpenCde ? 'building-2' : 'globe', 20), connector.name, ' ', keyBadge, reachBadge(connector), isGeodata ? h('dm-badge', { text: t('geodata.badge.' + connector.family.kind) }) : null),
+              h('h1', null, icons.icon(isGeodata || family === 'geoportal' ? 'map' : isNeo4j ? 'database' : isOpenCde ? 'building-2' : 'globe', 20), connector.name),
+              // beside the name, not in it: a long name then breaks between its words, not inside them
+              h('div', { class: 'dm-row-wrap dm-page-badges' }, keyBadge, reachBadge(connector), isGeodata ? h('dm-badge', { text: t('geodata.badge.' + connector.family.kind) }) : null),
               h('div', { class: 'dm-row' },
                 connector.docs ? basic.button({ title: t('tip.open.page'), label: t('api.docs'), icon: 'external-link', onClick: () => window.open(connector.docs, '_blank', 'noopener') }) : null,
                 basic.button({ label: t('api.export'), title: t('tip.api.export'), icon: 'download', variant: 'ghost', onClick: () => files.download(new Blob([connectors.exportJson(connector)], { type: 'application/json' }), files.safeName(connector.id, 'api.json')) }))),

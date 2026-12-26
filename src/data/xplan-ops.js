@@ -18,7 +18,7 @@
     /** What reads and changes the file's text, loaded with the first change (the group 'xplan'). */
     const parts = () => D.ensure(['xplan'], () => ({ docs: D.require('data/xplan-doc'), edit: D.require('data/xplan-edit') }));
     /** The versions whose plans the app changes (data/xplan-names VERSIONS; a test keeps them equal). */
-    const VERSIONS = ['5.0', '5.1', '5.2', '5.3', '5.4', '6.0', '6.1'];
+    const VERSIONS = ['4.0', '4.1', '5.0', '5.1', '5.2', '5.3', '5.4', '6.0', '6.1'];
     /** The changed file's sort in `_files`. */
     const KIND = files.CHANGED;
     /** A larger plan is shown and handed on, but not changed: every change reads the whole file again, a large one in a worker (P-2828). */
@@ -59,7 +59,7 @@
         if (got) return { file: { name: raw.name }, made: got.made, bytes: got.bytes, was: keyed(got.was), now: keyed(got.now), diff: got.diff };
       }
       const file = await fileOf(ctx.datasetId); if (raw.large) await docs.prepare(file.text);
-      const made = p.back ? Object.assign({ ids: [] }, edit.patch(file.text, list(p.back))) : edit.change(file.text, list(p.changes), String(meta.plan.crs || '')); if (made.text === file.text) throw new Error(t('xplan.err.same'));
+      if (!p.back) await edit.ready(list(p.changes)); const made = p.back ? Object.assign({ ids: [] }, edit.patch(file.text, list(p.back))) : edit.change(file.text, list(p.changes), String(meta.plan.crs || '')); if (made.text === file.text) throw new Error(t('xplan.err.same'));
       const [was, now] = [await readText(file.name, file.text, file.encoding), await readText(file.name, made.text, file.encoding)]; return { file, made, bytes: docs.encode(made.text, file.encoding), was, now, diff: raw.large ? (await worker.ask('compare', { before: file.original, after: made.text })).length : edit.compare(file.original, made.text).length };
     }
     /** The table as it is, by the reader's keys. @param {any} ctx */
@@ -107,7 +107,7 @@
      * @param {string} id the dataset @param {any[]} changes data/xplan-edit's @param {string} [description] what the history says
      */
     async function change(id, changes, description) {
-      const { edit } = await parts(); const made = changes.map((c) => ((c.do === 'add' || c.do === 'text') && !c.id ? Object.assign({ id: edit.newId() }, c) : c)); const result = await D.require('data/recipes').apply(id, 'xplan_edit', { changes: JSON.stringify(made) }, description ? { description } : {}); await datasets.flushSaves(); return result;
+      const { edit } = await parts(); const made = changes.map((c) => (/^(add|text|whole)$/.test(c.do) && !c.id ? Object.assign({ id: edit.newId() }, c) : c)); const result = await D.require('data/recipes').apply(id, 'xplan_edit', { changes: JSON.stringify(made) }, description ? { description } : {}); await datasets.flushSaves(); return result;
     }
     /** The plan's file opened for reading: its tree and objects. @param {string} id */
     const openPlan = async (id) => { const { docs, edit } = await parts(); const f = await fileOf(id); const meta = await datasets.get(id); if (worker.large(f.text.length)) await docs.prepare(f.text); return Object.assign(edit.open(f.text, String((meta.plan || {}).crs || '')), { file: f }); };
