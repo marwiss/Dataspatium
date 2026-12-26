@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+# Speaks a few lines with a synthetic voice. Kokoro-82M is Apache-2.0; espeak-ng (GPL) is only a tool of the run. Nothing of them is kept here.
+name: Voice
+on:
+  push:
+    branches: ['prov/film-roster']
+permissions:
+  contents: read
+jobs:
+  voice:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          sudo apt-get -qq update && sudo apt-get -qq install -y espeak-ng > /dev/null
+          python3.12 -m venv v && . v/bin/activate
+          pip install -q torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+          printf 'kokoro==0.9.4 --hash=sha256:a129dc6364a286bd6a92c396e9862459d3d3e45f2c15596ed5a94dcee5789efd\nmisaki==0.9.4 --hash=sha256:90e2eeb169786c014c429e5058d2ea6bcd02d651f2a24450ba6c9ffc0f8da15a\n' > r.txt
+          pip install -q --no-deps --require-hashes -r r.txt
+          pip install -q numpy==2.2.6 soundfile==0.13.1 huggingface-hub==0.34.4 transformers==4.56.2 loguru scipy num2words spacy==3.8.7 spacy-curated-transformers==0.3.1 phonemizer-fork espeakng-loader addict regex
+          pip install -q https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+          python speak.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: voice
+          path: out
+          retention-days: 3

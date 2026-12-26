@@ -1,0 +1,28 @@
+{
+ "voices": {
+  "A": "bf_emma",
+  "K": "bm_george",
+  "R": "am_puck",
+  "V": "af_heart",
+  "L": "am_michael"
+ },
+ "sha256": {
+  "bf_emma": "d0a423deabf4a52b4f49318c51742c54e21bb89bbbe9a12141e7758ddb5da701",
+  "bm_george": "f1bc812213dc59774769e5c80004b13eeb79bd78130b11b2d7f934542dab811b",
+  "am_puck": "dd1d8973f4ce4b7d8ae407c77a435f485dabc052081b80ea75c4f30b84f36223",
+  "af_heart": "0ab5709b8ffab19bfd849cd11d98f75b60af7733253ad0d67b12382a102cb4ff",
+  "am_michael": "9a443b79a4b22489a5b0ab7c651a0bcd1a30bef675c28333f06971abbd47bd37"
+ },
+ "lines": {
+  "K1": "I'm the structural engineer. I fetch the shared house, so that I start from version one.",
+  "K2": "The hall beam has too little support, so I'm proposing a steel column under it.",
+  "K3": "There it is, from the floor to the underside of the beam.",
+  "K4": "I also add footings under two of the outer walls, and a load-bearing wall upstairs.",
+  "K5": "The kitchen wall moves forty centimetres to the west, so that it stands under the support.",
+  "K6": "I write what I have changed, and send it as version two.",
+  "A0": "The roof looks flat from the street, so I'm raising the pitch to thirty degrees.",
+  "R0": "The wall between the bathroom and the hall has pipes in it. It has to withstand fire for ninety minutes.",
+  "V0": "At this height the duct goes through the hall beam. That has to be settled with the structural engineer.",
+  "L0": "The front door comes from a house that was taken down, so I mark it as an existing part."
+ }
+}
