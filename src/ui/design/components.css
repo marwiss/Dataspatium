@@ -718,6 +718,8 @@ canvas[data-drawing] { cursor: crosshair; }
 .dm-control-table th { color: var(--dm-text-muted); font-weight: var(--dm-weight-medium); }
 /* A long word in a title or a requirement breaks, so that the table keeps to its card (its headings and marks set how narrow a column gets). */
 .dm-control-table td { overflow-wrap: anywhere; }
+/* A point's name keeps its words whole: the table scrolls in its box where they do not fit. */
+.dm-control-table td strong { overflow-wrap: break-word; }
 .dm-control-table dm-badge { white-space: normal; overflow-wrap: normal; }
 /* What a long card has just said: at the lower edge of the view while the card's end is below it. */
 .dm-card-said { position: sticky; bottom: 0; z-index: 1; padding: var(--dm-s-2) 0; background: var(--dm-surface); }
