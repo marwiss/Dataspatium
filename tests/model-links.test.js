@@ -161,7 +161,10 @@
       // The linked file in the trash: the view says it is not drawn, and the link is let go from there (G485).
       await shell.activate('hantera'); await datasets.trash([link.id]); shell.store.set({ selectedId: host.id }); await shell.activate('rita');
       const drop = await waitFor(() => Array.from(document.querySelectorAll('.dm-toast button')).find((b) => (b.textContent || '').trim() === D.t('model.links.drop', { n: 1 })), 60000, 'the word on the link');
-      const told = /** @type {HTMLElement} */ (drop.closest('.dm-toast')); assert.ok(told.textContent.includes('Länkhus K'), told.textContent); /** @type {HTMLElement} */ (drop).click();
+      const told = /** @type {HTMLElement} */ (drop.closest('.dm-toast')); assert.ok(told.textContent.includes('Länkhus K'), told.textContent);
+      // Said once for the same files: opened again, the model says nothing more about it (P-2884).
+      told.remove(); const before = root.querySelector('.dm-model-host canvas'); await shell.activate('hantera'); await shell.activate('rita'); await waitFor(() => { const c = root.querySelector('.dm-model-host canvas'); return c && c !== before; }, 60000, 'opened again'); await new Promise((r) => setTimeout(r, 1000));
+      assert.ok(!Array.from(document.querySelectorAll('.dm-toast')).some((x) => (x.textContent || '').includes('Länkhus K')), 'not said again'); /** @type {HTMLElement} */ (drop).click();
       await waitFor(async () => !(await D.require('data/model-links').read(host.id)).length, 10000, 'the link gone');
     } finally {
       root.remove();

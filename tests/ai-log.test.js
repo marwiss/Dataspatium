@@ -118,6 +118,9 @@
         const held = run('apply_operation', edit(ds.id, 1, 44), { approve: () => new Promise((r) => { refuse = r; }) }); await waitFor(() => refuse, 5000, 'asked');
         pill.querySelector('[data-ai-stop] button').click(); refuse(true); const out = await held; off();
         assert.ok(!out.ok && turnedOff === 1, JSON.stringify(out)); assert.equal((await newest('apply_operation')).state, 'stopped');
+        // A flow that was stopped is told as such, not as a fault.
+        const stopper = new AbortController(); setTimeout(() => stopper.abort(), 200); await D.require('data/flows').run({ id: 'x-stoppad', name: 'Stoppat flöde', steps: [{ type: 'repeat', id: 'u', params: { until: 'round >= 50', wait_seconds: 1, max_rounds: 50 }, steps: [{ type: 'command', params: { command: 'list_datasets', args: {} } }] }] }, { signal: stopper.signal });
+        const said = await waitFor(() => Array.from(document.querySelectorAll('.dm-toast')).find((x) => x.textContent.includes('Stoppat flöde')), 5000, 'told'); assert.equal(said.getAttribute('data-kind'), 'info', said.outerHTML.slice(0, 200));
         // Turned off, the view stays; only a switch for the person does it.
         shell.store.set({ selectedId: other.id }); shell.aiWork.setFollow(false); await run('apply_operation', edit(ds.id, 1, 45)); await wait(100); assert.equal(shell.store.get().selectedId, other.id); shell.aiWork.setFollow(true);
       });
@@ -174,7 +177,7 @@
     try {
       await withApp(async (shell, root) => {
         let answer = /** @type {any} */ (null); const going = run('apply_operation', edit(ds.id, 1, 42), { approve: () => new Promise((r) => { answer = r; }) }); await waitFor(() => answer && root.querySelector('[data-ai-work="asking"] .dm-tb-ai-words'), 5000, 'asked');
-        const asking = root.querySelector('.dm-topbar').outerHTML;
+        assert.ok(root.querySelector('.dm-tb-ai-words').textContent.includes('Telefontabell'), 'the words name the dataset'); const asking = root.querySelector('.dm-topbar').outerHTML;
         answer(true); assert.ok((await going).ok); await waitFor(() => root.querySelector('[data-ai-work="marks"]'), 5000, 'at rest'); const marked = root.querySelector('.dm-topbar').outerHTML;
         shell.el.setAttribute('data-right', 'sheet'); await shell.showAiLog(); assert.equal(shell.el.getAttribute('data-right'), 'closed', 'the inspector does not lie over the log'); const head = root.querySelector('.dm-drawer-head').outerHTML;
         const unmark = root.querySelector('[data-ai-log-unmark]'); assert.ok(!unmark.closest('[hidden]'), 'the marks are taken away from the log too');
@@ -242,6 +245,11 @@
         const third = wall('Vägg C', 12); m.contain(m.storeys[0], [third]); const bytes = new Uint8Array(await m.file().arrayBuffer());
         marks.propose(model.id, { by: 'elements', kinds: { [third]: 'added' }, removed: [], bytes }); await waitFor(() => host() && host().shownIds().map(Number).includes(third), 30000, 'the proposal drawn');
         marks.propose(model.id, null); await waitFor(() => host() && host().shownIds().length === 2 && !host().shownIds().map(Number).includes(third), 30000, 'the model again');
+        // With one object shown alone it stays alone, beside what is asked for, and is alone again after (P-2884).
+        const alone = () => root.querySelector('.dm-model-host:not(.dm-model-plan) canvas').getAttribute('data-model-shown'); await D.require('data/open-in').open({ store: shell.store, shell }, model.id, { openElement: { datasetId: model.id, id: a, ids: [a] } }, 'look'); await waitFor(() => root.querySelector('.dm-right').textContent.includes('Vägg A'), 10000, 'chosen: ' + root.querySelector('.dm-right').textContent.slice(0, 200)); await waitFor(() => host(), 10000, 'drawn');
+        root.querySelector('[data-model-isolate] button').click(); await waitFor(() => alone() === '1', 10000, 'one alone');
+        marks.propose(model.id, { by: 'elements', kinds: { [third]: 'added' }, removed: [], bytes }); await waitFor(() => host() && host().shownIds().map(Number).includes(third), 30000, 'the proposal beside it'); assert.ok(!host().shownIds().map(Number).includes(b), 'the hidden stays hidden: ' + host().shownIds());
+        marks.propose(model.id, null); await waitFor(() => host() && host().shownIds().map(Number).join() === String(a), 30000, 'alone again');
       });
     } finally { await datasets.remove(map.id); await datasets.remove(model.id); }
     return 'ok';

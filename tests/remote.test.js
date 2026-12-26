@@ -168,7 +168,7 @@
       const done = await waitFor(() => srv.done(slow), 8000, 'the plan answered after the cancel');
       assert.equal(done.ok, false);
       const [before, after] = t('commands.err.aborted.steps', { n: 1, list: '|' }).split('|');
-      assert.ok(done.error.startsWith(before) && done.error.endsWith(after) && /1\. ./.test(done.error), 'the steps that were done are named: ' + done.error);
+      assert.ok(done.error.startsWith(before) && done.error.endsWith(after) && done.error.includes('1. ' + t('commands.do.list_datasets')), 'the steps that were done are named: ' + done.error);
       assert.ok(done.cancelled, 'the bridge remembers the cancel');
       assert.equal(srv.cancel(slow), 409, 'what is done cannot be cancelled');
       await wait(300);
