@@ -3513,6 +3513,8 @@
         const of = ds ? ds.id : ''; quietly((async () => {
           await D.ensure(['ai', 'model-new']); const said = await D.require('ui/bearbeta/type-new').ask({ schema: String(facts().schema || '') }); if (!said || !ds || ds.id !== of) return;
           await objectStep('create_type', { name: said.name, ifc_class: said.cls });
+          // In a narrow window Ändringar came over the object panel, where the new type is drawn: the type is shown, and the step waits as before.
+          if (narrowQuery && narrowQuery.matches && s.object.open) { shell.closeSheets(); objects().typesInSight(); }
         })());
       }
       /** Ändra klass on a type, by its id or by the ref of a step that begins it. @param {number|string} id @param {string} name @returns {(() => void)|null} */

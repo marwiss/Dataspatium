@@ -303,7 +303,7 @@
           u.wholes.length ? h('div', { class: 'dm-row-wrap' }, ...u.wholes.slice(0, 20).map((g) => basic.button({ label: g.ids.length > 1 ? t('object.times', { name: g.name, n: i18n.formatNumber(g.ids.length) }) : g.name, size: 'sm', variant: 'ghost', title: t('object.used.open.tip', { name: g.name, cls: g.cls }), 'data-object-used-whole': String(g.id), onClick: () => quietly(open(g.id)) }))) : null);
       }
       function destroy() { if (kept) { kept.removeEventListener('keydown', onKey, true); kept.removeAttribute('data-object-open'); kept.style.removeProperty('--dm-object-bar-h'); } if (sized) sized.disconnect(); kept = null; bar.remove(); ix = null; }
-      return { occurs: (/** @type {number} */ ty) => { const x = index(); return !!x && (x.usedBy.get(ty) || []).length > 0; }, typeOf: (/** @type {number} */ id) => { const x = index(); if (!x) return null; if (x.usedBy.has(id)) return null; const ty = x.typeBy.get(id); return ty === undefined ? null : ty; }, ready, visible, lone, faint, open, openType, opener, enter, enterFrom, leave, up, attach, refresh, sections, subject, used, draw, destroy, bar };
+      return { typesInSight, occurs: (/** @type {number} */ ty) => { const x = index(); return !!x && (x.usedBy.get(ty) || []).length > 0; }, typeOf: (/** @type {number} */ id) => { const x = index(); if (!x) return null; if (x.usedBy.has(id)) return null; const ty = x.typeBy.get(id); return ty === undefined ? null : ty; }, ready, visible, lone, faint, open, openType, opener, enter, enterFrom, leave, up, attach, refresh, sections, subject, used, draw, destroy, bar };
     }
     return { create, fresh };
   });

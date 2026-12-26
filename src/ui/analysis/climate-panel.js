@@ -394,6 +394,12 @@
         choices = await climate.choices(ds.id, basis);
         refresh();
         if (focusKey) refocus(`[data-climate-material="${CSS.escape(focusKey)}"]`);
+        // The way back is said here: the choice is a step of the model, and its Ångra stands in Bearbeta.
+        const recipes = D.require('data/recipes'); const mark = recipes.undoMark(ds.id); const said = t('climate.chosen', { n: Math.max(1, Object.values(picks).filter((v) => v !== null).length) });
+        ui.toast.show(said, { kind: 'ok', timeout: 10000, action: { label: t('common.undo'), onClick: async () => {
+          if (recipes.undoMark(ds.id) !== mark) { ui.toast.show(t('sql.undo.later'), { kind: 'info' }); return; }
+          await recipes.undo(ds.id); choices = await climate.choices(ds.id, basis); shell.log(t('regex.undone'), 'ok'); refresh();
+        } } });
       }
       /**
        * The dialog of an EPD: for a material its number, value and unit too; for one the model holds only what the person says of it.

@@ -176,7 +176,7 @@
      */
     function mergeTable(list, cols, o) {
       const rows = []; const conflicts = []; const taken = [];
-      const told = (op, r) => taken.push({ what: o.what, op, text: o.labelOf(r) });
+      const told = (op, r, /** @type {any} */ more = {}) => taken.push(Object.assign({ what: o.what, op, text: o.labelOf(r) }, more));
       for (const x of list) {
         const { base, ours, theirs } = x;
         const any = ours || theirs || base;
@@ -191,13 +191,13 @@
         // A base without the column (another program's file) says nothing of who changed it.
         const tells = (part) => !!base && part.cols.every((c) => base[c] !== undefined);
         if (ours && theirs) {
-          const out = Object.assign({}, ours); let changed = false;
+          const out = Object.assign({}, ours); let changed = false; const said = /** @type {any[]} */ ([]);
           for (const part of parts) {
             if (alike(part, ours, theirs) || (tells(part) && alike(part, base, theirs))) continue;
-            if (tells(part) && alike(part, base, ours)) { take(part, out, theirs); changed = true; continue; }
+            if (tells(part) && alike(part, base, ours)) { if (o.what === 'fact') said.push({ key: part.group, from: str(ours[part.group]), to: str(theirs[part.group]) }); take(part, out, theirs); changed = true; continue; }
             if (conflict(part, (r) => saidOf(part, r, o.show)) === 'theirs') take(part, out, theirs);
           }
-          if (changed) told('change', out);
+          if (changed) told('change', out, said.length ? { facts: said } : {});
           rows.push(out);
         } else if (base && ours) {
           if (parts.every((part) => alike(part, base, ours))) { told('delete', ours); continue; }

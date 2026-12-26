@@ -107,7 +107,7 @@
       const words = (/** @type {string} */ k, /** @type {string[]} */ names) => ({ what: names.map((x) => D.t(k + x)).join(', ') });
       list.push(finding('ok', 'xplan.check.tried', words('xplan.tried.', got.tried.filter((/** @type {string} */ k) => k !== 'cover' || got.cover === 'tried'))));
       if (got.cover !== 'tried') list.push(finding('info', 'xplan.cover.' + got.cover));
-      if (got.unknown.objects || got.unknown.props || got.seen.curved) list.push(finding('info', 'xplan.check.unknown', { objects: got.unknown.objects, props: got.unknown.props, curved: got.seen.curved }));
+      for (const [key, n] of /** @type {Array<[string, number]>} */ ([['objects', got.unknown.objects], ['props', got.unknown.props], ['curved', got.seen.curved]])) if (n) list.push(finding('info', 'xplan.check.unknown.' + key, { n }));
       list.push(finding('info', 'xplan.check.untried', words('xplan.untried.', got.untried)));
       return { id: 'xplan', title: 'kindcheck.plan.xplan', findings: list, file: got };
     }

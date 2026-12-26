@@ -325,6 +325,8 @@
         h('div', { class: 'dm-toast-text', text }),
         opts.action ? basic.button({ title: opts.action.title, label: opts.action.label, size: 'sm', onClick: () => { opts.action.onClick(); el.remove(); } }) : null,
         basic.button({ label: t('common.close'), icon: 'x', 'icon-only': true, size: 'sm', variant: 'ghost', onClick: () => el.remove() }));
+      // The same words twice, as of two plans opened after one another, are said once: the later takes the earlier's place.
+      for (const was of Array.from(container.querySelectorAll('[data-passing]'))) if (was.getAttribute('data-kind') === kind && (was.querySelector('.dm-toast-text') || was).textContent === String(text)) was.remove();
       container.appendChild(el); shownAt.set(el, performance.now());
       placeToasts(); follow(); if (container.hasAttribute('data-over')) setTimeout(() => { if (el.isConnected) offButtons(); }, READ + 20);
       // What the message speaks of stays in sight: over it, the messages go to the window's foot (the phone's form, J175).
