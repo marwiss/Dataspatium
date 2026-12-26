@@ -67,13 +67,13 @@ print("SAID" + json.dumps(out))`;
   });
 
   test('core 1.158: Ändra has the height of a room, which becomes one step', async (assert) => {
-    await ready(['bearbeta', 'ai']); const ifcOps = D.require('data/ifc-ops'); const real = ifcOps.editInfoOf; /** @type {any[]} */ const steps = [];
+    await ready(['bearbeta', 'ai']); const ifcOps = D.require('data/ifc-ops'); const real = ifcOps.editInfoOf; /** @type {any[]} */ const steps = []; const done = /** @type {number[]} */ ([]);
     ifcOps.editInfoOf = async (/** @type {any} */ _d, /** @type {any} */ id) => ({ parameters: { id, kind: 'space', name: 'Rum', height: 2.7 }, types: [], templates: [] });
     try {
-      const ed = D.require('ui/bearbeta/element-edit').create({ datasetId: 'x', element: { id: 7, typ: 'IfcSpace', namn: 'Rum' }, ops: () => [], add: async (/** @type {string} */ tool, /** @type {any} */ args) => { steps.push([tool, args]); return { ref: null }; } });
+      const ed = D.require('ui/bearbeta/element-edit').create({ datasetId: 'x', element: { id: 7, typ: 'IfcSpace', namn: 'Rum' }, ops: () => [], add: async (/** @type {string} */ tool, /** @type {any} */ args) => { steps.push([tool, args]); return { ref: null }; }, onDone: (/** @type {number} */ n) => done.push(n) });
       while (ed.state.loading) await new Promise((r) => setTimeout(r, 20));
       const field = /** @type {any} */ (ed.el.querySelector('[data-element-edit-field="height"]')); assert.ok(field, 'the field'); assert.equal(Number(String(field.value).replace(',', '.')), 2.7);
-      field.value = '2,55'; field.dispatchEvent(new Event('input')); assert.equal(await ed.apply(), 1, ed.state.error); assert.deepEqual(steps, [['edit_element', { id: 7, height: 2.55 }]]); ed.destroy();
+      field.value = '2,55'; field.dispatchEvent(new Event('input')); assert.equal(await ed.apply(), 1, ed.state.error); assert.deepEqual([steps, done], [[['edit_element', { id: 7, height: 2.55 }]], [1]]); ed.destroy();
     } finally { ifcOps.editInfoOf = real; }
   }, 30000);
 
