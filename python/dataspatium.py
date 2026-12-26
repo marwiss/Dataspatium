@@ -4113,7 +4113,6 @@ def _ifc_near(base, model, cs):
     free space before each door and window that a tried wall or column may stand in, or that is itself new or moved: {id, box: eight
     corners in metres, bottom first and round, others: the walls and columns to try}."""
     import ifcopenshell.util.element
-    import ifcopenshell.util.placement
     import ifcopenshell.util.unit
 
     def solid(e):
@@ -4132,11 +4131,16 @@ def _ifc_near(base, model, cs):
             if solid(e):
                 yield e
 
-    matrix = ifcopenshell.util.placement.get_local_placement
+    def matrix(e):
+        """The axes and the origin of an element's placement, a row each (_cs_placement; the page's IfcOpenShell has no get_local_placement)."""
+        return _cs_placement(e.ObjectPlacement) or ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (0.0, 0.0, 0.0))
+
+    def apart(a, b):
+        return any(abs(x - y) > 1e-6 for p, q in zip(matrix(a), matrix(b)) for x, y in zip(p, q))
     made, moved = {e.id(): e for e in by(cs.created)}, {}
     for e in by(cs.changed.values()):
         was = base.by_id(e.id()) if _ifc_has(base, e.id()) else None
-        if e.id() not in made and (was is None or abs(matrix(was.ObjectPlacement) - matrix(e.ObjectPlacement)).max() > 1e-6 or shape(base, was) != shape(model, e)):
+        if e.id() not in made and (was is None or apart(was, e) or shape(base, was) != shape(model, e)):
             moved[e.id()] = e
     tried = {**moved, **made}
 
@@ -4191,10 +4195,10 @@ def _ifc_near(base, model, cs):
         others = [x for x in (every if own else walls) if x not in away]
         if not others:
             continue
-        m, box = matrix(e.ObjectPlacement), []
+        m, box = matrix(e), []
         for z in (0.0, float(height)):
             for x, y in ((0.0, -deep / metre), (float(width), -deep / metre), (float(width), deep / metre), (0.0, deep / metre)):
-                box += [round(float(m[i][0] * x + m[i][1] * y + m[i][2] * z + m[i][3]) * metre, 6) for i in range(3)]
+                box += [round(float(m[0][i] * x + m[1][i] * y + m[2][i] * z + m[3][i]) * metre, 6) for i in range(3)]
         openings.append({"id": e.id(), "box": box, "others": others})
     return {"made": sorted(made), "moved": sorted(moved), "tried": sorted(tried), "joined": sorted(joined), "openings": openings}
 
