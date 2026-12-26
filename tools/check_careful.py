@@ -107,6 +107,8 @@ def main() -> int:
     wrong += [f"EXCEPT: {rel} says {key} in no dialog any more" for rel, key in EXCEPT if (rel, key) not in seen]
     test = TEST.read_text(encoding="utf-8") if TEST.exists() else ""
     wrong += [f"tests/careful.test.js does not open {name}" for name, how in names.items() if "at:" in how and not re.search(rf"^\s+'?{re.escape(name)}'?: ", test, re.M)]
+    modules = {d for p in (ROOT / "src").rglob("*.js") if "/i18n/" not in p.as_posix() for d in re.findall(r"\bD\.define\('([^']+)'", p.read_text(encoding="utf-8"))}
+    wrong += [f"ui/careful: {name} is said to be in {at[1]}, which is no module" for name, how in names.items() if (at := re.search(r"at: '([^']+)'", how)) and at[1] not in modules]
     print("\n".join(wrong + [f"check_careful: {len(names)} questions, {dialogs} dialogs read, " + (f"{len(wrong)} wrong" if wrong else "ok")]))
     return 1 if wrong else 0
 

@@ -317,11 +317,6 @@
     return 'ok';
   }, 40000);
 
-  test('ocr: cleanup', async () => {
-    for (const id of created) { try { await datasets.remove(id); } catch (_err) { /* already gone */ } }
-    return 'ok';
-  });
-
   if (/[?&]ocr=1\b/.test(location.search)) {
     test('ocr live: words here and there come with their places', async (assert) => {
       engine.setEngine(null);
@@ -424,4 +419,10 @@
       return 'ok';
     }, 300000);
   }
+
+  // Last, so that what the live tests made goes too.
+  test('ocr: cleanup', async () => {
+    for (const id of created) { try { await datasets.remove(id); } catch (_err) { /* already gone */ } }
+    return 'ok';
+  });
 })();

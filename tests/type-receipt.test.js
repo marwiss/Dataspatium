@@ -64,7 +64,7 @@
       // Approved: the history and Ångra say the first step in words and how many more there were, not only that it was a change set.
       const { t } = D.require('ui/i18n'); const recipes = D.require('data/recipes'); const apply = recipes.apply; const first = p.stepText(p.state.changeset.ops[0]); const told = /** @type {any[]} */ ([]); recipes.apply = async (/** @type {any[]} */ ...a) => { told.push(a[3]); return {}; };
       try { await p.approve(); } finally { recipes.apply = apply; }
-      const want = t('changes.said.more', { kind: t('op.ifc_changeset.hand'), first, n: '1' }); assert.ok(first && want.includes(first)); assert.deepEqual(told, [{ description: want, undoLabel: want }]);
+      const want = t('changes.said.more', { kind: t('op.ifc_changeset.hand'), first, n: '1' }); assert.ok(first && want.includes(first)); assert.deepEqual(told, [{ description: want, undoLabel: want, ai: false }]);
     } finally {
       [ifcOps.previewChangeset, step.plan] = real; report.steps[0].step = 1;
       if (p) { p.destroy(); p.changesEl.remove(); } if (id) await D.require('data/datasets').remove(id).catch(() => {});

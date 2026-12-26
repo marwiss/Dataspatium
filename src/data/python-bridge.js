@@ -35,7 +35,7 @@
     const CHANGESET_BYTES = 4 * 1024 * 1024;
     /** The core's copy (python/ifc-model-ops/LICENSE): ifc-model-ops at this commit, byte for byte (B-113, F190 a). */
     const CORE = Object.freeze({ asset: 'python/ifc-model-ops/ifc_model_ops.py', module: 'ifc_model_ops.py', repository: 'https://github.com/marwiss/IFC-Model-Ops',
-      commit: '9d090c6282c7127048d41ef4f164d3ecea3a6281', sha256: 'bc33cdd3b4131b7ea642dc9863badc8f01c342f96c1dfe1401b0c20c9159e0ac', version: '1.150.0',
+      commit: '8207c75a0aafe469bbb15fa661c6fe4cdbf8fcfd', sha256: 'e77faeab614863dc4c0d66018b91daf471a2aa72ddee8b2f2dbb462f56597f5e', version: '1.151.0',
       conformance: 'python/ifc-model-ops/conformance/provhuset.json', planning: 'python/ifc-model-ops/conformance/planering.json' });
     /**
      * The wheels a change set needs: IfcOpenShell, and ifc5d when a step measures base quantities on the geometry
@@ -740,11 +740,13 @@
        * @param {any} bytes the model as `give` takes it
        * @returns {Promise<any[]>} one entry per storey
        */
-      async runIfcTopology(bytes) {
+      async runIfcTopology(bytes, options = {}) {
         return this.ifcJob(async () => {
+          // A figure that nobody asked for by a button never asks for packages: without a yes already given this fails before the model is handed over.
+          if (options.ask === false) await this.ensurePackages(['ifcopenshell'], { ask: false });
           await this.give(MODEL, bytes);
           try {
-            await this.ensurePackages(['ifcopenshell']);
+            if (options.ask !== false) await this.ensurePackages(['ifcopenshell']);
             this.streams = [];
             return await this.engine.evalJson('_dataspatium._ifc_topology_file("/data/step/model.in", "/data/step/topology.json")');
           } finally {

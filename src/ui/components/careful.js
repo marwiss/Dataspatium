@@ -31,7 +31,7 @@
       'bridge.sql': { at: 'ui/api/bridge-view' },
       'ngp.send': { at: 'ui/share/ngp-dialog' },
       publish: { at: 'ui/kinds/insight-cards' },
-      'devices.incoming': { at: 'ui/share/devices-panel' },
+      'devices.incoming': { at: 'ui/share/devices' },
       'mobile.incoming': { at: 'mobile/app' },
       'defects.send': { at: 'ui/share/defect-send' },
       'mobile.send': { at: 'mobile/app' },

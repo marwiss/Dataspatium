@@ -18,7 +18,7 @@
     await ai();
     const whole = await facts('whole'); const built = await facts('built'); const tool = D.require('ui/bearbeta/layer-parts-tool');
     const layers = [{ name: 'Puts', thickness: 0.015 }, { name: 'Gips', thickness: 0.013 }, { name: 'Mineralull', thickness: 0.145 }, { name: 'Tegel', thickness: 0.12 }];
-    assert.deepEqual(tool.wallOf(1, whole), { id: 1, layers, length: 4, openings: [{ from: 1.5, width: 1.2, sill: 0.9 }], built: false, parts: 0 });
+    assert.deepEqual(tool.wallOf(1, whole), { id: 1, layers, length: 4, bent: false, openings: [{ from: 1.5, width: 1.2, sill: 0.9 }], built: false, parts: 0 });
     const w = tool.wallOf(1, built); assert.deepEqual([w.layers, w.length, w.built, w.parts], [layers, 4, true, 21], 'the layers from the type, the length from the axis that is kept');
     // The count told before is the number the core made of these rules.
     const rules = [{ layer: 1, as: 'cladding' }, { layer: 2, as: 'sheet', width: 1.2 }, { layer: 3, as: 'frame', spacing: 1.2, thickness: 0.045, top_plates: 1, fill: true }, { layer: 4, as: 'solid' }];
@@ -47,6 +47,24 @@
     assert.deepEqual(x.added, [['layers_to_parts', { ids: [5, 6], layers: [Object.assign({ layer: 1, as: 'solid' }, none), Object.assign({ layer: 2, as: 'sheet' }, none, { width: 1.2 }),
       Object.assign({ layer: 3, as: 'frame' }, none, { spacing: 0.6, thickness: 0.045, top_plates: 1, fill: true, material: 'C24', material_category: 'wood' }), Object.assign({ layer: 4, as: 'solid' }, none)] }]]);
     rules.forEach((/** @type {any} */ r) => { r.as = 'none'; }); x.press('go'); assert.deepEqual([x.added.length, x.s.error], [1, t('model.edit.layerparts.nothing')]);
+  }, 30000);
+
+  test('layer-parts-tool: a wall that leans or curves gets parts without studs, and is known when it is built up', async (assert) => {
+    await ai();
+    const { t } = D.require('ui/base'); const whole = await facts('whole'); const lean = Object.assign({}, whole, { items: [Object.assign({}, whole.items[0], { dir: [0, 0.17, 0.985] })] });
+    const ring = [[0, 0], [2, 1], [4, 0], [4, 0.3], [2, 1.3], [0, 0.3]]; const curve = Object.assign({}, whole, { axis: { ids: null, pts: [], flat: true, users: [] }, items: [{ kind: 'extrusion', dir: [0, 0, 1], profile: { ring } }] });
+    for (const [name, f] of [['lean', lean], ['curve', curve]]) {
+      const x = toolOf({ 5: f }); await x.ready(); const rules = x.tool.state.layerparts.rules;
+      assert.deepEqual(rules.map((/** @type {any} */ r) => r.as), ['solid', 'sheet', 'insulation', 'solid'], name); assert.equal(x.at('bent').textContent, t('model.edit.layerparts.bent')); assert.equal(x.at('spacing'), null);
+      assert.ok(!Array.from(x.els[2].querySelectorAll('option')).some((o) => /** @type {HTMLOptionElement} */ (o).value === 'frame'), name + ': no frame to choose');
+      x.press('go'); assert.equal(x.added[0][1].layers[2].as, 'insulation');
+    }
+    const long = D.require('ui/bearbeta/layer-parts-tool').wallOf(1, curve); assert.ok(long.bent && Math.abs(long.length - 4.48) < 0.02, String(long.length));
+    const straight = toolOf({ 5: whole }); await straight.ready(); assert.equal(straight.at('bent'), null); assert.equal(straight.tool.state.layerparts.rules[2].as, 'frame');
+    // What the core keeps of such a wall: its solid under the name Reference, beside the outline.
+    const text = files().built.replace("'Box','BoundingBox'", "'Reference','SweptSolid'"); assert.ok(text !== files().built); const bytes = new TextEncoder().encode(text); const step = D.require('data/ifc-step');
+    const kept = await step.shape('layer-parts-reference', () => Promise.resolve(bytes), idOf(text)); assert.ok(kept.keptForm);
+    const plan = await step.plan(bytes); assert.equal(plan.storeys.flatMap((/** @type {any} */ y) => y.axes || []).find((/** @type {any} */ a) => a.type === 'IfcWall').fixed, true, 'no ends to drag');
   }, 30000);
 
   test('layer-parts-tool: a floor gets joists, with their direction, and is not marked with walls', async (assert) => {

@@ -24,7 +24,7 @@
     'bridge.sql': () => D.require('ui/api/bridge-view').askSql('Prov', 'DELETE FROM t'),
     'ngp.send': () => D.require('ui/share/ngp-dialog').askSend(ui, { host: 'example.org', name: 'Plan', code: '0000', size: 2048, files: [{ file: { name: 'a.pdf' } }], links: [{ name: 'b', href: 'https://example.org/b' }] }),
     publish: () => D.require('ui/kinds/insight-cards').askPublish(ui, { name: 'Plan', version: '2', host: 'example.org' }, true),
-    'devices.incoming': () => D.require('ui/share/devices-panel').askIncoming(ui, { peerInfo: { name: 'Telefon' }, code: '12 34' }, [{ name: 'a.jpg', size: 10 }]),
+    'devices.incoming': () => D.require('ui/share/devices').askIncoming(ui, { peerInfo: { name: 'Telefon' }, code: '12 34' }, [{ name: 'a.jpg', size: 10 }]),
     'mobile.incoming': () => mobile().onOffer.call({}, { peerInfo: { name: 'Dator' }, code: '12 34' }, { items: [{ name: 'a.jpg', size: 10 }], accept() { throw new Error('taken in'); }, reject() {} }),
     'mobile.send': () => mobile().sendStored.call({ state: { bundles: [{ id: 'a', kind: 'bundle', name: 'Paket', size: 10 }] }, sendItems() { throw new Error('sent'); } }),
     'defects.send': (s) => D.require('ui/share/defect-send').ask(s.ctx, null, { title: 'Prov', help: 'Prov', rows: [{ key: 'a', label: 'En brist', on: true }], mark: 'prov' }),
