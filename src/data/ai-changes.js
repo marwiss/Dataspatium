@@ -83,6 +83,8 @@
       return any ? { by: 'elements', kinds, cells: {}, columns: [], removed } : null;
     }
 
+    /** A model's file as it was before its last `n` steps, null when that copy is no longer kept. @param {string} id @param {number} n */
+    async function fileBefore(id, n) { const x = (await recipes.copies(id))[n - 1]; return x ? D.ensure(['bearbeta'], async () => D.require('data/model-past').fileIn(await x.bytes())) : null; }
     /**
      * After the command: the changes, null when there are none, and the steps that are its own.
      * @param {any} was what `before` gave
@@ -98,8 +100,9 @@
       if (was.model) found = await reported(handle, was.log);
       else if (was.content) { const now = await content(was.id, handle); if (now) found = compare(was.content, now, handle.meta, handle.columns); }
       if (!found) { const n = (Number(handle.meta.rowCount) || 0) - was.count; return { marks: null, undo, changed: { unit: was.model ? 'objects' : 'rows', added: Math.max(0, n), changed: 0, removed: Math.max(0, -n), columns: [], counted: true } }; }
+      /** @type {any} */ (found).steps = steps.slice(steps.length - fresh).filter((/** @type {any} */ s) => !s.inverse && !s.meta).length;
       const kinds = Object.values(found.kinds); const entry = steps[steps.length - fresh];
-      if (was.model && found.removed.length && entry && !entry.inverse) found.before = async () => { const x = (await recipes.copies(was.id))[steps.slice(steps.indexOf(entry)).filter((s) => !s.inverse).length - 1]; return x ? D.ensure(['bearbeta'], async () => D.require('data/model-past').fileIn(await x.bytes())) : null; };
+      if (was.model && found.removed.length && entry && !entry.inverse) found.before = () => fileBefore(was.id, steps.slice(steps.indexOf(entry)).filter((s) => !s.inverse).length);
       const changed = /** @type {any} */ ({ unit: was.model ? 'objects' : 'rows', added: kinds.filter((k) => k === 'added').length, changed: kinds.filter((k) => k === 'changed').length, removed: found.removed.length, columns: found.columns });
       return { marks: kinds.length || found.removed.length || found.columns.length ? found : null, changed, undo };
     }
@@ -129,6 +132,6 @@
       await recipes.recall(id);
       return recipes.undoMarks(id).length >= undo.n && await lastLog(await datasets.ensureOpen(id)) === undo.log;
     }
-    return { LIMITS, before, after, canUndo, compare, tried, lastLog: async (/** @type {string} */ id) => lastLog(await datasets.ensureOpen(id)) };
+    return { LIMITS, before, after, fileBefore, canUndo, compare, tried, lastLog: async (/** @type {string} */ id) => lastLog(await datasets.ensureOpen(id)) };
   });
 })();

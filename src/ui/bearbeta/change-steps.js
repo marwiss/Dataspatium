@@ -205,6 +205,8 @@
         ready,
         /** The step's words as one text, by what has been read. @param {any} op @param {any[]} ops */
         text: (op, ops) => partsOf(op, ops).map((x) => (typeof x === 'string' ? x : x.text)).join(''),
+        /** Every thing the step names, also those its words shorten away, with its ids: what is approved is seen whole (P-3051). @param {any} op @param {any[]} ops @returns {Array<{text: string, id: string}>} */
+        things: (op, ops) => stepNames.keysOf(op).filter((k) => !stepNames.REF.test(String(k))).map((k) => { const x = nameOf(ops)(k); return { text: x ? x.text : t('approve.things.unknown'), id: x ? x.tip : typeof k === 'number' ? '#' + k : 'GlobalId ' + k }; }),
         /** The step's words as an element. @param {any} op @param {any[]} ops */
         line(op, ops) {
           const el = h('span', { 'data-step-words': '' }); const own = [el, op, ops]; fill(el, op, ops); drawn.add(own);

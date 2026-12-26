@@ -29167,6 +29167,8 @@
     'ai.change.set_document.valid_from': ', valid from {value}',
     'ai.change.set_document.valid_until': ', valid until {value}',
     'ai.change.set_document.purpose': ', purpose: {value}',
+    'ai.change.set_document.location': ', address {value}',
+    'approve.things.unknown': 'Not in the model',
     'ai.change.set_group.zone': 'Group {ids} in the zone {name}',
     'ai.change.set_group.zone.remove': 'Take {ids} out of the zone {name}',
     'ai.change.set_group.system': 'Group {ids} in the system {name}',

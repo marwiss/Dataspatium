@@ -29189,6 +29189,8 @@
     'ai.change.set_document.valid_from': ', gäller från {value}',
     'ai.change.set_document.valid_until': ', gäller till {value}',
     'ai.change.set_document.purpose': ', syfte: {value}',
+    'ai.change.set_document.location': ', adress {value}',
+    'approve.things.unknown': 'Finns inte i modellen',
     'ai.change.set_group.zone': 'Samla {ids} i zonen {name}',
     'ai.change.set_group.zone.remove': 'Ta ut {ids} ur zonen {name}',
     'ai.change.set_group.system': 'Samla {ids} i systemet {name}',

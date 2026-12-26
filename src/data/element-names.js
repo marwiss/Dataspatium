@@ -54,7 +54,7 @@
     /** The project's unit of a kind, from its file. @param {string} datasetId @param {string} kind @returns {Promise<any>} */
     async function unitOf(datasetId, kind) {
       const own = await model.original(datasetId).catch(() => null); if (!own || !own.bytes) return null;
-      return (await D.require('data/model-basis').load(own.bytes)).units.find((/** @type {any} */ u) => u.kind === kind) || null;
+      return (await D.ensure(['draw'], () => D.require('data/model-basis').load(own.bytes))).units.find((/** @type {any} */ u) => u.kind === kind) || null;
     }
     /** The currency of the project's units, '' without one. @param {string} datasetId @returns {Promise<string>} */
     const currency = async (datasetId) => { const money = await unitOf(datasetId, 'MONETARYUNIT'); return money ? money.symbol : ''; };

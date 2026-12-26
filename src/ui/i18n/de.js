@@ -28408,6 +28408,8 @@
     'ai.change.set_document.valid_from': ', gültig ab {value}',
     'ai.change.set_document.valid_until': ', gültig bis {value}',
     'ai.change.set_document.purpose': ', Zweck: {value}',
+    'ai.change.set_document.location': ', Adresse {value}',
+    'approve.things.unknown': 'Nicht im Modell',
     'ai.change.set_group.zone': '{ids} in der Zone {name} gruppieren',
     'ai.change.set_group.zone.remove': '{ids} aus der Zone {name} nehmen',
     'ai.change.set_group.system': '{ids} im System {name} gruppieren',

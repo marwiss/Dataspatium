@@ -17,7 +17,7 @@
     const json = (data, status, headers) => Object.assign({ kind: 'text', data: JSON.stringify(data) }, status ? { status } : {}, headers ? { headers } : {});
     /** The walls of a file, by GlobalId: their names and their whole records. @param {string} text */
     const walls = (text) => new Map(Array.from(text.matchAll(/^#(\d+)=\s*IFCWALL(?:STANDARDCASE)?\(\s*'([^']{22})'\s*,\s*[^,]*,\s*'((?:[^']|'')*)'/gm)).map((m) => [m[2], { step: Number(m[1]), name: m[3] }]));
-    /** @param {Record<string, string>} bases the person's name by the address @param {{settles?: boolean}} [options] settles: the server takes the conflict a version settles (Dataregium 0.5.0) */
+    /** @param {Record<string, string>} bases the person's name by the address @param {{settles?: boolean, strict?: boolean}} [options] strict: it refuses for another field; settles: the server takes the conflict a version settles (Dataregium 0.5.0) */
     function create(bases, options = {}) {
       const at = Object.keys(bases);
       const w = { versions: /** @type {any[]} */ ([]), history: /** @type {any[]} */ ([]), requests: /** @type {any[]} */ ([]), session: /** @type {any} */ (null), commits: new Map(), sides: /** @type {any[]} */ ([]) };
@@ -83,7 +83,7 @@
         if (path === '/documents/1.0/document-versions') return json({ versions: w.versions.map((v) => version(base, v)).reverse() });
         if (path === '/documents/1.0/upload-documents' && 'resolves_conflict_commit' in body().files[0]) {
           const named = body().files[0].resolves_conflict_commit;
-          if (!options.settles || !w.history.some((e) => e.kind === 'conflict' && e.commit === named)) return json({ message: options.settles ? 'The conflict is no longer kept' : 'Unknown field', code: 'bad_request' }, 400);
+          if (!options.settles || !w.history.some((e) => e.kind === 'conflict' && e.commit === named)) return json({ message: options.settles ? 'The conflict is no longer kept' : 'Unknown field', code: 'validation_error', field: options.settles && !options.strict ? 'resolves_conflict_commit' : 'message' }, 400);
         }
         if (path === '/documents/1.0/upload-documents') { w.session = { entry: body().files[0], bytes: null }; return json({ upload_ui_url: base + '/ui', expires_in: 600, max_size_in_bytes: 0 }); }
         if (path === '/documents/1.0/upload-instructions') { const size = Number(body().files[0].size_in_bytes); return json({ documents_to_upload: [{ session_file_id: 'f1', upload_file_parts: [{ url: base + '/part', http_method: 'PUT', content_range_start: 0, content_range_end: size - 1 }], upload_completion: { url: base + '/complete' } }] }); }

@@ -1492,10 +1492,10 @@
       const caps = await capabilities(connector).catch(() => null); const g = caps && caps.extensions && caps.extensions.git;
       return g && g.enabled !== false && g.resolves_conflicts === true ? String(commit).toLowerCase() : '';
     }
-    /** An upload started with the conflict it settles, and without it when the server says that the branch is gone (400). @param {any} body @param {() => Promise<any>} start */
+    /** An upload started with the conflict it settles, and without it when the server says that the branch is gone (400 for that very field); any other refusal is thrown as it is. @param {any} body @param {() => Promise<any>} start */
     async function namingConflict(body, start) {
       try { return await start(); } catch (err) {
-        if (!body.resolves_conflict_commit || !err || err.status !== 400) throw err;
+        if (!body.resolves_conflict_commit || !err || err.status !== 400 || err.field !== 'resolves_conflict_commit') throw err;
         D.log('opencde', 'the conflict is no longer kept', err); delete body.resolves_conflict_commit; return start();
       }
     }

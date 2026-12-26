@@ -842,6 +842,8 @@
           // Datasets from versions before short names get one, derived from their name.
           try { await datasets.ensureShortNames(); } catch (err) { D.log('shell', 'short names', err); }
           await this.reloadDatasets();
+          // What an AI has changed and nobody has sent is marked still (P-3054); what shows it is loaded only then.
+          D.require('data/ai-marks').restore(async (id) => { const d = await datasets.get(id); return !!d && !d.trashed; }).then((n) => (n ? D.ensure(['flows']) : null)).catch((err) => D.log('shell', 'the marks of an AI', err));
           await this.applyWidths();
           this.listenToFlows();
           // Land where the user most likely wants to be: an empty workspace starts in Inhämta, one with

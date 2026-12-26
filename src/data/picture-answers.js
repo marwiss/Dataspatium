@@ -22,7 +22,7 @@
     /** The most characters of base64 in one answer, and the longest side in pixels. */
     const MOST = 1e6; const SIDE = 2400;
     const KINDS = ['image/png', 'image/jpeg', 'image/webp'];
-    /** The yeses: the caller's view → its session and dataset → what the dataset was then. @type {WeakMap<object, Map<string, string>>} */
+    /** The yeses: the caller's view → its session, name and dataset → what the dataset was then. @type {WeakMap<object, Map<string, string>>} */
     let given = new WeakMap();
     /** How many times a dataset has been replaced, taken away or brought back while the page is open. @type {Map<string, number>} */
     const replaced = new Map();
@@ -32,7 +32,7 @@
     });
     /** What a dataset is, for a yes: another content in its place, or a fetch anew, is another. The steps the person or the AI takes in it are not. @param {any} ds */
     const markOf = (ds) => JSON.stringify([replaced.get(ds.id) || 0, ds.source || null]);
-    const keyOf = (/** @type {any} */ by, /** @type {any} */ ds) => JSON.stringify([by.session, ds.id]);
+    const keyOf = (/** @type {any} */ by, /** @type {any} */ ds) => JSON.stringify([by.session, String(by.to || ''), ds.id]);
     /** Whether the person has said yes to this caller for all of these datasets. @param {any} by @param {any[]} list */
     function has(by, list) {
       const mine = by.view && by.session ? given.get(by.view) : null;

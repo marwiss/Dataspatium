@@ -807,17 +807,25 @@
       // Plans, map layers and drawings (data/commands-places).
       const places = commandsPlaces.add({ define, dataset, stepArgs, firstSentence, check });
 
+      /** A model's steps with the names of what they are about (P-3051); as they were said when the names cannot be read. @param {string} id @param {any} got changeSetOf's */
+      async function named(id, got) {
+        const ops = got.cs.ops; const right = got.steps.filter((/** @type {any} */ s) => !s.error); if (right.length !== ops.length) return got.steps;
+        try {
+          const names = (await D.ensure(['model-new'], () => D.require('ui/bearbeta/change-steps'))).namer({ datasetId: id }); await names.ready(ops);
+          return got.steps.map((/** @type {any} */ s) => { const op = s.error ? null : ops[right.indexOf(s)]; return op ? Object.assign({}, s, { description: names.text(op, ops), things: names.things(op, ops) }) : s; });
+        } catch (err) { D.log('commands', 'the names of the steps', err); return got.steps; }
+      }
       /**
        * What a command holds, for the person who approves it (ui/approve): every step in words with all it was sent with, or the code
        * a saved script runs. A step that cannot be done has its error. Null for a command without steps. Nothing is changed.
-       * @param {string} name @param {any} args @returns {Promise<{steps?: Array<{n: string, title: string, error?: string, args: any}>, code?: string}|null>}
+       * @param {string} name @param {any} args @returns {Promise<{steps?: Array<{n: string, title: string, error?: string, things?: Array<{text: string, id: string}>, args: any}>, code?: string}|null>}
        */
       async function explain(name, args) {
         const asked = resolve(name, args); const a = asked.args || {}; const like = registry.get(asked.name); if (like && like.explain) return like.explain(present(laid(asked.name, a))); const kind = /^change_(model|plan|layer|drawing)$/.exec(asked.name);
         if (kind) {
           const list = JSON.parse(a.steps); const d = kind[1] === 'model' ? await modelDataset(a.dataset) : null;
-          const said = d ? (await changeSetOf(d.id, a.steps)).steps : await places.said(kind[1], a.dataset, a.steps);
-          return { steps: list.map((s, i) => { const { tool, ...rest } = s; const x = said[i] || {}; return { n: String(i + 1), title: x.description || String(tool), error: x.error, args: rest }; }) };
+          const said = d ? await named(d.id, await changeSetOf(d.id, a.steps)) : await places.said(kind[1], a.dataset, a.steps);
+          return { steps: list.map((s, i) => { const { tool, ...rest } = s; const x = said[i] || {}; return { n: String(i + 1), title: x.description || String(tool), error: x.error, things: x.things, args: rest }; }) };
         }
         if (/^(run_plan|run_flow|create_flow)$/.test(asked.name)) {
           // The places are the log's (2, 2.1); a step of a flow that is made asks again when it runs.

@@ -533,7 +533,7 @@
               }
               s.done += logbookServer.said(files);
               const same = options.asVersionOf && d.source && d.source.cde && d.source.cde.documentId === options.asVersionOf;
-              if (same) { s.message = ''; s.side = null; }
+              if (same) { s.message = ''; s.side = null; D.require('data/ai-marks').clear(d.id); }
               // The server moved ids the file reused (Dataregium's safety net): the stored version becomes the model, so that the next
               // change builds on the ids the server keeps. Otherwise the dataset that went back now points at that version.
               let adopted = false;

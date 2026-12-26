@@ -646,6 +646,8 @@
       'src/ai/step-names.js',
       'src/ai/person-only.js',
       'src/ai/write-tools.js',
+      // The steps in words with their elements' names, also for the question before a program's steps are done (P-3051).
+      'src/data/element-names.js', 'src/ui/bearbeta/change-steps.js',
       'src/ui/bearbeta/party.js',
       'src/data/ifc-start.js',
       'src/data/ifc-new.js',
@@ -752,7 +754,7 @@
       'src/analysis/ways.js',
       'src/data/log-events.js', 'src/data/log-steps.js', 'src/data/waste-log.js', 'src/data/upkeep.js',
       'src/data/fault-report.js', 'src/data/faults.js',
-      'src/data/model-basis.js', 'src/data/element-names.js',
+      'src/data/model-basis.js',
       'src/analysis/building-model.js',
       'src/analysis/heat-storage.js',
       'src/analysis/sun-skin.js',
@@ -1401,7 +1403,6 @@
       'src/ui/bearbeta/ai-providers.js',
       'src/ui/bearbeta/ai-suite.js',
       'src/ai/core-words.js', 'src/ai/finding-words.js', 'src/ai/same-step.js',
-      'src/ui/bearbeta/change-steps.js',
       'src/ui/share/proposal-steps.js',
       // Dela rummet and Slå ihop rummen (P-906).
       'src/ui/bearbeta/room-offers.js',
@@ -1892,7 +1893,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.7.0-20261226-1251';
+  const BUILD = 'dataspatium-0.7.0-20261226-1305';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

@@ -96,7 +96,10 @@
         } else if (type === 'change') { if (e.undo && !e.undone && !e.live) last = e; } else if (type === 'dropped' && e.now) shell.log(t('ailog.line.dropped', { n: i18n.formatNumber(e.now), until: i18n.formatDateTime(e.until) }), 'warn');
         say();
       });
-      const unmark = marks.subscribe(() => { if (!gone()) { publish(); say(); } });
+      /** Marks from when the app was open last (P-3054): the last change can be taken back as before. */
+      let recalled = false;
+      function recall() { if (recalled || last || !marks.any() || log.running().length) return; recalled = true; log.list(100).then((got) => { last = last || got.entries.find((/** @type {any} */ x) => x.undo && !x.undone && !x.own) || null; if (!gone()) draw(); }).catch((err) => D.log('ai-work', err)); }
+      const unmark = marks.subscribe(() => { if (!gone()) { recall(); publish(); say(); } });
       /** The marks of the model chosen for its table and its structure, which name a change as they do Jämför versioner's (store `compareChanges`), unless those are shown. */
       function publish() {
         const now = store.get(); const m = marks.of(now.selectedId); const shown = now.compareChanges;
@@ -158,6 +161,7 @@
         if (store.get().mode !== mode) await shell.activate(mode);
       }
       draw();
+      recall();
       return { el, tuning, busy, show, stop: stopNow, draw, follows, setFollow, spoken };
     }
     return { create, whoOf, changedWords, follows, setFollow };

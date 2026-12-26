@@ -171,7 +171,7 @@
     const { opencde, families } = await D.ensure(['cde'], () => ({ opencde: D.require('api/families/opencde'), families: D.require('api/families/databases') }));
     const server = D.require('tests/fixtures/version-server'); const connectors = D.require('api/connectors');
     for (const settles of [true, false]) {
-      const base = 'dataspatium-asset://tests/settles-' + settles; const world = server.create({ [base]: 'anna' }, { settles }); let connector = /** @type {any} */ (null);
+      const base = 'dataspatium-asset://tests/settles-' + settles; const options = { settles, strict: false }; const world = server.create({ [base]: 'anna' }, options); let connector = /** @type {any} */ (null);
       try {
         connector = (await families.createConnector('opencde', { baseUrl: base, clientId: 'dataspatium', clientSecret: '' })).connector; await opencde.login(connector, { popup: world.signIn, redirectUri: server.REDIRECT });
         const up = (/** @type {string|Uint8Array} */ body, /** @type {any} */ o) => opencde.uploadDocument(connector, new File([/** @type {any} */ (body)], 'hus.ifc'), Object.assign({ redirectUri: server.REDIRECT, popup: world.uploadPage }, o));
@@ -187,6 +187,9 @@
         const before = starts().length;
         const fourth = await up(model({ x: 1500 }), { documentId: server.DOC, baseVersionIndex: 3, message: 'Igen', resolvesConflict: 'ab'.repeat(20) });
         assert.equal(Number(fourth.version_index), 4); assert.deepEqual(starts().slice(before).map((x) => 'resolves_conflict_commit' in x), [true, false], 'gone there: sent again without it');
+        // Any other refusal is said as it is, and nothing is sent again.
+        options.strict = true; const count = starts().length; const other = await up(model({ x: 1600 }), { documentId: server.DOC, baseVersionIndex: 4, message: 'Fel', resolvesConflict: 'cd'.repeat(20) }).catch((/** @type {any} */ e) => e); options.strict = false;
+        assert.deepEqual([other.status, other.field, starts().length - count], [400, 'message', 1], 'another field: ' + other.message);
       } finally { world.stop(); if (connector) { await opencde.logout(connector).catch(() => {}); await connectors.remove(connector.id); } }
     }
     return 'ok';
