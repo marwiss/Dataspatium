@@ -41,7 +41,7 @@ slagit på det för ditt konto. Annars syns inget val.
 3. Be om något i chatten. Anslutningen till servern ska vara tillagd där. Appen frågar innan chatten får läsa något.
 
 Det Claude frågar efter går från appen genom servern till Anthropic. Låt fliken vara synlig bredvid chatten. Bryts nätet ansluter appen
-igen av sig själv. Bara en flik åt gången är kopplad, och *Stäng av* i samma ruta kopplar från.
+igen av sig själv. Chatten får sitt svar när ändringen är sparad i webbläsaren. Bara en flik åt gången är kopplad, och *Stäng av* i samma ruta kopplar från.
 
 ## Godkänn det som ändras
 

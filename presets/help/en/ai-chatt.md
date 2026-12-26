@@ -40,7 +40,7 @@ turned that on for your account. Otherwise no such choice is shown.
 3. Ask for something in the chat. The connection to the server has to be added there. The app asks before the chat may read anything.
 
 What Claude asks for goes from the app by the server to Anthropic. Keep the tab in view beside the chat. If the network breaks the app
-connects again by itself. Only one tab at a time is connected, and *Turn off* in the same box disconnects.
+connects again by itself. The chat gets its answer when the change is saved in the browser. Only one tab at a time is connected, and *Turn off* in the same box disconnects.
 
 ## Approve what is changed
 

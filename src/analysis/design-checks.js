@@ -15,7 +15,8 @@
  * D10 (P-982) measures the free height over the steps of each stair and ramp (analysis/stair-headroom) against BFS 2024:9 chapter 2
  * section 25, or the height the person types, and tells which stairs could not be measured.
  * D11 and D12 (P-3068) find where the house is open upward: an outer wall that ends below the roof over it, a gable above all, and a
- * room with no ceiling, floor or roof near its top. An open carport, an attic without rooms and a room open to the one above are neither.
+ * room with no ceiling, floor or roof near its top. D13 and D14 (P-3077) find two rooms on top of each other with no floor between: D13 where
+ * it is missing, and D14, a note and no fault, where the storey has a floor elsewhere, as round an atrium. An open carport, an attic without rooms and a room open to the one above are neither.
  */
 (function () {
   'use strict';
@@ -25,7 +26,7 @@
     const CHECKS = [
       { id: 'D01', severity: 'major' }, { id: 'D02', severity: 'minor' }, { id: 'D03', severity: 'major' }, { id: 'D04', severity: 'minor' },
       { id: 'D05', severity: 'major' }, { id: 'D06', severity: 'major' }, { id: 'D07', severity: 'major' }, { id: 'D08', severity: 'minor' }, { id: 'D09', severity: 'major' }, { id: 'D10', severity: 'major' },
-      { id: 'D11', severity: 'major' }, { id: 'D12', severity: 'major' },
+      { id: 'D11', severity: 'major' }, { id: 'D12', severity: 'major' }, { id: 'D13', severity: 'major' }, { id: 'D14', severity: 'info' },
     ];
     /** The app's own values in metres: a fall deeper than this is an edge to look at, and a guard reaches at least this high. */
     const { fall: FALL, guard: GUARD } = rulesets.valuesOf('app-guard');
@@ -34,6 +35,8 @@
     /** The free height over a stair that the workspace's rules for safety ask for, 0 where the app holds none for the country: then it is measured and not judged. */
     const headroomNow = () => Number((choice.figures('safety').values || {}).headroom) || 0;
     const EXAMPLES = 20;
+    /** How high the wall over a gable is drawn before extend_walls takes it to the roof: low enough for its ends. */
+    const LOW = 0.03;
     /** What each IFC class is to the checks. */
     const KIND = {
       IFCSPACE: 'room', IFCDOOR: 'door', IFCDOORSTANDARDCASE: 'door', IFCOPENINGELEMENT: 'opening', IFCOPENINGSTANDARDCASE: 'opening',
@@ -134,7 +137,7 @@
           storey: (row && row.storey) || (parent && parent.storey) || '', external: f.external.has(b.id) ? f.external.get(b.id) : null, swing: swings.get(b.id) || null, pos: b.pos, ix: b.ix });
         transfer.push(b.pos.buffer, b.ix.buffer);
       }
-      return { ds, rows: f.rows, items, transfer, fits: fitsOf(plan) };
+      return { ds, rows: f.rows, items, transfer, fits: fitsOf(plan), storeys: plan.storeys || [] };
     }
     /**
      * How the rooms hang together by the geometry (data/derived-graph): the rooms on a door's or an opening's two sides, those that meet
@@ -165,16 +168,17 @@
       // A flight without a form of its own has no body to measure.
       const bodies = new Set(b.items.map((x) => x.id));
       raw.formless = Array.from(b.rows.values()).filter((r) => /^Ifc(Stair|Ramp)Flight$/i.test(r.typ) && !bodies.has(r.id)).map((r) => r.id);
-      return resultOf(raw, { datasetId, name: b.ds.name, seconds: Math.round((performance.now() - t0) / 100) / 10, rows: b.rows, fits: b.fits }, options);
+      return resultOf(raw, { datasetId, name: b.ds.name, seconds: Math.round((performance.now() - t0) / 100) / 10, rows: b.rows, fits: b.fits, storeys: b.storeys }, options);
     }
     /**
-     * The core's answer in model health's form. @param {any} raw @param {{datasetId?: string, name?: string, seconds?: number, rows?: Map<number, any>, fits?: Set<number>}} [info] fits: the walls and roofs that extend_walls takes @param {{front?: number, bearing?: number, headroom?: number}} [options] as `run`'s @returns {any}
+     * The core's answer in model health's form. @param {any} raw @param {{datasetId?: string, name?: string, seconds?: number, rows?: Map<number, any>, fits?: Set<number>, storeys?: any[]}} [info] fits: the walls and roofs that extend_walls takes @param {{front?: number, bearing?: number, headroom?: number}} [options] as `run`'s @returns {any}
      */
     function resultOf(raw, info = {}, options = {}) {
       const rows = info.rows || new Map();
       const unread = [];
-      if (!raw.rooms) unread.push({ why: 'rooms', checks: ['D01', 'D02', 'D03', 'D04', 'D12'] });
+      if (!raw.rooms) unread.push({ why: 'rooms', checks: ['D01', 'D02', 'D03', 'D04', 'D12', 'D13', 'D14'] });
       else if (!raw.covered) unread.push({ why: 'cover', checks: ['D12'] });
+      if (raw.stacked && !raw.floors) unread.push({ why: 'floor', checks: ['D13', 'D14'] });
       if (raw.rooms && !raw.entrances) unread.push({ why: 'entrance', checks: ['D03', 'D04'] });
       if (raw.doors && raw.unswung === raw.doors && !options.front) unread.push({ why: 'swing', checks: ['D07'] });
       if (!raw.outer) unread.push({ why: 'ground', checks: ['D08'] });
@@ -187,9 +191,9 @@
       for (const c of CHECKS) {
         const list = raw.findings[c.id] || [];
         const found = list.map((x) => { const r = rows.get(x.id) || {}; return { id: x.id, guid: r.guid || '', typ: x.id === null ? 'IfcBuildingStorey' : r.typ || '', namn: x.id === null ? x.storey : [r.namn, x.storey].filter(Boolean).join(', '), detail: x.detail, length: x.length, fall: x.fall, clear: x.clear, others: namesOf(x.others, rows), parts: x.parts,
-          storey: x.storey || '', box: x.box || null, ...(x.amount !== undefined ? { amount: x.amount } : {}), ...(x.to && info.fits && info.fits.has(x.id) && info.fits.has(x.to) ? { to: x.to } : {}), ...(x.rooms ? { ids: x.rooms } : {}), ...(x.others ? { with: x.others.map((id) => (rows.get(id) || {}).guid || '#' + id) } : {}) }; });
+          storey: x.storey || '', box: x.box || null, ...(x.amount !== undefined ? { amount: x.amount } : {}), ...(x.to && info.fits && info.fits.has(x.id) && info.fits.has(x.to) ? { to: x.to } : {}), ...(x.rest && info.fits && info.fits.has(x.rest.roof) ? { rest: restOf(x, info) } : {}), ...(x.rooms ? { ids: x.rooms } : {}), ...(x.others ? { with: x.others.map((id) => (rows.get(id) || {}).guid || '#' + id) } : {}) }; });
         checks[c.id] = {
-          count: list.length, found, ids: list.flatMap((x) => (x.id === null ? x.rooms || [] : [x.id])),
+          ...(c.severity === 'info' ? { level: 'info' } : {}), count: list.length, found, ids: list.flatMap((x) => (x.id === null ? x.rooms || [] : [x.id])),
           examples: found.slice(0, EXAMPLES),
         };
       }
@@ -197,9 +201,20 @@
       const skipped = new Set(unread.flatMap((u) => (u.part ? [] : u.checks)));
       // Nothing of the kind in the model: neither passed nor missing.
       const steps = raw.stairs || (raw.formless || []).length;
-      const absent = [!steps && 'D05', !steps && !raw.floors && 'D06', !raw.doors && 'D07', !raw.beams && 'D09', !steps && !stairs.measured && 'D10', !raw.roofs && 'D11'].filter(Boolean);
+      const absent = [!steps && 'D05', !steps && !raw.floors && 'D06', !raw.doors && 'D07', !raw.beams && 'D09', !steps && !stairs.measured && 'D10', !raw.roofs && 'D11', !raw.stacked && 'D13', !raw.stacked && 'D14'].filter(Boolean);
       for (const c of out.checks) if (skipped.has(c.id) && c.status === 'pass') c.status = 'unread'; else if (absent.includes(c.id) && c.status === 'pass') c.status = 'off';
       return Object.assign(out, { absent: out.checks.filter((c) => c.status === 'off').map((c) => c.id), rooms: raw.rooms, doors: raw.doors, stairs: raw.stairs, floors: raw.floors, entrances: raw.entrances, unswung: raw.unswung, unread });
+    }
+    /**
+     * The wall that is missing on the floor over a gable, as create_wall takes it: on the storey whose floor it stands on, in that storey's plane; null when no storey is known.
+     * @param {any} x a finding of the core with its `rest` @param {any} info @returns {{to: number, wall: any}|null}
+     */
+    function restOf(x, info) {
+      const r = x.rest; const own = (info.storeys || []).find((/** @type {any} */ st) => (st.outlines || []).concat(st.axes || []).some((/** @type {any} */ y) => Number(y.id) === x.id)); if (!own || !own.frame) return null;
+      const st = info.storeys.filter((/** @type {any} */ y) => y.frame && y.gid && y.building === own.building && y.frame.origin[2] <= r.lay + 0.05).sort((/** @type {any} */ a, /** @type {any} */ b) => b.frame.origin[2] - a.frame.origin[2])[0] || own;
+      const { origin, angle } = st.frame; const [c, s] = [Math.cos(angle), Math.sin(angle)]; const round = (/** @type {number} */ v) => Math.round(v * 1000) / 1000 + 0;
+      const at = (/** @type {number[]} */ p) => { const d = [p[0] - origin[0], p[1] - origin[1]]; return [round(c * d[0] + s * d[1]), round(-s * d[0] + c * d[1])]; };
+      return { to: r.roof, wall: Object.assign({ storey: st.gid || st.name, start: at(r.from), end: at(r.till), base: round(r.lay - origin[2]), height: LOW }, info.fits.has(x.id) ? { like: x.id } : { thickness: r.width }) };
     }
     /** Elements by their names, or their classes, each once. @param {number[]|undefined} ids @param {Map<number, any>} rows @returns {string[]} */
     const namesOf = (ids, rows) => Array.from(new Set((ids || []).map((id) => { const r = rows.get(id); return r ? r.namn || r.typ : '#' + id; })));
@@ -213,6 +228,7 @@
       if (c.id === 'D10') return i18n.t('designcheck.D10.' + (x.others.length ? 'found' : 'low'), { height: i18n.formatNumber(x.clear, { minimumFractionDigits: 2, maximumFractionDigits: 3 }), names: x.others.join(', ') });
       if (c.id === 'D11') return i18n.t(`designcheck.D11.${x.detail}`, { amount: n(x.amount), length: n(x.length) });
       if (c.id === 'D12') return i18n.t(`designcheck.D12.${x.detail}`, { amount: n(x.amount) });
+      if (c.id === 'D13' || c.id === 'D14') return i18n.t(`designcheck.${c.id}.${x.detail}`, { amount: n(x.amount), name: x.others.join(', ') });
       return x.detail && i18n.has(`designcheck.${c.id}.${x.detail}`) ? i18n.t(`designcheck.${c.id}.${x.detail}`) : '';
     }
     return { limitsNow, headroomNow, CHECKS, FALL, GUARD, HEADROOM: headroom.LIMIT, KIND, facts, factsOf, READ, run, ways, resultOf, detailOf };

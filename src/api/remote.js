@@ -24,6 +24,8 @@
   D.define('api/remote', ['api/bridge', 'platform/tier'], (bridge, tier) => {
     /** data/commands, which loads with the group 'flows' (src/boot.js) when the switch goes on and a bridge answers. */
     const commandsOf = () => D.ensure(['flows'], () => D.require('data/commands'));
+    /** The answer when what the command did is saved, or with word that it is being saved (P-3074). @param {any} out @param {any} commands @param {string} name @param {AbortSignal} signal */
+    const kept = (out, commands, name, signal) => D.require('data/outside-save').after(out, { writes: !!(commands.get(name) || {}).writes, signal });
     const WAIT = 20;
     const PAUSE = 500;
     const CANCEL_POLL = 1000;
@@ -157,8 +159,8 @@
             // the answer after the person's yes to the program that asked (data/picture-answers): this connection, while the switch is on.
             const client = clientOf(next.client);
             const letIn = way === BRIDGE || await admitted(way, client, own.signal);
-            const out = !letIn ? { ok: false, error: t('relay.err.no') } : await commands.run(name, next.args, { approve: (cmd, args) => (asker && asker.approve ? asker.approve(cmd, args, { source: way.way, client, server: way.name || '', signal: own.signal }) : Promise.resolve(false)), signal: own.signal, ai: true, by: from(next),
-              pictures: { view: open, session: client.session, to: client.name, ask: (what) => (asker && asker.picture ? asker.picture(what) : Promise.resolve(false)) } });
+            const out = !letIn ? { ok: false, error: t('relay.err.no') } : await kept(await commands.run(name, next.args, { approve: (cmd, args) => (asker && asker.approve ? asker.approve(cmd, args, { source: way.way, client, server: way.name || '', signal: own.signal }) : Promise.resolve(false)), signal: own.signal, ai: true, by: from(next),
+              pictures: { view: open, session: client.session, to: client.name, ask: (what) => (asker && asker.picture ? asker.picture(what) : Promise.resolve(false)) } }), commands, name, own.signal);
             running = false; signal.removeEventListener('abort', onAbort);
             // Stopped or turned off meanwhile: the one who asked is told so all the same, or a long run (read_run) would look as if it went on.
             if (signal.aborted) { await way.call('/commands/' + id + '/result', { ok: out.ok, result: out.ok ? out.result : null, error: out.ok ? null : `${out.error || ''} ${t('remote.stopped.person')}`.trim() }, { openView: mineOpen, last: true }).catch((err) => D.log('remote', 'the last answer', err)); break; }

@@ -107,6 +107,40 @@
     return 'ok';
   }, 120000);
 
+  test('open house: a floor that is missing between two rooms is a fault, an atrium is told as a note, and a stairwell, a shaft and a right floor are neither (P-3077)', async (assert) => {
+    const core = (await D.ensure(['draw'], () => D.require('analysis/design-core'))).dataspatiumDesignCore; const design = D.require('analysis/design-checks');
+    const of = (/** @type {any[]} */ items) => { const f = core({ items }).findings; return Object.fromEntries(['D13', 'D14'].map((id) => [id, f[id].map((/** @type {any} */ x) => [x.id, x.detail, x.others[0], x.amount])]).filter(([, l]) => l.length)); };
+    const ground = box(3, 'floor', [-0.2, -0.2, -0.2], [12.2, 6.2, 0]); const low = [box(1, 'room', [0, 0, 0], [6, 6, 2.4]), box(2, 'room', [6.1, 0, 0], [12, 6, 2.4]), ground]; const up = [box(11, 'room', [0, 0, 2.7], [6, 6, 5]), box(12, 'room', [6.1, 0, 2.7], [12, 6, 5])];
+    assert.deepEqual(of([...low, ...up, box(4, 'floor', [-0.2, -0.2, 2.4], [12.2, 6.2, 2.7])]), {}, 'a floor between'); assert.deepEqual(of([...low, ...up, box(4, 'floor', [-0.2, -0.2, 2.1], [12.2, 6.2, 2.4])]), {}, 'its build-up not drawn');
+    assert.deepEqual(of([...low, ...up]), { D13: [[11, 'none', 1, 36], [12, 'none', 2, 35.4]] }, 'none at all on the storey'); assert.deepEqual(of([...low, ...up, box(5, 'cover', [0, 0, 2.38], [12, 6, 2.4])]).D13.length, 2, 'a ceiling carries nobody');
+    const half = box(4, 'floor', [6, -0.2, 2.4], [12.2, 6.2, 2.7]); assert.deepEqual(of([...low, ...up, half]), { D14: [[11, 'open', 1, 36]] }, 'an atrium beside a floor');
+    const door = box(6, 'door', [6, 2, 2.7], [6.1, 3, 4.8]); assert.deepEqual(of([...low, ...up, half, door]), { D13: [[11, 'door', 1, 36]] }, 'a door that leads out into it'); assert.deepEqual(of([...low, ...up, half, door, box(7, 'floor', [5, -0.2, 2.4], [6, 6.2, 2.7])]).D13, undefined, 'and onto a gallery');
+    const steps = Array.from({ length: 15 }, (_x, i) => box(20 + i, 'stair', [0.5 + i * 0.3, 0.2, 0], [0.8 + i * 0.3, 3.2, (i + 1) * 0.18], { group: 20 })); assert.deepEqual(of([...low, ...up, half, ...steps]), {}, 'a stairwell');
+    assert.deepEqual(of([box(1, 'room', [0, 0, 0], [1.2, 1.2, 2.4]), box(11, 'room', [0, 0, 2.7], [1.2, 1.2, 5]), ground, half]), {}, 'a shaft'); assert.deepEqual(of([box(1, 'room', [0, 0, 0], [6, 6, 5]), ground, half, up[1], low[1]]), {}, 'one room through two storeys');
+    const said = design.resultOf(core({ items: [...low, ...up, half] }), { rows: new Map([[1, { namn: 'Hall', typ: 'IfcSpace', guid: 'h' }], [11, { namn: 'Ljusgard', typ: 'IfcSpace', guid: 'l' }]]) }); const note = said.checks.find((/** @type {any} */ c) => c.id === 'D14');
+    assert.deepEqual([note.status, note.severity, said.checks.find((/** @type {any} */ c) => c.id === 'D13').status], ['info', 'info', 'pass']); const words = design.detailOf(note, note.found[0]); assert.ok(words.includes('Hall') && /36/.test(words) && !/[{}]|designcheck/.test(words), words);
+    assert.ok(design.resultOf(core({ items: low })).absent.includes('D13'), 'one storey: nothing to try'); const none = design.resultOf(core({ items: [low[0], up[0]] })); assert.ok(none.unread.some((/** @type {any} */ u) => u.why === 'floor') && none.checks.find((/** @type {any} */ c) => c.id === 'D13').status !== 'pass', 'no floors in the model: not tried');
+    return 'ok';
+  }, 60000);
+
+  test('open house: the gable over the attic floor is a wall of its own, drawn along the lower one as far as the roof lies clear of the floor, and brought up (P-3077)', async (assert) => {
+    await D.ensure(['draw', 'kontrollera', 'ai']); const core = D.require('analysis/design-core').dataspatiumDesignCore; const design = D.require('analysis/design-checks'); const { mendOf, stepsOf } = D.require('analysis/defect-mends');
+    const fall = (/** @type {number} */ id, /** @type {number} */ y0, /** @type {number} */ z0, /** @type {number} */ y1, /** @type {number} */ z1) => { const b = box(id, 'roof', [-0.6, y0, 0], [8.6, y1, 1], { group: 90 }); [z0, z0, z1, z1, z0 + 0.2, z0 + 0.2, z1 + 0.2, z1 + 0.2].forEach((v, i) => { b.pos[i * 3 + 2] = v; }); return b; };
+    // Walls 0.2 m thick to 2.5, the attic floor to 2.8, the roof at 45 degrees from 2.6 over the outer face: the floor's top meets it 0.2 m in.
+    const items = [box(1, 'room', [0, 0, 0], [8, 6, 2.4]), box(2, 'floor', [-0.2, -0.2, 2.5], [8.2, 6.2, 2.8]), box(3, 'wall', [-0.2, 0, 0], [0, 6, 2.5]), box(4, 'wall', [8, 0, 0], [8.2, 6, 2.5]), box(5, 'wall', [-0.2, -0.2, 0], [8.2, 0, 2.5]), box(6, 'wall', [-0.2, 6, 0], [8.2, 6.2, 2.5]), fall(7, -0.6, 2.2, 3, 5.8), fall(8, 3, 5.8, 6.6, 2.2)];
+    const got = core({ items }).findings.D11; assert.deepEqual(got.map((/** @type {any} */ x) => [x.id, x.detail, x.to, x.rest && [x.rest.roof, Math.round(x.rest.lay * 1000) / 1000, x.rest.width]]), [[3, 'above', null, [90, 2.8, 0.2]], [4, 'above', null, [90, 2.8, 0.2]]]);
+    const rest = got[0].rest; assert.ok(Math.abs(rest.from[0] + 0.1) < 1e-6 && Math.abs(Math.min(rest.from[1], rest.till[1]) - 0.04) < 0.03 && Math.abs(Math.max(rest.from[1], rest.till[1]) - 5.96) < 0.03, JSON.stringify(rest));
+    // The attic is a storey of its own, turned a quarter and moved: the step is in its plane. A wall whose form the core reads is copied, another has its thickness.
+    const storeys = [{ id: 50, gid: 'P1', name: 'Plan 1', frame: { origin: [0, 0, 0], angle: 0 }, axes: [], outlines: [{ id: 3 }, { id: 4 }] }, { id: 51, gid: 'V', name: 'Vind', frame: { origin: [10, 0, 2.7], angle: Math.PI / 2 }, axes: [], outlines: [] }];
+    const c = design.resultOf(core({ items }), { storeys, fits: new Set([90, 3]) }).checks.find((/** @type {any} */ x) => x.id === 'D11'); const mend = mendOf('design', c); assert.deepEqual(mend.steps.map((/** @type {any} */ s) => s.tool), ['create_wall', 'extend_walls', 'create_wall', 'extend_walls']);
+    const [a, b] = [mend.steps[0].args, mend.steps[2].args]; assert.deepEqual([a.storey, a.base, a.like, a.thickness, b.like, b.thickness, mend.steps[1].args, mend.steps[3].args], ['V', 0.1, 3, undefined, undefined, 0.2, { ids: ['new-1'], to: 90 }, { ids: ['new-2'], to: 90 }]);
+    assert.ok(Math.abs(a.start[1] - 10.1) < 1e-3 && Math.abs(a.end[1] - 10.1) < 1e-3 && Math.abs(Math.abs(a.end[0] - a.start[0]) - 5.92) < 0.06, JSON.stringify(a));
+    // Together with another mend that makes walls the refs are counted on, and one approved is left out.
+    const both = stepsOf([{ mend }, { mend: { steps: mend.steps.map((/** @type {any} */ s) => (s.args.ids ? s : { tool: s.tool, args: Object.assign({}, s.args, { base: 1 }) })), order: 36 } }]).steps; assert.deepEqual(both.filter((/** @type {any} */ s) => s.args.ids).map((/** @type {any} */ s) => s.args.ids[0]), ['new-1', 'new-2', 'new-3', 'new-4']);
+    assert.deepEqual(mendOf('design', Object.assign({}, c, { ids: [4] })).steps.map((/** @type {any} */ s) => s.args.ids || s.args.thickness), [0.2, ['new-1']]); assert.equal(mendOf('design', design.resultOf(core({ items })).checks.find((/** @type {any} */ x) => x.id === 'D11')), null, 'a roof of another form is the person\'s');
+    return 'ok';
+  }, 60000);
+
   test('open house: Brister has the tool for each, the walls the core can take go up in one step, and an AI is told why and what comes next (P-3068)', async (assert) => {
     await D.ensure(['kontrollera', 'draw']); const { mendOf, nextOf } = D.require('analysis/defect-mends'); const design = D.require('analysis/design-checks');
     const raw = { rooms: 1, covered: 1, roofs: 1, outer: 1, entrances: 1, doors: 0, beams: 0, stairs: 0, floors: 1, unswung: 0, headroom: [], findings: { D11: [[7, 90], [8, 90], [9, 91], [10, 90]].map(([id, to]) => ({ id, to, detail: 'open', amount: 1, length: 2, storey: '' })) } };
@@ -173,6 +207,18 @@
     const list = OUTLINE.map((p, i) => wall(i + 1, [p, OUTLINE[(i + 1) % 4]])).concat([wall(5, [[0, 3], [8, 3]])]); const part = (/** @type {number} */ id, /** @type {number} */ a, /** @type {number} */ b, /** @type {number[]} */ under) => ({ id, guid: 's' + id, type: 'IfcSlab', name: '', rings: [[[-0.4, a], [8.4, a], [8.4, b], [-0.4, b]]], under });
     const plan = { id: 50, name: 'Plan 1', elevation: 0, axes: list.map((x) => x.axis), outlines: list.map((x) => x.outline).concat(/** @type {any[]} */ ([part(81, -0.4, 3, [0, slope, 2.6 + 0.1 * slope]), part(82, 3, 6.4, [0, -slope, 2.6 + 6.1 * slope])])), roofs: [{ id: 80, guid: 'tak', name: 'Tak', parts: [81, 's81', 82, 's82'] }] };
     const found = (/** @type {any[]} */ ops) => ended(levels([plan], ops), ops).map((/** @type {any} */ x) => [x.to, x.walls.map((/** @type {any} */ w) => w.id)]); assert.deepEqual(found([]), [[80, [2, 4]]], 'the gables, and not the wall under the ridge'); assert.deepEqual(found([{ tool: 'extend_walls', ids: ['w2', 4], to: 80 }]), []);
+    // Edited, it is measured in its new form (P-3078): walls that reach the roof as it is are below it when it is made steeper or lifted, and those below it are not when it is laid flatter.
+    const forms = D.require('data/roof-forms'); const at = Object.assign(plan.roofs[0], { shape: 'gable', at: [-0.1, -0.1] }); for (const x of plan.outlines) if (x.id > 80) Object.assign(x, { whole: 80 }).rings[0] = x.rings[0].map(([a, b]) => [a < 0 ? -0.5 : 8.5, b < 0 ? -0.5 : b > 6 ? 6.5 : b]);
+    const form = forms.read(plan, at); assert.deepEqual([form.shape, form.outline.map((/** @type {number[]} */ p) => p.map((v) => Math.round(v * 100) / 100)), ...[form.overhang, form.pitch, form.base].map((v) => Math.round(v * 1000) / 1000)], ['gable', [[-0.1, -0.1], [8.1, -0.1], [8.1, 6.1], [-0.1, 6.1]], 0.4, 30, 2.6]);
+    const edit = (/** @type {any} */ more) => Object.assign({ tool: 'edit_element', id: 80 }, more); const top = (/** @type {number} */ v) => { for (const x of plan.outlines) if (x.id === 2 || x.id === 4) x.top = v; }; const ridge = 2.6 + 3.1 * slope;
+    top(ridge); assert.deepEqual([found([]), found([edit({ overhang: 0.6 })])], [[], []], 'walls up to the roof as it is'); assert.deepEqual(found([edit({ pitch: 40 })]), [[80, [2, 4]]], 'steeper'); assert.deepEqual(found([edit({ base: 3 })]), [[80, [1, 2, 3, 4]]], 'lifted off its walls'); assert.deepEqual(found([edit({ pitch: 40 }), edit({ id: 'tak', pitch: 30 })]), [], 'and back');
+    assert.deepEqual(found([edit({ pitch: 40 }), { tool: 'extend_walls', ids: [2, 4], to: 80 }]), [], 'brought up after it'); top(2.6); assert.deepEqual(found([edit({ pitch: 2 })]), [], 'flatter: the gables are right again'); assert.deepEqual(found([edit({ pitches: [30, 30, 30, 30] })]), [], 'hipped: no gable left');
+    assert.deepEqual([forms.edited(form, { lower_pitch: 60 }), found([edit({ pitch: 40, pitches: [40, 40, 40, 40] })]), found([{ tool: 'transform_elements', ids: [80], dx: 1 }])], [null, [], []], 'nothing is said of what the core refuses, or of a roof that is moved');
+    for (const [shape, more] of /** @type {any[]} */ ([['hip', { pitch: 25 }], ['shed', { pitch: 12, direction: 270 }], ['gambrel', { pitch: 25, lower_pitch: 60, break: 1 }], ['mansard', { pitch: 20, lower_pitch: 65, break: 0.8 }], ['flat', { pitch: 0 }], ['hip', { pitches: [30, null, 45, null] }], ['gable', { pitch: 35, l: true }]])) {
+      const outline = more.l ? [[1, 1], [11, 1], [11, 6], [6, 6], [6, 12], [1, 12]] : [[1, 1], [9, 1], [9, 7], [1, 7]]; const got = D.require('data/roof-faces').roofFaces(Object.assign({ shape, outline, overhang: 0.5 }, more), null); assert.ok(got, shape);
+      const slabs = got.faces.map((/** @type {any} */ f, /** @type {number} */ i) => ({ id: 100 + i, guid: '', type: 'IfcSlab', rings: [f.ring], under: [f.plane.gx, f.plane.gy, f.plane.c + 2.5] })); const read = forms.read({ outlines: slabs }, { id: 99, shape, at: [1, 1], parts: slabs.map((/** @type {any} */ x) => x.id) });
+      assert.ok(read && Math.abs(read.base - 2.5) < 1e-6 && Math.abs(read.overhang - 0.5) < 1e-6 && read.outline.length === outline.length, shape + ': ' + JSON.stringify(read)); const again = D.require('data/roof-faces').roofFaces(read, null); assert.equal(again.faces.length, got.faces.length, shape);
+    }
     return 'ok';
   }, 60000);
 
@@ -188,6 +234,10 @@
       const before = await design.run(open.id); assert.deepEqual(count(before), { D11: 2, D12: 1 }); const mend = mendOf('design', before.checks.find((/** @type {any} */ c) => c.id === 'D11')); assert.ok(mend && mend.steps.length === 1 && mend.steps[0].args.ids.length === 2, JSON.stringify(mend));
       const room = before.checks.find((/** @type {any} */ c) => c.id === 'D12').ids; const shut = await take(await change(open.id, [[mend.steps[0].tool, mend.steps[0].args], ['create_coverings', { ids: room, predefined_type: 'CEILING', thickness: 0.013 }]]), 'Stangt');
       assert.deepEqual(count(await design.run(shut.id)), { D11: 0, D12: 0 });
+      // With an attic floor on its walls the gables above it are walls of their own (P-3077).
+      const attic = await take(await change(empty.id, [['create_storeys_and_grid', { storeys: [{ name: 'Vind', elevation: 2.8 }], grid: null }], ...ring('Plan 1', 2.55), ['create_slab', { storey: 'Vind', outline: [[-0.1, -0.1], [8.1, -0.1], [8.1, 6.1], [-0.1, 6.1]], thickness: 0.25, name: 'Vindsbjalklag' }], gable('Vind', { base: -0.1 }), ['create_spaces', { storey: 'Plan 1', rooms: [{ at: [4, 3], index: null, name: 'Rum', long_name: null, number: null, room_type: null }], height: 2.5 }]]), 'Vind');
+      const over = (await design.run(attic.id)).checks.find((/** @type {any} */ c) => c.id === 'D11'); assert.deepEqual(over.found.map((/** @type {any} */ x) => x.detail), ['above', 'above'], JSON.stringify(over.found)); const walls = mendOf('design', over); assert.ok(walls && walls.steps.length === 4, JSON.stringify(walls));
+      const closed = await take(await change(attic.id, walls.steps.map((/** @type {any} */ s) => [s.tool, s.args])), 'Vind stangd'); assert.equal(count(await design.run(closed.id)).D11, 0, 'closed by the ready steps');
     } finally { await clean(); }
     return 'ok';
   }, 600000);

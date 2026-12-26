@@ -291,7 +291,7 @@
       const { id, name } = handle.meta; const own = recordOf(handle);
       const now = await idb.getDataset(id);
       if (!now || handle.removed || openHandles.get(id) !== handle) return own;
-      clashes.set(id, Object.assign({ base: idb.stampOf(now) }, file ? { file } : {})); unsaved.add(id); guard();
+      clashes.set(id, Object.assign({ base: idb.stampOf(now) }, file ? { file } : {})); unsaved.set(id, ''); guard();
       D.log('datasets', file ? 'written in its place since it was read here; the changes here wait for a choice' : 'saved in another tab since it was read here; the changes here wait for a choice', id);
       notify('clash', Object.assign({ id, name }, clashOf(id)));
       notify('updated', own);
@@ -913,15 +913,15 @@
       }
     }
     /** The datasets whose last save the browser refused (no room left): not saved until one succeeds. */
-    const unsaved = new Set();
+    const unsaved = /** @type {Map<string, string>} with what the browser said */ (new Map());
     /** A save nobody waits for failed: it is said (the shell), and tried again with the next. @param {string} id @param {any} err */
     async function refused(id, err) {
       console.error('[datasets] save failed', err);
       const there = await idb.getDataset(id).catch(() => true); if (!there) return;
-      unsaved.add(id); guard(); notify('unsaved', { id, name: (openHandles.get(id) || { meta: {} }).meta.name || id, error: String((err && err.message) || err) });
+      unsaved.set(id, String((err && err.message) || err)); guard(); notify('unsaved', { id, name: (openHandles.get(id) || { meta: {} }).meta.name || id, error: String((err && err.message) || err) });
     }
     /** The datasets with something not written. */
-    const waiting = () => Array.from(new Set([...saveTimers.keys(), ...Array.from(unsaved).filter((id) => openHandles.has(id))]));
+    const waiting = () => Array.from(new Set([...saveTimers.keys(), ...Array.from(unsaved.keys()).filter((id) => openHandles.has(id))]));
     /** Persist every dataset with a pending save now, and wait for the writes that have begun. */
     async function flushSaves() {
       await Promise.all(waiting().map(saveNow));
@@ -929,6 +929,8 @@
     }
     /** Whether anything waits to be saved, or this dataset does. @param {string} [id] */
     function hasPendingSaves(id) { return id ? saveTimers.has(id) || unsaved.has(id) : saveTimers.size + unsaved.size > 0; }
+    /** What could not be saved: refused by the browser, or waiting for the choice between two saves (`clash`). @returns {Array<{id: string, name: string, error: string, clash: boolean}>} */
+    const refusals = () => Array.from(unsaved, ([id, error]) => ({ id, name: (openHandles.get(id) || { meta: {} }).meta.name || id, error, clash: clashes.has(id) }));
     /** Written at once when the page is hidden or left, and while the browser asks whether to leave it. */
     const writeWaiting = () => { for (const id of waiting()) saveNow(id).catch(() => {}); };
     const ask = (/** @type {BeforeUnloadEvent} */ e) => { e.preventDefault(); e.returnValue = ''; writeWaiting(); };
@@ -1707,7 +1709,7 @@
     }
 
     return {
-      contentMarker, notify, unlessRemoved, anew, create, list, get, ensureOpen, query, count, columnStats, log, appendLog, writeColumns, refreshCounts, save, saveSheets, changedAt, saveSteps, settle, scheduleSave, saveNow, flushSaves, hasPendingSaves, holds, changing, during, inClash, clashOf, resolveClash,
+      contentMarker, notify, unlessRemoved, anew, create, list, get, ensureOpen, query, count, columnStats, log, appendLog, writeColumns, refreshCounts, save, saveSheets, changedAt, saveSteps, settle, scheduleSave, saveNow, flushSaves, hasPendingSaves, refusals, writing: () => going.size > 0, holds, changing, during, inClash, clashOf, resolveClash,
       isOpen: (id) => openHandles.has(id),
       /** An open dataset's record as it is now, before the lists have read it again; null for one that is not open. @param {string} id */
       openMeta: (id) => (openHandles.get(id) || {}).meta || null, replaceBytes, rebuild, snapshot, listVersions, lookVersions, versionBytes, restoreVersion, aside, deleteVersion, compareVersion, createFromQuery, copyInto, appendRows,

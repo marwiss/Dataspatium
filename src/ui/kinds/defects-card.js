@@ -68,7 +68,7 @@
         party: { label: 'party.set', icon: 'building-2', tip: 'party.button.hint', go: () => { store.set({ openModelDefects: { datasetId: ds.id } }); D.require('ui/bearbeta/party').open(ctx, ds).catch((err) => D.require('ui/overlays').failed(shell, err)); } },
       });
       // What is to be drawn has its tool in Rita (P-3068).
-      for (const [tool, icon] of [['door', 'panel-left'], ['stair', 'trending-up'], ['covering', 'layers'], ['extend', 'arrow-up']]) {
+      for (const [tool, icon] of [['door', 'panel-left'], ['stair', 'trending-up'], ['covering', 'layers'], ['slab', 'square'], ['extend', 'arrow-up']]) {
         WAYS[tool] = { label: 'model.edit.tool.' + tool, icon, tip: 'defects.way.tip', go: () => { D.require('data/open-in').open({ store, shell }, ds.id, { openModelDefects: { datasetId: ds.id }, openModelBuild: { datasetId: ds.id, tool } }); } };
       }
       /** The button that mends a defect, null for one that is mended elsewhere. */
