@@ -175,6 +175,6 @@
       const on = (s) => ({ floor: floors[s].floor, name: floors[s].name });
       return Object.assign(got, { obstacles: seen.size }, got.legs ? { legs: got.legs.map((l) => Object.assign(on(l.s), { pts: l.pts })) } : {}, got.narrow ? { narrow: Object.assign({}, got.narrow, on(got.narrow.s)) } : {});
     }
-    return { STEEP, WIDTH, escape, between, longest, measured, forget: () => { last = null; } };
+    return { STEEP, WIDTH, unsaved, escape, between, longest, measured, forget: () => { last = null; } };
   });
 })();

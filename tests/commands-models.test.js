@@ -28,6 +28,8 @@
       const set = await run(assert, 'update_schedule_rules', { dataset: d.id, schedule: 'bygget', rules: [rule, { task: null, by: 'tag' }] });
       assert.deepEqual([set.rules.length, set.rules[0].task.guid, set.rules[0].problem, set.rules[1].by], [2, TASK, null, 'tag']); assert.ok(set.adds >= 2 && set.rules[0].adds === set.adds, JSON.stringify(set.rules));
       assert.equal((await datasets.get(d.id)).updatedAt, sum, 'the model is as it was');
+      const above = await run(assert, 'update_schedule_rules', { dataset: d.id, rules: [Object.assign({}, rule, { ifc_class: 'IfcBuildingElement' })] }); assert.ok(above.adds >= set.adds, 'a class stands for its subclasses: ' + JSON.stringify(above.rules));
+      await run(assert, 'update_schedule_rules', { dataset: d.id, rules: [rule, { task: null, by: 'tag' }] });
       const got = await run(assert, 'list_schedule_rules', { dataset: d.id, with_steps: true }); const steps = JSON.parse(got.steps); assert.deepEqual([steps.length, steps[0].tool, steps[0].phase, steps[0].ids.length], [1, 'assign_phase', 9010, set.adds]);
       const tried = await run(assert, 'check_model_changes', { dataset: d.id, steps: got.steps, preview: false }); assert.equal(tried.wrong, 0, JSON.stringify(tried.steps));
       await refused(assert, 'update_schedule_rules', { dataset: d.id, rules: [{ task: 'Riva' }] }, t('commands.err.missing', { what: t('schedulerules.task'), ref: 'Riva' }));

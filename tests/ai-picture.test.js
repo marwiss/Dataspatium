@@ -120,6 +120,9 @@
     assert.ok(!chosen.error && chosen.count === 1 && chosen.marked === 0 && /front view of 1 chosen elements/.test(chosen.shows), chosen.shows || chosen.error);
     const marked = await tools.call(model.id, 'render_view', Object.assign({}, VIEW, { ids: [Number(wall[0])] }), { images: true });
     assert.ok(!marked.error && marked.marked === 1 && marked.count === 7, 'the rest drawn and the wall marked: ' + marked.shows);
+    const walls = await tools.call(model.id, 'render_view', Object.assign({}, VIEW, { ifc_class: 'IfcWall' }), { images: true }); const above = await tools.call(model.id, 'render_view', Object.assign({}, VIEW, { ifc_class: 'IfcBuildingElement' }), { images: true });
+    assert.ok(!above.error && walls.count > 0 && above.count >= walls.count, 'a class stands for its subclasses: ' + [walls.count, above.count, above.error]);
+    const typo = await tools.call(model.id, 'render_view', Object.assign({}, VIEW, { ifc_class: 'IfcWal' }), { images: true }); assert.equal(typo.error, 'IfcWal is no class of IFC4');
     const wrong = await tools.call(model.id, 'render_view', Object.assign({}, VIEW, { storey: 'Plan 9' }), { images: true });
     assert.ok(wrong.error && wrong.error.includes('Plan 1, Plan 2'), 'a storey the model lacks names the storeys: ' + wrong.error);
     const nothing = await tools.call(model.id, 'render_view', Object.assign({}, VIEW, { ids: [999999] }), { images: true });

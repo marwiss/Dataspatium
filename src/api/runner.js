@@ -131,7 +131,7 @@
       async function refreshDataset(id, options = {}) {
         const meta = await datasets.get(id);
         const source = meta && meta.source;
-        if (!source || (source.kind !== 'api' && source.kind !== 'bridge' && !(source.kind === 'file' && source.linked))) throw new Error(D.t('api.err.nosource'));
+        if (!source || (source.kind !== 'api' && source.kind !== 'bridge' && !(source.kind === 'file' && source.linked))) throw new Error(D.t(source && source.cde && source.cde.documentId ? 'api.err.server' : 'api.err.nosource'));
         // What the tier hides is not fetched: the source's service, or a step of the recipe (platform/tier).
         const hid = await hidden(source);
         if (hid) tier.guard(hid.entry, hid.options);

@@ -33,14 +33,12 @@
     }
 
     /**
-     * Python starts only on the person's action: a run nobody watches takes what is there with the consents kept, and a read from
-     * outside waits for a Python that is running. @param {any} ctx @returns {Promise<any|null>} what stands in the way
+     * Python starts only on the person's action: a run nobody watches takes what is there with the consents kept, and for a read from
+     * outside the person is asked (data/python-ask, P-3023). @param {any} ctx @param {string} [what] what it is for, in words @returns {Promise<any|null>} what stands in the way
      */
-    async function pythonFor(ctx) {
-      const python = D.groups.loaded('engines') || !ctx || ctx.trusted ? (await D.ensure(['engines'], () => D.require('data/python-bridge'))).bridge : null;
-      if (python && (python.state === 'ready' || python.state === 'busy')) return null;
-      if (ctx && ctx.unattended && python) { await python.start({ ask: false }); return null; }
-      return ctx && ctx.trusted ? null : left('python', t('commands.check.python'));
+    async function pythonFor(ctx, what) {
+      if (ctx && ctx.trusted && !ctx.unattended) return null; // the person's own run starts it where it needs it
+      return (await D.require('data/python-ask').ready(ctx, what)) ? null : left('python', t('commands.check.python'));
     }
     /**
      * Runs a post. @param {any} e @param {any} ds the dataset's record @param {any} args checked @param {any} ctx the command's ({trusted, unattended, signal})
@@ -51,7 +49,7 @@
       const kind = ds.kind || 'table'; if (!e.for.includes(kind)) throw new Error(t('commands.err.kind', { name: ds.name, address: e.address, kinds: e.for.join(', ') }));
       const [list, id] = e.address.split('.');
       try {
-        if (e.needs.includes('python')) { const no = await pythonFor(ctx); if (no) return nothing(no); }
+        if (e.needs.includes('python')) { const no = await pythonFor(ctx, `${D.t(`commands.do.run_${list}`, { name: register.called(e.address, /** @type {any} */ (list)) })} · ${ds.name}`); if (no) return nothing(no); }
         const runs = list === 'check' ? await D.ensure(['kontrollera'], () => D.require('data/check-law-runs')) : await D.ensure(['analysera'], () => D.require('data/model-analysis-runs'));
         const got = await runs.RUNS[id](ds, args, ctx || {});
         return got.absent ? nothing(left('absent', got.absent)) : got;

@@ -103,13 +103,11 @@
      * of them; null when the schema is unknown, where the name alone is taken. @param {string} datasetId @param {string} name
      */
     async function classesOf(datasetId, name) {
-      const schema = String((((await datasets.get(datasetId)) || {}).model || {}).schema || '').toUpperCase();
-      const release = schema.startsWith('IFC4X') ? 'IFC4X3' : schema.startsWith('IFC4') ? 'IFC4' : schema.startsWith('IFC2X') ? 'IFC2X3' : null; if (!release) return null;
-      const { entities } = (await D.ensure(['kontrollera'], () => D.require('data/ids-lint')).then((x) => x.tables()))[release]; const top = String(name).trim().toUpperCase();
-      if (!entities[top]) throw new Error(`${String(name).trim()} is no class of ${schema}`);
-      const under = (key) => { for (let k = key; k; k = entities[k] ? entities[k].s : null) if (k === top) return true; return false; };
-      const all = Object.keys(entities).filter(under); const lacks = (key) => { for (let k = key; k; k = entities[k] ? entities[k].s : null) if (NO_ROWS.includes(k)) return true; return false; };
-      return { all, lacking: all.filter(lacks).length };
+      const schema = String((((await datasets.get(datasetId)) || {}).model || {}).schema || '').toUpperCase(); const lint = await D.ensure(['kontrollera'], () => D.require('data/ids-lint'));
+      const all = await lint.under(schema, name); if (!all) return null;
+      if (!all.length) { const other = await lint.otherName(schema, name); throw new Error(`${String(name).trim()} is no class of ${schema}${other ? `, where it is named ${other}` : ''}`); }
+      const without = new Set((await Promise.all(NO_ROWS.map((x) => lint.under(schema, x)))).flat());
+      return { all, lacking: all.filter((x) => without.has(x)).length };
     }
     /** The storeys' names as the file writes one, whatever the capitals; one the model lacks is refused with those it has. */
     async function storeysNamed(datasetId, name) {
@@ -182,7 +180,7 @@
     }
     /** The building's topology through the app's Python, which this tool never starts (python/dataspatium.py `_ifc_topology`). */
     async function topology(datasetId, args) {
-      if (!pythonRuns()) return { error: 'the topology needs the app\'s Python, which is not running; ask the person to press Preview once' };
+      if (!pythonRuns()) return { needs: 'python', error: 'the topology needs the app\'s Python, which is not running; ask the person to press Preview once' };
       const all = await D.require('data/ifc-ops').topologyOf(datasetId);
       if (!args.storey) return { storeys: all };
       const storeys = all.filter((s) => String(s.storey || '').toLowerCase() === String(args.storey).toLowerCase());
@@ -190,7 +188,7 @@
     }
     /** The measures edit_element reads of elements, through the app's Python, which this tool never starts (python/ `_ChangeSet.parameters`). */
     async function parameters(datasetId, args) {
-      if (!pythonRuns()) return { error: 'reading the measures needs the app\'s Python, which is not running; ask the person to press Preview once' };
+      if (!pythonRuns()) return { needs: 'python', error: 'reading the measures needs the app\'s Python, which is not running; ask the person to press Preview once' };
       const ids = Array.isArray(args.ids) ? args.ids.filter((x) => (Number.isInteger(x) && x > 0) || (typeof x === 'string' && /^(\d+|[0-9A-Za-z_$]{22})$/.test(x))) : [];
       if (!ids.length) return { error: 'give ids: STEP ids or GlobalIds of the elements' };
       const elements = await D.require('data/ifc-ops').parametersOf(datasetId, ids.slice(0, LIMIT).map((x) => (typeof x === 'string' && /^\d+$/.test(x) ? Number(x) : x)));
@@ -198,7 +196,7 @@
     }
     /** The IFC classes for a thing, in the model's schema (decision B-57.2; python/dataspatium.py `_ifc_class_search`). */
     async function classSearch(datasetId, args) {
-      if (!pythonRuns()) return { error: 'the class search needs the app\'s Python, which is not running; ask the person to press Preview once' };
+      if (!pythonRuns()) return { needs: 'python', error: 'the class search needs the app\'s Python, which is not running; ask the person to press Preview once' };
       const query = String(args.query || '').trim();
       if (!query) return { error: 'give query: the thing in English IFC words, such as sink or handrail' };
       const classes = await D.require('data/ifc-ops').classSearch(datasetId, query, Math.max(1, Math.min(50, Number(args.limit) || 12)));
@@ -206,13 +204,13 @@
     }
     /** The model's class check (decision B-57.2; python/dataspatium.py `_ifc_class_report`). */
     async function classReport(datasetId) {
-      if (!pythonRuns()) return { error: 'the class report needs the app\'s Python, which is not running; ask the person to press Preview once' };
+      if (!pythonRuns()) return { needs: 'python', error: 'the class report needs the app\'s Python, which is not running; ask the person to press Preview once' };
       return await D.require('data/ifc-ops').classReportOf(datasetId);
     }
     /** What seems to have the wrong class (P-2723): the answer the card kept of this very file, or a new one when Python runs. */
     async function classSuspects(datasetId, args) {
       const suspects = await D.ensure(['draw'], () => D.require('analysis/class-suspects')); const kept = await suspects.kept(datasetId);
-      if (!kept && !pythonRuns()) return { error: 'the check has not been made of this model and needs the app\'s Python, which is not running; ask the person to press the button of the card Misstänkt fel klass in Kontrollera' };
+      if (!kept && !pythonRuns()) return { needs: 'python', error: 'the check has not been made of this model and needs the app\'s Python, which is not running; ask the person to press the button of the card Misstänkt fel klass in Kontrollera' };
       const only = String(args.check || '').trim().toUpperCase();
       if (only && !suspects.CHECKS.some((c) => c.id === only)) return { error: `check is one of ${suspects.CHECKS.map((c) => c.id).join(', ')}` };
       const r = kept ? kept.result : await suspects.run(datasetId);
@@ -230,7 +228,7 @@
      * (python/dataspatium.py `_ifc_rule_measures`), tried against the rule library as the card Regler med paragraf does.
      */
     async function rulesCheck(datasetId) {
-      if (!pythonRuns()) return { error: 'trying the rules needs the app\'s Python, which is not running; ask the person to press Preview once' };
+      if (!pythonRuns()) return { needs: 'python', error: 'trying the rules needs the app\'s Python, which is not running; ask the person to press Preview once' };
       const library = await ruleLibrary();
       const measures = await library.measure(datasetId);
       const results = library.evaluate(measures);

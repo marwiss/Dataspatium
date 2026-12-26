@@ -73,6 +73,8 @@
       const got = await run(assert, 'compare_setting_out', Object.assign({ measured: 'Inmätt', tolerance_mm: 10 }, args));
       assert.deepEqual([got.compared, got.not_measured, got.unknown, got.outside, got.points.map((p) => [p.number, p.off_plan_mm])], [made.points - 1, 1, 0, 1, [['P1', 30]]]);
       const n = (await datasets.list('all')).length; assert.equal((await run(assert, 'compare_setting_out', Object.assign({}, args, { measured: list.id, tolerance_mm: 50 }))).outside, 0); assert.equal((await datasets.list('all')).length, n, 'nothing kept');
+      const above = await run(assert, 'create_setting_out_points', Object.assign({}, args, { ifc_class: 'IfcBuildingElement', name: 'Alla byggdelar' })); assert.ok(above.points >= made.points, 'a class stands for its subclasses: ' + above.points);
+      const typo = await commands.run('create_setting_out_points', { dataset: m.id, ifc_class: 'IfcWal', grid: false }, yes); assert.ok(!typo.ok && typo.error.startsWith('IfcWal'), typo.error);
       await refused(assert, 'create_setting_out_points', { dataset: m.id, ifc_class: 'IfcPile', grid: false }, t('setout.none')); const bad = await commands.run('create_setting_out_points', { dataset: m.id, ifc_class: 'IfcWall', storey: 'Plan 99' }, yes); assert.ok(!bad.ok && bad.error.startsWith('Plan 99'), bad.error);
     } finally { await clean(before); }
     return 'ok';

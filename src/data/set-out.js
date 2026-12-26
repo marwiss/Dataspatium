@@ -64,15 +64,15 @@
 
     /**
      * The points of a plan. @param {{storeys: any[]}} plan data/ifc-step's plan
-     * @param {{ids?: Array<number|string>, cls?: string, grid?: boolean, storey?: string, prefix?: string}} o ids: the elements whose corners are
-     *   wanted; else cls: every element of the class; grid: the grids' crossings; storey: one storey by its name
+     * @param {{ids?: Array<number|string>, cls?: string, classes?: Set<string>|null, grid?: boolean, storey?: string, prefix?: string}} o ids: the elements whose corners are
+     *   wanted; else cls: every element of the class, or classes: of these, in upper case; grid: the grids' crossings; storey: one storey by its name
      * @returns {{points: Array<{no: string, kind: 'corner'|'centre'|'grid', name: string, guid: string, storey: string, at: number[]}>, without: number}}
      *   at: in the model's project coordinates, metres; without: the elements asked for that have no outline in plan
      */
     function pointsOf(plan, o) {
       /** @type {any[]} */ const points = [];
       const wanted = o.ids && o.ids.length ? new Set(o.ids.map(String)) : null; const found = new Set();
-      const family = o.cls ? new RegExp(`^${o.cls}(StandardCase|ElementedCase)?$`, 'i') : null;
+      const family = o.classes ? { test: (type) => /** @type {any} */ (o.classes).has(type.toUpperCase()) } : o.cls ? new RegExp(`^${o.cls}(StandardCase|ElementedCase)?$`, 'i') : null;
       const seenGrid = [];
       for (const st of plan.storeys || []) {
         if (o.storey && st.name !== o.storey) continue;
