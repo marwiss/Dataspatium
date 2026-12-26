@@ -35,7 +35,7 @@
     const CHANGESET_BYTES = 4 * 1024 * 1024;
     /** The core's copy (python/ifc-model-ops/LICENSE): ifc-model-ops at this commit, byte for byte (B-113, F190 a). */
     const CORE = Object.freeze({ asset: 'python/ifc-model-ops/ifc_model_ops.py', module: 'ifc_model_ops.py', repository: 'https://github.com/marwiss/IFC-Model-Ops',
-      commit: '13d7cfcee610c8d3bfba243742c938fe3f4d0206', sha256: '364393316cf9cc751a53f5cf9e7ed7cd965ddef5c35cb2297c7c06a4914fcb08', version: '1.155.0',
+      commit: 'bed35d0e361f75700d06b8eb84d0c63b1d4b7dc4', sha256: '772b0dd54b440e453ede4654627449518e4aa01a9b75c41cf4fb44b465ee249a', version: '1.159.0',
       conformance: 'python/ifc-model-ops/conformance/provhuset.json', planning: 'python/ifc-model-ops/conformance/planering.json' });
     /**
      * The wheels a change set needs: IfcOpenShell, and ifc5d when a step measures base quantities on the geometry
@@ -649,10 +649,12 @@
        * Both are IFC files, not dataset files. Read-only: nothing is written back, and the engine gets copies, since it takes over
        * what it is given and the caller may compare the same base again.
        * @param {ArrayBuffer|Uint8Array} baseBytes the base version as the server keeps it @param {ArrayBuffer|Uint8Array} modelBytes the model's file now
+       * @param {{signal?: AbortSignal, onProgress?: (info: {done: number, total: number}) => void}} [options] as for runIfcRead
        * @returns {Promise<{changes: any[], truncated: boolean, instances: number, unexpressed: {created: number, deleted: number, relations: number, geometry: number}}>}
        */
-      async runIfcProposal(baseBytes, modelBytes) {
-        return this.ifcJob(async () => {
+      async runIfcProposal(baseBytes, modelBytes, options = {}) {
+        return this.stoppable(options.signal, async () => {
+          this.telling = options.onProgress || null;
           const paths = ['/data/step/proposal-base.ifc', '/data/step/proposal-model.ifc'];
           await this.engine.writeFile(paths[0], await turns.copy(baseBytes));
           await this.engine.writeFile(paths[1], await turns.copy(modelBytes));
@@ -661,6 +663,7 @@
             this.streams = [];
             return await this.engine.evalJson(`_dataspatium._ifc_proposal_files("${paths[0]}", "${paths[1]}")`);
           } finally {
+            this.telling = null;
             for (const p of paths) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
           }
         });
@@ -951,10 +954,13 @@
 
       /**
        * One of the core's reads by its name (the wheel's `_ifc_read_files`; the commands find_elements, read_element, list_rooms,
-       * suspect_classes and compare_versions). @param {string} name @param {any[]} models as `give` takes them @param {any} args @returns {Promise<any>}
+       * suspect_classes and compare_versions). @param {string} name @param {any[]} models as `give` takes them @param {any} args
+       * @param {{signal?: AbortSignal, onProgress?: (info: {done: number, total: number}) => void}} [options] signal stops it, with an AbortError; onProgress is told of the elements compare_versions has read
+       * @returns {Promise<any>}
        */
-      async runIfcRead(name, models, args) {
-        return this.ifcJob(async () => {
+      async runIfcRead(name, models, args, options = {}) {
+        return this.stoppable(options.signal, async () => {
+          this.telling = options.onProgress || null;
           const paths = models.map((_m, i) => `/data/step/read-${i}.in`);
           try {
             for (let i = 0; i < models.length; i++) await this.give(paths[i], models[i]);
@@ -962,6 +968,7 @@
             this.streams = [];
             return await this.engine.evalJson(`_dataspatium._ifc_read_files(${JSON.stringify(name)}, ${JSON.stringify(paths)}, __import__("json").loads(${JSON.stringify(JSON.stringify(args || {}))}))`);
           } finally {
+            this.telling = null;
             for (const p of paths) for (const q of [p, p + '.json', p + '.ifc']) { try { await this.engine.unlink(q); } catch (_err) { /* ignore */ } }
           }
         });

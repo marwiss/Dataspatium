@@ -64,6 +64,7 @@
     const columns = [{ name: 'station', type: 'text' }, { name: 'longitude', type: 'number' }, { name: 'latitude', type: 'number' }, { name: 'temp', type: 'number' }];
     const state = builder.defaultState('pointmap', columns);
     assert.equal(state.x.field, 'longitude'); assert.equal(state.y.field, 'latitude'); assert.equal(state.size.field, 'temp'); assert.equal(state.facet.field, 'station'); assert.equal(state.basemap, 'lan');
+    const german = builder.defaultState('pointmap', [{ name: 'Kosten', type: 'number' }, { name: 'Bezeichnung', type: 'text' }, { name: 'Längengrad', type: 'number' }, { name: 'Breitengrad', type: 'number' }]); assert.deepEqual([german.x.field, german.y.field, german.size.field], ['Längengrad', 'Breitengrad', 'Kosten'], 'a German table (P-2732)');
     assert.deepEqual(builder.validate(state), []);
     assert.equal(builder.basemapOf(state), 'lan');
     assert.equal(builder.basemapOf(Object.assign({}, state, { basemap: 'none' })), null);

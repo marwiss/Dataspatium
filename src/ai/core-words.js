@@ -143,6 +143,11 @@
       // Floors and roofs built up in parts and back (core 1.138.0, P-2643).
       { re: /^slab (.+?) (?:falls|is) .+, and only slabs of one outline and one thickness(?:, level or sloping one way,)? are built up in parts so far$/, key: 'core.err.built.slab.form', names: ['slab'] },
       { re: /^layer (\d+): slab (.+) falls toward drains, so its layers bend/, key: 'core.err.built.slab.falls', names: ['layer', 'slab'] },
+      // One layer takes up the fall over a level underside (core 1.156.0, P-2954).
+      { re: /^layer (\d+): taper goes with a slab that falls toward drains over a level underside, (?:not with wall|which slab) (.+?)(?: does not)?$/, key: 'core.err.built.taper.not', names: ['layer', 'element'] },
+      { re: /^slab (.+) falls toward drains and has a level underside, so one of its layers takes up the fall/, key: 'core.err.built.taper.which', names: ['slab'] },
+      { re: /^layer (\d+) of slab (.+) is (\S+) m thick, and its deepest drain lies (\S+) m below its edges/, key: 'core.err.built.taper.thin', names: ['layer', 'slab', 'thickness', 'depth'] },
+      { re: /^the underside of slab (.+) has other corners than its top/, key: 'core.err.built.taper.corners', names: ['slab'] },
       { re: /^slab (.+) has a curved edge, along which joists and sheets of a width are not laid so far/, key: 'core.err.built.slab.curved', names: ['slab'] },
       { re: /^slab (.+) slopes, and its rafters run up the slope: leave direction null$/, key: 'core.err.built.slab.slope', names: ['slab'] },
       { re: /^slab (.+) is too narrow for joists (\S+) m thick$/, key: 'core.err.built.slab.narrow', names: ['slab', 'thickness'] },
@@ -703,6 +708,10 @@
       // A wall that a roof cuts keeps the cut (core 1.118.0).
       { re: /^the roof cuts wall (.+?) at most ([\d.]+) m above its foot, so it cannot be ([\d.]+) m high/, key: 'core.err.cut.height', names: ['wall', 'most', 'height'] },
       { re: /^the roof's cut would come down to ([-\d.e]+) m above the foot of wall (.+?); keep/, key: 'core.err.cut.low', names: ['low', 'wall'] },
+      // A room whose height cannot be changed (core 1.157.0).
+      { re: /^(.+) keeps its height: it has no body\./, key: 'core.err.room.height.none', names: ['room'] },
+      { re: /^(.+) keeps its height: its body is not one outline extruded straight up\./, key: 'core.err.room.height.form', names: ['room'] },
+      { re: /^(.+) keeps its height: it shares its body with another\./, key: 'core.err.room.height.shared', names: ['room'] },
       { re: /^wall (.+?) would not keep the cut of roof #(\d+) /, key: 'core.err.cut.lost', names: ['wall', 'roof'] },
       { re: /^wall (.+?) is cut by a roof it is not connected to, so the cut cannot follow another lean/, key: 'core.err.cut.lean', names: ['wall'] },
       { re: /^wall (.+?) is cut by a roof it is not connected to, so the cut cannot follow another form/, key: 'core.err.cut.form', names: ['wall'] },
@@ -1376,6 +1385,8 @@
      */
     const NOTES = [
       // A library's types with their form and their parts (P-2640, core 1.139.0).
+      // A schedule's given first day moved by its tasks (the wheel's _ifc_start_notes; P-3049).
+      { re: /^the work schedule (['"].*?['"]) starts (\S+) now and not (\S+) as given: a schedule spans its tasks/, key: 'core.note.schedule.start', names: ['name', 'day', 'given'] },
       { of: 'type %r came with its %d parts and %d new types of them', key: 'core.note.typelib.came', names: ['type', 'n', 'types'] },
       { of: 'type %r is here already and is used as it is; the library\'s is otherwise in its %s (update_type takes it)', key: 'core.note.typelib.reused', names: ['type', 'differs'] },
       { of: 'the library counts in other units, so the properties of type %r here and there were not compared', key: 'core.note.typelib.units', names: ['type'] },
@@ -1454,6 +1465,8 @@
       { of: '%s %s had no type, so %s keeps its layers', key: 'core.note.built.type', names: ['kind', 'wall', 'type'] },
       { of: 'the %s that slab %s had is replaced', key: 'core.note.built.form', names: ['what', 'wall'] },
       { of: 'slab %s is one body of layers again; %s went%s', key: 'core.note.built.back', names: ['wall', 'parts'] },
+      { of: 'the layer set usage of slab %s said that its layers are of one thickness, which they are not, so parts_to_layers gives none back; its type keeps the layers', key: 'core.note.falls.usage', names: ['slab'] },
+      { of: 'slab %s has the layers of its type and falls over a level underside, so they are not of one thickness and it has no layer set usage; layers_to_parts builds it up with taper on the layer that takes up the fall', key: 'core.note.falls.uneven', names: ['slab'] },
       { of: 'the layers of slab %s do not say what its joists were of: %s', key: 'core.note.built.joists', names: ['wall', 'material'] },
       { re: /^type (.+) is made of (\d+) parts?, of (\d+) types?(?:; .*)?$/, key: 'core.note.type.parts', names: ['type', 'count', 'kinds'] },
       // Core 1.83.0: arcs that become straight pieces, a rail round a curve, a wall like one under a roof and ports beyond an end.
@@ -1640,7 +1653,18 @@
       { of: 'walls %s and %s were joined as drawn: their faces do not meet where their ends do', key: 'core.note.joint.faces', names: ['a', 'b'] },
       { of: 'the mitred %s of wall %s moved and is square now; join_walls mitres it with the wall it meets', key: 'core.note.joint.bevel', names: ['what', 'wall'] },
       { of: 'opening %s would %s now that the wall is joined; move it with edit_element (offset, width), or ask the person', key: 'core.note.joint.openings', names: ['element', 'why'] },
-      { of: 'walls fitted under roof %s keep the shape they had; extend_walls fits them again', key: 'core.note.roof.walls', names: ['roof'] },
+      // A room's own height (core 1.157.0), and the walls that follow their roof (core 1.158.0) or slab (core 1.159.0).
+      { re: /^coverings? (.+) keeps? the old height of space (.+?): update_coverings fits \S+ to the new one$/, key: 'core.note.room.cover.low', names: ['elements', 'room'] },
+      { re: /^coverings? (.+) keeps? the old height of space (.+?): update_coverings.* fits \S+ to the new one$/, key: 'core.note.room.cover.high', names: ['elements', 'room'] },
+      { re: /^the quantities in (.+) of space (.+?) are as they were before its new height: (?:other spaces have them too|.*)$/, key: 'core.note.room.quantities', names: ['set', 'room'] },
+      { of: 'NetWallArea of space %s is as it was before its new height; compute_quantities measures it anew', key: 'core.note.room.netwall', names: ['room'] },
+      { re: /^spaces? (.+) reach(?:es)? ([-+\d.e]+) m into slab (.+): give \S+ height ([-+\d.e]+) with edit_element$/, key: 'core.note.room.into', names: ['rooms', 'depth', 'slab', 'height'] },
+      { re: /^walls? (.+) follows? slab (.+?), which changed; update_coverings fits the coverings on (.+)$/, key: 'core.note.slab.follow.dressed', names: ['walls', 'slab', 'dressed'] },
+      { re: /^walls? (.+) follows? slab (.+), which changed$/, key: 'core.note.slab.follow', names: ['walls', 'slab'] },
+      { re: /^walls? (.+) keeps? the shape \S+ had under slab (.+?) before it changed: (.+)\. Fit \S+ with \{.*$/, key: 'core.note.slab.kept', names: ['walls', 'slab', 'why'] },
+      { re: /^walls? (.+) follows? \S+ (.+?), which changed; update_coverings fits the coverings on (.+)$/, key: 'core.note.roof.follow.dressed', names: ['walls', 'roof', 'dressed'] },
+      { re: /^walls? (.+) follows? \S+ (.+), which changed$/, key: 'core.note.roof.follow', names: ['walls', 'roof'] },
+      { re: /^walls? (.+) keeps? the shape \S+ had under \S+ (.+?) before it changed: (.+)\. Fit \S+ with \{.*$/, key: 'core.note.roof.kept', names: ['walls', 'roof', 'why'] },
       { of: 'the railing %s of stair %s keeps its shape: draw it anew along the stair', key: 'core.note.stair.rail', names: ['rail', 'stair'] },
       { of: '%s has flights that do not state their risers, so its Pset_StairCommon is left as it was', key: 'core.note.stair.unstated', names: ['stair'] },
       { of: 'the project had no time unit, which IFC2X3\'s durations count in: it is set to seconds', key: 'core.note.units.time', names: [] },

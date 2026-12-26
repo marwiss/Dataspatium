@@ -204,6 +204,16 @@
       assert.equal(tipOf(button()), words, 'the button says it too');
     }
     assert.equal(topics(), before, 'no topic was made');
+    // While Python compares, the card says how far it has come, and Avbryt ends it without a fault (P-2978).
+    const answers = bridge.runIfcProposal; let given = /** @type {any} */ (null);
+    bridge.runIfcProposal = (_base, _model, o) => new Promise((_ok, no) => { given = o; o.signal.addEventListener('abort', () => no(Object.assign(new Error('x'), { name: 'AbortError' }))); });
+    try {
+      const going = panel.propose({ title: 'x' }); await waitFor(() => given, 5000, 'the comparison begun'); const bar = () => panel.el.querySelector('[data-cde-comparing] dm-progress');
+      assert.ok(bar() && bar().hasAttribute('indeterminate') && bar().getAttribute('label') === t('cde.propose.comparing'), 'the comparison is said');
+      given.onProgress({ done: 30, total: 120 }); assert.deepEqual([bar().getAttribute('value'), bar().hasAttribute('indeterminate')], ['25', false]);
+      panel.render(); assert.equal(bar().getAttribute('value'), '25', 'kept when the card is drawn again'); panel.el.querySelector('[data-cde-comparing-stop] button').click(); await going;
+      assert.deepEqual([panel.state.error, panel.state.busy, bar(), topics()], ['', '', null, before], 'ended, and nothing said to be wrong');
+    } finally { bridge.runIfcProposal = answers; }
     // A proposal with something only the description can tell: the dialog lists it beside the count, and a cancel sends nothing.
     wheel.answer = proposalOf([NAME], { geometry: 1, relations: 2 });
     const realOpen = overlays.dialog.open; let asked = null;

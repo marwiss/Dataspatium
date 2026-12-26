@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/drawing-parts', ['ui/base', 'ui/basic', 'ui/collapsible', 'ui/overlays', 'data/drawing-parts', 'data/drawing-finds', 'data/drawings-apart', 'data/underlays', 'data/underlay-drawing', 'viz/ol', 'viz/ol-storey', 'viz/theme', 'ai/model-ops', 'data/drawing-set', 'data/page-storeys', 'data/drawing-halves'], (base, basic, collapsible, overlays, parts, finds, apart, underlays, underlayDrawing, olMod, olStorey, theme, catalogue, set, pages, halves) => {
+  D.define('ui/bearbeta/drawing-parts', ['ui/base', 'ui/basic', 'ui/collapsible', 'ui/overlays', 'data/drawing-parts', 'data/drawing-finds', 'data/drawings-apart', 'data/underlays', 'data/underlay-drawing', 'viz/ol', 'viz/ol-storey', 'viz/theme', 'ai/model-ops', 'data/drawing-set', 'data/page-storeys', 'data/drawing-halves', 'ui/bearbeta/scale-note'], (base, basic, collapsible, overlays, parts, finds, apart, underlays, underlayDrawing, olMod, olStorey, theme, catalogue, set, pages, halves, scaleNote) => {
     const { h, t, i18n, replace } = base; const { MEASURES, existingOf } = finds;
     const say = (key, params) => t('model.plan.parts.' + key, params);
     /** How near (pixels) a click takes a line or a find. */
@@ -42,10 +42,10 @@
 
     /**
      * @param {any} ctx the shell's context (ui)
-     * @param {{view: any, item: any, name: string, storey: string, host: any, done: () => void, go?: boolean, again?: () => void, placed?: () => void, laid?: () => boolean}} o the plan's handle, the underlay with its
+     * @param {{view: any, item: any, name: string, storey: string, host: any, done: () => void, go?: boolean, again?: (measured: boolean) => void, calibrate?: () => void, placed?: () => void, laid?: () => boolean}} o the plan's handle, the underlay with its
      *   name, the storey shown, what the model view gives (`storeys`, `planOf`, `types`, `ops`, `load`, `add`), `done`, called when closed,
      *   `go`: the choices remembered are taken without the dialog, `again`: that done in the plan shown now,
-     *   `placed`, called when the underlay has got another scale here, and `laid`, whether a person has given it one
+     *   `calibrate`, the person rather measures the scale, `placed`, called when the underlay has got another scale here, and `laid`, whether a person has given it one
      */
     function create(ctx, o) {
       const view = o.view;
@@ -54,13 +54,14 @@
         /** read, choose, point, find, finds or error */ step: 'read', error: '',
         /** dxf, pdf or scan, and the scale the page says it has. */ from: 'dxf', scale: /** @type {{own: number|null, said: number[], labels?: Record<string, string>}} */ ({ own: null, said: [] }), grain: 0,
         /** A scan's lines, kept so that its texts can be read when asked for, and how many were. */ source: /** @type {any} */ (null), /** Those lines as they were before the letters were taken out. */ lines: /** @type {any[]|null} */ (null), read: -1,
+        /** The lines read, and what they say of the scale (data/drawing-scale), for a page or a picture. */ drawn: /** @type {any} */ (null), facts: /** @type {any} */ (null),
         session: /** @type {any} */ (null), summary: /** @type {any} */ (null), finds: /** @type {any} */ (null), choice: /** @type {any} */ (null),
         /** The finds left out. */ off: /** @type {Set<string>} */ (new Set()),
         /** The lines pointed at, and the first corner of a box. */ picked: /** @type {Map<number, number[][][]>} */ (new Map()), box: /** @type {number[]|null} */ (null),
         /** The sections and elevations among the same dataset's pages (data/drawing-set), and what they say the model lacks. */ seen: /** @type {any[]} */ ([]), lacks: /** @type {any} */ (null), /** The dataset they are read from, and the others there are to choose. */ heightsOf: '', others: /** @type {Array<{id: string, name: string}>} */ ([]), told: /** @type {string[]} */ ([]),
         /** The groups unfolded, and those listed whole. */ open: /** @type {Set<string>} */ (new Set()), all: /** @type {Set<string>} */ (new Set()),
       };
-      const memo = [o.item.dataset, o.item.file || '', o.item.page || ''].join('|'); const reading = new AbortController();
+      const memo = underlays.keyOf(o.item); const reading = new AbortController();
       let alive = true; let seq = 0; let layer = /** @type {any} */ (null); let ol = /** @type {any} */ (null);
       let pointer = /** @type {any} */ (null); let before = null;
       const toast = (text, kind) => ctx.ui.toast.show(text, { kind });
@@ -78,15 +79,25 @@
       const storeyHeight = (key, exact = false) => finds.heightOf(o.host.planOf(key), o.host.storeys().map((k) => o.host.planOf(k)), exact);
       function startChoice() {
         const kept = copy(remembered.get(memo) || {});
-        const guesses = (list) => Object.fromEntries(list.map((x) => [x.name, x.guess || '']));
+        // Only the roles the person changed are kept: the rest were guesses, which another scale makes others of.
+        for (const k of ['layers', 'blocks']) if (kept[k] && kept.guessed) kept[k] = Object.fromEntries(Object.entries(kept[k]).filter(([n, v]) => v !== kept.guessed[k][n]));
         const c = Object.assign({ from: 'layers', role: 'wall', typed: {}, types: {}, thin: parts.DEFAULTS.minThickness, thick: parts.DEFAULTS.maxThickness, gap: parts.DEFAULTS.outlineGap, mark: s.from !== 'dxf' }, kept, {
           scale: proposedScale(),
           storey: o.storey, layers: Object.assign(guesses(s.summary.layers), kept.layers), blocks: Object.assign(guesses(s.summary.blocks), kept.blocks),
           measures: Object.assign(Object.fromEntries(Object.entries(MEASURES).map(([k, m]) => [k, m.value])), kept.measures) });
+        c.guessed = { layers: guesses(s.summary.layers), blocks: guesses(s.summary.blocks) };
         // The drawing chosen by hand stays the storey's; another storey begins with its own plan.
         if (c.typed.drawing !== c.storey) { c.typed = Object.assign({}, c.typed, { drawing: '' }); c.drawing = s.whole && s.whole.joined.length ? -1 : apart.which(s.summary.drawings, o.item, c.storey); }
         if (c.heights === undefined) c.heights = s.seen.length > 0;
         propose(c); return c;
+      }
+      const guesses = (/** @type {any[]} */ list) => Object.fromEntries(list.map((x) => [x.name, x.guess || '']));
+      /** The drawing's layers proposed anew in another scale: what the person has not changed follows. @param {any} c the choice, with its new scale */
+      async function rescaled(c) {
+        const scale = c.scale; const session = await parts.open(s.drawn, tr().factor / o.item.scale * scale); if (!alive || c.scale !== scale) { session.close(); return false; }
+        s.session.close(); s.session = session; s.summary = session.summary;
+        for (const k of ['layers', 'blocks']) { const now = guesses(s.summary[k]); for (const [n, v] of Object.entries(now)) if (!(n in c[k]) || c[k][n] === c.guessed[k][n]) c[k][n] = v; c.guessed[k] = now; }
+        return true;
       }
       /** The model's storeys as the drawings are set against them. */
       const storeysNow = () => o.host.storeys().map((key) => ({ key, plan: o.host.planOf(key) })).filter((x) => x.plan);
@@ -143,13 +154,14 @@
         stopPointing();
         const c = copy(s.choice);
         const source = h('div', { class: 'dm-stack-sm' }); const measures = h('div', { class: 'dm-row-wrap dm-parts-measures' }); const none = h('p', { class: 'dm-small dm-parts-why', role: 'status' });
+        let first = copy({ layers: c.layers, blocks: c.blocks });
         // What has a role proposed or chosen comes first, so that a drawing with many layers shows what will be built.
-        const table = (kind, roles) => h('div', { class: 'dm-parts-table', ['data-plan-parts-' + kind]: '' }, s.summary[kind].slice().sort((a, b) => Number(!s.choice[kind][a.name]) - Number(!s.choice[kind][b.name])).map((x) => h('div', { class: 'dm-parts-row' },
+        const table = (kind, roles) => h('div', { class: 'dm-parts-table', ['data-plan-parts-' + kind]: '' }, s.summary[kind].slice().sort((a, b) => Number(!first[kind][a.name]) - Number(!first[kind][b.name])).map((x) => h('div', { class: 'dm-parts-row' },
           h('div', { class: 'dm-parts-what' }, h('span', { text: x.name }), h('span', { class: 'dm-help dm-xs', text: holds(x) })),
           basic.select('', roleOptions(roles), c[kind][x.name], (v) => { c[kind][x.name] = v; drawMeasures(); }, { 'aria-label': say('role.of', { name: x.name }), 'data-plan-parts-role': x.name }))));
-        const layers = table('layers', parts.ROLES); const blocks = s.summary.blocks.length ? [h('strong', { class: 'dm-small', text: say('blocks') }), table('blocks', parts.BLOCK_ROLES)] : [];
-        const drawSource = () => replace(source, c.from === 'layers' ? [h('strong', { class: 'dm-small', text: say('layers') }), layers]
-          : basic.select(say('lines.role'), roleOptions(parts.ROLES.filter((r) => r !== 'label')).slice(1), c.role, (v) => { c.role = v; drawMeasures(); }, { help: say('lines.help'), 'data-plan-parts-lines-role': '' }), blocks);
+        const layersNow = () => table('layers', parts.ROLES); const blocksNow = () => (s.summary.blocks.length ? [h('strong', { class: 'dm-small', text: say('blocks') }), table('blocks', parts.BLOCK_ROLES)] : []);
+        const drawSource = () => replace(source, c.from === 'layers' ? [h('strong', { class: 'dm-small', text: say('layers') }), layersNow()]
+          : basic.select(say('lines.role'), roleOptions(parts.ROLES.filter((r) => r !== 'label')).slice(1), c.role, (v) => { c.role = v; drawMeasures(); }, { help: say('lines.help'), 'data-plan-parts-lines-role': '' }), blocksNow());
         const field = (id, value, onValue, attrs) => {
           const input = /** @type {any} */ (h('dm-input', Object.assign({ label: say('m.' + id), value: metres(value), inputmode: 'decimal', 'data-plan-parts-measure': id }, attrs)));
           input.addEventListener('input', () => { const v = numberOf(input.value); const ok = v > 0 && v <= 100; if (ok) { input.removeAttribute('error'); onValue(v); } else input.setAttribute('error', say('m.bad')); });
@@ -174,14 +186,21 @@
         // A page's lines are as large as its scale says: chosen here among what the page says, or measured with Kalibrera.
         const exact = h('p', { class: 'dm-help dm-small', 'data-plan-parts-exact': '' });
         const tellExact = () => { exact.textContent = say(s.from === 'pdf' ? 'exact.pdf' : 'exact.scan', { mm: count(Math.max(1, Math.round(s.grain * (underlays.UNITS[o.item.units] || 1) * c.scale * 1000))) }); };
-        const scales = Array.from(new Set([c.scale, o.item.scale].concat(s.scale.own || [], s.scale.said))).sort((a, b) => a - b);
+        const hint = s.facts ? scaleNote.suggested(o.item, s.facts) : null;
+        const scales = Array.from(new Set([c.scale, o.item.scale].concat(s.scale.own || [], s.scale.said, hint ? hint.scale : []))).sort((a, b) => a - b);
         let done = /** @type {(value: any) => void} */ (() => {}); const image = o.item.kind === 'image'; const scaleText = s.scale.own ? 'scale.said' : o.laid && o.laid() ? (image ? '' : 'scale.laid') : image ? 'scale.image' : 'scale.unknown';
+        // What the scale makes of the doors and of the whole, and the way on when no building is like that (P-2999).
+        const sized = h('div', { 'data-plan-parts-sized': '' });
+        // The note says the same and more when the size is unreasonable.
+        const plain = scaleText ? h('p', { class: 'dm-help dm-small', 'data-plan-parts-scale-text': '', text: say(scaleText, { n: scaleName(s.scale.own || o.item.scale) }) }) : null;
+        const tellSized = () => { if (plain && s.facts) plain.hidden = !!scaleNote.words(o.item, s.facts, c.scale).odd; replace(sized, scaleNote.create({ item: o.item, facts: s.facts, scale: c.scale, always: image && !(o.laid && o.laid()), use: (n) => { const list = /** @type {any} */ (scaleRow).querySelector('[data-plan-parts-scale]'); if (list) list.value = String(n); toScale(n); }, calibrate: o.calibrate ? () => done('calibrate') : undefined })); };
+        const toScale = (/** @type {number} */ n) => { c.scale = n; tellExact(); tellSized(); rescaled(c).then((now) => { if (now) { first = copy({ layers: c.layers, blocks: c.blocks }); drawSource(); drawMeasures(); } }).catch(fail); };
         const scaleRow = s.from === 'dxf' ? null : h('div', { class: 'dm-stack-sm' },
-          scales.length > 1 ? basic.select(say('scale'), scales.map((n) => ({ value: String(n), label: [scaleName(n), n === s.scale.own ? say('scale.own') : n === o.item.scale ? say('scale.now') : ''].filter(Boolean).join(', ') || ratio(n) })), String(c.scale), (v) => { c.scale = Number(v); tellExact(); }, { title: say('scale.tip'), 'data-plan-parts-scale': '' }) : null,
-          scaleText ? h('p', { class: 'dm-help dm-small', 'data-plan-parts-scale-text': '', text: say(scaleText, { n: scaleName(s.scale.own || o.item.scale) }) }) : null, exact,
+          scales.length > 1 ? basic.select(say('scale'), scales.map((n) => ({ value: String(n), label: [scaleName(n), n === s.scale.own ? say('scale.own') : n === o.item.scale ? say('scale.now') : hint && n === hint.scale ? t('model.plan.scale.by.' + hint.by) : ''].filter(Boolean).join(', ') || ratio(n) })), String(c.scale), (v) => { toScale(Number(v)); }, { title: say('scale.tip'), 'data-plan-parts-scale': '' }) : null, sized,
+          plain, exact,
           // A picture's letters are no texts until they are read: the reading asks before it fetches anything.
           s.source ? h('div', { class: 'dm-row-wrap' }, basic.button({ label: say('texts'), icon: 'scan-line', size: 'sm', title: say('texts.tip'), 'data-plan-parts-texts': '', onClick: () => done('texts') }), s.read >= 0 ? h('span', { class: 'dm-help dm-small', role: 'status', text: say('texts.n', { n: count(s.read) }) }) : null) : null);
-        if (scaleRow) tellExact();
+        if (scaleRow) { tellExact(); tellSized(); }
         // Several drawings beside each other in the file: the one to read.
         const drawings = s.summary.drawings || []; const where = h('p', { class: 'dm-help dm-small', role: 'status', 'data-plan-parts-drawing-text': '' });
         const which = /** @type {any} */ (basic.select(say('drawing'), [{ value: '', label: say('drawing.all') }].concat(drawings.map((x, i) => ({ value: String(i), label: x.name || say('drawing.n', { n: i + 1 }) }))), '',
@@ -205,7 +224,8 @@
             h('div', { class: 'dm-row-wrap dm-parts-measures' }, field('thin', c.thin, (v) => { c.thin = v; }), field('thick', c.thick, (v) => { c.thick = v; }), field('gap', c.gap, (v) => { c.gap = v; }))));
         const ok = await overlays.dialog.open({ title: say('title', { name: o.name }), size: 'lg', body: (finish) => { done = finish; return body; }, actions: [{ label: t('common.cancel'), value: false }, { label: say('go'), variant: 'primary', value: true, primary: true }] });
         // The plan was made anew while the dialog stood open (a tablet turned): what was chosen goes on in the one shown now.
-        if (!alive) { if (ok === true && o.again) { s.choice = c; remember(); o.again(); } return; }
+        if (!alive) { if ((ok === true || ok === 'calibrate') && o.again) { s.choice = c; remember(); o.again(ok === 'calibrate'); } return; }
+        if (ok === 'calibrate') { /** @type {any} */ (o.calibrate)(); return; }
         if (ok === 'texts') { s.choice = c; await readTexts(); if (alive) await choose(); return; }
         if (!ok) { if (s.finds) startToggling(); else if (s.step === 'point') startPointing(); else close(); return; }
         s.choice = c; await chosen();
@@ -215,7 +235,8 @@
         const c = s.choice; remember();
         const chose = o.item.drawing; const laid = lay(c.drawing) || chose !== o.item.drawing; const scaled = c.scale !== o.item.scale; o.item.scale = c.scale;
         if ((laid || scaled) && o.placed) o.placed();
-        if (!rolesOf(c).size) { toast(say('none'), 'warn'); close(); return; }
+        // In a size no building has no layer is guessed to be anything: what is found then, nothing, is told with the scale and Kalibrera.
+        if (!rolesOf(c).size && !(s.facts && scaleNote.words(o.item, s.facts, o.item.scale).odd)) { toast(say('none'), 'warn'); close(); return; }
         if (c.from === 'lines') { s.step = 'point'; s.finds = null; startPointing(); draw(); render(); return; }
         await find(); if (!alive || s.step !== 'finds') return;
         // What was found is under the underlay's own row, and below the strip's edge on a small screen.
@@ -485,6 +506,8 @@
           h('p', { class: 'dm-small', role: 'status', 'data-plan-parts-sum': String(list.length), text: list.length ? [say('sum', { n: count(list.length), on: count(on) }), unsure ? say('sum.unsure', { n: count(unsure) }) : '', had ? say('sum.exists', { n: count(had) }) : ''].filter(Boolean).join(' ') : say('sum.none') }),
           s.whole ? s.whole.joined.map((x) => h('p', { class: 'dm-help dm-xs', 'data-plan-parts-joined': '', text: t('commands.underlay.halves.joined', { n: x.underlay, name: x.name, by: x.by.map((w) => t('commands.underlay.halves.by.' + w)).join(', '), off: mm(x.off) }) })) : null,
           s.whole ? s.whole.apart.map((x) => h('p', { class: 'dm-warn dm-small', role: 'alert', 'data-plan-parts-apart': '', text: t('commands.underlay.halves.' + (x.off === null ? 'none' : 'off'), { n: x.underlay, name: x.name, off: metres(x.off || 0) }) })) : null,
+          // Nothing found is most often the wrong scale, which the doors tell.
+          list.length ? null : scaleNote.create({ item: o.item, facts: s.facts, scale: o.item.scale, always: true, use: (n) => { s.choice.scale = n; rescaled(s.choice).then((now) => (now ? chosen() : undefined)).catch(fail); }, calibrate: o.calibrate }),
           left.length ? h('p', { class: 'dm-help dm-xs', 'data-plan-parts-left': '', text: say('left', { list: left.map(([k, m]) => say('left.' + k, { n: count(m) })).join(', ') }) }) : null,
           got && got.rest ? warn('rest', got.rest, 'data-plan-parts-rest') : null,
           got && holesWaiting() ? h('p', { class: 'dm-help dm-xs', 'data-plan-parts-holes': '', text: say('holes.wait', { n: holesWaiting() }) }) : null,
@@ -510,7 +533,9 @@
           const got = await underlayDrawing.read(o.item, { signal: reading.signal });
           ol = await olMod.ensure();
           if (!alive) return;
-          s.from = got.from; s.scale = got.scale; s.grain = Number(got.source.grain) || 0; s.source = got.from === 'scan' ? got.source : null;
+          s.from = got.from; s.scale = got.scale; s.grain = Number(got.source.grain) || 0; s.source = got.from === 'scan' ? got.source : null; s.drawn = got.source;
+          if (got.from !== 'dxf') s.facts = await underlayDrawing.factsFor(o.item, got.source).catch((err) => { D.log('drawing-parts', 'scale', err); return null; });
+          if (!alive) return;
           const had = s.source && textsRead.get(memo); if (had) takeTexts(had);
           // A sheet's own drawing for the storey, in its own scale, and the storey's other sheet when it is divided on two.
           const whole = await halves.read(o.item, got, o.host.underlays ? await o.host.underlays() : [], { storey: o.storey, signal: reading.signal }); s.whole = whole; const own = whole.drawings[whole.which]; if (own && own.scale) s.scale = Object.assign({}, s.scale, { own: own.scale });

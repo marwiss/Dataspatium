@@ -13,17 +13,17 @@
   D.define('data/boreholes', [], () => {
     /** The most elements a step takes (the core's max_ids). */
     const MOST = 500;
-    /** What a column can be, and the names it goes by in Swedish and English. Those of NEEDED must be there. */
+    /** What a column can be, and the names it goes by in Swedish, English and German. Those of NEEDED must be there. */
     const ROLES = {
-      hole: /^(borrh[åa]l|h[åa]l|punkt|unders[öo]kningspunkt|borehole|hole|point|bh|hole ?id|borehole ?id)$/,
-      x: /^(x|e|east|easting|[öo]st|[öo]stlig)$/, y: /^(y|n|north|northing|nord|norr|nordlig)$/,
-      z: /^(z|h|markniv[åa]|markyta|h[öo]jd|ground|ground ?level|surface ?level|elevation|level)$/,
-      from: /^(fr[åa]n|fr[åa]n ?djup|djup ?fr[åa]n|[öo]verkant|topp|from|from ?depth|depth ?from|top)$/,
-      to: /^(till|till ?djup|djup ?till|underkant|botten|to|to ?depth|depth ?to|bottom|base)$/,
-      soil: /^(jordart|jord|lager|jordlager|material|ben[äa]mning|soil|soil ?type|layer|stratum|geology)$/,
-      water: /^(grundvatten|grundvattenniv[åa]|grundvattendjup|gvy|gw|groundwater|groundwater ?depth|water ?table)$/,
-      friction: /^(friktionsvinkel|friction ?angle|phi)$/, cohesion: /^((odr[äa]nerad |korrigerad |dr[äa]nerad )?(skjuvh[åa]llfasthet|kohesion)|cohesion|((un)?drained )?shear ?strength|c ?u|s ?u)$/, blows: /^(n|n[- ]?v[äa]rde|spt|spt ?n|n[- ]?value|blow ?count)$/,
-      grain: /^(kornstorlek|grain ?size|d50)$/, range: /^([åa]rlig ?variation|vattenst[åa]ndsvariation|annual ?range)$/,
+      hole: /^(borrh[åa]l|h[åa]l|punkt|unders[öo]kningspunkt|borehole|hole|point|bohrung|bohrloch|bohrpunkt|bohrungs?[- ]?nr|sondierung|aufschluss|bh|hole ?id|borehole ?id)$/,
+      x: /^(x|e|east|easting|[öo]st|[öo]stlig|ostwert|rechtswert)$/, y: /^(y|n|north|northing|nord|norr|nordlig|nordwert|hochwert)$/,
+      z: /^(z|h|markniv[åa]|markyta|h[öo]jd|ground|ground ?level|surface ?level|elevation|level|ansatzh[öo]he|ansatzpunkt|gel[äa]ndeh[öo]he|gel[äa]ndeoberkante|gok|h[öo]he)$/,
+      from: /^(fr[åa]n|fr[åa]n ?djup|djup ?fr[åa]n|[öo]verkant|topp|from|from ?depth|depth ?from|top|von|von ?tiefe|tiefe ?von|oberkante)$/,
+      to: /^(till|till ?djup|djup ?till|underkant|botten|to|to ?depth|depth ?to|bottom|base|bis|bis ?tiefe|tiefe ?bis|unterkante)$/,
+      soil: /^(jordart|jord|lager|jordlager|material|ben[äa]mning|soil|soil ?type|layer|stratum|geology|bodenart|boden|bodenschicht|schicht)$/,
+      water: /^(grundvatten|grundvattenniv[åa]|grundvattendjup|gvy|gw|groundwater|groundwater ?depth|water ?table|grundwasser|grundwasserstand|grundwassertiefe)$/,
+      friction: /^(friktionsvinkel|friction ?angle|reibungswinkel|phi)$/, cohesion: /^((odr[äa]nerad |korrigerad |dr[äa]nerad )?(skjuvh[åa]llfasthet|kohesion)|cohesion|(undr[äa]nierte |dr[äa]nierte )?(koh[äa]sion|scherfestigkeit)|((un)?drained )?shear ?strength|c ?u|s ?u)$/, blows: /^(n|n[- ]?v[äa]rde|spt|spt ?n|n[- ]?value|n[- ]?wert|schlagzahl|blow ?count)$/,
+      grain: /^(kornstorlek|grain ?size|korngr[öo](ß|ss)e|d50)$/, range: /^([åa]rlig ?variation|vattenst[åa]ndsvariation|annual ?range|j[äa]hrliche ?schwankung)$/,
     };
     /** The units of a cohesion a column's name can say, in pascals; kilopascals when it says none. */
     const PRESSURES = { Pa: 1, hPa: 100, kPa: 1e3, MPa: 1e6, 'kN/m2': 1e3, 'N/mm2': 1e6 };
@@ -31,8 +31,11 @@
     /** Common soil names and the schema's word for each (Pset_SolidStratumComposition.CompositeFractions); others are kept as the layer's name alone. */
     const FRACTIONS = { fyllning: 'FILL', fyllnadsmassor: 'FILL', fill: 'FILL', 'made ground': 'FILL', lera: 'CLAY', clay: 'CLAY', silt: 'SILT', sand: 'SAND', grus: 'GRAVEL', gravel: 'GRAVEL', sten: 'COBBLES', cobbles: 'COBBLES', block: 'BOULDERS', boulders: 'BOULDERS',
       'siltig lera': 'SILTY_CLAY', 'silty clay': 'SILTY_CLAY', 'lerig silt': 'CLAYEY_SILT', 'clayey silt': 'CLAYEY_SILT', 'sandig silt': 'SANDY_SILT', 'sandy silt': 'SANDY_SILT', 'grusig sand': 'GRAVELLY_SAND', 'gravelly sand': 'GRAVELLY_SAND',
-      'sandigt grus': 'SANDY_GRAVEL', 'sandy gravel': 'SANDY_GRAVEL', 'organisk lera': 'ORGANIC_CLAY', 'organic clay': 'ORGANIC_CLAY', 'organisk silt': 'ORGANIC_SILT', 'organic silt': 'ORGANIC_SILT', 'sandig torv': 'SANDY_PEAT', 'sandy peat': 'SANDY_PEAT' };
-    const WATER = /^(vatten|[öo]ppet vatten|water|open water)$/; const VOID = /^(h[åa]lrum|void|cavity)$/;
+      'sandigt grus': 'SANDY_GRAVEL', 'sandy gravel': 'SANDY_GRAVEL', 'organisk lera': 'ORGANIC_CLAY', 'organic clay': 'ORGANIC_CLAY', 'organisk silt': 'ORGANIC_SILT', 'organic silt': 'ORGANIC_SILT', 'sandig torv': 'SANDY_PEAT', 'sandy peat': 'SANDY_PEAT',
+      // German, as said in one and as the logs write it, the main soil first.
+      auffüllung: 'FILL', ton: 'CLAY', schluff: 'SILT', kies: 'GRAVEL', steine: 'COBBLES', blöcke: 'BOULDERS', 'schluffiger ton': 'SILTY_CLAY', 'ton, schluffig': 'SILTY_CLAY', 'toniger schluff': 'CLAYEY_SILT', 'schluff, tonig': 'CLAYEY_SILT', 'sandiger schluff': 'SANDY_SILT', 'schluff, sandig': 'SANDY_SILT',
+      'kiesiger sand': 'GRAVELLY_SAND', 'sand, kiesig': 'GRAVELLY_SAND', 'sandiger kies': 'SANDY_GRAVEL', 'kies, sandig': 'SANDY_GRAVEL', 'organischer ton': 'ORGANIC_CLAY', 'ton, organisch': 'ORGANIC_CLAY', 'organischer schluff': 'ORGANIC_SILT', 'schluff, organisch': 'ORGANIC_SILT', 'sandiger torf': 'SANDY_PEAT', 'torf, sandig': 'SANDY_PEAT' };
+    const WATER = /^(vatten|[öo]ppet vatten|water|open water|wasser|offenes wasser)$/; const VOID = /^(h[åa]lrum|void|cavity|hohlraum)$/;
     /** The colours the soils get in 3D, the app's own choice, no standard's; the rest in turn. */
     const COLOURS = { FILL: '#6F6A63', CLAY: '#6E8FA8', SILTY_CLAY: '#84A0AE', ORGANIC_CLAY: '#5D7466', SILT: '#A9B08A', CLAYEY_SILT: '#97A894', SANDY_SILT: '#BDB787', ORGANIC_SILT: '#77805F', SAND: '#DCC27A', GRAVELLY_SAND: '#CFA765', GRAVEL: '#BC8A54', SANDY_GRAVEL: '#C59A5E', COBBLES: '#9A7B62', BOULDERS: '#7E6A5C', SANDY_PEAT: '#5B4636', WATER: '#4C8FD6', VOID: '#E6E6EA' };
     const OTHERS = ['#A8705F', '#8C7AA3', '#5F9187', '#B58AA0', '#7D8750', '#9C9C9C'];

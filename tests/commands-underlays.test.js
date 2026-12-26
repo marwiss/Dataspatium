@@ -125,5 +125,13 @@
     return 'ok';
   }, 120000);
 
+  test('commands-underlays P-2999, P-3002: two points and how far apart they are give the scale, in the building or on the paper', async (assert) => {
+    const m = await empty('Måtthuset'); const doc = await pages('Måttplan'); const lay = (args) => run(assert, 'add_underlay', Object.assign({ dataset: m.id, drawing: doc.id, drawing_points: [[100, 50], [200, 50]] }, args));
+    const own = await lay({ length: 10 }); assert.deepEqual([own.scale, own.scale_from, own.scale_sure], [100, 'length', true]);
+    const paper = await lay({ paper_length: 5, scale: 100, origin: [1, 2] }); assert.deepEqual([paper.scale, paper.scale_from, paper.origin, paper.placed_by], [50, 'length', [1, 2], 'given']); assert.ok(paper.uncertain.includes(t('commands.underlay.paper')));
+    for (const args of [{}, { length: 10, model_points: [[0, 0], [1, 0]] }, { length: 10, paper_length: 5 }, { length: 10, scale: 50 }, { length: 10, drawing_points: [[1, 1], [1, 1]] }]) assert.ok(!(await commands.run('add_underlay', Object.assign({ dataset: m.id, drawing: doc.id, drawing_points: [[100, 50], [200, 50]] }, args))).ok, JSON.stringify(args));
+    return 'ok';
+  }, 60000);
+
   test('commands-underlays: cleanup', async () => { D.require('data/underlays').forget(); for (const id of made) await datasets.remove(id).catch(() => {}); });
 })();

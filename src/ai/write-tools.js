@@ -3779,7 +3779,7 @@
       /** An attribute. @param {string} name */
       attribute: (name) => { const word = people ? D.require('ui/thing-words').attributeWord(name) : name; return people && word !== name ? people(word, name) : name; },
       /** What fits a material's category. @param {string} category */
-      category: (category) => { const key = 'element.edit.category.' + category; const word = people ? t(key) : key; return people && word !== key ? people(word.toLowerCase(), category) : category; },
+      category: (category) => { const key = 'element.edit.category.' + category; const word = people ? t(key) : key; return people && word !== key ? people(D.inline(word), category) : category; },
       /** The set a step writes, for a standard set only that these are properties. @param {string} set */
       set: (set) => (people && /^Pset_/.test(set || '') ? people(t('ai.change.pset'), set) : set),
       /** A set that a step names whole, to take it off or to write its quantities. @param {string} set */
@@ -3869,9 +3869,9 @@
     };
     /** ", type new-1" after a typed wall, slab or roof; a type of the model by its name where the caller knows it. */
     /** How a door opens, in words where the app has them. @param {string} v */
-    const opensAs = (v) => (DOOR_OPERATIONS.includes(v) ? t('model.typemaker.operation.' + v).toLowerCase() : v);
+    const opensAs = (v) => (DOOR_OPERATIONS.includes(v) ? D.inline(t('model.typemaker.operation.' + v)) : v);
     /** A door's operation or a window's panes, in words for a person. @param {any} op */
-    const fillSaid = (op) => { const [key, v] = op.operation ? ['operation', op.operation] : ['partitioning', op.partitioning]; const at = `model.typemaker.${key}.${v}`; const word = people && v ? t(at) : at; return people && word !== at ? people(word.toLowerCase(), v) : v; };
+    const fillSaid = (op) => { const [key, v] = op.operation ? ['operation', op.operation] : ['partitioning', op.partitioning]; const at = `model.typemaker.${key}.${v}`; const word = people && v ? t(at) : at; return people && word !== at ? people(D.inline(word), v) : v; };
     const typedText = (op) => (op.type !== undefined && op.type !== null ? t('ai.change.typed', { type: (typeFact(op) || {}).name || fmt(op.type) }) : '');
     /** ", load-bearing" and ", existing" after a step that gives them (a partition says it bears no load already). */
     const commonText = (op) => (typeof op.load_bearing === 'boolean' && !(op.partition && !op.load_bearing) ? t('ai.change.bearing.' + op.load_bearing) : '')

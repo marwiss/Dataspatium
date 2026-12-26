@@ -36,13 +36,13 @@
         return approvalWords.said(words, 'godkän(?:d|da|t|ts)|approved|accepted|accepterad|accepterat|released|freigegeben|genehmigt|akzeptiert') && (approvalWords.approves(String(words)) || /released/.test(s)) ? 'approved' : '';
       }
       /** The names the app gives a proposal say its size, in the language it was made in. */
-      const NAMED = [/^(Hål|Hole) (\d+) × (\d+) (för|for) ([^]+)$/, /^(Runt hål|Round hole) Ø (\d+) (för|for) ([^]+)$/];
+      const NAMED = [/^(Hål|Hole) (\d+) × (\d+) (för|for) ([^]+)$/, /^(Runt hål|Round hole) Ø (\d+) (för|for) ([^]+)$/, /^(Durchbruch) (\d+) × (\d+) (für) ([^]+)$/, /^(Runder Durchbruch) Ø (\d+) (für) ([^]+)$/];
       const isNamed = (name) => NAMED.some((x) => x.test(String(name || '')));
       /** The name with the size it now has, where the name is the app's own; one of the person's own stands. @param {string} name @param {boolean} round @param {any} size {width, height} or {diameter} */
       function renamed(name, round, size) {
         const m = NAMED.map((x) => x.exec(String(name || ''))).find(Boolean); if (!m) return name;
-        const sv = /^(Hål|Runt)/.test(m[1]); const what = m[m.length - 1]; const s = (v) => String(Math.round(Number(v) * 1000));
-        return (round ? `${sv ? 'Runt hål' : 'Round hole'} Ø ${s(size.diameter)} ` : `${sv ? 'Hål' : 'Hole'} ${s(size.width)} × ${s(size.height)} `) + (sv ? 'för ' : 'for ') + what;
+        const say = /^(Hål|Runt)/.test(m[1]) ? ['Runt hål', 'Hål', 'för'] : /^(Durch|Runder)/.test(m[1]) ? ['Runder Durchbruch', 'Durchbruch', 'für'] : ['Round hole', 'Hole', 'for']; const what = m[m.length - 1]; const s = (v) => String(Math.round(Number(v) * 1000));
+        return (round ? `${say[0]} Ø ${s(size.diameter)} ` : `${say[1]} ${s(size.width)} × ${s(size.height)} `) + say[2] + ' ' + what;
       }
       const bytesOf = async (id) => { const own = await model.original(id); if (!own) { const meta = await datasets.get(id); throw new Error(D.t('clash.err.nofile', { name: meta ? meta.name : id })); } return own.bytes instanceof Uint8Array ? own.bytes : new Uint8Array(own.bytes); };
 

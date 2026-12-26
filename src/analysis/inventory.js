@@ -24,34 +24,37 @@
     const FRACTIONS = ['tra', 'mineral', 'metall', 'glas', 'plast', 'gips', 'ovrigt'];
 
     /**
-     * Word stems per fraction, in the Nordic languages and English, with where in a word they count: `word` the whole word, `edge`
+     * Word stems per fraction, in the Nordic languages, English and German, with where in a word they count: `word` the whole word, `edge`
      * at its start or end (compounds name the thing first or last: träpanel, limträ), `any` anywhere (long stems only). The IFC4
      * recommended categories (concrete, steel, aluminium, block, brick, stone, wood, glass, gypsum, plastic) are among them.
      */
     const STEMS = {
-      tra: { word: ['lumber', 'clt', 'osb', 'mdf', 'hdf', 'glulam'], edge: ['trä', 'træ', 'wood', 'timber', 'virke', 'faner', 'fanér', 'spån', 'puu', 'timbur'], any: ['plywood', 'limträ', 'kryssfaner', 'träfiber'] },
-      mineral: { word: ['block', 'masonry', 'murverk'], edge: ['sten', 'stein', 'stone', 'kakel', 'tegl', 'kivi'], any: ['beton', 'concrete', 'tegel', 'brick', 'klinker', 'clinker', 'keramik', 'ceramic', 'keraami', 'granit', 'marmor', 'marble', 'kalksten', 'limestone', 'skiffer', 'slate', 'murblock', 'tiili', 'steyp'] },
-      metall: { word: [], edge: ['stål', 'stál', 'steel', 'järn', 'jern', 'iron', 'zink', 'zinc', 'sink', 'plåt', 'teräs', 'rauta'], any: ['metall', 'metal', 'aluminium', 'aluminum', 'koppar', 'kobber', 'copper', 'mässing', 'messing', 'brass', 'rostfri', 'stainless', 'kupari'] },
-      glas: { word: [], edge: ['glas', 'glass', 'gler', 'lasi'], any: ['glazing'] },
-      plast: { word: ['pvc', 'pe', 'pp', 'eps', 'xps', 'pur', 'pir', 'hdpe', 'ldpe', 'pex', 'pmma', 'abs'], edge: [], any: ['plast', 'polyeten', 'polyethylen', 'polypropen', 'polypropylen', 'polystyren', 'polystyrene', 'polyuretan', 'polyurethane', 'polykarbonat', 'polycarbonate', 'vinyl', 'akryl', 'acrylic', 'nylon', 'muovi'] },
+      tra: { word: ['lumber', 'clt', 'osb', 'mdf', 'hdf', 'glulam'], edge: ['trä', 'træ', 'wood', 'holz', 'timber', 'virke', 'faner', 'fanér', 'spån', 'puu', 'timbur'], any: ['plywood', 'limträ', 'kryssfaner', 'träfiber', 'furnier', 'spanplatte'] },
+      mineral: { word: ['block', 'masonry', 'murverk', 'mauerwerk'], edge: ['sten', 'stein', 'stone', 'kakel', 'fliese', 'fliesen', 'tegl', 'kivi'], any: ['beton', 'concrete', 'tegel', 'brick', 'ziegel', 'klinker', 'clinker', 'keramik', 'ceramic', 'keraami', 'granit', 'marmor', 'marble', 'kalksten', 'limestone', 'skiffer', 'slate', 'schiefer', 'murblock', 'tiili', 'steyp'] },
+      metall: { word: ['blei', 'zinn'], edge: ['stål', 'stál', 'steel', 'stahl', 'eisen', 'blech', 'järn', 'jern', 'iron', 'zink', 'zinc', 'sink', 'plåt', 'teräs', 'rauta'], any: ['metall', 'metal', 'aluminium', 'aluminum', 'koppar', 'kobber', 'copper', 'kupfer', 'mässing', 'messing', 'brass', 'rostfri', 'stainless', 'kupari'] },
+      glas: { word: [], edge: ['glas', 'glass', 'gler', 'lasi'], any: ['glazing', 'verglasung'] },
+      plast: { word: ['pvc', 'pe', 'pp', 'eps', 'xps', 'pur', 'pir', 'hdpe', 'ldpe', 'pex', 'pmma', 'abs'], edge: [], any: ['plast', 'kunststoff', 'styropor', 'hartschaum', 'polystyrol', 'polyurethan', 'polyeten', 'polyethylen', 'polypropen', 'polypropylen', 'polystyren', 'polystyrene', 'polyuretan', 'polykarbonat', 'polycarbonate', 'vinyl', 'akryl', 'acryl', 'nylon', 'muovi'] },
       gips: { word: [], edge: ['gips', 'gifs', 'gypsum', 'kipsi'], any: ['plasterboard'] },
     };
     /** Words that name no fraction although they hold one's stem: mineral, glass and stone wool, and composites. */
     const EXCLUDED = [
-      { rule: 'wool', test: (w) => (w.length >= 6 && /(ull|uld|villa)$/.test(w)) || w.includes('wool') },
-      { rule: 'composite', test: (w) => /glasfib|glassfib|fiberglas|fibreglas|fibercement|fibre?cement|komposit|composite/.test(w) },
+      { rule: 'wool', test: (w) => (w.length >= 6 && /(ull|uld|villa)$/.test(w)) || /wool|wolle|(?:mineral|stein|glas)woll|mineralfaser/.test(w) },
+      { rule: 'composite', test: (w) => /glasfib|glassfib|glasfaser|faserzement|verbundwerkstoff|fiberglas|fibreglas|fibercement|fibre?cement|komposit|composite/.test(w) },
     ];
     const words = (s) => String(s || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 2);
+    /** Reinforced concrete is concrete and its bars are steel, though German puts both words in one: Stahlbeton, Betonstahl. @param {string} w */
+    const thing = (w) => w.replace(/stahl(?=beton)|beton(?=stahl)/, '');
     /** The fractions a text names, each with the word that named it, and the first word that excludes a fraction. */
     function scan(text) {
       const list = words(text);
       for (const w of list) for (const ex of EXCLUDED) if (ex.test(w)) return { excluded: { rule: ex.rule, word: w }, found: new Map() };
       const found = new Map();
-      for (const w of list) {
+      for (const said of list) {
+        const w = thing(said);
         for (const f of Object.keys(STEMS)) {
           const s = STEMS[f];
           if (found.has(f)) continue;
-          if (s.word.includes(w) || s.edge.some((x) => w.startsWith(x) || w.endsWith(x)) || s.any.some((x) => w.includes(x))) found.set(f, w);
+          if (s.word.includes(w) || s.edge.some((x) => w.startsWith(x) || w.endsWith(x)) || s.any.some((x) => w.includes(x))) found.set(f, said);
         }
       }
       return { excluded: null, found };
@@ -83,15 +86,15 @@
 
     // ---- hazardous substances: only what the model says ---------------------------------------------------------------
     /** Words in a set's or a property's name that say it is about hazardous substances or hazardous waste. */
-    const HAZARD_WORDS = ['hazard', 'farlig', 'svhc', 'asbest', 'pcb', 'toxic', 'giftig', 'dangerous'];
-    /** Names that hold such a word but say something else: NonHazardousWaste, FireHazardFactor. */
-    const NOT_HAZARD = /^(non|fire)/i;
+    const HAZARD_WORDS = ['hazard', 'farlig', 'svhc', 'asbest', 'pcb', 'toxic', 'giftig', 'dangerous', 'gefahrstoff', 'gefährlich', 'schadstoff'];
+    /** Names that hold such a word but say something else: NonHazardousWaste, FireHazardFactor, asbestfri, schadstofffrei. */
+    const NOT_HAZARD = /^(non|fire|nicht|ungef)|(fri|fritt|frei|free)$/i;
     /**
      * Pset_Risk's RiskType values that name a hazardous substance or hazard (IFC 4.3), which Ändra's Farligt ämne writes (F197 b);
      * its other values (FALL, NOISE_EFFECTS …) are risks of the work, not of the material.
      */
     const RISK_TYPES = new Set(['HAZARD', 'ASBESTOSEFFECTS', 'LEADEFFECTS', 'CHEMICALEFFECTS', 'MATERIALEFFECTS', 'HAZARDOUSDUST', 'SILICADUST', 'WOODDUST']);
-    const NO = new Set(['', 'false', 'f', '.f.', 'no', 'nej', 'nei', 'ei', 'none', 'ingen', 'inga', 'inget', 'ingenting', '0', '-', 'n/a', 'na']);
+    const NO = new Set(['', 'false', 'f', '.f.', 'no', 'nej', 'nei', 'ei', 'none', 'ingen', 'inga', 'inget', 'ingenting', 'nein', 'kein', 'keine', 'falsch', '0', '-', 'n/a', 'na']);
     /**
      * Whether a property says the element holds a hazardous substance or gives hazardous waste: its set or its name names such a
      * thing (or it is Pset_Risk and its value does: a RiskType of a substance, or a text naming one), and its value says yes (true, a

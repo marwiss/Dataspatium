@@ -207,6 +207,9 @@
       await waitFor(() => view.el.querySelector('[data-opencde-file="hus.ifc"]'), 'the file'); assert.ok(!view.el.querySelector('[data-opencde-large-button]'), 'not offered');
       assert.ok(!/ifc_geometry/.test(t('large.err.unsupported')), 'said in plain words');
       gives = true; await view.loadFiles(); const open = async () => { press(await waitFor(() => view.el.querySelector('[data-opencde-large-button]'), 'Stor modell')); const body = await waitFor(() => dialog('[data-opencde-large]'), 'the choice'); press(Array.from(body.closest('dialog').querySelectorAll('.dm-dialog-actions dm-button')).pop()); };
+      // In a narrow card the name stays readable and the buttons go under it.
+      const large = await waitFor(() => view.el.querySelector('[data-opencde-large-button]'), 'the button'); const line = /** @type {HTMLElement} */ (view.el.querySelector('[data-opencde-file="hus.ifc"]')); line.style.width = '240px';
+      const name = line.querySelector('.dm-truncate').getBoundingClientRect(); assert.ok(name.width >= 160, `the name is ${name.width} px`); assert.ok(line.scrollWidth <= 241, `the row is ${line.scrollWidth} px`); assert.ok(large.getBoundingClientRect().top >= name.bottom - 1, 'the button is under the name'); line.style.width = '';
       await open(); const bar = await waitFor(() => dialog('[data-waiting][indeterminate]'), 'the wait'); const box = bar.closest('dialog');
       assert.ok(box.textContent.includes(t('large.waiting', { n: 0 }).slice(0, 30)), box.textContent);
       press(box.querySelector('.dm-dialog-actions dm-button')); await waitFor(() => !s.fetching, 'stopped'); assert.deepEqual([asked, s.error], [1, '']);

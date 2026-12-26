@@ -85,7 +85,7 @@
     }
 
     // ---------------------------------------------------------------------------- keeping
-    const plain = (e) => { const { live: _live, ...rest } = e; return rest; };
+    const plain = (e) => { const { live: _live, far: _far, ...rest } = e; return rest; };
     const save = (e) => { writing = writing.then(() => idb.setSetting(PREFIX + e.id, plain(e))).catch((err) => D.log('ai-log', 'an entry was not kept', err)); return writing; };
     /** The oldest that only read go first; what is taken away is counted, and a change that goes is said (`dropped`). */
     async function trim() {
@@ -120,6 +120,8 @@
       live.delete(entry.id); void save(entry); tell('end', entry);
       if (++sinceTrim >= tuning.every) { sinceTrim = 0; writing = writing.then(trim).catch((err) => D.log('ai-log', 'old entries', err)); }
     }
+    /** How far a command under way has come, for those who show it (`far`, never kept). @param {any} entry @param {{done: number, total: number}} how */
+    function far(entry, how) { if (live.has(entry.id) && how.total > 0) { entry.far = Math.min(1, how.done / how.total); tell('far', entry); } }
     const signalOf = (entry) => { const x = live.get(entry.id); return x ? x.controller.signal : null; };
     /** An AI's commands under way; with `all` the person's own too. @param {boolean} [all] */
     const running = (all) => Array.from(live.values(), (x) => x.entry).filter((e) => all || !e.own);
@@ -169,6 +171,6 @@
       change(entry, { undone: new Date().toISOString() });
       return true;
     }
-    return { PREFIX, tuning, HIDDEN, modeOf, masked, brief, short, begin, change, end, signalOf, running, parent, list, clear, subscribe, onStop, stop, undoable, undo };
+    return { PREFIX, tuning, HIDDEN, modeOf, masked, brief, short, begin, change, far, end, signalOf, running, parent, list, clear, subscribe, onStop, stop, undoable, undo };
   });
 })();

@@ -372,7 +372,8 @@
         try {
           // A picture goes in the answer after the person's yes: what it is of in their words, and the row it has in the log.
           const show = (/** @type {Blob|null} */ blob, /** @type {any} */ about) => pictures.show(blob, Object.assign({ shows: [D.require('data/step-words').title(cmd.name, Object.assign({}, given, about.datasets[0] ? { dataset: about.datasets[0].name } : {})), about.more].filter(Boolean).join(': ') }, about), options.pictures, { signal: options.signal, entry: options.entry });
-          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await besides(cmd, given, () => cmd.run(present(given), { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai, trusted: !!options.trusted, approve: options.approve, closed: options.closed, approved: shownAs, show }));
+          const progress = (/** @type {{done: number, total: number}} */ how) => { if (options.entry) aiLog.far(options.entry, how); };
+          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await besides(cmd, given, () => cmd.run(present(given), { signal: options.signal, progress, unattended: !!options.unattended, ai: !!options.ai, trusted: !!options.trusted, approve: options.approve, closed: options.closed, approved: shownAs, show }));
           const result = made === undefined ? null : JSON.parse(JSON.stringify(made));
           if (strict && !asked.form && cmd.returns) { const off = check(cmd.returns, result); if (off.length) throw new Error('The answer of ' + cmd.name + ' is not what the register says: ' + off.slice(0, 5).join('; ')); }
           // One operation by its address either happened or did not; the steps of change_model say which of them was wrong.
@@ -737,7 +738,9 @@
           findings: list(r.findings, 20).map((f) => ({ level: f.level || null, message: String(f.message || '').slice(0, 300), ifc_class: f.ifc_class || null, id: f.id === undefined ? null : f.id })),
           created: list(r.created, MAX_ROWS).map(brief), changed: list(r.changed, MAX_ROWS).map(brief), deleted: list(r.deleted, MAX_ROWS).map(brief),
           notes: list(r.notes, 20).map((n) => String(n).slice(0, 300)),
+          // What the steps put in the way of something (analysis/change-clashes); null when they made or moved nothing.
           // What IfcOpenShell could not read of the file and the new version therefore lacks (data/read-loss).
+          clashes: r.clashes || null,
           losses: r.losses && D.require('data/read-loss').any(r.losses) ? { instances: Number(r.losses.instances) || 0, values: Number(r.losses.values) || 0, cut: !!r.losses.cut } : null,
         };
       }
@@ -758,6 +761,8 @@
       /**
        * The core's reads (the catalogue's `reads`, B-404) by their own names and arguments, with a dataset for the model; the answer is
        * the core's. When Python does not run the person is asked whether it may start (data/python-ask, P-3023).
+       * One of two versions can take minutes: it says how far it has come, and Stoppa AI:n ends it (P-2978). The others are too quick
+       * for that, since where the page cannot interrupt Python its session goes with the job.
        * @param {string} name @param {string[]} given the arguments that are datasets @param {any} [preset] what the app gives when null
        */
       const defineRead = (name, given, preset) => define({
@@ -766,7 +771,8 @@
           const of = []; for (const k of given) of.push(await modelDataset(a[k])); const ids = of.map((d) => d.id);
           await python.need(ctx, titleOf(name, a, of[0]));
           const rest = Object.assign({}, preset, a); for (const k of given) delete rest[k];
-          try { return await D.require('data/ifc-ops').coreRead(name, ids, rest); } catch (err) {
+          try { return await D.require('data/ifc-ops').coreRead(name, ids, rest, given.length > 1 && ctx ? { signal: ctx.signal, onProgress: ctx.progress } : {}); } catch (err) {
+            if (ctx && ctx.signal && ctx.signal.aborted) throw new Error(t('python.interrupted'));
             throw new Error(await D.ensure(['ai'], () => D.require('ai/core-words').refusalOf(err)));
           }
         },
@@ -783,7 +789,7 @@
             // The steps are checked whether Python may start or not; only the copy waits for it.
             if (!(await python.ready(ctx, titleOf('check_model_changes', a, d)))) out.preview = { error: t('commands.err.python.read') };
             else {
-              const got = await D.require('data/ifc-ops').previewChangeset(d.id, JSON.stringify((await writeToolsOf()).toModel(cs)), { changesetId: cs.id });
+              const got = await D.require('data/ifc-ops').previewChangeset(d.id, JSON.stringify((await writeToolsOf()).toModel(cs)), { changesetId: cs.id, near: true });
               out.preview = Object.assign(reportOf(got.report), { warnings: await reachIn(d.id, got, cs.ops) });
             }
           }
@@ -794,7 +800,7 @@
       async function tryModel(id, text) {
         const { cs, steps, wrong } = await changeSetOf(id, text); if (wrong) return { cs, steps, wrong };
         const changes = JSON.stringify((await writeToolsOf()).toModel(cs));
-        const got = await D.require('data/ifc-ops').previewChangeset(id, changes, { changesetId: cs.id });
+        const got = await D.require('data/ifc-ops').previewChangeset(id, changes, { changesetId: cs.id, near: true });
         return { cs, steps, wrong, changes, got, reach: reachIn(id, got, cs.ops) };
       }
       const tryKey = (/** @type {string} */ id, /** @type {string} */ text) => id + ':' + datasets.contentMarker(id) + ':' + text;
@@ -835,7 +841,7 @@
           const provenance = { source: 'bridge', note: a.note ? String(a.note).slice(0, 500) : '', at: new Date().toISOString() };
           const warnings = (await reach) || []; // read of the model as it was, before it is changed
           const result = await recipes.apply(d.id, 'ifc_changeset', { changes, provenance: JSON.stringify(provenance), changeset_id: cs.id }, Object.assign({ ai: !!(ctx && ctx.ai) }, askOf(ctx)));
-          return Object.assign({ done: true, changeset_id: cs.id, steps: nextMade(steps, result && result.report) }, reportOf(result && result.report), warnings.length ? { warnings } : {});
+          return Object.assign({ done: true, changeset_id: cs.id, steps: nextMade(steps, result && result.report) }, reportOf(Object.assign({}, result && result.report, { clashes: got.report.clashes, notes: (got.report.near_said || []).concat((result && result.report && result.report.notes) || []) })), warnings.length ? { warnings } : {});
         },
       });
 
@@ -1118,7 +1124,7 @@
       async function reviewed(given, connector, project, ctx) {
         const texts = Object.fromEntries(Object.entries(given).filter(([, v]) => v).map(([k, v]) => [k, String(v)]));
         const out = await D.ensure(['share'], () => D.require('ui/share/issue-review').issue(null, { texts, server: connector.name, project: project.name }));
-        if (ctx && ctx.signal && ctx.signal.aborted) throw new Error(t('commands.err.cancelled'));
+        if (ctx && ctx.signal && ctx.signal.aborted) throw new Error(t('python.interrupted'));
         if (!out) throw Object.assign(new Error(t('commands.err.review')), { refused: true });
         return { texts: out.texts, changed: Object.keys(texts).filter((k) => out.texts[k] !== texts[k]) };
       }

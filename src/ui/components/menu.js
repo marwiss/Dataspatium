@@ -286,7 +286,7 @@
       return out;
     }
 
-    let popSeq = 0;
+    let popSeq = 0; /** The least room between a panel and the window's left edge, in pixels. */ const EDGE = 8;
     /**
      * A panel that a button opens and closes under itself (the top bar's activity and notices, F587 a): not modal, its content
      * live elements that the caller keeps up to date, so that it is right while it is open. The panel lies in the button's own
@@ -312,6 +312,8 @@
         if (isOpen()) return;
         if (current) current.close(false);
         panel.hidden = false;
+        // Its right edge is the button's: under a button near the window's left edge it is moved in, so that its text is not cut.
+        panel.style.right = ''; const left = panel.getBoundingClientRect().left; if (left < EDGE) panel.style.right = `${Math.floor(left - EDGE)}px`;
         btn.setAttribute('aria-expanded', 'true');
         document.addEventListener('pointerdown', outside, true);
         const first = focusables()[0];

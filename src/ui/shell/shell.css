@@ -240,6 +240,9 @@ dm-splitter:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-
 @media (max-width: 759px) { .dm-tool-pick { display: flex; } dm-tabs.dm-tool-tabs { display: none; } }
 .dm-page-head { display: flex; align-items: center; justify-content: space-between; gap: var(--dm-s-3); flex-wrap: wrap; }
 .dm-page-head h1 { font-size: var(--dm-text-xl); display: flex; align-items: center; gap: var(--dm-s-2); min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+/* A tag beside the title goes under it when both do not fit, so that the title keeps its words whole. */
+.dm-page-head h1:has(> dm-badge) { flex-wrap: wrap; }
+.dm-page-head h1 > dm-badge { max-width: 100%; white-space: normal; }
 .dm-page-badges { flex: 1 1 auto; }
 .dm-page-badges:empty { display: none; }
 .dm-catalog .dm-list-main { overflow-wrap: anywhere; }
@@ -308,6 +311,8 @@ dm-splitter:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-
   .dm-brand { border-right: 0; padding-right: 0; margin-right: 0; }
   .dm-topbar.dm-fit-8 .dm-tb-assistant { display: none; } /* in Fler alternativ, so that the help keeps its place */
 }
+/* All ten names in one row, also in Safari, whose letters are a little wider in the largest text. Where there is room the buttons share it as before. */
+@media (min-width: 760px) and (max-width: 899px) { .dm-mode-btn { padding: 0 2px; } }
 /* Phones and portrait tablets: the object panel is a sheet too (data-left="sheet"), the modes scroll sideways when they do not
    fit, and the tool row never floats (ui/tool-row). */
 @media (max-width: 759px) {
@@ -968,7 +973,9 @@ body.dm-presenting { overflow: hidden; }
 /* Building models and drawings (ui/bearbeta/model-view): the drawing, with the table as a tab beside it (F506 a) */
 .dm-model-issues-list { max-height: 40vh; overflow: auto; }
 .dm-model-issue-snapshot { max-width: 100%; border-radius: var(--dm-radius-sm); }
-.dm-opencde-file { align-items: center; gap: var(--dm-s-2); }
+.dm-opencde-file { flex-wrap: wrap; align-items: center; gap: var(--dm-s-2); }
+/* The name keeps a readable width; the buttons go under it where both do not fit. */
+.dm-opencde-file > .dm-grow { flex: 1 1 var(--dm-view-title-min-w); }
 .dm-model-layout { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--dm-s-2); }
 .dm-model-host { position: relative; flex: 2 1 0; min-height: 280px; overflow: hidden; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); background: var(--dm-surface); }
 /* The model's view with the view bar under it (dm-view-bar, F146), bordered together. */
@@ -1101,7 +1108,7 @@ button.dm-gantt-fold, .dm-gantt-label { cursor: pointer; }
 /* The cost items: their names indented by their depth, their numbers in line. */
 .dm-costs th { position: sticky; top: 0; z-index: 1; background: var(--dm-surface); }
 .dm-costs th.dm-num { text-align: right; }
-.dm-costs-name { display: flex; align-items: center; gap: var(--dm-s-1); min-width: 0; }
+.dm-costs-name { display: flex; align-items: center; gap: var(--dm-s-1); min-width: var(--dm-view-title-min-w); }
 .dm-costs tr[data-sum] { font-weight: var(--dm-weight-semibold); }
 .dm-costs td.dm-num > * { vertical-align: middle; }
 @media (max-width: 1099px), (any-pointer: coarse) {

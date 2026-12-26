@@ -432,6 +432,7 @@
     assert.equal(first('Mineralull', ['volume'], 'insulation'), '9000000003', 'the category\'s first product when the word only names the category');
     assert.equal(first('Gips', ['volume'], 'gypsum'), '9000000005');
     assert.equal(first('Betong', ['volume'], null), '9000000001', 'by name: the compound that ends with the word');
+    assert.deepEqual([first('Stahlbeton C30/37', ['volume'], null), first('Stahlbeton', ['volume'], 'Stahlbeton'), first('Mineralwolle', ['volume'], 'Dämmung')], ['9000000001', '9000000001', '9000000003'], 'a German name by what the databases call it (P-2732)');
     assert.equal(first('Innerdörr 9x21', ['area'], null), '9000000006', 'a door per square metre');
     assert.equal(first('Innerdörr 9x21', ['volume'], null), null, 'only resources the quantity can count');
     assert.equal(first('Mineralull', ['volume'], null), null, 'no proposal without a match');

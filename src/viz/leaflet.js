@@ -24,12 +24,12 @@
     const DEFAULT_VIEW = { center: [62, 15], zoom: 4 };
     const MAX_ROWS = 50000;
     const GEOMETRY_NAMES = /^(geometry|geom|wkt|shape|the_geom|geometri)$/i;
-    const LON_NAMES = /^(lon|long|lng|longitude|longitud|x|e|east|easting|ost|öst|x_koord|xkoord|lon_wgs84|longitude_wgs84)$/i;
-    const LAT_NAMES = /^(lat|latitude|latitud|y|n|north|northing|nord|y_koord|ykoord|lat_wgs84|latitude_wgs84)$/i;
+    const LON_NAMES = /^(lon|long|lng|longitude|longitud|x|e|east|easting|ost|öst|x_koord|xkoord|lon_wgs84|longitude_wgs84|längengrad|ostwert|rechtswert)$/i;
+    const LAT_NAMES = /^(lat|latitude|latitud|y|n|north|northing|nord|y_koord|ykoord|lat_wgs84|latitude_wgs84|breitengrad|nordwert|hochwert)$/i;
     /** Words in a column name that mean a coordinate: `ost_koord` does, `kostnad` does not. */
-    const LON_TOKENS = new Set(['lon', 'long', 'lng', 'longitude', 'longitud', 'east', 'easting', 'ost', 'öst']);
-    const LAT_TOKENS = new Set(['lat', 'latitude', 'latitud', 'north', 'northing', 'nord', 'norr']);
-    const hasToken = (name, set) => String(name).replace(/([a-zåäöæø])([A-ZÅÄÖÆØ])/g, '$1 $2').toLowerCase().split(/[^a-zåäöæø0-9]+/).some((word) => set.has(word));
+    const LON_TOKENS = new Set(['lon', 'long', 'lng', 'longitude', 'longitud', 'east', 'easting', 'ost', 'öst', 'längengrad', 'ostwert', 'rechtswert']);
+    const LAT_TOKENS = new Set(['lat', 'latitude', 'latitud', 'north', 'northing', 'nord', 'norr', 'breitengrad', 'nordwert', 'hochwert']);
+    const hasToken = (name, set) => String(name).replace(/([a-zåäöüßæø])([A-ZÅÄÖÜÆØ])/g, '$1 $2').toLowerCase().split(/[^a-zåäöüßæø0-9]+/).some((word) => set.has(word));
     const newId = () => 'ly_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
     // ---- grids and the published page's library ------------------------------------------------------------

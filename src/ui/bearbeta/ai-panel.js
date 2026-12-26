@@ -634,7 +634,7 @@
           s.previewing = true; s.error = ''; sayFetched(); render();
           const asked = markOf(s.changeset); const t0 = performance.now();
           try {
-            const out = await ifcOps.previewChangeset(options.datasetId, writeTools.toModel(s.changeset), Object.assign({ ids: building() ? await requirements() : null, changesetId: s.changeset.id }, byItself === true ? { ask: false } : {}));
+            const out = await ifcOps.previewChangeset(options.datasetId, writeTools.toModel(s.changeset), Object.assign({ ids: building() ? await requirements() : null, changesetId: s.changeset.id, near: true }, byItself === true ? { ask: false } : {}));
             if (byItself === true) { if (performance.now() - t0 > AUTO.ms) tooSlow = true; } else triedByPerson = true;
             // A step came or went meanwhile: the preview is of another change set than the one shown.
             const now = markOf(s.changeset);

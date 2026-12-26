@@ -198,7 +198,7 @@
     const FINISH = /färg(?!ad)|målning|paint(?!ed)|lasyr|(?<!\p{L})lack(?!\p{L})|(?<!out)puts(?!skiv|ad)|puds(?!er|et)|puss(?!e)|plaster|stucco|(?<!\p{L})render(ing)?(?!\p{L})|kakel|(?<!lätt|let|lett)klinker|(?<!\p{L})flis(e|er|ene)?(?!\p{L})|(væg|vegg|gulv)flis|granitkeramik|keramisk|(?<!\p{L})tiles?(?!\p{L})|mosai[kc]|terrazzo|spackel|sparkel|spartel|spartl|(?<!för)maling|(?<!\p{L})lakk?(?!\p{L})|maali|maalaus|lakka(?!\p{L})|rappaus|kaakeli|(?<!kevyt)klinkkeri|keraami|mosaiikki|tasoite|(?<!\p{L})farbe|anstrich|(?<!\p{L})(\p{L}{0,8})putz(?!träger)|fliese|spachtel|málning|málun|múrhúð|flísa|flís(?!\p{L})/u;
     const OUTSIDE = /fasad|fa[cç]ade|utvänd|udvendig|utvendig|ulko|julkisivu|utanhúss|(?<!\p{L})(external|exterior)|tegel|tegl|tiili|múrstein|brick|vindskydd|vindsp[eæ]rre|tuulensuoja|utegips|außen|ziegel|dachpappe|dachbahn|takpapp|tagpap|þakpapp|kattohuopa|tak(panna|pannor|stein)|tagsten|roofing|cladding/u;
     const INSIDE = /invänd|indvendig|innvendig|(?<!\p{L})innen|sisä|innanhúss|kipsi|gifs|(?<!\p{L})(internal|interior)|gips|gypsum/u;
-    const VAPOUR = /ångspärr|dampsp[æe]rre|höyrynsul|rakasperr|ångbroms|plastfolie|diffusionsspärr|vapou?r/; const INSULATION = /isoler|isolas|eriste|einangrun|(mineral|glas|sten)uld|(glass|stein)ull|glerull|(mineraali|lasi|kivi)villa|insulation|mineralull|glasull|stenull|cellplast|(?<!\p{L})(eps|xps|pir)(?!\p{L})/u;
+    const VAPOUR = /ångspärr|dampsp[æe]rre|höyrynsul|rakasperr|ångbroms|plastfolie|diffusionsspärr|vapou?r|dampf(bremse|sperre)/; const INSULATION = /isoler|isolas|eriste|einangrun|(mineral|glas|sten)uld|(glass|stein)ull|glerull|(mineraali|lasi|kivi)villa|insulation|mineralull|glasull|stenull|dämm(ung|stoff|platte)|(mineral|glas|stein)wolle|cellplast|(?<!\p{L})(eps|xps|pir)(?!\p{L})/u;
     /** A surface layer is thin; a thicker one of such a material (m) is left to the person. */
     const SURFACE_MOST = 0.03;
     const low = (v) => String(v || '').toLowerCase();
@@ -209,7 +209,7 @@
       return INDOOR.test(name) ? 'indoor' : GYPSUM_PLASTER.test(name) || FINISH.test(name) || /^(paint|färg|maling|maali|málning)$/.test(low(item[4]).trim()) ? 'finish' : '';
     }
     /** What the layer's own category says of it, a finish, and the side that the category or a name gives. */
-    function roleOf(item) { const own = low(item[3]); const c = [own, low(item[0]), low(item[7])].join(' '); return { finish: /finish|ytskikt|overfla[dt]e|pintakäsittely|yfirborð/.test(own), side: /inner ?finish|inside|interior|invänd|indvendig|innvendig|(?<!\p{L})innen|sisäp|innanhúss/.test(c) ? 'room' : /outer ?finish|outside|exterior|utvänd|fasad|fa[cç]ade|udvendig|utvendig|ulkop|julkisivu|utanhúss/.test(c) ? 'outside' : '' }; }
+    function roleOf(item) { const own = low(item[3]); const c = [own, low(item[0]), low(item[7])].join(' '); return { finish: /finish|oberfläche|ytskikt|overfla[dt]e|pintakäsittely|yfirborð/.test(own), side: /inner ?finish|inside|interior|invänd|indvendig|innvendig|(?<!\p{L})innen|sisäp|innanhúss/.test(c) ? 'room' : /outer ?finish|outside|exterior|utvänd|fasad|fa[cç]ade|udvendig|utvendig|ulkop|julkisivu|utanhúss/.test(c) ? 'outside' : '' }; }
     /** Which end of an envelope's layers is outside, by what lies there and by the vapour barrier inside the insulation: 0 the first, 1 the last, null when nothing tells. */
     function outerEnd(items) {
       const bare = items.filter((i) => { const k = finishOf(i); return k !== 'finish' && k !== 'indoor'; });
@@ -567,11 +567,21 @@
       // The same in Danish, Norwegian, Finnish and Icelandic.
       beton: ['6'], betoni: ['6'], steypa: ['6'], teräs: ['8'], stál: ['8'], alumiini: ['8'], ál: ['8'], tegl: ['9'], tiili: ['9'], kivi: ['9'], stein: ['9'], steinn: ['9'], træ: ['12'], tre: ['12'], puu: ['12'], viður: ['12'], timbur: ['12'],
       lasi: ['4'], gler: ['4'], kipsi: ['10'], gifs: ['10'], levy: ['10'], isolasjon: ['7'], eriste: ['7'], einangrun: ['7'], maling: ['5'], maali: ['5'], málning: ['5'],
+      // And in German.
+      stahlbeton: ['6'], stahl: ['8'], metalle: ['8'], ziegel: ['9'], mauerwerk: ['9'], naturstein: ['9'], kalksandstein: ['9'], holz: ['12'], dämmung: ['7'], dämmstoff: ['7'], gipskarton: ['10'], mörtel: ['2'], abdichtung: ['11'], farbe: ['5'],
       glass: ['4'], glas: ['4'], gypsum: ['10'], gips: ['10'], board: ['10'], insulation: ['7'], isolering: ['7'],
       mortar: ['2'], bruk: ['2'], membrane: ['11'], waterproofing: ['11'], tätskikt: ['11'], paint: ['5'], färg: ['5'],
     };
     /** Words that name a whole database category: they choose it but say nothing about which product in it fits best. */
-    const GROUP_ONLY = new Set(['insulation', 'isolering', 'isolasjon', 'eriste', 'einangrun', 'wood', 'timber', 'trä', 'træ', 'tre', 'puu', 'viður', 'timbur', 'board', 'metal', 'metall']);
+    const GROUP_ONLY = new Set(['insulation', 'isolering', 'isolasjon', 'eriste', 'einangrun', 'wood', 'timber', 'trä', 'træ', 'tre', 'puu', 'viður', 'timbur', 'board', 'metal', 'metall', 'metalle', 'holz', 'dämmung', 'dämmstoff', 'mauerwerk']);
+    /** What a German material is called in the databases, in Swedish and English, by the first that the word holds. */
+    const GERMAN = [[/porenbeton/, 'lättbetong', 'aerated'], [/betonstahl|bewehrung/, 'armering', 'reinforcement'], [/beton(?![gi])/, 'betong', 'concrete'], [/brettsperrholz/, 'korslimmat', 'clt'], [/brettschichtholz/, 'limträ', 'glulam'], [/sperrholz/, 'plywood', ''], [/spanplatte/, 'spånskiva', 'particleboard'], [/gips(karton|faser|platte|wand)/, 'gipsskiva', 'gypsum'], [/kalksandstein/, 'kalksandsten', ''], [/holz/, 'trä', 'wood'],
+      [/stahl/, 'stål', 'steel'], [/(?<!dach)ziegel/, 'tegel', 'brick'], [/dachziegel/, 'takpannor', 'tiles'], [/mineralwolle/, 'mineralull', 'mineral'], [/steinwolle/, 'stenull', 'stone'], [/glaswolle/, 'glasull', 'glass'], [/dämm/, 'isolering', 'insulation'], [/mörtel/, 'bruk', 'mortar'], [/putz/, 'puts', 'plaster'], [/fliese/, 'kakel', 'tiles'], [/dampf(bremse|sperre)/, 'ångspärr', 'vapour'], [/farbe/, 'färg', 'paint']];
+    /** A name with what its German words are called in the databases, where none of its own words is there. @param {string} name @param {any[]} pool */
+    function germanToo(name, pool) {
+      const own = words(name).filter((w) => !/\d/.test(w)); const more = own.flatMap((w) => { const g = GERMAN.find((x) => /** @type {RegExp} */ (x[0]).test(w)); return g ? g.slice(1) : []; });
+      return !more.length || pool.some((r) => score(own.join(' '), r) > 0) ? name : [name, ...more].join(' ');
+    }
     const categoryWords = (category) => String(category || '').toLowerCase().split(/[^\p{L}]+/u).filter((w) => MATERIAL_GROUPS[w]);
     /** The database categories an IfcMaterial Category names, or null. @param {string|null|undefined} category @returns {string[]|null} */
     function groupsOf(category) {
@@ -619,7 +629,7 @@
       const pool = resources.filter((r) => compatible(r, kinds));
       const groups = groupsOf(category);
       const within = groups ? pool.filter((r) => groups.includes(String(r.group))) : [];
-      const query = [name].concat(within.length ? categoryWords(category).filter((w) => !GROUP_ONLY.has(w)) : []).join(' ');
+      const query = [germanToo(name, within.length ? within : pool)].concat(within.length ? categoryWords(category).filter((w) => !GROUP_ONLY.has(w)) : []).join(' ');
       const rank = (r) => { const s = score(query, r); if (!r.traits) return s; const f = traits.fit(r.traits, name, uses); return !f || (!s && !f.whole) ? 0 : Math.max(0.5, s + f.points + (f.whole ? 4 : 0) - (r.unit === 'R1' ? 4 : 0)); };
       const ranked = (within.length ? within : pool).map((r, i) => ({ r, i, s: rank(r) }));
       return (within.length ? ranked : ranked.filter((x) => x.s > 0)).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, limit).map((x) => x.r);

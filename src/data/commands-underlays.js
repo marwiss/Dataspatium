@@ -25,7 +25,7 @@
     /** @param {{define: (what: any) => any, modelDataset: (ref: string) => Promise<any>, dataset: (ref: string) => Promise<any>}} own */
     function add({ define, dataset, modelDataset }) {
       const kit = () => D.ensure(['bearbeta', 'ai'], () => ({ underlays: D.require('data/underlays'), reading: D.require('data/underlay-drawing'), parts: D.require('data/drawing-parts'), finds: D.require('data/drawing-finds'), set: D.require('data/drawing-set'), pages: D.require('data/page-storeys'),
-        apart: D.require('data/drawings-apart'), halves: D.require('data/drawing-halves'), tools: D.require('ui/bearbeta/model-tools'), place: D.require('data/underlay-place'), storey: D.require('viz/ol-storey') }));
+        apart: D.require('data/drawings-apart'), halves: D.require('data/drawing-halves'), note: D.require('ui/bearbeta/scale-note'), sizes: D.require('data/drawing-scale'), straight: D.require('data/picture-straight'), tools: D.require('ui/bearbeta/model-tools'), place: D.require('data/underlay-place'), storey: D.require('viz/ol-storey') }));
 
       /** The model's storeys with their plans, each by the key the steps and the underlays name it with. */
       async function storeysOf(k, d) {
@@ -107,11 +107,18 @@
           const files = kind === 'dxf' ? [] : await k.underlays.filesOf(from, kind); const file = a.file ? files.find((f) => f.name === a.file) : files[0];
           if (kind !== 'dxf' && !file) throw new Error(say('err.file', { name: String(a.file || ''), list: files.map((f) => f.name).slice(0, 20).join(', ') }));
           if (a.page && (kind !== 'pdf' || a.page > file.pages)) throw new Error(say('err.page', { n: a.page, of: kind === 'pdf' ? file.pages : 1 }));
-          if (!!a.drawing_points !== !!a.model_points) throw new Error(say('err.pair'));
-          if (a.drawing_points && (a.origin || a.scale || a.rotation)) throw new Error(say('err.both'));
+          const long = a.length || (a.paper_length ? a.paper_length / 100 * (a.scale || ASSUMED) : 0); if ((a.length ? 1 : 0) + (a.paper_length ? 1 : 0) + (a.model_points ? 1 : 0) > 1) throw new Error(say('err.lengths')); if (a.length && a.scale) throw new Error(say('err.length.scale'));
+          if (!!a.drawing_points !== !!(a.model_points || long)) throw new Error(say('err.pair'));
+          if (a.model_points && (a.origin || a.scale || a.rotation)) throw new Error(say('err.both'));
           if (a.units && kind !== 'dxf') throw new Error(say('err.units'));
           const item = k.underlays.normalize({ dataset: from.id, kind, file: file && file.name, page: a.page, storey: at.key, origin: [0, 0], scale: kind === 'dxf' ? 1 : ASSUMED, rotation: a.rotation || 0, units: kind === 'dxf' ? a.units || 'mm' : undefined, opacity: a.opacity === undefined ? 0.6 : a.opacity, visible: true });
-          const src = await k.underlays.sourceOf(item); const uncertain = /** @type {string[]} */ ([]);
+          let src = await k.underlays.sourceOf(item); const came = src.size;
+          if (a.corners) {
+            // A photo made straight: the points are still those of the picture as it came.
+            if (kind !== 'image') throw new Error(say('err.corners.kind')); const got = Array.isArray(a.corners) && a.corners.every((p) => Array.isArray(p) && p.length === 2) ? k.straight.cornersOf(a.corners.map((p) => [p[0] / came[0], 1 - p[1] / came[1]])) : null; if (!got) throw new Error(t('model.plan.underlays.straight.bad'));
+            item.corners = got; src = await k.underlays.sourceOf(item);
+          }
+          const uncertain = /** @type {string[]} */ ([]);
           if (kind === 'dxf') { if (!a.units && src.units) item.units = src.units; if (src.swapped) item.swapped = true; if (!a.units && !src.units) uncertain.push(say('units')); if (src.cut) uncertain.push(t('model.plan.underlays.cut')); }
           const page = await pageFacts(k, item, src);
           // A sheet with several drawings: the storey's own, or the one asked for, in the scale written at it.
@@ -119,17 +126,19 @@
           if (a.part) item.drawing = a.part - 1; else if (shown && view && view.drawings.length > 1 && !k.apart.isOf(shown.name, at.key)) uncertain.push(say('sheet.other', { name: shown.name || String(view.which + 1), list: view.drawings.map((x) => x.name || '-').join('; ') }));
           const said = (shown && shown.scale) || page.own;
           let scaled = kind === 'dxf' ? 'drawing' : said ? 'drawing' : 'assumed'; if (said) item.scale = said;
-          if (a.scale) { item.scale = a.scale; scaled = 'given'; }
+          if (a.scale && !long) { item.scale = a.scale; scaled = 'given'; }
+          const ownPoints = () => pair(a.drawing_points, 'drawing_points').map((p) => k.straight.between(item.corners, came).to(p.map((v) => v * perOwn(kind))));
+          if (long) { const own = ownPoints(); const got = k.underlays.oneLength(item, own[0], own[1], long); if (!got) throw new Error(t('model.plan.underlays.cal.same')); item.scale = got.scale; scaled = 'length'; if (a.paper_length) uncertain.push(say('paper')); }
           let placed = ''; let sure = true;
-          if (a.drawing_points) {
-            const own = pair(a.drawing_points, 'drawing_points').map((p) => p.map((v) => v * perOwn(kind))); const to = pair(a.model_points, 'model_points');
+          if (a.model_points) {
+            const own = ownPoints(); const to = pair(a.model_points, 'model_points');
             const got = k.underlays.twoPoint(own[0], own[1], to[0], to[1], item.units, item.swapped); if (!got) throw new Error(t('model.plan.underlays.cal.same'));
             Object.assign(item, got); placed = 'points'; scaled = 'points';
           } else if (a.origin) { if (a.origin.length !== 2) throw new Error(say('err.origin')); item.origin = a.origin.slice(); placed = 'given'; }
           const box = boxOf(plan); view = viewed(); const others = await beside(k, d.id, item, at.key, view);
           if (!placed && kind === 'dxf') {
             // The drawing's own coordinates, or where its coordinate system and the model's put it.
-            const got = a.rotation || a.scale ? null : await k.place.find(d.id, item, src, (p) => k.storey.toPlan(k.storey.frameOf(plan), p)).catch((err) => { D.log('commands', err); return null; });
+            const got = a.rotation || a.scale || long ? null : await k.place.find(d.id, item, src, (p) => k.storey.toPlan(k.storey.frameOf(plan), p)).catch((err) => { D.log('commands', err); return null; });
             if (got && got.at) { Object.assign(item, got.at); placed = 'map'; } else {
               placed = 'drawing'; const ext = k.underlays.extentOf(item, src); sure = !!box && ext[0] <= box[2] && ext[2] >= box[0] && ext[1] <= box[3] && ext[3] >= box[1];
               if (got && got.crs) uncertain.push(t(got.why === 'far' ? 'model.plan.underlays.map.far' : 'model.plan.underlays.map.none', { km: num(Math.round((got.distance || 0) / 1000)), crs: got.crs }));
@@ -245,12 +254,15 @@
             if (summary.cut) notes.push(t('model.plan.parts.cut'));
             if (stated && Math.abs(stated - item.scale) > NEAR * item.scale) notes.push(say('scale.other', { used: ratio(item.scale), said: ratio(stated) }));
             if (item.kind !== 'dxf') { notes.push(say('unverified')); if (!stated) notes.push(say('scale.unproved', { n: item.kind === 'image' ? num(item.scale, 2) : ratio(item.scale) })); }
+            // What the doors say of the scale: a suggestion for the person, told at once when no building is like what it is now.
+            const facts = await k.reading.factsFor(item, read.source, ctx.signal).catch((err) => { D.log('commands', err); return null; }); const hint = facts && k.note.suggested(item, facts); const size = facts && k.note.words(item, facts, item.scale); const door = facts && k.sizes.seen(facts, k.underlays.transformOf(item).factor).door;
+            if (size && size.odd) notes.unshift(size.text + ' ' + t('model.plan.scale.' + size.odd));
             if (read.from === 'scan') notes.push(say('texts'));
             if (lay && lay.moved) notes.push(say('moved', { x: num(lay.origin[0], 3), y: num(lay.origin[1], 3) }));
             if (made.rest) notes.push(t('model.plan.parts.rest', { n: made.rest, max: D.require('ai/model-ops').LIMITS.max_steps }));
             if (made.leftOut.open) notes.push(t('model.plan.parts.unwalled', { n: made.leftOut.open }));
             const grain = (Number(read.source && read.source.grain) || 0) * factor * 1000;
-            return { underlay: no + 1, storey: at.key, read_from: read.from, scale: item.scale, scale_stated: stated, exact_mm: read.from === 'dxf' ? null : Math.max(1, Math.round(grain)),
+            return { underlay: no + 1, storey: at.key, read_from: read.from, scale: item.scale, scale_stated: stated, scale_suggested: hint ? hint.scale : null, door_width: door ? round(door) : null, exact_mm: read.from === 'dxf' ? null : Math.max(1, Math.round(grain)),
               layers: summary.layers.map((x) => ({ name: x.name, role: roles.layers[x.name] || null, block: false })).concat(summary.blocks.map((x) => ({ name: x.name, role: roles.blocks[x.name] || null, block: true }))),
               parts: partsOf(drawings, which), joined: whole.joined.map((x) => ({ underlay: x.underlay, name: x.name, by: x.by, off: x.off })), not_joined: whole.apart.map((x) => ({ underlay: x.underlay, name: x.name, off: x.off })),
               measures: { wall_height: measures.wallHeight, door_height: measures.doorHeight, window_height: measures.windowHeight, sill: measures.sill, slab_thickness: measures.slabThickness, stair_rise: measures.stairRise },

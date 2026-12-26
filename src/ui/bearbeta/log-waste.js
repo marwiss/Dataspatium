@@ -59,7 +59,7 @@
         });
       });
 
-      const lang = () => (i18n.language() === 'sv' ? 'sv' : 'en'); const field = (key, more = {}) => Object.assign({ key, label: t('logbook.waste.' + key), tip: t(`logbook.waste.${key}.tip`) }, more);
+      const field = (key, more = {}) => Object.assign({ key, label: t('logbook.waste.' + key), tip: t(`logbook.waste.${key}.tip`) }, more);
       const chosen = (/** @type {any} */ v) => { const x = wasteCodes.treatment(v.treatment); return x ? x.outcomes : wasteCodes.OUTCOMES; };
       function drawFiles() {
         replace(filesEl, basic.button({ label: t('logbook.waste.note'), icon: 'upload', size: 'sm', title: t('logbook.waste.note.tip'), 'data-log-waste-note': '', onClick: async () => { for (const f of await files.pick({ accept: 'image/*,.pdf,.docx,.xlsx,.txt', multiple: true })) s.files.push({ name: f.name, type: f.type, bytes: new Uint8Array(await f.arrayBuffer()) }); if (!s.gone) drawFiles(); } }),
@@ -70,7 +70,7 @@
         const last = r.loads[r.loads.length - 1] || {}; const said = (k) => last[k] || r.plan[k] || ''; s.files = []; drawFiles();
         return opForm.create({ name: 'log-waste-done', grid: true, label: t('logbook.waste.enter'), tip: t('logbook.waste.enter.tip'), icon: 'plus',
           values: { day: i18n.formatDate(), kg: '', treatment: said('treatment'), outcome: said('outcome'), transport: said('transport'), transporter: said('transporter'), receiver: said('receiver'), from: '', to: '' },
-          fields: [field('day', { type: 'date' }), field('kg', { type: 'number' }), field('treatment', { type: 'select', long: true, redraw: true, options: () => [{ value: '', label: '–' }].concat(wasteCodes.TREATMENTS.filter((x) => x.outcomes.length).map((x) => ({ value: x.code, label: `${x.code} ${x[lang()]}` }))) }),
+          fields: [field('day', { type: 'date' }), field('kg', { type: 'number' }), field('treatment', { type: 'select', long: true, redraw: true, options: () => [{ value: '', label: '–' }].concat(wasteCodes.TREATMENTS.filter((x) => x.outcomes.length).map((x) => ({ value: x.code, label: `${x.code} ${wasteCodes.textIn(x, i18n.language())}` }))) }),
             field('outcome', { type: 'select', shown: (v) => chosen(v).length > 1, options: () => [{ value: '', label: t('logbook.waste.unknown') }].concat(wasteCodes.OUTCOMES.map((x) => ({ value: x, label: t('logbook.waste.outcome.' + x) }))) }),
             field('transport', { type: 'select', options: () => opForm.choices(wasteCodes.TRANSPORTS, (x) => t('logbook.waste.transport.' + x), '–') }), ...TEXTS.map((k) => field(k))],
           go: async (v) => {

@@ -47,17 +47,17 @@
       const free = columns.filter((c) => !used.includes(c.name));
       const by = (pred) => free.find(pred) || columns.find(pred) || null;
       const numeric = (c) => c.type === 'integer' || c.type === 'number';
-      const yearLike = (c) => /^(ar|år|year|period|manad|månad|vecka|kvartal)$/i.test(c.name);
+      const yearLike = (c) => /^(ar|år|year|period|manad|månad|vecka|kvartal|jahr|baujahr|monat|woche|quartal|zeitraum)$/i.test(c.name);
       const idLike = (c) => /^(fid|id|rowid|objectid|gid|ogc_fid)$/i.test(c.name);
-      const codeLike = (c) => /kod$|code$|_id$|^id$|nr$/i.test(c.name);
+      const codeLike = (c) => /kod$|code$|_id$|^id$|nr\.?$|nummer$|schlüssel$/i.test(c.name);
       if (kind === 'measure') return by((c) => numeric(c) && !yearLike(c) && !idLike(c)) || by((c) => numeric(c) && !yearLike(c)) || by(numeric);
-      if (kind === 'time') return by((c) => c.type === 'date' || c.type === 'datetime') || by((c) => /^(ar|år|year|tid|period|manad|månad)$/i.test(c.name)) || by((c) => c.type === 'text');
+      if (kind === 'time') return by((c) => c.type === 'date' || c.type === 'datetime') || by((c) => /^(ar|år|year|tid|period|manad|månad|jahr|zeit|monat|zeitraum|datum)$/i.test(c.name)) || by((c) => c.type === 'text');
       if (kind === 'category') return by((c) => c.type === 'text' || c.type === 'boolean') || by((c) => c.type === 'integer');
       if (kind === 'geometry') return by((c) => c.type === 'text' && /^(geometry|geom|wkt|shape|the_geom|geometri)$/i.test(c.name)) || by((c) => c.type === 'text' && /geom|wkt/i.test(c.name));
       // Labels: a name column first (kommun before kommunkod), then any text column that is not a code or geometry.
-      if (kind === 'label') return by((c) => c.type === 'text' && /^(namn|name|kommun|kommunnamn|lan|län|lansnamn|länsnamn|region|regionnamn|omrade|område|station|stationsnamn|plats|ort)$/i.test(c.name)) || by((c) => c.type === 'text' && !codeLike(c) && /namn|name|kommun|region|lan|län|omrade|område|station|plats|ort/i.test(c.name)) || by((c) => c.type === 'text' && !codeLike(c) && !/geom|wkt|shape/i.test(c.name)) || by((c) => c.type === 'text' && !/geom|wkt|shape/i.test(c.name));
-      if (kind === 'longitude') return by((c) => numeric(c) && /^(lon|long|lng|longitude|longitud|x|e|east|easting|ost|öst|x_koord|xkoord|lon_wgs84|longitude_wgs84)$/i.test(c.name)) || by((c) => numeric(c) && /lon|long|east|öst|ost/i.test(c.name) && !/lat/i.test(c.name));
-      if (kind === 'latitude') return by((c) => numeric(c) && /^(lat|latitude|latitud|y|n|north|northing|nord|y_koord|ykoord|lat_wgs84|latitude_wgs84)$/i.test(c.name)) || by((c) => numeric(c) && /lat|north|nord/i.test(c.name));
+      if (kind === 'label') return by((c) => c.type === 'text' && /^(namn|name|kommun|kommunnamn|lan|län|lansnamn|länsnamn|region|regionnamn|omrade|område|station|stationsnamn|plats|ort|bezeichnung|gemeinde|gemeindename|kreis|landkreis|bundesland|stadt|gebiet|standort)$/i.test(c.name)) || by((c) => c.type === 'text' && !codeLike(c) && /namn|name|kommun|region|lan|län|omrade|område|station|plats|ort|bezeichnung|gemeinde|kreis|bundesland|stadt|gebiet/i.test(c.name)) || by((c) => c.type === 'text' && !codeLike(c) && !/geom|wkt|shape/i.test(c.name)) || by((c) => c.type === 'text' && !/geom|wkt|shape/i.test(c.name));
+      if (kind === 'longitude') return by((c) => numeric(c) && /^(lon|long|lng|longitude|longitud|x|e|east|easting|ost|öst|x_koord|xkoord|lon_wgs84|longitude_wgs84|längengrad|ostwert|rechtswert)$/i.test(c.name)) || by((c) => numeric(c) && /lon|long|east|(?<!\p{L})[öo]st/iu.test(c.name) && !/lat/i.test(c.name));
+      if (kind === 'latitude') return by((c) => numeric(c) && /^(lat|latitude|latitud|y|n|north|northing|nord|y_koord|ykoord|lat_wgs84|latitude_wgs84|breitengrad|nordwert|hochwert)$/i.test(c.name)) || by((c) => numeric(c) && /lat|north|nord/i.test(c.name));
       return free[0] || columns[0] || null;
     }
 
@@ -90,7 +90,7 @@
       else state.y = channel(pick(columns, type.y, x ? [x.name] : []), { aggregate: type.aggregate });
       if (type.id === 'histogram' && state.x) { state.x.bin = true; }
       if (type.id === 'heatmap') { state.y = channel(pick(columns, 'category', x ? [x.name] : [])); state.color = channel(pick(columns, 'measure'), { aggregate: 'sum' }); }
-      if ((type.id === 'line' || type.id === 'timeseries' || type.id === 'smallmultiples') && state.x && state.x.type === 'quantitative' && /^(ar|år|year)$/i.test(state.x.field)) state.x.type = 'ordinal';
+      if ((type.id === 'line' || type.id === 'timeseries' || type.id === 'smallmultiples') && state.x && state.x.type === 'quantitative' && /^(ar|år|year|jahr|baujahr)$/i.test(state.x.field)) state.x.type = 'ordinal';
       // Time series: one line per series, or one small chart per series with room for a line each.
       if (type.id === 'timeseries') { state.points = true; state.color = channel(pick(columns, 'category', [state.x && state.x.field, state.y && state.y.field].filter(Boolean))); }
       if (type.id === 'smallmultiples') { state.facet = channel(pick(columns, 'category', [state.x && state.x.field, state.y && state.y.field].filter(Boolean))); state.height = 160; state.facetColumns = 3; state.legend = 'none'; }

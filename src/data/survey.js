@@ -11,7 +11,7 @@
   D.define('data/survey', ['data/mesh-model', 'data/boreholes', 'analysis/line-fit', 'ai/model-ops', 'ai/many-steps'], (meshModel, boreholes, lineFit, catalogue, many) => {
     const LIMITS = catalogue.LIMITS;
     /** What a column can be: a line's, and the height. */
-    const HEIGHT = /^(z|h|höjd|hojd|höjd z|nivå|niva|plushöjd|height|level|elevation|elev|z ?koordinat|z ?coordinate|rh ?2000)$/;
+    const HEIGHT = /^(z|h|höjd|hojd|höjd z|nivå|niva|plushöjd|höhe|hoehe|höhe z|nhn|height|level|elevation|elev|z[ -]?koordinate?|z ?coordinate|rh ?2000)$/;
     const ROLES = ['name', 'x', 'y', 'z']; const NEEDED = ['x', 'y', 'z'];
     /** How far a corner may lie from its face's plane; half of what the core allows (FACE_FLAT). */
     const FLAT = 0.0005;

@@ -27,6 +27,7 @@ Usage:
     python tools/check_bridge.py folder     # only the folder for the app's datasets (--folder)
     python tools/check_bridge.py folder-ps  # the same against the PowerShell bridge (-Folder), on Windows
     python tools/check_bridge.py chat       # only the AI chat (--chat): the one-time link and MCP over HTTP
+    python tools/check_bridge.py pictures   # the pictures that tools/dataspatium.py writes and never prints, without a bridge
     python tools/check_bridge.py chat-ps    # the same against the PowerShell bridge (-Chat), on Windows
     python tools/check_bridge.py start      # the start file of this system and the extension for Claude Desktop open the person's own browser
                                             # (it does open one: made for GitHub's machines)
@@ -35,6 +36,7 @@ Usage:
 import argparse
 import ast
 import base64
+import contextlib
 import datetime
 import decimal
 import http.client
@@ -1343,6 +1345,55 @@ def check_folder_ps():
     print("check_bridge folder-ps: ok (symbolic links %s)" % ("tried" if links else "not allowed here"))
 
 
+def check_pictures():
+    """tools/dataspatium.py run (P-3039): a picture is written with --out, never over a file, and is never printed as base64."""
+    spec = importlib.util.spec_from_file_location("dataspatium_cli", ROOT / "tools/dataspatium.py")
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    png = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 40
+    text = b64(png)
+    drawn = {"files": ["Huset plan.png"], "shows": "Plan 1", "count": 1, "image": {"mime_type": "image/png", "base64": text, "width": 1024, "height": 768}}
+    given = {}
+
+    def run(answer, *args):
+        cli.Client.run = lambda self, name, a, timeout=None: given.update(name=name, args=a) or json.loads(json.dumps(answer))
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            try:
+                code = cli.main(["--token", "x", "run", *args])
+            except SystemExit as stop:
+                return stop.code, None, said.getvalue()
+        assert text not in said.getvalue(), "a picture as text"
+        return code, json.loads(said.getvalue()), said.getvalue()
+
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "plan.png")
+        code, out, _ = run({"ok": True, "result": drawn}, "render_section")
+        assert code == 0 and out["result"]["image"]["width"] == 1024 and "base64" not in out["result"]["image"] and '"Huset plan.png"' in out["result"]["image"]["fetch"] and "--out" in out["result"]["image"]["fetch"], out
+        for name in ("render_section", "render_view", "render_sheet", "render_page", "render_map", "render_chart"):
+            code, out, _ = run({"ok": True, "result": drawn}, name, "--out", path)
+            assert code == 0 and out["result"]["image"]["saved"] == os.path.abspath(path) and pathlib.Path(path).read_bytes() == png, (name, out)
+            code, out, _ = run({"ok": True, "result": drawn}, name, "--out", path)
+            assert "exists already" in str(code), code
+            os.remove(path)
+        # A person who said no, and what is no picture: nothing is written, and the answer says so.
+        for image in (None, dict(drawn["image"], base64="inget"), dict(drawn["image"], mime_type="text/html")):
+            code, out, _ = run({"ok": True, "result": dict(drawn, image=image)}, "render_section", "--out", path)
+            assert code == 1 and out["ok"] is False and "fetch_file" in out["error"] and not os.path.exists(path), out
+        code, _, _ = run({"ok": True, "result": {}}, "list_datasets", "--out", path)
+        assert "--out to fetch_file and the commands that draw a picture" in str(code), code
+        # The steps of a plan, and a picture that fetch_file hands out.
+        code, out, _ = run({"ok": True, "result": {"ok": True, "steps": [{"result": drawn}], "files": [], "stopped": None}}, "run_plan")
+        assert code == 0 and out["result"]["steps"][0]["result"]["image"]["height"] == 768, out
+        handed = {"name": "Huset plan.png", "type": "image/png", "size": len(png), "encoding": "base64", "content": text}
+        code, out, _ = run({"ok": True, "result": handed}, "fetch_file")
+        assert code == 0 and "content" not in out["result"] and "--out" in out["result"]["fetch"], out
+        code, out, _ = run({"ok": True, "result": handed}, "fetch_file", "--out", path)
+        assert code == 0 and pathlib.Path(path).read_bytes() == png and out["result"]["saved"] == os.path.abspath(path), out
+    print("check_bridge pictures: ok")
+    return 0
+
+
 def check_chat(kind):
     """--chat: the link's code gives the token once and never from a strange page; /mcp has a key of its own that opens nothing else,
     refuses a page and a strange host, and hands the app's commands to a program that waits for the person."""
@@ -1618,7 +1669,10 @@ def check_start():
 def main():
     if KIND == "start":
         return check_start()
+    if KIND == "pictures":
+        return check_pictures()
     if KIND in ("chat", "chat-ps"):
+        check_pictures()
         return check_chat("ps" if KIND == "chat-ps" else "py")
     if KIND == "drivers":
         return check_drivers() or check_odbc()
@@ -1638,6 +1692,7 @@ def main():
         check_edits()
         check_convert()
         check_folder()
+        check_pictures()
         check_chat("py")
     env = dict(os.environ, DATASPATIUM_BRIDGE=BRIDGE, DATASPATIUM_TOKEN=TOKEN, PYTHONIOENCODING="utf-8")
     ps = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools/db-bridge.ps1"), "-Token", TOKEN]

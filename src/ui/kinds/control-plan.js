@@ -143,8 +143,8 @@
         code.value = waste.code;
       }
       // How it is to be treated, what becomes of it and who carries and receives it (P-2003): only what is filled in is kept.
-      const lang = i18n.language() === 'sv' ? 'sv' : 'en'; const pick = (key, list) => { const el = /** @type {any} */ (h('dm-select', { label: t('logbook.waste.' + key), title: t(`logbook.waste.${key}.tip`), 'data-control-field': 'waste-' + key })); el.options = [{ value: '', label: '–' }].concat(list); el.value = waste[key] || ''; return el; };
-      const more = !waste ? {} : { treatment: pick('treatment', wasteCodes.TREATMENTS.filter((x) => x.outcomes.length).map((x) => ({ value: x.code, label: `${x.code} ${x[lang]}` }))), outcome: pick('outcome', wasteCodes.OUTCOMES.map((x) => ({ value: x, label: t('logbook.waste.outcome.' + x) }))),
+      const pick = (key, list) => { const el = /** @type {any} */ (h('dm-select', { label: t('logbook.waste.' + key), title: t(`logbook.waste.${key}.tip`), 'data-control-field': 'waste-' + key })); el.options = [{ value: '', label: '–' }].concat(list); el.value = waste[key] || ''; return el; };
+      const more = !waste ? {} : { treatment: pick('treatment', wasteCodes.TREATMENTS.filter((x) => x.outcomes.length).map((x) => ({ value: x.code, label: `${x.code} ${wasteCodes.textIn(x, i18n.language())}` }))), outcome: pick('outcome', wasteCodes.OUTCOMES.map((x) => ({ value: x, label: t('logbook.waste.outcome.' + x) }))),
         transport: pick('transport', wasteCodes.TRANSPORTS.map((x) => ({ value: x, label: t('logbook.waste.transport.' + x) }))),
         ...Object.fromEntries(plan.WASTE_TEXTS.map((key) => { const el = /** @type {any} */ (h('dm-input', { label: t('logbook.waste.' + key), title: t(`logbook.waste.${key}.tip`), 'data-control-field': 'waste-' + key })); el.value = waste[key] || ''; return [key, el]; })) };
       const about = waste ? h('details', { class: 'dm-more', 'data-control-waste-more': '' }, h('summary', { class: 'dm-small', text: t('logbook.waste.handling') }), h('div', { class: 'dm-form-grid' }, Object.values(more))) : null;
@@ -482,7 +482,7 @@
         const at = (table, name) => table.columns.findIndex((c) => c.name === name);
         for (const r of reuse.rows) rows.push([t('controlplan.waste.kind.reuse'), null, [r[at(reuse, 'typnamn')], r[at(reuse, 'tillverkare')], r[at(reuse, 'gtin')]].filter(Boolean).join(', '), null, 1, null, null, null, r[at(reuse, 'guid')], null, null, null, null]);
         for (const r of hazards.rows) rows.push([t('controlplan.waste.kind.hazard'), null, `${r[at(hazards, 'uppsattning')]}.${r[at(hazards, 'egenskap')]} = ${r[at(hazards, 'varde')]}`, null, 1, null, null, null, r[at(hazards, 'guid')], null, null, null, null]);
-        const source = wasteCodes.SOURCES[lang === 'sv' ? 'sv' : 'en'];
+        const source = (/** @type {any} */ (wasteCodes.SOURCES))[lang] || wasteCodes.SOURCES.en;
         const made = await D.require('data/remade').make((d) => !!d.source && d.source.tool === 'waste-plan' && d.source.modelId === ds.id, t('controlplan.waste.table' + old, { name: ds.name, date: D.require('ui/i18n').formatDate() }),
           (name) => datasets.create({ name, columns: cols, rows, source: { kind: 'tool', tool: 'waste-plan', modelId: ds.id }, description: `${t('controlplan.waste.description' + old, { name: ds.name })} ${t('controlplan.waste.source', { source: source.name, wording: source.wording })}` }));
         const points = await plan.fromWaste(ds.id, groups, wording);
