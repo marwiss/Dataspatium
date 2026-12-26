@@ -490,6 +490,7 @@
         const ds = await s.house(); await s.draw(ds); const id = Number((await D.require('data/model').rowsOf(ds.id, "select id from data where typ like 'IfcWall%' order by id"))[0].id);
         D.shell.store.set({ openModelAi: { datasetId: ds.id, mode: 'change', steps: [{ tool: 'transform_elements', args: { ids: [id], dx: 0.5, dy: 0, dz: 0 } }] } }); await until(() => { const x = q('[data-model-waits]'); return x && !x.hidden; }, 'the strip', 60000); await wait(800); await shot('remsan');
       } },
+      { name: 'ritningsset', take: ['rita-start', 'a set of drawings gives the storeys their levels'], show: '[data-plan-parts-sum]', at: [['sidor', "/* the pages' dialog */", '', '[data-page-storeys]'], ['fynd', '/* the finds */', '/** @type {any} */ (document.querySelector("[data-plan-parts-kind=set]")).open = true; /** @type {any} */ (document.querySelector("[data-plan-parts-kind=window]")).open = true;', '[data-plan-parts-kind="set"]'], ['bygg-delar', "/* the parts' dialog */", '', '[data-plan-parts-heights-from]']] },
       { name: 'vanligt-import', widths: [768, 390], take: ['import-ways', 'a table comes in with one press'], at: [['forhandsvisning', "'one thing to press');"], ['vad-vill-du-gora', "assert.deepEqual(ways(p), ['look', 'sum', 'chart', 'join'])"]] },
       // P-2500: a window to be demolished that fills its opening, on the facade of the demolition plan.
       { name: 'p2500-fasad', async run() {

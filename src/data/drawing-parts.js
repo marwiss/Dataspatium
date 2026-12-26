@@ -667,7 +667,7 @@
      * The finds: what the drawing's lines, by the roles chosen, are in the storey's plane.
      * @param {any} drawing data/dxf's `partsOf`
      * @param {{place: {origin: number[], factor: number, angle: number, swapped?: boolean}, layers?: Record<string, string>, blocks?: Record<string, string>, picked?: {ids: number[], role: string}|null, area?: number[]|null, tolerances?: any, rise?: number,
-     *   existing?: {walls?: Array<{id: any, pts: number[][], t: number}>, columns?: number[][][], slabs?: number[][][], spaces?: number[][][], stairs?: number[][][], tags?: string[], openings?: Array<{at: number[]}>}}} options
+     *   existing?: {walls?: Array<{id: any, pts: number[][], t: number}>, columns?: number[][][], slabs?: number[][][], roofs?: number[][][], spaces?: number[][][], stairs?: number[][][], tags?: string[], openings?: Array<{at: number[]}>}}} options
      */
     function recognise(drawing, options) {
       const o = Object.assign({}, DEFAULTS, options.tolerances || {});
@@ -888,7 +888,7 @@
       if (below.length && below.length <= 20000) walls.push(...low.complete(walls, straight(below), by.space.filter((it) => it.kind === 'path' && it.closed).map((it) => tidyRing(it.pts, 0.002)), o));
       const arcs = shapes.arcsFrom(bows.hosts, o);
       shapes.meet(walls, arcs);
-      const out = { walls: [], openings: [], slabs: [], holes: [], spaces: [], columns: [], stairs: [], grid: null, left };
+      const out = { walls: [], openings: [], slabs: [], holes: [], spaces: [], columns: [], stairs: [], decks: [], canopies: [], grid: null, left };
       const modelIndex = grid(cellFor(model.length ? model.flatMap((w) => [w.a, w.b]) : [[0, 0]]));
       model.forEach((w, i) => modelIndex.add(i, w.a, w.b));
       const here = (list, p, reach) => (list || []).some((x) => dist(x, p) <= reach);
@@ -1040,6 +1040,7 @@
         if (x.why.includes('open') || x.why.includes('shared')) { x.own = !drawn.some((y) => y !== x && (over(x, y) || over(y, x))); x.off = !x.own || (x.why.includes('open') && !x.name && !x.number); }
         x.sure = !x.why.length; delete x.face;
       }
+      porches(out, model, said.concat(picked ? labels : []), found);
       // A page's texts lie on a layer of their own, the axes' too.
       const tagged = by.grid.some((x) => x.kind === 'text') ? [] : by.label.filter((x) => x.kind === 'text');
       out.grid = gridOf(by.grid.concat(tagged, picked && options.picked && options.picked.role === 'grid' ? labels.filter((x) => !x.at) : []), straight(by.grid, 'grid'), o, left, found.tags || []);
@@ -1051,6 +1052,50 @@
     function rooms(axes) {
       const faces = areas(axes.flatMap((l) => l.slice(1).map((p, i) => [l[i], p])), 0.05).inner.map((x) => x.ring);
       return Object.assign((p) => faces.findIndex((r) => inside(r, p)), { faces });
+    }
+    /** What words on a terrace say: that it has a deck, and that something covers it. */
+    const DECK = /altan|trall|uteplats|uteplass|terr?ass|terrace|verand|porch|decking|(?<!\p{L})deck(?!\p{L})|holzdeck|dielen|terassi/iu;
+    const COVER = /(?<!\p{L})(?:under )?tak(?!\p{L})|sk[äæ]rmtak|överbygg|overbygg|canopy|covered|(?<!\p{L})roof|überdach|vordach|(?<!\p{L})dach|katos|katettu/iu;
+    const BOARD = /(?:trall|deck\p{L}*|dielen?|terrassen\p{L}*)\D{0,12}(\d{2})\s*[x×]\s*\d{2,3}(?!\d)/iu;
+    /**
+     * The columns outside the outer walls (P-2972): each says so, with the words that stand there. Two or more in a row along a wall, with words that tell of a deck
+     * or a cover, give those too, from the wall to the columns' outer side: how far they reach and how high the cover lies is assumed, so neither is ever sure.
+     * @param {any} out @param {any[]} model the walls the model has @param {any[]} texts @param {any} found what the model has
+     */
+    function porches(out, model, texts, found) {
+      const walls = out.walls.filter((w) => !w.exists && !w.off && !w.through).map((w) => ({ a: w.start, b: w.end, t: w.t })).concat(model).filter((w) => dist(w.a, w.b) > 0.5);
+      const rings = areas(walls.map((w) => [w.a, w.b]), 0.05).outer.map((x) => x.ring); if (!rings.length || !out.columns.length) return;
+      /** Where a point lies along a wall and how far out from its face; the side away from the house. */
+      const by = (w, p) => { const l = dist(w.a, w.b); const u = [(w.b[0] - w.a[0]) / l, (w.b[1] - w.a[1]) / l]; const d = [p[0] - w.a[0], p[1] - w.a[1]]; return { u, l, x: d[0] * u[0] + d[1] * u[1], y: d[1] * u[0] - d[0] * u[1] }; };
+      const outside = (p) => !rings.some((r) => inside(r, p)); const free = (p) => outside(p) && walls.every((w) => { const q = by(w, p); return q.x < -w.t || q.x > q.l + w.t || Math.abs(q.y) > w.t / 2 + 0.02; });
+      const rows = [];
+      for (const c of out.columns) {
+        if (!free(c.at)) continue;
+        c.outside = true; let best = null;
+        for (const w of walls) {
+          const q = by(w, c.at); const side = Math.sign(q.y); const y = Math.abs(q.y) - w.t / 2; if (q.x < -0.5 || q.x > q.l + 0.5 || y < 0.3 || y > 6 || (best && y >= best.y)) continue;
+          // The wall stands between the house and the column.
+          const m = [w.a[0] + q.u[0] * Math.min(q.l - 0.1, Math.max(0.1, q.x)), w.a[1] + q.u[1] * Math.min(q.l - 0.1, Math.max(0.1, q.x))]; if (!outside([m[0] - q.u[1] * side * 0.1, m[1] + q.u[0] * side * 0.1])) continue;
+          best = { w, side, y };
+        }
+        if (!best) continue;
+        const row = rows.find((r) => r.side === best.side && Math.abs(r.y - best.y) < 0.15 && [best.w.a, best.w.b].every((p) => Math.abs(by(r.w, p).y) < 0.05)); if (row) row.list.push(c); else rows.push({ ...best, list: [c] });
+      }
+      for (const r of rows) {
+        const pts = r.list.flatMap((c) => c.ring).map((p) => by(r.w, p)); const { u } = pts[0]; const [x0, x1] = [Math.min(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.x))]; const [y0, y1] = [r.w.t / 2, Math.max(...pts.map((p) => p.y * r.side))];
+        const place = (x, y) => pt([r.w.a[0] + u[0] * x - u[1] * y * r.side, r.w.a[1] + u[1] * x + u[0] * y * r.side]);
+        const near = texts.filter((x) => { const q = by(r.w, x.c); return outside(x.c) && q.x > x0 - 1 && q.x < x1 + 1 && q.y * r.side > y0 - 0.2 && q.y * r.side < y1 + 1; }); const words = near.map((x) => String(x.text)).filter((x) => DECK.test(x) || COVER.test(x));
+        const said = words.join(' ').replace(/\s+/g, ' ').trim().slice(0, 120); if (!said) continue;
+        for (const c of r.list) c.said = said;
+        if (r.list.length < 2) continue;
+        let ring = [place(x0, y0), place(x1, y0), place(x1, y1), place(x0, y1)]; if (areaOf(ring) < 0) ring = ring.reverse();
+        const mid = place((x0 + x1) / 2, (y0 + y1) / 2); const area = Math.abs(areaOf(ring)); const has = (list) => (list || []).some((x) => inside(x, mid)); const one = { ring, area, gap: 0, said, sure: false };
+        if (DECK.test(said) && !out.slabs.some((x) => inside(x.ring, mid))) {
+          const board = BOARD.exec(said); const t = board ? Number(board[1]) / 1000 : 0; const thick = t >= 0.015 && t <= 0.06;
+          out.decks.push({ id: 'd' + (out.decks.length + 1), kind: 'deck', ...one, thickness: thick ? t : 0.045, why: ['reach'].concat(thick ? [] : ['deckthick']), exists: has(found.slabs) });
+        }
+        if (COVER.test(said)) out.canopies.push({ id: 'k' + (out.canopies.length + 1), kind: 'canopy', ...one, why: ['reach', 'cover'], exists: has(found.roofs) });
+      }
     }
     /** A column's profile: a circle, a rectangle in its own direction, or its outline. */
     function columnShape(r) {
@@ -1229,7 +1274,7 @@
      * open or shared with another has its own outline, and another that no kept wall encloses is left out. At most `room` steps, one for up to 500 walls, openings, columns, slabs or holes (create_elements): the rest
      * are counted in `rest`, whole finds always.
      * @param {any} finds kernel `recognise` @param {{keep: (find: any) => boolean, storey: string, map?: (p: number[]) => number[], turn?: number, room: number, types?: Record<string, string>, newTypes?: any[], existingWalls?: number[][][],
-     *   gridName: string, spaceName: string, typeName: (x: any) => string, wallHeight: number, doorHeight: number, windowHeight: number, sill: number, slabThickness: number, spaceHeight: number|null, stairRise?: number, mark?: {name: string, status: string, description: string, date: string}|null}} o
+     *   gridName: string, spaceName: string, deckName?: string, canopyName?: string, typeName: (x: any) => string, wallHeight: number, doorHeight: number, windowHeight: number, sill: number, slabThickness: number, spaceHeight: number|null, stairRise?: number, mark?: {name: string, status: string, description: string, date: string}|null}} o
      *   map and turn: the storey's plane the steps go to, when it is not the one shown; mark: the approval ({name, status, description,
      *   date}) every part made is related to, IFC's own way to say that nobody has verified it yet (IfcApproval, P-429)
      */
@@ -1343,6 +1388,8 @@
           some.forEach((x) => { part(); taken.add(x.id); });
         }
       }
+      for (const x of (finds.decks || []).filter(kept)) { if (!fits({ create_slab: 1 })) { rest++; continue; } step('create_slab', { storey: o.storey, outline: x.ring.map(at), thickness: x.thickness, name: o.deckName || null, type: null }); part(); taken.add(x.id); }
+      for (const x of (finds.canopies || []).filter(kept)) { if (!fits({ create_roof: 1 })) { rest++; continue; } step('create_roof', { storey: o.storey, shape: 'flat', outline: x.ring.map(at), pitch: null, overhang: 0, thickness: null, ridge: null, base: o.wallHeight, name: o.canopyName || null }); part(); taken.add(x.id); }
       if (o.mark) for (let i = 0; i < parts.length; i += MARKED) step('set_approval', Object.assign({ identifier: null, level: null }, o.mark, { ids: parts.slice(i, i + MARKED) }));
       const lots = [[]]; out.forEach((x, i) => { if (alone.has(i)) lots.push([x], []); else lots[lots.length - 1].push(x); });
       return { steps: lots.flatMap((x) => (x.length ? many.gather(x) : [])), taken, rest, leftOut };

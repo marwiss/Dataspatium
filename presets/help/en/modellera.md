@@ -22,6 +22,18 @@ delete. If you move a wall the app asks whether the roof and the slab are to fol
 
 Write the measure in figures while you draw, or open *Exact input*. *Snapping* puts the point in corners and on lines.
 
+## From a drawing
+
+1. Bring the drawing in as a PDF in *Import* and open the model in *Draw*, *2D*.
+2. Open *Underlays* and choose the page under *Add underlay*. If the file has a plan for each storey, choose *a storey per page*: the pages
+   are laid on each other by their grid lines, and the levels are read from section and elevation.
+3. Press *Build parts*. The app proposes walls, doors, windows, columns and rooms. What is uncertain is marked, with the reason.
+4. Put the proposals in *Changes*, preview and approve. Once the walls are in the model, floors and a gable roof can be built under
+   *From section and elevation*.
+
+The heights are taken from the sections and elevations of the same PDF, and each height says which page it comes from. What no drawing
+shows is assumed: check it.
+
 ## Good to know
 
 - Steps that wait are still there when you close the app. *Reject* removes them.

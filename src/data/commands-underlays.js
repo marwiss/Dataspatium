@@ -139,7 +139,7 @@
       });
 
       // ---------------------------------------------------------------------------- the parts in the drawing
-      const KINDS = ['wall', 'door', 'window', 'opening', 'column', 'slab', 'hole', 'stair', 'space', 'axis'];
+      const KINDS = ['wall', 'door', 'window', 'opening', 'column', 'slab', 'hole', 'deck', 'canopy', 'stair', 'space', 'axis'];
       const pointsOf = (x) => (x.line ? x.line : x.start && x.end ? [x.start].concat(x.through ? [x.through] : [], [x.end]) : x.pts || (x.ring ? x.ring : x.at ? [x.at] : [])).map(pt);
       /** The layers and blocks as the choice has them: the roles asked for over those their names propose. */
       function rolesOf(k, summary, asked) {
@@ -197,14 +197,14 @@
               const n = v && v.risers; if (!v || typeof v !== 'object' || (n !== undefined && n !== null && !(Number.isInteger(n) && n >= 2 && n <= 100))) throw new Error(say('err.risers', { id }));
               got.stairs[i] = k.parts.stairAs(got.stairs[i], { risers: n || null, reverse: typeof v.reverse === 'boolean' ? v.reverse : null });
             }
-            const all = got.walls.concat(got.openings, got.columns, got.slabs, got.holes, got.stairs, got.spaces, got.grid ? got.grid.axes : []);
+            const all = got.walls.concat(got.openings, got.columns, got.slabs, got.holes, got.decks, got.canopies, got.stairs, got.spaces, got.grid ? got.grid.axes : []);
             const out = new Set(a.leave_out || []); const strange = Array.from(out).filter((id) => !all.some((x) => x.id === id)); if (strange.length) throw new Error(say('err.find', { id: strange[0] }));
             const kept = (x) => !x.exists && !x.off && !out.has(x.id) && (x.sure || a.uncertain !== false) && (!x.wall || !x.wall.find || kept(all.find((w) => w.id === x.wall.find))) && (!x.slab || kept(all.find((s) => s.id === x.slab)));
             const M = Object.fromEntries(Object.entries(k.finds.MEASURES).map(([key, m]) => [key, m.value]));
             const measures = Object.assign(M, { wallHeight: k.finds.heightOf(at.plan, storeys.map((x) => x.plan)), stairRise: rise }, heights || {}, Object.fromEntries(Object.entries({ wallHeight: a.wall_height, doorHeight: a.door_height, windowHeight: a.window_height, sill: a.sill, slabThickness: a.slab_thickness }).filter(([, v]) => v !== undefined)));
             const types = (await D.require('data/type-library').typesOf(d.id)).filter((x) => x.kind && x.guid).map((x) => ({ ref: x.guid, kind: x.kind, name: x.name || null, width: (x.layers || []).length ? x.layers.reduce((n, l) => n + (Number(l.thickness) || 0), 0) : (x.opening && x.opening.width) || null, height: (x.opening && x.opening.height) || null }));
             const made = k.parts.steps(got, Object.assign({ keep: kept, storey: at.key, room: D.require('ai/model-ops').LIMITS.max_steps, types: k.finds.chosenTypes(got, (kind) => types.filter((x) => x.kind === kind), {}, measures), newTypes: types, existingWalls: existing.walls.map((w) => w.pts),
-              gridName: t('model.plan.parts.grid.name'), spaceName: t('model.edit.space.name.default'), typeName: (x) => k.finds.typeName(x, measures), spaceHeight: null, mark: null }, measures));
+              gridName: t('model.plan.parts.grid.name'), spaceName: t('model.edit.space.name.default'), deckName: t('model.plan.parts.find.deck'), canopyName: t('model.plan.parts.find.canopy'), typeName: (x) => k.finds.typeName(x, measures), spaceHeight: null, mark: null }, measures));
             // What is unsure comes first and is always there; the sure ones are cut when the answer is full.
             const order = all.slice().sort((x, y) => Number(!!x.sure) - Number(!!y.sure)); const unsure = all.filter((x) => !x.sure).length; const shown = order.slice(0, Math.max(MOST_FINDS, unsure));
             const words = (x) => (x.exists ? ['exists'] : []).concat(x.why || []).map((w) => t('model.plan.parts.why.' + w));
@@ -222,7 +222,7 @@
               layers: summary.layers.map((x) => ({ name: x.name, role: roles.layers[x.name] || null, block: false })).concat(summary.blocks.map((x) => ({ name: x.name, role: roles.blocks[x.name] || null, block: true }))),
               parts: drawings.map((x, i) => ({ part: i + 1, name: x.name || null, read: i === which })),
               measures: { wall_height: measures.wallHeight, door_height: measures.doorHeight, window_height: measures.windowHeight, sill: measures.sill, slab_thickness: measures.slabThickness, stair_rise: measures.stairRise },
-              counts, uncertain: unsure, finds: shown.map((x) => ({ id: x.id, kind: x.kind, what: k.finds.labelOf(x), sure: !!x.sure, reasons: words(x), in_steps: made.taken.has(x.id), points: pointsOf(x), ...(heights && (x.kind === 'door' || x.kind === 'window') ? { height: x.height || null, sill: x.sill === undefined ? null : x.sill, height_from: x.heightFrom ? k.set.sourceOf(x.heightFrom) : null } : {}) })), finds_cut: all.length - shown.length,
+              counts, uncertain: unsure, finds: shown.map((x) => ({ id: x.id, kind: x.kind, what: k.finds.labelOf(x), sure: !!x.sure, reasons: words(x), about: k.finds.aboutOf(x), in_steps: made.taken.has(x.id), points: pointsOf(x), ...(heights && (x.kind === 'door' || x.kind === 'window') ? { height: x.height || null, sill: x.sill === undefined ? null : x.sill, height_from: x.heightFrom ? k.set.sourceOf(x.heightFrom) : null } : {}) })), finds_cut: all.length - shown.length,
               not_read: Object.entries(got.left).filter(([, n]) => n > 0).map(([key, n]) => t('model.plan.parts.left.' + key, { n: num(n) })), notes, steps: made.steps.map((x) => ({ tool: x.tool, arguments: x.args })) };
           } finally { session.close(); }
         },

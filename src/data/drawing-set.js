@@ -77,7 +77,7 @@
       const look = (x, plan) => heights.facing(x.read.grid, pages.axesOf(list.map((y) => y.plan), plan));
       const floors = all.floors.map((x) => {
         const m = of(x.storey); const why = x.why.concat(low); const out = { storey: x.storey, thickness: x.thickness, from: x.from, differs: x.differs, inset: /** @type {number|null} */ (null), inModel: false, why, sure: false };
-        const ring = m && footprintOf(m.plan); out.inModel = !!m && (m.plan.outlines || []).some((y) => /Slab/.test(y.type));
+        const ring = m && footprintOf(m.plan); out.inModel = !!m && !!ring && (m.plan.outlines || []).some((y) => /Slab/.test(y.type) && !y.over && houses.areaOf(y.rings[0]) > 0.5 * houses.areaOf(ring));
         if (m && ring && !out.inModel) {
           // Between the walls or out under them, as the section has it.
           const page = seen.find((y) => y.from === x.from[0]); const way = page && look(page, m.plan); const span = page && page.read.floors.find((y) => plain(y.storey) === plain(x.storey)).span;
@@ -87,11 +87,13 @@
         out.sure = !why.length; return out;
       });
 
+      // A cover over a terrace is no roof of the house: one counts when it covers half of it, or when its outline cannot be read.
+      const over = list.flatMap((x) => (x.plan.outlines || []).filter((y) => y.over && /Roof|Slab/.test(y.type) && y.rings && y.rings[0]).map((y) => houses.areaOf(y.rings[0]))); const largest = Math.max(0, ...list.map((x) => { const ring = footprintOf(x.plan); return ring ? houses.areaOf(ring) : 0; })); const roofed = model.hasRoof && (!over.length || over.reduce((n, v) => n + v, 0) > 0.5 * largest);
       let roof = /** @type {any} */ (null);
       if (all.roof) {
         const r = all.roof; const why = r.why.concat(low); const top = list.slice().sort((a, b) => levelOf(b) - levelOf(a)).find((x) => footprintOf(x.plan)); const gable = seen.find((x) => x.read.roof && x.read.roof.span && x.read.roof.shape === r.shape); const way = top && gable && look(gable, top.plan);
-        roof = { shape: r.shape, pitch: r.pitch, eaves: r.eaves === null ? null : mm(r.eaves + shift), ridge: r.ridge === null ? null : mm(r.ridge + shift), overhang: /** @type {number|null} */ (null), thickness: r.thickness || null, storey: top ? top.key : null, said: r.said, from: r.from, inModel: model.hasRoof, why, sure: false };
-        if (top && r.shape === 'gable' && r.pitch !== null && !model.hasRoof && fresh.length === 0) {
+        roof = { shape: r.shape, pitch: r.pitch, eaves: r.eaves === null ? null : mm(r.eaves + shift), ridge: r.ridge === null ? null : mm(r.ridge + shift), overhang: /** @type {number|null} */ (null), thickness: r.thickness || null, storey: top ? top.key : null, said: r.said, from: r.from, inModel: roofed, why, sure: false };
+        if (top && r.shape === 'gable' && r.pitch !== null && !roofed && fresh.length === 0) {
           const ring = /** @type {number[][]} */ (footprintOf(top.plan)); let direction = /** @type {number|null} */ (null);
           if (way) {
             const [a, b] = along(ring, way.r); roof.overhang = Math.max(0, mm(((b - a) * -1 + (r.span[1] - r.span[0])) / 2)); direction = (Math.atan2(way.out[1], way.out[0]) * 180 / Math.PI + 360) % 180;
@@ -101,7 +103,7 @@
           if (roof.eaves === null) why.push('noeaves'); if (!roof.thickness) why.push('nothick');
           const axis = direction === null ? null : direction < 0.5 || direction > 179.5 ? 'x' : Math.abs(direction - 90) < 0.5 ? 'y' : null;
           steps.push({ tool: 'create_roof', args: Object.assign({ storey: top.key, shape: 'gable', outline: ring, pitch: r.pitch, overhang: roof.overhang, thickness: roof.thickness, ridge: axis, base: roof.eaves === null ? null : mm(roof.eaves - levelOf(top)), name: null }, axis || direction === null ? {} : { direction: mm(direction) }) });
-        } else if (!model.hasRoof && r.shape !== 'gable') why.push('noshape');
+        } else if (!roofed && r.shape !== 'gable') why.push('noshape');
         roof.sure = !why.length;
       }
       return { storeys, floors, roof, steps, notes };

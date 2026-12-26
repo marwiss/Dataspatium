@@ -59,7 +59,7 @@
      * @returns {Promise<{made: number, laid: number}|null>} null when it was left
      */
     async function open(ctx, o) {
-      const s = { rows: /** @type {any[]} */ ([]), scale: NaN, typed: false, error: '', reading: true, total: 0, pages: /** @type {any[]} */ ([]), read: 0, place: '', searching: false, axes: /** @type {any[]} */ ([]), levelling: false, levels: /** @type {any[]} */ ([]), told: /** @type {string[]} */ ([]) };
+      const s = { rows: /** @type {any[]} */ ([]), scale: NaN, typed: false, error: '', reading: true, total: 0, pages: /** @type {any[]} */ ([]), read: 0, place: '', searching: false, axes: /** @type {any[]} */ ([]), levelling: false, levels: /** @type {any[]} */ ([]), titles: /** @type {Map<number, string>} */ (new Map()), told: /** @type {string[]} */ ([]) };
       let alive = true; const looking = new AbortController(); const body = h('div', { class: 'dm-stack-sm', 'data-page-storeys': '' });
       const here = o.host.storeyList(); const shown = here.find((x) => x.key === o.storey); const building = (shown && shown.building) || '';
       // A storey of another building may have the same name; those of this one are the ones a page can be.
@@ -78,6 +78,8 @@
         const level = known ? h('span', { class: 'dm-help dm-small', 'data-page-storeys-known': String(r.page), text: say('known', { z: metres(Number(known.elevation) || 0) }) })
           : /** @type {any} */ (h('dm-input', { label: say('level'), value: Number.isFinite(r.elevation) ? metres(r.elevation) : '', inline: '', inputmode: 'decimal', disabled: r.on ? null : '', title: say('level.tip'), 'data-page-storeys-level': String(r.page) }));
         if (!known) level.addEventListener('change', () => { r.touched = true; r.elevation = number(level.value); r.typedLevel = true; render(); });
+        // A section or an elevation is no storey: its own title, until it is chosen all the same.
+        if (!r.on && s.pages[r.page - 1].other) return h('li', { class: 'dm-row-wrap', 'data-page-storeys-row': String(r.page) }, h('label', { class: 'dm-check' }, on, h('span', { text: say('page', { n: r.page }) })), h('span', { class: 'dm-help dm-small', 'data-page-storeys-other': String(r.page), text: s.titles.has(r.page) ? say('other.read', { title: String(s.titles.get(r.page)) }) : say('other') }));
         return h('li', { class: 'dm-row-wrap', 'data-page-storeys-row': String(r.page) }, h('label', { class: 'dm-check' }, on, h('span', { text: say('page', { n: r.page }) })), name, level,
           r.scale && !s.typed && r.scale !== s.scale ? h('span', { class: 'dm-help dm-small', text: say('own.scale', { n: i18n.formatNumber(r.scale) }) }) : null,
           s.pages[r.page - 1].unread ? h('span', { class: 'dm-help dm-small', 'data-page-storeys-unread': String(r.page), text: say(s.pages[r.page - 1].tried ? 'unread.none' : 'unread') }) : null,
@@ -92,7 +94,7 @@
       /** The levels a section or an elevation of the same document says. */
       async function levelled() {
         const ds = await D.require('data/datasets').get(o.dataset); if (o.host.planOf) await o.host.load();
-        const { seen } = await set.gather(ds, { file: o.file, known: mine.map((x) => String(x.name)), signal: looking.signal }); if (!seen.length) return;
+        const { seen } = await set.gather(ds, { file: o.file, known: mine.map((x) => String(x.name)), signal: looking.signal }); if (!seen.length) return; s.titles = new Map(seen.map((x) => [x.from.page, x.from.title || say('page', { n: x.from.page })]));
         const got = set.against(seen, { storeys: mine.map((x) => ({ key: x.key, plan: { name: x.name, elevation: x.elevation } })), hasRoof: true }); s.told = got.notes;
         // Counted from the sea, with no storey of the model to tell by how much: said, and nothing is taken.
         s.levels = !got.storeys.some((x) => x.inModel !== null) && got.storeys.length && Math.abs(got.storeys[0].level) > 10 ? [] : got.storeys;

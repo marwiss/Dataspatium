@@ -344,7 +344,7 @@
       add.value = option.value; add.dispatchEvent(new Event('change'));
       const dialog = /** @type {any} */ (await waitFor(() => { const x = document.querySelector('[data-page-storeys-row]'); return x && x.closest('dialog'); }, 30000, 'the pages read'));
       const get = (what, page) => /** @type {any} */ (dialog.querySelector(`[data-page-storeys-${what}="${page}"]`));
-      assert.deepEqual([1, 2, 3, 4].map((p) => [get('name', p).value, get('on', p).checked]), [['Plan 2', true], ['Plan 1', true], ['Plan 3', true], ['Plan 4', false]], 'the pages\' own names, and an elevation left out');
+      assert.deepEqual([1, 2, 3].map((p) => [get('name', p).value, get('on', p).checked]), [['Plan 2', true], ['Plan 1', true], ['Plan 3', true]], 'the pages\' own names'); assert.ok(!get('on', 4).checked && !get('name', 4) && get('other', 4), 'and an elevation left out');
       assert.ok(get('known', 2) && !get('level', 2), 'the storey the model has keeps its level'); assert.deepEqual([get('level', 1).value, get('level', 3).value], ['3', '6']);
       assert.equal(/** @type {any} */ (dialog.querySelector('[data-page-storeys-scale]')).value, '100', 'the scale the pages say');
       const run = () => dialog.querySelector('[data-page-storeys-run] button').click();
@@ -413,11 +413,12 @@
     const el = document.createElement('div'); el.style.cssText = 'position:fixed;left:0;top:0;width:600px;height:400px'; document.body.appendChild(el); const line = document.createElement('div'); document.body.appendChild(line);
     const view = await olStorey.create(el, STOREY); const host = { storeyList: () => [{ key: 'Plan 1', name: 'Plan 1', building: '', elevation: 0 }], load: async () => {}, add: (list) => ({ added: list.length }) };
     try {
-      const all = await datasets.list(); const ctl = D.require('ui/bearbeta/plan-underlays').create({ ui: { toast: { show: () => {} }, dialog: D.require('ui/overlays').dialog } }, { view, datasetId: holder.id, storey: 'Plan 1', el: line, datasets: () => all, parts: host }); await ctl.ready;
+      const all = await datasets.list(); const line2 = () => D.require('ui/bearbeta/plan-underlays').create({ ui: { toast: { show: () => {} }, dialog: D.require('ui/overlays').dialog } }, { view, datasetId: holder.id, storey: 'Plan 1', el: line, datasets: () => all, parts: host }); let ctl = line2(); await ctl.ready;
       const going = ctl.addPages(docs.id, 'stom.pdf');
       const place = /** @type {any} */ (await waitFor(() => { const x = /** @type {any} */ (document.querySelector('[data-page-storeys-place]')); return x && x.value === 'grid' ? x : null; }, 30000, 'the grid lines found'));
       const dialog = place.closest('dialog'); assert.ok(!dialog.querySelector('[data-page-storeys-gridless]') && !dialog.querySelector('[data-page-storeys-searching]'), 'both pages have them');
-      dialog.querySelector('[data-page-storeys-run] button').click(); await going;
+      // The plan is made anew while the dialog stands open, as when a tablet is turned: the one shown then has the pages.
+      ctl.destroy(); ctl = line2(); await ctl.ready; dialog.querySelector('[data-page-storeys-run] button').click(); await going; assert.deepEqual(ctl.state.items.map((x) => x.page), [1, 2], 'in the plan shown now');
       const [one, two] = (await u.read(holder.id)).map((x) => x.origin); assert.ok(nearPt([one[0] - 3.5, one[1] + 2], two, 0.02), JSON.stringify([one, two]));
       ctl.destroy(); return JSON.stringify([one, two]);
     } finally { for (const x of document.querySelectorAll('dialog[open]')) x.remove(); view.destroy(); el.remove(); line.remove(); }
