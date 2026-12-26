@@ -261,7 +261,7 @@
         }
         await keep(await datasets.get(id), { latest: to, number, commit: '', checkedAt: new Date().toISOString(), error: '', conflict: null, earlier: null }, home);
         const rooms = table ? null : await settleRooms(id, result, held, merged, options);
-        return { state: 'joined', from, to, conflicts: [], drafts, picks: {}, saved, table: !!table, note: table ? table.note(result) : ifcMerge.tells(result).join(' '), rooms, outlines: table ? [] : result.outlines || [] };
+        return { state: 'joined', from, to, conflicts: [], drafts, picks: {}, saved, table: !!table, note: table ? table.note(result) : ifcMerge.tells(result).join(' '), rooms, outlines: table ? [] : result.outlines || [], mark: table ? null : merged };
       } finally { joining.delete(id); }
     }
 
