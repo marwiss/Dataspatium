@@ -65,8 +65,8 @@
       controller = null; loop = null;
       state.connected = false; state.running = ''; state.clients = [];
     }
-    /** Who asks, as the bridge passes on what the program says of itself. @param {any} c @returns {{name: string, version: string}} */
-    const clientOf = (c) => ({ name: String((c && c.name) || '').slice(0, 60), version: String((c && c.version) || '').slice(0, 60) });
+    /** Who asks, as the bridge passes on what the program says of itself. `session` tells one connection from another of the same name; empty when the bridge gives none. @param {any} c @returns {{name: string, version: string, session: string}} */
+    const clientOf = (c) => ({ name: String((c && c.name) || '').slice(0, 60), version: String((c && c.version) || '').slice(0, 60), session: String((c && c.session) || '').slice(0, 60) });
     /** The programs that have connected to the bridge's MCP server, as it tells them with every answer; a new one is said. @param {any} list */
     function heard(list) {
       const now = (Array.isArray(list) ? list : []).map((x) => String(x).slice(0, 60)); if (now.join('\n') === state.clients.join('\n')) return;
@@ -116,10 +116,10 @@
               }
             })();
             // The bridge cannot tell the person's command line from an AI over MCP, so both are held to what an AI may do. A picture goes in
-            // the answer after the person's yes to the program that asked (data/command-pictures): this connection, while the switch is on.
-            const client = clientOf(next.client); const session = String((next.client && next.client.session) || '');
+            // the answer after the person's yes to the program that asked (data/picture-answers): this connection, while the switch is on.
+            const client = clientOf(next.client);
             const out = await commands.run(name, next.args, { approve: (cmd, args) => (asker && asker.approve ? asker.approve(cmd, args, { source: 'bridge', client }) : Promise.resolve(false)), signal: own.signal, ai: true, by: from(next),
-              pictures: { view: open, session, to: client.name, ask: (what) => (asker && asker.picture ? asker.picture(what) : Promise.resolve(false)) } });
+              pictures: { view: open, session: client.session, to: client.name, ask: (what) => (asker && asker.picture ? asker.picture(what) : Promise.resolve(false)) } });
             running = false; signal.removeEventListener('abort', onAbort);
             state.running = ''; notify();
             if (signal.aborted) break;

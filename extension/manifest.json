@@ -18,7 +18,9 @@
   "tools": [
     { "name": "open_app", "description": "Opens Dataspatium in your browser and connects the chat with it, when you have said yes there" },
     { "name": "list_commands", "description": "Lists the app's commands" },
-    { "name": "run_command", "description": "Runs one of the app's commands; you approve in the app what changes something" }
+    { "name": "run_command", "description": "Runs one of the app's commands; you approve in the app what changes something" },
+    { "name": "read_run", "description": "Reads the answer of a command that took long" },
+    { "name": "stop_run", "description": "Stops a command that still runs" }
   ],
   "keywords": ["IFC", "BIM", "GIS", "data", "maps"],
   "license": "LicenseRef-PolyForm-Strict-1.0.0",

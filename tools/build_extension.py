@@ -14,6 +14,8 @@ Standard library only.
 from __future__ import annotations
 
 import http.client
+import importlib.util
+import itertools
 import json
 import os
 import pathlib
@@ -141,7 +143,7 @@ def check_server(folder, node, version) -> None:
         assert hello["serverInfo"]["version"] == version and hello["protocolVersion"] == "2025-06-18", hello
         chat.send(None, "notifications/initialized")
         chat.send(2, "tools/list")
-        assert [t["name"] for t in chat.answer(2)["result"]["tools"]] == ["open_app", "list_commands", "run_command"]
+        assert [t["name"] for t in chat.answer(2)["result"]["tools"]] == ["open_app", "list_commands", "run_command", "read_run", "stop_run"]
         chat.tool(3, "run_command", {"command": "list_datasets"})
         assert chat.result(3)[0] is True and "open_app" in chat.result(3)[1]
         chat.tool(4, "open_app")
@@ -171,7 +173,7 @@ def check_server(folder, node, version) -> None:
         args = {"text": "Åäö \u2013 <b>", "n": [1, 2.5]}
         chat.tool(7, "run_command", {"command": "list_datasets", "arguments": args})
         nxt = picked(token)
-        assert nxt["name"] == "list_datasets" and nxt["args"] == args and nxt["client"] == {"name": "provklient", "version": "3"} and nxt["clients"] == ["provklient"], nxt
+        assert nxt["name"] == "list_datasets" and nxt["args"] == args and {k: nxt["client"][k] for k in ("name", "version")} == {"name": "provklient", "version": "3"} and re.fullmatch(r"[0-9a-f]{16}", nxt["client"]["session"]) and nxt["clients"] == ["provklient"], nxt
         chat.send(8, "ping")
         assert chat.answer(8)["result"] == {}, "another message is answered while the call waits"
         call("POST", "/commands/%s/result" % nxt["id"], {"ok": True, "result": {"name": "Blå"}}, token=token)
@@ -180,15 +182,41 @@ def check_server(folder, node, version) -> None:
         nxt = picked(token)
         call("POST", "/commands/%s/result" % nxt["id"], {"ok": False, "error": "Nej"}, token=token)
         assert chat.result(9) == (True, '{"error":"Nej"}'), chat.result(9)
-        # What the chat takes back, and what nobody answered in time, is stopped in the app.
+        # What the chat takes back is stopped in the app.
         chat.tool(10, "run_command", {"command": "run_plan"})
         nxt = picked(token)
         chat.send(None, "notifications/cancelled", {"requestId": 10})
         time.sleep(0.5)
         assert call("GET", "/commands/" + nxt["id"], token=token)[1]["state"] == "cancelling" and 10 not in chat.answers
-        chat.tool(11, "run_command", {"command": "run_plan"})
-        nxt = picked(token)
-        assert chat.result(11)[0] is True and "cancelled" in chat.result(11)[1] and call("GET", "/commands/" + nxt["id"], token=token)[1]["state"] == "cancelling"
+        call("POST", "/commands/%s/result" % nxt["id"], {"ok": False, "error": "Stopped"}, token=token)
+        # Pictures and long runs, as over the bridges.
+        spec = importlib.util.spec_from_file_location("mcp_runs", ROOT / "tools/mcp_runs.py")
+        runs = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(runs)
+        ids = itertools.count(100)
+
+        class Way:
+            def start(self, name, arguments):
+                mid = next(ids)
+                if name in ("read_run", "stop_run"):
+                    chat.tool(mid, name, arguments)
+                else:
+                    chat.tool(mid, "run_command", {"command": name, "arguments": arguments})
+                return lambda: chat.answer(mid)["result"]
+
+            def tool(self, name, arguments):
+                return self.start(name, arguments)()
+
+            def picked(self):
+                return picked(token)
+
+            def post(self, cid, body):
+                assert call("POST", "/commands/%s/result" % cid, body, token=token)[0] == 200
+
+            def state(self, cid):
+                return call("GET", "/commands/" + cid, token=token)[1]["state"]
+
+        runs.check(Way())
         # The page goes: a new link, and the old token opens nothing more.
         s = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
         s.request("GET", "/commands/next?wait=20", headers={"Origin": "https://app.example", "Authorization": "Bearer " + token})
@@ -214,7 +242,7 @@ def check_server(folder, node, version) -> None:
         assert m, page.read_text(encoding="utf-8")
         port = int(m[2])
         assert call("POST", "/pair", {"code": m[3]})[0] == 403 and call("POST", "/pair", {"code": m[3]}, origin="null")[0] == 200
-        assert not page.exists() and (page.parent == ROOT or not page.parent.exists()), "no page left"
+        assert not page.exists() and (page.parent == ROOT.resolve() or not page.parent.exists()), "no page left"
     finally:
         chat.proc.stdin.close()
         chat.proc.wait(timeout=10)

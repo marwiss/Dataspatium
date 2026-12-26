@@ -146,7 +146,8 @@
       assert.equal(srv.cancel(slow), 202, 'the running one is marked');
       const done = await waitFor(() => srv.done(slow), 8000, 'the plan answered after the cancel');
       assert.equal(done.ok, false);
-      assert.equal(done.error, t('commands.err.aborted'));
+      const [before, after] = t('commands.err.aborted.steps', { n: 1, list: '|' }).split('|');
+      assert.ok(done.error.startsWith(before) && done.error.endsWith(after) && /1\. ./.test(done.error), 'the steps that were done are named: ' + done.error);
       assert.ok(done.cancelled, 'the bridge remembers the cancel');
       assert.equal(srv.cancel(slow), 409, 'what is done cannot be cancelled');
       await wait(300);
@@ -198,10 +199,10 @@
       await waitFor(() => joined.length, 5000, 'the program is told of');
       assert.deepEqual(joined, ['Claude Code']); assert.ok(lines.includes(t('remote.joined', { name: 'Claude Code' })));
       assert.equal(document.querySelector('[data-chat-clients]').textContent, t('chat.clients', { names: 'Claude Code' }));
-      const meta = await table('Kopplingsprov'); srv.client = { name: 'Claude Code', version: '2.1' };
+      const meta = await table('Kopplingsprov'); srv.client = { name: 'Claude Code', version: '2.1', session: 'a1' };
       const id = srv.enqueue('apply_operation', { dataset: meta.id, operation: 'rename_column', params: JSON.stringify({ column: 'antal', name: 'n' }) });
       await waitFor(() => srv.done(id), 8000, 'the command answered');
-      assert.deepEqual(asked, [['bridge', { name: 'Claude Code', version: '2.1' }]]);
+      assert.deepEqual(asked, [['bridge', { name: 'Claude Code', version: '2.1', session: 'a1' }]]);
       const approve = D.require('ui/approve').approve({ name: 'apply_operation' }, { operation: 'rename_column' }, { source: 'bridge', client: { name: '<b>X</b>', version: '' } });
       const box = await waitFor(() => document.querySelector('[data-assistant-approve]'), 5000, 'the approval');
       assert.ok(box.textContent.includes(t('remote.approve.client', { name: '<b>X</b>' })) && !box.querySelector('b'), 'the name a program gives itself is text');

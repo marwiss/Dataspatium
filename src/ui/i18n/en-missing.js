@@ -261,6 +261,7 @@
     'checkflow.err.step': '{n}. {tool}: {message}',
     'checkflow.err.preview': 'The trial on a copy gave {n} errors.',
     'checkflow.err.one': 'Give steps or flow, one of them.',
+    'commands.err.aborted.steps': 'Cancelled while the command was running. Done before that, and kept ({n} {n|step|steps}): {list}',
     'drawing.look': 'Look',
     'drawing.look.about': 'Let the drawing look like one that lies as an underlay: its lines, fill and text size are read and can be changed.',
     'drawing.look.none': 'Lay a PDF or DXF under the plan in Process, and the look can be fetched from it. It can also be set here.',

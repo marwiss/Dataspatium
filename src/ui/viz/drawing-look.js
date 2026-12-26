@@ -37,7 +37,7 @@
         return h('details', { class: 'dm-more', open: open ? true : null, 'data-drawing-section': 'look', ontoggle: (/** @type {any} */ ev) => { open = ev.target.open; } }, h('summary', { text: t('drawing.look') }),
           h('div', { class: 'dm-stack-sm' }, h('p', { class: 'dm-help dm-xs', text: t(list && list.length ? 'drawing.look.about' : 'drawing.look.none') }),
             list && list.length ? h('div', { class: 'dm-row-wrap' }, list.length > 1 ? basic.select(t('drawing.look.from'), list.map((x, i) => ({ value: String(i), label: x.name })), String(at), (/** @type {string} */ v) => { at = Number(v); }, { 'data-drawing-look-from': '' }) : null,
-              basic.button({ label: t('drawing.look.fetch'), icon: 'scan', size: 'sm', title: t('drawing.look.fetch.tip', { name: (list[at] || list[0]).name }), disabled: busy, 'data-drawing-look-fetch': '', onClick: () => fetch(d) })) : null,
+              basic.button({ label: t('drawing.look.fetch'), icon: 'scan-line', size: 'sm', title: t('drawing.look.fetch.tip', { name: (list[at] || list[0]).name }), disabled: busy, 'data-drawing-look-fetch': '', onClick: () => fetch(d) })) : null,
             toldOf === d && told.length ? h('ul', { class: 'dm-help dm-xs', role: 'status', 'data-drawing-look-told': '' }, told.map((x) => h('li', { text: x }))) : null,
             h('div', { class: 'dm-form-grid' }, mm('cut', 2), mm('open', 2), mm('seen', 2), colour('ink', '#000000'),
               form.choose(t('drawing.look.fill'), [''].concat(drawings.LOOK_FILLS).map((v) => ({ value: v, label: t('drawing.look.fill.' + (v || 'usual')) })), look.fill || '', (/** @type {string} */ v) => set({ fill: v || undefined }), { 'data-drawing-look': 'fill' }),

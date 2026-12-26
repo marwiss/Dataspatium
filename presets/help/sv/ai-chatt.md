@@ -52,7 +52,8 @@ skickar själva inget över nätet.
 
 - Svara bara ja om det är du som just har startat bryggan eller bett Claude öppna appen.
 - Namnet på programmet är det som programmet själv uppger.
-- Ett svar som dröjer mer än fem minuter avbryts.
+- Tar ett kommando mer än ungefär 50 sekunder får AI:n ett nummer och hämtar svaret senare. Be den avbryta om du ångrar dig. Det som är
+  påbörjat blir helt klart eller inte alls.
 - ChatGPT och andra chattar som bara finns på webben når inte appen.
 - Tillägget är nytt. Fungerar det inte hos dig, använd bryggan och [skriv till oss](testa.md).
 

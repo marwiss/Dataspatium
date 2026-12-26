@@ -13,7 +13,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('data/drawing-look', ['data/model', 'data/underlays', 'data/underlay-drawing', 'data/drawing-parts', 'data/model-drawings', 'viz/plan-font', 'ui/i18n'], (model, underlays, reading, parts, drawings, planFont, i18n) => {
-    const t = (/** @type {string} */ k, /** @type {any} */ p = undefined) => i18n.t('drawing.look.' + k, p);
+    const say = (/** @type {string} */ k, /** @type {any} */ p = undefined) => i18n.t('drawing.look.' + k, p);
     const MM = 72 / 25.4;
     /** The capitals' share of a type's size; the least share of the lines a pen has to count; the fewest lines of a hatching; the least filled area (mm²). */
     const CAP = 0.7; const SHARE = 0.05; const HATCH_LINES = 12; const FILLED = 20;
@@ -64,7 +64,7 @@
     function lookFrom(c, notes) {
       const look = /** @type {any} */ ({}); const of = (/** @type {string} */ role) => { const m = most(c.pens.get(role) || new Map()); return m ? { w: Number(String(m.key).split('|')[0]), color: String(m.key).split('|')[1] } : null; };
       let cut = c.walls ? of('cut') : null; const all = c.pens.get('all') || new Map(); const sum = Array.from(all.values()).reduce((a, b) => a + b, 0);
-      if (!cut && !c.walls) { const heavy = Array.from(all).filter(([, n]) => n >= SHARE * sum).map(([k]) => ({ w: Number(k.split('|')[0]), color: k.split('|')[1] })).sort((a, b) => b.w - a.w)[0]; if (heavy) { cut = heavy; notes.push(t('note.guessed')); } }
+      if (!cut && !c.walls) { const heavy = Array.from(all).filter(([, n]) => n >= SHARE * sum).map(([k]) => ({ w: Number(k.split('|')[0]), color: k.split('|')[1] })).sort((a, b) => b.w - a.w)[0]; if (heavy) { cut = heavy; notes.push(say('note.guessed')); } }
       const open = of('open'); let seen = of('seen');
       if (!seen) { const thin = new Map(Array.from(all).filter(([k, n]) => n >= SHARE * sum && (!cut || Number(k.split('|')[0]) < cut.w))); const m = most(thin); if (m) seen = { w: Number(m.key.split('|')[0]), color: m.key.split('|')[1] }; }
       if (cut && cut.w > 0) look.cut = cut.w; if (open && open.w > 0) look.open = open.w; if (seen && seen.w > 0) look.seen = seen.w;
@@ -72,7 +72,7 @@
       const fill = most(c.fills);
       if (fill) { look.fill = 'solid'; if (/^#[0-9a-f]{6}$/.test(fill.key) && fill.key !== (ink || '#000000')) look.fillColor = fill.key; } else if (c.hatching) {
         look.fill = 'lines'; look.angles = c.hatching.angles; look.spacing = c.hatching.spacing; const [w, color] = String(c.hatchPen || '').split('|'); if (Number(w) > 0) look.hatch = Number(w); if (/^#[0-9a-f]{6}$/.test(color || '') && color !== (ink || '#000000')) look.fillColor = color;
-      } else if (c.walls) look.fill = 'none'; else notes.push(t('note.fill'));
+      } else if (c.walls) look.fill = 'none'; else notes.push(say('note.fill'));
       return look;
     }
     /** The texts' height, width and slant. @param {Array<{mm: number, text: string, font: string, wide: number|null, slant?: boolean}>} letters mm the type's size on paper @param {any} look @param {string[]} notes */
@@ -82,9 +82,9 @@
       for (const x of letters) { const n = x.text.length; add(sizes, round(x.mm * CAP, 10), n); add(fonts, x.font, n); add(slants, !!x.slant || /ital|obli|slant|kursiv/i.test(x.font), n); }
       const font = String((most(fonts) || { key: '' }).key || ''); const text = (most(sizes) || { key: null }).key;
       const wide = median(letters.filter((x) => x.font === font && x.wide).map((x) => Number(x.wide)));
-      if (wide && wide < 0.97) look.wide = Math.max(0.5, round(wide)); else if (wide && wide > 1.05) notes.push(t('note.wide', { n: i18n.formatNumber(Math.round(wide * 100)) }));
+      if (wide && wide < 0.97) look.wide = Math.max(0.5, round(wide)); else if (wide && wide > 1.05) notes.push(say('note.wide', { n: i18n.formatNumber(Math.round(wide * 100)) }));
       if ((most(slants) || { key: false }).key) look.italic = true;
-      if (font && !/arial|helvetica|liberation ?sans/i.test(font)) notes.push(t('note.font', { name: font }));
+      if (font && !/arial|helvetica|liberation ?sans/i.test(font)) notes.push(say('note.font', { name: font }));
       return { text: text === null ? null : Math.max(1, Math.min(20, text)), font: font || null };
     }
 
@@ -94,7 +94,7 @@
       const session = await parts.open(source, underlays.transformOf(item).factor); let layers;
       try { layers = new Map(session.summary.layers.map((/** @type {any} */ x) => [x.name, x.guess || ''])); } finally { session.close(); }
       const roles = Array.from(layers.values()); const main = roles.includes('wall') ? ['wall'] : HEAVY; const walls = roles.some((r) => main.includes(r));
-      const sure = walls && Array.from(layers).every(([name, role]) => !main.includes(role) || parts.guess(name, false) === role); if (walls && !sure) notes.push(t('note.guessed'));
+      const sure = walls && Array.from(layers).every(([name, role]) => !main.includes(role) || parts.guess(name, false) === role); if (walls && !sure) notes.push(say('note.guessed'));
       const c = { pens: new Map(['cut', 'open', 'seen', 'all'].map((k) => [k, new Map()])), fills: new Map(), hatching: /** @type {any} */ (null), hatchPen: /** @type {string|null} */ (null), walls };
       const skew = { own: /** @type {any[]} */ ([]), all: /** @type {any[]} */ ([]) }; let filled = 0; let since = Date.now();
       for (let i = 0; i < source.items.length; i++) {
@@ -118,12 +118,12 @@
       for (const list of [skew.own, skew.all]) {
         const hatching = c.hatching || c.fills.size ? null : hatchingOf(list.map((x) => x.line)); if (!hatching) continue;
         const its = list.filter((x) => { const a = ((Math.round((Math.atan2(x.line[3] - x.line[1], x.line[2] - x.line[0]) * 180) / Math.PI) % 180) + 180) % 180; return hatching.angles.includes(a); });
-        const by = new Map(); for (const x of its) add(by, x.key, x.len); c.hatching = hatching; c.hatchPen = (most(by) || { key: null }).key; if (list === skew.all) notes.push(t('note.hatch'));
+        const by = new Map(); for (const x of its) add(by, x.key, x.len); c.hatching = hatching; c.hatchPen = (most(by) || { key: null }).key; if (list === skew.all) notes.push(say('note.hatch'));
         // The hatching's lines are not what the building's pens are counted from.
         for (const m of c.pens.values()) for (const [k, n] of by) if (m.has(k)) m.set(k, Math.max(0, m.get(k) - n));
       }
       const look = lookFrom(c, notes); await planFont.load(); const letters = pens.letters.map((/** @type {any} */ x) => ({ mm: x.h / MM, text: x.text, font: x.font, wide: x.text.trim().length >= 3 ? x.w / MM / (planFont.widthOf(x.text, x.h, /bold|black|heavy/i.test(x.font)) || Infinity) : null }));
-      if (!letters.length) notes.push(t('note.notext'));
+      if (!letters.length) notes.push(say('note.notext'));
       return { look, ...lettersInto(letters, look, notes), sure, notes };
     }
 
@@ -171,9 +171,9 @@
         const w = width(x); if (w === null) continue; widths++; const key = w + '|' + colour(x); add(/** @type {any} */ (c.pens.get('all')), key, len);
         if (main.includes(r)) add(/** @type {any} */ (c.pens.get('cut')), key, len); else if (OPEN.includes(r)) add(/** @type {any} */ (c.pens.get('open')), key, len); else if (walls) add(/** @type {any} */ (c.pens.get('seen')), key, len);
       }
-      if (!widths) notes.push(t('note.nopens'));
+      if (!widths) notes.push(say('note.nopens'));
       // The walls' own hatching, by its layer or by the word for a wall in the name of a layer for hatchings; else the one there is most of.
-      const wallish = hatches.filter((x) => main.includes(role(x.layer)) || main.includes(parts.guess(String(x.layer).replace(/hatch|patt(ern)?|skraff\w*/gi, ''), false))); const used = wallish.length ? wallish : hatches; if (!wallish.length && hatches.length) notes.push(t('note.hatch'));
+      const wallish = hatches.filter((x) => main.includes(role(x.layer)) || main.includes(parts.guess(String(x.layer).replace(/hatch|patt(ern)?|skraff\w*/gi, ''), false))); const used = wallish.length ? wallish : hatches; if (!wallish.length && hatches.length) notes.push(say('note.hatch'));
       const kinds = new Map(); const sample = new Map();
       for (const x of used) { const gap = x.offs.length ? Math.abs(x.offs[0][0] * Math.sin((x.angles[0] * Math.PI) / 180) - x.offs[0][1] * Math.cos((x.angles[0] * Math.PI) / 180)) : 0; const key = x.solid ? 'solid|' + colour(x) : [Array.from(new Set(x.angles.map((/** @type {number} */ a) => ((Math.round(a) % 180) + 180) % 180))).slice(0, 2).join(','), round(gap, 1000)].join('|'); add(kinds, key, 1); sample.set(key, { x, gap }); }
       const best = most(kinds);
@@ -181,8 +181,8 @@
         const { x, gap } = sample.get(best.key); if (x.solid) c.fills.set(colour(x) || 'ink', 1);
         else if (k && gap > 0) { c.hatching = { angles: x.angles.slice(0, 2).map((/** @type {number} */ a) => ((Math.round(a) % 180) + 180) % 180), spacing: Math.max(0.3, Math.min(20, round(gap * k))) }; const w = width(x); c.hatchPen = `${w === null ? '' : w}|${colour(x)}`; }
       }
-      const look = lookFrom(c, notes); if (best && !look.fillColor && !look.ink && !colour(sample.get(best.key).x)) notes.push(t('note.colours'));
-      if (!k) notes.push(t('note.scale'));
+      const look = lookFrom(c, notes); if (best && !look.fillColor && !look.ink && !colour(sample.get(best.key).x)) notes.push(say('note.colours'));
+      if (!k) notes.push(say('note.scale'));
       // The texts of the drawing are as large as the building; those on a layout are in paper's millimetres already.
       const letters = objects.filter((x) => (x.type === 'TEXT' || x.type === 'MTEXT') && x[40] > 0 && x.text && (x[67] || k)).map((x) => {
         const style = styles.get(String(x.style || 'STANDARD').toUpperCase()) || {}; const wide = (x.type === 'TEXT' ? x[41] : undefined) || style[41] || 1; const name = String(style.face || style.font || '').replace(/^.*[\\/]/, '').replace(/\.(shx|ttf|otf|ttc)$/i, '');
@@ -198,13 +198,13 @@
      * @returns {Promise<{from: string, look: any, text: number|null, font: string|null, sure: boolean, notes: string[]}>}
      */
     async function read(item, o = {}) {
-      if (item.kind === 'image') throw new Error(t('err.scan'));
+      if (item.kind === 'image') throw new Error(say('err.scan'));
       const ds = await D.require('data/datasets').get(item.dataset); const name = ds ? ds.name : ''; let got;
       if (item.kind === 'dxf') {
         const file = await model.original(item.dataset); if (!file || !file.bytes) throw new Error(i18n.t('model.err.nofile'));
         got = await ofDxf(item, await D.ensure(['dxf'], () => D.require('data/dxf-file').decode(file.bytes)), o.scale || null);
       } else {
-        const page = await reading.read(item, { signal: o.signal, look: true }); if (!page.look) throw new Error(t('err.scan')); got = await ofPage(item, page);
+        const page = await reading.read(item, { signal: o.signal, look: true }); if (!page.look) throw new Error(say('err.scan')); got = await ofPage(item, page);
       }
       return Object.assign({ from: name }, got, { look: drawings.lookOf(Object.assign({}, got.look, { from: name })) });
     }

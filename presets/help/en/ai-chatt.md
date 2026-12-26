@@ -52,7 +52,8 @@ app, the bridge and the extension themselves send nothing over the net.
 
 - Say yes only if it is you who has just started the bridge or asked Claude to open the app.
 - The name of the program is what the program itself says.
-- An answer that takes more than five minutes is given up.
+- When a command takes more than about 50 seconds the AI gets a number and fetches the answer later. Ask it to stop if you change your
+  mind. What has begun is done in full or not at all.
 - ChatGPT and other chats that exist only on the web do not reach the app.
 - The extension is new. If it does not work for you, use the bridge and [write to us](testa.md).
 

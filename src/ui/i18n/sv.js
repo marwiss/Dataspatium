@@ -13442,6 +13442,7 @@
     'commands.err.cancelled': 'Avbrutet innan kommandot kördes.',
     'commands.err.attended': 'Kommandot {name} kan behöva fråga dig och körs därför inte i ett flöde vid start. Kör flödet för hand.',
     'commands.err.aborted': 'Avbrutet medan kommandot kördes.',
+    'commands.err.aborted.steps': 'Avbrutet medan kommandot kördes. Klart innan dess, och ligger kvar ({n} {n|steg|steg}): {list}',
     'commands.err.ambiguous': '{what}: flera heter {ref}; ange id i stället.',
     'commands.err.missing': '{what}: {ref} finns inte.',
     'commands.err.noname': 'Namnet är tomt.',

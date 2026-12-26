@@ -13417,6 +13417,7 @@
     'commands.err.cancelled': 'Cancelled before the command ran.',
     'commands.err.attended': 'The command {name} may have to ask you, so a flow at start does not run it. Run the flow by hand.',
     'commands.err.aborted': 'Cancelled while the command was running.',
+    'commands.err.aborted.steps': 'Cancelled while the command was running. Done before that, and kept ({n} {n|step|steps}): {list}',
     'commands.err.ambiguous': '{what}: several are called {ref}; give the id instead.',
     'commands.err.missing': '{what}: {ref} does not exist.',
     'commands.err.noname': 'The name is empty.',
