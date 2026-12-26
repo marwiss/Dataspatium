@@ -139,16 +139,17 @@
       // ---------------------------------------------------------------------------- the climate
       /** Why a row has no figure, or '' when it has one. */
       const lacks = (r, choices) => (r.gwp && r.gwp.a1a3 !== null ? '' : choices[r.key] === '' ? 'none_chosen' : r.asks === 'grade' ? 'strength_class' : r.asks === 'lambda' ? 'thermal_conductivity' : r.asks ? 'count' : !r.resource ? 'no_resource' : !r.gwp ? 'no_quantity' : 'no_value');
-      const climateKit = () => D.ensure(['analysera'], () => ({ climate: D.require('analysis/climate'), source: D.require('analysis/climate-source'), declaration: D.require('analysis/climate-declaration'), choice: D.require('data/ruleset-choice'), standing: D.require('data/element-standing'), turns: D.require('platform/turns'), kept: D.require('analysis/climate-kept'), composite: D.require('analysis/climate-composite') }));
+      const climateKit = () => D.ensure(['analysera'], () => ({ climate: D.require('analysis/climate'), external: D.require('analysis/climate-external'), source: D.require('analysis/climate-source'), declaration: D.require('analysis/climate-declaration'), choice: D.require('data/ruleset-choice'), standing: D.require('data/element-standing'), turns: D.require('platform/turns'), kept: D.require('analysis/climate-kept'), composite: D.require('analysis/climate-composite') }));
       /** The database a model is counted with, the person's choices, and every row counted, as Klimatpåverkan does. @param {any} kit @param {string} id @param {string} asked conservative or typical */
-      async function figures({ climate, source, declaration, turns, kept }, id, asked) {
+      async function figures({ climate, external, source, declaration, turns, kept }, id, asked) {
         // The values are fetched, or taken in from the authority's file, by the person: without them there is no figure to give.
         const { basis, db } = await source.current(id); if (!db) throw new Error(t('commands.err.climate.source', { why: source.sourceText(null, basis) }));
         const value = basis || db.margin ? 'conservative' : asked;
         const [choices, settled, data, area, site] = await Promise.all([kept.choices(id, basis), kept.settled(id), climate.gather(id), declaration.modelArea(id), declaration.site(id, basis)]);
         const [specific, transport] = await Promise.all([declaration.specificFor(id, data.posts, basis), declaration.transportFor(id, db)]);
-        const decided = await turns.through(climate.decideSteps(data, { settled }));
-        return { basis, db, value, choices: choices || {}, area, site, decided, rows: await turns.through(climate.computeSteps(decided.posts, { db, choices: choices || {}, value, specific, transport })) };
+        // Where the file does not say what is external, the topology does, as far as it can be read without starting anything (P-2891).
+        const outside = await external.ifRunning(id, data); const decided = await turns.through(climate.decideSteps(data, { settled, derived: outside.map }));
+        return { basis, db, value, choices: choices || {}, area, site, decided, outside: Object.assign(external.counts(decided.elements), { why: outside.why }), rows: await turns.through(climate.computeSteps(decided.posts, { db, choices: choices || {}, value, specific, transport })) };
       }
       define({
         name: 'compute_climate',
@@ -180,7 +181,7 @@
             area_m2: per === null ? null : round(per), per_m2_kg: all === null || !per ? null : climate.round(all / per, 2), groups, site_energy: siteEnergy,
             rows: total.rows, counted: total.counted, lacking: lacking.list, lacking_more: lacking.more,
             without_a4: counted.filter((r) => r.gwp.a4 === null).length, without_a5: counted.filter((r) => r.gwp.a5 === null).length, proposed: counted.filter((r) => !r.chosen && !r.specific).length,
-            undecided: decided.elements.filter((e) => e.category === 'oklar').length, uncertain: decided.elements.filter((e) => e.uncertain).length, left_out: standing.text(standing.summary(decided.left, decided.elements)) || null,
+            is_external: now.outside, undecided: decided.elements.filter((e) => e.category === 'oklar').length, uncertain: decided.elements.filter((e) => e.uncertain).length, left_out: standing.text(standing.summary(decided.left, decided.elements)) || null,
           };
         },
       });
@@ -233,7 +234,8 @@
         async run(a) {
           const { d, kit, now, changes } = await asked(a);
           // A count given for the resource before (so many storeys, kW or kWh) goes with it, as in the panel.
-          await kit.climate.choose(d.id, Object.fromEntries(changes.flatMap((c) => [[c.m.key, c.id], [kit.composite.timesKeyOf(c.m.key), null]])), now.basis);
+          const picks = Object.fromEntries(changes.flatMap((c) => [[c.m.key, c.id], [kit.composite.timesKeyOf(c.m.key), null]]));
+          await D.require('data/recipes').apply(d.id, 'climate_choice', { picks: JSON.stringify(picks), basis: now.basis || '' }, { description: t('commands.climate.step', { list: changes.map((c) => t('commands.climate.material', { material: c.m.label, to: c.said, from: c.from || t('climate.resource.none') })).join('; ') }) });
           const after = await materials(kit, d.id);
           return { dataset: d.name, changed: changes.map((c) => { const p = after.picked.get(c.m.key); return { key: c.m.key, material: c.m.label, from: c.from, to: p && p.resource ? p.resource.name : null, lacks: after.why.get(c.m.key) || null }; }), lacking: after.why.size };
         },

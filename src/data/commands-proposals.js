@@ -144,8 +144,9 @@
           plan = site.planOf(ring, a.cell || (plan.fits <= site.COARSEST ? plan.fits : 1), municipality ? municipality.code : undefined);
           if (plan.over) throw new Error(t('sitemodel.err.many', { n: plan.points, most: plan.most }) + ' ' + (plan.fits > site.COARSEST ? t('sitemodel.err.smaller') : t('sitemodel.err.cell', { cell: plan.fits })));
           const got = await D.require('platform/consent').during(() => steps.build({ plan, into: into ? { id: into.id, place } : null, terrain, layers, height: a.building_height || undefined, width: a.road_width || undefined }));
+          const { name, siteOnly, ...fields } = steps.newModel(steps.nameOf(plan, municipality ? municipality.name : ''), municipality ? municipality.name : '');
           return {
-            dataset: into ? into.name : null, area_m2: Math.round(plan.area), cell_m: plan.used, municipality: municipality ? municipality.name : null, crs: into ? null : plan.crs, elevation: got.elevation,
+            dataset: into ? into.name : null, new_model: into ? null : { kind: 'model', name, values: JSON.stringify(Object.assign(fields, { site_only: siteOnly })) }, area_m2: Math.round(plan.area), cell_m: plan.used, municipality: municipality ? municipality.name : null, crs: into ? null : plan.crs, elevation: got.elevation,
             layers: got.layers.map((/** @type {any} */ l) => ({ kind: l.kind, dataset: l.name, count: l.count, left_out: l.left, truncated: !!l.truncated, estimated: l.estimated === undefined ? null : l.estimated })),
             step_count: got.steps.length, steps: given(got.steps),
           };

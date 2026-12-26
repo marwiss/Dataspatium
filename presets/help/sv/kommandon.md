@@ -1878,7 +1878,7 @@ Argument:
 - `value` (text, får utelämnas): vilket av Boverkets två värden för A1-A3 (conservative); andra databaser har ett: `conservative`, `typical`.
 - `limit` (heltal, får utelämnas): hur många material som nämns i lacking som mest (200).
 
-Svar: `dataset`, `by`, `source`, `value`, `total_kg`, `complete`, `area_m2`, `per_m2_kg`, `groups`, `site_energy`, `rows`, `counted`, `lacking`, `lacking_more`, `without_a4`, `without_a5`, `proposed`, `undecided`, `uncertain`, `left_out`.
+Svar: `dataset`, `by`, `source`, `value`, `total_kg`, `complete`, `area_m2`, `per_m2_kg`, `groups`, `site_energy`, `rows`, `counted`, `lacking`, `lacking_more`, `without_a4`, `without_a5`, `proposed`, `is_external`, `undecided`, `uncertain`, `left_out`.
 
 Exempel:
 
@@ -2022,7 +2022,7 @@ Argument:
 - `building_height` (tal, får utelämnas): en byggnads höjd i meter när källan saknar den (6).
 - `road_width` (tal, får utelämnas): en vägs bredd i meter när källan saknar den (6).
 
-Svar: `dataset`, `area_m2`, `cell_m`, `municipality`, `crs`, `elevation`, `layers`, `step_count`, `steps`.
+Svar: `dataset`, `area_m2`, `cell_m`, `municipality`, `crs`, `elevation`, `new_model`, `layers`, `step_count`, `steps`.
 
 Exempel:
 

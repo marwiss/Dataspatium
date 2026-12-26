@@ -8,8 +8,8 @@
   'use strict';
   const D = globalThis.Dataspatium;
   // data/operations-extra registers more operations in data/operations; it is required here so that they exist.
-  /* loaded only: data/dxf-ops, data/xplan-ops, data/map-changeset, data/table-merge */
-  D.define('data/recipes', ['data/datasets', 'data/operations', 'data/operations-extra', 'data/operations-regex', 'data/code-steps', 'data/operations-timeseries', 'data/operations-kinds', 'data/ifc-ops', 'data/models', 'data/plan-edit', 'data/geo-edit', 'platform/tier', 'data/kinds', 'data/undo-keep', 'platform/storage/idb', 'data/dxf-ops', 'data/xplan-ops', 'data/map-changeset', 'data/table-merge'], (datasets, ops, _extra, _regex, _code, _timeseries, _kinds, _ifc, _models, _plan, _geo, tier, kinds, undoKeep, idb) => {
+  /* loaded only: data/dxf-ops, data/xplan-ops, data/map-changeset, data/climate-ops, data/table-merge */
+  D.define('data/recipes', ['data/datasets', 'data/operations', 'data/operations-extra', 'data/operations-regex', 'data/code-steps', 'data/operations-timeseries', 'data/operations-kinds', 'data/ifc-ops', 'data/models', 'data/plan-edit', 'data/geo-edit', 'platform/tier', 'data/kinds', 'data/undo-keep', 'platform/storage/idb', 'data/dxf-ops', 'data/xplan-ops', 'data/map-changeset', 'data/table-merge', 'data/climate-ops'], (datasets, ops, _extra, _regex, _code, _timeseries, _kinds, _ifc, _models, _plan, _geo, tier, kinds, undoKeep, idb) => {
     const UNDO_LIMIT = 10;
     const UNDO_MAX_BYTES = 80 * 1024 * 1024;
     /**
@@ -240,7 +240,7 @@
       if (x && x === y) throw new Error(D.t('op.err.same.column', { name: x }));
       const handle = await datasets.ensureOpen(id);
       // The rows of a kind that is worked out from something else (an IFC5 model from its layers) are not changed one by one.
-      if (kinds.of(handle.meta).computed) throw new Error(D.t('recipes.err.computed', { name: handle.meta.name }));
+      if (kinds.of(handle.meta).computed && !op.beside) throw new Error(D.t('recipes.err.computed', { name: handle.meta.name }));
       params = ops.ownNames(op, params, handle.columns);
       const ctx = ops.makeContext(handle.engine, handle.columns);
       ctx.datasetId = id;
