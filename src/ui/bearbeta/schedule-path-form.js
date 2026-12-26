@@ -44,11 +44,11 @@
           h('p', { class: 'dm-small', 'data-schedule-path-critical': String(got.critical), 'aria-live': 'polite', text: got.count ? t('schedulepath.sum', { n: n(got.critical), count: n(got.count), end: schedule.textOf(got.end) }) : t('schedulepath.none') }),
           got.count ? basic.button({ label: t('schedulepath.write'), icon: 'list-checks', size: 'sm', disabled: steps.length ? null : '', title: steps.length ? t('schedulepath.write.tip') : t(without === got.count ? 'schedulepath.nowhere' : 'schedulepath.same'), 'data-schedule-path-write': String(steps.length), onClick: () => { void write(); } }) : null),
         notes.length ? h('p', { class: 'dm-help dm-small', text: notes.join(' ') }) : null,
-        rows.length ? h('table', { class: 'dm-columns-table' },
+        rows.length ? h('div', { class: 'dm-control-scroll' }, h('table', { class: 'dm-columns-table' },
           h('thead', null, h('tr', null, h('th', { scope: 'col', text: t('schedule4d.col.namn') }), ['total', 'free'].map((k) => h('th', Object.assign({ scope: 'col', title: t('schedulepath.' + k + '.tip'), text: t('schedulepath.' + k) }, num))), h('th', { scope: 'col', text: t('schedulepath.latest') }))),
           h('tbody', null, rows.slice(0, MOST).map(({ task, x }) => h('tr', { 'data-schedule-path-task': String(task.id), 'data-total': String(x.total), 'data-free': String(x.free) },
             h('td', null, h('button', { type: 'button', class: 'dm-gantt-label', 'data-tip': t('schedulepath.pick.tip'), onClick: () => o.pick(task.id), text: schedule.labelOf(task) })),
-            h('td', Object.assign({ text: x.critical ? t('schedule4d.critical') : n(x.total) }, num)), h('td', Object.assign({ text: n(x.free) }, num)), h('td', { text: schedule.textOf(x.finish) }))))) : null,
+            h('td', Object.assign({ text: x.critical ? t('schedule4d.critical') : n(x.total) }, num)), h('td', Object.assign({ text: n(x.free) }, num)), h('td', { text: schedule.textOf(x.finish) })))))) : null,
         rows.length > MOST ? h('p', { class: 'dm-help dm-small', text: t('kontrollera.classes.more', { n: n(rows.length - MOST) }) }) : null, error);
       }
       render(); void compare();
