@@ -91,7 +91,7 @@
       if (o.fetch) {
         const outline = building.outline && building.outline.length >= 4 ? building.outline : building.ring;
         if (!parts.place || !outline.length || !outline.every((/** @type {number[]} */ p) => Number.isFinite(p[0]) && Number.isFinite(p[1]))) throw new Error(t('germany.err.place'));
-        const land = await parcels.fetchAround(code, outline, { buildings: o.law === '34' }); near = Object.assign(boundary.measure(building, land), { credit: land.credit, around: o.law === '34' ? boundary.around(building, land) : null, houses: apart.list.length > 1 ? apart.list.map((b) => boundary.measure(b, land)) : [] });
+        const land = await parcels.fetchAround(code, outline, { buildings: o.law === '34' }); near = Object.assign(boundary.measure(building, land), { credit: land.credit, around: o.law === '34' && !land.landless ? boundary.around(building, land) : null, houses: apart.list.length > 1 ? apart.list.map((b) => boundary.measure(b, land)) : [] });
       }
       const others = parts.place ? await othersOf(id, building, apart.list, o.list || [], terrain ? terrain.at : null, parts.parts) : { list: [], more: 0 };
       const plot = o.plot || (near && !near.why ? near.area : null);
@@ -113,6 +113,8 @@
       BE: { act: 'BauO Bln', plan: '§ 6 Abs. 5', border: '§ 6 Abs. 1', open: '§ 6 Abs. 2', garage: '§ 6 Abs. 8', around: '§ 6' },
       HH: { act: 'HBauO', plan: '§ 6 Abs. 5', border: '§ 6 Abs. 1', open: '§ 6 Abs. 2', garage: '§ 6 Abs. 8', around: '§ 6' },
       BB: { act: 'BbgBO', plan: '§ 6 Abs. 5', border: '§ 6 Abs. 1', open: '§ 6 Abs. 2', garage: '§ 6 Abs. 8', around: '§ 6' },
+      HB: { act: 'BremLBO', plan: '§ 6 Abs. 6', border: '§ 6 Abs. 2', open: '§ 6 Abs. 3', garage: '§ 6 Abs. 8', around: '§ 6 Abs. 2' },
+      TH: { act: 'ThürBO', plan: '§ 6 Abs. 5', border: '§ 6 Abs. 1', open: '§ 6 Abs. 2', garage: '§ 6 Abs. 7', around: '§ 6 Abs. 1' },
       RP: { act: 'LBauO RP', plan: '§ 8 Abs. 11', border: '§ 8 Abs. 1', open: '§ 8 Abs. 2', garage: '§ 8 Abs. 9', around: '§ 8 Abs. 10' },
     });
     /** A text of Hesse's act, or the one for the other states with their act and section in it. @param {string} key @param {string} state @param {Record<string, any>} [p] @param {string} [cite] */
@@ -141,7 +143,7 @@
     /** @param {any} f */
     const titleOf = (f) => t('germany.check.' + f.check) + (f.rule ? ' (' + f.rule.replace(/(§§?) /g, '$1\u00a0') + ')' : '');
     /** What a finding rests on, in words. @param {any} f */
-    const assumedOf = (f) => f.assume.map((/** @type {string} */ a) => { const p = { margin: n(germany.MARGIN) + '\u00a0m' }; return a === 'state' ? t('germany.assume.nostate', { states: acts() }) : Object.prototype.hasOwnProperty.call(VARIES, a) ? said('germany.assume.' + a, f.state, p, /** @type {any} */ (VARIES)[a]) : t(i18n.has(`germany.assume.${a}.${f.state}`) ? `germany.assume.${a}.${f.state}` : 'germany.assume.' + a, p); }).join(' ');
+    const assumedOf = (f) => f.assume.map((/** @type {string} */ a) => { const p = { margin: n(germany.MARGIN) + '\u00a0m' }; return a === 'wording' ? t('rulesets.wording.' + f.state) : a === 'state' ? t('germany.assume.nostate', { states: acts() }) : Object.prototype.hasOwnProperty.call(VARIES, a) ? said('germany.assume.' + a, f.state, p, /** @type {any} */ (VARIES)[a]) : t(i18n.has(`germany.assume.${a}.${f.state}`) ? `germany.assume.${a}.${f.state}` : 'germany.assume.' + a, p); }).join(' ');
     /** What the person has said of the plot, kept for the model. @param {string} id @returns {Promise<{plot: number|null, side: number|null, zone: string, law?: string}|null>} */
     const factsOf = (id) => idb.getSetting(KEPT + id, null);
 

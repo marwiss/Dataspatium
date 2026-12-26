@@ -11,6 +11,7 @@
  * - Baden-Württemberg and Lower Saxony by theirs; Lower Saxony has no wall height: each point of the building keeps its own distance, so the most is
  *   taken over the wall's top, a steep roof and what stands in it, and the ground's slope along the building widens the span;
  * - Saxony, Berlin, Hamburg, Rhineland-Palatinate and Brandenburg by theirs (P-2923); Berlin and Brandenburg go point by point like Lower Saxony;
+ * - Bremen and Thuringia by theirs (P-2923): Thuringia point by point; in Bremen a storey may count by the street's height too, which the model does not say, so between is for a person;
  * - *GRZ* and *GR* (BauNVO § 19): the building's area on the plot; the garages, parking and annexes that count too are the person's to give;
  *   with them the sum may go half over, at most to 0.8. *GFZ* and *GF* (§ 20): the gross area of the Vollgeschosse. A plan under an edition
  *   before 1990 counts otherwise in part, so there and where the plan does not say its edition nothing is told to hold;
@@ -30,10 +31,10 @@
     const HBO = /** @type {any} */ (rulesets.valuesOf('de-he-permit-hbo2025')); const USE = rulesets.valuesOf('de-area-baunvo');
     const BEFORE = /** @type {any} */ (rulesets.of('de-he-permit-hbo2018'));
     /** The set of each state whose act is at hand for these rules. @type {Record<string, string>} */
-    const PERMIT = { HE: 'de-he-permit-hbo2025', NW: 'de-nw-permit-baunrw2018', BY: 'de-by-permit-baybo', BW: 'de-bw-permit-lbobw', NI: 'de-ni-permit-nbauo', SN: 'de-sn-permit-saechsbo', BE: 'de-be-permit-bauobln', HH: 'de-hh-permit-hbauo', RP: 'de-rp-permit-lbauorp', BB: 'de-bb-permit-bbgbo' };
+    const PERMIT = { HE: 'de-he-permit-hbo2025', NW: 'de-nw-permit-baunrw2018', BY: 'de-by-permit-baybo', BW: 'de-bw-permit-lbobw', NI: 'de-ni-permit-nbauo', SN: 'de-sn-permit-saechsbo', BE: 'de-be-permit-bauobln', HH: 'de-hh-permit-hbauo', RP: 'de-rp-permit-lbauorp', BB: 'de-bb-permit-bbgbo', HB: 'de-hb-permit-bremlbo', TH: 'de-th-permit-thuerbo' };
     /** The section on distances in each act, § 6 in the others, and that on two houses of one plot. @type {Record<string, string>} */
     const CITE = { BY: 'Art. 6', BW: '§ 5', NI: '§ 5', RP: '§ 8' };
-    const BETWEEN = /** @type {Record<string, string>} */ ({ NI: '§ 7 Abs. 1' });
+    const BETWEEN = /** @type {Record<string, string>} */ ({ NI: '§ 7 Abs. 1', HB: '§ 6 Abs. 4' });
     /** The set a case of a day goes by in a state, or null. @param {string} state @param {string} [day] */
     const setOf = (state, day) => { if (!mapped(state)) return null; const e = editionOf(day, state); return e === 'none' ? null : e === 'before' ? BEFORE : rulesets.of(PERMIT[state]); };
     /** The Bavarian municipalities over 250 000 inhabitants (Munich, Nuremberg, Augsburg), as boxes round them in degrees: outside them Art. 6 (5a) does not hold. */
@@ -112,16 +113,19 @@
           if (sloping) return s.measured < v.storey.own * s.gross * 0.8 ? said('no', 'roof') : said('maybe', 'roof');
           return height < v.storey.height - TOL ? said('no', 'low') : height < v.storey.height + TOL ? said('maybe', 'low') : said('yes', '');
         }
-        if (over <= v.storey.over - TOL) return said('no', 'cellar');
-        if (over < v.storey.over + TOL) return said('maybe', 'cellar');
+        // Bremen: 2 m over the ground or 1.40 m over the street. Where the street lies is not known: only a storey well under the ground is held to be under it by both.
+        if (v.storey.street) { if (over < v.storey.street + TOL) return said(over <= -1 ? 'no' : 'maybe', 'cellar'); }
+        else if (over <= v.storey.over - TOL) return said('no', 'cellar');
+        else if (over < v.storey.over + TOL) return said('maybe', 'cellar');
         // Brandenburg asks for no height: only what no one can live in, which the model does not say, is left out.
         if (v.storey.any) return sloping ? said('maybe', 'roof') : height < 2 ? said('maybe', 'low') : said('yes', '');
         if (sloping && v.storey.mine && s.measured < (v.storey.roof || v.storey.mine) * s.gross * (v.storey.outer ? 0.8 : 1 - AREA_TOL)) return said('no', 'roof');
         // `measured` is what is at least 1.90 m high, so never less than what the act asks for: under the share with it is under it for certain.
         if (!above && share !== null && Math.min(sloping ? s.measured : Infinity, s.gross) <= share * (sloping && v.storey.outer ? 0.8 : 1 - AREA_TOL)) return said('no', sloping ? 'roof' : 'setback');
         if (sloping) return said('maybe', 'roof');
-        if (height < v.storey.height + (v.storey.clear ? SLAB[0] : 0) - TOL) return said('no', 'low');
-        if (height < v.storey.height + (v.storey.clear ? SLAB[1] : 0) + TOL) return said('maybe', 'low');
+        const inside = v.storey.clear || (v.storey.roofed && !above);
+        if (height < v.storey.height + (inside ? SLAB[0] : 0) - TOL) return said('no', 'low');
+        if (height < v.storey.height + (inside ? SLAB[1] : 0) + TOL) return said('maybe', 'low');
         if ((!above || v.storey.every) && share !== null && s.gross < share * (1 + AREA_TOL)) return said('maybe', 'setback');
         return said('yes', '');
       });
@@ -232,7 +236,7 @@
       };
       add('area', building.area, around.map((/** @type {any} */ x) => x.area)); add('share', measures.plot ? r2(building.area / measures.plot) : null, around.map((/** @type {any} */ x) => x.share));
       add('edge', near && !near.why ? near.least : null, around.map((/** @type {any} */ x) => x.least)); add('ridge', measures.ridge, models.map((x) => x.ridge));
-      return { check: 'around', rule: 'BauGB § 34 Abs. 1', status: 'unknown', lines, assume: [!near || !near.around ? 'around.fetch' : lines.length ? '' : 'around.none', 'around.judge'].filter(Boolean) };
+      return { check: 'around', rule: 'BauGB § 34 Abs. 1', status: 'unknown', lines, assume: [near && near.landless ? 'around.landless' : !near || !near.around ? 'around.fetch' : lines.length ? '' : 'around.none', 'around.judge'].filter(Boolean) };
     }
 
     /** Metres within which another house is held against this one: twice the depth of a strip in front of a wall of 50 m. */
@@ -349,7 +353,7 @@
       /** Whether a house may be a dwelling house of class 1 or 2 with at most three storeys over the ground, for which NRW asks 3 m. @param {any} b @param {(z: number) => number|null} up */
       const mayBeLow = (b, up) => {
         const l = v.distance.low; if (!l) return false; const all = (b.storeys || []).filter((/** @type {any} */ s) => s.gross > 0).sort((/** @type {any} */ x, /** @type {any} */ y) => x.floor - y.floor);
-        const over_ = all.filter((/** @type {any} */ s, /** @type {number} */ i) => { const c = up(all[i + 1] ? all[i + 1].floor : s.top); return (c === null || c > v.storey.over) && !(i === all.length - 1 && s.measured < s.gross * 0.98); });
+        const over_ = all.filter((/** @type {any} */ s, /** @type {number} */ i) => { const c = up(all[i + 1] ? all[i + 1].floor : s.top); return (c === null || c > (v.storey.street || v.storey.over)) && !(i === all.length - 1 && s.measured < s.gross * 0.98); });
         const last = over_.length ? up(over_[over_.length - 1].floor) : null; return over_.length <= l.storeys && (last === null || last <= l.height + TOL) && over_.reduce((/** @type {number} */ s, /** @type {any} */ x) => s + x.gross, 0) <= l.area * 1.1;
       };
       /** How many of a house's storeys lie over the ground. @param {any} b @param {(z: number) => number|null} up */
@@ -377,7 +381,7 @@
           if (has && needs) {
             status = has.distance >= needs.hi + MARGIN ? 'ok' : has.distance < needs.lo - MARGIN ? 'fail' : 'unknown';
             if (status !== 'ok') {
-              if (has.distance < 0.3) { status = 'unknown'; note = 'border'; } else if (has.open) { status = 'unknown'; note = 'open'; } else if (body.building.area <= v.small.area && h && h.lo <= v.small.height + TOL) { status = 'unknown'; note = 'garage'; }
+              if (has.distance < 0.3) { status = 'unknown'; note = 'border'; } else if (has.open) { status = 'unknown'; note = 'open'; } else if (has.landless) { status = 'unknown'; note = 'landless'; } else if (body.building.area <= v.small.area && h && h.lo <= v.small.height + TOL) { status = 'unknown'; note = 'garage'; }
               else if (status === 'fail' && o.inner && v.inner !== false && !wall.by) { status = 'unknown'; note = 'around'; }
             }
           }
@@ -386,7 +390,7 @@
         const wing = !!near && !near.why && bodies.some(({ near: own }) => own && !own.why && own.least !== null && own.least < Math.min(...own.facades.map((/** @type {any} */ x) => (x ? x.distance : Infinity))) - 0.5);
         let status = lines.length ? worst(lines.map((/** @type {any} */ x) => x.status)) : 'unknown'; if (status === 'ok' && wing) status = 'unknown';
         const steep = bodies.some(({ building: b }) => b.pitch && b.pitch.max > Math.max(v.distance.steep, 3));
-        findings.push({ check: 'distance', rule: `${lawful} ${cite}`, status, lines, parcels: near ? near.labels : [], assume: [groundNote, !near ? 'boundary.none' : near.why ? 'boundary.' + near.why : 'boundary.fetched', f.lo < f.hi && !(city && f.lo === v.distance.factor) ? (trade ? 'zone.trade' : core && zones.size ? 'zone.core' : 'zone.unknown') : '', city ? 'city' : '', small3 ? 'low' : '', near && near.labels.length > 1 ? 'boundary.several' : '', wing ? 'boundary.wing' : '', edition === 'before' ? 'edition.before' : '', steep ? 'steep' : '', burn ? 'burn' : '', 'plan'].filter(Boolean) });
+        findings.push({ check: 'distance', rule: `${lawful} ${cite}`, status, lines, parcels: near ? near.labels : [], assume: [groundNote, !near ? 'boundary.none' : near.why ? 'boundary.' + near.why : 'boundary.fetched', f.lo < f.hi && !(city && f.lo === v.distance.factor) ? (trade ? 'zone.trade' : core && zones.size ? 'zone.core' : 'zone.unknown') : '', city ? 'city' : '', small3 ? 'low' : '', near && near.labels.length > 1 ? 'boundary.several' : '', wing ? 'boundary.wing' : '', edition === 'before' ? 'edition.before' : '', act && act.acts && act.acts[0].wording ? 'wording' : '', steep ? 'steep' : '', burn ? 'burn' : '', 'plan'].filter(Boolean) });
       }
       // ---- the houses beside it ----
       if (known && ((o.others || []).length || bodies.length > 1)) {

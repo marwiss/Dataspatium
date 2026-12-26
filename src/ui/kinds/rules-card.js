@@ -204,7 +204,7 @@
         if (s.error) return h('div', { class: 'dm-stack-xs' }, h('p', { class: 'dm-error dm-small', 'data-rules-section-error': rule.id, text: s.error }), consentWay.button(s.error, () => show(rule)));
         const sec = s.got.section;
         if (s.got.kept) {
-          return h('div', { class: 'dm-stack-xs', 'data-rules-section': rule.id }, h('strong', { class: 'dm-small', text: s.got.label }), h('p', { class: 'dm-small dm-pre-wrap', text: sec.text || t('rulelib.unquoted') }),
+          return h('div', { class: 'dm-stack-xs', 'data-rules-section': rule.id }, h('strong', { class: 'dm-small', text: s.got.label }), h('p', { class: 'dm-small dm-pre-wrap', text: sec.text || library.unquoted(rule) }),
             h('p', { class: 'dm-help dm-xs' }, t('rulelib.quote', { written: rule.written }) + ' ', h('a', { href: sec.link, target: '_blank', rel: 'noopener', text: rule.regulation.forfattning })));
         }
         return h('div', { class: 'dm-stack-xs', 'data-rules-section': rule.id, 'data-rules-changed': String(s.got.changed) },

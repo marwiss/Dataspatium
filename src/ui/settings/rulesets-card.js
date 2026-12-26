@@ -48,7 +48,7 @@
         got.set.standards ? { label: t('rulesets.standards'), value: t('rulesets.standards.text', { names: got.set.standards.join(', ') }) } : null,
         ((rulesets.UNTRIED[country.current()] || {})[subject] || []).length ? { label: t('rulesets.standards'), value: rulesets.UNTRIED[country.current()][subject].join(', ') } : null,
         { label: t('rulesets.source'), value: source(got.set) },
-        { label: t('rulesets.read'), value: read(got.set) },
+        { label: t('rulesets.read'), value: [read(got.set)].concat((got.set.acts || []).filter((/** @type {any} */ a) => a.wording).map((/** @type {any} */ a) => t('rulesets.wording.' + a.wording))).join(' ') },
         used(got.set),
         Object.keys(got.own).length ? { label: t('rulesets.own'), value: (choice.FIGURES[subject] || []).filter((f) => got.own[f.path] !== undefined).map((f) => `${t(f.label)} ${shown(got.own[f.path] * (f.times || 1))} ${f.unit}`).join('; ') + '. ' + t('rulesets.own.from', { source: got.source }) } : null,
       ].filter(Boolean);
