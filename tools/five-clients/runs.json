@@ -1,0 +1,2167 @@
+{
+ "about": "What five AI agents changed in an invented house and a person approved (P-2985), played again without an AI (P-3003). Two rounds, each with orders to send in, who wins what both have changed, and what the check of the house is to find after the merges. The recorded house also had two gable ends open after the first round: today's core takes the walls up to a roof whose pitch is changed, so they are not to be found.",
+ "roles": {
+  "A": "architect",
+  "K": "structure",
+  "R": "pipes-and-electricity",
+  "V": "ventilation",
+  "L": "logbook"
+ },
+ "rounds": [
+  {
+   "round": 1,
+   "orders": [
+    "AKRVL",
+    "LVRKA",
+    "RAVLK"
+   ],
+   "choices": [
+    {
+     "things": [
+      "I1-Kök",
+      "Dörr kök",
+      "Vardagsrum",
+      "Kök"
+     ],
+     "winner": "K",
+     "why": "the wall carries the floor"
+    },
+    {
+     "things": [
+      "I1-Bad"
+     ],
+     "winner": "R",
+     "why": "the stricter fire class"
+    },
+    {
+     "things": [
+      "Dörr sovrum 2",
+      "I2-Hjärtvägg"
+     ],
+     "winner": "A",
+     "why": "the door is taken away"
+    }
+   ],
+   "defects": {
+    "checks": {
+     "D01": [
+      "202",
+      "203 part"
+     ],
+     "D03": [
+      "Plan 2"
+     ],
+     "D12": [
+      "201 high",
+      "202 high",
+      "203 high",
+      "204 high"
+     ]
+    },
+    "clashes": [
+     "Balk hall × Kanal hall"
+    ],
+    "grave": null
+   },
+   "roles": {
+    "A": {
+     "message": "Klädkammare, större fönster, brantare tak och flyttad köksvägg",
+     "commands": [
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "create_wall",
+          "storey": "Plan 2",
+          "start": [
+           3,
+           4.5
+          ],
+          "end": [
+           3,
+           8
+          ],
+          "thickness": 0.12,
+          "height": 2.75,
+          "name": "A-Klädkammare",
+          "partition": true
+         },
+         {
+          "tool": "create_opening",
+          "wall_id": "new-1",
+          "offset": 1.3,
+          "width": 0.8,
+          "height": 2.1,
+          "sill": 0,
+          "fill": "door",
+          "name": "Dörr klädkammare",
+          "operation": "SINGLE_SWING_LEFT",
+          "side": "right"
+         },
+         {
+          "tool": "split_space",
+          "id": "1BpdKM6nI0q9hR_rBD65_X",
+          "rooms": [
+           {
+            "number": "204",
+            "name": "Klädkammare"
+           }
+          ]
+         }
+        ],
+        "note": "Klädkammare i allrummets västra del: ny innervägg 12 cm, 3 m från västra ytterväggens mitt, med 80 cm innerdörr. Rummet delas så att klädkammaren blir rum 204. Obs: dörren till sovrum 1 hamnar i klädkammaren."
+       },
+       "created": [
+        "0bcBIIQcw3CuJ2AXCiCH8i",
+        "0NRJSdJek2HOuPwViqcasf",
+        "2JrxzpNDc03eFQlBkKa229",
+        "3CteR89LsAn8CZGJ0Z1mzE"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "edit_element",
+          "id": "0zacKmmpo0bgsozbPLopbh",
+          "offset": 1.2,
+          "width": 2.4
+         }
+        ],
+        "note": "Vardagsrumsfönstret mot söder görs 2,4 m brett i stället för 1,8 m, med samma mitt, höjd och bröstning."
+       },
+       "created": []
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "set_attributes",
+          "items": [
+           {
+            "id": "1BpdKM6nI0q9hR_rBD65_X",
+            "long_name": "Allrum med läshörna"
+           }
+          ]
+         }
+        ],
+        "note": "Rum 203 byter namn från Allrum till Allrum med läshörna, som familjen vill ha det på ritningen."
+       },
+       "created": []
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "edit_element",
+          "id": "0X8h4o$GQCW9kkQOsxpUMs",
+          "pitch": 30
+         }
+        ],
+        "note": "Taket lutas 30 grader i stället för 27, eftersom det ser platt ut från gatan. Takfot och språng är oförändrade, nocken blir högre."
+       },
+       "created": []
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "edit_element",
+          "id": "2VlWfOITUDAfhXXpdhAPnz",
+          "start": [
+           6.4,
+           0
+          ],
+          "end": [
+           6.4,
+           4.5
+          ]
+         }
+        ],
+        "note": "Väggen mellan vardagsrum och kök flyttas 40 cm in i köket, till 6,4 m från västra ytterväggens mitt, för ett större vardagsrum."
+       },
+       "created": []
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "delete_elements",
+          "ids": [
+           "1NG$1DzoA8LAiA0$ADOGbv",
+           "0P3PzK$0E889gQjyZUXz_4"
+          ],
+          "confirm": true
+         },
+         {
+          "tool": "set_properties",
+          "ids": [
+           "0EgurbwWYDCebhQyq7AdGc"
+          ],
+          "pset": "Pset_WallCommon",
+          "properties": [
+           {
+            "name": "FireRating",
+            "value": "EI60"
+           }
+          ]
+         }
+        ],
+        "note": "Dörren till sovrum 2 tas bort med sin öppning, så att hjärtväggen blir hel. Badrumsväggen mot hallen (I1-Bad) får brandklass EI60 i stället för EI30. Obs: modellen har ingen dörr mellan sovrummen, så sovrum 2 saknar ingång tills en sådan läggs till."
+       },
+       "created": []
+      }
+     ]
+    },
+    "K": {
+     "message": "Pelare, sulor, bärande vägg och köksväggen under upplaget",
+     "commands": [
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "create_element",
+          "storey": "Plan 1",
+          "ifc_class": "IfcColumn",
+          "predefined_type": "COLUMN",
+          "name": "Pelare hall",
+          "at": [
+           7,
+           6.2
+          ],
+          "z": 0,
+          "rotation": 0,
+          "shape": {
+           "profile": "rectangle",
+           "x": 0.2,
+           "y": 0.2,
+           "radius": null,
+           "outline": null,
+           "depth": 2.45,
+           "along": "z"
+          }
+         },
+         {
+          "tool": "assign",
+          "ids": [
+           "new-1"
+          ],
+          "material": "Stål",
+          "category": "steel"
+         },
+         {
+          "tool": "set_properties",
+          "ids": [
+           "new-1"
+          ],
+          "pset": "Pset_ColumnCommon",
+          "properties": [
+           {
+            "name": "LoadBearing",
+            "value": true
+           }
+          ]
+         }
+        ],
+        "note": "Stålpelare 20 x 20 cm under Balk hall, 1,7 m in i hallen från hjärtväggens mitt och 7 m från västra ytterväggens mitt, från golvet till balkens undersida (2,45 m), eftersom balken har för litet upplag."
+       },
+       "created": [
+        "18ERsTUa6FWRZ85gf80X3u"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "set_properties",
+          "ids": [
+           "3SEbFqbv68mvyPXrt7Qmr2"
+          ],
+          "pset": "Pset_BeamCommon",
+          "properties": [
+           {
+            "name": "FireRating",
+            "value": "R60"
+           }
+          ]
+         }
+        ],
+        "note": "Balk hall ska klara brand i 60 minuter: brandklassen ändras från R30 till R60."
+       },
+       "created": []
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "set_properties",
+          "ids": [
+           "2d10lrWeI1av1JbJHiSWkI"
+          ],
+          "pset": "Pset_WallCommon",
+          "properties": [
+           {
+            "name": "LoadBearing",
+            "value": true
+           }
+          ]
+         }
+        ],
+        "note": "Hjärtväggen på Plan 1 (I1-Hjärtvägg) bär bjälklaget och märks som bärande."
+       },
+       "created": []
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "create_footings",
+          "ids": [
+           "20qIj5tII62RxP8hK1ZP58",
+           "0lbmwUOGUFiRNM8CTyHEIa"
+          ],
+          "width": 0.6,
+          "depth": 0.3,
+          "below": 0.2,
+          "name": "Sula"
+         }
+        ],
+        "note": "Grundsulor 60 x 30 cm under södra och norra ytterväggen på Plan 1, med överkanten 0,2 m under golvet så att de ligger under plattan på mark och inte i den."
+       },
+       "created": [
+        "36mg3cUIg3AfPILDHWTaa9",
+        "1QSw_ewWIAsAaDUuQtAWBd"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "create_wall",
+          "storey": "Plan 2",
+          "start": [
+           7,
+           4.5
+          ],
+          "end": [
+           7,
+           8
+          ],
+          "thickness": 0.15,
+          "height": 2.75,
+          "name": "K-Bärande allrum",
+          "load_bearing": true
+         }
+        ],
+        "note": "Bärande vägg genom allrummet på Plan 2, 15 cm, 7 m från västra ytterväggens mitt, från hjärtväggen till norra ytterväggen. Obs: väggen går ca 7,5 cm in framför dörröppningen till sovrum 2, som börjar vid 7,0 m; dörren är arkitektens och rörs inte här."
+       },
+       "created": [
+        "0PV$bouHEB3e9PMI0OkK6v"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "edit_element",
+          "id": "2VlWfOITUDAfhXXpdhAPnz",
+          "start": [
+           5.6,
+           0
+          ],
+          "end": [
+           5.6,
+           4.5
+          ]
+         }
+        ],
+        "note": "Köksväggen (I1-Kök) på Plan 1 flyttas 0,4 m västerut så att dess mitt står 5,6 m från västra ytterväggens mitt, under upplaget. Dörren följer med och vardagsrum och kök får nya ytor."
+       },
+       "created": []
+      }
+     ]
+    },
+    "R": {
+     "message": "Vatten, avlopp, tvättställ och elcentral",
+     "commands": [
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "create_run",
+          "storey": "Plan 1",
+          "ifc_class": "IfcPipeSegment",
+          "predefined_type": "RIGIDSEGMENT",
+          "name": "Kallvatten bad",
+          "path": [
+           [
+            3.0,
+            4.65,
+            0.3
+           ],
+           [
+            0.4,
+            4.65,
+            0.3
+           ]
+          ],
+          "shape": {
+           "profile": "circle_hollow",
+           "radius": 0.011,
+           "wall": 0.001
+          },
+          "flow": "along",
+          "system_type": "DOMESTICCOLDWATER"
+         }
+        ],
+        "note": "Uppgift 1: kallvattenrör 22 mm (utvändigt) till badrummet, 2,6 m längs södra badrumsväggen (I1-Hjärtvägg) på badrummets sida, rörets mitt 30 cm över golvet och 5 cm från väggen. Antagit: godstjocklek 1 mm, flöde från hallsidan västerut."
+       },
+       "created": [
+        "09QdUcQWI0sPxdByoZI9jn",
+        "0k4$OM3BYBke11r5aJApwO",
+        "2SPgICrAc5keqhUQbtCXEm",
+        "1wXESL7LAEOREvnQffJIPU"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "create_run",
+          "storey": "Plan 1",
+          "ifc_class": "IfcPipeSegment",
+          "predefined_type": "RIGIDSEGMENT",
+          "name": "Avlopp bad",
+          "path": [
+           [
+            3.0,
+            4.68,
+            0.1
+           ],
+           [
+            0.4,
+            4.68,
+            0.1
+           ]
+          ],
+          "shape": {
+           "profile": "circle_hollow",
+           "radius": 0.055,
+           "wall": 0.0032
+          },
+          "flow": null,
+          "system_type": "WASTEWATER"
+         }
+        ],
+        "note": "Uppgift 2: avloppsrör 110 mm (utvändigt) bredvid kallvattnet längs södra badrumsväggen, 2,6 m, rörets mitt 10 cm över golvet och 8 cm från väggen. Ritat vågrätt; fall och anslutning är inte angivna. Antagit: godstjocklek 3,2 mm."
+       },
+       "created": [
+        "3Vbkqtx1U09PhmGffLpkNv",
+        "3hqDzAM8I4zwxCWQmPi_t8",
+        "0OGt4sv5w4LRTRRp6ch6$I",
+        "32dXY2GWAA4RsP1O7xr2qZ"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "create_element",
+          "storey": "Plan 1",
+          "ifc_class": "IfcSanitaryTerminal",
+          "predefined_type": "WASHHANDBASIN",
+          "name": "Tvättställ bad",
+          "at": [
+           0.9,
+           7.625
+          ],
+          "z": 0.65,
+          "rotation": 0,
+          "shape": {
+           "profile": "rectangle",
+           "x": 0.6,
+           "y": 0.45,
+           "depth": 0.15,
+           "along": "z"
+          }
+         },
+         {
+          "tool": "create_port",
+          "element": "new-1",
+          "name": "Kallvatten in",
+          "flow_direction": "SINK",
+          "predefined_type": "PIPE",
+          "system_type": "DOMESTICCOLDWATER",
+          "at": [
+           0,
+           0.175,
+           0
+          ]
+         },
+         {
+          "tool": "create_run",
+          "storey": "Plan 1",
+          "ifc_class": "IfcPipeSegment",
+          "predefined_type": "RIGIDSEGMENT",
+          "name": "Kallvatten bad till tvättställ",
+          "path": [
+           [
+            0.4,
+            4.65,
+            0.3
+           ],
+           [
+            0.2,
+            4.65,
+            0.3
+           ],
+           [
+            0.2,
+            7.8,
+            0.3
+           ],
+           [
+            0.9,
+            7.8,
+            0.3
+           ],
+           [
+            0.9,
+            7.8,
+            0.65
+           ]
+          ],
+          "shape": {
+           "profile": "circle_hollow",
+           "radius": 0.011,
+           "wall": 0.001
+          },
+          "flow": "along",
+          "system_type": "DOMESTICCOLDWATER",
+          "from_port": "1wXESL7LAEOREvnQffJIPU",
+          "to_port": "new-2"
+         },
+         {
+          "tool": "set_group",
+          "kind": "system",
+          "name": "Kallvatten",
+          "predefined_type": "DOMESTICCOLDWATER",
+          "ids": [
+           "09QdUcQWI0sPxdByoZI9jn",
+           "new-1",
+           "new-3",
+           "new-4",
+           "new-5",
+           "new-6",
+           "new-7",
+           "new-8",
+           "new-9"
+          ]
+         }
+        ],
+        "note": "Uppgift 3: tvättställ (60 x 45 cm) mot badrummets norra vägg med överkanten 80 cm över golvet. Kallvattnet dras vidare från röret 'Kallvatten bad' längs västra och norra väggen upp till tvättställets undersida och kopplas där. Rören, böjarna och tvättstället läggs i systemet 'Kallvatten'. Antagit: storlek, plats längs väggen och att 80 cm är överkanten."
+       },
+       "created": [
+        "3oOfLIfr22dPvC239RAuJf",
+        "1RI_Gb2EABYBga9FiuBc7A",
+        "1Exv46mJ21HOaVSGZxJcG1",
+        "1V4JFt1i6DtPTcag9949ok",
+        "0pgArgmhI8SP0Soj8vqLis",
+        "3Juljpzrg9YBtlG35MmlMH",
+        "3Dmq2ymR_3yO4F15MmaYrl",
+        "3qYKEthBI2MO6R$AIGgh6y",
+        "03Lr8X9eQ0Dv12AtcrIttD",
+        "3K1aNUeTkBnRsOak3Nfuun",
+        "16N3Rugbo78vqqHnySI8eN",
+        "1ZP5QKBag1_g8RjuD_0BmJ",
+        "2ySljyZA6EQPyNzoiuDqXl",
+        "15g9AHokwC1u5cSxomoRJs",
+        "0LJ0fiH5cFuBmksYaXzVai",
+        "3_xoxDxf2A$Bh1blMsXmTS",
+        "0Kp5d_99Q78x$mVOGspkqG",
+        "1veSSpknAAkPS0Ibr6$wmc",
+        "3rLAi5H066zwl1Ew4QZUBZ",
+        "3bYMQAjks0jB4tm$7_Il6P",
+        "369DiwsUc6CRBdwwSyuVm5",
+        "00GSz91tI3LhlV9UAPSfPg",
+        "1jJgqmCtkFuxMQ7ZaFGU$R",
+        "14ZpWLSdY2qhV4ZQ0AY7iT",
+        "0qkQ2Vusk059UT0A_5Kgv$",
+        "1i7CpubQc3UgygUWnTemH3",
+        "2WZr$Z3yo0OuqUKLTqrEV7",
+        "3R3WKMD0w8$hMgcs6fDk0C",
+        "2EO2JR$Qw8Kua$grwU98Wp",
+        "3h8aXJEQU3ePh2EqX2tnci",
+        "2$Rh0sAg2FufMCqx_KiCO4",
+        "1KetZAND_4zulgPmfCwKXs",
+        "2p0iEV4QoC1g3ChfUFQSMV",
+        "2uNoinnOc5xACvyJoNPlN3",
+        "3mc6z20DgDQuP4BL6MLYL_",
+        "3pM_NhtSM7tAQ8qi4LTip2",
+        "219iIO7qI4g9PIpcrTmN3y",
+        "2B7_ip3w_C19yEiEu2BNEW",
+        "09$xykFa2EOQDRQz4__zwV",
+        "1e$b4juIsF8wnJM0BLyW07",
+        "2DKiHtE4w1f8V1XNYfhdcx",
+        "05ot7mI8c0NQVx0oyhz3cN"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "create_element",
+          "storey": "Plan 1",
+          "ifc_class": "IfcElectricDistributionBoard",
+          "predefined_type": "CONSUMERUNIT",
+          "name": "Elcentral",
+          "at": [
+           9.79,
+           6.2
+          ],
+          "z": 1.2,
+          "rotation": 0,
+          "shape": {
+           "profile": "rectangle",
+           "x": 0.12,
+           "y": 0.4,
+           "depth": 0.6,
+           "along": "z"
+          }
+         }
+        ],
+        "note": "Uppgift 4: elcentral i hallen (104) på insidan av östra ytterväggen (Y1-Öst), mitt på väggen, underkanten 1,2 m över golvet. Antagit: skåpet är 40 cm brett, 60 cm högt och 12 cm djupt."
+       },
+       "created": [
+        "1W8elzfKE0duMSL7qRdBpf"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "set_properties",
+          "ids": [
+           "0EgurbwWYDCebhQyq7AdGc"
+          ],
+          "pset": "Pset_WallCommon",
+          "properties": [
+           {
+            "name": "FireRating",
+            "value": "EI90"
+           }
+          ]
+         }
+        ],
+        "note": "Uppgift 5: väggen mellan badrummet och hallen (I1-Bad) får brandklass EI90 i stället för EI30, eftersom uppdraget säger att den har rör i sig och ska klara brand i 90 minuter. Bara kravet ändras; väggens tjocklek (12 cm), uppbyggnad och dörren i den är oförändrade."
+       },
+       "created": []
+      }
+     ]
+    },
+    "V": {
+     "message": "Aggregat, kanal och don i hallen",
+     "commands": [
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "create_element",
+          "storey": "Plan 1",
+          "ifc_class": "IfcUnitaryEquipment",
+          "predefined_type": "AIRHANDLER",
+          "name": "Aggregat",
+          "at": [
+           9.55,
+           7.55
+          ],
+          "z": 1.0,
+          "rotation": 0,
+          "shape": {
+           "profile": "rectangle",
+           "x": 0.6,
+           "y": 0.6,
+           "depth": 0.9,
+           "along": "z"
+          }
+         }
+        ],
+        "note": "Ventilationsaggregat 60 × 60 × 90 cm i hallens nordöstra hörn, tätt mot insidan av ytterväggarna i norr och öster, underkant 1,0 m över golvet."
+       },
+       "created": [
+        "15ph89cMk8ye3EjRjrF02q"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "create_element",
+          "storey": "Plan 1",
+          "ifc_class": "IfcDuctSegment",
+          "predefined_type": "RIGIDSEGMENT",
+          "name": "Kanal hall",
+          "at": [
+           3.56,
+           6.0
+          ],
+          "z": 2.6,
+          "rotation": 0,
+          "shape": {
+           "profile": "circle_hollow",
+           "radius": 0.08,
+           "wall": 0.001,
+           "depth": 5.69,
+           "along": "x"
+          },
+          "ports": {
+           "flow": "against",
+           "system_type": "VENTILATION"
+          }
+         }
+        ],
+        "note": "Rund tilluftskanal 160 mm, rak från badrumsväggens hallsida till i höjd med aggregatets västra sida, mitt 2,6 m över golvet och 1,5 m från hjärtväggens mitt enligt uppdraget. Obs: på den höjden går den genom Balk hall vid x = 7 m (balken ligger 2,45-2,75 m); det behöver samordnas med konstruktören."
+       },
+       "created": [
+        "3cvOEuhlA7ER7mMZfgDHCW",
+        "0Nt3gzMpQ1hh71glhS2RKs",
+        "1s_WOAH0oAg9BMWap8MJUf",
+        "2oRfkUXTg6qeE_xPOqz_J9"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "create_element",
+          "storey": "Plan 1",
+          "ifc_class": "IfcAirTerminal",
+          "predefined_type": "DIFFUSER",
+          "name": "Tilluftsdon hall",
+          "at": [
+           5.0,
+           6.0
+          ],
+          "z": 2.42,
+          "rotation": 0,
+          "shape": {
+           "profile": "circle",
+           "radius": 0.1,
+           "depth": 0.1,
+           "along": "z"
+          }
+         }
+        ],
+        "note": "Tilluftsdon direkt under kanalen, 5 m från västra ytterväggens mitt. Storleken är antagen: runt, 200 mm och 100 mm högt."
+       },
+       "created": [
+        "33$z9hfTo1EAQ2RWdFPidS"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "create_opening",
+          "wall_id": "0EgurbwWYDCebhQyq7AdGc",
+          "offset": 1.4,
+          "width": 0.2,
+          "height": 0.2,
+          "sill": 2.5,
+          "fill": null,
+          "name": "Hål för Kanal hall"
+         },
+         {
+          "tool": "edit_element",
+          "id": "3cvOEuhlA7ER7mMZfgDHCW",
+          "start": [
+           3.44,
+           6.0
+          ],
+          "end": [
+           9.25,
+           6.0
+          ]
+         }
+        ],
+        "note": "Hål 20 × 20 cm i badrumsväggen, centrerat på kanalen (mitt 2,6 m över golvet), och kanalen förlängs genom hålet till väggens badrumssida."
+       },
+       "created": [
+        "2HwfJhfwM5QvubHkfjRum6"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "set_group",
+          "kind": "system",
+          "name": "Tilluft",
+          "predefined_type": "VENTILATION",
+          "ids": [
+           "15ph89cMk8ye3EjRjrF02q",
+           "3cvOEuhlA7ER7mMZfgDHCW",
+           "33$z9hfTo1EAQ2RWdFPidS"
+          ]
+         }
+        ],
+        "note": "Aggregatet, kanalen och donet läggs i ventilationssystemet Tilluft."
+       },
+       "created": [
+        "2Cn1e9RWQ26gKK0yJGTpkY",
+        "1BulMMFQIApvxk$Yld_xSU",
+        "23WWtXk9I8awmC6ndXj2Ad"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "edit_element",
+          "id": "1NG$1DzoA8LAiA0$ADOGbv",
+          "height": 2.0
+         }
+        ],
+        "note": "Dörren till sovrum 2 blir 2,0 m hög i stället för 2,1 m enligt uppdraget. Obs: appen sänker dörrens och hålets överkant tillsammans, så ändringen ger i sig ingen springa under dörren; springan för luften behöver anges särskilt."
+       },
+       "created": []
+      }
+     ]
+    },
+    "L": {
+     "message": "Loggbok, återbruk och livslängder",
+     "commands": [
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "set_status",
+          "ids": [
+           "0j4M6Gjq_DkQp2PCOME7hx",
+           "0zacKmmpo0bgsozbPLopbh"
+          ],
+          "status": "EXISTING"
+         }
+        ],
+        "note": "Uppgift 1: ytterdörren och vardagsrumsfönstret kommer från ett rivet hus och märks som befintliga delar (Status EXISTING)."
+       },
+       "created": []
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "set_service_life",
+          "ids": [
+           "0zacKmmpo0bgsozbPLopbh",
+           "1h$t84rxUCB80eaIUQpEsz"
+          ],
+          "years": 40,
+          "source": "Uppgift i projektets uppdrag: väntas hålla i 40 år till"
+         }
+        ],
+        "note": "Uppgift 2: vardagsrumsfönstret och köksfönstret väntas hålla i 40 år till; livslängden förs in på båda."
+       },
+       "created": []
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "create_work_schedule",
+          "name": "Byggets loggbok",
+          "identification": "LOGBOOK",
+          "description": "Det som har gjorts på bygget",
+          "predefined_type": "ACTUAL",
+          "start": "2027-03-01"
+         }
+        ],
+        "note": "Uppgift 3: lägger upp byggets loggbok som en tidsplan över det som har gjorts, från den 1 mars 2027."
+       },
+       "created": [
+        "1sx7d2YGkF$w60Bbkr8AwM"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "create_task",
+          "schedule": "Byggets loggbok",
+          "name": "Ytterdörren hämtad från återbruket",
+          "predefined_type": "LOGISTIC",
+          "start": "2027-03-08",
+          "finish": "2027-03-08"
+         },
+         {
+          "tool": "set_task_time",
+          "task": "new-1",
+          "actual_start": "2027-03-08",
+          "actual_finish": "2027-03-08",
+          "completion": 1
+         },
+         {
+          "tool": "assign_phase",
+          "ids": [
+           "0j4M6Gjq_DkQp2PCOME7hx"
+          ],
+          "phase": "new-1"
+         }
+        ],
+        "note": "Uppgift 4: skriver i loggboken att ytterdörren hämtades från återbruket den 8 mars 2027, som utförd, och knyter posten till dörren."
+       },
+       "created": [
+        "2W0FvsbH68kOlmIWHUUaV2"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "set_document",
+          "ids": [
+           "0j4M6Gjq_DkQp2PCOME7hx"
+          ],
+          "name": "Återbruksintyg",
+          "identification": "ATB-001",
+          "location": "https://example.org/atb-001"
+         }
+        ],
+        "note": "Uppgift 5: kopplar återbruksintyget ATB-001 till ytterdörren."
+       },
+       "created": [
+        "0kXx1CZys6shULtT1k$Fuf"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "set_properties",
+          "ids": [
+           "2d10lrWeI1av1JbJHiSWkI"
+          ],
+          "pset": "Pset_WallCommon",
+          "properties": [
+           {
+            "name": "AcousticRating",
+            "value": "48"
+           }
+          ]
+         }
+        ],
+        "note": "Uppgift 6: hjärtväggen på Plan 1 (I1-Hjärtvägg) dämpar 48 dB enligt mätningen; modellen säger 44. Bara den väggen ändras."
+       },
+       "created": []
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "set_entity_attributes",
+          "id": "1sx7d2YGkF$w60Bbkr8AwM",
+          "attributes": {
+           "StartTime": "2027-03-01T00:00:00"
+          }
+         }
+        ],
+        "note": "Rättelse till uppgift 3: loggboken ska börja den 1 mars 2027. Appen flyttade starten till den 8 mars när första posten lades in; den sätts tillbaka."
+       },
+       "created": []
+      }
+     ]
+    }
+   }
+  },
+  {
+   "round": 2,
+   "orders": [
+    "AKRVL",
+    "LVRKA",
+    "RAVLK"
+   ],
+   "choices": [
+    {
+     "things": [
+      "Elcentral"
+     ],
+     "winner": "R",
+     "why": "it is that role's part"
+    },
+    {
+     "things": [
+      "K-Bärande allrum"
+     ],
+     "winner": "K",
+     "why": "it is that role's wall"
+    }
+   ],
+   "defects": {
+    "checks": {},
+    "clashes": [],
+    "grave": [
+     "health/H02 1",
+     "network/N01 3",
+     "network/N02 4",
+     "network/N13 1"
+    ]
+   },
+   "roles": {
+    "A": {
+     "message": "Vind, trappa, dörrar till alla rum och större köksfönster",
+     "commands": [
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "extend_walls",
+          "ids": [
+           "1MVsY8hN26TxEDgXCJFscw",
+           "3IUsHW8y60nO9ietBIuId5",
+           "3joouxaAI7IBCUNrkexsII",
+           "1I9zDWYxs2ie7oDm0Lu38k"
+          ],
+          "to": "0X8h4o$GQCW9kkQOsxpUMs"
+         }
+        ],
+        "note": "Ytterväggarna på övervåningen dras om till takets undersida: de var klippta efter den gamla lutningen 27 grader och lämnade upp till 28 cm glipa vid nocken."
+       },
+       "created": []
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "edit_element",
+          "id": "2rB9pNQhc0BfgMDm$TfUd$",
+          "height": 2.55
+         },
+         {
+          "tool": "edit_element",
+          "id": "1feyCP2g_0ABTwv1F8nWxt",
+          "height": 2.55
+         },
+         {
+          "tool": "edit_element",
+          "id": "0bcBIIQcw3CuJ2AXCiCH8i",
+          "height": 2.55
+         },
+         {
+          "tool": "set_properties",
+          "ids": [
+           "2rB9pNQhc0BfgMDm$TfUd$"
+          ],
+          "pset": "Pset_WallCommon",
+          "properties": [
+           {
+            "name": "LoadBearing",
+            "value": true
+           }
+          ]
+         }
+        ],
+        "note": "Innerväggarna I2-Hjärtvägg, I2-Sovrum och A-Klädkammare sänks från 2,75 till 2,55 m, så att de slutar vid vindsbjälklagets undersida. Hjärtväggen märks som bärande, som konstruktionen svarade."
+       },
+       "created": []
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "create_storeys_and_grid",
+          "storeys": [
+           {
+            "name": "Vind",
+            "elevation": 5.81,
+            "description": "Oinredd, kall och ventilerad vind",
+            "long_name": null
+           }
+          ],
+          "grid": null
+         },
+         {
+          "tool": "create_slab",
+          "storey": "Vind",
+          "outline": [
+           [
+            0.15,
+            0.15
+           ],
+           [
+            9.85,
+            0.15
+           ],
+           [
+            9.85,
+            7.85
+           ],
+           [
+            0.15,
+            7.85
+           ]
+          ],
+          "thickness": 0.26,
+          "name": "Vindsbjälklag",
+          "load_bearing": true
+         },
+         {
+          "tool": "edit_element",
+          "id": "07oK1fpSQ7e93Enasa7YOK",
+          "height": 2.55
+         },
+         {
+          "tool": "edit_element",
+          "id": "00DWjFd8o8ufyT5Ph_9lEr",
+          "height": 2.55
+         },
+         {
+          "tool": "edit_element",
+          "id": "1BpdKM6nI0q9hR_rBD65_X",
+          "height": 2.55
+         },
+         {
+          "tool": "edit_element",
+          "id": "3CteR89LsAn8CZGJ0Z1mzE",
+          "height": 2.55
+         }
+        ],
+        "note": "Ny våning Vind med vindsbjälklag 0,26 m innanför ytterväggarna: undersida 2,55 m och översida 2,81 m över övervåningens golv. Rummen får höjden 2,55 m."
+       },
+       "created": [
+        "1a$JKedro2jRmNnOG5DtOK",
+        "1FagvsYGMAbA$P6rASjnnC"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "create_element",
+          "storey": "Plan 1",
+          "ifc_class": "IfcStair",
+          "name": "Trappa",
+          "at": [
+           6.3,
+           5.95
+          ],
+          "z": 0,
+          "rotation": 90,
+          "stair": {
+           "risers": 17,
+           "riser_height": null,
+           "rise": 3.0,
+           "tread_length": 0.25,
+           "width": 0.9,
+           "thickness": null,
+           "landing": null,
+           "turn": "left",
+           "first": 5,
+           "winders": 2,
+           "more_turns": [
+            {
+             "turn": "left",
+             "first": 6,
+             "winders": 2
+            }
+           ]
+          }
+         },
+         {
+          "tool": "create_slab_opening",
+          "slab_id": "0V43dowjoBdO3F_0K5pia7",
+          "name": "Trapphål",
+          "outline": [
+           [
+            3.7,
+            6.2
+           ],
+           [
+            4.6,
+            6.2
+           ],
+           [
+            4.6,
+            6.15
+           ],
+           [
+            6.75,
+            6.15
+           ],
+           [
+            6.75,
+            7.85
+           ],
+           [
+            3.7,
+            7.85
+           ]
+          ]
+         },
+         {
+          "tool": "create_element",
+          "ifc_class": "IfcRailing",
+          "name": "Trappräcke",
+          "part_of": "new-1",
+          "railing": {
+           "path": null,
+           "height": 0.9,
+           "rail": 0.05,
+           "spacing": 1.2,
+           "panel": 0.01,
+           "sides": "both"
+          }
+         },
+         {
+          "tool": "create_element",
+          "storey": "Plan 2",
+          "ifc_class": "IfcRailing",
+          "name": "Räcke trapphål söder och öster",
+          "railing": {
+           "path": [
+            [
+             4.65,
+             6.1
+            ],
+            [
+             6.8,
+             6.1
+            ],
+            [
+             6.8,
+             7.8
+            ]
+           ],
+           "height": 1.1,
+           "rail": 0.05,
+           "spacing": 1.2,
+           "panel": 0.01
+          }
+         },
+         {
+          "tool": "create_element",
+          "storey": "Plan 2",
+          "ifc_class": "IfcRailing",
+          "name": "Räcke trapphål väster",
+          "railing": {
+           "path": [
+            [
+             3.65,
+             6.2
+            ],
+            [
+             3.65,
+             7.8
+            ]
+           ],
+           "height": 1.1,
+           "rail": 0.05,
+           "spacing": 1.2,
+           "panel": 0.01
+          }
+         }
+        ],
+        "note": "Trappa från hallen till allrummet: 17 steg à 17,65 cm = 3,00 m, stegdjup 25 cm, 90 cm bred, två svängar åt vänster, så att foten och översteget vetter mot passagen och inte mot badrumsdörren. Trapphålet ligger inom konstruktionens gränser (x 3,70-6,75, y 6,15-7,85). Räcken runt hålet och på trappan. Konstruktionens avväxling längs hålets södra kant är inte ritad."
+       },
+       "created": [
+        "22DwEdr_E4HB4sbNwDyHzD",
+        "3LtmXAS5E8MPT7YnojrdHa",
+        "2tFJ59NoADNRh_zn2rVIEF",
+        "0sfpQuD_EDgh72bQvDPkLE",
+        "1DIHSIUVU3wuPUguVqSJTD",
+        "1i_HnzPpQBP9zzVf8FuO3k"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "edit_element",
+          "id": "1EBdgdluE1MhMG4Ih1CvUH",
+          "offset": 3.2
+         },
+         {
+          "tool": "create_opening",
+          "wall_id": "2rB9pNQhc0BfgMDm$TfUd$",
+          "offset": 5.6,
+          "width": 0.9,
+          "height": 2.1,
+          "sill": 0,
+          "fill": "door",
+          "name": "Dörr sovrum 2",
+          "side": "right",
+          "operation": "SINGLE_SWING_LEFT"
+         },
+         {
+          "tool": "create_opening",
+          "wall_id": "0PV$bouHEB3e9PMI0OkK6v",
+          "offset": 0.4,
+          "width": 0.9,
+          "height": 2.1,
+          "sill": 0,
+          "fill": "door",
+          "name": "Dörr läshörna",
+          "side": "right",
+          "operation": "SINGLE_SWING_LEFT"
+         },
+         {
+          "tool": "edit_element",
+          "id": "2JrxzpNDc03eFQlBkKa229",
+          "offset": 0.6
+         },
+         {
+          "tool": "split_space",
+          "id": "1BpdKM6nI0q9hR_rBD65_X",
+          "rooms": [
+           {
+            "number": "205",
+            "name": "Läshörna"
+           }
+          ]
+         },
+         {
+          "tool": "set_attributes",
+          "items": [
+           {
+            "id": "new-1",
+            "description": "15 mm springa under dörrbladet för överluft, enligt ventilationens svar"
+           }
+          ]
+         }
+        ],
+        "note": "Alla rum på övervåningen går att nå från allrummet: dörren till sovrum 1 flyttas österut förbi klädkammaren (x 3,2-4,1), sovrum 2 får en ny dörr (x 5,6-6,5) och den östra delen en dörr i K-Bärande allrum (y 4,9-5,8), allt där konstruktionen sade. Klädkammarens dörr flyttas 70 cm söderut så att den är fri från trapphålet. Östra delen blir rum 205 Läshörna."
+       },
+       "created": [
+        "1ZJbIP2fQBygrDsbodOyBE",
+        "2uBAUVEyI5IuytjxE0wPm9",
+        "3ZFQ0TEpw6OhDIA60_ao0B",
+        "07oM4COdU0JxbuUz51vCKI",
+        "3APmFbp6Y7Yu8a6lfeORfp"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "set_attributes",
+          "items": [
+           {
+            "id": "07oK1fpSQ7e93Enasa7YOK",
+            "long_name": "Gästrum"
+           }
+          ]
+         }
+        ],
+        "note": "Rum 201 Sovrum 1 byter namn till Gästrum."
+       },
+       "created": []
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "edit_element",
+          "id": "1h$t84rxUCB80eaIUQpEsz",
+          "offset": 7.05,
+          "width": 1.5
+         }
+        ],
+        "note": "Köksfönstret görs 1,5 m brett i stället för 1,2 m, med samma mitt, höjd och bröstning."
+       },
+       "created": []
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "create_slab_opening",
+          "slab_id": "1FagvsYGMAbA$P6rASjnnC",
+          "at": [
+           4.55,
+           4.75
+          ],
+          "width": 0.6,
+          "length": 1.0,
+          "name": "Hål för vindslucka"
+         },
+         {
+          "tool": "create_element",
+          "storey": "Vind",
+          "ifc_class": "IfcDoor",
+          "predefined_type": "TRAPDOOR",
+          "name": "Vindslucka",
+          "at": [
+           4.85,
+           5.25
+          ],
+          "z": -0.26,
+          "rotation": 0,
+          "shape": {
+           "profile": "rectangle",
+           "x": 0.6,
+           "y": 1.0,
+           "radius": null,
+           "outline": null,
+           "depth": 0.26,
+           "along": "z"
+          }
+         },
+         {
+          "tool": "attach_fill",
+          "ids": [
+           "new-2"
+          ],
+          "host": "1FagvsYGMAbA$P6rASjnnC"
+         },
+         {
+          "tool": "set_attributes",
+          "items": [
+           {
+            "id": "new-2",
+            "description": "Lufttät och isolerad lucka med nedfällbar stege, enligt ventilationens svar"
+           }
+          ]
+         }
+        ],
+        "note": "Vindslucka 0,6 x 1,0 m i innertaket i allrummets passage, tät och isolerad."
+       },
+       "created": [
+        "0kzWXex$Y4BBCaFN6RyXdv",
+        "3sMkp2jK25bQCrJiPX7T2P"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "transform_elements",
+          "ids": [
+           "1W8elzfKE0duMSL7qRdBpf"
+          ],
+          "dx": 0,
+          "dy": 0.5,
+          "dz": 0
+         }
+        ],
+        "note": "Elcentralen flyttas 50 cm norrut, till y 6,5-6,9 på östra ytterväggen, för garderobens skull. Obs: rör och el har i uppdrag att flytta samma elcentral 40 cm söderut, så projektledaren behöver välja."
+       },
+       "created": []
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "create_slab_opening",
+          "slab_id": "09IZ$ofTYFsgnmEscDgFUm",
+          "name": "Luftspalt takfot söder",
+          "outline": [
+           [
+            0.15,
+            -0.45
+           ],
+           [
+            9.85,
+            -0.45
+           ],
+           [
+            9.85,
+            0.35
+           ],
+           [
+            0.15,
+            0.35
+           ]
+          ],
+          "depth": 0.025,
+          "side": "bottom"
+         },
+         {
+          "tool": "create_slab_opening",
+          "slab_id": "0$LFMyKLEBIOLymTJcW4Bv",
+          "name": "Luftspalt takfot norr",
+          "outline": [
+           [
+            0.15,
+            7.65
+           ],
+           [
+            9.85,
+            7.65
+           ],
+           [
+            9.85,
+            8.45
+           ],
+           [
+            0.15,
+            8.45
+           ]
+          ],
+          "depth": 0.025,
+          "side": "bottom"
+         },
+         {
+          "tool": "set_attributes",
+          "items": [
+           {
+            "id": "new-1",
+            "description": "25 mm luftspalt från takfot till vind, med insektsnät, enligt ventilationens svar"
+           },
+           {
+            "id": "new-2",
+            "description": "25 mm luftspalt från takfot till vind, med insektsnät, enligt ventilationens svar"
+           }
+          ]
+         }
+        ],
+        "note": "Vindens luftning enligt ventilationen: 25 mm spalt med nät längs södra och norra takfoten, urtagen i takets undersida över väggkrönet mellan gavlarna. Väggarna går kvar ända upp och takets lutning och höjd ändras inte."
+       },
+       "created": [
+        "0DmdqiAjUFPgNQAz3$xzk1",
+        "37Dayvzto03PZi0fu8IfkP"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "create_element",
+          "storey": "Vind",
+          "ifc_class": "IfcPlate",
+          "predefined_type": null,
+          "name": "Vindavledare söder",
+          "at": null,
+          "z": null,
+          "rotation": null,
+          "shape": {
+           "profile": "polygon",
+           "x": null,
+           "y": null,
+           "radius": null,
+           "outline": [
+            [
+             0.15,
+             0.0422
+            ],
+            [
+             0.8,
+             0.4175
+            ],
+            [
+             0.8,
+             0.4235
+            ],
+            [
+             0.15,
+             0.0482
+            ]
+           ],
+           "path": [
+            [
+             0.15,
+             0,
+             0
+            ],
+            [
+             9.85,
+             0,
+             0
+            ]
+           ],
+           "depth": null,
+           "along": null
+          }
+         },
+         {
+          "tool": "create_element",
+          "storey": "Vind",
+          "ifc_class": "IfcPlate",
+          "predefined_type": null,
+          "name": "Vindavledare norr",
+          "at": null,
+          "z": null,
+          "rotation": null,
+          "shape": {
+           "profile": "polygon",
+           "x": null,
+           "y": null,
+           "radius": null,
+           "outline": [
+            [
+             7.2,
+             0.4175
+            ],
+            [
+             7.85,
+             0.0422
+            ],
+            [
+             7.85,
+             0.0482
+            ],
+            [
+             7.2,
+             0.4235
+            ]
+           ],
+           "path": [
+            [
+             0.15,
+             0,
+             0
+            ],
+            [
+             9.85,
+             0,
+             0
+            ]
+           ],
+           "depth": null,
+           "along": null
+          }
+         },
+         {
+          "tool": "create_element",
+          "storey": "Vind",
+          "ifc_class": "IfcCovering",
+          "predefined_type": "INSULATION",
+          "name": "Vindsisolering väster",
+          "at": null,
+          "z": null,
+          "rotation": null,
+          "shape": {
+           "profile": "polygon",
+           "x": null,
+           "y": null,
+           "radius": null,
+           "outline": [
+            [
+             0.15,
+             0
+            ],
+            [
+             7.85,
+             0
+            ],
+            [
+             7.85,
+             0.0422
+            ],
+            [
+             7.4035,
+             0.3
+            ],
+            [
+             0.5965,
+             0.3
+            ],
+            [
+             0.15,
+             0.0422
+            ]
+           ],
+           "path": [
+            [
+             0.15,
+             0,
+             0
+            ],
+            [
+             4.55,
+             0,
+             0
+            ]
+           ],
+           "depth": null,
+           "along": null
+          }
+         },
+         {
+          "tool": "create_element",
+          "storey": "Vind",
+          "ifc_class": "IfcCovering",
+          "predefined_type": "INSULATION",
+          "name": "Vindsisolering öster",
+          "at": null,
+          "z": null,
+          "rotation": null,
+          "shape": {
+           "profile": "polygon",
+           "x": null,
+           "y": null,
+           "radius": null,
+           "outline": [
+            [
+             0.15,
+             0
+            ],
+            [
+             7.85,
+             0
+            ],
+            [
+             7.85,
+             0.0422
+            ],
+            [
+             7.4035,
+             0.3
+            ],
+            [
+             0.5965,
+             0.3
+            ],
+            [
+             0.15,
+             0.0422
+            ]
+           ],
+           "path": [
+            [
+             5.15,
+             0,
+             0
+            ],
+            [
+             9.85,
+             0,
+             0
+            ]
+           ],
+           "depth": null,
+           "along": null
+          }
+         },
+         {
+          "tool": "create_element",
+          "storey": "Vind",
+          "ifc_class": "IfcCovering",
+          "predefined_type": "INSULATION",
+          "name": "Vindsisolering söder om luckan",
+          "at": null,
+          "z": null,
+          "rotation": null,
+          "shape": {
+           "profile": "polygon",
+           "x": null,
+           "y": null,
+           "radius": null,
+           "outline": [
+            [
+             0.15,
+             0
+            ],
+            [
+             4.75,
+             0
+            ],
+            [
+             4.75,
+             0.3
+            ],
+            [
+             0.5965,
+             0.3
+            ],
+            [
+             0.15,
+             0.0422
+            ]
+           ],
+           "path": [
+            [
+             4.55,
+             0,
+             0
+            ],
+            [
+             5.15,
+             0,
+             0
+            ]
+           ],
+           "depth": null,
+           "along": null
+          }
+         },
+         {
+          "tool": "create_element",
+          "storey": "Vind",
+          "ifc_class": "IfcCovering",
+          "predefined_type": "INSULATION",
+          "name": "Vindsisolering norr om luckan",
+          "at": null,
+          "z": null,
+          "rotation": null,
+          "shape": {
+           "profile": "polygon",
+           "x": null,
+           "y": null,
+           "radius": null,
+           "outline": [
+            [
+             5.75,
+             0
+            ],
+            [
+             7.85,
+             0
+            ],
+            [
+             7.85,
+             0.0422
+            ],
+            [
+             7.4035,
+             0.3
+            ],
+            [
+             5.75,
+             0.3
+            ]
+           ],
+           "path": [
+            [
+             4.55,
+             0,
+             0
+            ],
+            [
+             5.15,
+             0,
+             0
+            ]
+           ],
+           "depth": null,
+           "along": null
+          }
+         }
+        ],
+        "note": "Isolering 30 cm på vindens golv, tunnare närmast takfoten och uppehållen vid luckan, med vindavledare som håller drygt 50 mm luft under taket, som ventilationen svarade."
+       },
+       "created": [
+        "2_AG_HrL223gh8N3PPQhaN",
+        "3oupnAziw8Lxg6EZzhEovU",
+        "1k1v7_oOYFlvQ6Wkmprce9",
+        "0yrJqdfQY6verR0afYFs8$",
+        "37WvgGuCM3ABlif4aVfgvz",
+        "3i7tcyHf_4mxGzwjra8IbI"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "create_opening",
+          "wall_id": "3IUsHW8y60nO9ietBIuId5",
+          "offset": 5.625,
+          "width": 1.2,
+          "height": 1.2,
+          "sill": 0.9,
+          "fill": "window",
+          "name": "Fönster läshörna"
+         }
+        ],
+        "note": "Läshörnan (rum 205) får ett fönster mitt på sin del av östra ytterväggen, 1,2 x 1,2 m med bröstning 0,9 m, i samma slag som övervåningens andra fönster."
+       },
+       "created": [
+        "3kYpRWeOk2jPEk4rENSojP",
+        "1WmRCu7go1hAoj8LIbt5hO"
+       ]
+      }
+     ]
+    },
+    "K": {
+     "message": "Pelare i vardagsrummet och brandklass på pelarna",
+     "commands": [
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "set_properties",
+          "ids": [
+           "18ERsTUa6FWRZ85gf80X3u"
+          ],
+          "pset": "Pset_ColumnCommon",
+          "properties": [
+           {
+            "name": "FireRating",
+            "value": "R60"
+           }
+          ]
+         }
+        ],
+        "note": "Pelare hall bär Balk hall (R60) och ska själv klara brand i 60 minuter: brandklass R60."
+       },
+       "created": []
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "copy_elements",
+          "ids": [
+           "18ERsTUa6FWRZ85gf80X3u"
+          ],
+          "dx": -4,
+          "dy": -4
+         },
+         {
+          "tool": "edit_element",
+          "id": "new-1",
+          "name": "Pelare vardagsrum"
+         }
+        ],
+        "note": "Likadan stålpelare (20 x 20 cm, stål, bärande, R60) under Balk vardagsrum, 3 m från västra och 2,2 m från södra ytterväggens mitt, från golvet till balkens undersida 2,45 m."
+       },
+       "created": [
+        "1370ihP_wCEhAMNlzk9rED"
+       ]
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "edit_element",
+          "id": "0PV$bouHEB3e9PMI0OkK6v",
+          "height": 2.55
+         }
+        ],
+        "note": "K-Bärande allrum sänks från 2,75 till 2,55 m så att den slutar där vindsbjälklaget börjar."
+       },
+       "created": []
+      }
+     ]
+    },
+    "R": {
+     "message": "Elcentralen flyttad och varmvatten i badrummet",
+     "commands": [
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "transform_elements",
+          "ids": [
+           "1W8elzfKE0duMSL7qRdBpf"
+          ],
+          "dx": 0,
+          "dy": -0.4,
+          "dz": 0
+         }
+        ],
+        "note": "Andra varvet, uppgift 1: elcentralen flyttas 40 cm söderut längs östra ytterväggen, närmare hjärtväggen. Avståndet till hjärtväggen blir 1,0 m i stället för 1,4 m. Höjden (underkant 1,2 m) är oförändrad."
+       },
+       "created": []
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "create_run",
+          "storey": "Plan 1",
+          "ifc_class": "IfcPipeSegment",
+          "predefined_type": "RIGIDSEGMENT",
+          "name": "Varmvatten bad",
+          "path": [
+           [
+            3.0,
+            4.65,
+            0.36
+           ],
+           [
+            0.4,
+            4.65,
+            0.36
+           ]
+          ],
+          "shape": {
+           "profile": "circle_hollow",
+           "radius": 0.011,
+           "wall": 0.001
+          },
+          "flow": "along",
+          "system_type": "DOMESTICHOTWATER"
+         }
+        ],
+        "note": "Andra varvet, uppgift 2: varmvattenrör 22 mm i badrummet, lika långt som kallvattnet (2,6 m) och rakt ovanför det på samma vägg, rörets mitt 36 cm över golvet. Fritt 38 mm till kallvattnet och 39 mm till väggen. Antagit: längden, höjden och godstjocklek 1 mm. Röret är inte kopplat till tvättstället, eftersom uppdraget inte säger det."
+       },
+       "created": [
+        "3BiqgKeOs7gfbnRjtghwwq",
+        "1U7pmVWKg4HPptdOljb5cV",
+        "2sOAGqFIw9Kf7lEUPWU5QF",
+        "3qhkQ9vLw5uO0SS6y1OVRC"
+       ]
+      }
+     ]
+    },
+    "V": {
+     "message": "Kanalen sänkt under balken",
+     "commands": [
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "edit_element",
+          "id": "3cvOEuhlA7ER7mMZfgDHCW",
+          "base": 2.35
+         },
+         {
+          "tool": "edit_element",
+          "id": "33$z9hfTo1EAQ2RWdFPidS",
+          "base": 2.21,
+          "shape": {
+           "depth": 0.06
+          }
+         },
+         {
+          "tool": "edit_element",
+          "id": "2HwfJhfwM5QvubHkfjRum6",
+          "sill": 2.25
+         }
+        ],
+        "note": "Kanal hall sänks från 2,60 till 2,35 m (mitt) så att den går 2 cm under Balk hall (underkant 2,45 m) och balken lämnas hel. Tilluftsdonet följer med och görs 6 cm högt i stället för 10, så att det är 2,21 m fritt under det (byggreglernas råd 2,20 m). Hålet i badrumsväggen flyttas med till 2,25-2,45 m, ovanför badrumsdörren (2,10 m)."
+       },
+       "created": []
+      }
+     ]
+    },
+    "L": {
+     "message": "Nya delar märkta och kanalens livslängd",
+     "commands": [
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "set_status",
+          "ids": [
+           "3cvOEuhlA7ER7mMZfgDHCW",
+           "3oOfLIfr22dPvC239RAuJf"
+          ],
+          "status": "NEW"
+         }
+        ],
+        "note": "Andra varvet, uppgift 1: Kanal hall och Tvättställ bad är nya delar och märks som nya (Status NEW)."
+       },
+       "created": []
+      },
+      {
+       "command": "change_model",
+       "args": {
+        "dataset": "$MODEL",
+        "steps": [
+         {
+          "tool": "set_service_life",
+          "ids": [
+           "3cvOEuhlA7ER7mMZfgDHCW"
+          ],
+          "years": 30,
+          "source": "Uppgift i projektets uppdrag: väntas hålla i 30 år"
+         }
+        ],
+        "note": "Andra varvet, uppgift 2: Kanal hall väntas hålla i 30 år; livslängden förs in på kanalen."
+       },
+       "created": []
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

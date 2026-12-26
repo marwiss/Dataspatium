@@ -28,9 +28,9 @@
       : [`#22=IFCLIBRARYINFORMATION('${SAID.name}','${v}',#30,'${SAID.date}T00:00:00','${SAID.location}',$);`, `#25=IFCDOCUMENTINFORMATION('${l.id}','${l.name}',$,'${l.location}','License',$,$,$,$,$,$,$,$,$,$,$,$);`];
     return ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');", `FILE_NAME('typer.ifc','2026-12-05T12:00:00',('${o.author || ''}'),(''),'','','');`, `FILE_SCHEMA(('${schema === 'IFC4X3' ? 'IFC4X3_ADD2' : schema}'));`, 'ENDSEC;', 'DATA;',
       `#1=IFCPROJECT('${guid(1)}',#33,'${SAID.name}',$,$,$,$,(#12),#9);`, ...(old ? [] : [`#2=IFCPROJECTLIBRARY('${guid(2)}',#33,'${SAID.name}',$,$,$,$,$,$);`, `#3=IFCRELDECLARES('${guid(3)}',#33,$,$,#1,(#2));`, `#7=IFCRELDECLARES('${guid(7)}',#33,$,$,#2,(#4));`]),
-      `#4=IFCWALLTYPE('${WALL}',#33,'YV-21',$,$,$,$,$,$,.SOLIDWALL.);`, '#8=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);', '#9=IFCUNITASSIGNMENT((#8));',
+      `#4=IFCWALLTYPE('${WALL}',#33,'YV-21',$,$,$,$,$,$,.${old ? 'STANDARD' : 'SOLIDWALL'}.);`, '#8=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);', '#9=IFCUNITASSIGNMENT((#8));',
       '#10=IFCCARTESIANPOINT((0.,0.,0.));', '#11=IFCAXIS2PLACEMENT3D(#10,$,$);', "#12=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#11,$);",
-      '#30=IFCORGANIZATION($,\'Exempelbolaget\',$,$,$);', `#31=IFCPERSON($,'${o.author || 'x'}',$,$,$,$,$,$);`, '#32=IFCPERSONANDORGANIZATION(#31,#30,$);', "#34=IFCAPPLICATION(#30,'1','Provprogram','prov');", '#33=IFCOWNERHISTORY(#32,#34,$,.ADDED.,$,$,$,1764547200);',
+      '#30=IFCORGANIZATION($,\'Exempelbolaget\',$,$,$);', `#31=IFCPERSON($,'${o.author || 'x'}',$,$,$,$,$,$);`, '#32=IFCPERSONANDORGANIZATION(#31,#30,$);', "#34=IFCAPPLICATION(#30,'1','Provprogram','prov');", '#33=IFCOWNERHISTORY(#32,#34,$,.NOCHANGE.,$,$,$,1764547200);',
       ...said, ...(o.plain ? [] : [`#23=IFCRELASSOCIATESLIBRARY('${guid(23)}',#33,$,$,(#${own}),#22);`, `#26=IFCRELASSOCIATESDOCUMENT('${guid(26)}',#33,$,$,(#${own}),#25);`]), ...(o.more || []), 'ENDSEC;', 'END-ISO-10303-21;'].join('\n') + '\n';
   };
   const made = /** @type {string[]} */ ([]);
@@ -75,6 +75,9 @@
       ["the library has several licenses (IfcDocumentInformation), and which one to change cannot be known: #4 'A' (MIT)", 'licenses', { list: "#4 'A' (MIT)" }],
       ["the file has 2 project libraries; say which in project_library: x 'A', y 'B'", 'which', { n: '2' }], ['license location is 300 characters, and IFC2X3 has room for 255', 'long', { n: '300', max: '255' }],
       ['location must be a web address that begins with https://, without a user name or password in it, or null', 'address', {}]])) assert.equal(words.refusalOf(new Error(text)), t('core.err.library.' + key, args), key);
+    // What IFC2X3 has no place for is told to the person, by the core's notes in the app's words.
+    assert.equal(words.noteOf('IFC2X3 has no place for a library\'s description, so it is left out'), t('core.note.library.description'));
+    assert.equal(words.noteOf("IFC2X3 has no place for the terms of library 'Typer' (IfcLibraryInformation.Description), so they are left out: CC BY 4.0"), t('core.note.typelib.terms', { library: 'Typer', text: 'CC BY 4.0' }));
   }, 60000);
 
   test('library facts: the form asks for what is wrong, sends what was changed alone, and is closed for a file that says two things', async (assert) => {
@@ -161,7 +164,7 @@
       await typeLibrary.typesOf(id); const r = tools.call(cs, 'append_type', { library: id, type: WALL }); assert.ok(!r.error, String(r.error));
       await D.require('data/recipes').apply(house, 'ifc_changeset', { changes: JSON.stringify(tools.toModel(cs)), provenance: JSON.stringify({ card: 'library-facts', at: '2026-12-26T10:00:00Z' }), changeset_id: cs.id });
       const wall = (await typeLibrary.typesOf(house)).find((/** @type {any} */ x) => x.guid === WALL); const text = new TextDecoder().decode(await typeLibrary.fileOf(house));
-      assert.ok(wall && wall.origin && wall.origin.version === SAID.version, schema + ': ' + JSON.stringify(wall && wall.origin)); assert.ok(text.includes(SAID.location) && text.includes('CC BY 4.0'), schema + ': the address and the licence follow');
+      assert.ok(wall && wall.origin && wall.origin.version === SAID.version, schema + ': ' + JSON.stringify(wall && wall.origin)); assert.deepEqual([text.includes(SAID.location), text.includes('CC BY 4.0')], [true, schema !== 'IFC2X3'], schema + ': the address follows, and the licence where the schema has a place for it');
     }
     return 'ok';
   }, 900000);
