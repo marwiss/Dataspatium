@@ -11,7 +11,7 @@
   D.define('data/drawing-finds', ['data/drawing-parts', 'data/underlays', 'ui/i18n'], (parts, underlays, i18n) => {
     const t = (key, params) => D.t(key, params); const say = (key, params) => t('model.plan.parts.' + key, params);
     /** The measures, with the roles that need them and the values they start with (metres). */
-    const MEASURES = { wallHeight: { roles: ['wall', 'column'], value: 3 }, doorHeight: { roles: ['wall', 'door'], value: 2.1 }, windowHeight: { roles: ['window'], value: 1.2 }, sill: { roles: ['window'], value: 0.9 }, slabThickness: { roles: ['slab'], value: 0.25 } };
+    const MEASURES = { wallHeight: { roles: ['wall', 'column'], value: 3 }, doorHeight: { roles: ['wall', 'door'], value: 2.1 }, windowHeight: { roles: ['window'], value: 1.2 }, sill: { roles: ['window'], value: 0.9 }, slabThickness: { roles: ['slab'], value: 0.25 }, stairRise: { roles: ['stair'], value: 3 } };
     const mm = (v) => i18n.formatNumber(Math.round(v * 1000));
     const metres = (v) => i18n.formatNumber(Math.round(v * 100) / 100);
 
@@ -22,12 +22,12 @@
      * @param {(p: number[]) => number[]} back from the storey's plane to the one shown
      */
     function existingOf(plan, ops, storey, back) {
-      const out = { walls: /** @type {any[]} */ ([]), columns: /** @type {any[]} */ ([]), slabs: /** @type {any[]} */ ([]), spaces: /** @type {any[]} */ ([]), tags: /** @type {string[]} */ ([]), openings: /** @type {any[]} */ ([]) };
+      const out = { walls: /** @type {any[]} */ ([]), columns: /** @type {any[]} */ ([]), slabs: /** @type {any[]} */ ([]), spaces: /** @type {any[]} */ ([]), stairs: /** @type {any[]} */ ([]), tags: /** @type {string[]} */ ([]), openings: /** @type {any[]} */ ([]) };
       const rings = new Map();
       for (const x of (plan && plan.outlines) || []) {
         const ring = x.rings && x.rings[0]; if (!ring) continue;
         if (/Wall/.test(x.type)) { if (!rings.has(x.id)) rings.set(x.id, []); rings.get(x.id).push(...ring); }
-        const list = /Column/.test(x.type) ? out.columns : /Slab/.test(x.type) ? out.slabs : /Space/.test(x.type) ? out.spaces : null;
+        const list = /Column/.test(x.type) ? out.columns : /Slab/.test(x.type) ? out.slabs : /Space/.test(x.type) ? out.spaces : /Stair/.test(x.type) ? out.stairs : null;
         if (list) list.push(ring.map(back));
       }
       for (const x of (plan && plan.axes) || []) {
@@ -40,12 +40,18 @@
       const middle = (a, u, w) => back([a[0] + u[0] * w / 2, a[1] + u[1] * w / 2]);
       for (const x of (plan && plan.fills) || []) if (x.origin) out.openings.push({ at: middle(x.origin, [Math.cos(x.angle || 0), Math.sin(x.angle || 0)], x.width || 0) });
       const box = (p, r) => [[p[0] - r, p[1] - r], [p[0] + r, p[1] - r], [p[0] + r, p[1] + r], [p[0] - r, p[1] + r]].map(back);
-      const drafted = new Map();
+      const drafted = new Map(); const stairs = new Set();
       for (const op of D.require('ai/many-steps').each(ops)) {
         if (op.tool === 'create_grid' && op.container === storey) for (const x of (op.u_axes || []).concat(op.v_axes || [])) out.tags.push(String(x.tag));
         if (op.tool === 'create_opening' && drafted.has(op.wall_id)) {
           const w = drafted.get(op.wall_id); const l = Math.hypot(w.end[0] - w.start[0], w.end[1] - w.start[1]) || 1; const u = [(w.end[0] - w.start[0]) / l, (w.end[1] - w.start[1]) / l];
           out.openings.push({ at: middle([w.start[0] + u[0] * op.offset, w.start[1] + u[1] * op.offset], u, Number(op.width || op.diameter) || 0.9) });
+        }
+        if (op.tool === 'create_element' && op.ifc_class === 'IfcStair' && op.storey === storey) stairs.add(op.ref);
+        if (op.tool === 'create_element' && /^IfcStair/.test(op.ifc_class) && op.at && op.stair && (op.storey === storey || stairs.has(op.part_of))) {
+          // Its first flight's middle, which a drawing read again has too.
+          const st = op.stair; const a = (Number(op.rotation) || 0) * Math.PI / 180; const l = st.end ? 0 : ((st.first || st.risers || 2) - 1) * (st.tread_length || 0.27) / 2;
+          out.stairs.push(box(st.end ? [(op.at[0] + st.end[0]) / 2, (op.at[1] + st.end[1]) / 2] : [op.at[0] + Math.cos(a) * l, op.at[1] + Math.sin(a) * l], 0.1));
         }
         if (op.storey !== storey) continue;
         if (op.tool === 'create_wall' && op.start && op.end) { drafted.set(op.ref, op); out.walls.push({ id: op.ref, pts: parts.axisOf(op).map(back), t: op.thickness || 0.2 }); }
@@ -55,11 +61,11 @@
       }
       return out;
     }
-    /** A storey's height to the next one above, when that is a storey's height; else 3 m. @param {any} plan data/ifc-step's storey @param {any[]} plans every storey's */
-    function heightOf(plan, plans) {
+    /** A storey's height to the next one above, when that is a storey's height; else 3 m. @param {any} plan data/ifc-step's storey @param {any[]} plans every storey's @param {boolean} [exact] to the millimetre, as a stair needs it */
+    function heightOf(plan, plans, exact = false) {
       const z = (p) => (p && p.elevation !== null && p.elevation !== undefined ? Number(p.elevation) : NaN);
       const own = z(plan); const up = plans.map(z).filter((v) => v > own + 0.5).sort((a, b) => a - b)[0] - own;
-      return up >= 2 && up <= 8 ? Math.round(up * 100) / 100 : MEASURES.wallHeight.value;
+      return up >= 2 && up <= 8 ? Math.round(up * (exact ? 1000 : 100)) / (exact ? 1000 : 100) : MEASURES.wallHeight.value;
     }
     /**
      * Which of the file's drawings lies where the model has it, in the underlay as it is: noted when it was moved there, else the plan
@@ -105,6 +111,7 @@
         case 'column': return say('find.column.' + x.profile, { x: mm(x.x || 0), y: mm(x.y || 0), d: mm(2 * (x.radius || 0)) });
         case 'axis': return say('find.axis', { tag: x.tag });
         case 'space': return `${[x.number, x.name].filter(Boolean).join(' ') || t('model.edit.space.name.default')}, ${metres(x.area)} m²`;
+        case 'stair': return say('find.stair', { n: x.n, w: mm(x.width), g: mm(x.going) }) + x.turns.map((q) => ', ' + say('find.stair.' + (q.winders ? 'winding' : q.type), { side: q.side ? say('find.stair.' + q.side) : '' })).join('');
         case 'slab': case 'hole': return `${say('find.' + x.kind)}, ${metres(parts.areaOf(x.ring))} m²`;
         default: return say('find.' + x.kind, { w: mm(x.width) }) + op;
       }

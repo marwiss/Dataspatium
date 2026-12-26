@@ -26,10 +26,10 @@
     /** The groups of finds in the list, in their order, and which of the finds they are taken from. */
     const GROUPS = [
       { id: 'wall', from: 'walls' }, { id: 'door', from: 'openings' }, { id: 'window', from: 'openings' }, { id: 'opening', from: 'openings' },
-      { id: 'column', from: 'columns' }, { id: 'slab', from: 'slabs' }, { id: 'hole', from: 'holes' }, { id: 'space', from: 'spaces' }, { id: 'axis', from: 'grid' },
+      { id: 'column', from: 'columns' }, { id: 'slab', from: 'slabs' }, { id: 'hole', from: 'holes' }, { id: 'stair', from: 'stairs' }, { id: 'space', from: 'spaces' }, { id: 'axis', from: 'grid' },
     ];
     /** What a click takes first where finds lie on each other. */
-    const RANK = { door: 0, window: 0, opening: 0, column: 1, wall: 2, axis: 3, space: 4, hole: 5, slab: 6 };
+    const RANK = { door: 0, window: 0, opening: 0, column: 1, stair: 1, wall: 2, axis: 3, space: 4, hole: 5, slab: 6 };
     /** The choices made for a drawing, while the app runs. @type {Map<string, any>} */
     const remembered = new Map();
     /** The texts read of a scanned underlay, by the underlay, as long as the app is open: another dataset or the dialog again does not ask for the reading anew (G537). @type {Map<string, {items: any[], scale: any}>} */
@@ -73,7 +73,7 @@
         return { plan, map: (p) => olStorey.toPlan(there, view.toWorld(p)), back: (p) => view.toPlan(olStorey.toWorld(there, p)), turn: (view.frame.angle - there.angle) * 180 / Math.PI };
       }
       /** The storey's height to the next one above, when that is a storey's height; else 3 m. */
-      const storeyHeight = (key) => finds.heightOf(o.host.planOf(key), o.host.storeys().map((k) => o.host.planOf(k)));
+      const storeyHeight = (key, exact = false) => finds.heightOf(o.host.planOf(key), o.host.storeys().map((k) => o.host.planOf(k)), exact);
       function startChoice() {
         const kept = copy(remembered.get(memo) || {});
         const guesses = (list) => Object.fromEntries(list.map((x) => [x.name, x.guess || '']));
@@ -84,6 +84,7 @@
         // The drawing chosen by hand stays the storey's; another storey begins with its own plan.
         if (c.typed.drawing !== c.storey) { c.typed = Object.assign({}, c.typed, { drawing: '' }); c.drawing = apart.forStorey(s.summary.drawings, c.storey); }
         if (!c.typed.wallHeight) c.measures.wallHeight = storeyHeight(c.storey);
+        if (!c.typed.stairRise) c.measures.stairRise = storeyHeight(c.storey, true);
         return c;
       }
       /** Which of the file's drawings lies where the model has it, in the underlay as it is: noted when it was moved here, else the plan nearest the storey's parts. */
@@ -163,7 +164,7 @@
           s.summary.cut ? h('p', { class: 'dm-error dm-small', text: say('cut') }) : null,
           h('div', { class: 'dm-row-wrap dm-parts-measures' },
             basic.select(say('from'), ['layers', 'lines'].map((v) => ({ value: v, label: say('from.' + v) })), c.from, (v) => { c.from = v; drawSource(); drawMeasures(); }, { title: say('from.tip'), 'data-plan-parts-from': '' }),
-            basic.select(say('storey'), o.host.storeys().map((k) => ({ value: k, label: k })), c.storey, (v) => { c.storey = v; if (!c.typed.drawing) { c.drawing = apart.forStorey(drawings, v); if (drawings.length) tellWhich(); } if (!c.typed.wallHeight) c.measures.wallHeight = storeyHeight(v); drawMeasures(); }, { title: say('storey.tip'), 'data-plan-parts-storey': '' })),
+            basic.select(say('storey'), o.host.storeys().map((k) => ({ value: k, label: k })), c.storey, (v) => { c.storey = v; if (!c.typed.drawing) { c.drawing = apart.forStorey(drawings, v); if (drawings.length) tellWhich(); } if (!c.typed.wallHeight) c.measures.wallHeight = storeyHeight(v); if (!c.typed.stairRise) c.measures.stairRise = storeyHeight(v, true); drawMeasures(); }, { title: say('storey.tip'), 'data-plan-parts-storey': '' })),
           source, none, measures, mark,
           collapsible.create({ heading: say('more'), closed: true, attrs: { 'data-plan-parts-more': '' } }, h('p', { class: 'dm-help dm-xs', text: say('more.help') }),
             h('div', { class: 'dm-row-wrap dm-parts-measures' }, field('thin', c.thin, (v) => { c.thin = v; }), field('thick', c.thick, (v) => { c.thick = v; }), field('gap', c.gap, (v) => { c.gap = v; }))));
@@ -247,7 +248,7 @@
           await o.host.load();
           const p = planes(c.storey);
           const finds = await s.session.recognise({ place: { origin: it.origin, factor: tr().factor, angle: (Number(it.rotation) || 0) * Math.PI / 180, swapped: !!it.swapped }, layers: c.layers, blocks: c.blocks, area: c.from !== 'lines' && s.summary.drawings[c.drawing] ? apart.areaOf(s.summary.drawings[c.drawing], tr().factor) : null,
-            picked: c.from === 'lines' ? { ids: Array.from(s.picked.keys()), role: c.role } : null, tolerances: { minThickness: c.thin, maxThickness: Math.max(c.thick, c.thin), outlineGap: c.gap }, existing: existingOf(p.plan, o.host.ops(), c.storey, p.back) });
+            picked: c.from === 'lines' ? { ids: Array.from(s.picked.keys()), role: c.role } : null, tolerances: { minThickness: c.thin, maxThickness: Math.max(c.thick, c.thin), outlineGap: c.gap }, rise: c.measures.stairRise, existing: existingOf(p.plan, o.host.ops(), c.storey, p.back) });
           if (!alive || my !== seq) return;
           s.finds = finds; s.step = 'finds'; s.all.clear(); s.open.clear();
           s.off = new Set(allOf().filter((x) => x.off).map((x) => x.id));
@@ -335,7 +336,13 @@
         const ring = side(1).concat(side(-1).reverse()); return new ol.geom.Polygon([ring.concat([ring[0]])]);
       }
       const shapeOf = (x) => (x.kind === 'wall' ? (x.through ? bow(parts.axisOf(x), x.t) : band(x.start, x.end, x.t)) : x.through ? bow(parts.axisOf({ start: x.pts[0], through: x.through, end: x.pts[1] }), x.t) : x.pts ? band(x.pts[0], x.pts[1], x.t) : x.kind === 'axis' ? new ol.geom.LineString([x.start, x.end])
-        : x.kind === 'space' ? new ol.geom.Point(x.at) : new ol.geom.Polygon([x.ring.concat([x.ring[0]])]));
+        : x.kind === 'stair' ? new ol.geom.GeometryCollection(x.rings.map((r) => new ol.geom.Polygon([r.concat([r[0]])])).concat(wayOf(x))) : x.kind === 'space' ? new ol.geom.Point(x.at) : new ol.geom.Polygon([x.ring.concat([x.ring[0]])]));
+      /** A stair's walking line, with an arrow where it ends. */
+      function wayOf(x) {
+        const line = x.line; const [p, q] = line.slice(-2); const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; const u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; const a = Math.min(0.2, l / 3);
+        const barb = (k) => [q[0] - a * u[0] - k * a * 0.5 * u[1], q[1] - a * u[1] + k * a * 0.5 * u[0]];
+        return [new ol.geom.LineString(line), new ol.geom.LineString([barb(1), q, barb(-1)])];
+      }
       /** The plan's own layer of this panel: the lines pointed at, or the finds. */
       function draw() {
         if (!layer) return;
@@ -356,9 +363,21 @@
         const sw = /** @type {any} */ (h('dm-switch', { label: labelOf(x), disabled: free(x) ? null : '', 'data-plan-parts-find': x.id }));
         sw.checked = isKept(x);
         sw.addEventListener('change', () => toggle(x.id, !!sw.checked));
-        const why = reasons(x);
-        return h('li', { class: 'dm-parts-row' }, h('div', { class: 'dm-parts-what' }, sw, why.length ? h('span', { class: free(x) ? 'dm-xs dm-parts-why' : 'dm-help dm-xs', text: why.join(' ') }) : null),
+        const why = reasons(x); const stair = x.kind === 'stair' && free(x) && !x.unmade;
+        return h('li', { class: 'dm-parts-row' }, h('div', { class: 'dm-parts-what' }, sw, why.length ? h('span', { class: free(x) ? 'dm-xs dm-parts-why' : 'dm-help dm-xs', text: why.join(' ') }) : null, stair ? risers(x) : null),
+          stair ? basic.button({ label: say('turn'), icon: 'arrow-up-down', 'icon-only': true, size: 'sm', variant: 'ghost', title: say('turn.tip'), 'data-plan-parts-turn': x.id, onClick: () => asStair(x, { reverse: true }) }) : null,
           basic.button({ label: say('show', { name: labelOf(x) }), icon: 'map-pin', 'icon-only': true, size: 'sm', variant: 'ghost', title: say('show.tip'), onClick: () => goTo(x) }));
+      }
+      /** A stair as the person says it is: turned round, or with another number of risers than the drawing shows. */
+      function asStair(x, said) {
+        const i = s.finds.stairs.indexOf(x); if (i < 0) return;
+        s.finds.stairs[i] = parts.stairAs(x, said); if (s.finds.stairs[i].off) s.off.add(x.id); else s.off.delete(x.id);
+        draw(); render();
+      }
+      function risers(x) {
+        const input = /** @type {any} */ (h('dm-input', { label: say('risers'), title: say('risers.tip'), value: String(x.n), inputmode: 'numeric', inline: '', 'data-plan-parts-risers': x.id }));
+        input.addEventListener('change', () => { const n = numberOf(input.value); if (Number.isInteger(n) && n >= 2 && n <= 100) asStair(x, { risers: n }); else input.setAttribute('error', say('risers.bad')); });
+        return input;
       }
       function group(g, types, sizes) {
         const list = listOf(g).sort((a, b) => order(a) - order(b)); if (!list.length) return null;

@@ -14,7 +14,7 @@
     const seen = new Map();
     /** @param {any} ds @returns {Promise<{columns: any[], parts: any[]}>} */
     function look(ds) {
-      const key = `${ds.id}|${ds.updatedAt || ''}|${shareScan.pythonRuns()}`;
+      const key = `${ds.id}|${D.require('data/datasets').changedAt(ds)}|${shareScan.pythonRuns()}`;
       let found = seen.get(key);
       if (!found) { found = shareScan.inspect(ds.id); found.catch(() => seen.delete(key)); if (seen.size > 8) seen.clear(); seen.set(key, found); }
       return found;

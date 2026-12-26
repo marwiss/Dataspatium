@@ -16,7 +16,7 @@
   const run = async (assert, name, args) => { const got = await commands.run(name, args, yes); assert.ok(got.ok, name + ': ' + got.error); return got.result; };
   const refused = async (assert, name, args, text) => { const bad = await commands.run(name, args, yes); assert.ok(!bad.ok && bad.error === text, JSON.stringify([bad, text])); };
 
-  /** A sheet's settings are kept beside the model, so its time of saving moves as when the form saves them; the file and the tables do not. */
+  /** A sheet's settings are kept beside the model, so the sheets' own time moves, and neither the content's (P-2870), nor the file, nor the tables. */
   const sha = async (bytes) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes)))).join();
   test('commands-sheets: every setting is told in both languages, and what is not taken is found', async (assert) => {
     const all = (await run(assert, 'list_sheet_settings', {})).settings; assert.equal(all.length, Object.keys(settings.SETTINGS).length);
@@ -28,6 +28,19 @@
       [{ notes: [{ text: 'Ny', at: [1, 2] }, { text: '', at: [1, 2] }] }, 'notes'], [{ notes: [{ text: 'x'.repeat(300), at: [1, 2] }] }, 'notes[0]'], [{ signs: [{ kind: 'cloud', points: [[0, 0], [1, 1]] }] }, 'signs'], [{ signs: [{ kind: 'line', points: [[0, 0], [1, 1], [2, 0]], text: 'Rör' }] }, ''],
       [{ services: { show: 'air', flow: false } }, ''], [{ services: { show: 'gas' } }, 'services.show'], [{ linked: { a: 'red' } }, 'linked'], [{ linked: { a: 'grey', b: 'red' } }, 'linked.b'], [{ also: [{ kind: 'view3d', from: 'ne' }, { kind: 'section', id: 'A', axis: 'x' }] }, ''], [{ also: [{ kind: 'map', scale: 7 }] }, 'also.scale'], [{ also: [{ kind: 'plan', storey: 'Plan 1', cut: 99 }] }, 'also.cut'],
       [{ revisions: { rows: [{ revision: 'A', date: '2026-12-25', text: 'Ny dörr', status: 'KLAR' }] } }, 'revisions[0]']])) assert.equal(lost(Object.assign({}, plan, more)), want, JSON.stringify(more).slice(0, 120));
+    return 'ok';
+  });
+
+  test('commands-sheets: a changed sheet has a time of its own, and what is computed from the content stands (P-2870)', async (assert) => {
+    const m = await model('Tidshuset'); await datasets.flushSaves(); const at = async () => { const d = await datasets.get(m.id); return { content: d.updatedAt, sheets: d.drawingsAt || '', changed: datasets.changedAt(d), version: await datasets.version(m.id) }; };
+    const was = await at(); assert.deepEqual([was.sheets, was.changed], ['', was.content]); const heard = []; const off = datasets.subscribe((type, x) => { if (x && x.id === m.id) heard.push(type); });
+    const out = (await run(assert, 'export_dataset', { dataset: m.id, format: 'model-drawings-svg', sheets: [1] })).files[0]; await new Promise((r) => { setTimeout(r, 5); });
+    try { await run(assert, 'update_sheet', { dataset: m.id, sheet: 1, settings: { scale: 50 } }); } finally { off(); }
+    const now = await at(); assert.deepEqual([now.content, now.version], [was.content, was.version], 'the content is the same'); assert.ok(now.sheets > was.content && now.changed === now.sheets, JSON.stringify(now)); assert.ok(heard.includes('updated') && heard.includes('saved'), 'the views are told: ' + heard.join());
+    const old = await commands.run('fetch_file', { file: out }, yes); assert.ok(!old.ok && old.error === t('commands.err.file.old', { name: out }), 'a file drawn of the old sheets is not handed out: ' + JSON.stringify(old).slice(0, 200)); commands.take(out);
+    // A change of the content that waits is not hidden behind the sheet's.
+    const handle = await datasets.ensureOpen(m.id); await handle.engine.run("update data set namn = 'Ny' where rowid = (select min(rowid) from data)"); datasets.scheduleSave(m.id, 60000); await new Promise((r) => { setTimeout(r, 5); });
+    await run(assert, 'update_sheet', { dataset: m.id, sheet: 1, settings: { scale: 100 } }); assert.ok((await at()).content > now.sheets, 'both'); await datasets.flushSaves();
     return 'ok';
   });
 

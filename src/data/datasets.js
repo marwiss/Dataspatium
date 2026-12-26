@@ -18,7 +18,13 @@
     /** @type {Map<string, {engine: any, meta: any, columns: any[]}>} */
     const openHandles = new Map();
     const listeners = new Set();
-    const META_KEYS = ['id', 'name', 'shortName', 'description', 'createdAt', 'updatedAt', 'rowCount', 'columnCount', 'source', 'importOptions', 'rules', 'folder', 'tags', 'kind', 'placeBasis', 'ventilationControl', 'sensitivity', 'underlays', 'links', 'linkPlaces', 'alternatives', 'savedViews', 'viewFilm', 'planWork', 'planNorth', 'classTable', 'scheduleRules', 'guidMoves', 'photoPoints', 'builder', 'caseProperty', 'climateValues', 'drawStatus', 'requirementTable'];
+    const META_KEYS = ['id', 'name', 'shortName', 'description', 'createdAt', 'updatedAt', 'rowCount', 'columnCount', 'source', 'importOptions', 'rules', 'folder', 'tags', 'kind', 'placeBasis', 'ventilationControl', 'sensitivity', 'underlays', 'links', 'linkPlaces', 'alternatives', 'savedViews', 'viewFilm', 'planWork', 'planNorth', 'classTable', 'scheduleRules', 'guidMoves', 'photoPoints', 'builder', 'caseProperty', 'climateValues', 'drawStatus', 'requirementTable', 'drawingsAt'];
+    /**
+     * When a dataset or its sheets last changed. The sheets of a model have a time of their own (`drawingsAt`, saveSheets), so that what is computed from the
+     * content, which goes by `updatedAt`, is not computed again when only a sheet changes (P-2870); what shows, writes or shares the sheets goes by this.
+     * @param {any} meta @returns {string}
+     */
+    const changedAt = (meta) => { const [a, b] = [String((meta && meta.updatedAt) || ''), String((meta && meta.drawingsAt) || '')]; return b > a ? b : a; };
     /**
      * How sensitive a dataset is (ISO 19650-5, PLAN 28 step 4, phase 5 of modelling): open, for anyone; internal, for the project;
      * sensitive, for those who need to know. '' (or none) is not assessed. The review before sharing names a sensitive dataset on
@@ -416,10 +422,10 @@
       const stale = [];
       for (const [id, handle] of Array.from(openHandles)) {
         if (handle.importing || holds(id)) continue;
-        const was = String(handle.meta.updatedAt || '');
+        const was = changedAt(handle.meta);
         const record = await idb.getDataset(id).catch(() => null);
         // Saved here meanwhile, or closed: the handle is not the one looked at.
-        const same = () => !!record && openHandles.get(id) === handle && !holds(id) && String(handle.meta.updatedAt || '') === was;
+        const same = () => !!record && openHandles.get(id) === handle && !holds(id) && changedAt(handle.meta) === was;
         if (!record || !same()) continue;
         if (!((handle.base !== undefined && idb.stampOf(record) !== handle.base) || (record.versions || []).length > (handle.meta.versions || []).length)) {
           // Not from another tab; one in a folder can have been written there. A place that is not reached now says nothing.
@@ -431,7 +437,7 @@
           continue;
         }
         stale.push(id);
-        fromTab({ kind: 'datasets', action: 'saved', payload: Object.assign({ id, name: record.name, updatedAt: record.updatedAt }, String(record.updatedAt || '') === was && (record.versions || []).length === (handle.meta.versions || []).length ? { quiet: true } : {}) });
+        fromTab({ kind: 'datasets', action: 'saved', payload: Object.assign({ id, name: record.name, updatedAt: record.updatedAt }, changedAt(record) === was && (record.versions || []).length === (handle.meta.versions || []).length ? { quiet: true } : {}) });
       }
       return stale;
     }
@@ -1221,10 +1227,16 @@
       saving.set(id, (saving.get(id) || 0) + 1);
       try { return await stored(id); } finally { const n = (saving.get(id) || 1) - 1; if (n) saving.set(id, n); else saving.delete(id); }
     }
-    async function stored(/** @type {string} */ id) {
+    /** Write a dataset whose sheets alone have changed: they get their time, and the content keeps its own, unless a change of it waits too. @param {string} id */
+    async function saveSheets(id) {
+      const content = unsaved.has(id) || (saveTimers.has(id) && !aidsOnly.has(id));
+      saving.set(id, (saving.get(id) || 0) + 1);
+      try { return await stored(id, content ? 'updatedAt' : 'drawingsAt'); } finally { const n = (saving.get(id) || 1) - 1; if (n) saving.set(id, n); else saving.delete(id); }
+    }
+    async function stored(/** @type {string} */ id, mark = 'updatedAt') {
       const handle = await ensureOpen(id); if (handle.passing) return handle.meta;
-      handle.meta.updatedAt = new Date().toISOString();
-      await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['updatedAt', handle.meta.updatedAt]);
+      handle.meta[mark] = new Date().toISOString();
+      await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', [mark, handle.meta[mark]]);
       return writeOut(id, handle);
     }
     /** Write a dataset as it is, and tell the views and the other tabs. @param {string} id @param {any} handle */
@@ -1664,7 +1676,7 @@
     }
 
     return {
-      contentMarker, notify, unlessRemoved, create, list, get, ensureOpen, query, count, columnStats, log, appendLog, writeColumns, refreshCounts, save, saveSteps, settle, scheduleSave, flushSaves, hasPendingSaves, holds, changing, during, inClash, clashOf, resolveClash,
+      contentMarker, notify, unlessRemoved, create, list, get, ensureOpen, query, count, columnStats, log, appendLog, writeColumns, refreshCounts, save, saveSheets, changedAt, saveSteps, settle, scheduleSave, flushSaves, hasPendingSaves, holds, changing, during, inClash, clashOf, resolveClash,
       isOpen: (id) => openHandles.has(id),
       /** An open dataset's record as it is now, before the lists have read it again; null for one that is not open. @param {string} id */
       openMeta: (id) => (openHandles.get(id) || {}).meta || null, replaceBytes, rebuild, snapshot, listVersions, lookVersions, versionBytes, restoreVersion, aside, deleteVersion, compareVersion, createFromQuery, copyInto, appendRows,

@@ -218,7 +218,7 @@
         stopBtn.hidden = true;
         // What the export told of its file stays under the button, as a long text is gone with the toast. The form may be drawn again
         // while the file is written, so the text is kept with the form and put in the line that is shown.
-        const saidKey = `${ds.id}:${ds.updatedAt}:${form.format}`; const saidNow = form.said && form.said.key === saidKey ? form.said.note : '';
+        const saidKey = `${ds.id}:${services.datasets.changedAt(ds)}:${form.format}`; const saidNow = form.said && form.said.key === saidKey ? form.said.note : '';
         const said = h('p', { class: 'dm-help dm-small', role: 'status', 'data-export-said': saidKey, hidden: !saidNow, text: saidNow });
         // An internet access that was refused is answered anew here (J139): the error stays with its button, also when the form is drawn again.
         const wayOf = (denied) => (denied && denied.key === saidKey ? [h('span', { class: 'dm-error dm-small', text: denied.text }), consentWay.button(denied.text, () => form.run())] : []);

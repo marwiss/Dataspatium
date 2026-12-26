@@ -30,11 +30,28 @@
     return 'ok';
   });
 
+  test('sheet clashes: the standard sheets of a house have none, in any scale: a section\'s mark stands outside the measures and a short measure outside its own marks (P-2887)', async (assert) => {
+    const m = await load(); const mod = D.require('viz/model-sheets'); const planSheet = D.require('viz/plan-sheet'); const seen = [];
+    for (const scale of [undefined, 50, 100, 200]) for (const shape of [[10, 8], [20, 6]]) {
+      // Two sections across a storey with a pier of 200 mm at its corner and one of 300 between two windows.
+      const [w, d] = shape; const walls = [0, 0, w, 0, w, 0, w, d, w, d, 0, d, 0, d, 0, 0]; const win = (id, a, b) => ({ id, name: 'F' + id, typ: 'IfcWindow', at: [(a + b) / 2, 0], ends: [[a, 0], [b, 0]], rings: [] });
+      const storey = { name: 'Plan 1', floor: 0, walls, fills: [win(1, 0.2, 1.4), win(2, 1.7, 2.9)], rooms: [] }; const sections = [{ id: 'A', axis: 'y', at: d / 2, sheets: [3, 7] }, { id: 'B', axis: 'x', at: w / 2, sheets: [4] }];
+      const o = mod.planSheetOf(storey, { facts: { model: 'Hus' }, sections, sheet: [1, 4], drawing: scale ? { kind: 'plan', scale } : { kind: 'plan' } }); const page = planSheet.build(o).pages[0]; const got = m.ofPage(page);
+      assert.deepEqual(got.found.map((f) => [f.check, f.text, f.other]), [], `1:${o.scale}, ${w} × ${d} m`); assert.ok(/>A</.test(page) && page.includes('3, 7'), 'the marks are there'); seen.push(o.scale);
+    }
+    // A house that fills the sheet keeps its scale, and its marks stand nearer.
+    const wide = (sections) => mod.planSheetOf({ name: 'Plan 1', floor: 0, walls: [0, 0, 25, 0, 25, 0, 25, 6, 25, 6, 0, 6, 0, 6, 0, 0], fills: [], rooms: [] }, { facts: { model: 'Hus' }, sections, sheet: [1, 4], drawing: { kind: 'plan' } }).facts; assert.equal(wide([{ id: 'A', axis: 'y', at: 3, sheets: [3, 7] }]).scale, wide([]).scale);
+    // The section: a slab of 300 mm under the floor, and storeys' heights.
+    const segments = [0, -0.3, 10, -0.3, 10, -0.3, 10, 5.6, 10, 5.6, 0, 5.6, 0, 5.6, 0, -0.3];
+    for (const scale of [undefined, 100, 200]) { const o = mod.sectionSheetOf({ id: 'A', axis: 'y', at: 4, segments, cuts: [{ id: 1, segments }], storeys: [{ name: 'Plan 1', floor: 0 }, { name: 'Plan 2', floor: 2.8 }] }, { facts: { model: 'Hus' }, sheet: [3, 4], drawing: { kind: 'section', id: 'A', scale } }); const got = m.ofPage(planSheet.build(o).pages[0]); assert.deepEqual(got.found.map((f) => [f.check, f.text, f.other]), [], `the section in 1:${o.scale}`); }
+    return seen.join(', ');
+  }, 60000);
+
   test('sheet clashes: the sheets of a house, as a card, on the sheet itself and as a command', async (assert) => {
     const m = await load(); const io = D.require('io/import'); const ds = await io.run(new File([D.require('tests/fixtures/drawing-house').ifcText()], 'Bladhus.ifc'), { format: 'model' }, null, 'Bladhus');
     const root = document.createElement('div'); document.body.append(root);
     try {
-      const r = await m.run(ds.id); assert.ok(r.sheets >= 3 && r.texts > 20, JSON.stringify([r.sheets, r.texts, r.marks]));
+      const r = await m.run(ds.id); assert.equal(r.checks.reduce((n, c) => n + c.count, 0), 0, JSON.stringify(r.checks.flatMap((c) => c.examples))); assert.ok(r.sheets >= 3 && r.texts > 20, JSON.stringify([r.sheets, r.texts, r.marks]));
       // Two texts put on each other by hand are found, on the sheet they are on.
       const drawings = D.require('data/model-drawings'); await drawings.write(ds.id, drawings.normalise({ drawings: [{ kind: 'plan', storey: 'Plan 1', notes: [{ text: 'Första', at: [3, 5] }, { text: 'Andra', at: [3.05, 5] }] }] }, ['Plan 1', 'Tak']));
       const commands = D.require('data/commands'); const got = await commands.run('check.sheet_clashes', { dataset: ds.id }); assert.ok(got.ok, got.error);
