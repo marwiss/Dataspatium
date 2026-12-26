@@ -11,6 +11,8 @@ godkänt.
 4. Lägg till dörrar och fönster genom att klicka i väggen, och sedan bjälklag och tak.
 5. Titta på stegen under *Ändringar* till höger. Tryck på *Förhandsvisa* och sedan på *Godkänn*.
 
+Förhandsvisningen säger till om det nya står i vägen för en dörr eller ett fönster, eller går in i något annat, till exempel en kanal genom en balk.
+
 ## Ändra det som finns
 
 Välj en byggdel och tryck på *Ändra* till höger för namn, mått, material och klass. I verktygsraden finns flytta, kopiera, vrid, förläng och

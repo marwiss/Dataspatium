@@ -1371,6 +1371,8 @@
      */
     const NOTES = [
       // A library's types with their form and their parts (P-2640, core 1.139.0).
+      // A schedule's given first day moved by its tasks (the wheel's _ifc_start_notes; P-3049).
+      { re: /^the work schedule (['"].*?['"]) starts (\S+) now and not (\S+) as given: a schedule spans its tasks/, key: 'core.note.schedule.start', names: ['name', 'day', 'given'] },
       { of: 'type %r came with its %d parts and %d new types of them', key: 'core.note.typelib.came', names: ['type', 'n', 'types'] },
       { of: 'type %r is here already and is used as it is; the library\'s is otherwise in its %s (update_type takes it)', key: 'core.note.typelib.reused', names: ['type', 'differs'] },
       { of: 'the library counts in other units, so the properties of type %r here and there were not compared', key: 'core.note.typelib.units', names: ['type'] },

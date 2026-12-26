@@ -1266,7 +1266,7 @@ Argument:
 - `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
 - `id` (heltal, text): objektets STEP-id eller GlobalId.
 
-Svar: `id`, `global_id`, `ifc_class`, `name`, `predefined_type`, `storey`, `type`, `attributes`, `properties`, `quantities`, `type_properties`, `cut`, `materials`, `classifications`, `relations`.
+Svar: `id`, `global_id`, `ifc_class`, `name`, `predefined_type`, `storey`, `type`, `attributes`, `properties`, `quantities`, `type_properties`, `cut`, `materials`, `classifications`, `relations`, `documents`, `tasks`, `task`.
 
 Exempel:
 
@@ -2112,7 +2112,7 @@ Argument:
 - `steps` (text): stegen som en JSON-lista av {"tool": operationens namn, argumenten bredvid}; new-1, new-2 … betecknar det som tidigare steg gjort.
 - `note` (text, får utelämnas): varför, i en mening som sparas med steget.
 
-Svar: `done`, `steps`, `errors`, `findings`, `created`, `changed`, `deleted`, `notes`, `losses`, `changeset_id`, `wrong`, `preview`.
+Svar: `done`, `steps`, `errors`, `findings`, `created`, `changed`, `deleted`, `notes`, `losses`, `changeset_id`, `wrong`, `preview`, `clashes`.
 
 Exempel:
 

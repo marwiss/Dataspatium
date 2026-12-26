@@ -3927,7 +3927,8 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     the whole model was}.
     {"keep": true} (a preview) leaves the models open for the next change of the same file, and `kept` tells how many were there
     already (`used`) and are left (`left`); the report and the file are the same either way.
-    `times` tells the seconds each part of the work took (P-1845): read, steps, schema, write, reread, losses, relations, rules, express, proposal and rest.
+    `times` tells the seconds each part of the work took (P-1845): read, steps, schema, write, reread, losses, relations, rules, near, express, proposal and rest.
+    `near` is what the page tries for clashes at once (_ifc_near; P-3029, P-3040).
     """
     opts = json.loads(options_json or "{}")
     times, clock = {}, [time.perf_counter()]
@@ -3972,10 +3973,12 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     if written is not None:
         written = {"core": written.get("core"), "named": written.get("named"), "kept": top if written.get("kept") is None else written["kept"]}
     cs = _ChangeSet(model, changeset_id=opts.get("changeset_id") or None, history={"application": app}, libraries=libraries, written=written, defer=True)
+    given = {s.id(): _ifc_start_of(cs, s) for s in model.by_type("IfcWorkSchedule")}
     lap("read")
     cs.apply(ops)
     _ifc_keep_guard(model)
     lap("steps")
+    cs.notes.extend(_ifc_start_notes(cs, given, ops))
     note = _ifc_crs_note(model) if cs.created else None
     if note:
         cs.notes.append(note)
@@ -4040,6 +4043,11 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     except Exception as exc:
         rules = {"findings": [], "errors": 0, "warnings": 0, "rules": {}, "error": "%s: %s" % (type(exc).__name__, exc)}
     lap("rules")
+    try:
+        near = _ifc_near(base, model, cs)
+    except Exception as exc:
+        near = {"error": "%s: %s" % (type(exc).__name__, exc)}
+    lap("near")
     # A model too large for the EXPRESS rules says so in its preview too, which then holds for the approval (data/ifc-ops).
     express = _ifc_express_new(base, model, size=size, ids=changed_ids) if opts.get("express") or size > EXPRESS_MAX_ENTITIES else None
     findings, errors = _ifc_rule_findings(findings, errors, rules, express)
@@ -4055,7 +4063,7 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
         topology = cs.topology_after(storeys) if storeys else []  # what the steps have read of it already is not read again
     except Exception as exc:
         topology = {"error": str(exc) or type(exc).__name__}
-    extra = {"wrote": {"rows": len(rows.after)} if rows.why is None else {"whole": rows.why}, "rules": {k: v for k, v in rules.items() if k != "findings"}, "losses": losses, "before": had}
+    extra = {"near": near, "wrote": {"rows": len(rows.after)} if rows.why is None else {"whole": rows.why}, "rules": {k: v for k, v in rules.items() if k != "findings"}, "losses": losses, "before": had}
     if express is not None:
         extra["express"] = {k: v for k, v in express.items() if k != "findings"}
     if opts.get("ids"):
@@ -4071,6 +4079,124 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
                             "written": {"core": _CORE_VERSION, "named": cs.named},
                             "guid_changes": [x for x in cs.guid_changes if not x["ifc_class"].startswith("IfcRel")]}, **extra),
                       ensure_ascii=False, default=str)
+
+
+def _ifc_start_of(cs, schedule):
+    """A work schedule's first day and whether somebody gave it: (day, given). A start that its tasks already span, or that is only the
+    time the schedule was made, is nobody's."""
+    day = (cs.when(schedule.StartTime) or "")[:10]
+    first = min((x[:10] for x in (cs.times(t)["start"] for t in cs.every_task(schedule)) if x), default=None)
+    return day, bool(day) and day != first and day != (cs.when(schedule.CreationDate) or "")[:10]
+
+
+def _ifc_start_notes(cs, before, ops):
+    """A note for each work schedule whose given first day the change set moved by its tasks, which the core lets a schedule span
+    (P-3049): `before` is _ifc_start_of by STEP id, as the model was; a schedule that the steps made has the start they gave it."""
+    out = []
+    asked = [op.get("args") if isinstance(op.get("args"), dict) else op for op in ops if isinstance(op, dict) and op.get("tool") == "create_work_schedule"]
+    for s in cs.m.by_type("IfcWorkSchedule"):
+        day = (cs.when(s.StartTime) or "")[:10]
+        if s.id() in before:
+            was, given = before[s.id()]
+        else:
+            was = next((str(a["start"])[:10] for a in asked if a.get("start") and str(a.get("name") or "").strip() == (_ifc_text(s.Name) or "")), "")
+            given = bool(was)
+        if given and day and day != was:
+            out.append("the work schedule %r starts %s now and not %s as given: a schedule spans its tasks, and the first of them starts then" % (_ifc_text(s.Name) or "", day, was))
+    return out
+
+
+def _ifc_near(base, model, cs):
+    """What a change set may have put in the way of something, for the app's clash engine (analysis/change-clashes): `made` and `moved`,
+    the elements it created and those whose place or body it changed, together `tried`; `joined`, pairs of a tried element and one it
+    belongs with (its opening's host, its whole and parts, what it is connected to, covers or meets in a port); and `openings`, the
+    free space before each door and window that a tried wall or column may stand in, or that is itself new or moved: {id, box: eight
+    corners in metres, bottom first and round, others: the walls and columns to try}."""
+    import ifcopenshell.util.element
+    import ifcopenshell.util.placement
+    import ifcopenshell.util.unit
+
+    def solid(e):
+        return e.is_a("IfcElement") and not e.is_a("IfcFeatureElement") and not e.is_a("IfcVirtualElement") and bool(e.Representation or getattr(e, "IsDecomposedBy", None))
+
+    def shape(m, e):
+        rep = e.Representation
+        return sorted(str(x) for x in m.traverse(rep) if not x.is_a("IfcStyledItem")) if rep else []
+
+    def by(records):
+        for r in records:
+            try:
+                e = model.by_id(int(r["id"]))
+            except (RuntimeError, KeyError, TypeError, ValueError):
+                continue
+            if solid(e):
+                yield e
+
+    matrix = ifcopenshell.util.placement.get_local_placement
+    made, moved = {e.id(): e for e in by(cs.created)}, {}
+    for e in by(cs.changed.values()):
+        was = base.by_id(e.id()) if _ifc_has(base, e.id()) else None
+        if e.id() not in made and (was is None or abs(matrix(was.ObjectPlacement) - matrix(e.ObjectPlacement)).max() > 1e-6 or shape(base, was) != shape(model, e)):
+            moved[e.id()] = e
+    tried = {**moved, **made}
+
+    def with_it(e):
+        for x in (getattr(e, "HasOpenings", None) or ()):
+            for f in x.RelatedOpeningElement.HasFillings or ():
+                yield f.RelatedBuildingElement
+        for f in getattr(e, "FillsVoids", None) or ():
+            for v in f.RelatingOpeningElement.VoidsElements or ():
+                yield v.RelatingBuildingElement
+        for r in getattr(e, "Decomposes", None) or ():
+            yield r.RelatingObject
+            yield from r.RelatedObjects
+        yield from ifcopenshell.util.element.get_decomposition(e)
+        for a, b in (("ConnectedTo", "RelatedElement"), ("ConnectedFrom", "RelatingElement"), ("CoversElements", "RelatingBuildingElement")):
+            for r in getattr(e, a, None) or ():
+                yield getattr(r, b, None)
+        for r in getattr(e, "HasCoverings", None) or ():
+            yield from r.RelatedCoverings
+        ports = [r.RelatingPort for r in getattr(e, "HasPorts", None) or ()]
+        for r in getattr(e, "IsNestedBy", None) or ():
+            ports += [x for x in r.RelatedObjects if x.is_a("IfcPort")]
+        for p in ports:
+            for q in [r.RelatedPort for r in p.ConnectedTo or ()] + [r.RelatingPort for r in p.ConnectedFrom or ()]:
+                for r in getattr(q, "ContainedIn", None) or ():
+                    yield r.RelatedElement
+                for r in getattr(q, "Nests", None) or ():
+                    yield r.RelatingObject
+
+    joined = {(e.id(), x.id()) for e in tried.values() for x in with_it(e) if x is not None and x.id() != e.id() and x.is_a("IfcElement")}
+    barrier = lambda e: e.is_a("IfcWall") or e.is_a("IfcCurtainWall") or e.is_a("IfcColumn")
+    walls, openings = [k for k, e in tried.items() if barrier(e)], []
+    fills = [r for r in model.by_type("IfcRelFillsElement") if r.RelatedBuildingElement.is_a("IfcDoor") or r.RelatedBuildingElement.is_a("IfcWindow")]
+    every = None
+    for r in fills:
+        e = r.RelatedBuildingElement
+        host = next((v.RelatingBuildingElement for v in r.RelatingOpeningElement.VoidsElements or ()), None)
+        width, height = getattr(e, "OverallWidth", None), getattr(e, "OverallHeight", None)
+        own = e.id() in tried or (host is not None and host.id() in tried)
+        if not width or not height or not (own or walls):
+            continue
+        if own and every is None:
+            every = [x.id() for x in model.by_type("IfcElement") if barrier(x)]
+        metre = float(ifcopenshell.util.unit.calculate_unit_scale(model) or 1.0)
+        thick = 0.0
+        material = ifcopenshell.util.element.get_material(host, should_skip_usage=True) if host is not None else None
+        if material is not None and material.is_a("IfcMaterialLayerSet"):
+            thick = sum(float(x.LayerThickness or 0) for x in material.MaterialLayers) * metre
+        # The host's thickness, whose face the door may stand in, and what must be free before it.
+        deep = (thick or 0.4) + (0.5 if e.is_a("IfcDoor") else 0.25)
+        away = {x.id() for x in ([host, *ifcopenshell.util.element.get_decomposition(host)] if host is not None else [])} | {e.id()}
+        others = [x for x in (every if own else walls) if x not in away]
+        if not others:
+            continue
+        m, box = matrix(e.ObjectPlacement), []
+        for z in (0.0, float(height)):
+            for x, y in ((0.0, -deep / metre), (float(width), -deep / metre), (float(width), deep / metre), (0.0, deep / metre)):
+                box += [round(float(m[i][0] * x + m[i][1] * y + m[i][2] * z + m[i][3]) * metre, 6) for i in range(3)]
+        openings.append({"id": e.id(), "box": box, "others": others})
+    return {"made": sorted(made), "moved": sorted(moved), "tried": sorted(tried), "joined": sorted(joined), "openings": openings}
 
 
 def _ifc_named_file(in_file, changesets_json):
@@ -6357,7 +6483,76 @@ def _ifc_native_report(model, limit=50):
                  "material": material, "land": land, "georef": georef, "steps": steps + more_steps}, **more)
 
 
-_CORE_READS = {f.__name__: f for f in (find_elements, read_element, list_rooms, suspect_classes, compare_versions)}
+def _ifc_brief(e):
+    """An object as the core's reads name one."""
+    return {"id": e.id(), "global_id": getattr(e, "GlobalId", None), "ifc_class": e.is_a(), "name": _ifc_text(getattr(e, "Name", None))}
+
+
+def _ifc_documents_of(e):
+    """The documents tied to an object (IfcRelAssociatesDocument), each once: {name, identification, location, description, revision,
+    valid_until}, what a reference leaves out taken from the document it is to."""
+    out = {}
+    for r in getattr(e, "HasAssociations", None) or ():
+        if not r.is_a("IfcRelAssociatesDocument") or r.RelatingDocument is None:
+            continue
+        d = info = r.RelatingDocument
+        if d.is_a("IfcDocumentReference"):
+            info = getattr(d, "ReferencedDocument", None) or next(iter(getattr(d, "ReferenceToDocument", None) or ()), None)
+        if STEP_ID_GUARD in (d.Name, getattr(info, "Name", None)):
+            continue
+
+        def said(*names):
+            return next((_ifc_text(v) for x in (d, info) if x is not None for v in (getattr(x, n, None) for n in names) if isinstance(v, str) and v), None)
+        out[d.id()] = {"name": said("Name"), "identification": said("Identification", "ItemReference", "DocumentId"), "location": said("Location"),
+                       "description": said("Description"), "revision": said("Revision"), "valid_until": said("ValidUntil")}
+    return list(out.values())
+
+
+def _ifc_task_said(t, elements=False):
+    """A task, such as an entry of a logbook, as read_element says it: what it is, the schedule it stands in, its days, how much of it is
+    done (0 to 1) and its status; with `elements` also what it is about (IfcRelAssignsToProcess, and IfcRelAssignsToProduct)."""
+    time = t.TaskTime if hasattr(t, "TaskTime") else _CoreChangeSet.old_time(t)[1]
+    kind = getattr(t, "PredefinedType", None)
+    top, seen, schedule = t, set(), None
+    while top is not None and top.id() not in seen and schedule is None:
+        seen.add(top.id())
+        schedule = next((r.RelatingControl for r in getattr(top, "HasAssignments", None) or () if r.is_a("IfcRelAssignsToControl") and r.RelatingControl.is_a("IfcWorkControl")), None)
+        up = [r.RelatingObject for a in ("Nests", "Decomposes") for r in getattr(top, a, None) or ()]
+        top = next((x for x in up if x.is_a("IfcProcess")), None)
+    out = dict(_ifc_brief(t), kind=_ifc_text(t.ObjectType) if kind in (None, "USERDEFINED", "NOTDEFINED") else kind, schedule=_ifc_text(schedule.Name) if schedule is not None else None,
+               status=_ifc_text(getattr(t, "Status", None)), completion=getattr(time, "Completion", None))
+    for name, attribute in _CoreChangeSet.TIME_NAMES.items():
+        out[name] = _CoreChangeSet.when(getattr(time, attribute, None))
+    if elements:
+        about = {x.id(): x for r in getattr(t, "OperatesOn", None) or () for x in r.RelatedObjects or () if x.is_a("IfcProduct") or x.is_a("IfcGroup")}
+        about.update({r.RelatingProduct.id(): r.RelatingProduct for r in getattr(t, "HasAssignments", None) or () if r.is_a("IfcRelAssignsToProduct") and r.RelatingProduct.is_a("IfcProduct")})
+        out["elements"] = {"count": len(about), "elements": [_ifc_brief(x) for _, x in sorted(about.items())[:20]]}
+    return out
+
+
+def _ifc_read_element(model, id):
+    """The core's read_element with what else the file ties to the object (P-3050): `documents`, `tasks` (the tasks and entries of a logbook
+    it is given to, the latest first) and, of a task, `task` (_ifc_task_said)."""
+    out = read_element(model, id)
+    e = model.by_id(out["id"])
+    documents = _ifc_documents_of(e)
+    tasks = {}
+    for r in getattr(e, "HasAssignments", None) or ():
+        if r.is_a("IfcRelAssignsToProcess") and r.RelatingProcess is not None and r.RelatingProcess.is_a("IfcTask"):
+            tasks[r.RelatingProcess.id()] = r.RelatingProcess
+    for r in getattr(e, "ReferencedBy", None) or ():
+        if r.is_a("IfcRelAssignsToProduct"):
+            tasks.update({x.id(): x for x in r.RelatedObjects or () if x.is_a("IfcTask")})
+    said = sorted((_ifc_task_said(t) for t in tasks.values()), key=lambda x: (x["actual_finish"] or x["actual_start"] or x["finish"] or x["start"] or "", x["id"]), reverse=True)
+    out["documents"] = {"count": len(documents), "documents": documents[:20]}
+    out["tasks"] = {"count": len(said), "tasks": said[:20]}
+    if e.is_a("IfcTask"):
+        out["task"] = _ifc_task_said(e, elements=True)
+    return out
+
+
+_CORE_READS = {f.__name__: f for f in (find_elements, list_rooms, suspect_classes, compare_versions)}
+_CORE_READS["read_element"] = _ifc_read_element
 
 
 def _ifc_read_files(name, in_files, args):

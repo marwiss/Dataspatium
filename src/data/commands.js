@@ -704,7 +704,9 @@
           findings: list(r.findings, 20).map((f) => ({ level: f.level || null, message: String(f.message || '').slice(0, 300), ifc_class: f.ifc_class || null, id: f.id === undefined ? null : f.id })),
           created: list(r.created, MAX_ROWS).map(brief), changed: list(r.changed, MAX_ROWS).map(brief), deleted: list(r.deleted, MAX_ROWS).map(brief),
           notes: list(r.notes, 20).map((n) => String(n).slice(0, 300)),
+          // What the steps put in the way of something (analysis/change-clashes); null when they made or moved nothing.
           // What IfcOpenShell could not read of the file and the new version therefore lacks (data/read-loss).
+          clashes: r.clashes || null,
           losses: r.losses && D.require('data/read-loss').any(r.losses) ? { instances: Number(r.losses.instances) || 0, values: Number(r.losses.values) || 0, cut: !!r.losses.cut } : null,
         };
       }
@@ -749,7 +751,7 @@
             // Python starts only on the person's action, and a read from outside is none: the preview waits for it.
             const python = D.groups.loaded('engines') ? D.require('data/python-bridge').bridge : null;
             if (!python || !(python.state === 'ready' || python.state === 'busy')) out.preview = { error: t('commands.err.python') };
-            else out.preview = reportOf((await D.require('data/ifc-ops').previewChangeset(d.id, JSON.stringify((await writeToolsOf()).toModel(cs)), { changesetId: cs.id })).report);
+            else out.preview = reportOf((await D.require('data/ifc-ops').previewChangeset(d.id, JSON.stringify((await writeToolsOf()).toModel(cs)), { changesetId: cs.id, near: true })).report);
           }
           return out;
         },
@@ -758,7 +760,7 @@
       async function tryModel(id, text) {
         const { cs, steps, wrong } = await changeSetOf(id, text); if (wrong) return { cs, steps, wrong };
         const changes = JSON.stringify((await writeToolsOf()).toModel(cs));
-        return { cs, steps, wrong, changes, got: await D.require('data/ifc-ops').previewChangeset(id, changes, { changesetId: cs.id }) };
+        return { cs, steps, wrong, changes, got: await D.require('data/ifc-ops').previewChangeset(id, changes, { changesetId: cs.id, near: true }) };
       }
       const tryKey = (/** @type {string} */ id, /** @type {string} */ text) => id + ':' + datasets.contentMarker(id) + ':' + text;
       /** The last trial made while the person decided. @type {{key: string, done: Promise<any>}|null} */
@@ -798,7 +800,7 @@
           if (tried.errors) return { done: false, steps, preview: tried };
           const provenance = { source: 'bridge', note: a.note ? String(a.note).slice(0, 500) : '', at: new Date().toISOString() };
           const result = await recipes.apply(d.id, 'ifc_changeset', { changes, provenance: JSON.stringify(provenance), changeset_id: cs.id }, Object.assign({ ai: !!(ctx && ctx.ai) }, askOf(ctx)));
-          return Object.assign({ done: true, changeset_id: cs.id, steps }, reportOf(result && result.report));
+          return Object.assign({ done: true, changeset_id: cs.id, steps }, reportOf(Object.assign({}, result && result.report, { clashes: got.report.clashes, notes: (got.report.near_said || []).concat((result && result.report && result.report.notes) || []) })));
         },
       });
 

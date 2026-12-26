@@ -11,6 +11,8 @@ approved it.
 4. Add doors and windows by clicking in the wall, and then slabs and a roof.
 5. Look at the steps under *Changes* on the right. Press *Preview* and then *Approve*.
 
+The preview says so when what is new stands in the way of a door or a window, or goes into something else, such as a duct through a beam.
+
 ## Change what is there
 
 Choose an element and press *Change* on the right for its name, measures, material and class. The toolbar has move, copy, turn, extend and

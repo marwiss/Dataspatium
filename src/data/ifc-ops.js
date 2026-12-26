@@ -258,7 +258,8 @@
      * A change set applied to a copy of the model, for the preview: the candidate IFC and the wheel's report (created, changed,
      * deleted, findings with buildingSMART's rules, errors; with `ids`, the specifications of that IDS file that fail). The dataset
      * is untouched.
-     * @param {string} datasetId @param {any[]} changes @param {{ids?: {name: string, text: string}|null, changesetId?: string|null, ask?: boolean}} [options]
+     * @param {string} datasetId @param {any[]} changes @param {{ids?: {name: string, text: string}|null, changesetId?: string|null, ask?: boolean, near?: boolean}} [options]
+     *   `near`: what the steps made or moved is tried against the other elements (analysis/change-clashes), told in the report's `clashes` and among its notes
      *   `ask: false`: nothing is asked or fetched (a preview that comes by itself, P-40)
      *   `changesetId`: the change set's id, so that the preview gives the GlobalIds the approval will
      * @returns {Promise<{bytes: Uint8Array, report: any, log: any[]}>}
@@ -274,6 +275,8 @@
       // Kept with the wheel's word of what the steps named, which the approval writes in the recipe; an IDS file's verdict is the preview's alone.
       const key = info.express && info.express.ran === false ? await keyOf(meta, steps, options && options.changesetId) : ''; const { ids: _ids, ...own } = info; tried = key ? { key, bytes: res.bytes, info: own } : null;
       const report = Object.assign({}, info); takeWritten({}, report);
+      const way = options && options.near && !(Number(report.errors) > 0) && report.near ? await D.ensure(['draw'], () => D.require('analysis/change-clashes').of(datasetId, res.bytes, report)) : null; delete report.near;
+      if (way) { report.clashes = way.clashes; report.near_said = way.said; report.notes = way.said.concat(report.notes || []); }
       return { bytes: res.bytes, report, log: res.log || [], kept: !!tried };
     }
     /** The preview is no longer wanted: its file is let go. */
