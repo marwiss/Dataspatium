@@ -88,6 +88,9 @@
         throw new Error(t(named.length ? 'commands.err.ambiguous' : 'commands.err.missing', { what: t('commands.what.' + what), ref: String(ref) }));
       }
       const dataset = async (ref) => pick(await datasets.list(), ref, 'dataset');
+      /** The datasets a command's arguments name, by the parameters that say they take one. @param {any} parameters @param {any} args @returns {string[]} */
+      const datasetsNamed = (parameters, args) => Object.entries((parameters && parameters.properties) || {})
+        .filter(([key, p]) => /** @type {any} */ (p).type === 'string' && /dataset id or exact name/.test(String(/** @type {any} */ (p).description)) && typeof (args && args[key]) === 'string').map(([key]) => args[key]);
       const ITEMS = {
         flows: () => flows.list(),
         charts: () => charts.list(),
@@ -342,6 +345,8 @@
         let shownAs = /** @type {any} */ (null);
         if (cmd.writes && !options.trusted) {
           if (!options.approve) return { ok: false, refused: true, error: t('commands.err.approval', { name: cmd.name }) };
+          // A dataset that is not there, or a name that several have, is told now: nobody approves what cannot run.
+          try { for (const ref of datasetsNamed(cmd.parameters, given)) await dataset(ref); } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; }
           let yes = false;
           // A command that stands for others is shown with them (run_flow its steps), and what was shown is what may run.
           try { shownAs = cmd.shows ? await cmd.shows(given) : null; } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; }
