@@ -45,7 +45,7 @@
               h('span', { class: 'dm-ailog-what' }, h('strong', { text: e.title }), h('span', { class: 'dm-muted', text: [placeOf(e), work.whoOf(e.by)].filter(Boolean).join(' · ') })),
               h('span', { class: 'dm-ailog-effect', text: parts })),
             h('dl', { class: 'dm-ailog-more' }, [[t('ailog.when'), i18n.formatDateTime(e.at) + (e.live ? '' : ' · ' + t('ailog.ms', { s: i18n.formatNumber(e.ms / 1000, { maximumFractionDigits: 1 }) }))], [t('ailog.command'), e.command + (e.operation ? ' · ' + e.operation : '')],
-              e.approved === null ? null : [t('ailog.approved'), t(e.approved ? 'common.yes' : 'common.no')], e.error ? [t('common.error'), e.error] : null, ...e.args].filter(Boolean).map(([k, v]) => h('div', {}, h('dt', { text: k }), h('dd', { text: v }))))),
+              e.approved === null ? null : [t('ailog.approved'), t(e.approved ? 'common.yes' : 'common.no')], e.error ? [t('common.error'), e.error] : null, e.held ? [t('ailog.held'), e.held] : null, ...e.args].filter(Boolean).map(([k, v]) => h('div', {}, h('dt', { text: k }), h('dd', { text: v }))))),
           h('span', { class: 'dm-ailog-acts' },
             e.dataset || (e.made || []).length || e.mode ? basic.button({ label: t('ailog.show'), title: t('ailog.show.tip'), icon: 'eye', size: 'sm', variant: 'ghost', 'data-ai-show': '', onClick: () => shell.aiWork.show(e, true).catch((err) => overlays.failed(shell, err)) }) : null,
             undo ? basic.button({ label: t(e.undo ? 'common.undo' : 'ailog.trash'), title: t(e.undo ? 'ailog.undo.tip' : 'ailog.trash.tip'), icon: e.undo ? 'undo-2' : 'trash-2', size: 'sm', variant: 'ghost', 'data-ai-undo': '', onClick: () => takeBack(e) }) : null));

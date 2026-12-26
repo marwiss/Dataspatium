@@ -580,7 +580,7 @@ Arguments:
 - `text` (text, may be left out): words that the name or description must have.
 - `source` (text, may be left out): one source's id or exact name, to get its endpoints.
 
-Answer: `sources`, `more`, `endpoints`, `endpoints_more`.
+Answer: `sources`, `more`, `endpoints`, `endpoints_more`, `withheld`.
 
 Example:
 
@@ -4243,7 +4243,7 @@ Arguments:
 
 - `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import.
 
-Answer: `projects`.
+Answer: `projects`, `withheld`.
 
 Example:
 
