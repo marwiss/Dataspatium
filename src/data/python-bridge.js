@@ -35,7 +35,7 @@
     const CHANGESET_BYTES = 4 * 1024 * 1024;
     /** The core's copy (python/ifc-model-ops/LICENSE): ifc-model-ops at this commit, byte for byte (B-113, F190 a). */
     const CORE = Object.freeze({ asset: 'python/ifc-model-ops/ifc_model_ops.py', module: 'ifc_model_ops.py', repository: 'https://github.com/marwiss/IFC-Model-Ops',
-      commit: 'bebcffe8d173c6a0ca214bd14019462f1c0eb710', sha256: '1cadc20e0c4d5d541693d51f1bf057d6696371c245a685e9873191e6126f49cc', version: '1.153.0',
+      commit: '56c7602568807bc3ebce436b8466ae494eb29759', sha256: '7a3302b076eb7b45aea3165c13fe4fe69ba264639bb762ac0782d98494e4cd91', version: '1.154.0',
       conformance: 'python/ifc-model-ops/conformance/provhuset.json', planning: 'python/ifc-model-ops/conformance/planering.json' });
     /**
      * The wheels a change set needs: IfcOpenShell, and ifc5d when a step measures base quantities on the geometry
@@ -69,6 +69,7 @@
         /** A command the code asked for is under way and may use Python meanwhile, since the code only waits. */ this.lent = false;
         /** What the code's run had when such a command's job took Python: put back when the job is done. @type {any} */ this.inner = null;
         /** @type {((info: {done: number, total: number}) => void)|null} who hears how far the job under way has come */ this.telling = null;
+        /** The reading of a preview's model that is to come (openAgain), and what it gives when done. @type {{}|null} */ this.again = null; /** @type {Promise<any>|null} */ this.opened = null;
         /** Those who stand in line for Python: work that nobody waits for gives way to them (`behind`). */ this.waiting = 0;
         this.listeners = new Set();
       }
@@ -588,7 +589,7 @@
        * @returns {Promise<{bytes: Uint8Array, info: any, log: Array<{kind: string, text: string}>}>}
        */
       async runIfcChangeset(changes, bytes, options = {}) {
-        const sized = bytes && bytes.ifc ? bytes.ifc.byteLength : 0;  // before the bytes are handed over
+        this.again = null; const sized = bytes && bytes.ifc ? bytes.ifc.byteLength : 0;  // before the bytes are handed over
         return this.ifcJob(async () => {
           await this.give(MODEL, bytes);
           const wheel = {};
@@ -606,8 +607,19 @@
           await this.ensurePackages(changesetPackages(changes).concat(options.express ? ['pytest'] : [], idsPath || large ? ['ifctester'] : []), options.express ? Object.assign({ why: D.t('consent.why.express') }, options) : options);
           this.streams = [];
           const info = await this.engine.evalJson(`_dataspatium._ifc_changeset("/data/step/model.in", ${JSON.stringify(JSON.stringify(changes))}, "/data/step/model-out.ifc", ${JSON.stringify(JSON.stringify(wheel))})`);
+          if (options.keep && sized && info && info.kept && info.kept.left === 1 && await this.engine.evalJson(`_dataspatium._ifc_open_later(${JSON.stringify(MODEL)})`)) this.openAgain();
           return this.takeIfc('/data/step/model-out.ifc', Object.assign({ name: options.name || '' }, info || {}), [MODEL, MODEL + '.json', '/data/step/changeset-in.ifc'].concat(idsPath ? [idsPath] : [], libPaths));
         }, Object.assign({ models: true }, options));
+      }
+
+      /**
+       * The model that a preview changed and could not take back is read once more while nobody waits, so that the next change of the same file finds
+       * both its models open (P-2940): reading takes longer than most steps. Whatever comes before it takes its place.
+       */
+      openAgain() {
+        const mine = this.again = {}; const wanted = () => this.again === mine && this.modelsOpen && !this.waiting;
+        this.opened = new Promise((resolve) => setTimeout(resolve, 200)).then(() => this.ifcJob(() => this.engine.evalJson('_dataspatium._ifc_open_again()'), { ask: false, behind: wanted }))
+          .catch((err) => { if (err && err.name !== 'AbortError') D.log('python', 'the model could not be read again', err); return false; });
       }
 
       /**
