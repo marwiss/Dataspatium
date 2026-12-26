@@ -10,7 +10,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('data/type-solids', ['data/arc-outline'], (arcs) => {
-    /** @typedef {{keep?: number|null, ifc_class?: string, outline: number[][]|null, holes?: number[][][]|null, point: number[], x_axis: number[], z_axis: number[], depth: number|null, axis?: number[][]|null, angle?: number|null, cuts?: Body[]|null, drawn?: boolean, deep?: boolean, spun?: boolean, cut?: boolean}} Body */
+    /** @typedef {{keep?: number|null, ifc_class?: string, outline: number[][]|null, holes?: number[][][]|null, point: number[], x_axis: number[], z_axis: number[], depth: number|null, axis?: number[][]|null, angle?: number|null, cuts?: Body[]|null, drawn?: boolean, deep?: boolean, spun?: boolean, cut?: boolean, edge?: {as: string, size: number, at: string}|null}} Body edge: how the edges between its sides and its ends are cut, as radius or bevel */
     /** @typedef {{key: string, side: string, n: number, point: number[], x_axis: number[], z_axis: number[], guide: number[][], width: number, height: number}} Face */
     const tidy = (/** @type {number} */ v) => Math.round(v * 1e9) / 1e9 + 0;
     const cross = (/** @type {number[]} */ a, /** @type {number[]} */ b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -189,8 +189,8 @@
     /** What set_type_solids takes for the bodies, those of the type by their number and only with what is changed of them. @param {Body[]} bodies @returns {any[]} */
     const written = (bodies) => {
       const size = (/** @type {Body} */ b) => b.axis ? { axis: b.axis, angle: b.angle } : { depth: b.depth }; const whole = (/** @type {Body} */ b) => Object.assign({ outline: b.outline }, (b.holes || []).length ? { holes: b.holes } : {}, { point: b.point, x_axis: b.x_axis, z_axis: b.z_axis }, size(b));
-      const cut = (/** @type {Body} */ b) => ({ cuts: (b.cuts || []).map(whole) });
-      return bodies.map((b) => b.keep === null || b.keep === undefined ? Object.assign(whole(b), (b.cuts || []).length ? cut(b) : {}) : Object.assign({ keep: b.keep }, b.drawn ? { outline: b.outline, holes: b.holes || [] } : {}, b.deep || b.spun ? size(b) : {}, b.cut ? cut(b) : {}));
+      const cut = (/** @type {Body} */ b) => ({ cuts: (b.cuts || []).map(whole) }); const edge = (/** @type {Body} */ b) => b.edge && !b.axis ? { edges: [{ at: b.edge.at, [b.edge.as]: b.edge.size }] } : {};
+      return bodies.map((b) => b.keep === null || b.keep === undefined ? Object.assign(whole(b), (b.cuts || []).length ? cut(b) : {}, edge(b)) : Object.assign({ keep: b.keep }, b.drawn ? { outline: b.outline, holes: b.holes || [] } : {}, b.deep || b.spun ? size(b) : {}, b.cut ? cut(b) : {}, edge(b)));
     };
     /** Whether that is another form than the one there was, of `had` bodies. @param {Body[]} bodies @param {number} had */
     const changed = (bodies, had) => bodies.length !== had || written(bodies).some((s, i) => s.keep !== i || Object.keys(s).length > 1);

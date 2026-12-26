@@ -3,7 +3,7 @@
 /**
  * Rita form (P-2639): the form of a type drawn freely, as outlines extruded from a face or turned about an axis beside them. The dialog shows the type's bodies from an angle; a
  * face is chosen in the picture or in the list, an outline is drawn on it (ui/bearbeta/profile-form), and the depth is written. The
- * corners of an outline can be rounded, and an outline cut through a body from its end, or into it from any of its faces (P-2642). What the type
+ * corners of an outline can be rounded, and an outline cut through a body from its end, or into it from any of its faces (P-2642); the edges between its sides and its ends are rounded or bevelled (P-2938). What the type
  * has now comes from the core's type_solids, which also says why a type is not drawn so. The answer is what set_type_solids takes.
  */
 (function () {
@@ -35,6 +35,7 @@
         if (st.bodies.some((b) => b.axis && !(b.angle >= 0.1 && b.angle <= 360))) return t('solids.err.angle');
         if (st.bodies.some((b) => b.axis && b.gap !== undefined && !(b.gap >= 0 && b.gap <= 100))) return t('solids.err.gap');
         if (st.bodies.some((b) => [b.axis ? null : b].concat(b.cuts || []).some((/** @type {any} */ x) => x && x.outline && !x.axis && !(x.depth >= LEAST && x.depth <= MOST)))) return t('solids.err.depth', { least: mm(LEAST), most: mm(MOST) });
+        if (st.bodies.some((b) => b.edge && !b.axis && !(b.edge.size > 0 && b.edge.size <= b.depth / (b.edge.at === 'both' ? 2 : 1) + 1e-9))) return t('solids.err.edge');
         return st.bodies.some((b) => b.keep === null) && st.bodies.some(solids.loose) ? t('solids.err.loose') : '';
       }
       function paint() {
@@ -58,6 +59,14 @@
         beside.addEventListener('change', () => { if (beside.value === 'own') return; Object.assign(b, { side: beside.value, gap: b.gap >= 0 ? b.gap : 0 }); settle(b); fresh(''); });
         return [way, beside, b.side ? number('gap', mm(b.gap), (v) => { b.gap = metres(v); settle(b); }) : null, number('angle', i18n.formatNumber(b.angle, { maximumFractionDigits: 3, useGrouping: false }), (v) => { b.angle = Number(String(v || '').trim().replace(',', '.')) || NaN; b.spun = true; })].filter(Boolean);
       }
+      /** How the edges between a body's sides and its ends are: sharp, rounded or bevelled, how much and at which end. */
+      function edges(/** @type {any} */ b, /** @type {number} */ i) {
+        if (b.axis) return [];
+        const pick = (/** @type {string} */ key, /** @type {string[]} */ values, /** @type {string} */ value, /** @type {(v: string) => void} */ set) => { const el = /** @type {any} */ (h('dm-select', { label: t('solids.' + key), title: t(`solids.${key}.tip`), [`data-solids-${key.replace('.', '-')}`]: String(i) })); el.options = values.map((v) => ({ value: v, label: t(`solids.${key}.${v}`) })); el.value = value; el.addEventListener('change', () => { set(String(el.value)); fresh(''); }); return el; };
+        const as = pick('edge', ['none', 'radius', 'bevel'], b.edge ? b.edge.as : 'none', (v) => { b.edge = v === 'none' ? null : Object.assign({ size: Math.min(0.005, b.depth / 2 || 0.005), at: 'end' }, b.edge || {}, { as: v }); }); if (!b.edge) return [as];
+        const size = /** @type {any} */ (h('dm-input', { inputmode: 'decimal', inline: '', label: t('solids.edge.size'), value: mm(b.edge.size), title: t('solids.edge.size.tip'), 'data-solids-edge-size': String(i) })); size.addEventListener('change', () => { b.edge.size = metres(size.value); say(); });
+        return [as, size, pick('edge.at', ['end', 'start', 'both'], b.edge.at, (v) => { b.edge.at = v; })];
+      }
       /** A row for each thing cut out of a body. */
       const carved = (/** @type {any} */ b, /** @type {number} */ i) => (b.cuts || []).map((/** @type {any} */ c, /** @type {number} */ k) => {
         const size = /** @type {any[]} */ (solids.sizeOf(c)); const name = `${i}.${k}`; const deep = c.axis ? null : /** @type {any} */ (h('dm-input', { inputmode: 'decimal', inline: '', label: t('solids.depth'), value: mm(c.depth), title: t('solids.pocket.tip'), 'data-solids-pocket': name })); if (deep) deep.addEventListener('change', () => { c.depth = metres(deep.value); b.cut = true; say(); });
@@ -71,7 +80,7 @@
           const round = /** @type {any} */ (h('dm-input', { inputmode: 'decimal', inline: '', label: t('solids.round'), value: b.radius ? mm(b.radius) : '', title: t('solids.round.tip'), 'data-solids-round': String(i) }));
           round.addEventListener('change', () => { const r = String(round.value || '').trim() ? metres(round.value) : 0; const from = b.sharp || b.outline; const made = r === 0 ? from : r > 0 ? solids.rounded(from, r) : null; b.bad = !made; if (made) Object.assign(b, { sharp: from, outline: made, radius: r, drawn: b.drawn || made !== b.outline || r > 0 }); if (made) settle(b); round.error = made ? '' : t('solids.err.round'); choose(st.face); say(); });
           if (b.bad) round.error = t('solids.err.round');
-          return h('div', { class: 'dm-row-wrap', 'data-solids-body': String(i) }, h('span', { class: 'dm-small', text: `${nameOf(i)}: ${mm(size[0])} × ${mm(size[1])} mm` }), making(b, i), round,
+          return h('div', { class: 'dm-row-wrap', 'data-solids-body': String(i) }, h('span', { class: 'dm-small', text: `${nameOf(i)}: ${mm(size[0])} × ${mm(size[1])} mm` }), making(b, i), round, edges(b, i),
             basic.button({ label: t('solids.redraw'), icon: 'square-pen', size: 'sm', variant: 'ghost', title: t('solids.redraw.tip'), 'data-solids-redraw': String(i), onClick: () => { void redraw(b); } }), away, carved(b, i));
         }).concat(st.bodies.length ? [] : [h('p', { class: 'dm-help dm-small', text: t('solids.none') })]));
       }

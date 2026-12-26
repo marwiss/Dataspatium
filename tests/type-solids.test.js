@@ -79,6 +79,21 @@
     } finally { f.node.remove(); }
   }, 60000);
 
+  test('type-solids: the edges between the sides of a body and its ends are rounded or bevelled (P-2938)', async (assert) => {
+    await ready(['ai', 'bearbeta']); const { t } = D.require('ui/base'); const s = D.require('data/type-solids'); const w = D.require('ai/write-tools'); const { wordsOf } = D.require('ai/core-words');
+    const f = D.require('ui/bearbeta/type-solids').create(facts([seat({})], {}), { changed: () => {}, outline: async () => null }); document.body.append(f.node); const q = (/** @type {string} */ sel) => /** @type {any} */ (f.node.querySelector(sel));
+    const set = (/** @type {string} */ sel, /** @type {string} */ v) => { const el = q(sel); el.value = v; el.dispatchEvent(new Event('change')); };
+    try {
+      assert.equal(q('[data-solids-edge-size]'), null); assert.equal(f.wrong(), t('solids.err.same')); set('[data-solids-edge="0"]', 'radius'); assert.equal(f.wrong(), ''); assert.deepEqual(f.result(), [{ keep: 0, edges: [{ at: 'end', radius: 0.005 }] }]);
+      set('[data-solids-edge-size="0"]', '20'); set('[data-solids-edge-at="0"]', 'both'); assert.equal(f.wrong(), t('solids.err.edge'), 'more than half the depth at both ends'); set('[data-solids-edge-size="0"]', '12'); set('[data-solids-edge="0"]', 'bevel'); assert.equal(f.wrong(), '');
+      const step = w.call(w.create('kanter'), 'set_type_solids', { type: 7, solids: f.result() }); assert.ok(step.ok, JSON.stringify(step)); assert.deepEqual(f.result()[0].edges, [{ at: 'both', bevel: 0.012 }]); set('[data-solids-edge="0"]', 'none'); assert.equal(f.wrong(), t('solids.err.same'));
+    } finally { f.node.remove(); }
+    for (const edges of [[], [{}], [{ radius: 0.01, bevel: 0.01 }], [{ radius: -1 }], [{ radius: 0.01, at: 'top' }], [{ radius: 0.01, sides: [-1] }], [{ radius: 0.01, much: 1 }]]) assert.ok(!w.call(w.create('fel'), 'set_type_solids', { type: 7, solids: [{ keep: 0, edges }] }).ok, JSON.stringify(edges));
+    assert.deepEqual(s.written([seat({ axis: [[0, 0], [0, 1]], edge: { as: 'radius', size: 0.01, at: 'end' } })]), [{ keep: 0 }], 'a turned body has none');
+    for (const [told, key, vars] of /** @type {[string, string, any][]} */ ([["solids[0].edges[0]: 0.05 m is more than the solid's depth, 0.03 m, has room for", 'depth', { depth: '0.03' }], ['solids[0].edges[0]: 0.3 m is more than the outline has room for', 'wide', {}],
+      ['an arc of the outline has the radius 0.01 m, too small for its edge to be cut 0.02 m in', 'arc', { radius: '0.01' }], ['solids[1]: a turned solid has no edges across an extrusion: round the corners of its outline instead', 'turned', {}]])) assert.equal(wordsOf(told).replace(/(\d),(\d)/, '$1.$2'), t('core.err.solids.edge.' + key, vars));
+  }, 60000);
+
   test('type-solids: an outline is turned about an axis beside it, and recesses are cut out from a face (P-2642)', async (assert) => {
     await ready(['ai', 'bearbeta']); const { t } = D.require('ui/base'); const s = D.require('data/type-solids'); const w = D.require('ai/write-tools'); const r6 = (/** @type {any} */ v) => JSON.parse(JSON.stringify(v), (_k, x) => typeof x === 'number' ? Math.round(x * 1e6) / 1e6 + 0 : x);
     // A post on the plane seen from the front: the axis along its left edge stands, and the top and the foot are flat, round faces.
@@ -171,6 +186,9 @@
       const drawn = async (/** @type {number} */ want, /** @type {number} */ off) => { for (const kind of ['ifclite', 'web-ifc']) { const got = await engine.meshes(await fileOf(), { engine: kind, workers: 1 }); assert.deepEqual(got.failed, [], kind); const size = Math.abs(got.stats[0][2]); assert.ok(got.stats.length === 1 && Math.abs(size - want) < off * want, `${kind}: ${size} of ${want} m3`); } };
       await drawn(seatIs - 0.0002 + ringIs, 0.05); Object.assign(cutNow[0], { cuts: [s.pocket(foot, [[-0.3, -0.05], [0.1, -0.05], [0.1, 0.15], [-0.3, 0.15]], [], 0.04)], cut: true });
       await change('deep', [['set_type_solids', { type, solids: s.written([cutNow[0], s.drawnOn(s.PLANES[0], [[1, -0.5], [1.1, -0.5], [1.1, -0.4], [1, -0.4]], [], 0.1)]) }]]); await drawn(seatIs - 0.0032 + 0.001, 0.02);
+      // Its upper edges bevelled by 20 mm (P-2938): 0.2 dm2 off along the outline, which both engines draw.
+      const plain = (await io.typeSolidsOf(id, type, [])).solids[0]; await change('edges', [['set_type_solids', { type, solids: s.written([Object.assign(plain, { edge: { as: 'bevel', size: 0.02, at: 'end' } })]) }]]);
+      const edged = (await io.typeSolidsOf(id, type, [])).solids[0]; assert.ok(edged.cuts.length > 1, JSON.stringify(edged.cuts.length)); await drawn(seatIs - 0.0032 - 0.0002 * 3.1, 0.01);
       const no = await io.typeSolidsOf(id, type, [{ tool: 'nonsense' }]); assert.ok(no.refused && no.step, 'a step before it that cannot be carried out is said');
     } finally { await D.require('data/datasets').remove(id).catch(() => {}); }
   }, 600000);
