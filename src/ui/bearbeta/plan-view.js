@@ -407,7 +407,7 @@
       function head(dataset) {
         const info = s.info || {};
         return viewBar.head({ icon: 'layers', title: dataset.name, tabs: options.tabs ? options.tabs(options.onLoose ? { loose: false } : undefined) : viewSwitch(), attrs: { class: 'dm-plan-head', 'data-plan-head': '' }, titleClass: 'dm-plan-title', actions: options.draw ? [] : toRita() ? [ui.button({ label: t('rita.open'), icon: 'pen-tool', size: 'sm', variant: 'primary', title: t('rita.open.tip'), 'data-plan-draw-mode': '', onClick: () => options.onDraw() })] : editor.buttons(),
-          badges: [D.require('data/kinds').planName({ plan: info }), info.land && info.land !== 'SE' ? t('plan.land.' + info.land) : null, info.status ? { kind: /laga kraft|antagen|vedtaget|í gildi|voimassa|^in kraft|^wirksam|^13$/i.test(info.status) ? 'ok' : 'accent', text: info.status } : null] });
+          badges: [D.require('data/kinds').planName({ plan: info }), info.land && info.land !== 'SE' ? t('plan.land.' + info.land) : null, info.status ? { kind: D.require('data/plan-stages').adopted(info.status) ? 'ok' : 'accent', text: info.status } : null] });
       }
       /**
        * The bar's menus Visa and Data (F585 d) as symbols with tips: each lists its real buttons, kept out of sight in the view

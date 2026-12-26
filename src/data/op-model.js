@@ -17,7 +17,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/op-model', [], () => {
+  D.define('data/op-model', ['data/approval-words'], (statusWords) => {
     const str = (v) => (v === null || v === undefined ? '' : String(v)).trim();
     const fold = (v) => str(v).replace(/\s+/g, ' ').toLowerCase();
     const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -97,8 +97,8 @@
       dokument: (Array.isArray(p.beslutsdokument) ? p.beslutsdokument : []).map(referenceFrom), underlagsmaterial: (Array.isArray(p.underlagsmaterial) ? p.underlagsmaterial : []).map(referenceFrom),
       rubrik: str(p.rubrik), innehall: str(p.innehall), arkividentitet: str(p.arkividentitet), versionGiltigFran: str(p.versionGiltigFran),
     });
-    /** The kind of an event in any spelling ("Laga kraft", "laga_kraft"), as the schema has it; '' for another. @param {any} v */
-    const eventOf = (v) => { const k = fold(v).replace(/[^a-zåäö]/g, ''); return /lagakraft/.test(k) ? 'laga kraft' : /överklag/.test(k) ? 'överklagat' : /fattat|antag/.test(k) ? 'fattat' : ''; };
+    /** The kind of an event in any spelling ("Laga kraft", "laga_kraft"), as the schema has it; '' for another and for one that is denied. @param {any} v */
+    const eventOf = (v) => { const says = (/** @type {string} */ words) => statusWords.said(v, words) === true; return says('laga ?kraft\\p{L}*') ? 'laga kraft' : says('överklag\\p{L}*') ? 'överklagat' : says('\\p{L}*fattat|antag\\p{L}*') ? 'fattat' : ''; };
     /** The plan's own decision of a list: the one it names, else one that is about the plan, else the first. @param {any[]} list @param {string} own @param {string} planId */
     const ownDecision = (list, own, planId) => (own && list.find((d) => fold(d.id) === fold(own))) || list.find((d) => (d.paverkar || []).some((x) => planId && fold(x.identitet) === fold(planId))) || list[0] || null;
     /** The plan's words about its own decision, from the list. @param {any[]} list @param {string} own @param {string} planId */
