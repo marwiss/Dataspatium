@@ -385,13 +385,19 @@
         await load();
         if (serverChoices.length) s.choice = keyOf(serverChoices[0]);
       }
+      /** What went wrong as the server's versions were asked for; a document the server no longer shows the person takes its rows with it. @param {any} err */
+      async function noHistory(err) {
+        s.serverError = String((err && err.message) || err);
+        if (!err || err.status !== 404) return;
+        s.serverError = t('compare.server.gone'); s.history = null; serverChoices = []; revChoice = null; await load();
+      }
       /** Another page of the history: newer (-1) or older (+1). @param {number} step */
       async function pageHistory(step) {
         if (!s.history || s.serverBusy) return;
         const skip = Math.max(0, s.history.skip + step * s.history.top);
         if (step > 0 && !s.history.more) return;
         s.serverBusy = true; s.serverError = ''; render();
-        try { await loadHistory(await connectorOf(), skip); } catch (err) { s.serverError = String((err && err.message) || err); }
+        try { await loadHistory(await connectorOf(), skip); } catch (err) { await noHistory(err); }
         s.serverBusy = false; render();
       }
       /**
@@ -423,7 +429,7 @@
           revChoice = await revisionChoice(connector, false);
           await load();
           s.choice = keyOf(revChoice || serverChoices[0]);
-        } catch (err) { s.serverError = String((err && err.message) || err); }
+        } catch (err) { await noHistory(err); }
         s.serverBusy = false; render();
       }
       async function serverDiff(c, only = null) {

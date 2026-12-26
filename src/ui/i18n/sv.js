@@ -28707,6 +28707,7 @@
     'compare.server.nodiff': 'Servern kan inte jämföra två versioner av en modell.',
     'compare.server.nofile': 'Servern ger inte filen för den versionen, så den kan inte ritas.',
     'compare.server.noversions': 'Dokumentet har inga andra versioner på servern.',
+    'compare.server.gone': 'Servern visar inte dokumentet för dig. Det kan vara borttaget, eller så får du inte längre läsa det. Modellen här är kvar som den var.',
     'compare.history.hint': 'Dokumentets historik i projektets git, nyast först. En gren visar vilken version en uppladdning byggde på. Välj en rad så jämför servern den med versionen här.',
     'compare.history.row.version': 'Version {n}',
     'compare.history.row.upload': 'Uppladdningen som blev version {n}',

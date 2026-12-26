@@ -110,7 +110,8 @@
     const [waits, settled] = [only(r, 'conflict').find((/** @type {any} */ e) => e.built_on === 1) || {}, only(r, 'conflict').find((/** @type {any} */ e) => e.built_on === 3) || {}];
     assert.deepEqual([settled.author, settled.merged_with, settled.became, settled.kept_until, settled.message], ['inspector', 4, 5, null, 'V13 av betong'], 'the conflict that was settled stays'); assert.deepEqual([waits.author, waits.merged_with, waits.became, waits.message], ['inspection_manager', at.latest, null, 'V11 på gammal bas']); assert.ok(Date.parse(waits.kept_until) > Date.now(), short(waits));
     assert.deepEqual([version(r, 6).author, version(r, 6).message], ['inspection_manager', 'Bredare vägg\n\nKravet är 900 mm.'], 'the proposal\'s title and words'); assert.deepEqual([only(r, 'proposal').length, only(r, 'proposal')[0].became, only(r, 'proposal')[0].built_on], [1, 6, 5]);
-    const short3 = (await list('developer', { limit: 3 })).result; assert.deepEqual([short3.entries.length, short3.total, short3.truncated], [3, 11, true], 'a part of it');
+    const short3 = (await list('developer', { limit: 3 })).result; assert.deepEqual([short3.entries.length, short3.total, short3.truncated], [3, 11, true], 'a part of it'); const out = at.same ? [at.same] : [];
+    assert.deepEqual([r.unlisted, short3.unlisted], [out, out], 'the version with the same file is named'); assert.equal(r.unlisted_note, out.length ? t('elhistory.server.unchanged', { n: 1, list: String(at.same) }) : null);
     return at.same ? 'a version with the same file is not listed' : 'the server takes no version with the same file';
   }, 600000);
 
@@ -131,27 +132,46 @@
   test('opencde history live: outside the container\'s team nothing of it is told until it is shared, then the shared versions alone, and nothing to one who left the project (P-3103)', async (assert) => {
     const ds = await fetched('developer'); const officer = who.officer; const ids = new File([D.require('tests/ids-fixture').IDS], 'team.ids', { type: 'application/xml' }); const need = String((await opencde.createContainer(officer, at.pid, { title: 'Teamets krav ' + RUN, path: '/Prov' }, ids)).container.document_id);
     const team = String((await opencde.api(officer, `/manage/1.0/projects/${enc(at.pid)}/teams`, { method: 'POST', json: { name: 'Stomme', responsible: 'officer', members: ['inspection_manager', 'inspector'], ids_document_id: need } })).team_id); await opencde.updateContainer(officer, at.pid, at.doc, { team_id: team });
+    /** Jämför versioner for one who may not read the document: told in plain words, without a row or a choice of the server's, and the model stays. */
+    const closed = (/** @type {any} */ a, /** @type {any} */ el, /** @type {any} */ state) => { a.equal(state.serverError, t('compare.server.gone')); a.ok(!state.history && !el.querySelector('[data-compare-history-kind]') && !state.choices.some((/** @type {any} */ c) => c.history || c.server), squash(el).slice(0, 500)); };
     /** Nothing about the document for one of the people: neither its name, its words nor who wrote. */
     const nothing = async (/** @type {string} */ name) => {
       const byId = await list(name); const byName = await list(name, { file: 'historik.ifc' }); const gone = await refused(opencde.history(who[name], at.doc)); const commit = await opencde.versionCommit(who[name], at.doc, 1).catch((/** @type {any} */ err) => err); log(`${name}: ${short(byId)} / ${short(byName)} / ${said(gone)} / ${commit instanceof Error ? said(commit) : short(commit)}`);
       assert.ok(!byId.ok && !byName.ok && !/Stommen|inspection_manager|V11/.test(short([byId, byName], 5000)), name + ' is told nothing'); assert.equal(gone.status, 404, said(gone)); assert.ok(commit === null || commit instanceof Error, short(commit));
     };
     await nothing('developer');
-    await comparing(ds.id, async (el, state) => { log('the list for one who may no longer read: ' + state.serverError); assert.ok(state.serverError && !el.querySelector('[data-compare-history-kind]'), 'told, and no rows: ' + squash(el).slice(0, 500)); });
+    await comparing(ds.id, async (el, state) => { closed(assert, el, state); });
     assert.equal((await listed('inspector')).entries.length, 11, 'the team sees all of it');
 
     at.status = String((((await opencde.containerTemplate(officer, at.pid)).data.status_codes || [])[0] || {}).code || '');
     await opencde.whenReady(() => opencde.transitionContainer(officer, at.pid, at.doc, 'shared', at.status ? { status: at.status } : {}), { mostSeconds: 180, only: (/** @type {any} */ err) => err.reason === 'checking' && err.retryAfter > 0 });
     const wip = await send('officer', tagged(await textOf(at.latest), 'V17', 'V17-W'), at.latest, 'Bara för teamet'); assert.equal(Number(wip.version_index), at.latest + 1, short(wip));
     const r = await listed('developer'); for (const e of r.entries) log('shared: ' + short(e)); assert.ok(r.entries.every((/** @type {any} */ e) => e.kind === 'version') && r.entries[0].version === at.latest && !/Bara för teamet|på gammal bas/.test(short(r, 9000)), 'the shared versions alone: ' + short(r.entries.map((/** @type {any} */ e) => [e.kind, e.version])));
-    assert.deepEqual([version(r, 3).built_on, version(r, 3).merged_with, version(r, 5).built_on, version(r, 5).resolves_conflict], [1, 2, null, true], 'the merges are told, not what the settled one was made on');
+    assert.deepEqual([version(r, 3).built_on, version(r, 3).merged_with, version(r, 5).built_on, version(r, 5).resolves_conflict], [1, 2, null, true], 'the merges are told, not what the settled one was made on'); assert.deepEqual([r.unlisted, r.unlisted_note, r.total], [[], null, r.entries.length], 'that there is a newer one is not told');
     await comparing(ds.id, async (el, state) => {
-      assert.equal(state.serverError, ''); const rows = Array.from(el.querySelectorAll('[data-compare-history-kind]')); assert.equal(rows.length, r.entries.length); const last = /** @type {any} */ (rows[rows.length - 1]); assert.ok(!last.querySelector('.dm-history-down') && last.querySelector('.dm-history-from'), 'the merge\'s branch begins at version 1 and nothing runs on below: ' + last.innerHTML.slice(0, 600));
+      assert.equal(state.serverError, ''); const rows = Array.from(el.querySelectorAll('[data-compare-history-kind]')); assert.equal(rows.length, r.entries.length); assert.ok(!/Bara för teamet|på gammal bas/.test(el.textContent) && !el.querySelector('[data-compare-history-unchanged]'), 'nothing of what the team works on'); const last = /** @type {any} */ (rows[rows.length - 1]); assert.ok(!last.querySelector('.dm-history-down') && last.querySelector('.dm-history-from'), 'the merge\'s branch begins at version 1 and nothing runs on below: ' + last.innerHTML.slice(0, 600));
     });
 
     const admin = who.admin; const users = await opencde.api(admin, '/admin/api/users'); const id = (users.items || users.users || []).find((/** @type {any} */ u) => u.username === 'developer'); await opencde.api(admin, `/admin/api/projects/${enc(at.pid)}/members/${enc(String(id.user_id || id.id))}`, { method: 'DELETE' }); await nothing('developer');
+    await comparing(ds.id, async (el, state) => closed(assert, el, state));
+    assert.ok((await opencde.projects(who.developer)).every((/** @type {any} */ p) => String(p.project_id) !== at.pid) && (await datasets.get(ds.id)), 'the project is gone from the list, the model is still here');
     return `${r.entries.length} versions`;
   }, 420000);
+
+  test('opencde history live: a history of more than a hundred points comes a page at a time, and its lines run on to the next page (P-3103)', async (assert) => {
+    const small = step(D.require('tests/fixtures/ifc').ifcText({ walls: 1, name: 'lang.ifc' })); const count = 103; const from = performance.now();
+    const doc = String((await opencde.createContainer(who.officer, at.pid, { title: 'Lång historik ' + RUN, path: '/Prov', message: 'Version 1' }, file(small, 'lang.ifc'))).container.document_id); const next = (/** @type {number} */ n) => opencde.containerVersion(who.officer, at.pid, doc, file(tagged(small, 'V11', 'V11-' + n), 'lang.ifc'), { baseVersionIndex: n - 1, message: 'Version ' + n });
+    for (let n = 2; n <= count; n++) { const v = await next(n); if (Number(v.version_index) !== n) throw new Error(`version ${n}: ${short(v)}`); }
+    const no = await refused(opencde.containerVersion(who.inspector, at.pid, doc, file(tagged(small, 'V11', 'V11-X'), 'lang.ifc'), { baseVersionIndex: 1, message: 'På den första' })); assert.equal(no.status, 412, said(no)); log(`${count} versions in ${Math.round((performance.now() - from) / 1000)} s`);
+    const r = (await list('officer', { file: doc })).result; assert.deepEqual([r.entries.length, r.total, r.truncated, r.entries[0].kind, r.entries[1].version, r.entries[99].version, r.entries[99].message, r.unlisted], [100, 104, true, 'conflict', 103, 5, 'Version 5', []], short(r.entries.slice(0, 3)));
+    const entry = await waitFor(async () => (await opencde.filesList(who.officer, at.pid)).find((/** @type {any} */ f) => f.documentId === doc), 60000, 'the file'); const ds = await opencde.importFile(who.officer, { project_id: at.pid, name: 'Historik ' + RUN }, entry); at.made.push(ds.id);
+    await comparing(ds.id, async (el, state) => {
+      const rows = () => /** @type {any[]} */ (Array.from(el.querySelectorAll('[data-compare-history-kind]'))); const on = () => rows()[rows().length - 1].querySelectorAll('.dm-history-down').length; assert.equal(state.serverError, ''); assert.deepEqual([rows().length, on()], [100, 2], 'the versions\' line and the conflict\'s go on below the page');
+      /** @type {any} */ (el.querySelector('[data-compare-history-older] button') || el.querySelector('[data-compare-history-older]')).click(); await waitFor(() => rows().length === 4, 60000, 'the older ones: ' + state.serverError);
+      assert.ok(squash(rows()[0]).includes('Version 4') && squash(rows()[3]).includes(t('compare.history.how.first')) && on() === 0, 'to the first: ' + rows().map(squash).join(' / ')); assert.equal(squash(el.querySelector('[data-compare-history-page]')), t('compare.history.page', { page: '2', pages: '2' })); assert.ok(!el.querySelector('[data-compare-history-unchanged]'), 'none is said to be left out');
+    });
+    return `${Math.round((performance.now() - from) / 1000)} s`;
+  }, 900000);
 
   test('opencde history live: the models and the sources put away', async () => {
     for (const id of at.made) await datasets.remove(id).catch(() => null);

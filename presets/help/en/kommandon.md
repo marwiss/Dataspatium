@@ -4384,7 +4384,7 @@ Arguments:
 - `file` (text): the file's exact name or document id.
 - `limit` (whole number, may be left out): how many points of the history, newest first (20, at most 100).
 
-Answer: `file`, `document_id`, `entries`, `total`, `truncated`.
+Answer: `file`, `document_id`, `entries`, `total`, `truncated`, `unlisted`, `unlisted_note`.
 
 Example:
 

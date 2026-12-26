@@ -28685,6 +28685,7 @@
     'compare.server.nodiff': 'The server cannot compare two versions of a model.',
     'compare.server.nofile': 'The server does not give the file of that version, so it cannot be drawn.',
     'compare.server.noversions': 'The document has no other versions on the server.',
+    'compare.server.gone': 'The server does not show you the document. It may have been removed, or you may no longer read it. The model here is as it was.',
     'compare.history.hint': 'The document\'s history in the project\'s git, newest first. A branch shows which version an upload was built on. Choose a row and the server compares it with the version here.',
     'compare.history.row.version': 'Version {n}',
     'compare.history.row.upload': 'The upload that became version {n}',

@@ -27895,6 +27895,7 @@
     'compare.server.nodiff': 'Der Server kann keine zwei Versionen eines Modells vergleichen.',
     'compare.server.nofile': 'Der Server gibt die Datei dieser Version nicht heraus, sie lässt sich also nicht zeichnen.',
     'compare.server.noversions': 'Das Dokument hat keine anderen Versionen auf dem Server.',
+    'compare.server.gone': 'Der Server zeigt Ihnen das Dokument nicht. Es wurde vielleicht entfernt, oder Sie dürfen es nicht mehr lesen. Das Modell hier ist unverändert.',
     'compare.history.hint': 'Der Verlauf des Dokuments im git des Projekts, neueste zuerst. Ein Zweig zeigt, auf welcher Version ein Upload aufbaut. Wählen Sie eine Zeile, dann vergleicht der Server sie mit der Version hier.',
     'compare.history.row.version': 'Version {n}',
     'compare.history.row.upload': 'Der Upload, aus dem Version {n} wurde',

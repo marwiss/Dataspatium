@@ -4384,7 +4384,7 @@ Argument:
 - `file` (text): filens exakta namn eller dokument-id.
 - `limit` (heltal, får utelämnas): hur många punkter i historiken, nyast först (20, högst 100).
 
-Svar: `file`, `document_id`, `entries`, `total`, `truncated`.
+Svar: `file`, `document_id`, `entries`, `total`, `truncated`, `unlisted`, `unlisted_note`.
 
 Exempel:
 

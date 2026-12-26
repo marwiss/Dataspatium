@@ -39,7 +39,11 @@
     const made = (/** @type {string} */ text) => ({ subject: 'Bredare dörr', message: `Bredare dörr\n\n${whole('Huset: version 6', text, 6)}\nDataregium-Proposal: p-1` });
     assert.equal(h.words(made('Kravet är 900 mm.')), 'Bredare dörr\n\nKravet är 900 mm.', 'the title and the description, without the server\'s line');
     assert.equal(h.words(made('')), 'Bredare dörr'); const set = 'Change set 0114fa19-4183-42ab-88ed-3166ab20df4c';
-    assert.deepEqual([h.words(made('Kravet är 900 mm.\n\n' + set)), h.words(made(set))], ['Bredare dörr\n\nKravet är 900 mm.', 'Bredare dörr'], 'nor the number of the change set');
+    assert.deepEqual([h.words(made('Kravet är 900 mm.\n\n' + set)), h.words(made(set))], ['Bredare dörr\n\nKravet är 900 mm.', 'Bredare dörr'], 'nor the number of the change set, as Dataregium up to 0.5.1 writes it');
+    // The next one has it among its own lines instead; what somebody writes about a change set stays.
+    const topic = (/** @type {string} */ text) => { const e = made(text); e.message += '\nDataregium-Topic: 0114fa19-4183-42ab-88ed-3166ab20df4c'; return e; };
+    assert.deepEqual([h.words(topic('Kravet är 900 mm.')), h.words(topic(''))], ['Bredare dörr\n\nKravet är 900 mm.', 'Bredare dörr'], 'nor as a line of the server\'s own');
+    assert.equal(h.words(topic('Change set för dörrarna')), 'Bredare dörr\n\nChange set för dörrarna');
   });
 
   test('version history: each point stands on the version its sender had, and the branches run from there to what they became', async (assert) => {
@@ -123,12 +127,17 @@
     stub('signedIn', () => true); stub('projects', async () => [{ project_id: 'p1', name: 'Bygglov' }]); stub('filesList', async () => [{ filename: 'hus.ifc', documentId: 'd-1', model: true }]);
     stub('history', async (/** @type {any} */ _c, /** @type {string} */ id, /** @type {any} */ o) => (id === 'd-1' && pages ? { entries: pages.slice(0, o.top), total: pages.length > o.top ? pages.length : null, more: pages.length > o.top, top: o.top, skip: 0 } : null));
     stub('versionCommit', async (/** @type {any} */ _c, /** @type {string} */ _d, /** @type {number} */ n) => { asked.push(n); return { message: whole('Huset: version ' + n, 'Ord ' + n, n) }; });
+    let newest = 7; stub('documentVersions', async () => [{ document_id: 'd-1', version_index: newest }]);
     try {
       const args = { source: 'Historikserver', project: 'Bygglov', file: 'hus.ifc', limit: 3 };
       const r = await commands.run('cde_list_versions', args);
       assert.ok(r.ok, JSON.stringify(r));
       assert.deepEqual(r.result.entries.map((/** @type {any} */ e) => [e.kind, e.version, e.built_on, e.message]), [['conflict', null, 4, ''], ['version', 5, 4, 'Taket är lagt.\n\nTakstolarna står på bärlinjen.'], ['version', 4, null, 'Ord 4']]);
       assert.deepEqual([asked, r.result.total, r.result.truncated], [[4], 8, true], 'only the message that was missing');
+      // Versions 6 and 7 are the latest and not among the entries: named, with the panel's words, which do not say which reason it is.
+      assert.deepEqual([r.result.unlisted, r.result.unlisted_note], [[6, 7], t('elhistory.server.unchanged', { n: 2, list: D.require('ui/i18n').listOf(['6', '7']) })]);
+      newest = 5; pages = pages.filter((e) => e.versionIndex !== 2); const gap = (await commands.run('cde_list_versions', Object.assign({}, args, { limit: 50 }))).result; assert.deepEqual([gap.unlisted, gap.truncated], [[2], false]);
+      newest = 0; pages = house(); const all = (await commands.run('cde_list_versions', Object.assign({}, args, { limit: 50 }))).result; assert.deepEqual([all.unlisted, all.unlisted_note], [[], null], 'none left out');
       pages = /** @type {any} */ (null);
       const none = await commands.run('cde_list_versions', args);
       assert.ok(!none.ok && JSON.stringify(none).includes(t('elhistory.server.none')), 'a server without a history says so: ' + JSON.stringify(none));

@@ -361,8 +361,6 @@ def main():
                 args.only = "none"
             if args.graph:
                 base.check("what needs the server's graph", lambda: page("files=opencde-tasks-live&cdetasks=1&cdegraph=1", client, 9, Popup("officer", people)))
-            if not args.graph and args.only in (None, "history"):
-                base.check("a document's history, for its team, for others and for nobody", lambda: page("files=opencde-history-live&cdehistory=1", client, 5))
             if not args.graph and args.only in (None, "tasks"):
                 base.check("several people at the server", lambda: page("files=opencde-tasks-live&cdetasks=1", client, 51, Popup("officer", people)))
             if not args.graph and args.only in (None, "names"):
@@ -387,6 +385,9 @@ def main():
                     helpers.append(played(NET_CDE, NET_HELPER, people, cert))
                     more = urllib.parse.urlencode({"cdeshared": NET_CDE, "cdesharedclient": other[0], "cdesharedhelper": NET_HELPER})
                     base.check("a model with a copy on each of two servers", lambda: page("files=opencde-homes-live&cdehomes=1&python=1&" + more, client, 5, flags=["--ignore-certificate-errors-spki-list=" + mark]))
+            if not args.graph and args.only in (None, "history"):
+                # Last: it leaves the server a hundred files to check.
+                base.check("a document's history, for its team, for others and for nobody", lambda: page("files=opencde-history-live&cdehistory=1", client, 6))
     finally:
         for helper in helpers:
             helper.terminate()
