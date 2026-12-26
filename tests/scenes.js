@@ -1341,11 +1341,11 @@
       } },
       // A photographed plan under a storey: what its scale makes of it, one known length, and four corners (P-2999, P-3002).
       { name: 'p2999-skala', widths: [390], async run() {
-        const { line, ctl, at } = await photographed({ ruler: true }); const { PX } = D.require('tests/photo-plan-fixture'); await shot('underlag', { show: '[data-model-plan-underlays]' });
+        const { line, now, at } = await photographed({ ruler: true }); const { PX } = D.require('tests/photo-plan-fixture'); await shot('underlag', { show: '[data-model-plan-underlays]' });
         press(await until(() => line.querySelector('[data-plan-underlay-parts]'), 'Bygg delar')); const box = await until(() => q('[data-plan-parts-dialog]'), 'the dialog'); await until(() => box.querySelector('[data-plan-scale-note]'), 'what the scale makes of the doors'); await shot('fraga');
         press(box.closest('dialog').querySelector('.dm-dialog-actions dm-button')); await until(() => !q('[data-plan-parts-dialog]'), 'the dialog closed');
         // A house two metres long has no walls.
-        const item = ctl.state.items[0]; item.scale *= PX / 8 / D.require('data/underlays').transformOf(item).factor; press(await until(() => q('[data-plan-underlay-parts]'), 'Bygg delar')); const small = await until(() => q('[data-plan-parts-dialog]'), 'the dialog'); await until(() => { const x = small.querySelector('[data-plan-scale-note]'); return x && x.getAttribute('data-plan-scale-note') !== 'ok'; }, 'that the doors are too narrow');
+        await until(() => now(), 'Underlag'); await now().ready; const item = now().state.items[0]; item.scale *= PX / 8 / D.require('data/underlays').transformOf(item).factor; press(await until(() => q('[data-plan-underlay-parts]'), 'Bygg delar')); const small = await until(() => q('[data-plan-parts-dialog]'), 'the dialog'); await until(() => { const x = small.querySelector('[data-plan-scale-note]'); return x && x.getAttribute('data-plan-scale-note') !== 'ok'; }, 'that the doors are too narrow');
         press(Array.from(small.closest('dialog').querySelectorAll('.dm-dialog-actions dm-button')).pop()); await until(() => q('[data-model-plan] [data-plan-scale-note]'), 'Inga delar hittades'); await shot('inga-delar', { show: '[data-plan-parts]' });
         press('[data-model-plan] [data-plan-scale-calibrate]'); await until(() => q('[data-plan-underlay-cal-measure]'), 'Kalibrera'); await wait(500); await shot('kalibrera', { show: '[data-plan-underlay-cal-measure]' });
         await clicks([at(2, 2.4), at(16, 2.4)]); await set('[data-plan-underlay-cal-length]', '14'); await shot('en-langd', { show: '[data-plan-underlay-cal-measure]' });
@@ -1353,7 +1353,7 @@
         // Ten centimetres of the ruler, with the wrong scale of the drawing.
         press('[data-plan-underlay-calibrate]'); await set('[data-plan-underlay-cal-of]', 'paper'); await clicks([at(3, 1.7), at(13, 1.7)]); await set('[data-plan-underlay-cal-length]', '10'); await set('[data-plan-underlay-cal-paper]', '200'); await shot('pa-papperet', { show: '[data-plan-underlay-cal-measure]' });
         press('[data-plan-underlay-cal-apply]'); await until(() => { const x = q('[data-model-plan] [data-plan-scale-note]'); return x && x.getAttribute('data-plan-scale-note') !== 'ok'; }, 'that the doors are too wide'); await shot('for-stort', { show: '[data-model-plan-underlays]' });
-        if (ctl.state.items.length !== 1) throw new Error('one underlay');
+        if (now().state.items.length !== 1) throw new Error('one underlay');
       } },
       { name: 'p2999-rata', widths: [390], async run() {
         const corners = D.require('tests/photo-plan-fixture').askew(0.28, 0.2, 0.06); const { line, ctl } = await photographed({ corners });
@@ -2943,7 +2943,8 @@
       const line = await until(() => { const x = q('[data-model-plan-underlays]'); return x && x._dmUnderlays && x; }, 'Underlag'); const ctl = line._dmUnderlays; await ctl.ready; if (!ctl.state.open) press(line.querySelector('[data-plan-underlays-toggle]'));
       const offered = await until(() => { const add = line.querySelector('[data-plan-underlays-add]'); return add && add.options.find((x) => String(x.value).startsWith(pictures.id + '|')); }, 'the photo offered'); await set('[data-plan-underlays-add]', offered.value);
       await until(() => ctl.state.items.length === 1 && !ctl.state.loading.size, 'the photo under the storey'); await wait(1200);
-      return { line, ctl, at: (x, y) => D.require('data/underlays').transformOf(ctl.state.items[0]).to([x / PX, y / PX]).slice(0, 2) };
+      /** The line shown now: another theme or width makes the plan anew. */ const now = () => q('[data-model-plan-underlays]')._dmUnderlays;
+      return { line, ctl, now, at: (x, y) => D.require('data/underlays').transformOf(now().state.items[0]).to([x / PX, y / PX]).slice(0, 2) };
     }
     /** Clicks in the storey's plan, in metres, as the tool takes them; the last place is also where the pointer rests. @param {number[][]} points */
     async function clicks(points) {
