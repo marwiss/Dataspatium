@@ -28241,6 +28241,7 @@
     'changes.approve.lost': 'Die Änderung wurde nicht freigegeben, weil die Ansicht während der Prüfung gewechselt hat. Die Schritte stehen noch in Änderungen. Erneut freigeben.',
     'changes.moved': 'Die Datei des Modells hat sich geändert, seit die {n} Schritte gemacht wurden. Vor der Freigabe erneut eine Vorschau zeigen: Die Objekte können geändert oder entfernt sein.',
     'core.note.schedule.start': 'Der Terminplan {name} beginnt am {day} statt wie angegeben am {given}. Ein Terminplan umfasst seine Vorgänge, und der erste beginnt dann.',
+    'core.note.schedule.finish': 'Der Terminplan {name} endet am {day} statt wie angegeben am {given}. Ein Terminplan umfasst seine Vorgänge, und der letzte endet dann.',
     'changes.near.opening': '{b} steht {a} im Weg und ragt {mm} mm vor die Öffnung.',
     'changes.near.clash': '{a} und {b} ragen {mm} mm ineinander.',
     'changes.near.more': '{n} weitere stehen im Weg oder ragen ineinander. Die Kollisionsprüfung zeigt alle.',
