@@ -1355,6 +1355,89 @@ await dm_run("compare_setting_out", dataset="Huset", ifc_class="IfcFooting", ele
 dm_run("compare_setting_out", dataset = "Huset", ifc_class = "IfcFooting", elements = NULL, grid = TRUE, storey = NULL, prefix = "P", measured = "Inmätning", tolerance_mm = 10)
 ```
 
+### list_logbook_files
+
+Listar filerna som är sparade till byggnadens dagbok.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+
+Svar: `dataset`, `files`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_logbook_files --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("list_logbook_files", dataset="Huset")
+```
+
+```r
+dm_run("list_logbook_files", dataset = "Huset")
+```
+
+### add_logbook_file
+
+Sparar en fil till byggnadens dagbok bredvid modellen.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `name` (text, får utelämnas): filens namn med ändelse; null för namnet den har i datamängden den kommer från.
+- `content_base64` (text, får utelämnas): innehållet som base64.
+- `from` (text, får utelämnas): eller en datamängd med dokument eller bilder som har filen: id eller exakt namn.
+- `file` (text, får utelämnas): filen i den datamängden, null för den första.
+
+Svar: `dataset`, `identification`, `name`, `type`, `bytes`, `was_there`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run add_logbook_file --args '{"dataset": "Huset", "name": null, "content_base64": null, "from": "Intyg", "file": "ventilation.pdf"}'
+```
+
+```python
+await dm_run("add_logbook_file", dataset="Huset", name=None, content_base64=None, from_="Intyg", file="ventilation.pdf")
+```
+
+```r
+dm_run("add_logbook_file", dataset = "Huset", name = NULL, content_base64 = NULL, from = "Intyg", file = "ventilation.pdf")
+```
+
+### delete_logbook_file
+
+Tar bort en fil ur dagboken som inget i modellen pekar på.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `identification` (text): filens identifikation, sha256: och dess summa, från list_logbook_files.
+
+Svar: `dataset`, `name`, `deleted`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run delete_logbook_file --args '{"dataset": "Huset", "identification": "sha256:0000000000000000000000000000000000000000000000000000000000000000"}'
+```
+
+```python
+await dm_run("delete_logbook_file", dataset="Huset", identification="sha256:0000000000000000000000000000000000000000000000000000000000000000")
+```
+
+```r
+dm_run("delete_logbook_file", dataset = "Huset", identification = "sha256:0000000000000000000000000000000000000000000000000000000000000000")
+```
+
 ### list_quantities
 
 Listar mängderna i en modell, per typ, våning eller material.

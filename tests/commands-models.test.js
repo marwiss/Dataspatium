@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Tests of the commands for what is kept beside a model: the rules that give a schedule's tasks their elements, what they take and the
- * steps they give (P-2879). Made-up houses. No network.
+ * steps they give (P-2879); the files of the building's diary (P-2877). Made-up houses. No network.
  */
 (function () {
   'use strict';
@@ -37,5 +37,23 @@
     } finally { await clean(before); }
     return 'ok';
   }, 120000);
+  test('commands-models: a file is kept for the diary by its sum, named by a step, and never taken away while the model names it', async (assert) => {
+    const before = await there();
+    try {
+      const d = await house(1, 'Loggboken'); const text = 'Besiktning utan anmärkning'; const base64 = btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+      const no = await commands.run('add_logbook_file', { dataset: d.id, name: 'intyg.txt', content_base64: base64 }); assert.ok(!no.ok && no.refused, 'never without the person');
+      const one = await run(assert, 'add_logbook_file', { dataset: 'Loggboken', name: 'intyg.txt', content_base64: base64, from: null, file: null }); const files = D.require('data/log-files'); const sum = one.identification.slice(7);
+      assert.ok(/^sha256:[0-9a-f]{64}$/.test(one.identification) && one.name === 'intyg.txt' && !one.was_there && one.bytes === new TextEncoder().encode(text).length, JSON.stringify(one)); assert.equal(new TextDecoder().decode((await files.get(d.id, sum)).bytes), text);
+      const doc = await D.require('data/dataset-files').createDataset({ name: 'Intygen', kind: 'document', columns: [{ name: 'fil', type: 'text' }], rows: [['samma.txt']], files: [{ name: 'samma.txt', kind: 'original', type: 'text/plain', bytes: new TextEncoder().encode(text) }] }); const again = await run(assert, 'add_logbook_file', { dataset: d.id, from: doc.id }); assert.deepEqual([again.identification, again.was_there, again.name], [one.identification, true, 'intyg.txt'], 'the same file once');
+      const { engine } = await datasets.ensureOpen(d.id); const wall = Number((await engine.exec("select id from data where typ like 'IfcWall%' limit 1"))[0].values[0][0]);
+      const tried = await run(assert, 'check_model_changes', { dataset: d.id, steps: JSON.stringify([{ tool: 'set_document', ids: [wall], name: 'Intyg', identification: one.identification }]), preview: false }); assert.equal(tried.wrong, 0, JSON.stringify(tried.steps));
+      assert.deepEqual((await run(assert, 'list_logbook_files', { dataset: d.id })).files.map((f) => [f.identification, f.named]), [[one.identification, false]]);
+      const named = await house(1, 'Loggboken 2', [`#9001=IFCDOCUMENTINFORMATION('${one.identification}','Intyg',$,$,$,$,$,$,$,$,$,$,$,$,$,$,$);`]); await run(assert, 'add_logbook_file', { dataset: named.id, name: 'intyg.txt', content_base64: base64 });
+      assert.equal((await run(assert, 'list_logbook_files', { dataset: named.id })).files[0].named, true); await refused(assert, 'delete_logbook_file', { dataset: named.id, identification: one.identification }, t('commands.logbook.named', { name: 'intyg.txt' }));
+      await run(assert, 'delete_logbook_file', { dataset: d.id, identification: one.identification }); assert.equal((await files.list(d.id)).length, 0);
+      await refused(assert, 'add_logbook_file', { dataset: d.id, name: 'x.txt' }, t('commands.logbook.one'));
+    } finally { await clean(before); }
+    return 'ok';
+  }, 60000);
   // --- next
 })();

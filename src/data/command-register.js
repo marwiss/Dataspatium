@@ -536,6 +536,42 @@
       "example": {"dataset": "Huset", "ifc_class": "IfcFooting", "elements": null, "grid": true, "storey": null, "prefix": "P", "measured": "Inmätning", "tolerance_mm": 10}
     },
     {
+      "name": "list_logbook_files",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.4.0",
+      "writes": false,
+      "summary": {"sv": "Listar filerna som är sparade till byggnadens dagbok.", "en": "Lists the files kept for the building's diary."},
+      "description": "The files kept beside a model for the events of its diary and its documents, such as certificates and photos: their identification, name, type and size, and whether a document in the model names them. Their content stays in the app: the person takes it out with the building's logbook.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}}, "required": ["dataset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"dataset": {"type": "string"}, "files": {"type": "array", "items": {"type": "object", "properties": {"identification": {"type": "string"}, "name": {"type": "string"}, "type": {"type": ["string", "null"]}, "bytes": {"type": "integer"}, "named": {"type": "boolean", "description": "whether a document in the model names the file"}}, "required": ["identification", "name", "type", "bytes", "named"], "additionalProperties": false}}}, "required": ["dataset", "files"], "additionalProperties": false},
+      "example": {"dataset": "Huset"}
+    },
+    {
+      "name": "add_logbook_file",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.4.0",
+      "writes": true,
+      "summary": {"sv": "Sparar en fil till byggnadens dagbok bredvid modellen.", "en": "Keeps a file for the building's diary beside the model."},
+      "description": "Keeps a file beside a model, for an event of its diary or a document on an element. Where, when and with what a photo was taken is taken out. An IFC file cannot hold a file, so the model names it by identification: give that as the identification of a set_document step to change_model afterwards, or nothing in the model points at the file. The same file is kept once, with its first name. At most 50 MB.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}, "name": {"type": ["string", "null"], "maxLength": 255, "description": "the file's name with its ending; null for the name it has in the dataset it comes from"}, "content_base64": {"type": ["string", "null"], "description": "the content as base64"}, "from": {"type": ["string", "null"], "description": "or a dataset of documents or pictures that has the file: id or exact name"}, "file": {"type": ["string", "null"], "description": "the file in that dataset, null for the first"}}, "required": ["dataset", "name", "content_base64", "from", "file"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"dataset": {"type": "string"}, "identification": {"type": "string"}, "name": {"type": "string"}, "type": {"type": ["string", "null"]}, "bytes": {"type": "integer"}, "was_there": {"type": "boolean"}}, "required": ["dataset", "identification", "name", "type", "bytes", "was_there"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "name": null, "content_base64": null, "from": "Intyg", "file": "ventilation.pdf"}
+    },
+    {
+      "name": "delete_logbook_file",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.4.0",
+      "writes": true,
+      "summary": {"sv": "Tar bort en fil ur dagboken som inget i modellen pekar på.", "en": "Deletes a file of the diary that nothing in the model names."},
+      "description": "Takes away a file kept for the building's diary. One that a document in the model names is refused: take the document away first. undo does not bring it back.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}, "identification": {"type": "string", "description": "the file's identification, sha256: and its sum, from list_logbook_files"}}, "required": ["dataset", "identification"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"dataset": {"type": "string"}, "name": {"type": "string"}, "deleted": {"type": "boolean"}}, "required": ["dataset", "name", "deleted"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "identification": "sha256:0000000000000000000000000000000000000000000000000000000000000000"}
+    },
+    {
       "name": "list_quantities",
       "group": "model",
       "tier": "bim-gis",

@@ -1355,6 +1355,89 @@ await dm_run("compare_setting_out", dataset="Huset", ifc_class="IfcFooting", ele
 dm_run("compare_setting_out", dataset = "Huset", ifc_class = "IfcFooting", elements = NULL, grid = TRUE, storey = NULL, prefix = "P", measured = "Inmätning", tolerance_mm = 10)
 ```
 
+### list_logbook_files
+
+Lists the files kept for the building's diary.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+
+Answer: `dataset`, `files`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_logbook_files --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("list_logbook_files", dataset="Huset")
+```
+
+```r
+dm_run("list_logbook_files", dataset = "Huset")
+```
+
+### add_logbook_file
+
+Keeps a file for the building's diary beside the model.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `name` (text, may be left out): the file's name with its ending; null for the name it has in the dataset it comes from.
+- `content_base64` (text, may be left out): the content as base64.
+- `from` (text, may be left out): or a dataset of documents or pictures that has the file: id or exact name.
+- `file` (text, may be left out): the file in that dataset, null for the first.
+
+Answer: `dataset`, `identification`, `name`, `type`, `bytes`, `was_there`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run add_logbook_file --args '{"dataset": "Huset", "name": null, "content_base64": null, "from": "Intyg", "file": "ventilation.pdf"}'
+```
+
+```python
+await dm_run("add_logbook_file", dataset="Huset", name=None, content_base64=None, from_="Intyg", file="ventilation.pdf")
+```
+
+```r
+dm_run("add_logbook_file", dataset = "Huset", name = NULL, content_base64 = NULL, from = "Intyg", file = "ventilation.pdf")
+```
+
+### delete_logbook_file
+
+Deletes a file of the diary that nothing in the model names.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `identification` (text): the file's identification, sha256: and its sum, from list_logbook_files.
+
+Answer: `dataset`, `name`, `deleted`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run delete_logbook_file --args '{"dataset": "Huset", "identification": "sha256:0000000000000000000000000000000000000000000000000000000000000000"}'
+```
+
+```python
+await dm_run("delete_logbook_file", dataset="Huset", identification="sha256:0000000000000000000000000000000000000000000000000000000000000000")
+```
+
+```r
+dm_run("delete_logbook_file", dataset = "Huset", identification = "sha256:0000000000000000000000000000000000000000000000000000000000000000")
+```
+
 ### list_quantities
 
 Lists a model's quantities, by type, storey or material.

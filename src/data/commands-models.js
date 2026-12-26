@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * The commands for what is kept beside a model and never in its IFC file: the rules that give a schedule's tasks their elements (P-2879,
- * data/schedule-rules). Each does what its panel does; what would change the model itself is answered as steps for change_model, so that
+ * data/schedule-rules) and the files that events of the building's diary name (P-2877, data/log-files). Each does what its panel does; what would change the model itself is answered as steps for change_model, so that
  * the person approves it there. The posts are in data/command-register.
  */
 (function () {
@@ -50,6 +50,43 @@
           const next = a.rules.map((r) => x.rules.ruleOf({ task: r.by || !r.task ? '' : taskOf(r.task), by: r.by ? BY[r.by] : '', storey: r.storey, cls: r.ifc_class, type: r.type, prop: r.property, value: r.value }));
           next.forEach((r, i) => { const lacks = x.rules.lacks(r); if (lacks) throw new Error(t('commands.schedule.rule', { n: i + 1, why: t('schedulerules.lacks.' + lacks) })); });
           await x.rules.save(x.d.id, next); return rulesTold(x, false);
+        },
+      });
+      // ---------------------------------------------------------------------------- the files of the building's diary
+      const diary = () => D.ensure(['model'], () => D.require('data/log-files')); const mark = (sum) => 'sha256:' + sum;
+      /** The sums the model's own documents name, read in its text. @param {any} d @returns {Promise<(sum: string) => boolean>} */
+      async function namedIn(d) {
+        const bytes = await bytesOf(d); const found = new Set(); const text = new TextDecoder('latin1'); const PART = 1 << 22;
+        for (let at = 0; at < bytes.length; at += PART) for (const m of text.decode(bytes.subarray(at, at + PART + 80)).matchAll(/sha256:([0-9a-f]{64})/gi)) found.add(m[1].toLowerCase());
+        return (sum) => found.has(sum.toLowerCase());
+      }
+      define({
+        name: 'list_logbook_files',
+        async run(a) {
+          const files = await diary(); const d = await modelDataset(a.dataset); const list = await files.list(d.id); const named = list.length ? await namedIn(d) : () => false;
+          return { dataset: d.name, files: list.map((f) => ({ identification: mark(f.sum), name: f.name, type: f.type || null, bytes: f.size, named: named(f.sum) })) };
+        },
+      });
+      define({
+        name: 'add_logbook_file',
+        async run(a) {
+          const files = await diary(); const d = await modelDataset(a.dataset); if (!!a.content_base64 === !!a.from) throw new Error(t('commands.logbook.one'));
+          let bytes; let name = nameOf(a.name); let type = '';
+          if (a.from) {
+            const from = await dataset(a.from); const kept = D.require('data/dataset-files'); const all = await kept.list(from.id, 'original'); const hit = a.file ? all.find((f) => f.name === a.file) : all[0];
+            if (!hit) throw among(a.file || '–', from, all.map((f) => f.name)); const got = await kept.read(from.id, hit.name); if (!got) throw among(hit.name, from, all.map((f) => f.name)); bytes = got.bytes; type = got.type; name = name || hit.name;
+          } else { if (!name) throw new Error(t('commands.err.noname')); bytes = D.require('data/command-files').fromBase64(a.content_base64); type = ''; }
+          if (!bytes.byteLength) throw new Error(t('commands.err.import.empty'));
+          const before = new Set((await files.list(d.id)).map((f) => f.sum)); const f = await files.put(d.id, { name, type, bytes });
+          return { dataset: d.name, identification: mark(f.sum), name: f.name, type: f.type || null, bytes: f.size, was_there: before.has(f.sum) };
+        },
+      });
+      define({
+        name: 'delete_logbook_file',
+        async run(a) {
+          const files = await diary(); const d = await modelDataset(a.dataset); const sum = low(a.identification).replace(/^sha256:/, ''); const list = await files.list(d.id); const f = list.find((x) => x.sum === sum);
+          if (!f) throw among(a.identification, d, list.map((x) => mark(x.sum))); if ((await namedIn(d))(sum)) throw new Error(t('commands.logbook.named', { name: f.name }));
+          await files.remove(d.id, sum); return { dataset: d.name, name: f.name, deleted: true };
         },
       });
       // --- next
