@@ -25,14 +25,6 @@
       ]
     },
     {
-      "task": "P-2875",
-      "reason": "cut and fill",
-      "most": 1,
-      "functions": [
-        "module:earthworks"
-      ]
-    },
-    {
       "task": "P-2876",
       "reason": "an IFC5 graph of a model, tier Experimental",
       "most": 1,

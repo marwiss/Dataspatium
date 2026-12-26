@@ -13216,6 +13216,8 @@
     'commands.do.find_similar_values': 'Find different spellings in the column {name}',
     'commands.do.create_layer_from_drawing': 'Make the drawing {name} a map layer',
     'commands.err.among': 'There is no {what} in {name}. Those there are: {list}.',
+    'commands.do.compute_earthworks': 'Work out cut and fill for {name}',
+    'commands.do.create_earthworks_layer': 'Save cut and fill for {name}',
     'commands.do.check_ids': 'Try the model against an IDS',
     'commands.do.check_schema': 'Try the model against the IFC schema',
     'commands.do.find_clashes': 'Find clashes',

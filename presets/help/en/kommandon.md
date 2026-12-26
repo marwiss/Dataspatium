@@ -2136,6 +2136,73 @@ await dm_run("change_drawing", dataset="Plan 1", steps=[{"tool": "add_text", "at
 dm_run("change_drawing", dataset = "Plan 1", steps = list(list(tool = "add_text", at = c(1000, 2000), text = "Kök", height = 200, layer = "Text")), note = "Rummens namn")
 ```
 
+### compute_earthworks
+
+Works out cut and fill for areas or buildings against the ground.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the areas: a map layer with polygons, or a building model whose buildings are taken.
+- `ground` (text): the ground: a dataset with heights (a height raster, points, a surface or a point cloud).
+- `level` (number, may be left out): the level to cut and fill to, in metres in the ground's height system; null for each area's own or the balance.
+- `level_column` (text, may be left out): the layer's column with a level for each area, which goes before level.
+- `planned` (text, may be left out): a planned ground instead of levels: another dataset with heights, or a model with its finished ground.
+- `plots` (text, may be left out): a layer whose polygons the volumes are divided among, such as plots.
+- `factor` (number, may be left out): how much room what is dug takes loose, over its volume in the ground; null for not worked out, and never assumed.
+- `limit` (whole number, may be left out): the most areas and plots listed (100); the total has them all.
+
+Answer: `dataset`, `ground`, `total`, `basis`, `areas`, `plots`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run compute_earthworks --args '{"dataset": "Terrasser", "ground": "Höjder", "level": 52.3, "level_column": null, "planned": null, "plots": "Tomter", "factor": 1.3, "limit": null}'
+```
+
+```python
+await dm_run("compute_earthworks", dataset="Terrasser", ground="Höjder", level=52.3, level_column=None, planned=None, plots="Tomter", factor=1.3, limit=None)
+```
+
+```r
+dm_run("compute_earthworks", dataset = "Terrasser", ground = "Höjder", level = 52.3, level_column = NULL, planned = NULL, plots = "Tomter", factor = 1.3, limit = NULL)
+```
+
+### create_earthworks_layer
+
+Saves cut and fill as a map layer, as a picture too.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the areas: a map layer with polygons, or a building model whose buildings are taken.
+- `ground` (text): the ground: a dataset with heights (a height raster, points, a surface or a point cloud).
+- `level` (number, may be left out): the level to cut and fill to, in metres in the ground's height system; null for each area's own or the balance.
+- `level_column` (text, may be left out): the layer's column with a level for each area, which goes before level.
+- `planned` (text, may be left out): a planned ground instead of levels: another dataset with heights, or a model with its finished ground.
+- `plots` (text, may be left out): a layer whose polygons the volumes are divided among, such as plots.
+- `factor` (number, may be left out): how much room what is dug takes loose, over its volume in the ground; null for not worked out, and never assumed.
+- `picture` (yes or no, may be left out): true for a picture of the depths too, to lay on the map.
+- `name` (text, may be left out): the new dataset's name, or null for the app's own.
+
+Answer: `id`, `name`, `rows`, `picture`, `dataset`, `ground`, `total`, `basis`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_earthworks_layer --args '{"dataset": "Terrasser", "ground": "Höjder", "level": 52.3, "level_column": null, "planned": null, "plots": null, "factor": null, "picture": true, "name": null}'
+```
+
+```python
+await dm_run("create_earthworks_layer", dataset="Terrasser", ground="Höjder", level=52.3, level_column=None, planned=None, plots=None, factor=None, picture=True, name=None)
+```
+
+```r
+dm_run("create_earthworks_layer", dataset = "Terrasser", ground = "Höjder", level = 52.3, level_column = NULL, planned = NULL, plots = NULL, factor = NULL, picture = TRUE, name = NULL)
+```
+
 ### create_layer_from_drawing
 
 Makes a DXF drawing a map layer.

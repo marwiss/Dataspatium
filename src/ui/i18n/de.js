@@ -13062,6 +13062,8 @@
     'commands.do.find_similar_values': 'Verschiedene Schreibweisen in der Spalte {name} finden',
     'commands.do.create_layer_from_drawing': 'Die Zeichnung {name} zu einer Kartenebene machen',
     'commands.err.among': '{what} gibt es in {name} nicht. Vorhanden sind: {list}.',
+    'commands.do.compute_earthworks': 'Aushub und Auffüllung für {name} berechnen',
+    'commands.do.create_earthworks_layer': 'Aushub und Auffüllung für {name} speichern',
     'commands.do.check_ids': 'Das Modell gegen eine IDS prüfen',
     'commands.do.check_schema': 'Das Modell gegen das IFC-Schema prüfen',
     'commands.do.find_clashes': 'Kollisionen suchen',

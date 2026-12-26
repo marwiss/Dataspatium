@@ -2136,6 +2136,73 @@ await dm_run("change_drawing", dataset="Plan 1", steps=[{"tool": "add_text", "at
 dm_run("change_drawing", dataset = "Plan 1", steps = list(list(tool = "add_text", at = c(1000, 2000), text = "Kök", height = 200, layer = "Text")), note = "Rummens namn")
 ```
 
+### compute_earthworks
+
+Räknar schakt och fyllning för ytor eller byggnader mot marken.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): ytorna: ett kartlager med polygoner, eller en byggnadsmodell vars byggnader tas.
+- `ground` (text): marken: en datamängd med höjder (höjdraster, punkter, en yta eller ett punktmoln).
+- `level` (tal, får utelämnas): nivån att schakta och fylla till, i meter i markens höjdsystem; null för ytans egen eller massbalans.
+- `level_column` (text, får utelämnas): lagrets kolumn med en nivå för varje yta, som går före level.
+- `planned` (text, får utelämnas): planerad mark i stället för nivåer: en annan datamängd med höjder, eller en modell med sin färdiga mark.
+- `plots` (text, får utelämnas): ett lager vars polygoner volymerna delas upp på, till exempel tomter.
+- `factor` (tal, får utelämnas): hur stor plats det schaktade tar löst mot dess volym i marken; null för inte uträknat, och antas aldrig.
+- `limit` (heltal, får utelämnas): högst så många ytor och tomter i listan (100); summan har alla.
+
+Svar: `dataset`, `ground`, `total`, `basis`, `areas`, `plots`, `truncated`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run compute_earthworks --args '{"dataset": "Terrasser", "ground": "Höjder", "level": 52.3, "level_column": null, "planned": null, "plots": "Tomter", "factor": 1.3, "limit": null}'
+```
+
+```python
+await dm_run("compute_earthworks", dataset="Terrasser", ground="Höjder", level=52.3, level_column=None, planned=None, plots="Tomter", factor=1.3, limit=None)
+```
+
+```r
+dm_run("compute_earthworks", dataset = "Terrasser", ground = "Höjder", level = 52.3, level_column = NULL, planned = NULL, plots = "Tomter", factor = 1.3, limit = NULL)
+```
+
+### create_earthworks_layer
+
+Sparar schakt och fyllning som ett kartlager, även som bild.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): ytorna: ett kartlager med polygoner, eller en byggnadsmodell vars byggnader tas.
+- `ground` (text): marken: en datamängd med höjder (höjdraster, punkter, en yta eller ett punktmoln).
+- `level` (tal, får utelämnas): nivån att schakta och fylla till, i meter i markens höjdsystem; null för ytans egen eller massbalans.
+- `level_column` (text, får utelämnas): lagrets kolumn med en nivå för varje yta, som går före level.
+- `planned` (text, får utelämnas): planerad mark i stället för nivåer: en annan datamängd med höjder, eller en modell med sin färdiga mark.
+- `plots` (text, får utelämnas): ett lager vars polygoner volymerna delas upp på, till exempel tomter.
+- `factor` (tal, får utelämnas): hur stor plats det schaktade tar löst mot dess volym i marken; null för inte uträknat, och antas aldrig.
+- `picture` (ja eller nej, får utelämnas): true för en bild av djupen också, att lägga på kartan.
+- `name` (text, får utelämnas): den nya datamängdens namn, eller null för appens eget.
+
+Svar: `id`, `name`, `rows`, `picture`, `dataset`, `ground`, `total`, `basis`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_earthworks_layer --args '{"dataset": "Terrasser", "ground": "Höjder", "level": 52.3, "level_column": null, "planned": null, "plots": null, "factor": null, "picture": true, "name": null}'
+```
+
+```python
+await dm_run("create_earthworks_layer", dataset="Terrasser", ground="Höjder", level=52.3, level_column=None, planned=None, plots=None, factor=None, picture=True, name=None)
+```
+
+```r
+dm_run("create_earthworks_layer", dataset = "Terrasser", ground = "Höjder", level = 52.3, level_column = NULL, planned = NULL, plots = NULL, factor = NULL, picture = TRUE, name = NULL)
+```
+
 ### create_layer_from_drawing
 
 Gör en DXF-ritning till ett kartlager.
