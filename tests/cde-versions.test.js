@@ -106,7 +106,7 @@
     return 'ok';
   }, 30000);
 
-  test('cde versions: the version\'s message goes in the file entry, cleaned, and only for a new version', async (assert) => {
+  test('cde versions: the version\'s message goes in the file entry, cleaned, for the first version too (P-3021)', async (assert) => {
     await signedIn();
     world.completion = Object.assign(version2(), { file_description: { name: 'a.csv' } });
     await upload(ten('a.csv'), { documentId: 'doc-r', baseVersionIndex: 1, message: '  Nya fönster\u0007 på plan 2\r\nrad två\t ' });
@@ -118,7 +118,7 @@
     assert.ok(!('message' in lastStart().files[0]), 'nothing left, nothing sent');
     world.completion = { document_id: 'doc-new', version_index: 1, version_number: '1', title: 'Ny' };
     await upload(ten('a.csv'), { message: 'Första' });
-    assert.ok(!('message' in lastStart().files[0]) && !('document_id' in lastStart().files[0]), 'a new document has no message of a version');
+    assert.equal(lastStart().files[0].message, 'Första', 'the first version has its message'); assert.ok(!('document_id' in lastStart().files[0]));
     return 'ok';
   }, 30000);
 

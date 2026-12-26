@@ -74,7 +74,7 @@ SV = {
     "merge_walls": "Slår ihop två väggar som möts ände mot ände på en linje till den första.",
     "align_walls": "Flyttar väggar i sidled så att deras yta till vänster eller höger om en parallell vägg, eller deras mitt, ligger i linje med den väggens.",
     "extend_walls": "Förlänger väggar upp till undersidan av ett bjälklag ovanför och kopplar dem till det.",
-    "create_footings": "Lägger en grundsula under var och en av väggarna, centrerad under väggen med överkanten vid väggens underkant.",
+    "create_footings": "Lägger en grundsula under var och en av väggarna, centrerad under väggen med överkanten vid väggens underkant, eller under plattan på mark som väggen står på.",
     "change_class": "Ger byggdelar en annan IFC-klass på plats, som en proxy som blir en dörr, och behåller deras GlobalId och STEP-id.",
     "define_pset_template": "Definierar en egen egenskapsuppsättning för projektet som en mall i projektbiblioteket.",
     "set_attributes": "Sätter namn, beskrivning, långt namn, objekttyp eller tagg på objekt, vart och ett sitt eget, som en tabell hämtad med GlobalId anger dem.",
@@ -281,6 +281,7 @@ def module(raw):
     sha = hashlib.sha256(raw).hexdigest()
     tools = [{"name": op["name"], "description": op["description"], "parameters": op["tool"]} for op in cat["operations"]]
     tools += [{"name": t["name"], "description": t["description"], "parameters": t["tool"]} for t in cat.get("tools", [])]
+    summaries = {x["name"]: x["summary"] for x in cat["operations"] + cat.get("tools", []) if x.get("summary")}
     operations = {op["name"]: {"since": op["since"], "effect": op["effect"], "ref": op["ref"], "server": op["server"],
                                "limits": op.get("limits", [])} for op in cat["operations"]}
     lines = [
@@ -306,11 +307,13 @@ def module(raw):
     lines += ["    };", "    /** Each operation's effect, the refs it gives, whether a server runs it, and the version it came in. */",
               "    const OPERATIONS = {"]
     lines += ["      %s: %s," % (name, dump(v)) for name, v in operations.items()]
+    lines += ["    };", "    /** What each does, in one whole sentence, for the lists. @type {Record<string, string>} */", "    const SUMMARIES = {"]
+    lines += ["      %s: %s," % (name, dump(v)) for name, v in summaries.items()]
     lines += ["    };", "    /** The tools as the providers see them: the operations' AI tools, then the catalogue's other tools. */",
               "    const TOOLS = ["]
     lines += ["      %s," % dump(t) for t in tools]
     lines += ["    ];",
-              "    return { SHA256, FORM, VERSION, LIMITS, ENUMS, OPERATIONS, TOOLS };",
+              "    return { SHA256, FORM, VERSION, LIMITS, ENUMS, OPERATIONS, SUMMARIES, TOOLS };",
               "  });",
               "})();",
               ""]

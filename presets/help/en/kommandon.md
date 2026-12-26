@@ -1109,7 +1109,7 @@ Arguments:
 
 - `dataset` (text): dataset id or exact name, from list_datasets.
 - `tool` (text): a read tool, such as get_model_overview or query_elements.
-- `arguments` (text, may be left out): its arguments as a JSON object, or null.
+- `arguments` (text, may be left out): its arguments as a JSON object, or null. query_elements: ifc_class, storey, name_contains, type_name, property_set, property_name, property_value, missing_property, limit; get_element: id or guid; get_topology: storey; get_parameters: ids; search_ifc_class: query, limit; get_class_suspects: check, limit; the others take none.
 
 Example:
 
@@ -1267,7 +1267,7 @@ Arguments:
 - `dataset` (text): dataset id or exact name, from list_datasets.
 - `id` (whole number, text): Its STEP id or GlobalId.
 
-Answer: `id`, `global_id`, `ifc_class`, `name`, `predefined_type`, `storey`, `type`, `attributes`, `properties`, `quantities`, `type_properties`, `cut`, `materials`, `classifications`, `relations`, `documents`, `tasks`, `task`.
+Answer: `id`, `global_id`, `ifc_class`, `name`, `predefined_type`, `storey`, `type`, `place`, `attributes`, `properties`, `quantities`, `type_properties`, `cut`, `materials`, `classifications`, `relations`, `documents`, `tasks`, `task`.
 
 Example:
 
@@ -2843,7 +2843,7 @@ Arguments:
 - `start` (list, may be left out): where the section's line begins, [x, y] in metres.
 - `end` (list, may be left out): where the section's line ends, [x, y] in metres.
 
-Answer: `files`, `shows`, `count`, `image`.
+Answer: `files`, `shows`, `count`, `levels`, `image`.
 
 Example:
 
@@ -4369,6 +4369,35 @@ await dm_run("cde_list_files", source="Dataregium", project="Bygglov")
 
 ```r
 dm_run("cde_list_files", source = "Dataregium", project = "Bygglov")
+```
+
+### cde_list_versions
+
+Reads a file's history on the server: the versions, what they were built on and what the sender wrote.
+
+Reads; may have to ask you, so it does not run in a flow at start.
+
+Arguments:
+
+- `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import.
+- `project` (text): the project's id or exact name (cde_list_projects).
+- `file` (text): the file's exact name or document id.
+- `limit` (whole number, may be left out): how many points of the history, newest first (20, at most 100).
+
+Answer: `file`, `document_id`, `entries`, `total`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run cde_list_versions --args '{"source": "Dataregium", "project": "Bygglov", "file": "hus.ifc", "limit": 10}'
+```
+
+```python
+await dm_run("cde_list_versions", source="Dataregium", project="Bygglov", file="hus.ifc", limit=10)
+```
+
+```r
+dm_run("cde_list_versions", source = "Dataregium", project = "Bygglov", file = "hus.ifc", limit = 10)
 ```
 
 ### cde_fetch_file

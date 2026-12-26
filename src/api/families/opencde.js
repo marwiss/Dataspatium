@@ -1589,8 +1589,8 @@
       if (options.documentId) entry.document_id = options.documentId;
       // Dataregium's extension: the version this upload builds on; the completion answers 412 version_conflict when a newer one exists.
       if (options.documentId && options.baseVersionIndex !== undefined && options.baseVersionIndex !== null) entry.base_version_index = Number(options.baseVersionIndex);
-      // And the message of the new version (the commit's message once Dataregium keeps a git history per project; ignored before).
-      const message = options.documentId && options.message ? versionMessage(options.message, await messageMax(connector)) : '';
+      // And the version's message, the first version's too (P-3021): the commit's message where Dataregium keeps a git history per project.
+      const message = options.message ? versionMessage(options.message, await messageMax(connector)) : '';
       if (message) entry.message = message;
       const settles = entry.base_version_index !== undefined && await settling(connector, options.resolvesConflict);
       if (settles) entry.resolves_conflict_commit = settles;
@@ -1812,6 +1812,7 @@
       if (!c || !c.parts.includes('create')) throw new Error(t('cde.container.nocreate'));
       const json = Object.assign({}, body);
       if (json.message) json.message = versionMessage(json.message, await messageMax(connector));
+      if (!json.message) delete json.message;
       if (file) json.file = { file_name: file.name, size_in_bytes: file.size };
       const made = await api(connector, c.url('list', project), { method: 'POST', json });
       const todo = made && made.upload && (made.upload.documents_to_upload || [])[0];
@@ -2921,7 +2922,7 @@
     /**
      * A page of a document's history in its project's repository (Dataregium's phase 5.5): the commits that change the document's
      * file, newest first, each with `commit`, `parents`, `kind` (version, upload, proposal or conflict), `versionIndex`,
-     * `baseVersionIndex`, `mergedWith`, `expiresAt` (a conflict's), `author` (a user name), `date`, `subject` and `message` (what the sender of a conflict wrote, from Dataregium 0.7.7). `top` is at most 500
+     * `baseVersionIndex`, `mergedWith`, `expiresAt` (a conflict's), `author` (a user name), `date`, `subject` and `message` (the whole commit message; `messaged` false when the server does not give it here, as Dataregium 0.5.0 for a version: then versionCommit has it). `top` is at most 500
      * (100 unless asked), `skip` where the page starts; `total` is the server's X-Total-Count and `more` whether it names a next page
      * (Link rel="next"), both only when there is more than the page. Null when the server keeps no history.
      * @param {any} connector @param {string} documentId @param {{top?: number, skip?: number, signal?: AbortSignal}} [options]
@@ -2938,7 +2939,7 @@
         commit: String(e.commit).toLowerCase(), parents: Array.isArray(e.parents) ? e.parents.filter(isCommit).map(String) : [],
         kind: HISTORY_KINDS.includes(e.kind) ? e.kind : 'upload', versionIndex: intOrNull(e.version_index), baseVersionIndex: intOrNull(e.base_version_index),
         mergedWith: intOrNull(e.merged_with_version_index), resolves: e.resolves_conflict === true, expiresAt: typeof e.expires_at === 'string' ? e.expires_at : null,
-        author: String(e.author || ''), date: String(e.date || ''), subject: String(e.subject || ''), message: typeof e.message === 'string' ? e.message : '' }));
+        author: String(e.author || ''), date: String(e.date || ''), subject: String(e.subject || ''), message: typeof e.message === 'string' ? e.message : '', messaged: typeof e.message === 'string' }));
       return { entries, total: page.total, more: page.more, top, skip };
     }
     /**

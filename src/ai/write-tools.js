@@ -173,8 +173,16 @@
     /** A set of the model's own as the guidance names it: country, origin and project, then the set's name (SE-ACME-42_Acoustics). */
     const OWN_SET = /^[A-Z]{2}-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)?(?:_[A-Za-z0-9]+)?$/;
     const PASCAL = /^[A-Z][A-Za-z0-9]*$/;
+    /** What z is of an element, which the catalogue does not say (P-3037): the core draws what stands up from z and lays what lies with its middle there. */
+    const HEIGHT = 'metres above the storey, of the element\'s underside when its shape stands (along z or null, a covering too): a washbasin whose rim is to be at 0.85 and that is 0.15 high has z 0.7. When its shape lies (along x) z is the middle of its profile, or the top or the bottom that shape.line says. With a type it is where the type\'s origin comes, mostly its underside. null is 0, the floor of the storey.';
     /** The tools as the providers see them: the catalogue's. */
-    const TOOLS = CATALOGUE.TOOLS;
+    const TOOLS = CATALOGUE.TOOLS.map((/** @type {any} */ tool) => (tool.name === 'create_element' ? withHeight(tool) : tool));
+    /** The tool with that said of its z, a copy. @param {any} tool */
+    function withHeight(tool) {
+      const copy = structuredClone(tool);
+      (function walk(/** @type {any} */ x) { if (!x || typeof x !== 'object') return; const p = x.properties; if (p && p.z && p.at && p.rotation && !p.z.description) p.z.description = HEIGHT; else for (const k of Object.keys(x)) walk(x[k]); })(copy.parameters);
+      return copy;
+    }
     /** Those an AI gets: approving and signing are the person's (ai/person-only). */
     const AI_TOOLS = personOnly.without(TOOLS);
     const has = (name) => TOOLS.some((tool) => tool.name === name);
@@ -2977,7 +2985,7 @@
           if (typed) op.type = typed.ref;
           const below = number(a, 'below'); // How far under the walls' base its top lies (catalogue 1.67.0).
           if (below !== null && (below < 0 || below > LIMITS.max_depth)) throw new Error(`below is 0 to ${LIMITS.max_depth} m, or null`);
-          if (below) op.below = below;
+          if (below !== null) op.below = below; // 0 is at the base also over a slab, null under the slab (catalogue 1.136.0)
           return op;
         }
         case 'delete_elements': {
@@ -3688,9 +3696,21 @@
       const own = Object.keys(TOOLS.find((tool) => tool.name === name).parameters.properties || {});
       const people = PERSONS[name] && takesPerson() ? PERSONS[name].filter((k) => given(args[k])) : [];
       if (people.length && !(app && app.by === 'hand')) throw new Error(`${people[0]} is not taken here: a person's name is personal data that only the person enters, in the model's form`);
-      const odd = Object.keys(args).filter((k) => !own.includes(k) && !people.includes(k) && given(args[k])).length;
-      if (odd) throw new Error(`${name} has no such field (${odd} of those given); its fields are ${own.join(', ')}`);
+      const odd = Object.keys(args).filter((k) => !own.includes(k) && !people.includes(k) && given(args[k]));
+      if (!odd.length) return;
+      // A field is named as it was sent only when it is a plain word, since the answer goes back to the AI.
+      const said = odd.filter((k) => PLAIN.test(k)).slice(0, 5); const more = odd.length - said.length;
+      const others = near().taking ? near().taking(Object.keys(args).filter((k) => given(args[k])), AI_TOOLS.filter((tool) => tool.name !== name).map(rowOf)) : [];
+      throw new Error(`${name} has no such field${said.length ? ': ' + said.join(', ') : ''}${said.length && more ? ` and ${more} more of those given` : ''}; its fields are ${own.join(', ')}${others.length ? `; ${others.join(', ')} ${others.length > 1 ? 'take' : 'takes'} all that was given` : ''}`);
     }
+    const PLAIN = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
+    /** The search among the operations (data/operation-search), when it is loaded. */
+    const near = () => (D.has('data/operation-search') ? D.require('data/operation-search') : {});
+    const rowOf = (/** @type {any} */ tool) => ({ name: tool.name, title: '', about: tool.description, args: Object.keys(tool.parameters.properties || {}) });
+    /** The operations nearest to a name that none has, for the one who asked (P-3030). @param {string} name @returns {string[]} */
+    const nearest = (name) => (near().near ? near().near(name, AI_TOOLS.filter((tool) => tool.name !== 'manage_changeset').map(rowOf)) : []);
+    /** That an operation does not exist, with those that may be meant. @param {string} name */
+    const unknown = (name) => { const list = nearest(name); return `there is no operation ${PLAIN.test(name) ? name : 'of that name'}${list.length ? `; nearest are ${list.join(', ')}` : ''}`; };
     /** The steps of the person and the app as they were given, for Gör om after remove_last (P-1882); kept while the page is. @type {WeakMap<any, {name: string, args: any, app: any}>} */
     const asGiven = new WeakMap();
     /**
@@ -3712,7 +3732,7 @@
         if (action !== 'list') return err('action must be list, remove_last or clear');
         return { steps: cs.ops.map((op, i) => ({ step: i + 1, tool: op.tool, ref: op.ref || (op.refs && op.refs.length ? op.refs.join(', ') : null), description: describe(op) })) };
       }
-      if (!has(name)) return err(`unknown tool ${name}`);
+      if (!has(name)) return err(unknown(String(name)));
       const persons = app && app.by === 'ai' ? personOnly.refusal(name, args) : null;
       if (persons) return err(persons);
       if (cs.ops.length >= MAX_OPS) return err(`the change set holds ${MAX_OPS} steps already; ask the person to approve it first`);
@@ -4129,7 +4149,7 @@
         case 'create_footings': {
           const size = op.width !== null && op.depth !== null ? t('ai.change.create_footings.size', { width: fmt(op.width), depth: fmt(op.depth) }) : '';
           return t(op.type ? 'ai.change.create_footings.typed' : 'ai.change.create_footings', { refs: (op.refs || []).join(', '), ids: idsText(op.ids), type: op.type || '', size, width: fmt(op.width), depth: fmt(op.depth), name: op.name ? ' ' + op.name : '' })
-            + (op.below ? t('ai.change.create_footings.below', { value: fmt(op.below) }) : '');
+            + (given(op.below) ? t('ai.change.create_footings.below', { value: fmt(op.below) }) : '');
         }
         case 'lift_type': return t('ai.change.lift_type', { type: op.type, library: libraryName(op.library) });
         case 'edit_fill_type': {

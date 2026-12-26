@@ -121,12 +121,12 @@
       x.click(20, 10);
       assert.equal(x.error(), '');
       const names = x.cs.ops.map((o) => o.tool); const count = (n) => names.filter((m) => m === n).length;
-      assert.deepEqual(['define_type', 'create_storeys_and_grid', 'create_slab', 'create_wall', 'join_walls', 'create_roof', 'extend_walls', 'create_spaces', 'create_footings', 'transform_elements'].map(count), [4, 1, 3, 8, 0, 1, 1, 2, 1, 1]);
+      assert.deepEqual(['define_type', 'create_storeys_and_grid', 'create_slab', 'create_wall', 'join_walls', 'create_roof', 'extend_walls', 'create_spaces', 'create_footings', 'transform_elements'].map(count), [4, 1, 3, 8, 0, 1, 1, 2, 1, 0]);
       assert.deepEqual(x.of('create_storeys_and_grid')[0].storeys, [{ name: 'Plan 2', elevation: 2.8 }]);
       const walls = x.of('create_wall');
       assert.deepEqual([walls[0].storey, walls[0].start, walls[0].end, walls[0].thickness, walls[0].height, walls[4].storey], ['Plan 1', [2.15, 1.15], [11.85, 1.15], 0.3, 2.8, 'Plan 2']);
       assert.deepEqual(x.of('extend_walls')[0], Object.assign({}, x.of('extend_walls')[0], { ids: walls.slice(4).map((w) => w.ref), to: x.of('create_roof')[0].ref }));
-      assert.deepEqual([x.of('transform_elements')[0].ids, x.of('transform_elements')[0].dz], [x.of('create_footings')[0].refs, -0.25], 'the footings under the slab');
+      assert.equal(x.of('create_footings')[0].below, 0.25, 'the footings under the slab');
       const n = x.cs.ops.length; x.click(20, 10);
       assert.deepEqual([x.cs.ops.length, x.error()], [n, t('house.err.same')], 'a second click at the place makes no second house');
       x.bar.undo();

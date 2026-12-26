@@ -2505,6 +2505,26 @@
         const plan = D.require('data/delivery-plan'); await s.app(); const rows = [['A-modell', 'Väggar, dörrar och fönster', 'Bygghandling', '2027-03-01', 'IFC4', 'Eva Exempel, Arkitekt AB', 'Nordbo Lindholm', '', 'Frågor till eva@example.org'], ['K-modell', 'Stommen', 'Bygghandling', '2027-03-01', 'IFC4', 'Konstruktör', 'Beställare', '', '']];
         const ds = await D.require('data/datasets').create({ name: 'Leveransplan Kvarnen', columns: plan.tableOf([]).columns, rows }); await s.listed(ds.id); await s.mode('kontrollera', ds); press(await until(() => q('[data-requirements-make]'), 'Kravdokument')); await until(() => q('[data-review-document-unsure]'), 'the names that may be either', 30000); await wait(300); await shot('osakra-namn');
       } },
+      // New in 0.8.1: the seals of penetrations, a number that may be a tax number, the edges without a guard, and another theme while a plan is measured.
+      { name: 'n081-brandtatning', widths: [390], async run() {
+        const ds = await s.model(D.require('tests/fixtures/fire-house').make().text, 'Brandhuset'); await s.mode('kontrollera', ds, 'fire-penetrations'); await shot('fore', { show: '[data-card="fire-penetrations"]' });
+        press('[data-fire-penetrations-run]'); await until(() => q('[data-fire-penetrations-check]'), 'the penetrations', 90000); await wait(500); await shot('kortet', { show: '[data-card="fire-penetrations"]' });
+        q('[data-fire-penetrations-check="B01"]').open = true; await shot('otatade', { show: '[data-fire-penetrations-check="B01"]' }); await shot('ej-provat', { show: '[data-firepen-unread]' });
+      } },
+      { name: 'n081-gissning', widths: [390], async run() {
+        const ds = await s.file('bescheide.csv', 'Vorgang;Text\n1;Bescheid 198/815/08152\n2;Frage an eva@example.org\n3;Fenster im Erdgeschoss', 'Bescheide'); await D.ensure(['share'], () => null); const review = D.require('ui/share/review');
+        void review.issue(null, { texts: { title: 'Bescheid 198/815/08152', comment: 'Frage an eva@example.org' }, server: 'Dataregium', project: 'Kvarnen' }); await until(() => q('[data-review-issue]'), 'the review of an issue'); await shot('arende'); q('dialog[open]').close(); await wait(300);
+        void review.review({ ui: { dialog: D.require('ui/overlays').dialog }, store: { get: () => ({ datasets: [{ id: ds.id, name: ds.name }], trash: [] }) } }, [ds.id], { to: { kind: 'menu' } }); await until(() => q('dialog[open]'), 'the review of a dataset'); await wait(1500); await shot('datamangd');
+      } },
+      { name: 'n081-kant-utan-racke', widths: [390], async run() {
+        await s.mode('kontrollera', await s.model(D.require('tests/house-fixture').house({ rail: false }).text, 'Huset utan räcke'), 'design'); press('[data-design-run]'); const found = await until(() => q('[data-design-check="D06"]'), 'Kant utan räcke', 90000); found.open = true; await wait(400); await shot('fynden', { show: '[data-design-check="D06"]' });
+      } },
+      { name: 'n081-tema', async run() {
+        const { line, now, at } = await photographed({}); press(line.querySelector('[data-plan-underlay-calibrate]')); await until(() => q('[data-plan-underlay-cal-measure]'), 'Kalibrera'); await wait(500); await clicks([at(2, 2.4)]);
+        const theme = D.require('ui/theme'); theme.set('light'); await wait(700); const plan = q('[data-model-plan] .dm-model-plan-map')._dmStorey; const point = JSON.stringify(now().state.cal.own); theme.set('dark'); await wait(900);
+        if (q('[data-model-plan] .dm-model-plan-map')._dmStorey !== plan || JSON.stringify(now().state.cal.own) !== point || !q('[data-plan-underlay-cal-measure]')) throw new Error('the measuring is lost with the theme'); await shot('matningen', { show: '[data-plan-underlay-cal-measure]' });
+        await until(() => q('[data-plan-underlay-cal-cancel]'), 'Avbryt'); press('[data-plan-underlay-cal-cancel]'); await wait(400); press(await until(() => q('[data-plan-underlay-straight]'), 'Räta upp')); await until(() => q('[data-plan-underlay-straight-panel]'), 'the four corners'); await wait(500); await shot('hornen', { show: '[data-plan-underlay-straight-panel]' });
+      } },
       { name: 'syn-ids-standard', async run() {
         const { bridge } = await D.ensure(['engines'], () => D.require('data/python-bridge')); const real = bridge.runIfcTemplateTable; const status = { types: ['IFCLABEL'], values: ['NEW', 'EXISTING', 'DEMOLISH', 'TEMPORARY'] }; const v = (x) => `<ids:simpleValue>${x}</ids:simpleValue>`;
         const prop = (name, value) => `<ids:property dataType="IFCLABEL" cardinality="required"><ids:propertySet>${v('Pset_WallCommon')}</ids:propertySet><ids:baseName>${v(name)}</ids:baseName>${value ? `<ids:value>${v(value)}</ids:value>` : ''}</ids:property>`;
@@ -2823,6 +2843,23 @@
       { name: 'rita-form', take: ['type-solids', 'Rita form on a type'], at: [['konturen', '/*drawn*/', 'await new Promise((r) => setTimeout(r, 400));'], ['kropparna', '/*body*/', 'await new Promise((r) => setTimeout(r, 400));'], ['typen', '/*formed*/', 'await new Promise((r) => setTimeout(r, 600));']] },
       { name: 'syn-fri-hojd', take: ['line-clearance', 'the card finds a file'], at: [['kortet', "await D.require('tests/card-table')", '', '[data-card="clearance"]'], ['fynden', "await D.require('tests/card-table')", "for (const x of card.querySelectorAll('dm-collapsible')) x.open = true;", '[data-clearance-counts]']] },
       { name: 'syn-sikt', take: ['line-sight', 'the card finds a file'], at: [['kortet', "await D.require('tests/card-table')", '', '[data-card="sight"]'], ['fynden', "await D.require('tests/card-table')", "for (const x of document.querySelectorAll('[data-sight-check]')) x.open = true;", '[data-sight-counts]'], ['diagrammen', "await D.require('tests/card-table')", '', '[data-sight-diagram]'], ['bandet-3d', "const away = legend.querySelector(", "await new Promise((r) => setTimeout(r, 1500));"]] },
+      // The history of a document on the server with its branches, in Jämför versioner (P-3094, P-3060).
+      { name: 'historik-servern', widths: [390], async run() {
+        const server = D.require('tests/fixtures/version-server'); const base = 'dataspatium-asset://bilder-historik'; const world = server.create({ [base]: 'anna' }, { settles: true });
+        await s.app(); const { opencde, families } = await D.ensure(['cde', 'bearbeta'], () => ({ opencde: D.require('api/families/opencde'), families: D.require('api/families/databases') }));
+        const { connector } = await families.createConnector('opencde', { baseUrl: base, clientId: 'dataspatium', clientSecret: '' }); await opencde.login(connector, { popup: world.signIn, redirectUri: server.REDIRECT });
+        const text = D.require('tests/fixtures/ifc').ifcText({ walls: 3 }); const b = server.bytes(text); const v = world.store; const id = (n) => String(n).padStart(40, 'a');
+        const clash = (n, built, met, who, words, until) => { const e = { commit: id(n), parents: [world.versions[built - 1].commit], kind: 'conflict', merged_with_version_index: met, expires_at: until, author: who, date: new Date(Date.UTC(2026, 11, 1, 8, met, 30)).toISOString(), subject: `Versionshuset: upload on version ${built} that did not merge with version ${met}`, message: words }; world.history.unshift(e); return e; };
+        v(b, 'anna', 'Huset med stomme och ytterväggar.', null, null); v(b, 'anna', 'Fönstren mot söder är större.', 1, null);
+        v(b, 'bo', 'Bärlinjen flyttad till axel B.\n\nPelarna på plan 1 följer med.', 1, 2, undefined, id(1)); v(b, 'cia', 'Stammar för vatten och avlopp.', 1, 3, undefined, id(2));
+        const e = clash(3, 3, 4, 'anna', 'Badrummet bytte plats.', '2099-01-15T12:00:00Z'); v(b, 'anna', 'Badrummet bytte plats.\n\nVal i krocken: väggen mot hallen som i den här modellen, dörren som på servern.', 4, 4, e);
+        v(b, 'dan', '', 5, null); clash(4, 5, 6, 'bo', 'Balken under trappan.', '2099-01-15T12:00:00Z');
+        const ds = await s.model(text, 'Versionshuset'); const datasets = D.require('data/datasets');
+        await datasets.updateMeta(ds.id, { source: Object.assign({}, (await datasets.get(ds.id)).source, { cde: { connectorId: connector.id, connectorName: 'Dataregium', host: 'tests', projectId: server.PROJECT, projectName: 'Versionshuset', kind: 'document', documentId: server.DOC, versionIndex: 6 } }) });
+        await s.open(ds); press(await until(() => q('[data-model-compare-toggle]'), 'Jämför versioner')); press(await until(() => q('[data-compare-server-versions]'), 'the versions'));
+        await until(() => all('[data-compare-history-item]').length > 5, 'the history'); await shot('historiken', { show: '[data-compare-history-list]' });
+        press(all('[data-compare-history-kind="version"] [data-compare-history-item]')[0]); await until(() => q('[data-compare-counts]'), 'compared'); await shot('vald', { show: '[data-compare-history-list]' });
+      } },
       { name: 'syn-som-byggt', take: ['line-deviation', 'the card finds the stretch of a LAS file'], at: [['kortet', "await D.require('tests/card-table')", '', '[data-card="linedev"]'], ['fynden', "await D.require('tests/card-table')", "for (const x of document.querySelectorAll('[data-linedev-check]')) x.open = true;", '[data-linedev-counts]'], ['langs', "await D.require('tests/card-table')", '', '[data-linedev-diagram]'], ['sektionen', "await D.require('tests/card-table')", '', '[data-linedev-section]'], ['bandet-3d']] },
       { name: 'syn-korspar', async run() {
         const ds = await s.model(D.require('tests/fixtures/road-furniture-fixture').text(), 'Infarten med utrustning'); await s.draw(ds); await storey(); const on = await road(ds, 40, 90); await s.menu('build', 'swept'); await clicks([on(10, 0), on(40, 0)]); await hover(on(70, 0)); await shot('ritas', { show: '.dm-right [data-model-tools-build]' }); await clicks([on(70, 0), on(70, 0)]); const f = (/** @type {string} */ k) => `dialog[open] [data-swept-field="${k}"]`; await until(() => q(f('standard')), 'Körspår'); await wait(500); await shot('fragan');

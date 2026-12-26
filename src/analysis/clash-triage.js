@@ -4,7 +4,8 @@
  * Sorting clashes so that a long list can be worked (UL-124, the study of bim-skills, proposal 2): each element's discipline from its
  * IFC class (a pipe by the words of its name, a wall or slab by its model's name), the disciplines' rank where the lower one moves,
  * the severity from the depth, a beam or column against another discipline for the structural engineer to review, and each clash
- * grouped under the element that has the most of them. The rules are written here from the study's text; no code is taken over.
+ * grouped under the element that has the most of them. A whole told for its parts, a roof of slabs, a stair or an assembly, has the
+ * discipline of the parts that were hit, the highest in rank of them; a wall, a slab, a door or a window has its own. The rules are written here from the study's text; no code is taken over.
  */
 (function () {
   'use strict';
@@ -40,12 +41,18 @@
     const MODEL_MEP = [[token('hvac|v|vent', 'ventilation'), 'hvac'], [token('vs|plu|plumb', 'sanitet|vvs'), 'plu'],
       [token('el|ele|e', 'elektr|electric'), 'ele'], [token('sp|fp', 'sprinkl'), 'fp']];
 
+    /** Wholes whose class says nothing of who draws what they are made of. */
+    const MADE = new Set(['IfcRoof', 'IfcStair', 'IfcRamp']);
+    /** What says whose an element is: the parts hit of such a whole (`hitParts`, analysis/clash), else itself. A whole that its class and name say nothing of has its parts before its model's name. @param {any} el @returns {any[]} */
+    const speakers = (el) => (el && !el.covers && el.hitParts && el.hitParts.length && (MADE.has(el.typ) || ownOf(el) === 'other') ? el.hitParts : [el]);
+    /** The discipline of a side of a clash. @param {any} el @param {string} [modelName] @returns {string} */
+    const disciplineOf = (el, modelName) => speakers(el).map((x) => ownOf(x, modelName)).reduce((x, y) => (RANK[y] > RANK[x] ? y : x));
     /**
-     * An element's discipline. The insulation of a pipe or a duct (`covers`, analysis/clash-coverings) has that of what it covers.
+     * An element's own discipline. The insulation of a pipe or a duct (`covers`, analysis/clash-coverings) has that of what it covers.
      * @param {{typ?: string, namn?: string, covers?: {typ: string, namn: string}|null}} el @param {string} [modelName] @returns {string}
      */
-    function disciplineOf(el, modelName) {
-      if (el && el.covers) return disciplineOf({ typ: el.covers.typ, namn: el.covers.namn }, modelName);
+    function ownOf(el, modelName) {
+      if (el && el.covers) return ownOf({ typ: el.covers.typ, namn: el.covers.namn }, modelName);
       const typ = String((el && el.typ) || ''); const name = String((el && el.namn) || ''); const model = String(modelName || '').replace(/\.(ifc|ifczip|ifcxml)$/i, '');
       if (STRUCTURE.has(typ)) return 'str';
       if (SHARED.has(typ)) return MODEL_STR.test(model) ? 'str' : 'arc';
@@ -74,7 +81,7 @@
     function severityOf(c, da, db) {
       const depth = Number(c && c.depth) || 0;
       let severity = c && c.kind === 'clearance' ? 'minor' : depth >= CRITICAL && c.kind !== 'space' ? 'critical' : depth >= MAJOR ? 'major' : 'minor';
-      const structural = (el) => STRUCTURE.has(String((el && el.typ) || ''));
+      const structural = (el) => speakers(el).some((x) => STRUCTURE.has(String((x && x.typ) || '')));
       const review = da !== db && ((structural(c.a) && db !== 'str') || (structural(c.b) && da !== 'str'));
       if (review && severity === 'minor') severity = 'major';
       return { severity, review };

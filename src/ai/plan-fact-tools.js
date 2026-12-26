@@ -127,9 +127,9 @@
         whole(info) && swedish(info) ? { document_kinds: await opCatalog.valuesOf('Underlag', str(info.datumPaborjat)).catch(() => []), decisions: (Array.isArray(info.beslutslista) ? info.beslutslista : []).slice(0, 50).map((/** @type {any} */ d) => ({ organisation: str(d.organisation) || null, body: str(d.instans) || null, reference_number: str(d.diarienummer) || null, own: !!d.id && d.id === info.beslutId,
           events: (Array.isArray(d.handelse) ? d.handelse : []).map((/** @type {any} */ e) => ({ event: str(e.handelsetyp), date: str(e.datum).slice(0, 10) || null })) })) } : {});
     }
-    /** What differs between two files of a plan. @param {string} id @param {any} args */
-    async function compare(id, args) {
-      const list = await datasets.list(); const ds = list.find((d) => d.id === id); const info = (await datasets.ensureOpen(id)).meta.plan || {}; const mine = Object.assign({}, ds, { plan: info });
+    /** What differs between two files of a plan. @param {string} id @param {any} args @param {(id: string) => boolean} [closed] those that whoever asks may not read */
+    async function compare(id, args, closed) {
+      const list = (await datasets.list()).filter((d) => !(closed && closed(d.id))); const ds = list.find((d) => d.id === id); const info = (await datasets.ensureOpen(id)).meta.plan || {}; const mine = Object.assign({}, ds, { plan: info });
       if (!swedish(info)) throw new Error('only the files of a Swedish plan are compared');
       const versions = stages.versionsOf(mine, list); const here = stages.stageOf(info); const day = stages.dayOf(info, here); const ref = str(args && args.with); const base = { dataset: id, stage: here || null, day: day || null, versions: versions.map((v) => ({ dataset: v.id, name: v.name, stage: v.stage || null, day: v.day || null })), compared: null };
       if (!ref) return base;

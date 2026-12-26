@@ -15,7 +15,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ai/model-tools', ['data/datasets', 'data/selection', 'api/connectors', 'api/families/opencde', 'platform/tier', 'ai/view-tools'], (datasets, selection, connectors, opencde, tier, viewTools) => {
+  D.define('ai/model-tools', ['data/datasets', 'data/selection', 'api/connectors', 'api/families/opencde', 'platform/tier', 'ai/view-tools', 'data/class-words'], (datasets, selection, connectors, opencde, tier, viewTools, classWords) => {
     const LIMIT = 200;
     const MAX_LIMIT = 500;
     const str = (nullable = true) => ({ type: nullable ? ['string', 'null'] : 'string' });
@@ -37,9 +37,9 @@
         parameters: { type: 'object', properties: { text: { type: 'string' }, limit: int() } } },
       { name: 'get_topology', description: 'The building\'s topology per storey, from the walls\' centrelines: the rooms they enclose (area, perimeter, walls by id), which rooms border which, and the external walls with the façade they face (N, NE, E, SE, S, SW, W, NW), so that a photo labelled south façade can be matched to its walls; also the open wall ends and whether the storey is closed. storey null gives every storey. Works only when the app\'s Python is already running.',
         parameters: { type: 'object', properties: { storey: str() } } },
-      { name: 'get_parameters', description: 'The measures edit_element changes, read from the elements\' geometry (ids: STEP ids or GlobalIds, at most 200): per element its kind (wall, slab, opening, roof, stair, terrain, or null when only its name can change, with a note why) and, for a wall, start and end ([x, y] metres in its storey\'s plane), thickness, height and type, slant when it leans and through and radius when it is curved; for a slab, outline, top, thickness and type, and slope when its top slopes; for an opening, door or window, its wall, offset, width, height and sill (one in a slab: slab, outline, depth and side); for a roof, shape, outline, pitch (or pitches, one per side), overhang and base; for a stair, start, end, width and its measures; a wall also has base, its foot above or below the storey, and a slab with drains falls; for a curtain wall, the places of its vertical and horizontal lines and its panels by bay and row, which edit_curtain_wall changes; for a column, beam, plate or another extruded element (kind shape), its shape (profile and sizes) with along, start and end when it lies, or base and outline when it stands; for a terrain, its points and lowest and highest height. Read them before you edit an element the change set did not create. Works only when the app\'s Python is already running.',
+      { name: 'get_parameters', description: 'The measures edit_element changes, read from the elements\' geometry (ids: STEP ids or GlobalIds, at most 200): per element its kind (wall, slab, opening, roof, stair, terrain, or null when only its name can change, with a note why) and, for a wall, start and end ([x, y] metres in its storey\'s plane), thickness, height and type, slant when it leans and through and radius when it is curved; for a slab, outline, top, thickness and type, and slope when its top slopes; for an opening, door or window, its wall, offset, width, height and sill (one in a slab: slab, outline, depth and side); for a roof, shape, outline, pitch (or pitches, one per side), overhang and base; for a stair, start, end, width and its measures; a wall also has base, its foot above or below the storey, and a slab with drains falls; for a curtain wall, the places of its vertical and horizontal lines and its panels by bay and row, which edit_curtain_wall changes; for a column, beam, plate or another extruded element (kind shape), its shape (profile and sizes) with along, start and end when it lies, or base and outline when it stands; for a terrain, its points and lowest and highest height. place says where each stands: its storey, its origin (at [x, y] in the storey\'s plane, z above the storey) and its rotation. Read them before you edit an element the change set did not create. Works only when the app\'s Python is already running.',
         parameters: { type: 'object', properties: { ids: { type: 'array', items: { type: ['integer', 'string'] } } } } },
-      { name: 'search_ifc_class', description: 'Find the IFC class for a thing in the model\'s schema, from IfcOpenShell\'s documentation of IFC. Search with English IFC words, such as sink, handrail, curtain wall or ramp, not with Swedish words or brand names; every word must match. Answers per hit, best first: class, the matching PredefinedTypes with their docs, a short description, spec_url and the type class to type it with. Choose the most specific class and PredefinedType; IfcBuildingElementProxy is the last resort, and USERDEFINED needs an ObjectType. Make what you find with create_element when it is a column, beam, member, footing, pile, covering, railing, chimney, shading device, sanitary terminal, furniture, straight stair or curtain wall; walls, slabs, roofs, openings with their doors and windows, and spaces have tools of their own. limit at most 50 (default 12). Works only when the app\'s Python is already running.',
+      { name: 'search_ifc_class', description: 'Find the IFC class for a thing in the model\'s schema, from IfcOpenShell\'s documentation of IFC. Search with English IFC words, such as sink, handrail, curtain wall or ramp, or with a Swedish or German word for the thing, such as tvättställ or Geländer, which is read as an IFC class first (read_as says as what), not with brand names; every word must match. Answers per hit, best first: class, the matching PredefinedTypes with their docs, a short description, spec_url and the type class to type it with. Choose the most specific class and PredefinedType; IfcBuildingElementProxy is the last resort, and USERDEFINED needs an ObjectType. Make what you find with create_element when it is a column, beam, member, footing, pile, covering, railing, chimney, shading device, sanitary terminal, furniture, straight stair or curtain wall; walls, slabs, roofs, openings with their doors and windows, and spaces have tools of their own. limit at most 50 (default 12). Works only when the app\'s Python is already running.',
         parameters: { type: 'object', properties: { query: { type: 'string' }, limit: int() } } },
       { name: 'get_class_report', description: 'The model\'s IFC class check, counts with examples (id, guid, ifc_class, name): IfcBuildingElementProxy elements, USERDEFINED without ObjectType (or ElementType on a type), elements without a type although their class has a type class, occurrences with a PredefinedType of their own while their type has one (rule OJT001), and elements outside the spatial structure (rule SPS007). Works only when the app\'s Python is already running.',
         parameters: { type: 'object', properties: {} } },
@@ -198,9 +198,15 @@
     async function classSearch(datasetId, args) {
       if (!pythonRuns()) return { needs: 'python', error: 'the class search needs the app\'s Python, which is not running; ask the person to press Preview once' };
       const query = String(args.query || '').trim();
-      if (!query) return { error: 'give query: the thing in English IFC words, such as sink or handrail' };
-      const classes = await D.require('data/ifc-ops').classSearch(datasetId, query, Math.max(1, Math.min(50, Number(args.limit) || 12)));
-      return { query, count: classes.length, classes };
+      if (!query) return { error: 'give query: the thing in English IFC words, or in Swedish or German, such as sink or handrail' };
+      const limit = Math.max(1, Math.min(50, Number(args.limit) || 12)); const search = (/** @type {string} */ words) => D.require('data/ifc-ops').classSearch(datasetId, words, limit);
+      // A Swedish or German word is looked up by the class it stands for (P-3036), before IFC's English words are searched for it.
+      const read = classWords.find(query).slice(0, 3); const classes = [];
+      for (const x of read) {
+        for (const hit of await search(x.kind || x.cls.slice(3))) if (hit.class === x.cls && !classes.some((c) => c.class === hit.class)) classes.push(x.kind ? Object.assign({}, hit, { predefined_types: hit.predefined_types.filter((/** @type {any} */ p) => p.name === x.kind) }) : hit);
+      }
+      for (const hit of await search(query)) if (!classes.some((c) => c.class === hit.class)) classes.push(hit);
+      return Object.assign({ query, count: Math.min(limit, classes.length), classes: classes.slice(0, limit) }, read.length ? { read_as: read.map((x) => [x.cls, x.kind].filter(Boolean).join(' ')) } : {});
     }
     /** The model's class check (decision B-57.2; python/dataspatium.py `_ifc_class_report`). */
     async function classReport(datasetId) {
@@ -300,7 +306,8 @@
       const bsdd = D.require('api/bsdd');
       const limit = Math.max(1, Math.min(50, Number(args.limit) || 10));
       // The words go to a service on the net: no personal data among them, whatever the model holds.
-      if ((await D.ensure(['share'], () => D.require('data/personal-texts').personalTexts({ text: String(args.text || '') }))).length) return { error: 'the text holds personal data (an e-mail address, a phone or identity number) and was not sent; search with the class\'s own words' };
+      const personal = await D.ensure(['share'], () => D.require('data/personal-texts').personalTexts({ text: String(args.text || '') }));
+      if (personal.length) return { error: `the text holds personal data (an e-mail address, a phone or identity number) and was not sent${personal.guess ? '; its number is a guess: it looks like a German tax number (Steuernummer) but may be something else' : ''}; search with the class's own words` };
       const found = await bsdd.search(String(args.text || ''), { limit, dictionaries: bsdd.OPEN_DICTIONARIES.map((d) => d.uri) });
       const classes = [];
       for (const c of found) {
@@ -338,9 +345,9 @@
      * kontrollera the first time; fetches nothing.
      * @param {string} datasetId
      */
-    async function siteRules(datasetId) {
+    async function siteRules(datasetId, closed) {
       const siteFacts = await D.ensure(['kontrollera'], () => D.require('data/site-facts'));
-      const f = await siteFacts.forModel(datasetId, await datasets.list());
+      const f = await siteFacts.forModel(datasetId, (await datasets.list()).filter((d) => !(closed && closed(d.id))));
       if (!f.place) return { place: null, note: 'The model has no georeference. The person places it with Placera på kartan in Bearbeta; then the rules of the place can be read.' };
       return { place: { e: f.at.e, n: f.at.n, crs: 'EPSG:3006' }, basis: f.basis,
         ...(f.basis === 'forslag' ? { note: 'The plan is a proposal that has not gained legal force: it does not bind and may change before adoption. Tell the person so.' } : {}),
@@ -358,7 +365,7 @@
     async function planCheckOf(datasetId, options = {}) {
       const changeset = options.changeset;
       const [siteFacts, meter, step, model] = await D.ensure(['bearbeta', 'kontrollera'], () => ['data/site-facts', 'data/plan-meter', 'data/ifc-step', 'data/model'].map((m) => D.require(m)));
-      const list = await datasets.list();
+      const list = (await datasets.list()).filter((d) => !(options.closed && options.closed(d.id)));
       const f = await siteFacts.forModel(datasetId, list);
       if (!f.place) return { place: null, note: 'The model has no georeference. The person places it with Placera på kartan in Bearbeta; then it can be tried against the plan.' };
       const planId = f.plan && f.plan.slag !== 'oversiktsplan' ? f.plan.id : null;
@@ -390,7 +397,7 @@
      * Run one tool. Unknown names and bad arguments give an error object, never an exception, so the model can go on. `images`
      * says that the provider sees pictures: only then do the picture tools draw one (ai/view-tools).
      * `changeset` is the open change set that check_plan counts.
-     * @param {string} datasetId @param {string} name @param {any} args @param {{images?: boolean, changeset?: any}} [options]
+     * @param {string} datasetId @param {string} name @param {any} args @param {{images?: boolean, changeset?: any, closed?: (id: string) => boolean}} [options] closed: the datasets that whoever asks may not read, which are as if they were not there
      */
     async function call(datasetId, name, args, options = {}) {
       const a = args && typeof args === 'object' ? args : {};
@@ -402,7 +409,7 @@
           case 'query_elements': return await query(datasetId, a);
           case 'get_element': return await element(datasetId, a);
           case 'get_view_context': return await viewContext(datasetId);
-          case 'get_site_rules': return await siteRules(datasetId);
+          case 'get_site_rules': return await siteRules(datasetId, options.closed);
           case 'check_plan': return await planCheckOf(datasetId, options);
           case 'check_rules': return await rulesCheck(datasetId);
           case 'read_section': return await sectionRead(a);

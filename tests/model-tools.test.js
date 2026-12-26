@@ -467,6 +467,8 @@
       assert.ok(footing && footing.ids.join() === '42' && footing.width === 0.8 && footing.depth === 0.4 && footing.refs.length === 1 && footing.below === undefined, JSON.stringify(footing));
       const below = bar.el.querySelector('[data-model-tools-footing="below"]'); below.value = '0.15'; below.dispatchEvent(new Event('change', { bubbles: true }));
       bar.tool.click(500, 500, {}); assert.equal(last('create_footings').below, 0.15, 'its top under the wall\'s base');
+      // 0 is said, so that the core keeps the footing at the wall's base also over a slab; an emptied field leaves it to the core (P-3031).
+      for (const [typed, want] of /** @type {Array<[string, any]>} */ ([['0', 0], ['', undefined]])) { below.value = typed; below.dispatchEvent(new Event('change', { bubbles: true })); bar.tool.click(500, 500, {}); assert.equal(last('create_footings').below, want, `below ${typed || 'empty'}`); }
       assert.ok(!bar.el.querySelector('[data-model-tools-type]'), 'no Typ without a footing type');
       panel.add('define_type', { kind: 'footing', name: 'F0', layers: null, predefined_type: null, material: null, material_category: null, profile: null });
       panel.add('define_type', { kind: 'footing', name: 'F60', layers: null, predefined_type: null, material: 'Betong', material_category: 'concrete', profile: { profile: 'rectangle', x: 0.6, y: 0.4 } });

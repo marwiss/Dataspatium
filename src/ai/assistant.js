@@ -64,7 +64,7 @@
      * The steps of a proposed plan, as flows store them; what does not read is an answer the AI can mend. The person runs it as their
      * own, so what an AI may not do in a model is refused here, and a change of a model stands written out, not filled in on the way.
      */
-    async function planSteps(text) {
+    async function planSteps(text, closed) {
       let steps;
       try { steps = JSON.parse(String(text)); } catch (_e) { return { error: 'steps is not a JSON array' }; }
       if (!Array.isArray(steps) || !steps.length) return { error: 'steps must be a non-empty JSON array' };
@@ -77,7 +77,7 @@
         const { name, args: given } = commands.resolve(p.command, args || {});
         const model = name === 'change_model' ? given.steps : name === 'apply_operation' && /changeset|\{\{/.test(String(given.operation)) ? String(given.operation) + given.params : '';
         if (/\{\{/.test(typeof model === 'string' ? model : JSON.stringify(model))) return { error: 'the steps on a model must be written out in a plan, without {{…}}' };
-        const persons = await commands.personsPart(name, given);
+        const persons = await commands.personsPart(name, given, closed);
         if (persons) return { error: persons };
       }
       return { steps };
@@ -121,7 +121,8 @@
               result = got ? { answer: got.answer, index: got.index, own_text: !!got.free } : { error: 'the person closed the question without answering' };
               steps.push({ command: call.name, args: a, ok: !!got, error: got ? null : result.error, writes: false, ms: Math.round(performance.now() - t0) });
             } else if (call.name === PLAN_TOOL.name) {
-              const p = await planSteps(call.args && call.args.steps);
+              const view = await aiPolicy.closedTo(input.provider, []);
+              const p = await planSteps(call.args && call.args.steps, view ? (id) => !!view.dataset(id) : undefined);
               if (p.error) result = { error: p.error };
               else { plan = flows.blank(String((call.args && call.args.name) || '')); plan.steps = p.steps; emit({ type: 'plan', plan }); result = { shown: true, note: 'the person decides whether to save or run it' }; }
               steps.push({ command: call.name, args: { name: call.args && call.args.name }, ok: !p.error, error: p.error || null, writes: false, ms: Math.round(performance.now() - t0) });

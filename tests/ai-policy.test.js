@@ -95,6 +95,19 @@
     return 'ok';
   }, 60000);
 
+  test('ai-policy: a no that was kept is asked for once more before a command is refused, so that a policy just changed holds at once (P-3071)', async (assert) => {
+    const s = await ready(); const kept = Object.assign({}, policy.tuning); assert.equal(kept.again, 3000); const asked = () => hits.filter((x) => x.endsWith('p-local/ai-policy')).length; const cloud = { baseUrl: 'https://ai.example', model: 'm', type: 'openai' };
+    try {
+      policy.forget(); assert.equal((await read(s.shut)).ok, false); let n = asked(); assert.equal((await read(s.shut)).ok, false); assert.equal(asked(), n, 'not asked again within three seconds');
+      policy.tuning.again = 0; assert.equal((await read(s.shut)).held, shutBy('Kvarteret Stängt')); assert.equal(asked(), n + 1, 'asked once more, and still closed');
+      n = asked(); assert.equal((await read(s.own)).ok, true); assert.equal(asked(), n, 'nothing is asked where nothing is refused');
+      says['p-local'] = 'cloud'; const got = await read(s.shut); assert.ok(got.ok && got.result.rows.length === 2, 'opened: the very next command is let in ' + JSON.stringify(got.error));
+      says['p-local'] = 'local'; policy.forget(); let no = ''; await policy.closedTo(cloud, [s.shut.id]).catch((/** @type {any} */ err) => { no = String(err.message); }); assert.ok(no.includes('Kvarteret Stängt'), no);
+      says['p-local'] = 'cloud'; assert.equal(await policy.closedTo(cloud, [s.shut.id]), null, 'and so is the app\'s own AI');
+    } finally { Object.assign(policy.tuning, kept); says['p-local'] = 'local'; policy.forget(); }
+    return 'ok';
+  }, 60000);
+
   test('ai-policy: a federation with one closed part and a table made of a closed one follow it, also when what it was made of is gone', async (assert) => {
     const s = await ready();
     const both = await table('Samordnat', { kind: 'coordination', host: s.open.id, files: [{ dataset: s.open.id }, { dataset: s.shut.id }] });
@@ -113,7 +126,7 @@
 
   test('ai-policy: the commands to a server, the lists, the log, the files and code from outside give nothing of a closed project', async (assert) => {
     const s = await ready(); const at = { source: cons.cde.id }; const fetched = () => hits.filter((x) => /topics|documents\/1/.test(x) && !/ai-policy/.test(x)).length;
-    for (const [name, args] of /** @type {Array<[string, any]>} */ ([['cde_list_topics', { project: 'Kvarteret Stängt' }], ['cde_read_topic', { project: 'p-local', topic: 't-1' }], ['cde_list_files', { project: 'p-local' }], ['cde_fetch_file', { project: 'p-local', file: 'hus.ifc' }], ['cde_add_comment', { project: 'p-local', topic: 't-1', comment: 'x' }], ['cde_create_topic', { project: 'p-local', title: 'x' }]])) {
+    for (const [name, args] of /** @type {Array<[string, any]>} */ ([['cde_list_topics', { project: 'Kvarteret Stängt' }], ['cde_read_topic', { project: 'p-local', topic: 't-1' }], ['cde_list_files', { project: 'p-local' }], ['cde_list_versions', { project: 'p-local', file: 'hus.ifc' }], ['cde_fetch_file', { project: 'p-local', file: 'hus.ifc' }], ['cde_add_comment', { project: 'p-local', topic: 't-1', comment: 'x' }], ['cde_create_topic', { project: 'p-local', title: 'x' }]])) {
       const n = fetched(); const got = await outside(name, Object.assign({}, at, args), { approve: async () => { throw new Error('asked'); } });
       assert.ok(mute(got, shutBy('Kvarteret Stängt')), name + JSON.stringify([got, got.held])); assert.equal(fetched(), n, name + ' fetched nothing');
     }

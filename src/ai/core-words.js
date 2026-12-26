@@ -20,6 +20,15 @@
      * @type {Array<{re: RegExp, key: string, names: string[]}>}
      */
     const PATTERNS = [
+      // A step that names no operation, or a field it has not (ai/write-tools, P-3030), and a read without ids.
+      { re: /^there is no operation (\S+); nearest are (.+)$/, key: 'core.err.write.operation.near', names: ['name', 'list'] },
+      { re: /^there is no operation (\S+)$/, key: 'core.err.write.operation', names: ['name'] },
+      { re: /^(\S+) has no such field: (.+?); its fields are ([^;]+); (.+?) takes? all that was given$/, key: 'core.err.write.field.near', names: ['name', 'field', 'list', 'others'] },
+      { re: /^(\S+) has no such field: (.+?); its fields are ([^;]+)$/, key: 'core.err.write.field', names: ['name', 'field', 'list'] },
+      { re: /^give ids: STEP ids or GlobalIds of the elements$/, key: 'core.err.read.ids', names: [] },
+      { re: /^give query: the thing in English IFC words, or in Swedish or German/, key: 'core.err.read.query', names: [] },
+      { re: /^give id or guid$/, key: 'core.err.read.one', names: [] },
+      { re: /^no such element$/, key: 'core.err.read.none', names: [] },
       // The core's reads, by their commands (find_elements, read_element, list_rooms, suspect_classes; core 1.146.0).
       { re: /^there is no storey named (.+?); the storeys are (.+)$/, key: 'core.err.read.storey', names: ['name', 'list'] },
       { re: /^(\S+) is no class of (IFC\S+)$/, key: 'core.err.read.schema', names: ['cls', 'schema'] },
@@ -1394,6 +1403,9 @@
       // A schedule's given first or last day moved by its tasks (the wheel's _ifc_span_notes; P-3049, P-3084).
       { re: /^the work schedule ['"](.*?)['"] starts (\S+) now and not (\S+) as given: a schedule spans its tasks/, key: 'core.note.schedule.start', names: ['name', 'day', 'given'] },
       { re: /^the work schedule ['"](.*?)['"] finishes (\S+) now and not (\S+) as given: a schedule spans its tasks/, key: 'core.note.schedule.finish', names: ['name', 'day', 'given'] },
+      // Footings and the slab their walls stand on (create_footings, P-3031).
+      { re: /^the footings? of (.+) lies? under slab (.+), with the top ([-+\d.e]+) m under the wall/, key: 'core.note.footing.under', names: ['walls', 'slab', 'depth'] },
+      { re: /^the footings? of (.+) lies? in slab (.+): below ([-+\d.e]+), or null, lays the top/, key: 'core.note.footing.within', names: ['walls', 'slab', 'depth'] },
       { of: 'type %r came with its %d parts and %d new types of them', key: 'core.note.typelib.came', names: ['type', 'n', 'types'] },
       { of: 'type %r is here already and is used as it is; the library\'s is otherwise in its %s (update_type takes it)', key: 'core.note.typelib.reused', names: ['type', 'differs'] },
       { of: 'the library counts in other units, so the properties of type %r here and there were not compared', key: 'core.note.typelib.units', names: ['type'] },

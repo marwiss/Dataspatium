@@ -46,7 +46,7 @@
       const NAMES = { plan: 'change_plan', layer: 'change_layer', drawing: 'change_drawing' };
       /** A Swedish plan's tools with the comparison of two of its files, which reads another dataset than the one the panel shows the AI. */
       function compared(tools, facts) {
-        return Object.assign({}, tools, { READ_TOOLS: tools.READ_TOOLS.concat(facts.COMPARE), read: (id, name, args, env) => (name === facts.COMPARE.name ? facts.compare(id, args) : tools.read(id, name, args, env)) });
+        return Object.assign({}, tools, { READ_TOOLS: tools.READ_TOOLS.concat(facts.COMPARE), read: (id, name, args, env) => (name === facts.COMPARE.name ? facts.compare(id, args, env && env.closed) : tools.read(id, name, args, env)) });
       }
       const kits = () => D.ensure(['ai'], () => ({ comprehensive: compared(D.require('ai/plan-tools'), D.require('ai/plan-fact-tools')), detailed: compared(D.require('ai/dp-tools'), D.require('ai/plan-fact-tools')), german: D.require('ai/xplan-tools'), layer: D.require('ai/map-tools') }));
       const unknown = (group, name) => new Error(t('commands.err.place.tool', { name: String(name), group }));
@@ -115,11 +115,11 @@
       for (const group of ['plan', 'layer']) {
         define({
           name: 'query_' + group,
-          async run(a) {
+          async run(a, ctx = {}) {
             const to = await target(group, a.dataset);
             if (!nameIn(to.tools.READ_TOOLS, a.tool)) throw unknown(group, a.tool);
             let args; try { args = JSON.parse(a.arguments || '{}'); } catch (_e) { throw new Error(t('commands.err.json')); }
-            const out = await to.tools.read(to.d.id, a.tool, args && typeof args === 'object' ? args : {}, {});
+            const out = await to.tools.read(to.d.id, a.tool, args && typeof args === 'object' ? args : {}, { closed: ctx.closed });
             if (out && out.error) throw new Error(String(out.error));
             return out;
           },

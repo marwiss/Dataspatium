@@ -195,7 +195,7 @@
     const wall = await commands.run('model_operations', { name: 'create_wall' });
     assert.ok(wall.ok && wall.result.kind === 'operation' && wall.result.parameters && wall.result.parameters.properties.start, JSON.stringify(wall.result || wall.error).slice(0, 200));
     const nope = await commands.run('model_operations', { name: 'read_section' });
-    assert.ok(!nope.ok && nope.error === t('commands.err.model.tool', { name: 'read_section' }), nope.error);
+    assert.ok(!nope.ok && nope.error === t('commands.err.model.tool', { name: 'read_section' }) + ' ' + t('commands.err.own', { name: 'read_section' }), nope.error);
 
     const model = await datasets.create({ name: 'Kommandoprov modell', columns: [{ name: 'id', type: 'integer' }, { name: 'typ', type: 'text' }], rows: [[1, 'IfcWall']], kind: 'model' });
     created.push(model.id);

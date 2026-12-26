@@ -217,7 +217,7 @@
         const ids = idsBrief(r.ids);
         if (ids) brief.ids = ids;
         // What the wheel could not do or left out (IsExternal on an open storey), or what the model still lacks (no CRS: GRF003).
-        if (Array.isArray(r.notes) && r.notes.length) brief.notes = r.notes.slice(0, 10).map(String);
+        const notes = D.require('ai/answer-words').once(datasetId, r.notes); if (notes.length) brief.notes = notes.slice(0, 10);
         // What the change does to the ways into the rooms (P-3025).
         const warnings = await D.ensure(['draw'], () => D.require('analysis/room-reach').told(datasetId, out.bytes, changeset.ops)).catch((/** @type {any} */ err) => { D.log('agent', 'the ways into the rooms', err); return []; });
         if (warnings.length) brief.warnings = warnings.map((/** @type {any} */ w) => w.text);
@@ -259,7 +259,7 @@
     async function ask(input) {
       const kit = input.kit || null;
       // Data of a project that lets no AI outside the computer read it: refused before anything is sent, and followed in every tool.
-      const closed = await aiPolicy.closedTo(input.provider, [input.datasetId]);
+      const closed = await aiPolicy.closedTo(input.provider, [input.datasetId].concat((Array.isArray(input.images) ? input.images : []).map((im) => im && im.dataset).filter(Boolean)));
       const changing = !kit && !!input.changeset;
       const building = changing && !!input.build;
       const checking = changing && !!input.check && !building;
@@ -333,7 +333,7 @@
               : checking && writeTools.has(call.name) ? checkTools.write(input.changeset, call.name, call.args)
               : changing && !checking && stepWriter.has(call.name) ? await write(input, call, controller.signal, { pause, resume })
               : sees && tools.isPicture(call.name) && pictures >= MAX_PICTURES ? { error: `no more pictures in this question (at most ${MAX_PICTURES}); answer with what you have` }
-              : await tools.call(input.datasetId, call.name, call.args, { images: sees, changeset: input.changeset })));
+              : await tools.call(input.datasetId, call.name, call.args, { images: sees, changeset: input.changeset, closed: closed ? (id) => !!closed.dataset(id) : undefined })));
             const ms = Math.round(performance.now() - t0);
             // The server's ids belong to its own version or copy, not to the open model.
             const theirs = !!server && server.has(call.name);

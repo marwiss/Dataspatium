@@ -226,8 +226,10 @@
     /** What a check found in an element, in words. @param {{id: string}} c @param {any} x @returns {string} */
     function detailOf(c, x) {
       const n = (v) => i18n.formatNumber(v, { maximumFractionDigits: 2 });
+      if (c.id === 'D01' && x.detail) return i18n.t(`designcheck.D01.${x.detail}`, { amount: n(x.amount) });
       if (c.id === 'D06') {
         const sides = x.sides || []; const said = sides.slice(0, 4).map((s) => i18n.t('designcheck.D06.' + (s.hole ? 'hole' : 'edge'), { side: i18n.t('designcheck.D06.side.' + s.side), length: n(s.length), fall: n(s.fall) }));
+        if (sides.length === 1) return said[0]; // the one side is the whole of it
         return [i18n.t('designcheck.D06.found', { length: n(x.length), fall: n(x.fall) }), said.concat(sides.length > 4 ? ['…'] : []).join('; ')].filter(Boolean).join(': ');
       }
       if (c.id === 'D07') return i18n.t(`designcheck.D07.${x.detail}`, { names: x.others.slice(0, 4).join(', ') + (x.others.length > 4 ? ' …' : '') });

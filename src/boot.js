@@ -992,6 +992,7 @@
       // A Dataregium on the own computer, found and added in one press (P-2110).
       'src/api/families/opencde-local.js',
       'src/api/families/opencde-ifcx.js',
+      'src/data/version-history.js',
       'src/data/work-copies.js',
       // A model's own copy on the own computer's server beside the shared one (P-2109).
       'src/data/two-homes.js', 'src/data/home-link.js', 'src/ui/datasets/home-told.js',
@@ -1033,7 +1034,7 @@
       'src/ai/stream.js',
       'src/ai/providers.js',
       'src/ai/view-tools.js',
-      'src/ai/model-tools.js',
+      'src/data/class-words.js', 'src/ai/model-tools.js',
       'src/ai/ids-writer.js',
       'src/ui/api/profile-card.js',
     ] },
@@ -1167,6 +1168,7 @@
       'src/ui/bearbeta/graph-view.js',
       'src/ui/bearbeta/conflict-list.js',
       'src/ui/bearbeta/compare-progress.js',
+      'src/ui/bearbeta/history-list.js',
       'src/ui/bearbeta/model-compare.js',
       'src/ui/bearbeta/changed-since.js',
       'src/ui/bearbeta/nearby.js',
@@ -1415,7 +1417,7 @@
       'src/ui/bearbeta/ai-server.js',
       'src/ui/bearbeta/ai-providers.js',
       'src/ui/bearbeta/ai-suite.js',
-      'src/ai/core-words.js', 'src/ai/finding-words.js', 'src/ai/same-step.js',
+      'src/ai/core-words.js', 'src/ai/answer-words.js', 'src/ai/finding-words.js', 'src/ai/same-step.js',
       'src/ui/share/proposal-steps.js',
       // Dela rummet and Slå ihop rummen (P-906).
       'src/ui/bearbeta/room-offers.js',
@@ -1906,7 +1908,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.8.0-20261226-1600';
+  const BUILD = 'dataspatium-0.8.1-20261226-1644';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

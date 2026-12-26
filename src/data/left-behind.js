@@ -194,7 +194,8 @@
     /**
      * Where create_footings lays its strips: under the middle of each wall's body from its start to its end, and where two walls meet at an angle past the
      * corner under the longer wall (the older of two alike) and short of it under the other, as also under one that ends against another (the core's footing_joints).
-     * @param {Array<{line: number[][], lean: number}|null>} walls as the step names them; lean: how far the body's middle lies to the left of the axis @param {number} width @returns {Array<number[][]|null>}
+     * An end that meets none of them goes as far as the wall's body (core 1.162.0).
+     * @param {Array<{line: number[][], lean: number, past?: number[]}|null>} walls as the step names them; lean: how far the body's middle lies to the left of the axis; past: how far the body goes beyond its start and its end @param {number} width @returns {Array<number[][]|null>}
      */
     function strips(walls, width) {
       const cut = walls.map(() => [0, 0]); const half = width / 2;
@@ -208,7 +209,7 @@
       }));
       return walls.map((w, i) => {
         if (!w) return null; const u = way(w.line); const at = (/** @type {number[]} */ p, /** @type {number} */ s, /** @type {number} */ c) => [tidy(p[0] + u[0] * s - u[1] * c), tidy(p[1] + u[1] * s + u[0] * c)];
-        const [a, b] = w.line; const [s, e] = [-cut[i][0], cut[i][1]]; return far(a, b) + e - s < 0.05 ? null : [at(a, s, w.lean - half), at(b, e, w.lean - half), at(b, e, w.lean + half), at(a, s, w.lean + half)];
+        const [a, b] = w.line; const [s, e] = [0, 1].map((k) => (k ? 1 : -1) * (cut[i][k] || (w.past ? w.past[k] : 0))); return far(a, b) + e - s < 0.05 ? null : [at(a, s, w.lean - half), at(b, e, w.lean - half), at(b, e, w.lean + half), at(a, s, w.lean + half)];
       });
     }
     /**
@@ -224,10 +225,11 @@
       if (far(a, b) < 0.05) return null; const u = way([a, b]); const at = (/** @type {number[]} */ p, /** @type {number} */ c) => [tidy(p[0] - u[1] * c), tidy(p[1] + u[0] * c)]; const out = [at(a, -half), at(b, -half), at(b, half), at(a, half)];
       return long ? [out[3], out[0], out[1], out[2]] : out;
     }
-    /** How far the middle of each wall's body lies to the left of its axis, by the wall's id. @param {any} plan @returns {Map<string, number>} */
+    /** How far the middle of each wall's body lies to the left of its axis, and how far the body goes past the axis's two ends, by the wall's id. @param {any} plan @returns {Map<string, {lean: number, past: number[]}>} */
     function leans(plan) {
       const out = new Map(); const rings = new Map(((plan && plan.outlines) || []).filter((/** @type {any} */ x) => /^IfcWall/i.test(String(x.type || '')) && x.rings && x.rings[0]).map((/** @type {any} */ x) => [x.id, x.rings[0]]));
-      for (const a of (plan && plan.axes) || []) { const r = rings.get(a.id); if (!r || !a.pts || a.pts.length !== 2) continue; const u = way(a.pts); const c = r.map((/** @type {number[]} */ p) => cross(u, less(p, a.pts[0]))); out.set(String(a.id), (Math.min(...c) + Math.max(...c)) / 2); }
+      for (const a of (plan && plan.axes) || []) { const r = rings.get(a.id); if (!r || !a.pts || a.pts.length !== 2) continue; const u = way(a.pts); const c = r.map((/** @type {number[]} */ p) => cross(u, less(p, a.pts[0]))); const l = r.map((/** @type {number[]} */ p) => dot(u, less(p, a.pts[0])));
+        out.set(String(a.id), { lean: (Math.min(...c) + Math.max(...c)) / 2, past: [Math.max(0, tidy(-Math.min(...l))), Math.max(0, tidy(Math.max(...l) - far(a.pts[0], a.pts[1])))] }); }
       return out;
     }
     /**
@@ -269,7 +271,7 @@
         if (op.tool === 'create_footings') {
           const refs = op.refs || [op.ref]; const width = num(op.width) || (op.type && o.width ? num(o.width(op.type)) : 0); const names = (op.ids || []).map(key);
           // Not in the plan before a preview has made them: laid as the core lays them.
-          const rings = !had && width > 0 ? strips(names.map((/** @type {string} */ id) => (now.has(id) && !rank.has(id) ? { line: /** @type {number[][]} */ (now.get(id)), lean: lean.get(id) || 0 } : null)), width) : [];
+          const rings = !had && width > 0 ? strips(names.map((/** @type {string} */ id) => (now.has(id) && !rank.has(id) ? Object.assign({ line: /** @type {number[][]} */ (now.get(id)), lean: 0 }, lean.get(id)) : null)), width) : [];
           refs.forEach((/** @type {any} */ ref, /** @type {number} */ i) => {
             typed.set(String(ref), { typed: !!op.type }); const x = known.get(String(ref)); if (x) { x.base = new Map(now); x.still = null; return; }
             if (rings[i]) known.set(String(ref), { to: ref, name: op.name || '', footing: true, ring: rings[i], holes: false, base: new Map(now) });

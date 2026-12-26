@@ -48,7 +48,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`merge_walls`](#mergewalls) | Slår ihop två väggar som möts ände mot ände på en linje till den första. | ändrar | – |
 | [`align_walls`](#alignwalls) | Flyttar väggar i sidled så att deras yta till vänster eller höger om en parallell vägg, eller deras mitt, ligger i linje med den väggens. | ändrar | – |
 | [`extend_walls`](#extendwalls) | Förlänger väggar upp till undersidan av ett bjälklag ovanför och kopplar dem till det. | ändrar | – |
-| [`create_footings`](#createfootings) | Lägger en grundsula under var och en av väggarna, centrerad under väggen med överkanten vid väggens underkant. | skapar | en per angiven post |
+| [`create_footings`](#createfootings) | Lägger en grundsula under var och en av väggarna, centrerad under väggen med överkanten vid väggens underkant, eller under plattan på mark som väggen står på. | skapar | en per angiven post |
 | [`change_class`](#changeclass) | Ger byggdelar en annan IFC-klass på plats, som en proxy som blir en dörr, och behåller deras GlobalId och STEP-id. | ändrar | – |
 | [`define_pset_template`](#definepsettemplate) | Definierar en egen egenskapsuppsättning för projektet som en mall i projektbiblioteket. | ändrar projektet | – |
 | [`set_attributes`](#setattributes) | Sätter namn, beskrivning, långt namn, objekttyp eller tagg på objekt, vart och ett sitt eget, som en tabell hämtad med GlobalId anger dem. | ändrar | – |
@@ -511,7 +511,7 @@ Gränser: `max_ids` 500, `min_wall_length` 0,01 m.
 
 ## create_footings
 
-Lägger en grundsula under var och en av väggarna, centrerad under väggen med överkanten vid väggens underkant.
+Lägger en grundsula under var och en av väggarna, centrerad under väggen med överkanten vid väggens underkant, eller under plattan på mark som väggen står på.
 
 Argument: `ids` (lista med heltal | text), `width` (tal | null), `depth` (tal | null), `below` (tal | null), `name` (text | null), `type` (heltal | text | null).
 

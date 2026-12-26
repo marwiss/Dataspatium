@@ -31,9 +31,9 @@
      * A field that gives its number to `onSet`, which may answer false to refuse it.
      * @param {string} label one with "(m)" is a length and takes units; else an angle or a share, which takes a sum alone
      * @param {any} value @param {Record<string, any>} attr the field's attributes, with step, min and max for the arrows
-     * @param {(v: number) => any} onSet
-     * @param {{zero?: boolean|string, length?: boolean}} [o] zero: above zero (false), from zero (true, and empty is 0) or of either
-     *   sign ('signed'); length: when the label does not say
+     * @param {(v: any) => any} onSet
+     * @param {{zero?: boolean|string, length?: boolean, empty?: boolean}} [o] zero: above zero (false), from zero (true, and empty is 0) or of either
+     *   sign ('signed'); length: when the label does not say; empty: an empty field stays so and gives null
      */
     function field(label, value, attr, onSet, o = {}) {
       const zero = o.zero || false; const length = o.length === undefined ? /\(m\)/.test(label) : o.length;
@@ -43,6 +43,7 @@
       const input = /** @type {any} */ (h('dm-input', Object.assign({ label, inputmode: 'decimal', value: written(value), inline: '' }, own)));
       let kept = value;
       input.addEventListener('change', () => {
+        if (o.empty && !String(input.value).trim()) { onSet(null); input.error = ''; kept = null; return; }
         const v = read(input.value);
         // A number that will not do is told apart from what is none.
         const wrong = !Number.isFinite(v) ? 'number' : !(zero === 'signed' || v > 0 || (zero && v === 0)) ? (zero ? 'negative' : 'positive') : onSet(v) === false ? 'range' : '';

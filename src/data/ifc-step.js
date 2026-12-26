@@ -3256,7 +3256,7 @@
         try {
           var fa = argsOf({ b: f.b, starts: [h.indexOf('(', fn)], ends: [h.length] }, 0);
           // A name with a path holds the user's folder; the file's name alone says nothing of anyone.
-          out.header = strs(fa[2]).concat(strs(fa[3]), strs(fa[6]), strs(fa[0]).filter(function (s) { return /[\\/]/.test(s); })).filter(function (s) { return !PLACEHOLDER.test(s) && !isCode(s); });
+          out.header = strs(fa[2]).concat(strs(fa[3]), strs(fa[6]), strs(fa[0]).filter(function (s) { return /[\\/]/.test(s) && !/^\/dev\/(null|stdout)$/.test(s); })).filter(function (s) { return !PLACEHOLDER.test(s) && !isCode(s); });
         } catch (_e) { out.header = []; }
       }
       out.header.forEach(function (w) { values.add(w); });
@@ -3686,6 +3686,22 @@
       return out;
     }
 
+    /** The elements that are made of others or are parts of one (IfcRelAggregates), with the names of what each is drawn by, null without a shape. */
+    function wholesOf(f) {
+      var at = function (v) { var k = v && v.r !== undefined ? f.indexOf[v.r] : -1; return k === undefined ? -1 : k; }; var out = new Map();
+      var is = function (k) { var n = k < 0 ? '' : f.typeNames[f.types[k]]; return !!n && !ROOT_NOT_PRODUCT.test(n) && !NOT_ELEMENT[n] && !STRUCTURE.test(n) && !ROOMS.test(n); };
+      var add = function (k) {
+        var e = out.get(k); if (e) return e;
+        var shape = at(argsOf(f, k)[6]); var views = shape < 0 ? null : argsOf(f, shape)[2];
+        e = { id: f.ids[k], cls: f.typeNames[f.types[k]], parent: null, views: shape < 0 ? null : (Array.isArray(views) ? views : []).map(at).filter(function (v) { return v >= 0; }).map(function (v) { var n = argsOf(f, v)[1]; return typeof n === 'string' ? n : ''; }) };
+        out.set(k, e); return e;
+      };
+      rootedIndex(f).of('IFCRELAGGREGATES').forEach(function (k) {
+        var a = argsOf(f, k); var whole = at(a[4]); if (!is(whole)) return;
+        (Array.isArray(a[5]) ? a[5] : []).map(at).filter(is).forEach(function (x) { var e = add(x); if (e.parent === null) e.parent = add(whole).id; });
+      });
+      return Array.from(out.values());
+    }
     /**
      * The classification systems and classes of a file, for a library of classes (data/class-library): {systems: [{id, name,
      * edition, source, uri}], classes: [{id, code, name, uri, parent, system}]}, `parent` the id of the class above it (null under
@@ -5975,6 +5991,8 @@
           self.postMessage({ id: msg.id, ok: true, result: typesOf(scan(new Uint8Array(msg.bytes), report)) });
         } else if (msg.type === 'pieces') {
           self.postMessage({ id: msg.id, ok: true, result: wholePiecesOf(scan(new Uint8Array(msg.bytes), report), msg.element) });
+        } else if (msg.type === 'wholes') {
+          self.postMessage({ id: msg.id, ok: true, result: wholesOf(scan(new Uint8Array(msg.bytes), report)) });
         } else if (msg.type === 'typeNames') {
           self.postMessage({ id: msg.id, ok: true, result: typeNamesOf(scan(new Uint8Array(msg.bytes), report), msg.ids || []) });
         } else if (msg.type === 'entities') {

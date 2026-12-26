@@ -25,12 +25,16 @@
       const latest = () => w.versions[w.versions.length - 1];
       const version = (base, v) => ({ document_id: DOC, version_index: v.index, version_number: String(v.index), title: FILE, creation_date: v.date, file_description: { name: FILE, size_in_bytes: v.bytes.length },
         links: { document_version_download: { url: `${base}${API}/versions/${v.index}/download` } } });
+      /** A version's whole commit message, as Dataregium writes it: its heading, the sender's words and its own lines. @param {any} v */
+      const whole = (v) => `Versionshuset: version ${v.index}\n\n${v.message ? v.message + '\n\n' : ''}Dataregium-Document: ${DOC}\nDataregium-Version: ${v.index}`;
       /** A version stored: its file, who, on what, and what it was merged with. */
-      function store(bytes, author, message, built, merged, settled) {
+      function store(bytes, author, message, built, merged, settled, side) {
         const v = { index: w.versions.length + 1, bytes, author, message, built, merged, side: settled ? settled.commit : null, commit: commit(bytes), date: new Date(Date.UTC(2026, 11, 1, 8, w.versions.length)).toISOString() };
         const before = latest();
         w.versions.push(v);
-        w.history.unshift({ commit: v.commit, parents: (before ? [before.commit] : []).concat(settled ? [settled.commit] : []), kind: 'version', version_index: v.index, base_version_index: built, merged_with_version_index: merged, resolves_conflict: settled ? true : undefined, author, date: v.date, subject: String(message || 'Version ' + v.index).split('\n')[0] });
+        w.history.unshift({ commit: v.commit, parents: (before ? [before.commit] : []).concat(settled ? [settled.commit] : side ? [side] : []), kind: 'version', version_index: v.index, base_version_index: built, merged_with_version_index: merged, resolves_conflict: settled ? true : undefined, author, date: v.date, subject: 'Versionshuset: version ' + v.index, message: whole(v) });
+        // The upload as it came, on the version it was made on, when the server merged it.
+        if (side) w.history.splice(1, 0, { commit: side, parents: [w.versions[built - 1].commit], kind: 'upload', version_index: v.index, author, date: v.date, subject: `Versionshuset: upload on version ${built}`, message: `Versionshuset: upload on version ${built}` });
         // The conflict settled stays for good.
         if (settled) delete settled.expires_at;
         return v;
@@ -45,10 +49,10 @@
         if (built === last.index) return json(version(base, store(s.bytes, who, s.entry.message, built, settled ? settled.merged_with_version_index : null, settled)));
         const merge = D.require('data/ifc-merge');
         const r = await merge.merge(w.versions[built - 1].bytes, s.bytes, last.bytes);
-        if (r.ok) return json(version(base, store(r.bytes, who, s.entry.message, built, last.index)));
+        if (r.ok) return json(version(base, store(r.bytes, who, s.entry.message, built, last.index, undefined, commit(s.bytes))));
         const details = merge.details(r.conflicts, { versionIndex: last.index }).map((x) => ({ key: x.key, guid: x.guid, path: x.path, step_id: x.step_id, attribute: x.attribute, op: x.op, base: x.base, theirs: x.theirs, ours: x.ours, version_index: last.index }));
         const kept = commit(s.bytes); const until = new Date(Date.now() + 14 * 86400000).toISOString();
-        w.history.unshift({ commit: kept, parents: [last.commit], kind: 'conflict', merged_with_version_index: last.index, expires_at: until, author: who, date: new Date().toISOString(), subject: 'Upload that did not merge', message: s.entry.message || '' });
+        w.history.unshift({ commit: kept, parents: [w.versions[built - 1].commit], kind: 'conflict', merged_with_version_index: last.index, expires_at: until, author: who, date: new Date().toISOString(), subject: 'Upload that did not merge', message: s.entry.message || '' });
         return conflictOf('version_conflict', { conflicts: details.map((x) => x.key), conflict_details: details, merge: { base_version_index: built, latest_version_index: last.index }, conflict_commit: kept, conflict_expires_at: until });
       }
       /** What two sides of the document differ in, each a version's index or a commit. */
@@ -100,7 +104,7 @@
         const v = one && path.startsWith(API) ? w.versions[Number(one[1]) - 1] : null;
         if (one && v) {
           if (one[2] === 'download') return { kind: 'text', data: dec.decode(v.bytes) };
-          if (one[2] === 'commit') return json({ commit: v.commit, parents: [], author: v.author, committer: v.author, date: v.date, message: v.message || 'Version ' + v.index, base_version_index: v.built, merged_with_version_index: v.merged, side_commit: v.side || undefined, resolves_conflict: v.side ? true : undefined });
+          if (one[2] === 'commit') return json({ commit: v.commit, parents: [], author: v.author, committer: v.author, date: v.date, message: whole(v), base_version_index: v.built, merged_with_version_index: v.merged, side_commit: v.side || undefined, resolves_conflict: v.side ? true : undefined });
           // The highest STEP id the document has had up to the version, which a client's new instances go above.
           const top = w.versions.slice(0, v.index).reduce((n, y) => Math.max(n, ...Array.from(dec.decode(y.bytes).matchAll(/^#(\d+)=/gm), (m) => Number(m[1]))), 0);
           return json({ metadata: [{ name: 'ifc_max_step_id', value: [String(top)], data_type: 'integer32' }].concat(v.merged ? [{ name: 'merged_with_version_index', value: [String(v.merged)], data_type: 'integer32' }].concat(v.side ? [] : [{ name: 'ifc_merge_resolved', value: ['1'], data_type: 'integer32' }]) : []) });
@@ -115,7 +119,7 @@
       /** The server's sign-in page and its upload page, answered at once. */
       const signIn = (url) => { const q = new URL(url).searchParams; return Promise.resolve(`${q.get('redirect_uri')}?code=abc&state=${q.get('state')}`); };
       const uploadPage = (url) => Promise.resolve(`${REDIRECT}?upload_documents_url=${encodeURIComponent(at.find((b) => url.startsWith(b)) + '/documents/1.0/upload-instructions')}`);
-      return Object.assign(w, { names: (n) => Array.from(walls(dec.decode(w.versions[n - 1].bytes)).values()).map((x) => x.name), signIn, uploadPage, stop });
+      return Object.assign(w, { names: (n) => Array.from(walls(dec.decode(w.versions[n - 1].bytes)).values()).map((x) => x.name), signIn, uploadPage, stop, store });
     }
     return { create, walls, PROJECT, DOC, REDIRECT, bytes: (text) => enc.encode(text) };
   });

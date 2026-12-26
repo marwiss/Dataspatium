@@ -690,7 +690,7 @@
 
         /**
          * The window crossed the width under which a side panel is a sheet, as when a tablet is turned (P-286). The inspector goes on
-         * showing, as a sheet, so that what is chosen is not lost from sight; the object panel makes way for the workspace. Back on a
+         * showing, as a sheet, so that what is chosen is not lost from sight; one that only tells what the view is makes way (P-3096), and the object panel makes way for the workspace. Back on a
          * wide window a panel is the column it was: hidden only when it was hidden there.
          * @param {'left'|'right'} side @param {boolean} narrow
          */
@@ -699,9 +699,11 @@
           if (narrow) {
             const shown = this.el.getAttribute(key) === 'open';
             this.hiddenWide[side] = !shown;
-            this.el.setAttribute(key, shown && side === 'right' ? 'sheet' : 'closed');
+            this.el.setAttribute(key, shown && side === 'right' && !this.onlyTells() ? 'sheet' : 'closed');
           } else this.el.setAttribute(key, this.hiddenWide[side] && this.el.getAttribute(key) !== 'sheet' ? 'closed' : 'open');
         }
+        /** The inspector has only a line or two on what the view is: nothing chosen, and nothing to press. */
+        onlyTells() { const el = this.slots.right; return !!el.querySelector('[data-pane-hint], [data-check-about]') && !el.querySelector('button, dm-button, input, dm-select, dm-kv, li'); }
         sheetOpen() { return ['left', 'right'].some((side) => this.el.getAttribute('data-' + side) === 'sheet'); }
         /**
          * A press beside a sheet closes it and does nothing else: the view under it never hears of the press, nor of what follows
