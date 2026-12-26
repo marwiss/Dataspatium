@@ -112,7 +112,7 @@
         body: h('div', { class: 'dm-stack-xs' }, String(message).split(/\n+/).map((line) => h('p', { text: line }))),
         actions: [
           { label: opts.cancelLabel || t('common.cancel'), value: false },
-          { label: opts.okLabel || t('common.ok'), variant: opts.danger ? 'danger' : 'primary', value: true, primary: true },
+          { label: opts.okLabel || t('common.ok'), variant: opts.danger ? 'danger' : 'primary', value: true, primary: true, ...(opts.check ? { check: opts.check } : {}) },
         ],
       });
       return result === true;

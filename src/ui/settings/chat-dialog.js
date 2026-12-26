@@ -59,10 +59,12 @@
     /** The dialog: how to start the bridge while there is none, then the text for the AI program and who has connected. @param {any} ctx @param {string} [error] */
     async function open(ctx, error = '') {
       const state = { program: 'claude', error, chat: /** @type {any} */ (null), asked: false };
+      let relay = /** @type {any} */ (null);
       const body = h('div', { class: 'dm-stack', 'data-chat': '' });
       const fail = (/** @type {any} */ err) => { state.error = String((err && err.message) || err); render(); };
 
-      function starting() {
+      /** @param {boolean} [second] another way stands above it, with the dialog's main button */
+      function starting(second = false) {
         const os = system(); const web = /^https?:$/.test(location.protocol);
         const files = os === 'win' ? ['start-bridge.cmd', 'db-bridge.ps1'] : ['start-bridge.sh', 'db_bridge.py'];
         const field = /** @type {any} */ (h('dm-input', { label: t('chat.link'), type: 'password', help: t('chat.link.help'), 'data-chat-link': '' }));
@@ -76,7 +78,7 @@
           web ? h('p', null, t('chat.start.download') + ' ', files.map((f, i) => [i ? ', ' : '', h('a', { href: 'tools/' + f, download: f, text: f })])) : null,
           h('p', { text: t('chat.start.' + os, { file: web ? files[0] : (os === 'win' ? 'tools\\' : 'tools/') + files[0] }) }),
           os === 'win' ? null : h('pre', { class: 'dm-help-code', text: 'sh ' + (web ? '' : 'tools/') + files[0] }),
-          h('div', { class: 'dm-row-wrap' }, h('div', { class: 'dm-grow' }, field), basic.button({ label: t('bridge.connect'), title: t('chat.connect.tip'), icon: 'terminal', variant: 'primary', 'data-chat-connect': '', onClick: go })));
+          h('div', { class: 'dm-row-wrap' }, h('div', { class: 'dm-grow' }, field), basic.button({ label: t('bridge.connect'), title: t('chat.connect.tip'), icon: 'terminal', variant: second ? 'default' : 'primary', 'data-chat-connect': '', onClick: go })));
       }
       function ready() {
         const { url, key } = state.chat;
@@ -97,19 +99,28 @@
           who,
           h('p', { class: 'dm-help dm-small', text: t('chat.sent') }));
       }
+      // By the person's own server, for a tablet or a phone; first where the finger is the pointer.
+      const byServer = () => (relay ? relay.part(ctx, render, fail, !touch) : null); const touch = matchMedia('(pointer: coarse)').matches;
       function render() {
-        const s = remote.status(); const on = bridge.isConnected() && s.on && s.reason !== 'flag';
+        const s = remote.status(); const on = s.way !== 'relay' && bridge.isConnected() && s.on && s.reason !== 'flag';
         // The key is asked for once the steering stands, and forgotten with it.
         if (!on) { state.chat = null; state.asked = false; } else if (!state.asked) { state.asked = true; bridge.chat({ openView: remote.view() }).then((got) => { state.chat = got; render(); }, fail); }
+        const focused = body.contains(document.activeElement); const part = byServer(); const first = touch || (s.on && s.way === 'relay');
         replace(body,
+          first ? part : null,
           state.error ? h('p', { class: 'dm-error', role: 'alert', 'data-chat-error': '', text: state.error }) : null,
-          on ? (state.chat ? ready() : h('p', { class: 'dm-help', text: t('remote.state.waiting') }))
+          s.on && s.way === 'relay' ? null : on ? (state.chat ? ready() : h('p', { class: 'dm-help', text: t('remote.state.waiting') }))
             : bridge.isConnected() && s.reason !== 'flag' ? h('div', { class: 'dm-stack-sm' }, h('p', { text: t('chat.off') }), h('div', null, basic.button({ label: t('chat.on'), title: t('remote.switch.hint'), icon: 'terminal', variant: 'primary', 'data-chat-on': '', onClick: async () => { try { await remote.setOn(true); render(); } catch (err) { fail(err); } } })))
-              : starting());
+              : first && part ? h('details', { class: 'dm-more', 'data-chat-computer': '' }, h('summary', { text: t('chat.computer') }), starting(true)) : starting(),
+          first ? null : part);
+        // What had the focus is drawn anew: it stays in the dialog.
+        if (focused && !body.contains(document.activeElement)) { const to = /** @type {any} */ (body.querySelector('dm-button button, input, summary')); if (to) to.focus(); }
       }
       let shown = '';
-      const unfollow = remote.subscribe((/** @type {any} */ s) => { const now = [s.on, s.connected, s.reason, s.clients.join()].join('|'); if (now !== shown) { shown = now; render(); } });
+      const unfollow = remote.subscribe((/** @type {any} */ s) => { const now = [s.on, s.way, s.connected, s.away, s.reason, s.clients.join()].join('|'); if (now !== shown) { shown = now; render(); } });
       render();
+      // Only an app from a web address can sign in to a server, and only one with such a source has any use for it.
+      if ((/^https?:$/.test(location.protocol) || remote.status().way === 'relay') && (await D.require('api/connectors').list()).some((/** @type {any} */ c) => c.family && c.family.type === 'opencde')) D.ensure(['relay'], () => { relay = D.require('ui/settings/relay'); relay.again(); render(); }).catch(fail);
       try { await overlays.dialog.open({ title: t('chat.title'), help: 'ai-chatt', body, size: 'lg', actions: [{ label: t('common.close'), value: true }] }); } finally { unfollow(); }
     }
     return { parse, textFor, system, connect, fromLink, open };

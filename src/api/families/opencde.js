@@ -492,6 +492,7 @@
       let callback;
       try { callback = await (options.popup || popupFlow)(started.url, early); } catch (err) { unfinished.set(String(connector.id), started); throw err; }
       const code = parseCallback(callback, state);
+      await leaveRelay(connector);
       return tokenRequest(connector, { grant_type: 'authorization_code', code, code_verifier: v, redirect_uri: redirect });
     }
     /** The authorization address and state for the manual flow (file://): the user opens it and pastes the result. */
@@ -508,6 +509,7 @@
     }
     async function manualFinish(connector, started, callbackUrl) {
       const code = parseCallback(callbackUrl, started.state);
+      await leaveRelay(connector);
       return tokenRequest(connector, { grant_type: 'authorization_code', code, code_verifier: started.verifier, redirect_uri: started.redirect });
     }
     function signedIn(connector) { const c = secrets.get(connector.id); return !!(c && c.token); }
@@ -564,8 +566,18 @@
      * @param {any} connector @param {string} name @param {{resource: string, scope: string}} bound
      */
     const boundTo = (connector, name, bound) => Object.assign({}, connector, { id: `${connector.id}:${name}`, requestId: false, auth: Object.assign({}, connector.auth, bound) });
+    /** What ends before a source is signed out of, or signed in to anew, perhaps by somebody else: the relay's control (api/relay). @type {Set<(connector: any) => Promise<any>>} */
+    const leavers = new Set();
+    /** @param {(connector: any) => Promise<any>} fn */
+    function onLeave(fn) { leavers.add(fn); return () => leavers.delete(fn); }
+    /** Ends the relay's control and withdraws its token, while the token still holds. @param {any} connector */
+    async function leaveRelay(connector) {
+      for (const fn of Array.from(leavers)) { try { await fn(connector); } catch (err) { D.log('opencde', 'leaving', err); } }
+      if (secrets.has(connector.id + ':relay')) { await logout(boundTo(connector, 'relay', { resource: '', scope: '' })); await secrets.forget(connector.id + ':relay'); }
+    }
     /** Revoke the refresh token (RFC 7009) and forget the tokens, also those of the source's own resources (boundTo). */
     async function logout(connector) {
+      await leaveRelay(connector);
       if (secrets.has(connector.id + ':mcp')) { await logout(boundTo(connector, 'mcp', { resource: '', scope: '' })); await secrets.forget(connector.id + ':mcp'); }
       const creds = secrets.get(connector.id);
       const auth = connector.auth || {};
@@ -693,6 +705,8 @@
       // Under the OpenCDE consent the person gave when adding or signing in, not a second question about open APIs.
       if (!req.purpose) req.purpose = 'opencde';
       if (connector) await answers.allowRequest(connector, req.url);
+      // Asking whether there is anything to do (api/relay) would push everything else out of the log.
+      if (req.waits) return http.request(req);
       const done = cdeLog.begin(connector && extra && extra.once ? Object.assign({}, connector, { requestId: false }) : connector, req, extra);
       try { const res = await http.request(req); done(res); return res; } catch (err) {
         done(null, err);
@@ -720,7 +734,7 @@
       const token = await ensureToken(connector);
       const url = addressIn(connector, path);
       const headers = Object.assign({ Authorization: 'Bearer ' + token, Accept: 'application/json' }, options.headers || {});
-      const req = { url, method: options.method || 'GET', headers, signal: options.signal, timeoutMs: options.timeoutMs, retries: options.retries === undefined ? 1 : options.retries, rateKey: connector.id, responseType: options.responseType, begun: options.begun, notModifiedOk: !!options.notModifiedOk };
+      const req = { url, method: options.method || 'GET', headers, signal: options.signal, timeoutMs: options.timeoutMs, retries: options.retries === undefined ? 1 : options.retries, rateKey: connector.id, responseType: options.responseType, begun: options.begun, notModifiedOk: !!options.notModifiedOk, direct: !!options.direct, openView: options.openView, waits: !!options.waits };
       if (options.json !== undefined) { headers['Content-Type'] = 'application/json'; req.body = JSON.stringify(options.json); }
       else if (options.body !== undefined) req.body = options.body;
       // A body that carries a secret (a forge's token on its way to the server) is never kept in the CDE log, as a token request's.
@@ -3154,7 +3168,7 @@
     }
 
     const tables = { topics: topicsTable, comments: commentsTable, components: componentsTable, events: eventsTable };
-    return { containersBySum, elementHistory, opensOnProject, shaOf, commentEvents, baseBytesOf, keepBase, keptBase, canCommitFile, commitFile, documentReferences, bcfDocument, oneTopic, jwks, typeLibraries, typeLibraryTypes, typeLibraryFile, typePreview, containersOf, containerTemplate, trashContainer, trashOf, restoreContainer, setContainerTemplate, putContainerTemplate, containersIn, container, containerList, DECISION_OUTCOMES, decisionBody, revisionDecision, recordDecision, elementStatus, addElementStatus, addElementStatuses, searchParams, searching, lockContainer, unlockContainer, lockOf, createContainer, containerVersion, updateContainer, transitionContainer, publishModel, PUBLISH_MAX, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, handover, closeProject, assetInformation, assetEntry, serverPage, readingOf, alignmentOf, mergeEngine, mergesUploads, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, patchFor, PATCH_FORM, putFile, addDeployed, ifcProposals, opsForm, opsTools, mostCopies, OPS_FORM, canPropose, manages, aiPolicy, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, ifcQueriesOffered, whenReady, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, capPath, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, putRequirementIds, requirementIdsFile, dispositionOf, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, setAddresses, askAgain, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, linkDocument, projectOfDocument, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, bcfDocumentUrl, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, trialId, versionChanges, versionDiff, register, tables, login, resumeStart, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, boundTo, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, CLOSED_GRACE, createDocumentReference,
+    return { containersBySum, elementHistory, opensOnProject, shaOf, commentEvents, baseBytesOf, keepBase, keptBase, canCommitFile, commitFile, documentReferences, bcfDocument, oneTopic, jwks, typeLibraries, typeLibraryTypes, typeLibraryFile, typePreview, containersOf, containerTemplate, trashContainer, trashOf, restoreContainer, setContainerTemplate, putContainerTemplate, containersIn, container, containerList, DECISION_OUTCOMES, decisionBody, revisionDecision, recordDecision, elementStatus, addElementStatus, addElementStatuses, searchParams, searching, lockContainer, unlockContainer, lockOf, createContainer, containerVersion, updateContainer, transitionContainer, publishModel, PUBLISH_MAX, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, handover, closeProject, assetInformation, assetEntry, serverPage, readingOf, alignmentOf, mergeEngine, mergesUploads, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, patchFor, PATCH_FORM, putFile, addDeployed, ifcProposals, opsForm, opsTools, mostCopies, OPS_FORM, canPropose, manages, aiPolicy, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, ifcQueriesOffered, whenReady, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, capPath, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, putRequirementIds, requirementIdsFile, dispositionOf, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, setAddresses, askAgain, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, linkDocument, projectOfDocument, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, bcfDocumentUrl, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, trialId, versionChanges, versionDiff, register, tables, login, resumeStart, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, boundTo, onLeave, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, CLOSED_GRACE, createDocumentReference,
       topicMay, projectMay, relatedTopics, relateTopic, topicFiles, filesBody, setTopicFiles, modelFile, linkTopic, attachDocument, identity };
   });
 })();

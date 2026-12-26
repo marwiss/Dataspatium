@@ -96,7 +96,7 @@
         const streaming = req.responseType === 'stream';
         let res;
         try {
-          res = await fetch(url, { method: req.method || 'GET', headers: req.headers || {}, body: req.body === undefined ? undefined : req.body, signal: controller.signal, cache: 'no-store', credentials: 'omit' });
+          res = await fetch(url, { method: req.method || 'GET', headers: req.headers || {}, body: req.body === undefined ? undefined : req.body, signal: controller.signal, cache: 'no-store', credentials: 'omit', ...(req.waits ? { waits: true } : {}) });
         } catch (err) {
           clearTimeout(timer);
           if (req.signal) req.signal.removeEventListener('abort', onAbort);

@@ -1015,6 +1015,8 @@
       'src/data/ifc-runs.js', 'src/ui/share/server-run.js',
       'src/ui/share/proposal-clash.js',
     ] },
+    // The way there by the person's own server, for a tablet or a phone (P-2963): loaded when it is chosen in the dialog of the group chat.
+    { name: 'relay', needs: ['cde'], scripts: ['src/api/relay.js', 'src/ui/settings/relay-part.js'] },
     { name: 'ai-tools', needs: ['cde', 'draw'], scripts: [
       'src/api/bsdd.js',
       'src/data/bsdd-check.js',

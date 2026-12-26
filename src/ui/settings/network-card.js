@@ -74,15 +74,15 @@
         const before = remote.status().on;
         const on = await remote.setOn(!!remoteSw.checked);
         remoteSw.checked = on;
-        if (on !== before) shell.log(t(on ? 'remote.on' : 'remote.off'), 'ok');
+        if (on !== before) shell.log(t(on ? 'remote.on' : remote.status().way === 'relay' ? 'relay.off' : 'remote.off'), 'ok');
         rerender();
       });
-      const remoteText = (s) => (!s.on ? t(s.reason === 'denied' ? 'remote.state.denied' : 'remote.state.off') : s.connected ? t('remote.state.connected', { n: i18n.formatNumber(s.count) }) + (s.clients.length ? ' ' + t('chat.clients', { names: s.clients.join(', ') }) : '') : s.reason === 'bridge' ? t('remote.state.bridge') : s.reason === 'flag' ? t('remote.state.flag') : s.reason === 'error' ? t('remote.state.error', { error: s.error }) : t('remote.state.waiting'));
+      const remoteText = (s) => (s.way === 'relay' ? remote.relayText(s) || t('remote.state.off') : !s.on ? t(s.reason === 'denied' ? 'remote.state.denied' : 'remote.state.off') : s.connected ? t('remote.state.connected', { n: i18n.formatNumber(s.count) }) + (s.clients.length ? ' ' + t('chat.clients', { names: s.clients.join(', ') }) : '') : s.reason === 'bridge' ? t('remote.state.bridge') : s.reason === 'flag' ? t('remote.state.flag') : s.reason === 'error' ? t('remote.state.error', { error: s.error }) : t('remote.state.waiting'));
       const remoteState = h('p', { class: 'dm-help dm-small' });
       // The switch and its line follow the steering while the card stands: a no to the internet question turns it off (J174).
       const showRemote = (/** @type {any} */ s) => {
         remoteSw.checked = s.on; remoteState.textContent = remoteText(s);
-        remoteState.setAttribute('data-remote-state', !s.on ? (s.reason === 'denied' ? 'denied' : 'off') : s.connected ? 'connected' : s.reason || 'waiting');
+        remoteState.setAttribute('data-remote-state', !s.on ? (s.reason === 'denied' ? 'denied' : 'off') : s.connected ? (s.away ? 'away' : 'connected') : s.reason || 'waiting');
       };
       showRemote(rs);
       const made = performance.now(); // a card is in the page soon after it is made; one that is not any more has been drawn anew

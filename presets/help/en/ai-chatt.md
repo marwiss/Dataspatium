@@ -30,6 +30,18 @@ Nothing else needs to be installed. On a computer run by an organisation, the ad
 Leave the bridge's window open while you work. If you reload the app, press Enter in the window for a new link. If you start the bridge
 again it gets a new key, and you paste a new text into the AI program.
 
+## On a tablet or a phone, by the server
+
+A chat on a tablet cannot reach a bridge on the computer. It can go by a Dataregium server instead, if whoever runs the server has
+turned that on for your account. Otherwise no such choice is shown.
+
+1. Open the app from the web and sign in to the server in *Import*.
+2. Press *Connect an AI chat* and then *Turn on by* with the server's name. You sign in once more, since this has a permission of its own.
+3. Ask for something in the chat. The connection to the server has to be added there. The app asks before the chat may read anything.
+
+What Claude asks for goes from the app by the server to Anthropic. Keep the tab in view beside the chat. If the network breaks the app
+connects again by itself. Only one tab at a time is connected, and *Turn off* in the same box disconnects.
+
 ## Approve what is changed
 
 A command that changes something waits in the app until you have answered. You see who asks, what is to be done and every step. If you say
@@ -66,7 +78,7 @@ app, the bridge and the extension themselves send nothing over the net.
 - The name of the program is what the program itself says.
 - When a command takes more than about 50 seconds the AI gets a number and fetches the answer later. Ask it to stop if you change your
   mind. What has begun is done in full or not at all.
-- ChatGPT and other chats that exist only on the web do not reach the app.
+- A chat that exists only on the web does not reach the app through the bridge, only by a server that has it turned on.
 - The extension is new. If it does not work for you, use the bridge and [write to us](testa.md).
 
 ## More help
