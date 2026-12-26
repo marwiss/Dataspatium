@@ -14,6 +14,7 @@
  * - `remove` {id}: an area or a text, with every reference to it and the labels that were only its.
  *
  * - `split`, `join`, `cut` and `straighten`: areas divided, joined and cut, and arcs as short edges (data/xplan-shapes; `ready` first).
+ * - `whole` {id}: a map service's answer written as a plan file (data/xplan-whole); id is the file's own.
  *
  * What the app does not know in a file is never moved. A shape with arcs is not redrawn, for corners cannot say an arc; an arc whose end
  * moves keeps its form. An edge borrowed from another object is copied before it changes for one of them. Pure.
@@ -334,7 +335,7 @@
     /** Loads what some of the changes need (Turf), before `change`. @param {any[]} changes */
     const ready = (changes) => shapes().ready(changes);
     const MADE = { add: addArea, text: addText, split: (/** @type {any} */ doc, /** @type {any} */ c) => shapes().split(doc, c), join: (/** @type {any} */ doc, /** @type {any} */ c) => shapes().join(doc, c), cut: (/** @type {any} */ doc, /** @type {any} */ c) => shapes().cut(doc, c) };
-    const DO = { set: setValue, purpose: setPurpose, height: setHeight, shape: lent(setShape), corners: moveCorners, link: linkText, remove: lent(remove), straighten: (/** @type {any} */ doc, /** @type {any} */ c) => shapes().straighten(doc, c) };
+    const DO = { set: setValue, purpose: setPurpose, height: setHeight, shape: lent(setShape), corners: moveCorners, link: linkText, remove: lent(remove), straighten: (/** @type {any} */ doc, /** @type {any} */ c) => shapes().straighten(doc, c), whole: (/** @type {any} */ doc, /** @type {any} */ c) => D.require('data/xplan-whole').whole(doc, c) };
     /**
      * Make changes in order. `back` takes them back, one set of splices per change, the last first; `ids` are those of what was added.
      * @param {string} text @param {any[]} changes @param {string} [crs] as in `open` @returns {{text: string, back: any[][], ids: string[]}}
@@ -361,7 +362,7 @@
      * @param {string} before @param {string} after
      */
     function compare(before, after) {
-      if (before === after) return []; const a = open(before); const b = open(after); const out = []; const raw = (/** @type {any} */ doc, /** @type {any} */ n) => doc.text.slice(n.start, n.end);
+      if (before === after) return []; const a = open(before); const b = open(after); const out = a.root.local === b.root.local ? [] : [{ id: '', cls: b.root.local, what: 'whole', props: /** @type {any[]} */ ([]) }]; const raw = (/** @type {any} */ doc, /** @type {any} */ n) => doc.text.slice(n.start, n.end);
       for (const [id, n] of a.byId) if (!b.byId.has(id)) out.push({ id, cls: n.local, what: 'removed', props: [] });
       for (const [id, n] of b.byId) {
         const was = a.byId.get(id); if (!was) { out.push({ id, cls: n.local, what: 'added', props: [] }); continue; } if (raw(a, was) === raw(b, n)) continue;
@@ -373,6 +374,6 @@
       }
       return out;
     }
-    return { newId: uuid, crsOf, settle, open, edits, change, patch, compare, ADDABLE, purposesOf, curved, borrowed, shapeNode, props, target, runs, points, sameUnit, near, areaOf, ready, nodeOf, inherited, words, fit, writeRun, geometryText, howOf, degreesOf, elements, follow, href, member, insert, remove, redraw: shapeOf, CURVED };
+    return { newId: uuid, crsOf, settle, open, edits, change, patch, compare, ADDABLE, purposesOf, curved, borrowed, shapeNode, props, target, runs, points, sameUnit, near, areaOf, ready, nodeOf, inherited, words, fit, writeRun, geometryText, howOf, degreesOf, elements, follow, href, member, insert, gone, remove, redraw: shapeOf, CURVED };
   });
 })();

@@ -94,7 +94,7 @@
      * @param {string} id the dataset @param {any[]} changes data/xplan-edit's @param {string} [description] what the history says
      */
     async function change(id, changes, description) {
-      const { edit } = await parts(); const made = changes.map((c) => ((c.do === 'add' || c.do === 'text') && !c.id ? Object.assign({ id: edit.newId() }, c) : c)); const result = await D.require('data/recipes').apply(id, 'xplan_edit', { changes: JSON.stringify(made) }, description ? { description } : {}); await datasets.flushSaves(); return result;
+      const { edit } = await parts(); const made = changes.map((c) => (/^(add|text|whole)$/.test(c.do) && !c.id ? Object.assign({ id: edit.newId() }, c) : c)); const result = await D.require('data/recipes').apply(id, 'xplan_edit', { changes: JSON.stringify(made) }, description ? { description } : {}); await datasets.flushSaves(); return result;
     }
     /** The plan's file opened for reading: its tree and objects. @param {string} id */
     const openPlan = async (id) => { const { edit } = await parts(); const f = await fileOf(id); const meta = await datasets.get(id); return Object.assign(edit.open(f.text, String((meta.plan || {}).crs || '')), { file: f }); };

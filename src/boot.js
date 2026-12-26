@@ -928,6 +928,7 @@
       'src/data/xplan-words.js',
       'src/data/xplan-edit.js',
       'src/data/xplan-shapes.js',
+      'src/data/xplan-whole.js',
       'src/data/xplan-check.js',
       'src/data/xplan-new.js',
       'src/ui/bearbeta/xplan-form.js',

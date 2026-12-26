@@ -70,7 +70,7 @@
       for (const n of doc.list) {
         if (!docs.idOf(n)) say('wrong', 'noid', n);
         for (const e of docs.all(n)) {
-          const at = edit.target(e); if (!at) continue; const to = ids.get(at); if (!to) { say('wrong', 'lost', n, { name: e.local, value: at }); continue; } if (e.parent !== n || e.name !== doc.x + e.local) continue;
+          const at = edit.target(e); if (!at) { const out = e.parent === n && e.name === doc.x + e.local && (names.isPartProp(e.local) || names.isContentProp(e.local) || /^(bereich|refTextInhalt|texte|gehoertZuPlan)$/.test(e.local)) ? Object.entries(e.attrs).find(([a, v]) => /(^|:)href$/.test(a) && String(v)) : null; if (out) say('look', 'away', n, { name: e.local, value: String(out[1]).slice(0, 200) }); continue; } const to = ids.get(at); if (!to) { say('wrong', 'lost', n, { name: e.local, value: at }); continue; } if (e.parent !== n || e.name !== doc.x + e.local) continue;
           const right = names.isPartProp(e.local) || e.local === 'bereich' ? /_Bereich$/.test(to.local) : e.local === 'refTextInhalt' || e.local === 'texte' ? names.isText(to.local) : e.local === 'gehoertZuPlan' ? names.isPlan(to.local) || /_Plan$/.test(to.local) : true; if (!right) say('wrong', 'sort', n, { name: e.local, value: to.local });
         }
         // An object of a part of the plan is named by both, for the standard has the reference both ways.

@@ -18,7 +18,7 @@
     /** A class in words, as the reader calls it. @param {string} cls */
     const classWord = (cls) => (cls === 'BP_BaugebietsTeilFlaeche' ? 'Baugebiet' : cls === 'FP_BebauungsFlaeche' ? 'Baufläche' : (xplanFp.wordsOf(cls) || [])[1] || xplan.TOOLS.spoken(cls));
     /** One change in words. @param {any} x data/xplan-edit compare */
-    function lineOf(x) { const name = names.isText(x.cls) ? 'Textabschnitt' : /_Plan$/.test(x.cls) ? 'Plan' : classWord(x.cls); if (x.what !== 'changed') return `${name}: ${t('xplan.diff.' + x.what)}`; return `${name}: ` + x.props.map((/** @type {any} */ p) => `${names.labelOf(p.name)} ${p.from || '–'} → ${p.to || '–'}`).join('; '); }
+    function lineOf(x) { if (x.what === 'whole') return t('xplan.diff.whole'); const name = names.isText(x.cls) ? 'Textabschnitt' : /_Plan$/.test(x.cls) ? 'Plan' : classWord(x.cls); if (x.what !== 'changed') return `${name}: ${t('xplan.diff.' + x.what)}`; return `${name}: ` + x.props.map((/** @type {any} */ p) => `${names.labelOf(p.name)} ${p.from || '–'} → ${p.to || '–'}`).join('; '); }
     return { wordOf, classWord, lineOf };
   });
 })();
