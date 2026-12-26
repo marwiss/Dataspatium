@@ -625,7 +625,7 @@
           const label = (c) => (c.label && c.label !== c.name ? c.label : (i18n.has('model.col.' + c.name) ? t('model.col.' + c.name) : c.name));
           // A take-off of an IFC model is a quantity list that knows its model and is counted again when the model changes (T6).
           const meta = out.listOf ? await quantityList.create(out.listOf.modelId, out.listOf.settings, name, out.listOf.tool)
-            : await datasets.create({ name, columns: out.columns.map((c) => ({ name: c.name, type: c.type, label: label(c) })), rows: out.rows, description: out.note || '', source: Object.assign({ kind: 'derived', beside: true }, out.rules ? { rules: choice.bare(out.rules) } : {}) });
+            : await datasets.create({ name, columns: out.columns.map((c) => ({ name: c.name, type: c.type, label: label(c) })), rows: out.rows, description: out.note || '', source: Object.assign({ kind: 'derived', beside: true, read: Array.from(new Set([(selected() || {}).id, s.tool === 'issues' ? s.issuesId : ''].concat(String(s.against || '').match(/\bds_[a-z0-9]{8,}\b/g) || []).filter(Boolean))) }, out.rules ? { rules: choice.bare(out.rules) } : {}) });
           const msg = t('text.dataset.created', { name: meta.name, rows: i18n.formatNumber(meta.rowCount) });
           shell.log(msg, 'ok');
           ui.toast.show(msg, { kind: 'ok', action: { label: t('import.open.bearbeta'), onClick: () => { D.require('data/open-in').open({ store, shell }, meta.id); } } });

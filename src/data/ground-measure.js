@@ -54,7 +54,7 @@
     /**
      * The ground over a box of degrees.
      * @param {any} ds the dataset's record @param {number[]} box [west, south, east, north]
-     * @returns {Promise<{heightAt: (ll: number[]) => number|null, cell: number, name: string, lowest: boolean}>} `cell` in metres, `lowest`
+     * @returns {Promise<{heightAt: (ll: number[]) => number|null, cell: number, name: string, id: string, lowest: boolean}>} `cell` in metres, `lowest`
      *   when an unclassified point cloud's lowest points stand for the ground
      */
     async function groundOf(ds, box) {
@@ -93,7 +93,7 @@
       }
       if (!grids.length) throw new Error(D.t('ground.err.outside', { name: ds.name }));
       const heightAt = (ll) => { for (const g of grids) { const p = geo.fromWgs84(ll[0], ll[1], g.crs); const z = p ? sample(g, p[0], p[1]) : null; if (z !== null) return z; } return null; };
-      return { heightAt, cell, name: ds.name, lowest };
+      return { heightAt, cell, name: ds.name, id: ds.id, lowest };
     }
 
     // ---- along a line -------------------------------------------------------------------------------------------
@@ -253,13 +253,13 @@
     // ---- kept ------------------------------------------------------------------------------------------------------
     /**
      * What is measured as a map layer of its own (data/layer-new), each shape with its value and its size in metres: lines, areas or
-     * points, those of the first shape's kind. @param {{geometry: any, text: string}[]} shapes @param {string} name @returns {Promise<any>} the dataset's meta
+     * points, those of the first shape's kind. @param {{geometry: any, text: string}[]} shapes @param {string} name @param {string[]} [read] the datasets it was measured in @returns {Promise<any>} the dataset's meta
      */
-    async function saveLayer(shapes, name) {
+    async function saveLayer(shapes, name, read = []) {
       const layerNew = D.require('data/layer-new'); const kindOfShape = (g) => ({ Point: 'point', LineString: 'line', Polygon: 'polygon' })[g.type];
       const kind = shapes.length ? kindOfShape(shapes[0].geometry) : null;
       if (!kind) throw new Error(D.t('ground.err.nothing'));
-      const meta = await layerNew.create({ name, geometry: kind, beside: true, columns: `${D.t('ground.col.value')}\n${D.t('ground.col.length')}: number\n${D.t('ground.col.area')}: number` });
+      const meta = await layerNew.create({ name, geometry: kind, beside: true, read, columns: `${D.t('ground.col.value')}\n${D.t('ground.col.length')}: number\n${D.t('ground.col.area')}: number` });
       const [value, length, area] = (await datasets.columns(meta.id)).map((c) => c.name);
       for (const s of shapes) {
         if (kindOfShape(s.geometry) !== kind) continue;

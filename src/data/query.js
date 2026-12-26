@@ -82,8 +82,8 @@
 
     /** The result of a statement as a new dataset, with short names resolved first. */
     async function createDataset(primaryId, sql, options) {
-      await attach(primaryId, sql);
-      return datasets.createFromQuery(primaryId, sql, options);
+      const { others } = await attach(primaryId, sql);
+      return datasets.createFromQuery(primaryId, sql, others.length ? Object.assign({}, options, { source: Object.assign({}, options && options.source, { read: others.map((d) => d.id) }) }) : options);
     }
 
     /** Whether an error says that a question tried to change something. @param {any} err */

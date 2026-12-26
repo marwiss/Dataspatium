@@ -210,7 +210,7 @@
         const kept = (/** @type {any} */ x) => { const s = x && typeof x === 'object' ? mine(x) : null; if (s && name === 'list_ai_log' && x.state === 'refused') return Object.assign({}, x, { dataset: null }); if (s) gone.push(s); return s ? null : x; };
         out[k] = list.map((x) => ({ x: kept(x), was: x })).filter((y) => y.x !== null || y.was === null).map(({ x }) => (name === 'list_ai_log' && x.dataset && !v.current(x.dataset) ? Object.assign({}, x, { dataset: null }) : x));
       }
-      if (gone.length) { if (typeof out.total === 'number') out.total = Math.max(0, out.total - gone.length); out.withheld = t('aipolicy.withheld', { n: gone.length }); tell(out, refusals(gone)); }
+      if (gone.length) { if (name !== 'list_issues' && typeof out.total === 'number') out.total = Math.max(0, out.total - gone.length); out.withheld = t('aipolicy.withheld', { n: gone.length }); tell(out, refusals(gone)); }
       return out;
     }
     /** Whether an answer names such a dataset, by its id or by its name in a field that names one. @param {View} v @param {any} x @param {string} key @param {number} depth @returns {Said|null} */
@@ -251,10 +251,7 @@
       const leave = datasets.subscribe((/** @type {string} */ type, /** @type {any} */ x) => { if (type === 'created' && x && x.id) made.push(x.id); });
       return { read, async end() {
         stop(); leave(); const from = Array.from(read).filter((id) => v.dataset(id)); if (!from.length) return;
-        for (const id of made) {
-          const d = await datasets.get(id).catch(() => null); if (!d) continue;
-          const source = await ties.inherit(Object.assign({}, d.source || {}, { read: from }), (x) => datasets.get(x)); await datasets.updateMeta(id, { source });
-        }
+        for (const id of made) if (await datasets.get(id).catch(() => null)) await datasets.tieTo(id, from);
       } };
     }
 

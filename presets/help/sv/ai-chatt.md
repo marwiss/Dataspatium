@@ -70,8 +70,9 @@ tabellen, på kartan och i modellen.
 ## Vad som skickas
 
 Det AI:n läser i appen går till företaget bakom AI-programmet, precis som det du skriver i chatten. Det gäller tabeller, modeller och allt
-annat du har i arbetsytan. Koppla därför inte ihop dem när arbetsytan har något som inte får lämna datorn. Appen, bryggan och tillägget
-skickar själva inget över nätet.
+annat du har i arbetsytan. Koppla därför inte ihop dem när arbetsytan har något som inte får lämna datorn. Ett projekt på en
+Dataregium-server som bara tillåter lokal AI är stängt för en chatt utifrån, och det är den som förvaltar projektet på servern som kan ändra
+det. Appen, bryggan och tillägget skickar själva inget över nätet.
 
 ## Bra att veta
 

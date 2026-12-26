@@ -46,7 +46,7 @@
         const count = await tmp.exec('select count(*) from data');
         const rowCount = Number(count[0] && count[0].values[0] ? count[0].values[0][0] : 0);
         const sample = await tmp.exec(`select ${columns.map((c) => ops.q(c.name)).join(', ')} from data limit ${SAMPLE_ROWS}`);
-        return { tmp, columns, rowCount, sample: sample[0] ? sample[0].values : [], log: res.log || [] };
+        return { tmp, columns, rowCount, sample: sample[0] ? sample[0].values : [], log: res.log || [], read: res.read || [] };
       } catch (err) { tmp.terminate(); throw err; }
     }
 
@@ -71,7 +71,7 @@
         id, group: 'code', manualPreview: true,
         params: [{ name: 'code', type: 'code', language: lang, required: true }],
         /** The step runs here, before the savepoint: engines cannot work inside it, and a failure leaves the table as it was. */
-        async prepare(ctx, p) { ctx._codeStep = await runCode(lang, ctx, p.code, {}); },
+        async prepare(ctx, p) { ctx._codeStep = await runCode(lang, ctx, p.code, {}); ctx.readFrom = ctx._codeStep.read; },
         async apply(ctx) {
           const result = ctx._codeStep;
           ctx._codeStep = null;

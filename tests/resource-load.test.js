@@ -90,7 +90,7 @@
   test('resource load: the list, the chart, the weeks and the file in Tidplan\'s strip, and a way to the task that asks for too much (P-823)', async (assert) => {
     const form = await D.ensure(['ai'], () => D.require('ui/bearbeta/resource-load'));
     const host = document.createElement('div'); host.style.cssText = 'position:fixed; left:0; top:0; width:760px; z-index:9000; background:white;'; document.body.appendChild(host);
-    const picked = []; const view = form.create({ bytes: async () => fileOf(), name: () => 'Hus', pick: (id) => picked.push(id) });
+    const picked = []; const view = form.create({ bytes: async () => fileOf(), name: () => 'Hus', origin: () => ['ds_huset0001'], pick: (id) => picked.push(id) });
     try {
       host.append(view.el); await view.ready;
       assert.equal(host.querySelector('[data-resload-status]').getAttribute('data-resload-status'), '1');
@@ -109,6 +109,7 @@
       files.download = (blob, name) => { saved.push(name); };
       try { const blob = await view.csv(); assert.equal((await blob.text()).trim().split(/\r?\n/).length, 3); } finally { files.download = keep; }
       assert.ok(saved.length === 1 && /\.csv$/.test(saved[0]), saved.join());
+      const table = await view.table(); try { assert.deepEqual(table.source.read, ['ds_huset0001'], 'the model it is made of'); } finally { await D.require('data/datasets').remove(table.id); }
     } finally { view.destroy(); host.remove(); }
     const none = form.create({ bytes: async () => new TextEncoder().encode(D.require('tests/fixtures/ifc').ifcText({ walls: 1 })), name: () => 'Hus' });
     try { await none.ready; assert.equal(none.el.querySelector('[data-resload-none]').getAttribute('data-resload-none'), 'schedule'); } finally { none.destroy(); }

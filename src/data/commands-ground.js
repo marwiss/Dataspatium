@@ -49,7 +49,7 @@
         const basis = [t('earthworks.basis'), plan ? t('earthworks.basis.planned', { name: plan.name }) : from.kind === 'model' ? t('earthworks.basis.model') : '', got.total.missing > 0.5 ? t('earthworks.missing', { area: number(got.total.missing) }) : '',
           t(under.lowest ? 'ground.basis.lowest' : 'ground.basis', { name: under.name, cell: number(under.cell) + ' m' })].filter(Boolean);
         const said = { dataset: from.name, ground: under.name, total: sums(got.total), basis };
-        return { works, got, under, from, said, sums };
+        return { works, got, under, from, said, sums, read: [from, by, heights, plan].filter(Boolean).map((d) => d.id) };
       }
       define({
         name: 'compute_earthworks',
@@ -62,9 +62,9 @@
       define({
         name: 'create_earthworks_layer',
         async run(a) {
-          const { works, got, under, from, said } = await cutAndFill(a); const name = nameOf(a.name) || t('earthworks.name.data', { name: from.name });
-          const made = await works.save(got, { name, factor: a.factor || null, ground: under.name, from: from.name });
-          const picture = a.picture ? await works.savePicture(await works.picture(got, under), { name: t('earthworks.name.picture', { name: from.name }), ground: under.name }) : null;
+          const { works, got, under, from, said, read } = await cutAndFill(a); const name = nameOf(a.name) || t('earthworks.name.data', { name: from.name });
+          const made = await works.save(got, { name, factor: a.factor || null, ground: under.name, from: from.name, read });
+          const picture = a.picture ? await works.savePicture(await works.picture(got, under), { name: t('earthworks.name.picture', { name: from.name }), ground: under.name, read }) : null;
           return Object.assign({ id: made.id, name: made.name, rows: made.rowCount || 0, picture: picture ? { id: picture.id, name: picture.name } : null }, said);
         },
       });
