@@ -1202,11 +1202,11 @@
       const walls = new Map(); const fills = new Map();
       const put = (map, key, x, make) => { if (!map.has(key)) map.set(key, Object.assign({ key, n: 0 }, make())); map.get(key).n++; return x; };
       for (const w of finds.walls) put(walls, 'wall:' + Math.round(w.t * 1000), w, () => ({ kind: 'wall', width: w.t }));
-      for (const o of finds.openings) if (FILLS.includes(o.kind)) put(fills, fillKey(o), o, () => ({ kind: o.kind, width: to5(o.width), operation: o.operation }));
+      for (const o of finds.openings) if (FILLS.includes(o.kind)) put(fills, fillKey(o), o, () => Object.assign({ kind: o.kind, width: to5(o.width), operation: o.operation }, o.height ? { height: o.height } : {}));
       return { walls: Array.from(walls.values()).sort((a, b) => b.n - a.n), fills: Array.from(fills.values()).sort((a, b) => a.kind.localeCompare(b.kind) || a.width - b.width) };
     }
     const wallKey = (w) => 'wall:' + Math.round(w.t * 1000);
-    const fillKey = (o) => o.kind + ':' + Math.round(to5(o.width) * 1000) / 10 + (o.operation ? ':' + o.operation : '');
+    const fillKey = (o) => o.kind + ':' + Math.round(to5(o.width) * 1000) / 10 + (o.operation ? ':' + o.operation : '') + (o.height ? ':h' + Math.round(o.height * 1000) : '');
     /**
      * The type of the model a size fits: a wall type of the same thickness; for a door or a window one whose name says the width in
      * millimetres, centimetres or decimetres as Swedish modules do (900, 90, 9x21), when just one does.
@@ -1214,7 +1214,7 @@
      */
     function typeFor(size, types) {
       const list = (types || []).filter((x) => x.kind === size.kind);
-      const near = list.filter((x) => Number(x.width) > 0 && Math.abs(Number(x.width) - size.width) <= TYPE_NEAR);
+      const near = list.filter((x) => Number(x.width) > 0 && Math.abs(Number(x.width) - size.width) <= TYPE_NEAR && (!size.height || !(Number(x.height) > 0) || Math.abs(Number(x.height) - size.height) <= TYPE_NEAR));
       if (near.length || size.kind === 'wall') return near.length === 1 ? near[0].ref : '';
       const w = Math.round(size.width * 100);
       const says = (name) => Array.from(String(name || '').matchAll(/\d+(?:[.,]\d+)?(\s*[xX×])?/g)).some((m) => { const n = parseFloat(m[0].replace(',', '.')); return n === w * 10 || n === w || n === w / 100 || (!!m[1] && n === w / 10); });
@@ -1265,7 +1265,7 @@
       for (const x of finds.openings) if (x.wall.find) { if (!byWall.has(x.wall.find)) byWall.set(x.wall.find, []); byWall.get(x.wall.find).push(x); }
       const opening = (x, ref, offset) => {
         const fill = FILLS.includes(x.kind) ? x.kind : null; const key = fill ? fillKey(x) : ''; const type = fill ? typeOf(key) : '';
-        const height = x.kind === 'window' ? o.windowHeight : o.doorHeight; const sill = x.kind === 'window' ? o.sill : 0;
+        const height = x.height || (x.kind === 'window' ? o.windowHeight : o.doorHeight); const sill = x.sill !== undefined ? x.sill : x.kind === 'window' ? o.sill : 0;
         const width = to5(x.width);
         const typed = type === 'new' ? made.get(key) : type || null;
         // A type's own width, and the new type's of whole centimetres, is centred where the drawing has the opening.
@@ -1299,7 +1299,7 @@
       }
       for (const x of finds.openings) if (x.wall.model !== undefined && kept(x)) { if (fits(costOf([x]))) later([x], x.wall.model, 0); else rest++; }
       for (const [key, x] of made) {
-        const width = to5(x.width); const height = x.kind === 'window' ? o.windowHeight : o.doorHeight;
+        const width = to5(x.width); const height = x.height || (x.kind === 'window' ? o.windowHeight : o.doorHeight);
         step('define_type', Object.assign({ kind: x.kind, name: o.typeName({ kind: x.kind, width, height, operation: x.operation }), layers: null, predefined_type: null, width, height }, x.kind === 'door' ? { operation: x.operation || 'NOTDEFINED' } : {}));
         made.set(key, `new-${++refs}`);
       }

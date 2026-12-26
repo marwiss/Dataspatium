@@ -90,10 +90,10 @@
           const under = lines.filter((s) => s.z < x.z - 0.05 && s.z > x.z - 0.8 && Math.min(s.to, top.to) - Math.max(s.from, top.from) >= 0.6 * (top.to - top.from)).map((s) => mm(x.z - s.z)).sort((a, b) => a - b).filter((v, i, all) => !i || v - all[i - 1] > 0.005); if (!under.length) continue;
           // Several lines under each other are its layers, as long as none is far from the next: the lowest is its underside.
           let i = 0; while (i + 1 < under.length && under[i + 1] - under[i] <= 0.35) i++;
-          out.floors.push({ storey: x.storey, level: x.z, thickness: under[i], lines: i + 1, why: [].concat(named ? [] : ['nolayer'], i ? ['layers'] : []) });
+          out.floors.push({ storey: x.storey, level: x.z, thickness: under[i], span: [mm(top.from), mm(top.to)], lines: i + 1, why: [].concat(named ? [] : ['nolayer'], i ? ['layers'] : []) });
         }
       }
-      if (known && storeys.length) for (const kind of ['window', 'door']) for (const b of figures(source.items.filter((x) => x.kind !== 'text' && roleOf(x.layer) === kind), f, 0.01)) {
+      if (known && storeys.length) for (const kind of ['window', 'door']) for (const b of figures(source.items.filter((x) => x.kind !== 'text' && roleOf(x.layer) === kind), f, o.kind === 'section' ? 0.35 : 0.01)) {
         const [lo, hi] = [b[1] - marks.zero, b[3] - marks.zero]; const w = b[2] - b[0]; if (hi - lo < LEAST || (o.kind === 'elevation' && w < LEAST) || (o.kind === 'section' && w > 0.7)) continue;
         const own = storeys.filter((x) => x.z <= lo + 0.1).pop(); if (!own) continue;
         const next = storeys.find((x) => x.z > own.z + 0.5); const sill = Math.abs(lo - own.z) < SAME ? 0 : mm(lo - own.z);
@@ -110,8 +110,11 @@
         const top = best.length ? Math.max(...best.flatMap((x) => [x.s.a[1], x.s.b[1]])) : NaN; const peak = drawn.length === 2 && known ? mm(up(top)) : null; const ridge = marks.levels.find((x) => x.role === 'ridge'); const eaves = marks.levels.find((x) => x.role === 'eaves');
         if (ridge && peak !== null && Math.abs(ridge.z - peak) > 0.05) why.push('ridges');
         const xs = best.filter((x) => Math.abs(Math.max(x.s.a[1], x.s.b[1]) - top) * f < 0.02).flatMap((x) => [x.s.a[0] * f, x.s.b[0] * f]);
-        out.roof = { shape: drawn.length === 2 ? 'gable' : drawn.length ? 'shed' : null, pitch, faces, said: said.map((x) => x.text), ridge: ridge ? ridge.z : peak, ridgeSaid: !!ridge, ridgeDrawn: peak, eaves: eaves ? eaves.z : null, span: xs.length ? [mm(Math.min(...xs)), mm(Math.max(...xs))] : null, why };
-      } else { const ridge = marks.levels.find((x) => x.role === 'ridge'); const eaves = marks.levels.find((x) => x.role === 'eaves'); if (ridge || eaves) out.roof = { shape: null, pitch: null, faces: [null, null], said: [], ridge: ridge ? ridge.z : null, ridgeSaid: !!ridge, ridgeDrawn: null, eaves: eaves ? eaves.z : null, span: null, why: ['nopitch'] }; }
+        // How thick the roof is drawn: the least distance between two faces one under the other, the same on both sides.
+        const deep = [false, true].map((right) => { const list = best.filter((x) => x.right === right && x.s.role === 'roof').map((x) => { const [a, b] = [x.s.a, x.s.b]; const l = dist(a, b); return { x, d: ((b[0] - a[0]) * a[1] - (b[1] - a[1]) * a[0]) / l * Math.sign(b[0] - a[0]) * f }; }).sort((p, q) => p.d - q.d); return list.length > 1 ? list[list.length - 1].d - list[0].d : 0; });
+        const thickness = deep[0] > 0.05 && deep[0] < 1 && Math.abs(deep[0] - deep[1]) < 0.02 ? mm(Math.round(deep[0] * 200) / 200) : null;
+        out.roof = { thickness, shape: drawn.length === 2 ? 'gable' : drawn.length ? 'shed' : null, pitch, faces, said: said.map((x) => x.text), ridge: ridge ? ridge.z : peak, ridgeSaid: !!ridge, ridgeDrawn: peak, eaves: eaves ? eaves.z : null, span: xs.length ? [mm(Math.min(...xs)), mm(Math.max(...xs))] : null, why };
+      } else { const ridge = marks.levels.find((x) => x.role === 'ridge'); const eaves = marks.levels.find((x) => x.role === 'eaves'); if (ridge || eaves) out.roof = { thickness: null, shape: null, pitch: null, faces: [null, null], said: [], ridge: ridge ? ridge.z : null, ridgeSaid: !!ridge, ridgeDrawn: null, eaves: eaves ? eaves.z : null, span: null, why: ['nopitch'] }; }
       return out;
     }
 
@@ -147,7 +150,7 @@
           // Only the wall that no other stands outside of is what one sees.
           const deep = look.out[0] * w.start[0] + look.out[1] * w.start[1]; if (pts.some((p) => look.out[0] * p[0] + look.out[1] * p[1] > deep + 0.1)) continue;
           const mid = (x.pts[0][0] + x.pts[1][0]) / 2 * look.r[0] + (x.pts[0][1] + x.pts[1][1]) / 2 * look.r[1] - look.at;
-          for (const y of page.openings) if (y.kind === x.kind && y.storey === storey && Math.abs(y.x - mid) <= 0.15 && Math.abs(/** @type {number} */ (y.width) - x.width) <= 0.2) hits.push({ y, from, off: Math.abs(y.x - mid), why: [].concat(y.why, page.sure ? [] : ['levels']) });
+          for (const y of page.openings) if (y.kind === x.kind && y.storey.toLowerCase() === String(storey).toLowerCase() && Math.abs(y.x - mid) <= 0.15 && Math.abs(/** @type {number} */ (y.width) - x.width) <= 0.2) hits.push({ y, from, off: Math.abs(y.x - mid), why: [].concat(y.why, page.sure ? [] : ['levels']) });
         }
         const best = hits.sort((a, b) => a.off - b.off)[0]; if (!best) { missing.push(x.id); continue; }
         by.set(x.id, { sill: best.y.sill, height: best.y.height, from: best.from, why: best.why });
