@@ -28,7 +28,7 @@
     /** What makes it doubtful that there is a part at all, not only how it is made. */
     const DOUBTS = ['dashed', 'short', 'broken', 'below', 'low', 'gap', 'off', 'closed', 'shape'];
     const doubted = (/** @type {any} */ x) => (x.why || []).some((/** @type {string} */ w) => DOUBTS.includes(w)) || !!x.off;
-    const mm = (/** @type {number} */ v) => Math.round(v * 1000);
+    const mm = (/** @type {number} */ v) => Math.round(v * 1000) || 0; // never −0
     const dist = (/** @type {number[]} */ a, /** @type {number[]} */ b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
     const middle = (/** @type {number[]} */ list) => { const s = list.slice().sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
     const areaOf = (/** @type {number[][]} */ r) => Math.abs(r.reduce((sum, p, i) => { const q = r[(i + 1) % r.length]; return sum + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;

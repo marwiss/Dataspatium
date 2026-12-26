@@ -88,7 +88,8 @@
         // What was just said, as why a form opens again, lies over the dialog and not behind its backdrop.
         if (container && container.childElementCount) { dlg.appendChild(container); placeToasts(); follow(); }
         const field = firstField(/** @type {HTMLElement} */ (dlg.querySelector('.dm-dialog-body')));
-        if (field) { field.focus({ preventScroll: true }); return; }
+        // A switch or a box beside a careful question is no field to start in: the yes and the no are what is asked.
+        if (field && !(options.careful && field.type === 'checkbox')) { field.focus({ preventScroll: true }); return; }
         // Without a field the main button, but never one that takes something away: then the next one, or Stäng.
         const safe = (i) => actions[i].variant !== 'danger';
         const primary = actionEls.find((_, i) => safe(i) && (actions[i].primary || actions[i].variant === 'primary'));
