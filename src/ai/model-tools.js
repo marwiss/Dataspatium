@@ -105,7 +105,7 @@
     async function classesOf(datasetId, name) {
       const schema = String((((await datasets.get(datasetId)) || {}).model || {}).schema || '').toUpperCase(); const lint = await D.ensure(['kontrollera'], () => D.require('data/ids-lint'));
       const all = await lint.under(schema, name); if (!all) return null;
-      if (!all.length) throw new Error(`${String(name).trim()} is no class of ${schema}`);
+      if (!all.length) { const other = await lint.otherName(schema, name); throw new Error(`${String(name).trim()} is no class of ${schema}${other ? `, where it is named ${other}` : ''}`); }
       const without = new Set((await Promise.all(NO_ROWS.map((x) => lint.under(schema, x)))).flat());
       return { all, lacking: all.filter((x) => without.has(x)).length };
     }

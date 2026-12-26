@@ -13049,6 +13049,8 @@
     'commands.do.find_similar_values': 'Verschiedene Schreibweisen in der Spalte {name} finden',
     'commands.do.create_layer_from_drawing': 'Die Zeichnung {name} zu einer Kartenebene machen',
     'commands.err.class': '{at}: {name} ist keine Klasse von {schema}.',
+    'commands.err.class.other': 'Dort heißt die Klasse {other}.',
+    'commands.err.class.object': '{at}: {name} ist eine Klasse von {schema}, aber kein Objekt, das kollidieren kann. Eine Klasse von Objekten angeben, zum Beispiel IfcWall oder IfcElement.',
     'commands.err.among': '{what} gibt es in {name} nicht. Vorhanden sind: {list}.',
     'commands.hint.boundary': 'Als Befehl: change_plan mit add_provision und kind planomrade.',
     'commands.err.among.more': '{list} und {n} weitere',

@@ -717,9 +717,9 @@ Dataspatium.assets.addEntries({
  "presets/shared-clash-cases.json": {
   "file": "presets/shared-clash-cases.json.js",
   "encoding": "text",
-  "size": 47369,
+  "size": 48865,
   "library": "dataspatium",
-  "fileSize": 54122
+  "fileSize": 55757
  },
  "presets/bibliotek/index.json": {
   "file": "presets/bibliotek/index.json.js",

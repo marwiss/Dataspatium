@@ -13680,6 +13680,8 @@
     'commands.do.find_similar_values': 'Find different spellings in the column {name}',
     'commands.do.create_layer_from_drawing': 'Make the drawing {name} a map layer',
     'commands.err.class': '{at}: {name} is no class of {schema}.',
+    'commands.err.class.other': 'There the class is named {other}.',
+    'commands.err.class.object': '{at}: {name} is a class of {schema} but no object that can clash. Give a class of objects, such as IfcWall or IfcElement.',
     'commands.err.among': 'There is no {what} in {name}. Those there are: {list}.',
     'commands.hint.boundary': 'As a command: change_plan with add_provision and kind planomrade.',
     'commands.err.among.more': '{list} and {n} more',
