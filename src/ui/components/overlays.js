@@ -13,7 +13,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   /* loaded only: ui/fields */
-  D.define('ui/overlays', ['ui/base', 'ui/icons', 'ui/basic', 'ui/fields'], (base, icons, basic) => {
+  D.define('ui/overlays', ['ui/base', 'ui/icons', 'ui/basic', 'ui/careful', 'ui/fields'], (base, icons, basic, careful) => {
     const { h, t, write, replace, uid } = base;
 
     /**
@@ -39,16 +39,17 @@
     /**
      * A body given as a function receives `done(value)`, which closes the dialog with that value (choices made
      * inside the body, such as a list of languages). An action's `check` that answers false, or a promise of false, keeps the dialog open.
-     * A `careful` dialog, one whose yes hands something out or lets something be done for the person, starts on its no: an Enter or a
+     * A `careful` dialog, one whose yes hands something out or lets something be done for the person, is named by the list in ui/careful and starts on its no, also when it has fields: an Enter or a
      * space on its way when the dialog came up is never a yes.
-     * @param {{careful?: boolean, title?: string, body?: Node|string|((done: (value?: any) => void) => Node), actions?: Array<{label: string, variant?: string, value?: any, primary?: boolean, close?: boolean, attrs?: Record<string, string>, check?: () => boolean|Promise<boolean>}>, size?: string, closable?: boolean, help?: string}} options
+     * @param {{careful?: string, title?: string, body?: Node|string|((done: (value?: any) => void) => Node), actions?: Array<{label: string, variant?: string, value?: any, primary?: boolean, close?: boolean, attrs?: Record<string, string>, check?: () => boolean|Promise<boolean>}>, size?: string, closable?: boolean, help?: string}} options
      * @returns {Promise<any>} resolves with the chosen action's value (undefined when dismissed)
      */
     function open(options) {
+      if (options.careful && !careful.has(options.careful)) throw new Error('ui/careful has no question ' + options.careful);
       return new Promise((resolve) => {
         // Every dialog has its own title id, so that a dialog opened from another one is announced by its own title.
         const titleId = uid('dm-dialog-title');
-        const dlg = /** @type {HTMLDialogElement} */ (h('dialog', { class: 'dm-dialog', 'data-size': options.size || 'md', 'aria-labelledby': titleId }));
+        const dlg = /** @type {HTMLDialogElement} */ (h('dialog', { class: 'dm-dialog', 'data-size': options.size || 'md', 'data-careful': options.careful || null, 'aria-labelledby': titleId }));
         let settled = false; let checking = false;
         const finish = (value) => { if (settled) return; settled = true; const back = !!container && dlg.contains(container); if (back) document.body.appendChild(container); dlg.close(); dlg.remove(); keepPlace(); if (back) placeToasts(); resolve(value); };
         const actions = options.actions || [{ label: t('common.ok'), variant: 'primary', value: true }];
@@ -88,8 +89,8 @@
         // What was just said, as why a form opens again, lies over the dialog and not behind its backdrop.
         if (container && container.childElementCount) { dlg.appendChild(container); placeToasts(); follow(); }
         const field = firstField(/** @type {HTMLElement} */ (dlg.querySelector('.dm-dialog-body')));
-        // A switch or a box beside a careful question is no field to start in: the yes and the no are what is asked.
-        if (field && !(options.careful && field.type === 'checkbox')) { field.focus({ preventScroll: true }); return; }
+        // A field beside a careful question is not where it starts: the yes and the no are what is asked.
+        if (field && !options.careful) { field.focus({ preventScroll: true }); return; }
         // Without a field the main button, but never one that takes something away: then the next one, or Stäng.
         const safe = (i) => actions[i].variant !== 'danger';
         const primary = actionEls.find((_, i) => safe(i) && (actions[i].primary || actions[i].variant === 'primary'));
@@ -101,7 +102,7 @@
 
     /**
      * @param {string} message
-     * @param {{title?: string, okLabel?: string, cancelLabel?: string, danger?: boolean, careful?: boolean}} [opts]
+     * @param {{title?: string, okLabel?: string, cancelLabel?: string, danger?: boolean, careful?: string}} [opts]
      * @returns {Promise<boolean>}
      */
     async function confirm(message, opts = {}) {

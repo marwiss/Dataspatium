@@ -47,7 +47,8 @@
         "ai-work:undo-last",
         "ai-work:log-more",
         "ai-work:log-save",
-        "ai-work:log-clear"
+        "ai-work:log-clear",
+        "ai-work:line"
       ]
     },
     {

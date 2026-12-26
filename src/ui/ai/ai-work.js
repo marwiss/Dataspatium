@@ -43,7 +43,9 @@
       const back = basic.button({ label: t('common.undo'), title: t('ailog.undo.tip'), icon: 'undo-2', 'icon-only': true, size: 'sm', variant: 'ghost', 'data-ai-undo-last': '', onClick: () => undoLast() });
       const el = h('div', { class: 'dm-tb-ai', hidden: true, role: 'group', 'aria-label': t('ailog.at.work'), 'data-ai-work': 'idle' }, main, stop, back, drop);
       const spoken = h('div', { class: 'dm-visually-hidden', 'aria-live': 'polite', 'data-ai-spoken': 'live' });
-      shell.topbar.querySelector('.dm-topbar-right').prepend(el); shell.el.append(spoken);
+      /** The words where the top bar has no room for them: a line of its own between the workspace and the tool row, so that they cover nothing and what is above stands still. */
+      const line = h('div', { class: 'dm-ai-line', hidden: true, 'aria-hidden': 'true', 'data-ai-line': '' });
+      shell.topbar.querySelector('.dm-topbar-right').prepend(el); shell.el.append(line, spoken);
 
       /** The run of commands shown as one: until nothing has come for a while. */
       let burst = /** @type {any} */ (null); let sayTimer = 0; let endTimer = 0; let saidAt = 0; let speakTimer = 0; let spokeAt = 0; let kept = false; let width = 0;
@@ -64,7 +66,7 @@
         const mode = e && e.mode ? t('mode.' + e.mode) : '';
         const what = state === 'marks' || (state === 'between' && some) ? t('ailog.changed', { what: changedWords(n) }) : e ? [mode, state === 'asking' ? t('ailog.asking', { what: e.title }) : e.title, about].filter(Boolean).join(' · ') : '';
         const count = Object.entries({ added: '+', changed: '~', removed: '\u2212' }).filter(([k]) => n[k]).map(([k, sign]) => h('span', { 'data-change': k, text: sign + i18n.formatNumber(n[k]) }));
-        replace(text, some && (state === 'marks' || state === 'between') ? h('span', { class: 'dm-tb-ai-counts' }, count) : state === 'idle' ? null : h('span', { class: 'dm-tb-ai-words', text: what })); const tip = e && state !== 'marks' ? `${whoOf(e.by)}: ${what}${kept ? '. ' + t('ailog.kept') : ''}` : (what ? what + '. ' : '') + t('ailog.open.tip');
+        replace(text, some && (state === 'marks' || state === 'between') ? h('span', { class: 'dm-tb-ai-counts' }, count) : state === 'idle' ? null : h('span', { class: 'dm-tb-ai-words', text: what })); const worded = !!text.querySelector('.dm-tb-ai-words') && !!what; if (line.textContent !== (worded ? what : '')) line.textContent = worded ? what : ''; line.hidden = !worded; const tip = e && state !== 'marks' ? `${whoOf(e.by)}: ${what}${kept ? '. ' + t('ailog.kept') : ''}` : (what ? what + '. ' : '') + t('ailog.open.tip');
         // Without words, or with numbers alone (+3 ~2), its name is what the tip says; else the words that are seen.
         main.setAttribute('data-tip', tip); main.setAttribute('aria-label', what && text.querySelector('.dm-tb-ai-words') ? what : tip);
         for (const b of shell.modeNav.children) b.toggleAttribute('data-ai-here', !!now && b.getAttribute('data-mode') === now.mode);
