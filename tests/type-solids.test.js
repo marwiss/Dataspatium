@@ -166,6 +166,11 @@
       const now = (await io.typeSolidsOf(id, type, [])).solids; assert.deepEqual([now[0].cuts, now[0].axis], [[], null]); const foot = s.faces(now[0], 0)[0]; Object.assign(now[0], { cuts: [s.pocket(foot, [[-0.1, -0.05], [0.1, -0.05], [0.1, 0.05], [-0.1, 0.05]], [], 0.01)], cut: true });
       Object.assign(now[1], { axis: s.axisBeside(now[1].outline, 'below', 0.1), angle: 180, depth: null, spun: true }); await change('turn', [['set_type_solids', { type, solids: s.written(now) }]]);
       const cutNow = (await io.typeSolidsOf(id, type, [])).solids; assert.deepEqual([cutNow[0].cuts.length, cutNow[0].cuts[0].depth, s.sizeOf(cutNow[0]), cutNow[1].angle, cutNow[1].depth], [1, 0.01, [1.2, 0.4, 0.05], 180, null], JSON.stringify(cutNow)); const side = s.besideOf(cutNow[1]); assert.deepEqual([side.side, Math.round(side.gap * 1e6) / 1e6], ['below', 0.1]);
+      // And both engines draw it so, the recess wider and deeper beside a leg: web-ifc draws an arc with few sides, which takes some off half a ring.
+      const engine = D.require('engines/ifc'); const seatIs = (0.48 - (4 - Math.PI) * 0.0025 - 0.02) * 0.05; const ringIs = Math.PI * (0.36 - 0.01) / 2 * 1.2;
+      const drawn = async (/** @type {number} */ want, /** @type {number} */ off) => { for (const kind of ['ifclite', 'web-ifc']) { const got = await engine.meshes(await fileOf(), { engine: kind, workers: 1 }); assert.deepEqual(got.failed, [], kind); const size = Math.abs(got.stats[0][2]); assert.ok(got.stats.length === 1 && Math.abs(size - want) < off * want, `${kind}: ${size} of ${want} m3`); } };
+      await drawn(seatIs - 0.0002 + ringIs, 0.05); Object.assign(cutNow[0], { cuts: [s.pocket(foot, [[-0.3, -0.05], [0.1, -0.05], [0.1, 0.15], [-0.3, 0.15]], [], 0.04)], cut: true });
+      await change('deep', [['set_type_solids', { type, solids: s.written([cutNow[0], s.drawnOn(s.PLANES[0], [[1, -0.5], [1.1, -0.5], [1.1, -0.4], [1, -0.4]], [], 0.1)]) }]]); await drawn(seatIs - 0.0032 + 0.001, 0.02);
       const no = await io.typeSolidsOf(id, type, [{ tool: 'nonsense' }]); assert.ok(no.refused && no.step, 'a step before it that cannot be carried out is said');
     } finally { await D.require('data/datasets').remove(id).catch(() => {}); }
   }, 600000);
