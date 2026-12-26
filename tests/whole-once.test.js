@@ -79,9 +79,10 @@
     const type = m.add(`IFCDOORTYPE('${m.G()}',$,'Dorrtyp',$,$,$,$,$,$,.DOOR.,.NOTDEFINED.,$,$)`); m.aggregate(type, [put('IFCPLATE', 'Platshallare', [0, 0, 0], null)]); m.contain(m.storeys[0], top.concat(duct));
     const ds = await D.require('io/import').run(m.file(), { format: 'model' }, null, 'Namngivna');
     try {
-      const run = async (/** @type {string[]|null} */ types) => { const r = await clash.run({ a: { datasetId: ds.id, types }, b: { datasetId: ds.id, types: ['IfcDuctSegment'] }, mode: 'intersection', tolerance: 0.002 }); return [r.clashes.map((/** @type {any} */ c) => [c.a.namn, c.b.namn].find((x) => x !== 'Kanal')).sort(), r.missing, r.parted]; };
+      const sizes = /** @type {number[]} */ ([]); const run = async (/** @type {string[]|null} */ types) => { const r = await clash.run({ a: { datasetId: ds.id, types }, b: { datasetId: ds.id, types: ['IfcDuctSegment'] }, mode: 'intersection', tolerance: 0.002 }); sizes.push(r.setA); return [r.clashes.map((/** @type {any} */ c) => [c.a.namn, c.b.namn].find((x) => x !== 'Kanal')).sort(), r.missing, r.parted]; };
       for (const [cls, name] of [['IfcWall', 'Vagg'], ['IfcSlab', 'Platta'], ['IfcDoor', 'Dorr']]) assert.deepEqual(await run([cls]), [[name], 0, 0], cls + ' is met by its parts, and told as itself');
       assert.deepEqual(await run(['IfcPlate']), [['Del 0', 'Del 1', 'Del 2'], 0, 0], 'who names the parts has the parts'); assert.deepEqual(await run(null), [['Dorr', 'Platta', 'Vagg'], 0, 0], 'everything');
+      assert.deepEqual(sizes, [1, 1, 1, 3, 7], 'a whole without a body is one of the set, and its parts only when they are asked for');
       const plates = await clash.run({ a: { datasetId: ds.id, types: ['IfcPlate'] }, b: { datasetId: ds.id, types: ['IfcPlate'] }, mode: 'intersection' }); assert.deepEqual([plates.setA, plates.setB, plates.missing], [3, 3, 0], 'the plate of the type is in no set, and not said to lack a shape');
       assert.equal((await clash.idsOf(ds.id, ['IfcPlate'])).length, 3); return 'ok';
     } finally { await datasets.remove(ds.id, { quiet: true }); }

@@ -104,6 +104,11 @@
         assert.deepEqual(guids, w.guids.slice().sort(), w.name);
       }
     } finally { clash.run = kept; }
+    const shapes = await file('krockformer.ifc', shared.shapes.ifc.join('\n'), 'ifc');
+    for (const c of shared.shapes.cases) {
+      const got = await commands.run('find_clashes', { a: Object.assign({ dataset: shapes.id }, c.a), b: Object.assign({ dataset: shapes.id }, c.b), mode: 'intersection' }); assert.ok(got.ok, `${c.name}: ${got.error}`); const r = got.result;
+      assert.deepEqual([r.count, r.set_a, r.set_b, r.untried, r.empty, !!r.note], [c.answer.count, c.answer.set_a, c.answer.set_b, c.answer.untried, c.answer.empty, !!c.answer.empty], c.name);
+    }
     const none = await commands.run('find_clashes', { a: { dataset: m.id, types: ['IfcDoor'], where: { property: { set: 'Pset_DoorCommon', name: 'FireRating', value: 'EI60' } } }, b: { dataset: m.id, types: ['IfcDuctSegment'] }, mode: 'intersection', group_by: 'element' });
     assert.ok(none.ok, none.error); assert.deepEqual([none.result.count, none.result.set_a, none.result.clashes, none.result.groups], [0, 0, [], []], 'a side where nothing is left is no error');
     assert.deepEqual(none.result.empty, ['a', 'b']); assert.ok(/^Nothing was tried/.test(none.result.note) && /IfcDoor to try under the conditions/.test(none.result.note), 'and says that nothing was tried: ' + none.result.note);

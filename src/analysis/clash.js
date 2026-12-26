@@ -250,6 +250,13 @@
       const joined = apart - res.clashes.length;
       // A whole and its parts are told once (analysis/clash-wholes). What has a body is what was drawn: a wall in parts may keep its line and its box.
       const drawn = new Set(res.drawn || []); trees.forEach((tree, f) => { for (const k of /** @type {Array<'a'|'b'>} */ (['a', 'b'])) for (const id of files[f][k] || []) if (tree.cls.has(id)) { if (drawn.has(f + ':' + id)) tree.body.add(id); else tree.body.delete(id); } });
+      // The elements asked for that were tried: with a shape of their own, in a part that came with them, or in what they are made of that was asked for too
+      // (a roof of slabs). The parts that only came with a whole are not counted beside it.
+      const tried = (/** @type {'a'|'b'} */ k) => asked.reduce((n, own, f) => {
+        const set = own[k] || new Set(); const has = (/** @type {number} */ id) => drawn.has(f + ':' + id);
+        const below = (/** @type {number} */ id, /** @type {Set<number>} */ seen) => (trees[f].kids.get(id) || []).some((x) => { if (seen.has(x)) return false; seen.add(x); return (set.has(x) && has(x)) || below(x, seen); });
+        return n + Array.from(set).filter((id) => has(id) || wholes.partsOf(trees[f], id).some(has) || below(id, new Set())).length;
+      }, 0);
       const within = (/** @type {number} */ f, /** @type {'a'|'b'} */ k, /** @type {number} */ id) => { const s = asked[f][k]; return !s || s.has(id); };
       const told = wholes.told(res.clashes, trees, within); if (res.touches) res.touches = wholes.told(res.touches, trees, within, told.list).list; res.clashes = told.list;
       const infos = [];
@@ -268,7 +275,7 @@
       // Elements the IFC engine draws no geometry for (the 3D view shows them neither) take no part; the result says how many.
       let missing = 0; let parted = 0;
       for (let f = 0; f < files.length; f++) { const got = await untried([files[f].a, files[f].b], (id) => drawn.has(f + ':' + id), () => wholesIn(files[f].datasetId)); missing += got.missing; parted += got.parted; }
-      return { spec: Object.assign({}, spec, options), seconds: Math.round((performance.now() - t0) / 100) / 10, pairs: res.pairs, setA: res.a, setB: res.b, missing, parted, demolished, own: found - apart + told.own, joined, inWhole: told.inWhole, inner: told.inner, folded: told.folded, widened: res.widened || 0, layered: res.layered || 0, clashes, touches,
+      return { spec: Object.assign({}, spec, options), seconds: Math.round((performance.now() - t0) / 100) / 10, pairs: res.pairs, setA: tried('a'), setB: tried('b'), missing, parted, demolished, own: found - apart + told.own, joined, inWhole: told.inWhole, inner: told.inner, folded: told.folded, widened: res.widened || 0, layered: res.layered || 0, clashes, touches,
         files: placed.map((f) => ({ datasetId: f.id, slot: f.slot, name: f.name, key: f.key, placed: f.placed, doubt: f.doubt, distance: f.distance })) };
     }
 
