@@ -7,6 +7,8 @@
  *   that stands in both is divided by the area of its upright faces under that height, so that its windows do not count.
  * - The warmth: the lowest temperature a room is meant for (analysis/area-measure TEMPERATURE), 19 °C and more, 12 to under 19, and under 12.
  *   A part belongs to the rooms its space boundaries name; a window or a door without one to those of the wall it stands in.
+ * - The unheated rooms: under 12 °C. A wall, a floor or a door between such a room and a warmer one is a part of the envelope (annexes 1, 3 and 7), told by its space boundaries on both sides; what
+ *   encloses only such rooms is none.
  * Pure but for `divide`.
  */
 (function () {
@@ -71,6 +73,21 @@
     }
 
     /**
+     * The parts between a room under 12 °C and a warmer one. One that borders on more rooms than two, or on one that says no temperature, may lie between them with a share of its area: `loose`.
+     * @param {any[]} elements @param {Map<number, Set<number>>} rooms element -> its spaces @param {Map<number, number>} temps @param {Map<number, number>} host @param {Set<number>} out those with open air or the ground on a side
+     * @returns {{parts: any[], ids: Set<number>, odd: number}} the parts as 'innerwall', 'innerfloor' and 'innerdoor'; `odd`: glass between such rooms, which the act has no figure for
+     */
+    function between(elements, rooms, temps, host, out) {
+      const parts = []; const ids = new Set(); let odd = 0; const KINDS = /** @type {Record<string, string>} */ ({ wall: 'innerwall', floor: 'innerfloor', door: 'innerdoor' });
+      for (const e of elements) {
+        const at = rooms.has(e.id) ? e.id : host.get(e.id) || 0; const own = [...(rooms.get(at) || [])]; if (own.length < 2 || out.has(at) || out.has(e.id)) continue;
+        const here = own.map((s) => (temps.has(s) ? zoneOf(/** @type {number} */ (temps.get(s))) : '')); const warm = new Set(here.filter((z) => z && z !== 'low')); if (!here.includes('low') || !warm.size) continue;
+        ids.add(e.id); if (!KINDS[e.part]) { odd++; continue; }
+        parts.push(Object.assign({}, e, { part: KINDS[e.part], external: 'inner', zone: warm.size === 1 && !here.includes('') ? [...warm][0] : '', loose: own.length > 2 }));
+      }
+      return { parts, ids, odd };
+    }
+    /**
      * An envelope with its walls divided at the ground and its parts told by the rooms' warmth. @param {string} id the model dataset @param {any} env energy.envelopeOf's
      * @param {number|null} level the ground's height at the house in the model's own heights, m @returns {Promise<any>} env with `sides` and `zones`
      */
@@ -90,10 +107,15 @@
       const cut = new Map(); const host = new Map(); const pairs = async (/** @type {string} */ cls) => (await rows(`select attribut from _entities where upper(typ) = '${cls}'`)).map(([text]) => schedule.argsOf(String(text || ''))).map((/** @type {any[]} */ a) => [ref(a[4]), ref(a[5])]);
       if (temps.size) { for (const [e, opening] of await pairs('IFCRELVOIDSELEMENT')) cut.set(opening, e); for (const [opening, e] of await pairs('IFCRELFILLSELEMENT')) if (cut.has(opening)) host.set(e, cut.get(opening)); }
       /** @type {any} */ let meshes = null; if (level !== null) try { meshes = await draw.meshesOf(id); } catch (err) { D.log('energy', err); }
-      const got = against(env.elements, { earth, air, base, level: meshes ? level : null, share: (e) => shareUnder(meshes, e, /** @type {number} */ (level)), bottom: (e) => { const s = meshes.stats.get(e); return s ? s.min[1] : null; } });
+      // What lies between a heated room and an unheated one joins the envelope, and what encloses only unheated rooms leaves it.
+      const mid = between(env.elements.concat(env.inside || []), rooms, temps, host, new Set([...earth, ...air])); let hollow = 0;
+      for (const e of mid.parts) if (e.area === null) { if (!meshes) try { meshes = await draw.meshesOf(id); } catch (err) { D.log('energy', err); break; } const s = meshes.stats.get(e.id); const v = s ? (e.part === 'innerfloor' ? s.plan : s.side) : null; if (v > 0) { e.area = v; e.areaFrom = 'geometry'; } }
+      const got = against(env.elements.filter((/** @type {any} */ e) => !mid.ids.has(e.id)), { earth, air, base, level: meshes && level !== null ? level : null, share: (e) => shareUnder(meshes, e, /** @type {number} */ (level)), bottom: (e) => { const s = meshes.stats.get(e); return s ? s.min[1] : null; } });
       const warm = byWarmth(got.elements, rooms, temps, host);
-      return Object.assign({}, env, { elements: warm.elements, sides: { ground: got.ground, divided: got.divided, unsure: got.unsure, level: meshes ? level : null }, zones: warm.zones, only: warm.only });
+      const list = warm.zones ? warm.elements.filter((/** @type {any} */ e) => { if (e.zone !== 'low') return true; hollow++; return false; }) : warm.elements; const zones = warm.zones; if (zones) for (const e of mid.parts) zones[/** @type {'warm'} */ (e.zone) || 'unsure']++;
+      return Object.assign({}, env, { elements: list.concat(mid.parts), unknown: env.unknown - (env.unsaid || []).filter((/** @type {number} */ e) => mid.ids.has(e)).length, sides: { ground: got.ground, divided: got.divided, unsure: got.unsure, level: meshes && level !== null ? level : null },
+        zones, only: warm.only, inner: temps.size ? { parts: mid.parts.length, loose: mid.parts.filter((e) => e.loose).length, odd: mid.odd, hollow } : null });
     }
-    return { zoneOf, under, shareUnder, against, byWarmth, divide };
+    return { zoneOf, under, shareUnder, against, byWarmth, between, divide };
   });
 })();
