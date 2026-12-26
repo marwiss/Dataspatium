@@ -548,6 +548,8 @@ jobs:
           { $py -I tools/build_extension.py --check || code=1
             $py -I tools/check_bridge.py chat || code=1
             if [ "$RUNNER_OS" = Windows ]; then $py -I tools/check_bridge.py chat-ps || code=1; fi
+            $py -I tools/check_command_line.py || code=1
+            if [ "$RUNNER_OS" = Windows ]; then $py -I tools/check_command_line.py ps || code=1; fi
             $screen $py -I tools/check_bridge.py start || code=1; } > "$RUNNER_TEMP/result.txt" 2>&1
           cat "$RUNNER_TEMP/result.txt"
           { echo '```'; cut -c1-900 "$RUNNER_TEMP/result.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

@@ -11,35 +11,16 @@
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
   const t = D.require('ui/i18n').t; const policy = D.require('data/ai-policy'); const commands = D.require('data/commands'); const datasets = D.require('data/datasets'); const register = D.require('data/command-register');
-  const CDE = 'dataspatium-asset://tests/ai-leaks-cde'; const json = (/** @type {any} */ data, status = 200) => Promise.resolve({ kind: 'text', data: JSON.stringify(data), status });
-  /** What stands only in the data that is held back: names, columns, values and the project. */ const SECRET = /Zirkon|Obsidian|Kryptonit|Vanadin/i;
+  const closed = D.require('tests/fixtures/closed-projects'); const { SECRET, outside, alone } = closed;
   const HIDDEN = t('aipolicy.hidden');
-  function server(/** @type {string} */ url) {
-    const path = (url.startsWith(CDE) ? url.slice(CDE.length) : new URL(url).pathname).split('?')[0];
-    if (path === '/.well-known/dataregium') return json({ server: { name: 'Dataregium' }, apis: { foundation: '1.0', bcf: '3.0', documents: '1.0' }, extensions: { ai_policy: { enabled: true, url: '/documents/1.0/projects/{project_id}/ai-policy', default: 'cloud' } } });
-    if (path === '/foundation/versions') return json({ versions: [{ api_id: 'foundation', version_id: '1.0' }, { api_id: 'bcf', version_id: '3.0' }, { api_id: 'documents', version_id: '1.0' }] });
-    if (path === '/foundation/1.0/auth') return json({ oauth2_auth_url: CDE + '/foundation/oauth2/auth', oauth2_token_url: CDE + '/foundation/oauth2/token' });
-    if (path === '/foundation/oauth2/token') return json({ access_token: 'tok', refresh_token: 'r', expires_in: 3600 });
-    if (path === '/foundation/1.0/current-user') return json({ id: 'anna', name: 'Anna' });
-    if (path === '/bcf/3.0/projects') return json([{ project_id: 'l-shut', name: 'Vanadinprojektet' }, { project_id: 'l-open', name: 'Granprojektet' }]);
-    const asked = /\/projects\/([^/]+)\/ai-policy$/.exec(path); if (asked) return json({ project_id: asked[1], ai_policy: asked[1] === 'l-shut' ? 'local' : 'cloud' });
-    return json({ message: 'Not Found' }, 404);
-  }
-  /** @type {any} */ let set = null; const made = /** @type {string[]} */ ([]); let before = new Set();
-  const SAVED = ['viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'data/flows']; const kept = new Map();
-  const WAYS = [{ way: 'bridge', name: 'Prov' }, { way: 'relay', name: 'Prov' }, { way: 'assistant', name: 'Moln' }];
-  const outside = (/** @type {string} */ name, /** @type {any} */ args, n = 0, more = {}) => commands.run(name, args, Object.assign({ ai: true, approve: async () => true, unattended: true, by: WAYS[n % 3] }, more));
-  const table = async (/** @type {string} */ name, /** @type {string[]} */ columns, /** @type {any[][]} */ rows, /** @type {any} */ source) => { const d = await datasets.create({ name, columns: columns.map((x) => ({ name: x, type: 'text' })), rows, source }); made.push(d.id); return d; };
+  /** @type {any} */ let set = null;
+  const table = async (/** @type {string} */ name, /** @type {string[]} */ columns, /** @type {any[][]} */ rows, /** @type {any} */ source) => { const d = await datasets.create({ name, columns: columns.map((x) => ({ name: x, type: 'text' })), rows, source }); return d; };
   const model = async (/** @type {string} */ name, /** @type {string} */ storey) => {
-    const f = D.require('tests/fixtures/small-ifc').start({ storeys: [storey], name: name + '.ifc' }); const d = await D.require('io/import').run(new File([f.text()], name + '.ifc'), { format: 'ifc' }, null, name); made.push(d.id); return d;
+    const f = D.require('tests/fixtures/small-ifc').start({ storeys: [storey], name: name + '.ifc' }); const d = await D.require('io/import').run(new File([f.text()], name + '.ifc'), { format: 'ifc' }, null, name); return d;
   };
   async function ready() {
     if (set) return set;
-    before = new Set((await datasets.list('all')).map((/** @type {any} */ d) => d.id)); for (const m of SAVED) kept.set(m, new Set((await D.require(m).list()).map((/** @type {any} */ x) => x.id))); D.net.virtual('tests/ai-leaks-cde/', server);
-    const opencde = D.require('api/families/opencde'); const c = (await D.require('api/families/databases').createConnector('opencde', { baseUrl: CDE, clientId: 'dataspatium', clientSecret: '' })).connector;
-    await opencde.login(c, { popup: (/** @type {string} */ url) => Promise.resolve(`${new URL(url).searchParams.get('redirect_uri')}?code=abc&state=${new URL(url).searchParams.get('state')}`), redirectUri: 'http://127.0.0.1:8080/oauth-callback.html' }); policy.forget();
-    const home = (/** @type {string} */ projectId, /** @type {string} */ projectName) => ({ cde: { connectorId: c.id, connectorName: c.name, host: 'x', projectId, projectName, documentId: 'd-1' } });
-    const shut = home('l-shut', 'Vanadinprojektet'); const bcf = { format: 'bcf', fileName: 'samma.bcf', size: 7 };
+    const world = await closed.connect(); const c = world.connector; const shut = world.shut; const bcf = { format: 'bcf', fileName: 'samma.bcf', size: 7 };
     const shutTable = await table('Zirkonvalvet', ['kryptonit', 'namn'], [['Obsidian 1', 'Kryptonitrum'], ['Obsidian 2', 'Kryptonithall']], Object.assign({ kind: 'file', fileName: 'zirkon.csv' }, shut));
     const shutModel = await model('Zirkonhuset', 'Kryptonitplan'); await datasets.updateMeta(shutModel.id, { source: Object.assign({}, (await datasets.get(shutModel.id)).source, shut) });
     const shutIssues = await table('Zirkonfrågor', ['guid', 'title', 'topic_status'], [['g-9', 'Obsidianspricka', 'Kryptonitläge']], Object.assign({}, bcf, { fileName: 'annan.bcf' }, shut));
@@ -50,7 +31,7 @@
     const lists = D.require('data/flows'); const flow = lists.blank('Zirkonflödet'); flow.steps = [{ type: 'command', params: { command: 'describe_dataset', args: { dataset: shutTable.id } } }]; const saved = await lists.save(flow);
     // What was asked of the closed ones a moment ago stands in the log.
     for (const d of [shutTable, shutModel]) await outside('describe_dataset', { dataset: d.name });
-    set = { c, shutTable, shutModel, shutIssues, shutNotes, openIssues, openTable, openModel, flow: saved }; return set;
+    set = { c, world, shutTable, shutModel, shutIssues, shutNotes, openIssues, openTable, openModel, flow: saved }; return set;
   }
   /** The keys that name a dataset, wherever they stand. */
   const REFS = /^(dataset|left|right|from|to|a|b|other|copy|plan|ground|against|measured|drawing|coordination|model|sheet|datasets|with_datasets)$/;
@@ -62,12 +43,6 @@
       return REFS.test(key) ? as(key, x) : x;
     };
     return walk(JSON.parse(JSON.stringify(args)), '');
-  }
-  /** Runs something with the network as the person who says no has it: only the stubbed server answers. @template T @param {() => Promise<T>} fn @returns {Promise<T>} */
-  async function alone(fn) {
-    const consent = D.require('platform/consent'); const { require: required } = consent; const wrote = console.error; console.error = () => {};
-    consent.require = async (/** @type {string} */ purpose, /** @type {any} */ ...rest) => { if (purpose === 'opencde' || purpose === 'api') return required(purpose, ...rest); throw Object.assign(new Error('no'), { name: 'ConsentError', reason: 'denied' }); };
-    try { return await fn(); } finally { consent.require = required; console.error = wrote; }
   }
   const all = Object.values(register.COMMANDS);
   /** What a run of a command said, or that it took too long, which is no answer and is told apart. @param {string} name @param {any} args @param {number} n */
@@ -158,8 +133,7 @@
   }, 60000);
 
   test('ai-leaks: clean up', async (assert) => {
-    if (set) { for (const d of await datasets.list('all')) if (!before.has(d.id)) await datasets.remove(d.id).catch(() => {}); await D.require('api/connectors').remove(set.c.id).catch(() => {}); }
-    for (const m of set ? SAVED : []) for (const x of await D.require(m).list()) if (!kept.get(m).has(x.id)) await D.require(m).remove(x.id).catch(() => {});
+    if (set) await set.world.end();
     policy.forget(); assert.ok(true); return 'ok';
   }, 120000);
 })();
