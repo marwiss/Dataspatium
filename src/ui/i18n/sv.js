@@ -13521,6 +13521,7 @@
     'commands.do.delete_underlay': 'Ta bort ett underlag ur modellen',
     'commands.do.read_drawing_look': 'Läs av utseendet på ett underlag',
     'commands.do.change_drawing_look': 'Ändra utseendet på ritningarna',
+    'commands.do.read_drawing_heights': 'Läs höjder ur ritningarnas sektioner och fasader',
     'commands.do.read_drawing_parts': 'Läs byggdelar ur ett underlag',
     'commands.underlay.err.nostorey': 'Modellen har ingen våning att lägga ritningen under. Gör en först, med model.create_storeys_and_grid.',
     'commands.underlay.err.storey': 'Modellen har ingen våning {name}. Den har: {list}.',
