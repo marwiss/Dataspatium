@@ -1110,7 +1110,7 @@
       async function reviewed(given, connector, project, ctx) {
         const texts = Object.fromEntries(Object.entries(given).filter(([, v]) => v).map(([k, v]) => [k, String(v)]));
         const out = await D.ensure(['share'], () => D.require('ui/share/issue-review').issue(null, { texts, server: connector.name, project: project.name }));
-        if (ctx && ctx.signal && ctx.signal.aborted) throw new Error(t('python.interrupted'));
+        if (ctx && ctx.signal && ctx.signal.aborted) throw new Error(t('commands.err.cancelled'));
         if (!out) throw Object.assign(new Error(t('commands.err.review')), { refused: true });
         return { texts: out.texts, changed: Object.keys(texts).filter((k) => out.texts[k] !== texts[k]) };
       }
