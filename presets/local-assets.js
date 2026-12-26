@@ -640,9 +640,9 @@ Dataspatium.assets.addEntries({
  "presets/geodata/services.json": {
   "file": "presets/geodata/services.json.js",
   "encoding": "text",
-  "size": 45270,
+  "size": 52805,
   "library": "dataspatium",
-  "fileSize": 49181
+  "fileSize": 56991
  },
  "presets/ids/Dataspatium_Loggbok.ids": {
   "file": "presets/ids/Dataspatium_Loggbok.ids.js",
@@ -717,9 +717,9 @@ Dataspatium.assets.addEntries({
  "presets/bibliotek/index.json": {
   "file": "presets/bibliotek/index.json.js",
   "encoding": "gzip+base64",
-  "size": 7057,
+  "size": 7863,
   "library": "dataspatium",
-  "fileSize": 3263
+  "fileSize": 3711
  },
  "presets/energi/klimat.json": {
   "file": "presets/energi/klimat.json.js",
