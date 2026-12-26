@@ -197,21 +197,21 @@
       files.download = (blob, name) => { saved.push({ blob, name }); };
       click(card.querySelector('[data-defects-send]'));
       const pick = await dialogWith('[data-defects-send-dialog]');
-      assert.deepEqual(Array.from(pick.querySelectorAll('[data-defects-pick]')).map((s) => [s.getAttribute('data-defects-pick'), /** @type {any} */ (s).checked]).sort(), [['design/D06', true], ['health/H02', true], ['health/H07', false], ['health/H15', true], ['import/I01', true], ['party/party', false], ['rooms/R04', false]]);
+      assert.deepEqual(Array.from(pick.querySelectorAll('[data-defects-pick]')).map((s) => [s.getAttribute('data-defects-pick'), /** @type {any} */ (s).checked]).sort(), [['design/D06', true], ['design/D12', true], ['health/H02', true], ['health/H07', false], ['health/H15', true], ['import/I01', true], ['party/party', false], ['rooms/R04', false]]);
       assert.ok(!pick.querySelector('[data-defects-to]'), 'a file of one\'s own has no server to send to');
       go(pick);
       go(await dialogWith('[data-review-issue]'));
       await waitFor(() => saved.length, 60000, 'the file');
       const bcfXml = D.require('data/bcf-xml');
       const read = await bcfXml.read(new Uint8Array(await saved[0].blob.arrayBuffer()));
-      assert.deepEqual([read.version, read.topics.length, saved[0].name], ['3.0', 4, `Brister ${t('defects.title').toLowerCase()}.bcfzip`]);
+      assert.deepEqual([read.version, read.topics.length, saved[0].name], ['3.0', 5, `Brister ${t('defects.title').toLowerCase()}.bcfzip`]);
       const topic = read.topics.find((x) => x.title.includes('D06')); const place = read.topics.find((x) => x.title.includes('H02'));
       const floor = guidOf('Bjalklag 1');
       assert.ok(topic.description.includes(floor) && !topic.description.includes(MAIL), topic.description);
       assert.ok(place.description.includes('Revit') && !/Archicad|Tekla|I appen|In the app/.test(place.description), place.description);
       const chosen = read.components.filter((x) => x.topic_guid === topic.guid && x.role === 'selection').map((x) => x.ifc_guid);
       assert.ok(chosen.length >= 3 && chosen.includes(floor), JSON.stringify(chosen));
-      assert.ok(read.viewpoints.length === 2 && read.viewpoints.some((x) => x.topic_guid === topic.guid) && !read.viewpoints.some((x) => x.topic_guid === place.guid), 'the file as a whole has nothing to look at');
+      assert.ok(read.viewpoints.length === 3 && read.viewpoints.some((x) => x.topic_guid === topic.guid) && !read.viewpoints.some((x) => x.topic_guid === place.guid), 'the file as a whole has nothing to look at');
       const invalid = await D.require('tests/bcf-schema-check').checkBlob(saved[0].blob);
       if (invalid) assert.deepEqual(invalid, [], 'valid BCF 3.0');
 
@@ -234,14 +234,14 @@
         go(dlg); go(await dialogWith('[data-review-issue]'));
         return run;
       };
-      assert.deepEqual(await round(), { sent: 4, known: 0, how: 'server' });
+      assert.deepEqual(await round(), { sent: 5, known: 0, how: 'server' });
       const made = topicsSent();
-      assert.equal(new Set(made.map((x) => x.guid)).size, 4, 'a topic each, of the project\'s own');
+      assert.equal(new Set(made.map((x) => x.guid)).size, 5, 'a topic each, of the project\'s own');
       const edges = made.find((x) => x.title.includes('D06'));
       assert.ok(made.every((x) => x.assigned_to === 'projektor' && x.topic_type === 'Error' && x.topic_status === 'Open' && !JSON.stringify(x).includes(MAIL)), JSON.stringify(made).slice(0, 400));
       const views = sent.filter((x) => x.path.endsWith('/viewpoints'));
-      assert.ok(views.length === 2 && views.some((x) => x.path.includes(edges.guid) && JSON.parse(x.body).perspective_camera), 'the edges seen');
-      assert.deepEqual(await round(), { sent: 0, known: 4, how: 'server' }, 'already there');
+      assert.ok(views.length === 3 && views.some((x) => x.path.includes(edges.guid) && JSON.parse(x.body).perspective_camera), 'the edges seen');
+      assert.deepEqual(await round(), { sent: 0, known: 5, how: 'server' }, 'already there');
       // Cancelled at the review: nothing leaves.
       const before = sent.length; const run = sending.open(ctx, await datasets.get(id), gathered);
       go(await dialogWith('[data-defects-send-dialog]'));

@@ -125,9 +125,9 @@
           const button = row.querySelector(`[data-defect-${tool}]`); assert.ok(button, `${code}: ${tool}`); handed.length = 0; button.click(); assert.ok(handed.some((x) => x.openModelBuild && x.openModelBuild.tool === tool && x.openModelDefects.datasetId === ds.id), JSON.stringify(handed));
         }
       } finally { card.el.remove(); }
-      const got = await D.require('data/commands').run('check.defects', { dataset: ds.id }); const of = (/** @type {string} */ id) => got.checks.find((/** @type {any} */ x) => x.id === 'design/' + id);
+      const got = (await D.require('data/commands').run('check.defects', { dataset: ds.id })).result; const of = (/** @type {string} */ id) => got.checks.find((/** @type {any} */ x) => x.id === 'design/' + id);
       assert.deepEqual(['D01', 'D03', 'D11', 'D12'].map((id) => [of(id).why, of(id).next[0].tool]), [['D01', 'create_opening'], ['D03', 'create_element'], ['D11', 'extend_walls'], ['D12', 'create_coverings']].map(([id, tool]) => [t(`designcheck.${id}.why`), tool]));
-      assert.ok(got.rows.some((/** @type {any[]} */ r) => r.includes('Gavel V2')) || got.rows.some((/** @type {any[]} */ r) => String(r.join()).includes('Gavel V2')), 'and names the part');
+      assert.ok(got.rows.some((/** @type {any[]} */ r) => String(r.join()).includes('Gavel V2')), 'and names the part');
     } finally { await clean(); }
     return 'ok';
   }, 240000);
@@ -155,7 +155,7 @@
   test('open house: a change set sent as a command tells of the walls once (P-3067)', async (assert) => {
     await D.ensure(['ai', 'wall-tops']); const { told } = D.require('data/roof-gaps'); const commands = D.require('data/commands');
     try {
-      const ds = await take(D.require('tests/house-fixture').house({ rooms: false }).text, 'Hus'); const ask = async (/** @type {any[]} */ steps) => (await commands.run('check_model_changes', { dataset: ds.id, steps: JSON.stringify(steps.map(([tool, args]) => Object.assign({ tool }, args))), preview: false }));
+      const ds = await take(D.require('tests/house-fixture').house({ rooms: false }).text, 'Hus'); const ask = async (/** @type {any[]} */ steps) => (await commands.run('check_model_changes', { dataset: ds.id, steps: JSON.stringify(steps.map(([tool, args]) => Object.assign({ tool }, args))), preview: false })).result;
       const far = (/** @type {any[]} */ steps) => steps.map(([tool, a]) => [tool, Object.assign({}, a, a.start ? { start: [a.start[0] + 20, a.start[1]], end: [a.end[0] + 20, a.end[1]] } : { outline: a.outline.map((/** @type {number[]} */ p) => [p[0] + 20, p[1]]) })]);
       const got = await ask(far([gable('Plan 2', { base: 2.6 })].concat(ring('Plan 2')))); assert.equal(got.wrong, 0, JSON.stringify(got.steps)); const next = got.steps.filter((/** @type {any} */ s) => s.next);
       assert.ok(next.length === 2 && next.every((/** @type {any} */ s) => s.next.tool === 'extend_walls' && s.next.args.to === got.steps[0].ref) && new Set(next.flatMap((/** @type {any} */ s) => s.next.args.ids)).size === 2, 'each gable once: ' + JSON.stringify(got.steps));

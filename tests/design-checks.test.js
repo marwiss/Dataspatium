@@ -209,7 +209,7 @@
       assert.deepEqual(['front', 'buried', 'hang', 'toward', 'bearing'].map((k) => /** @type {any} */ (card.querySelector(`[data-design-${k}]`)).value), ['', '', '', '', ''], 'no figures of the app\'s own');
       assert.ok(!/designcheck\./.test(card.textContent), 'every text is there');
       const kept = await waitFor(async () => (await D.require('data/ifc-validation').results(ds.id)).design, 3000, 'the counts kept');
-      assert.deepEqual(kept.checks.map((c) => c.id), ['D06']);
+      assert.deepEqual(kept.checks.map((c) => c.id).sort(), ['D06', 'D12']);
       press('[data-design-mark="D06"]');
       await waitFor(() => shell.store.get().mode === 'bearbeta', 5000, 'Bearbeta');
       const chosen = D.require('data/selection').get();
