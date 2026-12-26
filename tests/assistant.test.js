@@ -77,6 +77,21 @@
     return 'ok';
   });
 
+  test('assistant: a picture the person hands out goes to the AI beside the words, and none to a model that reads text only', async (assert) => {
+    await D.ensure(['flows', 'plan', 'raster']); const ring = [[15, 60], [15.002, 60], [15.002, 60.001], [15, 60.001], [15, 60]];
+    const meta = await datasets.create({ name: 'Assistentens karta', columns: [{ name: 'geometri', type: 'text' }], rows: [[JSON.stringify({ type: 'Polygon', coordinates: [ring] })]] }); created.push(meta.id);
+    const draw = () => toolUse('render_map', { dataset: meta.id, bounds: null, background: null }); const said = []; let answer = true;
+    const run = async (p, more = {}) => { world.calls = 0; world.bodies = []; world.script = [draw, () => words('En ruta.')]; return assistant.run(Object.assign({ provider: p, task: 'Titta på kartan', approve: async () => { throw new Error('no writing command'); }, picture: async (what) => { said.push(what); return answer; } }, more)); };
+    const got = () => JSON.parse(world.bodies[1]).messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).find((x) => x.type === 'tool_result');
+    const r = await run(provider); assert.ok(r.steps[0].ok, r.steps[0].error); assert.ok(said.length === 1 && said[0].to.includes('Mock assistant') && said[0].to.includes('claude-test'), 'the person sees which service and model');
+    const block = got().content; const image = block.find((x) => x.type === 'image'); const text = block.find((x) => x.type === 'text').text;
+    assert.ok(image && image.source.media_type === 'image/png' && image.source.data === said[0].image.base64, 'the picture as a picture'); assert.ok(!text.includes(image.source.data.slice(0, 100)) && text.includes('attached'), 'and not in the words');
+    await run(provider); assert.equal(said.length, 1, 'one yes for the dataset'); assert.ok(got().content.some((x) => x.type === 'image'));
+    const other = Object.assign({}, provider, { model: 'claude-other' }); answer = false; const no = await run(other); assert.equal(said.length, 2, 'another model is asked about'); assert.ok(no.steps[0].refused && !world.bodies[1].includes('"image"'), 'a no hands nothing out');
+    const sees = providers.seesImages; providers.seesImages = () => false; let blind; try { blind = await run(other); } finally { providers.seesImages = sees; } assert.ok(blind.steps[0].ok, blind.steps[0].error); assert.ok(said.length === 2 && !/base64|"image"/.test(JSON.stringify(got())), 'text only: nobody is asked and nothing is sent');
+    return 'ok';
+  });
+
   test('assistant: a refused command is not run and the refusal goes back to the AI; a closed question is an answer too', async (assert) => {
     const meta = await datasets.create({ name: 'Assistentprov nej', columns: [{ name: 'a', type: 'text' }], rows: [['x']] });
     created.push(meta.id);
@@ -131,7 +146,7 @@
       const approval = await waitFor(() => document.querySelector('dialog[open] [data-assistant-approve="apply_operation"]'), 5000, 'the approval dialog');
       assert.ok(/rename_column/.test(approval.textContent), 'the real arguments are shown: ' + approval.textContent);
       const dlg = approval.closest('dialog');
-      /** @type {HTMLElement} */ (dlg.querySelectorAll('.dm-dialog-actions dm-button button')[1]).click();
+      /** @type {HTMLElement} */ (dlg.querySelectorAll('.dm-dialog-actions dm-button[variant="primary"] button')[0]).click();
       const q = await waitFor(() => handle.panel.el.querySelector('[data-ask]'), 5000, 'the question in the panel');
       assert.equal(q.querySelector('b'), null, 'the question is text only');
       /** @type {HTMLElement} */ (q.querySelector('[data-ask-option="0"] button')).click();

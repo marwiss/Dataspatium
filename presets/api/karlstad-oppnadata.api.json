@@ -31,6 +31,12 @@
       "publisher": "Karlstad municipality",
       "description": "Karlstad municipality's open geodata: the areas of about 1,150 plans in force with their file number, type and decision date, and of the detailed plans in progress with a name and a link to the project page, and city districts, vacant plots, parks and control points. The plans' provisions are not included. No key.",
       "notes": "The layers are read from the service when the source is opened (GetCapabilities, 13 layers). CORS from file:// and the web verified on 2026-12-23."
+    },
+    "de": {
+      "name": "Karlstad: geltende und laufende Bebauungspläne (WFS)",
+      "publisher": "Gemeinde Karlstad",
+      "description": "Die offenen Geodaten der Gemeinde Karlstad: die Gebiete von etwa 1 150 geltenden Plänen mit Aktenzeichen, Typ und Beschlussdatum, die laufenden Bebauungspläne mit Name und Link zur Projektseite sowie Stadtteile, freie Grundstücke, Parks und Festpunkte. Die Festsetzungen der Pläne sind nicht enthalten. Ohne Schlüssel.",
+      "notes": "Die Ebenen werden beim Öffnen der Quelle vom Dienst gelesen (GetCapabilities, 13 Ebenen). CORS von file:// und aus dem Web geprüft am 2026-12-23."
     }
   }
 }

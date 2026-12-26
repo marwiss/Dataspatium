@@ -27,6 +27,11 @@
    "description": "Finland's plan index from the built environment information system (Ryhti): valid and pending local detailed and master plans with identifier, type, approval date, lifecycle status and links to the plan documents. Covers plans approved from 2024; nationwide from 2029.",
    "notes": "The collections are read when the source is opened: pub_valid_ld_plan_ix_gs (detailed plans), pub_valid_lm_plan_ix_gs (master plans) and the pending ones. At most 3,000 features per page. Whole plans in the national plan data model (JSON) are imported as files."
   },
+  "de": {
+    "name": "Ryhti Plandaten (OGC API Features)",
+    "description": "Das Planverzeichnis Finnlands aus dem Informationssystem der gebauten Umwelt (Ryhti): geltende und laufende Bebauungs- und Flächennutzungspläne mit Kennung, Typ, Genehmigungsdatum, Stand und Links zu den Planunterlagen. Umfasst Pläne, die ab 2024 beschlossen wurden; landesweit ab 2029.",
+    "notes": "Die Sammlungen werden beim Öffnen der Quelle gelesen: pub_valid_ld_plan_ix_gs (Bebauungspläne), pub_valid_lm_plan_ix_gs (Flächennutzungspläne) und die laufenden. Höchstens 3 000 Objekte je Seite. Ganze Pläne im nationalen Plandatenmodell (JSON) werden als Dateien importiert."
+  },
   "da": {
    "name": "Ryhti plandata (OGC API Features)",
    "description": "Finlands planindeks fra Ryhti: gældende og igangværende asemakaava- og yleiskaava-planer med id, type, godkendelsesdato, livscyklusstatus og links til plandokumenterne. Dækker planer godkendt fra 2024; landsdækkende fra 2029.",

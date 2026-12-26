@@ -27,6 +27,11 @@
       "description": "Sea, coast and water layers: protected areas, water bodies, fisheries and more. Choose a layer and fetch the features with geometry.",
       "notes": "The layers are read from the service when the source is opened (GetCapabilities or the service directory). Answers are GeoJSON in WGS 84 and open as maps."
     },
+    "de": {
+      "name": "Havs- och vattenmyndigheten Geodaten (WFS)",
+      "description": "Ebenen zu Meer, Küste und Gewässern: Schutzgebiete, Wasserkörper, Fischerei und mehr. Eine Ebene wählen und die Objekte mit Geometrie abrufen.",
+      "notes": "Die Ebenen werden beim Öffnen der Quelle vom Dienst gelesen (GetCapabilities oder das Dienstverzeichnis). Die Antworten sind GeoJSON in WGS 84 und öffnen sich als Karten."
+    },
     "da": {
       "name": "Havs- och vattenmyndigheten geodata (WFS)",
       "description": "Hav, kyst og vand fra HaV: beskyttede områder, vandforekomster, fiskeri med mere. Vælg et lag og hent objekterne med geometri.",

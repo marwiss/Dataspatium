@@ -67,6 +67,29 @@
 @media (min-width: 600px) { .dm-topbar.dm-fit-8 .dm-tb-assistant { display: none; } }
 .dm-topbar.dm-fit-10 :is(.dm-brand dm-icon, .dm-tb-sep) { display: none; }
 .dm-topbar.dm-fit-10 .dm-brand { border-right: 0; padding-right: 0; margin-right: 0; }
+/* Who works in the app but the person (P-2840): the command in words, Stopp, and afterwards how much was changed. Of one width, so that the row stands still while commands come and go. */
+.dm-tb-ai { display: inline-flex; align-items: center; gap: var(--dm-s-1); flex: 0 0 auto; }
+.dm-tb-ai[hidden] { display: none; }
+.dm-tb-ai .dm-tb-ai-main { padding: 0 var(--dm-s-2); gap: var(--dm-s-2); border: 1px solid var(--dm-border); }
+.dm-tb-ai:is([data-ai-work="writing"], [data-ai-work="asking"]) .dm-tb-ai-main { border-color: var(--dm-accent); background: var(--dm-accent-soft); color: var(--dm-accent); }
+.dm-tb-ai[data-ai-work="writing"] .dm-tb-ai-main dm-icon { animation: dm-pulse 1.2s ease-in-out infinite; }
+.dm-tb-ai-words { display: block; width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-size: var(--dm-text-sm); }
+.dm-tb-ai-counts { display: inline-flex; gap: var(--dm-s-2); font-size: var(--dm-text-sm); font-variant-numeric: tabular-nums; }
+.dm-tb-ai-counts [data-change] { padding: 0 var(--dm-s-1); border-radius: var(--dm-radius-sm); color: var(--dm-text); }
+[data-change="added"] { --dm-change: var(--dm-change-added); --dm-change-soft: var(--dm-change-added-soft); }
+[data-change="changed"] { --dm-change: var(--dm-change-changed); --dm-change-soft: var(--dm-change-changed-soft); }
+[data-change="removed"] { --dm-change: var(--dm-change-removed); --dm-change-soft: var(--dm-change-removed-soft); }
+.dm-tb-ai-counts [data-change] { background: var(--dm-change-soft); box-shadow: inset 0 -2px 0 var(--dm-change); }
+/* Where the row has no room for the words they stand under the symbol while something goes on. */
+.dm-topbar:is(.dm-fit-4, .dm-fit-5, .dm-fit-6, .dm-fit-7, .dm-fit-8, .dm-fit-9, .dm-fit-10) .dm-tb-ai-words { position: absolute; top: calc(100% + var(--dm-s-2)); right: 0; z-index: var(--dm-z-drawer); width: max-content; max-width: min(48ch, 80vw); padding: var(--dm-s-2) var(--dm-s-3); border: 1px solid var(--dm-accent); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); box-shadow: var(--dm-shadow-lg); pointer-events: none; }
+.dm-mode-btn[data-ai-here] { box-shadow: inset 0 0 0 2px var(--dm-accent); }
+@media (max-width: 1099px) { .dm-tb-ai-words { position: absolute; top: calc(100% + var(--dm-s-2)); right: 0; z-index: var(--dm-z-drawer); width: max-content; max-width: min(48ch, 60vw); padding: var(--dm-s-2) var(--dm-s-3); border: 1px solid var(--dm-accent); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); box-shadow: var(--dm-shadow-lg); pointer-events: none; } .dm-tb-ai-main { min-width: 44px; } }
+@media (max-width: 599px) { .dm-tb-ai-counts [data-change]:not(:first-child) { display: none; } }
+@media (prefers-reduced-motion: reduce) { .dm-tb-ai .dm-tb-ai-main dm-icon { animation: none; } }
+/* What an AI has just changed in a table: the row's bar at its edge and the cells it wrote in; the first column says it in words. */
+dm-table .dm-tr[data-change] > .dm-td:first-child { box-shadow: inset var(--dm-change-bar-w) 0 0 var(--dm-change); }
+dm-table .dm-tr[data-change="added"] > .dm-td, dm-table .dm-td[data-change] { background: var(--dm-change-soft); }
+dm-table .dm-td[data-change] { box-shadow: inset 0 -2px 0 var(--dm-change); }
 .dm-tb-sep { width: 1px; height: var(--dm-s-5); background: var(--dm-border); flex: 0 0 auto; margin: 0 var(--dm-s-1); }
 .dm-tb-save { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; color: var(--dm-ok); flex: 0 0 auto; }
 .dm-tb-save[data-state="saving"] { color: var(--dm-accent); }
@@ -169,6 +192,28 @@ dm-splitter:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-
 .dm-drawer-head { display: flex; align-items: center; justify-content: space-between; gap: var(--dm-s-2); height: 40px; padding: 0 var(--dm-s-4); font-size: var(--dm-text-xs); font-weight: var(--dm-weight-semibold); text-transform: uppercase; letter-spacing: 0.04em; color: var(--dm-text-muted); border-bottom: 1px solid var(--dm-border); flex: 0 0 auto; }
 .dm-drawer .dm-log { height: var(--dm-drawer-h); overflow: auto; padding: var(--dm-s-2) var(--dm-s-4); font-family: var(--dm-font-mono); font-size: var(--dm-text-xs); }
 .dm-shell[data-drawer="closed"] .dm-drawer { display: none; }
+.dm-drawer-head :is(dm-tabs, dm-switch) { text-transform: none; letter-spacing: 0; }
+/* The log of what an AI does (P-2839). */
+.dm-ailog-host { height: var(--dm-drawer-h); overflow: auto; }
+.dm-ailog-host[hidden], .dm-drawer .dm-log[hidden], .dm-drawer-head .dm-row[hidden] { display: none; }
+.dm-ailog-list { margin: 0; padding: 0; list-style: none; }
+.dm-ailog-row { display: flex; align-items: flex-start; gap: var(--dm-s-2); padding: 0 var(--dm-s-4); border-bottom: 1px solid var(--dm-border); }
+.dm-ailog-row[data-nested] { padding-left: var(--dm-s-8); }
+.dm-ailog-row > details { flex: 1 1 auto; min-width: 0; }
+.dm-ailog-row summary { display: flex; align-items: baseline; gap: var(--dm-s-3); padding: var(--dm-s-2) 0; cursor: pointer; font-size: var(--dm-text-sm); }
+.dm-ailog-row summary time { flex: 0 0 auto; color: var(--dm-text-muted); font-family: var(--dm-font-mono); font-size: var(--dm-text-xs); }
+.dm-ailog-row dm-badge { flex: 0 0 auto; }
+.dm-ailog-what { display: flex; flex-wrap: wrap; column-gap: var(--dm-s-2); flex: 2 1 0; min-width: 0; overflow-wrap: anywhere; }
+.dm-ailog-row[data-writes="false"] .dm-ailog-what > strong { font-weight: var(--dm-weight-regular); }
+.dm-ailog-effect { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.dm-ailog-acts { display: flex; flex: 0 0 auto; padding: var(--dm-s-1) 0; }
+.dm-ailog-more { margin: 0 0 var(--dm-s-2); font-size: var(--dm-text-xs); }
+.dm-ailog-more > div { display: grid; grid-template-columns: minmax(8ch, 20ch) minmax(0, 1fr); gap: var(--dm-s-3); }
+.dm-ailog-more dt { color: var(--dm-text-muted); overflow-wrap: anywhere; }
+.dm-ailog-more dd { margin: 0; overflow-wrap: anywhere; }
+.dm-ailog-foot { padding: var(--dm-s-2) var(--dm-s-4); }
+@media (max-width: 1099px), (any-pointer: coarse) { .dm-ailog-row summary { min-height: 44px; } }
+@media (max-width: 759px) { .dm-ailog-row { flex-wrap: wrap; } .dm-ailog-row > details { flex: 1 1 100%; } .dm-ailog-row summary { flex-wrap: wrap; } .dm-ailog-what { flex: 1 1 100%; order: 1; } }
 .dm-log:empty::before { content: attr(data-empty); color: var(--dm-text-muted); font-family: var(--dm-font-sans); }
 .dm-log li { display: flex; gap: var(--dm-s-3); padding: 1px 0; }
 .dm-log time { color: var(--dm-text-faint); flex: 0 0 auto; }
@@ -1352,12 +1397,12 @@ button.dm-gantt-fold, .dm-gantt-label { cursor: pointer; }
 .dm-plan-actions, .dm-view-actions { flex-wrap: wrap; }
 /* A head's actions kept on one line beside the title (G8): what does not fit goes under Fler alternativ (ui/menu overflow). */
 .dm-view-actions.dm-view-actions-fit { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; }
-/* The model view's head (B-144): the tabs always whole; the title takes the room up to its whole width (its count first to go, then
+/* The model view's head (B-144): the tabs always whole, without their icons when even a row of their own is too short; the title takes the room up to its whole width (its count first to go, then
    an ellipsis) and the actions the rest, at least their compact width (ui/menu overflow keepMin); below the title's least width the
    head takes two rows, the title on the first. */
 .dm-model-head > .dm-view-title { flex: 100 1 var(--dm-view-title-min-w); max-width: max-content; }
 .dm-model-head > .dm-view-title > dm-badge { flex: 0 0 auto; }
-.dm-model-head > .dm-view-tabs-wrap { flex: 0 0 auto; }
+.dm-model-head > .dm-view-tabs-wrap { flex: 0 1 auto; }
 .dm-model-head > .dm-view-actions { flex: 0 0 auto; }
 /* With a main action (Ritningar in 2D), a narrow head has it beside the name and the tabs on the second row, not the action on a third. */
 .dm-model-head:has(> .dm-view-actions:not(:empty)) { container-type: inline-size; }

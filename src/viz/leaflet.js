@@ -673,7 +673,7 @@
     }
     /** Walk a geometry into drawing commands: rings (closed), lines and points in pixel coordinates. */
     function shapes(geometry, tr) {
-      const px = (c) => { const p = project(c[0], c[1]); return [p[0] * tr.s + tr.tx, p[1] * tr.s + tr.ty]; };
+      const px = tr.to ? (c) => tr.to(c) : (c) => { const p = project(c[0], c[1]); return [p[0] * tr.s + tr.tx, p[1] * tr.s + tr.ty]; };
       const out = { rings: [], lines: [], points: [] };
       const visit = (g) => {
         if (!g) return;
@@ -776,12 +776,12 @@
     }
     /** The layers' credits, each once. @returns {string[]} */
     const creditsOf = (prepared) => Array.from(new Set(prepared.layers.map((l) => l.credit).filter(Boolean)));
-    /** The layers as an SVG document (no tiles). */
+    /** The layers as an SVG document (no tiles); `size.to` places [lon, lat] on it when it is not drawn in Web Mercator (viz/map-picture). */
     function drawSvg(prepared, def, size) {
       const tk = theme.tokens();
       const width = size.width || 800; const height = size.height || 480;
-      const tr = transform(prepared, def, width, height);
-      const parts = [`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`, `<rect width="${width}" height="${height}" fill="${tk.background}"/>`];
+      const tr = size.to ? { to: size.to } : transform(prepared, def, width, height);
+      const parts = [`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`, `<rect width="${width}" height="${height}" fill="${size.to ? '#ffffff' : tk.background}"/>`];
       // A comprehensive plan's hatches as patterns, one per kind and colour (viz/op-symbols draws the same lines on a canvas).
       const op = D.has('viz/op-symbols') ? D.require('viz/op-symbols') : null;
       const patterns = new Map();

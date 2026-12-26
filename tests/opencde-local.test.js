@@ -161,7 +161,8 @@
         press(center(), '[data-local-connect]');
         await until(() => center().querySelector('[data-opencde-local]') && w.opened.length, 'the sign-in begun').catch((/** @type {any} */ e) => { throw new Error([e.message, w.asked.join(), w.calls.map((/** @type {any} */ c) => c.path).join(), w.opened.join(), document.querySelectorAll('dialog[open]').length, center().innerText.slice(0, 700)].join(' ## ')); });
         assert.equal(w.asked.length, 1, 'one question for all of it: ' + w.asked.join());
-        await until(() => center().textContent.includes(t('opencde.deeplink.signin')), 'the document of the link waits for the sign-in');
+        // From a web server the test's window that never opens is a blocked one, and the page says that instead.
+        await until(() => [t('opencde.deeplink.signin'), t('opencde.manual.blocked')].some((x) => center().textContent.includes(x)), 'the document of the link waits for the sign-in').catch((/** @type {any} */ e) => { throw new Error(e.message + ' ## ' + center().innerText.slice(0, 700)); });
         // The same link again, by another of the computer's names: the source's own page, the sign-in offered and not begun.
         const kept = (await connectors.list()).length; await shell.activate('hantera'); D.require('api/families/opencde').cancelPopup(); await wait(100);
         w.calls.length = 0; w.asked.length = 0; w.opened.length = 0;

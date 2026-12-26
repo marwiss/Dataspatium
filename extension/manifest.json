@@ -1,0 +1,37 @@
+{
+  "manifest_version": "0.3",
+  "name": "dataspatium",
+  "display_name": "Dataspatium",
+  "version": "0.0.0",
+  "description": "Lets Claude work with the data, maps and building models in Dataspatium, open in your browser.",
+  "long_description": "Claude opens Dataspatium in your browser and asks to be connected. You say yes there. Claude can then read what you have in the app and suggest changes; everything that changes something is shown to you in the app and runs only when you approve it. Claude can never approve, publish or sign for you.\n\nWhat Claude reads in the app is sent to Anthropic, like the rest of the conversation. The extension itself sends nothing over the internet: it talks with your browser on this computer.",
+  "author": { "name": "Dataspatium", "url": "https://github.com/MarWiss/Dataspatium" },
+  "repository": { "type": "git", "url": "https://github.com/MarWiss/Dataspatium.git" },
+  "homepage": "https://marwiss.github.io/Dataspatium/",
+  "support": "https://github.com/MarWiss/Dataspatium/issues",
+  "icon": "icon.png",
+  "server": {
+    "type": "node",
+    "entry_point": "server.js",
+    "mcp_config": { "command": "node", "args": ["${__dirname}/server.js"], "env": { "DATASPATIUM_APP": "${user_config.app}" } }
+  },
+  "tools": [
+    { "name": "open_app", "description": "Opens Dataspatium in your browser and connects the chat with it, when you have said yes there" },
+    { "name": "list_commands", "description": "Lists the app's commands" },
+    { "name": "run_command", "description": "Runs one of the app's commands; you approve in the app what changes something" },
+    { "name": "read_run", "description": "Reads the answer of a command that took long" },
+    { "name": "stop_run", "description": "Stops a command that still runs" }
+  ],
+  "keywords": ["IFC", "BIM", "GIS", "data", "maps"],
+  "license": "LicenseRef-PolyForm-Strict-1.0.0",
+  "compatibility": { "platforms": ["darwin", "win32"], "runtimes": { "node": ">=18.2.0" } },
+  "user_config": {
+    "app": {
+      "type": "string",
+      "title": "The app's address",
+      "description": "Leave it as it is for the app on the web. If you have the app in a folder, write the path to its index.html.",
+      "default": "https://marwiss.github.io/Dataspatium/",
+      "required": false
+    }
+  }
+}

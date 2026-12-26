@@ -32,6 +32,28 @@
   ],
   "i18n": {
     "en": {"name": "SCB Statistical Database (API v2, beta)", "publisher": "Statistics Sweden (SCB)", "description": "The same statistics as the SCB Statistical Database through SCB's new API: search among tables instead of browsing the tree. The API is in beta and may change.", "endpoints": {"tables": {"name": "Search tables", "description": "List of tables matching the search words, with id, period and subject path.", "params": {"query": {"label": "Search words"}, "pastDays": {"label": "Updated in the last days"}}}}, "dataset": {"tables": "SCB tables: {query}"}},
+    "de": {
+      "name": "SCB Statistikdatenbank (API v2, Beta)",
+      "publisher": "Statistik Schweden (SCB)",
+      "description": "Dieselbe Statistik wie die SCB Statistikdatenbank über die neue API von SCB: Tabellen suchen, statt im Baum zu blättern. Die API ist im Beta-Stadium und kann sich ändern.",
+      "endpoints": {
+        "tables": {
+          "name": "Tabellen suchen",
+          "description": "Liste der Tabellen zu den Suchwörtern, mit Kennung, Periode und Themenpfad.",
+          "params": {
+            "query": {
+              "label": "Suchwörter"
+            },
+            "pastDays": {
+              "label": "Aktualisiert in den letzten Tagen (Anzahl)"
+            }
+          }
+        }
+      },
+      "dataset": {
+        "tables": "SCB-Tabellen: {query}"
+      }
+    },
     "da": {"name": "SCB Statistikdatabasen (API v2, beta)", "publisher": "Statistiska centralbyrån (SCB, Sveriges statistik)", "description": "Samme statistik som SCB Statistikdatabasen via SCB's nye API: søg blandt tabeller i stedet for at gennemse træet. API'et er i beta og kan ændres.", "endpoints": {"tables": {"name": "Søg tabeller", "description": "Liste over tabeller, der matcher søgeordene, med id, periode og emnesti.", "params": {"query": {"label": "Søgeord"}, "pastDays": {"label": "Opdateret inden for de seneste dage"}}}}, "dataset": {"tables": "SCB tabeller: {query}"}},
     "nb": {"name": "SCB Statistikdatabasen (API v2, beta)", "publisher": "Statistiska centralbyrån (SCB, Sveriges statistikkbyrå)", "description": "Samme statistikk som SCB Statistikdatabasen via SCBs nye API: søk blant tabeller i stedet for å bla i treet. API-et er i beta og kan endres.", "endpoints": {"tables": {"name": "Søk tabeller", "description": "Liste over tabeller som matcher søkeordene, med id, periode og emnesti.", "params": {"query": {"label": "Søkeord"}, "pastDays": {"label": "Oppdatert de siste dagene"}}}}, "dataset": {"tables": "SCB tabeller: {query}"}},
     "fi": {"name": "SCB Statistikdatabasen (API v2, beta)", "publisher": "Ruotsin tilastokeskus (SCB)", "description": "Sama tilasto kuin SCB:n tilastotietokannassa SCB:n uuden rajapinnan kautta: hae taulukoita puun selaamisen sijaan. Rajapinta on beta-vaiheessa ja voi muuttua.", "endpoints": {"tables": {"name": "Hae taulukoita", "description": "Luettelo hakusanoja vastaavista taulukoista id:n, jakson ja aihepolun kera.", "params": {"query": {"label": "Hakusanat"}, "pastDays": {"label": "Päivitetty viime päivinä"}}}}, "dataset": {"tables": "SCB taulukot: {query}"}},

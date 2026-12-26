@@ -1,0 +1,182 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Tests of what the person sees of an AI at work (P-2839, P-2840, B-413): every command run for an AI or a program is in the log and the
+ * person's own are not; secrets are masked; the log says what was changed and takes it back; it is kept, capped and says so; Stopp ends
+ * the command and closes the way in; the top bar, the followed view and the marks in the table, on the map and in the model.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('dataspatium.ai.follow');
+  const { test } = D.require('tests/harness');
+  const t = D.require('ui/i18n').t;
+  const datasets = D.require('data/datasets');
+  const log = () => D.require('data/ai-log');
+  const marks = D.require('data/ai-marks');
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function waitFor(fn, ms = 8000, what = 'condition') { for (const until = performance.now() + ms; ;) { const v = await fn(); if (v) return v; if (performance.now() > until) throw new Error('timeout waiting for ' + what); await wait(40); } }
+  const yes = async () => true;
+  const bridge = { ai: true, by: { way: 'bridge', name: 'Provprogrammet', version: '1.2' } };
+  const run = (name, args, o = {}) => D.require('data/commands').run(name, args, Object.assign({ approve: yes }, bridge, o));
+  const table = (name) => datasets.create({ name, columns: [{ name: 'kommun', type: 'text' }, { name: 'antal', type: 'integer' }], rows: [['Ale', 10], ['Borås', 3], ['Kil', 5]] });
+  const edit = (id, rowid, value) => ({ dataset: id, operation: 'edit_cell', params: JSON.stringify({ rowid, column: 'antal', value: String(value) }) });
+  /** The newest entry of a command, once what it changed has been told. */
+  async function newest(name) { await D.require('data/commands').looked(); return (await log().list()).entries.find((e) => !name || e.command === name); }
+  async function withApp(fn, width = 1400) {
+    await D.ensure(['flows']);
+    const root = document.createElement('div'); root.style.cssText = `position:absolute; left:-10000px; top:0; width:${width}px; height:900px;`; document.body.appendChild(root);
+    history.replaceState(null, '', location.pathname + location.search);
+    let shell = null;
+    try { shell = await D.require('app').start(root); await waitFor(() => shell.aiWork, 8000, 'the pill'); shell.aiWork.tuning.hands = 0; shell.aiWork.tuning.move = 0; shell.aiWork.tuning.say = 0; shell.aiWork.tuning.linger = 200; await fn(shell, root); } finally {
+      marks.clear(); if (shell && shell.active && shell.active.deactivate) shell.active.deactivate(); root.remove(); for (const d of document.querySelectorAll('dialog[open]')) /** @type {any} */ (d).close();
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+  }
+
+  test('ai log: what a program runs is logged with who, where and what it changed, and the person\'s own runs are not', async (assert) => {
+    await D.ensure(['flows']); await log().clear(); const ds = await table('Loggtabell');
+    try {
+      const commands = D.require('data/commands');
+      assert.ok((await commands.run('read_rows', { dataset: ds.id }, {})).ok, 'the person reads'); assert.equal((await log().list()).total, 0, 'their own hand is not logged');
+      assert.ok((await run('read_rows', { dataset: ds.id })).ok); const read = await newest();
+      assert.ok(read.command === 'read_rows' && !read.writes && read.state === 'done' && read.approved === null && read.by.name === 'Provprogrammet' && read.by.way === 'bridge' && read.dataset.name === 'Loggtabell', JSON.stringify(read));
+      const done = await run('apply_operation', edit(ds.id, 2, 33)); assert.ok(done.ok, done.error); const e = await newest('apply_operation');
+      assert.ok(e.writes && e.approved === true && e.mode === 'bearbeta' && e.title && e.args.some(([k, v]) => k === 'column' && v === 'antal'), JSON.stringify(e));
+      assert.deepEqual([e.changed.added, e.changed.changed, e.changed.removed], [0, 1, 0], 'one row changed');
+      const m = marks.of(ds.id); assert.ok(m && m.kinds[2] === 'changed' && m.cells[2].join() === 'antal', JSON.stringify(m));
+      assert.ok((await run('apply_operation', edit(ds.id, 1, 11), { approve: async () => false })).ok === false); const no = await newest('apply_operation');
+      assert.ok(no.state === 'refused' && no.approved === false && !no.changed, JSON.stringify(no));
+      const wrong = await run('read_rows', { dataset: 'finns inte' }); assert.ok(!wrong.ok); const bad = await newest('read_rows'); assert.ok(bad.state === 'error' && bad.error, JSON.stringify(bad));
+      // What the program itself may read of it holds no argument values.
+      const told = await run('list_ai_log', { limit: 10 }); assert.ok(told.ok, told.error); assert.ok(told.result.entries.length >= 4 && told.result.entries.every((x) => !('args' in x) && !('title' in x)) && told.result.entries.some((x) => x.changed === 1 && x.program === 'Provprogrammet'), JSON.stringify(told.result).slice(0, 400));
+    } finally { marks.clear(); await datasets.remove(ds.id); }
+    return 'ok';
+  });
+
+  test('ai log: keys, tokens and passwords never reach the log', async (assert) => {
+    await D.ensure(['flows']); const l = log(); const H = l.HIDDEN;
+    assert.equal(l.brief('api_key', 'abc123'), H); assert.equal(l.brief('losenord', 'hemligt'), H); assert.equal(l.brief('salt', 'x'), H);
+    for (const [text, gone] of [['Authorization: Bearer abcdefgh12345', 'abcdefgh12345'], ['key sk-abcdefghij123', 'abcdefghij123'], ['https://ombud:ord@server.se/x', 'ord@'], ['https://a.se/?token=hemligt1&x=1', 'hemligt1'], ['password = "hemligt2"', 'hemligt2']]) assert.ok(!l.masked(text).includes(gone), text + ' -> ' + l.masked(text));
+    assert.ok(!l.brief('params', '{"a": {"apiKey": "hemligt3"}, "b": 1}').includes('hemligt3'), 'a key inside'); assert.equal(l.masked('Vägg S, 3,5 m'), 'Vägg S, 3,5 m', 'other text stands');
+    assert.ok(!JSON.stringify(l.short({ dataset: 'a', operation: 'pseudonymize', params: JSON.stringify({ columns: ['namn'], salt: 'hemligt4' }) })).includes('hemligt4'), 'an operation\'s salt');
+    return 'ok';
+  });
+
+  test('ai log: the last change is undone from the log, one that others have built on is not, and what was made goes to the trash', async (assert) => {
+    await D.ensure(['flows']); await log().clear(); const ds = await table('Ångertabell'); const ids = [ds.id];
+    const value = async (rowid) => (await (await datasets.ensureOpen(ds.id)).engine.exec('select antal from data where rowid = ' + rowid))[0].values[0][0];
+    try {
+      await run('apply_operation', edit(ds.id, 1, 100)); const first = await newest('apply_operation'); await run('apply_operation', edit(ds.id, 2, 200)); const second = await newest('apply_operation');
+      assert.equal(await log().undoable(first), null, 'not the first while the second stands'); assert.equal(await log().undoable(second), 'steps');
+      assert.ok(await log().undo(second)); assert.equal(await value(2), 3, 'back'); assert.equal(await value(1), 100, 'the first stands'); assert.ok(!marks.of(ds.id), 'no marks left');
+      const again = (await log().list()).entries.find((e) => e.id === first.id); assert.equal(await log().undoable(again), 'steps', 'now the first is the last'); assert.ok(await log().undo(again)); assert.equal(await value(1), 10);
+      await run('apply_operation', edit(ds.id, 3, 300)); const third = await newest('apply_operation'); await D.require('data/recipes').apply(ds.id, 'edit_cell', { rowid: 1, column: 'antal', value: '7' });
+      assert.equal(await log().undoable(third), null, 'the person has changed it since'); assert.equal(await log().undo(third), false); assert.equal(await value(3), 300);
+      const made = await run('copy_dataset', { dataset: ds.id, name: 'Ångerkopia' }); assert.ok(made.ok, made.error); const copy = await newest('copy_dataset'); ids.push(...copy.made.map((x) => x.id));
+      assert.ok(copy.made.length === 1 && copy.made[0].name === 'Ångerkopia', JSON.stringify(copy)); assert.equal(await log().undoable(copy), 'made'); assert.ok(await log().undo(copy)); assert.ok((await datasets.get(copy.made[0].id)).trashed, 'in the trash');
+    } finally { marks.clear(); for (const id of ids) await datasets.remove(id).catch(() => {}); }
+    return 'ok';
+  });
+
+  test('ai log: full, it lets go of what only read first and says what it has let go of; a run cut off by a reload is said to be', async (assert) => {
+    await D.ensure(['flows']); const l = log(); await l.clear(); const was = Object.assign({}, l.tuning); const heard = []; const off = l.subscribe((type, x) => { if (type === 'dropped') heard.push(x); });
+    try {
+      l.tuning.max = 4; l.tuning.every = 1; const put = (writes) => { const e = l.begin({ name: writes ? 'x_write' : 'x_read', title: 'x', args: {}, by: { way: 'bridge' }, writes }); l.end(e, { state: 'done' }); };
+      for (const w of [true, false, false, true, false]) put(w); await wait(30); let got = await waitFor(async () => { const r = await l.list(); return r.total === 4 && r.dropped && r; }, 4000, 'trimmed');
+      assert.ok(got.entries.filter((e) => e.writes).length === 2 && got.dropped.read === 1 && got.dropped.wrote === 0, JSON.stringify(got.dropped));
+      for (let i = 0; i < 4; i++) put(true); got = await waitFor(async () => { const r = await l.list(); return r.total === 4 && r.dropped.wrote === 2 && r; }, 4000, 'changes let go of');
+      assert.ok(heard.some((x) => x.now > 0) && got.dropped.until, 'and said: ' + JSON.stringify(heard));
+      const idb = D.require('platform/storage/idb'); const row = got.entries[0]; await idb.setSetting(l.PREFIX + row.id, Object.assign({}, row, { state: 'running' })); assert.equal((await l.list()).entries[0].state, 'lost');
+    } finally { Object.assign(l.tuning, was); off(); await l.clear(); }
+    assert.ok((await l.list()).total === 0 && !(await l.list()).dropped, 'emptied');
+    return 'ok';
+  });
+
+  test('ai at work: the top bar says the mode and the command, the view follows, and Stopp ends it and closes the way in', async (assert) => {
+    const ds = await table('Följtabell'); const other = await table('Den egna'); let turnedOff = 0;
+    try {
+      await withApp(async (shell, root) => {
+        const pill = root.querySelector('[data-ai-work]'); assert.ok(pill.hidden, 'nobody at work');
+        shell.store.set({ selectedId: other.id }); await shell.activate('hantera');
+        let answer = /** @type {any} */ (null); const asked = new Promise((r) => { answer = r; });
+        const going = run('apply_operation', edit(ds.id, 1, 42), { approve: () => asked });
+        await waitFor(() => pill.getAttribute('data-ai-work') === 'asking', 5000, 'asking'); assert.ok(!pill.hidden && pill.textContent.includes(t('mode.bearbeta')), pill.textContent);
+        await waitFor(() => shell.store.get().mode === 'bearbeta' && shell.store.get().selectedId === ds.id, 8000, 'the view there before the answer');
+        assert.ok(root.querySelector('.dm-mode-btn[data-mode="bearbeta"][data-ai-here]'), 'the mode marked');
+        assert.ok(pill.querySelector('.dm-tb-ai-words').getBoundingClientRect().width > 0, 'the command in words is seen');
+        answer(true); assert.ok((await going).ok);
+        const tr = await waitFor(() => root.querySelector('dm-table .dm-tr[data-change="changed"]'), 8000, 'the row marked'); assert.ok(tr.querySelector('.dm-td[data-change="changed"]').textContent === '42' && tr.textContent.includes(t('compare.kind.label.changed')), 'the cell, and the change in words: ' + tr.textContent);
+        await waitFor(() => pill.getAttribute('data-ai-work') === 'marks', 5000, 'at rest'); assert.ok(pill.textContent.includes('~1') && root.querySelector('[data-ai-spoken]').getAttribute('aria-live') === 'polite', pill.textContent);
+        pill.querySelector('[data-ai-marks-clear] button').click(); await waitFor(() => pill.hidden && !root.querySelector('dm-table .dm-tr[data-change]'), 5000, 'the marks gone');
+        // What the person has written in the workspace holds the view.
+        shell.store.set({ selectedId: other.id }); await waitFor(() => root.querySelector('.dm-center dm-table'), 5000, 'the table'); const field = document.createElement('input'); shell.slots.center.appendChild(field); field.focus(); field.value = 'halvskrivet'; field.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+        assert.equal(shell.aiWork.busy(), 'written'); assert.ok((await run('apply_operation', edit(ds.id, 1, 43))).ok); await wait(150);
+        assert.equal(shell.store.get().selectedId, other.id, 'not taken from the person'); field.remove(); marks.clear();
+        // Stopp.
+        const off = log().onStop(() => { turnedOff++; }); let refuse = /** @type {any} */ (null);
+        const held = run('apply_operation', edit(ds.id, 1, 44), { approve: () => new Promise((r) => { refuse = r; }) }); await waitFor(() => refuse, 5000, 'asked');
+        pill.querySelector('[data-ai-stop] button').click(); refuse(true); const out = await held; off();
+        assert.ok(!out.ok && turnedOff === 1, JSON.stringify(out)); assert.equal((await newest('apply_operation')).state, 'stopped');
+        // Turned off, the view stays; only a switch for the person does it.
+        shell.store.set({ selectedId: other.id }); shell.aiWork.setFollow(false); await run('apply_operation', edit(ds.id, 1, 45)); await wait(100); assert.equal(shell.store.get().selectedId, other.id); shell.aiWork.setFollow(true);
+      });
+    } finally { await datasets.remove(ds.id); await datasets.remove(other.id); }
+    return 'ok';
+  }, 60000);
+
+  test('ai log: the tab beside the events lists the commands, shows where, undoes and empties', async (assert) => {
+    await D.ensure(['flows']); await log().clear(); const ds = await table('Fliktabell');
+    try {
+      await withApp(async (shell, root) => {
+        await run('apply_operation', edit(ds.id, 2, 77)); await newest(); marks.clear(); await shell.activate('hantera');
+        await shell.showAiLog(); const host = root.querySelector('.dm-ailog-host'); const row = await waitFor(() => host.querySelector('[data-ai-entry="apply_operation"]'), 5000, 'the row');
+        assert.ok(!host.hidden && root.querySelector('.dm-log').hidden && shell.el.getAttribute('data-drawer') === 'open', 'the log open on the tab');
+        assert.ok(row.textContent.includes('Fliktabell') && row.textContent.includes('Provprogrammet 1.2') && row.textContent.includes(t('ailog.n.changed', { n: 1 })) && row.textContent.includes(t('ailog.state.done')), row.textContent);
+        row.querySelector('[data-ai-show] button').click(); await waitFor(() => shell.store.get().mode === 'bearbeta' && shell.store.get().selectedId === ds.id, 8000, 'shown');
+        row.querySelector('[data-ai-undo] button').click(); await waitFor(() => host.querySelector('[data-ai-entry="apply_operation"][data-state="undone"]'), 8000, 'undone');
+        assert.ok(!host.querySelector('[data-ai-undo]'), 'nothing more to undo');
+        // Saved as a file: the texts go through the review, and a cell cannot be a formula.
+        const files = D.require('platform/files'); const real = files.download; let saved = /** @type {any} */ (null); files.download = (blob, name) => { saved = { blob, name }; };
+        try { assert.ok(await shell.aiLogView.saveFile()); assert.ok(/\.csv$/.test(saved.name) && (await saved.blob.text()).includes('"apply_operation"'), saved.name); } finally { files.download = real; }
+        root.querySelector('[data-ai-log-clear] button').click(); const ask = await waitFor(() => document.querySelector('dialog[open]'), 5000, 'the question'); Array.from(ask.querySelectorAll('button')).find((b) => b.textContent.trim() === t('ailog.clear')).click();
+        await waitFor(() => !host.querySelector('[data-ai-entry]') && host.textContent.includes(t('ailog.empty')), 5000, 'emptied');
+        shell.logTabs.dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'events' } })); assert.ok(!root.querySelector('.dm-log').hidden && host.hidden, 'the events again');
+        shell.toggle('drawer');
+      });
+    } finally { await datasets.remove(ds.id); }
+    return 'ok';
+  }, 60000);
+
+  test('ai marks: new, changed and removed places on the map, each with a line of its own, and the objects of a model', async (assert) => {
+    const map = await datasets.create({ name: 'Märkkarta', columns: [{ name: 'namn', type: 'text' }, { name: 'geometry', type: 'text' }], rows: [['A', '{"type":"Point","coordinates":[15,60]}'], ['B', '{"type":"Point","coordinates":[15.1,60]}'], ['C', '{"type":"Point","coordinates":[15.2,60]}']] });
+    const m = D.require('tests/fixtures/small-ifc').start({ name: 'marken.ifc' });
+    const wall = (n, x) => m.add(`IFCWALL('${m.G()}',$,'${n}',$,$,#${m.place(x)},#${m.box(3, 0.2, 2.5)},$,$)`); const [a, b] = [wall('Vägg A', 0), wall('Vägg B', 6)]; m.contain(m.storeys[0], [a, b]);
+    const model = await D.require('io/import').run(m.file(), { format: 'model' }, null, 'Märkhus');
+    try {
+      await withApp(async (shell, root) => {
+        shell.store.set({ selectedId: map.id }); await shell.activate('bearbeta'); await waitFor(() => root.querySelector('.dm-ol'), 15000, 'the map'); const tabs = root.querySelector('.dm-center');
+        marks.add(map.id, { by: 'rows', kinds: { 1: 'added', 2: 'changed' }, removed: [{ id: 9, name: 'D', place: { type: 'Point', coordinates: [15.3, 60] } }] });
+        const el = await waitFor(() => tabs.querySelector('[data-ai-marks]'), 10000, 'marks on the map'); assert.equal(el.getAttribute('data-ai-marks'), 'added:1 changed:1 removed:1');
+        marks.clear(map.id); await waitFor(() => !tabs.querySelector('[data-ai-marks]'), 5000, 'and off');
+        // A change asked for shows where it would be while the dialog stands, moved aside; refused, nothing is left.
+        const ask = D.require('ui/approve').approve; const going = run('change_layer', { dataset: map.id, steps: JSON.stringify([{ tool: 'delete_feature', arguments: { id: '1', confirm: true } }]), note: null }, { approve: (c, a) => ask(c, a, { source: 'bridge' }) });
+        const dlg = await waitFor(() => document.querySelector('dialog[open][data-beside]'), 15000, 'the dialog aside'); assert.ok(dlg.querySelector('[data-approve-proposal]').textContent.includes(t('ailog.n.removed', { n: 1 })), dlg.textContent.slice(0, 300));
+        await waitFor(() => tabs.querySelector('[data-ai-marks="added:0 changed:0 removed:1"]'), 5000, 'the proposal on the map');
+        Array.from(dlg.querySelectorAll('button')).find((b) => b.textContent.trim() === t('common.cancel')).click(); assert.ok(!(await going).ok); await waitFor(() => !tabs.querySelector('[data-ai-marks]'), 5000, 'gone with the refusal');
+        // The model: colours in 3D, and the changes in words in its table and structure.
+        shell.store.set({ selectedId: model.id }); await waitFor(() => root.querySelector('.dm-model-head'), 15000, 'the model');
+        marks.add(model.id, { by: 'elements', kinds: { [a]: 'added', [b]: 'changed' }, removed: [{ id: 0, guid: 'x', typ: 'IfcDoor', namn: 'Dörr', vaning: 'Plan 1' }] });
+        const seen = await waitFor(() => shell.store.get().compareChanges, 5000, 'published'); assert.ok(seen.ai && seen.kinds[a] === 'added' && seen.others[0].kind === 'removed', JSON.stringify(seen));
+        await waitFor(() => { const p = root.querySelector('[data-ai-work="marks"]'); return p && p.textContent.includes('+1'); }, 5000, 'counted in the top bar');
+        marks.clear(model.id); await waitFor(() => !shell.store.get().compareChanges, 5000, 'gone');
+        // What is asked for: the candidate file drawn with its new object while the person decides, and the model as it is again when it is refused.
+        const host = () => { const x = root.querySelector('.dm-model-host:not(.dm-model-plan)'); return x && x._dmModel; }; await waitFor(() => host() && host().shownIds().length === 2, 30000, 'the model drawn');
+        const third = wall('Vägg C', 12); m.contain(m.storeys[0], [third]); const bytes = new Uint8Array(await m.file().arrayBuffer());
+        marks.propose(model.id, { by: 'elements', kinds: { [third]: 'added' }, removed: [], bytes }); await waitFor(() => host() && host().shownIds().map(Number).includes(third), 30000, 'the proposal drawn');
+        marks.propose(model.id, null); await waitFor(() => host() && host().shownIds().length === 2 && !host().shownIds().map(Number).includes(third), 30000, 'the model again');
+      });
+    } finally { await datasets.remove(map.id); await datasets.remove(model.id); }
+    return 'ok';
+  }, 90000);
+})();

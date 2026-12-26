@@ -97,6 +97,60 @@
         "ordlista": { "name": "Glossary", "description": "Every concept in a glossary (1 Plan, lov, bygg; 3 Boverkets byggregler).", "params": { "id": { "label": "The glossary's id" } } },
         "amnesord": { "name": "Subject tags", "description": "The subject tags the concepts carry (the building process, detailed planning, the permit process …)." }
       }
+    },
+    "de": {
+      "name": "Boverket Begreppsbanken (Begriffsdatenbank)",
+      "description": "Die Begriffe von Boverket zu Planung, Genehmigung, Bauen und Bauvorschriften mit Definitionen, erweiterten Definitionen, Versionen und Glossaren: Suche nach Wörtern, ein Begriff über Kennung oder Name, die Glossare mit ihren Begriffen und die Schlagwörter. Offene API ohne Schlüssel; Boverket und Begreppsbanken als Quelle nennen.",
+      "notes": "Die Adressen stammen aus dem API-Portal von Boverket (Try it, 2026-11-28) und sind mit curl geprüft: JSON mit CORS für alle Ursprünge, aber nur, wenn die Antwort als application/json angefordert wird (sonst kommen die Listen als Text ohne Trennzeichen). Die Voreinstellung sendet daher Accept: application/json.",
+      "endpoints": {
+        "sok": {
+          "name": "Begriffe suchen",
+          "description": "Begriffe, deren Name oder Definition das Wort enthält, mit Definition, Version und Glossar.",
+          "params": {
+            "sokText": {
+              "label": "Suchwort"
+            }
+          }
+        },
+        "begrepp-namn": {
+          "name": "Begriff über den Namen",
+          "description": "Ein Begriff über seinen Namen, in der aktuellen Version oder in allen Versionen.",
+          "params": {
+            "namn": {
+              "label": "Name des Begriffs"
+            },
+            "inkluderaAllaVersioner": {
+              "label": "Alle Versionen"
+            }
+          }
+        },
+        "begrepp": {
+          "name": "Begriff",
+          "description": "Ein Begriff über seine Kennung mit Definition, erweiterter Definition, Version und Glossar.",
+          "params": {
+            "begreppId": {
+              "label": "Kennung des Begriffs"
+            }
+          }
+        },
+        "ordlistor": {
+          "name": "Glossare",
+          "description": "Die Glossare mit der Zahl ihrer Begriffe (Plan, lov, bygg und Boverkets byggregler)."
+        },
+        "ordlista": {
+          "name": "Glossar",
+          "description": "Alle Begriffe eines Glossars (1 Plan, lov, bygg; 3 Boverkets byggregler).",
+          "params": {
+            "id": {
+              "label": "Kennung des Glossars"
+            }
+          }
+        },
+        "amnesord": {
+          "name": "Schlagwörter",
+          "description": "Die Schlagwörter der Begriffe (Bauprozess, Bebauungsplanung, Genehmigungsverfahren …)."
+        }
+      }
     }
   }
 }

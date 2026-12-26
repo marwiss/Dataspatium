@@ -59,6 +59,8 @@
       /** Fråga AI at the top of the inspector (P-537). */
       const ai = mapAi.create(ctx, { dataset: () => ds, handle: () => handle, overlays, busy: () => editor.busy, inspector: () => renderInspector(), toRita: (/** @type {any} */ how) => { if (!toRita()) return false; options.onDraw(how); return true; },
         chosen: () => (s.selected && s.selected.properties ? { id: s.selected.properties._rowid } : null), changed: (fresh) => { if (slots) { s.selected = null; render(fresh, slots).catch((err) => D.log('map', err)); } } });
+      /** What an AI has just changed, marked on the map. */
+      const aiMarks = D.require('ui/ai/map-marks').create({ handle: () => handle, dataset: () => ds });
       /** *Mät* (P-418), which lets go of the drawing before it starts, and the drawing of it. */
       const measurer = mapMeasure.create(ctx, { handle: () => handle, dataset: () => ds, sources: () => (overlays && overlays.snapSources ? overlays.snapSources() : []),
         before: () => { for (let i = 0; i < 4 && editor.escape(); i++) { /* every tool at work */ } }, changed: () => syncBar() });
@@ -227,7 +229,7 @@
           await showPending();
           measurer.mapDrawn();
           editor.mapDrawn(hd);
-          ai.mapDrawn();
+          ai.mapDrawn(); aiMarks.mapDrawn();
           syncTools();
           renderInspector();
         } catch (err) {
@@ -385,24 +387,8 @@
         rowMark = handle.mark(shapes, { width: 3, fillOpacity: 0.3, radius: 9 });
         if (fit && rowMark && rowMark.extent && handle.fitExtent) handle.fitExtent(rowMark.extent, { pad: 0.5, maxZoom: 18 });
       }
-      /** The places of rows, in WGS 84, from their geometry or their longitude and latitude. @param {number[]} rowids */
-      async function shapesOf(rowids) {
-        const geoMod = D.require('data/geo');
-        const dsHandle = await D.require('data/datasets').ensureOpen(ds.id);
-        const geometry = leaflet.geometryColumn(dsHandle.columns);
-        const coords = geometry ? null : leaflet.coordinateColumns(dsHandle.columns);
-        if (!geometry && !coords) return [];
-        const name = (c) => '"' + String(c).replace(/"/g, '""') + '"';
-        const cols = geometry ? name(geometry) : `${name(coords.lon)}, ${name(coords.lat)}`;
-        const r = await dsHandle.engine.exec(`select ${cols} from data where rowid in (${rowids.map(Number).join(',')})`);
-        const features = [];
-        for (const row of r[0] ? r[0].values : []) {
-          const shape = geometry ? geoMod.parseGeometry(row[0]) : (typeof row[0] === 'number' && typeof row[1] === 'number' ? { type: 'Point', coordinates: [row[0], row[1]] } : null);
-          const place = shape && geoMod.isProjected([shape]) ? geoMod.toWgs84(shape, geoMod.crsOfMeta(ds) || undefined) : shape;
-          if (place) features.push(place);
-        }
-        return features;
-      }
+      /** The places of rows, in WGS 84. @param {number[]} rowids */
+      const shapesOf = (rowids) => D.require('ui/ai/map-marks').placesOf(ds.id, rowids);
       /** What the map shows right now becomes the selection, so that it can follow to the other modes. */
       async function useWhatShows() {
         if (!handle) return;
@@ -442,7 +428,7 @@
         if (marked.extent) handle.fitExtent(marked.extent, { pad: file ? 0.1 : 0.5, maxZoom: file ? 19 : 15 });
       }
 
-      function destroy() { seq++; if (unDrawn) { unDrawn(); unDrawn = null; } ai.destroy(); measurer.destroy(); editor.destroy(); if (overlays) overlays.detach(); if (handle) { handle.finalize(); handle = null; } mapEl = null; slots = null; barEl = null; basemapEl = null; }
+      function destroy() { seq++; if (unDrawn) { unDrawn(); unDrawn = null; } ai.destroy(); aiMarks.destroy(); measurer.destroy(); editor.destroy(); if (overlays) overlays.detach(); if (handle) { handle.finalize(); handle = null; } mapEl = null; slots = null; barEl = null; basemapEl = null; }
       return { render, destroy, keep, begun, mark, leftPanel, state: s, editor, ai, measurer, get handle() { return handle; }, get marks() { return marks; }, get viewBar() { return barEl; } };
     }
     return { create };

@@ -69,6 +69,16 @@
         material: el ? el.material : '', hatch: (el && hatch.hatchOfName(el.material)) || null };
     }
     /**
+     * An element's style as a drawing's look has it (P-2833): the pens of what is heavy, of the finer (doors, windows) and of what is seen, the ink where no Status marks it,
+     * and `paint` for what fills a heavy cut whatever its material (null for nothing). @param {any} s styleOf's @param {any} look data/model-drawings lookOf's @param {string} ink
+     */
+    function lookedAt(s, look, ink) {
+      const heavy = s.cut >= LINE_CUT; const own = look.ink || ink; const out = Object.assign({}, s, { cut: heavy ? look.cut || s.cut : look.open || s.cut, seen: look.seen ? (heavy ? look.seen : Math.min(s.seen, look.seen)) : s.seen, color: s.mark ? s.color : own, outline: !!(look.cut || look.ink) });
+      if (heavy && look.fill) out.paint = look.fill === 'none' ? null : { own: false, curve: null, fill: look.fill === 'solid' ? look.fillColor || own : null,
+        lines: look.fill === 'lines' ? look.angles.map((angle) => ({ angle, spacing: look.spacing, width: look.hatch || hatch.HATCH_WIDTH, color: look.fillColor || own })) : [] };
+      return out;
+    }
+    /**
      * Who draws a line that several elements share (data/hidden-lines): what is to be demolished, then what is new, since the mark says
      * something that the other's line would hide (a window that fills its opening), then the heavier line (P-2500). @param {{seen: number, mark: string}} style
      */
@@ -489,7 +499,7 @@
         let line = { width: s.cut, color: s.color };
         // What only asks for a hole lies over what is cut, its outline alone (G573).
         if (rings.length && !s.open && !c.told) {
-          const got = hatch.partsOf(rings, c.stack || null, s.material || '', toMm, (m) => (m && paint ? paint(m) : null), scale);
+          const got = hatch.partsOf(rings, s.paint ? null : c.stack || null, s.material || '', toMm, (m) => (s.paint !== undefined ? s.paint : m && paint ? paint(m) : null), scale);
           fill(rings.map((r) => r.map(toMm)), PAPER);
           for (const p of got.parts) {
             if (!p.paint) continue;
@@ -500,7 +510,7 @@
               if (p.paint.fill) fill(p.rings, ink(p.paint.fill));
               for (const set of p.paint.lines) add(hatched, [set.width, ink(set.color)].join('|'), { width: set.width, color: ink(set.color) }, hatch.linesOver(p.rings, set));
             }
-            if (!c.stack && p.paint.curve) line = { width: p.paint.curve.width || s.cut, color: ink(p.paint.curve.color) };
+            if (!c.stack && p.paint.curve && !s.outline) line = { width: p.paint.curve.width || s.cut, color: ink(p.paint.curve.color) };
           }
           const layer = `${s.cls || 'CUT'}-LAYERS`;
           add(hatched, [hatch.LAYER_WIDTH, s.color, ctx.layered ? layer : ''].join('|'), { width: hatch.LAYER_WIDTH, color: s.color, layer }, got.between);
@@ -768,7 +778,7 @@
     /** A drawing's signs (P-951) with what each says, those in the part shown. @param {any} d @param {number[]|null} box @param {Array<number|null>|undefined} heights the model's under each on a plan @param {{scale: number, k: number, lines: () => number[]}} o the drawing's lines on the paper */
     const signsOf = (d, box, heights, o) => sheetSigns.resolve(d.signs, { upright: d.kind === 'section' || d.kind === 'elevation', heights, scale: o.scale, k: Math.max(1, o.k), lines: (d.signs || []).length ? o.lines() : undefined, inside: box ? (p) => parts.inside(box, p) : undefined });
     /** The lists a drawing asks for, as sections of the column (P-842). @param {any} d @param {any} K keynotesOf's @param {any} look viz/sheet-notes legendSection's */
-    const listsOf = (d, K, look, T = null) => [T && T.left ? { heading: t('drawing.tags'), lines: [t('drawing.tags.left', { n: T.left })] } : null, K ? sheetNotes.keynoteSection(K.list) : null, d.legend ? sheetNotes.legendSection(Object.assign({ hidden: HIDDEN, crop: !!d.crop, keynotes: !!(K && K.list.length) }, look)) : null].filter(Boolean);
+    const listsOf = (d, K, look, T = null) => [T && T.left ? { heading: t('drawing.tags'), lines: [t('drawing.tags.left', { n: T.left })] } : null, K ? sheetNotes.keynoteSection(K.list) : null, d.legend ? sheetNotes.legendSection(Object.assign({ look: d.look, hidden: HIDDEN, crop: !!d.crop, keynotes: !!(K && K.list.length) }, look)) : null].filter(Boolean);
     /** What the lists have, for the tests. */
     const listFacts = (K, lists, T = null, signs = []) => Object.assign({}, signs.length ? { signs } : {}, T ? { tags: T.tags, tagsLeft: T.left } : {}, K ? { keynotes: K.list, marks: K.marks } : {}, lists.some((s) => s.legend) ? { legend: lists.find((s) => s.legend).items.map((x) => x.text) } : {});
     /** Some names in a row, each once, and how many more there are. @param {string[]} list */
@@ -1418,7 +1428,7 @@
       // The linked files' parts (P-952) are cut and seen with the model's own, and first, so that the model lies over them.
       const links = await sheetLinks.of(c, d, list, (file) => takes(file, d)); const g = links ? links.context : c; const withLinks = (ids, from, to) => (links ? links.ids(from, to).concat(ids) : ids);
       const asks = (/** @type {number} */ id) => c.asks.has(id) || (!!links && links.asks.has(id)); const asked = links ? take.asked.concat(links.asked) : take.asked;
-      const style = (id) => { const own = links && links.grey(id) ? links.look : styleOf(g.elements.get(id), inks); return asks(id) ? Object.assign({}, own, { dash: HIDDEN.dash, material: '', hatch: null, open: true }) : own; };
+      const style = (id) => { const grey = links && links.grey(id); const usual = grey ? links.look : styleOf(g.elements.get(id), inks); const own = grey || !d.look ? usual : lookedAt(usual, d.look, inks.ink); return asks(id) ? Object.assign({}, own, { dash: HIDDEN.dash, material: '', hatch: null, open: true, paint: undefined }) : own; };
       const quick = measure === true && !links; const unseen = quick || (measure === 'texts' && !links);
       const doc = drawingsMod.documentOf(c.documents, c.revisions, d);
       const facts = Object.assign({}, c.facts, { doc, qr: d.qr && !quick ? await qrOf(c) : null });

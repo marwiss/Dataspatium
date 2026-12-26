@@ -1,0 +1,62 @@
+# Let an AI chat control the app
+
+If you have an AI program on the computer, such as Claude, Claude Code or VS Code, it can work in the app while you watch. You write in
+the chat what you want. The AI reads in the app at once, and you approve everything that changes something in the app first.
+
+There are two ways. Claude Desktop has an extension that you install once. Other programs connect through the bridge, a small program that
+you start yourself.
+
+## Claude Desktop, with the extension
+
+1. Download [dataspatium.mcpb](https://github.com/MarWiss/Dataspatium/releases/latest/download/dataspatium.mcpb).
+2. Double-click the file. Claude shows what the extension is and what it may do. Press "Install". If nothing opens, choose Settings,
+   Extensions, Advanced settings and "Install Extension…" in Claude and pick the file.
+3. If you have the app in a folder rather than on the web, write the path to `index.html` in the extension's setting "The app's address".
+4. Write in the chat: "Open Dataspatium". The app opens in the browser and asks whether to connect. Answer *Yes, connect*. The app also
+   asks about internet access, since it is to talk with a program on the computer.
+5. Ask for what you want, for example "Which datasets do I have?"
+
+Nothing else needs to be installed. On a computer run by an organisation, the administrator may have turned extensions off.
+
+## Other programs, without an extension
+
+1. Go to *Manage*, choose *Workspace* and press *Connect an AI chat* under *Internet access*. It says what to do on your computer.
+2. Start the bridge. On Windows you double-click `start-bridge.cmd`. On Mac and Linux you run `sh start-bridge.sh` in a terminal, and
+   Python 3 is needed. If you have the app in a folder, the files are in `tools`. On the web you download them where the button is.
+3. The app opens and asks. Answer *Yes, connect*. If you have the app open already, you can paste the link from the bridge's window instead.
+4. Choose your AI program, press *Copy the text* and paste it where the app says.
+5. Ask for something in the chat. The app tells you when a program connects.
+
+Leave the bridge's window open while you work. If you reload the app, press Enter in the window for a new link. If you start the bridge
+again it gets a new key, and you paste a new text into the AI program.
+
+## Approve what is changed
+
+A command that changes something waits in the app until you have answered. You see who asks, what is to be done and every step. If you say
+no nothing changes, and the AI is told. The AI can never approve, publish or sign anything for you.
+
+## Turn it off
+
+- Remote control is off every time you open the app. Turn it off earlier with *Let programs on this computer control the app through the
+  bridge* in *Manage*, under *Internet access*. There you also see which programs are connected.
+- *Disconnect* in *Import*, under *Database through the bridge*, lets go of the bridge altogether.
+- Close the bridge's window, or turn off the extension in Claude, and nothing can connect.
+
+## What is sent
+
+What the AI reads in the app goes to the company behind the AI program, like what you write in the chat. That holds for tables, models and
+everything else you have in the workspace. So do not connect them when the workspace holds something that may not leave the computer. The
+app, the bridge and the extension themselves send nothing over the net.
+
+## Good to know
+
+- Say yes only if it is you who has just started the bridge or asked Claude to open the app.
+- The name of the program is what the program itself says.
+- When a command takes more than about 50 seconds the AI gets a number and fetches the answer later. Ask it to stop if you change your
+  mind. What has begun is done in full or not at all.
+- ChatGPT and other chats that exist only on the web do not reach the app.
+- The extension is new. If it does not work for you, use the bridge and [write to us](testa.md).
+
+## More help
+
+[The commands](kommandon.md) the AI can use, [AI in the app](ai.md) and [security](sakerhet.md).

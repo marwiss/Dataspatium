@@ -110,6 +110,29 @@
     }
    }
   },
+  "de": {
+    "name": "Weltbank: Indikatoren (World Development Indicators)",
+    "publisher": "Weltbank",
+    "description": "Die Indikatoren der Weltbank für Länder und Jahre, etwa Bevölkerung, BIP und Kohlendioxidemissionen: eine Zeile je Land und Jahr mit dem Wert des Indikators.",
+    "endpoints": {
+      "indikator": {
+        "name": "Ein Indikator für Länder",
+        "params": {
+          "country": {
+            "label": "Länder (ISO-Codes)"
+          },
+          "indicator": {
+            "label": "Indikator",
+            "help": "SP.POP.TOTL Bevölkerung, NY.GDP.MKTP.CD BIP in US-Dollar, EN.GHG.CO2.MT.CE.AR5 Kohlendioxid."
+          },
+          "date": {
+            "label": "Jahr",
+            "help": "Ein Jahr oder ein Bereich, zum Beispiel 2000:2024."
+          }
+        }
+      }
+    }
+  },
   "da": {
    "name": "Verdensbanken: indikatorer (World Development Indicators)",
    "publisher": "Verdensbanken",

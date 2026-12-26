@@ -1,0 +1,62 @@
+# Låt en AI-chatt styra appen
+
+Har du ett AI-program på datorn, till exempel Claude, Claude Code eller VS Code, kan det arbeta i appen medan du ser på. Du skriver i
+chatten vad du vill. AI:n läser i appen direkt, och allt som ändrar något godkänner du i appen först.
+
+Det går på två sätt. Till Claude på datorn finns ett tillägg som du installerar en gång. Andra program ansluter genom bryggan, ett litet
+program som du själv startar.
+
+## Claude på datorn, med tillägget
+
+1. Hämta [dataspatium.mcpb](https://github.com/MarWiss/Dataspatium/releases/latest/download/dataspatium.mcpb).
+2. Dubbelklicka på filen. Claude visar vad tillägget är och vad det får göra. Tryck på "Install". Öppnas inget väljer du i Claude
+   Settings, Extensions, Advanced settings och "Install Extension…" och pekar ut filen.
+3. Har du appen i en mapp i stället för på webben skriver du sökvägen till `index.html` i tilläggets inställning "The app's address".
+4. Skriv i chatten: "Öppna Dataspatium". Appen öppnas i webbläsaren och frågar om den ska kopplas ihop. Svara *Ja, koppla ihop*. Appen
+   frågar också om internetåtkomst, eftersom den ska tala med ett program på datorn.
+5. Be om det du vill, till exempel "Vilka datamängder har jag?"
+
+Inget annat behöver installeras. På en dator som sköts av en organisation kan administratören ha stängt av tillägg.
+
+## Andra program, utan tillägg
+
+1. Gå till *Hantera*, välj *Arbetsyta* och tryck på *Koppla en AI-chatt* under *Internetåtkomst*. Där står hur du gör på din dator.
+2. Starta bryggan. I Windows dubbelklickar du på `start-bridge.cmd`. På Mac och Linux kör du `sh start-bridge.sh` i en terminal, och då
+   behövs Python 3. Har du appen i en mapp ligger filerna i `tools`. På webben hämtar du dem där knappen sitter.
+3. Appen öppnas och frågar. Svara *Ja, koppla ihop*. Har du redan appen öppen kan du i stället klistra in länken från bryggans fönster.
+4. Välj ditt AI-program, tryck på *Kopiera texten* och klistra in den där appen säger.
+5. Be om något i chatten. Appen säger till när ett program ansluter.
+
+Låt bryggans fönster stå öppet så länge du arbetar. Laddar du om appen trycker du Enter i fönstret för en ny länk. Startar du om bryggan
+får den en ny nyckel, och då klistrar du in en ny text i AI-programmet.
+
+## Godkänn det som ändras
+
+Ett kommando som ändrar något stannar i appen tills du har svarat. Du ser vem som frågar, vad som ska göras och varje steg. Säger du nej
+ändras inget, och AI:n får veta det. AI:n kan aldrig godkänna, publicera eller signera något åt dig.
+
+## Stäng av
+
+- Styrningen är av varje gång du öppnar appen. Slå av den tidigare med *Låt program på datorn styra appen via bryggan* i *Hantera*,
+  under *Internetåtkomst*. Där ser du också vilka program som är anslutna.
+- *Koppla från* i *Inhämta*, under *Databas via bryggan*, släpper bryggan helt.
+- Stäng bryggans fönster, eller stäng av tillägget i Claude, så kan inget ansluta.
+
+## Vad som skickas
+
+Det AI:n läser i appen går till företaget bakom AI-programmet, precis som det du skriver i chatten. Det gäller tabeller, modeller och allt
+annat du har i arbetsytan. Koppla därför inte ihop dem när arbetsytan har något som inte får lämna datorn. Appen, bryggan och tillägget
+skickar själva inget över nätet.
+
+## Bra att veta
+
+- Svara bara ja om det är du som just har startat bryggan eller bett Claude öppna appen.
+- Namnet på programmet är det som programmet själv uppger.
+- Tar ett kommando mer än ungefär 50 sekunder får AI:n ett nummer och hämtar svaret senare. Be den avbryta om du ångrar dig. Det som är
+  påbörjat blir helt klart eller inte alls.
+- ChatGPT och andra chattar som bara finns på webben når inte appen.
+- Tillägget är nytt. Fungerar det inte hos dig, använd bryggan och [skriv till oss](testa.md).
+
+## Mer hjälp
+
+[Kommandona](kommandon.md) som AI:n kan använda, [AI i appen](ai.md) och [säkerheten](sakerhet.md).

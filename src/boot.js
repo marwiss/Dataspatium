@@ -312,6 +312,7 @@
     'src/data/kinds.js', 'src/data/column-names.js',
     'src/data/layer-kind.js',
     'src/data/open-in.js',
+    'src/data/ai-marks.js',
     'src/data/dangling.js',
     'src/data/selection.js',
     'src/data/shown.js',
@@ -815,9 +816,14 @@
       'src/data/command-register.js',
       'src/data/check-register.js', 'src/data/check-answer.js',
       'src/data/commands-places.js', 'src/data/commands-sources.js', 'src/data/commands-flows.js', 'src/data/commands-shared.js', 'src/data/commands-figures.js', 'src/data/command-files.js', 'src/data/commands-underlays.js', 'src/data/commands-issues.js', 'src/data/commands-tables.js', 'src/data/commands-ground.js', 'src/data/commands-models.js', 'src/data/sheet-settings.js', 'src/data/sheet-sets.js', 'src/data/commands-sheets.js',
+      'src/data/ai-changes.js', 'src/data/ai-log.js', 'src/data/commands-scans.js', 'src/data/commands-maps.js',
+      'src/data/picture-answers.js', 'src/data/commands-pictures.js', 'src/data/flow-check.js', 'src/viz/map-picture.js', 'src/ui/picture-ask.js',
       'src/data/commands.js',
+      'src/ui/ai/ai-work.js', 'src/ui/ai/ai-log-view.js',
       'src/ui/flows/flows-view.js',
     ] },
+    // An AI program on the computer beside the app (P-2834): the bridge's one-time link and the text to paste.
+    { name: 'chat', needs: [], scripts: ['src/ui/settings/chat-dialog.js'] },
     // Hantera's library: what comes with the app and the person's own, to add to the workspace.
     { name: 'library', needs: ['recipes', 'flows'], scripts: [
       'src/data/library.js',
@@ -921,6 +927,7 @@
     { name: 'xplan', needs: ['recipes', 'import'], scripts: [
       'src/data/xplan-doc.js',
       'src/data/xplan-names.js',
+      'src/data/xplan-words.js',
       'src/data/xplan-edit.js',
       'src/data/xplan-check.js',
       'src/ui/bearbeta/xplan-form.js',
@@ -1089,6 +1096,7 @@
       'src/ui/bearbeta/plan-measure.js',
       'src/ui/bearbeta/map-measure.js',
       'src/ui/bearbeta/kept-view.js',
+      'src/ui/ai/map-marks.js',
       'src/ui/bearbeta/map-view.js',
       'src/ui/bearbeta/edit-apps.js',
       'src/ui/bearbeta/inspector-sections.js',
@@ -1185,7 +1193,7 @@
       'src/data/op-review.js',
       'src/ui/bearbeta/plan-op-finish.js',
       'src/ui/bearbeta/plan-op-digitise.js',
-      'src/data/underlay-drawing.js', 'src/data/drawing-finds.js',
+      'src/data/underlay-drawing.js', 'src/data/drawing-finds.js', 'src/data/drawing-look.js',
       'src/ui/bearbeta/drawing-parts.js',
       'src/ui/bearbeta/page-storeys.js',
       // Modell ur foton (P-153): cameras and points solved from marks in photos, the parts they say, and pictures out of a film.
@@ -1451,8 +1459,10 @@
       'src/ui/bearbeta/basis-panel.js',
       'src/ui/bearbeta/point-out.js',
       'src/ui/bearbeta/any-class.js',
+      'src/ai/plan-fact-tools.js',
       'src/ai/plan-tools.js',
       'src/ai/dp-tools.js',
+      'src/ai/xplan-tools.js',
       'src/ai/map-tools.js',
       'src/ui/bearbeta/plan-ai.js',
     ] },
@@ -1698,7 +1708,7 @@
       'src/ui/viz/drawing-pick.js',
       'src/ui/viz/drawing-tags.js',
       'src/ui/viz/drawing-services.js',
-      'src/ui/viz/drawing-linked.js',
+      'src/ui/viz/drawing-linked.js', 'src/ui/viz/drawing-look.js',
       'src/ui/viz/drawing-block.js',
       'src/ui/viz/drawing-rooms.js', 'src/data/cross-sections.js', 'src/ui/viz/section-browser.js', 'src/ui/viz/profile-fields.js', 'src/ui/viz/sheet-run-form.js',
       'src/ui/viz/drawing-clashes.js', 'src/ui/viz/drawing-form.js',
@@ -1861,7 +1871,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.3.0-20261226-0049';
+  const BUILD = 'dataspatium-0.3.0-20261226-0052';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

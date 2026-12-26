@@ -6,6 +6,8 @@ Kommandona är appens funktioner utan gränssnitt: i flöden, från kommandorade
 - Text som skickas till en server går först genom granskningen före delning. Utan någon vid skärmen skickas inget.
 - Argument som får vara null kan utelämnas. Argument som är JSON kan skrivas som text eller som objekt och listor.
 - En åtgärd eller operation är också ett kommando med sin adress: `table.rename_column` eller `model.create_wall`, med `dataset` och operationens argument. Modellens operationer står i [Modelloperationer](modelloperationer.md); planernas, kartlagrens och ritningarnas listar `list_operations`.
+- En AI får ett körningsnummer när ett kommando tar längre än ungefär 50 sekunder. `read_run` hämtar svaret och `stop_run` avbryter. De finns bara för den AI-anslutning som startade kommandot. En ändring görs hel eller inte alls. Hade en plan eller ett flöde hunnit med några steg ligger de kvar, och svaret säger vilka.
+- En bild i ett svar står i `image` med `mime_type`, `base64`, `width` och `height`. En AI får den som en bild. Högst 1 000 000 tecken base64 ryms.
 - Ett gammalt namn fungerar, men visas inte i listorna. Svaret säger det nya i `renamed_to`.
 - I appens Python och R kör `dm_run` ett kommando, `dm_commands` listar dem och `dm_help` visar argumenten. I Python skrivs `await` framför. Det gäller kod som du själv kör: konsolen, en anteckningsbok eller ett sparat skript, aldrig ett steg i ett recept eller ett diagrams kod. Efter ett nej frågar körningen inte igen.
 - I R körs ett uttryck om från början när det bett om ett kommando, med svaret på plats. Variabler, filer och slumptal återställs först. Skriv därför helst `svar <- dm_run(…)` på en egen rad, i synnerhet i en lång slinga. En lista med ett enda värde skrivs `list(…)`.
@@ -616,13 +618,13 @@ dm_run("fetch_source", source = "geodataportalen", endpoint = "search", values =
 
 ### create_dataset
 
-Skapar en ny, tom modell, plan, karta eller tabell.
+Skapar en ny datamängd: en tom modell, plan, karta eller tabell, eller resultatet av en SQL-fråga eller en analys.
 
 Ändrar.
 
 Argument:
 
-- `kind` (text): vad som ska skapas: `model`, `plan`, `detailed_plan`, `layer`, `table`.
+- `kind` (text): vad som ska skapas: `model`, `plan`, `detailed_plan`, `layer`, `table`, `sql`, `analysis`.
 - `name` (text, får utelämnas): den nya datamängdens namn, eller null för slagets eget.
 - `values` (text, får utelämnas): slagets fält som ett JSON-objekt, eller null för standardvärdena.
 
@@ -736,21 +738,22 @@ Läser; hette `model_operations`.
 Argument:
 
 - `group` (text, får utelämnas): table (också null): allt som apply_operation kör; check: kontrollerna som run_check kör; analysis: analyserna som run_analysis kör; model: modelleringens operationer i ifc-model-ops och modellens läsverktyg; plan, layer, drawing: planernas, kartlagrens och DXF-ritningarnas; eller en del av table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code).
+- `text` (text, får utelämnas): sökord som alla ska finnas i adressen, titeln eller beskrivningen; med group null söks alla grupper.
 
 Svar: `operations`, `groups`, `form`, `version`.
 
 Exempel:
 
 ```sh
-python tools/dataspatium.py run list_operations --args '{"group": "model"}'
+python tools/dataspatium.py run list_operations --args '{"group": "model", "text": "wall"}'
 ```
 
 ```python
-await dm_run("list_operations", group="model")
+await dm_run("list_operations", group="model", text="wall")
 ```
 
 ```r
-dm_run("list_operations", group = "model")
+dm_run("list_operations", group = "model", text = "wall")
 ```
 
 ### describe_operation
@@ -900,6 +903,7 @@ Argument:
 - `check` (text): en kontroll ur list_checks, som check.health.
 - `arguments` (text, får utelämnas): kontrollens argument som JSON (describe_operation), eller null för dess egna förval.
 - `limit` (heltal, får utelämnas): hur många rader svaret har, högst 200 (förval 50).
+- `offset` (heltal, får utelämnas): hur många rader som hoppas över; ger nästa rader när truncated är true.
 
 Svar: `status`, `address`, `dataset`, `summary`, `columns`, `rows`, `total`, `truncated`, `untried`, `notes`, `checks`, `details`.
 
@@ -955,6 +959,7 @@ Argument:
 - `analysis` (text): en analys ur list_analyses, som analysis.trend.
 - `arguments` (text, får utelämnas): analysens argument som JSON (describe_operation), eller null för dess egna förval.
 - `limit` (heltal, får utelämnas): hur många rader svaret har, högst 200 (förval 50).
+- `offset` (heltal, får utelämnas): hur många rader som hoppas över; ger nästa rader när truncated är true.
 
 Svar: `status`, `address`, `dataset`, `summary`, `columns`, `rows`, `total`, `truncated`, `untried`, `notes`, `facts`.
 
@@ -2056,7 +2061,7 @@ Argument:
 - `sheet` (heltal): bladets nummer, ur list_sheets.
 - `format` (text, får utelämnas): null för png: `png`, `svg`, `pdf`.
 
-Svar: `file`, `title`, `note`.
+Svar: `file`, `title`, `note`, `image`.
 
 Exempel:
 
@@ -2198,6 +2203,64 @@ await dm_run("read_drawing_parts", dataset="Huset", underlay=1, roles={"A-WALL":
 dm_run("read_drawing_parts", dataset = "Huset", underlay = 1, roles = list(`A-WALL` = "wall"), wall_height = 2.7, uncertain = FALSE)
 ```
 
+### read_drawing_look
+
+Läser av linjer, fyllning och typsnitt på ett underlag.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `underlay` (heltal, får utelämnas): underlagets nummer, ur list_underlays; null när modellen har ett enda.
+- `scale` (tal, får utelämnas): skalan modellens ritning ska ha, 100 för 1:100: behövs för texter och linjemönster i en DXF.
+
+Svar: `underlay`, `drawing`, `look`, `text_height`, `font`, `walls_by_name`, `notes`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run read_drawing_look --args '{"dataset": "Huset", "underlay": 1}'
+```
+
+```python
+await dm_run("read_drawing_look", dataset="Huset", underlay=1)
+```
+
+```r
+dm_run("read_drawing_look", dataset = "Huset", underlay = 1)
+```
+
+### change_drawing_look
+
+Ändrar linjer, fyllning och text på modellens ritningar.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `drawing` (text, får utelämnas): en ritning, med dess namn; null för alla.
+- `look` (objekt, får utelämnas): så som read_drawing_look svarar.
+- `text_height` (tal, får utelämnas): versalernas höjd, mm på papperet.
+- `reset` (ja eller nej, får utelämnas): true tar bort utseendet.
+
+Svar: `drawings`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run change_drawing_look --args '{"dataset": "Huset", "look": {"cut": 0.35, "fill": "solid", "fill_color": "#808080"}}'
+```
+
+```python
+await dm_run("change_drawing_look", dataset="Huset", look={"cut": 0.35, "fill": "solid", "fill_color": "#808080"})
+```
+
+```r
+dm_run("change_drawing_look", dataset = "Huset", look = list(cut = 0.35, fill = "solid", fill_color = "#808080"))
+```
+
 ### list_type_libraries
 
 Listar typbibliotek och typerna i dem.
@@ -2282,7 +2345,7 @@ dm_run("search_bsdd", text = "fire door", limit = NULL)
 
 Ritar en bild av modellen från en vy.
 
-Ändrar; från nivån BIM och GIS.
+Läser; från nivån BIM och GIS.
 
 Argument:
 
@@ -2296,7 +2359,7 @@ Argument:
 - `isolate` (ja eller nej, får utelämnas): rita bara objekten i ids.
 - `projection` (text, får utelämnas): hur djupet ritas (perspective): `perspective`, `orthographic`.
 
-Svar: `files`, `shows`, `count`.
+Svar: `files`, `shows`, `count`, `image`.
 
 Exempel:
 
@@ -2316,7 +2379,7 @@ dm_run("render_view", dataset = "Huset", view = "front", azimuth = NULL, elevati
 
 Ritar en bild av en våningsplan eller en sektion.
 
-Ändrar; från nivån BIM och GIS.
+Läser; från nivån BIM och GIS.
 
 Argument:
 
@@ -2329,7 +2392,7 @@ Argument:
 - `start` (lista, får utelämnas): var sektionens linje börjar, [x, y] i meter.
 - `end` (lista, får utelämnas): var sektionens linje slutar, [x, y] i meter.
 
-Svar: `files`, `shows`, `count`.
+Svar: `files`, `shows`, `count`, `image`.
 
 Exempel:
 
@@ -2564,6 +2627,104 @@ await dm_run("change_drawing", dataset="Plan 1", steps=[{"tool": "add_text", "at
 dm_run("change_drawing", dataset = "Plan 1", steps = list(list(tool = "add_text", at = c(1000, 2000), text = "Kök", height = 200, layer = "Text")), note = "Rummens namn")
 ```
 
+### create_placed_scan
+
+Lägger en skannad plankarta på plats med punktpar och säger felet i varje punkt.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `plan` (text): planen: datamängdens id eller exakta namn.
+- `sheet` (text): kartbladet: id eller exakt namn på en datamängd med bilder eller ett PDF-dokument.
+- `file` (text, får utelämnas): bilden eller dokumentet i datamängden; null för det första.
+- `page` (heltal, får utelämnas): PDF:ens sida; null för 1.
+- `points` (lista): punkterna på bladet och samma punkter på marken: x och y som andelar av bildens bredd och höjd, 0–1, med öst och nord i meter; out: punkten räknas inte med.
+- `crs` (text, får utelämnas): punkternas koordinatsystem, till exempel EPSG:3006; null för planens eget.
+- `transform` (text, får utelämnas): null för helmert: `helmert`, `affine`.
+- `scale` (tal, får utelämnas): skalan som står på bladet, 1000 för 1:1000.
+- `dpi` (tal, får utelämnas): bildpunkter per tum som pappret skannades med; för en PDF-sida är det känt.
+- `accept_doubtful` (ja eller nej, får utelämnas): true: behåll kartan fast en punkt inte stämmer med de andra.
+
+Svar: `placed`, `plan`, `sheet`, `file`, `page`, `crs`, `transform`, `points`, `mean_error`, `largest_error`, `doubtful_point`, `pixel`, `rotation`, `scale`, `uncertainty`, `raster`, `uncertain`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_placed_scan --args '{"plan": "Stadsplanen", "sheet": "Plankartor", "points": [{"x": 0.12, "y": 0.81, "easting": 674010.2, "northing": 6580020.5}, {"x": 0.86, "y": 0.79, "easting": 674310.8, "northing": 6580031.1}, {"x": 0.84, "y": 0.15, "easting": 674305.4, "northing": 6580292.7}], "scale": 1000}'
+```
+
+```python
+await dm_run("create_placed_scan", plan="Stadsplanen", sheet="Plankartor", points=[{"x": 0.12, "y": 0.81, "easting": 674010.2, "northing": 6580020.5}, {"x": 0.86, "y": 0.79, "easting": 674310.8, "northing": 6580031.1}, {"x": 0.84, "y": 0.15, "easting": 674305.4, "northing": 6580292.7}], scale=1000)
+```
+
+```r
+dm_run("create_placed_scan", plan = "Stadsplanen", sheet = "Plankartor", points = list(list(x = 0.12, y = 0.81, easting = 674010.2, northing = 6580020.5), list(x = 0.86, y = 0.79, easting = 674310.8, northing = 6580031.1), list(x = 0.84, y = 0.15, easting = 674305.4, northing = 6580292.7)), scale = 1000)
+```
+
+### find_scan_areas
+
+Hittar ytorna på en plankarta som ligger på plats, som förslag som en person jämför med kartan.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `plan` (text): planen: datamängdens id eller exakta namn.
+- `sheet` (text, får utelämnas): bladet: datamängden det kom ur eller kartan på plats; null för det enda.
+- `file` (text, får utelämnas): bladets fil, när datamängden har flera.
+- `page` (heltal, får utelämnas): PDF:ens sida, när flera ligger på plats.
+- `lines` (text, får utelämnas): vilka linjer som delar en detaljplans karta: alla, bara de breda eller inga (bara färgerna); null för alla: `all`, `wide`, `none`.
+- `least_area` (tal, får utelämnas): den minsta ytan (m²); null för appens egen.
+- `limit` (heltal, får utelämnas): hur många som svaret har, högst 200 (50 om inget anges).
+
+Svar: `plan`, `by`, `count`, `truncated`, `crs`, `areas`, `not_kept`, `next`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run find_scan_areas --args '{"plan": "Stadsplanen", "lines": "all", "least_area": 20}'
+```
+
+```python
+await dm_run("find_scan_areas", plan="Stadsplanen", lines="all", least_area=20)
+```
+
+```r
+dm_run("find_scan_areas", plan = "Stadsplanen", lines = "all", least_area = 20)
+```
+
+### read_provisions
+
+Läser bestämmelserna ur en gammal plans handlingar, med vad de kan vara i dag och hur säkert det är.
+
+Ändrar; kan behöva fråga dig, och körs därför inte i ett flöde vid start; från nivån BIM och GIS.
+
+Argument:
+
+- `plan` (text): planen: datamängdens id eller exakta namn.
+- `source` (text): det som läses: id eller exakt namn på en datamängd med ett dokument eller bilder.
+- `file` (text, får utelämnas): dokumentet eller bilden i datamängden; null för den första.
+- `pages` (text, får utelämnas): PDF:ens sidor, som 1-3, 5; null för alla, högst 40 åt gången.
+- `day` (text, får utelämnas): planens dag, som 1965-06-10; null för dagen då planen antogs eller fick laga kraft.
+- `limit` (heltal, får utelämnas): hur många som svaret har, högst 200 (50 om inget anges).
+
+Svar: `plan`, `source`, `day`, `found`, `pages`, `count`, `truncated`, `provisions`, `uncertain`, `next`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run read_provisions --args '{"plan": "Stadsplanen", "source": "Planbestämmelserna", "pages": "1-2", "day": "1965-06-10"}'
+```
+
+```python
+await dm_run("read_provisions", plan="Stadsplanen", source="Planbestämmelserna", pages="1-2", day="1965-06-10")
+```
+
+```r
+dm_run("read_provisions", plan = "Stadsplanen", source = "Planbestämmelserna", pages = "1-2", day = "1965-06-10")
+```
+
 ### compute_earthworks
 
 Räknar schakt och fyllning för ytor eller byggnader mot marken.
@@ -2750,11 +2911,44 @@ await dm_run("add_map_layer", chart="Skolorna", dataset="Vägar")
 dm_run("add_map_layer", chart = "Skolorna", dataset = "Vägar")
 ```
 
+### change_map
+
+Ändrar en sparad karta: färg efter värde, etiketter, teckenförklaring, lagrens ordning, utsnitt och skala.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `chart` (text): kartans id eller exakta namn.
+- `name` (text, får utelämnas): ett nytt namn.
+- `basemap` (text, får utelämnas): none (ingen) eller osm (OpenStreetMap): `none`, `osm`.
+- `legend` (ja eller nej, får utelämnas): .
+- `height` (heltal, får utelämnas): kartans höjd (px).
+- `view` (objekt, får utelämnas): det som visas: bounds (väster, söder, öster, norr), eller center (longitud, latitud) med scale (10000 för 1:10 000), eller bara scale kring samma mitt; crs när koordinaterna inte är grader; all: true visar allt.
+- `order` (lista, får utelämnas): lagren uppifrån och ned; de som inte nämns ligger kvar under.
+- `layers` (lista, får utelämnas): lagren som ändras: layer (namn, id eller plats uppifrån), color_by (kolumnen som ger färgen), mode (category, graduated eller plan_symbols), classes, values (egna färger och texter i teckenförklaringen), label (kolumnen som skrivs ut), opacity, visible, remove med mera.
+
+Svar: `id`, `name`, `basemap`, `legend`, `height`, `view`, `layers`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run change_map --args '{"chart": "Skolorna", "legend": true, "view": {"center": [16.55, 59.61], "scale": 20000}, "layers": [{"layer": "Skolor", "color_by": "elever", "mode": "graduated", "classes": 4, "label": "namn"}]}'
+```
+
+```python
+await dm_run("change_map", chart="Skolorna", legend=True, view={"center": [16.55, 59.61], "scale": 20000}, layers=[{"layer": "Skolor", "color_by": "elever", "mode": "graduated", "classes": 4, "label": "namn"}])
+```
+
+```r
+dm_run("change_map", chart = "Skolorna", legend = TRUE, view = list(center = c(16.55, 59.61), scale = 20000), layers = list(list(layer = "Skolor", color_by = "elever", mode = "graduated", classes = 4, label = "namn")))
+```
+
 ### render_chart
 
 Ritar ett sparat diagram som en fil.
 
-Ändrar.
+Läser.
 
 Argument:
 
@@ -2762,7 +2956,7 @@ Argument:
 - `format` (text): filformat: `png`, `svg`, `pdf`.
 - `group_column` (text, får utelämnas): kolumn som ger ett diagram per värde.
 
-Svar: `done`, `files`, `problems`.
+Svar: `done`, `files`, `problems`, `image`.
 
 Exempel:
 
@@ -2776,6 +2970,63 @@ await dm_run("render_chart", chart="Per kommun", format="png")
 
 ```r
 dm_run("render_chart", chart = "Per kommun", format = "png")
+```
+
+### render_map
+
+Ritar en plan, ett lager eller en DXF-ritning som bild, hela eller ett utsnitt.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `bounds` (lista, får utelämnas): utsnittet, [minsta x, minsta y, största x, största y]: meter i koordinatsystemet som svaret anger, grader (longitud, latitud) eller en DXF:s egna enheter; null för hela.
+- `background` (text, får utelämnas): ett raster att lägga under: datamängdens id eller exakta namn.
+
+Svar: `file`, `bounds`, `crs`, `unit`, `units_per_pixel`, `note`, `image`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run render_map --args '{"dataset": "Detaljplanen", "bounds": [674100, 6580200, 674300, 6580350], "background": null}'
+```
+
+```python
+await dm_run("render_map", dataset="Detaljplanen", bounds=[674100, 6580200, 674300, 6580350], background=None)
+```
+
+```r
+dm_run("render_map", dataset = "Detaljplanen", bounds = c(674100, 6580200, 674300, 6580350), background = NULL)
+```
+
+### render_page
+
+Ritar en sida i en PDF eller en bild i arbetsytan, hela eller ett utsnitt.
+
+Läser.
+
+Argument:
+
+- `dataset` (text): ett dokument eller en bildsamling: datamängdens id eller exakta namn, från list_datasets.
+- `file` (text, får utelämnas): filens namn i datamängden (den första).
+- `page` (heltal, får utelämnas): sidan i PDF:en (1).
+- `bounds` (lista, får utelämnas): utsnittet, [vänster, nederkant, höger, överkant] i mm på sidan eller i bildens pixlar; null för hela.
+
+Svar: `file`, `shows`, `page`, `pages`, `size`, `bounds`, `unit`, `units_per_pixel`, `image`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run render_page --args '{"dataset": "Ritningarna", "file": null, "page": 2, "bounds": [0, 0, 200, 150]}'
+```
+
+```python
+await dm_run("render_page", dataset="Ritningarna", file=None, page=2, bounds=[0, 0, 200, 150])
+```
+
+```r
+dm_run("render_page", dataset = "Ritningarna", file = NULL, page = 2, bounds = c(0, 0, 200, 150))
 ```
 
 ### create_dashboard
@@ -2954,6 +3205,32 @@ await dm_run("export_dataset", dataset="Befolkning", format="xlsx")
 dm_run("export_dataset", dataset = "Befolkning", format = "xlsx")
 ```
 
+### list_ai_log
+
+Listar det som AI:n och program utifrån har gjort i appen.
+
+Läser.
+
+Argument:
+
+- `limit` (heltal, får utelämnas): högst så många rader, 200 eller färre (50).
+
+Svar: `entries`, `total`, `removed_before`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_ai_log --args '{"limit": 20}'
+```
+
+```python
+await dm_run("list_ai_log", limit=20)
+```
+
+```r
+dm_run("list_ai_log", limit = 20)
+```
+
 ### list_files
 
 Listar filerna som kommandona har gjort.
@@ -3114,6 +3391,34 @@ await dm_run("run_plan", name="Två läsningar", steps=[{"type": "command", "par
 
 ```r
 dm_run("run_plan", name = "Två läsningar", steps = list(list(type = "command", params = list(command = "list_datasets", args = list()))))
+```
+
+### check_flow
+
+Prövar en plan med många kommandon utan att köra den.
+
+Läser.
+
+Argument:
+
+- `steps` (text, får utelämnas): stegen som en JSON-lista, som i run_plan.
+- `flow` (text, får utelämnas): eller ett sparat flöde: dess id eller namn.
+- `preview` (ja eller nej, får utelämnas): pröva också stegen i change_model på en kopia av modellen (kräver att appens Python är igång).
+
+Svar: `ok`, `wrong`, `unsure`, `waits`, `commands`, `changes`, `steps`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run check_flow --args '{"steps": [{"type": "command", "params": {"command": "read_rows", "args": {"dataset": "Kommuner"}}}], "flow": null, "preview": null}'
+```
+
+```python
+await dm_run("check_flow", steps=[{"type": "command", "params": {"command": "read_rows", "args": {"dataset": "Kommuner"}}}], flow=None, preview=None)
+```
+
+```r
+dm_run("check_flow", steps = list(list(type = "command", params = list(command = "read_rows", args = list(dataset = "Kommuner")))), flow = NULL, preview = NULL)
 ```
 
 ## Kod

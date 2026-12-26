@@ -74,6 +74,8 @@
     const MAX_NOTES = 200; const NOTE_LENGTH = 200;
     /** At most this many classes with labels on a drawing, and values in a label. */
     /** How a linked model is drawn (P-952): as the model itself or thin in grey. */
+    /** How what is cut is filled when it follows another drawing. */
+    const LOOK_FILLS = ['none', 'solid', 'lines'];
     const LINKED = ['full', 'grey'];
     /** The signs a drawing can have (P-951), with how many points each takes, and the most of them. */
     const SIGN_POINTS = { cloud: 2, break: 2, walk: 2, slope: 2, level: 1, angle: 3, radius: 3, diameter: 2, line: 2, hidden: 2 };
@@ -218,6 +220,25 @@
       if (!v || typeof v !== 'object' || !GUID.test(v.line)) return null; const n = (key, lo = 0, hi = 1e6) => num(v[key], lo, hi); if (n('from') === null || n('to') === null) return null;
       return { line: v.line, name: str(v.name), from: n('from'), to: n('to'), start: n('start'), end: n('end'), n: n('n', 1, 1000) || 1, of: n('of', 1, 1000) || 1, top: n('top', -1e5, 1e5) };
     }
+    /**
+     * How a drawing's lines, hatchings and texts look when they follow another drawing's (P-2833, data/drawing-look reads it): the pens of what is cut (`cut`), of doors
+     * and windows (`open`) and of what is seen (`seen`) in mm, the `ink`; `fill` of what is cut 'none', 'solid' or 'lines' (left out: by material) with its
+     * `fillColor`, `angles`, `spacing` and `hatch` (the lines' width); the texts' width beside the app's typeface (`wide`) and `italic`; `from` the drawing it was read from. null for none. @param {any} v
+     */
+    function lookOf(v) {
+      if (!v || typeof v !== 'object') return null; const out = /** @type {any} */ ({}); const colour = (x) => (/^#[0-9a-f]{6}$/i.test(String(x)) ? String(x).toLowerCase() : null);
+      const measure = (key, lo, hi, digits) => { const n = typeof v[key] === 'number' ? num(v[key], lo, hi) : null; if (n !== null) out[key] = Math.round(n * digits) / digits; };
+      for (const key of ['cut', 'open', 'seen']) measure(key, 0.05, 2, 100);
+      if (colour(v.ink)) out.ink = colour(v.ink);
+      if (LOOK_FILLS.includes(v.fill)) {
+        out.fill = v.fill; if (v.fill !== 'none' && colour(v.fillColor)) out.fillColor = colour(v.fillColor);
+        if (v.fill === 'lines') { const angles = [...new Set((Array.isArray(v.angles) ? v.angles : []).filter((x) => typeof x === 'number' && Math.abs(x) <= 360).map((x) => ((Math.round(x) % 180) + 180) % 180))].slice(0, 2); out.angles = angles.length ? angles : [45]; measure('spacing', 0.3, 20, 100); if (!out.spacing) out.spacing = 1.5; measure('hatch', 0.05, 1, 100); }
+      }
+      measure('wide', 0.5, 1, 100); if (out.wide === 1) delete out.wide;
+      if (v.italic === true) out.italic = true;
+      if (!Object.keys(out).length) return null;
+      if (str(v.from)) out.from = str(v.from); return out;
+    }
     /** One drawing checked, with only what it needs; null for one that is not a drawing. Throws on a path or a rule that is wrong. */
     function drawingOf(d) {
       if (!d || typeof d !== 'object' || !KINDS.includes(d.kind)) return null;
@@ -256,6 +277,7 @@
         if (notes.length) out.notes = notes;
       }
       if (d.styles === 'app') out.styles = 'app';
+      const look = lookOf(d.look); if (look) out.look = look;
       if (KEYNOTES.includes(d.keynotes)) out.keynotes = d.keynotes;
       if (d.legend === true) out.legend = true;
       if (d.grid === false) out.grid = false;
@@ -538,6 +560,6 @@
     async function workSchedulesOf(id) {
       return (await entitiesOf(id, 'IFCWORKSCHEDULE')).map((x) => ({ id: str(x.args[0]), name: str(x.args[2]) })).filter((x) => GUID.test(x.id));
     }
-    return { storeysIn, workSchedulesOf, FORMAT, KINDS, PHASES, SIDES, MEASURES, COLOURS, PAPERS, SCALES, TEXT_HEIGHTS, KEYNOTES, SERVICES, DIAGRAM, OF_SHEET, MOST_REVISIONS, SIGNS, MOST_SIGNS, LONG, MOST_TAGGED, MOST_PATHS, MOST_ONLY, NOTE_LENGTH, DOCUMENT_STATUSES, MOST_ALSO, CORNERS, MAP_SCALES, MAP_SCALE, isDrawing, flat, onSheet, lead, SIDE_NAMES, titleOf, sectionName, defaults, normalise, read, write, hold, change, asksOf, alignmentsOf, elementsOf, documentsOf, revisionsOf, revisionRows, documentOf, inForce, revisionStep, keysOf, inModel, materialsOf, groundOf, phasesOf, phaseIds };
+    return { lookOf, LOOK_FILLS, storeysIn, workSchedulesOf, FORMAT, KINDS, PHASES, SIDES, MEASURES, COLOURS, PAPERS, SCALES, TEXT_HEIGHTS, KEYNOTES, SERVICES, DIAGRAM, OF_SHEET, MOST_REVISIONS, SIGNS, MOST_SIGNS, LONG, MOST_TAGGED, MOST_PATHS, MOST_ONLY, NOTE_LENGTH, DOCUMENT_STATUSES, MOST_ALSO, CORNERS, MAP_SCALES, MAP_SCALE, isDrawing, flat, onSheet, lead, SIDE_NAMES, titleOf, sectionName, defaults, normalise, read, write, hold, change, asksOf, alignmentsOf, elementsOf, documentsOf, revisionsOf, revisionRows, documentOf, inForce, revisionStep, keysOf, inModel, materialsOf, groundOf, phasesOf, phaseIds };
   });
 })();

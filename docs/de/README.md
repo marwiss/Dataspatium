@@ -34,7 +34,7 @@
   <a href="https://github.com/marwiss/IFC-Schema-Viewer"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/repos/ifc-schema-viewer-dark.svg"><img src="../images/repos/ifc-schema-viewer-light.svg" height="36" alt="IFC-Schema-Viewer"></picture></a>
 </p>
 
-> Die Oberfläche und das Handbuch sind auf Deutsch. Beschreibungen der Datenquellen, die Listen der Befehle und Modelloperationen, Lizenzen und Sicherheit erscheinen auf Englisch.
+> Die Oberfläche und das Handbuch sind auf Deutsch. Die Listen der Befehle und Modelloperationen, Lizenzen und Sicherheit erscheinen auf Englisch.
 
 **Öffnen Sie eine Tabelle, einen Bebauungsplan oder ein IFC-Modell in Ihrem gewohnten Webbrowser. Zeichnen, prüfen, auswerten und teilen.**
 Alles geschieht auf Ihrem eigenen Rechner, und die App fragt, bevor sie das Internet nutzt.

@@ -1014,6 +1014,8 @@
         handle.meta.model = Object.assign({}, handle.meta.model, { maxId });
         await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['model', JSON.stringify(handle.meta.model)]);
       }
+      // An older version or a file from elsewhere is another content than the one there; a step taken back or made again is not.
+      if (!logEntry || !/^(undo|redo)$/.test(logEntry.action || '')) notify('replaced', { id });
       return save(id);
     }
 

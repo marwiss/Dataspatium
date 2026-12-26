@@ -34,11 +34,11 @@
     /** More than this many degrees Celsius makes a space temperature-controlled (BFS 2026:9 1 kap. 5 §). */
     const WARM = rulesets.valuesOf('se-energy-bfs2026').warm;
     /** Rooms that are never assumed to be heated: a garage counts only when the model gives its temperature. */
-    const COLD = /garage|garasje|carport|kall(förråd|vind|källare)|(^|[^a-zåäö])(cold|unheated|ouppvärm)/i;
-    const BEDROOM = /sovrum|bedroom/i;
-    const DWELLING = /(^|[^a-zåäö])(sovrum|kök|vardagsrum|allrum|matplats|badrum|dusch|bad|wc|toalett|hall|entré|klädkammare|klk|kapprum|bedroom|kitchen|living ?room|bathroom|toilet|dining ?room|wardrobe|hallway)([^a-zåäö]|$)/i;
-    const SIDE = /garage|garasje|pannrum|soprum|cykelrum|boiler room/i;
-    const UNIT = /lägenhet|lgh|bostad|bruksenhet|lokal|enhet|apartment|dwelling|flat|unit/i;
+    const COLD = /garage|garasje|carport|kall(förråd|vind|källare)|kalt(raum|dach|keller)|unbeheizt|(^|[^a-zåäö])(cold|unheated|ouppvärm)/i;
+    const BEDROOM = /sovrum|bedroom|(schlaf|kinder)zimmer/i;
+    const DWELLING = /(^|[^a-zåäö])(sovrum|kök|vardagsrum|allrum|matplats|badrum|dusch|bad|wc|toalett|hall|entré|klädkammare|klk|kapprum|bedroom|kitchen|living ?room|bathroom|toilet|dining ?room|wardrobe|hallway|(wohn|schlaf|kinder|gäste|ess|bade)zimmer|(wohn)?küche|flur|diele|ankleide)([^a-zåäöüß]|$)/i;
+    const SIDE = /garage|garasje|pannrum|soprum|cykelrum|boiler room|heiz(ungs)?raum|müllraum|fahrrad(raum|keller)/i;
+    const UNIT = /lägenhet|lgh|bostad|bruksenhet|lokal|enhet|wohnung|einheit|apartment|dwelling|flat|unit/i;
     const r1 = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10) / 10 : null);
 
     /** Degrees Celsius of a value that may be in kelvin; null for none. @param {any} number @param {any} text @returns {number|null} */
@@ -194,6 +194,6 @@
         got.bta === null ? t('areas.m.nobta') : '', standing.goneText(got.gone), sourceOf(t)].filter(Boolean).join(' ');
     }
 
-    return { WARM, sourceOf, celsius, judge, measure, tableOf, noteOf };
+    return { WARM, sourceOf, celsius, judge, measure, tableOf, noteOf, NAMES: { COLD, BEDROOM, DWELLING, SIDE, UNIT } };
   });
 })();

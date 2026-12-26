@@ -30,6 +30,32 @@
   "notes": "Källa: MET Norway. Prognoserna uppdateras varje timme; hämta inte oftare än så.",
   "i18n": {
     "en": { "name": "MET Norway weather forecast (Locationforecast)", "publisher": "Norwegian Meteorological Institute (MET Norway)", "description": "Hourly weather forecast for the coming days for any coordinate in the world: temperature, air pressure, humidity, cloud cover, wind and precipitation. One row per time. MET's terms require calling programs to identify themselves; from the browser the browser's own identification is sent, so keep the number of requests low.", "notes": "Source: MET Norway. Forecasts are updated hourly; do not fetch more often than that.", "endpoints": { "compact": { "name": "Forecast for a place", "description": "Compact forecast (the most common parameters) for a latitude and longitude. Altitude improves the temperature in mountain areas.", "params": { "lat": { "label": "Latitude" }, "lon": { "label": "Longitude" }, "altitude": { "label": "Altitude (metres)" } } } }, "dataset": { "compact": "MET forecast {lat}, {lon}" } },
+    "de": {
+      "name": "MET Norwegen Wettervorhersage (Locationforecast)",
+      "publisher": "Norwegisches Meteorologisches Institut (MET Norway)",
+      "description": "Stündliche Wettervorhersage der kommenden Tage für jede Koordinate der Welt: Temperatur, Luftdruck, Luftfeuchte, Bewölkung, Wind und Niederschlag. Eine Zeile je Zeitpunkt. Nach den Bedingungen von MET müssen sich abfragende Programme ausweisen; aus dem Browser wird dessen eigene Kennung gesendet, daher die Zahl der Abfragen gering halten.",
+      "notes": "Quelle: MET Norway. Die Vorhersagen werden stündlich aktualisiert; nicht öfter abrufen.",
+      "endpoints": {
+        "compact": {
+          "name": "Vorhersage für einen Ort",
+          "description": "Kompakte Vorhersage (die häufigsten Parameter) für einen Breiten- und Längengrad. Die Höhe verbessert die Temperatur im Gebirge.",
+          "params": {
+            "lat": {
+              "label": "Breitengrad"
+            },
+            "lon": {
+              "label": "Längengrad"
+            },
+            "altitude": {
+              "label": "Höhe (Meter)"
+            }
+          }
+        }
+      },
+      "dataset": {
+        "compact": "MET-Vorhersage {lat}, {lon}"
+      }
+    },
     "da": { "name": "MET Norway vejrudsigt (Locationforecast)", "publisher": "Meteorologisk institutt (MET Norway)", "description": "Timevis vejrudsigt for de kommende dage for en vilkårlig koordinat i verden: temperatur, lufttryk, luftfugtighed, skydække, vind og nedbør. Én række pr. tidspunkt. METs vilkår kræver, at kaldende programmer identificerer sig; fra browseren sendes browserens egen identifikation, så hold antallet af kald lavt.", "notes": "Kilde: MET Norway. Udsigterne opdateres hver time; hent ikke oftere end det.", "endpoints": { "compact": { "name": "Udsigt for et sted", "description": "Kompakt udsigt (de mest almindelige parametre) for en bredde- og længdegrad. Højde over havet forbedrer temperaturen i bjergområder.", "params": { "lat": { "label": "Breddegrad" }, "lon": { "label": "Længdegrad" }, "altitude": { "label": "Højde over havet (meter)" } } } }, "dataset": { "compact": "MET udsigt {lat}, {lon}" } },
     "nb": { "name": "MET Norway værvarsel (Locationforecast)", "publisher": "Meteorologisk institutt (MET Norway)", "description": "Timevis værvarsel for de kommende dagene for en vilkårlig koordinat i verden: temperatur, lufttrykk, luftfuktighet, skydekke, vind og nedbør. Én rad per tidspunkt. METs vilkår krever at kallende programmer identifiserer seg; fra nettleseren sendes nettleserens egen identifikasjon, så hold antallet kall lavt.", "notes": "Kilde: MET Norway. Varslene oppdateres hver time; ikke hent oftere enn det.", "endpoints": { "compact": { "name": "Varsel for et sted", "description": "Kompakt varsel (de vanligste parameterne) for en bredde- og lengdegrad. Høyde over havet forbedrer temperaturen i fjellområder.", "params": { "lat": { "label": "Breddegrad" }, "lon": { "label": "Lengdegrad" }, "altitude": { "label": "Høyde over havet (meter)" } } } }, "dataset": { "compact": "MET varsel {lat}, {lon}" } },
     "fi": { "name": "MET Norway sääennuste (Locationforecast)", "publisher": "Norjan ilmatieteen laitos (MET Norway)", "description": "Tuntikohtainen sääennuste tuleville päiville mille tahansa koordinaatille maailmassa: lämpötila, ilmanpaine, kosteus, pilvisyys, tuuli ja sade. Yksi rivi per ajankohta. MET:n ehdot edellyttävät, että kutsuva ohjelma tunnistautuu; selaimesta lähetetään selaimen oma tunniste, joten pidä pyyntöjen määrä pienenä.", "notes": "Lähde: MET Norway. Ennusteet päivittyvät tunnin välein; älä nouda useammin.", "endpoints": { "compact": { "name": "Ennuste paikalle", "description": "Tiivis ennuste (yleisimmät parametrit) leveys- ja pituusasteelle. Korkeus merenpinnasta tarkentaa lämpötilaa vuoristossa.", "params": { "lat": { "label": "Leveysaste" }, "lon": { "label": "Pituusaste" }, "altitude": { "label": "Korkeus merenpinnasta (metriä)" } } } }, "dataset": { "compact": "MET ennuste {lat}, {lon}" } },

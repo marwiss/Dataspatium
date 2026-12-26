@@ -15,6 +15,12 @@
   "notes": "Ange källa: Nordic Statistics database, Nordiska ministerrådet.",
   "i18n": {
     "en": { "name": "Nordic Statistics database", "publisher": "Nordic Council of Ministers", "description": "Comparable statistics for the Nordic countries and the self-governing areas: population, economy, labour market, environment, health, education and more, in English. Browse the subject tree, pick a table and values per variable.", "notes": "Cite the source: Nordic Statistics database, Nordic Council of Ministers." },
+    "de": {
+      "name": "Nordic Statistics database",
+      "publisher": "Nordischer Ministerrat",
+      "description": "Vergleichbare Statistik für die nordischen Länder und die Selbstverwaltungsgebiete: Bevölkerung, Wirtschaft, Arbeitsmarkt, Umwelt, Gesundheit, Bildung und mehr, auf Englisch. Im Themenbaum blättern, eine Tabelle und Werte je Variable wählen.",
+      "notes": "Quellenangabe: Nordic Statistics database, Nordic Council of Ministers."
+    },
     "da": { "name": "Nordic Statistics database", "publisher": "Nordisk Ministerråd", "description": "Sammenlignelig statistik for de nordiske lande og de selvstyrende områder: befolkning, økonomi, arbejdsmarked, miljø, sundhed, uddannelse og mere, på engelsk. Gennemse emnetræet, vælg tabel og værdier pr. variabel.", "notes": "Angiv kilde: Nordic Statistics database, Nordisk Ministerråd." },
     "nb": { "name": "Nordic Statistics database", "publisher": "Nordisk ministerråd", "description": "Sammenlignbar statistikk for de nordiske landene og de selvstyrte områdene: befolkning, økonomi, arbeidsmarked, miljø, helse, utdanning og mer, på engelsk. Bla i emnetreet, velg tabell og verdier per variabel.", "notes": "Oppgi kilde: Nordic Statistics database, Nordisk ministerråd." },
     "fi": { "name": "Nordic Statistics -tietokanta", "publisher": "Pohjoismaiden ministerineuvosto", "description": "Vertailukelpoista tilastoa Pohjoismaista ja itsehallintoalueista: väestö, talous, työmarkkinat, ympäristö, terveys, koulutus ja muuta, englanniksi. Selaa aihepuuta, valitse taulukko ja arvot muuttujittain.", "notes": "Mainitse lähde: Nordic Statistics database, Pohjoismaiden ministerineuvosto." },

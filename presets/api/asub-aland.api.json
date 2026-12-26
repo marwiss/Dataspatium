@@ -15,6 +15,12 @@
   "notes": "Ange källa: ÅSUB.",
   "i18n": {
     "en": { "name": "ÅSUB Statistics Åland", "publisher": "Statistics and Research Åland (ÅSUB)", "description": "Åland's official statistics: population, labour market, economy, housing, tourism, environment and more, in Swedish and English. Browse the subject tree, pick a table and values per variable.", "notes": "Cite the source: ÅSUB." },
+    "de": {
+      "name": "ÅSUB Statistik Åland",
+      "publisher": "Statistik- und Untersuchungsamt Ålands (ÅSUB)",
+      "description": "Die amtliche Statistik von Åland: Bevölkerung, Arbeitsmarkt, Wirtschaft, Wohnen, Tourismus, Umwelt und mehr, auf Schwedisch und Englisch. Im Themenbaum blättern, eine Tabelle und Werte je Variable wählen.",
+      "notes": "Quellenangabe: ÅSUB."
+    },
     "da": { "name": "ÅSUB Ålands statistik", "publisher": "Ålands statistik- och utredningsbyrå (ÅSUB)", "description": "Ålands officielle statistik: befolkning, arbejdsmarked, økonomi, boliger, turisme, miljø og mere, på svensk og engelsk. Gennemse emnetræet, vælg tabel og værdier pr. variabel.", "notes": "Angiv kilde: ÅSUB." },
     "nb": { "name": "ÅSUB Ålands statistikk", "publisher": "Ålands statistik- och utredningsbyrå (ÅSUB)", "description": "Ålands offisielle statistikk: befolkning, arbeidsmarked, økonomi, bolig, turisme, miljø og mer, på svensk og engelsk. Bla i emnetreet, velg tabell og verdier per variabel.", "notes": "Oppgi kilde: ÅSUB." },
     "fi": { "name": "ÅSUB Ahvenanmaan tilastot", "publisher": "Ahvenanmaan tilasto- ja tutkimustoimisto (ÅSUB)", "description": "Ahvenanmaan virallinen tilasto: väestö, työmarkkinat, talous, asuminen, matkailu, ympäristö ja muuta, ruotsiksi ja englanniksi. Selaa aihepuuta, valitse taulukko ja arvot muuttujittain.", "notes": "Mainitse lähde: ÅSUB." },

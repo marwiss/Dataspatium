@@ -42,6 +42,20 @@
       ]
     },
     {
+      "reason": "The person's own hold on an AI at work (B-413): an AI can read the log with list_ai_log but never stop the following, press Stop for itself, undo from the log, or clear or save it.",
+      "functions": [
+        "ai-work:stop",
+        "ai-work:marks-clear",
+        "ai-work:follow",
+        "ai-work:show",
+        "ai-work:undo",
+        "ai-work:undo-last",
+        "ai-work:log-more",
+        "ai-work:log-save",
+        "ai-work:log-clear"
+      ]
+    },
+    {
       "reason": "Publishing is the person's own decision: an AI never publishes (B-404).",
       "functions": [
         "share:publish"

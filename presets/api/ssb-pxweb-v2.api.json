@@ -15,6 +15,12 @@
   "notes": "Ange källa: Statistisk sentralbyrå.",
   "i18n": {
     "en": { "name": "Statistics Norway StatBank (API v2)", "publisher": "Statistics Norway (SSB)", "description": "The same statistics as Statistics Norway StatBank through SSB's new API: search among tables instead of browsing the tree. At most 800,000 cells per request and 30 requests per minute.", "notes": "Cite the source: Statistics Norway." },
+    "de": {
+      "name": "Statistikkbanken von Statistik Norwegen (API v2)",
+      "publisher": "Statistik Norwegen (SSB)",
+      "description": "Dieselbe Statistik wie Statistikkbanken über die neue API von SSB: Tabellen suchen, statt im Baum zu blättern. Höchstens 800 000 Zellen je Abfrage und 30 Abfragen je Minute.",
+      "notes": "Quellenangabe: Statistics Norway."
+    },
     "da": { "name": "SSB Statistikkbanken (API v2)", "publisher": "Statistisk sentralbyrå (SSB)", "description": "Samme statistik som SSB Statistikkbanken via SSB's nye API: søg blandt tabeller i stedet for at gennemse træet. Højst 800 000 celler pr. kald og 30 kald pr. minut.", "notes": "Angiv kilde: Statistisk sentralbyrå." },
     "nb": { "name": "SSB Statistikkbanken (API v2)", "publisher": "Statistisk sentralbyrå (SSB)", "description": "Samme statistikk som SSB Statistikkbanken via SSBs nye API: søk blant tabeller i stedet for å bla i treet. Høyst 800 000 celler per kall og 30 kall per minutt.", "notes": "Oppgi kilde: Statistisk sentralbyrå." },
     "fi": { "name": "Norjan tilastokeskus (API v2)", "publisher": "Statistisk sentralbyrå (SSB)", "description": "Sama tilasto kuin Norjan Statistikkbanken SSB:n uuden rajapinnan kautta: hae taulukoita puun selaamisen sijaan. Enintään 800 000 solua per pyyntö ja 30 pyyntöä minuutissa.", "notes": "Mainitse lähde: Statistisk sentralbyrå." },
