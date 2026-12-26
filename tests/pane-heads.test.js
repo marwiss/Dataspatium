@@ -255,6 +255,20 @@
             }
             out.push(`${width} ${size}: ${most}`);
           }
+          // A typeface wider than this engine's: the measuring holds, whatever the letters' width (P-3011).
+          if (width === 768) {
+            const fit = () => shell.fitTopbar.call({ topbar: bar, modeNav: nav, markMore() {} }); let tried = 0; /** @type {Set<string>} */ const steps = new Set();
+            for (let space = 0; space <= 1.5; space += 0.05) {
+              for (const b of nav.children) b.style.letterSpacing = space + 'px';
+              fit(); const now = nav.scrollWidth; const used = ['1', '2'].filter((n) => bar.classList.contains('dm-fit-modes-' + n)); const first = Array.from(nav.children, (b) => box(b).left);
+              for (const n of used) bar.classList.remove('dm-fit-modes-' + n); const natural = nav.scrollWidth;
+              if (natural <= nav.clientWidth + 1) { assert.equal(used.length, 0, `${natural} px has room as it is`); continue; }
+              if (natural > nav.clientWidth + 50) { if (!used.length) assert.ok(now > nav.clientWidth, 'what cannot be shown whole keeps its size and is scrolled'); continue; }
+              tried++; steps.add(used.join('+')); assert.ok(used.length && now <= nav.clientWidth + 1, `letters ${space.toFixed(2)} px apart: ${natural} px made ${now} in ${nav.clientWidth}`);
+              fit(); assert.deepEqual(Array.from(nav.children, (b) => box(b).left), first, 'fitted again it stands as it stood');
+            }
+            for (const b of nav.children) b.style.letterSpacing = ''; assert.ok(tried > 2, 'rows a little too long were tried: ' + tried); out.push(`wider letters: ${tried} rows made to fit by the steps ${[...steps].join(' and ')}`);
+          }
         });
       });
     } finally { for (const code of codes) if (!had.has(code)) i18n.unloadLanguage(code); }

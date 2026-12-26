@@ -51,6 +51,8 @@
         // Over the view a sheet takes the first press for itself: it is closed first.
         if (p.root.contains(el) && !el.closest('.dm-topbar')) for (const side of /** @type {Array<'left'|'right'>} */ (['left', 'right'])) if (state(side) === 'sheet' && !el.closest('.dm-' + side) && turn(side)) await wait(200);
         const own = el.closest('.dm-shell > .dm-left, .dm-shell > .dm-right'); if (own) { const side = own.matches('.dm-left') ? 'left' : 'right'; if (state(side) === 'closed') turn(side); if (state(side) === 'sheet') await wait(200); }
+        // The panel may have been drawn anew in the waits above; what is gone lies at 0, 0, where the top bar is.
+        if (!el.isConnected) return 'drawn anew'; if (!el.getClientRects().length) return 'not shown';
         el.scrollIntoView({ block: 'center', inline: 'center' });
         // A script can scroll what a person cannot: a box that hides what flows over is put back, and told once.
         for (let up = el.parentElement; up; up = up.parentElement) { const o = getComputedStyle(up); if ((/hidden|clip/.test(o.overflowY) && up.scrollTop) || (/hidden|clip/.test(o.overflowX) && up.scrollLeft)) { say(`moved a box no person scrolls: ${up.tagName.toLowerCase()}.${up.className} by ${up.scrollLeft}, ${up.scrollTop}, ${up.clientHeight} high with ${up.scrollHeight} in it`); up.scrollTop = 0; up.scrollLeft = 0; } }

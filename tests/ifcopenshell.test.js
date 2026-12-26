@@ -221,19 +221,18 @@
       const stateBefore = bridge.state;
       shell.store.set({ selectedId: meta.id });
       shell.activate('analysera');
-      // The tools stand in groups (P-1324): the first row has the groups, the second the tools of the one open.
-      const { groupOf, GROUPS } = D.require('ui/analysis/model-panel'); const ids = GROUPS.flatMap(([, list]) => list);
+      // The tools stand in groups (P-1324): in two rows of tabs, or on a narrow window in one list (tests/open-check).
+      const { GROUPS } = D.require('ui/analysis/model-panel'); const ids = GROUPS.flatMap(([, list]) => list);
       for (const id of ['structure', 'psets', 'select', 'geometry', 'graph']) assert.ok(ids.includes(id), id + ' of ' + ids.join(','));
       // Validation, IDS and Krockar open in Kontrollera (B-143); the other IfcOpenShell tools stay here.
       assert.ok(!ids.includes('validate'), 'without the checks');
-      const press = async (text) => /** @type {HTMLElement} */ (await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs button')).find((b) => b.textContent.trim() === text), 8000, 'the tab ' + text)).click();
-      await press(t('model.toolgroup.' + groupOf('select'))); await press(t('model.tool.select'));
+      const { tool } = D.require('tests/open-check'); await tool(root, 'select');
       await waitFor(() => root.querySelector('[data-ifc-query]'), 5000, 'the selection field');
       await waitFor(() => Array.from(root.querySelectorAll('.dm-tool-result .dm-help')).some((el) => el.textContent === t('model.select.empty')), 5000, 'the note asking for a selection');
       assert.equal(bridge.state, stateBefore, 'looking at the tab does not start Python');
       // The property sets and the measures wait for the person's press too (L50); the real run below covers what they answer.
       for (const id of ['psets', 'geometry']) {
-        await press(t('model.toolgroup.' + groupOf(id))); await press(t('model.tool.' + id));
+        await tool(root, id);
         await waitFor(() => root.querySelector('[data-ifc-tool-run]') && Array.from(root.querySelectorAll('.dm-tool-result .dm-help')).some((el) => el.textContent === t('model.ifc.waiting')), 8000, 'the button for ' + id);
       }
       assert.equal(bridge.state, stateBefore, 'nor do these');

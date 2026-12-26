@@ -281,7 +281,9 @@
          * goes into the menu too, which is what the longest name lacks on a tablet held upright (P-2387), 9 the active one its icon with the name small
          * under it, 10 the symbol and the lines between the buttons go, and under 900 px the assistant goes into the menu. The version stays at every width, so that a picture of the app always tells it.
          * Whatever still does not fit scrolls, and the row's edges say so. Under 1 100 px every mode has its name under its icon, on a row of
-         * their own under the buttons (P-2401): there the steps are for the buttons alone, when they lack room beside the version.
+         * their own under the buttons (P-2401): there the steps are for the buttons alone, when they lack room beside the version. When the modes' own row is too long for its names
+         * (a large text, a long language, a wide typeface) the names stand closer (dm-fit-modes-1) and then a little smaller (-2), if that shows
+         * all ten; a phone's row is scrolled anyhow, so there they keep their size. Both are the same for every mode, so none moves when chosen.
          */
         fitTopbar() {
           const bar = this.topbar; const nav = this.modeNav;
@@ -292,6 +294,13 @@
           const [brand, right] = ['.dm-brand', '.dm-topbar-right'].map((sel) => /** @type {Element} */ (bar.querySelector(sel))); const own = getComputedStyle(bar).flexWrap === 'wrap';
           const over = () => (own ? right.getBoundingClientRect().top >= brand.getBoundingClientRect().bottom - 1 : beyond());
           for (const n of FIT_LEVELS) { if (!over()) break; bar.classList.add('dm-fit-' + n); }
+          bar.classList.remove('dm-fit-modes-1', 'dm-fit-modes-2');
+          if (own && nav.children.length) {
+            // In fractions of a pixel: scrollWidth is rounded, and differently by the engines.
+            const long = () => nav.lastElementChild.getBoundingClientRect().right - nav.firstElementChild.getBoundingClientRect().left > nav.getBoundingClientRect().width + 0.5;
+            for (const n of [1, 2]) if (long()) bar.classList.add('dm-fit-modes-' + n);
+            if (long()) bar.classList.remove('dm-fit-modes-1', 'dm-fit-modes-2');
+          }
           // The active mode in the middle when it lies at an edge or beyond, so that the ones beside it can be reached from it.
           const cur = nav.querySelector('[aria-current="page"]');
           if (cur && beyond()) {
