@@ -112,7 +112,7 @@
       const byId = new Map();
       const rows = await triage.inSlices(triage.order(clashes, sorted), (i) => {
         const row = { clash: clashes[i], sort: sorted[i], key: keys[i], state: options.state || (options.states || [])[i] || '' };
-        if (options.party) row.parties = [clashes[i].a, clashes[i].b].map((x) => options.party(x.datasetId, x.id, (x.hitParts || []).map((/** @type {any} */ p) => p.id)));
+        if (options.party) row.parties = [clashes[i].a, clashes[i].b].map((x) => options.party(x.datasetId, x.id, (x.hitParts || []).flatMap((/** @type {any} */ p) => (p.id === undefined ? [] : [p.id]))));
         let g = byId.get(sorted[i].group);
         // The rows come the most severe first, so a group's severity is its first's, and the groups come in the same order.
         if (!g) { g = { id: sorted[i].group, head: clashes[i][sorted[i].head], label: sorted[i].groupLabel, severity: sorted[i].severity, rows: [], clashes: [] }; byId.set(g.id, g); }

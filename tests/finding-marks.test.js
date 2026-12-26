@@ -112,7 +112,9 @@
     const clashing = D.require('analysis/clash'); const keys = await clashing.fileKeys([{ id: ds.id, name: 'Värden', slot: 0 }, { id: other.id, name: 'Länken', slot: 1 }]);
     const part = (id) => ({ id: 1, guid: it.guid, typ: it.typ, namn: 'Bjälklag', file: keys.get(id), datasetId: id });
     const hit = { kind: 'intersection', depth: 0.2, distance: null, point: [2, 2, 2.9], extent: 1, a: part(ds.id), b: part(other.id) };
-    await D.require('data/clash-store').replace(ds.id, 'prov', () => ({ run: { pairs: [], clashes: new Map([[clashing.keyOf(hit), hit]]) }, answer: null })); await validation.record(ds.id, 'clash', { count: 1 });
+    // A shallow clash with a roof that was hit in a rafter, as the list has it: the structure is in it, so it is major.
+    const roofed = { kind: 'intersection', depth: 0.01, distance: null, point: [3, 3, 5.5], extent: 1, a: Object.assign(part(ds.id), { typ: 'IfcRoof', hitParts: [{ guid: 'x', typ: 'IfcMember', namn: 'Sparre' }] }), b: Object.assign(part(ds.id), { typ: 'IfcDuctSegment', guid: 'g', namn: 'Kanal' }) };
+    await D.require('data/clash-store').replace(ds.id, 'prov', () => ({ run: { pairs: [], clashes: new Map([[clashing.keyOf(hit), hit], [clashing.keyOf(roofed), roofed]]) }, answer: null })); await validation.record(ds.id, 'clash', { count: 2 });
     await validation.record(ds.id, 'ids', { failures: [{ spec: 'Krav', req: 'Märke', why: 'saknas', guid: it.guid }] });
     const host = document.createElement('div'); host.className = 'dm-model-host'; host.style.cssText = 'position:fixed;left:0;top:0;width:900px;height:600px;z-index:9000'; const side = document.createElement('div'); document.body.append(host, side);
     let hd = /** @type {any} */ (null); let panel = /** @type {any} */ (null);
@@ -122,6 +124,7 @@
       panel.attach(hd); await waitFor(() => panel.state.result && !panel.state.busy, 120000, 'the checks');
       const ids = panel.state.places.list.find((x) => x.name.includes('Krav')); assert.ok(ids && ids.ids[0] === slab && ids.line.includes('Märke'), 'IDS has a mark on its element: ' + JSON.stringify(ids));
       const met = panel.state.places.list.find((x) => x.at.join() === '2,2,2.9'); assert.deepEqual(met && [met.severity, met.ids], ['critical', [slab, fed.idOf(1, slab)]], 'the clash marks both its elements, by their GlobalIds');
+      const roof = panel.state.places.list.find((x) => x.at.join() === '3,3,5.5'); assert.equal(roof && roof.severity, 'major', 'by the parts that were hit');
       const count = panel.state.places.list.length; const sum = () => { hd.redraw(); return panel.shown().reduce((n, m) => n + m.n, 0); };
       const chips = Array.from(side.querySelectorAll('[data-finding-severity]')); assert.ok(chips.length > 1, String(chips.length)); const chip = /** @type {any} */ (chips[chips.length - 1]); const which = chip.getAttribute('data-finding-severity');
       const all = sum(); chip.click(); assert.equal(sum(), all - panel.state.places.list.filter((x) => x.severity === which).length, 'without the least grave');
