@@ -315,7 +315,8 @@
         if (/\.zip$/i.test(file.name) && await D.require('io/importers/permit-package').sniff(file)) { singles.push({ importer: 'permitpackage', collection: false, files: [file] }); continue; }
         // A height grid that is broken is left out with the others the app cannot read, a .txt too.
         if ((recognised.get(file) || {}).error) { D.log('import', recognised.get(file).error); skipped.push(file); continue; }
-        if (!importers.some((i) => i.detect(file)) && !(await D.require('io/datapackage').sniff(file))) { skipped.push(file); continue; }
+        // BCF's importer is not among those loaded at start (resolveImporter), so its files are known by their name.
+        if (!/\.(bcf|bcfzip)$/i.test(file.name) && !importers.some((i) => i.detect(file)) && !(await D.require('io/datapackage').sniff(file))) { skipped.push(file); continue; }
         let importer;
         try { importer = await resolveImporter(file); } catch (err) { D.log('import', err); skipped.push(file); continue; }
         if (importer.collection) {

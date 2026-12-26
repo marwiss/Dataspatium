@@ -24,7 +24,7 @@
       "needs": [],
       "covers": ["check:health"],
       "summary": {"sv": "Prövar om modellens fil är hel: GlobalId, struktur, enheter, form och koppling till våningar (Modellhälsa).", "en": "Tries whether the model's file is whole: GlobalIds, structure, units, shapes and storeys (Model health)."},
-      "description": "Tried against the IFC schema it is not: that is validation.",
+      "description": "It does not try the file against the IFC schema: check_schema does.",
       "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
       "arguments_sv": {},
       "example": {}
