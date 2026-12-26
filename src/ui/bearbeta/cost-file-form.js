@@ -65,10 +65,10 @@
         const num = { class: 'dm-num' }; const { currency } = o.model(); const head = (key, attrs) => h('th', Object.assign({ scope: 'col', text: t(key) }, attrs || {}));
         return [h('p', { class: 'dm-small', 'data-cost-file-diff': String(d.total), 'aria-live': 'polite', text: d.rows.length ? parts.join(', ') : t(s.prices ? 'costfile.diff.prices' : 'costfile.diff.none') }),
           notes.length ? h('ul', { class: 'dm-help dm-small', 'data-cost-file-notes': String(notes.length) }, notes.map((x) => h('li', { text: x }))) : null,
-          d.rows.length ? h('table', { class: 'dm-columns-table', 'data-cost-file-rows': String(d.rows.length) },
+          d.rows.length ? h('div', { class: 'dm-control-scroll' }, h('table', { class: 'dm-columns-table', 'data-cost-file-rows': String(d.rows.length) },
             h('thead', null, h('tr', null, head('costfile.what'), head('costs5d.col.beteckning'), head('costs5d.col.namn'), head('costs5d.col.mangd', num), head('costs5d.col.a_pris', num), h('th', Object.assign({ scope: 'col', text: [t('costs5d.col.summa'), currency].filter(Boolean).join(' ') }, num)))),
             h('tbody', null, d.rows.slice(0, MOST).map((r) => h('tr', { 'data-cost-file-row': r.kind }, h('td', { text: t('costfile.' + r.kind) }), h('td', { text: r.code }), h('td', null, turned(r.was ? r.was.name : '', r.name, (x) => x || ''), r.to ? h('div', { class: 'dm-muted dm-small', 'data-cost-file-to': '', text: r.to.name ? t('costfile.to', { name: r.to.name }) : t('costfile.to.order') }) : null),
-              h('td', num, turned(r.was, r.now, (x) => (x && x.quantity !== null ? `${amount(x.quantity)} ${unitText(x.unit)}`.trim() : ''))), h('td', num, turned(r.was ? r.was.rate : null, r.now.rate, money)), h('td', num, turned(r.total.was, r.total.now, money)))))) : null,
+              h('td', num, turned(r.was, r.now, (x) => (x && x.quantity !== null ? `${amount(x.quantity)} ${unitText(x.unit)}`.trim() : ''))), h('td', num, turned(r.was ? r.was.rate : null, r.now.rate, money)), h('td', num, turned(r.total.was, r.total.now, money))))))) : null,
           d.rows.length > MOST ? h('p', { class: 'dm-help dm-small', text: t('kontrollera.classes.more', { n: n(d.rows.length - MOST) }) }) : null];
       }
       function render() {

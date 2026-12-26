@@ -1,7 +1,7 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * A drawing as the start of a building model (P-605), also one on a PDF page or in a picture, laid at 1:100 until its scale is read or measured: a new IFC model with a storey (data/ifc-new), the drawing as its underlay
+ * A drawing as the start of a building model (P-605), also one on a PDF page or in a picture, laid at the scale it says, else at 1:100 until it is measured: a new IFC model with a storey (data/ifc-new), the drawing as its underlay
  * (data/underlays), and, when the drawing's coordinate system is known, the model's place on the map (set_site). The model is drawn
  * near its own origin, as IFC wants it: positions far from it, a map's above all, are moved by whole tens of metres, and the map
  * conversion holds the same ones, so that the drawing lies where it did. The drawing itself is never changed, and nothing of it goes
@@ -59,7 +59,8 @@
       const storey = String((storeys[0] && storeys[0].name) || '');
       let placeError = '';
       if (at.crs) await georeference(made.id, at).catch((err) => { placeError = String((err && err.message) || err); });
-      await underlays.write(made.id, [Object.assign({ dataset: id, kind: page ? page.kind : 'dxf', storey, origin: at.origin, scale: page ? 100 : 1, rotation: 0, opacity: 0.6, visible: true }, page ? { file: file && file.name } : { units: at.units, swapped: at.swapped })]);
+      const said = page ? await D.require('data/underlay-drawing').scaleOn({ dataset: id, kind: page.kind, file: file && file.name }).catch((/** @type {any} */ err) => { D.log('dxf-model', err); return null; }) : null;
+      await underlays.write(made.id, [Object.assign({ dataset: id, kind: page ? page.kind : 'dxf', storey, origin: at.origin, scale: page ? said || 100 : 1, rotation: 0, opacity: 0.6, visible: true }, page ? { file: file && file.name } : { units: at.units, swapped: at.swapped })]);
       return { dataset: await datasets.get(made.id), storey, crs: placeError ? '' : at.crs, placeError };
     }
     return { placeOf, create };
