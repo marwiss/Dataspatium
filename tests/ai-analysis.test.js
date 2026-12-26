@@ -42,15 +42,64 @@
     const got = await trend(open); assert.ok(got.ok, got.error); assert.equal(await lies(), open.id + '.sqlite', 'the closed one is out of reach'); assert.ok(!SECRET.test(await index()));
     assert.equal(out(await mine('cat(2 + 2)')), '4'); assert.equal(await lies(), whole, 'and there again for the person'); assert.ok((await index()).includes('Zirkonfolket'));
     assert.ok((await trend(open)).ok, 'nothing of it was read'); assert.equal(out(await mine('v <- dm_read("Zirkonfolket"); cat(nrow(v))')), '8');
-    const held = await trend(open); assert.deepEqual([held.ok, held.error], [false, t('aipolicy.held')], 'the session has it in a variable'); await cold(r()); assert.ok((await trend(open)).ok, 'a new session has not'); return 'ok';
+    const held = await trend(open); assert.deepEqual([held.ok, held.error], [false, t('aipolicy.held')], 'the session has it in a variable'); assert.ok(!SECRET.test(JSON.stringify(held))); await cold(r()); assert.ok((await trend(open)).ok, 'a new session has not'); return 'ok';
   }), 240000);
 
   test('ai-analysis: a chart drawn by code that finds a closed table by a name worked out is held back, and one that names an open table is drawn', async (assert) => within(async (world) => {
     const open = await table('Granfolket', 3); const shut = await table('Zirkonfolket', 5); await world.close(shut.id); await cold(r()); await r().start();
-    await chart(open, 'Granstaplar', 'r', 'barplot(df$antal)'); await chart(open, 'Granjämförelse', 'r', 'v <- dm_read(paste0("Zir", "konfolket")); barplot(v$antal)');
+    await chart(open, 'Granstaplar', 'r', 'barplot(df$antal)'); await chart(open, 'Granfelet', 'r', 'v <- dm_read(paste0("Zir", "konfolket")); stop(paste(v$antal, collapse = " "))'); await chart(open, 'Gransessionen', 'r', 'barplot(v$antal)'); await chart(open, 'Granjämförelse', 'r', 'v <- dm_read(paste0("Zir", "konfolket")); barplot(v$antal)');
     const yes = await draw('Granstaplar'); assert.ok(yes.ok, yes.error); assert.equal(await lies(), open.id + '.sqlite');
-    const no = await draw('Granjämförelse'); assert.ok(!no.ok && no.error === t('aipolicy.held'), JSON.stringify(no).slice(0, 300)); return 'ok';
+    const no = await draw('Granjämförelse'); assert.ok(!no.ok && no.error === t('aipolicy.held'), JSON.stringify(no).slice(0, 300)); const wrong = await draw('Granfelet'); assert.equal(wrong.error, t('aipolicy.held'), 'and its error');
+    await cold(r()); await r().run('v <- dm_read("Zirkonfolket")'); const left = await draw('Gransessionen'); assert.equal(left.error, t('aipolicy.held'), 'a variable of the person\'s session'); return 'ok';
   }), 240000);
+
+  /** A recipe of an open table whose step uses what the session has: the answer, its error among it, is asked for on another open table. @param {any} assert @param {any} world @param {any} bridge @param {'r'|'python'} lang @param {{fail: string, count: string, mine: string}} code */
+  async function steps(assert, world, bridge, lang, code) {
+    const [from, long, to, other] = [await table('Granfolket', 3), await table('Granlängden', 2), await table('Lindfolket', 4), await table('Lindlängden', 1)]; const recipes = D.require('data/recipes'); await cold(bridge);
+    await recipes.apply(from.id, lang + '_step', { code: code.fail }); await recipes.apply(long.id, lang + '_step', { code: code.count });
+    const shut = await table('Zirkonfolket', 987123); await world.close(shut.id); const replay = (/** @type {any} */ a, /** @type {any} */ b) => outside('replay_recipe', { from: a.name, to: b.name }, 0, FREE);
+    const free = await replay(from, to); assert.ok(free.ok, 'nothing closed was read: ' + free.error); const mine = await bridge.run(code.mine); assert.ok(!mine.entries.some((/** @type {any} */ e) => e.kind === 'error'), JSON.stringify(mine.entries));
+    const no = await replay(from, other); assert.ok(!no.ok && !/987123/.test(JSON.stringify(no)), 'the error has its values: ' + JSON.stringify(no)); assert.equal(no.error, t('aipolicy.held'));
+    const done = await replay(long, other); assert.deepEqual([done.ok, done.error], [false, t('aipolicy.held.done')], JSON.stringify(done)); const seen = await outside('read_rows', { dataset: other.name }, 0, FREE); assert.ok(!seen.ok && !/987123/.test(JSON.stringify(seen)), 'what was made of it is closed too');
+    await cold(bridge); const again = await replay(from, to); assert.ok(again.ok, 'a new session: ' + again.error); return 'ok';
+  }
+  test('ai-analysis: a recipe\'s step in R that uses what the session has read of a closed table is held back, with its error', async (assert) => within((world) => steps(assert, world, r(), 'r', { fail: 'function(df) { if (exists("v")) stop(paste(v$antal, collapse = " ")); df }', count: 'function(df) { df$x <- if (exists("v")) v$antal[3] else 0; df }', mine: 'v <- dm_read("Zirkonfolket")' })), 240000);
+
+  test('ai-analysis: a recipe\'s step that finds a closed table by a name worked out is held back, with its error', async (assert) => within(async (world) => {
+    const from = await table('Granfolket', 3); const to = await table('Lindfolket', 4); await cold(r()); await D.require('data/recipes').apply(from.id, 'r_step', { code: 'function(df) { v <- tryCatch(dm_read(paste0("Zir", "konfolket")), error = function(e) NULL); if (!is.null(v)) stop(paste(v$antal, collapse = " ")); df }' });
+    const shut = await table('Zirkonfolket', 987123); await world.close(shut.id); await cold(r()); await r().start(); const no = await outside('replay_recipe', { from: from.name, to: to.name }, 0, FREE);
+    assert.ok(!no.ok && !/987123/.test(JSON.stringify(no)), JSON.stringify(no)); assert.equal(no.error, t('aipolicy.held')); return 'ok';
+  }), 240000);
+
+  /**
+   * Every other way in which code that the person has saved runs because an AI asks: charts as a file and as a picture, one per group, a
+   * document, a dashboard and flows of these. Each is asked while a variable of the person's session has the closed values, with code that
+   * draws them and with code that fails with them in its error. Neither the answer, the files, the log nor the lists has them.
+   * @param {any} assert @param {any} world @param {any} bridge @param {'r'|'python'} lang @param {{mine: string, draws: string, fails: string, step: string}} code
+   */
+  async function ways(assert, world, bridge, lang, code) {
+    const [open, from, to] = [await table('Granfolket', 3), await table('Granlängden', 2), await table('Lindfolket', 4)]; await cold(bridge); await D.require('data/recipes').apply(from.id, lang + '_step', { code: code.step });
+    const shut = await table('Zirkonfolket', 987123); await world.close(shut.id); const VALUE = /987\s?12[34]|1974248/; const flows = D.require('data/flows'); const documents = D.require('docgen/documents'); const dashboards = D.require('viz/dashboards');
+    const made = []; for (const [name, script] of [['Granritning', code.draws], ['Granfelet', code.fails]]) made.push(await chart(open, name, lang, script));
+    const doc = async (/** @type {string} */ name, /** @type {string} */ of) => documents.save(Object.assign(documents.create(name), { body: `# Rapport\n\n{{diagram "${of}"}}` })); await doc('Granrapport', 'Granritning'); await doc('Granfelrapport', 'Granfelet');
+    await dashboards.save(Object.assign(dashboards.create('Grantavlan'), { items: made.map((c) => ({ chartId: c.id, w: 1 })) }));
+    const flow = async (/** @type {string} */ name, /** @type {any[]} */ steps) => flows.save(Object.assign(flows.blank(name), { steps })); await flow('Granflödet recept', [{ type: 'recipe', params: { from: from.id, to: to.id } }]); await flow('Granflödet diagram', [{ type: 'chart', params: { chartId: made[1].id, format: 'png' } }]);
+    await flow('Granflödet kommando', [{ type: 'command', params: { command: 'replay_recipe', args: { from: from.name, to: to.name } } }]);
+    const mine = await bridge.run(code.mine); assert.ok(!mine.entries.some((/** @type {any} */ e) => e.kind === 'error'), JSON.stringify(mine.entries));
+    const pictures = { view: {}, session: 's1', to: 'Prov', ask: async () => true }; const asks = /** @type {any[]} */ ([]);
+    for (const name of ['Granritning', 'Granfelet']) for (const more of [{ format: 'png' }, { format: 'svg' }, { format: 'png', group_column: 'år' }]) asks.push(['render_chart', Object.assign({ chart: name }, more)]);
+    for (const name of ['Granrapport', 'Granfelrapport']) for (const more of [{ format: 'html' }, { format: 'md', group_column: 'år' }]) asks.push(['generate_document', Object.assign({ document: name, dataset: open.name }, more)]);
+    asks.push(['render_dashboard', { dashboard: 'Grantavlan' }], ['replay_recipe', { from: from.name, to: to.name }], ...['recept', 'diagram', 'kommando'].map((x) => ['run_flow', { flow: 'Granflödet ' + x }]));
+    const wrong = []; const answers = [];
+    for (const [name, args] of asks) {
+      const got = await outside(name, args, 0, Object.assign({ pictures }, FREE)); const what = `${name} ${JSON.stringify(args)}`; const said = JSON.stringify(got); answers.push(`${what}: ${got.ok ? 'ok' : got.error}`);
+      if (VALUE.test(said) || SECRET.test(said)) wrong.push(`${what}: ${said.slice(0, 300)}`); if (got.ok && got.result && got.result.image) wrong.push(what + ': a picture');
+      for (const file of (got.ok && got.result.files) || []) { const f = await outside('fetch_file', { file }, 0, FREE); if (f.ok) wrong.push(`${what}: the file ${file}`); }
+    }
+    for (const [name, args] of /** @type {any[]} */ ([['list_ai_log', { limit: 200 }], ['list_items', { type: 'flows' }], ['list_items', { type: 'charts' }], ['list_items', { type: 'documents' }], ['list_files', {}], ['read_rows', { dataset: to.name }]])) { const got = await outside(name, args, 0, FREE); if (VALUE.test(JSON.stringify(got))) wrong.push(`${name}: ${JSON.stringify(got).replace(/.*?(.{160}(987\s?12[34]|1974248).{60}).*/, '$1')}`); }
+    D.log('ai-analysis', answers.join('\n')); assert.deepEqual(wrong, []); await cold(bridge); return `${asks.length} asked`;
+  }
+  test('ai-analysis: no way in which the person\'s saved R code runs for an AI gives what the session has of a closed table', async (assert) => within((world) => ways(assert, world, r(), 'r', { mine: 'v <- dm_read("Zirkonfolket")', draws: 'print(v$antal); barplot(v$antal, main = paste(v$antal, collapse = " "))', fails: 'print(v$antal); stop(paste(v$antal, collapse = " "))', step: 'function(df) { if (exists("v")) { print(v$antal); stop(paste(v$antal, collapse = " ")) }; df }' })), 280000);
 
   test('ai-analysis: R\'s and Python\'s files while something is followed and not: the named ones alone, all, and what was read before', async (assert) => within(async () => {
     const [a, b] = [await table('Granfolket', 3), await table('Lindfolket', 5)]; const origin = D.require('data/code-origin'); const list = await datasets.list(); const told = [];
@@ -77,5 +126,17 @@
       const mine = await python().run('print(sorted(n for n in dm_list()["namn"] if n.endswith("folket")), len(dm_read("Zirkonfolket")))'); const said = mine.entries.filter((/** @type {any} */ e) => e.kind === 'stdout').map((/** @type {any} */ e) => e.text).join('').trim(); assert.equal(said, "['Granfolket', 'Zirkonfolket'] 8", JSON.stringify(mine.entries));
       const held = await draw('Granlinjen'); assert.equal(held.error, t('aipolicy.held'), 'the session has read it'); await cold(python()); const no = await draw('Granlinjerna'); assert.equal(no.error, t('aipolicy.held'), 'a name worked out'); await cold(python()); return 'ok';
     });
+  }, 300000);
+
+  test('ai-analysis: a recipe\'s step in Python follows the same rules (?python=1)', async (assert) => {
+    const real = new URLSearchParams(location.search).get('python') === '1'; await engines(); if (!real && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1)';
+    const V = 'getattr(__import__("__main__"), "v", None)';
+    return within((world) => steps(assert, world, python(), 'python', { fail: `def step(df):\n    v = ${V}\n    if v is not None: raise ValueError(" ".join(str(x) for x in v["antal"]))\n    return df`, count: `def step(df):\n    v = ${V}\n    df["x"] = 0 if v is None else v["antal"][2]\n    return df`, mine: 'v = dm_read("Zirkonfolket")' }));
+  }, 300000);
+
+  test('ai-analysis: no way in which the person\'s saved Python code runs for an AI gives what the session has of a closed table (?python=1)', async (assert) => {
+    const real = new URLSearchParams(location.search).get('python') === '1'; await engines(); if (!real && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1)';
+    const all = '" ".join(str(x) for x in v["antal"])';
+    return within((world) => ways(assert, world, python(), 'python', { mine: 'v = dm_read("Zirkonfolket")', draws: `import matplotlib.pyplot as plt\nprint(${all})\nplt.plot(v["antal"])\nplt.title(${all})`, fails: `print(${all})\nraise ValueError(${all})`, step: `def step(df):\n    v = getattr(__import__("__main__"), "v", None)\n    if v is not None:\n        print(${all})\n        raise ValueError(${all})\n    return df` }));
   }, 300000);
 })();
