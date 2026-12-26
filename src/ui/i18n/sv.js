@@ -13236,6 +13236,8 @@
     'commands.do.create_joined_table': 'Koppla ihop {name} med en annan datamängd',
     'commands.do.create_combined_table': 'Lägg ihop datamängder till en ny',
     'commands.do.find_similar_values': 'Hitta olika stavningar i kolumnen {name}',
+    'commands.do.create_layer_from_drawing': 'Gör ritningen {name} till ett kartlager',
+    'commands.err.among': '{what} finns inte i {name}. De som finns är {list}.',
     'commands.do.check_ids': 'Pröva modellen mot en IDS',
     'commands.do.check_schema': 'Pröva modellen mot IFC-schemat',
     'commands.do.find_clashes': 'Sök krockar',

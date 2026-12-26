@@ -825,6 +825,18 @@
       "covers": ["internal:dxf_edit"]
     },
     {
+      "name": "create_layer_from_drawing",
+      "group": "places",
+      "tier": "bim-gis",
+      "since": "0.4.0",
+      "writes": true,
+      "summary": {"sv": "Gör en DXF-ritning till ett kartlager.", "en": "Makes a DXF drawing a map layer."},
+      "description": "Makes a new dataset of a DXF drawing's objects with their geometry in metres in a coordinate system, for the map, GeoJSON and GeoPackage: lines, areas and points, with the texts as points, and the layer, type and colour in columns. Without crs or unit those the file names are used, else those its coordinates fit: crs_from and unit_from say which, and coordinates means a guess the person has to confirm. Coordinates that lie outside the system's area are refused. The drawing is not changed.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the drawing: dataset id or exact name"}, "crs": {"type": ["string", "null"], "description": "the drawing's coordinate system, such as EPSG:3006, or null for the one it names or fits"}, "unit": {"type": ["string", "null"], "enum": ["mm", "cm", "dm", "m", "km", "in", "ft", "yd", null], "description": "the drawing's unit, or null for the one it names or fits"}, "without_layers": {"type": ["array", "null"], "items": {"type": "string"}, "description": "the drawing's layers to leave out, by their names"}, "name": {"type": ["string", "null"], "maxLength": 200, "description": "the new dataset's name, or null for the app's own"}}, "required": ["dataset", "crs", "unit", "without_layers", "name"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "rows": {"type": "integer"}, "crs": {"type": "string"}, "crs_from": {"type": "string", "enum": ["given", "file", "coordinates"]}, "unit": {"type": "string"}, "unit_from": {"type": "string", "enum": ["given", "file", "coordinates"]}}, "required": ["id", "name", "rows", "crs", "crs_from", "unit", "unit_from"], "additionalProperties": false},
+      "example": {"dataset": "Grundkarta", "crs": "EPSG:3006", "unit": null, "without_layers": ["Text"], "name": null}
+    },
+    {
       "name": "create_chart",
       "group": "charts",
       "tier": "documents",

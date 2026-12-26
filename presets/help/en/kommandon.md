@@ -2136,6 +2136,36 @@ await dm_run("change_drawing", dataset="Plan 1", steps=[{"tool": "add_text", "at
 dm_run("change_drawing", dataset = "Plan 1", steps = list(list(tool = "add_text", at = c(1000, 2000), text = "Kök", height = 200, layer = "Text")), note = "Rummens namn")
 ```
 
+### create_layer_from_drawing
+
+Makes a DXF drawing a map layer.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the drawing: dataset id or exact name.
+- `crs` (text, may be left out): the drawing's coordinate system, such as EPSG:3006, or null for the one it names or fits.
+- `unit` (text, may be left out): the drawing's unit, or null for the one it names or fits: `mm`, `cm`, `dm`, `m`, `km`, `in`, `ft`, `yd`.
+- `without_layers` (list, may be left out): the drawing's layers to leave out, by their names.
+- `name` (text, may be left out): the new dataset's name, or null for the app's own.
+
+Answer: `id`, `name`, `rows`, `crs`, `crs_from`, `unit`, `unit_from`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_layer_from_drawing --args '{"dataset": "Grundkarta", "crs": "EPSG:3006", "unit": null, "without_layers": ["Text"], "name": null}'
+```
+
+```python
+await dm_run("create_layer_from_drawing", dataset="Grundkarta", crs="EPSG:3006", unit=None, without_layers=["Text"], name=None)
+```
+
+```r
+dm_run("create_layer_from_drawing", dataset = "Grundkarta", crs = "EPSG:3006", unit = NULL, without_layers = list("Text"), name = NULL)
+```
+
 ## Charts, maps and dashboards
 
 ### create_chart

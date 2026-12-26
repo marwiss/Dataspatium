@@ -2136,6 +2136,36 @@ await dm_run("change_drawing", dataset="Plan 1", steps=[{"tool": "add_text", "at
 dm_run("change_drawing", dataset = "Plan 1", steps = list(list(tool = "add_text", at = c(1000, 2000), text = "Kök", height = 200, layer = "Text")), note = "Rummens namn")
 ```
 
+### create_layer_from_drawing
+
+Gör en DXF-ritning till ett kartlager.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): ritningen: datamängdens id eller exakta namn.
+- `crs` (text, får utelämnas): ritningens koordinatsystem, till exempel EPSG:3006, eller null för det som den anger eller passar i.
+- `unit` (text, får utelämnas): ritningens enhet, eller null för den som den anger eller passar med: `mm`, `cm`, `dm`, `m`, `km`, `in`, `ft`, `yd`.
+- `without_layers` (lista, får utelämnas): ritningens lager som ska utelämnas, med sina namn.
+- `name` (text, får utelämnas): den nya datamängdens namn, eller null för appens eget.
+
+Svar: `id`, `name`, `rows`, `crs`, `crs_from`, `unit`, `unit_from`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_layer_from_drawing --args '{"dataset": "Grundkarta", "crs": "EPSG:3006", "unit": null, "without_layers": ["Text"], "name": null}'
+```
+
+```python
+await dm_run("create_layer_from_drawing", dataset="Grundkarta", crs="EPSG:3006", unit=None, without_layers=["Text"], name=None)
+```
+
+```r
+dm_run("create_layer_from_drawing", dataset = "Grundkarta", crs = "EPSG:3006", unit = NULL, without_layers = list("Text"), name = NULL)
+```
+
 ## Diagram, kartor och dashboards
 
 ### create_chart

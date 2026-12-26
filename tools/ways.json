@@ -25,14 +25,6 @@
       ]
     },
     {
-      "task": "P-2874",
-      "reason": "a DXF drawing as geodata",
-      "most": 1,
-      "functions": [
-        "module:dxf-geo"
-      ]
-    },
-    {
       "task": "P-2875",
       "reason": "cut and fill",
       "most": 1,
