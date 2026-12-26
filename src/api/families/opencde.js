@@ -844,7 +844,7 @@
       const branch = data && typeof data.conflict_commit === 'string' && /^[0-9a-f]{7,64}$/i.test(data.conflict_commit) ? data.conflict_commit.toLowerCase() : undefined;
       // The person has signed in here and has no key, and a bare "Forbidden" says nothing more (J114).
       const said = status === 403 ? t('opencde.http.403') + ' ' + (/^(forbidden)?\.?$/i.test(text.trim()) ? t('opencde.err.code.forbidden') : text) : `${http.describeStatus(status)}${text ? ' ' + text : ''}`;
-      return new http.ApiError(`${connector.name}: ${said}`, { kind: 'http', status, url, detail: message, code, report: data && typeof data.report === 'string' ? data.report : undefined, conflicts: data && Array.isArray(data.conflicts) ? data.conflicts.map(String) : undefined, conflictDetails: data && Array.isArray(data.conflict_details) ? data.conflict_details : undefined, merge: data && data.merge && typeof data.merge === 'object' ? { baseVersionIndex: Number(data.merge.base_version_index) || null, latestVersionIndex: Number(data.merge.latest_version_index) || null } : undefined,
+      return new http.ApiError(`${connector.name}: ${said}`, { kind: 'http', status, url, detail: message, code, report: data && typeof data.report === 'string' ? data.report : undefined, retry: data && data.retry === true ? true : undefined, conflicts: data && Array.isArray(data.conflicts) ? data.conflicts.map(String) : undefined, conflictDetails: data && Array.isArray(data.conflict_details) ? data.conflict_details : undefined, merge: data && data.merge && typeof data.merge === 'object' ? { baseVersionIndex: Number(data.merge.base_version_index) || null, latestVersionIndex: Number(data.merge.latest_version_index) || null } : undefined,
         path: data && typeof data.path === 'string' ? data.path : undefined,
         heldBy: data && data.code === 'locked' && typeof data.held_by === 'string' ? data.held_by : undefined, until: data && data.code === 'locked' && typeof data.until === 'string' ? data.until : undefined,
         // Why each container of a whole model's publication stopped it (SA-297), all at once.
@@ -1608,12 +1608,48 @@
       // A refusal carries how it went and against which base (err.sent), so that a version conflict can say so.
       const base = Number(options.baseVersionIndex) >= 1 ? Number(options.baseVersionIndex) : null;
       const sentAs = (form) => (err) => { if (err && typeof err === 'object' && !err.sent) err.sent = { form, base }; throw err; };
-      const patched = await versionPatch(connector, instructionsUrl, file, options, !!entry.document_id).catch(sentAs('patch'));
-      if (patched) return patched;
-      const plan = await api(connector, instructionsUrl, { method: 'POST', json: { files: [{ session_file_id: 'f1', size_in_bytes: file.size }] } });
-      const todo = (plan.documents_to_upload || [])[0];
-      if (!todo) throw new Error(t('opencde.err.callback'));
-      return uploadParts(connector, todo, file, { onProgress: options.onProgress, metadata: !!entry.document_id }).catch(sentAs('file'));
+      // Overtaken on the way, the session takes the patch or the whole file once more: instructions asked for again start it over.
+      return throughRace(connector, file, base, options.waits, async () => {
+        const patched = await versionPatch(connector, instructionsUrl, file, options, !!entry.document_id).catch(sentAs('patch'));
+        if (patched) return patched;
+        const plan = await api(connector, instructionsUrl, { method: 'POST', json: { files: [{ session_file_id: 'f1', size_in_bytes: file.size }] } });
+        const todo = (plan.documents_to_upload || [])[0];
+        if (!todo) throw new Error(t('opencde.err.callback'));
+        return uploadParts(connector, todo, file, { onProgress: options.onProgress, metadata: !!entry.document_id, waits: options.waits }).catch(sentAs('file'));
+      });
+    }
+    /** How long an upload that another version overtook waits before each new try, in milliseconds; the tries are one more. */
+    const RACE_WAITS = [500, 1500, 4000];
+    /** Tries `once` again after each wait as long as `again` says that nothing but the moment was wrong. @param {number[]} waits @param {(err: any) => any} again @param {() => Promise<any>} once */
+    async function tries(waits, again, once) {
+      for (let i = 0; ; i++) {
+        try { return await once(); } catch (err) {
+          if (i >= waits.length || !(await again(err))) throw err;
+          const wait = waits[i]; await new Promise((resolve) => { setTimeout(resolve, wait); });
+        }
+      }
+    }
+    /** A completion asked for until the server has the time for it: 412 with `retry` says that nothing collided and that what was sent is still there (Dataregium after 0.5.1; P-3110). @param {number[]|undefined} waits @param {() => Promise<any>} once */
+    const completing = (waits, once) => tries(waits || RACE_WAITS, (err) => !!err && err.code === 'version_conflict' && err.retry === true, once);
+    /**
+     * Whether an IFC upload was refused only because another version was stored while the server took it in (P-3110): 412 version_conflict
+     * without a word of what collides, from a server that merges uploads. Nothing is wrong with the file, which goes in when it is sent again.
+     * @param {any} connector @param {File} file @param {any} base the version it builds on @param {any} err
+     */
+    async function overtaken(connector, file, base, err) {
+      if (!err || err.status !== 412 || err.code !== 'version_conflict' || err.conflicts || err.conflictDetails || err.merge) return false;
+      return err.retry === true || (Number(base) >= 1 && /\.ifc$/i.test(file.name) && mergesUploads(connector));
+    }
+    /**
+     * An upload of a version, the whole of it made again when it was overtaken by a server that has thrown the parts away (Dataregium 0.5.1 and
+     * before), and in the end the refusal in words that say what to do: send it again. One that says `retry` has been asked enough (completing).
+     * @param {any} connector @param {File} file @param {any} base @param {number[]|undefined} waits @param {() => Promise<any>} once
+     */
+    async function throughRace(connector, file, base, waits, once) {
+      try { return await tries(waits || RACE_WAITS, async (err) => !(err && err.retry) && await overtaken(connector, file, base, err), once); } catch (err) {
+        if (await overtaken(connector, file, base, err)) { err.message = `${connector.name}: ${t('opencde.err.overtaken')}`; err.overtaken = true; }
+        throw err;
+      }
     }
     /**
      * Upload a file's parts as the server's DocumentsToUpload entry says, then complete it: the DocumentVersion it answers, with
@@ -1638,8 +1674,7 @@
         done += (end - start + 1);
         if (options.onProgress) options.onProgress({ done: Math.min(done, file.size), total: file.size });
       }
-      const finished = await api(connector, todo.upload_completion.url, { method: 'POST' });
-      return afterUpload(connector, finished, todo.upload_completion.url, file.name, whole, !!options.metadata);
+      return completing(options.waits, async () => afterUpload(connector, await api(connector, todo.upload_completion.url, { method: 'POST' }), todo.upload_completion.url, file.name, whole, !!options.metadata));
     }
     /**
      * A new version as a STEP patch in the upload's session (Dataregium's F284 a, `ifc_changes.version_patch_url`): one request in
@@ -1661,8 +1696,7 @@
       if (!patch) return null;
       const url = template.replace('{session_id}', session[1]).replace('{session_file_id}', encodeURIComponent(fileId));
       try {
-        const finished = await api(connector, url, { method: 'POST', body: patch.json, headers: { 'Content-Type': 'application/json' } });
-        const out = await afterUpload(connector, finished, url, file.name, bytes, metadata);
+        const out = await completing(options.waits, async () => afterUpload(connector, await api(connector, url, { method: 'POST', body: patch.json, headers: { 'Content-Type': 'application/json' } }), url, file.name, bytes, metadata));
         if (out) out.sent = { form: 'patch', bytes: patch.json.length, fileBytes: bytes.byteLength, lines: patch.lines };
         return out;
       } catch (err) {
@@ -1822,11 +1856,16 @@
     /**
      * A new version of a container under If-Match (its ETag from the last GET, or read now): in the open WIP revision, or a new
      * one when the latest is shared or published. `baseVersionIndex` lets the server merge as in the Documents API, and an IFC file then goes as
-     * a STEP patch when the server takes one (P-2713); refused, the same session takes the whole file.
+     * a STEP patch when the server takes one (P-2713); refused, the same session takes the whole file. Overtaken by another version on the way
+     * (`overtaken`), it is sent again after each of `waits` (milliseconds), unless the caller gave the ETag it had seen.
      * @param {any} connector @param {string} project @param {string} documentId @param {File} file
-     * @param {{etag?: string, baseVersionIndex?: number, message?: string, resolvesConflict?: string|null, onProgress?: Function}} [options]
+     * @param {{etag?: string, baseVersionIndex?: number, message?: string, resolvesConflict?: string|null, onProgress?: Function, waits?: number[]}} [options]
      */
     async function containerVersion(connector, project, documentId, file, options = {}) {
+      return throughRace(connector, file, options.baseVersionIndex, options.etag ? [] : options.waits, () => versionOnce(connector, project, documentId, file, options));
+    }
+    /** One try of containerVersion. @param {any} connector @param {string} project @param {string} documentId @param {File} file @param {any} options */
+    async function versionOnce(connector, project, documentId, file, options) {
       const c = await containersOf(connector);
       if (!c || !c.parts.includes('versions')) throw new Error(t('cde.container.noversions'));
       const etag = options.etag || (await container(connector, project, documentId)).etag;
@@ -1840,8 +1879,8 @@
       if (!todo) throw new Error(t('opencde.err.callback'));
       const base = Number(options.baseVersionIndex) >= 1 ? Number(options.baseVersionIndex) : null;
       const sentAs = (/** @type {string} */ form) => (/** @type {any} */ err) => { if (err && typeof err === 'object' && !err.sent) err.sent = { form, base }; throw err; };
-      const patched = await versionPatch(connector, String((todo.upload_completion && todo.upload_completion.url) || ''), file, { documentId, baseVersionIndex: base }, true, String(todo.session_file_id || 'f1')).catch(sentAs('patch'));
-      return patched || uploadParts(connector, todo, file, { onProgress: options.onProgress, metadata: true }).catch(sentAs('file'));
+      const patched = await versionPatch(connector, String((todo.upload_completion && todo.upload_completion.url) || ''), file, { documentId, baseVersionIndex: base, waits: options.waits }, true, String(todo.session_file_id || 'f1')).catch(sentAs('patch'));
+      return patched || uploadParts(connector, todo, file, { onProgress: options.onProgress, metadata: true, waits: options.waits }).catch(sentAs('file'));
     }
     /**
      * Change a container's metadata under If-Match (fields, title, description, type, classification, path); what is not sent

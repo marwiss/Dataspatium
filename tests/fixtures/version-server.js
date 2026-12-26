@@ -20,7 +20,7 @@
     /** @param {Record<string, string>} bases the person's name by the address @param {{settles?: boolean, strict?: boolean}} [options] strict: it refuses for another field; settles: the server takes the conflict a version settles (Dataregium 0.5.0) */
     function create(bases, options = {}) {
       const at = Object.keys(bases);
-      const w = { versions: /** @type {any[]} */ ([]), history: /** @type {any[]} */ ([]), requests: /** @type {any[]} */ ([]), session: /** @type {any} */ (null), commits: new Map(), sides: /** @type {any[]} */ ([]) };
+      const w = { moved: 0, retry: false, asks: /** @type {any[]|null} */ (null), versions: /** @type {any[]} */ ([]), history: /** @type {any[]} */ ([]), requests: /** @type {any[]} */ ([]), session: /** @type {any} */ (null), commits: new Map(), sides: /** @type {any[]} */ ([]) };
       const commit = (bytes) => { const id = (w.commits.size + 1).toString(16).padStart(8, '0') + 'c'.repeat(32); w.commits.set(id, bytes); return id; };
       const latest = () => w.versions[w.versions.length - 1];
       const version = (base, v) => ({ document_id: DOC, version_index: v.index, version_number: String(v.index), title: FILE, creation_date: v.date, file_description: { name: FILE, size_in_bytes: v.bytes.length },
@@ -47,6 +47,12 @@
         const last = latest();
         const settled = w.history.find((/** @type {any} */ e) => e.kind === 'conflict' && e.commit === s.entry.resolves_conflict_commit);
         if (built === last.index) return json(version(base, store(s.bytes, who, s.entry.message, built, settled ? settled.merged_with_version_index : null, settled)));
+        // Another version stored while this one was merged (`moved`, so many times): refused without a word of what collides, and with `retry` where the
+        // parts are kept for the same completion (Dataregium after 0.5.1), which they are not before it.
+        if (w.moved > 0) { w.moved--; if (!w.retry) s.bytes = null; return conflictOf('version_conflict', w.retry ? { retry: true } : {}); }
+        // What the server asks about once, whatever the merge says of it.
+        if (w.asks) { const asks = w.asks; w.asks = null; const id = commit(s.bytes); const ends = new Date(Date.now() + 14 * 86400000).toISOString(); w.history.unshift({ commit: id, parents: [w.versions[built - 1].commit], kind: 'conflict', merged_with_version_index: last.index, expires_at: ends, author: who, date: new Date().toISOString(), subject: 'Upload that did not merge', message: '' });
+          return conflictOf('version_conflict', { conflicts: asks.map((/** @type {any} */ x) => x.key), conflict_details: asks, merge: { base_version_index: built, latest_version_index: last.index }, conflict_commit: id, conflict_expires_at: ends }); }
         const merge = D.require('data/ifc-merge');
         const r = await merge.merge(w.versions[built - 1].bytes, s.bytes, last.bytes);
         if (r.ok) return json(version(base, store(r.bytes, who, s.entry.message, built, last.index, undefined, commit(s.bytes))));

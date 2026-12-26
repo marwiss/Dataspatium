@@ -10,7 +10,8 @@
  * stubbed, nothing on the net): a proposal on a base that is no longer the latest merges first and goes against the latest, and
  * conflicts are shown before anything goes; bytes that would be lost (a Windows-1252 file with a byte it does not define) are asked
  * about first, and the file's encoding named under More options merges again without loss. After a merge the rooms both sides changed
- * around have their boundary surfaces worked out anew (data/merge-rooms, P-259), with the core itself when Python is at hand.
+ * around have their boundary surfaces worked out anew (data/merge-rooms, P-259), with the core itself when Python is at hand, and the
+ * quantities of an element that both sides reshaped are measured on the merged form instead of being asked about (P-3108).
  */
 (function () {
   'use strict';
@@ -420,13 +421,13 @@
    * A model dataset that came from the base version (`cde`) and then became ours by a step after its fetch.
    * @param {string} oursKey @param {any} [cde] source.cde without the fetch time
    */
-  async function modelOf(oursKey, cde) {
-    const ds = await importer.run(new File([file('base')], 'model.ifc', { type: 'application/x-step' }), { format: 'model' }, null, 'Sammanfogning ' + oursKey);
+  async function modelOf(oursKey, cde, texts = /** @type {string[]|null} */ (null)) {
+    const ds = await importer.run(new File([texts ? texts[0] : file('base')], 'model.ifc', { type: 'application/x-step' }), { format: 'model' }, null, 'Sammanfogning ' + oursKey);
     created.push(ds.id);
     if (cde) { const meta = await datasets.get(ds.id); await datasets.updateMeta(ds.id, { source: Object.assign({}, meta.source || { kind: 'file' }, { cde: Object.assign({ fetchedAt: new Date().toISOString() }, cde) }) }); }
     if (!table) { table = await datasets.create({ name: 'Namn', columns: [{ name: 'guid', type: 'text' }, { name: 'namn', type: 'text' }], rows: [['1MergeCorpusGuid000008', 'Wall 1']] }); created.push(table.id); }
     await wait(5);
-    bridge.runIfcApply = async () => ({ bytes: bytes(oursKey), info: { changed: 1, rows: 1, file: 'model.ifc' }, log: [] });
+    bridge.runIfcApply = async () => ({ bytes: texts ? enc.encode(texts[1]) : bytes(oursKey), info: { changed: 1, rows: 1, file: 'model.ifc' }, log: [] });
     try { await recipes.apply(ds.id, 'ifc_apply_table', { table: table.id, key: 'guid' }); } finally { bridge.runIfcApply = realApply; }
     await datasets.save(ds.id);
     return datasets.get(ds.id);
@@ -469,7 +470,7 @@
   const REDIRECT = 'http://127.0.0.1:8080/oauth-callback.html';
   const json = (data, status) => Object.assign({ kind: 'text', data: JSON.stringify(data) }, status ? { status } : {});
   /** The server's versions of the document (2 the base, 3 the latest), the latest's highest STEP id, and what it was asked. */
-  const W = { latest: 3, files: /** @type {Record<number, string|Uint8Array|null>} */ ({}), maxStep: null, hits: [], sent: {}, refused: /** @type {string|null} */ (null) };
+  const W = { latest: 3, files: /** @type {Record<number, string|Uint8Array|null>} */ ({}), maxStep: null, hits: [], sent: {}, asked: /** @type {any} */ (null), refused: /** @type {any} */ (null) };
   D.net.virtual('tests/ifc-merge-cde/', async (url) => {
     const rest = url.startsWith(BASE) ? url.slice(BASE.length) : new URL(url).pathname;
     const path = rest.split('?')[0];
@@ -478,7 +479,7 @@
     if (path === '/documents/1.0/upload-documents') return json({ upload_ui_url: BASE + '/upload-ui', expires_in: 600, max_size_in_bytes: 0 });
     if (path === '/documents/1.0/upload-sessions/s1/instructions') return json({ documents_to_upload: [{ session_file_id: 'f1', upload_file_parts: [{ url: BASE + '/upload-part', http_method: 'PUT', content_range_start: 0, content_range_end: W.uploadSize - 1 }], upload_completion: { url: BASE + '/documents/1.0/upload-sessions/s1/complete', http_method: 'POST' } }] });
     if (path === '/upload-part') { const body = W.sent['/upload-part'].raw; const raw = body && typeof body.arrayBuffer === 'function' ? await body.arrayBuffer() : body; W.uploaded = dec.decode(new Uint8Array(raw)); return { kind: 'text', data: '' }; }
-    if (path === '/documents/1.0/upload-sessions/s1/complete' && W.refused) { const said = W.refused; W.refused = null; return json({ code: 'version_conflict', message: said, conflicts: ['*'], conflict_details: [], merge: { base_version_index: 2, latest_version_index: 3 } }, 412); }
+    if (path === '/documents/1.0/upload-sessions/s1/complete' && W.refused) { const said = W.refused; W.refused = null; return json(typeof said === 'object' ? said : { code: 'version_conflict', message: said, conflicts: ['*'], conflict_details: [], merge: { base_version_index: 2, latest_version_index: 3 } }, 412); }
     if (path === '/documents/1.0/upload-sessions/s1/complete') return json({ document_id: 'doc-m', version_index: W.latest + 1, version_number: String(W.latest + 1), title: 'Modell' });
     if (path === '/.well-known/dataregium') return Promise.resolve(json({ server: { name: 'Dataregium', version: '3.0.0' }, apis: { foundation: '1.0', bcf: '3.0', documents: '1.0' }, extensions: { ifc_changes: { enabled: true, schema: '/documents/1.0/ifc-changes/schema', snippet_type: 'DataregiumIfcChangeSet', max_changes: 10000, proposal_url: '/bcf/3.0/projects/{project_id}/topics/{topic_guid}/ifc-proposal', approve_url: '/bcf/3.0/projects/{project_id}/topics/{topic_guid}/ifc-proposal/approve', tried: true } } }));
     if (path === '/foundation/versions') return Promise.resolve(json({ versions: [{ api_id: 'foundation', version_id: '1.0' }, { api_id: 'bcf', version_id: '3.0' }, { api_id: 'documents', version_id: '1.0' }] }));
@@ -509,16 +510,16 @@
   };
   /** The panel on a model from version 2 of the document that became ours by a step; the server's latest is the case's theirs. */
   async function proposing(name, options = {}) {
-    const c = corpus.cases[name];
+    const c = options.files ? { oursFile: '' } : corpus.cases[name];
     if (!connector) {
       realRequest = http.request; http.request = spyRequest;
       connector = (await families.createConnector('opencde', { baseUrl: BASE, clientId: 'dm-test-ifc-merge', clientSecret: '' })).connector;
       await opencde.login(connector, { popup: (url) => Promise.resolve(`${new URL(url).searchParams.get('redirect_uri')}?code=abc&state=${new URL(url).searchParams.get('state')}`), redirectUri: REDIRECT });
       bridge.runIfcProposal = async (base, own) => { wheel.seen.push({ base: dec.decode(base), model: dec.decode(own) }); return { changes: [CHANGE], truncated: false, instances: 1, unexpressed: { created: 0, deleted: 0, relations: 0, geometry: 0 } }; };
     }
-    const ds = await modelOf(c.oursFile, { connectorId: connector.id, connectorName: connector.name, host: 'tests', projectId: 'p-m', projectName: 'Sammanfogning', kind: 'document', documentId: 'doc-m', versionIndex: 2, reference: BASE + '/elsewhere' });
+    const ds = await modelOf(c.oursFile, { connectorId: connector.id, connectorName: connector.name, host: 'tests', projectId: 'p-m', projectName: 'Sammanfogning', kind: 'document', documentId: 'doc-m', versionIndex: 2, reference: BASE + '/elsewhere' }, options.files);
     if (options.floor) await model.raiseMaxId(ds.id, options.floor);
-    W.files = { 2: file(c.baseFile), 3: options.missing ? null : options.theirs || file(c.theirsFile) };
+    W.files = options.files ? { 2: options.files[0], 3: options.files[2] } : { 2: file(c.baseFile), 3: options.missing ? null : options.theirs || file(c.theirsFile) };
     current = await datasets.get(ds.id);
     if (!panel) {
       panel = D.require('ui/share/cde-send').create(ctx, { dataset: () => current });
@@ -953,6 +954,106 @@
     }
     return 'ok';
   }, 240000);
+
+  // ---- Quantities measured on a form both sides changed (P-3108), and a refusal without a word of what collides (P-3110) -----------
+  const qty = D.require('tests/fixtures/merge-quantities');
+  const qb = (/** @type {any} */ o) => enc.encode(qty.file(o));
+  /** The merge of three variants of the wall as Dela makes it. */
+  const qtyMerge = (/** @type {any} */ a, /** @type {any} */ b, /** @type {any} */ all = {}, /** @type {any} */ more = { quantities: true }) => ifcMerge.merge(qb(all), qb(Object.assign({}, all, a)), qb(Object.assign({}, all, b)), more);
+  const near = (/** @type {number[]} */ a, /** @type {number[]} */ b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-4);
+  /** The merged wall as a model of its own, with what is left to measure. */
+  async function qtyModel(/** @type {any} */ theirs = qty.theirs) {
+    const ds = await importer.run(new File([qty.file(qty.ours)], 'model.ifc', { type: 'application/x-step' }), { format: 'model' }, null, 'Mängder'); created.push(ds.id);
+    const result = await ifcMerge.mergeModel(ds.id, qb({}), qb(theirs)); assertOk(result); await ifcMerge.adopt(ds.id, result, { version: 3 });
+    return { id: ds.id, result, mark: recipes.undoMark(ds.id) };
+  }
+
+  test('ifc merge: the net area of a wall that one made lower and the other put a door in is nobody\'s to choose, and what a person wrote still is (P-3108)', async (assert) => {
+    const r = await qtyMerge(qty.ours, qty.theirs);
+    assert.ok(r.ok && !r.conflicts.length, 'no question: ' + JSON.stringify(r.conflicts).slice(0, 400));
+    assert.deepEqual([r.counted, r.measured.map((/** @type {any} */ x) => [x.guid, x.type])], [2, [[qty.WALL, 'IFCWALL']]], 'the area and the volume, of one wall');
+    assert.deepEqual(r.chosen, [], 'and it is not called the person\'s choice'); assert.ok(!near(qty.said(dec.decode(r.bytes)), qty.merged), 'until it is measured the set has a side\'s value');
+    const asked = async (/** @type {string} */ what, /** @type {any} */ a, /** @type {any} */ b, /** @type {any} */ all = {}, /** @type {any} */ more = undefined) => {
+      const got = await qtyMerge(a, b, all, more);
+      assert.deepEqual([got.ok, got.conflicts.map((/** @type {any} */ c) => c.attributeName).sort(), got.counted], [false, ['AreaValue', 'VolumeValue'], 0], what);
+    };
+    await asked('a value written by hand on a side that left the form as it was', qty.ours, { area: 7.5, volume: 1.2 });
+    await asked('the same the other way round', { area: 7.5, volume: 1.2 }, qty.theirs);
+    await asked('another way of measuring', qty.ours, qty.theirs, { method: 'Mätregler 2026' });
+    await asked('a set of another name', qty.ours, qty.theirs, { set: 'Egna mängder' });
+    await asked('a set that two walls share', qty.ours, qty.theirs, { shared: true });
+    await asked('a merge whose caller has nothing measured afterwards', qty.ours, qty.theirs, {}, {});
+    assert.equal((await qtyMerge(qty.ours, qty.theirs, { method: 'BaseQuantities' })).counted, 2, 'the method the core writes');
+    return 'ok';
+  }, 60000);
+
+  test('ifc merge: the quantities wait with words until the core measures them, and a value that is the merged form\'s needs nothing (P-3108)', async (assert) => {
+    const real = bridge.runIfcChangeset; const state = bridge.state; const asked = /** @type {any[]} */ ([]);
+    try {
+      const m = await qtyModel(); const left = await mergeRooms.find(m.id, m.result);
+      assert.deepEqual([left.rooms.map((/** @type {any} */ x) => [x.name, !!x.bounds, !!x.measure]), left.state], [[[qty.NAME, false, true]], 'due']);
+      const words = mergeRooms.words(left); assert.ok(words.includes(t('mergeqty.due', { n: 1, names: qty.NAME })) && words.includes(t('mergeqty.where')), 'neither value is right, and where to have it done: ' + words);
+      // Kept with the model, and asked about before it goes.
+      await mergeRooms.keepDue(m.id, left, null); assert.deepEqual((await mergeRooms.due(m.id)).map((/** @type {any} */ x) => [x.guid, x.measure]), [[qty.WALL, true]]);
+      bridge.state = 'idle'; let dialog = /** @type {any} */ (null);
+      const got = await D.require('ui/share/cde-send').roomsFirst({ dialog: { open: async (/** @type {any} */ o) => { dialog = o; return 'anyway'; } } }, m.id);
+      assert.deepEqual([dialog.title, dialog.body.textContent.includes(t('mergeqty.ask', { n: 1, names: qty.NAME }))], [t('mergeqty.ask.title'), true]);
+      assert.deepEqual(got, { go: true, note: t('mergeqty.ask.note', { names: qty.NAME }) }, 'the version says so when it goes without');
+      // Without the package that measures, or without Python, it says why and goes on waiting.
+      bridge.runIfcChangeset = async () => { throw new Error('ifc5d saknas'); }; await mergeRooms.recompute(m.id, left, m.mark);
+      assert.ok(left.state === 'failed' && mergeRooms.words(left).includes('ifc5d saknas') && (await mergeRooms.due(m.id)).length === 1, 'still to be done: ' + mergeRooms.words(left));
+      bridge.runIfcChangeset = async (/** @type {any} */ changes) => { asked.push(changes); return { bytes: (await model.original(m.id)).bytes, info: { changed: 1, file: 'model.ifc' }, log: [] }; };
+      await mergeRooms.recompute(m.id, left, m.mark);
+      assert.deepEqual([left.state, asked, await mergeRooms.due(m.id)], ['done', [[{ tool: 'compute_quantities', ids: [qty.WALL] }]], []], left.detail);
+      // A room and a wall at once, and the package missing: the room's boundaries all the same.
+      const both = { rooms: [{ id: 14, guid: '1QtoStorey000000000001', name: 'Rummet', bounds: true }, { id: 30, guid: qty.WALL, name: qty.NAME, measure: true }], nameless: 0, through: [], state: 'due', detail: '' };
+      await mergeRooms.keepDue(m.id, both, null); asked.length = 0;
+      bridge.runIfcChangeset = async (/** @type {any} */ changes) => { asked.push(changes.map((/** @type {any} */ c) => c.tool)); if (changes.some((/** @type {any} */ c) => c.tool === 'compute_quantities')) throw new Error('ifc5d saknas'); return { bytes: (await model.original(m.id)).bytes, info: { changed: 1, file: 'model.ifc' }, log: [] }; };
+      await mergeRooms.recompute(m.id, both, m.mark);
+      assert.deepEqual([asked, both.state, (await mergeRooms.due(m.id)).map((/** @type {any} */ x) => x.name)], [[['edit_element', 'compute_quantities'], ['edit_element']], 'failed', [qty.NAME]]);
+      // The side that goes in had the merged wall's own values: the body says so, and nothing is asked of anyone.
+      const fits = await qtyModel({ door: true, area: qty.merged[0], volume: qty.merged[1] }); assert.equal(fits.result.counted, 2);
+      assert.equal(await mergeRooms.find(fits.id, fits.result), null, 'measured on the body with the door\'s hole in it');
+    } finally { bridge.runIfcChangeset = real; bridge.state = state; }
+    return 'ok';
+  }, 90000);
+
+  test('ifc merge: the core measures the merged wall, 6.40 m² (Python; P-3108)', async (assert) => {
+    const wantReal = new URLSearchParams(location.search).get('python') === '1';
+    if (!wantReal && !(await D.require('engines/python/catalog').cachedRuntime())) return 'Pyodide is not in the cache: skipped';
+    const m = await qtyModel(); const left = await mergeRooms.find(m.id, m.result);
+    await mergeRooms.recompute(m.id, left, m.mark); assert.equal(left.state, 'done', left.detail);
+    const got = qty.said(await fileOf(m.id)); assert.ok(near(got, qty.merged), `6.3975 m² and 0.9596 m³: ${got.join(', ')}`);
+    return got.join(', ');
+  }, 240000);
+
+  test('ifc merge in Dela: a server that stops at the measured values alone gets the version merged and measured here without a question, and at one press where it names more than the app would (P-3108, P-3110)', async (assert) => {
+    const cdeSend = D.require('ui/share/cde-send'); const files = [{}, qty.ours, qty.theirs].map((o) => qty.file(o));
+    const before = opencde.mergesUploads; const state = bridge.state; const real = bridge.runIfcChangeset; const asked = /** @type {any[]} */ ([]);
+    opencde.mergesUploads = async () => true;
+    cdeSend.setPopup(() => Promise.resolve(`${REDIRECT}?upload_documents_url=${encodeURIComponent(BASE + '/documents/1.0/upload-sessions/s1/instructions')}`), REDIRECT);
+    try {
+      await proposing('', { files }); bridge.state = 'idle';
+      const detail = (/** @type {number} */ id, /** @type {string} */ attribute, /** @type {string[]} */ v) => ({ key: `#${id}.${attribute}`, guid: null, path: null, step_id: id, entity: 'IfcQuantityArea', attribute, op: 'set', base: v[0], ours: v[1], theirs: v[2], version_index: 3 });
+      W.refused = { code: 'version_conflict', message: 'Both sides', conflicts: ['#30.Name', '#62.AreaValue', '#63.VolumeValue'], conflict_details: [Object.assign(detail(30, 'Name', ["'a'", "'b'", "'c'"]), { entity: 'IfcWall' }), detail(62, 'AreaValue', ['8.775', '8.2875', '6.885']), detail(63, 'VolumeValue', ['1.31625', '1.243125', '1.03275'])], merge: { base_version_index: 2, latest_version_index: 3 } };
+      W.asked = W.refused; W.uploaded = null; W.uploadSize = enc.encode(files[1]).length; delete W.sent['/documents/1.0/upload-documents'];
+      await panel.send({ asVersionOf: 'doc-m' });
+      const go = await waitFor(() => panel.el.querySelector('[data-cde-conflict-clean-go]'), 20000, 'the button that merges here');
+      assert.ok(!panel.el.querySelector('[data-cde-merge-pick], [data-cde-conflict-row]'), 'nothing to choose between'); assert.equal(panel.state.error, '');
+      const text = panel.el.querySelector('[data-cde-conflicts]').textContent; assert.ok(text.includes(t('cde.send.conflict.clean', { latest: '3' })), text.slice(0, 300));
+      bridge.runIfcChangeset = async (/** @type {any} */ changes) => { asked.push(changes); const bytesNow = (await model.original(current.id)).bytes; W.uploadSize = bytesNow.length; return { bytes: bytesNow, info: { changed: 1, file: 'model.ifc' }, log: [] }; };
+      W.uploaded = null; const only = Object.assign({}, W.asked, { conflicts: W.asked.conflicts.slice(1), conflict_details: W.asked.conflict_details.slice(1) }); go.click(); await waitFor(() => W.uploaded !== null && !panel.state.busy, 30000, 'the version merged here').catch((/** @type {any} */ err) => { throw new Error(`${err.message}: ${panel.state.error}; ${panel.el.textContent.slice(0, 600)}`); });
+      assert.deepEqual(asked, [[{ tool: 'compute_quantities', ids: [qty.WALL] }]], 'measured before it went'); assert.equal(JSON.parse(W.sent['/documents/1.0/upload-documents'].body).files[0].base_version_index, 3, 'on the latest');
+      assert.ok(W.uploaded.includes('IFCDOOR(') && W.uploaded.includes('#7,2.55)'), 'with the door and the height');
+      assert.equal(panel.el.querySelector('[data-cde-merge-counted]').textContent, t('mergeqty.derived', { n: 2 }));
+      // Measured values alone: merged, measured and sent at the first press.
+      await proposing('', { files }); asked.length = 0; W.refused = only; W.uploaded = null; W.uploadSize = enc.encode(files[1]).length;
+      await panel.send({ asVersionOf: 'doc-m' }); assert.equal(panel.state.error, '');
+      assert.deepEqual([W.refused, panel.state.conflict, asked.length, JSON.parse(W.sent['/documents/1.0/upload-documents'].body).files[0].base_version_index], [null, null, 1, 3], 'without a question');
+      assert.ok(W.uploaded.includes('IFCDOOR(') && W.uploaded.includes('#7,2.55)'), 'with the door and the height');
+    } finally { W.refused = null; bridge.runIfcChangeset = real; opencde.mergesUploads = before; cdeSend.setPopup(null); bridge.state = state; }
+    return 'ok';
+  }, 90000);
 
   test('ifc merge: cleanup', async () => {
     bridge.runIfcProposal = realProposal; bridge.runIfcApply = realApply;

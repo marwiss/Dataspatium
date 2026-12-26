@@ -37,7 +37,7 @@
       if (path === '/foundation/1.0/auth') return json({ oauth2_auth_url: BASE + '/foundation/oauth2/auth', oauth2_token_url: BASE + '/foundation/oauth2/token', http_basic_supported: false, supported_oauth2_flows: ['authorization_code_grant'] });
       if (path === '/foundation/oauth2/token') return json({ access_token: 'token-for-the-test', refresh_token: 'r', expires_in: 3600 });
       if (path === '/foundation/1.0/current-user') return json({ id: 'bo', name: 'bo' });
-      if (path === '/.well-known/dataregium') return json({ server: { name: 'Dataregium' }, tier: 'bim-gis', apis: {}, extensions: { ...(srv.containers ? { containers: { enabled: true, parts: ['versions'], container_url: '/manage/1.0/projects/{project_id}/containers/{document_id}' } } : {}), ifc_geometry: { enabled: true, url: DOC.replace('doc1', '{document_id}') + '{version_index}/ifc-geometry' },
+      if (path === '/.well-known/dataregium') return json({ server: { name: 'Dataregium' }, tier: 'bim-gis', apis: {}, extensions: { ...(srv.containers ? { git: { enabled: true, ifcmerge: true }, containers: { enabled: true, parts: ['versions'], container_url: '/manage/1.0/projects/{project_id}/containers/{document_id}' } } : {}), ifc_geometry: { enabled: true, url: DOC.replace('doc1', '{document_id}') + '{version_index}/ifc-geometry' },
         ifc_changes: Object.assign({ enabled: true, patch_form: FORM }, srv.takes ? { version_patch_url: '/documents/1.0/upload-sessions/{session_id}/patches/{session_file_id}' } : {}, srv.offers ? { patch_out: { form: FORM, url: '/documents/1.0/documents/{document_id}/versions/{version_index}/ifc-patch?from={from}', max_lines: srv.maxLines } } : {}) } });
       const m = /^\/documents\/1\.0\/documents\/doc1\/versions\/(\d+)\/([a-z-]+)$/.exec(path); const n = m ? Number(m[1]) : 0;
       if (m && m[2] === 'download') return { kind: 'text', data: srv.files[n] };
@@ -54,8 +54,8 @@
       // A container's own upload, where the server names its file 'file' (Dataregium's routes_containers).
       if (srv.containers && path === '/manage/1.0/projects/p1/containers/doc1') return json({ document_id: 'doc1' }, 200, { ETag: '"7"' });
       if (srv.containers && path === '/manage/1.0/projects/p1/containers/doc1/versions') return json({ upload: { documents_to_upload: [{ session_file_id: 'file', upload_file_parts: [{ url: BASE + '/part', http_method: 'PUT', content_range_start: 0, content_range_end: 100000000 }], upload_completion: { url: BASE + '/documents/1.0/upload-sessions/s-9/files/0/complete' } }] } });
-      if (path === '/documents/1.0/upload-sessions/s-9/patches/file') return srv.patchAnswer; if (path === '/part') return json({});
-      if (path === '/documents/1.0/upload-sessions/s-9/files/0/complete') return json({ document_id: 'doc1', version_index: 2, version_number: '2' });
+      if (path === '/documents/1.0/upload-sessions/s-9/patches/file') return typeof srv.patchAnswer === 'function' ? srv.patchAnswer() : srv.patchAnswer; if (path === '/part') return json({});
+      if (path === '/documents/1.0/upload-sessions/s-9/files/0/complete') return srv.completeAnswer ? srv.completeAnswer() : json({ document_id: 'doc1', version_index: 2, version_number: '2' });
       return json({ message: 'Not Found', code: 'not_found' }, 404);
     });
     const { opencde, families } = await D.ensure(['families', 'cde'], () => ({ opencde: D.require('api/families/opencde'), families: D.require('api/families/databases') }));
@@ -120,6 +120,30 @@
       srv.patchAnswer = json({ message: 'No', code: 'patch_mismatch' }, 422); const whole = await send(1); assert.deepEqual(whole.went, ['patches/file', '/part', 'files/0/complete'], 'refused: the whole file in the same session'); assert.ok(whole.got.version_index === 2 && !whole.got.sent);
       srv.patchAnswer = json({ message: 'Newer', code: 'version_conflict', conflicts: ['#1.Name'] }, 412); const met = await send(1); assert.deepEqual([met.went, met.got.code, met.got.sent.form], [['patches/file'], 'version_conflict', 'patch'], 'others have changed the same: told');
       assert.deepEqual((await send(undefined)).went, ['/part', 'files/0/complete'], 'no version it builds on'); srv.takes = false; assert.deepEqual((await send(1)).went, ['/part', 'files/0/complete'], 'a server that takes no patches');
+    } finally { await net.done(); }
+    return 'ok';
+  }, 60000);
+
+  test('version patch: a version overtaken by another while the server merged it goes again by itself, and says so in words when it never gets in (P-3110)', async (/** @type {any} */ assert) => {
+    const one = plain(fixtures.ifcText({ walls: 3 })); const two = one.replace(/(IFCWALL\('[^']*',#\d+,')/, '$1Ny '); let left = 0; let body = /** @type {any} */ ({});
+    const answer = () => (left-- > 0 ? json(Object.assign({ message: 'The document has a newer version', code: 'version_conflict' }, body), 412) : json({ document_id: 'doc1', version_index: 3, version_number: '3' }, 201));
+    const net = await serve({ files: { 1: one }, containers: true, takes: true, patchAnswer: answer, completeAnswer: answer });
+    try {
+      const send = async (/** @type {boolean} */ patches, /** @type {any} */ says, /** @type {number} */ times, /** @type {any} */ more = {}) => {
+        srv.takes = patches; body = says; left = times; await net.opencde.capabilities(net.connector, { force: true }); await net.forget(); await net.opencde.keepBase(net.connector, 'doc1', 1, enc.encode(one)); net.seen.length = 0;
+        const got = await net.opencde.containerVersion(net.connector, 'p1', 'doc1', new File([two], 'hus.ifc'), Object.assign({ baseVersionIndex: 1, waits: [1, 1] }, more)).catch((/** @type {any} */ e) => e);
+        const n = (/** @type {RegExp} */ re) => net.seen.filter((u) => re.test(u)).length; return { got, went: [n(/containers\/doc1\/versions$/), n(/patches|\/part$/), n(/patches|complete$/)] };
+      };
+      // Uploads begun, files or patches sent, and completions asked for. Dataregium 0.5.1 and before: no `retry`, and the parts are gone.
+      for (const patches of [false, true]) { const a = await send(patches, {}, 1); assert.deepEqual([a.got.version_index, a.went], [3, [2, 2, 2]], `the whole of it again, ${patches ? 'as a patch' : 'the file'}`); }
+      const never = await send(false, {}, 9); assert.deepEqual([never.got.code, never.got.overtaken, never.went], ['version_conflict', true, [3, 3, 3]], 'three tries and no more'); assert.ok(never.got.message.includes(D.t('opencde.err.overtaken')), never.got.message);
+      const seen = await send(false, {}, 9, { etag: '"7"' }); assert.deepEqual([seen.got.code, seen.went], ['version_conflict', [1, 1, 1]], 'a caller with the ETag it had seen is asked at once');
+      // After it: `retry`, and the same completion is asked for.
+      const again = await send(false, { retry: true }, 1); assert.deepEqual([again.got.version_index, again.went], [3, [1, 1, 2]], 'the file is not sent again');
+      const patched = await send(true, { retry: true }, 1); assert.deepEqual([patched.got.version_index, patched.went], [3, [1, 2, 2]], 'a patch is its own completion');
+      const kept = await send(false, { retry: true }, 9); assert.deepEqual([kept.got.overtaken, kept.went], [true, [1, 1, 3]], 'with a ceiling, and no other upload after it');
+      const real = await send(false, { conflicts: ['#1.Name'], merge: { base_version_index: 1, latest_version_index: 2 } }, 9); assert.deepEqual([real.got.overtaken, real.went], [undefined, [1, 1, 1]], 'a conflict is a conflict');
+      const bare = await send(false, { merge: { base_version_index: 1, latest_version_index: 2 } }, 9); assert.deepEqual([bare.got.overtaken, bare.went], [undefined, [1, 1, 1]], 'and so is one that names the versions it compared');
     } finally { await net.done(); }
     return 'ok';
   }, 60000);

@@ -16,7 +16,7 @@ away; nobody's model is approved here. Says so in its output too.
    own. What the server refuses is merged in the app: every conflict is settled by the choices of the runs file (who wins what both have
    changed), the rooms that both drew in are worked out anew, and the version is sent again. A conflict without a rule is a fault.
 3. Every version is held to base, ours and theirs by tools/check_merge.py, outside the app and the server: nothing may be lost, and what
-   both changed must have been asked about and have the side that was chosen.
+   both changed must have been asked about and have the side that was chosen, but for the quantities of what both reshaped, which are measured anew.
 4. The rooms are worked out once more in the last version, as the app offers after a merge. All orders must then give the same model,
    and Brister must find in it just what the runs file says.
 5. Round 2 goes on from there with what the roles did next.
@@ -216,13 +216,13 @@ HELPERS = """(async () => { const D = Dataspatium; await D.ensure(['families', '
     send: async (doc, bytes, base, message, resolves) => { try { const v = await oc.containerVersion(c, project, doc, file(u(bytes)), { baseVersionIndex: base, message, resolvesConflict: resolves || null }); return { version: Number(v && v.version_index) || null }; } catch (err) { return told(err); } },
     bytes: async (doc, version) => b((await oc.baseBytesOf(c, doc, version)).bytes),
     model: async (id) => b((await D.require('data/model').original(id)).bytes),
-    conflicts: async (base, ours, theirs) => { const r = await D.require('data/ifc-merge').merge(u(base), u(ours), u(theirs), {}); const l = D.require('data/ifc-merge').details(r.conflicts || [], { versionIndex: 2 });
+    conflicts: async (base, ours, theirs) => { const r = await D.require('data/ifc-merge').merge(u(base), u(ours), u(theirs), { quantities: true }); const l = D.require('data/ifc-merge').details(r.conflicts || [], { versionIndex: 2 });
       return { ok: r.ok, list: l.map((x, i) => ({ key: x.key, entity: x.entity, attribute: x.attribute, elements: ((r.conflicts[i] || {}).elements || []).map((e) => e.name) })) }; },
     // The own copy becomes the merge, as a step in its history, and the rooms both drew in are worked out anew: what Dela does with a merge.
     settle: async (id, base, theirs, choices, version) => { const m = D.require('data/ifc-merge'); const r = await m.mergeModel(id, u(base), u(theirs), { choices });
       if (!r.ok) return { ok: false, chosen: (r.chosen || []).length, left: (r.conflicts || []).length };
       await m.adopt(id, r, { version }); await D.ensure(['share', 'dela'], () => null); const rooms = await D.ensure(['share'], () => D.require('data/merge-rooms')); const left = await rooms.gather(id, r, await rooms.due(id)); if (left) await rooms.recompute(id, left, null);
-      return { ok: true, chosen: (r.chosen || []).length, left: 0, rooms: left ? { state: left.state, names: left.rooms.map((x) => x.name), guids: left.rooms.map((x) => x.guid), detail: left.detail || '' } : null, bytes: await globalThis.five.model(id) }; },
+      return { ok: true, chosen: (r.chosen || []).length, left: 0, rooms: left ? { state: left.state, names: left.rooms.map((x) => x.name), guids: left.rooms.map((x) => x.guid), measured: left.rooms.filter((x) => x.measure).map((x) => x.guid), detail: left.detail || '' } : null, bytes: await globalThis.five.model(id) }; },
     copy: async (bytes, name) => (await D.require('io/import').run(new File([u(bytes)], name + '.ifc'), { format: 'model' }, null, name)).id,
     defects: async (id) => { const design = await D.ensure(['draw', 'kontrollera'], () => D.require('analysis/design-checks')); const r = await design.run(id); const checks = {};
       for (const c of r.checks) if (['D01', 'D02', 'D03', 'D04', 'D05', 'D06', 'D11', 'D12', 'D13'].includes(c.id) && c.found.length) checks[c.id] = c.found.map((x) => [x.namn.replace(/, [^,]*$/, ''), x.detail].filter(Boolean).join(' ')).sort();
@@ -367,7 +367,7 @@ class Trial:
     def outside(self, *words):
         return subprocess.run([str(self.server.python), "-X", "utf8", str(ROOT / "tools" / "check_merge.py"), *map(str, words)], capture_output=True, text=True, encoding="utf-8")
 
-    def check(self, name, base, ours, theirs, result, role, there, asked, worked):
+    def check(self, name, base, ours, theirs, result, role, there, asked, worked, measured):
         """Holds one version to its three sides with check_merge.py, in the server's Python, which has IfcOpenShell."""
         folder = self.out / "merges" / name
         folder.mkdir(parents=True, exist_ok=True)
@@ -387,9 +387,11 @@ class Trial:
         self.rows.append({"version": name, "counts": a["count"], "conflicts": names, "faults": kinds, "asked": asked})
         # The boundaries of a room that both drew in are one side's until the rooms are worked out anew, which is tried at the end; a room that was asked about
         # follows the wall that was chosen, whole; one that the app worked out anew in this very merge (worked, its GlobalId) has an owner history of that step;
-        # and a line that nothing uses says nothing. Whatever else is not as it should be was lost or made up.
+        # so has an element whose quantities were measured anew on the merged form, whose set has values of no side (P-3108; what they are to be is in the
+        # runs file, `measures`); and a line that nothing uses says nothing. Whatever else is not as it should be was lost or made up.
         def room(f):
-            return str(f.get("name", "")).startswith("IfcSpace") and (f["name"].split(": ", 1)[-1] in asked or f["kind"] == "an owner history of no side" and f.get("where") in worked)
+            anew = bool(f.get("of")) and set(f["of"]) <= set(measured)
+            return anew or f["kind"] == "an owner history of no side" and f.get("where") in worked or str(f.get("name", "")).startswith("IfcSpace") and f["name"].split(": ", 1)[-1] in asked
         lost = [f for f in a["faults"] if f["kind"] not in ("a loose line that no side has", "used by nothing") and "IfcRelSpaceBoundary" not in str(f.get("name", "")) + str(f.get("where", ""))
                 and not room(f)]
         if lost:
@@ -428,10 +430,10 @@ class Trial:
         happened("choice", order=title, role=role, count=m["chosen"], sides=asked, who="script", why="the choices of the runs file")
         if not m["ok"] or m["left"] or (found["list"] and not m["chosen"]):
             fault(f"{title}: {role}: the merge with every conflict chosen was not done")
-            return None, asked, []
+            return None, asked, [], []
         if (m.get("rooms") or {}).get("state") not in (None, "done"):
             fault(f"{title}: {role}: the rooms were not worked out: {m['rooms']}")
-        return base64.b64decode(m["bytes"]), asked, (m.get("rooms") or {}).get("guids") or []
+        return base64.b64decode(m["bytes"]), asked, (m.get("rooms") or {}).get("guids") or [], (m.get("rooms") or {}).get("measured") or []
 
     def deliver(self, title, document, start, files, order, messages):
         """The five files sent on version 1 at the same time, begun in the order; what is refused is settled in the app and sent on the latest."""
@@ -449,7 +451,7 @@ class Trial:
             answers = list(pool.map(send, enumerate(order)))
         overlap = max(a[2] for a in answers) < min(a[3] for a in answers)
         say(f"  {title}: all five sent within {max(a[2] for a in answers) - min(a[2] for a in answers):.1f} s; " + ("the last had begun before the first had an answer" if overlap else "some had an answer before the last began"))
-        stored, asked_of, worked_of = {1: ""}, {}, {}
+        stored, asked_of, worked_of, measured_of = {1: ""}, {}, {}, {}
 
         def became(role, version):
             stored[version] = role
@@ -471,7 +473,7 @@ class Trial:
                     held = got.get("details") or got["conflicts"]
                     say(f"      the server left {len(held)} to a person: " + json.dumps([x.get("key", x) if isinstance(x, dict) else x for x in list(held)[:3]], ensure_ascii=False)[:300])
                     latest, began, resolves = max(stored), time.time(), got.get("commit")
-                    own, asked_of[role], worked_of[role] = self.settle(title, role, document, start, files[role], latest, "".join(stored.values()))
+                    own, asked_of[role], worked_of[role], measured_of[role] = self.settle(title, role, document, start, files[role], latest, "".join(stored.values()))
                     self.took(role, "merge", began)
                     if own is None:
                         break
@@ -490,7 +492,7 @@ class Trial:
         for version in sorted(stored)[1:]:
             role = stored[version]
             result = base64.b64decode(self.windows[order[0]].five("bytes", document, version))
-            self.check(f"{title}-v{version}-{there or 'start'}+{role}", start, files[role], before, result, role, there, asked_of.get(role, {}), worked_of.get(role, []))
+            self.check(f"{title}-v{version}-{there or 'start'}+{role}", start, files[role], before, result, role, there, asked_of.get(role, {}), worked_of.get(role, []), measured_of.get(role, []))
             there, before = there + role, result
         return before
 
@@ -505,6 +507,26 @@ class Trial:
         if not out["ok"] or (out.get("result") or {}).get("done") is False:
             fault(f"{title}: the rooms were not worked out anew: {json.dumps(out, ensure_ascii=False)[:500]}")
         return base64.b64decode(w.five("model", model)), model
+
+    def measures(self, title, data, wanted):
+        """What the last version says of the elements that several reshaped, against the form's own measures (P-3108)."""
+        text = data.decode("latin-1")
+        lines = dict(re.findall(r"#(\d+)\s*=\s*((?:[^;']|'(?:[^']|'')*')*);", text))
+        for x in wanted:
+            said = []
+            for i, line in lines.items():
+                if not re.match(r"IFC\w+\('[^']{22}',[^,]*,'((?:[^']|'')*)'", line) or name_of(re.match(r"IFC\w+\('[^']{22}',[^,]*,'((?:[^']|'')*)'", line)[1]) != x["name"]:
+                    continue
+                for rel in lines.values():
+                    m = re.match(r"IFCRELDEFINESBYPROPERTIES\(.*\(([#\d,\s]*)\)\s*,\s*#(\d+)\)$", rel, re.S)
+                    if m and i in re.findall(r"\d+", m[1]) and lines.get(m[2], "").startswith("IFCELEMENTQUANTITY"):
+                        for q in re.findall(r"#(\d+)", lines[m[2]]):
+                            v = re.match(r"IFCQUANTITY\w+\('%s',[^,]*,[^,]*,([-\d.Ee+]+)" % x["quantity"], lines.get(q, ""))
+                            said += [float(v[1])] if v else []
+            right = len(said) == 1 and abs(said[0] - x["value"]) < 1e-3
+            say(f"  {title}: {x['name']}, {x['quantity']}: {said}, and the form gives {x['value']}: {'ok' if right else 'WRONG'}")
+            if not right:
+                fault(f"{title}: {x['name']} says {x['quantity']} {said}, and it is {x['value']}")
 
     def defects(self, role, title, model, wanted):
         """Brister on the last version against what the runs file says."""
@@ -606,6 +628,7 @@ def main():
                     own = document if i == 0 else windows["A"].five("make", b64(start))
                     last = trial.deliver(title, own, start, files, order, messages)
                     role = order[-1]  # another window each time
+                    trial.measures(title, last, round_.get("measures") or [])
                     last, model = trial.rooms(role, title, last)
                     path = out / f"{title}.ifc"
                     path.write_bytes(last)

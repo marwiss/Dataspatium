@@ -45,7 +45,7 @@
     }
 
     /**
-     * @param {ArrayBuffer[]} buffers base, ours, theirs @param {{idFloor?: number, signal?: AbortSignal, onProgress?: (share: number) => void, align?: boolean, encodings?: any, choices?: Record<string, string>}} options
+     * @param {ArrayBuffer[]} buffers base, ours, theirs @param {{idFloor?: number, signal?: AbortSignal, onProgress?: (share: number) => void, align?: boolean, encodings?: any, choices?: Record<string, string>, quantities?: boolean}} options
      * @returns {Promise<any>}
      */
     async function run(buffers, options) {
@@ -66,13 +66,13 @@
           end();
           if (!m.ok) { reject(failure(m)); return; }
           const r = m.result;
-          resolve({ ok: !!r.ok, bytes: r.bytes ? new Uint8Array(r.bytes) : null, conflicts: r.conflicts || [], resolved: r.resolved || [], renumbered: r.renumbered || [], stats: r.stats || {}, aligned: r.aligned || null, chosen: r.chosen || [], derived: Number(r.derived) || 0, followed: r.followed || [], outlines: r.outlines || [], touched: r.touched || null, nothing: !!r.nothing });
+          resolve({ ok: !!r.ok, bytes: r.bytes ? new Uint8Array(r.bytes) : null, conflicts: r.conflicts || [], resolved: r.resolved || [], renumbered: r.renumbered || [], stats: r.stats || {}, aligned: r.aligned || null, chosen: r.chosen || [], derived: Number(r.derived) || 0, followed: r.followed || [], outlines: r.outlines || [], counted: Number(r.counted) || 0, measured: r.measured || [], touched: r.touched || null, nothing: !!r.nothing });
         };
         worker.onerror = (ev) => { if (over) return; end(); reject(failure({ error: (ev && ev.message) || 'worker' })); };
         const floor = Math.floor(Number(options.idFloor) || 0);
         const encodings = options.encodings && typeof options.encodings === 'object' ? options.encodings : null;
         const choices = options.choices && typeof options.choices === 'object' ? Object.assign({}, options.choices) : null;
-        worker.postMessage({ id: 1, base: buffers[0], ours: buffers[1], theirs: buffers[2], idFloor: floor > 0 ? floor : 0, encodings, align: options.align !== false, choices, writer: writer() }, Array.from(new Set(buffers)));
+        worker.postMessage({ id: 1, base: buffers[0], ours: buffers[1], theirs: buffers[2], idFloor: floor > 0 ? floor : 0, encodings, align: options.align !== false, choices, quantities: !!options.quantities, writer: writer() }, Array.from(new Set(buffers)));
       });
     }
 
@@ -83,7 +83,7 @@
      * `transfer` handed over (the caller's views are then empty). A file that does not read rejects with its side and line; `signal`
      * ends the worker and rejects with an AbortError.
      * @param {Uint8Array|ArrayBuffer} baseBytes @param {Uint8Array|ArrayBuffer} oursBytes @param {Uint8Array|ArrayBuffer} theirsBytes
-     * @param {{idFloor?: number, signal?: AbortSignal, onProgress?: (share: number) => void, transfer?: boolean, encodings?: {base?: string, ours?: string, theirs?: string}, choices?: Record<string, string>}} [options]
+     * @param {{idFloor?: number, signal?: AbortSignal, onProgress?: (share: number) => void, transfer?: boolean, encodings?: {base?: string, ours?: string, theirs?: string}, choices?: Record<string, string>, quantities?: boolean}} [options]
      *   idFloor: the highest id any earlier version had, so that no new id is one of those; encodings: a file's encoding instead of
      *   the one the script decides (its rules 2.6); `stats.encodings` says what each file was read as, and `stats.reencoded` how many
      *   strings were written again (raw characters as \X2\ in an output of edition 1 or 2). Ours written anew (a new export with
@@ -95,7 +95,9 @@
      *   {key, kind, chosen}, and the conflicts left are returned as before. Conflicts on the surfaces of the rooms' boundaries are
      *   settled by the app (`derived`, how many), and `touched` {ours, theirs, rooms} says what each side changed near the rooms,
      *   for data/merge-rooms (`nothing`: with the choices made, the merged file says no more than theirs), which has the surfaces worked out anew. The file's own name in the header (FILE_NAME.name) is never a
-     *   conflict: the latest version's holds unless the person chose their own. The program that wrote it (preprocessor_version) is the merge (`writer`).
+     *   conflict: the latest version's holds unless the person chose their own.
+     *   quantities: the measured quantities of an element both sides reshaped are not asked about (`counted`, how many): they are to be measured on
+     *   the merged form by the caller (`measured` {id, guid, type, volume}, data/merge-rooms; P-3108), as mergeModel's callers do. The program that wrote it (preprocessor_version) is the merge (`writer`).
      * @returns {Promise<{ok: boolean, bytes: Uint8Array|null, conflicts: any[], resolved: any[], renumbered: number[][], stats: any, aligned: {side: string, paired: number, unpaired: number, blocked: number}|null, chosen: {key: string, kind: string, chosen: string}[]}>}
      */
     async function merge(baseBytes, oursBytes, theirsBytes, options = {}) {
@@ -107,7 +109,7 @@
      * Merge a model dataset (ours: its file now) with theirs, both from base, with the model's `maxId` as the floor for new ids
      * (raised to `idFloor` when that is higher). The dataset is not changed; `adopt` makes the result the model.
      * @param {string} datasetId @param {Uint8Array|ArrayBuffer} baseBytes @param {Uint8Array|ArrayBuffer} theirsBytes
-     * @param {{idFloor?: number, signal?: AbortSignal, onProgress?: (share: number) => void, transfer?: boolean, encodings?: {base?: string, ours?: string, theirs?: string}, choices?: Record<string, string>, cde?: any}} [options]
+     * @param {{idFloor?: number, signal?: AbortSignal, onProgress?: (share: number) => void, transfer?: boolean, encodings?: {base?: string, ours?: string, theirs?: string}, choices?: Record<string, string>, quantities?: boolean, cde?: any}} [options]
      *   cde: the document merged with, when it is not the home in use (data/two-homes)
      * @returns {Promise<any>} as merge, with `fileName` the model's file name
      */
@@ -121,7 +123,7 @@
       // The model's file was read for this merge alone, so it is handed over rather than copied.
       const cde = options.cde || (meta.source && meta.source.cde);
       const ours = cde && cde.documentId ? await D.ensure(['share'], () => D.require('data/review-memory').withAdded(datasetId, cde, own.bytes, baseBytes instanceof Uint8Array ? baseBytes : new Uint8Array(baseBytes))) : own.bytes;
-      const result = await run([await bufferOf(baseBytes, give), await bufferOf(ours, true), await bufferOf(theirsBytes, give)], Object.assign({}, options, { idFloor: floor }));
+      const result = await run([await bufferOf(baseBytes, give), await bufferOf(ours, true), await bufferOf(theirsBytes, give)], Object.assign({ quantities: true }, options, { idFloor: floor }));
       return Object.assign(result, { fileName: own.name });
     }
 

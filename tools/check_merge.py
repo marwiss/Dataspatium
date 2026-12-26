@@ -434,6 +434,10 @@ def check(base, ours, theirs, result, report=None, geometry=True):
                     add("the volume does not follow both changes", g, name=named(R, g), wanted=v, got=r[0])
             elif should and not near(should, r):
                 add("wrong shape or place", g, name=named(R, g), wanted=should, got=r)
+    for f in faults:  # the elements a set of quantities belongs to, which may have been measured anew
+        for e in R.guid.get(f["where"], [])[:1]:
+            if e.is_a("IfcElementQuantity"):
+                f["of"] = sorted(y.GlobalId for r in R.m.get_inverse(e) if r.is_a("IfcRelDefinesByProperties") for y in r.RelatedObjects)
     answer = {"count": dict(count), "faults": faults, "conflicts": conflicts}
     if report is not None:
         reported, groups = [], []

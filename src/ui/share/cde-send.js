@@ -124,6 +124,8 @@
             chosen[x.side] || '', (v) => { if (v) chosen[x.side] = v; else delete chosen[x.side]; }, { 'data-cde-merge-encoding-choice': x.side })),
           h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('cde.merge.again'), icon: 'refresh-cw', size: 'sm', title: t('cde.merge.again.hint'), 'data-cde-merge-again': '', onClick: () => again(Object.assign({}, chosen)) }))));
     }
+    /** Whether a conflict the server names is in something worked out from the shapes: the surface between a room and what bounds it, or a length, area or volume. @param {any} x a `conflict_details` row */
+    const isWorkedOut = (x) => (/^IfcRelSpaceBoundary/i.test(String(x.entity)) && x.attribute === 'ConnectionGeometry') || (/^IfcQuantity(Length|Area|Volume)$/i.test(String(x.entity)) && /^(Length|Area|Volume)Value$/.test(String(x.attribute)));
     /**
      * What a clean merge did with the rooms (P-259): the conflicts on their boundary surfaces that the app settled itself, the rooms
      * both sides changed around, whose surfaces were worked out anew or wait for the button, and a wall of one side straight through
@@ -131,14 +133,14 @@
      */
     function roomLines(m, act) {
       const r = m.rooms; const out = [];
-      const names = (list) => list.slice(0, 5).join(', ') + (list.length > 5 ? ' …' : '');
+      const work = D.require('data/merge-rooms');
       if (m.derived) out.push(h('p', { class: 'dm-help dm-xs', 'data-cde-merge-derived': String(m.derived), text: t('mergerooms.derived', { n: m.derived }) }));
+      if (m.counted) out.push(h('p', { class: 'dm-help dm-xs', 'data-cde-merge-counted': String(m.counted), text: t('mergeqty.derived', { n: m.counted }) }));
       if (!r) return out;
       // What is left to do is never said without the way to do it.
       if (r.rooms.length && (act || r.state === 'done')) {
-        const key = r.state === 'done' ? 'mergerooms.done' : r.state === 'failed' ? 'mergerooms.failed' : 'mergerooms.due';
-        out.push(h('p', { class: r.state === 'done' ? 'dm-help dm-xs' : 'dm-warn dm-xs', 'data-cde-merge-rooms': r.state, text: t(key, { n: r.rooms.length, names: names(r.rooms.map((x) => x.name)), detail: r.detail }) }));
-        if (act && r.state !== 'done') out.push(h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('mergerooms.button'), icon: 'refresh-cw', size: 'sm', loading: r.state === 'busy', title: t('mergerooms.button.hint'), 'data-cde-merge-rooms-run': '', onClick: act })));
+        out.push(h('p', { class: r.state === 'done' ? 'dm-help dm-xs' : 'dm-warn dm-xs', 'data-cde-merge-rooms': r.state, text: work.say(r.rooms, r.state === 'done' ? 'done' : r.state === 'failed' ? 'failed' : 'due', r.detail) }));
+        if (act && r.state !== 'done') out.push(h('div', { class: 'dm-row-wrap' }, basic.button({ label: work.label(r.rooms, 'button'), icon: 'refresh-cw', size: 'sm', loading: r.state === 'busy', title: work.label(r.rooms, 'button.hint'), 'data-cde-merge-rooms-run': '', onClick: act })));
       }
       if (r.nameless) out.push(h('p', { class: 'dm-warn dm-xs', 'data-cde-merge-rooms-nameless': String(r.nameless), text: t('mergerooms.nameless', { n: r.nameless }) }));
       for (const x of r.through.slice(0, 5)) out.push(h('p', { class: 'dm-warn dm-xs', 'data-cde-merge-through': '', text: t('mergerooms.through', x) }));
@@ -150,7 +152,7 @@
      */
     async function settleRooms(id, result, m, now, version = null) {
       const rooms = D.require('data/merge-rooms');
-      m.derived = result.derived || 0;
+      m.derived = result.derived || 0; m.counted = result.counted || 0;
       try {
         m.rooms = await rooms.gather(id, result, await rooms.due(id));
         // What an earlier merge left goes with this one's, and is kept with the model until it is done: asked about before the model goes (roomsFirst).
@@ -168,16 +170,15 @@
       const rooms = D.require('data/merge-rooms'); const kept = await rooms.due(id);
       if (!kept.length) return { go: true, note: '' };
       const left = m && m.rooms && (!m.datasetId || m.datasetId === id) && m.rooms.state !== 'done' ? m.rooms : { rooms: kept, nameless: 0, through: [], state: 'due', detail: '' };
-      const names = kept.slice(0, 5).map((x) => x.name).join(', ') + (kept.length > 5 ? ' …' : '');
       for (let start = rooms.ready() && left.state !== 'failed'; ; start = true) {
         if (start) {
           await rooms.recompute(id, left, m && m.mark);
           if (left.state === 'done') return { go: true, note: '' };
         }
-        const got = await ui.dialog.open({ title: t('mergerooms.ask.title'), help: 'server#skicka-tillbaka',
-          body: h('div', { class: 'dm-stack-sm', 'data-merge-rooms-ask': String(kept.length) }, h('p', { text: t('mergerooms.ask', { n: kept.length, names }) }), left.state === 'failed' ? h('p', { class: 'dm-warn', text: t('mergerooms.failed', { n: kept.length, names, detail: left.detail }) }) : null, h('p', { class: 'dm-help', text: t('mergerooms.ask.hint') })),
-          actions: [{ label: t('mergerooms.ask.wait'), value: false }, { label: t('mergerooms.ask.anyway'), value: 'anyway' }, { label: t('mergerooms.button'), variant: 'primary', value: 'work', primary: true }] });
-        if (got === 'anyway') return { go: true, note: t('mergerooms.ask.note', { names }) };
+        const got = await ui.dialog.open({ title: rooms.label(left.rooms, 'ask.title'), help: 'server#skicka-tillbaka',
+          body: h('div', { class: 'dm-stack-sm', 'data-merge-rooms-ask': String(kept.length) }, h('p', { text: rooms.say(left.rooms, 'ask') }), left.state === 'failed' ? h('p', { class: 'dm-warn', text: rooms.say(left.rooms, 'failed', left.detail) }) : null, h('p', { class: 'dm-help', text: t('mergerooms.ask.hint') })),
+          actions: [{ label: t('mergerooms.ask.wait'), value: false }, { label: t('mergerooms.ask.anyway'), value: 'anyway' }, { label: rooms.label(left.rooms, 'button'), variant: 'primary', value: 'work', primary: true }] });
+        if (got === 'anyway') return { go: true, note: rooms.say(left.rooms, 'ask.note') };
         if (got !== 'work' && got !== true) return { go: false, note: '' };
       }
     }
@@ -604,8 +605,11 @@
           // P-6), and sends on. A server names such keys, or gives the whole file with the reason (Dataregium's "both sides changed the file's header").
           const named = err && err.code === 'version_conflict' && Array.isArray(err.conflicts) ? err.conflicts : [];
           const headOnly = named.length && (named.every((k) => HEADER_NAME.test(String(k))) || (named.length === 1 && named[0] === '*' && /changed the file's header/i.test(String(err.detail || err.message))));
-          if (headOnly && options.asVersionOf && !options.choices && d && model.isModel(d) && !model.isDxf(d) && d.source && d.source.cde && d.source.cde.documentId === options.asVersionOf) {
+          // The same when all that the server names is worked out from the shapes, which the merge here does anew (P-3108, P-3110): rooms' surfaces and measured quantities.
+          const told = (Array.isArray(err && err.conflictDetails) ? err.conflictDetails : []).filter((x) => !HEADER_NAME.test(String(x.key))); const workedOut = told.length > 0 && told.length === named.filter((k) => !HEADER_NAME.test(String(k))).length && told.every(isWorkedOut);
+          if ((headOnly || workedOut) && options.asVersionOf && !options.choices && d && model.isModel(d) && !model.isDxf(d) && d.source && d.source.cde && d.source.cde.documentId === options.asVersionOf) {
             s.choices = { datasetId: d.id, map: {}, to: Number(err.merge && err.merge.latestVersionIndex) || 0 };
+            if (err.conflictCommit) s.side = { documentId: options.asVersionOf, commit: err.conflictCommit };
             s.busy = ''; s.progress = null; await send({ asVersionOf: options.asVersionOf, choices: true }); return;
           }
           if (isCancelled(err)) s.done = t('cde.send.cancelled');
