@@ -83,10 +83,10 @@
       };
       if (narrowQuery) narrowQuery.addEventListener('change', onWidth);
       document.addEventListener('keydown', onAll); document.addEventListener('keydown', onClip);
-      // Light or dark chosen while a storey shows in plan: drawn again in the new colours, but not while a drawing's parts are asked for, or found and not yet added, nor while an underlay is measured or straightened: the points would be lost.
+      // Light or dark chosen while a storey shows in plan: drawn again in the new colours; while a drawing's parts are asked for, or found and not yet added, or an underlay is measured or straightened, the plan as it stands takes them, since the points would be lost (P-3091).
       const offTheme = D.require('ui/theme').onChange(() => {
         if (dxfColours) dxfColours();
-        if (slots && plan && !(planHost && planHost.querySelector('[data-plan-parts], [data-plan-underlay-cal-cancel], [data-plan-underlay-straight-panel]'))) drawPlan(seq, true).catch((err) => D.log('model-view', 'theme', err));
+        if (slots && plan && planHost && planHost.querySelector('[data-plan-parts], [data-plan-underlay-cal-cancel], [data-plan-underlay-straight-panel]')) plan.recolour(); else if (slots && plan) drawPlan(seq, true).catch((err) => D.log('model-view', 'theme', err));
       });
       /** The inspector follows the edit of the model in another program (its state, each save taken in or not). */
       let unEdit = null; /** Hears another tab save a linked file (P-638). */ /** @type {(() => void)|null} */ let unRemote = null; /** Hears links added in the dataset tree (P-1139). */ /** @type {(() => void)|null} */ let unLinks = null; /** @type {(() => void)|null} */ let unMarks = null;

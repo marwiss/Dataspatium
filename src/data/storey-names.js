@@ -43,6 +43,15 @@
       });
       return out;
     }
-    return { of };
+    /**
+     * A storey's floor in the world: its placement's height, else its elevation (which counts from the building's zero), when its elements
+     * agree, whatever stands or hangs below it, as a footing; else their lowest point (P-3089).
+     * @param {any} frame the storey's `frame` @param {number|null|undefined} elevation @param {{min: number[], max: number[]}} box its elements' @returns {number}
+     */
+    function floorOf(frame, elevation, box) {
+      const own = [frame && Array.isArray(frame.origin) ? frame.origin[2] : null, elevation].find((z) => typeof z === 'number' && z >= box.min[2] - 1 && z <= box.max[2]);
+      return own === undefined || own === null ? box.min[2] : own;
+    }
+    return { of, floorOf };
   });
 })();

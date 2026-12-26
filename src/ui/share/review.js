@@ -346,7 +346,7 @@
         rows.push(h('h4', { text: t('review.extras') }));
         for (const x of others) {
           extras[x.path] = x.start;
-          rows.push(picker(t('review.extra.' + x.kind, { name: x.name, n: i18n.formatNumber(x.count) }), x.choices, x.start, (v) => { extras[x.path] = v; }));
+          rows.push(picker(shareScan.withGuess(t('review.extra.' + x.kind, { name: x.name, n: i18n.formatNumber(x.count) }), x.guess), x.choices, x.start, (v) => { extras[x.path] = v; }));
         }
       }
       const bySender = signed ? picker(t('review.sender', { name: String(options.author).trim() }), ['unnamed', 'keep'], sender, (v) => { sender = v; }, { 'data-review-sender': '' }) : null;

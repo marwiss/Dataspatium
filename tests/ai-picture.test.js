@@ -127,6 +127,15 @@
     return 'ok';
   }, 60000);
 
+  test('ai picture: the lowest storey is cut from its own floor, whatever lies under it (P-3089)', async (assert) => {
+    const made = D.require('tests/house-fixture').house({ furniture: [['Sula', 0, [0, 0, -0.5], [8, 0.4, -0.2], 'STRIP_FOOTING', 'IFCFOOTING']] }); const ds = await importer.run(new File([made.text], 'Sulhuset.ifc'), { format: 'model' }, null, 'Sulhuset');
+    try {
+      const plan = await tools.call(ds.id, 'plan_or_section', CUT, { images: true }); assert.ok(!plan.error, String(plan.error)); assert.deepEqual([plan.cut.floor_z, plan.cut.z], [0, 1.2], plan.shows);
+      const upper = await tools.call(ds.id, 'plan_or_section', Object.assign({}, CUT, { storey: 'Plan 2' }), { images: true }); assert.deepEqual([upper.cut.floor_z, upper.cut.z], [3, 4.2], 'and the upper one, whose slab lies under its floor');
+    } finally { await datasets.remove(ds.id); }
+    return 'ok';
+  }, 60000);
+
   test('ai picture: plan_or_section draws a storey cut at a height and vertical sections along an axis and a line', async (assert) => {
     const plan = await tools.call(model.id, 'plan_or_section', CUT, { images: true });
     assert.ok(!plan.error, String(plan.error));
