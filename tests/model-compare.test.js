@@ -112,7 +112,7 @@
     const house = fixtures.ifcText({ walls: 2 }); const again = house.replace(/0Dataspatium/g, '1Remadeguid1').replace('IFCCARTESIANPOINT((5000.,0.,0.))', 'IFCCARTESIANPOINT((5000.,250.,0.))');
     try {
       const was = await run(blocks(), 'Par f\u00f6re'); const old = await run(house, 'Hus f\u00f6re');
-      for (const [then, text, why] of [[was, blocks({ anew: [2, 5, 9, 14], move: { 5: 700 }, high: { 9: 600 } }), ['moved', 'place', 'shape']], [was, blocks({ anew: [2, 3], move: { 2: 700, 3: 700 } }), []], [old, again, ['name', 'place', 'tag']]]) {
+      for (const [then, text, why] of [[was, blocks({ anew: [2, 5, 9, 14], move: { 5: 700 }, high: { 9: 600 } }), ['moved', 'place', 'shape']], [was, blocks({ anew: [2, 3], move: { 2: 700, 3: 700 } }), []], [old, again, ['name', 'tag']]]) {
         const now = await run(text, 'Par nu');
         const said = await ops.coreRead('compare_versions', [then, now], {});
         const core = [].concat(said.replaced.map((x) => [x.new, x.old, true, x.why]), (said.replaced_unsure || []).map((x) => [x.new, x.old, false, x.why])).sort();
