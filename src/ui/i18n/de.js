@@ -24478,7 +24478,6 @@
     'core.err.built.already': '{wall} ist bereits aus Teilen aufgebaut.',
     'core.err.built.nolayers': '{wall} hat keine Materialschichten zum Aufbauen. Zuerst einen Typ mit Schichten geben.',
     'core.err.built.frame': 'In {wall} ist bereits ein Ständerwerk gezeichnet. Dieses zuerst löschen: „Aus Teilen aufbauen“ erzeugt eines, das zur Wand gehört.',
-    'core.err.built.form': '{wall} ist nicht gerade und lotrecht mit waagerechter Oberkante, und bisher lassen sich nur solche Wände aus Teilen aufbauen.',
     'core.err.built.thick': 'Die Schichten von {wall} sind zusammen {width} m dick, der Körper {thickness} m; die Teile würden ihn also nicht ausfüllen.',
     'core.err.built.type': '{wall} hat andere Schichten als der Typ {type}, der sie festhalten soll. Zuerst den Typ wechseln.',
     'core.err.built.none': '{wall} hätte keine Teile. Mindestens eine Schicht wählen, aus der ein Teil wird.',

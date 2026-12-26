@@ -134,7 +134,8 @@
       { re: /^(?:wall|slab) (.+) is built up in parts already$/, key: 'core.err.built.already', names: ['wall'] },
       { re: /^(?:wall|slab) (.+) has no layers (?:across|through) it to build up:/, key: 'core.err.built.nolayers', names: ['wall'] },
       { re: /^wall (.+) has a frame drawn within it already: delete that frame first/, key: 'core.err.built.frame', names: ['wall'] },
-      { re: /^wall (.+?) .+, and only upright straight walls with a level top are built up in parts so far$/, key: 'core.err.built.form', names: ['wall'] },
+      { re: /^wall (.+) is cut by a roof or at a slant, and only walls with a level top are built up in parts so far$/, key: 'core.err.built.cut', names: ['wall'] },
+      { re: /^layer (\d+): wall (.+) (?:leans|is curved), and the studs of a frame are laid in upright straight walls only so far;/, key: 'core.err.built.bent', names: ['layer', 'wall'] },
       // Floors and roofs built up in parts and back (core 1.138.0, P-2643).
       { re: /^slab (.+?) (?:falls|is) .+, and only slabs of one outline and one thickness, level or sloping one way, are built up in parts so far$/, key: 'core.err.built.slab.form', names: ['slab'] },
       { re: /^slab (.+) has a curved edge, along which joists and sheets of a width are not laid so far/, key: 'core.err.built.slab.curved', names: ['slab'] },
