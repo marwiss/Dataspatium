@@ -61,7 +61,7 @@
     const ds = written.entries.find((e) => e.kind === 'dataset');
     assert.ok(ds, 'dataset entry: ' + JSON.stringify(written.entries.map((e) => e.kind + ':' + (e.text || '').slice(0, 80))));
     created.push(ds.meta.id);
-    assert.equal(ds.meta.name, 'Från R');
+    assert.equal(ds.meta.name, 'Från R'); assert.ok(ds.meta.source.read.includes(created[0]), 'what the session had read is written with it: ' + JSON.stringify(ds.meta.source));
     const cols = await datasets.columns(ds.meta.id);
     assert.deepEqual(cols.map((c) => c.type), ['integer', 'text', 'date', 'boolean']);
     assert.equal(cols[0].label, 'Antal'); assert.equal(cols[0].unit, 'st'); assert.equal(cols[0].description, 'Löpnummer'); assert.equal(cols[1].unit, null);

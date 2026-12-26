@@ -581,7 +581,7 @@ Arguments:
 - `text` (text, may be left out): words that the name or description must have.
 - `source` (text, may be left out): one source's id or exact name, to get its endpoints.
 
-Answer: `sources`, `more`, `endpoints`, `endpoints_more`.
+Answer: `sources`, `more`, `endpoints`, `endpoints_more`, `withheld`.
 
 Example:
 
@@ -1267,7 +1267,7 @@ Arguments:
 - `dataset` (text): dataset id or exact name, from list_datasets.
 - `id` (whole number, text): Its STEP id or GlobalId.
 
-Answer: `id`, `global_id`, `ifc_class`, `name`, `predefined_type`, `storey`, `type`, `attributes`, `properties`, `quantities`, `type_properties`, `cut`, `materials`, `classifications`, `relations`.
+Answer: `id`, `global_id`, `ifc_class`, `name`, `predefined_type`, `storey`, `type`, `attributes`, `properties`, `quantities`, `type_properties`, `cut`, `materials`, `classifications`, `relations`, `documents`, `tasks`, `task`.
 
 Example:
 
@@ -2113,7 +2113,7 @@ Arguments:
 - `steps` (text): the steps as a JSON array of {"tool": operation name, its arguments beside it}; refs new-1, new-2 … name what earlier steps made.
 - `note` (text, may be left out): why, in a sentence, kept with the step.
 
-Answer: `done`, `steps`, `errors`, `findings`, `created`, `changed`, `deleted`, `notes`, `losses`, `changeset_id`, `wrong`, `preview`.
+Answer: `done`, `steps`, `errors`, `findings`, `created`, `changed`, `deleted`, `notes`, `losses`, `changeset_id`, `wrong`, `preview`, `clashes`.
 
 Example:
 
@@ -2470,8 +2470,11 @@ Arguments:
 - `scale` (number, may be left out): how many times larger the building is than the drawing: 100 for 1:100; null for what the drawing states.
 - `origin` (list, may be left out): where the drawing's lower left corner (a DXF's zero) lies, [x, y] in metres in the storey's plane.
 - `rotation` (number, may be left out): degrees counter-clockwise.
-- `drawing_points` (list, may be left out): two points of the drawing, [[x, y], [x, y]]: millimetres of paper from the page's lower left corner, a DXF's own units, or a picture's pixels from its lower left corner; they give the scale, the origin and the rotation together with model_points.
+- `drawing_points` (list, may be left out): two points of the drawing, [[x, y], [x, y]]: millimetres of paper from the page's lower left corner, a DXF's own units, or a picture's pixels from its lower left corner; together with model_points they give the scale, the origin and the rotation, together with length or paper_length the scale alone.
 - `model_points` (list, may be left out): where those two points lie, [[x, y], [x, y]] in metres in the storey's plane.
+- `length` (number, may be left out): how far apart the two drawing_points are in the building, metres, in place of model_points.
+- `paper_length` (number, may be left out): how far apart they are on the printed paper, centimetres, as read on a ruler; scale is then the scale the drawing states, null for 100.
+- `corners` (list, may be left out): for a photo taken askew: the four corners of something that is a rectangle (the drawing's frame, the paper), in the picture's pixels from its lower left corner; the picture is shown straight, and drawing_points are still the pixels of the picture as it came.
 - `units` (text, may be left out): a DXF's units, null for what the file says: `m`, `cm`, `mm`, `in`, `ft`.
 - `opacity` (number, may be left out): 0 to 1, null for 0.6.
 
@@ -2598,7 +2601,7 @@ Arguments:
 - `uncertain` (yes or no, may be left out): whether the steps have the uncertain finds too, null for yes.
 - `heights_from` (text, may be left out): the dataset with the PDF or DXF drawing whose sections and elevations say how high the doors and windows sit, how thick the floor is and how high the top storey's walls are (often the drawing itself); null to use the measures given.
 
-Answer: `underlay`, `storey`, `read_from`, `scale`, `scale_stated`, `exact_mm`, `layers`, `parts`, `joined`, `not_joined`, `measures`, `counts`, `uncertain`, `finds`, `finds_cut`, `not_read`, `notes`, `steps`.
+Answer: `underlay`, `storey`, `read_from`, `scale`, `scale_stated`, `scale_suggested`, `door_width`, `exact_mm`, `layers`, `parts`, `joined`, `not_joined`, `measures`, `counts`, `uncertain`, `finds`, `finds_cut`, `not_read`, `notes`, `steps`.
 
 Example:
 
@@ -4246,7 +4249,7 @@ Arguments:
 
 - `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import.
 
-Answer: `projects`.
+Answer: `projects`, `withheld`.
 
 Example:
 

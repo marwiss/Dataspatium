@@ -178,6 +178,24 @@
     return '38 codes';
   });
 
+  test('waste codes and fractions in German (P-2732): the texts of the decision, the materials by German words, and what may be hazardous kept from an ordinary code', (assert) => {
+    const codes = D.require('data/waste-codes');
+    assert.ok(codes.ALL.every((c) => c.de && !/\( ?\d ?\)|undefined/.test(c.de)), 'every code has its German text'); assert.equal(new Set(codes.ALL.map((c) => c.de)).size, codes.ALL.length, 'and none has another\'s'); assert.ok(codes.TREATMENTS.every((x) => x.de));
+    // The codes a text points to are the same in German and English.
+    const refs = (s) => (String(s).match(/\d\d \d\d \d\d/g) || []).join(); for (const c of codes.ALL) assert.equal(refs(c.de), refs(c.en), c.code);
+    assert.deepEqual([codes.textOf('17 04 05', 'de'), codes.textOf('17 04 05', 'en'), codes.textOf('17 04 05', 'fi'), codes.textIn(codes.treatment('D 10'), 'de')], ['Eisen und Stahl', 'iron and steel', 'iron and steel', 'Verbrennung an Land']); assert.ok(codes.SOURCES.de.name);
+    /** The fraction by the material's name and the code by both. */
+    const of = (name) => { const f = inventory.fractionOf(name, null).fraction; const c = codes.propose(f, name); return [f, c.code + (c.mixed ? ' mixed' : '')].join(' '); };
+    const want = { 'Stahlbeton C30/37': 'mineral 17 01 01', Betonstahl: 'metall 17 04 05', Mauerziegel: 'mineral 17 01 02', Fliesen: 'mineral 17 01 03', Kalkstein: 'mineral 17 05 04', Mauerwerk: 'mineral 17 01 07 mixed', Brettschichtholz: 'tra 17 02 01', Spanplatte: 'tra 17 02 01', Baustahl: 'metall 17 04 05', Kupferrohr: 'metall 17 04 01', Titanzink: 'metall 17 04 04', Blei: 'metall 17 04 03',
+      Isolierverglasung: 'glas 17 02 02', Kunststoff: 'plast 17 02 03', Gipskarton: 'gips 17 08 02', Mineralwolle: 'ovrigt 17 06 04', 'Steinwolldämmung': 'ovrigt 17 06 04', Bitumenbahn: 'ovrigt 17 03 02', 'Holz und Stahl': 'ovrigt 17 09 04 mixed', Unbekannt: 'ovrigt 17 09 04 mixed',
+      // Tar, old mineral fibres, treated wood: a person classifies them, so the material's own code is not proposed.
+      Teerpappe: 'ovrigt 17 09 04 mixed', 'KMF alt, Mineralwolle': 'ovrigt 17 09 04 mixed', Asbestzement: 'ovrigt 17 09 04 mixed' };
+    assert.deepEqual(Object.fromEntries(Object.keys(want).map((k) => [k, of(k)])), want); assert.ok(codes.suspect('Holz mit Holzschutzmittel') && codes.suspect('Quecksilberdampflampe') && !codes.suspect('Volunteer') && !codes.suspect('Eichenholz'));
+    const says = (/** @type {[string, string, any]} */ x) => inventory.saysHazard(...x);
+    assert.deepEqual([['Umwelt', 'Schadstoffe', 'PCB'], ['Umwelt', 'Schadstoffe', 'keine'], ['Umwelt', 'Gefahrstoff', 'Nein'], ['Umwelt', 'schadstofffrei', 'Ja'], ['Umwelt', 'Gefährlicher Abfall', 'Ja'], ['Umwelt', 'Nichtgefährlicher Abfall', 5]].map((x) => says(/** @type {any} */ (x))), [true, false, false, false, true, false]);
+    return 'ok';
+  });
+
   test('inventory: a hazardous substance only where a property says so, and densities from the materials\' properties', async (assert) => {
     const says = ([set, name, value]) => inventory.saysHazard(set, name, value);
     assert.deepEqual([['Farliga ämnen', 'Bly', 'Ja'], ['X', 'Asbest', 'Nej'], ['X', 'ContainsHazardousSubstances', false], ['Pset_EnvironmentalImpactValues', 'HazardousWaste', 0.2],

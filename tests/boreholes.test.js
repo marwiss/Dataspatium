@@ -32,6 +32,9 @@
     const { holes: m, w } = await load(); const got = m.read(cells(m, table()));
     assert.deepEqual([got.faults, got.gaps, got.unnamed, got.left, got.holes.length], [[], [], [], 0, 3]);
     assert.deepEqual(got.holes[1].layers.map((l) => [l.top, l.bottom, l.soil, l.kind, l.fraction]), [[0, 0.4, 'Fyllning', 'SOLID', 'FILL'], [0.4, 2, 'Lera', 'SOLID', 'CLAY'], [2, 5.5, 'Sand', 'SOLID', 'SAND'], [5.5, 7, 'Grus', 'SOLID', 'GRAVEL']]);
+    const german = ['Bohrung', 'Rechtswert', 'Hochwert', 'Ansatzhöhe', 'von', 'bis', 'Bodenart', 'Grundwasser', 'Reibungswinkel'];
+    assert.deepEqual(Object.values(m.guess(german)).filter(Boolean), german, 'a German table (P-2732)'); const inGerman = m.read(cells(m, table().map((r) => r.map((v, i) => (i === 6 ? { Fyllning: 'Auffüllung', Lera: 'Ton, schluffig', Sand: 'Sand', Grus: 'Kies' }[v] : v))), german));
+    assert.deepEqual(inGerman.holes[0].layers.map((l) => l.fraction), ['FILL', 'SILTY_CLAY', 'SAND', 'GRAVEL']);
     const levels = table().map((r) => { const z = HOLES.find((x) => x[0] === r[0])[3]; return r.map((v, i) => (i === 4 || i === 5 ? z - v : i === 7 && v ? String(z - 1.5).replace('.', ',') : v)); });
     assert.deepEqual(m.read(cells(m, levels), { levels: true }).holes, got.holes, 'the same holes out of levels');
     // A storey whose plane lies 2 m up and begins at (100, 0): the holes stand where the project says.

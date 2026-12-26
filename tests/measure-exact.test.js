@@ -96,7 +96,7 @@
       for (let i = 0; i < 100 && !said.length; i++) await new Promise((res) => setTimeout(res, 50));
       const table = (await datasets.list()).find((d) => d.name === t('measure.table.name', { plan: 'Provtomt' }));
       assert.ok(table && table.rowCount === 3, 'the table of corners: ' + said.join('; '));
-      made.push(table.id);
+      made.push(table.id); assert.ok(table.source.read.length && table.source.read.every((x) => made.includes(x)), 'the plan it was measured in: ' + JSON.stringify(table.source));
       const labels = (await datasets.columns(table.id)).map((c) => c.label); assert.ok(/SWEREF/.test(labels[1]) && labels[3].endsWith(`(${r.grid.label})`), 'the columns say the systems: ' + labels.join('; '));
       // An angle ends at its third point, written too.
       tool.start('angle');

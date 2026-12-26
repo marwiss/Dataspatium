@@ -152,7 +152,7 @@
               done: p('done', { map: strong(t('viz.charttype.map')), boundaries: strong(t('preset.kommuner.name')) }),
             };
             case 'export': return { paragraphs: [p('p1', { mode: mode('exportera') })], task: p('task', { mode: mode('exportera'), run: strong(t('export.run')) }), done: p('done', { charts: strong(t('doc.tab.charts')), documents: strong(t('doc.tab.documents')) }) };
-            case 'finish': return { paragraphs: [p('p1'), p('p2', { import: mode('inhamta'), analyse: mode('analysera'), export: mode('exportera'), palette: strong('Ctrl+K') }), p('p3', { help: strong(t('shell.help')) })] };
+            case 'finish': return { paragraphs: [p('p1'), p('p2', { import: mode('inhamta'), analyse: mode('analysera'), export: mode('exportera'), palette: strong(t('course.key.palette')) }), p('p3', { help: strong(t('shell.help')) })] };
             default: return { paragraphs: [] };
           }
         }

@@ -33,7 +33,7 @@
         const got = await measure.groundOf(ds, box).catch((err) => { D.log('plan-ground', ds.name, err); return null; });
         if (!got) continue;
         const covered = places.filter((p) => got.heightAt(p) !== null).length;
-        if (covered && (!best || covered > best.covered)) best = { at: (lon, lat) => got.heightAt([lon, lat]), name: got.name, covered };
+        if (covered && (!best || covered > best.covered)) best = { at: (lon, lat) => got.heightAt([lon, lat]), name: got.name, id: ds.id, covered };
         if (covered === places.length) break;
       }
       return best;

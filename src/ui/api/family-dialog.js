@@ -237,10 +237,10 @@
           // An OpenCDE server that allows it registers the app itself, so no administrator has to hand out a client id.
           if (state.family === 'opencde' && !String(state.values.clientId || '').trim()) {
             const opencde = D.require('api/families/opencde');
-            const redirect = opencde.redirectUri() || (local.isLocal(state.values.baseUrl) ? answers.MANUAL_REDIRECT : null);
-            if (!redirect) throw new Error(t('families.err.register.file'));
-            const reg = await opencde.register(state.values.baseUrl, { redirectUri: redirect, bcfVersion: state.values.bcfVersion });
-            state.values = Object.assign({}, state.values, { clientId: reg.clientId, clientSecret: reg.clientSecret || '' });
+            if (!opencde.redirectUri() && !local.isLocal(state.values.baseUrl)) throw new Error(t('families.err.register.file'));
+            // With every address the app comes back to at once, so that no client is left behind unused (P-2983).
+            const reg = await opencde.registerHere(state.values.baseUrl, { bcfVersion: state.values.bcfVersion });
+            state.values = Object.assign({}, state.values, { clientId: reg.clientId, clientSecret: reg.clientSecret || '', fileReturn: reg.fileReturn });
           }
           const res = await createFor(state.family, state.values, Object.assign(options.perHost ? { perHost: true } : {}, own ? {} : anyway ? { discover: false } : { keep: false }));
           if (!res.connector) { state.busy = false; state.unanswered = String(res.discoveryError); render(); return; }

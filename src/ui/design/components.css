@@ -184,7 +184,7 @@ dialog.dm-dialog .dm-dialog-actions { display: flex; flex-wrap: wrap; justify-co
 .dm-floating-table .dm-table-wrap { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 /* The same table in a window of its own (P-243): it fills the window. */
 .dm-loose-window { box-sizing: border-box; height: 100vh; display: flex; flex-direction: column; gap: var(--dm-s-2); padding: var(--dm-s-3); font-size: var(--dm-text-sm); }
-.dm-floating-actions { display: flex; align-items: center; gap: var(--dm-s-2); padding: var(--dm-s-3) var(--dm-s-4); border-top: 1px solid var(--dm-border); }
+.dm-floating-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--dm-s-2); padding: var(--dm-s-3) var(--dm-s-4); border-top: 1px solid var(--dm-border); }
 .dm-floating-actions:empty { display: none; }
 .dm-floating-actions > :first-child { margin-right: auto; }
 .dm-floating[data-collapsed] .dm-floating-body, .dm-floating[data-collapsed] .dm-floating-actions { display: none; }
@@ -202,6 +202,9 @@ dialog.dm-dialog .dm-dialog-actions { display: flex; flex-wrap: wrap; justify-co
 
 /* Badge */
 dm-badge { display: inline-flex; align-items: center; padding: 1px var(--dm-s-2); border-radius: 999px; font-size: var(--dm-text-xs); font-weight: var(--dm-weight-medium); background: var(--dm-surface-2); color: var(--dm-text-muted); white-space: nowrap; }
+/* A long mark breaks within its row instead of widening the page, and one that stands alone is as wide as its text. */
+.dm-row-wrap > dm-badge { max-width: 100%; white-space: normal; }
+:is(.dm-stack, .dm-stack-sm, .dm-stack-xs) > dm-badge { align-self: flex-start; }
 dm-badge[kind="accent"] { background: var(--dm-accent-soft); color: var(--dm-accent); }
 dm-badge[kind="ok"] { background: var(--dm-ok-soft); color: var(--dm-ok); }
 dm-badge[kind="warn"] { background: var(--dm-warn-soft); color: var(--dm-warn); }
@@ -580,8 +583,8 @@ dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); over
 .dm-model-hint-step, .dm-view-hint-step { color: var(--dm-text); }
 /* What to do now is read before the keys, which give way first; where both the step and an error are long they stand on two lines. */
 .dm-model-hint > .dm-help { flex: 1 1 0; }
-/* A note beside both of them has a row of its own: squeezed to nothing it broke at every letter and made the line half the view high. */
-.dm-model-hint:has(> .dm-error):has(> .dm-help:not([data-model-tools-keys])) { flex-wrap: wrap; }
+/* An error too long to stand beside the step, and a note beside both of them, have rows of their own: squeezed in they broke at every word. */
+.dm-model-hint:has(> .dm-error) { flex-wrap: wrap; }
 .dm-model-hint:has(> .dm-error) > .dm-help:not([data-model-tools-keys]) { flex-basis: 100%; order: 1; }
 /* Narrow, the step wraps instead of being cut, and the keyboard's keys give way to it. */
 @media (max-width: 1099px) { .dm-model-hint, .dm-view-hint { flex-wrap: wrap; white-space: normal; } .dm-model-hint > [data-model-tools-keys] { display: none; }
@@ -601,6 +604,7 @@ dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); over
 .dm-model-pane:has(.dm-model-host:not(.dm-model-plan):not([hidden])):not(:has(> :is(.dm-whole-bar, .dm-model-strip):not([hidden]), .dm-model-plan:not([hidden]))) > .dm-model-hint-line > .dm-model-hint { position: absolute; inset: auto 0 var(--dm-dock-over, 0px); box-sizing: border-box; padding: var(--dm-s-1) var(--dm-s-3); border-top: 1px solid var(--dm-border); background: var(--dm-surface); }
 .dm-view-hint-measure { color: var(--dm-accent); }
 .dm-model-hint-snap { margin-left: auto; flex: none; color: var(--dm-accent); }
+@media (max-width: 1099px) { .dm-model-hint > .dm-model-hint-snap { flex: 0 1 auto; text-align: right; } }
 .dm-model-hint-lock { display: inline-flex; align-items: center; gap: 2px; flex: none; padding: 0 var(--dm-s-1); border-radius: var(--dm-radius-sm); background: var(--dm-accent-soft); color: var(--dm-accent); font: var(--dm-weight-medium) var(--dm-text-xs) / var(--dm-leading) var(--dm-font-mono); }
 .dm-model-tool-heading { margin: 0; font-size: var(--dm-text-xs); }
 .dm-model-tool-options[hidden] { display: none; }
@@ -610,9 +614,9 @@ dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); over
 /* A field whose value is long by its nature has its name above it and the whole width (P-2328). */
 .dm-model-tool-fields > dm-input[inline][data-above] { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
 .dm-model-tool-fields > .dm-row-wrap { flex-wrap: wrap; }
-/* A button with a longer text than its column or its panel breaks it, so that it neither lies over the next one nor is cut. */
-.dm-model-tool-fields > dm-button { min-width: 0; max-width: 100%; }
-.dm-model-tool-fields > dm-button > button { max-width: 100%; height: auto; white-space: normal; line-height: 1.3; text-align: start; }
+/* A button with a longer text than its column, its row or its panel breaks it, so that it neither lies over the next one nor is cut. */
+:is(.dm-model-tool-fields, .dm-row-wrap) > dm-button { min-width: 0; max-width: 100%; }
+:is(.dm-model-tool-fields, .dm-row-wrap) > dm-button:not([icon-only]) > button { max-width: 100%; height: auto; padding-block: 2px; white-space: normal; line-height: 1.3; text-align: start; }
 /* A form of wrapping rows (Ändra elementet): each field on a line of its own, its label in the same column; buttons still wrap. */
 .dm-field-rows .dm-row-wrap > :is(dm-input, dm-select)[inline] { flex: 1 1 100%; display: grid; grid-template-columns: minmax(var(--dm-tool-label-w), min-content) minmax(0, 1fr); }
 .dm-field-rows .dm-row-wrap > :is(dm-input, dm-select)[inline] > :not(.dm-label):not(.dm-field) { grid-column: 1 / -1; }
@@ -656,7 +660,8 @@ dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); over
   .dm-model-tool-dock::after, .dm-view-tool-dock::after { content: ''; display: block; position: absolute; width: 1px; height: calc(var(--dm-s-2) + var(--dm-hint-over, 0px) - var(--dm-dock-over, 0px)); pointer-events: none; }
 }
 /* Over the 3D view it lies on the view's foot under the tool's line, which rises above it (--dm-dock-over, ui/view-bar), and takes no height (P-1237). */
-.dm-model-pane:has(.dm-model-host:not(.dm-model-plan):not([hidden])):not(:has(> :is(.dm-whole-bar, .dm-model-strip):not([hidden]), .dm-model-plan:not([hidden]))) > .dm-model-tool-dock { position: absolute; inset: auto 0 0; z-index: 1; }
+/* The clear picture over the colour: Chromium drew a scrolling box's plain colour a second time, at the top of the 3D view, and hid the model there. */
+.dm-model-pane:has(.dm-model-host:not(.dm-model-plan):not([hidden])):not(:has(> :is(.dm-whole-bar, .dm-model-strip):not([hidden]), .dm-model-plan:not([hidden]))) > .dm-model-tool-dock { position: absolute; inset: auto 0 0; z-index: 1; background: linear-gradient(transparent, transparent) scroll var(--dm-surface); }
 /* In the small panel the fields stand side by side in even columns, each with its label over it, so that a choice shows whole and the view keeps most of its height. */
 .dm-model-tool-dock .dm-model-tool-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--dm-tool-select-min-w), 1fr)); align-items: end; column-gap: var(--dm-s-4); row-gap: var(--dm-s-1); }
 /* A field with an error is taller: the others keep to the row's top. */
@@ -677,6 +682,8 @@ dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); over
 .dm-view-head.dm-plan-head > .dm-view-title { flex: 0 1 auto; min-width: 0; }
 .dm-view-head.dm-plan-head > :not(.dm-view-title) { flex: none; }
 .dm-view-head.dm-plan-head > .dm-view-actions { margin-left: auto; }
+/* On a phone a name that does not fit beside them takes a line of its own rather than vanish. */
+@media (max-width: 759px) { .dm-view-head.dm-plan-head { flex-wrap: wrap; } .dm-view-head.dm-plan-head > .dm-view-title { max-width: 100%; } }
 /* The plan map's tool options in the small panel over the bar: the edit bar's fields side by side (F585 d). */
 .dm-view-tool-dock .dm-plan-edit .dm-toolbar { flex-wrap: wrap; }
 /* The 3D view while a modelling tool takes the clicks (ui/bearbeta/model-tools). */
@@ -721,6 +728,8 @@ canvas[data-drawing] { cursor: crosshair; }
 /* The control plan's points as a table (P-1257): it scrolls within its card, and a point's details stand under its row without a line between. */
 /* Positioned, so that a heading only a screen reader hears scrolls with its column instead of widening the page. */
 .dm-control-scroll { position: relative; flex: 0 0 auto; overflow-x: auto; container-type: inline-size; }
+/* A name with a note under it keeps a width that the note can be read in; the table scrolls in its box. */
+.dm-control-scroll > .dm-columns-table td:has(> :is(.dm-help, .dm-error).dm-xs) { min-width: var(--dm-view-title-min-w); }
 .dm-control-table { width: 100%; }
 .dm-control-table :is(th, td) { padding: var(--dm-s-1) var(--dm-s-2); text-align: left; vertical-align: top; }
 .dm-control-table th { color: var(--dm-text-muted); font-weight: var(--dm-weight-medium); }

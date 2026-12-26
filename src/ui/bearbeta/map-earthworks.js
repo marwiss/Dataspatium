@@ -58,7 +58,7 @@
           const got = await earthworks.compute(areas, under, { level, plots, planned });
           if (my !== run) return;
           if (got.areas.every((x) => !Number.isFinite(x.min))) throw new Error(t('ground.err.outside', { name: plan ? under.name + ', ' + plan.name : under.name }));
-          s.result = { got, factor, ground: under, from: from.name, model: from.kind === 'model', planned: plan ? plan.name : '' };
+          s.result = { got, factor, read: [s.areas === MEASURED ? (host.dataset() || {}).id : s.areas, s.heights, s.plots, s.planned].filter(Boolean), ground: under, from: from.name, model: from.kind === 'model', planned: plan ? plan.name : '' };
         } catch (err) { if (my !== run) return; s.error = String((err && err.message) || err); ctx.shell.log(s.error, 'error'); }
         s.busy = ''; draw();
       }
@@ -69,7 +69,7 @@
         s.busy = what; draw();
         try {
           const name = t('earthworks.name.' + what, { name: r.from });
-          const meta = what === 'data' ? await earthworks.save(r.got, { name, factor: r.factor, ground: r.ground.name, from: r.from }) : await earthworks.savePicture(await earthworks.picture(r.got, r.ground), { name, ground: r.ground.name });
+          const meta = what === 'data' ? await earthworks.save(r.got, { name, factor: r.factor, ground: r.ground.name, from: r.from, read: r.read }) : await earthworks.savePicture(await earthworks.picture(r.got, r.ground), { name, ground: r.ground.name, read: r.read });
           const msg = t('earthworks.saved', { name: meta.name });
           ctx.shell.log(msg, 'ok');
           ctx.ui.toast.show(msg, { kind: 'ok', action: { label: t('ground.open'), onClick: () => { D.require('data/open-in').open(ctx, meta.id); } } });

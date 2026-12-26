@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/underlay-drawing', ['data/model', 'data/underlays', 'data/pdf-lines', 'data/scan-lines', 'data/drawing-parts'], (model, underlays, pdfLines, scanLines, parts) => {
+  D.define('data/underlay-drawing', ['data/model', 'data/underlays', 'data/pdf-lines', 'data/scan-lines', 'data/drawing-parts', 'data/drawing-scale', 'data/picture-straight'], (model, underlays, pdfLines, scanLines, parts, drawingScale, straight) => {
     const say = (key, params) => D.t('model.plan.parts.' + key, params);
     /** The dots per inch a page that is a picture is read at. */
     const DPI = 200;
@@ -18,15 +18,16 @@
       const near = NAMED[c]; if (near) return say('color.' + near);
       const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return Math.max(...v) - Math.min(...v) <= 12 ? (v[0] < 40 ? say('color.black') : say('color.grey', { n: String(Math.round(100 - v[0] / 2.55)) })) : c;
     }
-    const names = () => ({ lines: say('layer.lines'), arcs: say('layer.arcs'), fills: say('layer.fills') });
+    const names = () => ({ lines: say('layer.lines'), arcs: say('layer.arcs'), fills: say('layer.fills'), colors: Object.fromEntries(D.require('data/scan-colors').NAMES.map((/** @type {string} */ c) => [c, say('color.' + c)])) });
 
     /** A picture underlay as it came, which has the finest lines; one the browser cannot show, as its preview. `close` lets go of its pixels, which can be hundreds of megabytes. @param {any} item @returns {Promise<{image: any, size: number[], close: () => void}>} */
     async function pictureOf(item) {
       const shown = await underlays.sourceOf(item);
       const got = await underlays.bytesOf(item, 'original').catch(() => null);
       // The preview is the plan's own and stays; the original was decoded for this alone.
-      const own = got ? await underlays.bitmapOf(got.bytes, got.type).catch(() => null) : null;
-      return { image: own || shown.image, size: shown.size, close: () => { if (own && own.close) own.close(); } };
+      let own = got ? await underlays.bitmapOf(got.bytes, got.type).catch(() => null) : null;
+      if (own && item.corners) { const came = own; own = await straight.straighten(came, item.corners); if (came.close) came.close(); }
+      return { image: own || shown.image, size: shown.size, close: () => { if (own && own.close) own.close(); else if (own && own.getContext) own.width = 0; } };
     }
     /** A page drawn as it is read, on white paper. @param {any} page @param {number[]} size */
     async function drawn(page, size) {
@@ -107,6 +108,13 @@
       const doc = await D.require('engines/pdf').open((await underlays.bytesOf(item, 'original')).bytes);
       try { const page = await pageOf(doc, item); const v = page.getViewport({ scale: 1 }); return pageScale((await pdfLines.texts(page)).map((/** @type {any} */ x) => x.text), [v.width, v.height], page).own; } finally { await doc.destroy(); }
     }
-    return { read, texts, sheetScale, scaleOn };
+    /** What a page's or a picture's lines say of its scale (data/drawing-scale), kept for the last few. @type {Map<string, Promise<any>>} */ const known = new Map();
+    /** @param {any} item @param {any} [source] its lines, when they are read already @param {AbortSignal} [signal] @returns {Promise<any|null>} null for a DXF, which has its units */
+    function factsFor(item, source, signal) {
+      if (item.kind === 'dxf') return Promise.resolve(null); const key = underlays.keyOf(item);
+      if (!known.has(key)) { const got = (async () => drawingScale.factsOf(source || (await read(item, { signal })).source))(); got.catch(() => { known.delete(key); }); known.set(key, got); while (known.size > 12) known.delete(/** @type {string} */ (known.keys().next().value)); }
+      return /** @type {Promise<any>} */ (known.get(key));
+    }
+    return { read, texts, sheetScale, scaleOn, factsFor, forget: () => known.clear() };
   });
 })();

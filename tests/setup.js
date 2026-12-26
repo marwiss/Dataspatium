@@ -4,10 +4,25 @@
 try { localStorage.setItem('dataspatium.lang', 'sv'); localStorage.setItem('dataspatium.course', '{"status":"closed","step":0}'); localStorage.setItem('dataspatium.consent', 'granted'); } catch (e) { /* storage may be unavailable */ }
 // The tests reach every module directly, so the boot loader loads every group of scripts at start (src/boot.js GROUPS); the page
 // tests/lazy.html (data-groups="start" on this script) loads only the start list, as the app does, and tries what waits for a group.
-if (!(document.currentScript && document.currentScript.getAttribute('data-groups') === 'start')) /** @type {any} */ (globalThis).DATASPATIUM_PROFILE = 'all';
+const forFrame = !!(document.currentScript && document.currentScript.getAttribute('data-canvas'));
+if (!forFrame && !(document.currentScript && document.currentScript.getAttribute('data-groups') === 'start')) /** @type {any} */ (globalThis).DATASPATIUM_PROFILE = 'all';
+// Nobody is there to answer when the browser asks for the position. Safari lays that question over the page and leaves it there, and no focus is
+// shown in any test after it (P-2968). So the answer is no at once, here and in the frames of the page; a test that needs a position gives its own.
+{
+  const refuse = (/** @type {any} */ root) => {
+    const own = root && root.Geolocation && root.Geolocation.prototype; if (!own) return;
+    const no = function (/** @type {any} */ _ok, /** @type {any} */ bad) { if (bad) setTimeout(() => bad({ code: 1, message: 'The tests give no position', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }), 0); return 0; };
+    own.getCurrentPosition = no; own.watchPosition = no;
+  };
+  const script = document.currentScript && /** @type {any} */ (document.currentScript).src;
+  const lend = (/** @type {any} */ frame) => { if (!/[?&]canvas=software/.test(location.search) || !/[/]m[/]index[.]html$/.test(frame.contentWindow.location.pathname)) return; const s = frame.contentDocument.createElement('script'); s.src = script; s.setAttribute('data-canvas', 'software'); frame.contentDocument.head.appendChild(s); };
+  refuse(globalThis);
+  document.addEventListener('load', (ev) => { const frame = /** @type {any} */ (ev.target); if (frame && frame.localName === 'iframe') { try { refuse(frame.contentWindow); lend(frame); } catch (_e) { /* a page of another origin */ } } }, true);
+}
 // ?canvas=software: this machine's browser gives no canvas on the graphics card, also to a page without the app (P-1673), so every canvas
 // of the tests is asked for in memory: here, in the workers and in the pages whose scripts are made from text. The app never does this.
-if (/[?&]canvas=software/.test(location.search)) {
+// A page in a frame, such as the phone's, is no page made from text: it gets this script too, for the canvases alone.
+if (forFrame || /[?&]canvas=software/.test(location.search)) {
   const inMemory = function () {
     const root = /** @type {any} */ (globalThis); if (root.DATASPATIUM_CANVAS_IN_MEMORY) return; root.DATASPATIUM_CANVAS_IN_MEMORY = true;
     [root.HTMLCanvasElement, root.OffscreenCanvas].forEach(function (Canvas) {

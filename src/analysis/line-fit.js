@@ -9,17 +9,17 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('analysis/line-fit', ['analysis/line-fit-core', 'platform/worker-parts', 'platform/turns', 'data/alignment-draft', 'data/line-place', 'data/alignment', 'data/boreholes'], (core, workerParts, turns, drafts, linePlace, alignment, boreholes) => {
-    /** What a column can be, and the names it goes by in Swedish and English. */
+    /** What a column can be, and the names it goes by in Swedish, English and German. */
     const ROLES = {
-      x: /^(x|e|east|easting|[öo]st|[öo]stlig|x ?koordinat|x ?coordinate|sweref ?e)$/, y: /^(y|n|north|northing|nord|norr|nordlig|y ?koordinat|y ?coordinate|sweref ?n)$/,
-      name: /^(punkt|punktnummer|punkt ?nr|punkt ?id|nr|nummer|namn|id|point|point ?no|point ?id|number|name)$/,
+      x: /^(x|e|east|easting|[öo]st|[öo]stlig|ostwert|rechtswert|x[ -]?koordinate?|x ?coordinate|sweref ?e)$/, y: /^(y|n|north|northing|nord|norr|nordlig|nordwert|hochwert|y[ -]?koordinate?|y ?coordinate|sweref ?n)$/,
+      name: /^(punkt|punktnummer|punkt[ -]?nr|punkt ?id|nr|nummer|namn|id|point|point ?no|point ?id|number|name)$/,
     };
     const NEEDED = ['x', 'y'];
     const RAD = Math.PI / 180;
     const tidy = (v, n = 6) => Number(v.toFixed(n)) + 0;
     /** The columns by their names, '' for a role no column is named as. @param {string[]} names @returns {Record<string, string>} */
     function guess(names) {
-      const out = {}; const taken = new Set(); const plain = (n) => String(n).trim().toLowerCase().replace(/[_.]/g, ' ').replace(/\s*[([].*$/, '').replace(/\s+/g, ' ');
+      const out = {}; const taken = new Set(); const plain = (n) => String(n).trim().toLowerCase().replace(/[_.]/g, ' ').replace(/\s*[([].*$/, '').replace(/\s+/g, ' ').trim();
       for (const [role, re] of Object.entries(ROLES)) { const hit = names.find((n) => !taken.has(n) && re.test(plain(n))); out[role] = hit || ''; if (hit) taken.add(hit); }
       return out;
     }

@@ -25,7 +25,7 @@
     /** @param {{connector: any, log?: Function, onDataset?: Function}} api */
     function create(api) {
       const { connector } = api;
-      const s = { busy: '', error: '', user: null, projects: null, projectId: '', result: null, saving: false, saved: '', manual: null, callback: '', files: null, rights: null, fetching: '', note: '', readingOf: '', picking: null, revisions: false, fallback: false, addresses: false };
+      const s = { busy: '', error: '', user: null, projects: null, projectId: '', result: null, saving: false, saved: '', manual: null, callback: '', files: null, rights: null, fetching: '', note: '', readingOf: '', picking: null, revisions: false, fallback: false, answers: false, addresses: false };
       // The kept consent read now, without asking, so that Logga in can open its window while the click still counts.
       consent.state('opencde').catch(() => null);
       answers.recall(connector);
@@ -135,8 +135,9 @@
         const early = opencde.openLoginWindow(connector);
         s.busy = 'login'; s.error = ''; render();
         try {
-          if (opencde.redirectUri()) await opencde.login(connector, { window: early });
-          else { s.manual = await opencde.manualStart(connector, answers.MANUAL_REDIRECT); window.open(s.manual.url, '_blank', 'noopener'); s.busy = ''; render(); return; }
+          const known = opencde.redirectUri(); s.answers = !known && opencde.answersApp(connector); if (s.answers) render();
+          if (known || await opencde.returnPage(connector)) await opencde.login(connector, { window: early });
+          else { if (early) early.close(); s.manual = await opencde.manualStart(connector, answers.MANUAL_REDIRECT); window.open(s.manual.url, '_blank', 'noopener'); s.busy = ''; render(); return; }
           await afterSignIn();
         } catch (err) {
           if (early && !early.closed) { try { early.close(); } catch (_e) { /* already gone */ } }
@@ -154,7 +155,11 @@
               if (!blocked) window.open(s.manual.url, '_blank', 'noopener');
               s.note = t(blocked ? 'opencde.manual.blocked' : 'opencde.manual.fallback'); s.fallback = true;
             } catch (err2) { fail(err2); }
-          } else fail(err);
+          } else {
+            fail(err);
+            // From a file a closed window is the person's no; one the browser stopped leaves the way with the pasted address.
+            if (!opencde.redirectUri() && String(err && err.message) === t('opencde.err.popup')) { try { s.manual = await opencde.manualStart(connector, answers.MANUAL_REDIRECT); } catch (err2) { fail(err2); } }
+          }
         }
         s.busy = ''; render();
         await followLink();
@@ -402,7 +407,7 @@
           lacks ? h('p', { class: 'dm-help dm-xs', 'data-opencde-lacks': '', text: lacks }) : null,
           h('div', { class: 'dm-row-wrap' },
             signed ? basic.button({ label: t('opencde.signout'), title: t('tip.signout'), icon: 'lock', size: 'sm', loading: s.busy === 'logout', onClick: signOut }) : basic.button({ title: t('tip.cde.signin'), label: t('opencde.signin'), icon: 'chevron-right', variant: s.manual ? null : 'primary', loading: s.busy === 'login', 'data-opencde-signin': '', onClick: signIn }),
-            !signed && s.busy === 'login' && !s.manual && opencde.redirectUri() ? cancelButton() : null,
+            !signed && s.busy === 'login' && !s.manual && (opencde.redirectUri() || s.answers) ? cancelButton() : null,
             pinButton(),
             !signed && !problem ? basic.button({ label: t('opencde.addresses.title'), icon: 'settings', size: 'sm', variant: 'ghost', title: t('opencde.addresses.open.hint'), 'aria-pressed': String(s.addresses), 'data-opencde-addresses': '', onClick: () => { s.addresses = !s.addresses; addressUi.state.values = null; render(); } }) : null,
             signed && !s.projects ? basic.button({ title: t('tip.cde.projects'), label: t('opencde.projects.load'), size: 'sm', onClick: async () => { s.busy = 'projects'; render(); try { if (!s.user) await readUser(); await loadProjects(); } catch (err) { fail(err); } s.busy = ''; render(); } }) : null),
@@ -481,6 +486,7 @@
         input.addEventListener('input', () => { s.callback = input.value; });
         return h('div', { class: 'dm-stack-sm' },
           h('p', { class: 'dm-help dm-small', text: t(s.fallback ? 'opencde.manual.hint.tab' : 'opencde.manual.hint') }),
+          !s.fallback && opencde.lacksReturn(connector) ? h('p', { class: 'dm-help dm-small', 'data-opencde-file-return': '', text: t('opencde.manual.hint.local') }) : null,
           h('div', { class: 'dm-row-wrap' }, basic.button({ title: t('tip.cde.manual'), label: t('opencde.manual.open'), icon: 'external-link', size: 'sm', onClick: () => window.open(s.manual.url, '_blank', 'noopener') })),
           input,
           h('div', { class: 'dm-row-wrap' }, basic.button({ title: t('tip.cde.finish'), label: t('opencde.manual.finish'), icon: 'check', variant: 'primary', size: 'sm', loading: s.busy === 'login', onClick: finishManual }), basic.button({ title: t('tip.cde.manual.cancel'), label: t('common.cancel'), variant: 'ghost', size: 'sm', onClick: () => { endFallback(); render(); } })));

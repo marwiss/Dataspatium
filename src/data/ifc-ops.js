@@ -57,6 +57,7 @@
       async prepare(ctx, p) {
         const meta = await modelOf(ctx);
         const res = await (await bridge()).runIfcStep(String(p.code), await whole(ctx.engine), { name: meta.name, ask: ctx.ask });
+        ctx.readFrom = res.read;
         ctx._ifc = { bytes: res.bytes, info: res.info, fileName: fileNameOf(meta, res.info) };
       },
       apply: (ctx) => take(ctx),
@@ -258,7 +259,8 @@
      * A change set applied to a copy of the model, for the preview: the candidate IFC and the wheel's report (created, changed,
      * deleted, findings with buildingSMART's rules, errors; with `ids`, the specifications of that IDS file that fail). The dataset
      * is untouched.
-     * @param {string} datasetId @param {any[]} changes @param {{ids?: {name: string, text: string}|null, changesetId?: string|null, ask?: boolean}} [options]
+     * @param {string} datasetId @param {any[]} changes @param {{ids?: {name: string, text: string}|null, changesetId?: string|null, ask?: boolean, near?: boolean}} [options]
+     *   `near`: what the steps made or moved is tried against the other elements (analysis/change-clashes), told in the report's `clashes` and among its notes
      *   `ask: false`: nothing is asked or fetched (a preview that comes by itself, P-40)
      *   `changesetId`: the change set's id, so that the preview gives the GlobalIds the approval will
      * @returns {Promise<{bytes: Uint8Array, report: any, log: any[]}>}
@@ -269,11 +271,13 @@
       const handle = await datasets.ensureOpen(datasetId);
       const steps = parseChanges(changes);
       const { file: given, libraries } = await parts(handle.engine, steps);
-      const res = await (await bridge()).runIfcChangeset(steps, given, Object.assign({ name: meta.name, libraries, keep: true }, options && options.ids ? { ids: options.ids } : {}, options && options.changesetId ? { changesetId: options.changesetId } : {}, options && options.ask === false ? { ask: false } : {}));
+      const res = await (await bridge()).runIfcChangeset(steps, given, Object.assign({ name: meta.name, libraries, keep: true, wanted: () => datasets.isOpen(datasetId) }, options && options.ids ? { ids: options.ids } : {}, options && options.changesetId ? { changesetId: options.changesetId } : {}, options && options.ask === false ? { ask: false } : {}));
       const info = res.info || {}; const [file] = await D.require('data/dataset-files').list(datasetId, 'original'); if (file) await changeTime.learn(file.size, steps, info.times);
       // Kept with the wheel's word of what the steps named, which the approval writes in the recipe; an IDS file's verdict is the preview's alone.
       const key = info.express && info.express.ran === false ? await keyOf(meta, steps, options && options.changesetId) : ''; const { ids: _ids, ...own } = info; tried = key ? { key, bytes: res.bytes, info: own } : null;
       const report = Object.assign({}, info); takeWritten({}, report);
+      const way = options && options.near && !(Number(report.errors) > 0) && report.near ? await D.ensure(['draw'], () => D.require('analysis/change-clashes').of(datasetId, res.bytes, report)) : null; delete report.near;
+      if (way) { report.clashes = way.clashes; report.near_said = way.said; report.notes = way.said.concat(report.notes || []); }
       return { bytes: res.bytes, report, log: res.log || [], kept: !!tried };
     }
     /** The preview is no longer wanted: its file is let go. */
@@ -336,15 +340,17 @@
     }
     /**
      * One of the core's reads (the catalogue's `reads`) of a model, or of two for compare_versions, as the core answers it.
-     * Python starts as for classSearch. @param {string} name @param {string[]} ids the datasets @param {any} args @returns {Promise<any>}
+     * Python starts as for classSearch. @param {string} name @param {string[]} ids the datasets @param {any} args
+     * @param {{signal?: AbortSignal, onProgress?: (info: {done: number, total: number}) => void}} [options] as python-bridge's ifcTool; onProgress: compare_versions alone
+     * @returns {Promise<any>}
      */
-    async function coreRead(name, ids, args) {
+    async function coreRead(name, ids, args, options = {}) {
       /** @type {any[]} */ const files = [];
       for (const id of ids) {
         await modelMeta(id);
         files.push(await model.forPython((await datasets.ensureOpen(id)).engine, files.reduce((n, f) => n + f.ifc.byteLength, 0)));
       }
-      return (await bridge()).runIfcRead(name, files, args);
+      return (await bridge()).runIfcRead(name, files, args, options);
     }
     /**
      * The model's basic requirements (the card Grunduppgifter; python/ `_ifc_basics`): per check its status, facts and faults with
@@ -545,15 +551,15 @@
     /**
      * What changed from a model's base version (the file the server keeps of the version it was fetched as) to its current file, in
      * Dataregium's change proposal form (python/ `_ifc_proposal_between`). Python starts as for classSearch; the dataset is untouched.
-     * @param {string} datasetId @param {Uint8Array} baseBytes
+     * @param {string} datasetId @param {Uint8Array} baseBytes @param {{signal?: AbortSignal, onProgress?: (info: {done: number, total: number}) => void}} [options]
      * @returns {Promise<{changes: any[], truncated: boolean, instances: number, unexpressed: {created: number, deleted: number, relations: number, geometry: number}}>}
      */
-    async function proposalBetween(datasetId, baseBytes) {
+    async function proposalBetween(datasetId, baseBytes, options = {}) {
       await modelMeta(datasetId);
       const own = await model.original(datasetId);
       if (!own) throw new Error(D.t('op.err.ifc.notmodel'));
       sizes.python(own.bytes.byteLength);
-      const out = (await (await bridge()).runIfcProposal(baseBytes, own.bytes)) || {};
+      const out = (await (await bridge()).runIfcProposal(baseBytes, own.bytes, options)) || {};
       const un = out.unexpressed || {};
       return { changes: Array.isArray(out.changes) ? out.changes : [], truncated: !!out.truncated, instances: Number(out.instances) || 0,
         unexpressed: { created: Number(un.created) || 0, deleted: Number(un.deleted) || 0, relations: Number(un.relations) || 0, geometry: Number(un.geometry) || 0 } };

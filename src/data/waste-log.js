@@ -36,7 +36,7 @@
       const lang = D.require('ui/i18n').language(); const out = [];
       const add = (kind, code, name) => out.push({ kind, code, name: clean(name).slice(0, 255) });
       const c = wasteCodes.get(o.code); if (c) add('code', c.code, wasteCodes.textOf(c.code, lang));
-      const x = wasteCodes.treatment(o.treatment); if (x) add('treatment', x.code, (lang === 'sv' ? x.sv : x.en).replace(/\.$/, ''));
+      const x = wasteCodes.treatment(o.treatment); if (x) add('treatment', x.code, wasteCodes.textIn(x, lang));
       const end = outcomeFor(o); if (end) add('outcome', end, say('logbook.waste.outcome.' + end));
       if (wasteCodes.TRANSPORTS.includes(o.transport)) add('transport', o.transport, say('logbook.waste.transport.' + o.transport));
       return out;

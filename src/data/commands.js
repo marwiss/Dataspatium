@@ -303,7 +303,7 @@
         const said = out.ok ? JSON.stringify(out.result) : ''; const own_ = made.filter((x) => !(ds && x.id === ds.id) && (nested || said.includes(x.id) || said.includes(JSON.stringify(String(x.name)).slice(1, -1))));
         for (const id of touched.keys()) { const d = await datasets.get(id).catch(() => null); if (d && !own_.some((x) => x.id === id)) touched.set(id, d.name); else touched.delete(id); }
         const missed = out.ok && out.result && out.result.done === false;
-        aiLog.end(entry, { state: out.ok ? (missed ? 'error' : 'done') : own.signal.aborted ? 'stopped' : out.refused || out.person ? 'refused' : 'error', error: out.ok ? (missed ? notDone(out.result) : '') : String(out.error || ''), made: own_, touched: Array.from(touched, ([id, n]) => ({ id, name: n })) });
+        aiLog.end(entry, { state: out.ok ? (missed ? 'error' : 'done') : own.signal.aborted ? 'stopped' : out.refused || out.person ? 'refused' : 'error', error: out.ok ? (missed ? notDone(out.result) : '') : String(out.error || ''), ...(out.held ? { held: aiLog.masked(String(out.held)).slice(0, 1000) } : {}), made: own_, touched: Array.from(touched, ([id, n]) => ({ id, name: n })) });
         // One that was stopped or went wrong may have done something first.
         if (was) {
           looking = aiChanges.after(was).then((found) => {
@@ -327,12 +327,14 @@
       async function runNow(name, args, options) {
         const asked = resolve(name, args); const cmd = registry.get(asked.name);
         if (!cmd || !shown(cmd.name) || !aiPolicy.outside(options, options.asker)) return runChecked(name, args, options);
+        // What is wrong whatever the names stand for is said first, so that it does not tell a name that is held back from one of nothing.
+        const given = options.saved ? asked.args : laid(asked.name, asked.args);
+        if (check(cmd.parameters, given).length || await personsPart(cmd.name, given).catch(() => null) || (asked.address && cmd.name === 'change_model' && !(await modelTool(asked.address.slice('model.'.length)).catch(() => null)))) return runChecked(name, args, options);
         // The one gate for data of a project that lets no AI outside the computer read it (data/ai-policy), before anything is looked up or asked.
-        /** @type {any} */ let said; try { said = await aiPolicy.gate(cmd, asked.args, { lists: () => Promise.all(Object.values(ITEMS).map((f) => f())), files: outputs, project: cdeTie }); } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; }
-        if (said.no) return { ok: false, refused: true, error: said.no };
-        if (!said.view) return runChecked(name, args, options);
-        const w = aiPolicy.watch(said.view); let out; try { out = await runChecked(name, args, options); } finally { await w.end(); }
-        return aiPolicy.after(said.view, cmd, out, { files: outputs, read: w.read });
+        /** @type {any} */ let said; try { said = await aiPolicy.gate(cmd, asked.args, { lists: () => Promise.all(Object.values(ITEMS).map((f) => f())), files: outputs, project: cdeTies, server: cdeServer }); } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; }
+        if (said.no) return said.no;
+        const seen = said.view; const w = seen ? aiPolicy.watch(seen) : null; let out; try { out = await runChecked(name, args, seen ? Object.assign({}, options, { closed: (/** @type {string} */ id) => !!seen.dataset(id) }) : options); } finally { if (w) await w.end(); }
+        return aiPolicy.after(said, cmd, out, { files: outputs, read: w ? w.read : new Set() });
       }
       async function runChecked(name, args, options) {
         const asked = resolve(name, args); const cmd = registry.get(asked.name);
@@ -370,7 +372,8 @@
         try {
           // A picture goes in the answer after the person's yes: what it is of in their words, and the row it has in the log.
           const show = (/** @type {Blob|null} */ blob, /** @type {any} */ about) => pictures.show(blob, Object.assign({ shows: [D.require('data/step-words').title(cmd.name, Object.assign({}, given, about.datasets[0] ? { dataset: about.datasets[0].name } : {})), about.more].filter(Boolean).join(': ') }, about), options.pictures, { signal: options.signal, entry: options.entry });
-          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await besides(cmd, given, () => cmd.run(present(given), { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai, trusted: !!options.trusted, approve: options.approve, approved: shownAs, show }));
+          const progress = (/** @type {{done: number, total: number}} */ how) => { if (options.entry) aiLog.far(options.entry, how); };
+          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await besides(cmd, given, () => cmd.run(present(given), { signal: options.signal, progress, unattended: !!options.unattended, ai: !!options.ai, trusted: !!options.trusted, approve: options.approve, closed: options.closed, approved: shownAs, show }));
           const result = made === undefined ? null : JSON.parse(JSON.stringify(made));
           if (strict && !asked.form && cmd.returns) { const off = check(cmd.returns, result); if (off.length) throw new Error('The answer of ' + cmd.name + ' is not what the register says: ' + off.slice(0, 5).join('; ')); }
           // One operation by its address either happened or did not; the steps of change_model say which of them was wrong.
@@ -725,7 +728,9 @@
           findings: list(r.findings, 20).map((f) => ({ level: f.level || null, message: String(f.message || '').slice(0, 300), ifc_class: f.ifc_class || null, id: f.id === undefined ? null : f.id })),
           created: list(r.created, MAX_ROWS).map(brief), changed: list(r.changed, MAX_ROWS).map(brief), deleted: list(r.deleted, MAX_ROWS).map(brief),
           notes: list(r.notes, 20).map((n) => String(n).slice(0, 300)),
+          // What the steps put in the way of something (analysis/change-clashes); null when they made or moved nothing.
           // What IfcOpenShell could not read of the file and the new version therefore lacks (data/read-loss).
+          clashes: r.clashes || null,
           losses: r.losses && D.require('data/read-loss').any(r.losses) ? { instances: Number(r.losses.instances) || 0, values: Number(r.losses.values) || 0, cut: !!r.losses.cut } : null,
         };
       }
@@ -744,16 +749,19 @@
       /**
        * The core's reads (the catalogue's `reads`, B-404) by their own names and arguments, with a dataset for the model; the answer is
        * the core's. Python starts only on the person's action, and a read from outside is none: without it the read says so.
+       * One of two versions can take minutes: it says how far it has come, and Stoppa AI:n ends it (P-2978). The others are too quick
+       * for that, since where the page cannot interrupt Python its session goes with the job.
        * @param {string} name @param {string[]} given the arguments that are datasets @param {any} [preset] what the app gives when null
        */
       const defineRead = (name, given, preset) => define({
         name,
-        async run(a) {
+        async run(a, ctx) {
           const ids = []; for (const k of given) ids.push((await modelDataset(a[k])).id);
           const python = D.groups.loaded('engines') ? D.require('data/python-bridge').bridge : null;
           if (!python || !(python.state === 'ready' || python.state === 'busy')) throw new Error(t('commands.err.python.read'));
           const rest = Object.assign({}, preset, a); for (const k of given) delete rest[k];
-          try { return await D.require('data/ifc-ops').coreRead(name, ids, rest); } catch (err) {
+          try { return await D.require('data/ifc-ops').coreRead(name, ids, rest, given.length > 1 && ctx ? { signal: ctx.signal, onProgress: ctx.progress } : {}); } catch (err) {
+            if (ctx && ctx.signal && ctx.signal.aborted) throw new Error(t('python.interrupted'));
             throw new Error(await D.ensure(['ai'], () => D.require('ai/core-words').refusalOf(err)));
           }
         },
@@ -770,7 +778,7 @@
             // Python starts only on the person's action, and a read from outside is none: the preview waits for it.
             const python = D.groups.loaded('engines') ? D.require('data/python-bridge').bridge : null;
             if (!python || !(python.state === 'ready' || python.state === 'busy')) out.preview = { error: t('commands.err.python') };
-            else out.preview = reportOf((await D.require('data/ifc-ops').previewChangeset(d.id, JSON.stringify((await writeToolsOf()).toModel(cs)), { changesetId: cs.id })).report);
+            else out.preview = reportOf((await D.require('data/ifc-ops').previewChangeset(d.id, JSON.stringify((await writeToolsOf()).toModel(cs)), { changesetId: cs.id, near: true })).report);
           }
           return out;
         },
@@ -779,7 +787,7 @@
       async function tryModel(id, text) {
         const { cs, steps, wrong } = await changeSetOf(id, text); if (wrong) return { cs, steps, wrong };
         const changes = JSON.stringify((await writeToolsOf()).toModel(cs));
-        return { cs, steps, wrong, changes, got: await D.require('data/ifc-ops').previewChangeset(id, changes, { changesetId: cs.id }) };
+        return { cs, steps, wrong, changes, got: await D.require('data/ifc-ops').previewChangeset(id, changes, { changesetId: cs.id, near: true }) };
       }
       const tryKey = (/** @type {string} */ id, /** @type {string} */ text) => id + ':' + datasets.contentMarker(id) + ':' + text;
       /** The last trial made while the person decided. @type {{key: string, done: Promise<any>}|null} */
@@ -819,24 +827,32 @@
           if (tried.errors) return { done: false, steps, preview: tried };
           const provenance = { source: 'bridge', note: a.note ? String(a.note).slice(0, 500) : '', at: new Date().toISOString() };
           const result = await recipes.apply(d.id, 'ifc_changeset', { changes, provenance: JSON.stringify(provenance), changeset_id: cs.id }, Object.assign({ ai: !!(ctx && ctx.ai) }, askOf(ctx)));
-          return Object.assign({ done: true, changeset_id: cs.id, steps: nextMade(steps, result && result.report) }, reportOf(result && result.report));
+          return Object.assign({ done: true, changeset_id: cs.id, steps: nextMade(steps, result && result.report) }, reportOf(Object.assign({}, result && result.report, { clashes: got.report.clashes, notes: (got.report.near_said || []).concat((result && result.report && result.report.notes) || []) })));
         },
       });
 
       // Plans, map layers and drawings (data/commands-places).
       const places = commandsPlaces.add({ define, dataset, stepArgs, firstSentence, check });
 
+      /** A model's steps with the names of what they are about (P-3051); as they were said when the names cannot be read. @param {string} id @param {any} got changeSetOf's */
+      async function named(id, got) {
+        const ops = got.cs.ops; const right = got.steps.filter((/** @type {any} */ s) => !s.error); if (right.length !== ops.length) return got.steps;
+        try {
+          const names = (await D.ensure(['model-new'], () => D.require('ui/bearbeta/change-steps'))).namer({ datasetId: id }); await names.ready(ops);
+          return got.steps.map((/** @type {any} */ s) => { const op = s.error ? null : ops[right.indexOf(s)]; return op ? Object.assign({}, s, { description: names.text(op, ops), things: names.things(op, ops) }) : s; });
+        } catch (err) { D.log('commands', 'the names of the steps', err); return got.steps; }
+      }
       /**
        * What a command holds, for the person who approves it (ui/approve): every step in words with all it was sent with, or the code
        * a saved script runs. A step that cannot be done has its error. Null for a command without steps. Nothing is changed.
-       * @param {string} name @param {any} args @returns {Promise<{steps?: Array<{n: string, title: string, error?: string, args: any}>, code?: string}|null>}
+       * @param {string} name @param {any} args @returns {Promise<{steps?: Array<{n: string, title: string, error?: string, things?: Array<{text: string, id: string}>, args: any}>, code?: string}|null>}
        */
       async function explain(name, args) {
         const asked = resolve(name, args); const a = asked.args || {}; const like = registry.get(asked.name); if (like && like.explain) return like.explain(present(laid(asked.name, a))); const kind = /^change_(model|plan|layer|drawing)$/.exec(asked.name);
         if (kind) {
           const list = JSON.parse(a.steps); const d = kind[1] === 'model' ? await modelDataset(a.dataset) : null;
-          const said = d ? (await changeSetOf(d.id, a.steps)).steps : await places.said(kind[1], a.dataset, a.steps);
-          return { steps: list.map((s, i) => { const { tool, ...rest } = s; const x = said[i] || {}; return { n: String(i + 1), title: x.description || String(tool), error: x.error, args: rest }; }) };
+          const said = d ? await named(d.id, await changeSetOf(d.id, a.steps)) : await places.said(kind[1], a.dataset, a.steps);
+          return { steps: list.map((s, i) => { const { tool, ...rest } = s; const x = said[i] || {}; return { n: String(i + 1), title: x.description || String(tool), error: x.error, things: x.things, args: rest }; }) };
         }
         if (/^(run_plan|run_flow|create_flow)$/.test(asked.name)) {
           // The places are the log's (2, 2.1); a step of a flow that is made asks again when it runs.
@@ -1070,15 +1086,19 @@
         if (named.length === 1) return named[0];
         throw new Error(t(named.length ? 'commands.err.ambiguous' : 'commands.err.missing', { what: t('commands.what.' + what), ref: String(ref) }));
       };
-      /** The project a command names on a server, for its policy; null when the command itself will say what is wrong. @param {any} a */
-      async function cdeTie(a) {
+      /** The server a command names, as a tie without a project; null when the command itself will say what is wrong. @param {any} a */
+      async function cdeServer(a) {
         const opencde = await openCde(); let c; try { c = pick(await cdeSources(), a.source, 'connector'); } catch (_e) { return null; }
-        const tie = { connectorId: c.id, connectorName: c.name, host: hostOf(c.baseUrl), projectId: String(a.project), projectName: String(a.project) };
-        if (!opencde.signedIn(c)) return null;
-        if (await D.require('platform/consent').state('opencde') !== 'granted') return tie;
-        let list; try { list = await opencde.projects(c); } catch (_e) { return tie; }
-        let p; try { p = one(list, a.project, (x) => x.project_id, (x) => x.name, 'project'); } catch (_e) { return null; }
-        return Object.assign(tie, { projectId: p.project_id, projectName: p.name || p.project_id });
+        return opencde.signedIn(c) ? { connectorId: c.id, connectorName: c.name, host: hostOf(c.baseUrl) } : null;
+      }
+      /** The project a command names on a server, for its policy: every one of that name, or that there is none. @param {any} a @returns {Promise<{ties: any[], missing?: string}|null>} */
+      async function cdeTies(a) {
+        const server = await cdeServer(a); if (!server) return null; const opencde = await openCde(); const c = pick(await cdeSources(), a.source, 'connector');
+        const unread = { ties: [Object.assign({}, server, { projectId: String(a.project), projectName: String(a.project) })] };
+        if (await D.require('platform/consent').state('opencde') !== 'granted') return unread;
+        let list; try { list = await opencde.projects(c); } catch (_e) { return unread; }
+        const byId = list.filter((x) => x.project_id === a.project); const those = byId.length ? byId : list.filter((x) => sameName(x.name, a.project));
+        return { ties: those.map((p) => Object.assign({}, server, { projectId: p.project_id, projectName: p.name || p.project_id })), missing: those.length ? '' : t('commands.err.missing', { what: t('commands.what.project'), ref: String(a.project) }) };
       }
       const cdeProject = async (opencde, connector, ref) => one(await opencde.projects(connector), ref, (p) => p.project_id, (p) => p.name, 'project');
       /**
@@ -1090,7 +1110,7 @@
       async function reviewed(given, connector, project, ctx) {
         const texts = Object.fromEntries(Object.entries(given).filter(([, v]) => v).map(([k, v]) => [k, String(v)]));
         const out = await D.ensure(['share'], () => D.require('ui/share/issue-review').issue(null, { texts, server: connector.name, project: project.name }));
-        if (ctx && ctx.signal && ctx.signal.aborted) throw new Error(t('commands.err.cancelled'));
+        if (ctx && ctx.signal && ctx.signal.aborted) throw new Error(t('python.interrupted'));
         if (!out) throw Object.assign(new Error(t('commands.err.review')), { refused: true });
         return { texts: out.texts, changed: Object.keys(texts).filter((k) => out.texts[k] !== texts[k]) };
       }

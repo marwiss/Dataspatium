@@ -348,6 +348,8 @@
       assert.ok(get('known', 2) && !get('level', 2), 'the storey the model has keeps its level'); assert.deepEqual([get('level', 1).value, get('level', 3).value], ['3', '6']);
       assert.equal(/** @type {any} */ (dialog.querySelector('[data-page-storeys-scale]')).value, '100', 'the scale the pages say');
       const run = () => dialog.querySelector('[data-page-storeys-run] button').click();
+      // The elevation is read for its levels first; until then the dialog says so instead.
+      await waitFor(() => !dialog.querySelector('[data-page-storeys-levelling]'), 30000, 'the elevation read');
       get('name', 3).value = 'Plan 2'; get('name', 3).dispatchEvent(new Event('change')); run();
       assert.ok(dialog.isConnected && dialog.querySelector('[data-page-storeys-error]').textContent.includes('Plan 2'), 'two pages of one name are not laid');
       get('name', 3).value = 'Vind'; get('name', 3).dispatchEvent(new Event('change')); get('level', 3).value = '5,6'; get('level', 3).dispatchEvent(new Event('change')); run();

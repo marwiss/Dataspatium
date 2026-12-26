@@ -14,8 +14,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/void-provisions', ['data/datasets', 'data/model', 'data/model-links', 'data/model-approvals', 'analysis/clash', 'analysis/clash-remedy', 'analysis/schedule', 'engines/ifc', 'data/ifc-step', 'data/bcf-xml', 'analysis/void-provision-core', 'platform/worker-parts', 'data/ifc-places', 'analysis/clash-wholes'],
-    (datasets, model, links, approvals, clash, remedy, schedule, ifc, ifcStep, bcfXml, core, workerParts, places, wholes) => {
+  D.define('analysis/void-provisions', ['data/datasets', 'data/model', 'data/model-links', 'data/model-approvals', 'analysis/clash', 'analysis/clash-remedy', 'analysis/schedule', 'engines/ifc', 'data/ifc-step', 'data/bcf-xml', 'analysis/void-provision-core', 'platform/worker-parts', 'data/ifc-places', 'analysis/clash-wholes', 'data/approval-words'],
+    (datasets, model, links, approvals, clash, remedy, schedule, ifc, ifcStep, bcfXml, core, workerParts, places, wholes, approvalWords) => {
       const SETS = ['Pset_ProvisionForVoid', 'Pset_BuildingElementProxyProvisionForVoid'];
       const CLASSES = ['IfcVirtualElement', 'IfcBuildingElementProxy'];
       /** What a hole is made in, and what never goes through one: the building's own parts and what fills or furnishes it. */
@@ -30,18 +30,19 @@
       /** What an answer's words mean, in the app's own and in those other programs write. @param {string} words @returns {string} one of KINDS, or '' for none */
       function kindOf(words) {
         const s = String(words || '').trim().toLowerCase();
-        if (/^(ej|inte|icke|not|un)[\s_-]*(godkän|approv|accept)|avslag|avvis|avböj|refus|reject|declin|denied/.test(s)) return 'refused';
-        if (/ändra|chang|revis|modif|amend/.test(s)) return 'changed';
-        return /godkän|approv|accept|released/.test(s) ? 'approved' : '';
+        if (/^(ej|inte|icke|not|un|nicht)[\s_-]*(godkän|approv|accept|freigegeb|genehmig|akzept)|abgelehn|zurückgewies|avslag|avvis|avböj|refus|reject|declin|denied/.test(s)) return 'refused';
+        if (/(?<!oför)ändra|(?<!unver)änder|(?<!un)chang|revis|modif|amend/.test(s)) return 'changed';
+        // One that denies or awaits it, such as "not yet approved", is no approval.
+        return approvalWords.said(words, 'godkän(?:d|da|t|ts)|approved|accepted|accepterad|accepterat|released|freigegeben|genehmigt|akzeptiert') && (approvalWords.approves(String(words)) || /released/.test(s)) ? 'approved' : '';
       }
       /** The names the app gives a proposal say its size, in the language it was made in. */
-      const NAMED = [/^(Hål|Hole) (\d+) × (\d+) (för|for) ([^]+)$/, /^(Runt hål|Round hole) Ø (\d+) (för|for) ([^]+)$/];
+      const NAMED = [/^(Hål|Hole) (\d+) × (\d+) (för|for) ([^]+)$/, /^(Runt hål|Round hole) Ø (\d+) (för|for) ([^]+)$/, /^(Durchbruch) (\d+) × (\d+) (für) ([^]+)$/, /^(Runder Durchbruch) Ø (\d+) (für) ([^]+)$/];
       const isNamed = (name) => NAMED.some((x) => x.test(String(name || '')));
       /** The name with the size it now has, where the name is the app's own; one of the person's own stands. @param {string} name @param {boolean} round @param {any} size {width, height} or {diameter} */
       function renamed(name, round, size) {
         const m = NAMED.map((x) => x.exec(String(name || ''))).find(Boolean); if (!m) return name;
-        const sv = /^(Hål|Runt)/.test(m[1]); const what = m[m.length - 1]; const s = (v) => String(Math.round(Number(v) * 1000));
-        return (round ? `${sv ? 'Runt hål' : 'Round hole'} Ø ${s(size.diameter)} ` : `${sv ? 'Hål' : 'Hole'} ${s(size.width)} × ${s(size.height)} `) + (sv ? 'för ' : 'for ') + what;
+        const say = /^(Hål|Runt)/.test(m[1]) ? ['Runt hål', 'Hål', 'för'] : /^(Durch|Runder)/.test(m[1]) ? ['Runder Durchbruch', 'Durchbruch', 'für'] : ['Round hole', 'Hole', 'for']; const what = m[m.length - 1]; const s = (v) => String(Math.round(Number(v) * 1000));
+        return (round ? `${say[0]} Ø ${s(size.diameter)} ` : `${say[1]} ${s(size.width)} × ${s(size.height)} `) + say[2] + ' ' + what;
       }
       const bytesOf = async (id) => { const own = await model.original(id); if (!own) { const meta = await datasets.get(id); throw new Error(D.t('clash.err.nofile', { name: meta ? meta.name : id })); } return own.bytes instanceof Uint8Array ? own.bytes : new Uint8Array(own.bytes); };
 

@@ -69,8 +69,9 @@ when possible, and what it has changed is marked in the table, on the map and in
 ## What is sent
 
 What the AI reads in the app goes to the company behind the AI program, like what you write in the chat. That holds for tables, models and
-everything else you have in the workspace. So do not connect them when the workspace holds something that may not leave the computer. The
-app, the bridge and the extension themselves send nothing over the net.
+everything else you have in the workspace. So do not connect them when the workspace holds something that may not leave the computer. A
+project on a Dataregium server that only allows a local AI is closed to a chat from outside, and whoever manages the project on the server
+can change that. The app, the bridge and the extension themselves send nothing over the net.
 
 ## Good to know
 

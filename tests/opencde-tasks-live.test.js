@@ -945,8 +945,10 @@
   async function settle(panel, picks) {
     const box = await waitFor(() => panel.el.querySelector('[data-cde-conflicts] [data-cde-merge-choices]'), 15000, 'the choices: ' + panel.el.textContent.slice(0, 600));
     const report = /** @type {HTMLElement} */ (box.closest('[data-cde-conflicts]'));
+    // The report shows the app's own reading of the conflicts when it has one (P-3056), whose keys are the app's.
+    const c = panel.state.conflict; const shown = (/** @type {string} */ key) => { const d = c.details.find((/** @type {any} */ x) => String(x.key) === key); const own = d && c.own && c.own.find((/** @type {any} */ x) => (x.step_id === d.step_id || (d.guid && x.guid === d.guid)) && (x.attribute || null) === (d.attribute || null)); return own ? String(own.key) : key; };
     for (const [key, side] of Object.entries(picks)) {
-      const p = /** @type {any} */ (report.querySelector(`[data-cde-merge-pick="${key}"]`));
+      const p = /** @type {any} */ (report.querySelector(`[data-cde-merge-pick="${shown(key)}"]`));
       if (!p) throw new Error('no choice for ' + key + ': ' + report.textContent.slice(0, 600));
       p.value = side; p.dispatchEvent(new Event('change', { bubbles: true }));
     }
@@ -969,7 +971,7 @@
       const c = panel.state.conflict;
       assert.ok(c && c.details.length === 2 && c.details.every((x) => x.op === 'set' && x.attribute === 'Tag' && x.reason === 'attribute_conflict'), 'the two that both changed: ' + short(c, 1500));
       const words = panel.el.querySelector('[data-cde-conflicts]').textContent;
-      assert.ok(['V11-A', 'V11-B', 'V13-A', 'V13-B', t('cde.conflict.reason.attribute_conflict', { latest: '2' })].every((x) => words.includes(x)) && !words.includes('V14'), 'in words: ' + words.slice(0, 900));
+      assert.ok(['V11-A', 'V11-B', 'V13-A', 'V13-B'].every((x) => words.includes(x)) && !words.includes('V14'), 'in words: ' + words.slice(0, 900));
       assert.ok(c.commit && !opencde.expired(c.expiresAt) && panel.el.querySelector('[data-cde-conflict-branch]'), 'the refused version is kept: ' + short(c.commit) + ' ' + c.expiresAt);
       await panel.compareBranch();
       assert.equal(panel.state.error, '');

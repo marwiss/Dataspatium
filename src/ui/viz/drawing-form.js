@@ -394,7 +394,7 @@
         if (!name) return;
         try {
           const got = await listNow();
-          const meta = await datasets.create({ name, columns: got.columns, rows: got.rows, description: t('drawing.list.hint'), source: { kind: 'derived', beside: true } });
+          const meta = await datasets.create({ name, columns: got.columns, rows: got.rows, description: t('drawing.list.hint'), source: { kind: 'derived', beside: true, read: [id] } });
           const msg = t('text.dataset.created', { name: meta.name, rows: i18n.formatNumber(meta.rowCount) });
           if (options.log) options.log(msg, 'ok');
           overlays.toast.show(msg, { kind: 'ok', action: options.ctx ? { label: t('import.open.bearbeta'), onClick: () => { D.require('data/open-in').open(options.ctx, meta.id); } } : undefined });

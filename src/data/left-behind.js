@@ -452,9 +452,9 @@
         for (const o of st.outlines || []) if (/^IfcRoof/i.test(String(o.type || '')) && o.guid) same.set(String(o.guid), String(o.id));
         for (const r of st.roofs || []) for (const x of [r.guid, ...(r.parts || [])]) if (x) same.set(String(x), String(r.id));
       }
-      const roofOf = (/** @type {any} */ x) => same.get(String(x)) || String(x); const reshaped = (/** @type {any} */ op) => op.tool === 'edit_element' && ['outline', 'pitch', 'pitches', 'thickness', 'height'].some((k) => given(op[k]));
+      const roofOf = (/** @type {any} */ x) => same.get(String(x)) || String(x); const reshaped = (/** @type {any} */ op) => op.tool === 'edit_element' && ['outline', 'pitch', 'pitches', 'lower_pitch', 'break', 'base', 'overhang', 'thickness', 'top', 'type', 'height'].some((k) => given(op[k]));
       return (notes || []).filter((note) => {
-        const m = /^walls fitted under roof #?(\S+) .*keep the shape they had/.exec(String(note)); if (!m) return true;
+        const m = /^walls? .+ keeps? the shape \S+ had under (?:roof|slab) #?(\S+) .*before it changed/.exec(String(note)); if (!m) return true;
         const changed = list.map((op, i) => (reshaped(op) && roofOf(op.id) === roofOf(m[1]) ? i : -1)).filter((i) => i >= 0);
         return !changed.length || !list.some((op, i) => i > changed[changed.length - 1] && op.tool === 'extend_walls' && roofOf(op.to) === roofOf(m[1]));
       });

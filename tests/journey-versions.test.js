@@ -86,7 +86,7 @@
     await p.mode('dela'); await p.pick(who.id);
     await p.press(() => p.all('.dm-center [role="tab"]').find((b) => squash(b.textContent) === t('dela.tabs.cde')), t('dela.tabs.cde'));
   }
-  const outcome = (p) => p.see('.dm-center [data-cde-done]') || p.see('.dm-center [data-cde-conflicts]') || p.see('.dm-center .dm-error');
+  const outcome = (p) => p.see('.dm-center [data-cde-done]') || (p.see('.dm-center [data-cde-conflict-reading]') ? null : p.see('.dm-center [data-cde-conflicts]')) || p.see('.dm-center .dm-error');
   /** Where Dela stands, for a step that timed out: the server's last requests, what is asked and what the card shows. */
   const standing = (p) => `asked of the server: ${x.world.requests.slice(-6).map((r) => (r.method || 'GET') + ' ' + r.url.replace(/^.*versions-(.)/, '$1:')).join(', ')}; dialogs: ${Array.from(document.querySelectorAll('dialog[open]')).map((d) => squash(d.textContent).slice(0, 200)).join(' / ') || 'none'}; the card: ${squash((p.root.querySelector('.dm-center') || {}).textContent).slice(0, 1500)}`;
   /** The model sent as the next version, with a message. @returns {Promise<any>} what Dela says of it */
@@ -111,7 +111,7 @@
   }
 
   part('A takes in the house and publishes it as a new document', async (assert, p, at) => {
-    x.world = server.create({ [A]: 'anna', [B]: 'bo' });
+    x.world = server.create({ [A]: 'anna', [B]: 'bo' }, { settles: true });
     const { opencde, families } = await D.ensure(['cde'], () => ({ opencde: D.require('api/families/opencde'), families: D.require('api/families/databases') }));
     const person = async (baseUrl) => { const { connector } = await families.createConnector('opencde', { baseUrl, clientId: 'dataspatium', clientSecret: '' }); await opencde.login(connector, { popup: x.world.signIn, redirectUri: server.REDIRECT }); return { connector, id: '' }; };
     x.a = await person(A); x.b = await person(B);
@@ -171,15 +171,33 @@
     assert.ok(told.textContent.includes('Name of A') && told.textContent.includes('Name of B'), 'with both names: ' + squash(told.textContent));
     assert.equal(x.world.versions.length, 4, 'nothing stored');
     await p.choose(`.dm-center [data-cde-merge-pick="${x.walls[2]}.Name"]`, 'ours', 'mine');
-    await p.press('.dm-center [data-cde-merge-apply]', 'the choice made');
+    const field = p.see('.dm-center [data-cde-merge-message]'); assert.ok(field && String(field.value).startsWith('The third wall, by A\n') && String(field.value).split('\n').length === 3, 'the choice in the message to come: ' + (field && field.value));
+    // A room an earlier merge left to be worked out is asked about before anything goes, also from Slå ihop med mina val (P-3061).
+    await D.ensure(['dela']); const rooms = D.require('data/merge-rooms'); const real = Object.assign({}, rooms); let worked = 0; const starts = () => x.world.requests.filter((/** @type {any} */ r) => /\/upload-documents$/.test(r.url)).length;
+    const asks = async () => { const d = await waitFor(() => { const at = document.querySelector('dialog[open] [data-merge-rooms-ask]'); return at && at.closest('dialog'); }, 60000, 'the question of the rooms').catch((/** @type {any} */ err) => { throw new Error(`${err.message}: ${standing(p)}`); }); return Array.from(d.querySelectorAll('.dm-dialog-actions button')); };
+    rooms.ready = () => false; rooms.recompute = async (/** @type {string} */ id, /** @type {any} */ left) => { worked++; left.state = 'done'; await rooms.keepDue(id, left); };
+    try {
+      await rooms.keepDue(x.a.id, { state: 'due', rooms: [{ id: 1, guid: x.walls[0], name: 'Provrummet' }] }, null); const before = starts();
+      await p.press('.dm-center [data-cde-merge-apply]', 'the choice made'); (await asks())[0].click();
+      await waitFor(() => (p.see('.dm-center [data-cde-done]') || {}).textContent === t('mergerooms.ask.stopped'), 20000, 'told that nothing went'); assert.deepEqual([x.world.versions.length, starts() - before], [4, 0], 'nothing sent before the answer');
+      assert.ok(p.see('.dm-center [data-cde-merge-rooms="due"]') && p.see('.dm-center [data-cde-merge-rooms-run]'), 'what is left stands with its button');
+      assert.ok(p.see('.dm-center [data-cde-merge="clean"] [data-cde-merge-chosen="1"]'), 'the choice told');
+      await p.press('.dm-center [data-cde-send-version]', 'Skicka som version'); (await asks())[1].click();
+      await through(() => p.see('.dm-center [data-cde-done]') && x.world.versions.length === 5, 60000, 'sent without them'); await waitFor(() => p.see('.dm-center [data-cde-merge-rooms-run]'), 20000, 'the button after the sending too').catch((err) => { throw new Error(`${err.message}: ${standing(p)}`); });
+      assert.ok(x.world.versions[4].message.includes(t('mergerooms.ask.note', { names: 'Provrummet' })), 'the version says so: ' + x.world.versions[4].message); assert.equal((await rooms.due(x.a.id)).length, 1, 'and it is still to be done');
+      await p.press('.dm-center [data-cde-merge-rooms-run]', 'Räkna om'); await waitFor(async () => worked === 1 && !(await rooms.due(x.a.id)).length && !p.see('.dm-center [data-cde-merge-rooms-run]'), 20000, 'done, and the button gone');
+    } finally { Object.assign(rooms, real); }
     await through(() => p.see('.dm-center [data-cde-done]') || p.see('.dm-center .dm-error'), 60000, 'sent with the choice').catch((err) => { throw new Error(`${err.message}: ${standing(p)}`); });
     const done = p.see('.dm-center [data-cde-done]');
     assert.ok(done && done.textContent.includes(t('cde.send.done.document', { name: 'hus.ifc', version: '5' })), 'version 5: ' + squash((outcome(p) || {}).textContent));
-    assert.ok(p.see('.dm-center [data-cde-merge="clean"] [data-cde-merge-chosen="1"]'), 'the choice told');
     const names = await namesOf(x.a.id);
     assert.deepEqual(x.walls.slice(0, 3).map((g) => names.get(g)), ['North wall', 'South wall', 'Name of A'], 'A has B\'s wall and their own name');
     assert.deepEqual(x.world.names(5).slice(0, 3), ['North wall', 'South wall', 'Name of A'], 'and so has the server');
     assert.equal(await versionOf(x.a.id), 5);
+    // The version names the conflict it settles and tells the choice (P-3060).
+    const kept = x.world.history.find((/** @type {any} */ e) => e.kind === 'conflict');
+    assert.ok(x.world.versions[4].side === kept.commit && !kept.expires_at && x.world.versions[4].message.includes(t('cde.merge.said', { side: t('cde.merge.side.theirs', { latest: '4' }) })), 'the conflict is the second parent: ' + x.world.versions[4].message);
+    assert.ok(!(await datasets.get(x.a.id)).source.cde.resolves, 'and let go of once sent');
     assert.deepEqual(peopleIn(1).filter((r) => !peopleIn(5).includes(r)), [], 'and the same people as the first version: ' + peopleIn(5).join(' '));
   }, 600000);
 
@@ -188,6 +206,8 @@
     const items = p.all('.dm-right [data-compare-history-item]').map((e) => squash(e.textContent));
     assert.equal(items.length, 5, 'the four other versions and the upload that did not merge: ' + items.join(' / '));
     assert.ok(items.some((s) => s.includes('The north wall named') && s.includes('anna')) && items.some((s) => s.includes('The south wall named') && s.includes('bo')), 'who and what: ' + items.join(' / '));
+    assert.ok(items.some((s) => s.startsWith(squash(t('compare.history.conflict.settled', { n: '4', date: '', author: '' })).split(' \u00b7')[0])), 'the conflict is told as settled: ' + items.join(' / '));
+    const own = t('compare.history.version.merged', { n: '3', other: '2', settled: t('compare.history.version.merged.owner', { n: 1 }), date: '', author: '', subject: '' }).split(' \u00b7')[0]; assert.ok(items.some((s) => s.startsWith(own)), 'the version the server merged itself, with the conflict in the owner history: ' + own + ' in ' + items.join(' / '));
     await p.press(() => p.all('.dm-right [data-compare-history-item]').pop(), 'version 1');
     const changed = await p.until('.dm-right [data-compare-changed]', 'the difference', 20000);
     for (const name of ['North wall', 'South wall', 'Name of A']) assert.ok(changed.textContent.includes(name), name + ' among the changes: ' + squash(changed.textContent));

@@ -83,10 +83,10 @@
       };
       if (narrowQuery) narrowQuery.addEventListener('change', onWidth);
       document.addEventListener('keydown', onAll); document.addEventListener('keydown', onClip);
-      // Light or dark chosen while a storey shows in plan: drawn again in the new colours, but not while a drawing's parts are asked for, or found and not yet added.
+      // Light or dark chosen while a storey shows in plan: drawn again in the new colours, but not while a drawing's parts are asked for, or found and not yet added, nor while an underlay is measured or straightened: the points would be lost.
       const offTheme = D.require('ui/theme').onChange(() => {
         if (dxfColours) dxfColours();
-        if (slots && plan && !(planHost && planHost.querySelector('[data-plan-parts]'))) drawPlan(seq, true).catch((err) => D.log('model-view', 'theme', err));
+        if (slots && plan && !(planHost && planHost.querySelector('[data-plan-parts], [data-plan-underlay-cal-cancel], [data-plan-underlay-straight-panel]'))) drawPlan(seq, true).catch((err) => D.log('model-view', 'theme', err));
       });
       /** The inspector follows the edit of the model in another program (its state, each save taken in or not). */
       let unEdit = null; /** Hears another tab save a linked file (P-638). */ /** @type {(() => void)|null} */ let unRemote = null; /** Hears links added in the dataset tree (P-1139). */ /** @type {(() => void)|null} */ let unLinks = null; /** @type {(() => void)|null} */ let unMarks = null;
@@ -3762,7 +3762,7 @@
           if (!slots || !ds || strip) return;
           const id = ds.id;
           const allSteps = (kind) => (steps, from) => { const out = session('change').addSteps(steps, from === 'file' ? { from: kind } : {}); dropSession(); renderInspector(); return Promise.resolve(out); };
-          const same = { name: () => (ds ? ds.name : ''), leadTo: (/** @type {any} */ made) => ({ label: t('align.open'), onClick: () => { D.require('data/open-in').open(ctx, made.id); } }), folder: () => (ds && ds.folder) || '', onClose: () => { const fields = !!taskFields(); closeStrip(); syncHead(); if (fields) renderInspector(); },
+          const same = { name: () => (ds ? ds.name : ''), leadTo: (/** @type {any} */ made) => ({ label: t('align.open'), onClick: () => { D.require('data/open-in').open(ctx, made.id); } }), folder: () => (ds && ds.folder) || '', origin: () => [id], onClose: () => { const fields = !!taskFields(); closeStrip(); syncHead(); if (fields) renderInspector(); },
             add: toolStep, ops: () => (ai && ai.state ? ai.state.changeset.ops : []), picked: () => (s.picked.length ? s.picked : s.selected ? [s.selected] : []).map(Number).filter((x) => !fed.isLinked(x)),
             locked: (x) => (stepColors().some((g) => g.kind === 'added' && g.ids.includes(x.id)) ? t('step.edit.new') : null),
             mark: (ids) => { s.stack = ids.map((x) => ({ id: x, point: null })); s.stackFrom = 'similar'; s.picked = ids.slice(); void quietly(selectElement(ids.length ? ids[ids.length - 1] : null, 'list')); },

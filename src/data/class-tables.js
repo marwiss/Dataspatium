@@ -33,11 +33,11 @@
     const MAX_DEFINITION = 2000;
     /** Headings by what they say, exact ones first; the class above before the code, since its heading often holds the word code. */
     const HEADINGS = {
-      parent: [/^(parent|broader|överordnad|förälder)$/, /(parent|broader|superior|överordn|förälder|overordn|over ?kode|forælder|forelder|ylempi)/],
-      code: [/^(kod|kode|code|klasskod|klass?ekode|class ?code|notation|beteckning|koodi)$/, /(kod|code|notation|beteckning)/, /^(id|nr|nummer|number)$/],
-      name: [/^(namn|name|klass|klasse|class|klassnamn|class ?name|benämning|benævnelse|benevnelse|benevning|betegnelse|titel|tittel|title|rubrik|term|navn|nimi)$/, /(namn|navn|name|benämning|benævnelse|benevn|betegnelse|titel|tittel|title|rubrik|term)/],
+      parent: [/^(parent|broader|överordnad|förälder)$/, /(parent|broader|superior|överordn|förälder|overordn|over ?kode|forælder|forelder|ylempi|übergeordn|uebergeordn|ober(klasse|gruppe|begriff))/],
+      code: [/^(kod|kode|code|klasskod|klass?ekode|class ?code|notation|beteckning|koodi|schlüssel|kennung|kennzeichen)$/, /(kod|code|notation|beteckning|schlüssel|kennung|kennzeichen)/, /^(id|nr|nummer|number)$/],
+      name: [/^(namn|name|klass|klasse|class|klassnamn|class ?name|benämning|benævnelse|benevnelse|benevning|betegnelse|titel|tittel|title|rubrik|term|navn|nimi|bezeichnung|benennung)$/, /(namn|navn|name|benämning|benævnelse|benevn|betegnelse|titel|tittel|title|rubrik|term|bezeichnung|benennung)/],
       uri: [/^(uri|url|iri)$/, /(uri|url|adress|address|länk|link)/],
-      description: [/^(definition|definisjon|description|beskrivning|beskrivelse|förklaring|forklaring|määritelmä|kuvaus)$/, /(defini|descri|beskriv|förklar|forklar)/],
+      description: [/^(definition|definisjon|description|beskrivning|beskrivelse|förklaring|forklaring|määritelmä|kuvaus|beschreibung|erläuterung|erklärung)$/, /(defini|descri|beskriv|förklar|forklar|beschreib|erläuter|erklär)/],
     };
     const cellText = (v) => (v === null || v === undefined ? '' : v instanceof Date ? v.toISOString().slice(0, 10) : String(v)).replace(/\s+/g, ' ').trim();
     const clean = (v, max = 250) => cellText(v).slice(0, max);

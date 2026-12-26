@@ -11,16 +11,22 @@
   D.define('data/page-storeys', ['data/pdf-lines', 'data/underlays'], (pdfLines, underlays) => {
     /** Metres between two storeys when nothing says another height, and the most pages offered at once. */
     const HEIGHT = 3; const MOST = 60;
-    const OTHER = /situationsplan|site ?plan|sektion|section|schnitt|snitt|leikkaus|snið|fasad|facade|façade|elevation|ansicht|julkisivu|útlit|oppriss|opriss|detalj|detail|förteckning|schedule|takplan|roof ?plan/i;
-    const ROOF = /takplan|roof ?plan|dachaufsicht|tagplan/i;
-    /** What a page calls a storey, with its rank from the lowest up; `n` takes the number said. */
+    const OTHER = /situationsplan|site ?plan|sektion|section|(?<!ab)schnitt|snitt|leikkaus|snið|fasad|facade|façade|elevation|ansicht|julkisivu|útlit|oppriss|opriss|detalj|detail|förteckning|schedule|takplan|roof ?plan|lageplan|fassade|dachaufsicht|dachdraufsicht|raumliste/i;
+    const ROOF = /takplan|roof ?plan|dachaufsicht|dachdraufsicht|tagplan/i;
+    /** What a page calls a storey, with its rank from the lowest up; `n` takes the number said, `b` counts it down from the ground. German abbreviations are read in capitals only, and not where UG and KG are a company's. */
     const NAMES = [
+      [/(?<![\p{L}\d:.,])\d{1,2}\.?\s*(?:UG|Untergescho(?:ss|ß)|UNTERGESCHOSS)(?!\p{L}|\s*\(haft)/u, 'b'],
+      [/(?<![\p{L}\d:.,])\d{1,2}\.?\s*(?:OG|Obergescho(?:ss|ß)|OBERGESCHOSS)(?!\p{L})/u, 'n'],
+      [/(?<!\p{L})(?:keller|untergescho|tiefgescho)\p{L}*/iu, -2],
+      [/(?<![\p{L}\d])UG(?!\p{L}|\s*\(haft)|(?<=(?:[Gg]rundriss|GRUNDRISS)\s+)KG(?!\p{L})/u, -2],
+      [/(?<![\p{L}\d])EG(?!\p{L})/u, 0.5], [/(?<!\p{L})(?:erdgescho|parterre)\p{L}*/iu, 0.5], [/(?<![\p{L}\d])OG(?!\p{L}|\s*\d)|(?<!\p{L})(?:Obergescho(?:ss|ß)|OBERGESCHOSS)(?!\p{L}|\s*\d)/u, 1],
+      [/(?<!\p{L})staffelgescho\p{L}*/iu, 999], [/(?<![\p{L}\d])DG(?!\p{L})/u, 1000], [/(?<!\p{L})(?:dachgescho|dachboden|spitzboden)\p{L}*/iu, 1000],
       [/(?<![\p{L}\d])(?:källar|kjeller|kælder|kellari)\p{L}*|(?<![\p{L}\d])basement(?!\p{L})/iu, -2],
       [/(?<![\p{L}\d])(?:suterräng|souterräng|sous-?sol|underetasje|underetage)\p{L}*/iu, -1],
       [/(?<![\p{L}\d])(?:botten|entré)(?:plan|våning)\p{L}*|(?<![\p{L}\d])ground ?floor|(?<![\p{L}\d])stue(?:etage|plan)/iu, 0.5],
       [/(?<![\p{L}\d])(?:vinds?(?:plan|våning)?|loft(?:s?plan|setasje)?|attic|ullakko)(?!\p{L})/iu, 1000],
-      [/(?<![\p{L}\d])(?:plan|våning|vån\.?|etasje|etage|floor|level|store?y|kerros|hæð)\s*[-–−]?\d{1,2}(?![\d:.,]*\d)/iu, 'n'],
-      [/(?<![\d:.,])\d{1,2}(?:\.|:a|:e|st|nd|rd|th)?\s*(?:våning(?:en)?|etasje|etage|floor|kerros|hæð)(?!\p{L})/iu, 'n'],
+      [/(?<![\p{L}\d])(?:plan|våning|vån\.?|etasje|etage|floor|level|store?y|kerros|hæð|geschoss|geschoß|stockwerk|ebene|OG|obergeschoss|obergeschoß)\s*[-–−]?\d{1,2}(?![\d:.,]*\d)/iu, 'n'],
+      [/(?<![\d:.,])\d{1,2}(?:\.|:a|:e|st|nd|rd|th)?\s*(?:våning(?:en)?|etasje|etage|floor|kerros|hæð|stock|stockwerk|geschoss|geschoß)(?!\p{L})/iu, 'n'],
     ];
     const plain = (s) => String(s === null || s === undefined ? '' : s).toLowerCase().replace(/\s+/g, ' ').trim();
     /** The texts that name a name as a word of its own: "Plan 1" is not said by "Plan 10". */
@@ -29,7 +35,7 @@
       for (let i = s.indexOf(want); want && i >= 0; i = s.indexOf(want, i + 1)) if (!/[\p{L}\p{N}]/u.test(s[i - 1] || '') && !/[\p{L}\p{N}]/u.test(s[i + want.length] || '')) return true;
       return false;
     }
-    const nice = (s) => { const x = s.replace(/\s+/g, ' ').trim(); return (x === x.toUpperCase() ? x.toLowerCase() : x).replace(/^\p{L}/u, (c) => c.toUpperCase()); };
+    const nice = (s) => { const x = s.replace(/\s+/g, ' ').trim(); return /(?<!\p{L})(?:EG|OG|UG|DG|KG)(?!\p{L})/u.test(x) ? x : (x === x.toUpperCase() ? x.toLowerCase() : x).replace(/^\p{L}/u, (c) => c.toUpperCase()); };
     /**
      * What a page says it shows: the storey its tallest such text names, whether it is something else than a plan, and its scale.
      * @param {Array<{text: string, h: number}>} texts @param {number[]} size points @param {string[]} [known] the model's storeys' names
@@ -43,7 +49,7 @@
         // A roof plan is a storey's when the model has the roof as one.
         if (!other && OTHER.test(x.text) && !(own && ROOF.test(x.text))) other = x.h;
         if (name) continue;
-        const hit = NAMES.map(([re, r]) => { const m = /** @type {RegExp} */ (re).exec(x.text); return m ? { text: m[0], rank: r === 'n' ? Number(/** @type {any} */ (/[-–−]?\d+/.exec(m[0]))[0].replace(/[–−]/, '-')) : Number(r) } : null; }).find(Boolean);
+        const hit = NAMES.map(([re, r]) => { const m = /** @type {RegExp} */ (re).exec(x.text); const said = () => Number(/** @type {any} */ (/[-–−]?\d+/.exec(/** @type {any} */ (m)[0]))[0].replace(/[–−]/, '-')); return m ? { text: m[0], rank: r === 'n' ? said() : r === 'b' ? -1 - said() : Number(r) } : null; }).find(Boolean);
         if (!own && !hit) continue;
         name = own || nice(/** @type {any} */ (hit).text); rank = hit ? hit.rank : null; height = x.h;
       }

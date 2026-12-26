@@ -28,8 +28,6 @@
   const D = globalThis.Dataspatium;
   D.define('ui/bearbeta/plan-edit', ['ui/base', 'ui/basic', 'data/plan', 'data/plan-edit', 'data/plan-delivery', 'data/plan-links', 'data/plan-catalog', 'data/recipes', 'data/plan-geometry', 'viz/ol', 'viz/theme', 'platform/files', 'ui/bearbeta/plan-layers', 'data/kind-checks', 'data/geo', 'viz/op-symbols', 'data/measure', 'data/plan-shapes', 'ui/menu', 'ui/bearbeta/draw-lock', 'ui/bearbeta/snap-points', 'data/clip-shapes', 'ui/bearbeta/unsaved'], (base, basic, plan, planEdit, delivery, planLinks, catalog, recipes, pg, olMod, theme, files, planLayers, kindChecks, geo, opSymbols, measure, shapes, menu, drawLock, snapPoints, clipShapes, unsaved) => {
     const { h, t, i18n, replace } = base;
-    /** The status of a plan that has been adopted, in the Nordic languages and the national specification's code. */
-    const ADOPTED = /laga kraft|antagen|vedtaget|í gildi|voimassa|^13$/i;
     /** The adopted plans the person has said may be changed, in this session. */
     const agreed = new Set();
     /** OpenLayers' types of the shapes drawn, by the kind of geometry. */
@@ -179,7 +177,7 @@
         if (d && !view().rows.some((r) => r.geometri)) agreed.add(d.id);
         // A change of a comprehensive plan that is still a matter is no adopted plan, though the plan it changes is (data/plan-change).
         const change = (view().info || {}).andring;
-        if (!d || !ADOPTED.test(status) || agreed.has(d.id) || (change && !['antagen', 'lagakraft'].includes(change.skede))) return true;
+        if (!d || !D.require('data/plan-stages').adopted(status) || agreed.has(d.id) || (change && !['antagen', 'lagakraft'].includes(change.skede))) return true;
         const yes = await D.require('ui/overlays').dialog.confirm(t('plan.edit.adopted.text', { name: d.name, status }), { title: t('plan.edit.adopted'), okLabel: t('plan.edit.adopted.yes') });
         if (yes) agreed.add(d.id);
         return yes;
@@ -2313,6 +2311,6 @@
       function destroy() { askFirst(''); stopDrawing(); stopPick(); removeShape(); handle = null; barEl = null; }
       return { buttons, exports, bar, hint, toolLabel, barActions, barState, barAttrs, escape, get busy() { return st.editing && busy(); }, get drawing() { return drawingNow(); }, mapDrawn, resnap, selection, inspector, objectSectionTools, textHead, sectionTools, restack, putInOrder, changeKind, change: guard(change), NO_GROUP: planEdit.NO_GROUP, destroy, begin, start, stop, pause, half, begun, resume, drawWith, state: st, get can() { return available(); }, get editing() { return st.editing && available(); } };
     }
-    return { create, ensureLibrary, combine, ADOPTED };
+    return { create, ensureLibrary, combine };
   });
 })();

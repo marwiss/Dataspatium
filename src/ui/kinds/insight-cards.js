@@ -228,9 +228,12 @@
         const c = state.commitInfo;
         if (!c) return null;
         const short = (x) => String(x || '').slice(0, 12);
+        const said = c.message.replace(/\r\n?/g, '\n').split('\n').slice(1).map((/** @type {string} */ x) => x.trim()).filter((/** @type {string} */ x) => x && !c.trailers.some((/** @type {any} */ y) => x.startsWith(y.name + ':')));
         const kv = /** @type {any} */ (h('dm-kv'));
         kv.items = [
           c.subject ? { label: t('cde.commit.subject'), value: c.subject } : null,
+          // The choices made in a conflict stand line by line in the message (P-3060).
+          c.resolves && said.length ? { label: t('cde.commit.choices'), value: said.join(' ') } : null,
           c.author ? { label: t('cde.commit.author'), value: c.author } : null,
           c.committer && c.committer !== c.author ? { label: t('cde.commit.committer'), value: c.committer } : null,
           c.date ? { label: t('cde.commit.date'), value: i18n.formatDateTime(c.date) } : null,
@@ -364,7 +367,7 @@
         const res = await (await datasets.ensureOpen(ds.id)).engine.exec('select topic_status, count(distinct guid) from data group by topic_status order by 2 desc');
         const counts = (res[0] ? res[0].values : []).map((r) => ({ status: r[0], n: Number(r[1]) }));
         const total = counts.reduce((a, c) => a + c.n, 0);
-        const open = counts.filter((c) => issues.rank(c.status) < 2).reduce((a, c) => a + c.n, 0);
+        const open = counts.filter((c) => issues.rank(c.status) !== 2).reduce((a, c) => a + c.n, 0);
         const cde = ds.source && ds.source.cde;
         const modelId = cde && cde.modelId && store.get().datasets.some((d) => d.id === cde.modelId) ? cde.modelId : null;
         replace(el, h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'bcf' }, h('h3', { text: t('bcf.card.title') }),

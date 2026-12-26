@@ -1,7 +1,7 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Bygg upp i delar, one of ui/bearbeta/form-tools' tools (P-2643, core 1.134.0; floors and roof faces since 1.138.0, walls that lean or curve since 1.151.0, which get no studs): the walls marked get studs, insulation, sheets and what else
+ * Bygg upp i delar, one of ui/bearbeta/form-tools' tools (P-2643, core 1.134.0; floors and roof faces since 1.138.0, walls that lean or curve since 1.151.0, with studs too and under a roof since 1.155.0; a slab that falls toward drains gets no joists, and over a level underside one layer takes up the fall, since 1.156.0): the walls marked get studs, insulation, sheets and what else
  * their layers are, by one rule per layer that data/layer-parts proposes and the person changes, with the number of objects told before; and
  * Tillbaka till skikt, which makes one body of a wall built up so again. Walls marked together have the same layers. What the way back would
  * lose the core says by name, and the person says that it may.
@@ -26,16 +26,16 @@
     function wallOf(id, f) {
       const pts = (f && f.axis && f.axis.pts) || []; const length = pts.length > 1 ? Math.hypot(pts[pts.length - 1][0] - pts[0][0], pts[pts.length - 1][1] - pts[0][1]) : 0;
       const wall = !SLAB.test(String((f && f.type) || '')); const item = (f && f.items && f.items[0]) || {}; const curved = wall && !!(f && f.axis && !f.axis.ids);
-      const bent = curved || (wall && !!item.dir && Math.hypot(item.dir[0], item.dir[1]) > 1e-6);
-      const body = f && SLAB.test(String(f.type || '')) ? ((f.items || [])[0] || {}).profile || {} : null;
+      const body = f && SLAB.test(String(f.type || '')) ? ((f.items || [])[0] || {}).profile || {} : null; /** Falls toward drains, which no joist follows. */ const bent = !!body && !body.ring && !(f && f.keptForm);
       const flat = body ? { slab: true, ring: body.ring || null, holes: (f.holes || []).map((/** @type {any} */ x) => ((x.items[0] || {}).profile || {}).ring).filter(Boolean) } : {};
-      return Object.assign({ id, layers: (f && f.layerRows) || null, length: curved ? alongOf(item, (f && f.layerRows) || []) : length, bent, openings: (f && f.wallOpenings) || [], built: !!(f && f.keptForm), parts: ((f && f.parts) || []).length }, flat);
+      const long = curved ? alongOf(item, (f && f.layerRows) || []) : length; const openings = ((f && f.wallOpenings) || []).map((/** @type {any} */ o) => (o.chord > 0 && curved ? Object.assign({}, o, { from: (o.from + o.width / 2) * long / o.chord - o.width / 2 }) : o));
+      return Object.assign({ id, layers: (f && f.layerRows) || null, length: long, bent, openings, ...(bent && f && f.levelUnder ? { uneven: true } : {}), built: !!(f && f.keptForm), parts: ((f && f.parts) || []).length }, flat);
     }
 
     /** @param {any} kit form-tools' */
     function create(kit) {
       const { s } = kit;
-      const st = { layerparts: { rules: /** @type {any[]} */ ([]), lose: false } };
+      const st = { layerparts: { rules: /** @type {any[]} */ ([]), lose: false, taper: '' } };
       let got = /** @type {{key: string, busy: boolean, walls: any[], set: string, bent: boolean}} */ ({ key: '', busy: false, walls: [], set: '', bent: false });
       const walls = () => kit.marked().filter((/** @type {any} */ id) => !kit.typeOf || WALL.test(String(kit.typeOf(id) || '')));
       /** Reads the marked walls once for each choice; the rules proposed are kept while the layers are the same. */
@@ -47,8 +47,8 @@
           for (const id of ids.slice(0, READ)) { try { list.push(wallOf(id, await kit.shapeOf(id))); } catch (err) { D.log('layer-parts-tool', 'a wall was not read', err); list.push(wallOf(id, null)); } if (got !== mine) return; }
           mine.busy = false; mine.walls = list;
           const first = list.find((w) => w.layers); const set = first ? JSON.stringify(first.layers) : '';
-          const bent = list.some((w) => w.bent); // no studs in a wall that leans or curves, so a layer that would have had them is one part
-          if (set !== mine.set || bent !== mine.bent) { mine.set = set; mine.bent = bent; st.layerparts.rules = first ? layerParts.propose(first.layers).map((r) => Object.assign({}, r, bent && r.as === 'frame' ? { as: r.fill ? 'insulation' : 'solid' } : {}, { width: r.width || '', material: r.material || '', direction: '', category: 'wood', plates: String(r.top_plates || 1) })) : []; }
+          const bent = list.some((w) => w.bent); // no joists there, so a layer that would have had them is one part
+          if (set !== mine.set || bent !== mine.bent) { mine.set = set; mine.bent = bent; st.layerparts.taper = first ? String(layerParts.taperOf(first.layers) || '') : ''; st.layerparts.rules = first ? layerParts.propose(first.layers).map((r) => Object.assign({}, r, bent && r.as === 'frame' ? { as: r.fill ? 'insulation' : 'solid' } : {}, { width: r.width || '', material: r.material || '', direction: '', category: 'wood', plates: String(r.top_plates || 1) })) : []; }
           if (got === mine && s.tool === 'layerparts') kit.render();
         })();
       }
@@ -60,20 +60,24 @@
         if (list.some((w) => w.built) && list.some((w) => !w.built)) return 'mixed';
         if (list.every((w) => w.built)) return '';
         if (list.some((w) => !w.layers)) return 'nolayers';
+        if (list.some((w) => w.uneven) && list.some((w) => !w.uneven)) return 'falls';
         return list.some((w) => JSON.stringify(w.layers) !== got.set) ? 'differ' : '';
       }
       const slab = () => got.walls.length > 0 && got.walls.every((w) => w.slab);
+      /** Whether the slabs fall over a level underside, so that one layer is thinner toward the drains. */
+      const uneven = () => slab() && got.walls.every((w) => w.uneven);
       const back = () => got.walls.length > 0 && got.walls.every((w) => w.built);
       /** The rules as the step has them. @returns {any[]} */
       const rules = () => st.layerparts.rules.map((r) => {
         if (r.as === 'frame') { const material = r.material.trim() || null; return { layer: r.layer, as: 'frame', spacing: r.spacing || layerParts.FRAME.spacing, thickness: r.thickness || layerParts.FRAME.thickness, top_plates: slab() ? null : Number(r.plates), header: null, fill: !!r.fill, width: null, material, material_category: material && r.category ? r.category : null, ...(slab() ? { direction: typed(r.direction) } : {}) }; }
-        const wide = r.as === 'sheet' || r.as === 'cladding' ? typed(r.width) : null;
-        return { layer: r.layer, as: r.as, spacing: null, thickness: null, top_plates: null, header: null, fill: null, width: wide, material: null, material_category: null };
+        const wide = (r.as === 'sheet' || r.as === 'cladding') && !got.bent ? typed(r.width) : null;
+        return { layer: r.layer, as: r.as, spacing: null, thickness: null, top_plates: null, header: null, fill: null, width: wide, material: null, material_category: null, ...(uneven() && String(r.layer) === st.layerparts.taper ? { taper: true } : {}) };
       });
       function build() {
         s.error = ''; const why = hindered(); if (why) { s.error = label(why); return; }
         const list = rules(); if (list.some((r) => r.fill && !r.material)) { s.error = label('material.needed'); return; }
         if (list.every((r) => r.as === 'none')) { s.error = t('model.edit.layerparts.nothing'); return; }
+        if (uneven() && !list.some((r) => r.taper && r.as !== 'none')) { s.error = label('taper.needed'); return; }
         const step = { ids: got.walls.map((w) => w.id), layers: list }; layerParts.remember(step, layerParts.total(got.walls, list.map((r) => Object.assign({}, r, { width: r.width > 0 ? r.width : null }))).all);
         if (kit.add('layers_to_parts', step)) kit.letGo(kit.view ? kit.view() : {});
       }
@@ -106,7 +110,7 @@
             slab() ? kit.optionalNumber(label('direction'), r, 'direction', attr('direction')) : basic.select(label('plates'), ['1', '2'].map((v) => ({ value: v, label: v })), r.plates, (/** @type {string} */ v) => { r.plates = v; kit.render(); }, attr('plates', { inline: '' })), fill,
             kit.textField(label('material'), r, 'material', attr('material')), basic.select(label('category'), CATEGORIES.map((/** @type {string} */ v) => ({ value: v, label: t('element.edit.category.' + v) })), r.category, (/** @type {string} */ v) => { r.category = v; }, attr('category', { inline: '' })));
         }
-        if (r.as === 'sheet' || r.as === 'cladding') {
+        if ((r.as === 'sheet' || r.as === 'cladding') && !got.bent) {
           const width = kit.optionalNumber(label('width', { n: r.layer }), r, 'width', attr('width', { placeholder: label('width.none') }));
           // The count follows what is typed; the rule takes it when the field is left.
           width.addEventListener('input', () => { const was = r.width; r.width = String(width.value || ''); recount(); r.width = was; });
@@ -133,7 +137,8 @@
             basic.button({ label: label('back'), icon: 'undo-2', size: 'sm', title: label('back.tip'), 'data-model-tools-form': 'layerparts.back', onClick: () => { restore(); kit.render(); } })];
         }
         const layers = got.walls[0].layers;
-        return [...st.layerparts.rules.flatMap((r, i) => row(r, layers[i])), got.bent ? note('bent', label('bent')) : null, ...(shown = told()),
+        return [...st.layerparts.rules.flatMap((r, i) => row(r, layers[i])), uneven() ? basic.select(label('taper'), st.layerparts.rules.filter((r) => r.as !== 'none').map((r) => ({ value: String(r.layer), label: label('layer', { n: r.layer, name: layers[r.layer - 1].name || t('object.layer', { n: r.layer }), mm: mm(layers[r.layer - 1].thickness) }) })), st.layerparts.taper, (/** @type {string} */ v) => { st.layerparts.taper = v; s.error = ''; kit.render(); }, attr('taper')) : null,
+          got.bent ? note('bent', label(uneven() ? 'bent.level' : 'bent')) : null, ...(shown = told()),
           basic.button({ label: label('go'), icon: 'check', size: 'sm', title: label('go.tip'), 'data-model-tools-form': 'layerparts.go', onClick: () => { build(); kit.render(); } })].filter(Boolean);
       }
       const step = () => { const why = hindered(); const key = `model.edit.layerparts.${why || (back() ? 'step.back' : 'step')}`; return slab() && i18n.has(key + '.slab') ? key + '.slab' : key; };

@@ -24,6 +24,13 @@
         const wall = said.changed.find((/** @type {any} */ x) => x.guid === one[2]); assert.ok(wall.storey === 'Plan 1', 'the comparison reads all of an element: ' + JSON.stringify(wall));
         assert.ok(p.changes.some((/** @type {any} */ c) => c.guid === one[2] && c.attribute === 'Name') && !p.changes.some((/** @type {any} */ c) => c.guid === two[2]), 'the renamed wall is said, the replaced one is not: ' + JSON.stringify(p.changes).slice(0, 400));
       }
+      // How far a comparison has come, where the core tells it (1.156.0), and Avbryt, after which Python answers again (P-2978).
+      const told = /** @type {any[]} */ ([]); await ops.coreRead('compare_versions', ids, { entries: 200, whole: true }, { onProgress: (/** @type {any} */ p) => told.push(p) });
+      const tells = await bridge.engine.evalJson('__import__("json").dumps("progress" in __import__("inspect").signature(_dataspatium.compare_versions).parameters)');
+      assert.ok(tells ? told.length > 0 && told[told.length - 1].done === told[told.length - 1].total : !told.length, JSON.stringify([tells, told]));
+      const stop = new AbortController(); const long = ops.coreRead('compare_versions', ids, { entries: 200, whole: true }, { signal: stop.signal }).then(() => 'done', (/** @type {any} */ err) => err.name);
+      for (let i = 0; i < 500 && bridge.state !== 'busy'; i++) await new Promise((r) => setTimeout(r, 1)); stop.abort(); assert.equal(await long, 'AbortError');
+      assert.equal((await ops.coreRead('compare_versions', ids, { entries: 200 })).by, 'step', 'Python answers after it');
     } finally { for (const id of ids) await datasets.remove(id); }
     return 'both ways';
   }, 600000);

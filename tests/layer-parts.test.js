@@ -16,6 +16,7 @@
     const wall = [layer('Gipsskiva', 0.013), layer('Mineralull', 0.045), layer('Mineralull', 0.195), layer('Vindskiva', 0.009), layer('Luftspalt', 0.028), layer('Träpanel', 0.022, { role: 'Outer finish' })];
     assert.deepEqual(as(wall), ['sheet', 'insulation', 'frame', 'sheet', 'none', 'cladding']);
     assert.deepEqual(p.propose(wall).map((r) => r.layer), [1, 2, 3, 4, 5, 6], 'a layer by its place, since a material may lie in two');
+    assert.deepEqual(as([layer('Fasadskiva', 0.012, { category: 'wood' }), layer('Mineralull', 0.145, { category: 'glass' }), layer('Gips', 0.013, { category: 'gypsum' })]), ['sheet', 'frame', 'sheet'], 'mineral wool of the category glass holds the studs');
     assert.deepEqual(p.propose(wall)[2], { layer: 3, as: 'frame', spacing: 0.6, thickness: 0.045, top_plates: 1, fill: true, material: null });
     assert.deepEqual(as([layer('Betong', 0.15, { category: 'concrete' }), layer('Cellplast', 0.2), layer('Puts', 0.02)]), ['solid', 'insulation', 'solid'], 'concrete bears, so the insulation has no studs');
     assert.deepEqual(as([layer('KL-trä', 0.12), layer('Mineralull', 0.17)]), ['solid', 'insulation'], 'and so does solid timber');

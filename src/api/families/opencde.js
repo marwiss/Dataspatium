@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('api/families/opencde', ['api/families/databases', 'api/http', 'api/secrets', 'platform/consent', 'api/connectors', 'api/cde-log', 'platform/tier', 'api/families/opencde-answers', 'platform/turns', 'api/request'], (databases, http, secrets, consent, connectors, cdeLog, tier, answers, turns, { cleanAddress: trimUrl }) => {
+  D.define('api/families/opencde', ['api/families/databases', 'api/http', 'api/secrets', 'platform/consent', 'api/connectors', 'api/cde-log', 'platform/tier', 'api/families/opencde-answers', 'platform/turns', 'api/request', 'api/families/opencde-file-return'], (databases, http, secrets, consent, connectors, cdeLog, tier, answers, turns, { cleanAddress: trimUrl }, fileReturn) => {
     const t = (k, p) => D.t(k, p);
     /** Whether the UI has a text for a key the server's answer names (asking t() for an unknown key would load Swedish). */
     const hasText = (k) => D.require('ui/i18n').has(k);
@@ -32,7 +32,8 @@
       // The client id is optional: left empty, the dialog registers the app with the server (RFC 7591) when the server allows it.
       fields: [{ name: 'baseUrl', type: 'url', required: true, placeholder: 'https://cde.example.org' }, { name: 'clientId', type: 'text' }, { name: 'clientSecret', type: 'secret' },
         { name: 'bcfVersion', type: 'select', advanced: true, options: [{ value: 'auto', labelKey: 'families.bcfVersion.auto' }].concat(BCF_VERSIONS.map((v) => ({ value: v, label: 'BCF API ' + v }))) }],
-      auth: (v) => ({ type: 'oauth2_pkce', clientId: String(v.clientId || '').trim(), scope: SCOPES }),
+      // `fileReturn`: the return page the client was registered with (registerHere), no field of the form.
+      auth: (v) => Object.assign({ type: 'oauth2_pkce', clientId: String(v.clientId || '').trim(), scope: SCOPES }, v.fileReturn ? { fileReturn: String(v.fileReturn) } : {}),
       secrets: (v) => (v.clientSecret ? { clientSecret: v.clientSecret } : null),
       // The host and the path: two servers on one host under different paths are two sources (LD-127); a server at the root
       // keeps the id it had before.
@@ -159,7 +160,7 @@
 
     /** The redirect URI of this app: its own callback page at the app's root, when served over http(s); null under file://. */
     function redirectUri() {
-      if (!/^https?:$/.test(location.protocol)) return null;
+      if (!/^https?:$/.test(fileReturn.protocol())) return null;
       return new URL(CALLBACK_PAGE, new URL(globalThis.DATASPATIUM_BASE || './', location.href.split('#')[0].split('?')[0])).href;
     }
 
@@ -291,7 +292,10 @@
      * A server on this computer that has been set up again knows nothing of the client the app has kept, and its sign-in page would only
      * say so to the person (P-2835). It is asked at its token address with a code that is none: `invalid_client` (RFC 6749 5.2) is the
      * answer of a server that does not know the client, and the app registers anew; any other answer leaves the source as it is. A
-     * client with a secret was handed out by somebody, and is never replaced. @param {any} connector
+     * client with a secret was handed out by somebody, and is never replaced.
+     *
+     * A server that does know the client answers 400 `invalid_grant`, which the browser's console shows as an error at every sign-in on
+     * this computer. It is the expected answer: no code was given up and nothing went wrong. @param {any} connector
      * @returns {Promise<boolean>} whether the app was registered anew
      */
     async function knownAgain(connector) {
@@ -303,11 +307,57 @@
       const body = new URLSearchParams({ grant_type: 'authorization_code', code: 'none', code_verifier: verifier(), redirect_uri: back, client_id: auth.clientId });
       const res = await send(connector, { url: auth.tokenUrl, method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: body.toString(), retries: 0, rateKey: connector.id }, { kind: 'token' });
       if (res.ok || describeOAuthError(res.text).code !== 'invalid_client') return false;
-      const reg = await register(connector.baseUrl, { redirectUri: back, bcfVersion: connector.family && connector.family.bcfVersion });
-      auth.clientId = reg.clientId;
+      await registerAnew(connector);
+      return true;
+    }
+    /**
+     * The app registered for a source, from a file also with the server's return page when it has one. A server that refuses that
+     * address is asked without it, so that the person can still paste the address.
+     * @param {string} baseUrl @param {{caps?: any, bcfVersion?: string}} [options] caps: what /.well-known/dataregium said, when it is just read
+     * @returns {Promise<{clientId: string, clientSecret: string, fileReturn: string}>}
+     */
+    async function registerHere(baseUrl, options = {}) {
+      const back = redirectUri() || answers.MANUAL_REDIRECT; const at = { baseUrl };
+      const page = fileReturn.possible(at) ? fileReturn.pageOf(at, options.caps || await capabilities(at, { force: true })) : '';
+      const ask = (/** @type {string} */ also) => register(baseUrl, { redirectUri: back, also, bcfVersion: options.bcfVersion });
+      let taken = page; let reg;
+      try { reg = await ask(page); } catch (err) { if (!page || !err || err.kind !== 'http') throw err; taken = ''; reg = await ask(''); }
+      return { clientId: reg.clientId, clientSecret: reg.clientSecret, fileReturn: taken };
+    }
+    /** A source's client is replaced by a new one; the tokens of the old go. @param {any} connector */
+    async function registerAnew(connector) {
+      const auth = connector.auth; const reg = await registerHere(connector.baseUrl, { bcfVersion: connector.family && connector.family.bcfVersion });
+      auth.clientId = reg.clientId; auth.fileReturn = reg.fileReturn;
       if (reg.clientSecret) secrets.set(connector.id, { clientSecret: reg.clientSecret }); else await secrets.forget(connector.id);
       if (connector.id) await connectors.save(connector);
-      return true;
+    }
+    /**
+     * The server's return page for a sign-in from the app opened as a file (P-2983), with the source's client registered for it; ''
+     * when there is none, and the person pastes the address instead. Asked anew each time, since the operator may have turned the page
+     * on or off. A client with a secret was handed out by somebody, and a client bound to one resource (boundTo) is its source's:
+     * neither is replaced.
+     * @param {any} connector @returns {Promise<string>}
+     */
+    async function returnPage(connector) {
+      if (!fileReturn.possible(connector)) return '';
+      const page = fileReturn.pageOf(connector, await capabilities(connector, { force: true }));
+      const auth = connector.auth || {};
+      if (!page || auth.fileReturn === page) return page;
+      if (connector.requestId === false || (secrets.get(connector.id) || {}).clientSecret) return '';
+      try { await registerAnew(connector); } catch (err) { D.log('opencde', 'the return page could not be registered', err); return ''; }
+      return connector.auth.fileReturn === page ? page : '';
+    }
+    /** Whether a sign-in can open a window that answers the app, as far as is known without asking: false says it cannot. @param {any} [connector] */
+    function answersApp(connector) {
+      if (redirectUri()) return true;
+      if (!fileReturn.possible(connector)) return false;
+      const hit = capsCache.get(trimUrl(connector.baseUrl));
+      return !hit || !hit.answered || !!fileReturn.pageOf(connector, hit.caps);
+    }
+    /** Whether a server on this computer, as it last answered, is a Dataregium without the return page: its operator can turn it on. @param {any} connector */
+    function lacksReturn(connector) {
+      const hit = fileReturn.possible(connector) ? capsCache.get(trimUrl(connector.baseUrl)) : null;
+      return !!(hit && hit.answered && hit.caps.present) && !fileReturn.pageOf(connector, hit.caps);
     }
     const CALLBACK_CHANNEL = 'dataspatium-oauth';
     const CALLBACK_KEY = 'dataspatium.oauth.callback';
@@ -347,12 +397,13 @@
     }
     /**
      * An empty sign-in window opened while the user's click still counts, for a flow that reaches the server's page only after its
-     * awaits: Firefox blocks a window opened after them, but lets the page point one it already has. Only over http(s) and when the
+     * awaits: Firefox blocks a window opened after them, but lets the page point one it already has. Only when a window can answer
+     * the app (over http(s), or from a file to a server on this computer that may have the return page) and when the
      * consent is already known to be given (`consent.known`), also for the other hosts the source's sign-in uses, so that no empty window
      * covers the question; otherwise null. @param {any} [connector]
      */
     function openLoginWindow(connector) {
-      if (!redirectUri() || consent.known('opencde') !== 'granted' || (connector && answers.unasked(connector))) return null;
+      if (!answersApp(connector) || consent.known('opencde') !== 'granted' || (connector && answers.unasked(connector))) return null;
       try { return window.open('', POPUP_NAME, POPUP_FEATURES) || null; } catch (_e) { return null; }
     }
     /** The popup flows waiting for a callback page, so that the user can stop waiting (an isolated app cannot see a closed popup). */
@@ -403,6 +454,21 @@
       });
     }
     /**
+     * The sign-in from a file: the page opens as in popupFlow, and the answer comes from the server's return page (opencde-file-return).
+     * @param {any} connector @param {{url: string, state: string, redirect: string}} started @param {Window|null} [early]
+     * @returns {Promise<string>}
+     */
+    async function fileFlow(connector, started, early) {
+      let win = early && !early.closed ? early : null;
+      if (win) { try { win.location.replace(started.url); } catch (_e) { win = null; } }
+      if (!win) win = window.open(started.url, POPUP_NAME, POPUP_FEATURES);
+      if (!win) throw new Error(t('opencde.err.popup'));
+      const issuer = (/** @type {string} */ iss) => sameServer(iss, started.redirect) || sameServer(iss, connector.baseUrl);
+      const flow = fileReturn.wait(win, { page: started.redirect, state: started.state, issuer });
+      pendingPopups.add(flow);
+      try { return await flow.answer; } finally { pendingPopups.delete(flow); }
+    }
+    /**
      * Dataregium renders the pages it opens in a popup (sign-in, upload, document selection) in the app's language when asked with
      * `lang=`; the parameter wins over its cookie and an unknown code falls back quietly. Decided from the capabilities the source's
      * view already read (no request of its own, so the log stays as it was); other servers' addresses are left alone.
@@ -450,7 +516,9 @@
     /**
      * Sign in with the authorization code flow and PKCE. `options.popup(url)` must resolve with the callback address
      * (the default opens a popup and listens for the callback page); `options.redirectUri` overrides the app's own. The default
-     * popup opens empty before the first await (openLoginWindow), unless `options.window` brings one opened earlier still.
+     * popup opens empty before the first await (openLoginWindow), unless `options.window` brings one opened earlier still. From a file
+     * the server's return page answers when it has one; `options.elsewhere` says where to sign in otherwise, for a view without the
+     * field to paste the address in.
      */
     async function login(connector, options = {}) {
       const early = options.window !== undefined ? options.window : (options.popup ? null : openLoginWindow(connector));
@@ -476,21 +544,25 @@
     }
     async function signInWith(connector, options, early) {
       unfinished.delete(String(connector.id));
+      const cannot = () => new Error(t(options.elsewhere ? 'issues.err.file' : 'opencde.err.file'));
+      if (!options.redirectUri && !answersApp(connector)) throw cannot();
       await consent.require('opencde', { host: hostOf(connector.baseUrl) });
       await ensureAuthUrls(connector);
       const auth = connector.auth || {};
       if (!auth.authUrl || !auth.tokenUrl) throw new Error(t('opencde.err.no.oauth'));
       await answers.allowSignIn(connector);
       await knownAgain(connector);
-      const redirect = options.redirectUri || redirectUri();
-      if (!redirect) throw new Error(t('opencde.err.file'));
+      const own = options.redirectUri || redirectUri(); const redirect = own || await returnPage(connector);
+      if (!redirect) throw cannot();
       const v = verifier(); const state = randomState();
       const url = new URL(auth.authUrl);
       const params = { response_type: 'code', client_id: auth.clientId, redirect_uri: redirect, scope: auth.scope === '' ? '' : (auth.scope || SCOPES), state, code_challenge: await challenge(v), code_challenge_method: 'S256', resource: auth.resource };
       for (const [k, val] of Object.entries(params)) if (val) url.searchParams.set(k, val);
       const started = { url: withLang(connector, url.href), state, verifier: v, redirect };
       let callback;
-      try { callback = await (options.popup || popupFlow)(started.url, early); } catch (err) { unfinished.set(String(connector.id), started); throw err; }
+      // From a file a closed window is the person's no, and nothing of the request is kept.
+      if (!own && !options.popup) callback = await fileFlow(connector, started, early);
+      else try { callback = await (options.popup || popupFlow)(started.url, early); } catch (err) { unfinished.set(String(connector.id), started); throw err; }
       const code = parseCallback(callback, state);
       await leaveRelay(connector);
       return tokenRequest(connector, { grant_type: 'authorization_code', code, code_verifier: v, redirect_uri: redirect });
@@ -1483,13 +1555,30 @@
      */
     async function opensOnProject(connector) { return capabilities(connector).then((/** @type {any} */ caps) => !!caps.present, () => false); }
     /**
+     * The conflict a version settles, as the server takes it (Dataregium 0.5.0's `git.resolves_conflicts`, P-3060): the commit its 412
+     * kept the upload on, which becomes the version's second parent. '' for another server, which refuses a field it does not know.
+     * @param {any} connector @param {any} commit
+     */
+    async function settling(connector, commit) {
+      if (!/^[0-9a-f]{40}$/i.test(String(commit || ''))) return '';
+      const caps = await capabilities(connector).catch(() => null); const g = caps && caps.extensions && caps.extensions.git;
+      return g && g.enabled !== false && g.resolves_conflicts === true ? String(commit).toLowerCase() : '';
+    }
+    /** An upload started with the conflict it settles, and without it when the server says that the branch is gone (400 for that very field); any other refusal is thrown as it is. @param {any} body @param {() => Promise<any>} start */
+    async function namingConflict(body, start) {
+      try { return await start(); } catch (err) {
+        if (!body.resolves_conflict_commit || !err || err.status !== 400 || err.field !== 'resolves_conflict_commit') throw err;
+        D.log('opencde', 'the conflict is no longer kept', err); delete body.resolves_conflict_commit; return start();
+      }
+    }
+    /**
      * Upload a file through the Documents API (1.0 upload flow): the server's own page asks the user for title, version and
      * project in a popup; then the parts go up and the version is completed. `documentId` makes it a new version of that document,
      * `baseVersionIndex` the version it builds on and `message` what the version changes (Dataregium's extensions). An IFC file that
      * went up as a new version and was renumbered by the server carries `renumbered` ({pairs, count}) in the answer.
      * @param {any} connector @param {File} file
      * `projectId` is the project a new document is for: Dataregium's page opens with it chosen (opensOnProject), where the person can still take another.
-     * @param {{documentId?: string|null, projectId?: string, baseVersionIndex?: number|null, message?: string, redirectUri?: string, popup?: Function, onProgress?: (p: {done: number, total: number}) => void}} [options]
+     * @param {{documentId?: string|null, projectId?: string, baseVersionIndex?: number|null, message?: string, resolvesConflict?: string|null, redirectUri?: string, popup?: Function, onProgress?: (p: {done: number, total: number}) => void}} [options]
      * @returns {Promise<any|null>} the DocumentVersion, or null when the user cancelled on the page
      */
     async function uploadDocument(connector, file, options = {}) {
@@ -1503,9 +1592,11 @@
       // And the message of the new version (the commit's message once Dataregium keeps a git history per project; ignored before).
       const message = options.documentId && options.message ? versionMessage(options.message, await messageMax(connector)) : '';
       if (message) entry.message = message;
+      const settles = entry.base_version_index !== undefined && await settling(connector, options.resolvesConflict);
+      if (settles) entry.resolves_conflict_commit = settles;
       // The page opens on the project chosen here, not on the first of the person's projects (G746).
       const context = options.projectId && !options.documentId && await opensOnProject(connector) ? { server_context: String(options.projectId) } : {};
-      const started = await api(connector, '/documents/1.0/upload-documents', { method: 'POST', json: Object.assign({ callback: { url: redirect, expires_in: 600 }, files: [entry] }, context) });
+      const started = await namingConflict(entry, () => api(connector, '/documents/1.0/upload-documents', { method: 'POST', json: Object.assign({ callback: { url: redirect, expires_in: 600 }, files: [entry] }, context) }));
       if (Number(started.max_size_in_bytes) > 0 && file.size > Number(started.max_size_in_bytes)) throw new Error(t('cde.err.toolarge', { max: D.require('ui/i18n').formatBytes(Number(started.max_size_in_bytes)) }));
       const callback = await (options.popup || popupFlow)(withLang(connector, started.upload_ui_url), options.window);
       const q = new URL(callback).searchParams;
@@ -1732,7 +1823,7 @@
      * one when the latest is shared or published. `baseVersionIndex` lets the server merge as in the Documents API, and an IFC file then goes as
      * a STEP patch when the server takes one (P-2713); refused, the same session takes the whole file.
      * @param {any} connector @param {string} project @param {string} documentId @param {File} file
-     * @param {{etag?: string, baseVersionIndex?: number, message?: string, onProgress?: Function}} [options]
+     * @param {{etag?: string, baseVersionIndex?: number, message?: string, resolvesConflict?: string|null, onProgress?: Function}} [options]
      */
     async function containerVersion(connector, project, documentId, file, options = {}) {
       const c = await containersOf(connector);
@@ -1741,7 +1832,9 @@
       const json = { file: { file_name: file.name, size_in_bytes: file.size } };
       if (options.baseVersionIndex !== undefined && options.baseVersionIndex !== null) json.base_version_index = Number(options.baseVersionIndex);
       if (options.message) json.message = versionMessage(options.message, await messageMax(connector));
-      const started = await api(connector, c.url('one', project, documentId) + '/versions', { method: 'POST', json, headers: { 'If-Match': etag } });
+      const settles = json.base_version_index !== undefined && await settling(connector, options.resolvesConflict);
+      if (settles) json.resolves_conflict_commit = settles;
+      const started = await namingConflict(json, () => api(connector, c.url('one', project, documentId) + '/versions', { method: 'POST', json, headers: { 'If-Match': etag } }));
       const todo = started && started.upload && (started.upload.documents_to_upload || [])[0];
       if (!todo) throw new Error(t('opencde.err.callback'));
       const base = Number(options.baseVersionIndex) >= 1 ? Number(options.baseVersionIndex) : null;
@@ -2525,7 +2618,7 @@
       const told = names.words(held);
       D.require('data/ifc-ops').hold(datasetId, held.bytes, fileName);
       await D.require('data/recipes').apply(datasetId, 'ifc_stored', { version: Number(version.version_index), renumbered: count }, { logAction: 'refresh', description: told ? description + ' ' + told : description });
-      const next = Object.assign({}, cde, { documentId: String(version.document_id), versionIndex: Number(version.version_index), reference, fetchedAt: new Date().toISOString() });
+      const next = Object.assign({}, cde, { resolves: undefined, documentId: String(version.document_id), versionIndex: Number(version.version_index), reference, fetchedAt: new Date().toISOString() });
       await datasets.updateMeta(datasetId, { source: Object.assign({}, meta.source, { cde: next }) });
       await seedStepIds(connector, datasetId, String(version.document_id), Number(version.version_index));
       return Object.assign({}, await datasets.get(datasetId), { ownNames: told });
@@ -2844,9 +2937,18 @@
       const entries = (Array.isArray(page.data) ? page.data : []).filter((e) => e && isCommit(e.commit)).map((e) => ({
         commit: String(e.commit).toLowerCase(), parents: Array.isArray(e.parents) ? e.parents.filter(isCommit).map(String) : [],
         kind: HISTORY_KINDS.includes(e.kind) ? e.kind : 'upload', versionIndex: intOrNull(e.version_index), baseVersionIndex: intOrNull(e.base_version_index),
-        mergedWith: intOrNull(e.merged_with_version_index), expiresAt: typeof e.expires_at === 'string' ? e.expires_at : null,
+        mergedWith: intOrNull(e.merged_with_version_index), resolves: e.resolves_conflict === true, expiresAt: typeof e.expires_at === 'string' ? e.expires_at : null,
         author: String(e.author || ''), date: String(e.date || ''), subject: String(e.subject || ''), message: typeof e.message === 'string' ? e.message : '' }));
       return { entries, total: page.total, more: page.more, top, skip };
+    }
+    /**
+     * How many conflicts in the owner history the server settled in the versions it merged itself, from each one's metadata: `settled` on
+     * the entry; a version whose metadata cannot be read has none. @param {any} connector @param {string} documentId @param {any[]} entries history's
+     */
+    async function tellMerges(connector, documentId, entries) {
+      await Promise.all(entries.filter((e) => e.kind === 'version' && e.versionIndex && e.mergedWith && !e.resolves).map(async (e) => {
+        try { const got = alignmentOf(await versionMetadata(connector, documentId, e.versionIndex)); e.settled = got ? got.resolved : 0; } catch (err) { D.log('opencde', 'the metadata of a merged version', err); }
+      }));
     }
     /**
      * The trailers of a commit's message (the last paragraph's "Name: value" lines, Dataregium's `Dataregium-` ones among them).
@@ -2879,7 +2981,7 @@
       catch (err) { if (err && err.status === 404) return null; throw err; }
       if (!c || !isCommit(c.commit)) return null;
       return { commit: String(c.commit).toLowerCase(), parents: Array.isArray(c.parents) ? c.parents.filter(isCommit).map(String) : [], author: String(c.author || ''), committer: String(c.committer || ''), date: String(c.date || ''),
-        message: String(c.message || ''), subject: String(c.message || '').split('\n')[0], trailers: trailersOf(c.message), baseVersionIndex: intOrNull(c.base_version_index), mergedWith: intOrNull(c.merged_with_version_index),
+        message: String(c.message || ''), subject: String(c.message || '').split('\n')[0], trailers: trailersOf(c.message), baseVersionIndex: intOrNull(c.base_version_index), mergedWith: intOrNull(c.merged_with_version_index), resolves: c.resolves_conflict === true,
         sideCommit: isCommit(c.side_commit) ? String(c.side_commit).toLowerCase() : null, proposalCommit: isCommit(c.proposal_commit) ? String(c.proposal_commit).toLowerCase() : null };
     }
     /** Whether the server gives a document's file as it was at a commit of its history (`git.file_url`). @param {any} caps */
@@ -3095,12 +3197,12 @@
     /**
      * Register this app as a client (Foundation API 2.2.3, RFC 7591) when the server allows it; the answer holds the client id
      * and, for a confidential client, the secret, which the caller keeps in api/secrets.
-     * @param {string} baseUrl @param {{redirectUri: string, name?: string, bcfVersion?: string}} options
+     * @param {string} baseUrl @param {{redirectUri: string, also?: string, name?: string, bcfVersion?: string}} options `also`: a second address to come back to
      */
     async function register(baseUrl, options) {
       const found = await discover(baseUrl, { bcfVersion: options.bcfVersion });
       if (!found.registrationUrl) throw new Error(t('opencde.err.noregistration'));
-      const body = { client_name: options.name || 'Dataspatium', client_url: 'https://github.com/marwiss/Dataspatium', software_id: 'dataspatium', software_version: D.version, redirect_uris: [options.redirectUri], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'] };
+      const body = { client_name: options.name || 'Dataspatium', client_url: 'https://github.com/marwiss/Dataspatium', software_id: 'dataspatium', software_version: D.version, redirect_uris: [options.redirectUri].concat(options.also || []), token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'] };
       await answers.allowAddress(baseUrl, found.registrationUrl);
       const res = await send(null, { url: found.registrationUrl, method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body), retries: 0 });
       if (!res.ok) {
@@ -3168,7 +3270,7 @@
     }
 
     const tables = { topics: topicsTable, comments: commentsTable, components: componentsTable, events: eventsTable };
-    return { containersBySum, elementHistory, opensOnProject, shaOf, commentEvents, baseBytesOf, keepBase, keptBase, canCommitFile, commitFile, documentReferences, bcfDocument, oneTopic, jwks, typeLibraries, typeLibraryTypes, typeLibraryFile, typePreview, containersOf, containerTemplate, trashContainer, trashOf, restoreContainer, setContainerTemplate, putContainerTemplate, containersIn, container, containerList, DECISION_OUTCOMES, decisionBody, revisionDecision, recordDecision, elementStatus, addElementStatus, addElementStatuses, searchParams, searching, lockContainer, unlockContainer, lockOf, createContainer, containerVersion, updateContainer, transitionContainer, publishModel, PUBLISH_MAX, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, handover, closeProject, assetInformation, assetEntry, serverPage, readingOf, alignmentOf, mergeEngine, mergesUploads, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, patchFor, PATCH_FORM, putFile, addDeployed, ifcProposals, opsForm, opsTools, mostCopies, OPS_FORM, canPropose, manages, aiPolicy, aiPolicyRead, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, ifcQueriesOffered, whenReady, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, capPath, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, putRequirementIds, requirementIdsFile, dispositionOf, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, setAddresses, askAgain, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, linkDocument, projectOfDocument, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, bcfDocumentUrl, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, trialId, versionChanges, versionDiff, register, tables, login, resumeStart, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, boundTo, onLeave, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, CLOSED_GRACE, createDocumentReference,
+    return { returnPage, answersApp, lacksReturn, registerHere, tellMerges, containersBySum, elementHistory, opensOnProject, shaOf, commentEvents, baseBytesOf, keepBase, keptBase, canCommitFile, commitFile, documentReferences, bcfDocument, oneTopic, jwks, typeLibraries, typeLibraryTypes, typeLibraryFile, typePreview, containersOf, containerTemplate, trashContainer, trashOf, restoreContainer, setContainerTemplate, putContainerTemplate, containersIn, container, containerList, DECISION_OUTCOMES, decisionBody, revisionDecision, recordDecision, elementStatus, addElementStatus, addElementStatuses, searchParams, searching, lockContainer, unlockContainer, lockOf, createContainer, containerVersion, updateContainer, transitionContainer, publishModel, PUBLISH_MAX, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, handover, closeProject, assetInformation, assetEntry, serverPage, readingOf, alignmentOf, mergeEngine, mergesUploads, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, patchFor, PATCH_FORM, putFile, addDeployed, ifcProposals, opsForm, opsTools, mostCopies, OPS_FORM, canPropose, manages, aiPolicy, aiPolicyRead, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, ifcQueriesOffered, whenReady, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, capPath, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, putRequirementIds, requirementIdsFile, dispositionOf, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, setAddresses, askAgain, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, linkDocument, projectOfDocument, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, bcfDocumentUrl, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, trialId, versionChanges, versionDiff, register, tables, login, resumeStart, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, boundTo, onLeave, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, CLOSED_GRACE, createDocumentReference,
       topicMay, projectMay, relatedTopics, relateTopic, topicFiles, filesBody, setTopicFiles, modelFile, linkTopic, attachDocument, identity };
   });
 })();

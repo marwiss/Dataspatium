@@ -22,24 +22,24 @@
     var EXAMPLES = 20; var ROWS = 200; var KEPT = 5000;
     /** The most records read to compare types with each other. */
     var MOST_READ = 300000;
-    // What the last word of a name says a thing is: the end of a Nordic compound, or the whole word.
+    // What the last word of a name says a thing is: the end of a Nordic or German compound, or the whole word.
     var WORDS = [
-      [/(dörr|dörrar|dør|dører|dørr|garageport)$|^(door|doors|gate|ovi|hurð)$/, 'IfcDoor'],
-      [/(fönster|vindu|vinduer|vindue)$|^(window|windows|ikkuna|gluggi)$/, 'IfcWindow'],
-      [/(räcke|räcken|ledstång|rekkverk|gelænder|håndløper)$|^(railing|railings|handrail|balustrade|kaide)$/, 'IfcRailing'],
-      [/(trappa|trappor|trapp|trappe)$|^(stair|stairs|staircase|portaat)$/, 'IfcStair'],
-      [/(ramp|rampe)$|^(ramps|luiska)$/, 'IfcRamp'],
-      [/(undertak|innertak|himling)$|^(ceiling|ceilings|alakatto)$/, 'IfcCovering', 'CEILING'],
-      [/(yttertak|takyta)$|^(tak|roof|roofs|vesikatto)$/, 'IfcRoof'],
-      [/(balk|balkar|bjelke|bjælke)$|^(beam|beams|palkki)$/, 'IfcBeam'],
-      [/(pelare|søyle|søjle)$|^(column|columns|pilari)$/, 'IfcColumn'],
-      [/(bjälklag|etasjeskiller|etagedæk)$|^(slab|slabs|laatta)$/, 'IfcSlab'],
-      [/(vägg|väggar|vegg|vegger|væg|vægge)$|^(wall|walls|seinä)$/, 'IfcWall'],
-      [/(grundsula|fundament)$|^(footing|footings|antura)$/, 'IfcFooting'],
-      [/(glasfasad|glassfasade)$/, 'IfcCurtainWall'],
-      [/^(hiss|hissar|heis|elevator|elevators|lift|hissi)$/, 'IfcTransportElement', 'ELEVATOR'],
-      [/(skåp|soffa|fåtölj|klesskap)$|^(stol|stolar|bord|skrivbord|matbord|matstol|kontorsstol|säng|chair|chairs|table|tables|desk|desks|sofa|cabinet|cabinets|bed|wardrobe)$/, 'IfcFurniture'],
-      [/(tvättställ|toalettstol|vask)$|^(toilet|wc|washbasin|washbasins|sink|sinks|bathtub|shower|dusch|badkar)$/, 'IfcSanitaryTerminal'],
+      [/(dörr|dörrar|dør|dører|dørr|garageport|tür|türen|garagentor|rolltor|schiebetor)$|^(tor|door|doors|gate|ovi|hurð)$/, 'IfcDoor'],
+      [/(fönster|vindu|vinduer|vindue|fenster)$|^(window|windows|ikkuna|gluggi)$/, 'IfcWindow'],
+      [/(räcke|räcken|ledstång|rekkverk|gelænder|håndløper|geländer|handlauf)$|^(railing|railings|handrail|balustrade|kaide)$/, 'IfcRailing'],
+      [/(trappa|trappor|trapp|trappe|treppe|treppen)$|^(stair|stairs|staircase|portaat)$/, 'IfcStair'],
+      [/(ramp|rampe|rampen)$|^(ramps|luiska)$/, 'IfcRamp'],
+      [/(undertak|innertak|himling|unterdecke|unterdecken|abhangdecke)$|^(ceiling|ceilings|alakatto)$/, 'IfcCovering', 'CEILING'],
+      [/(yttertak|takyta|flachdach|satteldach|pultdach|walmdach)$|^(tak|dach|roof|roofs|vesikatto)$/, 'IfcRoof'],
+      [/(balk|balkar|bjelke|bjælke|balken|träger|unterzug|unterzüge)$|^(beam|beams|palkki)$/, 'IfcBeam'],
+      [/(pelare|søyle|søjle|stütze|stützen|säule|säulen)$|^(column|columns|pilari)$/, 'IfcColumn'],
+      [/(bjälklag|etasjeskiller|etagedæk|geschossdecke|geschossdecken|stahlbetondecke|betondecke|bodenplatte)$|^(slab|slabs|laatta)$/, 'IfcSlab'],
+      [/(vägg|väggar|vegg|vegger|væg|vægge|(?<!vorhang|spund|lein)wand|(?<!vorhang|spund|lein)wände)$|^(wall|walls|seinä)$/, 'IfcWall'],
+      [/(grundsula|fundament|fundamente)$|^(footing|footings|antura)$/, 'IfcFooting'],
+      [/(glasfasad|glassfasade|glasfassade|vorhangfassade|vorhangwand)$/, 'IfcCurtainWall'],
+      [/(aufzug|aufzüge|fahrstuhl)$|^(hiss|hissar|heis|elevator|elevators|lift|hissi)$/, 'IfcTransportElement', 'ELEVATOR'],
+      [/(skåp|soffa|fåtölj|klesskap|kleiderschrank|bücherschrank|schreibtisch|esstisch)$|^(stuhl|stühle|tisch|tische|sessel|stol|stolar|bord|skrivbord|matbord|matstol|kontorsstol|säng|chair|chairs|table|tables|desk|desks|sofa|cabinet|cabinets|bed|wardrobe)$/, 'IfcFurniture'],
+      [/(tvättställ|toalettstol|vask|waschbecken|waschtisch|badewanne|duschwanne|spülbecken|toilette)$|^(toilet|wc|washbasin|washbasins|sink|sinks|bathtub|shower|dusch|badkar)$/, 'IfcSanitaryTerminal'],
     ];
     // The classes a guess may name, and what IFC2X3 calls those it has no class for.
     var KNOWN = ['Door', 'Window', 'Railing', 'Stair', 'StairFlight', 'Ramp', 'RampFlight', 'Covering', 'Roof', 'Beam', 'Column', 'Slab', 'Wall', 'Footing', 'Pile', 'Member', 'Plate', 'CurtainWall', 'TransportElement', 'Furniture', 'SanitaryTerminal', 'ShadingDevice', 'Chimney'];
@@ -50,9 +50,9 @@
     var BUILT = /^IFC(WALL|WALLSTANDARDCASE|SLAB|BEAM|COLUMN|DOOR|WINDOW|ROOF|STAIR|STAIRFLIGHT|RAMP|RAMPFLIGHT|CURTAINWALL|MEMBER|PLATE|FOOTING|PILE)$/;
     // The standard property a program's own name means, and the classes whose Pset_…Common has it.
     var PROPERTIES = [
-      { name: 'FireRating', re: /^(firerating|brandklass|brandteknikskklass|brandmotstånd|brannmotstand|brandmodstand)$/, of: /^(Wall|Slab|Beam|Column|Door|Window|Roof|Member|Plate|Covering|Stair|Ramp|CurtainWall)$/ },
-      { name: 'AcousticRating', re: /^(acousticrating|ljudklass|lydklasse)$/, of: /^(Wall|Slab|Door|Window|Roof|Plate|Covering|CurtainWall)$/ },
-      { name: 'LoadBearing', re: /^(loadbearing|bärande|bærende)$/, of: /^(Wall|Slab|Beam|Column|Member|Plate)$/, flag: true },
+      { name: 'FireRating', re: /^(firerating|brandklass|brandteknikskklass|brandmotstånd|brannmotstand|brandmodstand|feuerwiderstand|feuerwiderstandsklasse)$/, of: /^(Wall|Slab|Beam|Column|Door|Window|Roof|Member|Plate|Covering|Stair|Ramp|CurtainWall)$/ },
+      { name: 'AcousticRating', re: /^(acousticrating|ljudklass|lydklasse|schallschutzklasse)$/, of: /^(Wall|Slab|Door|Window|Roof|Plate|Covering|CurtainWall)$/ },
+      { name: 'LoadBearing', re: /^(loadbearing|bärande|bærende|tragend)$/, of: /^(Wall|Slab|Beam|Column|Member|Plate)$/, flag: true },
     ];
     // Where programs lay a model that nobody has given a place: Revit's Boston.
     var DEFAULTS = [[42.3584, -71.0598], [42.2124, -71.0332]];
@@ -162,7 +162,7 @@
       var wordOf = function (name) {
         var hits = [];
         String(name || '').toLowerCase().split(/[:_,;()\/[\]–]| - /).forEach(function (part) {
-          var words = part.split(/[^a-zåäöæøéð]+/).filter(function (w) { return w.length > 1 && !/^(mm|cm|st|typ|type|std|standard)$/.test(w); });
+          var words = part.split(/[^a-zåäöüßæøéð]+/).filter(function (w) { return w.length > 1 && !/^(mm|cm|st|typ|type|std|standard)$/.test(w); });
           var last = words[words.length - 1]; if (!last) return;
           for (var i = 0; i < WORDS.length; i++) if (/** @type {RegExp} */ (WORDS[i][0]).test(last)) { hits.push(WORDS[i][1] + (WORDS[i][2] ? '.' + WORDS[i][2] : '')); return; }
         });
@@ -257,7 +257,7 @@
           var values = {};
           found.forEach(function (x) {
             var v = x[0];
-            if (p.flag) { var w = v && v.e !== undefined ? v.e : String(v === null ? '' : v).trim().toLowerCase(); v = /^(T|true|ja|yes|sant|1)$/.test(w) ? true : /^(F|false|nej|nei|no|falskt|0)$/.test(w) ? false : null; } else v = typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : null;
+            if (p.flag) { var w = v && v.e !== undefined ? v.e : String(v === null ? '' : v).trim().toLowerCase(); v = /^(T|true|ja|yes|sant|wahr|1)$/.test(w) ? true : /^(F|false|nej|nei|nein|no|falskt|falsch|0)$/.test(w) ? false : null; } else v = typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : null;
             if (v !== null && v !== '' && v !== '-') values[JSON.stringify(v)] = x[1];
           });
           var list = Object.keys(values); if (!list.length) return;

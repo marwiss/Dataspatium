@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/python-bridge', ['engines/python', 'engines/python/catalog', 'data/datasets', 'data/selected-frame', 'platform/turns', 'data/code-commands'], (pymod, catalog, datasets, selectedFrame, turns, codeCommands) => {
+  D.define('data/python-bridge', ['engines/python', 'engines/python/catalog', 'data/datasets', 'data/selected-frame', 'platform/turns', 'data/code-commands', 'data/code-origin'], (pymod, catalog, datasets, selectedFrame, turns, codeCommands, codeOrigin) => {
     const DATA_DIR = '/data';
     const OUT_DIR = '/data/out';
     const HELPER_DIR = '/home/pyodide';
@@ -35,7 +35,7 @@
     const CHANGESET_BYTES = 4 * 1024 * 1024;
     /** The core's copy (python/ifc-model-ops/LICENSE): ifc-model-ops at this commit, byte for byte (B-113, F190 a). */
     const CORE = Object.freeze({ asset: 'python/ifc-model-ops/ifc_model_ops.py', module: 'ifc_model_ops.py', repository: 'https://github.com/marwiss/IFC-Model-Ops',
-      commit: '7f1e70868241e454aa1d0d02916d8acb2a05bce0', sha256: 'abca4a58e88119b7c876432153eafa223e090c69d512e6b42e6527e27a2311ee', version: '1.154.0',
+      commit: 'bed35d0e361f75700d06b8eb84d0c63b1d4b7dc4', sha256: '772b0dd54b440e453ede4654627449518e4aa01a9b75c41cf4fb44b465ee249a', version: '1.159.0',
       conformance: 'python/ifc-model-ops/conformance/provhuset.json', planning: 'python/ifc-model-ops/conformance/planering.json' });
     /**
      * The wheels a change set needs: IfcOpenShell, and ifc5d when a step measures base quantities on the geometry
@@ -57,6 +57,7 @@
         /** Download progress while starting: {received, total} or null. */
         this.progress = null;
         /** @type {Map<string, string>} dataset id -> its version mirrored */ this.mirrored = new Map();
+        /** What the session's code has read (data/code-origin). */ this.origin = codeOrigin.session();
         /** stdout/stderr lines of the running command, in order. @type {Array<{kind: string, text: string}>} */
         this.streams = [];
         /** An AI started the code that runs, and the models of its that were refused. */ this.ai = false; this.refused = /** @type {string[]} */ ([]);
@@ -197,7 +198,7 @@
             this.setState(quiet ? 'idle' : 'error');
             // A failed start is not replayed forever: the next start() tries again with a fresh engine.
             const failed = this.engine;
-            this.engine = null; this.ready = null; this.mirrored.clear(); this.progress = null;
+            this.engine = null; this.ready = null; this.mirrored.clear(); this.origin.clear(); this.progress = null;
             if (failed) { try { await failed.close(); } catch (_err) { /* already gone */ } }
             throw err;
           }
@@ -330,12 +331,15 @@
         return fetched;
       }
 
+      /** What a step's code has read beside the dataset it is given (data/code-origin). @param {string} code @returns {Promise<string[]>} */
+      async stepRead(code) { const list = await datasets.list(); this.origin.note(code, this.resolveIds(this.referencedNames(code), list), list); return this.origin.step([...this.mirrored.keys()]); }
+
       /**
        * A code step in a recipe: run `def step(df): ...` on the dataset bytes (a SQLite file) and return the resulting
        * file. Used by data/code-steps; a Python error is thrown with its traceback. `ask: false`: a recipe replayed by a flow at
        * start, which asks for nothing (see run()).
        * @param {string} code @param {ArrayBuffer|Uint8Array} bytes @param {{limit?: number, name?: string, ask?: boolean}} [options]
-       * @returns {Promise<{bytes: ArrayBuffer, rows: number, columns: string[], log: Array<{kind: string, text: string}>}>}
+       * @returns {Promise<{bytes: ArrayBuffer, rows: number, columns: string[], log: Array<{kind: string, text: string}>, read: string[]}>}
        */
       async runStep(code, bytes, options = {}) {
         await this.take(options); this.userCode = true;
@@ -348,7 +352,7 @@
           const info = await this.engine.evalJson(`_dataspatium._run_step(${JSON.stringify(String(code))}, "/data/step/in.sqlite", "/data/step/out.sqlite", ${options.limit ? Number(options.limit) : 'None'}, ${JSON.stringify(String(options.name || ''))})`);
           const out = await this.engine.readFile('/data/step/out.sqlite');
           for (const p of ['/data/step/in.sqlite', '/data/step/out.sqlite']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
-          return { bytes: await turns.own(out), rows: Number(info && info.rows) || 0, columns: (info && info.columns) || [], log: this.streams.slice() };
+          return { bytes: await turns.own(out), rows: Number(info && info.rows) || 0, columns: (info && info.columns) || [], log: this.streams.slice(), read: await this.stepRead(code) };
         } finally {
           this.streams = [];
           if (this.state === 'busy') this.setState('ready');
@@ -381,6 +385,7 @@
           const ids = this.resolveIds(this.referencedNames(code), list);
           const frame = options.frame && selectedFrame.wants(code) ? options.frame : null;
           if (frame) ids.push(frame.id);
+          this.origin.note(code, ids, list);
           await this.mirror(ids);
           installed = await this.ensurePackages((await this.referencedPackages(frame ? `${code}\ndm_read("")` : code, options)), options);
           if (frame && (await this.engine.evalJson(`_dataspatium._offer_df(${JSON.stringify(frame.id)}, globals())`)) === 'given') entries.push({ kind: 'meta', text: D.t('analysera.df.given', { name: frame.name }) });
@@ -440,11 +445,11 @@
               try { info = JSON.parse(new TextDecoder().decode(await this.engine.readFile(path + '.json'))) || {}; } catch (_err) { info = {}; }
               if (this.ai) { const guard = await D.ensure(['draw'], () => D.require('data/approval-guard')); try { await guard.made(bytes, [info.from, ...this.mirrored.keys()]); } catch (err) { this.refused.push(String(info.name || name)); throw err; } }
               const meta = await D.ensure(['model'], () => D.require('data/model').createIfcDataset({ name: String(info.name || name.replace(/\.ifc$/, '')), fileName: String(info.file || name), bytes, description: String(info.description || ''), source: { kind: 'python', from: info.from || null } }));
-              created.push(meta);
+              created.push(await datasets.tieTo(meta.id, this.origin.wrote([...this.mirrored.keys()])));
               try { await this.engine.unlink(path + '.json'); } catch (_err) { /* ignore */ }
             } else {
               const meta = await datasets.importBytes(bytes);
-              if (this.ai && !(await D.ensure(['draw'], () => D.require('data/approval-guard').stays(meta, [...this.mirrored.keys()])))) this.refused.push(meta.name); else created.push(meta);
+              if (this.ai && !(await D.ensure(['draw'], () => D.require('data/approval-guard').stays(meta, [...this.mirrored.keys()])))) this.refused.push(meta.name); else created.push(await datasets.tieTo(meta.id, this.origin.wrote([...this.mirrored.keys()])));
             }
           } catch (err) { D.log('python', 'import from Python failed', err); }
           try { await this.engine.unlink(path); } catch (_err) { /* ignore */ }
@@ -556,7 +561,7 @@
           await this.ensurePackages((await this.referencedPackages(code, options)).concat(['ifcopenshell']), options);
           this.streams = [];
           const info = await this.engine.evalJson(`_dataspatium._ifc_step(${JSON.stringify(String(code))}, "/data/step/model.in", "/data/step/model-out.ifc", ${JSON.stringify(String(options.name || ''))})`);
-          return this.takeIfc('/data/step/model-out.ifc', info, [MODEL, MODEL + '.json', '/data/step/step-in.ifc']);
+          return Object.assign(await this.takeIfc('/data/step/model-out.ifc', info, [MODEL, MODEL + '.json', '/data/step/step-in.ifc']), { read: await this.stepRead(code) });
         }, options);
       }
 
@@ -607,17 +612,18 @@
           await this.ensurePackages(changesetPackages(changes).concat(options.express ? ['pytest'] : [], idsPath || large ? ['ifctester'] : []), options.express ? Object.assign({ why: D.t('consent.why.express') }, options) : options);
           this.streams = [];
           const info = await this.engine.evalJson(`_dataspatium._ifc_changeset("/data/step/model.in", ${JSON.stringify(JSON.stringify(changes))}, "/data/step/model-out.ifc", ${JSON.stringify(JSON.stringify(wheel))})`);
-          if (options.keep && sized && info && info.kept && info.kept.left === 1 && await this.engine.evalJson(`_dataspatium._ifc_open_later(${JSON.stringify(MODEL)})`)) this.openAgain();
+          if (options.keep && sized && info && info.kept && info.kept.left === 0 && await this.engine.evalJson(`_dataspatium._ifc_open_later(${JSON.stringify(MODEL)})`)) this.openAgain(options.wanted);
           return this.takeIfc('/data/step/model-out.ifc', Object.assign({ name: options.name || '' }, info || {}), [MODEL, MODEL + '.json', '/data/step/changeset-in.ifc'].concat(idsPath ? [idsPath] : [], libPaths));
         }, Object.assign({ models: true }, options));
       }
 
       /**
        * The model that a preview changed and could not take back is read once more while nobody waits, so that the next change of the same file finds
-       * both its models open (P-2940): reading takes longer than most steps. Whatever comes before it takes its place.
+       * it open (P-2940): reading takes longer than most steps. Whatever comes before it takes its place.
+       * @param {() => boolean} [open] false when nobody has the model open any longer, and it is not read
        */
-      openAgain() {
-        const mine = this.again = {}; const wanted = () => this.again === mine && this.modelsOpen && !this.waiting;
+      openAgain(open = () => true) {
+        const mine = this.again = {}; const wanted = () => this.again === mine && this.modelsOpen && !this.waiting && open();
         this.opened = new Promise((resolve) => setTimeout(resolve, 200)).then(() => this.ifcJob(() => this.engine.evalJson('_dataspatium._ifc_open_again()'), { ask: false, behind: wanted }))
           .catch((err) => { if (err && err.name !== 'AbortError') D.log('python', 'the model could not be read again', err); return false; });
       }
@@ -643,10 +649,12 @@
        * Both are IFC files, not dataset files. Read-only: nothing is written back, and the engine gets copies, since it takes over
        * what it is given and the caller may compare the same base again.
        * @param {ArrayBuffer|Uint8Array} baseBytes the base version as the server keeps it @param {ArrayBuffer|Uint8Array} modelBytes the model's file now
+       * @param {{signal?: AbortSignal, onProgress?: (info: {done: number, total: number}) => void}} [options] as for runIfcRead
        * @returns {Promise<{changes: any[], truncated: boolean, instances: number, unexpressed: {created: number, deleted: number, relations: number, geometry: number}}>}
        */
-      async runIfcProposal(baseBytes, modelBytes) {
-        return this.ifcJob(async () => {
+      async runIfcProposal(baseBytes, modelBytes, options = {}) {
+        return this.stoppable(options.signal, async () => {
+          this.telling = options.onProgress || null;
           const paths = ['/data/step/proposal-base.ifc', '/data/step/proposal-model.ifc'];
           await this.engine.writeFile(paths[0], await turns.copy(baseBytes));
           await this.engine.writeFile(paths[1], await turns.copy(modelBytes));
@@ -655,6 +663,7 @@
             this.streams = [];
             return await this.engine.evalJson(`_dataspatium._ifc_proposal_files("${paths[0]}", "${paths[1]}")`);
           } finally {
+            this.telling = null;
             for (const p of paths) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
           }
         });
@@ -945,10 +954,13 @@
 
       /**
        * One of the core's reads by its name (the wheel's `_ifc_read_files`; the commands find_elements, read_element, list_rooms,
-       * suspect_classes and compare_versions). @param {string} name @param {any[]} models as `give` takes them @param {any} args @returns {Promise<any>}
+       * suspect_classes and compare_versions). @param {string} name @param {any[]} models as `give` takes them @param {any} args
+       * @param {{signal?: AbortSignal, onProgress?: (info: {done: number, total: number}) => void}} [options] signal stops it, with an AbortError; onProgress is told of the elements compare_versions has read
+       * @returns {Promise<any>}
        */
-      async runIfcRead(name, models, args) {
-        return this.ifcJob(async () => {
+      async runIfcRead(name, models, args, options = {}) {
+        return this.stoppable(options.signal, async () => {
+          this.telling = options.onProgress || null;
           const paths = models.map((_m, i) => `/data/step/read-${i}.in`);
           try {
             for (let i = 0; i < models.length; i++) await this.give(paths[i], models[i]);
@@ -956,6 +968,7 @@
             this.streams = [];
             return await this.engine.evalJson(`_dataspatium._ifc_read_files(${JSON.stringify(name)}, ${JSON.stringify(paths)}, __import__("json").loads(${JSON.stringify(JSON.stringify(args || {}))}))`);
           } finally {
+            this.telling = null;
             for (const p of paths) for (const q of [p, p + '.json', p + '.ifc']) { try { await this.engine.unlink(q); } catch (_err) { /* ignore */ } }
           }
         });
@@ -1238,7 +1251,7 @@
         return this.start();
       }
       /** What only the session that has ended had. */
-      forget() { if (this.calls) this.calls.end(); this.calls = null; this.lent = false; this.inner = null; this.ready = null; this.mirrored.clear(); this.mplReady = false; this.plotlyReady = false; this.plotlyFigures.clear(); this.progress = null; }
+      forget() { if (this.calls) this.calls.end(); this.calls = null; this.lent = false; this.inner = null; this.ready = null; this.mirrored.clear(); this.origin.clear(); this.mplReady = false; this.plotlyReady = false; this.plotlyFigures.clear(); this.progress = null; }
     }
 
     function cleanError(err) {

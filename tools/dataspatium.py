@@ -15,6 +15,7 @@ Usage:
     python tools/dataspatium.py run <command> --help
     python tools/dataspatium.py run import_file --file kommuner.csv
     python tools/dataspatium.py run fetch_file --args '{"file": "Kommuner.xlsx"}' --out Kommuner.xlsx
+    python tools/dataspatium.py run render_section --args '{"dataset": "Huset", "kind": "plan", "storey": "Plan 1"}' --out plan.png
     python tools/dataspatium.py plan <flow.json> [--name "Månadsrapport"]
     python tools/dataspatium.py mcp
     python tools/dataspatium.py open [--profile DIR] [--browser edge|chrome]
@@ -22,9 +23,12 @@ Usage:
     python tools/dataspatium.py schedule [--profile DIR] [--at 06:00]
 
 The bridge's address and token come from --bridge and --token, else from DATASPATIUM_BRIDGE and DATASPATIUM_TOKEN
-(the bridge prints both when it starts). Answers are JSON on stdout; the exit code is 1 when a command fails.
+(the bridge prints both when it starts). A program that runs several commands says what it is called with --as NAME (or
+DATASPATIUM_AS), before the command: the app shows the name, and a yes to give it pictures holds for all its runs. Answers are JSON on stdout; the exit code is 1 when a command fails.
 `--file` sends a file of this computer as import_file's content, and `--out` writes the file that fetch_file answers with, never over
-one that is there; the person approves both in the app, and reviews the personal data in what goes out.
+one that is there; the person approves both in the app, and reviews the personal data in what goes out. `--out` also writes the picture
+that a command draws (render_section and the like). A picture is never printed: without `--out` the answer has its measures, and says how it is
+fetched.
 `mcp` speaks the Model Context Protocol over stdio (newline-delimited JSON-RPC), so that an AI tool on the computer
 sees the app's commands as its tools. Standard library only.
 
@@ -38,6 +42,7 @@ itself. Close the app's window with that profile before a run: a browser holds i
 """
 import argparse
 import base64
+import hashlib
 import json
 import math
 import os
@@ -68,6 +73,14 @@ class Client:
         self.token = token
         self.timeout = timeout
         self.client = {"name": "dataspatium.py", "version": VERSION, "session": secrets.token_hex(8)}
+
+    def named(self, name):
+        """A single run of the command line is a program of its own, so a yes in the app to give it pictures would end with it: without a
+        name none is asked for more than the one picture. A program that runs several names itself (--as), and its runs are then one."""
+        name = "".join(c for c in name if c.isprintable()).strip()[:40]
+        self.client["session"] = hashlib.sha256(("%s\n%s" % (self.token, name)).encode("utf-8")).hexdigest()[:16] if name else ""
+        if name:
+            self.client["name"] = "%s (dataspatium.py)" % name
 
     def call(self, method, path, body=None, timeout=70):
         data = json.dumps(body).encode("utf-8") if body is not None else None
@@ -153,6 +166,51 @@ def save_file(out, path):
     with open(path, "xb") as f:
         f.write(data)
     return dict(out, result=dict(result, saved=os.path.abspath(path)))
+
+
+def draws(name):
+    """Whether a command answers with a picture, by the app's register; None where the register is not beside this script."""
+    try:
+        return any("image" in (c["returns"].get("properties") or {}) for c in register()["commands"] if name == c["name"] or name in c.get("replaces", []))
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def picture_bytes(image):
+    """The picture of an answer, or None when it is none that this script knows."""
+    data, kind = str(image.get("base64") or ""), str(image.get("mime_type") or "")
+    if kind not in PICTURES or not data.startswith(PICTURES[kind]) or len(data) % 4 or not re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", data):
+        return None
+    return base64.b64decode(data)
+
+
+def save_picture(out, path):
+    """Writes the picture of a command's answer to `path`; an answer without one says so, and that nothing was written."""
+    image = out["result"].get("image") if isinstance(out.get("result"), dict) else None
+    data = picture_bytes(image) if isinstance(image, dict) else None
+    if data is None:
+        return dict(out, ok=False, error="The answer has no picture to write: the person may have said no to handing it out, or it was drawn in another format. Nothing was written; fetch_file hands out the file.")
+    with open(path, "xb") as f:
+        f.write(data)
+    return dict(out, result=dict(out["result"], image=dict({k: v for k, v in image.items() if k != "base64"}, saved=os.path.abspath(path))))
+
+
+def without_pictures(value):
+    """An answer to print: each picture in it, also in the steps of a plan, as its measures and how it is fetched, never as base64."""
+    if isinstance(value, list):
+        return [without_pictures(x) for x in value]
+    if not isinstance(value, dict):
+        return value
+    out = {k: without_pictures(v) for k, v in value.items()}
+    image = value.get("image")
+    if isinstance(image, dict) and "base64" in image:
+        name = value.get("file") if isinstance(value.get("file"), str) else next((x for x in value.get("files") or [] if isinstance(x, str)), None)
+        out["image"] = {k: v for k, v in image.items() if k != "base64"}
+        out["image"]["fetch"] = ("run fetch_file --args '%s' --out FILE, or the command again with --out FILE" % json.dumps({"file": name}, ensure_ascii=False)) if name else "the command again with --out FILE"
+    if str(value.get("type") or "").startswith("image/") and value.get("encoding") == "base64" and "content" in value:
+        out.pop("content")
+        out["fetch"] = "the command again with --out FILE"
+    return out
 
 
 # ---------------------------------------------------------------------------- MCP over stdio
@@ -511,13 +569,14 @@ def main(argv=None):
     p.add_argument("--bridge", default=os.environ.get("DATASPATIUM_BRIDGE", "http://127.0.0.1:8765"))
     p.add_argument("--token", default=os.environ.get("DATASPATIUM_TOKEN", ""))
     p.add_argument("--timeout", type=float, default=300.0, help="seconds to wait for the app's answer")
+    p.add_argument("--as", dest="called", default=os.environ.get("DATASPATIUM_AS", ""), help="what the program that runs the commands is called; the app shows it, and a yes to give it pictures then holds for all its runs")
     sub = p.add_subparsers(dest="what", required=True)
     sub.add_parser("list", help="the app's commands with their schemas")
     r = sub.add_parser("run", help="run one command")
     r.add_argument("command")
     r.add_argument("--args", default="{}", help="the arguments as a JSON object")
     r.add_argument("--file", help="a file of this computer that import_file reads into the app")
-    r.add_argument("--out", help="where the file that fetch_file hands out is written; it must not exist")
+    r.add_argument("--out", help="where the file that fetch_file hands out, or the picture that a command draws, is written; it must not exist")
     c = sub.add_parser("cancel", help="cancel a queued or running command by its id")
     c.add_argument("id")
     pl = sub.add_parser("plan", help="run a flow file as a plan (the person approves it once in the app)")
@@ -542,6 +601,8 @@ def main(argv=None):
     if not a.token:
         sys.exit("Give the bridge's token with --token or DATASPATIUM_TOKEN (the bridge prints it when it starts).")
     client = Client(a.bridge, a.token, a.timeout)
+    if a.what != "mcp":
+        client.named(a.called)
     try:
         if a.what == "list":
             print(json.dumps(client.catalog(), ensure_ascii=False, indent=2))
@@ -557,17 +618,17 @@ def main(argv=None):
                 args = json.loads(a.args)
             except ValueError:
                 sys.exit("--args must be a JSON object")
-            if a.file and a.command != "import_file" or a.out and a.command != "fetch_file":
-                sys.exit("--file belongs to import_file and --out to fetch_file")
+            if a.file and a.command != "import_file" or a.out and a.command != "fetch_file" and draws(a.command) is False:
+                sys.exit("--file belongs to import_file, and --out to fetch_file and the commands that draw a picture")
             if a.out and os.path.exists(a.out):
                 sys.exit("%s exists already" % a.out)
             out = client.run(a.command, with_file(args, a.file) if a.file else args)
             if a.out and out.get("ok"):
-                out = save_file(out, a.out)
+                out = save_file(out, a.out) if a.command == "fetch_file" else save_picture(out, a.out)
         else:
             name, steps = flow_steps(a.file)
             out = client.run("run_plan", {"name": a.name or name or os.path.basename(a.file), "steps": json.dumps(steps, ensure_ascii=False)})
-        print(json.dumps(out, ensure_ascii=False, indent=2))
+        print(json.dumps(without_pictures(out), ensure_ascii=False, indent=2))
         return 0 if out.get("ok") else 1
     except BridgeError as err:
         sys.stderr.write(str(err) + "\n")

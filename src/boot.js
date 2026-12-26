@@ -370,8 +370,9 @@
       'src/engines/r/remote-packages.js',
       'src/engines/r/r-engine.js',
       'src/engines/python/catalog.js',
+      'src/engines/python/wasm-locals.js',
       'src/engines/python/python-engine.js',
-      'src/data/selected-frame.js',
+      'src/data/selected-frame.js', 'src/data/code-origin.js',
       'src/data/code-commands.js',
       'src/data/r-bridge.js',
       'src/data/python-bridge.js',
@@ -646,6 +647,8 @@
       'src/ai/step-names.js',
       'src/ai/person-only.js',
       'src/ai/write-tools.js',
+      // The steps in words with their elements' names, also for the question before a program's steps are done (P-3051).
+      'src/data/element-names.js', 'src/ui/bearbeta/change-steps.js',
       'src/ui/bearbeta/party.js',
       'src/data/ifc-start.js',
       'src/data/ifc-new.js',
@@ -676,6 +679,7 @@
       'src/engines/ifc/clearances.js',
       'src/engines/ifc/profile-reach.js',
       'src/engines/ifc/ifc-engine.js',
+      'src/analysis/change-clashes.js',
       'src/viz/model-rays.js',
       'src/viz/model-looks.js',
       'src/viz/model-walk.js',
@@ -754,7 +758,7 @@
       'src/analysis/ways.js',
       'src/data/log-events.js', 'src/data/log-steps.js', 'src/data/waste-log.js', 'src/data/upkeep.js',
       'src/data/fault-report.js', 'src/data/faults.js',
-      'src/data/model-basis.js', 'src/data/element-names.js',
+      'src/data/model-basis.js',
       'src/analysis/building-model.js',
       'src/analysis/heat-storage.js',
       'src/analysis/sun-skin.js',
@@ -983,6 +987,7 @@
     // change proposals (P-440): D.ensure(['cde']) where a source is a CDE; a statistics or database source never loads it.
     { name: 'cde', needs: ['families'], scripts: [
       'src/api/families/opencde-answers.js',
+      'src/api/families/opencde-file-return.js',
       'src/api/families/opencde.js',
       // A Dataregium on the own computer, found and added in one press (P-2110).
       'src/api/families/opencde-local.js',
@@ -1176,6 +1181,7 @@
       'src/viz/plan-flow.js',
       'src/viz/plan-way.js',
       'src/ui/bearbeta/ways-panel.js',
+      'src/data/picture-straight.js',
       'src/data/underlays.js',
       'src/data/local-grids.js',
       'src/data/plan-scan.js',
@@ -1184,6 +1190,10 @@
       'src/data/dxf-model.js',
       'src/ui/bearbeta/drawing-model.js',
       'src/data/page-storeys.js',
+      'src/data/drawing-scale.js',
+      'src/ui/bearbeta/scale-note.js',
+      'src/ui/bearbeta/underlay-straight.js',
+      'src/ui/bearbeta/underlay-measure.js',
       'src/ui/bearbeta/plan-underlays.js',
       // Bygg delar ur ritningen (P-448, P-429): the lines of a DXF, a PDF page or a scan as walls, slabs, spaces, columns, a grid, doors and windows.
       'src/data/drawing-shapes.js',
@@ -1192,6 +1202,9 @@
       'src/data/drawing-stairs.js',
       'src/data/drawing-parts.js',
       'src/data/pdf-lines.js',
+      'src/data/scan-colors.js',
+      'src/data/scan-swings.js',
+      'src/data/scan-mend.js',
       'src/data/scan-lines.js',
       'src/data/scan-hatch.js',
       'src/data/plan-trace.js',
@@ -1403,7 +1416,6 @@
       'src/ui/bearbeta/ai-providers.js',
       'src/ui/bearbeta/ai-suite.js',
       'src/ai/core-words.js', 'src/ai/finding-words.js', 'src/ai/same-step.js',
-      'src/ui/bearbeta/change-steps.js',
       'src/ui/share/proposal-steps.js',
       // Dela rummet and Slå ihop rummen (P-906).
       'src/ui/bearbeta/room-offers.js',
@@ -1894,7 +1906,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.6.0-20261226-1409';
+  const BUILD = 'dataspatium-0.8.0-20261226-1433';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

@@ -10,7 +10,7 @@
 # has no tag yet, and a pushed tag v* starts the parts of it that its commit has not passed (tools/check_webkit.py). There it informs and stops nothing. A part GitHub finds no Mac for is tried again, twice at most (P-2696).
 # A tag's run does nothing again that is green for the same commit: "checks" is there all the same, and green, for the server's release
 # asks for it. It is done before Safari begins, so a run stopped then keeps it, and a later push does not stop a tag's run (P-1427). One with [bilder] takes pictures of the app's views instead
-# (tests/scenes.js, tools/take_pictures.py), and [bilder=a,b] only of the scenes whose names begin so; the pictures and what was measured
+# (tests/scenes.js, tools/take_pictures.py), and [bilder=a,b] only of the scenes whose names begin so ([bilder-de=a,b] with the app in German); the pictures and what was measured
 # in them are the run's artifacts for three days. Not on prov/samlad. One with [pdfa] also has the PDF files of the tests judged by
 # veraPDF (GPL-3.0-or-later or MPL-2.0-or-later), which is only a tool there: nothing of it is in the repository or the app. One with
 # [databaser] also tries the database bridges and the app's readers against real databases in containers on Linux
@@ -28,6 +28,7 @@
 # One with [ocr] reads real letters with the text reader (tests/ocr.test.js with ?ocr=1), which is fetched from its
 # pinned addresses, and with [firefox] too also in Firefox. One with [perf-large] reads facility models of 290 and 740 MB, one machine
 # for each size, and [perf-large=change-300,mb-400] only these (tests/perf-large.js); [perf-large=linked=150] only that size, and with +trace what holds the page.
+# With [before=<full hash>] each of these is measured twice in turn at that commit and now, on the same machine.
 # One with [zip] makes the release's ZIP of the commit (tools/release_zip.py), unpacks it and runs the whole suite out of it from file:// in both
 # browsers; the archive is the run's artifact and its SHA-256 is in the log (P-2340). No secrets are used, and no course files.
 # One with [localhost-python] has tests/python.test.js from a web server too, with Python, in Edge (P-2836); prov/samlad always has it.
@@ -229,6 +230,27 @@ jobs:
           }
           if ($env:PART -eq 'perf-large') {
             # A machine and a page for each size, which the shard names (tests/perf-large.js): one that the browser gives up says where it was.
+            # With before=<hash> twice each in turn, that commit and this one, on the same machine.
+            if ($env:SHARD -match '^(.*)&before=([0-9a-f]{40})$') {
+              $shard = $Matches[1]; $hash = $Matches[2]
+              git fetch -q --depth 1 origin $hash
+              if ($LASTEXITCODE) { exit 1 }
+              git worktree add -q --detach ../before $hash
+              if ($LASTEXITCODE) { exit 1 }
+              $code = 0; $lines = @(); $trees = [ordered]@{ before = (Resolve-Path ../before).Path; now = (Get-Location).Path }; $ports = @{ before = 8137; now = 8138 }
+              foreach ($tree in $trees.Keys) { Start-Process python -ArgumentList '-I', 'tools/profiled_server.py', $ports[$tree] -WorkingDirectory $trees[$tree] -WindowStyle Hidden }
+              Start-Sleep 3
+              foreach ($i in 1..2) {
+                foreach ($tree in $trees.Keys) {
+                  $out = & "$($trees[$tree])/tools/run-tests.ps1" -Url "http://127.0.0.1:$($ports[$tree])/tests/perf.html?part=large&python=1&$shard" -Browsers $env:BROWSER -TimeoutSec 1500 -Width 1400 -Height 1000
+                  if ($LASTEXITCODE) { $code = 1; $out | Out-Host }
+                  $lines += @($out | Select-String -Pattern 'perf:|DATASPATIUM-TESTS' | ForEach-Object { "$tree $i $($_.Line.Trim())" })
+                }
+              }
+              $lines | Out-Host
+              (@('```') + $lines + '```') | Out-File -Encoding utf8 -Append $env:GITHUB_STEP_SUMMARY
+              exit $code
+            }
             Start-Process python -ArgumentList '-I', 'tools/profiled_server.py', '8137' -WindowStyle Hidden
             Start-Sleep 3
             if ($env:SHARD -like 'linked*') { python -I tools/fetch_service_models.py; if ($LASTEXITCODE) { exit 1 } }
@@ -627,8 +649,9 @@ jobs:
         env:
           SCENES: ${{ matrix.scenes }}
           SHARD: ${{ matrix.shard }}
+          PICTURE_LANG: ${{ matrix.lang }}
         run: |
-          python -I tools/take_pictures.py --out "$env:RUNNER_TEMP\pictures" "--scenes=$env:SCENES" "--shard=$env:SHARD" | Tee-Object -FilePath "$env:RUNNER_TEMP\pictures.txt"
+          python -I tools/take_pictures.py --out "$env:RUNNER_TEMP\pictures" "--scenes=$env:SCENES" "--shard=$env:SHARD" "--lang=$env:PICTURE_LANG" | Tee-Object -FilePath "$env:RUNNER_TEMP\pictures.txt"
           $code = $LASTEXITCODE
           (@('```') + @(Get-Content "$env:RUNNER_TEMP\pictures.txt") + '```') | Out-File -Encoding utf8 -Append $env:GITHUB_STEP_SUMMARY
           exit $code

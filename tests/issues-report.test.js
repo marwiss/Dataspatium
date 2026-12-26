@@ -42,7 +42,7 @@
       assert.equal(spec.where.items[0].rowids, undefined, 'the rows are not kept in the question');
       return Array.from(new Set(res.values.map((v) => v[0]))).sort();
     };
-    assert.deepEqual(await titles('open'), ['g1', 'g4'], 'open, the review status too');
+    assert.deepEqual(await titles('open'), ['g1', 'g4', 'g5'], 'open, the review status and one whose status is unknown too');
     assert.deepEqual(await titles('progress'), ['g2']);
     assert.deepEqual(await titles('done'), ['g3']);
     assert.deepEqual(await titles('notdone'), ['g1', 'g2', 'g4', 'g5'], 'not done includes an unknown status');
@@ -61,7 +61,7 @@
     assert.deepEqual(data.counts, [2, 1, 1, 1], 'open, in progress, done, unknown');
     assert.equal(data.overdue, 1);
     assert.deepEqual(data.issues.find((x) => x.guid === 'g1').elements.map((e) => e.guid), ['e1', 'e2'], 'one issue with its elements');
-    const html = await (await report.pageFor(meta.id)).text();
+    const html = await (await report.pageFor(meta.id)).text(); assert.ok(html.includes(`<strong>3</strong>${t('issues.report.open')}`), 'one whose status says nothing is counted with the open');
     assert.ok(html.includes('Dörr &lt;saknas&gt;') && !html.includes('Dörr <saknas>'), 'the title is escaped');
     assert.ok(html.includes('Beskrivning &amp; mer'), 'and the description');
     assert.ok(!html.includes('Ärenderapport <b>'), 'and the name');

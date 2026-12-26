@@ -384,4 +384,16 @@
       return 'ok';
     } finally { root.remove(); await idb.deleteSetting('ui.panel.left').catch(() => {}); await idb.deleteSetting('ui.panel.right').catch(() => {}); }
   });
+
+  test('top bar: a panel under a button near the left edge of the window is moved in, and lies under its button elsewhere', (assert) => {
+    const { h } = D.require('ui/base'); const menu = D.require('ui/menu');
+    for (const [left, moved] of /** @type {Array<[number, boolean]>} */ ([[60, true], [500, false]])) {
+      const button = h('button', { type: 'button', text: 'Aviseringar' }); const panel = h('div', null, h('button', { type: 'button', class: 'dm-pop-row' }, h('span', { text: 'Gebäudelogbücher: 2 überfällig' }))); const spot = h('div', { style: `position:fixed; left:${left}px; top:20px; width:90px;` }, button, panel); document.body.appendChild(spot);
+      try {
+        const pop = menu.popover(button, panel, { label: 'Prov' }); pop.open(); const box = panel.getBoundingClientRect(); const own = spot.getBoundingClientRect();
+        assert.ok(box.left >= 0, `${left}: ${box.left}`); assert.equal(Math.abs(box.right - own.right) > 1, moved, `${left}: ${box.right} ${own.right}`); pop.close(false);
+      } finally { spot.remove(); }
+    }
+    return 'ok';
+  });
 })();

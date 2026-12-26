@@ -131,8 +131,17 @@
     const row = await until(() => rows().find((el) => label(el) === item), 8000, `"${item}" in "${button}"`).catch((err) => { throw new Error(`${err.message}; there is: ${rows().map(label).join(' | ')}`); });
     await press(row);
   }
-  /** A tab, or the same in the list the last ones go into when the row is too narrow for them (dm-tabs). @param {string} name */
+  /** The model's tools as one list, as a narrow window has them, when it has a tool or a group of that name. @param {string} name @returns {any} */
+  const toolList = (name) => inside('.dm-tool-pick select').filter(seen).find((el) => Array.from(el.querySelectorAll('option, optgroup')).some((x) => squash(/** @type {any} */ (x).label) === name)) || null;
+  /** How many times a tool or a group is offered on the screen, as a tab or in the list. @param {string} name */
+  const offered = (name) => inside('[role="tab"]').filter((x) => seen(x) && squash(x.textContent) === name).length + inside('.dm-tool-pick select').filter(seen).flatMap((el) => Array.from(el.querySelectorAll('option, optgroup'))).filter((x) => squash(/** @type {any} */ (x).label) === name).length;
+  /** A tab, or the same in the list the last ones go into when the row is too narrow for them (dm-tabs), or in the list of tools. @param {string} name */
   async function tab(name) {
+    const list = find(name, { sel: '[role="tab"]' }) ? null : toolList(name);
+    if (list) {
+      const option = Array.from(list.options).find((/** @type {any} */ x) => squash(x.label) === name); await press(list); if (!option) return; // a group's name is a heading there
+      list.value = /** @type {any} */ (option).value; list.dispatchEvent(new Event('change', { bubbles: true })); await wait(60); return;
+    }
     const more = () => inside('[data-tabs-more] button').filter(seen);
     if (!find(name, { sel: '[role="tab"]' })) for (const b of more()) {
       await press(b); const row = Array.from(document.querySelectorAll('.dm-menu [data-menu-item]')).find((el) => squash((el.querySelector('.dm-menu-label') || el).textContent) === name);
@@ -454,11 +463,11 @@
     if (!(await python())) return SKIPPED;
     await house();
     const p = part('5 areor och energi');
-    await p.step('öppnas', async () => { await mode('analysera'); await until(() => find(t('model.toolgroup.amounts'), { sel: '[role="tab"]' }), 30000, 'the group'); await click(t('model.toolgroup.amounts'), { sel: '[role="tab"]' }); await until(() => find(t('model.tool.areas'), { sel: '[role="tab"]' }), 30000, 'the tab Areor').catch((err) => { throw new Error(`${err.message}; there is: ${names('[role="tab"]').join(' | ')}`); }); }, true);
+    await p.step('öppnas', async () => { await mode('analysera'); await until(() => offered(t('model.toolgroup.amounts')), 30000, 'the group'); await tab(t('model.toolgroup.amounts')); await until(() => offered(t('model.tool.areas')), 30000, 'the tab Areor').catch((err) => { throw new Error(`${err.message}; there is: ${names('[role="tab"]').join(' | ')}`); }); }, true);
     for (const id of ['areas', 'energy', 'quantities']) {
       await p.step(id, async () => {
         await tab(t('model.toolgroup.' + D.require('ui/analysis/model-panel').groupOf(id)));
-        if (names('[role="tab"]').filter((x) => x === t('model.tool.' + id)).length !== 1 || inside('[role="tab"]').filter((x) => seen(x) && squash(x.textContent) === t('model.tool.' + id)).length !== 1) note(`more than one tab is named ${t('model.tool.' + id)}`);
+        if (offered(t('model.tool.' + id)) !== 1) note(`more than one tab is named ${t('model.tool.' + id)}`);
         await tab(t('model.tool.' + id));
         const body = await until(() => { const el = j.root.querySelector(`[data-model-result="${id}"]`); return el && !el.querySelector('dm-spinner, dm-progress') && squash(el.textContent) ? el : null; }, 60000, 'its result')
           .catch((err) => { const el = j.root.querySelector('.dm-tool-result'); throw new Error(`${err.message}; it says: ${squash(el && el.textContent).slice(0, 300)}`); });

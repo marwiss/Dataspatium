@@ -179,7 +179,7 @@
         file: () => D.require('ui/bearbeta/cost-file-form').create({ model: () => s.model, schedule: () => s.schedule, ops: () => (options.ops ? options.ops() : []), room: () => Math.max(0, catalogue.LIMITS.max_steps - (options.ops ? options.ops().length : 0)),
           addAll: options.addAll || (() => Promise.resolve({ added: 0, refused: { error: '' } })) }),
         uncosted: () => D.require('ui/bearbeta/cost-coverage-form').create({ bytes: () => file(), elements: options.elements || (() => Promise.resolve([])), coming: () => (options.coming || options.ops || (() => []))(), mark: options.mark || (() => {}) }),
-        curve: () => costCurve.create({ bytes: () => file(), cost: s.schedule, name: options.name, folder: options.folder, leadTo: options.leadTo, mark: options.mark }),
+        curve: () => costCurve.create({ bytes: () => file(), cost: s.schedule, name: options.name, folder: options.folder, origin: options.origin, leadTo: options.leadTo, mark: options.mark }),
         item: () => {
           const waiting = new Map(pending('create_cost_item').map((op) => [keyOf(op), op]));
           const label = (x, id) => [x.identification, x.name || id].filter(Boolean).join(' ');
@@ -253,7 +253,7 @@
       }
       async function table() {
         const { columns, rows } = costs.tableOf(s.model, s.schedule, t);
-        const meta = await datasets.create({ name: t('costs5d.table.name', { name: options.name() }), columns, rows, source: { kind: 'derived', tool: 'model:costs5d' }, folder: options.folder ? options.folder() : '' });
+        const meta = await datasets.create({ name: t('costs5d.table.name', { name: options.name() }), columns, rows, source: { kind: 'derived', tool: 'model:costs5d', read: options.origin ? options.origin() : [] }, folder: options.folder ? options.folder() : '' });
         overlays.toast.show(t('schedule4d.table.made', { name: meta.name }), { kind: 'ok', action: options.leadTo ? options.leadTo(meta) : undefined });
         return meta;
       }

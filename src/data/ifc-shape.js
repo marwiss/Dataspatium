@@ -191,6 +191,19 @@
         var deep = pts[0][2] - pts[n][2]; var even = pts.every(function (p, i) { return i >= n || (Math.abs(p[0] - pts[i + n][0]) < 2e-6 && Math.abs(p[1] - pts[i + n][1]) < 2e-6 && Math.abs(p[2] - pts[i + n][2] - deep) < 2e-6); });
         return { points: pts.slice(0, n), triangles: top, thickness: even ? tidy(deep) : null };
       };
+      /**
+       * Whether a body of flat faces has a level underside and a top that is not, as the core's create_slab draws falls over a level underside (P-2954): where two corners
+       * stand over each other the lowest are all as low as the body gets. A drain in the top has none under it.
+       */
+      var levelUnder = function (shell) {
+        var e = ent(shell); var at = {}; var low = Infinity; if (!e) return false;
+        refs(e.a[0]).forEach(function (f) { refs((ent(f) || { a: [] }).a[0]).forEach(function (b) { refs((ent(ref((ent(b) || { a: [] }).a[0])) || { a: [] }).a[0]).forEach(function (p) {
+          var v = vec(p, null); if (!v) return; var z = v[2] * L; var key = Math.round(v[0] * L * 1e5) + ' ' + Math.round(v[1] * L * 1e5); var was = at[key]; low = Math.min(low, z);
+          if (was) { was[0] = Math.min(was[0], z); was[1] = Math.max(was[1], z); } else at[key] = [z, z];
+        }); }); });
+        var all = Object.keys(at).map(function (k) { return at[k]; }); var pairs = all.filter(function (z) { return z[1] - z[0] > 1e-5; }); var high = all.reduce(function (m, z) { return Math.max(m, z[1]); }, -Infinity);
+        return pairs.length > 2 && pairs.every(function (z) { return z[0] - low < 1e-5; }) && all.some(function (z) { return high - z[1] > 1e-5; });
+      };
       var facesOf = function (shell) { var e = ent(shell); return e ? refs(e.a[0]).length : 0; };
       /** The whole plane a body is cut along from above, as the core cuts a wall under a roof (extend_walls): {at, up} in the body's coordinates; null for another cut. */
       var planeOf = function (cur, cut) {
@@ -310,10 +323,19 @@
         return { opening: opening, wall: wall, frame: w, offset: tidy(at[0] + ob.x0), width: tidy(ob.x1 - ob.x0), sill: tidy(at[2] + ob.z0), height: tidy(ob.z1 - ob.z0),
           x0: tidy(wb.x0), x1: tidy(wb.x1), y0: tidy(wb.y0), y1: tidy(wb.y1), z0: tidy(wb.z0), z1: tidy(wb.z1), boxes: fills.every(function (x) { return !!boxOf(shapeOf(x)); }) };
       };
-      /** The openings of a wall along its axis, from the axis' first end and up from the wall's foot; those of another form are left out. */
+      /** The openings of a wall along its axis, from the axis' first end and up from the wall's foot. In a wall that leans or curves they are about there: the box round the opening, in the wall's own frame, and of a curved wall `chord`, how far it reaches straight between its ends. */
       var wallOpenings = function (id, shape) {
         var x0 = shape.axis && shape.axis.pts.length ? Math.min.apply(null, shape.axis.pts.map(function (p) { return p[0]; })) : 0;
-        return related(id, 'IFCRELVOIDSELEMENT', 4, 5).slice(0, 60).map(function (o) { return openingOf(o, 'IFCOPENINGELEMENT'); }).filter(Boolean).map(function (o) { return { from: tidy(o.offset - x0), width: o.width, sill: tidy(o.sill - o.z0) }; });
+        return related(id, 'IFCRELVOIDSELEMENT', 4, 5).slice(0, 60).map(function (o) { var one = openingOf(o, 'IFCOPENINGELEMENT'); return one ? { from: tidy(one.offset - x0), width: one.width, sill: tidy(one.sill - one.z0) } : about(o); }).filter(Boolean);
+        function about(/** @type {number} */ o) {
+          var own = bodyItems(id); var hole = bodyItems(o); if (!own || !hole) return null; var w = bodyOf(own.ids, 'el' + id, 0); var b = bodyOf(hole.ids, 'el' + o, 0); if (!(w.min[0] <= w.max[0]) || !(b.min[0] <= b.max[0])) return null;
+          var from = Infinity; var to = -Infinity; var foot = Infinity; var p = own.s.placement; var q = hole.s.placement;
+          for (var c = 0; c < 8; c++) {
+            var v = [c & 1 ? b.max[0] : b.min[0], c & 2 ? b.max[1] : b.min[1], c & 4 ? b.max[2] : b.min[2]]; var d = [0, 1, 2].map(function (k) { return q.o[k] + q.x[k] * v[0] + q.y[k] * v[1] + q.z[k] * v[2] - p.o[k]; });
+            var x = d[0] * p.x[0] + d[1] * p.x[1] + d[2] * p.x[2]; from = Math.min(from, x); to = Math.max(to, x); foot = Math.min(foot, d[0] * p.z[0] + d[1] * p.z[1] + d[2] * p.z[2]);
+          }
+          var one = { from: tidy(from - (shape.axis && shape.axis.pts.length ? x0 : w.min[0])), width: tidy(to - from), sill: tidy(foot - w.min[2]) }; if (!(shape.axis && shape.axis.ids)) one.chord = tidy(w.max[0] - w.min[0]); return one;
+        }
       };
       /** The other elements whose shape is the same record, or is made of the same body or profile, by their names; at most 20. */
       var sharersOf = function (id, out) {
@@ -352,6 +374,7 @@
           var kept = !out.items.length && out.parts.length ? refs((ent(out.shape) || { a: [] }).a[2]).map(ent).filter(function (r) { return r && text(r.a[1]) === 'Reference'; })[0] : null;
           out.keptForm = !!kept && out.reps.some(function (r) { return r[0] === 'FootPrint'; });
         }
+        if (/^IFCSLAB/.test(name) && out.items.length === 1 && out.items[0].kind === 'brep') out.levelUnder = levelUnder(ref(ent(out.items[0].id).a[0]));
         // The openings in a slab, each with its own body, for the corners of the holes.
         if (/^IFCSLAB/.test(name) && out.openings) out.holes = related(id, 'IFCRELVOIDSELEMENT', 4, 5).slice(0, 60).map(shapeOf).filter(Boolean);
         if (/^IFC(OPENING|DOOR|WINDOW)/.test(name) || (/^IFCWALL/.test(name) && related(id, 'IFCRELFILLSELEMENT', 5, 4).length)) out.opening = openingOf(id, name);

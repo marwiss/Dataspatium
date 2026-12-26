@@ -301,7 +301,7 @@
             h('div', { class: 'dm-row' }, ui.button(Object.assign({ label: st.busy ? t(f.id + '.creating') : t(f.id + '.create'), icon: f.icon, variant: 'primary', loading: st.busy, title: t(f.id + '.create.hint'), onClick: make }, attr('create')))),
             done ? h('div', Object.assign({ class: 'dm-success dm-stack' }, attr('done')),
               h('p', { text: t(f.id + '.done', { name: done.name }) }),
-              h('div', { class: 'dm-row' }, ...f.after(done).map((b) => ui.button(Object.assign({ label: t(b.label), icon: b.icon, title: t(b.label + '.hint'), onClick: () => open(done.id, b.store) }, attr(b.key)))))) : null));
+              h('div', { class: 'dm-row-wrap' }, ...f.after(done).map((b) => ui.button(Object.assign({ label: t(b.label), icon: b.icon, title: t(b.label + '.hint'), onClick: () => open(done.id, b.store) }, attr(b.key)))))) : null));
       }
       /** A field of a form: an input or a select (with `options`), kept in `values[key]` as it changes. */
       function createField(id, values, key, attrs, options) {

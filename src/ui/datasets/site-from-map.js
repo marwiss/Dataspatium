@@ -41,7 +41,7 @@
       const s = { ring: /** @type {number[][]|null} */ (null), cell: 1, target: 'new', modelId: '', name: '', placeName: '', kommunkod: '', placing: /** @type {Promise<void>|null} */ (null), basemap: 'none', orthos: [], note: '',
         drawing: '', busy: '', error: '', notPlaced: '', outside: false, placed: /** @type {Record<string, string>} */ ({}), gone: false };
       const el = h('div', { class: 'dm-stack', 'data-site-from-map': '' });
-      const mapEl = h('div', { 'aria-label': t('sitemodel.map'), 'data-site-from-map-view': '' });
+      const mapEl = basemapChoice.calmWheel(h('div', { 'aria-label': t('sitemodel.map'), 'data-site-from-map-view': '' }));
       const bar = h('div', { class: 'dm-row-wrap' });
       const tools = h('div', { class: 'dm-row-wrap', 'data-site-from-map-tools': '' });
       const noteEl = h('p', { class: 'dm-help dm-xs', 'data-site-from-map-note': '' });
@@ -94,6 +94,7 @@
         if (marks) { marks.remove(); marks = null; }
         if (!s.ring) return;
         if (start) start.remove();
+        if (search) search.settle();
         const closed = s.ring.concat([s.ring[0]]);
         marks = handle.mark([{ type: 'Polygon', coordinates: [closed] }], { width: 2, fillOpacity: 0.15 });
         if (marks.extent) handle.fitExtent(marks.extent, { pad: 0.3, maxZoom: FIT_ZOOM });
@@ -108,6 +109,7 @@
         if (!handle) return;
         stopDraw();
         if (start) start.remove();
+        if (search) search.settle();
         const ol = handle.ol;
         const source = new ol.source.Vector();
         const layer = new ol.layer.Vector({ source, style: accent(ol), zIndex: handle.nextZ() });
@@ -166,7 +168,8 @@
             await basemapChoice.drawView(hd, { load: true, redraw: () => drawMap() });
             if (my !== seq) return;
           }
-          if (hd.info.basemapDenied) notes.push(t('map.basemap.denied'));
+          // Refused, the map has no background: the choice says so, and the same one can be chosen again.
+          if (hd.info.basemapDenied) { notes.push(t('map.basemap.denied')); s.basemap = 'none'; }
           if (hd.info.basemapKey) notes.push(basemapChoice.keyNotice(hd.info));
           s.note = notes.join(' ');
         } catch (err) { if (my === seq) s.note = String((err && err.message) || err); }

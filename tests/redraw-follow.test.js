@@ -123,13 +123,15 @@
 
   test('redraw: a long button in a narrow panel breaks its text instead of being cut', async (assert) => {
     await ready(); const { h } = D.require('ui/base'); const basic = D.require('ui/basic');
-    const pane = h('div', { style: 'width: 240px; overflow: auto' }, h('div', { class: 'dm-model-tool-fields' }, basic.button({ label: 'Nach zurückgebliebenen Markierungen im Modell suchen', icon: 'history', size: 'sm' }), basic.button({ label: 'Neu', size: 'sm' })));
+    for (const cls of ['dm-model-tool-fields', 'dm-row-wrap']) {
+    const pane = h('div', { style: 'width: 240px; overflow: auto' }, h('div', { class: cls }, basic.button({ label: 'Nach zurückgebliebenen Markierungen im Modell suchen', icon: 'history', size: 'sm' }), basic.button({ label: 'Neu', size: 'sm' })));
     document.body.appendChild(pane);
     try {
       const [long, short] = Array.from(pane.querySelectorAll('button')).map((b) => b.getBoundingClientRect()); const edge = pane.getBoundingClientRect().right;
       assert.ok(pane.scrollWidth <= pane.clientWidth, `${pane.scrollWidth} > ${pane.clientWidth}`); assert.ok(long.right <= edge + 0.5, `${long.right} > ${edge}`);
       assert.ok(long.height > short.height || long.width > short.width); assert.ok(short.top >= long.bottom, 'the next one lies below');
     } finally { pane.remove(); }
+    }
     return 'ok';
   });
 

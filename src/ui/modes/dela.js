@@ -202,7 +202,7 @@
         const documents = D.require('docgen/documents');
         const [dashes, docs] = await Promise.all([dashboards.list(), documents.list()]);
         const ds = selected();
-        const row = (label, onClick) => h('div', { class: 'dm-row' }, h('span', { class: 'dm-grow dm-truncate', text: label }), ui.button({ label: t('dela.publish.html'), icon: 'globe', size: 'sm', title: t('dela.publish.html.tip', { name: label }), onClick }));
+        const row = (label, onClick) => h('div', { class: 'dm-row' }, h('span', { class: 'dm-grow', text: label }), ui.button({ label: t('dela.publish.html'), icon: 'globe', size: 'sm', title: t('dela.publish.html.tip', { name: label }), onClick }));
         const dashRows = dashes.map((d) => row(d.name, async () => {
           try { if (!(await D.require('ui/share/review').warn(ctx, await drawnFrom(d)))) return; services.files.download(await dashboards.toHtml(d), services.files.safeName(d.name, 'html')); published({ name: d.name }); } catch (err) { fail(err); }
         }));

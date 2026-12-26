@@ -1515,12 +1515,12 @@
       return op;
     }
     /**
-     * set_type_solids (catalogue 1.121.0; axis, angle and cuts 1.125.0): type a type, and its solids: those it has by keep, as they are or with what is
+     * set_type_solids (catalogue 1.121.0; axis, angle and cuts 1.125.0; edges 1.129.0): type a type, and its solids: those it has by keep, as they are or with what is
      * given changed, and new ones by their outline, plane and depth, or axis and angle, less their cuts, drawn the same way. The core refuses a type drawn in another way. @param {{ops: any[], refs: number}} cs @param {any} a
      */
     function typeSolidsOp(cs, a) {
       if (!given(a.type)) throw new Error('type is required: the ref, GlobalId or id of the type to draw');
-      if (!Array.isArray(a.solids) || !a.solids.length || a.solids.length > LIMITS.max_type_solids) throw new Error(`solids must be 1 to ${LIMITS.max_type_solids} solids {keep, outline, holes, point, x_axis, z_axis, depth, axis, angle, cuts}; a type keeps at least one`);
+      if (!Array.isArray(a.solids) || !a.solids.length || a.solids.length > LIMITS.max_type_solids) throw new Error(`solids must be 1 to ${LIMITS.max_type_solids} solids {keep, outline, holes, point, x_axis, z_axis, depth, axis, angle, cuts, edges}; a type keeps at least one`);
       const FORM = ['outline', 'holes', 'point', 'x_axis', 'z_axis', 'depth', 'axis', 'angle']; const CUTS = /** @type {any} */ (LIMITS).max_type_cuts || 50; const kept = new Set();
       const one = (/** @type {any} */ s, /** @type {string} */ what, /** @type {string[]} */ KEYS) => {
         const out = /** @type {any} */ ({}); if (!s || typeof s !== 'object' || Array.isArray(s) || Object.keys(s).some((k) => !KEYS.includes(k))) throw new Error(`${what} must be {${KEYS.join(', ')}}`);
@@ -1535,10 +1535,23 @@
         if (given(s.angle)) { if (!finite(s.angle) || s.angle < 0.1 || s.angle > 360) throw new Error(`${what}.angle must be 0.1 to 360 degrees`); out.angle = s.angle; }
         if (out.depth !== undefined && (out.axis || out.angle !== undefined)) throw new Error(`${what}: give depth to extrude the outline, or axis and angle to turn it, not both`);
         if (given(s.cuts)) { if (!Array.isArray(s.cuts) || s.cuts.length > CUTS) throw new Error(`${what}.cuts must be at most ${CUTS} {${FORM.join(', ')}}`); out.cuts = s.cuts.map((/** @type {any} */ c, /** @type {number} */ k) => one(c, `${what}.cuts[${k}]`, FORM)); }
+        if (given(s.edges)) {
+          if (!Array.isArray(s.edges) || !s.edges.length || s.edges.length > CUTS) throw new Error(`${what}.edges must be 1 to ${CUTS} {at, radius, bevel, sides, holes}`);
+          if (out.axis) throw new Error(`${what}: a turned solid has no edges across an extrusion: round the corners of its outline instead`);
+          out.edges = s.edges.map((/** @type {any} */ e, /** @type {number} */ k) => {
+            const here = `${what}.edges[${k}]`; const EDGE = ['at', 'radius', 'bevel', 'sides', 'holes']; if (!e || typeof e !== 'object' || Object.keys(e).some((x) => !EDGE.includes(x))) throw new Error(`${here} must be {${EDGE.join(', ')}}`);
+            if (given(e.at) && !['start', 'end', 'both'].includes(e.at)) throw new Error(`${here}: at must be end, start or both`);
+            if (given(e.radius) === given(e.bevel)) throw new Error(`${here}: give radius, for a rounded edge, or bevel, for one cut at 45 degrees, one of the two`);
+            const size = given(e.radius) ? e.radius : e.bevel; if (!finite(size) || size <= 0 || size > 100) throw new Error(`${here}: radius and bevel are metres, above 0`);
+            if (given(e.sides) && (!Array.isArray(e.sides) || !e.sides.length || !e.sides.every((/** @type {any} */ n) => Number.isInteger(n) && n >= 0))) throw new Error(`${here}: sides must be numbers of the outline's sides, from 0`);
+            if (given(e.holes) && typeof e.holes !== 'boolean') throw new Error(`${here}: holes is true, false or null`);
+            return Object.fromEntries(EDGE.filter((x) => given(e[x])).map((x) => [x, e[x]]));
+          });
+        }
         if (out.keep === undefined && (!out.outline || out.depth === undefined && !out.axis)) throw new Error(`${what}: a new solid needs outline, its corners in the plane, and depth, or axis to be turned about`);
         return out;
       };
-      const solids = a.solids.map((/** @type {any} */ s, /** @type {number} */ i) => one(s, `solids[${i}]`, ['keep'].concat(FORM, 'cuts')));
+      const solids = a.solids.map((/** @type {any} */ s, /** @type {number} */ i) => one(s, `solids[${i}]`, ['keep'].concat(FORM, 'cuts', 'edges')));
       return { tool: 'set_type_solids', type: idOrRef(cs, a.type, 'type'), solids };
     }
     /**
@@ -3766,7 +3779,7 @@
       /** An attribute. @param {string} name */
       attribute: (name) => { const word = people ? D.require('ui/thing-words').attributeWord(name) : name; return people && word !== name ? people(word, name) : name; },
       /** What fits a material's category. @param {string} category */
-      category: (category) => { const key = 'element.edit.category.' + category; const word = people ? t(key) : key; return people && word !== key ? people(word.toLowerCase(), category) : category; },
+      category: (category) => { const key = 'element.edit.category.' + category; const word = people ? t(key) : key; return people && word !== key ? people(D.inline(word), category) : category; },
       /** The set a step writes, for a standard set only that these are properties. @param {string} set */
       set: (set) => (people && /^Pset_/.test(set || '') ? people(t('ai.change.pset'), set) : set),
       /** A set that a step names whole, to take it off or to write its quantities. @param {string} set */
@@ -3856,9 +3869,9 @@
     };
     /** ", type new-1" after a typed wall, slab or roof; a type of the model by its name where the caller knows it. */
     /** How a door opens, in words where the app has them. @param {string} v */
-    const opensAs = (v) => (DOOR_OPERATIONS.includes(v) ? t('model.typemaker.operation.' + v).toLowerCase() : v);
+    const opensAs = (v) => (DOOR_OPERATIONS.includes(v) ? D.inline(t('model.typemaker.operation.' + v)) : v);
     /** A door's operation or a window's panes, in words for a person. @param {any} op */
-    const fillSaid = (op) => { const [key, v] = op.operation ? ['operation', op.operation] : ['partitioning', op.partitioning]; const at = `model.typemaker.${key}.${v}`; const word = people && v ? t(at) : at; return people && word !== at ? people(word.toLowerCase(), v) : v; };
+    const fillSaid = (op) => { const [key, v] = op.operation ? ['operation', op.operation] : ['partitioning', op.partitioning]; const at = `model.typemaker.${key}.${v}`; const word = people && v ? t(at) : at; return people && word !== at ? people(D.inline(word), v) : v; };
     const typedText = (op) => (op.type !== undefined && op.type !== null ? t('ai.change.typed', { type: (typeFact(op) || {}).name || fmt(op.type) }) : '');
     /** ", load-bearing" and ", existing" after a step that gives them (a partition says it bears no load already). */
     const commonText = (op) => (typeof op.load_bearing === 'boolean' && !(op.partition && !op.load_bearing) ? t('ai.change.bearing.' + op.load_bearing) : '')
@@ -3903,6 +3916,8 @@
     const unsaid = (name, said) => { const n = String(name || ''); return n === said ? '' : n.startsWith(said + ' ') ? n.slice(said.length + 1) : n; };
     /** A step that names what it makes by the word it begins with says it once: "Byglar Byglar runt" (G594). @param {string} s */
     const once = (s) => s.replace(/^((?:new-\d+)? *)(\p{L}{3,}) \2(?=[ ,:]|$)/u, '$1$2');
+    /** What a document is called: its name with its number after, a sum of its bytes being no number to read. @param {any} op */
+    function documentName(op) { const sum = /^sha256:/.test(op.identification || ''); return op.name ? op.name + (op.identification && !sum && op.identification !== op.name ? ` (${op.identification})` : '') : sum ? op.location || op.identification : op.identification || op.location; }
     /**
      * A step in the person's language. typeOf, when given, names a type (or a road or bridge) of the model that a step refers to by its GlobalId, and gives
      * its thickness where the step takes it from the type (the tools' Typ, B-168). @param {any} op @param {(guid: string) => any} [typeOf]
@@ -4066,7 +4081,7 @@
         case 'set_responsible_party': return t('ai.change.set_responsible_party', { organization: op.organization, role: op.role ? ` (${partyRole(op)})` : '' })
           + (op.designation ? t('ai.change.party.designation', { designation: op.designation }) : '') + (op.contact_role ? t('ai.change.party.contact', { contact: op.contact_role }) : '')
           + (op.contact_person ? t('ai.change.party.person') : op.contact_person === '' ? t('ai.change.party.noperson') : '');
-        case 'set_document': return t(op.remove ? 'ai.change.set_document.remove' : 'ai.change.set_document', { ids: idsText(op.ids), doc: /^sha256:/.test(op.identification || '') ? op.name || op.location || op.identification : op.identification || op.name || op.location })
+        case 'set_document': return t(op.remove ? 'ai.change.set_document.remove' : 'ai.change.set_document', { ids: idsText(op.ids), doc: documentName(op) }) + (op.location && op.location !== documentName(op) ? t('ai.change.set_document.location', { value: op.location }) : '')
           + ['revision', 'created', 'revised', 'valid_from', 'valid_until', 'purpose'].filter((k) => op[k]).map((k) => t('ai.change.set_document.' + k, { value: op[k] })).join('');
         case 'set_group': if (given(op.id)) return t(op.remove ? 'ai.change.set_group.id.remove' : 'ai.change.set_group.id', { ids: idsText(op.ids), id: typeof op.id === 'number' ? '#' + op.id : op.id }) + (op.long_name ? `, ${op.long_name}` : '');
           return op.remove ? t(`ai.change.set_group.${op.kind}.remove`, { ids: idsText(op.ids), name: op.name })

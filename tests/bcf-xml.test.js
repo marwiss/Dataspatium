@@ -273,6 +273,12 @@
       assert.equal(issues.rank(r.status.toUpperCase()), want[r.status], 'in any case: ' + r.status);
       assert.equal(issues.rank(r.like), r.rank, `${r.status} is like ${r.like}`);
     }
+    // A status that denies its word, or that says nothing the app knows, is never done.
+    const ranks = (/** @type {string[]} */ list) => list.filter((x) => issues.rank(x) !== 2);
+    assert.deepEqual(ranks(['resolved', 'closed', 'Done', 'löst', 'klar', 'Klart', 'Stängd', 'åtgärdad', 'avslutad', 'Avklarad', 'erledigt', 'geschlossen', 'abgeschlossen', 'gelöst', 'behoben', 'Not urgent, closed']), [], 'done');
+    const open = ['unresolved', 'not resolved', 'not closed', 'NotClosed', 'not yet been resolved', 'olöst', 'ej löst', 'ej klar', 'inte klart än', 'oklar', 'ännu inte åtgärdad', 'nästan klar', 'ska vara klar', 'klar?', 'Closed?', 'inte stängd', 'nicht erledigt', 'noch nicht geschlossen', 'ungelöst', 'Nicht behoben', 'reopened', 'awaiting closed', 'offen'];
+    assert.deepEqual(open.filter((x) => issues.rank(x) !== 0), [], 'open');
+    assert.deepEqual(['Kanske', 'Klargörs', 'Lost', ''].map(issues.rank), [3, 3, 3, 3], 'not known');
     assert.ok(['Open', 'In progress', 'Resolved', 'Closed'].every((s) => issues.REVIEW_STATUSES.some((r) => r.like === s)), "Dataregium's defaults are the counterparts");
     const tk = D.require('viz/theme').tokens();
     const colors = issues.statusColors(issues.REVIEW_STATUSES.map((r) => r.status));

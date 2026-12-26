@@ -235,19 +235,19 @@
     }
 
     // ---- a table -----------------------------------------------------------------------------------------------------------------------
-    /** What a column may be called, the likeliest first: in Swedish, English, Danish and Norwegian, as planning programs export them. */
+    /** What a column may be called, the likeliest first: in Swedish, English, German, Danish and Norwegian, as planning programs export them. */
     const NAMES = {
-      code: ['beteckning', 'identification', 'aktivitets-id', 'aktivitetsid', 'activity id', 'activityid', 'aktivitet-id', 'uppgifts-id', 'task id', 'unikt id', 'unique id', 'uid', 'kod', 'code', 'id', 'wbs', 'sbs', 'nr'],
-      name: ['namn', 'name', 'uppgiftsnamn', 'task name', 'activity name', 'aktivitetsnamn', 'uppgift', 'task', 'aktivitet', 'activity', 'navn', 'opgavenavn', 'aktivitetsnavn', 'benämning', 'title'],
-      start: ['start', 'startdatum', 'start date', 'planned start', 'planerad start', 'börjar', 'startdato', 'early start'],
-      finish: ['slut', 'finish', 'slutdatum', 'finish date', 'end', 'end date', 'planned finish', 'planerat slut', 'klar', 'slutdato', 'slutt', 'early finish'],
-      days: ['dagar', 'days', 'varaktighet', 'duration', 'längd', 'original duration', 'varighet', 'dage', 'dager'],
-      level: ['niva', 'nivå', 'level', 'dispositionsnivå', 'outline level', 'dispositionsniveau', 'niveau'],
-      parent: ['del av', 'parent', 'överordnad', 'överordnad uppgift', 'parent id', 'del af'],
-      after: ['efter', 'after', 'föregående', 'föregående uppgifter', 'föregångare', 'predecessors', 'predecessor', 'foregående opgaver', 'forgjengere'],
-      done: ['fardigt', 'färdigt', '% färdigt', '% complete', 'percent complete', 'complete', 'done', 'klart', '% klart', 'klart i procent', 'activity % complete', '% færdig', '% fullført'],
-      actualStart: ['verklig start', 'faktisk start', 'actual start'], actualFinish: ['verkligt slut', 'faktiskt slut', 'actual finish'],
-      type: ['typ', 'type'], milestone: ['milstolpe', 'milestone', 'milepæl', 'milepæl', 'milepel'],
+      code: ['beteckning', 'identification', 'aktivitets-id', 'aktivitetsid', 'activity id', 'activityid', 'aktivitet-id', 'uppgifts-id', 'task id', 'unikt id', 'unique id', 'uid', 'eindeutige id', 'eindeutige nr.', 'eindeutige nr', 'vorgangs-id', 'vorgangsnummer', 'vorgangs-nr.', 'kennung', 'kod', 'code', 'id', 'wbs', 'sbs', 'psp-code', 'psp', 'nr', 'nr.'],
+      name: ['namn', 'name', 'uppgiftsnamn', 'task name', 'activity name', 'aktivitetsnamn', 'uppgift', 'task', 'aktivitet', 'activity', 'navn', 'opgavenavn', 'aktivitetsnavn', 'benämning', 'title', 'vorgangsname', 'vorgang', 'bezeichnung', 'aufgabenname', 'aufgabe', 'tätigkeit', 'aktivität'],
+      start: ['start', 'startdatum', 'start date', 'planned start', 'planerad start', 'börjar', 'startdato', 'early start', 'anfang', 'beginn', 'geplanter anfang', 'geplanter start', 'anfangsdatum', 'anfangstermin', 'starttermin'],
+      finish: ['slut', 'finish', 'slutdatum', 'finish date', 'end', 'end date', 'planned finish', 'planerat slut', 'klar', 'slutdato', 'slutt', 'early finish', 'ende', 'geplantes ende', 'enddatum', 'endtermin', 'fertig stellen', 'fertigstellung'],
+      days: ['dagar', 'days', 'varaktighet', 'duration', 'längd', 'original duration', 'varighet', 'dage', 'dager', 'dauer', 'tage', 'dauer (tage)', 'dauer in tagen'],
+      level: ['niva', 'nivå', 'level', 'dispositionsnivå', 'outline level', 'dispositionsniveau', 'niveau', 'ebene', 'gliederungsebene', 'stufe'],
+      parent: ['del av', 'parent', 'överordnad', 'överordnad uppgift', 'parent id', 'del af', 'teil von', 'übergeordnet', 'übergeordneter vorgang', 'sammelvorgang'],
+      after: ['efter', 'after', 'föregående', 'föregående uppgifter', 'föregångare', 'predecessors', 'predecessor', 'foregående opgaver', 'forgjengere', 'nach', 'vorgänger'],
+      done: ['fardigt', 'färdigt', '% färdigt', '% complete', 'percent complete', 'complete', 'done', 'klart', '% klart', 'klart i procent', 'activity % complete', '% færdig', '% fullført', '% abgeschlossen', 'abgeschlossen', '% fertig', 'fertig', 'fertig in %', 'fortschritt', 'fertigstellungsgrad'],
+      actualStart: ['verklig start', 'faktisk start', 'actual start', 'tatsächlicher anfang', 'tatsächlicher start', 'tatsächlicher beginn', 'ist-anfang', 'ist-start'], actualFinish: ['verkligt slut', 'faktiskt slut', 'actual finish', 'tatsächliches ende', 'ist-ende'],
+      type: ['typ', 'type'], milestone: ['milstolpe', 'milestone', 'milepæl', 'milepæl', 'milepel', 'meilenstein'],
     };
     const plainName = (v) => String(v === null || v === undefined ? '' : v).toLowerCase().replace(/[_\s]+/g, ' ').trim();
     /** Which column is which: {code: 0, name: 2 …}. @param {any[]} columns */
@@ -256,18 +256,18 @@
       for (const [key, list] of Object.entries(NAMES)) for (const n of list) { const i = names.indexOf(n); if (i >= 0 && !Object.values(out).includes(i)) { out[key] = i; break; } }
       return out;
     }
-    /** A day of a cell: a date, 2027-03-01 or 1.3.2027; a day written with slashes may be read two ways and is not. */
+    /** A day of a cell: a date, 2027-03-01, 1.3.2027 or as German programs write it, Mo 01.03.27; a day written with slashes may be read two ways and is not. */
     function cellDay(v) {
       if (v instanceof Date) { if (Number.isNaN(v.getTime())) return ''; const d = new Date(v.getTime() + 60000); return safeDay(`${String(d.getFullYear()).padStart(4, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); }
       const s = String(v === null || v === undefined ? '' : v).trim();
       const iso = /^(\d{4}-\d{2}-\d{2})(?:[T ]|$)/.exec(s);
       if (iso) return safeDay(iso[1]);
-      const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s|$)/.exec(s);
+      const week = /^(?:mo|di|mi|do|fr|sa|so)\.?,?\s+(\d{1,2}\.\d{1,2}\.)(\d{2})?(\d{2})(?:\s|$)/i.exec(s); const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s|$)/.exec(week ? week[1] + (week[2] || '20') + week[3] : s);
       return m ? safeDay(`${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`) : '';
     }
-    const cellNumber = (v) => (typeof v === 'number' ? v : (() => { const m = /^\s*(-?\d+(?:[.,]\d+)?)\s*(%|d|days?|dagar|dag|dage|dager)?\s*\??\s*$/i.exec(String(v === null || v === undefined ? '' : v)); return m ? Number(m[1].replace(',', '.')) : null; })());
-    const LINK = /^(.+?)\s*(FS|SS|FF|SF)?\s*([+-]\s*\d+)?\s*(?:d|days?|dagar|dgr)?$/i;
-    const SHORT = { FS: 'FINISH_START', SS: 'START_START', FF: 'FINISH_FINISH', SF: 'START_FINISH' };
+    const cellNumber = (v) => (typeof v === 'number' ? v : (() => { const m = /^\s*(-?\d+(?:[.,]\d+)?)\s*(%|d|days?|dagar|dag|dage|dager|tage?|tagen|tg|at)?\.?\s*\??\s*$/i.exec(String(v === null || v === undefined ? '' : v)); return m ? Number(m[1].replace(',', '.')) : null; })());
+    const LINK = /^(.+?)\s*(FS|SS|FF|SF|EA|AA|EE|AE)?\s*([+-]\s*\d+)?\s*(?:d|days?|dagar|dgr|tage?|tg|at)?$/i;
+    const SHORT = { FS: 'FINISH_START', SS: 'START_START', FF: 'FINISH_FINISH', SF: 'START_FINISH', EA: 'FINISH_START', AA: 'START_START', EE: 'FINISH_FINISH', AE: 'START_FINISH' };
     /**
      * A table's rows as a schedule: the columns by their names, a level or the task it is a part of, and what it follows as codes with
      * a kind and days, such as "A10; A20FS+2d". @param {any[]} columns @param {any[][]} rows @param {string} fileName @returns {FileProject[]}
@@ -281,13 +281,13 @@
       const amount = rows.map((r) => cellNumber(cell(r, 'done'))); const percent = amount.some((v) => v !== null && v > 1) || rows.some((r) => /%/.test(String(cell(r, 'done') || ''))) ? 100 : 1;
       const tasks = /** @type {FileTask[]} */ ([]); const at = new Map(); const raw = []; const way = [];
       // Beside a unique id a column ID is the row's number, which Project's predecessors name.
-      const byRow = c.code !== undefined && /^(unikt id|unique id|uid)$/.test(plainName(columns[c.code])) ? columns.map(plainName).indexOf('id') : -1; const rowAt = new Map();
+      const byRow = c.code !== undefined && /^(unikt id|unique id|uid|eindeutige (id|nr\.?))$/.test(plainName(columns[c.code])) ? columns.map(plainName).findIndex((x) => /^(id|nr\.?)$/.test(x)) : -1; const rowAt = new Map();
       rows.forEach((r, n) => {
         const code = clean(cell(r, 'code')); const name = clean(cell(r, 'name')) || code;
         if (!name) return;
         let start = cellDay(cell(r, 'start')); let finish = cellDay(cell(r, 'finish')); const days = cellNumber(cell(r, 'days'));
         for (const [key, got] of [['start', start], ['finish', finish]]) if (!got && String(cell(r, key) === null || cell(r, key) === undefined ? '' : cell(r, key)).trim()) note('dates');
-        const milestone = /^(1|true|ja|yes|x|sant)$/i.test(String(cell(r, 'milestone') === null ? '' : cell(r, 'milestone')).trim()) || days === 0;
+        const milestone = /^(1|true|ja|yes|x|sant|wahr)$/i.test(String(cell(r, 'milestone') === null ? '' : cell(r, 'milestone')).trim()) || days === 0;
         if (days !== null && days > 0 && days < 36500) { if (start && !finish) finish = shift(start, Math.ceil(days) - 1); else if (finish && !start) start = shift(finish, 1 - Math.ceil(days)); }
         const level = cellNumber(cell(r, 'level')); let parent = null;
         if (level !== null && level >= 1) { while (way.length && way[way.length - 1].level >= level) way.pop(); parent = way.length ? way[way.length - 1].i : null; way.push({ level, i: tasks.length }); }

@@ -84,19 +84,33 @@
         if (it.onSelect) it.onSelect();
       }
       const chosen = items.filter((x) => !x.separator);
-      const shown = () => buttons.filter((b) => !b.hidden);
+      const shown = () => /** @type {HTMLElement[]} */ (Array.from(el.querySelectorAll('.dm-menu-item'))).filter((b) => !b.hidden);
       const focusAt = (i) => { const list = shown(); if (!list.length) { (field || el).focus(); return; } const n = list.length; list[((i % n) + n) % n].focus(); };
       const at = () => shown().indexOf(/** @type {HTMLElement} */ (document.activeElement));
       /** Only the items that have every word written, in the label, the explanation or people's own words for it, under the headings that still have some. */
       const ranks = buttons.map(() => 1);
+      /** The menu as it is written: headings and items. */ const written = Array.from(el.children);
       const narrow = () => {
         const query = field ? field.value.trim() : '';
+        const found = query ? chosen.map((x) => findWords.rank(query, { name: x.label, words: x.words, more: x.hint })) : null;
+        const scores = found ? findWords.sift(found) : null;
         buttons.forEach((b, i) => {
-          const got = query ? findWords.rank(query, { name: chosen[i].label, words: chosen[i].words, more: chosen[i].hint }) : null; ranks[i] = got ? got.score : 1; b.hidden = !ranks[i];
+          const got = found ? found[i] : null; ranks[i] = scores ? scores[i] : 1; b.hidden = !ranks[i];
           const said = got ? findWords.why(got.by) : ''; let line = b.querySelector('.dm-find-why');
           if (said && !line) { line = h('span', { class: 'dm-menu-hint dm-find-why' }); b.appendChild(line); }
           if (line) { if (said) line.textContent = said; else line.remove(); }
         });
+        // The best answers first, each under its own heading: a section stands where its best item puts it.
+        const parts = /** @type {Array<{els: Element[], best: number}>} */ ([{ els: [], best: Infinity }]);
+        for (const child of written) {
+          if (child.matches('.dm-menu-heading, .dm-menu-sep')) parts.push({ els: [child], best: 0 });
+          else { const last = parts[parts.length - 1]; last.els.push(child); const i = buttons.indexOf(/** @type {HTMLElement} */ (child)); if (i >= 0 && last.best !== Infinity) last.best = Math.max(last.best, ranks[i]); }
+        }
+        const rankOf = (/** @type {Element} */ x) => { const i = buttons.indexOf(/** @type {HTMLElement} */ (x)); return i < 0 ? Infinity : ranks[i]; };
+        if (query) { parts.sort((a, b) => (a.best === b.best ? 0 : b.best - a.best)); for (const p of parts) p.els.sort((a, b) => (rankOf(a) === rankOf(b) ? 0 : rankOf(b) - rankOf(a))); }
+        const order = parts.flatMap((p) => p.els);
+        // Only what stands elsewhere is moved, so that the field keeps the focus.
+        order.forEach((x, i) => { if (el.children[i] !== x) el.insertBefore(x, el.children[i] || null); });
         let heading = /** @type {HTMLElement|null} */ (null);
         for (const child of /** @type {HTMLElement[]} */ (Array.from(el.children))) {
           if (child.matches('.dm-menu-heading, .dm-menu-sep')) { heading = child; heading.hidden = true; } else if (heading && child.matches('.dm-menu-item') && !child.hidden) heading.hidden = false;
@@ -272,7 +286,7 @@
       return out;
     }
 
-    let popSeq = 0;
+    let popSeq = 0; /** The least room between a panel and the window's left edge, in pixels. */ const EDGE = 8;
     /**
      * A panel that a button opens and closes under itself (the top bar's activity and notices, F587 a): not modal, its content
      * live elements that the caller keeps up to date, so that it is right while it is open. The panel lies in the button's own
@@ -298,6 +312,8 @@
         if (isOpen()) return;
         if (current) current.close(false);
         panel.hidden = false;
+        // Its right edge is the button's: under a button near the window's left edge it is moved in, so that its text is not cut.
+        panel.style.right = ''; const left = panel.getBoundingClientRect().left; if (left < EDGE) panel.style.right = `${Math.floor(left - EDGE)}px`;
         btn.setAttribute('aria-expanded', 'true');
         document.addEventListener('pointerdown', outside, true);
         const first = focusables()[0];

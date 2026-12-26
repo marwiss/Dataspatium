@@ -160,6 +160,7 @@
         for (let attempt = 0; attempt < 2 && !sent; attempt++) {
           const theirs = await github.fileAt(target, base, path);
           if (!(await upToDate(ctx, s, d.id, target, { repo, base, path }, theirs))) return;
+          if (!(await cdeSend.roomsFirst(ctx.ui, d.id, s.merge)).go) { s.notes.push(t('mergerooms.ask.stopped')); return; }
           const bytes = await reviewedBytes(ctx, await datasets.get(d.id), tr);
           if (bytes.byteLength > github.MAX_FILE) throw new Error(t('github.propose.err.toolarge', { size: i18n.formatBytes(bytes.byteLength) }));
           const sha = await github.blobSha(bytes);
@@ -193,7 +194,7 @@
 
     /** The sentences of the merge with the base branch, for the list Till CDE shows too. @param {any} m */
     const mergeWords = (m) => ({ theirs: t('github.merge.side.theirs', { branch: m.branch }), done: t('github.merge.done', { branch: m.branch }), failed: t('github.merge.failed', { branch: m.branch, detail: m.detail || '' }),
-      title: t('github.merge.conflict.title', { n: i18n.formatNumber((m.details || []).length), branch: m.branch }), hint: t('github.merge.conflict.hint', { branch: m.branch }), fileHint: t('github.merge.file.hint', { branch: m.branch }) });
+      title: t('github.merge.conflict.title', { n: D.require('ui/share/conflict-groups').groupsOf(m.details || []).length, branch: m.branch }), hint: t('github.merge.conflict.hint', { branch: m.branch }), fileHint: t('github.merge.file.hint', { branch: m.branch }) });
 
     /**
      * The panel under the GitHub card for the chosen model: what goes where, the button, and what the last proposal gave (the merge,
@@ -218,7 +219,7 @@
           repo && !(values && values.token) ? h('p', { class: 'dm-help dm-small', 'data-github-propose-token': '', text: t('github.propose.needs.token') }) : null,
           h('div', { class: 'dm-row-wrap' }, ctx.ui.button({ label: t('github.propose'), icon: 'share-2', loading: s.busy, disabled: !repo, title: t('github.propose.button.hint'), 'data-github-propose': '', onClick: () => run(d) })),
           s.merging !== null ? h('dm-progress', { value: String(Math.round(s.merging * 100)), label: t('github.merge.running', { branch: base }), 'data-github-merging': '' }) : null,
-          s.merge ? h('div', { 'data-github-merge': s.merge.state }, cdeSend.mergeView(s.merge, mergeWords(s.merge), { again: (map) => mergeAgain(d, map), redo: ifcMerge.standing(d.id, s.merge.mark), rooms: ifcMerge.standing(d.id, s.merge.mark) ? () => roomsAgain(d, s) : undefined })) : null,
+          s.merge ? h('div', { 'data-github-merge': s.merge.state }, cdeSend.mergeView(s.merge, mergeWords(s.merge), { again: (map) => mergeAgain(d, map), redo: ifcMerge.standing(d.id, s.merge.mark), rooms: () => roomsAgain(d, s) })) : null,
           s.notes.map((text) => h('p', { class: 'dm-help dm-small', 'data-github-propose-note': '', text })),
           s.error ? h('p', { class: 'dm-error', 'data-github-propose-error': '', text: s.error }) : null,
           s.done ? h('p', { class: 'dm-success', 'data-github-propose-done': String(s.done.number) },
@@ -229,7 +230,7 @@
       async function roomsAgain(d, s) {
         if (s.busy || !s.merge) return;
         s.busy = true;
-        const running = D.require('data/merge-rooms').recompute(d.id, s.merge.rooms, s.merge.mark); refresh();
+        const running = D.require('data/merge-rooms').recompute(d.id, s.merge.rooms, ifcMerge.standing(d.id, s.merge.mark) ? s.merge.mark : null); refresh();
         try { await running; } finally { s.busy = false; refresh(); }
       }
       /** Merge again with the encodings the person named, a merge that became the model taken back first. @param {any} d @param {Record<string, string>} map */
