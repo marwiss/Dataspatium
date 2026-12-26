@@ -178,6 +178,12 @@
     return `${got.canvas.width} × ${got.canvas.height}, ${Math.round(Number(got.dpi))} dpi`;
   }, 90000);
 
+  test('plan sheet: the resolution and the scale stand in their fields with the language\'s decimal sign', async (assert) => {
+    await load(); const { typed } = D.require('ui/bearbeta/plan-scan'); const i18n = D.require('ui/i18n'); const before = i18n.language(); await i18n.loadLanguage('de'); await i18n.loadLanguage('en');
+    try { assert.deepEqual(['sv', 'de', 'en'].map((l) => { i18n.setLanguage(l, { persist: false }); return typed(299.7234) + ' ' + typed(1000); }), ['299,72 1000', '299,72 1000', '299.72 1000']); } finally { i18n.setLanguage(before, { persist: false }); }
+    return 'ok';
+  });
+
   test('plan sheet: cleanup', async () => {
     for (const id of created) await datasets.remove(id).catch(() => {});
     return 'ok';

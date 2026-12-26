@@ -27,7 +27,7 @@
       is_postnr: '^\\d{3}$',
     };
     /** Identity numbers checked by dm_valid_id() in the SQLite engine. */
-    const ID_KINDS = ['se_pnr', 'se_orgnr', 'no_fnr', 'dk_cpr', 'fi_hetu', 'is_kt'];
+    const ID_KINDS = ['se_pnr', 'se_orgnr', 'no_fnr', 'dk_cpr', 'fi_hetu', 'is_kt', 'de_idnr', 'de_stnr', 'de_svnr'];
     const OPERATORS = { lt: '<', le: '<=', eq: '=', ne: '!=', ge: '>=', gt: '>' };
     const PARSERS = { number: 'dm_parse_number(%s, NULL)', integer: 'dm_parse_number(%s, NULL)', date: 'dm_parse_date(%s, NULL)', datetime: 'dm_parse_datetime(%s, NULL)', boolean: 'dm_parse_bool(%s)' };
     const newId = () => 'rule_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -231,10 +231,11 @@
     }
 
     /** Column names that hint at an identity number, and the kind a name points to when it is specific. */
-    const ID_NAME = /personnummer|personnr|samordningsnummer|^pnr$|organisationsnummer|orgnr|org_nr|cpr|f(ø|o|oe)dselsnummer|^fnr$|henkil(ö|o)tunnus|^hetu$|kennitala|^kt$/i;
-    const ID_HINTS = [[/organisationsnummer|orgnr|org_nr/i, 'se_orgnr'], [/cpr/i, 'dk_cpr'], [/f(ø|o|oe)dselsnummer|^fnr$/i, 'no_fnr'], [/henkil(ö|o)tunnus|^hetu$/i, 'fi_hetu'], [/kennitala|^kt$/i, 'is_kt']];
+    const ID_NAME = /personnummer|personnr|samordningsnummer|^pnr$|organisationsnummer|orgnr|org_nr|cpr|f(ø|o|oe)dselsnummer|^fnr$|henkil(ö|o)tunnus|^hetu$|kennitala|^kt$|steuer-?\s?_?(id|nr|nummer)|^st\.?-?\s?nr\.?$|^id-?nr\.?$|(sozial|renten)versicherungs-?\s?(nr|nummer)|^(sv|rv|vs)-?\s?(nr|nummer)\.?$/i;
+    const ID_HINTS = [[/organisationsnummer|orgnr|org_nr/i, 'se_orgnr'], [/cpr/i, 'dk_cpr'], [/f(ø|o|oe)dselsnummer|^fnr$/i, 'no_fnr'], [/henkil(ö|o)tunnus|^hetu$/i, 'fi_hetu'], [/kennitala|^kt$/i, 'is_kt'],
+      [/steuer-?\s?_?id|^id-?nr/i, 'de_idnr'], [/steuer-?\s?_?n|^st\.?-?\s?nr/i, 'de_stnr'], [/versicherungs|^(sv|rv|vs)-?\s?n/i, 'de_svnr']];
     /** Kinds from the strictest check to the loosest, to break ties (a valid kennitala is also a valid CPR date). */
-    const ID_STRICT = ['is_kt', 'no_fnr', 'fi_hetu', 'se_pnr', 'se_orgnr', 'dk_cpr'];
+    const ID_STRICT = ['de_svnr', 'de_idnr', 'is_kt', 'no_fnr', 'fi_hetu', 'se_pnr', 'se_orgnr', 'de_stnr', 'dk_cpr'];
     /** Postcode formats a "postnummer" column may follow. */
     const POSTCODES = ['se_postnr', 'postnr4', 'fi_postnr', 'is_postnr'];
 

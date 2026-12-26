@@ -174,6 +174,20 @@
     return 'ok';
   }, 60000);
 
+  test('personal ways: German tax and social insurance numbers are found in columns and running text, and numbers of cases, articles, phones and places are left alone', async (assert) => {
+    await group('share'); const scan = D.require('data/share-scan'); const { maskText } = D.require('data/personal-texts');
+    const ds = await datasets.create({ name: 'Personal', columns: ['Steuer-ID', 'Steuernummer', 'Sozialversicherungsnummer', 'Artikel'].map((name) => ({ name, type: 'text' })),
+      rows: [['86095742719', '198/815/08152', '65170839J003', '4006381333931'], ['47 036 892 816', '66815/08156', '65 170839 J 003', '4006381333948']] });
+    try { assert.deepEqual((await scan.columnFindings(ds.id)).map((f) => [f.column, f.kind, f.detail]), [['Steuer-ID', 'identifier', 'de_idnr'], ['Steuernummer', 'identifier', 'de_stnr'], ['Sozialversicherungsnummer', 'identifier', 'de_svnr']]); } finally { await datasets.remove(ds.id); }
+    const texts = { id: 'IdNr. 47 036 892 816 laut Bescheid', plain: '86095742719', sv: 'SV-Nr. 65 170839 J 003', word: 'Steuernummer: 123 456 78901', short: 'St.-Nr. 12/345/67890', printed: 'Bescheid 198/815/08152 vom 3.5.2026', elster: 'unter 9198081508152 geführt' };
+    assert.deepEqual((await scan.personalTexts(texts)).sort(), Object.keys(texts).sort());
+    assert.equal(await maskText(texts.id), 'IdNr. [***] laut Bescheid'); assert.equal(await maskText(texts.word), 'Steuernummer: [***]'); assert.equal(await maskText(texts.printed), 'Bescheid [***] vom 3.5.2026');
+    // The number of the case has a check digit that fits one of Nordrhein-Westfalen, and the place holds a valid Steuer-ID among its decimals.
+    const others = { gtin: '4006381333931', order: 'Best.-Nr. 1234567890', case: 'Az. 123/2024/0050', phone: '07121/12345', place: 'POINT(14.86095742719 57.47036892816)', drawing: 'Blatt 198/815/08152/3', digit: '198/815/08153', wrong: '47036892817', room: 'Raum 12/345' };
+    assert.deepEqual(await scan.personalTexts(others), []);
+    return 'ok';
+  }, 60000);
+
   test('personal ways: columns with people\'s names are found by their values, a column called Namn is named, and things are left alone (K33)', async (assert) => {
     await group('share'); const scan = D.require('data/share-scan');
     const people = [['Anna Lind', 'Berg, Erik', 'Kök', 'Stora Torget', 'Vägg A1'], ['Erik af Berg', 'Lind, Anna', 'Hall', 'Norra Skolan', 'Vägg A2'], ['Karin Ek-Holm', 'Ek, Karin', 'Sovrum', 'Gamla Bron', 'Dörr B']];

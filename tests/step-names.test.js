@@ -80,6 +80,17 @@
     return got.text;
   });
 
+  test('step names: a proposed hole named after its kind is not said twice', async (assert) => {
+    await load(); const tools = D.require('ai/write-tools'); const i18n = D.require('ui/i18n'); const before = i18n.language(); await i18n.loadLanguage('de'); await i18n.loadLanguage('en');
+    const said = (/** @type {string} */ name) => tools.describeParts({ tool: 'create_element', ref: 'new-1', ifc_class: 'IfcVirtualElement', predefined_type: 'PROVISIONFORVOID', name, storey: 'Plan 1' }, null, (/** @type {any} */ id) => ({ text: String(id) })).map((/** @type {any} */ p) => (typeof p === 'string' ? p : p.text)).join('');
+    try {
+      for (const [l, name, whole] of [['sv', 'Hål 250 × 250 för V1', 'Hål 250 × 250 för V1 (hålförslag)'], ['de', 'Durchbruch 250 × 250 für V1', 'Durchbruch 250 × 250 für V1 (vorgeschlagener Durchbruch)'], ['en', 'Hole 250 × 250 for V1', 'Hole 250 × 250 for V1 (proposed hole)']]) {
+        i18n.setLanguage(l, { persist: false }); assert.ok(said(name).includes(whole), said(name)); assert.ok(said('X1').includes(i18n.t('thing.kind.PROVISIONFORVOID') + ' X1'), 'another name after the word: ' + said('X1'));
+      }
+    } finally { i18n.setLanguage(before, { persist: false }); }
+    return 'ok';
+  });
+
   test('step names: whole sets, kinds of values, how things meet and the attributes of a record stand in the app\'s words too (P-2326)', async (assert) => {
     const { tools } = await load(); const { t, formatNumber } = D.require('ui/i18n'); const words = D.require('ui/thing-words'); const none = (/** @type {any} */ id) => ({ text: 'T' + id, tip: '#' + id });
     const said = (/** @type {any} */ op) => { const parts = tools.describeParts(op, null, none); return { text: parts.map((p) => (typeof p === 'string' ? p : p.text)).join(''), tips: parts.filter((p) => typeof p !== 'string').map((p) => p.tip) }; };

@@ -3760,8 +3760,9 @@
       /** A class with its predefined type and, for one of the person's own, its object type; `name` when the name says the thing already. @param {string} cls @param {string|null|undefined} kind @param {string} [own] @param {string} [name] */
       cls(cls, kind, own, name) {
         const raw = `${cls}${kind ? ' ' + kind : ''}`; if (!people) return raw + (name ? ' ' + name : '');
-        const word = own || D.require('ui/thing-words').kindOf(cls, kind); const same = name && name.toLowerCase().includes(word.toLowerCase());
-        return people(!name ? word : same ? name : `${word} ${name}`, own ? `${raw} ${own}` : raw);
+        const word = own || D.require('ui/thing-words').kindOf(cls, kind); const low = word.toLowerCase(); const first = name ? name.toLowerCase().split(/\s/)[0] : '';
+        // A name that begins with a part of the word ("Hål 250 × 250", hålförslag) is not said twice: the word stands after it.
+        return people(!name ? word : name.toLowerCase().includes(low) ? name : first.length > 2 && low.includes(first) ? `${name} (${word})` : `${word} ${name}`, own ? `${raw} ${own}` : raw);
       },
       /** A predefined type alone. @param {string} kind */
       kind: (kind) => { const word = people && D.require('ui/thing-words').kindWord(kind); return people && word ? people(word, kind) : kind; },

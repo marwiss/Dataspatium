@@ -164,7 +164,7 @@
     return c === 10 ? null : first8 + (c === 11 ? 0 : c) + century;
   }
 
-  test('operations2: Nordic identity numbers are checked with their check digits and dates', async (assert) => {
+  test('operations2: Nordic and German identity numbers are checked with their check digits and dates', async (assert) => {
     let nb = null; for (let i = 100; !nb; i++) nb = norwegian('010190' + i);
     let kt = null; for (let i = 20; !kt; i++) kt = icelandic('120160' + i, 9);
     const rows = [
@@ -175,6 +175,11 @@
       ['fi_hetu', finnish('131052', '-', '308'), '131052-308X'],
       ['dk_cpr', '0101901234', '3102901234'],
       ['is_kt', kt, kt.slice(0, 8) + ((Number(kt[8]) + 1) % 10) + kt[9]],
+      ['de_idnr', '47 036 892 816', '47036892817'], ['de_idnr', '86095742719', '11111111111'],
+      ['de_svnr', '65 170839 J 003', '65 310239 J 003'], ['de_svnr', '65170839J003', '65170839J004'],
+      // One number of each way the states reckon, in the 13 digits and as an assessment prints it (ELSTER's own examples).
+      ...['2866081508156', '9198081508152', '1197081508154', '2497012301233', '2293081508150', '2653081508158', '2388081508158', '5400081508159', '2799081508152', '2138081508154', '4198081508152',
+        '66815/08156', '198/815/08152', '400/8150/8159', '99/815/08152', '053 815 08158'].map((x) => ['de_stnr', x, x.slice(0, -1) + ((Number(x.slice(-1)) + 5) % 10)]),
     ];
     const id = await make('Nummer', [['slag', 'text'], ['giltigt', 'text'], ['ogiltigt', 'text']], rows);
     const results = [];

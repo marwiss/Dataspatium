@@ -569,7 +569,53 @@
       return day <= new Date(Date.UTC(year, month, 0)).getUTCDate();
     }
     /**
-     * Nordic identity numbers: Swedish personnummer and samordningsnummer (date + Luhn), organisationsnummer
+     * The check digit of a German Steuernummer in its 13 digits, by the state it is of; false for a state or a district there is none of.
+     * The Bayerisches Landesamt für Steuern, "Prüfung der Steuer- und Steueridentifikationsnummer" (16 November 2026), chapters 4 and 6:
+     * https://download.elster.de/download/schnittstellen/Pruefung_der_Steuer_und_Steueridentifikatsnummer.pdf
+     */
+    function taxNumber(d) {
+      if (!/^(?:1[01]|2[1-46-8]|3[0-2]|4[01]|5\d|9\d)\d{2}0\d{8}$/.test(d)) return false;
+      var n = d.split('').map(Number); var state = d.slice(0, 2); var nrw = d[0] === '5'; var part = d.slice(5, nrw ? 9 : 8);
+      if (nrw ? /^0(000|998|999)$/.test(part) || Number(d.slice(9)) < 10 : /^(000|998|999)$/.test(part)) return false;
+      if (/^(9|10|3|4)/.test(d) && Number(part) < 100) return false;
+      var sum = function (f) { return f.reduce(function (a, w, i) { return a + w * n[i]; }, 0); };
+      if (state === '27') { // the modified method of 11
+        var s = [0, 0, 1, 2, 0, 1, 2, 1, 2, 1, 2, 1].reduce(function (a, w, i) { var p = w * n[i]; return a + (p > 9 ? p % 10 + 1 : p); }, 0);
+        return (10 - s % 10) % 10 === n[12];
+      }
+      if (state === '28' || state === '26' || state === '21') { // the method of 2
+        var f = [0, 0, 512, 256, 0, 128, 64, 32, 16, 8, 4, 2];
+        var t = [0, 0, 9, 8, 0, 7, 6, 5, 4, 3, 2, 1].reduce(function (a, w, i) { var p = (n[i] + w) % 10 * f[i]; return a + (p ? (p - 1) % 9 + 1 : 0); }, 0);
+        return (10 - t % 10) % 10 === n[12];
+      }
+      if (nrw) return sum([0, 3, 2, 1, 0, 7, 6, 5, 4, 3, 2, 1]) % 11 === n[12];
+      var eleven = function (w) { return (11 - sum(w) % 11) % 11 === n[12]; };
+      var lower = [0, 0, 2, 9, 0, 8, 7, 6, 5, 4, 3, 2];
+      if (state === '11') return eleven([0, 0, 0, 0, 0, 7, 6, 5, 8, 4, 3, 2]) || eleven(lower);
+      if (state === '23') return eleven(lower);
+      if (state === '24' || state === '22') return eleven([0, 0, 4, 3, 0, 2, 7, 6, 5, 4, 3, 2]);
+      return eleven([0, 5, 4, 3, 0, 2, 7, 6, 5, 4, 3, 2]);
+    }
+    /** The 13 digits a Steuernummer may stand for as an assessment prints it: each form belongs to some of the states. */
+    function taxForms(s) {
+      if (/^\d{13}$/.test(s)) return [s];
+      var g = s.split(/ ?\/ ?| /); var form = g.map(function (x) { return x.length; }).join('/');
+      var put = function (lands) { return lands.map(function (l) { return l + '0' + g.slice(1).join(''); }); };
+      if (!g.every(function (x) { return /^\d+$/.test(x); })) return [];
+      if (form === '5/5') return ['28' + g[0].slice(0, 2) + '0' + g[0].slice(2) + g[1]];
+      if (form === '3/4/4') return put(['5' + g[0]]);
+      if (form === '2/3/5') return put(['11', '24', '22', '23', '27', '21', '26'].map(function (l) { return l + g[0]; }));
+      if (form !== '3/3/5') return [];
+      return put(['9' + g[0]].concat({ 0: ['3' + g[0], '4' + g[0], '1' + g[0], '26' + g[0].slice(1)], 1: ['3' + g[0], '4' + g[0]], 2: ['3' + g[0]] }[g[0][0]] || []));
+    }
+    /** The areas of the German pension insurance in a Versicherungsnummer: each state's, the same for the Bund (+40), and the Bund's and the miners' own. */
+    var AREAS = ['02', '03', '04', '08', '09', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '23', '24', '25', '26', '28', '29'];
+    AREAS = AREAS.concat(AREAS.map(function (a) { return String(Number(a) + 40); }), ['38', '39', '40', '80', '81', '82', '89']);
+
+    /**
+     * Identity numbers. German: the Steuer-ID (check digit, and one digit twice or three times among the first ten), the Steuernummer
+     * (taxNumber) and the Versicherungsnummer of the social insurance (area, birthday, check digit; § 2 VKVV and its annex,
+     * https://www.gesetze-im-internet.de/vkvv/__2.html). Nordic: Swedish personnummer and samordningsnummer (date + Luhn), organisationsnummer
      * (Luhn, third digit at least 2), Norwegian fødselsnummer and D-number (two mod-11 check digits), Danish
      * CPR (date only; CPR has had no check digit since 2007), Finnish henkilötunnus (check character) and
      * Icelandic kennitala (mod-11 check digit).
@@ -627,13 +673,38 @@
           var base = k[9] === 8 ? 1800 : k[9] === 9 ? 1900 : 2000;
           return validDay(base + k[4] * 10 + k[5], k[2] * 10 + k[3], kd) ? 1 : 0;
         }
+        case 'de_idnr': {
+          if (!/^[1-9]\d{10}$/.test(digits)) return 0;
+          var ten10 = digits.slice(0, 10); var counts = {};
+          ten10.split('').forEach(function (ch) { counts[ch] = (counts[ch] || 0) + 1; });
+          var more = Object.keys(counts).filter(function (ch) { return counts[ch] > 1; });
+          if (more.length !== 1 || counts[more[0]] > 3 || /(\d)\1\1/.test(ten10)) return 0;
+          var p = 10;
+          for (var i = 0; i < 10; i++) p = 2 * ((Number(ten10[i]) + p) % 10 || 10) % 11;
+          return (11 - p) % 10 === Number(digits[10]) ? 1 : 0;
+        }
+        case 'de_stnr': return taxForms(s).some(taxNumber) ? 1 : 0;
+        case 'de_svnr': {
+          var v = /^(\d{2})(\d{2})(\d{2})(\d{2})([A-Z])(\d{2})(\d)$/.exec(s.replace(/\s/g, ''));
+          if (!v || AREAS.indexOf(v[1]) < 0) return 0;
+          if (!validDay(1900 + Number(v[4]), Number(v[3]), Number(v[2])) && !validDay(2000 + Number(v[4]), Number(v[3]), Number(v[2]))) return 0;
+          var all = v[1] + v[2] + v[3] + v[4] + String(v[5].charCodeAt(0) - 64).padStart(2, '0') + v[6];
+          var cross = [2, 1, 2, 5, 7, 1, 2, 1, 2, 1, 2, 1].reduce(function (a, w, i) { var x = w * Number(all[i]); return a + Math.floor(x / 10) + x % 10; }, 0);
+          return cross % 10 === Number(v[7]) ? 1 : 0;
+        }
         default: return null;
       }
     }
+    /** Whether 13 digits are the number of an article (GTIN), whose own check digit fits. */
+    function isGtin(d) {
+      return /^\d{13}$/.test(d) && d.split('').reduce(function (a, ch, i) { return a + Number(ch) * (i % 2 ? 3 : 1); }, 0) % 10 === 0;
+    }
 
     /**
-     * Personal data inside running text: e-mail addresses, Nordic identity numbers that pass their own checks, and phone
-     * numbers in the international form or a mobile's, Swedish or German. Names and addresses cannot be recognised this way.
+     * Personal data inside running text: e-mail addresses, Nordic and German identity numbers that pass their own checks, and phone
+     * numbers in the international form or a mobile's, Swedish or German. A Steuernummer after its own word counts as it is written;
+     * without the word only as an assessment prints it with slashes, or in 13 digits that are no article's number, and with a check digit
+     * that fits: a case's number with a year in the middle (123/2024/0045) and a telephone's (07121/12345) are none. Names and addresses cannot be recognised this way.
      */
     var PERSONAL = [
       { re: /[^\s@<>"',;:()\[\]{}]+@[^\s@<>"',;:()\[\]{}]+\.[A-Za-z]{2,}/g },
@@ -645,10 +716,15 @@
       { re: /\b07\d[- ]?\d{3}[- ]?\d{2}[- ]?\d{2}\b/g },
       { re: /\+\d{1,3} ?\(0\) ?\d(?:[ /-]{0,3}\d){6,11}\b/g },
       { re: /\b01[5-7]\d(?: ?[/-] ?| )?\d(?:[ -]?\d){6,7}\b/g },
+      { re: /(?<=(?:steuer-?\s?(?:nummer|nr)|\bst\.?-?\s?nr)\.?\s{0,3}[:=]?\s{0,3})(?:\d{2,3} ?[ /] ?\d{3} ?[ /] ?\d{5}|\d{5} ?[ /] ?\d{5}|\d{3} ?[ /] ?\d{4} ?[ /] ?\d{4}|\d{13}|\d{10,11})(?!\d)/gi },
+      { re: /(?<![\w.,/-])(?:\d{2,3}\/\d{3}\/\d{5}|[1-9]\d{4}\/\d{5}|\d{3}\/(?!(?:19|20)\d{2}\/)\d{4}\/\d{4})(?![\w/-]|[.,]\d)/g, kinds: ['de_stnr'] },
+      { re: /(?<![\w.,/-])\d{13}(?![\w/-]|[.,]\d)/g, kinds: ['de_stnr'], not: isGtin },
+      { re: /(?<![\w.,/-])[1-9]\d(?:\d{9}|(?: \d{3}){3})(?![\w/-]|[.,]\d)/g, kinds: ['de_idnr'] },
+      { re: /\b\d{2} ?\d{6} ?[A-Z] ?\d{2} ?\d\b/g, kinds: ['de_svnr'] },
     ];
     var MASK = '[***]';
     function isPersonal(pattern, match) {
-      return !pattern.kinds || pattern.kinds.some(function (kind) { return validId(match, kind) === 1; });
+      return !pattern.kinds || !(pattern.not && pattern.not(match)) && pattern.kinds.some(function (kind) { return validId(match, kind) === 1; });
     }
     function hasPersonal(x) {
       if (x === null || x === undefined || typeof x !== 'string') return 0;
