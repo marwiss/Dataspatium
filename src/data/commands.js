@@ -19,8 +19,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/commands-proposals', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check', 'data/commands-tables', 'data/commands-ground', 'data/commands-models', 'data/approval-words', 'data/commands-ready', 'data/ai-policy'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, proposalCommands, pictures, pictureCommands, flowCheck, tableCommands, groundCommands, modelCommands, approvalWords, readyCommands, aiPolicy) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/operation-search', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/commands-proposals', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check', 'data/commands-tables', 'data/commands-ground', 'data/commands-models', 'data/approval-words', 'data/commands-ready', 'data/ai-policy'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, operationSearch, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, proposalCommands, pictures, pictureCommands, flowCheck, tableCommands, groundCommands, modelCommands, approvalWords, readyCommands, aiPolicy) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200; const MAX_PARTS = 500;
       const MAX_TEXT = 8000;
@@ -386,11 +386,13 @@
         }
       }
 
+      /** The version on its server a dataset is a copy of, null when it came from no server's document. @param {any} d */
+      const serverVersion = (d) => { const cde = d.source && d.source.cde; return cde && cde.documentId && Number(cde.versionIndex) >= 1 ? Number(cde.versionIndex) : null; };
       // ---------------------------------------------------------------------------- reading
       define({
         name: 'list_datasets',
         async run() {
-          return { datasets: (await datasets.list()).map((d) => ({ id: d.id, name: d.name, kind: d.kind || 'table', rows: d.rowCount || 0, columns: d.columnCount || 0 })) };
+          return { datasets: (await datasets.list()).map((d) => ({ id: d.id, name: d.name, kind: d.kind || 'table', rows: d.rowCount || 0, columns: d.columnCount || 0, server_version: serverVersion(d) })) };
         },
       });
       define({
@@ -456,19 +458,17 @@
           }
         },
       });
-      /** list_operations with words to search for: every one in the address, the title or the description; without a group in all of them. */
+      /** list_operations with words to search for, in any of the three languages (data/operation-search): the best first, and without a group in all of them. */
       async function searchOperations(a, ctx) {
-        const words = String(a.text).toLocaleLowerCase('sv').split(/[\s_.]+/).filter(Boolean); const cmd = registry.get('list_operations'); const { text: _text, ...rest } = a; const first = await cmd.run(rest, ctx);
+        const cmd = registry.get('list_operations'); const { text: _text, ...rest } = a; const first = await cmd.run(rest, ctx);
         const about = new Map(); const ownGroups = new Set(['table', ...TABLE_GROUPS()]); const lists = a.group ? [first] : [first].concat(await Promise.all(first.groups.filter((g) => !ownGroups.has(g)).map((g) => cmd.run({ group: g }, ctx))));
         // What an operation does stands in its description; the lists give only its first sentence.
-        if (tier.shows('cmd:change_model') && (!a.group || a.group === 'model')) { const { ops: made, queries } = await modelCatalogue(ctx.ai); for (const x of made.concat(queries)) about.set('model.' + x.name, x.description); }
-        const hay = (x) => { const help = t('op.' + x.id + '.help'); return [x.address, x.title, x.group || '', about.get(x.address) || '', /^table\./.test(x.address) && help !== 'op.' + x.id + '.help' ? help : ''].join(' ').toLocaleLowerCase('sv').replace(/_/g, ' '); };
-        const seen = new Set(); const found = new Map(); const all = lists.flatMap((l) => l.operations).filter((x) => { if (seen.has(x.address)) return false; seen.add(x.address); const h = hay(x); found.set(x.address, words.filter((w) => h.includes(w)).length); return true; });
-        // None with every word: those with most of them, so that a word too many does not hide the operation that does it.
-        const every = all.filter((x) => found.get(x.address) === words.length); const most = every.length ? 0 : Math.max(0, ...found.values()); const hits = every.length || !most ? every : all.filter((x) => found.get(x.address) === most).slice(0, 20);
-        // Those with every word in their own name come first.
-        const inName = (x) => { const n = (x.address + ' ' + x.title).toLocaleLowerCase('sv'); return words.every((w) => n.includes(w)) ? 0 : 1; }; hits.sort((x, y) => inName(x) - inName(y));
-        return Object.assign({ operations: hits, groups: first.groups }, every.length || !most ? {} : { partly: true });
+        if (tier.shows('cmd:change_model') && (!a.group || a.group === 'model')) { const { ops: made, queries } = await modelCatalogue(ctx.ai); for (const x of made.concat(queries)) about.set('model.' + x.name, x); }
+        const told = (/** @type {string} */ key) => { const said = t(key); return said === key ? '' : said.replace(/\{[^}]*\}/g, ' '); };
+        const seen = new Set(); const all = lists.flatMap((l) => l.operations).filter((x) => !seen.has(x.address) && !!seen.add(x.address));
+        const rows = all.map((x) => { const own = about.get(x.address); return { name: x.address, title: x.title, about: own ? own.description : /^table\./.test(x.address) ? told('op.' + x.id + '.help') : '', args: own ? Object.keys((own.parameters && own.parameters.properties) || {}) : [], said: own ? told('ai.change.' + x.id) : x.group || '', of: x }; });
+        const { hits, partly } = operationSearch.search(a.text, rows);
+        return Object.assign({ operations: hits.map((x) => x.of), groups: first.groups }, partly ? { partly: true } : {});
       }
       define({
         name: 'list_operations',
@@ -1143,8 +1143,30 @@
           const { opencde, connector } = await cde(a.source);
           const p = await cdeProject(opencde, connector, a.project);
           const entry = one(await opencde.filesList(connector, p.project_id), a.file, (f) => f.documentId, (f) => f.filename, 'file');
-          const meta = await opencde.importFile(connector, p, entry);
-          return { id: meta.id, name: meta.name, kind: meta.kind || 'table' };
+          // The copies there are of the same document: this one lies beside them and changes none (P-3085).
+          const copies = entry.documentId ? (await datasets.list()).filter((d) => d.source && d.source.cde && d.source.cde.documentId === entry.documentId && d.source.cde.connectorId === connector.id).map((d) => ({ id: d.id, name: d.name, server_version: serverVersion(d) })) : [];
+          const meta = await opencde.importFile(connector, p, entry); const at = Number(entry.versionIndex);
+          return { id: meta.id, name: meta.name, kind: meta.kind || 'table', server_version: at >= 1 ? at : null, other_copies: copies };
+        },
+      });
+      /** The model a command is to bring to its server's latest version, and what stops it, told before the person is asked. @param {any} a */
+      async function toUpdate(a) {
+        const d = await modelDataset(a.dataset); await openCde(); const work = D.require('data/work-copies'); const cde = work.documentOf(d);
+        if (!cde || !work.mergeable(d)) throw new Error(t('commands.err.cde.copy', { name: d.name }));
+        const connector = await work.sourceOf(cde); const steps = await work.unsent(d);
+        if (steps && a.own_changes !== 'replace') throw new Error(t('commands.err.cde.own', { name: d.name, n: steps }));
+        return { d, cde, work, connector, steps };
+      }
+      define({
+        name: 'cde_update_dataset',
+        async before(a) { await toUpdate(a); },
+        async run(a) {
+          const { d, cde, work, connector, steps } = await toUpdate(a); const from = Number(cde.versionIndex); const { newer, version } = await (await openCde()).newerVersion(connector, d);
+          if (!version) throw new Error(t('work.err.gone'));
+          const told = { id: d.id, name: d.name, from, own_changes: steps };
+          if (!newer) return Object.assign(told, { updated: false, server_version: from, saved_version: null, note: null });
+          const got = await work.adopt(connector, d.id, version, steps);
+          return Object.assign(told, { updated: true, server_version: Number(version.version_index), saved_version: got.saved, note: got.ownNames || null });
         },
       });
 

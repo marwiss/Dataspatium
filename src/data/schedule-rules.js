@@ -45,7 +45,10 @@
         for (const [e, v] of got[0] ? got[0].values : []) { const k = Number(e); if (!of.has(k)) of.set(k, []); of.get(k).push(text(v)); }
         props.set(prop, of);
       }
-      return { elements, props, moves: await guidMoves.of(id) };
+      // A rule's class takes its subclasses too (P-3086): IfcWall is IfcWallStandardCase, and IfcElement every element.
+      const classes = new Map(); const named = [...new Set(rules.map((r) => r.cls).filter(Boolean))]; const schema = String((((await datasets.get(id)) || {}).model || {}).schema || '');
+      if (named.length) { const lint = await D.ensure(['kontrollera'], () => D.require('data/ids-lint')); for (const cls of named) { const under = await lint.under(schema, cls); classes.set(cls, new Set(under && under.length ? under : [cls.toUpperCase()])); } }
+      return { elements, props, classes, moves: await guidMoves.of(id) };
     }
     /** The task a rule names, also when it has another GlobalId since. @param {Rule} r @param {any[]} tasks @param {{moves?: Record<string, string>}|null} data */
     const taskOf = (r, tasks, data) => tasks.find((k) => k.guid === r.task) || (data && data.moves && data.moves[r.task] ? tasks.find((k) => k.guid === /** @type {any} */ (data.moves)[r.task]) : undefined);
@@ -56,20 +59,20 @@
     }
 
     /**
-     * What a rule takes: the elements by task. @param {Rule} r @param {{elements: Element[], props: Map<string, Map<number, string[]>>}} data
+     * What a rule takes: the elements by task. @param {Rule} r @param {{elements: Element[], props: Map<string, Map<number, string[]>>, classes?: Map<string, Set<string>>}} data
      * @param {any[]} tasks the schedule's @returns {Map<number, number[]>}
      */
     function take(r, data, tasks) {
       const out = new Map();
       if (lacks(r)) return out;
-      const of = r.prop ? data.props.get(r.prop) || new Map() : null;
+      const of = r.prop ? data.props.get(r.prop) || new Map() : null; const classes = r.cls && data.classes ? data.classes.get(r.cls) : null;
       const byCode = new Map();
       if (r.by) for (const k of tasks) { const code = text(k.identification).toLowerCase(); if (code && !byCode.has(code)) byCode.set(code, k.id); }
       const own = r.by ? null : taskOf(r, tasks, data);
       if (!r.by && !own) return out;
       for (const e of data.elements) {
         if (r.storey && !same(e.vaning, r.storey)) continue;
-        if (r.cls && !same(e.typ, r.cls)) continue;
+        if (r.cls && !(classes ? classes.has(text(e.typ).toUpperCase()) : same(e.typ, r.cls))) continue;
         if (r.type && !same(e.typnamn, r.type) && !same(e.objekttyp, r.type)) continue;
         const values = of ? of.get(e.id) || [] : [];
         if (of && r.by !== 'prop' && !(r.value ? values.some((v) => same(v, r.value)) : values.some(Boolean))) continue;

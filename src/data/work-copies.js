@@ -235,7 +235,21 @@
       } finally { joining.delete(id); }
     }
 
+    /** What a model has that was never sent: its steps and drafts. @param {any} d */
+    async function unsent(d) { const f = await facts((await datasets.get(d.id)) || d); return f ? f.steps + f.drafts : 0; }
+    /**
+     * The server's version in the model's place, an undoable step (Uppdatera till version N and `cde_update_dataset`): a model with steps
+     * never sent is kept as a version first. Whoever calls has asked the person. @param {any} connector @param {string} id
+     * @param {any} version a DocumentVersion @param {number} steps those never sent @returns {Promise<{number: string, saved: string|null, ownNames: string}>}
+     */
+    async function adopt(connector, id, version, steps) {
+      const number = String(version.version_number || version.version_index); const saved = steps ? t('work.saved.adopt', { version: number }) : null;
+      if (saved) await datasets.snapshot(id, saved);
+      const { ownNames = '' } = await opencde.adoptStored(connector, id, version) || {};
+      return { number, saved, ownNames };
+    }
+
     datasets.subscribe((type, payload) => { if (type === 'deleted' && payload && payload.id) { counted.delete(payload.id); for (const end of ['', ':other']) idb.deleteSetting(PREFIX + payload.id + end).catch(() => {}); } });
-    return { documentOf, isTable, mergeable, seen, facts, list, check, told, join, choose, offline, subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); } };
+    return { documentOf, sourceOf, unsent, adopt, isTable, mergeable, seen, facts, list, check, told, join, choose, offline, subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); } };
   });
 })();

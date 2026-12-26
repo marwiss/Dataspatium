@@ -801,7 +801,7 @@ Reads; was `model_operations`.
 Arguments:
 
 - `group` (text, may be left out): table (also null): everything apply_operation runs; check: the checks run_check runs; analysis: the analyses run_analysis runs; model: the modelling operations of ifc-model-ops and the model's read tools; plan, layer, drawing: those of plans, map layers and DXF drawings; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code).
-- `text` (text, may be left out): words to search for, all of them in the address, the title or the description; with group null in every group.
+- `text` (text, may be left out): words to search for, all of them, in Swedish, English or German; the operations whose name has them come first; with group null in every group.
 
 Answer: `operations`, `groups`, `form`, `version`, `partly`.
 
@@ -1190,7 +1190,7 @@ Arguments:
 
 - `a` (object): the first set.
 - `a.dataset` (text): the model: dataset id or exact name.
-- `a.types` (list, may be left out): IFC classes, null for every element.
+- `a.types` (list, may be left out): IFC classes, each with its subclasses, null for every element.
 - `a.where` (object, may be left out): conditions that must all hold, null for none.
 - `a.where.storey` (text, may be left out): only what stands on this storey, by its exact name.
 - `a.where.system` (text, may be left out): only what belongs to this system (IfcSystem and its kinds), by its exact name.
@@ -1207,7 +1207,7 @@ Arguments:
 - `group_by` (text, may be left out): element sorts the clashes into groups, each clash under the one of its two elements that has the most clashes, a when equal; null for no groups: `element`.
 - `group_limit` (whole number, may be left out): at most this many groups in the answer, null for 200; read only with group_by.
 
-Answer: `count`, `set_a`, `set_b`, `untried`, `clashes`, `truncated`, `groups`, `group_count`, `groups_truncated`.
+Answer: `count`, `set_a`, `set_b`, `untried`, `clashes`, `truncated`, `groups`, `group_count`, `groups_truncated`, `empty`, `note`.
 
 Example:
 
@@ -1470,7 +1470,7 @@ Changes; from the tier BIM and GIS.
 Arguments:
 
 - `dataset` (text): the model: dataset id or exact name.
-- `ifc_class` (text, may be left out): the elements whose corners are wanted, by their IFC class, such as IfcFooting, IfcColumn or IfcWall.
+- `ifc_class` (text, may be left out): the elements whose corners are wanted, by their IFC class with its subclasses, such as IfcFooting, IfcColumn or IfcWall.
 - `elements` (list, may be left out): these elements instead, by their GlobalIds.
 - `grid` (yes or no, may be left out): the crossings of the grid's axes too; null for yes when the model has a grid.
 - `storey` (text, may be left out): only this storey, by its name.
@@ -1502,7 +1502,7 @@ Reads; from the tier BIM and GIS.
 Arguments:
 
 - `dataset` (text): the model: dataset id or exact name.
-- `ifc_class` (text, may be left out): the elements whose corners are wanted, by their IFC class, such as IfcFooting, IfcColumn or IfcWall.
+- `ifc_class` (text, may be left out): the elements whose corners are wanted, by their IFC class with its subclasses, such as IfcFooting, IfcColumn or IfcWall.
 - `elements` (list, may be left out): these elements instead, by their GlobalIds.
 - `grid` (yes or no, may be left out): the crossings of the grid's axes too; null for yes when the model has a grid.
 - `storey` (text, may be left out): only this storey, by its name.
@@ -2773,7 +2773,7 @@ Arguments:
 - `azimuth` (number, may be left out): degrees clockwise from the model's north, the side the camera looks from.
 - `elevation` (number, may be left out): degrees above the horizon (30).
 - `storey` (text, may be left out): only this storey.
-- `ifc_class` (text, may be left out): only this IFC class, such as IfcWall.
+- `ifc_class` (text, may be left out): only this IFC class with its subclasses, such as IfcWall.
 - `ids` (list, may be left out): STEP ids or GlobalIds to mark, at most 500.
 - `isolate` (yes or no, may be left out): draw only the elements in ids.
 - `projection` (text, may be left out): how the depth is drawn (perspective): `perspective`, `orthographic`.
@@ -4325,7 +4325,7 @@ Arguments:
 - `project` (text): the project's id or exact name (cde_list_projects).
 - `file` (text): the file's exact name or document id.
 
-Answer: `id`, `name`, `kind`.
+Answer: `id`, `name`, `kind`, `server_version`, `other_copies`.
 
 Example:
 
@@ -4339,6 +4339,33 @@ await dm_run("cde_fetch_file", source="Dataregium", project="Bygglov", file="hus
 
 ```r
 dm_run("cde_fetch_file", source = "Dataregium", project = "Bygglov", file = "hus.ifc")
+```
+
+### cde_update_dataset
+
+Gives a model fetched from the server the server's latest version, in the same dataset.
+
+Changes; may have to ask you, so it does not run in a flow at start.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `own_changes` (text, may be left out): replace: changes made here and never sent give way to the server's version, kept in a saved version; null to stop when there are any: `replace`.
+
+Answer: `id`, `name`, `updated`, `from`, `server_version`, `own_changes`, `saved_version`, `note`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run cde_update_dataset --args '{"dataset": "hus", "own_changes": null}'
+```
+
+```python
+await dm_run("cde_update_dataset", dataset="hus", own_changes=None)
+```
+
+```r
+dm_run("cde_update_dataset", dataset = "hus", own_changes = NULL)
 ```
 
 ### cde_read_topic

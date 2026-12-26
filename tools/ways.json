@@ -204,11 +204,9 @@
       "reason": "Two copies are joined and the person settles what both have changed, or a file comes back from another program or from the document's other home.",
       "functions": [
         "module:collab",
-        "module:ifc-merge",
         "module:ifc-edit",
         "module:home-link",
-        "module:same-file",
-        "module:work-copies"
+        "module:same-file"
       ]
     },
     {

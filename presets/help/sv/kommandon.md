@@ -801,7 +801,7 @@ Läser; hette `model_operations`.
 Argument:
 
 - `group` (text, får utelämnas): table (också null): allt som apply_operation kör; check: kontrollerna som run_check kör; analysis: analyserna som run_analysis kör; model: modelleringens operationer i ifc-model-ops och modellens läsverktyg; plan, layer, drawing: planernas, kartlagrens och DXF-ritningarnas; eller en del av table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code).
-- `text` (text, får utelämnas): sökord som alla ska finnas i adressen, titeln eller beskrivningen; med group null söks alla grupper.
+- `text` (text, får utelämnas): sökord som alla ska finnas, på svenska, engelska eller tyska; de operationer som har dem i namnet kommer först; med group null söks alla grupper.
 
 Svar: `operations`, `groups`, `form`, `version`, `partly`.
 
@@ -1190,7 +1190,7 @@ Argument:
 
 - `a` (objekt): den första mängden.
 - `a.dataset` (text): modellen: datamängdens id eller exakta namn.
-- `a.types` (lista, får utelämnas): IFC-klasser; null för alla objekt.
+- `a.types` (lista, får utelämnas): IFC-klasser, var och en med sina underklasser; null för alla objekt.
 - `a.where` (objekt, får utelämnas): villkor som alla ska gälla; null för inga.
 - `a.where.storey` (text, får utelämnas): bara det som står på den här våningen; exakt namn.
 - `a.where.system` (text, får utelämnas): bara det som hör till det här systemet (IfcSystem och dess slag); exakt namn.
@@ -1207,7 +1207,7 @@ Argument:
 - `group_by` (text, får utelämnas): element delar in krockarna i grupper, var och en under det av de två objekten som har flest krockar, a när de har lika många; null för inga grupper: `element`.
 - `group_limit` (heltal, får utelämnas): högst så här många grupper i svaret, null för 200; läses bara med group_by.
 
-Svar: `count`, `set_a`, `set_b`, `untried`, `clashes`, `truncated`, `groups`, `group_count`, `groups_truncated`.
+Svar: `count`, `set_a`, `set_b`, `untried`, `clashes`, `truncated`, `groups`, `group_count`, `groups_truncated`, `empty`, `note`.
 
 Exempel:
 
@@ -1470,7 +1470,7 @@ Gör en lista med utsättningspunkter ur en modell.
 Argument:
 
 - `dataset` (text): modellen: datamängdens id eller exakta namn.
-- `ifc_class` (text, får utelämnas): elementen vars hörn som ska med, efter IFC-klass, till exempel IfcFooting, IfcColumn eller IfcWall.
+- `ifc_class` (text, får utelämnas): elementen vars hörn som ska med, efter IFC-klass med dess underklasser, till exempel IfcFooting, IfcColumn eller IfcWall.
 - `elements` (lista, får utelämnas): de här elementen i stället, med sina GlobalId.
 - `grid` (ja eller nej, får utelämnas): även modulnätets korsningar; null för ja när modellen har ett modulnät.
 - `storey` (text, får utelämnas): bara den här våningen, med sitt namn.
@@ -1502,7 +1502,7 @@ Läser; från nivån BIM och GIS.
 Argument:
 
 - `dataset` (text): modellen: datamängdens id eller exakta namn.
-- `ifc_class` (text, får utelämnas): elementen vars hörn som ska med, efter IFC-klass, till exempel IfcFooting, IfcColumn eller IfcWall.
+- `ifc_class` (text, får utelämnas): elementen vars hörn som ska med, efter IFC-klass med dess underklasser, till exempel IfcFooting, IfcColumn eller IfcWall.
 - `elements` (lista, får utelämnas): de här elementen i stället, med sina GlobalId.
 - `grid` (ja eller nej, får utelämnas): även modulnätets korsningar; null för ja när modellen har ett modulnät.
 - `storey` (text, får utelämnas): bara den här våningen, med sitt namn.
@@ -2773,7 +2773,7 @@ Argument:
 - `azimuth` (tal, får utelämnas): grader medurs från modellens norr, sidan kameran tittar från.
 - `elevation` (tal, får utelämnas): grader över horisonten (30).
 - `storey` (text, får utelämnas): bara den här våningen.
-- `ifc_class` (text, får utelämnas): bara den här IFC-klassen, som IfcWall.
+- `ifc_class` (text, får utelämnas): bara den här IFC-klassen med dess underklasser, som IfcWall.
 - `ids` (lista, får utelämnas): STEP-id eller GlobalId att markera, högst 500.
 - `isolate` (ja eller nej, får utelämnas): rita bara objekten i ids.
 - `projection` (text, får utelämnas): hur djupet ritas (perspective): `perspective`, `orthographic`.
@@ -4325,7 +4325,7 @@ Argument:
 - `project` (text): projektets id eller exakta namn (cde_list_projects).
 - `file` (text): filens exakta namn eller dokument-id.
 
-Svar: `id`, `name`, `kind`.
+Svar: `id`, `name`, `kind`, `server_version`, `other_copies`.
 
 Exempel:
 
@@ -4339,6 +4339,33 @@ await dm_run("cde_fetch_file", source="Dataregium", project="Bygglov", file="hus
 
 ```r
 dm_run("cde_fetch_file", source = "Dataregium", project = "Bygglov", file = "hus.ifc")
+```
+
+### cde_update_dataset
+
+Ger en modell som hämtats från servern serverns senaste version, i samma datamängd.
+
+Ändrar; kan behöva fråga dig, och körs därför inte i ett flöde vid start.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `own_changes` (text, får utelämnas): replace: ändringar som gjorts här och aldrig skickats ger plats åt serverns version och finns kvar i en sparad version; null för att avbryta om det finns några: `replace`.
+
+Svar: `id`, `name`, `updated`, `from`, `server_version`, `own_changes`, `saved_version`, `note`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run cde_update_dataset --args '{"dataset": "hus", "own_changes": null}'
+```
+
+```python
+await dm_run("cde_update_dataset", dataset="hus", own_changes=None)
+```
+
+```r
+dm_run("cde_update_dataset", dataset = "hus", own_changes = NULL)
 ```
 
 ### cde_read_topic

@@ -63,13 +63,9 @@
      */
     async function takeLatest(ctx, connector, ds, version) {
       const n = String(version.version_number || version.version_index);
-      const f = await work.facts((await datasets.get(ds.id)) || ds);
-      const steps = f ? f.steps + f.drafts : 0;
-      if (steps) {
-        if (!(await ctx.ui.dialog.confirm(t('work.adopt.confirm', { n, steps }), { okLabel: t('cde.adopt.version', { n }) }))) return false;
-        await datasets.snapshot(ds.id, t('work.saved.adopt', { version: n }));
-      }
-      const { ownNames = '' } = await opencde.adoptStored(connector, ds.id, version) || {};
+      const steps = await work.unsent(ds);
+      if (steps && !(await ctx.ui.dialog.confirm(t('work.adopt.confirm', { n, steps }), { okLabel: t('cde.adopt.version', { n }) }))) return false;
+      const { ownNames } = await work.adopt(connector, ds.id, version, steps);
       const text = [t('cde.adopted.version', { n }), ownNames].filter(Boolean).join(' ');
       ctx.shell.log(text, 'ok'); ctx.ui.toast.show(text, { kind: 'ok' });
       return true;
