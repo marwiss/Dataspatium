@@ -156,22 +156,22 @@
 
       // ---- the tools in the view bar ---------------------------------------------------------------------------------------------
       /** Fil: the model or a linked model, shown only when there are links. */
-      const fileSel = /** @type {any} */ (h('dm-select', { 'aria-label': t('model.graph.file'), inline: true, title: t('model.graph.file.tip'), 'data-model-graph-file': '' }));
+      const fileSel = /** @type {any} */ (h('dm-select', { 'aria-label': t('model.graph.file'), inline: true, title: t('model.graph.file.tip'), 'data-model-graph-file': '', 'data-bar-slim': '' }));
       fileSel.addEventListener('change', () => { void useFile(Number(fileSel.value)); });
-      const modeBtn = /** @type {any} */ (h('dm-menu-button', { label: t('model.graph.mode.' + st.mode), icon: MODE_ICONS[st.mode], size: 'sm', variant: 'ghost', title: t('model.graph.mode.tip'), 'data-model-graph-mode': st.mode }));
+      const modeBtn = /** @type {any} */ (h('dm-menu-button', { label: t('model.graph.mode.' + st.mode), icon: MODE_ICONS[st.mode], size: 'sm', variant: 'ghost', title: t('model.graph.mode.tip'), 'data-model-graph-mode': st.mode, 'data-bar-word': '' }));
       modeBtn.items = () => MODES.map((m) => ({ id: 'model-graph-mode-' + m, label: t('model.graph.mode.' + m), icon: MODE_ICONS[m], tip: t('model.graph.mode.' + m + '.tip'), checked: st.mode === m, onSelect: () => setMode(m) }));
-      const ifcBtn = /** @type {any} */ (h('dm-menu-button', { label: '', icon: 'list', size: 'sm', variant: 'ghost', title: t('model.graph.ifc.tip'), 'data-model-graph-ifc': '' }));
+      const ifcBtn = /** @type {any} */ (h('dm-menu-button', { label: '', icon: 'list', size: 'sm', variant: 'ghost', title: t('model.graph.ifc.tip'), 'data-model-graph-ifc': '', 'data-bar-word': '', 'data-bar-overflow': '' }));
       ifcBtn.items = () => ifcItems();
-      const levelBtn = /** @type {any} */ (h('dm-menu-button', { label: t('model.graph.level', { n: st.level }), icon: 'list-ordered', size: 'sm', variant: 'ghost', title: t('model.graph.level.tip'), 'data-model-graph-level': String(st.level) }));
+      const levelBtn = /** @type {any} */ (h('dm-menu-button', { label: t('model.graph.level', { n: st.level }), icon: 'list-ordered', size: 'sm', variant: 'ghost', title: t('model.graph.level.tip'), 'data-model-graph-level': String(st.level), 'data-bar-word': '', 'data-bar-overflow': '' }));
       levelBtn.items = () => [1, 2, 3, 4].map((n) => ({ id: 'model-graph-level-' + n, label: t('model.graph.level.' + n), checked: st.level === n, onSelect: () => setLevel(n) }));
-      const nearBtn = ui.button({ label: t('model.graph.grow'), icon: 'network', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.graph.grow.tip'), 'data-model-graph-grow': '', onClick: () => grow() });
-      const search = /** @type {any} */ (h('dm-input', { 'aria-label': t('model.graph.search'), placeholder: t('model.graph.search'), class: 'dm-graph-search', 'data-model-graph-search': '' }));
+      const nearBtn = ui.button({ label: t('model.graph.grow'), icon: 'network', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.graph.grow.tip'), 'data-model-graph-grow': '', 'data-bar-overflow': '', onClick: () => grow() });
+      const search = /** @type {any} */ (h('dm-input', { 'aria-label': t('model.graph.search'), placeholder: t('model.graph.search'), class: 'dm-graph-search', 'data-model-graph-search': '', 'data-bar-slim': '' }));
       search.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => find(String(search.value || '')), 200); });
       search.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
         if (e.key === 'Enter') { e.preventDefault(); clearTimeout(searchTimer); const q = String(search.value || ''); if (q !== st.query) find(q); stepHit(e.shiftKey ? -1 : 1); }
       });
       const countEl = h('span', { class: 'dm-small dm-muted dm-graph-count', 'data-model-graph-count': '', 'aria-live': 'polite' });
-      const resetBtn = ui.button({ label: t('model.graph.reset'), icon: 'rotate-ccw', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.graph.reset.tip'), 'data-model-graph-reset': '', onClick: () => reset() });
+      const resetBtn = ui.button({ label: t('model.graph.reset'), icon: 'rotate-ccw', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.graph.reset.tip'), 'data-model-graph-reset': '', 'data-bar-overflow': '', onClick: () => reset() });
       const layoutBtn = /** @type {any} */ (h('dm-menu-button', { label: t('graph.layout'), icon: 'spline', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.graph.layout.tip'), 'data-model-graph-layout': '', 'data-bar-overflow': '' }));
       layoutBtn.items = () => LAYOUTS.map((l) => ({ id: 'model-graph-layout-' + l, label: l === 'auto' ? t('model.graph.layout.auto') : t('graph.layout.' + l), checked: st.layout === l, onSelect: () => setLayout(l) }));
       const relBtn = ui.button({ label: t('model.graph.relnodes'), icon: 'circle-dot', 'icon-only': true, size: 'sm', variant: 'ghost', pressed: 'false', title: t('model.graph.relnodes.tip'), 'data-model-graph-relnodes': '', 'data-bar-overflow': '', onClick: () => { st.relNodes = !st.relNodes; relBtn.setAttribute('pressed', String(st.relNodes)); if (st.mode === 'near' || st.mode === 'changes') refresh(); } });

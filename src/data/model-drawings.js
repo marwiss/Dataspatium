@@ -321,9 +321,19 @@
       await datasets.saveSheets(id);
       return clean;
     }
+    /** A definition as it was kept, or none, put back by an undo. @param {string} id @param {any} def */
+    async function restore(id, def) {
+      const handle = await datasets.ensureOpen(id); if (def) handle.meta.drawings = def; else delete handle.meta.drawings;
+      if (def) await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['drawings', JSON.stringify(def)]); else await handle.engine.run("delete from _meta where key = 'drawings'", []);
+      await datasets.saveSheets(id);
+    }
     /** The open forms' own copies of the definitions, per model (ui/viz/drawing-form). @type {Map<string, {ready: Promise<any>, flush: () => Promise<any>, take: (def: any) => void}>} */ const held = new Map();
     /** An open form holds a model's definition while it shows it. @param {string} id @param {any} own @returns {() => void} lets go */
     function hold(id, own) { held.set(id, own); return () => { if (held.get(id) === own) held.delete(id); }; }
+    /** Before an undo from elsewhere: what the open one has not written yet is written. @param {string} id */
+    async function settle(id) { const own = held.get(id); if (own) { await own.ready; await own.flush(); } }
+    /** After it: the open one takes what is kept now. @param {string} id */
+    async function retake(id) { const own = held.get(id); if (own) own.take(JSON.parse(JSON.stringify(await read(id)))); }
     /** Changes a definition from elsewhere (a command): the form that shows it gets the new one. @param {string} id @param {(def: any) => any} make @returns {Promise<any>} the definition kept */
     async function change(id, make) {
       const own = held.get(id); if (own) { await own.ready; await own.flush(); }
@@ -560,6 +570,6 @@
     async function workSchedulesOf(id) {
       return (await entitiesOf(id, 'IFCWORKSCHEDULE')).map((x) => ({ id: str(x.args[0]), name: str(x.args[2]) })).filter((x) => GUID.test(x.id));
     }
-    return { lookOf, LOOK_FILLS, storeysIn, workSchedulesOf, FORMAT, KINDS, PHASES, SIDES, MEASURES, COLOURS, PAPERS, SCALES, TEXT_HEIGHTS, KEYNOTES, SERVICES, DIAGRAM, OF_SHEET, MOST_REVISIONS, SIGNS, MOST_SIGNS, LONG, MOST_TAGGED, MOST_PATHS, MOST_ONLY, NOTE_LENGTH, DOCUMENT_STATUSES, MOST_ALSO, CORNERS, MAP_SCALES, MAP_SCALE, isDrawing, flat, onSheet, lead, SIDE_NAMES, titleOf, sectionName, defaults, normalise, read, write, hold, change, asksOf, alignmentsOf, elementsOf, documentsOf, revisionsOf, revisionRows, documentOf, inForce, revisionStep, keysOf, inModel, materialsOf, groundOf, phasesOf, phaseIds };
+    return { settle, retake, restore, lookOf, LOOK_FILLS, storeysIn, workSchedulesOf, FORMAT, KINDS, PHASES, SIDES, MEASURES, COLOURS, PAPERS, SCALES, TEXT_HEIGHTS, KEYNOTES, SERVICES, DIAGRAM, OF_SHEET, MOST_REVISIONS, SIGNS, MOST_SIGNS, LONG, MOST_TAGGED, MOST_PATHS, MOST_ONLY, NOTE_LENGTH, DOCUMENT_STATUSES, MOST_ALSO, CORNERS, MAP_SCALES, MAP_SCALE, isDrawing, flat, onSheet, lead, SIDE_NAMES, titleOf, sectionName, defaults, normalise, read, write, hold, change, asksOf, alignmentsOf, elementsOf, documentsOf, revisionsOf, revisionRows, documentOf, inForce, revisionStep, keysOf, inModel, materialsOf, groundOf, phasesOf, phaseIds };
   });
 })();

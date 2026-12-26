@@ -197,6 +197,8 @@
   --dm-gantt-slider-w: 200px;
   /* STEP-kod's search field in the view bar (ui/bearbeta/step-view). */
   --dm-step-search-w: 200px;
+  /* A field in the view bar where the bar has too little room for all its tools (ui/view-bar). */
+  --dm-bar-slim-w: 104px;
   /* Graf's search field in the view bar and the card of the node chosen (ui/bearbeta/model-graph). */
   --dm-graph-search-w: 180px;
   --dm-graph-card-w: 300px;

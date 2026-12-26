@@ -3,7 +3,8 @@
 /**
  * The commands for a dataset's saved versions, a model's quantities and its climate impact (P-2765, B-404). data/commands
  * calls `add` with its own `define` and references; the posts are in data/command-register. Each asks the module that the interface
- * asks, and none starts Python or the net. Two model datasets are compared by the core (compare_versions); here a dataset of any kind
+ * asks, and none starts Python or the net. The elements of two model datasets are compared by the core (compare_versions), what stands
+ * beside them, as groups and costs, by compare_model_groups (P-2890); here a dataset of any kind
  * is held against a version saved of itself, and its kind says what is told beside the rows and columns: the elements, groups,
  * schedules and costs of a model (data/model-diff), what the kind counts of the others (data/version-diff). What has no figure is told
  * as lacking, never as nought.
@@ -80,6 +81,17 @@
           // What could not be compared is said, so that silence is not taken for sameness.
           const unread = (diff.shapes ? [] : ['shapes']).concat(diff.groups ? [] : ['groups', 'templates', 'schedules', 'costs']);
           return Object.assign(out, { shapes_unsure: diff.shapes ? diff.shapes.unsure : null, not_compared: unread.concat((diff.apart || []).map((x) => x.kind)) });
+        },
+      });
+
+      define({
+        name: 'compare_model_groups',
+        async run(a, ctx = {}) {
+          const [then, now] = [await building(a.a), await building(a.b)]; if (then.id === now.id) throw new Error(t('commands.err.beside.same')); const most = a.limit || MAX;
+          const diff = await D.ensure(['bearbeta'], () => D.require('data/model-diff').diff(now.id, { datasetId: then.id }, { signal: ctx.signal, beside: true }));
+          if (!diff.groups || !diff.plans) throw new Error(t('commands.err.beside.unread', { a: then.name, b: now.name }));
+          return { a: then.name, b: now.name, new_guids: !!diff.remade, groups: told(diff.groups, most), templates: told(diff.plans.templates, most), schedules: told(diff.plans.schedules, most), costs: told(diff.plans.costs, most),
+            not_compared: (diff.apart || []).map((x) => ({ what: x.kind, then: x.there, now: x.here })) };
         },
       });
 

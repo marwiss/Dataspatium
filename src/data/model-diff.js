@@ -308,7 +308,7 @@
     /**
      * The whole comparison of a model dataset with the other version named by `ref`.
      * @param {string} datasetId @param {{datasetId: string, snapshot?: number}} ref
-     * @param {{only?: Set<number>|null, full?: boolean, core?: boolean, signal?: AbortSignal, onProgress?: (p: {phase: string, done: number, total?: number}) => void}} [options] as `compare`; core false: paired here even when Python is on; signal stops it, with an AbortError
+     * @param {{only?: Set<number>|null, full?: boolean, beside?: boolean, core?: boolean, signal?: AbortSignal, onProgress?: (p: {phase: string, done: number, total?: number}) => void}} [options] as `compare`; signal stops it, with an AbortError; core false: the parts are paired here even when Python is on; beside: what stands beside the elements is asked for, so places and shapes are not read
      */
     async function diff(datasetId, ref, options = {}) {
       const here = await datasets.ensureOpen(datasetId);
@@ -318,7 +318,7 @@
         // changed record leads to lies and looks the same in both, and is not read (P-2310).
         const own = await model.original(datasetId).catch(() => null);
         const files = own && own.bytes && other.bytes ? [own.bytes, other.bytes].map((x) => (x instanceof Uint8Array ? x : new Uint8Array(x))) : null;
-        const read = files ? await ifcStep.shapesOfTwo(files[0], files[1]).catch((err) => { D.log('model-diff', 'the placements and the shapes were not read', err); return null; }) : null;
+        const read = files && !options.beside ? await ifcStep.shapesOfTwo(files[0], files[1]).catch((err) => { D.log('model-diff', 'the placements and the shapes were not read', err); return null; }) : null;
         ended(options.signal);
         const result = await compare(here.engine, other.engine, { placements: read ? { here: read.here.places, there: read.there.places } : undefined, marks: read ? { here: read.here.marks, there: read.there.marks } : undefined, judge: (pairs) => judge(files[0], files[1], pairs, options.onProgress, options.signal), measure: (a, b) => measure(files[0], files[1], a, b, options.onProgress, options.signal),
           core: read && options.core !== false && pythonFree() ? () => corePairs(files[0], files[1], options.onProgress, options.signal) : null,
