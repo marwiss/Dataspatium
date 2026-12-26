@@ -1315,6 +1315,7 @@
         }
         /** The log opened on what an AI has done. */
         showAiLog() {
+          this.closeSheets();
           if (this.el.getAttribute('data-drawer') !== 'open') this.toggle('drawer');
           return this.logTab('ai').catch((err) => this.partFailed(err));
         }

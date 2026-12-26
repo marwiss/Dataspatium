@@ -169,6 +169,28 @@
     return 'ok';
   }, 30000);
 
+  test('ai at work: on a phone the words, the numbers and the log\'s buttons stay within the window, and a panel over the workspace gives way', async (assert) => {
+    const ds = await table('Telefontabell'); const frame = document.createElement('iframe'); frame.style.cssText = 'position:absolute; left:-20000px; width:390px; height:844px; border:0';
+    try {
+      await withApp(async (shell, root) => {
+        let answer = /** @type {any} */ (null); const going = run('apply_operation', edit(ds.id, 1, 42), { approve: () => new Promise((r) => { answer = r; }) }); await waitFor(() => answer && root.querySelector('[data-ai-work="asking"] .dm-tb-ai-words'), 5000, 'asked');
+        const asking = root.querySelector('.dm-topbar').outerHTML;
+        answer(true); assert.ok((await going).ok); await waitFor(() => root.querySelector('[data-ai-work="marks"]'), 5000, 'at rest'); const marked = root.querySelector('.dm-topbar').outerHTML;
+        shell.el.setAttribute('data-right', 'sheet'); await shell.showAiLog(); assert.equal(shell.el.getAttribute('data-right'), 'closed', 'the inspector does not lie over the log'); const head = root.querySelector('.dm-drawer-head').outerHTML;
+        const unmark = root.querySelector('[data-ai-log-unmark]'); assert.ok(!unmark.closest('[hidden]'), 'the marks are taken away from the log too');
+        const css = ['tokens', 'base', 'components'].map((n) => 'src/ui/design/' + n + '.css').concat('src/ui/shell/shell.css').map((p) => `<link rel="stylesheet" href="${new URL('../' + p, location.href).href}">`).join('');
+        frame.srcdoc = `<!doctype html>${css}<body style="margin:0">${asking}${marked}<section class="dm-drawer">${head}</section><div class="dm-dialog"><span class="dm-tb-ai-counts"><span data-change="added">+1</span><span data-change="changed">~1</span></span></div>`;
+        await new Promise((r) => { frame.onload = r; document.body.append(frame); }); const page = /** @type {Document} */ (frame.contentDocument); const bars = page.querySelectorAll('.dm-topbar');
+        const within = (el, what) => { const r = el.getBoundingClientRect(); assert.ok(r.width > 0 && r.left >= -0.5 && r.right <= 390.5, `${what}: ${r.left} to ${r.right}`); };
+        within(bars[0].querySelector('.dm-tb-ai-words'), 'the words'); within(bars[0].querySelector('[data-ai-stop]'), 'Stopp'); for (const b of page.querySelectorAll('.dm-drawer-head :is(button, dm-switch)')) if (!b.closest('[hidden]')) within(b, 'in the log\'s head ' + b.outerHTML.slice(0, 80));
+        for (const name of ['undo-last', 'marks-clear']) assert.equal(bars[1].querySelector(`[data-ai-${name}]`).getBoundingClientRect().width, 0, name + ' is in the log on a phone'); within(bars[1].querySelector('.dm-tb-ai-counts'), 'the number');
+        for (const n of page.querySelectorAll('.dm-dialog [data-change]')) assert.ok(n.getBoundingClientRect().width > 0, 'the dialog keeps every number');
+        unmark.querySelector('button').click(); await waitFor(() => unmark.closest('[hidden]') && !marks.ids().length, 5000, 'the marks gone'); shell.toggle('drawer');
+      });
+    } finally { frame.remove(); await datasets.remove(ds.id); }
+    return 'ok';
+  }, 60000);
+
   test('ai log: the tab beside the events lists the commands, shows where, undoes and empties', async (assert) => {
     await D.ensure(['flows']); await log().clear(); const ds = await table('Fliktabell');
     try {

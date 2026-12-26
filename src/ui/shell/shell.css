@@ -84,7 +84,16 @@
 .dm-topbar:is(.dm-fit-4, .dm-fit-5, .dm-fit-6, .dm-fit-7, .dm-fit-8, .dm-fit-9, .dm-fit-10) .dm-tb-ai-words { position: absolute; top: calc(100% + var(--dm-s-2)); right: 0; z-index: var(--dm-z-drawer); width: max-content; max-width: min(48ch, 80vw); padding: var(--dm-s-2) var(--dm-s-3); border: 1px solid var(--dm-accent); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); box-shadow: var(--dm-shadow-lg); pointer-events: none; }
 .dm-mode-btn[data-ai-here] { box-shadow: inset 0 0 0 2px var(--dm-accent); }
 @media (max-width: 1099px) { .dm-tb-ai-words { position: absolute; top: calc(100% + var(--dm-s-2)); right: 0; z-index: var(--dm-z-drawer); width: max-content; max-width: min(48ch, 60vw); padding: var(--dm-s-2) var(--dm-s-3); border: 1px solid var(--dm-accent); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); box-shadow: var(--dm-shadow-lg); pointer-events: none; } .dm-tb-ai-main { min-width: 44px; } }
-@media (max-width: 599px) { .dm-tb-ai-counts [data-change]:not(:first-child) { display: none; } }
+/* On a phone the words lie across the window under the row, and what takes the changes back is in the log, so that Hjälp and Fler alternativ keep their places. */
+@media (max-width: 599px) {
+  .dm-tb-ai .dm-tb-ai-counts [data-change]:not(:first-child) { display: none; }
+  .dm-topbar { position: relative; }
+  .dm-tb-ai .dm-tb-ai-main { position: static; }
+  .dm-topbar .dm-tb-ai .dm-tb-ai-words { left: auto; right: var(--dm-s-2); max-width: calc(100% - 2 * var(--dm-s-2)); box-sizing: border-box; }
+  .dm-tb-ai [data-ai-undo-last], .dm-tb-ai [data-ai-marks-clear] { display: none; }
+  .dm-drawer-head { flex-wrap: wrap; height: auto; padding: 0 var(--dm-s-2); }
+  .dm-drawer-head > .dm-row { margin-left: auto; }
+}
 @media (prefers-reduced-motion: reduce) { .dm-tb-ai .dm-tb-ai-main dm-icon { animation: none; } }
 /* What an AI has just changed in a table: the row's bar at its edge and the cells it wrote in; the first column says it in words. */
 dm-table .dm-tr[data-change] > .dm-td:first-child { box-shadow: inset var(--dm-change-bar-w) 0 0 var(--dm-change); }
@@ -196,6 +205,9 @@ dm-splitter:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-
 /* The log of what an AI does (P-2839). */
 .dm-ailog-host { height: var(--dm-drawer-h); overflow: auto; }
 .dm-ailog-host[hidden], .dm-drawer .dm-log[hidden], .dm-drawer-head .dm-row[hidden] { display: none; }
+.dm-ailog-marked { padding: var(--dm-s-1) var(--dm-s-4); }
+.dm-ailog-marked[hidden] { display: none; }
+.dm-drawer-head dm-switch { white-space: nowrap; }
 .dm-ailog-list { margin: 0; padding: 0; list-style: none; }
 .dm-ailog-row { display: flex; align-items: flex-start; gap: var(--dm-s-2); padding: 0 var(--dm-s-4); border-bottom: 1px solid var(--dm-border); }
 .dm-ailog-row[data-nested] { padding-left: var(--dm-s-8); }
