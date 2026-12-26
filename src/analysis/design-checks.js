@@ -228,6 +228,7 @@
       const n = (v) => i18n.formatNumber(v, { maximumFractionDigits: 2 });
       if (c.id === 'D06') {
         const sides = x.sides || []; const said = sides.slice(0, 4).map((s) => i18n.t('designcheck.D06.' + (s.hole ? 'hole' : 'edge'), { side: i18n.t('designcheck.D06.side.' + s.side), length: n(s.length), fall: n(s.fall) }));
+        if (sides.length === 1) return said[0]; // the one side is the whole of it
         return [i18n.t('designcheck.D06.found', { length: n(x.length), fall: n(x.fall) }), said.concat(sides.length > 4 ? ['…'] : []).join('; ')].filter(Boolean).join(': ');
       }
       if (c.id === 'D07') return i18n.t(`designcheck.D07.${x.detail}`, { names: x.others.slice(0, 4).join(', ') + (x.others.length > 4 ? ' …' : '') });

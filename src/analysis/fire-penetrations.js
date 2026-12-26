@@ -126,7 +126,7 @@
           seals.length ? t('firepen.seal', { names: seals.join(', ') }) : c.id === 'B03' ? t('firepen.open') : '', x.dampers && x.dampers.length ? t('firepen.damper', { names: x.dampers.map(nameOf).join(', ') }) : '', x.file].filter(Boolean).join(' · ');
       }
       /** @param {any} r @returns {string} */
-      const summaryOf = (r) => D.t('firepen.summary', { n: r.through, rated: r.rated, hosts: r.hosts, sealed: r.passes.filter((/** @type {any} */ p) => p.seals.length).length, s: r.seconds });
+      const summaryOf = (r) => D.t('firepen.summary', { n: r.through, rated: r.rated, hosts: r.hosts, sealed: r.passes.filter((/** @type {any} */ p) => p.seals.length).length, s: D.require('ui/i18n').formatNumber(r.seconds) });
       return { CHECKS, minutesOf, ratingOf, stateOf, run, detailOf, summaryOf };
     });
 })();

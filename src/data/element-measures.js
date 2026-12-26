@@ -50,6 +50,8 @@
       const named = (/** @type {any} */ r) => (NAMES.thickness.test(String(r.name || '').trim().toLowerCase()) ? 0 : 1);
       for (const r of [...(x.values || [])].sort((a, c) => named(a) - named(c))) { const key = keyOf(cls, r); const unit = UNITS[/** @type {'m'} */ (String(r.unit || '').trim())]; if (key && unit && typeof r.value === 'number') put(key, r.value * unit); }
       if (say.includes('height')) put('height', x.box);
+      // The length of a column that stands straight up is its height: said once, as the height.
+      const [long, high] = [got.get('length'), got.get('height')]; if (/^IfcColumn/.test(cls) && long && high && Math.abs(long.value - high.value) < 0.001) got.delete('length');
       return ORDER.filter((key) => got.has(key) && say.includes(key)).map((key) => Object.assign({ key }, /** @type {any} */ (got.get(key))));
     }
     return { of };
