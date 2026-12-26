@@ -195,6 +195,35 @@
           } finally { session.close(); }
         },
       });
+
+      // ---------------------------------------------------------------------------- the look of a drawing (P-2833)
+      const lookOut = (look) => { if (!look) return null; const { from: _from, fillColor, ...rest } = look; return Object.assign(rest, fillColor ? { fill_color: fillColor } : {}); };
+      define({
+        name: 'read_drawing_look',
+        async run(a, ctx = {}) {
+          const k = await kit(); const d = await modelDataset(a.dataset); const list = await k.underlays.read(d.id); const no = numbered(list, a.underlay);
+          const got = await D.require('data/drawing-look').read(list[no], { scale: a.scale || null, signal: ctx.signal });
+          return { underlay: no + 1, drawing: got.from, look: lookOut(got.look), text_height: got.text, font: got.font, walls_by_name: got.sure, notes: got.notes };
+        },
+      });
+      define({
+        name: 'change_drawing_look',
+        async run(a) {
+          const d = await modelDataset(a.dataset); const drawings = D.require('data/model-drawings'); let chosen = /** @type {any[]} */ ([]);
+          if (!a.look && a.text_height === undefined && a.reset !== true) throw new Error(t('drawing.look.err.none'));
+          await drawings.change(d.id, (def) => {
+            const all = drawings.flat(def.drawings).filter((x) => x.kind !== 'schedule');
+            chosen = a.drawing ? all.filter((x) => drawings.titleOf(x) === a.drawing) : all; if (!chosen.length) throw new Error(t('drawing.look.err.drawing', { name: String(a.drawing || ''), list: all.map((x) => drawings.titleOf(x)).join(', ') }));
+            for (const x of chosen) {
+              if (a.reset === true) { delete x.look; delete x.text; }
+              if (a.look) { const { fill_color: colour, ...rest } = a.look; const given = Object.assign({}, rest, colour ? { fillColor: colour } : {}); const next = drawings.lookOf(Object.assign({}, x.look, Object.fromEntries(Object.entries(given).filter(([, v]) => v !== null && v !== undefined)))); if (next) x.look = next; }
+              if (a.text_height !== undefined) x.text = a.text_height;
+            }
+            return def;
+          });
+          return { drawings: chosen.map((x) => ({ drawing: drawings.titleOf(x), look: lookOut(x.look), text_height: x.text || null })) };
+        },
+      });
     }
     return { add, ASSUMED };
   });

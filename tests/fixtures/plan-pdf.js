@@ -12,14 +12,14 @@
   D.define('tests/fixtures/plan-pdf', [], () => {
     const AT = [100, 90]; const PAPER = [420, 297];
     const LAYERS = ['A-WALL', 'A-DOOR', 'A-WINDOW', 'A-COLUMN', 'A-GRID', 'A-ROOM-TEXT', 'A-STAIR', 'A-FRAME'];
-    /** @param {{scale?: string}} [o] scale: what the title says, '' for nothing @returns {Uint8Array} */
+    /** @param {{scale?: string, walls?: 'grey'|'lines', font?: string, wide?: number}} [o] scale: what the title says, '' for nothing; walls: filled grey or with lines of 45° 1.5 mm apart; font: the PDF's own typeface, set `wide` percent wide @returns {Uint8Array} */
     function pdf(o = {}) {
       const says = o.scale === undefined ? 'SKALA 1:100 (A3)' : o.scale; const k = 72 / 25.4;
       const p = (x, y) => `${((AT[0] + x / 100) * k).toFixed(3)} ${((AT[1] + y / 100) * k).toFixed(3)}`; const out = /** @type {string[]} */ ([]);
       const on = (layer, pen, ...list) => { out.push(`/OC /L${LAYERS.indexOf(layer)} BDC`, `${(pen * k).toFixed(3)} w`, ...list.flat(), 'EMC'); };
       const line = (x1, y1, x2, y2) => `${p(x1, y1)} m ${p(x2, y2)} l S`;
       const rect = (x, y, w, h, op = 'S') => `${p(x, y)} m ${p(x + w, y)} l ${p(x + w, y + h)} l ${p(x, y + h)} l h ${op}`;
-      const text = (x, y, size, s) => `BT /F1 ${(size * k).toFixed(2)} Tf ${p(x, y)} Td (${s.replace(/([()\\])/g, '\\$1')}) Tj ET`;
+      const text = (x, y, size, s) => `BT ${o.wide ? o.wide + ' Tz ' : ''}/F1 ${(size * k).toFixed(2)} Tf ${p(x, y)} Td (${s.replace(/([()\\])/g, '\\$1')}) Tj ET`;
       const K = 0.5522847498;
       /** A quarter of a circle about c from the direction (ux, uy) to (vx, vy). */
       const quarter = (cx, cy, r, ux, uy, vx, vy, how = 'm') => `${how ? p(cx + r * ux, cy + r * uy) + ' ' + how : ''} ${p(cx + r * (ux + K * vx), cy + r * (uy + K * vy))} ${p(cx + r * (vx + K * ux), cy + r * (vy + K * uy))} ${p(cx + r * vx, cy + r * vy)} c`;
@@ -27,6 +27,9 @@
       // The outer walls' faces, broken at the entrance (x 2000 to 3000, south) and the windows (north 3000 to 4500, 7200 to 8700).
       const gaps = { south: [[2000, 3000]], north: [[3000, 4500], [7200, 8700]] };
       const pieces = (from, to, holes) => { const r = []; let at = from; for (const [a, b] of holes) { r.push([at, a]); at = b; } r.push([at, to]); return r; };
+      const band = [[0, 0, 2000, 300], [3000, 0, 7000, 300], [0, 6700, 3000, 300], [4500, 6700, 2700, 300], [0, 300, 300, 6400], [9700, 300, 300, 6400]];
+      if (o.walls === 'grey') on('A-WALL', 0.5, '0.5 g', band.map(([x, y, w, h2]) => rect(x, y, w, h2, 'f')), '0 g');
+      if (o.walls === 'lines') on('A-WALL', 0.1, band.flatMap(([x, y, w, h2]) => { const list = []; const step = 150 * Math.SQRT2; for (let c = Math.ceil((y - x - w) / step) * step; c < y + h2 - x; c += step) { const [a, b] = [Math.max(x, y - c), Math.min(x + w, y + h2 - c)]; if (b - a > 1) list.push(line(a, a + c, b, b + c)); } return list; }));
       on('A-WALL', 0.5,
         pieces(0, 10000, gaps.south).map(([a, b]) => line(a, 0, b, 0)), [[300, 2000], [3000, 6000], [6100, 9700]].map(([a, b]) => line(a, 300, b, 300)),
         pieces(0, 10000, gaps.north).map(([a, b]) => line(a, 7000, b, 7000)), [[300, 3000], [4500, 6000], [6100, 7200], [8700, 9700]].map(([a, b]) => line(a, 6700, b, 6700)),
@@ -45,7 +48,7 @@
       const own = LAYERS.map((_n, i) => `${6 + i} 0 R`).join(' ');
       const objs = [`<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [${own}] /D << /Order [${own}] /ON [${own}] >> >> >>`, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
         `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${size}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> /Properties << ${LAYERS.map((_n, i) => `/L${i} ${6 + i} 0 R`).join(' ')} >> >> >>`,
-        `<< /Length ${body.length} >>\nstream\n${body}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>', ...LAYERS.map((n) => `<< /Type /OCG /Name (${n}) >>`)];
+        `<< /Length ${body.length} >>\nstream\n${body}\nendstream`, `<< /Type /Font /Subtype /Type1 /BaseFont /${o.font || 'Helvetica'} /Encoding /WinAnsiEncoding >>`, ...LAYERS.map((n) => `<< /Type /OCG /Name (${n}) >>`)];
       let file = '%PDF-1.5\n'; const at = objs.map((x, i) => { const from = file.length; file += `${i + 1} 0 obj\n${x}\nendobj\n`; return from; }); const xref = file.length;
       file += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${at.map((v) => String(v).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
       return Uint8Array.from(file, (c) => c.charCodeAt(0));

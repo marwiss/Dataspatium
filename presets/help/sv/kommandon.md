@@ -1401,6 +1401,64 @@ await dm_run("read_drawing_parts", dataset="Huset", underlay=1, roles={"A-WALL":
 dm_run("read_drawing_parts", dataset = "Huset", underlay = 1, roles = list(`A-WALL` = "wall"), wall_height = 2.7, uncertain = FALSE)
 ```
 
+### read_drawing_look
+
+Läser av linjer, fyllning och typsnitt på ett underlag.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `underlay` (heltal, får utelämnas): underlagets nummer, ur list_underlays; null när modellen har ett enda.
+- `scale` (tal, får utelämnas): skalan modellens ritning ska ha, 100 för 1:100: behövs för texter och linjemönster i en DXF.
+
+Svar: `underlay`, `drawing`, `look`, `text_height`, `font`, `walls_by_name`, `notes`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run read_drawing_look --args '{"dataset": "Huset", "underlay": 1}'
+```
+
+```python
+await dm_run("read_drawing_look", dataset="Huset", underlay=1)
+```
+
+```r
+dm_run("read_drawing_look", dataset = "Huset", underlay = 1)
+```
+
+### change_drawing_look
+
+Ändrar linjer, fyllning och text på modellens ritningar.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `drawing` (text, får utelämnas): en ritning, med dess namn; null för alla.
+- `look` (objekt, får utelämnas): så som read_drawing_look svarar.
+- `text_height` (tal, får utelämnas): versalernas höjd, mm på papperet.
+- `reset` (ja eller nej, får utelämnas): true tar bort utseendet.
+
+Svar: `drawings`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run change_drawing_look --args '{"dataset": "Huset", "look": {"cut": 0.35, "fill": "solid", "fill_color": "#808080"}}'
+```
+
+```python
+await dm_run("change_drawing_look", dataset="Huset", look={"cut": 0.35, "fill": "solid", "fill_color": "#808080"})
+```
+
+```r
+dm_run("change_drawing_look", dataset = "Huset", look = list(cut = 0.35, fill = "solid", fill_color = "#808080"))
+```
+
 ### list_type_libraries
 
 Listar typbibliotek och typerna i dem.
