@@ -428,6 +428,7 @@
       { re: /^(.+?) keeps its outline: the walls round it do not close a room; the app cannot read (\d+) of/, key: 'core.err.fit.unread', names: ['space', 'n'] },
       { re: /^(.+?) keeps its outline: the walls round it do not close a room/, key: 'core.err.fit.closed', names: ['space'] },
       { re: /^(.+?) keeps its outline: the walls make one room of it and (.+?)\. Draw the wall/, key: 'core.err.fit.shared', names: ['space', 'elements'] },
+      { re: /^(.+?) is a storey's gross area, which holds the rooms/, key: 'core.err.fit.gross', names: ['space'] },
       { re: /^(.+?) keeps its outline: the walls now part it into (\d+) rooms \((.+?) m²\)/, key: 'core.err.fit.parted', names: ['space', 'n', 'area'] },
       { re: /^(.+) do not lie in one room: a wall still parts them/, key: 'core.err.rooms.parted', names: ['elements'] },
       { re: /^space (.+?) lies in the same room: name it in ids too/, key: 'core.err.rooms.third', names: ['space'] },

@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Rita lägger i ett
 ändringsset (se [Modellera](modellera.md) och [Analysera](analysera.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), katalog 1.137.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), katalog 1.140.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -20,6 +20,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`create_spaces`](#createspaces) | Gör rummen som väggarna omsluter till utrymmen (IfcSpace). | skapar | en per angiven post |
 | [`split_space`](#splitspace) | Ger varje rum sitt eget utrymme när väggar delar ett; den största delen behåller GlobalId, nummer, namn och uppgifter. | skapar | en per angiven post |
 | [`join_spaces`](#joinspaces) | Slår ihop rum när väggen mellan dem är borta; det största behåller GlobalId, nummer, namn och uppgifter. | ändrar | – |
+| [`fit_spaces`](#fitspaces) | Anpassar rum till väggarna runt dem som de står nu; rummet behåller GlobalId, namn, uppgifter och höjd. | ändrar | – |
 | [`set_properties`](#setproperties) | Sätter egenskaper i en egenskaps- eller mängduppsättning på element eller typer. | ändrar | – |
 | [`set_classification`](#setclassification) | Klassar element med en klass ur ett namngivet klassifikationssystem. | ändrar | – |
 | [`remove_classification`](#removeclassification) | Tar bort en klass i ett namngivet klassifikationssystem från element eller typer. | ändrar | – |
@@ -223,7 +224,7 @@ Gränser: `text_length` 200 tecken, `grid_max_bays` 100.
 
 Definierar en typ för väggar, bjälklag, tak, beklädnader, pelare, balkar, stänger, fundament, räcken, dörrar, fönster, glasfasader, rör, kanaler, kabelstegar eller kablar.
 
-Argument: `kind` (text), `name` (text), `layers` (lista med objekt | null), `predefined_type` (text | null), `material` (text | null), `material_category` (text | null), `operation` (text | null), `partitioning` (text | null), `width` (tal | null), `height` (tal | null), `transom_offset` (tal | null), `transom_thickness` (tal | null), `threshold_depth` (tal | null), `threshold_thickness` (tal | null), `casing_depth` (tal | null), `casing_thickness` (tal | null), `lining_depth` (tal | null), `panel_material` (text | null), `member_width` (tal | null), `member_depth` (tal | null), `transom_width` (tal | null), `transom_depth` (tal | null), `panel_thickness` (tal | null), `profile` (objekt | null).
+Argument: `kind` (text), `name` (text), `layers` (lista med objekt | null), `predefined_type` (text | null), `material` (text | null), `material_category` (text | null), `operation` (text | null), `partitioning` (text | null), `width` (tal | null), `height` (tal | null), `transom_offset` (tal | null), `transom_thickness` (tal | null), `threshold_depth` (tal | null), `threshold_thickness` (tal | null), `casing_depth` (tal | null), `casing_thickness` (tal | null), `leaf_gap` (tal | null), `lining_depth` (tal | null), `panel_material` (text | null), `member_width` (tal | null), `member_depth` (tal | null), `transom_width` (tal | null), `transom_depth` (tal | null), `panel_thickness` (tal | null), `profile` (objekt | null).
 
 Gränser: `text_length` 200 tecken, `max_layers` 20, `max_layers_thickness` 5 m, `fill_min_size` 0,3 m, `fill_max_size` 20 m, `lining_min_depth` 0,05 m, `lining_max_depth` 2 m, `member_min_width` 0,02 m, `member_max_width` 0,5 m, `member_min_depth` 0,02 m, `member_max_depth` 1 m, `panel_min_thickness` 0,004 m.
 
@@ -286,6 +287,14 @@ Gränser: `text_length` 200 tecken, `max_rooms` 200, `room_number_length` 60 tec
 ## join_spaces
 
 Slår ihop rum när väggen mellan dem är borta; det största behåller GlobalId, nummer, namn och uppgifter.
+
+Argument: `ids` (lista med heltal | text).
+
+Gränser: `max_ids` 500.
+
+## fit_spaces
+
+Anpassar rum till väggarna runt dem som de står nu; rummet behåller GlobalId, namn, uppgifter och höjd.
 
 Argument: `ids` (lista med heltal | text).
 
@@ -461,7 +470,7 @@ Gränser: `library_length` 2000 tecken, `text_length` 200 tecken.
 
 Ändrar en dörr- eller fönstertyps karm och bågar: öppningssätt eller indelning, karmens djup och tjocklek, bågarnas djup och en dörrs överljus, tröskel och foder.
 
-Argument: `type` (heltal | text), `operation` (text | null), `partitioning` (text | null), `lining_depth` (tal | null), `lining_thickness` (tal | null), `frame_depth` (tal | null), `transom_offset` (tal | null), `transom_thickness` (tal | null), `threshold_depth` (tal | null), `threshold_thickness` (tal | null), `casing_depth` (tal | null), `casing_thickness` (tal | null), `width` (tal | null), `height` (tal | null).
+Argument: `type` (heltal | text), `operation` (text | null), `partitioning` (text | null), `lining_depth` (tal | null), `lining_thickness` (tal | null), `frame_depth` (tal | null), `transom_offset` (tal | null), `transom_thickness` (tal | null), `threshold_depth` (tal | null), `threshold_thickness` (tal | null), `casing_depth` (tal | null), `casing_thickness` (tal | null), `leaf_gap` (tal | null), `width` (tal | null), `height` (tal | null).
 
 ## create_dormer
 

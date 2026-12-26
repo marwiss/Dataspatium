@@ -24395,6 +24395,7 @@
     'core.err.fit.closed': 'Die Wände um {space} schließen keinen Raum. Schließen Sie zuerst die Wände oder zeichnen Sie eine Raumtrennlinie.',
     'core.err.fit.shared': 'Keine Wand trennt {space} von {elements}. Zeichnen Sie zuerst die Wand dazwischen oder legen Sie die Räume zusammen.',
     'core.err.fit.parted': 'Die Wände teilen {space} jetzt in {n} Räume ({area} m²), und welcher davon es ist, lässt sich nicht sagen. Teilen Sie den Raum in Zeichnen.',
+    'core.err.fit.gross': '{space} ist die Bruttofläche des Geschosses, die die Räume umfasst und keiner von ihnen ist. Ihr Umriss bleibt.',
     'core.err.whole.last': '{element} muss mindestens einen Teil behalten, da es keine eigene Form hat. Stattdessen löschen und die Teile behalten.',
     'core.err.whole.openings': '{element} hat eigene Öffnungen. Zuerst diese löschen.',
     'core.err.whole.none': '{element} ist kein Teil eines Ganzen.',

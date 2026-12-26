@@ -47,8 +47,8 @@
     await ready();
     const words = D.require('ai/core-words'); const S = "<IfcSpace #12 'Kök'>"; const k = `${S} keeps its outline: `;
     const said = [k + 'the walls round it do not close a room. Close the walls, or draw a room separation line (create_separation_line), first', k + "the walls round it do not close a room; the app cannot read 2 of the storey's walls. Close the walls, or draw a room separation line (create_separation_line), first",
-      k + "the walls make one room of it and space 102. Draw the wall that parted them, or make them one with join_spaces, first", k + 'the walls now part it into 2 rooms (12.10, 7.40 m²), and which of them it is cannot be told. split_space gives each its space'].map((x) => words.refusalOf(new Error(x)));
-    assert.equal(new Set(said).size, 4); assert.ok(said.every((x) => !/keeps its outline|join_spaces|split_space|create_separation_line/.test(x)), said.join(' | ')); assert.ok(said[3].includes('7.40') && said[1].includes('2'));
+      k + "the walls make one room of it and space 102. Draw the wall that parted them, or make them one with join_spaces, first", k + 'the walls now part it into 2 rooms (12.10, 7.40 m²), and which of them it is cannot be told. split_space gives each its space', `${S} is a storey's gross area, which holds the rooms and is not one of them, so it keeps its outline`].map((x) => words.refusalOf(new Error(x)));
+    assert.equal(new Set(said).size, 5); assert.ok(said.every((x) => !/keeps its outline|join_spaces|split_space|create_separation_line/.test(x)), said.join(' | ')); assert.ok(said[3].includes('7.40') && said[1].includes('2'));
     const { mergeView } = D.require('ui/share/cde-send'); const fitter = D.require('ui/bearbeta/room-fit'); const result = { outlines: OUTLINES.slice(0, 1) };
     assert.deepEqual([D.require('data/ifc-merge').tells(result, false), D.require('data/ifc-merge').tells(result).length], [[], 1]);
     const el = mergeView({ state: 'clean', derived: 1, tells: [], fits: fitter.rowsOf(result) }, new Proxy({}, { get: () => 'x' }), { fits: () => fitter.view('x', fitter.rowsOf(result), { redraw() {} }) });

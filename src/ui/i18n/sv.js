@@ -25193,6 +25193,7 @@
     'core.err.fit.closed': 'Väggarna runt {space} sluter inte ett rum. Slut väggarna, eller lägg en rumsgräns, först.',
     'core.err.fit.shared': 'Ingen vägg skiljer {space} från {elements}. Rita väggen mellan dem, eller slå ihop rummen, först.',
     'core.err.fit.parted': 'Väggarna delar nu {space} i {n} rum ({area} m²), och det går inte att veta vilket av dem det är. Dela rummet i Rita.',
+    'core.err.fit.gross': '{space} är våningens bruttoarea, som rymmer rummen och inte är ett av dem. Dess form behålls.',
     'core.err.whole.last': '{element} måste ha minst en del kvar, eftersom den saknar egen form. Ta bort den och behåll delarna i stället.',
     'core.err.whole.openings': '{element} har egna öppningar. Ta bort dem först.',
     'core.err.whole.none': '{element} är inte del av någon helhet.',

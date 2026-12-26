@@ -25171,6 +25171,7 @@
     'core.err.fit.closed': 'The walls round {space} do not close a room. Close the walls, or draw a room separation line, first.',
     'core.err.fit.shared': 'No wall parts {space} from {elements}. Draw the wall between them, or join the rooms, first.',
     'core.err.fit.parted': 'The walls now part {space} into {n} rooms ({area} m²), and which of them it is cannot be told. Divide the room in Draw.',
+    'core.err.fit.gross': '{space} is the storey’s gross area, which holds the rooms and is not one of them. Its outline is kept.',
     'core.err.whole.last': '{element} must keep at least one part, since it has no shape of its own. Delete it and keep its parts instead.',
     'core.err.whole.openings': '{element} has openings of its own. Delete them first.',
     'core.err.whole.none': '{element} is a part of no whole.',
