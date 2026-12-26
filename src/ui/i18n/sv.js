@@ -6083,6 +6083,7 @@
     'flows.err.step.command': 'Kommandot {name} finns inte.',
     'bridge.relay.on': 'Tjänster som inte tillåter webbläsaren hämtas nu via bryggan.',
     'bridge.relay.off': 'Ingenting hämtas längre via bryggan.',
+    'api.err.person': 'Bara du själv gör en version öppen för alla eller ger en fil en fast adress, på serverns egen sida. Appen skickar inget sådant anrop.',
     'api.err.bridge': 'Kunde inte hämta från {host} via bryggan: {message}',
     'api.err.nocors': '{host} tillåter inte anrop från webbläsaren (CORS), så svaret kan inte läsas här. Bryggan på den egna datorn kan hämta det: starta den med --allow-host {host} (-AllowHosts {host} i PowerShell), anslut den under Inhämta och slå på Hämta via bryggan under Internetåtkomst i Hantera.',
     'bridge.err.token': 'Bryggan avvisade token. Kopiera token från bryggans fönster.',

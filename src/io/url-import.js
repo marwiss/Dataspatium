@@ -101,6 +101,7 @@
     async function fetchFile(url, options = {}) {
       const clean = rawUrl(url);
       if (!/^https?:\/\//i.test(clean) && !/^dataspatium-asset:\/\//.test(clean)) throw new Error(D.t('url.err.scheme'));
+      D.require('platform/person-addresses').guard(clean);
       const consent = D.require('platform/consent');
       const host = consent.hostOf(clean);
       if (/^https?:\/\//i.test(clean)) await consent.require('url', { host, perHost: !!options.perHost });
