@@ -64,4 +64,15 @@
     });
     return 'ok';
   });
+
+  // On a computer the line kept to one row, and a long step squeezed the error to a word a row (mattvy-fonster in the pictures).
+  test('phone rows: an error beside a long step has a row of its own on a wide window too', async (assert) => {
+    const line = document.createElement('div'); line.style.cssText = 'position:fixed; left:0; top:0; width:500px'; const hint = line.appendChild(document.createElement('div')); hint.className = 'dm-model-hint'; document.body.appendChild(line);
+    const say = (/** @type {string} */ cls, /** @type {string} */ text) => { const el = hint.appendChild(document.createElement('span')); el.className = cls; el.textContent = text; return el; };
+    try {
+      const step = say('dm-model-hint-step', 'Ein Werkzeug in der Werkzeugleiste wählen. Ein Klick fängt, was höchstens zehn Pixel vom Mauszeiger entfernt ist, sonst das Fangraster.'); const wrong = say('dm-error', 'Die Form wird in Zeichnen geändert');
+      assert.equal(lines(document, wrong), 1, 'the error is on one line'); assert.ok(wrong.getBoundingClientRect().top >= step.getBoundingClientRect().bottom, 'under the step'); assert.ok(step.getBoundingClientRect().right <= 501, 'which stays within the line');
+    } finally { line.remove(); }
+    return 'ok';
+  });
 })();

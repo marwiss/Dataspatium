@@ -3869,9 +3869,9 @@
     };
     /** ", type new-1" after a typed wall, slab or roof; a type of the model by its name where the caller knows it. */
     /** How a door opens, in words where the app has them. @param {string} v */
-    const opensAs = (v) => (DOOR_OPERATIONS.includes(v) ? t('model.typemaker.operation.' + v).toLowerCase() : v);
+    const opensAs = (v) => (DOOR_OPERATIONS.includes(v) ? D.inline(t('model.typemaker.operation.' + v)) : v);
     /** A door's operation or a window's panes, in words for a person. @param {any} op */
-    const fillSaid = (op) => { const [key, v] = op.operation ? ['operation', op.operation] : ['partitioning', op.partitioning]; const at = `model.typemaker.${key}.${v}`; const word = people && v ? t(at) : at; return people && word !== at ? people(word.toLowerCase(), v) : v; };
+    const fillSaid = (op) => { const [key, v] = op.operation ? ['operation', op.operation] : ['partitioning', op.partitioning]; const at = `model.typemaker.${key}.${v}`; const word = people && v ? t(at) : at; return people && word !== at ? people(D.inline(word), v) : v; };
     const typedText = (op) => (op.type !== undefined && op.type !== null ? t('ai.change.typed', { type: (typeFact(op) || {}).name || fmt(op.type) }) : '');
     /** ", load-bearing" and ", existing" after a step that gives them (a partition says it bears no load already). */
     const commonText = (op) => (typeof op.load_bearing === 'boolean' && !(op.partition && !op.load_bearing) ? t('ai.change.bearing.' + op.load_bearing) : '')

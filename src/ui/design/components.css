@@ -583,8 +583,8 @@ dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); over
 .dm-model-hint-step, .dm-view-hint-step { color: var(--dm-text); }
 /* What to do now is read before the keys, which give way first; where both the step and an error are long they stand on two lines. */
 .dm-model-hint > .dm-help { flex: 1 1 0; }
-/* A note beside both of them has a row of its own: squeezed to nothing it broke at every letter and made the line half the view high. */
-.dm-model-hint:has(> .dm-error):has(> .dm-help:not([data-model-tools-keys])) { flex-wrap: wrap; }
+/* An error too long to stand beside the step, and a note beside both of them, have rows of their own: squeezed in they broke at every word. */
+.dm-model-hint:has(> .dm-error) { flex-wrap: wrap; }
 .dm-model-hint:has(> .dm-error) > .dm-help:not([data-model-tools-keys]) { flex-basis: 100%; order: 1; }
 /* Narrow, the step wraps instead of being cut, and the keyboard's keys give way to it. */
 @media (max-width: 1099px) { .dm-model-hint, .dm-view-hint { flex-wrap: wrap; white-space: normal; } .dm-model-hint > [data-model-tools-keys] { display: none; }
