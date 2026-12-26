@@ -111,8 +111,9 @@
         await waitFor(() => pill.getAttribute('data-ai-work') === 'marks', 5000, 'at rest'); assert.ok(main.getAttribute('aria-label').includes(t('ailog.n.changed.one')) && main.getAttribute('aria-label') === main.getAttribute('data-tip'), 'the numbers in words: ' + main.getAttribute('aria-label')); assert.ok(pill.textContent.includes('~1') && root.querySelector('[data-ai-spoken]').getAttribute('aria-live') === 'polite', pill.textContent);
         pill.querySelector('[data-ai-marks-clear] button').click(); await waitFor(() => pill.hidden && !root.querySelector('dm-table .dm-tr[data-change]'), 5000, 'the marks gone');
         // What the person has written in the workspace holds the view.
-        shell.store.set({ selectedId: other.id }); await waitFor(() => root.querySelector('.dm-center dm-table'), 5000, 'the table'); const field = document.createElement('input'); shell.slots.center.appendChild(field); field.focus(); field.value = 'halvskrivet'; field.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
-        assert.equal(shell.aiWork.busy(), 'written'); assert.ok((await run('apply_operation', edit(ds.id, 1, 43))).ok); await wait(150);
+        // Its own table first: the one before it stands there until then, and what is written in a view that is drawn anew is gone with it (Safari draws later).
+        shell.store.set({ selectedId: other.id }); await waitFor(() => { const x = root.querySelector('.dm-center dm-table'); const text = (x && x.textContent) || ''; return text.includes('10') && !text.includes('42'); }, 5000, 'the table'); await wait(300); const field = document.createElement('input'); shell.slots.center.appendChild(field); field.focus(); field.value = 'halvskrivet'; field.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+        assert.equal(shell.aiWork.busy(), 'written'); assert.ok((await run('apply_operation', edit(ds.id, 1, 43))).ok); await wait(150); assert.ok(field.isConnected, 'what was written stands, for no view is drawn anew');
         assert.equal(shell.store.get().selectedId, other.id, 'not taken from the person'); field.remove(); marks.clear();
         // Stopp.
         const off = log().onStop(() => { turnedOff++; }); let refuse = /** @type {any} */ (null);
