@@ -616,6 +616,59 @@ await dm_run("fetch_source", source="geodataportalen", endpoint="search", values
 dm_run("fetch_source", source = "geodataportalen", endpoint = "search", values = list(q = "detaljplan"), name = NULL, max_pages = NULL)
 ```
 
+### list_linked_files
+
+Listar filerna som ett sökresultat pekar på.
+
+Läser.
+
+Argument:
+
+- `dataset` (text): datamängden med sökresultatet: id eller exakt namn.
+
+Svar: `dataset`, `source`, `at_a_time`, `more`, `files`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_linked_files --args '{"dataset": "Ortofoton över Umeå"}'
+```
+
+```python
+await dm_run("list_linked_files", dataset="Ortofoton över Umeå")
+```
+
+```r
+dm_run("list_linked_files", dataset = "Ortofoton över Umeå")
+```
+
+### fetch_linked_files
+
+Hämtar filer som ett sökresultat pekar på till nya datamängder.
+
+Ändrar; kan behöva fråga dig, och körs därför inte i ett flöde vid start.
+
+Argument:
+
+- `dataset` (text): datamängden med sökresultatet: id eller exakt namn.
+- `files` (lista): filernas adresser, eller deras namn när inga två heter lika.
+
+Svar: `datasets`, `errors`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run fetch_linked_files --args '{"dataset": "Ortofoton över Umeå", "files": ["658_67.tif"]}'
+```
+
+```python
+await dm_run("fetch_linked_files", dataset="Ortofoton över Umeå", files=["658_67.tif"])
+```
+
+```r
+dm_run("fetch_linked_files", dataset = "Ortofoton över Umeå", files = list("658_67.tif"))
+```
+
 ### create_dataset
 
 Skapar en ny datamängd: en tom modell, plan, karta eller tabell, eller resultatet av en SQL-fråga eller en analys.
@@ -812,7 +865,7 @@ dm_run("apply_operation", dataset = "Befolkning", operation = "rename_column", p
 
 ### undo
 
-Ångrar det senaste steget i en datamängds recept.
+Ångrar det senaste steget i en datamängd, även ritblad, underlag, tidplanens regler och gestaltningsalternativ som ett kommando har ändrat.
 
 Ändrar.
 
@@ -919,6 +972,62 @@ await dm_run("run_check", dataset="Huset", check="check.rooms", arguments={"leas
 
 ```r
 dm_run("run_check", dataset = "Huset", check = "check.rooms", arguments = list(least = 7))
+```
+
+### compare_inspections
+
+Jämför två besiktningar byggdel för byggdel.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): en tabell med fynd från en besiktning: datamängdens id eller exakta namn.
+- `other` (text): den andra besiktningen av samma byggnad, i valfri ordning.
+- `change` (text, får utelämnas): bara de byggdelar som detta har hänt med, eller null för alla: `worse`, `new`, `same`, `better`, `unsure`, `gone`, `removed`, `apart`.
+- `limit` (heltal, får utelämnas): det största antalet byggdelar i listan, eller null för 200.
+
+Svar: `earlier`, `later`, `counts`, `more`, `elements`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run compare_inspections --args '{"dataset": "Inspektion 2026", "other": "Inspektion 2024", "change": "worse", "limit": null}'
+```
+
+```python
+await dm_run("compare_inspections", dataset="Inspektion 2026", other="Inspektion 2024", change="worse", limit=None)
+```
+
+```r
+dm_run("compare_inspections", dataset = "Inspektion 2026", other = "Inspektion 2024", change = "worse", limit = NULL)
+```
+
+### create_inspection_comparison
+
+Sparar en jämförelse av två besiktningar som tabell.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): en tabell med fynd från en besiktning: datamängdens id eller exakta namn.
+- `other` (text): den andra besiktningen av samma byggnad, i valfri ordning.
+
+Svar: `id`, `name`, `kind`, `rows`, `counts`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_inspection_comparison --args '{"dataset": "Inspektion 2026", "other": "Inspektion 2024"}'
+```
+
+```python
+await dm_run("create_inspection_comparison", dataset="Inspektion 2026", other="Inspektion 2024")
+```
+
+```r
+dm_run("create_inspection_comparison", dataset = "Inspektion 2026", other = "Inspektion 2024")
 ```
 
 ### list_analyses
@@ -3027,6 +3136,62 @@ await dm_run("render_page", dataset="Ritningarna", file=None, page=2, bounds=[0,
 
 ```r
 dm_run("render_page", dataset = "Ritningarna", file = NULL, page = 2, bounds = c(0, 0, 200, 150))
+```
+
+### create_model_dashboard
+
+Gör en färdig översikt av en modell.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+
+Svar: `dashboard`, `name`, `charts`, `figures`, `renewed`, `without_figures`, `gross_volumes`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_model_dashboard --args '{"dataset": "Hus A"}'
+```
+
+```python
+await dm_run("create_model_dashboard", dataset="Hus A")
+```
+
+```r
+dm_run("create_model_dashboard", dataset = "Hus A")
+```
+
+### create_height_profile
+
+Gör en höjdprofil längs linjer, med diagram.
+
+Ändrar; kan behöva fråga dig, och körs därför inte i ett flöde vid start; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängden med linjerna: id eller exakt namn.
+- `column` (text, får utelämnas): kolumnen med geometrierna, eller null för den troligaste.
+- `label` (text, får utelämnas): kolumnen som namnger linjerna, eller null för deras radnummer.
+- `rows` (heltal, får utelämnas): hur många rader uppifrån, eller null för bara den första.
+- `step` (tal, får utelämnas): meter mellan punkterna, eller null för 10.
+
+Svar: `id`, `name`, `chart`, `lines`, `points`, `with_height`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_height_profile --args '{"dataset": "Vägmitt", "column": "geometri", "label": "namn", "rows": 2, "step": 10}'
+```
+
+```python
+await dm_run("create_height_profile", dataset="Vägmitt", column="geometri", label="namn", rows=2, step=10)
+```
+
+```r
+dm_run("create_height_profile", dataset = "Vägmitt", column = "geometri", label = "namn", rows = 2, step = 10)
 ```
 
 ### create_dashboard

@@ -816,7 +816,7 @@
       'src/data/flows.js',
       'src/data/command-register.js',
       'src/data/check-register.js', 'src/data/check-answer.js',
-      'src/data/commands-places.js', 'src/data/commands-sources.js', 'src/data/commands-flows.js', 'src/data/commands-shared.js', 'src/data/commands-figures.js', 'src/data/command-files.js', 'src/data/commands-underlays.js', 'src/data/commands-issues.js', 'src/data/commands-tables.js', 'src/data/commands-ground.js', 'src/data/commands-models.js', 'src/data/sheet-settings.js', 'src/data/sheet-sets.js', 'src/data/commands-sheets.js',
+      'src/data/commands-places.js', 'src/data/commands-sources.js', 'src/data/commands-flows.js', 'src/data/commands-shared.js', 'src/data/commands-figures.js', 'src/data/command-files.js', 'src/data/commands-underlays.js', 'src/data/commands-issues.js', 'src/data/commands-tables.js', 'src/data/commands-ground.js', 'src/data/commands-models.js', 'src/data/commands-ready.js', 'src/data/sheet-settings.js', 'src/data/sheet-sets.js', 'src/data/commands-sheets.js',
       'src/data/ai-changes.js', 'src/data/ai-log.js', 'src/data/commands-scans.js', 'src/data/commands-maps.js',
       'src/data/picture-answers.js', 'src/data/commands-pictures.js', 'src/data/flow-check.js', 'src/viz/map-picture.js', 'src/ui/picture-ask.js',
       'src/data/commands.js',
@@ -1872,7 +1872,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.3.0-20261226-0141';
+  const BUILD = 'dataspatium-0.3.0-20261226-0157';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

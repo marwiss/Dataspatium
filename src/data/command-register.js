@@ -226,6 +226,30 @@
       "example": {"dataset": "Huset", "check": "check.rooms", "arguments": {"least": 7}}
     },
     {
+      "name": "compare_inspections",
+      "group": "checks",
+      "tier": "bim-gis",
+      "since": "0.4.0",
+      "writes": false,
+      "summary": {"sv": "Jämför två besiktningar byggdel för byggdel.", "en": "Compares two inspections element by element."},
+      "description": "Compares two tables of findings from inspections of the same building, element by element. The one with the latest finding is the later. An element is followed on its GlobalId, also into another version of the model, and followed_by says how it was found again (guid, moved, tag or name). change is worse, new, same, better, unsure (a condition is missing), gone (no finding now), removed (the element is no longer in the model) or apart (a finding without an element).",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "a table of findings from an inspection: dataset id or exact name"}, "other": {"type": "string", "description": "the other inspection of the same building, in either order"}, "change": {"type": ["string", "null"], "enum": ["worse", "new", "same", "better", "unsure", "gone", "removed", "apart", null], "description": "only the elements this happened to, or null for all"}, "limit": {"type": ["integer", "null"], "minimum": 1, "maximum": 2000, "description": "the most elements to list, or null for 200"}}, "required": ["dataset", "other", "change", "limit"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"earlier": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "date": {"type": ["string", "null"]}}, "required": ["id", "name", "date"], "additionalProperties": false}, "later": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "date": {"type": ["string", "null"]}}, "required": ["id", "name", "date"], "additionalProperties": false}, "counts": {"type": "object", "properties": {"worse": {"type": "integer"}, "new": {"type": "integer"}, "same": {"type": "integer"}, "better": {"type": "integer"}, "unsure": {"type": "integer"}, "gone": {"type": "integer"}, "removed": {"type": "integer"}, "apart": {"type": "integer"}}, "required": ["worse", "new", "same", "better", "unsure", "gone", "removed", "apart"], "additionalProperties": false}, "more": {"type": "integer"}, "elements": {"type": "array", "items": {"type": "object", "properties": {"change": {"type": "string"}, "followed_by": {"type": ["string", "null"]}, "guid": {"type": ["string", "null"]}, "ifc_class": {"type": ["string", "null"]}, "name": {"type": ["string", "null"]}, "storey": {"type": ["string", "null"]}, "earlier": {"type": ["object", "null"], "properties": {"condition": {"type": ["string", "null"]}, "priority": {"type": ["string", "null"]}, "date": {"type": ["string", "null"]}, "title": {"type": ["string", "null"]}, "action": {"type": ["string", "null"]}, "findings": {"type": "integer"}}, "required": ["condition", "priority", "date", "title", "action", "findings"], "additionalProperties": false}, "later": {"type": ["object", "null"], "properties": {"condition": {"type": ["string", "null"]}, "priority": {"type": ["string", "null"]}, "date": {"type": ["string", "null"]}, "title": {"type": ["string", "null"]}, "action": {"type": ["string", "null"]}, "findings": {"type": "integer"}}, "required": ["condition", "priority", "date", "title", "action", "findings"], "additionalProperties": false}}, "required": ["change", "followed_by", "guid", "ifc_class", "name", "storey", "earlier", "later"], "additionalProperties": false}}}, "required": ["earlier", "later", "counts", "more", "elements"], "additionalProperties": false},
+      "example": {"dataset": "Inspektion 2026", "other": "Inspektion 2024", "change": "worse", "limit": null}
+    },
+    {
+      "name": "create_inspection_comparison",
+      "group": "checks",
+      "tier": "bim-gis",
+      "since": "0.4.0",
+      "writes": true,
+      "summary": {"sv": "Sparar en jämförelse av två besiktningar som tabell.", "en": "Saves a comparison of two inspections as a table."},
+      "description": "Compares two inspections as compare_inspections does and keeps it as a table of findings: the later inspection in the columns the report and the maintenance plan read, the earlier in columns of its own, with the photos of both.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "a table of findings from an inspection: dataset id or exact name"}, "other": {"type": "string", "description": "the other inspection of the same building, in either order"}}, "required": ["dataset", "other"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string"}, "rows": {"type": "integer"}, "counts": {"type": "object", "properties": {"worse": {"type": "integer"}, "new": {"type": "integer"}, "same": {"type": "integer"}, "better": {"type": "integer"}, "unsure": {"type": "integer"}, "gone": {"type": "integer"}, "removed": {"type": "integer"}, "apart": {"type": "integer"}}, "required": ["worse", "new", "same", "better", "unsure", "gone", "removed", "apart"], "additionalProperties": false}}, "required": ["id", "name", "kind", "rows", "counts"], "additionalProperties": false},
+      "example": {"dataset": "Inspektion 2026", "other": "Inspektion 2024"}
+    },
+    {
       "name": "list_analyses",
       "group": "checks",
       "tier": "documents",
@@ -269,8 +293,8 @@
       "tier": "documents",
       "since": "0.1.0",
       "writes": true,
-      "summary": {"sv": "Ångrar det senaste steget i en datamängds recept.", "en": "Undoes the last step of a dataset's recipe."},
-      "description": "Undoes the last recipe step on a dataset in this session.",
+      "summary": {"sv": "Ångrar det senaste steget i en datamängd, även ritblad, underlag, tidplanens regler och gestaltningsalternativ som ett kommando har ändrat.", "en": "Undoes the last step in a dataset, also sheets, underlays, a schedule's rules and design alternatives that a command has changed."},
+      "description": "Undoes the last step on a dataset, one at a time and the newest first: a step of its recipe, or what a command has changed beside a model's file (its sheets with their title block and look, its underlays, the rules of its schedule, its design alternatives). undone is the step's name.",
       "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}}, "required": ["dataset"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"undone": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}}, "required": ["undone"], "additionalProperties": false},
       "example": {"dataset": "Befolkning"}
@@ -1187,6 +1211,31 @@
       "example": {"dataset": "Ritningarna", "file": null, "page": 2, "bounds": [0, 0, 200, 150]}
     },
     {
+      "name": "create_model_dashboard",
+      "group": "charts",
+      "tier": "bim-gis",
+      "since": "0.4.0",
+      "writes": true,
+      "summary": {"sv": "Gör en färdig översikt av en modell.", "en": "Makes a ready dashboard of a model."},
+      "description": "Makes the ready dashboard of an IFC model: its elements by class and by storey, and its areas, volumes, findings and climate impact, drawn from a table of figures read once. For a model that has one the figures are read anew, and the person's own order, widths and charts stay. without_figures names the parts the model has nothing for (nta, bta, volumes, findings, climate), and gross_volumes how many volumes are the file's gross ones.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}}, "required": ["dataset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"dashboard": {"type": "string"}, "name": {"type": "string"}, "charts": {"type": "integer"}, "figures": {"type": "string", "description": "the dataset of the figures"}, "renewed": {"type": "boolean"}, "without_figures": {"type": "array", "items": {"type": "string"}}, "gross_volumes": {"type": "integer"}}, "required": ["dashboard", "name", "charts", "figures", "renewed", "without_figures", "gross_volumes"], "additionalProperties": false},
+      "example": {"dataset": "Hus A"}
+    },
+    {
+      "name": "create_height_profile",
+      "group": "charts",
+      "tier": "bim-gis",
+      "since": "0.4.0",
+      "writes": true,
+      "attended": true,
+      "summary": {"sv": "Gör en höjdprofil längs linjer, med diagram.", "en": "Makes a height profile along lines, with a chart."},
+      "description": "Reads the ground's height along the lines of a dataset in the national terrain model (Lantmäteriet, RH 2000) and makes a dataset of it (line, distance, height, east and north in SWEREF 99 TM) with a saved line chart. The person consents to the call and gives the key in the app; what is sent is the area the lines lie in. with_height tells how many of the points got a height.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the dataset with the lines: id or exact name"}, "column": {"type": ["string", "null"], "description": "the column with the geometries, or null for the likeliest"}, "label": {"type": ["string", "null"], "description": "the column that names the lines, or null for their row numbers"}, "rows": {"type": ["integer", "null"], "minimum": 1, "maximum": 50, "description": "how many rows from the top, or null for the first alone"}, "step": {"type": ["number", "null"], "minimum": 1, "description": "metres between the points, or null for 10"}}, "required": ["dataset", "column", "label", "rows", "step"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "chart": {"type": "string"}, "lines": {"type": "integer"}, "points": {"type": "integer"}, "with_height": {"type": "integer"}}, "required": ["id", "name", "chart", "lines", "points", "with_height"], "additionalProperties": false},
+      "example": {"dataset": "Vägmitt", "column": "geometri", "label": "namn", "rows": 2, "step": 10}
+    },
+    {
       "name": "create_dashboard",
       "group": "charts",
       "tier": "documents",
@@ -1528,6 +1577,31 @@
       "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string"}, "rows": {"type": "integer"}, "truncated": {"type": "boolean"}}, "required": ["id", "name", "kind", "rows"], "additionalProperties": false},
       "example": {"source": "geodataportalen", "endpoint": "search", "values": {"q": "detaljplan"}, "name": null, "max_pages": null},
       "covers": ["source:catalog", "source:geodata", "source:geoportal", "source:boundaries", "source:examples", "source:samplemodels", "source:bridge"]
+    },
+    {
+      "name": "list_linked_files",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.4.0",
+      "writes": false,
+      "summary": {"sv": "Listar filerna som ett sökresultat pekar på.", "en": "Lists the files a search result points at."},
+      "description": "Lists the files that the rows of a fetched search result point at, such as the assets of a STAC search, with their addresses. readable says whether the app reads the file as a dataset (GeoPackage, GeoJSON, GeoTIFF, LAS, LAZ and ZIP); the others are saved on the computer by the person in the app. Nothing is fetched.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the dataset of the search: id or exact name"}}, "required": ["dataset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"dataset": {"type": "string"}, "source": {"type": "string"}, "at_a_time": {"type": "integer", "description": "the most files fetch_linked_files takes at a time"}, "more": {"type": "integer"}, "files": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "address": {"type": "string"}, "readable": {"type": "boolean"}}, "required": ["name", "address", "readable"], "additionalProperties": false}}}, "required": ["dataset", "source", "at_a_time", "more", "files"], "additionalProperties": false},
+      "example": {"dataset": "Ortofoton över Umeå"}
+    },
+    {
+      "name": "fetch_linked_files",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.4.0",
+      "writes": true,
+      "attended": true,
+      "summary": {"sv": "Hämtar filer som ett sökresultat pekar på till nya datamängder.", "en": "Fetches files a search result points at into new datasets."},
+      "description": "Fetches files that list_linked_files gave and makes datasets of them, with the source's licence and credit: a GeoPackage as one per layer, the GeoTIFF files together as one raster, a ZIP as what is inside it. Only addresses in the dataset are taken. The person consents to the calls, for each host by itself when the source does not name it, and the source's key goes only to the hosts it names. errors names the files that could not be fetched.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the dataset of the search: id or exact name"}, "files": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 20, "description": "the files' addresses, or their names when no two have the same"}}, "required": ["dataset", "files"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"datasets": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string"}, "rows": {"type": "integer"}}, "required": ["id", "name", "kind", "rows"], "additionalProperties": false}}, "errors": {"type": "array", "items": {"type": "string"}}}, "required": ["datasets", "errors"], "additionalProperties": false},
+      "example": {"dataset": "Ortofoton över Umeå", "files": ["658_67.tif"]}
     },
     {
       "name": "create_dataset",
