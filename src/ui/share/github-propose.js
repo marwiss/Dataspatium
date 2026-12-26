@@ -56,7 +56,7 @@
 
     /** The pull request's title and description and the commit's message, with short defaults; null when cancelled. */
     async function askWords(ctx, meta, info) {
-      const defaults = { title: t('github.propose.default.title', { name: meta.name }).slice(0, 200), description: t('github.propose.default.description', { name: meta.name }), message: t('github.propose.default.message', { name: meta.name }).slice(0, 200) };
+      const defaults = { title: t('github.propose.default.title', { name: meta.name }).slice(0, 200), description: [t('github.propose.default.description', { name: meta.name }), info.said].filter(Boolean).join('\n\n'), message: t('github.propose.default.message', { name: meta.name }).slice(0, 200) };
       const input = (attrs, value) => { const el = /** @type {any} */ (h('dm-input', attrs)); el.value = value; return el; };
       const title = input({ label: t('github.propose.pr.title'), 'data-github-propose-title': '' }, defaults.title);
       const description = input({ type: 'textarea', rows: '4', label: t('github.propose.pr.description'), 'data-github-propose-description': '' }, defaults.description);
@@ -150,7 +150,8 @@
         const target = Object.assign({}, repo, { token, fetch: options.fetch });
         const path = pathOf(await datasets.get(d.id), cfg, repo);
         let branch = branchName(d.name, options.now ? options.now() : new Date());
-        const words = options.words ? Object.assign({}, options.words) : await askWords(ctx, d, { repo: repoName(repo), base, branch, path });
+        const who = await D.require('data/version-words').line(d, (ownOf(await datasets.get(d.id), repo) || {}).at);
+        const words = options.words ? Object.assign({}, options.words) : await askWords(ctx, d, { repo: repoName(repo), base, branch, path, said: who });
         if (!words) return;
         // Nothing leaves before the review: the copy it decides on is what goes.
         const reviewed = await review.review(ctx, [d.id], { to: { kind: `github:${repoName(repo)}` } });
@@ -173,7 +174,7 @@
           if (theirs.sha === sha) { s.notes = [t('github.propose.same', { base })]; return; }
           const chose = await shareScan.inWords(d, tr, String((ownOf(await datasets.get(d.id), repo) || {}).chose || ''));
           const said = (/** @type {string} */ text) => (chose && !text.includes(chose) ? [text, chose].filter(Boolean).join('\n\n') : text);
-          const commit = await github.commit(target, theirs.commit, { [path]: bytes }, said(words.message), { tree: theirs.tree });
+          const commit = await github.commit(target, theirs.commit, { [path]: bytes }, said(words.message + (who && words.description.includes(who) ? '\n\n' + who : '')), { tree: theirs.tree });
           // The base branch moved while the commit was made: once more on its new head, so that the pull request is against it.
           if ((await github.head(target, base)) !== theirs.commit) {
             if (attempt > 0) throw new Error(t('github.propose.err.moved', { base }));

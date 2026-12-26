@@ -551,7 +551,7 @@
       'src/data/geo-edit.js',
       'src/data/map-changeset.js', 'src/data/climate-ops.js',
       'src/data/table-merge.js',
-      'src/data/undo-keep.js', 'src/data/recipes.js',
+      'src/data/undo-keep.js', 'src/data/recipes.js', 'src/data/version-words.js',
       'src/data/derive.js',
       'src/data/profile.js',
       'src/data/rules.js',
@@ -1908,7 +1908,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.8.1-20261226-1658';
+  const BUILD = 'dataspatium-0.8.1-20261226-1739';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

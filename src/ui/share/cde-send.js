@@ -888,7 +888,8 @@
           // Said before anything goes: a change set never carries a person's name, and a whole file's are chosen about in the review.
           const people = await D.require('data/share-scan').peopleOf(d.id).catch(() => null);
           const persons = proposal.persons || (people && people.persons.length) ? [t(whole ? 'ai.change.propose.persons.file' : 'cde.propose.persons')] : [];
-          const defaults = { title: t('cde.propose.default.title', { name: d.name }).slice(0, 120), description: s.steps.descriptions.slice(0, 20).concat(cde.chose ? ['', cde.chose] : [], [''], lines).join('\n').trim() };
+          const said = await D.require('data/version-words').line(d, cde.fetchedAt);
+          const defaults = { title: t('cde.propose.default.title', { name: d.name }).slice(0, 120), description: s.steps.descriptions.slice(0, 20).concat(cde.chose ? ['', cde.chose] : [], said ? ['', said] : [], [''], lines).join('\n').trim() };
           const how = (s.steps.labels || s.steps.steps).map((op) => t('op.' + op)).join(', ');
           const values = given && !errors ? given : await D.require('ui/share/change-proposal').askWords(Object.assign({ hint: t(whole ? 'cde.propose.file.dialog.hint' : 'cde.propose.dialog.hint', { project, version: String(cde.versionIndex), how }), lines: lines.concat(persons), help: 'server#skicka-tillbaka' }, defaults, given || {}, { errors }));
           if (!values) return;
@@ -1143,11 +1144,18 @@
       }
       /** What was chosen when the model was merged outside Dela stands in the message once (P-3060), and goes with it when another dataset is chosen. @param {any} d @param {any} own its document here, or null */
       function choicesTold(d, own) {
-        const chose = String((own && own.chose) || ''); const was = s.chose;
-        if (was && was.id === d.id && was.text === chose) return;
-        if (was && was.id !== d.id && was.text) s.message = s.message.replace(was.text, '').trim();
-        if (chose && !s.message.includes(chose)) s.message = [s.message, chose].filter(Boolean).join('\n').slice(0, s.messageMax);
-        s.chose = { id: d.id, text: chose };
+        saidOf(d, own);
+        const parts = [String((own && own.chose) || ''), s.said && s.said.id === d.id ? s.said.text : ''].filter(Boolean); const was = s.told && s.told.id === d.id ? s.told.parts : [];
+        for (const x of (s.told || { parts: [] }).parts) if (s.told.id !== d.id || !parts.includes(x)) s.message = s.message.replace(x, '').trim();
+        // One the person has taken away is not put there again.
+        for (const x of parts) if (!was.includes(x) && !s.message.includes(x)) s.message = [s.message, x].filter(Boolean).join('\n').slice(0, s.messageMax);
+        s.told = { id: d.id, parts };
+      }
+      /** The role the person gave and an AI's part in it (P-3046), read again when the dataset has changed or was sent, and offered when it is known. @param {any} d @param {any} own */
+      function saidOf(d, own) {
+        const since = String((own && own.fetchedAt) || ''); const key = [d.id, d.updatedAt, since].join('|'); if (s.saidFor === key) return;
+        s.saidFor = key;
+        void D.require('data/version-words').line(d, since).then((/** @type {string} */ text) => { if (s.saidFor !== key) return; const had = s.said; s.said = { id: d.id, text }; if (text !== (had && had.id === d.id ? had.text : '')) render(); });
       }
       /**
        * The check before sharing (ISO 19650-2; PLAN 28 step 4, phase 5 of modelling): for an IFC model, the latest check against the

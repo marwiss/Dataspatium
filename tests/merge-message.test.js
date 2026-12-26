@@ -96,4 +96,47 @@
     });
     return 'ok';
   }, 90000);
+
+  /** The words of who made a version, with the person's role and name put back afterwards. @param {(words: any, idb: any) => Promise<void>} fn */
+  async function said(fn) {
+    await D.ensure(['flows', 'recipes']); const words = D.require('data/version-words'); const idb = D.require('platform/storage/idb'); const had = [await words.role(), await idb.getSetting('user.name', '')];
+    try { await words.setRole(''); await fn(words, idb); } finally { await words.setRole(had[0]); await idb.setSetting('user.name', had[1]); D.require('data/ai-marks').clear(); }
+  }
+
+  test('version words (P-3046): an AI is told of only when a change of its that the person approved stands, and the role only as the person gave it', async (assert) => {
+    await said(async (words, idb) => {
+      const ds = await datasets.create({ name: 'Vem gjorde', columns: [{ name: 'antal', type: 'integer' }], rows: [[10], [3]] }); const recipes = D.require('data/recipes'); const ai = t('version.said.ai');
+      const edit = (/** @type {number} */ rowid, /** @type {string} */ value) => ({ rowid, column: 'antal', value });
+      const run = async (/** @type {boolean} */ yes, /** @type {any} */ by = { ai: true, by: { way: 'bridge', name: 'Provprogrammet' } }) => { const c = D.require('data/commands'); const r = await c.run('apply_operation', { dataset: ds.id, operation: 'edit_cell', params: JSON.stringify(edit(1, '7')) }, Object.assign({ approve: async () => yes }, by)); await c.looked(); return r; };
+      try {
+        assert.equal(await words.line(ds), '', 'nothing is known of who');
+        await recipes.apply(ds.id, 'edit_cell', edit(2, '4')); assert.equal(await words.line(ds), '', 'the person\'s own hand');
+        assert.ok(!(await run(false)).ok); assert.equal(await words.line(ds), '', 'one the person refused');
+        assert.ok((await run(true, { by: { way: 'code', name: 'Python' } })).ok); assert.equal(await words.line(ds), '', 'the person\'s own code'); await recipes.undo(ds.id);
+        const from = new Date().toISOString(); await new Promise((r) => setTimeout(r, 80));
+        assert.ok((await run(true)).ok); assert.equal(await words.line(ds), ai); assert.equal(await words.line(ds, from), ai, 'after the version it builds on');
+        assert.equal(await words.line(ds, new Date().toISOString()), '', 'what went with the version before is not told again');
+        await recipes.undo(ds.id); assert.equal(await words.line(ds), '', 'an undone change is not in the version');
+        await recipes.redo(ds.id); assert.equal(await words.line(ds), ai, 'done again');
+        await words.setRole('  arkitekt '); assert.equal(await words.line(ds), t('version.said.role', { role: 'arkitekt' }) + ' ' + ai);
+        await idb.setSetting('user.name', 'Prov Person'); await words.setRole('arkitekt Prov Person'); assert.equal(await words.line(ds), ai, 'never the person\'s name');
+      } finally { await datasets.remove(ds.id); }
+    });
+    return 'ok';
+  });
+
+  test('version words (P-3046): Hantera and Dela offer them in the version\'s message, and what the person takes away stays away', async (assert) => {
+    await said(async (words) => clash('vem', async (o) => {
+      const log = D.require('data/ai-log'); await words.setRole('arkitekt'); const expected = t('version.said.role', { role: 'arkitekt' }) + ' ' + t('version.said.ai');
+      const e = log.begin({ name: 'change_model', title: 'Prov', args: {}, by: { way: 'bridge', name: 'Prov' }, writes: true, dataset: await datasets.get(o.id) }); log.change(e, { approved: true }); log.end(e, { state: 'done', made: [{ id: o.id, name: 'x' }] });
+      assert.equal(await o.send(), expected, 'in Hantera');
+      const dela = D.require('ui/share/cde-send').create(o.ctx, { dataset: () => o.shown }); o.shown = await datasets.get(o.id); document.body.appendChild(dela.el);
+      try {
+        await dela.start(); const field = () => /** @type {any} */ (dela.el.querySelector('[data-cde-message]')); const until = async (/** @type {() => any} */ f) => { for (let i = 0; i < 200 && !f(); i++) await new Promise((r) => setTimeout(r, 25)); return f(); };
+        assert.ok(await until(() => field() && field().value === expected), 'in Dela: ' + String((field() || {}).value));
+        field().value = ''; field().dispatchEvent(new Event('input')); dela.render(); await new Promise((r) => setTimeout(r, 200)); assert.equal(field().value, '', 'taken away');
+      } finally { dela.el.remove(); }
+    }));
+    return 'ok';
+  });
 })();

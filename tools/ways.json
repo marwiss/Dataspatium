@@ -212,6 +212,7 @@
     {
       "reason": "A setting or a memory of the app's own: the status that what is drawn gets, issue templates, which table a requirement is read in, what is watched and what the top bar reminds of.",
       "functions": [
+        "module:version-words",
         "module:draw-status",
         "module:issue-templates",
         "module:loin-standards",

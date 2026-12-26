@@ -356,11 +356,12 @@
           await D.ensure(['cards']); if (my !== drawn || !slots) return;
           replace(body, D.require('ui/kinds/provenance-view').create(ctx, ds));
         } else {
+          await D.ensure(['recipes']); if (my !== drawn || !slots) return;
           const log = await services.datasets.log(ds.id);
           const changelog = D.require('data/changelog');
           const comments = D.require('data/comments');
           // Who did a step: the person's own name, when they gave one and said yes to it here (kept only in the dataset's file).
-          const [author, inHistory] = await Promise.all([comments.author(), comments.nameInHistory()]);
+          const [author, inHistory, given] = await Promise.all([comments.author(), comments.nameInHistory(), D.require('data/version-words').role()]);
           const name = /** @type {any} */ (h('dm-input', { label: t('comments.author'), 'data-history-name': '' }));
           name.value = author;
           const sw = /** @type {any} */ (h('dm-switch', { label: t('history.name.on'), 'data-history-name-on': '' }));
@@ -369,6 +370,9 @@
             await comments.setAuthor(name.value); await comments.setNameInHistory(!!sw.checked && !!name.value.trim());
             ui.toast.show(t(sw.checked && name.value.trim() ? 'history.name.saved' : 'history.name.off'), { kind: 'ok' });
           } });
+          // The role is only offered in the message of a version that is sent (data/version-words).
+          const role = /** @type {any} */ (h('dm-input', { label: t('version.role.label'), 'data-version-role': '' })); role.value = given;
+          const saveRole = ui.button({ title: t('version.role.save.tip'), label: t('common.save'), icon: 'check', size: 'sm', 'data-version-role-save': '', onClick: async () => { await D.require('data/version-words').setRole(role.value); ui.toast.show(t(role.value.trim() ? 'version.role.saved' : 'version.role.off'), { kind: 'ok' }); } });
           const by = (e) => (e.details && typeof e.details === 'object' && e.details.by ? ' · ' + String(e.details.by) : '');
           // What it was made of by its name here (the history keeps only the id).
           const madeOf = new Map();
@@ -376,6 +380,7 @@
           const describe = (e) => changelog.describe(e, { madeOf: e.details && e.details.source ? madeOf.get(e.details.source.from) : '' });
           replace(body, h('div', { class: 'dm-stack' },
             h('details', { class: 'dm-more' }, h('summary', { text: t('history.name') }), h('p', { class: 'dm-help dm-small', text: t('history.name.help') }), h('div', { class: 'dm-row-end' }, name, sw, save)),
+            h('details', { class: 'dm-more' }, h('summary', { text: t('version.role') }), h('p', { class: 'dm-help dm-small', text: t('version.role.help') }), h('div', { class: 'dm-row-end' }, role, saveRole)),
             h('ul', { class: 'dm-list' }, log.map((e) => h('li', { class: 'dm-list-item dm-list-item-static', 'data-history-step': e.action }, ui.icon(e.action === 'comment' ? 'message-square' : 'history', 14),
               h('span', { class: 'dm-list-main' }, h('span', { text: `${i18n.formatDateTime(e.ts)} · ${changelog.actionLabel(e.action)}${by(e)}` }), h('span', { class: 'dm-list-sub dm-truncate', text: describe(e) })))))));
         }

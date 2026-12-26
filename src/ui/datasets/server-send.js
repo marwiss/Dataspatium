@@ -288,13 +288,14 @@
         return sent;
       }
 
+      /** The role the person gave and an AI's part in it, offered for a version's message (P-3046). @param {any} d @param {string} [since] */ const said = (d, since) => D.ensure(['recipes'], () => D.require('data/version-words').line(d, since));
       /** The files of a model's logbook go before the model (P-2647). */ const logbook = () => D.require('data/logbook-server');
       /** A new container in WIP at the folder's path, with its first version. */
       async function sendContainer(opencde, cdeSend, connector, at, d) {
         const tpl = await opencde.containerTemplate(connector, at.project).catch(() => null);
         const title = input(t('cde.container.title'), d.name, { 'data-server-title': '' });
         const path = input(t('cde.container.path'), at.path, { 'data-server-path': '' });
-        const message = input(t('cde.container.message'), '', { 'data-server-message': '' });
+        const message = input(t('cde.container.message'), await said(d), { 'data-server-message': '' });
         const choice = await choiceFields(d);
         const fields = fieldInputs(tpl && tpl.data, {});
         const details = D.require('ui/datasets/server-fields').details(tpl && tpl.data);
@@ -355,7 +356,7 @@
       /** Without containers: the Documents API's own page asks for the project and the title. */
       async function sendDocument(opencde, cdeSend, connector, at, d) {
         const choice = await choiceFields(d);
-        const chosen = (await opencde.projects(connector).catch(() => [])).find((/** @type {any} */ p) => p.project_id === at.project) || null; const opensOn = await opencde.opensOnProject(connector); const message = input(t('cde.container.message'), '', { 'data-server-message': '' });
+        const chosen = (await opencde.projects(connector).catch(() => [])).find((/** @type {any} */ p) => p.project_id === at.project) || null; const opensOn = await opencde.opensOnProject(connector); const message = input(t('cde.container.message'), await said(d), { 'data-server-message': '' });
         const ok = await ui.dialog.open({
           title: t('cde.container.new.title', { name: d.name }), help: 'server',
           body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'document' }, h('p', { class: 'dm-help', text: t('cde.container.document.hint', { server: connector.name }) }), chosen ? h('p', { class: 'dm-help', 'data-cde-page-project': '', text: cdeSend.pageProject(opensOn, chosen.name) }) : null, choice.els, message),
@@ -1379,7 +1380,7 @@
           if (!list.length) { toast(t('ownsave.noproject', { server: connector.name }), 'error'); return null; }
           const project = /** @type {any} */ (h('dm-select', { label: t('opencde.project'), 'data-server-project': '' }));
           project.options = list.map((p) => ({ value: p.project_id, label: p.name || p.project_id })); project.value = list[0].project_id;
-          const message = input(t('cde.container.message'), '', { 'data-server-message': '' });
+          const message = input(t('cde.container.message'), await said(ds), { 'data-server-message': '' });
           const where = () => ({ pl: { connectorId: connector.id }, project: String(project.value), path: '/' });
           if (!c || !c.parts.includes('create')) { await sendDocument(opencde, cdeSend, connector, where(), ds); return true; }
           const reviewed = reviewedFile(cdeSend, connector, where(), ds); const own = services.exporter.ownChoice(ds, { geometry: false });
@@ -1424,7 +1425,8 @@
         if (info.brief) choice.els = choice.els.slice(2);
         // What was chosen when the copy was merged stands there, to be read and changed before it goes (P-3060).
         const copy = !info.copyOn && d.source && d.source.cde && d.source.cde.documentId === at.doc ? d.source.cde : {};
-        const message = input(t('cde.container.message'), String(copy.chose || ''), Object.assign({ 'data-server-message': '' }, copy.chose ? { type: 'textarea', rows: '4' } : {}));
+        const offered = [copy.chose, await said(d, copy.fetchedAt)].filter(Boolean).join('\n');
+        const message = input(t('cde.container.message'), offered, Object.assign({ 'data-server-message': '' }, offered ? { type: 'textarea', rows: copy.chose ? '4' : '2' } : {}));
         const dialog = {
           title: t('cde.container.version.title', { name: node.label }), help: 'server',
           body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'version' }, h('p', { class: 'dm-help', text: t(info.copyOn ? 'samefile.send.hint' : info.brief ? 'ownsave.version.hint' : 'cde.container.version.hint', { name: d.name, server: connector.name, n: String(info.copyOn || (d.source && d.source.cde && d.source.cde.versionIndex) || '?') }) }), choice.els, message),
