@@ -1420,7 +1420,10 @@
       }
       for (const x of (finds.rails || []).filter(kept)) {
         if (!fits({ create_element: 1 })) { rest++; continue; }
-        step('create_element', { storey: o.storey, ifc_class: 'IfcRailing', predefined_type: 'GUARDRAIL', type: null, name: null, at: null, z: 0, rotation: null, shape: null, railing: { path: x.line.map(at), height: x.height, rail: null, spacing: null, panel: null } }); part(); taken.add(x.id);
+        // One that goes all the way round ends a millimetre short: the core writes a closed path's last point as a copy of its first, which the rules refuse (GEM111).
+        const path = x.line.map(at); const [first, last, before] = [path[0], path[path.length - 1], path[path.length - 2]]; const leg = Math.hypot(last[0] - before[0], last[1] - before[1]);
+        if (path.length > 3 && leg > 0.02 && Math.hypot(last[0] - first[0], last[1] - first[1]) < 0.001) path[path.length - 1] = last.map((v, i) => Math.round((v - (v - before[i]) / leg * 0.001) * 1e4) / 1e4);
+        step('create_element', { storey: o.storey, ifc_class: 'IfcRailing', predefined_type: 'GUARDRAIL', type: null, name: null, at: null, z: 0, rotation: null, shape: null, railing: { path, height: x.height, rail: null, spacing: null, panel: null } }); part(); taken.add(x.id);
       }
       const rooms = finds.spaces.filter(kept);
       if (rooms.length) {

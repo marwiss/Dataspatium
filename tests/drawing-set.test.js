@@ -66,7 +66,7 @@
     let real = false; try { real = new URLSearchParams(location.search).get('python') === '1'; } catch (_e) { /* no address */ }
     await D.ensure(['bearbeta', 'engines', 'model-new'], () => true); if (!real && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them)';
     const doc = await pdf('Husritning'); const m = await run(assert, 'create_dataset', { kind: 'model', name: 'Huset på fyra blad', values: { storey: 'Plan 1', elevation: 0 } }); made.push(m.id);
-    const change = async (steps, what) => { const tried = await run(assert, 'check_model_changes', { dataset: m.id, steps }); assert.equal(tried.wrong, 0, what + ': ' + JSON.stringify(tried.steps)); return run(assert, 'change_model', { dataset: m.id, steps, note: what }); };
+    const change = async (steps, what) => { const tried = await run(assert, 'check_model_changes', { dataset: m.id, steps }); assert.equal(tried.wrong, 0, what + ': ' + JSON.stringify(tried.steps)); const got = await run(assert, 'change_model', { dataset: m.id, steps, note: what }); assert.ok(got.done, what + ' was not made: ' + JSON.stringify([got.wrong, got.preview && got.preview.findings])); return got; };
     await change((await run(assert, 'read_drawing_heights', { dataset: m.id, drawing: doc.id })).steps, 'the storeys');
     for (const [n, storey] of [[1, 'Plan 1'], [2, 'Plan 2']]) {
       const laid = await run(assert, 'add_underlay', { dataset: m.id, drawing: doc.id, page: n, storey, ...(n === 1 ? { drawing_points: [[111.5, 96.5], [228.5, 96.5]], model_points: [[0.15, 0.15], [11.85, 0.15]] } : {}) }); assert.deepEqual([laid.placed_by, laid.place_sure], [n === 1 ? 'points' : 'grid', true], JSON.stringify(laid));
