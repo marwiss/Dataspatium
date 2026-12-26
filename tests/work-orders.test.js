@@ -51,5 +51,28 @@
     assert.ok(['create_dataset', 'create_placed_scan', 'change_plan', 'create_version'].every((x) => asked.includes(x)), 'each change waited for a yes: ' + asked.join(', ')); return files.join(', ');
   }, 200000);
 
+  test('work-orders: a model is checked, what is found becomes issues that point at the elements, and they go out as BCF once the person has reviewed them', async (assert) => {
+    asked.length = 0; const ok = async (/** @type {string} */ name, /** @type {any} */ args) => { const r = await ai(name, args); assert.ok(r.ok, `${name}: ${r.error}`); return r.result; };
+    const house = (await ok('import_file', { name: 'uppdrag-hus.ifc', text: D.require('tests/fixtures/service-house').text().text })).datasets[0].id;
+    const able = (await ok('list_checks', { dataset: house })).checks.map((/** @type {any} */ c) => c.address); assert.ok(['check.health', 'check.design', 'check.rooms'].every((x) => able.includes(x)), able.join(', '));
+    // Each row says which element it is, also beyond the examples, and each finding why it matters and what mends it.
+    const health = await ok('run_check', { dataset: house, check: 'check.health', limit: 200 }); const col = (/** @type {any} */ r, /** @type {string} */ k) => r.columns.indexOf(k); const typeless = health.rows.filter((/** @type {any[]} */ r) => r[0] === 'H07');
+    assert.ok(typeless.length > 20 && typeless.every((/** @type {any[]} */ r) => r[col(health, 'class')] && r[col(health, 'guid')]), JSON.stringify(typeless.filter((/** @type {any[]} */ r) => !r[col(health, 'guid')]).slice(0, 3)));
+    const place = health.checks.find((/** @type {any} */ c) => c.id === 'H02'); assert.ok(place.why.length > 20 && place.fix.length > 20 && !health.checks.some((/** @type {any} */ c) => c.status === 'pass' && c.why), JSON.stringify(place));
+    const design = await ok('run_check', { dataset: house, check: 'check.design' }); const shut = design.rows.find((/** @type {any[]} */ r) => r[0] === 'D01'); assert.ok(shut && shut[col(design, 'guid')], JSON.stringify(design.rows)); assert.ok(design.untried.length, 'what was not tried is told');
+    const clash = await ok('find_clashes', { a: { dataset: house, types: ['IfcPipeSegment'], where: { system: 'VS1' } }, b: { dataset: house, types: ['IfcSlab'] }, mode: 'intersection', group_by: 'element' }); assert.deepEqual([clash.count, clash.group_count, clash.groups[0].element.name], [1, 1, 'Stam'], JSON.stringify(clash));
+    const first = await ok('create_issue', { title: 'Stammen går genom taket utan hål', description: `${clash.clashes[0].depth.toFixed(2)} m djup`, type: 'Clash', priority: 'High', model: house, elements: [clash.clashes[0].a.guid, clash.clashes[0].b.guid] });
+    const D01 = design.checks.find((/** @type {any} */ c) => c.id === 'D01'); const second = await ok('create_issue', { dataset: first.dataset.id, title: `${D01.title}: ${shut[col(design, 'name')]}`, description: D01.why || null, model: house, elements: [shut[col(design, 'guid')]] });
+    assert.deepEqual([second.dataset.id, second.dataset.issues, second.issue.elements], [first.dataset.id, 2, [shut[col(design, 'guid')]]]);
+    await ok('change_issue', { dataset: first.dataset.id, issue: first.issue.guid, assigned_to: 'VVS-projektören', comment: 'Rita ett hål i taket' });
+    const seen = await ok('render_view', { dataset: house, ids: first.issue.elements }); assert.equal(seen.marked, 2, JSON.stringify(seen));
+    // The file has people in it, so it waits for the person's review; the AI's own yes is not enough.
+    const overlays = D.require('ui/overlays'); const open = overlays.dialog.open; let reviews = 0; /** @type {any} */ let out = null; let no = null;
+    try { overlays.dialog.open = async () => { reviews++; return false; }; no = await ai('export_dataset', { dataset: first.dataset.id, format: 'bcf' }); overlays.dialog.open = async () => { reviews++; return true; }; out = await ok('export_dataset', { dataset: first.dataset.id, format: 'bcf' }); } finally { overlays.dialog.open = open; }
+    assert.ok(!no.ok && no.error && reviews === 2, 'the review came both times'); assert.ok(out.files.length === 1 && /\.bcf/i.test(out.files[0]), JSON.stringify(out));
+    const back = (await ok('import_file', { name: out.files[0], content_base64: base64(await commands.take(out.files[0]).blob.arrayBuffer()) })).datasets[0].id; const issues = (await ok('list_issues', { dataset: back })).issues;
+    assert.deepEqual(issues.map((/** @type {any} */ i) => [i.title, i.elements.length]).sort(), [[first.issue.title, 2], [second.issue.title, 1]].sort(), JSON.stringify(issues)); return `${health.total} + ${design.total} findings, ${clash.count} clash, ${issues.length} issues`;
+  }, 200000);
+
   test('work-orders: cleaned up', async () => { for (const d of await datasets.list()) if (!before.has(d.id)) await datasets.remove(d.id); return 'ok'; });
 })();
