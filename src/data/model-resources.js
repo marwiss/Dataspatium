@@ -82,10 +82,12 @@
           if (with_ && with_[1] === 'IFCMEASUREWITHUNIT') { const x = measure(with_); u = x.unit; value = u ? x.value : null; }
           return { name: text(m[2][0]), benchmark: enumOf(m[2][7]), value, unit: u, source: text(m[2][8]), property: old ? null : property(rec(m[2][10])) };
         }), objects: objects.get(id) || [] }));
+      /** The STEP ids of each objective's metrics, in the same order: the core's facts have none. */
+      const metricIds = Object.fromEntries(of('IFCOBJECTIVE').map(([id, , a]) => [id, refsOf(a[7]).filter((x) => { const m = byId.get(x); return !!m && m[1] === 'IFCMETRIC'; })]));
       const money = project.find((u) => u.kind === 'MONETARYUNIT');
       /** What the core's facts do not say of a resource: its STEP id, and the days it is to work itself (data/resource-load). */
       const own = Object.fromEntries(records.map(([id, , a]) => { const time = old ? null : rec(a[7]); return [text(a[0]) || '', { step: id, start: time ? text(time[2][5]) : null, finish: time ? text(time[2][6]) : null }]; }));
-      return { schema: got.schema, currency: money ? money.symbol : '', resources, own, objectives, tasks: of('IFCTASK').map(([, , a]) => ({ id: text(a[0]) || '', name: text(a[2]) || text(a[5]) || '' })), names };
+      return { schema: got.schema, currency: money ? money.symbol : '', resources, own, metricIds, objectives, tasks: of('IFCTASK').map(([, , a]) => ({ id: text(a[0]) || '', name: text(a[2]) || text(a[5]) || '' })), names };
     }
     /** @param {Uint8Array} bytes */
     const load = async (bytes) => read(await stepPick.pick(bytes, WHAT));

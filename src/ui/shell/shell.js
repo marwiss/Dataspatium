@@ -30,6 +30,8 @@
       const FIT_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
       const THEME_ICON = { auto: 'sun', light: 'sun', dark: 'moon' };
       const ENGINE_STATES = { idle: 'shell.engine.state.idle', starting: 'shell.engine.state.starting', ready: 'shell.engine.state.ready', busy: 'shell.engine.state.busy', error: 'shell.engine.state.error' };
+      /** How long a page is held after what it waited for ended without a page, in ms. */
+      const LET_GO = 3000;
       /** Settings keys for the panel widths set with the splitters. */
       const WIDTH_SETTINGS = { left: 'ui.panel.left', right: 'ui.panel.right', drawer: 'ui.panel.drawer' };
       /** Below these widths a side panel is a sheet over the workspace instead of a column (shell.css). */
@@ -594,11 +596,33 @@
          * The view shown is closed, or about to be, and the next one is read (P-2028, P-2035): the page, the inspector and the tool row stand
          * as they are and answer nothing, so that no press lands on what was shown before, and with the page the view's own parts in the
          * object panel (P-2065). The page and its row are let go when the next page
-         * takes their place, the inspector when it is drawn (ui/pane-sections, ui/bearbeta/inspector-sections).
+         * takes their place, the inspector when it is drawn (ui/pane-sections, ui/bearbeta/inspector-sections). Only the mode shown holds:
+         * one that was left while it read something would hold a page that is another's, and which no page of its own then lets go (P-2882).
+         * @param {string} by the id of the mode that asks
          */
-        holdView() { this.toolRow.hold(); for (const el of [this.slots.center, this.slots.right]) if (el.firstChild) el.setAttribute('data-held', ''); }
+        holdView(by) {
+          if (!this.active || this.active.id !== by) return;
+          this.held = {}; this.toolRow.hold(); for (const el of [this.slots.center, this.slots.right]) if (el.firstChild) el.setAttribute('data-held', '');
+        }
+        /**
+         * What the page held waits for: when it has ended without a page in its place, the held one never stands for good. One that failed
+         * gives way to what happened and a way to try again; one that ended with nothing is let go after a while, as a view may have put its drawing off.
+         * @param {Promise<any>} coming @param {string} name the dataset's @param {() => void} again
+         */
+        async awaitView(coming, name, again) {
+          const mine = this.held; const err = await Promise.resolve(coming).then(() => null, (e) => e || new Error());
+          await new Promise((done) => { setTimeout(done, err ? 0 : LET_GO); });
+          if (!mine || this.held !== mine || !this.slots.center.hasAttribute('data-held')) return;
+          if (err) this.viewFailed(err, name, again); else this.letView();
+        }
+        /** The work area when the page of a dataset did not come. @param {any} err @param {string} name @param {() => void} again */
+        viewFailed(err, name, again) {
+          console.error('[shell] the view of a dataset did not come', err); this.letView(); this.toolRow.set(null);
+          replace(this.slots.center, h('dm-empty-state', { icon: 'triangle-alert', heading: t('shell.view.failed', { name }), text: String((err && err.message) || err), 'data-view-failed': '' },
+            basic.button({ label: t('shell.mode.retry'), icon: 'refresh-cw', variant: 'primary', title: t('shell.view.retry.tip'), onClick: again })));
+        }
         /** What was held answers again: the view stays after all, or another mode begins. */
-        letView() { this.toolRow.el.removeAttribute('data-held'); for (const el of [this.slots.center, this.slots.right]) el.removeAttribute('data-held'); }
+        letView() { this.held = null; this.toolRow.el.removeAttribute('data-held'); for (const el of [this.slots.center, this.slots.right]) el.removeAttribute('data-held'); }
 
         /** The selection in the object panel's foot, in the units of its dataset; the foot is there only while there is one. */
         showSelection(sel) {
