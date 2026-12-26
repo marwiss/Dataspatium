@@ -13,7 +13,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('data/share-scan', ['data/datasets', 'data/rules', 'data/exif', 'data/kinds', 'data/file-marks', 'data/word-files', 'data/personal-texts'], (datasets, rules, exif, kinds, fileMarks, wordFiles, personal) => {
-    const { withoutNames, scratchEngine, maskText, personalTexts, numberedNames } = personal;
+    const { withoutNames, scratchEngine, maskText, personalTexts, withGuess, numberedNames } = personal;
     const PHONE_NAME = /telefon|mobil(?!itet)|phone|puhelin|s[ií]mi|^tlf$|\btel\b|^gsm$|farsimi|handy|rufnummer|fernsprech/i;
     /** Columns that by their name hold who someone is: observers in species data, authors, who made, changed and has an issue (BCF), first and last names. */
     const PERSON_NAME = /^(recordedby|reportedby|observer|observerade|observatoer|observator|rapportor|reporter|inventerare|insamlare|fotograf|photographer|author|creationauthor|modifiedauthor|assignedto|assignee|forfattare|personnamn|firstname|lastname|fornamn|efternamn|fullname|etunimi|sukunimi|fornavn|etternavn|efternavn|godkandav|vorname|vornamen|nachname|familienname|vollername|personenname|benutzername|(verfasser|autor|bearbeiter|sachbearbeiter|ansprechpartner|beobachter|erfasser|prufer|melder)(in)?|(erstellt|geandert|gepruft|gezeichnet|bearbeitet|freigegeben|erfasst)(von|durch))$/;
@@ -648,14 +648,14 @@
       if (value && typeof value === 'object') { const out = {}; for (const [k, v] of Object.entries(value)) out[k] = replaceStrings(v, next); return out; }
       return value;
     }
-    /** How many strings of a JSON text hold personal data. */
-    async function personalCount(text) {
+    /** How many strings of a JSON text hold personal data, or with dm_personal_guess a number only guessed to be. @param {any} text @param {'dm_has_personal'|'dm_personal_guess'} [fn] */
+    async function personalCount(text, fn = 'dm_has_personal') {
       let data;
       try { data = JSON.parse(String(text)); } catch (_err) { return 0; }
       const list = stringsOf(data);
       if (!list.length) return 0;
       const e = await scratchEngine();
-      const r = await e.exec('select coalesce(sum(dm_has_personal(value)), 0) from json_each(?)', [JSON.stringify(list)]);
+      const r = await e.exec(`select coalesce(sum(${fn}(value)), 0) from json_each(?)`, [JSON.stringify(list)]);
       return number(r);
     }
     /** The texts of a change set's value (a scalar, a typed value's `value` or a list of them); type names and references are not texts. */
@@ -668,17 +668,17 @@
     /**
      * The changes of a change proposal whose new value holds personal data (identity numbers, e-mail addresses, phone numbers, as
      * in the review's columns), by their place in the list.
-     * @param {any[]} changes in Dataregium's form (`new` per change) @returns {Promise<number[]>}
+     * @param {any[]} changes in Dataregium's form (`new` per change) @returns {Promise<number[] & {guess?: number}>} guess: how many of them hold a number that is only guessed to be one
      */
     async function personalChanges(changes) {
       const texts = []; const owner = [];
       (changes || []).forEach((c, i) => { for (const text of valueTexts(c && c.new)) { texts.push(text); owner.push(i); } });
       if (!texts.length) return [];
       const e = await scratchEngine();
-      const r = await e.exec('select key, dm_has_personal(value) from json_each(?)', [JSON.stringify(texts)]);
-      const hit = new Set();
-      for (const row of (r[0] ? r[0].values : [])) if (Number(row[1])) hit.add(owner[Number(row[0])]);
-      return Array.from(hit).sort((a, b) => a - b);
+      const r = await e.exec('select key, dm_has_personal(value), dm_personal_guess(value) from json_each(?)', [JSON.stringify(texts)]);
+      const hit = new Set(); const guess = new Set();
+      for (const row of (r[0] ? r[0].values : [])) { if (Number(row[1])) hit.add(owner[Number(row[0])]); if (Number(row[2])) guess.add(owner[Number(row[0])]); }
+      return Object.defineProperty(Array.from(hit).sort((a, b) => a - b), 'guess', { value: guess.size });
     }
     /** The free texts of a control point (data/control-plan) that the review reads for personal data. */
     const POINT_TEXTS = ['title', 'requirement', 'stage', 'basis', 'action'];
@@ -690,18 +690,18 @@
      * What a control plan would bring out of the app (ui/share/review `points`): the names under "who" of the points and of their
      * verifications (every one, since a name alone is not recognised as personal data), the points whose free texts or verification
      * notes hold personal data, and the pictures and attachments, which are not read.
-     * @param {any[]} points @returns {Promise<{who: number, texts: number, pictures: number}>}
+     * @param {any[]} points @returns {Promise<{who: number, texts: number, guess: number, pictures: number}>} guess: how many of the texts hold a number that is only guessed to be personal data
      */
     async function pointFindings(points) {
       const list = points || [];
       const texts = list.map((p) => POINT_TEXTS.map((k) => String(p[k] || '')).concat(WASTE_TEXTS.map((k) => String((p.wasteRef && p.wasteRef[k]) || '')), verifsOf(p).map((v) => String(v.note || ''))).join('\n'));
-      let hits = 0;
+      let hits = 0; let guess = 0;
       if (texts.some(Boolean)) {
         const e = await scratchEngine();
-        hits = number(await e.exec('select coalesce(sum(dm_has_personal(value)), 0) from json_each(?)', [JSON.stringify(texts)]));
+        const r = await e.exec('select coalesce(sum(dm_has_personal(value)), 0), coalesce(sum(dm_personal_guess(value)), 0) from json_each(?)', [JSON.stringify(texts)]); [hits, guess] = r[0].values[0].map(Number);
       }
       const named = (x) => !!String(x.who || '').trim();
-      return { who: list.filter((p) => named(p) || verifsOf(p).some(named)).length, texts: hits, pictures: list.filter((p) => p.snapshot || verifsOf(p).some((v) => (v.files || []).length)).length };
+      return { who: list.filter((p) => named(p) || verifsOf(p).some(named)).length, texts: hits, guess, pictures: list.filter((p) => p.snapshot || verifsOf(p).some((v) => (v.files || []).length)).length };
     }
     /**
      * Copies of control points with the review's choices applied, their verifications too; the points themselves are never changed.
@@ -772,7 +772,7 @@
     /**
      * What a bundle of these datasets carries besides them (charts, dashboards, notebooks, templates, scripts) and holds personal
      * data: one entry per file with the choices for it. Notebooks can also leave their saved outputs behind.
-     * @param {string[]} ids @param {any} [include] @returns {Promise<Array<{path: string, kind: string, name: string, count: number, choices: string[], start: string}>>}
+     * @param {string[]} ids @param {any} [include] @returns {Promise<Array<{path: string, kind: string, name: string, count: number, guess: number, choices: string[], start: string}>>}
      */
     async function extras(ids, include) {
       const out = [];
@@ -780,7 +780,7 @@
         const count = await personalCount(item.text);
         if (!count) continue;
         const choices = item.kind === 'notebook' ? ['mask', 'strip', 'omit', 'keep'] : ['mask', 'omit', 'keep'];
-        out.push({ path: item.path, kind: item.kind, name: item.name, count, choices, start: 'mask' });
+        out.push({ path: item.path, kind: item.kind, name: item.name, count, guess: await personalCount(item.text, 'dm_personal_guess'), choices, start: 'mask' });
       }
       return out;
     }
@@ -860,6 +860,6 @@
     /** Whether a dataset is an IFC model with its file, whose review looks inside the file. @param {string} id */
     async function isIfc(id) { return !!(await ifcOriginal(await datasets.ensureOpen(id))); }
 
-    return { columnValues, peopleOf, randomSalt, personalTexts, personalPieces, pointFindings, cleanPoints, cleanOrganisation, numberedNames, PHONE_NAME, IFC_PARTS, nameShares, columnFindings, columnChoices, inspect, changes, copy, exportCopy, extras, cleanJson, personalCount, personalChanges, leftComments, inWords, maskText, withoutNames, nameOf, pythonRuns, isIfc };
+    return { columnValues, peopleOf, randomSalt, personalTexts, withGuess, personalPieces, pointFindings, cleanPoints, cleanOrganisation, numberedNames, PHONE_NAME, IFC_PARTS, nameShares, columnFindings, columnChoices, inspect, changes, copy, exportCopy, extras, cleanJson, personalCount, personalChanges, leftComments, inWords, maskText, withoutNames, nameOf, pythonRuns, isIfc };
   });
 })();

@@ -83,7 +83,7 @@
      * What the website would tell, for the person to look over: what is surely personal data, masked unless it is to stay, and what only may
      * point out a person, a lock or a safe, each with a box to hide it (P-1528). With the IFC file: what lies in it and not on the page, and
      * whether it is to go along all the same, which it does only when that is chosen here (P-1692).
-     * @param {any} ctx @param {{found: number, hints: any[], inner: string[], behind: Array<{kind: string, n: number}>, withFile: boolean}} o @returns {Promise<{mask: boolean, hide: Set<string>, file: boolean}|null>}
+     * @param {any} ctx @param {{found: number, guess?: number, hints: any[], inner: string[], behind: Array<{kind: string, n: number}>, withFile: boolean}} o @returns {Promise<{mask: boolean, hide: Set<string>, file: boolean}|null>}
      */
     async function askOver(ctx, o) {
       const pick = o.found ? /** @type {any} */ (h('dm-select', { label: t('planweb.personal.do'), 'data-byggweb-field': 'personal' })) : null; if (pick) { pick.options = [{ value: 'mask', label: t('planweb.personal.mask') }, { value: 'keep', label: t('planweb.personal.keep') }]; pick.value = 'mask'; }
@@ -92,7 +92,7 @@
       const all = (on) => () => { for (const b of boxes) b.el.checked = on; };
       const file = o.behind.length ? /** @type {any} */ (h('dm-select', { label: t('byggweb.file.do'), 'data-byggweb-field': 'file' })) : null; if (file) { file.options = [{ value: 'leave', label: t('byggweb.file.leave') }, { value: 'take', label: t('byggweb.file.take') }]; file.value = 'leave'; }
       const body = h('div', { class: 'dm-stack', 'data-byggweb-over': String(o.hints.length), 'data-byggweb-personal': String(o.found) },
-        pick ? h('div', { class: 'dm-stack-sm' }, h('h3', { text: t('byggweb.personal') }), h('p', { class: 'dm-warn dm-small', text: t('byggweb.personal.found', { n: i18n.formatNumber(o.found) }) }), pick) : null,
+        pick ? h('div', { class: 'dm-stack-sm' }, h('h3', { text: t('byggweb.personal') }), h('p', { class: 'dm-warn dm-small', text: shareScan.withGuess(t('byggweb.personal.found', { n: i18n.formatNumber(o.found) }), o.guess) }), pick) : null,
         boxes.length ? h('div', { class: 'dm-stack-sm' }, h('h3', { text: t('byggweb.hint') }), h('p', { class: 'dm-warn dm-small', text: t('byggweb.hint.help') }), h('div', { class: 'dm-row-wrap' }, ctx.ui.button({ label: t('byggweb.hint.all'), size: 'sm', title: t('byggweb.hint.all.tip'), 'data-byggweb-hide': 'all', onClick: all(true) }), ctx.ui.button({ label: t('byggweb.hint.none'), size: 'sm', title: t('byggweb.hint.none.tip'), 'data-byggweb-hide': 'none', onClick: all(false) })), h('div', { class: 'dm-stack-xs' }, boxes.map((b) => b.row))) : null,
         o.inner.length ? h('div', { class: 'dm-stack-sm', 'data-byggweb-inner': String(o.inner.length) }, h('h3', { text: t('byggweb.inner') }), h('p', { class: 'dm-warn dm-small', text: t('byggweb.inner.help', { n: i18n.formatNumber(o.inner.length), names: o.inner.slice(0, 8).join(', ') + (o.inner.length > 8 ? ' …' : '') }) })) : null,
         file ? h('div', { class: 'dm-stack-sm', 'data-byggweb-file': '' }, h('h3', { text: t('byggweb.file') }), h('p', { class: 'dm-warn dm-small', text: t('byggweb.file.help') }), h('ul', { class: 'dm-list dm-small' }, o.behind.map((x) => h('li', { 'data-byggweb-behind': x.kind, text: t('byggweb.file.' + x.kind, { n: i18n.formatNumber(x.n) }) }))), file) : null,
@@ -116,7 +116,7 @@
         const hints = hintsOf.of(content);
         const asked = !!content.settings.ifcFile; const behind = asked ? await buildingWeb.behind(model, content) : [];
         if (found.length || hints.length || content.inner.length || behind.length) {
-          const what = await askOver(ctx, { found: found.length, hints, inner: content.inner, behind, withFile: content.settings.ifcFile && (found.length || hints.length) > 0 }); if (!what) return null; if (!what.file) content.settings = Object.assign({}, content.settings, { ifcFile: false }); hintsOf.hide(content, what.hide);
+          const what = await askOver(ctx, { found: found.length, guess: found.guess, hints, inner: content.inner, behind, withFile: content.settings.ifcFile && (found.length || hints.length) > 0 }); if (!what) return null; if (!what.file) content.settings = Object.assign({}, content.settings, { ifcFile: false }); hintsOf.hide(content, what.hide);
           if (what.mask) { const instead = new Map(); for (const k of found) instead.set(texts[Number(k)], await shareScan.maskText(texts[Number(k)])); buildingWeb.change(content, instead); }
         }
         const file = content.settings.ifcFile ? await modelData.original(copy.id) : null;

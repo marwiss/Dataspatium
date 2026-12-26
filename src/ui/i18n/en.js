@@ -14835,6 +14835,7 @@
     'review.choice.remove': 'Remove in the copy',
     'review.part.text': 'Running text in {column}: {n} {n|row|rows} with personal data',
     'review.part.guess': 'In {n} of them it is a guess: a number that looks like a German tax number (Steuernummer) but may be something else',
+    'review.guess.text': 'The number is a guess: it looks like a German tax number (Steuernummer) but may be something else.',
     'review.part.side': 'The table {table}: {n} {n|row|rows} with personal data',
     'review.part.side._edges': 'The graph\'s edges: {n} with personal data',
     'review.part.side._properties': 'The model\'s properties: {n} with personal data',

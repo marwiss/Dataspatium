@@ -14857,6 +14857,7 @@
     'review.choice.remove': 'Ta bort i kopian',
     'review.part.text': 'Löptext i {column}: {n} {n|rad|rader} med personuppgifter',
     'review.part.guess': 'I {n} av dem är det en gissning: ett nummer som ser ut som ett tyskt skattenummer (Steuernummer), men som kan vara något annat',
+    'review.guess.text': 'Numret är en gissning: det ser ut som ett tyskt skattenummer (Steuernummer), men kan vara något annat.',
     'review.part.side': 'Tabellen {table}: {n} {n|rad|rader} med personuppgifter',
     'review.part.side._edges': 'Grafens kanter: {n} med personuppgifter',
     'review.part.side._properties': 'Modellens egenskaper: {n} med personuppgifter',

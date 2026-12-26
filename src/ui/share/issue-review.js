@@ -41,7 +41,7 @@
       const dialog = (ctx && ctx.ui && ctx.ui.dialog) || D.require('ui/overlays').dialog;
       const body = h('div', { class: 'dm-stack', 'data-review-issue': '' },
         h('p', { text: info.help || (info.file ? t('review.issue.help.file', { file: String(info.file), project: String(info.project || '') }) : t('review.issue.help', { server: String(info.server || ''), project: String(info.project || '') })) }),
-        hits.length ? picker(t(info.file ? 'review.issue.texts.file' : 'review.issue.texts', { n: i18n.formatNumber(hits.length) }), ['mask', 'keep'], choices.texts, (v) => { choices.texts = v; }, { 'data-review-issue-texts': '' }) : null,
+        hits.length ? picker(personal.withGuess(t(info.file ? 'review.issue.texts.file' : 'review.issue.texts', { n: i18n.formatNumber(hits.length) }), hits.guess), ['mask', 'keep'], choices.texts, (v) => { choices.texts = v; }, { 'data-review-issue-texts': '' }) : null,
         named.length ? picker(t(info.reporter ? 'logbook.fault.review.names' : 'review.issue.names', { names: named.slice(0, 5).join(', ') + (named.length > 5 ? ' …' : '') }), ['unnamed', 'keep'], choices.names, (v) => { choices.names = v; }, { 'data-review-issue-names': '' }) : null,
         people.length ? picker(t('review.issue.people', { names: people.slice(0, 5).join(', ') + (people.length > 5 ? ' …' : '') }), ['hash', 'keep'], choices.people, (v) => { choices.people = v; }, { 'data-review-issue-people': String(people.length) }) : null,
         signed ? picker(t('review.issue.author', { name: author }), ['unnamed', 'keep'], choices.author, (v) => { choices.author = v; }, { 'data-review-issue-author': '' }) : null,
