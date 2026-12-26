@@ -88,8 +88,8 @@
       }
     }
 
-    /** Append rows of other datasets to a copy of the first (columns matched by name). */
-    async function append(ids, name) {
+    /** Append rows of other datasets to a copy of the first (columns matched by name). @param {string[]} ids @param {string} [name] @param {{column: string, names: string[]}} [from] a first column with the name of the dataset each row came from */
+    async function append(ids, name, from) {
       if (!ids || ids.length < 2) throw new Error(D.t('derive.err.two'));
       const base = await datasets.ensureOpen(ids[0]);
       const baseNames = base.columns.map((c) => c.name);
@@ -109,8 +109,8 @@
             else if (had.type !== c.type) had.type = [had.type, c.type].every((k) => k === 'integer' || k === 'number') ? 'number' : 'text';
           }
         }
-        const sql = parts.map((p) => `select ${all.map((c) => { const own = p.names.find((n) => same(n, c.name)); return `${own ? q(own) : 'NULL'} as ${q(c.name)}`; }).join(', ')} from ${q(p.from)}`).join(' union all ');
-        return await datasets.createFromQuery(ids[0], sql, { name: name || D.t('derive.appended.name'), types: Object.fromEntries(all.map((c) => [c.name, c.type])), source: { kind: 'append', from: ids } });
+        const sql = parts.map((p, i) => `select ${from ? `${lit(from.names[i])} as ${q(from.column)}, ` : ''}${all.map((c) => { const own = p.names.find((n) => same(n, c.name)); return `${own ? q(own) : 'NULL'} as ${q(c.name)}`; }).join(', ')} from ${q(p.from)}`).join(' union all ');
+        return await datasets.createFromQuery(ids[0], sql, { name: name || D.t('derive.appended.name'), types: Object.fromEntries((from ? [[from.column, 'text']] : []).concat(all.map((c) => [c.name, c.type]))), source: { kind: 'append', from: ids } });
       } finally {
         for (const t of temps) await base.engine.run(`drop table if exists ${q(t)}`);
       }

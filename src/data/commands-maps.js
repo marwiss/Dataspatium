@@ -35,7 +35,7 @@
         if (l.kind !== 'dataset' && (l.kind !== 'boundary' || own.some((k) => !['color', 'weight', 'radius'].includes(k)))) throw new Error(say('err.picture', { name: l.name }));
         if (a.color) { st.color = a.color; st.fillColor = a.color; } if (typeof a.weight === 'number') st.weight = a.weight; if (typeof a.radius === 'number') st.radius = a.radius;
         if (l.kind !== 'dataset') return;
-        const cols = await datasets.columns(l.datasetId); const column = (/** @type {string} */ n) => { const c = cols.find((x) => x.name === n); if (!c) throw new Error(t('commands.err.column', { name: n })); return c; };
+        const cols = await datasets.columns(l.datasetId); const column = (/** @type {string} */ n) => { const c = cols.find((x) => x.name === n); if (!c) throw new Error(D.require('data/check-answer').noColumn(n, cols.map((/** @type {any} */ x) => x.name))); return c; };
         if (typeof a.label === 'string') l.label = a.label ? column(a.label).name : null;
         if (a.color_by === '') { l.colorBy = { column: null, mode: 'none' }; l.codes = false; return; }
         const was = l.colorBy || {}; const by = Object.assign({}, was); const c = a.color_by ? column(a.color_by) : cols.find((x) => x.name === was.column) || null;

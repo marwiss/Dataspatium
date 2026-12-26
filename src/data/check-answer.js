@@ -96,6 +96,11 @@
       if (!from.columns.length || !from.rows.length) throw new Error([t('commands.err.new.empty', { name: e.address })].concat(untried.map((/** @type {any} */ u) => u.reason)).join(' '));
       return { address: e.address, columns: from.columns.map((/** @type {any} */ c) => (typeof c === 'string' ? { name: c } : c)), rows: from.rows, summary: got.summary || '', untried };
     }
-    return { listed, find, rowOf, shown, checkOf, analysisOf, tableOf };
+    /** What is wrong with a column's name, and the names there are. @param {any} name @param {string[]} names @param {string} [of] the dataset, when more than one is asked of */
+    const noColumn = (name, names, of) => {
+      const most = 40; const list = names.slice(0, most).join(', ');
+      return `${t('commands.err.column', { name: of ? `${name} (${of})` : String(name) })} ${t('commands.err.column.has', { list: names.length > most ? t('commands.err.among.more', { list, n: names.length - most }) : list || '–' })}`;
+    };
+    return { listed, find, rowOf, shown, checkOf, analysisOf, tableOf, noColumn };
   });
 })();

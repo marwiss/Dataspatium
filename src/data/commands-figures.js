@@ -102,6 +102,11 @@
         if (groups.length > 2) throw new Error(t('commands.err.quantities.groups'));
         return { groups: groups.map((g) => GROUPS[g]), category: a.category || '', source: a.source || 'file' };
       }
+      /** Refuses a category that no element of the model has: an empty list would look like a model without them. @param {any} d @param {any} a */
+      async function categoryOf(d, a) {
+        if (!a.category) return; const has = (await model.rowsOf(d.id, 'select distinct kategori from data where kategori is not null order by kategori')).map((r) => String(r.kategori));
+        if (!has.includes(a.category)) throw new Error(t('commands.err.among', { what: a.category, name: d.name, list: has.join(', ') || '–' }));
+      }
       /** The model, refused when it is a drawing: its lengths and areas are of layers, not of elements. */
       async function building(ref) {
         const d = await modelDataset(ref);
@@ -111,7 +116,7 @@
       define({
         name: 'list_quantities',
         async run(a) {
-          const d = await building(a.dataset); const settings = settingsOf(a); const most = a.limit || MAX;
+          const d = await building(a.dataset); const settings = settingsOf(a); await categoryOf(d, a); const most = a.limit || MAX;
           const lists = await D.ensure(['draw'], () => D.require('analysis/quantity-list'));
           const table = (out) => { const rows = some(out.rows, most); return { columns: out.columns.map((c) => ({ name: c.name, type: c.type })), rows: rows.list, more: rows.more }; };
           if (a.against) {
@@ -129,10 +134,30 @@
       define({
         name: 'create_quantity_list',
         async run(a) {
-          const d = await building(a.dataset); const settings = settingsOf(a);
+          const d = await building(a.dataset); const settings = settingsOf(a); await categoryOf(d, a);
           const lists = await D.ensure(['draw'], () => D.require('analysis/quantity-list'));
           const made = await lists.create(d.id, settings, String(a.name || '').trim() || t('commands.quantities.name', { name: d.name }));
           return { id: made.id, name: made.name, rows: made.rowCount || 0, without: made.source.coverage.without, coverage: D.require('analysis/quantity-coverage').lines(made.source.coverage) };
+        },
+      });
+
+      // ---------------------------------------------------------------------------- the costs
+      define({
+        name: 'list_costs',
+        async run(a) {
+          const d = await building(a.dataset); const file = await model.original(d.id); if (!file || !file.bytes) throw new Error(t('model.err.nofile')); const most = a.limit || MAX;
+          const [costs, coverage, standing] = await D.ensure(['ai'], () => [D.require('data/model-costs'), D.require('data/cost-coverage'), D.require('data/element-standing')]);
+          const read = await coverage.load(file.bytes); const money = read.money; const named = (/** @type {any} */ s) => s.guid === a.schedule || s.name === a.schedule;
+          if (a.schedule && money.schedules.filter(named).length !== 1) throw new Error(t('commands.err.among', { what: a.schedule, name: d.name, list: money.schedules.map((s) => s.name || s.guid || '–').join(', ') || '–' }));
+          const shown = money.schedules.filter((s) => !a.schedule || named(s)); const guid = (id) => (money.items.get(id) ? money.items.get(id).guid : null);
+          const items = some(shown.flatMap((s) => costs.rowsOf(money, s.id).map((x) => ({ s, k: x.item }))), most);
+          const [rows, there] = await Promise.all([model.rowsOf(d.id, "select id, typ, typnamn, namn from data where kategori = 'byggdel'"), datasets.ensureOpen(d.id).then((o) => standing.among(standing.askOf(o.engine), ['EXISTING']))]);
+          const got = coverage.of(read, rows.map((r) => (there.has(Number(r.id)) ? Object.assign({ status: 'EXISTING' }, r) : r))); const groups = (list) => coverage.groups(list).slice(0, most).map((g) => ({ ifc_class: g.typ, type_name: g.typnamn || null, elements: g.ids.length }));
+          const said = (/** @type {any} */ s) => s.total !== 0 || s.roots.some((id) => (money.items.get(id) || {}).total !== null);
+          return { dataset: d.name, currency: money.currency || null,
+            schedules: shown.map((s) => ({ guid: s.guid || null, name: s.name || null, type: s.type || null, status: s.status || null, total: said(s) ? s.total : null, items: costs.rowsOf(money, s.id).length, items_without_cost: s.left })),
+            items: items.list.map(({ s, k }) => ({ guid: k.guid, schedule: s.guid || null, parent: k.parent === null ? null : guid(k.parent), identification: k.identification || null, name: k.name || null, price: k.rate, quantity: k.quantity, unit: k.unit || k.unmeasured || null, total: k.total, elements: k.elements.length })), more: items.more,
+            elements: { counted: got.count, without_item: groups(got.missing), without_price: groups(got.unpriced), existing: got.existing } };
         },
       });
 
@@ -220,7 +245,7 @@
           if (!m) throw new Error(t('commands.err.climate.material', { name: ref }));
           const r = id === null || id === '' ? null : now.db.resources.find((x) => String(x.id) === String(id));
           if (r === undefined) throw new Error(t('commands.err.climate.resource', { id: String(id) }));
-          if (r && !kit.climate.compatible(r, m.kinds)) throw new Error(t('commands.err.climate.unit', { name: r.name, material: m.label }));
+          if (r && !kit.climate.compatible(r, m.kinds)) throw new Error(t('commands.err.climate.unit', { name: r.name, material: m.label, unit: r.unit, has: m.kinds.join(', ') || '–' }));
           const was = now.picked.get(m.key); const from = was && was.resource ? was.resource.name : null;
           return { m, id: id === null ? null : r ? String(r.id) : '', from, to: r ? r.name : null, said: r ? r.name : t(id === null ? 'climate.choice.proposal' : 'climate.resource.none') };
         });

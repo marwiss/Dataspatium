@@ -228,21 +228,22 @@ Arguments:
 
 - `datasets` (list): dataset ids or exact names, in the order of the rows.
 - `name` (text, may be left out): the new dataset's name, or null for the app's own.
+- `source_column` (text, may be left out): the name of a new first column with the name of the dataset each row came from, or null for none.
 
 Answer: `id`, `name`, `rows`, `columns`.
 
 Example:
 
 ```sh
-python tools/dataspatium.py run create_combined_table --args '{"datasets": ["Mätning 2025", "Mätning 2026"], "name": "Mätningar"}'
+python tools/dataspatium.py run create_combined_table --args '{"datasets": ["Mätning 2025", "Mätning 2026"], "name": "Mätningar", "source_column": "mätning"}'
 ```
 
 ```python
-await dm_run("create_combined_table", datasets=["Mätning 2025", "Mätning 2026"], name="Mätningar")
+await dm_run("create_combined_table", datasets=["Mätning 2025", "Mätning 2026"], name="Mätningar", source_column="mätning")
 ```
 
 ```r
-dm_run("create_combined_table", datasets = c("Mätning 2025", "Mätning 2026"), name = "Mätningar")
+dm_run("create_combined_table", datasets = c("Mätning 2025", "Mätning 2026"), name = "Mätningar", source_column = "mätning")
 ```
 
 ### find_similar_values
@@ -801,7 +802,7 @@ Arguments:
 - `group` (text, may be left out): table (also null): everything apply_operation runs; check: the checks run_check runs; analysis: the analyses run_analysis runs; model: the modelling operations of ifc-model-ops and the model's read tools; plan, layer, drawing: those of plans, map layers and DXF drawings; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code).
 - `text` (text, may be left out): words to search for, all of them in the address, the title or the description; with group null in every group.
 
-Answer: `operations`, `groups`, `form`, `version`.
+Answer: `operations`, `groups`, `form`, `version`, `partly`.
 
 Example:
 
@@ -1849,7 +1850,7 @@ Arguments:
 
 - `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
 - `groups` (list, may be left out): what the rows are of, at most two (type, the IFC class).
-- `category` (text, may be left out): only this category of the model's table, such as byggdel (building elements), or null for all.
+- `category` (text, may be left out): only this category of the model's table, such as byggdel (building elements), or null for all; it is not an IFC class.
 - `source` (text, may be left out): the file's quantity sets, the file and the geometry for what it lacks, or the geometry (file): `file`, `mixed`, `geometry`.
 - `against` (text, may be left out): another model (dataset id or exact name), or the number of a saved version of this one, to list what differs from it.
 - `limit` (whole number, may be left out): the most rows of each list (200).
@@ -1898,6 +1899,34 @@ await dm_run("create_quantity_list", dataset="Huset", groups=["material"], categ
 
 ```r
 dm_run("create_quantity_list", dataset = "Huset", groups = list("material"), category = "byggdel", source = NULL, name = NULL)
+```
+
+### list_costs
+
+Lists a model's cost schedules, what the items cost and which building elements have no cost.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `schedule` (text, may be left out): only this schedule, by its name or GlobalId.
+- `limit` (whole number, may be left out): the most rows of each list (200).
+
+Answer: `dataset`, `currency`, `schedules`, `items`, `more`, `elements`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_costs --args '{"dataset": "Huset", "schedule": null, "limit": null}'
+```
+
+```python
+await dm_run("list_costs", dataset="Huset", schedule=None, limit=None)
+```
+
+```r
+dm_run("list_costs", dataset = "Huset", schedule = NULL, limit = NULL)
 ```
 
 ### compute_climate
@@ -3631,15 +3660,15 @@ Answer: `id`, `name`.
 Example:
 
 ```sh
-python tools/dataspatium.py run create_document --args '{"name": "Rapport", "body": "# {{datamangd}}\n\n{{tabell}}"}'
+python tools/dataspatium.py run create_document --args '{"name": "Rapport", "body": "# {{datamangd}}\n\n{{antal_rader}} rader.\n\n{{#tabell}}{{/tabell}}\n\n{{diagram \"Per kommun\"}}"}'
 ```
 
 ```python
-await dm_run("create_document", name="Rapport", body="# {{datamangd}}\n\n{{tabell}}")
+await dm_run("create_document", name="Rapport", body="# {{datamangd}}\n\n{{antal_rader}} rader.\n\n{{#tabell}}{{/tabell}}\n\n{{diagram \"Per kommun\"}}")
 ```
 
 ```r
-dm_run("create_document", name = "Rapport", body = "# {{datamangd}}\n\n{{tabell}}")
+dm_run("create_document", name = "Rapport", body = "# {{datamangd}}\n\n{{antal_rader}} rader.\n\n{{#tabell}}{{/tabell}}\n\n{{diagram \"Per kommun\"}}")
 ```
 
 ### generate_document
