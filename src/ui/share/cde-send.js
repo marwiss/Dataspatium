@@ -152,10 +152,8 @@
       const rooms = D.require('data/merge-rooms');
       m.derived = result.derived || 0;
       try {
-        const before = await rooms.due(id); m.rooms = await rooms.find(id, result);
+        m.rooms = await rooms.gather(id, result, await rooms.due(id));
         // What an earlier merge left goes with this one's, and is kept with the model until it is done: asked about before the model goes (roomsFirst).
-        if (before.length && !m.rooms) m.rooms = { rooms: [], nameless: 0, through: [], state: 'due', detail: '' };
-        if (before.length) m.rooms.rooms = m.rooms.rooms.concat(before.filter((x) => !m.rooms.rooms.some((/** @type {any} */ y) => y.guid === x.guid)));
         if (m.rooms && m.rooms.rooms.length) await rooms.keepDue(id, m.rooms, version);
         if (m.rooms && (now || rooms.ready())) await rooms.recompute(id, m.rooms, m.mark);
       } catch (err) { D.log('cde', 'the rooms after the merge', err); }

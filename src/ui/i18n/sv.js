@@ -19192,6 +19192,8 @@
     'mergerooms.nameless': '{n} rum utan namn har fått ändringar från båda sidor. Ge dem namn i Bearbeta, så räknas deras gränsytor om.',
     'mergerooms.nameless.one': 'Ett rum utan namn har fått ändringar från båda sidor. Ge det ett namn i Bearbeta, så räknas dess gränsytor om.',
     'mergerooms.through': 'Väggen {wall} från den ena sidan går genom rummet {room} från den andra. Dela rummet i Rita.',
+    'mergerooms.where': 'Knappen Räkna om gränsytorna finns i Dela, som också frågar innan modellen skickas.',
+    'mergerooms.unread': 'Rummens gränsytor kunde inte prövas efter sammanfogningen: {detail}',
     'mergerooms.button': 'Räkna om gränsytorna',
     'mergerooms.button.hint': 'Räknar ut rummens gränsytor mot väggar, bjälklag, dörrar och fönster på nytt; startar Python och kan ångras',
     'mergerooms.step': 'Gränsytorna omräknade för {n} rum efter sammanfogningen',

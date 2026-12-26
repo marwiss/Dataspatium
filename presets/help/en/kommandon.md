@@ -4411,7 +4411,7 @@ Arguments:
 - `dataset` (text): the model or table: dataset id or exact name.
 - `key` (text, may be left out): a table's column that tells its rows, one of the keys answered; remembered for the table.
 
-Answer: `id`, `name`, `state`, `from`, `server_version`, `conflicts`, `keys`, `drafts`, `saved_version`, `said`.
+Answer: `id`, `name`, `state`, `from`, `server_version`, `rooms`, `conflicts`, `keys`, `drafts`, `saved_version`, `said`.
 
 Example:
 

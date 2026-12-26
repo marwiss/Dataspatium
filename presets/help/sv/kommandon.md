@@ -4411,7 +4411,7 @@ Argument:
 - `dataset` (text): modellen eller tabellen: datamängdens id eller exakta namn.
 - `key` (text, får utelämnas): tabellens kolumn som skiljer raderna åt, en av dem i keys i svaret; tabellen minns valet.
 
-Svar: `id`, `name`, `state`, `from`, `server_version`, `conflicts`, `keys`, `drafts`, `saved_version`, `said`.
+Svar: `id`, `name`, `state`, `from`, `server_version`, `rooms`, `conflicts`, `keys`, `drafts`, `saved_version`, `said`.
 
 Exempel:
 

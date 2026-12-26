@@ -241,7 +241,7 @@
     await net(true, async () => {
       const no = await commands.run('cde_merge_dataset', { dataset: ds.id, key: null }); assert.ok(!no.ok && no.refused, 'it needs the person\'s yes'); assert.equal(await textOf(ds.id), file(c.oursFile));
       const got = await commands.run('cde_merge_dataset', { dataset: ds.id, key: null }, yes); assert.ok(got.ok, got.error); const r = got.result;
-      assert.deepEqual([r.state, r.from, r.server_version, r.conflicts, r.said], ['joined', 2, 3, { count: 0, list: [] }, t('work.join.joined', { to: '3' })]);
+      assert.deepEqual([r.state, r.from, r.server_version, r.rooms.state, r.conflicts, r.said], ['joined', 2, 3, 'none', { count: 0, list: [] }, t('work.join.joined', { to: '3' })]);
       const walls = (/** @type {string} */ s) => (s.match(/=\s*IFCWALL\(/g) || []).length; assert.equal(walls(await textOf(ds.id)), walls(file(c.baseFile)) + 2, 'both walls'); assert.equal((await datasets.get(ds.id)).source.cde.versionIndex, 3);
       assert.equal((await commands.run('cde_merge_dataset', { dataset: ds.id, key: null }, yes)).result.state, 'same'); await recipes.undo(ds.id); assert.equal(await textOf(ds.id), file(c.oursFile), 'undo takes it back');
       const clash = corpus.cases['05-same-attribute-conflict']; const other = await copy('05-same-attribute-conflict'); const stopped = (await commands.run('cde_merge_dataset', { dataset: other.id, key: null }, yes)).result;
@@ -251,6 +251,36 @@
     });
     return 'ok';
   }, 60000);
+
+  test('work copies: the rooms both sides changed around are worked out anew after the join, or told as left when Python does not run (P-3088)', async (assert) => {
+    const commands = D.require('data/commands'); const ask = D.require('data/python-ask'); const rooms = D.require('data/merge-rooms'); const fx = D.require('tests/fixtures/merge-rooms');
+    const real = { change: bridge.runIfcChangeset, apply: bridge.runIfcApply, state: bridge.state, ready: ask.ready }; const asked = /** @type {any[]} */ ([]); let may = false; let calls = 0;
+    /** The room's model as version 2 with ours made here, and theirs as the server's version 3. */
+    const made = async () => {
+      await connect(); W.latest = 3; W.files = { 2: fx.file('wall', 'base'), 3: fx.file('wall', 'theirs') };
+      // The base kept from the tests before is another file of the same version.
+      await opencde.keepBase(connector, 'doc-w', 2, enc.encode(W.files[2]));
+      const ds = await importer.run(new File([fx.file('wall', 'base')], 'model.ifc', { type: 'application/x-step' }), { format: 'model' }, null, 'Rum i kopia'); created.push(ds.id); const meta = await datasets.get(ds.id);
+      await datasets.updateMeta(ds.id, { source: Object.assign({}, meta.source || { kind: 'file' }, { cde: { connectorId: connector.id, connectorName: connector.name, host: 'tests', projectId: 'p-w', projectName: 'Projektet', kind: 'document', documentId: 'doc-w', versionIndex: 2, fetchedAt: new Date().toISOString() } }) });
+      await new Promise((r) => setTimeout(r, 5)); bridge.runIfcApply = async () => /** @type {any} */ ({ bytes: enc.encode(fx.file('wall', 'ours')), info: { changed: 1, rows: 1, file: 'model.ifc' }, log: [] });
+      try { await recipes.apply(ds.id, 'ifc_apply_table', { table: table.id, key: 'guid' }); } finally { bridge.runIfcApply = real.apply; }
+      await datasets.save(ds.id); return datasets.get(ds.id);
+    };
+    try {
+      bridge.state = 'idle'; ask.ready = async () => { asked.push(1); if (may) bridge.state = 'ready'; return may; };
+      bridge.runIfcChangeset = async (_changes, _bytes) => { calls++; return /** @type {any} */ ({ bytes: (await model.original(ds.id)).bytes, info: { changed: 1, file: 'model.ifc' }, log: [] }); };
+      await copy('01-add-wall-each-side'); let ds = await made(); const run = () => commands.run('cde_merge_dataset', { dataset: ds.id, key: null }, { approve: async () => true });
+      await net(true, async () => {
+        const no = await run(); assert.ok(no.ok, no.error);
+        assert.deepEqual([no.result.state, no.result.rooms.state, no.result.rooms.names, no.result.rooms.reason, asked.length, calls], ['joined', 'due', ['Room 1'], t('commands.err.python.read'), 1, 0]);
+        assert.ok(no.result.said.includes(t('mergerooms.due', { n: 1, names: 'Room 1' })), no.result.said); assert.equal((await rooms.due(ds.id)).length, 1, 'kept with the copy at its new version, so that Dela asks before it goes');
+        may = true; const later = await run(); assert.ok(later.ok, later.error); assert.deepEqual([later.result.state, later.result.rooms.state, calls], ['same', 'done', 1], 'the same command again works them out'); assert.equal((await rooms.due(ds.id)).length, 0);
+        ds = await made(); const r = await work.join(ds.id); assert.deepEqual([r.state, r.rooms.state, calls, asked.length], ['joined', 'done', 2, 2], 'the button does it at once when Python runs, and asks for nothing');
+        assert.ok(work.words('x', r).includes(t('mergerooms.done', { n: 1, names: 'Room 1' }))); await recipes.undo(ds.id); await recipes.undo(ds.id); assert.equal(await textOf(ds.id), fx.file('wall', 'ours'), 'two steps back');
+      });
+    } finally { bridge.runIfcChangeset = real.change; bridge.runIfcApply = real.apply; bridge.state = real.state; ask.ready = real.ready; await opencde.keepBase(connector, 'doc-w', 2, enc.encode(file(corpus.cases['01-add-wall-each-side'].baseFile))); }
+    return 'ok';
+  }, 90000);
 
   test('work copies: the kept file of a version stays as long as a dataset builds on it', async (assert) => {
     const ds = await copy('01-add-wall-each-side', false);

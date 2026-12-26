@@ -74,7 +74,7 @@
      */
     async function find(datasetId, result) {
       const touched = result && result.touched;
-      if (!touched || !result.bytes) return null;
+      if (!touched || !result.bytes || !touched.rooms.length) return null;
       const ids = Array.from(new Set([].concat(touched.ours, touched.theirs, touched.rooms)));
       await D.ensure(['draw']);
       const got = between(await D.require('data/wall-parts').bodies(D.require('engines/ifc'), result.bytes, TYPES, { ids }), touched);
@@ -86,6 +86,21 @@
       const rooms = got.rooms.map((id) => rows.get(id)).filter((x) => x && x.guid);
       const word = (id) => { const x = rows.get(id); return (x && x.name) || '#' + id; };
       return { rooms: rooms.filter((x) => x.name), nameless: rooms.filter((x) => !x.name).length, through: got.through.map((x) => ({ wall: word(x.wall), room: word(x.room) })), state: 'due', detail: '' };
+    }
+    /**
+     * What a merge left (find's) together with what an earlier one left before it, or null when there is nothing.
+     * @param {string} datasetId @param {any} result data/ifc-merge's, or null when nothing was merged now @param {{id: number, guid: string, name: string}[]} before `due`'s from before the merge
+     */
+    async function gather(datasetId, result, before) {
+      const got = await find(datasetId, result); if (!before.length) return got;
+      const all = got || { rooms: [], nameless: 0, through: [], state: /** @type {'due'} */ ('due'), detail: '' };
+      all.rooms = all.rooms.concat(before.filter((x) => !all.rooms.some((y) => y.guid === x.guid))); return all;
+    }
+    /** How it stands with the rooms after a merge, in words; what is left to do with the way to do it. @param {any} left @returns {string} */
+    function words(left) {
+      if (!left) return ''; const t = D.t; const list = left.rooms.map((/** @type {any} */ x) => x.name); const p = { n: list.length, names: list.slice(0, 5).join(', ') + (list.length > 5 ? ' …' : ''), detail: left.detail };
+      return [list.length ? t(left.state === 'done' ? 'mergerooms.done' : left.state === 'failed' ? 'mergerooms.failed' : 'mergerooms.due', p) + (left.state === 'done' ? '' : ' ' + t('mergerooms.where')) : left.state === 'failed' ? t('mergerooms.unread', p) : '',
+        left.nameless ? t('mergerooms.nameless', { n: left.nameless }) : '', ...left.through.slice(0, 5).map((/** @type {any} */ x) => t('mergerooms.through', x))].filter(Boolean).join(' ');
     }
     /** Whether Python runs already, so that the surfaces can be worked out without starting it. */
     const ready = () => { const b = D.has('data/python-bridge') ? D.require('data/python-bridge').bridge : null; return !!b && b.state === 'ready'; };
@@ -119,6 +134,6 @@
       if (left.state === 'done') delete source.roomsDue; else source.roomsDue = { version, rooms: left.rooms.map((/** @type {any} */ x) => ({ id: x.id, guid: x.guid, name: x.name })) };
       await datasets.updateMeta(datasetId, { source });
     }
-    return { NEAR, between, find, ready, recompute, due, left, keepDue };
+    return { NEAR, between, find, gather, words, ready, recompute, due, left, keepDue };
   });
 })();

@@ -18396,6 +18396,8 @@
     'mergerooms.nameless': '{n} Räume ohne Namen haben Änderungen von beiden Seiten. Sie in Bearbeiten benennen, dann werden ihre Begrenzungsflächen neu berechnet.',
     'mergerooms.nameless.one': 'Ein Raum ohne Namen hat Änderungen von beiden Seiten. Ihn in Bearbeiten benennen, dann werden seine Begrenzungsflächen neu berechnet.',
     'mergerooms.through': 'Die Wand {wall} der einen Seite geht durch den Raum {room} der anderen. Den Raum in Zeichnen teilen.',
+    'mergerooms.where': 'Die Schaltfläche „Begrenzungen neu berechnen“ steht in Teilen; dort wird auch vor dem Senden gefragt.',
+    'mergerooms.unread': 'Die Begrenzungsflächen der Räume konnten nach dem Zusammenführen nicht geprüft werden: {detail}',
     'mergerooms.button': 'Begrenzungen neu berechnen',
     'mergerooms.button.hint': 'Berechnet die Begrenzungsflächen der Räume gegen Wände, Decken, Türen und Fenster neu; startet Python und lässt sich rückgängig machen',
     'mergerooms.step': 'Begrenzungsflächen nach der Zusammenführung für {n} Räume neu berechnet',

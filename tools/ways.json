@@ -204,7 +204,6 @@
       "reason": "Two copies are joined and the person settles what both have changed, or a file comes back from another program or from the document's other home.",
       "functions": [
         "module:collab",
-        "module:merge-rooms",
         "module:ifc-edit",
         "module:home-link",
         "module:same-file"

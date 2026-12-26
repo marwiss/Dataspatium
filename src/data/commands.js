@@ -1229,10 +1229,11 @@
         name: 'cde_merge_dataset',
         async before(a) { await toJoin(a); },
         async run(a, ctx = {}) {
-          const { d, work } = await toJoin(a); const r = await work.join(d.id, Object.assign({}, a.key ? { key: a.key } : {}, ctx.progress ? { onProgress: ctx.progress } : {}));
+          const { d, work } = await toJoin(a); const r = await work.join(d.id, Object.assign({ python: () => python.ready(ctx, titleOf('cde_merge_dataset', a, d)) }, a.key ? { key: a.key } : {}, ctx.progress ? { onProgress: ctx.progress } : {}));
           const cut = (/** @type {any} */ v) => (v === null || v === undefined ? null : (typeof v === 'string' ? v : JSON.stringify(v)).slice(0, 200));
-          return { id: d.id, name: d.name, state: r.state, from: r.from, server_version: r.to, conflicts: { count: r.conflicts.length, list: r.conflicts.slice(0, 20).map((x) => ({ key: String(x.key), ifc_class: x.entity || null, attribute: x.attribute === null || x.attribute === undefined ? null : String(x.attribute), base: cut(x.base), ours: cut(x.ours), theirs: cut(x.theirs) })) },
-            keys: r.keys || [], drafts: r.drafts, saved_version: r.saved || null, said: work.words(d.name, r) };
+          const left = r.rooms; const wait = !!left && left.rooms.length > 0 && left.state === 'due';
+          return { id: d.id, name: d.name, state: r.state, from: r.from, server_version: r.to, rooms: { state: !left ? 'none' : left.rooms.length || left.state === 'failed' ? left.state : 'none', count: left ? left.rooms.length : 0, names: left ? left.rooms.slice(0, 20).map((x) => x.name) : [], nameless: left ? left.nameless : 0, through: left ? left.through.slice(0, 20) : [], reason: wait ? t('commands.err.python.read') : (left && left.state === 'failed' && left.detail) || null }, conflicts: { count: r.conflicts.length, list: r.conflicts.slice(0, 20).map((x) => ({ key: String(x.key), ifc_class: x.entity || null, attribute: x.attribute === null || x.attribute === undefined ? null : String(x.attribute), base: cut(x.base), ours: cut(x.ours), theirs: cut(x.theirs) })) },
+            keys: r.keys || [], drafts: r.drafts, saved_version: r.saved || null, said: work.words(d.name, r) + (wait ? ' ' + t('commands.err.python.read') : '') };
         },
       });
 
