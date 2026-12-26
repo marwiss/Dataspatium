@@ -135,7 +135,7 @@
 
     /**
      * The way from the farthest point of each room to the nearest exit. A door marked FireExit is one; without any the outer doors of the
-     * lowest storey that has some are taken for exits, since on others they may lead to a balcony. @param {string} id @param {Beside} [o]
+     * lowest storey that has some are taken for exits, since on others they may lead to a balcony. @param {string} id @param {Beside & {widths?: boolean}} [o] widths: with what each way goes through, `doors` [{id, width, hole}] and `halls` [{id, low, high, cell}], a room and between what its narrowest place is wide (3 m at most)
      * @returns {Promise<{rooms: any[], storeys: any[], marked: number, assumed: string, without: number}>} each room as analysis/areas has it, with `distance` (m, null
      *   for no way), `level` (m up or down the stairs), `from` ('marked', 'assumed', 'stair': no farther than to a stair, or ''), `way` [{floor, name, pts}]
      */
@@ -146,9 +146,9 @@
       const here = m.floors.map((s) => x.doors.filter((d) => x.stands(d, s.floor)));
       const first = m.marked.size ? -1 : here.findIndex((list) => list.some(outer));
       const from = here.map((list, i) => { const exits = list.filter((d) => (i === first ? outer(d) : m.marked.has(d.id))); exits.forEach((d) => x.put(d, i, 'exits')); return exits.length ? (i === first ? 'assumed' : 'marked') : ''; });
-      const got = await compute(Object.assign({ task: 'escape' }, x.input()));
+      const got = await compute(Object.assign({ task: 'escape', widths: !!o.widths }, x.input()));
       const kind = first >= 0 ? 'assumed' : 'marked'; const by = new Map();
-      for (const s of got.storeys) for (const r of s.rooms) by.set(r.id, { area: r.area, distance: r.distance, level: r.level, exit: r.exit, from: r.distance === null ? '' : r.stair ? 'stair' : kind, way: r.way.map((l) => ({ floor: m.floors[l.s].floor, name: m.floors[l.s].name, pts: l.pts })) });
+      for (const s of got.storeys) for (const r of s.rooms) by.set(r.id, { area: r.area, distance: r.distance, level: r.level, exit: r.exit, from: r.distance === null ? '' : r.stair ? 'stair' : kind, way: r.way.map((l) => ({ floor: m.floors[l.s].floor, name: m.floors[l.s].name, pts: l.pts })), doors: r.doors.map((/** @type {any} */ d) => Object.assign(d, { hole: m.f.voids.has(d.id) })), halls: r.halls.map((/** @type {any} */ h) => Object.assign(h, { cell: s.cell })) });
       return { rooms: m.rooms.map((r) => Object.assign({}, r, by.get(r.id))), marked: m.marked.size, assumed: first >= 0 ? m.floors[first].name : '', without: m.without,
         storeys: got.storeys.map((s, i) => ({ name: s.name, exits: s.exits, from: from[i], area: s.rooms.reduce((a, r) => a + r.area, 0) })) };
     }
