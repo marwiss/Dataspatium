@@ -27,7 +27,7 @@
       async function count() {
         const my = ++turn;
         try {
-          if (!s.data || s.rules.some((r) => r.prop && !s.data.props.has(r.prop))) { const data = await rulesMod.load(o.datasetId, s.rules); if (my !== turn || s.gone) return; s.data = data; }
+          if (!s.data || s.rules.some((r) => (r.prop && !s.data.props.has(r.prop)) || (r.cls && !s.data.classes.has(r.cls)))) { const data = await rulesMod.load(o.datasetId, s.rules); if (my !== turn || s.gone) return; s.data = data; }
           const list = tasks().map((x) => x.task);
           s.preview = rulesMod.preview(s.rules, s.data, list); s.left = o.model() ? rulesMod.lists(o.model(), o.schedule(), s.data.elements) : null;
         } catch (err) { if (my !== turn || s.gone) return; s.error = String((err && err.message) || err); }

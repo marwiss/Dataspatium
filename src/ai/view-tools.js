@@ -135,8 +135,12 @@
       let visible = null;
       if (given(a.storey)) { const got = await storeyIds(datasetId, meshes, a.storey, real); if (got.error) return got; visible = got.ids; }
       if (given(a.ifc_class)) {
-        const made = createdOf(real).filter((r) => String(r.ifc_class).toLowerCase() === String(a.ifc_class).toLowerCase()).map((r) => Number(r.id));
-        const ids = drawn((await idsWhere(datasetId, 'lower(typ) = lower(?)', [String(a.ifc_class)])).concat(made));
+        // The class with its subclasses, as query_elements takes one (P-3086).
+        const schema = String((((await datasets.get(datasetId)) || {}).model || {}).schema || ''); const lint = await D.ensure(['kontrollera'], () => D.require('data/ids-lint')); const under = await lint.under(schema, a.ifc_class);
+        if (under && !under.length) { const other = await lint.otherName(schema, a.ifc_class); return { error: `${a.ifc_class} is no class of ${schema}${other ? `, where it is named ${other}` : ''}` }; }
+        const classes = under || [String(a.ifc_class).trim().toUpperCase()];
+        const made = createdOf(real).filter((r) => classes.includes(String(r.ifc_class).toUpperCase())).map((r) => Number(r.id));
+        const ids = drawn((await idsWhere(datasetId, `upper(typ) in (${classes.map(() => '?').join(', ')})`, classes)).concat(made));
         visible = visible ? visible.filter((id) => ids.includes(id)) : ids;
         if (!visible.length) return { error: `no element of class ${a.ifc_class} with geometry${given(a.storey) ? ' on storey ' + a.storey : ''}` };
       }

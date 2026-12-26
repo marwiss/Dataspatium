@@ -1,0 +1,89 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Tests of what the answers to an AI say by themselves: a read asks the person whether Python may start and how it is started after a no
+ * (P-3023), the trial of a deleted door says that the hole stays and has the step that takes it (P-3024), and a change says which rooms it
+ * leaves without a way in or reached only through another room (P-3025). Python never starts here: its start is an answer of the test's.
+ * Made-up data, nothing on the net.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const t = D.require('ui/i18n').t; const datasets = D.require('data/datasets');
+  async function waitFor(/** @type {() => any} */ fn, /** @type {number} */ ms, /** @type {string} */ what) { for (const until = performance.now() + ms; ;) { const v = await fn(); if (v) return v; if (performance.now() > until) throw new Error('waited for ' + what); await new Promise((r) => setTimeout(r, 40)); } }
+  const take = async (/** @type {string} */ text, /** @type {string} */ name) => D.require('io/import').run(new File([text], name + '.ifc'), { format: 'model' }, null, name);
+
+  test('ai answers: a read asks the person whether Python may start, starts it after a yes, and says how it is started after a no (P-3023)', async (assert) => {
+    await D.ensure(['flows', 'engines', 'recipes', 'model-new', 'ai']); const commands = D.require('data/commands'); const ifcOps = D.require('data/ifc-ops'); const { bridge } = D.require('data/python-bridge');
+    const m = await datasets.create({ name: 'Startprovets hus', columns: [{ name: 'id', type: 'integer' }], rows: [[1]], kind: 'model' });
+    const kept = { read: ifcOps.coreRead, topology: ifcOps.topologyOf, state: bridge.state }; const starts = /** @type {any[]} */ ([]); const asked = /** @type {any[]} */ ([]); let yes = false;
+    const approve = async (/** @type {any} */ cmd, /** @type {any} */ args) => { asked.push([cmd.name, String((args && args.reason) || '')]); await new Promise((r) => setTimeout(r, 20)); return yes; };
+    const ai = { ai: true, by: { way: 'bridge', name: 'Provprogrammet', version: '1' }, approve }; const idle = () => { bridge.state = 'idle'; asked.length = starts.length = 0; };
+    try {
+      bridge.start = async (/** @type {any} */ o) => { starts.push(o || {}); bridge.state = 'ready'; }; ifcOps.coreRead = async () => ({ count: 0, classes: {}, elements: [], more: 0 }); ifcOps.topologyOf = async () => [{ storey: 'Plan 1' }];
+      idle(); const no = await commands.run('find_elements', { dataset: m.id }, ai);
+      assert.deepEqual([no.ok, no.refused, no.error, starts.length], [false, true, t('commands.err.python.read'), 0]); assert.ok(/start_python/.test(no.error), no.error);
+      assert.ok(asked.length === 1 && asked[0][0] === 'start_python' && asked[0][1].includes(m.name), JSON.stringify(asked));
+      yes = true; idle(); const both = await Promise.all([commands.run('find_elements', { dataset: m.id }, ai), commands.run('find_elements', { dataset: m.id }, ai)]);
+      assert.ok(both.every((x) => x.ok), JSON.stringify(both)); assert.equal(asked.length, 1, 'two reads at once ask once'); assert.ok((await commands.run('find_elements', { dataset: m.id }, ai)).ok && asked.length === 1, 'a Python that runs is not asked about');
+      idle(); const topo = await commands.run('query_model', { dataset: m.id, tool: 'get_topology', arguments: null }, ai); assert.ok(topo.ok && topo.result.storeys.length === 1 && asked.length === 1, JSON.stringify(topo));
+      idle(); const alone = await commands.run('find_elements', { dataset: m.id }, { ai: true }); assert.ok(!alone.ok && alone.error === t('commands.err.python.read') && !starts.length, 'nobody to ask');
+      idle(); assert.ok((await commands.run('find_elements', { dataset: m.id }, { trusted: true, unattended: true })).ok); assert.deepEqual([starts, asked.length], [[{ ask: false }], 0], 'a run nobody watches asks for nothing');
+      idle(); assert.ok((await commands.run('find_elements', { dataset: m.id }, { trusted: true })).ok); assert.equal(asked.length, 0, 'the person\'s own run is their yes');
+      idle(); const begun = await commands.run('start_python', { reason: 'Prov' }, ai); assert.ok(begun.ok && begun.result.running === true && starts.length === 1 && asked.length === 1, JSON.stringify(begun));
+      idle(); assert.ok((await commands.run('start_python', { reason: null }, { ai: true })).refused && !starts.length, 'never without the person');
+      const answer = D.require('ui/approve').approve({ name: 'start_python' }, { reason: 'Hitta byggdelar' }, { source: 'bridge' });
+      const box = /** @type {HTMLElement} */ (await waitFor(() => document.querySelector('dialog[open] [data-assistant-approve="start_python"]'), 10000, 'the question')); const said = box.textContent || '';
+      assert.ok(said.includes(t('commands.do.start_python')) && said.includes('Hitta byggdelar') && said.includes(t('approve.python.hint')) && !said.includes(t('assistant.approve.hint')), said);
+      /** @type {HTMLElement} */ (/** @type {HTMLElement} */ (box.closest('dialog')).querySelectorAll('.dm-dialog-actions dm-button button')[0]).click(); assert.equal(await answer, false);
+    } finally { delete bridge.start; bridge.state = kept.state; ifcOps.coreRead = kept.read; ifcOps.topologyOf = kept.topology; await datasets.remove(m.id); }
+    return 'ok';
+  }, 60000);
+
+  test('ai answers: the trial of a deleted door says that the hole in the wall stays and offers to take it too (P-3024)', async (assert) => {
+    await D.ensure(['flows', 'import', 'ai']); const commands = D.require('data/commands'); const s = D.require('tests/fixtures/small-ifc').start({ name: 'halet.ifc' }); const guid = /** @type {Record<string, string>} */ ({}); const ids = /** @type {Record<string, number>} */ ({});
+    const put = (/** @type {string} */ cls, /** @type {string} */ name, /** @type {string} */ rest, /** @type {number} */ x, /** @type {number} */ dx, /** @type {string} */ key = name) => { guid[key] = s.G(); ids[key] = s.add(`${cls}('${guid[key]}',$,'${name}',$,$,#${s.place(x)},#${s.box(dx, 0.2, 2)},$,${rest})`); return ids[key]; };
+    const wall = put('IFCWALL', 'Vagg soder', '.SOLIDWALL.', 0, 8);
+    for (const [name, x] of /** @type {Array<[string, number]>} */ ([['Dorr A', -2], ['Dorr B', 2]])) {
+      const o = put('IFCOPENINGELEMENT', name, '.OPENING.', x, 1, 'hal ' + name); const d = put('IFCDOOR', name, '2.,1.,.DOOR.,$,$', x, 1); s.add(`IFCRELVOIDSELEMENT('${s.G()}',$,$,$,#${wall},#${o})`); s.add(`IFCRELFILLSELEMENT('${s.G()}',$,$,$,#${o},#${d})`);
+    }
+    s.contain(s.storeys[0], [wall, ids['Dorr A'], ids['Dorr B']]); const model = await D.require('io/import').run(s.file(), { format: 'model' }, null, 'Hus med hål');
+    const tried = async (/** @type {any[]} */ steps) => { const r = await commands.run('check_model_changes', { dataset: model.id, steps: JSON.stringify(steps), preview: false }, { ai: true }); assert.ok(r.ok && !r.result.wrong, JSON.stringify(r)); return r.result.steps; };
+    const del = (/** @type {any[]} */ ...list) => ({ tool: 'delete_elements', ids: list, confirm: true });
+    try {
+      const [one] = await tried([del(guid['Dorr A'])]);
+      assert.deepEqual(one.next, { tool: 'delete_elements', args: { ids: [guid['hal Dorr A']], confirm: true } }); assert.ok(one.note.includes(guid['hal Dorr A']) && one.note.includes('Vagg soder') && /the hole stays/.test(one.note), one.note);
+      const [two] = await tried([del(ids['Dorr A'], ids['Dorr B'])]); assert.equal(two.holes.length, 2, 'also by their ids');
+      for (const steps of [[del(guid['Dorr A'], guid['hal Dorr A'])], [del(guid['Dorr A']), one.next && del(...one.next.args.ids)], [del(guid['Dorr A'], guid['Vagg soder'])], [del(guid['Vagg soder'])]]) assert.ok((await tried(steps)).every((/** @type {any} */ x) => !x.holes), 'nothing is left: ' + JSON.stringify(steps));
+      const said = (await commands.explain('change_model', { dataset: model.id, steps: JSON.stringify([del(guid['Dorr A'])]) })).steps[0]; assert.equal(said.note, t('holes.stay', { n: 1, names: 'Vagg soder' }), 'and the person reads it before the yes');
+      const answer = D.require('ui/approve').approve({ name: 'change_model' }, { dataset: model.id, steps: JSON.stringify([del(guid['Dorr A'])]) }, { source: 'bridge' });
+      const line = /** @type {HTMLElement} */ (await waitFor(() => document.querySelector('dialog[open] [data-approve-note]'), 10000, 'the note')); assert.equal(line.textContent, said.note);
+      /** @type {HTMLElement} */ (/** @type {HTMLElement} */ (line.closest('dialog')).querySelectorAll('.dm-dialog-actions dm-button button')[0]).click(); await answer;
+    } finally { await datasets.remove(model.id); }
+    return 'ok';
+  }, 60000);
+
+  test('ai answers: rooms that a change leaves without a way in, cut off or reached only through another are told, and what was so before is not (P-3025)', async (assert) => {
+    await D.ensure(['flows', 'import', 'engines', 'ai']); const reach = D.require('analysis/room-reach'); const { house } = D.require('tests/house-fixture'); const commands = D.require('data/commands'); const ifcOps = D.require('data/ifc-ops'); const { bridge } = D.require('data/python-bridge');
+    const room = (/** @type {string} */ name, /** @type {string} */ way, /** @type {string[]} */ through = [], passage = false) => [name, { guid: name, name, storey: 'Plan 1', passage, way, through }]; const of = (/** @type {number} */ entrances, /** @type {any[]} */ ...rooms) => ({ entrances, rooms: new Map(rooms) });
+    const told = (/** @type {any} */ a, /** @type {any} */ b) => reach.compare(a, b).map((/** @type {any} */ w) => [w.kind, w.rooms.map((/** @type {any} */ r) => r.name).join(), w.by && w.by.name]);
+    const flat = of(1, room('Hall', 'ok', [], true), room('Sovrum 1', 'ok', ['Hall']), room('Sovrum 2', 'ok', ['Hall']));
+    assert.deepEqual(told(flat, flat), []);
+    assert.deepEqual(told(flat, of(1, room('Hall', 'ok', [], true), room('Kladkammare', 'ok', ['Hall']), room('Sovrum 1', 'ok', ['Hall', 'Kladkammare']), room('Sovrum 2', 'shut'))), [['shut', 'Sovrum 2', null], ['through', 'Sovrum 1', 'Kladkammare']], 'the one shut in, and the one behind the closet');
+    assert.deepEqual(told(flat, of(0, room('Hall', 'ok', [], true), room('Sovrum 1', 'ok'), room('Sovrum 2', 'ok'))), [['entrance', '', null]]); assert.deepEqual(told(of(0, room('Sovrum 1', 'ok')), of(1, room('Sovrum 1', 'cut'))), [], 'no door out before: nothing is known');
+    assert.ok(/Sovrum 1.*Kladkammare/.test(reach.words({ kind: 'through', rooms: [{ name: 'Sovrum 1' }], by: { name: 'Kladkammare' } })));
+    const whole = house(); const model = await take(whole.text, 'Vägarnas hus'); const bytes = (/** @type {any} */ o) => new TextEncoder().encode(house(o).text); const kept = { preview: ifcOps.previewChangeset, state: bridge.state }; const door = [{ tool: 'delete_elements', ids: [whole.ids['Dorr 2']], confirm: true }];
+    try {
+      const shut = await reach.told(model.id, bytes({ upperDoor: false }), door); assert.deepEqual(shut.map((/** @type {any} */ w) => [w.kind, w.rooms.map((/** @type {any} */ r) => r.name)]), [['shut', ['Rum 2']]], JSON.stringify(shut));
+      const cut = await reach.told(model.id, bytes({ stair: false }), door); assert.deepEqual(cut.map((/** @type {any} */ w) => [w.kind, w.rooms.map((/** @type {any} */ r) => r.name).sort()]), [['cut', ['Hall 2', 'Rum 2']]], JSON.stringify(cut));
+      assert.deepEqual([await reach.told(model.id, bytes({}), door), await reach.told(model.id, bytes({ upperDoor: false }), [{ tool: 'set_status' }])], [[], []], 'nothing changed, and a step that touches no way');
+      ifcOps.previewChangeset = async () => ({ bytes: bytes({ upperDoor: false }), report: { errors: 0, findings: [], created: [], changed: [], deleted: [] }, log: [] }); bridge.state = 'ready';
+      const args = { dataset: model.id, steps: JSON.stringify(door) }; const tried = await commands.run('check_model_changes', Object.assign({ preview: true }, args), { ai: true }); assert.ok(tried.ok && tried.result.preview.warnings.length === 1 && tried.result.preview.warnings[0].text.includes('Rum 2'), JSON.stringify(tried));
+      const asking = commands.run('change_model', Object.assign({ note: null }, args), { ai: true, by: { way: 'bridge', name: 'Provprogrammet', version: '1' }, approve: (/** @type {any} */ c, /** @type {any} */ a) => D.require('ui/approve').approve(c, a, { source: 'bridge' }) });
+      const line = /** @type {HTMLElement} */ (await waitFor(() => document.querySelector('dialog[open] [data-approve-warnings] li'), 20000, 'the warning in the question')); assert.ok((line.textContent || '').includes('Rum 2'), line.textContent || '');
+      const buttons = Array.from(/** @type {HTMLElement} */ (line.closest('dialog')).querySelectorAll('.dm-dialog-actions dm-button button')); /** @type {HTMLElement} */ (buttons.find((b) => (b.textContent || '').trim() === t('common.cancel'))).click(); assert.ok((await asking).refused);
+    } finally { ifcOps.previewChangeset = kept.preview; bridge.state = kept.state; await datasets.remove(model.id); }
+    return 'ok';
+  }, 120000);
+})();

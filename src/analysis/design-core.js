@@ -263,6 +263,17 @@
     var entrances = outer.filter(function (w) { var g = ground(w); return g !== null ? w.door.lo - g < 0.6 : w.door.lo < lowest + 1.5; });
     var reached = new Set(); var queue = entrances.map(function (w) { return w.room.n; });
     while (queue.length) { var n = queue.pop(); if (reached.has(n)) continue; reached.add(n); ways.get(n).forEach(function (m) { if (!reached.has(m)) queue.push(m); }); }
+    // How each room is come to, and through which rooms one has to go, the nearest last, for what a change does to it (analysis/room-reach).
+    if (input.only === 'reach') {
+      var walk = function (without) {
+        var far = new Map(); var line = []; entrances.forEach(function (w) { var k = w.room.n; if (k !== without && !far.has(k)) { far.set(k, 0); line.push(k); } });
+        for (var i = 0; i < line.length; i++) ways.get(line[i]).forEach(function (m) { if (m !== without && !far.has(m)) { far.set(m, far.get(line[i]) + 1); line.push(m); } });
+        return far;
+      };
+      var all = walk(-1); var through = new Map(); var order = Array.from(all.keys());
+      if (order.length <= 1500) order.forEach(function (k) { if (els[k].external) return; var rest = walk(k); order.forEach(function (m) { if (m !== k && !rest.has(m)) { if (!through.has(m)) through.set(m, []); through.get(m).push(k); } }); });
+      return { entrances: entrances.length, rooms: rooms.filter(function (r) { return !r.external; }).map(function (r) { return { id: r.id, storey: r.storey, way: !linked.has(r.n) ? 'shut' : entrances.length && !reached.has(r.n) ? 'cut' : 'ok', through: (through.get(r.n) || []).map(function (k) { return els[k].id; }) }; }) };
+    }
     var byStorey = new Map();
     rooms.forEach(function (r) { if (r.external) return; var l = byStorey.get(r.storey); if (!l) { l = []; byStorey.set(r.storey, l); } l.push(r); });
     /** Whether a storey's rooms lie over another storey's with no stair, ramp or lift up to them and no way to them on the level: so also where its rooms have no doors, or the model no door from outside (P-3068). */

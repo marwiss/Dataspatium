@@ -101,7 +101,7 @@
       const files = await commands.run('cde_list_files', { source: 'Kommandoserver', project: 'Rivning' });
       assert.ok(files.ok && files.result.files[0].name === 'hus.ifc' && files.result.files[0].model === true && files.result.files[0].version === 2);
       const fetched = await commands.run('cde_fetch_file', { source: 'Kommandoserver', project: 'Bygglov', file: 'hus.ifc' }, trusted);
-      assert.ok(fetched.ok && fetched.result.id === 'ds-x' && calls[2][0] === 'import' && calls[2][1] === 'p1', JSON.stringify(fetched));
+      assert.deepEqual([fetched.result.server_version, fetched.result.other_copies], [2, []]); assert.ok(fetched.ok && fetched.result.id === 'ds-x' && calls[2][0] === 'import' && calls[2][1] === 'p1', JSON.stringify(fetched));
       stub('fetchComments', async (_c, projectId, list) => ({ columns: ['topic_guid', 'topic', 'guid', 'date', 'author', 'comment', 'viewpoint_guid'], rows: [[list[0].guid, list[0].title, 'c9', '2026-12-01T10:00:00Z', 'Granskaren', 'Se väggen', 'v1']] }));
       stub('fetchComponents', async (_c, projectId, list) => ({ columns: ['topic', 'topic_guid', 'viewpoint_guid', 'role', 'ifc_guid', 'color'], rows: [[list[0].title, list[0].guid, 'v1', 'selection', '0Vagg', null], [list[0].title, list[0].guid, 'v1', 'coloring', '0Dorr', 'FF0000']] }));
       const whole = await commands.run('cde_read_topic', { source: 'Kommandoserver', project: 'Bygglov', topic: 'spricka i vägg' });
@@ -223,11 +223,11 @@
     assert.ok(/Plan 7.*Plan 1, Plan 2/.test(triedIn.result.steps[0].error), triedIn.result.steps[0].error);
     const notModel = await commands.run('check_model_changes', { dataset: table.id, steps: STEPS, preview: null });
     assert.ok(!notModel.ok && notModel.error === t('commands.err.model', { name: table.name }), notModel.error);
-    // A preview from outside never starts Python: the read says so (Python is not running in this test).
+    // A preview that nobody can be asked about never starts Python: the read says so (Python is not running in this test).
     const idle = !D.groups.loaded('engines') || !['ready', 'busy'].includes(D.require('data/python-bridge').bridge.state);
     if (idle) {
       const pre = await commands.run('check_model_changes', { dataset: model.id, steps: STEPS, preview: true });
-      assert.ok(pre.ok && pre.result.preview && pre.result.preview.error === t('commands.err.python'), JSON.stringify(pre.result || pre.error).slice(0, 300));
+      assert.ok(pre.ok && pre.result.preview && pre.result.preview.error === t('commands.err.python.read'), JSON.stringify(pre.result || pre.error).slice(0, 300));
     }
 
     // Reading: only the local read tools, through the model tools.

@@ -219,6 +219,39 @@
     return 'ok';
   }, 60000);
 
+  test('work copies: cde_update_dataset takes the server\'s latest version in the same dataset, as the button does, and never over unsent changes unasked (P-3085)', async (assert) => {
+    const commands = D.require('data/commands'); const ds = await copy('01-add-wall-each-side'); const c = corpus.cases['01-add-wall-each-side']; let asked = 0; const yes = { approve: async () => { asked++; return true; } };
+    await net(true, async () => {
+      const row = async () => (await commands.run('list_datasets', {})).result.datasets.find((/** @type {any} */ d) => d.id === ds.id); assert.equal((await row()).server_version, 2, 'the list tells the version');
+      const own = await commands.run('cde_update_dataset', { dataset: ds.id, own_changes: null }, yes); assert.ok(!own.ok && own.error === t('commands.err.cde.own', { name: ds.name, n: 1 }), own.error); assert.equal(asked, 0, 'told before the person is asked');
+      const no = await commands.run('cde_update_dataset', { dataset: ds.id, own_changes: 'replace' }); assert.ok(!no.ok && no.refused, 'it needs the person\'s yes'); assert.equal(await textOf(ds.id), file(c.oursFile), 'the model is as it was');
+      const got = await commands.run('cde_update_dataset', { dataset: ds.id, own_changes: 'replace' }, yes); assert.ok(got.ok, got.error);
+      assert.deepEqual([got.result.updated, got.result.from, got.result.server_version, got.result.own_changes, got.result.saved_version], [true, 2, 3, 1, t('work.saved.adopt', { version: '3' })]);
+      assert.equal(await textOf(ds.id), file(c.theirsFile), 'the server\'s version is the model'); assert.equal((await row()).server_version, 3); assert.ok((await datasets.get(ds.id)).versions.some((/** @type {any} */ v) => v.label === got.result.saved_version), 'and the own changes lie in a version');
+      const again = await commands.run('cde_update_dataset', { dataset: ds.id, own_changes: null }, yes); assert.ok(again.ok, again.error); assert.deepEqual([again.result.updated, again.result.server_version], [false, 3]);
+      const wrong = await commands.run('cde_update_dataset', { dataset: table.id, own_changes: null }, yes); assert.ok(!wrong.ok && wrong.error === t('commands.err.model', { name: 'Namn' }), wrong.error);
+      const refresh = await refusal(async () => { await (await D.ensure(['families'], () => D.require('api/runner'))).refreshDataset(ds.id); }); assert.equal(refresh, t('api.err.server'), 'an update from the source leaves it alone and says what to do');
+      await recipes.undo(ds.id); assert.equal(await textOf(ds.id), file(c.oursFile), 'undo takes it back');
+    });
+    return 'ok';
+  }, 60000);
+
+  test('work copies: cde_merge_dataset joins as the button does, and tells the conflicts for the person to settle (P-3088)', async (assert) => {
+    const commands = D.require('data/commands'); const yes = { approve: async () => true }; const ds = await copy('01-add-wall-each-side'); const c = corpus.cases['01-add-wall-each-side'];
+    await net(true, async () => {
+      const no = await commands.run('cde_merge_dataset', { dataset: ds.id, key: null }); assert.ok(!no.ok && no.refused, 'it needs the person\'s yes'); assert.equal(await textOf(ds.id), file(c.oursFile));
+      const got = await commands.run('cde_merge_dataset', { dataset: ds.id, key: null }, yes); assert.ok(got.ok, got.error); const r = got.result;
+      assert.deepEqual([r.state, r.from, r.server_version, r.conflicts, r.said], ['joined', 2, 3, { count: 0, list: [] }, t('work.join.joined', { to: '3' })]);
+      const walls = (/** @type {string} */ s) => (s.match(/=\s*IFCWALL\(/g) || []).length; assert.equal(walls(await textOf(ds.id)), walls(file(c.baseFile)) + 2, 'both walls'); assert.equal((await datasets.get(ds.id)).source.cde.versionIndex, 3);
+      assert.equal((await commands.run('cde_merge_dataset', { dataset: ds.id, key: null }, yes)).result.state, 'same'); await recipes.undo(ds.id); assert.equal(await textOf(ds.id), file(c.oursFile), 'undo takes it back');
+      const clash = corpus.cases['05-same-attribute-conflict']; const other = await copy('05-same-attribute-conflict'); const stopped = (await commands.run('cde_merge_dataset', { dataset: other.id, key: null }, yes)).result;
+      assert.deepEqual([stopped.state, stopped.conflicts.count, stopped.conflicts.list.length], ['conflicts', 1, 1]); assert.ok(stopped.conflicts.list[0].ours !== stopped.conflicts.list[0].theirs && stopped.said === t('work.join.conflicts', { n: 1, to: '3' }), JSON.stringify(stopped));
+      assert.equal(await textOf(other.id), file(clash.oursFile), 'nothing is changed'); assert.equal((await work.facts(await datasets.get(other.id))).state, 'conflict', 'and the button shows them');
+      let asked = 0; const wrong = await commands.run('cde_merge_dataset', { dataset: table.id, key: null }, { approve: async () => { asked++; return true; } }); assert.ok(!wrong.ok && !asked && wrong.error === t('commands.err.cde.join', { name: 'Namn' }), wrong.error);
+    });
+    return 'ok';
+  }, 60000);
+
   test('work copies: the kept file of a version stays as long as a dataset builds on it', async (assert) => {
     const ds = await copy('01-add-wall-each-side', false);
     const [two, three] = [2, 3].map((n) => enc.encode(W.files[n]));

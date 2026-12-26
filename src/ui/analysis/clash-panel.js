@@ -359,6 +359,7 @@
         const bare = r.server ? [] : [['a', r.setA], ['b', r.setB]].filter(([, k]) => k === 0).map(([k]) => t('clash.set.' + k));
         parts.note.textContent = (bare.length ? t('clash.note.empty', { sides: i18n.listOf(bare, 2) }) : r.server ? t('clash.server.note', Object.assign({ host: (ds.source && ds.source.cde && ds.source.cde.host) || '' }, numbers)) + (r.truncated ? ' ' + t('clash.server.truncated') : '')
           : Array.isArray(r.spec.files) ? t('clash.note.files', Object.assign({ files: fmt(r.spec.files.length) }, numbers)) : t('clash.note', numbers))
+          + (r.setA === 0 || r.setB === 0 ? ' ' + t(r.setA !== 0 ? 'clash.empty.b' : r.setB !== 0 ? 'clash.empty.a' : 'clash.empty.both') : '')
           + (r.missing ? ' ' + t('clash.missing', { n: fmt(r.missing) }) : '')
           + (r.demolished ? ' ' + t('clash.demolished', { n: fmt(r.demolished) }) : '')
           + (r.parted ? ' ' + t('clash.parted', { n: fmt(r.parted) }) : '')

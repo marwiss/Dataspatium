@@ -80,6 +80,24 @@
       return sides.clean({ storey: where.storey, system: where.system, property: p ? sides.keyOf(p.set, p.name) : '', value: p && p.missing ? sides.NONE : value === null ? '' : String(value), as: value === null ? '' : typeof value === 'string' ? 'text' : typeof value });
     }
 
+    /**
+     * The classes of a side as the model's table has them: each named with its subclasses (P-3086), and those named when the model has none.
+     * A name that is no class of the model's schema, or none of its objects (IfcWallType, IfcRoot), is an error. @param {any} d the model @param {string[]} types @param {string} at
+     */
+    async function typesIn(d, types, at) {
+      const schema = String((d.model && d.model.schema) || ''); const lint = D.require('data/ids-lint'); const wanted = new Set();
+      for (const name of types) {
+        const under = await lint.under(schema, name);
+        if (under && !under.length) { const other = await lint.otherName(schema, name); throw new Error(t('commands.err.class', { at, name, schema }) + (other ? ' ' + t('commands.err.class.other', { other }) : '')); }
+        // A type or IfcRoot has no place among the elements: nothing would ever be tried.
+        if (under && !(/** @type {string[]} */ (await lint.under(schema, 'IfcObject'))).includes(String(name).trim().toUpperCase())) throw new Error(t('commands.err.class.object', { at, name, schema }));
+        for (const x of under || [String(name).trim().toUpperCase()]) wanted.add(x);
+      }
+      const { engine } = await D.require('data/datasets').ensureOpen(d.id); const res = await engine.exec("select distinct typ from data where kategori = 'byggdel' order by typ");
+      const found = (res[0] ? res[0].values : []).map((r) => String(r[0])).filter((x) => wanted.has(x.toUpperCase()));
+      return found.length ? found : types;
+    }
+
     /** @param {{define: (what: any) => any, dataset: (ref: string) => Promise<any>, modelDataset: (ref: string) => Promise<any>}} own */
     function add({ define, dataset, modelDataset }) {
       /** The bytes of a model's own file. */
@@ -119,10 +137,14 @@
             const s = a[k]; const d = await modelDataset(s.dataset); names[d.id] = d.name; only[k] = conditionsOf(s.where, `${k}.where`, sides);
             const no = only[k] ? await sides.unknown(d.id, only[k]) : null;
             if (no) throw new Error(unknownName(`${k}.where.${no.part === 'set' ? 'property.set' : no.part === 'property' ? 'property.name' : no.part} "${no.name}"`, d.name, no.have));
-            return { datasetId: d.id, types: s.types && s.types.length ? s.types : null };
+            return { datasetId: d.id, types: s.types && s.types.length ? await typesIn(d, s.types, `${k}.types`) : null };
           };
           const spec = { a: await side('a'), b: await side('b'), only, mode: a.mode, tolerance: a.tolerance ?? undefined, clearance: a.clearance ?? undefined };
-          return clashAnswer(await D.require('analysis/clash').run(spec), a, names);
+          const answer = clashAnswer(await D.require('analysis/clash').run(spec), a, names); const empty = ['a', 'b'].filter((k) => !answer['set_' + k]);
+          if (!empty.length) return answer;
+          // Nothing was compared: 0 clashes would else read as a building free of them.
+          const what = (k) => { const s = a[k]; return `set ${k} is empty: ${names[spec[k].datasetId]} has no ${s.types && s.types.length ? s.types.join(' or ') : 'element'} to try${s.where ? ' under the conditions in where' : ''}`; };
+          return Object.assign(answer, { empty, note: `Nothing was tried, so this does not say that there are no clashes: ${empty.map(what).join('; ')}${answer.untried ? ` (${answer.untried} without a drawn shape)` : ''}.` });
         },
       });
     }
