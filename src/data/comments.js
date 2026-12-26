@@ -60,11 +60,11 @@
      * @param {string} id
      * @returns {Promise<Array<{id: string, ts: string, author: string, text: string, column: string|null, resolved: boolean, target: any}>>}
      */
-    async function list(id) {
+    const list = datasets.anew(async (/** @type {string} */ id) => {
       const handle = await open(id);
       const res = await handle.engine.exec('select id, ts, author, text, column_name, resolved, target from _comments order by ts, rowid');
       return (res[0] ? res[0].values : []).map((r) => ({ id: r[0], ts: r[1], author: r[2] || '', text: r[3] || '', column: r[4] || null, resolved: !!r[5], target: parseTarget(r[6]) }));
-    }
+    });
 
     /**
      * Add a comment to the dataset (or to one of its columns); it is also noted in the dataset's history.

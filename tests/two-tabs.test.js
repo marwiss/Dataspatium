@@ -123,6 +123,22 @@
     return 'ok';
   }, 60000);
 
+  test('two tabs: a reading that the other tab\'s save cuts off is done again and gives what it saved, one of a dataset closed here or removed is not (P-2960)', async (assert) => {
+    const query = D.require('data/query'); const first = async (/** @type {string} */ id) => (await comments.list(id)).length;
+    /** The next question to the open dataset waits for an answer that never comes; `end` is done when it is asked. */
+    const cut = async (/** @type {string} */ id, /** @type {(id: string) => Promise<any>} */ read, /** @type {() => any} */ end) => {
+      const { engine } = await datasets.ensureOpen(id); const call = engine.call; let asked = /** @type {any} */ (null); const under = new Promise((r) => { asked = r; });
+      engine.call = function (/** @type {string} */ op, /** @type {any} */ args, /** @type {any[]} */ ...rest) { if (!asked) return call.call(this, op, args, ...rest); const tell = asked; asked = null; return new Promise((resolve, reject) => { this.pending.set(-1, { resolve, reject }); tell(null); }); };
+      const got = read(id).then((v) => v, (err) => err.code || err.message); await under; await end(); return got;
+    };
+    /** @type {Record<string, [(id: string) => Promise<any>, any]>} */
+    const ways = { query: [here, 'ny'], count: [(id) => datasets.count(id, { search: 'ny' }), 1], columnStats: [async (id) => (await datasets.columnStats(id, 'a')).max, 'ny'], log: [async (id) => (await datasets.log(id)).length > 0, true], comments: [first, 0], select: [async (id) => (await query.select(id, 'select a from data')).values[0][0], 'ny'] };
+    for (const [name, [read, want]] of Object.entries(ways)) { const id = await make('Avbruten: ' + name); await comments.list(id); assert.equal(await cut(id, read, () => heard(id, 'ny')), want, name); }
+    const shut = await make('Stängd här'); assert.equal(await cut(shut, here, () => datasets.close(shut)), 'ended', 'closed by whoever had it open'); assert.equal(await here(shut), 'först');
+    const gone = await make('Borttagen'); assert.equal(await cut(gone, here, () => datasets.remove(gone)), 'ended', 'removed');
+    return 'ok';
+  }, 60000);
+
   test('two tabs: a table, a model and a graph that are only read and asked are never held, and what the other tab saves is read', async (assert) => {
     const table = await make('Bara läst'); const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;'; document.body.appendChild(root);
     const model = (await D.require('io/import').run(new File([D.require('tests/fixtures/ifc').ifcText({ walls: 2, name: 'last.ifc' })], 'last.ifc'), { format: 'model' }, null, 'Bara läst modell')).id; created.push(model);
