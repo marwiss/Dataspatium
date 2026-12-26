@@ -3040,7 +3040,7 @@
           const date = opt('date');
           if (date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('date must be YYYY-MM-DD, or null');
           if (a.remove !== undefined && a.remove !== null && typeof a.remove !== 'boolean') throw new Error('remove must be true, false or null');
-          const op = { tool: name, name: approvalName, identifier: opt('identifier'), status: opt('status'), level: opt('level'), description: opt('description'), date, ids: idList(cs, a.ids) };
+          const op = { tool: name, name: approvalName, identifier: opt('identifier'), status: opt('status'), level: opt('level'), description: given(a.description) ? String(a.description).trim().slice(0, LIMITS.description_length || TEXT) || null : null, date, ids: idList(cs, a.ids) };
           if (given(a.identifier) && String(a.identifier).trim().length > TEXT) throw new Error(`identifier has at most ${TEXT} characters, as the approval is found by it`);
           // The requirement it answers, and one of its metrics (catalogue 1.116.0); an empty objective unties it.
           for (const key of ['objective', 'metric']) if (typeof a[key] === 'string' && (a[key].trim() || key === 'objective')) op[key] = a[key].trim().slice(0, TEXT); else if (Number.isInteger(a[key]) && a[key] > 0) op[key] = a[key];

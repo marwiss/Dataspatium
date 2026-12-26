@@ -16,12 +16,12 @@
 
     /**
      * @param {string} id the model @param {any[]} list the requirements @param {{most?: number, live?: () => boolean}} [o] live: false stops the reading
-     * @returns {Promise<{rows: Array<{given: number, stale: number}>, read: number, of: number}|null>} per requirement, how many answers hold for its objects and how many of them are to be
-     *   looked at again; of: the objects there were to read; null when stopped
+     * @returns {Promise<{rows: Array<{given: number, stale: number}>, read: number, of: number, keys: Set<string>}|null>} per requirement, how many answers hold for its objects and how many of them are to be
+     *   looked at again; of: the objects there were to read; keys: the answers to be looked at again; null when stopped
      */
     async function count(id, list, o = {}) {
       const given = await review.answers(id); const rows = list.map(() => ({ given: new Set(), stale: new Set() })); const live = o.live || (() => true);
-      const done = (/** @type {number} */ read, /** @type {number} */ of) => ({ rows: rows.map((r) => ({ given: r.given.size, stale: r.stale.size })), read, of });
+      const done = (/** @type {number} */ read, /** @type {number} */ of) => ({ rows: rows.map((r) => ({ given: r.given.size, stale: r.stale.size })), read, of, keys: new Set(rows.flatMap((r) => Array.from(r.stale))) });
       if (!given.size) return done(0, 0);
       const changedAt = String((await datasets.get(id) || {}).updatedAt || ''); const { types, guids } = await review.links(id);
       /** What is to be read again, by object. @type {Map<number, Array<{row: number, aspect: string, key: string}>>} */ const ask = new Map();

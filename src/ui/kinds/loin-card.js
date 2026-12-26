@@ -11,7 +11,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   /* loaded only: ui/collapsible */
-  D.define('ui/kinds/loin-card', ['ui/base', 'ui/basic', 'ui/overlays', 'data/loin-matrix', 'data/loin-standards', 'data/loin-model', 'data/loin-review', 'data/loin-stale', 'data/loin-ids', 'data/open-in', 'ui/collapsible'], (base, basic, overlays, matrix, standards, inModel, review, stale, out, openIn) => {
+  D.define('ui/kinds/loin-card', ['ui/base', 'ui/basic', 'ui/overlays', 'data/loin-matrix', 'data/loin-standards', 'data/loin-model', 'data/loin-review', 'data/loin-stale', 'data/loin-ids', 'data/open-in', 'ui/kinds/loin-approve', 'ui/collapsible'], (base, basic, overlays, matrix, standards, inModel, review, stale, out, openIn, approve) => {
     const { h, t, i18n, replace } = base;
     /** Requirements shown at once. */
     const SHOWN = 30;
@@ -29,7 +29,7 @@
       const { store, shell } = ctx; const datasets = D.require('data/datasets'); const model = ds.kind === 'model' ? ds : null;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'loin-need' });
       const s = states.get(ds.id) || { list: model ? '' : ds.id, lists: /** @type {any[]} */ ([]), rows: /** @type {any[]} */ ([]), counts: /** @type {Map<string, number[]>} */ (new Map()), far: /** @type {any[]} */ ([]), old: /** @type {any} */ (null), turn: 0, stated: /** @type {any[]|null} */ (null), own: /** @type {any[]} */ ([]), designations: /** @type {any[]} */ ([]), texts: /** @type {Map<string, string>} */ (new Map()),
-        values: /** @type {Record<string, string>} */ ({}), tables: /** @type {any} */ (null), pick: /** @type {any} */ (null), columns: /** @type {any[]} */ ([]), open: /** @type {Record<string, boolean>} */ ({ new: true }), error: '', actor: '', unread: '', need: '', rest: false, busy: false, all: false, at: '', live: null };
+        values: /** @type {Record<string, string>} */ ({}), tables: /** @type {any} */ (null), pick: /** @type {any} */ (null), columns: /** @type {any[]} */ ([]), open: /** @type {Record<string, boolean>} */ ({ new: true }), error: '', actor: '', unread: '', need: '', rest: false, busy: false, all: false, at: '', live: null, answered: 0 };
       states.set(ds.id, s); s.live = draw; if (s.at !== str(ds.updatedAt)) { s.at = str(ds.updatedAt); s.stated = null; }
       const workspace = () => store.get().datasets.filter((/** @type {any} */ d) => !d.trashed);
       const schema = () => { const x = str(model && model.model && model.model.schema).toUpperCase(); return x.startsWith('IFC2X') ? 'IFC2X3' : x.startsWith('IFC4') && !x.startsWith('IFC4X3') ? 'IFC4' : 'IFC4X3'; };
@@ -46,7 +46,7 @@
           s.own = standards.own(await datasets.list());
           if (model) { s.lists = await findLists(); if (!s.lists.some((d) => d.id === s.list)) s.list = s.lists.length ? s.lists[0].id : ''; if (!s.stated) s.stated = await inModel.stated(model.id).catch((err) => { D.log('loin-card', err); return []; }); }
           s.rows = s.list ? await matrix.rowsOf(s.list) : [];
-          const counts = new Map(); if (model) for (const r of s.rows) { const key = whatOf(r); if (!counts.has(key)) counts.set(key, await inModel.elementsFor(model.id, r.element, r.predefinedtype)); } s.counts = counts; s.far = model ? await review.progress(model.id, s.rows) : [];
+          const counts = new Map(); if (model) for (const r of s.rows) { const key = whatOf(r); if (!counts.has(key)) counts.set(key, await inModel.elementsFor(model.id, r.element, r.predefinedtype)); } s.counts = counts; s.far = model ? await review.progress(model.id, s.rows) : []; s.answered = model ? (await review.answers(model.id)).size : 0;
           await readTexts(); await readDesignations(); s.unread = '';
         } catch (err) { s.unread = words(err); }
         draw(); void lookAgain();
@@ -200,6 +200,7 @@
             s.list ? basic.button({ label: t('import.open.bearbeta'), icon: 'table', size: 'sm', variant: 'ghost', title: t('loin.need.open.tip'), 'data-loin-need-open': '', onClick: () => { openIn.open(ctx, s.list); } }) : null) : null,
           model && s.rows.some((r) => (s.counts.get(whatOf(r)) || []).length) ? actor() : null,
           rows.length ? h('ul', { class: 'dm-stack-sm', 'data-loin-need-rows': String(s.rows.length) }, rows.map(requirement)) : h('p', { class: 'dm-help dm-small', 'data-loin-need-none': '', text: t('loin.need.none') }),
+          model && s.rows.length && s.answered ? h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('loin.approve.do'), icon: 'circle-check', size: 'sm', loading: s.busy, title: t('loin.approve.do.tip'), 'data-loin-approve-open': '', onClick: () => run(() => approve.ask(ctx, ds, s.rows)) })) : null,
           s.old && s.old.read < s.old.of ? h('p', { class: 'dm-help dm-xs', 'data-loin-need-read': '', text: t('loin.review.stale.most', { read: i18n.formatNumber(s.old.read), of: i18n.formatNumber(s.old.of) }) }) : null,
           s.rows.length > rows.length ? basic.button({ label: t('loin.need.more', { n: i18n.formatNumber(s.rows.length - rows.length) }), size: 'sm', variant: 'ghost', title: t('tip.more'), onClick: () => { s.all = true; draw(); } }) : null,
           fold('new', t('loin.need.new'), null, form()), s.rows.some((r) => r.egenskap) ? fold('ids', t('loin.ids.title'), null, idsPart()) : null,

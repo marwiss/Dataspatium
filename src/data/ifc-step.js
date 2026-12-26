@@ -5850,7 +5850,7 @@
      * The model's approvals (IfcApproval by IfcRelAssociatesApproval; P-478): each with its texts, its day, the objects it names (`ids`)
      * and what those hold (`elements`: the members of a zone or group, what lies in a storey, a space or a spatial zone, and the
      * parts of an element, the objects named among them), and the areas a person can release as one object (zones, groups, spatial
-     * zones and storeys). An approval of tasks alone (a control plan's verification) is none of these. STEP ids throughout.
+     * zones and storeys). One tied to resources, as an answer to a requirement is to its aspect, has them in `tied`. An approval of tasks alone (a control plan's verification) is none of these. STEP ids throughout.
      */
     function approvalsOf(f) {
       var schema = headerFacts(f).schema; var old = /^IFC2X3/.test(schema);
@@ -5866,11 +5866,12 @@
       /** The person of an actor, when one is named: the approval's own, not the owner history's. */
       var human = function (id) { var t = typeAt(id); if (t === 'IFCPERSONANDORGANIZATION') return human(ref(argsOf(f, at(id))[0])); if (t !== 'IFCPERSON') return null; var p = argsOf(f, at(id)); return text(p[1]) || text(p[2]) ? { given: text(p[2]), family: text(p[1]) } : null; };
       var said = new Map();  // IFC2X3: the actors of an approval by their role
-      var holds = new Map(); var named = new Map(); var approvals = []; var areas = [];
+      var holds = new Map(); var named = new Map(); var tied = new Map(); var approvals = []; var areas = [];
       for (var k = 0; k < f.count; k++) {
         var n = f.typeNames[f.types[k]]; var h = HOLDS[n]; var a;
         if (h) { a = argsOf(f, k); var by = ref(a[h[0]]); if (by !== null) holds.set(by, (holds.get(by) || []).concat(refsIn(a[h[1]]))); }
         else if (n === 'IFCRELASSOCIATESAPPROVAL') { a = argsOf(f, k); var to = ref(a[5]); if (to !== null) named.set(to, (named.get(to) || []).concat(refsIn(a[4]))); }
+        else if (n === 'IFCRESOURCEAPPROVALRELATIONSHIP') { a = argsOf(f, k); var on = ref(a[3]); if (on !== null) tied.set(on, (tied.get(on) || []).concat(refsIn(a[2]))); }
         else if (n === 'IFCAPPROVAL') approvals.push([f.ids[k], argsOf(f, k)]);
         else if (old && n === 'IFCAPPROVALACTORRELATIONSHIP') { a = argsOf(f, k); var role = at(ref(a[2])); var word = role < 0 ? '' : text(argsOf(f, role)[1]); var which = /^requesting/i.test(word) ? 'asker' : /^giving/i.test(word) ? 'giver' : ''; if (which && ref(a[1]) !== null) { if (!said.has(ref(a[1]))) said.set(ref(a[1]), {}); said.get(ref(a[1]))[which] = firm(ref(a[0])); said.get(ref(a[1]))[which + 'Person'] = human(ref(a[0])); } }
         else if (AREA.test(n)) { a = argsOf(f, k); areas.push({ id: f.ids[k], guid: text(a[0]), c: prettyType(n), n: text(a[2]) }); }
@@ -5893,7 +5894,7 @@
         return old
           ? { id: x[0], name: text(a[5]), identifier: text(a[6]), description: text(a[0]), status: text(a[2]), level: text(a[3]), date: dayOf(a[1]), asker: (said.get(x[0]) || {}).asker || '', giver: (said.get(x[0]) || {}).giver || '', askerPerson: (said.get(x[0]) || {}).askerPerson || null, giverPerson: (said.get(x[0]) || {}).giverPerson || null, ids: ids, elements: reach(ids) }
           : { id: x[0], name: text(a[1]), identifier: text(a[0]), description: text(a[2]), status: text(a[4]), level: text(a[5]), date: dayOf(a[3]), asker: firm(ref(a[7])), giver: firm(ref(a[8])), askerPerson: human(ref(a[7])), giverPerson: human(ref(a[8])), ids: ids, elements: reach(ids) };
-      }).filter(function (x) { return !x.ids.length || !x.ids.every(function (id) { return WORK.test(typeAt(id)); }); }) };
+      }).map(function (x) { if (tied.has(x.id)) x.tied = tied.get(x.id); return x; }).filter(function (x) { return !x.ids.length || !x.ids.every(function (id) { return WORK.test(typeAt(id)); }); }) };
     }
 
     var parts = null;
