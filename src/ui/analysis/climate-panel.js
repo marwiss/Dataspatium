@@ -23,7 +23,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/analysis/climate-panel', ['ui/base', 'ui/basic', 'analysis/climate', 'api/klimatdatabas', 'analysis/climate-declaration', 'analysis/climate-form', 'analysis/climate-transport', 'docgen/climate-report', 'data/ruleset-choice', 'analysis/climate-composite', 'analysis/climate-source', 'platform/turns', 'data/element-standing', 'ui/analysis/left-out', 'analysis/climate-kept', 'ui/analysis/climate-sources', 'analysis/climate-doubt', 'ui/analysis/climate-doubt-card'], (base, basic, climate, klimatdb, declaration, form, transport, report, choice, composite, source, turns, standing, leftOut, climateKept, sources, doubts, doubtCard) => {
+  D.define('ui/analysis/climate-panel', ['ui/base', 'ui/basic', 'analysis/climate', 'api/klimatdatabas', 'analysis/climate-declaration', 'analysis/climate-form', 'analysis/climate-transport', 'docgen/climate-report', 'data/ruleset-choice', 'analysis/climate-composite', 'analysis/climate-source', 'platform/turns', 'data/element-standing', 'ui/analysis/left-out', 'analysis/climate-kept', 'ui/analysis/climate-sources', 'analysis/climate-doubt', 'ui/analysis/climate-doubt-card', 'analysis/climate-external'], (base, basic, climate, klimatdb, declaration, form, transport, report, choice, composite, source, turns, standing, leftOut, climateKept, sources, doubts, doubtCard, external) => {
     const { h, t, i18n, replace } = base;
     const VIEWS = ['summary', 'layers', 'elements', 'materials', 'site', 'settle', 'form', 'declaration', 'life'];
     /** Without the Swedish declaration's rules (B-289): what is measured, with every element counted; its categories, form and basis are not shown. */
@@ -37,14 +37,12 @@
     /** The choice that each element of a material has the row of its own strength class (P-2246); taken back, never kept. */ const OWN_GRADE = 'byggdelens';
     const EPD_UNITS = ['kg', 'm3', 'm2', 'st'];
     const SETTLE_TO = ['grund', 'barande', 'skarm', 'inner', 'ingar_inte'];
-    const OPENINGS = /^IFC(WALL|WALLSTANDARDCASE|WALLELEMENTEDCASE|DOOR|DOORSTANDARDCASE|WINDOW|WINDOWSTANDARDCASE)$/;
 
     /** @param {any} ctx shell context @param {{refresh?: () => void}} [options] refresh draws the fields and the result again */
     function create(ctx, options = {}) {
       const { ui, shell } = ctx;
       const s = { view: 'summary', value: 'conservative', busy: '', format: 'docx', against: '' };
       /** The model's facts, per dataset and version: {key, promise}. @type {{key: string, promise: Promise<any>}|null} */ let gathered = null;
-      /** IsExternal from the topology, per dataset and version. @type {{key: string, map: Map<number, boolean>}|null} */ let topo = null;
       /** The kept database: undefined until read, null when there is none. @type {any} */ let db;
       /** Which database counts: '' for Boverket's, else the word of the country's own (analysis/climate-source). */ let basis = '';
       /** @type {Record<string, string>|null} */ let choices = null;
@@ -88,19 +86,16 @@
           return doubts.split(await turns.through(doubts.findSteps(rows, facts, { db, basis, value, choices: choices || {}, counts: groups ? (/** @type {any} */ r) => groups.includes(r.category) : undefined, now, others })), (await climateKept.of(ds.id)).right);
         } catch (err) { D.log('climate-panel', err); return null; }
       }
-      const derivedFor = (ds) => (topo && topo.key === keyOf(ds) ? topo.map : null);
       const sourceText = () => source.sourceText(db || null, basis);
       /** A text of the source that counts: the country's own, or Boverket's. @param {string} id @param {string} otherwise @param {any} [p] */
       const wording = (id, otherwise, p) => t(basis ? `climate.${basis}.${id}` : otherwise, p);
-      /** Walls, doors and windows whose IsExternal the file does not give. */
-      const missingExternal = (data) => data.elements.filter((e) => !e.left && e.external === null && OPENINGS.test(String(e.cls || '').toUpperCase())).length;
 
       /** The choices above the result: what to show, which A1–A3 value, the database and IsExternal from the topology. */
       async function fields(ds) {
         await load(ds); if (!views().includes(s.view)) s.view = views()[0];
         const data = await dataOf(ds).catch(() => null);
-        const missing = data && data.hasFile ? missingExternal(data) : 0;
-        const derived = derivedFor(ds);
+        const missing = data && data.hasFile ? external.missing(data) : 0;
+        const derived = await external.of(ds.id);
         const decided = data && data.hasFile ? await turns.through(climate.decideSteps(data, { derived, settled })) : null;
         const out = decided ? climate.stepsOf(decided.elements) : null;
         const mats = decided && db ? climate.materialStepsOf(decided.posts, db, choices || {}, await source.library(db), data.materialProps) : null;
@@ -176,8 +171,7 @@
         if (s.busy) return;
         s.busy = 'topology'; refresh();
         try {
-          const map = climate.externalFromTopology(await D.require('data/ifc-ops').topologyOf(ds.id));
-          topo = { key: keyOf(ds), map };
+          const map = await external.derive(ds.id);
           shell.log(t('climate.topology.done', { n: i18n.formatNumber(map.size) }), 'ok');
         } catch (err) {
           const msg = String((err && err.message) || err).trim().split('\n').pop() || '';
@@ -254,7 +248,7 @@
           return;
         }
         if (!hooks.isCurrent()) return;
-        const decided = await turns.through(climate.decideSteps(data, { derived: derivedFor(ds), settled }));
+        const decided = await turns.through(climate.decideSteps(data, { derived: await external.of(ds.id), settled }));
         const rows = await turns.through(climate.computeSteps(decided.posts, { db, choices: choices || {}, value: /** @type {any} */ (s.value), specific: declaration.specificOf(data.posts, data.epds, epds || {}, basis), transport: declaration.transportOf(site, db) }));
         if (!hooks.isCurrent()) return;
         if (s.view !== 'form' && s.view !== 'site') { Object.assign(decided, await overResult(ds, decided, data, rows, site, hooks)); if (!hooks.isCurrent()) return; }
@@ -267,7 +261,7 @@
           return;
         }
         if (s.view === 'site') { siteView(ds, resultEl, data, site); return; }
-        if (s.view === 'life') { await D.require('ui/analysis/climate-life-panel').show(ctx, ds, resultEl, { decided, rows, site, area: declaration.areaOf(site, data.area).value, db, standing: { db, choices: choices || {}, settled, derived: derivedFor(ds), value: basis ? 'conservative' : s.value } }, { isCurrent: hooks.isCurrent, refresh, refocus, createDataset: hooks.createDataset }); return decided; }
+        if (s.view === 'life') { await D.require('ui/analysis/climate-life-panel').show(ctx, ds, resultEl, { decided, rows, site, area: declaration.areaOf(site, data.area).value, db, standing: { db, choices: choices || {}, settled, derived: await external.of(ds.id), value: basis ? 'conservative' : s.value } }, { isCurrent: hooks.isCurrent, refresh, refocus, createDataset: hooks.createDataset }); return decided; }
         if (s.view === 'declaration') {
           const ref = s.against ? (await versionsOf(ds)).find((c) => refKey(c) === s.against) : null;
           let against = null; let failed = '';

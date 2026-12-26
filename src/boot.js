@@ -798,6 +798,7 @@
       'src/analysis/climate-kept.js',
       'src/analysis/climate-traits.js',
       'src/analysis/climate.js',
+      'src/analysis/climate-external.js',
       'src/docgen/findings.js',
       'src/docgen/control-plan-doc.js',
       'src/docgen/model-parts.js',
