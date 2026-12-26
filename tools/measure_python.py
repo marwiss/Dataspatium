@@ -72,7 +72,7 @@ def main():
             window = None
             try:
                 window = five.Window("A", folder, None, memory, flags)
-                watch = Watch(memory, window.process.pid)
+                watch = Watch(memory, window.pid)
                 watch.start()
                 five.say(f"  Python's own memory when it is ready: {window.run(PREPARE % json.dumps(base), timeout=300)}")
                 first = window.run(TRY % json.dumps(json.dumps(change)), timeout=900)

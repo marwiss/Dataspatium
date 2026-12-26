@@ -30,7 +30,20 @@
    ]
   }
  ],
- "clash_pairs": [["A", "R"], ["A", "K"], ["A", "V"]],
+ "clash_pairs": [
+  [
+   "A",
+   "R"
+  ],
+  [
+   "A",
+   "K"
+  ],
+  [
+   "A",
+   "V"
+  ]
+ ],
  "orders": [
   "LVRKA",
   "RAVLK"
@@ -146,9 +159,12 @@
          "0EgurbwWYDCebhQyq7AdGc"
         ],
         "pset": "Pset_WallCommon",
-        "properties": {
-         "FireRating": "EI60"
-        }
+        "properties": [
+         {
+          "name": "FireRating",
+          "value": "EI60"
+         }
+        ]
        }
       ],
       "note": "on purpose"
@@ -207,9 +223,12 @@
          "3SEbFqbv68mvyPXrt7Qmr2"
         ],
         "pset": "Pset_BeamCommon",
-        "properties": {
-         "FireRating": "R60"
-        }
+        "properties": [
+         {
+          "name": "FireRating",
+          "value": "R60"
+         }
+        ]
        }
       ],
       "note": "round 1"
@@ -227,9 +246,12 @@
          "2d10lrWeI1av1JbJHiSWkI"
         ],
         "pset": "Pset_WallCommon",
-        "properties": {
-         "LoadBearing": true
-        }
+        "properties": [
+         {
+          "name": "LoadBearing",
+          "value": true
+         }
+        ]
        }
       ],
       "note": "round 1"
@@ -480,9 +502,12 @@
          "0EgurbwWYDCebhQyq7AdGc"
         ],
         "pset": "Pset_WallCommon",
-        "properties": {
-         "FireRating": "EI90"
-        }
+        "properties": [
+         {
+          "name": "FireRating",
+          "value": "EI90"
+         }
+        ]
        }
       ],
       "note": "on purpose"
@@ -678,9 +703,12 @@
          "2d10lrWeI1av1JbJHiSWkI"
         ],
         "pset": "Pset_WallCommon",
-        "properties": {
-         "AcousticRating": "48"
-        }
+        "properties": [
+         {
+          "name": "AcousticRating",
+          "value": "48"
+         }
+        ]
        }
       ],
       "note": "round 1"
