@@ -2369,6 +2369,10 @@
       assert.equal(await a.apply(), 0, 'a word is not a depth');
       assert.equal(a.state.error, t('element.edit.err.number', { field: t('element.edit.fill.frame_depth') }));
       a.state.fillValues.frame_depth = '0.035';
+      // What the step refuses is said in the app's words (P-3041).
+      a.state.fillValues.leaf_gap = '0,2';
+      assert.equal(await a.apply(), 0); assert.equal(a.state.error, t('core.err.leafgap', { most: said('0.1') }));
+      a.state.fillValues.leaf_gap = '';
       a.state.fillValues.operation = 'DOUBLE_DOOR_SINGLE_SWING'; a.state.fillValues.lining_depth = '0,12';
       assert.equal(await a.apply(), 1, 'one step');
       const op = last();

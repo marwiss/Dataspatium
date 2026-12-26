@@ -38,7 +38,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/element-edit', ['ui/base', 'ui/basic', 'data/ifc-ops', 'data/class-library', 'ai/write-tools', 'ui/bearbeta/material-facts', 'ui/bearbeta/measure-fields', 'ui/bearbeta/array-fields', 'ui/bearbeta/face-colours', 'ui/bearbeta/batch-relations', 'ui/bearbeta/class-bsdd', 'ui/bearbeta/type-fills', 'ui/bearbeta/roof-ridge', 'ui/bearbeta/further-storeys', 'ui/thing-words', 'ui/bearbeta/type-thickness'], (base, basic, ifcOps, library, writeTools, materialFacts, measureFields, arrayFields, faceColours, relations, classBsdd, typeFills, roofRidge, further, thingWords, typeThickness) => {
+  D.define('ui/bearbeta/element-edit', ['ui/base', 'ui/basic', 'data/ifc-ops', 'data/class-library', 'ai/write-tools', 'ui/bearbeta/material-facts', 'ui/bearbeta/measure-fields', 'ui/bearbeta/array-fields', 'ui/bearbeta/face-colours', 'ui/bearbeta/batch-relations', 'ui/bearbeta/class-bsdd', 'ui/bearbeta/type-fills', 'ui/bearbeta/roof-ridge', 'ui/bearbeta/further-storeys', 'ui/thing-words', 'ui/bearbeta/type-thickness', 'ai/core-words'], (base, basic, ifcOps, library, writeTools, materialFacts, measureFields, arrayFields, faceColours, relations, classBsdd, typeFills, roofRidge, further, thingWords, typeThickness, coreWords) => {
     const { h, t, i18n, replace, breakable } = base;
     /** The measures edit_element changes per kind of element, as get_parameters reads them. */
     const MEASURES = { wall: ['thickness', 'height'], slab: ['thickness'], opening: ['width', 'height', 'diameter', 'sill', 'offset'], roof: ['pitch', 'overhang'], space: ['height'] };
@@ -715,7 +715,7 @@
           const out = (await options.add(step.tool, typeThickness.withRef(step.args, made))) || {}; if (step.tool === 'define_type' && out.ref) made = String(out.ref);
           if (out.error) {
             for (let i = 0; i < added; i++) await options.add('manage_changeset', { action: 'remove_last' });
-            s.adding = false; s.error = String(out.error); render();
+            s.adding = false; s.error = coreWords.refusalOf(out.error); render();
             return 0;
           }
           added++;

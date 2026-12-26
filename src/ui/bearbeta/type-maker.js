@@ -18,7 +18,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/type-maker', ['ui/base', 'ui/basic', 'ai/model-ops', 'ui/bearbeta/type-fills', 'ui/bearbeta/type-profile-edit', 'ui/bearbeta/layer-paste', 'ui/bearbeta/type-copy', 'ui/bearbeta/type-twin', 'ui/bearbeta/ready-sizes', 'data/steel-sections', 'data/measure-text', 'ui/bearbeta/measure-input'], (base, basic, modelOps, fills, profiles, layerPaste, typeCopy, typeTwin, readySizes, steel, measureText, measureInput) => {
+  D.define('ui/bearbeta/type-maker', ['ui/base', 'ui/basic', 'ai/model-ops', 'ui/bearbeta/type-fills', 'ui/bearbeta/type-profile-edit', 'ui/bearbeta/layer-paste', 'ui/bearbeta/type-copy', 'ui/bearbeta/type-twin', 'ui/bearbeta/ready-sizes', 'data/steel-sections', 'data/measure-text', 'ui/bearbeta/measure-input', 'ai/core-words'], (base, basic, modelOps, fills, profiles, layerPaste, typeCopy, typeTwin, readySizes, steel, measureText, measureInput, coreWords) => {
     const { h, t, i18n, replace } = base;
     /** The kinds made here: with layers, and with a rectangle. */
     const LAYERED = ['wall', 'slab', 'roof', 'covering'];
@@ -227,10 +227,10 @@
         const got = args();
         if (got.error) { s.error = got.error; render(); shown(); return; }
         const out = options.add('define_type', got.args) || {};
-        if (out.error) { s.error = String(out.error); render(); shown(); return; }
+        if (out.error) { s.error = coreWords.refusalOf(out.error); render(); shown(); return; }
         s.error = ''; s.name = '';
         // A copy's properties (P-498), each set a step of its own that Ångra steg takes back with the type.
-        for (const x of (out.ref && s.copied && s.copied.sets) || []) { const set = options.add('set_properties', { ids: [String(out.ref)], pset: x.pset, properties: x.properties }, { follows: true }) || {}; if (set.error) s.error = String(set.error); }
+        for (const x of (out.ref && s.copied && s.copied.sets) || []) { const set = options.add('set_properties', { ids: [String(out.ref)], pset: x.pset, properties: x.properties }, { follows: true }) || {}; if (set.error) s.error = coreWords.refusalOf(set.error); }
         s.copied = null;
         if (out.ref && options.onMade) options.onMade(s.kind, String(out.ref));
         render();
@@ -325,7 +325,7 @@
           const key = JSON.stringify([step.tool, step.args]);
           if (there[i] === key && list.length === i) { list.push(key); continue; }
           const out = options.add(step.tool, step.args, { follows: i > 0 }) || {};
-          if (out.error) { s.error = String(out.error); if (options.ops) given = { mark: mark(), steps: list }; render(); return; }
+          if (out.error) { s.error = coreWords.refusalOf(out.error); if (options.ops) given = { mark: mark(), steps: list }; render(); return; }
           list.push(key);
         }
         // The type as it is now, so that a second change is compared with this one.
