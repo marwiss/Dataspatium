@@ -42,7 +42,7 @@
       assert.equal(spec.where.items[0].rowids, undefined, 'the rows are not kept in the question');
       return Array.from(new Set(res.values.map((v) => v[0]))).sort();
     };
-    assert.deepEqual(await titles('open'), ['g1', 'g4'], 'open, the review status too');
+    assert.deepEqual(await titles('open'), ['g1', 'g4', 'g5'], 'open, the review status and one whose status is unknown too');
     assert.deepEqual(await titles('progress'), ['g2']);
     assert.deepEqual(await titles('done'), ['g3']);
     assert.deepEqual(await titles('notdone'), ['g1', 'g2', 'g4', 'g5'], 'not done includes an unknown status');

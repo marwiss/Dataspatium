@@ -186,11 +186,12 @@
       const today = new Date().toISOString().slice(0, 10);
       return D.ensure(['issues'], () => {
         const issues = D.require('data/issues');
-        const want = { open: [0], progress: [1], done: [2], notdone: [0, 1, 3] }[state];
+        // An issue whose status says nothing the app knows is open until it is said to be done.
+        const want = { open: [0, 3], progress: [1], done: [2], notdone: [0, 1, 3] }[state];
         return rows.filter((r) => {
           const rank = issues.rank(si > 0 ? r[si] : null);
           if (state === 'overdue') return rank !== 2 && di > 0 && !!r[di] && String(r[di]).slice(0, 10) < today;
-          return (want || [0]).includes(rank);
+          return (want || [0, 3]).includes(rank);
         }).map((r) => Number(r[0]));
       });
     }
