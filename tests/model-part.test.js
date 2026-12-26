@@ -136,6 +136,10 @@
       const zip = await D.require('platform/storage/zip').readZip(new Uint8Array(await blob.arrayBuffer())); const names = Object.keys(zip).sort();
       assert.deepEqual(names, kit.fileNames(plan.parts), 'numbered from the lowest storey up'); assert.ok(names.length >= 2 && /^01 /.test(names[0]), names.join(', '));
       const less = await exporter.exportDataset(ds.id, 'model-storeys', { leaveStoreys: [plan.parts[0].id] }); assert.deepEqual(Object.keys(await D.require('platform/storage/zip').readZip(new Uint8Array(await less.blob.arrayBuffer()))).sort(), names.slice(1), 'the lowest left out, the others with their own numbers');
+      // The same by the command, with the storeys by name (P-2858).
+      const commands = D.require('data/commands'); const one = await commands.run('export_dataset', { dataset: ds.id, format: 'model-storeys', storeys: [kit.nameOf(plan.parts[0]).toUpperCase()] }, { approve: async () => true }); assert.ok(one.ok, one.error);
+      assert.deepEqual(Object.keys(await D.require('platform/storage/zip').readZip(new Uint8Array(await commands.take(one.result.files[0]).blob.arrayBuffer()))), names.slice(0, 1), 'the storey named alone');
+      const lost = await commands.run('export_dataset', { dataset: ds.id, format: 'model-storeys', storeys: ['Plan 99'] }, { approve: async () => true }); assert.ok(!lost.ok && lost.error.includes('Plan 99') && lost.error.includes(kit.nameOf(plan.parts[0])), JSON.stringify(lost));
       await assert.throws(() => kit.make(ds.id, { leave: plan.parts.map((p) => p.id) }));
       const texts = names.map((x) => new TextDecoder().decode(zip[x]));
       for (const x of texts) assert.deepEqual([dangling(x), count(x, 'IFCPROJECT')], [[], 1], 'a whole file');

@@ -33,14 +33,6 @@
       ]
     },
     {
-      "task": "P-2878",
-      "reason": "text read in pictures and scanned pages",
-      "most": 1,
-      "functions": [
-        "module:ocr"
-      ]
-    },
-    {
       "task": "P-2879",
       "reason": "elements given to the tasks of a schedule by rules",
       "most": 1,

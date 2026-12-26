@@ -2661,6 +2661,35 @@ dm_run("render_dashboard", dashboard = "Månaden")
 
 ## Dokument
 
+### read_picture_text
+
+Läser texten i bilder och skannade sidor, på den egna datorn.
+
+Ändrar.
+
+Argument:
+
+- `dataset` (text): ett dokument eller en bildsamling: datamängdens id eller exakta namn, från list_datasets.
+- `files` (lista, får utelämnas): bara de här filerna i datamängden, med namn; null för alla.
+- `language` (text, får utelämnas): textens språk; null för appens. Engelska läses jämte: `sv`, `da`, `de`, `nb`, `nn`, `fi`, `is`, `en`.
+- `limit` (heltal, får utelämnas): hur många tecken av texten som svaras (4000).
+
+Svar: `dataset`, `language`, `files`, `text`, `truncated`, `left`, `uncertain`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run read_picture_text --args '{"dataset": "Skannade protokoll", "files": null, "language": "sv"}'
+```
+
+```python
+await dm_run("read_picture_text", dataset="Skannade protokoll", files=None, language="sv")
+```
+
+```r
+dm_run("read_picture_text", dataset = "Skannade protokoll", files = NULL, language = "sv")
+```
+
 ### create_document
 
 Sparar en dokumentmall.
@@ -2759,7 +2788,7 @@ Argument:
 - `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
 - `format` (text): filformat; original: filen som den lästes in, oförändrad; plan-xplan: en tysk plan med ändringarna som gjorts i appen; bcf: en datamängd med ärenden, med kommentarer och bilder, som personen granskar när filen skrivs; de som hör till ett slag (modell-, plan-, raster- och grafformat) bara för en datamängd av det slaget, och felet räknar upp vad den här har: `xlsx`, `csv`, `pdf`, `ods`, `json`, `geojson`, `kml`, `gpx`, `gpkg`, `dxf`, `xml`, `sqlite`, `datapackage`, `dcat`, `quality`, `bcf`, `parquet`, `sav`, `dta`, `rds`, `graphml`, `gexf`, `graph-json`, `cypher`, `graph-csv`, `ifcx-original`, `document-originals`, `document-text`, `images-zip`, `images-sheet`, `plan-sheet`, `plan-sheet-svg`, `plan-provisions`, `plan-description`, `plan-interpretation`, `plan-original`, `plan-xplan`, `plan-delivery`, `plan-detaljplan`, `plan-oversiktsplan`, `model-original`, `model-view-reference`, `model-view-transfer`, `model-ifczip`, `model-ifcxml`, `model-ifcjson`, `model-selection`, `model-storeys`, `model-landxml`, `model-properties`, `model-quantities`, `model-svg`, `model-pdf`, `model-quantities-xlsx`, `model-glb`, `model-glb-elements`, `model-obj`, `model-stl`, `model-usdz`, `model-3mf`, `model-drawings`, `model-drawings-svg`, `model-drawings-dxf`, `model-drawings-bonsai`, `model-bip`, `model-trafikverket`, `model-cityjson`, `model-byggnad`, `model-control-plan`, `model-ifcx-changes`, `model-ifcx-layers`, `raster-original`, `raster-image`, `ids-original`, `schedule-pdf`, `original`.
 - `sheets` (lista, får utelämnas): bara de här av en modells ritblad, med numret som list_sheets ger, för formaten model-drawings, model-drawings-svg och model-drawings-dxf; null för alla.
-- `storeys` (lista, får utelämnas): bara bladen med en plan av de här våningarna, med namn, för samma format; null för alla.
+- `storeys` (lista, får utelämnas): bara de här våningarna, med namn: bladen med en plan av dem, för samma format, eller IFC-filerna i model-storeys, en per våning; null för alla.
 - `paper` (text, får utelämnas): papperet, för en modells ritblad (A3, A2 eller A1) och för plan-sheet; null för varje blads eget.
 - `scale` (heltal, får utelämnas): skalan, 50 för 1:50, för en modells ritblad och för plan-sheet; null för varje blads egen.
 

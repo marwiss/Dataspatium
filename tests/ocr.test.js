@@ -160,6 +160,29 @@
     return 'ok';
   }, 60000);
 
+  test('ocr: read_picture_text reads scanned pages into the document and pictures into a new one, and answers the text (P-2878)', async (assert) => {
+    const commands = D.require('data/commands'); commands.setStrict(true); const run = (args, ctx) => commands.run('read_picture_text', Object.assign({ files: null, language: null, limit: null }, args), Object.assign({ approve: async () => true }, ctx));
+    const seen = stub(undefined, 61);
+    try {
+      const pdf = track(await importer.runFiles([await scanned('blandad.pdf', 3, [2])], { format: 'documents' }, 'Kommandoläst PDF'));
+      const no = await commands.run('read_picture_text', { dataset: pdf.id, files: null, language: null, limit: null }, { approve: async () => false }); assert.ok(!no.ok && seen.length === 0, 'nothing without a yes');
+      const got = await run({ dataset: pdf.name, language: 'da' }); assert.ok(got.ok, got.error); const r = got.result;
+      assert.deepEqual([r.dataset, r.language, r.files.map((f) => [f.file, f.pages, f.confidence]), r.left, r.truncated], [pdf.id, 'da', [['blandad.pdf', 2, 61]], 0, false], JSON.stringify(r));
+      assert.equal(seen[0].options.language, 'da'); assert.ok(r.text.includes('[blandad.pdf · 1]\nStycke ett, läsning 1 med en rad till\nStycke två är uppdelat') && r.text.includes('[blandad.pdf · 3]') && !r.text.includes('Riktig text'), r.text);
+      assert.deepEqual(r.uncertain, [t('commands.read.unsure', { name: 'blandad.pdf', n: 61 })]); const again = await run({ dataset: pdf.id }); assert.deepEqual([again.result.files, again.result.uncertain, seen.length], [[], [t('commands.read.nothing')], 2]);
+      await recipes.undo(pdf.id); assert.equal((await ocr.pagesWithoutText(pdf.id, (await datasets.get(pdf.id)).documents[0])).length, 2, 'undone in one step');
+      const pics = track(await importer.runFiles([await photo('a.jpg', ['Ett']), await photo('b.jpg', ['Två'])], { format: 'images' }, 'Kommandolästa bilder'));
+      const two = await run({ dataset: pics.id, files: ['b.jpg'], limit: 12 }, { unattended: true }); assert.ok(two.ok, two.error); track({ id: two.result.dataset });
+      assert.equal(seen[seen.length - 1].options.ask, false, 'nobody is there to answer: the parts are not asked for'); assert.ok(two.result.dataset !== pics.id && two.result.truncated); assert.deepEqual([two.result.files.map((f) => f.file), two.result.text], [['b.jpg'], '[b.jpg]\nStyc']);
+      assert.deepEqual([(await datasets.get(two.result.dataset)).kind, (await datasets.get(pics.id)).kind], ['document', 'images']);
+      const lost = await run({ dataset: pics.id, files: ['c.jpg'] }); assert.ok(!lost.ok && lost.error.includes('a.jpg'), lost.error);
+      const table = track(await datasets.create({ name: 'Kommandoläst tabell', columns: [{ name: 'a', type: 'text' }], rows: [['x']] })); assert.equal((await run({ dataset: table.id })).error, t('pictures.err.page.kind', { name: table.name }));
+      // A page with nothing on it is read once, not every time.
+      engine.setEngine(async () => ({ text: '', confidence: 0 })); const empty = track(await importer.runFiles([await scanned('tom.pdf', 1)], { format: 'documents' }, 'Tom sida')); assert.equal((await run({ dataset: empty.id })).result.files[0].pages, 1); assert.deepEqual((await run({ dataset: empty.id })).result.files, []);
+    } finally { engine.setEngine(null); commands.setStrict(false); }
+    return 'ok';
+  }, 60000);
+
   test('ocr: a document, a Word file and pictures are not offered as scanned', async (assert) => {
     assert.equal(ocr.isPdf({ name: 'a.PDF' }), true);
     assert.equal(ocr.isPdf({ name: 'a', type: 'pdf' }), true);

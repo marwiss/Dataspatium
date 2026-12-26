@@ -23,6 +23,14 @@ DOC = "kommandon.md"
 
 # What each argument is, in Swedish, by its English text in the register.
 SV = {
+    "only these files in the dataset, by name; null for all": "bara de här filerna i datamängden, med namn; null för alla",
+    "the text's language; null for the app's. English is read alongside": "textens språk; null för appens. Engelska läses jämte",
+    "how many characters of the text to answer (4000)": "hur många tecken av texten som svaras (4000)",
+    "the id of the dataset that has the text": "id för datamängden som har texten",
+    "pages read this time": "sidor som lästes den här gången",
+    "how sure the reading is, 0 to 100": "hur säker läsningen är, 0 till 100",
+    "the text read, each picture or page after its name in brackets": "den lästa texten, varje bild eller sida efter sitt namn inom klamrar",
+    "pictures or pages not read": "bilder eller sidor som inte lästes",
     "the plan: dataset id or exact name": "planen: datamängdens id eller exakta namn",
     "the map sheet: the id or exact name of a dataset with pictures or a PDF document": "kartbladet: id eller exakt namn på en datamängd med bilder eller ett PDF-dokument",
     "the picture or the document in the dataset, null for the first": "bilden eller dokumentet i datamängden; null för det första",
@@ -146,7 +154,7 @@ SV = {
     "GlobalId of more elements it points at; null for none": "GlobalId för fler element som det pekar ut; null för inga",
     "how many viewpoints that point at elements": "hur många vyer som pekar ut element",
     "only these of a model's sheets, by the number list_sheets gives, for the formats model-drawings, model-drawings-svg and model-drawings-dxf; null for all": "bara de här av en modells ritblad, med numret som list_sheets ger, för formaten model-drawings, model-drawings-svg och model-drawings-dxf; null för alla",
-    "only the sheets with a plan of these storeys, by name, for the same formats; null for all": "bara bladen med en plan av de här våningarna, med namn, för samma format; null för alla",
+    "only these storeys, by name: the sheets with a plan of them, for the same formats, or the IFC files of model-storeys, one per storey; null for all": "bara de här våningarna, med namn: bladen med en plan av dem, för samma format, eller IFC-filerna i model-storeys, en per våning; null för alla",
     "the paper, for a model's sheets (A3, A2 or A1) and for plan-sheet; null for each sheet's own": "papperet, för en modells ritblad (A3, A2 eller A1) och för plan-sheet; null för varje blads eget",
     "the scale, 50 for 1:50, for a model's sheets and for plan-sheet; null for each sheet's own": "skalan, 50 för 1:50, för en modells ritblad och för plan-sheet; null för varje blads egen",
     "the new dataset's name, or null for the app's own": "den nya datamängdens namn, eller null för appens eget",
