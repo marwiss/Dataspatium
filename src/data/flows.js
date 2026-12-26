@@ -436,13 +436,13 @@
       }
 
       /** What is wrong with a list of steps (a type the app lacks, a command it lacks, too deep), or null when it can run. */
-      function check(steps, depth = 0) {
+      function check(steps, depth = 0, loose = false) {
         if (!Array.isArray(steps)) return t('flows.err.steps');
         if (depth > MAX_DEPTH) return t('flows.err.deep');
         for (const s of steps) {
           if (!s || typeof s !== 'object' || !STEP_TYPES.includes(s.type)) return t('flows.err.step.type', { type: String(s && s.type) });
-          if (s.type === 'command' && !D.require('data/commands').get(s.params && s.params.command)) return t('flows.err.step.command', { name: String((s.params && s.params.command) || '') });
-          for (const b of STEPS[s.type].branches || []) { const problem = check(s[b] || [], depth + 1); if (problem) return problem; }
+          if (s.type === 'command' && !loose && !D.require('data/commands').get(s.params && s.params.command)) return t('flows.err.step.command', { name: String((s.params && s.params.command) || '') });
+          for (const b of STEPS[s.type].branches || []) { const problem = check(s[b] || [], depth + 1, loose); if (problem) return problem; }
         }
         return null;
       }

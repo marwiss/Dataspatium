@@ -193,15 +193,16 @@
       define({ name: 'search_bsdd', async run(a) { return tool('', 'search_bsdd', a); } });
       define({ name: 'cde_query_graph', async run(a) { const { dataset: ref, query, ...rest } = a; return tool((await modelDataset(ref)).id, 'server_query', Object.assign(rest, { name: query })); } });
       /** A picture drawn off screen, kept among the files commands have made. */
-      async function picture(a, name) {
+      async function picture(a, name, ctx) {
         const d = await modelDataset(a.dataset); const args = Object.assign({}, a); delete args.dataset;
         const { picture: p, ...said } = await tool(d.id, name, args, { images: true });
         const bytes = Uint8Array.from(atob(p.data), (c) => c.charCodeAt(0));
-        const files = keep([{ name: D.require('platform/files').safeName(d.name, PICTURES[p.mediaType] || 'png'), blob: new Blob([bytes], { type: p.mediaType }) }]);
-        return Object.assign({ files }, said);
+        const blob = new Blob([bytes], { type: p.mediaType }); const shown = await ctx.show(blob, { datasets: [d] });
+        const files = keep([{ name: D.require('platform/files').safeName(d.name, PICTURES[p.mediaType] || 'png'), blob }]);
+        return Object.assign({ files }, said, shown);
       }
-      define({ name: 'render_view', run: (a) => picture(a, 'render_view') });
-      define({ name: 'render_section', run: (a) => picture(a, 'plan_or_section') });
+      define({ name: 'render_view', run: (a, ctx = {}) => picture(a, 'render_view', ctx) });
+      define({ name: 'render_section', run: (a, ctx = {}) => picture(a, 'plan_or_section', ctx) });
     }
     return { add, NEW_KINDS: Object.keys(NEW), SOURCE_KINDS: ['api', 'database', 'example', 'boundaries', 'sample_model'] };
   });

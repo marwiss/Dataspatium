@@ -275,7 +275,7 @@
      * export, the documents and published pages. With `list` the list of provisions stands to the right of the map (from
      * LIST_FROM pixels wide), and the picture grows taller when the list needs it.
      * @param {{rows: any[], info?: any, crs?: any, entryOf?: (row: any) => any}} o
-     * @param {{width: number, height: number, list?: boolean, idPrefix?: string}} size in CSS pixels
+     * @param {{width: number, height: number, list?: boolean, idPrefix?: string, extent?: number[]}} size in CSS pixels; `extent` the part to draw, in the plan's grid
      * @returns {{svg: string, width: number, height: number, scale: number, mm: {width: number, height: number}}} the SVG and its
      *   size in CSS pixels and in millimetres
      */
@@ -287,9 +287,10 @@
       const items = listW ? flowOf(legend.sections({ rows: o.rows || [], info, entryOf: o.entryOf }), listW - 4) : [];
       const H = Math.max(H0, items.reduce((s, it) => s + it.h, 0) + 8);
       const frame = { x: 0, y: 0, w: W - listW, h: H0 };
-      const ew = Math.max(1, g.ext[2] - g.ext[0]) * 1.08; const eh = Math.max(1, g.ext[3] - g.ext[1]) * 1.08;
+      const ext = size.extent || g.ext; const room = size.extent ? 1 : 1.08; const least = size.extent ? 1e-6 : 1;
+      const ew = Math.max(least, ext[2] - ext[0]) * room; const eh = Math.max(least, ext[3] - ext[1]) * room;
       const scale = Math.max((ew * 1000) / frame.w, (eh * 1000) / frame.h);
-      const cx = (g.ext[0] + g.ext[2]) / 2; const cy = (g.ext[1] + g.ext[3]) / 2;
+      const cx = (ext[0] + ext[2]) / 2; const cy = (ext[1] + ext[3]) / 2;
       const toMm = (c) => [frame.x + frame.w / 2 + ((c[0] - cx) * 1000) / scale, frame.y + frame.h / 2 - ((c[1] - cy) * 1000) / scale];
       const keptText = symbols.getTextScale();
       symbols.setTextScale(1);

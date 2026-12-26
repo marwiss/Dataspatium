@@ -63,20 +63,20 @@
       }
     }
     const plain = (/** @type {any} */ v) => (v === undefined || v === '' || (typeof v === 'number' && !Number.isFinite(v)) ? null : v);
-    /** The common part of the two answers. @param {any} e @param {any} ds @param {any} got @param {number|null|undefined} limit */
-    function common(e, ds, got, limit) {
-      const most = Math.max(1, Math.min(MOST, Number(limit) || 50)); const total = Math.max(got.rows.length, got.total || 0); const rows = got.rows.slice(0, most);
-      return { address: e.address, dataset: { id: ds.id, name: ds.name }, summary: got.summary || '', columns: got.columns.map((/** @type {any} */ c) => (typeof c === 'string' ? c : c.name)), rows: rows.map((/** @type {any[]} */ r) => r.map(plain)), total, truncated: total > rows.length, untried: got.untried || [], notes: (got.notes || []).filter(Boolean) };
+    /** The common part of the two answers. @param {any} e @param {any} ds @param {any} got @param {{limit?: number|null, offset?: number|null}|null|undefined} page */
+    function common(e, ds, got, page) {
+      const most = Math.max(1, Math.min(MOST, Number(page && page.limit) || 50)); const from = Math.max(0, Number(page && page.offset) || 0); const total = Math.max(got.rows.length, got.total || 0); const rows = got.rows.slice(from, from + most);
+      return { address: e.address, dataset: { id: ds.id, name: ds.name }, summary: got.summary || '', columns: got.columns.map((/** @type {any} */ c) => (typeof c === 'string' ? c : c.name)), rows: rows.map((/** @type {any[]} */ r) => r.map(plain)), total, truncated: rows.length > 0 && total > from + rows.length, untried: got.untried || [], notes: (got.notes || []).filter(Boolean) };
     }
-    /** @param {any} ds @param {string} name @param {any} args @param {number|null|undefined} limit @param {any} ctx */
-    async function checkOf(ds, name, args, limit, ctx) {
-      const e = find(name, 'check'); const got = await made(e, ds, args, ctx); const checks = got.checks || []; const out = common(e, ds, got, limit);
+    /** @param {any} ds @param {string} name @param {any} args @param {{limit?: number|null, offset?: number|null}} page the rows to answer @param {any} ctx */
+    async function checkOf(ds, name, args, page, ctx) {
+      const e = find(name, 'check'); const got = await made(e, ds, args, ctx); const checks = got.checks || []; const out = common(e, ds, got, page);
       const found = checks.some((/** @type {any} */ c) => c.status === 'fail' || c.status === 'warn' || c.status === 'info'); const tried = found || checks.some((/** @type {any} */ c) => c.status === 'pass');
       return Object.assign({ status: found ? 'findings' : !tried ? 'untried' : out.untried.length ? 'partly' : 'none' }, out, { checks }, got.details ? { details: got.details } : {});
     }
-    /** @param {any} ds @param {string} name @param {any} args @param {number|null|undefined} limit @param {any} ctx */
-    async function analysisOf(ds, name, args, limit, ctx) {
-      const e = find(name, 'analysis'); const got = await made(e, ds, args, ctx); const out = common(e, ds, got, limit); const facts = got.facts || [];
+    /** @param {any} ds @param {string} name @param {any} args @param {{limit?: number|null, offset?: number|null}} page the rows to answer @param {any} ctx */
+    async function analysisOf(ds, name, args, page, ctx) {
+      const e = find(name, 'analysis'); const got = await made(e, ds, args, ctx); const out = common(e, ds, got, page); const facts = got.facts || [];
       return Object.assign({ status: !got.columns.length && !facts.length ? 'untried' : out.untried.length ? 'partly' : 'done' }, out, { facts });
     }
     /**

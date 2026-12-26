@@ -21,7 +21,8 @@
       const out = []; const c = work.changedWords(e.changed); if (c) out.push(c);
       if ((e.made || []).length) out.push(t('ailog.made', { names: i18n.listOf(e.made.map((x) => x.name), 3) }));
       if ((e.touched || []).length) out.push(t('ailog.touched', { names: i18n.listOf(e.touched.map((x) => x.name), 3) }));
-      return out.length ? out.join('; ') : e.writes ? (e.state === 'done' ? t('ailog.changed.none') : '') : t('ailog.read');
+      if (e.image) out.push(e.image.sent ? t(e.image.photo ? 'ailog.image.photo' : 'ailog.image', { width: i18n.formatNumber(e.image.width), height: i18n.formatNumber(e.image.height), names: e.image.datasets.join(', ') }) : e.state === 'running' ? '' : t('ailog.image.not'));
+      return out.filter(Boolean).length ? out.filter(Boolean).join('; ') : e.writes ? (e.state === 'done' ? t('ailog.changed.none') : '') : t('ailog.read');
     }
 
     /** @param {any} shell */
@@ -60,7 +61,7 @@
         const keep = document.activeElement && listEl.contains(document.activeElement) ? document.activeElement.closest('li') : null; const at = keep && [...rows].find(([, x]) => x.li === keep);
         const seen = new Set(); let before = listEl.firstChild;
         for (const e of entries) {
-          const mark = JSON.stringify([stateOf(e), e.changed, e.made, e.touched, !!e.undo && lastOf(e), e.ms]); seen.add(e.id); let had = rows.get(e.id);
+          const mark = JSON.stringify([stateOf(e), e.changed, e.image, e.made, e.touched, !!e.undo && lastOf(e), e.ms]); seen.add(e.id); let had = rows.get(e.id);
           if (!had || had.mark !== mark) { const li = row(e); if (had) { if (before === had.li) before = li; had.li.replaceWith(li); } had = { li, mark }; rows.set(e.id, had); }
           if (had.li !== before) listEl.insertBefore(had.li, before); else before = before.nextSibling;
         }
@@ -77,8 +78,8 @@
       async function saveFile() {
         const all = (await log.list()).entries.reverse();
         const cell = (v) => { let s = String(v === null || v === undefined ? '' : v); if (/^[=+\-@\t]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
-        const head = ['time', 'way', 'program', 'command', 'operation', 'what', 'mode', 'dataset', 'arguments', 'writes', 'approved', 'state', 'error', 'added', 'changed', 'removed', 'made', 'undone', 'seconds'];
-        const lines = all.map((e) => [e.at, e.by.way, e.by.name, e.command, e.operation, e.title, e.mode, e.dataset && e.dataset.name, e.args.map(([k, v]) => k + ': ' + v).join('; '), e.writes, e.approved, e.undone ? 'undone' : e.state, e.error, e.changed && e.changed.added, e.changed && e.changed.changed, e.changed && e.changed.removed, (e.made || []).map((x) => x.name).join(', '), e.undone, e.ms / 1000].map(cell).join(';'));
+        const head = ['time', 'way', 'program', 'command', 'operation', 'what', 'mode', 'dataset', 'arguments', 'writes', 'approved', 'state', 'error', 'added', 'changed', 'removed', 'made', 'undone', 'seconds', 'picture'];
+        const lines = all.map((e) => [e.at, e.by.way, e.by.name, e.command, e.operation, e.title, e.mode, e.dataset && e.dataset.name, e.args.map(([k, v]) => k + ': ' + v).join('; '), e.writes, e.approved, e.undone ? 'undone' : e.state, e.error, e.changed && e.changed.added, e.changed && e.changed.changed, e.changed && e.changed.removed, (e.made || []).map((x) => x.name).join(', '), e.undone, e.ms / 1000, e.image ? [e.image.sent ? 'sent' : 'not sent', e.image.photo ? 'photo or page' : 'drawn', e.image.width + 'x' + e.image.height, e.image.datasets.join(', ')].join(' ') : ''].map(cell).join(';'));
         const out = await D.ensure(['share'], () => D.require('ui/share/issue-review').issue(null, { help: t('ailog.save.help'), texts: { log: lines.join('\r\n') } }));
         if (!out) return false;
         files.download(new Blob(['\ufeff' + head.join(';') + '\r\n' + out.texts.log + '\r\n'], { type: 'text/csv;charset=utf-8' }), t('ailog.file') + '.csv');
