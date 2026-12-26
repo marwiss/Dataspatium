@@ -82,13 +82,15 @@
 
     /**
      * The classes of a side as the model's table has them: each named with its subclasses (P-3086), and those named when the model has none.
-     * A name that is no class of the model's schema is an error. @param {any} d the model @param {string[]} types @param {string} at
+     * A name that is no class of the model's schema, or none of its objects (IfcWallType, IfcRoot), is an error. @param {any} d the model @param {string[]} types @param {string} at
      */
     async function typesIn(d, types, at) {
       const schema = String((d.model && d.model.schema) || ''); const lint = D.require('data/ids-lint'); const wanted = new Set();
       for (const name of types) {
         const under = await lint.under(schema, name);
-        if (under && !under.length) throw new Error(t('commands.err.class', { at, name, schema }));
+        if (under && !under.length) { const other = await lint.otherName(schema, name); throw new Error(t('commands.err.class', { at, name, schema }) + (other ? ' ' + t('commands.err.class.other', { other }) : '')); }
+        // A type or IfcRoot has no place among the elements: nothing would ever be tried.
+        if (under && !(/** @type {string[]} */ (await lint.under(schema, 'IfcObject'))).includes(String(name).trim().toUpperCase())) throw new Error(t('commands.err.class.object', { at, name, schema }));
         for (const x of under || [String(name).trim().toUpperCase()]) wanted.add(x);
       }
       const { engine } = await D.require('data/datasets').ensureOpen(d.id); const res = await engine.exec("select distinct typ from data where kategori = 'byggdel' order by typ");

@@ -13828,6 +13828,8 @@
     'commands.do.find_similar_values': 'Hitta olika stavningar i kolumnen {name}',
     'commands.do.create_layer_from_drawing': 'Gör ritningen {name} till ett kartlager',
     'commands.err.class': '{at}: {name} är ingen klass i {schema}.',
+    'commands.err.class.other': 'Där heter klassen {other}.',
+    'commands.err.class.object': '{at}: {name} är en klass i {schema} men inget objekt som kan krocka. Ange en klass av objekt, till exempel IfcWall eller IfcElement.',
     'commands.err.among': '{what} finns inte i {name}. De som finns är {list}.',
     'commands.hint.boundary': 'Som kommando: change_plan med add_provision och kind planomrade.',
     'commands.err.among.more': '{list} och {n} till',

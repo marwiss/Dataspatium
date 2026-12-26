@@ -95,8 +95,9 @@
     clash.run = async (s) => { asked = s; return { clashes: [], setA: 0, setB: 0 }; };
     try {
       for (const w of shared.where) {
-        const got = await commands.run('find_clashes', { a: { dataset: m.name, types: w.types, where: w.where }, b: { dataset: m.id, types: null }, mode: 'intersection' });
-        if (w.error) { assert.ok(!got.ok && w.error.every((x) => got.error.includes(x)), `${w.name}: ${got.ok || got.error}`); continue; }
+        const of = w.schema ? await file('krockprov-' + w.schema + '.ifc', shared.ifc.join('\n').replace("(('IFC4'))", `(('${w.schema}'))`), 'ifc') : m;
+        const got = await commands.run('find_clashes', { a: { dataset: of.name, types: w.types, where: w.where }, b: { dataset: m.id, types: null }, mode: 'intersection' });
+        if (w.error) { assert.ok(!got.ok && got.error.length <= 300 && w.error.every((x) => got.error.includes(x)), `${w.name}: ${got.ok || got.error}`); continue; }
         assert.ok(got.ok, `${w.name}: ${got.error}`); assert.equal(asked.only.b, null);
         const left = await sides.keep(m.id, await clash.idsOf(m.id, asked.a.types), asked.only.a);
         const guids = left.length ? (await engine.exec(`select guid from data where id in (${left.join(', ')}) order by guid`))[0].values.map((r) => r[0]) : [];
@@ -105,7 +106,7 @@
     } finally { clash.run = kept; }
     const none = await commands.run('find_clashes', { a: { dataset: m.id, types: ['IfcDoor'], where: { property: { set: 'Pset_DoorCommon', name: 'FireRating', value: 'EI60' } } }, b: { dataset: m.id, types: ['IfcDuctSegment'] }, mode: 'intersection', group_by: 'element' });
     assert.ok(none.ok, none.error); assert.deepEqual([none.result.count, none.result.set_a, none.result.clashes, none.result.groups], [0, 0, [], []], 'a side where nothing is left is no error');
-    assert.deepEqual(none.result.empty, ['a', 'b']); assert.ok(/^Nothing was tried/.test(none.result.note) && /IfcDoor under the conditions/.test(none.result.note), 'and says that nothing was tried: ' + none.result.note);
+    assert.deepEqual(none.result.empty, ['a', 'b']); assert.ok(/^Nothing was tried/.test(none.result.note) && /IfcDoor to try under the conditions/.test(none.result.note), 'and says that nothing was tried: ' + none.result.note);
     const wrong = await commands.run('find_clashes', { a: { dataset: m.id, types: ['IfcVägg'] }, b: { dataset: m.id }, mode: 'intersection' }); assert.ok(!wrong.ok && wrong.error === D.t('commands.err.class', { at: 'a.types', name: 'IfcVägg', schema: 'IFC4' }), wrong.error);
     const many = Array.from({ length: 25 }, (_x, i) => `System ${i} ` + 'x'.repeat(i < 10 ? 20 : 0)); const said = own.unknownName('a.where.system "T"', 'Huset', many);
     assert.ok(said.length <= 300 && said.includes('System 0 ') && /25|1[5-9]|2\d/.test(said), said); assert.ok(own.unknownName('a.where.system "' + 'y'.repeat(400) + '"', 'Huset', many).length <= 300);

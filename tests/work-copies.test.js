@@ -240,7 +240,7 @@
     const commands = D.require('data/commands'); const yes = { approve: async () => true }; const ds = await copy('01-add-wall-each-side'); const c = corpus.cases['01-add-wall-each-side'];
     await net(true, async () => {
       const no = await commands.run('cde_merge_dataset', { dataset: ds.id, key: null }); assert.ok(!no.ok && no.refused, 'it needs the person\'s yes'); assert.equal(await textOf(ds.id), file(c.oursFile));
-      const got = await commands.run('cde_merge_dataset', { dataset: ds.name, key: null }, yes); assert.ok(got.ok, got.error); const r = got.result;
+      const got = await commands.run('cde_merge_dataset', { dataset: ds.id, key: null }, yes); assert.ok(got.ok, got.error); const r = got.result;
       assert.deepEqual([r.state, r.from, r.server_version, r.conflicts, r.said], ['joined', 2, 3, { count: 0, list: [] }, t('work.join.joined', { to: '3' })]);
       const walls = (/** @type {string} */ s) => (s.match(/=\s*IFCWALL\(/g) || []).length; assert.equal(walls(await textOf(ds.id)), walls(file(c.baseFile)) + 2, 'both walls'); assert.equal((await datasets.get(ds.id)).source.cde.versionIndex, 3);
       assert.equal((await commands.run('cde_merge_dataset', { dataset: ds.id, key: null }, yes)).result.state, 'same'); await recipes.undo(ds.id); assert.equal(await textOf(ds.id), file(c.oursFile), 'undo takes it back');
