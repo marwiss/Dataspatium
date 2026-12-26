@@ -104,18 +104,18 @@
       });
 
       // ---- the tools in the view bar ---------------------------------------------------------------------------------------------
-      const backBtn = ui.button({ label: t('step.back'), icon: 'chevron-left', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('step.back.tip'), 'data-step-back': '', disabled: '', onClick: () => back() });
-      const search = /** @type {any} */ (h('dm-input', { 'aria-label': t('step.search'), placeholder: t('step.search'), class: 'dm-step-search', 'data-step-search': '' }));
+      const backBtn = ui.button({ label: t('step.back'), icon: 'chevron-left', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('step.back.tip'), 'data-step-back': '', 'data-bar-overflow': '', disabled: '', onClick: () => back() });
+      const search = /** @type {any} */ (h('dm-input', { 'aria-label': t('step.search'), placeholder: t('step.search'), class: 'dm-step-search', 'data-step-search': '', 'data-bar-slim': '' }));
       search.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => runSearch(String(search.value || '')), 250); });
       search.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
         if (e.key === 'Enter') { e.preventDefault(); clearTimeout(searchTimer); const q = String(search.value || ''); if (q !== st.query) runSearch(q).then(() => step(e.shiftKey ? -1 : 1)); else step(e.shiftKey ? -1 : 1); }
         else if (e.key === 'Escape') { e.preventDefault(); cmReady.then((cm) => cm.focus()); }
       });
-      const prevBtn = ui.button({ label: t('step.search.prev'), icon: 'chevron-up', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('step.search.prev.tip'), 'data-step-prev': '', onClick: () => step(-1) });
-      const nextBtn = ui.button({ label: t('step.search.next'), icon: 'chevron-down', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('step.search.next.tip'), 'data-step-next': '', onClick: () => step(1) });
+      const prevBtn = ui.button({ label: t('step.search.prev'), icon: 'chevron-up', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('step.search.prev.tip'), 'data-step-prev': '', 'data-bar-overflow': '', onClick: () => step(-1) });
+      const nextBtn = ui.button({ label: t('step.search.next'), icon: 'chevron-down', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('step.search.next.tip'), 'data-step-next': '', 'data-bar-overflow': '', onClick: () => step(1) });
       const countEl = h('span', { class: 'dm-small dm-muted dm-step-count', 'data-step-count': '', 'aria-live': 'polite' });
-      const nearBtn = ui.button({ label: t('step.near'), icon: 'network', 'icon-only': true, size: 'sm', variant: 'ghost', pressed: 'false', title: t('step.near.tip'), 'data-step-near': '', onClick: () => setNear(!st.near) });
-      const editBtn = options.add ? ui.button({ label: t('step.edit'), icon: 'pencil', 'icon-only': true, size: 'sm', variant: 'ghost', pressed: 'false', title: t('step.edit.tip'), 'data-step-edit-toggle': '', onClick: () => setEditing(!st.editing) }) : null;
+      const nearBtn = ui.button({ label: t('step.near'), icon: 'network', 'icon-only': true, size: 'sm', variant: 'ghost', pressed: 'false', title: t('step.near.tip'), 'data-step-near': '', 'data-bar-overflow': '', onClick: () => setNear(!st.near) });
+      const editBtn = options.add ? ui.button({ label: t('step.edit'), icon: 'pencil', 'icon-only': true, size: 'sm', variant: 'ghost', pressed: 'false', title: t('step.edit.tip'), 'data-step-edit-toggle': '', 'data-bar-overflow': '', onClick: () => setEditing(!st.editing) }) : null;
       const tools = h('div', { class: 'dm-step-tools', role: 'group', 'aria-label': t('step.tools'), 'data-step-tools': '' }, backBtn, search, prevBtn, nextBtn, countEl, nearBtn, editBtn);
 
       function note(text) { noteEl.textContent = text || ''; noteEl.hidden = !text; }
