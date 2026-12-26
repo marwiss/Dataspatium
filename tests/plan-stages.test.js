@@ -79,7 +79,7 @@
       await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['plan', JSON.stringify(handle.meta.plan)]);
       await datasets.save(d.id); await datasets.flushSaves(); return d;
     };
-    const ids = [];
+    const ids = []; const i18n = D.require('ui/i18n'); const spoken = i18n.language();
     try {
       const a = await add('Samrådet', early, { status: 'samråd' }); ids.push(a.id);
       const b = await add('Planen', late, { status: 'laga kraft', datumLagakraft: '2024-01-15' }); ids.push(b.id);
@@ -88,7 +88,7 @@
       const ctx = { store: { get: () => ({ datasets: list }), set: (x) => chosen.push(x.selectedId) }, ui: { toast: { show: (m) => { throw new Error(m); } } } };
       const view = D.require('ui/bearbeta/plan-stages-view'); const ds = list.find((d) => d.id === b.id);
       let drawn = () => {};
-      const draw = () => { el.replaceChildren(...view.parts(ctx, ds, ds.plan, () => { draw(); drawn(); })); };
+      const draw = () => { el.replaceChildren(D.require('ui/bearbeta/inspector-sections').fold({ view: 'plan', id: 'stages', heading: D.t('planstages.title') }, view.parts(ctx, ds, ds.plan, () => { draw(); drawn(); }))); };
       draw(); document.body.appendChild(el);
       assert.equal(el.querySelector('[aria-current="step"]').getAttribute('data-plan-stage'), 'lagakraft');
       assert.ok(el.querySelector('[aria-current="step"]').textContent.includes('2024-01-15'));
@@ -102,8 +102,21 @@
       assert.equal(res.getAttribute('data-plan-stage-result'), 'changed:1 added:1 removed:2 moved:1');
       assert.ok(res.textContent.includes(D.t('planstages.result', { from: 'Samrådet', to: 'Planen' })), 'from the earlier to the later: ' + res.textContent);
       assert.equal(view.parts(ctx, ds, Object.assign({}, ds.plan, { land: 'NO' }), draw), null, 'a Swedish plan only');
+      // Only what changed is told, one is one in each language, and the heading stands as far from what is above it as every other in the section.
+      const shown = () => Array.from(el.querySelectorAll('[data-plan-stage-result] li, [data-plan-stage-result] > p'), (x) => x.textContent);
+      const lines = async (/** @type {string} */ code) => { await i18n.loadLanguage(code); i18n.setLanguage(code); draw(); return shown(); };
+      const gap = () => { const now = el.querySelector('[data-plan-stage-result]'); const space = (/** @type {Element} */ x) => Math.round(x.getBoundingClientRect().top - /** @type {Element} */ (x.previousElementSibling).getBoundingClientRect().bottom); return [space(now)].concat(Array.from(now.children).slice(1).map(space)); };
+      const areas = async (/** @type {string} */ code, /** @type {RegExp[]} */ want) => { const got = await lines(code); assert.ok(got.length === 6 && want.every((w) => got.some((x) => w.test(x))) && !got.some((x) => /\{|planstages/.test(x)), code + ': ' + got.join(' / ')); const apart = gap(); assert.ok(apart.every((x) => x === apart[0]) && apart[0] >= 8, 'the headings: ' + apart.join()); };
+      await areas('en', [/^P Parkering: 1 area, [\d,]+ m²$/, /^B Bostäder: [\d,]+ m² became [\d,]+ m²$/, /^2 provisions are the same\.$/]);
+      await areas('de', [/^P Parkering: 1 Fläche, [\d.]+ m²$/, /^B Bostäder: [\d.]+ m² wurden zu [\d.]+ m²$/, /^2 Festsetzungen sind gleich\.$/]);
+      // The section in German.
+      await areas('sv', [/^P Parkering: 1 yta, [\d\s]+ m²$/, /^B Bostäder: [\d\s]+ m² blev [\d\s]+ m²$/, /^2 bestämmelser är lika\.$/]);
+      // The section in Swedish.
+      const say = (/** @type {string} */ key, /** @type {any} */ p) => ['sv', 'en', 'de'].map((code) => i18n.tIn(code, 'planstages.' + key, p));
+      assert.deepEqual(say('line.count', { text: 'P', n: '1', m: '2' }), ['P: 1 yta blev 2', 'P: 1 area became 2', 'P: 1 Fläche wurde zu 2']); assert.deepEqual(say('line.count', { text: 'P', n: '3', m: '1' }), ['P: 3 ytor blev 1', 'P: 3 areas became 1', 'P: 3 Flächen wurden zu 1']);
+      assert.deepEqual(say('result.same', { n: 1 }), ['Inget skiljer. En bestämmelse är lika.', 'Nothing differs. One provision is the same.', 'Nichts weicht ab. Eine Festsetzung ist gleich.']);
       el.remove();
-    } finally { for (const id of ids) await datasets.remove(id); }
+    } finally { i18n.setLanguage(spoken); for (const id of ids) await datasets.remove(id); }
     return 'ok';
   }, 30000);
 })();
