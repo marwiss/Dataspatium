@@ -76,7 +76,7 @@
             return Object.assign(out, { parts: (c.own || []).map((x) => ({ what: t(x.label), then: x.then, now: x.now, added: x.added, removed: x.removed, more_added: x.moreAdded, more_removed: x.moreRemoved })) });
           }
           const diff = await D.ensure(['bearbeta'], () => D.require('data/model-diff').diff(d.id, { datasetId: d.id, snapshot: v.n }, { signal: ctx.signal }));
-          Object.assign(out, { elements: told(diff, most), new_guids: some(diff.renewed || [], most).list.map((e) => Object.assign(element(e), { was: e.guidThere, sure: !!e.sure })) });
+          Object.assign(out, { elements: told(diff, most), new_guids: some(diff.renewed || [], most).list.map((e) => Object.assign(element(e), { was: e.guidThere, sure: !!e.sure, why: e.why })) });
           if (diff.groups) Object.assign(out, { groups: told(diff.groups, most) }, Object.fromEntries(Object.entries(diff.plans || {}).map(([k, x]) => [k, told(x, most)])));
           // What could not be compared is said, so that silence is not taken for sameness.
           const unread = (diff.shapes ? [] : ['shapes']).concat(diff.groups ? [] : ['groups', 'templates', 'schedules', 'costs']);

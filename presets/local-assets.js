@@ -17,9 +17,9 @@ Dataspatium.assets.addEntries({
  "python/ifc-model-ops/ifc_model_ops.py": {
   "file": "python/ifc-model-ops/ifc_model_ops.py.js",
   "encoding": "text",
-  "size": 4138587,
+  "size": 4144430,
   "library": "dataspatium",
-  "fileSize": 4282012
+  "fileSize": 4288079
  },
  "python/ifc-model-ops/conformance/provhuset.json": {
   "file": "python/ifc-model-ops/conformance/provhuset.json.js",
@@ -38,9 +38,9 @@ Dataspatium.assets.addEntries({
  "python/ifc-model-ops/model-ops.json": {
   "file": "python/ifc-model-ops/model-ops.json.js",
   "encoding": "text",
-  "size": 1095122,
+  "size": 1095791,
   "library": "dataspatium",
-  "fileSize": 1198869
+  "fileSize": 1199568
  },
  "python/examples/provhuset.py": {
   "file": "python/examples/provhuset.py.js",

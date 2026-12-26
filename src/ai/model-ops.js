@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * ifc-model-ops's catalogue of the modelling operations, for the AI's write tools (src/ai/write-tools.js). Written by
- * tools/model_ops.py from python/ifc-model-ops/model-ops.json (catalogue 1.126.0, form dataspatium-tools/1); do not edit, run the tool.
+ * tools/model_ops.py from python/ifc-model-ops/model-ops.json (catalogue 1.127.0, form dataspatium-tools/1); do not edit, run the tool.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('ai/model-ops', [], () => {
-    const SHA256 = "070576978efe86c08da74d9b11d1cf85487b7d7f3aa7d77195fe50cf49f99148";
+    const SHA256 = "1281a1a39ebc78d6c77dec163d6ec4006e09dd893bef3cecc4f855272637161c";
     const FORM = "dataspatium-tools/1";
-    const VERSION = "1.126.0";
+    const VERSION = "1.127.0";
     /** Each limit's value by its name, in the catalogue's unit (count, characters, m or deg). */
     const LIMITS = {
       max_history_years: 200,

@@ -266,7 +266,7 @@ jobs:
               if ($LASTEXITCODE) { exit 1 }
               Start-Process python -ArgumentList '-m', 'http.server', '8137', '--bind', '127.0.0.1' -WindowStyle Hidden
               Start-Sleep 3
-              $page = 'http://127.0.0.1:8137/tests/perf.html'; $query += 'part=compare' }
+              $page = 'http://127.0.0.1:8137/tests/perf.html'; $query += 'part=compare', 'python=1' }
             'perf-services' {
               python -I tools/fetch_service_models.py
               if ($LASTEXITCODE) { exit 1 }
