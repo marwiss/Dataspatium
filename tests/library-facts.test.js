@@ -157,7 +157,7 @@
       const out = await commands.run('read_library_information', { dataset: id }, { approve: async () => true });
       assert.deepEqual(out.ok && out.result.libraries, rows, schema + ': the core reads the same: ' + JSON.stringify(out).slice(0, 600));
       assert.ok(!new TextDecoder().decode(await typeLibrary.fileOf(id)).includes('Testsson'), schema + ': the person is gone');
-      const house = await read(file(schema, { plain: true }).replace(/#4=[^\n]*\n/, '').replace(/#7=[^\n]*\n/, ''), 'Huset ' + schema); const tools = D.require('ai/write-tools'); const cs = tools.create(house);
+      const house = await read(file(schema, { plain: true }).replace(WALL, '1TypbibliotekVaggTyp22'), 'Huset ' + schema); const tools = D.require('ai/write-tools'); const cs = tools.create(house);
       await typeLibrary.typesOf(id); const r = tools.call(cs, 'append_type', { library: id, type: WALL }); assert.ok(!r.error, String(r.error));
       await D.require('data/recipes').apply(house, 'ifc_changeset', { changes: JSON.stringify(tools.toModel(cs)), provenance: JSON.stringify({ card: 'library-facts', at: '2026-12-26T10:00:00Z' }), changeset_id: cs.id });
       const wall = (await typeLibrary.typesOf(house)).find((/** @type {any} */ x) => x.guid === WALL); const text = new TextDecoder().decode(await typeLibrary.fileOf(house));
