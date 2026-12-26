@@ -276,15 +276,16 @@
      * The figures beside an earlier version's, both counted with the same choices: per category, and the quantities that changed.
      * @param {string} id @param {{datasetId: string, snapshot?: number, label?: string}} ref one of data/model-diff `choices` @param {any[]} rows this version's, climate.compute
      * @param {{db: any, choices: any, settled: any, value: any}} o
-     * @returns {Promise<{label: string, figures: any, quantities: any}>} each as analysis/quantity-diff `compare`
+     * @returns {Promise<{label: string, figures: any, quantities: any, outside: any}>} each as analysis/quantity-diff `compare`; `outside` what is told of IsExternal in the earlier version (climate-external)
      */
     async function against(id, ref, rows, o) {
       const other = await D.require('data/model-diff').openOther(ref);
       try {
         const data = await climate.gather(ref.datasetId, { from: other });
         const specific = specificOf(data.posts, await modelEpds(ref.datasetId, other.engine), await epds(id));
-        const then = await turns.through(climate.computeSteps((await turns.through(climate.decideSteps(data, { settled: o.settled }))).posts, { db: o.db, choices: o.choices, value: o.value, specific, transport: await transportFor(id, o.db) }));
-        return { label: ref.label || other.label, figures: quantityDiff.compare(sumTable(then, false), sumTable(rows, false)), quantities: quantityDiff.compare(sumTable(then, true), sumTable(rows, true)) };
+        const decided = await D.require('analysis/climate-external').decide(ref.datasetId, data, o.settled, ref.snapshot ? { engine: other.engine, snapshot: ref.snapshot } : null);
+        const then = await turns.through(climate.computeSteps(decided.posts, { db: o.db, choices: o.choices, value: o.value, specific, transport: await transportFor(id, o.db) }));
+        return { label: ref.label || other.label, figures: quantityDiff.compare(sumTable(then, false), sumTable(rows, false)), quantities: quantityDiff.compare(sumTable(then, true), sumTable(rows, true)), outside: decided.outside };
       } finally { other.release(); }
     }
 

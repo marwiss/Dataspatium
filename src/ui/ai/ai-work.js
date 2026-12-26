@@ -15,7 +15,7 @@
     const FOLLOW = 'dataspatium.ai.follow';
     const tuning = { say: 400, linger: 4000, move: 1200, hands: 2500, speak: 3000 };
     /** What only reads but has a page of its own to be seen on. */
-    const SEEN = /^(run_check|check_ids|check_schema|find_clashes|compare_versions|suspect_classes|run_analysis|compute_climate|list_quantities)$/;
+    const SEEN = /^(run_check|check_ids|check_schema|find_clashes|compare_versions|suspect_classes|run_analysis|compute_climate|compute_climate_life_cycle|list_quantities)$/;
     const follows = () => { try { return localStorage.getItem(FOLLOW) !== 'off'; } catch (_e) { return true; } };
     function setFollow(on) { try { localStorage.setItem(FOLLOW, on ? 'on' : 'off'); } catch (_e) { /* storage may be blocked */ } }
 

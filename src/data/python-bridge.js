@@ -740,11 +740,13 @@
        * @param {any} bytes the model as `give` takes it
        * @returns {Promise<any[]>} one entry per storey
        */
-      async runIfcTopology(bytes) {
+      async runIfcTopology(bytes, options = {}) {
         return this.ifcJob(async () => {
+          // A figure that nobody asked for by a button never asks for packages: without a yes already given this fails before the model is handed over.
+          if (options.ask === false) await this.ensurePackages(['ifcopenshell'], { ask: false });
           await this.give(MODEL, bytes);
           try {
-            await this.ensurePackages(['ifcopenshell']);
+            if (options.ask !== false) await this.ensurePackages(['ifcopenshell']);
             this.streams = [];
             return await this.engine.evalJson('_dataspatium._ifc_topology_file("/data/step/model.in", "/data/step/topology.json")');
           } finally {

@@ -40,8 +40,8 @@
     async function db(word, id) { const s = of(word); if (s) return s.db(id); const v = await boverket.cached(); return norwegian() ? raised(v) : v || null; }
     /** The database that counts for a model, the same in every view that shows a climate figure. @param {string} id @returns {Promise<{basis: string, db: any|null, missing: string}>} `missing` the board's word for none */
     async function current(id) { const b = await basis(); const v = await db(b, id); return { basis: b, db: v || null, missing: v ? '' : 'climate' + b }; }
-    /** What a figure read earlier rests on, small enough to compare: the database, its files, the year and the choices. @param {string} id */
-    async function stamp(id) { const b = await basis(); const s = of(b); return JSON.stringify([b || (norwegian() ? 'NO' : ''), s ? s.mark(await s.kept(), id) : 0, await D.require('analysis/climate-kept').of(id)]); }
+    /** What a figure read earlier rests on, small enough to compare: the database, its files, the year, the choices and whether IsExternal can be derived. @param {string} id */
+    async function stamp(id) { const b = await basis(); const s = of(b); return JSON.stringify([b || (norwegian() ? 'NO' : ''), choice.ruledBy('climate', 'SE') ? 'SE' : '', s ? s.mark(await s.kept(), id) : 0, await D.require('analysis/climate-kept').of(id), await D.require('analysis/climate-external').mark(id)]); }
     /** Whose values a figure is counted with, and in which indicator, in a few words. @param {any} v a database */
     const shortText = (v) => { const s = of(v.basis); return s ? s.shortText(v) : D.t(v.margin ? 'climate.db.short.margin' : 'climate.db.short', { version: v.version }); };
     /** The source in full, or what is missing. @param {any} v @param {string} word */

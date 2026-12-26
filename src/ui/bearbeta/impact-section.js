@@ -76,11 +76,12 @@
           const [choices, settled, waste] = await Promise.all([climate.choices(ds.id, basis), climate.settled(ds.id), apart ? mine.waste : null]);
           const declaration = D.require('analysis/climate-declaration');
           const [specific, transport] = await Promise.all([declaration.specificFor(ds.id, data.posts, basis), declaration.transportFor(ds.id, db)]);
+          const external = D.require('analysis/climate-external'); const { derived, outside } = await external.decide(ds.id, data, settled);
           if (!mine.docs) mine.docs = documents(ds.id);
           const entities = await mine.docs;
           if (my !== seq) return;
           const epd = impact.epdOf(rows);
-          draw({ ds, id, impact, climate, db, basis, source: db ? D.require('analysis/climate-source').shortText(db) : '', epd, documents: impact.epdDocuments(entities, id, epd ? epd.source : ''), got: impact.of(id, { data, waste, db, choices, settled, specific, transport, every: !swedish() }), guid: chosen ? chosen.guid : null });
+          draw({ ds, id, impact, climate, db, basis, source: db ? D.require('analysis/climate-source').shortText(db) : '', epd, documents: impact.epdDocuments(entities, id, epd ? epd.source : ''), got: impact.of(id, { data, waste, db, choices, settled, specific, transport, derived, every: !swedish() }), untold: external.note(outside), guid: chosen ? chosen.guid : null });
         } catch (err) {
           if (my !== seq) return;
           shown = ''; error = String((err && err.message) || err);
@@ -116,6 +117,7 @@
             got.left ? h('p', { class: 'dm-small', 'data-impact-left': got.left, text: [t('standing.one.' + got.left), got.hosted ? t('standing.one.hosted') : ''].filter(Boolean).join(' ') }) : h('p', { class: 'dm-help dm-xs', text: swedish() ? got.ruleText : t('impact.every') }));
           if (!x.db) parts.push(h('p', { class: 'dm-help dm-small', 'data-impact-nodb': '', text: x.basis ? t('board.missing.climate' + x.basis) : word('impact.nodb') }));
           else parts.push(h('p', { class: 'dm-help dm-small', 'data-impact-source': x.basis || 'boverket', text: t('livefig.source', { source: x.source }) }));
+          if (x.db && x.untold) parts.push(h('p', { class: 'dm-help dm-small', 'data-climate-untold': '', text: x.untold + '.' }));
           if (x.db && got.missing) parts.push(h('p', { class: 'dm-help dm-small', text: word('impact.missing', { n: got.missing }) }));
           parts.push(h('h4', { text: t('impact.waste') }), h('div', { 'data-impact-waste': got.fractions.map((f) => f.fraction).join(' ') }, got.fractions.length ? kv(got.fractions.map((f) => ({ label: t('inventory.fraction.' + f.fraction),
             value: [f.label, f.mass !== null ? n(f.mass) + ' kg' : f.volume !== null ? n(f.volume, 3) + ' m³' : f.area !== null ? n(f.area, 2) + ' m²' : ''].filter(Boolean).join(' · ') }))) : h('p', { class: 'dm-small', text: t('inventory.rule.nomaterial', { fraction: '' }) })),
