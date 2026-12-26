@@ -61,6 +61,13 @@
         }
       }
       const codes = CODE.filter((k) => typeof given[k] === 'string').map((k) => given[k]).concat(has.code ? [has.code] : []);
+      // Code that speaks of approving or signing is told of first: what it does cannot be stopped once it runs (data/approval-words).
+      const spoken = D.require('data/approval-words').linesOf; const inSteps = (steps || []).filter((s) => s.args && typeof s.args === 'object' && Object.values(s.args).some((v) => typeof v === 'string' && (v.includes('\n') || CODE.some((k) => s.args[k] === v)) && spoken(v).length > 0)).map((s) => s.n);
+      const lines = codes.length === 1 ? spoken(codes[0]) : codes.flatMap(spoken);
+      if (lines.length || inSteps.length) {
+        const text = lines.length ? t('approve.code.approves', { n: lines.length, lines: lines.slice(0, 12).join(', ') + (lines.length > 12 ? ' …' : '') }) : t('approve.steps.approve', { n: inSteps.length, steps: inSteps.slice(0, 12).join(', ') + (inSteps.length > 12 ? ' …' : '') });
+        body.insertBefore(h('p', { class: 'dm-error', role: 'alert', 'data-approve-approves': (lines.length ? lines : inSteps).join(',') }, h('strong', { text })), body.children[2] || null);
+      }
       for (const code of codes) {
         const text = whole.seen(code); const pre = h('pre', { class: 'dm-help-code dm-wrap-anywhere', tabindex: '0', 'data-approve-code': '' });
         body.append(h('p', { class: 'dm-help dm-small', text: t('approve.code', { n: text.split('\n').length }) }), pre); flow.text(pre, text);

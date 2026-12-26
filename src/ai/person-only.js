@@ -4,23 +4,26 @@
  * What only a person does in a model: approve and sign (B-404, P-2782). An AI is never offered the operations in OPERATIONS, and a
  * step of one is refused wherever an AI's step comes in: the AI panel's change set (ai/step-writer, ai/write-tools), a script of the
  * AI's, the assistant's and the bridge's commands, their plans and the server's copies. Nor does an AI change an approval that is
- * there: set_entity_attributes takes any instance, so the instance's class is looked up in the model's file. The operations stay in
+ * there: set_entity_attributes takes any instance, so the instance's class is looked up in the model's file; nor says it in another
+ * way that something is approved, by a status or a property with the words in data/approval-words (P-2896). The operations stay in
  * the core, in the interface and as `model.<operation>` for the person's own code. A new operation of the core that approves or signs
  * is added here: tools/check_ways.py fails until it is.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ai/person-only', [], () => {
+  D.define('ai/person-only', ['data/approval-words'], (words) => {
     const OPERATIONS = ['set_approval'];
     /** The classes of approvals and of what ties them to things and to people, in IFC2X3, IFC4 and IFC 4.3. */
     const CLASSES = ['IFCAPPROVAL', 'IFCAPPROVALRELATIONSHIP', 'IFCRESOURCEAPPROVALRELATIONSHIP', 'IFCRELASSOCIATESAPPROVAL', 'IFCAPPROVALACTORRELATIONSHIP', 'IFCAPPROVALPROPERTYRELATIONSHIP'];
     /** Their attributes. A step that sets none of them cannot approve, so the file need not be read for it. */
     const ATTRIBUTES = new Set(['Identifier', 'Name', 'Description', 'Status', 'ApprovalStatus', 'Level', 'ApprovalLevel', 'Qualifier', 'ApprovalQualifier', 'TimeOfApproval', 'ApprovalDateTime', 'RequestingApproval',
       'GivingApproval', 'RelatedObjects', 'RelatingApproval', 'RelatedApproval', 'RelatedApprovals', 'RelatedResourceObjects', 'Actor', 'Approval', 'Role', 'ApprovedProperties']);
-    const SAID = 'only the person approves and signs, in the model\'s own form or with code of their own: leave the approval to them, and say in your answer what there is to approve';
+    const SAID = 'only the person approves and signs, also by a status or a property that says so, in the model\'s own form or with code of their own: leave the approval to them, and say in your answer what there is to approve';
     const plain = (tool) => String(tool || '').trim().replace(/^model\./, '');
     const isPersons = (tool) => OPERATIONS.includes(plain(tool));
+    /** Whether a step approves, by what it does or by what it writes. @param {{tool: string, args: any}} s */
+    const approving = (s) => isPersons(s.tool) || words.sets(s.args);
 
     /** The approvals of a file and what ties them, by STEP id and GlobalId. Stands alone: a worker gets it as text. @param {string} text */
     function approvalsIn(text) {
@@ -49,14 +52,14 @@
       return items ? items.map((x) => ({ tool: a.operation, args: Object.assign({}, a.common, x) })).concat([{ tool: a.operation, args: {} }]) : [step];
     }
     /** Why an AI may not take a step, as far as the step itself says it; null when it may. @param {string} tool @param {any} args @returns {string|null} */
-    const refusal = (tool, args) => (single({ tool, args }).some((s) => isPersons(s.tool)) ? SAID : null);
+    const refusal = (tool, args) => (single({ tool, args }).some(approving) ? SAID : null);
     /**
      * Why an AI may not take some of these steps, the model's file looked in too; null when it may take them all. A file that cannot be
      * read is no yes. @param {string} datasetId @param {{tool: string, args: any}[]} steps @returns {Promise<string|null>}
      */
     async function check(datasetId, steps) {
       const all = steps.flatMap(single);
-      if (all.some((s) => isPersons(s.tool))) return SAID;
+      if (all.some(approving)) return SAID;
       const ids = all.filter((s) => plain(s.tool) === 'set_entity_attributes' && s.args && Object.keys(s.args.attributes || {}).some((k) => ATTRIBUTES.has(k)))
         .map((s) => String(s.args.id === undefined || s.args.id === null ? '' : s.args.id).trim()).map((id) => (id.length < 22 ? id.replace(/^#?0*(?=\d+$)/, '') : id));
       if (!ids.length) return null;

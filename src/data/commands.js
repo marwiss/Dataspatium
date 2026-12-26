@@ -19,8 +19,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check', 'data/commands-tables', 'data/commands-ground', 'data/commands-models'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, pictures, pictureCommands, flowCheck, tableCommands, groundCommands, modelCommands) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check', 'data/commands-tables', 'data/commands-ground', 'data/commands-models', 'data/approval-words'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, pictures, pictureCommands, flowCheck, tableCommands, groundCommands, modelCommands, approvalWords) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200; const MAX_PARTS = 500;
       const MAX_TEXT = 8000;
@@ -181,15 +181,42 @@
         return missing.length ? Object.assign({}, args, { params: JSON.stringify(Object.assign(params, Object.fromEntries(missing.map((p) => [p.name, p.default])))) }) : args;
       }
 
+      /** The commands with a status of an issue's. */
+      const STATUS_COMMANDS = new Set(['create_issue', 'change_issue', 'cde_create_topic']);
+      /** The operations that choose, order or name rows and columns, and write no value. */
+      const CHOOSES = /^(regex_filter|delete_rows?|keep_top|sort_rows|remove_\w+|drop_columns|reorder_columns|sample_rows|set_type)$/;
+      /**
+       * Whether an operation on a table writes an approval: a value in a table of issues, which an export or a server takes as the issue's
+       * status, or a table written in a model whose columns say it. What a formula puts together is not seen. @param {any} a apply_operation's arguments
+       */
+      async function tableApproves(a) {
+        const id = String(a.operation).replace(/^table\./, ''); let params; try { params = operationParams(a); } catch (_e) { return false; }
+        const texts = (/** @type {any} */ v) => (typeof v === 'string' ? (/^\s*[[{]/.test(v) ? (() => { try { return texts(JSON.parse(v)); } catch (_e) { return [v]; } })() : [v]) : v && typeof v === 'object' ? Object.values(v).flatMap(texts) : []);
+        if (id === 'ifc_apply_table') {
+          const from = await dataset(params.table).catch(() => null); if (!from) return false; const { engine } = await datasets.ensureOpen(from.id);
+          for (const c of await datasets.columns(from.id)) {
+            const q = datasets.quoteIdent(c.name); const got = await engine.exec(`select distinct ${q} from data where ${q} is not null limit 5000`);
+            const names = [c.name, c.sourceName, c.label].filter(Boolean).map((x) => String(x).split('.').pop());
+            if ((got[0] ? got[0].values : []).some((/** @type {any[]} */ r) => names.some((n) => approvalWords.field(n, r[0], { own: true })))) return true;
+          }
+          return false;
+        }
+        const at = await dataset(a.dataset).catch(() => null); if (!at || CHOOSES.test(id) || !(at.source && at.source.format === 'bcf')) return false;
+        return texts(params).some(approvalWords.approves);
+      }
       /**
        * Why an AI may not run a command with these arguments: a step of theirs approves or signs, or changes an approval that is there
-       * (ai/person-only). Null when it may; what is wrong with the arguments otherwise, the run says.
+       * (ai/person-only), or it writes a status with the words that say so (data/approval-words): in an issue here or on a server, in a
+       * table of issues, in what a table writes in a model, or in a sheet. Null when it may; what is wrong with the arguments otherwise, the run says.
        * @param {string} name @param {any} args @returns {Promise<string|null>}
        */
       async function personsPart(name, args) {
         const asked = resolve(name, args); const a = asked.args || {}; let steps = null;
+        if (STATUS_COMMANDS.has(asked.name) && approvalWords.approves(a.status)) return t('commands.issue.err.approve', { value: a.status });
+        if (/_(sheets?|title_block)$/.test(asked.name) && approvalWords.sets(a)) return t('commands.err.person');
         if (asked.name === 'change_model' || asked.name === 'check_model_changes') steps = a.steps;
         else if (asked.name === 'apply_operation' && String(a.operation).replace(/^table\./, '') === 'ifc_changeset') steps = a.params;
+        else if (asked.name === 'apply_operation' && await tableApproves(a)) return t('commands.err.person');
         if (asked.name === 'create_flow') {
           const all = /** @type {any[]} */ ([]); try { const list = JSON.parse(a.steps); if (!flows.check(list)) D.require('data/step-words').walk(list, (s) => { if (s.type === 'command') all.push(s.params); }); } catch (_e) { return null; }
           for (const p of all) { let inner = p.args || {}; if (typeof inner === 'string') { try { inner = JSON.parse(inner); } catch (_e) { continue; } } const no = await personsPart(p.command, inner); if (no) return no; }

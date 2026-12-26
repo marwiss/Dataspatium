@@ -45,7 +45,7 @@
       await refused(assert, 'change_issue', Object.assign({}, base, { status: 'Godkänd' }), t('commands.issue.err.approve', { value: 'Godkänd' })); await refused(assert, 'change_issue', Object.assign({}, base, { elements: [w] }), t('commands.issue.err.model'));
       await refused(assert, 'change_issue', Object.assign({}, base, { model: m.id, elements: ['0Finns0inte00000000000'] }), t('commands.issue.err.elements', { name: 'Ärendehuset', list: '0Finns0inte00000000000' }));
       await refused(assert, 'list_issues', { dataset: m.id, issue: null, status: null }, t('commands.issue.err.dataset', { name: 'Ärendehuset', list: (await datasets.list()).filter(merge.isTopics).map((x) => x.name).join(', ') }));
-      const { approves } = D.require('data/commands-issues'); assert.deepEqual(['Approved', 'Godkänt', 'Genehmigt', 'Ej godkänd', 'Not approved', 'Closed', 'Avvisad'].map(approves), [true, true, true, false, false, false, false]);
+      const { approves } = D.require('data/approval-words'); assert.deepEqual(['Approved', 'Godkänt', 'Genehmigt', 'Ej godkänd', 'Not approved', 'Closed', 'Avvisad'].map(approves), [true, true, true, false, false, false, false]);
       return 'ok';
     } finally { for (const x of await datasets.list('all')) if (!before.has(x.id)) await datasets.remove(x.id).catch(() => {}); }
   }, 120000);

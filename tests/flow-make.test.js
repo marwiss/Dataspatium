@@ -79,7 +79,7 @@
     try {
       const change = JSON.stringify([{ tool: 'set_approval', name: 'Granskning', status: 'Approved', ids: [1] }]); const steps = [command('change_model', { dataset: id, steps: change })]; let times = 0;
       const no = await commands.run('create_flow', { name: 'Godkänner', steps: JSON.stringify(steps) }, { ai: true, approve: async () => { times++; return true; } }); assert.ok(!no.ok && no.error === t('commands.err.person') && !times, JSON.stringify(no));
-      const hidden = [{ type: 'each', params: { items: '1', as: 'x' }, steps: [command('change_model', { dataset: id, steps: change.replace('set_approval', 'set_{{word}}') })] }]; const flow = await make(assert, 'Döljer', hidden, {}, { ai: true, approve: async () => true }); made.push(flow.id); assert.ok((await flows.get(flow.id)).ai);
+      const hidden = [{ type: 'each', params: { items: '1', as: 'x' }, steps: [command('change_model', { dataset: id, steps: change.replace('set_approval', 'set_{{word}}').replace('Approved', '{{state}}') })] }]; const flow = await make(assert, 'Döljer', hidden, {}, { ai: true, approve: async () => true }); made.push(flow.id); assert.ok((await flows.get(flow.id)).ai);
       const stored = await flows.get(flow.id); stored.steps[0].steps[0].params.args.steps = change; const ran = await flows.run(stored, { approve: async () => { times++; return true; } }); assert.ok(!ran.ok && !times && ran.steps.some((s) => s.message === t('commands.err.person')), JSON.stringify(ran.steps)); return 'refused';
     } finally { for (const f of made) await flows.remove(f); await datasets.remove(id); }
   });

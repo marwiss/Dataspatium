@@ -10,14 +10,12 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands-issues', ['data/datasets', 'data/bcf-xml'], (datasets, bcfXml) => {
+  D.define('data/commands-issues', ['data/datasets', 'data/bcf-xml', 'data/approval-words'], (datasets, bcfXml, approvalWords) => {
     const t = (k, p) => D.t(k, p); const say = (k, p) => t('commands.issue.' + k, p);
     /** What an issue has by the command's words, and the column of BCF each is kept in. */
     const FIELDS = { title: 'title', description: 'description', type: 'topic_type', status: 'topic_status', priority: 'priority', assigned_to: 'assigned_to', due_date: 'due_date', labels: 'labels' };
     const MAX = 200;
     const low = (v) => String(v || '').trim().toLowerCase(); const q = datasets.quoteIdent;
-    /** Whether a status says that something is approved; one that denies it does not. @param {string} s */
-    const approves = (s) => /godk[äa]n|approv|genehmig|freigegeb|accept/i.test(s) && !/\b(ej|inte|icke|not|nicht|non)\b|un-?approv|disapprov|ogodk/i.test(s);
 
     /** @param {{define: (what: any) => any, dataset: (ref: string) => Promise<any>, modelDataset: (ref: string) => Promise<any>}} own */
     function add({ define, dataset, modelDataset }) {
@@ -46,7 +44,7 @@
         for (const [k, c] of Object.entries(FIELDS)) {
           if (a[k] === null || a[k] === undefined) continue; const v = String(a[k]).trim(); out[c] = v;
           if (k === 'due_date' && v && !(out[c] = bcfXml.dateTime(v))) throw new Error(say('err.date', { value: v }));
-          if (k === 'status' && approves(v)) throw Object.assign(new Error(say('err.approve', { value: v })), { refused: true });
+          if (k === 'status' && approvalWords.approves(v)) throw Object.assign(new Error(say('err.approve', { value: v })), { refused: true });
         }
         if (out.title === '') throw new Error(say('err.title')); return out;
       }
@@ -111,6 +109,6 @@
         },
       });
     }
-    return { add, approves, FIELDS };
+    return { add, FIELDS };
   });
 })();
