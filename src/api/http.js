@@ -77,6 +77,7 @@
      * @returns {Promise<{ok: boolean, status: number, statusText: string, headers: Headers, url: string, text: string, buffer: ArrayBuffer|null, body?: ReadableStream|null, contentType: string, ms: number}>}
      */
     async function request(req) {
+      D.require('platform/person-addresses').guard(req.url);
       // Real servers are contacted only with the user's consent for API fetches (asked once); the app's own
       // virtual sources (dataspatium-asset://, used by presets and tests) never leave the page.
       // `ask: false` (a flow at start): only a consent already kept lets the request go out.

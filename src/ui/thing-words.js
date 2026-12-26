@@ -281,10 +281,27 @@
     }
     /** What a property of a row says something of, from recordLabels. @param {any} x @param {Map<any, string>|null|undefined} labels */
     const thingOn = (x, labels) => (labels && typeof x.step_id === 'number' && labels.get('on ' + x.step_id)) || '';
-    /** recordLabels of a file for a server's rows, with the units of their values told on them. @param {Uint8Array} bytes @param {any[]} rows @returns {Promise<Map<any, string>>} */
-    async function readLabels(bytes, rows) {
-      const labels = recordLabels(new TextDecoder().decode(bytes), rows.map((x) => x.step_id), rows.map((x) => x.guid));
-      await tellUnits(rows, async () => bytes, (x) => labels.get(x.step_id) || ''); return labels;
+    /**
+     * recordLabels of a file for a server's rows, with the units of their values told on them. @param {Uint8Array} bytes @param {any[]} rows
+     * @param {boolean} [unsure] the file may have other numbers than the server's: a record is named only when it says what the row's own side says @returns {Promise<Map<any, string>>}
+     */
+    async function readLabels(bytes, rows, unsure = false) {
+      const text = new TextDecoder().decode(bytes); let mine = rows;
+      if (unsure) { const own = recordsOf(text, rows.map((x) => x.step_id)); mine = rows.filter((x) => says(own.get(x.step_id), x)); }
+      const labels = recordLabels(text, mine.map((x) => x.step_id), rows.map((x) => x.guid));
+      await tellUnits(mine, async () => bytes, (x) => labels.get(x.step_id) || ''); return labels;
+    }
+    /** The attributes of records by their numbers, as they are written. @param {string} text @param {any[]} ids @returns {Map<number, string[]>} */
+    function recordsOf(text, ids) {
+      const wanted = new Set(ids.filter((x) => typeof x === 'number')); const out = new Map();
+      if (wanted.size) for (const m of text.matchAll(/^#(\d+)\s*=\s*IFC[A-Z0-9_]+\s*\((.*)\)\s*;/gmi)) if (wanted.has(Number(m[1]))) out.set(Number(m[1]), topLevel(m[2]));
+      return out;
+    }
+    /** Whether a record is the one a server's row is about: it has the row's GlobalId, or the value the row gives as this side's. @param {string[]|undefined} args @param {any} x */
+    function says(args, x) {
+      if (!args) return false; if (x.guid && !x.path && args[0] === `'${x.guid}'`) return true;
+      const told = (/** @type {any} */ v) => { const list = valuesIn(v, true); return list ? (list.length ? JSON.stringify(list.map((/** @type {any} */ p) => p.v)) : '') : v && typeof v === 'object' && typeof v.step_id === 'number' ? '#' + v.step_id : typeof v === 'string' && /^#\d+$/.test(v) ? v : ''; };
+      const want = x.attribute ? told(x.ours) : ''; return !!want && args.some((a) => told(a) === want);
     }
     /**
      * The record of a conflict's row, its class and name: the model's own, else as a side of the record's own row gives it, else its class.

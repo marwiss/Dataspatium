@@ -177,6 +177,21 @@
       return promise;
     }
 
+    /**
+     * How often a test that takes long is named in the log while it runs (P-3131): a page that is stopped from outside says no more of what it
+     * was doing, and what the browser itself writes comes last in the log whenever it was written.
+     */
+    const STILL_MS = 120000;
+    /**
+     * `work`, or an error of its own after `ms`, when `stuck` has put right what later tests need and says what was found.
+     * @template T @param {Promise<T>} work @param {number} ms @param {string} what @param {() => string|Promise<string>} stuck @returns {Promise<T>}
+     */
+    async function within(work, ms, what, stuck) {
+      let timer = 0; work.catch(() => {});
+      const late = new Promise((_r, reject) => { timer = setTimeout(async () => { const said = await Promise.resolve().then(stuck).catch(String); reject(new Error(`${what} has not come in ${Math.round(ms / 1000)} s: ${said}`)); }, ms); });
+      try { return await Promise.race([work, /** @type {Promise<any>} */ (late)]); } finally { clearTimeout(timer); }
+    }
+
     /** Browser noise that is no error in the app: ResizeObserver reports a loop it already resolved. */
     const BENIGN = /ResizeObserver loop/;
 
@@ -325,8 +340,9 @@
         const t0 = performance.now(); const before = refusals ? refusals() : 0; const before3d = drawn3d();
         let line;
         const deadline = deadlineFor(t);
+        const slow = setInterval(() => console.log(`DATASPATIUM-LOG: STILL | ${t.file} | ${t.name} :: ${Math.round((performance.now() - t0) / 1000)} s`), STILL_MS);
         try {
-          const detail = await Promise.race([t.fn(assert), deadline]).finally(() => { if (deadline.stop) deadline.stop(); });
+          const detail = await Promise.race([t.fn(assert), deadline]).finally(() => { clearInterval(slow); if (deadline.stop) deadline.stop(); });
           pass++;
           line = `OK | ${t.name} :: ${detail === undefined ? 'ok' : String(detail)} (${Math.round(performance.now() - t0)} ms)`;
         } catch (err) {
@@ -388,6 +404,6 @@
       }
     }
 
-    return { test, restores, putBack, leftOpen, differs, kept, consentKept, takeAway, runPageScripts, said, loading, run, progress: () => at, assert, extensionFor, partition, pick };
+    return { test, restores, putBack, leftOpen, differs, kept, consentKept, takeAway, runPageScripts, said, within, loading, run, progress: () => at, assert, extensionFor, partition, pick };
   });
 })();

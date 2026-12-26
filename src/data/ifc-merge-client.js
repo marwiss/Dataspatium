@@ -31,6 +31,15 @@
       if (give && v.byteOffset === 0 && v.byteLength === v.buffer.byteLength && v.buffer instanceof ArrayBuffer) return v.buffer;
       return (await turns.copy(v)).buffer;
     }
+    /**
+     * The base for afterwards, when the units of the conflicts' values are read (ui/thing-words tellUnits): it has every record both sides
+     * changed, and the units those values were written in. One that is handed over is kept as a Blob, which the browser may put on disk (P-3142).
+     * @param {Uint8Array|ArrayBuffer} base @param {boolean} give @returns {() => Promise<Uint8Array>}
+     */
+    function keepBase(base, give) {
+      const blob = give ? new Blob([/** @type {any} */ (base)]) : null;
+      return async () => (blob ? new Uint8Array(await blob.arrayBuffer()) : base instanceof Uint8Array ? base : new Uint8Array(base));
+    }
     /** What the worker could not do, in words: a file that does not read names its side and line. */
     function failure(m) {
       if (m.code === 'IFC3WAY_PARSE' && m.input) {
@@ -102,9 +111,8 @@
      */
     async function merge(baseBytes, oursBytes, theirsBytes, options = {}) {
       const give = !!options.transfer;
-      const result = await run([await bufferOf(baseBytes, give), await bufferOf(oursBytes, give), await bufferOf(theirsBytes, give)], options);
-      // The base has every record both sides changed; handed over, it is gone, and the values go without their units.
-      await D.require('ui/thing-words').tellUnits(result.conflicts, async () => (baseBytes instanceof Uint8Array ? baseBytes : new Uint8Array(baseBytes)));
+      const kept = keepBase(baseBytes, give); const result = await run([await bufferOf(baseBytes, give), await bufferOf(oursBytes, give), await bufferOf(theirsBytes, give)], options);
+      await D.require('ui/thing-words').tellUnits(result.conflicts, kept);
       return result;
     }
 
@@ -126,8 +134,8 @@
       // The model's file was read for this merge alone, so it is handed over rather than copied.
       const cde = options.cde || (meta.source && meta.source.cde);
       const ours = cde && cde.documentId ? await D.ensure(['share'], () => D.require('data/review-memory').withAdded(datasetId, cde, own.bytes, baseBytes instanceof Uint8Array ? baseBytes : new Uint8Array(baseBytes))) : own.bytes;
-      const result = await run([await bufferOf(baseBytes, give), await bufferOf(ours, true), await bufferOf(theirsBytes, give)], Object.assign({ quantities: true }, options, { idFloor: floor }));
-      await D.require('ui/thing-words').tellUnits(result.conflicts, async () => (baseBytes.byteLength ? (baseBytes instanceof Uint8Array ? baseBytes : new Uint8Array(baseBytes)) : ((await model.original(datasetId)) || { bytes: null }).bytes));
+      const kept = keepBase(baseBytes, give); const result = await run([await bufferOf(baseBytes, give), await bufferOf(ours, true), await bufferOf(theirsBytes, give)], Object.assign({ quantities: true }, options, { idFloor: floor }));
+      await D.require('ui/thing-words').tellUnits(result.conflicts, kept);
       return Object.assign(result, { fileName: own.name });
     }
 

@@ -238,15 +238,18 @@
   test('requirement sheet: IfcOpenShell\'s templates give the sets of a class with their releases (Pyodide)', async (assert) => {
     const wanted = new URLSearchParams(location.search).get('python') === '1';
     if (!wanted && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them)';
-    const { sheet } = await parts(); const bridge = await D.ensure(['engines'], () => D.require('data/python-bridge').bridge); await bridge.start(); sheet.forget();
+    const { sheet } = await parts(); const bridge = await D.ensure(['engines'], () => D.require('data/python-bridge').bridge); sheet.forget();
+    // Python that does not answer is ended, so that this test alone fails and those after it get a session of their own (P-3131).
+    const stuck = () => { const said = `Python is ${bridge.state}, with ${bridge.waiting} in line`; const engine = bridge.engine; bridge.forget(); bridge.engine = null; bridge.setState('idle'); if (engine) engine.close().catch(() => {}); return said; };
+    await D.require('tests/harness').within(bridge.start(), 180000, 'Python', stuck);
     try {
-      const got = await sheet.standard(['IfcDoor', 'IfcPile', 'IfcCovering.CEILING']);
+      const got = await D.require('tests/harness').within(sheet.standard(['IfcDoor', 'IfcPile', 'IfcCovering.CEILING']), 90000, 'the templates\' answer', stuck);
       assert.deepEqual(got.IfcDoor.Pset_DoorCommon.WindLoadRating, { types: ['IFCLABEL'], versions: ['IFC4X3_ADD2', 'IFC4'] });
       // The app's own list of what IFC2X3 lacks says the same as the templates.
       assert.ok(!Object.values(got.IfcPile.Pset_PileCommon).some((p) => p.versions.includes('IFC2X3'))); assert.ok(got['IfcCovering.CEILING'].Pset_CoveringCommon.FireRating.versions.includes('IFC2X3'));
       return Object.keys(got).map((k) => k + ' ' + Object.keys(got[k]).length).join(', ');
     } finally { sheet.forget(); }
-  }, 600000);
+  }, 300000);
 
   test('requirement sheet: a quantity stands in BaseQuantities by its older name in IFC2X3, and the check finds it there (P-1152)', async (assert) => {
     const { sheet, tables } = await parts();

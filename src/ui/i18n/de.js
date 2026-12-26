@@ -5884,6 +5884,7 @@
     'flows.err.step.command': 'Den Befehl {name} gibt es nicht.',
     'bridge.relay.on': 'Dienste, die den Browser nicht zulassen, werden jetzt über die Brücke abgerufen.',
     'bridge.relay.off': 'Über die Brücke wird nichts mehr abgerufen.',
+    'api.err.person': 'Nur Sie selbst machen eine Version für alle zugänglich oder geben einer Datei eine feste Adresse, auf der eigenen Seite des Servers. Die App sendet keine solche Anfrage.',
     'api.err.bridge': 'Der Abruf von {host} über die Brücke ist fehlgeschlagen: {message}',
     'api.err.nocors': '{host} lässt keine Anfragen aus dem Browser zu (CORS), die Antwort ist hier also nicht lesbar. Die Brücke auf dem eigenen Computer kann sie abrufen: mit --allow-host {host} starten (-AllowHosts {host} in PowerShell), in Importieren verbinden und in Verwalten unter „Internetzugriff“ „Über die Brücke abrufen“ einschalten.',
     'bridge.err.token': 'Die Brücke hat das Token abgelehnt. Das Token aus dem Fenster der Brücke kopieren.',
