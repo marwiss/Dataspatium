@@ -245,6 +245,55 @@
     } finally { for (const c of saved) await charts.remove(c.id).catch(() => {}); }
   }, 120000);
 
+  /** A promise and what lets it go. */
+  const gate = () => { let open = () => {}; const shut = new Promise((done) => { open = () => done(null); }); return { shut, open }; };
+  /** Rita's first page stands and answers, now and a while after: its Fler alternativ opens. */
+  async function answers(/** @type {any} */ { waitFor, q }, /** @type {any} */ assert, /** @type {string} */ when) {
+    await waitFor(() => q('.dm-center [data-draw-start]'), 20000, 'the first page of Rita'); await new Promise((go) => setTimeout(go, 400));
+    assert.ok(!q('.dm-center').hasAttribute('data-held') && !q('.dm-right [data-held]') && !q('.dm-right').hasAttribute('data-held'), when + ': the page is not held');
+    const more = q('[data-draw-start-more]'); const was = more.open; more.querySelector('summary').click(); assert.equal(more.open, !was, when + ': a press answers');
+  }
+
+  test('tool row: a chart still read when the person has left Visualisera holds nothing in Rita (P-2882)', async (assert) => {
+    const charts = D.require('viz/charts'); const list = charts.list; const get = charts.get; let saved = null;
+    try {
+      return await withRow(assert, ['table', 'model'], async (app) => {
+        const { shell, ds, waitFor } = app; saved = await charts.save(charts.create('vega', ds.table, 'Diagram')); await shell.activate('visualisera'); await waitFor(() => app.q('.dm-gallery-card'), 20000, 'the gallery');
+        for (const [ask, name, when] of /** @type {any[]} */ ([[{ openModelDrawings: { datasetId: ds.model.id } }, 'list', 'the drawings of a model'], [{ openChartId: saved.id }, 'get', 'a chart']])) {
+          await shell.activate('visualisera'); await new Promise((go) => setTimeout(go, 300)); const real = name === 'list' ? list : get; const g = gate(); let asked = false;
+          charts[name] = async (/** @type {any[]} */ ...a) => { asked = true; await g.shut; return real(...a); };
+          shell.store.set(ask); await waitFor(() => asked, 5000, 'the chart asked for'); charts[name] = real;
+          shell.store.set({ selectedId: ds.table.id }); await shell.activate('rita'); await answers(app, assert, when + ', still read');
+          g.open(); await answers(app, assert, when + ', read');
+        }
+      });
+    } finally { charts.list = list; charts.get = get; if (saved) await charts.remove(/** @type {any} */ (saved).id).catch(() => {}); }
+  }, 120000);
+
+  test('tool row: a building begun in Rita and left at once leaves a first page that answers (P-2882)', async (assert) => withRow(assert, ['table'], async (app) => {
+    const { shell, ds, waitFor, q } = app; await D.ensure(['model-new']).catch(() => null); const recipes = D.require('data/recipes'); const recall = recipes.recall; const before = new Set(shell.store.get().datasets.map((/** @type {any} */ d) => d.id)); const g = gate();
+    try {
+      shell.store.set({ selectedId: ds.table.id }); await shell.activate('rita'); await answers(app, assert, 'at first');
+      recipes.recall = async (/** @type {any} */ id) => { if (!before.has(id)) await g.shut; return recall(id); };
+      q('[data-draw-start-way="house"]').click(); await waitFor(() => !before.has(shell.store.get().selectedId) && q('.dm-center').hasAttribute('data-held'), 30000, 'the building chosen, and its view read');
+      shell.store.set({ selectedId: ds.table.id }); await answers(app, assert, 'back before the view came'); g.open(); await answers(app, assert, 'when the view was read');
+    } finally { recipes.recall = recall; g.open(); for (const d of shell.store.get().datasets) if (!before.has(d.id)) await datasets.remove(d.id).catch(() => {}); }
+  }), 120000);
+
+  test('tool row: a view that does not come gives way to what happened, with a way to try again (P-2882)', async (assert) => withRow(assert, ['table', 'table2', 'map'], async ({ ds, open, page, waitFor, q, shell }) => {
+    const recipes = D.require('data/recipes'); const recall = recipes.recall; const columns = datasets.columns; const free = () => !q('.dm-center').hasAttribute('data-held') && !q('.dm-toolrow').hasAttribute('data-held');
+    const again = async (/** @type {string} */ key) => {
+      await waitFor(() => q('.dm-center [data-view-failed]'), 20000, 'what happened'); assert.ok(free() && /Provfel/.test(q('[data-view-failed]').textContent), 'said, and nothing held');
+      recipes.recall = recall; datasets.columns = columns; q('[data-view-failed] dm-button button').click(); await page(key);
+    };
+    try {
+      open('table'); await page('table');
+      recipes.recall = async () => { throw new Error('Provfel'); }; open('map'); await again('map');
+      open('table'); await page('table'); datasets.columns = async () => { throw new Error('Provfel'); }; open('table2'); await again('table2');
+      assert.equal(shell.store.get().selectedId, ds.table2.id);
+    } finally { recipes.recall = recall; datasets.columns = columns; }
+  }), 120000);
+
   test('tool row: the graph in WebGL never shows the rectangle, which it has not got (P-2029)', async (assert) => withRow(assert, ['table', 'graph'], async ({ page, step, open, waitFor, q, root }) => {
     open('table'); await page('table'); open('graph'); await page('graph'); assert.ok(q('.dm-toolrow [data-view-tool="selectBox"]'), 'Cytoscape has it');
     const shown = /** @type {boolean[]} */ ([]);
