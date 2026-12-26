@@ -97,6 +97,7 @@
     'commands.read.left': 'Left to read: {n}. Run it again for more pages, or name the pictures.',
     'commands.read.nothing': 'Every page has its text already.',
     'commands.read.unsure': 'The reading of {name} is unsure ({n} per cent). Compare with the picture.',
+    'commands.do.check_plan_schema': 'Check a German plan against schema files',
     'shell.view.failed': '{name} could not be shown',
     'shell.view.retry.tip': 'Reads the dataset once more',
     'rulelib.bare.lift-door': 'The width of the lift door',

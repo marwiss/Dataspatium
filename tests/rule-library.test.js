@@ -384,8 +384,8 @@
       '  {"tool": "create_element", "storey": "Plan 1", "ifc_class": "IfcStair", "name": "S1", "at": [20, 2], "z": 0, "rotation": None, "shape": None, "stair": {"risers": None, "riser_height": None, "tread_length": None, "width": 1, "thickness": 0.2, "landing": None, "rise": None, "max_riser": 0.18, "end": [20, 6.5]}, "part_of": None, "host": None},',
       '  {"tool": "create_element", "storey": None, "ifc_class": "IfcRailing", "predefined_type": "HANDRAIL", "name": "S1 rails", "at": None, "z": None, "rotation": None, "shape": None, "stair": None, "railing": {"path": None, "height": 0.9, "rail": 0.04, "spacing": 1.2, "panel": None, "sides": "both", "inset": 0.05}, "part_of": "new-4", "host": None}])',
       'w = [ifcopenshell.guid.new() for _ in range(2)]',
-      'm.create_entity("IfcDoor", w[0], None, "Aufzugstür EG", OverallWidth=0.9)',
-      'm.create_entity("IfcDoor", w[1], None, "Facelift door", OverallWidth=0.9)',
+      'm.create_entity("IfcDoor", w[0], None, "Aufzugstür EG", OverallWidth=0.9, OverallHeight=2.1)',
+      'm.create_entity("IfcDoor", w[1], None, "Facelift door", OverallWidth=0.9, OverallHeight=2.1)',
       'print("MEASURES", json.dumps(dataspatium._ifc_rule_measures(m)))',
     ].join('\n');
     const out = await bridge.run(code);
