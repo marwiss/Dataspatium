@@ -233,7 +233,7 @@
         stopParts(); stopCalibration();
         // The placement's fields would stand between the buttons and what is found.
         if (!was) s.placing = null;
-        if (!was) s.parts = { item, panel: D.require('ui/bearbeta/drawing-parts').create(ctx, { view, item, name: nameOf(item), storey: o.storey, host: o.parts, go, again: () => { const line = lines.get(o.datasetId); const same = line && line.state.items.find((/** @type {any} */ x) => keyOf(x) === keyOf(item)); if (same && line.storey === item.storey) line.openParts(same, true); }, placed: () => { save(); draw(item).catch((err) => D.log('plan-underlays', err)); }, laid: () => item.kind === 'dxf' || scaled(item), done: () => { s.parts = null; render(); } }) };
+        if (!was) s.parts = { item, panel: D.require('ui/bearbeta/drawing-parts').create(ctx, { view, item, name: nameOf(item), storey: o.storey, host: o.parts, go, again: () => { const line = lines.get(o.datasetId); const same = line && line.state.items.find((/** @type {any} */ x) => keyOf(x) === keyOf(item)); if (same && line.storey === item.storey) line.openParts(same, true); }, calibrate: () => { calibrate(item); render(); }, placed: () => { save(); draw(item).catch((err) => D.log('plan-underlays', err)); }, laid: () => item.kind === 'dxf' || scaled(item), done: () => { s.parts = null; render(); } }) };
         render();
       }
       function stopParts() { if (s.parts) s.parts.panel.destroy(); s.parts = null; }

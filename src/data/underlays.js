@@ -174,6 +174,8 @@
       if (!got) throw new Error(D.t(file && which === 'original' ? 'document.original.missing' : 'model.plan.underlays.nofile'));
       return got;
     }
+    /** What an item shows, whatever its placement: its dataset, file and page. @param {any} item */
+    const keyOf = (item) => [item.dataset, item.kind, item.file || '', item.kind === 'pdf' ? item.page || 1 : ''].join('|');
     /**
      * What an underlay shows, read once per dataset, file and page: a DXF drawing's lines (flat polylines in its own units) with
      * the units confirmed at its import, else its $INSUNITS's, and whether its axes are swapped, or a raster with its size in its own
@@ -182,8 +184,7 @@
      * @returns {Promise<{kind: 'dxf', lines: number[][], texts: any[], units: string, swapped: boolean, bounds: number[], cut: boolean}|{kind: 'image'|'pdf', image: any, size: number[], pages?: number}>}
      */
     function sourceOf(item) {
-      const key = [item.dataset, item.kind, item.file || '', item.kind === 'pdf' ? item.page || 1 : ''].join('|');
-      return keep(key, async () => {
+      return keep(keyOf(item), async () => {
         if (item.kind === 'dxf') {
           const got = await model.original(item.dataset);
           if (!got) throw new Error(D.t('model.err.nofile'));
@@ -275,6 +276,6 @@
       return [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[1]))];
     }
 
-    return { settle, retake, FORM, UNITS, DXF_UNITS, KINDS, PDF_DPI, normalize, itemsOf, read, readAway, write, hold, change, candidates, filesOf, transformOf, twoPoint, sourceOf, bytesOf, bitmapOf, pdfPage, geometryOf, extentOf, originTurned, forget };
+    return { settle, retake, FORM, UNITS, DXF_UNITS, KINDS, PDF_DPI, normalize, itemsOf, read, readAway, write, hold, change, candidates, filesOf, transformOf, twoPoint, keyOf, sourceOf, bytesOf, bitmapOf, pdfPage, geometryOf, extentOf, originTurned, forget };
   });
 })();

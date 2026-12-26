@@ -25,7 +25,7 @@
     /** @param {{define: (what: any) => any, modelDataset: (ref: string) => Promise<any>, dataset: (ref: string) => Promise<any>}} own */
     function add({ define, dataset, modelDataset }) {
       const kit = () => D.ensure(['bearbeta', 'ai'], () => ({ underlays: D.require('data/underlays'), reading: D.require('data/underlay-drawing'), parts: D.require('data/drawing-parts'), finds: D.require('data/drawing-finds'), set: D.require('data/drawing-set'), pages: D.require('data/page-storeys'),
-        apart: D.require('data/drawings-apart'), tools: D.require('ui/bearbeta/model-tools'), place: D.require('data/underlay-place'), storey: D.require('viz/ol-storey') }));
+        apart: D.require('data/drawings-apart'), note: D.require('ui/bearbeta/scale-note'), sizes: D.require('data/drawing-scale'), tools: D.require('ui/bearbeta/model-tools'), place: D.require('data/underlay-place'), storey: D.require('viz/ol-storey') }));
 
       /** The model's storeys with their plans, each by the key the steps and the underlays name it with. */
       async function storeysOf(k, d) {
@@ -218,12 +218,15 @@
             if (summary.cut) notes.push(t('model.plan.parts.cut'));
             if (read.scale.own && Math.abs(read.scale.own - item.scale) > NEAR * item.scale) notes.push(say('scale.other', { used: ratio(item.scale), said: ratio(read.scale.own) }));
             if (item.kind !== 'dxf') { notes.push(say('unverified')); if (!read.scale.own) notes.push(say('scale.unproved', { n: item.kind === 'image' ? num(item.scale, 2) : ratio(item.scale) })); }
+            // What the doors say of the scale: a suggestion for the person, told at once when no building is like what it is now.
+            const facts = await k.reading.factsFor(item, read.source, ctx.signal).catch((err) => { D.log('commands', err); return null; }); const hint = facts && k.note.suggested(item, facts); const size = facts && k.note.words(item, facts, item.scale); const door = facts && k.sizes.seen(facts, k.underlays.transformOf(item).factor).door;
+            if (size && size.odd) notes.unshift(size.text + ' ' + t('model.plan.scale.' + size.odd));
             if (read.from === 'scan') notes.push(say('texts'));
             if (lay && lay.moved) notes.push(say('moved', { x: num(lay.origin[0], 3), y: num(lay.origin[1], 3) }));
             if (made.rest) notes.push(t('model.plan.parts.rest', { n: made.rest, max: D.require('ai/model-ops').LIMITS.max_steps }));
             if (made.leftOut.open) notes.push(t('model.plan.parts.unwalled', { n: made.leftOut.open }));
             const grain = (Number(read.source && read.source.grain) || 0) * factor * 1000;
-            return { underlay: no + 1, storey: at.key, read_from: read.from, scale: item.scale, scale_stated: read.scale.own, exact_mm: read.from === 'dxf' ? null : Math.max(1, Math.round(grain)),
+            return { underlay: no + 1, storey: at.key, read_from: read.from, scale: item.scale, scale_stated: read.scale.own, scale_suggested: hint ? hint.scale : null, door_width: door ? round(door) : null, exact_mm: read.from === 'dxf' ? null : Math.max(1, Math.round(grain)),
               layers: summary.layers.map((x) => ({ name: x.name, role: roles.layers[x.name] || null, block: false })).concat(summary.blocks.map((x) => ({ name: x.name, role: roles.blocks[x.name] || null, block: true }))),
               parts: drawings.map((x, i) => ({ part: i + 1, name: x.name || null, read: i === which })),
               measures: { wall_height: measures.wallHeight, door_height: measures.doorHeight, window_height: measures.windowHeight, sill: measures.sill, slab_thickness: measures.slabThickness, stair_rise: measures.stairRise },

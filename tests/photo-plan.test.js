@@ -87,4 +87,55 @@
     for (const c of [[60, 60, 70], [40, 60, 170]]) { const p = photo({ w: 700, h: 520, ink: () => c }); const { ink } = lines.inkOf(p.rgba, p.width, p.height); assert.equal(colors.planes(p.rgba, p.width, p.height, ink), null, String(c)); }
     return 'ok';
   }, 60000);
+
+  test('photo plan P-2999: the scale is suggested by the doors, else by the walls, and a scale no house has is told of', async (assert) => {
+    await loaded();
+    const scale = D.require('data/drawing-scale'); const drawing = read(photo()); const facts = await scale.factsOf(drawing); const told = JSON.stringify(facts);
+    assert.equal(facts.doors, 6, told); const got = scale.suggest(facts); assert.ok(got.by === 'doors' && Math.abs(got.factor / PX - 1) < 0.03, told + JSON.stringify(got));
+    assert.equal(scale.seen(facts, PX).odd, null); assert.equal(scale.seen(facts, 5 * PX).odd, 'large'); assert.equal(scale.seen(facts, PX / 5).odd, 'small');
+    // Without its doors the thickness most of the double lines have says it, more roughly: here a wall is 0.1 m.
+    const bare = scale.kernel().facts(scale.handed({ items: drawing.items.filter((x) => x.kind !== 'arc') })); const by = scale.suggest(bare); assert.ok(by && by.by === 'walls' && by.factor / PX > 0.6 && by.factor / PX < 1.6, JSON.stringify([bare, by]));
+    assert.equal(scale.suggest(scale.kernel().facts({ arcs: [], lines: [[0, 0, 10, 0], [0, 0, 0, 10]] })), null, 'two lines say nothing');
+    return told;
+  }, 60000);
+
+  /** Underlag open on a storey with the photo under it, as a person has it. @param {any} p photo()'s @param {(o: any) => Promise<void>} act */
+  async function onPlan(p, act) {
+    await loaded(); await D.require('viz/ol').ensure();
+    const datasets = D.require('data/datasets'); const made = []; let view = null; let ctl = null;
+    const el = document.createElement('div'); el.style.cssText = 'width:600px;height:400px'; const hold = document.createElement('div'); document.body.append(el, hold);
+    const waitFor = async (fn, label) => { const t0 = performance.now(); for (;;) { const v = fn(); if (v) return v; if (performance.now() - t0 > 40000) throw new Error(`timeout waiting for ${label}; on the screen: ${(hold.textContent + ' | ' + Array.from(document.querySelectorAll('dialog[open]')).map((x) => x.textContent).join(' | ')).replace(/\s+/g, ' ').slice(0, 700)}`); await new Promise((r) => setTimeout(r, 40)); } };
+    const press = (x) => (x.querySelector('button') || x).click(); const toasts = [];
+    try {
+      const c = document.createElement('canvas'); c.width = p.width; c.height = p.height; /** @type {any} */ (c.getContext('2d')).putImageData(new ImageData(p.rgba, p.width, p.height), 0, 0);
+      const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/png'));
+      made.push(await D.require('io/import').runFiles([new File([blob], 'foto.png', { type: 'image/png' })], { format: 'images' }, 'Fotad plan'));
+      made.push(await datasets.create({ name: 'Modellen', columns: [{ name: 'a', type: 'text' }], rows: [['x']] }));
+      const PLAN = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 }, outlines: [], axes: [] };
+      const host = { storeys: () => ['Plan 1'], planOf: () => PLAN, load: async () => {}, types: () => [], ops: () => [], add: () => ({ added: 0, refused: null }) };
+      view = await D.require('viz/ol-storey').create(el, PLAN); D.require('ui/bearbeta/drawing-parts').forget(); const all = await datasets.list();
+      ctl = D.require('ui/bearbeta/plan-underlays').create({ ui: { toast: { show: (x) => toasts.push(x) } } }, { view, datasetId: made[1].id, storey: 'Plan 1', el: hold, datasets: () => all, parts: host }); await ctl.ready;
+      const item = await ctl.add({ id: made[0].id, kind: 'image' }); if (!ctl.state.open) press(hold.querySelector('[data-plan-underlays-toggle]'));
+      await act({ item, ctl, view, hold, waitFor, press, toasts, dialog: () => /** @type {any} */ (document.querySelector('[data-plan-parts-dialog]')) });
+    } finally {
+      document.querySelectorAll('dialog[open]').forEach((x) => x.remove());
+      if (ctl) ctl.destroy(); if (view) view.destroy(); el.remove(); hold.remove(); D.require('data/underlays').forget(); D.require('data/underlay-drawing').forget();
+      for (const x of made) await datasets.remove(x.id).catch(() => {});
+    }
+  }
+
+  test('photo plan P-2999: Bygg delar says in plain words that the size is unreasonable, and takes the suggested scale only when asked', async (assert) => {
+    await onPlan(photo(), async ({ item, ctl, waitFor, press, dialog }) => {
+      ctl.openParts(item); const box = await waitFor(dialog, 'the dialog'); const note = () => box.querySelector('[data-plan-scale-note]'); const list = box.querySelector('[data-plan-parts-scale]');
+      assert.equal(note().getAttribute('data-plan-scale-note'), 'doors.large', note().textContent); assert.ok(note().textContent.includes(D.t('model.plan.scale.doors.large')) && /1,8|1\.8/.test(note().textContent), note().textContent);
+      assert.deepEqual([Number(list.value), item.scale], [100, 100], 'nothing is changed unasked'); assert.ok(note().querySelector('[data-plan-scale-calibrate]'), 'Kalibrera beside');
+      const real = PX / D.require('data/underlays').UNITS.px; assert.ok(list.options.some((x) => Math.abs(Number(x.value) / real - 1) < 0.03 && x.label.includes(D.t('model.plan.scale.by.doors'))), JSON.stringify(list.options));
+      press(note().querySelector('[data-plan-scale-use]')); assert.equal(note().getAttribute('data-plan-scale-note'), 'ok'); assert.ok(Math.abs(Number(list.value) / real - 1) < 0.03);
+      await waitFor(() => { const x = box.querySelector('[data-plan-parts-role="' + D.t('model.plan.parts.layer.lines') + '"]'); return x && x.value === 'wall'; }, 'the lines proposed as walls in the new scale'); assert.equal(item.scale, 100, 'the underlay waits for the choice');
+      const go = Array.from(document.querySelectorAll('dialog[open] dm-button')).find((b) => /** @type {any} */ (b).label === D.t('model.plan.parts.go') || b.textContent.trim() === D.t('model.plan.parts.go')); press(go);
+      const panel = ctl.state.parts.panel; await waitFor(() => panel.state.step === 'finds', 'the parts'); assert.ok(Math.abs(item.scale / real - 1) < 0.03, String(item.scale));
+      assert.ok(panel.state.finds.walls.length >= 9 && panel.state.finds.openings.filter((x) => x.kind === 'door').length === 6, JSON.stringify(panel.state.finds.left));
+    });
+    return 'ok';
+  }, 120000);
 })();
