@@ -138,4 +138,28 @@
     });
     return 'ok';
   }, 120000);
+
+  /** Where a point of the sheet (metres from its lower left corner) is in the picture's own coordinates, on a picture that is not askew. */
+  const own = (x, y) => [x / PX, y / PX];
+
+  test('photo plan P-2999, P-3002: one known length gives the scale, in the building or on the paper by a ruler, and the doors tell whether it is right', async (assert) => {
+    await onPlan(photo({ ruler: true }), async ({ item, ctl, view, hold, waitFor, press, toasts }) => {
+      const at = (q) => hold.querySelector('[data-plan-underlay-cal-' + q + ']'); const real = PX / D.require('data/underlays').UNITS.px; const near = (v, w) => Math.abs(v / w - 1) < 0.01;
+      const pick = (p) => view.tool().click(...view.pixelOf(D.require('data/underlays').transformOf(item).to(p))); const type = (q, v) => { const x = at(q); x.value = v; x.dispatchEvent(new Event('input')); };
+      const start = () => { press(hold.querySelector('[data-plan-underlay-calibrate]')); assert.ok(at('measure') && !hold.querySelector('[data-plan-underlay-cal-model]'), 'a picture begins with a length'); };
+      const apply = () => press(at('apply')); const note = () => waitFor(() => hold.querySelector('[data-plan-scale-note]'), 'what the doors say');
+      start(); apply(); assert.equal(toasts.pop(), D.t('model.plan.underlays.cal.missing.points'));
+      const first = D.require('data/underlays').transformOf(item).to(own(2, 2.4)); pick(own(2, 2.4)); pick(own(16, 2.4)); assert.equal(view.tool(), null, 'two points are all'); apply(); assert.equal(toasts.pop(), D.t('model.plan.underlays.cal.missing.length'));
+      type('length', '14'); apply(); assert.ok(near(item.scale, real), item.scale + ' ' + real); const now = D.require('data/underlays').transformOf(item).to(own(2, 2.4)); assert.ok(Math.hypot(now[0] - first[0], now[1] - first[1]) < 0.05, 'the first point stays');
+      assert.equal((await note()).getAttribute('data-plan-scale-note'), 'ok'); assert.ok(/0[,.]8\d? m/.test((await note()).textContent), (await note()).textContent);
+      // On the paper: ten centimetres of the ruler in 1:100 are ten metres; in 1:200 the doors tell that it is wrong.
+      for (const [scale, factor, odd] of [['100', 1, 'ok'], ['200', 2, 'doors.large']]) {
+        start(); const list = at('of'); list.value = 'paper'; list.dispatchEvent(new Event('change')); type('length', '10'); type('paper', String(scale)); assert.ok(at('sum').textContent.includes(String(Number(scale) / 10)), at('sum').textContent);
+        pick(own(3, 1.7)); pick(own(13, 1.7)); type('length', '10'); type('paper', String(scale)); apply(); assert.ok(near(item.scale, real * Number(factor)), scale + ': ' + item.scale);
+        const told = await note(); assert.equal(told.getAttribute('data-plan-scale-note'), odd, told.textContent); assert.equal(told.textContent.includes(D.t('model.plan.scale.after')), odd !== 'ok');
+      }
+      assert.ok(ctl.state.checks.size === 1);
+    });
+    return 'ok';
+  }, 120000);
 })();

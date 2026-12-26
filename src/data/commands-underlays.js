@@ -93,25 +93,28 @@
           const files = kind === 'dxf' ? [] : await k.underlays.filesOf(from, kind); const file = a.file ? files.find((f) => f.name === a.file) : files[0];
           if (kind !== 'dxf' && !file) throw new Error(say('err.file', { name: String(a.file || ''), list: files.map((f) => f.name).slice(0, 20).join(', ') }));
           if (a.page && (kind !== 'pdf' || a.page > file.pages)) throw new Error(say('err.page', { n: a.page, of: kind === 'pdf' ? file.pages : 1 }));
-          if (!!a.drawing_points !== !!a.model_points) throw new Error(say('err.pair'));
-          if (a.drawing_points && (a.origin || a.scale || a.rotation)) throw new Error(say('err.both'));
+          const long = a.length || (a.paper_length ? a.paper_length / 100 * (a.scale || ASSUMED) : 0); if ((a.length ? 1 : 0) + (a.paper_length ? 1 : 0) + (a.model_points ? 1 : 0) > 1) throw new Error(say('err.lengths')); if (a.length && a.scale) throw new Error(say('err.length.scale'));
+          if (!!a.drawing_points !== !!(a.model_points || long)) throw new Error(say('err.pair'));
+          if (a.model_points && (a.origin || a.scale || a.rotation)) throw new Error(say('err.both'));
           if (a.units && kind !== 'dxf') throw new Error(say('err.units'));
           const item = k.underlays.normalize({ dataset: from.id, kind, file: file && file.name, page: a.page, storey: at.key, origin: [0, 0], scale: kind === 'dxf' ? 1 : ASSUMED, rotation: a.rotation || 0, units: kind === 'dxf' ? a.units || 'mm' : undefined, opacity: a.opacity === undefined ? 0.6 : a.opacity, visible: true });
           const src = await k.underlays.sourceOf(item); const uncertain = /** @type {string[]} */ ([]);
           if (kind === 'dxf') { if (!a.units && src.units) item.units = src.units; if (src.swapped) item.swapped = true; if (!a.units && !src.units) uncertain.push(say('units')); if (src.cut) uncertain.push(t('model.plan.underlays.cut')); }
           const page = await pageFacts(k, item, src); const said = page.own;
           let scaled = kind === 'dxf' ? 'drawing' : said ? 'drawing' : 'assumed'; if (said) item.scale = said;
-          if (a.scale) { item.scale = a.scale; scaled = 'given'; }
+          if (a.scale && !long) { item.scale = a.scale; scaled = 'given'; }
+          const ownPoints = () => pair(a.drawing_points, 'drawing_points').map((p) => p.map((v) => v * perOwn(kind)));
+          if (long) { const own = ownPoints(); const got = k.underlays.oneLength(item, own[0], own[1], long); if (!got) throw new Error(t('model.plan.underlays.cal.same')); item.scale = got.scale; scaled = 'length'; if (a.paper_length) uncertain.push(say('paper')); }
           let placed = ''; let sure = true;
-          if (a.drawing_points) {
-            const own = pair(a.drawing_points, 'drawing_points').map((p) => p.map((v) => v * perOwn(kind))); const to = pair(a.model_points, 'model_points');
+          if (a.model_points) {
+            const own = ownPoints(); const to = pair(a.model_points, 'model_points');
             const got = k.underlays.twoPoint(own[0], own[1], to[0], to[1], item.units, item.swapped); if (!got) throw new Error(t('model.plan.underlays.cal.same'));
             Object.assign(item, got); placed = 'points'; scaled = 'points';
           } else if (a.origin) { if (a.origin.length !== 2) throw new Error(say('err.origin')); item.origin = a.origin.slice(); placed = 'given'; }
           const box = boxOf(plan);
           if (!placed && kind === 'dxf') {
             // The drawing's own coordinates, or where its coordinate system and the model's put it.
-            const got = a.rotation || a.scale ? null : await k.place.find(d.id, item, src, (p) => k.storey.toPlan(k.storey.frameOf(plan), p)).catch((err) => { D.log('commands', err); return null; });
+            const got = a.rotation || a.scale || long ? null : await k.place.find(d.id, item, src, (p) => k.storey.toPlan(k.storey.frameOf(plan), p)).catch((err) => { D.log('commands', err); return null; });
             if (got && got.at) { Object.assign(item, got.at); placed = 'map'; } else {
               placed = 'drawing'; const ext = k.underlays.extentOf(item, src); sure = !!box && ext[0] <= box[2] && ext[2] >= box[0] && ext[1] <= box[3] && ext[3] >= box[1];
               if (got && got.crs) uncertain.push(t(got.why === 'far' ? 'model.plan.underlays.map.far' : 'model.plan.underlays.map.none', { km: num(Math.round((got.distance || 0) / 1000)), crs: got.crs }));

@@ -149,6 +149,18 @@
       return { origin: [round(origin[0]), round(origin[1])], scale: round(scale, 1e9), rotation: round(rotation, 1e9) };
     }
 
+    /**
+     * The placement a known length gives (P-2999): the underlay's scale so that its two points lie that far apart, with the first point
+     * where it is and the rotation as it was. Null when the points are the same.
+     * @param {any} item @param {number[]} a @param {number[]} b the underlay's own points @param {number} metres
+     * @returns {{origin: number[], scale: number}|null}
+     */
+    function oneLength(item, a, b, metres) {
+      const own = Math.hypot(b[0] - a[0], b[1] - a[1]) * (UNITS[item.units] || 1); if (!(own > 1e-12) || !(metres > 0)) return null;
+      const scale = round(metres / own, 1e9); const at = transformOf(item).to(a); const now = transformOf(Object.assign({}, item, { scale })).to(a);
+      return { origin: [0, 1].map((i) => round((item.origin || [0, 0])[i] + at[i] - now[i])), scale };
+    }
+
     /** @type {Map<string, Promise<any>>} */ const cache = new Map();
     const keep = (key, make) => {
       if (cache.has(key)) { const p = cache.get(key); cache.delete(key); cache.set(key, p); return p; }
@@ -276,6 +288,6 @@
       return [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[1]))];
     }
 
-    return { settle, retake, FORM, UNITS, DXF_UNITS, KINDS, PDF_DPI, normalize, itemsOf, read, readAway, write, hold, change, candidates, filesOf, transformOf, twoPoint, keyOf, sourceOf, bytesOf, bitmapOf, pdfPage, geometryOf, extentOf, originTurned, forget };
+    return { settle, retake, FORM, UNITS, DXF_UNITS, KINDS, PDF_DPI, normalize, itemsOf, read, readAway, write, hold, change, candidates, filesOf, transformOf, twoPoint, oneLength, keyOf, sourceOf, bytesOf, bitmapOf, pdfPage, geometryOf, extentOf, originTurned, forget };
   });
 })();
