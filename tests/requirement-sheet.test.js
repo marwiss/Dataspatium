@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Tests for Krav till IDS (P-1110, data/requirement-sheet and ui/kinds/requirement-sheet-card): the columns known by their names and by
- * what the cells say, parts and properties in Swedish and English, values as lists, limits, ranges and patterns in SI units, what is
+ * what the cells say, parts and properties in Swedish, English and German, values as lists, limits, ranges and patterns in SI units, what is
  * guessed and what cannot be read; the file against the app's own lint and a model; and the dialog, where rows are approved and
  * corrected, the file opens in Kontrollera and the rows left out follow as a table.
  */
@@ -53,6 +53,42 @@
     // A row without a part takes the one above, and a part alone is a heading.
     const list = sheet.read([['Yttervägg', '', ''], ['', 'Brandklass', 'EI 60'], ['', '', ''], ['Dörr', 'Bredd', 'minst 0,9 m']], { element: 0, property: 1, value: 2, unit: -1, set: -1 }, tables);
     assert.deepEqual(list.map((x) => [x.row, x.texts.element, x.carried]), [[2, 'Yttervägg', true], [4, 'Dörr', false]]);
+    return 'ok';
+  }, 60000);
+
+  test('requirement sheet: a German table is read by its headings and words, as a list and with a column for each property (P-2732)', async (assert) => {
+    const { sheet, tables } = await parts();
+    /** A row in brief: state or why, notes, the classes with their conditions, place and rule. */
+    const brief = (x) => { const q = x.requires[0]; const r = q && q.rule; return x.state === 'none' ? x.why : [x.state, x.notes.join(), x.classes.map((c) => c.name + (c.predefined ? '.' + c.predefined : '') + c.filter.map((f) => `[${f.name}=${f.value}]`).join('') + (c.where ? '@' + c.where.text : '')).join('+'), [q.set, q.name].filter(Boolean).join('.') || q.type, r.form, r.values.join('|') || r.pattern || [r.min, r.max, r.over, r.under].filter((v) => v !== undefined).join('..')].join(' '); };
+    const columns = ['Nr.', 'Bauteil', 'Eigenschaft', 'Anforderung', 'Maßeinheit']; const want = [
+      ['Außenwände', 'U-Wert', '≤ 0,24', 'W/(m²K)', 'ok  IfcWall[IsExternal=true] Pset_WallCommon.ThermalTransmittance max 0.24'],
+      ['Nichttragende Innenwände', 'Dicke', 'von 70 bis 120', 'mm', 'ok  IfcWall[IsExternal=false][LoadBearing=false] Qto_WallBaseQuantities.Width range 0.07..0.12'],
+      ['Innen- und Außenwände', 'Feuerwiderstandsklasse', 'mindestens F 90', '', 'check steps IfcWall[IsExternal=false]+IfcWall[IsExternal=true] Pset_WallCommon.FireRating values F 90|F 120|F 180|F 240'],
+      ['Tragende Außenwände und Stützen', 'Tragend', 'Ja', '', 'ok  IfcWall[IsExternal=true][LoadBearing=true]+IfcColumn Pset_WallCommon.LoadBearing values true'],
+      ['Innentüren', 'Feuerwiderstandsklasse', 'EI 30 oder EI 60', '', 'ok  IfcDoor[IsExternal=false] Pset_DoorCommon.FireRating values EI 30|EI 60'],
+      ['Fenster', 'Glasflächenanteil', 'mindestens 25 Prozent', '', 'ok  IfcWindow Pset_WindowCommon.GlazingAreaFraction min 0.25'],
+      ['Unterdecken', 'Baustoffklasse', 'B-s1, d0', '', 'ok  IfcCovering.CEILING Pset_CoveringCommon.SurfaceSpreadOfFlame values B-s1,d0'],
+      ['Räume', 'Fläche', '12 oder mehr', 'm²', 'ok  IfcSpace Qto_SpaceBaseQuantities.NetFloorArea min 12'],
+      ['Badezimmer', 'Fläche', 'mind. 4 qm', '', 'check room IfcSpace@badezimmer Qto_SpaceBaseQuantities.NetFloorArea min 4'],
+      ['Türen', 'Selbstschließend', 'nein', '', 'ok  IfcDoor Pset_DoorCommon.SelfClosing values false'],
+      ['Türen', 'Bezeichnung', 'beginnt mit T-', '', 'ok  IfcDoor Name pattern T-.*'],
+      ['Treppen', 'Stufenhöhe', 'kleiner als 18 cm', '', 'ok  IfcStair Pset_StairCommon.RiserHeight under 0.18'],
+      ['Aufzüge', 'Hersteller', 'erforderlich', '', 'ok  IfcTransportElement Pset_ManufacturerTypeInformation.Manufacturer exists '],
+      // Thousands: sure with decimals or two points, else a person looks.
+      ['Träger', 'Länge', 'höchstens 12.500,5 mm', '', 'ok  IfcBeam Qto_BeamBaseQuantities.Length max 12.5005'],
+      ['Türen', 'Breite', '1.250', 'mm', 'check point IfcDoor Qto_DoorBaseQuantities.Width values 1.25'], ['Träger', 'Länge', '1.250 m', '', 'check point IfcBeam Qto_BeamBaseQuantities.Length values 1.25'],
+      // What a part's words say after a comma is used, or told to be left out.
+      ['Innenwände, nichttragend', 'Feuerwiderstand', 'F 30', '', 'ok  IfcWall[IsExternal=false][LoadBearing=false] Pset_WallCommon.FireRating values F 30'], ['Wände, Beton', 'Feuerwiderstand', 'F 30', '', 'check left IfcWall Pset_WallCommon.FireRating values F 30'],
+      ['Grünfläche', 'Fläche', '5 m²', '', 'class'], ['Wände', 'Schönheit', 'hoch', '', 'property'], ['Wände', 'nicht brennbar', 'Ja', '', 'property'], ['Möbel', 'Feuerwiderstand', 'EI 30', '', 'place'], ['Türen', 'Selbstschließend', 'vielleicht', '', 'bool'],
+      ['Türen', 'Breite', '3 kg', '', 'unit'], ['Wände', 'Feuerwiderstand', 'keine Anforderung', '', 'nothing'],
+    ];
+    const rows = want.map((x, i) => [i + 1, x[0], x[1], x[2], x[3]]); const at = sheet.guess(columns, rows); assert.deepEqual(at, { element: 1, property: 2, set: -1, unit: 4, value: 3 });
+    const got = sheet.read(rows, at, tables); const byRow = new Map(got.map((/** @type {any} */ x) => [x.row, brief(x)])); want.forEach((x, i) => { if (byRow.has(i + 1)) assert.equal(byRow.get(i + 1), x[4], `${x[0]}: ${x[1]}`); }); assert.ok(byRow.size >= want.length - 1, String(byRow.size));
+    // A column for each property, the unit in brackets or after in.
+    const heads = ['Bauteil', 'Feuerwiderstandsklasse', 'U-Wert [W/(m²K)]', 'Breite in mm', 'Tragend']; const cells = [['Außenwand', 'REI 90', '0,24', '', 'ja'], ['Innentür', 'EI 30', '', '900', '']];
+    const wide = sheet.guess(heads, cells); assert.deepEqual([wide.element, wide.property, wide.matrix], [0, -2, [1, 2, 3, 4]]);
+    assert.deepEqual(sheet.read(cells, wide, tables, undefined, heads).map((/** @type {any} */ x) => [x.key, x.state, x.requires[0].name, x.requires[0].rule.values.join()]), [['1-2', 'ok', 'FireRating', 'REI 90'], ['1-3', 'ok', 'ThermalTransmittance', '0.24'], ['1-5', 'ok', 'LoadBearing', 'true'], ['2-2', 'ok', 'FireRating', 'EI 30'], ['2-4', 'ok', 'Width', '0.9']]);
+    assert.deepEqual(['Raumtemperatur', 'Baujahr', 'Lichte Breite', 'Gebäudeklasse', 'Außendurchmesser'].map((w) => D.require('data/standard-words').namesOf(sheet.fold(w))[0]), ['TemperatureSetPoint', 'YearOfConstruction', 'ClearWidth', 'FireProtectionClass', 'OuterDiameter'], 'the standard’s other properties');
     return 'ok';
   }, 60000);
 

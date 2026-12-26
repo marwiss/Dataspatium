@@ -32855,6 +32855,7 @@
     'reqsheet.note.setname': 'Appen känner inte igen {name} bland egenskaperna i {set}. Slå upp i standarden, eller rätta raden.',
     'reqsheet.why.setname': 'Standardens uppsättning har ingen egenskap med det namnet',
     'reqsheet.note.number': 'Egenskapen är text i IFC. Kravet prövar det första talet i texten.',
+    'reqsheet.note.point': 'Punkten i talet kan skilja tusental eller vara ett decimaltecken: se hur talet är läst.',
     'reqsheet.tell.new': 'IFC 4.3 har inte {what}. En modell i IFC 4.3 klarar bara kravet om programmet har lagt till uppgiften själv.',
     'reqsheet.from': 'Ur {name}, rad {rows}',
     'reqsheet.rest': '{name}: krav som inte följde med',
