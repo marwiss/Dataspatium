@@ -208,6 +208,58 @@
     }
    }
   },
+  "de": {
+    "name": "Zinsen und Wechselkurse der Riksbank (SWEA)",
+    "publisher": "Sveriges Riksbank (schwedische Zentralbank)",
+    "description": "Leitzins, Marktzinsen und Wechselkurse aus der SWEA-API der Riksbank: eine Liste der Reihen, die Beobachtungen einer Reihe in einem Zeitraum, die neueste Beobachtung und Kreuzkurse zwischen zwei Währungen.",
+    "notes": "Der Dienst erlaubt keine Abfragen aus dem Browser (kein CORS) und ist daher nur über die Brücke erreichbar: die Brücke mit --allow-host api.riksbank.se starten (in PowerShell -AllowHosts api.riksbank.se), sie in Importieren verbinden und im Internetzugriff das Abrufen über die Brücke einschalten.",
+    "endpoints": {
+      "serier": {
+        "name": "Reihen"
+      },
+      "observationer": {
+        "name": "Beobachtungen einer Reihe",
+        "params": {
+          "seriesId": {
+            "label": "Reihen"
+          },
+          "from": {
+            "label": "Von Datum"
+          },
+          "to": {
+            "label": "Bis Datum",
+            "help": "Leer = bis heute."
+          }
+        }
+      },
+      "senaste": {
+        "name": "Neueste Beobachtung",
+        "params": {
+          "seriesId": {
+            "label": "Reihen"
+          }
+        }
+      },
+      "korskurser": {
+        "name": "Kreuzkurse",
+        "params": {
+          "series1": {
+            "label": "Erste Währung"
+          },
+          "series2": {
+            "label": "Zweite Währung"
+          },
+          "from": {
+            "label": "Von Datum"
+          },
+          "to": {
+            "label": "Bis Datum",
+            "help": "Leer = bis heute."
+          }
+        }
+      }
+    }
+  },
   "da": {
    "name": "Riksbanken renter og valutakurser (SWEA)",
    "publisher": "Sveriges riksbank",

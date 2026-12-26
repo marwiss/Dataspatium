@@ -35,6 +35,14 @@
         "help": "Consumer Key and Consumer Secret from the API portal (apimanager.lantmateriet.se). First become a consumer: create an account in Geotorget, apply under the national geodata platform to become a consumer and accept the terms. Then sign in to the API portal with the same login (an organisation with its system account), choose Applications and ADD NEW APPLICATION (quota Unlimited), under Subscriptions choose SUBSCRIBE APIS and subscribe to GeodatakatalogSökning and GeodatakatalogNedladdning, and under Application Keys choose GENERATE KEYS; the keys are at the top of the page. Lantmäteriet recommends OAuth 2.0; a private person can also use Basic with the Geotorget login, but this source uses OAuth 2.0."
       }
     },
+    "de": {
+      "name": "Lantmäteriet nationale Geodatenplattform: Bebauungspläne (OGC API Features)",
+      "description": "Digitale Bebauungspläne (detaljplaner) aus der schwedischen nationalen Geodatenplattform (NGP), eine Sammlung je Gemeinde: einen Plan über Namen oder Bezeichnung finden und ganz abrufen, mit Plangebiet und allen Festsetzungen nach der nationalen Spezifikation. Der Zugang ist über Geotorget für alle kostenlos (Privatpersonen, Unternehmen, Vereine, Gemeinden und Behörden; für Organisationen dauert das Konto etwa zwei Arbeitstage), und die Daten stehen unter CC0. Der Schlüssel wird nie im Klartext gespeichert.",
+      "notes": "Die Sammlungen (eine je Gemeinde) werden beim Öffnen der Quelle vom Dienst gelesen, in WGS 84. Oben in der Liste sucht der Eintrag für ganze Bebauungspläne nach Namen oder Bezeichnung. CORS erlaubt file://; der Schlüssel liefert ein Token von der Token-Adresse des API-Portals (apimanager.lantmateriet.se/oauth2/token), und die Datei des Plans wird über GeodatakatalogNedladdning abgerufen, das zur Datei weiterleitet. Ohne Schlüssel antwortet der Dienst mit 401. Der Abruf ist nach der API-Spezifikation von Lantmäteriet (2.2) gebaut und noch nicht mit echten Schlüsseln am Dienst erprobt.",
+      "auth": {
+        "help": "Consumer Key und Consumer Secret aus dem API-Portal (apimanager.lantmateriet.se). Zuerst den Zugang beantragen: in Geotorget ein Konto anlegen, unter der nationalen Geodatenplattform den Zugang als Konsument beantragen und die Bedingungen annehmen. Danach mit derselben Anmeldung im API-Portal anmelden (Organisationen mit ihrem Systemkonto), Applications und ADD NEW APPLICATION wählen (Kontingent Unlimited), unter Subscriptions SUBSCRIBE APIS wählen und GeodatakatalogSökning und GeodatakatalogNedladdning abonnieren und unter Application Keys GENERATE KEYS wählen; die Schlüssel stehen oben auf der Seite. Lantmäteriet empfiehlt OAuth 2.0; Privatpersonen können auch Basic mit der Anmeldung von Geotorget verwenden, diese Quelle verwendet aber OAuth 2.0."
+      }
+    },
     "da": {
       "name": "Lantmäteriet geodataplatformen: lokalplaner (OGC API Features)"
     },

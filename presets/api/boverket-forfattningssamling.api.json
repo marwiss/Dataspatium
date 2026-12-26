@@ -76,6 +76,64 @@
         "forfattningar": { "name": "Statutes", "description": "Every statute, or one kind, or those of one base regulation (for example BFS 2011:6 with its amendments).", "params": { "typ": { "label": "Kind", "options": { "grundforfattning": "Base regulations", "andringsforfattning": "Amending regulations", "allmant_rad": "General advice", "andrat_allmant_rad": "Amended general advice" } }, "grundforfattning": { "label": "Base regulation" } } },
         "forfattning": { "name": "Statute", "description": "One statute by its id (the designation without spaces and with a hyphen, for example BFS2020-6).", "params": { "id": { "label": "The statute's id" } } }
       }
+    },
+    "de": {
+      "name": "Boverket författningssamling (Vorschriftensammlung)",
+      "description": "Die Vorschriftensammlung von Boverket (BFS und die frühere BOFS): Vorschriften, Änderungen und allgemeine Empfehlungen mit Bezeichnung, Grundvorschrift, Titel, Abkürzung, Beschlussdatum, Inkrafttreten und einem Link zum Dokument; alle oder eine Art, die Änderungen einer Grundvorschrift oder eine über ihre Kennung. Offene API ohne Schlüssel; Boverket als Quelle nennen.",
+      "notes": "Die Adresse stammt aus dem API-Portal von Boverket (Try it, 2026-11-28; die Version in der Adresse ist v1) und ist mit curl geprüft: Die Antworten sind JSON mit CORS für alle Ursprünge. Die ganze Sammlung umfasst 466 Vorschriften (etwa 290 kB); die Filter typ und grundforfattning funktionieren; die Suche nimmt den Parameter text (mindestens drei Zeichen), und der Inhalt ist der Volltext als Baum. Die Dokumente sind PDFs auf rinfo.boverket.se (der Link dokumentlank).",
+      "endpoints": {
+        "sok": {
+          "name": "Vorschriften durchsuchen",
+          "description": "Freitextsuche im Text der Vorschriften (mindestens drei Zeichen): die Treffer mit Bezeichnung, Titel, Art, einem Auszug und den Paragrafen, in denen das Wort steht.",
+          "params": {
+            "text": {
+              "label": "Suchwort"
+            },
+            "grundforfattning": {
+              "label": "Grundvorschrift"
+            }
+          }
+        },
+        "innehall": {
+          "name": "Inhalt",
+          "description": "Der Volltext einer Vorschrift als Baum: Überschriften, Paragrafen und Blöcke mit Text und Tabellen in HTML (etwa 0.6 MB für BFS 2011:6). Vorhanden für die Vorschriften, deren Volltext der Dienst hat.",
+          "params": {
+            "id": {
+              "label": "Kennung der Vorschrift"
+            },
+            "paragraf": {
+              "label": "Paragraf"
+            }
+          }
+        },
+        "forfattningar": {
+          "name": "Vorschriften",
+          "description": "Alle Vorschriften, eine Art davon oder die zu einer Grundvorschrift (zum Beispiel BFS 2011:6 mit ihren Änderungen).",
+          "params": {
+            "typ": {
+              "label": "Art",
+              "options": {
+                "grundforfattning": "Grundvorschriften",
+                "andringsforfattning": "Änderungsvorschriften",
+                "allmant_rad": "Allgemeine Empfehlungen",
+                "andrat_allmant_rad": "Geänderte allgemeine Empfehlungen"
+              }
+            },
+            "grundforfattning": {
+              "label": "Grundvorschrift"
+            }
+          }
+        },
+        "forfattning": {
+          "name": "Vorschrift",
+          "description": "Eine Vorschrift über ihre Kennung (die Bezeichnung ohne Leerzeichen und mit Bindestrich, zum Beispiel BFS2020-6).",
+          "params": {
+            "id": {
+              "label": "Kennung der Vorschrift"
+            }
+          }
+        }
+      }
     }
   }
 }

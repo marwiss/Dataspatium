@@ -27,6 +27,11 @@
       "description": "Cadastral parcels (teig) from the Norwegian cadastre. Always limit by an area (bbox): the whole country is too large to fetch.",
       "notes": "The layers are read from the service when the source is opened (GetCapabilities). The service gives only GML, which the app reads into WGS 84; the answers open as maps."
     },
+    "de": {
+      "name": "Kartverket Flurstücke (WFS)",
+      "description": "Flurstücke (teig) aus dem norwegischen Kataster. Immer auf ein Gebiet (bbox) begrenzen: Das ganze Land ist zum Abrufen zu groß.",
+      "notes": "Die Ebenen werden beim Öffnen der Quelle vom Dienst gelesen (GetCapabilities). Der Dienst liefert nur GML, das die App in WGS 84 einliest; die Antworten öffnen sich als Karten."
+    },
     "da": {
       "name": "Kartverket ejendomskort (WFS)",
       "description": "Ejendomsparceller (teig) fra den norske matrikel (Kartverket). Begræns altid med et område (bbox): hele landet er for stort at hente.",

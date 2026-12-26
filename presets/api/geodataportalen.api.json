@@ -161,6 +161,30 @@
         }
       }
     },
+    "de": {
+      "name": "Geodataportalen (Geodaten suchen)",
+      "description": "Die Geodaten schwedischer Behörden, Regionen und Gemeinden im nationalen Katalog durchsuchen. Das Ergebnis ist eine Tabelle mit Titel, Organisation, Bedingungen und Links (WFS, OGC API Features, ArcGIS, WMS, Download, ATOM-Feed); in Importieren lässt sich ein Dienst als Geodatenquelle hinzufügen, eine Datei abrufen oder ein WMS auf der Karte zeigen.",
+      "endpoints": {
+        "search": {
+          "name": "Geodaten suchen",
+          "description": "Freitextsuche im Katalog (Elasticsearch). Das Ergebnis listet die Dienste je Eintrag auf.",
+          "params": {
+            "q": {
+              "label": "Suchwörter"
+            }
+          }
+        },
+        "fetchable": {
+          "name": "Abrufbare Geodaten suchen",
+          "description": "Wie „Geodaten suchen“, aber nur Einträge mit einem Dienst oder einer Datei, die die App abrufen kann: WFS, OGC API Features, ArcGIS, WMS, ein Download oder ein ATOM-Feed.",
+          "params": {
+            "q": {
+              "label": "Suchwörter"
+            }
+          }
+        }
+      }
+    },
     "da": {
       "name": "Geodataportalen (søg geodata)",
       "description": "Søg blandt svenske myndigheders, regioners og kommuners geodata i det nationale katalog. Resultatet er en tabel med titel, organisation og tjenesteadresser (WFS, OGC API Features, ArcGIS, WMS); en tjeneste kan tilføjes som geodatakilde med ét klik.",

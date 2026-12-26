@@ -26,6 +26,11 @@
       "name": "DiBK planning under way (OGC API Features)",
       "description": "Areas in Norway where notice has been given that work on a zoning plan is to start: the plan areas with geometry, and the plans' names, kinds and days of notice. Preferably limit by an area (bbox). The plans in force in the national plan database are not open data; some municipalities have open services of their own.",
       "notes": "The layers are read from the service when the source is opened. The layer Arealplan has no geometry; Planområde has. The answers are GeoJSON in WGS 84 and open as maps."
+    },
+    "de": {
+      "name": "DiBK begonnene Planungen (OGC API Features)",
+      "description": "Gebiete in Norwegen, für die der Beginn der Arbeit an einem Bebauungsplan bekannt gemacht wurde: die Plangebiete mit Geometrie sowie Namen, Arten und Bekanntmachungstage der Pläne. Am besten auf ein Gebiet (bbox) begrenzen. Die geltenden Pläne in der nationalen Plandatenbank sind keine offenen Daten; einige Gemeinden haben eigene offene Dienste.",
+      "notes": "Die Ebenen werden beim Öffnen der Quelle vom Dienst gelesen. Die Ebene Arealplan hat keine Geometrie, Planområde hat eine. Die Antworten sind GeoJSON in WGS 84 und öffnen sich als Karten."
     }
   }
 }

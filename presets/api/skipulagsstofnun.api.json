@@ -28,6 +28,11 @@
    "description": "Iceland's digital plans: stafrænt deiliskipulag (plan boundary, lots, building rights, restrictions, transport) and stafrænt aðalskipulag (land use and other provisions), plus the boundaries of every plan. Fetch a layer as a map, or a whole plan as a plan by its plan number.",
    "notes": "The service directory is read when the source is opened; Stafraent_deiliskipulag (MapServer) and Stafraent_adalskipulag (MapServer) carry the digital plans. Plans before 2025 have only a boundary."
   },
+  "de": {
+    "name": "Skipulagsstofnun Plandaten (ArcGIS)",
+    "description": "Die digitalen Pläne Islands: stafrænt deiliskipulag (Plangrenze, Grundstücke, Baurechte, Einschränkungen, Verkehr) und stafrænt aðalskipulag (Flächennutzung und andere Festsetzungen) sowie die Grenzen aller Pläne. Eine Ebene als Karte abrufen oder einen ganzen Plan als Plan über die Plannummer.",
+    "notes": "Das Dienstverzeichnis wird beim Öffnen der Quelle gelesen; Stafraent_deiliskipulag (MapServer) und Stafraent_adalskipulag (MapServer) enthalten die digitalen Pläne. Pläne vor 2025 haben nur eine Grenze."
+  },
   "da": {
    "name": "Skipulagsstofnun plandata (ArcGIS)",
    "description": "Islands digitale planer: stafrænt deiliskipulag (plangrænse, grunde, byggeretter, servitutter, trafik) og stafrænt aðalskipulag (arealanvendelse og andre bestemmelser) samt plangrænser for alle planer. Hent et lag som kort, eller en hel plan som plan med dens plannummer.",

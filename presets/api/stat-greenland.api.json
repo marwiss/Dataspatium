@@ -15,6 +15,12 @@
   "notes": "Ange källa: Grønlands Statistik.",
   "i18n": {
     "en": { "name": "Statistics Greenland (Statbank Greenland)", "publisher": "Statistics Greenland", "description": "Greenland's official statistics: population, labour market, economy, fisheries, education and more, in Danish and English. Browse the subject tree, pick a table and values per variable.", "notes": "Cite the source: Statistics Greenland." },
+    "de": {
+      "name": "Statistik Grönland (Statbank Greenland)",
+      "publisher": "Statistik Grönland",
+      "description": "Die amtliche Statistik Grönlands: Bevölkerung, Arbeitsmarkt, Wirtschaft, Fischerei, Bildung und mehr, auf Dänisch und Englisch. Im Themenbaum blättern, eine Tabelle und Werte je Variable wählen.",
+      "notes": "Quellenangabe: Statistics Greenland."
+    },
     "da": { "name": "Grønlands Statistik (Statistikbanken)", "publisher": "Grønlands Statistik (Naatsorsueqqissaartarfik)", "description": "Grønlands officielle statistik: befolkning, arbejdsmarked, økonomi, fiskeri, uddannelse og mere, på dansk og engelsk. Gennemse emnetræet, vælg tabel og værdier pr. variabel.", "notes": "Angiv kilde: Grønlands Statistik." },
     "nb": { "name": "Grønlands Statistik (Statbank Greenland)", "publisher": "Grønlands Statistik (Naatsorsueqqissaartarfik)", "description": "Grønlands offisielle statistikk: befolkning, arbeidsmarked, økonomi, fiskeri, utdanning og mer, på dansk og engelsk. Bla i emnetreet, velg tabell og verdier per variabel.", "notes": "Oppgi kilde: Grønlands Statistik." },
     "fi": { "name": "Grönlannin tilastokeskus (Statbank Greenland)", "publisher": "Grønlands Statistik (Naatsorsueqqissaartarfik)", "description": "Grönlannin virallinen tilasto: väestö, työmarkkinat, talous, kalastus, koulutus ja muuta, tanskaksi ja englanniksi. Selaa aihepuuta, valitse taulukko ja arvot muuttujittain.", "notes": "Mainitse lähde: Grønlands Statistik." },

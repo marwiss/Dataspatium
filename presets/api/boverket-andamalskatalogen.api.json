@@ -60,6 +60,35 @@
         "katalog": { "name": "The whole catalogue", "description": "Every main concept with its narrower concepts as a tree, with number, version, address and INSPIRE's CurrentUse where there is one." },
         "begrepp": { "name": "Concept", "description": "One concept in a version: name, full name, other names, validity, INSPIRE's CurrentUse, broader and narrower concepts. The numbers have leading zeros (01 dwelling, 0101 small house).", "params": { "conceptNumber": { "label": "The concept's number" }, "version": { "label": "Version" } } }
       }
+    },
+    "de": {
+      "name": "Boverket Ändamålskatalogen (Katalog der Zwecke)",
+      "description": "Der Katalog von Boverket mit den Zwecken von Gebäuden und Grundstücken (Wohnen, Kleinhaus, Einfamilienhaus …) mit Nummern, Versionen und dem Bezug zu CurrentUse von INSPIRE: der ganze Katalog als Baum, eine Wortsuche und ein Begriff mit seinen Ober- und Unterbegriffen. Offene API ohne Schlüssel; Boverket und Ändamålskatalogen als Quelle nennen.",
+      "notes": "Die Adressen stammen aus dem API-Portal von Boverket (Try it, 2026-11-28) und sind mit curl geprüft: Die Antworten sind JSON mit CORS für alle Ursprünge. Die Suche liefert 20 Treffer je Seite und zählt die Seiten ab 0; der ganze Katalog hat etwa 56 kB.",
+      "endpoints": {
+        "sok": {
+          "name": "Zwecke suchen",
+          "description": "Begriffe, deren Name oder Beschreibung das Wort enthält, mit Nummer, Oberbegriff und Zusammenhang, seitenweise.",
+          "params": {
+            "query": {
+              "label": "Suchwort"
+            }
+          }
+        },
+        "katalog": {
+          "name": "Der ganze Katalog",
+          "description": "Alle Hauptbegriffe mit ihren Unterbegriffen als Baum, mit Nummer, Version, Adresse und, wo vorhanden, CurrentUse von INSPIRE."
+        },
+        "begrepp": {
+          "name": "Begriff",
+          "description": "Ein Begriff in einer Version: Name, vollständiger Name, andere Namen, Gültigkeit, CurrentUse von INSPIRE, Ober- und Unterbegriffe. Die Nummern haben führende Nullen (01 Wohnen, 0101 Kleinhaus).",
+          "params": {
+            "conceptNumber": {
+              "label": "Nummer des Begriffs"
+            }
+          }
+        }
+      }
     }
   }
 }
