@@ -116,8 +116,7 @@
         "internal:ifc_edited",
         "internal:ifc_facts",
         "internal:table_stored",
-        "internal:geo_edited",
-        "internal:plan_rows"
+        "internal:geo_edited"
       ]
     },
     {
@@ -194,12 +193,6 @@
       ]
     },
     {
-      "reason": "The area is drawn on the map by hand; what it makes is reached as model.<operation>.",
-      "functions": [
-        "new:newsite"
-      ]
-    },
-    {
       "reason": "Pushes the whole workspace to a repository that others may read, which is publishing (B-404), with the person's own key.",
       "functions": [
         "share:github"
@@ -221,7 +214,6 @@
       "reason": "Two copies are joined and the person settles what both have changed, or a file comes back from another program or from the document's other home.",
       "functions": [
         "module:collab",
-        "module:plan-merge",
         "module:ifc-merge",
         "module:ifc-edit",
         "module:home-link",

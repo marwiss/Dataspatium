@@ -61,6 +61,13 @@
       return out;
     }
 
+    /** The boundary round a building and its footprint, as GeoJSON in WGS 84. @param {any} b plan-check-card.run's building */
+    function shapesOf(b) {
+      const box = b.ring.reduce((m, p) => [Math.min(m[0], p[0]), Math.min(m[1], p[1]), Math.max(m[2], p[0]), Math.max(m[3], p[1])], [Infinity, Infinity, -Infinity, -Infinity]);
+      const ll = (e, n) => geo.swerefToWgs84(e, n);
+      const [w, s, e, n] = [box[0] - MARGIN, box[1] - MARGIN, box[2] + MARGIN, box[3] + MARGIN];
+      return { boundary: { type: 'Polygon', coordinates: [[ll(w, s), ll(e, s), ll(e, n), ll(w, n), ll(w, s)]] }, footprint: { type: 'Polygon', coordinates: [b.ringLonLat] } };
+    }
     /**
      * Make the proposal a new detailed plan: the boundary round the building and the provisions over its footprint.
      * @param {any} result plan-check-card.run's result @param {{name: string, crs?: string}} input the plan's name
@@ -69,17 +76,12 @@
     async function create(result, input) {
       const items = proposalOf(result);
       if (!items.length) throw new Error(D.t('planproposal.err.none'));
-      const b = result.building;
-      const box = b.ring.reduce((m, p) => [Math.min(m[0], p[0]), Math.min(m[1], p[1]), Math.max(m[2], p[0]), Math.max(m[3], p[1])], [Infinity, Infinity, -Infinity, -Infinity]);
-      const ll = (e, n) => geo.swerefToWgs84(e, n);
-      const [w, s, e, n] = [box[0] - MARGIN, box[1] - MARGIN, box[2] + MARGIN, box[3] + MARGIN];
-      const boundary = JSON.stringify({ type: 'Polygon', coordinates: [[ll(w, s), ll(e, s), ll(e, n), ll(w, n), ll(w, s)]] });
-      const footprint = JSON.stringify({ type: 'Polygon', coordinates: [b.ringLonLat] });
+      const shapes = shapesOf(result.building); const boundary = JSON.stringify(shapes.boundary); const footprint = JSON.stringify(shapes.footprint);
       const rows = [{ objektid: planEdit.newId(), objekttyp: 'planomrade', formulering: input.name, etikett: input.name, geometri: boundary, ordning: 0 }]
         .concat(items.map((it, i) => Object.assign({ objektid: planEdit.newId(), geometri: footprint, ordning: i + 1 }, it.row)));
       return planNew.createDetailed({ name: input.name, crs: input.crs || 'EPSG:3006' }, rows);
     }
 
-    return { MARGIN, STEP, PROVISIONS, proposalOf, create };
+    return { MARGIN, STEP, PROVISIONS, swedish, proposalOf, shapesOf, create };
   });
 })();

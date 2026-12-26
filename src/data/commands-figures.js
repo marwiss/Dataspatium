@@ -127,21 +127,25 @@
       // ---------------------------------------------------------------------------- the climate
       /** Why a row has no figure, or '' when it has one. */
       const lacks = (r, choices) => (r.gwp && r.gwp.a1a3 !== null ? '' : choices[r.key] === '' ? 'none_chosen' : r.asks === 'grade' ? 'strength_class' : r.asks === 'lambda' ? 'thermal_conductivity' : r.asks ? 'count' : !r.resource ? 'no_resource' : !r.gwp ? 'no_quantity' : 'no_value');
+      const climateKit = () => D.ensure(['analysera'], () => ({ climate: D.require('analysis/climate'), source: D.require('analysis/climate-source'), declaration: D.require('analysis/climate-declaration'), choice: D.require('data/ruleset-choice'), standing: D.require('data/element-standing'), turns: D.require('platform/turns'), kept: D.require('analysis/climate-kept'), composite: D.require('analysis/climate-composite') }));
+      /** The database a model is counted with, the person's choices, and every row counted, as Klimatpåverkan does. @param {any} kit @param {string} id @param {string} asked conservative or typical */
+      async function figures({ climate, source, declaration, turns, kept }, id, asked) {
+        // The values are fetched, or taken in from the authority's file, by the person: without them there is no figure to give.
+        const { basis, db } = await source.current(id); if (!db) throw new Error(t('commands.err.climate.source', { why: source.sourceText(null, basis) }));
+        const value = basis || db.margin ? 'conservative' : asked;
+        const [choices, settled, data, area, site] = await Promise.all([kept.choices(id, basis), kept.settled(id), climate.gather(id), declaration.modelArea(id), declaration.site(id, basis)]);
+        const [specific, transport] = await Promise.all([declaration.specificFor(id, data.posts, basis), declaration.transportFor(id, db)]);
+        const decided = await turns.through(climate.decideSteps(data, { settled }));
+        return { basis, db, value, choices: choices || {}, area, site, decided, rows: await turns.through(climate.computeSteps(decided.posts, { db, choices: choices || {}, value, specific, transport })) };
+      }
       define({
         name: 'compute_climate',
         async run(a, ctx = {}) {
           const d = await building(a.dataset); const most = a.limit || MAX;
-          const [climate, source, declaration, choice, standing, turns, kept] = await D.ensure(['analysera'], () => ['analysis/climate', 'analysis/climate-source', 'analysis/climate-declaration', 'data/ruleset-choice', 'data/element-standing', 'platform/turns', 'analysis/climate-kept'].map((x) => D.require(x)));
+          const kit = await climateKit(); const { climate, source, declaration, choice, standing } = kit;
           const swedish = choice.ruledBy('climate', 'SE'); const by = a.by || (swedish ? CATEGORY : LAYER);
           if (by === CATEGORY && !swedish) throw new Error(t('commands.err.climate.category'));
-          // The values are fetched, or taken in from the authority's file, by the person: without them there is no figure to give.
-          const { basis, db } = await source.current(d.id);
-          if (!db) throw new Error(t('commands.err.climate.source', { why: source.sourceText(null, basis) }));
-          const value = basis || db.margin ? 'conservative' : a.value || 'conservative';
-          const [choices, settled, data, area, site] = await Promise.all([kept.choices(d.id, basis), kept.settled(d.id), climate.gather(d.id), declaration.modelArea(d.id), declaration.site(d.id, basis)]);
-          const [specific, transport] = await Promise.all([declaration.specificFor(d.id, data.posts, basis), declaration.transportFor(d.id, db)]);
-          const decided = await turns.through(climate.decideSteps(data, { settled }));
-          const rows = await turns.through(climate.computeSteps(decided.posts, { db, choices: choices || {}, value, specific, transport }));
+          const now = await figures(kit, d.id, a.value || 'conservative'); const { basis, db, choices, area, site, decided, rows, value } = now;
           if (ctx.signal && ctx.signal.aborted) throw new Error(t('commands.err.cancelled'));
           const per = declaration.areaOf(site, area).value; const energy = declaration.energyOf(site, db); const inSum = (r) => by === LAYER || climate.DECLARED.includes(r.category);
           const round = (v) => climate.round(v, 1); const keyOf = (r) => (by === LAYER ? (r.layer ? String(r.layer) : '') : r.category);
@@ -166,6 +170,60 @@
             without_a4: counted.filter((r) => r.gwp.a4 === null).length, without_a5: counted.filter((r) => r.gwp.a5 === null).length, proposed: counted.filter((r) => !r.chosen && !r.specific).length,
             undecided: decided.elements.filter((e) => e.category === 'oklar').length, uncertain: decided.elements.filter((e) => e.uncertain).length, left_out: standing.text(standing.summary(decided.left, decided.elements)) || null,
           };
+        },
+      });
+
+      /** The model's materials with what each is counted with, one of them by its key or its label. @param {any} kit @param {string} id */
+      async function materials(kit, id) {
+        const now = await figures(kit, id, 'conservative'); const list = kit.climate.materialsOf(now.decided.posts); const picked = kit.climate.resolve(list, now.db, now.choices);
+        const why = new Map(); for (const r of now.rows) { const w = lacks(r, now.choices); if (w && !why.has(r.key)) why.set(r.key, w); }
+        return Object.assign(now, { list, picked, why, own: new Set(now.rows.filter((r) => r.specific).map((r) => r.key)) });
+      }
+      const resourceOf = (r) => ({ id: String(r.id), name: String(r.name), category: r.category || null, unit: String(r.unit) });
+      define({
+        name: 'list_climate_materials',
+        async run(a) {
+          const d = await building(a.dataset); const kit = await climateKit(); const now = await materials(kit, d.id); const most = a.limit || MAX; const { climate, source } = kit;
+          const words = String(a.text || '').toLocaleLowerCase('sv').split(/\s+/).filter(Boolean); const resources = now.db.resources;
+          const shown = some(now.list.filter((m) => !a.lacking || now.why.has(m.key)).sort((x, y) => y.elements - x.elements), most);
+          const hits = some(words.length ? resources.filter((r) => words.every((w) => `${r.name} ${r.nameEn || ''} ${r.synonyms || ''} ${r.category || ''}`.toLocaleLowerCase('sv').includes(w))) : [], most);
+          return {
+            dataset: d.name, source: { text: source.sourceText(now.db, now.basis), version: now.db.version === undefined ? null : String(now.db.version) },
+            materials: shown.list.map((m) => {
+              const pick = now.picked.get(m.key) || { resource: null, chosen: false };
+              return { key: m.key, material: m.label, category: m.category || null, elements: m.elements, quantities: m.kinds, resource: pick.resource ? resourceOf(pick.resource) : null, chosen: !!pick.chosen, own_declaration: now.own.has(m.key), lacks: now.why.get(m.key) || null,
+                proposals: climate.suggest(m.name, resources, m.kinds, 5, m.category, m.uses).map(resourceOf) };
+            }),
+            more: shown.more, resources: hits.list.map(resourceOf), resources_more: hits.more,
+          };
+        },
+      });
+      /** The resources asked for, each checked against the material's quantities. @param {any} a the command's arguments */
+      async function asked(a) {
+        const d = await building(a.dataset); const kit = await climateKit(); const now = await materials(kit, d.id);
+        let given; try { given = JSON.parse(a.resources || '{}'); } catch (_e) { given = null; }
+        if (!given || typeof given !== 'object' || Array.isArray(given) || !Object.keys(given).length) throw new Error(t('commands.err.climate.resources'));
+        const changes = Object.entries(given).map(([ref, id]) => {
+          const named = now.list.filter((m) => m.key === ref); const m = named.length ? named[0] : now.list.filter((x) => x.label === ref).length === 1 ? now.list.find((x) => x.label === ref) : null;
+          if (!m) throw new Error(t('commands.err.climate.material', { name: ref }));
+          const r = id === null || id === '' ? null : now.db.resources.find((x) => String(x.id) === String(id));
+          if (r === undefined) throw new Error(t('commands.err.climate.resource', { id: String(id) }));
+          if (r && !kit.climate.compatible(r, m.kinds)) throw new Error(t('commands.err.climate.unit', { name: r.name, material: m.label }));
+          const was = now.picked.get(m.key); const from = was && was.resource ? was.resource.name : null;
+          return { m, id: id === null ? null : r ? String(r.id) : '', from, to: r ? r.name : null, said: r ? r.name : t(id === null ? 'climate.choice.proposal' : 'climate.resource.none') };
+        });
+        return { d, kit, now, changes };
+      }
+      define({
+        name: 'change_climate_data',
+        /** Each material with the resource it gets and the one it had, for the one who approves it. */
+        async explain(a) { const { changes } = await asked(a); return { steps: changes.map((c, i) => ({ n: String(i + 1), title: t('commands.climate.material', { material: c.m.label, to: c.said, from: c.from || t('climate.resource.none') }), args: {} })) }; },
+        async run(a) {
+          const { d, kit, now, changes } = await asked(a);
+          // A count given for the resource before (so many storeys, kW or kWh) goes with it, as in the panel.
+          await kit.climate.choose(d.id, Object.fromEntries(changes.flatMap((c) => [[c.m.key, c.id], [kit.composite.timesKeyOf(c.m.key), null]])), now.basis);
+          const after = await materials(kit, d.id);
+          return { dataset: d.name, changed: changes.map((c) => { const p = after.picked.get(c.m.key); return { key: c.m.key, material: c.m.label, from: c.from, to: p && p.resource ? p.resource.name : null, lacks: after.why.get(c.m.key) || null }; }), lacking: after.why.size };
         },
       });
     }
