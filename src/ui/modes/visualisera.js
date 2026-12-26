@@ -111,7 +111,8 @@
                   h('span', { class: 'dm-list-main' }, h('span', { class: 'dm-truncate', title: c.name, text: c.name }), h('span', { class: 'dm-list-sub dm-truncate', text: c.datasetName || '' }))))),
               h('div', { class: 'dm-row' }, ui.button({ title: t('tip.chart.import'), label: t('viz.import'), icon: 'upload', size: 'sm', onClick: importChart }))] },
             { id: 'dashboards', title: t('dash.title'), actions: [ui.button({ title: t('tip.dash.new'), label: t('dash.new'), icon: 'plus', size: 'sm', onClick: newDashboard })],
-              content: [h('div', { class: 'dm-list' }, dashList.map((d) => h('button', { type: 'button', class: 'dm-list-item', 'data-viz-dashboard': d.id, 'aria-current': view === 'dashboard' && dashboard && dashboard.id === d.id ? 'true' : null, onclick: () => openDashboard(d) },
+              // The chosen model's own comes first: the head has room for one action only (F586 a).
+              content: [modelOf() ? h('div', { class: 'dm-row' }, ui.button({ label: t('modeldash.make'), icon: 'layout-grid', size: 'sm', title: t('modeldash.make.hint', { name: modelOf().name }), 'data-model-dashboard': '', onClick: () => modelDashboard(modelOf()) })) : null, h('div', { class: 'dm-list' }, dashList.map((d) => h('button', { type: 'button', class: 'dm-list-item', 'data-viz-dashboard': d.id, 'aria-current': view === 'dashboard' && dashboard && dashboard.id === d.id ? 'true' : null, onclick: () => openDashboard(d) },
                 ui.icon('layout-grid', 16), h('span', { class: 'dm-list-main' }, h('span', { class: 'dm-truncate', title: d.name, text: d.name }), h('span', { class: 'dm-list-sub dm-truncate', text: t('viz.count', { n: (d.items || []).length }) }))))),
               h('div', { class: 'dm-row-wrap' },
                 ui.button({ title: t('tip.dash.import'), label: t('dash.import'), icon: 'upload', size: 'sm', onClick: importDashboard }))] },
@@ -258,7 +259,7 @@
             if (gallery) gallery.destroy();
             gallery = galleryMod.create({ charts: list, onOpen: (c) => openChart(c), onExport: (c) => exportDialog.exportChart(c), onDelete: (c) => removeChart(c),
               // Ritningar for the chosen model (P-868), as Bearbeta's 2D has it.
-              action: () => (modelOf() ? [ui.button({ label: t('modeldash.make'), icon: 'layout-grid', size: 'sm', title: t('modeldash.make.hint', { name: modelOf().name }), 'data-model-dashboard': '', onClick: () => modelDashboard(modelOf()) }), ui.button({ label: t('model.drawings'), icon: 'file-output', size: 'sm', title: t('viz.drawings.tip', { name: modelOf().name }), 'data-viz-drawings': '', onClick: () => store.set({ openModelDrawings: { datasetId: modelOf().id } }) })] : null), first: () => (store.get().datasets.length ? ui.button({ title: t('tip.chart.new'), label: t('viz.new'), icon: 'plus', variant: 'primary', onClick: newChart }) : ui.button({ title: t('tip.goto.import'), label: t('mode.inhamta'), icon: 'download', variant: 'primary', onClick: () => shell.activate('inhamta') })) });
+              action: () => (modelOf() ? ui.button({ label: t('model.drawings'), icon: 'file-output', size: 'sm', title: t('viz.drawings.tip', { name: modelOf().name }), 'data-viz-drawings': '', onClick: () => store.set({ openModelDrawings: { datasetId: modelOf().id } }) }) : null), first: () => (store.get().datasets.length ? ui.button({ title: t('tip.chart.new'), label: t('viz.new'), icon: 'plus', variant: 'primary', onClick: newChart }) : ui.button({ title: t('tip.goto.import'), label: t('mode.inhamta'), icon: 'download', variant: 'primary', onClick: () => shell.activate('inhamta') })) });
             replace(slots.center, gallery.el);
             return;
           }

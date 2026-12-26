@@ -113,7 +113,7 @@
     const cs = writeTools.create('model-ops');
     const plan = writeTools.call(cs, 'set_document', { ids: [7], name: 'Detaljplan för Provby', identification: '1280-P2020/1', location: 'https://example.org/plans/1', description: null, remove: null });
     assert.deepEqual(writeTools.toWheel(cs)[0], { tool: 'set_document', ids: [7], name: 'Detaljplan för Provby', identification: '1280-P2020/1', location: 'https://example.org/plans/1', description: null });
-    assert.equal(plan.description, t('ai.change.set_document', { ids: '7', doc: '1280-P2020/1' }));
+    assert.equal(plan.description, t('ai.change.set_document', { ids: '7', doc: 'Detaljplan för Provby (1280-P2020/1)' }) + t('ai.change.set_document.location', { value: 'https://example.org/plans/1' }), 'the name and the address, for the person who says yes');
     assert.equal(writeTools.call(cs, 'set_document', { ids: [7], name: 'Planen' }).description, t('ai.change.set_document', { ids: '7', doc: 'Planen' }), 'the name without an identification');
     assert.equal(writeTools.call(cs, 'set_document', { ids: [7], location: ' https://example.org/p ' }).description, t('ai.change.set_document', { ids: '7', doc: 'https://example.org/p' }), 'the address, trimmed');
     cs.ops.splice(1, 2);
