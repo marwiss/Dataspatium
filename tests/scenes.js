@@ -2137,7 +2137,7 @@
         }
       } },
       { name: 'p668-menyer', async run() {
-        await s.open(await s.drawn({ style: true })); for (const [label, group] of [['bygg', 'build'], ['andra', 'modify']]) { await shot(String(label), { before: async () => { document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await wait(400); press(`[data-model-tools-group="${group}"]`); await wait(300); } }); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.body.click(); await wait(300); }
+        await s.draw(await s.drawn({ style: true })); for (const [label, group] of [['bygg', 'build'], ['andra', 'modify']]) { await shot(String(label), { before: async () => { document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await wait(400); press(`[data-model-tools-group="${group}"]`); await wait(300); } }); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.body.click(); await wait(300); }
       } },
       { name: 'p668-andringar', take: ['change-steps', 'Ändringar marks each step by hand'], at: [['steg', "at('[data-changes-back]').click();", '', '[data-ai-changes]'], ['skicka-tillbaka', 'await panel.sendBack();', '', '[data-changes-back-form]']] },
       { name: 'p668-forslag', take: ['ai-proposals', "the card lists a document\\'s change proposals"], at: [['lista', "// Who made each step, as the server gives it"], ['stegen', 'trialSteps = Array.from('], ['nekad', '// What was read is what is approved']] },

@@ -19,6 +19,20 @@
     }
   }
 
+  test('ui: a heading whose word would run in under its button takes the room, and the button shows its symbol alone', async (assert) => {
+    D.require('ui/components'); const { button: make } = D.require('ui/basic'); const box = document.createElement('div'); box.style.cssText = 'position:fixed; left:0; top:0;'; document.body.append(box);
+    try {
+      const el = D.require('ui/collapsible').create({ heading: 'Georeferenzierung (H02)', count: '1 Befund', level: 1, actions: [make({ label: 'Auf der Karte platzieren', icon: 'map-pin', size: 'sm' })] }, 'x'); box.append(el);
+      const title = el.querySelector('.dm-collapsible-title'); const count = el.querySelector('.dm-collapsible-count'); const button = el.querySelector('.dm-collapsible-actions dm-button');
+      for (const [width, alone] of [[600, false], [250, true], [600, false]]) {
+        box.style.width = width + 'px'; await new Promise((r) => setTimeout(r, 120));
+        assert.equal(button.hasAttribute('icon-only'), alone, 'at ' + width); assert.ok(title.scrollWidth <= title.clientWidth + 1, 'the heading whole at ' + width);
+        assert.ok(count.getBoundingClientRect().right <= button.getBoundingClientRect().left + 1, 'clear of the button at ' + width); assert.equal(count.getClientRects().length && Math.round(count.getBoundingClientRect().height / parseFloat(getComputedStyle(count).lineHeight)), 1, 'the number on one line at ' + width);
+      }
+      assert.ok(button.querySelector('button').getAttribute('data-tip') === null || button.querySelector('button').getAttribute('data-tip') !== '', 'its tip'); box.style.width = '250px'; await new Promise((r) => setTimeout(r, 120)); assert.equal(button.querySelector('button').getAttribute('aria-label'), 'Auf der Karte platzieren', 'and its name');
+    } finally { box.remove(); }
+  });
+
   test('base: a day in a text is never broken after its hyphens, wherever a text is drawn, and the text is unchanged (P-2321)', (assert) => {
     const { h, write } = D.require('ui/base'); const said = 'Gäller från 2026-01-15 och läst 2026-12-24, i plan-2026-12-24.gml.'; const host = h('div', { style: { width: '1px' } }); document.body.appendChild(host);
     try {
