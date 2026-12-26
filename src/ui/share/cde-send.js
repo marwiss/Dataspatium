@@ -134,7 +134,8 @@
       const names = (list) => list.slice(0, 5).join(', ') + (list.length > 5 ? ' …' : '');
       if (m.derived) out.push(h('p', { class: 'dm-help dm-xs', 'data-cde-merge-derived': String(m.derived), text: t('mergerooms.derived', { n: m.derived }) }));
       if (!r) return out;
-      if (r.rooms.length) {
+      // What is left to do is never said without the way to do it.
+      if (r.rooms.length && (act || r.state === 'done')) {
         const key = r.state === 'done' ? 'mergerooms.done' : r.state === 'failed' ? 'mergerooms.failed' : 'mergerooms.due';
         out.push(h('p', { class: r.state === 'done' ? 'dm-help dm-xs' : 'dm-warn dm-xs', 'data-cde-merge-rooms': r.state, text: t(key, { n: r.rooms.length, names: names(r.rooms.map((x) => x.name)), detail: r.detail }) }));
         if (act && r.state !== 'done') out.push(h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('mergerooms.button'), icon: 'refresh-cw', size: 'sm', loading: r.state === 'busy', title: t('mergerooms.button.hint'), 'data-cde-merge-rooms-run': '', onClick: act })));
@@ -145,15 +146,42 @@
     }
     /**
      * The rooms of a merge that just became the model: found, and worked out at once when Python runs or is needed anyway. A fault
-     * here never stops what the merge was made for. @param {string} id @param {any} result @param {any} m the merge's state @param {boolean} now
+     * here never stops what the merge was made for. @param {string} id @param {any} result @param {any} m the merge's state @param {boolean} now @param {number|null} [version] the server's version merged with
      */
-    async function settleRooms(id, result, m, now) {
+    async function settleRooms(id, result, m, now, version = null) {
       const rooms = D.require('data/merge-rooms');
       m.derived = result.derived || 0;
       try {
-        m.rooms = await rooms.find(id, result);
+        const before = await rooms.due(id); m.rooms = await rooms.find(id, result);
+        // What an earlier merge left goes with this one's, and is kept with the model until it is done: asked about before the model goes (roomsFirst).
+        if (before.length && !m.rooms) m.rooms = { rooms: [], nameless: 0, through: [], state: 'due', detail: '' };
+        if (before.length) m.rooms.rooms = m.rooms.rooms.concat(before.filter((x) => !m.rooms.rooms.some((/** @type {any} */ y) => y.guid === x.guid)));
+        if (m.rooms && m.rooms.rooms.length) await rooms.keepDue(id, m.rooms, version);
         if (m.rooms && (now || rooms.ready())) await rooms.recompute(id, m.rooms, m.mark);
       } catch (err) { D.log('cde', 'the rooms after the merge', err); }
+    }
+    /**
+     * Before a merged model goes (P-3061): rooms both sides changed around have boundaries that do not fit the walls until they are
+     * worked out anew. Done at once when Python runs; otherwise the person is asked, and nothing goes without an answer.
+     * @param {any} ui ctx.ui @param {string} id @param {any} [m] the merge's state, when it was made just now
+     * @returns {Promise<{go: boolean, note: string}>} note: what the version's message has to say when it goes without
+     */
+    async function roomsFirst(ui, id, m) {
+      const rooms = D.require('data/merge-rooms'); const kept = await rooms.due(id);
+      if (!kept.length) return { go: true, note: '' };
+      const left = m && m.rooms && (!m.datasetId || m.datasetId === id) && m.rooms.state !== 'done' ? m.rooms : { rooms: kept, nameless: 0, through: [], state: 'due', detail: '' };
+      const names = kept.slice(0, 5).map((x) => x.name).join(', ') + (kept.length > 5 ? ' …' : '');
+      for (let start = rooms.ready() && left.state !== 'failed'; ; start = true) {
+        if (start) {
+          await rooms.recompute(id, left, m && m.mark);
+          if (left.state === 'done') return { go: true, note: '' };
+        }
+        const got = await ui.dialog.open({ title: t('mergerooms.ask.title'), help: 'server#skicka-tillbaka',
+          body: h('div', { class: 'dm-stack-sm', 'data-merge-rooms-ask': String(kept.length) }, h('p', { text: t('mergerooms.ask', { n: kept.length, names }) }), left.state === 'failed' ? h('p', { class: 'dm-warn', text: t('mergerooms.failed', { n: kept.length, names, detail: left.detail }) }) : null, h('p', { class: 'dm-help', text: t('mergerooms.ask.hint') })),
+          actions: [{ label: t('mergerooms.ask.wait'), value: false }, { label: t('mergerooms.ask.anyway'), value: 'anyway' }, { label: t('mergerooms.button'), variant: 'primary', value: 'work', primary: true }] });
+        if (got === 'anyway') return { go: true, note: t('mergerooms.ask.note', { names }) };
+        if (got !== 'work' && got !== true) return { go: false, note: '' };
+      }
     }
     /**
      * What the app's merge gave before a proposal goes, in Dela (Till CDE and GitHub alike): the model merged, or the conflicts that
@@ -163,16 +191,17 @@
      * @param {{state: string, details?: any[], resolved?: any[], renumbered?: number, reading?: any, encodings?: any, open?: boolean}} m
      * @param {{theirs: string, done: string, failed: string, title: string, hint: string, fileHint: string}} words the other side's
      *   name and the sentences of the place
-     * @param {{again?: (encodings: Record<string, string>) => void, redo?: boolean, resolve?: (picks: Record<string, string>) => void, rooms?: () => void}} [actions]
-     *   resolve: a choice per conflict, merged again with them (choiceList, F603 a); rooms: works out the rooms' surfaces (roomLines)
+     * @param {{again?: (encodings: Record<string, string>) => void, redo?: boolean, resolve?: (picks: Record<string, string>) => void, rooms?: () => void, note?: any}} [actions]
+     *   resolve: a choice per conflict, merged again with them (choiceList, F603 a); rooms: works out the rooms' surfaces (roomLines); note: the version's message with the choices (choiceList)
      */
     function mergeView(m, words, actions = {}) {
       if (m.state === 'failed') return h('p', { class: 'dm-warn dm-small', 'data-cde-merge': 'failed', text: words.failed });
       const details = m.details || [];
-      const done = m.resolved || [];
+      // What one side took away and the other never touched is told by the thing, not by each record that went with it.
+      const done = (m.resolved || []).filter((x) => !x.untouched || !/^IFC(REL|PROPERTYSET|ELEMENTQUANTITY|OPENING)/i.test(String(x.entity || '')));
       const whole = details.some((x) => x.kind === 'file');
       const resolved = done.length ? [h('p', { class: 'dm-help dm-xs', text: t('cde.merge.resolved', { n: i18n.formatNumber(done.length) }) }),
-        h('ul', { class: 'dm-list dm-xs', 'data-cde-merge-resolved': String(done.length) }, done.slice(0, 20).map((x) => h('li', { class: 'dm-small', 'data-tip': String(x.key), text: t('cde.merge.resolved.row', { key: D.require('ui/thing-words').mergeName(Object.assign({}, x, { attribute: null })), chosen: sideName(x.chosen, words.theirs) }) })))] : [];
+        h('ul', { class: 'dm-list dm-xs', 'data-cde-merge-resolved': String(done.length) }, done.slice(0, 20).map((x) => h('li', { class: 'dm-small', 'data-tip': String(x.key), text: t(x.untouched ? 'cde.merge.resolved.untouched' : 'cde.merge.resolved.row', { key: D.require('ui/thing-words').mergeName(Object.assign({}, x, { attribute: null })), chosen: sideName(x.chosen, words.theirs) }) })))] : [];
       // What the files were read as, when it is worth a word: another encoding than ASCII or UTF-8, an unsure or mixed one, lost
       // characters, and strings written again for the output's edition (they show as changed lines in a text comparison).
       const rd = m.reading || { sides: [], reencoded: 0, lost: 0 };
@@ -201,12 +230,11 @@
       }
       const picks = m.picks || (m.picks = {});
       const listed = conflictGroups.choiceList(details, picks, (x) => mergeLine(x, words.theirs), actions.resolve ? (x) => D.require('data/ifc-merge').choosable(x) : null,
-        { row: 'data-cde-merge-conflict', theirs: words.theirs, tips: true, apply: () => { if (actions.resolve) actions.resolve(Object.assign({}, picks)); } });
+        { row: 'data-cde-merge-conflict', theirs: words.theirs, tips: true, note: actions.note, apply: () => { if (actions.resolve) actions.resolve(Object.assign({}, picks)); } });
       return h('div', { class: 'dm-card dm-stack-sm', 'data-cde-merge': 'conflicts', 'data-cde-merge-conflicts': String(details.length) },
         h('h4', { text: words.title }),
         chosen,
         h('ul', { class: 'dm-list dm-xs' }, listed.rows),
-        listed.more ? h('p', { class: 'dm-help dm-xs', text: t('compare.more', { n: i18n.formatNumber(listed.more) }) }) : null,
         listed.controls,
         h('p', { class: 'dm-help dm-small', text: whole ? words.fileHint : words.hint }),
         ...readingLines,
@@ -465,6 +493,13 @@
             if (!fresh) { s.done = t('cde.send.cancelled'); s.busy = ''; render(); return; }
             d = Object.assign({}, d, fresh);
           }
+          if (own && s.what !== 'bundle' && model.isModel(d) && !model.isDxf(d)) {
+            const first = await roomsFirst(ui, d.id, s.merge);
+            if (!first.go) { s.done = t('mergerooms.ask.stopped'); s.busy = ''; render(); return; }
+            if (first.note && !s.message.includes(first.note)) s.message = [s.message, first.note].filter(Boolean).join('\n').slice(0, s.messageMax);
+            d = Object.assign({}, d, await datasets.get(d.id));
+          }
+          const unworked = own ? await D.require('data/merge-rooms').due(d.id) : [];
           const file = await fileToSend(d, own, options.asVersionOf);
           if (!file) { s.busy = ''; render(); return; }
           // Asked last, since the review may have taken its time: a server that does not look at the base gets nothing over a later version.
@@ -486,7 +521,7 @@
             if (pt && pt.error) shell.log(pt.error, 'warn');
             // The logbook's files go before the model (P-2647); for a new document the project is first known on the server's page, so there they stay.
             if (!straight) files = await logbookServer.before(opencde, s.connector, { project: at, documentId: String(options.asVersionOf || '') }, d, file);
-            const version = straight || await opencde.uploadDocument(s.connector, file, { documentId: options.asVersionOf || null, projectId: s.projectId, baseVersionIndex: options.asVersionOf && d.source && d.source.cde && d.source.cde.documentId === options.asVersionOf && d.source.cde.versionIndex != null ? Number(d.source.cde.versionIndex) : null, message: options.asVersionOf ? s.message : '', redirectUri: redirect, popup: popup || pagePopup, onProgress: (p) => { s.progress = p; renderProgress(); } });
+            const version = straight || await opencde.uploadDocument(s.connector, file, { documentId: options.asVersionOf || null, projectId: s.projectId, baseVersionIndex: options.asVersionOf && d.source && d.source.cde && d.source.cde.documentId === options.asVersionOf && d.source.cde.versionIndex != null ? Number(d.source.cde.versionIndex) : null, message: options.asVersionOf ? await wordsWith(d, file, s.message) : '', resolvesConflict: own ? d.source.cde.resolves : null, redirectUri: redirect, popup: popup || pagePopup, onProgress: (p) => { s.progress = p; renderProgress(); } });
             if (!version) { s.done = t('cde.send.cancelled'); }
             else {
               result = version;
@@ -499,7 +534,7 @@
               }
               s.done += logbookServer.said(files);
               const same = options.asVersionOf && d.source && d.source.cde && d.source.cde.documentId === options.asVersionOf;
-              if (same) s.message = '';
+              if (same) { s.message = ''; s.side = null; D.require('data/ai-marks').clear(d.id); }
               // The server moved ids the file reused (Dataregium's safety net): the stored version becomes the model, so that the next
               // change builds on the ids the server keeps. Otherwise the dataset that went back now points at that version.
               let adopted = false;
@@ -524,9 +559,11 @@
               // When the stored version could not be fetched, the dataset keeps pointing at the version it came from, so that the server
               // refuses the next version (version_conflict) and Sök ny version offers the stored one.
               if (same && !adopted && !version.renumbered && !version.merged) {
-                const cde = Object.assign({}, d.source.cde, { versionIndex: Number(version.version_index), fileName: file.name, reference: version.links && version.links.document_version_download ? version.links.document_version_download.url : d.source.cde.reference, fetchedAt: new Date().toISOString() });
+                const cde = Object.assign({}, d.source.cde, { resolves: undefined, versionIndex: Number(version.version_index), fileName: file.name, reference: version.links && version.links.document_version_download ? version.links.document_version_download.url : d.source.cde.reference, fetchedAt: new Date().toISOString() });
                 await datasets.updateMeta(d.id, { source: Object.assign({}, d.source, { cde }) });
               }
+              // Sent without the rooms worked out: they are left to do in the version that now stands here too.
+              if (same && unworked.length) await D.require('data/merge-rooms').keepDue(d.id, { state: 'due', rooms: unworked }, Number(version.version_index));
               // A new document: the dataset becomes its working copy, as one dropped on the project in Hantera does, so that the next
               // version, the proposals and Jämför versioner know where it is. The server's page chose the project.
               if (!options.asVersionOf && version.document_id && opencde.hasBcf(s.connector)) {
@@ -582,6 +619,24 @@
           }
         }
         s.busy = ''; s.progress = null; render();
+        const c = s.conflict;
+        if (c && c.origin !== 'merge' && c.details.length && options.asVersionOf && d && model.isModel(d) && !model.isDxf(d) && s.what !== 'bundle') await readOwn(c, d.id);
+      }
+      /**
+       * A server's 412 names records by their numbers; the app has the model and can fetch the two versions, so it merges them
+       * here as well, without changing anything, and shows what the conflicts come from (P-3056). What cannot be read leaves the
+       * server's own list. @param {any} c the report @param {string} id
+       */
+      async function readOwn(c, id) {
+        const cde = ((await datasets.get(id)).source || {}).cde; const latest = Number(c.merge && c.merge.latestVersionIndex) || 0;
+        if (!cde || cde.documentId !== c.documentId || !latest) return;
+        c.reading = true; render();
+        try {
+          const base = await opencde.baseFile(s.connector, cde); const theirs = await opencde.baseFile(s.connector, { documentId: cde.documentId, versionIndex: latest });
+          const result = await ifcMerge.mergeModel(id, base, theirs, {});
+          if (result.ok) c.clean = true; else if (!result.conflicts.some((/** @type {any} */ x) => x.kind === 'file')) c.own = ifcMerge.details(result.conflicts, { versionIndex: latest });
+        } catch (err) { D.log('cde', 'the conflicts read here', err); }
+        c.reading = false; if (s.conflict === c) render();
       }
       /**
        * A file sent to the server of the person's own computer through its containers, where nobody has to approve it: the next version of
@@ -596,7 +651,7 @@
         if (own) {
           if (!parts.includes('versions') || !own.projectId) return null;
           await first({ project: own.projectId, documentId: String(own.documentId) });
-          return opencde.containerVersion(c, own.projectId, own.documentId, file, { baseVersionIndex: Number(own.versionIndex), message: s.message, onProgress }).catch((/** @type {any} */ err) => { if (err && err.status === 404) return null; throw err; });
+          return opencde.containerVersion(c, own.projectId, own.documentId, file, { baseVersionIndex: Number(own.versionIndex), message: await wordsWith(d, file, s.message), resolvesConflict: own.resolves, onProgress }).catch((/** @type {any} */ err) => { if (err && err.status === 404) return null; throw err; });
         }
         if (!parts.includes('create') || !s.projectId) return null;
         await first({ project: s.projectId, path: '/' });
@@ -765,7 +820,7 @@
           shell.log(t('cde.merge.failed', { latest: String(to), base: String(from), detail: s.merge.detail }), 'warn');
           return { cde, baseBytes };
         } finally { s.merging = null; }
-        s.merge = { datasetId: d.id, from, to, version: options.base === false, state: result.ok ? 'clean' : 'conflicts', details: ifcMerge.details(result.conflicts, { versionIndex: to }), resolved: ifcMerge.details(result.resolved, { versionIndex: to }), renumbered: result.renumbered.length, reading: ifcMerge.reading(result.stats), encodings, chosen: result.chosen || [], nothing: result.nothing, picks: choices ? Object.assign({}, choices) : {} };
+        s.merge = { datasetId: d.id, from, to, version: options.base === false, state: result.ok ? 'clean' : 'conflicts', details: ifcMerge.details(result.conflicts, { versionIndex: to }), resolved: ifcMerge.details(result.resolved, { versionIndex: to }), renumbered: result.renumbered.length, reading: ifcMerge.reading(result.stats), encodings, chosen: result.chosen || [], nothing: result.nothing, picks: choices ? Object.assign({}, choices) : {}, note: {} };
         if (!result.ok) { shell.log(t('cde.merge.conflict.title', { n: result.conflicts.length, latest: String(to) }), 'warn'); return null; }
         // Bytes that would be lost: the person decides before the merge becomes the model and anything goes.
         if (s.merge.reading.lost > 0) {
@@ -779,9 +834,11 @@
         await ifcMerge.adopt(d.id, result, { version: to, description: t('cde.merge.log', { latest: String(to), base: String(from) }) + kept.text });
         s.merge.mark = D.require('data/recipes').undoMark(d.id);
         // A proposal is computed with Python in any case; a file sent as a version is not, and nothing starts Python for it.
-        await settleRooms(d.id, result, s.merge, options.base !== false);
+        await settleRooms(d.id, result, s.merge, options.base !== false, to);
         const meta = await datasets.get(d.id);
-        const next = Object.assign({}, meta.source.cde, { versionIndex: to, reference: opencde.versionReference(s.connector, latest.version) });
+        const side = s.side && s.side.documentId === cde.documentId ? s.side.commit : meta.source.cde.resolves;
+        // The conflict this merge settles is named when the version goes, also after the app has been closed meanwhile (P-3060).
+        const next = Object.assign({}, meta.source.cde, side ? { resolves: side } : {}, { versionIndex: to, reference: opencde.versionReference(s.connector, latest.version) });
         await datasets.updateMeta(d.id, { source: Object.assign({}, meta.source, { cde: next }) });
         await opencde.seedStepIds(s.connector, d.id, String(cde.documentId), to);
         shell.log(t('cde.merge.log', { latest: String(to), base: String(from) }), 'ok');
@@ -810,7 +867,7 @@
           if (!(await opencde.canPropose(s.connector, start.projectId).catch(() => true))) throw new Error(t('ai.change.propose.role.none'));
           s.again = () => propose(s.words);
           const fresh = await upToDate(d, start);
-          if (!fresh) return;
+          if (!fresh || !(await roomsFirst(ui, d.id, s.merge)).go) return;
           const cde = fresh.cde;
           // Every conflict settled for the latest version, and nothing of one's own beside them (G728).
           if (s.merge && s.merge.nothing) { s.proposal = null; s.proposalNote = t('cde.propose.none.theirs', { version: String(cde.versionIndex) }); return; }
@@ -876,16 +933,24 @@
         mergingEl = s.merging !== null ? h('div', { 'data-cde-merging': '' }) : null;
         // A version already sent holds the merge (send lets go of its mark): only a proposal, or a sending that stopped, can redo it.
         const redo = !!(d && s.merge && ifcMerge.standing(d.id, s.merge.mark));
-        return [mergingEl, s.merge && d && s.merge.datasetId === d.id ? mergeView(s.merge, mergeWords(s.merge), { again: (map) => mergeAgain(d.id, map), redo, rooms: redo ? () => roomsAgain(d.id) : undefined,
-          resolve: (map) => { s.choices = { datasetId: d.id, map, to: s.merge.to }; if (s.again) s.again(); } }) : null];
+        return [mergingEl, s.merge && d && s.merge.datasetId === d.id ? mergeView(s.merge, mergeWords(s.merge), { again: (map) => mergeAgain(d.id, map), redo, rooms: () => roomsAgain(d.id, s.merge),
+          note: s.merge.version ? { max: s.messageMax, state: s.merge.note, before: s.message } : undefined,
+          resolve: (map) => { s.choices = { datasetId: d.id, map, to: s.merge.to }; if (s.merge.version) s.message = s.merge.note.text || ''; if (s.again) s.again(); } }) : null, ...roomsLeft(d)];
       }
-      /** The surfaces of the rooms both sides changed around, on the person's button. @param {string} id */
-      async function roomsAgain(id) {
-        if (s.busy || !s.merge) return;
-        const m = s.merge;
+      /** Rooms an earlier merge left, also after the version went without them and when the app is opened again: said with the button. @param {any} d */
+      function roomsLeft(d) {
+        const shown = s.merge && d && s.merge.datasetId === d.id && s.merge.rooms && s.merge.rooms.rooms.length; if (!d || shown) return [];
+        if (!s.left || s.left.datasetId !== d.id) s.left = { datasetId: d.id, rooms: null };
+        const kept = D.require('data/merge-rooms').left(d); const now = s.left.rooms;
+        if (!now || (now.state !== 'busy' && now.state !== 'failed')) { if (kept.length) s.left.rooms = { rooms: kept, nameless: 0, through: [], state: 'due', detail: '' }; else if (!now || now.state !== 'done') return []; }
+        return roomLines(s.left, () => roomsAgain(d.id, s.left));
+      }
+      /** The surfaces of the rooms both sides changed around, on the person's button. @param {string} id @param {any} m the merge's state, or what is left (roomsLeft) */
+      async function roomsAgain(id, m) {
+        if (s.busy || !m || !m.rooms) return;
         s.busy = 'rooms'; render();
         // The step is drawn as busy by recompute's own state, so the card is drawn again once it has begun.
-        const run = D.require('data/merge-rooms').recompute(id, m.rooms, m.mark); render();
+        const run = D.require('data/merge-rooms').recompute(id, m.rooms, ifcMerge.standing(id, m.mark) ? m.mark : null); render();
         try { await run; } finally { s.busy = ''; render(); }
       }
       /** Merge again with the encodings the person named, a merge that became the model taken back first. @param {string} id @param {Record<string, string>} map */
@@ -924,7 +989,7 @@
       function mergeWords(m) {
         const latest = String(m.to); const from = String(m.from);
         return { theirs: t('cde.merge.side.theirs', { latest }), done: t(m.version ? 'cde.merge.done.version' : 'cde.merge.done', { latest, base: from }), failed: m.text || t('cde.merge.failed', { latest, base: from, detail: m.detail || '' }),
-          title: t('cde.merge.conflict.title', { n: i18n.formatNumber((m.details || []).length), latest }), hint: t('cde.merge.conflict.hint', { latest, base: from }), fileHint: t('cde.merge.file.hint', { latest, base: from }) };
+          title: t('cde.merge.conflict.title', { n: conflictGroups.groupsOf(m.details || []).length, latest }), hint: t('cde.merge.conflict.hint', { latest, base: from }), fileHint: t('cde.merge.file.hint', { latest, base: from }) };
       }
       /** Something else is under way (the projects are read), and a press now would do nothing. @param {string} own */
       const waits = (own) => !!s.busy && s.busy !== own;
@@ -1121,17 +1186,27 @@
           model.original(d.id).then((own) => { c.labels = recordLabels(new TextDecoder().decode(own.bytes), c.details.map((x) => x.step_id), c.details.map((x) => x.guid)); if (s.conflict === c) render(); })
             .catch((err) => D.log('cde', err));
         }
-        const listed = conflictGroups.choiceList(c.details, picks, line, canResolve ? (x) => !!x.key && x.key !== '*' : null, { row: 'data-cde-conflict-row', theirs: t('cde.merge.side.theirs', { latest }), tips: true, busy: s.busy === 'send',
+        const theirs = t('cde.merge.side.theirs', { latest }); const go = (/** @type {Record<string, string>} */ map) => {
+          s.choices = { datasetId: d.id, map, to: Number(c.merge && c.merge.latestVersionIndex) || 0 }; s.side = c.commit ? { documentId: c.documentId, commit: c.commit } : null;
+          send({ asVersionOf: c.documentId, choices: true });
+        };
+        // The app's own reading of the same conflicts, with what they come from, when it could make one (readOwn).
+        const rows = canResolve && c.own ? c.own : c.details; const before = c.before === undefined ? (c.before = s.message) : c.before;
+        const listed = conflictGroups.choiceList(rows, picks, rows === c.own ? (x) => mergeLine(x, theirs) : line, !canResolve ? null : rows === c.own ? (x) => ifcMerge.choosable(x) : (x) => !!x.key && x.key !== '*', { row: 'data-cde-conflict-row', theirs, tips: true, busy: s.busy === 'send',
+          note: { max: s.messageMax, state: c.note || (c.note = {}), before },
           nameOf: (guid) => (c.labels && c.labels.get(guid)) || '',
-          apply: () => { s.choices = { datasetId: d.id, map: Object.assign({}, picks), to: Number(c.merge && c.merge.latestVersionIndex) || 0 }; send({ asVersionOf: c.documentId, choices: true }); } });
+          apply: () => { s.message = c.note.text || ''; go(Object.assign({}, picks)); } });
+        const open = !whole && !c.reading && !(canResolve && c.clean);
         return h('div', { class: 'dm-card dm-stack-sm', 'data-cde-conflicts': String(whole ? 0 : c.keys.length) },
-          h('h4', { text: whole ? t('cde.send.conflict.whole', { latest }) : t('cde.send.conflict.title', { n: c.keys.length, latest }) }),
+          h('h4', { text: whole ? t('cde.send.conflict.whole', { latest }) : t('cde.send.conflict.title', { n: c.details.length ? listed.asked : c.keys.length, latest }) }),
           // What neither side has, but the merged file would (origin "merge"): said first, since nothing is wrong in either version.
           c.origin === 'merge' ? h('p', { class: 'dm-help dm-small', 'data-cde-conflict-origin': 'merge', text: t('cde.conflict.origin.merge') }) : null,
-          whole ? null : h('ul', { class: 'dm-list dm-xs' }, listed.rows),
-          !whole && (listed.more || !c.details.length) ? h('p', { class: 'dm-help dm-xs', text: t('compare.more', { n: i18n.formatNumber(listed.more || c.keys.length) }) }) : null,
-          whole ? null : listed.controls,
-          h('p', { class: 'dm-help dm-small', text: t(listed.controls ? 'cde.send.conflict.hint.choose' : 'cde.send.conflict.hint', { latest }) }),
+          c.reading ? h('p', { class: 'dm-help dm-small', role: 'status', 'data-cde-conflict-reading': '', text: t('cde.send.conflict.reading', { latest }) }) : null,
+          canResolve && c.clean ? h('div', { class: 'dm-row-wrap', 'data-cde-conflict-clean': '' }, h('span', { class: 'dm-small dm-grow', text: t('cde.send.conflict.clean', { latest }) }), ui.button({ label: t('cde.send.conflict.clean.go'), icon: 'combine', size: 'sm', loading: s.busy === 'send', title: t('cde.merge.choice.apply.hint'), 'data-cde-conflict-clean-go': '', onClick: () => go({}) })) : null,
+          open ? h('ul', { class: 'dm-list dm-xs' }, listed.rows) : null,
+          open && !c.details.length ? h('p', { class: 'dm-help dm-xs', text: t('compare.more', { n: i18n.formatNumber(c.keys.length) }) }) : null,
+          open ? listed.controls : null,
+          h('p', { class: 'dm-help dm-small', text: t(listed.controls || c.reading || c.clean ? 'cde.send.conflict.hint.choose' : 'cde.send.conflict.hint', { latest }) }),
           // How the version went and on which base (gap 53): a patch is built from the base kept here, the whole file is merged as it is.
           c.sent ? h('p', { class: 'dm-help dm-xs', 'data-cde-conflict-sent': c.sent.form, text: t('cde.send.conflict.sent.' + c.sent.form, { base: c.sent.base === null ? '?' : String(c.sent.base) }) }) : null,
           branchPart(c));
@@ -1181,6 +1256,6 @@
     /** Loads what the panel needs and the start does without: the group 'cde' with the OpenCDE family. Call it before create. */
     const load = () => D.ensure(['cde']);
 
-    return { create, fileOf, toOf, remember, wordsWith, askedPopup, pageProject, landedElsewhere, planTopicFor, load, mergeView, confirmLoss, settleRooms, setPopup: (fn, redirect) => { popup = fn; redirectOverride = redirect || null; } };
+    return { create, fileOf, toOf, remember, wordsWith, askedPopup, pageProject, landedElsewhere, planTopicFor, load, mergeView, confirmLoss, settleRooms, roomsFirst, setPopup: (fn, redirect) => { popup = fn; redirectOverride = redirect || null; } };
   });
 })();

@@ -228,9 +228,12 @@
         const c = state.commitInfo;
         if (!c) return null;
         const short = (x) => String(x || '').slice(0, 12);
+        const said = c.message.replace(/\r\n?/g, '\n').split('\n').slice(1).map((/** @type {string} */ x) => x.trim()).filter((/** @type {string} */ x) => x && !c.trailers.some((/** @type {any} */ y) => x.startsWith(y.name + ':')));
         const kv = /** @type {any} */ (h('dm-kv'));
         kv.items = [
           c.subject ? { label: t('cde.commit.subject'), value: c.subject } : null,
+          // The choices made in a conflict stand line by line in the message (P-3060).
+          c.resolves && said.length ? { label: t('cde.commit.choices'), value: said.join(' ') } : null,
           c.author ? { label: t('cde.commit.author'), value: c.author } : null,
           c.committer && c.committer !== c.author ? { label: t('cde.commit.committer'), value: c.committer } : null,
           c.date ? { label: t('cde.commit.date'), value: i18n.formatDateTime(c.date) } : null,

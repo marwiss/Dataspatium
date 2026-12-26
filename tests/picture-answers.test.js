@@ -51,6 +51,17 @@
     return 'ok';
   }, 60000);
 
+  test('pictures: a yes belongs to the program that got it, and holds for all the runs of one that says its name (P-3044)', async (assert) => {
+    await start(); answers().forget(); const a = await layer('Bildprov namn');
+    try {
+      const first = caller({ session: 'samma', to: 'Husprogrammet' }); await mapOf(a, first); await mapOf(a, first); assert.deepEqual([first.said.length, first.said[0].lasts], [1, true], 'asked once');
+      const next = caller({ view: first.view, session: 'samma', to: 'Husprogrammet' }); await mapOf(a, next); assert.equal(next.said.length, 0, 'its next run');
+      const other = caller({ view: first.view, session: 'samma', to: 'Vägprogrammet' }); await mapOf(a, other); assert.deepEqual([other.said.length, other.said[0].to], [1, 'Vägprogrammet'], 'another program has none of it');
+      const nameless = caller({ view: first.view, session: '', to: 'dataspatium.py' }); await mapOf(a, nameless); assert.deepEqual([nameless.said.length, nameless.said[0].lasts], [1, false], 'one without a name is told that the yes is for this picture');
+    } finally { await datasets.remove(a.id); }
+    return 'ok';
+  }, 60000);
+
   test('pictures: a yes ends when the dataset is replaced, trashed or fetched anew, not by a step taken in it', async (assert) => {
     await start(); const a = await layer('Bytesprov'); const twin = await layer('Bytesprov ny'); const by = caller();
     try {

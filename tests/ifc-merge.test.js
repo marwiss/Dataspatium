@@ -887,7 +887,7 @@
   test('ifc merge: two walls drawn at the same wall of a room merge without a question, with nothing left loose, and the merge says what each side touched', async (assert) => {
     const r = await ifcMerge.merge(roomBytes('wall', 'base'), roomBytes('wall', 'ours'), roomBytes('wall', 'theirs'));
     assert.ok(r.ok && r.conflicts.length === 0, JSON.stringify(r.conflicts).slice(0, 300));
-    assert.equal(r.derived, 1, 'one conflict on a surface settled by the app'); assert.equal(r.chosen.length, 0, 'and it is not called the person\'s choice');
+    assert.equal(r.derived, 2, 'one conflict on a surface settled by the app, and a boundary of the same wall that both sides wrote anew'); assert.equal(r.chosen.length, 0, 'and it is not called the person\'s choice');
     const text = dec.decode(r.bytes);
     const idOf = (name) => Number(new RegExp(`\n#(\\d+)=IFC(?:WALL|SPACE)\\('[^']*',\\$,'${name}'`).exec(text)[1]);
     assert.deepEqual(r.touched, { ours: [idOf('IA')], theirs: [idOf('IB')], rooms: [idOf('Room 1')] }, 'the new walls by their ids in the merged file');

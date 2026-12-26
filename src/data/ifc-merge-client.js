@@ -182,6 +182,8 @@
       const recipes = D.require('data/recipes');
       if (recipes.undoMark(datasetId) !== mark) await recipes.undo(datasetId);
       await recipes.undo(datasetId);
+      const meta = await datasets.get(datasetId);
+      if (meta && meta.source && meta.source.roomsDue) await datasets.updateMeta(datasetId, { source: Object.assign({}, meta.source, { roomsDue: undefined }) });
     }
 
     /** What a side did with the instance or attribute, from its value and base's (IfcMerge's rules 9.1). */
@@ -206,7 +208,8 @@
      * `version_index`; and besides `kind`, `section`, `entity`, `index` (the attribute's index), `ref`, `deletedBy`, `duplicateIfKept`
      * (for a deleted and changed instance, the deleting side's records {id, side, globalId} that would share its GlobalId if the
      * changed one were kept, IfcMerge's rules 9.1; null otherwise), `elements` {id, guid, type, name} the objects it lies in (at most five of
-     * `elementsTotal`) and, for a resolved item, `chosen`.
+     * `elementsTotal`), `cause` what the conflict comes from (the worker's causesOf), one object for all the conflicts of a cause, and, for a
+     * resolved item, `chosen`, with `untouched` for what one side deleted and the other had left as it was.
      * @param {any[]} list @param {{versionIndex?: number|null}} [options] @returns {any[]}
      */
     /** IfcMerge's duplicateIfKept as plain records, or null when there are none. @param {any} list */
@@ -215,7 +218,7 @@
       return list.map((d) => ({ id: Number(d.id), side: d.side === 'ours' ? 'ours' : 'theirs', globalId: String(d.globalId || '') }));
     }
     /** The objects a conflict lies in, where the worker looked for them. @param {any} c */
-    const lies = (c) => (Array.isArray(c.elements) ? { elements: c.elements, elementsTotal: Number(c.elementsTotal) || 0, ...(c.record ? { record: String(c.record) } : {}) } : {});
+    const lies = (c) => (Array.isArray(c.elements) ? { elements: c.elements, elementsTotal: Number(c.elementsTotal) || 0, ...(c.record ? { record: String(c.record) } : {}), ...(c.cause ? { cause: c.cause } : {}), ...(c.untouched ? { untouched: true } : {}) } : {});
     function details(list, options = {}) {
       return (list || []).map((c) => {
         const attribute = attributeOf(c);

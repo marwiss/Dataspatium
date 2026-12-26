@@ -23,7 +23,8 @@ Usage:
     python tools/dataspatium.py schedule [--profile DIR] [--at 06:00]
 
 The bridge's address and token come from --bridge and --token, else from DATASPATIUM_BRIDGE and DATASPATIUM_TOKEN
-(the bridge prints both when it starts). Answers are JSON on stdout; the exit code is 1 when a command fails.
+(the bridge prints both when it starts). A program that runs several commands says what it is called with --as NAME (or
+DATASPATIUM_AS), before the command: the app shows the name, and a yes to give it pictures holds for all its runs. Answers are JSON on stdout; the exit code is 1 when a command fails.
 `--file` sends a file of this computer as import_file's content, and `--out` writes the file that fetch_file answers with, never over
 one that is there; the person approves both in the app, and reviews the personal data in what goes out. `--out` also writes the picture
 that a command draws (render_section and the like). A picture is never printed: without `--out` the answer has its measures, and says how it is
@@ -41,6 +42,7 @@ itself. Close the app's window with that profile before a run: a browser holds i
 """
 import argparse
 import base64
+import hashlib
 import json
 import math
 import os
@@ -71,6 +73,14 @@ class Client:
         self.token = token
         self.timeout = timeout
         self.client = {"name": "dataspatium.py", "version": VERSION, "session": secrets.token_hex(8)}
+
+    def named(self, name):
+        """A single run of the command line is a program of its own, so a yes in the app to give it pictures would end with it: without a
+        name none is asked for more than the one picture. A program that runs several names itself (--as), and its runs are then one."""
+        name = "".join(c for c in name if c.isprintable()).strip()[:40]
+        self.client["session"] = hashlib.sha256(("%s\n%s" % (self.token, name)).encode("utf-8")).hexdigest()[:16] if name else ""
+        if name:
+            self.client["name"] = "%s (dataspatium.py)" % name
 
     def call(self, method, path, body=None, timeout=70):
         data = json.dumps(body).encode("utf-8") if body is not None else None
@@ -559,6 +569,7 @@ def main(argv=None):
     p.add_argument("--bridge", default=os.environ.get("DATASPATIUM_BRIDGE", "http://127.0.0.1:8765"))
     p.add_argument("--token", default=os.environ.get("DATASPATIUM_TOKEN", ""))
     p.add_argument("--timeout", type=float, default=300.0, help="seconds to wait for the app's answer")
+    p.add_argument("--as", dest="called", default=os.environ.get("DATASPATIUM_AS", ""), help="what the program that runs the commands is called; the app shows it, and a yes to give it pictures then holds for all its runs")
     sub = p.add_subparsers(dest="what", required=True)
     sub.add_parser("list", help="the app's commands with their schemas")
     r = sub.add_parser("run", help="run one command")
@@ -590,6 +601,8 @@ def main(argv=None):
     if not a.token:
         sys.exit("Give the bridge's token with --token or DATASPATIUM_TOKEN (the bridge prints it when it starts).")
     client = Client(a.bridge, a.token, a.timeout)
+    if a.what != "mcp":
+        client.named(a.called)
     try:
         if a.what == "list":
             print(json.dumps(client.catalog(), ensure_ascii=False, indent=2))

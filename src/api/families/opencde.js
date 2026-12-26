@@ -1555,13 +1555,30 @@
      */
     async function opensOnProject(connector) { return capabilities(connector).then((/** @type {any} */ caps) => !!caps.present, () => false); }
     /**
+     * The conflict a version settles, as the server takes it (Dataregium 0.5.0's `git.resolves_conflicts`, P-3060): the commit its 412
+     * kept the upload on, which becomes the version's second parent. '' for another server, which refuses a field it does not know.
+     * @param {any} connector @param {any} commit
+     */
+    async function settling(connector, commit) {
+      if (!/^[0-9a-f]{40}$/i.test(String(commit || ''))) return '';
+      const caps = await capabilities(connector).catch(() => null); const g = caps && caps.extensions && caps.extensions.git;
+      return g && g.enabled !== false && g.resolves_conflicts === true ? String(commit).toLowerCase() : '';
+    }
+    /** An upload started with the conflict it settles, and without it when the server says that the branch is gone (400 for that very field); any other refusal is thrown as it is. @param {any} body @param {() => Promise<any>} start */
+    async function namingConflict(body, start) {
+      try { return await start(); } catch (err) {
+        if (!body.resolves_conflict_commit || !err || err.status !== 400 || err.field !== 'resolves_conflict_commit') throw err;
+        D.log('opencde', 'the conflict is no longer kept', err); delete body.resolves_conflict_commit; return start();
+      }
+    }
+    /**
      * Upload a file through the Documents API (1.0 upload flow): the server's own page asks the user for title, version and
      * project in a popup; then the parts go up and the version is completed. `documentId` makes it a new version of that document,
      * `baseVersionIndex` the version it builds on and `message` what the version changes (Dataregium's extensions). An IFC file that
      * went up as a new version and was renumbered by the server carries `renumbered` ({pairs, count}) in the answer.
      * @param {any} connector @param {File} file
      * `projectId` is the project a new document is for: Dataregium's page opens with it chosen (opensOnProject), where the person can still take another.
-     * @param {{documentId?: string|null, projectId?: string, baseVersionIndex?: number|null, message?: string, redirectUri?: string, popup?: Function, onProgress?: (p: {done: number, total: number}) => void}} [options]
+     * @param {{documentId?: string|null, projectId?: string, baseVersionIndex?: number|null, message?: string, resolvesConflict?: string|null, redirectUri?: string, popup?: Function, onProgress?: (p: {done: number, total: number}) => void}} [options]
      * @returns {Promise<any|null>} the DocumentVersion, or null when the user cancelled on the page
      */
     async function uploadDocument(connector, file, options = {}) {
@@ -1575,9 +1592,11 @@
       // And the message of the new version (the commit's message once Dataregium keeps a git history per project; ignored before).
       const message = options.documentId && options.message ? versionMessage(options.message, await messageMax(connector)) : '';
       if (message) entry.message = message;
+      const settles = entry.base_version_index !== undefined && await settling(connector, options.resolvesConflict);
+      if (settles) entry.resolves_conflict_commit = settles;
       // The page opens on the project chosen here, not on the first of the person's projects (G746).
       const context = options.projectId && !options.documentId && await opensOnProject(connector) ? { server_context: String(options.projectId) } : {};
-      const started = await api(connector, '/documents/1.0/upload-documents', { method: 'POST', json: Object.assign({ callback: { url: redirect, expires_in: 600 }, files: [entry] }, context) });
+      const started = await namingConflict(entry, () => api(connector, '/documents/1.0/upload-documents', { method: 'POST', json: Object.assign({ callback: { url: redirect, expires_in: 600 }, files: [entry] }, context) }));
       if (Number(started.max_size_in_bytes) > 0 && file.size > Number(started.max_size_in_bytes)) throw new Error(t('cde.err.toolarge', { max: D.require('ui/i18n').formatBytes(Number(started.max_size_in_bytes)) }));
       const callback = await (options.popup || popupFlow)(withLang(connector, started.upload_ui_url), options.window);
       const q = new URL(callback).searchParams;
@@ -1804,7 +1823,7 @@
      * one when the latest is shared or published. `baseVersionIndex` lets the server merge as in the Documents API, and an IFC file then goes as
      * a STEP patch when the server takes one (P-2713); refused, the same session takes the whole file.
      * @param {any} connector @param {string} project @param {string} documentId @param {File} file
-     * @param {{etag?: string, baseVersionIndex?: number, message?: string, onProgress?: Function}} [options]
+     * @param {{etag?: string, baseVersionIndex?: number, message?: string, resolvesConflict?: string|null, onProgress?: Function}} [options]
      */
     async function containerVersion(connector, project, documentId, file, options = {}) {
       const c = await containersOf(connector);
@@ -1813,7 +1832,9 @@
       const json = { file: { file_name: file.name, size_in_bytes: file.size } };
       if (options.baseVersionIndex !== undefined && options.baseVersionIndex !== null) json.base_version_index = Number(options.baseVersionIndex);
       if (options.message) json.message = versionMessage(options.message, await messageMax(connector));
-      const started = await api(connector, c.url('one', project, documentId) + '/versions', { method: 'POST', json, headers: { 'If-Match': etag } });
+      const settles = json.base_version_index !== undefined && await settling(connector, options.resolvesConflict);
+      if (settles) json.resolves_conflict_commit = settles;
+      const started = await namingConflict(json, () => api(connector, c.url('one', project, documentId) + '/versions', { method: 'POST', json, headers: { 'If-Match': etag } }));
       const todo = started && started.upload && (started.upload.documents_to_upload || [])[0];
       if (!todo) throw new Error(t('opencde.err.callback'));
       const base = Number(options.baseVersionIndex) >= 1 ? Number(options.baseVersionIndex) : null;
@@ -2597,7 +2618,7 @@
       const told = names.words(held);
       D.require('data/ifc-ops').hold(datasetId, held.bytes, fileName);
       await D.require('data/recipes').apply(datasetId, 'ifc_stored', { version: Number(version.version_index), renumbered: count }, { logAction: 'refresh', description: told ? description + ' ' + told : description });
-      const next = Object.assign({}, cde, { documentId: String(version.document_id), versionIndex: Number(version.version_index), reference, fetchedAt: new Date().toISOString() });
+      const next = Object.assign({}, cde, { resolves: undefined, documentId: String(version.document_id), versionIndex: Number(version.version_index), reference, fetchedAt: new Date().toISOString() });
       await datasets.updateMeta(datasetId, { source: Object.assign({}, meta.source, { cde: next }) });
       await seedStepIds(connector, datasetId, String(version.document_id), Number(version.version_index));
       return Object.assign({}, await datasets.get(datasetId), { ownNames: told });
@@ -2916,9 +2937,18 @@
       const entries = (Array.isArray(page.data) ? page.data : []).filter((e) => e && isCommit(e.commit)).map((e) => ({
         commit: String(e.commit).toLowerCase(), parents: Array.isArray(e.parents) ? e.parents.filter(isCommit).map(String) : [],
         kind: HISTORY_KINDS.includes(e.kind) ? e.kind : 'upload', versionIndex: intOrNull(e.version_index), baseVersionIndex: intOrNull(e.base_version_index),
-        mergedWith: intOrNull(e.merged_with_version_index), expiresAt: typeof e.expires_at === 'string' ? e.expires_at : null,
+        mergedWith: intOrNull(e.merged_with_version_index), resolves: e.resolves_conflict === true, expiresAt: typeof e.expires_at === 'string' ? e.expires_at : null,
         author: String(e.author || ''), date: String(e.date || ''), subject: String(e.subject || ''), message: typeof e.message === 'string' ? e.message : '' }));
       return { entries, total: page.total, more: page.more, top, skip };
+    }
+    /**
+     * How many conflicts in the owner history the server settled in the versions it merged itself, from each one's metadata: `settled` on
+     * the entry; a version whose metadata cannot be read has none. @param {any} connector @param {string} documentId @param {any[]} entries history's
+     */
+    async function tellMerges(connector, documentId, entries) {
+      await Promise.all(entries.filter((e) => e.kind === 'version' && e.versionIndex && e.mergedWith && !e.resolves).map(async (e) => {
+        try { const got = alignmentOf(await versionMetadata(connector, documentId, e.versionIndex)); e.settled = got ? got.resolved : 0; } catch (err) { D.log('opencde', 'the metadata of a merged version', err); }
+      }));
     }
     /**
      * The trailers of a commit's message (the last paragraph's "Name: value" lines, Dataregium's `Dataregium-` ones among them).
@@ -2951,7 +2981,7 @@
       catch (err) { if (err && err.status === 404) return null; throw err; }
       if (!c || !isCommit(c.commit)) return null;
       return { commit: String(c.commit).toLowerCase(), parents: Array.isArray(c.parents) ? c.parents.filter(isCommit).map(String) : [], author: String(c.author || ''), committer: String(c.committer || ''), date: String(c.date || ''),
-        message: String(c.message || ''), subject: String(c.message || '').split('\n')[0], trailers: trailersOf(c.message), baseVersionIndex: intOrNull(c.base_version_index), mergedWith: intOrNull(c.merged_with_version_index),
+        message: String(c.message || ''), subject: String(c.message || '').split('\n')[0], trailers: trailersOf(c.message), baseVersionIndex: intOrNull(c.base_version_index), mergedWith: intOrNull(c.merged_with_version_index), resolves: c.resolves_conflict === true,
         sideCommit: isCommit(c.side_commit) ? String(c.side_commit).toLowerCase() : null, proposalCommit: isCommit(c.proposal_commit) ? String(c.proposal_commit).toLowerCase() : null };
     }
     /** Whether the server gives a document's file as it was at a commit of its history (`git.file_url`). @param {any} caps */
@@ -3240,7 +3270,7 @@
     }
 
     const tables = { topics: topicsTable, comments: commentsTable, components: componentsTable, events: eventsTable };
-    return { returnPage, answersApp, lacksReturn, registerHere, containersBySum, elementHistory, opensOnProject, shaOf, commentEvents, baseBytesOf, keepBase, keptBase, canCommitFile, commitFile, documentReferences, bcfDocument, oneTopic, jwks, typeLibraries, typeLibraryTypes, typeLibraryFile, typePreview, containersOf, containerTemplate, trashContainer, trashOf, restoreContainer, setContainerTemplate, putContainerTemplate, containersIn, container, containerList, DECISION_OUTCOMES, decisionBody, revisionDecision, recordDecision, elementStatus, addElementStatus, addElementStatuses, searchParams, searching, lockContainer, unlockContainer, lockOf, createContainer, containerVersion, updateContainer, transitionContainer, publishModel, PUBLISH_MAX, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, handover, closeProject, assetInformation, assetEntry, serverPage, readingOf, alignmentOf, mergeEngine, mergesUploads, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, patchFor, PATCH_FORM, putFile, addDeployed, ifcProposals, opsForm, opsTools, mostCopies, OPS_FORM, canPropose, manages, aiPolicy, aiPolicyRead, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, ifcQueriesOffered, whenReady, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, capPath, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, putRequirementIds, requirementIdsFile, dispositionOf, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, setAddresses, askAgain, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, linkDocument, projectOfDocument, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, bcfDocumentUrl, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, trialId, versionChanges, versionDiff, register, tables, login, resumeStart, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, boundTo, onLeave, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, CLOSED_GRACE, createDocumentReference,
+    return { returnPage, answersApp, lacksReturn, registerHere, tellMerges, containersBySum, elementHistory, opensOnProject, shaOf, commentEvents, baseBytesOf, keepBase, keptBase, canCommitFile, commitFile, documentReferences, bcfDocument, oneTopic, jwks, typeLibraries, typeLibraryTypes, typeLibraryFile, typePreview, containersOf, containerTemplate, trashContainer, trashOf, restoreContainer, setContainerTemplate, putContainerTemplate, containersIn, container, containerList, DECISION_OUTCOMES, decisionBody, revisionDecision, recordDecision, elementStatus, addElementStatus, addElementStatuses, searchParams, searching, lockContainer, unlockContainer, lockOf, createContainer, containerVersion, updateContainer, transitionContainer, publishModel, PUBLISH_MAX, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, handover, closeProject, assetInformation, assetEntry, serverPage, readingOf, alignmentOf, mergeEngine, mergesUploads, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, patchFor, PATCH_FORM, putFile, addDeployed, ifcProposals, opsForm, opsTools, mostCopies, OPS_FORM, canPropose, manages, aiPolicy, aiPolicyRead, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, ifcQueriesOffered, whenReady, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, capPath, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, putRequirementIds, requirementIdsFile, dispositionOf, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, setAddresses, askAgain, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, linkDocument, projectOfDocument, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, bcfDocumentUrl, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, trialId, versionChanges, versionDiff, register, tables, login, resumeStart, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, boundTo, onLeave, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, CLOSED_GRACE, createDocumentReference,
       topicMay, projectMay, relatedTopics, relateTopic, topicFiles, filesBody, setTopicFiles, modelFile, linkTopic, attachDocument, identity };
   });
 })();

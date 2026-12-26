@@ -33,6 +33,27 @@
       const all = Array.from(root.querySelectorAll('[data-schedule4d-menu]')).flatMap((x) => /** @type {any} */ (x).items()); const it = all.find((x) => x.id === id);
       if (!it) throw new Error(`no ${id} among ${all.map((x) => x.id).join(', ')}`); it.onSelect(); return it;
     }
-    return { open, step, schedule };
+    /**
+     * The Modell tab's tools in Analysera (ui/analysis/model-panel) the way a person has them: a row of groups and a row of the open
+     * group's tools, or on a narrow window one list with the groups as headings. What is not shown is never pressed.
+     */
+    const shown = (/** @type {any} */ el) => !!el && el.getClientRects().length > 0;
+    async function until(/** @type {() => any} */ find, /** @type {string} */ what, ms = 8000) {
+      for (const end = Date.now() + ms; ;) { const got = find(); if (got) return got; if (Date.now() > end) throw new Error('not shown: ' + what); await new Promise((r) => setTimeout(r, 40)); }
+    }
+    /** The list when that is what is shown, else null. @param {ParentNode} root @returns {HTMLSelectElement|null} */
+    const toolList = (root) => { const list = /** @type {any} */ (root.querySelector('.dm-center [data-model-tool-pick] select')); return shown(list) ? list : null; };
+    /** Presses a tab that is shown, by its text. @param {ParentNode} root @param {string} text */
+    const tab = async (root, text) => { (await until(() => Array.from(root.querySelectorAll('.dm-center dm-tabs button')).find((b) => b.textContent.trim() === text && shown(b)), 'the tab ' + text)).click(); };
+    /** Chooses a tool by its tabs or in the list. @param {ParentNode} root @param {string} id */
+    async function tool(root, id) {
+      const { t } = D.require('ui/i18n'); const group = t('model.toolgroup.' + D.require('ui/analysis/model-panel').groupOf(id)); const name = t('model.tool.' + id);
+      await until(() => toolList(root) || shown(root.querySelector('.dm-center [data-model-analysis-groups]')), 'the tools');
+      const list = toolList(root); if (!list) { await tab(root, group); await tab(root, name); return; }
+      const option = Array.from(list.options).find((o) => o.textContent.trim() === name && /** @type {any} */ (o.parentElement).label === group);
+      if (!option) throw new Error(`no ${name} under ${group} in the list of tools: ` + Array.from(list.options, (o) => o.textContent).join(', '));
+      list.value = option.value; list.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    return { open, step, schedule, tool, tab, toolList };
   });
 })();

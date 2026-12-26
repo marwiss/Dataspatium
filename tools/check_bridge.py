@@ -1765,7 +1765,7 @@ def main():
 
         def page():
             deadline = time.time() + 60
-            while time.time() < deadline and len(seen) < 5:
+            while time.time() < deadline and len(seen) < 8:
                 try:
                     _, nxt = call("GET", "/commands/next?wait=5")
                 except Exception:  # noqa: BLE001 - the bridge is gone
@@ -1805,6 +1805,14 @@ def main():
         assert out.returncode == 0 and '"connected": true' in out.stdout and "run_plan" in out.stdout, out.stdout + out.stderr
         out = subprocess.run(cli + ["run", "list_datasets"], capture_output=True, text=True, encoding="utf-8", env=env)
         assert out.returncode == 0 and "Befolkning" in out.stdout, out.stdout + out.stderr
+        # A run without a name is no program that a yes to pictures can hold for; one that says its name is the same in every run (P-3044).
+        assert seen[-1]["client"]["session"] == "", seen[-1]["client"]
+        named = []
+        for who in ("Huset", "Huset", "Vagen"):
+            out = subprocess.run(cli + ["--as", who, "run", "list_datasets"], capture_output=True, text=True, encoding="utf-8", env=env)
+            assert out.returncode == 0, out.stdout + out.stderr
+            named.append(seen[-1]["client"])
+        assert named[0] == named[1] and named[0]["session"] and named[0]["name"].startswith("Huset") and named[2]["session"] != named[0]["session"], named
         plan = ROOT / "check-plan.json"
         plan.write_text(json.dumps({"format": "dataspatium-flow/1", "name": "Check", "steps": [{"type": "command", "params": {"command": "list_datasets", "args": {}}}]}), encoding="utf-8")
         try:

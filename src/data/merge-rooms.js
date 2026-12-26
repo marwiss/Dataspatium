@@ -103,12 +103,22 @@
         await recipes.apply(datasetId, 'ifc_changeset', { changes: JSON.stringify(changes), provenance: JSON.stringify({ card: 'merge-rooms', at: new Date().toISOString() }) }, { description: D.t('mergerooms.step', { n: changes.length }) });
         // The step belongs to the merge: taking the merge back takes it back first.
         if (mark) mark.after = recipes.undoMark(datasetId);
-        left.state = 'done';
+        left.state = 'done'; await keepDue(datasetId, left);
       } catch (err) {
         D.log('merge-rooms', err);
         left.state = 'failed'; left.detail = String((err && err.message) || err);
       }
     }
-    return { NEAR, between, find, ready, recompute };
+    /** The rooms whose surfaces a merge left to be worked out, kept in the model's source until it is done or another version stands there. @param {string} datasetId @returns {Promise<{id: number, guid: string, name: string}[]>} */
+    async function due(datasetId) { return left(await datasets.get(datasetId)); }
+    /** The same of a dataset's record. @param {any} meta @returns {{id: number, guid: string, name: string}[]} */
+    function left(meta) { const kept = meta && meta.source && meta.source.roomsDue; const cde = (meta && meta.source && meta.source.cde) || {}; return kept && Array.isArray(kept.rooms) && (kept.version === null || kept.version === Number(cde.versionIndex)) ? kept.rooms : []; }
+    /** Keep what a merge left (find's), or let go of it when it is done. @param {string} datasetId @param {any} left @param {number|null} [version] the server's version the merge stands on */
+    async function keepDue(datasetId, left, version = null) {
+      const meta = await datasets.get(datasetId); const source = Object.assign({}, meta.source || {});
+      if (left.state === 'done') delete source.roomsDue; else source.roomsDue = { version, rooms: left.rooms.map((/** @type {any} */ x) => ({ id: x.id, guid: x.guid, name: x.name })) };
+      await datasets.updateMeta(datasetId, { source });
+    }
+    return { NEAR, between, find, ready, recompute, due, left, keepDue };
   });
 })();
