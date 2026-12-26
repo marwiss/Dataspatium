@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/importers/detaljplan', ['data/plan', 'data/dataset-files', 'data/encoding', 'io/importers/sqlite', 'data/geo', 'io/sosi', 'data/op-model', 'data/plan-xplan', 'data/plan-xplan-fp'], (plan, dsFiles, encoding, sqliteImp, geo, sosi, opModel, xplan, xplanFp) => {
+  D.define('io/importers/detaljplan', ['data/plan', 'data/dataset-files', 'data/encoding', 'io/importers/sqlite', 'data/geo', 'io/sosi', 'data/op-model', 'data/plan-xplan'], (plan, dsFiles, encoding, sqliteImp, geo, sosi, opModel, xplan) => {
     // Swedish markers, then the Nordic ones: Plandata.dk (planid + komnr), Ryhti's kaavatietomalli (planObjects),
     // Skipulagsstofnun (skipnr with audkenni/skipStig/byggTeg/flokkur).
     const MARKERS = /"feature:typ"|"feature:mediatyp"|"planbestammelsekatalogreferens"|"stac_version"|"innehallOP"|"innehallstyp"|"planid"|"planObjects"|"skipnr"/;
@@ -56,17 +56,9 @@
       const head = await file.slice(0, 65536).text();
       if (!xplan.sniff(head)) return null;
       await D.ensure(['import']);
-      const { text } = await encoding.readText(file, { encoding: options.encoding });
-      // The standard has no document type declaration; one could make the file grow without end.
-      if (/<!DOCTYPE|<!ENTITY/i.test(text)) throw new Error(D.t('plan.delivery.err.doctype'));
-      const got = await D.require('io/importers/gml').read(text, { objects: xplan.OBJECTS });
-      // A file with both is its Bebauungsplan; what is left of the other plan is told with what was not read.
-      const parsed = (!got.features.some((f) => f.type === 'BP_Plan') && got.features.some((f) => f.type === 'FP_Plan') ? xplanFp : xplan).read(got, xplan.versionOf(head));
-      if (!parsed.plans) throw new Error(D.t('plan.err.noplan.de'));
-      if (parsed.plans > 1) throw new Error(D.t(parsed.plan.slag === 'oversiktsplan' ? 'plan.err.many.fp' : 'plan.err.many', { n: parsed.plans }));
-      // Many older plans are only their outline and a scanned map: said on the plan, so that an empty map is not read as a plan without rules.
-      if (!parsed.rows.some((r) => r.objekttyp !== 'planomrade' && r.tema !== xplanFp.OUTLINE && r.geometri)) parsed.plan.anteckning = D.t('plan.xplan.outline');
-      return { format: parsed.plan.format, plan: parsed.plan, rows: parsed.rows, sheets: parsed.sheets };
+      // A large file is read in a worker, so that the page answers meanwhile (P-2828).
+      const apart = D.require('data/xplan-worker'); if (apart.large(file.size)) return apart.ask('read', { bytes: new Uint8Array(await file.arrayBuffer()), encoding: options.encoding || '' });
+      return D.require('data/xplan-read').read((await encoding.readText(file, { encoding: options.encoding })).text);
     }
     const plainName = (s) => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/[^a-z0-9]/g, '');
     /** SOSI's and GML's names for what the GeoPackage reader (data/plan-nordic) looks for. */

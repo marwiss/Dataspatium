@@ -6173,8 +6173,8 @@
       /** Ångra and Gör om beside STEP-kod's tools, as the drawing tools have them. */
       function stepHistory() {
         return h('div', { class: 'dm-model-tools-group', role: 'group', 'aria-label': t('model.edit.history') },
-          ui.button({ label: t('model.edit.undo'), icon: 'undo-2', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.edit.undo.tip'), 'data-step-undo': '', onClick: () => stepBack(false) }),
-          ui.button({ label: t('model.edit.redo'), icon: 'redo-2', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.edit.redo.tip'), 'data-step-redo': '', onClick: () => stepBack(true) }));
+          ui.button({ label: t('model.edit.undo'), icon: 'undo-2', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.edit.undo.tip'), 'data-step-undo': '', 'data-bar-overflow': '', onClick: () => stepBack(false) }),
+          ui.button({ label: t('model.edit.redo'), icon: 'redo-2', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.edit.redo.tip'), 'data-step-redo': '', 'data-bar-overflow': '', onClick: () => stepBack(true) }));
       }
       /** Back from STEP-kod: the 3D view, its bar and the modelling tools at the bar's start again. */
       function hideStep() {

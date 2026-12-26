@@ -91,6 +91,18 @@
     assert.deepEqual([got.groups.counts, got.costs.counts, got.not_compared], [{ added: 0, removed: 0, changed: 0 }, { added: 0, removed: 0, changed: 0 }, []]);
   }, 120000);
 
+  test('commands-figures: groups and costs of two model datasets are compared, also when the later has new GlobalIds (P-2890)', async (assert) => {
+    const g = (n) => `'0Grupp${String(n).padStart(16, '0')}'`; const text = house('Grupper'); const wall = (/#(\d+)=IFCWALL/.exec(text) || [])[1];
+    const lines = (o) => [`#9301=IFCGROUP(${g(1)},$,'Etapp 1',${o.about},$);`, `#9302=IFCRELASSIGNSTOGROUP(${g(2)},$,$,$,(#${wall}),$,#9301);`, `#9303=IFCCOSTSCHEDULE(${g(3)},$,'Kalkyl',$,$,$,.ESTIMATE.,$,$,$);`].concat(o.more || []).join('\n');
+    const make = (o, name, fresh = false) => { const x = text.replace(/ENDSEC;\s*END-ISO/, lines(o) + '\nENDSEC;\nEND-ISO'); return read(fresh ? x.replace(/\('([0-9A-Za-z_$]{18})([0-9A-Za-z_$]{4})'/g, "('$1New$2'").replace(/New.(...)'/g, "N$1'") : x, name); };
+    const then = await make({ about: "'Före'" }, 'Gruppmodell'); const now = await make({ about: "'Efter'", more: [`#9304=IFCCOSTSCHEDULE(${g(4)},$,'Budget',$,$,$,.BUDGET.,$,$,$);`] }, 'Gruppmodell ny');
+    const got = await good('compare_model_groups', { a: 'Gruppmodell', b: now.id, limit: null });
+    assert.deepEqual([got.a, got.b, got.new_guids, got.groups.counts, got.groups.changed.map((x) => [x.name, x.fields.map((f) => [f.then, f.now])]), got.costs.added.map((x) => x.name), got.schedules.counts.changed], ['Gruppmodell', 'Gruppmodell ny', false, { added: 0, removed: 0, changed: 1 }, [['Etapp 1', [['Före', 'Efter']]]], ['Budget'], 0], JSON.stringify(got));
+    const again = await make({ about: "'Efter'" }, 'Gruppmodell ur programmet igen', true); const anew = await good('compare_model_groups', { a: then.id, b: again.id, limit: null });
+    assert.deepEqual([anew.new_guids, anew.groups.counts.added, anew.groups.counts.removed, anew.costs.counts.added], [true, 0, 0, 0], JSON.stringify(anew));
+    assert.equal((await run('compare_model_groups', { a: then.id, b: then.id, limit: null })).error, t('commands.err.beside.same'));
+  }, 120000);
+
   test('commands-figures: the quantities of a model are listed, saved as a list and held against another model, and what lacks one is told', async (assert) => {
     const d = await read(house('Mangd'), 'Mängdhuset'); const more = await read(house('Mangd', 6), 'Mängdhuset större');
     const got = await good('list_quantities', { dataset: d.id, groups: ['material'], category: 'byggdel' });
@@ -123,6 +135,17 @@
       const group = got.groups.find((g) => g.counted === 1);
       assert.deepEqual([group.a1_a3_kg, group.a4_kg, group.a5_kg, got.without_a5, got.proposed, got.per_m2_kg], [240, 24, null, 1, 1, null], 'a module without a value is no nought');
       assert.equal((await good('compute_climate', { dataset: d.id, value: 'typical' })).total_kg, 216);
+      // P-2860: what lacks a figure is listed with the database's resources, and a choice is approved and kept with the model.
+      await idb.setSetting(DB, database([resource({}), resource({ id: '2', name: 'Lera, prov', nameEn: 'Clay', density: 1500 }), resource({ id: '3', name: 'Hiss, prov', nameEn: 'Lift', unit: 'st', density: null })]));
+      const list = await good('list_climate_materials', { dataset: d.id, lacking: true, text: 'lera', limit: null });
+      assert.deepEqual([list.materials.map((m) => [m.material, m.lacks, m.chosen, m.resource]), list.resources.map((r) => r.id)], [[['Qwertium', 'no_resource', false, null]], ['2']], JSON.stringify(list));
+      const pick = (resources, options) => run('change_climate_data', { dataset: d.id, resources }, options); const key = list.materials[0].key;
+      const all = (await good('list_climate_materials', { dataset: d.id, lacking: null, text: null, limit: null })).materials; assert.deepEqual(all.map((m) => [m.material, m.resource && m.resource.id]).sort(), [['Betong', '1'], ['Qwertium', null]]);
+      const said = (await commands.explain('change_climate_data', { dataset: d.id, resources: { Betong: '2' } })).steps; assert.equal(said[0].title, t('commands.climate.material', { material: 'Betong', to: 'Lera, prov', from: 'Betong, prov' }), 'told to the one who approves');
+      const no = await pick({ Betong: '2' }, {}); assert.ok(!no.ok && no.refused, 'nothing without the person');
+      const done = await pick({ Betong: '2' }); assert.deepEqual([done.ok, done.result.changed[0].from, done.result.changed[0].to, done.result.changed[0].lacks], [true, 'Betong, prov', 'Lera, prov', null], JSON.stringify(done));
+      assert.equal((await good('compute_climate', { dataset: d.id })).proposed, 0, 'and it is the person\'s choice'); assert.equal((await pick({ Betong: null })).result.changed[0].to, 'Betong, prov', 'taken back');
+      for (const bad of [{ Trä: '1' }, { [key]: '99' }, { Betong: '3' }]) { const r = await pick(bad); assert.ok(!r.ok && !/^commands\./.test(r.error), JSON.stringify(r)); }
       await idb.setSetting(DB, database([resource({ name: 'Glasull, prov', nameEn: 'Wool' })]));
       const empty = await good('compute_climate', { dataset: d.id });
       assert.deepEqual([empty.total_kg, empty.counted, empty.lacking.length], [null, 0, 2], 'nothing with a figure gives none');

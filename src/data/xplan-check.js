@@ -16,6 +16,8 @@
   D.define('data/xplan-check', ['data/xplan-doc', 'data/xplan-names', 'data/xplan-edit', 'data/clip-shapes', 'data/xplan-shapes'], (docs, names, edit, clipShapes, shapes) => {
     /** What is looked at, and what is not: the ends of i18n keys (xplan.tried.*, xplan.untried.*). */
     const TRIED = ['version', 'ids', 'refs', 'order', 'values', 'shapes', 'cover'];
+    /** The shapes that carry an id; a ring and an edge within one have none. */
+    const SHAPES = /^(Point|LineString|Polygon|(Orientable|Composite)?(Curve|Surface)|Multi(Point|Curve|Surface|LineString|Polygon|Geometry))$/;
     const UNTRIED = ['schema', 'rules', 'documents', 'law'];
     /** How many findings are kept one by one, and how many corners a ring may have to be held against itself. */
     const MOST = 200; const CORNERS = 3000;
@@ -59,14 +61,21 @@
 
     /**
      * Try a plan's text. `findings` hold {level: 'wrong' or 'look', what, id, cls, name, value}: `what` is the end of the i18n key
-     * xplan.find.*. @param {string} text
+     * xplan.find.*. A large one is tried in a worker (data/xplan-worker), which leaves the covering areas to the page: Turf is here.
+     * @param {string} text @param {boolean} [there] in the worker: what covers is told, not tried @returns {Promise<any>}
      */
-    async function check(text) {
+    async function check(text, there = false) {
+      if (!there && D.has('data/xplan-worker') && D.require('data/xplan-worker').large(text.length)) {
+        const got = await D.require('data/xplan-worker').ask('check', { text });
+        if (got) { const { rest } = got; delete got.rest; got.cover = await covered(rest.plans, rest.covers, rest.whole, (/** @type {string} */ level, /** @type {string} */ what, /** @type {any} */ n, /** @type {any} */ extra) => { if (got.findings.length >= MOST) { got.more++; return; } got.findings.push(Object.assign({ level, what, id: docs.idOf(n), cls: n.local }, extra)); }); return got; }
+      }
       const findings = []; let more = 0; const say = (/** @type {string} */ level, /** @type {string} */ what, /** @type {any} */ n, /** @type {any} */ extra = {}) => { if (findings.length >= MOST) { more++; return; } findings.push(Object.assign({ level, what, id: n ? docs.idOf(n) : '', cls: n ? n.local : '' }, extra)); };
       const doc = edit.open(text); const { version, root } = doc; const known = names.VERSIONS.includes(version); const unknown = { objects: 0, props: 0 }; const seen = { objects: doc.list.length, version, shapes: 0, curved: 0 };
       if (root.local === 'FeatureCollection') say('look', 'service', null); else if (root.local !== 'XPlanAuszug' || root.name !== doc.x + root.local) say('wrong', 'root', null, { name: root.name }); if (!known) say('look', 'version', null, { value: version });
       // Ids and references.
       const ids = new Map(); for (const e of docs.all(root)) { const id = docs.idOf(e); if (!id) continue; if (ids.has(id)) say('wrong', 'twice', e, { value: id }); else ids.set(id, e); }
+      // A shape has an id of its own, which GML's profile for XPlanGML asks for up to 6.0; how many lack one is said once.
+      if (known && version < '6.1') { const bare = doc.list.flatMap((/** @type {any} */ n) => Array.from(docs.all(n)).filter((/** @type {any} */ e) => e.name === doc.g + e.local && SHAPES.test(e.local) && !docs.idOf(e)).map(() => n)); if (bare.length) say('wrong', 'noshapeid', bare[0], { value: bare.length }); }
       for (const n of doc.list) {
         if (!docs.idOf(n)) say('wrong', 'noid', n);
         for (const e of docs.all(n)) {
@@ -98,6 +107,7 @@
         const run = edit.runs(node)[0]; if (run && !edit.points(doc, run).how.srs) say('look', 'nosrs', n); const got = polygons(doc, node); for (const w of got.wrong) say(w === 'turned' ? 'look' : 'wrong', 'shape.' + w, n);
         if (got.wrong.some((w) => w !== 'turned')) { if (covering || names.isPlan(n.local)) whole = false; continue; } if (names.isPlan(n.local)) plans.push({ n, polys: got.polys }); else if (covering) covers.push({ n, polys: got.polys });
       }
+      const plain = (/** @type {any[]} */ list) => list.map((x) => ({ n: { local: x.n.local, attrs: { 'gml:id': docs.idOf(x.n) } }, polys: x.polys })); if (there) return { version, known, seen, unknown, findings, more, cover: '', tried: TRIED, untried: UNTRIED, rest: { plans: plain(plans), covers: plain(covers), whole } };
       const cover = await covered(plans, covers, whole, say);
       return { version, known, seen, unknown, findings, more, cover, tried: TRIED, untried: UNTRIED };
     }

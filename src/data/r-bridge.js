@@ -34,6 +34,7 @@
         this.version = '';
         this.startupMs = 0;
         /** @type {Map<string, string>} dataset id -> its version mirrored */ this.mirrored = new Map();
+        /** An AI started the code that runs, and the models of its that were refused. */ this.ai = false; this.refused = /** @type {string[]} */ ([]);
         /**
          * Images of the current run, one array per device page. webR's canvas device sends one
          * incremental ImageBitmap (transparent except for the newly drawn marks) per drawing batch and a
@@ -219,7 +220,7 @@
         this.pages = [[]]; this.lostPicture = false;
         const entries = [{ kind: 'input', text: code }];
         const installed = [];
-        this.interrupted = false;
+        this.interrupted = false; this.ai = !!options.ai; this.refused = [];
         const made = /** @type {any[]} */ ([]);
         try {
           if (this.warmup) { await this.warmup; this.warmup = null; }
@@ -257,6 +258,7 @@
         try {
           await this.collectPages(entries);
           for (const meta of made.concat(await this.collectOutputs())) entries.push({ kind: 'dataset', meta });
+          for (const name of this.refused) entries.push({ kind: 'stderr', text: D.t('python.model.person', { name }) + '\n' });
         } finally { this.setState('ready'); } // whatever the pictures and the files came to, the next command is let in
         return { entries, ms: performance.now() - t0 };
       }
@@ -368,7 +370,7 @@
         }
       }
 
-      /** Import SQLite files written by dm_write() and remove them from the virtual filesystem. */
+      /** Import SQLite files written by dm_write() and remove them from the virtual filesystem; a model an AI's code made is tried for approvals (data/approval-guard). */
       async collectOutputs() {
         let node;
         try { node = await this.engine.webR.FS.lookupPath(OUT_DIR); } catch (_err) { return []; }
@@ -379,7 +381,7 @@
           try {
             const bytes = await this.engine.readFile(path);
             const meta = await datasets.importBytes(bytes);
-            created.push(meta);
+            if (this.ai && !(await D.ensure(['draw'], () => D.require('data/approval-guard').stays(meta, [...this.mirrored.keys()])))) this.refused.push(meta.name); else created.push(meta);
           } catch (err) { D.log('r', 'import from R failed', err); }
           try { await this.engine.webR.FS.unlink(path); } catch (_err) { /* ignore */ }
         }

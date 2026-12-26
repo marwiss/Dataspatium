@@ -47,7 +47,7 @@
     assert.deepEqual(states(use({ plot: 400, side: 60 })), { grz: 'ok', 'grz.all': 'ok', gfz: 'ok', storeys: 'ok', bmz: 'ok' });
     assert.equal(states(use({ plot: 400, side: 120 }))['grz.all'], 'fail', '0.5 where 0.45 is the most'); assert.deepEqual(states(use({ plot: 250 })), { grz: 'fail', gfz: 'fail', storeys: 'ok', bmz: 'unknown' }, 'the building alone is too much');
     assert.deepEqual(states(use({ plot: 400, side: 60 }, building(), rows, '1977')), { grz: 'ok', 'grz.all': 'unknown', gfz: 'unknown', storeys: 'ok', bmz: 'unknown' }); assert.ok(use({ plot: 400 }, building(), rows, '').assume.includes('edition.none'));
-    const bavaria = use({ state: 'BY', plot: 250 }); assert.deepEqual(states(bavaria), { grz: 'fail', gfz: 'unknown', storeys: 'unknown', bmz: 'unknown' }, 'BauNVO is the federation\'s; the storeys are the state\'s'); assert.ok(bavaria.assume.includes('state'));
+    const saxony = use({ state: 'SN', plot: 250 }); assert.deepEqual(states(saxony), { grz: 'fail', gfz: 'unknown', storeys: 'unknown', bmz: 'unknown' }, 'BauNVO is the federation\'s; the storeys are the state\'s'); assert.ok(saxony.assume.includes('state'));
     // The limit by exception, a span, and one that must be kept.
     assert.equal(states(use({ plot: 250 }, building(), PLAN([v('GRZ', 0.3), v('GRZ', 0.4, 'ausnahmsweise')]))).grz, 'unknown');
     const z = (varde, kind, extra) => states(use({}, building(), PLAN([v('Z', varde, kind, extra)]))).storeys; assert.deepEqual([z(1), z(3, 'zwingend'), z(2, 'zwingend'), z(4, 'von bis', { egenskaper: '{"min":3}' }), z(1, 'mindestens')], ['fail', 'fail', 'ok', 'fail', 'ok']);
@@ -94,7 +94,35 @@
     // Nothing is green without the boundaries, over a parcel's edge, or in a state whose act is not here.
     assert.ok(g.check(building(), { state: 'HE', plans: wa }).findings.every((x) => x.check !== 'distance' || x.lines.every((l) => l.status === 'unknown')));
     assert.equal(b.measure(building(), { parcels: [data.parcels[1]], uses: [] }).why, 'over'); assert.equal(b.measure(building(), { parcels: [data.parcels[2]], uses: [] }).why, 'none');
-    for (const state of ['', 'BY']) { const x = find(g.check(building(), { state, boundary: near, plans: wa }), 'distance'); assert.deepEqual([x.status, x.lines, x.assume], ['unknown', [], ['state']]); }
+    for (const state of ['', 'SN']) { const x = find(g.check(building(), { state, boundary: near, plans: wa }), 'distance'); assert.deepEqual([x.status, x.lines, x.assume], ['unknown', [], ['state']]); }
+    return 'ok';
+  });
+
+  test('germany-check: North Rhine-Westphalia and Bavaria by their own acts, and what the model leaves open there (P-2768)', async (assert) => {
+    await ready(); const g = D.require('data/germany-check'); const rulesets = D.require('data/rulesets'); const vals = (state) => rulesets.valuesOf(g.PERMIT[state]);
+    const of = (state, storeys) => g.storeysOf({ storeys }, 0, vals(state)).list.map((s) => s.state + (s.why ? ':' + s.why : ''));
+    // NRW: 1.60 m over the ground, and 2.30 m clear, so the slab comes off; a storey smaller than three quarters of the one below does not count.
+    assert.deepEqual(of('NW', [storey('KG', -1.4, 1.5, 80), storey('EG', 1.5, 4.5, 80)]), ['no:cellar', 'yes']); assert.deepEqual(of('NW', [storey('EG', 0, 3, 80), storey('OG', 3, 5.7, 80), storey('DG', 5.7, 8, 80)]), ['yes', 'maybe:low', 'no:low']);
+    assert.deepEqual(of('NW', [storey('EG', 0, 3, 80), storey('SG', 3, 6, 59)]), ['yes', 'no:setback']); assert.deepEqual(of('NW', [storey('EG', 0, 3, 100), storey('OG', 3, 6, 60), storey('OG2', 6, 9, 60)]), ['yes', 'maybe:setback', 'yes']);
+    // Bavaria: a cellar by its ceiling's underside, a storey under a roof by two thirds of itself, and one that is set back counts.
+    assert.deepEqual(of('BY', [storey('KG', -2.6, 0, 80), storey('EG', 0, 3, 80), storey('SG', 3, 6, 30)]), ['no:cellar', 'yes', 'yes']); assert.deepEqual([of('BY', [storey('KG', -1, 1.5, 80)]), of('BY', [storey('KG', -0.5, 2, 80)])], [['maybe:cellar'], ['yes']]);
+    assert.deepEqual([of('BY', [storey('EG', 0, 3, 80), storey('DG', 3, 7, 80, 30)]), of('BY', [storey('EG', 0, 3, 80), storey('DG', 3, 7, 80, 60)])], [['yes', 'no:roof'], ['yes', 'maybe:roof']]);
+    const plan = (list, bauNVO) => [{ id: 'p', name: 'P', rows: PLAN(list), bauNVO }]; const z = (state, bauNVO) => find(g.check(building(), { state, plans: plan([v('Z', 2)], bauNVO) }), 'use');
+    assert.deepEqual([z('NW', '1977').status, z('BY', 'Version vom 21.11.2017').status, z('BY', '1977').status, z('BY', '').assume.includes('storeys.older')], ['ok', 'ok', 'unknown', true], 'a Bavarian plan from before the definition of 1982 may count otherwise');
+    // The distance: no rounding down and at least 3 m; a gable by a third in NRW; a flat-pitched roof by a third in Bavaria.
+    const over = (x) => x; const f = facade(0, [0, 0], [10, 0], [0, 1], 10); const gable = Object.assign({}, f, { edge: { min: 6, mid: 8, max: 10 } }); const wall = (state, x, pitch, roofTop) => { const h = g.wallHeight(x, { pitch: { min: pitch, max: pitch }, roofTop }, over, vals(state)); return [h.lo, h.hi]; };
+    assert.deepEqual([wall('NW', gable, 40, 10), wall('BY', gable, 40, 10), wall('NW', f, 40, 12), wall('BY', f, 40, 12), wall('NW', f, 50, 12), wall('BY', f, 75, 12)], [[7.33, 8], [6, 10], [6, 6], [6, 8], [8, 8], [6, 12]]);
+    const tall = (h, more = {}) => building(Object.assign({ facades: building().facades.map((x) => Object.assign({}, x, { edge: { min: h, mid: h, max: h } })), storeys: Array.from({ length: Math.round(h / 3) }, (_x, i) => storey('G' + i, i * 3, i * 3 + 3, 80)), top: h, roofTop: h }, more));
+    const near = (d) => ({ why: null, least: d, area: 400, labels: ['1'], facades: [0, 1, 2, 3].map(() => ({ distance: d, open: false, beside: '' })) });
+    const need = (state, h, o = {}, d = 5) => { const x = find(g.check(tall(h), Object.assign({ state, zone: 'other', at: [12.5, 49], boundary: near(d) }, o)), 'distance'); return [x.lines[0].limit.lo, x.lines[0].limit.hi, x.status, x.rule]; };
+    assert.deepEqual([need('NW', 12), need('BY', 12), need('NW', 12, {}, 3), need('BY', 6)], [[4.8, 4.8, 'unknown', 'BauO NRW § 6'], [4.8, 4.8, 'unknown', 'BayBO Art. 6'], [4.8, 4.8, 'fail', 'BauO NRW § 6'], [3, 3, 'ok', 'BayBO Art. 6']]);
+    assert.deepEqual(need('NW', 9), [3, 3.6, 'ok', 'BauO NRW § 6'], 'a dwelling house of three storeys needs 3 m'); assert.ok(find(g.check(tall(9), { state: 'NW', zone: 'other', boundary: near(5) }), 'distance').assume.includes('low'));
+    // Bavaria's large cities ask for up to 1 H, and so may a model without a place; a commercial area has its own.
+    const city = { at: [11.58, 48.14] }; assert.deepEqual([need('BY', 12, city), need('BY', 12, { at: null }), need('BY', 12, Object.assign({}, city, { zone: 'trade' }))].map((x) => x.slice(0, 3)), [[4.8, 12, 'unknown'], [4.8, 12, 'unknown'], [3, 3, 'ok']]);
+    const core = PLAN([]).map((r) => (r.objekttyp === 'anvandning' ? Object.assign({}, r, { kod: 'MK' }) : r)); const mk = find(g.check(tall(20), { state: 'NW', at: [7, 51], boundary: near(6), plans: [{ id: 'p', name: 'P', rows: core, bauNVO: '' }] }), 'distance'); assert.deepEqual([mk.lines[0].limit, mk.status, mk.assume.includes('zone.core')], [{ lo: 4, hi: 8 }, 'unknown', true]);
+    // A case from before the wording at hand is not tried, and the words are the state's own.
+    for (const [state, day] of [['NW', '2023-12-31'], ['BY', '2026-04-30']]) { const r = g.check(building(), { state, day, boundary: near(9) }); const x = find(r, 'distance'); assert.deepEqual([x.status, x.lines.length, x.assume, r.act], ['unknown', 0, ['state.day'], '']); }
+    const card = D.require('ui/kinds/germany-check-card'); for (const [state, name] of [['NW', 'BauO NRW'], ['BY', 'BayBO']]) { const r = g.check(tall(12), { state, inner: true, at: [12.5, 49], boundary: near(2), plans: plan([], '') }); const x = find(r, 'distance'); const said = card.assumedOf(x) + x.lines.map((l) => card.saidOf(l)).join(' '); assert.ok(said.includes(name) && !/HBO|Hess|germany\.|undefined|\{/.test(said), said); }
     return 'ok';
   });
 
@@ -139,10 +167,41 @@
     return 'ok';
   });
 
+  test('germany-check: a plan\'s own depth goes before the act\'s, and § 34 leaves a short distance to a person beside the neighbours\' measures (P-2803)', async (assert) => {
+    await ready(); const g = D.require('data/germany-check'); const b = D.require('data/germany-boundary'); const geo = D.require('data/geo');
+    const deep = (varde, at, o = {}) => Object.assign(row('af', Object.assign({ formulering: 'Maß der Tiefe der Abstandsfläche', kategori: 'Bauweise, Baulinien, Baugrenzen', varde: String(varde), vardetyp: varde === '' ? '' : 'Tiefe', enhet: 'm' }, o)), { geometri: wgs(at) });
+    const has = (list) => ({ why: null, labels: ['1'], area: 400, least: Math.min(...list), facades: list.map((distance) => ({ distance, open: false, beside: '' })), cell: 0.1 });
+    const said = (rows, near = [4, 4, 4, 4], o = {}) => find(g.check(building(), Object.assign({ state: 'HE', zone: 'other', plans: rows ? [{ id: 'p', name: 'P', rows: PLAN(rows), bauNVO: '' }] : [], boundary: has(near) }, o)), 'distance');
+    const all = box(-20, -20, 60, 60); const north = (f) => [f.lines[0].status, f.lines[0].limit, f.lines[0].extra.by];
+    assert.deepEqual(north(said([], [1.5, 4, 4, 4])), ['fail', { lo: 2.5, hi: 2.5 }, '']);
+    assert.deepEqual(north(said([deep(1.5, all)], [2, 4, 4, 4])), ['ok', { lo: 1.5, hi: 1.5 }, 'plan'], 'less than the act asks, by the plan'); assert.deepEqual(north(said([deep(5, all)])), ['fail', { lo: 5, hi: 5 }, 'plan']);
+    assert.deepEqual(north(said([deep(5, box(-1, 7, 6, 6))])), ['unknown', { lo: 2.5, hi: 5 }, 'part'], 'half the wall'); assert.deepEqual(said([deep(5, box(-1, 7, 12, 6))]).lines.map((l) => l.extra.by), ['plan', '', 'part', 'part'], 'the walls beside it stand partly in it');
+    assert.deepEqual(north(said([deep('', all)])), ['unknown', null, 'unsaid']); assert.deepEqual(north(said([deep(5, all, { objekttyp: 'administrativ' })])), ['ok', { lo: 2.5, hi: 2.5 }, ''], 'a note is no Festsetzung');
+    // A case from before the amendment that is still open: between the old least distance and the new a person says; before the act nothing is tried (P-2771).
+    const dated = (/** @type {string} */ day, d = 2.8) => { const f = said([], [d, 6, 6, 6], { day }); return [f.lines.length ? f.lines[0].status : '', f.lines.length ? f.lines[0].limit : null, f.assume.filter((/** @type {string} */ a) => /edition|state/.test(a))]; };
+    assert.deepEqual([dated('2025-10-14', 3.1), dated('2025-10-13', 3.1), dated('2025-10-13', 3.6), dated('2025-10-13', 1.9), dated('2018-07-06')], [['ok', { lo: 2.5, hi: 2.5 }, []], ['unknown', { lo: 2.5, hi: 3 }, ['edition.before']], ['ok', { lo: 2.5, hi: 3 }, ['edition.before']], ['fail', { lo: 2.5, hi: 3 }, ['edition.before']], ['', null, ['state.day']]]);
+    // § 34: what fails by the act is a person's to judge, unless a plan sets the depth; and nothing of it is ever told to hold.
+    const inner = said(null, [1, 4, 4, 4], { inner: true }); assert.deepEqual([inner.lines[0].status, inner.lines[0].note, inner.lines[1].status], ['unknown', 'around', 'ok']); assert.equal(said([deep(5, all)], [4, 6, 6, 6], { inner: true }).lines[0].status, 'fail');
+    // The neighbours: a parcel with a house and a garage, one that reaches out of the answer, one house over two parcels, and the building's own.
+    const poly = (x, y, w, h) => [[box(x, y, w, h)]]; const lot = (id, x, y, w, h, area, whole = true) => ({ id, label: id, area, whole, polygons: poly(x, y, w, h) });
+    const data = { uses: [], parcels: [lot('own', -5, -5, 20, 20, 400), lot('a', 15, -5, 20, 20, 400), lot('b', 35, -5, 20, 20, 400, false), lot('c', -25, -5, 10, 20, 200), lot('d', -15, -5, 10, 20, 200)], buildings: [poly(0, 0, 10, 8), poly(18, -2, 10, 10), poly(30, 10, 4, 5), poly(37, 0, 10, 12), poly(-20, 0, 10, 10), poly(50, 10, 20, 4)].map((polygons) => ({ polygons })) };
+    const k = b.scaleAt(E0); const around = b.around(building(), data); assert.deepEqual(around.map((x) => x.label), ['a', 'b', 'c; d']);
+    assert.ok(Math.abs(around[0].area - 100 / k / k) < 0.02 && around[0].share === Math.round(120 / k / k / 4) / 100 && Math.abs(around[0].least - 3 / k) < 0.02, JSON.stringify(around)); assert.deepEqual([around[1].share, around[2].share], [null, null]);
+    const got = g.check(building(), { state: 'SN', inner: true, plot: 400, boundary: Object.assign(has([4, 4, 4, 4]), { around }) }); const f = find(got, 'around'); assert.deepEqual([f.status, f.lines.map((l) => [l.what, l.status, l.note])], ['unknown', [['around.area', 'unknown', 'under'], ['around.share', 'unknown', 'under'], ['around.edge', 'unknown', 'within']]]);
+    assert.deepEqual(find(g.check(building(), { state: 'HE', inner: true }), 'around').assume, ['around.fetch', 'around.judge']); assert.ok(!find(g.check(building(), { state: 'HE' }), 'around'));
+    const card = D.require('ui/kinds/germany-check-card'); for (const x of [f, inner, said([deep(5, all)]), said([deep('', all)])]) for (const l of x.lines) assert.ok(!/germany\.|undefined|NaN|[{}]/.test(card.saidOf(l) + card.titleOf(x) + card.assumedOf(x)), card.saidOf(l));
+    // An answer tells which parcels it holds whole; a dimension arrow is a length, and a circle an angle.
+    const at = (x, y) => [[475000 + x, 5524000 + y], [475010 + x, 5524000 + y], [475010 + x, 5524010 + y], [475000 + x, 5524000 + y]]; const feature = (type, id, x) => ({ type, id, props: { flaeche: 50 }, geometry: { type: 'Polygon', coordinates: [at(x, 0)] } });
+    const read = b.read([feature('Flurstueck', '1', 0), feature('Flurstueck', '2', 95), feature('GebaeudeBauwerk', '3', 0)], [474990, 5523990, 475100, 5524100]); assert.deepEqual([read.parcels.map((x) => x.whole), read.buildings.length], [[true, false], 1]);
+    const line = { type: 'LineString', coordinates: [[475000, 5524000], [475003, 5524000]] }; const rows = D.require('data/plan-xplan').read({ crs: 'EPSG:25832', features: [{ type: 'BP_Plan', id: 'p', props: { name: 'P' }, geometry: null }].concat([['1000', 'm1'], ['2000', 'm2']].map(([typ, id]) => ({ type: 'BP_AbstandsMass', id, props: { typ, wert: '3', rechtscharakter: '1000' }, geometry: line }))) }, 6).rows.filter((r) => /^m/.test(r.objektid));
+    assert.deepEqual(rows.map((r) => [r.formulering, r.varde, r.enhet]), [['Abstandsmaß: Maßpfeil', '3', 'm'], ['Abstandsmaß: Maßkreis', '3', '°']]);
+    return 'ok';
+  });
+
   test('germany-check: the parcels are asked for by a box in metres and read into the app\'s grid, and the texts are there (P-2737)', async (assert) => {
     await ready(); const p = D.require('api/de-parcels'); const geo = D.require('data/geo'); const consent = D.require('platform/consent'); const g = D.require('data/germany-boundary');
     const wgsAt = geo.tmToWgs84(475050, 5524050, geo.TM_ZONES[25832]); const at = geo.wgs84ToSweref(wgsAt[0], wgsAt[1]); const outline = [[0, 0], [10, 0], [10, 8], [0, 8], [0, 0]].map((q) => [at[0] + q[0], at[1] + q[1]]);
-    const urls = p.urlsOf('https://example.org/wfs', outline); assert.equal(urls.length, 2); const bbox = new URL(urls[0]).searchParams.get('bbox').split(',').slice(0, 4).map(Number); assert.ok(bbox.every((x) => x % 10 === 0) && bbox[0] <= 475000 && bbox[2] >= 475100 && bbox[1] <= 5524000 && bbox[3] >= 5524100 && bbox[2] - bbox[0] <= 140, bbox.join());
+    const urls = p.urlsOf('https://example.org/wfs', outline); assert.equal(urls.length, 2); assert.ok(/GebaeudeBauwerk/.test(p.urlsOf('https://example.org/wfs', outline, true)[2])); const bbox = new URL(urls[0]).searchParams.get('bbox').split(',').slice(0, 4).map(Number); assert.ok(bbox.every((x) => x % 10 === 0) && bbox[0] <= 475000 && bbox[2] >= 475100 && bbox[1] <= 5524000 && bbox[3] >= 5524100 && bbox[2] - bbox[0] <= 140, bbox.join());
     const surface = (x, y, w, h) => `<geometrie><gml:MultiSurface srsName="urn:ogc:def:crs:EPSG::25832"><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>${[[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]].map((q) => q.join(' ')).join(' ')}</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></geometrie>`;
     const answer = (inner) => `<?xml version="1.0"?><wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns="http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0">${inner}</wfs:FeatureCollection>`;
     const PARCEL = answer(`<wfs:member><Flurstueck gml:id="F1"><gemarkung>Musterstadt</gemarkung><flur>4</flur><flstnrzae>13</flstnrzae><flstnrnen>2</flstnrnen>${surface(475040, 5524040, 40, 30)}<flaeche>1200.0000</flaeche></Flurstueck></wfs:member>`);
@@ -152,11 +211,11 @@
     try {
       const data = await p.fetchAround('HE', outline); assert.equal(asked.length, 2); assert.deepEqual([data.parcels[0].label, data.parcels[0].area, data.uses[0].open], ['Musterstadt, Flur 4, 13/2', 1200, true]);
       const near = g.measure({ outline, samples: [[at[0] + 5, at[1] + 4]], facades: [{ from: outline[0], to: outline[1], out: [0, -1] }], cell: 0.1 }, data);
-      assert.ok(near.why === null && near.facades[0].open && Math.abs(near.facades[0].distance - 10) < 1.5, JSON.stringify(near.facades)); assert.ok(!p.has('BY'));
+      assert.ok(near.why === null && near.facades[0].open && Math.abs(near.facades[0].distance - 10) < 1.5, JSON.stringify(near.facades)); assert.ok(!p.has('BY') && p.has('NW'));
       let told = ''; try { await p.fetchAround('BY', outline); } catch (err) { told = String(err.message); } assert.equal(told, D.t('germany.err.noservice'));
     } finally { p.setAddress(''); consent.setAsker(null); }
     const has = D.require('ui/i18n').has;
-    for (const key of ['ground.terrain', 'ground.model', 'ground.lowest', 'buried', 'sunk', 'state', 'plot', 'side', 'exception', 'edition.old', 'edition.none', 'noheight', 'reference', 'wall', 'joined', 'slight', 'boundary.none', 'boundary.fetched', 'boundary.over', 'boundary.several', 'boundary.wing', 'zone.trade', 'zone.unknown', 'steep', 'plan', 'rooms']) assert.ok(has('germany.assume.' + key), key);
+    for (const key of ['ground.terrain', 'ground.model', 'ground.lowest', 'buried', 'sunk', 'nostate', 'city', 'low', 'storeys.older', 'zone.core', 'plot', 'side', 'exception', 'edition.old', 'edition.none', 'noheight', 'reference', 'wall', 'joined', 'slight', 'boundary.none', 'boundary.fetched', 'boundary.over', 'boundary.several', 'boundary.wing', 'zone.trade', 'zone.unknown', 'steep', 'plan', 'rooms', 'arrows', 'around.fetch', 'around.none', 'around.judge', 'edition.before', 'state.day']) assert.ok(has('germany.assume.' + key), key);
     return bbox.join();
   });
 
@@ -176,10 +235,11 @@
       await country.set('SE'); assert.ok(!country.shows('card:germany-check')); await country.set('DE'); await country.setState('HE'); assert.ok(country.shows('card:germany-check') && !country.shows('card:norway-check'));
       const ds = await io.run(new File([text], 'haus.ifc'), { format: 'model' }, null, 'Haus'); made.push(ds); let c = await open(ds, []);
       try {
-        assert.ok(c.el.querySelector('[data-germany-fetch]') && c.el.querySelectorAll('[data-germany-field]').length === 3); const said = await c.press('[data-germany-run]');
+        assert.ok(c.el.querySelector('[data-germany-fetch]') && c.el.querySelectorAll('[data-germany-field]').length === 4); const said = await c.press('[data-germany-run]');
         assert.ok(/Oktober 2025/.test(said) && said.includes(D.require('data/rulesets').of('de-he-permit-hbo2025').read) && said.includes(t('germany.noplace')) && said.includes(t('germany.support')), said);
         assert.equal(c.el.querySelector('[data-germany-finding="distance"]').getAttribute('data-status'), 'unknown'); assert.ok(c.el.querySelectorAll('[data-germany-storey]').length === 2);
         assert.equal((await c.kept()).left, 1, 'without a plan the list says that something was not tried');
+        const dates = D.require('data/rule-dates'); await dates.setDay(ds.id, '2024-05-01'); const run = await D.require('ui/kinds/germany-check-card').run(ds.id, {}); assert.ok(run.day === '2024-05-01' && run.findings.find((/** @type {any} */ f) => f.check === 'distance').assume.includes('edition.before')); await dates.setDay(ds.id, ''); assert.ok(c.el.querySelector('[data-germany-day] [data-rule-date]'), 'the day is asked for on the card');
       } finally { c.el.remove(); }
       // The same house twice in one model, two metres between them: each measured by itself, and against the other.
       const again = text.split('\n').filter((l) => /^#\d+=/.test(l) && Number((/^#(\d+)/.exec(l) || [])[1]) >= 14).join('\n').replace(/#(\d+)/g, (all, id) => (Number(id) >= 14 ? '#' + (Number(id) + 50000) : all)).replace(/'0House/g, "'1House").replace(/IFCLOCALPLACEMENT\(\$,/g, 'IFCLOCALPLACEMENT(#40003,');

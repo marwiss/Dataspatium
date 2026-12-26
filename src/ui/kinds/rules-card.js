@@ -55,6 +55,7 @@
         const one = made.find((m) => m.el.querySelector('[data-rule-other]')) || made[0];
         // How the rules follow an altered building, and where a dwelling needs a lift, by the law of the case's day (P-366).
         const law = one ? dates.editions('works', one.day).open[0] : ''; const changed = law !== st.law; st.law = law; if (changed && st.results) draw();
+        if (!one && choice.ruledBy('access', 'DE')) { const el2 = await ruleDate.abroad(ds, 'access', () => { drawDate().catch((err) => D.log('rules-card', err)); }); if ((choice.current('access').set || {}).state === 'HE') el2.append(h('p', { class: 'dm-help dm-small', 'data-rules-same': '', text: t('ruledate.same.he') })); replace(dated, el2); return; }
         replace(dated, one ? one.el : null, one ? h('p', { class: 'dm-help dm-small', 'data-rules-works': law, text: [t('rulelib.works.' + law), choice.ruledBy('access', 'SE') ? t('rulelib.works.lift.' + law) : ''].filter(Boolean).join(' ') }) : null);
       }
       /** The buildings the rule on lifts is not met in, as they were measured; by the Swedish rules of 2024 alone. */
