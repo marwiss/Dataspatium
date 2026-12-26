@@ -202,7 +202,7 @@
     const stored = await plan.list(model.id);
     const two = stored.concat([Object.assign({}, stored[0], { guid: 'x', requirement: 'Ring 070-123 45 67 eller skriv till ka@example.se' })]);
     const found = await shareScan.pointFindings(two);
-    assert.deepEqual(found, { who: 2, texts: 1, pictures: 2 }, JSON.stringify(found));
+    assert.deepEqual(found, { who: 2, texts: 1, guess: 0, pictures: 2 }, JSON.stringify(found));
     const hashed = await shareScan.cleanPoints(two, { who: 'hash', texts: 'mask', pictures: 'remove' });
     assert.ok(hashed[0].who && hashed[0].who !== 'ka@example.se' && hashed[0].who === hashed[1].who, 'pseudonymised, the same code for the same name: ' + hashed[0].who);
     const people = [{ role: 'ka', name: 'Kim K', initials: 'KK', email: 'k@example.se' }, { role: 'client', name: 'Bo B' }];

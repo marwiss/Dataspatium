@@ -203,7 +203,7 @@
     const point = await scan.pointFindings([{ title: guess }, { title: sure }]); assert.deepEqual([point.texts, point.guess], [2, 1]);
     const flagged = await scan.personalChanges([{ new: guess }, { new: sure }, { new: 'Wand' }]); assert.deepEqual([flagged.length, flagged.guess], [2, 1]);
     assert.equal(await scan.personalCount(JSON.stringify([guess, sure]), 'dm_personal_guess'), 1);
-    const open = async (/** @type {(ctx: any) => Promise<any>} */ ask) => { let said = ''; const labels = (/** @type {any} */ el) => said += Array.from([el, ...el.querySelectorAll('*')], (x) => `${x.label || ''} ${x.textContent}`).join(' '); await ask({ ui: { dialog: { open: async (/** @type {any} */ o) => { labels(o.body); return false; } } } }); return said; };
+    const open = async (/** @type {(ctx: any) => Promise<any>} */ ask) => { let said = ''; const labels = (/** @type {any} */ el) => said += Array.from([el, ...el.querySelectorAll('*')], (x) => `${x.getAttribute('label') || ''} ${x.textContent}`).join(' '); await ask({ ui: { dialog: { open: async (/** @type {any} */ o) => { labels(o.body); return false; } } } }); return said; };
     const review = D.require('ui/share/review');
     assert.ok((await open((ctx) => review.issue(ctx, { texts: { title: guess, comment: sure }, server: 'S' }))).includes(one)); assert.ok(!(await open((ctx) => review.issue(ctx, { texts: { comment: sure }, server: 'S' }))).includes(one));
     assert.ok((await open((ctx) => review.points(ctx, { points: [{ title: guess }] }))).includes(one));
