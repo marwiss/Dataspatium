@@ -637,8 +637,8 @@
       // A drawing read elsewhere (a PDF page, a scan; data/drawing-parts open) comes in lots.
       if (msg.type === 'hold') { if (msg.first) HELD = msg.drawing; for (var i = 0; i < msg.items.length; i++) HELD.items.push(msg.items[i]); return HELD.items.length; }
       if (msg.type === 'parts') { if (msg.text !== undefined) HELD = partsOf(msg.text); 
-        // @ts-ignore data/drawings-apart stands beside this function too; a page has its views, a picture is one drawing
-        return Object.assign(kernel.summarise(HELD, msg.factor || 1), { cut: HELD.cut, drawings: msg.text === undefined && (HELD.units !== 'pt' || HELD.joined) ? [] : dataspatiumDrawingsApart(HELD, msg.factor || 1) });
+        // @ts-ignore data/drawings-apart stands beside this function too; a page has its views, and so has a scanned sheet
+        return Object.assign(kernel.summarise(HELD, msg.factor || 1), { cut: HELD.cut, drawings: msg.text === undefined && ((HELD.units !== 'pt' && !HELD.scanned) || HELD.joined) ? [] : dataspatiumDrawingsApart(HELD, msg.factor || 1) });
       }
       // The straight lines, the circles (a grid's bubbles) and the texts alone, for what a plan says of its storey (data/drawing-storey).
       if (msg.type === 'lines' && msg.all) return { items: HELD.items.filter(function (x) { return x.kind !== 'hatch'; }), inserts: HELD.inserts.map(function (x) { return { name: x.name, layer: x.layer, parent: x.parent }; }) };

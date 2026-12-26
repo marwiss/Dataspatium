@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/drawing-storey', ['data/drawing-parts'], (parts) => {
+  D.define('data/drawing-storey', ['data/drawing-parts', 'data/feet-inches'], (parts, feet) => {
     /** Words for a floor that is not there, for one missing above, for what a crossed rectangle can be besides, and for ramps, railings and places in the open. */
     const DOWN = /öppet\s+ned|öppen\s+ned|(?:hål|öppning|håltagning|urtag)\s+i\s+(?:tak)?bjälklag|bjälklags(?:öppning|hål)|open\s+(?:to\s+)?below|floor\s+opening|opening\s+in\s+(?:floor|slab)|(?<!\p{L})void(?!\p{L})|luftraum|decken(?:öffnung|durchbruch)|(?:åpen|åpent|åbent|åben)\s+ned|dekkeåpning|dækhul|avoin\s+alas/iu;
     const UP = /öppet\s+upp|öppen\s+upp|open\s+(?:to\s+)?above|luftraum\s+(?:darüber|oben)|(?:åpent|åbent)\s+opp?|avoin\s+ylös/iu; const SHAFT = /schakt|shaft|schacht|sjakt|skakt|kuilu/iu; const LIFT = /(?<!\p{L})(?:hiss|elevator|lift|aufzug|heis|hissi)(?!\p{L})/iu;
@@ -70,7 +70,7 @@
       }
 
       // ---- the levels written in the plan
-      for (const x of texts) { const hit = LEVEL.exec(x.text); if (!hit) continue; const z = (/[-−–]/.test(hit[1]) ? -1 : 1) * Number(hit[2].replace(',', '.')); if (CROWN.test(x.text)) { out.crown = z; continue; } if (OTHER.test(x.text)) continue; const room = roomAt(x.c); out.marks.push({ z, text: x.text, at: x.c, room: room ? room.id : null }); }
+      for (const x of texts) { const inches = feet.mark(x.text); if (inches && !inches.signed) continue; const hit = inches ? null : LEVEL.exec(x.text); if (!hit && !inches) continue; const z = inches ? inches.z : (/[-−–]/.test(hit[1]) ? -1 : 1) * Number(hit[2].replace(',', '.')); if (CROWN.test(x.text)) { out.crown = z; continue; } if (OTHER.test(x.text)) continue; const room = roomAt(x.c); out.marks.push({ z, text: x.text, at: x.c, room: room ? room.id : null }); }
       const level = Number(o.level) || 0; if (out.marks.length) {
         // They count from the building's zero, from the storey's own floor, or from another zero: then what most rooms have is the storey's.
         const count = new Map(); for (const x of out.marks) { const k = x.z; const a = x.room ? rooms.find((y) => y.id === x.room).area : 0; count.set(k, (count.get(k) || 0) + 1 + a / 1e6); } const most = Array.from(count).sort((a, b) => b[1] - a[1])[0][0];

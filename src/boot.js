@@ -1199,6 +1199,7 @@
       'src/ui/bearbeta/plan-underlays.js',
       // Bygg delar ur ritningen (P-448, P-429): the lines of a DXF, a PDF page or a scan as walls, slabs, spaces, columns, a grid, doors and windows.
       'src/data/drawing-shapes.js',
+      'src/data/feet-inches.js',
       'src/data/drawings-apart.js',
       'src/data/drawing-low-walls.js',
       'src/data/drawing-stairs.js',
@@ -1908,7 +1909,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.8.1-20261226-1745';
+  const BUILD = 'dataspatium-0.8.1-20261226-1803';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

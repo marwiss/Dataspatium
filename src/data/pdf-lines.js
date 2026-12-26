@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/pdf-lines', [], () => {
+  D.define('data/pdf-lines', ['data/feet-inches'], (feet) => {
     /** Points of paper per millimetre. */
     const MM = 72 / 25.4;
     /** The most numbers and items read of a page, operators between two looks at the clock, and how long one turn may take (ms). */
@@ -334,14 +334,16 @@
      */
     function scaleOf(words, size) {
       const long = Math.max(size[0], size[1]) / MM; const paper = PAPERS.findIndex((x) => Math.abs(x - long) <= 0.03 * x);
-      const all = []; const text = (words || []).slice(0, 50000).join(' \n ').slice(0, 2e6);
-      const tokens = Array.from(text.matchAll(/(skala|scale|målestok+|mittakaava|massstab|maßstab|kvarði)|\bA([0-5])\b|(?<![\d:.,])1\s?:\s?(\d{1,3}(?:[ .]000)|\d{1,5})(?![\d:.,]*\d)/gi)).map((m) => ({ at: m.index || 0, end: (m.index || 0) + m[0].length, word: !!m[1], paper: m[2] ? Number(m[2]) : -1, n: m[3] ? Number(m[3].replace(/[ .]/g, '')) : 0 }));
+      const all = []; const text = feet.plain((words || []).slice(0, 50000).join(' \n ').slice(0, 2e6));
+      const tokens = Array.from(text.matchAll(/(skala|scale|målestok+|mittakaava|massstab|maßstab|kvarði)|\bA([0-5])\b|(?<![\d:.,])1\s?:\s?(\d{1,3}(?:[ .]000)|\d{1,5})(?![\d:.,]*\d)/gi)).map((m) => ({ at: m.index || 0, end: (m.index || 0) + m[0].length, word: !!m[1], paper: m[2] ? Number(m[2]) : -1, n: m[3] ? Number(m[3].replace(/[ .]/g, '')) : 0 }))
+        // 1/4" = 1'-0" can be nothing but a scale.
+        .concat(feet.scales(text).map((x) => ({ at: x.at, end: x.end, word: false, paper: -1, n: x.n, sure: true }))).sort((a, b) => a.at - b.at);
       let word = -1; const before = tokens.findIndex((x) => x.paper >= 0) < tokens.findIndex((x) => x.n > 0) && tokens.some((x) => x.paper >= 0);
       tokens.forEach((x, i) => {
         if (x.word) word = x.end;
         if (!(x.n >= 1)) return;
         const near = [tokens[i - 1], tokens[i + 1]].map((y) => (y && y.paper >= 0 && Math.abs(y.at - x.at) < 14 ? y.paper : -1));
-        all.push({ n: x.n, paper: before ? (near[0] >= 0 ? near[0] : near[1]) : near[1] >= 0 ? near[1] : near[0], named: word >= 0 && x.at - word < 60 && !/\p{L}/u.test(text.slice(word, x.at).replace(/\bA[0-5]\b/gi, '')) });
+        all.push({ n: x.n, paper: before ? (near[0] >= 0 ? near[0] : near[1]) : near[1] >= 0 ? near[1] : near[0], named: !!(/** @type {any} */ (x).sure) || word >= 0 && x.at - word < 60 && !/\p{L}/u.test(text.slice(word, x.at).replace(/\bA[0-5]\b/gi, '')) });
       });
       const said = Array.from(new Set(all.map((x) => x.n))).sort((a, b) => a - b).slice(0, 12);
       const one = (list) => { const got = new Set(list); return got.size === 1 ? Array.from(got)[0] : null; };

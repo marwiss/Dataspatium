@@ -86,7 +86,7 @@
         return out;
       }
       const apartFrom = (n, name, off) => say(off === null ? 'halves.none' : 'halves.off', { n, name, off: num(off || 0, 2) });
-      const partsOf = (drawings, which) => drawings.map((x, i) => ({ part: i + 1, name: x.name || null, scale: x.scale || null, read: i === which }));
+      const partsOf = (drawings, which) => drawings.map((x, i) => ({ part: i + 1, name: x.name || null, scale: x.scale || null, read: i === which, proposed: x.guess ? x.guess.sure : null }));
       /** The extent of a box of the drawing in the storey's plane. */
       const corners = (k, item, b) => { const { to } = k.underlays.transformOf(item); const p = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(to); return [0, 1].flatMap((f) => [0, 1].map((i) => Math[f ? 'max' : 'min'](...p.map((q) => q[i])))); };
 
@@ -123,6 +123,7 @@
           const page = await pageFacts(k, item, src);
           // A sheet with several drawings: the storey's own, or the one asked for, in the scale written at it.
           const viewed = () => (kind === 'pdf' && page.source ? k.halves.viewOf(page, item, at.key, a.part) : null); let view = viewed(); const shown = view && view.drawings[view.which]; if (a.part && !shown) throw new Error(say('err.part', { n: a.part, of: view ? view.drawings.length : 0 }));
+          if (view && !a.part && k.apart.isGuess(view.drawings)) uncertain.push(k.apart.told(view.drawings, at.key) + ' ' + say('sheet.guess'));
           if (a.part) item.drawing = a.part - 1; else if (shown && view && view.drawings.length > 1 && !k.apart.isOf(shown.name, at.key)) uncertain.push(say('sheet.other', { name: shown.name || String(view.which + 1), list: view.drawings.map((x) => x.name || '-').join('; ') }));
           const said = (shown && shown.scale) || page.own;
           let scaled = kind === 'dxf' ? 'drawing' : said ? 'drawing' : 'assumed'; if (said) item.scale = said;
@@ -191,7 +192,7 @@
         if ((k.underlays.candidates([from])[0] || {}).kind !== 'dxf' && !(await k.underlays.filesOf(from, 'pdf')).length) throw new Error(t('drawing.heights.err.kind', { name: from.name }));
         const got = await k.set.gather(from, o); if (!got.seen.length) throw new Error(t('drawing.heights.err.none', { name: from.name })); const list = (test) => got.seen.filter(test).map((x) => x.from.page).join(', ');
         if (got.unread.length) notes.push(t('drawing.heights.note.unread', { pages: got.unread.join(', ') })); const [assumed, scans] = [list((x) => !x.scaleSure), list((x) => x.scan)];
-        if (assumed) notes.push(got.seen.some((x) => x.from.dxf) ? say('units') : t('drawing.heights.note.assumed', { n: ASSUMED, pages: assumed })); if (scans) notes.push(t('drawing.heights.note.scan', { pages: scans })); return got;
+        if (assumed) notes.push(got.seen.some((x) => x.from.dxf) ? say('units') : t('drawing.heights.note.assumed', { n: ASSUMED, pages: assumed })); if (scans) notes.push(t('drawing.heights.note.scan', { pages: scans })); const split = list((x) => x.scan && x.from.part); if (split) notes.push(t('drawing.heights.note.split', { pages: split })); return got;
       }
       define({
         name: 'read_drawing_heights',
@@ -219,7 +220,7 @@
           try {
             const { summary } = session; const roles = rolesOf(k, summary, asked); const drawings = whole.drawings.length ? whole.drawings : summary.drawings || [];
             if (a.part && !drawings[a.part - 1]) throw new Error(say('err.part', { n: a.part, of: drawings.length }));
-            const which = a.part ? a.part - 1 : k.apart.which(drawings, item, at.key); const lay = which < 0 ? null : k.finds.laid(drawings, item, at.plan, which);
+            const which = a.part ? a.part - 1 : k.apart.which(drawings, item, at.key); if (which < 0 && k.apart.isGuess(drawings)) notes.unshift(k.apart.told(drawings, at.key) + ' ' + say('sheet.guess')); const lay = which < 0 ? null : k.finds.laid(drawings, item, at.plan, which);
             const spot = Object.assign({}, item, lay ? { origin: lay.origin } : {}); const { factor } = k.underlays.transformOf(spot);
             const beside = k.finds.gridsBeside(storeys, [], at.key, at.plan, t('model.plan.parts.grid.name')); const existing = Object.assign(k.finds.existingOf(at.plan, [], at.key, (p) => p), { lines: beside.lines });
             const rise = a.stair_rise || k.finds.heightOf(at.plan, storeys.map((x) => x.plan), true);

@@ -19,7 +19,7 @@
 
     /** The drawing of a page that a storey's underlay shows, and its lines and texts. @param {any} got data/underlay-drawing `read` @param {any} item @param {string} storey @param {number} [part] from 1 @returns {{drawings: any[], which: number, items: any[]}} */
     function viewOf(got, item, storey, part) {
-      const list = got.from === 'pdf' ? apart.find(got.source, underlays.transformOf(item).factor) : []; const which = part ? part - 1 : apart.which(list, item, storey);
+      const list = got.from !== 'dxf' ? apart.find(got.source, underlays.transformOf(item).factor) : []; const which = part ? part - 1 : apart.which(list, item, storey);
       return { drawings: list, which, items: list[which] ? apart.within(got.source.items, list[which], underlays.transformOf(item).factor) : got.source.items };
     }
     /** Whether a view is a part of a storey: by its title or the words at its match line. @param {any} view `viewOf`'s */
