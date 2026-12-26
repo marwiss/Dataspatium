@@ -143,6 +143,11 @@
       // Floors and roofs built up in parts and back (core 1.138.0, P-2643).
       { re: /^slab (.+?) (?:falls|is) .+, and only slabs of one outline and one thickness(?:, level or sloping one way,)? are built up in parts so far$/, key: 'core.err.built.slab.form', names: ['slab'] },
       { re: /^layer (\d+): slab (.+) falls toward drains, so its layers bend/, key: 'core.err.built.slab.falls', names: ['layer', 'slab'] },
+      // One layer takes up the fall over a level underside (core 1.156.0, P-2954).
+      { re: /^layer (\d+): taper goes with a slab that falls toward drains over a level underside, (?:not with wall|which slab) (.+?)(?: does not)?$/, key: 'core.err.built.taper.not', names: ['layer', 'element'] },
+      { re: /^slab (.+) falls toward drains and has a level underside, so one of its layers takes up the fall/, key: 'core.err.built.taper.which', names: ['slab'] },
+      { re: /^layer (\d+) of slab (.+) is (\S+) m thick, and its deepest drain lies (\S+) m below its edges/, key: 'core.err.built.taper.thin', names: ['layer', 'slab', 'thickness', 'depth'] },
+      { re: /^the underside of slab (.+) has other corners than its top/, key: 'core.err.built.taper.corners', names: ['slab'] },
       { re: /^slab (.+) has a curved edge, along which joists and sheets of a width are not laid so far/, key: 'core.err.built.slab.curved', names: ['slab'] },
       { re: /^slab (.+) slopes, and its rafters run up the slope: leave direction null$/, key: 'core.err.built.slab.slope', names: ['slab'] },
       { re: /^slab (.+) is too narrow for joists (\S+) m thick$/, key: 'core.err.built.slab.narrow', names: ['slab', 'thickness'] },
@@ -1454,6 +1459,8 @@
       { of: '%s %s had no type, so %s keeps its layers', key: 'core.note.built.type', names: ['kind', 'wall', 'type'] },
       { of: 'the %s that slab %s had is replaced', key: 'core.note.built.form', names: ['what', 'wall'] },
       { of: 'slab %s is one body of layers again; %s went%s', key: 'core.note.built.back', names: ['wall', 'parts'] },
+      { of: 'the layer set usage of slab %s said that its layers are of one thickness, which they are not, so parts_to_layers gives none back; its type keeps the layers', key: 'core.note.falls.usage', names: ['slab'] },
+      { of: 'slab %s has the layers of its type and falls over a level underside, so they are not of one thickness and it has no layer set usage; layers_to_parts builds it up with taper on the layer that takes up the fall', key: 'core.note.falls.uneven', names: ['slab'] },
       { of: 'the layers of slab %s do not say what its joists were of: %s', key: 'core.note.built.joists', names: ['wall', 'material'] },
       { re: /^type (.+) is made of (\d+) parts?, of (\d+) types?(?:; .*)?$/, key: 'core.note.type.parts', names: ['type', 'count', 'kinds'] },
       // Core 1.83.0: arcs that become straight pieces, a rail round a curve, a wall like one under a roof and ports beyond an end.
