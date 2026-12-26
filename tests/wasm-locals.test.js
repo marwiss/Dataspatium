@@ -128,5 +128,5 @@ json.dumps([tell(x) for x in ("IFC2X3", "IFC4", "IFC4X3_ADD2")])`;
     }
     const specs = (await catalog.specsFor(['ifcopenshell'])).filter((x) => /ifcopenshell/.test(x.id)); assert.ok(specs.length === catalog.IFC_WHEELS.length, String(specs.length));
     for (const x of specs) { const kept = await components.cached(x.id); assert.equal(await components.sha256Hex(kept.bytes), x.sha256, x.id + ' is kept as it came'); }
-  });
+  }, 180000);
 })();

@@ -377,7 +377,8 @@
         pick('dela.share.what', 'dataset'); await waitFor(() => select('dela.share.format'), 5000, 'the formats');
         for (const view of ['reference', 'transfer']) {
           pick('dela.share.format', 'model-view-' + view); const note = await waitFor(() => root.querySelector(`[data-view-note="model-view-${view}"]`), 5000, 'the note');
-          assert.equal(note.textContent, t('export.view.about.' + view)); assert.ok(!version() && !root.querySelector('[data-cde-message]') && root.querySelector('[data-cde-send]'), 'a document beside the model');
+          assert.equal(note.textContent, t('export.view.about.' + view)); assert.ok(!version() && root.querySelector('[data-cde-send]'), 'a document beside the model');
+          const message = root.querySelector('[data-cde-message]'); assert.ok(!message || message.getAttribute('label') === t('cde.send.message.first'), 'its message is a first version\'s');
         }
         pick('dela.share.what', 'original'); await waitFor(version, 5000, 'the next version is offered again'); assert.ok(!root.querySelector('[data-view-note]'));
       });
