@@ -26,6 +26,7 @@
       assert.equal(edit.patch(got.text, got.back).text, src, at + ': taken back to the same file');
       const was = await checks.check(src); const r = await checks.check(got.text); assert.deepEqual([wrongOf(was), wrongOf(r), r.cover, r.unknown.props], [[], [], 'tried', 0], at + ': the checks'); assert.equal(r.unknown.objects, 1, at + ': the one object it does not know is counted');
       assert.deepEqual(edit.compare(src, got.text).map((/** @type {any} */ c) => c.id + ' ' + c.what), ['p changed', 'wa changed', 'gr changed', 't1 changed'], at);
+      const said = edit.compare(src, got.text).find((/** @type {any} */ c) => c.id === 'wa').props.map((/** @type {any} */ p) => p.to); assert.ok(said.includes(t('xplan.diff.shape', { n: 4 })) && said.includes('Textabschnitt'), at + ': a closed ring\'s corners once, and what is pointed to by its kind: ' + JSON.stringify(said));
     }
     assert.equal(fails(() => edit.change(make('6.0'), [{ class: 'BP_BaugebietsTeilFlaeche' }])), t('xplan.err.do', { name: '–', list: 'set, purpose, height, shape, corners, link, remove, straighten, whole, add, text, split, join, cut' }), 'a change without its kind is told the kinds');
     return names.VERSIONS.length * 2 + ' plans';

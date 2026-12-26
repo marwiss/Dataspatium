@@ -318,7 +318,7 @@
     const notesOf = (r) => r.drawings.flatMap((/** @type {any} */ d) => [
       d.shift.some((/** @type {number} */ v) => v !== 0) ? t('drawcheck.shift', { name: d.name, storey: d.storey, x: count(d.shift[0]), y: count(d.shift[1]) }) : '',
       d.scale ? t('drawcheck.scale', { name: d.name, said: count(d.scale.said), laid: count(d.scale.laid, 2) }) : '', d.exact > mm(r.limits.exact) ? t('drawcheck.exact.grain', { name: d.name, mm: count(d.exact) }) : '']).filter(Boolean);
-    const summaryOf = (/** @type {any} */ r) => (!r.drawings.length ? t('drawcheck.summary.none') : r.drawings.map((/** @type {any} */ d) => `${d.name} (${d.storey}): ` + KINDS.filter((k) => d.read[k]).map((k) => `${t('drawcheck.kinds.' + k)} ${count(d.read[k])}`).join(', ')).join(' · ') + ` · ${count(r.seconds, 1)} s`);
+    const summaryOf = (/** @type {any} */ r) => (!r.drawings.length ? t('drawcheck.summary.none') : r.drawings.map((/** @type {any} */ d) => `${d.name} (${d.storey}): ` + (KINDS.filter((k) => d.read[k]).map((k) => `${t('drawcheck.kinds.' + k)} ${count(d.read[k])}`).join(', ') || t('drawcheck.read.none'))).join(' · ') + ` · ${count(r.seconds, 1)} s`);
     /** Every deviation as a table. @param {any} r */
     function tableOf(r) {
       const TEXT = ['check', 'finding', 'kind', 'storey', 'guid', 'class', 'name', 'drawn', 'modelled', 'drawing', 'found']; const NUMBER = ['mm', 'length', 'x', 'y'];

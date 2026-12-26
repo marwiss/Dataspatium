@@ -84,12 +84,15 @@
 .dm-topbar:is(.dm-fit-4, .dm-fit-5, .dm-fit-6, .dm-fit-7, .dm-fit-8, .dm-fit-9, .dm-fit-10) .dm-tb-ai-words { position: absolute; top: calc(100% + var(--dm-s-2)); right: 0; z-index: var(--dm-z-drawer); width: max-content; max-width: min(48ch, 80vw); padding: var(--dm-s-2) var(--dm-s-3); border: 1px solid var(--dm-accent); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); box-shadow: var(--dm-shadow-lg); pointer-events: none; }
 .dm-mode-btn[data-ai-here] { box-shadow: inset 0 0 0 2px var(--dm-accent); }
 @media (max-width: 1099px) { .dm-tb-ai-words { position: absolute; top: calc(100% + var(--dm-s-2)); right: 0; z-index: var(--dm-z-drawer); width: max-content; max-width: min(48ch, 60vw); padding: var(--dm-s-2) var(--dm-s-3); border: 1px solid var(--dm-accent); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); box-shadow: var(--dm-shadow-lg); pointer-events: none; } .dm-tb-ai-main { min-width: 44px; } }
-/* On a phone the words lie across the window under the row, and what takes the changes back is in the log, so that Hjälp and Fler alternativ keep their places. */
-@media (max-width: 599px) {
-  .dm-tb-ai .dm-tb-ai-counts [data-change]:not(:first-child) { display: none; }
+/* In a narrow window the words lie under the row at the window's edge: from the button they would reach outside. */
+@media (max-width: 1099px) {
   .dm-topbar { position: relative; }
   .dm-tb-ai .dm-tb-ai-main { position: static; }
-  .dm-topbar .dm-tb-ai .dm-tb-ai-words { left: auto; right: var(--dm-s-2); max-width: calc(100% - 2 * var(--dm-s-2)); box-sizing: border-box; }
+  .dm-topbar .dm-tb-ai .dm-tb-ai-words { left: auto; right: var(--dm-s-2); max-width: min(48ch, 100% - 2 * var(--dm-s-2)); box-sizing: border-box; }
+}
+/* On a phone what takes the changes back is in the log, so that Hjälp and Fler alternativ keep their places. */
+@media (max-width: 599px) {
+  .dm-tb-ai .dm-tb-ai-counts [data-change]:not(:first-child) { display: none; }
   .dm-tb-ai [data-ai-undo-last], .dm-tb-ai [data-ai-marks-clear] { display: none; }
   /* Stopp takes the place of the saved mark and the notices while something goes on. */
   .dm-tb-ai:is([data-ai-work="reading"], [data-ai-work="writing"], [data-ai-work="asking"], [data-ai-work="between"]) ~ :is(.dm-tb-save, .dm-tb-save + .dm-tb-pop + .dm-tb-pop) { display: none; }

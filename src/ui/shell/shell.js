@@ -1324,7 +1324,8 @@
         togglePanel(which) {
           const key = 'data-' + which;
           const current = this.el.getAttribute(key);
-          if (which === 'drawer') { this.el.setAttribute(key, current === 'open' ? 'closed' : 'open'); this.logList.scrollTop = this.logList.scrollHeight; return; }
+          // A panel laid over the workspace would lie over the log too.
+          if (which === 'drawer') { if (current !== 'open') this.closeSheets(); this.el.setAttribute(key, current === 'open' ? 'closed' : 'open'); this.logList.scrollTop = this.logList.scrollHeight; return; }
           if (current === 'open' || current === 'sheet') this.el.setAttribute(key, 'closed'); else this.showPanel(which);
         }
 
