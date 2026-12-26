@@ -269,7 +269,7 @@
       const handle = await datasets.ensureOpen(datasetId);
       const steps = parseChanges(changes);
       const { file: given, libraries } = await parts(handle.engine, steps);
-      const res = await (await bridge()).runIfcChangeset(steps, given, Object.assign({ name: meta.name, libraries, keep: true }, options && options.ids ? { ids: options.ids } : {}, options && options.changesetId ? { changesetId: options.changesetId } : {}, options && options.ask === false ? { ask: false } : {}));
+      const res = await (await bridge()).runIfcChangeset(steps, given, Object.assign({ name: meta.name, libraries, keep: true, wanted: () => datasets.isOpen(datasetId) }, options && options.ids ? { ids: options.ids } : {}, options && options.changesetId ? { changesetId: options.changesetId } : {}, options && options.ask === false ? { ask: false } : {}));
       const info = res.info || {}; const [file] = await D.require('data/dataset-files').list(datasetId, 'original'); if (file) await changeTime.learn(file.size, steps, info.times);
       // Kept with the wheel's word of what the steps named, which the approval writes in the recipe; an IDS file's verdict is the preview's alone.
       const key = info.express && info.express.ran === false ? await keyOf(meta, steps, options && options.changesetId) : ''; const { ids: _ids, ...own } = info; tried = key ? { key, bytes: res.bytes, info: own } : null;

@@ -35,7 +35,7 @@
     const CHANGESET_BYTES = 4 * 1024 * 1024;
     /** The core's copy (python/ifc-model-ops/LICENSE): ifc-model-ops at this commit, byte for byte (B-113, F190 a). */
     const CORE = Object.freeze({ asset: 'python/ifc-model-ops/ifc_model_ops.py', module: 'ifc_model_ops.py', repository: 'https://github.com/marwiss/IFC-Model-Ops',
-      commit: '7f1e70868241e454aa1d0d02916d8acb2a05bce0', sha256: 'abca4a58e88119b7c876432153eafa223e090c69d512e6b42e6527e27a2311ee', version: '1.154.0',
+      commit: '8f318be30a19dc0a0152d82866e13978efeffdb6', sha256: '364393316cf9cc751a53f5cf9e7ed7cd965ddef5c35cb2297c7c06a4914fcb08', version: '1.155.0',
       conformance: 'python/ifc-model-ops/conformance/provhuset.json', planning: 'python/ifc-model-ops/conformance/planering.json' });
     /**
      * The wheels a change set needs: IfcOpenShell, and ifc5d when a step measures base quantities on the geometry
@@ -607,17 +607,18 @@
           await this.ensurePackages(changesetPackages(changes).concat(options.express ? ['pytest'] : [], idsPath || large ? ['ifctester'] : []), options.express ? Object.assign({ why: D.t('consent.why.express') }, options) : options);
           this.streams = [];
           const info = await this.engine.evalJson(`_dataspatium._ifc_changeset("/data/step/model.in", ${JSON.stringify(JSON.stringify(changes))}, "/data/step/model-out.ifc", ${JSON.stringify(JSON.stringify(wheel))})`);
-          if (options.keep && sized && info && info.kept && info.kept.left === 1 && await this.engine.evalJson(`_dataspatium._ifc_open_later(${JSON.stringify(MODEL)})`)) this.openAgain();
+          if (options.keep && sized && info && info.kept && info.kept.left === 0 && await this.engine.evalJson(`_dataspatium._ifc_open_later(${JSON.stringify(MODEL)})`)) this.openAgain(options.wanted);
           return this.takeIfc('/data/step/model-out.ifc', Object.assign({ name: options.name || '' }, info || {}), [MODEL, MODEL + '.json', '/data/step/changeset-in.ifc'].concat(idsPath ? [idsPath] : [], libPaths));
         }, Object.assign({ models: true }, options));
       }
 
       /**
        * The model that a preview changed and could not take back is read once more while nobody waits, so that the next change of the same file finds
-       * both its models open (P-2940): reading takes longer than most steps. Whatever comes before it takes its place.
+       * it open (P-2940): reading takes longer than most steps. Whatever comes before it takes its place.
+       * @param {() => boolean} [open] false when nobody has the model open any longer, and it is not read
        */
-      openAgain() {
-        const mine = this.again = {}; const wanted = () => this.again === mine && this.modelsOpen && !this.waiting;
+      openAgain(open = () => true) {
+        const mine = this.again = {}; const wanted = () => this.again === mine && this.modelsOpen && !this.waiting && open();
         this.opened = new Promise((resolve) => setTimeout(resolve, 200)).then(() => this.ifcJob(() => this.engine.evalJson('_dataspatium._ifc_open_again()'), { ask: false, behind: wanted }))
           .catch((err) => { if (err && err.name !== 'AbortError') D.log('python', 'the model could not be read again', err); return false; });
       }

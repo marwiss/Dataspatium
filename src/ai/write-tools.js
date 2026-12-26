@@ -1515,12 +1515,12 @@
       return op;
     }
     /**
-     * set_type_solids (catalogue 1.121.0; axis, angle and cuts 1.125.0): type a type, and its solids: those it has by keep, as they are or with what is
+     * set_type_solids (catalogue 1.121.0; axis, angle and cuts 1.125.0; edges 1.129.0): type a type, and its solids: those it has by keep, as they are or with what is
      * given changed, and new ones by their outline, plane and depth, or axis and angle, less their cuts, drawn the same way. The core refuses a type drawn in another way. @param {{ops: any[], refs: number}} cs @param {any} a
      */
     function typeSolidsOp(cs, a) {
       if (!given(a.type)) throw new Error('type is required: the ref, GlobalId or id of the type to draw');
-      if (!Array.isArray(a.solids) || !a.solids.length || a.solids.length > LIMITS.max_type_solids) throw new Error(`solids must be 1 to ${LIMITS.max_type_solids} solids {keep, outline, holes, point, x_axis, z_axis, depth, axis, angle, cuts}; a type keeps at least one`);
+      if (!Array.isArray(a.solids) || !a.solids.length || a.solids.length > LIMITS.max_type_solids) throw new Error(`solids must be 1 to ${LIMITS.max_type_solids} solids {keep, outline, holes, point, x_axis, z_axis, depth, axis, angle, cuts, edges}; a type keeps at least one`);
       const FORM = ['outline', 'holes', 'point', 'x_axis', 'z_axis', 'depth', 'axis', 'angle']; const CUTS = /** @type {any} */ (LIMITS).max_type_cuts || 50; const kept = new Set();
       const one = (/** @type {any} */ s, /** @type {string} */ what, /** @type {string[]} */ KEYS) => {
         const out = /** @type {any} */ ({}); if (!s || typeof s !== 'object' || Array.isArray(s) || Object.keys(s).some((k) => !KEYS.includes(k))) throw new Error(`${what} must be {${KEYS.join(', ')}}`);
@@ -1535,10 +1535,23 @@
         if (given(s.angle)) { if (!finite(s.angle) || s.angle < 0.1 || s.angle > 360) throw new Error(`${what}.angle must be 0.1 to 360 degrees`); out.angle = s.angle; }
         if (out.depth !== undefined && (out.axis || out.angle !== undefined)) throw new Error(`${what}: give depth to extrude the outline, or axis and angle to turn it, not both`);
         if (given(s.cuts)) { if (!Array.isArray(s.cuts) || s.cuts.length > CUTS) throw new Error(`${what}.cuts must be at most ${CUTS} {${FORM.join(', ')}}`); out.cuts = s.cuts.map((/** @type {any} */ c, /** @type {number} */ k) => one(c, `${what}.cuts[${k}]`, FORM)); }
+        if (given(s.edges)) {
+          if (!Array.isArray(s.edges) || !s.edges.length || s.edges.length > CUTS) throw new Error(`${what}.edges must be 1 to ${CUTS} {at, radius, bevel, sides, holes}`);
+          if (out.axis) throw new Error(`${what}: a turned solid has no edges across an extrusion: round the corners of its outline instead`);
+          out.edges = s.edges.map((/** @type {any} */ e, /** @type {number} */ k) => {
+            const here = `${what}.edges[${k}]`; const EDGE = ['at', 'radius', 'bevel', 'sides', 'holes']; if (!e || typeof e !== 'object' || Object.keys(e).some((x) => !EDGE.includes(x))) throw new Error(`${here} must be {${EDGE.join(', ')}}`);
+            if (given(e.at) && !['start', 'end', 'both'].includes(e.at)) throw new Error(`${here}: at must be end, start or both`);
+            if (given(e.radius) === given(e.bevel)) throw new Error(`${here}: give radius, for a rounded edge, or bevel, for one cut at 45 degrees, one of the two`);
+            const size = given(e.radius) ? e.radius : e.bevel; if (!finite(size) || size <= 0 || size > 100) throw new Error(`${here}: radius and bevel are metres, above 0`);
+            if (given(e.sides) && (!Array.isArray(e.sides) || !e.sides.length || !e.sides.every((/** @type {any} */ n) => Number.isInteger(n) && n >= 0))) throw new Error(`${here}: sides must be numbers of the outline's sides, from 0`);
+            if (given(e.holes) && typeof e.holes !== 'boolean') throw new Error(`${here}: holes is true, false or null`);
+            return Object.fromEntries(EDGE.filter((x) => given(e[x])).map((x) => [x, e[x]]));
+          });
+        }
         if (out.keep === undefined && (!out.outline || out.depth === undefined && !out.axis)) throw new Error(`${what}: a new solid needs outline, its corners in the plane, and depth, or axis to be turned about`);
         return out;
       };
-      const solids = a.solids.map((/** @type {any} */ s, /** @type {number} */ i) => one(s, `solids[${i}]`, ['keep'].concat(FORM, 'cuts')));
+      const solids = a.solids.map((/** @type {any} */ s, /** @type {number} */ i) => one(s, `solids[${i}]`, ['keep'].concat(FORM, 'cuts', 'edges')));
       return { tool: 'set_type_solids', type: idOrRef(cs, a.type, 'type'), solids };
     }
     /**

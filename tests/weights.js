@@ -211,6 +211,7 @@
     'gang-graph.test.js': 11.7,
     'gang-drawings.test.js': 25.4,
     'gang-model.test.js': 24.6,
+    'gang-parts.test.js': 5.0,
     'gang-homes.test.js': 39.4,
     'gang-containers.test.js': 8.1,
     'gang-last.test.js': 35.0,

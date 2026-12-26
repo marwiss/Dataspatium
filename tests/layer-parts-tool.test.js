@@ -49,21 +49,20 @@
     rules.forEach((/** @type {any} */ r) => { r.as = 'none'; }); x.press('go'); assert.deepEqual([x.added.length, x.s.error], [1, t('model.edit.layerparts.nothing')]);
   }, 30000);
 
-  test('layer-parts-tool: a wall that leans or curves gets parts without studs, and is known when it is built up', async (assert) => {
+  test('layer-parts-tool: a wall that leans or curves gets studs as an upright one, and is known when it is built up', async (assert) => {
     await ai();
     const { t } = D.require('ui/base'); const whole = await facts('whole'); const lean = Object.assign({}, whole, { items: [Object.assign({}, whole.items[0], { dir: [0, 0.17, 0.985] })] });
     const ring = [[0, 0], [2, 1], [4, 0], [4, 0.3], [2, 1.3], [0, 0.3]]; const curve = Object.assign({}, whole, { axis: { ids: null, pts: [], flat: true, users: [] }, items: [{ kind: 'extrusion', dir: [0, 0, 1], profile: { ring } }] });
     for (const [name, f] of [['lean', lean], ['curve', curve]]) {
       const x = toolOf({ 5: f }); await x.ready(); const rules = x.tool.state.layerparts.rules;
-      assert.deepEqual(rules.map((/** @type {any} */ r) => r.as), ['solid', 'sheet', 'insulation', 'solid'], name); assert.equal(x.at('bent').textContent, t('model.edit.layerparts.bent')); assert.equal(x.at('spacing'), null);
-      assert.ok(!Array.from(x.els[2].querySelectorAll('option')).some((o) => /** @type {HTMLOptionElement} */ (o).value === 'frame'), name + ': no frame to choose');
+      assert.deepEqual(rules.map((/** @type {any} */ r) => r.as), ['solid', 'sheet', 'frame', 'solid'], name); assert.equal(x.at('bent'), null); assert.ok(x.at('spacing'));
       // The count is of what is typed, also before the field is left.
       const box = document.createElement('div'); document.body.appendChild(box); box.append(...x.els.filter(Boolean)); const count = () => box.querySelector('[data-model-tools-form="layerparts.count"]').textContent; const width = x.at('width');
       assert.ok(count().includes(t('model.edit.layerparts.count.sheet', { n: '1' })) && !/\b1 skivor\b/.test(count()), 'one sheet: ' + count()); assert.equal(width.getAttribute('placeholder'), t('model.edit.layerparts.width.none'));
       width.value = '1,2'; width.dispatchEvent(new Event('input')); assert.ok(count().includes(t('model.edit.layerparts.count.sheet', { n: '4' })), 'typed: ' + count()); assert.equal(rules[1].width, '', 'the rule waits'); box.remove();
-      x.press('go'); assert.equal(x.added[0][1].layers[2].as, 'insulation');
+      rules[2].material = 'C24'; x.press('go'); assert.equal(x.added[0][1].layers[2].as, 'frame');
     }
-    const long = D.require('ui/bearbeta/layer-parts-tool').wallOf(1, curve); assert.ok(long.bent && Math.abs(long.length - 4.48) < 0.02, String(long.length));
+    const long = D.require('ui/bearbeta/layer-parts-tool').wallOf(1, curve); assert.ok(!long.bent && Math.abs(long.length - 4.48) < 0.02, String(long.length));
     const straight = toolOf({ 5: whole }); await straight.ready(); assert.equal(straight.at('bent'), null); assert.equal(straight.tool.state.layerparts.rules[2].as, 'frame');
     // What the core keeps of such a wall: its solid under the name Reference, beside the outline.
     const text = files().built.replace("'Box','BoundingBox'", "'Reference','SweptSolid'"); assert.ok(text !== files().built); const bytes = new TextEncoder().encode(text); const step = D.require('data/ifc-step');
@@ -80,6 +79,9 @@
     const rules = x.tool.state.layerparts.rules; assert.deepEqual(rules.map((/** @type {any} */ r) => r.as), ['sheet', 'frame', 'sheet']); x.press('go'); assert.equal(x.s.error, t('model.edit.layerparts.material.needed.slab'));
     rules[1].material = 'C24'; rules[1].direction = '90'; x.draw(); assert.ok(x.at('count').textContent.includes('22'), x.at('count').textContent); x.press('go');
     const frame = x.added[0][1].layers[1]; assert.deepEqual([frame.as, frame.direction, frame.top_plates, frame.spacing], ['frame', 90, null, 0.6]);
+    // One that falls toward drains: its layers follow the falls, so no joists and no sheets of a width.
+    const falls = toolOf({ 5: Object.assign({}, floor, { items: [{ kind: 'brep' }], holes: [] }) }); await falls.ready(); assert.equal(falls.at('bent').textContent, t('model.edit.layerparts.bent')); assert.deepEqual([falls.at('spacing'), falls.at('width')], [null, null]);
+    falls.press('go'); assert.deepEqual(falls.added[0][1].layers.map((/** @type {any} */ l) => [l.as, l.width]), [['sheet', null], ['insulation', null], ['sheet', null]]);
     const both = toolOf({ 5: floor, 6: whole }); await both.ready(); assert.ok(both.at('kinds'));
     const back = toolOf({ 5: Object.assign({}, floor, { keptForm: true, parts: [1, 2, 3] }) }); await back.ready(); assert.ok(back.at('built') && back.at('back')); assert.equal(back.tool.step(), 'model.edit.layerparts.step.back.slab');
   }, 30000);

@@ -20,8 +20,6 @@
     assert.equal(wordsOf(`wall ${wall} is built up in parts, so the studs stand round its openings as they are: ${back}`), t('core.err.built.opening', { wall }));
     assert.equal(wordsOf(`wall ${wall} is built up in parts, so its form is theirs: ${back}`), t('core.err.built', { wall }));
     assert.equal(wordsOf(`wall ${wall} is built up in parts already`), t('core.err.built.already', { wall }));
-    assert.equal(wordsOf(`wall ${wall} is cut by a roof or at a slant, and only walls with a level top are built up in parts so far`), t('core.err.built.cut', { wall }));
-    for (const how of ['leans', 'is curved']) assert.equal(wordsOf(`layer 3: wall ${wall} ${how}, and the studs of a frame are laid in upright straight walls only so far; give the layer as solid or insulation`), t('core.err.built.bent', { layer: '3', wall }));
     for (const key of ['core.err.built.opening', 'core.err.built', 'core.err.built.recipe']) assert.ok(t(key, { wall }).includes(t('model.edit.layerparts.back')) && t(key, { wall }).includes(t('model.edit.layerparts.go')), key + ' names the way back by its buttons');
     const lost = wordsOf("the layers cannot say this of the parts, so it would be lost: #90 'Kortling', which is of none of the wall's layers; the material of #91 'Regel'; and 3 more. Give lose true when it may be");
     assert.equal(lost, t('core.err.built.lost', { lost: [t('core.lost.apart', { element: "#90 'Kortling'" }), t('core.lost.material', { element: "#91 'Regel'" }), t('core.lost.more', { n: '3' })].join('; ') })); assert.ok(!OURS.test(lost), lost);
