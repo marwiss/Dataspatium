@@ -394,6 +394,8 @@
       const has = (v) => v !== null && v !== undefined;
       const one = (v) => (typeof v === 'number' ? '#' + v : String(v));
       const corners = (rows) => { const n = rows.filter((g) => g.turn).length; return n ? t('ai.change.alignment.corners', { n }) : ''; };
+      /** Whether a line's name begins with the word for a line, as the app names it itself: then the word is not said twice. @param {any} name */
+      const lineNamed = (name) => { const word = t('model.edit.alignment.name', { n: '' }).trim().toLowerCase(); return String(name || '').trim().toLowerCase().split(/[\s\d_-]/)[0] === word; };
       const parted = (op) => (op.horizontal ? t('ai.change.alignment.plan', { n: op.horizontal.length, length: fmt(Math.round(sum(op.horizontal) * 1000) / 1000) }) + corners(op.horizontal) : '')
         + (op.start ? t('ai.change.alignment.start', { x: fmt(op.start[0]), y: fmt(op.start[1]) }) : '') + (has(op.direction) ? t('ai.change.alignment.direction', { angle: fmt(op.direction) }) : '')
         + (op.vertical ? (op.vertical.length ? t('ai.change.alignment.profile', { n: op.vertical.length }) : t('ai.change.alignment.noprofile')) : '') + (has(op.start_height) ? t('ai.change.alignment.height', { height: fmt(op.start_height) }) : '')
@@ -404,7 +406,7 @@
       /** How wide the ground across a line is, from the narrowest to the widest. @param {number[][][]} rows */
       const widthsOf = (rows) => { const all = rows.map((r) => { const x = r.map((p) => p[0]); return Math.round((Math.max(...x) - Math.min(...x)) * 100) / 100; }); const [lo, hi] = [Math.min(...all), Math.max(...all)]; return lo === hi ? fmt(lo) : `${fmt(lo)}–${fmt(hi)}`; };
       const DESCRIBE = {
-        create_alignment: (op) => t('ai.change.create_alignment', { ref: op.ref || '', name: op.name }) + parted(op) + (has(op.start_station) ? t('ai.change.alignment.station', { station: fmt(op.start_station) }) : ''),
+        create_alignment: (op) => t(lineNamed(op.name) ? 'ai.change.create_alignment.same' : 'ai.change.create_alignment', { ref: op.ref || '', name: op.name }) + parted(op) + (has(op.start_station) ? t('ai.change.alignment.station', { station: fmt(op.start_station) }) : ''),
         edit_alignment: (op) => t('ai.change.edit_alignment', { id: one(op.id) }) + (op.name ? t('ai.change.alignment.name', { name: op.name }) : '') + (has(op.description) ? t('ai.change.alignment.description') : '') + parted(op),
         set_stationing: (op) => (op.referents.length ? t('ai.change.set_stationing', { id: one(op.id), n: op.referents.length, list: op.referents.slice(0, 5).map((r) => `${fmt(r.distance)} m = ${fmt(r.station)}`).join('; ') }) : t('ai.change.set_stationing.none', { id: one(op.id) })),
         create_surface_feature: (op) => t('ai.change.create_surface_feature', { ref: op.ref || '', name: op.name, kind: wordFor(op), element: one(op.element), n: op.faces.length })

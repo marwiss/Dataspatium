@@ -58,7 +58,9 @@
     }
     /** The parts that a copy leaves out unless it is told to keep them (data/share-scan copy). */
     const LEFT_OUT = new Set(['builder', 'reasons']);
-    function partLabel(p) {
+    /** A part in words, and how much of it is only guessed (numbers that look like a German Steuernummer). @param {any} p */
+    const partLabel = (p) => partName(p) + (p.guess ? '. ' + t('review.part.guess', { n: i18n.formatNumber(p.guess) }) : '');
+    function partName(p) {
       const n = i18n.formatNumber(p.count);
       const names = p.kind === 'originals' ? i18n.listOf(p.names || [], 5, p.count) : i18n.listOf(p.names || []);
       switch (p.kind) {

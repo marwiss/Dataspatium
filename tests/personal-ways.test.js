@@ -185,6 +185,18 @@
     // The number of the case has a check digit that fits one of Nordrhein-Westfalen, and the place holds a valid Steuer-ID among its decimals.
     const others = { gtin: '4006381333931', order: 'Best.-Nr. 1234567890', case: 'Az. 123/2024/0050', phone: '07121/12345', place: 'POINT(14.86095742719 57.47036892816)', drawing: 'Blatt 198/815/08152/3', digit: '198/815/08153', wrong: '47036892817', room: 'Raum 12/345' };
     assert.deepEqual(await scan.personalTexts(others), []);
+    // Without slashes a Steuernummer is found by a word of taxes near it, or by a whole column of them; what lacks its own word is told as a guess.
+    const near = { before: 'Finanzamt Berlin 2181508150', after: 'Nummer 19881508152 beim Finanzamt', space: 'Umsatzsteuer 21 815 08150' };
+    assert.deepEqual((await scan.personalTexts(near)).sort(), Object.keys(near).sort());
+    assert.deepEqual(await scan.personalTexts({ order: 'Bestellung 2181508150', steering: 'Steuerung an 2181508150', case: 'Az. 198/815/08152', plot: 'Flurstück 21/815/08150', article: 'Art.-Nr. 198/815/08152' }), []);
+    const tens = []; for (let n = 2181508000; tens.length < 6; n++) if (Number((await (await D.require('data/personal-texts').scratchEngine()).exec('select dm_valid_id(?, ?) and not dm_valid_id(?, ?)', [String(n), 'de_stnr', String(n), 'se_orgnr']))[0].values[0][0])) tens.push(n);
+    const more = await datasets.create({ name: 'Guesses', columns: [{ name: 'Spalte', type: 'integer' }, { name: 'Steuernummer', type: 'integer' }, { name: 'Zahl', type: 'integer' }, { name: 'Text', type: 'text' }],
+      rows: tens.map((n, i) => [n, n, 2181508000 + i * 7, ['Bescheid 198/815/08152', 'a@example.com und 198/815/08152', 'Steuernummer: 198/815/08152', 'b@example.com', 'ohne', 'nichts'][i]]) });
+    try {
+      const seen = await scan.inspect(more.id); assert.deepEqual(seen.columns.map((f) => [f.column, f.kind]).sort(), [['Spalte', 'identifier.maybe'], ['Steuernummer', 'identifier']]);
+      const text = seen.parts.find((p) => p.column === 'Text'); assert.deepEqual([text.count, text.guess], [4, 2]);
+      const said = D.require('ui/share/review').partLabel(text); assert.ok(said.includes(D.t('review.part.guess', { n: '2' })), said); assert.ok(!D.require('ui/share/review').partLabel(Object.assign({}, text, { guess: 0 })).includes(D.t('review.part.guess', { n: '2' })));
+    } finally { await datasets.remove(more.id); }
     return 'ok';
   }, 60000);
 
