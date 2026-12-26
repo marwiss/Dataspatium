@@ -90,7 +90,7 @@
        * @param {any} result analysis/clash's, made here @param {any} c one of its clashes @returns {Promise<{host: any, through: any, opening: any, already: string}|null>} the two sides, the place in the host's coordinates, and the provision that lies there already
        */
       async function measure(result, c) {
-        const sides = sidesOf(c); if (!sides) return null;
+        const sides = sidesOf({ a: await clash.solidOf(c.a), b: await clash.solidOf(c.b) }); if (!sides) return null;
         const { host, through } = sides; const items = []; const held = [];
         // A wall made of parts is as thick as all of them (P-2637).
         const tree = await wholes.read(host.datasetId); const parts = new Set(wholes.partsOf(tree, Number(host.id))); const kinds = Array.from(parts, (x) => String(tree.cls.get(x))); const layers = [];

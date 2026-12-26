@@ -64,7 +64,7 @@
         if (!original) throw new Error(D.t('clash.err.nofile', { name: f.name }));
         files.push({ bytes: original.bytes instanceof Uint8Array ? original.bytes : new Uint8Array(original.bytes), ids: await clash.idsOf(f.datasetId, null), place: f.placed.matrix, reach: Object.fromEntries(await D.require('analysis/profile-insulation').read(f.datasetId)) });
       }
-      const units = { a: await unitOf(c.a), b: await unitOf(c.b) }; const a = units.a.el; const b = units.b.el;
+      const units = { a: await unitOf(await clash.solidOf(c.a)), b: await unitOf(await clash.solidOf(c.b)) }; const a = units.a.el; const b = units.b.el;
       const side = yields({ a, b }, o.moves); const mover = units[side]; const other = units[side === 'a' ? 'b' : 'a'];
       const gap = o.gap !== undefined && o.gap >= 0 ? o.gap : c.kind === 'clearance' ? Number(result.spec.clearance) || 0.05 : 0.05;
       const host = HOST.test(a.typ) && !NOT_THROUGH.test(b.typ) ? units.a : HOST.test(b.typ) && !NOT_THROUGH.test(a.typ) ? units.b : null;

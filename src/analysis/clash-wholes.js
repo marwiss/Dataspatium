@@ -4,6 +4,8 @@
  * Objects made of objects in the clash check: one rule for every element with parts (P-2637, P-2643), the walls' of Dataregium's check too.
  * - An element belongs to the first of ITSELF over it in IfcRelAggregates (a wall, a slab, a roof, a door, a window, a stair ...), or else to the
  *   outermost whole. What is of ITSELF belongs to nothing: a door is no part of its wall, and a wall no part of a house's module.
+ * - A slab that is a direct part of a roof, a stair or a ramp without a body is a part of it, and so is what the slab is made of: the roof is told once.
+ *   Under a roof with a body, or under anything else, the slab is its own, and so it is where the slabs were asked for and the roof was not.
  * - A whole without a body has its parts' clashes with the same thing as one: the greatest depth, the least distance, and the parts hit with
  *   it. It keeps the GlobalId it had when it was one body, and an approval stands. A set of the parts alone keeps each part.
  * - A whole with a body keeps its own clash, and its parts' with the same thing are left out and counted. What only a part meets is the part's.
@@ -19,6 +21,8 @@
   const D = globalThis.Dataspatium;
   D.define('analysis/clash-wholes', ['data/datasets', 'data/counted-once', 'data/model', 'data/ifc-step'], (datasets, once, model, ifcStep) => {
     const HOST = /^IFC(WALL|SLAB)(STANDARDCASE|ELEMENTEDCASE)?$/; const ITSELF = /^IFC((WALL|SLAB|DOOR|WINDOW)(STANDARDCASE|ELEMENTEDCASE)?|CURTAINWALL|ROOF|STAIR|RAMP)$/;
+    /** What is made of slabs, and those slabs. */
+    const OF_SLABS = /^IFC(ROOF|STAIR|RAMP)$/; const SLAB = /^IFCSLAB(STANDARDCASE|ELEMENTEDCASE)?$/;
 
     /** The representations that are no body (IfcShapeRepresentation's RepresentationIdentifier). */
     const NO_BODY = /^'(Axis|Box|FootPrint|Profile|Plan|Annotation|CoG|Clearance|Lighting|Reference|SurveyPoints)'$/i;
@@ -33,9 +37,9 @@
       }
       return tree;
     }
-    /** Takes the wholes that keep only a line, a box or a plan symbol out of `body`, by the records in the file. @param {string} datasetId @param {Tree} tree */
-    async function bodied(datasetId, tree) {
-      const { engine } = await datasets.ensureOpen(datasetId); const held = Array.from(tree.kids.keys()).filter((id) => tree.body.has(id)); if (!held.length) return;
+    /** Takes the wholes that keep only a line, a box or a plan symbol out of `body`, by the records in the file. @param {string} datasetId @param {Tree} tree @param {(id: number) => boolean} [which] of these alone */
+    async function bodied(datasetId, tree, which = () => true) {
+      const { engine } = await datasets.ensureOpen(datasetId); const held = Array.from(tree.kids.keys()).filter((id) => tree.body.has(id) && which(id)); if (!held.length) return;
       const shapes = new Map(); for (let i = 0; i < held.length; i += 500) { const r = await engine.exec(`select id, attribut from _entities where id in (${held.slice(i, i + 500).join(',')})`); for (const [id, text] of r[0] ? r[0].values : []) shapes.set(Number(id), Number(once.argument(String(text), 6).slice(1))); }
       const original = await model.original(datasetId); if (!original) return; const bytes = original.bytes instanceof Uint8Array ? original.bytes : new Uint8Array(original.bytes);
       const records = async (/** @type {number[]} */ ids) => new Map((await ifcStep.entities(bytes, Array.from(new Set(ids)))).map((/** @type {any[]} */ x) => [Number(x[0]), String(x[2])]));
@@ -47,7 +51,8 @@
       const { engine } = await datasets.ensureOpen(datasetId);
       const all = async (/** @type {string} */ sql) => { const r = await engine.exec(sql); return r[0] ? r[0].values : []; };
       const tree = treeOf(await once.read(all, async () => new Map()), skip);
-      if (!options.drawn) await bodied(datasetId, tree);
+      // Whether a roof has a body says what its slabs are, before anything is drawn.
+      await bodied(datasetId, tree, options.drawn ? (id) => ofSlabs(tree, id) && (tree.kids.get(id) || []).some((x) => SLAB.test(tree.cls.get(x) || '')) : undefined);
       for (const [text] of await all("select attribut from _entities where upper(typ) = 'IFCRELCOVERSBLDGELEMENTS'")) {
         const m = /#(\d+)\s*,\s*\(([#\d,\s]+)\)\s*$/.exec(String(text || '')); if (!m) continue;
         for (const x of m[2].match(/\d+/g) || []) { const l = tree.covers.get(Number(x)); if (l) l.add(Number(m[1])); else tree.covers.set(Number(x), new Set([Number(m[1])])); }
@@ -56,7 +61,16 @@
     }
     /** The wholes over an element, the nearest first. @param {Tree} tree @param {number} id */
     function over(tree, id) { const out = []; for (let x = tree.up.get(id); x !== undefined && x !== id && !out.includes(x); x = tree.up.get(x)) out.push(x); return out; }
-    const itself = (/** @type {Tree} */ tree, /** @type {number} */ id) => ITSELF.test(tree.cls.get(id) || '');
+    const ofSlabs = (/** @type {Tree} */ tree, /** @type {number} */ id) => OF_SLABS.test(tree.cls.get(id) || '');
+    /** Whether an element is a slab that is a part of the roof, the stair or the ramp right over it. @param {Tree} tree @param {number} id */
+    const slabOf = (tree, id) => { const up = tree.up.get(id); return up !== undefined && SLAB.test(tree.cls.get(id) || '') && ofSlabs(tree, up) && !tree.body.has(up); };
+    const itself = (/** @type {Tree} */ tree, /** @type {number} */ id) => ITSELF.test(tree.cls.get(id) || '') && !slabOf(tree, id);
+    /** The one slab that was hit of a roof, a stair or a ramp: what a hole is made in. @param {Tree} tree @param {number} id the whole @param {number[]} hits its parts hit @returns {number|null} null when it is no such whole, or several slabs or something else was hit */
+    function slabHit(tree, id, hits) {
+      if (!ofSlabs(tree, id) || !hits.length) return null;
+      const found = new Set(hits.map((x) => [x].concat(over(tree, x)).find((y) => slabOf(tree, y) && tree.up.get(y) === id))); const [one] = Array.from(found);
+      return found.size === 1 && one !== undefined ? one : null;
+    }
     /** The wholes an element belongs to, the nearest first and the last the one it is told as. @param {Tree} tree @param {number} id @returns {number[]} */
     function wholesOf(tree, id) { if (itself(tree, id)) return []; const out = []; for (const x of over(tree, id)) { out.push(x); if (itself(tree, x)) break; } return out; }
     /** The whole an element belongs to, itself without one. @param {Tree} tree @param {number} id */
@@ -111,7 +125,16 @@
         if (c.am === c.bm) {
           if (over(A, c.a).includes(c.b) || over(A, c.b).includes(c.a)) { inWhole++; continue; }
           if (covering(A, c.a, c.b) || covering(A, c.b, c.a)) { own++; continue; }
-          if (homeOf(A, c.a) === homeOf(A, c.b)) { if (belongs(A, c)) inner++; else if ((within(c.am, 'a', c.a) && within(c.bm, 'b', c.b)) || (within(c.am, 'b', c.a) && within(c.bm, 'a', c.b))) by.set(keyOf(c.am, c.a, c.bm, c.b, c.kind), c); continue; }
+          if (homeOf(A, c.a) === homeOf(A, c.b)) { 
+            if (belongs(A, c)) { inner++; continue; }
+            // A layer of a slab in the roof stands for the slab, where the slab was asked for and the layer was not.
+            const as = (/** @type {'a'|'b'} */ k, /** @type {number} */ id) => (within(c.am, k, id) ? id : wholesOf(A, id).find((x) => slabOf(A, x) && !A.body.has(x) && within(c.am, k, x)));
+            const [a, b] = [[as('a', c.a), as('b', c.b)], [as('b', c.a), as('a', c.b)]].find((x) => x[0] !== undefined && x[1] !== undefined && x[0] !== x[1]) || []; if (a === undefined || b === undefined) continue;
+            const key = keyOf(c.am, a, c.bm, b, c.kind); const had = by.get(key); if (a === c.a && b === c.b && !had) { by.set(key, c); continue; }
+            const one = had || Object.assign({}, c, { a, b, twin: false }); if (had) { if (a !== c.a || b !== c.b) folded++; join(had, c); } else by.set(key, one); const turned = one.a !== a;
+            for (const [hit, whole, k] of /** @type {Array<[number, number, 'ap'|'bp']>} */ ([[c.a, a, turned ? 'bp' : 'ap'], [c.b, b, turned ? 'ap' : 'bp']])) if (hit !== whole) { one[k] = one[k] || []; if (!one[k].includes(hit)) one[k].push(hit); }
+            continue;
+          }
         }
         const a = toldAs(A, c.a, (id) => within(c.am, 'a', id)); const b = toldAs(B, c.b, (id) => within(c.bm, 'b', id)); const key = keyOf(c.am, a, c.bm, b, c.kind); let into = by.get(key);
         if (a === c.a && b === c.b) { if (into) join(into, c); else by.set(key, c); continue; }
@@ -132,6 +155,6 @@
       }
       return { list: Array.from(by.values()), own, inWhole, inner, folded };
     }
-    return { treeOf, read, over, wholesOf, homeOf, partsOf, hostOf, oneBody, toldAs, told };
+    return { treeOf, read, over, wholesOf, homeOf, partsOf, hostOf, slabHit, oneBody, toldAs, told };
   });
 })();

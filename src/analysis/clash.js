@@ -114,6 +114,16 @@
       const parts = tree.up.size ? wholes.partsOf(tree, id) : []; if (!parts.length) return {};
       return { made: parts, fids: parts.map((x) => fed.idOf(slot, x)), guids: tree.body.has(id) ? [] : parts.slice(0, PARTS_SHOWN).map((x) => (infos.get(x) || {}).guid).filter(Boolean) };
     }
+    /**
+     * What a hole is made in and what stays, of one side of a clash: the one slab hit of a roof, a stair or a ramp that is made of slabs, else the side itself.
+     * @param {any} el a clash's side @returns {Promise<any>}
+     */
+    async function solidOf(el) {
+      const hits = (el.hits || el.guids || []).filter(Boolean); if (!hits.length || !/^Ifc(Roof|Stair|Ramp)$/.test(el.typ) || !el.datasetId) return el;
+      const { engine } = await datasets.ensureOpen(el.datasetId); const res = await engine.exec(`select id from data where guid in (${hits.map((/** @type {string} */ x) => `'${String(x).replace(/'/g, "''")}'`).join(', ')})`);
+      const slab = wholes.slabHit(await wholes.read(el.datasetId), Number(el.id), res[0] ? res[0].values.map((/** @type {any[]} */ r) => Number(r[0])) : []); if (slab === null) return el;
+      const info = (await infoOf(el.datasetId, [slab])).get(slab); return info ? Object.assign({}, info, { datasetId: el.datasetId, file: el.file }) : el;
+    }
     /** GlobalId, type, name and storey of some elements. @returns {Promise<Map<number, any>>} */
     async function infoOf(datasetId, ids) {
       const out = new Map();
@@ -576,6 +586,6 @@
       return result;
     }
 
-    return { KINDS, untried, wholesIn, asksStatus, narrowed, within, leaveOut, twinOf, MODES, LEFT_OUT, COLUMNS, TOUCH_COLUMNS, touchRow, keyOf, guidsOf, groupTopicOf, scopeOf, idsOf, infoOf, locate, fileKeys, filesOf, run, tableOf, rowOf, whereOf, viewpointOf, topicText, issueOf, groupIssue, issuesFile, bcfFile, sendIssues, sendTopics, summaryOf, fromServer, markTwins };
+    return { KINDS, untried, wholesIn, asksStatus, narrowed, within, leaveOut, twinOf, MODES, LEFT_OUT, COLUMNS, TOUCH_COLUMNS, touchRow, keyOf, guidsOf, groupTopicOf, scopeOf, idsOf, infoOf, solidOf, locate, fileKeys, filesOf, run, tableOf, rowOf, whereOf, viewpointOf, topicText, issueOf, groupIssue, issuesFile, bcfFile, sendIssues, sendTopics, summaryOf, fromServer, markTwins };
   });
 })();
