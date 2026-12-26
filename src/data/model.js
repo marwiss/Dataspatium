@@ -132,13 +132,13 @@
      * `maxId` stays the highest STEP id any version of the model in the dataset has had, which the wheel gives no new entity and
      * writes into the file as a guard when the file's own is lower (python/dataspatium.py `_ifc_hold_ids`): an id deleted in one
      * version never comes back in the next (ifcmerge merges on ids).
-     * @param {{engine: any, datasetId?: string, ai?: boolean}} ctx ai: an AI's change, which may not touch the model's approvals (data/approval-guard) @param {Uint8Array} bytes @param {string} fileName
+     * @param {{engine: any, datasetId?: string, ai?: boolean|{own: any[]}}} ctx ai: an AI's change (own: the person's own steps in it), which may not touch the model's approvals (data/approval-guard) @param {Uint8Array} bytes @param {string} fileName
      * @returns {Promise<any>} the new facts
      */
     async function replaceOriginal(ctx, bytes, fileName) {
       sizes.read(bytes.byteLength);
       const e = ctx.engine;
-      if (ctx.ai) { const guard = await D.ensure(['draw'], () => D.require('data/approval-guard')); await guard.version((await forPython(e)).ifc, bytes); }
+      if (ctx.ai) { const guard = await D.ensure(['draw'], () => D.require('data/approval-guard')); await guard.version((await forPython(e)).ifc, bytes, ctx.ai.own); }
       let before = 0; let converted = null;
       try { const r = await e.exec("select value from _meta where key = 'model'"); const was = JSON.parse(r[0].values[0][0]); before = Number(was.maxId) || 0; converted = was.converted || null; } catch (_err) { /* no facts yet */ }
       const next = await wholeTables.staged(e, { data: IFC_COLUMNS.map((c) => c.name), _properties: PROPERTY_FIELDS, _quantities: QUANTITY_FIELDS, _entities: ENTITY_FIELDS }, { _entities: ENTITY_TABLE });

@@ -81,8 +81,14 @@
     }
     /** Why an AI may not send a call that holds steps, as far as the steps say it. @param {any} args @returns {string|null} */
     const inCall = (args) => (stepsIn(args).some((s) => refusal(s.tool, s.args)) ? SAID : null);
+    /**
+     * The person's own steps that may approve, in a change set that has an AI's too: those of a step for many each by itself.
+     * @param {any[]} steps as the core gets them @param {any[]} ops the change set's, in the same order, with who made each @returns {any[]}
+     */
+    const ownIn = (steps, ops) => steps.filter((_x, i) => !(ops[i] && ops[i].app && ops[i].app.by === 'ai')).flatMap((op) => single({ tool: op.tool, args: op })).map((x) => Object.assign({}, x.args, { tool: plain(x.tool) }))
+      .filter((x) => isPersons(x.tool) || (x.tool === 'set_entity_attributes' && Object.keys(x.attributes || {}).some((k) => ATTRIBUTES.has(k))));
     /** Tools or operations without the person's. @template {{name: string}} T @param {T[]} tools @returns {T[]} */
     const without = (tools) => tools.filter((x) => !isPersons(x.name));
-    return { OPERATIONS, SAID, isPersons, refusal, check, stepsIn, inCall, without };
+    return { OPERATIONS, SAID, isPersons, refusal, check, stepsIn, inCall, ownIn, without };
   });
 })();

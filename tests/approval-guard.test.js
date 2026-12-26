@@ -38,6 +38,39 @@
     assert.deepEqual([await ok(big(was)), await ok(big(was.replace('Not approved', 'Approved')))], [true, false], 'a large file in a worker'); return cases.length + ' cases';
   }, 60000);
 
+  test('approval guard: beside an AI\'s steps the person\'s own approve what they name and nothing more (P-2920)', async (assert) => {
+    const guard = await D.ensure(['draw'], () => D.require('data/approval-guard')); const base = plain(); const [[w1, g1], [w2, g2]] = wallsOf(base); const was = withLines(base, LINES(w1));
+    const NEW = (/** @type {string} */ walls, status = 'Approved') => `#99301=IFCAPPROVAL('KO-2','Etapp 2',$,$,'${status}',$,$,$,$);\n#99302=IFCRELASSOCIATESAPPROVAL('0ApprovalWall100000002',$,$,$,(${walls}),#99301);`;
+    const step = (/** @type {any} */ o) => Object.assign({ tool: 'set_approval', name: 'Etapp 2', identifier: 'KO-2', status: 'Approved', ids: [Number(w2)] }, o); const signed = was.replace('Not approved', 'Approved'); const first = { name: 'Prov av åsen', identifier: 'KO-1' };
+    const third = base.replace(new RegExp(`#${w2}=(IFCWALL\\(')[^']{22}`), (_m, a) => `#99310=${a}3NyVagg000000000000001`); const added = withLines(was, NEW('#99310') + '\n' + (/#99310=[^\n]*/.exec(third) || [])[0]);
+    const cases = /** @type {[string, boolean, string, any[]][]} */ ([
+      ['their approval', true, withLines(was, NEW('#' + w2)), [step({})]], ['by the wall\'s GlobalId', true, withLines(was, NEW('#' + w2)), [step({ ids: [g2] })]], ['one more wall than they named', false, withLines(was, NEW(`#${w1},#${w2}`)), [step({})]],
+      ['another status than they wrote', false, withLines(was, NEW('#' + w2)), [step({ status: 'Not approved' })]], ['a status they did not write', false, withLines(was, NEW('#' + w2)), [step({ status: null })]], ['another approval', false, withLines(was, NEW('#' + w2)), [step({ identifier: 'KO-3', name: 'Etapp 3' })]],
+      ['theirs, and one that is there changed too', false, withLines(signed, NEW('#' + w2)), [step({})]], ['a wall made in the same change', true, added, [step({ ids: [{ ref: 1 }] })]], ['only an old one where a new was named', false, withLines(was, NEW('#' + w2)), [step({ ids: [{ ref: 1 }] })]],
+      ['their new status for the one there', true, signed, [step(Object.assign({ ids: [g1] }, first))]], ['their approval taken away', true, was.replace(/#9920[126]=.*\n/g, ''), [step(Object.assign({ ids: [Number(w1)], remove: true, status: null }, first))]],
+      ['one taken away that they only named', false, was.replace(/#9920[126]=.*\n/g, ''), [step(Object.assign({ ids: [Number(w1)] }, first))]], ['the attribute they set by hand', true, signed, [{ tool: 'set_entity_attributes', id: 99201, attributes: { Status: 'Approved' } }]],
+    ]);
+    for (const [what, may, now, steps] of cases) assert.equal(await guard.kept(bytes(was), bytes(now), undefined, steps), may, what); return cases.length + ' cases';
+  }, 60000);
+
+  test('approval guard: the button that approves the panel\'s change set takes the person\'s approval beside the AI\'s steps, and not one the AI\'s bring', async (assert) => {
+    await D.ensure(['bearbeta', 'ai', 'draw', 'engines'], () => null); const base = plain(); const [[w1], [w2]] = wallsOf(base); const was = withLines(base, LINES(w1)); const model = D.require('data/model'); const writeTools = D.require('ai/write-tools'); const { bridge } = D.require('data/python-bridge');
+    const real = bridge.runIfcChangeset; const state = bridge.state; const d = await D.require('io/import').run(new File([was], 'knapp.ifc'), { format: 'model' }, null, 'Knapphuset'); const text = async () => new TextDecoder().decode((await model.original(d.id)).bytes); const start = await text();
+    const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log() {} } }, { datasetId: d.id, mode: 'change', preview: () => {} }); document.body.appendChild(panel.el); let out = '';
+    bridge.runIfcChangeset = async (/** @type {any[]} */ changes) => ({ bytes: bytes(out), info: { elements: 6, entities: 1, file: 'knapp.ifc', operations: changes.length, created: [], changed: [{ id: Number(w1), ifc_class: 'IfcWall', name: 'Vägg A' }], deleted: [], findings: [], errors: 0 }, log: [] });
+    try {
+      bridge.state = 'idle'; await panel.ready; const renamed = was.replace("'Vägg 1.1'", "'Vägg A'"); const approval = "#99301=IFCAPPROVAL('KO-2','Etapp 2',$,$,'Approved',$,$,$,$);\n#99302=IFCRELASSOCIATESAPPROVAL('0ApprovalWall100000002',$,$,$,(#" + w2 + '),#99301);';
+      const go = async (/** @type {string} */ next, /** @type {boolean} */ own) => {
+        out = next; const cs = panel.state.changeset; const ai = writeTools.call(cs, 'set_entity_attributes', { id: Number(w1), attributes: { Name: 'Vägg A' } }, { by: 'ai' }); assert.ok(ai.ok, ai.error);
+        if (own) { const mine = writeTools.call(cs, 'set_approval', { name: 'Etapp 2', identifier: 'KO-2', status: 'Approved', ids: [Number(w2)] }, { by: 'hand' }); assert.ok(mine.ok, mine.error); }
+        await panel.preview(); await panel.approve(); const error = panel.state.error; const now = await text(); await panel.reject(); return [error, now];
+      };
+      assert.deepEqual(await go(withLines(renamed, approval), false), [t('commands.err.approval.file'), start], 'the AI\'s alone brings an approval');
+      assert.deepEqual(await go(withLines(renamed.replace('Not approved', 'Approved'), approval), true), [t('commands.err.approval.file'), start], 'nor beside the person\'s');
+      const good = await go(withLines(renamed, approval), true); assert.equal(good[0], ''); assert.ok(good[1].includes("'KO-2'") && good[1].includes("'Vägg A'"), 'the person\'s own'); return 'ok';
+    } finally { bridge.runIfcChangeset = real; bridge.state = state; panel.destroy(); panel.el.remove(); await datasets.flushSaves(); await datasets.remove(d.id).catch(() => {}); }
+  }, 60000);
+
   test('approval guard: an AI\'s new version of a model and a model its code leaves are refused, the person\'s own are not', async (assert) => {
     const before = new Set((await datasets.list('all')).map((d) => d.id)); await D.ensure(['bearbeta', 'draw', 'engines'], () => null);
     const base = plain(); const [[w1]] = wallsOf(base); const was = withLines(base, LINES(w1)); const signed = was.replace('Not approved', 'Approved'); const model = D.require('data/model'); const recipes = D.require('data/recipes'); const python = D.require('data/python-bridge'); const real = python.bridge.runIfcStep;
