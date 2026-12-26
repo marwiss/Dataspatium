@@ -10,6 +10,22 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
+    'climate.about.summary': 'Climate impact A1–A5 per category in the climate declaration. An element gets its category from the IFC class, PredefinedType, LoadBearing and IsExternal.',
+    'climate.about.layers': 'Climate impact A1–A5 per layer of the building. Every layer is shown, also those that are not in the declaration today.',
+    'climate.about.layers.plain': 'Climate impact A1–A5 per layer of the building. Every element is counted, as the app does not have the country\'s rules for what to include.',
+    'climate.about.elements': 'One row per element and material, with its quantity and climate impact. The quantity comes from the file, otherwise from a simple extrusion in the geometry.',
+    'climate.about.materials': 'The resource that each material is counted with. Change the resource or the transport here, or give the material\'s own EPD.',
+    'climate.about.site': 'The gross floor area, which the climate impact is divided by, and the energy of the building site.',
+    'climate.about.settle': 'Elements and layers whose category the rules cannot decide, or are unsure of. Choose a category for a whole group at a time.',
+    'climate.about.form': 'What Boverket\'s form asks for beside the climate impact. Nothing is sent to Boverket.',
+    'climate.about.declaration': 'What goes into the climate declaration in one place, to save as a report or a dataset. Nothing is sent to Boverket.',
+    'climate.about.life': 'Climate impact over the building\'s whole life cycle, as a basis. It is not part of the climate declaration.',
+    'climate.about.life.plain': 'Climate impact over the building\'s whole life cycle, as a basis.',
+    'model.tool.pick': 'Tool',
+    'climate.note.quantities': 'The quantities are the model\'s. Check them before a climate declaration is handed in.',
+    'climate.note.unsure': '{n} elements have an uncertain category; see To settle.',
+    'climate.note.unsure.one': '1 element has an uncertain category; see To settle.',
+    'climate.note.noarea': 'There is no gross floor area, so the climate impact per m² is not counted; see Gross area and energy.',
     'drawing.marks': 'Doors and windows',
     'drawing.marks.left': '{n} tags of doors and windows do not fit at the scale of the drawing and are left out. Choose a larger scale or show a part of the plan.',
     'drawing.marks.left.one': 'One tag of a door or a window does not fit at the scale of the drawing and is left out. Choose a larger scale or show a part of the plan.',

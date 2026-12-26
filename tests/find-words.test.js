@@ -106,4 +106,31 @@
     } finally { for (const x of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (x).close(); for (const id of made) await datasets.remove(id).catch(() => {}); }
     return 'ok';
   });
+
+  test('find words: what is found by its name stands before what only its explanation holds, and the middle of a word in an explanation counts only when nothing has the name (P-2992)', async (assert) => {
+    const rank = (/** @type {string} */ q, /** @type {any} */ x) => find.rank(q, x);
+    const split = { name: 'Teilen', more: 'Trennt eine Wand' }; const wall = { name: 'Wand', more: 'Bauteile mit zwei Klicks' }; const parts = { name: 'Schichten', more: 'Zerlegt die Wand in Teile' };
+    const got = [wall, parts, split].map((x) => rank('teile', x)); assert.ok(got[2].score > got[1].score && got[1].score > got[0].score && got[0].score > 0, JSON.stringify(got));
+    assert.deepEqual(find.sift(got).map((s) => s > 0), [false, true, true], 'the middle of Bauteile left out'); assert.ok(find.sift([got[0]])[0] > 0, 'but found when nothing has the name');
+    // Two words: both in the name beats the name's beginning and an explanation.
+    assert.ok(rank('vägg mot', { name: 'Skjut vägg mot vägg', more: '' }).score > rank('vägg mot', { name: 'Vägg', more: 'Klicka mot modellen' }).score);
+    // The German menus of Rita: the tools whose names hold the word come first, and not nearly all of them.
+    const menu = D.require('ui/menu'); const mt = D.require('ui/bearbeta/model-tools'); const was = i18n.language(); await D.ensure(['i18n-de']).catch(() => {});
+    try {
+      if (i18n.setLanguage('de', { persist: false }) && i18n.language() === 'de') {
+        for (const [group, sections] of mt.GROUPS.map((/** @type {any} */ g) => [g[0], g[1]])) {
+          const items = sections.map((/** @type {string} */ id) => ({ id, label: t('model.edit.tool.' + id), hint: t('model.edit.tool.' + id + '.tip'), words: find.of('tool', id), onSelect: () => {} })); if (items.length < 12) continue;
+          const m = menu.open({ items: [{ separator: true, id: 'one', label: 'Eins' }].concat(items.slice(0, 6), [{ separator: true, id: 'two', label: 'Zwei' }], items.slice(6)), x: 10, y: 10, find: 'Suche' });
+          try {
+            const field = /** @type {HTMLInputElement} */ (m.el.querySelector('.dm-menu-find')); field.focus(); const all = () => Array.from(m.el.querySelectorAll('[data-menu-item]')).map((x) => x.getAttribute('data-menu-item')); const before = all();
+            field.value = 'teile'; field.dispatchEvent(new Event('input')); assert.equal(document.activeElement, field, 'the field keeps the focus');
+            const shown = Array.from(m.el.querySelectorAll('[data-menu-item]:not([hidden]) .dm-menu-label')).map((x) => String(x.textContent).toLowerCase()); const named = items.filter((/** @type {any} */ x) => x.label.toLowerCase().includes('teile')).length;
+            if (named) assert.ok(shown[0].includes('teile') && shown.length <= named + 3, group + ': ' + shown.join(', '));
+            field.value = ''; field.dispatchEvent(new Event('input')); assert.deepEqual(all(), before, 'the order as it was');
+          } finally { m.close(false); }
+        }
+      }
+    } finally { i18n.setLanguage(was, { persist: false }); }
+    return 'ok';
+  });
 })();

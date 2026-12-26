@@ -181,38 +181,44 @@
       }
 
       /** What the result rests on, in the person's words: what is uncertain, derived, left out or only proposed, and the source. */
+      /**
+       * What is said over the result: `lead` holds what it is and what the person has to do something about, `how` what it is counted from
+       * (folded under Så är det räknat), and `note` all of it, which goes with a dataset made of it.
+       */
       function notes(data, decided, rows, extra, site, brief = false) {
-        const out = [extra];
+        const lead = [extra]; const how = /** @type {any[]} */ ([]);
         const area = declaration.areaOf(site, data.area);
-        out.push(area.value === null ? t('climate.area.nofigure') : t('climate.note.area', { area: number(area.value), from: area.text }));
-        if (!data.hasFile) out.push(t('climate.note.nofile'));
-        if (data.containers) out.push(t('climate.note.containers', { n: i18n.formatNumber(data.containers) }));
-        out.push(standing.text(standing.summary(decided.left, decided.elements)));
+        if (area.value === null) lead.push(t('climate.note.noarea')); else how.push(t('climate.note.area', { area: number(area.value), from: area.text }));
+        if (!data.hasFile) lead.push(t('climate.note.nofile'));
+        if (data.containers) how.push(t('climate.note.containers', { n: i18n.formatNumber(data.containers) }));
+        how.push(standing.text(standing.summary(decided.left, decided.elements)));
         const derived = decided.elements.filter((e) => e.externalFrom).length;
-        if (derived) out.push(t('climate.note.derived', { n: i18n.formatNumber(derived) }));
-        if (external.note(decided.outside)) out.push(external.note(decided.outside) + '.');
+        if (derived) how.push(t('climate.note.derived', { n: i18n.formatNumber(derived) }));
+        if (external.note(decided.outside)) lead.push(external.note(decided.outside) + '.');
         const solid = climate.solidOf(rows);
-        if (solid) out.push(t('coverage.gross.used', { n: i18n.formatNumber(solid) }));
+        if (solid) how.push(t('coverage.gross.used', { n: i18n.formatNumber(solid) }));
         const unsure = decided.elements.filter((e) => e.uncertain).length;
         const open = decided.elements.filter((e) => e.category === 'oklar').length;
-        if (swedish() && (unsure || open)) out.push(t('climate.note.settle', { uncertain: i18n.formatNumber(unsure), undecided: i18n.formatNumber(open) }));
+        if (swedish() && unsure && !open) lead.push(t('climate.note.unsure', { n: i18n.formatNumber(unsure) }));
+        else if (swedish() && open) lead.push(t('climate.note.settle', { uncertain: i18n.formatNumber(unsure), undecided: i18n.formatNumber(open) }));
         const layers = rows.filter((r) => r.surface);
-        if (swedish() && layers.length) out.push(t('climate.note.surfaces', { out: i18n.formatNumber(layers.filter((r) => r.category === 'ingar_inte').length), unsure: i18n.formatNumber(layers.filter((r) => !r.surface.sure && !r.surface.choice).length) }));
+        if (swedish() && layers.length) how.push(t('climate.note.surfaces', { out: i18n.formatNumber(layers.filter((r) => r.category === 'ingar_inte').length), unsure: i18n.formatNumber(layers.filter((r) => !r.surface.sure && !r.surface.choice).length) }));
         const missing = rows.filter((r) => !r.basis).length;
-        if (missing) out.push(t('climate.note.missing', { n: i18n.formatNumber(missing) }));
+        if (missing) lead.push(t('climate.note.missing', { n: i18n.formatNumber(missing) }));
         if (db) {
           const proposed = new Set(rows.filter((r) => r.resource && !r.chosen).map((r) => r.key)).size;
           const whole = new Set(rows.filter((r) => r.undivided).map((r) => r.key)).size;
-          if (whole) out.push(t('climate.note.composite', { n: i18n.formatNumber(whole) }));
+          if (whole) lead.push(t('climate.note.composite', { n: i18n.formatNumber(whole) }));
           const waiting = new Set(rows.filter((r) => r.asks && !r.specific).map((r) => r.key)).size;
-          if (waiting) out.push(t('climate.note.waiting', { n: i18n.formatNumber(waiting) }));
-          if (proposed) out.push(t('climate.note.proposals', { n: i18n.formatNumber(proposed) }));
-          if (!brief) out.push(sourceText());
-          if (basis && db.left) out.push(wording('left', '', { n: db.left }));
-        } else out.push(wording('none', 'climate.note.nodb'));
-        if (!brief && swedish()) out.push(t('climate.note.uplift'));
-        if (!brief) out.push(choice.basis(choice.figures('climate'), 'climate', t));
-        return out.filter(Boolean).join(' ');
+          if (waiting) lead.push(t('climate.note.waiting', { n: i18n.formatNumber(waiting) }));
+          if (proposed) how.push(t('climate.note.proposals', { n: i18n.formatNumber(proposed) }));
+          if (!brief) how.push(sourceText());
+          if (basis && db.left) how.push(wording('left', '', { n: db.left }));
+        } else how.push(wording('none', 'climate.note.nodb')); // said beside the button that fetches it, over the result
+        if (!brief && swedish()) how.push(t('climate.note.quantities'), t('climate.note.uplift'));
+        if (!brief) how.push(choice.basis(choice.figures('climate'), 'climate', t));
+        const said = lead.filter(Boolean); const counted = how.filter(Boolean);
+        return { lead: said.join(' '), how: counted, note: said.concat(counted).join(' ') };
       }
 
       /**
@@ -285,8 +291,8 @@
         if (s.view === 'settle') { settle(ds, resultEl, decided, hooks); return decided; }
         const more = { area: declaration.areaOf(site, data.area).value, energy: declaration.energyOf(site, db) };
         let out;
-        if (s.view === 'summary' || s.view === 'layers') out = Object.assign(climate.summaryTable(rows, s.view === 'layers' ? 'layer' : 'category', more), { note: notes(data, decided, rows, t(swedish() ? 'climate.note.' + s.view : 'climate.note.plain'), site) });
-        else out = Object.assign(plain(climate.elementTable(rows)), { note: notes(data, decided, rows, t('climate.note.elements', { n: i18n.formatNumber(rows.length) }), site) });
+        if (s.view === 'summary' || s.view === 'layers') out = Object.assign(climate.summaryTable(rows, s.view === 'layers' ? 'layer' : 'category', more), notes(data, decided, rows, t(swedish() ? 'climate.note.' + s.view : 'climate.note.plain'), site));
+        else out = Object.assign(plain(climate.elementTable(rows)), notes(data, decided, rows, t('climate.note.elements', { n: i18n.formatNumber(rows.length) }), site));
         out.name = `${ds.name}: ${t('climate.view.' + s.view)}`; out.rules = choice.stamp(['climate']);
         hooks.showTable(out);
         const head = resultEl.firstElementChild;
@@ -378,14 +384,16 @@
         });
         // A class the elements say is this model's, and is not kept for the material in every model.
         const open = list.filter((m) => { const p = picked.get(m.key); return p && p.resource && !p.chosen && !p.byGrade && !(layered(m) && composite.shareOf(choices, m.key) === null); });
+        const told = notes(data, decided, rows, db ? wording('materials', 'climate.note.materials') : '', site, true);
         const head = h('div', { class: 'dm-row-wrap', 'data-climate-result': 'materials' },
-          h('span', { class: 'dm-help dm-grow', text: (db ? wording('materials', 'climate.note.materials') + ' ' : '') + notes(data, decided, rows, '', site, true) }),
+          h('span', { class: 'dm-help dm-grow', text: told.lead }),
           db ? ui.button({ label: t('climate.accept'), icon: 'check', size: 'sm', title: t('climate.accept.hint'), disabled: !open.length, 'data-climate-accept': '', onClick: () => choose(ds, Object.fromEntries(open.map((m) => [m.key, picked.get(m.key).resource.id]))) }) : null);
         const found = inModel.length ? h('div', { class: 'dm-stack-sm', 'data-climate-model-epds': String(inModel.length) }, h('h4', { text: t('impact.epd') }), h('p', { class: 'dm-help dm-small', text: t('climate.epd.model.help') }),
           inModel.map((g) => h('div', { class: 'dm-row-wrap dm-state-row' },
             h('div', { class: 'dm-grow dm-stack-xs' }, h('span', { text: [declaration.epdName(g.epd.source), g.epd.perUnit !== null ? t('impact.epd.per', { value: number(g.epd.perUnit, 4), unit: g.epd.unitId ? t('impact.unit.' + g.epd.unitId) : g.epd.unit || '–' }) : '', t('climate.material.elements', { n: i18n.formatNumber(g.elements) }), g.several ? t('climate.epd.several', { n: i18n.formatNumber(g.several) }) : ''].filter(Boolean).join(' · ') }), h('div', { class: 'dm-row-wrap' }, state(g.reason))),
             ui.button({ label: t('climate.epd.judge'), icon: 'check', size: 'sm', title: t('climate.epd.judge.tip'), 'data-climate-epd-model': g.key, onClick: () => openEpd(ds, g.key, g.epd.source, g) })))) : null;
-        replace(resultEl, head, found, h('div', { class: 'dm-stack-sm' }, found ? h('h4', { text: t('climate.col.material') }) : null, lines.length ? lines : [h('p', { class: 'dm-help', text: t('climate.material.none') })]));
+        const how = told.how.length ? h('details', { class: 'dm-more', 'data-climate-how': '' }, h('summary', { text: t('banalys.sun.how') }), ...told.how.map((/** @type {string} */ line) => h('p', { class: 'dm-help dm-small', text: line }))) : null;
+        replace(resultEl, head, how, found, h('div', { class: 'dm-stack-sm' }, found ? h('h4', { text: t('climate.col.material') }) : null, lines.length ? lines : [h('p', { class: 'dm-help', text: t('climate.material.none') })]));
       }
       /** Keep the person's choices of resource and draw again, with the focus back on the select that changed. */
       async function choose(ds, picks, focusKey) {
@@ -673,7 +681,13 @@
         return [{ id: 'climate-source', title: t('climate.inspector.title'), content: [swedish() ? h('p', { class: 'dm-help dm-small', text: t('climate.inspector.preliminary') }) : null, h('p', { class: 'dm-help dm-small', text: said = sourced() })].filter(Boolean) }];
       }
 
-      return { fields, run, inspector, state: s };
+      /** What the view shown is about, for the inspector's first section: its name and a sentence or two. @returns {{title: string, text: string}} */
+      function about() {
+        const view = views().includes(s.view) ? s.view : views()[0]; const own = !swedish() && i18n.has(`climate.about.${view}.plain`) ? '.plain' : '';
+        return { title: t('climate.view.' + view), text: t(`climate.about.${view}${own}`) };
+      }
+
+      return { fields, run, inspector, about, state: s };
     }
     return { create, VIEWS };
   });

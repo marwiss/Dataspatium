@@ -74,9 +74,12 @@
         input.focus();
       }
 
+      /** Every command with its score for what is written. @param {string} q */
+      function ranked(q) { const scores = findWords.sift(items.map((c) => answer(c, q))); return items.map((c, i) => ({ c, s: scores[i] })); }
+
       function update(keep = null) {
         const q = input ? input.value : '';
-        const hits = q.trim() ? items.map((c) => ({ c, s: score(c, q) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s || Number(!!a.c.off) - Number(!!b.c.off) || (a.c.place === undefined ? 99 : a.c.place) - (b.c.place === undefined ? 99 : b.c.place)).map((x) => x.c) : items;
+        const hits = q.trim() ? ranked(q).filter((x) => x.s > 0).sort((a, b) => b.s - a.s || Number(!!a.c.off) - Number(!!b.c.off) || (a.c.place === undefined ? 99 : a.c.place) - (b.c.place === undefined ? 99 : b.c.place)).map((x) => x.c) : items;
         filtered = hits.slice(0, MAX); more = hits.length - filtered.length;
         active = Math.max(0, keep ? filtered.findIndex((c) => c.id === keep) : 0);
         renderList();

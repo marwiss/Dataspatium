@@ -149,4 +149,37 @@
     } finally { panel.destroy(); mount.remove(); }
     return 'ok';
   }, 30000);
+
+  test('Placera på kartan: the wheel scrolls the panel until the map is chosen, a refused background is Ingen, the system has the whole width, and Tryck på Visa karta ends with the placing (P-2991)', async (assert) => {
+    const { t } = D.require('ui/i18n'); const consent = D.require('platform/consent'); const country = D.require('data/country'); const search = D.require('api/place-search');
+    const key = 'dataspatium.consent'; const override = localStorage.getItem(key); const prior = await D.require('tests/harness').consentKept('basemaps'); const was = country.current(); const real = [search.find, search.extentOf];
+    localStorage.removeItem(key); await consent.set('basemaps', null); let asked = 0; consent.setAsker(async () => { asked++; return { allow: false, remember: false }; });
+    if (was !== 'SE') await country.set('SE');
+    search.find = async () => [{ name: 'Provby', detail: '', credit: 'SCB', near: 14 }]; search.extentOf = async () => [15, 57.4, 15.1, 57.45];
+    const mount = document.createElement('div'); mount.style.cssText = 'position: fixed; left: 0; top: 0; width: 300px; height: 600px; overflow: auto;'; document.body.appendChild(mount);
+    const panel = D.require('ui/bearbeta/place-map').create({ datasetId: 'y', text: async () => HEAD.concat(END).join('\n'), bounds: () => ({ min: [0, 0, 0], max: [12, 8, 6] }), add: () => ({ ok: true }), onDone: () => {}, tileFactory: () => { throw new Error('no tiles'); } });
+    mount.appendChild(panel.el); const at = (/** @type {string} */ s) => /** @type {any} */ (panel.el.querySelector(s));
+    try {
+      await waitFor(() => at('[data-map-start-show]') && at('[data-place-map-basemap]'), 8000, 'the map without a background');
+      // The system: its name above it, and the longest choice readable.
+      const crs = at('[data-place-map-crs]'); const field = crs.querySelector('select'); const label = crs.querySelector('.dm-label');
+      assert.ok(field.getBoundingClientRect().top >= label.getBoundingClientRect().bottom - 1 && field.getBoundingClientRect().width > 240, `under its name, ${Math.round(field.getBoundingClientRect().width)} px`);
+      // The background refused.
+      const base = () => at('[data-place-map-basemap]'); base().value = 'osm'; base().dispatchEvent(new Event('change'));
+      await waitFor(() => at('[data-place-map-note]').textContent.includes(t('map.basemap.denied')), 8000, 'the refusal told'); assert.ok(asked > 0); assert.equal(base().value, 'none', 'no background is shown, and none is said'); assert.equal(panel.state.basemap, 'none');
+      // The place searched, then the model placed.
+      const box = at('[data-map-search]'); box.value = 'Provby'; at('[data-map-search-go] button').click();
+      const said = () => at('[data-map-search-said]').textContent; const words = { place: 'Provby', credit: 'SCB' };
+      await waitFor(() => said() === t('mapstart.search.moved', words), 8000, 'the map moved');
+      // The wheel.
+      const view = at('[data-place-map-view]'); const map = /** @type {any} */ (view)._dmMap; const canvas = view.querySelector('.ol-viewport'); /** @type {HTMLElement} */ (document.activeElement).blur();
+      const wheel = (/** @type {any} */ o = {}) => { const r = canvas.getBoundingClientRect(); const e = new WheelEvent('wheel', Object.assign({ deltaY: 120, bubbles: true, cancelable: true, clientX: r.left + 40, clientY: r.top + 40 }, o)); canvas.dispatchEvent(e); return e.defaultPrevented; };
+      assert.equal(wheel(), false, 'the panel scrolls'); assert.equal(wheel({ ctrlKey: true }), true, 'Ctrl zooms'); view.focus({ preventScroll: true }); assert.equal(wheel(), true, 'and so does the map once chosen'); assert.ok(map);
+      panel.setOrigin(500000, 6360000); assert.ok(!at('[data-map-start-show]')); assert.equal(said(), t('mapstart.search.shown', words), 'nothing left to press');
+    } finally {
+      panel.destroy(); mount.remove(); [search.find, search.extentOf] = real; consent.setAsker(null); if (was !== 'SE') await country.set(was);
+      await consent.set('basemaps', prior === 'granted' || prior === 'denied' ? prior : null); if (override !== null) localStorage.setItem(key, override);
+    }
+    return 'ok';
+  });
 })();

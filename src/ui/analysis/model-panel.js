@@ -128,9 +128,11 @@
         if (!list.includes(s.tool)) s.tool = 'summary';
         // A building model has some twenty tools, which made three rows of tabs without an order; a drawing's three need no groups.
         const grouped = !checks && list.length > 6;
-        const groups = /** @type {any} */ (grouped ? h('dm-tabs', { 'data-model-analysis-groups': '' }) : null);
-        const labelled = (ids) => ids.map((id) => ({ id, label: toolText(id) }));
+        const groups = /** @type {any} */ (grouped ? h('dm-tabs', { class: 'dm-tool-tabs', 'data-model-analysis-groups': '' }) : null);
         const inGroup = (group) => (GROUPS.find(([id]) => id === group) || ['', []])[1].filter((id) => list.includes(id));
+        /** On a phone the two rows of tabs are one list, with the groups as its headings (shell.css shows one or the other). */
+        const pick = grouped ? basic.select(t('model.tool.pick'), GROUPS.flatMap(([id]) => inGroup(id).map((x) => ({ value: x, label: toolText(x), group: t('model.toolgroup.' + id) }))), s.tool, (v) => { s.tool = v; changed(); }, { class: 'dm-tool-pick', inline: '', 'data-model-tool-pick': '' }) : null;
+        const labelled = (ids) => ids.map((id) => ({ id, label: toolText(id) }));
         showTool = () => {
           if (groups) {
             s.lastIn[groupOf(s.tool)] = s.tool;
@@ -138,7 +140,9 @@
             tabs.tabs = labelled(inGroup(groupOf(s.tool)));
           }
           tabs.active = s.tool;
+          if (pick) pick.value = s.tool;
         };
+        if (groups) tabs.classList.add('dm-tool-tabs');
         if (groups) groups.tabs = GROUPS.map(([id]) => ({ id, label: t('model.toolgroup.' + id), hint: inGroup(id).map((x) => toolText(x)).join(', ') })).filter((g) => inGroup(g.id).length);
         else tabs.tabs = labelled(list);
         showTool();
@@ -150,7 +154,7 @@
         renderFields(); run();
         // Asked as a question it is answered at once; the choices stand over the answer, for another try.
         if (answer) { const ds = selected(); queueMicrotask(() => { if (ds && s.tool === 'clash') datasets.unlessRemoved(clashPanel().ask(ds)); }); }
-        return { head, body: [groups, tabs, fieldsEl, resultEl].filter(Boolean) };
+        return { head, body: [pick, groups, tabs, fieldsEl, resultEl].filter(Boolean) };
       }
 
       const select = basic.select;
@@ -752,9 +756,11 @@
        */
       function inspector() {
         const ds = selected();
+        /** The climate tool has views with little in common, so the text is the shown view's. */
+        const climateAbout = () => { const a = climatePanel().about(); return h('div', { class: 'dm-stack-xs', 'data-climate-about': '' }, h('strong', { class: 'dm-small', text: a.title }), h('p', { class: 'dm-help dm-small', text: a.text })); };
         return [
           ...(picked && picked.tool === s.tool && usable(ds) ? [{ id: 'row', title: t('model.row'), content: pickedView() }] : []),
-          { id: 'tool', title: toolText(s.tool), content: h('p', { class: 'dm-help dm-small', text: toolText(s.tool, 'about.') }) },
+          { id: 'tool', title: toolText(s.tool), content: s.tool === 'climate' ? climateAbout() : h('p', { class: 'dm-help dm-small', text: toolText(s.tool, 'about.') }) },
           ...(s.tool === 'climate' ? climatePanel().inspector() : s.tool === 'inventory' ? inventoryPanel().inspector() : []),
           { id: 'dataset', title: t('text.dataset'), content: h('p', { class: 'dm-help dm-small', 'data-pane-hint': usable(ds) ? null : '', text: usable(ds) ? ds.name : t('shell.select.dataset') }) },
         ];
