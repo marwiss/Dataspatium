@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/roof-gables', ['ui/base', 'ui/basic', 'data/gable-walls', 'data/wall-follow', 'data/roof-faces'], (base, basic, gables, walls, faces) => {
+  D.define('ui/bearbeta/roof-gables', ['ui/base', 'ui/basic', 'data/gable-walls', 'data/roof-gaps', 'data/roof-faces'], (base, basic, gables, gaps, faces) => {
     const { t } = base;
     /**
      * @param {{add: (tool: string, args: any) => boolean, along?: (tool: string, args: any) => boolean, raises?: () => boolean, ops: () => any[], render: () => void, plans: () => Array<{key: string, names: string[], plan: any, elevation: number}>}} kit
@@ -16,17 +16,6 @@
      */
     function create(kit) {
       /** @type {{ids: any[], ref: string}|null} */ let open = null; let toast = /** @type {HTMLElement|null} */ (null);
-      /** The walls of a storey with their tops over it, as the steps leave them. @param {any} at */
-      function standing(at) {
-        const ops = kit.ops(); const steps = D.require('data/draft-moves').settled(ops); const here = (/** @type {any} */ op) => at.names.includes(op.storey);
-        const tops = new Map(((at.plan && at.plan.outlines) || []).filter((/** @type {any} */ o) => typeof o.top === 'number').map((/** @type {any} */ o) => [String(o.id), o.top]));
-        for (const op of steps) {
-          if (op.tool === 'create_wall' && op.ref && op.height > 0) tops.set(String(op.ref), (Number(op.base) || 0) + Number(op.height));
-          else if (op.tool === 'edit_element' && op.height > 0 && tops.has(String(op.id))) tops.set(String(op.id), Number(op.height));
-          else if (op.tool === 'extend_walls') for (const id of op.ids || []) tops.delete(String(id));
-        }
-        return walls.wallsOf(at.plan, ops, here).filter((w) => !w.gone && !w.odd && !w.arc).map((w) => ({ id: w.id, pts: w.pts, top: tops.has(String(w.id)) ? tops.get(String(w.id)) : null }));
-      }
       /** Looks at the roof just made. @param {string|null} ref */
       function made(ref) {
         close();
@@ -40,7 +29,7 @@
           // The roof's own storey, or the one below when the roof stands on a storey of its own.
           for (const x of [at, under]) {
             if (!x || ids.length) continue;
-            const list = standing(x); if (!list.length) continue;
+            const list = gaps.standing(x, kit.ops()); if (!list.length) continue;
             const pts = list.flatMap((w) => w.pts); const box = [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[1]))];
             ids = gables.below(faces.roofFaces(op, box), list, x === at ? (op.base === undefined ? null : op.base) : (Number(op.base) || 0) + at.elevation - x.elevation);
             break;

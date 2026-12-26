@@ -33,7 +33,10 @@ Write the measure in figures while you draw, or open *Exact input*. *Snapping* p
 
 The heights are taken from the sections and elevations of the same PDF, and each height says which page it comes from. What no drawing
 shows is assumed: check it. Openings in floors, floors at different levels, ramps, railings and roof terraces are read from the plan's words, levels and
-crosses, and the openings are compared with the section.
+crosses, and the openings are compared with the section. For the stairs, openings in the floor above are proposed.
+
+A sheet with several drawings is read drawing by drawing, in the scale written at each. If a storey is divided on two sheets, lay both on the storey: the
+app joins them by grid lines and match line, and says so if they do not agree.
 
 ## Good to know
 

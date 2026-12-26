@@ -310,7 +310,7 @@
       for (const x of texts) for (const line of String(x.text).split('\n')) {
         const s = line.trim(); const words = s.split(/[\s,;:]+/);
         if (/^\d{1,2}$/.test(s)) { out.numbers.push({ n: Number(s), c: x.c }); continue; }
-        const m = s.match(/(\d{1,2})\s*(?:st\b\.?|stg\b\.?|steg\b|trappsteg|sättsteg|plansteg|risers?\b|treads?\b|steps?\b|stufen|stg|trin\b|trinn\b|[x×]\s*\d{2,3}\b)/i);
+        const m = s.match(/(\d{1,2})\s*(?:st\b\.?|stg\b\.?|steg\b|trappsteg|sättsteg|plansteg|r(?:isers?)?\b|treads?\b|steps?\b|stufen|stg|trin\b|trinn\b|[x×]\s*\d{2,3}\b)/i);
         if (m && Number(m[1]) >= 2) out.count = Math.max(out.count, Number(m[1]));
         if (words.some((w) => UP.test(w))) out.up = true; if (words.some((w) => DOWN.test(w))) out.down = true;
       }

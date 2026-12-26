@@ -125,6 +125,8 @@ SV = {
     "what a person says of stairs found, as a JSON object {find id: {\"risers\": from floor to floor, \"reverse\": true to swap foot and top, false when the direction is right}}": "vad en person säger om funna trappor, som ett JSON-objekt {fyndets id: {\"risers\": antal steg från golv till golv, \"reverse\": true för att byta fot och topp, false när riktningen är rätt}}",
     "what a stair rises in metres, null for the height to the storey above, else 3": "trappans höjd i meter; null för höjden till våningen ovanför, annars 3",
     "which of several drawings in the file, null for the storey's": "vilken av flera ritningar i filen; null för våningens",
+    "which of several drawings on the page, null for the storey's": "vilken av flera ritningar på sidan; null för våningens",
+    "false to read this sheet alone when the storey is divided on two, null to put them together": "false läser bara det här bladet när våningen är delad på två; null sätter ihop dem",
     "metres, null for the height to the storey above, else 3": "meter; null för höjden till våningen ovanför, annars 3",
     "metres, null for 2.1": "meter; null för 2,1",
     "metres, null for 1.2": "meter; null för 1,2",

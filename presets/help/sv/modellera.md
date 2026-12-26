@@ -33,7 +33,10 @@ Skriv måttet med siffror medan du ritar, eller öppna *Exakt inmatning*. *Fäst
 
 Höjderna tas ur sektioner och fasader i samma PDF, och vid varje höjd står sidan den kommer från. Det ingen ritning visar är antaget:
 kontrollera det. Hål i bjälklag, golv på olika nivåer, ramper, räcken och takterrasser läses ur planens texter, nivåer och kryss, och hålen jämförs
-med sektionen.
+med sektionen. För trapporna föreslås hål i bjälklaget ovanför.
+
+Ett blad med flera ritningar läses var för sig, i den skala som står vid varje ritning. Är en våning delad på två blad lägger du båda på våningen: appen fogar
+ihop dem efter stomlinjer och delningslinje, och säger till om de inte stämmer.
 
 ## Bra att veta
 

@@ -16,7 +16,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/drawing-check', ['data/datasets', 'data/model', 'data/ifc-step', 'data/underlays', 'data/underlay-drawing', 'data/drawing-parts', 'data/drawings-apart', 'analysis/model-health', 'viz/ol-storey', 'ui/i18n'], (datasets, model, ifcStep, underlays, underlayDrawing, parts, apart, health, olStorey, i18n) => {
+  D.define('analysis/drawing-check', ['data/datasets', 'data/model', 'data/ifc-step', 'data/underlays', 'data/underlay-drawing', 'data/drawing-parts', 'data/drawings-apart', 'analysis/model-health', 'viz/ol-storey', 'ui/i18n', 'data/drawing-halves'], (datasets, model, ifcStep, underlays, underlayDrawing, parts, apart, health, olStorey, i18n, halves) => {
     const t = i18n.t;
     const CHECKS = [{ id: 'A01', severity: 'major' }, { id: 'A02', severity: 'major' }, { id: 'A03', severity: 'major' }, { id: 'A04', severity: 'major' }, { id: 'A05', severity: 'minor' }, { id: 'A06', severity: 'info' }];
     const KINDS = ['wall', 'door', 'window', 'opening', 'column', 'space'];
@@ -259,17 +259,19 @@
       const chosen = known.filter((x) => (!want || x.key === options.drawing || x.item.dataset === options.drawing || plain(x.name) === want || plain(x.name).startsWith(want + ',')) && (!options.storey || plain(x.item.storey) === plain(options.storey)));
       if (want && known.length && !known.some((x) => x.key === options.drawing || x.item.dataset === options.drawing || plain(x.name) === want || plain(x.name).startsWith(want + ','))) throw new Error(t('drawcheck.err.drawing', { name: options.drawing, list: known.map((x) => x.name).join(', ') }));
       const rows = /** @type {any[]} */ ([]); const unread = /** @type {any[]} */ ([]); const drawings = /** @type {any[]} */ ([]); const plans = chosen.length ? (await ifcStep.plan(file.bytes)).storeys : [];
-      for (const x of chosen) {
+      const whole = new Set(); for (const x of chosen) {
         const said = { name: x.name, storey: x.item.storey }; const storey = storeyOf(plans, x.item.storey); if (!storey) { unread.push(Object.assign({ why: 'storey' }, said)); continue; }
         try {
-          const read = await underlayDrawing.read(x.item, { signal: options.signal }); const tr = underlays.transformOf(x.item); const have = modelOf(storey); const session = await parts.open(read.source, tr.factor);
+          const read = await underlayDrawing.read(x.item, { signal: options.signal }); const tr = underlays.transformOf(x.item); const have = modelOf(storey);
+          // A storey divided on two sheets is tried whole, once.
+          const list = known.map((y) => y.item); if (whole.has(list.indexOf(x.item))) continue; const both = await halves.read(x.item, read, list, { storey: x.item.storey, signal: options.signal }); for (const y of both.joined) whole.add(y.underlay - 1); const view = both.drawings[both.which]; const saidScale = (view && view.scale) || read.scale.own; const session = await parts.open(both.source, tr.factor);
           try {
             const roles = roleWords(options.layers); const pick = (/** @type {any[]} */ list) => Object.fromEntries(list.map((l) => [l.name, l.name in roles ? roles[l.name] : l.guess || ''])); const layers = pick(session.summary.layers); const blocks = pick(session.summary.blocks);
             const own = drawingOn(session.summary.drawings || [], x.item, have, tr);
             const finds = await session.recognise({ place: { origin: x.item.origin, factor: tr.factor, angle: (Number(x.item.rotation) || 0) * Math.PI / 180, swapped: !!x.item.swapped }, layers, blocks, area: own ? apart.areaOf(own, tr.factor) : null });
             // A page's and a picture's lines are no more exact than they were drawn or scanned.
             const grain = (Number(read.source.grain) || 0) * tr.factor; const exact = Math.max(limits.exact, 2 * grain); const got = compare(finds, have, Object.assign({}, limits, { exact }));
-            const one = Object.assign({ from: read.from, read: got.read, tried: got.tried, share: got.share, shift: got.shift.map(mm), exact: mm(exact), scale: read.scale.own && Math.abs(read.scale.own - x.item.scale) > 0.01 * x.item.scale ? { said: read.scale.own, laid: x.item.scale } : null,
+            const one = Object.assign({ from: read.from, read: got.read, tried: got.tried, share: got.share, shift: got.shift.map(mm), exact: mm(exact), scale: saidScale && Math.abs(saidScale - x.item.scale) > 0.01 * x.item.scale ? { said: saidScale, laid: x.item.scale } : null,
               left: Object.entries(finds.left).filter(([k, n]) => Number(n) > 0 && !['direction', 'nolabel', 'alone'].includes(k)).map(([key, n]) => ({ key, n })), layers: session.summary.layers.map((/** @type {any} */ l) => ({ name: l.name, role: layers[l.name] })), blocks: session.summary.blocks.map((/** @type {any} */ l) => ({ name: l.name, role: blocks[l.name] })) }, said);
             drawings.push(one);
             if (!got.fits) { unread.push(Object.assign({ why: 'place', share: Math.round(got.share * 100) }, said)); continue; }

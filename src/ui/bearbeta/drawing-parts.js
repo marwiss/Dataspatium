@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/drawing-parts', ['ui/base', 'ui/basic', 'ui/collapsible', 'ui/overlays', 'data/drawing-parts', 'data/drawing-finds', 'data/drawings-apart', 'data/underlays', 'data/underlay-drawing', 'viz/ol', 'viz/ol-storey', 'viz/theme', 'ai/model-ops', 'data/drawing-set', 'data/page-storeys'], (base, basic, collapsible, overlays, parts, finds, apart, underlays, underlayDrawing, olMod, olStorey, theme, catalogue, set, pages) => {
+  D.define('ui/bearbeta/drawing-parts', ['ui/base', 'ui/basic', 'ui/collapsible', 'ui/overlays', 'data/drawing-parts', 'data/drawing-finds', 'data/drawings-apart', 'data/underlays', 'data/underlay-drawing', 'viz/ol', 'viz/ol-storey', 'viz/theme', 'ai/model-ops', 'data/drawing-set', 'data/page-storeys', 'data/drawing-halves'], (base, basic, collapsible, overlays, parts, finds, apart, underlays, underlayDrawing, olMod, olStorey, theme, catalogue, set, pages, halves) => {
     const { h, t, i18n, replace } = base; const { MEASURES, existingOf } = finds;
     const say = (key, params) => t('model.plan.parts.' + key, params);
     /** How near (pixels) a click takes a line or a find. */
@@ -84,7 +84,7 @@
           storey: o.storey, layers: Object.assign(guesses(s.summary.layers), kept.layers), blocks: Object.assign(guesses(s.summary.blocks), kept.blocks),
           measures: Object.assign(Object.fromEntries(Object.entries(MEASURES).map(([k, m]) => [k, m.value])), kept.measures) });
         // The drawing chosen by hand stays the storey's; another storey begins with its own plan.
-        if (c.typed.drawing !== c.storey) { c.typed = Object.assign({}, c.typed, { drawing: '' }); c.drawing = apart.forStorey(s.summary.drawings, c.storey); }
+        if (c.typed.drawing !== c.storey) { c.typed = Object.assign({}, c.typed, { drawing: '' }); c.drawing = s.whole && s.whole.joined.length ? -1 : apart.which(s.summary.drawings, o.item, c.storey); }
         if (c.heights === undefined) c.heights = s.seen.length > 0;
         propose(c); return c;
       }
@@ -116,6 +116,8 @@
       const lying = () => finds.lying(s.summary.drawings, o.item, o.host.planOf(o.storey));
       /** Moves the underlay so that a drawing of the file lies where the model has it. @param {number} i @returns {boolean} whether it moved */
       function lay(i) {
+        // A sheet's drawing chosen by hand stays the underlay's.
+        if (o.item.kind === 'pdf' && s.choice.typed.drawing && s.summary.drawings[i]) o.item.drawing = i;
         const got = finds.laid(s.summary.drawings, o.item, o.host.planOf(o.storey), i); if (!got) return false;
         o.item.drawing = i; if (!got.moved) return false;
         o.item.origin = got.origin;
@@ -197,7 +199,7 @@
           s.summary.cut ? h('p', { class: 'dm-error dm-small', text: say('cut') }) : null,
           h('div', { class: 'dm-row-wrap dm-parts-measures' },
             basic.select(say('from'), ['layers', 'lines'].map((v) => ({ value: v, label: say('from.' + v) })), c.from, (v) => { c.from = v; drawSource(); drawMeasures(); }, { title: say('from.tip'), 'data-plan-parts-from': '' }),
-            basic.select(say('storey'), o.host.storeys().map((k) => ({ value: k, label: k })), c.storey, (v) => { c.storey = v; if (!c.typed.drawing) { c.drawing = apart.forStorey(drawings, v); if (drawings.length) tellWhich(); } drawMeasures(); }, { title: say('storey.tip'), 'data-plan-parts-storey': '' })),
+            basic.select(say('storey'), o.host.storeys().map((k) => ({ value: k, label: k })), c.storey, (v) => { c.storey = v; if (!c.typed.drawing) { c.drawing = apart.which(drawings, o.item, v); if (drawings.length) tellWhich(); } drawMeasures(); }, { title: say('storey.tip'), 'data-plan-parts-storey': '' })),
           source, none, heightsNow, measures, mark,
           collapsible.create({ heading: say('more'), closed: true, attrs: { 'data-plan-parts-more': '' } }, h('p', { class: 'dm-help dm-xs', text: say('more.help') }),
             h('div', { class: 'dm-row-wrap dm-parts-measures' }, field('thin', c.thin, (v) => { c.thin = v; }), field('thick', c.thick, (v) => { c.thick = v; }), field('gap', c.gap, (v) => { c.gap = v; }))));
@@ -211,7 +213,7 @@
       /** What was chosen taken: the underlay in its scale, and the finds looked for or the lines pointed at. */
       async function chosen() {
         const c = s.choice; remember();
-        const laid = lay(c.drawing); const scaled = c.scale !== o.item.scale; o.item.scale = c.scale;
+        const chose = o.item.drawing; const laid = lay(c.drawing) || chose !== o.item.drawing; const scaled = c.scale !== o.item.scale; o.item.scale = c.scale;
         if ((laid || scaled) && o.placed) o.placed();
         if (!rolesOf(c).size) { toast(say('none'), 'warn'); close(); return; }
         if (c.from === 'lines') { s.step = 'point'; s.finds = null; startPointing(); draw(); render(); return; }
@@ -457,7 +459,7 @@
         const line = (key, text, x) => h('li', { class: 'dm-parts-row', 'data-plan-parts-set': key }, h('div', { class: 'dm-parts-what' }, h('span', { text }), h('span', { class: 'dm-help dm-xs', text: set.words(x.from) }), x.why.length ? h('span', { class: 'dm-xs dm-parts-why', text: set.reasons(x).join(' ') }) : null));
         const level = (v) => i18n.formatNumber(v, { minimumFractionDigits: 1, maximumFractionDigits: 3 }); const slope = roof && roof.pitch !== null ? say('set.pitch', { a: i18n.formatNumber(roof.pitch) }) : '';
         const holesOf = (x) => { const built = x.openings.filter((y) => y.inStep); const unsure = x.openings.length - built.length; return (built.length ? [say('set.floor.openings', { n: built.length, list: built.map((y) => metres(y.area)).join('; ') })] : []).concat(unsure ? [say('set.floor.unsure', { n: unsure })] : [], x.parts.filter((y) => y.level).map((y) => say('set.floor.part', { z: level(y.level), a: metres(y.area) }))); };
-        const list = storeys.map((x) => line('storey', say('set.storey', { name: x.name, z: level(x.level) }), x)).concat(floors.map((x) => line('floor', [say(x.inModel ? 'set.floor.has' : 'set.floor', { name: x.storey, t: mm(x.thickness) })].concat(x.inModel ? [] : holesOf(x)).join(', '), x)), roof ? [line('roof', [say(roof.inModel ? 'set.roof.has' : 'set.roof.' + roof.shape), roof.shape === 'flat' ? say('set.roof.deck', { z: level(roof.level) }) : slope, roof.eaves === null ? '' : say('set.eaves', { z: level(roof.eaves) }), roof.ridge === null ? '' : say('set.ridge', { z: level(roof.ridge) })].filter(Boolean).join(', '), roof)] : [], roof && roof.over && !roof.over.inModel ? [line('over', say('set.roof.over', { name: roof.over.name, a: metres(roof.over.area) }), roof.over)] : []);
+        const list = storeys.map((x) => line('storey', say('set.storey', { name: x.name, z: level(x.level) }), x)).concat(floors.map((x) => line('floor', [say(x.inModel ? 'set.floor.has' : 'set.floor', { name: x.storey, t: mm(x.thickness) })].concat(x.inModel && !x.openings.length ? [] : holesOf(x)).join(', '), x)), roof ? [line('roof', [say(roof.inModel ? 'set.roof.has' : 'set.roof.' + roof.shape), roof.shape === 'flat' ? say('set.roof.deck', { z: level(roof.level) }) : slope, roof.eaves === null ? '' : say('set.eaves', { z: level(roof.eaves) }), roof.ridge === null ? '' : say('set.ridge', { z: level(roof.ridge) })].filter(Boolean).join(', '), roof)] : [], roof && roof.over && !roof.over.inModel ? [line('over', [say('set.roof.over', { name: roof.over.name, a: metres(roof.over.area) }), roof.over.thickness ? say('set.roof.over.thick', { t: mm(roof.over.thickness) }) : ''].filter(Boolean).join(', '), roof.over)] : []);
         const waits = !steps.length && (floors.some((x) => !x.inModel) || (roof && !roof.inModel && roof.shape !== 'flat')); const section = collapsible.create({ heading: say('set'), closed: !s.open.has('set'), count: count(n), tip: say('set.tip'), attrs: { 'data-plan-parts-kind': 'set' } }, s.told.concat(notes).map((text) => h('p', { class: 'dm-help dm-xs', text })), h('ul', { class: 'dm-list dm-parts-finds' }, list),
           steps.length ? btn('lacking', () => { addLacking().catch(fail); }, { icon: 'check' }) : waits ? h('p', { class: 'dm-help dm-xs', 'data-plan-parts-set-waits': '', text: say('set.waits') }) : null);
         section.addEventListener('dm-toggle', (e) => { if (/** @type {any} */ (e).detail.open) s.open.add('set'); else s.open.delete('set'); }); return section;
@@ -481,6 +483,8 @@
         const types = chosenTypes(); const sizes = sizesOf();
         replace(el,
           h('p', { class: 'dm-small', role: 'status', 'data-plan-parts-sum': String(list.length), text: list.length ? [say('sum', { n: count(list.length), on: count(on) }), unsure ? say('sum.unsure', { n: count(unsure) }) : '', had ? say('sum.exists', { n: count(had) }) : ''].filter(Boolean).join(' ') : say('sum.none') }),
+          s.whole ? s.whole.joined.map((x) => h('p', { class: 'dm-help dm-xs', 'data-plan-parts-joined': '', text: t('commands.underlay.halves.joined', { n: x.underlay, name: x.name, by: x.by.map((w) => t('commands.underlay.halves.by.' + w)).join(', '), off: mm(x.off) }) })) : null,
+          s.whole ? s.whole.apart.map((x) => h('p', { class: 'dm-warn dm-small', role: 'alert', 'data-plan-parts-apart': '', text: t('commands.underlay.halves.' + (x.off === null ? 'none' : 'off'), { n: x.underlay, name: x.name, off: metres(x.off || 0) }) })) : null,
           left.length ? h('p', { class: 'dm-help dm-xs', 'data-plan-parts-left': '', text: say('left', { list: left.map(([k, m]) => say('left.' + k, { n: count(m) })).join(', ') }) }) : null,
           got && got.rest ? warn('rest', got.rest, 'data-plan-parts-rest') : null,
           got && holesWaiting() ? h('p', { class: 'dm-help dm-xs', 'data-plan-parts-holes': '', text: say('holes.wait', { n: holesWaiting() }) }) : null,
@@ -508,7 +512,9 @@
           if (!alive) return;
           s.from = got.from; s.scale = got.scale; s.grain = Number(got.source.grain) || 0; s.source = got.from === 'scan' ? got.source : null;
           const had = s.source && textsRead.get(memo); if (had) takeTexts(had);
-          const session = await parts.open(got.source, tr().factor / o.item.scale * proposedScale());
+          // A sheet's own drawing for the storey, in its own scale, and the storey's other sheet when it is divided on two.
+          const whole = await halves.read(o.item, got, o.host.underlays ? await o.host.underlays() : [], { storey: o.storey, signal: reading.signal }); s.whole = whole; const own = whole.drawings[whole.which]; if (own && own.scale) s.scale = Object.assign({}, s.scale, { own: own.scale });
+          const session = await parts.open(whole.source, tr().factor / o.item.scale * proposedScale());
           if (!alive) { session.close(); return; }
           s.others = await D.require('data/datasets').list().then((list) => set.sources(list, o.item.dataset)).catch(() => []); await readSet(o.item.dataset, session).catch((err) => { if (alive) D.log('drawing-parts', 'sections', err); }); if (!alive) { session.close(); return; }
           layer = new ol.layer.Vector({ source: new ol.source.Vector(), zIndex: 3, style: styleOf });

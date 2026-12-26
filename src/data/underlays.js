@@ -46,8 +46,8 @@
       const scale = finite(item.scale, 1) > 0 ? finite(item.scale, 1) : 1;
       return Object.assign({ dataset: String(item.dataset), kind: item.kind }, item.file ? { file: String(item.file) } : {}, item.kind === 'pdf' ? { page: Math.max(1, Math.round(finite(item.page, 1))) } : {},
         { storey: String(item.storey || ''), origin, scale, rotation: finite(item.rotation, 0), units, opacity: Math.min(1, Math.max(0, finite(item.opacity, 0.6))), visible: item.visible !== false }, item.kind === 'dxf' && item.swapped ? { swapped: true } : {},
-        // Which of the file's drawings Bygg delar has laid where the model has it.
-        item.kind === 'dxf' && Number.isInteger(item.drawing) && item.drawing >= 0 ? { drawing: item.drawing } : {},
+        // Which of the file's drawings Bygg delar has laid where the model has it, or of a sheet's the one the storey's underlay shows.
+        item.kind !== 'image' && Number.isInteger(item.drawing) && item.drawing >= 0 ? { drawing: item.drawing } : {},
         // Laid together with a storey made for it (ui/bearbeta/page-storeys): it goes and comes with that storey.
         item.made ? { made: true } : {});
     }

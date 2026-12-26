@@ -14,6 +14,8 @@
  * types; the app has none of its own, so without it the check is not made. An end fastened end-on is a joint and is left out.
  * D10 (P-982) measures the free height over the steps of each stair and ramp (analysis/stair-headroom) against BFS 2024:9 chapter 2
  * section 25, or the height the person types, and tells which stairs could not be measured.
+ * D11 and D12 (P-3068) find where the house is open upward: an outer wall that ends below the roof over it, a gable above all, and a
+ * room with no ceiling, floor or roof near its top. An open carport, an attic without rooms and a room open to the one above are neither.
  */
 (function () {
   'use strict';
@@ -23,6 +25,7 @@
     const CHECKS = [
       { id: 'D01', severity: 'major' }, { id: 'D02', severity: 'minor' }, { id: 'D03', severity: 'major' }, { id: 'D04', severity: 'minor' },
       { id: 'D05', severity: 'major' }, { id: 'D06', severity: 'major' }, { id: 'D07', severity: 'major' }, { id: 'D08', severity: 'minor' }, { id: 'D09', severity: 'major' }, { id: 'D10', severity: 'major' },
+      { id: 'D11', severity: 'major' }, { id: 'D12', severity: 'major' },
     ];
     /** The app's own values in metres: a fall deeper than this is an edge to look at, and a guard reaches at least this high. */
     const { fall: FALL, guard: GUARD } = rulesets.valuesOf('app-guard');
@@ -89,10 +92,9 @@
     const compute = (input, transfer) => (input.only ? workerParts.compute('design-checks', core.source, 'dataspatiumDesignCore', input, transfer)
       : workerParts.compute('design-checks', core.source + '\n' + headroom.source + '\n' + dataspatiumDesignAll.toString(), 'dataspatiumDesignAll', input, transfer));
 
-    /** The doors' frames and leaves by their ids; an OperationType that says nothing gives a frame without leaves. @param {Uint8Array} bytes @returns {Promise<Map<number, any>>} */
-    async function swingsOf(bytes) {
+    /** The doors' frames and leaves by their ids; an OperationType that says nothing gives a frame without leaves. @param {any} plan the storeys of data/ifc-step @returns {Map<number, any>} */
+    function swingsOf(plan) {
       const out = new Map();
-      const plan = await ifcStep.plan(bytes);
       for (const storey of plan.storeys || []) for (const f of storey.fills || []) {
         if (!/door/i.test(String(f.type || ''))) continue;
         const { origin, angle } = storey.frame || { origin: [0, 0, 0], angle: 0 }; const c = Math.cos(angle); const s = Math.sin(angle); const turn = angle + (f.angle || 0);
@@ -101,7 +103,20 @@
       }
       return out;
     }
-    /** A model's bodies as the core takes them: {ds, rows, items, transfer}. @param {string} datasetId @param {boolean} [more] what the later checks read too */
+    /**
+     * The walls and roofs of the form that extend_walls takes: a wall with a line and one body whose height the plan reads, a roof of slabs with plane undersides.
+     * @param {any} plan @returns {Set<number>}
+     */
+    function fitsOf(plan) {
+      const out = new Set();
+      for (const st of plan.storeys || []) {
+        const lines = new Set((st.axes || []).map((a) => Number(a.id))); const flat = new Set();
+        for (const o of st.outlines || []) { if (Array.isArray(o.under)) flat.add(Number(o.id)); else if (/^IfcWall/i.test(String(o.type || '')) && typeof o.top === 'number' && lines.has(Number(o.id))) out.add(Number(o.id)); }
+        for (const r of st.roofs || []) if (r.parts.length && r.parts.every((x, i) => i % 2 || flat.has(Number(x)))) out.add(Number(r.id));
+      }
+      return out;
+    }
+    /** A model's bodies as the core takes them: {ds, rows, items, transfer, fits}. @param {string} datasetId @param {boolean} [more] what the later checks read too */
     async function bodiesOf(datasetId, more = false) {
       const ds = await datasets.get(datasetId);
       const original = ds ? await model.original(datasetId) : null;
@@ -109,16 +124,17 @@
       const f = await facts(datasetId);
       const bytes = original.bytes instanceof Uint8Array ? original.bytes : new Uint8Array(original.bytes);
       const items = []; const transfer = []; const kinds = more ? Object.assign({}, KIND, MORE) : KIND;
-      const swings = more ? await swingsOf(bytes) : new Map();
+      const plan = more ? await ifcStep.plan(bytes) : {}; const swings = swingsOf(plan);
       for (const b of await wallParts.bodies(ifc, bytes, Object.keys(kinds))) {
-        const kind = f.kinds.get(b.id) || kinds[b.type]; const row = f.rows.get(b.id);
+        const up = f.inside.get(b.id); const parent = up !== undefined ? f.rows.get(up) : null; const roof = parent && /^IfcRoof$/i.test(parent.typ); const row = f.rows.get(b.id);
+        // A roof's slab that does not say so is roof too.
+        const kind = f.kinds.get(b.id) || (roof && kinds[b.type] === 'floor' ? 'roof' : kinds[b.type]);
         if (!kind || f.skip.has(b.id) || (kind === 'opening' && (f.filled.has(b.id) || !f.voids.has(b.id)))) continue;
-        const up = f.inside.get(b.id); const parent = up !== undefined ? f.rows.get(up) : null;
-        items.push({ id: b.id, kind, group: kind === 'stair' && f.stairs.has(up) ? up : b.id, whole: f.stairs.has(up) ? up : 0, rail: b.type === 'IFCRAILING',
+        items.push({ id: b.id, kind, group: (kind === 'stair' && f.stairs.has(up)) || (kind === 'roof' && roof) ? up : b.id, whole: f.stairs.has(up) ? up : 0, rail: b.type === 'IFCRAILING',
           storey: (row && row.storey) || (parent && parent.storey) || '', external: f.external.has(b.id) ? f.external.get(b.id) : null, swing: swings.get(b.id) || null, pos: b.pos, ix: b.ix });
         transfer.push(b.pos.buffer, b.ix.buffer);
       }
-      return { ds, rows: f.rows, items, transfer };
+      return { ds, rows: f.rows, items, transfer, fits: fitsOf(plan) };
     }
     /**
      * How the rooms hang together by the geometry (data/derived-graph): the rooms on a door's or an opening's two sides, those that meet
@@ -137,7 +153,7 @@
      * @returns {Promise<any>} as analysis/model-health `run`, with `rooms`, `doors`, `stairs`, `floors` and `entrances` counted,
      *   `unswung` the doors whose swing the file does not say, and `unread`: the checks that could not be made, each with why ('rooms': no
      *   rooms in the model; 'entrance': no door from outside; 'swing': no door says how it opens; 'ground': no ground
-     *   at an outer wall; 'bearing': beams, but no length typed;
+     *   at an outer wall; 'cover': no floor, roof or ceiling at all over the rooms; 'bearing': beams, but no length typed;
      *   `absent` the checks with nothing in the model to try (no stair, no beam);
      *   'headroom': `n` stairs or ramps with nothing above them or without a form, with `part` when others were measured)
      */
@@ -149,16 +165,17 @@
       // A flight without a form of its own has no body to measure.
       const bodies = new Set(b.items.map((x) => x.id));
       raw.formless = Array.from(b.rows.values()).filter((r) => /^Ifc(Stair|Ramp)Flight$/i.test(r.typ) && !bodies.has(r.id)).map((r) => r.id);
-      return resultOf(raw, { datasetId, name: b.ds.name, seconds: Math.round((performance.now() - t0) / 100) / 10, rows: b.rows }, options);
+      return resultOf(raw, { datasetId, name: b.ds.name, seconds: Math.round((performance.now() - t0) / 100) / 10, rows: b.rows, fits: b.fits }, options);
     }
     /**
-     * The core's answer in model health's form. @param {any} raw @param {{datasetId?: string, name?: string, seconds?: number, rows?: Map<number, any>}} [info] @param {{front?: number, bearing?: number, headroom?: number}} [options] as `run`'s @returns {any}
+     * The core's answer in model health's form. @param {any} raw @param {{datasetId?: string, name?: string, seconds?: number, rows?: Map<number, any>, fits?: Set<number>}} [info] fits: the walls and roofs that extend_walls takes @param {{front?: number, bearing?: number, headroom?: number}} [options] as `run`'s @returns {any}
      */
     function resultOf(raw, info = {}, options = {}) {
       const rows = info.rows || new Map();
       const unread = [];
-      if (!raw.rooms) unread.push({ why: 'rooms', checks: ['D01', 'D02', 'D03', 'D04'] });
-      else if (!raw.entrances) unread.push({ why: 'entrance', checks: ['D03', 'D04'] });
+      if (!raw.rooms) unread.push({ why: 'rooms', checks: ['D01', 'D02', 'D03', 'D04', 'D12'] });
+      else if (!raw.covered) unread.push({ why: 'cover', checks: ['D12'] });
+      if (raw.rooms && !raw.entrances) unread.push({ why: 'entrance', checks: ['D03', 'D04'] });
       if (raw.doors && raw.unswung === raw.doors && !options.front) unread.push({ why: 'swing', checks: ['D07'] });
       if (!raw.outer) unread.push({ why: 'ground', checks: ['D08'] });
       if (raw.beams && !options.bearing) unread.push({ why: 'bearing', checks: ['D09'] });
@@ -170,7 +187,7 @@
       for (const c of CHECKS) {
         const list = raw.findings[c.id] || [];
         const found = list.map((x) => { const r = rows.get(x.id) || {}; return { id: x.id, guid: r.guid || '', typ: x.id === null ? 'IfcBuildingStorey' : r.typ || '', namn: x.id === null ? x.storey : [r.namn, x.storey].filter(Boolean).join(', '), detail: x.detail, length: x.length, fall: x.fall, clear: x.clear, others: namesOf(x.others, rows), parts: x.parts,
-          storey: x.storey || '', box: x.box || null, ...(x.rooms ? { ids: x.rooms } : {}), ...(x.others ? { with: x.others.map((id) => (rows.get(id) || {}).guid || '#' + id) } : {}) }; });
+          storey: x.storey || '', box: x.box || null, ...(x.amount !== undefined ? { amount: x.amount } : {}), ...(x.to && info.fits && info.fits.has(x.id) && info.fits.has(x.to) ? { to: x.to } : {}), ...(x.rooms ? { ids: x.rooms } : {}), ...(x.others ? { with: x.others.map((id) => (rows.get(id) || {}).guid || '#' + id) } : {}) }; });
         checks[c.id] = {
           count: list.length, found, ids: list.flatMap((x) => (x.id === null ? x.rooms || [] : [x.id])),
           examples: found.slice(0, EXAMPLES),
@@ -180,7 +197,7 @@
       const skipped = new Set(unread.flatMap((u) => (u.part ? [] : u.checks)));
       // Nothing of the kind in the model: neither passed nor missing.
       const steps = raw.stairs || (raw.formless || []).length;
-      const absent = [!steps && 'D05', !steps && !raw.floors && 'D06', !raw.doors && 'D07', !raw.beams && 'D09', !steps && !stairs.measured && 'D10'].filter(Boolean);
+      const absent = [!steps && 'D05', !steps && !raw.floors && 'D06', !raw.doors && 'D07', !raw.beams && 'D09', !steps && !stairs.measured && 'D10', !raw.roofs && 'D11'].filter(Boolean);
       for (const c of out.checks) if (skipped.has(c.id) && c.status === 'pass') c.status = 'unread'; else if (absent.includes(c.id) && c.status === 'pass') c.status = 'off';
       return Object.assign(out, { absent: out.checks.filter((c) => c.status === 'off').map((c) => c.id), rooms: raw.rooms, doors: raw.doors, stairs: raw.stairs, floors: raw.floors, entrances: raw.entrances, unswung: raw.unswung, unread });
     }
@@ -194,6 +211,8 @@
       if (c.id === 'D08') return x.parts.map((p) => i18n.t(`designcheck.D08.${p.kind}`, { amount: n(p.amount), length: n(p.length) })).join('; ');
       if (c.id === 'D09') return x.parts.map((p) => i18n.t(`designcheck.D09.${p.kind}`, { mm: n(p.amount * 1000) })).join('; ');
       if (c.id === 'D10') return i18n.t('designcheck.D10.' + (x.others.length ? 'found' : 'low'), { height: i18n.formatNumber(x.clear, { minimumFractionDigits: 2, maximumFractionDigits: 3 }), names: x.others.join(', ') });
+      if (c.id === 'D11') return i18n.t(`designcheck.D11.${x.detail}`, { amount: n(x.amount), length: n(x.length) });
+      if (c.id === 'D12') return i18n.t(`designcheck.D12.${x.detail}`, { amount: n(x.amount) });
       return x.detail && i18n.has(`designcheck.${c.id}.${x.detail}`) ? i18n.t(`designcheck.${c.id}.${x.detail}`) : '';
     }
     return { limitsNow, headroomNow, CHECKS, FALL, GUARD, HEADROOM: headroom.LIMIT, KIND, facts, factsOf, READ, run, ways, resultOf, detailOf };
