@@ -41792,6 +41792,7 @@
     'germany.atleast': 'minst {value}',
     'germany.noplan': 'Byggnaden står inte i någon tysk detaljplan i arbetsytan. Importera planen som XPlanGML för att pröva utnyttjande, våningar och höjder.',
     'germany.noplace': 'Modellen har ingen plats på kartan, så varken plan eller gräns kan prövas. Sätt platsen med Placera på kartan.',
+    'germany.parcels.credit': 'Källa: {credit}.',
     'germany.parcels': 'Fastigheter: {names}',
     'germany.check.use': 'Tomtens utnyttjande och våningar',
     'germany.check.heights': 'Planens höjder',

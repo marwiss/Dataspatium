@@ -264,7 +264,11 @@
     try {
       const data = await p.fetchAround('HE', outline); assert.equal(asked.length, 2); assert.deepEqual([data.parcels[0].label, data.parcels[0].area, data.uses[0].open], ['Musterstadt, Flur 4, 13/2', 1200, true]);
       const near = g.measure({ outline, samples: [[at[0] + 5, at[1] + 4]], facades: [{ from: outline[0], to: outline[1], out: [0, -1] }], cell: 0.1 }, data);
-      assert.ok(near.why === null && near.facades[0].open && Math.abs(near.facades[0].distance - 10) < 1.5, JSON.stringify(near.facades)); assert.ok(!p.has('BY') && !p.has('BW') && p.has('NW') && p.has('NI'));
+      assert.ok(near.why === null && near.facades[0].open && Math.abs(near.facades[0].distance - 10) < 1.5, JSON.stringify(near.facades)); assert.ok(!p.has('BY') && !p.has('BW') && ['HE', 'NW', 'NI', 'SN', 'BB', 'HH', 'RP', 'TH', 'ST', 'MV'].every((x) => p.has(x)) && !p.has('BE') && !p.has('SH') && p.creditOf('BB').includes('LGB') && p.creditOf('HE') === '');
+      // Mecklenburg-Vorpommern answers in zone 33 only, and Thuringia writes its names without umlauts and its parcel's number in one.
+      asked.length = 0; const [x33, y33] = geo.tmFromWgs84(wgsAt[0], wgsAt[1], Object.assign({ falseN: 0 }, geo.TM_ZONES[25833])); const north = answer(`<wfs:member><Flurstueck gml:id="F2"><gemarkung>Musterdorf</gemarkung><flur>Flur 3</flur><flurstnr>195</flurstnr>${surface(x33 - 10, y33 - 10, 40, 30).replace('25832', '25833')}<flaeche>1200</flaeche></Flurstueck></wfs:member><wfs:member><Nutzung gml:id="N2">${surface(x33 - 10, y33 - 20, 40, 10)}<nutzart>Fliessgewaesser</nutzart></Nutzung></wfs:member>`);
+      D.net.virtual('tests/alkis33', (/** @type {string} */ url) => { asked.push(url); return Promise.resolve({ kind: 'text', data: north }); }); p.setAddress('dataspatium-asset://tests/alkis33'); const mv = await p.fetchAround('MV', outline);
+      assert.ok(asked.every((u) => /EPSG%3A%3A25833/.test(u) && !/25832/.test(u)) && mv.parcels[0].label === 'Musterdorf, Flur 3, 195' && mv.uses[0].open && g.measure({ outline, samples: [[at[0] + 5, at[1] + 4]], facades: [], cell: 0.1 }, mv).why === null, JSON.stringify(mv.parcels[0]));
       let told = ''; try { await p.fetchAround('BY', outline); } catch (err) { told = String(err.message); } assert.equal(told, D.t('germany.err.noservice'));
     } finally { p.setAddress(''); consent.setAsker(null); }
     const has = D.require('ui/i18n').has;

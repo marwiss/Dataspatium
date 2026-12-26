@@ -41187,6 +41187,7 @@
     'germany.atleast': 'mindestens {value}',
     'germany.noplan': 'Das Gebäude steht in keinem deutschen Plan des Arbeitsbereichs. Den Plan als XPlanGML importieren, um Maß der Nutzung, Geschosse und Höhen zu prüfen.',
     'germany.noplace': 'Das Modell hat keinen Platz auf der Karte, daher sind weder Plan noch Grenze prüfbar. Mit „Auf der Karte platzieren“ setzen.',
+    'germany.parcels.credit': 'Quelle: {credit}.',
     'germany.parcels': 'Flurstücke: {names}',
     'germany.check.use': 'Maß der baulichen Nutzung und Geschosse',
     'germany.check.heights': 'Höhen des Plans',

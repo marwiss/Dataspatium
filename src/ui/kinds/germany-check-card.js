@@ -179,7 +179,7 @@
       /** @param {any} f */
       const findingOf = (f) => h('div', { class: 'dm-stack-xs', 'data-germany-finding': f.check, 'data-status': f.status },
         h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: titleOf(f) }), badge(f.status)),
-        f.parcels && f.parcels.length ? h('p', { class: 'dm-small', 'data-germany-parcels': '', text: t('germany.parcels', { names: f.parcels.join('; ') }) }) : null,
+        f.parcels && f.parcels.length ? h('p', { class: 'dm-small', 'data-germany-parcels': '', text: t('germany.parcels', { names: f.parcels.join('; ') }) + (parcels.creditOf(f.state) ? ' ' + t('germany.parcels.credit', { credit: parcels.creditOf(f.state) }) : '') }) : null,
         f.lines.length ? h('ul', { class: 'dm-stack-xs' }, f.lines.flatMap((/** @type {any} */ x, /** @type {number} */ i) => { const house = x.extra && x.extra.house; const last = i && (f.lines[i - 1].extra || {}).house; return house && house !== last ? [h('li', { class: 'dm-small', 'data-germany-house': house }, h('strong', { text: house })), lineOf(x)] : [lineOf(x)]; })) : null,
         f.assume.length ? h('p', { class: 'dm-help dm-xs', text: assumedOf(f) }) : null);
       /** @param {any} r */
