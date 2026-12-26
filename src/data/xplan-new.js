@@ -15,6 +15,8 @@
     /** The systems offered: UTM on ETRS89, with the zone before the easting too, and Gauß-Krüger, which older plans are in. */
     const CRS = [25832, 25833, 25831, 4647, 5650, 31466, 31467, 31468, 31469];
     const DEFAULTS = Object.freeze({ kind: 'BP', version: '6.0', crs: 'EPSG:25832' });
+    /** The versions a new plan is made in: 4.0 and 4.1 are changed, never begun. */
+    const VERSIONS = names.VERSIONS.filter((/** @type {string} */ v) => v >= '5');
     const KINDS = ['BP', 'FP'];
     const clean = (/** @type {any} */ v, max = 255) => String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
     const uuid = () => 'ID_' + crypto.randomUUID();
@@ -27,7 +29,7 @@
      */
     function settings(input = {}) {
       const kind = clean(input.kind).toUpperCase() || DEFAULTS.kind; const version = clean(input.version) || DEFAULTS.version; const code = geo.crsCode(input.crs || DEFAULTS.crs);
-      if (!KINDS.includes(kind)) throw new Error(t('newgermanplan.err.kind', { list: KINDS.join(', ') })); if (!names.VERSIONS.includes(version)) throw new Error(t('xplan.err.version', { version, versions: `${names.VERSIONS[0]}–${names.VERSIONS[names.VERSIONS.length - 1]}` }));
+      if (!KINDS.includes(kind)) throw new Error(t('newgermanplan.err.kind', { list: KINDS.join(', ') })); if (!VERSIONS.includes(version)) throw new Error(t('newgermanplan.err.version', { version, versions: `${VERSIONS[0]}–${VERSIONS[VERSIONS.length - 1]}` }));
       if (!code || !CRS.includes(code)) throw new Error(t('newgermanplan.err.crs', { crs: String(input.crs), list: CRS.map((c) => 'EPSG:' + c).join(', ') }));
       const municipality = clean(input.municipality); const key = clean(input.municipality_code, 12).replace(/\s/g, ''); if (key && !/^\d{8}$/.test(key)) throw new Error(t('newgermanplan.err.code', { code: key })); if (!municipality && !key) throw new Error(t('newgermanplan.err.municipality'));
       const types = typesOf(kind, version); const type = clean(input.type) || types[0].value; if (!types.some((/** @type {any} */ x) => x.value === type)) throw new Error(t('newgermanplan.err.type', { list: types.map((/** @type {any} */ x) => `${x.value} (${x.label})`).join(', ') }));
@@ -50,6 +52,6 @@
       const r = await importer.read(file); r.plan.crs = s.crs; delete r.plan.anteckning; if (r.plan.slag === 'oversiktsplan') for (const row of r.rows) row.fil = name;
       return importer.createPlanDataset(r.plan, r.rows, s.name, { kind: 'new', fileName: name, format: 'xplan', planFormat: r.format, crs: s.crs, createdAt: new Date().toISOString() }, [{ name, kind: 'original', type: 'application/gml+xml', bytes }]);
     }
-    return { CRS, KINDS, DEFAULTS, typesOf, settings, text, create };
+    return { VERSIONS, CRS, KINDS, DEFAULTS, typesOf, settings, text, create };
   });
 })();
