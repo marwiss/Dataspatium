@@ -54,10 +54,10 @@
           base && base.type === 'BASELINE' && got.added.length ? h('div', { class: 'dm-row-wrap' }, h('span', { class: 'dm-help dm-small', text: t('baseline.lacks', { n: got.added.length, names: names(got.added) }) }),
             basic.button({ label: t('baseline.fill'), icon: 'plus', size: 'sm', variant: 'ghost', loading: s.busy, title: t('baseline.fill.tip'), 'data-baseline-fill': '', onClick: () => { void keep(s.base); } })) : null,
           got.gone.length ? h('p', { class: 'dm-help dm-small', text: t('baseline.gone', { n: got.gone.length, names: names(got.gone) }) }) : null,
-          moved.length ? h('table', { class: 'dm-columns-table' }, h('thead', null, h('tr', null, h('th', { scope: 'col', text: t('schedule4d.col.namn') }), ['was', 'now'].map((k) => h('th', { scope: 'col', text: t('baseline.' + k) })), ['start', 'finish'].map((k) => h('th', Object.assign({ scope: 'col', title: t('baseline.days.tip'), text: t('baseline.' + k) }, num))))),
+          moved.length ? h('div', { class: 'dm-control-scroll' }, h('table', { class: 'dm-columns-table' }, h('thead', null, h('tr', null, h('th', { scope: 'col', text: t('schedule4d.col.namn') }), ['was', 'now'].map((k) => h('th', { scope: 'col', text: t('baseline.' + k) })), ['start', 'finish'].map((k) => h('th', Object.assign({ scope: 'col', title: t('baseline.days.tip'), text: t('baseline.' + k) }, num))))),
             h('tbody', null, moved.slice(0, MOST).map((r) => h('tr', { 'data-baseline-task': String(r.task.id), 'data-days': `${r.start},${r.finish}` },
               h('td', null, h('button', { type: 'button', class: 'dm-gantt-label', 'data-tip': t('schedulepath.pick.tip'), onClick: () => o.pick(r.task.id), text: schedule.labelOf(r.task) })),
-              [r.was, r.task].map((k) => h('td', { text: k.start === null || k.finish === null ? '' : `${schedule.textOf(k.start)} – ${schedule.textOf(k.finish)}` })), h('td', Object.assign({ text: days(r.start) }, num)), h('td', Object.assign({ text: days(r.finish) }, num)))))) : null,
+              [r.was, r.task].map((k) => h('td', { text: k.start === null || k.finish === null ? '' : `${schedule.textOf(k.start)} – ${schedule.textOf(k.finish)}` })), h('td', Object.assign({ text: days(r.start) }, num)), h('td', Object.assign({ text: days(r.finish) }, num))))))) : null,
           moved.length > MOST ? h('p', { class: 'dm-help dm-small', text: t('kontrollera.classes.more', { n: n(moved.length - MOST) }) }) : null];
       }
       function render() {

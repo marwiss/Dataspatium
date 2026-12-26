@@ -361,6 +361,7 @@
       assert.equal(q('[data-profile-facts]').textContent, t('profile.size', { width: '20', height: '70', n: 4 }));
       const cell = q('[data-profile-cell="2.0"]'); cell.value = '12,5'; cell.dispatchEvent(new Event('change'));
       assert.deepEqual(said()[2], [0.0125, 0.05]);
+      f.node.style.width = '300px'; assert.ok(f.node.scrollWidth <= f.node.clientWidth + 1 && q('table').scrollWidth > 300, `the table scrolls by itself in a narrow window: ${f.node.scrollWidth}/${f.node.clientWidth}`); f.node.style.width = '';
       const press = (sel) => { const el = q(sel); (el.querySelector('button') || el).click(); };
       press('[data-profile="mirror"]'); assert.deepEqual(said()[1], [-0.0125, 0.05]);
       press('[data-profile-row="add.0"]'); assert.equal(said().length, 5); press('[data-profile-row="remove.1"]'); assert.equal(said().length, 4);

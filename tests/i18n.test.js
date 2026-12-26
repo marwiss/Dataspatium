@@ -105,7 +105,7 @@
       const words = D.require('ui/thing-words');
       assert.equal(words.classWord('IfcWall'), 'Wand');
       assert.equal(words.wordsOf({ cls: 'IfcWall', name: 'V1' }), 'V1 (Wand)');
-      for (const [said, small] of [['Strom', 'Strom'], ['Fossile Brennstoffe', 'fossile Brennstoffe'], ['Höhe des Bords', 'Höhe des Bords'], ['Nicht bestanden', 'nicht bestanden'], ['Im Text genannt', 'im Text genannt'], ['Inhaltstyp', 'Inhaltstyp'], ['Neubau', 'Neubau']]) assert.equal(D.inline(said), small);
+      for (const [said, small] of [['Strom', 'Strom'], ['Fossile Brennstoffe', 'fossile Brennstoffe'], ['Höhe des Bords', 'Höhe des Bords'], ['Nicht bestanden', 'nicht bestanden'], ['Im Text genannt', 'im Text genannt'], ['Inhaltstyp', 'Inhaltstyp'], ['Neubau', 'Neubau'], ['Schlechter', 'schlechter'], ['Unverändert', 'unverändert']]) assert.equal(D.inline(said), small);
       i18n.setLanguage('sv', { persist: false });
       assert.equal(D.inline('Höjd'), 'höjd'); assert.equal(words.wordsOf({ cls: 'IfcWall', name: 'V1' }), 'V1 (vägg)');
     } finally { i18n.setLanguage(before, { persist: false }); }
