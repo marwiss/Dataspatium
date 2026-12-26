@@ -106,6 +106,13 @@
     return 'ok';
   }, 120000);
 
+  test('commands-underlays: an opening without a door drawn, close to the wall beyond, is an opening in a wall that goes on (P-2994)', async (assert) => {
+    const m = await empty('Hörnhuset utan dörrblad'); const doc = await pages('Hörnplan utan dörrblad', { corners: 'layer', bare: true }); await run(assert, 'add_underlay', { dataset: m.id, drawing: doc.id, origin: [-10, -9] });
+    const got = await run(assert, 'read_drawing_parts', { dataset: m.id }); const of = (kind) => got.finds.filter((x) => x.kind === kind); const told = JSON.stringify(got.finds.map((x) => [x.kind, x.what, x.reasons, x.points]));
+    assert.deepEqual(['wall', 'door', 'window', 'opening', 'space'].map((kind) => of(kind).length), [7, 4, 1, 1, 3], told); const [hole] = of('opening'); const xs = hole.points.map((p) => p[0]).sort((a, b) => a - b); assert.ok(near(xs, [8.7, 9.6], 0.02) && !hole.sure && hole.reasons.includes(t('model.plan.parts.why.gap')), told);
+    assert.ok(of('wall').some((w) => [w.points, w.points.slice().reverse()].some((p) => near(p.flat(), [0.15, 4.06, 9.85, 4.06], 0.02))), 'the wall reaches the outer one: ' + told); assert.equal((await run(assert, 'check_model_changes', { dataset: m.id, steps: got.steps })).wrong, 0); return 'ok';
+  }, 120000);
+
   test('commands-underlays: a page goes by the model\'s own grid, and an open plan shows what a command laid', async (assert) => {
     const m = await model('Hus med bredd'); const doc = await pages('Planritning 3');
     const mid = await run(assert, 'add_underlay', { dataset: m.id, drawing: doc.id }); assert.deepEqual([mid.placed_by, mid.place_sure], ['middle', false]); assert.ok(mid.uncertain.includes(t('commands.underlay.place.middle')));

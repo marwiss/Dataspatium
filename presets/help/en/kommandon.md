@@ -2551,9 +2551,9 @@ Reads; from the tier BIM and GIS.
 Arguments:
 
 - `dataset` (text): the model: dataset id or exact name.
-- `drawing` (text): the dataset with the PDF: id or exact name.
+- `drawing` (text): the dataset with the PDF or the DXF drawing: id or exact name.
 - `file` (text, may be left out): one document of the dataset, null for all.
-- `pages` (list, may be left out): the pages to read, null for those that say they are a section or an elevation.
+- `pages` (list, may be left out): the pages to read, or a DXF file's drawings counted from the left, null for those that say they are a section or an elevation.
 - `scale` (number, may be left out): 100 for 1:100, null for the scale each page states.
 
 Answer: `pages`, `storeys`, `floors`, `roof`, `notes`, `steps`.
@@ -2574,7 +2574,7 @@ dm_run("read_drawing_heights", dataset = "Huset", drawing = "Husritningar", file
 
 ### read_drawing_parts
 
-Reads building parts out of an underlay: walls, doors, windows, columns, stairs, spaces and the grid.
+Reads building parts out of an underlay: walls, doors, windows, columns, openings in floors, stairs, ramps, railings, spaces and the grid.
 
 Reads; from the tier BIM and GIS.
 
@@ -2593,7 +2593,7 @@ Arguments:
 - `stair_rise` (number, may be left out): what a stair rises in metres, null for the height to the storey above, else 3.
 - `leave_out` (list, may be left out): finds, by their id, to leave out of the steps.
 - `uncertain` (yes or no, may be left out): whether the steps have the uncertain finds too, null for yes.
-- `heights_from` (text, may be left out): the dataset with the PDF whose sections and elevations say how high the doors and windows sit, how thick the floor is and how high the top storey's walls are (often the drawing itself); null to use the measures given.
+- `heights_from` (text, may be left out): the dataset with the PDF or DXF drawing whose sections and elevations say how high the doors and windows sit, how thick the floor is and how high the top storey's walls are (often the drawing itself); null to use the measures given.
 
 Answer: `underlay`, `storey`, `read_from`, `scale`, `scale_stated`, `exact_mm`, `layers`, `parts`, `measures`, `counts`, `uncertain`, `finds`, `finds_cut`, `not_read`, `notes`, `steps`.
 

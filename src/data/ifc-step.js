@@ -2422,7 +2422,7 @@
       };
       rooted.of('IFCRELVOIDSELEMENT').forEach(function (rel) {
         var ra = argsOf(f, rel); var hk = at(ref(ra[4])); var k = at(ref(ra[5]));
-        if (hk < 0 || k < 0 || !/^IFCWALL/.test(nameOfType(hk))) return;
+        if (hk < 0 || k < 0 || !/^IFC(WALL|SLAB)/.test(nameOfType(hk))) return; var floor = /^IFCSLAB/.test(nameOfType(hk));
         var st = storeyOf(f.ids[hk]); var a = argsOf(f, k); var shape = at(ref(a[6]));
         if (!st || shape < 0) return;
         var recess = (a[8] && a[8].e === 'RECESS') || (a.length < 9 && /^recess$/i.test(String(a[4] || '')));
@@ -2442,6 +2442,8 @@
             return [tidy((c2 * wx + s2 * wy) * L), tidy((-s2 * wx + c2 * wy) * L)];
           }) });
         };
+        // An opening through a floor is no opening of a wall's: it stands apart, with the slab it goes through (P-2997).
+        if (floor) { if (!recess) { var through = voidOn(st); (st.floorVoids = st.floorVoids || []).push({ id: through.id, guid: through.guid, slab: f.ids[hk], ring: through.ring }); } return; }
         if (recess) { (st.recesses = st.recesses || []).push(voidOn(st)); return; }
         st.voids.push(voidOn(st));
         (drawnIn.get(f.ids[hk]) || []).forEach(function (x) { (x.item.voids = x.item.voids || []).push(voidOn(x.on)); });
@@ -2754,7 +2756,7 @@
         });
       });
       var out = []; var facilities = [];
-      storeys.forEach(function (st) { (st.facility ? facilities : out).push(Object.assign(st.facility ? { guid: st.guid, type: st.facility } : st.gid ? { gid: st.gid } : {}, { id: st.id, name: st.name, elevation: st.elevation, frame: st.frame, axes: st.axes, outlines: st.outlines, grids: st.grids, dimensions: st.dimensions, fills: st.fills, voids: st.voids, unread: st.unread }, st.devices.length ? { devices: st.devices } : {}, st.further.length ? { further: st.further } : {}, st.furtherFills.length ? { furtherFills: st.furtherFills } : {}, st.building ? { building: st.building } : {}, st.apart ? { apart: st.apart } : {}, st.recesses ? { recesses: st.recesses } : {}, st.fits ? { fits: st.fits } : {}, st.placed ? { placed: st.placed } : {}, st.stairs ? { stairs: st.stairs } : {}, st.roofs ? { roofs: st.roofs } : {}, st.covered ? { covered: st.covered } : {}, st.clad ? { clad: st.clad } : {}, st.lines ? { lines: st.lines } : {})); });
+      storeys.forEach(function (st) { (st.facility ? facilities : out).push(Object.assign(st.facility ? { guid: st.guid, type: st.facility } : st.gid ? { gid: st.gid } : {}, { id: st.id, name: st.name, elevation: st.elevation, frame: st.frame, axes: st.axes, outlines: st.outlines, grids: st.grids, dimensions: st.dimensions, fills: st.fills, voids: st.voids, unread: st.unread }, st.devices.length ? { devices: st.devices } : {}, st.further.length ? { further: st.further } : {}, st.furtherFills.length ? { furtherFills: st.furtherFills } : {}, st.building ? { building: st.building } : {}, st.apart ? { apart: st.apart } : {}, st.recesses ? { recesses: st.recesses } : {}, st.floorVoids ? { floorVoids: st.floorVoids } : {}, st.fits ? { fits: st.fits } : {}, st.placed ? { placed: st.placed } : {}, st.stairs ? { stairs: st.stairs } : {}, st.roofs ? { roofs: st.roofs } : {}, st.covered ? { covered: st.covered } : {}, st.clad ? { clad: st.clad } : {}, st.lines ? { lines: st.lines } : {})); });
       out.sort(function (x, y) { return (x.elevation === null ? 0 : x.elevation) - (y.elevation === null ? 0 : y.elevation); });
       // The names of the materials, so that a tool that gives one leaves the look of the model's own alone (a road's layers, P-833).
       var materials = []; var stuff = f.typeNames.indexOf('IFCMATERIAL');

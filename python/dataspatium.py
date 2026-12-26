@@ -3050,7 +3050,7 @@ def _ifc_proposal_between(base, cand, said):
 def _ifc_proposal_files(base_path, model_path):
     """_ifc_proposal_between on two IFC files, for the app (data/python-bridge runIfcProposal): the base version as the server
     keeps it and the model's current file. Nothing is written; returns the JSON text."""
-    said = compare_versions(base_path, model_path, entries=10 ** 9)
+    said = _ifc_compare(base_path, model_path, entries=10 ** 9)
     return json.dumps(_ifc_proposal_between(_ifc_open(base_path), _ifc_open(model_path), said), ensure_ascii=False, default=str)
 
 
@@ -6558,6 +6558,13 @@ def _ifc_native_report(model, limit=50):
                  "material": material, "land": land, "georef": georef, "steps": steps + more_steps}, **more)
 
 
+def _ifc_compare(a, b, **given):
+    """The core's compare_versions, which says to the app how far it has come where the core can (1.156.0)."""
+    if "progress" in inspect.signature(compare_versions).parameters:
+        given["progress"] = _ifc_tell()
+    return compare_versions(a, b, **given)
+
+
 _CORE_READS = {f.__name__: f for f in (find_elements, read_element, list_rooms, suspect_classes, compare_versions)}
 
 
@@ -6566,7 +6573,7 @@ def _ifc_read_files(name, in_files, args):
     command of the same name. An argument that is None takes the core's own value. Returns the JSON text."""
     given = {k: v for k, v in args.items() if v is not None}
     if name == "compare_versions":
-        out = compare_versions(*[_ifc_given(p, p + ".ifc")[1] for p in in_files], **given)
+        out = _ifc_compare(*[_ifc_given(p, p + ".ifc")[1] for p in in_files], **given)
     else:
         out = _CORE_READS[name](_ifc_given_model(in_files[0], in_files[0] + ".ifc")[1], **given)
     return json.dumps(out, ensure_ascii=False, default=str)

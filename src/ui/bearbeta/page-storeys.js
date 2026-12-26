@@ -59,7 +59,7 @@
      * @returns {Promise<{made: number, laid: number}|null>} null when it was left
      */
     async function open(ctx, o) {
-      const s = { rows: /** @type {any[]} */ ([]), scale: NaN, typed: false, error: '', reading: true, total: 0, pages: /** @type {any[]} */ ([]), read: 0, place: '', searching: false, axes: /** @type {any[]} */ ([]), levelling: false, levels: /** @type {any[]} */ ([]), titles: /** @type {Map<number, string>} */ (new Map()), told: /** @type {string[]} */ ([]) };
+      const s = { rows: /** @type {any[]} */ ([]), scale: NaN, typed: false, error: '', reading: true, total: 0, pages: /** @type {any[]} */ ([]), read: 0, place: '', searching: false, axes: /** @type {any[]} */ ([]), levelling: false, levels: /** @type {any[]} */ ([]), titles: /** @type {Map<number, string>} */ (new Map()), told: /** @type {string[]} */ ([]), source: '', others: /** @type {Array<{id: string, name: string}>} */ ([]) };
       let alive = true; const looking = new AbortController(); const body = h('div', { class: 'dm-stack-sm', 'data-page-storeys': '' });
       const here = o.host.storeyList(); const shown = here.find((x) => x.key === o.storey); const building = (shown && shown.building) || '';
       // A storey of another building may have the same name; those of this one are the ones a page can be.
@@ -93,11 +93,16 @@
       }
       /** The levels a section or an elevation of the same document says. */
       async function levelled() {
-        const ds = await D.require('data/datasets').get(o.dataset); if (o.host.planOf) await o.host.load();
-        const { seen } = await set.gather(ds, { file: o.file, known: mine.map((x) => String(x.name)), signal: looking.signal }); if (!seen.length) return; s.titles = new Map(seen.map((x) => [x.from.page, x.from.title || say('page', { n: x.from.page })]));
+        const own = !s.source || s.source === o.dataset; const ds = await D.require('data/datasets').get(own ? o.dataset : s.source); if (o.host.planOf) await o.host.load(); s.levels = []; s.told = []; if (own) s.titles = new Map();
+        const { seen } = await set.gather(ds, { file: own ? o.file : null, known: mine.map((x) => String(x.name)), signal: looking.signal }); if (!seen.length) return; if (own) s.titles = new Map(seen.map((x) => [x.from.page, x.from.title || say('page', { n: x.from.page })]));
         const got = set.against(seen, { storeys: mine.map((x) => ({ key: x.key, plan: { name: x.name, elevation: x.elevation } })), hasRoof: true }); s.told = got.notes;
         // Counted from the sea, with no storey of the model to tell by how much: said, and nothing is taken.
         s.levels = !got.storeys.some((x) => x.inModel !== null) && got.storeys.length && Math.abs(got.storeys[0].level) > 10 ? [] : got.storeys;
+      }
+      /** The file whose sections and elevations say the levels, when there are others than this. */
+      function sourcePick() {
+        if (!s.others.length || s.levelling) return null; const pick = /** @type {any} */ (h('dm-select', { label: say('level.of'), inline: '', title: say('level.of.tip'), 'data-page-storeys-levels-of': '' })); pick.options = [{ value: o.dataset, label: say('level.own') }].concat(s.others.map((x) => ({ value: x.id, label: x.name }))); pick.value = s.source || o.dataset;
+        pick.addEventListener('change', () => { s.source = pick.value; s.levelling = true; render(); levelled().catch((err) => { if (alive) D.log('page-storeys', err); }).then(() => { s.levelling = false; if (alive) { propose(); render(); } }); }); return pick;
       }
       /** The rows out of what the pages say; one the person has changed stays as it is. */
       function propose() {
@@ -150,14 +155,15 @@
           h('div', { class: 'dm-row-wrap' }, scale, h('span', { class: 'dm-help dm-small', text: s.typed ? say('scale.typed') : said ? say('scale.read') : say('scale.unsaid') })),
           placing, scanned ? h('div', { class: 'dm-row-wrap' }, basic.button({ label: say('ocr.run', { n: scanned }), icon: 'scan-line', size: 'sm', title: say('ocr.tip'), 'data-page-storeys-ocr': String(scanned), onClick: () => { readScanned().catch((err) => { D.log('page-storeys', err); alert.textContent = String((err && err.message) || err); }); } })) : null,
           s.read ? h('p', { class: 'dm-help dm-small', role: 'status', 'data-page-storeys-read': String(s.read), text: say('ocr.done', { n: s.read }) }) : null,
-          s.levelling ? h('p', { class: 'dm-help dm-small', role: 'status', 'data-page-storeys-levelling': '', text: say('level.reading') }) : null, s.told.map((text) => h('p', { class: 'dm-warn dm-small', text })),
+          s.levelling ? h('p', { class: 'dm-help dm-small', role: 'status', 'data-page-storeys-levelling': '', text: say('level.reading') }) : null, sourcePick(), s.told.map((text) => h('p', { class: 'dm-warn dm-small', text })),
           h('ul', { class: 'dm-list' }, s.rows.map(rowOf)),
           s.total > s.rows.length ? h('p', { class: 'dm-warn dm-small', text: say('cut', { n: s.rows.length, total: s.total }) }) : null, alert);
       }
       const checked = () => { const w = pages.wrong(s.rows, s.scale); alert.textContent = s.reading ? say('reading') : s.levelling ? say('level.reading') : w ? say('wrong.' + w.key, { n: w.page, name: w.name || '' }) : ''; return !s.reading && !s.levelling && !w; };
       render();
       let searching = Promise.resolve();
-      const reading = read(o, mine.map((x) => String(x.name)), () => alive).then((got) => {
+      const reading = read(o, mine.map((x) => String(x.name)), () => alive).then(async (got) => {
+        s.others = await D.require('data/datasets').list().then((list) => set.sources(list, o.dataset)).catch(() => []);
         s.pages = got.pages; s.total = got.total; propose(); s.reading = false; s.levelling = got.pages.some((x) => x.other); s.searching = got.pages.length > 1 || !!o.host.planOf; if (alive) render();
         if (s.levelling) levelled().catch((err) => { if (alive) D.log('page-storeys', err); }).then(() => { s.levelling = false; if (alive) { propose(); render(); } });
         if (s.searching && alive) searching = ownLines().catch((err) => D.log('page-storeys', err)).then(() => (alive && (s.pages.length > 1 || s.axes.length) ? grids(o, s.pages, looking.signal) : undefined)).catch((err) => D.log('page-storeys', err)).then(() => { s.searching = false; s.rows.forEach((r) => { const x = s.pages[r.page - 1]; r.grid = x.grid; r.scanned = x.scanned; }); if (alive) drawPlace(); });

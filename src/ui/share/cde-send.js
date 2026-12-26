@@ -360,7 +360,7 @@
         takesChanges: false, takesFiles: false, steps: null, stepsKey: '', stepsFor: '', proposal: null, proposalNote: '', cde: null, proposed: null, approvingServer: false,
         // The app's own merge with a newer version before a proposal goes (data/ifc-merge): its share done while it runs, then what
         // it gave (clean, conflicts or failed) for the dataset it was made for.
-        merging: null, merge: null, again: null, homeFor: '',
+        merging: null, comparing: null, merge: null, again: null, homeFor: '',
         // The encodings the person named for a merge's files ({datasetId, map}), and the words the proposal was given, for *Merge again*.
         encodings: null, words: undefined };
       const el = h('div', { class: 'dm-stack' });
@@ -814,7 +814,12 @@
           const cde = fresh.cde;
           // Every conflict settled for the latest version, and nothing of one's own beside them (G728).
           if (s.merge && s.merge.nothing) { s.proposal = null; s.proposalNote = t('cde.propose.none.theirs', { version: String(cde.versionIndex) }); return; }
-          const proposal = D.require('ui/share/change-proposal').withoutNames(await ifcOps.proposalBetween(d.id, fresh.baseBytes));
+          const stopping = new AbortController(); s.comparing = { share: 0, stop: () => stopping.abort() }; render();
+          let found;
+          try {
+            found = await ifcOps.proposalBetween(d.id, fresh.baseBytes, { signal: stopping.signal, onProgress: (p) => { if (s.comparing) { s.comparing.share = p.total ? p.done / p.total : 0; renderComparing(); } } });
+          } catch (err) { if (stopping.signal.aborted) return; throw err; } finally { s.comparing = null; }
+          const proposal = D.require('ui/share/change-proposal').withoutNames(found);
           s.proposal = proposal;
           const whole = asFile(proposal);
           s.proposalNote = whole ? '' : whyNot(proposal, cde);
@@ -861,7 +866,7 @@
       function proposalView() {
         const d = ds();
         return h('div', { class: 'dm-stack-sm', 'data-cde-proposal-box': '' },
-          ...mergeBox(d),
+          ...mergeBox(d), compareBox(),
           s.proposalNote ? h('p', { class: 'dm-help dm-small', 'data-cde-propose-note': '', text: s.proposalNote }) : null,
           s.proposal && !s.proposalNote ? h('p', { class: 'dm-help dm-xs', 'data-cde-proposal': String(s.proposal.changes.length), text: proposalLines(s.proposal).join(' ') }) : null,
           ...flow.view());
@@ -896,6 +901,18 @@
         }
         s.encodings = { datasetId: id, map };
         if (s.again) await s.again();
+      }
+      let comparingEl = /** @type {any} */ (null);
+      /** The comparison with the base version while Python makes it, which takes minutes for a large model written anew: how far it has come, and Avbryt (P-2978). */
+      function compareBox() {
+        if (!s.comparing) { comparingEl = null; return null; }
+        const stays = !!(D.capabilities && D.capabilities.sharedArrayBuffer); comparingEl = h('dm-progress', { indeterminate: true, said: true, label: t('cde.propose.comparing') }); renderComparing();
+        return h('div', { class: 'dm-stack-sm', 'data-cde-comparing': '' }, comparingEl,
+          h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('common.cancel'), icon: 'x', size: 'sm', variant: 'ghost', title: t(stays ? 'model.ifc.stop.tip' : 'model.ifc.stop.tip.restart'), 'data-cde-comparing-stop': '', onClick: () => { if (s.comparing) s.comparing.stop(); } })));
+      }
+      function renderComparing() {
+        if (!comparingEl || !s.comparing) return; const share = s.comparing.share; const counted = share > 0 && share < 1;
+        comparingEl.toggleAttribute('indeterminate', !counted); if (counted) comparingEl.setAttribute('value', String(Math.floor(share * 100)));
       }
       let mergingEl = null;
       /** How far the merge with the latest version has come, while it runs in its worker. */
@@ -1156,7 +1173,7 @@
         }
         s.busy = ''; render();
       }
-      function destroy() { progressEl = null; mergingEl = null; }
+      function destroy() { progressEl = null; mergingEl = null; comparingEl = null; }
 
       return { el, start, send, propose, compareBranch, approveOnServer: flow.approve, resolveConflicts: flow.resolve, render, destroy, state: s };
     }

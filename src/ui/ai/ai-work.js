@@ -64,7 +64,7 @@
         const was = el.hidden; el.hidden = state === 'idle'; el.setAttribute('data-ai-work', state);
         /** @type {any} */ (stop).hidden = !(now || burst); /** @type {any} */ (drop).hidden = !(some && !now); /** @type {any} */ (back).hidden = !(some && !now && last && last.undo && !last.undone);
         const mode = e && e.mode ? t('mode.' + e.mode) : '';
-        const what = state === 'marks' || (state === 'between' && some) ? t('ailog.changed', { what: changedWords(n) }) : e ? [mode, state === 'asking' ? t('ailog.asking', { what: e.title }) : e.title, about].filter(Boolean).join(' · ') : '';
+        const what = state === 'marks' || (state === 'between' && some) ? t('ailog.changed', { what: changedWords(n) }) : e ? [mode, state === 'asking' ? t('ailog.asking', { what: e.title }) : e.title, about, now && now.far ? i18n.formatNumber(Math.floor(now.far * 100)) + ' %' : ''].filter(Boolean).join(' · ') : '';
         const count = Object.entries({ added: '+', changed: '~', removed: '\u2212' }).filter(([k]) => n[k]).map(([k, sign]) => h('span', { 'data-change': k, text: sign + i18n.formatNumber(n[k]) }));
         replace(text, some && (state === 'marks' || state === 'between') ? h('span', { class: 'dm-tb-ai-counts' }, count) : state === 'idle' ? null : h('span', { class: 'dm-tb-ai-words', text: what })); const worded = !!text.querySelector('.dm-tb-ai-words') && !!what; if (line.textContent !== (worded ? what : '')) line.textContent = worded ? what : ''; line.hidden = !worded; const tip = e && state !== 'marks' ? `${whoOf(e.by)}: ${what}${kept ? '. ' + t('ailog.kept') : ''}` : (what ? what + '. ' : '') + t('ailog.open.tip');
         // Without words, or with numbers alone (+3 ~2), its name is what the tip says; else the words that are seen.

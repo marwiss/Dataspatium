@@ -372,7 +372,8 @@
         try {
           // A picture goes in the answer after the person's yes: what it is of in their words, and the row it has in the log.
           const show = (/** @type {Blob|null} */ blob, /** @type {any} */ about) => pictures.show(blob, Object.assign({ shows: [D.require('data/step-words').title(cmd.name, Object.assign({}, given, about.datasets[0] ? { dataset: about.datasets[0].name } : {})), about.more].filter(Boolean).join(': ') }, about), options.pictures, { signal: options.signal, entry: options.entry });
-          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await besides(cmd, given, () => cmd.run(present(given), { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai, trusted: !!options.trusted, approve: options.approve, closed: options.closed, approved: shownAs, show }));
+          const progress = (/** @type {{done: number, total: number}} */ how) => { if (options.entry) aiLog.far(options.entry, how); };
+          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await besides(cmd, given, () => cmd.run(present(given), { signal: options.signal, progress, unattended: !!options.unattended, ai: !!options.ai, trusted: !!options.trusted, approve: options.approve, closed: options.closed, approved: shownAs, show }));
           const result = made === undefined ? null : JSON.parse(JSON.stringify(made));
           if (strict && !asked.form && cmd.returns) { const off = check(cmd.returns, result); if (off.length) throw new Error('The answer of ' + cmd.name + ' is not what the register says: ' + off.slice(0, 5).join('; ')); }
           // One operation by its address either happened or did not; the steps of change_model say which of them was wrong.
@@ -725,16 +726,19 @@
       /**
        * The core's reads (the catalogue's `reads`, B-404) by their own names and arguments, with a dataset for the model; the answer is
        * the core's. Python starts only on the person's action, and a read from outside is none: without it the read says so.
+       * One of two versions can take minutes: it says how far it has come, and Stoppa AI:n ends it (P-2978). The others are too quick
+       * for that, since where the page cannot interrupt Python its session goes with the job.
        * @param {string} name @param {string[]} given the arguments that are datasets @param {any} [preset] what the app gives when null
        */
       const defineRead = (name, given, preset) => define({
         name,
-        async run(a) {
+        async run(a, ctx) {
           const ids = []; for (const k of given) ids.push((await modelDataset(a[k])).id);
           const python = D.groups.loaded('engines') ? D.require('data/python-bridge').bridge : null;
           if (!python || !(python.state === 'ready' || python.state === 'busy')) throw new Error(t('commands.err.python.read'));
           const rest = Object.assign({}, preset, a); for (const k of given) delete rest[k];
-          try { return await D.require('data/ifc-ops').coreRead(name, ids, rest); } catch (err) {
+          try { return await D.require('data/ifc-ops').coreRead(name, ids, rest, given.length > 1 && ctx ? { signal: ctx.signal, onProgress: ctx.progress } : {}); } catch (err) {
+            if (ctx && ctx.signal && ctx.signal.aborted) throw new Error(t('python.interrupted'));
             throw new Error(await D.ensure(['ai'], () => D.require('ai/core-words').refusalOf(err)));
           }
         },
@@ -1075,7 +1079,7 @@
       async function reviewed(given, connector, project, ctx) {
         const texts = Object.fromEntries(Object.entries(given).filter(([, v]) => v).map(([k, v]) => [k, String(v)]));
         const out = await D.ensure(['share'], () => D.require('ui/share/issue-review').issue(null, { texts, server: connector.name, project: project.name }));
-        if (ctx && ctx.signal && ctx.signal.aborted) throw new Error(t('commands.err.cancelled'));
+        if (ctx && ctx.signal && ctx.signal.aborted) throw new Error(t('python.interrupted'));
         if (!out) throw Object.assign(new Error(t('commands.err.review')), { refused: true });
         return { texts: out.texts, changed: Object.keys(texts).filter((k) => out.texts[k] !== texts[k]) };
       }
