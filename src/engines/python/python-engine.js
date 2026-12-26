@@ -230,7 +230,9 @@
     };
   }
 
-  D.define('engines/python', ['engines/python/catalog', 'platform/consent'], (catalog, consent) => {
+  D.define('engines/python', ['engines/python/catalog', 'platform/consent', 'engines/python/wasm-locals'], (catalog, consent, wasmLocals) => {
+    /** The worker's script: first what keeps a huge function's compilation from taking gigabytes, then the worker itself. */
+    const workerSource = () => wasmLocals.source() + '\n' + D.workers.functionSource(dataspatiumPythonWorker);
     /** Rough size of the startup wheels (numpy, pandas, micropip and their dependencies), for the progress text. */
     const STARTUP_SIZE = 8.2e6;
     /** What a closed engine lets out, in characters: printed text in all, an error, and one result. */
@@ -325,7 +327,7 @@
         let made = /** @type {any} */ (null); let info = /** @type {any} */ (null);
         // A start that fails leaves neither a worker nor a hidden frame behind: the next one makes its own.
         try {
-          made = this.worker = D.workers.create({ frame, namespace, source: D.workers.functionSource(dataspatiumPythonWorker), name: namespace === 'pyodide' ? 'python' : namespace, net: this.closed ? 'none' : 'fetch', netText: D.t('python.net.blocked'), redirectText: D.t('python.net.redirect'), evalAsScript: true });
+          made = this.worker = D.workers.create({ frame, namespace, source: workerSource(), name: namespace === 'pyodide' ? 'python' : namespace, net: this.closed ? 'none' : 'fetch', netText: D.t('python.net.blocked'), redirectText: D.t('python.net.redirect'), evalAsScript: true });
           this.worker.onmessage = (ev) => this.onMessage(ev.data);
           this.worker.onerror = (ev) => this.fail(new Error('Python worker: ' + ((ev && ev.message) || 'error')));
           this.interruptible = !!(D.capabilities && D.capabilities.sharedArrayBuffer);
@@ -488,6 +490,6 @@
         if (w) { try { w.terminate(); } catch (_err) { /* ignore */ } }
       }
     }
-    return { PythonEngine, workerSource: () => D.workers.functionSource(dataspatiumPythonWorker) };
+    return { PythonEngine, workerSource };
   });
 })();
