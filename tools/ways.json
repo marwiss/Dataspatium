@@ -51,6 +51,7 @@
       "functions": [
         "ai-work:stop",
         "ai-work:marks-clear",
+        "ai-work:log-unmark",
         "ai-work:follow",
         "ai-work:show",
         "ai-work:undo",

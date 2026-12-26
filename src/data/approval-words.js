@@ -37,7 +37,9 @@
     /** Whether a field or a property with this name and value says that something is approved or signed. @param {any} name @param {any} value @param {{own?: boolean}} [how] own: the name is the file's own word, so that a word alone in the value says it */
     function field(name, value, how = {}) {
       if (Array.isArray(value)) return value.some((v) => field(name, v, how));
-      if (value === null || value === undefined || typeof value === 'object') return false;
+      if (value === null || value === undefined) return false;
+      // A value with its type, a list, bounds or a table ({type, value}, {list}, {lower, upper}) says what is in it; its type and unit say nothing.
+      if (typeof value === 'object') return Object.entries(value).some(([k, v]) => k !== 'type' && k !== 'unit' && field(name, v, how));
       const n = plain(name); const v = plain(value);
       if (STATUS.test(n)) return approves(String(value)) || (/^(?:true|ja|yes|1)$/.test(v) && NAMED.test(n));
       if (NAMED.test(n.replace(AFTER, ' ').replace(TURNED, ' ')) && !FACT.test(n)) return !NO.test(v) && !(typeof value === 'string' && SAYS.test(v) && !approves(value)) && !/^(?:not|ej|inte|nicht|pending|awaiting|vantar)(?: |$)/.test(v);
