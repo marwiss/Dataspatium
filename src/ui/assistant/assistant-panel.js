@@ -63,7 +63,7 @@
           render();
           try {
             const r = await assistant.run({
-              provider, task, history: assistant.historyOf(s.earlier).concat(s.messages), approve, ask: run.ask(ask), signal: s.controller.signal,
+              provider, task, history: assistant.historyOf(s.earlier).concat(s.messages), approve, picture: (what) => D.require('ui/picture-ask').ask(what), ask: run.ask(ask), signal: s.controller.signal,
               onEvent: (ev) => { run.event(ev); if (ev.type === 'step') { ex.steps.push(ev.step); render(); } else if (ev.type === 'plan') { ex.plan = ev.plan; render(); } },
             });
             ex.answer = r.answer; ex.usage = r.usage; ex.all = r.steps;

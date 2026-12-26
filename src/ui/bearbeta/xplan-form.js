@@ -10,16 +10,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/xplan-form', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/collapsible', 'data/xplan-ops', 'data/xplan-edit', 'data/xplan-names', 'data/xplan-doc', 'data/xplan-check', 'data/plan-xplan', 'data/plan-xplan-fp', 'data/geo', 'io/importers/gml', 'viz/ol', 'viz/theme'], (base, basic, overlays, collapsible, ops, edit, names, docs, checks, xplan, xplanFp, geo, gml, olMod, theme) => {
-    const { h, t, i18n } = base; const T = xplan.TABLES;
-    /** The code lists' words. @type {Record<string, Record<string, any>>} */
-    const WORDS = { kind: T.KINDS, zone: T.ZONES, special: T.SPECIAL, bauweise: T.BAUWEISE, houses: T.BEBAUUNG, grenze: T.BORDER, bpStatus: T.STATUS, fpStatus: Object.assign({}, T.STATUS, { 3000: 'Planbeschluss', 4000: 'Wirksam' }), bpType: T.TYPES, fpType: xplanFp.TYPES, green: T.CLASSES.BP_GruenFlaeche[2], public: T.CLASSES.BP_GemeinbedarfsFlaeche[2], top: T.TOPS, from: Object.assign({ 1000: 'über NHN', 1100: 'über NN', 1200: 'über NHN (DHHN2016)' }, T.FROM) };
-    const CHARACTERS = { 1000: 'Festsetzung im Bebauungsplan', 2000: 'Nachrichtliche Übernahme', 6000: 'Hinweis', 7000: 'Kennzeichnung', 8000: 'Vermerk', 3000: 'Darstellung im Flächennutzungsplan', 9998: 'Unbekannt', 9999: 'Sonstiger Rechtscharakter' };
-    const CHARACTERS_BEFORE = { 1000: 'Festsetzung oder Darstellung', 2000: 'Nachrichtliche Übernahme', 3000: 'Hinweis', 4000: 'Vermerk', 5000: 'Kennzeichnung', 9998: 'Unbekannt' };
-    /** What a code is called: '' when the app has no word for it. @param {string} list @param {string} code @param {string} version */
-    function wordOf(list, code, version) { const table = list === 'character' ? (version >= '6' ? CHARACTERS : CHARACTERS_BEFORE) : list === 'soCharacter' ? {} : WORDS[list] || {}; const w = /** @type {any} */ (table)[code]; return Array.isArray(w) ? (w[0] && list === 'zone' ? `${w[0]} ${w[1]}` : w[1]) : w || ''; }
-    /** A class in words, as the reader calls it. @param {string} cls */
-    const classWord = (cls) => (cls === 'BP_BaugebietsTeilFlaeche' ? 'Baugebiet' : cls === 'FP_BebauungsFlaeche' ? 'Baufläche' : (T.CLASSES[cls] || [])[1] || xplan.TOOLS.spoken(cls));
+  D.define('ui/bearbeta/xplan-form', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/collapsible', 'data/xplan-ops', 'data/xplan-edit', 'data/xplan-names', 'data/xplan-doc', 'data/xplan-check', 'data/xplan-words', 'data/geo', 'io/importers/gml', 'viz/ol', 'viz/theme'], (base, basic, overlays, collapsible, ops, edit, names, docs, checks, words, geo, gml, olMod, theme) => {
+    const { h, t, i18n } = base; const { wordOf, classWord, lineOf } = words;
     const comma = () => i18n.formatNumber(1.5).replace(/\d/g, '') || '.';
     /** The figures shown at once for an area; the others are chosen from a list when they are wanted. */
     const FIRST = ['allgArtDerBaulNutzung', 'besondereArtDerBaulNutzung', 'GRZ', 'GFZ', 'Z', 'bauweise', 'gliederung1', 'text', 'schluessel', 'gesetzlicheGrundlage', 'name', 'nummer', 'planArt', 'rechtsstand', 'inkrafttretensDatum', 'wirksamkeitsDatum'];
@@ -183,8 +175,6 @@
         forget() { s.key = ''; }, destroy() { gone = true; if (tool) stopTool(false); },
       };
     }
-    /** One change in words. @param {any} x data/xplan-edit compare */
-    function lineOf(x) { const name = names.isText(x.cls) ? 'Textabschnitt' : /_Plan$/.test(x.cls) ? 'Plan' : classWord(x.cls); if (x.what !== 'changed') return `${name}: ${t('xplan.diff.' + x.what)}`; return `${name}: ` + x.props.map((/** @type {any} */ p) => `${names.labelOf(p.name)} ${p.from || '–'} → ${p.to || '–'}`).join('; '); }
     /** What the app's checks found, what they tried and what they did not. @param {any} r data/xplan-check */
     function checkBlock(r) {
       const wrong = r.findings.filter((/** @type {any} */ f) => f.level === 'wrong').length + r.more; const num = (/** @type {any} */ v) => (typeof v === 'number' ? i18n.formatNumber(Math.round(v * 100) / 100) : String(v === undefined ? '' : v));

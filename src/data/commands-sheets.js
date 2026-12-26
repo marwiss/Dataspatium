@@ -125,8 +125,11 @@
           let blob;
           if (format === 'pdf') blob = await sheets.pdfOf(d.id, o);
           else { blob = await sheets.svgOf(d.id, o); if (format === 'png') { const out = D.require('viz/export'); const text = await blob.text(); blob = await out.svgToPng(text, { scale: WIDTH / out.svgSize(text).width, background: '#ffffff' }); } }
-          const [file] = keep([{ name: D.require('platform/files').safeName(`${d.name} ${drawings.titleOf(def.drawings[at])}`, format), blob }], made);
-          return { file, title: drawings.titleOf(def.drawings[at]), note: note || null };
+          const title = drawings.titleOf(def.drawings[at]); const file = { name: D.require('platform/files').safeName(`${d.name} ${title}`, format), blob };
+          // The picture in the answer (data/picture-answers); a PDF stays a file.
+          const shown = format === 'pdf' ? {} : await ctx.show(await D.require('data/commands-pictures').pictureOf([file]), { datasets: [d], more: title });
+          const [kept] = keep([file], made);
+          return Object.assign({ file: kept, title, note: note || null }, shown);
         },
       });
     }

@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * The commands that read and change plans, map layers and DXF drawings (P-2785, B-404), on the pattern of the model's: one that reads
- * (query_plan, query_layer; a drawing's objects are rows and query_rows reads them), one that tries steps without changing anything
+ * (query_plan, query_layer; a drawing's objects are rows and read_rows reads them), one that tries steps without changing anything
  * (check_plan_changes, check_layer_changes, check_drawing_changes) and one that makes them one step of the dataset's log
  * (change_plan, change_layer, change_drawing). The tools of plans and layers are the AI panel's own (ai/plan-tools for a
  * comprehensive plan, ai/dp-tools for a detailed plan, ai/map-tools for a layer), so a command does what the panel's approved change
- * set does; the drawing's are the editor's (data/dxf-file). Each call is a change set of its own, applied whole or not at all.
+ * set does; a German plan's (ai/xplan-tools) change its XPlanGML as Bearbeta's form does, and the drawing's are the editor's (data/dxf-file). Each call is a change set of its own, applied whole or not at all.
  * data/commands calls `add` with its own `define`; the posts are in data/command-register.
  */
 (function () {
@@ -44,10 +44,14 @@
      */
     function add({ define, dataset, stepArgs, firstSentence, check }) {
       const NAMES = { plan: 'change_plan', layer: 'change_layer', drawing: 'change_drawing' };
-      const kits = () => D.ensure(['ai'], () => ({ comprehensive: D.require('ai/plan-tools'), detailed: D.require('ai/dp-tools'), layer: D.require('ai/map-tools') }));
+      /** A Swedish plan's tools with the comparison of two of its files, which reads another dataset than the one the panel shows the AI. */
+      function compared(tools, facts) {
+        return Object.assign({}, tools, { READ_TOOLS: tools.READ_TOOLS.concat(facts.COMPARE), read: (id, name, args, env) => (name === facts.COMPARE.name ? facts.compare(id, args) : tools.read(id, name, args, env)) });
+      }
+      const kits = () => D.ensure(['ai'], () => ({ comprehensive: compared(D.require('ai/plan-tools'), D.require('ai/plan-fact-tools')), detailed: compared(D.require('ai/dp-tools'), D.require('ai/plan-fact-tools')), german: D.require('ai/xplan-tools'), layer: D.require('ai/map-tools') }));
       const unknown = (group, name) => new Error(t('commands.err.place.tool', { name: String(name), group }));
       /** What a tool is on its way to: a plan's own kind of plan, a layer or a drawing. */
-      const forOf = { comprehensive: 'comprehensive_plan', detailed: 'detailed_plan', layer: 'layer', drawing: 'drawing' };
+      const forOf = { comprehensive: 'comprehensive_plan', detailed: 'detailed_plan', german: 'german_plan', layer: 'layer', drawing: 'drawing' }; const WORDS = { detailed_plan: 'a detailed plan', german_plan: 'a German plan with its XPlanGML file' };
 
       /** The dataset a group's commands are for, with its tools; another kind is told so. @param {string} group @param {string} ref */
       async function target(group, ref) {
@@ -57,7 +61,9 @@
           return { d, tools: all.layer, changes: D.require('data/map-changeset') };
         }
         if (d.kind !== 'plan') throw new Error(t('commands.err.plan', { name: d.name }));
-        const plan = (await datasets.ensureOpen(d.id)).meta.plan || {}; const comprehensive = plan.slag === 'oversiktsplan';
+        // A German plan with its file is read and changed there, the comprehensive (Flächennutzungsplan) as well as the detailed.
+        const meta = (await datasets.ensureOpen(d.id)).meta; if (D.require('data/xplan-ops').holds(meta)) return { d, tools: all.german, changes: all.german };
+        const plan = meta.plan || {}; const comprehensive = plan.slag === 'oversiktsplan';
         // The detailed plan's tools are the Swedish regulation's, as in the plan's panel; another country's plan keeps its own rules.
         if (!comprehensive && plan.land && plan.land !== 'SE') throw new Error(t('commands.err.plan.land', { name: d.name }));
         return { d, tools: comprehensive ? all.comprehensive : all.detailed, changes: D.require('data/plan-edit') };
@@ -177,7 +183,7 @@
       async function toolsOf(group) {
         if (group === 'drawing') return DRAWING.map((tool) => ({ tool, writes: true, group, for: forOf.drawing }));
         const all = await kits();
-        return (group === 'layer' ? ['layer'] : ['comprehensive', 'detailed']).flatMap((k) => all[k].WRITE_TOOLS.map((tool) => ({ tool, writes: true, group, for: forOf[k] }))
+        return (group === 'layer' ? ['layer'] : ['comprehensive', 'detailed', 'german']).flatMap((k) => (k !== 'german' || D.require('data/country').shows('view:xplan-edit') ? all[k].WRITE_TOOLS : []).map((tool) => ({ tool, writes: true, group, for: forOf[k] }))
           .concat(all[k].READ_TOOLS.map((tool) => ({ tool, writes: false, group, for: forOf[k] })))).filter((x) => !PANEL.has(x.tool.name));
       }
       const row = (x) => ({ address: x.group + '.' + x.tool.name, id: x.tool.name, group: x.group, for: x.for, title: firstSentence(x.tool.description), writes: x.writes });
@@ -190,7 +196,7 @@
         shows(group);
         const hits = (await toolsOf(group)).filter((x) => x.tool.name === name);
         if (!hits.length) throw unknown(group, name);
-        const parameters = hits[0].tool.parameters; const help = hits.map((x) => x.tool.description).join(' For a detailed plan: ');
+        const parameters = hits[0].tool.parameters; const help = hits.filter((x, i) => !i || x.tool.description !== hits[0].tool.description).map((x, i) => (i ? `For ${/** @type {any} */ (WORDS)[x.for]}: ` : '') + x.tool.description).join(' ');
         return Object.assign(row(hits[0]), hits.length > 1 ? { for: 'plan' } : {}, { help: help + (parameters.properties.copy_from ? COPY : ''), parameters });
       }
       /** Told before the person is asked to approve a step: an operation that does not exist, or not for the dataset. */

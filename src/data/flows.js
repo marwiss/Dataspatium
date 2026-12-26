@@ -355,7 +355,7 @@
         },
       };
       /** A format that is not a table's own, which an engine or its kind's writer makes, or null. @param {string} id */
-      const ownFormat = (id) => exporter.FORMATS.find((f) => f.id === id && (f.kind || f.viaR || f.tool)) || null;
+      const ownFormat = (id) => exporter.FORMATS.find((f) => f.id === id && (f.kind || f.viaR || f.tool || f.issues)) || null;
       /** @type {((q: {question: string, options: any[], free: boolean, signal?: AbortSignal}) => Promise<any>)|null} */ let asker = null;
       /** Who answers the step ask: the shell's dialog, a test's stand-in, or nobody (the step then fails). */
       function setAsker(fn) { asker = typeof fn === 'function' ? fn : null; }
@@ -436,13 +436,13 @@
       }
 
       /** What is wrong with a list of steps (a type the app lacks, a command it lacks, too deep), or null when it can run. */
-      function check(steps, depth = 0) {
+      function check(steps, depth = 0, loose = false) {
         if (!Array.isArray(steps)) return t('flows.err.steps');
         if (depth > MAX_DEPTH) return t('flows.err.deep');
         for (const s of steps) {
           if (!s || typeof s !== 'object' || !STEP_TYPES.includes(s.type)) return t('flows.err.step.type', { type: String(s && s.type) });
-          if (s.type === 'command' && !D.require('data/commands').get(s.params && s.params.command)) return t('flows.err.step.command', { name: String((s.params && s.params.command) || '') });
-          for (const b of STEPS[s.type].branches || []) { const problem = check(s[b] || [], depth + 1); if (problem) return problem; }
+          if (s.type === 'command' && !loose && !D.require('data/commands').get(s.params && s.params.command)) return t('flows.err.step.command', { name: String((s.params && s.params.command) || '') });
+          for (const b of STEPS[s.type].branches || []) { const problem = check(s[b] || [], depth + 1, loose); if (problem) return problem; }
         }
         return null;
       }

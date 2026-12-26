@@ -25,6 +25,8 @@
       { id: 'datapackage', key: 'export.format.datapackage', ext: 'zip' },
       { id: 'dcat', key: 'export.format.dcat', ext: 'rdf' },
       { id: 'quality', key: 'export.format.quality', ext: 'docx' },
+      // Issues read from a BCF file or made here (io/exporters/bcf-file, P-2881), reviewed as the file is made.
+      { id: 'bcf', key: 'export.format.bcf', ext: 'bcfzip', issues: true },
       { id: 'parquet', key: 'export.format.parquet', ext: 'parquet', viaR: true },
       { id: 'sav', key: 'export.format.sav', ext: 'sav', viaR: true },
       { id: 'dta', key: 'export.format.dta', ext: 'dta', viaR: true },
@@ -173,7 +175,8 @@
       const own = kinds.shown(meta);
       const from = meta && meta.model && meta.model.converted && meta.model.converted.from;
       const holds = (type) => !!(meta && meta.model && (meta.model.types || []).some((x) => x && String(x.name).toLowerCase() === type.toLowerCase()));
-      return FORMATS.filter((f) => f.id !== 'plan-xplan' || !!(meta && meta.plan && meta.plan.andrad)).filter((f) => !f.from || f.from === from).filter((f) => !f.has || holds(f.has)).filter((f) => !f.land || D.require('data/country').applies(f.land)).filter((f) => !f.tool || (meta && meta.source && meta.source.tool === f.tool))
+      const has = (name) => ((meta && meta.columns) || []).some((c) => c.name === name); const issues = !!(meta && meta.source && meta.source.format === 'bcf' && has('guid') && has('title') && !has('topic_guid'));
+      return FORMATS.filter((f) => !f.issues || issues).filter((f) => f.id !== 'plan-xplan' || !!(meta && meta.plan && meta.plan.andrad)).filter((f) => !f.from || f.from === from).filter((f) => !f.has || holds(f.has)).filter((f) => !f.land || D.require('data/country').applies(f.land)).filter((f) => !f.tool || (meta && meta.source && meta.source.tool === f.tool))
         .filter((f) => !f.kind || (meta && (meta.kind === f.kind || (f.kind === 'graph' && kinds.isGraph(meta))) && (!f.modelFormat || f.modelFormat === (dxf ? 'dxf' : 'ifc')) && (!f.planSlag || (meta.plan && meta.plan.slag === f.planSlag)) && (!f.planLand || !meta.plan || !meta.plan.land || meta.plan.land === f.planLand) && (!f.digitised || !!(meta.planWork && (meta.planWork.provisions || []).length)) && (own || f.original)))
         .map((f) => (f.id === 'model-original' && dxf ? Object.assign({}, f, { ext: 'dxf' }) : f))
         // A mesh model (data/mesh-model: OBJ, STL, CityJSON, LandXML) keeps the file it was read from, under its own extension.
@@ -597,7 +600,7 @@
      * The formats a dataset can leave in as a file sent elsewhere (a server, a share): every format that can work for it, except the
      * one that carries its original file, which is a choice of its own. @param {any} meta @param {{geometry?: boolean}} [facts]
      */
-    function sendFormats(meta, facts = {}) { return formatsFor(meta, facts).filter((f) => !f.unavailable && !CARRIES.has(f.id)); }
+    function sendFormats(meta, facts = {}) { return formatsFor(meta, facts).filter((f) => !f.unavailable && !f.issues && !CARRIES.has(f.id)); }
     /** The whole formats that carry a dataset's own files as they came, rather than something written from its tables. */
     const CARRIES = new Set(['model-original', 'raster-original', 'ids-original', 'document-originals', 'images-zip', 'ifcx-original']);
     /**

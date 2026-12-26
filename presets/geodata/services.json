@@ -15,6 +15,7 @@
    "about": {
     "sv": "DeSO, RegSO, tätorter, kommuner och län.",
     "en": "DeSO, RegSO, urban areas, municipalities and counties.",
+    "de": "DeSO, RegSO, Ortschaften, Gemeinden und Provinzen.",
     "da": "DeSO, RegSO, byområder, kommuner og län.",
     "nb": "DeSO, RegSO, tettsteder, kommuner og län.",
     "fi": "DeSO, RegSO, taajamat, kunnat ja läänit.",
@@ -33,7 +34,8 @@
    "license": "CC0 1.0",
    "about": {
     "sv": "Jordartskartan 1:25 000–1:100 000: grundlager, översta ytlager, landformer, blockighet med mera.",
-    "en": "The soil map 1:25,000–1:100,000: base layer, top surface layer, landforms, bouldery ground and more."
+    "en": "The soil map 1:25,000–1:100,000: base layer, top surface layer, landforms, bouldery ground and more.",
+    "de": "Die Bodenkarte 1:25 000–1:100 000: Grundschicht, Deckschicht, Landformen, blockreicher Boden und mehr."
    }
   },
   {
@@ -47,7 +49,8 @@
    "license": "CC0 1.0",
    "about": {
     "sv": "Berggrundskartan 1:50 000–1:250 000: geologiska enheter, deformationszoner och bergarter.",
-    "en": "The bedrock map 1:50,000–1:250,000: geological units, deformation zones and rock types."
+    "en": "The bedrock map 1:50,000–1:250,000: geological units, deformation zones and rock types.",
+    "de": "Die Festgesteinskarte 1:50 000–1:250 000: geologische Einheiten, Deformationszonen und Gesteinsarten."
    }
   },
   {
@@ -61,7 +64,8 @@
    "license": "CC0 1.0",
    "about": {
     "sv": "Brunnsarkivet: brunnar med djup, jorddjup, kapacitet och användning; fastighetsbeteckningen följer med.",
-    "en": "The well archive: wells with depth, soil depth, capacity and use; the property designation comes along."
+    "en": "The well archive: wells with depth, soil depth, capacity and use; the property designation comes along.",
+    "de": "Das Brunnenarchiv: Brunnen mit Tiefe, Bodentiefe, Ergiebigkeit und Nutzung; die Grundstücksbezeichnung kommt mit."
    }
   },
   {
@@ -75,7 +79,8 @@
    "license": "CC0 1.0",
    "about": {
     "sv": "Grundvattenmagasin, grundvattendelare och grundvattnets strömningsriktningar.",
-    "en": "Groundwater aquifers, groundwater divides and flow directions."
+    "en": "Groundwater aquifers, groundwater divides and flow directions.",
+    "de": "Grundwasserleiter, Grundwasserscheiden und Fließrichtungen."
    }
   },
   {
@@ -91,6 +96,7 @@
    "about": {
     "sv": "Skyddade områden, vattenförekomster, fiske.",
     "en": "Protected areas, water bodies, fisheries.",
+    "de": "Schutzgebiete, Wasserkörper, Fischerei.",
     "da": "Beskyttede områder, vandforekomster, fiskeri.",
     "nb": "Verneområder, vannforekomster, fiske.",
     "fi": "Suojelualueet, vesimuodostumat, kalastus.",
@@ -109,6 +115,7 @@
    "about": {
     "sv": "Nationalparker, naturreservat, Natura 2000 och andra skyddade områden.",
     "en": "National parks, nature reserves, Natura 2000 and other protected areas.",
+    "de": "Nationalparks, Naturreservate, Natura 2000 und andere Schutzgebiete.",
     "da": "Nationalparker, naturreservater, Natura 2000 og andre beskyttede områder.",
     "nb": "Nasjonalparker, naturreservater, Natura 2000 og andre verneområder.",
     "fi": "Kansallispuistot, luonnonsuojelualueet, Natura 2000 ja muut suojelualueet.",
@@ -126,7 +133,8 @@
    "license": "Inga tillämpliga villkor (MCF)",
    "about": {
     "sv": "Översvämningskartering, hot- och riskkartor, översiktlig stabilitetskartering, skyddsrum, brandstationer, Seveso och olyckor. Ange ett område för översvämningsytorna.",
-    "en": "Flood mapping, flood hazard and risk maps, landslide susceptibility, civil defence shelters, fire stations, Seveso sites and accidents. Give an area for the flood extents."
+    "en": "Flood mapping, flood hazard and risk maps, landslide susceptibility, civil defence shelters, fire stations, Seveso sites and accidents. Give an area for the flood extents.",
+    "de": "Überschwemmungskartierung, Hochwassergefahren- und Hochwasserrisikokarten, Rutschungsgefährdung, Schutzräume, Feuerwachen, Seveso-Betriebe und Unfälle. Für die Überschwemmungsflächen ein Gebiet angeben."
    }
   },
   {
@@ -141,6 +149,7 @@
    "about": {
     "sv": "Artfynd ur Artportalen och andra källor: alla fynd, invasiva arter, rödlistade arter och värdefulla träd. Skyddade fynd ingår inte. Observatörernas namn följer med; granskningen före delning föreslår att de pseudonymiseras.",
     "en": "Species observations from Artportalen and other sources: all observations, invasive species, red-listed species and valuable trees. Protected observations are not included. Observers' names come along; the review before sharing proposes to pseudonymise them.",
+    "de": "Artenbeobachtungen aus Artportalen und anderen Quellen: alle Beobachtungen, invasive Arten, Arten der Roten Liste und schützenswerte Bäume. Geschützte Beobachtungen sind nicht enthalten. Die Namen der Beobachter kommen mit; die Durchsicht vor dem Teilen schlägt vor, sie zu pseudonymisieren.",
     "da": "Artsfund fra Artportalen og andre kilder: alle fund, invasive arter, rødlistede arter og værdifulde træer. Beskyttede fund er ikke med. Observatørernes navne følger med; gennemgangen før deling foreslår at pseudonymisere dem.",
     "nb": "Artsfunn fra Artportalen og andre kilder: alle funn, invaderende arter, rødlistede arter og verdifulle trær. Beskyttede funn er ikke med. Observatørenes navn følger med; gjennomgangen før deling foreslår å pseudonymisere dem.",
     "nn": "Artsfunn frå Artportalen og andre kjelder: alle funn, invaderande artar, raudlista artar og verdfulle tre. Verna funn er ikkje med. Namna til observatørane følgjer med; gjennomgangen før deling føreslår å pseudonymisere dei.",
@@ -162,6 +171,7 @@
    "about": {
     "sv": "45 objekttyper ur Nationella vägdatabasen, som hastighetsgränser, vägnummer, bärighet och korsningar, i ett område du anger; kräver en kostnadsfri nyckel från data.trafikverket.se.",
     "en": "45 object types from the national road database, such as speed limits, road numbers, bearing capacity and junctions, in an area you give; requires a free key from data.trafikverket.se.",
+    "de": "45 Objekttypen der nationalen Straßendatenbank, etwa Geschwindigkeitsbegrenzungen, Straßennummern, Tragfähigkeit und Knoten, in einem angegebenen Gebiet; erfordert einen kostenlosen Schlüssel von data.trafikverket.se.",
     "da": "45 objekttyper fra den svenske nationale vejdatabase, som hastighedsgrænser, vejnumre, bæreevne og kryds, i et område du angiver; kræver en gratis nøgle fra data.trafikverket.se.",
     "nb": "45 objekttyper fra den svenske nasjonale vegdatabasen, som fartsgrenser, vegnummer, bæreevne og kryss, i et område du angir; krever en gratis nøkkel fra data.trafikverket.se.",
     "nn": "45 objekttypar frå den svenske nasjonale vegdatabasen, som fartsgrenser, vegnummer, bereevne og kryss, i eit område du gjev; krev ein gratis nøkkel frå data.trafikverket.se.",
@@ -182,6 +192,7 @@
    "about": {
     "sv": "Kulturmiljöregistrets lämningar.",
     "en": "The remains of the cultural heritage register.",
+    "de": "Die Bodendenkmäler des schwedischen Kulturerberegisters.",
     "da": "Kulturmiljøregistrets fortidsminder.",
     "nb": "Kulturmiljøregisterets kulturminner.",
     "fi": "Kulttuuriympäristörekisterin muinaisjäännökset.",
@@ -201,6 +212,7 @@
    "about": {
     "sv": "Nyckelbiotoper, avverkningsanmälningar, naturvärden.",
     "en": "Key habitats, felling notifications, natural values.",
+    "de": "Schlüsselbiotope, Anmeldungen von Holzeinschlag, Naturwerte.",
     "da": "Nøglebiotoper, fældningsanmeldelser, naturværdier.",
     "nb": "Nøkkelbiotoper, hogstmeldinger, naturverdier.",
     "fi": "Avainbiotoopit, hakkuuilmoitukset, luontoarvot.",
@@ -220,7 +232,8 @@
    "license": "CC0 1.0 (kräver nyckel)",
    "about": {
     "sv": "Digitala detaljplaner, hela planer med alla bestämmelser; nyckel som alla kan få utan kostnad genom Geotorget.",
-    "en": "Digital detailed plans, whole plans with every provision; a key anyone can get free of charge through Geotorget."
+    "en": "Digital detailed plans, whole plans with every provision; a key anyone can get free of charge through Geotorget.",
+    "de": "Digitale Bebauungspläne (detaljplaner), ganze Pläne mit allen Festsetzungen; den Schlüssel erhalten alle kostenlos über Geotorget."
    }
   },
   {
@@ -236,7 +249,8 @@
    "license": "CC0 1.0 (kräver nyckel)",
    "about": {
     "sv": "Byggnader ur den nationella geodataplattformen; nyckel som alla kan få utan kostnad genom Geotorget.",
-    "en": "Buildings from the national geodata platform; a key anyone can get free of charge through Geotorget."
+    "en": "Buildings from the national geodata platform; a key anyone can get free of charge through Geotorget.",
+    "de": "Gebäude aus der nationalen Geodatenplattform; den Schlüssel erhalten alle kostenlos über Geotorget."
    }
   },
   {
@@ -252,7 +266,8 @@
    "license": "CC0 1.0 (kräver nyckel)",
    "about": {
     "sv": "Strandskyddsområden ur den nationella geodataplattformen; nyckel som alla kan få utan kostnad genom Geotorget.",
-    "en": "Shore protection areas from the national geodata platform; a key anyone can get free of charge through Geotorget."
+    "en": "Shore protection areas from the national geodata platform; a key anyone can get free of charge through Geotorget.",
+    "de": "Uferschutzgebiete (strandskydd) aus der nationalen Geodatenplattform; den Schlüssel erhalten alle kostenlos über Geotorget."
    }
   },
   {
@@ -268,7 +283,8 @@
    "license": "CC0 1.0 (kräver nyckel)",
    "about": {
     "sv": "Kulturhistoriska lämningar ur den nationella geodataplattformen; nyckel som alla kan få utan kostnad genom Geotorget.",
-    "en": "Cultural heritage remains from the national geodata platform; a key anyone can get free of charge through Geotorget."
+    "en": "Cultural heritage remains from the national geodata platform; a key anyone can get free of charge through Geotorget.",
+    "de": "Kulturhistorische Überreste aus der nationalen Geodatenplattform; den Schlüssel erhalten alle kostenlos über Geotorget."
    }
   },
   {
@@ -284,7 +300,8 @@
    "license": "CC0 1.0 (kräver nyckel)",
    "about": {
     "sv": "Gränsen för fjällnära skog ur den nationella geodataplattformen; nyckel som alla kan få utan kostnad genom Geotorget.",
-    "en": "The boundary of forest near the mountains from the national geodata platform; a key anyone can get free of charge through Geotorget."
+    "en": "The boundary of forest near the mountains from the national geodata platform; a key anyone can get free of charge through Geotorget.",
+    "de": "Die Grenze des gebirgsnahen Waldes aus der nationalen Geodatenplattform; den Schlüssel erhalten alle kostenlos über Geotorget."
    }
   },
   {
@@ -300,7 +317,8 @@
    "license": "CC0 1.0 (kräver nyckel)",
    "about": {
     "sv": "Kommunernas översiktsplaner ur den nationella geodataplattformen, en samling per kommun (sökningens version 2, i WGS 84); specifikationen är ett test (Test 5), och sökningen version 2 gick 2026-11-28 inte att prenumerera på i API-portalen, varken i produktionen eller i testportalen, så källan ger 401 eller 403 tills Lantmäteriet öppnar den. Samma nyckel som detaljplanerna, som alla kan få utan kostnad genom Geotorget.",
-    "en": "The municipalities' comprehensive plans from the national geodata platform, one collection per municipality (search version 2, in WGS 84); the specification is a test (Test 5), and on 2026-11-28 search version 2 could not be subscribed to in the API portal, neither in production nor in the test portal, so the source answers 401 or 403 until Lantmäteriet opens it. The same key as the detailed plans, which anyone can get free of charge through Geotorget."
+    "en": "The municipalities' comprehensive plans from the national geodata platform, one collection per municipality (search version 2, in WGS 84); the specification is a test (Test 5), and on 2026-11-28 search version 2 could not be subscribed to in the API portal, neither in production nor in the test portal, so the source answers 401 or 403 until Lantmäteriet opens it. The same key as the detailed plans, which anyone can get free of charge through Geotorget.",
+    "de": "Die Flächennutzungspläne (översiktsplaner) der Gemeinden aus der nationalen Geodatenplattform, eine Sammlung je Gemeinde (Suchversion 2, in WGS 84); die Spezifikation ist ein Test (Test 5), und am 2026-11-28 ließ sich Suchversion 2 im API-Portal weder in der Produktion noch im Testportal abonnieren, daher antwortet die Quelle mit 401 oder 403, bis Lantmäteriet sie öffnet. Derselbe Schlüssel wie für die Bebauungspläne, den alle kostenlos über Geotorget erhalten."
    }
   },
   {
@@ -317,6 +335,7 @@
    "about": {
     "sv": "Byggnader, marktäcke, ortnamn, fastighetsindelning och adresser som filer, ortofoton, markhöjdmodellen, laserdata och kartor inom ett område du anger; filerna hämtas med en kostnadsfri nyckel från Geotorget.",
     "en": "Buildings, land cover, place names, property division and addresses as files, orthophotos, the terrain model, laser data and maps within an area you give; the files are fetched with a free key from Geotorget.",
+    "de": "Gebäude, Bodenbedeckung, Ortsnamen, Grundstücksgrenzen und Adressen als Dateien, Orthofotos, das Geländemodell, Laserdaten und Karten in einem angegebenen Gebiet; die Dateien werden mit einem kostenlosen Schlüssel aus Geotorget abgerufen.",
     "da": "Bygninger, arealdække, stednavne, matrikelinddeling og adresser som filer, ortofotos, terrænmodellen, laserdata og kort inden for et område, du angiver; filerne hentes med en gratis nøgle fra Geotorget.",
     "nb": "Bygninger, arealdekke, stedsnavn, eiendomsinndeling og adresser som filer, ortofoto, terrengmodellen, laserdata og kart innenfor et område du angir; filene hentes med en gratis nøkkel fra Geotorget.",
     "nn": "Bygningar, arealdekke, stadnamn, eigedomsinndeling og adresser som filer, ortofoto, terrengmodellen, laserdata og kart innanfor eit område du gjev; filene blir henta med ein gratis nøkkel frå Geotorget.",
@@ -337,6 +356,7 @@
    "about": {
     "sv": "Sök fler tjänster i den nationella katalogen.",
     "en": "Search for more services in the national catalogue.",
+    "de": "Weitere Dienste im nationalen Katalog suchen.",
     "da": "Søg flere tjenester i det nationale katalog.",
     "nb": "Søk flere tjenester i den nasjonale katalogen.",
     "fi": "Hae lisää palveluja kansallisesta luettelosta.",
@@ -355,7 +375,8 @@
    "license": "Villkor anges inte av tjänsten",
    "about": {
     "sv": "Hela detaljplaner i NGP-form för Sundsvall, Örnsköldsvik, Härnösand, Timrå, Ånge, Kramfors och Sollefteå, utan nyckel; sök på namn eller beteckning.",
-    "en": "Whole detailed plans in NGP form for Sundsvall, Örnsköldsvik, Härnösand, Timrå, Ånge, Kramfors and Sollefteå, without a key; search by name or designation."
+    "en": "Whole detailed plans in NGP form for Sundsvall, Örnsköldsvik, Härnösand, Timrå, Ånge, Kramfors and Sollefteå, without a key; search by name or designation.",
+    "de": "Ganze Bebauungspläne in der NGP-Form für Sundsvall, Örnsköldsvik, Härnösand, Timrå, Ånge, Kramfors und Sollefteå, ohne Schlüssel; Suche nach Name oder Bezeichnung."
    }
   },
   {
@@ -370,6 +391,7 @@
    "about": {
     "sv": "Detaljplaner och planbestämmelser i NGP-form (även grannkommuners, under RIGES), översiktsplanens områden och andra kommunala lager.",
     "en": "Detailed development plans and plan provisions in NGP form (neighbouring municipalities' too, under RIGES), the comprehensive plan's areas and other municipal layers.",
+    "de": "Bebauungspläne und Festsetzungen in der NGP-Form (auch die der Nachbargemeinden, unter RIGES), die Flächen des Flächennutzungsplans und andere Ebenen der Gemeinde.",
     "da": "Detaljplaner og planbestemmelser i NGP-form (også nabokommuners, under RIGES), oversigtsplanens områder og andre kommunale lag.",
     "nb": "Detaljplaner og planbestemmelser i NGP-form (også nabokommuners, under RIGES), oversiktsplanens områder og andre kommunale lag.",
     "fi": "Asemakaavat ja kaavamääräykset NGP-muodossa (myös naapurikuntien, nimiavaruudessa RIGES), yleiskaavan alueet ja muita kunnan tasoja.",
@@ -388,7 +410,8 @@
    "license": "CC0 1.0",
    "about": {
     "sv": "Ytorna för gällande planer och pågående detaljplaner i Karlstad, med stadsdelar, lediga tomter och parker; bestämmelserna ingår inte.",
-    "en": "The areas of plans in force and detailed plans in progress in Karlstad, with city districts, vacant plots and parks; the provisions are not included."
+    "en": "The areas of plans in force and detailed plans in progress in Karlstad, with city districts, vacant plots and parks; the provisions are not included.",
+    "de": "Die Gebiete geltender Pläne und laufender Bebauungspläne in Karlstad, mit Stadtteilen, freien Grundstücken und Parks; die Festsetzungen sind nicht enthalten."
    }
   },
   {
@@ -403,7 +426,8 @@
    "license": "CC0 1.0",
    "about": {
     "sv": "Ytorna för gällande planer och pågående detaljplaner i Umeå med akt, skede och projektsida; bestämmelserna ingår inte.",
-    "en": "The areas of plans in force and detailed plans in progress in Umeå with file number, stage and project page; the provisions are not included."
+    "en": "The areas of plans in force and detailed plans in progress in Umeå with file number, stage and project page; the provisions are not included.",
+    "de": "Die Gebiete geltender Pläne und laufender Bebauungspläne in Umeå mit Aktenzeichen, Etappe und Projektseite; die Festsetzungen sind nicht enthalten."
    }
   },
   {
@@ -418,7 +442,8 @@
    "license": "CC0 1.0",
    "about": {
     "sv": "Ytorna för gällande planer i Gävle med akt, namn, ändamål och länk till planarkivet; bestämmelserna ingår inte.",
-    "en": "The areas of plans in force in Gävle with file number, name, purpose and a link to the plan archive; the provisions are not included."
+    "en": "The areas of plans in force in Gävle with file number, name, purpose and a link to the plan archive; the provisions are not included.",
+    "de": "Die Gebiete geltender Pläne in Gävle mit Aktenzeichen, Name, Zweck und einem Link zum Planarchiv; die Festsetzungen sind nicht enthalten."
    }
   },
   {
@@ -432,7 +457,8 @@
    "license": "CC BY 4.0",
    "about": {
     "sv": "De skånska kommunernas översiktsplaner som områden med länkar till dokument och kartor (inte alla planer), regionala grönstråk, cykelleder och pendlingspotential.",
-    "en": "The comprehensive plans of Skåne's municipalities as areas with links to documents and maps (not every plan), regional green corridors, cycle routes and commuting potential."
+    "en": "The comprehensive plans of Skåne's municipalities as areas with links to documents and maps (not every plan), regional green corridors, cycle routes and commuting potential.",
+    "de": "Die Flächennutzungspläne der Gemeinden in Skåne als Flächen mit Links zu Dokumenten und Karten (nicht jeder Plan), regionale Grünzüge, Radwege und Pendelpotenzial."
    }
   },
   {
@@ -448,6 +474,7 @@
    "about": {
     "sv": "Fylken och kommuner i Norge.",
     "en": "Counties and municipalities of Norway.",
+    "de": "Provinzen und Gemeinden Norwegens.",
     "da": "Fylker og kommuner i Norge.",
     "nb": "Fylker og kommuner i Norge.",
     "fi": "Norjan fylket ja kunnat.",
@@ -467,6 +494,7 @@
    "about": {
     "sv": "Fastighetsskiften ur matrikeln; begränsa alltid med ett område.",
     "en": "Cadastral parcels; always limit by an area.",
+    "de": "Flurstücke; immer auf ein Gebiet begrenzen.",
     "da": "Ejendomsparceller fra matriklen; begræns altid med et område.",
     "nb": "Eiendomsteiger fra matrikkelen; begrens alltid med et område.",
     "fi": "Kiinteistöpalstat kiinteistörekisteristä; rajaa aina alueella.",
@@ -485,6 +513,7 @@
    "about": {
     "sv": "Ortnamn i Norge med läge och namntyp.",
     "en": "Place names of Norway with position and type.",
+    "de": "Ortsnamen Norwegens mit Lage und Typ.",
     "da": "Stednavne i Norge med position og navnetype.",
     "nb": "Stedsnavn i Norge med posisjon og navnetype.",
     "fi": "Norjan paikannimet sijainnilla ja tyypillä.",
@@ -503,6 +532,7 @@
    "about": {
     "sv": "Naturvård, förorenad mark, friluftsliv och miljödata från Norge.",
     "en": "Nature conservation, contaminated land, outdoor recreation and environmental data of Norway.",
+    "de": "Naturschutz, Altlasten, Naherholung und Umweltdaten Norwegens.",
     "da": "Naturbeskyttelse, forurenet jord, friluftsliv og miljødata fra Norge.",
     "nb": "Naturvern, forurenset grunn, friluftsliv og miljødata.",
     "fi": "Luonnonsuojelu, pilaantunut maa, ulkoilu ja ympäristötiedot Norjasta.",
@@ -521,7 +551,8 @@
    "license": "No conditions (open data)",
    "about": {
     "sv": "Kommunens reguleringsplaner med arealformål, hensynssoner och reglerade höjder; en hel plan hämtas med planid eller namn.",
-    "en": "The municipality's detailed zoning plans with land-use purposes, consideration zones and regulated heights; a whole plan is fetched by its id or name."
+    "en": "The municipality's detailed zoning plans with land-use purposes, consideration zones and regulated heights; a whole plan is fetched by its id or name.",
+    "de": "Die Bebauungspläne (reguleringsplaner) der Gemeinde mit Nutzungszwecken, Berücksichtigungszonen und festgesetzten Höhen; ein ganzer Plan wird über Kennung oder Namen abgerufen."
    }
   },
   {
@@ -536,7 +567,8 @@
    "license": "No conditions (open data)",
    "about": {
     "sv": "Kommunens reguleringsplaner med arealformål, hensynssoner och reglerade höjder; en hel plan hämtas med planid eller namn.",
-    "en": "The municipality's detailed zoning plans with land-use purposes, consideration zones and regulated heights; a whole plan is fetched by its id or name."
+    "en": "The municipality's detailed zoning plans with land-use purposes, consideration zones and regulated heights; a whole plan is fetched by its id or name.",
+    "de": "Die Bebauungspläne (reguleringsplaner) der Gemeinde mit Nutzungszwecken, Berücksichtigungszonen und festgesetzten Höhen; ein ganzer Plan wird über Kennung oder Namen abgerufen."
    }
   },
   {
@@ -551,7 +583,8 @@
    "license": "No conditions (open data)",
    "about": {
     "sv": "Kommunens reguleringsplaner med arealformål, hensynssoner och reglerade höjder; en hel plan hämtas med planid eller namn.",
-    "en": "The municipality's detailed zoning plans with land-use purposes, consideration zones and regulated heights; a whole plan is fetched by its id or name."
+    "en": "The municipality's detailed zoning plans with land-use purposes, consideration zones and regulated heights; a whole plan is fetched by its id or name.",
+    "de": "Die Bebauungspläne (reguleringsplaner) der Gemeinde mit Nutzungszwecken, Berücksichtigungszonen und festgesetzten Höhen; ein ganzer Plan wird über Kennung oder Namen abgerufen."
    }
   },
   {
@@ -565,7 +598,8 @@
    "license": "NLOD 2.0",
    "about": {
     "sv": "Kulturminnen i Norge ur Askeladden: lokaliteter, enkeltminnen och säkringszoner.",
-    "en": "Cultural heritage sites of Norway from Askeladden: localities, single monuments and safety zones."
+    "en": "Cultural heritage sites of Norway from Askeladden: localities, single monuments and safety zones.",
+    "de": "Kulturdenkmäler Norwegens aus Askeladden: Fundorte, einzelne Denkmäler und Sicherheitszonen."
    }
   },
   {
@@ -581,6 +615,7 @@
    "about": {
     "sv": "Kommuner, landskap, postnummerområden och befolkningsrutnät.",
     "en": "Municipalities, regions, postal code areas and population grids.",
+    "de": "Gemeinden, Landschaften, Postleitzahlgebiete und Bevölkerungsraster.",
     "da": "Kommuner, landskaber, postnummerområder og befolkningsgitre.",
     "nb": "Kommuner, landskap, postnummerområder og befolkningsrutenett.",
     "fi": "Kunnat, maakunnat, postinumeroalueet ja väestöruudukot.",
@@ -599,7 +634,8 @@
    "license": "CC BY 4.0",
    "about": {
     "sv": "Naturskyddsområden, Natura 2000, ödemarksområden och skyddade byggnader i Finland.",
-    "en": "Nature reserves, Natura 2000, wilderness areas and protected buildings in Finland."
+    "en": "Nature reserves, Natura 2000, wilderness areas and protected buildings in Finland.",
+    "de": "Naturschutzgebiete, Natura 2000, Wildnisgebiete und geschützte Gebäude in Finnland."
    }
   },
   {
@@ -613,7 +649,8 @@
    "license": "CC BY 4.0",
    "about": {
     "sv": "Avrinningsområden, vattendrag och vattennätets noder i Finland.",
-    "en": "Catchments, watercourses and the nodes of the water network in Finland."
+    "en": "Catchments, watercourses and the nodes of the water network in Finland.",
+    "de": "Einzugsgebiete, Gewässer und die Knoten des Gewässernetzes in Finnland."
    }
   },
   {
@@ -628,6 +665,7 @@
    "about": {
     "sv": "Stadens kartlager: fastigheter, adresser, byggnader, stadsdelar; planindex och kaavayksiköt (byggrätt).",
     "en": "The city's map layers: properties, addresses, buildings, districts.",
+    "de": "Die Kartenebenen der Stadt: Grundstücke, Adressen, Gebäude, Stadtteile.",
     "da": "Byens kortlag: ejendomme, adresser, bygninger, bydele.",
     "nb": "Byens kartlag: eiendommer, adresser, bygninger, bydeler.",
     "fi": "Kaupungin karttatasot: kiinteistöt, osoitteet, rakennukset, kaupunginosat.",
@@ -646,6 +684,7 @@
    "about": {
     "sv": "Vägar, järnvägar och farleder i Finland (OGC API Features).",
     "en": "Roads, railways and fairways of Finland (OGC API Features).",
+    "de": "Straßen, Eisenbahnen und Fahrwasser Finnlands (OGC API Features).",
     "da": "Veje, jernbaner og sejlrender i Finland (OGC API Features).",
     "nb": "Veier, jernbaner og farleder i Finland (OGC API Features).",
     "fi": "Tiet, radat ja väylät (OGC API Features).",
@@ -664,6 +703,7 @@
    "about": {
     "sv": "Natur- och miljödata för Danmark: skyddad natur, jordförorening, vatten.",
     "en": "Nature and environment data of Denmark: protected nature, soil pollution, water.",
+    "de": "Natur- und Umweltdaten Dänemarks: geschützte Natur, Bodenverunreinigungen, Wasser.",
     "da": "Natur- og miljødata: beskyttet natur, jordforurening, vand.",
     "nb": "Natur- og miljødata for Danmark: vernet natur, jordforurensning, vann.",
     "fi": "Tanskan luonto- ja ympäristötiedot: suojeltu luonto, maaperän pilaantuminen, vesi.",
@@ -682,6 +722,7 @@
    "about": {
     "sv": "Kommunens kartlager: byggnader, grönområden, trafik, planer.",
     "en": "The municipality's map layers: buildings, green areas, traffic, plans.",
+    "de": "Die Kartenebenen der Gemeinde: Gebäude, Grünflächen, Verkehr, Pläne.",
     "da": "Kommunens kortlag: bygninger, grønne områder, trafik, planer.",
     "nb": "Kommunens kartlag: bygninger, grøntområder, trafikk, planer.",
     "fi": "Kunnan karttatasot: rakennukset, viheralueet, liikenne, kaavat.",
@@ -700,6 +741,7 @@
    "about": {
     "sv": "Lokalplaner, kommuneplanrammer och zonstatus; en lokalplan kan hämtas som plan.",
     "en": "Local plans, municipal plan frames and zoning; a local plan can be fetched as a plan.",
+    "de": "Bebauungspläne (lokalplaner), Rahmen der Kommunalpläne und Zonen; ein Bebauungsplan lässt sich als Plan abrufen.",
     "da": "Lokalplaner, kommuneplanrammer og zonestatus; en lokalplan kan hentes som plan.",
     "nb": "Lokalplaner, kommuneplanrammer og sonestatus; en lokalplan kan hentes som plan.",
     "fi": "Paikalliskaavat, kuntakaavan kehykset ja kaavoitusvyöhykkeet; paikalliskaavan voi noutaa kaavana.",
@@ -719,6 +761,7 @@
    "about": {
     "sv": "Islands grundläggande geodata: gränser, ortnamn, byggnader, höjdkurvor och höjdpunkter, vattendrag.",
     "en": "Iceland's basic geodata: boundaries, place names, buildings, contours and spot heights, watercourses.",
+    "de": "Die Basisgeodaten Islands: Grenzen, Ortsnamen, Gebäude, Höhenlinien und Höhenpunkte, Gewässer.",
     "da": "Islands grundlæggende geodata: grænser, stednavne, højde, vandløb.",
     "nb": "Islands grunnleggende geodata: grenser, stedsnavn, høyde, vassdrag.",
     "fi": "Islannin perustiedot: rajat, paikannimet, korkeus, vesistöt.",
@@ -738,6 +781,7 @@
    "about": {
     "sv": "Stafrænt deiliskipulag och aðalskipulag; en plan kan hämtas som plan.",
     "en": "Digital detailed and master plans; a plan can be fetched as a plan.",
+    "de": "Digitale Bebauungs- und Flächennutzungspläne; ein Plan lässt sich als Plan abrufen.",
     "da": "Digitale lokalplaner og kommuneplaner; en plan kan hentes som plan.",
     "nb": "Digitale reguleringsplaner og kommuneplaner; en plan kan hentes som plan.",
     "fi": "Digitaaliset asema- ja yleiskaavat; kaavan voi noutaa kaavana.",
@@ -757,6 +801,7 @@
    "about": {
     "sv": "Planindex: gällande och pågående asemakaavor och yleiskaavor.",
     "en": "Plan index: valid and pending detailed and master plans.",
+    "de": "Planverzeichnis: geltende und laufende Bebauungs- und Flächennutzungspläne.",
     "da": "Planindeks: gældende og igangværende detail- og generalplaner.",
     "nb": "Planindeks: gjeldende og pågående detalj- og generalplaner.",
     "fi": "Kaavahakemisto: voimassa olevat ja valmisteilla olevat asema- ja yleiskaavat.",
@@ -774,7 +819,8 @@
    "license": "CC BY 4.0",
    "about": {
     "sv": "Finlands byggnader som punkter med våningsyta, våningsantal, färdigår, användning och stomme, och deras adresser. Över tre miljoner: hämta ett område i taget.",
-    "en": "Finland's buildings as points with floor area, number of storeys, year of completion, use and structure, and their addresses. More than three million: fetch one area at a time."
+    "en": "Finland's buildings as points with floor area, number of storeys, year of completion, use and structure, and their addresses. More than three million: fetch one area at a time.",
+    "de": "Die Gebäude Finnlands als Punkte mit Geschossfläche, Zahl der Geschosse, Fertigstellungsjahr, Nutzung und Konstruktion sowie ihren Adressen. Mehr als drei Millionen: jeweils ein Gebiet abrufen."
    }
   },
   {
@@ -788,7 +834,8 @@
    "license": "Umhvørvisstovan: free use with attribution",
    "about": {
     "sv": "Färöarnas byggnader som ytor med byggår, användning och adress. Ange källan: Data from the Faroese Environment Agency, Umhvørvisstovan.",
-    "en": "The buildings of the Faroe Islands as areas with year of construction, use and address. State the source: Data from the Faroese Environment Agency, Umhvørvisstovan."
+    "en": "The buildings of the Faroe Islands as areas with year of construction, use and address. State the source: Data from the Faroese Environment Agency, Umhvørvisstovan.",
+    "de": "Die Gebäude der Färöer als Flächen mit Baujahr, Nutzung und Adresse. Quellenangabe: Data from the Faroese Environment Agency, Umhvørvisstovan."
    }
   },
   {
@@ -802,7 +849,8 @@
    "license": "Umhvørvisstovan: free use with attribution",
    "about": {
     "sv": "Färöarnas byggnadsstadgor per kommun: allmänna, särskilda och på samråd, med zonens namn och länk till texten. Ange källan: Data from the Faroese Environment Agency, Umhvørvisstovan.",
-    "en": "The building bylaws of the Faroe Islands by municipality: general, special and out for consultation, with the zone's name and a link to the text. State the source: Data from the Faroese Environment Agency, Umhvørvisstovan."
+    "en": "The building bylaws of the Faroe Islands by municipality: general, special and out for consultation, with the zone's name and a link to the text. State the source: Data from the Faroese Environment Agency, Umhvørvisstovan.",
+    "de": "Die Bauvorschriften der Färöer je Gemeinde: allgemeine, besondere und in der Beteiligung befindliche, mit dem Namen der Zone und einem Link zum Text. Quellenangabe: Data from the Faroese Environment Agency, Umhvørvisstovan."
    }
   },
   {
@@ -816,7 +864,8 @@
    "license": "Umhvørvisstovan: free use with attribution",
    "about": {
     "sv": "Färöarnas höjdkurvor med 2, 10, 50 och 100 meters avstånd. Ange källan: Data from the Faroese Environment Agency, Umhvørvisstovan.",
-    "en": "The contours of the Faroe Islands at 2, 10, 50 and 100 metres. State the source: Data from the Faroese Environment Agency, Umhvørvisstovan."
+    "en": "The contours of the Faroe Islands at 2, 10, 50 and 100 metres. State the source: Data from the Faroese Environment Agency, Umhvørvisstovan.",
+    "de": "Die Höhenlinien der Färöer bei 2, 10, 50 und 100 Metern. Quellenangabe: Data from the Faroese Environment Agency, Umhvørvisstovan."
    }
   },
   {
@@ -830,7 +879,8 @@
    "license": "Asiaq: fri brugsret med kildeangivelse",
    "about": {
     "sv": "Grönlands städer och bygder: byggnader, vägar, kust, höjdkurvor och höjdpunkter. Ange källan: Indeholder data fra Asiaq, Greenland Survey.",
-    "en": "Greenland's towns and settlements: buildings, roads, coast, contours and spot heights. State the source: Indeholder data fra Asiaq, Greenland Survey."
+    "en": "Greenland's towns and settlements: buildings, roads, coast, contours and spot heights. State the source: Indeholder data fra Asiaq, Greenland Survey.",
+    "de": "Die Städte und Siedlungen Grönlands: Gebäude, Straßen, Küste, Höhenlinien und Höhenpunkte. Quellenangabe: Indeholder data fra Asiaq, Greenland Survey."
    }
   },
   {
@@ -844,7 +894,8 @@
    "license": "CC BY 4.0",
    "about": {
     "sv": "Naturreservat, naturminnen, Natura 2000 och andra skyddade områden på Åland.",
-    "en": "Nature reserves, natural monuments, Natura 2000 and other protected areas in Åland."
+    "en": "Nature reserves, natural monuments, Natura 2000 and other protected areas in Åland.",
+    "de": "Naturreservate, Naturdenkmäler, Natura 2000 und andere Schutzgebiete auf Åland."
    }
   },
   {
@@ -858,7 +909,8 @@
    "license": "CC BY 4.0",
    "about": {
     "sv": "Fornminnen på land och i vatten på Åland, med skyddsområden, och lämningar från krigstiden.",
-    "en": "Ancient monuments on land and in water in Åland, with their protection areas, and wartime remains."
+    "en": "Ancient monuments on land and in water in Åland, with their protection areas, and wartime remains.",
+    "de": "Bodendenkmäler an Land und im Wasser auf Åland mit ihren Schutzbereichen sowie Überreste aus Kriegszeiten."
    }
   },
   {
@@ -872,7 +924,8 @@
    "license": "CC BY 4.0",
    "about": {
     "sv": "Ålands kommuner som ytor.",
-    "en": "Åland's municipalities as areas."
+    "en": "Åland's municipalities as areas.",
+    "de": "Die Gemeinden Ålands als Flächen."
    }
   },
   {
@@ -886,7 +939,8 @@
    "license": "dl-de/by-2-0",
    "about": {
     "sv": "Tysklands delstater, distrikt och kommuner som ytor. Ange källan: © BKG (år) dl-de/by-2-0.",
-    "en": "Germany's states, districts and municipalities as areas. State the source: © BKG (year) dl-de/by-2-0."
+    "en": "Germany's states, districts and municipalities as areas. State the source: © BKG (year) dl-de/by-2-0.",
+    "de": "Die Länder, Kreise und Gemeinden Deutschlands als Flächen. Quellenangabe: © BKG (Jahr) dl-de/by-2-0."
    }
   },
   {
@@ -900,7 +954,8 @@
    "license": "HVGG § 18 (free use, no conditions)",
    "about": {
     "sv": "Hessens fastigheter (Flurstück), byggnader och markanvändning ur fastighetskartan. Begränsa alltid med ett område. Säg att uppgifterna är ändrade om du ändrar dem.",
-    "en": "Hesse's parcels (Flurstück), buildings and land use from the cadastral map. Always limit by an area. Say that the data are changed if you change them."
+    "en": "Hesse's parcels (Flurstück), buildings and land use from the cadastral map. Always limit by an area. Say that the data are changed if you change them.",
+    "de": "Die Flurstücke, Gebäude und die Landnutzung Hessens aus der Liegenschaftskarte. Immer auf ein Gebiet begrenzen. Veränderungen an den Daten sind anzugeben."
    }
   }
  ]

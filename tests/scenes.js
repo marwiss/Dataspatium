@@ -350,6 +350,17 @@
         await take('kod', 'run_python', { code: Array.from({ length: 40 }, (_x, i) => `print("rad ${i + 1}")`).join('\n') }, {}, '[data-approve-code]');
       } },
       // The way in for an AI chat on the computer (P-2834): the switch and its button, how to start, the question, the text to paste.
+      { name: 'p2861-bild-till-ai', async run() {
+        await s.app(); await D.ensure(['flows', 'plan', 'raster']); const datasets = D.require('data/datasets'); const commands = D.require('data/commands'); const ask = D.require('ui/picture-ask').ask;
+        const ring = (w, so, e, n) => JSON.stringify({ type: 'Polygon', coordinates: [[[w, so], [e, so], [e, n], [w, n], [w, so]]] });
+        const plan = await datasets.create({ name: 'Provplanen', kind: 'plan', columns: ['objektid', 'objekttyp', 'beteckning', 'formulering', 'farg', 'geometri'].map((n) => ({ name: n, type: 'text' })), rows: [['o1', 'anvandning', 'B', 'Bostäder', 'brun', ring(15, 60, 15.002, 60.002)], ['o2', 'anvandning', 'GATA', 'Gata', 'gra', ring(15.002, 60, 15.0026, 60.002)], ['o3', 'anvandning', 'PARK', 'Park', 'gron', ring(15.0026, 60, 15.004, 60.002)]] });
+        const by = { way: 'bridge', name: 'Claude Code', version: '2.1' }; const run = (args, o = {}) => commands.run('render_map', Object.assign({ dataset: plan.id, bounds: null, background: null }, args), { ai: true, by, pictures: Object.assign({ view: {}, session: 'a1', to: 'Claude Code', ask }, o) });
+        const answer = (last) => { const b = Array.from(document.querySelectorAll('dialog[open] .dm-dialog-actions dm-button button')); (last ? b.pop() : b[0]).click(); };
+        const first = run({}); await until(() => q('[data-picture-ask] img'), 'the question'); await wait(300); await shot('fragan'); answer(true); await first;
+        const canvas = document.createElement('canvas'); canvas.width = 600; canvas.height = 400; const g = canvas.getContext('2d'); g.fillStyle = '#7a9a62'; g.fillRect(0, 0, 600, 400); g.fillStyle = '#b8a58c'; g.fillRect(180, 90, 160, 120);
+        const blob = await new Promise((r) => { canvas.toBlob(r, 'image/jpeg', 0.9); }); const photo = await D.require('data/raster').fromView({ blob, type: 'image/jpeg', bounds: [[60.0025, 14.999], [59.9995, 15.005]], width: 600, height: 400, grid: 3857, resolution: 0.5, items: [], years: [2025], attribution: 'Prov' }, { name: 'Flygbilden', preset: await D.require('viz/orthophotos').get('ortho-se') });
+        const second = run({ background: photo.id }); await until(() => q('[data-picture-ask=photo] img'), 'the photo'); await wait(300); await shot('foto'); answer(false); await second;
+      } },
       { name: 'ai-chatten', async run() {
         await s.app(); const bridge = D.require('api/bridge'); const store = D.shell.store; const json = (o) => ({ ok: true, status: 200, json: async () => o }); let polls = 0;
         bridge.setTransport(async (url) => { const at = new URL(url).pathname; if (at === '/pair') return json({ token: 'prov' }); if (at === '/chat') return json({ url: 'http://127.0.0.1:8765/mcp', key: 'prov' }); if (at === '/commands/next') { polls++; await wait(400); return json({ clients: polls > 2 ? ['Claude Code'] : [] }); } return json({ name: 'Brygga', version: '2.15.0', platform: 'windows', kinds: ['access'], commands: true }); });

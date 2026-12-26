@@ -801,7 +801,7 @@
           });
           return h('div', { class: 'dm-stack' }, onAgain(wiz.text), ta,
             problem(),
-            h('div', { class: 'dm-row' }, ui.button({ label: t('import.paste.picture'), icon: 'scan-line', title: t('import.paste.picture.hint'), onClick: () => fromPicture(null) }), ui.button({ title: t('tip.paste.use'), label: t('import.paste.use'), variant: 'primary', icon: 'check', loading: wiz.busy, onClick: () => usePasted(ta.value) })),
+            h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('import.paste.picture'), icon: 'scan-line', title: t('import.paste.picture.hint'), onClick: () => fromPicture(null) }), ui.button({ title: t('tip.paste.use'), label: t('import.paste.use'), variant: 'primary', icon: 'check', loading: wiz.busy, onClick: () => usePasted(ta.value) })),
             // The formats a text is recognised as, from the table that io/sniff recognises them by (io/formats pasted).
             h('div', { class: 'dm-stack-sm' }, h('p', { class: 'dm-help', text: t('import.paste.formats') }), formatList(formats.grouped((f) => !!f.text && listed(f.id)), 'data-paste-formats'),
               h('p', { class: 'dm-help dm-small', text: t('import.paste.formats.other') })));
