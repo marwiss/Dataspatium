@@ -24851,7 +24851,7 @@
     'core.err.built.already': '{wall} är redan uppbyggd i delar.',
     'core.err.built.nolayers': '{wall} har inga materialskikt att bygga upp. Ge den en typ med skikt först.',
     'core.err.built.frame': '{wall} har redan en ritad stomme i sig. Ta bort den stommen först: Bygg upp i delar gör en som hör till väggen.',
-    'core.err.built.form': '{wall} är inte rak och lodrät med plan överkant, och bara sådana väggar kan byggas upp i delar än så länge.',
+    'core.err.built.form': '{wall} är inte rak och lodrät med plan överkant, och bara sådana väggar kan byggas upp i delar än så länge. Verktyget Regelstomme ritar en stomme i den ändå.',
     'core.err.built.thick': 'Skikten i {wall} är tillsammans {width} m och kroppen {thickness} m tjock, så delarna skulle inte fylla den.',
     'core.err.built.type': '{wall} har andra skikt än sin typ {type}, som ska minnas dem. Byt typ först.',
     'core.err.built.none': '{wall} skulle inte få några delar. Välj minst ett skikt som blir en del.',

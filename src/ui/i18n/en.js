@@ -24829,7 +24829,7 @@
     'core.err.built.already': '{wall} is built up in parts already.',
     'core.err.built.nolayers': '{wall} has no material layers to build up. Give it a type with layers first.',
     'core.err.built.frame': '{wall} has a frame drawn within it already. Delete that frame first: Build up in parts makes one that belongs to the wall.',
-    'core.err.built.form': '{wall} is not straight and upright with a level top, and only such walls can be built up in parts so far.',
+    'core.err.built.form': '{wall} is not straight and upright with a level top, and only such walls can be built up in parts so far. The tool Stud framing still draws a frame in it.',
     'core.err.built.thick': 'The layers of {wall} are {width} m together and the body is {thickness} m thick, so the parts would not fill it.',
     'core.err.built.type': '{wall} has other layers than its type {type}, which is to remember them. Change its type first.',
     'core.err.built.none': '{wall} would have no parts. Choose at least one layer that becomes a part.',
