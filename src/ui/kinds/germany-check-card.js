@@ -107,6 +107,11 @@
       BY: { act: 'BayBO', plan: 'Art. 6 Abs. 5', border: 'Art. 6 Abs. 1', open: 'Art. 6 Abs. 2', garage: 'Art. 6 Abs. 7', around: 'Art. 6' },
       BW: { act: 'LBO BW', plan: '§ 74 Abs. 1 Nr. 7', border: '§ 5 Abs. 1', open: '§ 5 Abs. 2', garage: '§ 6 Abs. 1', around: '§ 6 Abs. 3' },
       NI: { act: 'NBauO', plan: '§ 9 Abs. 1 Nr. 2a', planAct: 'BauGB', border: '§ 5 Abs. 5', open: '§ 6 Abs. 1', garage: '§ 5 Abs. 8', around: '§ 5' },
+      SN: { act: 'SächsBO', plan: '§ 6 Abs. 5', border: '§ 6 Abs. 1', open: '§ 6 Abs. 2', garage: '§ 6 Abs. 8', around: '§ 6' },
+      BE: { act: 'BauO Bln', plan: '§ 6 Abs. 5', border: '§ 6 Abs. 1', open: '§ 6 Abs. 2', garage: '§ 6 Abs. 8', around: '§ 6' },
+      HH: { act: 'HBauO', plan: '§ 6 Abs. 5', border: '§ 6 Abs. 1', open: '§ 6 Abs. 2', garage: '§ 6 Abs. 8', around: '§ 6' },
+      BB: { act: 'BbgBO', plan: '§ 6 Abs. 5', border: '§ 6 Abs. 1', open: '§ 6 Abs. 2', garage: '§ 6 Abs. 8', around: '§ 6' },
+      RP: { act: 'LBauO RP', plan: '§ 8 Abs. 11', border: '§ 8 Abs. 1', open: '§ 8 Abs. 2', garage: '§ 8 Abs. 9', around: '§ 8 Abs. 10' },
     });
     /** A text of Hesse's act, or the one for the other states with their act and section in it. @param {string} key @param {string} state @param {Record<string, any>} [p] @param {string} [cite] */
     const said = (key, state, p = {}, cite = '') => { const c = CITE[state]; const own = key + '.' + state; return c ? t(i18n.has(own) ? own : key + '.state', Object.assign({ act: c[cite + 'Act'] || c.act, section: c[cite] || '' }, p)) : t(key, p); };
@@ -143,7 +148,10 @@
       const { ui } = ctx; const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'germany-check' });
       const st = { busy: false, error: '', result: /** @type {any} */ (null) }; const facts = /** @type {{plot: number|null, side: number|null, zone: string, law: string}} */ ({ plot: null, side: null, zone: '', law: '' });
       const input = (/** @type {string} */ name) => /** @type {any} */ (h('dm-input', { type: 'number', min: '0', step: 'any', label: t('germany.' + name), help: t('germany.' + name + '.hint'), 'data-germany-field': name }));
-      const zone = /** @type {any} */ (h('dm-select', { label: t('germany.zone'), 'data-germany-field': 'zone' })); zone.options = ['', 'other', 'trade'].map((v) => ({ value: v, label: t('germany.zone.' + (v || 'none')) }));
+      const zone = /** @type {any} */ (h('dm-select', { label: t('germany.zone'), 'data-germany-field': 'zone' }));
+      /** The share of H in a commercial area is the state's. */
+      const zones = () => { const own = 'germany.zone.trade.' + ((country.state() || {}).code || ''); zone.options = ['', 'other', 'trade'].map((v) => ({ value: v, label: t(v === 'trade' && i18n.has(own) ? own : 'germany.zone.' + (v || 'none')) })); };
+      zones(); let zoned = (country.state() || {}).code || '';
       const law = /** @type {any} */ (h('dm-select', { label: t('germany.law'), help: t('germany.law.hint'), 'data-germany-field': 'law' })); law.options = ['', '34'].map((v) => ({ value: v, label: t('germany.law.' + (v || 'none')) }));
       /** @type {Record<string, any>} */ const fields = { plot: input('plot'), side: input('side'), zone, law };
       const words = ['zone', 'law'];
@@ -171,7 +179,7 @@
       /** @param {any} f */
       const findingOf = (f) => h('div', { class: 'dm-stack-xs', 'data-germany-finding': f.check, 'data-status': f.status },
         h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: titleOf(f) }), badge(f.status)),
-        f.parcels && f.parcels.length ? h('p', { class: 'dm-small', 'data-germany-parcels': '', text: t('germany.parcels', { names: f.parcels.join('; ') }) }) : null,
+        f.parcels && f.parcels.length ? h('p', { class: 'dm-small', 'data-germany-parcels': '', text: t('germany.parcels', { names: f.parcels.join('; ') }) + (parcels.creditOf(f.state) ? ' ' + t('germany.parcels.credit', { credit: parcels.creditOf(f.state) }) : '') }) : null,
         f.lines.length ? h('ul', { class: 'dm-stack-xs' }, f.lines.flatMap((/** @type {any} */ x, /** @type {number} */ i) => { const house = x.extra && x.extra.house; const last = i && (f.lines[i - 1].extra || {}).house; return house && house !== last ? [h('li', { class: 'dm-small', 'data-germany-house': house }, h('strong', { text: house })), lineOf(x)] : [lineOf(x)]; })) : null,
         f.assume.length ? h('p', { class: 'dm-help dm-xs', text: assumedOf(f) }) : null);
       /** @param {any} r */
@@ -187,7 +195,7 @@
         return h('p', { class: 'dm-help dm-xs', 'data-germany-basis': '', text: (set ? t('germany.basis', { name: set.name, read: set.read }) : germany.mapped(r.measures.state) ? said('germany.assume.state.day', r.measures.state) : t(r.stateName ? 'germany.basis.state' : 'germany.basis.none', { state: r.stateName })) + ' ' + t('germany.support') });
       }
       function draw() {
-        const r = st.result; const code = (country.state() || {}).code || '';
+        const r = st.result; const code = (country.state() || {}).code || ''; if (code !== zoned) { zoned = code; zones(); }
         replace(el, h('h3', { text: t('germany.name') }), h('p', { class: 'dm-help', text: t('germany.about', { states: acts() }) }), dated, h('div', { class: 'dm-row-wrap' }, Object.values(fields)),
           h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('germany.run'), icon: 'ruler', size: 'sm', loading: st.busy, title: t('germany.run.hint'), 'data-germany-run': '', onClick: () => press() }),
             parcels.has(code) ? ui.button({ label: t('germany.fetch'), icon: 'download', size: 'sm', variant: 'ghost', disabled: st.busy, title: t('germany.fetch.tip'), 'data-germany-fetch': '', onClick: () => press(true) }) : null),

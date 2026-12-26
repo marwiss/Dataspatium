@@ -10,6 +10,7 @@
  * - North Rhine-Westphalia and Bavaria by their own figures (P-2768), which stand in data/rulesets beside Hesse's;
  * - Baden-Württemberg and Lower Saxony by theirs; Lower Saxony has no wall height: each point of the building keeps its own distance, so the most is
  *   taken over the wall's top, a steep roof and what stands in it, and the ground's slope along the building widens the span;
+ * - Saxony, Berlin, Hamburg, Rhineland-Palatinate and Brandenburg by theirs (P-2923); Berlin and Brandenburg go point by point like Lower Saxony;
  * - *GRZ* and *GR* (BauNVO § 19): the building's area on the plot; the garages, parking and annexes that count too are the person's to give;
  *   with them the sum may go half over, at most to 0.8. *GFZ* and *GF* (§ 20): the gross area of the Vollgeschosse. A plan under an edition
  *   before 1990 counts otherwise in part, so there and where the plan does not say its edition nothing is told to hold;
@@ -29,9 +30,9 @@
     const HBO = /** @type {any} */ (rulesets.valuesOf('de-he-permit-hbo2025')); const USE = rulesets.valuesOf('de-area-baunvo');
     const BEFORE = /** @type {any} */ (rulesets.of('de-he-permit-hbo2018'));
     /** The set of each state whose act is at hand for these rules. @type {Record<string, string>} */
-    const PERMIT = { HE: 'de-he-permit-hbo2025', NW: 'de-nw-permit-baunrw2018', BY: 'de-by-permit-baybo', BW: 'de-bw-permit-lbobw', NI: 'de-ni-permit-nbauo' };
+    const PERMIT = { HE: 'de-he-permit-hbo2025', NW: 'de-nw-permit-baunrw2018', BY: 'de-by-permit-baybo', BW: 'de-bw-permit-lbobw', NI: 'de-ni-permit-nbauo', SN: 'de-sn-permit-saechsbo', BE: 'de-be-permit-bauobln', HH: 'de-hh-permit-hbauo', RP: 'de-rp-permit-lbauorp', BB: 'de-bb-permit-bbgbo' };
     /** The section on distances in each act, § 6 in the others, and that on two houses of one plot. @type {Record<string, string>} */
-    const CITE = { BY: 'Art. 6', BW: '§ 5', NI: '§ 5' };
+    const CITE = { BY: 'Art. 6', BW: '§ 5', NI: '§ 5', RP: '§ 8' };
     const BETWEEN = /** @type {Record<string, string>} */ ({ NI: '§ 7 Abs. 1' });
     /** The set a case of a day goes by in a state, or null. @param {string} state @param {string} [day] */
     const setOf = (state, day) => { if (!mapped(state)) return null; const e = editionOf(day, state); return e === 'none' ? null : e === 'before' ? BEFORE : rulesets.of(PERMIT[state]); };
@@ -113,6 +114,9 @@
         }
         if (over <= v.storey.over - TOL) return said('no', 'cellar');
         if (over < v.storey.over + TOL) return said('maybe', 'cellar');
+        // Brandenburg asks for no height: only what no one can live in, which the model does not say, is left out.
+        if (v.storey.any) return sloping ? said('maybe', 'roof') : height < 2 ? said('maybe', 'low') : said('yes', '');
+        if (sloping && v.storey.mine && s.measured < (v.storey.roof || v.storey.mine) * s.gross * (v.storey.outer ? 0.8 : 1 - AREA_TOL)) return said('no', 'roof');
         // `measured` is what is at least 1.90 m high, so never less than what the act asks for: under the share with it is under it for certain.
         if (!above && share !== null && Math.min(sloping ? s.measured : Infinity, s.gross) <= share * (sloping && v.storey.outer ? 0.8 : 1 - AREA_TOL)) return said('no', sloping ? 'roof' : 'setback');
         if (sloping) return said('maybe', 'roof');
@@ -139,14 +143,15 @@
       if (v.distance.point) {
         // A gable's top counts down to where it is 6 m wide. That it is a gable is told by its mean height and a sloping roof; else the whole of the top may count.
         const p = v.distance.point; const roof = building.pitch && building.pitch.max > 3 ? building.pitch.max : 0; const summit = over(building.roofTop ?? building.top);
-        if (!level && roof && Math.abs(e.mid - (e.min + e.max) / 2) <= norway.LEVEL) { const at = f.length > p.gable ? hi - (e.max - e.min) * p.gable / f.length : lo; lo = at; hi = at; }
+        if (!level && roof && Math.abs(e.mid - (e.min + e.max) / 2) <= norway.LEVEL) { if (p.gable) { const at = f.length > p.gable ? hi - (e.max - e.min) * p.gable / f.length : lo; lo = at; hi = at; } }
         // A roof under some 68° never needs more than the wall under it; what stands over a flat one may stand anywhere.
         if (summit !== null && summit > hi + TOL && (roof > p.from || !roof)) hi = summit;
         for (const x of f.rises || []) { const z = over(x.z); if (z !== null) hi = Math.max(hi, z - (x.setback || 0) / v.distance.factor); }
         return { lo: r2(lo), hi: r2(hi) };
       }
+      // Rhineland-Palatinate leaves a triangle of 8 by 4 metres of a gable out, so there the least is the wall's.
       // NRW counts a third of a gable, but all of one between two roofs over 70°; what a wall under a single slope is, is not said.
-      if (v.distance.gable && !level && !(building.pitch && building.pitch.max > v.distance.wall)) { const third = lo + (hi - lo) * (v.distance.gable === true ? 1 / 3 : v.distance.gable); lo = third; hi = Math.max(third, over(e.mid) ?? hi); }
+      if (v.distance.gable && !level && !(building.pitch && building.pitch.max > v.distance.wall)) { const third = lo + (hi - lo) * (v.distance.gable === true ? 1 / 3 : v.distance.gable); if (!v.distance.spare) lo = third; hi = Math.max(third, over(e.mid) ?? hi); }
       const steep = building.pitch && building.pitch.max > Math.max(v.distance.steep, 3); const top = over(building.roofTop ?? building.top);
       if (steep && level && top !== null && top > hi) {
         if (building.pitch.max > v.distance.wall) hi = top;
@@ -331,9 +336,10 @@
       const near = o.boundary || null; const trade = Array.from(zones).filter((z) => ['GE', 'GI'].includes(z)).length; const special = zones.has('SO') && (state === 'HE' || !!v.distance.special); const cores = v.distance.cores || ['MK', 'MU']; const core = cores.some((/** @type {string} */ z) => zones.has(z));
       // 0.2 H holds in a Gewerbe- or Industriegebiet, but not at its edge towards another use, and in a like special or built-up area: between the two factors is for a person.
       const f = o.zone === 'other' || (zones.size && !trade && !special) ? { lo: v.distance.factor, hi: v.distance.factor } : { lo: v.distance.trade, hi: v.distance.factor };
+      if (v.distance.core && !zones.size && !o.zone) f.lo = Math.min(f.lo, v.distance.core);
       if (core && v.distance.core && !o.zone) { f.lo = Math.min(f.lo, v.distance.core); if (v.distance.whole && Array.from(zones).every((z) => cores.includes(z))) f.hi = v.distance.core; }
       // Bavaria and Baden-Württemberg: no other figure at a commercial area's edge; Bavaria: 1 H in the three large cities where small houses mark the surroundings.
-      const only = !!v.distance.whole && (o.zone === 'trade' || (trade > 0 && trade === zones.size && !o.zone)); if (only) f.hi = v.distance.trade;
+      const only = !!(v.distance.whole || v.distance.only) && (o.zone === 'trade' || (trade > 0 && trade === zones.size && !o.zone)); if (only) f.hi = v.distance.trade;
       const city = !!v.distance.city && !only && !(core && !o.zone) && (!placed || !o.at || CITIES.some((c) => o.at[0] >= c[0] && o.at[1] >= c[1] && o.at[0] <= c[2] && o.at[1] <= c[3])); if (city) f.hi = v.distance.city;
       /** A house's heights over the ground at its own walls. @param {any} b @returns {(z: number) => number|null} */
       const upOf = (b) => {
@@ -346,7 +352,9 @@
         const over_ = all.filter((/** @type {any} */ s, /** @type {number} */ i) => { const c = up(all[i + 1] ? all[i + 1].floor : s.top); return (c === null || c > v.storey.over) && !(i === all.length - 1 && s.measured < s.gross * 0.98); });
         const last = over_.length ? up(over_[over_.length - 1].floor) : null; return over_.length <= l.storeys && (last === null || last <= l.height + TOL) && over_.reduce((/** @type {number} */ s, /** @type {any} */ x) => s + x.gross, 0) <= l.area * 1.1;
       };
-      let small3 = false;
+      /** How many of a house's storeys lie over the ground. @param {any} b @param {(z: number) => number|null} up */
+      const aboveOf = (b, up) => { const all = (b.storeys || []).filter((/** @type {any} */ s) => s.gross > 0).sort((/** @type {any} */ x, /** @type {any} */ y) => x.floor - y.floor); return all.filter((/** @type {any} */ s, /** @type {number} */ i) => { const c = up(all[i + 1] ? all[i + 1].floor : s.top); return c === null || c > v.storey.over; }).length; };
+      let small3 = false; let burn = false;
       const planned = plans.flatMap((p) => p.rows.filter((r) => r.objekttyp === 'egenskap' && r.geometri && !String(r.objektid).includes(':') && String(r.formulering || '').startsWith('Maß der Tiefe der Abstandsfläche')).map((r) => ({ area: planCheck.areaOf(r), depth: num(r.varde) }))).filter((x) => x.area);
       /** How far the ground along a house lies under and over its mean, where the act goes by each point. @param {any} b */
       const slopeOf = (b) => { const l = v.distance.point && o.groundAt && b.z0 !== null && b.z0 !== undefined && ringOf(b).length >= 4 ? planCheck.levelAlong(ringOf(b), o.groundAt) : null; return l && l.mean !== null && l.min !== null && l.max !== null ? { up: l.mean - l.min, down: l.max - l.mean } : { up: 0, down: 0 }; };
@@ -354,7 +362,10 @@
         const h = wallHeight(x, b, up, v); if (h && v.distance.point) { h.lo = r2(Math.max(0, h.lo - slope.down)); h.hi = r2(h.hi + slope.up); }
         const least = v.distance.narrow && x.length <= v.distance.narrow.width ? v.distance.narrow.least : v.distance.least;
         const act = h && h.lo >= 0 ? { lo: depthOf(h.lo, f.lo, state === 'HE' ? HBO.distance.least : least, v.distance.exact), hi: depthOf(h.hi, f.hi, least, v.distance.exact) } : null;
-        if (act && act.hi > v.distance.least && mayBeLow(b, up)) { act.lo = v.distance.least; small3 = true; } const own = planned.length ? plannedDepth(x, planned) : null;
+        if (act && act.hi > v.distance.least && mayBeLow(b, up)) { act.lo = v.distance.least; small3 = true; }
+        // What the walls are made of is not read: over two storeys, combustible ones need 5 m in Rhineland-Palatinate (§ 8 (7)).
+        if (act && v.distance.burn && act.hi < v.distance.burn.depth && aboveOf(b, up) > v.distance.burn.storeys) { act.hi = v.distance.burn.depth; burn = true; }
+        const own = planned.length ? plannedDepth(x, planned) : null;
         if (!own) return { f: x, h, needs: act, by: '' };
         return { f: x, h, needs: own.unsaid ? null : own.whole ? { lo: own.lo, hi: own.hi } : act ? { lo: Math.min(own.lo, act.lo), hi: Math.max(own.hi, act.hi) } : null, by: own.unsaid ? 'unsaid' : own.whole ? 'plan' : 'part' };
       });
@@ -375,7 +386,7 @@
         const wing = !!near && !near.why && bodies.some(({ near: own }) => own && !own.why && own.least !== null && own.least < Math.min(...own.facades.map((/** @type {any} */ x) => (x ? x.distance : Infinity))) - 0.5);
         let status = lines.length ? worst(lines.map((/** @type {any} */ x) => x.status)) : 'unknown'; if (status === 'ok' && wing) status = 'unknown';
         const steep = bodies.some(({ building: b }) => b.pitch && b.pitch.max > Math.max(v.distance.steep, 3));
-        findings.push({ check: 'distance', rule: `${lawful} ${cite}`, status, lines, parcels: near ? near.labels : [], assume: [groundNote, !near ? 'boundary.none' : near.why ? 'boundary.' + near.why : 'boundary.fetched', f.lo < f.hi && !(city && f.lo === v.distance.factor) ? (trade ? 'zone.trade' : core && zones.size ? 'zone.core' : 'zone.unknown') : '', city ? 'city' : '', small3 ? 'low' : '', near && near.labels.length > 1 ? 'boundary.several' : '', wing ? 'boundary.wing' : '', edition === 'before' ? 'edition.before' : '', steep ? 'steep' : '', 'plan'].filter(Boolean) });
+        findings.push({ check: 'distance', rule: `${lawful} ${cite}`, status, lines, parcels: near ? near.labels : [], assume: [groundNote, !near ? 'boundary.none' : near.why ? 'boundary.' + near.why : 'boundary.fetched', f.lo < f.hi && !(city && f.lo === v.distance.factor) ? (trade ? 'zone.trade' : core && zones.size ? 'zone.core' : 'zone.unknown') : '', city ? 'city' : '', small3 ? 'low' : '', near && near.labels.length > 1 ? 'boundary.several' : '', wing ? 'boundary.wing' : '', edition === 'before' ? 'edition.before' : '', steep ? 'steep' : '', burn ? 'burn' : '', 'plan'].filter(Boolean) });
       }
       // ---- the houses beside it ----
       if (known && ((o.others || []).length || bodies.length > 1)) {
@@ -390,7 +401,7 @@
           const other = measured(x.building, upOf(x.building)); const all = mine.map((m) => pair(m, other)); const status = worst(all.map((y) => y.status));
           lines.push(Object.assign({ what: 'beside' }, all.find((y) => y.status === status), { extra: { name: x.name, distance: x.gap } }));
         }
-        if (lines.length) findings.push({ check: 'between', rule: `${lawful} ${BETWEEN[state] || cite + ' Abs. 3'}`, status: worst(lines.map((/** @type {any} */ x) => x.status)), lines, assume: [groundNote, edition === 'before' ? 'edition.before' : '', f.lo < f.hi && !(city && f.lo === v.distance.factor) ? (trade ? 'zone.trade' : core && zones.size ? 'zone.core' : 'zone.unknown') : '', city ? 'city' : '', small3 ? 'low' : ''].filter(Boolean) });
+        if (lines.length) findings.push({ check: 'between', rule: `${lawful} ${BETWEEN[state] || cite + ' Abs. 3'}`, status: worst(lines.map((/** @type {any} */ x) => x.status)), lines, assume: [groundNote, edition === 'before' ? 'edition.before' : '', f.lo < f.hi && !(city && f.lo === v.distance.factor) ? (trade ? 'zone.trade' : core && zones.size ? 'zone.core' : 'zone.unknown') : '', city ? 'city' : '', small3 ? 'low' : '', burn ? 'burn' : ''].filter(Boolean) });
       }
       if (o.inner) findings.push(surroundings(building, measures, near, (o.others || []).map((x) => { const up = upOf(x.building); return { ridge: up(x.building.roofTop ?? x.building.top) }; })));
       for (const x of findings) { x.state = state; for (const l of x.lines) if (l.what === 'apart' || l.what === 'beside') l.extra.state = state; }
