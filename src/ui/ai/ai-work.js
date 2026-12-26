@@ -25,7 +25,7 @@
       if (by && by.way === 'flow') return t('ailog.who.flow', { name: by.name });
       if (by && by.way === 'panel') return [t('ailog.who.panel'), by.name].filter(Boolean).join(' · ');
       if (by && by.name) return by.name + (by.way === 'bridge' && by.version ? ' ' + by.version : '');
-      return t(by && by.way === 'bridge' ? 'ailog.who.bridge' : by && by.way === 'assistant' ? 'ailog.who.assistant' : 'ailog.who.program');
+      return t(by && by.way === 'relay' ? 'ailog.who.relay' : by && by.way === 'bridge' ? 'ailog.who.bridge' : by && by.way === 'assistant' ? 'ailog.who.assistant' : 'ailog.who.program');
     }
     /** What was changed, in words ("3 nya, 2 ändrade, 1 borttaget objekt"). @param {{added: number, changed: number, removed: number, columns?: string[]}|null} c */
     function changedWords(c) {

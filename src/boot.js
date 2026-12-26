@@ -831,6 +831,8 @@
     ] },
     // An AI program on the computer beside the app (P-2834): the bridge's one-time link and the text to paste.
     { name: 'chat', needs: [], scripts: ['src/ui/settings/chat-dialog.js'] },
+    // The way there by the person's own server, for a tablet or a phone (P-2963): loaded when it is chosen in the dialog above.
+    { name: 'relay', needs: ['cde'], scripts: ['src/api/relay.js', 'src/ui/settings/relay-part.js'] },
     // Hantera's library: what comes with the app and the person's own, to add to the workspace.
     { name: 'library', needs: ['recipes', 'flows'], scripts: [
       'src/data/library.js',

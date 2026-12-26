@@ -21,6 +21,7 @@
     approve: () => D.require('ui/approve').approve({ name: 'run_python' }, { code: 'print(1)' }, { source: 'bridge' }),
     picture: () => D.require('ui/picture-ask').ask({ image, shows: 'Fasaden', photo: true, to: 'Prov', datasets: ['Fasad'], lasts: false }),
     consent: () => D.require('ui/consent-dialog').ask({ log() {} }, 'api', { host: 'data.example.org', url: 'https://data.example.org/x', perHost: true }),
+    'relay.client': async () => { await D.ensure(['relay']); return D.require('ui/settings/relay').askClient({ name: 'Claude', server: 'Prov' }); },
     'bridge.sql': () => D.require('ui/api/bridge-view').askSql('Prov', 'DELETE FROM t'),
     'ngp.send': () => D.require('ui/share/ngp-dialog').askSend(ui, { host: 'example.org', name: 'Plan', code: '0000', size: 2048, files: [{ file: { name: 'a.pdf' } }], links: [{ name: 'b', href: 'https://example.org/b' }] }),
     publish: () => D.require('ui/kinds/insight-cards').askPublish(ui, { name: 'Plan', version: '2', host: 'example.org' }, true),

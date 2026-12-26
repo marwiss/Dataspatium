@@ -435,12 +435,14 @@
             confirm: () => overlays.dialog.confirm(...D.require('ui/careful').of('remote.on')),
             approve: (cmd, args, options) => D.require('ui/approve').approve(cmd, args, options),
             picture: (what) => D.ensure(['flows'], () => D.require('ui/picture-ask').ask(what)),
+            connect: (what) => D.ensure(['relay'], () => D.require('ui/settings/relay').askClient(what)),
+            ended: (text) => { this.log(text, 'warn'); this.toast(text, { kind: 'warn', timeout: 15000 }); },
             joined: (name) => this.toast(t('remote.joined', { name }), { kind: 'info', timeout: 15000 }),
             log: (text, kind) => this.log(text, kind),
           });
           // The app's commands from the person's Python and R (dm_run): the same approval.
           D.groups.whenLoaded('engines', () => this.wireCode());
-          this.follow((fn) => remote.subscribe(fn), (s) => { this.remoteEl.hidden = !s.on; this.remoteEl.classList.toggle('dm-tb-remote-off', !s.connected); this.setNotice('remote', s.on ? 1 : 0); });
+          this.follow((fn) => remote.subscribe(fn), (s) => { this.remoteEl.hidden = !s.on; this.remoteEl.classList.toggle('dm-tb-remote-off', !s.connected || s.away); this.setNotice('remote', s.on ? 1 : 0); });
           const showWatches = async () => {
             const n = (await watches.pending()).length;
             this.watchEl.hidden = !n;

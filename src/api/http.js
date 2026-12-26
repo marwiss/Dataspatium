@@ -80,7 +80,7 @@
       // Real servers are contacted only with the user's consent for API fetches (asked once); the app's own
       // virtual sources (dataspatium-asset://, used by presets and tests) never leave the page.
       // `ask: false` (a flow at start): only a consent already kept lets the request go out.
-      if (!/^dataspatium-asset:/.test(String(req.url))) await D.require('platform/consent').require(req.purpose || 'api', { host: hostOf(req.url), ask: req.ask, perHost: !!req.perHost, source: req.perHost && req.rateKey ? req.rateKey : undefined, sends: req.sends });
+      if (!/^dataspatium-asset:/.test(String(req.url))) await D.require('platform/consent').require(req.purpose || 'api', { host: hostOf(req.url), ask: req.ask, ...(req.openView ? { openView: req.openView } : {}), perHost: !!req.perHost, source: req.perHost && req.rateKey ? req.rateKey : undefined, sends: req.sends });
       const proxyUrl = req.direct ? '' : await getProxy();
       const url = applyProxy(req.url, proxyUrl);
       const retries = req.retries === undefined ? 2 : req.retries;
@@ -96,7 +96,7 @@
         const streaming = req.responseType === 'stream';
         let res;
         try {
-          res = await fetch(url, { method: req.method || 'GET', headers: req.headers || {}, body: req.body === undefined ? undefined : req.body, signal: controller.signal, cache: 'no-store', credentials: 'omit' });
+          res = await fetch(url, { method: req.method || 'GET', headers: req.headers || {}, body: req.body === undefined ? undefined : req.body, signal: controller.signal, cache: 'no-store', credentials: 'omit', ...(req.waits ? { waits: true } : {}) });
         } catch (err) {
           clearTimeout(timer);
           if (req.signal) req.signal.removeEventListener('abort', onAbort);
