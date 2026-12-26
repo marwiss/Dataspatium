@@ -3385,6 +3385,7 @@
     'code.geo.region.r': 'requires the package sf and the boundary file {file} from the app folder',
     'course.title': 'Beginner\'s course',
     'course.step': 'step {n} of {total}',
+    'course.key.palette': 'Ctrl+K',
     'course.progress': 'Course progress',
     'course.task': 'What to do',
     'course.doit': 'Do it for me',

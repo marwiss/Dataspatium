@@ -3779,7 +3779,7 @@
       /** An attribute. @param {string} name */
       attribute: (name) => { const word = people ? D.require('ui/thing-words').attributeWord(name) : name; return people && word !== name ? people(word, name) : name; },
       /** What fits a material's category. @param {string} category */
-      category: (category) => { const key = 'element.edit.category.' + category; const word = people ? t(key) : key; return people && word !== key ? people(word.toLowerCase(), category) : category; },
+      category: (category) => { const key = 'element.edit.category.' + category; const word = people ? t(key) : key; return people && word !== key ? people(D.inline(word), category) : category; },
       /** The set a step writes, for a standard set only that these are properties. @param {string} set */
       set: (set) => (people && /^Pset_/.test(set || '') ? people(t('ai.change.pset'), set) : set),
       /** A set that a step names whole, to take it off or to write its quantities. @param {string} set */

@@ -3407,6 +3407,7 @@
     'code.geo.region.r': 'kräver paketet sf och gränsfilen {file} ur appmappen',
     'course.title': 'Grundkurs',
     'course.step': 'steg {n} av {total}',
+    'course.key.palette': 'Ctrl+K',
     'course.progress': 'Kursens förlopp',
     'course.task': 'Gör så här',
     'course.doit': 'Gör det åt mig',

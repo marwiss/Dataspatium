@@ -51,7 +51,7 @@
      */
     function ones(kit, o, name, list, base = 0) {
       const { category, colour, kind } = MATERIALS[/** @type {'wood'} */ (o.material)]; const material = t('model.edit.sleepers.material.' + o.material); const ops = kit.options.ops ? kit.options.ops() || [] : [];
-      const typeName = (/** @type {number} */ length) => { const f = i18n.formatNumber; return t('model.edit.sleepers.type', { name, length: f(length), width: f(o.width), height: f(o.height), material: material.toLowerCase() }); };
+      const typeName = (/** @type {number} */ length) => { const f = i18n.formatNumber; return t('model.edit.sleepers.type', { name, length: f(length), width: f(o.width), height: f(o.height), material: D.inline(material) }); };
       const same = (/** @type {any} */ x, /** @type {string} */ v) => String(x.name || '').trim().toLowerCase() === v.toLowerCase();
       const typeOf = (/** @type {string} */ v) => {
         const mine = ops.find((/** @type {any} */ op) => op.tool === 'define_type_from_element' && op.ref && same(op, v)); if (mine) return mine.ref;

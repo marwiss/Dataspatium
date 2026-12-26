@@ -2367,7 +2367,8 @@
         const f = fitted; const still = stillFitted();
         if (still && (f.narrow || persp.aspect < 1) && container.clientWidth && container.clientHeight) fit(...f.args);
         renderer.setSize(width(), height());
-        if (starting) stale = true; else draw();
+        // Drawn at once and once more in the next frame: setting the size empties the canvas, and the first picture may be of a size that lasts no longer.
+        if (starting) stale = true; else { draw(); schedule(); }
       }
       // ---- the view bar's adapter (dm-view-bar, F146): the only place that knows OrbitControls ------------------------
       // A third of the view a step, as on the plan map; the turn is about the point the camera looks at, a twelfth of a half turn.
