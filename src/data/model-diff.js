@@ -115,7 +115,7 @@
      * when so few have one GlobalId that one of the files is an export made anew.
      * @param {Map<string, any>} a elementsOf this version @param {Map<string, any>} b of the other @param {Record<string, string>} [moves]
      */
-    async function paired(a, b, moves) {
+    async function matched(a, b, moves) {
       const pairs = []; const pairedHere = new Set(); const pairedThere = new Set(); const rest = turns.pace();
       for (const [guid, e] of a) { if (rest.due()) await rest.rest(); const o = b.get(guid); if (o) { pairs.push([guid, e, guid, o, 'guid']); pairedHere.add(guid); pairedThere.add(guid); } }
       for (const [was, now] of Object.entries(moves || {})) { const e = a.get(now); const o = b.get(was); if (e && o && !pairedHere.has(now) && !pairedThere.has(was)) { pairs.push([now, e, was, o, 'moved']); pairedHere.add(now); pairedThere.add(was); } }
@@ -123,8 +123,8 @@
       return { pairs, pairedHere, pairedThere, remade: smaller >= 4 && pairs.length < REMADE * smaller ? { matched: pairs.length, tag: 0, name: 0 } : null };
     }
     /**
-     * Pairs what `paired` left over (data/diff-pairs), and adds the pairs to it. The rules are those of the core's compare_versions, which
-     * takes many times as long in the browser and is therefore not asked, also when Python is on (P-2921). @param {Map<string, any>} a @param {Map<string, any>} b @param {any} got of `paired` @param {any} options of `compare`
+     * Pairs what `matched` left over (data/diff-pairs), and adds the pairs to it. The rules are those of the core's compare_versions, which
+     * takes many times as long in the browser and is therefore not asked, also when Python is on (P-2921). @param {Map<string, any>} a @param {Map<string, any>} b @param {any} got of `matched` @param {any} options of `compare`
      * @returns {Promise<{how: Map<string, {sure: boolean, why: string}>, unmeasured: number}>} by the GlobalId here
      */
     async function sameParts(a, b, got, options) {
@@ -141,6 +141,16 @@
         if (got.remade && (x.why === 'tag' || x.why === 'name')) got.remade[x.why]++;
       }
       return { how, unmeasured: found.unmeasured };
+    }
+    /**
+     * The pairs of two versions by the elements' rows alone, for who has no files to read: on GlobalId, over `moves`, and in an export made
+     * anew on Tag and on class, name and storey (docgen/finding-compare). As `matched`, with how 'tag' or 'name'.
+     * @param {Map<string, any>} a @param {Map<string, any>} b @param {Record<string, string>} [moves]
+     */
+    async function paired(a, b, moves) {
+      const got = await matched(a, b, moves);
+      if (got.remade) await sameParts(a, b, got, {});
+      return got;
     }
     /**
      * The elements only here (in `here`), only there (in `there`) and changed, with the fields that differ. Matched on GlobalId; when
@@ -162,7 +172,7 @@
      */
     async function compare(here, there, options = {}) {
       const [a, b] = await Promise.all([elementsOf(here), elementsOf(there)]);
-      const rest = turns.pace(); const got = await paired(a, b, options.moves); const { pairedHere, pairedThere, remade } = got;
+      const rest = turns.pace(); const got = await matched(a, b, options.moves); const { pairedHere, pairedThere, remade } = got;
       const only = options.only || null;
       // A new GlobalId is told of in one place, also where Tag or name paired the two (G663).
       const again = options.marks || remade ? await sameParts(a, b, got, options) : null; const how = again ? again.how : new Map();
