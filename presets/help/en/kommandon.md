@@ -2574,7 +2574,7 @@ dm_run("read_drawing_heights", dataset = "Huset", drawing = "Husritningar", file
 
 ### read_drawing_parts
 
-Reads building parts out of an underlay: walls, doors, windows, columns, stairs, spaces and the grid.
+Reads building parts out of an underlay: walls, doors, windows, columns, openings in floors, stairs, ramps, railings, spaces and the grid.
 
 Reads; from the tier BIM and GIS.
 

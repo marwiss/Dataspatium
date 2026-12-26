@@ -17,6 +17,8 @@
     /** What a level's name says it is of; a storey's own is told by data/page-storeys. */
     const NAMES = [
       ['ridge', /(?<!\p{L})(?:tak)?(?:nock|ridge|first|m[øo]ne|rygning|harja|mænir)/iu], ['eaves', /takfot|eaves|traufe|gesims|tagfod|räystäs|þakskegg/iu],
+      // The roof as a floor of its own, and what stands round it.
+      ['parapet', /krön|sarg|bröstning|parapet|attika|brystning/iu], ['roof', /^\s*(?:ök\s+)?(?:tak(?:plan|nivå|terrass|bjälklag)?|roof(?:\s?(?:plan|level|deck|terrace))?|dach(?:aufsicht|terrasse)?|tag(?:plan|terrasse)?|takterrasse|katto)\s*$/iu],
       ['under', /(?<!\p{L})(?:uk|u\.k\.|underkant|soffit)(?!\p{L})/iu], ['plate', /hammarband|remstycke|wall ?plate/iu], ['ground', /(?<!\p{L})(?:mark|ground|gelände|terr[äæ]n|maanpinta)(?:nivå|level)?(?!\p{L})/iu],
     ];
     /** How far apart two readings of one height may be (m), the tilt of a level line, and the least of what is a door or a window. */
@@ -24,6 +26,9 @@
     const mm = (v) => Math.round(v * 1000) / 1000 + 0;
     const numberOf = (text) => Number(String(text).replace(',', '.'));
     const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+    /** What a plan of the roof is called, and a name as a storey has it. */
+    const ROOF_PLAN = /tak(?:plan|terrass)|roof ?(?:plan|terrace|deck|level)|dach(?:aufsicht|draufsicht|terrasse|plan)|tagplan|tagterrasse|takterrasse|kattopiirustus|^\s*(?:tak|roof|dach)\s*$/iu;
+    const nice = (/** @type {string} */ v) => { const x = v.trim(); return x === x.toUpperCase() ? x.charAt(0) + x.slice(1).toLowerCase() : x; };
     const median = (list) => { const s = list.slice().sort((a, b) => a - b); return s[s.length >> 1]; };
 
     /** What a page is by its texts: `section`, `elevation` or ''. The tallest such text decides. @param {Array<{text: string, h: number}>} texts */
@@ -46,13 +51,14 @@
         // A name that stands apart, on the same line or the one above.
         if (!name) { const near = texts.filter((y) => y !== x && !LEVEL.test(y.text) && /\p{L}{2}/u.test(y.text) && Math.abs(y.c[1] - x.c[1]) < 1.8 * h && Math.abs(y.c[0] - x.c[0]) < 12 * h).sort((a, b) => dist(a.c, x.c) - dist(b.c, x.c))[0]; name = near ? near.text : ''; }
         const lines = level.filter((s) => Math.abs(s[0][1] - x.c[1]) < 2.2 * h && Math.min(s[0][0], s[1][0]) < x.c[0] + wide + 4 * h && Math.max(s[0][0], s[1][0]) > x.c[0] - wide - 4 * h).sort((a, b) => dist(b[0], b[1]) - dist(a[0], a[1])).map((s) => s[0][1]);
-        const storey = pages.pageOf([{ text: name, h: 1 }], [1190, 842], known); const role = (NAMES.find(([, re]) => /** @type {RegExp} */ (re).test(name)) || [])[0] || (storey.name ? 'storey' : 'other');
-        found.push({ z, name, role: String(role), storey: role === 'storey' ? storey.name : '', text: x.text, at: lines.length ? lines : [x.c[1]], drawn: lines.length > 0 });
+        const storey = pages.pageOf([{ text: name, h: 1 }], [1190, 842], known); const role = (NAMES.find(([, re]) => /** @type {RegExp} */ (re).test(name)) || [])[0] || (storey.name ? 'storey' : 'other'); if (role === 'roof') storey.name = known.find((k) => ROOF_PLAN.test(k)) || nice(name);
+        found.push({ z, name, role: String(role), storey: role === 'storey' || role === 'roof' ? storey.name : '', text: x.text, at: lines.length ? lines : [x.c[1]], drawn: lines.length > 0 });
       }
       // The zero most of them agree on: the page's y where the level is 0.
-      const votes = found.flatMap((x, i) => x.at.map((y) => ({ i, zero: y * f - x.z }))); let zero = NaN; let most = 0; let off = Infinity;
+      const votes = found.flatMap((x, i) => x.at.map((y, k) => ({ i, k, zero: y * f - x.z }))); let zero = NaN; let most = 0; let off = Infinity;
       for (const v of votes) {
-        const near = found.map((_x, i) => Math.min(...votes.filter((w) => w.i === i).map((w) => Math.abs(w.zero - v.zero)))).filter((d) => d <= SAME); const sum = near.reduce((a, b) => a + b, 0);
+        // The level's own line is the longest at a mark: the side of its triangle lies as evenly, a little above.
+        const near = found.map((_x, i) => Math.min(...votes.filter((w) => w.i === i && Math.abs(w.zero - v.zero) <= SAME).map((w) => Math.abs(w.zero - v.zero) + w.k))).filter(Number.isFinite); const sum = near.reduce((a, b) => a + b, 0);
         if (near.length > most || (near.length === most && sum < off)) { most = near.length; off = sum; zero = v.zero; }
       }
       // One that agrees with none is said by its longest line: a mark's little triangle has a level side too.
@@ -82,16 +88,20 @@
       for (const x of source.items) if (x.kind === 'path') { const n = x.pts.length; for (let i = 0; i + (x.closed ? 0 : 1) < n; i++) { const a = x.pts[i]; const b = x.pts[(i + 1) % n]; const l = dist(a, b); if (l * f > 0.05) segs.push({ a, b, l: l * f, role: roleOf(x.layer), dir: Math.abs(Math.atan2(b[1] - a[1], b[0] - a[0])) }); } }
       const flat = segs.filter((s) => s.dir < LEVELLED || Math.PI - s.dir < LEVELLED);
       const marks = levelsOf(texts, flat.map((s) => [s.a, s.b]), f, o.known || []); const up = (y) => y * f - marks.zero; const known = Number.isFinite(marks.zero);
-      const storeys = marks.levels.filter((x) => x.role === 'storey' && x.agrees); const out = { kind: o.kind, levels: marks.levels, sure: marks.sure, floors: /** @type {any[]} */ ([]), openings: /** @type {any[]} */ ([]), roof: /** @type {any} */ (null), grid: pages.gridOf(source).filter((x) => Math.abs(x.u[1]) > 0.99).map((x) => ({ tag: x.tag, x: x.c[0] * f })) };
+      const storeys = marks.levels.filter((x) => x.role === 'storey' && x.agrees); const decks = storeys.concat(marks.levels.filter((x) => x.role === 'roof' && x.agrees)); const out = { kind: o.kind, levels: marks.levels, sure: marks.sure, floors: /** @type {any[]} */ ([]), openings: /** @type {any[]} */ ([]), roof: /** @type {any} */ (null), grid: pages.gridOf(source).filter((x) => Math.abs(x.u[1]) > 0.99).map((x) => ({ tag: x.tag, x: x.c[0] * f })) };
 
       if (o.kind === 'section' && known) {
-        const named = flat.some((s) => s.role === 'slab'); const lines = flat.filter((s) => (named ? s.role === 'slab' : !['grid', 'label', 'roof', 'door', 'window'].includes(s.role)) && s.l >= 1.5).map((s) => ({ z: up(s.a[1]), from: Math.min(s.a[0], s.b[0]) * f, to: Math.max(s.a[0], s.b[0]) * f }));
-        for (const x of storeys) {
-          const top = lines.filter((s) => Math.abs(s.z - x.z) <= SAME).sort((a, b) => b.to - b.from - a.to + a.from)[0]; if (!top) continue;
+        const named = flat.some((s) => s.role === 'slab'); const lines = flat.filter((s) => (named ? s.role === 'slab' : !['grid', 'label', 'roof', 'door', 'window'].includes(s.role)) && s.l >= 0.4).map((s) => ({ z: up(s.a[1]), from: Math.min(s.a[0], s.b[0]) * f, to: Math.max(s.a[0], s.b[0]) * f }));
+        for (const x of decks) {
+          const top = lines.filter((s) => Math.abs(s.z - x.z) <= SAME && s.to - s.from >= 1.5).sort((a, b) => b.to - b.from - a.to + a.from)[0]; if (!top) continue;
           const under = lines.filter((s) => s.z < x.z - 0.05 && s.z > x.z - 0.8 && Math.min(s.to, top.to) - Math.max(s.from, top.from) >= 0.6 * (top.to - top.from)).map((s) => mm(x.z - s.z)).sort((a, b) => a - b).filter((v, i, all) => !i || v - all[i - 1] > 0.005); if (!under.length) continue;
           // Several lines under each other are its layers, as long as none is far from the next: the lowest is its underside.
           let i = 0; while (i + 1 < under.length && under[i + 1] - under[i] <= 0.35) i++;
-          out.floors.push({ storey: x.storey, level: x.z, thickness: under[i], span: [mm(top.from), mm(top.to)], lines: i + 1, why: [].concat(named ? [] : ['nolayer'], i ? ['layers'] : []) });
+          // The floor drawn in pieces: what lies between two of them is an opening, when there is as thick a floor on both its sides.
+          const thick = lines.filter((s) => Math.abs(x.z - s.z - under[i]) <= 0.02); const bits = lines.filter((s) => Math.abs(s.z - x.z) <= SAME && thick.some((y) => Math.min(y.to, s.to) - Math.max(y.from, s.from) >= 0.6 * (s.to - s.from))).sort((a, b) => a.from - b.from); const runs = /** @type {number[][]} */ ([]);
+          for (const s of bits) { const last = runs[runs.length - 1]; if (last && s.from <= last[1] + 0.05) last[1] = Math.max(last[1], s.to); else runs.push([s.from, s.to]); }
+          const span = runs.length ? [runs[0][0], runs[runs.length - 1][1]] : [top.from, top.to]; const gaps = runs.slice(1).map((r, k) => [mm(runs[k][1]), mm(r[0])]).filter(([a, b]) => b - a >= 0.4);
+          out.floors.push({ storey: x.storey, level: x.z, thickness: under[i], span: span.map(mm), gaps, lines: i + 1, why: [].concat(named ? [] : ['nolayer'], i ? ['layers'] : []) });
         }
       }
       if (known && storeys.length) for (const kind of ['window', 'door']) for (const b of figures(source.items.filter((x) => x.kind !== 'text' && roleOf(x.layer) === kind), f, o.kind === 'section' ? 0.35 : 0.01)) {
@@ -99,6 +109,15 @@
         const own = storeys.filter((x) => x.z <= lo + 0.1).pop(); if (!own) continue;
         const next = storeys.find((x) => x.z > own.z + 0.5); const sill = Math.abs(lo - own.z) < SAME ? 0 : mm(lo - own.z);
         out.openings.push({ kind, storey: own.storey, sill, height: mm(hi - lo), width: o.kind === 'elevation' ? mm(w) : null, x: mm((b[0] + b[2]) / 2), why: [].concat(next && hi > next.z ? ['through'] : [], kind === 'door' && sill ? ['raised'] : []) });
+      }
+      // An elevation whose pens say nothing of what they draw: its rectangles of a door's or a window's size. A plan's own opening there says which are (match).
+      if (o.kind === 'elevation' && known && storeys.length && !source.items.some((x) => ['window', 'door'].includes(roleOf(x.layer)))) {
+        const lines = segs.filter((s) => s.role === '' && s.l >= LEAST && s.l <= 6 && Math.min(s.dir, Math.PI - s.dir, Math.abs(s.dir - Math.PI / 2)) < LEVELLED).map((s) => [s.a, s.b].map((p) => [p[0] * f, p[1] * f])); let faces = /** @type {number[][][]} */ ([]);
+        try { faces = lines.length > 20000 ? [] : parts.areas(lines, 0.01).inner.map((x) => x.ring); } catch (_err) { /* too crowded to tell */ }
+        const boxes = faces.concat(parts.areas ? source.items.filter((x) => x.kind === 'path' && x.closed && x.pts.length === 4 && roleOf(x.layer) === '').map((x) => x.pts.map((p) => [p[0] * f, p[1] * f])) : []).map((r) => { const xs = r.map((p) => p[0]); const ys = r.map((p) => p[1]); const b = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; return { b, a: (b[2] - b[0]) * (b[3] - b[1]), full: parts.areaOf(r) }; })
+          .filter((x) => x.full > 0.98 * x.a && x.b[2] - x.b[0] >= 0.4 && x.b[2] - x.b[0] <= 5 && x.b[3] - x.b[1] >= LEAST && x.b[3] - x.b[1] <= 4).sort((p, q) => q.a - p.a);
+        const kept = /** @type {typeof boxes} */ ([]); for (const x of boxes) if (!kept.some((y) => x.b[0] >= y.b[0] - 0.01 && x.b[1] >= y.b[1] - 0.01 && x.b[2] <= y.b[2] + 0.01 && x.b[3] <= y.b[3] + 0.01)) kept.push(x);
+        for (const { b } of kept) { const [lo, hi] = [b[1] - marks.zero, b[3] - marks.zero]; const own = storeys.filter((x) => x.z <= lo + 0.1).pop(); if (!own) continue; const sill = Math.abs(lo - own.z) < SAME ? 0 : mm(lo - own.z); const next = storeys.find((x) => x.z > own.z + 0.5); out.openings.push({ kind: sill < 0.1 && hi - lo > 1.8 ? 'door' : 'window', shape: true, storey: own.storey, sill, height: mm(hi - lo), width: mm(b[2] - b[0]), x: mm((b[0] + b[2]) / 2), why: next && hi > next.z ? ['through'] : [] }); }
       }
       // The roof's faces: slanted lines, longest first, and the pitch said in words.
       const slants = segs.filter((s) => ['roof', '', 'wall'].includes(s.role) && s.l >= 1.5).map((s) => ({ s, pitch: Math.min(s.dir, Math.PI - s.dir) / RAD, right: (s.b[0] - s.a[0]) * (s.b[1] - s.a[1]) < 0 })).filter((x) => x.pitch >= 3 && x.pitch <= 75);
@@ -151,7 +170,7 @@
           // Only the wall that no other stands outside of is what one sees.
           const deep = look.out[0] * w.start[0] + look.out[1] * w.start[1]; if (pts.some((p) => look.out[0] * p[0] + look.out[1] * p[1] > deep + 0.1)) continue;
           const mid = (x.pts[0][0] + x.pts[1][0]) / 2 * look.r[0] + (x.pts[0][1] + x.pts[1][1]) / 2 * look.r[1] - look.at;
-          for (const y of page.openings) if (y.kind === x.kind && y.storey.toLowerCase() === String(storey).toLowerCase() && Math.abs(y.x - mid) <= 0.15 && Math.abs(/** @type {number} */ (y.width) - x.width) <= 0.2) hits.push({ y, from, off: Math.abs(y.x - mid), why: [].concat(y.why, page.sure ? [] : ['levels']) });
+          for (const y of page.openings) if ((y.kind === x.kind || y.shape) && y.storey.toLowerCase() === String(storey).toLowerCase() && Math.abs(y.x - mid) <= 0.15 && Math.abs(/** @type {number} */ (y.width) - x.width) <= 0.2) hits.push({ y, from, off: Math.abs(y.x - mid), why: [].concat(y.why, page.sure ? [] : ['levels']) });
         }
         const best = hits.sort((a, b) => a.off - b.off)[0]; if (!best) { missing.push(x.id); continue; }
         by.set(x.id, { sill: best.y.sill, height: best.y.height, from: best.from, why: best.why });
@@ -164,6 +183,7 @@
      * two pages say different things both are kept in `differs` and the value is not sure. @param {Array<{read: any, from: any}>} seen
      */
     function together(seen) {
+      let deck = /** @type {any} */ (null); let crown = /** @type {any} */ (null); const over = [];
       const storeys = new Map(); const floors = new Map(); let roof = /** @type {any} */ (null);
       const put = (map, key, value, field, more, from, why) => {
         const own = map.get(key); if (!own) { map.set(key, Object.assign({}, more, { [field]: value, from: [from], why: why.slice(), differs: [] })); return; }
@@ -171,12 +191,15 @@
       };
       for (const { read: page, from } of seen) {
         for (const x of page.levels) if (x.role === 'storey') put(storeys, x.storey.toLowerCase(), x.z, 'level', { name: x.storey }, from, [].concat(x.agrees ? [] : ['misdrawn'], page.sure ? [] : ['levels']));
+        for (const x of page.levels) if (x.role === 'roof' && x.agrees) { if (!deck) deck = { name: x.storey, level: x.z, from: [from], why: page.sure ? [] : ['levels'], differs: [] }; else { deck.from.push(from); if (Math.abs(deck.level - x.z) > SAME) { deck.differs.push(x.z); if (!deck.why.includes('differs')) deck.why.push('differs'); } } } else if (x.role === 'parapet' && x.agrees && !crown) crown = { level: x.z, from }; else if (x.role === 'other' && x.agrees && !over.some((y) => Math.abs(y.level - x.z) <= SAME)) over.push({ name: x.name, level: x.z, from });
         for (const x of page.floors) put(floors, x.storey.toLowerCase(), x.thickness, 'thickness', { storey: x.storey, level: x.level }, from, x.why.concat(page.sure ? [] : ['levels']));
         if (page.roof) { const better = !roof || (page.roof.pitch !== null && roof.pitch === null) || (page.kind === 'section' && roof.kind !== 'section' && page.roof.pitch !== null); const was = roof; if (better) roof = Object.assign({}, page.roof, { kind: page.kind, from: [from] }); for (const k of ['ridge', 'eaves']) if (was && roof[k] === null) roof[k] = was[k]; if (was) { roof.from = was.from.concat(better ? [from] : [from]); for (const k of ['pitch', 'ridge', 'eaves']) { const [a, b] = [better ? was[k] : roof[k], page.roof[k]]; if (a !== null && b !== null && Math.abs(a - b) > (k === 'pitch' ? 1 : 0.05) && !roof.why.includes('differs')) roof.why = roof.why.concat('differs'); } } }
       }
+      // Two pages with one floor as thick have it right, whatever its lines are called.
+      for (const x of floors.values()) if (x.from.length > 1 && !x.differs.length) x.why = x.why.filter((/** @type {string} */ w) => w !== 'nolayer');
       const list = Array.from(storeys.values()).sort((a, b) => a.level - b.level);
-      return { storeys: list, floors: Array.from(floors.values()).sort((a, b) => a.level - b.level), roof };
+      return { storeys: list, floors: Array.from(floors.values()).sort((a, b) => a.level - b.level), roof, deck, crown, others: over.sort((a, b) => a.level - b.level) };
     }
-    return { kindOf, read, facing, match, together, SAME };
+    return { ROOF_PLAN, kindOf, read, facing, match, together, SAME };
   });
 })();

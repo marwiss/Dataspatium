@@ -2574,7 +2574,7 @@ dm_run("read_drawing_heights", dataset = "Huset", drawing = "Husritningar", file
 
 ### read_drawing_parts
 
-Läser byggdelar ur ett underlag: väggar, dörrar, fönster, pelare, trappor, rum och nät.
+Läser byggdelar ur ett underlag: väggar, dörrar, fönster, pelare, hål i bjälklag, trappor, ramper, räcken, rum och nät.
 
 Läser; från nivån BIM och GIS.
 

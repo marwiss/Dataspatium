@@ -990,6 +990,11 @@
         out.columns.push(Object.assign({ id: 'c' + (out.columns.length + 1), kind: 'column', ring: r.ring.map(pt), gap: r.gap, why, sure: !why.length, exists: (found.columns || []).some((x) => inside(x, r.centre) || dist(centreOf(x), r.centre) < 0.1) }, shape));
       }
 
+      // A page whose pens say nothing of what they draw: a stair is told by its risers, its walking line and its words, and only one that has some of them is.
+      if (drawing.mixed && !by.stair.length && !picked && spare.length) {
+        const thin = spare.filter((x) => x.kind !== 'arc'); const segs = straight(thin).filter((s) => { const l = dist(s[0], s[1]); return l > 0.05 && l < 12; });
+        if (segs.length <= 20000) { const got = stairs.find(segs, thin, labels, { grain: o.grain, rise: options.rise, existing: found.stairs }); out.stairs = got.stairs.filter((x) => !x.unmade && !x.why.includes('noway') && x.width >= 0.6 && x.width <= 4 && x.going >= 0.2 && x.going <= 0.4).map((x, i) => Object.assign(x, { id: 't' + (i + 1) })); }
+      }
       // ---- stairs
       if (by.stair.length) {
         const got = stairs.find(straight(by.stair).filter((s) => dist(s[0], s[1]) > 1e-3), by.stair.filter((x) => x.kind !== 'text'), labels, { grain: o.grain, rise: options.rise, existing: found.stairs });
@@ -1045,6 +1050,12 @@
       porches(out, model, said.concat(picked ? labels : []), found);
       // A page's texts lie on a layer of their own, the axes' too.
       const tagged = by.grid.some((x) => x.kind === 'text') ? [] : by.label.filter((x) => x.kind === 'text');
+      // The grid of a page whose pens say nothing: the lines that go straight out from a ring with a name in it.
+      if (drawing.mixed && !by.grid.length && !picked) {
+        const rings = spare.filter((x) => x.kind === 'circle' && x.r >= 0.15 && x.r <= 2 && labels.some((y) => dist(y.c, x.c) < 0.6 * x.r && /^[A-ZÅÄÖ0-9][A-ZÅÄÖ0-9.']{0,3}$/i.test(String(y.text).trim())));
+        const lines = rings.length < 2 ? [] : spare.filter((x) => x.kind === 'path' && !x.closed && x.pts.length === 2 && dist(x.pts[0], x.pts[1]) > 1 && rings.some((r) => [x.pts, [x.pts[1], x.pts[0]]].some(([a, b]) => { const l = dist(a, b); const d = dist(a, r.c); return d > 0.8 * r.r && d < 1.6 * r.r && Math.abs(cross((b[0] - a[0]) / l, (b[1] - a[1]) / l, r.c[0] - a[0], r.c[1] - a[1])) < 0.15 * r.r; })));
+        by.grid.push(...rings, ...lines);
+      }
       out.grid = gridOf(by.grid.concat(tagged, picked && options.picked && options.picked.role === 'grid' ? labels.filter((x) => !x.at) : []), straight(by.grid, 'grid'), o, left, found.tags || [], found.lines || []);
       return out;
     }
@@ -1153,7 +1164,7 @@
     function roomName(lines) {
       let number = ''; const name = [];
       for (const line of lines) {
-        if (/^[a-zåäö.:= ]*\d+([.,]\d+)?\s*(m2|m²|kvm|m\^2|mm|cm|m)\s*$/i.test(line) || /^[+±-]\s?\d/.test(line)) continue;
+        if (/^[a-zåäö.:= ]*\d+([.,]\d+)?\s*(m2|m²|kvm|m\^2|mm|cm|m)\s*$/i.test(line) || /^[+±-]\s?\d/.test(line) || /^(upp|ned|up|down|dn|auf|ab)?\s*\d{1,2}\s*(st|stg|steg|trappsteg|trin|trinn|stufen|risers?)\.?$/i.test(line)) continue;
         const both = /^([A-ZÅÄÖ]{0,3}[-.]?\d{1,5}[A-Z]?)\s+([^\d].*)$/i.exec(line);
         if (!number && both) { number = both[1]; name.push(both[2]); } else if (!number && /^[A-ZÅÄÖ]{0,3}[-. ]?\d{1,5}([-.]\d{1,4})*[A-Z]?$/i.test(line)) number = line; else if (/[a-zåäöæø]/i.test(line)) name.push(line);
       }
@@ -1260,7 +1271,7 @@
         const items = typeof source === 'string' ? [] : source.items;
         for (let i = 0; i < items.length; i += LOT) await worker.call({ type: 'hold', first: i === 0, drawing: Object.assign({}, source, { items: [] }), items: items.slice(i, i + LOT) });
         const summary = await worker.call(Object.assign({ type: 'parts', factor }, typeof source === 'string' ? { text: source } : {}));
-        return { summary, recognise: (options) => worker.call({ type: 'recognise', options }), pick: (query) => worker.call({ type: 'pick', query }), close: () => worker.stop() };
+        return { summary, recognise: (options) => worker.call({ type: 'recognise', options }), pick: (query) => worker.call({ type: 'pick', query }), /** The drawing's lines and texts, as data/drawing-storey reads them. */ lines: async () => (typeof source === 'string' ? worker.call({ type: 'lines' }) : source), close: () => worker.stop() };
       } catch (err) { worker.stop(); throw err; }
     }
 
@@ -1296,7 +1307,7 @@
      * open or shared with another has its own outline, and another that no kept wall encloses is left out. At most `room` steps, one for up to 500 walls, openings, columns, slabs or holes (create_elements): the rest
      * are counted in `rest`, whole finds always.
      * @param {any} finds kernel `recognise` @param {{keep: (find: any) => boolean, storey: string, map?: (p: number[]) => number[], turn?: number, room: number, types?: Record<string, string>, newTypes?: any[], existingWalls?: number[][][],
-     *   gridName: string, spaceName: string, deckName?: string, canopyName?: string, typeName: (x: any) => string, wallHeight: number, doorHeight: number, windowHeight: number, sill: number, slabThickness: number, spaceHeight: number|null, stairRise?: number, mark?: {name: string, status: string, description: string, date: string}|null}} o
+     *   gridName: string, slabUnder?: (ring: number[][]) => number|string|null, parapetName?: string, spaceName: string, deckName?: string, canopyName?: string, typeName: (x: any) => string, wallHeight: number, doorHeight: number, windowHeight: number, sill: number, slabThickness: number, spaceHeight: number|null, stairRise?: number, mark?: {name: string, status: string, description: string, date: string}|null}} o
      *   map and turn: the storey's plane the steps go to, when it is not the one shown; mark: the approval ({name, status, description,
      *   date}) every part made is related to, IFC's own way to say that nobody has verified it yet (IfcApproval, P-429)
      */
@@ -1332,7 +1343,7 @@
       for (const x of finds.openings) if (x.wall.find) { if (!byWall.has(x.wall.find)) byWall.set(x.wall.find, []); byWall.get(x.wall.find).push(x); }
       const opening = (x, ref, offset) => {
         const fill = FILLS.includes(x.kind) ? x.kind : null; const key = fill ? fillKey(x) : ''; const type = fill ? typeOf(key) : '';
-        const height = x.height || (x.kind === 'window' ? o.windowHeight : o.doorHeight); const sill = x.sill !== undefined ? x.sill : x.kind === 'window' ? o.sill : 0;
+        const height = x.height || (x.kind === 'window' ? o.windowHeight : o.doorHeight); const sill = x.sill !== undefined ? x.sill : mm((x.kind === 'window' ? o.sill : 0) + (x.level || 0));
         const width = to5(x.width);
         const typed = type === 'new' ? made.get(key) : type || null;
         // A type's own width, and the new type's of whole centimetres, is centred where the drawing has the opening.
@@ -1360,7 +1371,7 @@
         for (const g of splits.concat([{ offset: l, width: 0 }])) { if (g.offset - from > 0.05) parts.push([from, g.offset]); from = g.offset + g.width; }
         for (const [x, y] of parts) {
           const p = (s) => (s === 0 ? w.start : s === l ? w.end : kernel.along(w, s).map(mm));
-          step('create_wall', { storey: o.storey, start: at(p(x)), end: at(p(y)), ...(w.through ? { through: at(x === 0 && y === l ? w.through : p((x + y) / 2)) } : {}), thickness: type ? null : w.t, height: o.wallHeight, name: null, type });
+          step('create_wall', { storey: o.storey, start: at(p(x)), end: at(p(y)), ...(w.through ? { through: at(x === 0 && y === l ? w.through : p((x + y) / 2)) } : {}), thickness: type ? null : w.t, height: w.height || mm(o.wallHeight - (w.base || 0)), name: w.parapet ? o.parapetName || null : null, type, ...(w.base ? { base: w.base } : {}) });
           const ref = part(); axes.push(kernel.axisOf(w));
           later(own.filter((q) => q.offset + q.width / 2 >= x && q.offset + q.width / 2 < y), ref, x);
         }
@@ -1377,8 +1388,8 @@
       for (const x of finds.columns) {
         if (!kept(x)) continue;
         if (!fits({ create_element: 1 })) { rest++; continue; }
-        const shape = Object.assign({ profile: x.profile, depth: o.wallHeight, along: 'z' }, x.profile === 'rectangle' ? { x: x.x, y: x.y } : x.profile === 'circle' ? { radius: x.radius } : { outline: x.ring.map(at) });
-        step('create_element', { storey: o.storey, ifc_class: 'IfcColumn', predefined_type: 'COLUMN', type: null, name: null, at: x.profile === 'polygon' ? null : at(x.at), z: 0, rotation: x.profile === 'polygon' ? null : mm(x.rotation + turn), shape });
+        const shape = Object.assign({ profile: x.profile, depth: mm(o.wallHeight - (x.base || 0)), along: 'z' }, x.profile === 'rectangle' ? { x: x.x, y: x.y } : x.profile === 'circle' ? { radius: x.radius } : { outline: x.ring.map(at) });
+        step('create_element', { storey: o.storey, ifc_class: 'IfcColumn', predefined_type: 'COLUMN', type: null, name: null, at: x.profile === 'polygon' ? null : at(x.at), z: x.base || 0, rotation: x.profile === 'polygon' ? null : mm(x.rotation + turn), shape });
         part(); taken.add(x.id);
       }
       const holed = [];
@@ -1390,15 +1401,26 @@
         const ref = part(); taken.add(x.id);
         for (const h of holes) holed.push([h, ref]);
       }
+      // An opening the plan tells of goes in the floor the model has there; without one it waits for the floor (data/drawing-set).
+      for (const h of finds.holes) if (h.slab === undefined && kept(h)) { const host = o.slabUnder ? o.slabUnder(h.ring) : null; if (host !== null && fits({ create_slab_opening: 1 })) holed.push([h, host]); }
       for (const [h, ref] of holed) { step('create_slab_opening', { slab_id: ref, outline: h.ring.map(at), at: null, width: null, length: null, depth: null, side: null, name: null }); part(); taken.add(h.id); }
       /** Where the stairs' steps lie: each one by itself, since its parts name the stair made in the step before. */
       const alone = new Set();
       for (const x of finds.stairs || []) {
         if (!kept(x)) continue;
-        const list = stairs.steps(x, { storey: o.storey, rise: o.stairRise, at: (p) => at([mm(p[0]), mm(p[1])]), turn }); if (!list.length) continue;
+        const list = stairs.steps(x, { storey: o.storey, rise: x.rise || o.stairRise, at: (p) => at([mm(p[0]), mm(p[1])]), turn }); if (!list.length) continue;
+        const lifted = (args) => { if (x.z) { if ('top' in args) args.top = mm(args.top + x.z); else if (typeof args.z === 'number') args.z = mm(args.z + x.z); } return args; };
         if (!fits({ stair: list.length })) { rest++; continue; }
-        let whole = ''; for (const s of list) { alone.add(out.length); step(s.tool, s.args(whole)); const ref = part(); whole = whole || ref; }
+        let whole = ''; for (const s of list) { alone.add(out.length); step(s.tool, lifted(s.args(whole))); const ref = part(); whole = whole || ref; }
         taken.add(x.id);
+      }
+      for (const x of (finds.ramps || []).filter(kept)) {
+        if (!fits({ create_element: 1 })) { rest++; continue; } const [a, b] = x.line; const way = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI + turn;
+        step('create_element', { storey: o.storey, ifc_class: 'IfcRamp', predefined_type: 'STRAIGHT_RUN_RAMP', type: null, name: null, at: at([mm(a[0]), mm(a[1])]), z: x.z || 0, rotation: mm(((way % 360) + 360) % 360), shape: null, ramp: { length: x.length, rise: x.rise, width: x.width, thickness: null, landing: null } }); part(); taken.add(x.id);
+      }
+      for (const x of (finds.rails || []).filter(kept)) {
+        if (!fits({ create_element: 1 })) { rest++; continue; }
+        step('create_element', { storey: o.storey, ifc_class: 'IfcRailing', predefined_type: 'GUARDRAIL', type: null, name: null, at: null, z: 0, rotation: null, shape: null, railing: { path: x.line.map(at), height: x.height, rail: null, spacing: null, panel: null } }); part(); taken.add(x.id);
       }
       const rooms = finds.spaces.filter(kept);
       if (rooms.length) {
@@ -1408,8 +1430,10 @@
           const some = list.slice(i, i + 200);
           roomsPlanned += some.length - 1;
           if (!fits({ create_spaces: 1 })) { roomsPlanned -= some.length - 1; rest += some.length; continue; }
-          step('create_spaces', { storey: o.storey, rooms: some.map((x) => ({ at: x.own ? null : at(x.at), index: null, ...(x.own ? { outline: x.ring.map(at) } : {}), name: x.name || o.spaceName, long_name: null, number: x.number || null, room_type: null })), height: o.spaceHeight || null });
-          some.forEach((x) => { part(); taken.add(x.id); });
+          step('create_spaces', { storey: o.storey, rooms: some.map((x) => ({ at: x.own ? null : at(x.at), index: null, ...(x.own ? { outline: x.ring.map(at) } : {}), name: x.name || o.spaceName, long_name: null, number: x.number || null, room_type: null, ...(x.outdoor ? { external: true } : {}) })), height: o.spaceHeight || null });
+          const lifts = new Map(); some.forEach((x) => { const ref = part(); taken.add(x.id); if (x.level) lifts.set(x.level, (lifts.get(x.level) || []).concat(ref)); });
+          // A space stands on its own floor.
+          for (const [dz, ids] of lifts) if (fits({ transform_elements: 1 })) step('transform_elements', { ids, dx: 0, dy: 0, dz }); else rest++;
         }
       }
       for (const x of (finds.decks || []).filter(kept)) { if (!fits({ create_slab: 1 })) { rest++; continue; } step('create_slab', { storey: o.storey, outline: x.ring.map(at), thickness: x.thickness, name: o.deckName || null, type: null }); part(); taken.add(x.id); }

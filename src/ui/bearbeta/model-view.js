@@ -1666,6 +1666,7 @@
         homeless: () => !!modelBuildings && !modelBuildings.length && D.require('ui/bearbeta/model-tools').homeless(ai ? ai.state.changeset.ops : []),
         // Whether the file has a roof, for the roof a section or an elevation shows.
         roofed: async () => { const file = await model.original(ds.id); return !!(file && file.bytes && /=\s*IFCROOF\s*\(/i.test(new TextDecoder('latin1').decode(file.bytes))); },
+        underlays: () => D.require('data/underlays').read(ds.id),
         add: (steps, from = 'drawing') => { const out = session('change').addSteps(steps, { from }); dropSession(); renderInspector(); return out; },
       };
       /** A tool chosen or let go: the AI's group loaded for its steps, and the inspector drawn with its options at the top. */
