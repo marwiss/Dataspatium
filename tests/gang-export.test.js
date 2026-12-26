@@ -50,7 +50,7 @@
   });
 
   step('Ändringarna sedan IFCX-filen, som ett IFCX-lager', async (assert, g) => {
-    const engine = D.require('engines/ifcx'); if (!D.assets.peek(engine.NAME)) { await D.assets.loadVendorScript(D.assets.component(engine.NAME).file); await D.assets.loadText(engine.NAME); }
+    const engine = D.require('engines/ifcx'); if (!D.assets.peek(engine.NAME)) { try { await D.assets.loadVendorScript(D.assets.component(engine.NAME).file); } catch (_err) { return 'skipped: the IFCX reader is not in the release ZIP (F562 b)'; } await D.assets.loadText(engine.NAME); }
     const id = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0'); const cls = (code) => ({ 'bsi::ifc::class': { code } });
     const points = [[0, 0, 0], [4, 0, 0], [4, 0.2, 0], [0, 0.2, 0], [0, 0, 2.5], [4, 0, 2.5], [4, 0.2, 2.5], [0, 0.2, 2.5]]; const faceVertexIndices = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
     const doc = { header: { id: 'gang/house.ifcx', ifcxVersion: 'ifcx_alpha', dataVersion: '1.0.0', author: 'a@example.org', timestamp: '2026-12-17T00:00:00' }, imports: [{ uri: 'https://ifcx.dev/@standards.buildingsmart.org/ifc/core/ifc@v5a.ifcx' }, { uri: 'https://ifcx.dev/@openusd.org/usd@v1.ifcx' }], schemas: {}, data: [
