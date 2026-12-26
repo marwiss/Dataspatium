@@ -49,8 +49,8 @@
         }
         if (op.tool === 'create_element' && op.ifc_class === 'IfcStair' && op.storey === storey) stairs.add(op.ref);
         if (op.tool === 'create_element' && /^IfcStair/.test(op.ifc_class) && op.at && op.stair && (op.storey === storey || stairs.has(op.part_of))) {
-          // Its first flight's middle, which a drawing read again has too.
-          const st = op.stair; const a = (Number(op.rotation) || 0) * Math.PI / 180; const l = st.end ? 0 : ((st.first || st.risers || 2) - 1) * (st.tread_length || 0.27) / 2;
+          // Its first flight's middle, or a spiral's centre, which a drawing read again has too.
+          const st = op.stair; const a = (Number(op.rotation) || 0) * Math.PI / 180; const l = st.end || st.spiral ? 0 : ((st.first || st.risers || 2) - 1) * (st.tread_length || 0.27) / 2;
           out.stairs.push(box(st.end ? [(op.at[0] + st.end[0]) / 2, (op.at[1] + st.end[1]) / 2] : [op.at[0] + Math.cos(a) * l, op.at[1] + Math.sin(a) * l], 0.1));
         }
         if (op.storey !== storey) continue;
@@ -111,7 +111,7 @@
         case 'column': return say('find.column.' + x.profile, { x: mm(x.x || 0), y: mm(x.y || 0), d: mm(2 * (x.radius || 0)) });
         case 'axis': return say('find.axis', { tag: x.tag });
         case 'space': return `${[x.number, x.name].filter(Boolean).join(' ') || t('model.edit.space.name.default')}, ${metres(x.area)} m²`;
-        case 'stair': return say('find.stair', { n: x.n, w: mm(x.width), g: mm(x.going) }) + x.turns.map((q) => ', ' + say('find.stair.' + (q.winders ? 'winding' : q.type), { side: q.side ? say('find.stair.' + q.side) : '' })).join('');
+        case 'stair': return say('find.stair', { n: x.n, w: mm(x.width), g: mm(x.going) }) + (x.spiral ? ', ' + say('find.stair.spiral', { a: Math.round((x.n - 1) * x.spiral.step * 180 / Math.PI), side: say('find.stair.' + (x.spiral.dir > 0 ? 'left' : 'right')) }) : '') + x.turns.map((q) => ', ' + say('find.stair.' + (q.winders ? 'winding' : q.type), { side: q.side ? say('find.stair.' + q.side) : '' })).join('');
         case 'slab': case 'hole': return `${say('find.' + x.kind)}, ${metres(parts.areaOf(x.ring))} m²`;
         default: return say('find.' + x.kind, { w: mm(x.width) }) + op;
       }

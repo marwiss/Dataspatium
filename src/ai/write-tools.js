@@ -910,6 +910,7 @@
       const turn = given(s.turn) ? String(s.turn).trim().toLowerCase() || null : null;
       if (turn !== null && turn !== 'left' && turn !== 'right') throw new Error('stair.turn must be left, right or null (straight)');
       // A spiral, or steps that wind through the turn instead of a landing (additive, catalogue 1.52.0).
+      if (given(s.more_turns) && s.more_turns.length && !given(s.spiral) && !s.winders) throw new Error('stair.more_turns are the turns after one that winds: give stair.turn and stair.winders too, or make a stair with landings of flights with part_of');
       if (given(s.spiral) || (given(s.winders) && s.winders !== 0)) return turns.stair(s, out, turn);
       if (turn === null) {
         if (given(s.first)) throw new Error('stair.first is the risers before the turn; leave it null for a straight stair');
