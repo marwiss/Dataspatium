@@ -31,6 +31,9 @@
       const steps = JSON.parse(got.steps);
       assert.deepEqual([steps.map((/** @type {any} */ s) => s.tool), got.step_count, got.crs, got.municipality, got.elevation, asked[0].ask], [['set_site', 'create_terrain'], 2, 'EPSG:5847', 'Lund', 50, true], JSON.stringify(got).slice(0, 400));
       assert.ok(near(got.area_m2, 1200, 40), 'the area: ' + got.area_m2);
+      const made = await good('create_dataset', got.new_model); ids.push(made.id); const file = new TextDecoder().decode((await D.require('data/model').original(made.id)).bytes);
+      assert.ok(made.name === t('sitemodel.name.place', { place: 'Lund' }) && /FILE_SCHEMA\s*\(\('IFC4'\)\)/.test(file) && /=IFCSITE\([^;]*'Lund'/.test(file) && !/=IFCBUILDING(STOREY)?\(/.test(file), 'the model the form makes: a site without a building (P-2912)');
+      for (const values of [{ site_only: true, building: 'Hus' }, { site_only: 'ja' }]) { const no = await run('create_dataset', { kind: 'model', name: 'Fel', values }); assert.ok(!no.ok && no.error === t('commands.err.new.site'), JSON.stringify(no)); }
       const bare = await good('generate_site_steps', { area, dataset: null, cell: 5, terrain: false, layers: null, building_height: null, road_width: null });
       assert.deepEqual(JSON.parse(bare.steps).map((/** @type {any} */ s) => s.tool), ['set_site'], 'without the terrain');
       const fine = await good('generate_site_steps', { area: box(e, n, 90, 60), dataset: null, cell: null, terrain: null, layers: null, building_height: null, road_width: null });

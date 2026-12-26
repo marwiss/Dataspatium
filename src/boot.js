@@ -545,7 +545,7 @@
       'src/data/models.js',
       'src/data/plan-edit.js',
       'src/data/geo-edit.js',
-      'src/data/map-changeset.js',
+      'src/data/map-changeset.js', 'src/data/climate-ops.js',
       'src/data/table-merge.js',
       'src/data/undo-keep.js', 'src/data/recipes.js',
       'src/data/derive.js',

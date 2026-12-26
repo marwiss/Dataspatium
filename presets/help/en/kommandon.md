@@ -2022,7 +2022,7 @@ Arguments:
 - `building_height` (number, may be left out): a building's height in metres where the source has none (6).
 - `road_width` (number, may be left out): a road's width in metres where the source has none (6).
 
-Answer: `dataset`, `area_m2`, `cell_m`, `municipality`, `crs`, `elevation`, `layers`, `step_count`, `steps`.
+Answer: `dataset`, `area_m2`, `cell_m`, `municipality`, `crs`, `elevation`, `new_model`, `layers`, `step_count`, `steps`.
 
 Example:
 

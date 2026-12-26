@@ -2022,7 +2022,7 @@ Argument:
 - `building_height` (tal, får utelämnas): en byggnads höjd i meter när källan saknar den (6).
 - `road_width` (tal, får utelämnas): en vägs bredd i meter när källan saknar den (6).
 
-Svar: `dataset`, `area_m2`, `cell_m`, `municipality`, `crs`, `elevation`, `layers`, `step_count`, `steps`.
+Svar: `dataset`, `area_m2`, `cell_m`, `municipality`, `crs`, `elevation`, `new_model`, `layers`, `step_count`, `steps`.
 
 Exempel:
 

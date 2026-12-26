@@ -233,7 +233,8 @@
         async run(a) {
           const { d, kit, now, changes } = await asked(a);
           // A count given for the resource before (so many storeys, kW or kWh) goes with it, as in the panel.
-          await kit.climate.choose(d.id, Object.fromEntries(changes.flatMap((c) => [[c.m.key, c.id], [kit.composite.timesKeyOf(c.m.key), null]])), now.basis);
+          const picks = Object.fromEntries(changes.flatMap((c) => [[c.m.key, c.id], [kit.composite.timesKeyOf(c.m.key), null]]));
+          await D.require('data/recipes').apply(d.id, 'climate_choice', { picks: JSON.stringify(picks), basis: now.basis || '' }, { description: t('commands.climate.step', { list: changes.map((c) => t('commands.climate.material', { material: c.m.label, to: c.said, from: c.from || t('climate.resource.none') })).join('; ') }) });
           const after = await materials(kit, d.id);
           return { dataset: d.name, changed: changes.map((c) => { const p = after.picked.get(c.m.key); return { key: c.m.key, material: c.m.label, from: c.from, to: p && p.resource ? p.resource.name : null, lacks: after.why.get(c.m.key) || null }; }), lacking: after.why.size };
         },

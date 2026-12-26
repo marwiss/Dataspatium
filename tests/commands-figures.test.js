@@ -144,6 +144,9 @@
       const said = (await commands.explain('change_climate_data', { dataset: d.id, resources: { Betong: '2' } })).steps; assert.equal(said[0].title, t('commands.climate.material', { material: 'Betong', to: 'Lera, prov', from: 'Betong, prov' }), 'told to the one who approves');
       const no = await pick({ Betong: '2' }, {}); assert.ok(!no.ok && no.refused, 'nothing without the person');
       const done = await pick({ Betong: '2' }); assert.deepEqual([done.ok, done.result.changed[0].from, done.result.changed[0].to, done.result.changed[0].lacks], [true, 'Betong, prov', 'Lera, prov', null], JSON.stringify(done));
+      const now = async () => (await good('list_climate_materials', { dataset: d.id, lacking: null, text: null, limit: null })).materials.filter((m) => m.material === 'Betong').map((m) => [m.resource && m.resource.id, m.chosen])[0]; const recipes = D.require('data/recipes');
+      assert.deepEqual(await now(), ['2', true]); assert.ok(recipes.undoLabel(d.id) && (await datasets.log(d.id)).some((e) => e.details && e.details.op === 'climate_choice' && e.details.description.includes('Lera, prov')), 'a step of the history, in words');
+      await good('undo', { dataset: d.id }); assert.deepEqual(await now(), ['1', false], 'undo takes the choice back (P-2911)'); await recipes.redo(d.id); assert.deepEqual(await now(), ['2', true], 'and it is done again');
       assert.equal((await good('compute_climate', { dataset: d.id })).proposed, 0, 'and it is the person\'s choice'); assert.equal((await pick({ Betong: null })).result.changed[0].to, 'Betong, prov', 'taken back');
       for (const bad of [{ Trä: '1' }, { [key]: '99' }, { Betong: '3' }]) { const r = await pick(bad); assert.ok(!r.ok && !/^commands\./.test(r.error), JSON.stringify(r)); }
       await idb.setSetting(DB, database([resource({ name: 'Glasull, prov', nameEn: 'Wool' })]));
