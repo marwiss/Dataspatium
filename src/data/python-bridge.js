@@ -385,7 +385,7 @@
           }
         } catch (err) { D.log('python', 'plot collection failed', err); }
         for (const meta of made.concat(await this.collectOutputs())) entries.push({ kind: 'dataset', meta });
-        for (const changeset of await this.collectChangesets()) entries.push({ kind: 'changeset', changeset });
+        entries.push(...await this.changesetEntries(!!options.ai));
         if (this.state === 'busy') this.setState('ready');
         return { entries, ms: performance.now() - t0 };
       }
@@ -426,6 +426,20 @@
           try { await this.engine.unlink(path); } catch (_err) { /* ignore */ }
         }
         return created;
+      }
+
+      /**
+       * The change sets a run left, as what it gave. The steps of code an AI started are the AI's own: a change set that approves or signs
+       * is the person's to make (ai/person-only), so it is told of and not taken. @param {boolean} ai @returns {Promise<any[]>}
+       */
+      async changesetEntries(ai) {
+        const out = [];
+        for (const changeset of await this.collectChangesets()) {
+          const only = ai ? await D.ensure(['model-new'], () => D.require('ai/person-only')) : null;
+          const no = only && await only.check(changeset.dataset, only.stepsIn(changeset.steps));
+          out.push(no ? { kind: 'stderr', text: D.t('python.changeset.person', { name: changeset.name }) + '\n' } : { kind: 'changeset', changeset });
+        }
+        return out;
       }
 
       /**

@@ -94,5 +94,73 @@
     return 'ok';
   });
 
+  test('person only: a status with the words of an approval is refused an AI in every way, before anybody is asked', async (assert) => {
+    await ready();
+    const words = D.require('data/approval-words'); const commands = D.require('data/commands'); const stepWriter = D.require('ai/step-writer'); const writeTools = D.require('ai/write-tools'); const person = D.require('ai/person-only');
+    const says = ['Approved', 'APPROVED', 'Approved, not rejected', 'ApprovedByClient', 'Ap\u200bproved', 'Godkänt', 'Godkänd av beställaren', 'Fastställd', 'Genehmigt', 'Freigegeben', 'Unterzeichnet', 'Signed', 'Accepted', 'Godkjent', 'Godkendt', 'Hyväksytty', 'Samþykkt'];
+    const none = ['Ej godkänd', 'Ogodkänd', 'NOT_APPROVED', 'NotApproved', 'Unapproved', 'Not yet approved', 'För godkännande', 'Väntar på godkännande', 'Submitted for approval', 'Approval pending', 'Nicht genehmigt', 'Closed', 'Open', 'DRAFT', 'Unsigned', 'Designed', 'EXISTING', ''];
+    assert.deepEqual(says.filter((x) => !words.approves(x)), [], 'said'); assert.deepEqual(none.filter(words.approves), [], 'not said');
+    for (const [name, value, no] of /** @type {[string, any, boolean][]} */ ([['ApprovalStatus', 'Pending', false], ['ApprovedBy', 'NN', true], ['Godkänd', true, true], ['Godkänd', 'nej', false], ['Typgodkännande', 'SC0123', false], ['Skede', 'Godkänd', true], ['FireRating', 'EI60', false]])) assert.equal(words.field(name, value, { own: true }), no, name + ' ' + value);
+
+    // The model: each step that takes a status, and a property that says so, from the AI's panel, a command and the server's copy.
+    const pset = (name, value) => ({ ids: [wall], pset: 'SE-ACME_Status', properties: [{ name, value }] });
+    const steps = [['create_cost_schedule', { name: 'Kalkyl', status: 'APPROVED' }], ['create_project_order', { name: 'Order', status: 'Godkänd' }], ['create_action_request', { name: 'Fel', status: 'Accepted' }],
+      ['create_objective', { name: 'Mål', standard: { name: 'S', status: 'Approved' } }], ['set_entity_attributes', { id: wall, attributes: { Status: 'Approved' } }], ['set_properties', pset('Status', 'Approved')], ['set_properties', pset('ApprovedBy', 'NN')]];
+    let asks = 0; const ai = { ai: true, approve: async () => { asks++; return true; } }; const cs = writeTools.create(model.id);
+    for (const [tool, args] of steps) {
+      assert.equal((await stepWriter.call(cs, tool, args)).error, person.SAID, tool); assert.equal(person.inCall({ steps: [{ tool, arguments: args }] }), person.SAID, tool + ' on the server');
+      const out = await commands.run('model.' + tool, Object.assign({ dataset: model.id }, args), ai); assert.ok(!out.ok && out.person === true && out.error === t('commands.err.person'), tool + ': ' + JSON.stringify(out));
+    }
+    assert.equal(cs.ops.length, 0);
+    const fine = await stepWriter.call(cs, 'create_cost_schedule', { name: 'Kalkyl', status: 'DRAFT' }); assert.ok(fine.ok, fine.error);
+    assert.ok(writeTools.call(cs, 'create_cost_schedule', { name: 'Egen', status: 'APPROVED' }, { by: 'hand' }).ok, 'the person\'s own');
+
+    // Issues here and on a server: refused before the server is looked for.
+    const topic = { source: 'Finns inte', project: 'p', title: 'x', description: null, status: 'Godkänd', priority: null, type: null };
+    for (const [name, args] of /** @type {[string, any][]} */ ([['cde_create_topic', topic], ['create_issue', { title: 'x', status: 'Approved' }], ['change_issue', { dataset: 'x', issue: 'x', status: 'Approved' }]])) {
+      const p = commands.get(name).parameters; const all = Object.assign(Object.fromEntries(Object.keys(p.properties).filter((k) => p.required.includes(k)).map((k) => [k, null])), args);
+      const out = await commands.run(name, all, ai); assert.ok(!out.ok && out.person === true && out.error === t('commands.issue.err.approve', { value: args.status }), name + ': ' + JSON.stringify(out));
+    }
+    assert.equal(asks, 0, 'nobody was asked');
+    const other = await commands.run('cde_create_topic', Object.assign({}, topic, { status: 'Open' }), ai); assert.ok(!other.ok && !other.person, 'another status goes on to the server: ' + JSON.stringify(other));
+
+    // A table of issues, and a table written in the model.
+    const made = []; const column = (name) => ({ name, type: 'text' });
+    try {
+      const issues = await datasets.create({ name: 'Ärenden bara personen', columns: ['guid', 'title', 'topic_status'].map(column), rows: [['g1', 'Fukt', 'Open']], source: { kind: 'file', format: 'bcf' } }); made.push(issues);
+      const set = (value) => ({ dataset: issues.id, operation: 'replace_value', params: JSON.stringify({ column: 'topic_status', from: 'Open', to: value }) });
+      const no = await commands.run('apply_operation', set('Approved'), ai); assert.ok(no.person === true, 'a table of issues: ' + JSON.stringify(no));
+      const table = await datasets.create({ name: 'Till modellen', columns: ['guid', 'Pset_X.Status'].map(column), rows: [['a', 'Approved']], source: { kind: 'file' } }); made.push(table);
+      const into = await commands.run('apply_operation', { dataset: model.id, operation: 'ifc_apply_table', params: JSON.stringify({ table: table.id }) }, ai); assert.ok(into.person === true, 'a table into the model: ' + JSON.stringify(into));
+    } finally { for (const d of made) await datasets.remove(d.id).catch(() => {}); }
+    assert.equal(asks, 1, 'asked about the other status alone');
+    // A recipe with the person's own approval in it is not run again by an AI on another model.
+    const recipes = D.require('data/recipes'); const { steps: real } = recipes;
+    try {
+      recipes.steps = async () => [{ op: 'ifc_changeset', params: { changes: JSON.stringify([{ tool: 'create_cost_schedule', name: 'K', status: 'APPROVED' }]) } }];
+      const again = await commands.run('replay_recipe', { from: model.id, to: model.id }, ai); assert.ok(!again.ok && again.error.includes(t('commands.err.person')), 'a recipe: ' + JSON.stringify(again));
+    } finally { recipes.steps = real; }
+    return says.length + none.length + ' words';
+  });
+
+  test('person only: code that speaks of approving is told of before it runs, and its change set approves nothing for an AI', async (assert) => {
+    await ready(); await D.ensure(['engines'], () => null);
+    const { approve } = D.require('ui/approve'); const wait = (find) => new Promise((resolve) => { const from = Date.now(); const look = () => { const el = find(); if (el || Date.now() - from > 5000) resolve(el); else setTimeout(look, 20); }; look(); });
+    const ask = async (name, args) => {
+      const answer = approve({ name }, args); const body = await wait(() => document.querySelector(`[data-assistant-approve="${name}"]`)); assert.ok(body, 'asked');
+      const told = body.querySelector('[data-approve-approves]'); const out = told ? [told.dataset.approveApproves, told.textContent] : null; body.closest('dialog').querySelector('.dm-dialog-actions dm-button button').click();
+      assert.equal(await answer, false); return out;
+    };
+    assert.deepEqual(await ask('run_python', { code: 'm = 1\nm.create_entity("IfcApproval")\nprint("Godkänd")' }), ['2,3', t('approve.code.approves', { n: 2, lines: '2, 3' })]);
+    assert.equal(await ask('run_python', { code: 'designed = 1\nassigned = 2' }), null, 'nothing said of other code');
+    const plan = await ask('run_plan', { name: 'Prov', steps: JSON.stringify([{ type: 'command', params: { command: 'run_python', args: { code: 'x = "Approved"' } } }]) }); assert.equal(plan && plan[0], '1', 'code in a step');
+
+    const { PythonBridge } = D.require('data/python-bridge'); const sets = [{ dataset: model.id, name: 'A', steps: [{ tool: 'set_approval', args: approval() }] }, { dataset: model.id, name: 'B', steps: [{ tool: 'create_cost_schedule', args: { name: 'K', status: 'DRAFT' } }] }];
+    const given = (ai) => PythonBridge.prototype.changesetEntries.call({ collectChangesets: async () => sets }, ai);
+    assert.deepEqual((await given(true)).map((e) => [e.kind, e.text]), [['stderr', t('python.changeset.person', { name: 'A' }) + '\n'], ['changeset', undefined]]);
+    assert.deepEqual((await given(false)).map((e) => e.kind), ['changeset', 'changeset'], 'the person\'s own code');
+    return 'ok';
+  });
+
   test('person only: cleanup', async (assert) => { if (model) await datasets.remove(model.id); assert.ok(true); return 'ok'; });
 })();
