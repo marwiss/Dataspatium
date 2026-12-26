@@ -27,9 +27,9 @@
     const { guids, ids, model } = await house();
     try {
       const steps = JSON.stringify([
-        { tool: 'set_attribute', ids: guids, attribute: 'Description', value: 'Befintlig' },
+        { tool: 'set_status', ids: guids, status: 'EXISTING' },
         { tool: 'set_document', ids: [ids[0]], name: 'Brandskydd', identification: 'B-12', location: 'https://exempel.se/b12.pdf', description: null },
-        { tool: 'set_attribute', ids: [ids[1]], attribute: 'finns inte', value: 'x' }, { tool: 'set_attribute', ids: [ids[1]], attribute: 'Description', value: 'Rivs' },
+        { tool: 'set_status', ids: [ids[1]], status: 'FINNSINTE' }, { tool: 'set_status', ids: [ids[1]], status: 'DEMOLISH' },
       ]);
       const said = (await D.require('data/commands').explain('change_model', { dataset: model.id, steps })).steps;
       assert.deepEqual(said.map((/** @type {any} */ s) => !!s.error), [false, false, true, false], JSON.stringify(said));
@@ -41,7 +41,7 @@
       const about = Array.from(box.querySelectorAll('[data-approve-things]')).map((x) => x.textContent || ''); assert.equal(about.length, 3, about.join(' | '));
       assert.ok(about[0].includes('Yttervägg norr') && about[0].indexOf(guids[0]) > about[0].indexOf('Yttervägg norr') && about[0].includes('Innervägg kök') && about[0].includes(guids[1]), about[0]);
       /** @type {HTMLElement} */ (/** @type {HTMLElement} */ (box.closest('dialog')).querySelectorAll('.dm-dialog-actions dm-button button')[0]).click(); assert.equal(await answer, false);
-      const gone = (await D.require('data/commands').explain('change_model', { dataset: model.id, steps: JSON.stringify([{ tool: 'set_attribute', ids: [999999], attribute: 'Description', value: 'x' }]) })).steps[0];
+      const gone = (await D.require('data/commands').explain('change_model', { dataset: model.id, steps: JSON.stringify([{ tool: 'set_status', ids: [999999], status: 'EXISTING' }]) })).steps[0];
       assert.deepEqual(gone.things, [{ text: t('approve.things.unknown'), id: '#999999' }], 'what is not in the model is said to be so');
     } finally { await datasets.remove(model.id); }
     return 'ok';
@@ -51,7 +51,7 @@
     await D.ensure(['flows']); const ds = await table('Omstartstabell'); const other = await table('Borttagen tabell'); const value = async () => (await (await datasets.ensureOpen(ds.id)).engine.exec('select antal from data where rowid = 1'))[0].values[0][0];
     try {
       assert.ok((await edit(ds.id, 1, 77)).ok); await D.require('data/commands').looked(); assert.ok((await edit(other.id, 1, 8)).ok); await D.require('data/commands').looked();
-      const was = marks.of(ds.id); assert.deepEqual([was.kinds[1], was.steps], ['changed', 1]); await marks.forget(); assert.ok(!marks.of(ds.id), 'as when the app has just been opened');
+      const was = marks.of(ds.id); assert.deepEqual([was.kinds[1], was.steps], ['changed', 0]); await marks.forget(); assert.ok(!marks.of(ds.id), 'as when the app has just been opened');
       await datasets.remove(other.id, { permanent: true });
       const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:-10000px; top:0; width:1400px; height:900px;'; document.body.appendChild(root); history.replaceState(null, '', location.pathname + location.search); let shell = /** @type {any} */ (null);
       try {

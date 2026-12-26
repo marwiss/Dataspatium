@@ -102,7 +102,7 @@
       if (!found) { const n = (Number(handle.meta.rowCount) || 0) - was.count; return { marks: null, undo, changed: { unit: was.model ? 'objects' : 'rows', added: Math.max(0, n), changed: 0, removed: Math.max(0, -n), columns: [], counted: true } }; }
       /** @type {any} */ (found).steps = steps.slice(steps.length - fresh).filter((/** @type {any} */ s) => !s.inverse && !s.meta).length;
       const kinds = Object.values(found.kinds); const entry = steps[steps.length - fresh];
-      if (was.model && found.removed.length && entry && !entry.inverse) found.before = () => fileBefore(was.id, steps.slice(steps.indexOf(entry)).filter((s) => !s.inverse).length);
+      if (was.model && found.removed.length && entry && !entry.inverse) found.before = () => fileBefore(was.id, steps.slice(steps.indexOf(entry)).filter((s) => !s.inverse && !s.meta).length);
       const changed = /** @type {any} */ ({ unit: was.model ? 'objects' : 'rows', added: kinds.filter((k) => k === 'added').length, changed: kinds.filter((k) => k === 'changed').length, removed: found.removed.length, columns: found.columns });
       return { marks: kinds.length || found.removed.length || found.columns.length ? found : null, changed, undo };
     }

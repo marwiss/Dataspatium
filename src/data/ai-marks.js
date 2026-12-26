@@ -23,7 +23,7 @@
     const PREFIX = 'aimarks:'; const MOST = 20000; let keeping = Promise.resolve();
     /** @param {string} id */
     function keep(id) {
-      const m = held.get(id); const small = m && m.steps && Object.keys(m.kinds).length + m.removed.length <= MOST; const { before: _file, seq: _seq, ...rest } = /** @type {any} */ (m || {});
+      const m = held.get(id); const small = m && m.steps !== undefined && Object.keys(m.kinds).length + m.removed.length <= MOST; const { before: _file, seq: _seq, ...rest } = /** @type {any} */ (m || {});
       keeping = keeping.then(() => { const idb = D.require('platform/storage/idb'); return small ? idb.setSetting(PREFIX + id, rest) : idb.deleteSetting(PREFIX + id); }).catch((err) => D.log('ai-marks', 'the marks were not kept', err));
       return keeping;
     }
@@ -43,7 +43,7 @@
 
     /**
      * New marks, laid together with those the dataset has: what was new stays new when it is changed again, and what was new and is gone
-     * is nothing. @param {string} id @param {{by: 'elements'|'rows', kinds: Record<string, any>, cells?: Record<string, string[]>, columns?: string[], removed?: any[], before?: any, steps?: number}} fresh `steps`: how many steps of the dataset they are; without it they are only shown
+     * is nothing. @param {string} id @param {{by: 'elements'|'rows', kinds: Record<string, any>, cells?: Record<string, string[]>, columns?: string[], removed?: any[], before?: any, steps?: number}} fresh `steps`: how many copies of the file the dataset's steps have left (none for those taken back without one); without it they are only shown
      */
     function add(id, fresh) {
       const was = held.get(id); const m = /** @type {any} */ (was && was.by === fresh.by ? { by: was.by, kinds: Object.assign({}, was.kinds), cells: Object.assign({}, was.cells), columns: was.columns.slice(), removed: was.removed.slice(), before: was.before } : { by: fresh.by, kinds: {}, cells: {}, columns: [], removed: [], before: null });
@@ -52,7 +52,7 @@
       for (const [key, kind] of Object.entries(fresh.kinds)) if (m.kinds[key] !== 'added') m.kinds[key] = kind;
       for (const [key, cols] of Object.entries(fresh.cells || {})) m.cells[key] = Array.from(new Set((m.cells[key] || []).concat(cols)));
       m.columns = Array.from(new Set(m.columns.concat(fresh.columns || [])));
-      m.steps = ((was && was.steps) || 0) + (fresh.steps || 0); m.seq = ++seq; held.set(id, count(m)); void keep(id); tell(id);
+      if (fresh.steps !== undefined || (was && was.steps !== undefined)) m.steps = ((was && was.steps) || 0) + (fresh.steps || 0); m.seq = ++seq; held.set(id, count(m)); void keep(id); tell(id);
     }
     /** @param {string|null|undefined} id @returns {Marks|null} */
     const of = (id) => (id && held.get(id)) || null;
