@@ -14226,6 +14226,7 @@
     'approve.content': 'Hela innehållet',
     'approve.arg.note': 'AI:ns förklaring',
     'approve.more.not': 'Alla uppgifter står inte här. Resten står under Fler alternativ.',
+    'approve.more.whole': 'Fler alternativ: hela kommandot',
     'approve.drawing.move_objects': 'Flytta {n} objekt',
     'approve.drawing.copy_objects': 'Kopiera {n} objekt',
     'approve.drawing.delete_objects': 'Ta bort {n} objekt',

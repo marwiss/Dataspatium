@@ -14204,6 +14204,7 @@
     'approve.content': 'All of it',
     'approve.arg.note': 'The AI\'s explanation',
     'approve.more.not': 'Not every value is said here. The rest is under More options.',
+    'approve.more.whole': 'More options: the whole command',
     'approve.drawing.move_objects': 'Move {n} {n|object|objects}',
     'approve.drawing.copy_objects': 'Copy {n} {n|object|objects}',
     'approve.drawing.delete_objects': 'Remove {n} {n|object|objects}',

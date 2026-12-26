@@ -41971,6 +41971,7 @@
     'approve.content': 'Gesamter Inhalt',
     'approve.arg.note': 'Erklärung der KI',
     'approve.more.not': 'Hier stehen nicht alle Angaben. Der Rest steht unter „Weitere Optionen“.',
+    'approve.more.whole': 'Weitere Optionen: der ganze Befehl',
     'approve.drawing.move_objects': '{n} {n|Objekt|Objekte} verschieben',
     'approve.drawing.copy_objects': '{n} {n|Objekt|Objekte} kopieren',
     'approve.drawing.delete_objects': '{n} {n|Objekt|Objekte} entfernen',

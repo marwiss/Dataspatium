@@ -98,9 +98,9 @@
       }
       // The command and its arguments as they were sent, laid out when it is unfolded; all it holds stands above.
       const raw = h('pre', { class: 'dm-help-code dm-wrap-anywhere' }); let shown = ''; try { shown = whole.seen(JSON.stringify(args, null, 2) || ''); } catch (_e) { shown = whole.seen(args); }
-      const more = h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), h('p', { class: 'dm-help dm-small', text: t('commands.do.command', { name: cmd.name }) }), raw);
+      const more = h('details', { class: 'dm-more', 'data-approve-whole': '' }, h('summary', { text: t(steps ? 'approve.more.whole' : 'common.more') }), h('p', { class: 'dm-help dm-small', text: t('commands.do.command', { name: cmd.name }) }), raw);
       if (shown.length <= 4000) raw.append(shown); else more.addEventListener('toggle', () => { if (/** @type {any} */ (more).open && !raw.firstChild) raw.append(shown); });
-      body.append(flow.end, more, h('p', { class: 'dm-help dm-small', text: t(cmd.name === 'start_python' ? 'approve.python.hint' : 'assistant.approve.hint') }), note);
+      body.append(h('div', {}, flow.end, more), h('p', { class: 'dm-help dm-small', text: t(cmd.name === 'start_python' ? 'approve.python.hint' : 'assistant.approve.hint') }), note);
 
       // What it would change is marked in the view behind (data/ai-marks) once it has been tried, and the dialog moves aside for it.
       const marks = D.require('data/ai-marks'); const line = h('p', { class: 'dm-tb-ai-counts', role: 'status', 'data-approve-proposal': '' }); line.hidden = true; body.insertBefore(line, body.children[2] || null);
