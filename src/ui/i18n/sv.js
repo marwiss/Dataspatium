@@ -14011,6 +14011,7 @@
     'checkflow.err.step': '{n}. {tool}: {message}',
     'checkflow.err.preview': 'Provet på en kopia gav {n} fel.',
     'checkflow.err.one': 'Ange steps eller flow, ett av dem.',
+    'commands.save.hidden': 'En datamängd som ingen AI får läsa är inte sparad i webbläsaren.',
     'commands.save.refused': 'Datamängden {name} är ändrad i appen men gick inte att spara: {error}. Den finns bara kvar medan fliken är öppen.',
     'commands.save.clash': 'Datamängden {name} är ändrad i appen men väntar på att personen vid skärmen väljer mellan två sparade versioner. Ändringen finns bara kvar medan fliken är öppen.',
     'commands.err.person': 'Att godkänna eller signera i en modell gör bara du själv. En AI, och ett program utifrån som kan vara en AI, får varken lägga till, ändra eller föreslå ett godkännande (IfcApproval), och inte heller sätta en status eller en egenskap som säger att något är godkänt. Gör det i modellens avsnitt Godkännanden eller med egen kod i Analysera.',

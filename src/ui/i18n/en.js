@@ -13989,6 +13989,7 @@
     'checkflow.err.step': '{n}. {tool}: {message}',
     'checkflow.err.preview': 'The trial on a copy gave {n} errors.',
     'checkflow.err.one': 'Give steps or flow, one of them.',
+    'commands.save.hidden': 'A dataset that no AI may read is not saved in the browser.',
     'commands.save.refused': 'The dataset {name} is changed in the app but could not be saved: {error}. It is only kept while the tab is open.',
     'commands.save.clash': 'The dataset {name} is changed in the app but waits for the person at the screen to choose between two saves. The change is only kept while the tab is open.',
     'commands.err.person': 'Only you approve or sign in a model. An AI, and a program from outside that may be one, can neither add, change nor propose an approval (IfcApproval), nor set a status or a property that says something is approved. Do it in the model\'s section Approvals or with code of your own in Analyse.',

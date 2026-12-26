@@ -13244,6 +13244,7 @@
     'commands.err.args': 'Falsche Argumente für {name}: {detail}',
     'commands.err.approval': 'Der Befehl {name} ändert die App und muss zuerst freigegeben werden.',
     'commands.err.refused': 'Der Befehl {name} wurde nicht freigegeben und nicht ausgeführt.',
+    'commands.save.hidden': 'Ein Datensatz, den keine KI lesen darf, ist nicht im Browser gespeichert.',
     'commands.save.refused': 'Der Datensatz {name} ist in der App geändert, konnte aber nicht gespeichert werden: {error}. Er bleibt nur erhalten, solange der Tab offen ist.',
     'commands.save.clash': 'Der Datensatz {name} ist in der App geändert, wartet aber darauf, dass die Person am Bildschirm zwischen zwei gespeicherten Fassungen wählt. Die Änderung bleibt nur erhalten, solange der Tab offen ist.',
     'commands.err.person': 'Nur Sie geben frei oder unterschreiben in einem Modell. Eine KI, und ein Programm von außen, das eine sein kann, darf eine Freigabe (IfcApproval) weder hinzufügen noch ändern noch vorschlagen, und auch keinen Status und keine Eigenschaft setzen, die etwas als freigegeben bezeichnen. Das geschieht im Abschnitt „Freigaben“ des Modells oder mit eigenem Code in Analysieren.',
