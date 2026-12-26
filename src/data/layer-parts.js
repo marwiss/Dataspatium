@@ -24,7 +24,7 @@
 
     /**
      * @typedef {{name: string, thickness: number, category?: string|null, role?: string|null, air?: boolean}} Layer thickness in metres; category the material's; role the layer's own; air: IsVentilated
-     * @typedef {{layer: number, as: string, spacing?: number, thickness?: number, top_plates?: number, direction?: number|null, fill?: boolean, material?: string|null, width?: number|null}} Rule layer: its place in the set, from 1; of a frame spacing, thickness and top_plates as create_wall_framing takes them, fill: insulation between the studs, material: the studs'; of a sheet its width, null for one over the whole layer
+     * @typedef {{layer: number, as: string, spacing?: number, thickness?: number, top_plates?: number, direction?: number|null, fill?: boolean, taper?: boolean, material?: string|null, width?: number|null}} Rule layer: its place in the set, from 1; of a frame spacing, thickness and top_plates as create_wall_framing takes them, fill: insulation between the studs, material: the studs'; of a sheet its width, null for one over the whole layer
      */
     /** The material's kind, '' when it is not told; cellular plastic, which may be of two kinds, is insulation in a layer. @param {Layer} l */
     const is = (l) => { const got = materials.kindOf({ name: l.name, category: l.category, hasMaterial: !!l.name }); return got.list.includes('insulation') ? 'insulation' : got.kind; };
@@ -37,6 +37,14 @@
       if (layers.some((l, i) => heavy(i) || (kinds[i] === 'wood' && l.thickness >= FRAMED))) return -1;
       let best = -1; layers.forEach((l, i) => { if (kinds[i] === 'insulation' && l.thickness >= FRAMED && (best < 0 || l.thickness > layers[best].thickness)) best = i; });
       return best;
+    }
+    /**
+     * The layer that takes up the fall of a slab with a level underside, by its place from 1, as tapered insulation or a screed does: the thickest insulation, else the
+     * thickest layer that may become a part; 0 for none. @param {Layer[]} layers
+     */
+    function taperOf(layers) {
+      const able = layers.map((l, i) => ({ l, n: i + 1 })).filter((x) => x.l.thickness > FOIL && !airy(x.l)).sort((a, b) => b.l.thickness - a.l.thickness);
+      return (able.find((x) => is(x.l) === 'insulation') || able[0] || { n: 0 }).n;
     }
     /** A rule per layer, in the set's order. @param {Layer[]} layers @returns {Rule[]} */
     function propose(layers) {
@@ -126,6 +134,6 @@
     const remember = (/** @type {any} */ op, /** @type {number} */ n) => { drawn.set(keyOf(op), n); };
     /** The objects of the steps that build walls up, together; null when there is none, or one that was not drawn here. @param {any[]} ops @returns {number|null} */
     const remembered = (ops) => { const own = ops.filter((o) => o.tool === 'layers_to_parts').map((o) => drawn.get(keyOf(o))); return own.length && own.every((n) => n !== undefined) ? own.reduce((a, b) => /** @type {number} */ (a) + /** @type {number} */ (b), 0) || 0 : null; };
-    return { KINDS, FRAME, MANY, propose, frameCount, joistCount, spanOf, count, total, remember, remembered };
+    return { KINDS, FRAME, MANY, propose, taperOf, frameCount, joistCount, spanOf, count, total, remember, remembered };
   });
 })();

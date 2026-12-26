@@ -86,6 +86,45 @@
     const back = toolOf({ 5: Object.assign({}, floor, { keptForm: true, parts: [1, 2, 3] }) }); await back.ready(); assert.ok(back.at('built') && back.at('back')); assert.equal(back.tool.step(), 'model.edit.layerparts.step.back.slab');
   }, 30000);
 
+  /** A slab of 4 x 4 m and 0.3 m, whose top falls to a drain in its middle; `parallel` lays the underside as far below everywhere. @param {boolean} parallel */
+  function drained(parallel) {
+    const at = [[0, 0, 0], [4, 0, 0], [4, 4, 0], [0, 4, 0], [0, 0, -0.3], [4, 0, -0.3], [4, 4, -0.3], [0, 4, -0.3], [2, 2, -0.05]].concat(parallel ? [[2, 2, -0.35]] : []); const sides = [0, 1, 2, 3].map((i) => [i, (i + 1) % 4]);
+    const faces = sides.map(([a, b]) => [a, b, 8]).concat(sides.map(([a, b]) => [b, a, a + 4, b + 4]), parallel ? sides.map(([a, b]) => [b + 4, a + 4, 9]) : [[7, 6, 5, 4]]); const real = (/** @type {number} */ v) => (Number.isInteger(v) ? v + '.' : String(v));
+    const rows = ["#1=IFCPROJECT('0xScRe4drECQ4DMSqUjf01',$,'P',$,$,$,$,(#4),#2);", '#2=IFCUNITASSIGNMENT((#3));', '#3=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);', "#4=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#5,$);", '#5=IFCAXIS2PLACEMENT3D(#6,$,$);', '#6=IFCCARTESIANPOINT((0.,0.,0.));', '#7=IFCLOCALPLACEMENT($,#5);',
+      "#10=IFCSLAB('0xScRe4drECQ4DMSqUjf02',$,'Tak',$,$,#7,#11,$,.ROOF.);", '#11=IFCPRODUCTDEFINITIONSHAPE($,$,(#12));', "#12=IFCSHAPEREPRESENTATION(#4,'Body','Brep',(#13));", '#13=IFCFACETEDBREP(#14);', `#14=IFCCLOSEDSHELL((${faces.map((_f, i) => '#' + (200 + 3 * i)).join()}));`,
+      "#20=IFCSLABTYPE('0xScRe4drECQ4DMSqUjf03',$,'T',$,$,$,$,$,$,.ROOF.);", "#21=IFCRELDEFINESBYTYPE('0xScRe4drECQ4DMSqUjf04',$,$,$,(#10),#20);", "#22=IFCRELASSOCIATESMATERIAL('0xScRe4drECQ4DMSqUjf05',$,$,$,(#20),#23);", "#23=IFCMATERIALLAYERSET((#24,#25,#26),'T',$);",
+      ...[['Betong', 0.05], ['Mineralull', 0.15], ['Betong', 0.1]].flatMap(([name, d], i) => [`#${24 + i}=IFCMATERIALLAYER(#${30 + i},${real(Number(d))},$,$,$,$,$);`, `#${30 + i}=IFCMATERIAL('${name}',$,$);`]),
+      ...at.map((p, i) => `#${100 + i}=IFCCARTESIANPOINT((${p.map(real).join()}));`), ...faces.flatMap((f, i) => [`#${200 + 3 * i}=IFCFACE((#${201 + 3 * i}));`, `#${201 + 3 * i}=IFCFACEOUTERBOUND(#${202 + 3 * i},.T.);`, `#${202 + 3 * i}=IFCPOLYLOOP((${f.map((k) => '#' + (100 + k)).join()}));`])];
+    const text = ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION((''),'2;1');", "FILE_NAME('','',(''),(''),'','','');", "FILE_SCHEMA(('IFC4'));", 'ENDSEC;', 'DATA;', ...rows, 'ENDSEC;', 'END-ISO-10303-21;', ''].join('\n');
+    return D.require('data/ifc-step').shape('layer-parts-drained-' + parallel, () => Promise.resolve(new TextEncoder().encode(text)), 10);
+  }
+
+  test('layer-parts-tool: over a level underside one layer takes up the fall, proposed and chosen (P-2954)', async (assert) => {
+    await ai(); const { t } = D.require('ui/base'); const level = await drained(false); const parallel = await drained(true);
+    assert.deepEqual([level.levelUnder, parallel.levelUnder, level.layerRows.length], [true, false, 3]);
+    const x = toolOf({ 5: level }); await x.ready(); assert.ok(x.at('taper'), 'the choice is there'); assert.equal(x.at('bent').textContent, t('model.edit.layerparts.bent.level')); const tapers = () => x.added[x.added.length - 1][1].layers.map((/** @type {any} */ l) => l.taper || null);
+    x.press('go'); assert.deepEqual(tapers(), [null, true, null], 'the insulation unless told else'); const st = x.tool.state.layerparts; st.taper = '3'; x.press('go'); assert.deepEqual(tapers(), [null, null, true]);
+    st.rules[2].as = 'none'; x.press('go'); assert.deepEqual([x.added.length, x.s.error], [2, t('model.edit.layerparts.taper.needed')], 'a layer that is no part takes up nothing');
+    const even = toolOf({ 5: parallel }); await even.ready(); assert.ok(!even.at('taper') && even.at('bent').textContent === t('model.edit.layerparts.bent')); even.press('go'); assert.ok(even.added[0][1].layers.every((/** @type {any} */ l) => !('taper' in l)));
+    const both = toolOf({ 5: level, 6: parallel }); await both.ready(); assert.ok(both.at('falls') && !both.at('go'));
+  }, 30000);
+
+  test('layer-parts-tool: the rule of the layer that takes up the fall is checked, sent and said, and the core\'s refusals are in words (core 1.156.0)', async (assert) => {
+    await ai(); const { t } = D.require('ui/base'); const w = D.require('ai/write-tools'); const cs = w.create('fall'); const { wordsOf, noteOf } = D.require('ai/core-words'); const call = (/** @type {any[]} */ layers) => w.call(cs, 'layers_to_parts', { ids: [7], layers });
+    const ok = call([{ layer: 1, as: 'solid', taper: false }, { layer: 2, as: 'insulation', taper: true }]); assert.ok(ok.ok, ok.error); assert.deepEqual(w.toWheel(cs)[0].layers, [{ layer: 1, as: 'solid' }, { layer: 2, as: 'insulation', taper: true }]);
+    assert.ok(w.describe(cs.ops[0]).includes(t('ai.change.layers_to_parts.taper'))); for (const bad of [[{ layer: 1, as: 'none', taper: true }, { layer: 2, as: 'solid' }], [{ layer: 1, as: 'solid', taper: true }, { layer: 2, as: 'solid', taper: true }]]) assert.ok(call(bad).error);
+    const slab = "#30 'Tak'";
+    for (const [text, key, p] of /** @type {Array<[string, string, any]>} */ ([
+      [`layer 2: taper goes with a slab that falls toward drains over a level underside, not with wall ${slab}`, 'not', { layer: '2', element: slab }],
+      [`layer 2: taper goes with a slab that falls toward drains over a level underside, which slab ${slab} does not`, 'not', { layer: '2', element: slab }],
+      [`slab ${slab} falls toward drains and has a level underside, so one of its layers takes up the fall and is thinner toward the drains: give that layer, and only that, taper true`, 'which', { slab }],
+      [`layer 1 of slab ${slab} is 0.05 m thick, and its deepest drain lies 0.06 m below its edges, so the layer cannot take up the fall: give taper to a thicker layer, or a gentler fall`, 'thin', { layer: '1', slab, thickness: '0.05', depth: '0.06' }],
+      [`the underside of slab ${slab} has other corners than its top, so its layers cannot be drawn between them`, 'corners', { slab }]])) {
+      const got = wordsOf(text); const plain = (/** @type {string} */ v) => v.replace(/(\d)[.,](\d)/g, '$1.$2'); assert.equal(plain(got), plain(t('core.err.built.taper.' + key, p)), text);
+    }
+    assert.equal(noteOf(`slab ${slab} has the layers of its type and falls over a level underside, so they are not of one thickness and it has no layer set usage; layers_to_parts builds it up with taper on the layer that takes up the fall`), t('core.note.falls.uneven', { slab }));
+  }, 30000);
+
   test('layer-parts-tool: back to layers says how many parts, and loses only when told to', async (assert) => {
     await ai();
     const built = await facts('built'); const whole = await facts('whole'); const x = toolOf({ 5: built }); await x.ready();

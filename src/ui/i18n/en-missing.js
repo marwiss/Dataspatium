@@ -27,6 +27,16 @@
     'climate.note.unsure.one': '1 element has an uncertain category; see To settle.',
     'climate.note.noarea': 'There is no gross floor area, so the climate impact per m² is not counted; see Gross area and energy.',
     'cde.propose.comparing': 'Comparing with the version that the model was fetched as …',
+    'model.edit.layerparts.falls': 'Some of the marked have a level underside below the falls and others do not. Mark one kind or the other.',
+    'model.edit.layerparts.taper': 'The layer that takes up the fall',
+    'model.edit.layerparts.taper.tip': 'That layer gets thinner toward the drains, such as tapered insulation. The layers over it follow the fall and those under it are level.',
+    'model.edit.layerparts.taper.needed': 'Choose a layer that becomes a part and that takes up the fall.',
+    'model.edit.layerparts.bent.level': 'A floor that falls toward drains gets no joists and no sheets of a width. Its underside is level, so one of the layers gets thinner toward the drains.',
+    'core.note.falls.uneven': '{slab} has the layers of its type, but they are not equally thick everywhere since the underside is level below the falls. Build up in parts lets you choose the layer that takes up the fall.',
+    'core.err.built.taper.not': 'Layer {layer}: only a floor that falls toward drains over a level underside has a layer that takes up the fall, and {element} is not one.',
+    'core.err.built.taper.which': '{slab} falls toward drains over a level underside. Choose which layer takes up the fall, and only one.',
+    'core.err.built.taper.thin': 'Layer {layer} of {slab} is {thickness} m thick, and the deepest drain lies {depth} m below the edge. Choose a thicker layer or a gentler fall.',
+    'core.err.built.taper.corners': 'The underside of {slab} has other corners than its top, so the layers cannot be drawn between them.',
     'aipolicy.refused': 'The project {project} on {server} only lets an AI on your own computer read its data. Whoever manages the project on the server can change that.',
     'aipolicy.unread': 'The app cannot read which AI the project {project} on {server} allows. Until it can, only an AI on your own computer may read. Sign in to the server under Import and try again.',
     'aipolicy.who': 'Whoever manages the project on {server} can change that.',
@@ -44,5 +54,6 @@
     'drawing.measures': 'Measures',
     'drawing.measures.left': '{n} measures of walls and rooms do not fit at the scale of the drawing and are left out. Choose a larger scale or show a part of the plan.',
     'drawing.measures.left.one': 'One measure of a wall or a room does not fit at the scale of the drawing and is left out. Choose a larger scale or show a part of the plan.',
+    'ai.change.layers_to_parts.taper': ', takes up the fall',
   }));
 })();
