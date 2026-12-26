@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/history-list', ['ui/base', 'data/version-history'], (base, history) => {
+  D.define('ui/bearbeta/history-list', ['ui/base'], (base) => {
     const { h, t, i18n } = base;
     const AT_ONCE = 3;
     const COLOURS = 7;
@@ -31,12 +31,12 @@
     const title = (e) => t(e.kind === 'upload' && !e.versionIndex ? 'compare.history.row.upload.alone' : 'compare.history.row.' + e.kind, { n: String(e.versionIndex || e.mergedWith || '–') });
 
     /**
-     * @param {{entries: any[], here: number, chosen: string, busy: boolean, keyOf: (e: any) => string, choose: (key: string) => void, expired: (at: string|null) => boolean, message: (versionIndex: number) => Promise<string>}} o
-     *   here: the version the model is; message: a version's commit message, asked for when the entry has not `messaged`
+     * @param {{history: any, entries: any[], here: number, chosen: string, busy: boolean, keyOf: (e: any) => string, choose: (key: string) => void, expired: (at: string|null) => boolean, message: (versionIndex: number) => Promise<string>}} o
+     *   history: data/version-history, which comes with the server's part (group cde); here: the version the model is; message: a version's commit message, asked for when the entry has not `messaged`
      * @returns {{el: HTMLElement, destroy: () => void}}
      */
     function create(o) {
-      const { lanes, rows } = history.graph(o.entries); const told = history.told(o.entries);
+      const { history } = o; const { lanes, rows } = history.graph(o.entries); const told = history.told(o.entries);
       const people = Array.from(new Set(o.entries.slice().reverse().map((e) => e.author)));
       const colour = (/** @type {string} */ who) => (who ? `var(--dm-cat-${(Math.max(0, people.indexOf(who)) % COLOURS) + 1})` : 'var(--dm-text-muted)');
       const piece = (/** @type {string} */ part, /** @type {number} */ lane, /** @type {string} */ who) => { const el = h('span', { class: 'dm-history-' + part }); el.style.setProperty('--lane', String(lane)); el.style.setProperty('--dm-history-c', colour(who)); return el; };

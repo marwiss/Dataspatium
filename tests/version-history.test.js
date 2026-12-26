@@ -56,7 +56,7 @@
     D.require('ui/components'); const { create } = await D.ensure(['bearbeta', 'cde'], () => D.require('ui/bearbeta/history-list'));
     const list = Array.from({ length: 60 }, (_, i) => version(70 - i, { commit: hex(500 + i), parents: [hex(501 + i)], date: '2026-12-01T08:00:00Z' })).concat(house());
     const asked = /** @type {number[]} */ ([]); let most = 0; let now = 0; let chosen = '';
-    const make = () => create({ entries: list, here: 5, chosen: hex(4), busy: false, keyOf: (/** @type {any} */ e) => e.commit, choose: (/** @type {string} */ k) => { chosen = k; }, expired: () => false,
+    const make = () => create({ history: D.require('data/version-history'), entries: list, here: 5, chosen: hex(4), busy: false, keyOf: (/** @type {any} */ e) => e.commit, choose: (/** @type {string} */ k) => { chosen = k; }, expired: () => false,
       message: async (/** @type {number} */ n) => { asked.push(n); most = Math.max(most, ++now); await new Promise((r) => setTimeout(r, 20)); now--; return whole('Huset: version ' + n, 'Ändring nummer ' + n, n); } });
     const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;top:0;width:300px;z-index:9'; document.body.append(box);
     let made = make(); box.append(made.el); made.el.style.maxHeight = '320px';
