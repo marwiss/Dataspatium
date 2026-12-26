@@ -47,7 +47,7 @@
     }
 
     /**
-     * The dialog. @param {any} ctx @param {any} ds @param {{settings: any, address: string, report: any, found: number, masked: boolean, procedure?: string, detail?: boolean, notes?: string[], many?: boolean, files?: Array<{name: string, got: any, found: number}>}} o   `files`: the Word files as they would go along (docgen/word-clean);  `procedure`: how a detailed plan is made; its stage is then chosen already;
+     * The dialog. @param {any} ctx @param {any} ds @param {{settings: any, address: string, report: any, found: number, guess?: number, masked: boolean, procedure?: string, detail?: boolean, notes?: string[], many?: boolean, files?: Array<{name: string, got: any, found: number}>}} o   `files`: the Word files as they would go along (docgen/word-clean);  `procedure`: how a detailed plan is made; its stage is then chosen already;
      *   `many`: all of a municipality's plans (ui/share/plan-web-many), which have no stage together
      * @returns {Promise<{settings: any, address: string, mask: boolean}|null>}
      */
@@ -99,7 +99,7 @@
 
       const files = /** @type {any} */ (h('dm-switch', { label: t('planweb.files.word'), 'data-planweb-field': 'wordFiles' })); const filesHelp = help('', 'files'); const sent = o.files || [];
       // What was found in each file and taken out of its copy, or why it stays behind.
-      const filesTold = h('ul', { class: 'dm-stack-xs', 'data-planweb-files': String(sent.length) }, sent.map((f) => h('li', { class: f.got.stop || f.found ? 'dm-warn dm-small' : 'dm-small', 'data-planweb-file': f.name, 'data-planweb-file-stop': f.got.stop || null, text: f.got.stop ? wordClean.stopWords(f.got.stop, f.name) : `${f.name}: ${wordClean.told(f.got)}${f.found ? ' ' + t('planweb.files.beside.personal', { n: f.found }) : ''}` })));
+      const filesTold = h('ul', { class: 'dm-stack-xs', 'data-planweb-files': String(sent.length) }, sent.map((f) => h('li', { class: f.got.stop || f.found ? 'dm-warn dm-small' : 'dm-small', 'data-planweb-file': f.name, 'data-planweb-file-stop': f.got.stop || null, text: f.got.stop ? wordClean.stopWords(f.got.stop, f.name) : `${f.name}: ${wordClean.told(f.got)}${f.found ? ' ' + shareScan.withGuess(t('planweb.files.beside.personal', { n: f.found }), f.guess) : ''}` })));
       const mask = o.found ? select('mask', 'personal.do', [{ value: 'mask', label: t('planweb.personal.mask') }, { value: 'keep', label: t('planweb.personal.keep') }], 'mask') : null;
       const masking = () => o.masked || (!!mask && mask.value === 'mask');
       const byMask = () => { const none = masking() || !sent.some((f) => !f.got.stop); filesTold.hidden = masking(); files.toggleAttribute('disabled', none); if (none) files.checked = false; files.hidden = !!o.detail; filesHelp.textContent = t('planweb.files.word.' + (o.detail ? 'detail' : !sent.length ? 'none' : masking() ? 'masked' : 'help')); };
@@ -136,7 +136,7 @@
         ui.toast.show(t('planweb.fault.' + wrong[0]), { kind: 'warn' }); const first = fields[FIELD[wrong[0]] || wrong[0]]; if (first && first.focus) first.focus(); return false;
       };
       const body = h('div', { class: 'dm-stack', 'data-planweb': ds.id }, h('p', { class: 'dm-warn dm-small', 'data-planweb-trial': '', text: t('planweb.trial') }),
-        mask ? h('div', { class: 'dm-stack-sm', 'data-planweb-personal': String(o.found) }, h('h3', { text: t('planweb.personal') }), h('p', { class: 'dm-warn dm-small', text: t('planweb.personal.found', { n: n(o.found) }) }), mask) : null,
+        mask ? h('div', { class: 'dm-stack-sm', 'data-planweb-personal': String(o.found) }, h('h3', { text: t('planweb.personal') }), h('p', { class: 'dm-warn dm-small', text: shareScan.withGuess(t('planweb.personal.found', { n: n(o.found) }), o.guess) }), mask) : null,
         mend.length ? h('div', { class: 'dm-stack-xs', 'data-planweb-report': '' }, h('h3', { text: t('planweb.report') }), h('ul', { class: 'dm-stack-xs' }, mend.map((x) => h('li', { text: x })))) : null,
         fold('look', t('planweb.look'), true, input('heading', 'heading', s.heading), input('publisher', 'publisher', s.publisher, { help: t('planweb.publisher.help') }), colour, contrastEl, logoEl, letters, nameLinks), chaptersEl,
         fold('stage', t(o.many ? 'planweb.contact.part' : 'planweb.stage'), !o.many, stage, draft, day, timed, lawful, input('contact', 'contact', s.contact)),
@@ -189,9 +189,9 @@
         const texts = planWeb.textsOf(model);
         // The Word files hold more than the sections the review saw: chapters without a bookmark, tables, notes.
         const found = await shareScan.personalTexts(Object.fromEntries(texts.map((x, i) => [String(i), x])));
-        const sent = /** @type {any[]} */ ([]); for (const f of model.kind === 'detaljplan' ? [] : await planWeb.wordFiles(model)) sent.push(Object.assign({ found: (await shareScan.personalTexts(Object.fromEntries(f.got.beside.map((x, i) => [String(i), x])))).length }, f));
+        const sent = /** @type {any[]} */ ([]); for (const f of model.kind === 'detaljplan' ? [] : await planWeb.wordFiles(model)) { const beside = await shareScan.personalTexts(Object.fromEntries(f.got.beside.map((x, i) => [String(i), x]))); sent.push(Object.assign({ found: beside.length, guess: beside.guess }, f)); }
         const masked = !!(tr.side && tr.side._sections === 'mask');
-        const named = planWeb.chaptersOf(model); const answer = await ask(ctx, ds, { settings, files: sent, procedure: own ? own.procedure : '', detail: model.kind === 'detaljplan', notes, address: kept.address || '', report: planWeb.report(model), letters: planWeb.lettered(model), names: planWeb.nameable(model), chapters: named, found: masked ? 0 : found.length, masked });
+        const named = planWeb.chaptersOf(model); const answer = await ask(ctx, ds, { settings, files: sent, procedure: own ? own.procedure : '', detail: model.kind === 'detaljplan', notes, address: kept.address || '', report: planWeb.report(model), letters: planWeb.lettered(model), names: planWeb.nameable(model), chapters: named, found: masked ? 0 : found.length, guess: found.guess, masked });
         if (!answer) return null;
         if (answer.mask && found.length) { const instead = new Map(); for (const k of found) instead.set(texts[Number(k)], await shareScan.maskText(texts[Number(k)])); planWeb.change(model, instead); }
         // A heading that was masked is another key in the page than in what was chosen.

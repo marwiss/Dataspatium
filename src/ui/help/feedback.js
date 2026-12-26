@@ -55,7 +55,7 @@
         timer = window.setTimeout(async () => {
           const asked = said.description;
           const found = await D.ensure(['share'], () => D.require('data/personal-texts').personalTexts({ text: asked })).catch((err) => { D.log('feedback', 'not looked through for personal data', err); return []; });
-          if (asked === said.description) people.textContent = found.length ? t('feedback.personal') : '';
+          if (asked === said.description) people.textContent = found.length ? t('feedback.personal') + (/** @type {any} */ (found).guess ? ' ' + t('review.guess.text') : '') : '';
         }, 400);
       };
       const kind = basic.select(t('feedback.kind'), Object.keys(KINDS).map((k) => ({ value: k, label: t('feedback.kind.' + k) })), said.kind, (v) => { said.kind = v; draw(); }, { 'data-feedback-kind': '' });

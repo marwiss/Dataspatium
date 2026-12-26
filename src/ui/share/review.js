@@ -59,7 +59,7 @@
     /** The parts that a copy leaves out unless it is told to keep them (data/share-scan copy). */
     const LEFT_OUT = new Set(['builder', 'reasons']);
     /** A part in words, and how much of it is only guessed (numbers that look like a German Steuernummer). @param {any} p */
-    const partLabel = (p) => partName(p) + (p.guess ? '. ' + t('review.part.guess', { n: i18n.formatNumber(p.guess) }) : '');
+    const partLabel = (p) => shareScan.withGuess(partName(p), p.guess);
     function partName(p) {
       const n = i18n.formatNumber(p.count);
       const names = p.kind === 'originals' ? i18n.listOf(p.names || [], 5, p.count) : i18n.listOf(p.names || []);
@@ -532,7 +532,7 @@
       const flagged = await shareScan.personalChanges(changes);
       if (!flagged.length) return { changes, dropped: 0 };
       let choice = 'drop';
-      const sel = /** @type {any} */ (h('dm-select', { label: t('review.changes.choice', { n: i18n.formatNumber(flagged.length) }), 'data-review-changes': String(flagged.length) }));
+      const sel = /** @type {any} */ (h('dm-select', { label: shareScan.withGuess(t('review.changes.choice', { n: i18n.formatNumber(flagged.length) }), flagged.guess), 'data-review-changes': String(flagged.length) }));
       sel.options = [{ value: 'drop', label: t('review.changes.drop') }, { value: 'keep', label: t('review.choice.keep') }];
       sel.value = choice;
       sel.addEventListener('change', () => { choice = sel.value === 'keep' ? 'keep' : 'drop'; });
@@ -573,11 +573,11 @@
       each([info.ops, words], (x) => { texts.add(x); return x; });
       const entry = await memory.find(info.datasetId, { kind: 'server', connectorId: info.connectorId, documentId: info.documentId });
       const salt = info.salt || (entry && entry.salt) || shareScan.randomSalt();
-      const { matches } = await shareScan.personalPieces(Array.from(texts));
+      const { matches, guess } = await shareScan.personalPieces(Array.from(texts));
       if (!matches.length) return { ops: info.ops, words, coded: 0, salt };
       const server = await privacy.serverOf(info.connectorId); const answer = server ? await privacy.get(server.address) : null;
       let choice = 'hash'; /** @type {any} */ let question = null;
-      const about = info.about === 'words' ? 'topic' : 'steps'; const label = t(`review.${about}.found`, { n: matches.length });
+      const about = info.about === 'words' ? 'topic' : 'steps'; const label = shareScan.withGuess(t(`review.${about}.found`, { n: matches.length }), Math.min(guess, matches.length));
       const sel = picker(label, ['hash', 'keep'], choice, (v) => { choice = v; if (question) question.byHand(); }, { 'data-review-steps': String(matches.length) });
       if (server) question = serverQuestion(server, answer, [{ kind: 'ifc.text', label, value: () => choice, set: (v) => { choice = v === 'keep' ? 'keep' : 'hash'; sel.value = choice; }, replaced: 'hash' }]);
       const quiet = !!question && !question.asked;
@@ -618,7 +618,7 @@
       const body = h('div', { class: 'dm-stack', 'data-review-controlplan': '' },
         h('p', { text: info.server ? t('review.points.help.cde', { n: i18n.formatNumber(list.length), server: String(info.server), project: String(info.project || '') }) : t('review.points.help.file', { n: i18n.formatNumber(list.length) }) }),
         found.who ? sel('who', t('review.points.who', { n: i18n.formatNumber(found.who), names: names.slice(0, 5).join(', ') }), ['hash', 'drop', 'keep'], 'who') : null,
-        found.texts ? sel('texts', t('review.points.texts', { n: i18n.formatNumber(found.texts) }), ['mask', 'keep'], 'texts') : null,
+        found.texts ? sel('texts', shareScan.withGuess(t('review.points.texts', { n: i18n.formatNumber(found.texts) }), found.guess), ['mask', 'keep'], 'texts') : null,
         found.pictures ? sel('pictures', t('review.points.pictures', { n: i18n.formatNumber(found.pictures) }), ['keep', 'remove'], 'pictures') : null,
         found.pictures ? h('p', { class: 'dm-help dm-small', 'data-review-points-unread': '', text: t('review.points.pictures.unread') }) : null,
         marks.comments || marks.changes || marks.names.length || marks.unread ? h('p', { class: 'dm-warn dm-small', 'data-review-marks': `${marks.comments} ${marks.changes}`, text: marksWords(marks) }) : null,
@@ -702,13 +702,13 @@
      */
     async function entries(ctx, items, info) {
       const found = [];
-      for (const item of items) { const count = await shareScan.personalCount(JSON.stringify(item)); if (count) found.push({ item, count, choice: 'mask' }); }
+      for (const item of items) { const count = await shareScan.personalCount(JSON.stringify(item)); if (count) found.push({ item, count, guess: await shareScan.personalCount(JSON.stringify(item), 'dm_personal_guess'), choice: 'mask' }); }
       const name = String(info.author || '').trim(); const signed = signs(name);
       if (!found.length && !signed) return { items, author: name };
       let sender = 'unnamed';
       const body = h('div', { class: 'dm-stack', 'data-review-entries': String(found.length) },
         h('p', { text: t('review.entries.help', { name: info.name }) }),
-        found.map((x) => picker(i18n.has('review.extra.' + x.item.kind) ? t('review.extra.' + x.item.kind, { name: x.item.name, n: x.count }) : t('review.extra.other', { name: x.item.name, n: x.count }),
+        found.map((x) => picker(shareScan.withGuess(i18n.has('review.extra.' + x.item.kind) ? t('review.extra.' + x.item.kind, { name: x.item.name, n: x.count }) : t('review.extra.other', { name: x.item.name, n: x.count }), x.guess),
           x.item.kind === 'notebook' ? ['mask', 'strip', 'omit', 'keep'] : ['mask', 'omit', 'keep'], x.choice, (v) => { x.choice = v; }, { 'data-review-entry': x.item.name })),
         signed ? picker(t('review.sender', { name }), ['unnamed', 'keep'], sender, (v) => { sender = v; }, { 'data-review-sender': '' }) : null,
         h('p', { class: 'dm-help dm-small', text: t('review.note') }));
@@ -748,7 +748,7 @@
       const dialog = (ctx && ctx.ui && ctx.ui.dialog) || D.require('ui/overlays').dialog;
       const body = h('div', { class: 'dm-stack', 'data-review-document': '' },
         h('p', { text: t('review.document.help', { name: String(doc.name || '') }) }),
-        found.texts ? picker(t('review.document.texts', { n: i18n.formatNumber(found.texts) }), ['mask', 'keep'], choices.texts, (v) => { choices.texts = v; }, { 'data-review-document-texts': '' }) : null,
+        found.texts ? picker(shareScan.withGuess(t('review.document.texts', { n: i18n.formatNumber(found.texts) }), found.guess), ['mask', 'keep'], choices.texts, (v) => { choices.texts = v; }, { 'data-review-document-texts': '' }) : null,
         found.people.length ? picker(t('review.document.people', { names: some(found.people) }), ['unnamed', 'keep'], choices.people, (v) => { choices.people = v; }, { 'data-review-document-people': '' }) : null,
         found.unsure.length ? picker(t('review.document.unsure', { names: some(found.unsure) }), ['unnamed', 'keep'], choices.unsure, (v) => { choices.unsure = v; }, { 'data-review-document-unsure': '' }) : null,
         found.parties.length ? picker(t('review.document.parties', { names: some(found.parties) }), ['keep', 'unnamed'], choices.parties, (v) => { choices.parties = v; }, { 'data-review-document-parties': '' }) : null,
@@ -778,19 +778,19 @@
      * @returns {Promise<{silent: number[]}|null>} the versions whose words are to be taken away; null when the person cancels
      */
     async function ifcxChanges(ctx, info) {
-      const values = []; const words = [];
+      const values = []; const words = []; let guessed = 0; let guessedWords = 0;
       for (const c of info.changes) {
-        if ((await shareScan.personalTexts(Object.fromEntries(c.texts.map((x, i) => [i, x])))).length) values.push(c.version);
-        if (c.message && (await shareScan.personalTexts({ message: c.message })).length) words.push(c.version);
+        const held = await shareScan.personalTexts(Object.fromEntries(c.texts.map((x, i) => [i, x]))); if (held.length) values.push(c.version); if (held.guess) guessed += 1;
+        const wrote = c.message ? await shareScan.personalTexts({ message: c.message }) : []; if (wrote.length) words.push(c.version); if (wrote.guess) guessedWords += 1;
       }
       if (!values.length && !words.length) return { silent: [] };
       let choice = 'remove';
       const dialog = (ctx && ctx.ui && ctx.ui.dialog) || D.require('ui/overlays').dialog;
-      const about = words.length ? picker(t('review.ifcx.words', { list: words.join(', ') }), ['remove', 'keep'], choice, (v) => { choice = v; }, { 'data-review-ifcx-words': words.join(' ') }) : null;
+      const about = words.length ? picker(shareScan.withGuess(t('review.ifcx.words', { list: words.join(', ') }), guessedWords), ['remove', 'keep'], choice, (v) => { choice = v; }, { 'data-review-ifcx-words': words.join(' ') }) : null;
       // There is no copy here: the words go from the model's own history.
       if (about) { about.options = [{ value: 'remove', label: t('review.ifcx.remove') }, { value: 'keep', label: t('review.choice.keep') }]; about.value = choice; }
       const body = h('div', { class: 'dm-stack', 'data-review-ifcx': '' },
-        values.length ? h('p', { 'data-review-ifcx-values': values.join(' '), text: t('review.ifcx.values', { list: values.join(', '), server: String(info.server || '') }) }) : null,
+        values.length ? h('p', { 'data-review-ifcx-values': values.join(' '), text: shareScan.withGuess(t('review.ifcx.values', { list: values.join(', '), server: String(info.server || '') }), guessed) }) : null,
         about);
       const ok = await dialog.open({ careful: 'review.ifcx', title: t('review.title'), help: 'dela#granskning-före-delning', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('review.continue'), variant: 'primary', value: true, primary: true }] });
       return ok === true ? { silent: choice === 'keep' ? [] : words } : null;

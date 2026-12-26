@@ -51,7 +51,7 @@
       const model = many.join(models, { kommun }); const texts = planWeb.textsOf(model); const found = await shareScan.personalTexts(Object.fromEntries(texts.map((x, i) => [String(i), x])));
       // The stage is that of no single plan: the page is the plans as they are this day.
       const settings = Object.assign(dialog.start(kept, model.info), { stage: 'sammanstallning', day: i18n.formatDate(new Date()), from: '', till: '', comments: '', wordFiles: false });
-      const answer = await dialog.ask(ctx, { id: 'detaljplaner', name: model.title }, { settings, many: true, address: kept.address || '', report: planWeb.report(model), found: found.length, masked: masked === chosen.length && !found.length }); if (!answer) return null;
+      const answer = await dialog.ask(ctx, { id: 'detaljplaner', name: model.title }, { settings, many: true, address: kept.address || '', report: planWeb.report(model), found: found.length, guess: found.guess, masked: masked === chosen.length && !found.length }); if (!answer) return null;
       if (answer.mask && found.length) { const instead = new Map(); for (const k of found) instead.set(texts[Number(k)], await shareScan.maskText(texts[Number(k)])); planWeb.change(model, instead); }
       shell.log(t('planweb.building')); const made = await planWeb.build(model, answer.settings, { before: dialog.before(kept, answer.address), address: answer.address });
       const file = services.files.safeName(made.name, 'zip'); services.files.download(made.blob, file);

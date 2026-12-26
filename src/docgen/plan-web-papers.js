@@ -43,7 +43,7 @@
       } finally { doc.destroy(); }
     }
     /**
-     * @param {File} file @param {{odt?: boolean}} [o] odt: a file in OpenDocument may go along too @returns {Promise<{name: string, bytes: Uint8Array|null, ending: string, stop: ''|'large'|'kind'|'list'|'broken', found: number, author: string, writers: string, unread: boolean, cleaned: any, remarks: number}>}
+     * @param {File} file @param {{odt?: boolean}} [o] odt: a file in OpenDocument may go along too @returns {Promise<{name: string, bytes: Uint8Array|null, ending: string, stop: ''|'large'|'kind'|'list'|'broken', found: number, guess?: number, author: string, writers: string, unread: boolean, cleaned: any, remarks: number}>}
      *   stop: why it may not follow; cleaned: the copy of a Word file that goes along (docgen/word-clean); remarks: how many a PDF has; found: paragraphs with what looks like personal data; author: who a PDF says made it; writers: who a Word file says wrote it, which the website takes out of it; unread: a page or the whole has no text to read
      */
     async function look(file, o = {}) {
@@ -54,7 +54,7 @@
       const ending = hit[0] === 'docx' && isOdt(bytes) ? 'odt' : String(hit[0]); if (ending === 'odt' && !o.odt) return no('kind'); let t; try { t = await textOf(ending, bytes); } catch (err) { D.log('plan-web', 'a paper could not be read', err); return no('broken'); }
       if (papers.isOwnersList(file.name, t.lines)) return no('list');
       const found = await shareScan.personalTexts(Object.fromEntries(t.texts.concat(t.cleaned ? t.cleaned.beside : []).map((x, i) => [String(i), x])));
-      return { name: file.name, bytes, ending, stop: '', found: found.length, author: t.author.trim(), writers: t.writers || '', unread: t.unread, cleaned: t.cleaned || null, remarks: t.remarks ? t.remarks.n : 0 };
+      return { name: file.name, bytes, ending, stop: '', found: found.length, guess: found.guess, author: t.author.trim(), writers: t.writers || '', unread: t.unread, cleaned: t.cleaned || null, remarks: t.remarks ? t.remarks.n : 0 };
     }
     return { MAX, look };
   });

@@ -78,7 +78,8 @@
     async function scan(kind, id, options = {}, body = '') {
       const list = textsOf(await (await D.ensure(['docgen'], () => D.require('docgen/' + kind))).context(id, options)).concat(pieces(body).filter((x, i) => i % 2 === 0 && x.trim())); const names = await namesOf(kind, id);
       const there = (x) => list.some((s) => shareScan.withoutNames(s, [x], '') !== s);
-      return { texts: (await shareScan.personalTexts(Object.fromEntries(list.map((x, i) => [String(i), x])))).length, people: names.people.filter(there), unsure: names.unsure.filter(there), parties: names.parties.filter(there) };
+      const hits = await shareScan.personalTexts(Object.fromEntries(list.map((x, i) => [String(i), x])));
+      return { texts: hits.length, guess: hits.guess, people: names.people.filter(there), unsure: names.unsure.filter(there), parties: names.parties.filter(there) };
     }
     return { namesOf, textsOf, cleanerOf, apply, applyBody, scan };
   });

@@ -14053,6 +14053,7 @@
     'review.choice.remove': 'In der Kopie entfernen',
     'review.part.text': 'Fließtext in {column}: {n} {n|Zeile|Zeilen} mit personenbezogenen Daten',
     'review.part.guess': 'Bei {n} davon ist es eine Vermutung: eine Zahl, die wie eine Steuernummer aussieht, aber etwas anderes sein kann',
+    'review.guess.text': 'Bei der Zahl ist es eine Vermutung: Sie sieht wie eine Steuernummer aus, kann aber etwas anderes sein.',
     'review.part.side': 'Die Tabelle {table}: {n} {n|Zeile|Zeilen} mit personenbezogenen Daten',
     'review.part.side._edges': 'Kanten des Graphen: {n} mit personenbezogenen Daten',
     'review.part.side._properties': 'Eigenschaften des Modells: {n} mit personenbezogenen Daten',

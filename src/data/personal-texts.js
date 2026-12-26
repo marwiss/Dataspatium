@@ -30,15 +30,20 @@
     }
     /**
      * Which of some typed texts hold personal data (identity numbers, e-mail addresses, phone numbers, as in the review's columns):
-     * the keys of `texts` whose text does. @param {Record<string, string>} texts @returns {Promise<string[]>}
+     * the keys of `texts` whose text does, and as `guess` how many of them hold a number that is only guessed to be one (dm_personal_guess).
+     * @param {Record<string, string>} texts @returns {Promise<string[] & {guess?: number}>}
      */
     async function personalTexts(texts) {
       const keys = Object.keys(texts || {}).filter((k) => typeof texts[k] === 'string' && texts[k].trim());
       if (!keys.length) return [];
       const e = await scratchEngine();
-      const r = await e.exec('select key, dm_has_personal(value) from json_each(?)', [JSON.stringify(keys.map((k) => texts[k]))]);
-      return (r[0] ? r[0].values : []).filter((row) => Number(row[1])).map((row) => keys[Number(row[0])]);
+      const r = await e.exec('select key, dm_has_personal(value), dm_personal_guess(value) from json_each(?)', [JSON.stringify(keys.map((k) => texts[k]))]);
+      const rows = (r[0] ? r[0].values : []).filter((row) => Number(row[1])); const out = /** @type {any} */ (rows.map((row) => keys[Number(row[0])]));
+      Object.defineProperty(out, 'guess', { value: rows.filter((row) => Number(row[2])).length }); // not listed, so that the keys compare as a plain list
+      return out;
     }
+    /** What a review says it found, with how much of it is a guess: a number that looks like a German Steuernummer. @param {string} text @param {number} [n] @returns {string} */
+    const withGuess = (text, n) => (n ? `${text.replace(/\.$/, '')}. ${D.t('review.part.guess', { n: D.require('ui/i18n').formatNumber(n) })}${/\.$/.test(text) ? '.' : ''}` : text);
     /**
      * Pseudonyms a person can read in a plan's column for names (P-1519, G100): Person 1, Person 2 … in the order the names come, the
      * same name the same number within one copy. The initials of someone in the organisation belong to that person.
@@ -58,6 +63,6 @@
       };
     }
 
-    return { withoutNames, scratchEngine, maskText, personalTexts, numberedNames };
+    return { withoutNames, scratchEngine, maskText, personalTexts, withGuess, numberedNames };
   });
 })();
