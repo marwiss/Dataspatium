@@ -39,8 +39,11 @@
       const two = await ask([{ tool: 'set_attributes', items: [{ id: walls[0], name: 'Fasad' }] }, { tool: 'delete_elements', ids: [column], confirm: true }], () => {}); assert.ok(two.title === t('ailog.steps.more', { what: two.steps[0], n: 1 }) && two.steps.length === 2, two.title);
       // A long text, which the words shorten, stands open; a number the words do not say is told of.
       await ask([{ tool: 'set_attributes', items: [{ id: walls[0], name: 'x'.repeat(120) }] }], (box) => assert.ok(/** @type {any} */ (box.querySelector('details[data-approve-sent]')).open, 'a long one is open'));
+      await ask([{ tool: 'assign', ids: [column], material: 'steel', category: 'steel' }, { tool: 'set_properties', ids: [column], pset: 'Pset_ColumnCommon', properties: [{ name: 'LoadBearing', value: true }] }], (box) => {
+        assert.ok(!/steel.*\(/i.test(box.querySelector('[data-approve-step] strong').textContent), 'a material is not said twice: ' + box.querySelector('[data-approve-step] strong').textContent); assert.ok(!box.querySelector('[data-approve-unsaid]'), 'the words say a property and its yes');
+      });
       const root = document.createElement('div'); document.body.append(root); const view = D.require('ui/ai/ai-log-view').create({ leftPage: () => false, aiWork: {} }); root.append(view.el);
-      try { await view.setShown(true); const row = /** @type {HTMLElement} */ (root.querySelectorAll('[data-ai-entry="change_model"]')[1]); assert.equal(row.querySelector('.dm-ailog-what strong').textContent, two.title); const sent = /** @type {any} */ (row.querySelector('[data-ai-sent]')); assert.ok(!sent.open && sent.textContent.includes('change_model') && row.textContent.includes('2. ' + two.steps[1]), row.textContent); } finally { root.remove(); }
+      try { await view.setShown(true); const row = /** @type {HTMLElement} */ (root.querySelectorAll('[data-ai-entry="change_model"]')[2]); assert.equal(row.querySelector('.dm-ailog-what strong').textContent, two.title); const sent = /** @type {any} */ (row.querySelector('[data-ai-sent]')); assert.ok(!sent.open && sent.textContent.includes('change_model') && row.textContent.includes('2. ' + two.steps[1]), row.textContent); } finally { root.remove(); }
     } finally { for (const x of document.querySelectorAll('dialog[open]')) /** @type {any} */ (x).close(); await log.clear(); marks.clear(); await datasets.remove(d.id); }
     return 'ok';
   }, 120000);

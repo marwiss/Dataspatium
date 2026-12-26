@@ -30,7 +30,9 @@
         if (Array.isArray(v)) return v.some((x) => walk(x, key));
         return !!v && typeof v === 'object' && Object.entries(v).some(([k, x]) => !/^(ids?|ref|\w+_ids?)$/.test(k) && walk(x, k));
       };
-      return walk(args, '');
+      // set_properties says each property of a standard set and its value in the app's words, so neither the name nor a yes is looked for as it was sent.
+      const { properties, ...rest } = args && typeof args === 'object' ? args : /** @type {any} */ ({}); const said = properties && rest.ids && /^Pset_/.test(rest.pset || '');
+      return walk(said ? rest : args, '');
     }
     /** The steps of a command as they were sent, for when nobody can say them in words. @param {any} args */
     function sent(args) {
