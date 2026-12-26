@@ -14,7 +14,7 @@
     /** The cadastral service of each state that has one here. */
     const SERVICES = { HE: { id: 'hessen-alkis', name: 'Hessen: ALKIS vereinfacht', url: 'https://www.gds.hessen.de/wfs2/aaa-suite/cgi-bin/alkis/vereinf/wfs' },
       NW: { id: 'nrw-alkis', name: 'Nordrhein-Westfalen: ALKIS vereinfacht', url: 'https://www.wfs.nrw.de/geobasis/wfs_nw_alkis_vereinfacht' },
-      NI: { id: 'ni-alkis', name: 'Niedersachsen: ALKIS vereinfacht', url: 'https://opendata.lgln.niedersachsen.de/doorman/noauth/alkis_wfs_einfach' } };
+      NI: { id: 'ni-alkis', name: 'Niedersachsen: ALKIS vereinfacht', url: 'https://opendata.lgln.niedersachsen.de/doorman/noauth/alkis_wfs_einfach', credit: 'LGLN ({year}), CC BY 4.0 (creativecommons.org/licenses/by/4.0)' } };
     /** Metres round the building: more than any Abstandsfläche of a building of 100 metres. */
     const REACH = 50;
     const TYPES = ['ave:Flurstueck', 'ave:Nutzung'];
@@ -27,6 +27,8 @@
     function setAddress(url) { override = url || ''; }
     /** Whether the app knows a state's cadastral service. @param {string} state */
     const has = (state) => Object.prototype.hasOwnProperty.call(SERVICES, state);
+    /** The source a state's terms ask for, with the year the data were fetched in; '' where none is asked for. @param {string} state @param {number} [year] */
+    const creditOf = (state, year = new Date().getFullYear()) => String((has(state) && /** @type {any} */ (SERVICES)[state].credit) || '').replace('{year}', String(year));
 
     /** The box round a building's outline (SWEREF 99 TM), in EPSG:25832. @param {number[][]} outline */
     function boxOf(outline) {
@@ -40,7 +42,7 @@
     }
     /**
      * The parcels and the land use round a building. @param {string} state @param {number[][]} outline in SWEREF 99 TM @param {{signal?: AbortSignal, buildings?: boolean}} [options]
-     * @returns {Promise<any>} data/germany-boundary read's answer
+     * @returns {Promise<any>} data/germany-boundary read's answer, with the `credit` its terms ask for
      */
     async function fetchAround(state, outline, options = {}) {
       const service = SERVICES[/** @type {'HE'|'NW'|'NI'} */ (state)]; if (!service) throw new Error(D.t('germany.err.noservice'));
@@ -53,8 +55,8 @@
         if (got.features.length >= MOST) throw new Error(D.t('germany.err.many'));
         features.push(...got.features);
       }
-      return boundary.read(features, boxOf(outline));
+      return Object.assign(boundary.read(features, boxOf(outline)), { credit: creditOf(state) });
     }
-    return { SERVICES, REACH, has, urlsOf, fetchAround, setAddress };
+    return { SERVICES, REACH, has, creditOf, urlsOf, fetchAround, setAddress };
   });
 })();

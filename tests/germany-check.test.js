@@ -290,6 +290,10 @@
         const sides = Array.from(c.el.querySelectorAll('[data-germany-facade]')).map((l) => [Number(l.getAttribute('data-germany-facade')), l.getAttribute('data-status')]); assert.equal(sides.length, 4); assert.deepEqual(sides.map((s) => s[1]).sort(), ['fail', 'ok', 'ok', 'ok'], said);
         assert.ok(Math.abs(sides.find((s) => s[1] === 'fail')[0] - 90) <= 1, 'the east side, from true north and not from the grid of SWEREF 99 TM, five degrees off here: ' + JSON.stringify(sides));
         assert.ok(!(await c.kept()).left, 'with a plan nothing is left out');
+        // Lower Saxony's terms ask for the source and the year the data were fetched in; Hesse's ask for none.
+        assert.ok(!c.el.querySelector('[data-germany-credit]')); assert.equal(parcels.creditOf('HE'), ''); assert.ok(parcels.creditOf('NI', 2031).startsWith('LGLN (2031), CC BY 4.0'));
+        await country.setState('NI'); const words = t('germany.parcels.credit', { credit: parcels.creditOf('NI') }); const got = await D.require('data/commands').run('check.germany', { dataset: house.id, fetch: true }); assert.ok(got.ok && got.result.notes.includes(words), JSON.stringify(got.result || got.error));
+        const last = await open(house, [house, bp]); const told = await last.press('[data-germany-fetch]'); await last.kept(); last.el.remove(); assert.ok(told.includes('LGLN (' + new Date().getFullYear() + '), CC BY 4.0'), told); await country.setState('HE');
         return said.slice(said.indexOf('Fastigheter'), said.indexOf('Fastigheter') + 700);
       } finally { c.el.remove(); }
     } finally { parcels.setAddress(''); consent.setAsker(null); for (const d of made) await D.require('data/datasets').remove(d.id, { permanent: true }).catch(() => {}); await country.set('DE'); await country.setState(was[1]); await country.set(was[0]); }
