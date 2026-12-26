@@ -140,7 +140,7 @@ dialog.dm-dialog .dm-dialog-head { display: flex; align-items: center; justify-c
 dialog.dm-dialog .dm-dialog-body { position: relative; padding: var(--dm-s-3) var(--dm-s-5); display: flex; flex-direction: column; gap: var(--dm-s-3); max-height: 70vh; overflow: auto; }
 /* A photo of the building's diary (ui/bearbeta/log-timeline). */
 .dm-log-picture { align-self: center; max-width: 100%; height: auto; }
-dialog.dm-dialog .dm-dialog-actions { display: flex; justify-content: flex-end; gap: var(--dm-s-2); padding: var(--dm-s-3) var(--dm-s-5) var(--dm-s-5); }
+dialog.dm-dialog .dm-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--dm-s-2); padding: var(--dm-s-3) var(--dm-s-5) var(--dm-s-5); }
 
 /* Toasts */
 .dm-toasts { position: fixed; right: var(--dm-s-4); bottom: calc(var(--dm-toolrow-h) + var(--dm-s-4)); display: flex; flex-direction: column; gap: var(--dm-s-2); z-index: var(--dm-z-toast); max-width: 420px; }
