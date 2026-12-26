@@ -44,7 +44,11 @@
      */
     function add({ define, dataset, stepArgs, firstSentence, check }) {
       const NAMES = { plan: 'change_plan', layer: 'change_layer', drawing: 'change_drawing' };
-      const kits = () => D.ensure(['ai'], () => ({ comprehensive: D.require('ai/plan-tools'), detailed: D.require('ai/dp-tools'), german: D.require('ai/xplan-tools'), layer: D.require('ai/map-tools') }));
+      /** A Swedish plan's tools with the comparison of two of its files, which reads another dataset than the one the panel shows the AI. */
+      function compared(tools, facts) {
+        return Object.assign({}, tools, { READ_TOOLS: tools.READ_TOOLS.concat(facts.COMPARE), read: (id, name, args, env) => (name === facts.COMPARE.name ? facts.compare(id, args) : tools.read(id, name, args, env)) });
+      }
+      const kits = () => D.ensure(['ai'], () => ({ comprehensive: compared(D.require('ai/plan-tools'), D.require('ai/plan-fact-tools')), detailed: compared(D.require('ai/dp-tools'), D.require('ai/plan-fact-tools')), german: D.require('ai/xplan-tools'), layer: D.require('ai/map-tools') }));
       const unknown = (group, name) => new Error(t('commands.err.place.tool', { name: String(name), group }));
       /** What a tool is on its way to: a plan's own kind of plan, a layer or a drawing. */
       const forOf = { comprehensive: 'comprehensive_plan', detailed: 'detailed_plan', german: 'german_plan', layer: 'layer', drawing: 'drawing' }; const WORDS = { detailed_plan: 'a detailed plan', german_plan: 'a German plan with its XPlanGML file' };
@@ -192,7 +196,7 @@
         shows(group);
         const hits = (await toolsOf(group)).filter((x) => x.tool.name === name);
         if (!hits.length) throw unknown(group, name);
-        const parameters = hits[0].tool.parameters; const help = hits.map((x, i) => (i ? `For ${/** @type {any} */ (WORDS)[x.for]}: ` : '') + x.tool.description).join(' ');
+        const parameters = hits[0].tool.parameters; const help = hits.filter((x, i) => !i || x.tool.description !== hits[0].tool.description).map((x, i) => (i ? `For ${/** @type {any} */ (WORDS)[x.for]}: ` : '') + x.tool.description).join(' ');
         return Object.assign(row(hits[0]), hits.length > 1 ? { for: 'plan' } : {}, { help: help + (parameters.properties.copy_from ? COPY : ''), parameters });
       }
       /** Told before the person is asked to approve a step: an operation that does not exist, or not for the dataset. */

@@ -1452,6 +1452,7 @@
       'src/ui/bearbeta/basis-panel.js',
       'src/ui/bearbeta/point-out.js',
       'src/ui/bearbeta/any-class.js',
+      'src/ai/plan-fact-tools.js',
       'src/ai/plan-tools.js',
       'src/ai/dp-tools.js',
       'src/ai/xplan-tools.js',

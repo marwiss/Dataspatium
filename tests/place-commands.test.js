@@ -108,6 +108,37 @@
     return 'ok';
   }, 60000);
 
+  test('place commands: a plan\'s own facts, documents and decision are read, changed and checked as the form does, and two of its files compared (P-2855, P-2859)', async (assert) => {
+    const planNew = D.require('data/plan-new'); const info = async (/** @type {string} */ id) => (await datasets.ensureOpen(id)).meta.plan; const fact = (/** @type {any} */ r, /** @type {string} */ name) => (r.facts.find((/** @type {any} */ f) => f.fact === name) || {}).value;
+    const dp = await planNew.createDetailed({ name: 'Provfakta', kommunkod: '1880', syfte: 'Bostäder.' }); made.push(dp.id); const first = await run(assert, 'query_plan', { dataset: dp.id, tool: 'get_plan_facts', arguments: null });
+    assert.deepEqual([fact(first, 'name'), fact(first, 'purpose'), fact(first, 'designation')], ['Provfakta', 'Bostäder.', null]); const status = first.facts.find((/** @type {any} */ f) => f.fact === 'status'); assert.ok(status.allowed.length > 2 && status.label, JSON.stringify(status));
+    const set = (/** @type {any[]} */ ...facts) => ({ tool: 'set_plan_facts', facts: facts.map(([f, v]) => ({ fact: f, value: v })) }); const paper = (/** @type {any} */ a) => Object.assign({ tool: 'set_plan_document', link: null, date: null, remove: null }, a);
+    const other = status.allowed.find((/** @type {string} */ x) => x !== status.value); const n = await steps(dp.id); const before = JSON.stringify(await info(dp.id));
+    // Each fault is told by its step, and nothing is done.
+    const bad = await run(assert, 'check_plan_changes', { dataset: dp.id, steps: [set(['status', other]), set(['status', 'påhittad']), set(['legal_force_date', '2026-02-30']), set(['implementation_months', '5 år']), set(['boundaries_corrected', 'true']), set(['position_date', '2026-01-02']), set(['colour', 'x']), paper({ kind: 'plankarta', name: 'Karta', link: 'kartan.pdf' }), paper({ kind: 'övrigt', name: 'Finns inte', remove: true })] });
+    assert.equal(bad.wrong, 9, JSON.stringify(bad.steps)); assert.deepEqual(bad.steps.map((/** @type {any} */ x) => String(x.error).split(':')[0]), ['status_date', 'status', 'legal_force_date', 'implementation_months', 'boundaries_corrected and planning_basis_checked', 'position_method', 'fact', 'link', 'name'], JSON.stringify(bad.steps));
+    const ask = asker(); const done = await run(assert, 'change_plan', { dataset: dp.id, note: null, steps: [set(['designation', 'DP 7'], ['status', other], ['status_date', '2026-05-04'], ['implementation_months', '60'], ['boundaries_corrected', 'true'], ['planning_basis_checked', 'false']), set(['position_method', 'digital'], ['position_uncertainty', '0,5']),
+      paper({ kind: 'plankarta', name: 'Plankarta', link: 'https://kommunen.example/karta.pdf' }), paper({ kind: 'övrigt', name: 'Bullerutredning', date: '2026-01-15' }), paper({ kind: 'plankarta', name: 'Plankartan', date: '2026-05-04' })] }, ask);
+    assert.deepEqual([done.done, ask.seen.length, await steps(dp.id)], [true, 1, n + 1], JSON.stringify(done)); const now = await run(assert, 'plan.get_plan_facts', { dataset: dp.id });
+    assert.deepEqual(['designation', 'status', 'status_date', 'implementation_months', 'boundaries_corrected', 'planning_basis_checked', 'position_method', 'position_uncertainty'].map((k) => fact(now, k)), ['DP 7', other, '2026-05-04', '60', true, false, 'digital', '0.5']);
+    assert.deepEqual(now.documents.map((/** @type {any} */ d) => [d.kind, d.name, d.link, d.date]), [['plankarta', 'Plankartan', 'https://kommunen.example/karta.pdf', '2026-05-04'], ['övrigt', 'Bullerutredning', null, '2026-01-15']]);
+    await run(assert, 'undo', { dataset: dp.id }, asker()); assert.equal(JSON.stringify(await info(dp.id)), before, 'one undo takes all the facts back');
+    // A comprehensive plan: its decision and its basis by kind.
+    const op = await planNew.create({ name: 'Provöversikt fakta', kommunkod: '1880', description: 'Bostäder.' }); made.push(op.id); const had = await run(assert, 'query_plan', { dataset: op.id, tool: 'get_plan_facts', arguments: null }); assert.ok(had.document_kinds.length > 1, JSON.stringify(had).slice(0, 400));
+    const kind = had.document_kinds[0]; await run(assert, 'change_plan', { dataset: op.id, note: null, steps: [set(['decided_by', 'Provkommun'], ['reference_number', 'KS 2026/7'], ['adoption_date', '2026-06-01'], ['born_digital', 'true']), paper({ kind, name: 'Underlaget', link: 'https://kommunen.example/u.pdf', date: '2026-02-03' })] }, asker());
+    const op2 = await run(assert, 'plan.get_plan_facts', { dataset: op.id }); assert.deepEqual([fact(op2, 'decided_by'), fact(op2, 'reference_number'), fact(op2, 'adoption_date'), fact(op2, 'born_digital')], ['Provkommun', 'KS 2026/7', '2026-06-01', true]);
+    assert.deepEqual(op2.documents, [{ kind, name: 'Underlaget', link: 'https://kommunen.example/u.pdf', date: '2026-02-03' }]); await run(assert, 'plan.set_plan_document', { dataset: op.id, kind, name: 'underlaget', link: null, date: null, remove: true }, asker()); assert.equal((await run(assert, 'plan.get_plan_facts', { dataset: op.id })).documents.length, 0);
+    // Two files of the plan: a use more and another day; the other kind of plan is not compared.
+    const E = 674000; const N = 6580000; const house = (await run(assert, 'query_plan', { dataset: dp.id, tool: 'search_catalogue', arguments: { text: 'Bostäder', kind: 'anvandning', form: 'Kvartersmark', limit: 5 } })).provisions[0].catalogue_id;
+    await run(assert, 'change_plan', { dataset: dp.id, note: null, steps: [{ tool: 'add_provision', kind: 'planomrade', geometry_wkt: box(E, N, 100, 60) }, set(['designation', 'DP 7'], ['adoption_date', '2026-03-01'])] }, asker()); const later = await datasets.duplicate(dp.id, { name: 'Provfakta antagen' }); made.push(later.id);
+    await run(assert, 'change_plan', { dataset: later.id, note: null, steps: [{ tool: 'add_provision', kind: 'anvandning', catalogue_id: house, geometry_wkt: box(E, N, 100, 50) }, set(['adoption_date', '2026-04-01'])] }, asker());
+    const found = await run(assert, 'query_plan', { dataset: later.id, tool: 'compare_versions', arguments: null }); assert.ok(found.versions.some((/** @type {any} */ v) => v.dataset === dp.id) && found.compared === null, JSON.stringify(found));
+    const diff = (await run(assert, 'plan.compare_versions', { dataset: later.id, with: 'Provfakta' })).compared; assert.deepEqual([diff.same_plan, diff.added_count, diff.removed_count, diff.changed_count, diff.same], [true, 1, 0, 0, 1], JSON.stringify(diff));
+    assert.ok(Math.abs(diff.added[0].area_m2 - 5000) < 10 && diff.facts.some((/** @type {any} */ f) => f.fact === 'adoption_date'), JSON.stringify(diff));
+    const none = await commands.run('query_plan', { dataset: later.id, tool: 'compare_versions', arguments: { with: op.id } }); assert.ok(!none.ok && /not the same kind/.test(none.error || ''), JSON.stringify(none));
+    return 'ok';
+  }, 90000);
+
   test('place commands: every operation is listed and described, and the register\'s reads are the tools\'', async (assert) => {
     const seen = {}; let n = 0;
     for (const group of ['plan', 'layer', 'drawing']) {
