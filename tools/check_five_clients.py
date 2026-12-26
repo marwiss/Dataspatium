@@ -45,8 +45,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import take_pictures as cdp  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-RELEASE = "https://github.com/marwiss/Dataregium/releases/download/v0.5.0/dataregium.cmd"
-RELEASE_SHA256 = "5df98eeb4b1619f7216cd0fabc55d54537f3e786d2b8afbab7c7b82e4d0b5c46"
+RELEASE = "https://github.com/marwiss/Dataregium/releases/download/v0.5.2/dataregium.cmd"
+RELEASE_SHA256 = "22b63a0ee9165df91d1df8d91c297eabca8c9d084958563b17dca264cfba07f9"
 SERVER, APP = "http://127.0.0.1:8000", "http://127.0.0.1:8080"
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 PROJECT = "Provhuset"
