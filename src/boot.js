@@ -814,7 +814,7 @@
       'src/data/flows.js',
       'src/data/command-register.js',
       'src/data/check-register.js', 'src/data/check-answer.js',
-      'src/data/commands-places.js', 'src/data/commands-sources.js', 'src/data/commands-flows.js', 'src/data/commands-shared.js', 'src/data/commands-figures.js', 'src/data/command-files.js', 'src/data/commands-underlays.js', 'src/data/sheet-settings.js', 'src/data/commands-sheets.js', 'src/data/commands-scans.js',
+      'src/data/commands-places.js', 'src/data/commands-sources.js', 'src/data/commands-flows.js', 'src/data/commands-shared.js', 'src/data/commands-figures.js', 'src/data/command-files.js', 'src/data/commands-underlays.js', 'src/data/sheet-settings.js', 'src/data/commands-sheets.js', 'src/data/commands-scans.js', 'src/data/commands-maps.js',
       'src/data/commands.js',
       'src/ui/flows/flows-view.js',
     ] },

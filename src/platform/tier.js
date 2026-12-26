@@ -95,7 +95,7 @@
       'mode:rita': 'mode.rita',
       'tool:server_query': 'ai.server-query', 'status:assistant': 'assistant', 'command:assistant': 'assistant',
       // The maps among the commands (DS-27) and the BCF topics (DS-39); the charts, the documents and the CDE's files stay in Dokument.
-      'cmd:create_map': 'map.view', 'cmd:add_map_layer': 'map.view',
+      'cmd:create_map': 'map.view', 'cmd:add_map_layer': 'map.view', 'cmd:change_map': 'map.view',
       // An older plan's sheet laid on the map, and what is found on it (P-2849–P-2851).
       'cmd:create_placed_scan': 'map.view', 'cmd:find_scan_areas': 'map.view', 'cmd:read_provisions': 'map.view',
       // The modelling operations for programs on the computer (PLAN AE) are the model's (DS-48).

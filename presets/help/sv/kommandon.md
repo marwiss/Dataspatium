@@ -1954,6 +1954,39 @@ await dm_run("add_map_layer", chart="Skolorna", dataset="Vägar")
 dm_run("add_map_layer", chart = "Skolorna", dataset = "Vägar")
 ```
 
+### change_map
+
+Ändrar en sparad karta: färg efter värde, etiketter, teckenförklaring, lagrens ordning, utsnitt och skala.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `chart` (text): kartans id eller exakta namn.
+- `name` (text, får utelämnas): ett nytt namn.
+- `basemap` (text, får utelämnas): none (ingen) eller osm (OpenStreetMap): `none`, `osm`.
+- `legend` (ja eller nej, får utelämnas): .
+- `height` (heltal, får utelämnas): kartans höjd (px).
+- `view` (objekt, får utelämnas): det som visas: bounds (väster, söder, öster, norr), eller center (longitud, latitud) med scale (10000 för 1:10 000), eller bara scale kring samma mitt; crs när koordinaterna inte är grader; all: true visar allt.
+- `order` (lista, får utelämnas): lagren uppifrån och ned; de som inte nämns ligger kvar under.
+- `layers` (lista, får utelämnas): lagren som ändras: layer (namn, id eller plats uppifrån), color_by (kolumnen som ger färgen), mode (category, graduated eller plan_symbols), classes, values (egna färger och texter i teckenförklaringen), label (kolumnen som skrivs ut), opacity, visible, remove med mera.
+
+Svar: `id`, `name`, `basemap`, `legend`, `height`, `view`, `layers`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run change_map --args '{"chart": "Skolorna", "legend": true, "view": {"center": [16.55, 59.61], "scale": 20000}, "layers": [{"layer": "Skolor", "color_by": "elever", "mode": "graduated", "classes": 4, "label": "namn"}]}'
+```
+
+```python
+await dm_run("change_map", chart="Skolorna", legend=True, view={"center": [16.55, 59.61], "scale": 20000}, layers=[{"layer": "Skolor", "color_by": "elever", "mode": "graduated", "classes": 4, "label": "namn"}])
+```
+
+```r
+dm_run("change_map", chart = "Skolorna", legend = TRUE, view = list(center = c(16.55, 59.61), scale = 20000), layers = list(list(layer = "Skolor", color_by = "elever", mode = "graduated", classes = 4, label = "namn")))
+```
+
 ### render_chart
 
 Ritar ett sparat diagram som en fil.

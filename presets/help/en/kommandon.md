@@ -1954,6 +1954,39 @@ await dm_run("add_map_layer", chart="Skolorna", dataset="Vägar")
 dm_run("add_map_layer", chart = "Skolorna", dataset = "Vägar")
 ```
 
+### change_map
+
+Changes a saved map: colour by value, labels, legend, the order of the layers, extent and scale.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `chart` (text): the map chart's id or exact name.
+- `name` (text, may be left out): a new name.
+- `basemap` (text, may be left out): none or osm (OpenStreetMap): `none`, `osm`.
+- `legend` (yes or no, may be left out): .
+- `height` (whole number, may be left out): the map's height (px).
+- `view` (object, may be left out): the part shown: bounds, or a centre with a scale, or a scale alone about the same centre.
+- `order` (list, may be left out): the layers from the top down; those not named stay under them.
+- `layers` (list, may be left out): the layers to change.
+
+Answer: `id`, `name`, `basemap`, `legend`, `height`, `view`, `layers`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run change_map --args '{"chart": "Skolorna", "legend": true, "view": {"center": [16.55, 59.61], "scale": 20000}, "layers": [{"layer": "Skolor", "color_by": "elever", "mode": "graduated", "classes": 4, "label": "namn"}]}'
+```
+
+```python
+await dm_run("change_map", chart="Skolorna", legend=True, view={"center": [16.55, 59.61], "scale": 20000}, layers=[{"layer": "Skolor", "color_by": "elever", "mode": "graduated", "classes": 4, "label": "namn"}])
+```
+
+```r
+dm_run("change_map", chart = "Skolorna", legend = TRUE, view = list(center = c(16.55, 59.61), scale = 20000), layers = list(list(layer = "Skolor", color_by = "elever", mode = "graduated", classes = 4, label = "namn")))
+```
+
 ### render_chart
 
 Draws a saved chart as a file.
