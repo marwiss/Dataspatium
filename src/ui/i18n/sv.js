@@ -26793,7 +26793,7 @@
     'elhistory.server.title': 'Versioner på {host}',
     'elhistory.server.version': 'serverns version {n}',
     'elhistory.server.read': '{read} av {total} versioner lästa. {same} lämnade elementet som det var.',
-    'elhistory.server.unchanged': 'Har samma fil som versionen före och listas därför inte: version {list} ({n} {n|version|versioner}).',
+    'elhistory.server.unchanged': 'Listas inte, för att filen är densamma som versionen före eller för att du inte får se dem: version {list} ({n} {n|version|versioner}).',
     'elhistory.server.none': 'Servern har ingen historik för filen, eller jämför inte versioner.',
     'elhistory.kind.returned': 'Kom tillbaka',
     'elhistory.server.proposed': 'förslag av {who}, godkänt av {by}',

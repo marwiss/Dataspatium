@@ -26771,7 +26771,7 @@
     'elhistory.server.title': 'Versions on {host}',
     'elhistory.server.version': 'version {n} on the server',
     'elhistory.server.read': '{read} of {total} versions read. {same} left the element as it was.',
-    'elhistory.server.unchanged': 'Not listed, being the same file as the version before: version {list} ({n} {n|version|versions}).',
+    'elhistory.server.unchanged': 'Not listed, being the same file as the version before or not yours to see: version {list} ({n} {n|version|versions}).',
     'elhistory.server.none': 'The server keeps no history of the file, or does not compare versions.',
     'elhistory.kind.returned': 'Came back',
     'elhistory.server.proposed': 'proposed by {who}, approved by {by}',

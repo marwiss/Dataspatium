@@ -34,6 +34,11 @@
     assert.equal(h.said('Taket\n\nDataregium är servern här', ''), 'Taket\n\nDataregium är servern här', 'a last paragraph in words stays');
     assert.equal(h.words({ subject: 'Huset: version 5', message: '' }), '', 'the server\'s own heading says no more than the row');
     assert.equal(h.words({ subject: 'Nya fönster', message: '' }), 'Nya fönster');
+    // As Dataregium 0.5.1 writes them: the version's name is the sender's own, and a version made of a proposal is headed by its title.
+    assert.equal(h.words({ subject: 'Huset: version 1.0', message: whole('Huset: version 1.0', '', 1) }), '', 'a version named 1.0');
+    const made = (/** @type {string} */ text) => ({ subject: 'Bredare dörr', message: `Bredare dörr\n\n${whole('Huset: version 6', text, 6)}\nDataregium-Proposal: p-1` });
+    assert.equal(h.words(made('Kravet är 900 mm.')), 'Bredare dörr\n\nKravet är 900 mm.', 'the title and the description, without the server\'s line');
+    assert.equal(h.words(made('')), 'Bredare dörr');
   });
 
   test('version history: each point stands on the version its sender had, and the branches run from there to what they became', async (assert) => {
@@ -50,6 +55,23 @@
     assert.deepEqual(h.graph(list.slice(0, 2)).rows[1].below.sort(), [0, 1]);
     const many = Array.from({ length: 9 }, (_, i) => side(200 + i, { kind: 'conflict', parents: [hex(1)], author: 'bo' })).concat([version(1, {})]);
     assert.equal(h.graph(many).lanes, h.MOST_LANES + 1);
+  });
+
+  test('version history: one who does not see the points beside the versions has branches with an end, and the first version is the last on the line', async (assert) => {
+    const h = D.require('data/version-history');
+    // In a project of several documents the first version follows another document's commit.
+    const seen = house().filter((e) => e.kind === 'version').map((e) => (e.versionIndex === 1 ? Object.assign(e, { parents: [hex(900)] }) : e));
+    const { lanes, rows } = h.graph(seen, true); const at = (/** @type {number} */ n) => rows[seen.findIndex((e) => e.versionIndex === n)];
+    assert.deepEqual([lanes, at(4).to, at(3).to, at(1).from, at(1).below], [2, [], [1], [1], []], 'the merge runs from the version it was made on; where the settled one began is not told');
+    assert.deepEqual(h.told(seen).map((/** @type {any} */ x) => [x.builtOn, x.met]), [[4, null], [null, 3], [1, 2], [1, null], [null, null]]);
+    const some = seen.filter((e) => e.versionIndex > 3); assert.deepEqual(h.graph(some, true).rows[1].below, [], 'nothing below the oldest one seen');
+    // A conflict on version 2, which has version 1's file and is not listed, ends at version 1; the settled one was with 3, though 4 came between.
+    const gap = [version(5, { parents: [hex(4), hex(102)], baseVersionIndex: 4, mergedWith: 4, resolves: true }), version(4, {}), side(102, { kind: 'conflict', parents: [hex(2)], baseVersionIndex: 2, mergedWith: 3, author: 'bo' }), version(3, {}), version(1, {})];
+    assert.deepEqual(h.graph(gap, true).rows.map((/** @type {any} */ r) => r.below), [[0, 1], [0, 1], [0, 1], [0, 1], []]);
+    assert.deepEqual([h.told(gap)[0].met, h.told(gap)[0].builtOn, h.told(gap)[2].into], [3, 2, 5]);
+    // A settled version the server merged once more has the upload between itself and the conflict.
+    const more = [version(5, { parents: [hex(4), hex(103)], baseVersionIndex: 3, mergedWith: 4, resolves: true }), side(103, { parents: [hex(3), hex(102)], versionIndex: 5, author: 'bo' }), version(4, {}), version(3, {}), side(102, { kind: 'conflict', parents: [hex(2)], mergedWith: 3, author: 'bo' }), version(2, {}), version(1, {})];
+    assert.deepEqual([h.told(more)[0].met, h.told(more)[1].into, h.told(more)[4].into], [3, 5, 5]);
   });
 
   test('version history: the list tells how each version came in, and asks for a message only when its row is in view', async (assert) => {

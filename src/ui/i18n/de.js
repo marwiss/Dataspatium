@@ -25993,7 +25993,7 @@
     'elhistory.server.title': 'Versionen auf {host}',
     'elhistory.server.version': 'Version {n} auf dem Server',
     'elhistory.server.read': '{read} von {total} Versionen gelesen. {same} ließen das Bauteil unverändert.',
-    'elhistory.server.unchanged': 'Nicht aufgeführt, weil dieselbe Datei wie die Version davor: Version {list} ({n} {n|Version|Versionen}).',
+    'elhistory.server.unchanged': 'Nicht aufgeführt, weil dieselbe Datei wie die Version davor oder für Sie nicht sichtbar: Version {list} ({n} {n|Version|Versionen}).',
     'elhistory.server.none': 'Der Server führt keinen Verlauf der Datei oder vergleicht keine Versionen.',
     'elhistory.kind.returned': 'Wieder da',
     'elhistory.server.proposed': 'vorgeschlagen von {who}, freigegeben von {by}',

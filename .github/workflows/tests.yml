@@ -416,7 +416,7 @@ jobs:
             [ "$GRAPH" != true ] || "$RUNNER_TEMP/drivers/bin/python" -I tools/check_dataregium.py --graph || code=$?
           } > >(tee "$RUNNER_TEMP/result.txt")
           sleep 1
-          { echo '```'; grep -E '^  (ok|FAIL)|DATASPATIUM-TESTS|FAIL \||OK \||PASS \||cdetasks|cdehomes|=====' "$RUNNER_TEMP/result.txt" | cut -c1-900 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '```'; grep -E '^  (ok|FAIL)|DATASPATIUM-TESTS|FAIL \||OK \||PASS \||cdetasks|cdehomes|cdehistory|=====' "$RUNNER_TEMP/result.txt" | cut -c1-900 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $code
   # How large a model the server changes and checks (P-2108), a machine for each size.
   dataregium-large:

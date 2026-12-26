@@ -12,7 +12,7 @@ tests/opencde-geo-live.test.js, and with a second server under a name that is no
 administration is tried in Firefox, which blocks a window nobody pressed for (P-1432, tests/opencde-again-live.test.js). Never point it at a server that others use: it takes no address.
 
   python tools/check_dataregium.py                 every part (Docker, Chrome, httpx and websocket-client)
-  python tools/check_dataregium.py --only tasks    one of them: tasks, geo, homes, names, runs, bcf21, again, patch
+  python tools/check_dataregium.py --only tasks    one of them: tasks, geo, homes, names, runs, bcf21, again, patch, history
   python tools/check_dataregium.py --large 300     only a model of 300 MB, changed and checked on the server (P-2108)
   python tools/check_dataregium.py --graph         instead what belongs to tier 3, with Neo4j
 
@@ -48,7 +48,7 @@ base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
 
 NET = "dataspatium-dataregium"
-SERVER = "ghcr.io/marwiss/dataregium@sha256:c5936fbea047a26c550f30491d1fa116fb80be105af7ccc2280c97cad75199d5"  # 0.3.0
+SERVER = "ghcr.io/marwiss/dataregium@sha256:a86035eed60ba823d9b8cf2142db3805b1c8edf8886fd1a2b9ffb2703ae9247d"  # 0.5.1
 STORE = "postgis/postgis@sha256:894f570c0cf0664ed5576a8fd5d5bfb8fb1b19d592885b686c3a88c8bd90c41f"  # 17-3.5-alpine, as the server's own compose file
 GRAPH = base.IMAGES["neo4j"][0]
 CDE = "http://127.0.0.1:8000"
@@ -337,7 +337,7 @@ def played(server, address, people, cert=None):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("--only", choices=("tasks", "geo", "homes", "names", "runs", "bcf21", "again", "patch"))
+    p.add_argument("--only", choices=("tasks", "geo", "homes", "names", "runs", "bcf21", "again", "patch", "history"))
     p.add_argument("--large", type=int, metavar="MB", help="only the measurement of a model of that size, changed and checked on the server (P-2108)")
     p.add_argument("--graph", action="store_true", help="a server of tier 3 with Neo4j, and only what needs its graph")
     args = p.parse_args()
@@ -361,6 +361,8 @@ def main():
                 args.only = "none"
             if args.graph:
                 base.check("what needs the server's graph", lambda: page("files=opencde-tasks-live&cdetasks=1&cdegraph=1", client, 9, Popup("officer", people)))
+            if not args.graph and args.only in (None, "history"):
+                base.check("a document's history, for its team, for others and for nobody", lambda: page("files=opencde-history-live&cdehistory=1", client, 5))
             if not args.graph and args.only in (None, "tasks"):
                 base.check("several people at the server", lambda: page("files=opencde-tasks-live&cdetasks=1", client, 51, Popup("officer", people)))
             if not args.graph and args.only in (None, "names"):

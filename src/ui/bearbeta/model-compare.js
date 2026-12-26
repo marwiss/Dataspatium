@@ -534,7 +534,7 @@
         if (before) before.destroy();
         rows = null;
         if (!p || !p.entries.length) return null;
-        const made = Object.assign(rowsOf.create({ history: points, entries: p.entries, here: Number(cde.versionIndex), chosen: s.choice, busy: s.busy, keyOf: (/** @type {any} */ e) => keyOf({ server: e.commit }), expired: opencde.expired,
+        const made = Object.assign(rowsOf.create({ history: points, entries: p.entries, whole: !p.more, here: Number(cde.versionIndex), chosen: s.choice, busy: s.busy, keyOf: (/** @type {any} */ e) => keyOf({ server: e.commit }), expired: opencde.expired,
           choose: (/** @type {string} */ key) => { s.choice = key; run(); },
           message: async (/** @type {number} */ n) => { const c = await opencde.versionCommit(historyFrom, cde.documentId, n); return c ? c.message : ''; } }), { of: p });
         rows = made;

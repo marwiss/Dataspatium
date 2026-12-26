@@ -1244,7 +1244,7 @@
           // Dataregium 0.5.0 gives a version's message with its commit only: one at a time, for the versions asked about.
           for (const e of page.entries) if (e.kind === 'version' && e.versionIndex && !e.messaged && !(ctx.signal && ctx.signal.aborted)) { const c = await opencde.versionCommit(connector, file.documentId, e.versionIndex); if (c) e.message = c.message; }
           const total = page.total === null ? page.entries.length : page.total;
-          return { file: file.filename, document_id: file.documentId, entries: points.told(page.entries).map(({ entry: e, builtOn, into }) => ({ kind: e.kind, version: e.versionIndex, author: e.author, date: e.date, built_on: builtOn, merged_with: e.mergedWith,
+          return { file: file.filename, document_id: file.documentId, entries: points.told(page.entries).map(({ entry: e, builtOn, into, met }) => ({ kind: e.kind, version: e.versionIndex, author: e.author, date: e.date, built_on: builtOn, merged_with: met,
             resolves_conflict: e.resolves, became: into, kept_until: e.kind === 'conflict' ? e.expiresAt : null, message: points.words(e).slice(0, MAX_TEXT) })), total, truncated: page.more };
         },
       });
