@@ -26,6 +26,8 @@
     const { h, t, i18n, replace } = base;
     /** The width of the storey beside the 3D view (P-814), kept for every model. */
     const SPLIT_SETTING = 'ui.model.split';
+    /** The linked files each model's view has said are gone or in the trash, for as long as the page lives. @type {Map<string, string>} */
+    const lostSaid = new Map();
     /** The height given to the strip with Tidplan or Kostnader. */ const STRIP_SETTING = 'ui.model.strip';
     /** How long a model is drawn before the view offers to stop it, in milliseconds. */
     const LOADING_LONG = 1500;
@@ -3319,8 +3321,10 @@
       /** The linked models placed origin to origin for a georeference only one side has, and those that could not be read, in toasts. */
       async function drawLinks() {
         // A link whose file is gone says so, and how it is let go; with the file in the trash it can also be taken back (G485).
-        const lost = s.fedLost || []; s.fedLost = [];
-        if (lost.length) {
+        // Said once for the model and the same files, not at every opening (P-2884): the panel for linked files still says it.
+        const lost = s.fedLost || []; s.fedLost = []; const same = lost.map((x) => x.id + (x.name ? '' : '!')).sort().join(' ');
+        if (lost.length && lostSaid.get(ds.id) !== same) {
+          lostSaid.set(ds.id, same);
           const id = ds.id; const inTrash = lost.filter((x) => x.name).map((x) => x.name); const gone = lost.length - inTrash.length;
           ui.toast.show([inTrash.length ? t('model.links.trashed', { n: inTrash.length, names: i18n.listOf(inTrash) }) : '', gone ? t('model.links.gone', { n: gone }) : ''].filter(Boolean).join(' '), { kind: 'warn', timeout: 10000,
             action: { label: t('model.links.drop', { n: lost.length }), onClick: () => quietly((async () => {
@@ -3371,6 +3375,7 @@
             } else missing.push(f.name);
           } catch (err) { if (signal.aborted) throw err; D.log('model-view', err); missing.push(f.name); }
         }
+        if (!s.fedLost.length) lostSaid.delete(ds.id);
         s.fedMissing = missing; s.fedMixed = mixed;
         fedFiles = parts.length ? files : [];
         if (!parts.length) return null;
@@ -4565,7 +4570,8 @@
           const candidate = s.preview && s.preview.bytes ? s.preview.bytes : null;
           // A candidate holds elements the table does not know yet, so a filter cannot narrow it.
           if (where && !candidate) { const res = await (await datasets.ensureOpen(ds.id)).engine.exec(`select id from data${where}`); visible = res[0] ? res[0].values.map((r) => Number(r[0])) : []; }
-          if (s.isolated && !candidate) visible = s.isolated;
+          // What the preview adds is seen beside what is shown alone (P-2884).
+          if (s.isolated) visible = candidate ? [...new Set(s.isolated.concat(...(s.preview.colors || []).filter((g) => g.kind === 'added').map((g) => g.ids)))] : s.isolated;
           // Kept until the view is drawn: a drawing that gives way to the next one leaves it the camera.
           const kept = s.lastView || null;
           // The linked models drawn as part of the model (federation, B-199).

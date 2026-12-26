@@ -61,6 +61,11 @@
 
   test('dxf draw: texts in mirrored blocks and planes read as CAD shows them, a text turned by its direction is turned, and the columns AutoCAD adds do not move it', async (assert) => {
     const text = (...rest) => [0, 'TEXT', 8, 'T', 10, 1, 20, 2, 40, 1, 1, 'Hej', rest];
+    // An underlay in a plan has the texts too (P-2884): a line each, placed, turned and scaled with the drawing.
+    const under = await dxf.lines(drawing([text(), text(50, 90), [0, 'MTEXT', 8, 'T', 10, 3, 20, 4, 30, 0, 40, 1, 71, 2, 1, 'Kök\\P12 m2']]));
+    assert.deepEqual(under.texts.map((x) => [x.text, x.at.map((v) => Math.round(v * 10) / 10), x.size, Math.round(x.turn), x.share]), [['Hej', [1, 2], 1, 0, 0], ['Hej', [1, 2], 1, 90, 0], ['Kök', [3, 3.3], 1, 0, 0.5], ['12 m2', [3, 2.1], 1, 0, 0.5]]);
+    const laid = await D.ensure(['bearbeta'], () => { const u = D.require('data/underlays'); return u.geometryOf(u.normalize({ dataset: 'x', kind: 'dxf', storey: 'Plan 1', origin: [10, 20], units: 'mm', rotation: 90 }), { kind: 'dxf', lines: [], texts: under.texts }).texts; });
+    assert.ok(near(laid[0].at, [9.998, 20.001], 1e-6) && Math.abs(laid[0].size - 0.001) < 1e-9 && Math.round(laid[0].turn) === 90 && Math.abs(Math.round(laid[1].turn)) === 180, JSON.stringify(laid));
     const block = [0, 'BLOCK', 8, '0', 2, 'B', 70, 0, 10, 0, 20, 0, 30, 0, [0, 'TEXT', 8, '0', 10, 1, 20, 0, 40, 1, 1, 'dörr'],
       [0, 'ATTDEF', 8, '0', 10, 1, 20, 0, 40, 1, 1, 'fråga', 2, 'NR', 3, '', 70, 0], [0, 'ATTDEF', 8, '0', 10, 1, 20, 0, 40, 1, 1, 'fast', 2, 'NR', 3, '', 70, 2], 0, 'ENDBLK', 8, '0'];
     const out = await dxf.read(drawing([text(), text(BACK), text(71, 2, BACK), text(71, 6), [0, 'INSERT', 8, 'T', 2, 'B', 10, 10, 20, 0, 41, -1],
