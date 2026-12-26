@@ -186,6 +186,8 @@
       press(hold.querySelector('[data-plan-underlay-cal-cancel]')); now = await anew(); assert.equal(now.state.cal, null, 'given up is given up');
       // The dialog of the plan before: Kalibrera there begins it in the one shown now.
       now.openParts(now.state.items[0]); const box = await waitFor(dialog, 'the dialog'); now = await anew(); press(await waitFor(() => box.querySelector('[data-plan-scale-calibrate]'), 'Kalibrera')); await waitFor(() => now.state.cal, 'measured in the plan shown'); assert.ok(ctl !== now);
+      // What the doors say after a calibration stands in the next one too.
+      pick([2, 2.4]); pick([16, 2.4]); const length = hold.querySelector('[data-plan-underlay-cal-length]'); length.value = '14'; length.dispatchEvent(new Event('input')); press(hold.querySelector('[data-plan-underlay-cal-apply]')); await waitFor(() => hold.querySelector('[data-plan-scale-note]'), 'what the doors say'); now = await anew(); assert.ok(hold.querySelector('[data-plan-scale-note]') && !now.state.cal, 'said still');
     });
     return 'ok';
   }, 120000);

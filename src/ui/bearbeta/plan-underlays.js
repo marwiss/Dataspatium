@@ -485,7 +485,8 @@
       function destroy() {
         if (!alive) return;
         flush().catch((err) => D.log('plan-underlays', err));
-        const open = s.cal || s.straight; pointed.delete(o.datasetId); if (open) pointed.set(o.datasetId, { which: whichOf(s.items, open.item), storey: o.storey, cal: s.cal && Object.assign({}, s.cal), own: s.straight && s.straight.own, at: performance.now() });
+        const open = s.cal || s.straight; pointed.delete(o.datasetId); const checks = s.items.filter((x) => s.checks.has(keyOf(x))).map((x) => [whichOf(s.items, x), s.checks.get(keyOf(x))]);
+        if (open || checks.length) pointed.set(o.datasetId, { which: open ? whichOf(s.items, open.item) : '', checks, storey: o.storey, cal: s.cal && Object.assign({}, s.cal), own: s.straight && s.straight.own, at: performance.now() });
         stopParts(); stopStraight(); stopPointing();
         alive = false; if (lines.get(o.datasetId) === api) lines.delete(o.datasetId); letGo();
         delete /** @type {any} */ (o.el)._dmUnderlays;
@@ -493,7 +494,10 @@
       view.onDestroy(destroy);
       /** Goes on with what was being pointed at in the line before this one. */
       function goOn() {
-        const was = pointed.get(o.datasetId); pointed.delete(o.datasetId); if (!was || was.storey !== o.storey || performance.now() - was.at > 20000 || s.cal || s.straight || s.parts) return;
+        const was = pointed.get(o.datasetId); pointed.delete(o.datasetId); if (!was || was.storey !== o.storey || performance.now() - was.at > 20000) return;
+        // What the new scale made of the doors is still said; what was not yet known is asked again.
+        for (const [which, facts] of was.checks) { const x = here().find((y) => whichOf(s.items, y) === which); if (x && facts) s.checks.set(keyOf(x), facts); else if (x) check(x).catch((err) => D.log('plan-underlays', err)); }
+        if (!was.which || s.cal || s.straight || s.parts) return;
         const item = here().find((x) => whichOf(s.items, x) === was.which); if (!item) return;
         if (was.cal) { s.cal = Object.assign(was.cal, { item }); if (was.cal.step >= 0) point(was.cal.step); if (item.kind !== 'dxf') whole(item, () => !!s.cal).catch((err) => D.log('plan-underlays', err)); } else { straighten(item); /** @type {any} */ (s.straight).own.push(...was.own); if (was.own.length === 4) stopPointing(); }
         marks();
