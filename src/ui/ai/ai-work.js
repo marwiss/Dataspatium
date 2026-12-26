@@ -37,7 +37,7 @@
     function create(shell) {
       const store = shell.store; const ctx = { store, shell };
       const text = h('span', { class: 'dm-tb-ai-text' });
-      const main = h('button', { type: 'button', class: 'dm-tb-btn dm-tb-ai-main', title: t('ailog.open.tip'), 'data-ai-open': '', onclick: () => shell.showAiLog() }, icons.icon('sparkles', 16), text);
+      const main = h('button', { type: 'button', class: 'dm-tb-btn dm-tb-ai-main', 'data-tip': t('ailog.open.tip'), 'aria-label': t('ailog.open.tip'), 'data-ai-open': '', onclick: () => shell.showAiLog() }, icons.icon('sparkles', 16), text);
       const stop = basic.button({ label: t('ailog.stop'), title: t('ailog.stop.tip'), icon: 'octagon-x', size: 'sm', class: 'dm-tb-ai-stop', 'data-ai-stop': '', onClick: () => stopNow() });
       const drop = basic.button({ label: t('ailog.marks.clear'), title: t('ailog.marks.clear.tip'), icon: 'x', 'icon-only': true, size: 'sm', variant: 'ghost', 'data-ai-marks-clear': '', onClick: () => marks.clear() });
       const back = basic.button({ label: t('common.undo'), title: t('ailog.undo.tip'), icon: 'undo-2', 'icon-only': true, size: 'sm', variant: 'ghost', 'data-ai-undo-last': '', onClick: () => undoLast() });
@@ -64,7 +64,9 @@
         const mode = e && e.mode ? t('mode.' + e.mode) : '';
         const what = state === 'marks' || (state === 'between' && some) ? t('ailog.changed', { what: changedWords(n) }) : e ? [mode, state === 'asking' ? t('ailog.asking', { what: e.title }) : e.title].filter(Boolean).join(' · ') : '';
         const count = Object.entries({ added: '+', changed: '~', removed: '\u2212' }).filter(([k]) => n[k]).map(([k, sign]) => h('span', { 'data-change': k, text: sign + i18n.formatNumber(n[k]) }));
-        replace(text, some && (state === 'marks' || state === 'between') ? h('span', { class: 'dm-tb-ai-counts' }, count) : state === 'idle' ? null : h('span', { class: 'dm-tb-ai-words', text: what })); main.setAttribute('data-tip', e && state !== 'marks' ? `${whoOf(e.by)}: ${what}${kept ? '. ' + t('ailog.kept') : ''}` : what + '. ' + t('ailog.open.tip')); main.setAttribute('aria-label', what);
+        replace(text, some && (state === 'marks' || state === 'between') ? h('span', { class: 'dm-tb-ai-counts' }, count) : state === 'idle' ? null : h('span', { class: 'dm-tb-ai-words', text: what })); const tip = e && state !== 'marks' ? `${whoOf(e.by)}: ${what}${kept ? '. ' + t('ailog.kept') : ''}` : (what ? what + '. ' : '') + t('ailog.open.tip');
+        // Without words, or with numbers alone (+3 ~2), its name is what the tip says; else the words that are seen.
+        main.setAttribute('data-tip', tip); main.setAttribute('aria-label', what && text.querySelector('.dm-tb-ai-words') ? what : tip);
         for (const b of shell.modeNav.children) b.toggleAttribute('data-ai-here', !!now && b.getAttribute('data-mode') === now.mode);
         const wide = el.offsetWidth; if (was !== el.hidden || Math.abs(wide - width) > 1) { shell.fitTopbar(); width = el.offsetWidth; }
       }

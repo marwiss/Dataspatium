@@ -97,17 +97,17 @@
     const ds = await table('Följtabell'); const other = await table('Den egna'); let turnedOff = 0;
     try {
       await withApp(async (shell, root) => {
-        const pill = root.querySelector('[data-ai-work]'); assert.ok(pill.hidden, 'nobody at work');
+        const pill = root.querySelector('[data-ai-work]'); assert.ok(pill.hidden, 'nobody at work'); const main = pill.querySelector('[data-ai-open]'); assert.ok(main.getAttribute('aria-label') === t('ailog.open.tip') && main.getAttribute('data-tip') === t('ailog.open.tip'), 'the button has a name at rest too');
         shell.store.set({ selectedId: other.id }); await shell.activate('hantera');
         let answer = /** @type {any} */ (null); const asked = new Promise((r) => { answer = r; });
         const going = run('apply_operation', edit(ds.id, 1, 42), { approve: () => asked });
         await waitFor(() => pill.getAttribute('data-ai-work') === 'asking', 5000, 'asking'); assert.ok(!pill.hidden && pill.textContent.includes(t('mode.bearbeta')), pill.textContent);
         await waitFor(() => shell.store.get().mode === 'bearbeta' && shell.store.get().selectedId === ds.id, 8000, 'the view there before the answer');
         assert.ok(root.querySelector('.dm-mode-btn[data-mode="bearbeta"][data-ai-here]'), 'the mode marked');
-        assert.ok(pill.querySelector('.dm-tb-ai-words').getBoundingClientRect().width > 0, 'the command in words is seen');
+        assert.ok(pill.querySelector('.dm-tb-ai-words').getBoundingClientRect().width > 0, 'the command in words is seen'); assert.equal(main.getAttribute('aria-label'), pill.querySelector('.dm-tb-ai-words').textContent, 'and is the name');
         answer(true); assert.ok((await going).ok);
         const tr = await waitFor(() => root.querySelector('dm-table .dm-tr[data-change="changed"]'), 8000, 'the row marked'); assert.ok(tr.querySelector('.dm-td[data-change="changed"]').textContent === '42' && tr.textContent.includes(t('compare.kind.label.changed')), 'the cell, and the change in words: ' + tr.textContent);
-        await waitFor(() => pill.getAttribute('data-ai-work') === 'marks', 5000, 'at rest'); assert.ok(pill.textContent.includes('~1') && root.querySelector('[data-ai-spoken]').getAttribute('aria-live') === 'polite', pill.textContent);
+        await waitFor(() => pill.getAttribute('data-ai-work') === 'marks', 5000, 'at rest'); assert.ok(main.getAttribute('aria-label').includes(t('ailog.n.changed.one')) && main.getAttribute('aria-label') === main.getAttribute('data-tip'), 'the numbers in words: ' + main.getAttribute('aria-label')); assert.ok(pill.textContent.includes('~1') && root.querySelector('[data-ai-spoken]').getAttribute('aria-live') === 'polite', pill.textContent);
         pill.querySelector('[data-ai-marks-clear] button').click(); await waitFor(() => pill.hidden && !root.querySelector('dm-table .dm-tr[data-change]'), 5000, 'the marks gone');
         // What the person has written in the workspace holds the view.
         shell.store.set({ selectedId: other.id }); await waitFor(() => root.querySelector('.dm-center dm-table'), 5000, 'the table'); const field = document.createElement('input'); shell.slots.center.appendChild(field); field.focus(); field.value = 'halvskrivet'; field.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
