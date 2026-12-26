@@ -7,25 +7,31 @@
  * Pages whose drawings name the same grid lines are laid with those on each other (P-1887), and on the model's own (IfcGrid) when it has
  * lines of those names (P-1985); the lines are looked for while the dialog shows, in a scanned page's pixels once its words are known.
  * A section or an elevation among the pages gives the levels (P-2971, data/drawing-set), each with the page it is read from; a level no drawing says is assumed and told so.
+ * A sheet with several drawings has a row for each of them, in its own scale, and a storey divided on two sheets a row for each part (P-3018).
  * Scanned pages have no words: a button reads them with the app's own text reading, only when it is pressed (P-1844).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/page-storeys', ['ui/base', 'ui/basic', 'data/page-storeys', 'data/underlays', 'data/pdf-lines', 'data/underlay-drawing', 'data/drawing-set'], (base, basic, pages, underlays, pdfLines, underlayDrawing, set) => {
+  D.define('ui/bearbeta/page-storeys', ['ui/base', 'ui/basic', 'data/page-storeys', 'data/underlays', 'data/pdf-lines', 'data/underlay-drawing', 'data/drawing-set', 'data/drawings-apart', 'data/drawing-halves'], (base, basic, pages, underlays, pdfLines, underlayDrawing, set, apart, halves) => {
     const { h, t, i18n, replace } = base;
     const say = (key, params) => t('pagestoreys.' + key, params);
     const number = (v) => { const x = String(v === null || v === undefined ? '' : v).replace(/[\s\u00a0\u202f]/g, '').replace(',', '.').replace('−', '-'); return /^[-+]?\d*\.?\d+$/.test(x) ? Number(x) : NaN; };
     const metres = (v) => i18n.formatNumber(v, { maximumFractionDigits: 3 });
 
+    /** The drawings on a sheet, each as a page of its own with its grid lines; none for a page with one alone. A page whose lines cannot be read is taken by its words. */
+    async function viewsOf(engine, page, size, known, k, alive) {
+      const lib = await engine.load(); const none = () => ''; const got = await pdfLines.read(page, null, { ops: lib.OPS, pen: none, fill: none, arcs: none, text: '', known: none, alive }).catch((err) => { D.log('page-storeys', err); return null; }); if (!got || got.scanned) return [];
+      return apart.find(got, underlays.UNITS.pt * 100).map((v, i) => Object.assign(pages.pageOf([{ text: v.name, h: 1 }], size, known), v.kind === 'plan' ? {} : { other: true }, { scale: v.scale || null, size, unread: false, at: { page: k, part: i + 1 }, title: v.name, half: halves.PART.test(v.name), box: v.box, grid: v.kind === 'plan' ? pages.gridOf({ items: apart.within(got.items, v, underlays.UNITS.pt * (v.scale || 100)) }) : [] }));
+    }
     /** The pages' own words, one page at a time. @param {{dataset: string, file: string}} doc @param {string[]} known the model's storeys' names @param {() => boolean} alive */
     async function read(doc, known, alive) {
       const got = await underlays.bytesOf({ dataset: doc.dataset, kind: 'pdf', file: doc.file }, 'original');
-      const pdf = await D.require('engines/pdf').open(got.bytes); const out = [];
+      const engine = D.require('engines/pdf'); const pdf = await engine.open(got.bytes); const out = [];
       try {
         const n = Math.min(pdf.numPages, pages.MOST);
-        for (let k = 1; k <= n && alive(); k++) { const page = await pdf.getPage(k); const view = page.getViewport({ scale: 1 }); const size = [view.width, view.height]; const texts = await pdfLines.texts(page); out.push(Object.assign(pages.pageOf(texts, size, known), { size, unread: !texts.length })); }
-        return { pages: out, total: pdf.numPages };
+        for (let k = 1; k <= n && alive(); k++) { const page = await pdf.getPage(k); const view = page.getViewport({ scale: 1 }); const size = [view.width, view.height]; const texts = await pdfLines.texts(page); const views = apart.isSheet(texts) ? await viewsOf(engine, page, size, known, k, alive) : []; if (views.length) out.push(...views); else out.push(Object.assign(pages.pageOf(texts, size, known), { size, unread: !texts.length, at: { page: k } })); }
+        return { pages: out, sheets: n, total: pdf.numPages };
       } finally { await pdf.destroy(); }
     }
 
@@ -45,8 +51,8 @@
           if (x.grid) continue;
           if (x.other || x.unread) { x.grid = []; continue; }
           try {
-            const got = await pdfLines.read(await pdf.getPage(i + 1), null, { ops: lib.OPS, pen: none, fill: none, arcs: none, text: '', known: none, alive }); x.scanned = !!(got && got.scanned);
-            x.grid = !got ? [] : got.scanned ? await scannedGrid({ dataset: doc.dataset, kind: 'pdf', file: doc.file, page: i + 1 }, got.items.filter((y) => y.kind === 'text'), signal) : pages.gridOf(got);
+            const got = await pdfLines.read(await pdf.getPage(x.at.page), null, { ops: lib.OPS, pen: none, fill: none, arcs: none, text: '', known: none, alive }); x.scanned = !!(got && got.scanned);
+            x.grid = !got ? [] : got.scanned ? await scannedGrid({ dataset: doc.dataset, kind: 'pdf', file: doc.file, page: x.at.page }, got.items.filter((y) => y.kind === 'text'), signal) : pages.gridOf(got);
           } catch (err) { if (alive()) D.log('page-storeys', err); x.grid = []; }
         }
       } finally { await pdf.destroy(); }
@@ -59,7 +65,7 @@
      * @returns {Promise<{made: number, laid: number}|null>} null when it was left
      */
     async function open(ctx, o) {
-      const s = { rows: /** @type {any[]} */ ([]), scale: NaN, typed: false, error: '', reading: true, total: 0, pages: /** @type {any[]} */ ([]), read: 0, place: '', searching: false, axes: /** @type {any[]} */ ([]), levelling: false, levels: /** @type {any[]} */ ([]), titles: /** @type {Map<number, string>} */ (new Map()), told: /** @type {string[]} */ ([]), source: '', others: /** @type {Array<{id: string, name: string}>} */ ([]) };
+      const s = { rows: /** @type {any[]} */ ([]), scale: NaN, typed: false, error: '', reading: true, total: 0, sheets: 0, pages: /** @type {any[]} */ ([]), read: 0, place: '', searching: false, axes: /** @type {any[]} */ ([]), levelling: false, levels: /** @type {any[]} */ ([]), titles: /** @type {Map<number, string>} */ (new Map()), told: /** @type {string[]} */ ([]), source: '', others: /** @type {Array<{id: string, name: string}>} */ ([]) };
       let alive = true; const looking = new AbortController(); const body = h('div', { class: 'dm-stack-sm', 'data-page-storeys': '' });
       const here = o.host.storeyList(); const shown = here.find((x) => x.key === o.storey); const building = (shown && shown.building) || '';
       // A storey of another building may have the same name; those of this one are the ones a page can be.
@@ -70,17 +76,19 @@
       /** The model's own grid lines, in the plane of the storey shown. */
       const ownLines = async () => { if (!o.host.planOf) return; await o.host.load(); s.axes = pages.axesOf(mine.map(planned).filter(Boolean), home()); };
       const alert = h('p', { class: 'dm-error dm-small', role: 'alert', 'data-page-storeys-error': '' });
+      /** A row's page in words, with the drawing's own title where the page has several. */
+      const nameOf = (r) => { const x = s.pages[r.page - 1]; return [say('page', { n: x.at.page }), x.title || ''].filter(Boolean).join(', '); };
       function rowOf(r) {
         const known = has(r.name);
-        const on = h('input', { type: 'checkbox', checked: r.on || null, 'aria-label': say('row.on', { n: r.page }), 'data-page-storeys-on': String(r.page), onchange: (ev) => { r.on = !!ev.target.checked; r.touched = true; render(); } });
+        const on = h('input', { type: 'checkbox', checked: r.on || null, 'aria-label': say('row.on', { n: [s.pages[r.page - 1].at.page, s.pages[r.page - 1].title || ''].filter(Boolean).join(', ') }), 'data-page-storeys-on': String(r.page), onchange: (ev) => { r.on = !!ev.target.checked; r.touched = true; render(); } });
         const name = /** @type {any} */ (h('dm-input', { label: say('name'), value: r.name, inline: '', disabled: r.on ? null : '', 'data-page-storeys-name': String(r.page) }));
         name.addEventListener('change', () => { r.touched = true; r.name = String(name.value || ''); const k = has(r.name); if (k && Number.isFinite(Number(k.elevation))) r.elevation = Number(k.elevation); render(); });
         const level = known ? h('span', { class: 'dm-help dm-small', 'data-page-storeys-known': String(r.page), text: say('known', { z: metres(Number(known.elevation) || 0) }) })
           : /** @type {any} */ (h('dm-input', { label: say('level'), value: Number.isFinite(r.elevation) ? metres(r.elevation) : '', inline: '', inputmode: 'decimal', disabled: r.on ? null : '', title: say('level.tip'), 'data-page-storeys-level': String(r.page) }));
         if (!known) level.addEventListener('change', () => { r.touched = true; r.elevation = number(level.value); r.typedLevel = true; render(); });
         // A section or an elevation is no storey: its own title, until it is chosen all the same.
-        if (!r.on && s.pages[r.page - 1].other) return h('li', { class: 'dm-row-wrap', 'data-page-storeys-row': String(r.page) }, h('label', { class: 'dm-check' }, on, h('span', { text: say('page', { n: r.page }) })), h('span', { class: 'dm-help dm-small', 'data-page-storeys-other': String(r.page), text: s.titles.has(r.page) ? say('other.read', { title: String(s.titles.get(r.page)) }) : say('other') }));
-        return h('li', { class: 'dm-row-wrap', 'data-page-storeys-row': String(r.page) }, h('label', { class: 'dm-check' }, on, h('span', { text: say('page', { n: r.page }) })), name, level,
+        if (!r.on && s.pages[r.page - 1].other) return h('li', { class: 'dm-row-wrap', 'data-page-storeys-row': String(r.page) }, h('label', { class: 'dm-check' }, on, h('span', { text: nameOf(r) })), h('span', { class: 'dm-help dm-small', 'data-page-storeys-other': String(r.page), text: s.titles.has(s.pages[r.page - 1].at.page) ? say('other.read', { title: String(s.pages[r.page - 1].title || s.titles.get(s.pages[r.page - 1].at.page)) }) : say('other') }));
+        return h('li', { class: 'dm-row-wrap', 'data-page-storeys-row': String(r.page) }, h('label', { class: 'dm-check' }, on, h('span', { text: nameOf(r) })), name, level,
           r.scale && !s.typed && r.scale !== s.scale ? h('span', { class: 'dm-help dm-small', text: say('own.scale', { n: i18n.formatNumber(r.scale) }) }) : null,
           s.pages[r.page - 1].unread ? h('span', { class: 'dm-help dm-small', 'data-page-storeys-unread': String(r.page), text: say(s.pages[r.page - 1].tried ? 'unread.none' : 'unread') }) : null,
           r.on && !s.levelling ? levelFrom(r, known) : null);
@@ -120,10 +128,10 @@
             for (const i of list) {
               if (how.signal.stop || !alive) break;
               how.onProgress(n, list.length);
-              const item = { dataset: o.dataset, kind: 'pdf', file: o.file, page: i + 1 }; const x = await underlayDrawing.texts(item, (picture) => ocr.read(picture, { language: how.language, words: true, sparse: true }));
+              const item = { dataset: o.dataset, kind: 'pdf', file: o.file, page: s.pages[i].at.page }; const x = await underlayDrawing.texts(item, (picture) => ocr.read(picture, { language: how.language, words: true, sparse: true }));
               const size = s.pages[i].size; const said = pages.pageOf(x.items, size, known);
               const grid = said.other || (s.pages.length < 2 && !s.axes.length) ? [] : await scannedGrid(item, x.items, looking.signal).catch((err) => { if (alive) D.log('page-storeys', err); return []; });
-              s.pages[i] = Object.assign(said, { size, grid, scanned: true, unread: !x.items.length, tried: true, scale: x.scale.own || said.scale }); n++;
+              s.pages[i] = Object.assign(said, { size, at: s.pages[i].at, grid, scanned: true, unread: !x.items.length, tried: true, scale: x.scale.own || said.scale }); n++;
             }
             return { n };
           } });
@@ -142,7 +150,7 @@
         const { lines, choices, now } = ways(); const met = lines[now];
         const place = /** @type {any} */ (h('dm-select', { label: say('place'), inline: '', title: say(lines.model ? 'place.tip.model' : lines.grid ? 'place.tip.grid' : 'place.tip'), 'data-page-storeys-place': '' }));
         place.options = choices.map((v) => ({ value: v, label: say('place.' + v) })); place.value = now; place.addEventListener('change', () => { s.place = place.value; drawPlace(); });
-        const rest = met ? s.rows.filter((r) => r.on && !met.has(r.page)).map((r) => i18n.formatNumber(r.page)) : [];
+        const rest = met ? s.rows.filter((r) => r.on && !met.has(r.page)).map((r) => i18n.formatNumber(s.pages[r.page - 1].at.page)) : [];
         replace(placing, choices.length ? place : null, s.searching ? h('p', { class: 'dm-help dm-small', role: 'status', 'data-page-storeys-searching': '', text: say('grid.searching') }) : null,
           rest.length ? h('p', { class: 'dm-help dm-small', 'data-page-storeys-gridless': rest.join(' '), text: say(now === 'model' ? 'model.less' : 'grid.less', { pages: i18n.listOf(rest, 10), how: say('place.' + fallback()).toLowerCase() }) }) : null);
       }
@@ -157,14 +165,14 @@
           s.read ? h('p', { class: 'dm-help dm-small', role: 'status', 'data-page-storeys-read': String(s.read), text: say('ocr.done', { n: s.read }) }) : null,
           s.levelling ? h('p', { class: 'dm-help dm-small', role: 'status', 'data-page-storeys-levelling': '', text: say('level.reading') }) : null, sourcePick(), s.told.map((text) => h('p', { class: 'dm-warn dm-small', text })),
           h('ul', { class: 'dm-list' }, s.rows.map(rowOf)),
-          s.total > s.rows.length ? h('p', { class: 'dm-warn dm-small', text: say('cut', { n: s.rows.length, total: s.total }) }) : null, alert);
+          s.total > s.sheets ? h('p', { class: 'dm-warn dm-small', text: say('cut', { n: s.sheets, total: s.total }) }) : null, alert);
       }
-      const checked = () => { const w = pages.wrong(s.rows, s.scale); alert.textContent = s.reading ? say('reading') : s.levelling ? say('level.reading') : w ? say('wrong.' + w.key, { n: w.page, name: w.name || '' }) : ''; return !s.reading && !s.levelling && !w; };
+      const checked = () => { const w = pages.wrong(s.rows, s.scale); alert.textContent = s.reading ? say('reading') : s.levelling ? say('level.reading') : w ? say('wrong.' + w.key, { n: w.page ? s.pages[w.page - 1].at.page : 0, name: w.name || '' }) : ''; return !s.reading && !s.levelling && !w; };
       render();
       let searching = Promise.resolve();
       const reading = read(o, mine.map((x) => String(x.name)), () => alive).then(async (got) => {
         s.others = await D.require('data/datasets').list().then((list) => set.sources(list, o.dataset)).catch(() => []);
-        s.pages = got.pages; s.total = got.total; propose(); s.reading = false; s.levelling = got.pages.some((x) => x.other); s.searching = got.pages.length > 1 || !!o.host.planOf; if (alive) render();
+        s.pages = got.pages; s.total = got.total; s.sheets = got.sheets; propose(); s.reading = false; s.levelling = got.pages.some((x) => x.other); s.searching = got.pages.length > 1 || !!o.host.planOf; if (alive) render();
         if (s.levelling) levelled().catch((err) => { if (alive) D.log('page-storeys', err); }).then(() => { s.levelling = false; if (alive) { propose(); render(); } });
         if (s.searching && alive) searching = ownLines().catch((err) => D.log('page-storeys', err)).then(() => (alive && (s.pages.length > 1 || s.axes.length) ? grids(o, s.pages, looking.signal) : undefined)).catch((err) => D.log('page-storeys', err)).then(() => { s.searching = false; s.rows.forEach((r) => { const x = s.pages[r.page - 1]; r.grid = x.grid; r.scanned = x.scanned; }); if (alive) drawPlace(); });
       }).catch((err) => { D.log('page-storeys', err); s.reading = false; if (alive) { replace(body, alert); alert.textContent = String((err && err.message) || err); } });

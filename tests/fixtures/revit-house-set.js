@@ -4,8 +4,8 @@
  * Own test data (P-3018): the made-up house of tests/fixtures/high-house-set on sheets as an office prints them from Revit in English: a
  * frame with a title block, several drawings on a sheet in different scales with their titles under them, hatched walls and floors, hidden
  * lines, dimension chains, furniture, tags on doors and windows, rooms with number, name and area, and one storey divided on two sheets by a
- * match line. `sheets` is the PDF, `dxf` the same drawings beside each other in one file with English layers, the level heads and the windows
- * as blocks and curved lines among the straight ones. Nothing here comes from a real project.
+ * match line. `sheets` is the PDF, `dxf` two sections and an elevation of it beside each other in one file with English layers, the level heads and the
+ * windows as blocks and curved lines among the straight ones. Nothing here comes from a real project.
  */
 (function () {
   'use strict';
@@ -78,6 +78,36 @@
     }
     /** The sheets as one PDF. @param {string[]} [only] their numbers @returns {Uint8Array} */
     const sheets = (only) => { const list = SHEETS.filter((x) => !only || only.includes(x.no)); return bound(list.map(() => ({ paper: A1 })), list.map((x) => framed(x) + '\n' + x.views.map(drawn).join('\n'))); };
-    return { HOUSE, SHEETS, CUT, sheets, view, drawn };
+    /**
+     * Section A-A, section C-C and the south elevation in natural size beside each other, in millimetres, as a DXF file out of Revit: floors with a
+     * rounded edge or as curves drawn straight, windows with an arched head and the heads of the levels and the grid as blocks.
+     */
+    function dxf() {
+      const out = []; const mm = (v) => Math.round(v * 1000); const put = (...x) => { out.push(...x); }; const poly = (layer, pts, closed, more = []) => put(0, 'LWPOLYLINE', 8, layer, 90, pts.length, 70, closed ? 1 : 0, ...more, ...pts.flatMap(([x, y, bulge]) => [10, x, 20, y].concat(bulge ? [42, bulge] : [])));
+      const line = (layer, a, b) => put(0, 'LINE', 8, layer, 10, a[0], 20, a[1], 11, b[0], 21, b[1]); const text = (layer, x, y, h, s) => put(0, 'TEXT', 8, layer, 10, x, 20, y, 40, h, 1, s);
+      const insert = (layer, name, x, y, attribs = []) => { put(0, 'INSERT', 8, layer, 2, name, 66, attribs.length ? 1 : 0, 10, x, 20, y); for (const [tag, dx, dy, h, s] of attribs) put(0, 'ATTRIB', 8, layer, 10, x + dx, 20, y + dy, 40, h, 1, s, 2, tag, 70, 0); if (attribs.length) put(0, 'SEQEND', 8, layer); };
+      const spline = (layer, a, b) => put(0, 'SPLINE', 8, layer, 70, 8, 71, 3, 72, 8, 73, 4, 74, 0, ...[0, 0, 0, 0, 1, 1, 1, 1].flatMap((k) => [40, k]), ...[0, 1, 2, 3].flatMap((k) => [10, a[0] + (b[0] - a[0]) * k / 3, 20, a[1] + (b[1] - a[1]) * k / 3]));
+      const levels = (at, wide) => { for (const [z, name] of /** @type {Array<[number, string]>} */ (HOUSE.levels.map((v, i) => [v, `LEVEL ${i + 1}`])).concat([[HOUSE.roof, 'ROOF'], [HOUSE.parapet, 'T.O. PARAPET'], [HOUSE.top, 'T.O. PENTHOUSE']])) { line('A-ANNO-LEVL', [at + mm(wide) + 600, mm(z)], [at + mm(wide) + 3600, mm(z)]); insert('A-ANNO-LEVL', 'Level Head - Target', at + mm(wide) + 3600, mm(z), [['NAME', -2600, 120, 250, name], ['ELEVATION', -2600, -380, 250, String(mm(z))]]); } };
+      const grids = (at) => { for (const [x, tag] of COLS) { line('S-GRID', [at + mm(Number(x)), -1600], [at + mm(Number(x)), 500]); insert('S-GRID', 'Grid Head - Circle', at + mm(Number(x)), -2000, [['TAG', -80, -120, 250, String(tag)]]); } };
+      const section = (at, title, gap) => {
+        for (const [i, z] of HOUSE.levels.concat([HOUSE.roof]).entries()) {
+          const cutOpen = gap[0] === HOUSE.shaft[0] ? i > 0 && i < 5 : i > 1; const parts = cutOpen ? [[0, gap[0]], [gap[1], W]] : [[0, W]];
+          for (const [a, b] of parts) {
+            const [x0, x1, y1, y0] = [at + mm(a), at + mm(b), mm(z), mm(z) - mm(HOUSE.slab)];
+            if (i === 1) { for (const y of [y0, y1]) spline('A-FLOR', [x0, y], [x1, y]); for (const x of [x0, x1]) line('A-FLOR', [x, y0], [x, y1]); } else poly('A-FLOR', a === 0 ? [[x0 + 60, y0], [x1, y0], [x1, y1], [x0 + 60, y1, 0.4142], [x0, y1 - 60], [x0, y0 + 60, 0.4142]] : [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], true);
+            for (let x = x0 + 400; x < x1; x += 900) line('A-FLOR-PATT', [x - 350, y0], [x, y1]);
+          }
+        }
+        if (gap[0] === HOUSE.shaft[0]) { const [x0, , x1] = HOUSE.house; poly('A-ROOF', [[at + mm(x0), mm(HOUSE.top)], [at + mm(x1), mm(HOUSE.top)], [at + mm(x1), mm(HOUSE.top - HOUSE.cover)], [at + mm(x0), mm(HOUSE.top - HOUSE.cover)]], true); }
+        for (const x of [0, W - T]) line('A-WALL', [at + mm(x), 0], [at + mm(x), mm(HOUSE.roof)]); levels(at, W); grids(at); text('A-ANNO-TTLB', at, -4200, 450, title);
+      };
+      section(0, 'SECTION A-A', [HOUSE.atrium[0], HOUSE.atrium[2]]); section(45000, 'SECTION C-C', [HOUSE.shaft[0], HOUSE.shaft[2]]);
+      const at = 90000; poly('A-ELEV', [[at, 0], [at + mm(W), 0], [at + mm(W), mm(HOUSE.parapet)], [at, mm(HOUSE.parapet)]], true);
+      HOUSE.levels.forEach((z, i) => { for (const [a] of HOUSE.south) insert(i % 2 ? 'A-ELEV' : 'A-GLAZ', 'M_Fixed - 1800 x 1400mm', at + mm(a), mm(z + HOUSE.sill)); }); levels(at, W); grids(at); text('A-ANNO-TTLB', at, -4200, 450, 'SOUTH ELEVATION'); const drawnIn = out.splice(0);
+      const block = (name, fill) => { put(0, 'BLOCK', 8, '0', 2, name, 70, 0, 10, 0, 20, 0); fill(); put(0, 'ENDBLK', 8, '0'); };
+      block('M_Fixed - 1800 x 1400mm', () => { poly('0', [[0, 0], [1800, 0], [1800, 1100, 1 / 3], [0, 1100]], true); line('0', [900, 0], [900, 1400]); }); block('Level Head - Target', () => { put(0, 'CIRCLE', 8, '0', 10, 0, 20, 0, 40, 200); line('0', [-300, 0], [300, 0]); }); block('Grid Head - Circle', () => { put(0, 'CIRCLE', 8, '0', 10, 0, 20, 0, 40, 400); }); const blocks = out.splice(0);
+      return [0, 'SECTION', 2, 'HEADER', 9, '$INSUNITS', 70, 4, 0, 'ENDSEC', 0, 'SECTION', 2, 'BLOCKS', ...blocks, 0, 'ENDSEC', 0, 'SECTION', 2, 'ENTITIES', ...drawnIn, 0, 'ENDSEC', 0, 'EOF'].join('\n') + '\n';
+    }
+    return { HOUSE, SHEETS, CUT, sheets, dxf, view, drawn };
   });
 })();

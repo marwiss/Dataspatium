@@ -236,6 +236,8 @@
       if (!block && /-(seen|hidden|above|layers|section)$/.test(n)) return '';
       if (!block && /(^|[^a-z])(dim|dims|m[åa]tt|iden|hatch|patt|skraff)/.test(n)) return '';
       if (/r[äa]cke|rekk|rail|hral|gel[äa]nder|handlist/.test(n)) return '';
+      // Revit's own families, whose names say the kind of door or window and not that it is one.
+      if (block && /(single|double)[- ]?(flush|panel|glass)/.test(n)) return 'door'; if (block && /(^|[^a-z])(fixed|casement|awning|hopper)([^a-z]|$)/.test(n)) return 'window';
       for (const [role, re] of WORDS) if (/** @type {RegExp} */ (re).test(n)) return !block || BLOCK_ROLES.includes(String(role)) ? String(role) : '';
       // A layer of nothing but text by its name has the rooms' names; what is written elsewhere than in a room names none.
       if (!block && /(^|[^a-zåäö])(texte?r?|texts|txt)([^a-zåäö]|$)/.test(n)) return 'label';
@@ -1281,7 +1283,7 @@
         const items = typeof source === 'string' ? [] : source.items;
         for (let i = 0; i < items.length; i += LOT) await worker.call({ type: 'hold', first: i === 0, drawing: Object.assign({}, source, { items: [] }), items: items.slice(i, i + LOT) });
         const summary = await worker.call(Object.assign({ type: 'parts', factor }, typeof source === 'string' ? { text: source } : {}));
-        return { summary, recognise: (options) => worker.call({ type: 'recognise', options }), pick: (query) => worker.call({ type: 'pick', query }), /** The drawing's lines and texts, as data/drawing-storey reads them. */ lines: async () => (typeof source === 'string' ? worker.call({ type: 'lines' }) : source), close: () => worker.stop() };
+        return { summary, recognise: (options) => worker.call({ type: 'recognise', options }), pick: (query) => worker.call({ type: 'pick', query }), /** The drawing's lines and texts, as data/drawing-storey reads them; with all, its curves and blocks too, as data/drawing-heights does. */ lines: async (all = false) => (typeof source === 'string' ? worker.call({ type: 'lines', all }) : source), close: () => worker.stop() };
       } catch (err) { worker.stop(); throw err; }
     }
 

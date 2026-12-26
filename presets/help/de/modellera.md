@@ -35,7 +35,10 @@ Schreiben Sie das Maß beim Zeichnen als Zahl, oder öffnen Sie *Genaue Eingabe*
 
 Die Höhen stammen aus den Schnitten und Ansichten derselben PDF, und bei jeder Höhe steht die Seite, aus der sie kommt. Was keine Zeichnung
 zeigt, ist angenommen: Prüfen Sie es. Öffnungen in Decken, Böden auf verschiedenen Höhen, Rampen, Geländer und Dachterrassen werden aus den Texten, Höhen und
-Kreuzen im Grundriss gelesen, und die Öffnungen werden mit dem Schnitt verglichen.
+Kreuzen im Grundriss gelesen, und die Öffnungen werden mit dem Schnitt verglichen. Für die Treppen werden Öffnungen in der Decke darüber vorgeschlagen.
+
+Ein Blatt mit mehreren Zeichnungen wird Zeichnung für Zeichnung gelesen, im jeweils angegebenen Maßstab. Ist ein Geschoss auf zwei Blätter verteilt, legen Sie
+beide unter das Geschoss: Die App fügt sie nach Achsen und Anschlusslinie zusammen und meldet, wenn sie nicht zueinander passen.
 
 ## Gut zu wissen
 

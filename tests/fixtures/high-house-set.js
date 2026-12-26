@@ -85,7 +85,7 @@
         if (n === 3) steps(s, 6.75 + I, 8.2, 1.2, -1); else s.on(0.25, s.door([2, 7.5 - I / 2], 0.9, [1, 0], [0, -1]));
         rooms.push([3, 11, '02', n === 3 ? 'HÖRSAL' : 'KONTOR', n === 3 ? z + HOUSE.high.dz : z], [3, 4, '01', 'LOUNGE', z]);
         s.on(0.25, s.crossed(shaft[0], shaft[1], shaft[2], shaft[3])); s.on(0.13, s.text(15.2, 13.3, 2, 'SCHAKT'));
-        if (n === 2) s.on(0.13, name(s, 12, 7.8, '03', 'LJUSGÅRD')); else s.on(0.25, n === 5 ? s.rect(ax, ay, bx, by) : s.crossed(ax, ay, bx, by));
+        if (n === 2) s.on(0.13, name(s, 12, 7.8, s.en ? '203' : '03', 'LJUSGÅRD')); else s.on(0.25, n === 5 ? s.rect(ax, ay, bx, by) : s.crossed(ax, ay, bx, by));
         if (n === 3) s.on(0.13, s.text(11, 8.4, 2.5, 'ÖPPET NED')); if (n === 5) s.on(0.13, s.text(10.2, 7.2, 2.5, 'HÅL I BJÄLKLAG'));
         if (n > 2) { s.on(0.18, s.rect(ax - 0.1, ay - 0.1, bx + 0.1, by + 0.1)); s.on(0.13, s.text(9.5, 4.4, 2, 'RÄCKE H=1100')); }
       }

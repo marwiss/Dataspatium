@@ -165,6 +165,8 @@
     const within = (items, d, factor) => { const b = areaOf(d, factor); return items.filter((x) => { let p = x.c; if (!p) { const q = [Infinity, Infinity, -Infinity, -Infinity]; for (const y of x.pts) { q[0] = Math.min(q[0], y[0]); q[1] = Math.min(q[1], y[1]); q[2] = Math.max(q[2], y[0]); q[3] = Math.max(q[3], y[1]); } p = [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2]; } return !!p && !(b.length > 4 && p[0] >= b[4] && p[0] <= b[6] && p[1] >= b[5] && p[1] <= b[7]) && p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3]; }); };
     /** What tells a storey when its name is said in another language: its number, or that it is the roof. */
     const numbered = (name) => { const s = String(name || ''); if (/(?<!\p{L})(?:tak|roof|dach|tag|katto)/iu.test(s)) return 'roof'; const m = /(?:plan|våning|vån\.?|etage|etasje|floor|level|store?y|geschoss|kerros|hæð|og)\s*[-–.]?\s*(\d{1,2})(?!\d)/i.exec(s) || /(?<!\d)(\d{1,2})(?:\.|:a|:e|st|nd|rd|th)?\s*(?:våning|etage|etasje|floor|og|geschoss|kerros|hæð)/i.exec(s); return m ? String(Number(m[1])) : ''; };
+    /** Whether a page's texts are those of a sheet with a title block or with several drawings, each with its scale: its lines are worth reading for them. @param {Array<{text: string}>} texts */
+    const isSheet = (texts) => texts.filter((x) => /^\s*(?:scale|skala|ma(?:ß|ss)stab)?\s*1\s?:\s?\d{1,5}\s*$/i.test(x.text)).length > 1 || texts.filter((x) => /^\s*(?:project|sheet|drawn|checked|approved|scale|date|client|issued|projekt|uppdrag|ritad|granskad|handl|skala|datum|gezeichnet|geprüft|ma(?:ß|ss)stab|blatt|bauherr)/i.test(x.text)).length > 2;
     const plain = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
     /** Whether a drawing's name says a storey's: "Plan 1" is not named by "Plan 10". @param {string} name @param {string} storey */
     const says = (name, storey) => { const s = plain(name); const want = plain(storey); for (let i = s.indexOf(want); want && i >= 0; i = s.indexOf(want, i + 1)) if (!/[\p{L}\p{N}]/u.test(s[i - 1] || '') && !/[\p{L}\p{N}]/u.test(s[i + want.length] || '')) return true; return false; };
@@ -183,6 +185,6 @@
     }
     /** Which of the drawings an underlay shows: the one chosen for it, else its storey's. @param {any[]} drawings @param {any} item @param {string} storey */
     const which = (drawings, item, storey) => (item.kind === 'pdf' && drawings[item.drawing] ? item.drawing : forStorey(drawings, storey));
-    return { find: dataspatiumDrawingsApart, source: dataspatiumSheetViews.toString() + '\n' + dataspatiumDrawingsApart.toString(), comment, areaOf, within, which, forStorey, isOf };
+    return { find: dataspatiumDrawingsApart, source: dataspatiumSheetViews.toString() + '\n' + dataspatiumDrawingsApart.toString(), comment, areaOf, within, which, forStorey, isOf, isSheet };
   });
 })();

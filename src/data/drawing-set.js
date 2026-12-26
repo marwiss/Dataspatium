@@ -55,13 +55,13 @@
       const item = underlays.normalize({ dataset: ds.id, kind: 'dxf', storey: '', origin: [0, 0], scale: 1, rotation: 0, units: 'mm', opacity: 1, visible: true }); const src = /** @type {any} */ (await underlays.sourceOf(item)); const unit = src.units || 'mm'; const seen = []; let plans = 0; let roofPlan = false; const unread = [];
       const { source } = await drawings.read(item, { signal: o.signal }); const factor = underlays.UNITS[unit] * (o.scale || 1); const session = await parts.open(source, factor);
       try {
-        const all = (await session.lines()).items.map((x) => (src.swapped ? Object.assign({}, x, x.pts ? { pts: x.pts.map((p) => [p[1], p[0]]) } : {}, x.c ? { c: [x.c[1], x.c[0]] } : {}) : x)); const list = src.swapped ? [] : session.summary.drawings || [];
+        const held = await session.lines(true); const all = held.items.map((x) => (src.swapped ? Object.assign({}, x, x.pts ? { pts: x.pts.map((p) => [p[1], p[0]]) } : {}, x.c ? { c: [x.c[1], x.c[0]] } : {}) : x)); const list = src.swapped ? [] : session.summary.drawings || [];
         for (const [i, d] of (list.length ? list : [null]).entries()) {
           if (o.signal && o.signal.aborted) throw new DOMException('stopped', 'AbortError'); if (o.pages && !o.pages.includes(i + 1)) continue;
           const items = d ? apart.within(all, d, factor) : all; const texts = items.filter((x) => x.kind === 'text'); const kind = (d && d.kind === 'plan' && !o.pages ? '' : heights.kindOf(d && d.name ? [{ text: d.name, h: 1 }].concat(texts.map((x) => Object.assign({}, x, { h: 0 }))) : texts)); if (!texts.length) unread.push(i + 1);
           if (!kind && texts.some((x) => heights.ROOF_PLAN.test(x.text))) roofPlan = true; if (!kind && !o.pages) { plans++; continue; }
           const title = (d && d.name) || (texts.filter((x) => heights.kindOf([x])).sort((x, y) => y.h - x.h)[0] || { text: '' }).text;
-          seen.push({ read: heights.read({ items }, { factor, kind: /** @type {'section'|'elevation'} */ (kind || 'section'), known: o.known }), from: { name: ds.name, file: ds.name, page: i + 1, kind: kind || 'section', title: title.slice(0, 80), dxf: true }, scale: o.scale || 1, scaleSure: !!src.units, scan: false });
+          seen.push({ read: heights.read({ items, inserts: held.inserts }, { factor, kind: /** @type {'section'|'elevation'} */ (kind || 'section'), known: o.known, paper: underlays.UNITS.pt * ASSUMED / factor }), from: { name: ds.name, file: ds.name, page: i + 1, kind: kind || 'section', title: title.slice(0, 80), dxf: true }, scale: o.scale || 1, scaleSure: !!src.units, scan: false });
         }
       } finally { session.close(); }
       if (roofPlan) for (const x of seen) /** @type {any} */ (x).roofPlan = true; return { seen, plans, unread };
