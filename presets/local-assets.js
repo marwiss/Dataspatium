@@ -73,506 +73,506 @@ Dataspatium.assets.addEntries({
  "presets/api/arendal-reguleringsplaner.api.json": {
   "file": "presets/api/arendal-reguleringsplaner.api.json.js",
   "encoding": "text",
-  "size": 2571,
+  "size": 1896,
   "library": "dataspatium",
-  "fileSize": 2928
+  "fileSize": 2234
  },
  "presets/api/asub-aland.api.json": {
   "file": "presets/api/asub-aland.api.json.js",
   "encoding": "text",
-  "size": 3131,
+  "size": 2730,
   "library": "dataspatium",
-  "fileSize": 3530
+  "fileSize": 3105
  },
  "presets/api/avoindata-fi.api.json": {
   "file": "presets/api/avoindata-fi.api.json.js",
   "encoding": "text",
-  "size": 6395,
+  "size": 5572,
   "library": "dataspatium",
-  "fileSize": 7102
+  "fileSize": 6229
  },
  "presets/api/boverket-andamalskatalogen.api.json": {
   "file": "presets/api/boverket-andamalskatalogen.api.json.js",
   "encoding": "text",
-  "size": 6123,
+  "size": 4413,
   "library": "dataspatium",
-  "fileSize": 6817
+  "fileSize": 5016
  },
  "presets/api/boverket-begreppsbanken.api.json": {
   "file": "presets/api/boverket-begreppsbanken.api.json.js",
   "encoding": "text",
-  "size": 8246,
+  "size": 5811,
   "library": "dataspatium",
-  "fileSize": 9216
+  "fileSize": 6613
  },
  "presets/api/boverket-energideklarationer.api.json": {
   "file": "presets/api/boverket-energideklarationer.api.json.js",
   "encoding": "text",
-  "size": 7174,
+  "size": 6051,
   "library": "dataspatium",
-  "fileSize": 7914
+  "fileSize": 6718
  },
  "presets/api/boverket-forfattningssamling.api.json": {
   "file": "presets/api/boverket-forfattningssamling.api.json.js",
   "encoding": "text",
-  "size": 9426,
+  "size": 6440,
   "library": "dataspatium",
-  "fileSize": 10405
+  "fileSize": 7237
  },
  "presets/api/boverket-klimatdatabas.api.json": {
   "file": "presets/api/boverket-klimatdatabas.api.json.js",
   "encoding": "text",
-  "size": 16369,
+  "size": 14088,
   "library": "dataspatium",
-  "fileSize": 17955
+  "fileSize": 15504
  },
  "presets/api/boverket-klimatlaster.api.json": {
   "file": "presets/api/boverket-klimatlaster.api.json.js",
   "encoding": "text",
-  "size": 8013,
+  "size": 5981,
   "library": "dataspatium",
-  "fileSize": 9081
+  "fileSize": 6882
  },
  "presets/api/boverket-opkatalogen.api.json": {
   "file": "presets/api/boverket-opkatalogen.api.json.js",
   "encoding": "text",
-  "size": 6217,
+  "size": 4449,
   "library": "dataspatium",
-  "fileSize": 6974
+  "fileSize": 5091
  },
  "presets/api/boverket-planbestammelsekatalogen.api.json": {
   "file": "presets/api/boverket-planbestammelsekatalogen.api.json.js",
   "encoding": "text",
-  "size": 14014,
+  "size": 12012,
   "library": "dataspatium",
-  "fileSize": 15269
+  "fileSize": 13143
  },
  "presets/api/boverket-riksintressen.api.json": {
   "file": "presets/api/boverket-riksintressen.api.json.js",
   "encoding": "text",
-  "size": 2290,
+  "size": 1706,
   "library": "dataspatium",
-  "fileSize": 2641
+  "fileSize": 2038
  },
  "presets/api/brreg-enhetsregisteret.api.json": {
   "file": "presets/api/brreg-enhetsregisteret.api.json.js",
   "encoding": "text",
-  "size": 9138,
+  "size": 7784,
   "library": "dataspatium",
-  "fileSize": 10174
+  "fileSize": 8715
  },
  "presets/api/dataportal.api.json": {
   "file": "presets/api/dataportal.api.json.js",
   "encoding": "text",
-  "size": 4628,
+  "size": 3930,
   "library": "dataspatium",
-  "fileSize": 5266
+  "fileSize": 4514
  },
  "presets/api/dibk-planoppstart.api.json": {
   "file": "presets/api/dibk-planoppstart.api.json.js",
   "encoding": "text",
-  "size": 2379,
+  "size": 1716,
   "library": "dataspatium",
-  "fileSize": 2705
+  "fileSize": 2023
  },
  "presets/api/digitraffic-tiesaa.api.json": {
   "file": "presets/api/digitraffic-tiesaa.api.json.js",
   "encoding": "text",
-  "size": 10427,
+  "size": 8836,
   "library": "dataspatium",
-  "fileSize": 11467
+  "fileSize": 9765
  },
  "presets/api/dst-statistikbanken.api.json": {
   "file": "presets/api/dst-statistikbanken.api.json.js",
   "encoding": "text",
-  "size": 4196,
+  "size": 3592,
   "library": "dataspatium",
-  "fileSize": 4611
+  "fileSize": 3983
  },
  "presets/api/ecb.api.json": {
   "file": "presets/api/ecb.api.json.js",
   "encoding": "text",
-  "size": 17895,
+  "size": 15543,
   "library": "dataspatium",
-  "fileSize": 19769
+  "fileSize": 17225
  },
  "presets/api/eurostat.api.json": {
   "file": "presets/api/eurostat.api.json.js",
   "encoding": "text",
-  "size": 8724,
+  "size": 7241,
   "library": "dataspatium",
-  "fileSize": 9785
+  "fileSize": 8179
  },
  "presets/api/fhi-statistikk.api.json": {
   "file": "presets/api/fhi-statistikk.api.json.js",
   "encoding": "text",
-  "size": 4207,
+  "size": 3573,
   "library": "dataspatium",
-  "fileSize": 4606
+  "fileSize": 3948
  },
  "presets/api/fhm-folkhalsodata.api.json": {
   "file": "presets/api/fhm-folkhalsodata.api.json.js",
   "encoding": "text",
-  "size": 5896,
+  "size": 4979,
   "library": "dataspatium",
-  "fileSize": 6511
+  "fileSize": 5535
  },
  "presets/api/fmi-observations.api.json": {
   "file": "presets/api/fmi-observations.api.json.js",
   "encoding": "text",
-  "size": 10515,
+  "size": 8900,
   "library": "dataspatium",
-  "fileSize": 11561
+  "fileSize": 9837
  },
  "presets/api/fredrikstad-reguleringsplaner.api.json": {
   "file": "presets/api/fredrikstad-reguleringsplaner.api.json.js",
   "encoding": "text",
-  "size": 2771,
+  "size": 2030,
   "library": "dataspatium",
-  "fileSize": 3136
+  "fileSize": 2376
  },
  "presets/api/gavle-detaljplaner.api.json": {
   "file": "presets/api/gavle-detaljplaner.api.json.js",
   "encoding": "text",
-  "size": 3612,
+  "size": 2572,
   "library": "dataspatium",
-  "fileSize": 4075
+  "fileSize": 2984
  },
  "presets/api/geodataportalen.api.json": {
   "file": "presets/api/geodataportalen.api.json.js",
   "encoding": "text",
-  "size": 8958,
+  "size": 7802,
   "library": "dataspatium",
-  "fileSize": 9903
+  "fileSize": 8675
  },
  "presets/api/hagstofa.api.json": {
   "file": "presets/api/hagstofa.api.json.js",
   "encoding": "text",
-  "size": 3563,
+  "size": 3079,
   "library": "dataspatium",
-  "fileSize": 3958
+  "fileSize": 3450
  },
  "presets/api/hagstova-foroya.api.json": {
   "file": "presets/api/hagstova-foroya.api.json.js",
   "encoding": "text",
-  "size": 3083,
+  "size": 2664,
   "library": "dataspatium",
-  "fileSize": 3482
+  "fileSize": 3039
  },
  "presets/api/hav-geodata.api.json": {
   "file": "presets/api/hav-geodata.api.json.js",
   "encoding": "text",
-  "size": 3404,
+  "size": 2964,
   "library": "dataspatium",
-  "fileSize": 3794
+  "fileSize": 3335
  },
  "presets/api/helsingborg-detaljplaner.api.json": {
   "file": "presets/api/helsingborg-detaljplaner.api.json.js",
   "encoding": "text",
-  "size": 4027,
+  "size": 2922,
   "library": "dataspatium",
-  "fileSize": 4569
+  "fileSize": 3394
  },
  "presets/api/hvaler-reguleringsplaner.api.json": {
   "file": "presets/api/hvaler-reguleringsplaner.api.json.js",
   "encoding": "text",
-  "size": 2759,
+  "size": 2030,
   "library": "dataspatium",
-  "fileSize": 3114
+  "fileSize": 2366
  },
  "presets/api/karlstad-oppnadata.api.json": {
   "file": "presets/api/karlstad-oppnadata.api.json.js",
   "encoding": "text",
-  "size": 2356,
+  "size": 1713,
   "library": "dataspatium",
-  "fileSize": 2704
+  "fileSize": 2037
  },
  "presets/api/kartverket-adm.api.json": {
   "file": "presets/api/kartverket-adm.api.json.js",
   "encoding": "text",
-  "size": 3271,
+  "size": 2849,
   "library": "dataspatium",
-  "fileSize": 3667
+  "fileSize": 3226
  },
  "presets/api/kartverket-kommuneinfo.api.json": {
   "file": "presets/api/kartverket-kommuneinfo.api.json.js",
   "encoding": "text",
-  "size": 6843,
+  "size": 5814,
   "library": "dataspatium",
-  "fileSize": 7666
+  "fileSize": 6553
  },
  "presets/api/kartverket-teig.api.json": {
   "file": "presets/api/kartverket-teig.api.json.js",
   "encoding": "text",
-  "size": 3348,
+  "size": 2933,
   "library": "dataspatium",
-  "fileSize": 3746
+  "fileSize": 3312
  },
  "presets/api/kolada.api.json": {
   "file": "presets/api/kolada.api.json.js",
   "encoding": "text",
-  "size": 19074,
+  "size": 16144,
   "library": "dataspatium",
-  "fileSize": 21174
+  "fileSize": 18008
  },
  "presets/api/kuntien-avainluvut.api.json": {
   "file": "presets/api/kuntien-avainluvut.api.json.js",
   "encoding": "text",
-  "size": 3656,
+  "size": 3194,
   "library": "dataspatium",
-  "fileSize": 4075
+  "fileSize": 3589
  },
  "presets/api/lantmateriet-direkt.api.json": {
   "file": "presets/api/lantmateriet-direkt.api.json.js",
   "encoding": "text",
-  "size": 8312,
+  "size": 6813,
   "library": "dataspatium",
-  "fileSize": 8986
+  "fileSize": 7419
  },
  "presets/api/lantmateriet-geodata.api.json": {
   "file": "presets/api/lantmateriet-geodata.api.json.js",
   "encoding": "text",
-  "size": 9810,
+  "size": 8616,
   "library": "dataspatium",
-  "fileSize": 10846
+  "fileSize": 9584
  },
  "presets/api/lantmateriet-ngp-detaljplan.api.json": {
   "file": "presets/api/lantmateriet-ngp-detaljplan.api.json.js",
   "encoding": "text",
-  "size": 7186,
+  "size": 5103,
   "library": "dataspatium",
-  "fileSize": 7611
+  "fileSize": 5500
  },
  "presets/api/lantmateriet-stac.api.json": {
   "file": "presets/api/lantmateriet-stac.api.json.js",
   "encoding": "text",
-  "size": 37215,
+  "size": 33019,
   "library": "dataspatium",
-  "fileSize": 40475
+  "fileSize": 36047
  },
  "presets/api/luftkvalitet.api.json": {
   "file": "presets/api/luftkvalitet.api.json.js",
   "encoding": "text",
-  "size": 9822,
+  "size": 8240,
   "library": "dataspatium",
-  "fileSize": 10955
+  "fileSize": 9250
  },
  "presets/api/met-locationforecast.api.json": {
   "file": "presets/api/met-locationforecast.api.json.js",
   "encoding": "text",
-  "size": 7852,
+  "size": 6612,
   "library": "dataspatium",
-  "fileSize": 8624
+  "fileSize": 7302
  },
  "presets/api/naturvardsregistret.api.json": {
   "file": "presets/api/naturvardsregistret.api.json.js",
   "encoding": "text",
-  "size": 6865,
+  "size": 5849,
   "library": "dataspatium",
-  "fileSize": 7682
+  "fileSize": 6589
  },
  "presets/api/nordic-statistics.api.json": {
   "file": "presets/api/nordic-statistics.api.json.js",
   "encoding": "text",
-  "size": 3547,
+  "size": 3079,
   "library": "dataspatium",
-  "fileSize": 3950
+  "fileSize": 3458
  },
  "presets/api/oecd.api.json": {
   "file": "presets/api/oecd.api.json.js",
   "encoding": "text",
-  "size": 17680,
+  "size": 14870,
   "library": "dataspatium",
-  "fileSize": 19467
+  "fileSize": 16444
  },
  "presets/api/opendata-dk.api.json": {
   "file": "presets/api/opendata-dk.api.json.js",
   "encoding": "text",
-  "size": 6369,
+  "size": 5558,
   "library": "dataspatium",
-  "fileSize": 7084
+  "fileSize": 6223
  },
  "presets/api/plandata-dk.api.json": {
   "file": "presets/api/plandata-dk.api.json.js",
   "encoding": "text",
-  "size": 3764,
+  "size": 3298,
   "library": "dataspatium",
-  "fileSize": 4154
+  "fileSize": 3674
  },
  "presets/api/prh-ytj.api.json": {
   "file": "presets/api/prh-ytj.api.json.js",
   "encoding": "text",
-  "size": 8505,
+  "size": 7093,
   "library": "dataspatium",
-  "fileSize": 9428
+  "fileSize": 7907
  },
  "presets/api/raa-arkreg.api.json": {
   "file": "presets/api/raa-arkreg.api.json.js",
   "encoding": "text",
-  "size": 3421,
+  "size": 2974,
   "library": "dataspatium",
-  "fileSize": 3809
+  "fileSize": 3343
  },
  "presets/api/riksbanken-swea.api.json": {
   "file": "presets/api/riksbanken-swea.api.json.js",
   "encoding": "text",
-  "size": 14112,
+  "size": 12431,
   "library": "dataspatium",
-  "fileSize": 15968
+  "fileSize": 14129
  },
  "presets/api/ryhti-kaavat.api.json": {
   "file": "presets/api/ryhti-kaavat.api.json.js",
   "encoding": "text",
-  "size": 4871,
+  "size": 4197,
   "library": "dataspatium",
-  "fileSize": 5263
+  "fileSize": 4570
  },
  "presets/api/scb-geodata.api.json": {
   "file": "presets/api/scb-geodata.api.json.js",
   "encoding": "text",
-  "size": 3504,
+  "size": 3030,
   "library": "dataspatium",
-  "fileSize": 3894
+  "fileSize": 3401
  },
  "presets/api/scb-pxweb-v2.api.json": {
   "file": "presets/api/scb-pxweb-v2.api.json.js",
   "encoding": "text",
-  "size": 5503,
+  "size": 4696,
   "library": "dataspatium",
-  "fileSize": 6237
+  "fileSize": 5362
  },
  "presets/api/scb-pxweb.api.json": {
   "file": "presets/api/scb-pxweb.api.json.js",
   "encoding": "text",
-  "size": 6422,
+  "size": 5437,
   "library": "dataspatium",
-  "fileSize": 7061
+  "fileSize": 6012
  },
  "presets/api/sgu-geodata.api.json": {
   "file": "presets/api/sgu-geodata.api.json.js",
   "encoding": "text",
-  "size": 3213,
+  "size": 2572,
   "library": "dataspatium",
-  "fileSize": 3583
+  "fileSize": 2923
  },
  "presets/api/skipulagsstofnun.api.json": {
   "file": "presets/api/skipulagsstofnun.api.json.js",
   "encoding": "text",
-  "size": 4647,
+  "size": 4033,
   "library": "dataspatium",
-  "fileSize": 5052
+  "fileSize": 4419
  },
  "presets/api/skogsstyrelsen-geodata.api.json": {
   "file": "presets/api/skogsstyrelsen-geodata.api.json.js",
   "encoding": "text",
-  "size": 3588,
+  "size": 3117,
   "library": "dataspatium",
-  "fileSize": 4000
+  "fileSize": 3510
  },
  "presets/api/smhi-metobs.api.json": {
   "file": "presets/api/smhi-metobs.api.json.js",
   "encoding": "text",
-  "size": 15732,
+  "size": 13920,
   "library": "dataspatium",
-  "fileSize": 17615
+  "fileSize": 15659
  },
  "presets/api/socialstyrelsen.api.json": {
   "file": "presets/api/socialstyrelsen.api.json.js",
   "encoding": "text",
-  "size": 5965,
+  "size": 5049,
   "library": "dataspatium",
-  "fileSize": 6532
+  "fileSize": 5565
  },
  "presets/api/sodertalje-detaljplaner.api.json": {
   "file": "presets/api/sodertalje-detaljplaner.api.json.js",
   "encoding": "text",
-  "size": 2992,
+  "size": 2132,
   "library": "dataspatium",
-  "fileSize": 3439
+  "fileSize": 2528
  },
  "presets/api/sotkanet.api.json": {
   "file": "presets/api/sotkanet.api.json.js",
   "encoding": "text",
-  "size": 10752,
+  "size": 9055,
   "library": "dataspatium",
-  "fileSize": 11766
+  "fileSize": 9959
  },
  "presets/api/ssb-pxweb-v2.api.json": {
   "file": "presets/api/ssb-pxweb-v2.api.json.js",
   "encoding": "text",
-  "size": 2964,
+  "size": 2580,
   "library": "dataspatium",
-  "fileSize": 3371
+  "fileSize": 2963
  },
  "presets/api/ssb-statistikkbanken.api.json": {
   "file": "presets/api/ssb-statistikkbanken.api.json.js",
   "encoding": "text",
-  "size": 3501,
+  "size": 3031,
   "library": "dataspatium",
-  "fileSize": 3920
+  "fileSize": 3426
  },
  "presets/api/stat-greenland.api.json": {
   "file": "presets/api/stat-greenland.api.json.js",
   "encoding": "text",
-  "size": 3222,
+  "size": 2825,
   "library": "dataspatium",
-  "fileSize": 3629
+  "fileSize": 3208
  },
  "presets/api/statfin-geo.api.json": {
   "file": "presets/api/statfin-geo.api.json.js",
   "encoding": "text",
-  "size": 3546,
+  "size": 3070,
   "library": "dataspatium",
-  "fileSize": 3936
+  "fileSize": 3441
  },
  "presets/api/statfin.api.json": {
   "file": "presets/api/statfin.api.json.js",
   "encoding": "text",
-  "size": 3750,
+  "size": 3261,
   "library": "dataspatium",
-  "fileSize": 4147
+  "fileSize": 3634
  },
  "presets/api/sundsvall-riges.api.json": {
   "file": "presets/api/sundsvall-riges.api.json.js",
   "encoding": "text",
-  "size": 3529,
+  "size": 2603,
   "library": "dataspatium",
-  "fileSize": 3907
+  "fileSize": 2957
  },
  "presets/api/syke-geodata.api.json": {
   "file": "presets/api/syke-geodata.api.json.js",
   "encoding": "text",
-  "size": 3180,
+  "size": 2598,
   "library": "dataspatium",
-  "fileSize": 3552
+  "fileSize": 2951
  },
  "presets/api/trafikverket-nvdb.api.json": {
   "file": "presets/api/trafikverket-nvdb.api.json.js",
   "encoding": "text",
-  "size": 207236,
+  "size": 185102,
   "library": "dataspatium",
-  "fileSize": 229078
+  "fileSize": 205243
  },
  "presets/api/umea-detaljplaner.api.json": {
   "file": "presets/api/umea-detaljplaner.api.json.js",
   "encoding": "text",
-  "size": 4691,
+  "size": 3449,
   "library": "dataspatium",
-  "fileSize": 5256
+  "fileSize": 3944
  },
  "presets/api/vedur-observations.api.json": {
   "file": "presets/api/vedur-observations.api.json.js",
   "encoding": "text",
-  "size": 7959,
+  "size": 6711,
   "library": "dataspatium",
-  "fileSize": 8884
+  "fileSize": 7540
  },
  "presets/api/worldbank.api.json": {
   "file": "presets/api/worldbank.api.json.js",
   "encoding": "text",
-  "size": 7510,
+  "size": 6684,
   "library": "dataspatium",
-  "fileSize": 8522
+  "fileSize": 7623
  },
  "presets/geo/fylker-no.geojson": {
   "file": "presets/geo/fylker-no.geojson.js",
@@ -927,660 +927,450 @@ Dataspatium.assets.addEntries({
  "docs/sv/kom-igang.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
-  "size": 3708,
+  "size": 3713,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/testa.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 4341,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/ifc-klasser.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 4789,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/fraga-modellen.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 2605,
   "library": "dataspatium",
-  "fileSize": 537518
- },
- "docs/sv/ai-chatt.md": {
-  "file": "presets/help/sv.js",
-  "encoding": "text",
-  "size": 4015,
-  "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/ofullstandigt-underlag.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 2493,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/anvandarguide.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 2346,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/lagen.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 2040,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/kallor.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 2149,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/format.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1853,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/soka.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1162,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/bearbeta.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1749,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/analysera.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1914,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/visualisera.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1729,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/grafer.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1488,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/dokument.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1626,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/floden.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1568,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/insamling.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1892,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/kartor.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1902,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/planer.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1983,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/cad-bim.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 2050,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/modellera.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1912,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/kontrollera.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 2240,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/mangder.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
-  "size": 1818,
+  "size": 1850,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/ai.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
-  "size": 2066,
+  "size": 2375,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/arenden.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1686,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/dela.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 2114,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/server.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 1976,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/faq.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 3548,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/kommandon.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
-  "size": 126350,
+  "size": 101590,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/modelloperationer.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 102003,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/licenser.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
   "size": 24961,
   "library": "dataspatium",
-  "fileSize": 537518
+  "fileSize": 505940
  },
  "docs/sv/sakerhet.md": {
   "file": "presets/help/sv.js",
   "encoding": "text",
-  "size": 205029,
+  "size": 203239,
   "library": "dataspatium",
-  "fileSize": 537518
- },
- "docs/de/kom-igang.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 4350,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/testa.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 4949,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/ifc-klasser.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 5444,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/fraga-modellen.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 3109,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/ofullstandigt-underlag.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 3018,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/anvandarguide.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 2708,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/lagen.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 2311,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/kallor.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 2424,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/format.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 2038,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/soka.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 1387,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/bearbeta.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 2121,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/analysera.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 2223,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/visualisera.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 2131,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/grafer.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 1766,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/dokument.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 1917,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/floden.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 1843,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/insamling.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 2094,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/kartor.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 2263,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/planer.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 2329,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/cad-bim.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 2442,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/modellera.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 2272,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/kontrollera.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 2674,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/mangder.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 2014,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/ai.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 2288,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/arenden.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 2003,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/dela.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 2464,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/server.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 2312,
-  "library": "dataspatium",
-  "fileSize": 76123
- },
- "docs/de/faq.md": {
-  "file": "presets/help/de.js",
-  "encoding": "text",
-  "size": 4094,
-  "library": "dataspatium",
-  "fileSize": 76123
+  "fileSize": 505940
  },
  "docs/en/kom-igang.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 3648,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/testa.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 4280,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/ifc-klasser.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 4737,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/fraga-modellen.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 2666,
   "library": "dataspatium",
-  "fileSize": 854748
- },
- "docs/en/ai-chatt.md": {
-  "file": "presets/help/en.js",
-  "encoding": "text",
-  "size": 4045,
-  "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/ofullstandigt-underlag.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 2579,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/anvandarguide.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 2343,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/lagen.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 2080,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/kallor.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 2102,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/format.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1897,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/soka.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1133,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/bearbeta.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1666,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/analysera.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1917,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/visualisera.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1736,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/grafer.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1480,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/dokument.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1694,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/floden.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1493,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/insamling.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1886,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/kartor.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1910,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/planer.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1933,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/cad-bim.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 2101,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/modellera.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1863,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/kontrollera.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 2388,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/mangder.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
-  "size": 1818,
+  "size": 1850,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/ai.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
-  "size": 2041,
+  "size": 2380,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/arenden.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1709,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/dela.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 2143,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/server.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 1954,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/faq.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 3539,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/kommandon.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
-  "size": 125795,
+  "size": 101428,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/modelloperationer.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 417858,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/licenser.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 25529,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "docs/en/sakerhet.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
-  "size": 205906,
+  "size": 204079,
   "library": "dataspatium",
-  "fileSize": 854748
+  "fileSize": 823521
  },
  "README.md": {
   "file": "presets/help/readme.js",

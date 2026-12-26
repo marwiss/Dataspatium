@@ -30,8 +30,9 @@
         const run = aiRun.create({ onChange: () => render() });
         let shownQuestion = null;
         // Where the chosen provider's key is, kept up to date.
+        const unstop = D.require('data/ai-log').onStop(() => { if (s.controller) s.controller.abort(); if (s.question) s.question.resolve(null); });
         const keys = aiProviders.keyWatch(() => s.providers.find((p) => p.id === s.providerId) || null, () => render());
-        const panel = overlays.floating({ onClose: () => { if (s.controller) s.controller.abort(); if (s.question) s.question.resolve(null); run.stop(); keys.destroy(); current = null; } });
+        const panel = overlays.floating({ onClose: () => { unstop(); if (s.controller) s.controller.abort(); if (s.question) s.question.resolve(null); run.stop(); keys.destroy(); current = null; } });
         panel.el.setAttribute('data-assistant', '');
         const log = (msg, kind) => { if (ctx && ctx.shell && ctx.shell.log) ctx.shell.log(msg, kind || 'ok'); };
 

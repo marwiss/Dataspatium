@@ -3,7 +3,7 @@
 /**
  * Styrning utifrån (decision F30 a, the third layer): programs on the computer run the app's commands through the bridge. The
  * page cannot listen, so it polls the bridge for queued commands (GET /commands/next), runs each through data/commands under the
- * app's own rules and posts the answer back (POST /commands/<id>/result); first it tells the bridge which commands exist
+ * app's own rules and posts the answer back (POST /commands/<id>/result); each is written in the log of what an AI does (data/ai-log); first it tells the bridge which commands exist
  * (POST /commands/catalog), so that the CLI and the MCP server (tools/dataspatium.py) can list them; the catalog holds the commands the
  * tier in effect shows (platform/tier) and is sent again when the tier changes, and a command the tier hides is refused like any
  * other answer (data/commands). Off at every start: the switch
@@ -32,6 +32,9 @@
     /** Stands for the steering while the switch is on: the object a one-time yes is kept with (platform/consent, openView); a new one each time it goes on. */
     let open = {};
     const t = (k, p) => D.t(k, p);
+    let stops = /** @type {any} */ (null);
+    /** Who a queued command is from, for the log: what the program says of itself, which proves nothing. @param {any} next */
+    const from = (next) => { const c = next && next.client; const of = (/** @type {any} */ v) => String(v || '').slice(0, 60); return { way: 'bridge', name: of(c && typeof c === 'object' ? c.name : c), version: of(c && c.version) }; };
 
     function notify() { for (const fn of Array.from(listeners)) { try { fn(status()); } catch (err) { console.error('[remote] listener failed', err); } } }
     /** @param {(s: any) => void} fn */
@@ -85,6 +88,8 @@
           const info = await bridge.info(true, asSteering);
           if (!info || !info.commands) { state.reason = 'flag'; state.connected = false; notify(); return; }
           const commands = await commandsOf();
+          // Stop (data/ai-log) turns the steering off, not only the command under way.
+          if (!stops) stops = D.require('data/ai-log').onStop(() => { void setOn(false); });
           await call('/commands/catalog', { commands: commands.list() });
           state.connected = true; state.reason = ''; state.error = ''; notify();
           while (!signal.aborted) {
@@ -111,10 +116,9 @@
               }
             })();
             // The bridge cannot tell the person's command line from an AI over MCP, so both are held to what an AI may do.
-            const out = await commands.run(name, next.args, { approve: (cmd, args) => (asker && asker.approve ? asker.approve(cmd, args, { source: 'bridge', client: clientOf(next.client) }) : Promise.resolve(false)), signal: own.signal, ai: true });
+            const out = await commands.run(name, next.args, { approve: (cmd, args) => (asker && asker.approve ? asker.approve(cmd, args, { source: 'bridge', client: clientOf(next.client) }) : Promise.resolve(false)), signal: own.signal, ai: true, by: from(next) });
             running = false; signal.removeEventListener('abort', onAbort);
             state.running = ''; notify();
-            if (asker && asker.log) asker.log(out.ok ? t('remote.log.done', { name }) : t('remote.log.failed', { name, error: String(out.error || '') }), out.ok ? 'info' : 'warn');
             if (signal.aborted) break;
             await call('/commands/' + id + '/result', { ok: out.ok, result: out.ok ? out.result : null, error: out.ok ? null : String(out.error || '') });
           }

@@ -105,6 +105,8 @@ def functions(register):
         "draw": words(between("src/ui/bearbeta/model-tools.js", "const TOOLS = [", "...")),
         "sheet": sheet_settings(),
         "module": writers(),
+        # What the person alone does with the log of an AI and while it works (P-2839, P-2840).
+        "ai-work": [x for f in ("ai-work", "ai-log-view") for x in re.findall(r"'data-ai-([a-z-]+)': ''(?:, onClick| \}\))", source(f"src/ui/ai/{f}.js"))],
         "internal": internal_operations(),
         "ai": ai_tools(register),
     }

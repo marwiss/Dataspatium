@@ -928,6 +928,18 @@
       "covers": ["export:xlsx", "export:csv", "export:pdf", "export:ods", "export:json", "export:geojson", "export:kml", "export:gpx", "export:gpkg", "export:dxf", "export:xml", "export:sqlite", "export:datapackage", "export:dcat", "export:quality", "export:parquet", "export:sav", "export:dta", "export:rds", "export:graphml", "export:gexf", "export:graph-json", "export:cypher", "export:graph-csv", "export:ifcx-original", "export:document-originals", "export:document-text", "export:images-zip", "export:images-sheet", "export:plan-sheet", "export:plan-sheet-svg", "export:plan-provisions", "export:plan-description", "export:plan-interpretation", "export:plan-original", "export:plan-xplan", "export:plan-delivery", "export:plan-detaljplan", "export:plan-oversiktsplan", "export:model-original", "export:model-view-reference", "export:model-view-transfer", "export:model-ifczip", "export:model-ifcxml", "export:model-ifcjson", "export:model-selection", "export:model-storeys", "export:model-landxml", "export:model-properties", "export:model-quantities", "export:model-svg", "export:model-pdf", "export:model-quantities-xlsx", "export:model-glb", "export:model-glb-elements", "export:model-obj", "export:model-stl", "export:model-usdz", "export:model-3mf", "export:model-drawings", "export:model-drawings-svg", "export:model-drawings-dxf", "export:model-drawings-bonsai", "export:model-bip", "export:model-trafikverket", "export:model-cityjson", "export:model-byggnad", "export:model-control-plan", "export:model-ifcx-changes", "export:model-ifcx-layers", "export:raster-original", "export:raster-image", "export:ids-original", "export:schedule-pdf", "flow:export"]
     },
     {
+      "name": "list_ai_log",
+      "group": "files",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": false,
+      "summary": {"sv": "Listar det som AI:n och program utifrån har gjort i appen.", "en": "Lists what the AI and programs from outside have done in the app."},
+      "description": "The app's log of the commands that an AI, the command line or another program has run, newest first: when, by which program, for which dataset, how it went and how much it changed. The values of the arguments stay in the app. Only the person can clear the log, undo from it or stop an AI.",
+      "parameters": {"type": "object", "properties": {"limit": {"type": ["integer", "null"], "description": "how many entries at most, 200 or fewer (50)"}}, "required": ["limit"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"entries": {"type": "array", "items": {"type": "object"}}, "total": {"type": "integer"}, "removed_before": {"type": ["string", "null"], "description": "entries up to this time may be missing: the oldest are taken away when the log is full"}}, "required": ["entries", "total"], "additionalProperties": false},
+      "example": {"limit": 20}
+    },
+    {
       "name": "list_files",
       "group": "files",
       "tier": "documents",

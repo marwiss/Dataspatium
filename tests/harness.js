@@ -266,8 +266,8 @@
       }
       return { datasets, settings };
     }
-    /** Settings that change nothing for the files after: fetched components, the version and the time of the last copy, and what is kept about one dataset. */
-    const OWN = /^app (component:|app\.lastVersion$|backup\.lastAt$|.*ds_[a-z0-9]+)/;
+    /** Settings that change nothing for the files after: fetched components, the version and the time of the last copy, what is kept about one dataset, and the log of what an AI has done. */
+    const OWN = /^app (component:|ailog|app\.lastVersion$|backup\.lastAt$|.*ds_[a-z0-9]+)/;
     /** Whether a setting says nothing: an empty list or text left where there was none changes nothing. @param {string|undefined} v */
     const empty = (v) => { if (v === undefined || v === '') return true; try { const x = JSON.parse(v); const y = x && typeof x === 'object' && 'value' in x ? x.value : x; return y === null || y === false || y === '' || (typeof y === 'object' && !Object.keys(y).length); } catch { return false; } };
     /**

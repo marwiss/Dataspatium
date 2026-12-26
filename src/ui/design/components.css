@@ -128,6 +128,10 @@ dialog.dm-dialog {
 }
 dialog.dm-dialog[data-size="lg"] { width: min(900px, calc(100vw - 32px)); }
 dialog.dm-dialog[data-size="xl"] { width: calc(100vw - 32px); max-width: none; }
+/* Aside, so that what is asked for is seen in the view behind (ui/approve). */
+dialog.dm-dialog[data-beside] { margin: auto var(--dm-s-4) var(--dm-s-4) auto; width: min(420px, calc(100vw - 32px)); }
+dialog.dm-dialog[data-beside]::backdrop { background: transparent; }
+@media (max-width: 1099px) { dialog.dm-dialog[data-beside] { margin: auto auto var(--dm-s-4); width: calc(100vw - 32px); } dialog.dm-dialog[data-beside] .dm-dialog-body { max-height: 30vh; } }
 dialog.dm-dialog::backdrop { background: var(--dm-backdrop); }
 dialog.dm-dialog .dm-dialog-head { display: flex; align-items: center; justify-content: space-between; padding: var(--dm-s-4) var(--dm-s-5) 0; }
 /* Placed, so that a hidden element far down in the body scrolls with it and not the whole dialog, its title with it. */
