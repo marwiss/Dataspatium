@@ -203,7 +203,8 @@
      */
     async function pdfPage(bytes, pageNo, o = {}) {
       const pdf = D.require('engines/pdf');
-      const doc = await pdf.open(bytes);
+      // The reader takes the bytes over; the caller may want another page or part of them.
+      const doc = await pdf.open(bytes.slice());
       try {
         const n = Math.min(Math.max(1, pageNo), doc.numPages);
         const page = await doc.getPage(n);

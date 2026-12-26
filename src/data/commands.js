@@ -389,6 +389,8 @@
         if (tier.shows('cmd:change_model') && (!a.group || a.group === 'model')) { const { ops: made, queries } = await modelCatalogue(ctx.ai); for (const x of made.concat(queries)) about.set('model.' + x.name, x.description); }
         const hay = (x) => { const help = t('op.' + x.id + '.help'); return [x.address, x.title, x.group || '', about.get(x.address) || '', /^table\./.test(x.address) && help !== 'op.' + x.id + '.help' ? help : ''].join(' ').toLocaleLowerCase('sv').replace(/_/g, ' '); };
         const seen = new Set(); const hits = lists.flatMap((l) => l.operations).filter((x) => { if (seen.has(x.address)) return false; seen.add(x.address); const h = hay(x); return words.every((w) => h.includes(w)); });
+        // Those with every word in their own name come first.
+        const inName = (x) => { const n = (x.address + ' ' + x.title).toLocaleLowerCase('sv'); return words.every((w) => n.includes(w)) ? 0 : 1; }; hits.sort((x, y) => inName(x) - inName(y));
         return { operations: hits, groups: first.groups };
       }
       define({
@@ -1040,10 +1042,14 @@
           const cmd = registry.get(asked.name); if (asked.address && places.of(asked.address) && cmd.writes) await places.guard(asked.address, args.dataset);
           if (cmd.before) await cmd.before(present(args), { ai: true });
         },
-        /** The arguments inside an argument: an operation's, a check's and an analysis's. */
-        own(name, args) {
+        /** The arguments inside an argument: an operation's, a check's and an analysis's; and the columns they name, which the dataset has to have. @param {string} [id] the dataset */
+        async own(name, args, id) {
           if (name === 'run_check' || name === 'run_analysis') { const list = name.slice(4); ownArguments(checkAnswer.find(args[list], /** @type {any} */ (list)), args.arguments); }
-          if (name === 'apply_operation') operationParams(args);
+          const named = /** @type {[string, any][]} */ ([]);
+          if (name === 'apply_operation') { const params = operationParams(args); for (const p of operation(args.operation).params || []) if (p.type === 'column' || p.type === 'columns') named.push([p.name, params[p.name]]); }
+          if (name === 'read_rows') named.push(['columns', args.columns], ['order_by', args.order_by]); if (name === 'summarize_column') named.push(['column', args.column]);
+          if (!id || !named.length) return; const have = new Set((await datasets.columns(id)).map((/** @type {any} */ x) => x.name));
+          for (const [arg, v] of named) for (const x of Array.isArray(v) ? v : [v]) if (typeof x === 'string' && x && !have.has(x)) throw new Error(t('checkflow.err.column', { arg, column: x }));
         },
       });
       // A flow and a dashboard from scratch (data/commands-flows).

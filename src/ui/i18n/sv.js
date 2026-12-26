@@ -13434,6 +13434,7 @@
     'checkflow.waits.perhaps': '{name} finns inte än. Steg {step} kan ge en datamängd med det namnet.',
     'checkflow.unsure': 'Steg {step} ändrar samma datamängd före det här. Steget är prövat mot datamängden som den är nu.',
     'checkflow.err.ref': '{arg}: inget tidigare steg ger {name}.',
+    'checkflow.err.column': '{arg}: datamängden har ingen kolumn {column}.',
     'checkflow.err.step': '{n}. {tool}: {message}',
     'checkflow.err.preview': 'Provet på en kopia gav {n} fel.',
     'checkflow.err.one': 'Ange steps eller flow, ett av dem.',

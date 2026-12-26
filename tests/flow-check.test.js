@@ -38,11 +38,11 @@
       const r = await tryIt(assert, [
         command('no_such_command', {}), command('read_rows', { dataset: 'Finns inte' }), command('read_rows', { dataset: 'Felprov', limit: 'många' }),
         command('describe_dataset', { dataset: 'Felprov' }, { id: 'd' }), command('read_rows', { dataset: '{{d.name}}' }), command('read_rows', { dataset: '{{ingen.name}}' }),
-        command('apply_operation', { dataset: 'Felprov', operation: 'rename_column', params: { column: 'antal', name: 'n' } }), command('apply_operation', { dataset: 'Felprov', operation: 'rename_column', params: { column: 'n', name: 'm' } }),
+        command('apply_operation', { dataset: 'Felprov', operation: 'rename_column', params: { column: 'antal', name: 'n' } }), command('apply_operation', { dataset: 'Felprov', operation: 'rename_column', params: { column: 'n', name: 'm' } }), command('read_rows', { dataset: 'Felprov', columns: ['kommun', 'n'] }),
         command('copy_dataset', { dataset: 'Felprov', name: 'Kopian' }), command('read_rows', { dataset: 'Kopian' }),
       ]);
-      assert.deepEqual(r.steps.map((s) => s.status), ['wrong', 'wrong', 'wrong', 'ok', 'waits', 'wrong', 'ok', 'unsure', 'ok', 'waits'], JSON.stringify(r.steps));
-      assert.deepEqual([r.ok, r.wrong, r.unsure, r.waits], [false, 4, 1, 2]);
+      assert.deepEqual(r.steps.map((s) => s.status), ['wrong', 'wrong', 'wrong', 'ok', 'waits', 'wrong', 'ok', 'unsure', 'unsure', 'ok', 'waits'], JSON.stringify(r.steps));
+      assert.deepEqual([r.ok, r.wrong, r.unsure, r.waits], [false, 4, 2, 2]);
       assert.ok(r.steps[0].wrong[0].includes('no_such_command') && r.steps[1].wrong[0].includes('Finns inte') && r.steps[2].wrong[0].includes('limit') && r.steps[5].wrong[0].includes('ingen'), JSON.stringify(r.steps.map((s) => s.wrong)));
       assert.ok(r.steps.every((s) => s.status === 'ok' || s.wrong.concat(s.waits).every((x) => x && !/undefined|\{\w+\}|^(\w+\.)+\w+$/.test(x))), 'in words');
       const none = await commands.run('check_flow', { steps: null, flow: null, preview: null }); assert.equal(none.error, t('checkflow.err.one'));
@@ -54,12 +54,12 @@
   test('check_flow: the steps of a change to a model are counted and tried, a person\'s part is wrong for an AI, and a saved flow is tried by its name', async (assert) => {
     const m = await model('Planhuset'); const flows = D.require('data/flows'); let flow = null;
     try {
-      const change = (steps) => command('change_model', { dataset: 'Planhuset', steps: JSON.stringify(steps) }); const was = await datasets.version(m.id);
-      const good = [{ tool: 'create_storey', args: { name: 'Plan 7', elevation: 18 } }, { tool: 'create_storey', args: { name: 'Plan 8', elevation: 21 } }];
-      const r = await tryIt(assert, [change(good), change([{ tool: 'no_such_tool', args: {} }].concat(good))]);
+      const change = (steps) => command('change_model', { dataset: 'Planhuset', steps: JSON.stringify(steps) }); const WALL = (y) => ({ tool: 'create_wall', arguments: { storey: 'Plan 1', start: [0, y], end: [6, y], thickness: 0.2, height: 2.7, name: 'Vägg ' + y } }); const was = await datasets.version(m.id);
+      const good = [WALL(0), WALL(2)];
+      const r = await tryIt(assert, [change(good), change([{ tool: 'no_such_tool', arguments: {} }].concat(good))]);
       assert.deepEqual(r.steps.map((s) => s.count), [2, 3], JSON.stringify(r.steps)); assert.equal(r.steps[0].status, 'ok', JSON.stringify(r.steps[0])); assert.ok(r.steps[1].status !== 'ok' && r.steps[1].wrong.some((x) => /^1\. no_such_tool/.test(x)), JSON.stringify(r.steps[1])); assert.equal(r.changes, 5);
       assert.equal(await datasets.version(m.id), was, 'the model is as it was');
-      const person = [change([{ tool: 'set_approval', args: { name: 'Godkänd', elements: ['x'] } }])]; assert.equal((await tryIt(assert, person)).steps[0].status, 'wrong', 'approving is the person\'s');
+      const person = [change([{ tool: 'set_approval', arguments: { name: 'Godkänd', elements: ['x'] } }])]; assert.equal((await tryIt(assert, person)).steps[0].status, 'wrong', 'approving is the person\'s');
       flow = flows.blank('Sparat prov'); flow.steps = [command('read_rows', { dataset: 'Finns inte' })]; await flows.save(flow);
       const saved = await commands.run('check_flow', { steps: null, flow: 'Sparat prov', preview: null }); assert.ok(saved.ok, saved.error); assert.deepEqual([saved.result.wrong, saved.result.steps[0].path], [1, '1']);
     } finally { if (flow) await flows.remove(flow.id); await datasets.remove(m.id); }
@@ -69,7 +69,7 @@
   test('list_operations finds the operations whose name or description has the words, and a check\'s answer goes on where it ended (P-2864)', async (assert) => {
     const all = (await commands.run('list_operations', { group: null, text: null })).result; const found = (await commands.run('list_operations', { group: null, text: 'wall' })).result;
     assert.ok(found.operations.length && found.operations.some((o) => o.address === 'model.create_wall'), JSON.stringify(found.operations.map((o) => o.address))); assert.deepEqual(found.groups, all.groups);
-    assert.equal(new Set(found.operations.map((o) => o.address)).size, found.operations.length, 'each once');
+    assert.equal(new Set(found.operations.map((o) => o.address)).size, found.operations.length, 'each once'); assert.ok(/wall/i.test(found.operations[0].address + found.operations[0].title), 'those named so first: ' + found.operations[0].address);
     const both = (await commands.run('list_operations', { group: 'model', text: 'create WALL' })).result.operations; assert.ok(both.length <= found.operations.length && both.some((o) => o.address === 'model.create_wall'), 'every word is needed');
     assert.deepEqual((await commands.run('list_operations', { group: null, text: 'xyzzyq' })).result.operations, []);
     const ds = await datasets.create({ name: 'Ordprov', kind: 'document', columns: [{ name: 'fil', type: 'text' }, { name: 'text', type: 'text' }], rows: [['a.txt', 'alfa beta gamma delta epsilon beta alfa']] });

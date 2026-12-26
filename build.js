@@ -6,7 +6,7 @@
 'use strict';
 <<<<<<< HEAD
 <<<<<<< HEAD
-globalThis.Dataspatium.build = 'dataspatium-0.3.0-20261226-0002';
+globalThis.Dataspatium.build = 'dataspatium-0.3.0-20261226-0012';
 =======
 globalThis.Dataspatium.build = 'dataspatium-0.3.0-20261225-2354';
 >>>>>>> prov/ai-korningar

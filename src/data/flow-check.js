@@ -22,7 +22,7 @@
 
     /**
      * @param {{define: (what: any) => any, item: (type: string, ref: string, what: string) => Promise<any>, dataset: (ref: string) => Promise<any>, resolve: (name: string, args: any) => any, command: (name: string) => any, hidden: (name: string) => string,
-     *   laid: (name: string, args: any) => any, against: (schema: any, value: any) => string[], personsPart: (name: string, args: any) => Promise<string|null>, before: (asked: any, args: any) => Promise<any>, own: (name: string, args: any) => any}} own
+     *   laid: (name: string, args: any) => any, against: (schema: any, value: any) => string[], personsPart: (name: string, args: any) => Promise<string|null>, before: (asked: any, args: any) => Promise<any>, own: (name: string, args: any, id?: string) => Promise<any>}} own
      */
     function add(own) {
       const { define, item, dataset } = own;
@@ -66,7 +66,7 @@
             for (const s of got.steps || []) if (s.error) out.wrong.push(t('checkflow.err.step', { n: s.step, tool: s.tool, message: String(s.error) }));
             const p = got.preview; if (p && p.error) out.waits.push(String(p.error)); else if (p) { for (const e of Array.isArray(p.errors) ? p.errors : p.errors ? [t('checkflow.err.preview', { n: p.errors })] : []) out.wrong.push(typeof e === 'string' ? e : String(e.message || JSON.stringify(e))); }
             if (p && !p.error) { const n = (/** @type {any} */ v) => (Array.isArray(v) ? v.length : Number(v) || 0); const made = { created: n(p.created), changed: n(p.changed), deleted: n(p.deleted) }; if (made.created + made.changed + made.deleted) out.made = made; }
-          } else own.own(cmd.name, args);
+          } else await own.own(cmd.name, args, out.at);
         } catch (err) { out.wrong.push(words(err)); }
         return out;
       }

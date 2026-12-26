@@ -13409,6 +13409,7 @@
     'checkflow.waits.perhaps': '{name} does not exist yet. Step {step} may give a dataset of that name.',
     'checkflow.unsure': 'Step {step} changes the same dataset before this one. The step is tried on the dataset as it is now.',
     'checkflow.err.ref': '{arg}: no earlier step gives {name}.',
+    'checkflow.err.column': '{arg}: the dataset has no column {column}.',
     'checkflow.err.step': '{n}. {tool}: {message}',
     'checkflow.err.preview': 'The trial on a copy gave {n} errors.',
     'checkflow.err.one': 'Give steps or flow, one of them.',

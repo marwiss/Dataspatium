@@ -126,7 +126,7 @@
       const line = (y) => [0, 'LINE', 8, '0', 10, 0, 20, y, 11, 100, 21, y]; const dxf = [0, 'SECTION', 2, 'ENTITIES', line(10), line(60), 0, 'ENDSEC', 0, 'EOF'].flat().join('\r\n') + '\r\n';
       const drawing = await D.require('io/import').run(new File([dxf], 'linjer.dxf'), { format: 'model' }, null, 'Linjeritning'); made.push(drawing.id);
       const d = await mapOf(drawing, by); assert.ok(d.ok, d.error); assert.ok(d.result.crs === null && d.result.bounds[0] <= 0 && d.result.bounds[2] >= 100 && d.result.bounds[1] <= 10 && d.result.bounds[3] >= 60, JSON.stringify(d.result.bounds));
-      const low = await mapOf(drawing, by, { bounds: [40, 5, 60, 15] }); const column = await colourAt(low.result.image, Array.from({ length: 200 }, (_x, i) => [0.5, i / 199])); const dark = column.map((p, i) => [p, i]).filter(([p]) => p.some((v) => v < 200)).map(([, i]) => i / 199);
+      const low = await mapOf(drawing, by, { bounds: [40, 5, 60, 15] }); const column = await colourAt(low.result.image, Array.from({ length: 1500 }, (_x, i) => [0.5, i / 1499])); const dark = column.map((p, i) => [p, i]).filter(([p]) => p.some((v) => v < 200)).map(([, i]) => i / 1499);
       assert.ok(dark.length && dark.every((y) => Math.abs(y - 0.5) < 0.05), 'the line at 10 in the middle: ' + dark);
       const table = await datasets.create({ name: 'Utan plats', columns: [{ name: 'x', type: 'text' }], rows: [['a']] }); made.push(table.id);
       const model = await D.require('io/import').run(new File([D.require('tests/fixtures/drawing-house').ifcText()], 'Hus.ifc'), { format: 'ifc' }, null, 'Bildhus'); made.push(model.id);
