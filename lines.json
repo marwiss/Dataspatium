@@ -14,15 +14,19 @@
   "am_michael": "9a443b79a4b22489a5b0ab7c651a0bcd1a30bef675c28333f06971abbd47bd37"
  },
  "lines": {
-  "K1": "I'm the structural engineer. I fetch the shared house, so that I start from version one.",
+  "A1": "I'm the architect. The roof looks flat from the street, so I'm raising the pitch to thirty degrees.",
+  "A2": "The kitchen wall moves forty centimetres into the kitchen, for a larger living room.",
+  "A3": "I write what I have changed, and send version two.",
+  "K1": "I'm the structural engineer. I also started from version one.",
   "K2": "The hall beam has too little support, so I'm proposing a steel column under it.",
-  "K3": "There it is, from the floor to the underside of the beam.",
-  "K4": "I also add footings under two of the outer walls, and a load-bearing wall upstairs.",
-  "K5": "The kitchen wall moves forty centimetres to the west, so that it stands under the support.",
-  "K6": "I write what I have changed, and send it as version two.",
-  "A0": "The roof looks flat from the street, so I'm raising the pitch to thirty degrees.",
-  "R0": "The wall between the bathroom and the hall has pipes in it. It has to withstand fire for ninety minutes.",
-  "V0": "At this height the duct goes through the hall beam. That has to be settled with the structural engineer.",
-  "L0": "The front door comes from a house that was taken down, so I mark it as an existing part."
+  "K3": "I move the kitchen wall forty centimetres to the west, so that it stands under the support.",
+  "K4": "The architect has moved the same wall the other way. It carries the floor, so I keep mine.",
+  "R1": "I plan the plumbing and the electricity. The bathroom gets cold water, a drain and a washbasin.",
+  "R2": "The bathroom wall has pipes in it. It has to withstand fire for ninety minutes, so the stricter class stands.",
+  "V1": "I plan the ventilation. The unit stands in the corner of the hall, with a duct to the bathroom wall.",
+  "V2": "I had changed the door to bedroom two. The architect has taken it away, so I let it go.",
+  "V3": "The duct went through the hall beam. I lower it to two centimetres under the beam, and the beam stays whole.",
+  "L1": "I keep the building logbook. The front door comes from a house that was taken down, so I mark it as an existing part.",
+  "L2": "The logbook now says when the door was fetched from reuse."
  }
 }
