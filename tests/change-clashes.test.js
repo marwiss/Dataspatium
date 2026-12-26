@@ -40,13 +40,14 @@
   test("change-clashes: a wall before a door and a duct through a beam are said by the commands, a schedule's moved start too, and an element read has its documents and entries (?python=1)", async (assert) => {
     let real = false; try { real = new URLSearchParams(location.search).get('python') === '1'; } catch (_e) { /* no address */ }
     await D.ensure(['bearbeta', 'engines', 'recipes', 'model-new', 'draw'], () => true); if (!real && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them)';
+    const heard = /** @type {string[]} */ ([]); const log = D.log; D.log = (/** @type {any[]} */ ...x) => { if (x[0] === 'change-clashes') heard.push(x.slice(1).map((y) => String((y && y.stack) || y)).join(' ')); return log.apply(D, x); }; try {
     const run = async (name, args) => { const r = await commands.run(name, args, yes); assert.ok(r.ok, name + ': ' + r.error); return r.result; };
     await D.require('data/python-bridge').bridge.start(); const m = await run('create_dataset', { kind: 'model', name: 'Dörrhuset', values: { storey: 'Plan 1', elevation: 0 } }); created.push(m.id);
     const steps = (list) => JSON.stringify(list); const change = async (list) => { const r = await run('change_model', { dataset: m.id, steps: steps(list), note: null }); assert.ok(r.done, JSON.stringify(r).slice(0, 900)); return r; };
     const rect = { profile: 'rectangle', depth: 6, along: 'x', x: 0.2, y: 0.3 };
     const wall = (name, start, end, thickness) => ({ tool: 'create_wall', name, start, end, thickness, height: 2.7, storey: 'Plan 1' });
     const first = await change([wall('Lång', [0, 0], [6, 0], 0.2), wall('Gavel', [0, 0], [0, 4], 0.2), { tool: 'create_opening', wall_id: 'new-1', offset: 2, sill: 0, width: 0.9, height: 2.1, fill: 'door' }, { tool: 'create_element', ifc_class: 'IfcBeam', predefined_type: 'BEAM', name: 'Hallbalk', at: [0, 2], z: 2.3, rotation: 0, shape: rect }]);
-    assert.ok(first.clashes && first.clashes.count === 0 && first.clashes.untried === null, 'walls that meet, and a door in its wall: ' + JSON.stringify([first.clashes, await D.require('data/ifc-ops').previewChangeset(m.id, steps([wall('Prov', [20, 0], [22, 0], 0.2)]), { near: true }).then((x) => [Object.keys(x.report), x.report.notes])]));
+    assert.ok(first.clashes && first.clashes.count === 0 && first.clashes.untried === null, 'walls that meet, and a door in its wall: ' + JSON.stringify([first.clashes, heard]));
     const short = [wall('Kort', [2.875, 0.05], [2.875, 3], 0.1)];
     const tried = await run('check_model_changes', { dataset: m.id, steps: steps(short), preview: true }); const seen = JSON.stringify([tried.preview.clashes, tried.preview.notes]);
     const [hit] = tried.preview.clashes.list.filter((x) => x.kind === 'opening'); assert.ok(hit && hit.a.ifc_class === 'IfcDoor' && hit.b.name === 'Kort' && Math.abs(hit.depth - 0.075) < 0.006, seen); assert.ok(tried.preview.notes.some((x) => x.includes('Kort') && x.includes('75')), seen);
@@ -55,7 +56,7 @@
     // A name alone puts nothing in the way: no new hit, though the duct is still there.
     const long = first.created.find((x) => x.name === 'Lång').guid; const named = await change([{ tool: 'set_entity_attributes', id: long, attributes: { Name: 'Långvägg' } }]); assert.equal(named.clashes, null, JSON.stringify(named.clashes));
     // The schedule.
-    const log = await change([{ tool: 'create_work_schedule', name: 'Loggbok', start: '2026-03-01' }]); const schedule = log.created.find((x) => x.ifc_class === 'IfcWorkSchedule').guid;
+    const diary = await change([{ tool: 'create_work_schedule', name: 'Loggbok', start: '2026-03-01' }]); const schedule = diary.created.find((x) => x.ifc_class === 'IfcWorkSchedule').guid;
     const post = await change([{ tool: 'create_task', schedule, name: 'Besiktning', start: '2026-03-08', finish: '2026-03-08' }]); const moved = post.notes.filter((x) => x.includes('2026-03-01') && x.includes('2026-03-08')); assert.equal(moved.length, 1, JSON.stringify(post.notes));
     assert.ok(!D.require('ai/core-words').noteOf(moved[0]).startsWith('the work schedule'), 'the panel says it in its own words');
     const later = await change([{ tool: 'create_task', schedule, name: 'Efterkontroll', start: '2026-03-10', finish: '2026-03-10' }]); assert.ok(!later.notes.some((x) => x.includes('2026-03-01')), 'told once: ' + JSON.stringify(later.notes));
@@ -67,6 +68,7 @@
     assert.deepEqual([read.tasks.count, read.tasks.tasks[0].name, read.tasks.tasks[0].schedule, read.tasks.tasks[0].start.slice(0, 10)], [1, 'Besiktning', 'Loggbok', '2026-03-08'], JSON.stringify(read.tasks)); assert.equal(read.task, undefined);
     const entry = await run('read_element', { dataset: own.id, id: task }); assert.deepEqual([entry.task.schedule, entry.task.finish.slice(0, 10), entry.task.elements.count, entry.task.elements.elements[0].id], ['Loggbok', '2026-03-08', 1, door], JSON.stringify(entry.task));
     return `${seen}\n${told}`.slice(0, 900);
+    } finally { D.log = log; }
   }, 900000);
 
   test('change-clashes: cleanup', async (assert) => {
