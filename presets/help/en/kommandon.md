@@ -2542,6 +2542,36 @@ await dm_run("delete_underlay", dataset="Huset", underlay=1)
 dm_run("delete_underlay", dataset = "Huset", underlay = 1)
 ```
 
+### read_drawing_heights
+
+Reads the storeys' levels, the floors, the openings' heights and the roof out of sections and elevations.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `drawing` (text): the dataset with the PDF: id or exact name.
+- `file` (text, may be left out): one document of the dataset, null for all.
+- `pages` (list, may be left out): the pages to read, null for those that say they are a section or an elevation.
+- `scale` (number, may be left out): 100 for 1:100, null for the scale each page states.
+
+Answer: `pages`, `storeys`, `floors`, `roof`, `notes`, `steps`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run read_drawing_heights --args '{"dataset": "Huset", "drawing": "Husritningar", "file": null, "pages": null, "scale": null}'
+```
+
+```python
+await dm_run("read_drawing_heights", dataset="Huset", drawing="Husritningar", file=None, pages=None, scale=None)
+```
+
+```r
+dm_run("read_drawing_heights", dataset = "Huset", drawing = "Husritningar", file = NULL, pages = NULL, scale = NULL)
+```
+
 ### read_drawing_parts
 
 Reads building parts out of an underlay: walls, doors, windows, columns, stairs, spaces and the grid.
@@ -2563,6 +2593,7 @@ Arguments:
 - `stair_rise` (number, may be left out): what a stair rises in metres, null for the height to the storey above, else 3.
 - `leave_out` (list, may be left out): finds, by their id, to leave out of the steps.
 - `uncertain` (yes or no, may be left out): whether the steps have the uncertain finds too, null for yes.
+- `heights_from` (text, may be left out): the dataset with the PDF whose sections and elevations say how high the doors and windows sit, how thick the floor is and how high the top storey's walls are (often the drawing itself); null to use the measures given.
 
 Answer: `underlay`, `storey`, `read_from`, `scale`, `scale_stated`, `exact_mm`, `layers`, `parts`, `measures`, `counts`, `uncertain`, `finds`, `finds_cut`, `not_read`, `notes`, `steps`.
 

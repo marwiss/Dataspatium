@@ -72,6 +72,26 @@
     return told.slice(0, 400);
   }, 120000);
 
+  test('commands-underlays: columns outside the outer walls say so with the words that stand there, and a deck and a canopy are proposed only where those words tell of them (P-2972)', async (assert) => {
+    const read = async (porch) => { const m = await empty('Altanhus ' + made.length); const doc = await pages('Altanplan ' + made.length, { porch }); await run(assert, 'add_underlay', { dataset: m.id, drawing: doc.id, origin: [-10, -9] }); const got = await run(assert, 'read_drawing_parts', { dataset: m.id }); const of = (kind) => got.finds.filter((x) => x.kind === kind); return { m, got, of, told: JSON.stringify([got.finds.filter((x) => /column|deck|canopy/.test(x.kind)), got.notes]) }; };
+    const words = 'ALTAN UNDER TAK, TRALL 28x120'; const full = await read(words); const { of, told } = full;
+    assert.deepEqual(of('column').map((x) => [x.sure, x.about.length]).sort(), [[true, 0], [true, 1], [true, 1], [true, 1]], told); assert.ok(of('column').filter((x) => x.about.length).every((x) => x.about[0].includes(words)), told);
+    const box = (x) => [0, 1].flatMap((k) => [Math.min(...x.points.map((p) => p[k])), Math.max(...x.points.map((p) => p[k]))]); const is = (x) => box(x).every((v, k) => Math.abs(v - [5.23, 8.77, -2.07, 0][k]) < 0.02);
+    assert.ok(of('deck').length === 1 && of('canopy').length === 1 && is(of('deck')[0]) && is(of('canopy')[0]), told); assert.ok([...of('deck'), ...of('canopy')].every((x) => !x.sure && x.reasons.length && x.in_steps), told); assert.equal(of('deck')[0].reasons.length, 1, 'the thickness is what the words say');
+    const step = (tool) => full.got.steps.map((x) => x.arguments).concat(full.got.steps.flatMap((x) => (Array.isArray(x.arguments.elements) ? x.arguments.elements : []))).find((x, k) => (full.got.steps[k] ? full.got.steps[k].tool === tool : x.tool === tool)); assert.equal(step('create_slab').thickness, 0.028); const roof = step('create_roof'); assert.deepEqual([roof.shape, roof.base, roof.overhang], ['flat', full.got.measures.wall_height, 0]);
+    assert.equal((await run(assert, 'check_model_changes', { dataset: full.m.id, steps: full.got.steps })).wrong, 0); const sure = await run(assert, 'read_drawing_parts', { dataset: full.m.id, uncertain: false }); assert.ok(sure.steps.every((x) => !/create_slab|create_roof/.test(x.tool)), 'neither among the sure ones');
+    const deck = await read('TRALL'); assert.deepEqual([deck.of('deck').length, deck.of('canopy').length, deck.of('deck')[0].reasons.length], [1, 0, 2], deck.told);
+    for (const porch of ['', 'PLANTERING']) { const bare = await read(porch); assert.deepEqual([bare.of('deck').length, bare.of('canopy').length, bare.of('column').filter((x) => x.about.length).length], [0, 0, 3], bare.told); assert.ok(!/PLANTERING/.test(bare.told)); }
+    return told.slice(0, 400);
+  }, 120000);
+  test('commands-underlays: a terrace\'s deck and canopy are built, and are in the model when the drawing is read again (?python=1)', async (assert) => {
+    let real = false; try { real = new URLSearchParams(location.search).get('python') === '1'; } catch (_e) { /* no address */ }
+    await D.ensure(['bearbeta', 'engines', 'model-new'], () => true); if (!real && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them)';
+    const m = await run(assert, 'create_dataset', { kind: 'model', name: 'Altanhuset byggt', values: { storey: 'Plan 1', elevation: 0 } }); made.push(m.id); const doc = await pages('Altanplan byggd', { porch: 'ALTAN UNDER TAK, TRALL 28x120' });
+    await run(assert, 'add_underlay', { dataset: m.id, drawing: doc.id, origin: [-10, -9] }); await run(assert, 'change_model', { dataset: m.id, steps: (await run(assert, 'read_drawing_parts', { dataset: m.id })).steps, note: 'the house' });
+    const text = new TextDecoder().decode((await D.require('data/model').original(m.id)).bytes); assert.deepEqual(['IfcColumn', 'IfcRoof'].map((c) => (text.match(new RegExp(`=\\s*${c}\\(`, 'gi')) || []).length), [4, 1]); assert.ok(/IFCSLAB\([^;]*'(Trall|Deck|Holzdeck)'/i.test(text), 'the deck by its name');
+    const again = await run(assert, 'read_drawing_parts', { dataset: m.id }); assert.deepEqual(['deck', 'canopy', 'column'].map((kind) => { const x = again.counts.find((y) => y.kind === kind); return [kind, x.found, x.in_model]; }), [['deck', 1, 1], ['canopy', 1, 1], ['column', 4, 4]], JSON.stringify(again.finds.filter((x) => /deck|canopy/.test(x.kind)))); return 'ok';
+  }, 600000);
   test('commands-underlays: a wall goes on past a door close to the corner, and a room is named by its own text', async (assert) => {
     for (const corners of ['layer', 'number']) {
       const m = await empty('Hörnhuset ' + corners); const doc = await pages('Hörnplan ' + corners, { corners }); await run(assert, 'add_underlay', { dataset: m.id, drawing: doc.id, origin: [-10, -9] });

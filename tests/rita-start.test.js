@@ -154,4 +154,50 @@
       q('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'model:3d' } })); await waitFor(() => { const c = q('.dm-center canvas'); return c && c.getClientRects().length && c.width > 100; }, 60000, '3D'); return 'ok';
     });
   }, 900000);
+
+  /** The invented house's set of drawings under a new model by *En våning per sida*, and what opens *Bygg delar* on the storey shown. @param {any} assert @param {any} app @param {() => any} [seen] called with the dialog open */
+  async function houseSet(assert, { shell, waitFor, q, plan }, seen) {
+    const doc = await D.require('io/import').runFiles([new File([D.require('tests/fixtures/house-set').pdf()], 'Hus.pdf', { type: 'application/pdf' })], { format: 'documents' }, 'Ritningar'); const model = (await D.require('data/ifc-new').create({ name: 'Provhuset', storey: 'Plan 1' })).dataset;
+    await waitFor(() => shell.store.get().datasets.filter((/** @type {any} */ d) => d.id === doc.id || d.id === model.id).length === 2, 5000, 'listed'); const go = async (/** @type {string} */ storey) => { await D.require('data/open-in').open({ store: shell.store, shell }, model.id, { openModelPlan: { datasetId: model.id, storey } }, 'draw'); await waitFor(plan, 60000, 'the plan of ' + storey); };
+    await go('Plan 1'); if (!q('[data-plan-underlays-add]')) q('[data-plan-underlays-toggle]').click(); const add = await waitFor(() => q('[data-plan-underlays-add]'), 10000, 'Lägg till underlag'); const option = add.options.find((/** @type {any} */ x) => x.value.includes('|pages|')); assert.ok(option, 'En våning per sida'); add.value = option.value; add.dispatchEvent(new Event('change'));
+    const dialog = /** @type {any} */ (await waitFor(() => { const x = document.querySelector('[data-page-storeys-from="2"]'); const p = /** @type {any} */ (document.querySelector('[data-page-storeys-place]')); return x && p && p.value === 'grid' ? x.closest('dialog') : null; }, 60000, 'the levels and the grid lines read'));
+    const get = (/** @type {string} */ what, /** @type {number} */ page) => dialog.querySelector(`[data-page-storeys-${what}="${page}"]`); const number = D.require('ui/i18n').formatNumber;
+    assert.deepEqual([1, 2, 3, 4].map((p) => get('on', p).checked), [true, true, false, false], 'the plans, and not the section and the elevation'); assert.ok(/SEKTION A-A/.test(get('other', 3).textContent) && !get('name', 3), 'the section by its own title'); assert.deepEqual([get('name', 1).value, get('name', 2).value, get('level', 2).value], ['Plan 1', 'Plan 2', number(2.8)]); assert.ok(/SEKTION A-A/.test(get('from', 2).textContent) && !get('from', 1), get('from', 2).textContent);
+    get('level', 2).value = number(3); get('level', 2).dispatchEvent(new Event('change')); assert.ok(get('from', 2).className.includes('warn') && get('from', 2).textContent.includes(number(2.8)), 'another level than the drawings\' is told of'); get('level', 2).value = number(2.8); get('level', 2).dispatchEvent(new Event('change'));
+    if (seen) await seen(); dialog.querySelector('[data-page-storeys-run] button').click(); await waitFor(async () => (await D.require('data/underlays').read(model.id)).length === 2, 30000, 'both plans laid');
+    /** Bygg delar on the storey shown, with the heights the dialog proposes. */
+    const parts = async () => {
+      if (!q('[data-plan-underlays-add]')) (await waitFor(() => q('[data-plan-underlays-toggle]'), 20000, 'Underlag')).click(); (await waitFor(() => q('[data-plan-underlay-parts]'), 20000, 'Bygg delar')).click(); const body = await waitFor(() => document.querySelector('dialog[open] [data-plan-parts-dialog]'), 60000, 'what the lines become');
+      const said = { wall: body.querySelector('[data-plan-parts-measure="wallHeight"]').value, slab: (body.querySelector('[data-plan-parts-measure="slabThickness"]') || {}).value, from: body.querySelector('[data-plan-parts-heights-from]').textContent, on: body.querySelector('[data-plan-parts-heights]').checked };
+      /** @type {any} */ (Array.from(/** @type {Element} */ (body.closest('dialog')).querySelectorAll('button')).find((b) => b.textContent.trim() === t('model.plan.parts.go'))).click(); await waitFor(() => q('[data-plan-parts-sum]'), 60000, 'the finds'); return said;
+    };
+    return { model, go, parts, number };
+  }
+  test('rita-start: a set of drawings gives the storeys their levels, and Bygg delar the heights, each with the page it is from', async (assert) => inRita(assert, async (app) => {
+    const { waitFor, q } = app; const { parts, number } = await houseSet(assert, app, async () => {
+      /* the pages' dialog */
+    }); const said = await parts(); assert.deepEqual([said.on, said.wall], [true, number(2.8)], JSON.stringify(said));
+    const high = Array.from(document.querySelectorAll('[data-plan-parts-high]')).map((x) => x.textContent); assert.equal(high.length, 3, JSON.stringify(high)); assert.ok(high.every((x) => /FASAD MOT SÖDER/.test(String(x))), JSON.stringify(high));
+    const rows = () => Array.from(document.querySelectorAll('[data-plan-parts-set]')).map((x) => [x.getAttribute('data-plan-parts-set'), x.textContent]); assert.deepEqual(rows().map((x) => x[0]), ['storey', 'storey', 'floor', 'floor', 'roof'], JSON.stringify(rows())); assert.ok(q('[data-plan-parts-set-waits]') && !q('[data-plan-parts-do="lacking"]'), 'floors and a roof wait for walls');
+    /* the finds */
+    (await waitFor(() => q('[data-plan-parts-do="change"]'), 5000, 'Ändra')).click(); const body = await waitFor(() => document.querySelector('dialog[open] [data-plan-parts-dialog]'), 20000, 'the dialog again'); const sw = body.querySelector('[data-plan-parts-heights]');
+    /* the parts' dialog */
+    sw.checked = false; sw.dispatchEvent(new Event('change'));
+    /** @type {any} */ (Array.from(/** @type {Element} */ (body.closest('dialog')).querySelectorAll('button')).find((b) => b.textContent.trim() === t('model.plan.parts.go'))).click(); await waitFor(() => q('[data-plan-parts-sum]') && !q('[data-plan-parts-high]'), 60000, 'without the heights'); assert.equal(rows().length, 0); return JSON.stringify(high);
+  }), 240000);
+  test('rita-start: a set of drawings to an approved house of two storeys with floors and a roof (?python=1)', async (assert) => {
+    let real = false; try { real = new URLSearchParams(location.search).get('python') === '1'; } catch (_e) { /* no address */ }
+    await D.ensure(['bearbeta', 'engines', 'model-new'], () => true); if (!real && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them)';
+    return inRita(assert, async (app) => {
+      const { waitFor, q } = app; const { model, go, parts, number } = await houseSet(assert, app);
+      const said = () => { const el = q('[data-model-waits-said]'); return el ? el.getAttribute('data-model-waits-said') + ': ' + el.textContent : 'none'; };
+      const press = async (/** @type {string} */ label, /** @type {string} */ what) => { const b = await waitFor(() => { const x = q('[data-model-waits-approve]'); return x && x.textContent.trim() === label && !x.hasAttribute('disabled') && !x.hasAttribute('loading') ? x : null; }, 400000, `${what}: ${label}`).catch((/** @type {any} */ err) => { throw new Error(err.message + ' now ' + said()); }); (b.querySelector('button') || b).click(); };
+      const approve = async (/** @type {string} */ what) => { await press(t('ai.change.preview'), what); await press(t('ai.change.approve'), what); await waitFor(() => !q('[data-model-waits-approve]') || /error/.test(said()), 400000, what + ' approved'); assert.equal(said(), 'none', what); };
+      await approve('the storey');
+      for (const storey of ['Plan 1', 'Plan 2']) { await go(storey); const got = await parts(); assert.equal(got.wall, number(storey === 'Plan 1' ? 2.8 : 2.4), JSON.stringify(got)); (await waitFor(() => q('[data-plan-parts-do="add"]'), 5000, 'Lägg i Ändringar')).click(); await approve(storey); }
+      await go('Plan 1'); await parts(); (await waitFor(() => q('[data-plan-parts-do="lacking"]'), 20000, 'the floors and the roof')).click(); await approve('the floors and the roof');
+      const file = await D.require('data/model').original(model.id); const text = new TextDecoder().decode(file.bytes); const n = (/** @type {string} */ c) => (text.match(new RegExp(`=\\s*${c}\\(`, 'gi')) || []).length;
+      assert.deepEqual(['IfcWall', 'IfcDoor', 'IfcWindow', 'IfcSpace', 'IfcRoof', 'IfcBuildingStorey', 'IfcGridAxis'].map((c) => [c, n(c)]), [['IfcWall', 11], ['IfcDoor', 4], ['IfcWindow', 9], ['IfcSpace', 5], ['IfcRoof', 1], ['IfcBuildingStorey', 2], ['IfcGridAxis', 5]]); return 'ok';
+    });
+  }, 1200000);
 })();

@@ -106,7 +106,7 @@
       'cmd:query_plan': 'ai.panel', 'cmd:check_plan_changes': 'ai.panel', 'cmd:check_plan_schema': 'ai.panel', 'cmd:change_plan': 'ai.panel', 'cmd:generate_plan_steps': 'ai.panel', 'cmd:check_plan_merge': 'ai.panel', 'cmd:merge_plans': 'ai.panel', 'cmd:query_layer': 'ai.panel', 'cmd:check_layer_changes': 'ai.panel', 'cmd:change_layer': 'ai.panel',
       'cmd:check_drawing_changes': 'kind.model', 'cmd:change_drawing': 'kind.model',
       'cmd:list_sheets': 'kind.model', 'cmd:list_sheet_settings': 'kind.model', 'cmd:check_sheets': 'kind.model', 'cmd:create_sheets': 'kind.model', 'cmd:add_sheet': 'kind.model', 'cmd:update_sheet': 'kind.model', 'cmd:delete_sheet': 'kind.model', 'cmd:update_title_block': 'kind.model', 'cmd:render_sheet': 'kind.model',
-      'cmd:add_underlay': 'kind.model', 'cmd:list_underlays': 'kind.model', 'cmd:delete_underlay': 'kind.model', 'cmd:read_drawing_parts': 'kind.model', 'cmd:read_drawing_look': 'kind.model', 'cmd:change_drawing_look': 'kind.model',
+      'cmd:add_underlay': 'kind.model', 'cmd:list_underlays': 'kind.model', 'cmd:delete_underlay': 'kind.model', 'cmd:read_drawing_parts': 'kind.model', 'cmd:read_drawing_heights': 'kind.model', 'cmd:read_drawing_look': 'kind.model', 'cmd:change_drawing_look': 'kind.model',
       'cmd:check_ids': 'kind.model', 'cmd:check_schema': 'kind.model', 'cmd:find_clashes': 'kind.model',
       'cmd:list_type_libraries': 'kind.model', 'cmd:read_section': 'kind.model', 'cmd:search_bsdd': 'kind.model', 'cmd:render_view': 'kind.model', 'cmd:render_map': 'kind.model', 'cmd:render_section': 'kind.model',
       'cmd:cde_query_graph': 'ai.server-query',

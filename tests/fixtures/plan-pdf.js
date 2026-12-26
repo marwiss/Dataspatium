@@ -13,10 +13,10 @@
   D.define('tests/fixtures/plan-pdf', [], () => {
     const AT = [100, 90]; const PAPER = [420, 297];
     const NAMES = ['A-WALL', 'A-DOOR', 'A-WINDOW', 'A-COLUMN', 'A-GRID', 'A-ROOM-TEXT', 'A-STAIR', 'A-FRAME'];
-    /** @param {{scale?: string, walls?: 'grey'|'lines', font?: string, wide?: number, corners?: 'layer'|'number'}} [o] scale: what the title says, '' for nothing; walls: filled grey or with lines of 45° 1.5 mm apart; font: the PDF's own typeface, set `wide` percent wide; corners: the other house, its rooms' names on a layer of their own or on the fittings' @returns {Uint8Array} */
+    /** @param {{scale?: string, walls?: 'grey'|'lines', font?: string, wide?: number, corners?: 'layer'|'number', porch?: string}} [o] porch: three columns in a row outside the south wall, with these words among them; scale: what the title says, '' for nothing; walls: filled grey or with lines of 45° 1.5 mm apart; font: the PDF's own typeface, set `wide` percent wide; corners: the other house, its rooms' names on a layer of their own or on the fittings' @returns {Uint8Array} */
     function pdf(o = {}) {
       const says = o.scale === undefined ? 'SKALA 1:100 (A3)' : o.scale; const k = 72 / 25.4;
-      const p = (x, y) => `${((AT[0] + x / 100) * k).toFixed(3)} ${((AT[1] + y / 100) * k).toFixed(3)}`; const out = /** @type {string[]} */ ([]); const LAYERS = o.corners ? NAMES.concat('A-FITTINGS') : NAMES;
+      const p = (x, y) => `${((AT[0] + x / 100) * k).toFixed(3)} ${((AT[1] + y / 100) * k).toFixed(3)}`; const out = /** @type {string[]} */ ([]); const LAYERS = o.corners || o.porch !== undefined ? NAMES.concat('A-FITTINGS') : NAMES;
       const on = (layer, pen, ...list) => { out.push(`/OC /L${LAYERS.indexOf(layer)} BDC`, `${(pen * k).toFixed(3)} w`, ...list.flat(), 'EMC'); };
       const line = (x1, y1, x2, y2) => `${p(x1, y1)} m ${p(x2, y2)} l S`;
       const rect = (x, y, w, h, op = 'S') => `${p(x, y)} m ${p(x + w, y)} l ${p(x + w, y + h)} l ${p(x, y + h)} l h ${op}`;
@@ -53,6 +53,7 @@
       on('A-DOOR', 0.25, line(2000, 300, 2000, 1300), quarter(2000, 300, 1000, 0, 1, 1, 0) + ' S', line(6100, 3000, 7000, 3000), quarter(6100, 3000, 900, 1, 0, 0, 1) + ' S');
       on('A-WINDOW', 0.18, [[3000, 4500], [7200, 8700]].flatMap(([a, b]) => [6700, 6820, 6880, 7000].map((y) => line(a, y, b, y))));
       on('A-COLUMN', 0.5, rect(3500, 3500, 300, 300));
+      if (o.porch !== undefined) { on('A-COLUMN', 0.35, [5300, 7000, 8700].map((x) => rect(x - 70, -2070, 140, 140))); on('A-FITTINGS', 0.18, o.porch ? text(6600, -900, 2, o.porch) : ''); }
       on('A-STAIR', 0.18, Array.from({ length: 11 }, (_x, i) => line(8600, 700 + 250 * i, 9700, 700 + 250 * i)), line(8600, 700, 8600, 3200), line(9150, 700, 9150, 3000));
       on('A-GRID', 0.13, [[150, '1'], [6050, '2'], [9850, '3']].flatMap(([x, tag]) => [line(Number(x), -900, Number(x), 7900), ring(Number(x), -1300, 400), text(Number(x) - 100, -1420, 3.5, String(tag))]),
         [[150, 'A'], [6850, 'B']].flatMap(([y, tag]) => [line(-900, Number(y), 10900, Number(y)), ring(-1300, Number(y), 400), text(-1420, Number(y) - 120, 3.5, String(tag))]));

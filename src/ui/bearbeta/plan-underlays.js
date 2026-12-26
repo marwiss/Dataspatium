@@ -198,15 +198,17 @@
         const ds = (o.datasets() || []).find((d) => d.id === id);
         return D.require('ui/bearbeta/page-storeys').open(ctx, { dataset: id, file, name: file || (ds && ds.name) || '', storey: o.storey, host: o.parts,
           // The first page's middle in the middle of what the plan shows, and the other pages corner to corner with it.
-          origin: (item, size) => { const c0 = view.map.getView().getCenter() || [0, 0]; const f = underlays.UNITS[item.units] * item.scale; return [0, 1].map((q) => Math.round((c0[q] - f * size[q] / 2) * 1000) / 1000); },
-          lay: async (items) => {
-            // A page laid again under its storey takes its former place in the list.
-            const same = (x, y) => x.dataset === y.dataset && x.storey === y.storey && (x.file || '') === (y.file || '') && x.page === y.page;
-            for (const old of s.items.filter((x) => items.some((y) => same(x, y)))) { view.dropDrawing(keyOf(old)); if (s.placing === old) s.placing = null; }
-            s.items = s.items.filter((x) => !items.some((y) => same(x, y))).concat(items); away.set(o.datasetId, []);
-            await underlays.write(o.datasetId, s.items, []);
-            if (alive) { render(); await Promise.all(here().filter((x) => items.includes(x)).map((x) => draw(x))); }
-          } });
+          origin: (item, size) => { const c0 = (view.map && view.map.getView() && view.map.getView().getCenter()) || [0, 0]; const f = underlays.UNITS[item.units] * item.scale; return [0, 1].map((q) => Math.round((c0[q] - f * size[q] / 2) * 1000) / 1000); },
+          // The plan may have been made anew while the dialog stood open (a tablet turned): the one shown now gets them.
+          lay: (items) => { const line = alive ? api : lines.get(o.datasetId) || api; return line.layPages(items); } });
+      }
+      async function layPages(/** @type {any[]} */ items) {
+        // A page laid again under its storey takes its former place in the list.
+        const same = (x, y) => x.dataset === y.dataset && x.storey === y.storey && (x.file || '') === (y.file || '') && x.page === y.page;
+        for (const old of s.items.filter((x) => items.some((y) => same(x, y)))) { view.dropDrawing(keyOf(old)); if (s.placing === old) s.placing = null; }
+        s.items = s.items.filter((x) => !items.some((y) => same(x, y))).concat(items); away.set(o.datasetId, []);
+        await underlays.write(o.datasetId, s.items, []);
+        if (alive) { render(); await Promise.all(here().filter((x) => items.includes(x)).map((x) => draw(x))); }
       }
       /** Other underlays than those shown, by `follow`: what is no longer there leaves the plan, what came is drawn. @param {any[]} items */
       function take(items) {
@@ -226,12 +228,12 @@
       /** A changed placement, file or page: drawn anew and kept. */
       function changed(item) { save(); draw(item).catch((err) => D.log('plan-underlays', err)); if (s.parts && s.parts.item === item) s.parts.panel.moved(); }
       /** Bygg delar on an underlay, one at a time; the button chosen again closes it. @param {any} item */
-      function openParts(item) {
+      function openParts(item, go = false) {
         const was = s.parts && s.parts.item === item;
         stopParts(); stopCalibration();
         // The placement's fields would stand between the buttons and what is found.
         if (!was) s.placing = null;
-        if (!was) s.parts = { item, panel: D.require('ui/bearbeta/drawing-parts').create(ctx, { view, item, name: nameOf(item), storey: o.storey, host: o.parts, placed: () => { save(); draw(item).catch((err) => D.log('plan-underlays', err)); }, laid: () => item.kind === 'dxf' || scaled(item), done: () => { s.parts = null; render(); } }) };
+        if (!was) s.parts = { item, panel: D.require('ui/bearbeta/drawing-parts').create(ctx, { view, item, name: nameOf(item), storey: o.storey, host: o.parts, go, again: () => { const line = lines.get(o.datasetId); const same = line && line.state.items.find((/** @type {any} */ x) => keyOf(x) === keyOf(item)); if (same && line.storey === item.storey) line.openParts(same, true); }, placed: () => { save(); draw(item).catch((err) => D.log('plan-underlays', err)); }, laid: () => item.kind === 'dxf' || scaled(item), done: () => { s.parts = null; render(); } }) };
         render();
       }
       function stopParts() { if (s.parts) s.parts.panel.destroy(); s.parts = null; }
@@ -437,7 +439,7 @@
         await Promise.all(here().filter((x) => x.kind !== 'dxf').map((x) => filesOf(x.dataset, x.kind).catch(() => [])));
         if (alive) render();
       })();
-      const api = { state: s, storey: o.storey, ready, add, fetchFile, addPages, take, remove, calibrate, point, applyCalibration, openParts, flush, keyOf, destroy };
+      const api = { state: s, storey: o.storey, ready, add, fetchFile, addPages, layPages, take, remove, calibrate, point, applyCalibration, openParts, flush, keyOf, destroy };
       /** @type {any} */ (o.el)._dmUnderlays = api; lines.set(o.datasetId, api);
       const letGo = underlays.hold(o.datasetId, { ready, flush, items: () => s.items, take });
       return api;

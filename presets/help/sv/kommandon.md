@@ -2542,6 +2542,36 @@ await dm_run("delete_underlay", dataset="Huset", underlay=1)
 dm_run("delete_underlay", dataset = "Huset", underlay = 1)
 ```
 
+### read_drawing_heights
+
+Läser våningarnas nivåer, bjälklag, öppningarnas höjder och taket ur sektioner och fasader.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `drawing` (text): datamängden med PDF:en: id eller exakt namn.
+- `file` (text, får utelämnas): ett av datamängdens dokument; null för alla.
+- `pages` (lista, får utelämnas): sidorna att läsa; null för dem som säger att de är en sektion eller fasad.
+- `scale` (tal, får utelämnas): 100 för 1:100; null för den skala varje sida anger.
+
+Svar: `pages`, `storeys`, `floors`, `roof`, `notes`, `steps`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run read_drawing_heights --args '{"dataset": "Huset", "drawing": "Husritningar", "file": null, "pages": null, "scale": null}'
+```
+
+```python
+await dm_run("read_drawing_heights", dataset="Huset", drawing="Husritningar", file=None, pages=None, scale=None)
+```
+
+```r
+dm_run("read_drawing_heights", dataset = "Huset", drawing = "Husritningar", file = NULL, pages = NULL, scale = NULL)
+```
+
 ### read_drawing_parts
 
 Läser byggdelar ur ett underlag: väggar, dörrar, fönster, pelare, trappor, rum och nät.
@@ -2563,6 +2593,7 @@ Argument:
 - `stair_rise` (tal, får utelämnas): trappans höjd i meter; null för höjden till våningen ovanför, annars 3.
 - `leave_out` (lista, får utelämnas): fynd, med sina id, som inte ska vara med i stegen.
 - `uncertain` (ja eller nej, får utelämnas): om också de osäkra fynden är med i stegen; null för ja.
+- `heights_from` (text, får utelämnas): datamängden med PDF:en vars sektioner och fasader säger hur högt dörrarna och fönstren sitter, hur tjockt bjälklaget är och hur höga den översta våningens väggar är (ofta ritningen själv); null för att använda måtten som anges.
 
 Svar: `underlay`, `storey`, `read_from`, `scale`, `scale_stated`, `exact_mm`, `layers`, `parts`, `measures`, `counts`, `uncertain`, `finds`, `finds_cut`, `not_read`, `notes`, `steps`.
 

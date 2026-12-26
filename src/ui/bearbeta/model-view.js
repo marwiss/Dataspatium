@@ -1664,6 +1664,8 @@
         storeys: () => storeyKeys().map((x) => x.key), startStorey: () => (storeyKeys().find((x) => x.id === startId()) || { key: '' }).key, planOf: (key) => storeyInFile(s.planRead, key),
         load: async () => { await D.ensure(['ai']); await loadModelTypes(); if (modelBuildings === null) loadModelSite(); await siteRead.catch(() => {}); if (!s.planRead) { const file = await model.original(ds.id); const read = file && file.bytes ? await ifcStep.plan(file.bytes) : null; if (read && !s.planRead) { s.planRead = read; planFrom = ''; } } }, types: () => modelTypes, ops: () => (ai ? ai.state.changeset.ops : []),
         homeless: () => !!modelBuildings && !modelBuildings.length && D.require('ui/bearbeta/model-tools').homeless(ai ? ai.state.changeset.ops : []),
+        // Whether the file has a roof, for the roof a section or an elevation shows.
+        roofed: async () => { const file = await model.original(ds.id); return !!(file && file.bytes && /=\s*IFCROOF\s*\(/i.test(new TextDecoder('latin1').decode(file.bytes))); },
         add: (steps, from = 'drawing') => { const out = session('change').addSteps(steps, { from }); dropSession(); renderInspector(); return out; },
       };
       /** A tool chosen or let go: the AI's group loaded for its steps, and the inspector drawn with its options at the top. */

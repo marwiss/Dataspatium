@@ -22,12 +22,12 @@
      * @param {(p: number[]) => number[]} back from the storey's plane to the one shown
      */
     function existingOf(plan, ops, storey, back) {
-      const out = { walls: /** @type {any[]} */ ([]), columns: /** @type {any[]} */ ([]), slabs: /** @type {any[]} */ ([]), spaces: /** @type {any[]} */ ([]), stairs: /** @type {any[]} */ ([]), tags: /** @type {string[]} */ ([]), openings: /** @type {any[]} */ ([]) };
+      const out = { walls: /** @type {any[]} */ ([]), columns: /** @type {any[]} */ ([]), slabs: /** @type {any[]} */ ([]), roofs: /** @type {any[]} */ ([]), spaces: /** @type {any[]} */ ([]), stairs: /** @type {any[]} */ ([]), tags: /** @type {string[]} */ ([]), openings: /** @type {any[]} */ ([]) };
       const rings = new Map();
       for (const x of (plan && plan.outlines) || []) {
         const ring = x.rings && x.rings[0]; if (!ring) continue;
         if (/Wall/.test(x.type)) { if (!rings.has(x.id)) rings.set(x.id, []); rings.get(x.id).push(...ring); }
-        const list = /Column/.test(x.type) ? out.columns : /Slab/.test(x.type) ? out.slabs : /Space/.test(x.type) ? out.spaces : /Stair/.test(x.type) ? out.stairs : null;
+        const list = /Column/.test(x.type) ? out.columns : /Slab|Roof/.test(x.type) && x.over ? out.roofs : /Slab/.test(x.type) ? out.slabs : /Space/.test(x.type) ? out.spaces : /Stair/.test(x.type) ? out.stairs : null;
         if (list) list.push(ring.map(back));
       }
       for (const x of (plan && plan.axes) || []) {
@@ -54,12 +54,27 @@
           out.stairs.push(box(st.end ? [(op.at[0] + st.end[0]) / 2, (op.at[1] + st.end[1]) / 2] : [op.at[0] + Math.cos(a) * l, op.at[1] + Math.sin(a) * l], 0.1));
         }
         if (op.storey !== storey) continue;
+        if (op.tool === 'create_roof' && op.outline) out.roofs.push(op.outline.map(back));
         if (op.tool === 'create_wall' && op.start && op.end) { drafted.set(op.ref, op); out.walls.push({ id: op.ref, pts: parts.axisOf(op).map(back), t: op.thickness || 0.2 }); }
         if (op.tool === 'create_slab' && op.outline) out.slabs.push(D.require('data/arc-outline').chords(op.outline).map(back));
         if (op.tool === 'create_element' && op.ifc_class === 'IfcColumn') { const o = op.shape && op.shape.outline; if (op.at) out.columns.push(box(op.at, 0.05)); else if (o) out.columns.push(o.map(back)); }
         if (op.tool === 'create_spaces') for (const x of op.rooms || []) if (x.at) out.spaces.push(box(x.at, 0.05));
       }
       return out;
+    }
+    /**
+     * The grids of the building besides a storey's own, those the change set drafts among them: their lines in the plane shown, and a name no grid has.
+     * @param {Array<{key: string, plan: any}>} storeys @param {any[]} ops @param {string} key the storey the parts go to @param {any} shown the plan whose plane the lines are given in @param {string} base
+     * @returns {{lines: any[], name: string}}
+     */
+    function gridsBeside(storeys, ops, key, shown, base) {
+      const names = new Set(); const plans = [];
+      for (const x of storeys) {
+        const drafted = (ops || []).filter((op) => op && op.tool === 'create_grid' && op.container === x.key); for (const g of (x.plan.grids || [])) names.add(g.name); for (const op of drafted) names.add(op.name);
+        if (x.key !== key) plans.push(Object.assign({}, x.plan, { grids: (x.plan.grids || []).concat(drafted.flatMap((op) => (op.u_axes || []).concat(op.v_axes || []).filter((a) => a.start && a.end).map((a) => ({ tag: a.tag, pts: [a.start, a.end] })))) }));
+      }
+      let name = base; for (let n = 2; names.has(name); n++) name = `${base} ${n}`;
+      return { lines: shown ? D.require('data/page-storeys').axesOf(plans, shown) : [], name };
     }
     /** A storey's height to the next one above, when that is a storey's height; else 3 m. @param {any} plan data/ifc-step's storey @param {any[]} plans every storey's @param {boolean} [exact] to the millimetre, as a stair needs it */
     function heightOf(plan, plans, exact = false) {
@@ -112,10 +127,12 @@
         case 'axis': return say('find.axis', { tag: x.tag });
         case 'space': return `${[x.number, x.name].filter(Boolean).join(' ') || t('model.edit.space.name.default')}, ${metres(x.area)} m²`;
         case 'stair': return say('find.stair', { n: x.n, w: mm(x.width), g: mm(x.going) }) + (x.spiral ? ', ' + say('find.stair.spiral', { a: Math.round((x.n - 1) * x.spiral.step * 180 / Math.PI), side: say('find.stair.' + (x.spiral.dir > 0 ? 'left' : 'right')) }) : '') + x.turns.map((q) => ', ' + say('find.stair.' + (q.winders ? 'winding' : q.type), { side: q.side ? say('find.stair.' + q.side) : '' })).join('');
-        case 'slab': case 'hole': return `${say('find.' + x.kind)}, ${metres(parts.areaOf(x.ring))} m²`;
+        case 'slab': case 'hole': case 'deck': case 'canopy': return `${say('find.' + x.kind)}, ${metres(parts.areaOf(x.ring))} m²`;
         default: return say('find.' + x.kind, { w: mm(x.width) }) + op;
       }
     }
-    return { MEASURES, existingOf, heightOf, lying, laid, typeName, chosenTypes, labelOf };
+    /** What is told of a find that is no doubt about it: a column outside the outer walls, and the words that stand there. @param {any} x @returns {string[]} */
+    const aboutOf = (x) => (x.outside ? [say(x.said ? 'about.outside.said' : 'about.outside', { text: x.said || '' })] : x.said ? [say('about.said', { text: x.said })] : []);
+    return { gridsBeside, aboutOf, MEASURES, existingOf, heightOf, lying, laid, typeName, chosenTypes, labelOf };
   });
 })();

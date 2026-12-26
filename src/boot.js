@@ -1209,7 +1209,7 @@
       'src/data/op-review.js',
       'src/ui/bearbeta/plan-op-finish.js',
       'src/ui/bearbeta/plan-op-digitise.js',
-      'src/data/underlay-drawing.js', 'src/data/drawing-finds.js', 'src/data/drawing-look.js',
+      'src/data/underlay-drawing.js', 'src/data/drawing-finds.js', 'src/data/drawing-heights.js', 'src/data/house-steps.js', 'src/data/drawing-set.js', 'src/data/drawing-look.js',
       'src/ui/bearbeta/drawing-parts.js',
       'src/ui/bearbeta/page-storeys.js',
       // Modell ur foton (P-153): cameras and points solved from marks in photos, the parts they say, and pictures out of a film.
@@ -1264,7 +1264,7 @@
       // Varianter (P-999): the steps' values to vary, before the tools that make several steps as one.
       'src/data/step-variants.js',
       // Hus ur mått (P-905): a simple house's steps from its sizes, and its form.
-      'src/data/house-steps.js', 'src/ui/bearbeta/house-tool.js',
+      'src/ui/bearbeta/house-tool.js',
       // Upprepa lägenhet (P-2446): what a flat takes along, its steps, and the copies compared.
       'src/data/flat-copy.js', 'src/ui/bearbeta/flat-tool.js', 'src/ui/bearbeta/alike-dialog.js',
       // Måttsätt vägg (P-907): a wall's openings and its full length as two dimensions.
@@ -1889,7 +1889,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.6.0-20261226-0940';
+  const BUILD = 'dataspatium-0.6.0-20261226-0944';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */
