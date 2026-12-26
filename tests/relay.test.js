@@ -217,7 +217,7 @@
       // The question to a connection: names are text, and it goes away with the command.
       const stop = new AbortController(); const ask = part.askClient({ name: '<b>X</b>', server: 'S', signal: stop.signal }); const d = await waitFor(() => document.querySelector('[data-relay-client]'), 'the question'); assert.ok(d.textContent.includes('<b>X</b>') && !d.querySelector('b')); stop.abort(); assert.equal(await ask, false);
       srv.tab = 'den-andra'; await on(); await waitFor(() => !remote.status().on, 'elsewhere'); await part.look(); const move = part.part(ctx, () => {}, () => {}); assert.ok(move.textContent.includes(t('relay.state.other', { server: connector.name }))); assert.equal(move.querySelector('[data-relay-on]').label || move.querySelector('[data-relay-on]').getAttribute('label'), t('relay.move.yes'));
-    } finally { await close(); await done(); }
+    } finally { await close(); await done(); await opencde.logout(connector); await D.require('api/connectors').remove(connector.id); connector = null; }
     return 'ok';
   }, 60000);
 })();
