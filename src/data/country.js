@@ -179,6 +179,8 @@
     const state = () => states().find((s) => s.code === chosenState) || null;
     /** What keeps the building regulations from being tried: no state is chosen, or the chosen one's act is not mapped; '' for nothing. @returns {''|'choose'|'unmapped'} */
     const lacking = () => (!states().length ? '' : !state() ? 'choose' : state().law.length ? '' : 'unmapped');
+    /** The names of the states whose building act the app has, in the package's order. @param {string} [code] @returns {string[]} */
+    const mapped = (code) => states(code).filter((s) => s.law.length).map((s) => s.name);
     /** The laws in effect: the package's and the chosen state's. @returns {string[]} */
     const laws = () => { const s = state(); return (s ? s.law : []).concat(profile().law); };
     /**
@@ -299,7 +301,7 @@
 
     return {
       PACKAGES, COUNTRIES: PACKAGES, CODES, SCOPES, TERMS, LAW_URLS, DEFAULT, INT, of, current, profile, is, applies, scopeOf, shows, hiddenBy,
-      idsScope, idsShown, languages, termLanguage, term, terms, states, state, lacking, laws, nameOf, fits, load, set, setLanguage, setState, subscribe, choice: () => chosen, languageChoice: () => chosenLanguage, stateChoice: () => chosenState,
+      idsScope, idsShown, languages, termLanguage, term, terms, states, mapped, state, lacking, laws, nameOf, fits, load, set, setLanguage, setState, subscribe, choice: () => chosen, languageChoice: () => chosenLanguage, stateChoice: () => chosenState,
     };
   });
 })();

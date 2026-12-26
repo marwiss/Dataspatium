@@ -160,8 +160,8 @@
     async function write(cs, name, args, env) {
       if (cs.steps.length >= MAX_STEPS) throw new Error(`the change set holds ${MAX_STEPS} steps already; let the person approve them first`);
       const kit = await parts(); const { edit } = kit; const meta = await datasets.get(cs.datasetId); if (!ops.editable(meta)) throw new Error(t('commands.err.plan.edit', { name: meta.name })); if (!cs.text) { cs.text = (await ops.fileOf(cs.datasetId)).text; cs.was = cs.text; }
-      const grid = String((meta.plan || {}).crs || ''); const doc = edit.open(cs.text, grid); const k = Object.assign({ doc, crs: edit.crsOf(doc) }, kit); const change = changeOf(k, name, named(cs, args || {}), env); await edit.ready([change]); const made = edit.change(cs.text, [change], grid); if (made.text === cs.text) throw new Error(t('xplan.err.same'));
-      const said = edit.compare(cs.text, made.text).map(kit.words.lineOf); cs.text = made.text; const step = { change, said: said.slice(0, 6).join('. ') + (said.length > 6 ? ' …' : ''), ref: made.ids.length ? 'new-' + (++cs.refs) : null }; cs.steps.push(step);
+      const grid = String((meta.plan || {}).crs || ''); if (D.require('data/xplan-worker').large(cs.text.length)) await kit.docs.prepare(cs.text); const doc = edit.open(cs.text, grid); const k = Object.assign({ doc, crs: edit.crsOf(doc) }, kit); const change = changeOf(k, name, named(cs, args || {}), env); const made = await ops.trial(cs.text, [change], grid); if (made.text === cs.text) throw new Error(t('xplan.err.same'));
+      const said = made.list.map(kit.words.lineOf); cs.text = made.text; const step = { change, said: said.slice(0, 6).join('. ') + (said.length > 6 ? ' …' : ''), ref: made.ids.length ? 'new-' + (++cs.refs) : null }; cs.steps.push(step);
       return Object.assign(step.ref ? { ref: step.ref, id: made.ids[0], ...(made.ids.length > 1 ? { ids: made.ids } : {}) } : change.id ? { id: change.id } : {}, change.geometry ? briefOf(k, change.geometry) : {}, { changed: said.length });
     }
     /**

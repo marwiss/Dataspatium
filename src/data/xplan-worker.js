@@ -5,8 +5,8 @@
  * app's own modules, sent as their text, on a small tree of elements in place of the browser's, which a worker has not got: one reader,
  * two places. The worker lives for one question, so that its memory is given back, has no network and is given the plan alone.
  *
- * What the modules say to the person is worded here, in the language of the page. A change that needs what the worker has not got (Turf,
- * for areas divided or joined) is answered with null, and the page makes it itself.
+ * What the modules say to the person is worded here, in the language of the page. Turf goes along to what needs it: areas divided,
+ * joined or cut, and the check of the areas that cover the plan. Where the worker cannot, the answer is null and the page does it.
  */
 (function () {
   'use strict';
@@ -43,7 +43,8 @@
         decode: (/** @type {any} */ m) => D2.require('data/xplan-doc').decode(m.bytes),
         read: async (/** @type {any} */ m) => reader().read(m.text !== undefined ? m.text : D2.require('data/encoding').decode(m.bytes, m.encoding || D2.require('data/encoding').detect(m.bytes).encoding)),
         compare: (/** @type {any} */ m) => D2.require('data/xplan-edit').compare(m.before, m.after),
-        check: (/** @type {any} */ m) => D2.require('data/xplan-check').check(m.text, true),
+        check: (/** @type {any} */ m) => D2.require('data/xplan-check').check(m.text),
+        trial: async (/** @type {any} */ m) => { const edit = D2.require('data/xplan-edit'); await edit.ready(m.changes); const got = edit.change(m.text, m.changes, m.crs); return { text: got.text, ids: got.ids, list: edit.compare(m.text, got.text) }; },
         change: async (/** @type {any} */ m) => {
           const docs = D2.require('data/xplan-doc'); const edit = D2.require('data/xplan-edit'); const was = docs.decode(m.original); const text = m.now ? docs.decode(m.now).text : was.text;
           if (!m.back) await edit.ready(m.changes); const got = m.back ? Object.assign({ ids: [] }, edit.patch(text, m.back)) : edit.change(text, m.changes, m.crs); if (got.text === text) return { same: true };
@@ -67,14 +68,15 @@
     }
 
     /**
-     * One question to a worker of its own. @param {'decode'|'read'|'compare'|'check'|'change'} job @param {any} args @returns {Promise<any>} null when the page has to do it itself
+     * One question to a worker of its own. @param {'decode'|'read'|'compare'|'check'|'trial'|'change'} job @param {any} args @param {Transferable[]} [give] what goes over to the worker instead of being copied @returns {Promise<any>} null when the page has to do it itself
      */
-    async function ask(job, args) {
-      await D.ensure(job === 'read' ? ['import'] : ['import', 'xplan'], () => null); const names = withAll(job === 'read' ? READ : EDIT);
-      const source = `globalThis.dmModules = (D) => [${names.map((n) => `[${JSON.stringify(n)}, ${JSON.stringify(D.moduleDeps(n))}, ${D.moduleSource(n)}]`).join(',\n')}];\n${D.workers.functionSource(dataspatiumXplanWorker)}`;
+    async function ask(job, args, give = []) {
+      await D.ensure(job === 'read' ? ['import'] : ['import', 'xplan'], () => null); const names = withAll(job === 'read' ? READ : EDIT); const cuts = job === 'check' || (args.changes || []).some((/** @type {any} */ c) => /^(split|join|cut)$/.test(String((c && c.do) || '')));
+      const turf = cuts ? await D.assets.vendorFactory('vendor/turf/turf.min.js').catch((/** @type {any} */ err) => { D.log('xplan-worker', err); return ''; }) : ''; if (cuts && !turf) return null;
+      const source = `${turf ? `(${turf})(globalThis.turf = {});\n` : ''}globalThis.dmModules = (D) => [${names.map((n) => `[${JSON.stringify(n)}, ${JSON.stringify(D.moduleDeps(n))}, ${D.moduleSource(n)}]`).join(',\n')}];\n${D.workers.functionSource(dataspatiumXplanWorker)}`;
       const worker = D.workers.create({ namespace: 'xplan', source, name: 'xplan', net: 'none' });
       try {
-        const got = await new Promise((resolve, reject) => { worker.onmessage = (/** @type {any} */ ev) => resolve(ev.data || {}); worker.onerror = (/** @type {any} */ ev) => reject(new Error(String((ev && ev.message) || 'worker'))); worker.postMessage(Object.assign({ job }, args)); });
+        const got = await new Promise((resolve, reject) => { worker.onmessage = (/** @type {any} */ ev) => resolve(ev.data || {}); worker.onerror = (/** @type {any} */ ev) => reject(new Error(String((ev && ev.message) || 'worker'))); worker.postMessage(Object.assign({ job }, args), give); });
         if (got.ok) return got.worded ? word(got.result) : got.result; if (got.page) return null; throw new Error(word(got.error));
       } finally { worker.terminate(); }
     }

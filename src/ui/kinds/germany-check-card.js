@@ -18,6 +18,8 @@
     /** At most this many models beside the building are measured, and this many houses of one model each by itself. */
     const MOST_OTHERS = 5; const MOST_HOUSES = 6;
     const KEPT = 'dataspatium.germany-check:';
+    /** The states whose building act the app has, as a sentence names them. */
+    const acts = () => i18n.listOf(country.mapped('DE'));
     const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
 
     /** The terrain round the building in SWEREF 99 TM: the one a plan's 3D view read, else one of the workspace. @param {any} building @param {any[]} list @param {any[]} plans */
@@ -130,7 +132,7 @@
     /** @param {any} f */
     const titleOf = (f) => t('germany.check.' + f.check) + (f.rule ? ' (' + f.rule.replace(/(§§?) /g, '$1\u00a0') + ')' : '');
     /** What a finding rests on, in words. @param {any} f */
-    const assumedOf = (f) => f.assume.map((/** @type {string} */ a) => { const p = { margin: n(germany.MARGIN) + '\u00a0m' }; return a === 'state' ? t('germany.assume.nostate') : Object.prototype.hasOwnProperty.call(VARIES, a) ? said('germany.assume.' + a, f.state, p, /** @type {any} */ (VARIES)[a]) : t('germany.assume.' + a, p); }).join(' ');
+    const assumedOf = (f) => f.assume.map((/** @type {string} */ a) => { const p = { margin: n(germany.MARGIN) + '\u00a0m' }; return a === 'state' ? t('germany.assume.nostate', { states: acts() }) : Object.prototype.hasOwnProperty.call(VARIES, a) ? said('germany.assume.' + a, f.state, p, /** @type {any} */ (VARIES)[a]) : t('germany.assume.' + a, p); }).join(' ');
     /** What the person has said of the plot, kept for the model. @param {string} id @returns {Promise<{plot: number|null, side: number|null, zone: string, law?: string}|null>} */
     const factsOf = (id) => idb.getSetting(KEPT + id, null);
 
@@ -184,7 +186,7 @@
       }
       function draw() {
         const r = st.result; const code = (country.state() || {}).code || '';
-        replace(el, h('h3', { text: t('germany.name') }), h('p', { class: 'dm-help', text: t('germany.about') }), dated, h('div', { class: 'dm-row-wrap' }, Object.values(fields)),
+        replace(el, h('h3', { text: t('germany.name') }), h('p', { class: 'dm-help', text: t('germany.about', { states: acts() }) }), dated, h('div', { class: 'dm-row-wrap' }, Object.values(fields)),
           h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('germany.run'), icon: 'ruler', size: 'sm', loading: st.busy, title: t('germany.run.hint'), 'data-germany-run': '', onClick: () => press() }),
             parcels.has(code) ? ui.button({ label: t('germany.fetch'), icon: 'download', size: 'sm', variant: 'ghost', disabled: st.busy, title: t('germany.fetch.tip'), 'data-germany-fetch': '', onClick: () => press(true) }) : null),
           st.error ? h('p', { class: 'dm-error dm-small', 'data-germany-error': '', text: st.error }) : null, consentWay.button(st.error, () => press(true)),
