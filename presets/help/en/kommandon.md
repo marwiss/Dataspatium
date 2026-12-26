@@ -509,7 +509,7 @@ Changes.
 
 Arguments:
 
-- `kind` (text): what to make: `model`, `plan`, `detailed_plan`, `layer`, `table`, `sql`, `analysis`.
+- `kind` (text): what to make: `model`, `plan`, `detailed_plan`, `german_plan`, `layer`, `table`, `sql`, `analysis`.
 - `name` (text, may be left out): the new dataset's name, or null for the kind's own.
 - `values` (text, may be left out): the kind's fields as a JSON object, or null for the defaults.
 

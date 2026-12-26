@@ -80,10 +80,10 @@
   });
 
   test('commands-sources: a new dataset of every kind is made, and an unknown field is told', async (assert) => {
-    const want = { model: [{ project: 'Provprojekt', storey: 'Plan 1' }, 'model'], plan: [{ municipality_code: '1262' }, 'plan'], detailed_plan: [{ municipality_code: '1262', purpose: 'Bostäder' }, 'plan'], layer: [{ geometry: 'polygon', crs: 'EPSG:3006', columns: [{ name: 'namn', type: 'text' }] }, null], table: [{ columns: [{ name: 'rum', type: 'text' }, { name: 'antal', type: 'integer' }] }, 'table'] };
+    const want = { model: [{ project: 'Provprojekt', storey: 'Plan 1' }, 'model'], plan: [{ municipality_code: '1262' }, 'plan'], detailed_plan: [{ municipality_code: '1262', purpose: 'Bostäder' }, 'plan'], german_plan: [{ plan: 'FP', municipality: 'Musterstadt' }, 'plan'], layer: [{ geometry: 'polygon', crs: 'EPSG:3006', columns: [{ name: 'namn', type: 'text' }] }, null], table: [{ columns: [{ name: 'rum', type: 'text' }, { name: 'antal', type: 'integer' }] }, 'table'] };
     assert.deepEqual(Object.keys(want), D.require('data/commands-sources').NEW_KINDS);
     for (const [kind, [values, made]] of Object.entries(want)) {
-      const r = await run('create_dataset', { kind, name: 'Kommandonytt ' + kind, values });
+      const country = D.require('data/country'); const was = country.choice(); if (kind === 'german_plan') await country.set('DE'); const r = await run('create_dataset', { kind, name: 'Kommandonytt ' + kind, values }).finally(() => country.set(was));
       assert.ok(r.ok, kind + ': ' + r.error);
       assert.equal(r.result.name, 'Kommandonytt ' + kind);
       if (made) assert.equal(r.result.kind, made, kind);

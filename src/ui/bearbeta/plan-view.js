@@ -677,7 +677,7 @@
           const def = { basemap: s.basemap, wms: s.wms || undefined, tiles: s.tiles || undefined, custom: { url: '', attribution: '' } };
           const hd = await olPlan.create(mapEl, {
             crs: s.projection === 'plan' ? planGrid() : 3857, rows: s.rows, slag: s.slag, layers: s.layers, symbols, hidden: s.hidden, entryOf,
-            basemap: tier.shows('map.basemap') ? def : null, basemapTone: s.tone, room: s.slag === 'detaljplan' ? sheetRoom() : 1, tileFactory: options.tileFactory, labels: s.labels, codes: s.codes, labelText,
+            basemap: tier.shows('map.basemap') ? def : null, basemapTone: s.tone, home: (s.info || {}).land === 'DE' ? [10.3, 51.2] : null, room: s.slag === 'detaljplan' ? sheetRoom() : 1, tileFactory: options.tileFactory, labels: s.labels, codes: s.codes, labelText,
             onPick: (rows, opts) => mapPick(rows, opts), onBox: (rows, add, listed) => { setBoxMode(false); boxPick(rows, add, listed); }, boxMode: () => s.boxMode, onFit: fit, hiddenCats: s.hiddenCats,
             // While the plan is edited a click on a boundary chooses the area, as the editing tools expect.
             onPickBoundary: (b) => { if (editor.editing) return false; pickBoundary(b); return true; },

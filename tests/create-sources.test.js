@@ -587,7 +587,7 @@
       await waitFor(() => center.querySelector('[data-newtable-form]'), 8000, 'Ny tabell from the link at the start');
       await waitFor(() => shell.store.get().mode === 'hantera', 3000, 'in Hantera');
       assert.ok(!D.require('ui/modes/inhamta').GROUPS.some((g) => g.id === 'create'), 'no group Skapa källor among the sources');
-      assert.deepEqual(D.require('ui/datasets/new-dataset').ITEMS.map((i) => i.id), ['newmodel', 'newsite', 'newplan', 'newdetailplan', 'newlayer', 'newtable'], 'the forms of Ny datamängd');
+      assert.deepEqual(D.require('ui/datasets/new-dataset').ITEMS.map((i) => i.id), ['newmodel', 'newsite', 'newplan', 'newdetailplan', 'newgermanplan', 'newlayer', 'newtable'], 'the forms of Ny datamängd');
       assert.ok(root.querySelector('.dm-left [data-new-dataset]'), 'Ny datamängd in the tree\'s toolbar');
       // Ny tabell: name and columns, then Fyll i tabellen opens it in Bearbeta, where Ny rad adds a row.
       const field = (sel) => /** @type {any} */ (center.querySelector(sel));

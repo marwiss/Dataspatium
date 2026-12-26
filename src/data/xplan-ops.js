@@ -46,7 +46,7 @@
     /** What a step makes of the plan, worked out before anything is written. @param {any} ctx @param {any} p */
     async function work(ctx, p) {
       const meta = await datasets.get(ctx.datasetId); if (!holds(meta)) throw new Error(t('xplan.err.nofile')); const { edit } = await parts(); const file = await fileOf(ctx.datasetId);
-      const made = p.back ? Object.assign({ ids: [] }, edit.patch(file.text, list(p.back))) : edit.change(file.text, list(p.changes)); if (made.text === file.text) throw new Error(t('xplan.err.same'));
+      const made = p.back ? Object.assign({ ids: [] }, edit.patch(file.text, list(p.back))) : edit.change(file.text, list(p.changes), String(meta.plan.crs || '')); if (made.text === file.text) throw new Error(t('xplan.err.same'));
       const [was, now] = [await readText(file.name, file.text, file.encoding), await readText(file.name, made.text, file.encoding)]; return { file, made, was, now, diff: edit.compare(file.original, made.text).length };
     }
     /** The table as it is, by the reader's keys. @param {any} ctx */
@@ -97,7 +97,7 @@
       const { edit } = await parts(); const made = changes.map((c) => ((c.do === 'add' || c.do === 'text') && !c.id ? Object.assign({ id: edit.newId() }, c) : c)); const result = await D.require('data/recipes').apply(id, 'xplan_edit', { changes: JSON.stringify(made) }, description ? { description } : {}); await datasets.flushSaves(); return result;
     }
     /** The plan's file opened for reading: its tree and objects. @param {string} id */
-    const openPlan = async (id) => { const { edit } = await parts(); const f = await fileOf(id); return Object.assign(edit.open(f.text), { file: f }); };
+    const openPlan = async (id) => { const { edit } = await parts(); const f = await fileOf(id); const meta = await datasets.get(id); return Object.assign(edit.open(f.text, String((meta.plan || {}).crs || '')), { file: f }); };
     /** What has been changed in a plan since it was read in. @param {string} id */
     const changes = async (id) => { const { edit } = await parts(); const f = await fileOf(id); return edit.compare(f.original, f.text); };
     /** How many rows and facts of the table say something else than the plan's file, which an export of the file does not carry. @param {string} id @returns {Promise<number>} */
