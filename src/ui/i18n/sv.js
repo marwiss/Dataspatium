@@ -25743,6 +25743,7 @@
     'core.note.spiral': 'Trappan vrider sig {angle}°. Stegdjupet mäts mitt i bredden och är {inner} m vid innerkanten.',
     'core.note.spiral.over': 'Trappan vrider sig {angle}°. Stegdjupet mäts mitt i bredden och är {inner} m vid innerkanten. Ett varv ligger {over} m över det förra, varav ungefär {free} m är fritt.',
     'core.note.winders': '{n} kilsteg med stegdjupet {tread} m mitt i bredden; de möts i en punkt vid det inre hörnet.',
+    'core.note.winders.more': '{n} kvartssvängar med {steps} kilsteg, vars stegdjup är minst {tread} m mitt i bredden; de möts i en punkt vid varje inre hörn.',
     'core.note.layer.bare': '{n} av elementen har ingen egen geometri och ligger inte på något lager.',
     'core.err.spiral.turn': 'En spiraltrappa med {n} steg kan inte vrida sig {angle}°: den har minst tre steg, vrider sig högst tre varv och högst 60° per steg.',
     'core.err.spiral.column': 'Pelarens radie {column} m får vara högst innerradien, {inner} m.',

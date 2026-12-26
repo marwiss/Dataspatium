@@ -25721,6 +25721,7 @@
     'core.note.spiral': 'The stair turns {angle}°. The treads are measured in the middle of the width and are {inner} m at the inner edge.',
     'core.note.spiral.over': 'The stair turns {angle}°. The treads are measured in the middle of the width and are {inner} m at the inner edge. One turn lies {over} m above the last, about {free} m of it free.',
     'core.note.winders': '{n} winding steps with a tread of {tread} m in the middle of the width; they meet in a point at the inner corner.',
+    'core.note.winders.more': '{n} quarter turns with {steps} winding steps, whose tread is at least {tread} m in the middle of the width; they meet in a point at each inner corner.',
     'core.note.layer.bare': '{n} of the elements have no shape of their own and are on no layer.',
     'core.err.spiral.turn': 'A spiral stair of {n} risers cannot turn {angle}°: it has at least three risers and turns at most three times and 60° a step.',
     'core.err.spiral.column': 'The radius of the column, {column} m, is at most the inner radius, {inner} m.',

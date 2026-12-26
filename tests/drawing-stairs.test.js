@@ -114,7 +114,7 @@
 
   test('drawing stairs P-2903: winding steps in several turns, at the ends of a stair, and beside a landing', async (assert) => {
     await ready(['bearbeta', 'ai']); const parts = D.require('data/drawing-parts'); const tools = D.require('ai/write-tools'); const turn = (first, k = 3) => ({ turn: 'left', first, winders: k });
-    const made = async (name, ents = WOUND[name]) => { const f = await find(ents); assert.equal(f.stairs.length, 1, name + ' ' + JSON.stringify(f.stairs.map((x) => [x.n, x.line]))); const list = parts.steps(f, WISH).steps; const cs = tools.create(name); for (const s of list) { const got = tools.call(cs, s.tool, s.args); assert.ok(!got.error, name + ' ' + s.tool + ': ' + got.error); } return { x: f.stairs[0], ops: cs.ops }; };
+    const made = async (name, ents = WOUND[name]) => { const f = await find(ents); assert.equal(f.stairs.length, 1, name + ' ' + JSON.stringify(f.stairs.map((x) => [x.n, x.line]))); const list = parts.steps(f, WISH).steps; const cs = tools.create(name); for (const s of list) { const got = tools.call(cs, s.tool, s.args); assert.ok(!got.error, name + ' ' + s.tool + ': ' + got.error); } return { x: f.stairs[0], ops: cs.ops, args: list[0].args }; };
     const two = await made('two'); assert.deepEqual([two.x.n, two.x.why, two.x.unmade, two.ops.length], [16, ['winding'], false, 1]); const st = two.ops[0].stair; assert.deepEqual([st.risers, st.turn, st.first, st.winders, st.more_turns], [16, 'left', 4, 3, [turn(4)]]);
     const ends = await made('ends'); assert.deepEqual([ends.x.n, ends.ops[0].at, ends.ops[0].rotation, ends.ops[0].stair.first, ends.ops[0].stair.more_turns], [15, [-0.5, 1], 270, 1, [turn(9)]]);
     // The other way up: the same stair to the right.
@@ -122,7 +122,7 @@
     const mixed = await made('mixed'); assert.deepEqual(mixed.ops.map((op) => [op.tool, op.ifc_class || '', op.stair ? op.stair.risers : null]), [['create_element', 'IfcStair', null], ['create_element', 'IfcStairFlight', 10], ['create_slab', '', null], ['create_element', 'IfcStairFlight', 5]]); assert.deepEqual([mixed.ops[1].stair.winders, mixed.ops[1].stair.first, mixed.ops[3].z], [3, 4, 1.8]);
     // What the change set says of them, and what the tools refuse.
     const text1 = tools.describe(two.ops[0]); assert.ok(!/ai\.change|undefined|null/.test(text1) && (text1.match(/3/g) || []).length >= 2, text1);
-    const wrong = (stair, words) => { const got = tools.call(tools.create('w'), 'create_element', Object.assign({}, two.ops[0], { type: null, stair: Object.assign({ riser_height: null, landing: null }, two.ops[0].stair, stair) })); assert.ok(got.error && got.error.includes(words), words + ': ' + JSON.stringify(got)); };
+    const wrong = (stair, words) => { const got = tools.call(tools.create('w'), 'create_element', Object.assign({}, two.args, { stair: Object.assign({}, two.args.stair, stair) })); assert.ok(got.error && got.error.includes(words), words + ': ' + JSON.stringify(got)); };
     wrong({ more_turns: [turn(4), turn(2), turn(2)] }, 'one or two turns'); wrong({ winders: null }, 'after one that winds'); wrong({ angle: 180, winders: 6 }, 'follow a quarter turn'); wrong({ more_turns: [turn(12)] }, 'and it has 16'); wrong({ more_turns: [{ turn: 'up', first: 2, winders: 3 }] }, 'must be left or right');
     return 'ok';
   });

@@ -1623,6 +1623,7 @@
       { re: /^it turns ([\d.e+-]+) degrees, its treads measured in the middle of the width and ([\d.e+-]+) m at the inner side; one turn lies ([\d.e+-]+) m above the next, about ([\d.e+-]+) m of it free/, key: 'core.note.spiral.over', names: ['angle', 'inner', 'over', 'free'] },
       { re: /^it turns ([\d.e+-]+) degrees, its treads measured in the middle of the width and ([\d.e+-]+) m at the inner side/, key: 'core.note.spiral', names: ['angle', 'inner'] },
       { re: /^its (\d+) winding steps are ([\d.e+-]+) m on an arc/, key: 'core.note.winders', names: ['n', 'tread'] },
+      { re: /^it winds through (\d+) quarter turns with (.+?) steps, which are ([\d.e+-]+) m or more on an arc/, key: 'core.note.winders.more', names: ['n', 'steps', 'tread'] },
       { re: /^(\d+) of the elements have no shape of their own and are on no layer/, key: 'core.note.layer.bare', names: ['n'] },
       { re: /^the opening for (.+?) begins (\S+) m from the first riser/, key: 'core.note.stair.hole', names: ['stair', 'n'] },
       { re: /^the slab lies (\S+) m above the foot of (.+?), less than the clear height (\S+) m/, key: 'core.note.stair.low', names: ['n', 'stair', 'clear'] },
