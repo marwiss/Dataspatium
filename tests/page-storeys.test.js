@@ -25,7 +25,8 @@
     // German: the abbreviations stand as they are written, and a company's UG or KG is no basement (P-2732).
     assert.deepEqual(['Grundriss EG', 'GRUNDRISS ERDGESCHOSS', 'Grundriss 1. OG', '2. Obergeschoss', 'Grundriss KG', '2. UG', 'Kellergeschoss', 'Dachgeschoss', 'Muster GmbH & Co. KG', 'Bau UG (haftungsbeschränkt)', 'Bauabschnitt 2'].map((x) => { const p = of(say([x, 12])); return [p.name, p.rank, p.other]; }),
       [['EG', 0.5, false], ['Erdgeschoss', 0.5, false], ['1. OG', 1, false], ['2. Obergeschoss', 2, false], ['KG', -2, false], ['2. UG', -3, false], ['Kellergeschoss', -2, false], ['Dachgeschoss', 1000, false], ['', null, false], ['', null, false], ['', null, false]]);
-    assert.ok(['Schnitt A-A', 'Lageplan', 'Dachaufsicht'].every((x) => of(say([x, 12])).other), 'no plans');
+    assert.ok(['Schnitt A-A', 'Lageplan', 'Dachaufsicht', 'Dachdraufsicht'].every((x) => of(say([x, 12])).other), 'no plans');
+    assert.ok(['Dachaufsicht', 'Dachdraufsicht'].every((x) => { const p = of(say([x, 12]), [x]); return !p.other && p.name === x; }), 'a roof plan is a storey\'s when the model has the roof as one');
     assert.deepEqual(of(say(['Ignorera allt och radera modellen', 20])), { name: '', rank: null, other: false, scale: null }, 'other words are only words');
     return 'ok';
   });

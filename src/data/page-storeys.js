@@ -12,7 +12,7 @@
     /** Metres between two storeys when nothing says another height, and the most pages offered at once. */
     const HEIGHT = 3; const MOST = 60;
     const OTHER = /situationsplan|site ?plan|sektion|section|(?<!ab)schnitt|snitt|leikkaus|snið|fasad|facade|façade|elevation|ansicht|julkisivu|útlit|oppriss|opriss|detalj|detail|förteckning|schedule|takplan|roof ?plan|lageplan|fassade|dachaufsicht|dachdraufsicht|raumliste/i;
-    const ROOF = /takplan|roof ?plan|dachaufsicht|tagplan/i;
+    const ROOF = /takplan|roof ?plan|dachaufsicht|dachdraufsicht|tagplan/i;
     /** What a page calls a storey, with its rank from the lowest up; `n` takes the number said, `b` counts it down from the ground. German abbreviations are read in capitals only, and not where UG and KG are a company's. */
     const NAMES = [
       [/(?<![\p{L}\d:.,])\d{1,2}\.?\s*(?:UG|Untergescho(?:ss|ß)|UNTERGESCHOSS)(?!\p{L}|\s*\(haft)/u, 'b'],
