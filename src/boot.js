@@ -227,6 +227,7 @@
     'src/data/place-versions.js',
     'src/data/heading-rows.js',
     'src/data/credit.js',
+    'src/data/project-ties.js',
     'src/data/whole-tables.js',
     'src/data/datasets.js',
     'src/data/version-watch.js',
@@ -814,10 +815,12 @@
       'src/analysis/notebooks.js',
       'src/analysis/ipynb.js',
     ] },
+    // What an AI may read of a server's projects: for the commands, and for what the app's own AI is sent.
+    { name: 'ai-policy', needs: [], scripts: ['src/data/ai-policy.js'] },
     // Flows and the app's commands, with Hantera's page for them; the shell wires its listeners when the group loads
     // (D.groups.whenLoaded) and loads it at start only when a flow runs at start. Styrning utifrån (api/remote) stays at start
     // and loads the group when the switch goes on and a bridge answers.
-    { name: 'flows', needs: ['draw', 'docgen'], scripts: [
+    { name: 'flows', needs: ['draw', 'docgen', 'ai-policy'], scripts: [
       'src/data/conditions.js',
       'src/data/flows.js',
       'src/data/command-register.js',
@@ -1017,7 +1020,7 @@
     ] },
     // The way there by the person's own server, for a tablet or a phone (P-2963): loaded when it is chosen in the dialog of the group chat.
     { name: 'relay', needs: ['cde'], scripts: ['src/api/relay.js', 'src/ui/settings/relay-part.js'] },
-    { name: 'ai-tools', needs: ['cde', 'draw'], scripts: [
+    { name: 'ai-tools', needs: ['cde', 'draw', 'ai-policy'], scripts: [
       'src/api/bsdd.js',
       'src/data/bsdd-check.js',
       'src/ai/stream.js',
@@ -1888,7 +1891,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.6.0-20261226-0840';
+  const BUILD = 'dataspatium-0.6.0-20261226-0935';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

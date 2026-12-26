@@ -105,7 +105,7 @@
      */
     function begin(o) {
       const at = new Date();
-      const entry = { id: at.toISOString() + '-' + String(++seq).padStart(4, '0') + Math.random().toString(36).slice(2, 5), at: at.toISOString(), ms: 0, by: { way: o.by.way, name: cut(masked(o.by.name || ''), 60), version: cut(masked(o.by.version || ''), 60) },
+      const entry = { id: at.toISOString() + '-' + String(++seq).padStart(4, '0') + Math.random().toString(36).slice(2, 5), at: at.toISOString(), ms: 0, by: { way: o.by.way, name: cut(masked(o.by.name || ''), 60), version: cut(masked(o.by.version || ''), 60), ...(o.by.device ? { device: true } : {}) },
         command: o.name, operation: o.operation || '', title: cut(masked(o.title), 300), args: short(o.args), writes: !!o.writes, mode: o.mode || null, dataset: o.dataset ? { id: o.dataset.id, name: o.dataset.name } : null,
         own: OWN.includes(o.by.way), parent: o.parent ? o.parent.id : null, approved: null, state: 'running', error: '', changed: null, made: [], undo: null, undone: null, live: true };
       live.set(entry.id, { entry, controller: new AbortController() });

@@ -29,7 +29,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ai/agent', ['ai/providers', 'ai/model-tools', 'ai/write-tools', 'ai/check-tools', 'ai/step-writer', 'ai/ref-paths', 'ai/change-script', 'ai/tool-choice'], (providers, tools, writeTools, checkTools, stepWriter, refPaths, script, choice) => {
+  D.define('ai/agent', ['ai/providers', 'ai/model-tools', 'ai/write-tools', 'ai/check-tools', 'ai/step-writer', 'ai/ref-paths', 'ai/change-script', 'ai/tool-choice', 'data/ai-policy'], (providers, tools, writeTools, checkTools, stepWriter, refPaths, script, choice, aiPolicy) => {
     const t = (k, p) => D.t(k, p);
     const MAX_RESULT_CHARS = 24000;
     const SYSTEM = [
@@ -255,6 +255,8 @@
      */
     async function ask(input) {
       const kit = input.kit || null;
+      // Data of a project that lets no AI outside the computer read it: refused before anything is sent, and followed in every tool.
+      const closed = await aiPolicy.closedTo(input.provider, [input.datasetId]);
       const changing = !kit && !!input.changeset;
       const building = changing && !!input.build;
       const checking = changing && !!input.check && !building;
@@ -277,7 +279,7 @@
       // Pictures and drawings go with the first message as image blocks (the providers put them in their own form).
       const images = Array.isArray(input.images) ? input.images.filter((im) => im && im.data) : [];
       const first = images.length ? [{ type: 'text', text: String(input.question) }].concat(images.flatMap((im) => (im.caption ? [{ type: 'text', text: String(im.caption) }] : []).concat([{ type: 'image', mediaType: im.mediaType || 'image/jpeg', data: im.data }]))) : String(input.question);
-      const messages = (input.history || []).slice().concat([{ role: 'user', content: first }]);
+      const messages = (await aiPolicy.past(input.provider, input.history || [])).concat([{ role: 'user', content: first }]);
       const earlier = (input.history || []).filter((m) => m.role === 'user').map((m) => (Array.isArray(m.content) ? m.content.map((/** @type {any} */ x) => x.text || '').join(' ') : String(m.content || '')));
       const usage = { input: 0, output: 0 };
       const steps = [];
@@ -316,7 +318,7 @@
             emit({ type: 'tool-start', name: call.name, args: call.args });
             const result = input.ask && call.name === ASK_TOOL.name
               ? await askPerson(input.ask, call.args, controller.signal, { pause, resume })
-              : kit ? await kitCall(kit, call)
+              : await aiPolicy.around(closed, async () => (kit ? await kitCall(kit, call)
               : server && server.has(call.name) ? await serverCall(server, call, controller.signal, { pause, resume })
               : checking && checkTools.has(call.name)
               ? await checkTools.call(findings, call.args, { datasetId: input.datasetId, photos: images })
@@ -328,7 +330,7 @@
               : checking && writeTools.has(call.name) ? checkTools.write(input.changeset, call.name, call.args)
               : changing && !checking && stepWriter.has(call.name) ? await write(input, call, controller.signal, { pause, resume })
               : sees && tools.isPicture(call.name) && pictures >= MAX_PICTURES ? { error: `no more pictures in this question (at most ${MAX_PICTURES}); answer with what you have` }
-              : await tools.call(input.datasetId, call.name, call.args, { images: sees, changeset: input.changeset });
+              : await tools.call(input.datasetId, call.name, call.args, { images: sees, changeset: input.changeset })));
             const ms = Math.round(performance.now() - t0);
             // The server's ids belong to its own version or copy, not to the open model.
             const theirs = !!server && server.has(call.name);

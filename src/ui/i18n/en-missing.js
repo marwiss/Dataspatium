@@ -10,5 +10,13 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
+    'aipolicy.refused': 'The project {project} on {server} only lets an AI on your own computer read its data. Whoever manages the project on the server can change that.',
+    'aipolicy.unread': 'The app cannot read which AI the project {project} on {server} allows. Until it can, only an AI on your own computer may read. Sign in to the server under Import and try again.',
+    'aipolicy.who': 'Whoever manages the project on {server} can change that.',
+    'aipolicy.code': 'Code can read every dataset in the app, and at least one is closed to an AI from outside. {why}',
+    'aipolicy.withheld': '{n} entries are left out. {why}',
+    'aipolicy.withheld.one': '1 entry is left out. {why}',
+    'aipolicy.held': 'The answer is not handed out. {why}',
+    'aipolicy.held.done': 'The command is done, but its answer is not handed out. {why}',
   }));
 })();

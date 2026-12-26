@@ -68,7 +68,7 @@
             });
             ex.answer = r.answer; ex.usage = r.usage; ex.all = r.steps;
             s.messages = r.messages;
-            if (r.stopped === 'answered' && r.answer) assistant.remember({ task, answer: r.answer }).catch((err) => console.error('[assistant] memory', err));
+            if (r.stopped === 'answered' && r.answer) assistant.remember({ task, answer: r.answer, local: r.local }).catch((err) => console.error('[assistant] memory', err));
           } catch (err) {
             ex.error = String((err && err.message) || err);
             if (!s.task) s.task = task; // to send again, once what was wrong is mended

@@ -116,6 +116,7 @@
     'opencde6.test.js': 1.1,
     'ai.test.js': 1.8,
     'ai-change.test.js': 18.7,
+    'ai-policy.test.js': 0.2,
     'ai-proposals.test.js': 0.2,
     'ai-build.test.js': 0.2,
     'ai-check.test.js': 0.5,
