@@ -1323,6 +1323,17 @@
         const box = await until(() => q('[data-plan-parts-dialog]'), 'the dialog'); await shot('fraga'); press(Array.from(box.closest('dialog').querySelectorAll('.dm-dialog-actions dm-button')).pop());
         const group = await until(() => q('[data-plan-parts-kind="stair"]'), 'the stairs'); group.querySelector('.dm-collapsible-head').click(); await wait(500); await shot('fynd', { show: '[data-plan-parts-kind="stair"] li:last-child' });
       } },
+      { name: 'p2903-trappor', async run() {
+        const line = (x1, y1, x2, y2) => [0, 'LINE', 8, 'A-STAIR', 10, x1, 20, y1, 11, x2, 21, y2]; const risers = (n, x, y0, y1) => Array.from({ length: n }, (_v, i) => line(x + 270 * i, y0, x + 270 * i, y1));
+        const on = (r, a) => [6500 + r * Math.cos(a * Math.PI / 180), 1500 + r * Math.sin(a * Math.PI / 180)]; const tread = (y) => line(810, y, 1810, y);
+        const ents = [...risers(4, 0, 0, 1000), line(810, 1000, 1387, 0), line(810, 1000, 1810, 423), ...[1000, 1270, 1540, 1810].map(tread), line(810, 1810, 1810, 2387), line(810, 1810, 1387, 2810), ...risers(4, 0, 1810, 2810), line(0, 500, 1310, 500), line(1310, 500, 1310, 2310), line(1310, 2310, 0, 2310), line(0, 2310, 150, 2380), line(0, 2310, 150, 2240),
+          ...Array.from({ length: 15 }, (_v, i) => line(...on(100, 22 * i), ...on(1000, 22 * i))), [0, 'CIRCLE', 8, 'A-STAIR', 10, 6500, 20, 1500, 40, 100], [0, 'ARC', 8, 'A-STAIR', 10, 6500, 20, 1500, 40, 600, 50, 10, 51, 300], ...[0.3, -0.5].map((d) => { const p = on(600, 300); const a = 210 * Math.PI / 180 + d; return line(...p, p[0] + 150 * Math.cos(a), p[1] + 150 * Math.sin(a)); })];
+        const drawing = await s.file('trappor.dxf', [0, 'SECTION', 2, 'HEADER', 9, '$INSUNITS', 70, 4, 0, 'ENDSEC', 0, 'SECTION', 2, 'ENTITIES', ...ents.flat(), 0, 'ENDSEC', 0, 'EOF'].join('\n') + '\n', 'Trappor i plan 1'); await s.draw(await s.model(D.require('tests/fixtures/ifc').ifcText({ walls: 1 }), 'Trapphuset')); await storey();
+        const under = await until(() => { const x = q('[data-model-plan-underlays]'); return x && x._dmUnderlays && x; }, 'Underlag'); await under._dmUnderlays.ready; if (!under._dmUnderlays.state.open) press('[data-plan-underlays-toggle]');
+        await set('[data-plan-underlays-add]', drawing.id + '|dxf'); press(await until(() => q('[data-plan-underlay-parts]'), 'Bygg delar'));
+        const box = await until(() => q('[data-plan-parts-dialog]'), 'the dialog'); await shot('fraga'); press(Array.from(box.closest('dialog').querySelectorAll('.dm-dialog-actions dm-button')).pop());
+        const group = await until(() => q('[data-plan-parts-kind="stair"]'), 'the stairs'); group.querySelector('.dm-collapsible-head').click(); await wait(500); await shot('fynd', { show: '[data-plan-parts-kind="stair"] li:last-child' });
+      } },
       { name: 'natt-ansvar', async run() { await s.open(await s.house()); press(await until(() => q('[data-model-party-parts]'), 'Ansvar per fackområde')); await until(() => q('[data-party-parts]'), 'the dialog'); await shot('dialog'); } },
       { name: 'natt-exportera', async run() {
         const ds = await s.house(); await s.mode('exportera', ds);

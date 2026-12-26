@@ -91,7 +91,9 @@
         if (key) {
           const other = key === 'stair' ? 'ramp' : 'stair';
           if (given(a.shape) || given(a[other]) || given(a.curtain) || given(a.host)) throw new Error(`an ${op.ifc_class} takes ${key}, not shape, ${other}, curtain or host`);
-          const wrong = ['landing', 'turn', 'first', 'angle', 'spiral', 'winders'].filter((f) => a[key] && given(a[key][f]));
+          // A flight of a stair may wind (catalogue 1.128.0); its landings and other flights are the stair's own parts.
+          const winds = key === 'stair' && a.stair && given(a.stair.winders) && a.stair.winders !== 0;
+          const wrong = (winds ? ['landing', 'spiral'] : ['landing', 'turn', 'first', 'angle', 'spiral', 'winders', 'more_turns']).filter((f) => a[key] && given(a[key][f]));
           if (wrong.length) throw new Error(`one flight has no ${wrong.join(' or ')}: make the landing as a slab with part_of (create_slab), and the next flight by itself`);
           if (given(a.part_of)) {
             op.part_of = k.wholeRef(cs, a.part_of, 'part_of', ['create_element']);
