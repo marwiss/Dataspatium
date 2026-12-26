@@ -22,7 +22,7 @@ Läser.
 
 Inga argument.
 
-Svar: `datasets`.
+Svar: `datasets`, `withheld`.
 
 Exempel:
 
@@ -75,6 +75,9 @@ Argument:
 - `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
 - `columns` (lista, får utelämnas): kolumnernas namn, eller null för alla.
 - `filters` (lista, får utelämnas): villkor som alla ska gälla, eller null.
+- `filters[].column` (text): kolumnens namn.
+- `filters[].op` (text): jämförelse: `=`, `!=`, `<`, `<=`, `>`, `>=`, `contains`, `starts_with`, `is_null`, `not_null`.
+- `filters[].value` (text, tal, ja eller nej, får utelämnas): värdet att jämföra med; null för is_null och not_null.
 - `order_by` (text, får utelämnas): kolumn att ordna efter.
 - `descending` (ja eller nej, får utelämnas): ordna från det största.
 - `limit` (heltal, får utelämnas): antal rader, 1–200.
@@ -161,6 +164,9 @@ Argument:
 - `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
 - `group_by` (lista, får utelämnas): kolumnerna att gruppera efter, eller null för hela tabellen.
 - `measures` (lista): vad som räknas ut för varje grupp.
+- `measures[].function` (text): `sum`, `avg`, `min`, `max`, `count`, `count_distinct`, `median`.
+- `measures[].column` (text, får utelämnas): kolumnen att räkna på; null bara för count, som då räknar raderna.
+- `measures[].name` (text, får utelämnas): den nya kolumnens namn, eller null för funktionen och kolumnen.
 - `name` (text, får utelämnas): den nya datamängdens namn, eller null för appens eget.
 
 Svar: `id`, `name`, `rows`, `columns`.
@@ -190,6 +196,8 @@ Argument:
 - `left` (text): datamängdens id eller exakta namn, ur list_datasets.
 - `right` (text): datamängdens id eller exakta namn, ur list_datasets.
 - `keys` (lista): kolumnparen som ska vara lika, alla.
+- `keys[].left` (text)
+- `keys[].right` (text)
 - `type` (text, får utelämnas): left behåller alla rader i left, inner bara de som har en träff (left): `left`, `inner`.
 - `columns` (lista, får utelämnas): kolumnerna att ta från right, eller null för alla utom nycklarna.
 - `name` (text, får utelämnas): den nya datamängdens namn, eller null för appens eget.
@@ -220,21 +228,22 @@ Argument:
 
 - `datasets` (lista): datamängdernas id eller exakta namn, i radernas ordning.
 - `name` (text, får utelämnas): den nya datamängdens namn, eller null för appens eget.
+- `source_column` (text, får utelämnas): namnet på en ny första kolumn med namnet på datamängden som raden kom från, eller null för ingen.
 
 Svar: `id`, `name`, `rows`, `columns`.
 
 Exempel:
 
 ```sh
-python tools/dataspatium.py run create_combined_table --args '{"datasets": ["Mätning 2025", "Mätning 2026"], "name": "Mätningar"}'
+python tools/dataspatium.py run create_combined_table --args '{"datasets": ["Mätning 2025", "Mätning 2026"], "name": "Mätningar", "source_column": "mätning"}'
 ```
 
 ```python
-await dm_run("create_combined_table", datasets=["Mätning 2025", "Mätning 2026"], name="Mätningar")
+await dm_run("create_combined_table", datasets=["Mätning 2025", "Mätning 2026"], name="Mätningar", source_column="mätning")
 ```
 
 ```r
-dm_run("create_combined_table", datasets = c("Mätning 2025", "Mätning 2026"), name = "Mätningar")
+dm_run("create_combined_table", datasets = c("Mätning 2025", "Mätning 2026"), name = "Mätningar", source_column = "mätning")
 ```
 
 ### find_similar_values
@@ -275,7 +284,7 @@ Argument:
 
 - `type` (text): vad som ska listas: `flows`, `charts`, `dashboards`, `documents`, `scripts`, `lists`.
 
-Svar: `items`.
+Svar: `items`, `withheld`.
 
 Exempel:
 
@@ -435,8 +444,9 @@ Argument:
 - `dataset` (text, får utelämnas): datamängden med ärenden: id eller exakt namn; null för alla.
 - `issue` (text, får utelämnas): bara det här: dess guid eller exakta titel; null för alla.
 - `status` (text, får utelämnas): bara de med den här statusen; null för alla.
+- `elements` (lista, får utelämnas): bara de som pekar på något av de här GlobalId:na; null för alla.
 
-Svar: `datasets`, `issues`, `total`, `truncated`.
+Svar: `datasets`, `issues`, `total`, `truncated`, `withheld`.
 
 Exempel:
 
@@ -570,7 +580,7 @@ Argument:
 - `text` (text, får utelämnas): ord som ska finnas i namnet eller beskrivningen.
 - `source` (text, får utelämnas): en källas id eller exakta namn, för att få dess hämtningar.
 
-Svar: `sources`, `more`, `endpoints`, `endpoints_more`.
+Svar: `sources`, `more`, `endpoints`, `endpoints_more`, `withheld`.
 
 Exempel:
 
@@ -614,6 +624,59 @@ await dm_run("fetch_source", source="geodataportalen", endpoint="search", values
 
 ```r
 dm_run("fetch_source", source = "geodataportalen", endpoint = "search", values = list(q = "detaljplan"), name = NULL, max_pages = NULL)
+```
+
+### list_linked_files
+
+Listar filerna som ett sökresultat pekar på.
+
+Läser.
+
+Argument:
+
+- `dataset` (text): datamängden med sökresultatet: id eller exakt namn.
+
+Svar: `dataset`, `source`, `at_a_time`, `more`, `files`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_linked_files --args '{"dataset": "Ortofoton över Umeå"}'
+```
+
+```python
+await dm_run("list_linked_files", dataset="Ortofoton över Umeå")
+```
+
+```r
+dm_run("list_linked_files", dataset = "Ortofoton över Umeå")
+```
+
+### fetch_linked_files
+
+Hämtar filer som ett sökresultat pekar på till nya datamängder.
+
+Ändrar; kan behöva fråga dig, och körs därför inte i ett flöde vid start.
+
+Argument:
+
+- `dataset` (text): datamängden med sökresultatet: id eller exakt namn.
+- `files` (lista): filernas adresser, eller deras namn när inga två heter lika.
+
+Svar: `datasets`, `errors`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run fetch_linked_files --args '{"dataset": "Ortofoton över Umeå", "files": ["658_67.tif"]}'
+```
+
+```python
+await dm_run("fetch_linked_files", dataset="Ortofoton över Umeå", files=["658_67.tif"])
+```
+
+```r
+dm_run("fetch_linked_files", dataset = "Ortofoton över Umeå", files = list("658_67.tif"))
 ```
 
 ### create_dataset
@@ -740,7 +803,7 @@ Argument:
 - `group` (text, får utelämnas): table (också null): allt som apply_operation kör; check: kontrollerna som run_check kör; analysis: analyserna som run_analysis kör; model: modelleringens operationer i ifc-model-ops och modellens läsverktyg; plan, layer, drawing: planernas, kartlagrens och DXF-ritningarnas; eller en del av table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code).
 - `text` (text, får utelämnas): sökord som alla ska finnas i adressen, titeln eller beskrivningen; med group null söks alla grupper.
 
-Svar: `operations`, `groups`, `form`, `version`.
+Svar: `operations`, `groups`, `form`, `version`, `partly`.
 
 Exempel:
 
@@ -812,7 +875,7 @@ dm_run("apply_operation", dataset = "Befolkning", operation = "rename_column", p
 
 ### undo
 
-Ångrar det senaste steget i en datamängds recept.
+Ångrar det senaste steget i en datamängd, även ritblad, underlag, tidplanens regler och gestaltningsalternativ som ett kommando har ändrat.
 
 Ändrar.
 
@@ -919,6 +982,62 @@ await dm_run("run_check", dataset="Huset", check="check.rooms", arguments={"leas
 
 ```r
 dm_run("run_check", dataset = "Huset", check = "check.rooms", arguments = list(least = 7))
+```
+
+### compare_inspections
+
+Jämför två besiktningar byggdel för byggdel.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): en tabell med fynd från en besiktning: datamängdens id eller exakta namn.
+- `other` (text): den andra besiktningen av samma byggnad, i valfri ordning.
+- `change` (text, får utelämnas): bara de byggdelar som detta har hänt med, eller null för alla: `worse`, `new`, `same`, `better`, `unsure`, `gone`, `removed`, `apart`.
+- `limit` (heltal, får utelämnas): det största antalet byggdelar i listan, eller null för 200.
+
+Svar: `earlier`, `later`, `counts`, `more`, `elements`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run compare_inspections --args '{"dataset": "Inspektion 2026", "other": "Inspektion 2024", "change": "worse", "limit": null}'
+```
+
+```python
+await dm_run("compare_inspections", dataset="Inspektion 2026", other="Inspektion 2024", change="worse", limit=None)
+```
+
+```r
+dm_run("compare_inspections", dataset = "Inspektion 2026", other = "Inspektion 2024", change = "worse", limit = NULL)
+```
+
+### create_inspection_comparison
+
+Sparar en jämförelse av två besiktningar som tabell.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): en tabell med fynd från en besiktning: datamängdens id eller exakta namn.
+- `other` (text): den andra besiktningen av samma byggnad, i valfri ordning.
+
+Svar: `id`, `name`, `kind`, `rows`, `counts`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_inspection_comparison --args '{"dataset": "Inspektion 2026", "other": "Inspektion 2024"}'
+```
+
+```python
+await dm_run("create_inspection_comparison", dataset="Inspektion 2026", other="Inspektion 2024")
+```
+
+```r
+dm_run("create_inspection_comparison", dataset = "Inspektion 2026", other = "Inspektion 2024")
 ```
 
 ### list_analyses
@@ -1070,26 +1189,38 @@ Läser; från nivån BIM och GIS.
 Argument:
 
 - `a` (objekt): den första mängden.
-- `b` (objekt): den andra mängden.
+- `a.dataset` (text): modellen: datamängdens id eller exakta namn.
+- `a.types` (lista, får utelämnas): IFC-klasser; null för alla objekt.
+- `a.where` (objekt, får utelämnas): villkor som alla ska gälla; null för inga.
+- `a.where.storey` (text, får utelämnas): bara det som står på den här våningen; exakt namn.
+- `a.where.system` (text, får utelämnas): bara det som hör till det här systemet (IfcSystem och dess slag); exakt namn.
+- `a.where.property` (objekt, får utelämnas): bara det som har den här egenskapen; objektets eget värde går före typens.
+- `a.where.property.set` (text): egenskapsuppsättningen, till exempel Pset_DoorCommon.
+- `a.where.property.name` (text): egenskapen, till exempel FireRating.
+- `a.where.property.value` (text, tal, ja eller nej, får utelämnas): värdet, null för vilket som helst: en text exakt, ett tal i filens enhet, eller true eller false för ett ja- eller nej-värde; texten "true" är inget sådant värde.
+- `a.where.property.missing` (ja eller nej, får utelämnas): true för de objekt som saknar egenskapen, och då är value null; null för nej.
+- `b` (objekt): den andra mängden. Samma fält som `a`.
 - `mode` (text): vad som räknas som en krock: `intersection`, `clearance`.
 - `tolerance` (tal, får utelämnas): hur djupt objekt får gå in i varandra, i meter; null för 0,002, som appen och servern har gemensamt.
 - `clearance` (tal, får utelämnas): avståndet som krävs i läget clearance; null för 0,05.
 - `limit` (heltal, får utelämnas): högst så många fynd i svaret; null för 200.
+- `group_by` (text, får utelämnas): element delar in krockarna i grupper, var och en under det av de två objekten som har flest krockar, a när de har lika många; null för inga grupper: `element`.
+- `group_limit` (heltal, får utelämnas): högst så här många grupper i svaret, null för 200; läses bara med group_by.
 
-Svar: `count`, `set_a`, `set_b`, `untried`, `clashes`, `truncated`.
+Svar: `count`, `set_a`, `set_b`, `untried`, `clashes`, `truncated`, `groups`, `group_count`, `groups_truncated`.
 
 Exempel:
 
 ```sh
-python tools/dataspatium.py run find_clashes --args '{"a": {"dataset": "Huset", "types": ["IfcWall"]}, "b": {"dataset": "Installationer", "types": ["IfcDuctSegment"]}, "mode": "intersection"}'
+python tools/dataspatium.py run find_clashes --args '{"a": {"dataset": "Installationer", "types": ["IfcDuctSegment"], "where": {"storey": "Plan 2", "system": "Tilluft 1", "property": null}}, "b": {"dataset": "Stomme", "types": ["IfcBeam"], "where": null}, "mode": "intersection", "group_by": "element", "limit": 50}'
 ```
 
 ```python
-await dm_run("find_clashes", a={"dataset": "Huset", "types": ["IfcWall"]}, b={"dataset": "Installationer", "types": ["IfcDuctSegment"]}, mode="intersection")
+await dm_run("find_clashes", a={"dataset": "Installationer", "types": ["IfcDuctSegment"], "where": {"storey": "Plan 2", "system": "Tilluft 1", "property": None}}, b={"dataset": "Stomme", "types": ["IfcBeam"], "where": None}, mode="intersection", group_by="element", limit=50)
 ```
 
 ```r
-dm_run("find_clashes", a = list(dataset = "Huset", types = list("IfcWall")), b = list(dataset = "Installationer", types = list("IfcDuctSegment")), mode = "intersection")
+dm_run("find_clashes", a = list(dataset = "Installationer", types = list("IfcDuctSegment"), where = list(storey = "Plan 2", system = "Tilluft 1", property = NULL)), b = list(dataset = "Stomme", types = list("IfcBeam"), where = NULL), mode = "intersection", group_by = "element", limit = 50)
 ```
 
 ### find_elements
@@ -1223,7 +1354,7 @@ Argument:
 - `whole` (ja eller nej, får utelämnas): ja läser alltid hela filerna och nej bara det som de ändrade raderna rör; null väljer själv, och svaret är detsamma.
 - `entries` (heltal, får utelämnas): hur många objekt varje lista nämner som mest (200); truncated säger när det finns fler.
 
-Svar: `by`, `unit_scale`, `added`, `removed`, `changed`, `replaced`, `replaced_count`, `truncated`, `unplaced`, `unplaced_count`, `shared`, `shared_count`, `same`, `dangling`, `dangling_count`, `nameless`, `nameless_count`, `unread`, `unread_count`, `read`, `why`.
+Svar: `by`, `unit_scale`, `added`, `removed`, `changed`, `replaced`, `replaced_count`, `replaced_unsure`, `replaced_unsure_count`, `undrawn`, `truncated`, `unplaced`, `unplaced_count`, `shared`, `shared_count`, `same`, `dangling`, `dangling_count`, `nameless`, `nameless_count`, `unread`, `unread_count`, `read`, `why`.
 
 Exempel:
 
@@ -1237,6 +1368,34 @@ await dm_run("compare_versions", a="Huset", b="Huset ny", by_guid=None, whole=No
 
 ```r
 dm_run("compare_versions", a = "Huset", b = "Huset ny", by_guid = NULL, whole = NULL, entries = NULL)
+```
+
+### compare_model_groups
+
+Jämför grupper, egenskapsmallar, tidplaner och kostnader i två modeller.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `a` (text): den tidigare modellen: datamängdens id eller exakta namn, från list_datasets.
+- `b` (text): den senare modellen, på samma sätt.
+- `limit` (heltal, får utelämnas): hur många rader varje lista har som mest (200).
+
+Svar: `a`, `b`, `new_guids`, `groups`, `templates`, `schedules`, `costs`, `not_compared`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run compare_model_groups --args '{"a": "Huset", "b": "Huset ny", "limit": null}'
+```
+
+```python
+await dm_run("compare_model_groups", a="Huset", b="Huset ny", limit=None)
+```
+
+```r
+dm_run("compare_model_groups", a = "Huset", b = "Huset ny", limit = NULL)
 ```
 
 ### list_schedule_rules
@@ -1278,6 +1437,13 @@ Argument:
 - `dataset` (text): modellen: datamängdens id eller exakta namn.
 - `schedule` (text, får utelämnas): tidplanens namn, nummer eller GlobalId, eller null när modellen har en.
 - `rules` (lista): alla regler i ordning; en tom lista tar bort dem.
+- `rules[].task` (text, får utelämnas): uppgiften med sitt GlobalId, sin kod eller sitt namn; null med by.
+- `rules[].by` (text, får utelämnas): i stället för en uppgift, varje uppgift vars kod står i det här fältet hos elementet: `tag`, `type_name`, `object_type`, `classification`, `name`, `storey`, `property`.
+- `rules[].storey` (text, får utelämnas)
+- `rules[].ifc_class` (text, får utelämnas)
+- `rules[].type` (text, får utelämnas): typens namn eller elementets ObjectType.
+- `rules[].property` (text, får utelämnas): en egenskap som Uppsättning.Namn, till exempel Pset_WallCommon.LoadBearing.
+- `rules[].value` (text, får utelämnas): egenskapens värde; null för vilket som helst som är ifyllt.
 
 Svar: `dataset`, `schedule`, `rules`, `adds`, `without_task`, `without_elements`, `steps`, `more_steps`.
 
@@ -1453,7 +1619,7 @@ Argument:
 
 - `dataset` (text, får utelämnas): bara de för den här modellen, eller null för alla.
 
-Svar: `models`.
+Svar: `models`, `withheld`.
 
 Exempel:
 
@@ -1481,6 +1647,8 @@ Argument:
 - `name` (text, får utelämnas): den nya datamängdens namn, eller null för appens eget.
 - `files` (lista, får utelämnas): modellerna att länka till den, eller null för de som är länkade nu.
 - `responsible` (lista, får utelämnas): vem som ansvarar för vilken fil.
+- `responsible[].dataset` (text)
+- `responsible[].responsible` (text): ett företag, ett fackområde eller en roll.
 - `keep_versions` (ja eller nej, får utelämnas): true för att också spara en version av varje fil, så att den kan visas senare; det tar lika mycket plats som filerna.
 
 Svar: `id`, `name`, `model`, `saved_at`, `files`, `views`, `issues`.
@@ -1510,6 +1678,8 @@ Argument:
 - `coordination` (text): samordningsmodellen: datamängdens id eller exakta namn, från list_coordination_models.
 - `name` (text, får utelämnas): ett nytt namn, eller null för att behålla det.
 - `responsible` (lista, får utelämnas): vem som ansvarar för vilken fil.
+- `responsible[].dataset` (text)
+- `responsible[].responsible` (text): ett företag, ett fackområde eller en roll.
 - `keep_versions` (ja eller nej, får utelämnas): true för att också spara en version av varje fil, så att den kan visas senare; det tar lika mycket plats som filerna.
 
 Svar: `id`, `name`, `model`, `saved_at`, `files`, `views`, `issues`.
@@ -1592,6 +1762,8 @@ Argument:
 - `dataset` (text): modellen: datamängdens id eller exakta namn.
 - `question` (text): det som inte är bestämt än, till exempel Trappans läge.
 - `alternatives` (lista): alternativen i ordning.
+- `alternatives[].name` (text)
+- `alternatives[].elements` (lista): dess elements GlobalId.
 - `shown` (text, får utelämnas): alternativet som ska visas, eller null för alla.
 
 Svar: `dataset`, `question`, `shown`, `alternatives`.
@@ -1622,6 +1794,8 @@ Argument:
 - `question` (text): frågans namn, från list_design_questions.
 - `name` (text, får utelämnas): ett nytt namn, eller null för att behålla det.
 - `alternatives` (lista, får utelämnas): alla alternativ, eller null för att behålla dem.
+- `alternatives[].name` (text)
+- `alternatives[].elements` (lista): dess elements GlobalId.
 - `shown` (text, får utelämnas): alternativet som ska visas, en tom text för alla, eller null för att behålla det.
 
 Svar: `dataset`, `question`, `shown`, `alternatives`.
@@ -1677,7 +1851,7 @@ Argument:
 
 - `dataset` (text): en IFC-modell: datamängdens id eller exakta namn, ur list_datasets.
 - `groups` (lista, får utelämnas): vad raderna gäller, högst två (type, IFC-klassen).
-- `category` (text, får utelämnas): bara den här kategorin i modellens tabell, som byggdel, eller null för alla.
+- `category` (text, får utelämnas): bara den här kategorin i modellens tabell, som byggdel, eller null för alla; det är ingen IFC-klass.
 - `source` (text, får utelämnas): filens mängder, filens och geometrins för det som saknas, eller geometrins (file): `file`, `mixed`, `geometry`.
 - `against` (text, får utelämnas): en annan modell (datamängdens id eller exakta namn), eller numret på en sparad version av den här, för att lista det som skiljer.
 - `limit` (heltal, får utelämnas): hur många rader varje lista har som mest (200).
@@ -1728,6 +1902,34 @@ await dm_run("create_quantity_list", dataset="Huset", groups=["material"], categ
 dm_run("create_quantity_list", dataset = "Huset", groups = list("material"), category = "byggdel", source = NULL, name = NULL)
 ```
 
+### list_costs
+
+Listar en modells kalkyler, vad posterna kostar och vilka byggdelar som saknar kostnad.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): en IFC-modell: datamängdens id eller exakta namn, ur list_datasets.
+- `schedule` (text, får utelämnas): bara den här kalkylen, med dess namn eller GlobalId.
+- `limit` (heltal, får utelämnas): hur många rader varje lista har som mest (200).
+
+Svar: `dataset`, `currency`, `schedules`, `items`, `more`, `elements`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_costs --args '{"dataset": "Huset", "schedule": null, "limit": null}'
+```
+
+```python
+await dm_run("list_costs", dataset="Huset", schedule=None, limit=None)
+```
+
+```r
+dm_run("list_costs", dataset = "Huset", schedule = NULL, limit = NULL)
+```
+
 ### compute_climate
 
 Räknar ut en modells klimatpåverkan i byggskedet.
@@ -1741,7 +1943,7 @@ Argument:
 - `value` (text, får utelämnas): vilket av Boverkets två värden för A1-A3 (conservative); andra databaser har ett: `conservative`, `typical`.
 - `limit` (heltal, får utelämnas): hur många material som nämns i lacking som mest (200).
 
-Svar: `dataset`, `by`, `source`, `value`, `total_kg`, `complete`, `area_m2`, `per_m2_kg`, `groups`, `site_energy`, `rows`, `counted`, `lacking`, `lacking_more`, `without_a4`, `without_a5`, `proposed`, `undecided`, `uncertain`, `left_out`.
+Svar: `dataset`, `by`, `source`, `value`, `total_kg`, `complete`, `area_m2`, `per_m2_kg`, `groups`, `site_energy`, `rows`, `counted`, `lacking`, `lacking_more`, `without_a4`, `without_a5`, `proposed`, `is_external`, `undecided`, `uncertain`, `left_out`.
 
 Exempel:
 
@@ -1755,6 +1957,119 @@ await dm_run("compute_climate", dataset="Huset", by=None, value=None, limit=None
 
 ```r
 dm_run("compute_climate", dataset = "Huset", by = NULL, value = NULL, limit = NULL)
+```
+
+### compute_climate_life_cycle
+
+Räknar ut en modells klimatpåverkan under hela livscykeln, modul för modul.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): en IFC-modell: datamängdens id eller exakta namn, ur list_datasets.
+- `value` (text, får utelämnas): vilket av Boverkets två värden för A1-A3 (conservative); andra databaser har ett: `conservative`, `typical`.
+
+Svar: `dataset`, `source`, `value`, `years`, `replacements`, `area_m2`, `total_kg`, `per_m2_kg`, `complete`, `modules`, `groups`, `limits`, `open`, `energy_withheld`, `is_external`, `left_out`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run compute_climate_life_cycle --args '{"dataset": "Huset", "value": null}'
+```
+
+```python
+await dm_run("compute_climate_life_cycle", dataset="Huset", value=None)
+```
+
+```r
+dm_run("compute_climate_life_cycle", dataset = "Huset", value = NULL)
+```
+
+### list_climate_materials
+
+Listar en modells material med klimatresurs och det som saknar siffra.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `lacking` (ja eller nej, får utelämnas): true: bara de material som saknar siffra.
+- `text` (text, får utelämnas): ord att söka efter bland databasens resurser.
+- `limit` (heltal, får utelämnas): högst så många rader i varje lista (200).
+
+Svar: `dataset`, `source`, `materials`, `more`, `resources`, `resources_more`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_climate_materials --args '{"dataset": "Huset", "lacking": true, "text": "betong", "limit": null}'
+```
+
+```python
+await dm_run("list_climate_materials", dataset="Huset", lacking=True, text="betong", limit=None)
+```
+
+```r
+dm_run("list_climate_materials", dataset = "Huset", lacking = TRUE, text = "betong", limit = NULL)
+```
+
+### change_climate_data
+
+Väljer klimatresurser för en modells material.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `resources` (text): en resurs per material, som JSON: {"materialets nyckel eller namn": resursens id, null eller ""}.
+
+Svar: `dataset`, `changed`, `lacking`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run change_climate_data --args '{"dataset": "Huset", "resources": "{\"Betong\": \"6000000001\"}"}'
+```
+
+```python
+await dm_run("change_climate_data", dataset="Huset", resources="{\"Betong\": \"6000000001\"}")
+```
+
+```r
+dm_run("change_climate_data", dataset = "Huset", resources = "{\"Betong\": \"6000000001\"}")
+```
+
+### change_climate_life_cycle
+
+Anger uppgifter för klimatberäkningen av en modells hela livscykel.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `declarations` (text, får utelämnas): JSON: {"materialets nyckel eller namn" (list_climate_materials): {"number", "value": kg CO2e per enhet för A1-A3, "unit": kg, m3, m2 eller st, "indicator": GWP-GHG, GWP-fossil eller GWP-total, "for_waste": true när det även gäller spillet} eller null}.
+- `materials` (text, får utelämnas): JSON: {"materialets nyckel eller namn": {"source", "kind": epd eller default, "unit", "indicator", "no_biogenic": true när produkten inte innehåller biogent kol, "service_life": hela år, "values": {modul: kg CO2e per enhet}} eller null}; modulerna a1a3, a4, a5, b1, b2, b3, c1, c2, c3, c4, d1.
+- `lives` (text, får utelämnas): JSON: {"typens namn, eller IFC-klassen för byggdelar utan typ": {"years": hela år, "source"} eller null}.
+- `building` (text, får utelämnas): JSON: {modul: {"kg": kg CO2e, "per_m2": true när det gäller per kvadratmeter bruttoarea, "kind": own eller default, "source"} eller null}; modulerna b1, b2, b3, b4, c1, c2, c3, c4, d1.
+
+Svar: `dataset`, `changed`, `open`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run change_climate_life_cycle --args '{"dataset": "Huset", "declarations": null, "materials": "{\"Betong\": {\"source\": \"EPD 123\", \"kind\": \"epd\", \"unit\": \"kg\", \"indicator\": \"GWP-GHG\", \"service_life\": 60, \"values\": {\"c3\": 0.01}}}", "lives": null, "building": null}'
+```
+
+```python
+await dm_run("change_climate_life_cycle", dataset="Huset", declarations=None, materials="{\"Betong\": {\"source\": \"EPD 123\", \"kind\": \"epd\", \"unit\": \"kg\", \"indicator\": \"GWP-GHG\", \"service_life\": 60, \"values\": {\"c3\": 0.01}}}", lives=None, building=None)
+```
+
+```r
+dm_run("change_climate_life_cycle", dataset = "Huset", declarations = NULL, materials = "{\"Betong\": {\"source\": \"EPD 123\", \"kind\": \"epd\", \"unit\": \"kg\", \"indicator\": \"GWP-GHG\", \"service_life\": 60, \"values\": {\"c3\": 0.01}}}", lives = NULL, building = NULL)
 ```
 
 ### check_model_changes
@@ -1811,6 +2126,66 @@ await dm_run("change_model", dataset="Huset", steps=[{"tool": "set_status", "ids
 
 ```r
 dm_run("change_model", dataset = "Huset", steps = list(list(tool = "set_status", ids = list("2O2Fr$t4X7Zf8NOew3FLOH"), status = "EXISTING")), note = "Befintlig vägg")
+```
+
+### generate_site_steps
+
+Föreslår stegen till en platsmodell ur ett område på kartan.
+
+Läser; kan behöva fråga dig, och körs därför inte i ett flöde vid start; från nivån BIM och GIS.
+
+Argument:
+
+- `area` (text): området i WGS 84 som JSON: [väster, söder, öster, norr] eller dess punkter [[longitud, latitud], …].
+- `dataset` (text, får utelämnas): den modell med läge på kartan som stegen gäller; null för en ny.
+- `cell` (tal, får utelämnas): terrängens cell i meter; null för den finaste som området tillåter.
+- `terrain` (ja eller nej, får utelämnas): false utelämnar terrängen; null: med terräng.
+- `layers` (text, får utelämnas): det som står och ligger där, som JSON: [{"kind": buildings (byggnader), boundaries (fastighetsgränser), plan (detaljplan), roads (vägar), water (vatten), landcover (marktäcke) eller trees (träd), "dataset": id eller namn, "heights": ett punktmoln för byggnadernas höjder, "most": högst så många träd}].
+- `building_height` (tal, får utelämnas): en byggnads höjd i meter när källan saknar den (6).
+- `road_width` (tal, får utelämnas): en vägs bredd i meter när källan saknar den (6).
+
+Svar: `dataset`, `area_m2`, `cell_m`, `municipality`, `crs`, `elevation`, `new_model`, `layers`, `step_count`, `steps`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run generate_site_steps --args '{"area": "[15.21, 59.27, 15.214, 59.272]", "dataset": null, "cell": null, "terrain": null, "layers": "[{\"kind\": \"buildings\", \"dataset\": \"Byggnader\"}]", "building_height": null, "road_width": null}'
+```
+
+```python
+await dm_run("generate_site_steps", area="[15.21, 59.27, 15.214, 59.272]", dataset=None, cell=None, terrain=None, layers="[{\"kind\": \"buildings\", \"dataset\": \"Byggnader\"}]", building_height=None, road_width=None)
+```
+
+```r
+dm_run("generate_site_steps", area = "[15.21, 59.27, 15.214, 59.272]", dataset = NULL, cell = NULL, terrain = NULL, layers = "[{\"kind\": \"buildings\", \"dataset\": \"Byggnader\"}]", building_height = NULL, road_width = NULL)
+```
+
+### compute_georeference
+
+Räknar ut modellens läge på kartan ur punkter som är kända i båda.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `points` (text): punkterna som JSON: [{"x", "y" i modellen i meter, "east", "north" på kartan}, …].
+- `crs` (text): kartans koordinatsystem, till exempel EPSG:3006.
+- `height` (tal, får utelämnas): höjden över havet för modellens nolla; null när den inte är känd.
+
+Svar: `crs`, `eastings`, `northings`, `rotation`, `latitude`, `longitude`, `scale`, `residuals_m`, `rms_m`, `checked`, `steps`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run compute_georeference --args '{"points": "[{\"x\": 0, \"y\": 0, \"east\": 500000, \"north\": 6580000}, {\"x\": 10, \"y\": 0, \"east\": 500010, \"north\": 6580000}]", "crs": "EPSG:3006", "height": 12}'
+```
+
+```python
+await dm_run("compute_georeference", points="[{\"x\": 0, \"y\": 0, \"east\": 500000, \"north\": 6580000}, {\"x\": 10, \"y\": 0, \"east\": 500010, \"north\": 6580000}]", crs="EPSG:3006", height=12)
+```
+
+```r
+dm_run("compute_georeference", points = "[{\"x\": 0, \"y\": 0, \"east\": 500000, \"north\": 6580000}, {\"x\": 10, \"y\": 0, \"east\": 500010, \"north\": 6580000}]", crs = "EPSG:3006", height = 12)
 ```
 
 ### list_sheets
@@ -1877,7 +2252,7 @@ Argument:
 - `settings` (text): inställningarna som ett JSON-objekt {namn: värde}, så som list_sheet_settings har dem; i update_sheet tar null bort en.
 - `before` (heltal, får utelämnas): numret på bladet det läggs före; null för sist.
 
-Svar: `sheet`, `title`, `settings`, `sheets`.
+Svar: `sheet`, `title`, `settings`, `sheets`, `note`.
 
 Exempel:
 
@@ -1908,11 +2283,11 @@ Argument:
 - `rooms` (lista, får utelämnas): bara de här rummen, med nummer och namn så som list_rooms har dem; null för alla.
 - `sides` (lista, får utelämnas): för walls: bara de som ligger mot norr, öster, söder eller väster (n, e, s, w); null för alla.
 - `per_sheet` (heltal, får utelämnas): högst så många ritningar på ett blad, lagda i ett rutnät; null för 1, och för walls alla i ett rum.
-- `name` (text, får utelämnas): ritningarnas namn som ett mönster med {storey}, {room}, {side}, {detail} (platsen på bladet: 1, 2 …) och {n} (bladets nummer; {nnn} för 001); en väggs namn skrivs på bladet, de andras står i listorna och PDF-filen; null för appens egna.
+- `name` (text, får utelämnas): ritningarnas namn som ett mönster med {storey}, {room}, {side}, {detail} (platsen på bladet: 1, 2 …) och {n} (bladets nummer; {nnn} för 001); namnet skrivs på bladet; null för appens egna.
 - `start` (heltal, får utelämnas): numret {n} har på det första bladet; null för dess plats bland bladen.
 - `before` (heltal, får utelämnas): numret på bladet de läggs före; null för sist.
 
-Svar: `sheets`, `views`, `rooms`, `list`, `left_out`.
+Svar: `sheets`, `views`, `rooms`, `list`, `left_out`, `note`.
 
 Exempel:
 
@@ -1943,11 +2318,11 @@ Argument:
 - `rooms` (lista, får utelämnas): bara de här rummen, med nummer och namn så som list_rooms har dem; null för alla.
 - `sides` (lista, får utelämnas): för walls: bara de som ligger mot norr, öster, söder eller väster (n, e, s, w); null för alla.
 - `per_sheet` (heltal, får utelämnas): högst så många ritningar på ett blad, lagda i ett rutnät; null för 1, och för walls alla i ett rum.
-- `name` (text, får utelämnas): ritningarnas namn som ett mönster med {storey}, {room}, {side}, {detail} (platsen på bladet: 1, 2 …) och {n} (bladets nummer; {nnn} för 001); en väggs namn skrivs på bladet, de andras står i listorna och PDF-filen; null för appens egna.
+- `name` (text, får utelämnas): ritningarnas namn som ett mönster med {storey}, {room}, {side}, {detail} (platsen på bladet: 1, 2 …) och {n} (bladets nummer; {nnn} för 001); namnet skrivs på bladet; null för appens egna.
 - `start` (heltal, får utelämnas): numret {n} har på det första bladet; null för dess plats bland bladen.
 - `before` (heltal, får utelämnas): numret på bladet de läggs före; null för sist.
 
-Svar: `sheets`, `views`, `rooms`, `list`, `left_out`, `total`.
+Svar: `sheets`, `views`, `rooms`, `list`, `left_out`, `total`, `note`.
 
 Exempel:
 
@@ -1975,7 +2350,7 @@ Argument:
 - `sheet` (heltal): bladets nummer, ur list_sheets.
 - `settings` (text): inställningarna som ett JSON-objekt {namn: värde}, så som list_sheet_settings har dem; i update_sheet tar null bort en.
 
-Svar: `sheet`, `title`, `settings`, `before`.
+Svar: `sheet`, `title`, `settings`, `before`, `note`.
 
 Exempel:
 
@@ -2167,6 +2542,36 @@ await dm_run("delete_underlay", dataset="Huset", underlay=1)
 dm_run("delete_underlay", dataset = "Huset", underlay = 1)
 ```
 
+### read_drawing_heights
+
+Läser våningarnas nivåer, bjälklag, öppningarnas höjder och taket ur sektioner och fasader.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `drawing` (text): datamängden med PDF:en: id eller exakt namn.
+- `file` (text, får utelämnas): ett av datamängdens dokument; null för alla.
+- `pages` (lista, får utelämnas): sidorna att läsa; null för dem som säger att de är en sektion eller fasad.
+- `scale` (tal, får utelämnas): 100 för 1:100; null för den skala varje sida anger.
+
+Svar: `pages`, `storeys`, `floors`, `roof`, `notes`, `steps`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run read_drawing_heights --args '{"dataset": "Huset", "drawing": "Husritningar", "file": null, "pages": null, "scale": null}'
+```
+
+```python
+await dm_run("read_drawing_heights", dataset="Huset", drawing="Husritningar", file=None, pages=None, scale=None)
+```
+
+```r
+dm_run("read_drawing_heights", dataset = "Huset", drawing = "Husritningar", file = NULL, pages = NULL, scale = NULL)
+```
+
 ### read_drawing_parts
 
 Läser byggdelar ur ett underlag: väggar, dörrar, fönster, pelare, trappor, rum och nät.
@@ -2188,6 +2593,7 @@ Argument:
 - `stair_rise` (tal, får utelämnas): trappans höjd i meter; null för höjden till våningen ovanför, annars 3.
 - `leave_out` (lista, får utelämnas): fynd, med sina id, som inte ska vara med i stegen.
 - `uncertain` (ja eller nej, får utelämnas): om också de osäkra fynden är med i stegen; null för ja.
+- `heights_from` (text, får utelämnas): datamängden med PDF:en vars sektioner och fasader säger hur högt dörrarna och fönstren sitter, hur tjockt bjälklaget är och hur höga den översta våningens väggar är (ofta ritningen själv); null för att använda måtten som anges.
 
 Svar: `underlay`, `storey`, `read_from`, `scale`, `scale_stated`, `exact_mm`, `layers`, `parts`, `measures`, `counts`, `uncertain`, `finds`, `finds_cut`, `not_read`, `notes`, `steps`.
 
@@ -2244,6 +2650,17 @@ Argument:
 - `dataset` (text): modellen: datamängdens id eller exakta namn.
 - `drawing` (text, får utelämnas): en ritning, med dess namn; null för alla.
 - `look` (objekt, får utelämnas): så som read_drawing_look svarar.
+- `look.cut` (tal, får utelämnas): bredden på linjerna för det som snittas, mm på pappret.
+- `look.open` (tal, får utelämnas): bredden på snittade dörrar, fönster och räcken, mm.
+- `look.seen` (tal, får utelämnas): bredden på det som syns, mm.
+- `look.ink` (text, får utelämnas): linjernas färg, #rrggbb.
+- `look.fill` (text, får utelämnas): det som fyller väggar och liknande där de snittas, oavsett material: `none`, `solid`, `lines`.
+- `look.fill_color` (text, får utelämnas): fyllningens färg, #rrggbb.
+- `look.angles` (lista, får utelämnas): en eller två vinklar för fyllningens linjer, grader.
+- `look.spacing` (tal, får utelämnas): mellan fyllningens linjer, mm på pappret.
+- `look.hatch` (tal, får utelämnas): bredden på fyllningens linjer, mm.
+- `look.wide` (tal, får utelämnas): texternas bredd, 1 för appens eget typsnitt.
+- `look.italic` (ja eller nej, får utelämnas): lutande texter.
 - `text_height` (tal, får utelämnas): versalernas höjd, mm på papperet.
 - `reset` (ja eller nej, får utelämnas): true tar bort utseendet.
 
@@ -2438,6 +2855,34 @@ await dm_run("query_plan", dataset="Detaljplanen", tool="list_provisions", argum
 dm_run("query_plan", dataset = "Detaljplanen", tool = "list_provisions", arguments = list(kind = "anvandning"))
 ```
 
+### check_plan_schema
+
+Prövar en tysk plans fil mot egna schemafiler (XSD).
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): planen: datamängdens id eller exakta namn.
+- `schemas_base64` (text): en ZIP med .xsd-filerna i sina mappar, som base64.
+- `limit` (heltal, får utelämnas): högst så många avvikelser, null för 200.
+
+Svar: `status`, `summary`, `namespace`, `schema_files`, `missing`, `unreadable`, `unresolved`, `findings`, `truncated`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run check_plan_schema --args '{"dataset": "Bebauungsplan", "schemas_base64": "UEsDBBQAAAAIAA==", "limit": 100}'
+```
+
+```python
+await dm_run("check_plan_schema", dataset="Bebauungsplan", schemas_base64="UEsDBBQAAAAIAA==", limit=100)
+```
+
+```r
+dm_run("check_plan_schema", dataset = "Bebauungsplan", schemas_base64 = "UEsDBBQAAAAIAA==", limit = 100)
+```
+
 ### check_plan_changes
 
 Prövar steg i en plan utan att ändra den.
@@ -2491,6 +2936,93 @@ await dm_run("change_plan", dataset="Översiktsplanen", steps=[{"tool": "edit_ar
 
 ```r
 dm_run("change_plan", dataset = "Översiktsplanen", steps = list(list(tool = "edit_area", objektid = "a12", name = "Norra ängen")), note = "Nytt namn efter samrådet")
+```
+
+### generate_plan_steps
+
+Föreslår planbestämmelser ur en volymstudie.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen med volymen: datamängdens id eller exakta namn.
+- `plan` (text, får utelämnas): detaljplanen som bestämmelserna gäller; null för en ny.
+
+Svar: `dataset`, `plan`, `crs`, `ground`, `provisions`, `step_count`, `steps`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run generate_plan_steps --args '{"dataset": "Volymstudie", "plan": null}'
+```
+
+```python
+await dm_run("generate_plan_steps", dataset="Volymstudie", plan=None)
+```
+
+```r
+dm_run("generate_plan_steps", dataset = "Volymstudie", plan = NULL)
+```
+
+### check_plan_merge
+
+Prövar att slå ihop två ändrade kopior av samma plan.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): planen som ändras: datamängdens id eller exakta namn.
+- `copy` (text): den andra kopian, som inte ändras: datamängdens id eller exakta namn.
+- `base` (text, får utelämnas): versionen som båda kopiorna utgår från: ett id ur bases; null för den närmaste.
+- `choices` (text, får utelämnas): en sida för konflikterna, som ett JSON-objekt {"konfliktens nyckel": "ours" eller "theirs"}.
+- `others` (text, får utelämnas): sidan för de konflikter som inte står i choices; null lämnar dem öppna: `ours`, `theirs`.
+
+Svar: `bases`, `base`, `taken`, `taken_more`, `conflicts`, `conflicts_more`, `open`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run check_plan_merge --args '{"dataset": "Detaljplan för Kvarnen", "copy": "Kvarnen, kollegans kopia", "base": null, "choices": null, "others": null}'
+```
+
+```python
+await dm_run("check_plan_merge", dataset="Detaljplan för Kvarnen", copy="Kvarnen, kollegans kopia", base=None, choices=None, others=None)
+```
+
+```r
+dm_run("check_plan_merge", dataset = "Detaljplan för Kvarnen", copy = "Kvarnen, kollegans kopia", base = NULL, choices = NULL, others = NULL)
+```
+
+### merge_plans
+
+Slår ihop två ändrade kopior av samma plan.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): planen som ändras: datamängdens id eller exakta namn.
+- `copy` (text): den andra kopian, som inte ändras: datamängdens id eller exakta namn.
+- `base` (text, får utelämnas): versionen som båda kopiorna utgår från: ett id ur bases; null för den närmaste.
+- `choices` (text, får utelämnas): en sida för konflikterna, som ett JSON-objekt {"konfliktens nyckel": "ours" eller "theirs"}.
+- `others` (text, får utelämnas): sidan för de konflikter som inte står i choices; null lämnar dem öppna: `ours`, `theirs`.
+
+Svar: `done`, `rows`, `base`, `taken`, `taken_more`, `conflicts`, `conflicts_more`, `open`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run merge_plans --args '{"dataset": "Detaljplan för Kvarnen", "copy": "Kvarnen, kollegans kopia", "base": null, "choices": "{\"area:h:provision\": \"theirs\"}", "others": null}'
+```
+
+```python
+await dm_run("merge_plans", dataset="Detaljplan för Kvarnen", copy="Kvarnen, kollegans kopia", base=None, choices="{\"area:h:provision\": \"theirs\"}", others=None)
+```
+
+```r
+dm_run("merge_plans", dataset = "Detaljplan för Kvarnen", copy = "Kvarnen, kollegans kopia", base = NULL, choices = "{\"area:h:provision\": \"theirs\"}", others = NULL)
 ```
 
 ### query_layer
@@ -2642,6 +3174,11 @@ Argument:
 - `file` (text, får utelämnas): bilden eller dokumentet i datamängden; null för det första.
 - `page` (heltal, får utelämnas): PDF:ens sida; null för 1.
 - `points` (lista): punkterna på bladet och samma punkter på marken: x och y som andelar av bildens bredd och höjd, 0–1, med öst och nord i meter; out: punkten räknas inte med.
+- `points[].x` (tal)
+- `points[].y` (tal)
+- `points[].easting` (tal)
+- `points[].northing` (tal)
+- `points[].out` (ja eller nej, får utelämnas): true: punkten räknas inte med, och bara dess avstånd anges.
 - `crs` (text, får utelämnas): punkternas koordinatsystem, till exempel EPSG:3006; null för planens eget.
 - `transform` (text, får utelämnas): null för helmert: `helmert`, `affine`.
 - `scale` (tal, får utelämnas): skalan som står på bladet, 1000 för 1:1000.
@@ -2824,6 +3361,32 @@ await dm_run("create_layer_from_drawing", dataset="Grundkarta", crs="EPSG:3006",
 dm_run("create_layer_from_drawing", dataset = "Grundkarta", crs = "EPSG:3006", unit = NULL, without_layers = list("Text"), name = NULL)
 ```
 
+### find_place
+
+Söker en ort eller adress på kartan.
+
+Läser; kan behöva fråga dig, och körs därför inte i ett flöde vid start; från nivån BIM och GIS.
+
+Argument:
+
+- `text` (text): orten, eller en adress där tjänsten har adresser.
+
+Svar: `places`, `addresses`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run find_place --args '{"text": "Örebro"}'
+```
+
+```python
+await dm_run("find_place", text="Örebro")
+```
+
+```r
+dm_run("find_place", text = "Örebro")
+```
+
 ## Diagram, kartor och dashboards
 
 ### create_chart
@@ -2924,11 +3487,35 @@ Argument:
 - `chart` (text): kartans id eller exakta namn.
 - `name` (text, får utelämnas): ett nytt namn.
 - `basemap` (text, får utelämnas): none (ingen) eller osm (OpenStreetMap): `none`, `osm`.
-- `legend` (ja eller nej, får utelämnas): .
+- `legend` (ja eller nej, får utelämnas)
 - `height` (heltal, får utelämnas): kartans höjd (px).
 - `view` (objekt, får utelämnas): det som visas: bounds (väster, söder, öster, norr), eller center (longitud, latitud) med scale (10000 för 1:10 000), eller bara scale kring samma mitt; crs när koordinaterna inte är grader; all: true visar allt.
+- `view.bounds` (lista, får utelämnas): väst, syd, öst, nord.
+- `view.center` (lista, får utelämnas): longitud och latitud, eller öst och nord med crs.
+- `view.scale` (tal, får utelämnas): 10000 för 1:10 000.
+- `view.crs` (text, får utelämnas): koordinaternas system, som EPSG:3006; null för grader.
+- `view.all` (ja eller nej, får utelämnas): true: ingen sparad del, allt visas.
 - `order` (lista, får utelämnas): lagren uppifrån och ned; de som inte nämns ligger kvar under.
 - `layers` (lista, får utelämnas): lagren som ändras: layer (namn, id eller plats uppifrån), color_by (kolumnen som ger färgen), mode (category, graduated eller plan_symbols), classes, values (egna färger och texter i teckenförklaringen), label (kolumnen som skrivs ut), opacity, visible, remove med mera.
+- `layers[].layer` (text): lagrets namn, dess id eller dess plats uppifrån, som 1.
+- `layers[].name` (text, får utelämnas): ett nytt namn.
+- `layers[].remove` (ja eller nej, får utelämnas): true: ta bort lagret ur kartan; dess datamängd blir kvar.
+- `layers[].visible` (ja eller nej, får utelämnas)
+- `layers[].color_by` (text, får utelämnas): kolumnen vars värden ger färgerna; en tom text för en enda färg.
+- `layers[].mode` (text, får utelämnas): null: graduated för tal, annars category. plan_symbols: en översiktsplans egna symboler: `category`, `graduated`, `plan_symbols`.
+- `layers[].classes` (heltal, får utelämnas): hur många klasser tal delas in i.
+- `layers[].values` (lista, får utelämnas): egna färger och texter i teckenförklaringen: value för en kategori, from och to för en klass av tal.
+- `layers[].values[].value` (text, tal, ja eller nej, får utelämnas)
+- `layers[].values[].from` (tal, får utelämnas)
+- `layers[].values[].to` (tal, får utelämnas)
+- `layers[].values[].color` (text, får utelämnas)
+- `layers[].values[].label` (text, får utelämnas)
+- `layers[].label` (text, får utelämnas): kolumnen som skrivs vid varje objekt på kartan och i dess bild, där en etikett inte hamnar på en annan; en tom text för ingen.
+- `layers[].designations` (ja eller nej, får utelämnas): plan_symbols: markanvändningens beteckningar skrivs också.
+- `layers[].color` (text, får utelämnas): en färg, som #2b6cb0.
+- `layers[].opacity` (tal, får utelämnas): 0 till 1: fyllningen, eller ett helt bildlager.
+- `layers[].weight` (tal, får utelämnas): linjens bredd (px).
+- `layers[].radius` (tal, får utelämnas): en punkts radie (px).
 
 Svar: `id`, `name`, `basemap`, `legend`, `height`, `view`, `layers`.
 
@@ -3029,6 +3616,62 @@ await dm_run("render_page", dataset="Ritningarna", file=None, page=2, bounds=[0,
 
 ```r
 dm_run("render_page", dataset = "Ritningarna", file = NULL, page = 2, bounds = c(0, 0, 200, 150))
+```
+
+### create_model_dashboard
+
+Gör en färdig översikt av en modell.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+
+Svar: `dashboard`, `name`, `charts`, `figures`, `renewed`, `without_figures`, `gross_volumes`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_model_dashboard --args '{"dataset": "Hus A"}'
+```
+
+```python
+await dm_run("create_model_dashboard", dataset="Hus A")
+```
+
+```r
+dm_run("create_model_dashboard", dataset = "Hus A")
+```
+
+### create_height_profile
+
+Gör en höjdprofil längs linjer, med diagram.
+
+Ändrar; kan behöva fråga dig, och körs därför inte i ett flöde vid start; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängden med linjerna: id eller exakt namn.
+- `column` (text, får utelämnas): kolumnen med geometrierna, eller null för den troligaste.
+- `label` (text, får utelämnas): kolumnen som namnger linjerna, eller null för deras radnummer.
+- `rows` (heltal, får utelämnas): hur många rader uppifrån, eller null för bara den första.
+- `step` (tal, får utelämnas): meter mellan punkterna, eller null för 10.
+
+Svar: `id`, `name`, `chart`, `lines`, `points`, `with_height`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_height_profile --args '{"dataset": "Vägmitt", "column": "geometri", "label": "namn", "rows": 2, "step": 10}'
+```
+
+```python
+await dm_run("create_height_profile", dataset="Vägmitt", column="geometri", label="namn", rows=2, step=10)
+```
+
+```r
+dm_run("create_height_profile", dataset = "Vägmitt", column = "geometri", label = "namn", rows = 2, step = 10)
 ```
 
 ### create_dashboard
@@ -3134,15 +3777,15 @@ Svar: `id`, `name`.
 Exempel:
 
 ```sh
-python tools/dataspatium.py run create_document --args '{"name": "Rapport", "body": "# {{datamangd}}\n\n{{tabell}}"}'
+python tools/dataspatium.py run create_document --args '{"name": "Rapport", "body": "# {{datamangd}}\n\n{{antal_rader}} rader.\n\n{{#tabell}}{{/tabell}}\n\n{{diagram \"Per kommun\"}}"}'
 ```
 
 ```python
-await dm_run("create_document", name="Rapport", body="# {{datamangd}}\n\n{{tabell}}")
+await dm_run("create_document", name="Rapport", body="# {{datamangd}}\n\n{{antal_rader}} rader.\n\n{{#tabell}}{{/tabell}}\n\n{{diagram \"Per kommun\"}}")
 ```
 
 ```r
-dm_run("create_document", name = "Rapport", body = "# {{datamangd}}\n\n{{tabell}}")
+dm_run("create_document", name = "Rapport", body = "# {{datamangd}}\n\n{{antal_rader}} rader.\n\n{{#tabell}}{{/tabell}}\n\n{{diagram \"Per kommun\"}}")
 ```
 
 ### generate_document
@@ -3246,7 +3889,7 @@ Argument:
 
 - `limit` (heltal, får utelämnas): högst så många rader, 200 eller färre (50).
 
-Svar: `entries`, `total`, `removed_before`.
+Svar: `entries`, `total`, `removed_before`, `withheld`.
 
 Exempel:
 
@@ -3270,7 +3913,7 @@ Läser.
 
 Inga argument.
 
-Svar: `files`.
+Svar: `files`, `withheld`.
 
 Exempel:
 
@@ -3338,6 +3981,38 @@ await dm_run("export_package", datasets=["Huset"], name="Bygglov", message=None)
 
 ```r
 dm_run("export_package", datasets = list("Huset"), name = "Bygglov", message = NULL)
+```
+
+### export_logbook
+
+Skapar byggnadens loggbok som filer.
+
+Ändrar; kan behöva fråga dig, och körs därför inte i ett flöde vid start.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `formats` (lista, får utelämnas): filerna som görs: docx, pdf eller html att läsa, xlsx, csv eller json som data, icdd en länkad container (ISO 21597) med allt och det som ligger bredvid; null för docx.
+- `name` (text, får utelämnas): byggnadens namn i loggboken, null för modellens.
+- `with_model` (ja eller nej, får utelämnas): om IFC-filen ligger i containern (true).
+- `with_datasets` (lista, får utelämnas): andra datamängder som följer med i containern, till exempel en underhållstabell: id eller exakta namn.
+- `control_plan` (ja eller nej, får utelämnas): om kontrollplanens punkter och deras bilagor följer med (true).
+- `consumption` (ja eller nej, får utelämnas): om byggnadens förbrukning per år och månad följer med (false): en enda bostads kan vara personuppgifter, så fråga personen.
+
+Svar: `files`, `products`, `materials`, `hazards`, `documents`, `missing`, `waiting_steps`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run export_logbook --args '{"dataset": "Huset", "formats": ["docx", "icdd"], "with_datasets": ["Underhållsplan"]}'
+```
+
+```python
+await dm_run("export_logbook", dataset="Huset", formats=["docx", "icdd"], with_datasets=["Underhållsplan"])
+```
+
+```r
+dm_run("export_logbook", dataset = "Huset", formats = c("docx", "icdd"), with_datasets = list("Underhållsplan"))
 ```
 
 ## Flöden
@@ -3568,7 +4243,7 @@ Argument:
 
 - `source` (text): OpenCDE-källans id eller namn (cde_list_sources); den ska vara inloggad under Inhämta.
 
-Svar: `projects`.
+Svar: `projects`, `withheld`.
 
 Exempel:
 
@@ -3865,6 +4540,8 @@ För slagen: `model`.
 - `underlay` (text, får utelämnas): en ritning, med datamängdens id eller namn; null för alla som ligger under modellen.
 - `storey` (text, får utelämnas): bara ritningarna under den här våningen.
 - `layers` (lista, får utelämnas): vad lager och block är, när namnen inte säger det.
+- `layers[].name` (text): lagrets eller blockets namn.
+- `layers[].role` (text): tom: används inte: ``, `wall`, `slab`, `space`, `column`, `grid`, `door`, `window`, `label`.
 - `exact_mm` (tal, får utelämnas): mindre skillnader räknas som lika (20).
 - `near_mm` (tal, får utelämnas): hur långt bort en flyttad del söks (500).
 
@@ -4557,14 +5234,16 @@ För slagen: `model`.
 
 ### check.germany
 
-Prövar byggnaden mot Bebauungsplan, BauNVO och delstatens krav på avstånd (Pröva mot Bebauungsplan och HBO).
+Prövar byggnaden mot Bebauungsplan, BauNVO och delstatens krav på avstånd (Pröva mot Bebauungsplan och Bauordnung).
 
 För slagen: `model`.
 
 - `plot` (tal, får utelämnas): tomtens area (m²).
 - `side` (tal, får utelämnas): garage, parkering och biytor (m²).
 - `zone` (text, får utelämnas): områdets slag: trade (Gewerbe- eller Industriegebiet) eller other: `other`, `trade`.
-- `fetch` (ja eller nej, får utelämnas): hämta också fastigheterna, med samtycke till nätet (false).
+- `law` (text, får utelämnas): 34 när ingen Bebauungsplan bestämmer avstånden och platsen ligger i bebyggt område (BauGB § 34): `34`.
+- `day` (text, får utelämnas): ärendets dag (ÅÅÅÅ-MM-DD); annars den som är sparad med modellen, eller i dag.
+- `fetch` (ja eller nej, får utelämnas): hämta också fastigheterna, och med law 34 byggnaderna runt om, med samtycke till nätet (false).
 
 ### check.floor_area
 

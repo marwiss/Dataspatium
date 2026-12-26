@@ -24,7 +24,7 @@
       "needs": [],
       "covers": ["check:health"],
       "summary": {"sv": "Prövar om modellens fil är hel: GlobalId, struktur, enheter, form och koppling till våningar (Modellhälsa).", "en": "Tries whether the model's file is whole: GlobalIds, structure, units, shapes and storeys (Model health)."},
-      "description": "Tried against the IFC schema it is not: that is validation.",
+      "description": "It does not try the file against the IFC schema: check_schema does.",
       "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
       "arguments_sv": {},
       "example": {}
@@ -343,7 +343,7 @@
       "needs": [],
       "covers": ["kind-check:plan-catalog", "kind-check:plan-structure", "kind-check:plan-xplan"],
       "summary": {"sv": "Prövar detaljplanen mot Planbestämmelsekatalogen och reglerna för hur en plan är uppbyggd (Detaljplanens kontroll).", "en": "Tries a detailed plan against the catalogue of provisions and the rules for how a plan is built (The detailed plan's check)."},
-      "description": "A plan of another country is not held against the Swedish rules. With Germany's country package a plan in XPlanGML is checked in its own file, and untried says what of the standard was not looked at. details has each finding with its object and property, and what was changed since the plan was read in.",
+      "description": "A plan of another country is not held against the Swedish rules. With Germany's country package a plan in XPlanGML is checked in its own file, and untried says what of the standard was not looked at. details has each finding with its object and property, and what was changed since the plan was read in. For an older plan being digitised, whether its boundary was drawn outside the area (plan.outside) and what is not reviewed (plan.review.left) are for the person to answer in the plan's view, not for a program.",
       "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
       "arguments_sv": {},
       "example": {}
@@ -673,7 +673,7 @@
       "needs": [],
       "covers": ["analysis-geo:measure"],
       "summary": {"sv": "Räknar yta, längd, mittpunkt och utbredning per objekt på kartan (Mått).", "en": "Reckons area, length, centre and extent per object on the map (Measures)."},
-      "description": "The geometry itself is left out of the rows, as in every one of these.",
+      "description": "The geometry itself is left out of the rows, as in every one of these. area_km2 is exact to the square metre for what is smaller than a square kilometre: 0.0006 is 600 m².",
       "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
       "arguments_sv": {},
       "example": {}
@@ -914,10 +914,10 @@
       "for": ["model"],
       "needs": [],
       "covers": ["check:germany-check"],
-      "summary": {"sv": "Prövar byggnaden mot Bebauungsplan, BauNVO och delstatens krav på avstånd (Pröva mot Bebauungsplan och HBO).", "en": "Tries the building against the Bebauungsplan, BauNVO and the state's distances (Check against the Bebauungsplan and HBO)."},
+      "summary": {"sv": "Prövar byggnaden mot Bebauungsplan, BauNVO och delstatens krav på avstånd (Pröva mot Bebauungsplan och Bauordnung).", "en": "Tries the building against the Bebauungsplan, BauNVO and the state's distances (Check against the Bebauungsplan and the Bauordnung)."},
       "description": "What is left out is taken from what the person has said on the card.",
-      "parameters": {"type": "object", "properties": {"plot": {"type": ["number", "null"], "minimum": 0, "description": "the plot's area (m²)"}, "side": {"type": ["number", "null"], "minimum": 0, "description": "garages, parking and other side areas (m²)"}, "zone": {"type": ["string", "null"], "enum": ["other", "trade"], "description": "the kind of area: trade (Gewerbe- or Industriegebiet) or other"}, "fetch": {"type": ["boolean", "null"], "description": "also fetch the parcels, with the consent for the net (false)"}}, "required": ["plot", "side", "zone", "fetch"], "additionalProperties": false},
-      "arguments_sv": {"plot": "tomtens area (m²)", "side": "garage, parkering och biytor (m²)", "zone": "områdets slag: trade (Gewerbe- eller Industriegebiet) eller other", "fetch": "hämta också fastigheterna, med samtycke till nätet (false)"},
+      "parameters": {"type": "object", "properties": {"plot": {"type": ["number", "null"], "minimum": 0, "description": "the plot's area (m²)"}, "side": {"type": ["number", "null"], "minimum": 0, "description": "garages, parking and other side areas (m²)"}, "zone": {"type": ["string", "null"], "enum": ["other", "trade"], "description": "the kind of area: trade (Gewerbe- or Industriegebiet) or other"}, "law": {"type": ["string", "null"], "enum": ["34"], "description": "34 when no Bebauungsplan rules the distances and the place lies in a built-up part (BauGB § 34)"}, "day": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "the day of the case (YYYY-MM-DD); else the one kept with the model, or today"}, "fetch": {"type": ["boolean", "null"], "description": "also fetch the parcels, and with law 34 the buildings round it, with the consent for the net (false)"}}, "required": ["plot", "side", "zone", "law", "day", "fetch"], "additionalProperties": false},
+      "arguments_sv": {"plot": "tomtens area (m²)", "side": "garage, parkering och biytor (m²)", "zone": "områdets slag: trade (Gewerbe- eller Industriegebiet) eller other", "law": "34 när ingen Bebauungsplan bestämmer avstånden och platsen ligger i bebyggt område (BauGB § 34)", "day": "ärendets dag (ÅÅÅÅ-MM-DD); annars den som är sparad med modellen, eller i dag", "fetch": "hämta också fastigheterna, och med law 34 byggnaderna runt om, med samtycke till nätet (false)"},
       "example": {"plot": 800, "zone": "other"}
     },
     {
@@ -1014,7 +1014,7 @@
       "needs": [],
       "covers": ["analysis-model:schedule"],
       "summary": {"sv": "Gör en förteckning, som dörrar, fönster eller rum (Förteckning).", "en": "Makes a schedule, such as doors, windows or rooms (Schedule)."},
-      "description": "The definition used is among the facts, to change and give back.",
+      "description": "The definition used is among the facts, to change and give back. With grandTotal in it the last row is the sum of the others; a dataset made of the answer (create_dataset, kind analysis) is without that row.",
       "parameters": {"type": "object", "properties": {"template": {"type": ["string", "null"], "enum": ["doors", "windows", "rooms", "walls", "materials", "finishes", "finishbuy", "members", "cutting", "bars", "pipes", "ducts", "installations", "installorder", "pipecut", "ductcut", "strata", "alongline", "roadequipment", "provisions"], "description": "one of the app's schedules (doors)"}, "definition": {"type": ["string", "null"], "description": "a definition of your own as JSON, in place of a template"}}, "required": ["template", "definition"], "additionalProperties": false},
       "arguments_sv": {"template": "en av appens förteckningar (doors)", "definition": "en egen definition som JSON, i stället för en mall"},
       "example": {"template": "rooms"}
@@ -1036,7 +1036,7 @@
       "needs": [],
       "covers": ["analysis-model:service"],
       "summary": {"sv": "Räknar när byggdelarna byts, av deras livslängder (Livslängd och byten).", "en": "Counts when the elements are replaced, by their service lives (Service life and replacements)."},
-      "description": "Service lives the person has written in the tool hold here too.",
+      "description": "How long an element lasts is what the model says, ServiceLifeDuration of Pset_ServiceLife, and it can be written there with set_properties (change_model) as {\"set_point\": \"P25Y\"} for 25 years; what the person has written in the tool holds before it. The app has no service lives of its own: ask the person, or take them from a table of theirs. An element without one is listed without a year.",
       "parameters": {"type": "object", "properties": {"start": {"type": ["integer", "null"], "minimum": 1000, "maximum": 3000, "description": "the first year; left out, this year or the one kept"}, "years": {"type": ["integer", "null"], "minimum": 1, "maximum": 500, "description": "how many years are counted (50)"}}, "required": ["start", "years"], "additionalProperties": false},
       "arguments_sv": {"start": "det första året; utelämnat i år eller det som sparats", "years": "hur många år som räknas (50)"},
       "example": {"start": 2026, "years": 50}

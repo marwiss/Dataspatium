@@ -51,7 +51,7 @@ FinalizationRegistry Float32Array Float64Array Function Infinity Int16Array Int3
 Promise Proxy RangeError ReferenceError Reflect RegExp Set SharedArrayBuffer String Symbol SyntaxError TypeError URIError Uint16Array
 Uint32Array Uint8Array Uint8ClampedArray WeakMap WeakRef WeakSet arguments decodeURI decodeURIComponent encodeURI encodeURIComponent
 globalThis isFinite isNaN parseFloat parseInt undefined""".split())
-BROWSER = set("""AbortController addEventListener atob Blob BroadcastChannel btoa caches cancelAnimationFrame CanvasPattern
+BROWSER = set("""AbortController AbortSignal dispatchEvent addEventListener atob Blob BroadcastChannel btoa caches cancelAnimationFrame CanvasPattern
 CanvasRenderingContext2D clearInterval clearTimeout CompressionStream console createImageBitmap crypto CSS customElements
 CustomEvent Dataspatium DataTransfer DecompressionStream document DOMException DOMParser DOMPoint DragEvent Element eval Event
 EventTarget fetch File FileReader FileReaderSync FocusEvent getComputedStyle Headers history HTMLCanvasElement HTMLElement

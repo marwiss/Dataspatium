@@ -182,7 +182,9 @@
       assert.equal(x.error(), '');
       const winding = x.ops(1)[0];
       assert.deepEqual([winding.stair.turn, winding.stair.winders, winding.stair.first, winding.stair.spiral, winding.stair.stringers], ['right', 3, 5, undefined, undefined]);
-      assert.ok(!/undefined|\{\w+\}|ai\.change/.test(writeTools.describe(winding)), writeTools.describe(winding));
+      assert.ok(!/undefined|\{\w+\}|ai\.change/.test(writeTools.describe(winding)), writeTools.describe(winding)); assert.equal(winding.stair.more_turns, undefined);
+      // And on round another corner (P-2903).
+      x.flight('stair.more', 'left'); x.click([100, 100], [130, 100]); assert.equal(x.error(), ''); assert.deepEqual(x.ops(1)[0].stair.more_turns, [{ turn: 'left', first: null, winders: 3 }]);
     } finally { x.done(); }
   });
 
@@ -209,6 +211,10 @@
     const quarter = formOf({ turn: 'left', angle: 90, first: 8 });
     set(quarter, 'winders', '3');
     assert.deepEqual(quarter.edit(), { edit: { stair: { winders: 3 } } }); taken(quarter);
+    // Winding steps in further turns (P-2903): as many in each, and what is not changed stays.
+    const twice = formOf({ turn: 'left', angle: 90, first: 3, winders: 3, more_turns: [{ turn: 'left', first: 4, winders: 4 }] }); assert.deepEqual(twice.edit(), { edit: {} });
+    set(twice, 'more', 'left right'); assert.deepEqual(twice.edit(), { edit: { stair: { more_turns: [{ turn: 'left', first: null, winders: 3 }, { turn: 'right', first: null, winders: 3 }] } } }); taken(twice);
+    set(twice, 'more', ''); assert.deepEqual(twice.edit(), { edit: { stair: { more_turns: [] } } }); taken(twice);
     const wound = formOf({ turn: 'left', angle: 90, first: 6, winders: 3 });
     assert.deepEqual(wound.edit(), { edit: {} });
     set(wound, 'winders', '0');

@@ -167,7 +167,7 @@
           const same = !!cs && !!was && was.ops === JSON.stringify(cs.ops);
           if (same) { s.preview = was.preview; shownPreview = Object.assign({}, was.shown, { refs: Object.assign({}, was.shown.refs, { of: cs, first: cs.ops[0] }) }); }
           render();
-          if (cs && approvalAsked.take(options.datasetId, JSON.stringify(cs.ops))) setTimeout(() => { void approveAtView(); }, 0);
+          const press = cs && approvalAsked.take(options.datasetId, JSON.stringify(cs.ops)); if (press) setTimeout(() => { void approveAtView(press.look); }, 0);
           return same ? shownPreview : null;
         }
         /** What the view was last given to show for the preview. @type {any} */ let shownPreview = null;
@@ -302,10 +302,7 @@
           const question = how.back === true ? stepWriter.backQuestion(s.changeset, brief) : building() ? [factsBlock(), brief].filter(Boolean).join('\n\n') : checking() && !brief ? t('ai.check.question.default') : brief;
           if (s.busy || !p || !(building() ? brief || factsGiven() : checking() ? brief || s.attachments.length : brief)) return;
           // A project that allows only local models (Dataregium's F29 a) refuses a cloud provider for its model, before anything is sent.
-          if (s.material && !providers.isLocal(p.baseUrl)) {
-            if (s.projectPolicy === undefined) s.projectPolicy = await opencde.aiPolicy(s.material.connector, s.material.cde.projectId).catch(() => null);
-            if (s.projectPolicy === 'local') { s.error = t('ai.err.policy.project', { project: s.material.cde.projectName || s.material.cde.projectId, host: providers.hostOf(p.baseUrl) }); render(); return; }
-          }
+          try { await D.require('data/ai-policy').closedTo(p, [options.datasetId]); } catch (err) { s.error = String((err && err.message) || err); render(); return; }
           s.busy = true; s.error = ''; s.answer = ''; s.steps = []; s.elements = []; s.usage = null; s.none = false; s.lastQuestion = s.question;
           const logged = await logOwn('ask_model', t('ailog.panel.ask'), { question }, false, p);
           run.start(); render();
@@ -322,7 +319,7 @@
             // A change or a build that ended without a step says so, with the AI's words (B-83).
             s.none = (s.mode === 'change' || s.mode === 'build') && !s.changeset.ops.length && out.stopped !== 'cancelled';
             // The next question continues the conversation, but only the words: the tool traffic is not carried on.
-            s.history = s.history.concat([{ role: 'user', content: how.back === true ? brief : question }, { role: 'assistant', content: out.answer }]).slice(-10);
+            const local = await D.require('data/ai-policy').keepsHere(p); s.history = s.history.concat([{ role: 'user', content: how.back === true ? brief : question, local }, { role: 'assistant', content: out.answer, local }]).slice(-10);
             s.exchanges.push({ question: how.back === true ? brief : question, answer: out.answer, elements: out.elements.length });
             if (changing()) {
               // A preview shows one change set; a changed set needs a new one.
@@ -896,7 +893,7 @@
           const held = heldText(proposal);
           if (!canGo(proposal)) { failChange(new Error(held)); render(); return; }
           render();
-          if (!(await overlays.dialog.confirm([held, personsText(proposal)].filter(Boolean).join(' '), { title: t('ai.change.propose.title'), okLabel: t('ai.change.propose.send') }))) return;
+          if (!(await overlays.dialog.confirm(...D.require('ui/careful').of('ai.propose', [held, personsText(proposal)].filter(Boolean).join(' '))))) return;
           await proposeNow({ title: values.title, description: String(values.description || '').replace(said, () => proposalText(proposal)) });
         }
         /**
@@ -983,7 +980,9 @@
             // The preview's drawing stays with its colours until the new version is drawn (P-41), which has none.
             s.preview = null; held = true; fileSize = -1;
             if (options.preview) await options.preview({ colors, keep: true });
-            const apply = () => recipes.apply(options.datasetId, 'ifc_changeset', { changes: JSON.stringify(writeTools.toModel(s.changeset)), provenance: JSON.stringify(provenance), changeset_id: s.changeset.id }, { description: said, undoLabel: said });
+            // What the person's own steps approve is theirs; the rest of a change with the AI's in it leaves the model's approvals alone (P-2920).
+            const wheel = writeTools.toModel(s.changeset); const own = D.require('ai/person-only').ownIn(wheel, ops);
+            const apply = () => recipes.apply(options.datasetId, 'ifc_changeset', { changes: JSON.stringify(wheel), provenance: JSON.stringify(provenance), changeset_id: s.changeset.id }, { description: said, undoLabel: said, ai: stepWriter.hasAi(s.changeset) ? { own } : false });
             // The AI's steps that the person approves are in the log of what an AI does (P-2885); steps drawn by hand are not.
             if (p) logged = await logOwn('change_model', said, { steps: ops.length }, true, p);
             const result = await (keeper ? keeper.approve(apply) : apply());
@@ -1009,19 +1008,20 @@
         }
         /** Whether all the steps are the person's own: what was drawn by hand is known, what the AI or a file gave is to be seen first (OB-18.3), and so is everything when the model's file has changed since. */
         const ownSteps = () => !s.moved && s.changeset.ops.every((op) => !op.app || op.app.by === 'hand');
-        /** The steps that Godkänn was pressed for, while they are tried. */ let wanted = '';
+        /** The steps that Godkänn was pressed for, while they are tried, and whether the press was only to see them. */ let wanted = ''; let looks = false;
         /**
          * Godkänn, at the view (P-2395) and in Ändringar alike: steps not tried yet are tried first, so that what fails is said before anything is made, and the
          * person's own are then approved at once. Steps of the AI or a file stop at the preview, for the person to look at. A press is never lost without a word (P-2603):
          * it waits for a trial under way, and goes with the steps to the panel that takes this one's place.
+         * @param {boolean} [look] a press from the panel before, made to see the steps and not to approve them (P-2920)
          */
-        async function approveAtView() {
+        async function approveAtView(look = false) {
           if (s.approving || wanted || !s.changeset.ops.length) return;
-          if (gone) { approvalAsked.pass(options.datasetId, JSON.stringify(s.changeset.ops)); return; }
+          if (gone) { approvalAsked.pass(options.datasetId, JSON.stringify(s.changeset.ops), look || (!s.preview && !ownSteps())); return; }
           const tell = (/** @type {string} */ key) => overlays.toast.show(t(key), { kind: 'warn' });
           if (s.busy) { tell('changes.approve.busy'); return; }
-          const { cs, last } = markOf(s.changeset); const n = s.changeset.ops.length; const seen = !!s.preview; const own = ownSteps();
-          wanted = JSON.stringify(cs.ops);
+          const { cs, last } = markOf(s.changeset); const n = s.changeset.ops.length; const seen = !!s.preview && !look; const own = ownSteps() && !look;
+          wanted = JSON.stringify(cs.ops); looks = !seen && !own;
           // One that tries itself is waited for; when it gave nothing, the steps are tried for the press.
           try { if (s.previewing) await trying; if (!gone && !s.preview) await previewNow(); } finally { wanted = ''; }
           // The panel after this one has been given the press (destroy).
@@ -1350,8 +1350,8 @@
             if (d.mode === 'build' && s.mode === 'ask') s.mode = 'build';
             return true;
           } });
-        const leaves = keeper ? approvalAsked.stand(options.datasetId, { steps: () => JSON.stringify(s.changeset.ops), approve: () => approveAtView() }) : () => {};
-        function destroy() { release(); keepDraft(); gone = true; leaves(); if (wanted) approvalAsked.pass(options.datasetId, wanted); onServer.destroy(); if (options.keepTalk) talk.keep(options.datasetId, s); compared.destroy(); clearTimeout(autoTimer); clearTimeout(movedTimer); unfetch.forEach((off) => { if (off) off(); }); unwatch(); unsubscribe(); keys.destroy(); cancel(); run.stop(); site.destroy(); if (s.preview && options.preview) { s.preview = null; Promise.resolve(options.preview(null)).catch(() => {}); } }
+        const leaves = keeper ? approvalAsked.stand(options.datasetId, { steps: () => JSON.stringify(s.changeset.ops), approve: (look) => approveAtView(look) }) : () => {};
+        function destroy() { release(); keepDraft(); gone = true; leaves(); if (wanted) approvalAsked.pass(options.datasetId, wanted, looks); onServer.destroy(); if (options.keepTalk) talk.keep(options.datasetId, s); compared.destroy(); clearTimeout(autoTimer); clearTimeout(movedTimer); unfetch.forEach((off) => { if (off) off(); }); unwatch(); unsubscribe(); keys.destroy(); cancel(); run.stop(); site.destroy(); if (s.preview && options.preview) { s.preview = null; Promise.resolve(options.preview(null)).catch(() => {}); } }
         load().then(render);
         return { el, changesEl, destroy, render, state: s, /** Whether the checks before and after an approval are still shown (G379). */ comparing: () => compared.state.approved && !!compared.state.got, stepText: (op) => names.text(op, s.changeset.ops),
           /** The last step's words, with the names read first. */ lastWords: async () => { const op = s.changeset.ops[s.changeset.ops.length - 1]; if (!op) return ''; await names.ready([op]); return names.text(op, s.changeset.ops); }, run, check, site, ask: (question) => { s.question = question; return askNow(); }, sendBack, attach: (list) => { s.attachments = s.attachments.concat(list || []); render(); }, addFacts, mark, load, preview: () => previewNow(), approve: approveNow, approveAtView, ownSteps, rejectAsked, reject: rejectNow, propose: proposeNow, approveOnServer: flow.approve, resolveConflicts: flow.resolve, setMode: (m) => { s.mode = MODES.includes(m) ? m : 'ask'; render(); },

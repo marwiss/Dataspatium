@@ -31,7 +31,7 @@ def plan(message: str, ref: str = "prov/x", tag: bool = False, by_hand: bool = F
     if whole:
         parts += [("1400", "firefox", f"{i}/3") for i in (1, 2, 3)]
         parts += [("768", b, f"{i}/3") for b in BOTH for i in (1, 2, 3)] + [("lazy", "firefox", "")]
-        parts += [("localhost", "edge", f"{i}/2") for i in (1, 2)] + [("python", "edge", f"{i}/3") for i in (1, 2, 3)]
+        parts += [("localhost", "edge", f"{i}/3") for i in (1, 2, 3)] + [("python", "edge", f"{i}/3") for i in (1, 2, 3)]
     # Python from a web server, where the page is isolated; beside the files asked for, [localhost-python] adds it.
     if whole or has("localhost-python"):
         parts += [("localhost-python", "edge", "python")]
@@ -46,12 +46,16 @@ def plan(message: str, ref: str = "prov/x", tag: bool = False, by_hand: bool = F
         model += [("perf-compare", "edge", "")]
     # [perf-large] measures every size, [perf-large=change-300,mb-400] only these; +trace after a size ([perf-large=linked-150+trace])
     # follows the opening of the linked models and says what held the page. [perf-large=linked=150] is read too.
-    # work-100, compare-350 and upgrade-40 are tests/perf-work.js. change-400+jobs, +rest, +checks, +schema, +dense and +text choose the changes and the file (tests/perf-large.js).
-    one = r"(?:linked|mb|change|read|work|compare|upgrade)[-=]\d{1,4}(?:\+(?:trace|jobs|rest|checks|schema|dense|text))*"
+    # work-100, compare-350, upgrade-40, house-10 and block-10 are tests/perf-work.js. change-400+jobs, +rest, +checks, +schema, +dense and +text choose the changes and the file (tests/perf-large.js).
+    one = r"(?:linked|mb|change|read|work|compare|upgrade|house|block)[-=]\d{1,4}(?:\+(?:trace|jobs|rest|checks|schema|dense|text))*"
     if has("perf-large"):
         model += [("perf-large", "edge", size) for size in ("linked=40", "linked=150", "mb=290", "mb=400", "mb=740", "mb=990", "change=300", "change=400", "read=400")]
     for sizes in re.findall(r"\[perf-large=(" + one + "(?:," + one + r")*)\]", message):
         model += [("perf-large", b, re.sub(r"\+(dense|text)", r"&file=\1", re.sub(r"\+(jobs|rest|checks|schema)", r"&do=\1", size.replace("-", "=").replace("+trace", "&trace=1")))) for size in sizes.split(",") for b in (BOTH if has("firefox") else ("edge",))]
+    # [before=<full hash>] measures each of them at that commit too, in turn on the same machine.
+    before = re.search(r"\[before=([0-9a-f]{40})\]", message)
+    if before:
+        model = [(p, b, f"{s}&before={before[1]}" if p == "perf-large" else s) for p, b, s in model]
     since = re.search(r"\[start=([0-9a-f]{40})\]", message)
     start = [("start", "edge", since[1])] if since else []
     only = None if gate else re.search(r"\[files=([a-z0-9][a-z0-9,-]*)\]", message)
@@ -143,6 +147,7 @@ def examples() -> list[str]:
         ("Measure [perf-large=change-300+jobs,change-400+checks+dense] [files=a]", {}, "files/edge perf-large/edge perf-large/edge", 0),
         ("Measure [perf-large=work-100,compare-350] [files=a] [firefox]", {}, "files/edge files/firefox perf-large/edge perf-large/firefox perf-large/edge perf-large/firefox", 0),
         ("Measure [perf-large=linked=150] [perf-large=linked=150+trace] [files=a]", {}, "files/edge perf-large/edge perf-large/edge", 0),
+        ("Measure [perf-large=block-10] [before=" + "a" * 40 + "] [files=a]", {}, "files/edge perf-large/edge", 0),
         ("Mend [files=lazy]", {}, "lazy/edge", 0),
         ("Mend [files=a,lazy] [firefox] [768]", {}, "files/edge files/firefox files-768/edge lazy/edge lazy/firefox", 0),
         ("Mend [files=a]", {"lazy_changed": True}, "files/edge lazy/edge", 0),
@@ -169,9 +174,9 @@ def examples() -> list[str]:
         if rows(out) != want or len(out["told"]) != told:
             wrong.append(f"{message}: {rows(out)} and {len(out['told'])} told, not {want} and {told}")
     whole = plan("Merge [webkit] [files=a]", ref="prov/samlad", left=["1/6"])
-    if len(whole["parts"]) != 25 or whole["webkit"] != ["shard=1/6"] or len(whole["told"]) != 1:
+    if len(whole["parts"]) != 26 or whole["webkit"] != ["shard=1/6"] or len(whole["told"]) != 1:
         wrong.append(f"prov/samlad: {len(whole['parts'])} parts, {rows(whole)}")
-    if len(plan("Merge [zip]", ref="prov/samlad")["parts"]) != 33:
+    if len(plan("Merge [zip]", ref="prov/samlad")["parts"]) != 34:
         wrong.append("prov/samlad with [zip] does not run every part and the ZIP")
     return wrong
 

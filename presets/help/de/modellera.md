@@ -24,6 +24,18 @@ Typs.
 
 Schreiben Sie das Maß beim Zeichnen als Zahl, oder öffnen Sie *Genaue Eingabe*. Der *Objektfang* setzt den Punkt in Ecken und auf Linien.
 
+## Aus einer Zeichnung
+
+1. Holen Sie die Zeichnung als PDF und öffnen Sie das Modell in *Zeichnen*, *2D*.
+2. Öffnen Sie *Unterlagen* und wählen Sie die Seite unter *Unterlage hinzufügen*. Enthält die Datei einen Grundriss je Geschoss, wählen Sie
+   die Zeile mit einem Geschoss pro Seite: Die Seiten werden nach den Achsen aufeinandergelegt, und die Höhen werden aus Schnitt und Ansicht gelesen.
+3. Klicken Sie auf *Bauteile erzeugen*. Die App schlägt Wände, Türen, Fenster, Stützen und Räume vor. Unsicheres ist mit Grund markiert.
+4. Fügen Sie die Vorschläge zu *Änderungen* hinzu, sehen Sie die Vorschau an und geben Sie sie frei. Sobald die Wände im Modell sind, lassen
+   sich Decken und ein Satteldach unter *Aus Schnitt und Ansicht* bauen.
+
+Die Höhen stammen aus den Schnitten und Ansichten derselben PDF, und bei jeder Höhe steht die Seite, aus der sie kommt. Was keine Zeichnung
+zeigt, ist angenommen: Prüfen Sie es.
+
 ## Gut zu wissen
 
 - Wartende Schritte bleiben erhalten, wenn Sie die App schließen. *Ablehnen* entfernt sie.

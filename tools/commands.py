@@ -31,6 +31,34 @@ SV = {
     "how sure the reading is, 0 to 100": "hur säker läsningen är, 0 till 100",
     "the text read, each picture or page after its name in brackets": "den lästa texten, varje bild eller sida efter sitt namn inom klamrar",
     "pictures or pages not read": "bilder eller sidor som inte lästes",
+    "the area in WGS 84 as JSON: [west, south, east, north] or its points [[longitude, latitude], …]": "området i WGS 84 som JSON: [väster, söder, öster, norr] eller dess punkter [[longitud, latitud], …]",
+    "the model placed on the map that the steps are for, null for a new one": "den modell med läge på kartan som stegen gäller; null för en ny",
+    "the terrain's cell in metres, null for the finest that the area allows": "terrängens cell i meter; null för den finaste som området tillåter",
+    "false leaves the terrain out, null: with it": "false utelämnar terrängen; null: med terräng",
+    "what stands and lies there, as JSON: [{\"kind\": buildings, boundaries, plan, roads, water, landcover or trees, \"dataset\": id or name, \"heights\": a point cloud for the buildings' heights, \"most\": the most trees}]": "det som står och ligger där, som JSON: [{\"kind\": buildings (byggnader), boundaries (fastighetsgränser), plan (detaljplan), roads (vägar), water (vatten), landcover (marktäcke) eller trees (träd), \"dataset\": id eller namn, \"heights\": ett punktmoln för byggnadernas höjder, \"most\": högst så många träd}]",
+    "a building's height in metres where the source has none (6)": "en byggnads höjd i meter när källan saknar den (6)",
+    "a road's width in metres where the source has none (6)": "en vägs bredd i meter när källan saknar den (6)",
+    "the points as JSON: [{\"x\", \"y\" in the model in metres, \"east\", \"north\" on the map}, …]": "punkterna som JSON: [{\"x\", \"y\" i modellen i meter, \"east\", \"north\" på kartan}, …]",
+    "the map's system, such as EPSG:3006": "kartans koordinatsystem, till exempel EPSG:3006",
+    "the height above the sea of the model's zero, null when it is not known": "höjden över havet för modellens nolla; null när den inte är känd",
+    "the model with the volume: dataset id or exact name, from list_datasets": "modellen med volymen: datamängdens id eller exakta namn",
+    "the detailed plan the provisions are for, null for a new one": "detaljplanen som bestämmelserna gäller; null för en ny",
+    "a resource for each material, as JSON: {\"the material's key or name\": resource id, null or \"\"}": "en resurs per material, som JSON: {\"materialets nyckel eller namn\": resursens id, null eller \"\"}",
+    "JSON: {\"the material's key or name\" (list_climate_materials): {\"number\", \"value\": kg CO2e per unit for A1-A3, \"unit\": kg, m3, m2 or st, \"indicator\": GWP-GHG, GWP-fossil or GWP-total, \"for_waste\": true when it counts for the waste too} or null}": "JSON: {\"materialets nyckel eller namn\" (list_climate_materials): {\"number\", \"value\": kg CO2e per enhet för A1-A3, \"unit\": kg, m3, m2 eller st, \"indicator\": GWP-GHG, GWP-fossil eller GWP-total, \"for_waste\": true när det även gäller spillet} eller null}",
+    "JSON: {\"the material's key or name\": {\"source\", \"kind\": epd or default, \"unit\", \"indicator\", \"no_biogenic\": true when the product holds no biogenic carbon, \"service_life\": whole years, \"values\": {module: kg CO2e per unit}} or null}; modules a1a3, a4, a5, b1, b2, b3, c1, c2, c3, c4, d1": "JSON: {\"materialets nyckel eller namn\": {\"source\", \"kind\": epd eller default, \"unit\", \"indicator\", \"no_biogenic\": true när produkten inte innehåller biogent kol, \"service_life\": hela år, \"values\": {modul: kg CO2e per enhet}} eller null}; modulerna a1a3, a4, a5, b1, b2, b3, c1, c2, c3, c4, d1",
+    "JSON: {\"the type's name, or the IFC class of elements without a type\": {\"years\": whole years, \"source\"} or null}": "JSON: {\"typens namn, eller IFC-klassen för byggdelar utan typ\": {\"years\": hela år, \"source\"} eller null}",
+    "JSON: {module: {\"kg\": kg CO2e, \"per_m2\": true when it is per square metre of gross floor area, \"kind\": own or default, \"source\"} or null}; modules b1, b2, b3, b4, c1, c2, c3, c4, d1": "JSON: {modul: {\"kg\": kg CO2e, \"per_m2\": true när det gäller per kvadratmeter bruttoarea, \"kind\": own eller default, \"source\"} eller null}; modulerna b1, b2, b3, b4, c1, c2, c3, c4, d1",
+    "true: only the materials that lack a figure": "true: bara de material som saknar siffra",
+    "words to search the database's resources for": "ord att söka efter bland databasens resurser",
+    "the most lines of each list (200)": "högst så många rader i varje lista (200)",
+    "the plan that is changed: dataset id or exact name, from list_datasets": "planen som ändras: datamängdens id eller exakta namn",
+    "the other copy, which stays as it is: dataset id or exact name, from list_datasets": "den andra kopian, som inte ändras: datamängdens id eller exakta namn",
+    "the version both copies came from: an id of bases, null for the nearest": "versionen som båda kopiorna utgår från: ett id ur bases; null för den närmaste",
+    "a side for conflicts, as a JSON object {\"the conflict's key\": \"ours\" or \"theirs\"}": "en sida för konflikterna, som ett JSON-objekt {\"konfliktens nyckel\": \"ours\" eller \"theirs\"}",
+    "the side for the conflicts not in choices, null to leave them open": "sidan för de konflikter som inte står i choices; null lämnar dem öppna",
+    "the place, or an address where the service has them": "orten, eller en adress där tjänsten har adresser",
+    "a ZIP of the .xsd files, in their folders, as base64": "en ZIP med .xsd-filerna i sina mappar, som base64",
+    "at most this many findings, null for 200": "högst så många avvikelser, null för 200",
     "the plan: dataset id or exact name": "planen: datamängdens id eller exakta namn",
     "the map sheet: the id or exact name of a dataset with pictures or a PDF document": "kartbladet: id eller exakt namn på en datamängd med bilder eller ett PDF-dokument",
     "the picture or the document in the dataset, null for the first": "bilden eller dokumentet i datamängden; null för det första",
@@ -62,6 +90,11 @@ SV = {
     "at most this many findings in the answer, null for 200": "högst så många fynd i svaret; null för 200",
     "the drawing: the id or exact name of a dataset with a PDF document, a DXF drawing or pictures": "ritningen: id eller exakt namn på en datamängd med ett PDF-dokument, en DXF-ritning eller bilder",
     "the document or the picture in the dataset, null for the first": "dokumentet eller bilden i datamängden; null för den första",
+    "the dataset with the PDF: id or exact name": "datamängden med PDF:en: id eller exakt namn",
+    "one document of the dataset, null for all": "ett av datamängdens dokument; null för alla",
+    "the pages to read, null for those that say they are a section or an elevation": "sidorna att läsa; null för dem som säger att de är en sektion eller fasad",
+    "100 for 1:100, null for the scale each page states": "100 för 1:100; null för den skala varje sida anger",
+    "the dataset with the PDF whose sections and elevations say how high the doors and windows sit, how thick the floor is and how high the top storey's walls are (often the drawing itself); null to use the measures given": "datamängden med PDF:en vars sektioner och fasader säger hur högt dörrarna och fönstren sitter, hur tjockt bjälklaget är och hur höga den översta våningens väggar är (ofta ritningen själv); null för att använda måtten som anges",
     "the PDF's page, null for 1": "PDF:ens sida; null för 1",
     "the storey's name, building/name or GlobalId, null for the lowest in use": "våningens namn, byggnad/namn eller GlobalId; null för den lägsta som används",
     "how many times larger the building is than the drawing: 100 for 1:100; null for what the drawing states": "hur många gånger större byggnaden är än ritningen: 100 för 1:100; null för det ritningen anger",
@@ -115,7 +148,7 @@ SV = {
     "only these rooms, by number and name as list_rooms has them; null for all": "bara de här rummen, med nummer och namn så som list_rooms har dem; null för alla",
     "for walls: only those that lie to the north, east, south or west; null for all": "för walls: bara de som ligger mot norr, öster, söder eller väster (n, e, s, w); null för alla",
     "the most drawings on one sheet, laid in a grid; null for 1, and for walls all of a room's": "högst så många ritningar på ett blad, lagda i ett rutnät; null för 1, och för walls alla i ett rum",
-    "the drawings' names as a pattern with {storey}, {room}, {side}, {detail} (the place on the sheet: 1, 2 …) and {n} (the sheet's number; {nnn} for 001); a wall's name is printed on the sheet, the others stand in the lists and the PDF; null for the app's own": "ritningarnas namn som ett mönster med {storey}, {room}, {side}, {detail} (platsen på bladet: 1, 2 …) och {n} (bladets nummer; {nnn} för 001); en väggs namn skrivs på bladet, de andras står i listorna och PDF-filen; null för appens egna",
+    "the drawings' names as a pattern with {storey}, {room}, {side}, {detail} (the place on the sheet: 1, 2 …) and {n} (the sheet's number; {nnn} for 001); the name is printed on the sheet; null for the app's own": "ritningarnas namn som ett mönster med {storey}, {room}, {side}, {detail} (platsen på bladet: 1, 2 …) och {n} (bladets nummer; {nnn} för 001); namnet skrivs på bladet; null för appens egna",
     "the number {n} has on the first sheet, null for its place among the sheets": "numret {n} har på det första bladet; null för dess plats bland bladen",
     "the number of the sheet they go before, null for last": "numret på bladet de läggs före; null för sist",
     "what it holds, in the units of its kind": "vad den innehåller, i datamängdsslagets egna enheter",
@@ -126,7 +159,14 @@ SV = {
     "GlobalId of the elements it points at": "GlobalId för elementen det pekar ut",
     "the issues' dataset: id or exact name; null for all": "datamängden med ärenden: id eller exakt namn; null för alla",
     "only this one: its guid or exact title; null for all": "bara det här: dess guid eller exakta titel; null för alla",
+    "the files to make: docx, pdf or html to read, xlsx, csv or json as data, icdd a linked container (ISO 21597) with all of it and what lies beside; null for docx": "filerna som görs: docx, pdf eller html att läsa, xlsx, csv eller json som data, icdd en länkad container (ISO 21597) med allt och det som ligger bredvid; null för docx",
+    "the building's name in the logbook, null for the model's": "byggnadens namn i loggboken, null för modellens",
+    "whether the IFC file lies in the container (true)": "om IFC-filen ligger i containern (true)",
+    "other datasets that go along in the container, such as a table of maintenance: ids or exact names": "andra datamängder som följer med i containern, till exempel en underhållstabell: id eller exakta namn",
+    "whether the control plan's points and their attachments go along (true)": "om kontrollplanens punkter och deras bilagor följer med (true)",
+    "whether the building's consumption by the year and the month goes along (false): that of one home may be personal data, so ask the person": "om byggnadens förbrukning per år och månad följer med (false): en enda bostads kan vara personuppgifter, så fråga personen",
     "only those with this status; null for all": "bara de med den här statusen; null för alla",
+    "only those that point at any of these GlobalIds; null for all": "bara de som pekar på något av de här GlobalId:na; null för alla",
     "the dataset of issues it goes into: id or exact name, from list_issues; null for a new one": "datamängden med ärenden som det läggs i: id eller exakt namn, från list_issues; null för en ny",
     "what a new dataset is called; null for Issues and the model's name": "vad en ny datamängd ska heta; null för Ärenden och modellens namn",
     "what it is about; null for none": "vad det gäller; null för inget",
@@ -226,10 +266,68 @@ SV = {
     "the alternative to show, or null for all": "alternativet som ska visas, eller null för alla",
     "all the alternatives, or null to keep them": "alla alternativ, eller null för att behålla dem",
     "the alternative to show, an empty text for all, or null to keep it": "alternativet som ska visas, en tom text för alla, eller null för att behålla det",
+    "the dataset of the figures": "datamängden med siffrorna",
+    "the dataset with the lines: id or exact name": "datamängden med linjerna: id eller exakt namn",
+    "the column with the geometries, or null for the likeliest": "kolumnen med geometrierna, eller null för den troligaste",
+    "the column that names the lines, or null for their row numbers": "kolumnen som namnger linjerna, eller null för deras radnummer",
+    "how many rows from the top, or null for the first alone": "hur många rader uppifrån, eller null för bara den första",
+    "metres between the points, or null for 10": "meter mellan punkterna, eller null för 10",
+    "a table of findings from an inspection: dataset id or exact name": "en tabell med fynd från en besiktning: datamängdens id eller exakta namn",
+    "the other inspection of the same building, in either order": "den andra besiktningen av samma byggnad, i valfri ordning",
+    "only the elements this happened to, or null for all": "bara de byggdelar som detta har hänt med, eller null för alla",
+    "the most elements to list, or null for 200": "det största antalet byggdelar i listan, eller null för 200",
+    "the dataset of the search: id or exact name": "datamängden med sökresultatet: id eller exakt namn",
+    "the most files fetch_linked_files takes at a time": "det största antalet filer som fetch_linked_files tar åt gången",
+    "the files' addresses, or their names when no two have the same": "filernas adresser, eller deras namn när inga två heter lika",
+    "The earlier model: dataset id or exact name, from list_datasets": "den tidigare modellen: datamängdens id eller exakta namn, från list_datasets",
+    "The later model, in the same way": "den senare modellen, på samma sätt",
     "the first set": "den första mängden",
     "the second set": "den andra mängden",
     "what counts as a clash": "vad som räknas som en krock",
     "IFC classes, null for every element": "IFC-klasser; null för alla objekt",
+    "comparison": "jämförelse",
+    "value to compare with; null for is_null and not_null": "värdet att jämföra med; null för is_null och not_null",
+    "width of the lines of what is cut, mm on paper": "bredden på linjerna för det som snittas, mm på pappret",
+    "width of cut doors, windows and railings, mm": "bredden på snittade dörrar, fönster och räcken, mm",
+    "width of what is seen, mm": "bredden på det som syns, mm",
+    "the colour of the lines, #rrggbb": "linjernas färg, #rrggbb",
+    "what fills walls and the like where they are cut, whatever their material": "det som fyller väggar och liknande där de snittas, oavsett material",
+    "the fill's colour, #rrggbb": "fyllningens färg, #rrggbb",
+    "one or two angles of the fill's lines, degrees": "en eller två vinklar för fyllningens linjer, grader",
+    "between the fill's lines, mm on paper": "mellan fyllningens linjer, mm på pappret",
+    "width of the fill's lines, mm": "bredden på fyllningens linjer, mm",
+    "the texts' width, 1 for the app's own typeface": "texternas bredd, 1 för appens eget typsnitt",
+    "slanted texts": "lutande texter",
+    "the layer's or the block's name": "lagrets eller blockets namn",
+    "empty: not used": "tom: används inte",
+    "true: the point takes no part, and only its distance is told": "true: punkten räknas inte med, och bara dess avstånd anges",
+    "west, south, east, north": "väst, syd, öst, nord",
+    "longitude and latitude, or easting and northing with crs": "longitud och latitud, eller öst och nord med crs",
+    "10000 for 1:10 000": "10000 för 1:10 000",
+    "the coordinates' system as EPSG:3006, null for degrees": "koordinaternas system, som EPSG:3006; null för grader",
+    "true: no saved part, everything is shown": "true: ingen sparad del, allt visas",
+    "the layer's name, its id, or its place from the top as 1": "lagrets namn, dess id eller dess plats uppifrån, som 1",
+    "true: take the layer out of the map; its dataset stays": "true: ta bort lagret ur kartan; dess datamängd blir kvar",
+    "the column whose values give the colours; an empty text for one colour": "kolumnen vars värden ger färgerna; en tom text för en enda färg",
+    "null: graduated for numbers, else category. plan_symbols: a comprehensive plan's own symbols": "null: graduated för tal, annars category. plan_symbols: en översiktsplans egna symboler",
+    "how many classes numbers are divided into": "hur många klasser tal delas in i",
+    "own colours and legend texts: value for a category, from and to for a class of numbers": "egna färger och texter i teckenförklaringen: value för en kategori, from och to för en klass av tal",
+    "the column written beside each object on the map and in its picture, where one label does not lie on another; an empty text for none": "kolumnen som skrivs vid varje objekt på kartan och i dess bild, där en etikett inte hamnar på en annan; en tom text för ingen",
+    "plan_symbols: the land uses' designations are written too": "plan_symbols: markanvändningens beteckningar skrivs också",
+    "one colour as #2b6cb0": "en färg, som #2b6cb0",
+    "0 to 1: the fill, or a picture layer as a whole": "0 till 1: fyllningen, eller ett helt bildlager",
+    "the line's width (px)": "linjens bredd (px)",
+    "a point's radius (px)": "en punkts radie (px)",
+    "conditions that must all hold, null for none": "villkor som alla ska gälla; null för inga",
+    "only what stands on this storey, by its exact name": "bara det som står på den här våningen; exakt namn",
+    "only what belongs to this system (IfcSystem and its kinds), by its exact name": "bara det som hör till det här systemet (IfcSystem och dess slag); exakt namn",
+    "only what has this property, the element's own value before its type's": "bara det som har den här egenskapen; objektets eget värde går före typens",
+    "the property set, such as Pset_DoorCommon": "egenskapsuppsättningen, till exempel Pset_DoorCommon",
+    "the property, such as FireRating": "egenskapen, till exempel FireRating",
+    "its value, null for any: a text to the letter, a number in the file's unit, or true or false for a boolean; the text \"true\" is no boolean": "värdet, null för vilket som helst: en text exakt, ett tal i filens enhet, eller true eller false för ett ja- eller nej-värde; texten \"true\" är inget sådant värde",
+    "true for the elements that lack the property, and then value is null; null for false": "true för de objekt som saknar egenskapen, och då är value null; null för nej",
+    "element sorts the clashes into groups, each clash under the one of its two elements that has the most clashes, a when equal; null for no groups": "element delar in krockarna i grupper, var och en under det av de två objekten som har flest krockar, a när de har lika många; null för inga grupper",
+    "at most this many groups in the answer, null for 200; read only with group_by": "högst så här många grupper i svaret, null för 200; läses bara med group_by",
     "how deep elements may go into each other, in metres, null for 0.002, the default that the app and the server share": "hur djupt objekt får gå in i varandra, i meter; null för 0,002, som appen och servern har gemensamt",
     "the distance asked for in mode clearance, null for 0.05": "avståndet som krävs i läget clearance; null för 0,05",
     "An IFC class, such as IfcDoor": "en IFC-klass, som IfcDoor",
@@ -259,6 +357,9 @@ SV = {
     "the most rows of each list (200)": "hur många rader varje lista har som mest (200)",
     "what the rows are of, at most two (type, the IFC class)": "vad raderna gäller, högst två (type, IFC-klassen)",
     "only this category of the model's table, such as byggdel (building elements), or null for all": "bara den här kategorin i modellens tabell, som byggdel, eller null för alla",
+    "only this category of the model's table, such as byggdel (building elements), or null for all; it is not an IFC class": "bara den här kategorin i modellens tabell, som byggdel, eller null för alla; det är ingen IFC-klass",
+    "only this schedule, by its name or GlobalId": "bara den här kalkylen, med dess namn eller GlobalId",
+    "the name of a new first column with the name of the dataset each row came from, or null for none": "namnet på en ny första kolumn med namnet på datamängden som raden kom från, eller null för ingen",
     "the file's quantity sets, the file and the geometry for what it lacks, or the geometry (file)": "filens mängder, filens och geometrins för det som saknas, eller geometrins (file)",
     "another model (dataset id or exact name), or the number of a saved version of this one, to list what differs from it": "en annan modell (datamängdens id eller exakta namn), eller numret på en sparad version av den här, för att lista det som skiljer",
     "the new dataset's name, or null for a name after the model's": "den nya datamängdens namn, eller null för ett namn efter modellens",
@@ -404,7 +505,7 @@ WORDS = {
         "for": "För slagen", "needs": "Behöver", "need": {"net": "nätet", "file": "en fil", "python": "appens Python"}, "addresses": "Varje kontroll och analys",
         "addresses.intro": "Var och en körs med `run_check` eller `run_analysis`, eller med sin adress som kommando: `dataset`, argumenten här och `limit`. Det som inte är prövat står i `untried` med skälet och räknas aldrig som utan fynd. En kontroll läser, och ändrar inget.",
         "writes": "Ändrar", "reads": "Läser", "attended": "kan behöva fråga dig, och körs därför inte i ett flöde vid start", "sends": "skickar text från appen",
-        "tier": {"documents": "Dokument", "bim-gis": "BIM och GIS", "experimental": "Experimentell"}, "from": "från nivån", "old": "hette", "args": "Argument", "none": "Inga argument.", "answer": "Svar", "example": "Exempel", "may": "får utelämnas", "or": "eller",
+        "tier": {"documents": "Dokument", "bim-gis": "BIM och GIS", "experimental": "Experimentell"}, "from": "från nivån", "old": "hette", "args": "Argument", "alike": "Samma fält som `{}`.", "none": "Inga argument.", "answer": "Svar", "example": "Exempel", "may": "får utelämnas", "or": "eller",
         "types": {"string": "text", "integer": "heltal", "number": "tal", "boolean": "ja eller nej", "array": "lista", "object": "objekt"}},
     "en": {
         "title": "Commands", "groups": {"datasets": "Datasets", "operations": "Operations", "checks": "Checks and analyses", "model": "Building models", "places": "Plans, map layers and drawings", "charts": "Charts, maps and dashboards", "documents": "Documents", "files": "Files", "flows": "Flows", "code": "Code", "server": "The OpenCDE server"},
@@ -421,7 +522,7 @@ WORDS = {
         "for": "For the kinds", "needs": "Needs", "need": {"net": "the network", "file": "a file", "python": "the app's Python"}, "addresses": "Every check and analysis",
         "addresses.intro": "Each is run with `run_check` or `run_analysis`, or by its address as a command: `dataset`, the arguments here and `limit`. What was not tried stands in `untried` with the reason and never counts as no findings. A check reads, and changes nothing.",
         "writes": "Changes", "reads": "Reads", "attended": "may have to ask you, so it does not run in a flow at start", "sends": "sends text from the app",
-        "tier": {"documents": "Documents", "bim-gis": "BIM and GIS", "experimental": "Experimental"}, "from": "from the tier", "old": "was", "args": "Arguments", "none": "No arguments.", "answer": "Answer", "example": "Example", "may": "may be left out", "or": "or",
+        "tier": {"documents": "Documents", "bim-gis": "BIM and GIS", "experimental": "Experimental"}, "from": "from the tier", "old": "was", "args": "Arguments", "alike": "The same fields as `{}`.", "none": "No arguments.", "answer": "Answer", "example": "Example", "may": "may be left out", "or": "or",
         "types": {"string": "text", "integer": "whole number", "number": "number", "boolean": "yes or no", "array": "list", "object": "object"}},
 }
 
@@ -437,7 +538,7 @@ def types_of(schema):
     return [kinds] if isinstance(kinds, str) else kinds
 
 
-def argument(name, schema, w, lang, own=None):
+def argument(name, schema, w, lang, own=None, at=""):
     kinds = [w["types"][k] for k in types_of(schema) if k != "null"]
     text = schema.get("description") or ""
     if lang == "sv" and own is not None:
@@ -448,7 +549,22 @@ def argument(name, schema, w, lang, own=None):
         text = SV[text]
     facts = [", ".join(kinds)] + ([w["may"]] if "null" in types_of(schema) else [])
     values = ": " + ", ".join(f"`{v}`" for v in schema["enum"] if v is not None) if schema.get("enum") else ""
-    return f"- `{name}` ({', '.join(facts)}): {text}{values}."
+    text = (text + values).lstrip(": ")
+    return f"- `{at}{name}` ({', '.join(facts)})" + (f": {text}." if text else "")
+
+
+def arguments(props, w, lang, own=None, at=""):
+    """The arguments a line each, and after one that is an object, or a list of objects, its fields by their path; those of an earlier one alike are not told twice."""
+    out, told = [], {}
+    for name, schema in props.items():
+        inner = schema.get("properties") or (schema.get("items") or {}).get("properties")
+        line = argument(name, schema, w, lang, own, at)
+        key = json.dumps(inner, sort_keys=True)
+        out.append(line + (f" {w['alike'].format(told[key])}" if inner and key in told else ""))
+        if inner and key not in told:
+            told[key] = at + name
+            out += arguments(inner, w, lang, None, at + name + ("." if schema.get("properties") else "[]."))
+    return out
 
 
 def in_python(value):
@@ -488,7 +604,7 @@ def listed(entries, w, lang):
     for e in entries:
         out += [f"### {e['address']}", "", e["summary"][lang], "", f"{w['for']}: " + ", ".join(f"`{k}`" for k in e["for"]) + "." + (f" {w['needs']}: " + ", ".join(w["need"][n] for n in e["needs"]) + "." if e["needs"] else ""), ""]
         args = e["parameters"]["properties"]
-        out += [argument(n, s, w, lang, e["arguments_sv"]) for n, s in args.items()] + [""] if args else [w["none"], ""]
+        out += arguments(args, w, lang, e["arguments_sv"]) + [""] if args else [w["none"], ""]
     return out
 
 
@@ -508,7 +624,7 @@ def page(register, lang):
                 facts.append(f"{w['old']} " + f" {w['or']} ".join(f"`{o}`" for o in c["replaces"]))
             out += [f"### {c['name']}", "", c["summary"][lang], "", "; ".join(facts) + ".", ""]
             args = c["parameters"]["properties"]
-            out += [f"{w['args']}:", ""] + [argument(n, s, w, lang) for n, s in args.items()] + [""] if args else [w["none"], ""]
+            out += [f"{w['args']}:", ""] + arguments(args, w, lang) + [""] if args else [w["none"], ""]
             fields = (c["returns"].get("properties") or {}).keys()
             if fields:
                 out += [f"{w['answer']}: " + ", ".join(f"`{f}`" for f in fields) + ".", ""]

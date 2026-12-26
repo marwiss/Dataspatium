@@ -29,8 +29,8 @@
     }
 
     /**
-     * Ask the person to approve a writing command; `source` names who asks ('bridge' for a program on the computer, 'flow' for a step of a flow that runs, 'code' for Python or R, named in `language`).
-     * @param {{name: string}} cmd @param {any} args @param {{source?: string, language?: string, client?: {name: string, version: string}, signal?: AbortSignal}} [options] `signal`: the question goes away when the one who asks has stopped @returns {Promise<boolean>}
+     * Ask the person to approve a writing command; `source` names who asks ('bridge' for a program on the computer, 'relay' for one that comes by the person's server, named in `server`, 'flow' for a step of a flow that runs, 'code' for Python or R, named in `language`).
+     * @param {{name: string}} cmd @param {any} args @param {{source?: string, language?: string, client?: {name: string, version: string}, server?: string, signal?: AbortSignal}} [options] `signal`: the question goes away when the one who asks has stopped @returns {Promise<boolean>}
      */
     async function approve(cmd, args, options = {}) {
       const given = args && typeof args === 'object' ? args : {};
@@ -40,7 +40,7 @@
       const note = h('p', { class: 'dm-row-stuck dm-small', role: 'status', 'data-approve-left': '' }); note.hidden = true;
       const flow = whole.flow((left) => { if (left) note.hidden = false; else if (note.dataset.approveLeft !== 'unread') note.hidden = true; if (!left) { if (note.textContent && note.dataset.approveLeft !== 'unread') note.textContent = ''; } else note.textContent = t('approve.left'); });
       const body = h('div', { class: 'dm-stack-sm', 'data-assistant-approve': cmd.name },
-        h('p', { text: t(options.source === 'bridge' ? (options.client && options.client.name ? 'remote.approve.client' : 'remote.approve.text') : options.source === 'flow' ? 'approve.flow' : options.source === 'code' ? 'approve.from.code' : 'assistant.approve.text', { language: options.language || '', name: whole.seen((options.client && options.client.name) || '') }) }),
+        h('p', { text: t(options.source === 'relay' ? 'relay.approve' : options.source === 'bridge' ? (options.client && options.client.name ? 'remote.approve.client' : 'remote.approve.text') : options.source === 'flow' ? 'approve.flow' : options.source === 'code' ? 'approve.from.code' : 'assistant.approve.text', { language: options.language || '', server: whole.seen(options.server || ''), name: whole.seen((options.client && options.client.name) || '') }) }),
         h('p', { class: 'dm-wrap-anywhere', 'data-approve-words': '' }, h('strong', { text: whole.seen(said) }), where ? h('span', { text: ' · ' + whole.seen(t('commands.do.in', { name: where })) }) : null));
 
       if (has.error) body.append(h('p', { class: 'dm-error dm-small dm-wrap-anywhere', 'data-approve-error': '', text: whole.seen(has.error) }));
@@ -95,7 +95,7 @@
       const unmarks = marks.subscribe(aside); const gone = () => { const dlg = body.closest('dialog'); if (dlg) dlg.close(); };
       if (options.signal) options.signal.addEventListener('abort', gone, { once: true });
       const yes = await overlays.dialog.open({
-        title: t('assistant.approve.title'), size: steps || codes.length ? 'lg' : 'md', body: () => { flow.start(); setTimeout(() => marks.proposals().forEach(aside), 0); return body; },
+        title: t('assistant.approve.title'), careful: 'approve', size: steps || codes.length ? 'lg' : 'md', body: () => { flow.start(); setTimeout(() => marks.proposals().forEach(aside), 0); return body; },
         actions: [...(atWork ? [{ label: t('ailog.stop.ai'), title: t('ailog.stop.tip'), value: 'stop', attrs: { 'data-approve-stop': '' } }] : []), { label: t('common.cancel'), value: false }, { label: t('assistant.approve.ok'), variant: 'primary', value: true, primary: true,
           // Not everything has been laid out: the rest is, where the person was, and the press after that approves.
           check: async () => {

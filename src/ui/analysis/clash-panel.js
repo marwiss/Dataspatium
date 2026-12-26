@@ -172,7 +172,7 @@
           return h('div', { class: 'dm-row-end', role: 'group', 'aria-label': t('clash.set.' + side) }, h('span', { class: 'dm-small', text: t('clash.set.' + side) }),
             got.storeys.length ? pick('storey', t('clash.only.storey'), plain(got.storeys), t('clash.only.storey.all')) : null,
             got.systems.length ? pick('system', t('clash.only.system'), plain(got.systems), t('clash.only.system.all')) : null,
-            got.properties.length ? pick('property', t('clash.only.property'), got.properties.map((p) => ({ value: p.key, label: p.name, group: p.set || '–' })), t('clash.only.property.all')) : null,
+            got.properties.length ? pick('property', t('clash.only.property'), got.properties.map((p) => ({ value: p.key, label: p.set && got.properties.some((x) => x !== p && x.name === p.name) ? `${p.name} (${p.set})` : p.name, group: p.set || '–' })), t('clash.only.property.all')) : null,
             now.property ? pick('value', t('clash.only.value'), plain(got.values).concat([{ value: sides.NONE, label: t('clash.only.value.none') }]), t('clash.only.value.any')) : null);
         };
         const n = ['a', 'b'].filter((k) => sides.clean(c.only[k])).length;
@@ -607,7 +607,7 @@
         const cde = ds.source.cde; const project = cde.projectName || cde.projectId;
         try {
           const { opencde, connector } = await signedIn(cde);
-          const ok = await ui.dialog.confirm(t('clash.send.confirm', { n: fmt(list.length), project, host: cde.host }), { okLabel: t('clash.send') });
+          const ok = await ui.dialog.confirm(...D.require('ui/careful').of('clash.send', { n: fmt(list.length), project, host: cde.host }));
           if (!ok) return;
           const said = (n) => { const done = t('clash.send.done', { n: fmt(n), project }); shell.log(done, 'ok'); ui.toast.show(done, { kind: 'ok' }); };
           if (byServer) { said((await opencde.serverClashTopics(connector, cde.projectId, c.result.server.id, list.map((x) => x.index))).length); return; }

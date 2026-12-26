@@ -149,7 +149,7 @@
       function group(draw, p = {}) { const name = anonymousBlock('X', draw); head('INSERT', p); out.push('2', name, '10', '0', '20', '0', '30', '0'); data(p.values); }
       /**
        * An aligned dimension from a to b, its line from da to db (both across from their point), with a slash at each end.
-       * @param {{a: number[], b: number[], da: number[], db: number[], text: string, scale: number, size?: number, layer?: string}} m scale the drawing's (100 for
+       * @param {{a: number[], b: number[], da: number[], db: number[], text: string, scale: number, size?: number, layer?: string, at?: number[]}} m at the text's middle when it does not stand over the line's; scale the drawing's (100 for
        *   1:100): the text and the slashes are sized for paper; size how many times larger the text is than usual; text what the picture says until the program measures again
        */
       function dimension(m) {
@@ -162,8 +162,9 @@
         let angle = Math.atan2(u[1], u[0]);
         if (angle > Math.PI / 2 + 0.01) angle -= Math.PI; else if (angle <= -Math.PI / 2 + 0.01) angle += Math.PI;
         // The text above the line as it is read.
-        const mid = [(m.da[0] + m.db[0]) / 2 - Math.sin(angle) * DIM.gap * mm, (m.da[1] + m.db[1]) / 2 + Math.cos(angle) * DIM.gap * mm];
-        const centre = [mid[0] - Math.sin(angle) * (tall / 2) * mm, mid[1] + Math.cos(angle) * (tall / 2) * mm];
+        const up = (/** @type {number[]} */ p, /** @type {number} */ d) => [p[0] - Math.sin(angle) * d * mm, p[1] + Math.cos(angle) * d * mm];
+        const mid = m.at ? up(m.at, -tall / 2) : up([(m.da[0] + m.db[0]) / 2, (m.da[1] + m.db[1]) / 2], DIM.gap);
+        const centre = up(mid, tall / 2);
         const name = anonymousBlock('D', () => {
           for (const [p, q] of [[m.a, m.da], [m.b, m.db]]) {
             const l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < 1e-9) continue;
@@ -175,7 +176,7 @@
           text(mid, m.text, { height: tall * mm, angle: (angle * 180) / Math.PI, align: 1, valign: 1 });
         });
         head('DIMENSION', { layer: m.layer });
-        out.push('2', name, '3', styles.get(key).name, '10', num(m.db[0]), '20', num(m.db[1]), '30', '0', '11', num(centre[0]), '21', num(centre[1]), '31', '0', '70', '1',
+        out.push('2', name, '3', styles.get(key).name, '10', num(m.db[0]), '20', num(m.db[1]), '30', '0', '11', num(centre[0]), '21', num(centre[1]), '31', '0', '70', m.at ? '129' : '1',
           '13', num(m.a[0]), '23', num(m.a[1]), '33', '0', '14', num(m.b[0]), '24', num(m.b[1]), '34', '0');
         see(m.da[0], m.da[1]); see(m.db[0], m.db[1]);
       }

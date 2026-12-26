@@ -74,13 +74,7 @@
       }
 
       async function onIncomingOffer(session, offer) {
-        const list = h('ul', { class: 'dm-stack-sm' }, offer.items.map((it) => h('li', { text: t('devices.incoming.size', { name: it.name, size: formatSize(it.size) }) })));
-        const body = h('div', { class: 'dm-stack' },
-          h('p', { text: t('devices.incoming.hint', { name: (session.peerInfo && session.peerInfo.name) || t('p2p.device.phone') }) }),
-          list,
-          h('p', { class: 'dm-help', text: t('devices.verify.help') }),
-          h('p', { class: 'dm-devices-code', text: session.code || '' }));
-        const ok = await ui.dialog.open({ help: 'dela#enheter', title: t('devices.incoming.title', { name: (session.peerInfo && session.peerInfo.name) || '' }), body, actions: [{ label: t('devices.incoming.reject'), value: false }, { label: t('devices.incoming.accept'), variant: 'primary', value: true, primary: true }] });
+        const ok = await askIncoming(ui, session, offer.items);
         if (ok !== true) { offer.reject(); return; }
         const together = offer.items.filter(isPhoto);
         if (photos) await flushPhotos();
@@ -418,6 +412,16 @@
       };
     }
 
-    return { create, formatSize };
+    /** Whether another device's files are taken in. @param {any} ui @param {any} session @param {any[]} items @returns {Promise<any>} */
+    function askIncoming(ui, session, items) {
+      const list = h('ul', { class: 'dm-stack-sm' }, items.map((it) => h('li', { text: t('devices.incoming.size', { name: it.name, size: formatSize(it.size) }) })));
+      const body = h('div', { class: 'dm-stack' },
+        h('p', { text: t('devices.incoming.hint', { name: (session.peerInfo && session.peerInfo.name) || t('p2p.device.phone') }) }),
+        list,
+        h('p', { class: 'dm-help', text: t('devices.verify.help') }),
+        h('p', { class: 'dm-devices-code', text: session.code || '' }));
+      return ui.dialog.open({ careful: 'devices.incoming', help: 'dela#enheter', title: t('devices.incoming.title', { name: (session.peerInfo && session.peerInfo.name) || '' }), body, actions: [{ label: t('devices.incoming.reject'), value: false }, { label: t('devices.incoming.accept'), variant: 'primary', value: true, primary: true }] });
+    }
+    return { create, askIncoming, formatSize };
   });
 })();

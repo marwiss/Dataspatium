@@ -14,7 +14,7 @@
     const { h, t, i18n, replace } = base;
     const KIND = { ok: 'ok', info: null, warn: 'warn', unknown: 'warn', untried: 'warn', partly: null, empty: null, none: null, measured: null, exempt: 'accent' };
     /** The states from the one a row tells of first. */
-    const WORST = ['warn', 'unknown', 'untried', 'partly', 'exempt', 'ok', 'measured', 'empty', 'none'];
+    const WORST = ['warn', 'unknown', 'untried', 'partly', 'exempt', 'info', 'ok', 'measured', 'empty', 'none'];
     /** The groups in the list's order. */
     const GROUPS = ['overview', 'file', 'model', 'road', 'names', 'law', 'versions', 'site'];
     /** What the row of the card Validera modellen tells of. */

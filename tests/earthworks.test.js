@@ -77,6 +77,7 @@
       assert.equal(said.length, 2, tool.state.error);
       const kept = (await datasets.list()).filter((d) => d.source && d.source.tool === 'earthworks'); made.push(...kept.map((d) => d.id));
       const table = kept.find((d) => d.kind !== 'raster'); const picture = kept.find((d) => d.kind === 'raster');
+      for (const d of [table, picture]) for (const x of [layer.id, raster.id]) assert.ok(D.require('data/project-ties').refs(d).includes(x), 'the layer and the heights: ' + JSON.stringify(d.source));
       const rows = (await (await datasets.ensureOpen(table.id)).engine.exec('select namn, niva_m, svallfaktor, geometri from data order by rowid'))[0].values;
       assert.deepEqual(rows.map((r) => r.slice(0, 3)), [['Hus A', 51, 1.2], ['Hus B', 50, 1.2]]); assert.equal(JSON.parse(rows[0][3]).type, 'Polygon');
       assert.ok(picture && picture.raster.files[0].placed && picture.raster.attribution === D.t('earthworks.picture.ground', { ground: 'Mark schakt' }) && picture.description.startsWith(D.t('earthworks.picture.colours', { depth: '|' }).split('|')[0]) && /\d/.test(picture.description), 'the picture on the map, its source on the map and its colours in the description (P-2609): ' + picture.raster.attribution + ' | ' + picture.description);

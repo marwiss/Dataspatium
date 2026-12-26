@@ -432,15 +432,17 @@
           // approval is in the start list (ui/approve), so that it needs no group of a higher tier, nor a network for one.
           const remote = D.require('api/remote');
           remote.setAsker({
-            confirm: () => overlays.dialog.confirm(t('remote.confirm'), { title: t('remote.switch') }),
+            confirm: () => overlays.dialog.confirm(...D.require('ui/careful').of('remote.on')),
             approve: (cmd, args, options) => D.require('ui/approve').approve(cmd, args, options),
             picture: (what) => D.ensure(['flows'], () => D.require('ui/picture-ask').ask(what)),
+            connect: (what) => D.ensure(['relay'], () => D.require('ui/settings/relay').askClient(what)),
+            ended: (text) => { this.log(text, 'warn'); this.toast(text, { kind: 'warn', timeout: 15000 }); },
             joined: (name) => this.toast(t('remote.joined', { name }), { kind: 'info', timeout: 15000 }),
             log: (text, kind) => this.log(text, kind),
           });
           // The app's commands from the person's Python and R (dm_run): the same approval.
           D.groups.whenLoaded('engines', () => this.wireCode());
-          this.follow((fn) => remote.subscribe(fn), (s) => { this.remoteEl.hidden = !s.on; this.remoteEl.classList.toggle('dm-tb-remote-off', !s.connected); this.setNotice('remote', s.on ? 1 : 0); });
+          this.follow((fn) => remote.subscribe(fn), (s) => { this.remoteEl.hidden = !s.on; this.remoteEl.classList.toggle('dm-tb-remote-off', !s.connected || s.away); this.setNotice('remote', s.on ? 1 : 0); });
           const showWatches = async () => {
             const n = (await watches.pending()).length;
             this.watchEl.hidden = !n;
@@ -545,8 +547,9 @@
               const lines = p.steps.length > 30 ? p.steps.filter((x, i) => !x.ok || x.warn || i === p.steps.length - 1) : p.steps;
               for (const x of lines) this.log(`${p.name}: ${x.path ? x.path + ' ' : ''}${t('flows.step.' + x.type)}: ${x.message}`, x.ok ? (x.warn ? 'warn' : 'info') : 'error');
               const text = t(p.ok ? 'flows.finished.ok' : (p.aborted ? 'flows.finished.aborted' : 'flows.finished.failed'), { name: p.name });
-              this.log(text, p.ok ? 'ok' : 'error');
-              overlays.toast.show(text, { kind: p.ok ? 'ok' : 'error', action: p.files.length ? { label: t('flows.fetch'), onClick: async () => { const out = await flows.output(p.flowId); if (out) D.require('platform/files').download(out.blob, out.name); } } : undefined });
+              const kind = p.ok ? 'ok' : p.aborted ? 'info' : 'error';
+              this.log(text, kind);
+              overlays.toast.show(text, { kind, action: p.files.length ? { label: t('flows.fetch'), onClick: async () => { const out = await flows.output(p.flowId); if (out) D.require('platform/files').download(out.blob, out.name); } } : undefined });
             }
           });
         }
@@ -1323,7 +1326,8 @@
         togglePanel(which) {
           const key = 'data-' + which;
           const current = this.el.getAttribute(key);
-          if (which === 'drawer') { this.el.setAttribute(key, current === 'open' ? 'closed' : 'open'); this.logList.scrollTop = this.logList.scrollHeight; return; }
+          // A panel laid over the workspace would lie over the log too.
+          if (which === 'drawer') { if (current !== 'open') this.closeSheets(); this.el.setAttribute(key, current === 'open' ? 'closed' : 'open'); this.logList.scrollTop = this.logList.scrollHeight; return; }
           if (current === 'open' || current === 'sheet') this.el.setAttribute(key, 'closed'); else this.showPanel(which);
         }
 

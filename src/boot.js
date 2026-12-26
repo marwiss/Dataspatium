@@ -144,6 +144,7 @@
     'src/ui/components/basic.js',
     'src/ui/components/fields.js',
     'src/ui/components/layout.js',
+    'src/ui/components/careful.js',
     'src/ui/components/overlays.js',
     'src/ui/components/dropzone.js',
     'src/ui/components/table.js',
@@ -226,6 +227,7 @@
     'src/data/place-versions.js',
     'src/data/heading-rows.js',
     'src/data/credit.js',
+    'src/data/project-ties.js',
     'src/data/whole-tables.js',
     'src/data/datasets.js',
     'src/data/version-watch.js',
@@ -274,6 +276,7 @@
     'src/ui/components/basic.js',
     'src/ui/components/fields.js',
     'src/ui/components/layout.js',
+    'src/ui/components/careful.js',
     'src/ui/components/overlays.js',
     'src/ui/ask.js',
     'src/ui/consent-way.js',
@@ -368,7 +371,7 @@
       'src/engines/r/r-engine.js',
       'src/engines/python/catalog.js',
       'src/engines/python/python-engine.js',
-      'src/data/selected-frame.js',
+      'src/data/selected-frame.js', 'src/data/code-origin.js',
       'src/data/code-commands.js',
       'src/data/r-bridge.js',
       'src/data/python-bridge.js',
@@ -487,6 +490,7 @@
       'src/data/plan-nordic.js',
       'src/data/plan-xplan.js',
       'src/data/plan-xplan-fp.js',
+      'src/data/xplan-worker.js',
       'src/data/op-model.js',
       'src/data/op-template.js',
       'src/data/op-qgis.js',
@@ -544,7 +548,7 @@
       'src/data/models.js',
       'src/data/plan-edit.js',
       'src/data/geo-edit.js',
-      'src/data/map-changeset.js',
+      'src/data/map-changeset.js', 'src/data/climate-ops.js',
       'src/data/table-merge.js',
       'src/data/undo-keep.js', 'src/data/recipes.js',
       'src/data/derive.js',
@@ -701,6 +705,7 @@
       'src/analysis/clean-share.js',
       'src/analysis/typed-limits.js',
       'src/analysis/summer-heat.js',
+      'src/analysis/envelope-sides.js',
       'src/analysis/part-checks.js',
       'src/analysis/heat-loss.js',
       'src/analysis/transmission-loss.js',
@@ -710,6 +715,7 @@
       'src/data/photo-camera.js',
       'src/data/georef.js',
       'src/data/step-scan.js',
+      'src/data/approval-guard.js',
       'src/data/model-links.js',
       'src/data/sun.js',
       'src/viz/pictures.js',
@@ -726,7 +732,7 @@
       'src/analysis/clash-coverings.js',
       'src/analysis/clash-wholes.js',
       'src/analysis/profile-insulation.js',
-      'src/analysis/clash-sides.js',
+      'src/data/step-file.js', 'src/analysis/clash-sides.js',
       'src/analysis/clash.js',
       'src/analysis/clash-remedy.js',
       'src/analysis/clash-matrix.js',
@@ -796,6 +802,7 @@
       'src/analysis/climate-kept.js',
       'src/analysis/climate-traits.js',
       'src/analysis/climate.js',
+      'src/analysis/climate-external.js',
       'src/docgen/findings.js',
       'src/docgen/control-plan-doc.js',
       'src/docgen/model-parts.js',
@@ -808,16 +815,18 @@
       'src/analysis/notebooks.js',
       'src/analysis/ipynb.js',
     ] },
+    // What an AI may read of a server's projects: for the commands, and for what the app's own AI is sent.
+    { name: 'ai-policy', needs: [], scripts: ['src/data/ai-policy.js'] },
     // Flows and the app's commands, with Hantera's page for them; the shell wires its listeners when the group loads
     // (D.groups.whenLoaded) and loads it at start only when a flow runs at start. Styrning utifrån (api/remote) stays at start
     // and loads the group when the switch goes on and a bridge answers.
-    { name: 'flows', needs: ['draw', 'docgen'], scripts: [
+    { name: 'flows', needs: ['draw', 'docgen', 'ai-policy'], scripts: [
       'src/data/conditions.js',
       'src/data/flows.js',
       'src/data/command-register.js',
       'src/data/check-register.js', 'src/data/check-answer.js',
-      'src/data/commands-places.js', 'src/data/commands-sources.js', 'src/data/commands-flows.js', 'src/data/commands-shared.js', 'src/data/commands-figures.js', 'src/data/command-files.js', 'src/data/commands-underlays.js', 'src/data/commands-issues.js', 'src/data/commands-tables.js', 'src/data/commands-ground.js', 'src/data/commands-models.js', 'src/data/sheet-settings.js', 'src/data/sheet-sets.js', 'src/data/commands-sheets.js',
-      'src/data/ai-changes.js', 'src/data/ai-log.js', 'src/data/commands-scans.js', 'src/data/commands-maps.js',
+      'src/data/commands-places.js', 'src/data/commands-sources.js', 'src/data/commands-flows.js', 'src/data/commands-shared.js', 'src/data/commands-figures.js', 'src/data/command-files.js', 'src/data/commands-underlays.js', 'src/data/commands-issues.js', 'src/data/commands-tables.js', 'src/data/commands-ground.js', 'src/data/commands-models.js', 'src/data/commands-ready.js', 'src/data/sheet-settings.js', 'src/data/sheet-sets.js', 'src/data/commands-sheets.js',
+      'src/data/ai-changes.js', 'src/data/ai-log.js', 'src/data/commands-scans.js', 'src/data/commands-maps.js', 'src/data/commands-proposals.js',
       'src/data/picture-answers.js', 'src/data/commands-pictures.js', 'src/data/flow-check.js', 'src/viz/map-picture.js', 'src/ui/picture-ask.js',
       'src/data/commands.js',
       'src/ui/ai/ai-work.js', 'src/ui/ai/ai-log-view.js',
@@ -864,6 +873,7 @@
       'src/io/xml-scan.js',
       'src/data/epd-file.js',
       'src/io/importers/gml.js',
+      'src/data/xplan-read.js',
       'src/io/importers/planbeskrivning.js',
       'src/io/importers/cityjson.js',
       'src/io/importers/landxml.js',
@@ -933,8 +943,10 @@
       'src/data/xplan-shapes.js',
       'src/data/xplan-whole.js',
       'src/data/xplan-check.js',
+      'src/data/xplan-schema.js',
       'src/data/xplan-new.js',
       'src/ui/bearbeta/xplan-form.js',
+      'src/ui/kinds/xplan-schema-card.js',
       'src/io/exporters/xplan.js',
     ] },
     // Files that hold a scene (P-431): USD, COLLADA and 3MF, read with the first such file.
@@ -1006,7 +1018,9 @@
       'src/data/ifc-runs.js', 'src/ui/share/server-run.js',
       'src/ui/share/proposal-clash.js',
     ] },
-    { name: 'ai-tools', needs: ['cde', 'draw'], scripts: [
+    // The way there by the person's own server, for a tablet or a phone (P-2963): loaded when it is chosen in the dialog of the group chat.
+    { name: 'relay', needs: ['cde'], scripts: ['src/api/relay.js', 'src/ui/settings/relay-part.js'] },
+    { name: 'ai-tools', needs: ['cde', 'draw', 'ai-policy'], scripts: [
       'src/api/bsdd.js',
       'src/data/bsdd-check.js',
       'src/ai/stream.js',
@@ -1198,7 +1212,7 @@
       'src/data/op-review.js',
       'src/ui/bearbeta/plan-op-finish.js',
       'src/ui/bearbeta/plan-op-digitise.js',
-      'src/data/underlay-drawing.js', 'src/data/drawing-finds.js', 'src/data/drawing-look.js',
+      'src/data/underlay-drawing.js', 'src/data/drawing-finds.js', 'src/data/drawing-heights.js', 'src/data/house-steps.js', 'src/data/drawing-set.js', 'src/data/drawing-look.js',
       'src/ui/bearbeta/drawing-parts.js',
       'src/ui/bearbeta/page-storeys.js',
       // Modell ur foton (P-153): cameras and points solved from marks in photos, the parts they say, and pictures out of a film.
@@ -1253,7 +1267,7 @@
       // Varianter (P-999): the steps' values to vary, before the tools that make several steps as one.
       'src/data/step-variants.js',
       // Hus ur mått (P-905): a simple house's steps from its sizes, and its form.
-      'src/data/house-steps.js', 'src/ui/bearbeta/house-tool.js',
+      'src/ui/bearbeta/house-tool.js',
       // Upprepa lägenhet (P-2446): what a flat takes along, its steps, and the copies compared.
       'src/data/flat-copy.js', 'src/ui/bearbeta/flat-tool.js', 'src/ui/bearbeta/alike-dialog.js',
       // Måttsätt vägg (P-907): a wall's openings and its full length as two dimensions.
@@ -1551,6 +1565,7 @@
       'src/viz/sheet-notes.js',
       'src/viz/sheet-tags.js',
       'src/viz/sheet-room.js',
+      'src/viz/sheet-apart.js',
       'src/viz/sheet-signs.js',
       'src/viz/service-symbols.js',
       'src/viz/sheet-services.js',
@@ -1605,7 +1620,7 @@
       'src/ui/kinds/georef-card.js',
       'src/ui/kinds/bsdd-card.js',
       // Trafikverkets brolista (P-1109).
-      'src/data/step-file.js', 'src/data/bridge-places.js', 'src/data/bip-places.js', 'src/data/bridge-list.js', 'src/data/bridge-ids.js', 'src/ui/kinds/bridge-list-card.js',
+      'src/data/bridge-places.js', 'src/data/bip-places.js', 'src/data/bridge-list.js', 'src/data/bridge-ids.js', 'src/ui/kinds/bridge-list-card.js',
       // The base map before a detailed plan (P-1052).
       'src/data/base-map-check.js', 'src/docgen/base-map-report.js', 'src/ui/kinds/base-map-card.js',
       'src/ui/kinds/class-edition-card.js',
@@ -1639,6 +1654,7 @@
       'src/data/site-trees.js',
       'src/data/site-plan-lines.js',
       'src/data/site-parts.js',
+      'src/data/site-steps.js',
       'src/ui/datasets/site-parts-form.js',
       'src/ui/datasets/site-from-map.js',
       'src/ui/modes/model-checks.js',
@@ -1651,7 +1667,7 @@
       'src/analysis/climate-form.js', 'src/analysis/climate-xml.js',
       'src/analysis/climate-transport.js',
       'src/analysis/climate-declaration.js',
-      'src/analysis/climate-life.js', 'src/analysis/climate-doubt.js',
+      'src/analysis/climate-life.js', 'src/analysis/climate-figures.js', 'src/analysis/climate-doubt.js',
       'src/docgen/climate-report.js',
       'src/docgen/climate-life-report.js', 'src/analysis/logbook-events.js', 'src/analysis/logbook-waste.js', 'src/analysis/logbook-upkeep.js', 'src/analysis/reuse.js', 'src/analysis/system-log.js', 'src/data/consumption.js', 'src/data/logbook-follow.js', 'src/analysis/logbook-consumption.js', 'src/analysis/logbook-values.js', 'src/analysis/logbook-parts.js', 'src/analysis/logbook.js', 'src/analysis/material-passport.js', 'src/analysis/logbook-documents.js', 'src/docgen/logbook-report.js', 'src/io/exporters/logbook.js',
       'src/analysis/geo.js',
@@ -1876,7 +1892,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.4.0-20261226-1108';
+  const BUILD = 'dataspatium-0.7.0-20261226-1117';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

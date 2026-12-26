@@ -196,17 +196,13 @@
       });
       const doPublish = () => pubStep('publish', async () => {
         // The committee's decision (case number and day) goes with the publication, as Dataregium's control plans keep it (KPL-6).
-        const caseEl = /** @type {any} */ (h('dm-input', { label: t('cde.publication.decision.case'), placeholder: 'BN 2026-123', maxlength: '100', 'data-cde-decision-case': '' }));
-        const dateEl = /** @type {any} */ (h('dm-input', { label: t('cde.publication.decision.date'), type: 'date', 'data-cde-decision-date': '' }));
         // A building model has no decision of a committee: only a file with a control plan is asked for one (G724).
         const plan = ds.kind !== 'model' || (await D.ensure(['issues'], () => D.require('data/control-plan').list(ds.id)).catch(() => [])).length > 0;
-        const ok = await ui.dialog.open({ title: t('cde.publication.publish'), size: 'sm',
-          body: h('div', { class: 'dm-stack' }, h('p', { text: t('cde.publication.confirm', { name: ds.name, version: String(cde.versionIndex), host: cde.host }) }), !plan ? null : h('div', { class: 'dm-row-wrap' }, caseEl, dateEl), !plan ? null : h('p', { class: 'dm-help dm-small', text: t('cde.publication.decision.help') })),
-          actions: [{ label: t('common.cancel'), value: false }, { label: t('cde.publication.publish'), variant: 'primary', value: true, primary: true }] });
-        if (ok !== true) return;
+        const decision = await askPublish(ui, { name: ds.name, version: String(cde.versionIndex), host: cde.host }, plan);
+        if (!decision) return;
         const connector = await connected(); const opencde = await openCde();
         // While the server checks the version the app waits, says so and asks again (P-2427).
-        state.pub = await D.require('ui/datasets/server-check').run(ui, opencde, { name: ds.name }, () => opencde.publish(connector, cde.documentId, cde.versionIndex, { decision_case: caseEl.value, decision_date: dateEl.value }));
+        state.pub = await D.require('ui/datasets/server-check').run(ui, opencde, { name: ds.name }, () => opencde.publish(connector, cde.documentId, cde.versionIndex, decision));
         const done = t('cde.publication.done', { name: ds.name, date: i18n.formatDateTime(state.pub.published_at) });
         shell.log(done, 'ok'); ui.toast.show(done, { kind: 'ok' });
       });
@@ -368,7 +364,7 @@
         const res = await (await datasets.ensureOpen(ds.id)).engine.exec('select topic_status, count(distinct guid) from data group by topic_status order by 2 desc');
         const counts = (res[0] ? res[0].values : []).map((r) => ({ status: r[0], n: Number(r[1]) }));
         const total = counts.reduce((a, c) => a + c.n, 0);
-        const open = counts.filter((c) => issues.rank(c.status) < 2).reduce((a, c) => a + c.n, 0);
+        const open = counts.filter((c) => issues.rank(c.status) !== 2).reduce((a, c) => a + c.n, 0);
         const cde = ds.source && ds.source.cde;
         const modelId = cde && cde.modelId && store.get().datasets.some((d) => d.id === cde.modelId) ? cde.modelId : null;
         replace(el, h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'bcf' }, h('h3', { text: t('bcf.card.title') }),
@@ -627,6 +623,15 @@
           onClick: () => { D.require('data/open-in').open({ store, shell }, ds.id, { openModelTypes: { datasetId: ds.id } }); } })));
     }
 
-    return { facetCard, healthCard, codeListCard, cdeCard, bcfCard, validationCard, filesCard, typesCard };
+    /** Whether a version is published, with the committee's decision where the file has a control plan. @param {any} ui @param {{name: string, version: string, host: string}} what @param {boolean} plan @returns {Promise<any|null>} */
+    async function askPublish(ui, what, plan) {
+      const caseEl = /** @type {any} */ (h('dm-input', { label: t('cde.publication.decision.case'), placeholder: 'BN 2026-123', maxlength: '100', 'data-cde-decision-case': '' }));
+      const dateEl = /** @type {any} */ (h('dm-input', { label: t('cde.publication.decision.date'), type: 'date', 'data-cde-decision-date': '' }));
+      const ok = await ui.dialog.open({ title: t('cde.publication.publish'), careful: 'publish', size: 'sm',
+        body: h('div', { class: 'dm-stack' }, h('p', { text: t('cde.publication.confirm', what) }), !plan ? null : h('div', { class: 'dm-row-wrap' }, caseEl, dateEl), !plan ? null : h('p', { class: 'dm-help dm-small', text: t('cde.publication.decision.help') })),
+        actions: [{ label: t('common.cancel'), value: false }, { label: t('cde.publication.publish'), variant: 'primary', value: true, primary: true }] });
+      return ok === true ? { decision_case: caseEl.value, decision_date: dateEl.value } : null;
+    }
+    return { askPublish, facetCard, healthCard, codeListCard, cdeCard, bcfCard, validationCard, filesCard, typesCard };
   });
 })();

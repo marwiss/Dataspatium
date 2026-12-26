@@ -27,7 +27,8 @@
     const engine = new sqlite.SqliteEngine(); await engine.start(); await engine.open(/** @type {any} */ (await idb.loadBlob('ds:' + id)));
     try { return (await engine.exec('select a from data'))[0].values[0][0]; } finally { engine.terminate(); }
   }
-  const here = async (/** @type {string} */ id) => (await datasets.query(id))[0][0];
+  /** What is shown here. A reading under way when the other tab's word closes the dataset is cut off (code 'ended'), and read again, as the views do. */
+  const here = async (/** @type {string} */ id) => { const read = async () => (await datasets.query(id))[0][0]; try { return await read(); } catch (err) { if (/** @type {any} */ (err).code !== 'ended') throw err; return read(); } };
   const change = async (/** @type {string} */ id, /** @type {string} */ value) => { const { engine } = await datasets.ensureOpen(id); await engine.run('update data set a = ?', [value]); };
   /** Both have changed it, and this tab has tried to save. */
   async function clash(/** @type {string} */ name) {
@@ -120,6 +121,22 @@
     // The same with a step of the app that writes and then fails: the word came in between.
     const met = await after(id, 'savepoint dm_op', () => heard(id, 'efter steget')); await bad(recipes.apply(id, 'sql', { statement: "update data set a = 'halv'; update data set finns_inte = 1" })); met();
     await until(async () => (await here(id)) === 'efter steget', 'the other tab\'s after the step'); assert.deepEqual([datasets.changing(id), datasets.inClash(id), datasets.hasPendingSaves(id)], [false, false, false]);
+    return 'ok';
+  }, 60000);
+
+  test('two tabs: a reading that the other tab\'s save cuts off is done again and gives what it saved, one of a dataset closed here or removed is not (P-2960)', async (assert) => {
+    const query = D.require('data/query'); const first = async (/** @type {string} */ id) => (await comments.list(id)).length;
+    /** The next question to the open dataset waits for an answer that never comes; `end` is done when it is asked. */
+    const cut = async (/** @type {string} */ id, /** @type {(id: string) => Promise<any>} */ read, /** @type {() => any} */ end) => {
+      const { engine } = await datasets.ensureOpen(id); const call = engine.call; let asked = /** @type {any} */ (null); const under = new Promise((r) => { asked = r; });
+      engine.call = function (/** @type {string} */ op, /** @type {any} */ args, /** @type {any[]} */ ...rest) { if (!asked) return call.call(this, op, args, ...rest); const tell = asked; asked = null; return new Promise((resolve, reject) => { this.pending.set(-1, { resolve, reject }); tell(null); }); };
+      const got = read(id).then((v) => v, (err) => err.code || err.message); await under; await end(); return got;
+    };
+    /** @type {Record<string, [(id: string) => Promise<any>, any]>} */
+    const ways = { query: [here, 'ny'], count: [(id) => datasets.count(id, { search: 'ny' }), 1], columnStats: [async (id) => (await datasets.columnStats(id, 'a')).max, 'ny'], log: [async (id) => (await datasets.log(id)).length > 0, true], comments: [first, 0], select: [async (id) => (await query.select(id, 'select a from data')).values[0][0], 'ny'] };
+    for (const [name, [read, want]] of Object.entries(ways)) { const id = await make('Avbruten: ' + name); await comments.list(id); assert.equal(await cut(id, read, () => heard(id, 'ny')), want, name); }
+    const shut = await make('Stängd här'); assert.equal(await cut(shut, here, () => datasets.close(shut)), 'ended', 'closed by whoever had it open'); assert.equal(await here(shut), 'först');
+    const gone = await make('Borttagen'); assert.equal(await cut(gone, here, () => datasets.remove(gone)), 'ended', 'removed');
     return 'ok';
   }, 60000);
 

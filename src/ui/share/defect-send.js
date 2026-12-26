@@ -44,7 +44,7 @@
       });
       if (who) { who.options = [{ value: '', label: t('defects.send.to.none') }].concat(users.map((u) => ({ value: u, label: u }))); who.value = ''; }
       const how = await ctx.ui.dialog.open({
-        title, help: 'dela#granskning-före-delning',
+        title, careful: 'defects.send', help: 'dela#granskning-före-delning',
         body: h('div', { class: 'dm-stack-sm', [`data-${mark}-send-dialog`]: '' }, h('p', { text: help }), h('div', { class: 'dm-stack-xs' }, picks), more, users.length ? who : null),
         actions: [{ label: t('common.cancel'), value: null }, { label: t('defects.send.file'), value: 'file', variant: to ? undefined : 'primary', primary: !to }].concat(to ? [{ label: t('defects.send.server', { project: to.name }), value: 'server', variant: 'primary', primary: true }] : []),
       });

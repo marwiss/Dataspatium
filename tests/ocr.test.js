@@ -43,6 +43,7 @@
     }
   }
   const buttonIn = (el, text) => Array.from(el.querySelectorAll('dm-button')).find((b) => b.getAttribute('label') === text);
+  /** The language the person chose last, which the dialog keeps: put back when the tests are done. */ const languageBefore = localStorage.getItem('dataspatium.ocr.language');
   const openDialog = () => document.querySelector('dialog[open]');
   /** Text drawn as a picture, large enough for the real engine too. */
   function drawn(lines, width = 1400, height = 600) {
@@ -317,11 +318,6 @@
     return 'ok';
   }, 40000);
 
-  test('ocr: cleanup', async () => {
-    for (const id of created) { try { await datasets.remove(id); } catch (_err) { /* already gone */ } }
-    return 'ok';
-  });
-
   if (/[?&]ocr=1\b/.test(location.search)) {
     test('ocr live: words here and there come with their places', async (assert) => {
       engine.setEngine(null);
@@ -407,5 +403,28 @@
       engine.terminate();
       return 'ok';
     }, 300000);
+
+    test('ocr: read_picture_text reads a drawn picture and a scanned page with the real engine (P-2901)', async (assert) => {
+      engine.setEngine(null); const commands = D.require('data/commands'); commands.setStrict(true); const ids = [];
+      const read = async (dataset, more = {}) => { const r = await commands.run('read_picture_text', Object.assign({ dataset, files: null, language: 'sv', limit: null }, more), { approve: async () => true }); console.log('DATASPATIUM-LOG: read_picture_text', JSON.stringify(r)); if (!r.ok) throw new Error(r.error); if (!ids.includes(r.result.dataset)) ids.push(r.result.dataset); return r.result; };
+      try {
+        const pictures = await importer.runFiles([await photo('skylt.jpg', ['Kommunerna i Västerbotten', 'samarbetar om räddningstjänst'])], { format: 'images' }, 'Skyltar'); ids.push(pictures.id);
+        const sign = await read(pictures.id); assert.ok(sign.dataset !== pictures.id && /Västerbotten/.test(sign.text) && /räddningstjänst/.test(sign.text), sign.text);
+        assert.ok(sign.files.length === 1 && sign.files[0].words >= 5 && sign.files[0].confidence > 60 && sign.left === 0 && !sign.truncated, JSON.stringify(sign));
+        const pdf = await importer.runFiles([await scanned('protokoll.pdf', 2, [2])], { format: 'documents' }, 'Protokoll'); ids.push(pdf.id);
+        const page = await read(pdf.id); assert.ok(page.dataset === pdf.id && /Kommunerna på sida 1/.test(page.text) && !/Riktig text/.test(page.text) && page.files[0].pages === 1, 'only the scanned page: ' + page.text);
+        const nothing = await read(pdf.id); assert.ok(!nothing.files.length && nothing.uncertain.length === 1, 'nothing is read twice');
+        await recipes.undo(pdf.id); assert.equal((await datasets.query(pdf.id, {})).length, 1, 'undo takes the reading back');
+        const danish = await read(pdf.id, { language: 'da' }); assert.ok(danish.language === 'da' && /Kommunerna på sida/.test(danish.text), 'in the language asked for, whose reader may take the 1 of Swedish words for an I: ' + danish.text);
+      } finally { for (const id of ids) { try { await datasets.remove(id); } catch (_e) { /* gone */ } } engine.terminate(); }
+      return 'ok';
+    }, 300000);
   }
+
+  // Last, so that what the live tests made goes too.
+  test('ocr: cleanup', async () => {
+    if (languageBefore === null) localStorage.removeItem('dataspatium.ocr.language'); else localStorage.setItem('dataspatium.ocr.language', languageBefore);
+    for (const id of created) { try { await datasets.remove(id); } catch (_err) { /* already gone */ } }
+    return 'ok';
+  });
 })();

@@ -6,12 +6,13 @@
  * One press makes the storeys the model has not, as a step of the change set, and lays each page under its storey (data/page-storeys).
  * Pages whose drawings name the same grid lines are laid with those on each other (P-1887), and on the model's own (IfcGrid) when it has
  * lines of those names (P-1985); the lines are looked for while the dialog shows, in a scanned page's pixels once its words are known.
+ * A section or an elevation among the pages gives the levels (P-2971, data/drawing-set), each with the page it is read from; a level no drawing says is assumed and told so.
  * Scanned pages have no words: a button reads them with the app's own text reading, only when it is pressed (P-1844).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/page-storeys', ['ui/base', 'ui/basic', 'data/page-storeys', 'data/underlays', 'data/pdf-lines', 'data/underlay-drawing'], (base, basic, pages, underlays, pdfLines, underlayDrawing) => {
+  D.define('ui/bearbeta/page-storeys', ['ui/base', 'ui/basic', 'data/page-storeys', 'data/underlays', 'data/pdf-lines', 'data/underlay-drawing', 'data/drawing-set'], (base, basic, pages, underlays, pdfLines, underlayDrawing, set) => {
     const { h, t, i18n, replace } = base;
     const say = (key, params) => t('pagestoreys.' + key, params);
     const number = (v) => { const x = String(v === null || v === undefined ? '' : v).replace(/[\s\u00a0\u202f]/g, '').replace(',', '.').replace('−', '-'); return /^[-+]?\d*\.?\d+$/.test(x) ? Number(x) : NaN; };
@@ -58,7 +59,7 @@
      * @returns {Promise<{made: number, laid: number}|null>} null when it was left
      */
     async function open(ctx, o) {
-      const s = { rows: /** @type {any[]} */ ([]), scale: NaN, typed: false, error: '', reading: true, total: 0, pages: /** @type {any[]} */ ([]), read: 0, place: '', searching: false, axes: /** @type {any[]} */ ([]) };
+      const s = { rows: /** @type {any[]} */ ([]), scale: NaN, typed: false, error: '', reading: true, total: 0, pages: /** @type {any[]} */ ([]), read: 0, place: '', searching: false, axes: /** @type {any[]} */ ([]), levelling: false, levels: /** @type {any[]} */ ([]), titles: /** @type {Map<number, string>} */ (new Map()), told: /** @type {string[]} */ ([]) };
       let alive = true; const looking = new AbortController(); const body = h('div', { class: 'dm-stack-sm', 'data-page-storeys': '' });
       const here = o.host.storeyList(); const shown = here.find((x) => x.key === o.storey); const building = (shown && shown.building) || '';
       // A storey of another building may have the same name; those of this one are the ones a page can be.
@@ -76,14 +77,32 @@
         name.addEventListener('change', () => { r.touched = true; r.name = String(name.value || ''); const k = has(r.name); if (k && Number.isFinite(Number(k.elevation))) r.elevation = Number(k.elevation); render(); });
         const level = known ? h('span', { class: 'dm-help dm-small', 'data-page-storeys-known': String(r.page), text: say('known', { z: metres(Number(known.elevation) || 0) }) })
           : /** @type {any} */ (h('dm-input', { label: say('level'), value: Number.isFinite(r.elevation) ? metres(r.elevation) : '', inline: '', inputmode: 'decimal', disabled: r.on ? null : '', title: say('level.tip'), 'data-page-storeys-level': String(r.page) }));
-        if (!known) level.addEventListener('change', () => { r.touched = true; r.elevation = number(level.value); });
+        if (!known) level.addEventListener('change', () => { r.touched = true; r.elevation = number(level.value); r.typedLevel = true; render(); });
+        // A section or an elevation is no storey: its own title, until it is chosen all the same.
+        if (!r.on && s.pages[r.page - 1].other) return h('li', { class: 'dm-row-wrap', 'data-page-storeys-row': String(r.page) }, h('label', { class: 'dm-check' }, on, h('span', { text: say('page', { n: r.page }) })), h('span', { class: 'dm-help dm-small', 'data-page-storeys-other': String(r.page), text: s.titles.has(r.page) ? say('other.read', { title: String(s.titles.get(r.page)) }) : say('other') }));
         return h('li', { class: 'dm-row-wrap', 'data-page-storeys-row': String(r.page) }, h('label', { class: 'dm-check' }, on, h('span', { text: say('page', { n: r.page }) })), name, level,
           r.scale && !s.typed && r.scale !== s.scale ? h('span', { class: 'dm-help dm-small', text: say('own.scale', { n: i18n.formatNumber(r.scale) }) }) : null,
-          s.pages[r.page - 1].unread ? h('span', { class: 'dm-help dm-small', 'data-page-storeys-unread': String(r.page), text: say(s.pages[r.page - 1].tried ? 'unread.none' : 'unread') }) : null);
+          s.pages[r.page - 1].unread ? h('span', { class: 'dm-help dm-small', 'data-page-storeys-unread': String(r.page), text: say(s.pages[r.page - 1].tried ? 'unread.none' : 'unread') }) : null,
+          r.on && !s.levelling ? levelFrom(r, known) : null);
+      }
+      const drawn = (name) => s.levels.find((x) => pages.plain(x.name) === pages.plain(name));
+      /** Where a row's level is from: the section or elevation that says it, or that it is assumed. */
+      function levelFrom(r, known) {
+        const x = drawn(r.name); const same = x && Number.isFinite(r.elevation) && Math.abs((known ? Number(known.elevation) || 0 : r.elevation) - x.level) < 0.0005; if (known ? !x || same : !x && r.typedLevel) return null;
+        return h('span', { class: same && x.sure ? 'dm-help dm-small' : 'dm-warn dm-small', 'data-page-storeys-from': String(r.page), text: !x ? say('level.assumed') : (same ? [say('level.from', { from: set.words(x.from) })].concat(set.reasons(x)) : [say('level.other', { z: metres(x.level), from: set.words(x.from) })]).join(' ') });
+      }
+      /** The levels a section or an elevation of the same document says. */
+      async function levelled() {
+        const ds = await D.require('data/datasets').get(o.dataset); if (o.host.planOf) await o.host.load();
+        const { seen } = await set.gather(ds, { file: o.file, known: mine.map((x) => String(x.name)), signal: looking.signal }); if (!seen.length) return; s.titles = new Map(seen.map((x) => [x.from.page, x.from.title || say('page', { n: x.from.page })]));
+        const got = set.against(seen, { storeys: mine.map((x) => ({ key: x.key, plan: { name: x.name, elevation: x.elevation } })), hasRoof: true }); s.told = got.notes;
+        // Counted from the sea, with no storey of the model to tell by how much: said, and nothing is taken.
+        s.levels = !got.storeys.some((x) => x.inModel !== null) && got.storeys.length && Math.abs(got.storeys[0].level) > 10 ? [] : got.storeys;
       }
       /** The rows out of what the pages say; one the person has changed stays as it is. */
       function propose() {
-        const had = s.rows; s.rows = pages.propose(s.pages, mine, (n) => say('name.plan', { n })).map((r, i) => Object.assign(r, { size: s.pages[i].size, grid: s.pages[i].grid, scanned: s.pages[i].scanned }, had[i] && had[i].touched ? { on: had[i].on, name: had[i].name, elevation: had[i].elevation, touched: true } : {}));
+        const had = s.rows; s.rows = pages.propose(s.pages, mine, (n) => say('name.plan', { n })).map((r, i) => Object.assign(r, { size: s.pages[i].size, grid: s.pages[i].grid, scanned: s.pages[i].scanned }, had[i] && had[i].touched ? { on: had[i].on, name: had[i].name, elevation: had[i].elevation, touched: true, typedLevel: had[i].typedLevel } : {}));
+        for (const r of s.rows) { const x = !r.touched && drawn(r.name); if (x) r.elevation = x.level; }
         // The scale most pages say; a page with another keeps its own.
         const said = s.rows.filter((r) => r.on && r.scale).map((r) => r.scale); if (!s.typed) s.scale = said.length ? said.slice().sort((a, b) => said.filter((x) => x === b).length - said.filter((x) => x === a).length)[0] : 100;
       }
@@ -131,14 +150,16 @@
           h('div', { class: 'dm-row-wrap' }, scale, h('span', { class: 'dm-help dm-small', text: s.typed ? say('scale.typed') : said ? say('scale.read') : say('scale.unsaid') })),
           placing, scanned ? h('div', { class: 'dm-row-wrap' }, basic.button({ label: say('ocr.run', { n: scanned }), icon: 'scan-line', size: 'sm', title: say('ocr.tip'), 'data-page-storeys-ocr': String(scanned), onClick: () => { readScanned().catch((err) => { D.log('page-storeys', err); alert.textContent = String((err && err.message) || err); }); } })) : null,
           s.read ? h('p', { class: 'dm-help dm-small', role: 'status', 'data-page-storeys-read': String(s.read), text: say('ocr.done', { n: s.read }) }) : null,
+          s.levelling ? h('p', { class: 'dm-help dm-small', role: 'status', 'data-page-storeys-levelling': '', text: say('level.reading') }) : null, s.told.map((text) => h('p', { class: 'dm-warn dm-small', text })),
           h('ul', { class: 'dm-list' }, s.rows.map(rowOf)),
           s.total > s.rows.length ? h('p', { class: 'dm-warn dm-small', text: say('cut', { n: s.rows.length, total: s.total }) }) : null, alert);
       }
-      const checked = () => { const w = pages.wrong(s.rows, s.scale); alert.textContent = s.reading ? say('reading') : w ? say('wrong.' + w.key, { n: w.page, name: w.name || '' }) : ''; return !s.reading && !w; };
+      const checked = () => { const w = pages.wrong(s.rows, s.scale); alert.textContent = s.reading ? say('reading') : s.levelling ? say('level.reading') : w ? say('wrong.' + w.key, { n: w.page, name: w.name || '' }) : ''; return !s.reading && !s.levelling && !w; };
       render();
       let searching = Promise.resolve();
       const reading = read(o, mine.map((x) => String(x.name)), () => alive).then((got) => {
-        s.pages = got.pages; s.total = got.total; propose(); s.reading = false; s.searching = got.pages.length > 1 || !!o.host.planOf; if (alive) render();
+        s.pages = got.pages; s.total = got.total; propose(); s.reading = false; s.levelling = got.pages.some((x) => x.other); s.searching = got.pages.length > 1 || !!o.host.planOf; if (alive) render();
+        if (s.levelling) levelled().catch((err) => { if (alive) D.log('page-storeys', err); }).then(() => { s.levelling = false; if (alive) { propose(); render(); } });
         if (s.searching && alive) searching = ownLines().catch((err) => D.log('page-storeys', err)).then(() => (alive && (s.pages.length > 1 || s.axes.length) ? grids(o, s.pages, looking.signal) : undefined)).catch((err) => D.log('page-storeys', err)).then(() => { s.searching = false; s.rows.forEach((r) => { const x = s.pages[r.page - 1]; r.grid = x.grid; r.scanned = x.scanned; }); if (alive) drawPlace(); });
       }).catch((err) => { D.log('page-storeys', err); s.reading = false; if (alive) { replace(body, alert); alert.textContent = String((err && err.message) || err); } });
       const ok = await ctx.ui.dialog.open({ title: say('title', { name: o.name }), size: 'lg', body, actions: [{ label: t('common.cancel'), value: false }, { label: say('run'), variant: 'primary', value: true, primary: true, check: checked, attrs: { 'data-page-storeys-run': '' } }] });

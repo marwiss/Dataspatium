@@ -13,15 +13,17 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/plan-stages', ['data/plan', 'data/datasets', 'data/geo'], (plan, datasets, geo) => {
+  D.define('data/plan-stages', ['data/plan', 'data/datasets', 'data/geo', 'data/approval-words'], (plan, datasets, geo, statusWords) => {
     /** The stages in their order; a repealed or replaced plan stands after them. A simplified procedure has no granskning. */
     const STAGES = ['arbete', 'samrad', 'granskning', 'antagen', 'lagakraft'];
     const ENDED = 'upphavd';
     /** The words of a status, the furthest stage first ("Antagen, laga kraft 2024" has gained legal force). */
-    const WORDS = [[ENDED, /upph[aä]v|ersatt/i], ['lagakraft', /laga ?kraft|g[aä]llande/i], ['antagen', /antag(en|et|its)|[oö]verklag/i], ['granskning', /granskning|utst[aä]ll/i],
+    const REACHED = [[ENDED, 'upph[aä]v\\p{L}*|ersatt\\p{L}*'], ['lagakraft', 'laga ?kraft\\p{L}*|g[aä]llande'], ['antagen', 'antagen|antaget|antagna|antagits|[oö]verklag\\p{L}*']];
+    const WORDS = [['granskning', /granskning|utst[aä]ll/i],
       ['samrad', /samr[aå]d/i], ['arbete', /p[aå]g[aå]ende|p[aå]b[oö]rja|utkast|planf[oö]rslag|f[oö]rslag|uppdrag/i]];
-    /** Words that deny legal force, taken away before a status is read. */
-    const DENIED = /(inte|ej|icke)\s+(vunnit\s+)?laga\s?kraft/gi;
+    const IN_FORCE = 'laga ?kraft\\p{L}*|antagen|antaget|antagna|vedtaget|í gildi|voimassa|in kraft|wirksam|rechtskräftig';
+    /** Whether a plan's status says that it is adopted or in force, in any of the lands' words; "ej antagen" does not (13 is the national specification's code). @param {any} status */
+    const adopted = (status) => str(status) === '13' || statusWords.said(status, IN_FORCE) === true;
     /** A square metre of difference is the drawing's, not the plan's. */
     const SAME_M2 = 1;
     const str = (v) => (v === null || v === undefined ? '' : String(v).trim());
@@ -32,8 +34,8 @@
     function stageOf(facts) {
       // A change of a comprehensive plan (data/plan-change) stands where its own matter does, whatever the plan it changes says.
       if (facts && facts.andring && STAGES.includes(facts.andring.skede)) return facts.andring.skede;
-      const f = facts || {}; const status = str(f.status).replace(DENIED, '');
-      const hit = WORDS.find(([, re]) => re.test(status));
+      const f = facts || {}; const status = str(f.status);
+      const hit = REACHED.find(([, words]) => statusWords.said(status, words)) || WORDS.find(([, re]) => /** @type {RegExp} */ (re).test(status));
       if (hit) return hit[0];
       return day(f.datumLagakraft) ? 'lagakraft' : day(f.datumAntagande) ? 'antagen' : day(f.datumPaborjat) ? 'arbete' : '';
     }
@@ -131,6 +133,6 @@
       return plan.fromRows(names, r[0] ? r[0].values : []);
     }
 
-    return { STAGES, ENDED, stageOf, dayOf, samePlan, versionsOf, compare, rowsOf };
+    return { adopted, STAGES, ENDED, stageOf, dayOf, samePlan, versionsOf, compare, rowsOf };
   });
 })();

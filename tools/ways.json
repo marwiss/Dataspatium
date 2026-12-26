@@ -17,17 +17,6 @@
         "module:ifcx-edit",
         "module:api/families/opencde-ifcx"
       ]
-    },
-    {
-      "task": "P-2762",
-      "reason": "found by P-2867 and without a task of its own: a model's ready dashboard, a height profile along lines, two inspections compared, and the files a search result points at",
-      "most": 4,
-      "functions": [
-        "module:viz/model-dashboard",
-        "module:viz/profile",
-        "module:docgen/finding-compare",
-        "module:api/files"
-      ]
     }
   ],
   "by_hand": [
@@ -58,7 +47,8 @@
         "ai-work:undo-last",
         "ai-work:log-more",
         "ai-work:log-save",
-        "ai-work:log-clear"
+        "ai-work:log-clear",
+        "ai-work:line"
       ]
     },
     {
@@ -116,8 +106,7 @@
         "internal:ifc_edited",
         "internal:ifc_facts",
         "internal:table_stored",
-        "internal:geo_edited",
-        "internal:plan_rows"
+        "internal:geo_edited"
       ]
     },
     {
@@ -194,12 +183,6 @@
       ]
     },
     {
-      "reason": "The area is drawn on the map by hand; what it makes is reached as model.<operation>.",
-      "functions": [
-        "new:newsite"
-      ]
-    },
-    {
       "reason": "Pushes the whole workspace to a repository that others may read, which is publishing (B-404), with the person's own key.",
       "functions": [
         "share:github"
@@ -221,7 +204,6 @@
       "reason": "Two copies are joined and the person settles what both have changed, or a file comes back from another program or from the document's other home.",
       "functions": [
         "module:collab",
-        "module:plan-merge",
         "module:ifc-merge",
         "module:ifc-edit",
         "module:home-link",

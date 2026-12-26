@@ -1644,12 +1644,14 @@
         D.require('data/draw-status').keep(ds.id, status).catch((err) => D.log('model-view', 'draw status', err));
       }
       /** What stands in the openings of the walls (data/opening-fills, P-2546), read once for each version when it is asked for; null until then. */
-      let openingsRead = { key: '', facts: /** @type {any} */ (null) };
+      let openingsRead = { key: '', facts: /** @type {any} */ (null), wait: /** @type {Promise<boolean>|null} */ (null) };
       function openingFacts() {
         if (!ds || isDxf() || facts().geometry === 'server' || facts().points) return null; const k = `${ds.id}:${ds.updatedAt || ''}`; if (openingsRead.key === k) return openingsRead.facts;
-        const mine = openingsRead = { key: k, facts: null };
-        D.require('data/opening-fills').read(ds.id).then((got) => { mine.facts = got; if (openingsRead === mine && slots) renderInspector(); }).catch((err) => D.log('model-view', 'openings', err)); return null;
+        const id = ds.id; const mine = openingsRead = { key: k, facts: null, wait: /** @type {Promise<boolean>|null} */ (null) };
+        mine.wait = D.require('data/opening-fills').read(ds.id).then((got) => { mine.facts = got; }).catch((err) => D.log('model-view', 'openings', err)).then(() => { mine.wait = null; if (openingsRead === mine && slots) renderInspector(); return !!(ds && ds.id === id && slots); }); return null;
       }
+      /** The reading of the openings while it goes on, null when it is done or cannot be: what hangs on it waits (P-2943); false when the model has been left meanwhile. */
+      const openingsWait = () => { openingFacts(); return openingsRead.wait; };
       /** The button of a door or a window whose hole lacks its piece of wall (ui/bearbeta/rebuild-holes). @param {any} e */
       function rebuildOffer(e) {
         if (!modelTools || !/^Ifc(Door|Window)/i.test(String(e.typ || ''))) return null; openingFacts(); const name = stepName(Number(e.id));
@@ -1662,6 +1664,8 @@
         storeys: () => storeyKeys().map((x) => x.key), startStorey: () => (storeyKeys().find((x) => x.id === startId()) || { key: '' }).key, planOf: (key) => storeyInFile(s.planRead, key),
         load: async () => { await D.ensure(['ai']); await loadModelTypes(); if (modelBuildings === null) loadModelSite(); await siteRead.catch(() => {}); if (!s.planRead) { const file = await model.original(ds.id); const read = file && file.bytes ? await ifcStep.plan(file.bytes) : null; if (read && !s.planRead) { s.planRead = read; planFrom = ''; } } }, types: () => modelTypes, ops: () => (ai ? ai.state.changeset.ops : []),
         homeless: () => !!modelBuildings && !modelBuildings.length && D.require('ui/bearbeta/model-tools').homeless(ai ? ai.state.changeset.ops : []),
+        // Whether the file has a roof, for the roof a section or an elevation shows.
+        roofed: async () => { const file = await model.original(ds.id); return !!(file && file.bytes && /=\s*IFCROOF\s*\(/i.test(new TextDecoder('latin1').decode(file.bytes))); },
         add: (steps, from = 'drawing') => { const out = session('change').addSteps(steps, { from }); dropSession(); renderInspector(); return out; },
       };
       /** A tool chosen or let go: the AI's group loaded for its steps, and the inspector drawn with its options at the top. */
@@ -1724,7 +1728,7 @@
           placement: async () => { const [planCheck] = await D.ensure(['kontrollera'], () => [D.require('data/plan-check')]); return ds ? planCheck.placeOf(ds.id) : null; },
           // The same place as data/georef reads it, with its scale and heights, for lines out of a LandXML file (P-1090).
           mapPlace: async () => { const head = ds ? await D.require('data/model-links').headOf(ds.id) : null; return head ? D.require('data/georef').placementOf(head) : null; },
-          extent: siteExtent, siteKnown: () => { if (siteStale) loadModelSite(); return siteRead.catch(() => {}); }, terrains: () => modelTerrains, stairs: () => modelStairs, openPorts, runs: openRuns, obstacles: obstaclesIn, drawnAs: { now: () => drawnAs.status, set: setDrawnAs }, openingFacts, schema: () => facts().schema || '', ops: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []),
+          extent: siteExtent, siteKnown: () => { if (siteStale) loadModelSite(); return siteRead.catch(() => {}); }, terrains: () => modelTerrains, stairs: () => modelStairs, openPorts, runs: openRuns, obstacles: obstaclesIn, drawnAs: { now: () => drawnAs.status, set: setDrawnAs }, openingFacts, openingsWait, schema: () => facts().schema || '', ops: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []),
           buildings: () => modelBuildings || (facts().building ? [facts().building] : []), unbuilt: () => !!modelBuildings && !modelBuildings.length, site: () => facts().site || null, footprints: existingFootprints, volume: volumeOf, datasets: () => store.get().datasets || [],
           // The steps the plan read does not have: all of them, or those after the candidate shown.
           pending: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops.slice(s.preview && s.preview.bytes ? Number(s.preview.steps) || 0 : 0) : []),
@@ -3445,7 +3449,7 @@
           // Only what can be used on what is shown: Redigera form on a part without parts of its own, Sammansättning on one that may have them.
           tools: () => (looking() ? [] : [['shape', s.object.id !== null && !wholes().isWhole(s.object.id)], ['assembly', true], ['layerparts', !D.require('ui/bearbeta/form-tools').MISSING.includes('layerparts') && /^Ifc(Wall|Slab)/.test(String((structureNodes[s.object.id] || {}).c || ''))]].filter(([, may]) => may && modelTools).map(([name]) => modelTools.menuItem(name)).filter((x) => !x.disabled && x.onSelect).map((x) => Object.assign(x, { tip: x.hint })).concat([{ id: 'new-type', label: t('object.new.layers'), icon: 'plus', tip: t('model.typemaker.open.tip'), onSelect: () => typeForm(null) }])),
           editType: (id) => { const c = String((structureNodes[id] || {}).c || ''); return !looking() && EDITABLE_TYPE.test(c) ? () => typeForm(id) : null; },
-          makeType: (id) => (looking() ? null : makeTypeOf(id)), followType: (id, name) => (looking() ? null : followTypeOf(id, name)), splitType: (id, name, back) => (looking() ? null : splitTypeOf(id, name, back)), newType: () => (looking() ? null : beginType), waiting: waitingTypes, bare: isBare, giveForm: (id, name) => (looking() ? null : giveFormOf(id, name)), drawForm: (id, name) => (looking() ? null : drawFormOf(id, name)), changeClass: (id, name) => (looking() ? null : classOfType(id, name)), placeType: (id) => (looking() ? null : placeTypeOf(id)), log: (err) => D.require('ui/overlays').failed(shell, err) });
+          makeType: (id) => (looking() ? null : makeTypeOf(id)), followType: (id, name) => (looking() ? null : followTypeOf(id, name)), splitType: (id, name, back) => (looking() ? null : splitTypeOf(id, name, back)), newType: () => (looking() ? null : beginType), waiting: waitingTypes, showTypes: () => { if (shell && shell.showPanel) shell.showPanel('left'); }, bare: isBare, giveForm: (id, name) => (looking() ? null : giveFormOf(id, name)), drawForm: (id, name) => (looking() ? null : drawFormOf(id, name)), changeClass: (id, name) => (looking() ? null : classOfType(id, name)), placeType: (id) => (looking() ? null : placeTypeOf(id)), log: (err) => D.require('ui/overlays').failed(shell, err) });
         return objectView;
       }
       /** The classes of types that Redigera typ (ui/bearbeta/type-maker) takes. */ const EDITABLE_TYPE = /^Ifc(Wall|Slab|Roof|Covering|Column|Beam|Member|Footing|PipeSegment|DuctSegment|CableCarrierSegment|CableSegment)Type$/i;
@@ -3513,6 +3517,8 @@
         const of = ds ? ds.id : ''; quietly((async () => {
           await D.ensure(['ai', 'model-new']); const said = await D.require('ui/bearbeta/type-new').ask({ schema: String(facts().schema || '') }); if (!said || !ds || ds.id !== of) return;
           await objectStep('create_type', { name: said.name, ifc_class: said.cls });
+          // In a narrow window Ändringar came over the object panel, where the new type is drawn: the type is shown, and the step waits as before.
+          if (narrowQuery && narrowQuery.matches && s.object.open) { shell.closeSheets(); objects().typesInSight(); }
         })());
       }
       /** Ändra klass on a type, by its id or by the ref of a step that begins it. @param {number|string} id @param {string} name @returns {(() => void)|null} */
@@ -3753,7 +3759,7 @@
           if (!slots || !ds || strip) return;
           const id = ds.id;
           const allSteps = (kind) => (steps, from) => { const out = session('change').addSteps(steps, from === 'file' ? { from: kind } : {}); dropSession(); renderInspector(); return Promise.resolve(out); };
-          const same = { name: () => (ds ? ds.name : ''), leadTo: (/** @type {any} */ made) => ({ label: t('align.open'), onClick: () => { D.require('data/open-in').open(ctx, made.id); } }), folder: () => (ds && ds.folder) || '', onClose: () => { const fields = !!taskFields(); closeStrip(); syncHead(); if (fields) renderInspector(); },
+          const same = { name: () => (ds ? ds.name : ''), leadTo: (/** @type {any} */ made) => ({ label: t('align.open'), onClick: () => { D.require('data/open-in').open(ctx, made.id); } }), folder: () => (ds && ds.folder) || '', origin: () => [id], onClose: () => { const fields = !!taskFields(); closeStrip(); syncHead(); if (fields) renderInspector(); },
             add: toolStep, ops: () => (ai && ai.state ? ai.state.changeset.ops : []), picked: () => (s.picked.length ? s.picked : s.selected ? [s.selected] : []).map(Number).filter((x) => !fed.isLinked(x)),
             locked: (x) => (stepColors().some((g) => g.kind === 'added' && g.ids.includes(x.id)) ? t('step.edit.new') : null),
             mark: (ids) => { s.stack = ids.map((x) => ({ id: x, point: null })); s.stackFrom = 'similar'; s.picked = ids.slice(); void quietly(selectElement(ids.length ? ids[ids.length - 1] : null, 'list')); },

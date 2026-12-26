@@ -16,7 +16,7 @@
   const D = globalThis.Dataspatium;
   D.define('data/germany-boundary', ['data/geo', 'data/plan-check'], (geo, planCheck) => {
     /** Land use on which an Abstandsfläche may lie when the area is public, by the service's own words. */
-    const OPEN = /verkehr|stra(ß|ss)e|\bweg|platz|grünanlage|park|gewässer|fluss|bach|hafen|\bsee\b/i;
+    const OPEN = /verkehr|stra(ß|ss)e|\bweg|platz|gr(ü|ue)nanlage|park|gew(ä|ae)sser|fluss|bach|hafen|\bsee\b/i;
     /** How far beyond the edge the neighbour's land is read, and how near an edge's middle another parcel lies to share it. */
     const BESIDE = 0.4;
     const NEXT = 0.1;
@@ -27,25 +27,27 @@
     const scaleAt = (e) => { const x = (e - 500000) / (0.9996 * 6383000); return 0.9996 * (1 + (x * x) / 2); };
 
     /**
-     * The service's features as parcels and land use, moved to SWEREF 99 TM. @param {any[]} features io/importers/gml features in EPSG:25832
-     * @returns {{parcels: Array<{id: string, label: string, area: number|null, polygons: number[][][][]}>, uses: Array<{word: string, open: boolean, polygons: number[][][][]}>}}
+     * The service's features as parcels and land use, moved to SWEREF 99 TM. @param {any[]} features io/importers/gml features in the zone `epsg`
+     * @param {number[]|null} [box] what was asked for in that zone: a parcel within it has all its buildings in the answer (`whole`)
+     * @param {number} [epsg]
+     * @returns {{parcels: Array<{id: string, label: string, area: number|null, whole: boolean, polygons: number[][][][]}>, uses: Array<{word: string, open: boolean, polygons: number[][][][]}>, buildings: Array<{polygons: number[][][][]}>}}
      */
-    function read(features) {
-      const zone = geo.TM_ZONES[25832];
+    function read(features, box = null, epsg = 25832) {
+      const zone = /** @type {any} */ (geo.TM_ZONES)[epsg];
       const moved = (/** @type {number[]} */ p) => { const w = geo.tmToWgs84(p[0], p[1], zone); return geo.wgs84ToSweref(w[0], w[1]); };
-      const parcels = []; const uses = []; const seen = new Set();
+      const parcels = []; const uses = []; const buildings = []; const seen = new Set();
       for (const f of features || []) {
         const p = f.props || {}; const id = String(f.id || p.oid || '');
         if (id && seen.has(id)) continue;
         seen.add(id);
         const polygons = polygonsOf(f.geometry).map((/** @type {any} */ rings) => rings.map((/** @type {any} */ ring) => ring.map(moved)));
         if (!polygons.length) continue;
-        if (/flurstueck$/i.test(f.type)) {
-          const no = [p.flstnrzae, p.flstnrnen].filter((x) => x !== undefined && x !== null && String(x)).join('/'); const area = Number(p.flaeche);
-          parcels.push({ id, label: [p.gemarkung, p.flur ? 'Flur ' + p.flur : '', no].filter(Boolean).join(', '), area: area > 0 ? area : null, polygons });
-        } else if (/nutzung$/i.test(f.type)) { const word = [p.nutzart, p.bez].filter(Boolean).join(', '); uses.push({ word, open: OPEN.test(word), polygons }); }
+        if (/flurstueck(e)?$/i.test(f.type)) {
+          const no = [p.flstnrzae || p.flurstnr || p.zae, p.flstnrnen || p.nen].filter((x) => x !== undefined && x !== null && String(x)).join('/'); const area = Number(p.flaeche || p.afl); const flur = p.flur || p.fln;
+          parcels.push({ id, label: [p.gemarkung || p.namgmk, flur ? 'Flur ' + String(flur).replace(/^Flur /, '') : '', no].filter(Boolean).join(', '), area: area > 0 ? area : null, whole: !!box && polygonsOf(f.geometry).every((/** @type {any} */ rings) => rings[0].every((/** @type {number[]} */ q) => q[0] >= box[0] && q[0] <= box[2] && q[1] >= box[1] && q[1] <= box[3])), polygons });
+        } else if (/nutzung$/i.test(f.type)) { const word = [p.nutzart, p.bez].filter(Boolean).join(', '); uses.push({ word, open: OPEN.test(word), polygons }); } else if (/^(\w+:)?gebaeudebauwerk$/i.test(f.type)) buildings.push({ polygons });
       }
-      return { parcels, uses };
+      return { parcels, uses, buildings };
     }
 
     /**
@@ -96,8 +98,8 @@
     }
 
     /**
-     * The building on its plot. @param {any} building data/plan-check buildingOf @param {ReturnType<typeof read>} data
-     * @returns {{why: 'none'|'over'|null, labels: string[], area: number|null, least: number|null, facades: Array<{distance: number, open: boolean, beside: string}|null>, cell: number}}
+     * The building on its plot. @param {any} building data/plan-check buildingOf @param {ReturnType<typeof read> & {landless?: boolean}} data
+     * @returns {{why: 'none'|'over'|null, labels: string[], area: number|null, least: number|null, facades: Array<{distance: number, open: boolean, beside: string, landless?: boolean}|null>, cell: number, landless?: boolean}}
      *   `area` the parcels' official areas together, null when one has none; `why`: it stands in no parcel of the answer, or partly so
      */
     function measure(building, data) {
@@ -110,12 +112,44 @@
         const hit = f && f.from && f.out ? straight(f, plot.edge) : null; if (!hit) return null;
         const beyond = [hit.at[0] + f.out[0] * BESIDE, hit.at[1] + f.out[1] * BESIDE];
         const use = data.uses.find((x) => x.polygons.some((rings) => inside(beyond, rings)));
-        return { distance: r2(hit.distance / k), open: !!use && use.open, beside: use ? use.word : '' };
+        return Object.assign({ distance: r2(hit.distance / k), open: !!use && use.open, beside: use ? use.word : '' }, data.landless ? { landless: true } : {});
       });
       const all = plot.edge.map((line) => planCheck.edgeDistance(outline, line)).filter((d) => d !== null); const least = all.length ? Math.min(...all) : null;
       return { why: plot.outside > 0.01 ? 'over' : null, labels: plot.parcels.map((p) => p.label), area: plot.parcels.every((p) => p.area !== null) ? r2(plot.parcels.reduce((s, p) => s + p.area, 0)) : null,
-        least: least === null ? null : r2(least / k), facades, cell: none.cell };
+        least: least === null ? null : r2(least / k), facades, cell: none.cell, landless: !!data.landless };
     }
-    return { OPEN, scaleAt, read, plotOf, straight, measure };
+    const shoelace = (/** @type {number[][]} */ r) => { let s = 0; for (let i = 0; i + 1 < r.length; i++) s += (r[i][0] - r[0][0]) * (r[i + 1][1] - r[0][1]) - (r[i + 1][0] - r[0][0]) * (r[i][1] - r[0][1]); return Math.abs(s) / 2; };
+    const areaOf = (/** @type {number[][][][]} */ polygons) => polygons.reduce((t, rings) => t + rings.reduce((s, r, i) => s + (i ? -1 : 1) * shoelace(r), 0), 0);
+    /** Points inside a building's outline, a metre or so apart. @param {number[][][][]} polygons */
+    function pointsOf(polygons) {
+      const out = /** @type {number[][]} */ ([]);
+      for (const rings of polygons) {
+        const xs = rings[0].map((p) => p[0]); const ys = rings[0].map((p) => p[1]); const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]; const step = Math.max(1, (x1 - x0) / 20, (y1 - y0) / 20);
+        for (let x = x0 + step / 2; x < x1; x += step) for (let y = y0 + step / 2; y < y1; y += step) if (inside([x, y], rings)) out.push([x, y]);
+      }
+      return out;
+    }
+    /**
+     * The neighbours' plots with their buildings, for the *Eigenart der näheren Umgebung* (BauGB § 34 (1)): the greatest building's area and
+     * its least distance to the plot's edge, and the share of the plot that the buildings take, null where some may lie outside the answer.
+     * The building's own plot is left out, and so is a building that stands partly on land outside the answer.
+     * @param {any} building data/plan-check buildingOf @param {ReturnType<typeof read>} data @returns {Array<{label: string, area: number, share: number|null, least: number|null}>}
+     */
+    function around(building, data) {
+      const outline = building.outline && building.outline.length >= 4 ? building.outline : building.ring || []; if (outline.length < 4) return [];
+      const k = scaleAt(outline[0][0]); const own = new Set(plotOf(outline, building.samples || [], data).parcels.map((p) => p.id)); const plots = new Map();
+      for (const b of data.buildings || []) {
+        const plot = plotOf(b.polygons[0][0], pointsOf(b.polygons), data); if (!plot.parcels.length || plot.outside > 0.01 || plot.parcels.some((p) => own.has(p.id))) continue;
+        const key = plot.parcels.map((p) => p.id).join('|'); const has = plots.get(key) || { plot, all: 0, main: null, most: 0 }; const area = areaOf(b.polygons) / (k * k); has.all += area; if (area > has.most) { has.most = area; has.main = b; } plots.set(key, has);
+      }
+      // A parcel that is part of a larger plot has more buildings than those that stand on it alone.
+      const shared = new Set(Array.from(plots.values()).filter((x) => x.plot.parcels.length > 1).flatMap((x) => x.plot.parcels.map((/** @type {any} */ p) => p.id)));
+      return Array.from(plots.values(), ({ plot, all, main, most }) => {
+        const land = plot.parcels.reduce((/** @type {number|null} */ s, /** @type {any} */ p) => (s === null || p.area === null || !p.whole ? null : s + p.area), 0); const alone = plot.parcels.length > 1 || !shared.has(plot.parcels[0].id);
+        const dist = plot.edge.map((/** @type {any} */ line) => planCheck.edgeDistance(main.polygons[0][0], line)).filter((/** @type {any} */ d) => d !== null);
+        return { label: plot.parcels.map((/** @type {any} */ p) => p.label).join('; '), area: r2(most), share: land && alone && plot.parcels.length === 1 ? r2(all / land) : null, least: dist.length ? r2(Math.min(...dist) / k) : null };
+      });
+    }
+    return { OPEN, around, scaleAt, read, plotOf, straight, measure };
   });
 })();

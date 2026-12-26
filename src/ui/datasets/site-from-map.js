@@ -17,7 +17,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/datasets/site-from-map', ['ui/base', 'ui/basic', 'data/site-model', 'data/geo', 'data/model', 'viz/ol-map', 'viz/ol', 'viz/theme', 'ui/viz/basemap-choice', 'data/site-parts', 'ui/datasets/site-parts-form', 'data/plan-underlay', 'ui/viz/map-start'], (base, basic, siteModel, geo, model, olMap, olMod, theme, basemapChoice, siteParts, partsForm, planUnderlay, mapStart) => {
+  D.define('ui/datasets/site-from-map', ['ui/base', 'ui/basic', 'data/site-model', 'data/geo', 'data/model', 'viz/ol-map', 'viz/ol', 'viz/theme', 'ui/viz/basemap-choice', 'data/site-steps', 'ui/datasets/site-parts-form', 'ui/viz/map-start'], (base, basic, siteModel, geo, model, olMap, olMod, theme, basemapChoice, siteSteps, partsForm, mapStart) => {
     const { h, t, i18n, replace, keepText, forgetText } = base;
     /** The name typed is kept while the app is open: the form is made anew when the person has been in another mode. */
     const NAME = 'sitemodel.name';
@@ -56,7 +56,7 @@
       const models = () => (options.datasets() || []).filter((m) => model.isModel(m) && !model.isDxf(m));
       const chosenModel = () => { const list = models(); return list.find((m) => m.id === s.modelId) || list[0] || null; };
       /** The default name of a new site model: the municipality, else the latitude and longitude of the origin. */
-      const defaultName = (p) => (s.placeName ? t('sitemodel.name.place', { place: s.placeName }) : p ? t('sitemodel.name.at', { lat: fmt(p.latitude, 4), lon: fmt(p.longitude, 4) }) : t('sitemodel.name.none'));
+      const defaultName = (p) => siteSteps.nameOf(p, s.placeName);
 
       /** What a terrain with too many points is told: the cell that would do, or a smaller area when none offered would. */
       const tooMany = (p) => t('sitemodel.err.many', { n: fmt(p.points), most: fmt(p.most) }) + ' ' + (p.fits > siteModel.COARSEST ? t('sitemodel.err.smaller') : t('sitemodel.err.cell', { cell: fmt(p.fits, 1) }));
@@ -181,36 +181,12 @@
         noteEl.textContent = s.note;
       }
 
-      /** Whether a model is placed on the map: 'map', 'site' (only IfcSite's latitude and longitude) or 'none'. @param {string} id */
-      async function placementOf(id) {
-        const [planCheck] = await D.ensure(['kontrollera'], () => [D.require('data/plan-check')]);
-        return planCheck.placeOf(id);
-      }
-      /**
-       * The steps with the layers chosen after them, and what came of each; the terrain's step is left out when the terrain is off.
-       * @param {Array<{tool: string, args: any}>} steps the last of them create_terrain @param {any} p the plan
-       * @param {(e: number, n: number) => number[]} fromTM @param {number|null|undefined} z0 the height above the sea of the project's zero
-       * @param {string} [file] the header, site, roads and buildings of the model the layers go into (data/model-links spatialOf)
-       */
-      async function withLayers(steps, p, fromTM, z0, file = '') {
-        const terrain = steps[steps.length - 1];
-        const head = parts.state.terrain ? steps : steps.slice(0, -1);
-        const layers = parts.layers();
-        if (!layers.length) return { steps: head, said: '' };
-        s.busy = 'layers'; render();
-        const day = D.require('ui/i18n').formatDate();
-        const got = await siteParts.stepsOf({ layers, terrain: terrain.args, area: p.ring, fromTM, schema: (/FILE_SCHEMA\s*\(\s*\(\s*'(IFC\w*?)(?:_ADD\d|_TC\d)*'/i.exec(file) || ['', 'IFC4'])[1].toUpperCase(),
-          names: siteParts.buildingNames(file), ...siteParts.roadsIn(file), before: head.length, refs: parts.state.terrain ? 1 : 0, height: parts.state.height, width: parts.state.width, z0,
-          terrainSource: parts.state.terrain ? { name: t('sitemodel.source.terrain'), description: [t('sitemodel.source.by', { by: 'Lantmäteriet' }), t('sitemodel.source.licence', { licence: 'CC BY 4.0' }), t('sitemodel.source.day', { day })].join(' ') } : null });
-        if (!head.length && !got.steps.length) throw new Error(t('sitemodel.err.nolayers'));
-        return { steps: head.concat(got.steps), said: partsForm.said(got.layers) };
-      }
       /** The model chosen's placement, read once and kept, and the form drawn again. */
       function checkPlaced() {
         const m = chosenModel();
         if (!m || s.placed[m.id]) return;
         s.placed[m.id] = 'reading';
-        placementOf(m.id).then((place) => { s.placed[m.id] = place ? place.from : 'none'; places[m.id] = place; if (!s.gone) { render(); goToModel(); } }, (err) => { s.placed[m.id] = 'none'; D.log('site-from-map', err); });
+        siteSteps.placeOf(m.id).then((place) => { s.placed[m.id] = place ? place.from : 'none'; places[m.id] = place; if (!s.gone) { render(); goToModel(); } }, (err) => { s.placed[m.id] = 'none'; D.log('site-from-map', err); });
       }
 
       /**
@@ -233,32 +209,28 @@
         try {
           let place = null;
           if (existing) {
-            place = await placementOf(existing.id);
+            place = await siteSteps.placeOf(existing.id);
             if (!place || place.from !== 'map') { s.notPlaced = existing.id; s.error = t('sitemodel.err.noplace', { name: existing.name }); return null; }
           }
           s.busy = 'heights'; render();
-          const heights = await D.ensure(['api'], () => D.require('api/heights'));
-          const grid = await D.require('ui/viz/basemap-choice').withHeightKey(() => heights.grid(p.box, { cell: p.used, ask: true }));
+          const built = await siteSteps.build({ plan: p, into: existing ? { id: existing.id, place } : null, terrain: parts.state.terrain, layers: parts.layers(), height: parts.state.height, width: parts.state.width, onLayers: () => { s.busy = 'layers'; render(); } });
+          const saidOf = built.layers.length ? partsForm.said(built.layers) : '';
           if (existing) {
-            const into = siteModel.terrainInto(grid, p, place, t('sitemodel.terrain'));
-            const got = await withLayers(into, p, /** @type {any} */ (planUnderlay.fromTMOf(place)), place.z0, await D.require('data/model-links').spatialOf(existing.id));
-            if (got.said && options.said) options.said(got.said);
+            if (saidOf && options.said) options.said(saidOf);
             // No longer busy before Bearbeta opens: Hantera keeps a form's page while the form makes its dataset (new-dataset claims).
             s.busy = '';
-            options.open(existing.id, { openModelAi: { datasetId: existing.id, mode: 'change', steps: got.steps } });
+            options.open(existing.id, { openModelAi: { datasetId: existing.id, mode: 'change', steps: built.steps } });
             return existing.id;
           }
           const name = String(s.name || '').trim() || defaultName(p);
-          const built = siteModel.stepsOf(grid, p, { terrain: t('sitemodel.terrain') });
-          const got = await withLayers(built.steps, p, siteModel.fromTMOf(p), built.elevation);
           s.busy = 'model'; render();
           const ifcNew = await D.ensure(['model-new'], () => D.require('data/ifc-new'));
-          const res = await ifcNew.create({ name, schema: 'IFC4', project: name, site: s.placeName || name, siteOnly: true });
+          const res = await ifcNew.create(siteSteps.newModel(name, s.placeName));
           const meta = options.onCreated ? await options.onCreated(res.dataset) : res.dataset;
           forgetText(NAME);
-          if (options.said) options.said(t('sitemodel.done', { name: meta.name, crs: geo.crsText(p.crs), elevation: fmt(built.elevation) }) + (got.said ? ' ' + got.said : ''));
+          if (options.said) options.said(t('sitemodel.done', { name: meta.name, crs: geo.crsText(p.crs), elevation: fmt(built.elevation) }) + (saidOf ? ' ' + saidOf : ''));
           s.busy = '';
-          options.open(meta.id, { openModelAi: { datasetId: meta.id, mode: 'change', steps: got.steps } });
+          options.open(meta.id, { openModelAi: { datasetId: meta.id, mode: 'change', steps: built.steps } });
           return meta.id;
         } catch (err) {
           if (err && err.code === 'nokey') return null;

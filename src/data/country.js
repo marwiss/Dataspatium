@@ -64,8 +64,8 @@
       { code: 'GL', nordic: true, languages: ['kl', 'da'], law: ['BR06 (Hjemmestyrets bekendtgørelse nr. 13 af 18. august 2006)', 'Byggeri (Inatsisartutlov nr. 13 af 26. maj 2010, LBK nr. 76 af 08/12/2023)', 'Planlægning og arealanvendelse (Inatsisartutlov nr. 17 af 17. november 2010, LBK nr. 4 af 25/01/2024)'], crs: NONE },
       // The federation's acts; the building regulations stand with the state. No compound system: 5555 and 5556 carry the older DHHN92, and there is none with UTM and DHHN2016.
       { code: 'DE', nordic: false, languages: ['de'], law: ['BauGB (3. November 2017)', 'BauNVO (21. November 2017)', 'PlanZV (18. Dezember 1990)', 'GModG (8. August 2020)', 'ArbStättV (12. August 2004)'], crs: { plan: [25832, 25833], compound: [] },
-        states: [{ code: 'HE', name: 'Hessen', law: ['HBO (28. Mai 2018)'] }].concat([['BW', 'Baden-Württemberg'], ['BY', 'Bayern'], ['BE', 'Berlin'], ['BB', 'Brandenburg'], ['HB', 'Bremen'], ['HH', 'Hamburg'], ['MV', 'Mecklenburg-Vorpommern'], ['NI', 'Niedersachsen'],
-          ['NW', 'Nordrhein-Westfalen'], ['RP', 'Rheinland-Pfalz'], ['SL', 'Saarland'], ['SN', 'Sachsen'], ['ST', 'Sachsen-Anhalt'], ['SH', 'Schleswig-Holstein'], ['TH', 'Thüringen']].map(([code, name]) => ({ code, name, law: [] }))) },
+        states: [{ code: 'HE', name: 'Hessen', law: ['HBO (28. Mai 2018)'] }].concat([['BW', 'Baden-Württemberg', 'LBO (16. März 2026)'], ['BY', 'Bayern', 'BayBO (14. August 2007)'], ['BE', 'Berlin', 'BauO Bln (29. September 2005)'], ['BB', 'Brandenburg', 'BbgBO (15. November 2018)'], ['HB', 'Bremen', 'BremLBO (29. Mai 2024)'], ['HH', 'Hamburg', 'HBauO (6. Januar 2025)'], ['MV', 'Mecklenburg-Vorpommern'], ['NI', 'Niedersachsen', 'NBauO (3. April 2012)', 'DVO-NBauO (26. September 2012)'],
+          ['NW', 'Nordrhein-Westfalen', 'BauO NRW 2018 (21. Juli 2018)'], ['RP', 'Rheinland-Pfalz', 'LBauO (24. November 1998)'], ['SL', 'Saarland'], ['SN', 'Sachsen', 'SächsBO (11. Mai 2016)'], ['ST', 'Sachsen-Anhalt'], ['SH', 'Schleswig-Holstein'], ['TH', 'Thüringen', 'ThürBO (2. Juli 2024)']].map(([code, name, ...law]) => ({ code, name, law }))) },
     ]).map((c) => Object.assign(c, { area: rulesets.namesOf(c.code, 'area')[0] || '', classification: rulesets.namesOf(c.code, 'classification'), heights: rulesets.namesOf(c.code, 'heights')[0] || '' }));
     /**
      * Where a law of a package is read: the official collection's own page, by the name in `law`, looked up on
@@ -94,6 +94,18 @@
       'PlanZV (18. Dezember 1990)': 'https://www.gesetze-im-internet.de/planzv_90/',
       'GModG (8. August 2020)': 'https://www.gesetze-im-internet.de/geg/',
       'ArbStättV (12. August 2004)': 'https://www.gesetze-im-internet.de/arbst_ttv_2004/',
+      'BayBO (14. August 2007)': 'https://www.gesetze-bayern.de/Content/Document/BayBO',
+      'BauO NRW 2018 (21. Juli 2018)': 'https://recht.nrw.de',
+      'LBO (16. März 2026)': 'https://www.landtag-bw.de/files/live/sites/LTBW/files/dokumente/gesetzblaetter/2026/GBl2026044.pdf',
+      'NBauO (3. April 2012)': 'https://voris.wolterskluwer-online.de/browse/document/919d9cd8-c18b-3a6e-a487-6caca4e62097',
+      'DVO-NBauO (26. September 2012)': 'https://voris.wolterskluwer-online.de/browse/document/ea3b178e-a1f4-3df9-80b2-377125be46ac',
+      'SächsBO (11. Mai 2016)': 'https://www.revosax.sachsen.de/vorschrift/1779-Saechsische-Bauordnung',
+      'BauO Bln (29. September 2005)': 'https://www.berlin.de/sen/stadt/_assets/service/rechtsvorschriften/bereich-bauen/synopseaendbauobln_durchgeb.pdf',
+      'HBauO (6. Januar 2025)': 'https://www.luewu.de/wp-content/uploads/2025/08/GVBL_HH_2025-2.pdf',
+      'LBauO (24. November 1998)': 'https://mkbwk.rlp.de/fileadmin/07/Bilder/Themen/Baurecht_und_Bautechnik/Bauvorschriften/Bauordnungsrecht/Synopse_LBauO.pdf',
+      'BbgBO (15. November 2018)': 'https://bravors.brandenburg.de/gesetze/bbgbo_2016',
+      'BremLBO (29. Mai 2024)': 'https://www.gesetzblatt.bremen.de',
+      'ThürBO (2. Juli 2024)': 'https://parldok.thueringer-landtag.de/ParlDok/dokument/98016/gesetz_und_verordnungsblatt_nr_9_2024.pdf',
       'HBO (28. Mai 2018)': 'https://wirtschaft.hessen.de/sites/wirtschaft.hessen.de/files/2025-11/hbo_broschuere_stand_oktober_2025-baupaket_i_2.pdf',
     };
     /**
@@ -127,6 +139,8 @@
       'template:builtin-kontrollplan-sammanstallning': 'SE', 'template:builtin-kontrollplan-utlatande': 'SE',
       'template:builtin-kontrollplan-dagordning': 'SE', 'template:builtin-kontrollplan-protokoll': 'SE',
       // The AI's tools for plans, Sweden's, and for the rules with a section, wherever the register has such rules (P-1669).
+      // The commands that propose the site and the provisions by them: Lantmäteriet's heights, the planbestämmelsekatalog.
+      'cmd:generate_site_steps': 'SE', 'cmd:generate_plan_steps': 'SE',
       'ai:get_site_rules': 'SE', 'ai:check_plan': 'SE', 'ai:check_rules': 'rules:access.rules', 'ai:read_section': 'rules:access.rules',
     };
     /**
@@ -177,6 +191,8 @@
     const state = () => states().find((s) => s.code === chosenState) || null;
     /** What keeps the building regulations from being tried: no state is chosen, or the chosen one's act is not mapped; '' for nothing. @returns {''|'choose'|'unmapped'} */
     const lacking = () => (!states().length ? '' : !state() ? 'choose' : state().law.length ? '' : 'unmapped');
+    /** The names of the states whose building act the app has, in the package's order. @param {string} [code] @returns {string[]} */
+    const mapped = (code) => states(code).filter((s) => s.law.length).map((s) => s.name);
     /** The laws in effect: the package's and the chosen state's. @returns {string[]} */
     const laws = () => { const s = state(); return (s ? s.law : []).concat(profile().law); };
     /**
@@ -297,7 +313,7 @@
 
     return {
       PACKAGES, COUNTRIES: PACKAGES, CODES, SCOPES, TERMS, LAW_URLS, DEFAULT, INT, of, current, profile, is, applies, scopeOf, shows, hiddenBy,
-      idsScope, idsShown, languages, termLanguage, term, terms, states, state, lacking, laws, nameOf, fits, load, set, setLanguage, setState, subscribe, choice: () => chosen, languageChoice: () => chosenLanguage, stateChoice: () => chosenState,
+      idsScope, idsShown, languages, termLanguage, term, terms, states, mapped, state, lacking, laws, nameOf, fits, load, set, setLanguage, setState, subscribe, choice: () => chosen, languageChoice: () => chosenLanguage, stateChoice: () => chosenState,
     };
   });
 })();

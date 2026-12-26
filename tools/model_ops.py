@@ -224,7 +224,7 @@ SV = {
     "create_type": "Skapar en typ som bara har namn och klass och får sin form senare.",
     "move_origin": "Flyttar nollpunkten för en typ eller ett objekt och vrider dess axlar, utan att något flyttas i modellen.",
     "fill_to_parts": "Delar upp en dörrtyps eller fönstertyps form i karm, blad eller bågar, glas, handtag, tröskel och foder.",
-    "set_type_solids": "Ritar en typs form fritt, som en eller flera konturer som dras ut från var sitt plan.",
+    "set_type_solids": "Ritar en typs form fritt, som en eller flera konturer som dras ut från var sitt plan eller vrids runt en axel, och med urtag.",
     "parts_to_fill": "Ritar en dörrtyp eller fönstertyp av delar som en enda form igen.",
     "layers_to_parts": "Bygger upp väggar, bjälklag och tak med skikt i reglar eller bjälkar, isolering, skivor och de andra delar som skikten är.",
     "parts_to_layers": "Gör väggar, bjälklag och tak som är uppbyggda i delar till en kropp med sina skikt igen.",

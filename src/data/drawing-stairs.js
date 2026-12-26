@@ -6,6 +6,9 @@
  * down say which way it rises, and a text such as "16 st" how many steps it has. A plan cuts a stair, so all its steps need not be
  * drawn: what the lines give is told, and what they do not say is a reason to look, never supposed.
  *
+ * Lines round one centre at one angle from each other are a spiral's risers (P-2903), and lines that fan out from a corner at the end of a
+ * flight are winding steps, also where the stair begins or ends with them.
+ *
  * The kernel is a part of data/drawing-parts' recognition, in its worker. `chosen` changes a find as a person says, and
  * `steps` gives it in the core's operations: one stair where the core has its form, else an IfcStair with its flights and landings as drawn.
  */
@@ -19,6 +22,8 @@
     const GOING = [0.15, 0.45]; const WIDTH = [0.5, 5]; const LEAST = 3; const LANDING = [0.5, 3]; const MOST = 6000;
     /** The risers' height that needs no question (m). */
     const RISER = [0.12, 0.21];
+    /** A spiral: the fewest risers, the angle between two (radians), and the lines looked at at most. */
+    const SPIRAL = { least: 6, step: [0.1, 1.06], most: 1500 };
     const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
     const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
     const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
@@ -114,6 +119,19 @@
     }
 
     // ---- the walking line
+    /** What marks the end `p` of a line that comes from `before`: an arrow's tip or a ring. */
+    function markAt(p, before, segs, marks, seen) {
+      const l = dist(before, p) || 1; const inward = [(before[0] - p[0]) / l, (before[1] - p[1]) / l]; let barbs = 0;
+      for (const s of segs) {
+        const n = dist(s[0], s[1]); if (seen.has(s) || n < 0.02 || n > 0.5) continue;
+        const k = dist(s[0], p) < 0.04 ? 0 : dist(s[1], p) < 0.04 ? 1 : -1; if (k < 0) continue;
+        const w = sub(s[1 - k], s[k]); const cos = dot(w, inward) / n; if (cos > 0.45 && cos < 0.995) barbs++;
+      }
+      let ring = false; let tip = barbs >= 1;
+      for (const m of marks) if (m.c && m.r) { if (m.r <= 0.2 && dist(m.c, p) <= m.r + 0.04) ring = true; } else if (m.pts.some((q) => dist(q, p) < 0.06) && m.pts.every((q) => dist(q, p) < 0.6)) tip = true;
+      return { tip: tip && !ring, ring };
+    }
+    const wayBy = (foot, top) => (top.tip && !foot.tip ? 1 : foot.tip && !top.tip ? -1 : foot.ring && !top.ring ? 1 : top.ring && !foot.ring ? -1 : 0);
     /** What the line along a flight's middle says: the lines it goes on in, and what marks its two ends. */
     function walkOf(x, segs, marks) {
       const [lo, hi] = [x.s[0], x.s[x.s.length - 1]]; let best = null;
@@ -134,18 +152,9 @@
         return { end: p, list, before: list.length ? (list[list.length - 1][0] === p ? list[list.length - 1][1] : list[list.length - 1][0]) : from === best.seg[0] ? best.seg[1] : best.seg[0] };
       };
       const ends = [trace(best.seg[0]), trace(best.seg[1])].map((e) => {
-        const l = dist(e.before, e.end) || 1; const inward = [(e.before[0] - e.end[0]) / l, (e.before[1] - e.end[1]) / l]; let barbs = 0;
-        for (const s of segs) {
-          const n = dist(s[0], s[1]); if (seen.has(s) || n < 0.02 || n > 0.5) continue;
-          const k = dist(s[0], e.end) < 0.04 ? 0 : dist(s[1], e.end) < 0.04 ? 1 : -1; if (k < 0) continue;
-          const w = sub(s[1 - k], s[k]); const cos = dot(w, inward) / n; if (cos > 0.45 && cos < 0.995) barbs++;
-        }
-        let ring = false; let tip = barbs >= 1;
-        for (const m of marks) if (m.c && m.r) { if (m.r <= 0.2 && dist(m.c, e.end) <= m.r + 0.04) ring = true; } else if (m.pts.some((p) => dist(p, e.end) < 0.06) && m.pts.every((p) => dist(p, e.end) < 0.6)) tip = true;
-        return Object.assign(e, { tip: tip && !ring, ring });
+        return Object.assign(e, markAt(e.end, e.before, segs, marks, seen));
       });
-      const way = ends[1].tip && !ends[0].tip ? 1 : ends[0].tip && !ends[1].tip ? -1 : ends[0].ring && !ends[1].ring ? 1 : ends[1].ring && !ends[0].ring ? -1 : 0;
-      return { ends, way, lines: [best.raw].concat(ends[0].list, ends[1].list) };
+      return { ends, way: wayBy(ends[0], ends[1]), lines: [best.raw].concat(ends[0].list, ends[1].list) };
     }
 
     // ---- what joins the flights
@@ -188,6 +197,111 @@
       return seen.length;
     }
 
+    /**
+     * The winding steps a flight begins or ends with, where no flight goes on: two lines or more in the square past its end that fan out from
+     * one of its corners. What follows them is a flight of the risers drawn there, of the last winding step's alone when none are.
+     */
+    function woundEnd(x, e, segs) {
+      const u = e ? x.u : back(x.u); const v = [-u[1], u[0]]; const w = x.width; let best = null;
+      for (const side of [1, -1]) {
+        const corner = add(x.ends[e], v, side * w / 2); const seen = [];
+        for (const s of segs) {
+          const l = dist(s[0], s[1]); if (l < 0.35 || l > 1.6 * w) continue; const d = [(s[1][0] - s[0][0]) / l, (s[1][1] - s[0][1]) / l]; const m = sub(mid(s[0], s[1]), x.ends[e]);
+          if (Math.abs(cross(u, d)) < 0.1 || Math.abs(dot(u, d)) < 0.1 || dot(m, u) < 0 || dot(m, u) > w || Math.abs(dot(m, v)) > w / 2) continue;
+          if (Math.abs(cross(d, sub(corner, s[0]))) > 0.1 || Math.min(dist(s[0], corner), dist(s[1], corner)) > 0.4 * w) continue;
+          if (!seen.some((q) => Math.abs(cross(q, d)) < 0.05)) seen.push(d);
+        }
+        if (seen.length >= 2 && seen.length <= 8 && (!best || seen.length > best.lines)) best = { lines: seen.length, side };
+      }
+      if (!best) return null;
+      const out = [v[0] * best.side, v[1] * best.side]; const at = add(add(x.ends[e], u, w / 2), out, w / 2); let n = 1;
+      const riser = (k) => segs.some((s) => { const l = dist(s[0], s[1]); const m = sub(mid(s[0], s[1]), at); return l >= 0.8 * w && l <= 1.3 * w && Math.abs(dot(sub(s[1], s[0]), out)) < 0.02 * l && Math.abs(dot(m, u)) < 0.15 * w && Math.abs(dot(m, out) - k * x.g) < 0.03; });
+      while (n < 4 && riser(n)) n++;
+      const top = add(at, out, (n - 1) * x.g); const h = w / 2;
+      return { u: out, v: u, o: at, s: Array.from({ length: n }, (_v, k) => k * x.g), c: [-h, h], width: w, g: x.g, cut: false, ends: [at, top], ring: [add(at, u, -h), add(top, u, -h), add(top, u, h), add(at, u, h)], walk: null };
+    }
+
+    // ---- spirals
+    /** Where the lines through two pieces meet, or null. */
+    function meeting(a, b) {
+      const u = sub(a[1], a[0]); const v = sub(b[1], b[0]); const d = cross(u, v); if (Math.abs(d) < 0.09 * dist(a[0], a[1]) * dist(b[0], b[1])) return null;
+      return add(a[0], u, cross(sub(b[0], a[0]), v) / d);
+    }
+    /** The spirals among the lines: risers that point at one centre, as long and as far from it, at one angle from each other. */
+    function spiralsOf(segs, o) {
+      const list = []; const known = new Set(); const slack = 0.02 + 2 * (o.grain || 0);
+      for (const s of segs) {
+        const l = dist(s[0], s[1]); if (l < 0.4 || l > WIDTH[1]) continue;
+        const key = s.map((p) => Math.round(p[0] * 50) + ',' + Math.round(p[1] * 50)).sort().join('|'); if (known.has(key)) continue; known.add(key); list.push({ s, l });
+      }
+      if (list.length < SPIRAL.least || list.length > SPIRAL.most) return [];
+      const reach = (x, c) => { const [a, b] = [dist(x.s[0], c), dist(x.s[1], c)]; return a < b ? [a, b, x.s[1]] : [b, a, x.s[0]]; };
+      const votes = new Map();
+      list.forEach((a, i) => { for (let j = i + 1; j < list.length; j++) {
+        const b = list[j]; if (Math.abs(a.l - b.l) > 0.05) continue;
+        const c = meeting(a.s, b.s); if (!c) continue; const [p, q] = [reach(a, c), reach(b, c)];
+        if (p[0] > 6 || Math.abs(p[0] - q[0]) > 0.05 || p[1] - p[0] < a.l - 0.02) continue;
+        const key = Math.round(c[0] * 10) + ',' + Math.round(c[1] * 10); const v = votes.get(key) || { n: 0, c, near: p[0], far: p[1] }; v.n++; votes.set(key, v);
+      } });
+      const out = []; const used = new Set();
+      for (const v of Array.from(votes.values()).filter((x) => x.n >= 4).sort((p, q) => q.n - p.n).slice(0, 60)) {
+        let c = v.c; let own = [];
+        for (let round = 0; round < 2; round++) {
+          own = list.filter((x) => { if (used.has(x)) return false; const [a, b] = reach(x, c); return Math.abs(a - v.near) <= 0.07 && Math.abs(b - v.far) <= 0.07 && b - a >= x.l - 0.02 && Math.abs(cross(sub(x.s[1], x.s[0]), sub(c, x.s[0]))) / x.l <= (round ? slack : 0.1); });
+          if (own.length < SPIRAL.least) break;
+          // The point nearest all of them.
+          let [xx, xy, yy, bx, by] = [0, 0, 0, 0, 0]; for (const x of own) { const n = [-(x.s[1][1] - x.s[0][1]) / x.l, (x.s[1][0] - x.s[0][0]) / x.l]; const k = dot(n, x.s[0]); xx += n[0] * n[0]; xy += n[0] * n[1]; yy += n[1] * n[1]; bx += n[0] * k; by += n[1] * k; }
+          const d = xx * yy - xy * xy; if (Math.abs(d) < 1e-9) { own = []; break; } c = [(yy * bx - xy * by) / d, (xx * by - xy * bx) / d];
+        }
+        if (own.length < SPIRAL.least) continue;
+        const at = own.map((x) => { const r = reach(x, c); return { x, a: angle(sub(r[2], c)), near: r[0], far: r[1] }; }).sort((p, q) => p.a - q.a).filter((p, i, all) => !i || p.a - all[i - 1].a > 0.02);
+        const gaps = at.map((p, i) => (i + 1 < at.length ? at[i + 1].a - p.a : at[0].a + 2 * Math.PI - p.a)); const step = gaps.slice().sort((p, q) => p - q)[Math.floor((gaps.length - 1) / 2)];
+        if (step < SPIRAL.step[0] || step > SPIRAL.step[1]) continue;
+        const even = gaps.map((g) => Math.abs(g - step) <= 0.12 * step); let best = { from: 0, n: 0 };
+        if (even.every(Boolean)) best = { from: 0, n: at.length };
+        else at.forEach((_p, i) => { if (even[(i + at.length - 1) % at.length]) return; let n = 1; while (even[(i + n - 1) % at.length]) n++; if (n > best.n) best = { from: i, n }; });
+        if (best.n < SPIRAL.least) continue;
+        const run = Array.from({ length: best.n }, (_v, i) => at[(best.from + i) % at.length]); const mean = (f) => run.reduce((n, p) => n + f(p), 0) / run.length;
+        const near = mean((p) => p.near); const far = mean((p) => p.far); const round = best.n === at.length && even.every(Boolean);
+        const wide = far - near; if (wide < WIDTH[0] * 0.8) continue;
+        const sweep = run.slice(1).reduce((n, p, i) => { const d = p.a - run[i].a; return n + (d < 0 ? d + 2 * Math.PI : d); }, 0);
+        const going = sweep / (run.length - 1) * (near + far) / 2; if (going < 0.1 || going > 0.6) continue;
+        for (const p of run) used.add(p.x);
+        out.push({ c, near, far, from: run[0].a, step: sweep / (run.length - 1), n: run.length, round, lines: new Set(own.filter((x) => used.has(x)).map((x) => x.s)) });
+      }
+      return out;
+    }
+    /** A spiral as a stair: which way it turns, where its foot is, and what is to be looked at. */
+    function spiralOf(g, segs, items, marks, texts, o) {
+      const why = /** @type {string[]} */ ([]); const say = (w) => { if (!why.includes(w)) why.push(w); };
+      const turnsTo = (p) => { let a = angle(sub(p, g.c)) - g.from; while (a < -g.step / 2) a += 2 * Math.PI; while (a >= 2 * Math.PI - g.step / 2) a -= 2 * Math.PI; return a / g.step; };
+      const hub = items.filter((x) => x.kind === 'circle' && x.r && x.r >= 0.02 && x.r <= g.near + 0.03 && dist(x.c, g.c) <= 0.03).sort((p, q) => q.r - p.r)[0];
+      const said = saidIn(texts.filter((x) => dist(x.c, g.c) < g.far + 0.35)); let way = 0; let foot = -1; let numbered = 0;
+      const steps = said.numbers.filter((x) => dist(x.c, g.c) > g.near && dist(x.c, g.c) < g.far + 0.35).map((x) => ({ n: x.n, k: turnsTo(x.c) })).sort((p, q) => p.n - q.n);
+      if (steps.length >= 3) {
+        // From one number to the next: as many steps, one way or the other round.
+        const fits = (dir) => steps.slice(1).every((x, i) => { const all = 2 * Math.PI / g.step; let d = dir * (x.k - steps[i].k) - (x.n - steps[i].n); d -= Math.round(d / all) * all; return Math.abs(d) < 0.6; });
+        way = fits(1) && !fits(-1) ? 1 : fits(-1) && !fits(1) ? -1 : 0;
+        if (way) { numbered = steps[steps.length - 1].n; if (g.round) foot = Math.round(steps[0].k - way * (steps[0].n - 0.5)); }
+      }
+      // The walking line is an arc, or short pieces of one.
+      let arc = null;
+      for (const x of items) {
+        if (!x.pts || x.pts.length < 3 || x.closed || x.kind === 'hatch') continue; const r = x.pts.map((p) => dist(p, g.c)); if (r.some((d) => d < g.near + 0.05 || d > g.far - 0.05 || Math.abs(d - r[0]) > 0.06)) continue;
+        let sweep = 0; x.pts.slice(1).forEach((p, i) => { const [a, b] = [sub(x.pts[i], g.c), sub(p, g.c)]; sweep += Math.atan2(cross(a, b), dot(a, b)); });
+        if (Math.abs(sweep) > 2 * g.step && (!arc || Math.abs(sweep) > Math.abs(arc.sweep))) arc = { x, sweep };
+      }
+      if (arc) {
+        const pts = arc.x.pts; const none = new Set(); const end = (list) => markAt(list[0], list.find((p) => dist(p, list[0]) > 0.15) || list[list.length - 1], segs, marks, none);
+        const by = wayBy(end(pts), end(pts.slice().reverse()));
+        if (by && !way) { way = by * Math.sign(arc.sweep); if (g.round) foot = Math.round(turnsTo(by > 0 ? pts[0] : pts[pts.length - 1])); if (said.down && !said.up) { foot = -1; way = -way; say('down'); } }
+      }
+      if (!way) say('noway');
+      const dir = way || 1; const from = g.from + (g.round && foot >= 0 ? foot : dir > 0 ? 0 : g.n - 1) * g.step; if (g.round) say('round');
+      const stair = { kind: 'stair', flights: [], turns: [], why, cut: false, off: why.includes('down'), unmade: false, spiral: { c: g.c, inner: Math.max(0.01, g.near), outer: g.far, from, dir, step: g.step, n: g.n, column: hub ? Math.min(hub.r, Math.max(0.01, g.near)) : 0 } };
+      return judged(stair, g.n, said.count || numbered, why, o);
+    }
+
     // ---- the texts
     const UP = /^(upp|up|op|opp|auf|ylös)\.?$/i; const DOWN = /^(ned|ner|nedåt|dn|down|ab|alas)\.?$/i;
     /** What the texts in a stair say: how many steps, which way, and the numbers on the steps. */
@@ -210,8 +324,10 @@
      */
     function find(segs, items, texts, o = {}) {
       if (segs.length > MOST * 4) return { stairs: [], left: 0 };
-      const flights = flightsOf(segs, o); if (!flights.length) return { stairs: [], left: segs.filter((s) => dist(s[0], s[1]) >= WIDTH[0]).length };
       const marks = items.filter((x) => x.kind === 'circle' || x.kind === 'hatch' || (x.kind === 'path' && x.closed && x.pts.length <= 5));
+      const spirals = spiralsOf(segs, o); const stairs = spirals.map((g) => spiralOf(g, segs, items, marks, texts, o)); const all = segs;
+      if (spirals.length) segs = segs.filter((s) => !spirals.some((g) => g.lines.has(s) || (dist(s[0], g.c) < g.far + 0.05 && dist(s[1], g.c) < g.far + 0.05)));
+      const flights = flightsOf(segs, o);
       for (const x of flights) x.walk = walkOf(x, segs, marks);
       const walked = new Set(flights.flatMap((x) => (x.walk ? x.walk.lines : [])));
       const runs = segs.filter((s) => !walked.has(s) && dist(s[0], s[1]) >= 0.8).map((s) => ({ a: s[0], b: s[1] }));
@@ -222,7 +338,11 @@
         j.open = j.type === 'half' && !j.linked && !j.edge && joints.some((k) => k !== j && k.a === j.a && k.b === j.b && k.type === 'half');
         joined[j.a][j.ea] = j; joined[j.b][j.eb] = j; root[top(j.a)] = top(j.b);
       }
-      const done = new Set(); const stairs = [];
+      flights.slice().forEach((x, i) => { for (const e of [0, 1]) {
+        if (joined[i][e] || x.cut) continue; const y = woundEnd(x, e, segs); if (!y) continue;
+        joined[i][e] = { a: i, ea: e, b: flights.length, eb: 0, type: 'quarter', off: 0, length: x.width }; joined.push([joined[i][e], null]); flights.push(y);
+      } });
+      const done = new Set();
       flights.forEach((_x, start) => {
         if (done.has(start)) return;
         // From one end of the stair to the other.
@@ -237,7 +357,7 @@
       });
       stairs.sort((p, q) => p.line[0][1] - q.line[0][1] || p.line[0][0] - q.line[0][0]).forEach((s, n) => { s.id = 't' + (n + 1); });
       const rings = stairs.flatMap((s) => s.rings);
-      const lost = segs.filter((s) => dist(s[0], s[1]) >= WIDTH[0] && !rings.some((r) => r.some((p, k) => { const q = r[(k + 1) % r.length]; const l = dist(p, q) || 1; return Math.abs(cross(sub(q, p), sub(mid(s[0], s[1]), p))) / l < 0.15; }) || inside(r, mid(s[0], s[1]))));
+      const lost = all.filter((s) => dist(s[0], s[1]) >= WIDTH[0] && !rings.some((r) => r.some((p, k) => { const q = r[(k + 1) % r.length]; const l = dist(p, q) || 1; return Math.abs(cross(sub(q, p), sub(mid(s[0], s[1]), p))) / l < 0.15; }) || inside(r, mid(s[0], s[1]))));
       return { stairs, left: lost.length };
     }
 
@@ -258,8 +378,7 @@
         if (joint.open) say('landing');
         turns.push({ type: joint.type, side: joint.type === 'straight' ? '' : side, length: joint.length, off: quarter ? joint.off : 0, winders: lines && (joint.type !== 'half' || lines >= 3) ? lines + 1 : 0, ring });
       });
-      // The core winds through one turn: a stair with winding steps and another turn is told of, and left to be made by hand.
-      const unmade = turns.length > 1 && turns.some((t) => t.winders);
+      const unmade = !piecesOf(turns);
       let stair = { kind: 'stair', flights, turns, why, cut: order.some(({ x }) => x.cut), off: unmade, unmade };
       // Which way: the numbers on the steps before the walking line's arrow, and the words for down turn an arrow round.
       const rings = flights.map((f) => f.ring).concat(turns.map((t) => t.ring)); const near = (p) => rings.some((r) => inside(r, p) || r.some((q, k) => { const w = r[(k + 1) % r.length]; const l = dist(q, w) || 1; const t = Math.max(0, Math.min(1, dot(sub(p, q), sub(w, q)) / (l * l))); return dist(p, add(q, sub(w, q), t)) < 0.35; }));
@@ -273,8 +392,26 @@
       if (!way) for (const { x, foot } of order) if (x.walk && x.walk.way) { way = x.walk.way * (foot ? -1 : 1); if (said.down && !said.up) { way = -way; say('down'); stair.off = true; } break; }
       if (!way) say('noway');
       if (way < 0) stair = turned(stair);
-      const count = stair.flights.reduce((n, f) => n + f.n, 0) + stair.turns.reduce((n, t) => n + Math.max(0, t.winders - 1), 0); const told = said.count || numbered;
       if (stair.unmade) say('unmade'); if (stair.cut) say('cut');
+      return judged(stair, risersOf(stair), said.count || numbered, why, o);
+    }
+    const risersOf = (stair) => (stair.spiral ? stair.spiral.n : stair.flights.reduce((n, f) => n + f.n, 0) + stair.turns.reduce((n, t) => n + Math.max(0, t.winders - 1), 0));
+    /**
+     * The flights that are made in one, by the turns between them: those winding steps join. The core winds through up to three quarter turns
+     * after each other, or one half turn; null for a stair that winds in another way, which is told of and left to be made by hand.
+     */
+    function piecesOf(turns) {
+      const out = [[0]]; let open = [];
+      for (const [i, t] of turns.entries()) {
+        if (!t.winders) { out.push([i + 1]); open = []; continue; }
+        open.push(t); if (open.length > 3 || (open.length > 1 && open.some((x) => x.type === 'half'))) return null;
+        out[out.length - 1].push(i + 1);
+      }
+      return out;
+    }
+    /** The number of risers the drawing gives against what its texts say and the storey needs. */
+    function judged(stair, count, told, why, o) {
+      const say = (w) => { if (!why.includes(w)) why.push(w); };
       let n = count; if (told && told > count) { say('count'); stair = counted(stair, told); n = told; } else if (told && told < count - 1) say('count');
       if (!told && o.rise && o.rise / n > RISER[1]) { say('few'); stair.off = true; } else if (o.rise && (o.rise / n > RISER[1] || o.rise / n < RISER[0])) say('riser');
       return finished(stair, (o.existing || []));
@@ -286,21 +423,28 @@
     }
     /** What follows from the flights: the number of risers, the outlines, the walking line, and whether anything is to be looked at. */
     function finished(stair, existing) {
-      const { flights, turns } = stair; const total = flights.reduce((n, f) => n + f.n, 0) + turns.reduce((n, t) => n + Math.max(0, t.winders - 1), 0);
-      const rings = flights.map((f) => f.ring.map(round)).concat(turns.map((t) => t.ring.map(round)));
-      const heart = flights.map((f) => mid(f.at, f.top)); const have = existing ? heart.some((p) => existing.some((r) => inside(r, p) || dist(p, mid(r[0], r[2] || r[1])) < 0.1)) : !!stair.exists;
+      const { flights, turns } = stair; const total = risersOf(stair); const has = (points) => (existing ? points.some((p) => existing.some((r) => inside(r, p) || dist(p, mid(r[0], r[2] || r[1])) < 0.1)) : !!stair.exists);
+      if (stair.spiral) {
+        const s = stair.spiral; const sweep = (s.n - 1) * s.step; const on = (r, a) => round(add(s.c, [Math.cos(s.from + s.dir * a), Math.sin(s.from + s.dir * a)], r));
+        const arc = (r, to) => { const k = Math.ceil(to / 0.2); return Array.from({ length: k + 1 }, (_v, i) => on(r, to * i / k)); }; const once = Math.min(sweep, 2 * Math.PI);
+        const ring = arc(s.outer, once).concat(arc(s.inner, once).reverse());
+        return Object.assign({}, stair, { n: s.n, width: mm(s.outer - s.inner), going: mm(s.step * (s.inner + s.outer) / 2), rings: [ring], ring, line: arc((s.inner + s.outer) / 2, sweep), sure: !stair.why.length, exists: has([s.c]) });
+      }
+      const rings = flights.filter((f) => f.n > 1).map((f) => f.ring.map(round)).concat(turns.map((t) => t.ring.map(round)));
+      const have = has(flights.map((f) => mid(f.at, f.top)));
       return Object.assign({}, stair, { n: total, width: mm(Math.min(...flights.map((f) => f.width))), going: mm(flights[0].g), rings, ring: rings[0], line: flights.flatMap((f, i) => [f.at, f.top].concat(turns[i] ? overLanding(f, turns[i], flights[i + 1]) : []).map(round)), sure: !stair.why.length, exists: have });
     }
     /** The stair the other way: its top is its foot. @param {any} stair */
     function turned(stair) {
+      if (stair.spiral) { const s = stair.spiral; const next = Object.assign({}, stair, { spiral: Object.assign({}, s, { from: s.from + s.dir * (s.n - 1) * s.step, dir: -s.dir }) }); return finished(next, null); }
       const flights = stair.flights.slice().reverse().map((f) => Object.assign({}, f, { at: f.top, top: f.at, dir: f.dir + (f.dir > 0 ? -Math.PI : Math.PI) }));
       const turns = stair.turns.slice().reverse().map((t) => Object.assign({}, t, { side: t.side === 'left' ? 'right' : t.side === 'right' ? 'left' : '' }));
       const next = Object.assign({}, stair, { flights, turns }); return stair.n ? finished(next, null) : next;
     }
     /** The stair with another number of risers: its last flight goes on as far as they need, or ends before. @param {any} stair @param {number} n */
     function counted(stair, n) {
-      const last = stair.flights.length - 1; const f = stair.flights[last]; const now = stair.flights.reduce((m, x) => m + x.n, 0) + stair.turns.reduce((m, t) => m + Math.max(0, t.winders - 1), 0);
-      const own = f.n + n - now; if (own < 2) return stair;
+      if (stair.spiral) { if (n < 3 || (n - 1) * stair.spiral.step > 4 * Math.PI) return stair; const next = Object.assign({}, stair, { spiral: Object.assign({}, stair.spiral, { n }) }); return stair.n ? finished(next, null) : next; }
+      const last = stair.flights.length - 1; const f = stair.flights[last]; const own = f.n + n - risersOf(stair); if (own < (last && stair.turns[last - 1].winders ? 1 : 2)) return stair;
       const u = [Math.cos(f.dir), Math.sin(f.dir)]; const v = [-u[1], u[0]]; const top = add(f.at, u, (own - 1) * f.g); const h = f.width / 2;
       const flights = stair.flights.slice(); flights[last] = Object.assign({}, f, { n: own, top, ring: [add(f.at, v, -h), add(top, v, -h), add(top, v, h), add(f.at, v, h)] });
       const next = Object.assign({}, stair, { flights }); return stair.n ? finished(next, null) : next;
@@ -310,7 +454,7 @@
     function chosen(stair, said) {
       let out = stair; const drop = [];
       if (said.reverse !== undefined && said.reverse !== null) { if (said.reverse) out = turned(out); drop.push('noway', 'down'); }
-      if (said.risers) { out = counted(out, said.risers); if (out.n === said.risers) drop.push('few', 'count', 'cut', 'riser'); }
+      if (said.risers) { out = counted(out, said.risers); if (out.n === said.risers) drop.push('few', 'count', 'cut', 'riser', 'round'); }
       const why = out.why.filter((w) => !drop.includes(w));
       return Object.assign({}, out, { why, sure: !why.length, off: out.unmade || (out.off && why.some((w) => w === 'few' || w === 'down')) });
     }
@@ -323,8 +467,13 @@
      */
     function steps(stair, o) {
       if (stair.unmade) return [];
-      const { flights, turns } = stair; const f = flights[0]; const degrees = (dir) => { const d = (dir * 180 / Math.PI + o.turn) % 360; return Math.round((d < 0 ? d + 360 : d) * 1000) / 1000; };
+      const { flights, turns } = stair; const f = flights[0]; const degrees = (dir) => { const d = (dir * 180 / Math.PI + o.turn) % 360; return Math.round((d < 0 ? d + 360 : d) * 1000) / 1000 % 360; };
       const none = { type: null, shape: null, host: null }; const base = { risers: null, riser_height: null, tread_length: null, width: null, thickness: null, landing: null };
+      if (stair.spiral) {
+        const s = stair.spiral;
+        return [{ tool: 'create_element', args: () => Object.assign({ storey: o.storey, ifc_class: 'IfcStair', predefined_type: null, name: o.name || null, at: o.at(s.c), z: 0, rotation: degrees(s.from + s.dir * Math.PI / 2), part_of: null }, none, {
+          stair: Object.assign({}, base, { risers: s.n, rise: o.rise, turn: s.dir > 0 ? 'left' : 'right', spiral: Object.assign({ inner_radius: mm(s.inner), outer_radius: mm(s.outer), angle: Math.round((s.n - 1) * s.step * 18000 / Math.PI) / 100 }, s.column ? { column: mm(Math.min(s.column, s.inner)) } : {}) }) }) }];
+      }
       const whole = (args, own) => [{ tool: 'create_element', args: () => Object.assign({ storey: o.storey, ifc_class: 'IfcStair', predefined_type: null, name: o.name || null, at: o.at(f.at), z: 0, rotation: null, part_of: null }, none, args, { stair: Object.assign({}, base, { rise: o.rise, width: mm(f.width) }, own) }) }];
       if (!turns.length) return whole({}, { risers: stair.n, end: o.at(f.top) });
       const t = turns[0]; const b = flights[1]; const like = turns.length === 1 && near(f.width, b.width, 0.02) && near(f.g, b.g, 0.01);
@@ -333,16 +482,20 @@
       const turn = { turn: t.side, angle: t.type === 'half' ? 180 : 90, first: f.n };
       // The core's own form of a stair with one turn; with winding steps the drawing's corner is rounded off to it.
       if (fits || (turns.length === 1 && t.winders)) return whole({ rotation: degrees(f.dir) }, Object.assign({ risers: stair.n, tread_length: mm(f.g) }, turn, t.winders ? { winders: t.winders } : {}));
+      // Flights that winding steps join are one: from its first to its last, through one half turn or up to three quarter turns.
+      const wound = (list) => { const [a, ...later] = list.slice(0, -1).map((i) => turns[i]); return Object.assign({ tread_length: mm(flights[list[0]].g), turn: a.side, angle: a.type === 'half' ? 180 : 90, first: flights[list[0]].n, winders: a.winders }, later.length ? { more_turns: later.map((x, k) => ({ turn: x.side, first: flights[list[k + 1]].n, winders: x.winders })) } : {}); };
+      const pieces = piecesOf(turns) || [];
+      if (pieces.length === 1 && flights.every((x) => near(x.width, f.width, 0.1) && near(x.g, f.g, 0.03))) return whole({ rotation: degrees(f.dir) }, Object.assign({ risers: stair.n }, wound(pieces[0])));
       const types = turns.map((x) => x.type).join(' ');
-      const form = { straight: 'TWO_STRAIGHT_RUN_STAIR', quarter: 'QUARTER_TURN_STAIR', half: 'HALF_TURN_STAIR', 'quarter quarter': 'TWO_QUARTER_TURN_STAIR', 'quarter quarter quarter': 'THREE_QUARTER_TURN_STAIR', 'half half': 'DOUBLE_RETURN_STAIR' }[types] || 'USERDEFINED';
+      const form = { straight: 'TWO_STRAIGHT_RUN_STAIR', quarter: 'QUARTER_TURN_STAIR', half: 'HALF_TURN_STAIR', 'quarter quarter': 'TWO_QUARTER_TURN_STAIR', 'quarter quarter quarter': 'THREE_QUARTER_TURN_STAIR', 'half half': 'DOUBLE_RETURN_STAIR' }[turns.some((x) => x.winders) ? '' : types] || 'USERDEFINED';
       const out = [{ tool: 'create_element', args: () => Object.assign({ storey: o.storey, ifc_class: 'IfcStair', predefined_type: form === 'DOUBLE_RETURN_STAIR' || form === 'USERDEFINED' ? 'NOTDEFINED' : form, name: o.name || null, at: null, z: null, rotation: null, part_of: null }, none) }];
       const h = o.rise / stair.n; let z = 0; const thick = Math.max(0.2, h);
-      flights.forEach((x, i) => {
-        const from = z;
-        out.push({ tool: 'create_element', args: (ref) => Object.assign({ storey: null, ifc_class: 'IfcStairFlight', predefined_type: null, name: null, at: o.at(x.at), z: Math.round(from * 1e6) / 1e6, rotation: null, part_of: ref }, none, { stair: Object.assign({}, base, { risers: x.n, rise: Math.round(x.n * h * 1e6) / 1e6, width: mm(x.width), end: o.at(x.top) }) }) });
-        z += x.n * h;
+      for (const list of pieces) {
+        const x = flights[list[0]]; const from = z; const i = list[list.length - 1]; const n = list.reduce((m, k) => m + flights[k].n, 0) + list.slice(0, -1).reduce((m, k) => m + turns[k].winders - 1, 0);
+        out.push({ tool: 'create_element', args: (ref) => Object.assign({ storey: null, ifc_class: 'IfcStairFlight', predefined_type: null, name: null, at: o.at(x.at), z: Math.round(from * 1e6) / 1e6, rotation: list.length > 1 ? degrees(x.dir) : null, part_of: ref }, none, { stair: Object.assign({}, base, { risers: n, rise: Math.round(n * h * 1e6) / 1e6, width: mm(x.width) }, list.length > 1 ? wound(list) : { end: o.at(x.top) }) }) });
+        z += n * h;
         const to = z; if (turns[i]) out.push({ tool: 'create_slab', args: (ref) => ({ storey: null, outline: turns[i].ring.map(o.at), thickness: Math.round(thick * 1000) / 1000, name: null, type: null, part_of: ref, top: Math.round(to * 1e6) / 1e6 }) });
-      });
+      }
       return out;
     }
     return { find, chosen, steps };

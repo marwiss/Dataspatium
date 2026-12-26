@@ -47,6 +47,8 @@
     function kindOf(m, cls = '') {
       const is = (/** @type {string} */ kind, why = '', list = /** @type {string[]} */ ([])) => ({ kind, why, list });
       if (/asbest|eternit/i.test([m.name, m.category, ...(m.hazards || []).flatMap((x) => [x.name, x.value])].join(' '))) return is(ASBESTOS); if (ELECTRIC.test(cls)) return is('electric'); if (m.hasMaterial === false) return is('', 'nomaterial');
+      // Mineral wool of the category glass is insulation all the same: IFC's categories have none for it.
+      if (INSULATES.test(wordsOf(m.name).join(' '))) return is('insulation');
       for (const text of [m.category, m.name]) { const list = named(text); if (list.length === 1) return is(list[0]); if (list.length > 1) return is('', 'several', list); }
       return is('', 'none');
     }

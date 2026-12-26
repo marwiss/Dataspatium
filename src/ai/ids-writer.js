@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ai/ids-writer', ['ai/providers', 'ai/model-tools', 'data/ids-lint', 'data/ifc-validation'], (providers, modelTools, idsLint, validation) => {
+  D.define('ai/ids-writer', ['ai/providers', 'ai/model-tools', 'data/ids-lint', 'data/ifc-validation', 'data/ai-policy'], (providers, modelTools, idsLint, validation, aiPolicy) => {
     const NS = 'http://standards.buildingsmart.org/IDS';
     const MAX_ROUNDS = 8;
     const WRITE_TOOL = {
@@ -84,6 +84,7 @@
       const check = input.check || ((xml) => checkIt(input.datasetId, xml));
       const signal = input.signal || new AbortController().signal;
       const emit = (ev) => { if (input.onEvent) { try { input.onEvent(ev); } catch (err) { console.error(err); } } };
+      await aiPolicy.closedTo(input.provider, [input.datasetId]);
       const facts = await modelTools.call(input.datasetId, 'get_model_overview', {}).catch(() => null);
       const messages = [{ role: 'user', content: String(input.description || '') }];
       const usage = { input: 0, output: 0 };

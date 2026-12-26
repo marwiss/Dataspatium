@@ -1337,17 +1337,48 @@ def _ifc_header(model):
     return [getattr(model.header, n) for n in ("file_description", "file_name", "file_schema")]
 
 
-#: The models of the last preview, open for the next change of the same file (P-2312): `key` tells the file, `base` is it as it was read,
-#: `work` the changed one taken back to it, or None, and `recoded` what reading it said (_SPF_RECODED). At most two models, as many as the
-#: preview itself had, and none once anything else is done (_ifc_let_go).
+#: The model of the last preview, open for the next change of the same file (P-2312, P-2979): `key` tells the file, `base` is it as it was read,
+#: the changes of the preview taken back, or None when they could not be, `recoded` what reading it said (_SPF_RECODED) and `facts` what is the same
+#: for every change of it. None once anything else is done (_ifc_let_go).
 _ifc_open_kept = {}
 
 
 def _ifc_let_go():
-    """The models kept open go; the app says so before any other job."""
+    """The model kept open goes; the app says so before any other job."""
     if _ifc_open_kept:
+        path = _ifc_open_kept.get("source")
+        if path and os.path.exists(path):
+            os.remove(path)
         _ifc_open_kept.clear()
         gc.collect()
+
+
+IFC_AGAIN_MAX = 30000000  # bytes: a larger file takes so long to read that what the person does next would wait for it
+
+
+def _ifc_open_later(path):
+    """Keeps the file of a preview whose changed model could not be taken back, for _ifc_open_again; false when the model is there, or no preview
+    was, or the file is large."""
+    if _ifc_open_kept.get("key") is None or _ifc_open_kept.get("base") is not None or os.path.getsize(path) > IFC_AGAIN_MAX:
+        return "false"
+    os.replace(path, path + ".kept")
+    _ifc_open_kept["source"] = path + ".kept"
+    return "true"
+
+
+def _ifc_open_again():
+    """Reads the file that _ifc_open_later kept once more, while nobody waits, so that the next change of it has its model open (P-2940)."""
+    path = _ifc_open_kept.pop("source", None)
+    if path is None or not os.path.exists(path):
+        return "false"
+    try:
+        said = _SPF_RECODED[0]
+        gc.collect()
+        _ifc_open_kept["base"] = _ifc_open(path)
+        _SPF_RECODED[0] = said
+    finally:
+        os.remove(path)
+    return "true"
 
 
 def _ifc_file_key(path, known):
@@ -1385,7 +1416,7 @@ class _IfcTouched:
                 self.was = None
             if self.was is not None:
                 e = self.file.by_id(i)
-                self.was[i] = ([_ifc_packed(x) for x in e], e.to_string(True), self.named(e))
+                self.was[i] = ([_ifc_packed(x) for x in e], e.to_string(True), self.named(e), e.is_a())
 
     def named(self, e):
         """Which instance the model gives for a GlobalId: with two that share one it is not always the same."""
@@ -1395,30 +1426,60 @@ class _IfcTouched:
             return 0
 
     def back(self):
-        """The model as it was opened, every change taken back; False when it cannot be told to be exactly that, and is then of no use. What
-        was removed from the file could be made again, but would then stand in another order than in a model read from the file."""
+        """Takes every change of the model back: "same" when it is told to be exactly what was opened, "like" when an instance that was removed
+        from it had to be made again and therefore stands in another order than in a model read from the file, which is enough to compare with but
+        not to change anew, and None when it cannot be told to be either, and is then of no use."""
         model = self.file
-        if self.was is None or model.transaction is not None or any(not _ifc_has(model, i) for i in self.was):
-            return False
+        if self.was is None or model.transaction is not None or self.whole not in (None, "characters"):
+            return None
         try:
-            for i, (values, row, _) in self.was.items():
+            gone = [i for i in sorted(self.was) if not _ifc_has(model, i) or model.by_id(i).is_a() != self.was[i][3]]
+            for i in gone:
+                if _ifc_has(model, i):  # another class took its place
+                    model.remove(model.by_id(i))
+                model.create_entity(self.was[i][3], id=i)
+            for i, (values, row, _, _) in self.was.items():
                 e = model.by_id(i)
                 if e.to_string(True) != row:
                     for n, v in enumerate(values):
                         if _ifc_packed(e[n]) != v:
                             e[n] = _ifc_unpacked(model, v)
             for i in sorted(self.made, reverse=True):
-                if _ifc_has(model, i):
+                if i not in self.was and _ifc_has(model, i):
                     model.remove(model.by_id(i))
             for e, values in self.head:
                 for n, v in enumerate(values):
                     if e[n] != v:
                         e[n] = v
             model.recalculate_id_counter()
-            return len(model.entity_names()) == self.count and _ifc_max_id(model) == self.top and all(tuple(e) == v for e, v in self.head) and all(
-                e.to_string(True) == row and self.named(e) == named for e, (_, row, named) in ((model.by_id(i), was) for i, was in self.was.items()))
+            as_was = len(model.entity_names()) == self.count and _ifc_max_id(model) == self.top and all(tuple(e) == v for e, v in self.head) and all(
+                e.to_string(True) == row and self.named(e) == named for e, (_, row, named, _) in ((model.by_id(i), was) for i, was in self.was.items()))
+            return None if not as_was else "like" if gone else "same"
         except Exception:
-            return False
+            return None
+
+    def guids(self):
+        """{GlobalId: how many more instances have it than in the file} of what the change touched and made."""
+        out = {}
+        for i, (values, _, _, cls) in self.was.items():
+            if self.rooted(cls):
+                out[values[0]] = out.get(values[0], 0) - 1
+        for i in self.old | self.made:
+            e = self.file.by_id(i) if _ifc_has(self.file, i) else None
+            if e is not None and e.is_a("IfcRoot"):
+                out[e[0]] = out.get(e[0], 0) + 1
+        return out
+
+    def rooted(self, cls):
+        """Whether a class of the model's schema has a GlobalId of its own."""
+        import ifcopenshell
+        known = self.__dict__.setdefault("classes", {})
+        if cls not in known:
+            d = ifcopenshell.schema_by_name(self.file.schema_identifier).declaration_by_name(cls)
+            while d is not None and d.name() != "IfcRoot":
+                d = d.supertype()
+            known[cls] = d is not None
+        return known[cls]
 
     def store_create(self, element):
         i = element.id()
@@ -1451,6 +1512,85 @@ class _IfcTouched:
             self.file.transaction = None
         else:
             self.whole = self.whole or "transaction"
+
+
+class _IfcValueThen:
+    """A value that stands in a row (IfcLabel('x')), of a model that is no longer there (_IfcThen)."""
+
+    def __init__(self, cls, value):
+        self.cls, self.wrappedValue = cls, value
+
+    def id(self):
+        return 0
+
+    def is_a(self):
+        return self.cls
+
+
+class _IfcInstanceThen:
+    """An instance of _IfcThen: its class, its attributes by their place and the inverses that were asked for."""
+
+    def __init__(self, then, i, cls, values):
+        self.then, self.i, self.cls, self.values = then, i, cls, values
+
+    def id(self):
+        return self.i
+
+    def is_a(self):
+        return self.cls
+
+    def __getitem__(self, n):
+        return self.then.value(self.values[n] if self.values is not None else _ifc_packed(self.then.base.by_id(self.i)[n]))
+
+    def __getattr__(self, name):
+        try:
+            return [self.then.by_id(i) for i in self.then.inverses[self.i][name]]
+        except KeyError:
+            raise AttributeError(name) from None
+
+
+class _IfcThen:
+    """A changed model as it was before its changes were taken back, for _Proposal (P-2979): the instances that the change touched and made with
+    their values then, those of `elements` with their `inverses`, and every other as in `base`, which is set once there is one."""
+
+    def __init__(self, model, touched, elements, inverses):
+        self.base, self.rows, self.inverses = None, {}, {}
+        for i in touched.old | touched.made:
+            e = model.by_id(i) if _ifc_has(model, i) else None
+            self.rows[i] = None if e is None else (e.is_a(), [_ifc_packed(x) for x in e])
+        for i in elements:
+            if _ifc_has(model, i):
+                e = model.by_id(i)
+                self.inverses[i] = {n: [r.id() for r in getattr(e, n, None) or ()] for n in inverses}
+
+    def by_id(self, i):
+        if i not in self.rows:
+            return _IfcInstanceThen(self, i, self.base.by_id(i).is_a(), None)
+        if self.rows[i] is None:
+            raise RuntimeError("Instance #%d not found" % i)
+        return _IfcInstanceThen(self, i, *self.rows[i])
+
+    def value(self, v):
+        if not isinstance(v, tuple):
+            return v
+        if v[0] == "#":
+            return self.by_id(v[1])
+        return _IfcValueThen(v[1], self.value(v[2][0])) if v[0] == "=" else tuple(self.value(x) for x in v[1:])
+
+
+def _ifc_against(judge, base):
+    """What a comparison of a changed model with the one it was made from (a generator that first takes what it needs of the changed one, and is then
+    given the other) says of two models that are both open. One model that is changed and taken back is enough for it (P-2979)."""
+    next(judge)
+    return _ifc_told(judge, base)
+
+
+def _ifc_told(judge, base):
+    try:
+        judge.send(base)
+    except StopIteration as done:
+        return done.value
+    raise RuntimeError("the comparison asks for more than one model")
 
 
 class _IfcRows:
@@ -1596,6 +1736,10 @@ class _IfcRows:
             out.update(int(m.group(1)) for m in _IFC_REFERENCE.finditer(row))
         there = lambda i: self.row(i) is not None  # noqa: E731
         return sorted(i for i in out if there(i))
+
+    def written(self):
+        """The ids of what is new or was written anew."""
+        return [int(row[1:row.index(b"=")]) for row in self.after]
 
     def size(self):
         """How many instances the file has now."""
@@ -2320,6 +2464,129 @@ def dm_ifc_ids(model, source, name=None):
     return df
 
 
+XSD_NS = "{http://www.w3.org/2001/XMLSchema}"
+GML_ID = "{http://www.opengis.net/gml/3.2}id"
+
+
+def _xsd_files(folder):
+    """The schema files under a folder: {path: (target namespace, [(sort, namespace, address)])}, and those that are no schema."""
+    import xml.etree.ElementTree as ET
+    out, bad = {}, []
+    for base, _dirs, names in sorted(os.walk(folder)):
+        for name in sorted(names):
+            path = os.path.join(base, name).replace(os.sep, "/")
+            with open(path, "rb") as fh:
+                data = fh.read()
+            try:
+                root = None if b"<!ENTITY" in data else ET.fromstring(data)  # one entity could make the file grow without end
+            except ET.ParseError:
+                root = None
+            if root is None or root.tag != XSD_NS + "schema":
+                bad.append(os.path.relpath(path, folder).replace(os.sep, "/"))
+                continue
+            own = root.get("targetNamespace") or ""
+            out[path] = (own, [(e.tag[len(XSD_NS):], e.get("namespace") or ("" if e.tag == XSD_NS + "import" else own), e.get("schemaLocation") or "")
+                               for e in root if e.tag in (XSD_NS + "import", XSD_NS + "include", XSD_NS + "redefine", XSD_NS + "override")])
+    return out, bad
+
+
+def _xsd_check(xml_path, folder, limit=500):
+    """A file against the schema files a person chose, all under one folder (P-2825). An address in a schema, on the web or beside it, is
+    looked for among the files alone: by its place, else by the longest end of the path that it shares with one of the same namespace.
+    What is not there is told in `missing`, and the answer is whole only when nothing was missing or left open: a file with no
+    deviation in the rest is not a valid one. No address is ever fetched."""
+    import posixpath
+    import re
+    import warnings
+    import xml.etree.ElementTree as ET
+    from urllib.parse import unquote, urlsplit
+    import xmlschema
+    root = ET.parse(xml_path).getroot()
+    space = root.tag[1:].split("}")[0] if root.tag.startswith("{") else ""
+    files, bad = _xsd_files(folder)
+    told = {"namespace": space, "main": [], "used": 0, "missing": [], "bad": bad, "open": [], "findings": [], "more": False, "whole": False}
+    mine = [p for p, (own, _refs) in files.items() if own == space]
+    if not mine:
+        return told
+    builtin = {"http://www.w3.org/XML/1998/namespace", "http://www.w3.org/2001/XMLSchema", "http://www.w3.org/2001/XMLSchema-instance"}
+    places, missing, asked = {}, {}, set()
+
+    def find(path, sort, ns, address):
+        """The file an address stands for, its address as the reader will ask for it, or None."""
+        far = bool(re.match(r"[a-z][a-z0-9+.-]*:", address, re.I))
+        at = address if far else posixpath.normpath(posixpath.join(posixpath.dirname(path), unquote(address)))
+        if not far and at in files:
+            return at, at
+        parts = [x for x in unquote(urlsplit(address).path).split("/") if x not in ("", ".", "..")]
+        best, size = None, 0
+        for other, (own, _refs) in files.items():
+            theirs = other[len(folder):].strip("/").split("/")
+            n = 0
+            while n < min(len(parts), len(theirs)) and parts[-1 - n] == theirs[-1 - n]:
+                n += 1
+            if n > size and (own == ns or (sort != "import" and not own)):
+                best, size = other, n
+        return at, best
+
+    queue, seen = list(mine), set()
+    while queue:
+        path = queue.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        for sort, ns, address in files[path][1]:
+            if sort == "import" and ns in builtin:
+                continue
+            at, got = find(path, sort, ns, address) if address else ("", next((p for p, (own, _r) in files.items() if own == ns), None))
+            if got is None:
+                missing[address or ns] = ns
+                continue
+            if at and at != got:
+                places[at] = got
+            if sort != "import":
+                asked.add(got)
+            queue.append(got)
+
+    def place(uri):
+        """Where the reader finds an address: a file of the folder, whichever way it was written."""
+        if uri in places:
+            return places[uri]
+        path = unquote(urlsplit(uri).path) if uri.startswith("file:") else uri
+        if re.match(r"/[A-Za-z]:/", path):
+            path = path[1:]
+        return places.get(path, uri)
+
+    main = [p for p in mine if p not in asked] or mine[:1]
+    told["main"] = [os.path.relpath(p, folder).replace(os.sep, "/") for p in main]
+    told["missing"] = [{"address": a, "namespace": n} for a, n in sorted(missing.items())]
+    told["bad"] = [x for x in bad if x.lower().endswith(".xsd")]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        schema = None
+        for cls in (xmlschema.XMLSchema10, xmlschema.XMLSchema11):
+            made = cls(main if len(main) > 1 else main[0], allow="local", defuse="always", uri_mapper=place, validation="lax")
+            if schema is None or len(made.all_errors) < len(schema.all_errors):
+                schema = made
+            if not schema.all_errors or missing:
+                break
+        told["used"] = len(seen)
+        told["open"] = sorted({" ".join(str(getattr(e, "message", None) or e).split())[:200] for e in schema.all_errors})[:20]
+        members = [x for x in root if x.tag.rsplit("}", 1)[-1] in ("featureMember", "member")]
+        spot = re.compile(r"/(?:[\w.-]+:)?(?:featureMember|member)(?:\[(\d+)\])?(?:/|$)")
+        for e in schema.iter_errors(ET.ElementTree(root)):
+            if len(told["findings"]) >= limit:
+                told["more"] = True
+                break
+            path = re.sub(r"\{[^}]*\}", "", str(e.path or ""))
+            at = spot.search(path)
+            k = int(at.group(1) or 1) - 1 if at else -1
+            thing = members[k][0] if 0 <= k < len(members) and len(members[k]) else None
+            told["findings"].append({"id": (thing.get(GML_ID) or "") if thing is not None else "", "cls": thing.tag.rsplit("}", 1)[-1] if thing is not None else "",
+                                     "path": path.split("/", 3)[-1][:300] if at else path[:300], "reason": re.sub(r"\{[^}]*\}", "", " ".join(str(e.reason or e.message or "").split()))[:400]})
+    told["whole"] = not (told["missing"] or told["open"] or told["bad"])
+    return told
+
+
 def _frame_json(df, out_file, limit=None, extra=None):
     """A DataFrame as the table the app's tools show: columns with Dataspatium types, the number of rows and any extra facts as JSON, and
     the rows as plain values in out_file, a list of a few thousand on each line, never all of them as text at once (P-2142)."""
@@ -2450,13 +2717,20 @@ class _ChangeSet(_CoreChangeSet):
 
     MAX_PROPOSAL = 10000
 
-    def proposal(self, base):
-        """The changed elements against the base, in the form Dataregium takes as a change proposal (see _Proposal)."""
-        p = _Proposal(base, self.m)
-        for rec in list(self.changed.values()):
-            p.element(rec["id"])
+    def proposal(self, touched):
+        """The changed elements against the base, in the form Dataregium takes as a change proposal (see _Proposal). A comparison (_ifc_against);
+        `touched` what the steps did (_IfcTouched) when the model is taken back before the base is given, None when it is not."""
+        ids = [rec["id"] for rec in self.changed.values()]
+        created, deleted = len(self.created), len(self.deleted)
+        cand = self.m if touched is None else _IfcThen(self.m, touched, ids, [n for n, _ in _Proposal.MEMBERSHIPS])
+        base = yield
+        if touched is not None:
+            cand.base = base
+        p = _Proposal(base, cand)
+        for i in ids:
+            p.element(i)
         return {"changes": p.changes[:self.MAX_PROPOSAL], "truncated": len(p.changes) > self.MAX_PROPOSAL, "instances": len(p.instances),
-                "unexpressed": {"created": len(self.created), "deleted": len(self.deleted), "relations": p.unexpressed}}
+                "unexpressed": {"created": created, "deleted": deleted, "relations": p.unexpressed}}
 
 
 class _Proposal:
@@ -2489,7 +2763,7 @@ class _Proposal:
     @staticmethod
     def instance(v):
         import ifcopenshell
-        return isinstance(v, ifcopenshell.entity_instance)
+        return isinstance(v, (ifcopenshell.entity_instance, _IfcInstanceThen, _IfcValueThen))
 
     def in_base(self, e):
         """The base instance with the same id and class, or None for an instance the candidate made."""
@@ -2625,7 +2899,7 @@ class _Proposal:
             return None
         seen.add(inst.id())
         try:
-            referrers = list(self.base.get_inverse(inst))
+            referrers = sorted(self.base.get_inverse(inst), key=lambda r: r.id())  # IfcOpenShell gives them in no order of theirs
         except Exception:
             return None
         steps = []
@@ -2679,8 +2953,7 @@ class _Proposal:
     def memberships(self, b, c):
         """The relationships the element is a member of (container, material, property sets, aggregate): changed membership."""
         for inverse, attribute in self.MEMBERSHIPS:
-            brels = [r for r in (getattr(b, inverse, None) or ()) if self.instance(r)]
-            crels = [r for r in (getattr(c, inverse, None) or ()) if self.instance(r)]
+            brels, crels = (sorted((r for r in (getattr(x, inverse, None) or ()) if self.instance(r)), key=lambda r: r.id()) for x in (b, c))
             bids = {r.id() for r in brels}
             cids = {r.id() for r in crels}
             for i, r in enumerate(brels):
@@ -2781,17 +3054,19 @@ def _ifc_proposal_files(base_path, model_path):
     return json.dumps(_ifc_proposal_between(_ifc_open(base_path), _ifc_open(model_path), said), ensure_ascii=False, default=str)
 
 
-def _ifc_global_new(base, model):
+def _ifc_global_judge(model):
     """The schema's global rules (IfcRepresentationContextSameWCS, IfcSingleProjectInstance) that the candidate breaks and the base
     did not, as findings for the preview (F612 a): IfcOpenShell's compiled EXPRESS through the core (_ifc_where_rules), none where
-    IfcOpenShell lacks them or they cannot run. Each is an error, which blocks approval."""
+    IfcOpenShell lacks them or they cannot run. Each is an error, which blocks approval. A comparison (_ifc_against)."""
     schema = getattr(model, "schema_identifier", None) or model.schema
     try:
         rules = _ifc_where_rules(schema)
-        if not rules:
-            return []
-        before = _ifc_rules_broken(base, rules, [], files=True)
-        after = _ifc_rules_broken(model, rules, [], files=True)
+        after = _ifc_rules_broken(model, rules, [], files=True) if rules else set()
+    except Exception:
+        after = set()
+    base = yield
+    try:
+        before = _ifc_rules_broken(base, rules, [], files=True) if after else set()
     except Exception:
         return []
     return [{"level": "error", "kind": "global_rule", "rule": rule, "ifc_class": None, "id": None, "attribute": rule,
@@ -2799,25 +3074,29 @@ def _ifc_global_new(base, model):
             for rule, _ in sorted(after - before)]
 
 
-def _ifc_integrity(model):
+def _ifc_integrity(model, near=None):
     """What breaks the model's relationships, keyed so that a base and its candidate can be compared: openings without a host,
     doors and windows without an opening, elements outside the spatial structure, and relationships with nothing on one side.
     A door or window outside an opening is a warning: IFC allows it (a door made from a proxy by change_class, one in a frame of its
-    own), and it is often a sign that its opening was forgotten."""
+    own), and it is often a sign that its opening was forgotten. near (STEP ids): only those instances are tried."""
     out = {}
+    close = None if near is None else [model.by_id(i) for i in near if _ifc_has(model, i)]
+
+    def of(cls):
+        return model.by_type(cls) if close is None else [e for e in close if e.is_a(cls)]
 
     def add(kind, e, message, level="error"):
         key = "%s:%s" % (kind, getattr(e, "GlobalId", None) or e.id())
         out[key] = {"level": level, "kind": "integrity", "ifc_class": e.is_a(), "id": e.id(), "attribute": None, "message": message}
 
-    for o in model.by_type("IfcOpeningElement"):
+    for o in of("IfcOpeningElement"):
         if not (getattr(o, "VoidsElements", None) or ()):
             add("opening", o, "opening without a host element")
     for cls in ("IfcDoor", "IfcWindow"):
-        for e in model.by_type(cls):
+        for e in of(cls):
             if not (getattr(e, "FillsVoids", None) or ()):
                 add("filling", e, "%s without an opening" % cls, "warning")
-    for e in model.by_type("IfcElement"):
+    for e in of("IfcElement"):
         if e.is_a("IfcFeatureElement"):
             continue
         if (getattr(e, "ContainedInStructure", None) or ()) or (getattr(e, "Decomposes", None) or ()) or (getattr(e, "FillsVoids", None) or ()):
@@ -2829,13 +3108,28 @@ def _ifc_integrity(model):
                       ("IfcRelDefinesByProperties", "RelatedObjects"), ("IfcRelAssociatesMaterial", "RelatedObjects"),
                       ("IfcRelDefinesByType", "RelatedObjects")):
         try:
-            rels = model.by_type(cls)
+            rels = of(cls)
         except Exception:
             continue
         for r in rels:
             if not (getattr(r, attr, None) or ()):
                 add("empty", r, "%s with no %s" % (cls, attr))
     return out
+
+
+def _ifc_integrity_new(base, model, near=None):
+    """_ifc_integrity_judge of two models that are both open."""
+    return _ifc_against(_ifc_integrity_judge(model, near), base)
+
+
+def _ifc_integrity_judge(model, near=None):
+    """What a change broke in the model's relationships (_ifc_integrity): the candidate's findings that the base has not. near: the instances
+    written anew and what they name or named (_IfcRows.checked), outside which nothing can have altered: when nothing is wrong with those the rest
+    of a large model is not gone through (P-2940). A comparison (_ifc_against)."""
+    found = _ifc_integrity(model) if near is None or _ifc_integrity(model, near) else {}
+    base = yield
+    before = _ifc_integrity(base) if found else {}
+    return [f for key, f in found.items() if key not in before]
 
 
 # ---- buildingSMART's normative rules (recommendation 8 of the native IFC study, 2026-11-12) -------------------------
@@ -2959,7 +3253,7 @@ class _Rules:
     that concern the whole model (GRF001, GRF003, GRF005), and `run(scope)` both, on every instance or on the step ids in scope. A
     finding is {level, kind "rule", rule, ifc_class, id, guid, attribute, message}, keyed so that a base and its candidate compare."""
 
-    def __init__(self, model):
+    def __init__(self, model, guids=None):
         self.m = model
         schema = str(getattr(model, "schema", "") or "").upper()
         self.family = "IFC4X3" if schema.startswith("IFC4X3") else "IFC2X3" if schema.startswith("IFC2X3") else "IFC4"
@@ -2970,7 +3264,7 @@ class _Rules:
         self.values = table["values"]
         self._precision = None
         self._templates = False
-        self._guids = None
+        self._guids = guids  # how many instances have each GlobalId, when the caller knows it
 
     # -- helpers
     @property
@@ -2996,7 +3290,7 @@ class _Rules:
         if self._guids is None:
             self._guids = {}
             for e in self.m.by_type("IfcRoot"):
-                g = getattr(e, "GlobalId", None)
+                g = e[0]  # its GlobalId
                 self._guids[g] = self._guids.get(g, 0) + 1
         return self._guids
 
@@ -3533,12 +3827,34 @@ def _ifc_max_id(model):
         return max((e.id() for e in model), default=0)
 
 
-def _ifc_rules_new(base, model, touched=(), made=None):
+def _ifc_guids_after(model, touched, facts):
+    """How many instances have each GlobalId, in the changed model and in the file (None: not known here): the file's are counted once (facts, kept
+    with its open model), and those of what the change touched and made anew (P-2940)."""
+    if touched.was is None:
+        return None, None
+    had, more = facts.get("guids"), touched.guids()
+    if had is None:
+        now = _Rules(model).guids
+        had = dict(now)
+        for g, n in more.items():
+            had[g] = had.get(g, 0) - n
+        had = {g: n for g, n in had.items() if n}
+    else:
+        now = dict(had)
+        for g, n in more.items():
+            now[g] = now.get(g, 0) + n
+    if len(had) <= _IfcTouched.WAS_MAX:  # those of a huge model take too much of Python's memory to be kept
+        facts["guids"] = had
+    return now, had
+
+
+def _ifc_rules_judge(model, top, touched=(), made=None, guids=None, before_guids=None):
     """The rules' findings on a candidate that its base did not have (_ifc_changeset): the instances the change set added (step ids
     above the base's), the ones it touched with their property and quantity sets and their types are tried, a finding on an instance
     the base has counts only when the base's instance lacks it, and the model-level rules count when the base passed them. `made`: the
-    ids of what the change set made (_IfcTouched), without which the whole model is gone through for them."""
-    top = _ifc_max_id(base)
+    ids of what the change set made (_IfcTouched), without which the whole model is gone through for them. guids: how many instances have
+    each GlobalId (_ifc_guids_after), before_guids in the base, counted here when they are not given. top: the base's highest STEP id. A comparison
+    (_ifc_against)."""
     scope = {e.id() for e in model if e.id() > top} if made is None else {i for i in made if i > top and _ifc_has(model, i)}  # the ids may start far above the base's own (a guard of a long history)
     for i in touched:
         try:
@@ -3552,11 +3868,12 @@ def _ifc_rules_new(base, model, touched=(), made=None):
                 scope.add(d.id())
         for rel in (getattr(e, "IsTypedBy", None) or ()):
             scope.add(rel.RelatingType.id())
-    candidate = _Rules(model).run(scope)
+    candidate = _Rules(model, guids).run(scope)
     old = [f for f in candidate.values() if f.get("id") is not None and f["id"] <= top]
     before = {}
+    base = yield
     if old:
-        rules = _Rules(base)
+        rules = _Rules(base, before_guids)
         for i in {f["id"] for f in old}:
             try:
                 for f in rules.of(base.by_id(i)):
@@ -3614,15 +3931,18 @@ def _ifc_express(model):
 
 
 def _ifc_schema_new(base, model, findings, errors, limit=50):
+    """_ifc_schema_judge of two models that are both open."""
+    return _ifc_against(_ifc_schema_judge(model, _ifc_max_id(base), findings, errors, limit), base)
+
+
+def _ifc_schema_judge(model, top, findings, errors, limit=50):
     """The core's schema check of the candidate (ChangeSet.findings, all of them) less what the base breaks already, so that a file
     brought in with faults of its own (the same IfcApplication in every owner history, IfcApplication.UR1; a GlobalId that is none)
     can still be changed; the base is checked only when the candidate has errors, and only the instances that have them where the core
     takes a part (P-1996): a fault that is not at the same instance, or at one that shares its GlobalId, is no older one. Returns
     (new findings, new errors, before), before the candidate's faults that the base had: {"errors", "findings"}, each named, for the
-    preview to tell (K46)."""
+    preview to tell (K46). top: the base's highest STEP id. A comparison (_ifc_against)."""
     none = {"errors": 0, "findings": []}
-    if not errors:
-        return findings[:limit], errors, none
 
     def at(m, f):
         try:
@@ -3630,6 +3950,11 @@ def _ifc_schema_new(base, model, findings, errors, limit=50):
         except Exception:
             return None
 
+    # The base's own instances first: of three that share a GlobalId the one the change set made is the new fault.
+    keyed = [(f, _ifc_fault_key(at(model, f), f.get("attribute"), f.get("message", ""))) for f in sorted(findings, key=lambda f: (f.get("id") or 0) > top)] if errors else []
+    base = yield
+    if not errors:
+        return findings[:limit], errors, none
     check = _ChangeSet(base).findings
     part = {"ids": sorted({f["id"] for f in findings if f.get("level") == "error" and f.get("id") is not None})}
     own = check(limit=10 ** 9, **(part if "ids" in inspect.signature(check).parameters else {}))[0]
@@ -3641,10 +3966,7 @@ def _ifc_schema_new(base, model, findings, errors, limit=50):
             key = _ifc_fault_key(at(base, f), f.get("attribute"), f.get("message", ""))
             had[key] = had.get(key, 0) + 1
     new, old = [], []
-    top = _ifc_max_id(base)
-    # The base's own instances first: of three that share a GlobalId the one the change set made is the new fault.
-    for f in sorted(findings, key=lambda f: (f.get("id") or 0) > top):
-        key = _ifc_fault_key(at(model, f), f.get("attribute"), f.get("message", ""))
+    for f, key in keyed:
         if f.get("level") != "error" or not had.get(key):
             new.append(f)
             continue
@@ -3654,27 +3976,47 @@ def _ifc_schema_new(base, model, findings, errors, limit=50):
     return new[:limit], sum(1 for f in new if f.get("level") == "error"), {"errors": len(old), "findings": old[:10]}
 
 
-def _ifc_express_new(base, model, limit=20, size=None, ids=None):
+def _ifc_express_new(base, model, limit=20, size=None, ids=None, also=()):
+    """_ifc_express_judge of two models that are both open."""
+    return _ifc_against(_ifc_express_judge(model, limit, size, ids, also), base)
+
+
+def _ifc_express_judge(model, limit=20, size=None, ids=None, also=()):
     """The EXPRESS rules at approval: {"ran", "errors", "findings"} with only what the base did not break already (the base is checked
     only when the candidate has findings), or {"ran": false, "note"} for a model above EXPRESS_MAX_ENTITIES or without the rules. In such
-    a large model the rules are tried on the instances the change set wrote (ids) and what refers to them alone (P-2311; the core's broken_rules since
+    a large model the rules are tried on the instances the change set wrote (ids), what refers to them and what they name (also) alone (P-2311, P-2953; the core's broken_rules since
     1.125.0): `partial` {"checked", "instances", "untried"} then says how many that was and which rules, those of the whole file, were not."""
+    fault = lambda exc: {"ran": False, "errors": 0, "findings": [], "note": "the schema's rules could not run: %s: %s" % (type(exc).__name__, exc)}  # noqa: E731
+    got = found = failed = None
     try:
         size = sum(1 for _ in model) if size is None else size  # the instances, not the highest id, which a guard of a long history raises
-        if size > EXPRESS_MAX_ENTITIES:
+        large = size > EXPRESS_MAX_ENTITIES
+        if not large:
+            found = _ifc_express(model)
+        elif ids or also:
+            got = broken_rules(model, ids, also=also)
+        new = []
+        for rule, i in got["broken"] if got else ():
+            inst = model.by_id(i)
+            new.append({"level": "error", "kind": "express", "rule": rule, "ifc_class": inst.is_a(), "id": i, "guid": getattr(inst, "GlobalId", None), "attribute": rule, "message": rule})
+    except Exception as exc:
+        failed = fault(exc)
+    base = yield
+    if failed:
+        return failed
+    try:
+        if large:
             left = {"ran": False, "errors": 0, "findings": [], "note": "the schema's rules were left out on a model of %d instances" % size}
-            got = broken_rules(model, ids, base) if ids else None
             if got is None:
                 return left
-            new = []
-            for rule, i in got["broken"]:
-                inst = model.by_id(i)
-                new.append({"level": "error", "kind": "express", "rule": rule, "ifc_class": inst.is_a(), "id": i, "guid": getattr(inst, "GlobalId", None), "attribute": rule, "message": rule})
+            if new:  # as broken_rules does with the base beside the model
+                old = {f["id"]: base.by_id(f["id"]) for f in new if _ifc_has(base, f["id"])}
+                broken = _ifc_rules_broken(base, _ifc_where_rules(base.schema_identifier), list(old.values()), values_of=[old[i] for i in sorted(set(old) & {int(i) for i in ids or ()})], unread=set())
+                new = [f for f in new if (f["rule"], f["id"]) not in broken]
             return {**left, "errors": len(new), "findings": new[:limit], "partial": {"checked": got["checked"], "instances": size, "untried": got["global_rules"]}}
-        found = _ifc_express(model)
         before = _ifc_express(base) if found else {}
     except Exception as exc:
-        return {"ran": False, "errors": 0, "findings": [], "note": "the schema's rules could not run: %s: %s" % (type(exc).__name__, exc)}
+        return fault(exc)
     new = [f for key, f in found.items() if key not in before]
     return {"ran": True, "errors": len(new), "findings": new[:limit]}
 
@@ -3727,9 +4069,9 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     deleted), `guid_changes`, the base's objects that have another GlobalId now or are gone (guid null), and `losses`, what
     IfcOpenShell did not read of the file and the new version therefore lacks (_ifc_read_loss).
 
-    Also `rules`, buildingSMART's rules on what the change set made or changed (_ifc_rules_new: the new findings carry their rule
+    Also `rules`, buildingSMART's rules on what the change set made or changed (_ifc_rules_judge: the new findings carry their rule
     among the findings, errors counted and warnings apart). options_json (optional): {"express": true} runs the schema's EXPRESS rules
-    as well, at approval (`express`, _ifc_express_new; new errors counted), {"ids": path} tries the candidate against an IDS file
+    as well, at approval (`express`, _ifc_express_judge; new errors counted), {"ids": path} tries the candidate against an IDS file
     (`ids`, _ifc_ids_brief; not counted as errors), and {"changeset_id": id} derives the GlobalIds the steps make from the change
     set's id (ifc-model-ops's derived_global_id), so that the preview and the approval give the same ones. {"libraries": {key:
     {path, name, uri, version, date}}} opens the libraries the steps name (append_type and update_type, fas 4): each a model
@@ -3740,9 +4082,13 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     `before` ({errors, findings}) are the schema's faults that what the change set touched had already in the base; they block nothing.
     `wrote` tells how the file was written (P-2312): {"rows": how many rows were written anew}, the others being the file's own, or {"whole": why
     the whole model was}.
-    {"keep": true} (a preview) leaves the models open for the next change of the same file, and `kept` tells how many were there
-    already (`used`) and are left (`left`); the report and the file are the same either way.
-    `times` tells the seconds each part of the work took (P-1845): read, steps, schema, write, reread, losses, relations, rules, express, proposal and rest.
+    The file is read once (P-2979): what the comparisons need of the changed model is taken from it first, then every change is taken back
+    (_IfcTouched.back, which proves it row by row), and the same model is the base they compare with. Only a model that cannot be told to be the
+    base again is read anew.
+    {"keep": true} (a preview) leaves the model open for the next change of the same file, and `kept` tells whether it was there
+    already (`used`) and is left (`left`); the report and the file are the same either way.
+    `times` tells the seconds each part of the work took (P-1845): read, steps, schema, write, back, reread (only when the file is read anew), losses,
+    relations, rules, express, proposal and rest.
     """
     opts = json.loads(options_json or "{}")
     times, clock = {}, [time.perf_counter()]
@@ -3753,14 +4099,17 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
         clock[0] = now
 
     file_name, source, known = _ifc_given(in_file, os.path.join(os.path.dirname(out_file), "changeset-in.ifc"))
-    # The models of the preview before, when it was of this very file: the one taken back is changed anew, the other is the base (P-2312).
+    # The model of the preview before, when it was of this very file: taken back to it, it is changed anew (P-2312).
     kept_key = _ifc_file_key(source, known) if opts.get("keep") or _ifc_open_kept else None
-    base = model = None
+    model = None
+    facts = {}  # what is the same for every change of this file
     if _ifc_open_kept.get("key") == kept_key and kept_key is not None:
-        base, model, _SPF_RECODED[0] = _ifc_open_kept["base"], _ifc_open_kept["work"], _ifc_open_kept["recoded"]
-        if model is None:
-            base, model = None, base
-    opened = (base is not None) + (model is not None)
+        facts = _ifc_open_kept.get("facts") or facts
+        model, _SPF_RECODED[0] = _ifc_open_kept["base"], _ifc_open_kept["recoded"]
+    opened = int(model is not None)
+    later = _ifc_open_kept.get("source")
+    if later and os.path.exists(later):
+        os.remove(later)
     _ifc_open_kept.clear()
     if model is None:
         gc.collect()
@@ -3783,7 +4132,14 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
         written = {"core": written.get("core"), "named": written.get("named"), "kept": top if written.get("kept") is None else written["kept"]}
     cs = _ChangeSet(model, changeset_id=opts.get("changeset_id") or None, history={"application": app}, libraries=libraries, written=written, defer=True)
     lap("read")
-    cs.apply(ops)
+    try:
+        cs.apply(ops)
+    except Exception:
+        # A step that could not be done changes nothing: the model, taken back, is there for the next try (P-2979).
+        touched.let_go()
+        if opts.get("keep") and touched.back() == "same":
+            _ifc_open_kept.update(key=kept_key, base=model, recoded=recoded, facts=facts)
+        raise
     _ifc_keep_guard(model)
     lap("steps")
     note = _ifc_crs_note(model) if cs.created else None
@@ -3797,8 +4153,7 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     if not rows.write(source, out_file):
         cs.write(out_file)
     lap("write")
-    # The two texts are read for what they tell and let go before the base takes their place: beside two models there is no room for
-    # them in a large one (P-2040). Only what the steps can have altered is tried, where the core takes a part: what it leaves is as in
+    # Only what the steps can have altered is tried, where the core takes a part: what it leaves is as in
     # the base, whose own faults do not count.
     partly = "ids" in inspect.signature(cs.findings).parameters
     if rows.why is None:
@@ -3821,13 +4176,66 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     findings, errors = cs.findings(limit=10 ** 9, **part)
     changed_ids = part.get("ids")
     part = None
+    plain = rows.why is None
+    failed = {"rules": lambda exc: {"findings": [], "errors": 0, "warnings": 0, "rules": {}, "error": "%s: %s" % (type(exc).__name__, exc)},
+              "relations": lambda exc: [{"level": "error", "kind": "integrity", "ifc_class": None, "id": None, "attribute": None, "message": "integrity check failed: %s" % exc}],
+              "proposal": lambda exc: {"changes": [], "truncated": False, "instances": 0, "unexpressed": {"created": len(cs.created), "deleted": len(cs.deleted), "relations": 0}, "error": str(exc)}}
+    judges, told = {}, {}
+
+    def ask(name, start):
+        """The first half of a comparison: what it takes of the changed model."""
+        try:
+            judges[name] = start()
+            next(judges[name])
+        except Exception as exc:
+            if name not in failed:
+                raise
+            told[name] = failed[name](exc)
+
+    def tell(name):
+        """The second half: what it says once it has the base."""
+        if name in told or name not in judges:
+            return told.get(name)
+        try:
+            return _ifc_told(judges[name], base)
+        except Exception as exc:
+            if name not in failed:
+                raise
+            return failed[name](exc)
+
+    ask("schema", lambda: _ifc_schema_judge(model, touched.top, findings, errors))
     lap("schema")
-    gc.collect()
-    # The base opened once more: the old values for the proposal are the file's, and only what the change set broke counts.
+    ask("relations", lambda: _ifc_integrity_judge(model, changed_ids if plain else None))
+    ask("global", lambda: _ifc_global_judge(model))
+    lap("relations")
+    ask("rules", lambda: _ifc_rules_judge(model, touched.top, [r.get("id") for r in cs.created + list(cs.changed.values())], touched.made, *(_ifc_guids_after(model, touched, facts) if plain else ())))
+    lap("rules")
+    # A model too large for the EXPRESS rules says so in its preview too, which then holds for the approval (data/ifc-ops).
+    if opts.get("express") or size > EXPRESS_MAX_ENTITIES:
+        ask("express", lambda: _ifc_express_judge(model, size=size, **({"ids": rows.written(), "also": changed_ids or ()} if plain else {"ids": changed_ids})))
+    lap("express")
+    ask("proposal", lambda: cs.proposal(touched if touched.was is not None else None))
+    lap("proposal")
+    # Only the storeys whose walls the change set touched: a preview of other changes on a large model stays quick.
+    storeys = {r.get("storey") for r in cs.created + list(cs.changed.values()) + cs.deleted if str(r.get("ifc_class") or "").startswith(("IfcWall", "IfcCurtainWall"))}
+    try:
+        topology = cs.topology_after(storeys) if storeys else []  # what the steps have read of it already is not read again
+    except Exception as exc:
+        topology = {"error": str(exc) or type(exc).__name__}
+    ids = _ifc_ids_brief(model, opts["ids"]) if opts.get("ids") else None
+    elements = len(model.by_type("IfcElement")) - sum(model.by_id(x).is_a("IfcElement") for x in _ifc_placeholders(model))
+    lap("rest")
+    # The base: the old values for the proposal are the file's, and only what the change set broke counts.
+    as_was = touched.back()
+    base = model if as_was else None
+    lap("back")
     if base is None:
+        if touched.was is not None:
+            model = cs.m = None
+        gc.collect()
         base = _ifc_open(source)
-    lap("reread")
-    if rows.why is None and isinstance(suspects, dict):
+        lap("reread")
+    if plain and isinstance(suspects, dict):
         # The rows name others than themselves: only those that the base lacks are lacking.
         suspects["lacking"] = {i for i in suspects["lacking"] if not _ifc_has(base, i)}
         losses = _ifc_read_loss(suspects, base, lambda: b"DATA;" + b"\n".join(rows.before), kept)
@@ -3835,46 +4243,28 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
         losses = _ifc_read_loss(suspects, base, text, kept)
     kept = suspects = None
     lap("losses")
-    findings, errors, had = _ifc_schema_new(base, model, findings, errors)
+    findings, errors, had = tell("schema")
     lap("schema")
-    try:
-        before = _ifc_integrity(base)
-        broken = [f for key, f in _ifc_integrity(model).items() if key not in before] + _ifc_global_new(base, model)
-    except Exception as exc:
-        broken = [{"level": "error", "kind": "integrity", "ifc_class": None, "id": None, "attribute": None, "message": "integrity check failed: %s" % exc}]
+    broken = tell("relations") + tell("global")
     findings = broken[:20] + findings
     # Only an error blocks approval; a warning (a door outside an opening) is shown but counted apart.
     errors += sum(1 for f in broken if f.get("level") == "error")
     lap("relations")
-    try:
-        rules = _ifc_rules_new(base, model, [r.get("id") for r in cs.created + list(cs.changed.values())], touched.made)
-    except Exception as exc:
-        rules = {"findings": [], "errors": 0, "warnings": 0, "rules": {}, "error": "%s: %s" % (type(exc).__name__, exc)}
+    rules = tell("rules")
     lap("rules")
-    # A model too large for the EXPRESS rules says so in its preview too, which then holds for the approval (data/ifc-ops).
-    express = _ifc_express_new(base, model, size=size, ids=changed_ids) if opts.get("express") or size > EXPRESS_MAX_ENTITIES else None
+    express = tell("express")
     findings, errors = _ifc_rule_findings(findings, errors, rules, express)
     lap("express")
-    try:
-        proposal = cs.proposal(base)
-    except Exception as exc:
-        proposal = {"changes": [], "truncated": False, "instances": 0, "unexpressed": {"created": len(cs.created), "deleted": len(cs.deleted), "relations": 0}, "error": str(exc)}
+    proposal = tell("proposal")
     lap("proposal")
-    # Only the storeys whose walls the change set touched: a preview of other changes on a large model stays quick.
-    storeys = {r.get("storey") for r in cs.created + list(cs.changed.values()) + cs.deleted if str(r.get("ifc_class") or "").startswith(("IfcWall", "IfcCurtainWall"))}
-    try:
-        topology = _ifc_topology(model, storeys=storeys) if storeys else []
-    except Exception as exc:
-        topology = {"error": str(exc) or type(exc).__name__}
-    extra = {"wrote": {"rows": len(rows.after)} if rows.why is None else {"whole": rows.why}, "rules": {k: v for k, v in rules.items() if k != "findings"}, "losses": losses, "before": had}
+    extra = {"wrote": {"rows": len(rows.after)} if plain else {"whole": rows.why}, "rules": {k: v for k, v in rules.items() if k != "findings"}, "losses": losses, "before": had}
     if express is not None:
         extra["express"] = {k: v for k, v in express.items() if k != "findings"}
-    if opts.get("ids"):
-        extra["ids"] = _ifc_ids_brief(model, opts["ids"])
-    elements = len(model.by_type("IfcElement")) - sum(model.by_id(x).is_a("IfcElement") for x in _ifc_placeholders(model))
+    if ids is not None:
+        extra["ids"] = ids
     if opts.get("keep"):
-        _ifc_open_kept.update(key=kept_key, base=base, work=model if touched.back() else None, recoded=recoded)
-        extra["kept"] = {"used": opened, "left": 2 if _ifc_open_kept["work"] is not None else 1}
+        _ifc_open_kept.update(key=kept_key, base=None if as_was == "like" else base, recoded=recoded, facts=facts)
+        extra["kept"] = {"used": opened, "left": int(as_was != "like")}
     lap("rest")
     return json.dumps(dict({"times": times, "elements": elements, "entities": size, "file": file_name, "operations": len(ops),
                             "created": cs.created, "changed": list(cs.changed.values()), "deleted": cs.deleted, "findings": findings, "errors": errors,
@@ -3904,6 +4294,27 @@ def _ifc_topology_file(in_file, out_file):
     with open(out_file, "w", encoding="utf-8") as fh:
         fh.write(text)
     return text
+
+
+def _ifc_topology_open(in_file):
+    """The model kept open for _ifc_topology_storey, as a preview keeps it (P-2312), so that the next preview of the same file need not read it
+    again: {"key" (tells the file), "storeys" (STEP ids), "most" (TOPOLOGY_MAX_WALLS)}. A model that is open already is used as it is."""
+    _, source, known = _ifc_given(in_file, os.path.join(os.path.dirname(in_file), "topology-in.ifc"))
+    key = _ifc_file_key(source, known)
+    if _ifc_open_kept.get("key") != key or _ifc_open_kept.get("base") is None:
+        _ifc_let_go()
+        gc.collect()
+        model = _ifc_open(source)
+        _ifc_open_kept.update(key=key, base=model, recoded=_SPF_RECODED[0])
+    return json.dumps({"key": list(key), "storeys": [s.id() for s in _ifc_open_kept["base"].by_type("IfcBuildingStorey")], "most": TOPOLOGY_MAX_WALLS})
+
+
+def _ifc_topology_storey(key_json, storey):
+    """One storey's topology (_ifc_topology) in the model _ifc_topology_open left open; null when another job has let it go."""
+    model = _ifc_open_kept.get("base")
+    if model is None or list(_ifc_open_kept["key"]) != json.loads(key_json):
+        return "null"
+    return json.dumps(_ifc_topology(model, places=[model.by_id(int(storey))]), ensure_ascii=False, default=str)
 
 
 PARAMETERS_MAX = 200
@@ -6694,7 +7105,7 @@ def _ifc_rule_measures(model):
     """What the rule library (data/rule-library, the card Regler med paragraf) measures in a model, in metres and as ratios:
     per ramp flight (IfcRampFlight) its slope as rise over run from Pset_RampFlightCommon.Slope in the file's angle unit and its
     ClearWidth, per door (IfcDoor) its OverallWidth and OverallHeight, or Qto_DoorBaseQuantities' Width and Height where the
-    attributes are empty; per building (IfcBuilding) the difference between its highest and lowest storey (`rise`, from Elevation,
+    attributes are empty, and whether it is a lift's (`lift`, 1 when it is part of one or its name says so); per building (IfcBuilding) the difference between its highest and lowest storey (`rise`, from Elevation,
     or from the placement where IFC4.3 leaves Elevation out), its storeys (`storeys`) and its lifts (`lifts`, IfcTransportElement of
     the predefined type ELEVATOR in its storeys or spaces), for the building class its storeys above and below ground (`above`,
     `below`: Pset_BuildingStoreyCommon.AboveGround, or the storey's level where the model does not say, `by_level` counting those),
@@ -6740,6 +7151,12 @@ def _ifc_rule_measures(model):
         ramps.append({"guid": flight.GlobalId, "label": label(flight), "slope": ratio,
                       "clear_width": round(width * length, 4) if width is not None else None})
     doors = []
+    # A lift's own doors: parts of the lift, or doors whose name says it.
+    of_lift = set()
+    for t in model.by_type("IfcTransportElement"):
+        for p in ifcopenshell.util.element.get_decomposition(t):
+            of_lift.add(p.id())
+    lift_words = re.compile(r"aufzug|fahrstuhl|(^|[^a-z])(hiss|lift|heis|elevator)|hissdörr|hissi(n)?ovi", re.I)
     for door in model.by_type("IfcDoor"):
         qto = ifcopenshell.util.element.get_pset(door, "Qto_DoorBaseQuantities") or {}
         width = number(getattr(door, "OverallWidth", None))
@@ -6750,7 +7167,8 @@ def _ifc_rule_measures(model):
             height = number(qto.get("Height"))
         doors.append({"guid": door.GlobalId, "label": label(door),
                       "width": round(width * length, 4) if width is not None else None,
-                      "height": round(height * length, 4) if height is not None else None})
+                      "height": round(height * length, 4) if height is not None else None,
+                      "lift": 1 if door.id() in of_lift or lift_words.search(" ".join(str(getattr(door, k, None) or "") for k in ("Name", "ObjectType", "Description"))) else 0})
     def building_of(e):
         seen = 0
         while e is not None and seen < 50:

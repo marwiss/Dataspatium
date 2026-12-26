@@ -234,6 +234,24 @@
     return 'ok';
   });
 
+  test('Sök ort: a yes that is not kept holds for the place chosen among the hits, the next search asks anew, and a map without a background is said to have moved, not to show the place', async (assert) => {
+    const { search } = D.require('ui/viz/map-start');
+    await asking('SE', async (w) => {
+      w.answer = scb; const el = document.createElement('div'); const moved = /** @type {any[]} */ ([]);
+      const map = { el, proj: 'EPSG:3857', ol: { proj: { transformExtent: (/** @type {any} */ b) => b } }, fitExtent: (/** @type {any} */ b) => moved.push(b) };
+      const s = search({ map: () => map, key: 'prov-yes' }); document.body.appendChild(s.el); const said = () => s.el.querySelector('[data-map-search-said]').textContent; const { t } = D.require('ui/i18n');
+      const pick = async (/** @type {number} */ n) => { s.el.querySelector('[data-map-search-hit] button').click(); await until(() => moved.length === n && said().includes('SCB (CC0)') && !said().includes(t('mapstart.search.busy')), 'the place'); };
+      const sentence = (/** @type {string} */ key) => t(key, { place: '#', credit: '' }).split('#')[1].slice(0, 12);
+      s.el.querySelector('[data-map-search]').value = 'Provby'; el.appendChild(document.createElement('i')).setAttribute('data-map-start-show', '');
+      await s.run('Provby'); const first = w.asked.length; await pick(1);
+      assert.equal(w.asked.length, first, 'the place chosen is not a new question: ' + JSON.stringify(w.asked.map((q) => q.host)));
+      assert.ok(said().includes(sentence('mapstart.search.moved')), 'nothing to see yet: ' + said());
+      el.replaceChildren(); await pick(2); assert.ok(!said().includes(sentence('mapstart.search.moved')), 'on a map: ' + said());
+      await s.run('Provby'); assert.ok(w.asked.length > first, 'the next search asks'); s.el.remove();
+    });
+    return 'ok';
+  });
+
   test('Sök ort: what was typed and the places found are there when the field is drawn anew, each view with its own, and nothing is sent again', async (assert) => {
     const { search } = D.require('ui/viz/map-start');
     await asking('SE', async (w) => {
@@ -244,6 +262,23 @@
       const again = open('prov'); assert.deepEqual([again.field.value, again.hits(), w.fetched.length], ['Provby', 2, sent], 'the places too'); assert.ok(again.s.el.querySelector('[data-map-search-said]').textContent.includes('SCB'), 'with their source');
       again.field.value = ''; again.field.dispatchEvent(new Event('input', { bubbles: true })); assert.deepEqual([open('prov').field.value, open('prov').hits()], ['', 0], 'emptied');
     });
+    return 'ok';
+  });
+
+  test('place search: the command find_place answers name, position and source, asks the consent once, and sends no personal data (P-2793)', async (assert) => {
+    const commands = D.require('data/commands'); const find = (/** @type {string} */ text) => commands.run('find_place', { text }, { approve: async () => true });
+    await asking('SE', async (w) => {
+      const box = (/** @type {number} */ x) => ({ type: 'Polygon', coordinates: [[[x, 57.4], [x + 0.1, 57.4], [x + 0.1, 57.45], [x, 57.45], [x, 57.4]]] });
+      w.answer = (/** @type {URL} */ u) => (/^kod IN /.test(u.searchParams.get('cql_filter') || '') ? { features: PLACES.map((p, i) => ({ properties: { kod: p.kod }, geometry: box(15 + i) })) } : scb(u));
+      const got = await find('Storgatan 5, 702 10, Provby');
+      assert.deepEqual([got.ok, got.result.addresses, w.asked.length], [true, false, 1], JSON.stringify(got));
+      assert.deepEqual(got.result.places.map((/** @type {any} */ p) => [p.name, p.longitude, p.latitude, p.extent, p.source]), [['Provby', 16.05, 57.425, [16, 57.4, 16.1, 57.45], 'SCB (CC0)'], ['Provbyholm', 15.05, 57.425, [15, 57.4, 15.1, 57.45], 'SCB (CC0)']]);
+      assert.ok(!w.fetched.some((/** @type {URL} */ u) => /Storgatan/.test(u.href)), 'the street stays here');
+      w.fetched.length = 0; w.asked.length = 0;
+      const no = await find('anna.prov@example.org'); assert.ok(!no.ok && no.error === t('commands.err.place.personal') && !w.fetched.length && !w.asked.length, JSON.stringify(no));
+      w.allow = false; const denied = await find('Provby'); assert.ok(!denied.ok && w.asked.length === 1 && !w.fetched.length, 'a no sends nothing');
+    });
+    await asking('FI', async (w) => { const none = await find('Koeby'); assert.ok(!none.ok && none.error === t('commands.err.place.service') && !w.asked.length, 'a country without a service'); });
     return 'ok';
   });
 })();

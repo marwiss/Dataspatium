@@ -47,6 +47,8 @@ LOCAL_GLOBS = [
     "presets/geodata/*.json",
     "presets/ids/*.ids",
     "presets/kontrollplan/*.json",
+    # What the app and the server both try find_clashes on (P-2918); only the tests load it.
+    "presets/shared-clash-cases.json",
 ]
 # Larger text files travel gzip+base64 (platform/assets gunzips them with DecompressionStream): the plan catalogue and the
 # examples other than the table (tools/build_examples.py).

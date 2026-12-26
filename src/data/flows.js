@@ -190,7 +190,7 @@
               if (await personOnly.check(to.id, changes.flatMap((s) => personOnly.stepsIn(s.params)))) throw new Error(t('commands.err.person'));
             }
             // A step that fails (one the tier hides among them) stops the replay, and the flow says why.
-            const failed = (await recipes.replay(to.id, steps, askOf(ctx))).find((r) => !r.ok);
+            const failed = (await recipes.replay(to.id, steps, Object.assign({ ai: !!ctx.ai }, askOf(ctx)))).find((r) => !r.ok);
             if (failed) throw new Error(failed.error);
             return { message: [t('flows.done.recipe', { n: steps.length, name: to.name }), left ? t('recipe.rows.left', { n: left }) : ''].filter(Boolean).join(' ') };
           },
@@ -328,7 +328,7 @@
             const out = await commands.run(String(p.command || ''), args, Object.assign({ trusted: true, saved: true, signal: ctx.signal, unattended: !!(ctx && ctx.unattended), ai: !!(ctx && ctx.ai) }, ctx && ctx.approve ? { trusted: false, approve: ctx.approve } : {}));
             if (!out.ok) throw Object.assign(new Error(out.error), { refused: !!out.refused });
             const made = ((out.result && out.result.files) || []).map((name) => commands.take(name)).filter(Boolean);
-            return { message: t('flows.done.command'), value: out.result, files: made, problems: (out.result && out.result.problems) || [] };
+            return { message: D.require('data/step-words').title(String(p.command || ''), args), value: out.result, files: made, problems: (out.result && out.result.problems) || [] };
           },
         },
         if: { icon: 'git-branch', branches: ['steps', 'otherwise'], fields: [{ name: 'condition', type: 'condition' }] },

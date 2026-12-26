@@ -742,7 +742,7 @@
         sel.addEventListener('change', () => { s.choice = sel.value; render(); });
         const r = s.result;
         const besides = r ? words.besides(r) : [];
-        const nothing = r && !r.counts.onlyHere && !r.counts.onlyThere && !r.counts.changed;
+        const nothing = r && !r.counts.onlyHere && !r.counts.onlyThere && !r.counts.changed && !(r.anew && r.anew.unsure);
         const savers = () => [basic.button({ label: t('compare.csv'), title: t('compare.csv.tip'), icon: 'download', size: 'sm', variant: 'ghost', loading: s.saving, 'data-compare-csv': '', onClick: saveTable }),
           basic.button({ label: t('compare.copy'), title: t('compare.copy.tip'), icon: 'copy', size: 'sm', variant: 'ghost', 'data-compare-copy': '', onClick: copyText })];
         // The other version can be drawn when its file is here, or the server can give it (fetched at the first press).

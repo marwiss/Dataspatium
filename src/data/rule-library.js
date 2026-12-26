@@ -136,6 +136,8 @@
       try { return Object.assign({}, await D.ensure(['draw'], () => D.require('analysis/rule-geometry').measure(datasetId)), read); } catch (err) { return Object.assign({}, read, { geometry_error: String((err && err.message) || err) }); }
     }
 
+    /** What stands where a rule has no words of its text: which wording was read, or that the publisher has it. @param {any} rule */
+    const unquoted = (rule) => D.require('ui/i18n').t(rule.regulation.wording ? 'rulesets.wording.' + rule.regulation.wording : 'rulelib.unquoted');
     const words = (s) => String(s || '').replace(/[   ]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
 
     /**
@@ -252,7 +254,7 @@
           `<property dataType="${type}" cardinality="optional"><propertySet><simpleValue>${set}</simpleValue></propertySet><baseName><simpleValue>${name}</simpleValue></baseName>${value}</property>`).join('');
         const instructions = options.instructions ? options.instructions(rule) : '';
         for (const [cls, versions, predefined] of form.classes) {
-          specs.push(`    <specification name="${xmlText(reference(rule))}" ifcVersion="${versions}" identifier="${xmlText(rule.id)}" description="${xmlText(rule.quote)}"${instructions ? ` instructions="${xmlText(instructions)}"` : ''}>
+          specs.push(`    <specification name="${xmlText(reference(rule))}" ifcVersion="${versions}" identifier="${xmlText(rule.id)}" description="${xmlText(rule.quote || unquoted(rule))}"${instructions ? ` instructions="${xmlText(instructions)}"` : ''}>
       <applicability minOccurs="0" maxOccurs="unbounded"><entity><name><simpleValue>${cls}</simpleValue></name>${predefined ? `<predefinedType><simpleValue>${predefined}</simpleValue></predefinedType>` : ''}</entity></applicability>
       <requirements>${requirement}</requirements>
     </specification>`);
@@ -274,6 +276,6 @@ ${specs.join('\n')}
 `;
     }
 
-    return { RULES, inEffect: tables.inEffect, JUDGE_WIDTH, JUDGE_HEIGHT, TOLERANCE, statusOf, evaluate, liftOf, restated, measure, verify, reference, titleOf, helpOf, ruleFor, requirementOf, toIds };
+    return { RULES, inEffect: tables.inEffect, JUDGE_WIDTH, JUDGE_HEIGHT, TOLERANCE, statusOf, evaluate, liftOf, restated, measure, verify, unquoted, reference, titleOf, helpOf, ruleFor, requirementOf, toIds };
   });
 })();

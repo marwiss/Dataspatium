@@ -413,6 +413,8 @@
     // As the course's card at 768: some 350 px are left.
     const beside = place(innerWidth - 350); assert.ok(beside.at.left >= 0 && beside.at.right <= beside.panel.left + 1, JSON.stringify(beside));
     const over = place(innerWidth - 120); assert.ok(over.at.left >= 0 && over.at.right <= innerWidth + 1 && over.at.bottom <= over.panel.top + 1, JSON.stringify(over));
+    // The same words twice are said once.
+    const once = [1, 2].map(() => toast.show('Samma sak', { kind: 'warn', timeout: 0 })); assert.deepEqual(once.map((x) => x.isConnected), [false, true]); once[1].remove();
     toast.show('', { timeout: 1 }).remove();
     return 'ok';
   });

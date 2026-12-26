@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/python-bridge', ['engines/python', 'engines/python/catalog', 'data/datasets', 'data/selected-frame', 'platform/turns', 'data/code-commands'], (pymod, catalog, datasets, selectedFrame, turns, codeCommands) => {
+  D.define('data/python-bridge', ['engines/python', 'engines/python/catalog', 'data/datasets', 'data/selected-frame', 'platform/turns', 'data/code-commands', 'data/code-origin'], (pymod, catalog, datasets, selectedFrame, turns, codeCommands, codeOrigin) => {
     const DATA_DIR = '/data';
     const OUT_DIR = '/data/out';
     const HELPER_DIR = '/home/pyodide';
@@ -35,7 +35,7 @@
     const CHANGESET_BYTES = 4 * 1024 * 1024;
     /** The core's copy (python/ifc-model-ops/LICENSE): ifc-model-ops at this commit, byte for byte (B-113, F190 a). */
     const CORE = Object.freeze({ asset: 'python/ifc-model-ops/ifc_model_ops.py', module: 'ifc_model_ops.py', repository: 'https://github.com/marwiss/IFC-Model-Ops',
-      commit: '7c00f10ff98187fe16cff4dff514b36d4d1f7138', sha256: 'bf11cf786715a1d70a93aff103f8fe58befdb23456b5cbe6907818436f1e69e6', version: '1.148.0',
+      commit: '13d7cfcee610c8d3bfba243742c938fe3f4d0206', sha256: '364393316cf9cc751a53f5cf9e7ed7cd965ddef5c35cb2297c7c06a4914fcb08', version: '1.155.0',
       conformance: 'python/ifc-model-ops/conformance/provhuset.json', planning: 'python/ifc-model-ops/conformance/planering.json' });
     /**
      * The wheels a change set needs: IfcOpenShell, and ifc5d when a step measures base quantities on the geometry
@@ -57,8 +57,10 @@
         /** Download progress while starting: {received, total} or null. */
         this.progress = null;
         /** @type {Map<string, string>} dataset id -> its version mirrored */ this.mirrored = new Map();
+        /** What the session's code has read (data/code-origin). */ this.origin = codeOrigin.session();
         /** stdout/stderr lines of the running command, in order. @type {Array<{kind: string, text: string}>} */
         this.streams = [];
+        /** An AI started the code that runs, and the models of its that were refused. */ this.ai = false; this.refused = /** @type {string[]} */ ([]);
         this.mplReady = false;
         this.plotlyReady = false;
         /** plotly figures shown this session (key -> figure JSON), exported by viz/plotly on the main thread. */
@@ -68,6 +70,8 @@
         /** A command the code asked for is under way and may use Python meanwhile, since the code only waits. */ this.lent = false;
         /** What the code's run had when such a command's job took Python: put back when the job is done. @type {any} */ this.inner = null;
         /** @type {((info: {done: number, total: number}) => void)|null} who hears how far the job under way has come */ this.telling = null;
+        /** The reading of a preview's model that is to come (openAgain), and what it gives when done. @type {{}|null} */ this.again = null; /** @type {Promise<any>|null} */ this.opened = null;
+        /** Those who stand in line for Python: work that nobody waits for gives way to them (`behind`). */ this.waiting = 0;
         this.listeners = new Set();
       }
 
@@ -80,6 +84,11 @@
        * @param {any} [options] as for start(); job: one of the app's own (ifcJob)
        */
       async take(options) {
+        this.waiting++;
+        try { await this.wait(options); } finally { this.waiting--; }
+      }
+      /** @param {any} [options] take's */
+      async wait(options) {
         await this.start(options);
         const lent = () => this.lent && !!(options && options.job);
         while (this.state === 'busy' && !(lent() && !this.inner)) {
@@ -94,6 +103,20 @@
         if (this.inner) this.calls = null;
         // The models of the last preview stay open for the next change alone; before anything else they go (P-2312).
         if (this.modelsOpen && !(options && options.models)) { this.modelsOpen = false; await this.engine.evalJson('_dataspatium._ifc_let_go()'); }
+      }
+
+      /**
+       * Python for work that nobody waits for: only while it runs, and only when it is free and nobody stands in line. It is asked for anew
+       * for every slice, so that what the person does next waits for one slice at the most.
+       * @param {() => boolean} wanted false ends the wait with an AbortError
+       */
+      async behind(wanted) {
+        while (this.state !== 'ready' || this.waiting || this.lent) {
+          if (!wanted() || !['ready', 'busy'].includes(this.state)) break;
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        if (!wanted() || this.state !== 'ready') throw Object.assign(new Error(D.t('python.interrupted')), { name: 'AbortError' });
+        this.userCode = false; this.setState('busy');
       }
 
       /** A job is done: Python is free, or the code's again when the job was one of a command it waits for. */
@@ -175,7 +198,7 @@
             this.setState(quiet ? 'idle' : 'error');
             // A failed start is not replayed forever: the next start() tries again with a fresh engine.
             const failed = this.engine;
-            this.engine = null; this.ready = null; this.mirrored.clear(); this.progress = null;
+            this.engine = null; this.ready = null; this.mirrored.clear(); this.origin.clear(); this.progress = null;
             if (failed) { try { await failed.close(); } catch (_err) { /* already gone */ } }
             throw err;
           }
@@ -308,12 +331,15 @@
         return fetched;
       }
 
+      /** What a step's code has read beside the dataset it is given (data/code-origin). @param {string} code @returns {Promise<string[]>} */
+      async stepRead(code) { const list = await datasets.list(); this.origin.note(code, this.resolveIds(this.referencedNames(code), list), list); return this.origin.step([...this.mirrored.keys()]); }
+
       /**
        * A code step in a recipe: run `def step(df): ...` on the dataset bytes (a SQLite file) and return the resulting
        * file. Used by data/code-steps; a Python error is thrown with its traceback. `ask: false`: a recipe replayed by a flow at
        * start, which asks for nothing (see run()).
        * @param {string} code @param {ArrayBuffer|Uint8Array} bytes @param {{limit?: number, name?: string, ask?: boolean}} [options]
-       * @returns {Promise<{bytes: ArrayBuffer, rows: number, columns: string[], log: Array<{kind: string, text: string}>}>}
+       * @returns {Promise<{bytes: ArrayBuffer, rows: number, columns: string[], log: Array<{kind: string, text: string}>, read: string[]}>}
        */
       async runStep(code, bytes, options = {}) {
         await this.take(options); this.userCode = true;
@@ -326,7 +352,7 @@
           const info = await this.engine.evalJson(`_dataspatium._run_step(${JSON.stringify(String(code))}, "/data/step/in.sqlite", "/data/step/out.sqlite", ${options.limit ? Number(options.limit) : 'None'}, ${JSON.stringify(String(options.name || ''))})`);
           const out = await this.engine.readFile('/data/step/out.sqlite');
           for (const p of ['/data/step/in.sqlite', '/data/step/out.sqlite']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
-          return { bytes: await turns.own(out), rows: Number(info && info.rows) || 0, columns: (info && info.columns) || [], log: this.streams.slice() };
+          return { bytes: await turns.own(out), rows: Number(info && info.rows) || 0, columns: (info && info.columns) || [], log: this.streams.slice(), read: await this.stepRead(code) };
         } finally {
           this.streams = [];
           if (this.state === 'busy') this.setState('ready');
@@ -350,7 +376,7 @@
         const entries = [{ kind: 'input', text: code }];
         let installed = [];
         this.interrupted = false;
-        this.streams = [];
+        this.streams = []; this.ai = !!options.ai; this.refused = [];
         const made = /** @type {any[]} */ ([]);
         const calls = options.commands ? codeCommands.session({ unattended: options.ask === false, ai: !!options.ai, language: 'python', around: (run, writes) => this.lend(run, writes, made) }) : null;
         this.calls = calls;
@@ -359,6 +385,7 @@
           const ids = this.resolveIds(this.referencedNames(code), list);
           const frame = options.frame && selectedFrame.wants(code) ? options.frame : null;
           if (frame) ids.push(frame.id);
+          this.origin.note(code, ids, list);
           await this.mirror(ids);
           installed = await this.ensurePackages((await this.referencedPackages(frame ? `${code}\ndm_read("")` : code, options)), options);
           if (frame && (await this.engine.evalJson(`_dataspatium._offer_df(${JSON.stringify(frame.id)}, globals())`)) === 'given') entries.push({ kind: 'meta', text: D.t('analysera.df.given', { name: frame.name }) });
@@ -385,7 +412,7 @@
           }
         } catch (err) { D.log('python', 'plot collection failed', err); }
         for (const meta of made.concat(await this.collectOutputs())) entries.push({ kind: 'dataset', meta });
-        entries.push(...await this.changesetEntries(!!options.ai));
+        entries.push(...await this.changesetEntries(!!options.ai), ...this.refused.map((name) => ({ kind: 'stderr', text: D.t('python.model.person', { name }) + '\n' }))); this.ai = false;
         if (this.state === 'busy') this.setState('ready');
         return { entries, ms: performance.now() - t0 };
       }
@@ -401,6 +428,7 @@
       }
 
       /**
+       * What code an AI started leaves is tried for approvals that it made, changed or tied (data/approval-guard), and refused with a word of it.
        * Import what the command left in /data/out and remove it from the virtual filesystem: SQLite files written by dm_write()
        * become datasets, IFC files written by dm_ifc_write() (with their .json sidecar: name, description, file) become model datasets.
        */
@@ -415,12 +443,13 @@
             if (name.endsWith('.ifc')) {
               let info = {};
               try { info = JSON.parse(new TextDecoder().decode(await this.engine.readFile(path + '.json'))) || {}; } catch (_err) { info = {}; }
+              if (this.ai) { const guard = await D.ensure(['draw'], () => D.require('data/approval-guard')); try { await guard.made(bytes, [info.from, ...this.mirrored.keys()]); } catch (err) { this.refused.push(String(info.name || name)); throw err; } }
               const meta = await D.ensure(['model'], () => D.require('data/model').createIfcDataset({ name: String(info.name || name.replace(/\.ifc$/, '')), fileName: String(info.file || name), bytes, description: String(info.description || ''), source: { kind: 'python', from: info.from || null } }));
-              created.push(meta);
+              created.push(await datasets.tieTo(meta.id, this.origin.wrote([...this.mirrored.keys()])));
               try { await this.engine.unlink(path + '.json'); } catch (_err) { /* ignore */ }
             } else {
               const meta = await datasets.importBytes(bytes);
-              created.push(meta);
+              if (this.ai && !(await D.ensure(['draw'], () => D.require('data/approval-guard').stays(meta, [...this.mirrored.keys()])))) this.refused.push(meta.name); else created.push(await datasets.tieTo(meta.id, this.origin.wrote([...this.mirrored.keys()])));
             }
           } catch (err) { D.log('python', 'import from Python failed', err); }
           try { await this.engine.unlink(path); } catch (_err) { /* ignore */ }
@@ -532,7 +561,7 @@
           await this.ensurePackages((await this.referencedPackages(code, options)).concat(['ifcopenshell']), options);
           this.streams = [];
           const info = await this.engine.evalJson(`_dataspatium._ifc_step(${JSON.stringify(String(code))}, "/data/step/model.in", "/data/step/model-out.ifc", ${JSON.stringify(String(options.name || ''))})`);
-          return this.takeIfc('/data/step/model-out.ifc', info, [MODEL, MODEL + '.json', '/data/step/step-in.ifc']);
+          return Object.assign(await this.takeIfc('/data/step/model-out.ifc', info, [MODEL, MODEL + '.json', '/data/step/step-in.ifc']), { read: await this.stepRead(code) });
         }, options);
       }
 
@@ -565,7 +594,7 @@
        * @returns {Promise<{bytes: Uint8Array, info: any, log: Array<{kind: string, text: string}>}>}
        */
       async runIfcChangeset(changes, bytes, options = {}) {
-        const sized = bytes && bytes.ifc ? bytes.ifc.byteLength : 0;  // before the bytes are handed over
+        this.again = null; const sized = bytes && bytes.ifc ? bytes.ifc.byteLength : 0;  // before the bytes are handed over
         return this.ifcJob(async () => {
           await this.give(MODEL, bytes);
           const wheel = {};
@@ -583,8 +612,20 @@
           await this.ensurePackages(changesetPackages(changes).concat(options.express ? ['pytest'] : [], idsPath || large ? ['ifctester'] : []), options.express ? Object.assign({ why: D.t('consent.why.express') }, options) : options);
           this.streams = [];
           const info = await this.engine.evalJson(`_dataspatium._ifc_changeset("/data/step/model.in", ${JSON.stringify(JSON.stringify(changes))}, "/data/step/model-out.ifc", ${JSON.stringify(JSON.stringify(wheel))})`);
+          if (options.keep && sized && info && info.kept && info.kept.left === 0 && await this.engine.evalJson(`_dataspatium._ifc_open_later(${JSON.stringify(MODEL)})`)) this.openAgain(options.wanted);
           return this.takeIfc('/data/step/model-out.ifc', Object.assign({ name: options.name || '' }, info || {}), [MODEL, MODEL + '.json', '/data/step/changeset-in.ifc'].concat(idsPath ? [idsPath] : [], libPaths));
         }, Object.assign({ models: true }, options));
+      }
+
+      /**
+       * The model that a preview changed and could not take back is read once more while nobody waits, so that the next change of the same file finds
+       * it open (P-2940): reading takes longer than most steps. Whatever comes before it takes its place.
+       * @param {() => boolean} [open] false when nobody has the model open any longer, and it is not read
+       */
+      openAgain(open = () => true) {
+        const mine = this.again = {}; const wanted = () => this.again === mine && this.modelsOpen && !this.waiting && open();
+        this.opened = new Promise((resolve) => setTimeout(resolve, 200)).then(() => this.ifcJob(() => this.engine.evalJson('_dataspatium._ifc_open_again()'), { ask: false, behind: wanted }))
+          .catch((err) => { if (err && err.name !== 'AbortError') D.log('python', 'the model could not be read again', err); return false; });
       }
 
       /**
@@ -737,17 +778,44 @@
        * @param {any} bytes the model as `give` takes it
        * @returns {Promise<any[]>} one entry per storey
        */
-      async runIfcTopology(bytes) {
+      async runIfcTopology(bytes, options = {}) {
         return this.ifcJob(async () => {
+          // A figure that nobody asked for by a button never asks for packages: without a yes already given this fails before the model is handed over.
+          if (options.ask === false) await this.ensurePackages(['ifcopenshell'], { ask: false });
           await this.give(MODEL, bytes);
           try {
-            await this.ensurePackages(['ifcopenshell']);
+            if (options.ask !== false) await this.ensurePackages(['ifcopenshell']);
             this.streams = [];
             return await this.engine.evalJson('_dataspatium._ifc_topology_file("/data/step/model.in", "/data/step/topology.json")');
           } finally {
             for (const p of [MODEL, MODEL + '.json', '/data/step/topology-in.ifc', '/data/step/topology.json']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
           }
         });
+      }
+
+      /**
+       * The same behind everything else (`behind`): the model is opened as one job, and then each storey is read as a job of its own. The open
+       * model is the one a preview keeps (P-2312), so that opening it is work the person's next preview does not have to do again.
+       * @param {any} bytes the model as `give` takes it @param {() => boolean} wanted false once the answer is of no use
+       * @returns {Promise<any[]|null>} null when the model was let go for another job on the way
+       */
+      async runIfcTopologyBehind(bytes, wanted) {
+        const job = (/** @type {() => Promise<any>} */ fn) => this.ifcJob(fn, { ask: false, behind: wanted });
+        const open = await job(async () => {
+          await this.ensurePackages(['ifcopenshell'], { ask: false }); await this.give(MODEL, bytes);
+          try { this.modelsOpen = true; return await this.engine.evalJson('_dataspatium._ifc_topology_open("/data/step/model.in")'); } finally {
+            for (const p of [MODEL, MODEL + '.json', '/data/step/topology-in.ifc']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
+          }
+        });
+        const out = []; let walls = 0;
+        for (const storey of open.storeys) {
+          const part = await job(() => this.engine.evalJson(`_dataspatium._ifc_topology_storey(${JSON.stringify(JSON.stringify(open.key))}, ${Number(storey)})`));
+          if (!part) return null;
+          for (const x of part) walls += x.walls + x.lines;
+          if (walls > open.most) throw new Error(`the topology reads at most ${open.most} walls`);
+          out.push(...part);
+        }
+        return out.sort((a, b) => a.elevation - b.elevation);
       }
 
       /**
@@ -848,6 +916,22 @@
           await this.ensurePackages(['ifcopenshell']);
           this.streams = [];
           return await this.engine.evalJson(`__import__("json").dumps(_dataspatium._ifc_template_table(${JSON.stringify(String(schema))}))`);
+        });
+      }
+
+      /**
+       * A file against the schema files a person chose (the wheel's `_xsd_check` on xmlschema; data/xplan-schema). No address in them is fetched.
+       * @param {Uint8Array} bytes handed over @param {Array<{path: string, bytes: Uint8Array}>} files their places in the folder, none of which leads out of it @param {number} limit
+       * @returns {Promise<any>}
+       */
+      async runXsd(bytes, files, limit) {
+        return this.ifcJob(async () => {
+          await this.ensurePackages(['xmlschema']);
+          await this.engine.writeFile('/data/step/xsd.xml', bytes); const made = new Set();
+          try {
+            for (const f of files) { const at = '/data/xsd/' + f.path; const dir = at.slice(0, at.lastIndexOf('/')); if (!made.has(dir)) { await this.engine.mkdir(dir); made.add(dir); } await this.engine.writeFile(at, f.bytes.slice()); }
+            return await this.engine.evalJson(`__import__("json").dumps(_dataspatium._xsd_check("/data/step/xsd.xml", "/data/xsd", ${Number(limit) || 500}), ensure_ascii=False)`);
+          } finally { await this.engine.evalJson('__import__("json").dumps([__import__("shutil").rmtree("/data/xsd", True), __import__("os").path.exists("/data/step/xsd.xml") and __import__("os").remove("/data/step/xsd.xml")])').catch(() => {}); }
         });
       }
 
@@ -1087,9 +1171,9 @@
         if (alone) await this.engine.writeFile(path + '.json', new TextEncoder().encode(JSON.stringify({ name: String(own.name || ''), maxId: Number(own.maxId) || 0 })));
       }
 
-      /** One model job at a time; `options.ask` as for run(). @param {() => Promise<any>} fn @param {{ask?: boolean}} [options] */
+      /** One model job at a time; `options.ask` as for run(). @param {() => Promise<any>} fn @param {{ask?: boolean, behind?: () => boolean}} [options] `behind`: only when nobody else wants Python */
       async ifcJob(fn, options = {}) {
-        await this.take(Object.assign({}, options, { job: true }));
+        if (options.behind) await this.behind(options.behind); else await this.take(Object.assign({}, options, { job: true }));
         this.attend(options);
         try {
           await this.engine.mkdir('/data/step');
@@ -1160,7 +1244,7 @@
         return this.start();
       }
       /** What only the session that has ended had. */
-      forget() { if (this.calls) this.calls.end(); this.calls = null; this.lent = false; this.inner = null; this.ready = null; this.mirrored.clear(); this.mplReady = false; this.plotlyReady = false; this.plotlyFigures.clear(); this.progress = null; }
+      forget() { if (this.calls) this.calls.end(); this.calls = null; this.lent = false; this.inner = null; this.ready = null; this.mirrored.clear(); this.origin.clear(); this.mplReady = false; this.plotlyReady = false; this.plotlyFigures.clear(); this.progress = null; }
     }
 
     function cleanError(err) {

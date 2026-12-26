@@ -128,10 +128,10 @@
         .concat(factor ? [factor, r1(x.cut * factor)] : [], [part === 'area' ? r2(x.min) : null, part === 'area' ? r2(x.max) : null, r1(x.missing), geometry(of)]);
       return { columns, rows: got.areas.map((x) => row(x, 'area', x.of)).concat(got.plots.map((x) => row(x, 'plot', x.plot))) };
     }
-    /** The result kept as a dataset that is a map layer too. @param {Awaited<ReturnType<typeof compute>>} got @param {{name: string, factor: number|null, ground: string, from: string}} o @returns {Promise<any>} its record */
+    /** The result kept as a dataset that is a map layer too. @param {Awaited<ReturnType<typeof compute>>} got @param {{name: string, factor: number|null, ground: string, from: string, read?: string[]}} o @returns {Promise<any>} its record */
     async function save(got, o) {
       const { columns, rows } = tableOf(got, o.factor);
-      return datasets.create({ name: o.name, columns, rows, source: { kind: 'tool', tool: 'earthworks' }, importOptions: { crs: 'EPSG:4326' }, description: D.t('earthworks.description', { ground: o.ground, name: o.from }) + ' ' + D.t('earthworks.basis') });
+      return datasets.create({ name: o.name, columns, rows, source: { kind: 'tool', tool: 'earthworks', read: o.read || [] }, importOptions: { crs: 'EPSG:4326' }, description: D.t('earthworks.description', { ground: o.ground, name: o.from }) + ' ' + D.t('earthworks.basis') });
     }
 
     /**
@@ -167,10 +167,10 @@
       const blob = await new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('png'))), 'image/png'));
       return { blob, bounds: [[n, w], [s, e]], width, height, resolution: (long / side) * Math.cos((((n + s) / 2) * Math.PI) / 180), deepest, grid: 3857 };
     }
-    /** The picture kept as a raster dataset, to lay on a map. @param {any} pic @param {{name: string, ground: string}} o @returns {Promise<any>} its record */
+    /** The picture kept as a raster dataset, to lay on a map. @param {any} pic @param {{name: string, ground: string, read?: string[]}} o @returns {Promise<any>} its record */
     async function savePicture(pic, o) {
       const raster = await D.ensure(['raster'], () => D.require('data/raster'));
-      return raster.fromView(pic, { name: o.name, fileName: 'schakt-fyllning.png', preset: null, attribution: D.t('earthworks.picture.ground', { ground: o.ground }), description: D.t('earthworks.picture.colours', { depth: D.require('ui/i18n').formatNumber(pic.deepest, { maximumFractionDigits: 2 }) }), source: { kind: 'tool', tool: 'earthworks' } });
+      return raster.fromView(pic, { name: o.name, fileName: 'schakt-fyllning.png', preset: null, attribution: D.t('earthworks.picture.ground', { ground: o.ground }), description: D.t('earthworks.picture.colours', { depth: D.require('ui/i18n').formatNumber(pic.deepest, { maximumFractionDigits: 2 }) }), source: { kind: 'tool', tool: 'earthworks', read: o.read || [] } });
     }
     return { AREAS, canGive, canPlan, plannedOf, areasOf, compute, tableOf, save, picture, savePicture, boxOf };
   });

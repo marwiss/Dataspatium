@@ -361,6 +361,19 @@
         const blob = await new Promise((r) => { canvas.toBlob(r, 'image/jpeg', 0.9); }); const photo = await D.require('data/raster').fromView({ blob, type: 'image/jpeg', bounds: [[60.0025, 14.999], [59.9995, 15.005]], width: 600, height: 400, grid: 3857, resolution: 0.5, items: [], years: [2025], attribution: 'Prov' }, { name: 'Flygbilden', preset: await D.require('viz/orthophotos').get('ortho-se') });
         const second = run({ background: photo.id }); await until(() => q('[data-picture-ask=photo] img'), 'the photo'); await wait(300); await shot('foto'); answer(false); await second;
       } },
+      // A wall an AI program asks for (P-2917): the question beside the model with the wall drawn, the marks after the yes, the log's row. Python's answer is laid ready.
+      { name: 'ai-vagg', async run() {
+        const m = D.require('tests/fixtures/small-ifc').start({ name: 'Kvarnen.ifc' }); const wall = (n, x, w, d) => m.add(`IFCWALL('${m.G()}',$,'${n}',$,$,#${m.place(x)},#${m.box(w, d, 2.5)},$,$)`);
+        m.contain(m.storeys[0], [wall('Vägg A', 0, 6, 0.2), wall('Vägg B', 0, 0.2, 5), wall('Vägg C', 6, 0.2, 5)]); await s.app(); await D.ensure(['flows', 'ai', 'engines', 'draw', 'bearbeta'], () => null); const ds = await s.model(await m.file().text(), 'Kvarnen A-modell');
+        const made = wall('Ny vägg', 3, 0.1, 5); m.contain(m.storeys[0], [made]); const candidate = new Uint8Array(await m.file().arrayBuffer()); const { bridge } = D.require('data/python-bridge'); const keep = [bridge.runIfcChangeset, bridge.state];
+        bridge.runIfcChangeset = async (changes) => ({ bytes: candidate.slice(), info: { elements: 4, entities: 1, file: 'Kvarnen.ifc', operations: changes.length, created: [{ id: made, ifc_class: 'IfcWall', name: 'Ny vägg' }], changed: [], deleted: [], findings: [], errors: 0 }, log: [] });
+        try {
+          bridge.state = 'ready'; await s.open(ds); const step = { tool: 'create_wall', storey: null, start: [3, 0], end: [3, 5], thickness: 0.1, height: 2.5, type: null, load_bearing: null, status: null, name: 'Ny vägg', base: null, partition: false };
+          const going = D.require('data/commands').run('change_model', { dataset: ds.id, steps: [step], note: null }, { ai: true, by: { way: 'bridge', name: 'Claude Code', version: '2.1' }, approve: (c, a) => D.require('ui/approve').approve(c, a, { source: 'bridge', client: { name: 'Claude Code', version: '2.1' } }) });
+          await until(() => q('dialog[open][data-beside]'), 'the question beside the model', 60000); await wait(1500); await shot('fragan'); q('dialog[open] .dm-dialog-actions dm-button[variant="primary"] button').click();
+          const out = await going; if (!out.ok) throw new Error(out.error); await until(() => D.require('data/ai-marks').of(ds.id), 'the marks'); await wait(2500); await shot('markerad'); q('[data-ai-open]').click(); await until(() => q('[data-ai-entry="change_model"]'), 'the log'); await wait(500); await shot('loggen');
+        } finally { [bridge.runIfcChangeset, bridge.state] = keep; }
+      } },
       { name: 'ai-chatten', async run() {
         await s.app(); const bridge = D.require('api/bridge'); const store = D.shell.store; const json = (o) => ({ ok: true, status: 200, json: async () => o }); let polls = 0;
         bridge.setTransport(async (url) => { const at = new URL(url).pathname; if (at === '/pair') return json({ token: 'prov' }); if (at === '/chat') return json({ url: 'http://127.0.0.1:8765/mcp', key: 'prov' }); if (at === '/commands/next') { polls++; await wait(400); return json({ clients: polls > 2 ? ['Claude Code'] : [] }); } return json({ name: 'Brygga', version: '2.15.0', platform: 'windows', kinds: ['access'], commands: true }); });
@@ -477,6 +490,7 @@
         const ds = await s.house(); await s.draw(ds); const id = Number((await D.require('data/model').rowsOf(ds.id, "select id from data where typ like 'IfcWall%' order by id"))[0].id);
         D.shell.store.set({ openModelAi: { datasetId: ds.id, mode: 'change', steps: [{ tool: 'transform_elements', args: { ids: [id], dx: 0.5, dy: 0, dz: 0 } }] } }); await until(() => { const x = q('[data-model-waits]'); return x && !x.hidden; }, 'the strip', 60000); await wait(800); await shot('remsan');
       } },
+      { name: 'ritningsset', take: ['rita-start', 'a set of drawings gives the storeys their levels'], show: '[data-plan-parts-sum]', at: [['sidor', "/* the pages' dialog */", '', '[data-page-storeys]'], ['fynd', '/* the finds */', '/** @type {any} */ (document.querySelector("[data-plan-parts-kind=set]")).open = true; /** @type {any} */ (document.querySelector("[data-plan-parts-kind=window]")).open = true;', '[data-plan-parts-kind="set"]'], ['bygg-delar', "/* the parts' dialog */", '', '[data-plan-parts-heights-from]']] },
       { name: 'vanligt-import', widths: [768, 390], take: ['import-ways', 'a table comes in with one press'], at: [['forhandsvisning', "'one thing to press');"], ['vad-vill-du-gora', "assert.deepEqual(ways(p), ['look', 'sum', 'chart', 'join'])"]] },
       // P-2500: a window to be demolished that fills its opening, on the facade of the demolition plan.
       { name: 'p2500-fasad', async run() {
@@ -1142,6 +1156,30 @@
         await onPaper(ds, [['plan', 0], ['sektion-a', 1], ['sektion-snett', 2], ['fasad-langs-huset', 3], ['fasad-langs-axeln', 4]]);
         D.shell.store.set({ selectedId: ds.id }); await sheets(ds); await shot('formular'); const pick = q('[data-drawing-pick]'); pick.value = '2'; pick.dispatchEvent(new Event('change', { bubbles: true })); await wait(3000); await shot('formular-sektion', { show: '[data-drawing-axis]' });
       } },
+      // P-2967: the sheets of a small house and of a larger storey, with two sections near each other.
+      // The climate tool on a phone and wide, and Placera på kartan in the inspector (P-2990, P-2991).
+      { name: 'p2990-klimat', widths: [1400, 390], async run() {
+        const ds = await s.house(); await D.require('data/country').set('SE'); await D.ensure(['analysera']); D.shell.store.set({ selectedId: ds.id, openModelTool: { datasetId: ds.id, tool: 'climate' } }); await D.shell.activate('analysera');
+        await until(() => q('[data-climate-result="summary"]'), 'the summary', 60000); await wait(800); await shot('per-kategori'); await set('[data-climate-view]', 'materials'); await until(() => q('[data-climate-result="materials"]'), 'the materials', 30000); await shot('material'); await shot('inspektoren', { show: '[data-climate-about]' });
+      } },
+      { name: 'p2991-placera', widths: [1400, 390], async run() {
+        const ds = await s.house(); await D.require('data/country').set('SE'); await D.ensure(['bearbeta']); const { h } = D.require('ui/base');
+        const panel = D.require('ui/bearbeta/place-map').create({ datasetId: ds.id, text: async () => D.require('tests/house-fixture').house().text, bounds: () => ({ min: [0, 0, 0], max: [12, 8, 6] }), add: () => ({ ok: true }), onDone: () => {} });
+        document.body.appendChild(h('div', { style: 'position: fixed; inset: 0 auto 0 0; width: 320px; overflow: auto; z-index: 50; background: var(--dm-surface); padding: var(--dm-s-3);' }, panel.el));
+        await until(() => panel.el.querySelector('[data-place-map-view] .ol-viewport'), 'the map'); await wait(500); await shot('panelen');
+      } },
+      { name: 'p2967-litet-hus', async run() {
+        const ds = await s.model(D.require('tests/fixtures/drawing-house').ifcText({ gable: true }), 'Kvarnen A-modell'); const plan = { kind: 'plan', storey: 'Plan 1', measures: 'both' };
+        await D.require('data/model-drawings').write(ds.id, { drawings: [{ ...plan, name: 'A-40-1-101 Plan 1' }, { ...plan, scale: 50, measures: 'walls' }, { kind: 'section', id: 'A', axis: 'x', at: 4 }, { kind: 'section', id: 'B', axis: 'x', at: 4.5, flip: true }, { kind: 'section', id: 'C', axis: 'y', at: 3 }, { kind: 'section', id: 'D', axis: 'y', at: 3.5 }, { kind: 'elevation', side: '-y' }] });
+        await onPaper(ds, [['plan', 0], ['plan-50', 1], ['sektion-a', 2], ['sektion-c', 4], ['fasad', 6]]);
+      } },
+      { name: 'p2967-storre-hus', async run() {
+        const ds = await s.model(D.require('tests/fixtures/flats-storey').text(), 'Lägenheterna'); const plan = { kind: 'plan', storey: 'Plan 1' };
+        await D.require('data/model-drawings').write(ds.id, { drawings: [{ ...plan, measures: 'both', paper: 'A1' }, { ...plan, measures: 'walls' }, { ...plan, measures: 'rooms', crop: [0, 0, 12.2, 14] }, { kind: 'section', id: 'A', axis: 'x', at: 8 }, { kind: 'section', id: 'B', axis: 'x', at: 8.6 }, { kind: 'section', id: 'C', axis: 'y', at: 5 }, { kind: 'elevation', side: '-y' }] });
+        await onPaper(ds, [['plan-a1', 0], ['plan-a3', 1], ['del', 2], ['sektion', 3], ['fasad', 6]]);
+        const house = await s.model(new TextDecoder('latin1').decode(await D.assets.load('presets/exempeldata/ac20-fzk-haus.ifc')), 'FZK-Haus'); const own = await D.require('data/model-drawings').read(house.id); const at = (kind) => own.drawings.findIndex((d) => d.kind === kind);
+        await onPaper(house, [['fzk-plan', at('plan')], ['fzk-sektion', at('section')], ['fzk-fasad', at('elevation')]]);
+      } },
       { name: 'p950-etiketter', async run() {
         const ds = await s.model(D.require('tests/fixtures/drawing-house').ifcText({ gable: true }), 'Kvarnen A-modell'); const tags = [{ cls: 'IFCWALL', paths: ['Name', 'material.Name'] }, { cls: 'IFCWINDOW', paths: ['Tag', 'OverallWidth'] }, { cls: 'IFCDOOR', paths: ['Tag'] }, { cls: 'IFCROOF', paths: ['Name'] }, { cls: 'IFCSPACE', paths: ['Name'] }];
         await D.require('data/model-drawings').write(ds.id, { drawings: [{ kind: 'plan', storey: 'Plan 1', tags }, { kind: 'section', id: 'A', axis: 'y', at: 3.1, tags }, { kind: 'elevation', side: '-y', tags }] });
@@ -1304,6 +1342,17 @@
       { name: 'p2869-trappor', async run() {
         const line = (x1, y1, x2, y2) => [0, 'LINE', 8, 'A-STAIR', 10, x1, 20, y1, 11, x2, 21, y2]; const risers = (n, x, y0, y1) => Array.from({ length: n }, (_v, i) => line(x + 270 * i, y0, x + 270 * i, y1)); const way = [[0, 4600], [2390, 4600], [2390, 3500], [0, 3500]];
         const ents = [...risers(8, 0, 3000, 4000), ...risers(8, 0, 4100, 5100), line(2890, 3000, 2890, 5100), ...way.slice(1).map((p, i) => line(...way[i], ...p)), line(0, 3500, 150, 3570), line(0, 3500, 150, 3430), ...risers(9, 0, 0, 1000), line(0, 0, 2160, 0), line(0, 1000, 2160, 1000)];
+        const drawing = await s.file('trappor.dxf', [0, 'SECTION', 2, 'HEADER', 9, '$INSUNITS', 70, 4, 0, 'ENDSEC', 0, 'SECTION', 2, 'ENTITIES', ...ents.flat(), 0, 'ENDSEC', 0, 'EOF'].join('\n') + '\n', 'Trappor i plan 1'); await s.draw(await s.model(D.require('tests/fixtures/ifc').ifcText({ walls: 1 }), 'Trapphuset')); await storey();
+        const under = await until(() => { const x = q('[data-model-plan-underlays]'); return x && x._dmUnderlays && x; }, 'Underlag'); await under._dmUnderlays.ready; if (!under._dmUnderlays.state.open) press('[data-plan-underlays-toggle]');
+        await set('[data-plan-underlays-add]', drawing.id + '|dxf'); press(await until(() => q('[data-plan-underlay-parts]'), 'Bygg delar'));
+        const box = await until(() => q('[data-plan-parts-dialog]'), 'the dialog'); await shot('fraga'); press(Array.from(box.closest('dialog').querySelectorAll('.dm-dialog-actions dm-button')).pop());
+        const group = await until(() => q('[data-plan-parts-kind="stair"]'), 'the stairs'); group.querySelector('.dm-collapsible-head').click(); await wait(500); await shot('fynd', { show: '[data-plan-parts-kind="stair"] li:last-child' });
+      } },
+      { name: 'p2903-trappor', async run() {
+        const line = (x1, y1, x2, y2) => [0, 'LINE', 8, 'A-STAIR', 10, x1, 20, y1, 11, x2, 21, y2]; const risers = (n, x, y0, y1) => Array.from({ length: n }, (_v, i) => line(x + 270 * i, y0, x + 270 * i, y1));
+        const on = (r, a) => [6500 + r * Math.cos(a * Math.PI / 180), 1500 + r * Math.sin(a * Math.PI / 180)]; const tread = (y) => line(810, y, 1810, y);
+        const ents = [...risers(4, 0, 0, 1000), line(810, 1000, 1387, 0), line(810, 1000, 1810, 423), ...[1000, 1270, 1540, 1810].map(tread), line(810, 1810, 1810, 2387), line(810, 1810, 1387, 2810), ...risers(4, 0, 1810, 2810), line(0, 500, 1310, 500), line(1310, 500, 1310, 2310), line(1310, 2310, 0, 2310), line(0, 2310, 150, 2380), line(0, 2310, 150, 2240),
+          ...Array.from({ length: 15 }, (_v, i) => line(...on(100, 22 * i), ...on(1000, 22 * i))), [0, 'CIRCLE', 8, 'A-STAIR', 10, 6500, 20, 1500, 40, 100], [0, 'ARC', 8, 'A-STAIR', 10, 6500, 20, 1500, 40, 600, 50, 10, 51, 300], ...[0.3, -0.5].map((d) => { const p = on(600, 300); const a = 210 * Math.PI / 180 + d; return line(...p, p[0] + 150 * Math.cos(a), p[1] + 150 * Math.sin(a)); })];
         const drawing = await s.file('trappor.dxf', [0, 'SECTION', 2, 'HEADER', 9, '$INSUNITS', 70, 4, 0, 'ENDSEC', 0, 'SECTION', 2, 'ENTITIES', ...ents.flat(), 0, 'ENDSEC', 0, 'EOF'].join('\n') + '\n', 'Trappor i plan 1'); await s.draw(await s.model(D.require('tests/fixtures/ifc').ifcText({ walls: 1 }), 'Trapphuset')); await storey();
         const under = await until(() => { const x = q('[data-model-plan-underlays]'); return x && x._dmUnderlays && x; }, 'Underlag'); await under._dmUnderlays.ready; if (!under._dmUnderlays.state.open) press('[data-plan-underlays-toggle]');
         await set('[data-plan-underlays-add]', drawing.id + '|dxf'); press(await until(() => q('[data-plan-underlay-parts]'), 'Bygg delar'));
@@ -2746,6 +2795,8 @@
       { name: 'nollpunkt', take: ['object-origin', 'the section for a turned sign'], at: [['skylten', "assert.equal(say('axes'), t('object.origin.proposed'", 'await new Promise((r) => setTimeout(r, 900));'], ['knappen', "assert.equal(say('axes'), t('object.origin.proposed'", '', '[data-object-origin]']] },
       { name: 'ny-typ', take: ['type-begun', 'Ny typ, Ändra klass'], at: [['fragan', '/*begun*/', 'await new Promise((r) => setTimeout(r, 400));'], ['formen', '/*given*/', 'await new Promise((r) => setTimeout(r, 400));'], ['hornet', '/*corner*/', 'await new Promise((r) => setTimeout(r, 400));'], ['avsnittet', '/*corner*/', '', '[data-object-origin]'], ['flytten', '/*moved*/', 'await new Promise((r) => setTimeout(r, 400));']] },
       // Rita form (P-2639): an outline on the floor's plane, the body it became with a second one on its front, and the refusal.
+      { name: 'rita-form-urtag', take: ['type-solids', 'recesses are cut out from a face'], at: [['vriden-och-urtag', '/*carved*/', 'f.node.style.cssText = "position:fixed; left:0; top:0; width:min(900px, 100vw); height:100vh; z-index:9999; background:white; overflow:auto; padding:16px;"; await new Promise((r) => setTimeout(r, 400));']] },
+      { name: 'rita-form-kanter', take: ['type-solids', 'are rounded or bevelled'], at: [['kanter', '/*edged*/', 'f.node.style.cssText = "position:fixed; left:0; top:0; width:min(900px, 100vw); height:100vh; z-index:9999; background:white; overflow:auto; padding:16px;"; await new Promise((r) => setTimeout(r, 400));']] },
       { name: 'rita-form', take: ['type-solids', 'Rita form on a type'], at: [['konturen', '/*drawn*/', 'await new Promise((r) => setTimeout(r, 400));'], ['kropparna', '/*body*/', 'await new Promise((r) => setTimeout(r, 400));'], ['typen', '/*formed*/', 'await new Promise((r) => setTimeout(r, 600));']] },
       { name: 'syn-fri-hojd', take: ['line-clearance', 'the card finds a file'], at: [['kortet', "await D.require('tests/card-table')", '', '[data-card="clearance"]'], ['fynden', "await D.require('tests/card-table')", "for (const x of card.querySelectorAll('dm-collapsible')) x.open = true;", '[data-clearance-counts]']] },
       { name: 'syn-sikt', take: ['line-sight', 'the card finds a file'], at: [['kortet', "await D.require('tests/card-table')", '', '[data-card="sight"]'], ['fynden', "await D.require('tests/card-table')", "for (const x of document.querySelectorAll('[data-sight-check]')) x.open = true;", '[data-sight-counts]'], ['diagrammen', "await D.require('tests/card-table')", '', '[data-sight-diagram]'], ['bandet-3d', "const away = legend.querySelector(", "await new Promise((r) => setTimeout(r, 1500));"]] },

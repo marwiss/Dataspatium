@@ -413,7 +413,7 @@
         async onOffer(session, offer) {
           const list = h('ul', { class: 'dm-stack-sm' }, offer.items.map((it) => h('li', { text: `${it.name} (${i18n.formatBytes(it.size)})` })));
           const body = h('div', { class: 'dm-stack' }, h('p', { text: t('mobile.incoming.hint') }), list, h('p', { class: 'dm-m-code', text: session.code || '' }));
-          const ok = await dialog.open({ title: t('mobile.incoming.title', { name: (session.peerInfo && session.peerInfo.name) || '' }), body, actions: [{ label: t('mobile.incoming.reject'), value: false }, { label: t('mobile.incoming.accept'), variant: 'primary', value: true, primary: true }] });
+          const ok = await dialog.open({ title: t('mobile.incoming.title', { name: (session.peerInfo && session.peerInfo.name) || '' }), careful: 'mobile.incoming', body, actions: [{ label: t('mobile.incoming.reject'), value: false }, { label: t('mobile.incoming.accept'), variant: 'primary', value: true, primary: true }] });
           if (ok === true) offer.accept(); else offer.reject();
         }
         onProgress(p) {
@@ -447,7 +447,7 @@
         async sendStored() {
           const chosen = new Set();
           const switches = this.state.bundles.filter((b) => b.kind !== 'form').map((b) => { const sw = /** @type {any} */ (h('dm-switch', { label: (b.title || b.name) + ' (' + i18n.formatBytes(b.size) + ')' })); sw.addEventListener('change', () => { if (sw.checked) chosen.add(b.id); else chosen.delete(b.id); }); return sw; });
-          const ok = await dialog.open({ title: t('mobile.send.choose'), body: h('div', { class: 'dm-stack-sm' }, switches), actions: [{ label: t('common.cancel'), value: false }, { label: t('devices.send'), variant: 'primary', value: true, primary: true }] });
+          const ok = await dialog.open({ title: t('mobile.send.choose'), careful: 'mobile.send', body: h('div', { class: 'dm-stack-sm' }, switches), actions: [{ label: t('common.cancel'), value: false }, { label: t('devices.send'), variant: 'primary', value: true, primary: true }] });
           if (ok !== true || !chosen.size) return;
           const items = [];
           for (const b of this.state.bundles) if (chosen.has(b.id)) { const blob = await loadBlob(b.id); if (blob) items.push({ name: b.name, type: b.type, data: blob, kind: b.kind }); }

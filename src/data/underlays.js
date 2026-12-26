@@ -79,6 +79,10 @@
     /** The open plans' own copies of the underlays, per model (ui/bearbeta/plan-underlays). @type {Map<string, {ready: Promise<any>, flush: () => Promise<any>, items: () => any[], take: (items: any[]) => void}>} */ const held = new Map();
     /** An open plan holds a model's underlays while it shows them. @param {string} id @param {any} own @returns {() => void} lets go */
     function hold(id, own) { held.set(id, own); return () => { if (held.get(id) === own) held.delete(id); }; }
+    /** Before an undo from elsewhere: what the open one has not written yet is written. @param {string} id */
+    async function settle(id) { const own = held.get(id); if (own) { await own.ready; await own.flush(); } }
+    /** After it: the open one takes what is kept now. @param {string} id */
+    async function retake(id) { const own = held.get(id); if (own) own.take(await read(id)); }
     /** Changes a model's underlays from elsewhere (a command): the plan that shows them gets the new ones. @param {string} id @param {(items: any[]) => any[]} make @returns {Promise<any[]>} those kept */
     async function change(id, make) {
       const own = held.get(id); if (own) { await own.ready; await own.flush(); }
@@ -271,6 +275,6 @@
       return [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[1]))];
     }
 
-    return { FORM, UNITS, DXF_UNITS, KINDS, PDF_DPI, normalize, itemsOf, read, readAway, write, hold, change, candidates, filesOf, transformOf, twoPoint, sourceOf, bytesOf, bitmapOf, pdfPage, geometryOf, extentOf, originTurned, forget };
+    return { settle, retake, FORM, UNITS, DXF_UNITS, KINDS, PDF_DPI, normalize, itemsOf, read, readAway, write, hold, change, candidates, filesOf, transformOf, twoPoint, sourceOf, bytesOf, bitmapOf, pdfPage, geometryOf, extentOf, originTurned, forget };
   });
 })();

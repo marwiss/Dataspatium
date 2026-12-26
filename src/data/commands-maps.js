@@ -35,8 +35,8 @@
         if (l.kind !== 'dataset' && (l.kind !== 'boundary' || own.some((k) => !['color', 'weight', 'radius'].includes(k)))) throw new Error(say('err.picture', { name: l.name }));
         if (a.color) { st.color = a.color; st.fillColor = a.color; } if (typeof a.weight === 'number') st.weight = a.weight; if (typeof a.radius === 'number') st.radius = a.radius;
         if (l.kind !== 'dataset') return;
-        const cols = await datasets.columns(l.datasetId); const column = (/** @type {string} */ n) => { const c = cols.find((x) => x.name === n); if (!c) throw new Error(t('commands.err.column', { name: n })); return c; };
-        if (typeof a.label === 'string') l.label = a.label ? column(a.label).name : null;
+        const cols = await datasets.columns(l.datasetId); const column = (/** @type {string} */ n) => { const c = cols.find((x) => x.name === n); if (!c) throw new Error(D.require('data/check-answer').noColumn(n, cols.map((/** @type {any} */ x) => x.name))); return c; };
+        if (typeof a.label === 'string') { l.label = a.label ? column(a.label).name : null; l.written = !!l.label; }
         if (a.color_by === '') { l.colorBy = { column: null, mode: 'none' }; l.codes = false; return; }
         const was = l.colorBy || {}; const by = Object.assign({}, was); const c = a.color_by ? column(a.color_by) : cols.find((x) => x.name === was.column) || null;
         if (a.color_by && a.color_by !== was.column) { for (const k of ['rules', 'columns', 'values', 'labels', 'ranges']) delete by[k]; by.column = a.color_by; by.mode = c && numeric(c) ? 'graduated' : 'category'; }
@@ -87,7 +87,7 @@
           if (order.length) map.layers = map.layers.filter((/** @type {any} */ l) => !order.includes(l)).concat(Array.from(new Set(order)).reverse());
           map.layers = map.layers.filter((/** @type {any} */ l) => !gone.has(l));
           if (a.view) map.view = a.view.all ? null : await viewOf(next, map, a.view);
-          const drawn = leaflet.isPlan(map) ? { layers: [] } : await leaflet.prepare(next); const saved = await charts.save(next, chart); const view = map.view && map.view.center ? map.view : null;
+          const drawn = leaflet.isPlan(map) ? { layers: [] } : await D.require('viz/theme').onPaper(() => leaflet.prepare(next)); const saved = await charts.save(next, chart); const view = map.view && map.view.center ? map.view : null;
           return { id: saved.id, name: saved.name, basemap: map.basemap || 'none', legend: map.legend !== false, height: Number(map.height) || 480,
             view: view ? { center: [view.center[1], view.center[0]].map((v) => Math.round(v * 1e6) / 1e6), scale: scaleOf(view.zoom, view.center[0]) } : null,
             layers: map.layers.slice().reverse().map((/** @type {any} */ l) => {

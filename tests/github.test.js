@@ -49,6 +49,12 @@
     assert.equal(gh.commits.get(gh.refs.get('main')).message, 'Första');
     assert.equal(JSON.parse(gh.fileOn('main', 'dataspatium/manifest.json')).author, '', 'no sender unless the person let the name go');
     assert.ok((await workspace.githubConfig()).lastPush, 'the time is remembered');
+    // A template of one's own goes along once, and its file is the same until it is changed.
+    const documents = D.require('docgen/documents'); const doc = await documents.save({ name: 'Synkmall', body: '# Synk' });
+    try {
+      assert.ok((await workspace.pushToGitHub({ token: 'good', fetch: gh.fetch })).commit, 'the template goes along');
+      await new Promise((r) => setTimeout(r, 5)); assert.equal((await workspace.pushToGitHub({ token: 'good', fetch: gh.fetch })).commit, null, 'the same template makes no commit');
+    } finally { await documents.remove(doc.id); await workspace.pushToGitHub({ token: 'good', fetch: gh.fetch }); }
     // Nothing changed: no commit (the manifest's time stamp alone does not count).
     const commits = gh.commits.size;
     res = await workspace.pushToGitHub({ token: 'good', fetch: gh.fetch });

@@ -11,7 +11,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('ui/bearbeta/xplan-form', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/collapsible', 'data/xplan-ops', 'data/xplan-edit', 'data/xplan-names', 'data/xplan-doc', 'data/xplan-check', 'data/xplan-words', 'data/geo', 'io/importers/gml', 'viz/ol', 'viz/theme', 'data/recipes'], (base, basic, overlays, collapsible, ops, edit, names, docs, checks, words, geo, gml, olMod, theme, recipes) => {
-    const { h, t, i18n } = base; const { wordOf, classWord, lineOf } = words;
+    const { h, t, i18n } = base; const { wordOf, classWord, findingAt, lineOf } = words;
     const comma = () => i18n.formatNumber(1.5).replace(/\d/g, '') || '.';
     /** The figures shown at once for an area; the others are chosen from a list when they are wanted. */
     const FIRST = ['allgArtDerBaulNutzung', 'besondereArtDerBaulNutzung', 'GRZ', 'GFZ', 'Z', 'bauweise', 'gliederung1', 'text', 'schluessel', 'gesetzlicheGrundlage', 'name', 'nummer', 'planArt', 'rechtsstand', 'inkrafttretensDatum', 'wirksamkeitsDatum'];
@@ -226,12 +226,12 @@
     function checkBlock(r) {
       const wrong = r.findings.filter((/** @type {any} */ f) => f.level === 'wrong').length + r.more; const num = (/** @type {any} */ v) => (typeof v === 'number' ? i18n.formatNumber(Math.round(v * 100) / 100) : String(v === undefined ? '' : v));
       return h('div', { class: 'dm-stack-sm', role: 'status', 'data-xplan-tried': String(wrong) }, h('p', { class: wrong ? 'dm-error dm-small' : 'dm-small', text: wrong ? t('xplan.check.wrong', { n: wrong }) : t('xplan.check.none') }),
-        r.findings.length ? h('ul', { class: 'dm-small' }, r.findings.slice(0, 60).map((/** @type {any} */ f) => h('li', { 'data-xplan-finding': f.what, text: (f.cls ? `${/^(BP|FP|SO)_/.test(f.cls) && !/_Plan$/.test(f.cls) ? classWord(f.cls) : f.cls} (${f.id}): ` : '') + t('xplan.find.' + f.what, { name: f.name || '', value: num(f.value) }) }))) : null,
+        r.findings.length ? h('ul', { class: 'dm-small' }, r.findings.slice(0, 60).map((/** @type {any} */ f) => h('li', { 'data-xplan-finding': f.what, text: (f.cls ? findingAt(f) + ': ' : '') + t('xplan.find.' + f.what, { name: f.name || '', value: num(f.value) }) }))) : null,
         r.findings.length + r.more > 60 ? h('p', { class: 'dm-help dm-xs', text: t('xplan.more.rows', { n: r.findings.length + r.more - 60 }) }) : null,
         h('p', { class: 'dm-help dm-xs', 'data-xplan-tried-what': '', text: t('xplan.check.tried', { what: r.tried.filter((/** @type {string} */ k) => k !== 'cover' || r.cover === 'tried').map((/** @type {string} */ k) => t('xplan.tried.' + k)).join(', ') }) }),
         r.cover !== 'tried' ? h('p', { class: 'dm-help dm-xs', text: t('xplan.cover.' + r.cover) }) : null,
         h('p', { class: 'dm-help dm-xs', 'data-xplan-untried': '', text: t('xplan.check.untried', { what: r.untried.map((/** @type {string} */ k) => t('xplan.untried.' + k)).join(', ') }) }),
-        r.unknown.objects || r.unknown.props || r.seen.curved ? h('p', { class: 'dm-help dm-xs', text: t('xplan.check.unknown', { objects: r.unknown.objects, props: r.unknown.props, curved: r.seen.curved }) }) : null);
+        r.unknown.objects || r.unknown.props || r.seen.curved ? h('p', { class: 'dm-help dm-xs', text: /** @type {Array<[string, number]>} */ ([['objects', r.unknown.objects], ['props', r.unknown.props], ['curved', r.seen.curved]]).filter(([, n]) => n).map(([key, n]) => t('xplan.check.unknown.' + key, { n })).join(' ') }) : null);
     }
     return { create, wordOf, classWord, idIn, lineOf, checkBlock };
   });

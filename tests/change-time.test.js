@@ -50,7 +50,7 @@
     try {
       const { engine } = await datasets.ensureOpen(meta.id); const wall = Number((await engine.exec("select id from data where typ = 'IfcWall' order by id limit 1"))[0].values[0][0]); const wt = D.require('ai/write-tools'); const cs = wt.create(meta.id);
       const out = wt.call(cs, 'set_properties', { ids: [wall], pset: 'Pset_WallCommon', properties: [{ name: 'FireRating', value: 'EI 60' }] }); assert.ok(!out.error, JSON.stringify(out));
-      const { report } = await ops.previewChangeset(meta.id, wt.toWheel(cs)); assert.deepEqual(['read', 'steps', 'write', 'schema', 'reread', 'losses', 'relations', 'rules', 'proposal'].filter((x) => typeof report.times[x] !== 'number'), []); assert.equal(report.errors, 0, JSON.stringify(report.findings));
+      const { report } = await ops.previewChangeset(meta.id, wt.toWheel(cs)); assert.deepEqual(['read', 'steps', 'write', 'schema', 'back', 'losses', 'relations', 'rules', 'proposal'].filter((x) => typeof report.times[x] !== 'number'), []); assert.equal(report.errors, 0, JSON.stringify(report.findings));
     } finally { await datasets.remove(meta.id).catch(() => {}); }
     return 'ok';
   }, 300000);

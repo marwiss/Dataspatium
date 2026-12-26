@@ -68,9 +68,17 @@
       const most = Math.max(1, Math.min(MOST, Number(page && page.limit) || 50)); const from = Math.max(0, Number(page && page.offset) || 0); const total = Math.max(got.rows.length, got.total || 0); const rows = got.rows.slice(from, from + most);
       return { address: e.address, dataset: { id: ds.id, name: ds.name }, summary: got.summary || '', columns: got.columns.map((/** @type {any} */ c) => (typeof c === 'string' ? c : c.name)), rows: rows.map((/** @type {any[]} */ r) => r.map(plain)), total, truncated: rows.length > 0 && total > from + rows.length, untried: got.untried || [], notes: (got.notes || []).filter(Boolean) };
     }
+    /** The class, name and GlobalId of the elements a check names by STEP id alone, beyond its examples. @param {string} id @param {{columns: string[], rows: any[][]}} out */
+    async function named(id, out) {
+      const at = Object.fromEntries(['class', 'name', 'guid', 'id'].map((k) => [k, out.columns.indexOf(k)])); if (Object.values(at).some((i) => i < 0)) return;
+      const bare = out.rows.filter((r) => Number.isInteger(r[at.id]) && r[at.class] === null && r[at.guid] === null); if (!bare.length) return;
+      const res = await (await D.require('data/datasets').ensureOpen(id)).engine.exec(`select id, typ, namn, guid from data where id in (${bare.map((r) => r[at.id]).join(', ')})`);
+      const known = new Map((res[0] ? res[0].values : []).map((/** @type {any[]} */ v) => [Number(v[0]), v]));
+      for (const r of bare) { const v = known.get(r[at.id]); if (v) { r[at.class] = plain(v[1]); r[at.name] = plain(v[2]); r[at.guid] = plain(v[3]); } }
+    }
     /** @param {any} ds @param {string} name @param {any} args @param {{limit?: number|null, offset?: number|null}} page the rows to answer @param {any} ctx */
     async function checkOf(ds, name, args, page, ctx) {
-      const e = find(name, 'check'); const got = await made(e, ds, args, ctx); const checks = got.checks || []; const out = common(e, ds, got, page);
+      const e = find(name, 'check'); const got = await made(e, ds, args, ctx); const checks = got.checks || []; const out = common(e, ds, got, page); if (ds.kind === 'model') await named(ds.id, out);
       const found = checks.some((/** @type {any} */ c) => c.status === 'fail' || c.status === 'warn' || c.status === 'info'); const tried = found || checks.some((/** @type {any} */ c) => c.status === 'pass');
       return Object.assign({ status: found ? 'findings' : !tried ? 'untried' : out.untried.length ? 'partly' : 'none' }, out, { checks }, got.details ? { details: got.details } : {});
     }
@@ -86,8 +94,13 @@
     async function tableOf(ds, name, args, ctx) {
       const e = find(name, 'analysis'); const got = await made(e, ds, args, ctx); const from = got.whole || got; const untried = got.untried || [];
       if (!from.columns.length || !from.rows.length) throw new Error([t('commands.err.new.empty', { name: e.address })].concat(untried.map((/** @type {any} */ u) => u.reason)).join(' '));
-      return { address: e.address, columns: from.columns.map((/** @type {any} */ c) => (typeof c === 'string' ? { name: c } : c)), rows: from.rows, summary: got.summary || '', untried };
+      return { address: e.address, columns: from.columns.map((/** @type {any} */ c) => (typeof c === 'string' ? { name: c } : c)), rows: from.rows, summary: got.summary || '', untried, facts: got.facts || [] };
     }
-    return { listed, find, rowOf, shown, checkOf, analysisOf, tableOf };
+    /** What is wrong with a column's name, and the names there are. @param {any} name @param {string[]} names @param {string} [of] the dataset, when more than one is asked of */
+    const noColumn = (name, names, of) => {
+      const most = 40; const list = names.slice(0, most).join(', ');
+      return `${t('commands.err.column', { name: of ? `${name} (${of})` : String(name) })} ${t('commands.err.column.has', { list: names.length > most ? t('commands.err.among.more', { list, n: names.length - most }) : list || '–' })}`;
+    };
+    return { pythonFor, listed, find, rowOf, shown, checkOf, analysisOf, tableOf, noColumn };
   });
 })();

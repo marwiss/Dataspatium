@@ -12,24 +12,34 @@
   D.define('data/part-cases', ['data/ruleset-choice', 'data/rulesets', 'data/country'], (choice, rulesets, country) => {
     /**
      * Germany (GModG, read 2026-12-25; the same figures in the edition of 2027): annex 7 for the parts that are altered (§ 36), and annex 3 for new premises (§ 19) as the mean of each group,
-     * 1.25 times that, rounded to one decimal, for an extension of premises (§ 39). What a dwelling is held to rests on a reference building and DIN/TS 18599, which the app does not count.
+     * 1.25 times that, rounded to one decimal, for an extension of premises (§ 39). A dwelling's heat loss is held to that of a reference building of the same shape with annex 1's own U-values (§ 16; an extension to 1.2 times
+     * it, § 39), which needs no standard but for the parts against the ground (analysis/part-checks `referenceOf`). Its primary energy (§ 15) rests on DIN/TS 18599, which the app does not count.
+     * An altered building may instead be held as a whole (§ 38): the loss of a dwelling to 1.4 times the figure for its kind, which a model does not tell (0.40, 0.45, 0.50 or 0.65), and the means of premises to 1.4 times those of an extension. That is a half of § 38:
+     * the primary energy is the other, so these cases (`half`) can say that the loss is too high and never that the section is met. Walls and floors to an unheated room are held to annex 7 nr 6a, or nr 5a where the room is a loft.
      */
+    const REFERENCE = { wall: [0.28], roof: [0.2], window: [1.3], rooflight: [1.4, 2.7], door: [1.8], curtainwall: [1.3], groundwall: [0.35], groundfloor: [0.35], floor: [0.28, 0.35], innerwall: [0.2, 0.35], innerfloor: [0.2, 0.35], innerdoor: [1.8], bridges: 0.05 };
     const GERMANY = {
-      altered: { source: 'GModG § 36, Anlage 7', alter: { wall: 0.24, roof: 0.24, floor: 0.3, window: 1.3, rooflight: 2, curtainwall: 1.5, door: 1.8 }, strict: { roof: 0.2, floor: 0.24, rooflight: 1.4 } },
-      alteredmild: { source: 'GModG § 36, Anlage 7', alter: { wall: 0.35, roof: 0.35, window: 1.9, rooflight: 2.7, curtainwall: 1.9, door: 1.8 }, strict: { rooflight: 1.9 } },
-      premises: { source: 'GModG § 19, Anlage 3', alter: {}, means: { opaque: 0.28, window: 1.5, curtainwall: 1.5, rooflight: 2.5 } },
-      premisesmild: { source: 'GModG § 19, Anlage 3', alter: {}, means: { opaque: 0.5, window: 2.8, curtainwall: 3, rooflight: 3.1 } },
-      annex: { source: 'GModG § 39, Anlage 3', alter: {}, means: { opaque: 0.4, window: 1.9, curtainwall: 1.9, rooflight: 3.1 } },
-      annexmild: { source: 'GModG § 39, Anlage 3', alter: {}, means: { opaque: 0.6, window: 3.5, curtainwall: 3.8, rooflight: 3.9 } },
-      dwelling: { source: 'GModG §§ 15, 16, 39', alter: {} },
+      altered: { source: 'GModG § 36, Anlage 7', alter: { wall: 0.24, roof: 0.24, floor: 0.3, groundwall: 0.3, groundfloor: 0.3, innerwall: 0.3, innerfloor: 0.3, window: 1.3, rooflight: 2, curtainwall: 1.5, door: 1.8 }, strict: { roof: 0.2, floor: 0.24, innerwall: 0.24, innerfloor: 0.24, rooflight: 1.4 }, sides: true, zone: 'warm', other: 'alteredmild' },
+      alteredmild: { source: 'GModG § 36, Anlage 7', alter: { wall: 0.35, roof: 0.35, window: 1.9, rooflight: 2.7, curtainwall: 1.9, door: 1.8 }, strict: { rooflight: 1.9 }, sides: true, zone: 'mild', other: 'altered' },
+      alteredwhole: { source: 'GModG § 38', alter: {}, sides: true, half: true, loss: [0.4, 0.45, 0.5, 0.65].map((x) => x * 1.4) },
+      alteredpremises: { source: 'GModG § 38, Anlage 3', alter: {}, means: { opaque: 0.56, window: 2.66, curtainwall: 2.66, rooflight: 4.34 }, sides: true, half: true, zone: 'warm', other: 'alteredpremisesmild' },
+      alteredpremisesmild: { source: 'GModG § 38, Anlage 3', alter: {}, means: { opaque: 0.84, window: 4.9, curtainwall: 5.32, rooflight: 5.46 }, sides: true, half: true, zone: 'mild', other: 'alteredpremises' },
+      premises: { source: 'GModG § 19, Anlage 3', alter: {}, means: { opaque: 0.28, window: 1.5, curtainwall: 1.5, rooflight: 2.5 }, sides: true, zone: 'warm', other: 'premisesmild' },
+      premisesmild: { source: 'GModG § 19, Anlage 3', alter: {}, means: { opaque: 0.5, window: 2.8, curtainwall: 3, rooflight: 3.1 }, sides: true, zone: 'mild', other: 'premises' },
+      annex: { source: 'GModG § 39, Anlage 3', alter: {}, means: { opaque: 0.4, window: 1.9, curtainwall: 1.9, rooflight: 3.1 }, sides: true, zone: 'warm', other: 'annexmild' },
+      annexmild: { source: 'GModG § 39, Anlage 3', alter: {}, means: { opaque: 0.6, window: 3.5, curtainwall: 3.8, rooflight: 3.9 }, sides: true, zone: 'mild', other: 'annex' },
+      dwelling: { source: 'GModG §§ 15, 16, Anlage 1', alter: {}, sides: true, reference: { factor: 1, u: REFERENCE } },
+      dwellingannex: { source: 'GModG § 39, Anlage 1', alter: {}, sides: true, reference: { factor: 1.2, u: REFERENCE } },
     };
     /** By rule set: the cases in order, each with its limits (W/m²K) and where they stand. `cool`: rooms heated to between 5 and 15 °C.
      * `strict`: a lower limit that holds for some of the part, by what the model does not say (a light wall, floor heating): between the two a person judges. `mean`: the outer walls with windows and doors on the average;
      * `openings`: the most windows and doors may be of the heated floor, per cent. `slack`: how far over its limit a part may lie while the whole keeps its loss, a factor (13.3.1 in Iceland) or a U-value for each part (BR18 §§ 257, 284 and 286; Infinity where none is given). `whole`: the whole envelope's loss is held to these limits, or to those of the case `of`:
      * `glass` counts windows without a limit there with their own U-value or this one, the greater (BR18 § 273), `old` is the share of the covered old facade's loss that raises the limit (§ 272 stk. 2, the guidance to BK17 7.3.3), `key` its words;
      * `linear`: the most a joint may lose, W/(m K), at the foundation (the lower with floor heating), round windows and round roof windows (analysis/part-checks).
-     * `means`: the most each group of parts may have on the average, in place of a limit for each part.
-     * @type {Record<string, Record<string, {source: string, alter: Record<string, number>, strict?: Record<string, number>, mean?: number, means?: Record<string, number>, openings?: number, slack?: number|Record<string, number>, whole?: {of?: string, glass?: number, old?: number, key?: string}, linear?: Record<string, number[]>}>>} */
+     * `means`: the most each group of parts may have on the average, in place of a limit for each part. `reference`: the whole loss is held to so many times that of the same parts with these U-values.
+     * `sides`: the parts against the ground are told apart (analysis/envelope-sides); `zone`: the rooms' warmth the case is for, and `other` the case for the rest.
+     * `loss`: the most the whole envelope may lose per m² of it (W/m²K), one figure for each kind of building; `half`: what is tried is a part of the requirement, so nothing is said to be met.
+     * @type {Record<string, Record<string, {source: string, alter: Record<string, number>, strict?: Record<string, number>, mean?: number, means?: Record<string, number>, openings?: number, slack?: number|Record<string, number>, whole?: {of?: string, glass?: number, old?: number, key?: string}, linear?: Record<string, number[]>, sides?: boolean, zone?: string, other?: string, reference?: {factor: number, u: any}, loss?: number[], half?: boolean}>>} */
     const CASES = {
       'dk-energy-br18': {
         new: { source: 'BR18 bilag 2 tabel 1', alter: { wall: 0.3, roof: 0.2, floor: 0.2, door: 1 } },
@@ -58,10 +68,10 @@
       },
       'de-energy-gmodg2026': GERMANY, 'de-energy-gmodg2027': GERMANY,
     };
-    /** The cases of the rules in effect, or null where one table holds for all. @param {string} [day] the case's, where the editions go by that @returns {{country: string, cases: Record<string, any>, ids: string[]}|null} */
-    function current(day) { const { set } = choice.figures('energy', day); const cases = set && CASES[set.id]; return cases ? { country: set.country, cases, ids: Object.keys(cases) } : null; }
-    /** The case meant, by what the person has chosen. @param {any} [chosen] @param {string} [day] @returns {{id: string, source: string, alter: Record<string, number>, strict?: Record<string, number>, mean?: number, means?: Record<string, number>, openings?: number, slack?: number|Record<string, number>, whole?: {of?: string, glass?: number, old?: number, key?: string}, linear?: Record<string, number[]>}|null} */
-    function pick(chosen, day) { const c = current(day); if (!c) return null; const id = c.ids.includes(chosen) ? chosen : c.ids[0]; return Object.assign({ id }, c.cases[id]); }
+    /** The cases of the rules in effect, or null where one table holds for all. @param {string} [day] the case's, where the editions go by that @returns {{country: string, set: string, cases: Record<string, any>, ids: string[]}|null} */
+    function current(day) { const { set } = choice.figures('energy', day); const cases = set && CASES[set.id]; return cases ? { country: set.country, set: set.id, cases, ids: Object.keys(cases) } : null; }
+    /** The case meant, by what the person has chosen. @param {any} [chosen] @param {string} [day] @returns {{id: string, set: string, source: string, alter: Record<string, number>, strict?: Record<string, number>, mean?: number, means?: Record<string, number>, openings?: number, slack?: number|Record<string, number>, whole?: {of?: string, glass?: number, old?: number, key?: string}, linear?: Record<string, number[]>, sides?: boolean, zone?: string, other?: string, reference?: {factor: number, u: any}, loss?: number[], half?: boolean}|null} */
+    function pick(chosen, day) { const c = current(day); if (!c) return null; const id = c.ids.includes(chosen) ? chosen : c.ids[0]; return Object.assign({ id, set: c.set }, c.cases[id]); }
     /** Whether the country's cases have several editions, so that the day of the case says which one holds. */
     const dated = () => rulesets.list(country.current(), 'energy').filter((s) => CASES[s.id]).length > 1;
     return { CASES, current, pick, dated };

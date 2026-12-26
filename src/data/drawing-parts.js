@@ -237,6 +237,8 @@
       if (!block && /(^|[^a-z])(dim|dims|m[åa]tt|iden|hatch|patt|skraff)/.test(n)) return '';
       if (/r[äa]cke|rekk|rail|hral|gel[äa]nder|handlist/.test(n)) return '';
       for (const [role, re] of WORDS) if (/** @type {RegExp} */ (re).test(n)) return !block || BLOCK_ROLES.includes(String(role)) ? String(role) : '';
+      // A layer of nothing but text by its name has the rooms' names; what is written elsewhere than in a room names none.
+      if (!block && /(^|[^a-zåäö])(texte?r?|texts|txt)([^a-zåäö]|$)/.test(n)) return 'label';
       return '';
     }
     /** A block's geometry in its own size (metres, after its scale): the box of its lines and whether it has a door's swing. */
@@ -419,6 +421,44 @@
       }
       return { runs, index, pieces, single: runs.filter((r, i) => r.l >= 0.5 && !used[i].length).length };
     }
+    /**
+     * A wall that ends with an opening goes on to the wall beyond it, where both its faces are drawn all the way there: the bit between
+     * a door and the corner is too short to be a wall of its own, but it is this wall's. What reaches no wall is left.
+     * @param {any[]} hosts @param {any} found @param {any} index the hosts by where they lie @param {any} o
+     */
+    function reached(hosts, found, index, o) {
+      const atEnd = (h, way) => h.openings.some((x) => Math.abs(way > 0 ? x.to - h.to : x.from - h.from) < 0.03);
+      const most = (t) => Math.max(o.minWall, Math.min(0.3, 0.9 * t)) + 0.02;
+      for (const h of hosts) {
+        if (h.model || h.glass || h.s.at) continue;
+        const { a, u, t } = h.s;
+        for (const way of [-1, 1]) {
+          if (!atEnd(h, way)) continue;
+          const end = way > 0 ? h.to : h.from; const e = [a[0] + u[0] * end, a[1] + u[1] * end]; let best = null; const bits = [];
+          for (const i of new Set(index.near(e, e, most(t) + o.maxThickness))) {
+            const q = hosts[i]; if (q === h || q.s.at) continue;
+            const sin = Math.abs(cross(u[0], u[1], q.s.u[0], q.s.u[1])); if (sin < 0.17) continue;
+            const lean = Math.sqrt(Math.max(0, 1 - sin * sin)) / sin; const s = cross(q.s.a[0] - e[0], q.s.a[1] - e[1], q.s.u[0], q.s.u[1]) / cross(u[0], u[1], q.s.u[0], q.s.u[1]) * way;
+            const d = s - q.s.t / 2 / sin;
+            // The bit's own end and the far wall's outer face look like a wall too, thicker than it is long.
+            if (!q.model && !q.openings.length && q.to - q.from < q.s.t) { if (Math.abs(d) < 0.03) bits.push(q); continue; }
+            if (d <= 0.03 || d > most(t) || (best && d >= best)) continue;
+            const x = [e[0] + u[0] * s * way, e[1] + u[1] * s * way]; const m = (x[0] - q.s.a[0]) * q.s.u[0] + (x[1] - q.s.a[1]) * q.s.u[1]; const room = t / 2 / sin + q.s.t / 2 * lean + 0.06;
+            if (m < q.from - room - (atEnd(q, -1) ? most(q.s.t) : 0) || m > q.to + room + (atEnd(q, 1) ? most(q.s.t) : 0)) continue;
+            // Both faces are drawn over most of the bit.
+            const far = [e[0] + u[0] * d * way, e[1] + u[1] * d * way]; const side = [0, 0];
+            for (const k of found.index.near(e, far, t / 2 + 0.05)) {
+              const r = found.runs[k]; if (Math.abs(cross(u[0], u[1], r.u[0], r.u[1])) > 0.05) continue;
+              const v = [r.a, r.b].map((p) => [((p[0] - e[0]) * u[0] + (p[1] - e[1]) * u[1]) * way, cross(u[0], u[1], p[0] - e[0], p[1] - e[1])]); const off = (v[0][1] + v[1][1]) / 2;
+              if (Math.abs(Math.abs(off) - t / 2) > 0.02 + o.off) continue;
+              const n = off > 0 ? 1 : 0; side[n] = Math.max(side[n], Math.min(d, Math.max(v[0][0], v[1][0])) - Math.max(0, Math.min(v[0][0], v[1][0])));
+            }
+            if (Math.min(...side) >= 0.6 * d) best = d;
+          }
+          if (best) { for (const q of bits) q.bit = true; if (way > 0) h.to += best; else h.from -= best; }
+        }
+      }
+    }
     /** The pieces on one line and of one thickness, in order along it, with the gaps between them. */
     function seriesOf(found, o) {
       const { pieces, runs, index } = found;
@@ -579,6 +619,17 @@
       const k = l ? Math.min(1, Math.max(0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0;
       return Math.hypot(p[0] - a[0] - k * dx, p[1] - a[1] - k * dy);
     }
+    /** Which end of a door's swing its leaf is drawn to, from the hinge: 0 or 1, or -1 when it is drawn to neither or both. @param {any} w @param {any[]} lines */
+    function leafOf(w, lines) {
+      const reach = Math.max(0.06, 0.1 * w.r); const near = (p, q) => dist(p, q) <= reach;
+      const has = [w.pts[0], w.pts[w.pts.length - 1]].map((tip) => lines.some((it) => {
+        if (it.kind !== 'path' && it.kind !== 'curve') return false;
+        const n = it.pts.length;
+        for (let i = 0; i + (it.closed ? 0 : 1) < n; i++) { const [a, b] = [it.pts[i], it.pts[(i + 1) % n]]; if ((near(a, w.c) && near(b, tip)) || (near(b, w.c) && near(a, tip))) return true; }
+        return false;
+      }));
+      return has[0] === has[1] ? -1 : has[0] ? 0 : 1;
+    }
     /**
      * Where a symbol lies along a wall's line: from and to, how far off the axis, the side it opens to and its operation when it has a
      * swing. Null when it does not lie along the wall.
@@ -593,14 +644,14 @@
           // The leaf shut lies along the wall: the end of the swing nearest the hinge's own distance from the axis.
           const shut = Math.abs(ends[0][1] - c[1]) <= Math.abs(ends[1][1] - c[1]) ? 0 : 1;
           if (Math.abs(ends[shut][1] - c[1]) > 0.12 * w.r || Math.abs(c[1]) > s.t / 2 + 0.15) continue;
-          leaves.push({ hinge: c[0], end: ends[shut][0], side: ends[1 - shut][1] - c[1] >= 0 ? 'left' : 'right', off: Math.max(0, Math.abs(c[1]) - s.t / 2) });
+          leaves.push({ hinge: c[0], end: ends[shut][0], open: (w.leaf === undefined ? (w.leaf = leafOf(w, sym.items)) : w.leaf) === shut, side: ends[1 - shut][1] - c[1] >= 0 ? 'left' : 'right', off: Math.max(0, Math.abs(c[1]) - s.t / 2) });
         }
         if (!leaves.length) return null;
         const from = Math.min(...leaves.flatMap((x) => [x.hinge, x.end])); const to = Math.max(...leaves.flatMap((x) => [x.hinge, x.end]));
         const x = leaves[0];
         // Seen the way it opens: the hinge on the left or the right. Opening to the wall's left the start is on the left.
         const operation = leaves.length > 1 ? 'DOUBLE_DOOR_SINGLE_SWING' : (x.hinge < x.end) === (x.side === 'left') ? 'SINGLE_SWING_LEFT' : 'SINGLE_SWING_RIGHT';
-        return { from, to, off: Math.max(...leaves.map((y) => y.off)), side: x.side, operation, swing: true };
+        return { from, to, off: Math.max(...leaves.map((y) => y.off)), side: x.side, operation, swing: true, open: leaves.every((y) => y.open) };
       }
       const pts = sym.items.flatMap((it) => it.pts).map(on);
       const band = pts.filter((p) => Math.abs(p[1]) <= s.t / 2 + 0.12);
@@ -618,7 +669,7 @@
      * The finds: what the drawing's lines, by the roles chosen, are in the storey's plane.
      * @param {any} drawing data/dxf's `partsOf`
      * @param {{place: {origin: number[], factor: number, angle: number, swapped?: boolean}, layers?: Record<string, string>, blocks?: Record<string, string>, picked?: {ids: number[], role: string}|null, area?: number[]|null, tolerances?: any, rise?: number,
-     *   existing?: {walls?: Array<{id: any, pts: number[][], t: number}>, columns?: number[][][], slabs?: number[][][], spaces?: number[][][], stairs?: number[][][], tags?: string[], openings?: Array<{at: number[]}>}}} options
+     *   existing?: {walls?: Array<{id: any, pts: number[][], t: number}>, columns?: number[][][], slabs?: number[][][], roofs?: number[][][], spaces?: number[][][], stairs?: number[][][], tags?: string[], lines?: Array<{tag: string, u: number[], c: number[]}>, openings?: Array<{at: number[]}>}}} options
      */
     function recognise(drawing, options) {
       const o = Object.assign({}, DEFAULTS, options.tolerances || {});
@@ -727,7 +778,8 @@
           const beyond = Math.max(0, h.from - at.from, at.to - h.to);
           if (beyond > Math.min(o.maxGap, at.to - at.from + 0.3)) continue;
           // A wall of the drawing before the model's on the same line, and the one the symbol lies truest on before all.
-          const cost = at.off + beyond * 0.2 + (h.model ? 0.05 : 0);
+          // A door drawn open close to a corner has its leaf along the other wall: it stands in the one the leaf is not drawn along.
+          const cost = at.off + beyond * 0.2 + (h.model ? 0.05 : 0) + (at.open ? 0.4 : 0);
           if (!best || cost < best.cost) best = { h, at, cost, beyond };
         }
         if (!best || best.at.off > 0.15) { left.nowall++; continue; }
@@ -755,10 +807,11 @@
       looks = 0;
       if (panes.length <= 300000) try { shapes.windows(hosts, panes, o); shapes.windowsRound(bows.hosts, panes, by.wall.concat(by.door, spare), o); } catch (err) { if (/** @type {any} */ (err).message !== 'crowded') throw err; }
       looks = 0;
+      reached(hosts, wallsFound, hostIndex, o);
       // The walls: a series is cut at the gaps nothing says are openings.
       let walls = [];
       hosts.forEach((h) => {
-        if (h.model || h.glass || h.s.at) return;
+        if (h.model || h.glass || h.bit || h.s.at) return;
         const s = h.s; let from = h.from; const cuts = [];
         for (const g of s.gaps) {
           const l = g.to - g.from;
@@ -837,7 +890,7 @@
       if (below.length && below.length <= 20000) walls.push(...low.complete(walls, straight(below), by.space.filter((it) => it.kind === 'path' && it.closed).map((it) => tidyRing(it.pts, 0.002)), o));
       const arcs = shapes.arcsFrom(bows.hosts, o);
       shapes.meet(walls, arcs);
-      const out = { walls: [], openings: [], slabs: [], holes: [], spaces: [], columns: [], stairs: [], grid: null, left };
+      const out = { walls: [], openings: [], slabs: [], holes: [], spaces: [], columns: [], stairs: [], decks: [], canopies: [], grid: null, left };
       const modelIndex = grid(cellFor(model.length ? model.flatMap((w) => [w.a, w.b]) : [[0, 0]]));
       model.forEach((w, i) => modelIndex.add(i, w.a, w.b));
       const here = (list, p, reach) => (list || []).some((x) => dist(x, p) <= reach);
@@ -945,13 +998,15 @@
 
       // ---- rooms: named by the texts in them, and made where walls enclose them
       const enclosed = rooms(out.walls.filter((w) => !w.exists && !w.off).map(axisOf).concat(model.map((w) => [w.a, w.b]), rounded.map((w) => w.pts)));
-      const names = by.label.length ? by.label.filter((x) => x.kind === 'text') : by.space.some((x) => x.kind === 'text') ? by.space.filter((x) => x.kind === 'text') : picked ? labels : [];
-      const inFace = new Map(); const numbers = new Set();
+      // A PDF's texts lie together, but each may say its own layer: where the rooms' has their names, what stands on the others is no name.
+      const said = by.label.filter((x) => x.kind === 'text'); const own = said.filter((x) => x.own && guess(x.own, false) === 'label'); const tags = own.some((x) => roomName([String(x.text)]).name) ? own : said;
+      const names = by.label.length ? tags : by.space.some((x) => x.kind === 'text') ? by.space.filter((x) => x.kind === 'text') : picked ? labels : [];
+      const inFace = new Map(); const numbers = new Set(); const thick = out.walls.filter((w) => !w.exists && !w.off).map((w) => ({ pts: axisOf(w), t: w.t })).concat(model.map((w) => ({ pts: [w.a, w.b], t: w.t })), rounded.map((w) => ({ pts: w.pts, t: w.t || 0.2 })));
       for (const r of outlinesOf(by.space, true).sort((x, y) => x.centre[1] - y.centre[1] || x.centre[0] - y.centre[0])) {
         if (r.area < 0.5) { left.small++; continue; }
         if (crossed(r.ring)) { left.crossed++; continue; }
         const at = pointIn(r.ring); const why = reasons(r).filter((x) => x !== 'curved');
-        const text = names.filter((x) => inside(r.ring, x.c)).sort((x, y) => y.c[1] - x.c[1] || x.c[0] - y.c[0]).flatMap((x) => String(x.text).split('\n')).map((x) => x.trim()).filter(Boolean);
+        const text = linesOf(namesOf(names.filter((x) => inside(r.ring, x.c))));
         const named = roomName(text);
         if (!named.name && !named.number) why.push('noname');
         if (named.number && numbers.has(named.number)) { why.push('twin'); named.number = ''; }
@@ -961,12 +1016,12 @@
         out.spaces.push({ id: 'r' + (out.spaces.length + 1), kind: 'space', ring: r.ring.map(pt), at: pt(at), area: r.area, gap: r.gap, name: named.name, number: named.number, why, face, sure: false, off: false, own: false, exists: (found.spaces || []).some((x) => inside(x, at)) });
       }
       // A room nobody has drawn the outline of (a printed plan) is what the walls enclose round its text; without a name there is none.
-      const loose = new Map(); for (const x of by.label) if (x.kind === 'text') { const i = enclosed(x.c); if (i >= 0 && !inFace.has(i)) loose.set(i, (loose.get(i) || []).concat(x)); }
-      for (const [i, texts] of Array.from(loose).sort((x, y) => x[1][0].c[1] - y[1][0].c[1] || x[1][0].c[0] - y[1][0].c[0])) {
-        const lines = texts.sort((x, y) => y.c[1] - x.c[1] || x.c[0] - y.c[0]).flatMap((x) => String(x.text).split('\n')).map((x) => x.trim()).filter(Boolean); const named = roomName(lines);
+      const loose = new Map(); for (const x of tags) { const i = enclosed(x.c); if (i >= 0 && !inFace.has(i)) loose.set(i, (loose.get(i) || []).concat(x)); }
+      for (const [i, texts] of Array.from(loose, ([k, list]) => /** @type {[number, any[]]} */ ([k, namesOf(list)])).sort((x, y) => x[1][0].c[1] - y[1][0].c[1] || x[1][0].c[0] - y[1][0].c[0])) {
+        const lines = linesOf(texts); const named = roomName(lines);
         if (!named.name) continue;
         const why = lines.length > 3 || named.name.length > 40 ? ['texts'] : []; if (named.number && numbers.has(named.number)) { why.push('twin'); named.number = ''; } if (named.number) numbers.add(named.number);
-        const at = texts[0].c; const ring = enclosed.faces[i]; inFace.set(i, 1);
+        const at = texts[0].c; const ring = toFaces(enclosed.faces[i], thick); inFace.set(i, 1);
         out.spaces.push({ id: 'r' + (out.spaces.length + 1), kind: 'space', ring: ring.map(pt), at: pt(at), area: Math.abs(areaOf(ring)), gap: 0, name: named.name, number: named.number, why, face: i, sure: false, off: false, own: false, exists: (found.spaces || []).some((x) => inside(x, at)) });
       }
       // What the drawing does not show the side of faces outwards, where one side of it is a room or walls all round and the other is not.
@@ -987,10 +1042,29 @@
         if (x.why.includes('open') || x.why.includes('shared')) { x.own = !drawn.some((y) => y !== x && (over(x, y) || over(y, x))); x.off = !x.own || (x.why.includes('open') && !x.name && !x.number); }
         x.sure = !x.why.length; delete x.face;
       }
+      porches(out, model, said.concat(picked ? labels : []), found);
       // A page's texts lie on a layer of their own, the axes' too.
       const tagged = by.grid.some((x) => x.kind === 'text') ? [] : by.label.filter((x) => x.kind === 'text');
-      out.grid = gridOf(by.grid.concat(tagged, picked && options.picked && options.picked.role === 'grid' ? labels.filter((x) => !x.at) : []), straight(by.grid, 'grid'), o, left, found.tags || []);
+      out.grid = gridOf(by.grid.concat(tagged, picked && options.picked && options.picked.role === 'grid' ? labels.filter((x) => !x.at) : []), straight(by.grid, 'grid'), o, left, found.tags || [], found.lines || []);
       return out;
+    }
+    /**
+     * A room's outline along the middle of its walls, moved in to their faces: what the room is measured by.
+     * @param {number[][]} ring @param {Array<{pts: number[][], t: number}>} walls @returns {number[][]}
+     */
+    function toFaces(ring, walls) {
+      const turn = areaOf(ring) < 0 ? -1 : 1; const near = (p, a, b) => { const l = dist(a, b); if (l < 1e-6) return dist(p, a); const k = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / (l * l))); return dist(p, [a[0] + k * (b[0] - a[0]), a[1] + k * (b[1] - a[1])]); };
+      const lines = ring.map((p, i) => [p, ring[(i + 1) % ring.length]]).filter(([p, q]) => dist(p, q) > 1e-3).map(([p, q]) => {
+        const m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; let t = 0; let best = 0.06;
+        for (const w of walls) for (let i = 1; i < w.pts.length; i++) { const d = near(m, w.pts[i - 1], w.pts[i]); if (d < best) { best = d; t = w.t; } }
+        const l = dist(p, q); const u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; const n = [-u[1] * turn * t / 2, u[0] * turn * t / 2]; return { p: [p[0] + n[0], p[1] + n[1]], q: [q[0] + n[0], q[1] + n[1]], u };
+      });
+      const out = lines.flatMap((b, i) => {
+        const a = lines[(i + lines.length - 1) % lines.length]; const c = cross(a.u[0], a.u[1], b.u[0], b.u[1]); if (Math.abs(c) < 0.05) return dist(a.q, b.p) < 1e-3 ? [b.p] : [a.q, b.p];
+        const k = cross(b.p[0] - a.p[0], b.p[1] - a.p[1], b.u[0], b.u[1]) / c; return [[a.p[0] + k * a.u[0], a.p[1] + k * a.u[1]]];
+      });
+      // Walls thicker than the room is wide leave nothing to measure: then the outline stays.
+      return out.length >= 3 && areaOf(out) * turn > 0 && !crossed(out) ? out : ring;
     }
     /** A wall's line as points: its ends, and for a curved one points along it. */
     const axisOf = (w) => (w.through ? shapes.bent(w.start, w.through, w.end) : [w.start, w.end]);
@@ -998,6 +1072,50 @@
     function rooms(axes) {
       const faces = areas(axes.flatMap((l) => l.slice(1).map((p, i) => [l[i], p])), 0.05).inner.map((x) => x.ring);
       return Object.assign((p) => faces.findIndex((r) => inside(r, p)), { faces });
+    }
+    /** What words on a terrace say: that it has a deck, and that something covers it. */
+    const DECK = /altan|trall|uteplats|uteplass|terr?ass|terrace|verand|porch|decking|(?<!\p{L})deck(?!\p{L})|holzdeck|dielen|terassi/iu;
+    const COVER = /(?<!\p{L})(?:under )?tak(?!\p{L})|sk[äæ]rmtak|överbygg|overbygg|canopy|covered|(?<!\p{L})roof|überdach|vordach|(?<!\p{L})dach|katos|katettu/iu;
+    const BOARD = /(?:trall|deck\p{L}*|dielen?|terrassen\p{L}*)\D{0,12}(\d{2})\s*[x×]\s*\d{2,3}(?!\d)/iu;
+    /**
+     * The columns outside the outer walls (P-2972): each says so, with the words that stand there. Two or more in a row along a wall, with words that tell of a deck
+     * or a cover, give those too, from the wall to the columns' outer side: how far they reach and how high the cover lies is assumed, so neither is ever sure.
+     * @param {any} out @param {any[]} model the walls the model has @param {any[]} texts @param {any} found what the model has
+     */
+    function porches(out, model, texts, found) {
+      const walls = out.walls.filter((w) => !w.exists && !w.off && !w.through).map((w) => ({ a: w.start, b: w.end, t: w.t })).concat(model).filter((w) => dist(w.a, w.b) > 0.5);
+      const rings = areas(walls.map((w) => [w.a, w.b]), 0.05).outer.map((x) => x.ring); if (!rings.length || !out.columns.length) return;
+      /** Where a point lies along a wall and how far out from its face; the side away from the house. */
+      const by = (w, p) => { const l = dist(w.a, w.b); const u = [(w.b[0] - w.a[0]) / l, (w.b[1] - w.a[1]) / l]; const d = [p[0] - w.a[0], p[1] - w.a[1]]; return { u, l, x: d[0] * u[0] + d[1] * u[1], y: d[1] * u[0] - d[0] * u[1] }; };
+      const outside = (p) => !rings.some((r) => inside(r, p)); const free = (p) => outside(p) && walls.every((w) => { const q = by(w, p); return q.x < -w.t || q.x > q.l + w.t || Math.abs(q.y) > w.t / 2 + 0.02; });
+      const rows = [];
+      for (const c of out.columns) {
+        if (!free(c.at)) continue;
+        c.outside = true; let best = null;
+        for (const w of walls) {
+          const q = by(w, c.at); const side = Math.sign(q.y); const y = Math.abs(q.y) - w.t / 2; if (q.x < -0.5 || q.x > q.l + 0.5 || y < 0.3 || y > 6 || (best && y >= best.y)) continue;
+          // The wall stands between the house and the column.
+          const m = [w.a[0] + q.u[0] * Math.min(q.l - 0.1, Math.max(0.1, q.x)), w.a[1] + q.u[1] * Math.min(q.l - 0.1, Math.max(0.1, q.x))]; if (!outside([m[0] - q.u[1] * side * 0.1, m[1] + q.u[0] * side * 0.1])) continue;
+          best = { w, side, y };
+        }
+        if (!best) continue;
+        const row = rows.find((r) => r.side === best.side && Math.abs(r.y - best.y) < 0.15 && [best.w.a, best.w.b].every((p) => Math.abs(by(r.w, p).y) < 0.05)); if (row) row.list.push(c); else rows.push({ ...best, list: [c] });
+      }
+      for (const r of rows) {
+        const pts = r.list.flatMap((c) => c.ring).map((p) => by(r.w, p)); const { u } = pts[0]; const [x0, x1] = [Math.min(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.x))]; const [y0, y1] = [r.w.t / 2, Math.max(...pts.map((p) => p.y * r.side))];
+        const place = (x, y) => pt([r.w.a[0] + u[0] * x - u[1] * y * r.side, r.w.a[1] + u[1] * x + u[0] * y * r.side]);
+        const near = texts.filter((x) => { const q = by(r.w, x.c); return outside(x.c) && q.x > x0 - 1 && q.x < x1 + 1 && q.y * r.side > y0 - 0.2 && q.y * r.side < y1 + 1; }); const words = near.map((x) => String(x.text)).filter((x) => DECK.test(x) || COVER.test(x));
+        const said = words.join(' ').replace(/\s+/g, ' ').trim().slice(0, 120); if (!said) continue;
+        for (const c of r.list) c.said = said;
+        if (r.list.length < 2) continue;
+        let ring = [place(x0, y0), place(x1, y0), place(x1, y1), place(x0, y1)]; if (areaOf(ring) < 0) ring = ring.reverse();
+        const mid = place((x0 + x1) / 2, (y0 + y1) / 2); const area = Math.abs(areaOf(ring)); const has = (list) => (list || []).some((x) => inside(x, mid)); const one = { ring, area, gap: 0, said, sure: false };
+        if (DECK.test(said) && !out.slabs.some((x) => inside(x.ring, mid))) {
+          const board = BOARD.exec(said); const t = board ? Number(board[1]) / 1000 : 0; const thick = t >= 0.015 && t <= 0.06;
+          out.decks.push({ id: 'd' + (out.decks.length + 1), kind: 'deck', ...one, thickness: thick ? t : 0.045, why: ['reach'].concat(thick ? [] : ['deckthick']), exists: has(found.slabs) });
+        }
+        if (COVER.test(said)) out.canopies.push({ id: 'k' + (out.canopies.length + 1), kind: 'canopy', ...one, why: ['reach', 'cover'], exists: has(found.roofs) });
+      }
     }
     /** A column's profile: a circle, a rectangle in its own direction, or its outline. */
     function columnShape(r) {
@@ -1013,6 +1131,23 @@
         }
       }
       return { profile: 'polygon', at: pt(r.centre), rotation: 0 };
+    }
+    /** The texts as lines, from the top. */
+    const linesOf = (texts) => texts.flatMap((x) => String(x.text).split('\n')).map((x) => x.trim()).filter(Boolean);
+    /**
+     * The texts in a room that name it, from the top: those that stand together with a room's number, line by line, when one of them is
+     * its name; a mark on the fittings elsewhere in the room is none. Without such a number they all are.
+     */
+    function namesOf(texts) {
+      const list = texts.slice().sort((x, y) => y.c[1] - x.c[1] || x.c[0] - y.c[0]); if (list.length < 2) return list;
+      const wide = (x) => Math.max(...String(x.text).split('\n').map((l) => l.length)) * 0.3 * x.h; const tall = (x) => String(x.text).split('\n').length;
+      const same = groups(list.length);
+      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+        const [p, q] = [list[i], list[j]]; const h = Math.max(p.h, q.h) || 0.2;
+        if (Math.abs(p.c[1] - q.c[1]) <= h * (1.4 + (tall(p) + tall(q)) / 2) && Math.abs(p.c[0] - q.c[0]) <= wide(p) + wide(q) + h) same.join(i, j);
+      }
+      const whole = same.lists().filter((ids) => { const n = roomName(linesOf(ids.map((i) => list[i]))); return n.number && n.name; });
+      return whole.length ? whole.flat().sort((x, y) => x - y).map((i) => list[i]) : list;
     }
     /** A room's number and name among the lines of text in it; an area, a height or a scale is neither. */
     function roomName(lines) {
@@ -1030,7 +1165,9 @@
      * A grid of straight axes in two directions with the labels at their ends. An axis without a label gets the next free one and says
      * so; axes in a third direction are left out, since IFC's rows of axes do not cross themselves.
      */
-    function gridOf(items, segs, o, left, tags) {
+    function gridOf(items, segs, o, left, tags, elsewhere) {
+      // A line of the same name in the same place, in a grid of another storey, is the building's own: no second one is made.
+      const drawnAlready = (tag, a, b) => elsewhere.some((y) => { const l = dist(a, b) || 1; return y.tag === String(tag).trim().toUpperCase() && Math.abs((b[0] - a[0]) * y.u[1] - (b[1] - a[1]) * y.u[0]) / l < 0.01 && Math.abs((a[0] - y.c[0]) * y.u[1] - (a[1] - y.c[1]) * y.u[0]) < 0.05; });
       const bubbles = items.filter((x) => x.kind === 'circle');
       const inBubble = (p) => bubbles.some((b) => dist(p, b.c) <= b.r * 1.02);
       const lines = runsOf(segs.filter((s) => !(inBubble(s[0]) && inBubble(s[1]))), Object.assign({}, o, { off: 0.01 }), 0.7).filter((r) => r.l >= 1);
@@ -1064,7 +1201,7 @@
           if (x.tag && seen.has(x.tag)) { x.why.push('twin'); x.tag = ''; }
           if (x.tag) seen.add(x.tag); else if (!x.why.length) x.why.push('nolabel');
           const flip = x.l.u[0] * u[0] + x.l.u[1] * u[1] < 0;
-          all.push({ id: 'g' + (all.length + 1), kind: 'axis', dir: i ? 'v' : 'u', tag: x.tag, start: pt(flip ? x.l.b : x.l.a), end: pt(flip ? x.l.a : x.l.b), why: x.why, sure: !x.why.length, exists: !!x.tag && tags.includes(x.tag) });
+          all.push({ id: 'g' + (all.length + 1), kind: 'axis', dir: i ? 'v' : 'u', tag: x.tag, start: pt(flip ? x.l.b : x.l.a), end: pt(flip ? x.l.a : x.l.b), why: x.why, sure: !x.why.length, exists: !!x.tag && (tags.includes(x.tag) || drawnAlready(x.tag, x.l.a, x.l.b)) });
         }
       });
       for (const x of all) {
@@ -1132,11 +1269,11 @@
       const walls = new Map(); const fills = new Map();
       const put = (map, key, x, make) => { if (!map.has(key)) map.set(key, Object.assign({ key, n: 0 }, make())); map.get(key).n++; return x; };
       for (const w of finds.walls) put(walls, 'wall:' + Math.round(w.t * 1000), w, () => ({ kind: 'wall', width: w.t }));
-      for (const o of finds.openings) if (FILLS.includes(o.kind)) put(fills, fillKey(o), o, () => ({ kind: o.kind, width: to5(o.width), operation: o.operation }));
+      for (const o of finds.openings) if (FILLS.includes(o.kind)) put(fills, fillKey(o), o, () => Object.assign({ kind: o.kind, width: to5(o.width), operation: o.operation }, o.height ? { height: o.height } : {}));
       return { walls: Array.from(walls.values()).sort((a, b) => b.n - a.n), fills: Array.from(fills.values()).sort((a, b) => a.kind.localeCompare(b.kind) || a.width - b.width) };
     }
     const wallKey = (w) => 'wall:' + Math.round(w.t * 1000);
-    const fillKey = (o) => o.kind + ':' + Math.round(to5(o.width) * 1000) / 10 + (o.operation ? ':' + o.operation : '');
+    const fillKey = (o) => o.kind + ':' + Math.round(to5(o.width) * 1000) / 10 + (o.operation ? ':' + o.operation : '') + (o.height ? ':h' + Math.round(o.height * 1000) : '');
     /**
      * The type of the model a size fits: a wall type of the same thickness; for a door or a window one whose name says the width in
      * millimetres, centimetres or decimetres as Swedish modules do (900, 90, 9x21), when just one does.
@@ -1144,7 +1281,7 @@
      */
     function typeFor(size, types) {
       const list = (types || []).filter((x) => x.kind === size.kind);
-      const near = list.filter((x) => Number(x.width) > 0 && Math.abs(Number(x.width) - size.width) <= TYPE_NEAR);
+      const near = list.filter((x) => Number(x.width) > 0 && Math.abs(Number(x.width) - size.width) <= TYPE_NEAR && (!size.height || !(Number(x.height) > 0) || Math.abs(Number(x.height) - size.height) <= TYPE_NEAR));
       if (near.length || size.kind === 'wall') return near.length === 1 ? near[0].ref : '';
       const w = Math.round(size.width * 100);
       const says = (name) => Array.from(String(name || '').matchAll(/\d+(?:[.,]\d+)?(\s*[xX×])?/g)).some((m) => { const n = parseFloat(m[0].replace(',', '.')); return n === w * 10 || n === w || n === w / 100 || (!!m[1] && n === w / 10); });
@@ -1159,7 +1296,7 @@
      * open or shared with another has its own outline, and another that no kept wall encloses is left out. At most `room` steps, one for up to 500 walls, openings, columns, slabs or holes (create_elements): the rest
      * are counted in `rest`, whole finds always.
      * @param {any} finds kernel `recognise` @param {{keep: (find: any) => boolean, storey: string, map?: (p: number[]) => number[], turn?: number, room: number, types?: Record<string, string>, newTypes?: any[], existingWalls?: number[][][],
-     *   gridName: string, spaceName: string, typeName: (x: any) => string, wallHeight: number, doorHeight: number, windowHeight: number, sill: number, slabThickness: number, spaceHeight: number|null, stairRise?: number, mark?: {name: string, status: string, description: string, date: string}|null}} o
+     *   gridName: string, spaceName: string, deckName?: string, canopyName?: string, typeName: (x: any) => string, wallHeight: number, doorHeight: number, windowHeight: number, sill: number, slabThickness: number, spaceHeight: number|null, stairRise?: number, mark?: {name: string, status: string, description: string, date: string}|null}} o
      *   map and turn: the storey's plane the steps go to, when it is not the one shown; mark: the approval ({name, status, description,
      *   date}) every part made is related to, IFC's own way to say that nobody has verified it yet (IfcApproval, P-429)
      */
@@ -1195,13 +1332,15 @@
       for (const x of finds.openings) if (x.wall.find) { if (!byWall.has(x.wall.find)) byWall.set(x.wall.find, []); byWall.get(x.wall.find).push(x); }
       const opening = (x, ref, offset) => {
         const fill = FILLS.includes(x.kind) ? x.kind : null; const key = fill ? fillKey(x) : ''; const type = fill ? typeOf(key) : '';
-        const height = x.kind === 'window' ? o.windowHeight : o.doorHeight; const sill = x.kind === 'window' ? o.sill : 0;
+        const height = x.height || (x.kind === 'window' ? o.windowHeight : o.doorHeight); const sill = x.sill !== undefined ? x.sill : x.kind === 'window' ? o.sill : 0;
         const width = to5(x.width);
         const typed = type === 'new' ? made.get(key) : type || null;
         // A type's own width, and the new type's of whole centimetres, is centred where the drawing has the opening.
-        const own = typed ? (type === 'new' ? width : Number(((o.newTypes || []).find((y) => y.ref === type) || {}).width) || x.width) : x.width;
+        const known = typed && type !== 'new' ? (o.newTypes || []).find((y) => y.ref === type) : null; const own = typed ? (type === 'new' ? width : Number((known || {}).width) || x.width) : x.width;
+        // A type in the file that nothing is of yet says no size of its own: the step gives it.
+        const unsized = !!known && !(Number(known.width) > 0);
         step('create_opening', Object.assign({ wall_id: ref, offset: mm(Math.max(0, offset + (x.width - own) / 2)), sill, fill, name: null, type: typed, side: typed ? x.side : null },
-          typed ? { width: null, height: null } : { width: x.width, height }));
+          typed ? (unsized ? { width, height } : { width: null, height: null }) : { width: x.width, height }));
         part(); taken.add(x.id);
       };
       /** The openings of a list, with the types they are the first to need. */
@@ -1229,7 +1368,7 @@
       }
       for (const x of finds.openings) if (x.wall.model !== undefined && kept(x)) { if (fits(costOf([x]))) later([x], x.wall.model, 0); else rest++; }
       for (const [key, x] of made) {
-        const width = to5(x.width); const height = x.kind === 'window' ? o.windowHeight : o.doorHeight;
+        const width = to5(x.width); const height = x.height || (x.kind === 'window' ? o.windowHeight : o.doorHeight);
         step('define_type', Object.assign({ kind: x.kind, name: o.typeName({ kind: x.kind, width, height, operation: x.operation }), layers: null, predefined_type: null, width, height }, x.kind === 'door' ? { operation: x.operation || 'NOTDEFINED' } : {}));
         made.set(key, `new-${++refs}`);
       }
@@ -1273,6 +1412,8 @@
           some.forEach((x) => { part(); taken.add(x.id); });
         }
       }
+      for (const x of (finds.decks || []).filter(kept)) { if (!fits({ create_slab: 1 })) { rest++; continue; } step('create_slab', { storey: o.storey, outline: x.ring.map(at), thickness: x.thickness, name: o.deckName || null, type: null }); part(); taken.add(x.id); }
+      for (const x of (finds.canopies || []).filter(kept)) { if (!fits({ create_roof: 1 })) { rest++; continue; } step('create_roof', { storey: o.storey, shape: 'flat', outline: x.ring.map(at), pitch: null, overhang: 0, thickness: null, ridge: null, base: o.wallHeight, name: o.canopyName || null }); part(); taken.add(x.id); }
       if (o.mark) for (let i = 0; i < parts.length; i += MARKED) step('set_approval', Object.assign({ identifier: null, level: null }, o.mark, { ids: parts.slice(i, i + MARKED) }));
       const lots = [[]]; out.forEach((x, i) => { if (alone.has(i)) lots.push([x], []); else lots[lots.length - 1].push(x); });
       return { steps: lots.flatMap((x) => (x.length ? many.gather(x) : [])), taken, rest, leftOut };

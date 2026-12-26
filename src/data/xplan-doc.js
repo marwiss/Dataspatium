@@ -32,8 +32,17 @@
     /** Text for the file; characters XML 1.0 has no place for are left out. @param {any} v */
     const escape = (v) => String(v).replace(/[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\ud800-\udfff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+    /** A tree made ahead for the next `scan` of the same text. @type {{text: string, root: XNode}|null} */
+    let ahead = null;
     /** The element tree of a text. @param {string} text @returns {XNode} */
-    function scan(text) {
+    function scan(text) { const had = ahead; ahead = null; if (had && had.text === text) return had.root; const steps = scanning(text, Infinity); return /** @type {XNode} */ (steps.next().value); }
+    /** Make the tree of a large text in turns, so that the page is not held; the next `scan` of the text takes it. @param {string} text */
+    async function prepare(text) {
+      const steps = scanning(text, 500); let since = performance.now();
+      for (let s = steps.next(); ; s = steps.next()) { if (s.done) { ahead = { text, root: /** @type {XNode} */ (s.value) }; return; } if (performance.now() - since > 12) { await new Promise((r) => { setTimeout(r, 0); }); since = performance.now(); } }
+    }
+    /** The tree, with a stop after every `turn` elements. @param {string} text @param {number} turn @returns {Generator<void, XNode>} */
+    function* scanning(text, turn) {
       const fail = () => { throw new Error(D.t('xplan.err.xml')); };
       /** @type {XNode|null} */ let root = null; /** @type {XNode[]} */ const stack = []; let count = 0;
       const tag = /<(?:!--[\s\S]*?-->|!\[CDATA\[[\s\S]*?\]\]>|\?[\s\S]*?\?>|(!DOCTYPE)|(\/)?([^\s<>\/!?=]+)((?:\s+[^\s=<>\/]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/)?>)/g;
@@ -46,7 +55,7 @@
         if (!m[3]) continue;
         const top = stack[stack.length - 1] || null;
         if (m[2]) { if (!top || top.name !== m[3] || m[4] || m[5]) fail(); const n = /** @type {XNode} */ (stack.pop()); n.close = m.index; n.end = last; continue; }
-        if (++count > MOST) fail();
+        if (++count > MOST) throw new Error(D.t('xplan.err.many')); if (count % turn === 0) yield;
         /** @type {Record<string, string>} */ const attrs = {};
         for (const a of m[4].matchAll(/([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) attrs[a[1]] = unescape(a[2] === undefined ? a[3] : a[2]);
         const node = { name: m[3], local: localOf(m[3]), attrs, start: m.index, open: last, close: last, end: last, children: [], parent: top, bare: !!m[5] };
@@ -108,6 +117,6 @@
       const safe = /[^\u0000-\u00ff]/.test(text) ? Array.from(text, (c) => (/** @type {number} */ (c.codePointAt(0)) > 255 ? `&#${c.codePointAt(0)};` : c)).join('') : text;
       const out = new Uint8Array(safe.length); for (let i = 0; i < safe.length; i++) out[i] = safe.charCodeAt(i); return out;
     }
-    return { scan, objects, all, child, textOf, idOf, versionOf, prefixOf, splice, indentAt, escape, unescape, decode, encode };
+    return { scan, prepare, objects, all, child, textOf, idOf, versionOf, prefixOf, splice, indentAt, escape, unescape, decode, encode };
   });
 })();

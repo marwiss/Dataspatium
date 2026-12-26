@@ -101,7 +101,7 @@
             health.SEVERITIES.filter((x) => r.counts[x]).map((x) => h('dm-badge', { kind: BADGE[x], text: t('checklist.checks', { severity: t('modelhealth.severity.' + x), n: r.counts[x] }) })),
             shown.length || r.checks.some((c) => c.status === 'unread') ? null : !triedOf(r).tried ? h('dm-badge', { text: t('modelquality.state.empty') }) : h('dm-badge', { kind: 'ok', text: t('modelhealth.none') })) : null,
           o.parts ? o.parts.flatMap((p) => { const own = shown.filter(p.has); return own.length ? [h('h4', { ...at('part', p.id), text: p.title }), ...own.map(found)] : []; }) : shown.map(found),
-          passed.length ? h('p', { class: 'dm-help dm-xs', ...at('passed', passed.map((c) => c.id).join(',')), text: t('modelhealth.passed', { list: passed.map((c) => `${word(c.id)} (${c.id})`).join(' · ') }) }) : null,
+          passed.length ? h('p', { class: 'dm-help dm-xs', ...at('passed', passed.map((c) => c.id).join(',')), text: t((o.passed && o.passed(r)) || 'modelhealth.passed', { list: passed.map((c) => `${word(c.id)} (${c.id})`).join(' · ') }) }) : null,
           r && o.table && shown.length ? h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('text.create.dataset'), icon: 'table', size: 'sm', title: t('checklist.table.hint'), ...at('table'), onClick: () => saveTable(ctx, ds, { title: t(o.key + '.title'), ...o.table(r) }) })) : null,
           r && o.note ? o.note(r) : null);
       }

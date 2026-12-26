@@ -70,12 +70,12 @@
 
     // ---------------------------------------------------------------------------- where
     /** The mode that shows what a command is about, where the dataset does not decide it. */
-    const MODES = /** @type {Record<string, string>} */ ({ list_sources: 'inhamta', fetch_source: 'inhamta', import_file: 'inhamta', cde_fetch_file: 'inhamta', cde_list_sources: 'inhamta', cde_list_projects: 'inhamta', cde_list_files: 'inhamta', cde_list_topics: 'inhamta', cde_query_graph: 'inhamta', cde_create_topic: 'dela', cde_add_comment: 'dela',
+    const MODES = /** @type {Record<string, string>} */ ({ list_sources: 'inhamta', fetch_source: 'inhamta', list_linked_files: 'inhamta', fetch_linked_files: 'inhamta', import_file: 'inhamta', cde_fetch_file: 'inhamta', cde_list_sources: 'inhamta', cde_list_projects: 'inhamta', cde_list_files: 'inhamta', cde_list_topics: 'inhamta', cde_query_graph: 'inhamta', cde_create_topic: 'dela', cde_add_comment: 'dela',
       list_datasets: 'hantera', create_dataset: 'hantera', update_dataset: 'hantera', copy_dataset: 'hantera', delete_dataset: 'hantera', refresh_dataset: 'hantera', compare_saved_version: 'hantera', run_flow: 'hantera', run_plan: 'hantera', create_flow: 'hantera',
-      run_list: 'soka', run_sql: 'analysera', run_r: 'analysera', run_python: 'analysera', run_script: 'analysera', list_analyses: 'analysera', run_analysis: 'analysera', list_quantities: 'analysera', create_quantity_list: 'analysera', compute_climate: 'analysera',
-      list_checks: 'kontrollera', run_check: 'kontrollera', check_ids: 'kontrollera', check_schema: 'kontrollera', find_clashes: 'kontrollera', suspect_classes: 'kontrollera', compare_versions: 'kontrollera', read_section: 'kontrollera',
-      create_chart: 'visualisera', create_map: 'visualisera', add_map_layer: 'visualisera', render_chart: 'visualisera', create_dashboard: 'visualisera', render_dashboard: 'visualisera',
-      create_document: 'exportera', generate_document: 'exportera', export_dataset: 'exportera', list_files: 'exportera', fetch_file: 'exportera', export_package: 'dela' });
+      run_list: 'soka', run_sql: 'analysera', run_r: 'analysera', run_python: 'analysera', run_script: 'analysera', list_analyses: 'analysera', run_analysis: 'analysera', list_quantities: 'analysera', create_quantity_list: 'analysera', compute_climate: 'analysera', compute_climate_life_cycle: 'analysera', change_climate_life_cycle: 'analysera',
+      list_checks: 'kontrollera', run_check: 'kontrollera', check_ids: 'kontrollera', check_plan_schema: 'kontrollera', check_schema: 'kontrollera', find_clashes: 'kontrollera', suspect_classes: 'kontrollera', compare_versions: 'kontrollera', compare_model_groups: 'kontrollera', compare_inspections: 'kontrollera', create_inspection_comparison: 'kontrollera', read_section: 'kontrollera',
+      create_chart: 'visualisera', create_map: 'visualisera', add_map_layer: 'visualisera', render_chart: 'visualisera', create_dashboard: 'visualisera', create_model_dashboard: 'visualisera', create_height_profile: 'visualisera', render_dashboard: 'visualisera',
+      create_document: 'exportera', generate_document: 'exportera', export_dataset: 'exportera', list_files: 'exportera', fetch_file: 'exportera', export_package: 'dela', export_logbook: 'dela' });
     /** @param {string} name the command @param {any} args @param {any} [ds] the dataset it is for @returns {string|null} */
     function modeOf(name, args, ds) {
       if (MODES[name]) return MODES[name];
@@ -105,7 +105,7 @@
      */
     function begin(o) {
       const at = new Date();
-      const entry = { id: at.toISOString() + '-' + String(++seq).padStart(4, '0') + Math.random().toString(36).slice(2, 5), at: at.toISOString(), ms: 0, by: { way: o.by.way, name: cut(masked(o.by.name || ''), 60), version: cut(masked(o.by.version || ''), 60) },
+      const entry = { id: at.toISOString() + '-' + String(++seq).padStart(4, '0') + Math.random().toString(36).slice(2, 5), at: at.toISOString(), ms: 0, by: { way: o.by.way, name: cut(masked(o.by.name || ''), 60), version: cut(masked(o.by.version || ''), 60), ...(o.by.device ? { device: true } : {}) },
         command: o.name, operation: o.operation || '', title: cut(masked(o.title), 300), args: short(o.args), writes: !!o.writes, mode: o.mode || null, dataset: o.dataset ? { id: o.dataset.id, name: o.dataset.name } : null,
         own: OWN.includes(o.by.way), parent: o.parent ? o.parent.id : null, approved: null, state: 'running', error: '', changed: null, made: [], undo: null, undone: null, live: true };
       live.set(entry.id, { entry, controller: new AbortController() });

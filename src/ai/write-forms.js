@@ -94,7 +94,7 @@
         if (!Array.isArray(v) || !v.length || v.length > LIMITS.terrain_max_heights || v.some((p) => !Array.isArray(p) || p.length !== 3 || !p.every(finite))) throw new Error(`heights must be 1 to ${LIMITS.terrain_max_heights} points [x, y, z] in metres in the project's plan and height`);
         return v.map((p) => p.slice());
       }
-      const STAIR = ['risers', 'riser_height', 'tread_length', 'thickness', 'landing', 'turn', 'first', 'angle', 'rise', 'max_riser', 'tread_thickness', 'riser_thickness', 'nosing', 'stringers', 'spiral', 'winders'];
+      const STAIR = ['risers', 'riser_height', 'tread_length', 'thickness', 'landing', 'turn', 'first', 'angle', 'rise', 'max_riser', 'tread_thickness', 'riser_thickness', 'nosing', 'stringers', 'spiral', 'winders', 'more_turns'];
       /** ai/write-turns' (catalogue 1.52.0), given by ai/write-tools: spiral and winding stairs. */
       let turns = /** @type {any} */ (null);
       /**
@@ -220,7 +220,7 @@
         for (const [key, v] of Object.entries(op.shape || {})) out.push(key === 'line' ? t('ai.change.edit.shape.line.' + v) : t('ai.change.edit.shape.' + key + (key === 'depth' ? depthOf(op.id, Number(v)) : ''), { value: key === 'profile' ? t('ai.change.edit.shape.profile.' + v) : fmt(v) }));
         for (const [key, v] of Object.entries(op.stair || {})) {
           if (key === 'stringers') out.push(stringersText(v));
-          else if (key === 'spiral' || key === 'winders') out.push(...turns.editText(key, v));
+          else if (key === 'spiral' || key === 'winders' || key === 'more_turns') out.push(...turns.editText(key, v));
           else if (key.endsWith('_thickness') && key !== 'thickness') out.push(t(v ? `ai.change.stair.${key}` : `ai.change.edit.stair.${key}.none`, { value: fmt(v) }).replace(/^, /, ''));
           else out.push(key === 'turn' ? t('ai.change.edit.stair.turn.' + v) : key === 'landing' && v === 0 ? t('ai.change.edit.stair.nolanding') : t('ai.change.edit.stair.' + key, { value: fmt(v) }));
         }

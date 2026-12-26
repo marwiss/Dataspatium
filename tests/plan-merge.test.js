@@ -206,6 +206,7 @@
       assert.equal(view.state.error, ''); assert.equal(view.state.bases[0].label, 'Utskickad', 'the nearest: ' + view.state.bases.map((b) => b.label + ' ' + b.distance).join(', '));
       assert.equal(q('[data-plan-merge-open]').getAttribute('data-plan-merge-open'), '1');
       assert.ok(q('[data-plan-merge-conflict="area:h:provision"]').textContent.includes('Nockhöjd 14 meter'));
+      assert.ok(q('[data-plan-merge-taken]').textContent.includes(D.t('plan.field.status') + ': samråd → granskning'), 'which of the plan\'s facts: ' + q('[data-plan-merge-taken]').textContent);
       press('[data-plan-merge-map]'); assert.equal(shapes[shapes.length - 1], 'ours+theirs', 'both on the map'); assert.equal(q('[data-plan-merge-map] button').getAttribute('aria-pressed'), 'true', 'and the button says so');
       const pick = q('[data-plan-merge-pick="area:h:provision"]'); pick.value = 'theirs'; pick.dispatchEvent(new Event('change'));
       assert.ok(!q('[data-plan-merge-open]'), 'settled');
@@ -240,4 +241,48 @@
     } finally { if (view) { view.destroy(); view.el.remove(); } for (const id of ids) await datasets.remove(id); }
     return 'ok';
   }, 60000);
+
+  test('plan merge: the commands tell what is taken and what is open, write nothing before every conflict has its side, and the merge is one step to undo (P-2808)', async (assert) => {
+    const datasets = D.require('data/datasets'); const recipes = D.require('data/recipes'); const commands = D.require('data/commands'); const ids = [];
+    const make = async (name, rows, facts = {}) => {
+      const d = await datasets.create({ name, kind: 'plan', columns: plan.DP_COLUMNS, rows: plan.toRows(rows.map((r, i) => Object.assign({}, r, { ordning: i })), plan.DP_COLUMNS) }); ids.push(d.id);
+      const handle = await datasets.ensureOpen(d.id); handle.meta.plan = Object.assign({ slag: 'detaljplan', beteckning: 'DP 77', namn: 'Provkvarteret', kommunkod: '1880' }, facts);
+      await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['plan', JSON.stringify(handle.meta.plan)]); await datasets.save(d.id); return d.id;
+    };
+    const run = (name, more) => commands.run(name, Object.assign({ dataset: ids[0], copy: ids[1], base: null, choices: null, others: null }, more), { approve: async () => true });
+    try {
+      const ours = await make('Mergeprov min', BASE); await datasets.snapshot(ours, 'Utskickad');
+      await (await datasets.ensureOpen(ours)).engine.run("update data set formulering = 'Nockhöjd 10 meter', varde = '10' where objektid = 'h'"); await datasets.save(ours);
+      await make('Mergeprov kopian', edit(BASE, { h: { formulering: 'Nockhöjd 14 meter', varde: '14' }, e: null })); await make('Mergeprov annan', BASE, { beteckning: 'DP 78', namn: 'Annat' });
+      const before = JSON.stringify((await pm.stateOfDataset(ours)).areas);
+      const tried = await run('check_plan_merge'); assert.ok(tried.ok, JSON.stringify(tried));
+      assert.deepEqual([tried.result.bases[0].label, tried.result.taken.length, tried.result.open, tried.result.conflicts[0].key, tried.result.conflicts[0].theirs], ['Utskickad', 1, 1, 'area:h:provision', 'h1 Nockhöjd 14 meter']);
+      const open = await run('merge_plans'); assert.ok(open.ok && open.result.done === false && open.result.open === 1, JSON.stringify(open));
+      assert.equal(JSON.stringify((await pm.stateOfDataset(ours)).areas), before, 'nothing written');
+      for (const [more, named] of [[{ choices: '{"area:x:provision":"ours"}' }, 'area:x:provision'], [{ copy: ids[2] }, 'Mergeprov annan'], [{ base: 'v:x:1' }, 'v:x:1']]) {
+        const bad = await run('merge_plans', more); assert.ok(!bad.ok && bad.error.includes(named), named + ': ' + JSON.stringify(bad));
+      }
+      const steps = (await commands.explain('merge_plans', { dataset: ours, copy: ids[1], choices: { 'area:h:provision': 'theirs' } })).steps;
+      assert.ok(steps.length === 2 && steps[1].title.endsWith(D.t('planmerge.choice.theirs')) && !steps[1].error, 'told to the one who approves: ' + JSON.stringify(steps));
+      const done = await run('merge_plans', { choices: '{"area:h:provision":"theirs"}' }); assert.ok(done.ok && done.result.done && done.result.rows > 0, JSON.stringify(done));
+      assert.deepEqual((await pm.stateOfDataset(ours)).areas.map((r) => r.formulering), ['Kvarteret', 'Bostäder', 'Skola', 'Nockhöjd 14 meter']);
+      await recipes.undo(ours); assert.equal(JSON.stringify((await pm.stateOfDataset(ours)).areas), before, 'one step to undo');
+      const all = await run('merge_plans', { others: 'ours' }); assert.ok(all.ok && all.result.done && all.result.conflicts[0].choice === 'ours', JSON.stringify(all));
+      const again = await run('merge_plans'); assert.ok(again.ok && again.result.done === false && !again.result.open && !again.result.taken.length, 'nothing left to take: ' + JSON.stringify(again));
+    } finally { for (const id of ids) await datasets.remove(id); }
+    return 'ok';
+  });
+
+  test('plan merge: pressed far down in the inspector, the merge comes into view', async (assert) => {
+    await D.ensure(['plan', 'bearbeta']); const datasets = D.require('data/datasets'); const person = D.require('tests/person'); const p = await person.start(); const ids = [];
+    try {
+      for (const [name, status] of [['Synprov min', 'samråd'], ['Synprov kopian', 'granskning']]) {
+        const d = await datasets.create({ name, kind: 'plan', columns: plan.DP_COLUMNS, rows: plan.toRows(BASE.map((r, i) => Object.assign({}, r, { ordning: i })), plan.DP_COLUMNS) }); ids.push(d.id); const handle = await datasets.ensureOpen(d.id);
+        handle.meta.plan = { slag: 'detaljplan', beteckning: 'DP 79', namn: 'Synprov', kommunkod: '1880', status }; await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['plan', JSON.stringify(handle.meta.plan)]); await datasets.save(d.id);
+      }
+      await person.waitFor(() => ids.every((id) => p.shell.store.get().datasets.some((/** @type {any} */ d) => d.id === id)), 10000, 'both in the store'); p.shell.store.set({ selectedId: ids[0] }); p.shell.activate('bearbeta'); const button = /** @type {any} */ (await person.waitFor(() => document.querySelector(`.dm-right [data-plan-stage-merge="${ids[1]}"]`), 30000, 'Slå ihop')); p.shell.showInspector(); await person.waitFor(() => button.getClientRects().length, 5000, 'the inspector');
+      button.scrollIntoView({ block: 'start' }); (button.querySelector('button') || button).click(); const part = /** @type {any} */ (await person.waitFor(() => document.querySelector('.dm-right [data-plan-merge]'), 20000, 'the merge')).closest('dm-collapsible');
+      await new Promise((r) => setTimeout(r, 300)); const at = part.getBoundingClientRect(); const box = part.closest('.dm-right').getBoundingClientRect(); assert.ok(at.top >= box.top - 2 && at.top < box.bottom, `its heading at ${at.top} in ${box.top} to ${box.bottom}`);
+    } finally { await p.leave(); for (const id of ids) await datasets.remove(id).catch(() => {}); }
+  }, 90000);
 })();

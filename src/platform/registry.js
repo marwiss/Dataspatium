@@ -12,7 +12,7 @@
   /** @type {Map<string, {deps: string[], factory: Function, exports: any, state: 'defined'|'loading'|'ready', file: string|null}>} */
   const modules = new Map();
   const Dataspatium = globalThis.Dataspatium || (globalThis.Dataspatium = {});
-  Dataspatium.version = '0.4.0';
+  Dataspatium.version = '0.7.0';
 
   /**
    * Register a module.
@@ -60,7 +60,9 @@
    */
   Dataspatium.moduleStates = () => Array.from(modules, ([name, m]) => ({ name, file: m.file, ready: m.state === 'ready' }));
 
-  /** The text of a module's factory, for tests that look for a way round a shared path. @param {string} name @returns {string} */
+  /** What a module depends on, for a worker that runs it from its text (data/xplan-worker). @param {string} name @returns {string[]} */
+  Dataspatium.moduleDeps = (name) => { const m = modules.get(name); return m ? m.deps.slice() : []; };
+  /** The text of a module's factory, for a worker that runs it and for tests that look for a way round a shared path. @param {string} name @returns {string} */
   Dataspatium.moduleSource = (name) => { const m = modules.get(name); return m ? String(m.factory) : ''; };
 
   /** Debug logging with a scope prefix; silent unless Dataspatium.debug is true. */

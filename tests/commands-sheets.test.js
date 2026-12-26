@@ -108,6 +108,18 @@
     return JSON.stringify(told.list[0].titles);
   }, 180000);
 
+  test('commands-sheets: a plan has its name on the sheet, and the overall measure once on a side (P-2941)', async (assert) => {
+    const m = await model('Måtthuset'); const words = async (n, format = 'svg') => { const out = await run(assert, 'render_sheet', { dataset: m.id, sheet: n, format }); const doc = new DOMParser().parseFromString(await commands.take(out.file).blob.text(), 'image/svg+xml'); return Array.from(doc.querySelectorAll('text')).map((x) => ({ text: (x.textContent || '').replace(/\s/g, ' '), y: Number(x.getAttribute('y')) })); };
+    const named = await run(assert, 'create_sheets', { dataset: m.id, of: 'storeys', storeys: ['Plan 1'], settings: { paper: 'A3', scale: 50, measures: 'both' }, name: 'A-40-1-{nnn} {storey}' }); const said = await words(named.list[0].sheet);
+    const given = named.list[0].titles[0]; assert.ok(/^A-40-1-\d{3} Plan 1$/.test(given), given); assert.equal(said.filter((x) => x.text === given).length, 1, JSON.stringify(said.map((x) => x.text)));
+    // The house is 10 by 8 metres: 10 000 under the plan and over it, where the north wall's own length is the only measure.
+    const long = said.filter((x) => x.text === '10 000'); assert.equal(long.length, 2, JSON.stringify(said.map((x) => x.text))); assert.equal(said.filter((x) => x.text === '8 000').length, 1); assert.ok(said.some((x) => x.text === '5 100') && said.some((x) => x.text === '7 300'), 'the chain past the openings and the other walls stay');
+    // A sheet the app names itself says it once, and several drawings on a sheet have their names under them.
+    const plain = await run(assert, 'add_sheet', { dataset: m.id, settings: { kind: 'plan', storey: 'Plan 1' } }); assert.ok(!(await words(plain.sheet)).some((x) => x.text === drawings.titleOf({ kind: 'plan', storey: 'Plan 1' })), 'nothing is said twice');
+    const two = await run(assert, 'create_sheets', { dataset: m.id, of: 'rooms', per_sheet: 2, settings: { scale: 100 }, name: 'R{detail} {room}' }); const cells = (await words(two.list[0].sheet)).map((x) => x.text); for (const x of two.list[0].titles) assert.ok(cells.some((y) => y.startsWith(x)), x + ': ' + JSON.stringify(cells));
+    return given;
+  }, 120000);
+
   test('commands-sheets: an export takes some of the sheets, another paper and scale, and says what a format does not take (P-2841)', async (assert) => {
     const m = await model('Exporthuset'); const all = (await run(assert, 'list_sheets', { dataset: m.id })).sheets; const storey = all[0].settings.storey;
     const svg = async (args) => { const got = await run(assert, 'export_dataset', Object.assign({ dataset: m.id, format: 'model-drawings-svg' }, args)); return commands.take(got.files[0]).blob.text(); };

@@ -119,12 +119,14 @@
         return { caption: spec.rubrik, columns: cols.map((c) => D.t(heads[/** @type {keyof typeof heads} */ (c)])), rows: ctx.kolumner.map((k) => cols.map((c) => k[c] || '')), numeric: cols.map(() => false) };
       }
       const columns = ctx._columns;
-      const wanted = spec.kolumner.length ? spec.kolumner.filter((n) => columns.some((c) => c.name === n)) : columns.map((c) => c.name);
+      // All of the rows' columns, but not the shapes themselves: a map shows them.
+      const found = spec.kolumner.length ? null : D.require('viz/leaflet').geometryColumn(columns); const shape = found && !/typ(e)?$/i.test(found) ? found : null;
+      const wanted = spec.kolumner.length ? spec.kolumner.filter((n) => columns.some((c) => c.name === n)) : columns.map((c) => c.name).filter((n) => n !== shape || columns.length === 1);
       if (!wanted.length) return { caption: spec.rubrik, columns: [], rows: [], numeric: [], error: D.t('doc.err.columns', { columns: spec.kolumner.join(', ') }) };
       const data = await vizData.fetchRows(ctx._datasetId, { fields: wanted, filters: ctx._filters.concat(spec.filter), limit: spec.topp, orderBy: spec.sortera ? spec.sortera.col : undefined, orderDir: spec.sortera ? spec.sortera.dir : undefined });
       const types = Object.fromEntries(columns.map((c) => [c.name, c.type]));
       const numeric = wanted.map((n) => types[n] === 'integer' || types[n] === 'number');
-      return { caption: spec.rubrik, columns: wanted, rows: data.rows.map((r) => wanted.map((n) => fmtOf(r[n], columns.find((c) => c.name === n)))), numeric, total: data.total };
+      return { caption: spec.rubrik, columns: wanted, rows: data.rows.map((r) => wanted.map((n) => fmtOf(r[n], columns.find((c) => c.name === n)))), numeric, total: data.total, missing: spec.kolumner.filter((n) => !wanted.includes(n)) };
     }
 
     function pngSize(buf) {
@@ -188,10 +190,28 @@
       } catch (err) { return { error: D.t('doc.err.image.render', { name: spec.name, message: (err && err.message) || err }), caption: spec.name }; }
     }
 
+    /** Refuses a template that cannot be read, such as one with a section that is never closed. @param {string} body */
+    async function parsed(body) { const M = await ensureMustache(); try { return M.parse(String(body)); } catch (err) { throw new Error(D.t('doc.err.template', { message: (err && err.message) || err })); } }
+    /**
+     * The placeholders that name nothing in the context: Mustache writes nothing in their place and says nothing of it. Sections may
+     * name what is not there, which is how a template asks for it. @param {any[]} tokens @param {any} ctx @returns {string[]}
+     */
+    function unknownTags(tokens, ctx) {
+      const out = new Set();
+      const has = (/** @type {any[]} */ stack, /** @type {string} */ name) => { const [first, ...rest] = name.split('.'); const at = stack.find((x) => x && typeof x === 'object' && first in x); if (!at) return { there: false, value: undefined }; let v = at[first]; for (const k of rest) { if (v === null || typeof v !== 'object' || !(k in v)) return { there: false, value: undefined }; v = v[k]; } return { there: true, value: v }; };
+      const walk = (/** @type {any[]} */ list, /** @type {any[]} */ stack) => {
+        for (const [type, name, , , inner] of list) {
+          if (type === '#') { const v = has(stack, name).value; const one = Array.isArray(v) ? v[0] : v; if (one) walk(inner, [one].concat(stack)); } else if (type === '^') { const v = has(stack, name).value; if (!v || (Array.isArray(v) && !v.length)) walk(inner, stack); }
+          else if ((type === 'name' || type === '&' || type === '{') && name !== '.' && !has(stack, name).there) out.add(`{{${name}}}`);
+        }
+      };
+      walk(tokens, [ctx]); return Array.from(out);
+    }
+
     /**
      * Resolve tags, run Mustache. Returns the rendered text (with block tokens) and the resolved blocks. Pictures the context has
      * resolved already (`_images`, say the photo of each finding, whose tokens are values in the context) come first.
-     * @returns {Promise<{text: string, tables: any[], images: any[]}>}
+     * @returns {Promise<{text: string, tables: any[], images: any[], unknown: string[]}>} unknown: the tags that name nothing
      */
     async function renderTemplate(body, ctx) {
       const M = await ensureMustache();
@@ -211,11 +231,12 @@
       text = text.replace(RE_PAGEBREAK, `\n${TOKEN}PAGEBREAK${TOKEN}\n`);
       const tables = []; for (const spec of tableSpecs) tables.push(await resolveTable(parseTableSpec(spec), ctx));
       const images = given.slice(); for (const spec of chartSpecs) images.push(spec.image ? await resolveImage(spec, ctx) : spec.own ? await resolveOwn(spec, ctx) : await resolveChart(spec, ctx));
+      const unknown = unknownTags(await parsed(text), ctx);
       let rendered;
       try { rendered = M.render(text, ctx); } catch (err) { throw new Error(D.t('doc.err.template', { message: (err && err.message) || err })); }
-      return { text: rendered, tables, images };
+      return { text: rendered, tables, images, unknown };
     }
 
-    return { buildContext, codebookContext, renderTemplate, parseTableSpec, parseChartOptions, resolveTable, resolveChart, resolveImage, ensureMustache, TOKEN, fmt };
+    return { buildContext, codebookContext, renderTemplate, parsed, parseTableSpec, parseChartOptions, resolveTable, resolveChart, resolveImage, ensureMustache, TOKEN, fmt };
   });
 })();

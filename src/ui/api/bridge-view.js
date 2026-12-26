@@ -160,11 +160,7 @@
         } catch (err) {
           if (!err || err.status !== 428) { fail(err); return; }
           state.busy = ''; render();
-          const ok = await overlays.dialog.open({
-            title: t('bridge.approve.title'),
-            body: h('div', { class: 'dm-stack-sm' }, h('p', { text: t('bridge.approve.text', { name: bridge.sourceLabel(state.source) }) }), h('pre', { class: 'dm-help-code', text: sql })),
-            actions: [{ label: t('common.cancel'), value: false }, { label: t('bridge.approve.ok'), variant: 'primary', value: true, primary: true }],
-          });
+          const ok = await askSql(bridge.sourceLabel(state.source), sql);
           if (ok !== true) { state.sqlResult = { cancelled: true }; render(); return; }
           state.busy = 'sql'; render();
           try { state.sqlResult = await bridge.query(state.source, sql, { approved: true }); } catch (err2) { fail(err2); return; }
@@ -349,6 +345,14 @@
 
       return { el, state, start, select, destroy, render, connect, loadTables, selectTable, importSelected, runSql, importSql };
     }
-    return { create, FIELDS };
+    /** Whether a statement that is not a SELECT may be run in the source. @param {string} name @param {string} sql @returns {Promise<any>} */
+    function askSql(name, sql) {
+      return overlays.dialog.open({
+        title: t('bridge.approve.title'), careful: 'bridge.sql',
+        body: h('div', { class: 'dm-stack-sm' }, h('p', { text: t('bridge.approve.text', { name }) }), h('pre', { class: 'dm-help-code', text: sql })),
+        actions: [{ label: t('common.cancel'), value: false }, { label: t('bridge.approve.ok'), variant: 'primary', value: true, primary: true }],
+      });
+    }
+    return { create, askSql, FIELDS };
   });
 })();

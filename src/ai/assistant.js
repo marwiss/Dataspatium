@@ -16,7 +16,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ai/assistant', ['ai/providers', 'data/commands', 'data/flows'], (providers, commands, flows) => {
+  D.define('ai/assistant', ['ai/providers', 'data/commands', 'data/flows', 'data/ai-policy'], (providers, commands, flows, aiPolicy) => {
     const MAX_RESULT_CHARS = 24000;
     const ASK_TOOL = {
       name: 'ask_person',
@@ -95,7 +95,7 @@
       const emit = (ev) => { if (input.onEvent) { try { input.onEvent(ev); } catch (err) { console.error(err); } } };
       const signal = input.signal || new AbortController().signal;
       const tools = commands.tools().concat(input.ask ? [ASK_TOOL] : [], [PLAN_TOOL]);
-      const messages = (input.history || []).slice().concat([{ role: 'user', content: String(input.task) }]);
+      const messages = (await aiPolicy.past(input.provider, input.history || [])).concat([{ role: 'user', content: String(input.task) }]); const begun = messages.length - 1;
       const usage = { input: 0, output: 0 };
       const steps = [];
       let plan = null; let answer = ''; let stopped = 'answered';
@@ -127,11 +127,11 @@
               steps.push({ command: call.name, args: { name: call.args && call.args.name }, ok: !p.error, error: p.error || null, writes: false, ms: Math.round(performance.now() - t0) });
             } else {
               const cmd = commands.get(call.name);
-              const out = await commands.run(call.name, call.args, { approve: input.approve, signal, ai: true, pictures: input.picture && providers.seesImages(input.provider) ? { view: SESSION, session: JSON.stringify([input.provider.id, input.provider.baseUrl, input.provider.model]), to: [input.provider.name, input.provider.model].filter(Boolean).join(' · '), ask: input.picture } : null, by: { way: 'assistant', name: [input.provider && input.provider.name, input.provider && input.provider.model].filter(Boolean).join(' · ') } });
+              const out = await commands.run(call.name, call.args, { approve: input.approve, signal, ai: true, pictures: input.picture && providers.seesImages(input.provider) ? { view: SESSION, session: JSON.stringify([input.provider.id, input.provider.baseUrl, input.provider.model]), to: [input.provider.name, input.provider.model].filter(Boolean).join(' · '), ask: input.picture } : null, by: { way: 'assistant', device: providers.isLocal(input.provider.baseUrl), name: [input.provider && input.provider.name, input.provider && input.provider.model].filter(Boolean).join(' · ') } });
               result = out.ok ? out.result : { error: out.error, refused: !!out.refused };
               // A picture goes beside the words of the answer, not in them.
               if (out.ok && result && result.image) { image = { mediaType: result.image.mime_type, data: result.image.base64 }; result = Object.assign({}, result, { image: 'attached' }); }
-              steps.push({ command: call.name, args: call.args, ok: out.ok, error: out.ok ? null : out.error, refused: !!out.refused, writes: !!(cmd && cmd.writes), ms: Math.round(performance.now() - t0) });
+              steps.push({ command: call.name, args: call.args, ok: out.ok, error: out.ok ? null : out.error, held: out.held || null, refused: !!out.refused, writes: !!(cmd && cmd.writes), ms: Math.round(performance.now() - t0) });
             }
             emit({ type: 'step', step: steps[steps.length - 1] });
             results.push(Object.assign({ id: call.id, name: call.name, content: resultText(result) }, image ? { image } : {}));
@@ -145,7 +145,9 @@
         else throw err;
       }
       if (!answer && stopped !== 'answered') answer = D.t('ai.answer.' + (stopped === 'cancelled' ? 'cancelled' : 'budget'));
-      return { answer, steps, plan, usage, messages, stopped };
+      // What was said with a model on this computer about data that no other may read is not told to another one later.
+      const local = await aiPolicy.keepsHere(input.provider); if (local) for (const m of messages.slice(begun)) m.local = true;
+      return { answer, steps, plan, usage, messages, stopped, local };
     }
 
     /**
@@ -170,17 +172,19 @@
       return (await nbs.list()).find((nb) => nb.kind === MEMORY_KIND) || null;
     }
     /** One exchange as a Markdown cell: the time and the task on the heading line, the answer below. */
-    function cellText(ex) { return `### ${ex.at} · ${String(ex.task).replace(/\s+/g, ' ').trim()}\n\n${String(ex.answer || '').trim()}`; }
+    function cellText(ex) { return `### ${ex.at} · ${String(ex.task).replace(/\s+/g, ' ').trim()}\n\n${String(ex.answer || '').trim()}${ex.local ? '\n\n' + LOCAL : ''}`; }
+    /** The mark of an exchange that stays with models on this computer (data/ai-policy). */
+    const LOCAL = '<!-- local -->';
     function parseCell(c) {
       const m = /^### (\S+) · ([^\n]*)\n\n([\s\S]*)$/.exec(String((c && c.source) || ''));
-      return m ? { at: m[1], task: m[2], answer: m[3].trim() } : null;
+      if (!m) return null; const local = m[3].includes(LOCAL); return Object.assign({ at: m[1], task: m[2], answer: m[3].split(LOCAL).join('').trim() }, local ? { local } : {});
     }
     /** The exchanges saved from earlier sessions, oldest first: {task, answer, at}. @returns {Promise<any[]>} */
     async function recall() {
       const nb = await memoryBook();
       return nb ? (nb.cells || []).map(parseCell).filter(Boolean) : [];
     }
-    /** Adds an exchange to the memory, keeping the last MEMORY_MAX. @param {{task: string, answer: string, at?: string}} ex */
+    /** Adds an exchange to the memory, keeping the last MEMORY_MAX. @param {{task: string, answer: string, at?: string, local?: boolean}} ex */
     async function remember(ex) {
       const nbs = notebooks();
       if (!nbs || !ex || !String(ex.task || '').trim() || !String(ex.answer || '').trim()) return null;
@@ -195,7 +199,7 @@
     }
     /** Earlier exchanges as the provider's history, the last MEMORY_TURNS: a turn by the person and one by the assistant each. */
     function historyOf(exchanges) {
-      return (exchanges || []).slice(-MEMORY_TURNS).flatMap((ex) => [{ role: 'user', content: String(ex.task) }, { role: 'assistant', content: [{ type: 'text', text: String(ex.answer) }] }]);
+      return (exchanges || []).slice(-MEMORY_TURNS).flatMap((ex) => [{ role: 'user', content: String(ex.task) }, { role: 'assistant', content: [{ type: 'text', text: String(ex.answer) }] }].map((m) => (ex.local ? Object.assign(m, { local: true }) : m)));
     }
     return { run, planSteps, toFlow, recall, remember, forget, historyOf, system, ASK_TOOL, PLAN_TOOL, MAX_RESULT_CHARS, MEMORY_KIND };
   });

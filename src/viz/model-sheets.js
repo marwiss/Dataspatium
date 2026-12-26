@@ -34,7 +34,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/model-sheets', ['data/model-plans', 'data/photo-plans', 'data/model-elevations', 'data/drawing-view', 'data/interior-views', 'data/hidden-lines', 'data/model-drawings', 'data/model', 'data/geo', 'data/georef', 'analysis/schedule', 'engines/ifc', 'viz/model-draw', 'viz/plan-sheet', 'viz/theme', 'ui/i18n', 'viz/svg-dxf', 'viz/schedule-sheet', 'viz/model-hatch', 'viz/model-sheet-parts', 'viz/model-dxf', 'viz/sheet-cells', 'viz/model-axo', 'viz/model-ground', 'viz/room-colours', 'viz/sheet-notes', 'viz/sheet-grid', 'viz/sheet-far', 'viz/plan-marks', 'viz/sheet-marks', 'data/devices', 'viz/sheet-tags', 'viz/sheet-signs', 'viz/sheet-links', 'data/title-block', 'viz/sheet-room', 'viz/sheet-holes', 'viz/mesh-bounds', 'viz/sheet-services', 'viz/sheet-numbers', 'platform/turns', 'viz/sheet-wholes'], (modelPlans, plansMod, elevations, views, interiors, hiddenLines, drawingsMod, model, geo, georef, schedule, ifc, draw, planSheet, theme, i18n, svgDxf, scheduleSheet, hatch, parts, modelDxf, cells, axo, groundMod, roomColours, sheetNotes, sheetGrid, sheetFar, marks, sheetMarks, devices, sheetTags, sheetSigns, sheetLinks, titleBlock, roomFor, sheetHoles, bounds, sheetServices, sheetNumbers, turns, sheetWholes) => {
+  D.define('viz/model-sheets', ['data/model-plans', 'data/photo-plans', 'data/model-elevations', 'data/drawing-view', 'data/interior-views', 'data/hidden-lines', 'data/model-drawings', 'data/model', 'data/geo', 'data/georef', 'analysis/schedule', 'engines/ifc', 'viz/model-draw', 'viz/plan-sheet', 'viz/theme', 'ui/i18n', 'viz/svg-dxf', 'viz/schedule-sheet', 'viz/model-hatch', 'viz/model-sheet-parts', 'viz/model-dxf', 'viz/sheet-cells', 'viz/model-axo', 'viz/model-ground', 'viz/room-colours', 'viz/sheet-notes', 'viz/sheet-grid', 'viz/sheet-far', 'viz/plan-marks', 'viz/sheet-marks', 'data/devices', 'viz/sheet-tags', 'viz/sheet-signs', 'viz/sheet-links', 'data/title-block', 'viz/sheet-room', 'viz/sheet-holes', 'viz/mesh-bounds', 'viz/sheet-services', 'viz/sheet-numbers', 'platform/turns', 'viz/sheet-wholes', 'viz/sheet-apart'], (modelPlans, plansMod, elevations, views, interiors, hiddenLines, drawingsMod, model, geo, georef, schedule, ifc, draw, planSheet, theme, i18n, svgDxf, scheduleSheet, hatch, parts, modelDxf, cells, axo, groundMod, roomColours, sheetNotes, sheetGrid, sheetFar, marks, sheetMarks, devices, sheetTags, sheetSigns, sheetLinks, titleBlock, roomFor, sheetHoles, bounds, sheetServices, sheetNumbers, turns, sheetWholes, sheetApart) => {
     const t = (k, p) => i18n.t(k, p);
     const { SCALES, MARGIN } = parts; const { HATCHES } = hatch;
     /** The wall's line on the paper (mm): what is cut is drawn heavy, as building drawings do. */
@@ -141,7 +141,7 @@
     /** A document's Status (IfcDocumentStatusEnum) in words. */
     const DOC_STATUS = ['DRAFT', 'FINALDRAFT', 'FINAL', 'REVISION'];
     /**
-     * The title block's rows: the kind of drawing, the model, its project and building, what is drawn, the chosen document's
+     * The title block's rows: the kind of drawing, the model, its project and building, the name the drawing was given (P-2941), what is drawn, the chosen document's
      * identification, name, revision, status and date (IfcDocumentInformation), the file and its SHA-256, the day.
      */
     function titleOf(kind, what, facts) {
@@ -152,13 +152,14 @@
         { text: String(facts.model || ''), size: 'name', bold: true, gap: 1, tag: 'P' },
         ...(facts.project && facts.project !== facts.model ? [{ text: t('drawing.project', { name: String(facts.project) }) }] : []),
         ...(facts.building ? [{ text: t('drawing.building', { name: String(facts.building) }) }] : []),
+        ...(facts.name && facts.name !== what ? [{ text: String(facts.name), bold: true }] : []),
         { text: what, gap: 1 },
         ...(doc ? [{ text: [doc.identification, doc.name].filter(Boolean).join(' '), bold: true },
           { text: t('drawing.doc.revision', { revision: doc.revision || '–', status, date: doc.date || '–' }), gap: 1 }] : []),
         { text: t('siteplan.file', { file: String(facts.file || '') }), at: 'file' },
         { text: t('siteplan.sha', { sha: String(facts.sha256 || '').slice(0, 16) }), gap: 1 },
         { text: t('plan.sheet.printed', { date: facts.date }), gap: 1.5 },
-        { text: t('drawing.law'), size: 'small', gap: 1 },
+        { text: t(facts.added ? 'drawing.law.added' : 'drawing.law'), size: 'small', gap: 1 },
         // A code that opens the model in the app (P-222), when the drawing asks for one.
         ...(facts.qr ? [{ qr: facts.qr, text: t('drawing.qr.text') }] : []),
       ];
@@ -335,6 +336,17 @@
       });
     }
 
+    /** A room's name in as many lines as its room is wide for, broken between its words, at most three (P-2967). @param {any} r with name and outline @param {number} f millimetres on the paper for a metre @param {number} k @returns {string[]} */
+    function nameLines(r, f, k) {
+      const name = r.name || t('drawing.room.unnamed'); const words = name.split(/\s+/).filter(Boolean); const b = r.outline && words.length > 1 ? boxOfSegments(r.outline) : null; if (!b) return [name];
+      const wide = (b[2] - b[0]) * f - 1; const lines = /** @type {string[]} */ ([]);
+      for (const w of words) { const last = lines.length - 1; if (last >= 0 && (lines.length === 3 || roomFor.sizeOf(lines[last] + ' ' + w, 1.2 * k)[0] <= wide)) lines[last] += ' ' + w; else lines.push(w); }
+      return lines;
+    }
+    /** How far the lines before a name's last reach over it (mm on the paper, before the texts' size). */
+    const NAME_LINE = 3.3;
+    /** How deep a wall's measure may lie in another text and still be drawn (mm); one that lies deeper is left out and counted. */
+    const LEAST_ON = 0.3;
     /** Where the walls' own measures are drawn, as lines for the words to stand clear of. @param {any[]} walls wallLinesOf's @param {number[]} middle @param {number} scale @param {number} k */
     function measuredAt(walls, middle, scale, k) {
       return walls.filter((w) => !w.pts).flatMap((w) => {
@@ -359,27 +371,30 @@
     /** The work of clearNames, resting between places (P-1917). */
     function* clearing(rooms, signs, measures, scale, k, pipes) {
       const f = 1000 / scale; const big = Math.max(1, k); const boxes = signs.map((m) => roomFor.around([m.at[0] * f, -m.at[1] * f], [SIGN * k + 1, SIGN * k + 1])).concat(pipes ? pipes.boxes : []);
-      const lines = roomFor.linesOf(measures.flatMap((m) => { const l = [m.a[0], m.a[1], m.b[0], m.b[1]]; const words = roomFor.sizeOf(mm(m.length), big)[0] / f / m.length / 2; const mid = (p) => [0.5 - words, 0.5 + words].flatMap((s) => [p[0] + (p[2] - p[0]) * s, p[1] + (p[3] - p[1]) * s]); return [l, ...wordsAt(l, scale, big).map(mid)]; }).concat(pipes ? pipes.lines : []), scale); const nearLines = roomFor.nearOf(lines);
+      const lines = roomFor.linesOf(measures.flatMap((m) => { const l = [m.a[0], m.a[1], m.b[0], m.b[1]]; const words = roomFor.sizeOf(mm(m.length), big)[0] / f / m.length / 2; const mid = (p) => [0.5 - words, 0.5 + words].flatMap((s) => [p[0] + (p[2] - p[0]) * s, p[1] + (p[3] - p[1]) * s]); return [l, ...wordsAt(l, scale, big).map(mid)]; }).concat(pipes ? pipes.lines : []), scale); const nearLines = roomFor.nearOf(lines); const stood = /** @type {number[][]} */ ([]);
       for (const r of rooms) {
         yield; if (!r.at || !r.outline) continue;
-        const under = (r.tag ? r.tag.lines.length * sheetTags.LINE : 0) * k; const size = [Math.max(roomFor.sizeOf(r.name || t('drawing.room.unnamed'), 1.35 * k)[0], 9 * k), 7 * k + under]; const c = [r.at[0] * f, -r.at[1] * f + under / 2]; const reach = 25 * big + size[0]; const beside = boxes.filter((b) => Math.abs(b[0] - c[0]) < reach && Math.abs(b[1] - c[1]) < reach); const own = nearLines(c, reach);
-        const free = (p) => !beside.some((b) => { const a = roomFor.around(p, size); return a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]; }) && !roomFor.crosses(own, p, size); const stand = (p) => boxes.push(roomFor.around(p, size)); if (free(c)) { stand(c); continue; }
+        const under = (r.tag ? r.tag.lines.length * sheetTags.LINE : 0) * k; const names = r.lines || [r.name || t('drawing.room.unnamed')]; const over = (names.length - 1) * NAME_LINE * k; const size = [Math.max(...names.map((x) => roomFor.sizeOf(x, 1.35 * k)[0]), 9 * k), 7 * k + under + over]; const c = [r.at[0] * f, -r.at[1] * f + (under - over) / 2]; const reach = 25 * big + size[0]; const beside = boxes.filter((b) => Math.abs(b[0] - c[0]) < reach && Math.abs(b[1] - c[1]) < reach); const own = nearLines(c, reach);
+        const free = (p) => !beside.some((b) => { const a = roomFor.around(p, size); return a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]; }) && !roomFor.crosses(own, p, size); const stand = (p) => { boxes.push(roomFor.around(p, size)); stood.push(roomFor.around(p, size)); }; if (free(c)) { stand(c); continue; }
         const fits = (p) => { const a = roomFor.around(p, size); return [[a[0], a[1]], [a[2], a[1]], [a[0], a[3]], [a[2], a[3]]].every((q) => interiors.within(r.outline, q[0] / f, -q[1] / f)); };
         const near = []; for (let x = -10; x <= 10; x++) for (let y = -10; y <= 10; y++) if (x || y) near.push([x * 1.5 * k, y * 1.5 * k]); near.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]));
         // Whether a place lies in the room is told sooner than whether it is free.
         let to = null; for (let i = 0; i < near.length && !to; i++) { if (i % 20 === 19) yield; const p = [c[0] + near[i][0], c[1] + near[i][1]]; if (fits(p) && free(p)) to = p; }
-        if (to) r.at = [to[0] / f, -(to[1] - under / 2) / f]; stand(to || c);
+        // A room too small for its name has it where it lies least on another room's, with its middle in the room.
+        const on = (p) => stood.reduce((sum, b) => sum + Math.max(0, sheetApart.depth({ at: p, angle: 0, size }, sheetApart.boxed(b))), 0); let least = to ? 0 : on(c);
+        for (let i = 0; i < near.length && least; i++) { if (i % 20 === 19) yield; const p = [c[0] + near[i][0], c[1] + near[i][1]]; if (!interiors.within(r.outline, p[0] / f, -p[1] / f)) continue; const v = on(p); if (v < least) { least = v; to = p; } }
+        if (to) r.at = [to[0] / f, -(to[1] - (under - over) / 2) / f]; stand(to || c);
       }
     }
     /**
      * Where each door's and window's tag stands (P-1141): beside its opening toward the building's middle, else on its other side, past its leaf's swing or
      * further out, the first place that no line crosses and nothing else is written at. @param {any[]} fills fillsOf's @param {number[]} middle
-     * @param {{scale: number, k: number, within: (p: number[]) => boolean, lines: () => number[], taken: number[][]}} o taken as keynotesOf's boxes @returns {Map<any, number[]>}
+     * @param {{scale: number, k: number, within: (p: number[]) => boolean, lines: () => number[], taken: number[][], chains?: number[][], left?: Set<any>}} o left takes those with no room; taken as keynotesOf's boxes, chains where the measures along the sides are written, on the paper @returns {Map<any, number[]>}
      */
     function tagPlaces(fills, middle, o) {
       const out = new Map(); const list = fills.filter((f) => f.label); if (!list.length) return out;
       const f = 1000 / o.scale; const k = Math.max(1, o.k); const near = roomFor.nearOf(o.lines()); const far = (q) => Math.hypot(q[0] - middle[0], q[1] - middle[1]);
-      const taken = o.taken.map((b) => [b[0] * f - b[2], -b[1] * f - b[3], b[0] * f + b[4], -b[1] * f + b[5]]);
+      const taken = o.taken.map((b) => [b[0] * f - b[2], -b[1] * f - b[3], b[0] * f + b[4], -b[1] * f + b[5]]).concat(o.chains || []);
       for (const x of list) {
         const size = roomFor.sizeOf(x.label, k); const places = far(x.at[0]) <= far(x.at[1]) ? x.at.slice() : x.at.slice().reverse();
         if (x.ends) {
@@ -388,9 +403,15 @@
           const half = (Math.abs(n[0]) * size[0] + Math.abs(n[1]) * size[1]) / 2 / f; const reach = x.lines.flat().map((p) => (p[0] - m[0]) * n[0] + (p[1] - m[1]) * n[1]);
           const ways = [1, -1].map((s) => [s, Math.max(0, ...reach.map((v) => v * s)) + half + 0.8 / f]); if (places[0] === x.at[1]) ways.reverse();
           for (const step of [0, 2.5, 5, 8]) for (const [s, d] of ways) places.push([m[0] + n[0] * s * (d + (step * k) / f), m[1] + n[1] * s * (d + (step * k) / f)]);
+          // Beside the opening along its wall, where another's stands straight out from it.
+          const beside = (Math.abs(n[1]) * size[0] + Math.abs(n[0]) * size[1]) / f; for (const step of [0, 2.5]) for (const q of [0.6, -0.6, 1.1, -1.1, 0.3, -0.3, 1.6, -1.6, 2.4, -2.4, 3.2, -3.2]) for (const [s, d0] of ways) { const d = d0 + (step * k) / f; places.push([m[0] + n[0] * s * d - n[1] * q * beside, m[1] + n[1] * s * d + n[0] * q * beside]); }
         }
         const mm2 = places.filter((p) => o.within(p)).map((p) => [p[0] * f, -p[1] * f]); if (!mm2.length) { out.set(x.id, places[0]); continue; }
-        const c = roomFor.first(mm2, size, near(mm2[0], 60 * k), taken); taken.push(roomFor.around(c, size)); out.set(x.id, [c[0] / f, -c[1] / f]);
+        const lines = near(mm2[0], 60 * k); const box = (p) => sheetApart.boxed(roomFor.around(p, size)); const by = taken.filter((b) => Math.abs((b[0] + b[2]) / 2 - mm2[0][0]) < 60 * k + b[2] - b[0] && Math.abs((b[1] + b[3]) / 2 - mm2[0][1]) < 60 * k + b[3] - b[1]);
+        // The first that is free, else the one that lies least on what is written.
+        const cost = (p) => by.reduce((sum, b) => sum + Math.max(0, sheetApart.depth(box(p), sheetApart.boxed(b))), 0) + (roomFor.crosses(lines, p, size) ? 0.5 : 0); let c = mm2[0]; let least = Infinity; for (const p of mm2) { const v = cost(p); if (v < least) { least = v; c = p; } if (!v) break; }
+        // The boxes have a little air of their own: deeper than that a tag cannot be read, and is left out and counted.
+        if (o.left && least > 0.5 && cost(c) - (roomFor.crosses(lines, c, size) ? 0.5 : 0) > 0.5 * k) { o.left.add(x.id); continue; } taken.push(roomFor.around(c, size)); out.set(x.id, [c[0] / f, -c[1] / f]);
       }
       return out;
     }
@@ -552,13 +573,31 @@
      * @returns {Array<{shift: number, out: number}|null>} mm along from the step's middle and out from the line; null for one with room
      */
     function chainPlaces(steps, texts, k) {
-      const [lo, hi] = [Math.min(...steps.flat()), Math.max(...steps.flat())]; const put = /** @type {number[][]} */ ([]);
+      const [lo, hi] = [Math.min(...steps.flat()), Math.max(...steps.flat())]; const own = steps.map((_s, i) => roomFor.sizeOf(texts[i], k)[0]);
+      const put = steps.flatMap((s, i) => (own[i] <= Math.abs(s[1] - s[0]) - 0.4 ? [[(s[0] + s[1] - own[i]) / 2, (s[0] + s[1] + own[i]) / 2, 0]] : []));
       return steps.map((s, i) => {
-        const w = roomFor.sizeOf(texts[i], k)[0]; const mid = (s[0] + s[1]) / 2; if (w <= Math.abs(s[1] - s[0]) - 0.4) return null;
+        const w = own[i]; const mid = (s[0] + s[1]) / 2; if (w <= Math.abs(s[1] - s[0]) - 0.4) return null;
         const at = hi - lo > w + 0.8 ? Math.min(hi - w / 2 - 0.4, Math.max(lo + w / 2 + 0.4, mid)) : mid; let row = 0;
         while (row < 2 && put.some((p) => p[2] === row && p[0] < at + w / 2 + 0.3 && p[1] > at - w / 2 - 0.3)) row++;
         put.push([at - w / 2, at + w / 2, row]); return { shift: at - mid, out: 1.5 + row * 2.8 * k };
       });
+    }
+    /** The lines of a chain on the paper: those from the building to it, the slashes at its ends and its own last. @param {any} chain @param {number[]} ext @param {number} off @param {number} f millimetres on the paper for a metre */
+    function chainLines(chain, ext, off, f) {
+      const flat = chain.side[1] === 'y'; const at = ext[{ '-x': 0, '-y': 1, '+x': 2, '+y': 3 }[chain.side]] * f * (flat ? -1 : 1); const out = chain.side === '-y' || chain.side === '+x' ? 1 : -1; const pt = (v, d) => (flat ? [v * f, at + out * d] : [at + out * d, -v * f]);
+      return chain.at.flatMap((v) => [...pt(v, 1.5), ...pt(v, off + 1.2), ...pt(v - 0.9 / f, off - 0.9), ...pt(v + 0.9 / f, off + 0.9), ...pt(v - 0.9 / f, off + 0.9), ...pt(v + 0.9 / f, off - 0.9)]).concat(pt(chain.at[0], off), pt(chain.at[chain.at.length - 1], off));
+    }
+    /** Where a chain's measures are written, as a strip along it on both sides of its line, on the paper. @param {any} chain @param {number[]} ext @param {number} off @param {number} f @param {number} k */
+    function chainBoxes(chain, ext, off, f, k) {
+      const l = chainLines(chain, ext, off, f).slice(-4); const flat = chain.side[1] === 'y'; const wide = flat ? [0, 3.4 * k] : [3.4 * k, 0];
+      return [[Math.min(l[0], l[2]) - wide[0], Math.min(l[1], l[3]) - wide[1], Math.max(l[0], l[2]) + wide[0], Math.max(l[1], l[3]) + wide[1]]];
+    }
+    /** How much further out the next chain stands for one whose short steps have their measures in rows (P-2967). @param {any} chain @param {number} f @param {number} k */
+    function rowsRoom(chain, f, k) {
+      if (!chain) return 0; const steps = chain.at.slice(1).map((v, i) => [chain.at[i] * f, v * f]); const texts = steps.map((_s, i) => mm(chain.at[i + 1] - chain.at[i])); const [lo, hi] = [steps[0][0], steps[steps.length - 1][1]];
+      // Under the plan and on its right the overall measure is written towards the building, over its line as it is read.
+      const inward = chain.side === '-y' || chain.side === '+x'; const half = roomFor.sizeOf(mm((hi - lo) / f), k)[0] / 2;
+      return Math.max(0, ...chainPlaces(steps, texts, k).map((p, i) => { if (!p) return 0; const at = (steps[i][0] + steps[i][1]) / 2 + p.shift; const meets = inward && Math.abs(at - (lo + hi) / 2) < half + roomFor.sizeOf(texts[i], k)[0] / 2 + 0.5; return p.out + (2.9 + (meets ? 3.2 : 0)) * k - 4.5 * k; }));
     }
     /** A chain drawn outside its side, `off` mm out: each step measured, the way round that puts the measure outside. */
     function drawChain(ctx, toMm, chain, ext, off, h) {
@@ -579,12 +618,12 @@
     }
     /** The box of a measure's text, which stands on its line. @returns {{at: number[], angle: number, size: number[]}} */
     const textBox = (x, y, angle, text, k, gap = 0.6) => { const size = roomFor.sizeOf(text, k); const up = gap + (gap < 0 ? -1 : 1) * size[1] / 2; return { at: [x + Math.sin(angle) * up, y - Math.cos(angle) * up], angle, size }; };
-    /** A measure between two points on the paper (mm) with ticks, its text along it, `off` mm to the side of the measured line. `place` for one that its own step has no room for (chainPlaces). */
+    /** A measure between two points on the paper (mm) with ticks, its text along it, `off` mm to the side of the measured line. `place` for one that its own step has no room for (chainPlaces), or a wall's (sheet-apart `measures`, with `box`). */
     function measure(ctx, p, q, off, text, h, place = null) {
       const len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
       const nx = -(q[1] - p[1]) / len; const ny = (q[0] - p[0]) / len;
       const a = [p[0] + nx * off, p[1] + ny * off]; const b = [q[0] + nx * off, q[1] + ny * off];
-      if (ctx.dimension) { ctx.dimension(p, q, a, b, text, h.k || 1); return; }
+      if (ctx.dimension) { const box = place && place.box && (place.shift[0] || place.shift[1] || place.gap < 0) ? roomFor.readable(Math.atan2(q[1] - p[1], q[0] - p[0])) : null; ctx.dimension(p, q, a, b, text, h.k || 1, box === null ? null : textBox((a[0] + b[0]) / 2 + place.shift[0], (a[1] + b[1]) / 2 + place.shift[1], box, text, h.k || 1, place.gap).at); return; }
       ctx.setLineDash([]); ctx.lineWidth = h.LINE_THIN; ctx.strokeStyle = '#000000'; ctx.fillStyle = '#000000';
       ctx.beginPath();
       // Extension lines from the building to the measure, and a slash at each end, as building drawings mark them.
@@ -596,7 +635,7 @@
       const angle = roomFor.readable(Math.atan2(q[1] - p[1], q[0] - p[0]));
       const at = [(a[0] + b[0]) / 2 + (place ? place.shift[0] : 0), (a[1] + b[1]) / 2 + (place ? place.shift[1] : 0)];
       // Outside is over the line as it is read, or under it.
-      const gap = !place ? 0.6 : nx * Math.sin(angle) - ny * Math.cos(angle) >= 0 ? place.out : -place.out;
+      const gap = !place ? 0.6 : place.box ? place.gap : nx * Math.sin(angle) - ny * Math.cos(angle) >= 0 ? place.out : -place.out;
       ctx.save(); ctx.translate(at[0], at[1]); ctx.rotate(angle);
       ctx.font = h.font(h.SIZE.small); ctx.textAlign = 'center'; ctx.textBaseline = gap < 0 ? 'top' : 'bottom';
       if (h.texts) h.texts.push(textBox(at[0], at[1], angle, text, h.k || 1, gap));
@@ -631,24 +670,24 @@
       return views.lineIn(view, near, ext) && views.lineIn(view, near, [ext[0] - over[0], ext[1] - over[1], ext[2] + over[2], ext[3] + over[3]]);
     }
     /** A section's mark on the plan: a dash-dot line across, its letter at each end with its sheet's number (P-909) and an arrow the way it looks. */
-    function sectionMark(ctx, toMm, s, ext, h, over, own = 0) {
+    function sectionMark(ctx, toMm, s, ext, h, over, own = 0, places = null, others = []) {
       const ends = markEnds(s, ext, over);
-      if (!ends) return;
+      if (!ends) return; const K = Math.max(1, h.k || 1);
       ctx.layer = 'SECTIONS';
-      const a = toMm(ends[0]); const b = toMm(ends[1]);
+      const [a, b] = ends.map((e, i) => { const p = toMm(e); return places ? [p[0] + places[i].shift[0], p[1] + places[i].shift[1]] : p; });
       ctx.lineWidth = h.LINE_THIN; ctx.strokeStyle = '#000000'; ctx.fillStyle = '#000000';
       ctx.setLineDash([6, 1.2, 0.8, 1.2]);
-      for (const [p, q] of roomFor.past(a, b, h.texts || [])) { ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); }
+      for (const [p, q] of roomFor.past(a, b, (h.texts || []).concat(others))) { ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); }
       ctx.setLineDash([]);
       // A section looks to the left of its line: one along the model's X to +Y, up on the sheet.
-      const { view } = s.view ? s : views.section(s); const look = [view.look[0], -view.look[1] || 0];
+      const { view } = s.view ? s : views.section(s); const look = [view.look[0] * K, (-view.look[1] || 0) * K];
       ctx.font = h.font(h.SIZE.head, true); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      for (const e of [a, b]) {
+      for (const [i, e] of [a, b].entries()) {
         ctx.beginPath(); ctx.moveTo(e[0], e[1]); ctx.lineTo(e[0] + look[0] * 4, e[1] + look[1] * 4); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(e[0] + look[0] * 5.2, e[1] + look[1] * 5.2); ctx.lineTo(e[0] + look[0] * 3.4 - look[1] * 1, e[1] + look[1] * 3.4 + look[0] * 1); ctx.lineTo(e[0] + look[0] * 3.4 + look[1] * 1, e[1] + look[1] * 3.4 - look[0] * 1); ctx.closePath(); ctx.fill();
         ctx.fillText(s.id, e[0] - look[0] * 3, e[1] - look[1] * 3);
-        const on = sheetMarks.text(s.sheets, own);
-        if (on) { ctx.save(); ctx.font = h.font(h.SIZE.small); if (Math.abs(look[0]) > 0.5) ctx.textAlign = look[0] < 0 ? 'left' : 'right'; ctx.fillText(on, e[0] - look[0] * 5.5, e[1] - look[1] * 6.5); ctx.restore(); }
+        const on = places && places[[a, b].indexOf(e)].bare ? '' : sheetMarks.text(s.sheets, own);
+        if (on && places && places[i].way) { const c = places[i].boxes[2].at; const o = toMm([0, 0]); ctx.save(); ctx.font = h.font(h.SIZE.small); ctx.fillText(on, c[0] + o[0], c[1] + o[1]); ctx.restore(); } else if (on) { ctx.save(); ctx.font = h.font(h.SIZE.small); if (Math.abs(look[0]) > 0.5 * K) ctx.textAlign = look[0] < 0 ? 'left' : 'right'; ctx.fillText(on, e[0] - look[0] * 5.5, e[1] - look[1] * 6.5); ctx.restore(); }
       }
       ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     }
@@ -767,7 +806,8 @@
     function labelledOf(d, tags, elements, K, o) {
       if (!tags) return null;
       const f = 1000 / o.scale; const r = (sheetNotes.RADIUS + 0.4) * Math.max(1, o.k);
-      return sheetTags.place(elements, (id) => tags.get(id) || null, { scale: o.scale, k: o.k, box: o.box, taken: takenOf(d, o).concat((K ? K.marks : []).map((m) => [m.at[0] * f - r, -m.at[1] * f - r, m.at[0] * f + r, -m.at[1] * f + r])) });
+      const placed = sheetTags.place(elements, (id) => tags.get(id) || null, { scale: o.scale, k: o.k, box: o.box, taken: takenOf(d, o).concat((K ? K.marks : []).map((m) => [m.at[0] * f - r, -m.at[1] * f - r, m.at[0] * f + r, -m.at[1] * f + r])) });
+      return Object.assign(placed, { lacking: /** @type {any} */ (tags).lacking || [] });
     }
     /**
      * The labels of a plan with its road signs' codes among them (P-2226), as 3D and the plan in Rita write them. A sign's board is often over the cut and not
@@ -775,7 +815,7 @@
      */
     function codedOf(d, tags, codes, elements, K, o) {
       if (!codes.length) return labelledOf(d, tags, elements, K, o);
-      const all = new Map(tags || []); for (const x of codes) all.set(x.id, { lines: sheetTags.linesOf([x.text]), element: x.element });
+      const all = /** @type {any} */ (new Map(tags || [])); all.lacking = tags && /** @type {any} */ (tags).lacking; for (const x of codes) all.set(x.id, { lines: sheetTags.linesOf([x.text]), element: x.element });
       const drawn = new Set(elements.filter((e) => e.segs.length).map((e) => e.id)); const here = codes.filter((x) => !drawn.has(x.id)).map((x) => ({ id: x.id, segs: [x.at[0] - 0.02, x.at[1], x.at[0] + 0.02, x.at[1]], cut: false }));
       return labelledOf(d, all, elements.concat(here), K, o);
     }
@@ -800,7 +840,7 @@
     /** The lists a drawing asks for, as sections of the column (P-842). @param {any} d @param {any} K keynotesOf's @param {any} look viz/sheet-notes legendSection's */
     const listsOf = (d, K, look, T = null) => [T && T.left ? { heading: t('drawing.tags'), lines: [t('drawing.tags.left', { n: T.left })] } : null, K ? sheetNotes.keynoteSection(K.list) : null, d.legend ? sheetNotes.legendSection(Object.assign({ look: d.look, hidden: HIDDEN, crop: !!d.crop, keynotes: !!(K && K.list.length) }, look)) : null].filter(Boolean);
     /** What the lists have, for the tests. */
-    const listFacts = (K, lists, T = null, signs = []) => Object.assign({}, signs.length ? { signs } : {}, T ? { tags: T.tags, tagsLeft: T.left } : {}, K ? { keynotes: K.list, marks: K.marks } : {}, lists.some((s) => s.legend) ? { legend: lists.find((s) => s.legend).items.map((x) => x.text) } : {});
+    const listFacts = (K, lists, T = null, signs = []) => Object.assign({}, signs.length ? { signs } : {}, T ? { tags: T.tags, tagsLeft: T.left, tagsLacking: T.lacking || [] } : {}, K ? { keynotes: K.list, marks: K.marks } : {}, lists.some((s) => s.legend) ? { legend: lists.find((s) => s.legend).items.map((x) => x.text) } : {});
     /** Some names in a row, each once, and how many more there are. @param {string[]} list */
     const named = (list) => { const all = [...new Set(list.filter(Boolean))]; return all.slice(0, 12).join(', ') + (all.length > 12 ? ` + ${all.length - 12}` : ''); };
     /** The drawing's own texts, or their numbers, and the keynotes; in CAD, which has no column, the texts themselves. */
@@ -884,16 +924,19 @@
       // How far out the measures are: the walls', the chains past the openings and the overall ones outside them; the grid's tags stand past those.
       const off = 8 + 4.5 * (big - 1); const out = chains.length ? off + 4.5 * big : off;
       // Beside a linked building a chain stands past it, and the overall measures on the other side of the house when that is free (P-1035).
-      const offAt = (side, at) => sheetLinks.offsetOf(o.linked, whole, side, off, 4 * big, at); const outAt = (side, at) => sheetLinks.offsetOf(o.linked, whole, side, chains.some((c) => c.side === side) ? offAt(side, at) + 4.5 * big : out, 4 * big, at);
+      const offAt = (side, at) => sheetLinks.offsetOf(o.linked, whole, side, off, 4 * big, at); const outAt = (side, at) => sheetLinks.offsetOf(o.linked, whole, side, chains.some((c) => c.side === side) ? offAt(side, at) + 4.5 * big + rowsRoom(chains.find((c) => c.side === side), 1000 / at, big) : out, 4 * big, at);
       const overallAt = (at) => (!overall ? [] : [['-y', '+y'], ['-x', '+x']].map((pair) => { const far = pair.map((side) => outAt(side, at) - (chains.some((c) => c.side === side) ? off + 4.5 * big : out)); return pair[far[0] > 0.01 && far[1] < far[0] ? 1 : 0]; }));
-      const past = (side, at) => (overallAt(at).includes(side) ? outAt(side, at) + 4 * big : chains.some((c) => c.side === side) ? offAt(side, at) + 4 * big : walls.length ? 8 * big : 3);
+      const past = (side, at) => (overallAt(at).includes(side) ? outAt(side, at) + 4 * big : chains.some((c) => c.side === side) ? offAt(side, at) + 4 * big + rowsRoom(chains.find((c) => c.side === side), 1000 / at, big) : walls.length ? 8 * big : 3);
       const axes = d.grid === false ? [] : sheetGrid.axesOf(o.step); const over = MARGIN * 0.7 - 1e-6; const marksAt = (k, lower) => marked2.filter((p) => (lower ? p[k] <= ext[k] - over : p[k] >= ext[k + 2] + over)).map((p) => p[1 - k]);
       const gridAt = (at) => (axes.length ? sheetGrid.planGrid(axes, { ext, scale: at, k, crop: !!box, off: { left: past('-x', at), bottom: past('-y', at), right: past('+x', at), top: past('+y', at) }, marks: { top: marksAt(1, false), bottom: marksAt(1, true), left: marksAt(0, true), right: marksAt(0, false) } }) : null);
       // The sections' marks stand outside the measures of the sides they cross, letters, numbers and all (P-2887).
       const SECTION_SIDES = ['-x', '-y', '+x', '+y']; const crossing = SECTION_SIDES.map((side, i) => marked2.some((p) => (i < 2 ? p[i] < ext[i] - 0.01 : p[i - 2] > ext[i] + 0.01)));
       let tight = false; const markHalf = (i) => (i % 2 ? 1.3 * big : Math.max(1.6, ...crossed.map((s) => roomFor.sizeOf(sheetMarks.text(s.sheets, o.sheet && o.sheet[0]), big)[0] / 2)));
       const crossedAt = (at) => SECTION_SIDES.map((side, i) => { const own = (0.7 * parts.marginOf(at, !!box) * 1000) / at; return crossing[i] && !tight ? Math.max(own, past(side, at) + markHalf(i) + 0.5) : own; });
-      const crossedNeed = (at) => crossedAt(at).map((v, i) => (crossing[i] && !tight ? v + markHalf(i) + 0.5 : 0));
+      // Two sections near each other have their marks beside each other, or one of them a row further out (P-2967).
+      const markPlaces = (at, more = {}) => sheetApart.ends(crossed.map((s) => { const f = 1000 / at; const { view } = s.view ? s : views.section(s); return { id: String(s.id), words: sheetMarks.text(s.sheets, o.sheet && o.sheet[0]), look: [view.look[0], -view.look[1] || 0], ends: markEnds(s, ext, crossedAt(at).map((v) => v / f)).map((p) => [p[0] * f, -p[1] * f]) }; }), { k: big, ...more });
+      const rowsOut = (at) => { const out = [0, 0, 0, 0]; if (crossed.length > 1) markPlaces(at).forEach((x, i) => markEnds(crossed[i], ext).forEach((p, j) => SECTION_SIDES.forEach((_s, n) => { if (n < 2 ? p[n] < ext[n] - 0.01 : p[n - 2] > ext[n] + 0.01) out[n] = Math.max(out[n], x[j].out); }))); return out; };
+      const crossedNeed = (at) => { const more = tight ? [] : rowsOut(at); return crossedAt(at).map((v, i) => (crossing[i] && !tight ? v + more[i] + markHalf(i) + 0.5 : 0)); };
       // The elevations' marks (P-909) stand outside the measures and the axes' tags of their sides, on a plan shown whole.
       const fronts = ceiling || box ? [] : o.elevations || []; const SIDE_AT = { '-x': 0, '-y': 1, '+x': 2, '+y': 3 };
       const outside = (side, g, at) => Math.max(past(side, at), g ? g.need[SIDE_AT[side]] : 0);
@@ -903,13 +946,20 @@
       const room = axes.length || fronts.length || spill || neighbours || crossed.length ? (at) => { const g = gridAt(at); const need = g ? g.need.slice() : [0, 0, 0, 0]; if (neighbours) for (const side of ['-x', '-y', '+x', '+y']) need[SIDE_AT[side]] = Math.max(need[SIDE_AT[side]], past(side, at) + 2); crossedNeed(at).forEach((v, i) => { need[i] = Math.max(need[i], v); }); for (const x of viewsAt(at, g)) need[SIDE_AT[x.view.side]] = Math.max(need[SIDE_AT[x.view.side]], x.off + sheetMarks.TALL * big); return sheetLinks.wider(need, spill, at); } : null;
       let L = parts.layoutOf(ext, d, room);
       // The drawing's scale goes before the marks' room: where they would make it smaller, or leave the frame, they stand as near as the margin has them.
-      if (crossed.length) { tight = true; const near = parts.layoutOf(ext, d, room); if (near.scale < L.scale || (near.fits && !L.fits)) L = near; else tight = false; }
+      if (crossed.length) { tight = true; const near = parts.layoutOf(ext, d, room); if (near.scale < L.scale || (near.fits && !L.fits)) {
+          // The margin is air: where the frame holds the marks outside the measures at that scale, over the declaration, they stand there all the same (P-2967).
+          tight = false; const wide = parts.layoutOf(ext, Object.assign({}, d, { scale: near.scale }), room); const need = room ? room(near.scale) : [0, 0, 0, 0]; const m = (parts.marginOf(near.scale, !!box) * 1000) / near.scale; const tall = ((ext[3] - ext[1]) * 1000) / near.scale + Math.max(m, need[1]) + Math.max(m, need[3]);
+          if (!d.cell && wide.fits && tall <= parts.frameOf(wide.paper, wide.orientation).h - parts.FREE_BELOW) L = wide; else { tight = true; L = near; }
+        } else tight = false; }
       if (o.measure) return laidOut(ext, room, d, L);
       const scale = L.scale; const grid = gridAt(scale);
+      // A wall along the whole of a side is as long as the overall measure there, which stands once (P-2941).
+      const lone = walls.filter((w) => w.pts || !overallAt(scale).some((side) => { const k = side[1] === 'y' ? 0 : 1; const line = whole[{ '-x': 0, '-y': 1, '+x': 2, '+y': 3 }[side]]; return [w.a, w.b].every((p) => Math.abs(p[1 - k] - line) < 0.8) && Math.abs(Math.min(w.a[k], w.b[k]) - whole[k]) < 0.005 && Math.abs(Math.max(w.a[k], w.b[k]) - whole[k + 2]) < 0.005; }));
       const middle = [(whole[0] + whole[2]) / 2, (whole[1] + whole[3]) / 2];
       const rooms = (storey.rooms || []).map((r) => ({ name: String(r.name || ''), area: Math.round(areaOf(r.tris) * 10) / 10, at: middleOf(r.tris), outline: r.outline, height: r.height, paint: o.colours ? o.colours(r.id) : null, tag: (o.tags && o.tags.get(r.id)) || null })).filter((r) => !box || !r.at || within(r.at));
-      const beyond = crowded(measuredAt(walls, middle, scale, big), scale, big);
-      const insides = wanted('rooms') ? rooms.map((r) => parts.roomMeasures(r.outline || [], ringsOf, beyond).filter((m) => within(m.a) && within(m.b))) : []; yield; yield* clearing(rooms, signs, insides.flat(), scale, k, S0 ? sheetServices.clutter(S0.read, d.services, { ...S0, scale, k }) : null);
+      for (const r of rooms) r.lines = nameLines(r, 1000 / scale, k);
+      const beyond = crowded(measuredAt(lone, middle, scale, big), scale, big);
+      const insides = wanted('rooms') ? rooms.map((r) => parts.roomMeasures(r.outline || [], ringsOf, beyond).filter((m) => within(m.a) && within(m.b))) : []; yield; yield* clearing(rooms, signs, insides.flat(), scale, k, S0 ? sheetServices.clutter(S0.read, d.services, { ...S0, scale, k }) : { boxes: [], lines: (o.cuts || []).map((c) => c.segments).concat(ceiling ? [] : fills.flatMap((x) => x.lines.map(roomFor.chain))) });
       const details = detailsOf(o.details, whole, o.sheet);
       const paint = o.paint && !S0 ? (m) => o.paint(m, scale) : null;
       const total = rooms.reduce((s, r) => s + r.area, 0);
@@ -922,10 +972,11 @@
       if (legend) sections.unshift(legend);
       if (storey.truncated) sections.push({ heading: t('drawing.cut'), lines: [t('drawing.truncated')] });
       if (o.run) sections[sections.findIndex((s) => s.heading === t('drawing.rooms'))] = { heading: t('sheetrun.along'), lines: runLines(o.run, d.along) };
-      const roomBoxes = rooms.filter((r) => r.at).map((r) => { const w = Math.max(8, 0.9 * r.name.length + 2) * k; return [r.at[0], r.at[1], w, 4 * k, w, (4 + (r.tag ? r.tag.lines.length * sheetTags.LINE : 0)) * k]; });
-      const lines = () => roomFor.linesOf((o.cuts || [{ segments: storey.walls }]).map((c) => c.segments).concat(fills.flatMap((f) => f.lines.map(roomFor.chain)), measuredAt(walls, middle, scale, big)), scale);
+      const roomBoxes = rooms.filter((r) => r.at).map((r) => { const w = Math.max(8, 0.9 * Math.max(...r.lines.map((x) => x.length)) + 2) * k; return [r.at[0], r.at[1], w, (4 + (r.lines.length - 1) * NAME_LINE) * k, w, (4 + (r.tag ? r.tag.lines.length * sheetTags.LINE : 0)) * k]; });
+      const lines = () => roomFor.linesOf((o.cuts || [{ segments: storey.walls }]).map((c) => c.segments).concat(fills.flatMap((f) => f.lines.map(roomFor.chain)), measuredAt(lone, middle, scale, big)), scale);
       const lined = o.interiors && o.interiors.length || d.signs || fills.some((f) => f.label) ? lines() : [];
-      const beside = ceiling ? new Map() : tagPlaces(fills, middle, { scale, k, within, lines: () => lined, taken: roomBoxes }); const toMiddle = (f) => beside.get(f.id) || f.at[0];
+      const left = new Set(); const beside = ceiling ? new Map() : tagPlaces(fills, middle, { scale, k, within, lines: () => lined.concat(roomFor.linesOf(insides.flat().map((m) => [...m.a, ...m.b]).concat((o.below || []).map((e) => e.edges)), scale), chains.flatMap((c) => chainLines(c, whole, offAt(c.side, scale), 1000 / scale))), taken: roomBoxes, chains: chains.flatMap((c) => chainBoxes(c, whole, offAt(c.side, scale), 1000 / scale, big)).concat(overallAt(scale).flatMap((side) => chainBoxes({ side, at: side[1] === 'y' ? [whole[0], whole[2]] : [whole[1], whole[3]] }, whole, outAt(side, scale), 1000 / scale, big))), left }); if (left.size) { fills.forEach((x, i) => { if (left.has(x.id)) fills[i] = Object.assign({}, x, { label: '' }); }); sections.push({ heading: t('drawing.marks'), lines: [t('drawing.marks.left', { n: left.size })] }); }
+      const toMiddle = (f) => beside.get(f.id) || f.at[0];
       // The walls drawn from inside have their mark in the room (P-1007), clear of its name and the doors' tags.
       const f = 1000 / scale; const roomMarks = ceiling || !(o.interiors || []).length ? [] : sheetMarks.roomsOf(o.interiors.filter((w) => within(w.at)), rooms.filter((x) => x.at && x.outline).map((x) => { const b = roomBoxes.find((q) => q[0] === x.at[0] && q[1] === x.at[1]); return { at: x.at, name: b.slice(2), inside: (p) => interiors.within(x.outline, p[0], p[1]) }; }),
         { scale, k, own: o.sheet && o.sheet[0], lines: lined, taken: roomBoxes.map((b) => [b[0] * f - b[2], -b[1] * f - b[3], b[0] * f + b[4], -b[1] * f + b[5]]).concat(fills.filter((x) => x.label).map((x) => { const p = toMiddle(x); return roomFor.around([p[0] * f, -p[1] * f], roomFor.sizeOf(x.label, big)); })) });
@@ -933,6 +984,26 @@
       const places = { ext, box, scale, k, margin: L.margin, signs: signsOf(d, box, o.heights, { scale, k, lines: () => lined }),
         boxes: roomBoxes.concat(boxesOfMarks, ceiling ? [] : fills.filter((f) => f.label).map((f) => { const w = (0.8 * f.label.length + 1) * k; const p = toMiddle(f); return [p[0], p[1], w, 1.6 * k, w, 1.6 * k]; })).concat(grid ? grid.boxes : []),
         sides: overallAt(scale).concat(chains.map((c) => c.side)), out: Math.max(0, ...['-x', '-y', '+x', '+y'].map((side) => past(side, scale))) };
+      // The walls' own measures clear of the names, the tags and each other (P-2967), and what is written after them clear of them.
+      const straight = lone.filter((w) => !w.pts); const onPaper = (p) => [p[0] * f, -p[1] * f]; const textsAt = (b) => sheetApart.boxed([b[0] * f - b[2], -b[1] * f - b[3], b[0] * f + b[4], -b[1] * f + b[5]]);
+      const said = /** @type {any[]} */ ([]); const inside = insides.flat(); const wallAt = new Map(); yield; if (straight.length || inside.length) {
+        // Outside the measures of a side stand its marks.
+        const [e0, e1, e2, e3] = [ext[0] * f, -ext[3] * f, ext[2] * f, -ext[1] * f]; const far = [past('-x', scale), past('+y', scale), past('+x', scale), past('-y', scale)];
+        const beyondAll = [[e0 - far[0] - 40, e1 - 80, e0 - far[0], e3 + 80], [e0 - 80, e1 - far[1] - 40, e2 + 80, e1 - far[1]], [e2 + far[2], e1 - 80, e2 + far[2] + 40, e3 + 80], [e0 - 80, e3 + far[3], e2 + 80, e3 + far[3] + 40]].map(sheetApart.boxed);
+        const texts = places.boxes.map(textsAt).concat(beyondAll, sheetSigns.boxes(places.signs, scale, k).map(sheetApart.boxed), (d.notes || []).map((x) => sheetApart.boxed([x.at[0] * f - 1, -x.at[1] * f - 2.5 * k, x.at[0] * f + 1.8 * k * x.text.length, -x.at[1] * f + 2.5 * k])));
+        const drawn0 = roomFor.linesOf((o.cuts || [{ segments: storey.walls }]).map((c) => c.segments).concat(fills.flatMap((x) => x.lines.map(roomFor.chain))), scale).concat(chains.flatMap((c) => chainLines(c, whole, offAt(c.side, scale), f)));
+        const middle2 = onPaper(middle); const items = straight.map((w) => {
+          const a = onPaper(w.a); const b = onPaper(w.b); const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; const n = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len]; const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+          const side = (mid[0] - middle2[0]) * n[0] + (mid[1] - middle2[1]) * n[1] >= 0 ? 1 : -1;
+          // Not over a linked building beside the wall: then inside.
+          const over = (sign) => neighbours && o.linked.boxes.some((x) => { const p = [(mid[0] + n[0] * sign * 6 * big) / f, -(mid[1] + n[1] * sign * 6 * big) / f]; const r = (2 * big) / f; return p[0] > x[0] - r && p[0] < x[2] + r && p[1] > x[1] - r && p[1] < x[3] + r; });
+          const free = [side, -side].filter((s) => !over(s)); return { a, b, text: mm(w.length), sides: free.length ? free : [side] };
+        });
+        const all = inside.map((m) => ({ a: onPaper(m.a), b: onPaper(m.b), text: mm(m.length), sides: [1], off: 0 })).concat(/** @type {any} */ (items)); const whose = inside.concat(straight);
+        (yield* sheetApart.measures(all, { off: 4.5 * big, k: big, texts, lines: drawn0 })).forEach((x, i) => { if (x.on > LEAST_ON) return; wallAt.set(whose[i], x); said.push(x.box); });
+        if (wallAt.size < whose.length) sections.push({ heading: t('drawing.measures'), lines: [t('drawing.measures.left', { n: whose.length - wallAt.size })] });
+      }
+      places.boxes = places.boxes.concat(said.map((b) => { const [w, t2] = sheetApart.halves(b); return [b.at[0] / f, -b.at[1] / f, w, t2, w, t2]; }));
       yield; const S = S0 ? yield* sheetServices.laying(S0.read, d.services, { ...S0, box, scale, k, signs, walls: roomFor.linesOf((o.cuts || [{ segments: storey.walls }]).map((c) => c.segments), scale), ...edgeOf(L, d), taken: takenOf(d, places).concat(box ? [] : edgeOf(L, d).below) }) : null; if (S) { places.boxes = places.boxes.concat(sheetServices.boxesOf(S, scale)); sections.unshift(...sheetServices.sectionsOf(S, d.legend ? [] : signs.map((m) => m.symbol))); }
       yield; const K = keynotesOf(d, o.keys, (ceiling ? (o.below || []).map((e) => ({ id: e.id, segs: e.edges })) : []).concat((o.cuts || []).map((c) => ({ id: c.id, segs: c.segments }))), places);
       yield; const T = codedOf(d, o.tags, o.codes || [], markable(o.cuts, o.below), K, places);
@@ -972,17 +1043,11 @@
             yield; sheetGrid.drawGrid(ctx, toMm, grid, h);
             // Each wall's length along its axis, on the side away from the building's middle (outside for the outer walls).
             const mid = toMm(middle);
-            for (const w of walls) {
+            for (const w of lone) {
               if (w.pts) { measureBent(ctx, w.pts.map(toMm), mid, 4.5 * Math.max(1, k), mm(w.length), h); continue; }
-              const a = toMm(w.a); const b = toMm(w.b);
-              const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-              const n = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
-              const away = ((a[0] + b[0]) / 2 - mid[0]) * n[0] + ((a[1] + b[1]) / 2 - mid[1]) * n[1]; const side = away >= 0 ? 1 : -1;
-              // Not over a linked building beside the wall: then inside.
-              const over = (sign) => { const q = [(a[0] + b[0]) / 2 + n[0] * sign * 6 * big, (a[1] + b[1]) / 2 + n[1] * sign * 6 * big]; const o0 = toMm([0, 0]); return neighbours && o.linked.boxes.some((x) => { const p = [((q[0] - o0[0]) * scale) / 1000, (-(q[1] - o0[1]) * scale) / 1000]; const r = (2 * big * scale) / 1000; return p[0] > x[0] - r && p[0] < x[2] + r && p[1] > x[1] - r && p[1] < x[3] + r; }); };
-              measure(ctx, a, b, (over(side) && !over(-side) ? -side : side) * 4.5 * Math.max(1, k), mm(w.length), h);
+              const place = wallAt.get(w); if (place) measure(ctx, toMm(w.a), toMm(w.b), place.off, mm(w.length), h, place);
             }
-            for (const list of insides) for (const m of list) measure(ctx, toMm(m.a), toMm(m.b), 0, mm(m.length), h);
+            for (const m of inside) { const place = wallAt.get(m); if (place) measure(ctx, toMm(m.a), toMm(m.b), 0, mm(m.length), h, place); }
             ctx.layer = 'TAGS';
             ctx.fillStyle = '#000000'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = h.font(h.SIZE.small, true);
             // The tags inside, toward the building's middle, clear of the walls' measures outside.
@@ -999,12 +1064,16 @@
             for (const r of rooms) {
               if (!r.at) continue;
               const c = toMm(r.at);
-              ctx.font = h.font(h.SIZE.body, true); ctx.fillText(r.name || t('drawing.room.unnamed'), c[0], c[1] - 1.6 * k);
+              ctx.font = h.font(h.SIZE.body, true); r.lines.forEach((/** @type {string} */ x, /** @type {number} */ i) => ctx.fillText(x, c[0], c[1] - (1.6 + (r.lines.length - 1 - i) * NAME_LINE) * k));
               ctx.font = h.font(h.SIZE.small); ctx.fillText(ceiling && r.height ? t('drawing.room.height', { height: num(r.height, 2) }) : t('drawing.area', { area: num(r.area) }), c[0], c[1] + 1.8 * k);
               if (r.tag) r.tag.lines.forEach((line, i) => ctx.fillText(line, c[0], c[1] + (1.8 + (i + 1) * sheetTags.LINE) * k));
               const b = roomBoxes.find((x) => x[0] === r.at[0] && x[1] === r.at[1]); h.texts.push({ at: [c[0], c[1] + (b[5] - b[3]) / 2], angle: 0, size: [2 * b[2], b[3] + b[5]] });
             }
-            for (const s of crossed) sectionMark(ctx, toMm, s, ext, h, crossedAt(scale).map((v) => (v * scale) / 1000), o.sheet && o.sheet[0]);
+            const sideLines = () => { const q = 1000 / scale; return chains.flatMap((c) => chainLines(c, whole, offAt(c.side, scale), q)).concat(overallAt(scale).flatMap((side) => chainLines({ side, at: side[1] === 'y' ? [whole[0], whole[2]] : [whole[1], whole[3]] }, whole, outAt(side, scale), q))); };
+            // From the lines' ends to the frame, which the margin may go outside of.
+            const roomOut = () => { const fr = parts.frameOf(L.paper, L.orientation); const m = (parts.marginOf(scale, !!box) * 1000) / scale; return [fr.w, fr.h].map((v, i) => Math.min(m, (v - ((ext[i + 2] - ext[i]) * 1000) / scale) / 2) - 0.7 * m - 0.5); };
+            const zero = toMm([0, 0]); const moved = (b, s) => Object.assign({}, b, { at: [b.at[0] + s * zero[0], b.at[1] + s * zero[1]] }); const markAt = markPlaces(scale, tight ? { lines: sideLines(), room: roomOut(), texts: h.texts.map((b) => moved(b, -1)).concat(edgeOf(L, d).below.map(sheetApart.boxed)) } : {});
+            crossed.forEach((s, i) => sectionMark(ctx, toMm, s, ext, h, crossedAt(scale).map((v) => (v * scale) / 1000), o.sheet && o.sheet[0], markAt[i], markAt.flatMap((x, j) => (j === i ? [] : x.flatMap((e) => e.boxes.map((b) => moved(b, 1)))))));
             if (S) sheetServices.write(ctx, toMm, S, h);
             if (o.run) D.require('viz/run-marks').draw(ctx, toMm, o.run, ext, h);
             drawOwn(ctx, toMm, d, K, h, T, places);
@@ -1109,7 +1178,7 @@
           }),
         },
         label: head, ext, drawing: d, room, snaps: () => markable(section.cuts, section.beyond),
-        facts: { scale, fits: L.fits, details: details.map((x) => ({ id: x.id, scale: x.scale })), layered: (section.cuts || []).filter((c) => c.stack).length, levels: levels.length, width: ext[2] - ext[0], height: ext[3] - ext[1], at: section.at, cut: (section.cuts || []).length, ground: G, words: W, reserve: reserve.join(' '), beyond: (section.beyond || []).length,
+        facts: { scale, fits: L.fits, details: details.map((x) => ({ id: x.id, scale: x.scale })), layered: (section.cuts || []).filter((c) => c.stack).length, levels: levels.length, width: ext[2] - ext[0], height: ext[3] - ext[1], at: section.at, cut: (section.cuts || []).length, ground: G, words: W, reserve: reserve.join(' '), beyond: (section.beyond || []).length, empty: !(section.cuts || []).length && !(section.beyond || []).length,
           across, heights: heights ? heights.at.slice(1).map((v, i) => Math.round((v - heights.at[i]) * 1000)) : [], marked, ...sheetLinks.factsOf(o.linked), ...gridFacts(grid), ...listFacts(K, lists, T, places.signs) },
         // The drawing as IFC holds one (B-147): beyond the cut its view depth, else to the model's far side (reach).
         ifc: sectionIfcOf(view, look, ext, scale, typeof section.depth === 'number' ? section.depth : (section.reach || ext[2] - ext[0]), { notes: d.notes, signs: places.signs, grid, marks: marksFor(d, K), tags: T ? T.tags.filter((x) => x.element) : [], k, pad: box ? 0 : MARGIN }),
@@ -1334,18 +1403,22 @@
      */
     async function tagsOf(c, d, files = []) {
       if (!d.tags) return null;
-      const out = new Map(); const { valuesOf } = D.require('data/drawing-labels');
+      const out = /** @type {any} */ (new Map()); const { valuesOf, lacks } = D.require('data/drawing-labels'); const all = d.tags.map(() => new Map());
       for (const f of [{ id: c.id, slot: 0 }, ...files]) {
         const keys = f.slot ? await drawingsMod.keysOf(f.id) : c.keys; const guid = (id) => (keys.get(id) || {}).guid;
-        for (const g of d.tags) {
+        for (const [n, g] of d.tags.entries()) {
           const only = g.only ? new Set(g.only) : null; let values;
           // A mesh or a drawing among the linked files has no values to say.
           try { values = await valuesOf(f.id, g.cls, g.paths); } catch (err) { if (!f.slot) throw err; D.log('model-sheets', 'labels', err); break; }
-          for (const [id, v] of values) { const lines = only && !only.has(guid(id)) ? [] : sheetTags.linesOf(v); if (lines.length) out.set(f.slot + id, { lines, element: f.slot ? null : guid(id) || id }); }
+          for (const [id, v] of values) { all[n].set(f.slot + id, v); const lines = only && !only.has(guid(id)) ? [] : sheetTags.linesOf(v); if (lines.length) out.set(f.slot + id, { lines, element: f.slot ? null : guid(id) || id }); }
         }
       }
+      // A label that no element has a value for is said beside the drawing: a property written wrong looks the same as none.
+      out.lacking = d.tags.flatMap((/** @type {any} */ g, /** @type {number} */ n) => lacks(g.cls, g.paths, all[n]));
       return out;
     }
+    /** Whether something is written or set on a drawing by hand: free notes and signs. @param {any} d */
+    const addedTo = (d) => !!((d.notes && d.notes.length) || (d.signs && d.signs.length));
     /** The model's installations (analysis/service-parts), read once and only when a drawing asks for them; without any, an empty network. @param {any} c contextOf's */
     const servicesOf = async (c) => (c.services = c.services || (await D.require('analysis/service-parts').read(c.id)) || { parts: new Map(), systems: [] });
     /** The sections of the definition with their lines, to mark on the plans. */
@@ -1461,7 +1534,7 @@
       const style = (id) => { const grey = links && links.grey(id); const usual = grey ? links.look : styleOf(g.elements.get(id), inks); const own = grey || !d.look ? usual : lookedAt(usual, d.look, inks.ink); return asks(id) ? Object.assign({}, own, { dash: HIDDEN.dash, material: '', hatch: null, open: true, paint: undefined }) : own; };
       const quick = measure === true && !links; const unseen = quick || (measure === 'texts' && !links);
       const doc = drawingsMod.documentOf(c.documents, c.revisions, d);
-      const facts = Object.assign({}, c.facts, { doc, qr: d.qr && !quick ? await qrOf(c) : null });
+      const facts = Object.assign({}, c.facts, { doc, qr: d.qr && !quick ? await qrOf(c) : null, added: addedTo(d), name: drawingsMod.givenName(d) });
       const targets = { plan: 'PLAN_VIEW', ceiling: 'REFLECTED_PLAN_VIEW', section: 'SECTION_VIEW', elevation: 'ELEVATION_VIEW' };
       const paint = (material, scale) => hatch.paintOf(material, c.styles, { view: targets[d.kind], scale, ink: inks.ink, own: d.styles !== 'app' });
       // The details taken from this drawing: those of the same storey, line or side; a detail has none marked.
@@ -1601,7 +1674,7 @@
       if (!main) return null;
       // The sheet list asks only how the drawings share the sheet, and at what scales.
       if (measure === true) { const { cells: laid } = cells.arrange(items, parts.frameOf(main.paper, main.orientation)); const own = laid.filter((x) => x.item.o); return { paper: main.paper, cells: own.map((x) => x.item.o), scales: [...new Set(own.map((x) => x.scale))], site: {} }; }
-      const facts = Object.assign({}, c.facts, { doc: drawingsMod.documentOf(c.documents, c.revisions, d), qr: d.qr ? await qrOf(c) : null });
+      const facts = Object.assign({}, c.facts, { doc: drawingsMod.documentOf(c.documents, c.revisions, d), qr: d.qr ? await qrOf(c) : null, added: items.some((x) => x.o && addedTo(x.o.of)) });
       const made = await cells.compose(items, main, (kind, what) => titleOf(kind, what, facts));
       // Each drawing as the definition has it, for the steps to IFC and for CAD.
       const of = items.filter((i) => i.o).map((i) => i.o.of); made.cells.forEach((o, i) => { o.of = of[i]; });
@@ -1844,9 +1917,11 @@
     }
     /** Where a model lies on the map, for its overview map (viz/overview-map). @param {any} ds @returns {Promise<{crs: string, at: number[], ring: number[][]}|null>} */
     const placeOf = async (ds) => mapPlaceOf(await contextOf(ds));
-    /** Says to `options.tell` which drawings were not calculated exactly, and why. */
+    /** What stands on a drawing cannot say itself: that it was not calculated exactly and why, that it is larger than its paper, that nothing is on it, and which labels no element has. @param {any} f its facts */
+    const saidOf = (f) => [f.reserve || '', f.fits === false ? t('drawing.form.toobig') : '', f.empty ? t('drawing.empty') : '', ...(f.tagsLacking || [])].filter(Boolean).join(' ');
+    /** Says it to `options.tell`. */
     function tellOf(sheets, options) {
-      const said = sheets.flatMap((s) => s.cells || [s]).filter((o) => o.facts && o.facts.reserve).map((o) => `${o.label}: ${o.facts.reserve}`);
+      const said = sheets.flatMap((s) => s.cells || [s]).filter((o) => o.facts && saidOf(o.facts)).map((o) => `${o.label}: ${saidOf(o.facts)}`);
       if (said.length && options.tell) options.tell(said.join(' '));
     }
     /** The sheets built (viz/plan-sheet), the process guide's step marked. */

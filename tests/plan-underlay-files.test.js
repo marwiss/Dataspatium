@@ -260,6 +260,45 @@
     return 'ok';
   }, 90000);
 
+  test('underlays: a page lies in the scale it says as soon as it is laid, and another page in its own, but a scale a person gave stays (P-2975)', async (assert) => {
+    await bearbeta(); const u = D.require('data/underlays'); const holder = await importer.run(fixtures.ifcFile({ walls: 1 }), { format: 'model' }, null, 'Skalhus'); created.push(holder.id);
+    const JsPdf = await D.require('viz/export').ensurePdfLibs(); const doc = new JsPdf({ orientation: 'landscape', format: 'a3' }); ['SKALA 1:50 (A3)', 'SKALA 1:200 (A3)', 'PLAN 3'].forEach((x, i) => { if (i) doc.addPage(); doc.text(x, 20, 20); });
+    const docs = await importer.runFiles([new File([doc.output('arraybuffer')], 'skalor.pdf', { type: 'application/pdf' })], { format: 'documents' }, 'Skalor'); created.push(docs.id);
+    const el = document.createElement('div'); el.style.cssText = 'position:fixed;left:0;top:0;width:600px;height:400px'; document.body.appendChild(el); const view = await D.require('viz/ol-storey').create(el, STOREY); const line = document.createElement('div'); document.body.appendChild(line);
+    try {
+      const all = await datasets.list(); const ctl = D.require('ui/bearbeta/plan-underlays').create(fakeCtx, { view, datasetId: holder.id, storey: 'Plan 1', el: line, datasets: () => all }); await ctl.ready;
+      if (!ctl.state.open) line.querySelector('[data-plan-underlays-toggle]').querySelector('button').click();
+      const page = await ctl.add({ id: docs.id, kind: 'pdf' }); const wide = () => { const c = view.drawingsShown()[0].corners; return Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]); };
+      assert.equal(page.scale, 50); assert.ok(near(wide(), 21, 0.05), 'an A3 at 1:50 is 21 m wide: ' + wide()); const c = view.drawingsShown()[0].corners; assert.ok(nearPt([(c[0][0] + c[2][0]) / 2, (c[0][1] + c[2][1]) / 2], view.getCenter(), 0.01), 'in the middle of what shows');
+      const field = async (name) => /** @type {any} */ (await waitFor(() => line.querySelector(`[data-plan-underlay-field="${name}"]`), 5000, name)); const type = async (name, v) => { const f = await field(name); f.value = v; f.dispatchEvent(new Event('change')); }; assert.equal((await field('scale')).value, '50');
+      await type('page', '2'); await waitFor(() => page.scale === 200, 10000, 'the second page\'s own scale'); await waitFor(() => !ctl.state.loading.size && near(wide(), 84, 0.1), 10000, 'drawn in it');
+      await type('page', '3'); await waitFor(() => page.scale === 100, 10000, 'a page that says none at 1:100');
+      await type('scale', '75'); await type('page', '1'); await waitFor(() => page.page === 1 && !ctl.state.loading.size, 10000, 'the first page again'); await wait(200); assert.equal(page.scale, 75, 'what a person gave');
+      await ctl.flush(); assert.deepEqual((await u.read(holder.id)).map((x) => [x.page, x.scale]), [[1, 75]]); ctl.destroy();
+    } finally { view.destroy(); el.remove(); line.remove(); }
+    return 'ok';
+  }, 60000);
+
+  test('underlays: a room\'s name in the model stands on a ground of its own over a drawing, so that the drawing\'s text does not show through (P-2974)', async (assert) => {
+    await bearbeta(); const el = document.createElement('div'); el.style.cssText = 'position:fixed;left:0;top:0;width:600px;height:400px'; document.body.appendChild(el); const ring = [[0, 0], [10, 0], [10, 6], [0, 6], [0, 0]];
+    const view = await D.require('viz/ol-storey').create(el, Object.assign({}, STOREY, { outlines: [{ id: 5, type: 'IfcSpace', name: '101', called: 'SOVRUM', rings: [ring] }] }));
+    try {
+      // The drawing's text as a page of stripes in a colour nothing else has: what of it shows where the name stands is what would make it unreadable.
+      const c = document.createElement('canvas'); c.width = 500; c.height = 300; const g = /** @type {any} */ (c.getContext('2d')); g.fillStyle = '#fff'; g.fillRect(0, 0, 500, 300); g.fillStyle = '#f0f'; for (let x = 0; x < 500; x += 4) g.fillRect(x, 0, 2, 300);
+      const lie = [[0, 0], [10, 0], [10, 6], [0, 6]]; const drawn = async () => { view.map.renderSync(); await wait(250); view.map.renderSync(); };
+      /** The share of the pixels in a box round the room's middle that have the stripes' colour, and the text's extent there. */
+      const share = (w, h) => {
+        const at = view.map.getPixelFromCoordinate([5, 3]); let n = 0; let all = 0;
+        for (const own of /** @type {HTMLCanvasElement[]} */ (Array.from(el.querySelectorAll('canvas')))) { const r = own.width / own.clientWidth || 1; if (!own.width) continue; const d = /** @type {any} */ (own.getContext('2d')).getImageData(Math.round((at[0] - w / 2) * r), Math.round((at[1] - h / 2) * r), Math.round(w * r), Math.round(h * r)).data; all = Math.max(all, d.length / 4); for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] < 190 && d[i + 2] > 200 && d[i + 3] > 200) n++; }
+        return n / all;
+      };
+      view.setDrawing('page', { image: c, corners: lie, opacity: 1, visible: true }); await drawn();
+      assert.ok(share(300, 200) > 0.2, 'the page shows round the name: ' + share(300, 200)); assert.ok(share(56, 26) < 0.01, 'and not behind it: ' + share(56, 26));
+      view.drawingStyle('page', { visible: false }); await drawn(); assert.equal(share(300, 200), 0, 'the page hidden');
+    } finally { view.destroy(); el.remove(); }
+    return 'ok';
+  }, 60000);
+
   test('underlays: a picture lies the right way round on its corners, straight, turned and upside down, and never mirrored (G534)', async (assert) => {
     const el = document.createElement('div'); el.style.cssText = 'position:fixed;left:0;top:0;width:600px;height:400px'; document.body.appendChild(el);
     const view = await D.require('viz/ol-storey').create(el, STOREY);
@@ -305,10 +344,12 @@
       add.value = option.value; add.dispatchEvent(new Event('change'));
       const dialog = /** @type {any} */ (await waitFor(() => { const x = document.querySelector('[data-page-storeys-row]'); return x && x.closest('dialog'); }, 30000, 'the pages read'));
       const get = (what, page) => /** @type {any} */ (dialog.querySelector(`[data-page-storeys-${what}="${page}"]`));
-      assert.deepEqual([1, 2, 3, 4].map((p) => [get('name', p).value, get('on', p).checked]), [['Plan 2', true], ['Plan 1', true], ['Plan 3', true], ['Plan 4', false]], 'the pages\' own names, and an elevation left out');
+      assert.deepEqual([1, 2, 3].map((p) => [get('name', p).value, get('on', p).checked]), [['Plan 2', true], ['Plan 1', true], ['Plan 3', true]], 'the pages\' own names'); assert.ok(!get('on', 4).checked && !get('name', 4) && get('other', 4), 'and an elevation left out');
       assert.ok(get('known', 2) && !get('level', 2), 'the storey the model has keeps its level'); assert.deepEqual([get('level', 1).value, get('level', 3).value], ['3', '6']);
       assert.equal(/** @type {any} */ (dialog.querySelector('[data-page-storeys-scale]')).value, '100', 'the scale the pages say');
       const run = () => dialog.querySelector('[data-page-storeys-run] button').click();
+      // The elevation is read for its levels first; until then the dialog says so instead.
+      await waitFor(() => !dialog.querySelector('[data-page-storeys-levelling]'), 30000, 'the elevation read');
       get('name', 3).value = 'Plan 2'; get('name', 3).dispatchEvent(new Event('change')); run();
       assert.ok(dialog.isConnected && dialog.querySelector('[data-page-storeys-error]').textContent.includes('Plan 2'), 'two pages of one name are not laid');
       get('name', 3).value = 'Vind'; get('name', 3).dispatchEvent(new Event('change')); get('level', 3).value = '5,6'; get('level', 3).dispatchEvent(new Event('change')); run();
@@ -374,11 +415,12 @@
     const el = document.createElement('div'); el.style.cssText = 'position:fixed;left:0;top:0;width:600px;height:400px'; document.body.appendChild(el); const line = document.createElement('div'); document.body.appendChild(line);
     const view = await olStorey.create(el, STOREY); const host = { storeyList: () => [{ key: 'Plan 1', name: 'Plan 1', building: '', elevation: 0 }], load: async () => {}, add: (list) => ({ added: list.length }) };
     try {
-      const all = await datasets.list(); const ctl = D.require('ui/bearbeta/plan-underlays').create({ ui: { toast: { show: () => {} }, dialog: D.require('ui/overlays').dialog } }, { view, datasetId: holder.id, storey: 'Plan 1', el: line, datasets: () => all, parts: host }); await ctl.ready;
+      const all = await datasets.list(); const line2 = () => D.require('ui/bearbeta/plan-underlays').create({ ui: { toast: { show: () => {} }, dialog: D.require('ui/overlays').dialog } }, { view, datasetId: holder.id, storey: 'Plan 1', el: line, datasets: () => all, parts: host }); let ctl = line2(); await ctl.ready;
       const going = ctl.addPages(docs.id, 'stom.pdf');
       const place = /** @type {any} */ (await waitFor(() => { const x = /** @type {any} */ (document.querySelector('[data-page-storeys-place]')); return x && x.value === 'grid' ? x : null; }, 30000, 'the grid lines found'));
       const dialog = place.closest('dialog'); assert.ok(!dialog.querySelector('[data-page-storeys-gridless]') && !dialog.querySelector('[data-page-storeys-searching]'), 'both pages have them');
-      dialog.querySelector('[data-page-storeys-run] button').click(); await going;
+      // The plan is made anew while the dialog stands open, as when a tablet is turned: the one shown then has the pages.
+      ctl.destroy(); ctl = line2(); await ctl.ready; dialog.querySelector('[data-page-storeys-run] button').click(); await going; assert.deepEqual(ctl.state.items.map((x) => x.page), [1, 2], 'in the plan shown now');
       const [one, two] = (await u.read(holder.id)).map((x) => x.origin); assert.ok(nearPt([one[0] - 3.5, one[1] + 2], two, 0.02), JSON.stringify([one, two]));
       ctl.destroy(); return JSON.stringify([one, two]);
     } finally { for (const x of document.querySelectorAll('dialog[open]')) x.remove(); view.destroy(); el.remove(); line.remove(); }
@@ -530,6 +572,11 @@
       await ctl.flush();
       assert.deepEqual((await D.require('data/underlays').read(meta.id)).map((x) => r3(x.origin)), [r3(end)], 'kept with the model');
       same('after the calibration is kept');
+      // Hämta en fil: a drawing of the computer's lies under the storey at once, with the model still chosen (P-2914).
+      const files = D.require('platform/files'); const pick = files.pick; files.pick = async () => [new File([DXF], 'hämtad.dxf', { type: 'application/octet-stream' })];
+      try { root.querySelector('[data-plan-underlays-fetch] button').click(); await waitFor(async () => (await D.require('data/underlays').read(meta.id)).length === 2, 30000, 'the file fetched, laid and kept'); } finally { files.pick = pick; }
+      const got = (await datasets.list()).find((d) => d.name === 'hämtad'); assert.ok(got && got.source.beside, 'in the workspace too'); created.push(got.id);
+      assert.equal(shell.store.get().selectedId, meta.id, 'the model is still chosen'); await waitFor(() => { const v = root.querySelector('[data-model-plan] .dm-model-plan-map'); return v && v._dmStorey && v._dmStorey.drawingsShown().length === 2; }, 20000, 'both drawn');
       return 'ok';
     } finally {
       root.remove();

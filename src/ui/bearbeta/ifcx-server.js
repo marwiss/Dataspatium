@@ -42,7 +42,7 @@
         const said = String((err && err.message) || err); shell.log(said, 'error');
         // One who may see the layer but not change it can propose the change, where the server takes proposals.
         const can = err.status === 403 ? await from403(id) : null;
-        offer = !!(can && can.proposals && await ui.dialog.confirm(`${said} ${t('ifcxserver.propose.ask')}`, { okLabel: t('ifcxserver.propose') }));
+        offer = !!(can && can.proposals && await ui.dialog.confirm(...D.require('ui/careful').of('ifcx.propose', `${said} ${t('ifcxserver.propose.ask')}`)));
         if (!can || !can.proposals) ui.toast.show(said, { kind: 'error', timeout: 8000 });
       } finally { busy = false; }
       if (offer) await act(ctx, id, (from, picks) => from.send(id, { picks, proposal: true }), sentWords);

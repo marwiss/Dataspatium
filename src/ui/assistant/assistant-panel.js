@@ -68,7 +68,7 @@
             });
             ex.answer = r.answer; ex.usage = r.usage; ex.all = r.steps;
             s.messages = r.messages;
-            if (r.stopped === 'answered' && r.answer) assistant.remember({ task, answer: r.answer }).catch((err) => console.error('[assistant] memory', err));
+            if (r.stopped === 'answered' && r.answer) assistant.remember({ task, answer: r.answer, local: r.local }).catch((err) => console.error('[assistant] memory', err));
           } catch (err) {
             ex.error = String((err && err.message) || err);
             if (!s.task) s.task = task; // to send again, once what was wrong is mended
@@ -87,7 +87,7 @@
         function stepLine(step) {
           const state = step.ok ? t('assistant.step.ok') : step.refused ? t('assistant.step.refused') : t('assistant.step.failed');
           return h('li', { class: step.ok ? '' : 'dm-error', 'data-assistant-step': step.command },
-            h('span', { text: D.require('data/step-words').title(step.command, step.args), 'data-tip': step.command }), h('span', { text: ' · ' + state + (step.error && !step.refused ? ': ' + String(step.error).slice(0, 200) : '') }));
+            h('span', { text: D.require('data/step-words').title(step.command, step.args), 'data-tip': step.command }), h('span', { text: ' · ' + state + (step.held ? ': ' + step.held : step.error && !step.refused ? ': ' + String(step.error).slice(0, 200) : '') }));
         }
         function exchangeView(ex) {
           const writes = (ex.all || []).filter((x) => x.ok && x.writes).length;

@@ -15,8 +15,8 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('analysis/energy', ['data/datasets', 'analysis/schedule', 'viz/model-draw', 'data/rulesets', 'data/ruleset-choice', 'data/part-cases', 'analysis/curtain-parts', 'platform/turns', 'data/element-standing'], (datasets, schedule, draw, rulesets, choice, partCases, curtain, turns, standing) => {
-    /** The envelope's parts in the order shown. */
-    const PARTS = ['wall', 'curtainwall', 'window', 'rooflight', 'door', 'roof', 'floor'];
+    /** The envelope's parts in the order shown; those against the ground only where the act tells them apart (analysis/envelope-sides), and so with those to an unheated room. */
+    const PARTS = ['wall', 'curtainwall', 'window', 'rooflight', 'door', 'roof', 'floor', 'groundwall', 'groundfloor', 'innerwall', 'innerfloor', 'innerdoor'];
     /** The rules by edition (data/rulesets): Um's limit per kind of building (null: the rules do not apply) and U's per part for an alteration. */
     const RULES = Object.fromEntries(rulesets.list('SE', 'energy').map((s) => { const v = rulesets.valuesOf(s.id); return [s.key, { source: s.name, um: v.um, alter: v.alter }]; }));
     const BUILDINGS = ['house1', 'house2', 'multi', 'premises', 'small'];
@@ -47,8 +47,9 @@
      * The envelope of a model as above.
      * @param {string} id the model dataset
      * @returns {Promise<{elements: Array<{id: number, name: string, cls: string, storey: string, part: string, area: number|null, areaFrom: string, u: number|null, external: string}>,
-     *   unknown: number, unsaid: number[], gone: number}>} `external` 'property' (IsExternal) or 'kind' (a base or roof slab); `unknown` the elements that could be
-     *   part of the envelope but do not say whether they are external, `unsaid` which they are; `gone` how many are left out since they are to be demolished or are temporary
+     *   unknown: number, unsaid: number[], gone: number, inside: any[]}>} `external` 'property' (IsExternal) or 'kind' (a base or roof slab); `unknown` the elements that could be
+     *   part of the envelope but do not say whether they are external, `unsaid` which they are; `gone` how many are left out since they are to be demolished or are temporary;
+     *   `inside` the same of those that are not said to be external, their area only by a quantity
      */
     const envelopeOf = (id) => datasets.whole(id, () => envelopeOfNow(id));
     async function envelopeOfNow(id) {
@@ -77,7 +78,7 @@
       }
       const roofSlabs = rows.some((r) => partOf(r[1], kinds.get(Number(r[0]))) === 'roof' && String(r[1]).toUpperCase() !== 'IFCROOF');
       /** @type {number[]} */ const unsaid = [];
-      const chosen = [];
+      const chosen = []; const inside = /** @type {any[]} */ ([]);
       for (const r of rows) {
         if (pace.due()) await pace.rest();
         const eid = Number(r[0]); const cls = String(r[1]); const predefined = kinds.get(eid) || '';
@@ -87,12 +88,11 @@
         const p = props.get(eid) || {};
         const byKind = predefined === 'BASESLAB' || part === 'roof';
         const external = p.IsExternal === true ? 'property' : p.IsExternal === false ? '' : byKind ? 'kind' : null;
-        if (external === null) { unsaid.push(eid); continue; }
-        if (!external) continue;
+        if (external === null) unsaid.push(eid);
         const q = qtos.get(eid) || {};
         const name = AREA[part].find((k) => q[k] > 0) || '';
         const u = Number.isFinite(p.ThermalTransmittance) && p.ThermalTransmittance > 0 ? p.ThermalTransmittance : null;
-        chosen.push({ id: eid, name: String(r[2] || ''), cls, storey: String(r[3] || ''), part, area: name ? q[name] : null, areaFrom: name, u, external });
+        (external ? chosen : inside).push({ id: eid, name: String(r[2] || ''), cls, storey: String(r[3] || ''), part, area: name ? q[name] : null, areaFrom: name, u, external: external || '' });
       }
       // An element without an area quantity is measured on its body: one side of a wall, window, door or curtain wall, the plan of a
       // roof or floor (engines/ifc's take-off measures).
@@ -112,7 +112,7 @@
           }
         } catch (err) { D.log('energy', err); }
       }
-      return { elements: chosen, unknown: unsaid.length, unsaid, gone };
+      return { elements: chosen, unknown: unsaid.length, unsaid, gone, inside };
     }
 
     /**

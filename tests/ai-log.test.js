@@ -23,6 +23,7 @@
   const edit = (id, rowid, value) => ({ dataset: id, operation: 'edit_cell', params: JSON.stringify({ rowid, column: 'antal', value: String(value) }) });
   /** The newest entry of a command, once what it changed has been told. */
   async function newest(name) { await D.require('data/commands').looked(); return (await log().list()).entries.find((e) => !name || e.command === name); }
+  const shellFollow = () => localStorage.removeItem('dataspatium.ai.follow');
   async function withApp(fn, width = 1400) {
     await D.ensure(['flows']);
     const root = document.createElement('div'); root.style.cssText = `position:absolute; left:-10000px; top:0; width:${width}px; height:900px;`; document.body.appendChild(root);
@@ -104,9 +105,9 @@
         await waitFor(() => pill.getAttribute('data-ai-work') === 'asking', 5000, 'asking'); assert.ok(!pill.hidden && pill.textContent.includes(t('mode.bearbeta')), pill.textContent);
         await waitFor(() => shell.store.get().mode === 'bearbeta' && shell.store.get().selectedId === ds.id, 8000, 'the view there before the answer');
         assert.ok(root.querySelector('.dm-mode-btn[data-mode="bearbeta"][data-ai-here]'), 'the mode marked');
-        assert.ok(pill.querySelector('.dm-tb-ai-words').getBoundingClientRect().width > 0, 'the command in words is seen'); assert.equal(main.getAttribute('aria-label'), pill.querySelector('.dm-tb-ai-words').textContent, 'and is the name');
+        const line = root.querySelector('[data-ai-line]'); const seen = [pill.querySelector('.dm-tb-ai-words'), line].filter((x) => x.getBoundingClientRect().width > 0); assert.equal(seen.length, 1, 'the command in words is seen in one place'); assert.equal(line.textContent, pill.querySelector('.dm-tb-ai-words').textContent); assert.equal(main.getAttribute('aria-label'), pill.querySelector('.dm-tb-ai-words').textContent, 'and is the name');
         answer(true); assert.ok((await going).ok);
-        const tr = await waitFor(() => root.querySelector('dm-table .dm-tr[data-change="changed"]'), 8000, 'the row marked'); assert.ok(tr.querySelector('.dm-td[data-change="changed"]').textContent === '42' && tr.textContent.includes(t('compare.kind.label.changed')), 'the cell, and the change in words: ' + tr.textContent);
+        const tr = await waitFor(() => { const row = root.querySelector('dm-table .dm-tr[data-change="changed"]'); const cell = row && row.querySelector('.dm-td[data-change="changed"]'); return cell && cell.textContent === '42' ? row : null; }, 8000, 'the row marked, with its new value'); assert.ok(tr.querySelector('.dm-td[data-change="changed"]').textContent === '42' && tr.textContent.includes(t('compare.kind.label.changed')), 'the cell, and the change in words: ' + tr.textContent);
         await waitFor(() => pill.getAttribute('data-ai-work') === 'marks', 5000, 'at rest'); assert.ok(main.getAttribute('aria-label').includes(t('ailog.n.changed.one')) && main.getAttribute('aria-label') === main.getAttribute('data-tip'), 'the numbers in words: ' + main.getAttribute('aria-label')); assert.ok(pill.textContent.includes('~1') && root.querySelector('[data-ai-spoken]').getAttribute('aria-live') === 'polite', pill.textContent);
         pill.querySelector('[data-ai-marks-clear] button').click(); await waitFor(() => pill.hidden && !root.querySelector('dm-table .dm-tr[data-change]'), 5000, 'the marks gone');
         // What the person has written in the workspace holds the view.
@@ -118,6 +119,9 @@
         const held = run('apply_operation', edit(ds.id, 1, 44), { approve: () => new Promise((r) => { refuse = r; }) }); await waitFor(() => refuse, 5000, 'asked');
         pill.querySelector('[data-ai-stop] button').click(); refuse(true); const out = await held; off();
         assert.ok(!out.ok && turnedOff === 1, JSON.stringify(out)); assert.equal((await newest('apply_operation')).state, 'stopped');
+        // A flow that was stopped is told as such, not as a fault.
+        const stopper = new AbortController(); setTimeout(() => stopper.abort(), 200); await D.require('data/flows').run({ id: 'x-stoppad', name: 'Stoppat flöde', steps: [{ type: 'repeat', id: 'u', params: { until: 'round >= 50', wait_seconds: 1, max_rounds: 50 }, steps: [{ type: 'command', params: { command: 'list_datasets', args: {} } }] }] }, { signal: stopper.signal });
+        const said = await waitFor(() => Array.from(document.querySelectorAll('.dm-toast')).find((x) => x.textContent.includes('Stoppat flöde')), 5000, 'told'); assert.equal(said.getAttribute('data-kind'), 'info', said.outerHTML.slice(0, 200));
         // Turned off, the view stays; only a switch for the person does it.
         shell.store.set({ selectedId: other.id }); shell.aiWork.setFollow(false); await run('apply_operation', edit(ds.id, 1, 45)); await wait(100); assert.equal(shell.store.get().selectedId, other.id); shell.aiWork.setFollow(true);
       });
@@ -174,22 +178,47 @@
     try {
       await withApp(async (shell, root) => {
         let answer = /** @type {any} */ (null); const going = run('apply_operation', edit(ds.id, 1, 42), { approve: () => new Promise((r) => { answer = r; }) }); await waitFor(() => answer && root.querySelector('[data-ai-work="asking"] .dm-tb-ai-words'), 5000, 'asked');
-        const asking = root.querySelector('.dm-topbar').outerHTML;
+        assert.ok(root.querySelector('.dm-tb-ai-words').textContent.includes('Telefontabell'), 'the words name the dataset'); const asking = root.querySelector('.dm-topbar').outerHTML;
         answer(true); assert.ok((await going).ok); await waitFor(() => root.querySelector('[data-ai-work="marks"]'), 5000, 'at rest'); const marked = root.querySelector('.dm-topbar').outerHTML;
         shell.el.setAttribute('data-right', 'sheet'); await shell.showAiLog(); assert.equal(shell.el.getAttribute('data-right'), 'closed', 'the inspector does not lie over the log'); const head = root.querySelector('.dm-drawer-head').outerHTML;
         const unmark = root.querySelector('[data-ai-log-unmark]'); assert.ok(!unmark.closest('[hidden]'), 'the marks are taken away from the log too');
         const css = ['tokens', 'base', 'components'].map((n) => 'src/ui/design/' + n + '.css').concat('src/ui/shell/shell.css').map((p) => `<link rel="stylesheet" href="${new URL('../' + p, location.href).href}">`).join('');
         frame.srcdoc = `<!doctype html>${css}<body style="margin:0">${asking}${marked}<section class="dm-drawer">${head}</section><div class="dm-dialog"><span class="dm-tb-ai-counts"><span data-change="added">+1</span><span data-change="changed">~1</span></span></div>`;
         await new Promise((r) => { frame.onload = r; document.body.append(frame); }); const page = /** @type {Document} */ (frame.contentDocument); const bars = page.querySelectorAll('.dm-topbar');
-        const within = (el, what) => { const r = el.getBoundingClientRect(); assert.ok(r.width > 0 && r.left >= -0.5 && r.right <= 390.5, `${what}: ${r.left} to ${r.right}`); };
-        within(bars[0].querySelector('.dm-tb-ai-words'), 'the words'); within(bars[0].querySelector('[data-ai-stop]'), 'Stopp'); assert.deepEqual(Array.from(bars, (x) => x.querySelector('.dm-tb-save').getBoundingClientRect().width > 0), [false, true], 'Stopp has the saved mark\'s place while it stands'); for (const b of page.querySelectorAll('.dm-drawer-head :is(button, dm-switch)')) if (!b.closest('[hidden]')) within(b, 'in the log\'s head ' + b.outerHTML.slice(0, 80));
+        const within = (el, what, width = 390) => { const r = el.getBoundingClientRect(); assert.ok(r.width > 0 && r.left >= -0.5 && r.right <= width + 0.5, `${what}: ${r.left} to ${r.right}`); };
+        within(bars[0].querySelector('[data-ai-stop]'), 'Stopp'); assert.deepEqual(Array.from(bars, (x) => x.querySelector('.dm-tb-save').getBoundingClientRect().width > 0), [false, true], 'Stopp has the saved mark\'s place while it stands'); for (const b of page.querySelectorAll('.dm-drawer-head :is(button, dm-switch)')) if (!b.closest('[hidden]')) within(b, 'in the log\'s head ' + b.outerHTML.slice(0, 80));
         const top = page.querySelector('.dm-drawer-head').getBoundingClientRect(); for (const b of page.querySelectorAll('.dm-drawer-head :is(button, dm-switch)')) if (!b.closest('[hidden]')) assert.ok(b.getBoundingClientRect().bottom <= top.bottom + 1, 'the head holds its rows, above the log: ' + b.getBoundingClientRect().bottom + ' in ' + top.bottom);
         for (const name of ['undo-last', 'marks-clear']) assert.equal(bars[1].querySelector(`[data-ai-${name}]`).getBoundingClientRect().width, 0, name + ' is in the log on a phone'); within(bars[1].querySelector('.dm-tb-ai-counts'), 'the number');
         for (const n of page.querySelectorAll('.dm-dialog [data-change]')) assert.ok(n.getBoundingClientRect().width > 0, 'the dialog keeps every number');
+        frame.style.width = '768px'; await waitFor(() => page.documentElement.clientWidth === 768, 3000, 'a tablet'); within(bars[1].querySelector('.dm-tb-ai-counts'), 'the number on a tablet', 768);
+        shell.toggle('drawer'); shell.el.setAttribute('data-right', 'sheet'); shell.toggle('drawer'); assert.equal(shell.el.getAttribute('data-right'), 'closed', 'nor when the log is opened from elsewhere');
         unmark.querySelector('button').click(); await waitFor(() => unmark.closest('[hidden]') && !marks.ids().length, 5000, 'the marks gone'); shell.toggle('drawer');
       });
     } finally { frame.remove(); await datasets.remove(ds.id); }
     return 'ok';
+  }, 60000);
+
+  test('ai at work: what the AI does is said on a line that covers nothing one works with, at any width, and moves nothing above it or below (P-2913)', async (assert) => {
+    const ds = await table('En tabell med ett ganska långt namn'); const frame = document.createElement('iframe'); frame.style.cssText = 'position:absolute; left:-20000px; width:1400px; height:900px; border:0'; const said = [];
+    try {
+      await withApp(async (shell, root) => {
+        shell.store.set({ selectedId: ds.id }); shell.aiWork.setFollow(false); await shell.activate('hantera'); await waitFor(() => root.querySelector('.dm-left input') && root.querySelector('.dm-center :is(h1, h2)'), 8000, 'Hantera');
+        let answer = /** @type {any} */ (null); const going = run('apply_operation', edit(ds.id, 1, 42), { approve: () => new Promise((r) => { answer = r; }) }); await waitFor(() => answer && !root.querySelector('[data-ai-line]').hidden, 5000, 'asked');
+        const html = shell.el.outerHTML; answer(false); await going; const css = ['tokens', 'base', 'components'].map((n) => 'src/ui/design/' + n + '.css').concat('src/ui/shell/shell.css').map((p) => `<link rel="stylesheet" href="${new URL('../' + p, location.href).href}">`).join('');
+        frame.srcdoc = `<!doctype html>${css}<body style="margin:0">${html}`; await new Promise((r) => { frame.onload = r; document.body.append(frame); }); const page = /** @type {Document} */ (frame.contentDocument); const view = /** @type {any} */ (frame.contentWindow);
+        const bar = page.querySelector('.dm-topbar'); const el = page.querySelector('.dm-shell'); const line = /** @type {HTMLElement} */ (page.querySelector('[data-ai-line]')); if (!/dm-fit-/.test(bar.className)) bar.classList.add('dm-fit-4');
+        /** What is seen of an element: its box within every ancestor that cuts it off. */
+        const box = (/** @type {Element} */ x) => { let { left, top, right, bottom } = x.getBoundingClientRect(); for (let a = x.parentElement; a; a = a.parentElement) if (view.getComputedStyle(a).overflow !== 'visible') { const r = a.getBoundingClientRect(); left = Math.max(left, r.left); top = Math.max(top, r.top); right = Math.min(right, r.right); bottom = Math.min(bottom, r.bottom); } return { left, top, right, bottom }; };
+        for (const [w, h, left] of /** @type {Array<[number, number, string]>} */ ([[1400, 900, 'open'], [768, 1024, 'open'], [390, 844, 'closed'], [390, 844, 'sheet']])) {
+          frame.style.width = w + 'px'; frame.style.height = h + 'px'; el.setAttribute('data-left', left); await waitFor(() => page.documentElement.clientWidth === w, 3000, String(w)); await wait(200);
+          const all = Array.from(page.querySelectorAll('button, input, select, textarea, a, h1, h2, h3, [role="tab"], .dm-tree-row, .dm-view-bar')).filter((x) => !line.contains(x)); const at = () => all.map((x) => { const b = box(x); return b.right - b.left > 1 && b.bottom - b.top > 1 ? b : null; });
+          line.hidden = true; const before = at(); line.hidden = false; const now = at(); const l = box(line); const name = `${w} ${left}`; assert.ok(l.right - l.left > w * 0.9 && l.bottom - l.top > 12 && l.left >= 0 && l.right <= w + 0.5 && l.bottom <= h + 0.5, name + ': the line is seen ' + JSON.stringify(l)); assert.equal(page.querySelectorAll('.dm-tb-ai-words').length, 1); assert.equal(page.querySelector('.dm-tb-ai-words').getBoundingClientRect().width, 0, name + ': said once');
+          let n = 0; for (let i = 0; i < all.length; i++) { const b = now[i]; if (!b) continue; n++; const over = [Math.min(b.right, l.right) - Math.max(b.left, l.left), Math.min(b.bottom, l.bottom) - Math.max(b.top, l.top)]; assert.ok(over[0] <= 0.5 || over[1] <= 0.5, `${name}: covers ${all[i].outerHTML.slice(0, 160)} by ${over}`); const was = before[i]; if (was) assert.ok(Math.abs(was.top - b.top) < 1 && Math.abs(was.left - b.left) < 1, `${name}: moves ${all[i].outerHTML.slice(0, 160)} from ${was.top} to ${b.top}`); }
+          assert.ok(n > 10, name + ': ' + n + ' things to work with'); said.push(name + ': ' + n);
+        }
+      });
+    } finally { shellFollow(); frame.remove(); await datasets.remove(ds.id); }
+    return said.join(', ');
   }, 60000);
 
   test('ai log: the tab beside the events lists the commands, shows where, undoes and empties', async (assert) => {
@@ -242,6 +271,11 @@
         const third = wall('Vägg C', 12); m.contain(m.storeys[0], [third]); const bytes = new Uint8Array(await m.file().arrayBuffer());
         marks.propose(model.id, { by: 'elements', kinds: { [third]: 'added' }, removed: [], bytes }); await waitFor(() => host() && host().shownIds().map(Number).includes(third), 30000, 'the proposal drawn');
         marks.propose(model.id, null); await waitFor(() => host() && host().shownIds().length === 2 && !host().shownIds().map(Number).includes(third), 30000, 'the model again');
+        // With one object shown alone it stays alone, beside what is asked for, and is alone again after (P-2884).
+        const alone = () => root.querySelector('.dm-model-host:not(.dm-model-plan) canvas').getAttribute('data-model-shown'); await D.require('data/open-in').open({ store: shell.store, shell }, model.id, { openElement: { datasetId: model.id, id: a, ids: [a] } }, 'look'); await waitFor(() => root.querySelector('.dm-right').textContent.includes('Vägg A'), 10000, 'chosen: ' + root.querySelector('.dm-right').textContent.slice(0, 200)); await waitFor(() => host(), 10000, 'drawn');
+        root.querySelector('[data-model-isolate] button').click(); await waitFor(() => alone() === '1', 10000, 'one alone');
+        marks.propose(model.id, { by: 'elements', kinds: { [third]: 'added' }, removed: [], bytes }); await waitFor(() => host() && host().shownIds().map(Number).includes(third), 30000, 'the proposal beside it'); assert.ok(!host().shownIds().map(Number).includes(b), 'the hidden stays hidden: ' + host().shownIds());
+        marks.propose(model.id, null); await waitFor(() => host() && host().shownIds().map(Number).join() === String(a), 30000, 'alone again');
       });
     } finally { await datasets.remove(map.id); await datasets.remove(model.id); }
     return 'ok';

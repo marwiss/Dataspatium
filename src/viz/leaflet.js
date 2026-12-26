@@ -223,7 +223,7 @@
         }
         ranges.forEach((r, i) => { if (!r.color) r.color = lerp(tk.sequential[0], tk.sequential[1], ranges.length === 1 ? 1 : i / (ranges.length - 1)); if (!r.label) r.label = `${fmt(r.lower)} – ${fmt(r.upper)}`; });
         const colorFor = (v) => { if (typeof v !== 'number') return null; const r = ranges.find((x, i) => v >= x.lower && (v < x.upper || (i === ranges.length - 1 && v <= x.upper))) || (v > ranges[ranges.length - 1].upper ? ranges[ranges.length - 1] : null); return r ? r.color : null; };
-        return { styleOf: (props) => { const c = colorFor(props[by.column]); return Object.assign(base(c || tk.grid), c ? {} : { fillOpacity: Math.min(st.fillOpacity, 0.2) }); }, legend: ranges.map((r) => ({ color: r.color, label: r.label })) };
+        return { styleOf: (props) => { const c = colorFor(props[by.column]); return Object.assign(base(c || tk.grid), c ? {} : { fillOpacity: Math.min(st.fillOpacity, 0.2) }); }, legend: ranges.map((r) => ({ color: r.color, label: r.label })).concat(ranges.length && values.some((v) => colorFor(v) === null) ? [{ color: tk.grid, label: D.t('map.legend.novalue') }] : []) };
       }
       // Categories in order of appearance, with fixed colours (QGIS) where given and the palette otherwise.
       const fixed = by.values && typeof by.values === 'object' ? by.values : {};
@@ -709,8 +709,12 @@
     }
     /** The layers in the legend's order: the topmost first, as in the list of layers; a comprehensive plan's symbols keep the plan's own order. */
     const legendOrder = (layers) => (layers.some((l) => l.legend[0] && l.legend[0].sym) ? layers : layers.slice().reverse());
-    /** A legend's entries: a layer's own (with a comprehensive plan's group headings), or the layer's name. */
-    const legendEntries = (prepared) => legendOrder(prepared.layers).flatMap((l) => (l.legend.length > 1 || (l.legend[0] && l.legend[0].sym) ? (l.layer.codes ? l.legend.map((e) => (e.sym && e.sym.code ? Object.assign({ code: e.sym.code }, e) : e)) : l.legend) : l.legend.map((e) => Object.assign({}, e, { label: e.label || l.layer.name }))));
+    /** What a layer's legend is of: its name, and the column its colours stand for. @param {any} layer */
+    const legendHead = (layer) => { const by = layer.colorBy || {}; return ['category', 'graduated'].includes(by.mode) && by.column ? [layer.name, by.column].filter(Boolean).join(': ') : String(layer.name || ''); };
+    /** How strongly a layer's areas and points are filled, so that the legend has the colour the map shows; a line is drawn in full. @param {any} l prepare's layer */
+    const seenOf = (l) => { const kind = (((l.features || [])[0] || {}).geometry || {}).type || ''; const fill = numberIn((l.layer.style || {}).fillOpacity, 0, 1, 0.45); return /Line/.test(kind) ? 1 : /Point/.test(kind) ? Math.max(0.6, fill) : Math.max(0.15, fill); };
+    /** A legend's entries: a layer's own (under what its colours stand for, or a comprehensive plan's group headings), or the layer's name. */
+    const legendEntries = (prepared) => legendOrder(prepared.layers).flatMap((l) => (l.legend.length > 1 || (l.legend[0] && l.legend[0].sym) ? (l.layer.codes ? l.legend.map((e) => (e.sym && e.sym.code ? Object.assign({ code: e.sym.code }, e) : e)) : l.legend.map((e) => (e.sym ? e : Object.assign({ group: legendHead(l.layer), seen: seenOf(l) }, e)))) : l.legend.map((e) => Object.assign({ seen: seenOf(l) }, e, { label: e.label || l.layer.name }))));
     /**
      * The legend as SVG in the top right corner: entries with their swatch, and for a comprehensive plan the groups as headings
      * and each swatch with its fill, hatch and dash (its own <defs>, so that the PNG can draw it alone).
@@ -720,7 +724,7 @@
       const rows = [];
       let group = null;
       for (const e of legendEntries(prepared)) {
-        if (e.group && e.group !== group) { group = e.group; rows.push({ head: e.group }); }
+        if (e.group && e.group !== group) { group = e.group; rows.push({ head: e.group }); } else if (!e.group && group) { group = null; rows.push({ head: ' ' }); }
         rows.push(e);
         if (rows.length >= 32) break;
       }
@@ -731,7 +735,7 @@
       const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
       const cut = (s) => (s.length > 38 ? s.slice(0, 37) + '…' : s);
       const defs = [];
-      const swatch = (e, sx, sy) => (!e.sym || !op ? `<rect x="${sx}" y="${sy}" width="12" height="12" rx="2" fill="${escAttr(e.color)}" stroke="${tk.border}"/>` : opSwatchSvg(op, e.sym, sx, sy, defs, 'dmlh') + (e.code ? codeSvg(e.code, [sx + 11, sy + 6]) : ''));
+      const swatch = (e, sx, sy) => (!e.sym || !op ? `<rect x="${sx}" y="${sy}" width="12" height="12" rx="2" fill="${escAttr(e.color)}" fill-opacity="${num(e.seen === undefined ? 1 : e.seen)}" stroke="${tk.border}"/>` : opSwatchSvg(op, e.sym, sx, sy, defs, 'dmlh') + (e.code ? codeSvg(e.code, [sx + 11, sy + 6]) : ''));
       const body = rows.map((e, i) => {
         const ry = y + 8 + i * lineH;
         if (e.head) return `<text x="${x + 8}" y="${ry + 10}" font-weight="bold">${esc(cut(e.head))}</text>`;
@@ -776,6 +780,30 @@
     }
     /** The layers' credits, each once. @returns {string[]} */
     const creditsOf = (prepared) => Array.from(new Set(prepared.layers.map((l) => l.credit).filter(Boolean)));
+    /** A written label's text, cut to a line. @param {any} item prepare's layer @param {any} f @returns {string} */
+    const writtenOf = (item, f) => { const v = item.layer.written && item.layer.label ? (f.properties || {})[item.layer.label] : null; const s = v === null || v === undefined ? '' : typeof v === 'number' ? D.require('ui/i18n').formatNumber(v) : String(v).replace(/\s+/g, ' ').trim(); return s.length > 40 ? s.slice(0, 39) + '…' : s; };
+    /**
+     * The labels written beside the objects (a layer's `written`): in an area where it is widest, beside a point, on the middle of a line. The topmost
+     * layer first, and a label that would lie on another is left out.
+     */
+    function labelsSvg(prepared, tr, tk, size) {
+      const out = []; const taken = /** @type {number[][]} */ ([]);
+      for (const item of prepared.layers.slice().reverse()) {
+        if (!item.layer.written || !item.layer.label) continue;
+        const pg = D.require('data/plan-geometry');
+        for (const f of item.features) {
+          const s = writtenOf(item, f); if (!s) continue; const sh = shapes(f.geometry, tr); const w = s.length * 6.4 + 6;
+          const best = sh.rings.reduce((m, rings) => { const a = Math.abs(pg.ringArea(rings[0])); return a > m.a ? { a, rings } : m; }, { a: 0, rings: /** @type {any} */ (null) });
+          const line = sh.lines.reduce((m, l) => (l.length > m.length ? l : m), []);
+          const at = best.rings ? pg.pole(best.rings, 1) : line.length ? [0, 1].map((k) => (line[Math.floor((line.length - 1) / 2)][k] + line[Math.ceil((line.length - 1) / 2)][k]) / 2) : sh.points.length ? [sh.points[0][0] + w / 2 + (Number((item.layer.style || {}).radius) || 6), sh.points[0][1]] : null;
+          if (!at) continue; const box = [at[0] - w / 2, at[1] - 8, at[0] + w / 2, at[1] + 8];
+          if (box[2] < 0 || box[3] < 0 || box[0] > size[0] || box[1] > size[1] || taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
+          taken.push(box); const a = `x="${num(at[0])}" y="${num(at[1] + 4)}" text-anchor="middle"`;
+          out.push(`<text ${a} fill="${tk.background}" stroke="${tk.background}" stroke-width="3" stroke-linejoin="round">${escAttr(s)}</text><text ${a} fill="${tk.text}">${escAttr(s)}</text>`);
+        }
+      }
+      return out.length ? `<g font-family="${escAttr(tk.font)}" font-size="12" font-weight="600">${out.join('')}</g>` : '';
+    }
     /** The layers as an SVG document (no tiles); `size.to` places [lon, lat] on it when it is not drawn in Web Mercator (viz/map-picture). */
     function drawSvg(prepared, def, size) {
       const tk = theme.tokens();
@@ -809,7 +837,7 @@
         }
       }
       if (patterns.size) parts.splice(1, 0, `<defs>${Array.from(patterns.values()).map((x) => op.svgPattern(x.id, x.kind, x.color)).join('')}</defs>`);
-      parts.push(codesSvg(prepared, tr), legendSvg(prepared, def, width, tk), headingSvg(size.heading, tk), size.thumbnail ? '' : creditSvg(prepared, width, height, tk), '</svg>');
+      parts.push(codesSvg(prepared, tr), size.thumbnail ? '' : labelsSvg(prepared, tr, tk, [width, height]), legendSvg(prepared, def, width, tk), headingSvg(size.heading, tk), size.thumbnail ? '' : creditSvg(prepared, width, height, tk), '</svg>');
       return parts.join('\n');
     }
     /** The layers drawn on a canvas as PNG (no tiles). */
@@ -846,7 +874,7 @@
           if (s.text) measures.canvasText(ctx, s.text, valueAt(f.geometry, tr));
         }
       }
-      const over = codesSvg(prepared, tr) + legendSvg(prepared, def, width, tk) + headingSvg(size.heading, tk) + (size.thumbnail ? '' : creditSvg(prepared, width, height, tk));
+      const over = codesSvg(prepared, tr) + (size.thumbnail ? '' : labelsSvg(prepared, tr, tk, [width, height])) + legendSvg(prepared, def, width, tk) + headingSvg(size.heading, tk) + (size.thumbnail ? '' : creditSvg(prepared, width, height, tk));
       if (over) await drawSvgOn(ctx, `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${over}</svg>`, width, height);
       return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG failed'))), 'image/png'));
     }
@@ -919,7 +947,7 @@
         features: item.features.flatMap((f) => {
           const label = item.layer.label ? (f.properties || {})[item.layer.label] : null;
           const text = label === null || label === undefined ? '' : String(label);
-          return publishedStyles(item.styleOf(f.properties || {}, f.geometry), !!def.basemap && def.basemap !== 'none', item.layer.codes).map((st, i, all) => ({ type: 'Feature', geometry: f.geometry, properties: { __style: st, __label: i === all.length - 1 ? text : '' } }));
+          return publishedStyles(item.styleOf(f.properties || {}, f.geometry), !!def.basemap && def.basemap !== 'none', item.layer.codes).map((st, i, all) => ({ type: 'Feature', geometry: f.geometry, properties: { __style: st, __label: i === all.length - 1 ? text : '', __written: i === all.length - 1 ? writtenOf(item, f) : '' } }));
         }),
       }));
       const op = opSymbols();
@@ -982,12 +1010,14 @@
         if (o.layers) return new O.layer.Image({ opacity, source: new O.source.ImageWMS({ url: t.url, params: { LAYERS: o.layers, FORMAT: o.format || 'image/png', TRANSPARENT: !!o.transparent, VERSION: o.version || '1.3.0' }, attributions, ratio: 1 }) });
         return new O.layer.Tile({ opacity, source: new O.source.XYZ({ url: String(t.url).replace(/\{s\}/g, 'a').replace(/\{r\}/g, ''), attributions, maxZoom: o.maxNativeZoom || o.maxZoom || 19, minZoom: o.minNativeZoom || 0 }) });
       });
-      const format = new O.format.GeoJSON(); const extent = O.extent.createEmpty();
+      const written = /** @type {any[]} */ ([]); const format = new O.format.GeoJSON(); const extent = O.extent.createEmpty();
       for (const fc of spec.data || []) {
         const source = new O.source.Vector({ features: format.readFeatures(fc, { featureProjection: 'EPSG:3857' }), attributions: fc.credit ? [String(fc.credit)] : undefined });
         if (source.getFeatures().length) O.extent.extend(extent, source.getExtent());
         layers.push(new O.layer.Vector({ source, style: (f) => styleOf(f.get('__style') || {}) }));
+        if (source.getFeatures().some((f) => f.get('__written'))) written.push(new O.layer.Vector({ source, declutter: true, style: (f) => (f.get('__written') ? new O.style.Style({ text: new O.style.Text({ text: String(f.get('__written')), font: '600 12px Arial, Helvetica, sans-serif', overflow: true, offsetX: /Point/.test(f.getGeometry().getType()) ? 12 : 0, textAlign: /Point/.test(f.getGeometry().getType()) ? 'left' : 'center', fill: new O.style.Fill({ color: '#1a1a1a' }), stroke: new O.style.Stroke({ color: '#ffffff', width: 3 }) }) }) : undefined) }));
       }
+      layers.push(...written);
       const map = new O.Map({ target: el, layers, controls: O.control.defaults.defaults({ rotate: false, attributionOptions: { collapsible: false } }), view: new O.View({ center: [0, 0], zoom: 2, maxZoom: 20 }) });
       const v = map.getView(); const at = spec.view || {};
       const place = (c, z) => { v.setCenter(O.proj.fromLonLat([c[1], c[0]])); v.setZoom(z); };
@@ -1037,12 +1067,12 @@
       const out = []; let group = null; let n = 0;
       for (const e of legendEntries(prepared)) {
         if (n++ >= 32) break;
-        if (e.group && e.group !== group) { group = e.group; out.push(`<h6>${esc(e.group)}</h6>`); }
+        if (e.group && e.group !== group) { group = e.group; out.push(`<h6>${esc(e.group)}</h6>`); } else if (!e.group && group) { group = null; out.push('<h6>&#160;</h6>'); }
         if (e.sym && op) {
           const defs = [];
           const body = opSwatchSvg(op, e.sym, 1, 1, defs, prefix + n + '-') + (e.code ? codeSvg(e.code, [12, 7]) : '');
           out.push(`<div><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true">${defs.length ? `<defs>${defs.join('')}</defs>` : ''}${body}</svg>${esc(e.label)}</div>`);
-        } else out.push(`<div><span style="background:${escAttr(e.color)}"></span>${esc(e.label)}</div>`);
+        } else out.push(`<div><span style="background:${escAttr(e.color)};opacity:${num(e.seen === undefined ? 1 : e.seen)}"></span>${esc(e.label)}</div>`);
       }
       return `<div class="dm-map-legend">${out.join('')}</div>`;
     }
@@ -1102,6 +1132,6 @@
       return nums.some((c) => /^(lon|long|lng|longitude|longitud|lon_wgs84|longitude_wgs84)$/i.test(c.name)) && nums.some((c) => /^(lat|latitude|latitud|lat_wgs84|latitude_wgs84)$/i.test(c.name));
     }
 
-    return { legendOrder, BASEMAPS, OSM, MAX_ROWS, isPlan, planChart, GRID_RESOLUTIONS, GRID_ORIGIN, basemapLayer: tileLayer, overlayLayers, source, geometryColumn, coordinateColumns, labelColumn, mappable, mapDefault, drawable, drawableByValues, layerFor, boundaryLayer, wmsLayer, wmsSource, wmsLayers, tilesLayer, tilesSource, rasterLayer, rasterAttribution, rasterImages, defaultMap, styling, overlayStyle, matches, swatchColor, featuresOf, prepare, opStyling, opSymbols, opSwatchSvg, codeSvg, publishedStyles, tileSource, toBlob, thumbnail, drawSvg, drawPng, heightOf, tableSvg, htmlFor, htmlCss, project };
+    return { legendOrder, legendHead, writtenOf, BASEMAPS, OSM, MAX_ROWS, isPlan, planChart, GRID_RESOLUTIONS, GRID_ORIGIN, basemapLayer: tileLayer, overlayLayers, source, geometryColumn, coordinateColumns, labelColumn, mappable, mapDefault, drawable, drawableByValues, layerFor, boundaryLayer, wmsLayer, wmsSource, wmsLayers, tilesLayer, tilesSource, rasterLayer, rasterAttribution, rasterImages, defaultMap, styling, overlayStyle, matches, swatchColor, featuresOf, prepare, opStyling, opSymbols, opSwatchSvg, codeSvg, publishedStyles, tileSource, toBlob, thumbnail, drawSvg, drawPng, heightOf, tableSvg, htmlFor, htmlCss, project };
   });
 })();

@@ -128,6 +128,41 @@
       const least = way.straight ? r.distance / Math.SQRT2 : whole; const most = way.straight && r.level && !level ? Infinity : whole * ((way.once || []).includes(occupancy) ? 1 : way.common);
       return most <= limit ? 'within' : least > limit * ((way.over || {})[occupancy] || 1) ? (way.guide ? 'guide' : 'over') : 'judge';
     }
+    /** What a door takes of its own width with its frame, as the building rules' checks count it. */
+    const FRAME = 0.1; const MORE = ['within', 'nopeople', 'judge', 'narrow'];
+    /**
+     * The least free width for so many people (ASR A2.3 table 1): a door's or a way's, between the rows only where the rules let it (`between`). @param {number} n @param {boolean} door @param {any} f the rules' `widths` and `between`
+     * @returns {number|null} metres; null for more than the table has
+     */
+    function widthFor(n, door, f) {
+      const at = f.widths.findIndex((/** @type {number[]} */ r) => n <= r[0]); if (at < 0) return null; const k = door ? 1 : 2; const row = f.widths[at];
+      if (n <= f.between || !at) return row[k]; const low = f.widths[at - 1]; return low[k] + (row[k] - low[k]) * (n - low[0]) / (row[0] - low[0]);
+    }
+    /**
+     * Each room's way against the width its people ask for (P-2902): everyone goes the way the analysis found, so a door or a hall is asked for the people of all
+     * rooms whose way goes through it, and the place that decides is told. A workroom without its number of people leaves the answer open, never a place too narrow.
+     * @param {any[]} rooms ways.escape's with `doors`, `halls`, `exit` and `people` (null when not said) @param {any} f the rules' figures @returns {Map<any, {id: any, door: boolean, people: number, width: number, need: number|null, verdict: string}>} by room
+     */
+    function widthsOf(rooms, f) {
+      const places = new Map(); const mine = new Map();
+      const put = (/** @type {any} */ r, /** @type {string} */ key, /** @type {any} */ x) => { let p = places.get(key); if (!p) places.set(key, p = Object.assign({ people: 0, unknown: 0 }, x)); p.low = Math.min(p.low, x.low); p.high = Math.min(p.high, x.high); if (r.people > 0) p.people += r.people; else if (r.people === null && shared.ROOMS.WORK.test(`${r.name} ${r.longName}`)) p.unknown++; if (!mine.has(r.id)) mine.set(r.id, []); if (!mine.get(r.id).includes(p)) mine.get(r.id).push(p); };
+      const halls = new Set(rooms.flatMap((r) => (r.halls || []).map((/** @type {any} */ h) => h.id + '>' + r.exit)));
+      for (const r of rooms) {
+        for (const d of r.doors || []) put(r, 'd' + d.id, { id: d.id, door: true, hole: !!d.hole, low: d.width, high: d.width });
+        for (const h of r.halls || []) put(r, h.id + '>' + r.exit, { id: h.id, door: false, grid: h.cell, low: h.low, high: h.high });
+        // The people in the hall itself go through it as well.
+        if (halls.has(r.id + '>' + r.exit)) put(r, r.id + '>' + r.exit, { id: r.id, door: false, grid: 0.1, low: Infinity, high: Infinity });
+      }
+      for (const p of places.values()) {
+        const need = p.need = p.people > 0 ? widthFor(p.people, p.door, f) : null; const spare = p.door ? (p.hole ? 0 : FRAME) : p.grid; const least = f.widths[0][p.door ? 1 : 2];
+        // A hall is read on a grid (a decimetre, coarser in a very large model): it is too narrow, or wide enough, only past a cell of it.
+        if (!p.people) p.verdict = !p.unknown ? '' : p.high + (p.door ? 0 : p.grid) < least - 0.005 ? 'narrow' : 'nopeople';
+        else if (need === null) p.verdict = 'judge'; else p.verdict = p.high + (p.door ? 0 : p.grid) < need - 0.005 ? 'narrow' : p.unknown || p.low - spare < need - 0.005 ? 'judge' : 'within';
+        if (!p.people && p.verdict === 'narrow') p.need = least;
+      }
+      const left = (/** @type {any} */ p) => p.high - (p.need === null ? Infinity : p.need);
+      return new Map(Array.from(mine, ([id, list]) => { const p = list.filter((/** @type {any} */ x) => x.verdict).sort((/** @type {any} */ a, /** @type {any} */ b) => MORE.indexOf(b.verdict) - MORE.indexOf(a.verdict) || (left(a) - left(b) || 0))[0]; return /** @type {[any, any]} */ ([id, p ? { id: p.id, door: p.door, people: p.people, width: p.high, need: p.need, verdict: p.verdict } : null]); }).filter((x) => x[1]));
+    }
     /** The outdoor air a room needs, in l/s; null for a workplace whose people are not told. @param {string} use 'dwelling' or 'work' @param {number} area @param {number|null} people */
     function airNeed(use, area, people) { const f = /** @type {any} */ (rulesFor('air', use)).values || {}; if (!(f.area >= 0)) return null; return use === 'work' && !f.larger ? (people === null ? null : f.person * people + f.area * area) : Math.max(f.area * area, (f.person || 0) * (people || 0)); }
     /**
@@ -231,7 +266,16 @@
       if (!file) throw new Error(D.t('model.structure.nofile'));
       const bytes = bytesOf(file);
       if (kind === 'solar') return solarOf(id, bytes, v);
-      if (kind === 'escape') return Object.assign(await ways.escape(id), { kind, v, limit: escapeLimit(v.occupancy, byProtection() ? Number(v.protection) : !!v.sprinkler, num(v.roomHeight)), way: (escapeRules(v.occupancy) || {}).way, steep: (escapeRules(v.occupancy) || {}).level });
+      if (kind === 'escape') {
+        const f = escapeRules(v.occupancy) || {}; const got = await ways.escape(id, { widths: !!f.widths }); const more = /** @type {any} */ ({});
+        if (f.widths) {
+          const said = await stated(id, ['OccupancyNumber']); for (const r of got.rooms) { const n = (said.get(r.id) || {}).OccupancyNumber; r.people = n === undefined ? null : n; }
+          const { engine } = await datasets.ensureOpen(id); const doors = Array.from(new Set(got.rooms.flatMap((r) => (r.doors || []).map((/** @type {any} */ d) => Number(d.id))))); const named = new Map(got.rooms.map((r) => [r.id, `${r.name} ${r.longName}`.trim()]));
+          for (let i = 0; i < doors.length; i += 500) { const rows = await engine.exec(`select id, namn from data where id in (${doors.slice(i, i + 500).join(',')})`); for (const r of rows[0] ? rows[0].values : []) named.set(Number(r[0]), String(r[1] || '')); }
+          more.widths = widthsOf(got.rooms, f); more.names = named; more.silent = got.rooms.filter((r) => r.people === null && shared.ROOMS.WORK.test(`${r.name} ${r.longName}`)).length;
+        }
+        return Object.assign(got, more, { kind, v, limit: escapeLimit(v.occupancy, byProtection() ? Number(v.protection) : !!v.sprinkler, num(v.roomHeight)), way: f.way, steep: f.level });
+      }
       const sunny = kind === 'sun'; const outdoors = (r) => r.external || PATIO.test(`${r.name} ${r.longName}`);
       const place = sunny ? await sunAt.placeOf(id) : null; if (sunny && !place) return { kind, rooms: [], v, place };
       const suns = sunny ? sunsOf(place, /** @type {any} */ (v)) : [];
@@ -308,12 +352,13 @@
       const head = [['vaning', 'text'], ['namn', 'text'], ['langt_namn', 'text']]; const first = (r) => [r.storey, r.name, r.longName];
       if (got.kind === 'daylight') return { columns: cols(head.concat([['vistelserum', 'text'], ['golv_m2'], ['fonster'], ['glas_m2'], ...(got.counts ? [['glas_raknat_m2']] : []), ['df_medel'], ['df_median'], ['andel_ljus']])),
         rows: got.rooms.map((r) => [...first(r), t(r.stay ? 'common.yes' : 'common.no'), round(r.floor), r.windows, round(r.glass), ...(got.counts ? [round(r.counted, 2)] : []), round(r.mean, 2), round(r.median, 2), r.points ? round(r.share * 100, 0) : null]) };
-      if (got.kind === 'escape') return { columns: cols(head.concat([['golv_m2'], ['avstand_m'], ['nivaskillnad_m'], ['till', 'text'], ['langst_m'], ['bedomning', 'text']])),
+      const wideOf = (/** @type {any} */ r) => { const w = got.widths.get(r.id); return [r.people, ...(w ? [got.names.get(w.id) || t(w.door ? 'banalys.wide.door' : 'banalys.wide.hall'), w.people || null, round(w.width, 2), round(w.need, 2), t('banalys.wide.' + w.verdict)] : [null, null, null, null, null])]; };
+      if (got.kind === 'escape') return { columns: cols(head.concat([['golv_m2'], ['avstand_m'], ['nivaskillnad_m'], ['till', 'text'], ['langst_m'], ['bedomning', 'text'], ...(got.widths ? [['personer'], ['smalast', 'text'], ['genom'], ['bredd_m'], ['minst_m'], ['bredd', 'text']] : [])])),
         rows: got.rooms.map((r) => {
           // The storey's own exits; from another storey the way goes down a stair, which 7 kap. 16 § is about.
           const s = got.storeys.find((x) => x.name === r.storey); const own = !!s && !!s.from; const far = r.distance === undefined ? null : r.distance;
           return [...first(r), round(r.area), round(far), far === null ? null : round(r.level), r.from ? t('banalys.to.' + r.from) : '', own ? round(got.limit) : null,
-            t('banalys.escape.' + (!own ? 'noexit' : far === null ? 'lost' : got.limit === null ? 'nolimit' : wayVerdict(r, got.limit, got.v.occupancy, got.way, got.steep)))];
+            t('banalys.escape.' + (!own ? 'noexit' : far === null ? 'lost' : got.limit === null ? 'nolimit' : wayVerdict(r, got.limit, got.v.occupancy, got.way, got.steep))), ...(got.widths ? wideOf(r) : [])];
         }) };
       if (got.kind === 'air') return { columns: cols(head.concat([['golv_m2'], ['volym_m3'], ['personer'], ['behov_ls'], ['omsattning_h'], ['angivet_ls']])),
         rows: got.rooms.map((r) => [...first(r), round(r.floor), round(r.volume), r.people, round(r.need), round(r.changes, 2), round(r.given)]) };
@@ -368,7 +413,7 @@
       }
       if (got.kind === 'escape') {
         const none = got.storeys.filter((s) => !s.from);
-        return say([got.assumed ? t('banalys.escape.assumed', { storey: got.assumed }) : '', none.length ? t(national ? 'banalys.escape.storeys' : 'banalys.escape.storeys.plain', { names: none.map((s) => s.name).join(', ') }) : '', t('banalys.note.escape'), got.limit === null ? t('ways.nojudge') : t(got.way ? 'banalys.escape.limit' + land : got.steep === 1 ? 'banalys.escape.limit.along' : 'banalys.escape.limit', { limit: n(got.limit) }), shape, source]);
+        return say([got.assumed ? t('banalys.escape.assumed', { storey: got.assumed }) : '', none.length ? t(national ? 'banalys.escape.storeys' : 'banalys.escape.storeys.plain', { names: none.map((s) => s.name).join(', ') }) : '', t('banalys.note.escape'), got.limit === null ? t('ways.nojudge') : t(got.way ? 'banalys.escape.limit' + land : got.steep === 1 ? 'banalys.escape.limit.along' : 'banalys.escape.limit', { limit: n(got.limit) }), got.widths ? t('banalys.wide.note') : '', got.silent ? t('banalys.wide.silent', { n: n(got.silent) }) : '', shape, source]);
       }
       if (got.kind === 'air') {
         const silent = got.rooms.filter((r) => r.people === null).length;
@@ -383,6 +428,6 @@
     const occupancies = () => Object.keys((escapeRules() || {}).escape || {}).sort().concat(Object.keys(workClasses()));
     /** Whether the rules in effect lengthen the way where there are sprinklers. */
     const sprinklers = () => !!(escapeRules() || {}).sprinkler;
-    return { subjectOf, useOf, occupancies, sprinklers, ownTarget, KINDS, DEFAULTS, OCCUPANCY: Object.keys(FIRE.escape).sort(), tables, kept, keep, daylightSum, facadeOf, escapeLimit, byProtection, wayVerdict, airNeed, roomAir, countedGlass, reverberation, heating, tilted, nearest, sunsOf, run, tableOf, noteOf, sunParts, NAMES: { PATIO, STAIRWELL, CORRIDOR } };
+    return { subjectOf, useOf, occupancies, sprinklers, ownTarget, KINDS, DEFAULTS, OCCUPANCY: Object.keys(FIRE.escape).sort(), tables, kept, keep, daylightSum, facadeOf, escapeLimit, byProtection, wayVerdict, airNeed, roomAir, countedGlass, reverberation, heating, tilted, nearest, sunsOf, run, tableOf, noteOf, sunParts, widthFor, widthsOf, NAMES: { PATIO, STAIRWELL, CORRIDOR } };
   });
 })();

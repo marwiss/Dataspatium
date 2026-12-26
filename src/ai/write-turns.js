@@ -13,7 +13,7 @@
     const { LIMITS } = catalogue;
     const SPIRAL = ['inner_radius', 'outer_radius', 'angle', 'column'];
     /** The PredefinedType a stair of each form may have, the one it gets first. */
-    const FORMS = { spiral: ['SPIRAL_STAIR', 'CURVED_RUN_STAIR'], quarter: ['QUARTER_WINDING_STAIR'], half: ['HALF_WINDING_STAIR'] };
+    const FORMS = { spiral: ['SPIRAL_STAIR', 'CURVED_RUN_STAIR'], quarter: ['QUARTER_WINDING_STAIR'], half: ['HALF_WINDING_STAIR'], 1: ['TWO_QUARTER_WINDING_STAIR'], 2: ['THREE_QUARTER_WINDING_STAIR'] };
     /** The longest text of IfcLabel and IfcIdentifier. */
     const LABEL = 255;
     const COLOUR = /^#[0-9A-Fa-f]{6}$/;
@@ -41,6 +41,20 @@
         }
         return out;
       }
+      /**
+       * stair.more_turns (catalogue 1.128.0): one or two quarter turns that wind after the first one; an edit takes them away with []. @param {any} v as sent
+       * @param {boolean} editing @returns {any[]}
+       */
+      function furtherTurns(v, editing) {
+        if (!Array.isArray(v) || v.length > 2 || (!v.length && !editing)) throw new Error(`stair.more_turns must be one or two turns after the first, {turn, first, winders}${editing ? ', [] for none' : ''}, or null`);
+        return v.map((x, i) => {
+          const m = x && typeof x === 'object' ? x : {}; const way = String(m.turn || '').trim().toLowerCase(); const of = `stair.more_turns: turn ${i + 2}`;
+          if (way !== 'left' && way !== 'right') throw new Error(of + ' must be left or right');
+          if (!Number.isInteger(m.winders) || m.winders < 2 || m.winders > LIMITS.max_winders) throw new Error(`${of} needs winders, a whole number from 2 to ${LIMITS.max_winders}; a stair with a landing is made of flights with part_of`);
+          if (given(m.first) && (!Number.isInteger(m.first) || m.first < 1)) throw new Error(`stair.more_turns: first of turn ${i + 2} is a whole number from 1, or null`);
+          return { turn: way, first: given(m.first) ? m.first : null, winders: m.winders };
+        });
+      }
       /** What a turning stair cannot have. @param {any} s */
       function plain(s) {
         if (s.riser_thickness || (s.stringers && s.stringers.sides !== 'none')) throw new Error('a spiral or winding stair is solid or of boards, without risers between them and stringers: leave stair.riser_thickness and stair.stringers null');
@@ -54,7 +68,7 @@
         if (out.end) throw new Error('stair.end is for a straight stair; a spiral or winding stair takes at and rotation');
         const n = out.risers;
         if (given(s.spiral)) {
-          for (const [key, why] of [['first', 'a spiral has no flight before a turn'], ['angle', "a spiral's angle is stair.spiral.angle"], ['winders', 'every step of a spiral winds']]) if (given(s[key]) && s[key] !== 0) throw new Error(`stair.${key} must be null with stair.spiral: ${why}`);
+          for (const [key, why] of [['first', 'a spiral has no flight before a turn'], ['angle', "a spiral's angle is stair.spiral.angle"], ['winders', 'every step of a spiral winds'], ['more_turns', 'every step of a spiral winds']]) if (given(s[key]) && s[key] !== 0) throw new Error(`stair.${key} must be null with stair.spiral: ${why}`);
           const v = spiral(s.spiral, false); const between = v.outer_radius !== undefined ? v.outer_radius - v.inner_radius : null;
           if (between !== null && given(s.width) && Math.abs(between - out.width) > 0.001) throw new Error(`stair.width ${fmt(out.width)} m is not outer_radius - inner_radius, ${fmt(Math.round(between * 1000) / 1000)} m; give one of width and outer_radius`);
           const width = between !== null ? between : out.width;
@@ -74,7 +88,11 @@
         if (!Number.isInteger(s.winders) || s.winders < least || s.winders > most) throw new Error(`stair.winders must be a whole number from ${least} to ${most}, or null for a landing in the turn`);
         const first = given(s.first) ? s.first : null; const last = n !== null ? n - s.winders : LIMITS.max_risers;
         if (first !== null && (!Number.isInteger(first) || first < 1 || first > last)) throw new Error(`stair.first must be a whole number from 1 to ${last}, the risers before the winding steps, or null`);
-        return Object.assign(out, { turn, first }, given(s.angle) ? { angle: s.angle } : {}, { winders: s.winders });
+        const more = given(s.more_turns) && !(Array.isArray(s.more_turns) && !s.more_turns.length) ? furtherTurns(s.more_turns, false) : null;
+        if (more && s.angle === 180) throw new Error('stair.more_turns follow a quarter turn: stair.angle 90 or null');
+        const least2 = more ? s.winders + (first || 1) + more.reduce((sum, m) => sum + m.winders + (m.first || 1) - 1, 0) : 0;
+        if (n !== null && least2 > n) throw new Error(`the turns of the stair take ${least2} risers, and it has ${n}: fewer winding steps, or fewer before each turn`);
+        return Object.assign(out, { turn, first }, given(s.angle) ? { angle: s.angle } : {}, { winders: s.winders }, more ? { more_turns: more } : {});
       }
       /** edit_element's stair.spiral and stair.winders, onto its other fields. @param {any} v as sent @param {any} out */
       function edited(v, out) {
@@ -83,6 +101,10 @@
           if (!Number.isInteger(v.winders) || v.winders < 0 || v.winders === 1 || v.winders > LIMITS.max_winders) throw new Error(`stair.winders must be a whole number from 2 to ${LIMITS.max_winders}, 0 to give the turn its landing back, or null`);
           out.winders = v.winders;
         }
+        if (given(v.more_turns)) {
+          out.more_turns = furtherTurns(v.more_turns, true);
+          if (out.more_turns.length && (out.winders === 0 || out.angle === 180 || out.spiral || out.turn === 'straight')) throw new Error('stair.more_turns are quarter turns after one that winds: leave stair.winders, angle, spiral and turn as they are, or null');
+        }
         if (out.spiral && !Object.keys(out.spiral).length) throw new Error('stair.spiral gives nothing to change: give inner_radius, outer_radius, angle or column');
         if (out.turn === 'straight' && (out.spiral || out.winders)) throw new Error('a straight stair neither winds nor is a spiral: leave stair.spiral and stair.winders null');
         if (out.spiral && (out.winders || out.first !== undefined || out.angle !== undefined)) throw new Error("a spiral has no winders, first or angle of the stair's; its angle is stair.spiral.angle");
@@ -90,7 +112,7 @@
         if (out.spiral || out.winders) plain(out);
       }
       /** The PredefinedTypes of a turning stair, or null for another. @param {any} s create_element's stair as checked */
-      const formsOf = (s) => (s.spiral ? FORMS.spiral : s.winders ? FORMS[s.angle === 180 ? 'half' : 'quarter'] : null);
+      const formsOf = (s) => (s.spiral ? FORMS.spiral : s.winders ? FORMS[s.more_turns ? s.more_turns.length : s.angle === 180 ? 'half' : 'quarter'] : null);
       /** The width of a stair as checked: a spiral's may be the distance between its radii. @param {any} s */
       const widthOf = (s) => (s.width === null && s.spiral ? s.spiral.outer_radius - s.spiral.inner_radius : s.width);
 
@@ -169,15 +191,16 @@
         set_face_style: (op) => t(op.remove ? 'ai.change.set_face_style.remove' : 'ai.change.set_face_style', { id: typeof op.id === 'number' ? '#' + op.id : fmt(op.id), colour: op.colour || '', faces: op.faces ? t('ai.change.set_face_style.faces', { n: op.faces.length }) : t('ai.change.set_face_style.all') })
           + (op.transparency ? ', ' + t('ai.change.set_face_style.transparency', { share: fmt(Math.round(op.transparency * 1000) / 10) }) : ''),
       };
+      const turnsText = (/** @type {any[]} */ list) => list.map((m) => t('ai.change.stair.winding.more', { n: m.winders, way: t('ai.change.stair.way.' + m.turn) }) + (m.first ? t('ai.change.stair.winding.first', { n: m.first }) : '')).join('');
       /** A spiral or winding stair in words. @param {any} op @param {{rise: string, risers: string, tread: string}} said its parts, as another stair's */
       function stairText(op, { rise, risers, tread }) {
         const s = op.stair; const v = s.spiral; const way = t('ai.change.stair.way.' + (s.turn || 'left')); const width = fmt(Math.round(widthOf(s) * 1000) / 1000);
         const body = v ? t('ai.change.stair.spiral', { width, inner: fmt(v.inner_radius), rise, risers, tread, way }) + (v.angle ? t('ai.change.stair.spiral.angle', { angle: fmt(v.angle) }) : '') + (v.column ? t('ai.change.stair.spiral.column', { radius: fmt(v.column) }) : '')
-          : t('ai.change.stair.winding', { width, rise, risers, tread, way, angle: s.angle || 90, n: s.winders }) + (s.first ? t('ai.change.stair.winding.first', { n: s.first }) : '');
+          : t('ai.change.stair.winding', { width, rise, risers, tread, way, angle: s.angle || 90, n: s.winders }) + (s.first ? t('ai.change.stair.winding.first', { n: s.first }) : '') + (s.more_turns ? turnsText(s.more_turns) : '');
         return body + (s.landing ? t('ai.change.stair.landing', { landing: fmt(s.landing) }) : '');
       }
-      /** edit_element's spiral and winders, one text each. @param {'spiral'|'winders'} key @param {any} v @returns {string[]} */
-      const editText = (key, v) => (key === 'winders' ? [t(v ? 'ai.change.edit.stair.winders' : 'ai.change.edit.stair.winders.none', { n: v })]
+      /** edit_element's spiral, winders and more_turns, one text each. @param {'spiral'|'winders'|'more_turns'} key @param {any} v @returns {string[]} */
+      const editText = (key, v) => (key === 'more_turns' ? [v.length ? t('ai.change.edit.stair.more_turns') + turnsText(v) : t('ai.change.edit.stair.more_turns.none')] : key === 'winders' ? [t(v ? 'ai.change.edit.stair.winders' : 'ai.change.edit.stair.winders.none', { n: v })]
         : [t('ai.change.edit.stair.spiral')].concat(Object.entries(v).map(([k, x]) => t('ai.change.edit.stair.spiral.' + k, { value: fmt(x) }))));
       return {
         has: (/** @type {string} */ tool) => Object.prototype.hasOwnProperty.call(BUILD, tool),

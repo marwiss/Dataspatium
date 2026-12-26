@@ -220,7 +220,7 @@
     const twins = D.require('ui/kinds/inspection-compare').body({ shell: { log() {} }, ui: { toast: { show() {} } } }, await datasets.get(own.id));
     try {
       await twins.start(); const other = /** @type {any} */ (twins.el.querySelector('[data-inspection-other]')); const label = Array.from(other.options, (/** @type {any} */ x) => x.label).find((x) => x.startsWith(own.name));
-      assert.ok(label && label.includes(D.require('ui/i18n').formatDateTime((await datasets.get(second.id)).createdAt)), 'one saved before with the same name says when: ' + label);
+      assert.ok(label && label.includes(D.require('ui/i18n').formatDateTime((await datasets.get(second.id)).createdAt)), 'one saved before with the same name says when: ' + label); assert.equal(label.split('2024-05-02 ·').length, 2, 'a name with its day says the day once: ' + label);
       // Of one day the days do not tell them apart: the names do, and with one name when they were saved (G820).
       assert.ok(twins.el.querySelector('[data-inspection-own]').textContent.includes(own.name)); await twins.choose(second.id); const counts = () => twins.el.querySelector('[data-inspection-counts]').textContent; const made = D.require('ui/i18n').formatDateTime((await datasets.get(second.id)).createdAt); assert.ok(counts().includes(own.name) && counts().includes(made), counts());
     } finally { twins.destroy(); }

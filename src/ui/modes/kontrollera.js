@@ -35,7 +35,7 @@
      * default package's cards it hides and says where the package is chosen (ui/settings/country).
      */
     const NATIONAL = { 'card:basics': 'kontrollera.basics', 'card:permit-review': 'permitreview.title',
-      'card:plan-check': 'plancheck.title', 'card:site-trial': 'sitetrial.title', 'card:permit': 'permit.title', 'card:norway-check': 'norway.title', 'card:germany-check': 'germany.title', 'card:floor-area-dk': 'floorarea.title.dk', 'card:floor-area-fi': 'floorarea.title.fi', 'card:floor-area-ax': 'floorarea.title.ax', 'card:floor-area-fo': 'floorarea.title.fo', 'card:floor-area-gl': 'floorarea.title.gl', 'card:as-built': 'asbuilt.title', 'card:ventilation': 'ovk.title', 'card:bridge-list': 'bridgelist.title' };
+      'card:plan-check': 'plancheck.title', 'card:site-trial': 'sitetrial.title', 'card:permit': 'permit.title', 'card:norway-check': 'norway.title', 'card:germany-check': 'germany.name', 'card:floor-area-dk': 'floorarea.title.dk', 'card:floor-area-fi': 'floorarea.title.fi', 'card:floor-area-ax': 'floorarea.title.ax', 'card:floor-area-fo': 'floorarea.title.fo', 'card:floor-area-gl': 'floorarea.title.gl', 'card:as-built': 'asbuilt.title', 'card:ventilation': 'ovk.title', 'card:bridge-list': 'bridgelist.title' };
     /** A national card when the package in effect shows it. @param {string} entry @param {() => HTMLElement} make */
     const national = (entry, make) => (country.shows(entry) ? make() : null);
     /** The check of a base map before a detailed plan (P-1052), which shows itself for a dataset with geometry. */
@@ -433,13 +433,25 @@
         const busy = running.has(ds.id);
         const runBtn = ui.button({ label: t('kontrollera.run'), icon: 'play', variant: 'primary', title: t('kontrollera.run.kind.hint'), loading: busy, 'data-kontrollera-run': '', onClick: () => runKind(ds, profile) });
         const parts = [head(ds, runBtn), h('p', { class: 'dm-help', text: t('kindcheck.help.' + (ds.kind === 'plan' && ds.plan && ds.plan.land && ds.plan.land !== 'SE' ? (D.require('data/kind-checks').inXplan(ds) ? 'plan.xplan' : 'plan.abroad') : ds.plan && ds.plan.slag === 'oversiktsplan' ? 'oversiktsplan' : profile.checker)) })];
+        // The file's own checks and the schema files belong to Germany: a German plan elsewhere says where they are, as it does in Bearbeta.
+        const country = D.require('data/country'); if (ds.kind === 'plan' && ds.plan && ds.plan.land === 'DE' && !country.is('DE')) parts.push(h('div', { class: 'dm-row-wrap', role: 'status', 'data-kontrollera-country': 'DE' }, h('span', { class: 'dm-small', text: t('kindcheck.help.plan.country', { owner: t('country.DE') }) }), ui.button({ label: t('country.notice.button'), icon: 'globe', size: 'sm', title: t('country.notice.button.tip'), 'data-country-change': '', onClick: () => ctx.shell.openSetting('country') })));
         if (busy) parts.push(h('dm-progress', { indeterminate: true, label: t('kontrollera.running') }));
         else if (error) parts.push(h('p', { class: 'dm-error dm-small', text: error }));
         else if (kindResult) parts.push(h('div', { class: 'dm-stack', 'data-kontrollera-kind': profile.checker }, kindTree(ds)));
-        if (profile.checker === 'layers') parts.push(baseMapOf(ctx, ds));
+        if (profile.checker === 'layers') parts.push(baseMapOf(ctx, ds)); if (ds.kind === 'plan' && D.require('data/kind-checks').inXplan(ds)) parts.push(schemaCard(ds));
         replace(slots.center, ...parts.filter(Boolean));
         renderKindInspector(ds, profile);
         if (!kindResult && !busy && !error) runKind(ds, profile);
+      }
+      /** A German plan against the person's own schema files; the card stays while the plan does. @type {{id: string, at: any, el: HTMLElement}|null} */ let schemaFor = null;
+      function schemaCard(ds) {
+        if (schemaFor && schemaFor.id === ds.id && schemaFor.at === ds.updatedAt) return schemaFor.el;
+        const el = h('div'); schemaFor = { id: ds.id, at: ds.updatedAt, el }; const mine = schemaFor;
+        D.ensure(['xplan'], () => D.require('ui/kinds/xplan-schema-card')).then(async (/** @type {any} */ card) => {
+          const handle = await services.datasets.ensureOpen(ds.id); const got = await handle.engine.exec('select distinct objektid from data'); const ids = new Set((got[0] ? got[0].values : []).map((/** @type {any[]} */ r) => String(r[0]))); if (schemaFor !== mine) return;
+          el.replaceWith(mine.el = card.create(ds, (/** @type {string} */ id) => D.require('data/open-in').open(ctx, ds.id, { openPlanObject: { datasetId: ds.id, objektid: id } }), (/** @type {string} */ id) => ids.has(id)).el);
+        }).catch((/** @type {any} */ err) => D.log('kontrollera', err));
+        return el;
       }
       async function runKind(ds, profile) {
         if (running.has(ds.id)) return;
@@ -694,7 +706,7 @@
           { id: 'control-plan', group: 'law', title: 'controlplan.title', wide: true, help: 'controlplan.help', make: () => controlPlan.card(ctx, ds) },
           { id: 'as-built', group: 'law', title: 'asbuilt.title', run: true, make: () => asBuiltCard.card(ctx, ds) },
           { id: 'norway-check', group: 'law', title: 'norway.title', run: true, make: () => norwayCard.card(ctx, ds) },
-          { id: 'germany-check', group: 'law', title: 'germany.title', run: true, make: lazy('ui/kinds/germany-check-card', (m) => m.card(ctx, ds)) },
+          { id: 'germany-check', group: 'law', title: 'germany.name', run: true, make: lazy('ui/kinds/germany-check-card', (m) => m.card(ctx, ds)) },
           ...['dk', 'fi', 'ax', 'fo', 'gl'].map((c) => ({ id: 'floor-area-' + c, group: 'law', title: 'floorarea.title.' + c, make: lazy('ui/kinds/floor-area-card', (m) => m.card(ctx, ds, c.toUpperCase())) })),
           { id: 'bridge-list', group: 'law', title: 'bridgelist.title', wide: true, help: 'bridgelist.help', make: lazy('ui/kinds/bridge-list-card', (m) => m.create(ctx, ds)) },
           { id: 'compare', group: 'versions', title: 'compare.title', wide: true, help: 'compare.button.hint', make: () => { compare = compareModule.create(ctx, ds, { open: showCompared }); return compare; } },

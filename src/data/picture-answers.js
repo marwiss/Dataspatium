@@ -76,7 +76,8 @@
       gone();
       if (photo || !has(by, about.datasets)) {
         log(); let yes = false;
-        try { yes = !!by.ask && (await by.ask({ image, shows: about.shows, photo, to: told.to, datasets: told.datasets, lasts: !photo && !!(by.view && by.session), signal: o.signal })) === true; } catch (err) { D.log('picture-answers', err); }
+        if (o.entry) aiLog.change(o.entry, { asking: true });
+        try { yes = !!by.ask && (await by.ask({ image, shows: about.shows, photo, to: told.to, datasets: told.datasets, lasts: !photo && !!(by.view && by.session), signal: o.signal })) === true; } catch (err) { D.log('picture-answers', err); } finally { if (o.entry) aiLog.change(o.entry, { asking: false }); }
         // The control turned off, or the command cancelled, while the question stood open: nothing goes, and the yes is not kept.
         gone();
         if (!yes) throw Object.assign(new Error(t('pictures.err.refused')), { refused: true });

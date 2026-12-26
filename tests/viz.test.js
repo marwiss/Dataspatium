@@ -109,6 +109,7 @@
     assert.equal(builder.toSpec(Object.assign({}, st, { x: Object.assign({}, st.x, { sort: '-y' }) }), columns, { values: [] }).encoding.x.sort, '-y', 'vertical bars keep -y');
     const stacked = Object.assign({}, st, { color: builder.channel(columns.find((c) => c.name === 'lan')), stack: 'normalize' });
     assert.equal(builder.toSpec(stacked, columns, { values: [] }).encoding.y.stack, 'normalize');
+    const counted = { field: null, aggregate: 'count', type: 'quantitative' }; const axisOf = (/** @type {any} */ more) => builder.toSpec(Object.assign({}, st, { y: counted }, more), columns, { values: [] }).encoding.y.axis; assert.equal(axisOf({}).tickMinStep, 1, 'whole numbers on the axis of a count'); assert.equal((axisOf({ color: stacked.color, stack: 'normalize' }) || {}).tickMinStep, undefined, 'shares are not');
     const labelled = Object.assign({}, st, { labels: true });
     assert.ok(builder.toSpec(labelled, columns, { values: [] }).layer.length === 2, 'value labels add a text layer');
   });

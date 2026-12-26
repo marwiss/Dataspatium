@@ -18,7 +18,7 @@
     /** The AI panel's own: its open change set, and what stands on the person's screen. */
     const PANEL = new Set(['manage_changeset', 'get_view_context', 'list_map_features']);
     const MAX_STEPS = 500;
-    const COPY = ' As a command, copy_from also takes a feature of another dataset, as <dataset id or name>#<its row id>.';
+    const COPY = ' As a command, copy_from takes a feature of another dataset as <dataset id or name>#<its row id>, the first row being 1; list_map_features is the app\'s own chat\'s.';
 
     // ---------------------------------------------------------------------------- the drawing's operations
     const obj = (properties, required) => ({ type: 'object', properties, required, additionalProperties: false });
@@ -72,17 +72,18 @@
 
       /** The features steps copy from other datasets, as the tools read those on the map: `sources()` with their places in WGS 84. */
       async function copied(list) {
-        const sources = /** @type {any[]} */ ([]);
+        const sources = /** @type {any[]} */ ([]); const lost = /** @type {Map<string, string>} */ (new Map());
         for (const s of list) {
           const m = /^(.+)#(\d+)$/.exec(String(stepArgs(s).copy_from || '').trim());
           if (!m || /^(feature|area|provision):/i.test(m[0])) continue;
-          let d; try { d = await dataset(m[1]); } catch (_e) { continue; } // the tool says that the ref is none
+          let d; try { d = await dataset(m[1]); } catch (err) { lost.set(m[0], `copy_from: ${words(err)}`); continue; }
           const [place] = await (await kits()).layer.placesOf(d.id, [m[2]]);
           if (place) sources.push({ id: m[1], name: d.name, label: null, rows: [{ _rowid: Number(m[2]), _g: place }] });
+          else lost.set(m[0], `copy_from: ${t('commands.err.copy.row', { name: d.name, n: m[2] })}`);
         }
         // One dataset may be copied from twice, and is then one source.
         const by = new Map(); for (const x of sources) { if (by.has(x.id)) by.get(x.id).rows.push(...x.rows); else by.set(x.id, x); }
-        return { sources: () => Array.from(by.values()) };
+        return { sources: () => Array.from(by.values()), lost };
       }
       /** The steps as a list, each with its tool. @param {string} text */
       function listOf(text, group) {
@@ -100,6 +101,7 @@
         for (const [i, s] of list.entries()) {
           try {
             if (!nameIn(to.tools.WRITE_TOOLS, s.tool)) throw unknown(group, s.tool);
+            const none = env.lost.get(String(stepArgs(s).copy_from || '').trim()); if (none) throw new Error(none);
             const from = cs.steps.length; const made = await to.tools.write(cs, s.tool, stepArgs(s), env);
             if (made && made.error) throw new Error(made.error);
             steps.push({ step: i + 1, tool: s.tool, description: cs.steps.slice(from).map(to.tools.describe).join('; '), made: made || {} });
@@ -175,6 +177,18 @@
           if (wrong) return { done: false, steps, wrong };
           const got = await D.ensure(['recipes'], () => D.require('data/dxf-ops').change(d.id, ops, a.note ? String(a.note).slice(0, 500) : undefined));
           return { done: true, steps, objects: Number(got.objects) || 0, added: Number(got.added) || 0 };
+        },
+      });
+
+      // ---------------------------------------------------------------------------- a German plan against schema files
+      define({
+        name: 'check_plan_schema',
+        async run(a, ctx = {}) {
+          const d = await dataset(a.dataset); if (!D.require('data/xplan-ops').holds(d)) throw new Error(t('xplan.err.nofile'));
+          const no = await D.require('data/check-answer').pythonFor(ctx); if (no) throw new Error(no.reason || t('commands.check.python'));
+          const schema = await D.ensure(['xplan'], () => D.require('data/xplan-schema')); const files = await schema.filesOf([new File([D.require('data/command-files').fromBase64(a.schemas_base64)], 'schemas.zip')]);
+          const { status, ...r } = await schema.run(d.id, files, { limit: a.limit || 200 });
+          return { status, summary: [schema.said({ status, ...r })].concat(schema.gaps({ status, ...r })).join(' '), namespace: r.namespace, schema_files: r.used, missing: r.missing.map((/** @type {any} */ x) => x.address), unreadable: r.bad, unresolved: r.open, findings: r.findings.map((/** @type {any} */ f) => ({ id: f.id || null, class: f.cls || null, path: f.path, reason: f.reason })), truncated: r.more };
         },
       });
 

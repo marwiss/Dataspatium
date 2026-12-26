@@ -34,7 +34,7 @@
 
       /** The figures of one column's steps. @param {any} live @param {any} col @param {any} source */
       async function count(live, col, source) {
-        const got = await live.of(o.datasetId, FIGURES, col.bytes ? { ops: col.ops, storeys: o.storeys(), candidate: col.bytes } : { ops: widened(col.ops, o.types()), storeys: o.storeys() });
+        const got = await live.of(o.datasetId, FIGURES, col.bytes ? { ops: col.ops, storeys: o.storeys(), candidate: col.bytes, read: true } : { ops: widened(col.ops, o.types()), storeys: o.storeys(), read: true });
         // The step varied is one that only the core can do: the figures would be those of the model without it.
         col.apart = source.count === 1 && got.left.includes(col.ops[source.at].tool);
         col.figures = got.figures; col.left = got.left.length; col.bytes = null;

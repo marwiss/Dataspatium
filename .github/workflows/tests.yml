@@ -28,6 +28,7 @@
 # One with [ocr] reads real letters with the text reader (tests/ocr.test.js with ?ocr=1), which is fetched from its
 # pinned addresses, and with [firefox] too also in Firefox. One with [perf-large] reads facility models of 290 and 740 MB, one machine
 # for each size, and [perf-large=change-300,mb-400] only these (tests/perf-large.js); [perf-large=linked=150] only that size, and with +trace what holds the page.
+# With [before=<full hash>] each of these is measured twice in turn at that commit and now, on the same machine.
 # One with [zip] makes the release's ZIP of the commit (tools/release_zip.py), unpacks it and runs the whole suite out of it from file:// in both
 # browsers; the archive is the run's artifact and its SHA-256 is in the log (P-2340). No secrets are used, and no course files.
 # One with [localhost-python] has tests/python.test.js from a web server too, with Python, in Edge (P-2836); prov/samlad always has it.
@@ -79,6 +80,8 @@ jobs:
       - name: Licence lines, icons and script groups
         if: steps.passed.outputs.green != 'true'
         run: |
+          python -I tools/check_careful.py
+          if ($LASTEXITCODE) { exit 1 }
           python -I tools/check_controls.py
           python -I tools/check_help.py
           if ($LASTEXITCODE) { exit 1 }
@@ -227,6 +230,27 @@ jobs:
           }
           if ($env:PART -eq 'perf-large') {
             # A machine and a page for each size, which the shard names (tests/perf-large.js): one that the browser gives up says where it was.
+            # With before=<hash> twice each in turn, that commit and this one, on the same machine.
+            if ($env:SHARD -match '^(.*)&before=([0-9a-f]{40})$') {
+              $shard = $Matches[1]; $hash = $Matches[2]
+              git fetch -q --depth 1 origin $hash
+              if ($LASTEXITCODE) { exit 1 }
+              git worktree add -q --detach ../before $hash
+              if ($LASTEXITCODE) { exit 1 }
+              $code = 0; $lines = @(); $trees = [ordered]@{ before = (Resolve-Path ../before).Path; now = (Get-Location).Path }; $ports = @{ before = 8137; now = 8138 }
+              foreach ($tree in $trees.Keys) { Start-Process python -ArgumentList '-I', 'tools/profiled_server.py', $ports[$tree] -WorkingDirectory $trees[$tree] -WindowStyle Hidden }
+              Start-Sleep 3
+              foreach ($i in 1..2) {
+                foreach ($tree in $trees.Keys) {
+                  $out = & "$($trees[$tree])/tools/run-tests.ps1" -Url "http://127.0.0.1:$($ports[$tree])/tests/perf.html?part=large&python=1&$shard" -Browsers $env:BROWSER -TimeoutSec 1500 -Width 1400 -Height 1000
+                  if ($LASTEXITCODE) { $code = 1; $out | Out-Host }
+                  $lines += @($out | Select-String -Pattern 'perf:|DATASPATIUM-TESTS' | ForEach-Object { "$tree $i $($_.Line.Trim())" })
+                }
+              }
+              $lines | Out-Host
+              (@('```') + $lines + '```') | Out-File -Encoding utf8 -Append $env:GITHUB_STEP_SUMMARY
+              exit $code
+            }
             Start-Process python -ArgumentList '-I', 'tools/profiled_server.py', '8137' -WindowStyle Hidden
             Start-Sleep 3
             if ($env:SHARD -like 'linked*') { python -I tools/fetch_service_models.py; if ($LASTEXITCODE) { exit 1 } }
@@ -264,7 +288,7 @@ jobs:
               if ($LASTEXITCODE) { exit 1 }
               Start-Process python -ArgumentList '-m', 'http.server', '8137', '--bind', '127.0.0.1' -WindowStyle Hidden
               Start-Sleep 3
-              $page = 'http://127.0.0.1:8137/tests/perf.html'; $query += 'part=compare' }
+              $page = 'http://127.0.0.1:8137/tests/perf.html'; $query += 'part=compare', 'python=1' }
             'perf-services' {
               python -I tools/fetch_service_models.py
               if ($LASTEXITCODE) { exit 1 }

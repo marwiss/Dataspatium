@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/r-bridge', ['engines/r', 'engines/r/packages', 'data/datasets', 'engines/r/remote-packages', 'data/selected-frame', 'data/code-commands'], (rmod, packages, datasets, remote, selectedFrame, codeCommands) => {
+  D.define('data/r-bridge', ['engines/r', 'engines/r/packages', 'data/datasets', 'engines/r/remote-packages', 'data/selected-frame', 'data/code-commands', 'data/code-origin'], (rmod, packages, datasets, remote, selectedFrame, codeCommands, codeOrigin) => {
     const DATA_DIR = '/data';
     const OUT_DIR = '/data/out';
     const MIRROR_LIMIT = 50 * 1024 * 1024;
@@ -34,6 +34,8 @@
         this.version = '';
         this.startupMs = 0;
         /** @type {Map<string, string>} dataset id -> its version mirrored */ this.mirrored = new Map();
+        /** What the session's code has read (data/code-origin). */ this.origin = codeOrigin.session();
+        /** An AI started the code that runs, and the models of its that were refused. */ this.ai = false; this.refused = /** @type {string[]} */ ([]);
         /**
          * Images of the current run, one array per device page. webR's canvas device sends one
          * incremental ImageBitmap (transparent except for the newly drawn marks) per drawing batch and a
@@ -93,7 +95,7 @@
             this.setState('error');
             // A failed start is not replayed forever: the next start() tries again with a fresh engine.
             const failed = this.engine;
-            this.engine = null; this.ready = null; this.mirrored.clear();
+            this.engine = null; this.ready = null; this.mirrored.clear(); this.origin.clear();
             if (failed) { try { await failed.close(); } catch (_err) { /* already gone */ } }
             throw err;
           }
@@ -219,7 +221,7 @@
         this.pages = [[]]; this.lostPicture = false;
         const entries = [{ kind: 'input', text: code }];
         const installed = [];
-        this.interrupted = false;
+        this.interrupted = false; this.ai = !!options.ai; this.refused = [];
         const made = /** @type {any[]} */ ([]);
         try {
           if (this.warmup) { await this.warmup; this.warmup = null; }
@@ -227,6 +229,7 @@
           const ids = this.resolveIds(this.referencedNames(code), list);
           const frame = options.frame && selectedFrame.wants(code) ? options.frame : null;
           if (frame) ids.push(frame.id);
+          this.origin.note(code, ids, list);
           await this.mirror(ids);
           // Ship bundled packages the code mentions before R asks for them; packages that are not bundled come
           // from webR's repository after consent (a refusal just leaves R to report the missing package).
@@ -257,6 +260,7 @@
         try {
           await this.collectPages(entries);
           for (const meta of made.concat(await this.collectOutputs())) entries.push({ kind: 'dataset', meta });
+          for (const name of this.refused) entries.push({ kind: 'stderr', text: D.t('python.model.person', { name }) + '\n' });
         } finally { this.setState('ready'); } // whatever the pictures and the files came to, the next command is let in
         return { entries, ms: performance.now() - t0 };
       }
@@ -338,12 +342,15 @@
         if (this.lostPicture) entries.push({ kind: 'error', text: D.t('r.err.picture') });
       }
 
+      /** What a step's code has read beside the dataset it is given (data/code-origin). @param {string} code @returns {Promise<string[]>} */
+      async stepRead(code) { const list = await datasets.list(); this.origin.note(code, this.resolveIds(this.referencedNames(code), list), list); return this.origin.step([...this.mirrored.keys()]); }
+
       /**
        * A code step in a recipe: run `function(df) {...}` on the dataset bytes (a SQLite file) and return the resulting
        * file. Used by data/code-steps; an R error is thrown with its message. `ask: false`: a recipe replayed by a flow at start,
        * which asks for nothing (see ensureRemote()).
        * @param {string} code @param {ArrayBuffer|Uint8Array} bytes @param {{limit?: number, name?: string, ask?: boolean}} [options]
-       * @returns {Promise<{bytes: ArrayBuffer, log: string[]}>}
+       * @returns {Promise<{bytes: ArrayBuffer, log: string[], read: string[]}>}
        */
       async runStep(code, bytes, options = {}) {
         await this.start();
@@ -362,13 +369,13 @@
           if (failed) throw new Error(cleanError(String(failed.data)));
           const out = await this.engine.readFile('/data/step/out.sqlite');
           for (const p of ['/data/step/in.sqlite', '/data/step/out.sqlite']) await this.removeFile(p);
-          return { bytes: await D.require('platform/turns').own(out), log: res.output.filter((o) => !isError(o)).map((o) => String(o.data)) };
+          return { bytes: await D.require('platform/turns').own(out), log: res.output.filter((o) => !isError(o)).map((o) => String(o.data)), read: await this.stepRead(code) };
         } finally {
           if (this.state === 'busy') this.setState('ready');
         }
       }
 
-      /** Import SQLite files written by dm_write() and remove them from the virtual filesystem. */
+      /** Import SQLite files written by dm_write() and remove them from the virtual filesystem; a model an AI's code made is tried for approvals (data/approval-guard). */
       async collectOutputs() {
         let node;
         try { node = await this.engine.webR.FS.lookupPath(OUT_DIR); } catch (_err) { return []; }
@@ -379,7 +386,7 @@
           try {
             const bytes = await this.engine.readFile(path);
             const meta = await datasets.importBytes(bytes);
-            created.push(meta);
+            if (this.ai && !(await D.ensure(['draw'], () => D.require('data/approval-guard').stays(meta, [...this.mirrored.keys()])))) this.refused.push(meta.name); else created.push(await datasets.tieTo(meta.id, this.origin.wrote([...this.mirrored.keys()])));
           } catch (err) { D.log('r', 'import from R failed', err); }
           try { await this.engine.webR.FS.unlink(path); } catch (_err) { /* ignore */ }
         }
@@ -429,7 +436,7 @@
         const old = this.engine;
         if (this.calls) this.calls.end();
         this.calls = null; this.asking = null;
-        this.engine = null; this.ready = null; this.mirrored.clear(); this.pages = [[]]; this.error = null; this.warmup = null;
+        this.engine = null; this.ready = null; this.mirrored.clear(); this.origin.clear(); this.pages = [[]]; this.error = null; this.warmup = null;
         if (old) { try { await old.close(); } catch (_err) { /* ignore */ } }
         this.setState('idle');
         return this.start();

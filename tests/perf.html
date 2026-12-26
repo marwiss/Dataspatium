@@ -35,7 +35,7 @@
       if (part === 'services') files.splice(1, 0, 'fixtures/small-ifc.js', 'fixtures/drawing-house.js', 'fixtures/service-house.js');
       if (part === 'road') files.splice(1, 0, 'fixtures/long-road.js', 'open-check.js');
       if (part === 'large') files.splice(1, 0, 'fixtures/facility.js', 'fixtures/pavement-fixture.js');
-      if (part === 'large' && /[?&](work|compare|upgrade)=/.test(location.search)) { files.splice(1, 0, 'fixtures/wall-grid.js'); files.push('perf-work.js'); }
+      if (part === 'large' && /[?&](work|compare|upgrade|house|block)=/.test(location.search)) { files.splice(1, 0, 'fixtures/wall-grid.js', 'fixtures/small-ifc.js'); files.push('perf-work.js'); }
       if (part === 'model') files.splice(1, 0, 'fixtures/wall-grid.js', 'fixtures/house-fixture.js');
       for (var i = 0; i < files.length; i++) await Dataspatium.assets.loadScript(files[i]);
       Dataspatium.require('tests/harness').run(document.getElementById('results'), document.getElementById('summary'));

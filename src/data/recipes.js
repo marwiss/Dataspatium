@@ -8,8 +8,8 @@
   'use strict';
   const D = globalThis.Dataspatium;
   // data/operations-extra registers more operations in data/operations; it is required here so that they exist.
-  /* loaded only: data/dxf-ops, data/xplan-ops, data/map-changeset, data/table-merge */
-  D.define('data/recipes', ['data/datasets', 'data/operations', 'data/operations-extra', 'data/operations-regex', 'data/code-steps', 'data/operations-timeseries', 'data/operations-kinds', 'data/ifc-ops', 'data/models', 'data/plan-edit', 'data/geo-edit', 'platform/tier', 'data/kinds', 'data/undo-keep', 'platform/storage/idb', 'data/dxf-ops', 'data/xplan-ops', 'data/map-changeset', 'data/table-merge'], (datasets, ops, _extra, _regex, _code, _timeseries, _kinds, _ifc, _models, _plan, _geo, tier, kinds, undoKeep, idb) => {
+  /* loaded only: data/dxf-ops, data/xplan-ops, data/map-changeset, data/climate-ops, data/table-merge */
+  D.define('data/recipes', ['data/datasets', 'data/operations', 'data/operations-extra', 'data/operations-regex', 'data/code-steps', 'data/operations-timeseries', 'data/operations-kinds', 'data/ifc-ops', 'data/models', 'data/plan-edit', 'data/geo-edit', 'platform/tier', 'data/kinds', 'data/undo-keep', 'platform/storage/idb', 'data/dxf-ops', 'data/xplan-ops', 'data/map-changeset', 'data/table-merge', 'data/climate-ops'], (datasets, ops, _extra, _regex, _code, _timeseries, _kinds, _ifc, _models, _plan, _geo, tier, kinds, undoKeep, idb) => {
     const UNDO_LIMIT = 10;
     const UNDO_MAX_BYTES = 80 * 1024 * 1024;
     /**
@@ -226,7 +226,7 @@
      * @param {string} id dataset id
      * @param {string} opId
      * @param {Record<string, any>} params
-     * @param {{noUndo?: boolean, noLog?: boolean, logAction?: string, description?: string, ask?: boolean, redo?: boolean, undoLabel?: string, replay?: any}} [options] `replay`: the chain of steps this one is replayed in (replayNow); `undoLabel`: what the undo is called when
+     * @param {{ai?: boolean|{own: any[]}, noUndo?: boolean, noLog?: boolean, logAction?: string, description?: string, ask?: boolean, redo?: boolean, undoLabel?: string, replay?: any}} [options] `replay`: the chain of steps this one is replayed in (replayNow); `undoLabel`: what the undo is called when
      *   several steps are taken back with it (the ones after the first are applied with noUndo); `ask: false`
      *   (a flow at start): the operation gets it as `ctx.ask`, and its engines and fetches then ask for nothing
      */
@@ -240,12 +240,13 @@
       if (x && x === y) throw new Error(D.t('op.err.same.column', { name: x }));
       const handle = await datasets.ensureOpen(id);
       // The rows of a kind that is worked out from something else (an IFC5 model from its layers) are not changed one by one.
-      if (kinds.of(handle.meta).computed) throw new Error(D.t('recipes.err.computed', { name: handle.meta.name }));
+      if (kinds.of(handle.meta).computed && !op.beside) throw new Error(D.t('recipes.err.computed', { name: handle.meta.name }));
       params = ops.ownNames(op, params, handle.columns);
       const ctx = ops.makeContext(handle.engine, handle.columns);
       ctx.datasetId = id;
       ctx.ask = options.ask;
       ctx.replay = options.replay;
+      ctx.ai = options.ai || false; // an AI's change of a model leaves its approvals alone (data/approval-guard)
       const guard = D.has('data/protected-columns') ? D.require('data/protected-columns') : null;
       const guarded = guard ? guard.list(handle.meta, handle.columns) : [];
       const columnsBefore = handle.columns.map((c) => ({ name: c.name, type: c.type }));
@@ -279,8 +280,12 @@
       const description = options.description || describe(opId, params, result);
       // A recipe replayed on the same dataset (an API update) is already in its log.
       if (!options.noLog) await datasets.appendLog(handle, options.logAction || 'op', { op: opId, params: redactSecrets(op, ctx.logged || params), result: result || {}, description });
+      // What the step took in from other datasets stays written with the data (data/project-ties).
+      const tied = await datasets.tieHandle(handle, (JSON.stringify(params).match(/\bds_[a-z0-9]{8,}\b/g) || []).concat(ctx.readFrom || []));
       await datasets.refreshCounts(handle);
       datasets.scheduleSave(id);
+      // The list of datasets is what tells whom the data belongs to, so a new tie is there at once.
+      if (tied) await datasets.saveNow(id).catch((/** @type {any} */ err) => D.log('recipes', 'the tie was not saved yet', err));
       // What no dialog could foresee (a pivot, a code step, SQL) is told afterwards, with the way back.
       const gone = guard && guarded.length ? guard.lost(guarded, columnsBefore, handle.columns) : [];
       if (gone.length && !options.noLog) datasets.notify('protected-lost', { id, columns: gone });
@@ -353,18 +358,40 @@
       mine.then(done, done);
       return mine;
     }
+    /**
+     * Something changed that is kept beside the content, as a fact of the dataset (a model's sheets, its underlays, its schedule's rules,
+     * its design alternatives), taken back as one step by the fact as it was (P-2897). A change that failed, or changed nothing, is none.
+     * @template T @param {string} id @param {string} key the fact in `_meta` @param {string} label what the undo is called @param {() => Promise<T>} fn @returns {Promise<T>}
+     */
+    const beside = (id, key, label, fn) => step(id, async () => {
+      await recall(id); const now = async () => JSON.stringify((await datasets.ensureOpen(id)).meta[key] ?? null);
+      const was = await now(); const out = await fn();
+      if (await now() !== was) { pushUndo(id, { meta: { [key]: JSON.parse(was) }, label }); redoStacks.delete(id); }
+      return out;
+    });
+    /** Who holds a fact in an open view, and takes it anew. @type {Record<string, () => {retake: (id: string) => Promise<void>, settle: (id: string) => Promise<void>, restore?: (id: string, value: any) => Promise<void>}>} */
+    const HOLDERS = { drawings: () => D.require('data/model-drawings'), underlays: () => D.require('data/underlays') };
+    /** The fact of an entry comes back; the entry for the way back. @param {string} id @param {any} entry @returns {Promise<any>} */
+    async function besideBack(id, entry) {
+      const [key] = Object.keys(entry.meta); const holder = HOLDERS[key] ? await D.ensure(['bearbeta'], HOLDERS[key]) : null; if (holder) await holder.settle(id);
+      const back = { meta: { [key]: JSON.parse(JSON.stringify((await datasets.ensureOpen(id)).meta[key] ?? null)) }, label: entry.label };
+      if (holder && holder.restore) await holder.restore(id, entry.meta[key]); else await datasets.updateMeta(id, { [key]: entry.meta[key] }, { quiet: true });
+      if (holder) await holder.retake(id);
+      return back;
+    }
     /** Restore the state before the last operation, after what is being taken back or done again already. @param {string} id @returns {Promise<string>} its label */
     const undo = (id) => inTurn(id, () => undoNow(id));
     async function undoNow(id) {
       const stack = undoStacks.get(id);
       if (!stack || !stack.length) throw new Error(D.t('recipe.err.nothing.undo'));
-      const held = stack[stack.length - 1]; const bytes = held.inverse ? null : await undoKeep.bytesOf(id, held);
+      const held = stack[stack.length - 1]; const bytes = held.inverse || held.meta ? null : await undoKeep.bytesOf(id, held);
       const entry = stack.pop();
       const redo = redoStacks.get(id) || [];
       if (entry.inverse) {
         await apply(id, entry.inverse.op, entry.inverse.params, { noUndo: true, logAction: 'undo', description: D.t('recipe.undo.prefix', { label: entry.label }) });
         if (entry.forward) redo.push({ forward: entry.forward, label: entry.label });
-      } else {
+      } else if (entry.meta) redo.push(await besideBack(id, entry));
+      else {
         const now = await (await datasets.ensureOpen(id)).engine.export();
         const back = /** @type {any} */ ({ bytes: now, label: entry.label });
         if (entry.secret) back.after = true;
@@ -381,9 +408,10 @@
     async function redoNow(id) {
       const stack = redoStacks.get(id);
       if (!stack || !stack.length) throw new Error(D.t('recipe.err.nothing.redo'));
-      const held = stack[stack.length - 1]; const bytes = held.forward ? null : await undoKeep.bytesOf(id, held);
+      const held = stack[stack.length - 1]; const bytes = held.forward || held.meta ? null : await undoKeep.bytesOf(id, held);
       const entry = stack.pop();
-      if (entry.forward) await apply(id, entry.forward.op, entry.forward.params, { redo: true, logAction: 'redo', description: D.t('recipe.redo.prefix', { label: entry.label }) });
+      if (entry.meta) pushUndo(id, await besideBack(id, entry));
+      else if (entry.forward) await apply(id, entry.forward.op, entry.forward.params, { redo: true, logAction: 'redo', description: D.t('recipe.redo.prefix', { label: entry.label }) });
       else {
         const back = /** @type {any} */ ({ bytes: await (await datasets.ensureOpen(id)).engine.export(), label: entry.label });
         if (entry.after) back.secret = true;
@@ -430,7 +458,7 @@
      */
     const onOneRow = (step) => step.op === 'edit_cell' || step.op === 'add_row' || step.op === 'delete_row';
 
-    /** @param {string} targetId @param {any[]} recipeSteps @param {{ask?: boolean}} [options] `ask` as for apply() */
+    /** @param {string} targetId @param {any[]} recipeSteps @param {{ask?: boolean, ai?: boolean}} [options] `ask` and `ai` as for apply() */
     const replay = (targetId, recipeSteps, options = {}) => step(targetId, async () => { await recall(targetId); return replayNow(targetId, recipeSteps, options); });
     /** An error of a step in words a person can act on: the core's own refusal without its traceback (ai/core-words, of the group ai). @param {any} err @returns {Promise<string>} */
     async function saidOf(err) {
@@ -455,7 +483,7 @@
             entry = { bytes: await handle.engine.export(), label: '' };
           }
           chain.step = step;
-          await apply(targetId, step.op, step.params, { ask: options.ask, noUndo: together, replay: chain }); done.push({ step, ok: true });
+          await apply(targetId, step.op, step.params, { ask: options.ask, ai: options.ai, noUndo: together, replay: chain }); done.push({ step, ok: true });
         }
         catch (err) { done.push({ step, ok: false, error: await saidOf(err) }); break; }
       }
@@ -487,7 +515,7 @@
     }
 
     /** The copies from before the last steps that Ångra holds, newest first; `bytes` reads one, the whole dataset as a file. @param {string} id @returns {Promise<Array<{label: string, bytes: () => Promise<ArrayBuffer>}>>} */
-    async function copies(id) { await recall(id); return (undoStacks.get(id) || []).filter((x) => !x.inverse).reverse().map((x) => ({ label: String(x.label || ''), bytes: () => undoKeep.bytesOf(id, x) })); }
-    return { apply, together, copies, preview, onCopy, undo, redo, recall, canUndo, canRedo, undoMark, undoMarks, undoLabel, redoLabel, steps, standing, onOneRow, replay, toSQL, toR, exportJson, describe };
+    async function copies(id) { await recall(id); return (undoStacks.get(id) || []).filter((x) => !x.inverse && !x.meta).reverse().map((x) => ({ label: String(x.label || ''), bytes: () => undoKeep.bytesOf(id, x) })); }
+    return { apply, together, beside, copies, preview, onCopy, undo, redo, recall, canUndo, canRedo, undoMark, undoMarks, undoLabel, redoLabel, steps, standing, onOneRow, replay, toSQL, toR, exportJson, describe };
   });
 })();

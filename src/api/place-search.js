@@ -54,11 +54,11 @@
     }
 
     const scbUrl = (/** @type {string} */ filter, /** @type {Record<string, any>} */ more) => SCB + '?' + query(Object.assign({ service: 'WFS', version: '2.0.0', request: 'GetFeature', typeNames: 'stat:Tatorter_2025', outputFormat: 'application/json', cql_filter: filter }, more));
-    /** @param {string} text @returns {Promise<Place[]>} */
-    async function sweden(text) {
+    /** @param {string} text @param {object} [view] @returns {Promise<Place[]>} */
+    async function sweden(text, view) {
       const name = locality(text);
       if (!name) return [];
-      const got = await read(scbUrl(`officielltnamn ILIKE '${name.replace(/'/g, "''")}%'`, { propertyName: 'kod,officielltnamn,befolkning', sortBy: 'befolkning DESC', count: 50 }));
+      const got = await read(scbUrl(`officielltnamn ILIKE '${name.replace(/'/g, "''")}%'`, { propertyName: 'kod,officielltnamn,befolkning', sortBy: 'befolkning DESC', count: 50 }), { openView: view });
       const all = (got.features || []).map((/** @type {any} */ f) => f.properties || {}).filter((/** @type {any} */ p) => /^\w{4,20}$/.test(String(p.kod)) && p.officielltnamn);
       // The very name first, then the others that begin so, the larger before the smaller as they came.
       const same = (/** @type {any} */ p) => String(p.officielltnamn).toLocaleLowerCase('sv') === name.toLocaleLowerCase('sv');
@@ -66,13 +66,18 @@
       const kommuner = list.length > 1 ? await boundaries.features('kommuner').catch(() => []) : [];
       return list.map((/** @type {any} */ p) => ({ name: String(p.officielltnamn), detail: (kommuner.find((k) => String(k.code) === String(p.kod).slice(0, 4)) || { name: '' }).name, code: String(p.kod), near: 15 }));
     }
-    /** The extent of a Swedish locality, read when it is the one chosen. @param {string} code */
-    async function swedenExtent(code) {
-      const got = await read(scbUrl(`kod = '${code.replace(/\W/g, '')}'`, { srsName: 'EPSG:4326', count: 1 }));
+    /** The box around a service's features, in degrees. @param {any[]} features */
+    function boxOf(features) {
       const box = [Infinity, Infinity, -Infinity, -Infinity];
       const walk = (/** @type {any} */ c) => { if (!Array.isArray(c)) return; if (typeof c[0] === 'number') { box[0] = Math.min(box[0], c[0]); box[1] = Math.min(box[1], c[1]); box[2] = Math.max(box[2], c[0]); box[3] = Math.max(box[3], c[1]); } else c.forEach(walk); };
-      for (const f of got.features || []) walk(f.geometry && f.geometry.coordinates);
+      for (const f of features) walk(f.geometry && f.geometry.coordinates);
       return box;
+    }
+    /** The extents of Swedish localities, read when they are those chosen, by code. @param {string[]} codes @param {object} [view] @returns {Promise<Map<string, number[]>>} */
+    async function swedenExtents(codes, view) {
+      const list = codes.map((c) => c.replace(/\W/g, ''));
+      const got = await read(scbUrl(list.length === 1 ? `kod = '${list[0]}'` : `kod IN (${list.map((c) => `'${c}'`).join(',')})`, { srsName: 'EPSG:4326', count: list.length }), { openView: view });
+      return new Map(list.map((c) => [c, boxOf((got.features || []).filter((/** @type {any} */ f) => list.length === 1 || String((f.properties || {}).kod) === c))]));
     }
 
     const BKG = 'https://sgx.geodatenzentrum.de/wfs_vg250';
@@ -139,7 +144,7 @@
       }).sort((/** @type {any} */ a, /** @type {any} */ b) => Number(b.here) - Number(a.here)).slice(0, MOST).map((/** @type {any} */ x) => x.place);
     }
 
-    /** @typedef {{name: string, addresses: boolean, credit: string, words?: string, find: (text: string) => Promise<Place[]>}} Source `words`: the country whose own words the field has, where they are not Sweden's */
+    /** @typedef {{name: string, addresses: boolean, credit: string, words?: string, find: (text: string, view?: object) => Promise<Place[]>}} Source `words`: the country whose own words the field has, where they are not Sweden's */
     /** The authorities' services by country, in the order they are asked. @type {Record<string, Source[]>} */
     const OWN = {
       SE: [{ name: 'SCB', addresses: false, credit: 'SCB (CC0)', find: sweden }],
@@ -164,19 +169,26 @@
     /**
      * The places a text names, at most MOST, from the first source that has any; asks for the consent. A text with a number or a comma may be
      * an address, and goes first to a source that has them. The caller runs it, and `extentOf`, in consent.during.
-     * @param {string} text @returns {Promise<Place[]>}
+     * `view` stands for the one search: a one-time yes given to it holds for the place chosen among its hits too (platform/consent, openView).
+     * @param {string} text @param {object} [view] @returns {Promise<Place[]>}
      */
-    async function find(text) {
+    async function find(text, view) {
       const s = service(); if (!s) return [];
       const order = /[\d,]/.test(text) ? s.sources.filter((x) => x.addresses).concat(s.sources.filter((x) => !x.addresses)) : s.sources;
-      for (const x of order) { const got = await x.find(text); if (got.length) return got.map((p) => Object.assign(p, { credit: x.credit })); }
+      for (const x of order) { const got = await x.find(text, view); if (got.length) return got.map((p) => Object.assign(p, { credit: x.credit })); }
       return [];
     }
-    /** Where a place found is, in degrees, or null. @param {Place} place @returns {Promise<number[]|null>} */
-    async function extentOf(place) {
-      const box = place.extent || (place.code ? await swedenExtent(place.code) : []);
+    /** Where a place found is, in degrees, or null. @param {Place} place @param {object} [view] @returns {Promise<number[]|null>} */
+    async function extentOf(place, view) {
+      const box = place.extent || (place.code ? (await swedenExtents([place.code], view)).get(place.code) || [] : []);
       return box.length === 4 && box.every(Number.isFinite) ? box : null;
     }
-    return { MOST, service, find, extentOf, locality };
+    /** The places a text names, each with where it is (the command find_place): one question more for the localities that have none, not one each. @param {string} text @returns {Promise<Place[]>} */
+    async function located(text) {
+      const list = await find(text); const codes = list.filter((p) => !p.extent && p.code).map((p) => String(p.code));
+      const boxes = codes.length ? await swedenExtents(codes) : new Map();
+      return list.map((p) => Object.assign({}, p, { extent: p.extent || boxes.get(p.code) })).filter((p) => p.extent && p.extent.every(Number.isFinite));
+    }
+    return { MOST, service, find, extentOf, located, locality };
   });
 })();

@@ -111,66 +111,59 @@
     }
     const brief = (guid, e) => ({ guid, id: e.id, typ: e.fields.typ || '', namn: e.fields.namn || '', vaning: e.fields.vaning || '' });
     /**
-     * The elements of two versions in pairs [GlobalId here, element, GlobalId there, element, how], as `compare` says below.
+     * The elements of two versions in pairs [GlobalId here, element, GlobalId there, element, how], as `compare` says below. `remade`
+     * when so few have one GlobalId that one of the files is an export made anew.
      * @param {Map<string, any>} a elementsOf this version @param {Map<string, any>} b of the other @param {Record<string, string>} [moves]
      */
-    async function paired(a, b, moves) {
-      // The pairs: on GlobalId, and when the GlobalIds look remade, on Tag and on class, name and storey.
+    async function matched(a, b, moves) {
       const pairs = []; const pairedHere = new Set(); const pairedThere = new Set(); const rest = turns.pace();
       for (const [guid, e] of a) { if (rest.due()) await rest.rest(); const o = b.get(guid); if (o) { pairs.push([guid, e, guid, o, 'guid']); pairedHere.add(guid); pairedThere.add(guid); } }
       for (const [was, now] of Object.entries(moves || {})) { const e = a.get(now); const o = b.get(was); if (e && o && !pairedHere.has(now) && !pairedThere.has(was)) { pairs.push([now, e, was, o, 'moved']); pairedHere.add(now); pairedThere.add(was); } }
-      let remade = null;
       const smaller = Math.min(a.size, b.size);
-      if (smaller >= 4 && pairs.length < REMADE * smaller) {
-        remade = { matched: pairs.length, tag: 0, name: 0 };
-        const by = (map, had, keyOf) => {
-          const out = new Map(); const twice = new Set();
-          for (const [guid, e] of map) {
-            if (had.has(guid)) continue;
-            const k = keyOf(e);
-            if (!k) continue;
-            if (out.has(k)) twice.add(k); else out.set(k, guid);
-          }
-          for (const k of twice) out.delete(k);
-          return out;
-        };
-        const tagOf = (e) => (e.fields.tagg ? `${e.fields.typ || ''}|${e.fields.tagg}` : '');
-        const nameOf = (e) => (e.fields.namn ? `${e.fields.typ || ''}|${e.fields.namn}|${e.fields.vaning || ''}` : '');
-        for (const [kind, keyOf] of [['tag', tagOf], ['name', nameOf]]) {
-          const ha = by(a, pairedHere, keyOf); const hb = by(b, pairedThere, keyOf);
-          for (const [k, ga] of ha) {
-            const gb = hb.get(k);
-            if (!gb) continue;
-            pairs.push([ga, a.get(ga), gb, b.get(gb), kind]); pairedHere.add(ga); pairedThere.add(gb); remade[kind]++;
-          }
-        }
-      }
-      return { pairs, pairedHere, pairedThere, remade };
+      return { pairs, pairedHere, pairedThere, remade: smaller >= 4 && pairs.length < REMADE * smaller ? { matched: pairs.length, tag: 0, name: 0 } : null };
     }
     /**
-     * Pairs what `paired` left over by place and shape, and adds the pairs to it. @param {Map<string, any>} a @param {Map<string, any>} b @param {any} got of `paired` @param {any} options of `compare`
+     * Pairs what `matched` left over (data/diff-pairs), and adds the pairs to it. The rules are those of the core's compare_versions, which
+     * takes many times as long in the browser and is therefore not asked, also when Python is on (P-2921). @param {Map<string, any>} a @param {Map<string, any>} b @param {any} got of `matched` @param {any} options of `compare`
      * @returns {Promise<{how: Map<string, {sure: boolean, why: string}>, unmeasured: number}>} by the GlobalId here
      */
     async function sameParts(a, b, got, options) {
-      const how = new Map(); const at = options.placements || { here: {}, there: {} };
-      const left = (map, had, side) => Array.from(map).filter(([guid]) => !had.has(guid) && options.marks[side][guid]).map(([guid, e]) => ({ guid, id: e.id, typ: String(e.fields.typ || ''), name: String(e.fields.namn || ''), tag: String(e.fields.tagg || ''), mark: options.marks[side][guid], place: at[side][guid] || null }));
-      const found = await diffPairs.pair(left(a, got.pairedHere, 'here'), left(b, got.pairedThere, 'there'), options.measure || null);
-      for (const x of found.pairs) { got.pairs.push([x.here, a.get(x.here), x.there, b.get(x.there), x.why]); got.pairedHere.add(x.here); got.pairedThere.add(x.there); how.set(x.here, { sure: x.sure, why: x.why }); }
+      const how = new Map(); const at = options.placements || { here: {}, there: {} }; const marks = options.marks || { here: {}, there: {} };
+      const left = (map, had, side) => Array.from(map).filter(([guid]) => !had.has(guid)).map(([guid, e]) => ({ guid, id: e.id, typ: String(e.fields.typ || ''), name: String(e.fields.namn || ''), tag: String(e.fields.tagg || ''), storey: String(e.fields.vaning || ''), mark: marks[side][guid], place: at[side][guid] || null }));
+      const mine = left(a, got.pairedHere, 'here'); const theirs = left(b, got.pairedThere, 'there');
+      const found = await diffPairs.pair(mine, theirs, options.measure || null, !!got.remade);
+      // In the table's order.
+      const order = new Map(mine.map((x, i) => [x.guid, i])); const rank = (x) => { const n = order.get(x.here); return n === undefined ? Infinity : n; };
+      for (const x of found.pairs.slice().sort((x, y) => rank(x) - rank(y) || 0)) {
+        const [e, o] = [a.get(x.here), b.get(x.there)];
+        if (!e || !o || got.pairedHere.has(x.here) || got.pairedThere.has(x.there)) continue;
+        got.pairs.push([x.here, e, x.there, o, x.why]); got.pairedHere.add(x.here); got.pairedThere.add(x.there); how.set(x.here, { sure: x.sure, why: x.why });
+        if (got.remade && (x.why === 'tag' || x.why === 'name')) got.remade[x.why]++;
+      }
       return { how, unmeasured: found.unmeasured };
+    }
+    /**
+     * The pairs of two versions by the elements' rows alone, for who has no files to read: on GlobalId, over `moves`, and in an export made
+     * anew on Tag and on class, name and storey (docgen/finding-compare). As `matched`, with how 'tag' or 'name'.
+     * @param {Map<string, any>} a @param {Map<string, any>} b @param {Record<string, string>} [moves]
+     */
+    async function paired(a, b, moves) {
+      const got = await matched(a, b, moves);
+      if (got.remade) await sameParts(a, b, got, {});
+      return got;
     }
     /**
      * The elements only here (in `here`), only there (in `there`) and changed, with the fields that differ. Matched on GlobalId; when
      * fewer than half of the smaller version match, the file was most likely exported anew with new GlobalIds, so the rest are matched
-     * on a Tag found once in each version, then on class, name and storey found once in each (`remade` says how many each way, and
-     * such a pair lists its GlobalId as changed). With `placements` (ifc-step's placements of each version), an element whose
+     * on a Tag found once in each version, and last on class, name and storey found once in each (`remade` says how many each way). With `placements` (ifc-step's placements of each version), an element whose
      * placement moved or turned lists `placering` or `riktning` as changed (UL-124). `moves` says which GlobalIds this version's
      * elements had before (data/guid-moves), and pairs them with the other version's by those first; that change of GlobalId is not told. What is only there carries its
      * attributes (`values`, by column), so that the table can show it (P-282). With `marks` (ifc-step's shapes) and `judge` the elements
      * whose marks differ are given to `judge`, which answers by this version's id what their triangles say, and a changed shape is the field
      * `form`; `shapes` counts them and those that could not be told. `only` holds the comparison to some elements of this version, and
      * what is only there is then not told; `full` lifts the lists' lengths; `common` is what nearly all changed elements share.
-     * With `marks` what no GlobalId, Tag or name has paired is paired by place and shape (data/diff-pairs): `renewed` lists those pairs,
-     * the same part with another GlobalId, each `sure` or not, and only one that differs otherwise too is among the changed.
+     * With `marks` what is left is paired by place and shape too (data/diff-pairs): `renewed` lists those pairs, the same part with
+     * another GlobalId, each `sure` or not, and only one that differs otherwise too is among the changed.
      * @param {any} here the engine of this version @param {any} there the engine of the other version
      * @param {{placements?: {here: Object<string, number[]>, there: Object<string, number[]>}, moves?: Record<string, string>,
      *   measure?: (a: any[], b: any[]) => Promise<{here: Map<number, any>, there: Map<number, any>}>,
@@ -179,11 +172,10 @@
      */
     async function compare(here, there, options = {}) {
       const [a, b] = await Promise.all([elementsOf(here), elementsOf(there)]);
-      const rest = turns.pace(); const got = await paired(a, b, options.moves); const { pairedHere, pairedThere, remade } = got;
+      const rest = turns.pace(); const got = await matched(a, b, options.moves); const { pairedHere, pairedThere, remade } = got;
       const only = options.only || null;
-      const again = options.marks ? await sameParts(a, b, got, options) : null; const how = again ? again.how : new Map();
       // A new GlobalId is told of in one place, also where Tag or name paired the two (G663).
-      for (const [guid, , , , kind] of got.pairs) if (kind === 'tag' || kind === 'name') how.set(guid, { sure: true, why: kind });
+      const again = options.marks || remade ? await sameParts(a, b, got, options) : null; const how = again ? again.how : new Map();
       const pairs = only ? got.pairs.filter(([, e]) => only.has(e.id)) : got.pairs;
       const LIST = options.full ? Infinity : MAX_LIST; const FIELD = options.full ? Infinity : MAX_FIELDS;
       const onlyHere = []; const onlyThere = []; const changed = []; const renewed = /** @type {any[]} */ ([]);
@@ -207,9 +199,8 @@
         if (anew) {
           // The GlobalId is told of the part once, among those with a new one.
           fields = fields.filter((f) => f.name !== 'GlobalId');
-          // A name alone says less when something else is new too.
-          if (anew.why === 'name' && fields.length) anew.sure = false;
-          const told = said.get(e.id); if (told && told.how === 'same') anew.sure = true;
+          // A name alone says less when something else is new too, and no file says what has a shape.
+          if (anew.why === 'name' && !marks && fields.length) anew.sure = false;
           renewed.push(Object.assign(brief(guid, e), { idThere: o.id, guidThere, sure: anew.sure, why: anew.why, differs: fields.length > 0 }));
         }
         // One the app itself gave another GlobalId is known for the same: that alone is no change (P-2202).
@@ -307,7 +298,7 @@
     /**
      * The whole comparison of a model dataset with the other version named by `ref`.
      * @param {string} datasetId @param {{datasetId: string, snapshot?: number}} ref
-     * @param {{only?: Set<number>|null, full?: boolean, signal?: AbortSignal, onProgress?: (p: {phase: string, done: number, total?: number}) => void}} [options] as `compare`; signal stops it, with an AbortError
+     * @param {{only?: Set<number>|null, full?: boolean, beside?: boolean, signal?: AbortSignal, onProgress?: (p: {phase: string, done: number, total?: number}) => void}} [options] as `compare`; signal stops it, with an AbortError; beside: what stands beside the elements is asked for, so places and shapes are not read
      */
     async function diff(datasetId, ref, options = {}) {
       const here = await datasets.ensureOpen(datasetId);
@@ -317,7 +308,7 @@
         // changed record leads to lies and looks the same in both, and is not read (P-2310).
         const own = await model.original(datasetId).catch(() => null);
         const files = own && own.bytes && other.bytes ? [own.bytes, other.bytes].map((x) => (x instanceof Uint8Array ? x : new Uint8Array(x))) : null;
-        const read = files ? await ifcStep.shapesOfTwo(files[0], files[1]).catch((err) => { D.log('model-diff', 'the placements and the shapes were not read', err); return null; }) : null;
+        const read = files && !options.beside ? await ifcStep.shapesOfTwo(files[0], files[1]).catch((err) => { D.log('model-diff', 'the placements and the shapes were not read', err); return null; }) : null;
         ended(options.signal);
         const result = await compare(here.engine, other.engine, { placements: read ? { here: read.here.places, there: read.there.places } : undefined, marks: read ? { here: read.here.marks, there: read.there.marks } : undefined, judge: (pairs) => judge(files[0], files[1], pairs, options.onProgress, options.signal), measure: (a, b) => measure(files[0], files[1], a, b, options.onProgress, options.signal),
           moves: await guidMoves.of(datasetId), only: options.only || null, full: !!options.full });
@@ -401,6 +392,7 @@
      * (`shared`) come apart; `by` "guid" (a re-export, or another document) has no STEP ids. The server knows nothing of the GlobalIds
      * this version's elements had before (`moves`, data/guid-moves): what it calls removed and added is one element, changed only when
      * the two rows say something else than the GlobalId (`guidThere` the former). The rest are in `renamed`: the server has not said whether they changed otherwise.
+     * What the server pairs itself (`replaced`, and `replaced_unsure` as unsure) is in `renewed`, as in `compare` (P-2921).
      * @param {any} here the engine of this version @param {any} json the server's answer @param {string} label @param {any} ref
      * @param {Record<string, string>} [moves] {was: now} @param {string} [unit] the file's length unit (its facts' units.LENGTHUNIT)
      */
@@ -416,20 +408,28 @@
       let removed = Array.isArray(json.removed) ? json.removed : []; let added = Array.isArray(json.added) ? json.added : []; const changedIn = Array.isArray(json.changed) ? json.changed : [];
       const mine = new Map(removed.map((e) => [String(e.guid), e])); const pairs = [];
       for (const o of added) { const e = mine.get(String(moves[String(o.guid)])); if (e && !mine.has(String(o.guid))) { pairs.push([e, o]); mine.delete(String(e.guid)); } }
-      if (pairs.length) { const gone = new Set(pairs.flat()); removed = removed.filter((e) => !gone.has(e)); added = added.filter((e) => !gone.has(e)); }
-      const twins = pairs.map(([e, o]) => {
+      const now = new Map(added.map((e) => [String(e.guid), e])); const known = new Set(pairs.flat()); const said = /** @type {any[]} */ ([]);
+      for (const [list, sure] of [[json.replaced, true], [json.replaced_unsure, false]]) for (const x of Array.isArray(list) ? list : []) {
+        const [e, o] = [mine.get(String(x.old)), now.get(String(x.new))];
+        if (e && o && !known.has(e) && !known.has(o)) { known.add(e); known.add(o); said.push([e, o, sure, ['place', 'tag', 'name', 'moved', 'shape'].includes(x.why) ? x.why : 'place']); }
+      }
+      if (known.size) { removed = removed.filter((e) => !known.has(e)); added = added.filter((e) => !known.has(e)); }
+      const twin = ([e, o]) => {
         const x = of(e); const y = of(o);
         const fields = ['typ', 'namn', 'vaning'].filter((k) => !same(x[k], y[k])).map((k) => ({ name: k, here: x[k], there: y[k] }));
         return Object.assign(x, y.stepIds ? { stepIds: y.stepIds, stepIdsCount: y.stepIdsCount } : {}, { idThere: 0, guidThere: y.guid, fields, moreFields: 0 });
-      });
-      const moved = twins.filter((e) => e.fields.length); const renamed = twins.filter((e) => !e.fields.length);
+      };
+      const twins = pairs.map(twin); const again = said.map(([e, o, sure, why]) => Object.assign(twin([e, o]), { sure, why, unsure: !sure }));
+      const renewed = again.map((e) => ({ guid: e.guid, id: e.id, typ: e.typ, namn: e.namn, vaning: e.vaning, idThere: 0, guidThere: e.guidThere, sure: e.sure, why: e.why, differs: e.fields.length > 0 })).sort((x, y) => Number(x.sure) - Number(y.sure));
+      const moved = twins.concat(again).filter((e) => e.fields.length); const renamed = twins.filter((e) => !e.fields.length);
       const changed = moved.concat(changedIn.slice(0, MAX_LIST).map((e) => {
         const fields = serverFields(e.attributes, unit);
         return Object.assign(of(e), { idThere: 0, fields: fields.slice(0, MAX_FIELDS), moreFields: Math.max(0, fields.length - MAX_FIELDS) });
       })).slice(0, MAX_LIST);
       const tally = words.tally(); for (const e of changed) tally.add(e.fields);
-      const equal = (Number(json.same) || 0) + renamed.length; const nChanged = changedIn.length + moved.length;
-      return { onlyHere: removed.slice(0, MAX_LIST).map(of), onlyThere: added.slice(0, MAX_LIST).map(of), changed, renamed, common: tally.common(), shapes: null, server: true, only: 0,
+      const equal = (Number(json.same) || 0) + renamed.length + again.filter((e) => !e.fields.length).length; const nChanged = changedIn.length + moved.length;
+      return { onlyHere: removed.slice(0, MAX_LIST).map(of), onlyThere: added.slice(0, MAX_LIST).map(of), changed, renamed, common: tally.common(), shapes: null, server: true, renewed: renewed.slice(0, MAX_LIST),
+        anew: { sure: renewed.filter((e) => e.sure).length, unsure: renewed.filter((e) => !e.sure).length, unmeasured: Number(json.undrawn) || 0 }, only: 0,
         counts: { here: removed.length + nChanged + equal, there: added.length + nChanged + equal, onlyHere: removed.length, onlyThere: added.length, changed: nChanged },
         truncated: !!json.truncated || removed.length > MAX_LIST || added.length > MAX_LIST || nChanged > MAX_LIST, other: { label, bytes: null, ref },
         by: byStep ? 'step' : json.by === 'guid' ? 'guid' : null,
@@ -439,8 +439,8 @@
     function within(got, only) {
       const mine = (list) => list.filter((e) => only.has(e.id)); const onlyHere = mine(got.onlyHere); const changed = mine(got.changed);
       const tally = words.tally(); for (const e of changed) tally.add(e.fields);
-      return Object.assign({}, got, { onlyHere, changed, renamed: mine(got.renamed || []), onlyThere: [], common: tally.common(), only: only.size, unplaced: null, shared: null,
-        counts: { here: only.size, there: only.size - onlyHere.length, onlyHere: onlyHere.length, onlyThere: 0, changed: changed.length } });
+      return Object.assign({}, got, { onlyHere, changed, renamed: mine(got.renamed || []), renewed: mine(got.renewed || []), onlyThere: [], common: tally.common(), only: only.size, unplaced: null, shared: null,
+        counts: { here: only.size, there: only.size - onlyHere.length, onlyHere: onlyHere.length, onlyThere: 0, changed: changed.length } }, got.anew ? { anew: { sure: mine(got.renewed || []).filter((e) => e.sure).length, unsure: mine(got.renewed || []).filter((e) => !e.sure).length, unmeasured: 0 } } : {});
     }
     return { FIELDS, MAX_LIST, MOVED, TURNED, REMADE, elementsOf, fieldsOf, withShape, judge, serverFields, paired, compare, openOther, choices, diff, fromServer, within };
   });

@@ -551,7 +551,7 @@
       id: 'sql', group: 'structure',
       params: [{ name: 'statement', type: 'expression', required: true }],
       // Other datasets mentioned by short name are attached before the statement runs (see data/query).
-      async prepare(ctx, p) { if (ctx.datasetId) await D.require('data/query').attach(ctx.datasetId, p.statement); },
+      async prepare(ctx, p) { if (ctx.datasetId) ctx.readFrom = (await D.require('data/query').attach(ctx.datasetId, p.statement)).others.map((/** @type {any} */ d) => d.id); },
       async apply(ctx, p) {
         const own = async () => Number((await ctx.engine.exec("select count(*) from main.sqlite_master where type = 'table' and name in ('data', '_columns', '_meta', '_log')"))[0].values[0][0]);
         const before = await own();

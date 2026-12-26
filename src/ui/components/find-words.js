@@ -11,6 +11,7 @@
   D.define('ui/find-words', ['ui/i18n'], (i18n) => {
     /** What people do most, first among those that match as well, and on top of Åtgärder. */
     const COMMON = ['aggregate', 'join', 'remove_duplicates', 'replace_text', 'add_column'];
+    /** What being found by name alone is worth: more than an explanation can give a few words. */ const NAMED = 100;
     const low = (/** @type {any} */ text) => String(text || '').toLocaleLowerCase('sv');
     /** Whether a word in the text begins so. @param {string} text @param {string} w */
     const starts = (text, w) => (' ' + text.replace(/[\s/:(-]+/g, ' ')).includes(' ' + w);
@@ -20,31 +21,37 @@
 
     /**
      * How well something answers what is written: 0 when a word is found nowhere. The name's own beginning beats a word in it, which
-     * is worth as much as one of people's own words; a word inside another beats the explanation.
+     * is worth as much as one of people's own words; a word inside another beats the explanation. What is found by name or people's
+     * words for every word written (`named`) stands before what needs its explanation (P-2992); there a word's beginning beats its middle.
      * @param {string} query @param {{name: string, words?: string[], more?: string}} thing
-     * @returns {{score: number, by: string[]}} by: people's words it was found by, when what was written is not in what is read
+     * @returns {{score: number, by: string[], named: boolean}} by: people's words it was found by, when what was written is not in what is read
      */
     function rank(query, thing) {
       const name = low(thing.name); const more = low(thing.more); const words = (thing.words || []).map(low);
-      const by = /** @type {string[]} */ ([]); let score = 0;
+      const by = /** @type {string[]} */ ([]); let score = 0; let named = true;
       const typed = low(query).trim(); const tokens = typed.split(/\s+/).filter(Boolean);
       for (const w of tokens) {
         const own = words.some((x) => starts(x, w)); const within = words.some((x) => x.includes(w));
-        const s = name.startsWith(w) ? 4 : starts(name, w) || own ? 3 : name.includes(w) || within ? 2 : more.includes(w) ? 1 : 0;
-        if (!s) return { score: 0, by: [] };
-        score += s;
+        const s = name.startsWith(w) ? 4 : starts(name, w) || own ? 3 : name.includes(w) || within ? 2 : starts(more, w) ? 1 : more.includes(w) ? 0.5 : 0;
+        if (!s) return { score: 0, by: [], named: false };
+        score += s; if (s < 2) named = false;
         if (!name.includes(w) && !more.includes(w)) {
           // The phrase with most of what was written says it best.
           const best = (thing.words || []).filter((x) => low(x).includes(w)).sort((a, b) => tokens.filter((k) => low(b).includes(k)).length - tokens.filter((k) => low(a).includes(k)).length)[0];
           if (best && !by.includes(best)) by.push(best);
         }
       }
-      return { score, by };
+      return { score: named && tokens.length ? score + NAMED : score, by, named };
     }
+    /**
+     * The scores of a list, where what is found only in the middle of a word in an explanation is left out once something is found by
+     * its name: the German Teile stands in the Bauteile of nearly every explanation. @param {Array<{score: number, named: boolean}>} got @returns {number[]}
+     */
+    function sift(got) { const some = got.some((g) => g.named && g.score); return got.map((g) => (some && g.score < 1 ? 0 : g.score)); }
     /** What tells that something was found by another word than its name, '' otherwise. @param {string[]} by */
     const why = (by) => (by.length ? i18n.t('find.by', { words: by.join(', ') }) : '');
     /** The place among the most common, last for the others. @param {string} id */
     const place = (id) => { const i = COMMON.indexOf(id); return i < 0 ? COMMON.length : i; };
-    return { COMMON, of, rank, why, place };
+    return { COMMON, of, rank, sift, why, place };
   });
 })();

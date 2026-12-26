@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/drawing-parts', ['ui/base', 'ui/basic', 'ui/collapsible', 'ui/overlays', 'data/drawing-parts', 'data/drawing-finds', 'data/drawings-apart', 'data/underlays', 'data/underlay-drawing', 'viz/ol', 'viz/ol-storey', 'viz/theme', 'ai/model-ops'], (base, basic, collapsible, overlays, parts, finds, apart, underlays, underlayDrawing, olMod, olStorey, theme, catalogue) => {
+  D.define('ui/bearbeta/drawing-parts', ['ui/base', 'ui/basic', 'ui/collapsible', 'ui/overlays', 'data/drawing-parts', 'data/drawing-finds', 'data/drawings-apart', 'data/underlays', 'data/underlay-drawing', 'viz/ol', 'viz/ol-storey', 'viz/theme', 'ai/model-ops', 'data/drawing-set', 'data/page-storeys'], (base, basic, collapsible, overlays, parts, finds, apart, underlays, underlayDrawing, olMod, olStorey, theme, catalogue, set, pages) => {
     const { h, t, i18n, replace } = base; const { MEASURES, existingOf } = finds;
     const say = (key, params) => t('model.plan.parts.' + key, params);
     /** How near (pixels) a click takes a line or a find. */
@@ -26,10 +26,10 @@
     /** The groups of finds in the list, in their order, and which of the finds they are taken from. */
     const GROUPS = [
       { id: 'wall', from: 'walls' }, { id: 'door', from: 'openings' }, { id: 'window', from: 'openings' }, { id: 'opening', from: 'openings' },
-      { id: 'column', from: 'columns' }, { id: 'slab', from: 'slabs' }, { id: 'hole', from: 'holes' }, { id: 'stair', from: 'stairs' }, { id: 'space', from: 'spaces' }, { id: 'axis', from: 'grid' },
+      { id: 'column', from: 'columns' }, { id: 'slab', from: 'slabs' }, { id: 'hole', from: 'holes' }, { id: 'deck', from: 'decks' }, { id: 'canopy', from: 'canopies' }, { id: 'stair', from: 'stairs' }, { id: 'space', from: 'spaces' }, { id: 'axis', from: 'grid' },
     ];
     /** What a click takes first where finds lie on each other. */
-    const RANK = { door: 0, window: 0, opening: 0, column: 1, stair: 1, wall: 2, axis: 3, space: 4, hole: 5, slab: 6 };
+    const RANK = { door: 0, window: 0, opening: 0, column: 1, stair: 1, wall: 2, axis: 3, space: 4, hole: 5, slab: 6, deck: 7, canopy: 8 };
     /** The choices made for a drawing, while the app runs. @type {Map<string, any>} */
     const remembered = new Map();
     /** The texts read of a scanned underlay, by the underlay, as long as the app is open: another dataset or the dialog again does not ask for the reading anew (G537). @type {Map<string, {items: any[], scale: any}>} */
@@ -42,8 +42,9 @@
 
     /**
      * @param {any} ctx the shell's context (ui)
-     * @param {{view: any, item: any, name: string, storey: string, host: any, done: () => void, placed?: () => void, laid?: () => boolean}} o the plan's handle, the underlay with its
+     * @param {{view: any, item: any, name: string, storey: string, host: any, done: () => void, go?: boolean, again?: () => void, placed?: () => void, laid?: () => boolean}} o the plan's handle, the underlay with its
      *   name, the storey shown, what the model view gives (`storeys`, `planOf`, `types`, `ops`, `load`, `add`), `done`, called when closed,
+     *   `go`: the choices remembered are taken without the dialog, `again`: that done in the plan shown now,
      *   `placed`, called when the underlay has got another scale here, and `laid`, whether a person has given it one
      */
     function create(ctx, o) {
@@ -56,6 +57,7 @@
         session: /** @type {any} */ (null), summary: /** @type {any} */ (null), finds: /** @type {any} */ (null), choice: /** @type {any} */ (null),
         /** The finds left out. */ off: /** @type {Set<string>} */ (new Set()),
         /** The lines pointed at, and the first corner of a box. */ picked: /** @type {Map<number, number[][][]>} */ (new Map()), box: /** @type {number[]|null} */ (null),
+        /** The sections and elevations among the same dataset's pages (data/drawing-set), and what they say the model lacks. */ seen: /** @type {any[]} */ ([]), lacks: /** @type {any} */ (null), told: /** @type {string[]} */ ([]),
         /** The groups unfolded, and those listed whole. */ open: /** @type {Set<string>} */ (new Set()), all: /** @type {Set<string>} */ (new Set()),
       };
       const memo = [o.item.dataset, o.item.file || '', o.item.page || ''].join('|'); const reading = new AbortController();
@@ -83,9 +85,31 @@
           measures: Object.assign(Object.fromEntries(Object.entries(MEASURES).map(([k, m]) => [k, m.value])), kept.measures) });
         // The drawing chosen by hand stays the storey's; another storey begins with its own plan.
         if (c.typed.drawing !== c.storey) { c.typed = Object.assign({}, c.typed, { drawing: '' }); c.drawing = apart.forStorey(s.summary.drawings, c.storey); }
+        if (c.heights === undefined) c.heights = s.seen.length > 0;
+        propose(c); return c;
+      }
+      /** The model's storeys as the drawings are set against them. */
+      const storeysNow = () => o.host.storeys().map((key) => ({ key, plan: o.host.planOf(key) })).filter((x) => x.plan);
+      const beside = (c) => finds.gridsBeside(storeysNow(), o.host.ops(), c.storey, o.host.planOf(o.storey), say('grid.name'));
+      /** The heights nobody has typed: the sections' and elevations', else the model's own. @param {any} c @returns {string[]} where they come from */
+      function propose(c) {
         if (!c.typed.wallHeight) c.measures.wallHeight = storeyHeight(c.storey);
         if (!c.typed.stairRise) c.measures.stairRise = storeyHeight(c.storey, true);
-        return c;
+        if (!c.typed.slabThickness) c.measures.slabThickness = MEASURES.slabThickness.value;
+        const at = c.heights && s.seen.length ? o.host.planOf(c.storey) : null; if (!at) return [];
+        const got = set.measures(s.seen, at, storeysNow(), c.typed); if (got.wallHeight) c.measures.wallHeight = got.wallHeight; if (got.slabThickness) c.measures.slabThickness = got.slabThickness; return got.notes;
+      }
+      /** The sections and elevations of the same PDF, read once when Bygg delar opens; one that cannot be read stops nothing. */
+      async function readSet() {
+        if (o.item.kind !== 'pdf') return;
+        const ds = await D.require('data/datasets').get(o.item.dataset); const files = ds ? await underlays.filesOf(ds, 'pdf') : []; if (files.reduce((n, x) => n + x.pages, 0) < 2) return;
+        await o.host.load(); s.seen = (await set.gather(ds, { known: storeysNow().map((x) => x.plan.name), signal: reading.signal })).seen;
+      }
+      /** What the drawings say that neither the model nor the change set has. */
+      async function lookSet() {
+        if (!s.seen.length || !s.choice.heights) { s.lacks = null; return; }
+        const got = set.against(s.seen, { storeys: storeysNow(), hasRoof: await o.host.roofed() }); const ops = o.host.ops(); const waits = (x) => ops.some((op) => op && op.tool === x.tool && (x.tool === 'create_storeys_and_grid' ? (op.storeys || []).some((y) => x.args.storeys.some((z) => z.name === y.name)) : x.tool === 'create_roof' ? op.shape === x.args.shape : op.storey === x.args.storey && op.name !== say('find.deck')));
+        s.lacks = Object.assign(got, { steps: got.steps.filter((x) => !waits(x)) });
       }
       /** Which of the file's drawings lies where the model has it, in the underlay as it is: noted when it was moved here, else the plan nearest the storey's parts. */
       const lying = () => finds.lying(s.summary.drawings, o.item, o.host.planOf(o.storey));
@@ -128,7 +152,10 @@
           input.addEventListener('input', () => { const v = numberOf(input.value); const ok = v > 0 && v <= 100; if (ok) { input.removeAttribute('error'); onValue(v); } else input.setAttribute('error', say('m.bad')); });
           return input;
         };
+        const heightsNow = h('div', { class: 'dm-stack-xs', role: 'status', 'data-plan-parts-heights-from': '' }); const heights = /** @type {any} */ (h('dm-switch', { label: say('heights'), title: say('heights.tip'), 'data-plan-parts-heights': '' }));
+        heights.checked = !!c.heights; heights.addEventListener('change', () => { c.heights = !!heights.checked; drawMeasures(); });
         const drawMeasures = () => {
+          const from = propose(c); replace(heightsNow, s.seen.length ? heights : null, from.map((text) => h('p', { class: 'dm-help dm-small', text })));
           const roles = rolesOf(c);
           none.textContent = roles.size ? '' : say('none');
           replace(measures, Object.entries(MEASURES).filter(([, m]) => m.roles.some((r) => roles.has(r))).map(([k]) => field(k, c.measures[k], (v) => { c.measures[k] = v; c.typed[k] = true; })));
@@ -164,20 +191,27 @@
           s.summary.cut ? h('p', { class: 'dm-error dm-small', text: say('cut') }) : null,
           h('div', { class: 'dm-row-wrap dm-parts-measures' },
             basic.select(say('from'), ['layers', 'lines'].map((v) => ({ value: v, label: say('from.' + v) })), c.from, (v) => { c.from = v; drawSource(); drawMeasures(); }, { title: say('from.tip'), 'data-plan-parts-from': '' }),
-            basic.select(say('storey'), o.host.storeys().map((k) => ({ value: k, label: k })), c.storey, (v) => { c.storey = v; if (!c.typed.drawing) { c.drawing = apart.forStorey(drawings, v); if (drawings.length) tellWhich(); } if (!c.typed.wallHeight) c.measures.wallHeight = storeyHeight(v); if (!c.typed.stairRise) c.measures.stairRise = storeyHeight(v, true); drawMeasures(); }, { title: say('storey.tip'), 'data-plan-parts-storey': '' })),
-          source, none, measures, mark,
+            basic.select(say('storey'), o.host.storeys().map((k) => ({ value: k, label: k })), c.storey, (v) => { c.storey = v; if (!c.typed.drawing) { c.drawing = apart.forStorey(drawings, v); if (drawings.length) tellWhich(); } drawMeasures(); }, { title: say('storey.tip'), 'data-plan-parts-storey': '' })),
+          source, none, heightsNow, measures, mark,
           collapsible.create({ heading: say('more'), closed: true, attrs: { 'data-plan-parts-more': '' } }, h('p', { class: 'dm-help dm-xs', text: say('more.help') }),
             h('div', { class: 'dm-row-wrap dm-parts-measures' }, field('thin', c.thin, (v) => { c.thin = v; }), field('thick', c.thick, (v) => { c.thick = v; }), field('gap', c.gap, (v) => { c.gap = v; }))));
         const ok = await overlays.dialog.open({ title: say('title', { name: o.name }), size: 'lg', body: (finish) => { done = finish; return body; }, actions: [{ label: t('common.cancel'), value: false }, { label: say('go'), variant: 'primary', value: true, primary: true }] });
-        if (!alive) return;
+        // The plan was made anew while the dialog stood open (a tablet turned): what was chosen goes on in the one shown now.
+        if (!alive) { if (ok === true && o.again) { s.choice = c; remember(); o.again(); } return; }
         if (ok === 'texts') { s.choice = c; await readTexts(); if (alive) await choose(); return; }
         if (!ok) { if (s.finds) startToggling(); else if (s.step === 'point') startPointing(); else close(); return; }
-        s.choice = c; remember();
+        s.choice = c; await chosen();
+      }
+      /** What was chosen taken: the underlay in its scale, and the finds looked for or the lines pointed at. */
+      async function chosen() {
+        const c = s.choice; remember();
         const laid = lay(c.drawing); const scaled = c.scale !== o.item.scale; o.item.scale = c.scale;
         if ((laid || scaled) && o.placed) o.placed();
         if (!rolesOf(c).size) { toast(say('none'), 'warn'); close(); return; }
         if (c.from === 'lines') { s.step = 'point'; s.finds = null; startPointing(); draw(); render(); return; }
-        await find();
+        await find(); if (!alive || s.step !== 'finds') return;
+        // What was found is under the underlay's own row, and below the strip's edge on a small screen.
+        const sum = el.querySelector('[data-plan-parts-sum]'); if (sum && el.isConnected) sum.scrollIntoView({ block: 'start' });
       }
 
       /** A scan's texts, read by the app's text reading after its own questions (the language, and the component's consent), among the drawing's. */
@@ -248,9 +282,11 @@
           await o.host.load();
           const p = planes(c.storey);
           const finds = await s.session.recognise({ place: { origin: it.origin, factor: tr().factor, angle: (Number(it.rotation) || 0) * Math.PI / 180, swapped: !!it.swapped }, layers: c.layers, blocks: c.blocks, area: c.from !== 'lines' && s.summary.drawings[c.drawing] ? apart.areaOf(s.summary.drawings[c.drawing], tr().factor) : null,
-            picked: c.from === 'lines' ? { ids: Array.from(s.picked.keys()), role: c.role } : null, tolerances: { minThickness: c.thin, maxThickness: Math.max(c.thick, c.thin), outlineGap: c.gap }, rise: c.measures.stairRise, existing: existingOf(p.plan, o.host.ops(), c.storey, p.back) });
+            picked: c.from === 'lines' ? { ids: Array.from(s.picked.keys()), role: c.role } : null, tolerances: { minThickness: c.thin, maxThickness: Math.max(c.thick, c.thin), outlineGap: c.gap }, rise: c.measures.stairRise, existing: Object.assign(existingOf(p.plan, o.host.ops(), c.storey, p.back), { lines: beside(c).lines }) });
           if (!alive || my !== seq) return;
-          s.finds = finds; s.step = 'finds'; s.all.clear(); s.open.clear();
+          s.told = s.seen.length && c.heights && p.plan ? set.liftNotes(set.lift(finds, s.seen, p.plan.name, pages.axesOf(storeysNow().map((x) => x.plan), o.host.planOf(o.storey)))) : [];
+          await lookSet(); if (!alive || my !== seq) return;
+          s.finds = finds; s.step = 'finds'; s.all.clear(); s.open.clear(); if (s.lacks && s.lacks.steps.length) s.open.add('set');
           s.off = new Set(allOf().filter((x) => x.off).map((x) => x.id));
           startToggling(); draw(); render(); lookAt();
         } catch (err) { if (my === seq) fail(err); }
@@ -289,7 +325,7 @@
       function stepsNow() {
         const c = s.choice; const p = planes(c.storey);
         return parts.steps(s.finds, Object.assign({ keep: isKept, storey: c.storey, map: p.map, turn: p.turn, room: Math.max(0, MAX_STEPS - o.host.ops().length), types: chosenTypes(), newTypes: o.host.types(),
-          existingWalls: existingOf(p.plan, o.host.ops(), c.storey, p.back).walls.map((w) => w.pts), gridName: say('grid.name'), spaceName: t('model.edit.space.name.default'), typeName, spaceHeight: null, mark: c.mark ? markOf() : null }, c.measures));
+          existingWalls: existingOf(p.plan, o.host.ops(), c.storey, p.back).walls.map((w) => w.pts), gridName: beside(c).name, spaceName: t('model.edit.space.name.default'), deckName: say('find.deck'), canopyName: say('find.canopy'), typeName, spaceHeight: null, mark: c.mark ? markOf() : null }, c.measures));
       }
       /** Puts the finds kept in the change set: whole or not at all; what had no room is looked for again. */
       function add() {
@@ -302,13 +338,20 @@
         return out;
       }
 
+      /** What the sections and elevations say and the model lacks (floors, roof, storeys), put in the change set. */
+      async function addLacking() {
+        const steps = s.lacks ? s.lacks.steps : []; if (!steps.length) return null;
+        const out = o.host.add(steps); if (out.refused) { toast(say('refused', { error: out.refused.error }), 'error'); return out; }
+        toast(say('added', { n: count(out.added) }), 'ok'); await lookSet(); if (alive) render(); return out;
+      }
+
       // ---- drawn over the plan
       let tk = /** @type {any} */ (null); let tkOf = ''; const styles = new Map();
       const stateOf = (x) => (!free(x) ? 'exists' : !isKept(x) ? 'off' : x.sure ? 'sure' : 'unsure');
       function styleOf(ft, resolution) {
         // The colours of the theme shown: another chosen meanwhile draws the parts anew.
         const shown = D.require('ui/theme').effective(); if (shown !== tkOf) { tkOf = shown; tk = null; styles.clear(); }
-        const x = ft.get('dmFind'); const state = x ? stateOf(x) : 'picked'; const opening = !!x && RANK[x.kind] === 0; const outline = !!x && (x.kind === 'slab' || x.kind === 'hole');
+        const x = ft.get('dmFind'); const state = x ? stateOf(x) : 'picked'; const opening = !!x && RANK[x.kind] === 0; const outline = !!x && (['slab', 'hole', 'deck', 'canopy'].includes(x.kind));
         const near = x && resolution < LABELLED && state !== 'off' && state !== 'exists';
         const tag = near ? (x.kind === 'axis' ? x.tag : x.kind === 'space' ? [x.number, x.name].filter(Boolean).join(' ') : '') : '';
         const label = tag + (near && state === 'unsure' ? (tag ? ' ?' : '?') : '');
@@ -339,7 +382,7 @@
         : x.kind === 'stair' ? new ol.geom.GeometryCollection(x.rings.map((r) => new ol.geom.Polygon([r.concat([r[0]])])).concat(wayOf(x))) : x.kind === 'space' ? new ol.geom.Point(x.at) : new ol.geom.Polygon([x.ring.concat([x.ring[0]])]));
       /** A stair's walking line, with an arrow where it ends. */
       function wayOf(x) {
-        const line = x.line; const [p, q] = line.slice(-2); const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; const u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; const a = Math.min(0.2, l / 3);
+        const line = x.line; const [p, q] = line.slice(-2); const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; const u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; const a = x.spiral ? 0.15 : Math.min(0.2, l / 3);
         const barb = (k) => [q[0] - a * u[0] - k * a * 0.5 * u[1], q[1] - a * u[1] + k * a * 0.5 * u[0]];
         return [new ol.geom.LineString(line), new ol.geom.LineString([barb(1), q, barb(-1)])];
       }
@@ -363,8 +406,8 @@
         const sw = /** @type {any} */ (h('dm-switch', { label: labelOf(x), disabled: free(x) ? null : '', 'data-plan-parts-find': x.id }));
         sw.checked = isKept(x);
         sw.addEventListener('change', () => toggle(x.id, !!sw.checked));
-        const why = reasons(x); const stair = x.kind === 'stair' && free(x) && !x.unmade;
-        return h('li', { class: 'dm-parts-row' }, h('div', { class: 'dm-parts-what' }, sw, why.length ? h('span', { class: free(x) ? 'dm-xs dm-parts-why' : 'dm-help dm-xs', text: why.join(' ') }) : null, stair ? risers(x) : null),
+        const why = reasons(x); const about = finds.aboutOf(x); const high = x.heightFrom ? say('height.from', { h: mm(x.height), sill: x.kind === 'door' ? '' : say('height.sill', { s: mm(x.sill) }), from: set.sourceOf(x.heightFrom) }) : ''; const stair = x.kind === 'stair' && free(x) && !x.unmade;
+        return h('li', { class: 'dm-parts-row' }, h('div', { class: 'dm-parts-what' }, sw, why.length ? h('span', { class: free(x) ? 'dm-xs dm-parts-why' : 'dm-help dm-xs', text: why.join(' ') }) : null, about.length ? h('span', { class: 'dm-help dm-xs', 'data-plan-parts-about': x.id, text: about.join(' ') }) : null, high ? h('span', { class: 'dm-help dm-xs', 'data-plan-parts-high': x.id, text: high }) : null, stair ? risers(x) : null),
           stair ? basic.button({ label: say('turn'), icon: 'arrow-up-down', 'icon-only': true, size: 'sm', variant: 'ghost', title: say('turn.tip'), 'data-plan-parts-turn': x.id, onClick: () => asStair(x, { reverse: true }) }) : null,
           basic.button({ label: say('show', { name: labelOf(x) }), icon: 'map-pin', 'icon-only': true, size: 'sm', variant: 'ghost', title: say('show.tip'), onClick: () => goTo(x) }));
       }
@@ -397,6 +440,16 @@
         section.addEventListener('dm-toggle', (e) => { if (/** @type {any} */ (e).detail.open) s.open.add(g.id); else s.open.delete(g.id); });
         return section;
       }
+      /** The sections' and elevations' own group: each value with where it was read and why it is not sure, and what of it can be built now. */
+      function setGroup() {
+        if (!s.lacks) return null; const { storeys, floors, roof, steps, notes } = s.lacks; const n = storeys.length + floors.length + (roof ? 1 : 0); if (!n) return null;
+        const line = (key, text, x) => h('li', { class: 'dm-parts-row', 'data-plan-parts-set': key }, h('div', { class: 'dm-parts-what' }, h('span', { text }), h('span', { class: 'dm-help dm-xs', text: set.words(x.from) }), x.why.length ? h('span', { class: 'dm-xs dm-parts-why', text: set.reasons(x).join(' ') }) : null));
+        const level = (v) => i18n.formatNumber(v, { minimumFractionDigits: 1, maximumFractionDigits: 3 }); const slope = roof && roof.pitch !== null ? say('set.pitch', { a: i18n.formatNumber(roof.pitch) }) : '';
+        const list = storeys.map((x) => line('storey', say('set.storey', { name: x.name, z: level(x.level) }), x)).concat(floors.map((x) => line('floor', say(x.inModel ? 'set.floor.has' : 'set.floor', { name: x.storey, t: mm(x.thickness) }), x)), roof ? [line('roof', [say(roof.inModel ? 'set.roof.has' : 'set.roof.' + roof.shape), slope, roof.eaves === null ? '' : say('set.eaves', { z: level(roof.eaves) }), roof.ridge === null ? '' : say('set.ridge', { z: level(roof.ridge) })].filter(Boolean).join(', '), roof)] : []);
+        const waits = !steps.length && (floors.some((x) => !x.inModel) || (roof && !roof.inModel)); const section = collapsible.create({ heading: say('set'), closed: !s.open.has('set'), count: count(n), tip: say('set.tip'), attrs: { 'data-plan-parts-kind': 'set' } }, s.told.concat(notes).map((text) => h('p', { class: 'dm-help dm-xs', text })), h('ul', { class: 'dm-list dm-parts-finds' }, list),
+          steps.length ? btn('lacking', () => { addLacking().catch(fail); }, { icon: 'check' }) : waits ? h('p', { class: 'dm-help dm-xs', 'data-plan-parts-set-waits': '', text: say('set.waits') }) : null);
+        section.addEventListener('dm-toggle', (e) => { if (/** @type {any} */ (e).detail.open) s.open.add('set'); else s.open.delete('set'); }); return section;
+      }
       const btn = (key, onClick, attrs = {}) => basic.button(Object.assign({ label: say(key), size: 'sm', variant: 'ghost', title: say(key + '.tip'), 'data-plan-parts-do': key, onClick }, attrs));
       const changeBtn = () => btn('change', () => { choose().catch(fail); });
       const closeBtn = () => btn('close', () => close());
@@ -421,7 +474,7 @@
           got && got.leftOut.open ? warn('unwalled', got.leftOut.open, 'data-plan-parts-unwalled') : null,
           h('div', { class: 'dm-row-wrap' }, btn('add', () => { try { add(); } catch (err) { fail(err); } }, { variant: 'primary', icon: 'check', disabled: n ? null : '' }), n ? h('span', { class: 'dm-help dm-xs', text: say('steps', { n: count(n) }) }) : null, changeBtn(), closeBtn()),
           list.length ? h('p', { class: 'dm-help dm-xs', text: say('hint') }) : null,
-          GROUPS.map((g) => group(g, types, sizes)));
+          setGroup(), GROUPS.map((g) => group(g, types, sizes)));
       }
 
       function destroy() {
@@ -444,13 +497,14 @@
           const had = s.source && textsRead.get(memo); if (had) takeTexts(had);
           const session = await parts.open(got.source, tr().factor / o.item.scale * proposedScale());
           if (!alive) { session.close(); return; }
+          await readSet().catch((err) => { if (alive) D.log('drawing-parts', 'sections', err); }); if (!alive) { session.close(); return; }
           layer = new ol.layer.Vector({ source: new ol.source.Vector(), zIndex: 3, style: styleOf });
           view.map.addLayer(layer);
           s.session = session; s.summary = session.summary; s.choice = startChoice(); s.step = 'choose'; render();
         } catch (err) { fail(err); }
       })();
-      ready.then(() => { if (alive && s.step === 'choose') choose().catch(fail); });
-      return { el, state: s, ready, choose, find, toggle, add, moved, point, startPointing, allOf, stepsNow, layer: () => layer, close, destroy };
+      ready.then(() => { if (alive && s.step === 'choose') (o.go ? chosen() : choose()).catch(fail); });
+      return { el, state: s, ready, choose, find, toggle, add, addLacking, moved, point, startPointing, allOf, stepsNow, layer: () => layer, close, destroy };
     }
     return { create, existingOf, MEASURES, forget: () => { remembered.clear(); textsRead.clear(); } };
   });

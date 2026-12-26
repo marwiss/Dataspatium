@@ -41,6 +41,24 @@
     assert.ok(none.stair && none.exit === null, 'without an exit the way ends at a stair, and says so');
   });
 
+  test('ways: how wide the doors and the halls on the way are, also in a hall askew to the grid (P-2902)', () => {
+    const run = D.require('analysis/room-core').run; const ways = D.require('analysis/building-analysis');
+    /** A body with a level outline. */
+    const prism = (id, pts, h) => { const n = pts.length; const pos = Float64Array.from([0, h].flatMap((z) => pts.flatMap((p) => [p[0], p[1], z]))); const ix = []; for (let i = 1; i + 1 < n; i++) ix.push(0, i + 1, i, n, n + i, n + i + 1); for (let i = 0; i < n; i++) { const j = (i + 1) % n; ix.push(i, j, n + j, i, n + j, n + i); } return { id, pos, ix: Uint32Array.from(ix) }; };
+    const flat = (id, x0, y0, x1, y1) => prism(id, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], 2.1); const up = Math.tan(Math.PI / 6); const at = (x, y) => [x, y + (x - 4.2) * up]; const wide = 1 / Math.cos(Math.PI / 6);
+    // A room of eight by eight metres, and out of it a hall one metre wide at thirty degrees, with a door at each end.
+    const room = prism(1, [[-4, -4], [4, -4], [4, 4], [-4, 4]], 2.5); const hall = prism(2, [at(4.2, 1), at(9, 1), at(9, 1 + wide), at(4.2, 1 + wide)], 2.5); const end = at(9, 1)[1];
+    const input = (widths) => ({ task: 'escape', widths, storeys: [{ name: 'Plan 1', floor: 0, rooms: [room, hall], doors: [flat(10, 4.05, 1.1, 4.15, 2), flat(11, 9.05, end + 0.1, 9.15, end + 1)], exits: [flat(11, 9.05, end + 0.1, 9.15, end + 1)] }], stairs: [] });
+    const got = run(input(true)).storeys[0].rooms; const r = got.find((x) => x.id === 1); const told = JSON.stringify([r.doors, r.halls]);
+    if (r.doors.map((d) => d.id).join() !== '10,11' || r.doors.some((d) => Math.abs(d.width - 0.9) > 0.001) || r.halls.length !== 1 || r.halls[0].id !== 2) throw new Error(told);
+    if (r.halls[0].high < 0.95 || r.halls[0].high > 1.3 || r.halls[0].low !== 0) throw new Error('no wider than it is across the grid, and no least: ' + told);
+    if (got.find((x) => x.id === 2).halls.length) throw new Error('the room one starts in is not measured'); if (run(input(false)).storeys[0].rooms[0].doors.length) throw new Error('only when asked');
+    // Thirty people ask for 1.20 in the hall, more than it can be; the doors of 0.90 with their frames are for a person.
+    const f = { widths: [[5, 0.8, 0.9], [20, 0.9, 1], [50, 0.9, 1.2]], between: 200 }; const say = (people) => ways.widthsOf(got.map((x) => Object.assign({ name: x.id === 1 ? 'Kontor' : 'Korridor', longName: '', people: x.id === 1 ? people : null, exit: 11 }, x, { halls: x.halls.map((h) => Object.assign({ cell: 0.1 }, h)) })), f);
+    if (say(30).get(1).id !== 2 || say(30).get(2).people !== 30 || !['narrow', 'judge'].includes(say(30).get(1).verdict)) throw new Error(JSON.stringify(Array.from(say(30)))); if (say(4).get(1).verdict !== 'judge' || say(null).get(1).verdict !== 'nopeople' || say(60).get(1).verdict !== 'judge' || say(0).size) throw new Error('few, unknown, more than the table, none: ' + JSON.stringify([4, null, 60, 0].map((n) => Array.from(say(n)))));
+    return told;
+  });
+
   test('ways: between two places past the furniture, with the narrowest point', async (assert) => {
     await D.ensure(['draw']);
     const run = D.require('analysis/room-core').run; const a = { s: 0, at: [0.5, 4.5] }; const b = { s: 0, at: [7, 4] };

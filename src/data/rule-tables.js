@@ -146,7 +146,7 @@
     const MEASURED = Object.fromEntries(BARE.concat([{ id: 'glass-sill', measure: 'windows', value: 'sill', unit: 'm' },
       // Rooms, buildings and places for the rescue service (P-1766).
       { id: 'room-height', measure: 'stays', value: 'height', unit: 'm' }, { id: 'room-area', measure: 'stays', value: 'floor', unit: 'm2' }, { id: 'view-sill', measure: 'stays', value: 'sill', unit: 'm' }, { id: 'window-free', measure: 'stays', value: 'free', unit: 'm' },
-      { id: 'work-height', measure: 'workrooms', value: 'height', unit: 'm' }, { id: 'work-area', measure: 'workrooms', value: 'floor', unit: 'm2' }, { id: 'home-area', measure: 'homes', value: 'area', unit: 'm2' }, { id: 'home-store', measure: 'homes', value: 'store', unit: 'm2' }, { id: 'storey-height', measure: 'storeyheights', value: 'height', unit: 'm' },
+      { id: 'work-height', measure: 'workrooms', value: 'height', unit: 'm' }, { id: 'work-area', measure: 'workrooms', value: 'floor', unit: 'm2' }, { id: 'home-area', measure: 'homes', value: 'area', unit: 'm2' }, { id: 'home-reach', measure: 'dwellings', value: 'lacking', unit: 'count', when: { field: 'homes', over: 2 } }, { id: 'home-storey', measure: 'dwellings', value: 'storey', unit: 'count', when: { field: 'homes', over: 2 } }, { id: 'home-share', measure: 'dwellings', value: 'share', unit: 'count', when: { field: 'homes', over: 2 } }, { id: 'lift-door', measure: 'doors', value: 'width', unit: 'm', when: { field: 'lift', over: 0 } }, { id: 'home-store', measure: 'homes', value: 'store', unit: 'm2' }, { id: 'storey-height', measure: 'storeyheights', value: 'height', unit: 'm' },
       { id: 'building-gap', measure: 'gaps', value: 'distance', unit: 'm' }, { id: 'escape-rise', measure: 'windows', value: 'rise', when: { field: 'exit', over: 0 }, unit: 'm' },
       { id: 'road-width', measure: 'roads', value: 'width', unit: 'm' }, { id: 'road-slope', measure: 'roads', value: 'slope', unit: 'ratio' }, { id: 'ladder-area', measure: 'ladders', value: 'short', unit: 'm' }, { id: 'ladder-slope', measure: 'ladders', value: 'slope', unit: 'ratio' }]).map((/** @type {any} */ { id, measure, value, unit, also, form, when }) => [id, Object.assign({ measure, value, unit }, also ? { also } : {}, form ? { form } : {}, when ? { when } : {})]));
     TABLES.SE = RULES.concat(BBR_30());
@@ -155,7 +155,7 @@
     /** The rules of the sets the workspace uses, in the table's order, and after them what is only measured in the other subjects. @returns {any[]} */
     function inEffect() {
       const sets = SUBJECTS.map((s) => choice.current(s).set); const all = Object.values(TABLES).flat();
-      const rules = all.filter((r) => sets.some((s) => s && s.id === r.set)); const ruled = new Set(rules.map((r) => r.subject));
+      const rules = all.filter((r) => sets.some((s) => s && (s.id === r.set || (s.values && s.values.as === r.set)))); const ruled = new Set(rules.map((r) => r.subject));
       return rules.concat(BARE.filter((r) => !ruled.has(r.subject)));
     }
 

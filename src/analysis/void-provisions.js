@@ -14,8 +14,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/void-provisions', ['data/datasets', 'data/model', 'data/model-links', 'data/model-approvals', 'analysis/clash', 'analysis/clash-remedy', 'analysis/schedule', 'engines/ifc', 'data/ifc-step', 'data/bcf-xml', 'analysis/void-provision-core', 'platform/worker-parts', 'data/ifc-places', 'analysis/clash-wholes'],
-    (datasets, model, links, approvals, clash, remedy, schedule, ifc, ifcStep, bcfXml, core, workerParts, places, wholes) => {
+  D.define('analysis/void-provisions', ['data/datasets', 'data/model', 'data/model-links', 'data/model-approvals', 'analysis/clash', 'analysis/clash-remedy', 'analysis/schedule', 'engines/ifc', 'data/ifc-step', 'data/bcf-xml', 'analysis/void-provision-core', 'platform/worker-parts', 'data/ifc-places', 'analysis/clash-wholes', 'data/approval-words'],
+    (datasets, model, links, approvals, clash, remedy, schedule, ifc, ifcStep, bcfXml, core, workerParts, places, wholes, approvalWords) => {
       const SETS = ['Pset_ProvisionForVoid', 'Pset_BuildingElementProxyProvisionForVoid'];
       const CLASSES = ['IfcVirtualElement', 'IfcBuildingElementProxy'];
       /** What a hole is made in, and what never goes through one: the building's own parts and what fills or furnishes it. */
@@ -31,10 +31,9 @@
       function kindOf(words) {
         const s = String(words || '').trim().toLowerCase();
         if (/^(ej|inte|icke|not|un|nicht)[\s_-]*(godkän|approv|accept|freigegeb|genehmig|akzept)|abgelehn|zurückgewies|avslag|avvis|avböj|refus|reject|declin|denied/.test(s)) return 'refused';
-        if (/(?<!oför)ändra|(?<!unver)änder|überarbeit|chang|revis|modif|amend/.test(s)) return 'changed';
-        // "Not yet approved" is no approval.
-        if (/(?<!\p{L})(not|ej|inte|icke|without|utan|await(s|ing)?|pending|väntar|nicht|keine?|ohne|wartet|ausstehend)(?!\p{L})[^.;]*(godkän|approv|accept|released|freig|genehmig|akzept)/u.test(s)) return '';
-        return /godkän|approv|accept|released|freigegeben|genehmigt|akzeptiert/.test(s) ? 'approved' : '';
+        if (/(?<!oför)ändra|(?<!unver)änder|(?<!un)chang|revis|modif|amend/.test(s)) return 'changed';
+        // One that denies or awaits it, such as "not yet approved", is no approval.
+        return approvalWords.said(words, 'godkän(?:d|da|t|ts)|approved|accepted|accepterad|accepterat|released|freigegeben|genehmigt|akzeptiert') && (approvalWords.approves(String(words)) || /released/.test(s)) ? 'approved' : '';
       }
       /** The names the app gives a proposal say its size, in the language it was made in. */
       const NAMED = [/^(Hål|Hole) (\d+) × (\d+) (för|for) ([^]+)$/, /^(Runt hål|Round hole) Ø (\d+) (för|for) ([^]+)$/, /^(Durchbruch) (\d+) × (\d+) (für) ([^]+)$/, /^(Runder Durchbruch) Ø (\d+) (für) ([^]+)$/];
