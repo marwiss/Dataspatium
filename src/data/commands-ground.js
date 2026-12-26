@@ -72,8 +72,10 @@
       /** The points as Utsättningspunkter gives them, numbered alike for the same choices. @param {any} a the call's arguments */
       async function pointsOf(a) {
         const setOut = await D.ensure(['kontrollera'], () => D.require('data/set-out')); const d = await modelDataset(a.dataset); const read = await setOut.read(d.id);
-        const cls = String(a.ifc_class || ''); if (cls && !/^Ifc[A-Za-z0-9]+$/.test(cls)) throw new Error(t('commands.err.among', { what: cls, name: d.name, list: read.classes.join(', ') || '–' })); if (a.storey) known([a.storey], read.storeys, d);
-        const got = setOut.pointsOf(read.plan, { ids: a.elements || [], cls, grid: a.grid === null || a.grid === undefined ? read.grid : a.grid, storey: a.storey || '', prefix: nameOf(a.prefix) });
+        // A class stands for its subclasses too (P-3086).
+        const cls = String(a.ifc_class || '').trim(); const under = cls ? await D.require('data/ids-lint').under((d.model && d.model.schema) || '', cls) : null;
+        if (cls && (!/^Ifc[A-Za-z0-9]+$/.test(cls) || (under && !under.length))) throw new Error(t('commands.err.among', { what: cls, name: d.name, list: read.classes.join(', ') || '–' })); if (a.storey) known([a.storey], read.storeys, d);
+        const got = setOut.pointsOf(read.plan, { ids: a.elements || [], cls, classes: under ? new Set(under) : null, grid: a.grid === null || a.grid === undefined ? read.grid : a.grid, storey: a.storey || '', prefix: nameOf(a.prefix) });
         if (!got.points.length) throw new Error(t('setout.none'));
         return { setOut, d, got, table: setOut.tableOf(got.points, read.place, (k) => t(k)) };
       }

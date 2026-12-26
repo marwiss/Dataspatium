@@ -829,7 +829,9 @@
       const byName = (a, b) => a.name.localeCompare(b.name, i18n.locale());
       /** How many datasets have each name: those that share one say when they were saved (K26). @type {Map<string, number>} */ const named = new Map();
       for (const d of everything) named.set(d.name, (named.get(d.name) || 0) + 1);
-      const subOf = (ds) => (Number(named.get(ds.name)) > 1 && ds.createdAt ? t('inspcompare.made', { when: i18n.formatDateTime(ds.createdAt) }) + ' \u00b7 ' : '') + kindSummary(ds);
+      /** The version a copy of a server's document was fetched as: two of one file have the same name (P-3085). */
+      const onServer = (ds) => { const cde = ds.source && ds.source.cde; return cde && cde.documentId && Number(cde.versionIndex) >= 1 ? t('datasets.server.version', { n: String(cde.versionIndex) }) + ' \u00b7 ' : ''; };
+      const subOf = (ds) => (Number(named.get(ds.name)) > 1 && ds.createdAt ? t('inspcompare.made', { when: i18n.formatDateTime(ds.createdAt) }) + ' \u00b7 ' : '') + onServer(ds) + kindSummary(ds);
       function datasetNode(ds) {
         return withVersions(ds, {
           id: 'd:' + ds.id, label: ds.name, icon: kindIcon(ds),

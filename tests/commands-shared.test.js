@@ -98,18 +98,32 @@
         const got = await commands.run('find_clashes', { a: { dataset: m.name, types: w.types, where: w.where }, b: { dataset: m.id, types: null }, mode: 'intersection' });
         if (w.error) { assert.ok(!got.ok && w.error.every((x) => got.error.includes(x)), `${w.name}: ${got.ok || got.error}`); continue; }
         assert.ok(got.ok, `${w.name}: ${got.error}`); assert.equal(asked.only.b, null);
-        const left = await sides.keep(m.id, await clash.idsOf(m.id, w.types), asked.only.a);
+        const left = await sides.keep(m.id, await clash.idsOf(m.id, asked.a.types), asked.only.a);
         const guids = left.length ? (await engine.exec(`select guid from data where id in (${left.join(', ')}) order by guid`))[0].values.map((r) => r[0]) : [];
         assert.deepEqual(guids, w.guids.slice().sort(), w.name);
       }
     } finally { clash.run = kept; }
     const none = await commands.run('find_clashes', { a: { dataset: m.id, types: ['IfcDoor'], where: { property: { set: 'Pset_DoorCommon', name: 'FireRating', value: 'EI60' } } }, b: { dataset: m.id, types: ['IfcDuctSegment'] }, mode: 'intersection', group_by: 'element' });
     assert.ok(none.ok, none.error); assert.deepEqual([none.result.count, none.result.set_a, none.result.clashes, none.result.groups], [0, 0, [], []], 'a side where nothing is left is no error');
+    assert.deepEqual(none.result.empty, ['a', 'b']); assert.ok(/^Nothing was tried/.test(none.result.note) && /IfcDoor under the conditions/.test(none.result.note), 'and says that nothing was tried: ' + none.result.note);
+    const wrong = await commands.run('find_clashes', { a: { dataset: m.id, types: ['IfcVägg'] }, b: { dataset: m.id }, mode: 'intersection' }); assert.ok(!wrong.ok && wrong.error === D.t('commands.err.class', { at: 'a.types', name: 'IfcVägg', schema: 'IFC4' }), wrong.error);
     const many = Array.from({ length: 25 }, (_x, i) => `System ${i} ` + 'x'.repeat(i < 10 ? 20 : 0)); const said = own.unknownName('a.where.system "T"', 'Huset', many);
     assert.ok(said.length <= 300 && said.includes('System 0 ') && /25|1[5-9]|2\d/.test(said), said); assert.ok(own.unknownName('a.where.system "' + 'y'.repeat(400) + '"', 'Huset', many).length <= 300);
     const real = await commands.run('find_clashes', { a: { dataset: m.id, types: ['IfcDuctSegment'], where: { storey: 'Plan 2' } }, b: { dataset: m.id, types: ['IfcDoor'], where: { property: { set: 'Pset_DoorCommon', name: 'FireRating', missing: true } } }, mode: 'clearance', group_by: 'element' });
     assert.ok(real.ok, real.error); assert.deepEqual([real.result.untried, real.result.groups, real.result.group_count, real.result.groups_truncated], [3, [], 0, false], 'two ducts and a door are asked for, and none is drawn');
     return `${shared.cases.length} cases, ${shared.where.length} conditions`;
+  });
+
+  test('commands-shared: find_clashes takes a class with its subclasses, as every wall is an IfcElement (P-3086)', async (assert) => {
+    const lint = await D.ensure(['kontrollera'], () => D.require('data/ids-lint')); const under = /** @type {string[]} */ (await lint.under('IFC4', 'ifcwall'));
+    assert.deepEqual(under.slice().sort(), ['IFCWALL', 'IFCWALLELEMENTEDCASE', 'IFCWALLSTANDARDCASE']); assert.deepEqual([await lint.under('IFC4', 'IfcVägg'), await lint.under('', 'IfcWall')], [[], null]);
+    const m = await file('underklasser.ifc', D.require('tests/fixtures/ifc').ifcText({ walls: 2 }), 'ifc');
+    const find = async (/** @type {string[]|null} */ a, /** @type {string[]|null} */ b) => { const got = await commands.run('find_clashes', { a: { dataset: m.id, types: a }, b: { dataset: m.id, types: b }, mode: 'clearance', clearance: 0.5 }); assert.ok(got.ok, got.error); return got.result; };
+    const all = await find(null, null); const above = await find(['IfcElement'], ['IfcElement']); const wall = await find(['IfcWall'], ['IfcElement']);
+    assert.ok(above.set_a > 1 && above.set_a === above.set_b && above.set_a <= all.set_a && wall.set_a > 0 && wall.set_a <= above.set_a && wall.set_b === above.set_b, JSON.stringify([all.set_a, above.set_a, above.set_b, wall.set_a, wall.set_b]));
+    assert.ok(!above.empty && !above.note && !wall.empty, 'something was tried'); const none = await find(['IfcPile'], ['IfcElement']);
+    assert.deepEqual([none.count, none.set_a, none.empty], [0, 0, ['a']]); assert.ok(/no IfcPile/.test(none.note), none.note);
+    return above.set_a + ' elements';
   });
 
   test('commands-shared: cleanup', async () => { for (const id of made) await datasets.remove(id).catch(() => {}); return `${made.length} datasets`; });

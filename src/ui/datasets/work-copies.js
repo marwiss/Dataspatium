@@ -39,8 +39,7 @@
      * What a join gave, said to the person; conflicts open Jämför versioner. @param {any} ctx @param {string} name @param {any} r of data/work-copies join @param {string} id @param {string} [document]
      */
     function tell(ctx, name, r, id, document) {
-      const key = r.state === 'key' ? (r.keys.length ? 'tablejoin.stopped' : 'tablejoin.nokey') : r.table && r.state === 'conflicts' ? 'tablejoin.conflicts' : 'work.join.' + r.state;
-      const words = t(key, { name, n: r.conflicts.length, from: String(r.from), to: String(r.to) }) + (r.state === 'joined' && r.drafts ? ' ' + t('work.join.drafts') : '') + (r.note ? ' ' + r.note : '') + (r.saved ? ' ' + t('work.join.saved', { name: r.saved }) : '');
+      const words = work.words(name, r);
       ctx.ui.toast.show(words, { kind: r.state === 'joined' || r.state === 'same' ? 'ok' : 'warn', timeout: 10000 });
       ctx.shell.log(`${name}: ${words}`, r.state === 'joined' || r.state === 'same' ? 'ok' : 'warn');
       if (r.state === 'conflicts' && !r.table) openConflicts(ctx, id, { to: r.to, details: r.conflicts, picks: r.picks }, document);
@@ -63,13 +62,9 @@
      */
     async function takeLatest(ctx, connector, ds, version) {
       const n = String(version.version_number || version.version_index);
-      const f = await work.facts((await datasets.get(ds.id)) || ds);
-      const steps = f ? f.steps + f.drafts : 0;
-      if (steps) {
-        if (!(await ctx.ui.dialog.confirm(t('work.adopt.confirm', { n, steps }), { okLabel: t('cde.adopt.version', { n }) }))) return false;
-        await datasets.snapshot(ds.id, t('work.saved.adopt', { version: n }));
-      }
-      const { ownNames = '' } = await opencde.adoptStored(connector, ds.id, version) || {};
+      const steps = await work.unsent(ds);
+      if (steps && !(await ctx.ui.dialog.confirm(t('work.adopt.confirm', { n, steps }), { okLabel: t('cde.adopt.version', { n }) }))) return false;
+      const { ownNames } = await work.adopt(connector, ds.id, version, steps);
       const text = [t('cde.adopted.version', { n }), ownNames].filter(Boolean).join(' ');
       ctx.shell.log(text, 'ok'); ctx.ui.toast.show(text, { kind: 'ok' });
       return true;

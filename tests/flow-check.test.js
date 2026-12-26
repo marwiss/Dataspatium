@@ -72,6 +72,11 @@
     assert.equal(new Set(found.operations.map((o) => o.address)).size, found.operations.length, 'each once'); assert.ok(/wall/i.test(found.operations[0].address + found.operations[0].title), 'those named so first: ' + found.operations[0].address);
     const both = (await commands.run('list_operations', { group: 'model', text: 'create WALL' })).result.operations; assert.ok(both.length <= found.operations.length && both.some((o) => o.address === 'model.create_wall'), 'every word is needed');
     assert.deepEqual((await commands.run('list_operations', { group: null, text: 'xyzzyq' })).result.operations, []);
+    // The best first, whatever of the three languages it is asked in, and a word that is two (P-3087).
+    const first = async (/** @type {string} */ text, n = 1) => (await commands.run('list_operations', { group: 'model', text })).result.operations.slice(0, n).map((o) => o.id);
+    for (const [text, id] of [['wall top', 'extend_walls'], ['väggens överkant', 'extend_walls'], ['Wand verlängern', 'extend_walls'], ['slab opening', 'create_slab_opening'], ['hål i bjälklag', 'create_slab_opening'], ['Deckenöffnung', 'create_slab_opening'], ['split wall', 'split_wall'], ['innertak', 'create_coverings']]) assert.equal((await first(text))[0], id, text);
+    for (const text of ['room height', 'rumshöjd', 'Raumhöhe']) assert.ok((await first(text, 6)).includes('create_spaces') && (await first(text, 6)).includes('edit_element'), text + ': ' + (await first(text, 6)));
+    const terms = D.require('data/operation-search').termsOf; assert.deepEqual([terms('takhöjden').map((x) => x.own[0]), terms('the walls').map((x) => x.word), terms('ords').map((x) => x.own)], [['roof', 'height'], ['wall'], [[]]]);
     const ds = await datasets.create({ name: 'Ordprov', kind: 'document', columns: [{ name: 'fil', type: 'text' }, { name: 'text', type: 'text' }], rows: [['a.txt', 'alfa beta gamma delta epsilon beta alfa']] });
     try {
       const ask = (more) => commands.run('run_analysis', Object.assign({ dataset: ds.id, analysis: 'words', arguments: null, limit: null, offset: null }, more)); const whole = await ask({}); assert.ok(whole.ok, whole.error); assert.ok(whole.result.total >= 4, JSON.stringify(whole.result.rows));

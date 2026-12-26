@@ -801,7 +801,7 @@ Läser; hette `model_operations`.
 Argument:
 
 - `group` (text, får utelämnas): table (också null): allt som apply_operation kör; check: kontrollerna som run_check kör; analysis: analyserna som run_analysis kör; model: modelleringens operationer i ifc-model-ops och modellens läsverktyg; plan, layer, drawing: planernas, kartlagrens och DXF-ritningarnas; eller en del av table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code).
-- `text` (text, får utelämnas): sökord som alla ska finnas i adressen, titeln eller beskrivningen; med group null söks alla grupper.
+- `text` (text, får utelämnas): sökord som alla ska finnas, på svenska, engelska eller tyska; de operationer som har dem i namnet kommer först; med group null söks alla grupper.
 
 Svar: `operations`, `groups`, `form`, `version`, `partly`.
 
@@ -1190,7 +1190,7 @@ Argument:
 
 - `a` (objekt): den första mängden.
 - `a.dataset` (text): modellen: datamängdens id eller exakta namn.
-- `a.types` (lista, får utelämnas): IFC-klasser; null för alla objekt.
+- `a.types` (lista, får utelämnas): IFC-klasser, var och en med sina underklasser; null för alla objekt.
 - `a.where` (objekt, får utelämnas): villkor som alla ska gälla; null för inga.
 - `a.where.storey` (text, får utelämnas): bara det som står på den här våningen; exakt namn.
 - `a.where.system` (text, får utelämnas): bara det som hör till det här systemet (IfcSystem och dess slag); exakt namn.
@@ -1207,7 +1207,7 @@ Argument:
 - `group_by` (text, får utelämnas): element delar in krockarna i grupper, var och en under det av de två objekten som har flest krockar, a när de har lika många; null för inga grupper: `element`.
 - `group_limit` (heltal, får utelämnas): högst så här många grupper i svaret, null för 200; läses bara med group_by.
 
-Svar: `count`, `set_a`, `set_b`, `untried`, `clashes`, `truncated`, `groups`, `group_count`, `groups_truncated`.
+Svar: `count`, `set_a`, `set_b`, `untried`, `clashes`, `truncated`, `groups`, `group_count`, `groups_truncated`, `empty`, `note`.
 
 Exempel:
 
@@ -1266,7 +1266,7 @@ Argument:
 - `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
 - `id` (heltal, text): objektets STEP-id eller GlobalId.
 
-Svar: `id`, `global_id`, `ifc_class`, `name`, `predefined_type`, `storey`, `type`, `attributes`, `properties`, `quantities`, `type_properties`, `cut`, `materials`, `classifications`, `relations`.
+Svar: `id`, `global_id`, `ifc_class`, `name`, `predefined_type`, `storey`, `type`, `attributes`, `properties`, `quantities`, `type_properties`, `cut`, `materials`, `classifications`, `relations`, `documents`, `tasks`, `task`.
 
 Exempel:
 
@@ -1470,7 +1470,7 @@ Gör en lista med utsättningspunkter ur en modell.
 Argument:
 
 - `dataset` (text): modellen: datamängdens id eller exakta namn.
-- `ifc_class` (text, får utelämnas): elementen vars hörn som ska med, efter IFC-klass, till exempel IfcFooting, IfcColumn eller IfcWall.
+- `ifc_class` (text, får utelämnas): elementen vars hörn som ska med, efter IFC-klass med dess underklasser, till exempel IfcFooting, IfcColumn eller IfcWall.
 - `elements` (lista, får utelämnas): de här elementen i stället, med sina GlobalId.
 - `grid` (ja eller nej, får utelämnas): även modulnätets korsningar; null för ja när modellen har ett modulnät.
 - `storey` (text, får utelämnas): bara den här våningen, med sitt namn.
@@ -1502,7 +1502,7 @@ Läser; från nivån BIM och GIS.
 Argument:
 
 - `dataset` (text): modellen: datamängdens id eller exakta namn.
-- `ifc_class` (text, får utelämnas): elementen vars hörn som ska med, efter IFC-klass, till exempel IfcFooting, IfcColumn eller IfcWall.
+- `ifc_class` (text, får utelämnas): elementen vars hörn som ska med, efter IFC-klass med dess underklasser, till exempel IfcFooting, IfcColumn eller IfcWall.
 - `elements` (lista, får utelämnas): de här elementen i stället, med sina GlobalId.
 - `grid` (ja eller nej, får utelämnas): även modulnätets korsningar; null för ja när modellen har ett modulnät.
 - `storey` (text, får utelämnas): bara den här våningen, med sitt namn.
@@ -2112,7 +2112,7 @@ Argument:
 - `steps` (text): stegen som en JSON-lista av {"tool": operationens namn, argumenten bredvid}; new-1, new-2 … betecknar det som tidigare steg gjort.
 - `note` (text, får utelämnas): varför, i en mening som sparas med steget.
 
-Svar: `done`, `steps`, `errors`, `findings`, `created`, `changed`, `deleted`, `warnings`, `notes`, `losses`, `changeset_id`, `wrong`, `preview`.
+Svar: `done`, `steps`, `errors`, `findings`, `created`, `changed`, `deleted`, `warnings`, `notes`, `losses`, `changeset_id`, `wrong`, `preview`, `clashes`.
 
 Exempel:
 
@@ -2469,8 +2469,11 @@ Argument:
 - `scale` (tal, får utelämnas): hur många gånger större byggnaden är än ritningen: 100 för 1:100; null för det ritningen anger.
 - `origin` (lista, får utelämnas): var ritningens nedre vänstra hörn (en DXF:s nollpunkt) ligger, [x, y] i meter i våningens plan.
 - `rotation` (tal, får utelämnas): grader moturs.
-- `drawing_points` (lista, får utelämnas): två punkter på ritningen, [[x, y], [x, y]]: millimeter på papperet från sidans nedre vänstra hörn, en DXF:s egna enheter eller en bilds pixlar från dess nedre vänstra hörn; tillsammans med model_points ger de skalan, läget och vridningen.
+- `drawing_points` (lista, får utelämnas): två punkter på ritningen, [[x, y], [x, y]]: millimeter på papperet från sidans nedre vänstra hörn, en DXF:s egna enheter eller en bilds pixlar från dess nedre vänstra hörn; tillsammans med model_points ger de skalan, läget och vridningen, tillsammans med length eller paper_length bara skalan.
 - `model_points` (lista, får utelämnas): var de två punkterna ligger, [[x, y], [x, y]] i meter i våningens plan.
+- `length` (tal, får utelämnas): avståndet mellan de två drawing_points i byggnaden, i meter, i stället för model_points.
+- `paper_length` (tal, får utelämnas): avståndet mellan dem på det utskrivna papperet, i centimeter, avläst på en linjal; scale är då skalan som ritningen anger, null för 100.
+- `corners` (lista, får utelämnas): för ett foto taget snett: de fyra hörnen på något som är en rektangel (ritningens ram, papperet), i bildens pixlar från dess nedre vänstra hörn; bilden visas rak, och drawing_points är fortfarande pixlar i bilden som den kom.
 - `units` (text, får utelämnas): en DXF:s enheter; null för det filen anger: `m`, `cm`, `mm`, `in`, `ft`.
 - `opacity` (tal, får utelämnas): 0 till 1; null för 0,6.
 
@@ -2597,7 +2600,7 @@ Argument:
 - `uncertain` (ja eller nej, får utelämnas): om också de osäkra fynden är med i stegen; null för ja.
 - `heights_from` (text, får utelämnas): datamängden med PDF:en eller DXF-ritningen vars sektioner och fasader säger hur högt dörrarna och fönstren sitter, hur tjockt bjälklaget är och hur höga den översta våningens väggar är (ofta ritningen själv); null för att använda måtten som anges.
 
-Svar: `underlay`, `storey`, `read_from`, `scale`, `scale_stated`, `exact_mm`, `layers`, `parts`, `joined`, `not_joined`, `measures`, `counts`, `uncertain`, `finds`, `finds_cut`, `not_read`, `notes`, `steps`.
+Svar: `underlay`, `storey`, `read_from`, `scale`, `scale_stated`, `scale_suggested`, `door_width`, `exact_mm`, `layers`, `parts`, `joined`, `not_joined`, `measures`, `counts`, `uncertain`, `finds`, `finds_cut`, `not_read`, `notes`, `steps`.
 
 Exempel:
 
@@ -2775,7 +2778,7 @@ Argument:
 - `azimuth` (tal, får utelämnas): grader medurs från modellens norr, sidan kameran tittar från.
 - `elevation` (tal, får utelämnas): grader över horisonten (30).
 - `storey` (text, får utelämnas): bara den här våningen.
-- `ifc_class` (text, får utelämnas): bara den här IFC-klassen, som IfcWall.
+- `ifc_class` (text, får utelämnas): bara den här IFC-klassen med dess underklasser, som IfcWall.
 - `ids` (lista, får utelämnas): STEP-id eller GlobalId att markera, högst 500.
 - `isolate` (ja eller nej, får utelämnas): rita bara objekten i ids.
 - `projection` (text, får utelämnas): hur djupet ritas (perspective): `perspective`, `orthographic`.
@@ -4353,7 +4356,7 @@ Argument:
 - `project` (text): projektets id eller exakta namn (cde_list_projects).
 - `file` (text): filens exakta namn eller dokument-id.
 
-Svar: `id`, `name`, `kind`.
+Svar: `id`, `name`, `kind`, `server_version`, `other_copies`.
 
 Exempel:
 
@@ -4367,6 +4370,60 @@ await dm_run("cde_fetch_file", source="Dataregium", project="Bygglov", file="hus
 
 ```r
 dm_run("cde_fetch_file", source = "Dataregium", project = "Bygglov", file = "hus.ifc")
+```
+
+### cde_update_dataset
+
+Ger en modell som hämtats från servern serverns senaste version, i samma datamängd.
+
+Ändrar; kan behöva fråga dig, och körs därför inte i ett flöde vid start.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `own_changes` (text, får utelämnas): replace: ändringar som gjorts här och aldrig skickats ger plats åt serverns version och finns kvar i en sparad version; null för att avbryta om det finns några: `replace`.
+
+Svar: `id`, `name`, `updated`, `from`, `server_version`, `own_changes`, `saved_version`, `note`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run cde_update_dataset --args '{"dataset": "hus", "own_changes": null}'
+```
+
+```python
+await dm_run("cde_update_dataset", dataset="hus", own_changes=None)
+```
+
+```r
+dm_run("cde_update_dataset", dataset = "hus", own_changes = NULL)
+```
+
+### cde_merge_dataset
+
+Hämtar in serverns senaste version i en modell eller tabell och behåller ändringarna som gjorts här.
+
+Ändrar; kan behöva fråga dig, och körs därför inte i ett flöde vid start.
+
+Argument:
+
+- `dataset` (text): modellen eller tabellen: datamängdens id eller exakta namn.
+- `key` (text, får utelämnas): tabellens kolumn som skiljer raderna åt, en av dem i keys i svaret; tabellen minns valet.
+
+Svar: `id`, `name`, `state`, `from`, `server_version`, `conflicts`, `keys`, `drafts`, `saved_version`, `said`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run cde_merge_dataset --args '{"dataset": "hus", "key": null}'
+```
+
+```python
+await dm_run("cde_merge_dataset", dataset="hus", key=None)
+```
+
+```r
+dm_run("cde_merge_dataset", dataset = "hus", key = NULL)
 ```
 
 ### cde_read_topic

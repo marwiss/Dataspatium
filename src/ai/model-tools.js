@@ -103,13 +103,11 @@
      * of them; null when the schema is unknown, where the name alone is taken. @param {string} datasetId @param {string} name
      */
     async function classesOf(datasetId, name) {
-      const schema = String((((await datasets.get(datasetId)) || {}).model || {}).schema || '').toUpperCase();
-      const release = schema.startsWith('IFC4X') ? 'IFC4X3' : schema.startsWith('IFC4') ? 'IFC4' : schema.startsWith('IFC2X') ? 'IFC2X3' : null; if (!release) return null;
-      const { entities } = (await D.ensure(['kontrollera'], () => D.require('data/ids-lint')).then((x) => x.tables()))[release]; const top = String(name).trim().toUpperCase();
-      if (!entities[top]) throw new Error(`${String(name).trim()} is no class of ${schema}`);
-      const under = (key) => { for (let k = key; k; k = entities[k] ? entities[k].s : null) if (k === top) return true; return false; };
-      const all = Object.keys(entities).filter(under); const lacks = (key) => { for (let k = key; k; k = entities[k] ? entities[k].s : null) if (NO_ROWS.includes(k)) return true; return false; };
-      return { all, lacking: all.filter(lacks).length };
+      const schema = String((((await datasets.get(datasetId)) || {}).model || {}).schema || '').toUpperCase(); const lint = await D.ensure(['kontrollera'], () => D.require('data/ids-lint'));
+      const all = await lint.under(schema, name); if (!all) return null;
+      if (!all.length) throw new Error(`${String(name).trim()} is no class of ${schema}`);
+      const without = new Set((await Promise.all(NO_ROWS.map((x) => lint.under(schema, x)))).flat());
+      return { all, lacking: all.filter((x) => without.has(x)).length };
     }
     /** The storeys' names as the file writes one, whatever the capitals; one the model lacks is refused with those it has. */
     async function storeysNamed(datasetId, name) {

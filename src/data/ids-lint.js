@@ -103,6 +103,18 @@
       if (!loading) loading = loadTables().catch((err) => { loading = null; throw err; });
       return loading;
     }
+    /**
+     * The classes under a class in an IFC schema, itself with them, in upper case: a class stands for its subclasses wherever one is asked
+     * for (P-2806, P-3086), so IfcElement is every wall and door. @param {string} schema as the file names it @param {string} name
+     * @returns {Promise<string[]|null>} empty when the schema has no such class, null for a schema without tables
+     */
+    async function under(schema, name) {
+      const said = String(schema || '').toUpperCase(); const release = said.startsWith('IFC4X') ? 'IFC4X3' : said.startsWith('IFC4') ? 'IFC4' : said.startsWith('IFC2X') ? 'IFC2X3' : null;
+      if (!release) return null;
+      const { entities } = (await tables())[release]; const top = String(name).trim().toUpperCase();
+      const is = (key) => { for (let k = key; k; k = entities[k] ? entities[k].s : null) if (k === top) return true; return false; };
+      return entities[top] ? Object.keys(entities).filter(is) : [];
+    }
     async function loadTables() {
       const source = (await D.assets.loadText('ifc-lite-validate/validate.js')) + '\n' + D.workers.functionSource(dataspatiumIdsLintWorker);
       const worker = D.workers.create({ namespace: 'ids-lint', source, name: 'ids-lint' });
@@ -462,6 +474,6 @@
       for (const f of (result && result.findings) || []) out[f.severity] = (out[f.severity] || 0) + 1;
       return out;
     }
-    return { RULES, STANDARD_RULES, SEVERITIES, VERSIONS, QUANTITY_TYPES, lint, check, standards, forget, tables, nearest, anchorsIn, counts };
+    return { RULES, STANDARD_RULES, SEVERITIES, VERSIONS, QUANTITY_TYPES, lint, check, standards, forget, tables, under, nearest, anchorsIn, counts };
   });
 })();
