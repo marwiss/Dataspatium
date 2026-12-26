@@ -38,7 +38,7 @@
       /** Points the finds out in the model, also those the model has nothing of. @param {any} c */
       const show = (c) => D.require('data/open-in').open({ store, shell }, ds.id, { openModelSpots: { datasetId: ds.id, spots: checks.spotsOf(c) } });
       return checkList.create(ctx, ds, {
-        name: 'drawing', key: 'drawcheck', icon: 'scan-line', detail: checks.detailOf, table: checks.tableOf, summary: checks.summaryOf, spots: checks.spotsOf,
+        name: 'drawing', key: 'drawcheck', icon: 'scan-line', detail: checks.detailOf, table: checks.tableOf, summary: checks.summaryOf, passed: (/** @type {any} */ r) => (r.unread.length ? 'drawcheck.passed.part' : ''), spots: checks.spotsOf,
         run: (id) => checks.run(id, Object.assign({}, s, { drawing: s.drawing || null, layers: Array.from(roles, ([name, role]) => ({ name, role })) })),
         options: () => h('div', { class: 'dm-stack-sm' }, pick, folded(t('common.more'), h('div', { class: 'dm-row-wrap' }, fields), open, (v) => { open = v; }, { 'data-drawcheck-options': '' })),
         rows: (c) => (c.ids.length ? null : h('div', { class: 'dm-row-wrap' }, ui.button({ label: say('show'), icon: 'scan-line', size: 'sm', title: say('show.tip', { n: fmt(c.count) }), 'data-drawcheck-show': c.id, onClick: () => show(c) }))),

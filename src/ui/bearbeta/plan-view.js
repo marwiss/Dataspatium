@@ -59,7 +59,7 @@
         entries: /** @type {Map<string, any>|null} */ (null), lineTypes: /** @type {string[]|null} */ (null),
         /** A boundary line chosen on the map ({type, coords}), and whether the inspector shows what was chosen on the map once more. */
         boundary: /** @type {{type: string, coords: number[][]}|null} */ (null), reveal: false };
-      let ds = null; let slots = null; let mapEl = null; let handle = null; let seq = 0;
+      let ds = null; let slots = null; let placeEl = /** @type {HTMLElement|null} */ (null); const placeMap = h('div', null); let mapEl = null; let handle = null; let seq = 0;
       /**
        * Whether the plan is being drawn again (`seq` has moved on since the last drawing that finished), and a promise of when it has
        * been: between a step and its drawing the rows, the map and the choice are not yet of one version.
@@ -389,8 +389,9 @@
         barEl = viewBar.create({ coming: comingTools(), target: mapEl, label: t('viewbar.label'), toolAttrs: Object.assign(editor.barAttrs(), germanBar() ? germanBar().barAttrs() : {}), lead: [measureBtn], trail: menus(),
           state: () => Object.assign({ mode: s.boxMode ? 'box' : editor.busy ? '' : 'select', many: s.many, chosen: s.picked.length + (s.boxMode ? 1 : 0) + (editor.busy ? 1 : 0) + (options.overlays && options.overlays.selected ? 1 : 0) }, editor.barState(), germanBar() ? germanBar().barState() : {}) });
         const headEl = head(dataset);
+        placeEl = placeSearch(dataset);
         if (headFit) headFit.disconnect();
-        replace(slots.center, viewBar.frame({ attrs: { class: 'dm-plan-frame', 'data-plan-frame': '' }, head: headEl, body: h('div', { class: 'dm-plan-body' }, body, dockEl, hintEl), bar: barEl }));
+        replace(slots.center, viewBar.frame({ attrs: { class: 'dm-plan-frame', 'data-plan-frame': '' }, head: headEl, body: h('div', { class: 'dm-plan-body' }, placeEl, body, dockEl, hintEl), bar: barEl }));
         headFit = viewBar.fitTitle(headEl, dataset.name);
         fillMenus();
         syncHint();
@@ -648,6 +649,14 @@
       /** Where the person was when the last map went, until a new one has gone there: a drawing may give way to the next before that. */
       let left = /** @type {any} */ (null);
       /** The plan's municipality as a box in degrees, from the boundaries the app ships (data/boundaries); null when none is known. */
+      /** The search for a place over the map of a plan with nothing drawn (ui/viz/map-start, P-2915), with the plan's municipality written in it; nothing is sent before Sök is pressed. @param {any} dataset */
+      function placeSearch(dataset) {
+        if (!tier.shows('map.basemap')) return null;
+        const map = () => (handle && handle.alive() ? { ol: handle.ol, proj: handle.proj, fitExtent: (/** @type {number[]} */ e, /** @type {any} */ o) => handle.view.fit(e, { size: handle.map.getSize(), maxZoom: o.maxZoom, duration: 0 }) } : null);
+        const got = D.require('ui/viz/map-start').search({ map, key: 'plan.' + dataset.id }); if (!got) return null;
+        const field = /** @type {any} */ (got.el.querySelector('[data-map-search]')); if (!field.value && dataset.plan && dataset.plan.kommun) field.value = dataset.plan.kommun;
+        got.el.classList.add('dm-plan-place'); got.el.setAttribute('data-plan-place', ''); got.el.hidden = true; got.el.append(placeMap); return got.el;
+      }
       async function homeBox() {
         const info = s.info || {};
         if (!/^\d{4}$/.test(String(info.kommunkod || '')) || (info.land && info.land !== 'SE')) return null;
@@ -670,7 +679,7 @@
         if (unOverlays) { unOverlays(); unOverlays = null; }
         mapEl.replaceChildren();
         if (editor.editing || s.slag !== 'detaljplan') s.view = 'map';
-        if (s.view === '3d') { left = null; await draw3d(my); if (my === seq) settle(); return; }
+        if (s.view === '3d') { if (placeEl) placeEl.hidden = true; left = null; await draw3d(my); if (my === seq) settle(); return; }
         try {
           // One layer per source layer, theme or object type, each with its symbol (ui/viz/layer-list); hidden ones are drawn as hidden.
           symbols = layerList.symbols(s.layers);
@@ -708,7 +717,7 @@
           if (digitise) { digitise.finder.mapDrawn(); if (digitise.reviewer) digitise.reviewer.mapDrawn(); }
           measurer.mapDrawn();
           // Drawn again after a change, the map stays where the person was; a plan with nothing drawn opens over its municipality.
-          let atHome = false; const placed = s.rows.some((r) => r.geometri); const was = left && left.view; left = null;
+          let atHome = false; const placed = s.rows.some((r) => r.geometri); if (placeEl) { placeEl.hidden = placed || !!(options.overlays && options.overlays.shown.length); replace(placeMap, showBasemapButton()); } const was = left && left.view; left = null;
           if (was && was.code === hd.code && was.empty === !placed && hd.map.getSize()) { hd.view.setCenter(was.center); hd.view.setResolution(was.resolution); }
           else if (!placed && !s.viewBox && !(options.overlays && options.overlays.shown.length)) {
             const home = await homeBox();

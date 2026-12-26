@@ -26,6 +26,7 @@
       assert.equal(edit.patch(got.text, got.back).text, src, at + ': taken back to the same file');
       const was = await checks.check(src); const r = await checks.check(got.text); assert.deepEqual([wrongOf(was), wrongOf(r), r.cover, r.unknown.props], [[], [], 'tried', 0], at + ': the checks'); assert.equal(r.unknown.objects, 1, at + ': the one object it does not know is counted');
       assert.deepEqual(edit.compare(src, got.text).map((/** @type {any} */ c) => c.id + ' ' + c.what), ['p changed', 'wa changed', 'gr changed', 't1 changed'], at);
+      const said = edit.compare(src, got.text).find((/** @type {any} */ c) => c.id === 'wa').props.map((/** @type {any} */ p) => p.to); assert.ok(said.includes(t('xplan.diff.shape', { n: 4 })) && said.includes('Textabschnitt'), at + ': a closed ring\'s corners once, and what is pointed to by its kind: ' + JSON.stringify(said));
     }
     assert.equal(fails(() => edit.change(make('6.0'), [{ class: 'BP_BaugebietsTeilFlaeche' }])), t('xplan.err.do', { name: '–', list: 'set, purpose, height, shape, corners, link, remove, straighten, whole, add, text, split, join, cut' }), 'a change without its kind is told the kinds');
     return names.VERSIONS.length * 2 + ' plans';
@@ -59,6 +60,8 @@
     assert.deepEqual([await bare('4.0'), await bare('6.0'), await bare('6.1')], [[['wrong', 'p', 4]], [['wrong', 'p', 4]], []], 'shapes without an id are said once, up to 6.0');
     const shape = async (/** @type {number[][]} */ a) => { const { edit } = await load(); const r = await checks.check(edit.change(src, [{ do: 'shape', id: 'gr', geometry: area(a) }]).text); return r.findings.map((/** @type {any} */ f) => [f.what, Math.round(f.value * 10) / 10]); };
     assert.deepEqual(await shape(box(90, 0, 110, 100)), [['overlap', 1000]]); assert.deepEqual(await shape(box(110, 0, 90, 100)), [['gap', 1000]]); assert.deepEqual(await shape(box(100, 0, 110, 100)), [['outside', 1000]]); assert.ok((await shape([[100, 0], [200, 100], [200, 0], [100, 90]])).some((/** @type {any} */ x) => x[0] === 'shape.crossed'));
+    // The plan is told by its name, not as BP_Plan with an id (P-2916).
+    const plan = (await checks.check(src.replace('<xplan:planArt>10001</xplan:planArt>', ''))).findings.find((/** @type {any} */ f) => f.what === 'missing'); const at = D.require('data/xplan-words').findingAt; assert.ok(plan.called && at(plan) === 'Plan ' + plan.called, at(plan)); assert.ok(/^Baugebiet \(x1\)$/.test(at({ cls: 'BP_BaugebietsTeilFlaeche', id: 'x1', called: '' })));
     const r = await checks.check(src); assert.deepEqual([r.tried, r.untried], [['version', 'ids', 'refs', 'order', 'values', 'shapes', 'cover'], ['schema', 'rules', 'documents', 'law']]);
     // Every word that a finding needs exists, and none of them says that a plan is valid.
     const said = r.tried.map((/** @type {string} */ k) => 'xplan.tried.' + k).concat(r.untried.map((/** @type {string} */ k) => 'xplan.untried.' + k), ['none', 'curved', 'many', 'failed'].map((k) => 'xplan.cover.' + k), list.map((x) => 'xplan.find.' + x[2]), ['root', 'version', 'noid', 'order', 'value.uom', 'noshape', 'nosrs', 'shape.few', 'shape.open', 'shape.turned', 'shape.crossed', 'overlap', 'gap', 'outside'].map((k) => 'xplan.find.' + k));

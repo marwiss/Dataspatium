@@ -95,7 +95,7 @@
       const unmarks = marks.subscribe(aside); const gone = () => { const dlg = body.closest('dialog'); if (dlg) dlg.close(); };
       if (options.signal) options.signal.addEventListener('abort', gone, { once: true });
       const yes = await overlays.dialog.open({
-        title: t('assistant.approve.title'), size: steps || codes.length ? 'lg' : 'md', body: () => { flow.start(); setTimeout(() => marks.proposals().forEach(aside), 0); return body; },
+        title: t('assistant.approve.title'), careful: true, size: steps || codes.length ? 'lg' : 'md', body: () => { flow.start(); setTimeout(() => marks.proposals().forEach(aside), 0); return body; },
         actions: [...(atWork ? [{ label: t('ailog.stop.ai'), title: t('ailog.stop.tip'), value: 'stop', attrs: { 'data-approve-stop': '' } }] : []), { label: t('common.cancel'), value: false }, { label: t('assistant.approve.ok'), variant: 'primary', value: true, primary: true,
           // Not everything has been laid out: the rest is, where the person was, and the press after that approves.
           check: async () => {

@@ -25,7 +25,7 @@
         try {
           const built = form.built(); const scale = d.scale || (built && built.scale) || null;
           const got = await D.ensure(['bearbeta'], () => D.require('data/drawing-look').read(from.item, { scale }));
-          if (got.look) d.look = got.look; if (got.text) d.text = got.text; told = [t(got.look ? 'drawing.look.done' : 'drawing.look.nothing', { name: got.from })].concat(got.notes); form.changed();
+          if (got.look) d.look = got.look; if (got.text) d.text = got.text; told = [t(got.look ? 'drawing.look.done' : got.text ? 'drawing.look.text' : 'drawing.look.nothing', { name: got.from })].concat(got.notes); form.changed();
         } catch (err) { told = [err instanceof Error ? err.message : String(err)]; D.log('drawing-look', err); } finally { busy = false; form.render(); }
       }
       function section(/** @type {any} */ d) {

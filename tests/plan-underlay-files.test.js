@@ -530,6 +530,11 @@
       await ctl.flush();
       assert.deepEqual((await D.require('data/underlays').read(meta.id)).map((x) => r3(x.origin)), [r3(end)], 'kept with the model');
       same('after the calibration is kept');
+      // Hämta en fil: a drawing of the computer's lies under the storey at once, with the model still chosen (P-2914).
+      const files = D.require('platform/files'); const pick = files.pick; files.pick = async () => [new File([DXF], 'hämtad.dxf', { type: 'application/octet-stream' })];
+      try { root.querySelector('[data-plan-underlays-fetch] button').click(); await waitFor(async () => (await D.require('data/underlays').read(meta.id)).length === 2, 30000, 'the file fetched, laid and kept'); } finally { files.pick = pick; }
+      const got = (await datasets.list()).find((d) => d.name === 'hämtad'); assert.ok(got && got.source.beside, 'in the workspace too'); created.push(got.id);
+      assert.equal(shell.store.get().selectedId, meta.id, 'the model is still chosen'); await waitFor(() => { const v = root.querySelector('[data-model-plan] .dm-model-plan-map'); return v && v._dmStorey && v._dmStorey.drawingsShown().length === 2; }, 20000, 'both drawn');
       return 'ok';
     } finally {
       root.remove();
