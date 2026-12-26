@@ -4482,6 +4482,58 @@ await dm_run("cde_merge_dataset", dataset="hus", key=None)
 dm_run("cde_merge_dataset", dataset = "hus", key = NULL)
 ```
 
+### cde_check_quantities
+
+Säger om mängder och rumsgränser i en modell som servern slagit ihop följer formen.
+
+Läser; kan behöva fråga dig, och körs därför inte i ett flöde vid start.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+
+Svar: `id`, `name`, `server_version`, `state`, `count`, `elements`, `truncated`, `reason`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run cde_check_quantities --args '{"dataset": "hus"}'
+```
+
+```python
+await dm_run("cde_check_quantities", dataset="hus")
+```
+
+```r
+dm_run("cde_check_quantities", dataset = "hus")
+```
+
+### cde_compute_quantities
+
+Räknar om de mängder och rumsgränser som blev gamla när servern slog ihop en modell.
+
+Ändrar; kan behöva fråga dig, och körs därför inte i ett flöde vid start.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+
+Svar: `id`, `name`, `server_version`, `state`, `count`, `names`, `elements`, `nameless`, `truncated`, `reason`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run cde_compute_quantities --args '{"dataset": "hus"}'
+```
+
+```python
+await dm_run("cde_compute_quantities", dataset="hus")
+```
+
+```r
+dm_run("cde_compute_quantities", dataset = "hus")
+```
+
 ### cde_send_library
 
 Lägger ett typbibliotek på servern, efter granskningen före delning.

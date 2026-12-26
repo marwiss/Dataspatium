@@ -1319,6 +1319,34 @@
         },
       });
 
+      /** What the server said of a version it merged, for the two commands of it (data/stale-values). @param {any} a */
+      async function staleOf(a) {
+        const d = await modelDataset(a.dataset); await openCde(); const stale = D.require('data/stale-values'); const cde = D.require('data/work-copies').documentOf(d);
+        if (!cde) throw new Error(t('commands.err.cde.join', { name: d.name }));
+        return { d, cde, stale };
+      }
+      /** The reason in words where the server could not say. @param {any} stale @param {any} got */
+      const staleReason = (stale, got) => (got.state === 'unasked' ? t('stalevalues.unasked') : got.state === 'untried' || got.state === 'pending' ? stale.words(got) : null);
+      define({
+        name: 'cde_check_quantities',
+        async run(a) {
+          const { d, cde, stale } = await staleOf(a); const got = await stale.ask(d.id); const list = got.left ? got.left.rooms : [];
+          return { id: d.id, name: d.name, server_version: Number(cde.versionIndex), state: got.state, count: got.count, elements: list.map((/** @type {any} */ x) => ({ guid: x.guid, name: x.name, room: !!x.bounds })), truncated: got.guids.length >= stale.NAMED, reason: staleReason(stale, got) };
+        },
+      });
+      define({
+        name: 'cde_compute_quantities',
+        async before(a) { await staleOf(a); },
+        async run(a, ctx = {}) {
+          const { d, cde, stale } = await staleOf(a); const rooms = D.require('data/merge-rooms'); const got = await stale.ask(d.id); const kept = got.left ? null : await rooms.due(d.id);
+          const left = got.left || (kept && kept.length ? { rooms: kept, nameless: 0, through: [], state: 'due', detail: '' } : null);
+          if (left && (rooms.ready() || (await python.ready(ctx, titleOf('cde_compute_quantities', a, d))))) await rooms.recompute(d.id, left, null);
+          const list = left ? left.rooms : [];
+          return { id: d.id, name: d.name, server_version: Number(cde.versionIndex), state: left ? left.state : got.state, count: got.count, names: list.slice(0, 20).map((/** @type {any} */ x) => x.name), elements: list.length, nameless: left ? left.nameless : 0, truncated: got.guids.length >= stale.NAMED,
+            reason: !left ? staleReason(stale, got) : left.state === 'due' ? t('commands.err.python.read') : left.state === 'failed' ? left.detail || null : null };
+        },
+      });
+
       define({
         name: 'cde_send_library',
         async run(a, ctx = {}) {

@@ -4482,6 +4482,58 @@ await dm_run("cde_merge_dataset", dataset="hus", key=None)
 dm_run("cde_merge_dataset", dataset = "hus", key = NULL)
 ```
 
+### cde_check_quantities
+
+Says whether the quantities and room boundaries of a model the server merged follow the shape.
+
+Reads; may have to ask you, so it does not run in a flow at start.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+
+Answer: `id`, `name`, `server_version`, `state`, `count`, `elements`, `truncated`, `reason`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run cde_check_quantities --args '{"dataset": "hus"}'
+```
+
+```python
+await dm_run("cde_check_quantities", dataset="hus")
+```
+
+```r
+dm_run("cde_check_quantities", dataset = "hus")
+```
+
+### cde_compute_quantities
+
+Works out anew the quantities and room boundaries left stale when the server merged a model.
+
+Changes; may have to ask you, so it does not run in a flow at start.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+
+Answer: `id`, `name`, `server_version`, `state`, `count`, `names`, `elements`, `nameless`, `truncated`, `reason`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run cde_compute_quantities --args '{"dataset": "hus"}'
+```
+
+```python
+await dm_run("cde_compute_quantities", dataset="hus")
+```
+
+```r
+dm_run("cde_compute_quantities", dataset = "hus")
+```
+
 ### cde_send_library
 
 Puts a library of types on the server, after the review before sharing.

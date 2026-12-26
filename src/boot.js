@@ -994,6 +994,7 @@
       'src/api/families/opencde-ifcx.js',
       'src/data/version-history.js',
       'src/data/work-copies.js',
+      'src/data/stale-values.js',
       // A model's own copy on the own computer's server beside the shared one (P-2109).
       'src/data/two-homes.js', 'src/data/home-link.js', 'src/ui/datasets/home-told.js',
       'src/data/same-file.js',
@@ -1908,7 +1909,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.8.1-20261226-1924';
+  const BUILD = 'dataspatium-0.8.1-20261226-1949';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

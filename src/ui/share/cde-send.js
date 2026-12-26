@@ -553,6 +553,8 @@
                   if (version.renumbered) s.done += ' ' + t(version.merged ? 'cde.send.renumbered.also' : 'cde.send.renumbered', { n: version.renumbered.count });
                   // A file written anew (new ids) aligned to its base before the merge, and the owner-history conflicts settled (SA-259, SA-265).
                   if (version.merged && version.alignment) s.done += alignmentWords(version.alignment);
+                  // Whether the quantities and boundaries follow the merged forms is read by the server afterwards (P-3109): most often it has not begun.
+                  if (version.merged && await opencde.findsStale(s.connector)) { const stale = D.require('data/stale-values'); await stale.keep(d.id, ((await datasets.get(d.id)).source || {}).cde, stale.of(version.metadata || [], true)); }
                 } catch (err) {
                   D.log('cde', err);
                   s.error = version.merged ? t('cde.send.merged.failed', { other: String(version.merged.withVersion), detail: String((err && err.message) || err) }) : t('cde.send.renumbered.failed', { n: version.renumbered.count, detail: String((err && err.message) || err) });
@@ -943,8 +945,37 @@
         const redo = !!(d && s.merge && ifcMerge.standing(d.id, s.merge.mark));
         return [mergingEl, s.merge && d && s.merge.datasetId === d.id ? mergeView(s.merge, mergeWords(s.merge), { again: (map) => mergeAgain(d.id, map), redo, fits: () => D.require('ui/bearbeta/room-fit').view(d.id, s.merge.fits, { mark: s.merge.mark, redraw: render, disabled: !!s.busy }), rooms: () => roomsAgain(d.id, s.merge),
           note: s.merge.version ? { max: s.messageMax, state: s.merge.note, before: s.message } : undefined,
-          resolve: (map) => { const list = new Map(((s.choices && s.choices.datasetId === d.id && s.choices.list) || []).concat(s.merge.details || []).map((/** @type {any} */ x) => [String(x.key), x])); s.choices = { datasetId: d.id, map, to: s.merge.to, list: Array.from(list.values()) }; if (s.merge.version) s.message = s.merge.note.text || ''; if (s.again) s.again(); } }) : null, ...roomsLeft(d)];
+          resolve: (map) => { const list = new Map(((s.choices && s.choices.datasetId === d.id && s.choices.list) || []).concat(s.merge.details || []).map((/** @type {any} */ x) => [String(x.key), x])); s.choices = { datasetId: d.id, map, to: s.merge.to, list: Array.from(list.values()) }; if (s.merge.version) s.message = s.merge.note.text || ''; if (s.again) s.again(); } }) : null, ...staleLines(d), ...roomsLeft(d)];
       }
+      /**
+       * What the server says of the quantities and boundaries in a version it merged itself (P-3109). It is asked by itself once for each version where the consent is
+       * kept and the person signed in, and again with growing gaps while it is not over; otherwise there is a button. What is stale stands under it with Räkna om (roomsLeft).
+       * @param {any} d
+       */
+      function staleLines(d) {
+        if (!d || !d.source || !d.source.cde || !model.isModel(d) || model.isDxf(d) || !D.has('data/stale-values')) return [];
+        const stale = D.require('data/stale-values'); const key = `${d.id}|${d.source.cde.documentId}|${d.source.cde.versionIndex}`;
+        if (!s.stale || s.stale.key !== key) s.stale = { key, tried: false, busy: false, error: '' };
+        const mine = s.stale; const had = stale.kept(d);
+        if (!mine.tried && !s.busy && stale.open(d)) {
+          mine.tried = true;
+          const run = async () => {
+            for (const wait of [0, 10, 30, 90, 300]) {
+              if (wait) await D.require('api/http').sleep(wait * 1000);
+              if (s.stale !== mine || (wait && !el.isConnected) || !(await D.require('ui/datasets/check-follow').byItself(opencde, s.connector)) || !(await opencde.findsStale(s.connector))) return;
+              if (!s.busy && (await staleAsk(d.id, mine)) !== 'pending') return;
+            }
+          };
+          run().catch((err) => D.log('cde', 'the quantities of the merged version', err));
+        }
+        const out = []; const waits = !!had && had.state === 'pending';
+        if (had && (had.state !== 'stale' || !had.named || D.require('data/merge-rooms').left(d).length)) out.push(h('p', { class: had.state === 'fits' || waits ? 'dm-help dm-xs' : 'dm-warn dm-xs', role: 'status', 'data-cde-stale': had.state, text: stale.words(had) }));
+        if (mine.error) out.push(h('p', { class: 'dm-warn dm-xs', 'data-cde-stale-error': '', text: mine.error }));
+        if (waits) out.push(h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('stalevalues.ask'), icon: 'refresh-cw', size: 'sm', title: t('stalevalues.ask.hint'), loading: mine.busy, 'data-cde-stale-ask': '', onClick: async () => { mine.busy = true; mine.error = ''; render(); try { await staleAsk(d.id, mine); } catch (err) { mine.error = String((err && err.message) || err); } mine.busy = false; render(); } })));
+        return out;
+      }
+      /** @param {string} id @param {any} mine the card's state for the version @returns {Promise<string>} what the server said, and the card drawn again */
+      async function staleAsk(id, mine) { const got = await D.require('data/stale-values').ask(id); if (s.stale === mine) { if (got.left && s.left) s.left.rooms = null; render(); } return got.state; }
       /** Rooms an earlier merge left, also after the version went without them and when the app is opened again: said with the button. @param {any} d */
       function roomsLeft(d) {
         const shown = s.merge && d && s.merge.datasetId === d.id && s.merge.rooms && s.merge.rooms.rooms.length; if (!d || shown) return [];
