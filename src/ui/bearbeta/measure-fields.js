@@ -97,7 +97,7 @@
         const st = p.stair || {};
         put('width', p.width); put('base', p.base); put('turn', (st.spiral ? 'spiral' : '') + (st.turn || (st.spiral ? 'left' : 'straight')));
         // A spiral's radii and angle, and how many steps wind through a turn (core 1.61.0); a stair that is no spiral has these to become one.
-        const sp = st.spiral || {}; put('inner', sp.inner_radius || 0.15); put('column', sp.column || 0); put('sweep', sp.angle ? said(sp.angle) : ''); put('winders', st.winders || 0);
+        const sp = st.spiral || {}; put('inner', sp.inner_radius || 0.15); put('column', sp.column || 0); put('sweep', sp.angle ? said(sp.angle) : ''); put('winders', st.winders || 0); put('more', (st.more_turns || []).map((/** @type {any} */ m) => m.turn).join(' '));
         for (const key of ['risers', 'tread_length', 'thickness', 'first']) put(key, st[key]);
         put('rise', st.rise || (st.risers && st.riser_height ? Math.round(st.risers * st.riser_height * 1e6) / 1e6 : null));
         put('landing', st.landing || 0); put('angle', String(st.angle || 90));
@@ -150,7 +150,8 @@
         if (has('section')) out.unshift(sectionField(), ...SECTIONS[values.section].concat(steel.CORNERS[values.section] || []).map(field));
         if (kind === 'stair') { out.push(choice('turn', TURNS));
           if (isSpiral(values.turn)) out.push(...['inner', 'sweep', 'column'].map(field));
-          else if (turning) { out.push(choice('angle', ['90', '180']), field('winders')); if (has('first')) out.push(field('first')); }
+          else if (turning) { out.push(choice('angle', ['90', '180']), field('winders')); if (has('first')) out.push(field('first'));
+            if (winding() && values.angle === '90') out.push(basic.select(t('model.edit.stair.more'), formTools.moreOptions(), values.more, (v) => { values.more = v; }, { inline: '', title: t('model.edit.stair.more.tip'), 'data-element-edit-measure': 'more' })); }
           if (has('board')) out.push(field('board'), field('nosing'), ...(bent() ? [] : [field('closing'), choice('strings', STRINGS)]), ...(values.strings !== 'none' && !bent() ? ['stringthick', 'stringdepth'].map(field) : []));
         }
         // What a pipe, a duct or a cable is connected to goes with its ends, unless it is chosen that only this one changes.
@@ -263,6 +264,7 @@
             if (Object.keys(sp).length) st.spiral = sp;
           } else if (values.turn !== 'straight') {
             if (changed.winders !== undefined) st.winders = got.winders;
+            if (winding() && values.angle === '90' && values.more !== now.more) st.more_turns = formTools.moreTurns(values.more, got.winders);
             if (st.first !== undefined && st.first < 2 && !winding()) return wrong('first');
           }
           if (values.turn !== 'straight' && !isSpiral(values.turn) && (st.turn || values.angle !== now.angle)) st.angle = Number(values.angle);

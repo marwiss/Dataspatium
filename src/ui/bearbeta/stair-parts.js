@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/stair-parts', ['ui/base', 'ui/basic'], (base, basic) => {
+  D.define('ui/bearbeta/stair-parts', ['ui/base', 'ui/basic', 'ui/bearbeta/form-tools'], (base, basic, { moreTurns, moreOptions }) => {
     const { t, i18n } = base;
     /** How the steps are built, and where the stringers stand as the stair rises. */
     const BUILDS = ['solid', 'open', 'closed']; const SIDES = ['none', 'left', 'right', 'both'];
@@ -38,7 +38,7 @@
         // whole: '' for a stair in one step, 'new', or the ref or id of the stair the flights belong to.
         stair: { whole: '', form: WHOLES.stair.forms[0], z: 0 }, ramp: { whole: '', form: WHOLES.ramp.forms[0], z: 0 },
         hole: { by: 'draw', stair: '', clear: '', margin: 0 },
-        spiral: { inner: 0.15, angle: '', tread: '', risers: '', column: 0 }, winding: { winders: '', first: '' },
+        spiral: { inner: 0.15, angle: '', tread: '', risers: '', column: 0 }, winding: { winders: '', first: '', more: '' },
       });
       /** What the tool stood at before each flight, for Ångra steg: the steps there were, the whole and the height. */
       const before = /** @type {Array<{n: number, tool: string, whole: string, z: number}>} */ ([]);
@@ -83,7 +83,7 @@
        */
       function turn(args, a, b) {
         const own = args.stair;
-        if (winding()) { own.winders = numberOf(st.winding.winders); own.first = some(st.winding.first); return true; }
+        if (winding()) { own.winders = numberOf(st.winding.winders); own.first = some(st.winding.first); if (st.winding.more) own.more_turns = moreTurns(st.winding.more, own.winders); return true; }
         if (!spiral()) return true;
         const o = st.spiral; const angle = some(o.angle); const tread = some(o.tread); const risers = some(o.risers);
         if (angle !== null && tread !== null) { s.error = t('model.edit.stair.spiral.either'); return false; }
@@ -175,7 +175,8 @@
         if (on('stair') || s.stair.turn === 'straight') return [];
         if (!spiral()) {
           const steps = maybe('stair.winders', st.winding, 'winders'); steps.addEventListener('change', () => kit.render());
-          return [steps, winding() ? maybe('stair.before', st.winding, 'first') : null].filter(Boolean);
+          return [steps, winding() ? maybe('stair.before', st.winding, 'first') : null,
+            winding() ? basic.select(t('model.edit.stair.more'), moreOptions(), st.winding.more, (v) => { st.winding.more = v; kit.render(); }, Object.assign({ inline: '' }, attr('stair.more'))) : null].filter(Boolean);
         }
         return [size('stair.inner', st.spiral, 'inner'), maybe('stair.angle', st.spiral, 'angle'), maybe('stair.tread', st.spiral, 'tread'), maybe('stair.risers', st.spiral, 'risers'), size('stair.column', st.spiral, 'column', true)];
       }
