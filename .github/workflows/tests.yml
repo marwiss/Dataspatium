@@ -21,7 +21,7 @@
 # a Windows and a Linux machine and tries Anslut there in their browsers (tools/check_startfile.py). One with [chatt] tries the way in for an AI chat on three systems (tools/check_bridge.py, tools/build_extension.py). One with [program] has the app's files opened in other programs on Linux
 # (tools/check_programs.py): FreeCAD, LibreCAD (GPL-2.0), GDAL (MIT), Blender with Bonsai (GPL-3.0) and the formats' own validators, which too are
 # only run there, and so does a pushed tag v*, with walls whose volumes are known, edits in Bonsai and an answered BCF file (P-1458); at a tag
-# it informs and stops nothing. The programs' archives are kept in GitHub's cache, which the job "kept" fills on main every fifth day.
+# it informs and stops nothing. [again=100] beside it starts Blender so many times on the same walls (P-3098). The programs' archives are kept in GitHub's cache, which the job "kept" fills on main every fifth day.
 # One with [icdd] has the app's linked container opened by the reader of IIB.ICDD (MIT; tools/check_icdd.py), built there from its pinned source;
 # nothing of it or of ISO's ontologies is kept.
 # One with [office] has the app's cleaned copies of .docx and .odt files opened by LibreOffice (MPL-2.0; tools/check_office.py), from Ubuntu's packages.
@@ -803,9 +803,12 @@ jobs:
         env:
           CHROME: /usr/bin/google-chrome
           DATASPATIUM_CHROME_FLAGS: --no-sandbox
+          MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           code=0
-          "$RUNNER_TEMP/tools/bin/python" -I tools/check_programs.py --work "$RUNNER_TEMP/programs" > >(tee "$RUNNER_TEMP/result.txt") || code=$?
+          # [again=100] in the message starts Blender so many times on the same walls, and tells what it measured (P-3098).
+          again=$(printf '%s' "$MESSAGE" | head -1 | grep -oE '\[again=[0-9]{1,3}\]' | head -1 | tr -dc 0-9 || true)
+          "$RUNNER_TEMP/tools/bin/python" -I tools/check_programs.py --work "$RUNNER_TEMP/programs" --again "${again:-0}" > >(tee "$RUNNER_TEMP/result.txt") || code=$?
           sleep 1
           { echo '```'; grep -E '^  (ok|FAIL|told)|DATASPATIUM-(TESTS|PROGRAMS)|FAIL \||=====' "$RUNNER_TEMP/result.txt" | cut -c1-900 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $code

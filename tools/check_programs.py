@@ -4,6 +4,7 @@
 
   python tools/check_programs.py                      everything: the page makes the files, the programs open them
   python tools/check_programs.py --only dxf,gltf      some of them: ifc, dxf, ogr, librecad, gltf, cityjson, freecad, bonsai, edits, bcf, bridge
+  python tools/check_programs.py --again 100          and Blender started so many times on the file one wall of which once had no volume (P-3098)
   python tools/check_programs.py --files FOLDER       files made earlier, without the page (and without the merge of what was saved)
 
 tests/program-files.test.js makes the files in Chrome and writes them to its log. FreeCAD, LibreCAD, Blender with Bonsai, cjval and
@@ -540,6 +541,18 @@ def dm_walls(tool):
     return out
 """
 BONSAI_READS = BONSAI_WALLS + """
+def dm_shapes(tool):
+    # What a wall's volume was reckoned from, for the day it is wrong: its mesh as it stands and with its corners put together.
+    out = {}
+    for o in bpy.data.objects:
+        e = tool.Ifc.get_entity(o)
+        if not e or not e.is_a("IfcWall") or o.type != "MESH": continue
+        told = {"object": o.name, "corners": len(o.data.vertices), "faces": len(o.data.polygons), "sides": [round(max(c) - min(c), 4) for c in zip(*[v.co[:] for v in o.data.vertices])]}
+        bm = bmesh.new(); bm.from_mesh(o.data); told["volume as it stands"] = round(bm.calc_volume(signed=True), 4)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5); told["corners put together"] = len(bm.verts); told["open edges"] = sum(1 for x in bm.edges if len(x.link_faces) != 2)
+        told["volume then"] = round(bm.calc_volume(signed=True), 4); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); told["volume with the faces turned"] = round(bm.calc_volume(signed=True), 4); bm.free()
+        out.setdefault(e.GlobalId, []).append(told)
+    return out
 out = {}
 def drawing(tool, d):
     # In the background Bonsai's Activate Drawing wants a window, so what it calls is called here, and its panel's data is read, before the drawing is made.
@@ -560,7 +573,7 @@ for path in json.loads(os.environ["DM_FILES"]):
             if not e: continue
             objects[e.is_a()] += 1
             if o.type == "MESH" and len(o.data.vertices): meshes[e.is_a()] += 1
-        seen.update(objects=objects, meshes=meshes, drawings={}, walls=dm_walls(tool))
+        seen.update(objects=objects, meshes=meshes, drawings={}, walls=dm_walls(tool), shapes=dm_shapes(tool))
         bpy.ops.bim.load_drawings()
         folder = os.path.join(os.path.dirname(path), "drawings")
         for d in [a for a in tool.Ifc.get().by_type("IfcAnnotation") if a.ObjectType == "DRAWING"]:
@@ -592,7 +605,7 @@ def blender(work):
     return exe, env
 
 
-def check_bonsai(files, work):
+def check_bonsai(files, work, again=0):
     exe, env = blender(work)
     script, out = work / "bonsai-reads.py", work / "bonsai.json"
     script.write_text(BONSAI_READS, encoding="utf-8")
@@ -604,13 +617,32 @@ def check_bonsai(files, work):
         paths.append(copy)
     seen = {}
 
-    def opens(paths):
+    def reads(paths, quiet=False):
+        """What a Blender of its own makes of the files, by their names."""
         out.unlink(missing_ok=True)
         _, text = run([exe, "--background", "--python", script], timeout=1500, env=dict(env, DM_FILES=json.dumps([str(p) for p in paths]), DM_OUT=str(out)))
-        for line in complaints(text):
+        for line in [] if quiet else complaints(text):
             told("Bonsai", line)
         need(out.exists(), text[-1500:])
-        seen.update(json.loads(out.read_text()))
+        return json.loads(out.read_text())
+
+    def opens(paths):
+        seen.update(reads(paths))
+
+    def volumes_of(path):
+        """The walls' volumes held against those known. One that is wrong is read once more, in a Blender started anew, and both readings are told: Bonsai
+        gave a wall no volume in 1 run of 14 of the very same file (P-3098). A file that is wrong both times is wrong."""
+        try:
+            return volumes(files, path.name, seen[path.name]["walls"], seen)
+        except AssertionError as err:
+            base = known(files).get(path.name)  # a copy's volumes are held against those of the file it is made from, which may be the wrong ones
+            more = reads([path] + [p for p in paths if p.name == base])
+            for name, got in more.items():
+                for g in [g for g, v in got.get("walls", {}).items() if abs(v[1] - seen[name].get("walls", {}).get(g, v)[1]) > 0.0005]:
+                    told("Bonsai %s read twice" % name, "%s: %.4f and then %.4f m3; first %s, then %s" % (got["walls"][g][0], seen[name]["walls"][g][1], got["walls"][g][1], seen[name]["shapes"].get(g), got["shapes"].get(g)))
+            told("Bonsai %s read twice" % path.name, "the first time: %s" % err)
+            need(all("error" not in got for got in more.values()), str([got.get("error") for got in more.values()])[-1200:])
+            return "read twice, right the second time: " + volumes(files, path.name, more[path.name]["walls"], dict(seen, **more))
     for what, some in ordered(paths):
         check("Blender starts without a window and Bonsai reads " + what, functools.partial(opens, some))
     for path in [p for p in paths if p.name in seen]:
@@ -627,8 +659,23 @@ def check_bonsai(files, work):
             for name, d in got["drawings"].items():
                 told("Bonsai %s, drawing %s" % (path.name, name), "listed under %s; %s" % (d["view"], "made %s with %s paths" % (d["made"], d.get("paths")) if d.get("made") else "not drawn: " + (d.get("error") or "nothing written")))
             need(not own or got["drawings"] and all(d.get("made") and d.get("paths") for d in got["drawings"].values()), "not all drawings were made")
-            return "%s%s s, %s, %d drawings listed, %d drawn" % (volumes(files, path.name, got["walls"], seen), got["seconds"], got["meshes"], len(got["drawings"]), sum(1 for d in got["drawings"].values() if d.get("made")))
+            return "%s%s s, %s, %d drawings listed, %d drawn" % (volumes_of(path), got["seconds"], got["meshes"], len(got["drawings"]), sum(1 for d in got["drawings"].values() if d.get("made")))
         check("Bonsai " + path.name, one)
+    if again:
+        often(reads, [p for p in paths if p.name in ("andras.ifc", "halforslag.ifc")], again)
+
+
+def often(reads, paths, times):
+    """How often Bonsai measures the same walls otherwise: Blender started so many times on the same files, and what was measured told, not judged."""
+    count, odd, t0 = collections.Counter(), {}, time.time()
+    for _ in range(times):
+        for name, got in reads(paths, quiet=True).items():
+            for g, (wall, volume) in got.get("walls", {}).items():
+                count[(name, wall, round(volume, 3))] += 1
+                odd.setdefault((name, wall, round(volume, 3)), got["shapes"].get(g))
+    for what, n in sorted(count.items()):
+        told("Bonsai started %d times" % times, "%s, %s: %.3f m3 %d times; %s" % (*what, n, odd[what]))
+    told("Bonsai started %d times" % times, "%.0f s" % (time.time() - t0))
 
 
 # ---- Bonsai changes walls, and answers an issue ----
@@ -933,6 +980,7 @@ def main():
     ap.add_argument("--work", default="", help="a folder to work in (default: a temporary one)")
     ap.add_argument("--pins", action="store_true", help="only the name of the archives in GitHub's cache")
     ap.add_argument("--fetch", action="store_true", help="only the archives into the work folder")
+    ap.add_argument("--again", type=int, default=0, help="start Blender so many times on the same walls, and tell what it measured")
     args = ap.parse_args()
     if args.pins:
         print("key=" + key())
@@ -951,7 +999,7 @@ def main():
         if not names:
             return 2
     parts = [("ifc", lambda: check_ifc(files)), ("dxf", lambda: (check_dxf(files), check_house_dxf(files))), ("ogr", lambda: check_ogr(files)), ("librecad", lambda: check_librecad(files, work)), ("gltf", lambda: check_gltf(files, work)), ("cityjson", lambda: check_cityjson(files)),
-             ("freecad", lambda: check_freecad(files, work)), ("bonsai", lambda: check_bonsai(files, work)), ("edits", lambda: check_edits(files, work)), ("bcf", lambda: check_bcf(files, work, not args.files)), ("bridge", lambda: check_bridge(files, work, not args.files))]
+             ("freecad", lambda: check_freecad(files, work)), ("bonsai", lambda: check_bonsai(files, work, args.again)), ("edits", lambda: check_edits(files, work)), ("bcf", lambda: check_bcf(files, work, not args.files)), ("bridge", lambda: check_bridge(files, work, not args.files))]
     only = [x for x in args.only.split(",") if x]
     for name, fn in parts:
         if only and name not in only:
