@@ -23,7 +23,7 @@
     /** What the model is checked against when that is its linked models. */
     const LINKED = ':links';
     /** The list's columns in the order they are read; the values are analysis/clash COLUMNS' and the state's. */
-    const VIEW = ['allvar', 'lage', 'grupp', 'a_typ', 'a_namn', 'fil_a', 'b_typ', 'b_namn', 'fil_b', 'slag', 'djup_mm', 'avstand_mm', 'disciplin_a', 'disciplin_b', 'flyttas', 'granskas', 'godkand', 'godkand_av', 'godkand_tid', 'prov',
+    const VIEW = ['allvar', 'lage', 'a_typ', 'a_namn', 'b_typ', 'b_namn', 'grupp', 'fil_a', 'fil_b', 'slag', 'djup_mm', 'avstand_mm', 'disciplin_a', 'disciplin_b', 'flyttas', 'granskas', 'godkand', 'godkand_av', 'godkand_tid', 'prov',
       'x', 'y', 'z', 'a_id', 'a_guid', 'b_id', 'b_guid', 'nyckel'];
     const OWN = { lage: 'text', godkand: 'boolean', godkand_av: 'text', godkand_tid: 'text' };
     const WORDS = { slag: 'clash.kind.', allvar: 'clash.severity.', disciplin_a: 'clash.discipline.', disciplin_b: 'clash.discipline.', flyttas: 'clash.moves.', prov: 'clash.check.' };
@@ -173,7 +173,7 @@
             got.storeys.length ? pick('storey', t('clash.only.storey'), plain(got.storeys), t('clash.only.storey.all')) : null,
             got.systems.length ? pick('system', t('clash.only.system'), plain(got.systems), t('clash.only.system.all')) : null,
             got.properties.length ? pick('property', t('clash.only.property'), got.properties.map((p) => ({ value: p.key, label: p.set && got.properties.some((x) => x !== p && x.name === p.name) ? `${p.name} (${p.set})` : p.name, group: p.set || '–' })), t('clash.only.property.all')) : null,
-            now.property ? pick('value', t('clash.only.value'), plain(got.values).concat([{ value: sides.NONE, label: t('clash.only.value.none') }]), t('clash.only.value.any')) : null);
+            now.property ? pick('value', t('clash.only.value'), got.values.map((v) => ({ value: v, label: v === 'true' ? t('common.yes') : v === 'false' ? t('common.no') : v })).concat([{ value: sides.NONE, label: t('clash.only.value.none') }]), t('clash.only.value.any')) : null);
         };
         const n = ['a', 'b'].filter((k) => sides.clean(c.only[k])).length;
         const fold = h('dm-collapsible', { heading: t('clash.only'), count: n ? String(n) : null, closed: c.onlyOpen || n ? null : '', 'data-clash-only': '' }, h('div', { class: 'dm-stack-sm' }, await row('a', inA), await row('b', inB)));
@@ -355,7 +355,9 @@
         const n = r.clashes.length;
         const severity = triage.counts(shownRows.map((x) => x.sort));
         const numbers = { n: fmt(n), a: fmt(r.setA), b: fmt(r.setB), pairs: fmt(r.pairs || 0), s: fmt(r.seconds) };
-        parts.note.textContent = (r.server ? t('clash.server.note', Object.assign({ host: (ds.source && ds.source.cde && ds.source.cde.host) || '' }, numbers)) + (r.truncated ? ' ' + t('clash.server.truncated') : '')
+        // Nothing on a side: the check says so, and not that it found no clash.
+        const bare = r.server ? [] : [['a', r.setA], ['b', r.setB]].filter(([, k]) => k === 0).map(([k]) => t('clash.set.' + k));
+        parts.note.textContent = (bare.length ? t('clash.note.empty', { sides: i18n.listOf(bare, 2) }) : r.server ? t('clash.server.note', Object.assign({ host: (ds.source && ds.source.cde && ds.source.cde.host) || '' }, numbers)) + (r.truncated ? ' ' + t('clash.server.truncated') : '')
           : Array.isArray(r.spec.files) ? t('clash.note.files', Object.assign({ files: fmt(r.spec.files.length) }, numbers)) : t('clash.note', numbers))
           + (r.missing ? ' ' + t('clash.missing', { n: fmt(r.missing) }) : '')
           + (r.demolished ? ' ' + t('clash.demolished', { n: fmt(r.demolished) }) : '')

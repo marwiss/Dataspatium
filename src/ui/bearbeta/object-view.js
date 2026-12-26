@@ -17,15 +17,15 @@
     const { h, t, i18n, replace } = base;
     /** Elements whose layers are read for the tree at most. */ const MOST_LAYERS = 12;
     /** The state of a view that has opened nothing. open: Objekt is shown; id: the object; top: the one opened, null when its wholes are levels above it; type: the type it was opened as; faint: the rest is drawn faintly */
-    const fresh = () => ({ open: false, id: /** @type {number|null} */ (null), top: /** @type {number|null} */ (null), type: /** @type {number|null} */ (null), faint: false });
+    const fresh = () => ({ open: false, id: /** @type {number|null} */ (null), top: /** @type {number|null} */ (null), type: /** @type {number|null} */ (null), faint: false, /** The type shown as it was read, to know it again when the ids are others. */ as: /** @type {any} */ (null), /** The ref of a type that waits, shown when it is drawn. */ await: /** @type {string|null} */ (null) });
 
     /**
      * @param {{state: () => ReturnType<typeof fresh>, read: () => any, load: () => Promise<any>, whole: () => any, chosen: () => number[], choose: (ids: number[]) => any,
      *   layers: (id: number) => Promise<Array<{name: string, thickness: number}>>, typeShape: (type: number|null) => Promise<Array<{name: string, thickness: number}>>, clear: () => void, drawn: (id: number) => boolean, show: () => void, fit: () => void, flat: () => boolean, setFlat: (on: boolean) => void,
-     *   back: () => void, changed: () => void, left: () => void, busy: () => boolean, pane: () => HTMLElement|null, focus: () => void, tools: () => any[], editType: (id: number) => (() => void)|null, followType: (id: number, name: string) => (() => void)|null, splitType: (id: number, name: string, back: boolean) => (() => void)|null, newType: () => (() => void)|null, waiting: () => Array<{ref: string, name: string, cls: string, formed: boolean}>, bare: (id: number) => boolean, giveForm: (id: number, name: string) => (() => void)|null, drawForm: (id: number|string, name: string) => (() => void)|null, changeClass: (id: number|string, name: string) => (() => void)|null, showTypes?: () => void, makeType: (id: number) => {run: () => void, off: string}|null, placeType: (id: number) => (() => void)|null, log: (err: any) => void}} host
+     *   back: () => void, changed: () => void, left: () => void, busy: () => boolean, pane: () => HTMLElement|null, focus: () => void, tools: () => any[], editType: (id: number) => (() => void)|null, followType: (id: number, name: string) => (() => void)|null, splitType: (id: number, name: string, back: boolean) => (() => void)|null, newType: () => (() => void)|null, waiting: () => Array<{ref: string, name: string, cls: string, formed: boolean}>, bare: (id: number) => boolean, giveForm: (id: number, name: string) => (() => void)|null, drawForm: (id: number|string, name: string) => (() => void)|null, changeClass: (id: number|string, name: string) => (() => void)|null, madeOf: (ref: string) => number|null, showTypes?: () => void, makeType: (id: number) => {run: () => void, off: string}|null, placeType: (id: number) => (() => void)|null, log: (err: any) => void}} host
      *   read, load: the file's structures, as ui/bearbeta/whole-mode takes them; whole: that mode; layers: an element's material layers, from the file; drawn: whether the 3D view has an element's shape; show: draws what `visible` says; fit: shows all of it;
      *   typeShape: draws a type that has no occurrences by itself and gives its layers, null: draws none; clear: the panels that lie over the view on a narrow screen go;
-     *   back: leaves Objekt; changed: the tabs and the inspector follow; left: the object panel does; tools: a menu's items; editType: opens Redigera typ on a type, null when it takes none of its kind; splitType: Dela upp i delar on a door or window type, or Rita som en form on one made of parts (`back`; P-2641), null for other types; newType: Ny typ without a form, waiting: those begun that nothing draws yet, bare: whether a type lacks a form, giveForm: an object's form to such a type, drawForm: Rita form on a type without parts (P-2639), changeClass: Ändra klass on a type (P-2706); makeType: Gör till typ on an object without a type (P-2635), `off` why it cannot be, null when the object takes none; placeType: Placera on a type, null when no tool sets it out; showTypes: the object panel comes forward
+     *   back: leaves Objekt; changed: the tabs and the inspector follow; left: the object panel does; tools: a menu's items; editType: opens Redigera typ on a type, null when it takes none of its kind; splitType: Dela upp i delar on a door or window type, or Rita som en form on one made of parts (`back`; P-2641), null for other types; newType: Ny typ without a form, waiting: those begun that nothing draws yet, bare: whether a type lacks a form, giveForm: an object's form to such a type, drawForm: Rita form on a type without parts (P-2639), changeClass: Ändra klass on a type (P-2706); madeOf: the id a preview gave what the step with a ref makes, null when it is not drawn; makeType: Gör till typ on an object without a type (P-2635), `off` why it cannot be, null when the object takes none; placeType: Placera on a type, null when no tool sets it out; showTypes: the object panel comes forward
      */
     function create(host) {
       const quietly = (p) => { Promise.resolve(p).catch(host.log); };
@@ -34,8 +34,15 @@
       /** The structures' index, made anew when they are read anew; an object that has gone from the file is let go. */
       function index() {
         const read = host.read();
-        if (read && (!ix || ix.read !== read)) { ix = parts.indexOf(read); const s = st(); if (s.id !== null && !ix.nodes[s.id]) Object.assign(s, { id: null, top: null, type: null }); if (s.id === null && s.type !== null && !ix.usedBy.has(s.type)) s.type = null; }
+        if (read && (!ix || ix.read !== read)) { ix = parts.indexOf(read); const s = st(); if (s.id !== null && !ix.nodes[s.id]) Object.assign(s, { id: null, top: null }); if (s.type !== null) s.type = sameType(s.type, s.as); if (s.type !== null) s.as = asRead(s.type); }
         return ix;
+      }
+      const asRead = (/** @type {number} */ ty) => { const n = ix.nodes[ty] || {}; return { g: n.g, c: n.c, n: n.n }; };
+      /** A type after the file was read anew: the same id, else the one with its GlobalId, else the only one of its class and name (a type begun has its GlobalId first when it is approved). @param {number} ty @param {any} was @returns {number|null} */
+      function sameType(ty, was) {
+        const n = ix.nodes[ty]; if (ix.usedBy.has(ty) && (!was || (n && (n.g === was.g || n.c === was.c)))) return ty; if (!was) return null;
+        const all = /** @type {number[]} */ (Array.from(ix.usedBy.keys())); const by = all.find((id) => was.g && ix.nodes[id].g === was.g); if (by !== undefined) return by;
+        const named = all.filter((id) => ix.nodes[id].c === was.c && ix.nodes[id].n === was.n); return named.length === 1 ? named[0] : null;
       }
       async function ready() { if (!host.read()) await host.load(); return index(); }
       const name = (id) => parts.nameOf(ix, id);
@@ -67,7 +74,7 @@
        */
       async function open(id, type = /** @type {number|null} */ (null)) {
         const x = await ready(); if (!x || !x.nodes[id]) return false;
-        Object.assign(st(), { open: true, type, top: type === null ? null : id });
+        Object.assign(st(), { open: true, type, top: type === null ? null : id, as: type === null ? null : asRead(type), await: null });
         go(id); host.focus();
         return true;
       }
@@ -75,7 +82,7 @@
       async function openType(type) {
         const x = await ready(); if (!x || !x.usedBy.has(type)) return false;
         const id = parts.occurrenceOf(x, type, host.drawn); if (id !== null) return open(id, type);
-        Object.assign(st(), { open: true, id: null, top: null, type }); if (host.flat()) host.setFlat(false);
+        Object.assign(st(), { open: true, id: null, top: null, type, as: asRead(type), await: null }); if (host.flat()) host.setFlat(false);
         host.whole().stand(null); quietly(host.choose([])); host.clear(); host.show(); drawLone(); draw(); host.left(); host.changed(); host.focus();
         return true;
       }
@@ -149,10 +156,13 @@
           h('span', { class: 'dm-row-wrap', role: 'group', 'aria-label': t('object.side') }, side(false, 'bearbeta.tab.model'), side(true, 'model.tab.2d')),
           basic.button({ label: t('object.faint'), icon: 'square-dashed', size: 'sm', variant: 'ghost', pressed: String(s.faint), title: t('object.faint.tip'), 'data-object-faint': '', onClick: () => { s.faint = !s.faint; draw(); host.show(); } }), menu);
       }
-      /** The object panel's Typer, which may lie far below the datasets: opened and in sight, with the focus in its search. */
-      function typesInSight() {
+      /** A type that waits, shown by itself as soon as a preview has drawn it. @param {string} ref */
+      function awaitType(ref) { st().await = ref; refresh(); if (st().await !== null) typesInSight(ref); }
+      /** The object panel's Objekttyper, which may lie far below the datasets: opened and in sight, with the focus in its search, or the row of a type that waits. @param {string} [ref] */
+      function typesInSight(ref) {
         host.showTypes(); const fold = /** @type {any} */ (typesEl.closest('dm-collapsible')); if (fold && fold.reveal) fold.reveal();
-        requestAnimationFrame(() => { (fold || typesEl).scrollIntoView({ block: 'start' }); const find = /** @type {any} */ (typesEl.querySelector('[data-object-types-search] input, [data-object-new-type] button')); if (find) find.focus({ preventScroll: true }); });
+        requestAnimationFrame(() => { const row = ref ? Array.from(typesEl.querySelectorAll('[data-object-waiting]')).find((x) => x.getAttribute('data-object-waiting') === ref) : null; if (row) { row.scrollIntoView({ block: 'center' }); return; }
+          (fold || typesEl).scrollIntoView({ block: 'start' }); const find = /** @type {any} */ (typesEl.querySelector('[data-object-types-search] input, [data-object-new-type] button')); if (find) find.focus({ preventScroll: true }); });
       }
       /** What a type without occurrences is said to be: a part of other types, or not used. @param {number} ty */
       const unused = (ty) => { const over = parts.typesOver(index(), ty); return over.length ? t('object.type.part', { name: over.map(name).join(', ') }) : t('object.type.unused'); };
@@ -216,6 +226,7 @@
         const s = st(); if (!s.open) return;
         const had = ix; const x = index();
         if (!x) { quietly(ready().then((got) => { if (got && st().open) refresh(); })); return; }
+        if (s.await !== null) { const made = host.madeOf(s.await); if (made !== null && x.usedBy.has(made)) { quietly(openType(made)); return; } }
         if (s.id !== null) host.whole().stand(x.down.has(s.id) ? s.id : x.up.has(s.id) ? x.up.get(s.id) : null);
         // The type shown by itself has got an occurrence, which then is what shows it.
         if (lone() !== null && x.usedBy.get(s.type).length) { quietly(openType(/** @type {number} */ (s.type))); return; }
@@ -303,7 +314,7 @@
           u.wholes.length ? h('div', { class: 'dm-row-wrap' }, ...u.wholes.slice(0, 20).map((g) => basic.button({ label: g.ids.length > 1 ? t('object.times', { name: g.name, n: i18n.formatNumber(g.ids.length) }) : g.name, size: 'sm', variant: 'ghost', title: t('object.used.open.tip', { name: g.name, cls: g.cls }), 'data-object-used-whole': String(g.id), onClick: () => quietly(open(g.id)) }))) : null);
       }
       function destroy() { if (kept) { kept.removeEventListener('keydown', onKey, true); kept.removeAttribute('data-object-open'); kept.style.removeProperty('--dm-object-bar-h'); } if (sized) sized.disconnect(); kept = null; bar.remove(); ix = null; }
-      return { typesInSight, occurs: (/** @type {number} */ ty) => { const x = index(); return !!x && (x.usedBy.get(ty) || []).length > 0; }, typeOf: (/** @type {number} */ id) => { const x = index(); if (!x) return null; if (x.usedBy.has(id)) return null; const ty = x.typeBy.get(id); return ty === undefined ? null : ty; }, ready, visible, lone, faint, open, openType, opener, enter, enterFrom, leave, up, attach, refresh, sections, subject, used, draw, destroy, bar };
+      return { typesInSight, awaitType, occurs: (/** @type {number} */ ty) => { const x = index(); return !!x && (x.usedBy.get(ty) || []).length > 0; }, typeOf: (/** @type {number} */ id) => { const x = index(); if (!x) return null; if (x.usedBy.has(id)) return null; const ty = x.typeBy.get(id); return ty === undefined ? null : ty; }, ready, visible, lone, faint, open, openType, opener, enter, enterFrom, leave, up, attach, refresh, sections, subject, used, draw, destroy, bar };
     }
     return { create, fresh };
   });

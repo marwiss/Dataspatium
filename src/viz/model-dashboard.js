@@ -71,7 +71,7 @@
       state.x = builder.channel(x, { title: more.title });
       state.y = y ? builder.channel(y, { aggregate: 'sum', title: more.unit || t('modeldash.count') }) : { field: null, aggregate: 'count', type: 'quantitative', bin: false, timeUnit: '', sort: '', title: t('modeldash.count'), format: '' };
       state.color = null;
-      if (more.filter) state.filters = [more.filter];
+      if (more.filter) state.filters = [].concat(more.filter);
       chart.vega.type = 'bar'; chart.vega.state = state;
       // Named, the table keeps a click on its bars from narrowing the charts of the elements.
       if (y) chart.vega.table = 'data';
@@ -100,9 +100,12 @@
       const done = new Set((dash.parts || []).filter((p) => !fresh || !PARTS.includes(p)));
       if (fresh && old) { const keep = []; for (const it of old.items) { const c = await charts.get(it.chartId); if (c && !(c.modelDash && PARTS.includes(c.modelDash))) keep.push(it); } dash.items = keep; }
       const add = async (part, chart) => { chart.modelDash = part; const saved = await charts.save(chart); dash.items = dash.items.concat({ chartId: saved.id, span: 1 }); done.add(part); };
+      // Rooms, storeys, the building and the site are places and no building parts (P-2987); a dashboard made before gets that too, where the person has set no condition.
+      const PART = { field: 'kategori', op: '=', value: 'byggdel' };
+      if (old) for (const it of dash.items) { const c = await charts.get(it.chartId); const state = c && c.modelDash === 'classes' && c.vega && c.vega.state; if (state && !(state.filters || []).length) { state.filters = [PART]; await charts.save(c); } }
       const own = await datasets.columns(ds.id); const col = (list, name) => list.find((c) => c.name === name);
-      if (!done.has('classes')) await add('classes', bars(ds, t('modeldash.classes'), col(own, 'typ'), null, { title: t('modeldash.axis.class') }));
-      if (!done.has('storeys')) await add('storeys', bars(ds, t('modeldash.storeys'), col(own, 'vaning'), null, { title: t('modeldash.axis.storey'), filter: { field: 'vaning', op: 'notempty' } }));
+      if (!done.has('classes')) await add('classes', bars(ds, t('modeldash.classes'), col(own, 'typ'), null, { title: t('modeldash.axis.class'), filter: PART }));
+      if (!done.has('storeys')) await add('storeys', bars(ds, t('modeldash.storeys'), col(own, 'vaning'), null, { title: t('modeldash.axis.storey'), filter: [{ field: 'vaning', op: 'notempty' }, PART] }));
       const cols = await datasets.columns(table.id);
       for (const p of PARTS) if (got[p].length && !done.has(p)) await add(p, bars(table, t('modeldash.' + p), col(cols, 'rubrik'), col(cols, 'varde'), { title: t('modeldash.axis.' + AXIS[p]), unit: UNIT[p], filter: { field: 'del', op: '=', value: p } }));
       dash.parts = Array.from(done);

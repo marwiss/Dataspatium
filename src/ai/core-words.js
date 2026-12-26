@@ -708,6 +708,10 @@
       // A wall that a roof cuts keeps the cut (core 1.118.0).
       { re: /^the roof cuts wall (.+?) at most ([\d.]+) m above its foot, so it cannot be ([\d.]+) m high/, key: 'core.err.cut.height', names: ['wall', 'most', 'height'] },
       { re: /^the roof's cut would come down to ([-\d.e]+) m above the foot of wall (.+?); keep/, key: 'core.err.cut.low', names: ['low', 'wall'] },
+      // A room whose height cannot be changed (core 1.157.0).
+      { re: /^(.+) keeps its height: it has no body\./, key: 'core.err.room.height.none', names: ['room'] },
+      { re: /^(.+) keeps its height: its body is not one outline extruded straight up\./, key: 'core.err.room.height.form', names: ['room'] },
+      { re: /^(.+) keeps its height: it shares its body with another\./, key: 'core.err.room.height.shared', names: ['room'] },
       { re: /^wall (.+?) would not keep the cut of roof #(\d+) /, key: 'core.err.cut.lost', names: ['wall', 'roof'] },
       { re: /^wall (.+?) is cut by a roof it is not connected to, so the cut cannot follow another lean/, key: 'core.err.cut.lean', names: ['wall'] },
       { re: /^wall (.+?) is cut by a roof it is not connected to, so the cut cannot follow another form/, key: 'core.err.cut.form', names: ['wall'] },
@@ -1647,7 +1651,16 @@
       { of: 'walls %s and %s were joined as drawn: their faces do not meet where their ends do', key: 'core.note.joint.faces', names: ['a', 'b'] },
       { of: 'the mitred %s of wall %s moved and is square now; join_walls mitres it with the wall it meets', key: 'core.note.joint.bevel', names: ['what', 'wall'] },
       { of: 'opening %s would %s now that the wall is joined; move it with edit_element (offset, width), or ask the person', key: 'core.note.joint.openings', names: ['element', 'why'] },
-      { of: 'walls fitted under roof %s keep the shape they had; extend_walls fits them again', key: 'core.note.roof.walls', names: ['roof'] },
+      // A room's own height (core 1.157.0), and the walls that follow their roof (core 1.158.0).
+      { re: /^coverings? (.+) keeps? the old height of space (.+?): update_coverings fits \S+ to the new one$/, key: 'core.note.room.cover.low', names: ['elements', 'room'] },
+      { re: /^coverings? (.+) keeps? the old height of space (.+?): update_coverings.* fits \S+ to the new one$/, key: 'core.note.room.cover.high', names: ['elements', 'room'] },
+      { re: /^the quantities in (.+) of space (.+?) are as they were before its new height: (?:other spaces have them too|.*)$/, key: 'core.note.room.quantities', names: ['set', 'room'] },
+      { of: 'NetWallArea of space %s is as it was before its new height; compute_quantities measures it anew', key: 'core.note.room.netwall', names: ['room'] },
+      { re: /^spaces? (.+) reach(?:es)? ([-+\d.e]+) m into slab (.+): give \S+ height ([-+\d.e]+) with edit_element$/, key: 'core.note.room.into', names: ['rooms', 'depth', 'slab', 'height'] },
+      { re: /^walls? (.+) follows? roof (.+?), which changed; update_coverings fits the coverings on (.+)$/, key: 'core.note.roof.follow.dressed', names: ['walls', 'roof', 'dressed'] },
+      { re: /^walls? (.+) follows? roof (.+), which changed$/, key: 'core.note.roof.follow', names: ['walls', 'roof'] },
+      { re: /^walls? (.+) keeps? the shape \S+ had under roof (.+?) before it changed: the roof moved without \S+\. Fit .*$/, key: 'core.note.roof.moved', names: ['walls', 'roof'] },
+      { re: /^walls? (.+) keeps? the shape \S+ had under roof (.+?) before it changed: (.+)\. Fit \S+ with \{.*$/, key: 'core.note.roof.kept', names: ['walls', 'roof', 'why'] },
       { of: 'the railing %s of stair %s keeps its shape: draw it anew along the stair', key: 'core.note.stair.rail', names: ['rail', 'stair'] },
       { of: '%s has flights that do not state their risers, so its Pset_StairCommon is left as it was', key: 'core.note.stair.unstated', names: ['stair'] },
       { of: 'the project had no time unit, which IFC2X3\'s durations count in: it is set to seconds', key: 'core.note.units.time', names: [] },

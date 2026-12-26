@@ -12,6 +12,7 @@
     /** Metres between two storeys when nothing says another height, and the most pages offered at once. */
     const HEIGHT = 3; const MOST = 60;
     const OTHER = /situationsplan|site ?plan|sektion|section|schnitt|snitt|leikkaus|snið|fasad|facade|façade|elevation|ansicht|julkisivu|útlit|oppriss|opriss|detalj|detail|förteckning|schedule|takplan|roof ?plan/i;
+    const ROOF = /takplan|roof ?plan|dachaufsicht|tagplan/i;
     /** What a page calls a storey, with its rank from the lowest up; `n` takes the number said. */
     const NAMES = [
       [/(?<![\p{L}\d])(?:källar|kjeller|kælder|kellari)\p{L}*|(?<![\p{L}\d])basement(?!\p{L})/iu, -2],
@@ -38,9 +39,10 @@
       const list = (texts || []).filter((x) => x && x.text && x.text.length <= 200).slice().sort((a, b) => b.h - a.h);
       let name = ''; let rank = /** @type {number|null} */ (null); let height = 0; let other = 0;
       for (const x of list) {
-        if (!other && OTHER.test(x.text)) other = x.h;
-        if (name) continue;
         const own = known.filter((k) => says(x.text, k)).sort((a, b) => b.length - a.length)[0];
+        // A roof plan is a storey's when the model has the roof as one.
+        if (!other && OTHER.test(x.text) && !(own && ROOF.test(x.text))) other = x.h;
+        if (name) continue;
         const hit = NAMES.map(([re, r]) => { const m = /** @type {RegExp} */ (re).exec(x.text); return m ? { text: m[0], rank: r === 'n' ? Number(/** @type {any} */ (/[-–−]?\d+/.exec(m[0]))[0].replace(/[–−]/, '-')) : Number(r) } : null; }).find(Boolean);
         if (!own && !hit) continue;
         name = own || nice(/** @type {any} */ (hit).text); rank = hit ? hit.rank : null; height = x.h;

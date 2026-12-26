@@ -519,15 +519,16 @@
     assert.deepEqual(clash.within(report(), { a: kept.a, b: null }, { a: ett.a, b: null }, { a: null, b: ['IfcWall'] }).clashes.map((c) => c.index), [1, 2], 'a side with a class alone');
     assert.ok(review.signature(held) !== review.signature(report()) && review.signature(held) !== review.signature(near));
     // The tool: the conditions chosen, the check saved, the fields emptied and the check chosen again. Two properties of one name are told apart by their sets.
-    const real = sides.choices; sides.choices = async (...a) => { const x = await real(...a); return Object.assign({}, x, { properties: x.properties.concat([{ key: sides.keyOf('Pset_Annan', 'Etapp'), name: 'Etapp', set: 'Pset_Annan' }]) }); };
+    const real = sides.choices; sides.choices = async (...a) => { const x = await real(...a); return Object.assign({}, x, { properties: x.properties.concat([{ key: sides.keyOf('Pset_Annan', 'Etapp'), name: 'Etapp', set: 'Pset_Annan' }]), values: x.values.length ? x.values.concat('true', 'false') : x.values }); };
     try { await withApp(async (shell, root) => {
       const q = (sel) => /** @type {any} */ (root.querySelector(sel)); const set = (sel, v) => { q(sel).value = v; q(sel).dispatchEvent(new Event('change')); };
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 3000, 'dataset');
       shell.store.set({ selectedId: ds.id, openModelTool: { datasetId: ds.id, tool: 'clash' } }); shell.activate('kontrollera');
       await waitFor(() => q('[data-clash-only-system="a"]'), 8000, 'the conditions'); assert.ok(!q('[data-clash-test]'), 'nothing saved yet');
       set('[data-clash-only-system="a"]', 'Stomme'); await waitFor(() => q('[data-clash-only-system="a"]').value === 'Stomme' && q('[data-clash-only]').open, 5000, 'the system kept, the section open');
-      const named = Array.from(q('[data-clash-only-property="b"]').options, (/** @type {any} */ o) => o.label.trim()); assert.ok(named.includes('Etapp (Pset_Prov)') && named.includes('Etapp (Pset_Annan)') && !named.includes('Etapp'), named.join()); sides.choices = real;
-      set('[data-clash-only-property="b"]', etapp); await waitFor(() => q('[data-clash-only-value="b"]'), 5000, 'the values');
+      const named = Array.from(q('[data-clash-only-property="b"]').options, (/** @type {any} */ o) => o.label.trim()); assert.ok(named.includes('Etapp (Pset_Prov)') && named.includes('Etapp (Pset_Annan)') && !named.includes('Etapp'), named.join());
+      set('[data-clash-only-property="b"]', etapp); await waitFor(() => q('[data-clash-only-value="b"]'), 5000, 'the values'); sides.choices = real;
+      assert.deepEqual(Array.from(q('[data-clash-only-value="b"]').options, (/** @type {any} */ o) => o.label.trim()).slice(1, 5), ['Ett', 'Tva', t('common.yes'), t('common.no')], 'a yes or no in words (P-2988)');
       set('[data-clash-only-value="b"]', 'Ett'); await waitFor(() => q('[data-clash-only-value="b"]') && q('[data-clash-only-value="b"]').value === 'Ett', 5000, 'the value kept');
       q('[data-clash-test-save]').click(); const dialog = /** @type {any} */ (await waitFor(() => document.querySelector('dialog[open] dm-input'), 5000, 'the name'));
       dialog.value = 'Stomme mot etapp ett'; dialog.closest('dialog').querySelector('dm-button[variant="primary"] button').click();
@@ -536,6 +537,10 @@
       set('[data-clash-test]', ''); await wait(300); set('[data-clash-test]', 'Stomme mot etapp ett'); await waitFor(() => q('[data-clash-only-system="a"]').value === 'Stomme' && q('[data-clash-only-value="b"]') && q('[data-clash-only-value="b"]').value === 'Ett', 5000, 'the saved check back');
       q('[data-clash-run] button, [data-clash-run]').click(); const result = await waitFor(() => q('[data-clash-result]'), 60000, 'the result');
       assert.ok(result.textContent.includes(t('clash.note.one', { a: '1', b: '2', pairs: '', s: '' }).split('.')[0]), result.textContent);
+      // A side nothing falls in: the check says so, and not that it found no clash (P-2988).
+      const go = () => q('[data-clash-run] button, [data-clash-run]').click(); set('[data-clash-only-system="b"]', 'Stomme'); await waitFor(() => q('[data-clash-only-system="b"]').value === 'Stomme', 5000, 'one more condition'); go();
+      await waitFor(() => q('[data-clash-result]') && q('[data-clash-result]').textContent.includes(t('clash.note.empty', { sides: t('clash.set.b') })), 60000, 'which side is empty');
+      set('[data-clash-only-system="b"]', ''); await waitFor(() => q('[data-clash-only-system="b"]').value === '', 5000, 'without it'); go(); await waitFor(() => q('[data-clash-table]') && q('[data-clash-table]').rowCount === 1, 60000, 'the clash again');
       // The list has a row of its own for the clashes, with what the check found (G497).
       const press = (el) => (el.querySelector('button') || el).click();
       press(q('[data-model-checks-back]')); await waitFor(() => q('[data-check-row="clash"][data-check-state="warn"]'), 8000, 'the row Krockar');

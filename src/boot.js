@@ -1212,7 +1212,7 @@
       'src/data/op-review.js',
       'src/ui/bearbeta/plan-op-finish.js',
       'src/ui/bearbeta/plan-op-digitise.js',
-      'src/data/underlay-drawing.js', 'src/data/drawing-finds.js', 'src/data/drawing-heights.js', 'src/data/house-steps.js', 'src/data/drawing-set.js', 'src/data/drawing-look.js',
+      'src/data/underlay-drawing.js', 'src/data/drawing-finds.js', 'src/data/drawing-heights.js', 'src/data/drawing-storey.js', 'src/data/house-steps.js', 'src/data/drawing-set.js', 'src/data/drawing-look.js',
       'src/ui/bearbeta/drawing-parts.js',
       'src/ui/bearbeta/page-storeys.js',
       // Modell ur foton (P-153): cameras and points solved from marks in photos, the parts they say, and pictures out of a film.
@@ -1892,7 +1892,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.7.0-20261226-1304';
+  const BUILD = 'dataspatium-0.7.0-20261226-1307';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

@@ -28,11 +28,12 @@ Skriv måttet med siffror medan du ritar, eller öppna *Exakt inmatning*. *Fäst
 2. Öppna *Underlag* och välj sidan under *Lägg till underlag*. Har filen en plan per våning väljer du alternativet med en våning per sida: sidorna läggs på
    varandra efter stomlinjerna, och nivåerna läses ur sektion och fasad.
 3. Tryck på *Bygg delar*. Appen föreslår väggar, dörrar, fönster, pelare och rum. Det osäkra är märkt, med skälet.
-4. Lägg förslagen i *Ändringar*, förhandsvisa och godkänn. När väggarna finns i modellen kan bjälklag och sadeltak byggas under
+4. Lägg förslagen i *Ändringar*, förhandsvisa och godkänn. När väggarna finns i modellen kan bjälklag och tak byggas under
    *Ur sektion och fasad*.
 
 Höjderna tas ur sektioner och fasader i samma PDF, och vid varje höjd står sidan den kommer från. Det ingen ritning visar är antaget:
-kontrollera det.
+kontrollera det. Hål i bjälklag, golv på olika nivåer, ramper, räcken och takterrasser läses ur planens texter, nivåer och kryss, och hålen jämförs
+med sektionen.
 
 ## Bra att veta
 

@@ -41,7 +41,7 @@
   D.define('ui/bearbeta/element-edit', ['ui/base', 'ui/basic', 'data/ifc-ops', 'data/class-library', 'ai/write-tools', 'ui/bearbeta/material-facts', 'ui/bearbeta/measure-fields', 'ui/bearbeta/array-fields', 'ui/bearbeta/face-colours', 'ui/bearbeta/batch-relations', 'ui/bearbeta/class-bsdd', 'ui/bearbeta/type-fills', 'ui/bearbeta/roof-ridge', 'ui/bearbeta/further-storeys', 'ui/thing-words', 'ui/bearbeta/type-thickness'], (base, basic, ifcOps, library, writeTools, materialFacts, measureFields, arrayFields, faceColours, relations, classBsdd, typeFills, roofRidge, further, thingWords, typeThickness) => {
     const { h, t, i18n, replace, breakable } = base;
     /** The measures edit_element changes per kind of element, as get_parameters reads them. */
-    const MEASURES = { wall: ['thickness', 'height'], slab: ['thickness'], opening: ['width', 'height', 'diameter', 'sill', 'offset'], roof: ['pitch', 'overhang'] };
+    const MEASURES = { wall: ['thickness', 'height'], slab: ['thickness'], opening: ['width', 'height', 'diameter', 'sill', 'offset'], roof: ['pitch', 'overhang'], space: ['height'] };
     /** An opening's sizes: a round one's (core 1.87.0), and those of the others. */
     const ROUND = ['diameter']; const SIZES = ['width', 'height', 'diameter'];
     /** Measures that may be 0 (a sill, an offset, an overhang); the others are above it. */
