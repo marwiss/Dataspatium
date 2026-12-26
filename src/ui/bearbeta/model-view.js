@@ -536,7 +536,7 @@
         const show = (/** @type {any[]} */ list) => {
           if (s.lastElement !== e || el !== saidEl) return;
           el.hidden = !list.length; if (!list.length) return;
-          const word = D.require('ui/thing-words').classWord(String(e.typ || '')); const line = [word.charAt(0).toUpperCase() + word.slice(1)].concat(list.map((m) => `${t('model.shape.measure.' + m.key).toLowerCase()} ${measureSaid(m.value)}`)).join(' · ');
+          const word = D.require('ui/thing-words').classWord(String(e.typ || '')); const line = [word.charAt(0).toUpperCase() + word.slice(1)].concat(list.map((m) => `${D.inline(t('model.shape.measure.' + m.key))} ${measureSaid(m.value)}`)).join(' · ');
           if (el.textContent !== line) el.textContent = line;
         };
         if (got.list) show(got.list); else { el.hidden = true; got.asked.then(show, () => {}); }

@@ -596,7 +596,7 @@
           const o = { t, scope: clash.scopeOf(ds), colors: colors(), note: noteOf };
           const made = [];
           for (const x of list) made.push(await toIssue(x, o));
-          const saved = await (await D.ensure(['share'], () => D.require('ui/share/review'))).saveBcf(ctx, { project: ds.name, file: `${ds.name} ${t('model.tool.clash').toLowerCase()}`, cde: ds.source && ds.source.cde, issues: made, names: approversOf(list),
+          const saved = await (await D.ensure(['share'], () => D.require('ui/share/review'))).saveBcf(ctx, { project: ds.name, file: `${ds.name} ${D.inline(t('model.tool.clash'))}`, cde: ds.source && ds.source.cde, issues: made, names: approversOf(list),
             build: (author, issues) => clash.issuesFile(issues, { t, projectName: ds.name, author, header }) });
           if (!saved) return;
           const done = t('clash.bcf.saved', { n: fmt(list.length), name: saved.name }); shell.log(done, 'ok'); ui.toast.show(done, { kind: 'ok' });

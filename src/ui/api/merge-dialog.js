@@ -27,7 +27,7 @@
     function reason(text) {
       const m = /units other than A's[^:]*:\s*(.+)$/i.exec(text);
       if (!m) return text;
-      const units = m[1].split(';').map((x) => { const [kind, ...name] = x.trim().split(' '); const key = 'basis.unit.' + kind; const label = i18n.has(key) ? t(key).toLowerCase() : kind; return name.length ? `${label} (${name.join(' ')})` : label; });
+      const units = m[1].split(';').map((x) => { const [kind, ...name] = x.trim().split(' '); const key = 'basis.unit.' + kind; const label = i18n.has(key) ? D.inline(t(key)) : kind; return name.length ? `${label} (${name.join(' ')})` : label; });
       return t('merge.err.units', { units: units.join(', ') });
     }
     /** The buildings of a model (IfcBuilding rows) as {guid, name}. */

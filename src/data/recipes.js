@@ -134,7 +134,7 @@
     /** Human-readable step description in the UI language. */
     const groupText = (params) => (params.group ? D.t('recipe.group', { group: params.group }) : '');
     const groupsText = (params) => (params.groups && params.groups.length ? D.t('recipe.group', { group: params.groups.join(', ') }) : '');
-    const optText = (name, value) => (value ? D.t(`op.${name}.${value}`).toLowerCase() : '');
+    const optText = (name, value) => (value ? D.inline(D.t(`op.${name}.${value}`)) : '');
     function describe(opId, params, result) {
       const cols = (params.columns || (params.column ? [params.column] : [])).join(', ');
       const n = result && typeof result.rows === 'number' ? D.t('recipe.rows', { n: result.rows }) : '';

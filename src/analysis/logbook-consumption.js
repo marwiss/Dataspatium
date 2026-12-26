@@ -16,7 +16,7 @@
     const gather = async (/** @type {string} */ id) => { const list = await consumption.load(id); return { rows: rowsOf(list), months: rowsOf(list, 'months'), finer: list.flatMap((h) => h.series.filter((s) => s.finer).map((s) => kindText(s.kind))) }; };
     const originText = (/** @type {string} */ x) => (['MEASURED', 'PREDICTED', 'SIMULATED'].includes(x) ? t('logbook.consumption.origin.' + x) : '');
     /** The kind with where its values come from, since a building may have what was measured and what was simulated for the same year (P-2421). @param {string} kind @param {string} origin */
-    const kindOrigin = (kind, origin) => kindText(kind) + (originText(origin) ? ', ' + originText(origin).toLocaleLowerCase(i18n.locale()) : '');
+    const kindOrigin = (kind, origin) => kindText(kind) + (originText(origin) ? ', ' + D.inline(originText(origin)) : '');
     /** @param {any} x what `gather` gives, or the part of it that goes along */
     const tables = (x) => [{ id: 'consumption', at: col('year', 'integer'), list: x.rows }, { id: 'consumptionmonths', at: col('month'), list: x.months || [] }].filter((y) => y.list.length).map((y) => ({ id: y.id, columns: [{ name: 'guid', type: 'text' }, col('on'), col('kind'), y.at, col('value', 'number'), col('unit'), col('origin'), col('source')],
       rows: y.list.map((r) => [r.guid || null, r.on || null, kindText(r.kind), r.year, r.value, unitText(r.unit), originText(r.origin) || null, r.sources.join('; ') || null]) }));

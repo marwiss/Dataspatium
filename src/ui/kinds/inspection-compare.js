@@ -77,7 +77,7 @@
         replace(el, h('p', { class: 'dm-help', text: t('inspcompare.hint') }), h('p', { class: 'dm-small', 'data-inspection-own': '', text: t('inspcompare.own', { name: ds.name }) }),
           s.choices.length ? basic.select(t('inspcompare.choose'), options, s.other, (v) => { choose(v); }, { 'data-inspection-other': '', disabled: s.busy === 'save' ? '' : null }) : s.busy ? null : h('p', { class: 'dm-warn dm-small', 'data-inspection-alone': '', text: t('inspcompare.none') }),
           off && s.busy !== 'save' ? h('p', { class: 'dm-help dm-small', role: 'status', text: t('inspcompare.busy') }) : null,
-          got ? h('p', { class: 'dm-small', 'data-inspection-counts': '', text: t('inspcompare.counts', { was: whenOf(got.was), now: whenOf(got.now), counts: shown.map((c) => `${word(c).toLowerCase()} ${i18n.formatNumber(got.counts[c])}`).join(', ') }) }) : null,
+          got ? h('p', { class: 'dm-small', 'data-inspection-counts': '', text: t('inspcompare.counts', { was: whenOf(got.was), now: whenOf(got.now), counts: shown.map((c) => `${D.inline(word(c))} ${i18n.formatNumber(got.counts[c])}`).join(', ') }) }) : null,
           got ? h('div', { class: 'dm-row-wrap' },
             basic.button({ label: t('inspcompare.save'), icon: 'table', variant: 'primary', title: t('inspcompare.save.tip'), disabled: off || !!s.saved || !got.rows.length, loading: s.busy === 'save', 'data-inspection-compare-save': '', onClick: () => save() }),
             shown.length > 1 ? basic.select(t('inspcompare.show'), [{ value: '', label: t('inspcompare.show.all') }].concat(shown.map((c) => ({ value: c, label: `${word(c)} (${i18n.formatNumber(got.counts[c])})` }))), s.show, (v) => { s.show = v; s.most = PAGE; draw(); }, { 'data-inspection-show': '' }) : null) : null,
