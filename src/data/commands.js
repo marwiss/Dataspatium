@@ -1320,6 +1320,14 @@
       });
 
       define({
+        name: 'check_library_version',
+        async run(a, ctx = {}) {
+          const d = await modelDataset(a.library); const versions = await D.ensure(['ai', 'bearbeta'], () => D.require('data/library-version'));
+          const got = await versions.look(d.id, { signal: ctx.signal });
+          return { id: d.id, name: d.name, address: got.address, state: got.state, here: got.here, there: got.there, same_version: got.same_version, older: got.older, license_changed: got.license_changed, own_changes: got.own_changes };
+        },
+      });
+      define({
         name: 'cde_send_library',
         async run(a, ctx = {}) {
           const d = await modelDataset(a.library); const { opencde, connector } = await cde(a.source); const p = await cdeProject(opencde, connector, a.project);

@@ -1367,6 +1367,32 @@ await dm_run("read_library_information", dataset="Typer")
 dm_run("read_library_information", dataset = "Typer")
 ```
 
+### check_library_version
+
+Asks the address in the file of a library of types whether there is a newer version.
+
+Reads; may have to ask you, so it does not run in a flow at start; from the tier BIM and GIS.
+
+Arguments:
+
+- `library` (text): the library, an IFC model: dataset id or exact name, from list_datasets.
+
+Answer: `id`, `name`, `address`, `state`, `here`, `there`, `same_version`, `older`, `license_changed`, `own_changes`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run check_library_version --args '{"library": "Typer"}'
+```
+
+```python
+await dm_run("check_library_version", library="Typer")
+```
+
+```r
+dm_run("check_library_version", library = "Typer")
+```
+
 ### compare_versions
 
 Compares two versions of a model, element by element.

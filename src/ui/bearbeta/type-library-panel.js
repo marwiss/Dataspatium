@@ -46,12 +46,12 @@
     /**
      * The panel. `datasetId` gives the model's dataset, `marked` the elements marked in the view (their ids), `add(tool, args)` puts
      * a step in the change set and returns whether it was taken, `ask` tells what an update does and resolves with whether it is to be done, `types` the change set's own types ({ref, name}), `onFetch`
-     * goes to Inhämta to read a library in, `onFacts(library)` asks for what a library says of itself and writes it (P-3059), and `onShare(library)` puts one on the model's server (P-532) and resolves with what was done.
-     * @param {{datasetId: () => string|null, marked: () => Array<number|string>, add: (tool: string, args: any) => boolean, ask?: (type: any, library: string) => Promise<boolean>, types?: () => any[], onFetch?: () => void, onShare?: (library: string) => Promise<string|null>, onFacts?: (library: string) => Promise<string|null>}} options
+     * goes to Inhämta to read a library in, `onFacts(library)` asks for what a library says of itself and writes it (P-3059), and `onNewer(library, panel)` asks the address in its file for a newer version (P-3048), and `onShare(library)` puts one on the model's server (P-532) and resolves with what was done.
+     * @param {{datasetId: () => string|null, marked: () => Array<number|string>, add: (tool: string, args: any) => boolean, ask?: (type: any, library: string) => Promise<boolean>, types?: () => any[], onFetch?: () => void, onShare?: (library: string) => Promise<string|null>, onFacts?: (library: string) => Promise<string|null>, onNewer?: (library: string, panel: object) => Promise<{said: string, taken: boolean}|null>}} options
      */
     function create(options) {
       const el = h('div', { class: 'dm-stack-sm', 'data-type-library': '' });
-      const s = { libs: /** @type {any[]} */ ([]), server: /** @type {any[]} */ ([]), onServer: false, serverBusy: false, sharing: false, noting: false, shared: '', lib: '', libTypes: /** @type {any[]} */ ([]), type: '', own: /** @type {any[]} */ ([]), stale: /** @type {any[]} */ ([]), update: '', target: '', loading: true, error: '', at: '' };
+      const s = { libs: /** @type {any[]} */ ([]), server: /** @type {any[]} */ ([]), onServer: false, serverBusy: false, sharing: false, noting: false, looking: false, address: '', shared: '', lib: '', libTypes: /** @type {any[]} */ ([]), type: '', own: /** @type {any[]} */ ([]), stale: /** @type {any[]} */ ([]), update: '', target: '', loading: true, error: '', at: '' };
       /** The classes of the elements marked, by STEP id, as they are read. @type {Map<number, string>} */ const classes = new Map(); let classesOf = '';
       const gallery = typeGallery.create({ onSelect: (guid) => { s.type = guid; render(); } });
 
@@ -64,6 +64,7 @@
           s.onServer = id ? !!(await typeLibrary.serverOf(id)) : false;
           if (!s.libs.some((x) => x.id === s.lib)) s.lib = s.libs.length ? s.libs[0].id : '';
           s.libTypes = s.lib ? await typeLibrary.typesOf(s.lib) : [];
+          s.address = options.onNewer && s.lib ? (await D.require('data/library-version').addressOf(s.lib)) || '' : '';
           if (!s.libTypes.some((x) => x.guid === s.type)) s.type = s.libTypes.length ? s.libTypes[0].guid : '';
           s.own = id ? await typeLibrary.typesOf(id) : [];
           s.stale = id ? await typeLibrary.stale(id) : [];
@@ -101,6 +102,13 @@
         s.noting = true; s.error = ''; s.shared = ''; render();
         try { const said = await options.onFacts(s.lib); if (said) { s.noting = false; await load(); s.shared = said; render(); return; } } catch (err) { s.error = String((err && err.message) || err); }
         s.noting = false; render();
+      }
+      /** The address in the library's file asked for a newer version, on the press; what was taken in may have changed the types of the model. */
+      async function newer() {
+        if (s.looking || !s.lib) return;
+        s.looking = true; s.error = ''; s.shared = ''; render();
+        try { const got = await options.onNewer(s.lib, el); if (got) { if (got.taken) { s.looking = false; await load(); } s.shared = got.said; } } catch (err) { s.error = String((err && err.message) || err); }
+        s.looking = false; render();
       }
       async function noteOwn() {
         const id = options.datasetId(); if (!id) return; s.error = '';
@@ -180,8 +188,9 @@
             basic.button({ label: t('model.types.server'), icon: 'database', size: 'sm', title: t('model.types.server.tip'), loading: s.serverBusy, 'data-type-library-server': '', onClick: () => { void loadServer(); } })) : null,
           s.onServer && options.onShare && s.lib && !typeLibrary.isRemote(s.lib) ? h('div', { class: 'dm-row-wrap' },
             basic.button({ label: t('library.send'), icon: 'upload', size: 'sm', variant: 'ghost', title: t('library.send.tip'), loading: s.sharing, 'data-type-library-share': '', onClick: () => { void share(); } })) : null,
-          options.onFacts && (s.lib && !typeLibrary.isRemote(s.lib) || options.datasetId()) ? h('div', { class: 'dm-row-wrap' },
+          (options.onFacts || options.onNewer) && (s.lib && !typeLibrary.isRemote(s.lib) || options.datasetId()) ? h('div', { class: 'dm-row-wrap' },
             options.onFacts && s.lib && !typeLibrary.isRemote(s.lib) ? basic.button({ label: t('library.facts'), icon: 'info', size: 'sm', variant: 'ghost', title: t('library.facts.tip'), loading: s.noting, 'data-type-library-facts': '', onClick: () => { void note(); } }) : null,
+            options.onNewer && s.lib && !typeLibrary.isRemote(s.lib) ? basic.button({ label: t('library.version'), icon: 'refresh-cw', size: 'sm', variant: 'ghost', title: s.address ? t('library.version.tip', { address: s.address }) : t('library.version.tip.none'), loading: s.looking, disabled: s.address ? null : true, 'data-type-library-newer': '', onClick: () => { void newer(); } }) : null,
             options.onFacts && options.datasetId() ? basic.button({ label: t('library.facts.own'), icon: 'file-text', size: 'sm', variant: 'ghost', title: t('library.facts.own.tip'), 'data-type-library-facts-own': '', onClick: () => { void noteOwn(); } }) : null) : null,
           s.shared ? h('p', { class: 'dm-help dm-small', role: 'status', 'data-type-library-shared': '', text: s.shared }) : null,
           h('div', { class: 'dm-row-wrap' },

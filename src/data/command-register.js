@@ -428,6 +428,20 @@
       "covers": []
     },
     {
+      "name": "check_library_version",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.8.3",
+      "writes": false,
+      "attended": true,
+      "summary": {"sv": "Frågar adressen i ett typbiblioteks fil om det finns en nyare version.", "en": "Asks the address in the file of a library of types whether there is a newer version.", "de": "Fragt bei der Adresse in der Datei einer Typbibliothek nach, ob es eine neuere Version gibt."},
+      "description": "Asks the web address that a library's file gives for itself (location in read_library_information), as the button Sök nyare version under Typer. The app asks the person for consent to that host. Nothing is changed or kept here. state: same, the file at the address is the one here; different, another file of the same library, and here and there are what the two files say of themselves; other_library, the address gives a library with another GlobalId; none, nothing is open at the address. What the files say is their own claim, so do not say that one is newer without its version and date. older: the file at the address has an earlier date than the one here. own_changes: steps the person has made in the library here, which taking the other would put aside. Taking it in is the person's own to do, with the button; update_type then brings it into a model, type by type.",
+      "parameters": {"type": "object", "properties": {"library": {"type": "string", "description": "the library, an IFC model: dataset id or exact name, from list_datasets"}}, "required": ["library"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "address": {"type": "string"}, "state": {"type": "string", "enum": ["same", "different", "other_library", "none"]}, "here": {"type": "object", "properties": {"name": {"type": ["string", "null"]}, "version": {"type": ["string", "null"]}, "date": {"type": ["string", "null"]}, "publisher": {"type": ["string", "null"]}, "license": {"type": ["object", "null"], "properties": {"id": {"type": ["string", "null"]}, "name": {"type": ["string", "null"]}, "location": {"type": ["string", "null"]}}, "required": ["id", "name", "location"], "additionalProperties": false}}, "required": ["name", "version", "date", "publisher", "license"], "additionalProperties": false}, "there": {"type": ["object", "null"], "properties": {"name": {"type": ["string", "null"]}, "version": {"type": ["string", "null"]}, "date": {"type": ["string", "null"]}, "publisher": {"type": ["string", "null"]}, "license": {"type": ["object", "null"], "properties": {"id": {"type": ["string", "null"]}, "name": {"type": ["string", "null"]}, "location": {"type": ["string", "null"]}}, "required": ["id", "name", "location"], "additionalProperties": false}}, "required": ["name", "version", "date", "publisher", "license"], "additionalProperties": false}, "same_version": {"type": "boolean", "description": "another file, but the same text for its version"}, "older": {"type": "boolean"}, "license_changed": {"type": "boolean"}, "own_changes": {"type": "integer"}}, "required": ["id", "name", "address", "state", "here", "there", "same_version", "older", "license_changed", "own_changes"], "additionalProperties": false},
+      "example": {"library": "Typer"},
+      "covers": []
+    },
+    {
       "name": "compare_versions",
       "group": "model",
       "tier": "bim-gis",
