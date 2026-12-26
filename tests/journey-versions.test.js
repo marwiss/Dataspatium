@@ -204,10 +204,10 @@
   part('A reads the history, compares with the first version and goes back to it, and takes the new version there and then', async (assert, p) => {
     await history(p, x.a);
     const items = p.all('.dm-right [data-compare-history-item]').map((e) => squash(e.textContent));
-    assert.equal(items.length, 5, 'the four other versions and the upload that did not merge: ' + items.join(' / '));
+    assert.equal(items.length, 6, 'the four other versions, the upload the server merged and the one that did not merge: ' + items.join(' / '));
     assert.ok(items.some((s) => s.includes('The north wall named') && s.includes('anna')) && items.some((s) => s.includes('The south wall named') && s.includes('bo')), 'who and what: ' + items.join(' / '));
-    assert.ok(items.some((s) => s.startsWith(squash(t('compare.history.conflict.settled', { n: '4', date: '', author: '' })).split(' \u00b7')[0])), 'the conflict is told as settled: ' + items.join(' / '));
-    const own = t('compare.history.version.merged', { n: '3', other: '2', settled: t('compare.history.version.merged.owner', { n: 1 }), date: '', author: '', subject: '' }).split(' \u00b7')[0]; assert.ok(items.some((s) => s.startsWith(own)), 'the version the server merged itself, with the conflict in the owner history: ' + own + ' in ' + items.join(' / '));
+    assert.ok(items.some((s) => s.startsWith(t('compare.history.row.conflict', { n: '4' })) && s.includes(t('compare.history.how.settled', { n: '5' }))), 'the conflict is told as settled: ' + items.join(' / '));
+    const own = `${t('compare.history.how.on', { n: '1' })} ${t('compare.history.how.merged', { n: '2', settled: t('compare.history.version.merged.owner', { n: 1 }) })}`; assert.ok(items.some((s) => s.includes(own)), 'the version the server merged itself, with the conflict in the owner history: ' + own + ' in ' + items.join(' / '));
     await p.press(() => p.all('.dm-right [data-compare-history-item]').pop(), 'version 1');
     const changed = await p.until('.dm-right [data-compare-changed]', 'the difference', 20000);
     for (const name of ['North wall', 'South wall', 'Name of A']) assert.ok(changed.textContent.includes(name), name + ' among the changes: ' + squash(changed.textContent));

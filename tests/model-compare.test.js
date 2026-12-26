@@ -659,13 +659,14 @@
       const there = panel.el.querySelector('[data-compare-only-there] [data-compare-steps="there"]');
       assert.ok(there && there.textContent.includes('#3001, #3002') && !there.textContent.includes('…'), 'the added instances in the other file: ' + (there && there.textContent));
       const changed = panel.el.querySelector('[data-compare-changed]');
+      assert.ok(here.textContent.startsWith(t('compare.steps.here', { ids: '#' })) && there.textContent.startsWith(t('compare.steps.there', { ids: '#' })), 'an instance in one version only is not told as changed (P-3095)');
       assert.ok(changed.querySelector('[data-compare-steps-only]'), 'an element where only instances under it changed says so');
       assert.ok(changed.querySelector('[data-compare-steps="there"]').textContent.includes('#1105') && changed.querySelector('[data-compare-steps="here"]').textContent.includes('#1104'), 'with the instances on both sides');
       assert.ok(panel.state.result.changed[0].id > 0, 'and it is coloured like any changed element');
       const shared = panel.el.querySelector('[data-compare-shared]');
       assert.ok(shared && shared.getAttribute('data-compare-shared') === '12000', 'the shared instances with the server\'s count');
       assert.equal(shared.querySelectorAll('li').length, 1, 'an instance without a STEP id is left out');
-      assert.ok(shared.textContent.includes(t('compare.instance.objects', { id: '#9', type: 'IfcSurfaceStyle', change: t('compare.change.changed'), side: t('compare.side.b'), n: i18n.formatNumber(340) })), 'in words: ' + shared.textContent);
+      assert.ok(shared.textContent.includes(t('compare.instance.objects', { id: '#9', type: 'IfcSurfaceStyle', change: t('compare.change.changed'), n: i18n.formatNumber(340) })), 'in words: ' + shared.textContent);
       assert.ok(shared.textContent.includes(t('compare.more', { n: i18n.formatNumber(11999) })), 'and how many more');
       const unplaced = panel.el.querySelector('[data-compare-unplaced]');
       assert.ok(unplaced && unplaced.getAttribute('data-compare-unplaced') === '1' && unplaced.textContent.includes('#5 IfcOwnerHistory'), 'the instances no object reaches');

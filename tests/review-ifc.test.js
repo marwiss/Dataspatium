@@ -89,6 +89,7 @@
     // A name that is a path tells whose computer the file was written on (P-145).
     const path = fixtures.ifcText({ name: 'C:\\\\Users\\\\testare\\\\hus.ifc' }).replace("('Testare'),('Testbolaget')", "(''),('')");
     assert.deepEqual((await D.require('data/ifc-step').personal(new TextEncoder().encode(path))).header.length, 1, 'the path in FILE_NAME');
+    for (const [name, n] of [['/dev/null', 0], ['/home/testare/hus.ifc', 1]]) assert.equal((await D.require('data/ifc-step').personal(new TextEncoder().encode(fixtures.ifcText({ name }).replace("('Testare'),('Testbolaget')", "(''),('')")))).header.length, n, name + ' (P-3097)');
     const neutralText = fixtures.ifcText({ name: 'neutralt.ifc' }).replace("IFCPERSON($,'Testare',$,$,$,$,$,$)", "IFCPERSON('user','User','',$,$,$,$,$)").replace("('Testare'),('Testbolaget')", "(''),('')");
     const neutral = track(await importer.run(new File([neutralText], 'neutralt.ifc'), { format: 'model' }, null, 'Neutralt hus'));
     assert.deepEqual((await shareScan.inspect(neutral.id)).parts.filter((p) => p.kind.startsWith('ifc.')), [], 'nothing to ask about');

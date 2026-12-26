@@ -4319,6 +4319,35 @@ await dm_run("cde_list_files", source="Dataregium", project="Bygglov")
 dm_run("cde_list_files", source = "Dataregium", project = "Bygglov")
 ```
 
+### cde_list_versions
+
+Läser en fils historik på servern: versionerna, vad de byggde på och vad avsändaren skrev.
+
+Läser; kan behöva fråga dig, och körs därför inte i ett flöde vid start.
+
+Argument:
+
+- `source` (text): OpenCDE-källans id eller namn (cde_list_sources); den ska vara inloggad under Inhämta.
+- `project` (text): projektets id eller exakta namn (cde_list_projects).
+- `file` (text): filens exakta namn eller dokument-id.
+- `limit` (heltal, får utelämnas): hur många punkter i historiken, nyast först (20, högst 100).
+
+Svar: `file`, `document_id`, `entries`, `total`, `truncated`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run cde_list_versions --args '{"source": "Dataregium", "project": "Bygglov", "file": "hus.ifc", "limit": 10}'
+```
+
+```python
+await dm_run("cde_list_versions", source="Dataregium", project="Bygglov", file="hus.ifc", limit=10)
+```
+
+```r
+dm_run("cde_list_versions", source = "Dataregium", project = "Bygglov", file = "hus.ifc", limit = 10)
+```
+
 ### cde_fetch_file
 
 Hämtar en fil från servern till en datamängd.

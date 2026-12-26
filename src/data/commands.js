@@ -23,6 +23,7 @@
     (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, proposalCommands, pictures, pictureCommands, flowCheck, tableCommands, groundCommands, modelCommands, approvalWords, readyCommands, aiPolicy) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200; const MAX_PARTS = 500;
+      const MAX_VERSIONS = 100;
       const MAX_TEXT = 8000;
       const MAX_FILES = 50;
       /** @type {Map<string, any>} */ const registry = new Map();
@@ -1170,6 +1171,20 @@
           const { opencde, connector } = await cde(a.source);
           const p = await cdeProject(opencde, connector, a.project);
           return { files: (await opencde.filesList(connector, p.project_id)).map((f) => ({ name: f.filename, model: !!f.model, version: f.versionIndex || null, date: f.date || null, document_id: f.documentId || null })) };
+        },
+      });
+      define({
+        name: 'cde_list_versions',
+        async run(a, ctx = {}) {
+          const { opencde, connector } = await cde(a.source); const p = await cdeProject(opencde, connector, a.project); const points = D.require('data/version-history');
+          const file = one(await opencde.filesList(connector, p.project_id), a.file, (f) => f.documentId, (f) => f.filename, 'file');
+          const page = file.documentId ? await opencde.history(connector, file.documentId, { top: Math.min(MAX_VERSIONS, Math.max(1, Math.floor(Number(a.limit) || 20))), signal: ctx.signal }) : null;
+          if (!page) throw new Error(t('elhistory.server.none'));
+          // Dataregium 0.5.0 gives a version's message with its commit only: one at a time, for the versions asked about.
+          for (const e of page.entries) if (e.kind === 'version' && e.versionIndex && !e.messaged && !(ctx.signal && ctx.signal.aborted)) { const c = await opencde.versionCommit(connector, file.documentId, e.versionIndex); if (c) e.message = c.message; }
+          const total = page.total === null ? page.entries.length : page.total;
+          return { file: file.filename, document_id: file.documentId, entries: points.told(page.entries).map(({ entry: e, builtOn, into }) => ({ kind: e.kind, version: e.versionIndex, author: e.author, date: e.date, built_on: builtOn, merged_with: e.mergedWith,
+            resolves_conflict: e.resolves, became: into, kept_until: e.kind === 'conflict' ? e.expiresAt : null, message: points.words(e).slice(0, MAX_TEXT) })), total, truncated: page.more };
         },
       });
       define({
