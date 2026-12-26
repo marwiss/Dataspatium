@@ -719,7 +719,8 @@ canvas[data-drawing] { cursor: crosshair; }
 .dm-td[data-tone="ok"]::before { background: var(--dm-ok); }
 
 /* The control plan's points as a table (P-1257): it scrolls within its card, and a point's details stand under its row without a line between. */
-.dm-control-scroll { flex: 0 0 auto; overflow-x: auto; container-type: inline-size; }
+/* Positioned, so that a heading only a screen reader hears scrolls with its column instead of widening the page. */
+.dm-control-scroll { position: relative; flex: 0 0 auto; overflow-x: auto; container-type: inline-size; }
 .dm-control-table { width: 100%; }
 .dm-control-table :is(th, td) { padding: var(--dm-s-1) var(--dm-s-2); text-align: left; vertical-align: top; }
 .dm-control-table th { color: var(--dm-text-muted); font-weight: var(--dm-weight-medium); }
@@ -728,6 +729,8 @@ canvas[data-drawing] { cursor: crosshair; }
 /* A point's name keeps its words whole: the table scrolls in its box where they do not fit. */
 .dm-control-table td strong { overflow-wrap: break-word; }
 .dm-control-table dm-badge { white-space: normal; overflow-wrap: normal; }
+/* In a narrow card it scrolls anyway: then no word breaks, and the buttons that stay in sight stand one under the other, not over the text. */
+@container (max-width: 560px) { .dm-control-table td { overflow-wrap: break-word; } .dm-control-table tr:not([data-control-more]) > td:last-child > .dm-row { flex-direction: column; align-items: flex-end; gap: 0; } }
 /* What a long card has just said: at the lower edge of the view while the card's end is below it. */
 .dm-card-said { position: sticky; bottom: 0; z-index: 1; padding: var(--dm-s-2) 0; background: var(--dm-surface); }
 .dm-control-table tbody { border-top: 1px solid var(--dm-border); }
