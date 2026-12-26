@@ -324,7 +324,7 @@
             // Described in its own units; the paragraph or picture table is one view of it.
             ...kinds.facts(ds),
             { label: t('common.created'), value: i18n.formatDateTime(ds.createdAt) },
-            { label: t('common.updated'), value: i18n.formatDateTime(ds.updatedAt) },
+            { label: t('common.updated'), value: i18n.formatDateTime(services.datasets.changedAt(ds)) },
             collection ? null : { label: t('datasets.rows'), value: i18n.formatNumber(ds.rowCount || 0) },
             collection ? null : { label: t('datasets.columns'), value: String(ds.columnCount || 0) },
             { label: t('common.size'), value: i18n.formatBytes(ds.byteSize || 0) },
