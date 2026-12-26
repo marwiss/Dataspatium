@@ -104,7 +104,7 @@
       async function setRole(userId, role, options = {}) {
         const m = s.members.find((x) => x.user_id === userId);
         if (!m || m.role === role) return false;
-        if (!options.confirmed && !(await overlays.dialog.confirm(t('manage.role.confirm', { name: memberName(m), role: roleName(role) }), { careful: true }))) { render(); return false; }
+        if (!options.confirmed && !(await overlays.dialog.confirm(...D.require('ui/careful').of('manage.role', { name: memberName(m), role: roleName(role) })))) { render(); return false; }
         return change(() => manage.setRole(connector, s.ext, s.projectId, userId, role), t('manage.role.done', { name: memberName(m), role: roleName(role) }));
       }
       async function remove(userId, options = {}) {

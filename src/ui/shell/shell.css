@@ -10,8 +10,8 @@
   height: 100vh;
   height: 100dvh; /* the height the browser's own bars leave free (tablets, phones); 100vh hid the top and the bottom */
   grid-template-columns: var(--dm-panel-w) minmax(0, 1fr) var(--dm-inspector-w);
-  grid-template-rows: var(--dm-topbar-h) minmax(0, 1fr) auto auto;
-  grid-template-areas: "top top top" "left center right" "drawer drawer drawer" "tools tools tools";
+  grid-template-rows: var(--dm-topbar-h) minmax(0, 1fr) auto auto auto;
+  grid-template-areas: "top top top" "left center right" "drawer drawer drawer" "ai ai ai" "tools tools tools";
   background: var(--dm-bg);
   position: relative; /* the sheets lie in its grid (below) */
 }
@@ -80,19 +80,12 @@
 [data-change="changed"] { --dm-change: var(--dm-change-changed); --dm-change-soft: var(--dm-change-changed-soft); }
 [data-change="removed"] { --dm-change: var(--dm-change-removed); --dm-change-soft: var(--dm-change-removed-soft); }
 .dm-tb-ai-counts [data-change] { background: var(--dm-change-soft); box-shadow: inset 0 -2px 0 var(--dm-change); }
-/* Where the row has no room for the words they stand under the symbol while something goes on. */
-.dm-topbar:is(.dm-fit-4, .dm-fit-5, .dm-fit-6, .dm-fit-7, .dm-fit-8, .dm-fit-9, .dm-fit-10) .dm-tb-ai-words { position: absolute; top: calc(100% + var(--dm-s-2)); right: 0; z-index: var(--dm-z-drawer); width: max-content; max-width: min(48ch, 80vw); padding: var(--dm-s-2) var(--dm-s-3); border: 1px solid var(--dm-accent); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); box-shadow: var(--dm-shadow-lg); pointer-events: none; }
+/* Where the row has no room for the words they have a line of their own over the tool row (ui/ai/ai-work): it takes its height from below, so nothing is covered and what stands above does not move. */
+.dm-ai-line { grid-area: ai; display: none; min-width: 0; padding: var(--dm-s-1) var(--dm-s-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--dm-accent-soft); border-top: 1px solid var(--dm-accent); color: var(--dm-text); font-size: var(--dm-text-sm); }
+.dm-topbar:is(.dm-fit-4, .dm-fit-5, .dm-fit-6, .dm-fit-7, .dm-fit-8, .dm-fit-9, .dm-fit-10) .dm-tb-ai-words { display: none; }
+.dm-topbar:is(.dm-fit-4, .dm-fit-5, .dm-fit-6, .dm-fit-7, .dm-fit-8, .dm-fit-9, .dm-fit-10) ~ .dm-ai-line:not([hidden]) { display: block; }
 .dm-mode-btn[data-ai-here] { box-shadow: inset 0 0 0 2px var(--dm-accent); }
-@media (max-width: 1099px) { .dm-tb-ai-words { position: absolute; top: calc(100% + var(--dm-s-2)); right: 0; z-index: var(--dm-z-drawer); width: max-content; max-width: min(48ch, 60vw); padding: var(--dm-s-2) var(--dm-s-3); border: 1px solid var(--dm-accent); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); box-shadow: var(--dm-shadow-lg); pointer-events: none; } .dm-tb-ai-main { min-width: 44px; } }
-/* Where the words lie under the row they stand at the window's left edge: from the button they would reach outside, or lie over the view's main button. */
-.dm-topbar:is(.dm-fit-4, .dm-fit-5, .dm-fit-6, .dm-fit-7, .dm-fit-8, .dm-fit-9, .dm-fit-10) { position: relative; }
-.dm-topbar:is(.dm-fit-4, .dm-fit-5, .dm-fit-6, .dm-fit-7, .dm-fit-8, .dm-fit-9, .dm-fit-10) .dm-tb-ai .dm-tb-ai-main { position: static; }
-.dm-topbar:is(.dm-fit-4, .dm-fit-5, .dm-fit-6, .dm-fit-7, .dm-fit-8, .dm-fit-9, .dm-fit-10) .dm-tb-ai .dm-tb-ai-words { left: var(--dm-s-2); right: auto; }
-@media (max-width: 1099px) {
-  .dm-topbar { position: relative; }
-  .dm-tb-ai .dm-tb-ai-main { position: static; }
-  .dm-topbar .dm-tb-ai .dm-tb-ai-words { left: var(--dm-s-2); right: auto; max-width: min(48ch, 100% - 2 * var(--dm-s-2)); box-sizing: border-box; }
-}
+@media (max-width: 1099px) { .dm-tb-ai-words { display: none; } .dm-ai-line:not([hidden]) { display: block; } .dm-tb-ai-main { min-width: 44px; } }
 /* On a phone what takes the changes back is in the log, so that Hjälp and Fler alternativ keep their places. */
 @media (max-width: 599px) {
   .dm-tb-ai .dm-tb-ai-counts [data-change]:not(:first-child) { display: none; }
@@ -324,7 +317,7 @@ dm-splitter:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-
 /* Beside the bar's buttons there is no room for ten names, so the modes have a row of their own under them (P-1647, P-2401), which is
    scrolled where it is too long. A phone on its side keeps one row: it has no height to spare. */
 @media (max-width: 599px), (max-width: 1099px) and (min-height: 481px) {
-  .dm-shell { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+  .dm-shell { grid-template-rows: auto minmax(0, 1fr) auto auto auto; }
   .dm-topbar { flex-wrap: wrap; row-gap: 0; }
   .dm-modes-frame { order: 1; flex: 1 1 100%; }
   .dm-modes { flex: 1 1 100%; }
@@ -635,7 +628,7 @@ dm-table .dm-cell-editor { width: 100%; height: 28px; margin: 0; padding: 0 var(
 
 .dm-api-requests { display: flex; flex-direction: column; gap: var(--dm-s-2); font-size: var(--dm-text-xs); }
 .dm-api-requests li { display: flex; flex-direction: column; gap: 2px; }
-.dm-break { overflow-wrap: anywhere; word-break: break-all; }
+.dm-break { overflow-wrap: anywhere; }
 .dm-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dm-s-1); font-size: var(--dm-text-sm); }
 .dm-crumb { border: 0; background: none; color: var(--dm-accent); cursor: pointer; font: inherit; padding: 2px var(--dm-s-1); border-radius: var(--dm-radius-sm); }
 .dm-crumb:hover { background: var(--dm-accent-soft); }
@@ -645,7 +638,9 @@ dm-table .dm-cell-editor { width: 100%; height: 28px; margin: 0; padding: 0 var(
 .dm-picker-head { display: flex; justify-content: space-between; gap: var(--dm-s-2); align-items: center; flex-wrap: wrap; }
 .dm-check-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px var(--dm-s-3); max-height: 260px; overflow: auto; padding: var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-bg); }
 .dm-check { display: flex; align-items: center; gap: var(--dm-s-2); font-size: var(--dm-text-sm); padding: 2px 0; cursor: pointer; min-width: 0; }
-.dm-check span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A choice says all its words; only the even rows of a list keep to one line. */
+.dm-check span { min-width: 0; overflow-wrap: break-word; }
+.dm-check-list .dm-check:not(.dm-check-whole) span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A row that is approved is read whole: its words break over as many lines as they need, the box at the first. */
 .dm-check-whole { align-items: flex-start; }
 .dm-check-whole span { overflow: visible; white-space: normal; overflow-wrap: anywhere; min-width: 0; }
@@ -935,6 +930,8 @@ body.dm-presenting { overflow: hidden; }
 [data-climate-result="declaration"] ~ .dm-table-wrap { min-height: var(--dm-fill-min-h); }
 /* A row whose text has its states under it: the text gives way before the controls go to a line of their own. */
 .dm-state-row > .dm-grow { flex: 1 1 var(--dm-panel-min-w); }
+/* A name with its buttons: they stand beside it, and go under it together when the name would be squeezed to a word a line. */
+.dm-named-row > .dm-grow { flex: 1 1 calc(2 * var(--dm-s-12)); overflow-wrap: anywhere; }
 /* A long state goes on to a second line in its column, and never in under the controls beside it. */
 .dm-state-row > .dm-grow dm-badge { white-space: normal; border-radius: var(--dm-radius-md); }
 .dm-dup-group { display: flex; flex-wrap: wrap; gap: var(--dm-s-2); padding: var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); }
@@ -1557,5 +1554,6 @@ button.dm-gantt-fold, .dm-gantt-label { cursor: pointer; }
 .dm-pm-part .dm-list-item { flex: 1 1 0; min-width: 0; }
 .dm-pm-fields > * { flex: 1 1 calc(var(--dm-s-12) * 2); min-width: 0; }
 .dm-pm-fields > dm-select { flex-basis: calc(var(--dm-s-12) * 3); }
-@media (max-width: 1099px) { .dm-pm { grid-template-columns: minmax(0, 1fr); height: auto; } .dm-pm-pictures { height: 50vh; } .dm-pm-side { overflow: visible; } }
-@media (max-width: 759px) { .dm-pm-pictures { grid-template-columns: minmax(0, 1fr); height: auto; } }
+/* One under another the dialog scrolls, and nothing gives up its height for what comes after it. */
+@media (max-width: 1099px) { .dm-pm { flex: 0 0 auto; grid-template-columns: minmax(0, 1fr); height: auto; } .dm-pm-pictures { height: 50vh; } .dm-pm-side { overflow: visible; } }
+@media (max-width: 759px) { .dm-pm-pictures { grid-template-columns: minmax(0, 1fr); height: auto; } .dm-pm-pane { min-height: auto; } .dm-pm-board { flex: 0 0 auto; height: calc(var(--dm-s-12) * 4); } }

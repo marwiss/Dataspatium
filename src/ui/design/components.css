@@ -719,7 +719,7 @@ canvas[data-drawing] { cursor: crosshair; }
 .dm-td[data-tone="ok"]::before { background: var(--dm-ok); }
 
 /* The control plan's points as a table (P-1257): it scrolls within its card, and a point's details stand under its row without a line between. */
-.dm-control-scroll { overflow-x: auto; container-type: inline-size; }
+.dm-control-scroll { flex: 0 0 auto; overflow-x: auto; container-type: inline-size; }
 .dm-control-table { width: 100%; }
 .dm-control-table :is(th, td) { padding: var(--dm-s-1) var(--dm-s-2); text-align: left; vertical-align: top; }
 .dm-control-table th { color: var(--dm-text-muted); font-weight: var(--dm-weight-medium); }

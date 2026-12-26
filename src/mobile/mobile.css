@@ -7,7 +7,8 @@
 .dm-m-logo { display: inline-flex; color: var(--dm-accent); }
 /* The version on every screen, so that a picture always tells it. */
 .dm-m-version { flex: 0 0 auto; color: var(--dm-text-muted); font-size: var(--dm-text-xs); }
-.dm-m-title { flex: 1; min-width: 0; margin: 0; font-size: var(--dm-text-lg); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The title is read whole, on two lines when the name of the model is long. */
+.dm-m-title { flex: 1; min-width: 0; margin: 0; padding: var(--dm-s-1) 0; font-size: var(--dm-text-lg); font-weight: 600; overflow-wrap: anywhere; }
 .dm-m-main { flex: 1; width: 100%; max-width: 720px; margin: 0 auto; padding: var(--dm-s-3); padding-bottom: calc(var(--dm-s-6) + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: var(--dm-s-3); box-sizing: border-box; }
 .dm-m-card { background: var(--dm-surface); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); padding: var(--dm-s-3); display: flex; flex-direction: column; gap: var(--dm-s-2); }
 .dm-m-card h2 { margin: 0; font-size: var(--dm-text-md); font-weight: 600; }

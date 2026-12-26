@@ -53,6 +53,13 @@
     assert.ok(own.stepsFor('create_opening', Object.assign({}, make, { wall_id: 'new-1' })), 'a wall drawn as existing in the same change'); assert.ok(own.mayDemolish(['new-2']), 'and its door');
   });
 
+  test('Rebuilding: what hangs on the openings waits until they are read, and nothing else does (P-2943)', (assert) => {
+    const early = (more = {}) => rebuildHoles.create(kit(Object.assign({ facts: () => null }, more))); const waits = [['create_opening', { wall_id: 10 }], ['move_opening', { id: 11 }], ['transform_elements', { ids: [10, 11] }], ['copy_elements', { ids: [11] }], ['remove', { ids: [11] }]];
+    for (const [name, args] of /** @type {any[]} */ (waits)) { assert.equal(early().undecided(name, args), true, name); assert.equal(rebuildHoles.create(kit()).undecided(name, args), false, name + ' when read'); assert.equal(early({ status: () => '' }).undecided(name, args), name === 'remove', name + ' when nothing is said to be new'); }
+    for (const [name, args] of /** @type {any[]} */ ([['create_wall', {}], ['transform_elements', { ids: [10] }], ['create_opening', { wall_id: 10, depth: 0.1 }], ['remove', { ids: [10] }], ['move_opening', null]])) assert.equal(early().undecided(name, args), false, name);
+    assert.equal(early({ schema: () => 'IFC2X3' }).undecided('remove', { ids: [11] }), false, 'a file that knows no status');
+  });
+
   test('Rebuilding: demolished, the hole is bricked up like the wall or as chosen, and what the piece bears is written only when it is said (P-2546)', async (assert) => {
     let ops = /** @type {any[]} */ ([]); const holes = rebuildHoles.create(kit({ ops: () => ops, types: () => [{ value: 'T1', label: 'Lätt vägg' }] })); const tools = (steps) => laid(steps).map((x) => x[0]);
     assert.deepEqual([holes.mayDemolish([11]), holes.mayDemolish([21]), holes.mayDemolish([10]), holes.mayDemolish([])], [true, false, false, false]);

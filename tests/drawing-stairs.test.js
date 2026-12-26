@@ -3,7 +3,7 @@
 /**
  * Stairs out of a plan's lines (P-2869; data/drawing-stairs in data/drawing-parts' worker), on drawings made here: a straight flight with its
  * arrow, numbers and words; landings straight on, in a quarter and in a half turn, flights side by side with and without a gap; winders; a stair cut
- * off; what a person says of it; and the steps, which the write tools take and, with Python, the core builds to the storey's height.
+ * off; spirals, and winding steps in several turns and at a stair's ends (P-2903); what a person says of it; and the steps, which the write tools take and, with Python, the core builds to the storey's height.
  */
 (function () {
   'use strict';
@@ -74,6 +74,59 @@
     winding: [...flight(5, 0, 0, 1000), ...Array.from({ length: 5 }, (_v, i) => line(1080, 1000 + 270 * i, 2080, 1000 + 270 * i)), line(1080, 1000, 1657, 0), line(1080, 1000, 2080, 423), ...walk([0, 500], [1580, 500], [1580, 2080])],
   };
 
+  // P-2903. A spiral of n risers round (3000, 3000), each `step` degrees from the last, with its walking line as an arc with an arrow.
+  const on = (r, a) => [3000 + r * Math.cos(a * Math.PI / 180), 3000 + r * Math.sin(a * Math.PI / 180)];
+  const spiral = (n, step, from = 0) => Array.from({ length: n }, (_v, i) => line(...on(100, from + i * step), ...on(1000, from + i * step)));
+  const arrow = (p, a) => [0.4, -0.4].map((d) => line(...p, p[0] + 150 * Math.cos(a + d), p[1] + 150 * Math.sin(a + d)));
+  /** The arc from 10 to 300 degrees, as DXF has it, with the arrow at its end or its beginning. */
+  const round = (end) => [[0, 'ARC', 8, L, ...at(3000, 3000), 40, 600, 50, 10, 51, 300], ...(end ? arrow(on(600, 300), 210 * Math.PI / 180 - 0.1) : arrow(on(600, 10), 100 * Math.PI / 180 + 0.1))];
+  const up = (n, x0, x1, y0) => Array.from({ length: n }, (_v, i) => line(x0, y0 + 270 * i, x1, y0 + 270 * i));
+  const WOUND = {
+    // Up along x, winding steps, up along y, winding steps, and back.
+    two: [...flight(4, 0, 0, 1000), line(810, 1000, 1387, 0), line(810, 1000, 1810, 423), ...up(4, 810, 1810, 1000), line(810, 1810, 1810, 2387), line(810, 1810, 1387, 2810), ...flight(4, 0, 1810, 2810), ...walk([0, 500], [1310, 500], [1310, 2310], [0, 2310])],
+    // A long flight that begins and ends with winding steps, and nothing beyond them.
+    ends: [...flight(9, 0, 0, 1000), line(2160, 1000, 2737, 0), line(2160, 1000, 3160, 423), line(2160, 1000, 3160, 1000), line(0, 1000, -577, 0), line(0, 1000, -1000, 423), line(-1000, 1000, 0, 1000), ...walk([-400, 500], [2600, 500])],
+    // Winding steps in the first turn, a landing in the second.
+    mixed: [...flight(4, 0, 0, 1000), line(810, 1000, 1387, 0), line(810, 1000, 1810, 423), ...up(4, 810, 1810, 1000), ...flight(5, -1350 + 1080, 1810, 2810), ...walk([0, 500], [1310, 500], [1310, 2310], [-270, 2310])],
+    spiral: [...spiral(15, 22), ...round(true), circle(3000, 3000, 100)],
+  };
+  const WISH = { keep: () => true, storey: 'Plan 1', room: 50, gridName: '', spaceName: '', typeName: () => '', wallHeight: 2.7, doorHeight: 2.1, windowHeight: 1.2, sill: 0.9, slabThickness: 0.25, spaceHeight: null, stairRise: 2.7 };
+
+  test('drawing stairs P-2903: a spiral, whichever way it turns, and what a drawing all the way round does not say', async (assert) => {
+    await ready(['bearbeta', 'ai']); const parts = D.require('data/drawing-parts'); const words = D.require('data/drawing-finds').labelOf;
+    const built = async (ents, o = {}) => { const f = await find(ents, o); assert.equal(f.stairs.length, 1, JSON.stringify(f.stairs.map((x) => [x.n, x.why]))); const made = parts.steps(f, WISH); assert.equal(made.steps.length, 1); return [f.stairs[0], made.steps[0].args, f]; };
+    const [a, x, f] = await built(WOUND.spiral); assert.deepEqual([a.n, a.width, a.why, a.sure, a.off, f.left.treads], [15, 0.9, [], true, false, 0], JSON.stringify(a.why));
+    assert.deepEqual([x.at, x.rotation, x.stair.turn, x.stair.risers, x.stair.width, x.stair.spiral], [[3, 3], 90, 'left', 15, null, { inner_radius: 0.1, outer_radius: 1, angle: 308, column: 0.1 }]); assert.ok(words(a).includes('308') && !/model\.plan/.test(words(a)), words(a));
+    const [, y] = await built([...spiral(15, 22), ...round(false)]); assert.deepEqual([y.rotation, y.stair.turn, 'column' in y.stair.spiral], [218, 'right', false], 'from its last line, clockwise');
+    // Its steps drawn as closed pieces, on a drawing laid at a slant.
+    const [b] = await built([...Array.from({ length: 14 }, (_v, i) => poly([on(100, i * 22), on(1000, i * 22), on(1000, i * 22 + 22), on(100, i * 22 + 22)], true)), ...round(true)], { place: { origin: [5, 7], factor: 0.001, angle: 0.4 } }); assert.deepEqual([b.n, b.why], [15, []]);
+    // Turned round, and with the risers a person gives; nothing says which way.
+    const [c] = await built(spiral(15, 22)); assert.deepEqual([c.why, c.sure], [['noway'], false]); const back = parts.stairAs(c, { reverse: true, risers: 17 }); assert.deepEqual([back.n, back.why, back.spiral.dir], [17, [], -1]); nears(assert, [back.line[0]], [c.line[c.line.length - 1]], 'its top is its foot');
+    // All the way round: numbers say where it begins, and else it is asked about.
+    const numbers = [1, 4, 8, 15].map((n) => text(...on(800, 90 - (n - 0.5) * 22.5), String(n))); const [d, z] = await built([...spiral(16, 22.5), ...numbers]); assert.deepEqual([d.n, d.why, z.stair.turn, z.rotation], [16, ['round'], 'right', 0]);
+    assert.deepEqual((await built(spiral(16, 22.5)))[0].why, ['noway', 'round']);
+    // One the model has at the same place, and one in the change set.
+    const have = D.require('data/drawing-finds').existingOf({ outlines: [] }, [Object.assign({ tool: 'create_element', ref: 'new-1' }, x)], 'Plan 1', (p) => p); assert.equal((await find(WOUND.spiral, { existing: have })).stairs[0].exists, true);
+    // A table with its chairs' lines, too few to be one, is none.
+    assert.equal((await find(spiral(5, 22))).stairs.length, 0);
+    return 'ok';
+  });
+
+  test('drawing stairs P-2903: winding steps in several turns, at the ends of a stair, and beside a landing', async (assert) => {
+    await ready(['bearbeta', 'ai']); const parts = D.require('data/drawing-parts'); const tools = D.require('ai/write-tools'); const turn = (first, k = 3) => ({ turn: 'left', first, winders: k });
+    const made = async (name, ents = WOUND[name]) => { const f = await find(ents); assert.equal(f.stairs.length, 1, name + ' ' + JSON.stringify(f.stairs.map((x) => [x.n, x.line]))); const list = parts.steps(f, WISH).steps; const cs = tools.create(name); for (const s of list) { const got = tools.call(cs, s.tool, s.args); assert.ok(!got.error, name + ' ' + s.tool + ': ' + got.error); } return { x: f.stairs[0], ops: cs.ops, args: list[0].args }; };
+    const two = await made('two'); assert.deepEqual([two.x.n, two.x.why, two.x.unmade, two.ops.length], [16, ['winding'], false, 1]); const st = two.ops[0].stair; assert.deepEqual([st.risers, st.turn, st.first, st.winders, st.more_turns], [16, 'left', 4, 3, [turn(4)]]);
+    const ends = await made('ends'); assert.deepEqual([ends.x.n, ends.ops[0].at, ends.ops[0].rotation, ends.ops[0].stair.first, ends.ops[0].stair.more_turns], [15, [-0.5, 1], 270, 1, [turn(9)]]);
+    // The other way up: the same stair to the right.
+    const back = parts.stairAs(ends.x, { reverse: true }); const again = parts.steps({ walls: [], openings: [], slabs: [], holes: [], spaces: [], columns: [], stairs: [back], grid: null, left: {} }, WISH).steps[0].args; assert.deepEqual([again.at, again.rotation, again.stair.turn, again.stair.more_turns], [[2.66, 1], 270, 'right', [Object.assign(turn(9), { turn: 'right' })]]);
+    const mixed = await made('mixed'); assert.deepEqual(mixed.ops.map((op) => [op.tool, op.ifc_class || '', op.stair ? op.stair.risers : null]), [['create_element', 'IfcStair', null], ['create_element', 'IfcStairFlight', 10], ['create_slab', '', null], ['create_element', 'IfcStairFlight', 5]]); assert.deepEqual([mixed.ops[1].stair.winders, mixed.ops[1].stair.first, mixed.ops[3].z], [3, 4, 1.8]);
+    // What the change set says of them, and what the tools refuse.
+    const text1 = tools.describe(two.ops[0]); assert.ok(!/ai\.change|undefined|null/.test(text1) && (text1.match(/3/g) || []).length >= 2, text1);
+    const wrong = (stair, words) => { const got = tools.call(tools.create('w'), 'create_element', Object.assign({}, two.args, { stair: Object.assign({}, two.args.stair, stair) })); assert.ok(got.error && got.error.includes(words), words + ': ' + JSON.stringify(got)); };
+    wrong({ more_turns: [turn(4), turn(2), turn(2)] }, 'one or two turns'); wrong({ winders: null }, 'after one that winds'); wrong({ angle: 180, winders: 6 }, 'follow a quarter turn'); wrong({ more_turns: [turn(12)] }, 'and it has 16'); wrong({ more_turns: [{ turn: 'up', first: 2, winders: 3 }] }, 'must be left or right');
+    return 'ok';
+  });
+
   test('drawing stairs P-2869: flights with a landing or winders are one stair, built in the core\'s form or as drawn', async (assert) => {
     await ready(['bearbeta', 'ai']); const parts = D.require('data/drawing-parts'); const tools = D.require('ai/write-tools');
     const want = { straight: ['straight', '', 16, 4], quarter: ['quarter', 'left', 16, 1], gap: ['half', 'left', 16, 4], flush: ['half', 'right', 16, 1], winding: ['quarter', 'left', 12, 1] };
@@ -123,15 +176,15 @@
     try {
       const first = await D.require('io/import').run(new File([D.require('tests/fixtures/core182').house], 'hus.ifc'), { format: 'model' }, null, 'Trappor'); made.push(first.id);
       const cs = w.create('trappor'); let n = 0;
-      for (const [name, ents] of Object.entries(LANDED)) {
+      for (const [name, ents] of Object.entries(LANDED).concat(Object.entries(WOUND))) {
         const f = await find(ents, { place: { origin: [0, 10 * n++], factor: 0.001, angle: 0 } });
         for (const s of parts.steps(f, { keep: () => true, storey: 'Plan 1', room: 50, gridName: '', spaceName: '', typeName: () => '', wallHeight: 2.7, doorHeight: 2.1, windowHeight: 1.2, sill: 0.9, slabThickness: 0.25, spaceHeight: null, stairRise: 2.7 }).steps) { const got = w.call(cs, s.tool, s.args, { by: 'hand' }); assert.ok(!got.error, name + ': ' + got.error); }
       }
       const out = await io.previewChangeset(first.id, w.toModel(cs), { changesetId: cs.id }); assert.equal(out.report.errors || 0, 0, JSON.stringify(out.report.findings));
       const id = (await D.require('io/import').run(new File([out.bytes], 't.ifc'), { format: 'model' }, null, 'Trappor 2')).id; made.push(id);
-      const ifc = new TextDecoder().decode(out.bytes); assert.equal((ifc.match(/=\s*IFCSTAIR\(/g) || []).length, 5); assert.equal((ifc.match(/=\s*IFCSTAIRFLIGHT\(/g) || []).length, 9, 'two each, and one that winds');
-      for (const form of ['TWO_STRAIGHT_RUN_STAIR', 'QUARTER_TURN_STAIR', 'HALF_TURN_STAIR', 'QUARTER_WINDING_STAIR']) assert.ok(ifc.includes('.' + form + '.'), form);
-      const rows = await model.rowsOf(id, "select id from data where typ = 'IfcStair'"); assert.equal(rows.length, 5);
+      const ifc = new TextDecoder().decode(out.bytes); assert.equal((ifc.match(/=\s*IFCSTAIR\(/g) || []).length, 9); assert.equal((ifc.match(/=\s*IFCSTAIRFLIGHT\(/g) || []).length, 14, 'two each, and one that winds; a stair that winds all the way has one, one with a landing besides two');
+      for (const form of ['TWO_STRAIGHT_RUN_STAIR', 'QUARTER_TURN_STAIR', 'HALF_TURN_STAIR', 'QUARTER_WINDING_STAIR', 'TWO_QUARTER_WINDING_STAIR', 'SPIRAL_STAIR', 'WINDER']) assert.ok(ifc.includes('.' + form + '.'), form);
+      const rows = await model.rowsOf(id, "select id from data where typ = 'IfcStair'"); assert.equal(rows.length, 9);
     } finally { for (const id of made) await D.require('data/datasets').remove(id).catch(() => {}); }
     return 'ok';
   }, 240000);

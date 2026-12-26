@@ -113,7 +113,7 @@
             h('span', { class: 'dm-help dm-grow', 'data-climate-db': '', text: sourceText() }),
             basis ? null : ui.button({ label: t(db ? 'climate.db.refetch' : 'climate.db.fetch'), icon: 'download', size: 'sm', variant: db ? 'ghost' : 'primary', loading: s.busy === 'db', title: t(db ? 'climate.db.refetch.hint' : 'climate.db.fetch.hint'), 'data-climate-fetch': '', onClick: () => fetchDb() }),
             basis ? nationalFiles(ds) : null,
-            missing && !derived ? ui.button({ label: t('climate.topology'), icon: 'scan-line', size: 'sm', loading: s.busy === 'topology', title: t('climate.topology.hint', { n: i18n.formatNumber(missing) }), 'data-climate-topology': '', onClick: () => deriveExternal(ds) }) : null,
+            missing && (!derived || decided.outside.why) ? ui.button({ label: t('climate.topology'), icon: 'scan-line', size: 'sm', loading: s.busy === 'topology', title: t('climate.topology.hint', { n: i18n.formatNumber(missing) }), 'data-climate-topology': '', onClick: () => deriveExternal(ds) }) : null,
             steps.length ? ui.button({ label: t('climate.write'), icon: 'save', size: 'sm', title: t('climate.write.hint', { n: i18n.formatNumber(out ? out.written : 0), m: i18n.formatNumber(mats ? mats.written : 0), kept: i18n.formatNumber(out ? out.kept : 0) }), 'data-climate-write': String(out ? out.written : 0), 'data-climate-write-materials': String(mats ? mats.written : 0), onClick: () => writeSteps(ds, steps) }) : null),
         ];
       }
@@ -251,6 +251,7 @@
           return;
         }
         if (!hooks.isCurrent()) return;
+        external.watch(ds.id, resultEl, { alive: () => hooks.isCurrent() && resultEl.isConnected, done: () => { if (s.view !== 'form' && s.view !== 'site') refresh(); } });
         const decided = await external.decide(ds.id, data, settled);
         const rows = await turns.through(climate.computeSteps(decided.posts, { db, choices: choices || {}, value: /** @type {any} */ (s.value), specific: declaration.specificOf(data.posts, data.epds, epds || {}, basis), transport: declaration.transportOf(site, db) }));
         if (!hooks.isCurrent()) return;
@@ -646,7 +647,7 @@
           surfaces.map((g, i) => h('div', { class: 'dm-row-wrap', 'data-climate-surface-row': String(i), 'data-climate-surface-sure': String(g.sure) },
             h('span', { class: 'dm-grow' }, h('strong', { text: `${g.label} (${i18n.formatNumber(g.count)})` }), h('br'), h('span', { class: 'dm-help', text: `${g.text} · ${kept(g)}` })),
             basic.select('', [{ value: '', label: t('climate.settle.rules') }, { value: 'ingar', label: t('climate.settle.surface.ingar') }, { value: 'ingar_inte', label: t('climate.settle.surface.ingar_inte') }], g.choice,
-              (v) => settleGroup(ds, { guids: g.keys }, v, i, 'surface'), { 'aria-label': t('climate.settle.surface.choose', { name: g.label }), 'data-climate-surface': String(i), inline: true })))) : null;
+              (v) => settleGroup(ds, { label: g.label, guids: g.keys }, v, i, 'surface'), { 'aria-label': t('climate.settle.surface.choose', { name: g.label }), 'data-climate-surface': String(i), inline: true })))) : null;
         const table = Object.assign(climate.settleTable(decided.elements, decided.posts), { name: `${ds.name}: ${t('climate.view.settle')}`, note: t('climate.note.settle.list') });
         const head = h('div', { class: 'dm-row-wrap', 'data-climate-result': 'settle' },
           h('span', { class: 'dm-help dm-grow', text: groups.length || surfaces.length ? t('climate.note.settle.help') : t('climate.note.settle.none') }),
@@ -655,7 +656,8 @@
       }
       /** Settle a whole group, of elements or of surface layers; the empty choice hands it back to the rules. */
       async function settleGroup(ds, group, value, index, what = 'settle') {
-        settled = await climate.settle(ds.id, Object.fromEntries(group.guids.map((g) => [g, value || null])));
+        const to = t(!value ? 'climate.settle.rules' : what === 'surface' ? 'climate.settle.surface.' + value : 'climate.cat.' + value);
+        await figures.keep(ds.id, { settled: Object.fromEntries(group.guids.map((/** @type {string} */ g) => [g, value || null])) }, t('commands.climate.settle.step', { name: group.label, n: i18n.formatNumber(group.guids.length), to })); settled = await climate.settled(ds.id);
         refresh();
         refocus(`[data-climate-${what}="${index}"]`);
       }

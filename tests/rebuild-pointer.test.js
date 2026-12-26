@@ -43,7 +43,9 @@
       // In plan: the window in the straight wall goes three metres along it, the one in the curved wall a third of the way round.
       shows('2d'); const plan = await waitFor(() => { const m = q('[data-model-plan] .dm-model-plan-map'); return m && m._dmStorey; }, 30000, 'the plan'); const map = plan.map.getViewport(); if (plan.fit) plan.fit(); await wait(500);
       const inPlan = async (/** @type {number[]} */ p) => { const now = await waitFor(() => { const m = q('[data-model-plan] .dm-model-plan-map'); return m && m._dmStorey; }, 20000, 'the plan drawn anew'); now.map.renderSync(); const el = now.map.getViewport(); const px = now.pixelOf(p); const b = el.getBoundingClientRect(); if (now.fit && !(px[0] > 2 && px[1] > 2 && px[0] < b.width - 2 && px[1] < b.height - 2)) { now.map.updateSize(); now.fit(); await wait(500); now.map.renderSync(); } await point(el, now.pixelOf(p), el.querySelector('canvas') || el); };
-      assert.ok(map); await choose('move'); for (const p of [[1.5, 0], [1.5, 0.05], [4.5, 0.05]]) await inPlan(p);
+      // The first move is made before the app has read what stands in the openings, as on a slow computer: it waits for that and is a rebuilding all the same (P-2943).
+      const reads = fillsOf.read; fillsOf.read = async (/** @type {string} */ x) => { await wait(6000); return reads(x); };
+      assert.ok(map); try { await choose('move'); for (const p of [[1.5, 0], [1.5, 0.05], [4.5, 0.05]]) await inPlan(p); assert.ok(!steps(), 'the move waits for the reading'); } finally { fillsOf.read = reads; }
       const first = await waitFor(() => steps(), 20000, 'the window moved in plan'); const r = (16 + 2.25) / 3; const bow = { center: [14, 1.5 - r], radius: r, from: Math.atan2(r - 1.5, -4), turn: -2 * Math.atan2(4, r - 1.5) }; const arcs = D.require('data/arc-slide'); const [a, b] = [arcs.middleAt(bow, 1, 1), arcs.middleAt(bow, 5, 1)];
       await choose('move'); for (const p of [a, a.map((/** @type {number} */ v) => v + 0.05), b.map((/** @type {number} */ v) => v + 0.05)]) await inPlan(p);
       const second = await waitFor(() => (steps() > first ? steps() : 0), 20000, 'the window in the curved wall moved');

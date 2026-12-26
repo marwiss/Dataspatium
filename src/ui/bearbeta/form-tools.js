@@ -319,6 +319,10 @@
       const angle = Math.atan2(Math.abs(v[0] * w[1] - v[1] * w[0]), v[0] * w[0] + v[1] * w[1]);
       return tidy(Math.sign(cross) * l / 2 / Math.tan(angle / 2));
     }
-    return { TOOLS, ICONS, MISSING, JOINTS, KEEPS, create, throughOf, heightOf };
+    /** The quarter turns that wind after the first one (stair.more_turns, core 1.153.0), as many winding steps in each as in it. */
+    const MORE = ['', 'left', 'right', 'left left', 'left right', 'right left', 'right right'];
+    const moreTurns = (v, winders) => v.split(' ').filter(Boolean).map((turn) => ({ turn, first: null, winders }));
+    const moreOptions = () => MORE.map((v) => ({ value: v, label: v ? v.split(' ').map((x) => t('model.edit.stair.more.' + x)).join(', ') : t('model.edit.stair.more.none') }));
+    return { moreTurns, moreOptions, TOOLS, ICONS, MISSING, JOINTS, KEEPS, create, throughOf, heightOf };
   });
 })();

@@ -190,7 +190,7 @@
     const steps = JSON.parse(JSON.stringify(typeof found.steps === 'string' ? JSON.parse(found.steps) : found.steps)); const holes = steps.find((/** @type {any} */ s) => JSON.stringify(s).includes('create_opening')); const items = (holes.arguments || holes).items; items.pop(); items.find((/** @type {any} */ x) => x.wall_id === 'new-5').offset += 0.2;
     const tried = await ok('check_model_changes', { dataset: m.id, steps, preview: true }); assert.equal(tried.wrong, 0, JSON.stringify(tried)); const built = await ok('change_model', { dataset: m.id, steps, note: 'Efter ritningen' }); assert.ok(built.done, JSON.stringify(built));
     const against = async () => { const r = await ok('run_check', { check: 'check.drawing', dataset: m.id, arguments: { storey: 'Plan 1' }, limit: 100 }); return { r, rows: r.rows.map((/** @type {any[]} */ x) => Object.fromEntries(r.columns.map((/** @type {string} */ c, /** @type {number} */ i) => [c, x[i]]))) }; };
-    const first = await against(); console.log('DATASPATIUM-LOG: work-orders drawing ' + JSON.stringify([built.created, first.r]).slice(0, 9000)); assert.equal(first.rows.length, 2, JSON.stringify(first.rows));
+    const first = await against(); assert.equal(first.rows.length, 2, JSON.stringify(first.rows));
     // What the model has is not found again, so the reading gives the one that is missing.
     const rest = await ok('read_drawing_parts', { dataset: m.id }); const door = first.rows.find((/** @type {any} */ x) => x.guid); const wall = built.created.filter((/** @type {any} */ x) => /IfcWall/i.test(JSON.stringify(x)))[4];
     const mend = (typeof rest.steps === 'string' ? JSON.parse(rest.steps) : rest.steps).concat([{ tool: 'move_opening', id: door.guid, wall_id: wall.guid, offset: 1.05 }]); const see = await ok('check_model_changes', { dataset: m.id, steps: mend, preview: true }); assert.equal(see.wrong, 0, JSON.stringify([mend, see]));
@@ -198,7 +198,6 @@
     const plan = await ok('create_sheets', { dataset: m.id, of: 'storeys', settings: { paper: 'A3', scale: 50, measures: 'both' }, name: 'A-40-1-{nnn} {storey}' }); const cut = await ok('add_sheet', { dataset: m.id, settings: { kind: 'section', line: [[5.2, -1], [5.2, 9]], scale: 50, paper: 'A3' } });
     for (const sheet of plan.list.map((/** @type {any} */ x) => x.sheet).concat(cut.sheet)) { const seen = await ok('render_sheet', { dataset: m.id, sheet, format: 'svg' }); assert.equal(seen.note, null, `${seen.title}: ${seen.note}`); }
     assert.ok(['add_underlay', 'change_model', 'create_sheets', 'add_sheet'].every((x) => asked.includes(x)), asked.join(', '));
-    const bytes = (await D.require('data/model').original(m.id)).bytes; const small = await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer(); console.log('DATASPATIUM-LOG: work-orders model ' + base64(small));
     return `${built.created.length} made, ${first.rows.length} misses mended`;
   }, 900000);
 

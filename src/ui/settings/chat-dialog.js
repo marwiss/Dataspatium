@@ -40,7 +40,7 @@
     async function connect(ctx, link) {
       const given = typeof link === 'string' ? parse(link) : link;
       if (!given) throw new Error(t('chat.err.link'));
-      if (!(await overlays.dialog.confirm(t('chat.offer', { address: '127.0.0.1:' + given.port }), { title: t('chat.title'), okLabel: t('chat.offer.yes'), careful: true }))) return false;
+      if (!(await overlays.dialog.confirm(...D.require('ui/careful').of('chat.offer', { address: '127.0.0.1:' + given.port })))) return false;
       await remote.setOn(false);
       const view = {}; // one yes to the internet question is enough, also when it is not kept
       await bridge.pair(given.port, given.code, { openView: view });

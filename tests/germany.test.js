@@ -27,11 +27,11 @@
     await D.ensure(['kontrollera']); const lib = D.require('data/rule-library');
     await country.set('DE'); await country.setState(null);
     assert.equal(country.states().length, 16); assert.equal(country.states()[0].code, 'HE', 'the mapped state first');
-    for (const [code, why] of /** @type {Array<[string|null, string]>} */ ([[null, 'choose'], ['SN', 'unmapped']])) {
+    for (const [code, why] of /** @type {Array<[string|null, string]>} */ ([[null, 'choose'], ['SH', 'unmapped']])) {
       await country.setState(code); assert.equal(country.lacking(), why);
       const got = lib.evaluate(read); assert.ok(got.length && got.every((r) => r.rule.bare && ['measured', 'none', 'unknown'].includes(r.status)), 'only measured, never met: ' + why);
       for (const s of ['access', 'safety', 'fire', 'daylight']) assert.equal(choice.current(s).set, null, s);
-      assert.ok(choice.basis(choice.figures('fire'), 'fire', t).includes(code ? 'Sachsen' : t('country.state.nochoice')), 'the result says whose act is missing');
+      assert.ok(choice.basis(choice.figures('fire'), 'fire', t).includes(code ? 'Schleswig-Holstein' : t('country.state.nochoice')), 'the result says whose act is missing');
     }
     await country.setState('HE'); assert.equal(country.lacking(), '');
     const rules = lib.inEffect(); assert.ok(rules.length === 17 && rules.every((r) => !r.bare && r.id.startsWith('de-he-')), 'Hesse\'s own rules');
@@ -49,7 +49,7 @@
     const older = lib.inEffect().map((r) => r.id); await choice.choose('access', 'de-he-access-hbo2018'); assert.deepEqual(lib.inEffect().map((r) => r.id), older); await choice.choose('access', null);
     assert.equal(lib.evaluate(read).find((r) => r.rule.id === 'de-he-lifts').items.length, 1, 'only the building above 13 m');
     // Another country's choice of state does nothing, and a state's set is not for another state.
-    const id = choice.current('fire').set.id; await choice.choose('fire', id); await country.setState('SN'); assert.equal(choice.current('fire').set, null, 'Hesse\'s set is not used in Saxony');
+    const id = choice.current('fire').set.id; await choice.choose('fire', id); await country.setState('SH'); assert.equal(choice.current('fire').set, null, 'Hesse\'s set is not used in Schleswig-Holstein');
     let refused = null; try { await choice.choose('fire', id); } catch (err) { refused = err; } assert.ok(refused, 'nor chosen there');
     await country.set('SE'); assert.ok(country.states().length === 0 && country.state() === null && country.lacking() === '' && country.nameOf(t) === t('country.SE'));
     refused = null; try { await country.setState('HE'); } catch (err) { refused = err; } assert.ok(refused, 'Sweden has no states');
@@ -57,8 +57,8 @@
   }));
 
   test('germany: the other states\' own rules hold where they are chosen, with their sections (P-2768)', async (assert) => keeping(async () => {
-    await D.ensure(['kontrollera']); const lib = D.require('data/rule-library'); await country.set('DE'); const from = /** @type {any} */ ({ NW: ['BauO NRW §', 14, '2024-01-01'], BY: ['BayBO Art.', 10, '2026-05-01'], BW: ['LBO BW §', 12, '2026-03-16'], NI: [/^(DVO-)?NBauO §/, 15, '2025-07-01'] });
-    for (const code of ['NW', 'BW', 'NI', 'BY']) {
+    await D.ensure(['kontrollera']); const lib = D.require('data/rule-library'); await country.set('DE'); const from = /** @type {any} */ ({ NW: ['BauO NRW §', 14, '2024-01-01'], BY: ['BayBO Art.', 10, '2026-05-01'], BW: ['LBO BW §', 12, '2026-03-16'], NI: [/^(DVO-)?NBauO §/, 15, '2025-07-01'], SN: ['SächsBO §', 15, '2022-06-08'], BE: ['BauO Bln §', 17, '2026-07-23'], HH: ['HBauO §', 14, '2026-01-01'], RP: ['LBauO RP §', 14, '2026-01-01'], BB: ['BbgBO §', 15, '2026-06-30'] });
+    for (const code of ['NW', 'BW', 'NI', 'SN', 'BE', 'HH', 'RP', 'BB', 'BY']) {
       await country.setState(code); assert.equal(country.lacking(), ''); const [name, count, day] = from[code]; const rules = lib.inEffect();
       assert.ok(rules.length === count && rules.every((/** @type {any} */ r) => !r.bare && r.id.startsWith(`de-${code.toLowerCase()}-`)), rules.map((/** @type {any} */ r) => r.id).join());
       for (const r of rules) { const words = lib.titleOf(r) + lib.helpOf(r); assert.ok(!/rulelib\.|undefined|NaN|HBO/.test(words) && (typeof name === 'string' ? lib.reference(r).startsWith(name) : name.test(lib.reference(r))) && r.quote.length > 10 && r.written === '2026-12-26', r.id + ': ' + lib.reference(r) + words); }
@@ -69,6 +69,10 @@
     await country.setState('NW'); assert.equal(at(windows, 'de-nw-escape-window'), 'warn,warn,warn');
     await country.setState('BW'); const stays = { stays: [2.5, 2.25, 2.1].map((height, i) => ({ guid: 'R' + i, label: '', height, floor: 5 + i })) }; assert.equal(at(stays, 'de-bw-room-height').split(',').sort().join(), 'ok,warn,warn');
     await country.setState('NI'); assert.equal(at(stays, 'de-ni-room-area').split(',').sort().join(), 'ok,ok,warn'); assert.ok(lib.reference(lib.inEffect().find((/** @type {any} */ r) => r.id === 'de-ni-room-area')).startsWith('DVO-NBauO § 28'));
+    // Berlin asks for a lift from the fifth storey and a guard's gap of 4 cm, Brandenburg by the height and from five dwellings, Rhineland-Palatinate by the number of them (P-2923).
+    const flats = { dwellings: [[3, 1, 1], [5, 2, 0], [2, 1, 1]].map(([homes, storey, share], i) => ({ guid: 'H' + i, label: '', homes, storey, share })), buildings: [{ guid: 'B', label: '', rise: 14, storeys: 5, lifts: 0 }, { guid: 'C', label: '', rise: 12, storeys: 4, lifts: 0 }], guards: [{ guid: 'G', label: '', height: 1, fall: 3, opening: 0.11, gap: 0.05 }] };
+    const count = (/** @type {string} */ id) => at(flats, id).split(',').sort().join(); await country.setState('BE'); assert.deepEqual([count('de-be-lifts'), count('de-be-guard-gap'), count('de-be-home-storey')], ['warn', 'warn', 'warn,warn']);
+    await country.setState('BB'); assert.deepEqual([count('de-bb-lifts'), count('de-bb-home-storey')], ['warn', 'warn']); await country.setState('RP'); assert.equal(count('de-rp-home-share'), 'ok,warn');
     return 'ok';
   }));
 

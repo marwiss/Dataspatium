@@ -74,6 +74,7 @@
       assert.ok(kitchen.box && Math.abs(kitchen.box[0] - 0.5) < 0.02 && kitchen.told.length === 3 && !kitchen.told.some((/** @type {any} */ x) => x.state === 'noaction'), JSON.stringify(kitchen));
       const made = await D.require('data/fault-form').formOf(model, places); form = made.form; app = await mobile.start(root, { hash: '' }); const kept = await mobile.keep(made.pack.blob, made.pack.name, 'Datorn'); app.state.bundles = await mobile.listBundles(); await app.field.adopt(kept);
       await app.field.open((await mobile.listBundles()).find((/** @type {any} */ b) => b.kind === 'form' && b.form.id === form.id)); await waitFor(() => root.querySelector('[data-fault-card]'), 'the page'); assert.equal(root.querySelectorAll('[data-fault-place]').length, 3); assert.ok(root.scrollWidth <= root.clientWidth + 1, 'nothing off the side');
+      const head = root.querySelector('.dm-m-title'); const words = head.textContent; head.textContent = 'Störungsmeldungen in Felhuset und seinem Nachbarn'; assert.ok(head.scrollWidth <= head.clientWidth && head.getBoundingClientRect().height > 40 && root.scrollWidth <= root.clientWidth + 1, 'a long title is read whole, on two lines'); head.textContent = words;
 
       // The label's link, as the camera reads it; another building's code says so and begins nothing.
       app.canScan = () => true; let code = 'https://example.invalid/#/bearbeta/x%3Felement%3D3Annat0000000000000000'; app.scanText = async (/** @type {(x: string) => boolean} */ fit) => (fit(code) ? code : null);

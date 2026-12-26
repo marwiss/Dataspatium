@@ -156,6 +156,8 @@
         const card = await waitFor(() => ui.el.querySelector('[data-cde-problem="json"]') && ui.el.querySelector('[data-cde-addresses]'), 4000, 'the card');
         assert.ok(!card.querySelector('[data-cde-address="bcfVersion"]'), 'the versions are known, so only the addresses are asked for');
         assert.ok(ui.el.querySelector('[data-opencde-bcf="3.0"]'));
+        // The log's heading keeps its word's room beside the count, also in a narrow card.
+        await waitFor(() => ui.el.querySelector('[data-cde-log] [data-cde-log-summary]'), 4000, 'the log'); const box = ui.el.querySelector('[data-cde-log]'); const log = box.querySelector('[data-cde-log-summary]'); box.style.width = '260px'; const word = document.createRange(); word.selectNodeContents(log.previousElementSibling); assert.ok(word.getBoundingClientRect().right <= log.getBoundingClientRect().left, 'the heading beside its count'); box.style.width = '';
       } finally { ui.destroy(); ui.el.remove(); }
       servers.broken.paths['/foundation/versions'] = { kind: 'text', data: '[{ "api_id": "bcf" "version_id": "3.0" }]' };
       servers.broken.paths['/bcf/versions'] = json([{ version_id: '2.1' }]);

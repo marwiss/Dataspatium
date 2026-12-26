@@ -361,6 +361,19 @@
         const blob = await new Promise((r) => { canvas.toBlob(r, 'image/jpeg', 0.9); }); const photo = await D.require('data/raster').fromView({ blob, type: 'image/jpeg', bounds: [[60.0025, 14.999], [59.9995, 15.005]], width: 600, height: 400, grid: 3857, resolution: 0.5, items: [], years: [2025], attribution: 'Prov' }, { name: 'Flygbilden', preset: await D.require('viz/orthophotos').get('ortho-se') });
         const second = run({ background: photo.id }); await until(() => q('[data-picture-ask=photo] img'), 'the photo'); await wait(300); await shot('foto'); answer(false); await second;
       } },
+      // A wall an AI program asks for (P-2917): the question beside the model with the wall drawn, the marks after the yes, the log's row. Python's answer is laid ready.
+      { name: 'ai-vagg', async run() {
+        const m = D.require('tests/fixtures/small-ifc').start({ name: 'Kvarnen.ifc' }); const wall = (n, x, w, d) => m.add(`IFCWALL('${m.G()}',$,'${n}',$,$,#${m.place(x)},#${m.box(w, d, 2.5)},$,$)`);
+        m.contain(m.storeys[0], [wall('Vägg A', 0, 6, 0.2), wall('Vägg B', 0, 0.2, 5), wall('Vägg C', 6, 0.2, 5)]); await s.app(); await D.ensure(['flows', 'ai', 'engines', 'draw', 'bearbeta'], () => null); const ds = await s.model(await m.file().text(), 'Kvarnen A-modell');
+        const made = wall('Ny vägg', 3, 0.1, 5); m.contain(m.storeys[0], [made]); const candidate = new Uint8Array(await m.file().arrayBuffer()); const { bridge } = D.require('data/python-bridge'); const keep = [bridge.runIfcChangeset, bridge.state];
+        bridge.runIfcChangeset = async (changes) => ({ bytes: candidate.slice(), info: { elements: 4, entities: 1, file: 'Kvarnen.ifc', operations: changes.length, created: [{ id: made, ifc_class: 'IfcWall', name: 'Ny vägg' }], changed: [], deleted: [], findings: [], errors: 0 }, log: [] });
+        try {
+          bridge.state = 'ready'; await s.open(ds); const step = { tool: 'create_wall', storey: null, start: [3, 0], end: [3, 5], thickness: 0.1, height: 2.5, type: null, load_bearing: null, status: null, name: 'Ny vägg', base: null, partition: false };
+          const going = D.require('data/commands').run('change_model', { dataset: ds.id, steps: [step], note: null }, { ai: true, by: { way: 'bridge', name: 'Claude Code', version: '2.1' }, approve: (c, a) => D.require('ui/approve').approve(c, a, { source: 'bridge', client: { name: 'Claude Code', version: '2.1' } }) });
+          await until(() => q('dialog[open][data-beside]'), 'the question beside the model', 60000); await wait(1500); await shot('fragan'); q('dialog[open] .dm-dialog-actions dm-button[variant="primary"] button').click();
+          const out = await going; if (!out.ok) throw new Error(out.error); await until(() => D.require('data/ai-marks').of(ds.id), 'the marks'); await wait(2500); await shot('markerad'); q('[data-ai-open]').click(); await until(() => q('[data-ai-entry="change_model"]'), 'the log'); await wait(500); await shot('loggen');
+        } finally { [bridge.runIfcChangeset, bridge.state] = keep; }
+      } },
       { name: 'ai-chatten', async run() {
         await s.app(); const bridge = D.require('api/bridge'); const store = D.shell.store; const json = (o) => ({ ok: true, status: 200, json: async () => o }); let polls = 0;
         bridge.setTransport(async (url) => { const at = new URL(url).pathname; if (at === '/pair') return json({ token: 'prov' }); if (at === '/chat') return json({ url: 'http://127.0.0.1:8765/mcp', key: 'prov' }); if (at === '/commands/next') { polls++; await wait(400); return json({ clients: polls > 2 ? ['Claude Code'] : [] }); } return json({ name: 'Brygga', version: '2.15.0', platform: 'windows', kinds: ['access'], commands: true }); });
@@ -720,7 +733,7 @@
         const heavy = q('[data-model-inspector-section="heavy"]'); /** @type {any} */ (heavy).reveal(); await until(() => q('[data-heavy-row]'), 'the heaviest'); await wait(300); await shot('tyngsta', { show: '[data-heavy]' });
       } },
       { name: 'p1009-form-i-2d', async run() {
-        const F = D.require('tests/shape-fixture'); const ds = await s.model(F.text, 'Formhuset'); await s.open(ds, [F.IDS.footing]); await storey();
+        const F = D.require('tests/shape-fixture'); const ds = await s.model(F.text, 'Formhuset'); await s.draw(ds, [F.IDS.footing]); await storey();
         press(await until(() => q('[data-model-own-tool="shape"]'), 'Redigera form', 20000)); await until(() => q('[data-model-shape-done]'), 'the corners', 20000); await wait(400);
         // The theme of each picture draws the plan anew, which leaves Redigera form.
         await shot('horn', { before: async () => { if (!q('[data-model-shape-done]')) { press(await until(() => q('[data-model-own-tool="shape"]'), 'Redigera form', 20000)); await until(() => q('[data-model-shape-done]'), 'the corners', 20000); await wait(400); } } });
@@ -1304,6 +1317,17 @@
       { name: 'p2869-trappor', async run() {
         const line = (x1, y1, x2, y2) => [0, 'LINE', 8, 'A-STAIR', 10, x1, 20, y1, 11, x2, 21, y2]; const risers = (n, x, y0, y1) => Array.from({ length: n }, (_v, i) => line(x + 270 * i, y0, x + 270 * i, y1)); const way = [[0, 4600], [2390, 4600], [2390, 3500], [0, 3500]];
         const ents = [...risers(8, 0, 3000, 4000), ...risers(8, 0, 4100, 5100), line(2890, 3000, 2890, 5100), ...way.slice(1).map((p, i) => line(...way[i], ...p)), line(0, 3500, 150, 3570), line(0, 3500, 150, 3430), ...risers(9, 0, 0, 1000), line(0, 0, 2160, 0), line(0, 1000, 2160, 1000)];
+        const drawing = await s.file('trappor.dxf', [0, 'SECTION', 2, 'HEADER', 9, '$INSUNITS', 70, 4, 0, 'ENDSEC', 0, 'SECTION', 2, 'ENTITIES', ...ents.flat(), 0, 'ENDSEC', 0, 'EOF'].join('\n') + '\n', 'Trappor i plan 1'); await s.draw(await s.model(D.require('tests/fixtures/ifc').ifcText({ walls: 1 }), 'Trapphuset')); await storey();
+        const under = await until(() => { const x = q('[data-model-plan-underlays]'); return x && x._dmUnderlays && x; }, 'Underlag'); await under._dmUnderlays.ready; if (!under._dmUnderlays.state.open) press('[data-plan-underlays-toggle]');
+        await set('[data-plan-underlays-add]', drawing.id + '|dxf'); press(await until(() => q('[data-plan-underlay-parts]'), 'Bygg delar'));
+        const box = await until(() => q('[data-plan-parts-dialog]'), 'the dialog'); await shot('fraga'); press(Array.from(box.closest('dialog').querySelectorAll('.dm-dialog-actions dm-button')).pop());
+        const group = await until(() => q('[data-plan-parts-kind="stair"]'), 'the stairs'); group.querySelector('.dm-collapsible-head').click(); await wait(500); await shot('fynd', { show: '[data-plan-parts-kind="stair"] li:last-child' });
+      } },
+      { name: 'p2903-trappor', async run() {
+        const line = (x1, y1, x2, y2) => [0, 'LINE', 8, 'A-STAIR', 10, x1, 20, y1, 11, x2, 21, y2]; const risers = (n, x, y0, y1) => Array.from({ length: n }, (_v, i) => line(x + 270 * i, y0, x + 270 * i, y1));
+        const on = (r, a) => [6500 + r * Math.cos(a * Math.PI / 180), 1500 + r * Math.sin(a * Math.PI / 180)]; const tread = (y) => line(810, y, 1810, y);
+        const ents = [...risers(4, 0, 0, 1000), line(810, 1000, 1387, 0), line(810, 1000, 1810, 423), ...[1000, 1270, 1540, 1810].map(tread), line(810, 1810, 1810, 2387), line(810, 1810, 1387, 2810), ...risers(4, 0, 1810, 2810), line(0, 500, 1310, 500), line(1310, 500, 1310, 2310), line(1310, 2310, 0, 2310), line(0, 2310, 150, 2380), line(0, 2310, 150, 2240),
+          ...Array.from({ length: 15 }, (_v, i) => line(...on(100, 22 * i), ...on(1000, 22 * i))), [0, 'CIRCLE', 8, 'A-STAIR', 10, 6500, 20, 1500, 40, 100], [0, 'ARC', 8, 'A-STAIR', 10, 6500, 20, 1500, 40, 600, 50, 10, 51, 300], ...[0.3, -0.5].map((d) => { const p = on(600, 300); const a = 210 * Math.PI / 180 + d; return line(...p, p[0] + 150 * Math.cos(a), p[1] + 150 * Math.sin(a)); })];
         const drawing = await s.file('trappor.dxf', [0, 'SECTION', 2, 'HEADER', 9, '$INSUNITS', 70, 4, 0, 'ENDSEC', 0, 'SECTION', 2, 'ENTITIES', ...ents.flat(), 0, 'ENDSEC', 0, 'EOF'].join('\n') + '\n', 'Trappor i plan 1'); await s.draw(await s.model(D.require('tests/fixtures/ifc').ifcText({ walls: 1 }), 'Trapphuset')); await storey();
         const under = await until(() => { const x = q('[data-model-plan-underlays]'); return x && x._dmUnderlays && x; }, 'Underlag'); await under._dmUnderlays.ready; if (!under._dmUnderlays.state.open) press('[data-plan-underlays-toggle]');
         await set('[data-plan-underlays-add]', drawing.id + '|dxf'); press(await until(() => q('[data-plan-underlay-parts]'), 'Bygg delar'));
@@ -2176,14 +2200,14 @@
       } },
       { name: 'p688-redigera-form', async run() {
         const ds = await s.model(D.require('tests/shape-fixture').text, 'Formhuset');
-        const held = async (id) => { await s.open(ds, [id]); const part = await until(() => q('[data-model-inspector-section="shape"] summary'), 'Form', 20000); if (!part.parentElement.open) part.click(); const toggle = await until(() => q('[data-shape-handles-toggle]'), 'Redigera form', 20000); if (toggle.getAttribute('pressed') !== 'true') press(toggle); await until(() => all('[data-shape-handle]').some((x) => !x.hidden), 'the handles', 20000); await wait(500); };
+        const held = async (id) => { await s.draw(ds, [id]); const part = await until(() => q('[data-model-inspector-section="shape"] summary'), 'Form', 20000); if (!part.parentElement.open) part.click(); const toggle = await until(() => q('[data-shape-handles-toggle]'), 'Redigera form', 20000); if (toggle.getAttribute('pressed') !== 'true') press(toggle); await until(() => all('[data-shape-handle]').some((x) => !x.hidden), 'the handles', 20000); await wait(500); };
         for (const [label, id] of [['vagg', 50], ['bjalklag', 149], ['glasfasad', 255]]) { await held(id); await shot(String(label)); }
         // A wall seen from afar, whose handles are moved apart (P-846).
         await held(50);
         const canvas = await until(() => q('[data-shape-handles]').parentElement.querySelector('canvas'), 'the view'); const r = canvas.getBoundingClientRect();
         for (let i = 0; i < 8; i++) { canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 120, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); await wait(60); }
         await wait(800); await shot('langt-ifran');
-        await s.open(ds, [654]); await until(() => q('[data-model-own-tool]'), 'the dimension\'s tools', 20000); await shot('matt', { show: '.dm-right [data-model-class]' }); press('[data-model-own-tool="move"]'); await wait(500); await shot('matt-flyttas');
+        await s.draw(ds, [654]); await until(() => q('[data-model-own-tool]'), 'the dimension\'s tools', 20000); await shot('matt', { show: '.dm-right [data-model-class]' }); press('[data-model-own-tool="move"]'); await wait(500); await shot('matt-flyttas');
       } },
       // The straight sides of a volume, dragged one at a time (P-2447).
       { name: 'dra-sida', async run() {

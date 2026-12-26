@@ -292,6 +292,11 @@
       const out = await (await bridge()).runIfcTopology(await whole(engine), options.ask === false ? { ask: false } : {});
       return Array.isArray(out) ? out : [];
     }
+    /** The same behind everything else, while `wanted` (the bridge's runIfcTopologyBehind); null when it has to be begun anew. @param {string} datasetId @param {() => boolean} wanted @returns {Promise<any[]|null>} */
+    async function topologyBehind(datasetId, wanted) {
+      const { engine } = await datasets.ensureOpen(datasetId);
+      return (await bridge()).runIfcTopologyBehind(await whole(engine), wanted);
+    }
     /** The model dataset an IFC tool reads (IFC, not DXF), or the error the person can act on. @param {string} datasetId */
     async function modelMeta(datasetId) {
       const meta = await datasets.get(datasetId);
@@ -553,6 +558,6 @@
       return { changes: Array.isArray(out.changes) ? out.changes : [], truncated: !!out.truncated, instances: Number(out.instances) || 0,
         unexpressed: { created: Number(un.created) || 0, deleted: Number(un.deleted) || 0, relations: Number(un.relations) || 0, geometry: Number(un.geometry) || 0 } };
     }
-    return { python, applyTable, changeset, party, stored, edited, facts, hold, previewChangeset, forgetPreview, topologyOf, classSearch, classReportOf, nativeReportOf, coreRead, parametersOf, copyOf, editInfoOf, templatesOf, basicsOf, ruleMeasuresOf, phasesOf, typeFollowOf, originFactsOf, libraryUpdateOf, fillSplitOf, typeSolidsOf, refuseExpress, stepsSinceFetch, askedAi, whatOf, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
+    return { python, applyTable, changeset, party, stored, edited, facts, hold, previewChangeset, forgetPreview, topologyOf, topologyBehind, classSearch, classReportOf, nativeReportOf, coreRead, parametersOf, copyOf, editInfoOf, templatesOf, basicsOf, ruleMeasuresOf, phasesOf, typeFollowOf, originFactsOf, libraryUpdateOf, fillSplitOf, typeSolidsOf, refuseExpress, stepsSinceFetch, askedAi, whatOf, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
   });
 })();

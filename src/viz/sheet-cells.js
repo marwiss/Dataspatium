@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/sheet-cells', ['viz/plan-sheet', 'viz/model-sheet-parts', 'viz/model-axo', 'viz/sheet-notes', 'ui/i18n'], (planSheet, parts, axo, sheetNotes, i18n) => {
+  D.define('viz/sheet-cells', ['viz/plan-sheet', 'viz/model-sheet-parts', 'viz/model-axo', 'viz/sheet-notes', 'data/model-drawings', 'ui/i18n'], (planSheet, parts, axo, sheetNotes, drawingsMod, i18n) => {
     const t = (k, p) => i18n.t(k, p);
     /** Millimetres round a drawing for its measures, at its right for the storeys' names, under it for its name, and between two. */
     const AROUND = 16; const LEVELS = 28; const NAME = 9; const GAP = 6;
@@ -149,7 +149,7 @@
       }
       const drawn = cells.filter((c) => c.o); const list = drawn.map((c) => c.o);
       const scales = [...new Set(drawn.map((c) => c.scale))];
-      const nameOf = (c) => (c.o ? c.o.label : t(c.item.map ? 'drawing.also.map' : 'drawing.also.view3d'));
+      const nameOf = (c) => (c.o ? (c.item.o.of && drawingsMod.givenName(c.item.o.of)) || c.o.label : t(c.item.map ? 'drawing.also.map' : 'drawing.also.view3d'));
       const names = cells.map(nameOf); const plan = list.find((o) => o.site.north !== false);
       const kinds = [...new Set(list.map((o) => o.label))];
       const one = scales.length === 1;

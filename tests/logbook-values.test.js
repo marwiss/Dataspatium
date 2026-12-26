@@ -50,7 +50,7 @@
   }
 
   test('values in Rita: they are counted when asked for, saved with their file, a refused one leaves none, and a saved occasion is compared with now', async (assert) => {
-    await load(); const files = D.require('data/log-files'); const v = part(); const h = await house(); assert.equal(h.n, 2); await D.require('analysis/energy-number').keep(h.id, { category: 'house', atemp: '100', table: 1, energy: { el: '5000' }, typical: true });
+    await load(); const files = D.require('data/log-files'); const v = part(); const h = await house(); const store = D.require('platform/storage/idb'); const NUMBER = 'analysis.energyNumber'; const number = await store.getSetting(NUMBER, null); assert.equal(h.n, 2); await D.require('analysis/energy-number').keep(h.id, { category: 'house', atemp: '100', table: 1, energy: { el: '5000' }, typical: true });
     const ops = /** @type {any[]} */ ([]); let refuse = 'Nej'; const view = D.require('ui/bearbeta/log-values').create({ datasetId: () => h.id, ops: () => ops, addAll: async (steps) => { if (refuse) return { refused: { error: refuse } }; for (const s of steps) ops.push(Object.assign({ tool: s.tool }, s.args)); return { refused: null }; } }); document.body.append(view.el); const q = (sel) => /** @type {any} */ (view.el.querySelector(sel));
     try {
       await view.show(await D.require('data/log-events').load(h.bytes)); assert.ok(q('[data-log-values-none]') && !q('[data-log-values-save]')); await view.count(); assert.equal(view.state.error, ''); const got = new Map(view.state.now.values.map((x) => [x.id, x]));
@@ -61,7 +61,7 @@
       const read = READ([event(1, file.sum), event(2, 'cd'.repeat(32))]); assert.deepEqual((await v.saved(read, h.id)).map((x) => !!x.occasion).sort(), [false, true]); assert.equal((await v.gather(h.id, read)).occasions.length, 1, 'only what is saved goes into the export');
       await view.show(read); assert.ok(q('[data-log-values-rows]') && q('[data-log-values-lost="1"]')); await D.require('analysis/energy-number').keep(h.id, { category: 'house', atemp: '100', table: 1, energy: { el: '6000' }, typical: true }); await view.count(); const row = q('[data-log-values-compare] [data-log-values-row="energy.etal"]'); assert.ok(row && row.lastElementChild.textContent.startsWith('+18'), row && row.textContent); assert.equal(q('[data-log-values-row="kept.share"]').getAttribute('data-why'), '');
       assert.equal(Array.from(view.el.querySelectorAll('dm-button')).filter((x) => !(x.getAttribute('title') || x.querySelector('button[data-tip]'))).length, 0, 'every button has a tip');
-    } finally { view.destroy(); view.el.remove(); await D.require('data/datasets').remove(h.id).catch(() => null); }
+    } finally { view.destroy(); view.el.remove(); await D.require('data/datasets').remove(h.id).catch(() => null); if (number === null) await store.deleteSetting(NUMBER); else await store.setSetting(NUMBER, number); }
     return 'ok';
   }, 180000);
 

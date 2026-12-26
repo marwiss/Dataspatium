@@ -339,7 +339,7 @@
         : x.kind === 'stair' ? new ol.geom.GeometryCollection(x.rings.map((r) => new ol.geom.Polygon([r.concat([r[0]])])).concat(wayOf(x))) : x.kind === 'space' ? new ol.geom.Point(x.at) : new ol.geom.Polygon([x.ring.concat([x.ring[0]])]));
       /** A stair's walking line, with an arrow where it ends. */
       function wayOf(x) {
-        const line = x.line; const [p, q] = line.slice(-2); const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; const u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; const a = Math.min(0.2, l / 3);
+        const line = x.line; const [p, q] = line.slice(-2); const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; const u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; const a = x.spiral ? 0.15 : Math.min(0.2, l / 3);
         const barb = (k) => [q[0] - a * u[0] - k * a * 0.5 * u[1], q[1] - a * u[1] + k * a * 0.5 * u[0]];
         return [new ol.geom.LineString(line), new ol.geom.LineString([barb(1), q, barb(-1)])];
       }

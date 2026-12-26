@@ -34,18 +34,20 @@
         try { s.line = await checks.run(now()); } catch (err) { s.error = String((err && err.message) || err); }
         s.busy = false; draw();
       }
-      /** One check's cell: a number counts places found, and the findings they are of stand under it, as in the check's own row (J147). @param {any} r @param {string} check */
+      /** One check's answer in a run: a number counts places found, and the findings they are of stand under it, as in the check's own row (J147). @param {any} r @param {string} check */
       function cell(r, check) {
-        if (!r) return h('td', { class: 'dm-num', text: '–' });
+        if (!r) return h('span', { text: '–' });
         const diff = r.before === null || r.n === null ? 0 : r.n - r.before;
-        return h('td', { class: 'dm-num', 'data-version-state': r.state, title: r.error || (r.python ? t('model.ids.python.n', { n: r.python }) : null) },
+        return h('div', { 'data-version-state': r.state, title: r.error || (r.python ? t('model.ids.python.n', { n: r.python }) : null) },
           r.state === 'error' ? h('dm-badge', { kind: 'warn', text: t('versioncheck.failed') }) : [r.checks ? t('versioncheck.hits', { n: fmt(r.n) }) : fmt(r.n), diff ? ' ' : '', diff ? h('dm-badge', { kind: BADGE[r.state], text: (diff > 0 ? '+' : '−') + fmt(Math.abs(diff)) }) : null, r.checks && r.checks.length ? h('div', { class: 'dm-help dm-xs', 'data-version-findings': check, text: quality.outcome(check, { checks: r.checks }).text }) : null]);
       }
-      function table(line) {
+      /** The runs, the newest first, each with its checks under it: a panel is too narrow for a table with a column per check. */
+      function runsOf(line) {
         const list = Array.from(new Set(line.checks.concat(line.runs.flatMap((r) => Object.keys(r.results)))));
-        return h('div', { class: 'dm-table-wrap' }, h('table', { class: 'dm-table dm-small', 'data-version-runs': String(line.runs.length) },
-          h('thead', null, h('tr', null, h('th', { scope: 'col', text: t('versioncheck.run') }), list.map((c) => h('th', { scope: 'col', class: 'dm-num', text: nameOf(c) })))),
-          h('tbody', null, line.runs.slice(0, 8).map((r, i) => { const got = checks.against(line, i); return h('tr', null, h('th', { scope: 'row', text: [r.label || t('versioncheck.why.' + r.why), i18n.formatDateTime(r.at)].join(' · ') }), list.map((c) => cell(got[c], c))); }))));
+        return h('div', { class: 'dm-stack-sm', 'data-version-runs': String(line.runs.length) }, line.runs.slice(0, 8).map((r, i) => {
+          const got = checks.against(line, i); const kv = /** @type {any} */ (h('dm-kv')); kv.items = list.map((c) => ({ label: nameOf(c), value: cell(got[c], c) }));
+          return h('div', { class: 'dm-stack-sm' }, h('h4', { class: 'dm-small', text: [r.label || t('versioncheck.why.' + r.why), i18n.formatDateTime(r.at)].join(' · ') }), kv);
+        }));
       }
       function draw() {
         s.auto = watch.running(ds.id);
@@ -65,7 +67,7 @@
             ui.button({ label: t('versioncheck.now'), icon: 'play', size: 'sm', loading: s.busy || s.auto, title: t('versioncheck.now.hint'), 'data-version-run': '', onClick: run })) : null,
           s.auto ? h('dm-progress', { indeterminate: true, label: t('versioncheck.running'), 'data-version-running': '' }) : null,
           s.error ? h('p', { class: 'dm-error dm-small', 'data-version-error': '', text: s.error }) : null, consentWay.button(s.error, run),
-          s.line && s.line.runs.length ? table(s.line) : null);
+          s.line && s.line.runs.length ? runsOf(s.line) : null);
       }
       draw();
       load().catch(fail);

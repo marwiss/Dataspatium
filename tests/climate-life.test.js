@@ -12,7 +12,7 @@
   const f = D.require('tests/strip-fixture');
   const load = () => D.ensure(['analysera'], () => D.require('analysis/climate-life'));
   const near = (a, b) => typeof a === 'number' && Math.abs(a - b) < 1e-6;
-  const KEYS = ['klimat:databas', 'klimat:resurser', 'klimat:kategorier', 'klimat:epd', 'klimat:byggplats', 'klimat:livscykel', 'klimat:livscykel:material', 'analysis.energyNumber'];
+  const KEYS = ['klimat:databas', 'klimat:resurser', 'klimat:kategorier', 'klimat:epd', 'klimat:byggplats', 'klimat:livscykel', 'klimat:livscykel:material', 'klimat:tidigare', 'analysis.energyNumber'];
   const row = (id, key, category, rule, mass, gwp) => ({ id, key, label: key, category, rule, volume: null, area: null, mass, resource: null, gwp, specific: null, epd: null, epdReason: '' });
   const ROWS = [row(1, 'm:betong', 'barande', 'frame', 1000, { a1a3: 100, a4: 10, a5: 5, total: 115 }), row(2, 'm:gips', 'inner', 'partition', 100, { a1a3: 20, a4: 2, a5: 1, total: 23 }),
     row(3, 'm:ror', 'ingar_inte', 'services', null, null), row(4, 'm:trä', 'ingar_inte', 'furnishing', 50, { a1a3: 5, a4: 0, a5: 0, total: 5 }), row(5, 'm:x', 'oklar', 'proxy', 50, { a1a3: 5, a4: 0, a5: 0, total: 5 })];
@@ -191,6 +191,7 @@
       await f.waitFor(() => at('[data-life-module="a1a3"]'), 60000, 'the modules'); assert.ok(Number(at('[data-life-module="a1a3"]').dataset.value) > 0, 'the declaration\'s A1–A3');
       assert.ok(at('[data-life-module="c3"]').dataset.status === 'missing' && at('[data-life-module="c3"]').dataset.value === '' && at('[data-life-open="missing"]').textContent.includes('C3'), 'no value of the app\'s own');
       const table = at('[data-life-table]').getBoundingClientRect(); assert.ok(table.right <= at('[data-life-table]').closest('.dm-card').getBoundingClientRect().right, 'the table stays in its card');
+      const narrow = at('[data-life-table]').closest('.dm-card'); narrow.style.width = '330px'; assert.ok(narrow.scrollWidth <= narrow.clientWidth + 1, `nor does it widen a narrow card: ${narrow.scrollWidth} of ${narrow.clientWidth}`); narrow.style.width = '';
       // The model's own declaration of the roof.
       const roof = await f.waitFor(() => at('[data-life-model][data-module="c4"]'), 20000, 'the roof\'s declaration'); assert.equal(roof.querySelector('[data-life-why]').dataset.lifeWhy, 'indicator'); await pick('[data-life-model] [data-life="indicator"]', 'GWP-fossil');
       await f.waitFor(() => { const w = at('[data-life-model] [data-life-why]'); return w && w.dataset.lifeWhy === ''; }, 20000, 'counted'); const roofs = Number((await module('c4', 'part')).dataset.value); assert.ok(roofs > 0, 'the roof\'s volume times the value');

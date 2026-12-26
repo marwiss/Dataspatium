@@ -16,7 +16,7 @@
   const D = globalThis.Dataspatium;
   D.define('data/germany-boundary', ['data/geo', 'data/plan-check'], (geo, planCheck) => {
     /** Land use on which an Abstandsfläche may lie when the area is public, by the service's own words. */
-    const OPEN = /verkehr|stra(ß|ss)e|\bweg|platz|grünanlage|park|gewässer|fluss|bach|hafen|\bsee\b/i;
+    const OPEN = /verkehr|stra(ß|ss)e|\bweg|platz|gr(ü|ue)nanlage|park|gew(ä|ae)sser|fluss|bach|hafen|\bsee\b/i;
     /** How far beyond the edge the neighbour's land is read, and how near an edge's middle another parcel lies to share it. */
     const BESIDE = 0.4;
     const NEXT = 0.1;
@@ -27,12 +27,13 @@
     const scaleAt = (e) => { const x = (e - 500000) / (0.9996 * 6383000); return 0.9996 * (1 + (x * x) / 2); };
 
     /**
-     * The service's features as parcels and land use, moved to SWEREF 99 TM. @param {any[]} features io/importers/gml features in EPSG:25832
-     * @param {number[]|null} [box] what was asked for in EPSG:25832: a parcel within it has all its buildings in the answer (`whole`)
+     * The service's features as parcels and land use, moved to SWEREF 99 TM. @param {any[]} features io/importers/gml features in the zone `epsg`
+     * @param {number[]|null} [box] what was asked for in that zone: a parcel within it has all its buildings in the answer (`whole`)
+     * @param {number} [epsg]
      * @returns {{parcels: Array<{id: string, label: string, area: number|null, whole: boolean, polygons: number[][][][]}>, uses: Array<{word: string, open: boolean, polygons: number[][][][]}>, buildings: Array<{polygons: number[][][][]}>}}
      */
-    function read(features, box = null) {
-      const zone = geo.TM_ZONES[25832];
+    function read(features, box = null, epsg = 25832) {
+      const zone = /** @type {any} */ (geo.TM_ZONES)[epsg];
       const moved = (/** @type {number[]} */ p) => { const w = geo.tmToWgs84(p[0], p[1], zone); return geo.wgs84ToSweref(w[0], w[1]); };
       const parcels = []; const uses = []; const buildings = []; const seen = new Set();
       for (const f of features || []) {
@@ -42,8 +43,8 @@
         const polygons = polygonsOf(f.geometry).map((/** @type {any} */ rings) => rings.map((/** @type {any} */ ring) => ring.map(moved)));
         if (!polygons.length) continue;
         if (/flurstueck$/i.test(f.type)) {
-          const no = [p.flstnrzae, p.flstnrnen].filter((x) => x !== undefined && x !== null && String(x)).join('/'); const area = Number(p.flaeche);
-          parcels.push({ id, label: [p.gemarkung, p.flur ? 'Flur ' + p.flur : '', no].filter(Boolean).join(', '), area: area > 0 ? area : null, whole: !!box && polygonsOf(f.geometry).every((/** @type {any} */ rings) => rings[0].every((/** @type {number[]} */ q) => q[0] >= box[0] && q[0] <= box[2] && q[1] >= box[1] && q[1] <= box[3])), polygons });
+          const no = [p.flstnrzae || p.flurstnr, p.flstnrnen].filter((x) => x !== undefined && x !== null && String(x)).join('/'); const area = Number(p.flaeche);
+          parcels.push({ id, label: [p.gemarkung, p.flur ? 'Flur ' + String(p.flur).replace(/^Flur /, '') : '', no].filter(Boolean).join(', '), area: area > 0 ? area : null, whole: !!box && polygonsOf(f.geometry).every((/** @type {any} */ rings) => rings[0].every((/** @type {number[]} */ q) => q[0] >= box[0] && q[0] <= box[2] && q[1] >= box[1] && q[1] <= box[3])), polygons });
         } else if (/nutzung$/i.test(f.type)) { const word = [p.nutzart, p.bez].filter(Boolean).join(', '); uses.push({ word, open: OPEN.test(word), polygons }); } else if (/^(\w+:)?gebaeudebauwerk$/i.test(f.type)) buildings.push({ polygons });
       }
       return { parcels, uses, buildings };
