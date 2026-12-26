@@ -2505,6 +2505,26 @@
         const plan = D.require('data/delivery-plan'); await s.app(); const rows = [['A-modell', 'Väggar, dörrar och fönster', 'Bygghandling', '2027-03-01', 'IFC4', 'Eva Exempel, Arkitekt AB', 'Nordbo Lindholm', '', 'Frågor till eva@example.org'], ['K-modell', 'Stommen', 'Bygghandling', '2027-03-01', 'IFC4', 'Konstruktör', 'Beställare', '', '']];
         const ds = await D.require('data/datasets').create({ name: 'Leveransplan Kvarnen', columns: plan.tableOf([]).columns, rows }); await s.listed(ds.id); await s.mode('kontrollera', ds); press(await until(() => q('[data-requirements-make]'), 'Kravdokument')); await until(() => q('[data-review-document-unsure]'), 'the names that may be either', 30000); await wait(300); await shot('osakra-namn');
       } },
+      // New in 0.8.1: the seals of penetrations, a number that may be a tax number, the edges without a guard, and another theme while a plan is measured.
+      { name: 'n081-brandtatning', widths: [390], async run() {
+        const ds = await s.model(D.require('tests/fixtures/fire-house').make().text, 'Brandhuset'); await s.mode('kontrollera', ds, 'fire-penetrations'); await shot('fore', { show: '[data-card="fire-penetrations"]' });
+        press('[data-fire-penetrations-run]'); await until(() => q('[data-fire-penetrations-check]'), 'the penetrations', 90000); await wait(500); await shot('kortet', { show: '[data-card="fire-penetrations"]' });
+        q('[data-fire-penetrations-check="B01"]').open = true; await shot('otatade', { show: '[data-fire-penetrations-check="B01"]' }); await shot('ej-provat', { show: '[data-firepen-unread]' });
+      } },
+      { name: 'n081-gissning', widths: [390], async run() {
+        const ds = await s.file('bescheide.csv', 'Vorgang;Text\n1;Bescheid 198/815/08152\n2;Frage an eva@example.org\n3;Fenster im Erdgeschoss', 'Bescheide'); await D.ensure(['share'], () => null); const review = D.require('ui/share/review');
+        void review.issue(null, { texts: { title: 'Bescheid 198/815/08152', comment: 'Frage an eva@example.org' }, server: 'Dataregium', project: 'Kvarnen' }); await until(() => q('[data-review-issue]'), 'the review of an issue'); await shot('arende'); q('dialog[open]').close(); await wait(300);
+        void review.review({ ui: { dialog: D.require('ui/overlays').dialog }, store: { get: () => ({ datasets: [{ id: ds.id, name: ds.name }], trash: [] }) } }, [ds.id], { to: { kind: 'menu' } }); await until(() => q('dialog[open]'), 'the review of a dataset'); await wait(1500); await shot('datamangd');
+      } },
+      { name: 'n081-kant-utan-racke', widths: [390], async run() {
+        await s.mode('kontrollera', await s.model(D.require('tests/house-fixture').house({ rail: false }).text, 'Huset utan räcke'), 'design'); press('[data-design-run]'); const found = await until(() => q('[data-design-check="D06"]'), 'Kant utan räcke', 90000); found.open = true; await wait(400); await shot('fynden', { show: '[data-design-check="D06"]' });
+      } },
+      { name: 'n081-tema', async run() {
+        const { line, now, at } = await photographed({}); press(line.querySelector('[data-plan-underlay-calibrate]')); await until(() => q('[data-plan-underlay-cal-measure]'), 'Kalibrera'); await wait(500); await clicks([at(2, 2.4)]);
+        const theme = D.require('ui/theme'); theme.set('light'); await wait(700); const plan = q('[data-model-plan] .dm-model-plan-map')._dmStorey; const point = JSON.stringify(now().state.cal.own); theme.set('dark'); await wait(900);
+        if (q('[data-model-plan] .dm-model-plan-map')._dmStorey !== plan || JSON.stringify(now().state.cal.own) !== point || !q('[data-plan-underlay-cal-measure]')) throw new Error('the measuring is lost with the theme'); await shot('matningen', { show: '[data-plan-underlay-cal-measure]' });
+        await until(() => q('[data-plan-underlay-cal-cancel]'), 'Avbryt'); press('[data-plan-underlay-cal-cancel]'); await wait(400); press(await until(() => q('[data-plan-underlay-straight]'), 'Räta upp')); await until(() => q('[data-plan-underlay-straight-panel]'), 'the four corners'); await wait(500); await shot('hornen', { show: '[data-plan-underlay-straight-panel]' });
+      } },
       { name: 'syn-ids-standard', async run() {
         const { bridge } = await D.ensure(['engines'], () => D.require('data/python-bridge')); const real = bridge.runIfcTemplateTable; const status = { types: ['IFCLABEL'], values: ['NEW', 'EXISTING', 'DEMOLISH', 'TEMPORARY'] }; const v = (x) => `<ids:simpleValue>${x}</ids:simpleValue>`;
         const prop = (name, value) => `<ids:property dataType="IFCLABEL" cardinality="required"><ids:propertySet>${v('Pset_WallCommon')}</ids:propertySet><ids:baseName>${v(name)}</ids:baseName>${value ? `<ids:value>${v(value)}</ids:value>` : ''}</ids:property>`;

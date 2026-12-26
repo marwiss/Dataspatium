@@ -280,6 +280,7 @@
       assert.ok(!w.fetched.some((/** @type {URL} */ u) => /Storgatan/.test(u.href)), 'the street stays here');
       w.fetched.length = 0; w.asked.length = 0;
       const no = await find('anna.prov@example.org'); assert.ok(!no.ok && no.error === t('commands.err.place.personal') && !w.fetched.length && !w.asked.length, JSON.stringify(no));
+      const maybe = await find('Provby 198/815/08152'); assert.ok(!maybe.ok && maybe.error === `${t('commands.err.place.personal')} ${t('review.guess.text')}` && !w.fetched.length && !w.asked.length, 'told as a guess: ' + JSON.stringify(maybe));
       w.allow = false; const denied = await find('Provby'); assert.ok(!denied.ok && w.asked.length === 1 && !w.fetched.length, 'a no sends nothing');
     });
     await asking('FI', async (w) => { const none = await find('Koeby'); assert.ok(!none.ok && none.error === t('commands.err.place.service') && !w.asked.length, 'a country without a service'); });
