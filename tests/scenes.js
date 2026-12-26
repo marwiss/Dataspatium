@@ -469,7 +469,7 @@
         await set('[data-model-tools-build="house.wingWidth"]', '6'); await clicks([[2, 1]]); await wait(800); await shot('vinkel'); await shot('fler-alternativ', { show: '[data-model-tools-build="house.type.ground"]' });
       } },
       { name: 'husmatt-matt', async run() {
-        await s.draw(await s.drawn({ style: true, arc: true })); await storey(); await s.menu('measure', 'walldims'); await shot('verktyget', { show: '.dm-right [data-model-tools-build]' });
+        await s.draw(await s.drawn({ style: true, arc: true })); await storey(); press('[data-model-tool="walldims"]'); await wait(500); await shot('verktyget', { show: '.dm-right [data-model-tools-build]' });
         await clicks([[4, 0.17]]); await wait(500); await shot('en-vagg'); await clicks([[9.83, 4]]); await wait(500); await shot('tva-vaggar'); await clicks([[13 + 3 * Math.cos(Math.PI / 4), 3 * Math.sin(Math.PI / 4)]]); await wait(500); await shot('bojd-vagg');
       } },
       // What the usability trial changed (P-2383 to P-2394), as a person meets it.
