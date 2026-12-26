@@ -97,13 +97,15 @@
     }
 
     /**
-     * Fetch the file. @param {ReturnType<typeof target>} link @param {any} [options] `onProgress(bytes, total)`
-     * @returns {Promise<File>}
+     * Fetch the file. An answer with an error has its `status` on the error.
+     * @param {ReturnType<typeof target>} link @param {any} [options] `onProgress(bytes, total)`; `until(response)` true once the headers are enough
+     * @returns {Promise<any>} the File, or null when `until` was content with the headers
      */
     async function get(link, options = {}) {
       if (link.size && link.size > MAX_BYTES) throw tooLarge();
       const res = await request(link.url, options);
-      if (!res.ok) throw new Error(t('url.err.status', { status: `${res.status}${res.statusText ? ' ' + res.statusText : ''}` }));
+      if (!res.ok) throw Object.assign(new Error(t('url.err.status', { status: `${res.status}${res.statusText ? ' ' + res.statusText : ''}` })), { status: res.status });
+      if (options.until && options.until(res)) { if (res.body) res.body.cancel().catch(() => {}); return null; }
       const type = (res.headers.get('content-type') || '').split(';')[0].trim(); const total = lengthOf(res);
       const name = plain(urlImport.fileName(link.url, type)) || link.name;
       if (/^text\/html$/i.test(type) && !/\.html?$/i.test(name)) throw new Error(t('link.err.page', { host: link.host }));

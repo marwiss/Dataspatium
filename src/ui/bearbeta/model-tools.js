@@ -4011,7 +4011,7 @@
       let types = null;
       function typesPanel() {
         if (!D.has('ui/bearbeta/type-library-panel')) return null;
-        if (!types) types = D.require('ui/bearbeta/type-library-panel').create({ datasetId: options.datasetId, marked: () => (options.marked ? options.marked() : []), types: options.types, ask: options.askUpdate, onFetch: options.onFetch, onShare: options.onShareLibrary, onFacts: options.onLibraryFacts, add: (name, args) => add(name, args) });
+        if (!types) types = D.require('ui/bearbeta/type-library-panel').create({ datasetId: options.datasetId, marked: () => (options.marked ? options.marked() : []), types: options.types, ask: options.askUpdate, onFetch: options.onFetch, onShare: options.onShareLibrary, onFacts: options.onLibraryFacts, onNewer: options.onLibraryNewer, add: (name, args) => add(name, args) });
         else types.render();
         return types.el;
       }

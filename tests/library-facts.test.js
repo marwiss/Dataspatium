@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Tests of what a library's file says of itself (P-3059): read without Python in three schemas, said twice, the step and the form Uppgifter om
- * biblioteket, a type's origin and two libraries with one name, and the command cde_send_library against a virtual server. With `?python=1`
+ * biblioteket, a type's origin and two libraries with one name, the command cde_send_library against a virtual server, and Sök nyare version
+ * (P-3048) at an address that a stand-in for the net answers. With `?python=1`
  * the core writes and reads the same facts, the people are taken out in the same step, and a type taken gets the file's version and licence.
  */
 (function () {
@@ -144,6 +145,76 @@
     } finally {
       opencde.projects = realProjects; if (connector) { await opencde.logout(connector).catch(() => {}); await D.require('api/connectors').remove(connector.id).catch(() => {}); } D.net.unvirtual('tests/library-facts-srv/');
     }
+  }, 60000);
+
+  const HOST = 'typer.example.org'; const LATEST = `https://${HOST}/open/latest/0b5c1f6e-1111-4222-8333-444455556677`;
+  const sumOf = (/** @type {string} */ text) => D.require('platform/digest').sha256Hex(new TextEncoder().encode(text));
+  /** A library whose file gives the address of the latest version opened. @param {any} [o] @param {string} [date] */
+  const at = (o = {}, date = SAID.date) => file(o.schema || 'IFC4', o).split(SAID.location).join(LATEST).replace(SAID.date, date);
+  /** The net and the consent in the place of the real ones: `answer` gives the response, `allow` the person's answer. @param {any} o @param {(calls: any[], asked: any[]) => Promise<any>} fn */
+  async function served(o, fn) {
+    const consent = D.require('platform/consent'); const real = globalThis.fetch; const calls = /** @type {any[]} */ ([]); const asked = /** @type {any[]} */ ([]);
+    const had = localStorage.getItem('dataspatium.consent'); const state = had === 'granted' ? null : await consent.state('url'); localStorage.removeItem('dataspatium.consent');
+    globalThis.fetch = /** @type {any} */ (async (/** @type {any} */ input, /** @type {any} */ init) => { const url = String((input && input.url) || input); if (!url.startsWith('https://' + HOST)) return real.call(globalThis, input, init); calls.push([url, init]); return o.answer(); });
+    try { await consent.set('url', null); consent.setAsker(async (/** @type {string} */ purpose, /** @type {any} */ info) => { asked.push([purpose, info.host, !!info.perHost]); return { allow: o.allow !== false, remember: false }; }); return await fn(calls, asked); } finally {
+      globalThis.fetch = real; consent.setAsker(null); await consent.setHost('url', HOST, null); await consent.set('url', state); if (had !== null) localStorage.setItem('dataspatium.consent', had);
+    }
+  }
+  /** @param {string} text @param {any} [headers] */
+  const ifc = (text, headers = {}) => new Response(text, { headers: Object.assign({ 'content-type': 'application/x-step' }, headers) });
+  const failure = async (/** @type {() => any} */ fn) => { try { await fn(); return ''; } catch (err) { return String(/** @type {any} */ (err).message); } };
+
+  test('library version: the address in the file is asked after a yes for its host, and the same, none, another library and a wrong sum are told', async (assert) => {
+    await ready(); const versions = D.require('data/library-version'); const mine = at(); const id = await read(mine, 'Typer med adress'); const own = await sumOf(mine);
+    await served({ allow: false, answer: () => ifc(mine) }, async (calls, asked) => { assert.ok(await failure(() => versions.look(id))); assert.deepEqual([calls.length, asked], [0, [['url', HOST, true]]], 'a no sends nothing'); });
+    let read_ = 0; const unread = { type: 'cors', status: 200, ok: true, headers: new Headers({ etag: `"${own}"`, 'content-type': 'application/x-step' }), body: { cancel: async () => {}, getReader: () => { read_++; throw new Error('read'); } } };
+    await served({ answer: () => unread }, async (calls) => {
+      const got = await versions.look(id); assert.deepEqual([got.state, got.address, got.there, read_], ['same', LATEST, null, 0], 'the sum is enough');
+      assert.deepEqual(calls.map(([url, i]) => [url, i.method, i.credentials, i.redirect, i.referrerPolicy]), [[LATEST, 'GET', 'omit', 'manual', 'no-referrer']]);
+    });
+    await served({ answer: () => ifc(mine) }, async () => assert.equal((await versions.look(id)).state, 'same', 'without a sum the file is compared'));
+    await served({ answer: () => new Response('', { status: 404 }) }, async () => assert.equal((await versions.look(id)).state, 'none'));
+    await served({ answer: () => ({ type: 'opaqueredirect', status: 0, ok: false, headers: new Headers() }) }, async () => assert.equal(await failure(() => versions.look(id)), t('link.err.redirect', { host: HOST })));
+    await served({ answer: () => ifc(at({ version: '4' }), { etag: `"${'0'.repeat(64)}"` }) }, async () => assert.equal(await failure(() => versions.look(id)), t('library.version.err.sum', { host: HOST })));
+    await served({ answer: () => ifc('inte ifc') }, async () => assert.equal(await failure(() => versions.look(id)), t('library.version.err.file', { host: HOST })));
+    await served({ answer: () => ifc(at({ version: '4' }).split(guid(2)).join(guid(52))) }, async () => {
+      const got = await versions.look(id); assert.deepEqual([got.state, got.bytes], ['other_library', null]); assert.ok(await failure(() => versions.take(got)), 'and cannot be taken');
+      assert.equal(await failure(() => D.require('ui/bearbeta/library-newer').run(id, {})), t('library.version.other', { host: HOST, name: SAID.name }));
+    });
+    const newer = at({ version: '4' }, '2026-12-20'); const sum = await sumOf(newer); await served({ answer: () => ifc(newer, { etag: `"${sum}"` }) }, async () => { const got = await versions.look(id); assert.deepEqual([got.state, got.here.version, got.there.version, got.older, got.same_version, got.license_changed, got.own_changes], ['different', '3', '4', false, false, false, 0]); });
+    await served({ answer: () => ifc(at({ plain: false }, '2026-11-01').replace('CC BY 4.0', 'Annan')) }, async () => { const got = await versions.look(id); assert.deepEqual([got.state, got.older, got.same_version, got.license_changed], ['different', true, true, true]); });
+    // A file without an address, or with one that others cannot open, is told and asks nothing.
+    const none = await read(file('IFC4', { plain: true }), 'Utan adress'); const plainHttp = await read(at().split('https://').join('http://'), 'Bara http');
+    await served({ answer: () => ifc(newer) }, async (calls, asked) => { for (const [x, name] of [[none, 'Utan adress'], [plainHttp, 'Bara http']]) assert.equal(await failure(() => versions.look(x)), t('library.version.err.address', { name })); assert.deepEqual([calls.length, asked.length], [0, 0]); });
+    // The command reads the same and changes nothing.
+    await served({ answer: () => ifc(newer) }, async () => {
+      const out = await D.require('data/commands').run('check_library_version', { library: id }); assert.ok(out.ok, out.error);
+      assert.deepEqual([out.result.state, out.result.address, out.result.here.version, out.result.there.version, out.result.there.date, out.result.own_changes, out.result.bytes], ['different', LATEST, '3', '4', '2026-12-20', 0, undefined]);
+      assert.equal(await sumOf(new TextDecoder().decode((await D.require('data/model').original(id)).bytes)), own, 'the library is as it was');
+      const alone = await D.require('data/commands').run('check_library_version', { library: id }, { unattended: true }); assert.ok(!alone.ok, 'never without anyone there');
+    });
+  }, 60000);
+
+  test('library version: the button in the panel takes the version the person chooses, the types that differ are then offered, and undo gives the old file back', async (assert) => {
+    await ready(); const mine = at(); const newer = at({ version: '4' }, '2026-12-20').replace("'CC BY 4.0'", "'Annan licens'"); const id = await read(mine, SAID.name); const original = async () => new TextDecoder().decode((await D.require('data/model').original(id)).bytes);
+    const house = await read(at({ more: [`#40=IFCLIBRARYREFERENCE($,'${WALL}','YV-21',$,$,#22);`, `#41=IFCRELASSOCIATESLIBRARY('${guid(41)}',$,$,$,(#4),#40);`] }).split(guid(2)).join(guid(62)), 'Huset med typer');
+    const panel = D.require('ui/bearbeta/type-library-panel').create({ datasetId: () => house, marked: () => [], add: () => true, onNewer: (/** @type {string} */ x, /** @type {object} */ v) => D.require('ui/bearbeta/library-newer').run(x, v) });
+    document.body.appendChild(panel.el); const button = () => /** @type {any} */ (panel.el.querySelector('[data-type-library-newer]')); const idle = () => !panel.state.loading && !panel.state.looking;
+    try {
+      await waitFor(() => idle() && button(), 10000, 'the button'); panel.state.lib = id; await panel.load(); assert.equal(panel.state.address, LATEST);
+      const mineRow = () => panel.state.stale.filter((/** @type {any} */ x) => [x.library, ...x.others.map((/** @type {any} */ y) => y.library)].includes(id)).length; assert.equal(mineRow(), 0);
+      await served({ answer: () => ifc(newer, { etag: '' }) }, async (calls, asked) => {
+        await panel.load(); assert.deepEqual([calls.length, asked.length], [0, 0], 'nothing is asked before the press');
+        await answering((o) => { assert.ok(/3/.test(o.body.querySelector('[data-library-newer-row="version"]').textContent) && /4/.test(o.body.querySelector('[data-library-newer-row="version"]').textContent)); return false; }, async () => { button().click(); await waitFor(() => calls.length === 1 && idle(), 10000, 'left'); });
+        assert.equal(await original(), mine, 'left as it was');
+        await answering((o) => { const go = o.actions.find((/** @type {any} */ x) => x.check); assert.equal(go.check(), false, 'the other licence is accepted first'); o.body.querySelector('[data-library-newer-license]').checked = true; assert.equal(go.check(), true); return true; }, async () => { button().click(); await waitFor(() => calls.length === 2 && idle(), 20000, 'taken'); });
+        assert.equal(panel.state.error, ''); assert.equal(panel.el.querySelector('[data-type-library-shared]').textContent, t('library.version.done', { name: SAID.name, version: '4' }));
+        assert.equal(await original(), newer, 'byte for byte'); assert.ok((await datasets.listVersions(id)).some((/** @type {any} */ v) => v.label === t('library.version.saved', { version: '4', host: HOST })), 'the one before is kept');
+        assert.equal(mineRow(), 1, 'the type taken at version 3 is offered as version 4 has it');
+        const again = await D.require('data/library-version').look(id); assert.deepEqual([again.state, again.own_changes], ['same', 0]);
+      });
+      await D.require('data/recipes').undo(id); assert.equal(await original(), mine, 'undone');
+    } finally { panel.gallery.destroy(); panel.el.remove(); }
   }, 60000);
 
   test('library facts: the core writes what the form says, reads what the app reads, takes the people out, and a type taken says where it came from', async (assert) => {
