@@ -42,9 +42,9 @@
         seen.add(id);
         const polygons = polygonsOf(f.geometry).map((/** @type {any} */ rings) => rings.map((/** @type {any} */ ring) => ring.map(moved)));
         if (!polygons.length) continue;
-        if (/flurstueck$/i.test(f.type)) {
-          const no = [p.flstnrzae || p.flurstnr, p.flstnrnen].filter((x) => x !== undefined && x !== null && String(x)).join('/'); const area = Number(p.flaeche);
-          parcels.push({ id, label: [p.gemarkung, p.flur ? 'Flur ' + String(p.flur).replace(/^Flur /, '') : '', no].filter(Boolean).join(', '), area: area > 0 ? area : null, whole: !!box && polygonsOf(f.geometry).every((/** @type {any} */ rings) => rings[0].every((/** @type {number[]} */ q) => q[0] >= box[0] && q[0] <= box[2] && q[1] >= box[1] && q[1] <= box[3])), polygons });
+        if (/flurstueck(e)?$/i.test(f.type)) {
+          const no = [p.flstnrzae || p.flurstnr || p.zae, p.flstnrnen || p.nen].filter((x) => x !== undefined && x !== null && String(x)).join('/'); const area = Number(p.flaeche || p.afl); const flur = p.flur || p.fln;
+          parcels.push({ id, label: [p.gemarkung || p.namgmk, flur ? 'Flur ' + String(flur).replace(/^Flur /, '') : '', no].filter(Boolean).join(', '), area: area > 0 ? area : null, whole: !!box && polygonsOf(f.geometry).every((/** @type {any} */ rings) => rings[0].every((/** @type {number[]} */ q) => q[0] >= box[0] && q[0] <= box[2] && q[1] >= box[1] && q[1] <= box[3])), polygons });
         } else if (/nutzung$/i.test(f.type)) { const word = [p.nutzart, p.bez].filter(Boolean).join(', '); uses.push({ word, open: OPEN.test(word), polygons }); } else if (/^(\w+:)?gebaeudebauwerk$/i.test(f.type)) buildings.push({ polygons });
       }
       return { parcels, uses, buildings };
@@ -98,8 +98,8 @@
     }
 
     /**
-     * The building on its plot. @param {any} building data/plan-check buildingOf @param {ReturnType<typeof read>} data
-     * @returns {{why: 'none'|'over'|null, labels: string[], area: number|null, least: number|null, facades: Array<{distance: number, open: boolean, beside: string}|null>, cell: number}}
+     * The building on its plot. @param {any} building data/plan-check buildingOf @param {ReturnType<typeof read> & {landless?: boolean}} data
+     * @returns {{why: 'none'|'over'|null, labels: string[], area: number|null, least: number|null, facades: Array<{distance: number, open: boolean, beside: string, landless?: boolean}|null>, cell: number, landless?: boolean}}
      *   `area` the parcels' official areas together, null when one has none; `why`: it stands in no parcel of the answer, or partly so
      */
     function measure(building, data) {
@@ -112,11 +112,11 @@
         const hit = f && f.from && f.out ? straight(f, plot.edge) : null; if (!hit) return null;
         const beyond = [hit.at[0] + f.out[0] * BESIDE, hit.at[1] + f.out[1] * BESIDE];
         const use = data.uses.find((x) => x.polygons.some((rings) => inside(beyond, rings)));
-        return { distance: r2(hit.distance / k), open: !!use && use.open, beside: use ? use.word : '' };
+        return Object.assign({ distance: r2(hit.distance / k), open: !!use && use.open, beside: use ? use.word : '' }, data.landless ? { landless: true } : {});
       });
       const all = plot.edge.map((line) => planCheck.edgeDistance(outline, line)).filter((d) => d !== null); const least = all.length ? Math.min(...all) : null;
       return { why: plot.outside > 0.01 ? 'over' : null, labels: plot.parcels.map((p) => p.label), area: plot.parcels.every((p) => p.area !== null) ? r2(plot.parcels.reduce((s, p) => s + p.area, 0)) : null,
-        least: least === null ? null : r2(least / k), facades, cell: none.cell };
+        least: least === null ? null : r2(least / k), facades, cell: none.cell, landless: !!data.landless };
     }
     const shoelace = (/** @type {number[][]} */ r) => { let s = 0; for (let i = 0; i + 1 < r.length; i++) s += (r[i][0] - r[0][0]) * (r[i + 1][1] - r[0][1]) - (r[i + 1][0] - r[0][0]) * (r[i][1] - r[0][1]); return Math.abs(s) / 2; };
     const areaOf = (/** @type {number[][][][]} */ polygons) => polygons.reduce((t, rings) => t + rings.reduce((s, r, i) => s + (i ? -1 : 1) * shoelace(r), 0), 0);

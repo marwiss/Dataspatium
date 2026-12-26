@@ -91,7 +91,7 @@
       if (o.fetch) {
         const outline = building.outline && building.outline.length >= 4 ? building.outline : building.ring;
         if (!parts.place || !outline.length || !outline.every((/** @type {number[]} */ p) => Number.isFinite(p[0]) && Number.isFinite(p[1]))) throw new Error(t('germany.err.place'));
-        const land = await parcels.fetchAround(code, outline, { buildings: o.law === '34' }); near = Object.assign(boundary.measure(building, land), { credit: land.credit, around: o.law === '34' ? boundary.around(building, land) : null, houses: apart.list.length > 1 ? apart.list.map((b) => boundary.measure(b, land)) : [] });
+        const land = await parcels.fetchAround(code, outline, { buildings: o.law === '34' }); near = Object.assign(boundary.measure(building, land), { credit: land.credit, around: o.law === '34' && !land.landless ? boundary.around(building, land) : null, houses: apart.list.length > 1 ? apart.list.map((b) => boundary.measure(b, land)) : [] });
       }
       const others = parts.place ? await othersOf(id, building, apart.list, o.list || [], terrain ? terrain.at : null, parts.parts) : { list: [], more: 0 };
       const plot = o.plot || (near && !near.why ? near.area : null);

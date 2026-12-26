@@ -41412,6 +41412,8 @@
     'germany.assume.low.BE': '3 m genügen vor einem Gebäude der Gebäudeklasse 1 oder 2 mit höchstens drei oberirdischen Geschossen (§ 6 Abs. 5 BauO Bln). Ob das Gebäude eines ist, sagt das Modell nicht.',
     'germany.assume.low.BB': '3 m genügen vor einem Gebäude der Gebäudeklasse 1 oder 2 mit höchstens drei oberirdischen Geschossen (§ 6 Abs. 5 BbgBO). Ob das Gebäude eines ist, sagt das Modell nicht.',
     'germany.assume.burn': 'Hat das Haus mehr als zwei Geschosse über dem Gelände, können Wände aus brennbaren Baustoffen 5 m erfordern (§ 8 Abs. 7 LBauO RP). Woraus die Wände bestehen, liest die App nicht.',
+    'germany.facade.landless.state': 'Die Liegenschaftskarte sagt hier nicht, wie das Land jenseits der Grenze genutzt wird. Ist es Straße, Wasser oder Grünfläche, darf die Abstandsfläche bis zu deren Mitte reichen.',
+    'germany.assume.around.landless': 'Die offene Liegenschaftskarte des Landes hat keine Gebäude, daher wird die Umgebung nicht gezeigt.',
     'rulelib.bare.home-storey': 'Wohnungen, die bis zu denen eines Geschosses ohne Treppe erreichbarer Wohnungen fehlen',
     'rulelib.bare.home-share': 'Wohnungen, die bis zur gesetzlichen Zahl ohne Treppe erreichbarer Wohnungen fehlen',
     'rulelib.cond.de.state.sill': 'Eine niedrigere Brüstung ist mit einer Umwehrung erlaubt, die das Modell nicht immer zeigt.',

@@ -232,7 +232,7 @@
       };
       add('area', building.area, around.map((/** @type {any} */ x) => x.area)); add('share', measures.plot ? r2(building.area / measures.plot) : null, around.map((/** @type {any} */ x) => x.share));
       add('edge', near && !near.why ? near.least : null, around.map((/** @type {any} */ x) => x.least)); add('ridge', measures.ridge, models.map((x) => x.ridge));
-      return { check: 'around', rule: 'BauGB § 34 Abs. 1', status: 'unknown', lines, assume: [!near || !near.around ? 'around.fetch' : lines.length ? '' : 'around.none', 'around.judge'].filter(Boolean) };
+      return { check: 'around', rule: 'BauGB § 34 Abs. 1', status: 'unknown', lines, assume: [near && near.landless ? 'around.landless' : !near || !near.around ? 'around.fetch' : lines.length ? '' : 'around.none', 'around.judge'].filter(Boolean) };
     }
 
     /** Metres within which another house is held against this one: twice the depth of a strip in front of a wall of 50 m. */
@@ -377,7 +377,7 @@
           if (has && needs) {
             status = has.distance >= needs.hi + MARGIN ? 'ok' : has.distance < needs.lo - MARGIN ? 'fail' : 'unknown';
             if (status !== 'ok') {
-              if (has.distance < 0.3) { status = 'unknown'; note = 'border'; } else if (has.open) { status = 'unknown'; note = 'open'; } else if (body.building.area <= v.small.area && h && h.lo <= v.small.height + TOL) { status = 'unknown'; note = 'garage'; }
+              if (has.distance < 0.3) { status = 'unknown'; note = 'border'; } else if (has.open) { status = 'unknown'; note = 'open'; } else if (has.landless) { status = 'unknown'; note = 'landless'; } else if (body.building.area <= v.small.area && h && h.lo <= v.small.height + TOL) { status = 'unknown'; note = 'garage'; }
               else if (status === 'fail' && o.inner && v.inner !== false && !wall.by) { status = 'unknown'; note = 'around'; }
             }
           }

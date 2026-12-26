@@ -41995,6 +41995,8 @@
     'germany.assume.low.BE': '3 m is enough for a building of Gebäudeklasse 1 or 2 with at most three storeys above ground (§ 6 Abs. 5 BauO Bln). The model does not say whether the building is one.',
     'germany.assume.low.BB': '3 m is enough for a building of Gebäudeklasse 1 or 2 with at most three storeys above ground (§ 6 Abs. 5 BbgBO). The model does not say whether the building is one.',
     'germany.assume.burn': 'If the house has more than two storeys above ground, walls of combustible material may need 5 m (§ 8 Abs. 7 LBauO RP). The app does not read what the walls are made of.',
+    'germany.facade.landless.state': 'The cadastral map here does not say what the land outside is used for. If it is a street, water or green space the distance may be counted to its middle.',
+    'germany.assume.around.landless': 'The state\'s open cadastral map has no buildings, so the surroundings are not shown.',
     'rulelib.bare.home-storey': 'Dwellings short of one storey\'s that can be reached without a stair',
     'rulelib.bare.home-share': 'Dwellings short of the number the act asks for that can be reached without a stair',
     'rulelib.cond.de.state.sill': 'A lower sill is allowed with a guard, which the model does not always show.',

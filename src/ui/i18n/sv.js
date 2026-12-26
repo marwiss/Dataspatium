@@ -42017,6 +42017,8 @@
     'germany.assume.low.BE': '3 m räcker för en byggnad i Gebäudeklasse 1 eller 2 med högst tre våningar över marken (§ 6 Abs. 5 BauO Bln). Modellen säger inte om byggnaden är en sådan.',
     'germany.assume.low.BB': '3 m räcker för en byggnad i Gebäudeklasse 1 eller 2 med högst tre våningar över marken (§ 6 Abs. 5 BbgBO). Modellen säger inte om byggnaden är en sådan.',
     'germany.assume.burn': 'Har huset fler än två våningar över marken kan väggar av brännbart material kräva 5 m (§ 8 Abs. 7 LBauO RP). Appen läser inte vad väggarna är gjorda av.',
+    'germany.facade.landless.state': 'Fastighetskartan här säger inte vad marken utanför används till. Är den gata, vatten eller grönområde får avståndet räknas till dess mitt.',
+    'germany.assume.around.landless': 'Delstatens öppna fastighetskarta har inga byggnader, så omgivningen visas inte.',
     'rulelib.bare.home-storey': 'Bostäder som fattas för att en vånings bostäder ska kunna nås utan trappa',
     'rulelib.bare.home-share': 'Bostäder som fattas för att så många som lagen kräver ska kunna nås utan trappa',
     'rulelib.cond.de.state.sill': 'En lägre bröstning är tillåten med ett räcke, vilket modellen inte alltid visar.',
