@@ -428,6 +428,7 @@
           remote.setAsker({
             confirm: () => overlays.dialog.confirm(t('remote.confirm'), { title: t('remote.switch') }),
             approve: (cmd, args, options) => D.require('ui/approve').approve(cmd, args, options),
+            joined: (name) => this.toast(t('remote.joined', { name }), { kind: 'info', timeout: 15000 }),
             log: (text, kind) => this.log(text, kind),
           });
           // The app's commands from the person's Python and R (dm_run): the same approval.
@@ -943,6 +944,9 @@
           } else if (mode === 'inhamta' && object.startsWith('?hamta=')) {
             // Inhämta shows what the link says; nothing is fetched before a press, and the address leaves the bar, so that a reload asks for nothing.
             this.setAddress('#/inhamta'); this.store.set({ pendingLink: { query: object.slice(1), at: Date.now() } }); return;
+          } else if (mode === 'hantera' && object.startsWith('bryggan?')) {
+            // The bridge's one-time link (P-2834): the code leaves the address at once, and nothing is called before the person's yes.
+            this.setAddress('#/hantera'); await D.ensure(['chat'], () => D.require('ui/settings/chat').fromLink(this.ctx, object)); return;
           } else if (mode === 'inhamta' && INHAMTA_TO_HANTERA.includes(object)) {
             // A new dataset and the saved fetches were Inhämta's and are Hantera's pages now: the old link opens them there.
             this.store.set({ pendingManage: { page: object, at: Date.now() } });
