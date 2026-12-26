@@ -99,11 +99,11 @@
       // The modelling operations for programs on the computer (PLAN AE) are the model's (DS-48).
       'cmd:query_model': 'kind.model', 'cmd:check_model_changes': 'kind.model', 'cmd:change_model': 'kind.model',
       'cmd:find_elements': 'kind.model', 'cmd:read_element': 'kind.model', 'cmd:list_rooms': 'kind.model', 'cmd:suspect_classes': 'kind.model', 'cmd:compare_versions': 'kind.model',
-      'cmd:list_quantities': 'kind.model', 'cmd:create_quantity_list': 'kind.model', 'cmd:compute_climate': 'kind.model',
+      'cmd:list_quantities': 'kind.model', 'cmd:create_quantity_list': 'kind.model', 'cmd:list_versions': 'documents', 'cmd:create_version': 'documents', 'cmd:restore_version': 'documents', 'cmd:list_issues': 'cde.bcf', 'cmd:create_issue': 'cde.bcf', 'cmd:change_issue': 'cde.bcf', 'cmd:cde_read_topic': 'cde.bcf', 'cmd:compute_climate': 'kind.model',
       // Plans and map layers are changed with the AI panel's tools, and a DXF drawing is a model's kind.
       'cmd:query_plan': 'ai.panel', 'cmd:check_plan_changes': 'ai.panel', 'cmd:change_plan': 'ai.panel', 'cmd:query_layer': 'ai.panel', 'cmd:check_layer_changes': 'ai.panel', 'cmd:change_layer': 'ai.panel',
       'cmd:check_drawing_changes': 'kind.model', 'cmd:change_drawing': 'kind.model',
-      'cmd:list_sheets': 'kind.model', 'cmd:list_sheet_settings': 'kind.model', 'cmd:add_sheet': 'kind.model', 'cmd:update_sheet': 'kind.model', 'cmd:delete_sheet': 'kind.model', 'cmd:update_title_block': 'kind.model', 'cmd:render_sheet': 'kind.model',
+      'cmd:list_sheets': 'kind.model', 'cmd:list_sheet_settings': 'kind.model', 'cmd:check_sheets': 'kind.model', 'cmd:create_sheets': 'kind.model', 'cmd:add_sheet': 'kind.model', 'cmd:update_sheet': 'kind.model', 'cmd:delete_sheet': 'kind.model', 'cmd:update_title_block': 'kind.model', 'cmd:render_sheet': 'kind.model',
       'cmd:add_underlay': 'kind.model', 'cmd:list_underlays': 'kind.model', 'cmd:delete_underlay': 'kind.model', 'cmd:read_drawing_parts': 'kind.model', 'cmd:read_drawing_look': 'kind.model', 'cmd:change_drawing_look': 'kind.model',
       'cmd:check_ids': 'kind.model', 'cmd:check_schema': 'kind.model', 'cmd:find_clashes': 'kind.model',
       'cmd:list_type_libraries': 'kind.model', 'cmd:read_section': 'kind.model', 'cmd:search_bsdd': 'kind.model', 'cmd:render_view': 'kind.model', 'cmd:render_section': 'kind.model',

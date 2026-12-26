@@ -7,6 +7,86 @@
       "functions": [
         "check:model-description"
       ]
+    },
+    {
+      "task": "P-2871",
+      "reason": "the coordination model as an object of its own",
+      "most": 1,
+      "functions": [
+        "module:coordination"
+      ]
+    },
+    {
+      "task": "P-2872",
+      "reason": "a new table out of others: joined, grouped or put together",
+      "most": 1,
+      "functions": [
+        "module:derive"
+      ]
+    },
+    {
+      "task": "P-2873",
+      "reason": "design alternatives of a model",
+      "most": 1,
+      "functions": [
+        "module:design-options"
+      ]
+    },
+    {
+      "task": "P-2874",
+      "reason": "a DXF drawing as geodata",
+      "most": 1,
+      "functions": [
+        "module:dxf-geo"
+      ]
+    },
+    {
+      "task": "P-2875",
+      "reason": "cut and fill",
+      "most": 1,
+      "functions": [
+        "module:earthworks"
+      ]
+    },
+    {
+      "task": "P-2876",
+      "reason": "an IFC5 graph of a model, tier Experimental",
+      "most": 1,
+      "functions": [
+        "module:ifcx-from-model"
+      ]
+    },
+    {
+      "task": "P-2877",
+      "reason": "files in the building's diary",
+      "most": 1,
+      "functions": [
+        "module:log-files"
+      ]
+    },
+    {
+      "task": "P-2878",
+      "reason": "text read in pictures and scanned pages",
+      "most": 1,
+      "functions": [
+        "module:ocr"
+      ]
+    },
+    {
+      "task": "P-2879",
+      "reason": "elements given to the tasks of a schedule by rules",
+      "most": 1,
+      "functions": [
+        "module:schedule-rules"
+      ]
+    },
+    {
+      "task": "P-2880",
+      "reason": "setting-out points",
+      "most": 1,
+      "functions": [
+        "module:set-out"
+      ]
     }
   ],
   "by_hand": [
@@ -179,6 +259,36 @@
       "reason": "Kept by the app itself: the GlobalId of the drawing the model has (model.create_drawing), so that it is updated and not made twice.",
       "functions": [
         "sheet:ifc"
+      ]
+    },
+    {
+      "reason": "Two copies are joined and the person settles what both have changed, or a file comes back from another program or from the document's other home.",
+      "functions": [
+        "module:collab",
+        "module:plan-merge",
+        "module:ifc-merge",
+        "module:ifc-edit",
+        "module:home-link",
+        "module:same-file",
+        "module:work-copies"
+      ]
+    },
+    {
+      "reason": "A setting or a memory of the app's own: the status that what is drawn gets, issue templates, which table a requirement is read in, what is watched and what the top bar reminds of.",
+      "functions": [
+        "module:draw-status",
+        "module:issue-templates",
+        "module:loin-standards",
+        "module:log-due",
+        "module:redraw-rounds",
+        "module:server-watch",
+        "module:watches"
+      ]
+    },
+    {
+      "reason": "The questions of a checklist are the person's own, answered on the building site's phone.",
+      "functions": [
+        "module:site-checklists"
       ]
     }
   ],

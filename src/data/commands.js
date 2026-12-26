@@ -19,10 +19,10 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands) => {
       const t = (k, p) => D.t(k, p);
-      const MAX_ROWS = 200;
+      const MAX_ROWS = 200; const MAX_PARTS = 500;
       const MAX_TEXT = 8000;
       const MAX_FILES = 50;
       /** @type {Map<string, any>} */ const registry = new Map();
@@ -598,7 +598,7 @@
        * @param {string} name @param {any} args @returns {Promise<{steps?: Array<{n: string, title: string, error?: string, args: any}>, code?: string}|null>}
        */
       async function explain(name, args) {
-        const asked = resolve(name, args); const a = asked.args || {}; const kind = /^change_(model|plan|layer|drawing)$/.exec(asked.name);
+        const asked = resolve(name, args); const a = asked.args || {}; const like = registry.get(asked.name); if (like && like.explain) return like.explain(present(laid(asked.name, a))); const kind = /^change_(model|plan|layer|drawing)$/.exec(asked.name);
         if (kind) {
           const list = JSON.parse(a.steps); const d = kind[1] === 'model' ? await modelDataset(a.dataset) : null;
           const said = d ? (await changeSetOf(d.id, a.steps)).steps : await places.said(kind[1], a.dataset, a.steps);
@@ -632,7 +632,8 @@
         if (type === 'export') {
           // `original` is the format the dataset's own file has.
           const own = p.format === 'original' ? D.require('io/export').originalFormat(await datasets.get(p.datasetId)) : null;
-          return commandFiles.origin([p.datasetId], { format: p.format === 'original' ? (own && own.id) || '' : p.format });
+          const chosen = ['sheets', 'storeys', 'paper', 'scale'].some((k) => p[k]) ? await D.ensure(['export'], () => D.require('io/export-choice').of(p.datasetId, p.format, p)) : null;
+          return commandFiles.origin([p.datasetId], { format: p.format === 'original' ? (own && own.id) || '' : p.format, chosen });
         }
         if (type === 'document') return commandFiles.origin([p.datasetId]);
         if (type === 'chart') { const c = await charts.get(p.chartId); return commandFiles.origin([(c && c.datasetId) || ''], { all: !!(c && c.datasetId && ['vega', 'd3'].includes(c.kind)) }); }
@@ -676,7 +677,7 @@
       fromStep('document', 'generate_document',
         async (a) => ({ documentId: (await item('documents', a.document, 'document')).id, datasetId: (await dataset(a.dataset)).id, format: a.format, groupColumn: a.group_column || '' }));
       fromStep('export', 'export_dataset',
-        async (a) => ({ datasetId: (await dataset(a.dataset)).id, format: a.format }));
+        async (a) => Object.assign({ datasetId: (await dataset(a.dataset)).id, format: a.format }, Object.fromEntries(['sheets', 'storeys', 'paper', 'scale'].filter((k) => a[k] && (!Array.isArray(a[k]) || a[k].length)).map((k) => [k, a[k]]))));
       define({ name: 'import_file', attended: true, run: (a, ctx = {}) => commandFiles.bring(a, ctx) });
       define({
         name: 'fetch_file', attended: true, sends: true,
@@ -857,6 +858,18 @@
         },
       });
       define({
+        name: 'cde_read_topic',
+        async run(a) {
+          const { opencde, connector } = await cde(a.source, 'cmd:cde_read_topic'); const p = await cdeProject(opencde, connector, a.project);
+          const tp = one(await opencde.allTopics(connector, p.project_id), a.topic, (x) => x.guid, (x) => x.title, 'topic'); const list = [Object.assign({}, tp, { title: tp.title || '' })];
+          const [said, about] = await Promise.all([opencde.fetchComments(connector, p.project_id, list), opencde.fetchComponents(connector, p.project_id, list)]);
+          const rows = (tb) => tb.rows.map((r) => Object.fromEntries(tb.columns.map((c, i) => [c, r[i] === undefined ? null : r[i]]))); const comments = rows(said); const parts = rows(about).filter((x) => x.ifc_guid);
+          return { topic: tp, comments: comments.slice(0, MAX_ROWS).map((c) => ({ guid: c.guid, author: c.author, date: c.date, comment: c.comment || '', viewpoint: c.viewpoint_guid })),
+            elements: parts.slice(0, MAX_PARTS).map((x) => ({ guid: x.ifc_guid, role: x.role, color: x.color, viewpoint: x.viewpoint_guid })),
+            viewpoints: new Set(parts.map((x) => x.viewpoint_guid)).size, truncated: comments.length > MAX_ROWS || parts.length > MAX_PARTS };
+        },
+      });
+      define({
         name: 'cde_create_topic',
         async run(a, ctx = {}) {
           const { opencde, connector } = await cde(a.source, 'cmd:cde_create_topic');
@@ -924,6 +937,8 @@
       sharedCommands.add({ define, dataset, modelDataset });
       // A drawing under a model and the parts read out of it (data/commands-underlays).
       underlayCommands.add({ define, dataset, modelDataset });
+      // The issues kept in the app (data/commands-issues).
+      issueCommands.add({ define, dataset, modelDataset });
       // The model's sheets and their title block (data/commands-sheets).
       sheetCommands.add({ define, dataset, modelDataset, keep, origin: commandFiles.origin });
       // A flow and a dashboard from scratch (data/commands-flows).

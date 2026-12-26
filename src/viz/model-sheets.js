@@ -1615,6 +1615,8 @@
       const c = await contextOf(ds);
       const saved = definition !== undefined ? definition : ((await D.require('data/datasets').get(ds.id)) || {}).drawings;
       const def = drawingsMod.normalise(saved, c.m.storeys.map((s) => s.name)); if (options.permit) for (const d of drawingsMod.flat(def.drawings)) d.permit = true;
+      // An export on another paper or in another scale than the sheets' own (io/export-choice); the definition itself stays as it is.
+      if (options.paper || options.scale) def.drawings = drawingsMod.normalise({ drawings: def.drawings.map((d) => Object.assign({}, d, options.paper ? { paper: options.paper } : {}, options.scale && drawingsMod.isDrawing(d) && d.kind !== 'schedule' ? { scale: options.scale } : {}, options.scale && d.also ? { also: d.also.map((x) => (drawingsMod.isDrawing(x) ? Object.assign({}, x, { scale: options.scale }) : x)) } : {})) }, c.m.storeys.map((s) => s.name)).drawings;
       // A plan of a storey without geometry is left out; the rest are numbered as they come.
       const kept = def.drawings.map((d) => d.kind === 'schedule' || drawingsMod.flat([d]).some((x) => (x.kind !== 'plan' && x.kind !== 'ceiling') || sheetStorey(c, x) >= 0));
       const numbers = new Map(); // of each drawing's sheet, for the marks (P-909)
@@ -1630,7 +1632,7 @@
         if (!kept[i]) continue;
         const table = tables.get(i);
         const first = n + 1; n += table ? table.length : 1;
-        if (typeof only === 'number' ? i !== only : typeof only === 'function' && !only(def.drawings[i])) { whole = false; continue; }
+        if (typeof only === 'number' ? i !== only : typeof only === 'function' && !only(def.drawings[i], i)) { whole = false; continue; }
         if (table) { table.forEach((o, k) => { o.site.page = pageOf([first + k, count]); sheets.push(Object.assign(o, { index: i, sheet: [first + k, count] })); if (options.measure) o.more = D.require('viz/sheet-numbers').more(dressed(o)); }); continue; }
         if (options.signal && options.signal.aborted) throw hiddenLines.stopped();
         const o = await sheetWith(c, def.drawings[i], all, [first, count], options.signal, options.measure);
@@ -1795,7 +1797,7 @@
     }
     /**
      * The model's rooms with their walls as drawings (P-911, data/interior-views), by storey and name.
-     * @param {any} ds @returns {Promise<Array<{id: number, name: string, storey: string, walls: Array<{name: string, length: number, drawing: any}>}>>}
+     * @param {any} ds @returns {Promise<Array<{id: number, name: string, storey: string, box: number[], walls: Array<{name: string, length: number, drawing: any}>}>>}
      */
     async function interiorsOf(ds) {
       const c = await contextOf(ds); const storeys = c.m.storeys.slice().sort((a, b) => a.floor - b.floor); const out = [];
@@ -1803,8 +1805,10 @@
         const i = storeys.findIndex((s) => r.z[0] <= s.floor + 0.5 && r.z[1] >= s.floor + 0.5 && !(s.elsewhere && s.elsewhere(r.id))); const name = r.name || t('drawing.interior.unnamed', { id: r.id });
         const got = interiors.of({ outline: plansMod.outlineOf(r.tris, true), z: r.z }, c.north); if (!got.length) continue;
         const walls = got.map((w, k) => { const same = got.filter((x) => x.compass === w.compass); const wall = t('drawing.interior.wall.' + w.compass) + (same.length > 1 ? ` ${same.indexOf(w) + 1}` : '');
-          const { height, ...drawing } = w.drawing; return { name: wall, length: w.length, at: k, drawing: Object.assign({ id: 'A', axis: 'y' }, drawing, { interior: { name: `${name}, ${wall}`, height } }) }; });
-        out.push({ id: r.id, name, storey: i < 0 ? '' : storeys[i].name, at: i, walls });
+          const { height, ...drawing } = w.drawing; return { name: wall, compass: w.compass, length: w.length, at: k, drawing: Object.assign({ id: 'A', axis: 'y' }, drawing, { interior: { name: `${name}, ${wall}`, height } }) }; });
+        const line = plansMod.outlineOf(r.tris, true); const [xs, ys] = [0, 1].map((j) => Array.from(line).filter((_v, k) => k % 2 === j));
+        const box = [xs, ys].map((v) => v.reduce((x, y) => Math.min(x, y), Infinity)).concat([xs, ys].map((v) => v.reduce((x, y) => Math.max(x, y), -Infinity)));
+        out.push({ id: r.id, name, storey: i < 0 ? '' : storeys[i].name, at: i, box, walls });
       }
       return out.sort((a, b) => a.at - b.at || a.name.localeCompare(b.name, undefined, { numeric: true }));
     }
@@ -1859,7 +1863,7 @@
       if (options.units !== 'sheet') {
         const ds = await D.require('data/datasets').get(id);
         if (!ds) throw new Error(t('drawing.err.none'));
-        const { sheets, name } = await sheetsOf(ds, undefined, undefined, options);
+        const { sheets, name } = await sheetsOf(ds, undefined, options.only, options);
         if (!sheets.length) throw new Error(t('drawing.err.none'));
         tellOf(sheets, options);
         return D.require('platform/turns').blob((await modelDxf.fromSheets(sheets, { units: options.units, name })).bytes, 'image/vnd.dxf');
