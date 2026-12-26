@@ -1056,6 +1056,9 @@
      "why": "it is that role's wall"
     }
    ],
+   "measures": [
+    {"name": "K-Bärande allrum", "quantity": "NetSideArea", "value": 6.3975, "why": "one made the wall 2.55 m high, one put a door in it"}
+   ],
    "defects": {
     "checks": {},
     "clashes": [],
