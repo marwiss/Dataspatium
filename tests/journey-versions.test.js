@@ -181,6 +181,7 @@
       await p.press('.dm-center [data-cde-merge-apply]', 'the choice made'); (await asks())[0].click();
       await waitFor(() => (p.see('.dm-center [data-cde-done]') || {}).textContent === t('mergerooms.ask.stopped'), 20000, 'told that nothing went'); assert.deepEqual([x.world.versions.length, starts() - before], [4, 0], 'nothing sent before the answer');
       assert.ok(p.see('.dm-center [data-cde-merge-rooms="due"]') && p.see('.dm-center [data-cde-merge-rooms-run]'), 'what is left stands with its button');
+      assert.ok(p.see('.dm-center [data-cde-merge="clean"] [data-cde-merge-chosen="1"]'), 'the choice told');
       await p.press('.dm-center [data-cde-send-version]', 'Skicka som version'); (await asks())[1].click();
       await through(() => p.see('.dm-center [data-cde-done]') && x.world.versions.length === 5, 60000, 'sent without them'); await waitFor(() => p.see('.dm-center [data-cde-merge-rooms-run]'), 20000, 'the button after the sending too').catch((err) => { throw new Error(`${err.message}: ${standing(p)}`); });
       assert.ok(x.world.versions[4].message.includes(t('mergerooms.ask.note', { names: 'Provrummet' })), 'the version says so: ' + x.world.versions[4].message); assert.equal((await rooms.due(x.a.id)).length, 1, 'and it is still to be done');
@@ -189,7 +190,6 @@
     await through(() => p.see('.dm-center [data-cde-done]') || p.see('.dm-center .dm-error'), 60000, 'sent with the choice').catch((err) => { throw new Error(`${err.message}: ${standing(p)}`); });
     const done = p.see('.dm-center [data-cde-done]');
     assert.ok(done && done.textContent.includes(t('cde.send.done.document', { name: 'hus.ifc', version: '5' })), 'version 5: ' + squash((outcome(p) || {}).textContent));
-    assert.ok(p.see('.dm-center [data-cde-merge="clean"] [data-cde-merge-chosen="1"]'), 'the choice told');
     const names = await namesOf(x.a.id);
     assert.deepEqual(x.walls.slice(0, 3).map((g) => names.get(g)), ['North wall', 'South wall', 'Name of A'], 'A has B\'s wall and their own name');
     assert.deepEqual(x.world.names(5).slice(0, 3), ['North wall', 'South wall', 'Name of A'], 'and so has the server');
