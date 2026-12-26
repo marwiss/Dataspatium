@@ -17,6 +17,7 @@
       model: { tile: 'newmodel', keys: { schema: 'schema', project: 'project', site: 'site', building: 'building', storey: 'storey', elevation: 'elevation' } },
       plan: { tile: 'newplan', keys: { municipality_code: 'kommunkod', crs: 'crs', boundary: 'boundary', description: 'description' } },
       detailed_plan: { tile: 'newdetailplan', keys: { municipality_code: 'kommunkod', crs: 'crs', designation: 'beteckning', purpose: 'syfte' } },
+      german_plan: { tile: 'newgermanplan', keys: { plan: 'kind', type: 'type', number: 'number', municipality: 'municipality', municipality_code: 'municipality_code', crs: 'crs', version: 'version', boundary_wkt: 'boundary_wkt' } },
       layer: { tile: 'newlayer', keys: { geometry: 'geometry', crs: 'crs', columns: 'columns' } },
       table: { tile: 'newtable', keys: { columns: 'columns' } },
     };
@@ -129,6 +130,7 @@
           const v = Object.assign({ name: a.name || '' }, Object.fromEntries(Object.entries(given).map(([k, x]) => [spec.keys[k], x])));
           if (Array.isArray(v.columns)) v.columns = v.columns.map((c) => (c && typeof c === 'object' ? `${c.name}: ${c.type || 'text'}` : String(c))).join('\n');
           if (a.kind === 'model') { const ifcNew = await D.ensure(['model-new'], () => D.require('data/ifc-new')); return made((await ifcNew.create(v)).dataset); }
+          if (a.kind === 'german_plan') return made(await (await D.ensure(['xplan'], () => D.require('data/xplan-new'))).create(v));
           if (a.kind === 'plan' || a.kind === 'detailed_plan') {
             const planNew = await D.ensure(['recipes'], () => D.require('data/plan-new'));
             // The municipality's own zone, as the form proposes it.

@@ -24,7 +24,7 @@
       /** The mode an address or a request leads to: Bearbeta for Rita in a tier without it. @param {string} id */
       const modeShown = (id) => (id === 'rita' && !tier.shows('mode:rita') ? 'bearbeta' : id);
       /** Inhämta's old links to what is no source (ui/modes/inhamta TO_HANTERA): the forms of Ny datamängd and the saved fetches. */
-      const INHAMTA_TO_HANTERA = ['newmodel', 'newsite', 'newplan', 'newdetailplan', 'newlayer', 'newtable', 'saved'];
+      const INHAMTA_TO_HANTERA = ['newmodel', 'newsite', 'newplan', 'newdetailplan', 'newgermanplan', 'newlayer', 'newtable', 'saved'];
       const MODE_ICONS = { inhamta: 'download', hantera: 'database', soka: 'text-search', rita: 'pen-tool', bearbeta: 'wand-sparkles', kontrollera: 'list-checks', analysera: 'terminal', visualisera: 'chart-column', exportera: 'file-output', dela: 'share-2' };
       /** The steps the top bar is fitted by (fitTopbar). */
       const FIT_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];

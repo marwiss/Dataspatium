@@ -25,12 +25,12 @@
     const CURVED = /^(Arc|ArcByBulge|ArcByCenterPoint|ArcString|ArcStringByBulge|Bezier|BSpline|Circle|CircleByCenterPoint|Clothoid|CubicSpline|Geodesic|GeodesicString|OffsetCurve)$/;
     const uuid = () => 'GML_' + (globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c) / 4)))).toString(16)));
 
-    /** A file opened for change: its tree, version, prefixes and objects by id. @param {string} text */
-    function open(text) {
+    /** A file opened for change: its tree, version, prefixes and objects by id. @param {string} text @param {string} [crs] the system of a plan that has no shape yet to say it (EPSG:25832) */
+    function open(text, crs = '') {
       const root = docs.scan(text); const version = docs.versionOf(root); const x = docs.prefixOf(root, /^http:\/\/www\.xplanung\.de\/xplangml\//); const g = docs.prefixOf(root, /^http:\/\/www\.opengis\.net\/gml\/3\.2$/);
       if (!version || x === null || g === null) throw new Error(t('xplan.err.root'));
       const list = docs.objects(root); const byId = new Map(list.filter((n) => docs.idOf(n)).map((n) => [docs.idOf(n), n]));
-      return { text, root, version, x, g, list, byId, link: docs.prefixOf(root, /^http:\/\/www\.w3\.org\/1999\/xlink$/) };
+      return { text, root, version, crs, x, g, list, byId, link: docs.prefixOf(root, /^http:\/\/www\.w3\.org\/1999\/xlink$/) };
     }
     /** Whether the app changes plans of a version. @param {string} version */
     const edits = (version) => names.VERSIONS.includes(version);
@@ -120,7 +120,7 @@
       if (first && first.length >= 2) { const [a, b] = first; const as = (/** @type {boolean} */ s) => (s ? gml.plausible(b, a, info.code) : gml.plausible(a, b, info.code)); if (!as(swap) && as(!swap)) swap = !swap; }
       return { srs, swap, dim, degrees: !!info.code && info.code >= 4000 && info.code < 5000 };
     }
-    const envelopeSrs = (/** @type {any} */ doc) => { const b = docs.child(doc.root, 'boundedBy'); return b && b.children[0] ? b.children[0].attrs.srsName || '' : ''; };
+    const envelopeSrs = (/** @type {any} */ doc) => { const b = docs.child(doc.root, 'boundedBy'); return (b && b.children[0] && b.children[0].attrs.srsName) || doc.crs || ''; };
     const digits = (/** @type {number} */ v, /** @type {boolean} */ degrees) => String(Number(v.toFixed(degrees ? 9 : 3)));
     const near = (/** @type {number[]} */ a, /** @type {number[]} */ b) => Math.abs(a[0] - b[0]) <= SAME && Math.abs(a[1] - b[1]) <= SAME;
     /** The runs of positions under an element in the file's order: a posList, or a row of pos. @param {any} n @returns {Array<{list: any[], owner: any}>} */
@@ -233,9 +233,15 @@
       }
       if (!hit) throw new Error(t('xplan.err.nocorner')); return out;
     }
+    /** The edge of a plan that has none: the first thing drawn in a new one, with the box of the file. @param {any} doc @param {any} n @param {any} given */
+    function firstEdge(doc, n, given) {
+      const g = fit(given); if (!/Polygon/.test(g.type)) throw new Error(t('xplan.err.kind')); const how = writing(doc, n, []); if (!how.srs) throw new Error(t('xplan.err.crs')); const out = [insert(doc, n, 'raeumlicherGeltungsbereich', orderFor(doc, n), [element(doc, 'raeumlicherGeltungsbereich', geometryText(doc, g, how))])];
+      if (docs.child(doc.root, 'boundedBy')) return out.concat(envelope(doc, { children: [] }, g)); const pts = linesOf(g).flat(); const corner = (/** @type {string} */ name, /** @type {(...x: number[]) => number} */ pick) => { const w = [0, 1].map((i) => digits(pick(...pts.map((/** @type {any} */ p) => p[i])), how.degrees)); if (how.swap) w.reverse(); return `<${doc.g}${name}>${w.join(' ')}</${doc.g}${name}>`; };
+      const first = doc.root.children[0]; return out.concat({ at: doc.root.open, del: '', ins: `${docs.indentAt(doc.text, first.start)}<${doc.g}boundedBy><${doc.g}Envelope srsName="${docs.escape(how.srs)}">${corner('lowerCorner', Math.min)}${corner('upperCorner', Math.max)}</${doc.g}Envelope></${doc.g}boundedBy>` });
+    }
     /** A shape, and with the plan's own edge that of the parts that had the same. @param {any} doc @param {any} c */
     function setShape(doc, c) {
-      const n = nodeOf(doc, c.id); const out = shapeOf(doc, n, c.geometry); if (!names.isPlan(n.local)) return out; const spots = (/** @type {any} */ x) => { const s = shapeNode(doc, x); return s ? runs(s).flatMap((r) => points(doc, r).list.map((/** @type {any} */ p) => p.xy)) : []; };
+      const n = nodeOf(doc, c.id); if (names.isPlan(n.local) && !shapeNode(doc, n)) return firstEdge(doc, n, c.geometry); const out = shapeOf(doc, n, c.geometry); if (!names.isPlan(n.local)) return out; const spots = (/** @type {any} */ x) => { const s = shapeNode(doc, x); return s ? runs(s).flatMap((r) => points(doc, r).list.map((/** @type {any} */ p) => p.xy)) : []; };
       const was = spots(n); for (const b of doc.list) if (/_Bereich$/.test(b.local)) { const its = spots(b); if (its.length === was.length && its.length && its.every((/** @type {any} */ p) => was.some((/** @type {any} */ q) => near(p, q)))) for (const s of shapeOf(doc, b, c.geometry)) if (!out.some((/** @type {any} */ o) => o.at === s.at)) out.push(s); }
       return out;
     }
@@ -269,7 +275,7 @@
       const cls = String(c.class || ''); const { version } = doc; if (!ADDABLE.includes(cls) || names.absent(cls, version)) throw new Error(t('xplan.err.class', { name: cls, version }));
       const plan = doc.list.find((/** @type {any} */ n) => names.isPlan(n.local)); if (!plan || plan.local.slice(0, 2) !== cls.slice(0, 2)) throw new Error(t('xplan.err.class', { name: cls, version }));
       const part = partOf(doc, c.bereich); const id = c.id ? String(c.id) : uuid(); if (doc.byId.has(id) || !/^[A-Za-z_][\w.-]*$/.test(id)) throw new Error(t('xplan.err.id', { id })); const g = fit(c.geometry); if (!/Polygon/.test(g.type)) throw new Error(t('xplan.err.kind'));
-      const model = shapeNode(doc, plan) || shapeNode(doc, doc.list.find((/** @type {any} */ n) => shapeNode(doc, n)) || plan); if (!model) throw new Error(t('xplan.err.noshape'));
+      const model = shapeNode(doc, plan) || shapeNode(doc, doc.list.find((/** @type {any} */ n) => shapeNode(doc, n)) || plan); if (!model) throw new Error(t('xplan.err.noedge'));
       const run = runs(model)[0]; const how = run ? points(doc, run).how : writing(doc, model, []); const values = Object.assign({ rechtscharakter: '1000' }, version >= '6' && cls === 'FP_BebauungsFlaeche' ? { rechtscharakter: '3000' } : {}, c.values || {}); const order = names.orderOf(cls, version);
       const made = new Map([['gehoertZuBereich', [`<${doc.x}gehoertZuBereich${href(doc, docs.idOf(part))}/>`]], ['position', [element(doc, 'position', geometryText(doc, g, Object.assign({}, how, { srs: model.attrs.srsName || how.srs, dim: 2 })))]], ['flaechenschluss', [element(doc, 'flaechenschluss', String(c.covers === undefined ? cls !== 'BP_UeberbaubareGrundstuecksFlaeche' : !!c.covers))]]]);
       for (const [k, v] of Object.entries(values)) { if (v === null || v === undefined || String(v).trim() === '') continue; const p = names.propOf(cls, k, version); if (!p) throw new Error(t('xplan.err.prop', { name: k, cls, version })); made.set(k, [element(doc, k, written(p, k, v, version), p.uom)]); }
@@ -304,12 +310,12 @@
     const DO = { set: setValue, purpose: setPurpose, height: setHeight, shape: setShape, corners: moveCorners, link: linkText, remove };
     /**
      * Make changes in order. `back` takes them back, one set of splices per change, the last first; `ids` are those of what was added.
-     * @param {string} text @param {any[]} changes @returns {{text: string, back: any[][], ids: string[]}}
+     * @param {string} text @param {any[]} changes @param {string} [crs] as in `open` @returns {{text: string, back: any[][], ids: string[]}}
      */
-    function change(text, changes) {
+    function change(text, changes, crs = '') {
       let now = text; const back = []; const ids = [];
       for (const c of changes) {
-        const doc = open(now); if (!edits(doc.version)) throw new Error(t('xplan.err.version', { version: doc.version, versions: names.VERSIONS[0] + '–' + names.VERSIONS[names.VERSIONS.length - 1] }));
+        const doc = open(now, crs); if (!edits(doc.version)) throw new Error(t('xplan.err.version', { version: doc.version, versions: names.VERSIONS[0] + '–' + names.VERSIONS[names.VERSIONS.length - 1] }));
         const kind = String((c && c.do) || ''); let splices;
         if (kind === 'add' || kind === 'text') { const made = kind === 'add' ? addArea(doc, c) : addText(doc, c); ids.push(made.id); splices = made.splices; }
         else { const fn = DO[/** @type {'set'} */ (kind)]; if (!fn) throw new Error(t('xplan.err.do', { name: kind || '–', list: Object.keys(DO).concat('add', 'text').join(', ') })); splices = fn(doc, c); }

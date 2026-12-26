@@ -153,19 +153,27 @@
       const editor = planEdit.create(ctx, { draw: !!options.draw, beforeTool: () => { if (measurer.mode) measurer.stop(); if (scanner) scanner.escape(); if (digitise) digitise.finder.escape(); if (german) german.escape(); }, state: () => s, dataset: () => ds, grid: () => planGrid(), snapSources: () => (options.overlays && options.overlays.snapSources ? options.overlays.snapSources() : []).concat(digitise ? digitise.finder.snapSources() : []), pick: (rows) => pick(rows), redrawing, drawn, idle: () => { const d = held; held = null; if (d && slots && ds && d.id === ds.id) render(d, slots); }, changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, inspector: () => renderInspector(), syncBar: () => { if (barEl) barEl.sync(); onTool(); } });
       /** The form that changes a German plan's own file (ui/bearbeta/xplan-form), loaded with the group 'xplan' the first time such a plan is shown with Germany's package. */
       let german = /** @type {any} */ (null); let germanAsked = false;
+      /** Whether the plan's own file is changed in the app. */
+      const germanOwn = () => !!ds && !!(s.info || {}).xplan && D.require('data/xplan-ops').editable(ds);
+      /** The form's tools in Rita's view bar, while the plan's map is shown there. */
+      const germanBar = () => (options.draw && german && germanOwn() && s.view !== '3d' ? german : null);
       /** The form's sections, none for another plan or package. @returns {any[]} */
       function germanSections() {
-        if (!ds || !(s.info || {}).xplan || !D.require('data/xplan-ops').editable(ds)) return [];
-        if (!german) {
+        if (!germanOwn()) return [];
+        if (!german) { void loadGerman(); return []; }
+        return german.sections();
+      }
+      /** @type {Promise<any>|null} */ let germanComing = null;
+      /** The form, loaded once. */
+      function loadGerman() {
           if (!germanAsked) {
-            germanAsked = true; D.ensure(['xplan'], () => D.require('ui/bearbeta/xplan-form')).then((form) => {
-              german = form.create(ctx, { dataset: () => ds, handle: () => (s.view === 'map' ? handle : null), marker: () => String(datasets.contentMarker(ds.id) || '') + '|' + ((ds.plan || {}).andrad || 0), selected: () => (s.picked.length === 1 ? s.selected : null), inspector: () => renderInspector(), beforeTool: () => { if (measurer.mode) measurer.stop(); editor.escape(); if (scanner) scanner.escape(); },
-                changed: () => again(), pick: async (/** @type {string} */ id) => { s.updatedAt = null; if (ds && slots) await render(ds, slots); const row = s.rows.find((r) => String(r.objektid) === id); if (row) pick([row]); } }); renderInspector();
+            germanAsked = true; germanComing = D.ensure(['xplan'], () => D.require('ui/bearbeta/xplan-form')).then((form) => {
+              german = form.create(ctx, { draw: !!options.draw, tool: () => { onTool(); if (barEl) barEl.sync(); }, dataset: () => ds, handle: () => (s.view === 'map' ? handle : null), marker: () => String(datasets.contentMarker(ds.id) || '') + '|' + ((ds.plan || {}).andrad || 0), selected: () => (s.picked.length === 1 ? s.selected : null), inspector: () => renderInspector(), beforeTool: () => { if (measurer.mode) measurer.stop(); editor.escape(); if (scanner) scanner.escape(); },
+                changed: () => again(), pick: async (/** @type {string} */ id) => { s.updatedAt = null; if (ds && slots) await render(ds, slots); // Its record is saved a moment later and draws the plan again.
+                for (let i = 0; i < 4 && redrawing(); i++) await drawn(); const row = s.rows.find((r) => String(r.objektid) === id); if (row) pick([row]); } }); renderInspector();
             }).catch((err) => { D.log('xplan', err); ui.toast.show(String((err && err.message) || err), { kind: 'error' }); });
           }
-          return [];
-        }
-        return german.sections();
+          return germanComing;
       }
       /** The plan's text and files beside the map. */
       const sections = planSections.create(ctx, { mark: (ids) => markObjects(ids), nameOf, themeOf: (ids) => themeOf(ids), shown: () => { if (handle) { handle.map.updateSize(); if (s.marked.length) handle.fitMarks(); } }, changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, editor });
@@ -358,6 +366,7 @@
         // In Rita the plan is open for editing on its map at once; its 3D only shows.
         if (options.draw && s.slag === 'detaljplan' && s.view === '3d') { if (editor.editing) editor.pause(); }
         else if (options.draw && (!editor.editing || editor.state.catalogueFor !== dataset.id)) { await editor.begin().catch((err) => D.require('ui/overlays').failed(shell, err)); if (my !== seq || !slots) return; }
+        if (options.draw && germanOwn()) { await loadGerman(); if (my !== seq || !slots) return; }
         if (was && was.half) halfDrawn = { id: ds.id, half: was.half };
         if (halfDrawn && editor.editing) { if (halfDrawn.id === ds.id) editor.resume(halfDrawn.half); halfDrawn = null; }
         if (editor.editing || s.slag !== 'detaljplan') s.view = 'map';
@@ -377,8 +386,8 @@
         fillEdit();
         editBarEl = editor.bar();
         measureBtn = ui.button({ label: t('measure.title'), icon: 'ruler', 'icon-only': true, variant: 'ghost', size: 'sm', title: t('plan.measure.tool.hint'), pressed: String(measuring()), 'data-plan-measure-toggle': '', onClick: toggleMeasure });
-        barEl = viewBar.create({ coming: comingTools(), target: mapEl, label: t('viewbar.label'), toolAttrs: editor.barAttrs(), lead: [measureBtn], trail: menus(),
-          state: () => Object.assign({ mode: s.boxMode ? 'box' : editor.busy ? '' : 'select', many: s.many, chosen: s.picked.length + (s.boxMode ? 1 : 0) + (editor.busy ? 1 : 0) + (options.overlays && options.overlays.selected ? 1 : 0) }, editor.barState()) });
+        barEl = viewBar.create({ coming: comingTools(), target: mapEl, label: t('viewbar.label'), toolAttrs: Object.assign(editor.barAttrs(), germanBar() ? germanBar().barAttrs() : {}), lead: [measureBtn], trail: menus(),
+          state: () => Object.assign({ mode: s.boxMode ? 'box' : editor.busy ? '' : 'select', many: s.many, chosen: s.picked.length + (s.boxMode ? 1 : 0) + (editor.busy ? 1 : 0) + (options.overlays && options.overlays.selected ? 1 : 0) }, editor.barState(), germanBar() ? germanBar().barState() : {}) });
         const headEl = head(dataset);
         if (headFit) headFit.disconnect();
         replace(slots.center, viewBar.frame({ attrs: { class: 'dm-plan-frame', 'data-plan-frame': '' }, head: headEl, body: h('div', { class: 'dm-plan-body' }, body, dockEl, hintEl), bar: barEl }));
@@ -390,9 +399,9 @@
         renderInspector();
       }
       /** The tools of the view on its way: the plan map's, with the edit tools, or those of the plan in 3D. */
-      const comingTools = () => viewBar.TURNS.concat('select', 'selectBox', 'selectMany', 'deselect', s.view === '3d' ? [] : ['textSmaller', 'textLarger', ...Object.keys(editor.barActions())]);
+      const comingTools = () => viewBar.TURNS.concat('select', 'selectBox', 'selectMany', 'deselect', s.view === '3d' ? [] : ['textSmaller', 'textLarger', ...Object.keys(editor.barActions()), ...Object.keys(germanBar() ? germanBar().barActions() : {})]);
       /** Whether the head leads to the mode Rita (P-1065); Redigera planen is then in the menu Data, until the plan is edited here. */
-      const toRita = () => !!options.onDraw && editor.can && !editor.editing;
+      const toRita = () => !!options.onDraw && (editor.can || germanOwn()) && !editor.editing;
       /** The head (F586 a): the plan's title with its kind and status, the views, and Redigera planen (Klar while it is edited). */
       function head(dataset) {
         const info = s.info || {};
@@ -464,6 +473,7 @@
         if (m.mode) parts = [h('strong', { class: 'dm-view-hint-tool', text: t('measure.title') }), h('span', { class: 'dm-view-hint-step', 'data-plan-measure-hint': m.mode, text: m.hint() })];
         else if (scanner && scanner.busy) parts = [h('strong', { class: 'dm-view-hint-tool', text: t('planscan.title') }), h('span', { class: 'dm-view-hint-step', 'data-plan-scan-hint': '', text: scanner.hint() })];
         else if (digitise && digitise.finder.busy) parts = [h('strong', { class: 'dm-view-hint-tool', text: digitise.finder.title || t('plandig.step.find') }), h('span', { class: 'dm-view-hint-step', 'data-planfind-hint': '', text: digitise.finder.hint() })];
+        else if (german && german.busy) parts = [h('strong', { class: 'dm-view-hint-tool', text: german.toolLabel() }), h('span', { class: 'dm-view-hint-step', 'data-xplan-hint': '', text: german.hint() })];
         else if (editor.editing && s.view === 'map') parts = editor.hint();
         else if (s.boxMode) parts = [h('span', { class: 'dm-view-hint-step', text: t('plan.select.box.on') })];
         else if (s.many) parts = [h('span', { class: 'dm-view-hint-step', text: t('plan.select.many.on') })];
@@ -667,7 +677,7 @@
           const def = { basemap: s.basemap, wms: s.wms || undefined, tiles: s.tiles || undefined, custom: { url: '', attribution: '' } };
           const hd = await olPlan.create(mapEl, {
             crs: s.projection === 'plan' ? planGrid() : 3857, rows: s.rows, slag: s.slag, layers: s.layers, symbols, hidden: s.hidden, entryOf,
-            basemap: tier.shows('map.basemap') ? def : null, basemapTone: s.tone, room: s.slag === 'detaljplan' ? sheetRoom() : 1, tileFactory: options.tileFactory, labels: s.labels, codes: s.codes, labelText,
+            basemap: tier.shows('map.basemap') ? def : null, basemapTone: s.tone, home: (s.info || {}).land === 'DE' ? [10.3, 51.2] : null, room: s.slag === 'detaljplan' ? sheetRoom() : 1, tileFactory: options.tileFactory, labels: s.labels, codes: s.codes, labelText,
             onPick: (rows, opts) => mapPick(rows, opts), onBox: (rows, add, listed) => { setBoxMode(false); boxPick(rows, add, listed); }, boxMode: () => s.boxMode, onFit: fit, hiddenCats: s.hiddenCats,
             // While the plan is edited a click on a boundary chooses the area, as the editing tools expect.
             onPickBoundary: (b) => { if (editor.editing) return false; pickBoundary(b); return true; },
@@ -685,7 +695,7 @@
           // The boundaries the plan has, for the list of provisions (when every layer shows the map drew them all).
           s.lineTypes = s.hidden.size ? null : hd.lineTypes.slice();
           // Avmarkera (Esc) lets go of the edit tool at work first (B-129), then ends Markera med rektangel, then clears the choice.
-          if (barEl) barEl.actions = Object.assign({}, hd.adapter, { select: () => setBoxMode(false), selectBox: () => setBoxMode(true), selectMany, deselect: () => { if ((scanner && scanner.escape()) || (digitise && digitise.finder.escape()) || measurer.escape() || editor.escape()) return; if (s.boxMode) setBoxMode(false); else pick([]); } }, editor.barActions());
+          if (barEl) barEl.actions = Object.assign({}, hd.adapter, { select: () => setBoxMode(false), selectBox: () => setBoxMode(true), selectMany, deselect: () => { if ((scanner && scanner.escape()) || (digitise && digitise.finder.escape()) || measurer.escape() || editor.escape() || (german && german.escape())) return; if (s.boxMode) setBoxMode(false); else pick([]); } }, editor.barActions(), germanBar() ? germanBar().barActions() : {});
           // The other datasets shown over the plan (ui/viz/map-overlays), before the map fits them all; a feature chosen on one
           // lets go of the plan's areas chosen.
           if (options.overlays) {

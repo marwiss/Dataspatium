@@ -80,7 +80,7 @@
      * Deep links to what is no source and moved to Hantera (a source holds datasets): the forms that make
      * a new dataset (ui/datasets/new-dataset) and the saved fetches, a list of datasets already in the workspace.
      */
-    const TO_HANTERA = ['newmodel', 'newsite', 'newplan', 'newdetailplan', 'newlayer', 'newtable', 'saved'];
+    const TO_HANTERA = ['newmodel', 'newsite', 'newplan', 'newdetailplan', 'newgermanplan', 'newlayer', 'newtable', 'saved'];
     /** The sources whose form adds a source of a family (ui/api/family-dialog), with the form's options and its lead. */
     const FAMILY_FORMS = {
       database: { options: { group: 'databases' }, lead: 'families.database.lead' },
