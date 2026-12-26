@@ -238,5 +238,7 @@
     'drawing.look.err.scan': 'The drawing is a picture. Line widths and typefaces cannot be read from a picture.',
     'drawing.look.err.none': 'Say what to change: look, text or reset.',
     'drawing.look.err.drawing': 'No drawing is called "{name}". There are: {list}.',
+    'banalys.occupancy.DE-ASR': 'Workplace (ASR A2.3)',
+    'banalys.escape.limit.de.work': 'Guide value for workplaces: at most {limit} m in a straight line to the nearest emergency exit, and at most one and a half times that along the walk, in rooms without a special danger. The app measures the whole way out. An emergency exit may also be the door to a stairwell for escape, so a longer way through a stair is for a person to judge. Rooms with a greater danger of fire or explosion have a shorter limit, and the state\'s building rules may come first. The width of the way is not checked: it depends on how many people it serves.',
   }));
 })();

@@ -41391,6 +41391,8 @@
     'rulelib.cond.de.window': 'Gäller fönster som är den andra utrymningsvägen. Måttet är den fria öppningen. I ett tak får fönstret sitta högst 1 m från takfoten, vilket inte prövas här.',
     'rulelib.cond.de.rise': 'Högre upp får byggnaden bara uppföras om räddningstjänsten har stegbil. Annars behövs en andra trappa.',
     'banalys.occupancy.DE35': 'Vistelserum och källare',
+    'banalys.occupancy.DE-ASR': 'Arbetsplats (ASR A2.3)',
+    'banalys.escape.limit.de.work': 'Riktvärde för arbetsplatser: högst {limit} m i rak linje till närmaste nödutgång och högst en och en halv gång så långt längs gångvägen, i lokaler utan särskild fara. Appen mäter hela vägen ut. En nödutgång kan också vara dörren till ett trapphus för utrymning, så en längre väg genom en trappa bedöms av en människa. Rum med större brand- eller explosionsfara har kortare gräns, och delstatens byggregler kan gå före. Vägens bredd prövas inte: den beror på hur många som utrymmer.',
     'banalys.escape.limit.de': 'Högst {limit} m till ett trapphus för utrymning (notwendiger Treppenraum) eller ut i det fria. Lagen säger inte hur vägen mäts. Appen mäter hela vägen ut, så en längre väg bedöms av en människa om sträckan rakt fram inte också är för lång.',
     'banalys.daylight.pane.opening': '{low} av {n} vistelserum har mindre fönsteröppning än {share} % av golvet. Öppningen är fönstrets yttermått i modellen. Ytan för en inglasad veranda eller loggia ska läggas till golvet, vilket inte är gjort.',
     'energy.country.DE': 'Primärenergin och bostäders värmeförlust (HT\') prövas inte. De räknas mot en referensbyggnad enligt DIN V 18599 eller DIN/TS 18599, som är licensierade.',
