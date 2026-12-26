@@ -435,21 +435,22 @@ Reads; was `model_operations`.
 Arguments:
 
 - `group` (text, may be left out): table (also null): everything apply_operation runs; check: the checks run_check runs; analysis: the analyses run_analysis runs; model: the modelling operations of ifc-model-ops and the model's read tools; plan, layer, drawing: those of plans, map layers and DXF drawings; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code).
+- `text` (text, may be left out): words to search for, all of them in the address, the title or the description; with group null in every group.
 
 Answer: `operations`, `groups`, `form`, `version`.
 
 Example:
 
 ```sh
-python tools/dataspatium.py run list_operations --args '{"group": "model"}'
+python tools/dataspatium.py run list_operations --args '{"group": "model", "text": "wall"}'
 ```
 
 ```python
-await dm_run("list_operations", group="model")
+await dm_run("list_operations", group="model", text="wall")
 ```
 
 ```r
-dm_run("list_operations", group = "model")
+dm_run("list_operations", group = "model", text = "wall")
 ```
 
 ### describe_operation
@@ -599,6 +600,7 @@ Arguments:
 - `check` (text): a check from list_checks, such as check.health.
 - `arguments` (text, may be left out): the check's arguments as JSON (describe_operation), or null for its own defaults.
 - `limit` (whole number, may be left out): how many rows to answer, at most 200 (default 50).
+- `offset` (whole number, may be left out): how many rows to skip; the next rows when truncated is true.
 
 Answer: `status`, `address`, `dataset`, `summary`, `columns`, `rows`, `total`, `truncated`, `untried`, `notes`, `checks`, `details`.
 
@@ -654,6 +656,7 @@ Arguments:
 - `analysis` (text): an analysis from list_analyses, such as analysis.trend.
 - `arguments` (text, may be left out): the analysis's arguments as JSON (describe_operation), or null for its own defaults.
 - `limit` (whole number, may be left out): how many rows to answer, at most 200 (default 50).
+- `offset` (whole number, may be left out): how many rows to skip; the next rows when truncated is true.
 
 Answer: `status`, `address`, `dataset`, `summary`, `columns`, `rows`, `total`, `truncated`, `untried`, `notes`, `facts`.
 
@@ -1257,7 +1260,7 @@ Arguments:
 - `sheet` (whole number): the sheet's number, from list_sheets.
 - `format` (text, may be left out): null for png: `png`, `svg`, `pdf`.
 
-Answer: `file`, `title`, `note`.
+Answer: `file`, `title`, `note`, `image`.
 
 Example:
 
@@ -1541,7 +1544,7 @@ dm_run("search_bsdd", text = "fire door", limit = NULL)
 
 Draws a picture of the model from a view.
 
-Changes; from the tier BIM and GIS.
+Reads; from the tier BIM and GIS.
 
 Arguments:
 
@@ -1555,7 +1558,7 @@ Arguments:
 - `isolate` (yes or no, may be left out): draw only the elements in ids.
 - `projection` (text, may be left out): how the depth is drawn (perspective): `perspective`, `orthographic`.
 
-Answer: `files`, `shows`, `count`.
+Answer: `files`, `shows`, `count`, `image`.
 
 Example:
 
@@ -1575,7 +1578,7 @@ dm_run("render_view", dataset = "Huset", view = "front", azimuth = NULL, elevati
 
 Draws a picture of a storey's plan or a section.
 
-Changes; from the tier BIM and GIS.
+Reads; from the tier BIM and GIS.
 
 Arguments:
 
@@ -1588,7 +1591,7 @@ Arguments:
 - `start` (list, may be left out): where the section's line begins, [x, y] in metres.
 - `end` (list, may be left out): where the section's line ends, [x, y] in metres.
 
-Answer: `files`, `shows`, `count`.
+Answer: `files`, `shows`, `count`, `image`.
 
 Example:
 
@@ -1916,7 +1919,7 @@ dm_run("add_map_layer", chart = "Skolorna", dataset = "Vägar")
 
 Draws a saved chart as a file.
 
-Changes.
+Reads.
 
 Arguments:
 
@@ -1924,7 +1927,7 @@ Arguments:
 - `format` (text): file format: `png`, `svg`, `pdf`.
 - `group_column` (text, may be left out): column to make one chart per value of.
 
-Answer: `done`, `files`, `problems`.
+Answer: `done`, `files`, `problems`, `image`.
 
 Example:
 
@@ -1938,6 +1941,63 @@ await dm_run("render_chart", chart="Per kommun", format="png")
 
 ```r
 dm_run("render_chart", chart = "Per kommun", format = "png")
+```
+
+### render_map
+
+Draws a plan, a layer or a DXF drawing as a picture, the whole or a part.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `bounds` (list, may be left out): the part to draw, [least x, least y, greatest x, greatest y]: metres in the coordinate system the answer names, degrees (longitude, latitude), or a DXF's own units; null for all of it.
+- `background` (text, may be left out): a raster to lay under it: dataset id or exact name.
+
+Answer: `file`, `bounds`, `crs`, `unit`, `units_per_pixel`, `note`, `image`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run render_map --args '{"dataset": "Detaljplanen", "bounds": [674100, 6580200, 674300, 6580350], "background": null}'
+```
+
+```python
+await dm_run("render_map", dataset="Detaljplanen", bounds=[674100, 6580200, 674300, 6580350], background=None)
+```
+
+```r
+dm_run("render_map", dataset = "Detaljplanen", bounds = c(674100, 6580200, 674300, 6580350), background = NULL)
+```
+
+### render_page
+
+Draws a page of a PDF or a picture in the workspace, the whole or a part.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text): a document or a collection of pictures: dataset id or exact name, from list_datasets.
+- `file` (text, may be left out): the file's name in the dataset (the first).
+- `page` (whole number, may be left out): the page of the PDF (1).
+- `bounds` (list, may be left out): the part to draw, [left, lower, right, upper] in mm on the page or in the picture's pixels; null for all of it.
+
+Answer: `file`, `shows`, `page`, `pages`, `size`, `bounds`, `unit`, `units_per_pixel`, `image`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run render_page --args '{"dataset": "Ritningarna", "file": null, "page": 2, "bounds": [0, 0, 200, 150]}'
+```
+
+```python
+await dm_run("render_page", dataset="Ritningarna", file=None, page=2, bounds=[0, 0, 200, 150])
+```
+
+```r
+dm_run("render_page", dataset = "Ritningarna", file = NULL, page = 2, bounds = c(0, 0, 200, 150))
 ```
 
 ### create_dashboard
@@ -2298,6 +2358,34 @@ await dm_run("run_plan", name="Två läsningar", steps=[{"type": "command", "par
 
 ```r
 dm_run("run_plan", name = "Två läsningar", steps = list(list(type = "command", params = list(command = "list_datasets", args = list()))))
+```
+
+### check_flow
+
+Tries a plan of many commands without running it.
+
+Reads.
+
+Arguments:
+
+- `steps` (text, may be left out): the steps as a JSON array, as in run_plan.
+- `flow` (text, may be left out): or a saved flow: its id or name.
+- `preview` (yes or no, may be left out): also try the steps of change_model on a copy of the model (needs the app's Python running).
+
+Answer: `ok`, `wrong`, `unsure`, `waits`, `commands`, `changes`, `steps`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run check_flow --args '{"steps": [{"type": "command", "params": {"command": "read_rows", "args": {"dataset": "Kommuner"}}}], "flow": null, "preview": null}'
+```
+
+```python
+await dm_run("check_flow", steps=[{"type": "command", "params": {"command": "read_rows", "args": {"dataset": "Kommuner"}}}], flow=None, preview=None)
+```
+
+```r
+dm_run("check_flow", steps = list(list(type = "command", params = list(command = "read_rows", args = list(dataset = "Kommuner")))), flow = NULL, preview = NULL)
 ```
 
 ## Code

@@ -432,6 +432,7 @@
           remote.setAsker({
             confirm: () => overlays.dialog.confirm(t('remote.confirm'), { title: t('remote.switch') }),
             approve: (cmd, args, options) => D.require('ui/approve').approve(cmd, args, options),
+            picture: (what) => D.ensure(['flows'], () => D.require('ui/picture-ask').ask(what)),
             joined: (name) => this.toast(t('remote.joined', { name }), { kind: 'info', timeout: 15000 }),
             log: (text, kind) => this.log(text, kind),
           });

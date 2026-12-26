@@ -89,6 +89,6 @@
         finalize: () => hd.finalize(),
       };
     }
-    return { planOf, pictureOf, toBlob, htmlFor, create };
+    return { inputOf, planOf, pictureOf, toBlob, htmlFor, create };
   });
 })();

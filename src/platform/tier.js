@@ -106,7 +106,7 @@
       'cmd:list_sheets': 'kind.model', 'cmd:list_sheet_settings': 'kind.model', 'cmd:add_sheet': 'kind.model', 'cmd:update_sheet': 'kind.model', 'cmd:delete_sheet': 'kind.model', 'cmd:update_title_block': 'kind.model', 'cmd:render_sheet': 'kind.model',
       'cmd:add_underlay': 'kind.model', 'cmd:list_underlays': 'kind.model', 'cmd:delete_underlay': 'kind.model', 'cmd:read_drawing_parts': 'kind.model', 'cmd:read_drawing_look': 'kind.model', 'cmd:change_drawing_look': 'kind.model',
       'cmd:check_ids': 'kind.model', 'cmd:check_schema': 'kind.model', 'cmd:find_clashes': 'kind.model',
-      'cmd:list_type_libraries': 'kind.model', 'cmd:read_section': 'kind.model', 'cmd:search_bsdd': 'kind.model', 'cmd:render_view': 'kind.model', 'cmd:render_section': 'kind.model',
+      'cmd:list_type_libraries': 'kind.model', 'cmd:read_section': 'kind.model', 'cmd:search_bsdd': 'kind.model', 'cmd:render_view': 'kind.model', 'cmd:render_map': 'kind.model', 'cmd:render_section': 'kind.model',
       'cmd:cde_query_graph': 'ai.server-query',
       'cmd:cde_list_topics': 'cde.bcf', 'cmd:cde_create_topic': 'cde.bcf', 'cmd:cde_add_comment': 'cde.bcf',
       // BCF files (bcf, bcfzip) are read by the BCF client only (DS-38).
