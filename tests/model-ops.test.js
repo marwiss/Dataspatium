@@ -31,7 +31,9 @@
     await ready();
     const { LIMITS, ENUMS, TOOLS } = D.require('ai/model-ops');
     const writeTools = D.require('ai/write-tools');
-    assert.ok(writeTools.TOOLS === TOOLS, 'the same tools');
+    const plain = structuredClone(writeTools.TOOLS); const z = plain.find((tool) => tool.name === 'create_element').parameters.properties.z;
+    assert.deepEqual(plain.map((tool) => tool.name), TOOLS.map((tool) => tool.name), 'the same tools'); assert.ok(/underside/.test(JSON.stringify(z)), 'how the height is read (P-3037)');
+    (function bare(/** @type {any} */ x) { if (!x || typeof x !== 'object') return; const p = x.properties; if (p && p.z && p.at && p.rotation) delete p.z.description; Object.values(x).forEach(bare); })(plain.find((tool) => tool.name === 'create_element')); assert.deepEqual(plain, TOOLS, 'and nothing else is said of them');
     assert.equal(writeTools.MAX_OPS, LIMITS.max_steps);
     const lists = { TYPE_KINDS: 'type_kinds', MATERIAL_CATEGORIES: 'material_categories', LAYER_ROLES: 'layer_roles', STATUSES: 'statuses', ROLES: 'roles', ELEMENT_CLASSES: 'element_classes', DOOR_OPERATIONS: 'door_operations', WINDOW_PARTITIONS: 'window_partitions' };
     for (const [name, key] of Object.entries(lists)) assert.deepEqual(writeTools[name], ENUMS[key], name);
@@ -106,14 +108,14 @@
     assert.equal(cs.ops.length, 1, 'nothing refused was added');
   });
 
-  test('model-ops: set_document (core 1.9.0) names its document, checks the address, cuts the texts but never the address, and is described by the identification, else the name, else the address, as the server (SA-311)', async (assert) => {
+  test('model-ops: set_document (core 1.9.0) names its document, checks the address, cuts the texts but never the address, and is described by the name with the identification and the address, or what there is of them (SA-311, P-3051)', async (assert) => {
     await ready();
     const writeTools = D.require('ai/write-tools');
     const { t } = D.require('ui/i18n');
     const cs = writeTools.create('model-ops');
     const plan = writeTools.call(cs, 'set_document', { ids: [7], name: 'Detaljplan för Provby', identification: '1280-P2020/1', location: 'https://example.org/plans/1', description: null, remove: null });
     assert.deepEqual(writeTools.toWheel(cs)[0], { tool: 'set_document', ids: [7], name: 'Detaljplan för Provby', identification: '1280-P2020/1', location: 'https://example.org/plans/1', description: null });
-    assert.equal(plan.description, t('ai.change.set_document', { ids: '7', doc: 'Detaljplan för Provby (1280-P2020/1)' }) + t('ai.change.set_document.location', { value: 'https://example.org/plans/1' }), 'the name and the address, for the person who says yes');
+    assert.equal(plan.description, t('ai.change.set_document', { ids: '7', doc: 'Detaljplan för Provby (1280-P2020/1)' }) + t('ai.change.set_document.location', { value: 'https://example.org/plans/1' }), 'the name and the address, for the person who says yes', 'the name, the identification and the address (P-3051)');
     assert.equal(writeTools.call(cs, 'set_document', { ids: [7], name: 'Planen' }).description, t('ai.change.set_document', { ids: '7', doc: 'Planen' }), 'the name without an identification');
     assert.equal(writeTools.call(cs, 'set_document', { ids: [7], location: ' https://example.org/p ' }).description, t('ai.change.set_document', { ids: '7', doc: 'https://example.org/p' }), 'the address, trimmed');
     cs.ops.splice(1, 2);

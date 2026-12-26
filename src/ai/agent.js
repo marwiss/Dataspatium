@@ -217,7 +217,7 @@
         const ids = idsBrief(r.ids);
         if (ids) brief.ids = ids;
         // What the wheel could not do or left out (IsExternal on an open storey), or what the model still lacks (no CRS: GRF003).
-        if (Array.isArray(r.notes) && r.notes.length) brief.notes = r.notes.slice(0, 10).map(String);
+        const notes = D.require('ai/answer-words').once(datasetId, r.notes); if (notes.length) brief.notes = notes.slice(0, 10);
         // What the change does to the ways into the rooms (P-3025).
         const warnings = await D.ensure(['draw'], () => D.require('analysis/room-reach').told(datasetId, out.bytes, changeset.ops)).catch((/** @type {any} */ err) => { D.log('agent', 'the ways into the rooms', err); return []; });
         if (warnings.length) brief.warnings = warnings.map((/** @type {any} */ w) => w.text);

@@ -347,7 +347,7 @@
         if (asked.address && cmd.name === 'change_model') {
           // An operation that does not exist is told before the person is asked to approve it.
           const id = asked.address.slice('model.'.length);
-          try { if (!(await modelTool(id))) return { ok: false, error: t('commands.err.model.tool', { name: id }) }; } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; }
+          try { if (!(await modelTool(id))) return { ok: false, error: await noModelTool(id) }; } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; }
         }
         if (options.ai) {
           const persons = await personsPart(cmd.name, given);
@@ -501,11 +501,12 @@
             try {
               const op = operation(id); const help = t('op.' + op.id + '.help');
               return Object.assign(tableRow(op), { help: help === 'op.' + op.id + '.help' ? null : help, parameters: operationSchema(op) });
-            } catch (err) { if (at || !tier.shows('cmd:change_model') || !(await modelTool(id, ctx.ai))) throw err; }
+            } catch (err) { if (at || !tier.shows('cmd:change_model')) throw err; if (!(await modelTool(id, ctx.ai))) { const list = await nearModel(id); throw list.length ? new Error(t('commands.err.operation', { name: id }) + ' ' + t('commands.err.near', { list: list.join(', ') })) : err; } }
           }
           const hit = await modelTool(id, ctx.ai);
-          if (!hit) throw new Error(t('commands.err.model.tool', { name: id }));
-          return Object.assign(modelRow(hit.tool, hit.writes), { help: hit.tool.description, parameters: hit.tool.parameters });
+          if (!hit) throw new Error(await noModelTool(id));
+          const { arguments: _names, ...row } = modelRow(hit.tool, hit.writes);
+          return Object.assign(row, { help: hit.tool.description, parameters: hit.tool.parameters });
         },
       });
       define({
@@ -544,8 +545,9 @@
       /** An operation by id; one the tier hides is refused in words that name its tier. */
       function operation(id) {
         let op;
-        try { op = ops.get(id); } catch (_e) { throw new Error(t('commands.err.operation', { name: String(id) })); }
-        if (op.internal) throw new Error(t('commands.err.operation', { name: String(id) }));
+        const none = () => { const list = operationSearch.near(String(id), tableOps().map((x) => ({ name: 'table.' + x.id, title: title(x.id) }))); return new Error(t('commands.err.operation', { name: String(id) }) + (list.length ? ' ' + t('commands.err.near', { list: list.join(', ') }) : '')); };
+        try { op = ops.get(id); } catch (_e) { throw none(); }
+        if (op.internal) throw none();
         tier.guard('op:' + op.id); if (!country.shows('op:' + op.id)) throw new Error(t('commands.err.operation', { name: String(id) }));
         return op;
       }
@@ -631,14 +633,25 @@
         const hit = made.find((x) => x.name === id); const query = hit ? null : queries.find((x) => x.name === id);
         return hit ? { tool: hit, writes: true } : query ? { tool: query, writes: false } : null;
       }
-      const modelRow = (x, writes) => ({ address: 'model.' + x.name, id: x.name, group: 'model', for: 'model', title: firstSentence(x.description), writes });
+      /** The words for a modelling operation or a read tool that does not exist: the command of that name, or the operations nearest to it (P-3030). @param {string} id @param {boolean} [reads] only the read tools */
+      async function noModelTool(id, reads = false) {
+        const own = registry.has(id) && shown(id); const list = own ? [] : await nearModel(id, reads);
+        return t('commands.err.model.tool', { name: id }) + (own ? ' ' + t('commands.err.own', { name: id }) : list.length ? ' ' + t('commands.err.near', { list: list.join(', ') }) : '');
+      }
+      /** @param {string} id @param {boolean} [reads] @returns {Promise<string[]>} */
+      async function nearModel(id, reads = false) {
+        const { ops: made, queries } = await modelCatalogue(true);
+        const rows = (reads ? queries : made.concat(queries)).map((/** @type {any} */ x) => ({ name: 'model.' + x.name, title: '', about: x.description, args: Object.keys((x.parameters || {}).properties || {}) }));
+        return operationSearch.near(id, rows);
+      }
+      const modelRow = (x, writes) => Object.assign({ address: 'model.' + x.name, id: x.name, group: 'model', for: 'model', title: D.require('ai/model-ops').SUMMARIES[x.name] || firstSentence(x.description), writes }, writes ? {} : { arguments: Object.keys((x.parameters || {}).properties || {}) });
       /** The answer model_operations gave before list_operations and describe_operation took it over, for saved flows and programs. */
       async function modelOperations(name, ai = false) {
         const { ops: made, queries, catalogue } = await modelCatalogue(ai);
-        const about = (x) => ({ name: x.name, about: firstSentence(x.description) });
+        const about = (x) => ({ name: x.name, about: catalogue.SUMMARIES[x.name] || firstSentence(x.description) });
         if (!name) return { form: catalogue.FORM, version: catalogue.VERSION, operations: made.map(about), queries: queries.map(about) };
         const hit = await modelTool(String(name), ai);
-        if (!hit) throw new Error(t('commands.err.model.tool', { name: String(name) }));
+        if (!hit) throw new Error(await noModelTool(String(name)));
         return { name: hit.tool.name, kind: hit.writes ? 'operation' : 'query', description: hit.tool.description, parameters: hit.tool.parameters };
       }
       /** Why a change of one step was not made: what is wrong with the step, else what the schema check found. */
@@ -652,8 +665,8 @@
         const flat = Object.assign({}, s); delete flat.tool; delete flat.arguments; delete flat.args;
         return flat;
       }
-      /** The first sentence of a description, for the list. */
-      const firstSentence = (text) => { const s = String(text || ''); const m = /^(.+?[.!?])(\s|$)/.exec(s); return (m ? m[1] : s).slice(0, 240); };
+      /** The first sentence of a description, for the list: a long one up to the end of a clause, with … after it, never inside one (P-3035). */
+      const firstSentence = (text) => { const s = String(text || ''); const m = /^(.+?[.!?])(\s|$)/.exec(s); const one = m ? m[1] : s; if (one.length <= 240) return one; const cut = /^.{40,240}(?=[;:,] )/s.exec(one) || /^.{1,240}(?= )/s.exec(one); return (cut ? cut[0] : one.slice(0, 240)) + ' …'; };
       /**
        * The names of the model's storeys, for a step's `storey`. Null when they cannot be told, or when IFC 4.3's roads and bridges may
        * stand in a storey's place; the core then says what is wrong. @param {string} id @returns {Promise<string[]|null>}
@@ -685,7 +698,7 @@
         const writeTools = await writeToolsOf();
         if (list.length > writeTools.MAX_OPS) throw new Error(t('commands.err.steps.many', { n: writeTools.MAX_OPS }));
         const cs = writeTools.create(datasetId);
-        const steps = []; const storeys = await storeyNames(datasetId); const known = new Set((storeys || []).map((s) => s.toLowerCase()));
+        const words = await answerWords(); const steps = []; const storeys = await storeyNames(datasetId); const known = new Set((storeys || []).map((s) => s.toLowerCase()));
         let wrong = 0;
         list.forEach((s, i) => {
           const tool = s.tool.replace(/^model\./, ''); const args = stepArgs(s); const strange = storeys ? strangeStorey(args, known) : null;
@@ -693,7 +706,7 @@
           if (!out.error && strange) out = { error: `there is no storey named ${strange.slice(0, 80)}; the storeys are ${/** @type {string[]} */ (storeys).slice(0, 20).join(', ')}` };
           if (!out.error) for (const name of storeysMade(tool, args)) known.add(name);
           if (out.error) wrong++;
-          steps.push(Object.assign({ step: i + 1, tool: s.tool }, out.error ? { error: out.error } : { description: out.description, ref: out.ref || null, refs: out.refs || null, note: out.note || null }));
+          steps.push(Object.assign({ step: i + 1, tool: s.tool }, out.error ? words.error(out.error) : { description: out.description, ref: out.ref || null, refs: out.refs || null, note: out.note || null }));
         });
         if (!wrong && cs.ops.length === steps.length) { await gapsIn(datasetId, cs.ops, steps); await holesIn(datasetId, cs.ops, steps); }
         return { cs, steps, wrong };
@@ -728,16 +741,18 @@
       }
       /** A command in words with its dataset, for the question whether Python may start. @param {string} name @param {any} a @param {any} d */
       const titleOf = (name, a, d) => D.require('data/step-words').title(name, a) + ' · ' + d.name;
-      /** What a change set's report says, cut for an answer. */
-      function reportOf(report) {
-        const r = report || {};
+      /** The core's words as the answers tell them (ai/answer-words). */
+      const answerWords = () => D.ensure(['ai'], () => D.require('ai/answer-words'));
+      /** What a change set's report says, cut for an answer. @param {string} id the model @param {any} report */
+      async function reportOf(id, report) {
+        const r = report || {}; const words = await answerWords();
         const brief = (x) => ({ ref: x.ref || null, guid: x.guid || null, ifc_class: x.ifc_class || null, name: x.name || null });
         const list = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []);
         return {
           errors: Number(r.errors) || 0,
           findings: list(r.findings, 20).map((f) => ({ level: f.level || null, message: String(f.message || '').slice(0, 300), ifc_class: f.ifc_class || null, id: f.id === undefined ? null : f.id })),
           created: list(r.created, MAX_ROWS).map(brief), changed: list(r.changed, MAX_ROWS).map(brief), deleted: list(r.deleted, MAX_ROWS).map(brief),
-          notes: list(r.notes, 20).map((n) => String(n).slice(0, 300)),
+          notes: words.notes(id, r.notes).slice(0, 20).map((/** @type {string} */ n) => n.slice(0, 300)),
           // What the steps put in the way of something (analysis/change-clashes); null when they made or moved nothing.
           // What IfcOpenShell could not read of the file and the new version therefore lacks (data/read-loss).
           clashes: r.clashes || null,
@@ -748,13 +763,17 @@
         name: 'query_model',
         async run(a, ctx = {}) {
           const d = await modelDataset(a.dataset);
-          if (!LOCAL_QUERIES.includes(a.tool)) throw new Error(t('commands.err.model.tool', { name: String(a.tool) }));
+          if (!LOCAL_QUERIES.includes(a.tool)) throw new Error(await noModelTool(String(a.tool), true));
           let args;
           try { args = JSON.parse(a.arguments || '{}'); } catch (_e) { throw new Error(t('commands.err.json')); }
+          // An argument the tool does not have is told, with those it has (P-3035).
+          const takes = Object.keys((((await modelTool(a.tool)) || { tool: {} }).tool.parameters || {}).properties || {}); const odd = Object.keys(args && typeof args === 'object' ? args : {}).filter((k) => !takes.includes(k));
+          if (odd.length) throw new Error(t(takes.length ? 'commands.err.read.args' : 'commands.err.read.noargs', { name: a.tool, odd: odd.slice(0, 5).join(', '), args: takes.join(', ') }));
           const ask = async () => (await modelToolsOf()).call(d.id, a.tool, args && typeof args === 'object' ? args : {});
           let out = await ask();
           if (out && out.needs === 'python') { await python.need(ctx, titleOf('query_model', a, d)); out = await ask(); }
-          if (out && out.error) throw new Error(String(out.error));
+          // A read is no step: what the app has no words for is told as it is.
+          if (out && out.error) { const said = (await answerWords()).error(out.error); throw new Error(said.core_error ? said.error : String(out.error)); }
           return out;
         },
       });
@@ -790,7 +809,7 @@
             if (!(await python.ready(ctx, titleOf('check_model_changes', a, d)))) out.preview = { error: t('commands.err.python.read') };
             else {
               const got = await D.require('data/ifc-ops').previewChangeset(d.id, JSON.stringify((await writeToolsOf()).toModel(cs)), { changesetId: cs.id, near: true });
-              out.preview = Object.assign(reportOf(got.report), { warnings: await reachIn(d.id, got, cs.ops) });
+              out.preview = Object.assign(await reportOf(d.id, got.report), { warnings: await reachIn(d.id, got, cs.ops) });
             }
           }
           return out;
@@ -836,12 +855,11 @@
           const { cs, steps, wrong, changes, got, reach } = trying && trying.key === tryKey(d.id, a.steps) ? await trying.done : await tryModel(d.id, a.steps);
           trying = null;
           if (wrong) return { done: false, steps, wrong };
-          const tried = reportOf(got.report);
-          if (tried.errors) return { done: false, steps, preview: tried };
+          if (Number(got.report && got.report.errors)) return { done: false, steps, preview: await reportOf(d.id, got.report) };
           const provenance = { source: 'bridge', note: a.note ? String(a.note).slice(0, 500) : '', at: new Date().toISOString() };
           const warnings = (await reach) || []; // read of the model as it was, before it is changed
           const result = await recipes.apply(d.id, 'ifc_changeset', { changes, provenance: JSON.stringify(provenance), changeset_id: cs.id }, Object.assign({ ai: !!(ctx && ctx.ai) }, askOf(ctx)));
-          return Object.assign({ done: true, changeset_id: cs.id, steps: nextMade(steps, result && result.report) }, reportOf(Object.assign({}, result && result.report, { clashes: got.report.clashes, notes: (got.report.near_said || []).concat((result && result.report && result.report.notes) || []) })), warnings.length ? { warnings } : {});
+          return Object.assign({ done: true, changeset_id: cs.id, steps: nextMade(steps, result && result.report) }, await reportOf(d.id, Object.assign({}, result && result.report, { clashes: got.report.clashes, notes: (got.report.near_said || []).concat((result && result.report && result.report.notes) || []) })), warnings.length ? { warnings } : {});
         },
       });
 
@@ -1294,7 +1312,7 @@
         define, item, dataset, resolve, laid, personsPart, against: check, command: (name) => registry.get(name) || null, hidden: (name) => (shown(name) ? '' : tier.hiddenText('cmd:' + name)),
         /** What is told before the person is asked, as in `run`. */
         async before(asked, args) {
-          if (asked.address && asked.name === 'change_model') { const id = asked.address.slice('model.'.length); if (!(await modelTool(id))) throw new Error(t('commands.err.model.tool', { name: id })); }
+          if (asked.address && asked.name === 'change_model') { const id = asked.address.slice('model.'.length); if (!(await modelTool(id))) throw new Error(await noModelTool(id)); }
           const cmd = registry.get(asked.name); if (asked.address && places.of(asked.address) && cmd.writes) await places.guard(asked.address, args.dataset);
           if (cmd.before) await cmd.before(present(args), { ai: true });
         },

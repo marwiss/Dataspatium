@@ -37,6 +37,12 @@ VERBS = {"add", "apply", "change", "check", "compare", "compute", "copy", "creat
 TIERS = {"documents", "bim-gis", "experimental"}
 
 
+# What the wheel adds to the answer of a core read until the core gives it itself; the rest must be the core's own (P-3042).
+ADDED = {"read_element": {"place"}}
+# The same of the rows of an answer's list (P-3027, P-3042).
+ADDED_ROWS = {"list_rooms": ("rooms", {"outline", "floor"})}
+
+
 def source(path):
     return (ROOT / path).read_text(encoding="utf-8")
 
@@ -351,7 +357,21 @@ def main():
         plain = lambda props: {k: {x: y for x, y in v.items() if x != "description"} for k, v in props.items() if k != "dataset"}
         if set(want) != set(got["parameters"]["properties"]) or plain(want) != plain(got["parameters"]["properties"]):
             wrong.append(f"f: {r['name']} does not take the core's arguments")
-        if got["returns"] != r["returns"]:
+        more = ADDED.get(r["name"], set())
+        answer = got["returns"]
+        if r["name"] in ADDED_ROWS:
+            rows, extra = ADDED_ROWS[r["name"]]
+            answer = json.loads(json.dumps(answer))
+            row = answer["properties"][rows]["items"]
+            if extra & set(r["returns"]["properties"][rows]["items"]["properties"]) or extra - set(row["properties"]):
+                wrong.append(f"f: {', '.join(sorted(extra))} in the {rows} of {r['name']}: the core has it itself now, or the register lacks it")
+            row["properties"] = {k: v for k, v in row["properties"].items() if k not in extra}
+            row["required"] = [k for k in row["required"] if k not in extra]
+        own, asked = answer.get("properties") or {}, answer.get("required") or []
+        core_has = more & set(r["returns"].get("properties") or {})
+        if core_has:
+            wrong.append(f"f: the core answers {', '.join(sorted(core_has))} in {r['name']} itself now: take it out of ADDED")
+        if more - set(own) or dict(answer, properties={k: v for k, v in own.items() if k not in more}, required=[k for k in asked if k not in more]) != r["returns"]:
             wrong.append(f"f: the answer of {r['name']} is not the core's")
     both = set(core) & set(register["model_reads"])
     if both:

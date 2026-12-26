@@ -44,7 +44,7 @@ from ifc_model_ops import (
     _topo_outward, _topo_pairs, _topo_plan, _topo_point, _topo_settings, _topo_snap, _topo_thickness, CS_COMPOUND,
     CS_RH2000, CS_SWEREF_ZONES, DEPRECATED_VALUES, IFC_NEW_SCHEMAS, STEP_ID_GUARD, TOPOLOGY_MAX_WALLS, TOPOLOGY_MIN_ROOM,
     TOPOLOGY_MIN_WIDTH, ModelOpsError, FACT_CLASSES, __version__ as _CORE_VERSION, facts, georeference_report, named_in, new_model, _kernel_scale, header_facts, migrate_schema, set_header, to_view,
-    _csg_copy, _kernel_mesh, _mesh_volume, _solids_along, _stray_caps, compare_versions, find_elements, list_rooms, read_element, suspect_classes, volumes_along,
+    _csg_copy, _kernel_mesh, _mesh_volume, _solids_along, _stray_caps, compare_versions, find_elements, list_rooms, read_element, suspect_classes, volumes_along, _read_bodies, _read_unit,
 )
 
 
@@ -4464,7 +4464,9 @@ def _ifc_parameters_file(in_file, ids_json, out_file):
     out = []
     for ref in (json.loads(ids_json or "[]") or [])[:PARAMETERS_MAX]:
         try:
-            out.append(cs.parameters(cs.entity(ref)))
+            e = cs.entity(ref)
+            place = _ifc_place(model, e)
+            out.append(dict(cs.parameters(e), **({"place": place} if place is not None else {})))
         except ModelOpsError as exc:
             out.append({"id": ref, "error": str(exc)})
     text = json.dumps(out, ensure_ascii=False, default=str)
@@ -6700,7 +6702,143 @@ def _ifc_compare(a, b, **given):
     return compare_versions(a, b, **given)
 
 
-_CORE_READS = {f.__name__: f for f in (find_elements, read_element, list_rooms, suspect_classes, compare_versions)}
+def _ifc_brief(e):
+    """An object as the core's reads name one."""
+    return {"id": e.id(), "global_id": getattr(e, "GlobalId", None), "ifc_class": e.is_a(), "name": _ifc_text(getattr(e, "Name", None))}
+
+
+def _ifc_read_element(model, id):
+    """The core's read_element with where the object stands (_ifc_place)."""
+    out = read_element(model, id)
+    place = _ifc_place(model, model.by_id(out["id"]), box=True)
+    if place is not None:
+        out["place"] = place
+    return out
+
+
+def _ifc_storey_of(e):
+    """The storey an element, a room or a part stands on, up through what holds it, its opening and its wall; None without one."""
+    seen = set()
+    while e is not None and e.id() not in seen:
+        if e.is_a("IfcBuildingStorey"):
+            return e
+        seen.add(e.id())
+        up = [r.RelatingStructure for r in getattr(e, "ContainedInStructure", None) or ()] + [r.RelatingObject for a in ("Decomposes", "Nests") for r in getattr(e, a, None) or ()]
+        up += [r.RelatingOpeningElement for r in getattr(e, "FillsVoids", None) or ()] + [r.RelatingBuildingElement for r in getattr(e, "VoidsElements", None) or ()]
+        e = next((x for x in up if x is not None), None)
+    return None
+
+
+def _ifc_floor_frame(model, e):
+    """(the storey, the way from the project's coordinates into its plane in metres): where the steps count from. The project's own without a storey."""
+    storey = _ifc_storey_of(e)
+    frame = _cs_placement(storey.ObjectPlacement) if storey is not None and storey.ObjectPlacement is not None else None
+    if frame is None:
+        return storey, lambda p: tuple(p)
+    k = _read_unit(model)
+    x, y, z, o = frame
+
+    def into(p):
+        d = [p[i] - o[i] * k for i in range(3)]
+        return tuple(sum(a[i] * d[i] for i in range(3)) for a in (x, y, z))
+    return storey, into
+
+
+def _ifc_place(model, e, box=False):
+    """Where an element or a room stands (P-3042), in metres in its storey's plane as the steps give it: {storey, at [x, y], z (above the storey),
+    rotation (degrees counter-clockwise)} of its origin and, with `box`, the lowest and the highest of its shape, its parts' when it has none
+    itself. None for what stands nowhere."""
+    if not e.is_a("IfcProduct") or getattr(e, "ObjectPlacement", None) is None or e.is_a("IfcBuildingStorey"):
+        return None
+    frame = _cs_placement(e.ObjectPlacement)
+    if frame is None:
+        return None
+    k = _read_unit(model)
+    storey, into = _ifc_floor_frame(model, e)
+    o = into([v * k for v in frame[3]])
+    toward = into([frame[3][i] * k + frame[0][i] for i in range(3)])
+    level = math.hypot(toward[0] - o[0], toward[1] - o[1]) > 1e-6
+    out = {"storey": _ifc_text(storey.Name) if storey is not None else None, "at": [round(o[0], 3) + 0.0, round(o[1], 3) + 0.0], "z": round(o[2], 3) + 0.0,
+           "rotation": round(math.degrees(math.atan2(toward[1] - o[1], toward[0] - o[0])) % 360.0, 2) % 360.0 if level else None}
+    if box:
+        parts = [e] if getattr(e, "Representation", None) is not None else [x for r in getattr(e, "IsDecomposedBy", None) or () for x in r.RelatedObjects or () if getattr(x, "Representation", None) is not None][:50]
+        bodies = _read_bodies(model, parts)[0]
+        points = [into(p) for b in bodies.values() for p in b.tri.reshape(-1, 3).tolist()]
+        out["box"] = {"min": [round(min(p[i] for p in points), 3) + 0.0 for i in range(3)], "max": [round(max(p[i] for p in points), 3) + 0.0 for i in range(3)]} if points else None
+    return out
+
+
+ROOM_CORNERS = 60  # the most corners given of a room
+HAIR = 0.01  # the width the core's sections have round them
+
+
+def _ifc_unhaired(area):
+    """A section without the width that the core lays round it (_SuspectBody._cut), and without corners that turn nothing."""
+    less = area.buffer(-HAIR, join_style=2)
+    less = max(getattr(less, "geoms", [less]), key=lambda g: g.area)
+    return (area if less.is_empty else less).simplify(0.002)
+
+
+def _ifc_list_rooms(model, storey=None, contents=False, **given):
+    """The core's list_rooms with where each room lies (P-3042): `outline`, its corners [x, y] in metres in its storey's plane, and `floor`, its
+    lowest point above the storey, null where its shape cannot be read. With `contents` the doors and the windows in the room's walls are among
+    what is in it (P-3027), which the core leaves out as what bounds the room: those the file's room boundaries name, and else those that have the room
+    in front of them or behind them."""
+    out = list_rooms(model, storey=storey, contents=contents, **given)
+    rooms = [model.by_id(x["id"]) for x in out["rooms"]]
+    bodies = _read_bodies(model, rooms)[0] if rooms else {}
+    for row, e in zip(out["rooms"], rooms):
+        b = bodies.get(e.id())
+        area = b.cut(b.lo + min(0.5, b.height / 2)) if b is not None else None
+        row["outline"] = row["floor"] = None
+        if area is None or area.is_empty:
+            continue
+        _, into = _ifc_floor_frame(model, e)
+        whole = max(getattr(area, "geoms", [area]), key=lambda g: g.area)
+        ring = _ifc_unhaired(whole).exterior.coords[:-1]
+        row["outline"] = [[round(v, 2) + 0.0 for v in into((x, y, b.lo))[:2]] for x, y in ring[:ROOM_CORNERS]]
+        row["floor"] = round(into((b.at[0], b.at[1], b.lo))[2], 3) + 0.0
+    if contents and rooms:
+        _ifc_room_fills(model, out["rooms"], bodies)
+    return out
+
+
+def _ifc_room_fills(model, rows, bodies):
+    """The doors and windows of the rooms listed, put into their contents."""
+    import shapely
+    found = {row["id"]: {} for row in rows}
+    for r in model.by_type("IfcRelSpaceBoundary"):
+        e, room = r.RelatedBuildingElement, r.RelatingSpace
+        if e is not None and room is not None and room.id() in found and (e.is_a("IfcDoor") or e.is_a("IfcWindow")):
+            found[room.id()][e.id()] = e
+    named = {i for x in found.values() for i in x}
+    loose = [e for c in ("IfcDoor", "IfcWindow") for e in model.by_type(c) if e.id() not in named and getattr(e, "ObjectPlacement", None) is not None and getattr(e, "Representation", None) is not None]
+    for b in _read_bodies(model, loose)[0].values() if loose and bodies else ():
+        frame = _cs_placement(b.e.ObjectPlacement)
+        n = frame[1] if frame is not None else None  # across the wall, as IFC lays a door and a window
+        if n is None or math.hypot(n[0], n[1]) < 0.5:
+            continue
+        z = (b.lo + b.hi) / 2
+        for side in (1.0, -1.0):
+            for far in range(1, 15):  # out through the wall, at most 0.7 m from the middle
+                p = shapely.Point(b.at[0] + side * n[0] * 0.05 * far, b.at[1] + side * n[1] * 0.05 * far)
+                room = next((i for i, x in bodies.items() if x.lo - 0.05 <= z <= x.hi + 0.05 and x.box[0] <= p.x <= x.box[2] and x.box[1] <= p.y <= x.box[3] and x.cut(min(max(z, x.lo + 0.05), x.hi - 0.05)).covers(p)), None)
+                if room is not None:
+                    found[room][b.e.id()] = b.e
+                    break
+    for row in rows:
+        for e in sorted(found[row["id"]].values(), key=lambda e: e.id()):
+            held = row["contents"].setdefault(e.is_a(), {"count": 0, "elements": []})
+            if any(x["id"] == e.id() for x in held["elements"]):
+                continue
+            held["count"] += 1
+            if len(held["elements"]) < 20:
+                held["elements"].append(_ifc_brief(e))
+
+
+_CORE_READS = {f.__name__: f for f in (find_elements, suspect_classes, compare_versions)}
+_CORE_READS["list_rooms"] = _ifc_list_rooms
+_CORE_READS["read_element"] = _ifc_read_element
 
 
 def _ifc_read_files(name, in_files, args):

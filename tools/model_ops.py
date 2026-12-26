@@ -280,6 +280,7 @@ def module(raw):
     sha = hashlib.sha256(raw).hexdigest()
     tools = [{"name": op["name"], "description": op["description"], "parameters": op["tool"]} for op in cat["operations"]]
     tools += [{"name": t["name"], "description": t["description"], "parameters": t["tool"]} for t in cat.get("tools", [])]
+    summaries = {x["name"]: x["summary"] for x in cat["operations"] + cat.get("tools", []) if x.get("summary")}
     operations = {op["name"]: {"since": op["since"], "effect": op["effect"], "ref": op["ref"], "server": op["server"],
                                "limits": op.get("limits", [])} for op in cat["operations"]}
     lines = [
@@ -305,11 +306,13 @@ def module(raw):
     lines += ["    };", "    /** Each operation's effect, the refs it gives, whether a server runs it, and the version it came in. */",
               "    const OPERATIONS = {"]
     lines += ["      %s: %s," % (name, dump(v)) for name, v in operations.items()]
+    lines += ["    };", "    /** What each does, in one whole sentence, for the lists. @type {Record<string, string>} */", "    const SUMMARIES = {"]
+    lines += ["      %s: %s," % (name, dump(v)) for name, v in summaries.items()]
     lines += ["    };", "    /** The tools as the providers see them: the operations' AI tools, then the catalogue's other tools. */",
               "    const TOOLS = ["]
     lines += ["      %s," % dump(t) for t in tools]
     lines += ["    ];",
-              "    return { SHA256, FORM, VERSION, LIMITS, ENUMS, OPERATIONS, TOOLS };",
+              "    return { SHA256, FORM, VERSION, LIMITS, ENUMS, OPERATIONS, SUMMARIES, TOOLS };",
               "  });",
               "})();",
               ""]

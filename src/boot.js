@@ -1033,7 +1033,7 @@
       'src/ai/stream.js',
       'src/ai/providers.js',
       'src/ai/view-tools.js',
-      'src/ai/model-tools.js',
+      'src/data/class-words.js', 'src/ai/model-tools.js',
       'src/ai/ids-writer.js',
       'src/ui/api/profile-card.js',
     ] },
@@ -1415,7 +1415,7 @@
       'src/ui/bearbeta/ai-server.js',
       'src/ui/bearbeta/ai-providers.js',
       'src/ui/bearbeta/ai-suite.js',
-      'src/ai/core-words.js', 'src/ai/finding-words.js', 'src/ai/same-step.js',
+      'src/ai/core-words.js', 'src/ai/answer-words.js', 'src/ai/finding-words.js', 'src/ai/same-step.js',
       'src/ui/share/proposal-steps.js',
       // Dela rummet and Slå ihop rummen (P-906).
       'src/ui/bearbeta/room-offers.js',
@@ -1906,7 +1906,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.8.0-20261226-1618';
+  const BUILD = 'dataspatium-0.8.0-20261226-1620';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

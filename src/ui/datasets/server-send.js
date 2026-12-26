@@ -355,16 +355,16 @@
       /** Without containers: the Documents API's own page asks for the project and the title. */
       async function sendDocument(opencde, cdeSend, connector, at, d) {
         const choice = await choiceFields(d);
-        const chosen = (await opencde.projects(connector).catch(() => [])).find((/** @type {any} */ p) => p.project_id === at.project) || null; const opensOn = await opencde.opensOnProject(connector);
+        const chosen = (await opencde.projects(connector).catch(() => [])).find((/** @type {any} */ p) => p.project_id === at.project) || null; const opensOn = await opencde.opensOnProject(connector); const message = input(t('cde.container.message'), '', { 'data-server-message': '' });
         const ok = await ui.dialog.open({
           title: t('cde.container.new.title', { name: d.name }), help: 'server',
-          body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'document' }, h('p', { class: 'dm-help', text: t('cde.container.document.hint', { server: connector.name }) }), chosen ? h('p', { class: 'dm-help', 'data-cde-page-project': '', text: cdeSend.pageProject(opensOn, chosen.name) }) : null, choice.els),
+          body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'document' }, h('p', { class: 'dm-help', text: t('cde.container.document.hint', { server: connector.name }) }), chosen ? h('p', { class: 'dm-help', 'data-cde-page-project': '', text: cdeSend.pageProject(opensOn, chosen.name) }) : null, choice.els, message),
           actions: [{ label: t('common.cancel'), value: false }, { label: t('cde.container.new.send'), variant: 'primary', value: true, primary: true }],
         });
         if (ok !== true) return;
         const file = await cdeSend.fileOf(ctx, d, Object.assign({ where: await placeSaid(connector, at) }, choice.value()));
         if (!file) return;
-        const version = await opencde.uploadDocument(connector, file, { projectId: at.project, popup: cdeSend.askedPopup(ui) });
+        const version = await opencde.uploadDocument(connector, file, { projectId: at.project, message: await cdeSend.wordsWith(d, file, String(message.value || '').trim()), popup: cdeSend.askedPopup(ui) });
         if (!version) { toast(t('cde.send.cancelled'), 'info'); return; }
         // The server's page may have put it in another project than the one it was dropped on: the project that lists it counts.
         const docId = String(version.document_id || '');

@@ -519,7 +519,7 @@
             if (pt && pt.error) shell.log(pt.error, 'warn');
             // The logbook's files go before the model (P-2647); for a new document the project is first known on the server's page, so there they stay.
             if (!straight) files = await logbookServer.before(opencde, s.connector, { project: at, documentId: String(options.asVersionOf || '') }, d, file);
-            const version = straight || await opencde.uploadDocument(s.connector, file, { documentId: options.asVersionOf || null, projectId: s.projectId, baseVersionIndex: options.asVersionOf && d.source && d.source.cde && d.source.cde.documentId === options.asVersionOf && d.source.cde.versionIndex != null ? Number(d.source.cde.versionIndex) : null, message: options.asVersionOf ? await wordsWith(d, file, s.message) : '', resolvesConflict: own ? d.source.cde.resolves : null, redirectUri: redirect, popup: popup || pagePopup, onProgress: (p) => { s.progress = p; renderProgress(); } });
+            const version = straight || await opencde.uploadDocument(s.connector, file, { documentId: options.asVersionOf || null, projectId: s.projectId, baseVersionIndex: options.asVersionOf && d.source && d.source.cde && d.source.cde.documentId === options.asVersionOf && d.source.cde.versionIndex != null ? Number(d.source.cde.versionIndex) : null, message: s.message ? await wordsWith(d, file, s.message) : '', resolvesConflict: own ? d.source.cde.resolves : null, redirectUri: redirect, popup: popup || pagePopup, onProgress: (p) => { s.progress = p; renderProgress(); } });
             if (!version) { s.done = t('cde.send.cancelled'); }
             else {
               result = version;
@@ -532,7 +532,8 @@
               }
               s.done += logbookServer.said(files);
               const same = options.asVersionOf && d.source && d.source.cde && d.source.cde.documentId === options.asVersionOf;
-              if (same) { s.message = ''; s.side = null; D.require('data/ai-marks').clear(d.id); }
+              s.message = '';
+              if (same) { s.side = null; D.require('data/ai-marks').clear(d.id); }
               // The server moved ids the file reused (Dataregium's safety net): the stored version becomes the model, so that the next
               // change builds on the ids the server keeps. Otherwise the dataset that went back now points at that version.
               let adopted = false;
@@ -653,7 +654,7 @@
         }
         if (!parts.includes('create') || !s.projectId) return null;
         await first({ project: s.projectId, path: '/' });
-        const made = await opencde.createContainer(c, s.projectId, { title: await wordsWith(d, file, d.name), path: '/' }, file, { onProgress });
+        const made = await opencde.createContainer(c, s.projectId, { title: await wordsWith(d, file, d.name), path: '/', message: s.message ? await wordsWith(d, file, s.message) : '' }, file, { onProgress });
         return Object.assign({ version_index: 1, title: file.name }, made.version, { document_id: String((made.container && made.container.document_id) || (made.version && made.version.document_id) || '') });
       }
       /** The model's other home comes into use, with its server. @param {any} d */
@@ -1087,13 +1088,13 @@
             const own = documents && d.source && d.source.cde && d.source.cde.documentId && d.source.cde.connectorId === s.connector.id ? d.source.cde : null;
             const offer = offersProposal(d, own);
             progressEl = h('div', { 'data-cde-progress': '' });
-            // What the new version changes, for its message on the server (at most what the server's capability git says).
+            // What the new version changes, or what the first one is, for its message on the server (at most what the server's capability git says).
             let message = null;
             // A copy written for somebody else (after a model view, for Bonsai, BIP or Trafikverket) lacks what the model has: it is a document beside it, never its next version.
             const beside = s.what === 'dataset' && d.kind === 'model' && !!(formats.find((f) => f.id === s.format) || {}).named;
             const next = !!own && s.what !== 'source' && !beside;
-            if (next) {
-              message = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '2', label: t('cde.send.message'), help: t('cde.send.message.help', { n: i18n.formatNumber(s.messageMax) }), 'data-cde-message': '' }));
+            if (next || s.how !== 'bcf') {
+              message = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '2', label: t(next ? 'cde.send.message' : 'cde.send.message.first'), help: t('cde.send.message.help', { n: i18n.formatNumber(s.messageMax) }), 'data-cde-message': '' }));
               message.value = s.message;
               message.addEventListener('input', () => { s.message = String(message.value || '').slice(0, s.messageMax); });
             }

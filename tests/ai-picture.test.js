@@ -133,8 +133,10 @@
   test('ai picture: the lowest storey is cut from its own floor, whatever lies under it (P-3089)', async (assert) => {
     const made = D.require('tests/house-fixture').house({ furniture: [['Sula', 0, [0, 0, -0.5], [8, 0.4, -0.2], 'STRIP_FOOTING', 'IFCFOOTING']] }); const ds = await importer.run(new File([made.text], 'Sulhuset.ifc'), { format: 'model' }, null, 'Sulhuset');
     try {
-      const plan = await tools.call(ds.id, 'plan_or_section', CUT, { images: true }); assert.ok(!plan.error, String(plan.error)); assert.deepEqual([plan.cut.floor_z, plan.cut.z], [0, 1.2], plan.shows);
+      const plan = await tools.call(ds.id, 'plan_or_section', CUT, { images: true }); assert.ok(!plan.error, String(plan.error)); assert.deepEqual([plan.cut.floor_z, plan.cut.z], [0, 1.2], plan.shows); assert.deepEqual(plan.levels.map((/** @type {any} */ x) => [x.storey, x.z]), [['Plan 1', 0]]); assert.ok(/Heights: Plan 1 at z 0 m/.test(plan.shows), plan.shows);
       const upper = await tools.call(ds.id, 'plan_or_section', Object.assign({}, CUT, { storey: 'Plan 2' }), { images: true }); assert.deepEqual([upper.cut.floor_z, upper.cut.z], [3, 4.2], 'and the upper one, whose slab lies under its floor');
+      const cut = await tools.call(ds.id, 'plan_or_section', Object.assign({}, CUT, { kind: 'section', storey: null }), { images: true }); assert.ok(!cut.error, String(cut.error)); assert.deepEqual(cut.levels.map((/** @type {any} */ x) => [x.storey, x.z]), [['Plan 1', 0], ['Plan 2', 3]], 'the heights the steps count from (P-3043)');
+      const top = cut.levels[1]; assert.ok(Math.abs(top.floor_top - 3) < 0.01 && top.floor_underside < top.floor_top, JSON.stringify(top));
     } finally { await datasets.remove(ds.id); }
     return 'ok';
   }, 60000);

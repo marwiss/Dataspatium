@@ -1109,7 +1109,7 @@ Arguments:
 
 - `dataset` (text): dataset id or exact name, from list_datasets.
 - `tool` (text): a read tool, such as get_model_overview or query_elements.
-- `arguments` (text, may be left out): its arguments as a JSON object, or null.
+- `arguments` (text, may be left out): its arguments as a JSON object, or null. query_elements: ifc_class, storey, name_contains, type_name, property_set, property_name, property_value, missing_property, limit; get_element: id or guid; get_topology: storey; get_parameters: ids; search_ifc_class: query, limit; get_class_suspects: check, limit; the others take none.
 
 Example:
 
@@ -1267,7 +1267,7 @@ Arguments:
 - `dataset` (text): dataset id or exact name, from list_datasets.
 - `id` (whole number, text): Its STEP id or GlobalId.
 
-Answer: `id`, `global_id`, `ifc_class`, `name`, `predefined_type`, `storey`, `type`, `attributes`, `properties`, `quantities`, `type_properties`, `cut`, `materials`, `classifications`, `relations`, `documents`, `tasks`, `task`.
+Answer: `id`, `global_id`, `ifc_class`, `name`, `predefined_type`, `storey`, `type`, `place`, `attributes`, `properties`, `quantities`, `type_properties`, `cut`, `materials`, `classifications`, `relations`, `documents`, `tasks`, `task`.
 
 Example:
 
@@ -2817,7 +2817,7 @@ Arguments:
 - `start` (list, may be left out): where the section's line begins, [x, y] in metres.
 - `end` (list, may be left out): where the section's line ends, [x, y] in metres.
 
-Answer: `files`, `shows`, `count`, `image`.
+Answer: `files`, `shows`, `count`, `levels`, `image`.
 
 Example:
 

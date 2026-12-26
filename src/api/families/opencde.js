@@ -1589,8 +1589,8 @@
       if (options.documentId) entry.document_id = options.documentId;
       // Dataregium's extension: the version this upload builds on; the completion answers 412 version_conflict when a newer one exists.
       if (options.documentId && options.baseVersionIndex !== undefined && options.baseVersionIndex !== null) entry.base_version_index = Number(options.baseVersionIndex);
-      // And the message of the new version (the commit's message once Dataregium keeps a git history per project; ignored before).
-      const message = options.documentId && options.message ? versionMessage(options.message, await messageMax(connector)) : '';
+      // And the version's message, the first version's too (P-3021): the commit's message where Dataregium keeps a git history per project.
+      const message = options.message ? versionMessage(options.message, await messageMax(connector)) : '';
       if (message) entry.message = message;
       const settles = entry.base_version_index !== undefined && await settling(connector, options.resolvesConflict);
       if (settles) entry.resolves_conflict_commit = settles;
@@ -1812,6 +1812,7 @@
       if (!c || !c.parts.includes('create')) throw new Error(t('cde.container.nocreate'));
       const json = Object.assign({}, body);
       if (json.message) json.message = versionMessage(json.message, await messageMax(connector));
+      if (!json.message) delete json.message;
       if (file) json.file = { file_name: file.name, size_in_bytes: file.size };
       const made = await api(connector, c.url('list', project), { method: 'POST', json });
       const todo = made && made.upload && (made.upload.documents_to_upload || [])[0];
