@@ -9,7 +9,8 @@
  * nothing is changed, until the person has chosen a side for them (Jämför versioner). A table is joined the same way, row by row on
  * a key column (P-772, data/table-merge). The choices made so far are kept with the
  * conflicts, and hold for the values the person saw: when the server has moved on meanwhile, only those whose conflict is unchanged are
- * kept and the rest is asked anew. Before a change of one's own is given up, the model is saved as a version. Nothing is sent to the server here.
+ * kept and the rest is asked anew. Before a change of one's own is given up, the model is saved as a version. What was chosen, in words, and the
+ * conflict the server kept an upload as stand in the copy's `source` (`chose`, `resolves`) until the next version has told them (P-3060). Nothing is sent to the server here.
  */
 (function () {
   'use strict';
@@ -20,7 +21,7 @@
     /** The conflicts kept with a copy at most; the count is kept whole. */
     const MAX_CONFLICTS = 500;
     /** What the server was last seen to have; `earlier` is the conflicts with a version before the latest, for the choices that still hold. */
-    /** @typedef {{documentId: string, base: number, latest: number, number: string, commit: string, checkedAt: string, error: string, conflict: {to: number, n: number, details: any[], picks?: Record<string, string>}|null, earlier?: any}} Seen */
+    /** @typedef {{documentId: string, base: number, latest: number, number: string, commit: string, checkedAt: string, error: string, conflict: {to: number, n: number, details: any[], picks?: Record<string, string>, before?: any[]}|null, earlier?: any, clash?: string}} Seen `before`: the conflicts of the rounds before, already chosen among; clash: the commit the server kept an upload that did not merge as */
     const listeners = new Set();
     const notify = (id) => { for (const fn of Array.from(listeners)) { try { fn(id); } catch (err) { console.error('[work-copies] listener failed', err); } } };
     const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -50,6 +51,9 @@
       for (const x of now) { const key = String(x.key); const old = was.get(key); const side = picks[key] || picks['*']; if (old && sided(side) && same(old, x)) out[key] = side; }
       return out;
     }
+
+    /** The conflicts chosen among in all rounds of a join, each once. @param {any} had the conflicts kept with the copy */
+    const rounds = (had) => (had ? Array.from(new Map((had.before || []).concat(had.details || []).map((/** @type {any} */ x) => [String(x.key), x])).values()) : []);
 
     /** What the server was last seen to have, as long as the copy builds on the same version as then. @param {any} d @param {string} [id] another home's document @returns {Promise<Seen|null>} */
     async function seen(d, id) {
@@ -171,6 +175,27 @@
       await idb.changeSetting(d ? keyOf(d, cde) : PREFIX + id, null, (was) => { const rec = seenIn(was, cde); return rec && rec.conflict ? Object.assign({}, rec, { conflict: Object.assign({}, rec.conflict, { picks: Object.assign({}, picks) }) }) : undefined; });
     }
 
+    /** The server refused an upload of the copy and kept it as a commit of its own: named by the version that settles it. @param {string} id @param {any} commit @param {string} [document] another home's */
+    async function clashed(id, commit, document) {
+      const d = await datasets.get(id);
+      if (commit && d && homeAt(d, document)) await keep(d, { clash: String(commit) }, document);
+    }
+    /** The longest text of choices kept, under what a server takes in a message by default. */
+    const MAX_CHOSE = 1800;
+    /**
+     * What was chosen, added in words to what waits to be told already; at most MAX_CHOSE, in whole lines. A fault never stops the join.
+     * @param {string} was @param {any[]} list the conflicts @param {Record<string, string>} picks @param {number} to @returns {Promise<string>}
+     */
+    async function choiceText(was, list, picks, to) {
+      try {
+        const groups = await D.ensure(['dela'], () => D.require('ui/share/conflict-groups'));
+        const text = groups.noteOf(list, picks, t('cde.merge.side.theirs', { latest: String(to) }));
+        if (!text || was.includes(text)) return was;
+        const lines = (was ? [was] : []).concat(text.split('\n')); let n = 0;
+        const fit = lines.filter((x) => (n += x.length + 1) <= MAX_CHOSE); return fit.length < lines.length ? fit.join('\n') + '\n…' : fit.join('\n');
+      } catch (err) { D.log('work-copies', 'the choices in words', err); return was; }
+    }
+
     /** The copies being joined, so that two presses never merge twice. @type {Set<string>} */
     const joining = new Set();
     /**
@@ -180,7 +205,7 @@
      *   conflict, as chosen among the conflicts kept with the copy; key: the column that tells a table's rows, remembered in the dataset
      * @returns {Promise<{state: 'same'|'joined'|'conflicts'|'lost'|'key', from: number, to: number, conflicts: any[], drafts: number, picks?: Record<string, string>, moved?: boolean, saved?: string, keys?: string[], table?: boolean, note?: string, rooms?: any}>}
      *   rooms: how it stands with the rooms both sides changed around (data/merge-rooms), null when there are none
-     *   key: the column that tells a table's rows is to be chosen among `keys` (none: no column can); note: what came into a table
+     *   key: the column that tells a table's rows is to be chosen among `keys` (none: no column can); note: what came into a table, or what went back with the choices in a model
      *   picks: the choices that still hold for the conflicts; moved: the server had a later version than the one chosen for, so the
      *   conflicts are shown again; saved: the name of the version the model was saved as before a change of one's own was given up
      *   lost: the files' encoding is unsure and characters would be lost, so nothing was changed (Dela asks for the encoding)
@@ -219,7 +244,7 @@
         if (!result.ok) {
           const details = table ? result.conflicts : ifcMerge.details(result.conflicts, { versionIndex: to });
           const picks = moved ? holding(given || {}, had && had.details, details) : Object.assign({}, given || holding((had && had.picks) || {}, had && had.details, details));
-          await keep(d, { latest: to, number, checkedAt: new Date().toISOString(), error: '', conflict: { to, n: details.length, details: details.slice(0, MAX_CONFLICTS), picks, ...(table ? { table: true } : {}) }, earlier: null }, home);
+          await keep(d, { latest: to, number, checkedAt: new Date().toISOString(), error: '', conflict: { before: given && !moved ? rounds(had) : [], to, n: details.length, details: details.slice(0, MAX_CONFLICTS), picks, ...(table ? { table: true } : {}) }, earlier: null }, home);
           return { state: 'conflicts', from, to, conflicts: details, drafts, picks, moved, table: !!table };
         }
         if (!table && ifcMerge.reading(result.stats).lost > 0) return { state: 'lost', from, to, conflicts: [], drafts };
@@ -227,15 +252,16 @@
         await (table || ifcMerge).adopt(id, result, { version: to, description: t('cde.merge.log', { latest: String(to), base: String(from) }) + text });
         const merged = D.require('data/recipes').undoMark(id); const meta = await datasets.get(id);
         // The fetch time stays: the steps since then are still the person's own, now on top of the latest version.
-        const side = String(meta.source.cde.documentId) === home ? 'cde' : 'other';
-        await datasets.updateMeta(id, { source: Object.assign({}, meta.source, { [side]: Object.assign({}, meta.source[side], { versionIndex: to, reference: opencde.versionReference(connector, got.version) }, table ? { fileName: theirName } : {}) }) });
+        const side = String(meta.source.cde.documentId) === home ? 'cde' : 'other'; const was = meta.source[side];
+        const chose = given && !moved ? await choiceText(String(was.chose || ''), rounds(had), given, to) : was.chose; const resolves = (rec && rec.clash) || was.resolves;
+        await datasets.updateMeta(id, { source: Object.assign({}, meta.source, { [side]: Object.assign({}, was, chose ? { chose } : {}, resolves ? { resolves } : {}, { versionIndex: to, reference: opencde.versionReference(connector, got.version) }, table ? { fileName: theirName } : {}) }) });
         if (!table) {
           await opencde.seedStepIds(connector, id, String(cde.documentId), to);
           await opencde.keepBase(connector, String(cde.documentId), to, theirs);
         }
         await keep(await datasets.get(id), { latest: to, number, commit: '', checkedAt: new Date().toISOString(), error: '', conflict: null, earlier: null }, home);
         const rooms = table ? null : await settleRooms(id, result, held, merged, options);
-        return { state: 'joined', from, to, conflicts: [], drafts, picks: {}, saved, table: !!table, note: table ? table.note(result) : '', rooms };
+        return { state: 'joined', from, to, conflicts: [], drafts, picks: {}, saved, table: !!table, note: table ? table.note(result) : ifcMerge.tells(result).join(' '), rooms, outlines: table ? [] : result.outlines || [] };
       } finally { joining.delete(id); }
     }
 
@@ -275,6 +301,6 @@
     }
 
     datasets.subscribe((type, payload) => { if (type === 'deleted' && payload && payload.id) { counted.delete(payload.id); for (const end of ['', ':other']) idb.deleteSetting(PREFIX + payload.id + end).catch(() => {}); } });
-    return { documentOf, sourceOf, unsent, adopt, isTable, mergeable, seen, facts, list, check, told, join, words, choose, offline, subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); } };
+    return { documentOf, sourceOf, unsent, adopt, isTable, mergeable, seen, facts, list, check, told, clashed, join, words, choose, offline, subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); } };
   });
 })();

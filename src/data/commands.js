@@ -905,6 +905,24 @@
         } catch (err) { D.log('commands', 'the names of the steps', err); return got.steps; }
       }
       /**
+       * What a step of a plan or a flow is about, by name as in a model's own approval (P-3083): the elements a model's steps name, and those another
+       * command names by GlobalId. Nothing for what an earlier step fills in, or a dataset that is not there yet: the step tells of that when it runs.
+       * @param {string} command @param {any} args @returns {Promise<{things?: Array<{text: string, id: string}>, note?: string}>}
+       */
+      async function stepAbout(command, args) {
+        const is = resolve(command, args || {}); const a = is.args && typeof is.args === 'object' ? is.args : {}; const ref = String(a.dataset || ''); if (!ref || ref.includes('{{')) return {};
+        try {
+          const d = await dataset(ref); if (!D.require('data/model').isModel(d) || D.require('data/model').isDxf(d)) return {};
+          if (is.name === 'change_model') {
+            const said = await named(d.id, await changeSetOf(d.id, typeof a.steps === 'string' ? a.steps : JSON.stringify(a.steps))); const things = said.flatMap((/** @type {any} */ x) => x.things || []);
+            const notes = said.map((/** @type {any} */ x) => (x.holes ? openHoles.words(x.holes) : '')).filter(Boolean); return { things: Array.from(new Map(things.map((/** @type {any} */ x) => [x.id + x.text, x])).values()), ...(notes.length ? { note: Array.from(new Set(notes)).join('; ') } : {}) };
+          }
+          const guids = Array.from(new Set(JSON.stringify(a).match(/(?<![0-9A-Za-z_$])[0-3][0-9A-Za-z_$]{21}(?![0-9A-Za-z_$])/g) || [])); if (!guids.length) return {};
+          const got = await (await D.ensure(['model-new'], () => D.require('data/element-names'))).read(d.id, guids); const words = D.require('ui/thing-words');
+          return { things: guids.filter((g) => got.has(g)).map((g) => { const x = /** @type {any} */ (got.get(g)); return { text: words.wordsOf({ cls: x.cls, name: x.name || x.type }), id: 'GlobalId ' + g }; }) };
+        } catch (err) { D.log('commands', 'the names of a step', err); return {}; }
+      }
+      /**
        * What a command holds, for the person who approves it (ui/approve): every step in words with all it was sent with, or the code
        * a saved script runs. A step that cannot be done has its error. Null for a command without steps. Nothing is changed.
        * @param {string} name @param {any} args @returns {Promise<{steps?: Array<{n: string, title: string, error?: string, things?: Array<{text: string, id: string}>, args: any}>, code?: string}|null>}
@@ -918,16 +936,18 @@
         }
         if (/^(run_plan|run_flow|create_flow)$/.test(asked.name)) {
           // The places are the log's (2, 2.1); a step of a flow that is made asks again when it runs.
-          const steps = []; const D_ = flows.STEPS;
+          const steps = /** @type {any[]} */ ([]); const D_ = flows.STEPS;
           // A command's own arguments one by one, so that the code in one stands in its lines.
           const laidOut = (s, rest) => (s.type === 'command' && rest.args && typeof rest.args === 'object' && !Array.isArray(rest.args) && !Object.keys(rest.args).some((k) => k !== 'args' && k in rest) ? (({ args, ...more }) => Object.assign(more, args))(rest) : rest);
           const walk = (list, before, under = '') => (Array.isArray(list) ? list : []).forEach((s, i) => {
             const n = before + (i + 1); const branches = ((D_[s.type] || {}).branches || []); const rest = Object.assign({}, s.params, Object.fromEntries(Object.entries(s).filter(([k]) => !['type', 'params', 'id'].includes(k) && !branches.includes(k))));
             const like = s.type === 'command' && s.params ? get(resolve(String(s.params.command || ''), s.params.args || {}).name) : null; const command = s.type === 'command' && s.params ? D.require('data/step-words').title(s.params.command, s.params.args) + (asked.name === 'create_flow' && like && like.writes ? ' · ' + t('flows.step.asks') : '') : '';
-            steps.push({ n, title: [under, D_[s.type] ? t('flows.step.' + s.type) : String(s.type), command].filter(Boolean).join(': '), args: laidOut(s, rest) });
+            steps.push({ n, title: [under, D_[s.type] ? t('flows.step.' + s.type) : String(s.type), command].filter(Boolean).join(': '), args: laidOut(s, rest), step: s });
             branches.forEach((b) => walk(s[b], n + '.', t('flows.branch.' + (branches.length > 1 ? b : 'loop'))));
           });
-          walk(asked.name !== 'run_flow' ? JSON.parse(a.steps) : (await flows.get((await item('flows', a.flow, 'flow')).id)).steps, ''); return { steps };
+          walk(asked.name !== 'run_flow' ? JSON.parse(a.steps) : (await flows.get((await item('flows', a.flow, 'flow')).id)).steps, '');
+          for (const x of steps) { const s = x.step; delete x.step; if (s.type === 'command' && s.params) Object.assign(x, await stepAbout(String(s.params.command || ''), s.params.args)); }
+          return { steps };
         }
         if (asked.name === 'replay_recipe') return { steps: (await recipes.steps((await dataset(a.from)).id)).map((s, i) => ({ n: String(i + 1), title: s.description || String(s.op), args: s.params })) };
         if (asked.name === 'run_script') return { code: String((await item('scripts', a.script, 'script')).code || '') };

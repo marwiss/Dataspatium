@@ -30,11 +30,11 @@
       return { ours: t('cde.merge.ask.changed'), theirs: t('cde.merge.ask.changed.other') };
     }
     /** The names of what follows a cause. @param {any} cause */
-    function followers(cause) { const names = Array.from(new Set(cause.follows.map(nameOf))); return names.slice(0, 8).join(', ') + (names.length > 8 ? ' …' : ''); }
+    function followers(cause) { const names = Array.from(new Set(cause.follows.concat(cause.also || []).map(nameOf))); return names.slice(0, 8).join(', ') + (names.length > 8 ? ' …' : ''); }
     /** A cause as a question, with what follows the answer. @param {any} cause @param {string} theirs the other side's name */
     function askOf(cause, theirs) {
       const asks = cause.roots.map((/** @type {any} */ e) => { const x = sidesOf(cause, e); return t('cde.merge.ask', { name: capital(nameOf(e)), ours: x.ours, theirs: x.theirs, side: theirs }); });
-      return thingWords.sentences(asks.join(' '), [cause.follows.length ? t('cde.merge.ask.follows', { list: followers(cause) }) : '', cause.rooms ? t('cde.merge.ask.rooms') : '']);
+      return thingWords.sentences(asks.join(' '), [cause.follows.length || (cause.also || []).length ? t('cde.merge.ask.follows', { list: followers(cause) }) : '', cause.rooms || (cause.also || []).some((/** @type {any} */ e) => /^IFCSPACE$/i.test(e.type)) ? t('cde.merge.ask.rooms') : '']);
     }
     /**
      * The choices made, one line for each question, for the message of the version they are sent as (P-3060).
@@ -48,6 +48,15 @@
         if (!c || side === 'both') return [t('cde.merge.said.' + side, { name: nameOfGroup(g, labelOf), side: theirs })];
         return c.roots.map((/** @type {any} */ e) => { const x = sidesOf(c, e); return t('cde.merge.said.cause.' + side, { name: capital(nameOf(e)), ours: x.ours, theirs: x.theirs, side: theirs }); });
       });
+    }
+    /**
+     * The choices as they stand in a message: a heading and a line for each; a table's are counted, since its cells may hold anything.
+     * @param {any[]} list @param {Record<string, string>} picks @param {string} theirs @param {(guid: string) => string} [labelOf] @returns {string} '' when nothing is chosen
+     */
+    function noteOf(list, picks, theirs, labelOf) {
+      const cells = list.filter((x) => x.table); const sideOf = (/** @type {any} */ x) => picks[String(x.key)] || picks['*'];
+      const lines = cells.length ? ['ours', 'theirs'].map((s) => ({ s, n: cells.filter((x) => sideOf(x) === s).length })).filter((x) => x.n).map((x) => t('cde.merge.said.table.' + x.s, { n: x.n, side: theirs })) : choiceWords(list, picks, theirs, labelOf);
+      return lines.length ? [t('cde.merge.said', { side: theirs }), ...lines].join('\n') : '';
     }
     /**
      * The conflicts by what they come from, else by the element they lie in: the one object the merge found for it, else the GlobalId the server gives; a record
@@ -152,7 +161,7 @@
       /** The message of the version to come, with the choices in it, written again at each choice until the person writes in it. @param {any} of */
       function noteField(of) {
         const field = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '3', label: t('cde.send.message'), help: t('cde.merge.message.help', { n: i18n.formatNumber(of.max) }), 'data-cde-merge-message': '' }));
-        const write = () => { if (!of.state.own) { const lines = choiceWords(list, picks, o.theirs, o.nameOf); of.state.text = (lines.length ? [of.before || '', t('cde.merge.said', { side: o.theirs }), ...lines] : [of.before || '']).filter(Boolean).join('\n').slice(0, of.max); } field.value = of.state.text || ''; };
+        const write = () => { if (!of.state.own) { of.state.text = [of.before || '', noteOf(list, picks, o.theirs, o.nameOf)].filter(Boolean).join('\n').slice(0, of.max); } field.value = of.state.text || ''; };
         field.addEventListener('input', () => { of.state.own = true; of.state.text = String(field.value || '').slice(0, of.max); });
         note = write; write(); return field;
       }
@@ -175,6 +184,6 @@
         said);
       return { rows, controls, asked: groups.length };
     }
-    return { groupsOf, headOf, askOf, choiceWords, choiceList };
+    return { groupsOf, headOf, askOf, choiceWords, noteOf, choiceList };
   });
 })();

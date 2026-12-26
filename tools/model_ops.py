@@ -67,6 +67,7 @@ SV = {
     "manage_changeset": "Listar det öppna ändringssetets steg, tar bort det sista eller tömmer det.",
     "set_reference_designation": "Ger element och typer en referensbeteckning enligt IEC 81346 (till exempel =A1-UAA001) i Tag, där Praxi lägger den, eller tar bort den.",
     "split_space": "Ger varje rum sitt eget utrymme när väggar delar ett; den största delen behåller GlobalId, nummer, namn och uppgifter.",
+    "fit_spaces": "Anpassar rum till väggarna runt dem som de står nu; rummet behåller GlobalId, namn, uppgifter och höjd.",
     "join_spaces": "Slår ihop rum när väggen mellan dem är borta; det största behåller GlobalId, nummer, namn och uppgifter.",
     "split_wall": "Delar en vägg i två vid ett avstånd från dess början; öppningarna följer den del de ligger i.",
     "set_service_life": "Anger hur många år element väntas hålla, i alla scheman, eller tar bort det.",

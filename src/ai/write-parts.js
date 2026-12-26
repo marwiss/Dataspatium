@@ -251,6 +251,7 @@
           if (new Set(ids.map(String)).size < 2) throw new Error('ids must be two spaces or more, which become one');
           return { tool: 'join_spaces', ids };
         },
+        fit_spaces(cs, a) { return { tool: 'fit_spaces', ids: unique(h.idList(cs, a.ids)) }; },
         // Wholes in wholes (catalogue 1.62.0, P-944 to P-947).
         remove_from_assembly(cs, a) {
           const op = /** @type {any} */ ({ tool: 'remove_from_assembly', ids: unique(h.idList(cs, a.ids)) });
@@ -345,6 +346,7 @@
         set_revisions: (op) => (op.revisions.length ? t('ai.change.set_revisions', { document: op.document }) + facts([op.revisions.slice(-8).map((r) => [r.revision, r.date, r.description, r.status ? t('drawing.doc.status.' + r.status.toLowerCase()) : ''].filter(Boolean).join(' ')).join('; '), op.adopt ? t('ai.change.set_revisions.adopt') : null]) : t('ai.change.set_revisions.none', { document: op.document })),
         split_space: (op) => t('ai.change.split_space', { id: name(op.id) }) + facts([(op.rooms || []).map((r, i) => [(op.refs || [])[i], r.number, r.name].filter(Boolean).join(' ')).join(', ')]),
         join_spaces: (op) => t('ai.change.join_spaces', { ids: idsText(op.ids) }),
+        fit_spaces: (op) => t('ai.change.fit_spaces', { ids: idsText(op.ids) }),
         remove_from_assembly: (op) => t(op.to === 'whole' ? 'ai.change.remove_from_assembly.whole' : 'ai.change.remove_from_assembly', { ids: idsText(op.ids) }),
         update_alike_assemblies: (op) => (op.ids ? t('ai.change.update_alike_assemblies.some', { ids: idsText(op.ids), id: name(op.id) }) : t('ai.change.update_alike_assemblies', { id: name(op.id) }))
           + facts([op.confirm ? t('ai.change.update_alike_assemblies.confirm', { id: name(op.id) }) : null]),

@@ -2619,7 +2619,7 @@
       const told = names.words(held);
       D.require('data/ifc-ops').hold(datasetId, held.bytes, fileName);
       await D.require('data/recipes').apply(datasetId, 'ifc_stored', { version: Number(version.version_index), renumbered: count }, { logAction: 'refresh', description: told ? description + ' ' + told : description });
-      const next = Object.assign({}, cde, { resolves: undefined, documentId: String(version.document_id), versionIndex: Number(version.version_index), reference, fetchedAt: new Date().toISOString() });
+      const next = Object.assign({}, cde, { resolves: undefined, chose: undefined, documentId: String(version.document_id), versionIndex: Number(version.version_index), reference, fetchedAt: new Date().toISOString() });
       await datasets.updateMeta(datasetId, { source: Object.assign({}, meta.source, { cde: next }) });
       await seedStepIds(connector, datasetId, String(version.document_id), Number(version.version_index));
       return Object.assign({}, await datasets.get(datasetId), { ownNames: told });

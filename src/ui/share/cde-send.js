@@ -189,7 +189,7 @@
      * @param {{state: string, details?: any[], resolved?: any[], renumbered?: number, reading?: any, encodings?: any, open?: boolean}} m
      * @param {{theirs: string, done: string, failed: string, title: string, hint: string, fileHint: string}} words the other side's
      *   name and the sentences of the place
-     * @param {{again?: (encodings: Record<string, string>) => void, redo?: boolean, resolve?: (picks: Record<string, string>) => void, rooms?: () => void, note?: any}} [actions]
+     * @param {{again?: (encodings: Record<string, string>) => void, redo?: boolean, resolve?: (picks: Record<string, string>) => void, rooms?: () => void, fits?: () => HTMLElement[], note?: any}} [actions]
      *   resolve: a choice per conflict, merged again with them (choiceList, F603 a); rooms: works out the rooms' surfaces (roomLines); note: the version's message with the choices (choiceList)
      */
     function mergeView(m, words, actions = {}) {
@@ -213,6 +213,8 @@
           h('p', { class: 'dm-help dm-small', text: words.done }),
           chosen,
           m.saved ? h('p', { class: 'dm-help dm-xs', 'data-cde-merge-saved': '', text: t('work.join.saved', { name: m.saved }) }) : null,
+          ...(m.tells || []).map((/** @type {string} */ text) => h('p', { class: 'dm-help dm-xs', 'data-cde-merge-tells': '', text })),
+          ...(actions.fits ? actions.fits() : []),
           ...roomLines(m, actions.rooms),
           ...readingLines,
           m.renumbered ? h('p', { class: 'dm-help dm-xs', 'data-cde-merge-renumbered': String(m.renumbered), text: t('cde.merge.renumbered', { n: i18n.formatNumber(m.renumbered) }) }) : null,
@@ -558,7 +560,7 @@
               // When the stored version could not be fetched, the dataset keeps pointing at the version it came from, so that the server
               // refuses the next version (version_conflict) and Sök ny version offers the stored one.
               if (same && !adopted && !version.renumbered && !version.merged) {
-                const cde = Object.assign({}, d.source.cde, { resolves: undefined, versionIndex: Number(version.version_index), fileName: file.name, reference: version.links && version.links.document_version_download ? version.links.document_version_download.url : d.source.cde.reference, fetchedAt: new Date().toISOString() });
+                const cde = Object.assign({}, d.source.cde, { resolves: undefined, chose: undefined, versionIndex: Number(version.version_index), fileName: file.name, reference: version.links && version.links.document_version_download ? version.links.document_version_download.url : d.source.cde.reference, fetchedAt: new Date().toISOString() });
                 await datasets.updateMeta(d.id, { source: Object.assign({}, d.source, { cde }) });
               }
               // Sent without the rooms worked out: they are left to do in the version that now stands here too.
@@ -615,6 +617,7 @@
             if (err && err.code === 'version_conflict' && Array.isArray(err.conflicts)) s.conflict = { keys: named.length > 1 ? named.filter((k) => !HEADER_NAME.test(String(k))) : named, details: (Array.isArray(err.conflictDetails) ? err.conflictDetails : []).filter((x) => named.length === 1 || !HEADER_NAME.test(String(x.key))), merge: err.merge || null, origin: err.origin || null, commit: err.conflictCommit || null, expiresAt: err.conflictExpiresAt || null, gone: false, documentId: options.asVersionOf || null, sent: err.sent || null };
             // The report under the buttons says it in full, with what to do, so the server's general sentence is not said twice.
             if (s.conflict) s.error = '';
+            if (s.conflict && s.conflict.commit && d && options.asVersionOf) await D.require('data/work-copies').clashed(d.id, s.conflict.commit, options.asVersionOf);
           }
         }
         s.busy = ''; s.progress = null; render();
@@ -819,7 +822,7 @@
           shell.log(t('cde.merge.failed', { latest: String(to), base: String(from), detail: s.merge.detail }), 'warn');
           return { cde, baseBytes };
         } finally { s.merging = null; }
-        s.merge = { datasetId: d.id, from, to, version: options.base === false, state: result.ok ? 'clean' : 'conflicts', details: ifcMerge.details(result.conflicts, { versionIndex: to }), resolved: ifcMerge.details(result.resolved, { versionIndex: to }), renumbered: result.renumbered.length, reading: ifcMerge.reading(result.stats), encodings, chosen: result.chosen || [], nothing: result.nothing, picks: choices ? Object.assign({}, choices) : {}, note: {} };
+        s.merge = { datasetId: d.id, from, to, version: options.base === false, state: result.ok ? 'clean' : 'conflicts', details: ifcMerge.details(result.conflicts, { versionIndex: to }), resolved: ifcMerge.details(result.resolved, { versionIndex: to }), renumbered: result.renumbered.length, reading: ifcMerge.reading(result.stats), encodings, chosen: result.chosen || [], tells: ifcMerge.tells(result, false), fits: D.require('ui/bearbeta/room-fit').rowsOf(result), nothing: result.nothing, picks: choices ? Object.assign({}, choices) : {}, note: {} };
         if (!result.ok) { shell.log(t('cde.merge.conflict.title', { n: result.conflicts.length, latest: String(to) }), 'warn'); return null; }
         // Bytes that would be lost: the person decides before the merge becomes the model and anything goes.
         if (s.merge.reading.lost > 0) {
@@ -829,15 +832,16 @@
         let kept = { saved: '', text: '' };
         try { kept = await ifcMerge.saveFirst(d.id, result, { version: to, mark }); } catch (err) { s.merge = null; throw err; }
         s.merge.saved = kept.saved;
-        s.encodings = null; s.choices = null;
+        const asked = (s.choices && s.choices.list) || []; s.encodings = null; s.choices = null;
         await ifcMerge.adopt(d.id, result, { version: to, description: t('cde.merge.log', { latest: String(to), base: String(from) }) + kept.text });
         s.merge.mark = D.require('data/recipes').undoMark(d.id);
         // A proposal is computed with Python in any case; a file sent as a version is not, and nothing starts Python for it.
         await settleRooms(d.id, result, s.merge, options.base !== false, to);
         const meta = await datasets.get(d.id);
         const side = s.side && s.side.documentId === cde.documentId ? s.side.commit : meta.source.cde.resolves;
+        const chose = !choices ? '' : options.base === false ? s.message : [meta.source.cde.chose, conflictGroups.noteOf(asked, choices, t('cde.merge.side.theirs', { latest: String(to) }))].filter(Boolean).join('\n');
         // The conflict this merge settles is named when the version goes, also after the app has been closed meanwhile (P-3060).
-        const next = Object.assign({}, meta.source.cde, side ? { resolves: side } : {}, { versionIndex: to, reference: opencde.versionReference(s.connector, latest.version) });
+        const next = Object.assign({}, meta.source.cde, side ? { resolves: side } : {}, chose ? { chose } : {}, { versionIndex: to, reference: opencde.versionReference(s.connector, latest.version) });
         await datasets.updateMeta(d.id, { source: Object.assign({}, meta.source, { cde: next }) });
         await opencde.seedStepIds(s.connector, d.id, String(cde.documentId), to);
         shell.log(t('cde.merge.log', { latest: String(to), base: String(from) }), 'ok');
@@ -885,7 +889,8 @@
           // Said before anything goes: a change set never carries a person's name, and a whole file's are chosen about in the review.
           const people = await D.require('data/share-scan').peopleOf(d.id).catch(() => null);
           const persons = proposal.persons || (people && people.persons.length) ? [t(whole ? 'ai.change.propose.persons.file' : 'cde.propose.persons')] : [];
-          const defaults = { title: t('cde.propose.default.title', { name: d.name }).slice(0, 120), description: s.steps.descriptions.slice(0, 20).concat([''], lines).join('\n').trim() };
+          const said = await D.require('data/version-words').line(d, cde.fetchedAt);
+          const defaults = { title: t('cde.propose.default.title', { name: d.name }).slice(0, 120), description: s.steps.descriptions.slice(0, 20).concat(cde.chose ? ['', cde.chose] : [], said ? ['', said] : [], [''], lines).join('\n').trim() };
           const how = (s.steps.labels || s.steps.steps).map((op) => t('op.' + op)).join(', ');
           const values = given && !errors ? given : await D.require('ui/share/change-proposal').askWords(Object.assign({ hint: t(whole ? 'cde.propose.file.dialog.hint' : 'cde.propose.dialog.hint', { project, version: String(cde.versionIndex), how }), lines: lines.concat(persons), help: 'server#skicka-tillbaka' }, defaults, given || {}, { errors }));
           if (!values) return;
@@ -932,9 +937,9 @@
         mergingEl = s.merging !== null ? h('div', { 'data-cde-merging': '' }) : null;
         // A version already sent holds the merge (send lets go of its mark): only a proposal, or a sending that stopped, can redo it.
         const redo = !!(d && s.merge && ifcMerge.standing(d.id, s.merge.mark));
-        return [mergingEl, s.merge && d && s.merge.datasetId === d.id ? mergeView(s.merge, mergeWords(s.merge), { again: (map) => mergeAgain(d.id, map), redo, rooms: () => roomsAgain(d.id, s.merge),
+        return [mergingEl, s.merge && d && s.merge.datasetId === d.id ? mergeView(s.merge, mergeWords(s.merge), { again: (map) => mergeAgain(d.id, map), redo, fits: () => D.require('ui/bearbeta/room-fit').view(d.id, s.merge.fits, { mark: s.merge.mark, redraw: render, disabled: !!s.busy }), rooms: () => roomsAgain(d.id, s.merge),
           note: s.merge.version ? { max: s.messageMax, state: s.merge.note, before: s.message } : undefined,
-          resolve: (map) => { s.choices = { datasetId: d.id, map, to: s.merge.to }; if (s.merge.version) s.message = s.merge.note.text || ''; if (s.again) s.again(); } }) : null, ...roomsLeft(d)];
+          resolve: (map) => { const list = new Map(((s.choices && s.choices.datasetId === d.id && s.choices.list) || []).concat(s.merge.details || []).map((/** @type {any} */ x) => [String(x.key), x])); s.choices = { datasetId: d.id, map, to: s.merge.to, list: Array.from(list.values()) }; if (s.merge.version) s.message = s.merge.note.text || ''; if (s.again) s.again(); } }) : null, ...roomsLeft(d)];
       }
       /** Rooms an earlier merge left, also after the version went without them and when the app is opened again: said with the button. @param {any} d */
       function roomsLeft(d) {
@@ -1093,6 +1098,7 @@
             // A copy written for somebody else (after a model view, for Bonsai, BIP or Trafikverket) lacks what the model has: it is a document beside it, never its next version.
             const beside = s.what === 'dataset' && d.kind === 'model' && !!(formats.find((f) => f.id === s.format) || {}).named;
             const next = !!own && s.what !== 'source' && !beside;
+            choicesTold(d, next ? own : null);
             if (next || s.how !== 'bcf') {
               message = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '2', label: t(next ? 'cde.send.message' : 'cde.send.message.first'), help: t('cde.send.message.help', { n: i18n.formatNumber(s.messageMax) }), 'data-cde-message': '' }));
               message.value = s.message;
@@ -1136,6 +1142,21 @@
         if (s.checking && s.checking.ask && s.busy !== 'send') nodes.push(h('div', { class: 'dm-row' }, basic.button({ label: t('validation.follow.ask'), icon: 'refresh-cw', size: 'sm', title: t('validation.follow.ask.tip'), disabled: !!s.checking.busy, 'data-cde-checking-ask': '', onClick: s.checking.ask })));
         replace(el, h('div', { class: 'dm-card dm-stack' }, nodes));
         renderProgress(); renderMerging();
+      }
+      /** What was chosen when the model was merged outside Dela stands in the message once (P-3060), and goes with it when another dataset is chosen. @param {any} d @param {any} own its document here, or null */
+      function choicesTold(d, own) {
+        saidOf(d, own);
+        const parts = [String((own && own.chose) || ''), s.said && s.said.id === d.id ? s.said.text : ''].filter(Boolean); const was = s.told && s.told.id === d.id ? s.told.parts : [];
+        for (const x of (s.told || { parts: [] }).parts) if (s.told.id !== d.id || !parts.includes(x)) s.message = s.message.replace(x, '').trim();
+        // One the person has taken away is not put there again.
+        for (const x of parts) if (!was.includes(x) && !s.message.includes(x)) s.message = [s.message, x].filter(Boolean).join('\n').slice(0, s.messageMax);
+        s.told = { id: d.id, parts };
+      }
+      /** The role the person gave and an AI's part in it (P-3046), read again when the dataset has changed or was sent, and offered when it is known. @param {any} d @param {any} own */
+      function saidOf(d, own) {
+        const since = String((own && own.fetchedAt) || ''); const key = [d.id, d.updatedAt, since].join('|'); if (s.saidFor === key) return;
+        s.saidFor = key;
+        void D.require('data/version-words').line(d, since).then((/** @type {string} */ text) => { if (s.saidFor !== key) return; const had = s.said; s.said = { id: d.id, text }; if (text !== (had && had.id === d.id ? had.text : '')) render(); });
       }
       /**
        * The check before sharing (ISO 19650-2; PLAN 28 step 4, phase 5 of modelling): for an IFC model, the latest check against the
