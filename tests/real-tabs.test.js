@@ -31,10 +31,10 @@
       async start(/** @type {string} */ id) { history.replaceState(null, '', location.pathname + location.search); shell = await D.require('app').start(root); await shell.reloadDatasets(); shell.store.set({ selectedId: id }); return value(id); },
       value,
       /** Changes the only row and saves, as the app does after an edit. */
-      async change(/** @type {string} */ id, /** @type {string} */ to) { const { engine } = await datasets.ensureOpen(id); await engine.run('update data set a = ?', [to]); datasets.scheduleSave(id, 0); await until(() => datasets.inClash(id) || !datasets.hasPendingSaves(id), 'saved or asked'); return datasets.inClash(id); },
+      async change(/** @type {string} */ id, /** @type {string} */ to) { const { engine } = await datasets.ensureOpen(id); await engine.run('update data set a = ?', [to]); datasets.scheduleSave(id, 0); await until(() => datasets.inClash(id) || !(datasets.hasPendingSaves(id) || datasets.holds(id)), 'saved or asked'); return datasets.inClash(id); },
       /** Changes the only row without saving it yet, as in the moment before the app saves by itself; `save` is that moment. */
       async edit(/** @type {string} */ id, /** @type {string} */ to) { const { engine } = await datasets.ensureOpen(id); await engine.run('update data set a = ?', [to]); datasets.scheduleSave(id, 600000); return true; },
-      async save(/** @type {string} */ id) { datasets.scheduleSave(id, 0); await until(() => datasets.inClash(id) || !datasets.hasPendingSaves(id), 'saved or asked'); return datasets.inClash(id); },
+      async save(/** @type {string} */ id) { datasets.scheduleSave(id, 0); await until(() => datasets.inClash(id) || !(datasets.hasPendingSaves(id) || datasets.holds(id)), 'saved or asked'); return datasets.inClash(id); },
       asked: () => !!toast(),
       /** Chooses with the pointer: the message's button, and the answer in the dialog. @returns {Promise<string>} the dataset open then */
       async choose(/** @type {string} */ id, /** @type {string} */ what) {

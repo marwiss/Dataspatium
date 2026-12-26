@@ -36,7 +36,7 @@
   }
 
   test('sources and datasets: the forms of Ny datamängd, their pages and the tier', async (assert) => {
-    assert.deepEqual(newDataset.ITEMS.map((i) => i.id), ['newmodel', 'newsite', 'newplan', 'newdetailplan', 'newlayer', 'newtable']);
+    assert.deepEqual(newDataset.ITEMS.map((i) => i.id), ['newmodel', 'newsite', 'newplan', 'newdetailplan', 'newgermanplan', 'newlayer', 'newtable']);
     assert.equal(newDataset.pageOf('newtable'), '__new:newtable');
     assert.equal(newDataset.idOfPage('__new:newtable'), 'newtable');
     assert.equal(newDataset.idOfPage('__new:nothing'), '', 'no such form');
