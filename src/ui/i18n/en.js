@@ -13525,6 +13525,7 @@
     'commands.do.delete_underlay': 'Take an underlay away from the model',
     'commands.do.read_drawing_look': 'Read the look of an underlay',
     'commands.do.change_drawing_look': 'Change the look of the drawings',
+    'commands.do.read_drawing_heights': 'Read heights out of the drawings\' sections and elevations',
     'commands.do.read_drawing_parts': 'Read building parts out of an underlay',
     'commands.underlay.err.nostorey': 'The model has no storey to lay the drawing under. Make one first, with model.create_storeys_and_grid.',
     'commands.underlay.err.storey': 'The model has no storey {name}. It has: {list}.',

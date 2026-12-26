@@ -41609,6 +41609,7 @@
     'commands.do.add_underlay': '{name} als Unterlage unter das Modell legen',
     'commands.do.list_underlays': 'Die Unterlagen des Modells auflisten',
     'commands.do.delete_underlay': 'Eine Unterlage aus dem Modell entfernen',
+    'commands.do.read_drawing_heights': 'Höhen aus Schnitten und Ansichten der Zeichnungen auslesen',
     'commands.do.read_drawing_parts': 'Bauteile aus einer Unterlage auslesen',
     'commands.underlay.err.nostorey': 'Das Modell hat kein Geschoss, unter das die Zeichnung gelegt werden kann. Zuerst eines mit model.create_storeys_and_grid erstellen.',
     'commands.underlay.err.storey': 'Das Modell hat kein Geschoss {name}. Vorhanden sind: {list}.',

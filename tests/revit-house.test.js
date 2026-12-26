@@ -87,7 +87,7 @@
   }, 240000);
 
   test('revit house: heights out of a DXF file with levels and windows as blocks, floors with curved edges and an arched window', async (assert) => {
-    await D.ensure(['bearbeta', 'ai']); const { HOUSE } = set(); const doc = await put('Sections', new TextEncoder().encode(set().dxf()), 'dxf', 'drawing'); const { seen } = await D.require('data/drawing-set').gather(await datasets.get(doc.id), {});
+    await D.ensure(['bearbeta', 'ai']); const { HOUSE } = set(); const doc = await D.require('io/import').run(new File([set().dxf()], 'Sections.dxf'), { format: 'model' }, null, 'Sections'); made.push(doc.id); const { seen } = await D.require('data/drawing-set').gather(await datasets.get(doc.id), {});
     assert.deepEqual(seen.map((x) => [x.from.title, x.from.kind]), [['SECTION A-A', 'section'], ['SECTION C-C', 'section'], ['SOUTH ELEVATION', 'elevation']]); const told = JSON.stringify(seen.map((x) => [x.read.levels.map((y) => [y.name, y.z]), x.read.floors.map((y) => [y.storey, y.thickness, y.gaps]), x.read.covers, x.read.openings.length, x.read.openings[0]]));
     for (const x of seen) for (const z of HOUSE.levels.concat([HOUSE.roof, HOUSE.parapet, HOUSE.top])) assert.ok(x.read.levels.some((y) => near(y.z, z)), z + ': ' + told); for (const x of seen.slice(0, 2)) assert.ok(x.read.floors.length === 6 && x.read.floors.every((y) => near(y.thickness, HOUSE.slab)), told);
     assert.ok(seen[0].read.floors.filter((y) => (y.gaps || []).length).length >= 3 && (seen[1].read.covers || []).some((y) => near(y.thickness, HOUSE.cover)), told); assert.ok(!seen[0].read.roof || !(seen[0].read.roof.pitch > 0), 'a rounded edge is no pitched roof: ' + told);
