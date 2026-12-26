@@ -276,6 +276,9 @@
         .sort((a, b) => a.label.localeCompare(b.label));
     }
 
-    return { RASTER, options, ensure, withHeightKey, askLogin, keyNotice, notifyKey, isView, viewLabels, drawView, savable, saveView, saveButton, rasterChoices };
+    /** A map in a panel that scrolls: the wheel scrolls the panel past it, and zooms the map once it is chosen (clicked or tabbed to), or with Ctrl. @param {HTMLElement} el what the map is drawn in */
+    const calmWheel = (el) => { el.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey && !el.contains(document.activeElement)) e.stopPropagation(); }, { capture: true, passive: true }); return el; };
+
+    return { calmWheel, RASTER, options, ensure, withHeightKey, askLogin, keyNotice, notifyKey, isView, viewLabels, drawView, savable, saveView, saveButton, rasterChoices };
   });
 })();

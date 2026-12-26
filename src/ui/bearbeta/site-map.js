@@ -40,7 +40,7 @@
       const head = h('summary', { text: t('map.site') });
       const bar = h('div', { class: 'dm-row-wrap' });
       const noteEl = h('p', { class: 'dm-help dm-xs', 'data-site-map-note': '' });
-      const mapEl = h('div', { 'aria-label': t('map.site'), 'data-site-map-view': '' });
+      const mapEl = basemapChoice.calmWheel(h('div', { 'aria-label': t('map.site'), 'data-site-map-view': '' }));
       el.append(head, h('div', { class: 'dm-stack-xs' }, h('p', { class: 'dm-help dm-xs', text: t('map.site.hint') }), bar, mapEl, noteEl));
       let handle = null; let seq = 0;
       /**
@@ -125,7 +125,8 @@
           const notes = [];
           if (raster) notes.push(t('raster.shown', { name: raster.name, attribution: creditOf(raster.raster) }).trim());
           else if (!s.orthos.length) notes.push(t('map.site.ortho.none'));
-          if (hd.info.basemapDenied) notes.push(t('map.basemap.denied'));
+          // Refused, the map has no background: the choice says so, and the same one can be chosen again.
+          if (hd.info.basemapDenied) { notes.push(t('map.basemap.denied')); s.basemap = 'none'; }
           if (hd.info.basemapKey) notes.push(basemapChoice.keyNotice(hd.info));
           if (hd.info.basemapImage) notes.push(hd.info.basemapImage.shown);
           s.note = notes.join(' ');

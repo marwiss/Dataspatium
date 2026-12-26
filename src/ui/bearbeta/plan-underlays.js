@@ -4,7 +4,8 @@
  * *Underlag* under a storey in plan (PLAN 15 f, K5, as Bonsai's and BIMCraft's underlays): a line under the plan in Bearbeta's model
  * view with the button *Underlag*, which opens the model's underlays on the storey shown. *Lägg till underlag* lists the workspace's
  * DXF drawings, image collections and PDF documents (data/underlays `candidates`); each underlay has *Visa*, its opacity, *Placering*
- * (origin, scale, rotation, the DXF's units or the PDF's page, the picture or document of a collection) and *Kalibrera*: two points
+ * (origin, scale, rotation, the DXF's units or the PDF's page, the picture or document of a collection) and *Kalibrera*: one known
+ * length (ui/bearbeta/underlay-measure), or two points
  * pointed at on the underlay and the two points of the model they are, pointed at in the plan or typed in, give the placement
  * (`twoPoint`). Pointing snaps as the modelling tools do, so a DXF's ends and the model's corners are hit exactly. The underlays are
  * kept in the model's `_meta` (data/underlays `write`), never in the IFC file (B-134); the plan draws them (viz/ol-storey
@@ -14,12 +15,15 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/plan-underlays', ['ui/base', 'ui/basic', 'data/underlays', 'data/underlay-place', 'data/page-storeys'], (base, basic, underlays, underlayPlace, pageStoreys) => {
+  D.define('ui/bearbeta/plan-underlays', ['ui/base', 'ui/basic', 'data/underlays', 'data/underlay-place', 'data/page-storeys', 'ui/bearbeta/underlay-measure', 'ui/bearbeta/scale-note', 'ui/bearbeta/underlay-straight'], (base, basic, underlays, underlayPlace, pageStoreys, measure, scaleNote, straightening) => {
     const { h, t, i18n, replace } = base;
     /** Whether the panel was open, per model, while the app runs. @type {Map<string, boolean>} */
     const opened = new Map();
     /** The height given by hand to Bygg delar's list. */ let listHeight = '';
     /** The lines of underlays that show, the model's storeys as last seen, and the underlays that went with a storey undone, per model. */
+    /** Which underlay an item is, also in a line made anew, whose items are other objects: what it shows, and which of those alike. @param {any[]} items @param {any} item */
+    const whichOf = (items, item) => { const what = (/** @type {any} */ x) => JSON.stringify([x.dataset, x.storey, x.file || '', x.page || 0]); return what(item) + ' ' + items.filter((x) => what(x) === what(item)).indexOf(item); };
+    /** What was pointed at when a line was made anew (a tablet turned, another theme): Kalibrera and Räta upp go on in the next one. @type {Map<string, any>} */ const pointed = new Map();
     const lines = new Map(); const seen = new Map(); const away = new Map(); let following = Promise.resolve();
     /**
      * The underlays follow the model's storeys (P-1844): those laid with a storey made for them go when it is undone, and come back when
@@ -66,7 +70,9 @@
         /** The units a DXF gives itself ($INSUNITS), per dataset. @type {Map<string, string>} */ fileUnits: new Map(),
         /** The files of a collection, per dataset. @type {Map<string, any[]>} */ files: new Map(),
         /** Kalibrera: the underlay, the step pointed at (or -1), its own points and the model's. */
-        cal: /** @type {{item: any, step: number, own: Array<number[]|null>, model: Array<number[]|null>}|null} */ (null),
+        cal: /** @type {{item: any, how: string, step: number, own: Array<number[]|null>, model: Array<number[]|null>}|null} */ (null),
+        /** Räta upp: the photo and the corners pointed at, in its own coordinates. */ straight: /** @type {{item: any, own: number[][]}|null} */ (null),
+        /** What the drawings calibrated say of their size (data/drawing-scale), null while it is read, by the underlay's key. @type {Map<string, any>} */ checks: new Map(),
         /** Bygg delar: the underlay and its panel. */
         parts: /** @type {{item: any, panel: any}|null} */ (null),
       };
@@ -213,12 +219,13 @@
       /** Other underlays than those shown, by `follow`: what is no longer there leaves the plan, what came is drawn. @param {any[]} items */
       function take(items) {
         if (!alive) return;
-        for (const old of s.items.filter((x) => !items.includes(x))) { if (s.cal && s.cal.item === old) stopCalibration(); if (s.parts && s.parts.item === old) stopParts(); view.dropDrawing(keyOf(old)); if (s.placing === old) s.placing = null; }
+        for (const old of s.items.filter((x) => !items.includes(x))) { if (s.cal && s.cal.item === old) stopCalibration(); if (s.straight && s.straight.item === old) stopStraight(); if (s.parts && s.parts.item === old) stopParts(); view.dropDrawing(keyOf(old)); if (s.placing === old) s.placing = null; }
         const fresh = items.filter((x) => !s.items.includes(x)); s.items = items; render();
         for (const x of here().filter((y) => fresh.includes(y))) draw(x).catch((err) => D.log('plan-underlays', err));
       }
       function remove(item) {
         if (s.cal && s.cal.item === item) stopCalibration();
+        if (s.straight && s.straight.item === item) stopStraight();
         if (s.parts && s.parts.item === item) stopParts();
         view.dropDrawing(keyOf(item));
         s.items = s.items.filter((x) => x !== item);
@@ -230,11 +237,20 @@
       /** Bygg delar on an underlay, one at a time; the button chosen again closes it. @param {any} item */
       function openParts(item, go = false) {
         const was = s.parts && s.parts.item === item;
-        stopParts(); stopCalibration();
+        stopParts(); stopCalibration(); stopStraight();
         // The placement's fields would stand between the buttons and what is found.
         if (!was) s.placing = null;
-        if (!was) s.parts = { item, panel: D.require('ui/bearbeta/drawing-parts').create(ctx, { view, item, name: nameOf(item), storey: o.storey, host: o.parts, go, again: () => { const line = lines.get(o.datasetId); const same = line && line.state.items.find((/** @type {any} */ x) => keyOf(x) === keyOf(item)); if (same && line.storey === item.storey) line.openParts(same, true); }, placed: () => { save(); draw(item).catch((err) => D.log('plan-underlays', err)); }, laid: () => item.kind === 'dxf' || scaled(item), done: () => { s.parts = null; render(); } }) };
+        if (!was) s.parts = { item, panel: D.require('ui/bearbeta/drawing-parts').create(ctx, { view, item, name: nameOf(item), storey: o.storey, host: o.parts, go, again: (/** @type {boolean} */ measured) => { inNext(item, (line, same) => (measured ? line.calibrate(same) : line.openParts(same, true))).catch((err) => D.log('plan-underlays', err)); }, calibrate: () => { calibrate(item); render(); }, placed: () => { save(); draw(item).catch((err) => D.log('plan-underlays', err)); }, laid: () => item.kind === 'dxf' || scaled(item), done: () => { s.parts = null; render(); } }) };
         render();
+      }
+      /** The line that shows now, once it has its underlays: this one was taken away while a question stood open. @param {any} item @param {(line: any, same: any) => void} act */
+      async function inNext(item, act) {
+        const which = whichOf(s.items, item);
+        for (let i = 0; i < 100; i++) {
+          const line = lines.get(o.datasetId); if (line) await line.ready;
+          if (line && lines.get(o.datasetId) === line) { const same = line.state.items.find((/** @type {any} */ x) => whichOf(line.state.items, x) === which); if (same && line.storey === item.storey) act(line, same); return; }
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
       }
       function stopParts() { if (s.parts) s.parts.panel.destroy(); s.parts = null; }
 
@@ -247,11 +263,14 @@
         return hit ? view.toPlan(hit.at) : q;
       }
       function marks() {
+        if (s.straight) { const tr = underlays.transformOf(s.straight.item); const pts = s.straight.own.map((p) => view.toWorld(tr.to(p))); view.setSketch({ handles: pts, lines: pts.length > 1 ? [pts.length > 3 ? pts.concat([pts[0]]) : pts] : [] }); return; }
         if (!s.cal) { view.setSketch(null); return; }
         const tr = underlays.transformOf(s.cal.item);
         const pts = s.cal.own.filter(Boolean).map((p) => tr.to(p)).concat(s.cal.model.filter(Boolean));
         view.setSketch({ handles: pts.map((q) => view.toWorld(q)) });
       }
+      /** The points a calibration asks for. @param {any} c */
+      const stepsOf = (c) => (c.how === 'length' ? [0, 1] : [0, 1, 2, 3]);
       function point(step) {
         if (!s.cal) return;
         s.cal.step = step;
@@ -264,7 +283,7 @@
               const i = s.cal.step;
               if (i < 2) s.cal.own[i] = underlays.transformOf(s.cal.item).from(q);
               else s.cal.model[i - 2] = [Math.round(q[0] * 1e4) / 1e4, Math.round(q[1] * 1e4) / 1e4];
-              const next = [0, 1, 2, 3].find((k) => (k < 2 ? !s.cal.own[k] : !s.cal.model[k - 2]));
+              const next = stepsOf(s.cal).find((k) => (k < 2 ? !s.cal.own[k] : !s.cal.model[k - 2]));
               if (next === undefined) stopPointing(); else s.cal.step = next;
               marks(); render();
             },
@@ -279,15 +298,31 @@
         if (pointer && view.tool() === pointer) view.setTool(before);
         pointer = null; before = null;
       }
+      /** The four corners of a photo pointed at; the clicks go to nothing's ends, since the photo has none. @param {any} item @param {boolean} [look] whether it is shown whole */
+      function straighten(item, look = true) {
+        stopCalibration(); stopParts(); stopStraight(); s.placing = null; s.straight = { item, own: [] }; before = view.tool();
+        pointer = { click: (/** @type {number} */ x, /** @type {number} */ y) => { const c = s.straight; if (!c || c.own.length >= 4) return; c.own.push(underlays.transformOf(c.item).from(view.map.getCoordinateFromPixel([x, y]))); if (c.own.length === 4) stopPointing(); marks(); render(); },
+          key: (/** @type {any} */ ev) => { if (ev.key === 'Escape') { if (ev.preventDefault) ev.preventDefault(); stopStraight(); render(); } } };
+        view.setTool(pointer); if (look) whole(item, () => !!s.straight).catch((err) => D.log('plan-underlays', err));
+      }
+      function stopStraight() { if (!s.straight) return; stopPointing(); s.straight = null; marks(); }
+      /** The photo made straight by the corners, or as it came. @param {boolean} on */
+      async function applyStraight(on) {
+        const c = s.straight; if (!c) return false; const src = await underlays.sourceOf(c.item); const got = underlays.straightened(c.item, /** @type {any} */ (src), on ? c.own : null);
+        if (!got) { ui.toast.show(t('model.plan.underlays.straight.bad'), { kind: 'warn' }); c.own = []; straighten(c.item, false); render(); return false; }
+        const measured = scaled(c.item); stopStraight(); if (got.corners) c.item.corners = got.corners; else delete c.item.corners; c.item.origin = got.origin; s.checks.delete(keyOf(c.item)); changed(c.item); render();
+        if (measured) ui.toast.show(t('model.plan.underlays.straight.measure'), { kind: 'info' }); return true;
+      }
       function calibrate(item) {
-        stopCalibration(); stopParts();
-        s.cal = { item, step: 0, own: [null, null], model: [null, null] };
-        point(0);
+        stopStraight(); stopCalibration(); stopParts();
+        s.placing = null; s.cal = measure.begin(item);
+        point(0); if (item.kind !== 'dxf') whole(item, () => !!s.cal).catch((err) => D.log('plan-underlays', err));
       }
       function stopCalibration() { stopPointing(); s.cal = null; marks(); }
       /** The two pairs of points as a placement. */
       function applyCalibration() {
         const c = s.cal;
+        if (c && c.how === 'length') return applyLength(c);
         if (!c || !c.own[0] || !c.own[1] || !c.model[0] || !c.model[1]) { ui.toast.show(t('model.plan.underlays.cal.missing'), { kind: 'warn' }); return false; }
         const got = underlays.twoPoint(c.own[0], c.own[1], c.model[0], c.model[1], c.item.units, c.item.swapped);
         if (!got) { ui.toast.show(t('model.plan.underlays.cal.same'), { kind: 'warn' }); return false; }
@@ -297,6 +332,26 @@
         changed(item);
         render();
         return true;
+      }
+
+      /** A known length as the underlay's scale, and then what its doors become, so that the person can tell it is right. @param {any} c */
+      function applyLength(c) {
+        const wants = !c.own[0] || !c.own[1] ? 'missing.points' : !Number.isFinite(measure.metres(c)) ? 'missing.length' : ''; const got = wants ? null : measure.placement(c);
+        if (!got) { ui.toast.show(t('model.plan.underlays.cal.' + (wants || 'same')), { kind: 'warn' }); return false; }
+        const item = c.item; Object.assign(item, got); stopCalibration(); changed(item); check(item).catch((err) => D.log('plan-underlays', err)); render();
+        return true;
+      }
+      /** An underlay whole in the plan, so that what is to be pointed at is seen, whatever its scale is: the rows under the plan have come first, since they change its height. @param {any} item @param {() => boolean} [still] */
+      async function whole(item, still = () => true) {
+        const src = await underlays.sourceOf(item); await new Promise((resolve) => setTimeout(resolve, 60)); if (!alive || !still()) return;
+        view.map.updateSize(); view.map.getView().fit(underlays.extentOf(item, src), { padding: [24, 24, 24, 24] });
+      }
+      /** The underlay whole in the plan, and what its new scale makes of its doors. @param {any} item */
+      async function check(item) {
+        const key = keyOf(item); await whole(item); if (!alive) return;
+        if (item.kind === 'dxf') return; s.checks.set(key, null); render();
+        const facts = await D.require('data/underlay-drawing').factsFor(item).catch((/** @type {any} */ err) => { D.log('plan-underlays', 'scale', err); return undefined; });
+        if (facts) s.checks.set(key, facts); else s.checks.delete(key); if (alive) render();
       }
 
       // ---- the line and its panel ----
@@ -326,12 +381,12 @@
         const files = s.files.get(item.dataset) || [];
         if (item.kind !== 'dxf' && files.length > 1) {
           parts.push(ui.select(t(item.kind === 'pdf' ? 'model.plan.underlays.document' : 'model.plan.underlays.picture'), files.map((f) => ({ value: f.name, label: f.name })), item.file || files[0].name,
-            async (v) => { await toOwnScale(item, () => { item.file = v; item.page = 1; }); if (alive) { changed(item); render(); } }, { inline: '', 'data-plan-underlay-field': 'file' }));
+            async (v) => { await toOwnScale(item, () => { item.file = v; item.page = 1; delete item.corners; s.checks.delete(keyOf(item)); }); if (alive) { changed(item); render(); } }, { inline: '', 'data-plan-underlay-field': 'file' }));
         }
         if (item.kind === 'pdf') {
           const doc = files.find((f) => f.name === item.file) || files[0];
           const pages = (doc && doc.pages) || 1;
-          parts.push(field(t('model.plan.underlays.page'), String(item.page || 1), (v) => { const n = Math.round(v); if (!(n >= 1 && n <= pages)) { render(); return; } toOwnScale(item, () => { item.page = n; }).then(() => { if (alive) { changed(item); render(); } }); },
+          parts.push(field(t('model.plan.underlays.page'), String(item.page || 1), (v) => { const n = Math.round(v); if (!(n >= 1 && n <= pages)) { render(); return; } toOwnScale(item, () => { item.page = n; s.checks.delete(keyOf(item)); }).then(() => { if (alive) { changed(item); render(); } }); },
             { inputmode: 'numeric', title: t('model.plan.underlays.page.tip', { n: pages }), 'data-plan-underlay-field': 'page' }));
         }
         return h('div', { class: 'dm-row-wrap', 'data-plan-underlay-placement': '' }, parts);
@@ -354,12 +409,15 @@
           return h('div', { class: 'dm-row-wrap', 'data-plan-underlay-cal-step': String(i) }, cells);
         };
         return h('div', { class: 'dm-stack-sm', 'data-plan-underlay-cal': '' },
-          h('p', { class: 'dm-help dm-xs', text: t('model.plan.underlays.cal.hint') }),
-          [0, 1, 2, 3].map(row),
+          measure.how(c, () => { if (c.step > 1) c.step = -1; marks(); render(); }),
+          h('p', { class: 'dm-help dm-xs', text: t(c.how === 'length' ? 'model.plan.underlays.cal.hint.length' : 'model.plan.underlays.cal.hint') }),
+          stepsOf(c).map(row), c.how === 'length' ? measure.fields(c) : null,
           h('div', { class: 'dm-row-wrap' },
-            ui.button({ label: t('model.plan.underlays.cal.apply'), icon: 'check', size: 'sm', title: t('model.plan.underlays.cal.apply.tip'), 'data-plan-underlay-cal-apply': '', onClick: () => applyCalibration() }),
+            ui.button({ label: t('model.plan.underlays.cal.apply'), icon: 'check', size: 'sm', title: t(c.how === 'length' ? 'model.plan.underlays.cal.apply.length.tip' : 'model.plan.underlays.cal.apply.tip'), 'data-plan-underlay-cal-apply': '', onClick: () => applyCalibration() }),
             ui.button({ label: t('common.cancel'), size: 'sm', variant: 'ghost', title: t('model.plan.underlays.cal.cancel.tip'), 'data-plan-underlay-cal-cancel': '', onClick: () => { stopCalibration(); render(); } })));
       }
+      /** What a calibration came to, once the drawing is read. */
+      const checked = (/** @type {any} */ item, /** @type {any} */ facts) => (facts ? scaleNote.create({ item, facts, scale: item.scale, after: true }) : h('p', { class: 'dm-help dm-small', role: 'status', text: t('model.plan.scale.checking') }));
       function entry(item) {
         const key = keyOf(item);
         const visible = /** @type {any} */ (h('dm-switch', { label: t('model.plan.underlays.visible'), title: t('model.plan.underlays.visible.tip'), 'data-plan-underlay-visible': '' }));
@@ -381,11 +439,14 @@
             visible, opacity,
             o.look ? null : h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('model.plan.underlays.place'), icon: 'move', size: 'sm', variant: 'ghost', active: s.placing === item ? '' : null, title: t('model.plan.underlays.place.tip'), 'data-plan-underlay-place': '', onClick: () => { s.placing = s.placing === item ? null : item; if (s.placing && item.kind !== 'dxf') filesOf(item.dataset, item.kind).then(render).catch(toast); render(); } }),
             ui.button({ label: t('model.plan.underlays.calibrate'), icon: 'ruler', size: 'sm', variant: 'ghost', active: s.cal && s.cal.item === item ? '' : null, title: t('model.plan.underlays.calibrate.tip'), 'data-plan-underlay-calibrate': '', onClick: () => { if (s.cal && s.cal.item === item) stopCalibration(); else calibrate(item); render(); } }),
+            straightening.can(item) ? ui.button({ label: t('model.plan.underlays.straight'), icon: 'square-dashed', size: 'sm', variant: 'ghost', active: s.straight && s.straight.item === item ? '' : null, title: t('model.plan.underlays.straight.tip'), 'data-plan-underlay-straight': '', onClick: () => { if (s.straight && s.straight.item === item) stopStraight(); else straighten(item); render(); } }) : null,
             o.parts ? ui.button({ label: t('model.plan.parts'), icon: 'building-2', size: 'sm', variant: 'ghost', active: s.parts && s.parts.item === item ? '' : null, title: t('model.plan.parts.tip'), 'data-plan-underlay-parts': '', onClick: () => openParts(item) }) : null,
             ui.button({ label: t('model.plan.underlays.remove', { name: nameOf(item) }), icon: 'x', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.plan.underlays.remove', { name: nameOf(item) }), 'data-plan-underlay-remove': '', onClick: () => remove(item) }))),
           err ? h('p', { class: 'dm-error dm-xs', 'data-plan-underlay-error': '', text: err }) : null,
           s.placing === item ? placement(item) : null,
+          s.straight && s.straight.item === item ? straightening.panel(s.straight, { apply: () => { applyStraight(true).catch(toast); }, back: () => { applyStraight(false).catch(toast); }, cancel: () => { stopStraight(); render(); } }) : null,
           s.cal && s.cal.item === item ? calibration(item) : null,
+          s.checks.has(key) && !(s.cal && s.cal.item === item) && !(s.parts && s.parts.item === item) ? checked(item, s.checks.get(key)) : null,
           s.parts && s.parts.item === item ? s.parts.panel.el : null);
       }
       function render() {
@@ -424,11 +485,19 @@
       function destroy() {
         if (!alive) return;
         flush().catch((err) => D.log('plan-underlays', err));
-        stopParts(); stopPointing();
+        const open = s.cal || s.straight; pointed.delete(o.datasetId); if (open) pointed.set(o.datasetId, { which: whichOf(s.items, open.item), storey: o.storey, cal: s.cal && Object.assign({}, s.cal), own: s.straight && s.straight.own, at: performance.now() });
+        stopParts(); stopStraight(); stopPointing();
         alive = false; if (lines.get(o.datasetId) === api) lines.delete(o.datasetId); letGo();
         delete /** @type {any} */ (o.el)._dmUnderlays;
       }
       view.onDestroy(destroy);
+      /** Goes on with what was being pointed at in the line before this one. */
+      function goOn() {
+        const was = pointed.get(o.datasetId); pointed.delete(o.datasetId); if (!was || was.storey !== o.storey || performance.now() - was.at > 20000 || s.cal || s.straight || s.parts) return;
+        const item = here().find((x) => whichOf(s.items, x) === was.which); if (!item) return;
+        if (was.cal) { s.cal = Object.assign(was.cal, { item }); if (was.cal.step >= 0) point(was.cal.step); if (item.kind !== 'dxf') whole(item, () => !!s.cal).catch((err) => D.log('plan-underlays', err)); } else { straighten(item); /** @type {any} */ (s.straight).own.push(...was.own); if (was.own.length === 4) stopPointing(); }
+        marks();
+      }
       render();
       const ready = (async () => {
         try { s.items = await underlays.read(o.datasetId); } catch (err) { D.log('plan-underlays', err); s.items = []; }
@@ -437,9 +506,9 @@
         await Promise.all(here().filter((x) => x.visible).map((x) => draw(x)));
         // The files of the collections shown, so that their names and pages can be chosen.
         await Promise.all(here().filter((x) => x.kind !== 'dxf').map((x) => filesOf(x.dataset, x.kind).catch(() => [])));
-        if (alive) render();
+        if (alive) { goOn(); render(); }
       })();
-      const api = { state: s, storey: o.storey, ready, add, fetchFile, addPages, layPages, take, remove, calibrate, point, applyCalibration, openParts, flush, keyOf, destroy };
+      const api = { state: s, storey: o.storey, ready, add, fetchFile, addPages, layPages, take, remove, calibrate, straighten, applyStraight, point, applyCalibration, openParts, flush, keyOf, destroy };
       /** @type {any} */ (o.el)._dmUnderlays = api; lines.set(o.datasetId, api);
       const letGo = underlays.hold(o.datasetId, { ready, flush, items: () => s.items, take });
       return api;

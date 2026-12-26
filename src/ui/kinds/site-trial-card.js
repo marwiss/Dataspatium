@@ -28,7 +28,7 @@
     function create(ctx, ds, options = {}) {
       const { ui, store, shell } = ctx;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'site-trial' });
-      const mapEl = h('div', { 'data-site-trial-map': '' });
+      const mapEl = basemapChoice.calmWheel(h('div', { 'data-site-trial-map': '' }));
       const s = { open: false, e: '', n: '', turn: '0', basemap: 'none', bases: /** @type {any[]} */ ([]), note: '', busy: false, error: '', result: /** @type {any} */ (null) };
       let seq = 0; let runs = 0; let gone = false;
       let handle = /** @type {any} */ (null); let marks = /** @type {any} */ (null);
@@ -78,6 +78,8 @@
           s.bases = await basemapChoice.options({ box: { minX: west, minY: south, maxX: east, maxY: north } });
           if (my !== seq) return;
           if (hd.info.basemapView) { await basemapChoice.drawView(hd, { load: true, minSide: SITE_SIDE, redraw: () => draw() }); if (my !== seq) return; }
+          // Refused, the map has no background: the choice says so, and the same one can be chosen again.
+          if (hd.info.basemapDenied) s.basemap = 'none';
           s.note = [hd.info.basemapDenied ? t('map.basemap.denied') : '', hd.info.basemapKey ? basemapChoice.keyNotice(hd.info) : ''].filter(Boolean).join(' ');
         } catch (err) { if (my === seq) s.note = String((err && err.message) || err); }
         if (my === seq) render();
