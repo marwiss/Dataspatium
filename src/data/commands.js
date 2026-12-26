@@ -466,6 +466,11 @@
       define({
         name: 'describe_operation',
         async run(a, ctx = {}) {
+          const told = await registry.get('describe_operation').tell(a, ctx); const p = told.parameters;
+          // The operations' schemas say what may be left out by null alone; the answer says it as JSON Schema does.
+          return p && p.properties && !p.required ? Object.assign(told, { parameters: Object.assign({}, p, { required: Object.keys(p.properties).filter((k) => ![].concat(p.properties[k].type || []).includes('null')) }) }) : told;
+        },
+        async tell(a, ctx) {
           const own = /^(check|analysis)\./.exec(String(a.operation));
           if (own) { const e = checkAnswer.find(String(a.operation), /** @type {any} */ (own[1])); const { needs, ...x } = checkAnswer.rowOf(e); return Object.assign(x, { help: [e.description, needs.length ? `Needs ${needs.join(', ')}.` : ''].filter(Boolean).join(' ') || null, parameters: e.parameters }); }
           if (places.of(String(a.operation))) { const [group, name] = String(a.operation).split('.'); return places.describe(group, name); }
@@ -830,12 +835,15 @@
         if (type === 'chart') { const c = await charts.get(p.chartId); return commandFiles.origin([(c && c.datasetId) || ''], { all: !!(c && c.datasetId && ['vega', 'd3'].includes(c.kind)) }); }
         return null;
       }
+      /** An error whose words point at the app's buttons, with what does the same as a command. @param {any} err */
+      const HINTS = { 'plan.dp.export.err.boundary': 'commands.hint.boundary' };
+      const withHint = (err) => { const hit = Object.entries(HINTS).find(([k]) => err && err.message === t(k)); return hit ? new Error(err.message + ' ' + t(hit[1])) : err; };
       function fromStep(type, name, toParams, picture) {
         define({
           name, step: { type, toParams },
           async run(a, ctx) {
             const params = await toParams(a); const from = await madeOf(type, params);
-            const out = await flows.STEPS[type].run(params, { signal: ctx.signal, step: {}, unattended: !!ctx.unattended, ai: !!ctx.ai });
+            const out = await flows.STEPS[type].run(params, { signal: ctx.signal, step: {}, unattended: !!ctx.unattended, ai: !!ctx.ai }).catch((/** @type {any} */ err) => { throw withHint(err); });
             const shown = picture ? await picture(params, out, ctx) : {}; const made = keep(out.files, from);
             return Object.assign({ done: out.message || '' }, made.length ? { files: made } : {}, out.problems && out.problems.length ? { problems: out.problems } : {}, shown);
           },

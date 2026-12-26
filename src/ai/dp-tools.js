@@ -53,7 +53,9 @@
       return out;
     }
     const gridOf = (row, code) => { const g = row && row.geometri ? geo.parseGeometry(row.geometri) : null; return g && g.type ? toGrid(g, code) : null; };
-    const nameOf = (r) => clip([r.beteckning, r.formulering].map(str).filter(Boolean).join(' ') || r.etikett || r.objektid, 80);
+    /** The designation as the map shows it: II, not the catalogue's [romerska siffror:text]. */
+    const signOf = (r) => { const s = str(r.beteckning); return /\[[^\]:]+:/.test(s) ? plan.filledDesignation(s, str(r.varde)) : s; };
+    const nameOf = (r) => clip([signOf(r), r.formulering].map(str).filter(Boolean).join(' ') || r.etikett || r.objektid, 80);
     const number = (v) => (empty(v) ? null : Number(v));
     /** A provision in brief for a list. */
     function rowBrief(st, r) {
@@ -155,7 +157,7 @@
       const pick = (v, now) => (v === null || v === undefined ? now : v);
       try { return planEdit.heightFields(pick(a.lower, row.underkant), pick(a.upper, row.overkant), row.egenskaper); } catch (_err) { throw new Error('lower and upper are metres over the zero plane, lower below upper'); }
     }
-    const missing = (row) => (/\[[^\]:]+:[^\]]+\]/.test(str(row.formulering)) ? { warning: 'a variable of the wording has no value yet' } : {});
+    const missing = (row) => { const left = Array.from(str(row.formulering).matchAll(/\[([^\]:]+):[^\]]+\]/g), (m) => m[1]); return left.length ? { warning: `the wording has no value yet for ${left.join(', ')}: give each in values as {name, value}` } : {}; };
 
     /**
      * Run one write tool: check it against the plan and the change set, and add one step; never more, never applied.
@@ -170,7 +172,7 @@
       const put = (row, g) => {
         const ref = 'new-' + (++cs.refs);
         add(cs, { op: 'plan_area_add', params: { row: JSON.stringify(row) }, ref, note: { kind: 'added', objektid: row.objektid, geometry: g, type: row.objekttyp, name: nameOf(row) } });
-        return Object.assign({ ref, objektid: row.objektid, kind: row.objekttyp, designation: str(row.beteckning) || null, provision: str(row.formulering) || null, uses: pg.linksOf(row) }, missing(row), brief(toGrid(g, st.code)));
+        return Object.assign({ ref, objektid: row.objektid, kind: row.objekttyp, designation: signOf(row) || null, provision: str(row.formulering) || null, uses: pg.linksOf(row) }, missing(row), brief(toGrid(g, st.code)));
       };
       switch (name) {
         case 'add_provision': {
