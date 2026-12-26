@@ -65,8 +65,8 @@
         name: 'list_issues',
         async run(a) {
           const merge = await merging(); const sets = a.dataset ? [await issuesDataset(a.dataset)] : (await datasets.list()).filter(merge.isTopics);
-          const every = []; for (const d of sets) every.push(...await read(d));
-          const hits = every.filter((x) => (!a.status || low(x.status) === low(a.status)) && (!a.issue || low(x.guid) === low(a.issue) || low(x.title) === low(a.issue)));
+          const every = []; for (const d of sets) every.push(...await read(d)); const parts = a.elements && new Set(a.elements.map(String));
+          const hits = every.filter((x) => (!a.status || low(x.status) === low(a.status)) && (!a.issue || low(x.guid) === low(a.issue) || low(x.title) === low(a.issue)) && (!parts || x.elements.some((g) => parts.has(g))));
           return { datasets: sets.map((d) => ({ id: d.id, name: d.name, issues: Number(d.rowCount) || 0 })), issues: hits.slice(0, MAX), total: hits.length, truncated: hits.length > MAX };
         },
       });

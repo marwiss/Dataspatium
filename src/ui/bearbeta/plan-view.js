@@ -1289,6 +1289,8 @@
         merging = D.require('ui/bearbeta/plan-merge-view').create(ctx, { ds, other, map: () => handle, onClose: () => { endMerge(); renderInspector(); },
           onDone: () => { endMerge(); s.updatedAt = null; if (ds && slots) render(ds, slots); } });
         renderInspector();
+        // Its section comes above the stages, where the button was pressed: on a phone it was out of sight, and nothing seemed to happen.
+        const el = merging.el; const seen = () => { if (el.isConnected) (el.closest('dm-collapsible') || el).scrollIntoView({ block: 'start', behavior: 'auto' }); }; seen(); requestAnimationFrame(seen);
       }
       /** Om planen's parts: the facts, a grid the app cannot convert, Ändra status, and the archive package. @param {any} info */
       function aboutParts(info) {

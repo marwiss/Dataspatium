@@ -36,9 +36,9 @@
         return list.length ? h('div', { class: 'dm-stack-xs', 'data-uncosted': kind, 'data-count': String(list.length) },
           h('div', { class: 'dm-row-wrap' }, h('strong', { class: 'dm-small', 'data-tip': t('uncosted.' + kind + '.tip'), tabindex: '0', text: t('uncosted.' + kind, { n: list.length }) }),
             basic.button({ label: t('uncosted.mark'), icon: 'mouse-pointer-2', size: 'sm', variant: 'ghost', title: t('uncosted.mark.tip'), 'data-uncosted-mark': '', onClick: () => o.mark(list.map((e) => Number(e.id))) })),
-          h('table', { class: 'dm-columns-table' }, h('thead', null, h('tr', null, h('th', { scope: 'col', text: t('uncosted.class') }), h('th', { scope: 'col', text: t('uncosted.type') }), h('th', Object.assign({ scope: 'col', text: t('model.sum.count') }, num)))),
+          h('div', { class: 'dm-control-scroll' }, h('table', { class: 'dm-columns-table' }, h('thead', null, h('tr', null, h('th', { scope: 'col', text: t('uncosted.class') }), h('th', { scope: 'col', text: t('uncosted.type') }), h('th', Object.assign({ scope: 'col', text: t('model.sum.count') }, num)))),
             h('tbody', null, groups.slice(0, MOST).map((g) => h('tr', { 'data-uncosted-group': g.typ, 'data-count': String(g.ids.length) },
-              h('td', null, h('button', { type: 'button', class: 'dm-gantt-label', 'data-tip': t('uncosted.mark.tip'), onClick: () => o.mark(g.ids), text: g.typ })), h('td', { text: g.typnamn }), h('td', Object.assign({ text: i18n.formatNumber(g.ids.length) }, num)))))),
+              h('td', null, h('button', { type: 'button', class: 'dm-gantt-label', 'data-tip': t('uncosted.mark.tip'), onClick: () => o.mark(g.ids), text: g.typ })), h('td', { text: g.typnamn }), h('td', Object.assign({ text: i18n.formatNumber(g.ids.length) }, num))))))),
           groups.length > MOST ? h('p', { class: 'dm-help dm-small', text: t('kontrollera.classes.more', { n: i18n.formatNumber(groups.length - MOST) }) }) : null) : null;
       };
       function render() {

@@ -42,6 +42,7 @@
       const said = h('p', { class: 'dm-help dm-xs', role: 'status', 'data-map-search-said': '', text: tip });
       const hits = h('div', { class: 'dm-row-wrap', 'data-map-search-hits': '' });
       let seq = 0;
+      /** The search whose hits are shown: a one-time yes to it holds for the hit chosen too, and the next search asks anew. */ let asked = {};
       const go = basic.button({ label: t('mapstart.search.go'), icon: 'search', size: 'sm', title: tip, 'data-map-search-go': '', onClick: () => { void run(String(field.value || '')); } });
       field.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); void run(String(field.value || '')); } });
 
@@ -53,19 +54,21 @@
       }
       /** @param {any} place @param {() => boolean} mine */
       async function show(place, mine) {
-        const box = await placeSearch.extentOf(place);
+        const box = await placeSearch.extentOf(place, asked);
         const map = options.map();
         if (!mine()) return;
         if (!box || !map) { said.textContent = t('mapstart.search.none'); return; }
         map.fitExtent(map.ol.proj.transformExtent(box, 'EPSG:4326', map.proj), { maxZoom: place.near });
-        said.textContent = t('mapstart.search.shown', { place: [place.name, place.detail].filter(Boolean).join(', '), credit: place.credit || service.credit });
+        // Without a background there is nothing to see at the place yet: the map is said to have moved there, and what shows it is named.
+        said.textContent = t(map.el && map.el.querySelector('[data-map-start-show]') ? 'mapstart.search.moved' : 'mapstart.search.shown', { place: [place.name, place.detail].filter(Boolean).join(', '), credit: place.credit || service.credit });
       }
       /** @param {string} text */
       async function run(text) {
         if (!text.trim()) { seq++; replace(hits); found.delete(key); said.textContent = t('mapstart.search.empty'); field.focus(); return; }
         replace(hits); found.delete(key);
+        asked = {};
         await press(async (mine) => {
-          const list = await placeSearch.find(text);
+          const list = await placeSearch.find(text, asked);
           if (!mine()) return;
           if (!list.length) { said.textContent = t(service.addresses ? 'mapstart.search.none' : 'mapstart.search.none.places' + (service.words ? '.' + service.words : '')); return; }
           if (list.length === 1) { await show(list[0], mine); return; }

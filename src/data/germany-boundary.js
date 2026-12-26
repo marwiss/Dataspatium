@@ -16,7 +16,7 @@
   const D = globalThis.Dataspatium;
   D.define('data/germany-boundary', ['data/geo', 'data/plan-check'], (geo, planCheck) => {
     /** Land use on which an Abstandsfläche may lie when the area is public, by the service's own words. */
-    const OPEN = /verkehr|stra(ß|ss)e|\bweg|platz|grünanlage|park|gewässer|fluss|bach|hafen|\bsee\b/i;
+    const OPEN = /verkehr|stra(ß|ss)e|\bweg|platz|gr(ü|ue)nanlage|park|gew(ä|ae)sser|fluss|bach|hafen|\bsee\b/i;
     /** How far beyond the edge the neighbour's land is read, and how near an edge's middle another parcel lies to share it. */
     const BESIDE = 0.4;
     const NEXT = 0.1;
@@ -27,12 +27,13 @@
     const scaleAt = (e) => { const x = (e - 500000) / (0.9996 * 6383000); return 0.9996 * (1 + (x * x) / 2); };
 
     /**
-     * The service's features as parcels and land use, moved to SWEREF 99 TM. @param {any[]} features io/importers/gml features in EPSG:25832
-     * @param {number[]|null} [box] what was asked for in EPSG:25832: a parcel within it has all its buildings in the answer (`whole`)
+     * The service's features as parcels and land use, moved to SWEREF 99 TM. @param {any[]} features io/importers/gml features in the zone `epsg`
+     * @param {number[]|null} [box] what was asked for in that zone: a parcel within it has all its buildings in the answer (`whole`)
+     * @param {number} [epsg]
      * @returns {{parcels: Array<{id: string, label: string, area: number|null, whole: boolean, polygons: number[][][][]}>, uses: Array<{word: string, open: boolean, polygons: number[][][][]}>, buildings: Array<{polygons: number[][][][]}>}}
      */
-    function read(features, box = null) {
-      const zone = geo.TM_ZONES[25832];
+    function read(features, box = null, epsg = 25832) {
+      const zone = /** @type {any} */ (geo.TM_ZONES)[epsg];
       const moved = (/** @type {number[]} */ p) => { const w = geo.tmToWgs84(p[0], p[1], zone); return geo.wgs84ToSweref(w[0], w[1]); };
       const parcels = []; const uses = []; const buildings = []; const seen = new Set();
       for (const f of features || []) {
@@ -41,9 +42,9 @@
         seen.add(id);
         const polygons = polygonsOf(f.geometry).map((/** @type {any} */ rings) => rings.map((/** @type {any} */ ring) => ring.map(moved)));
         if (!polygons.length) continue;
-        if (/flurstueck$/i.test(f.type)) {
-          const no = [p.flstnrzae, p.flstnrnen].filter((x) => x !== undefined && x !== null && String(x)).join('/'); const area = Number(p.flaeche);
-          parcels.push({ id, label: [p.gemarkung, p.flur ? 'Flur ' + p.flur : '', no].filter(Boolean).join(', '), area: area > 0 ? area : null, whole: !!box && polygonsOf(f.geometry).every((/** @type {any} */ rings) => rings[0].every((/** @type {number[]} */ q) => q[0] >= box[0] && q[0] <= box[2] && q[1] >= box[1] && q[1] <= box[3])), polygons });
+        if (/flurstueck(e)?$/i.test(f.type)) {
+          const no = [p.flstnrzae || p.flurstnr || p.zae, p.flstnrnen || p.nen].filter((x) => x !== undefined && x !== null && String(x)).join('/'); const area = Number(p.flaeche || p.afl); const flur = p.flur || p.fln;
+          parcels.push({ id, label: [p.gemarkung || p.namgmk, flur ? 'Flur ' + String(flur).replace(/^Flur /, '') : '', no].filter(Boolean).join(', '), area: area > 0 ? area : null, whole: !!box && polygonsOf(f.geometry).every((/** @type {any} */ rings) => rings[0].every((/** @type {number[]} */ q) => q[0] >= box[0] && q[0] <= box[2] && q[1] >= box[1] && q[1] <= box[3])), polygons });
         } else if (/nutzung$/i.test(f.type)) { const word = [p.nutzart, p.bez].filter(Boolean).join(', '); uses.push({ word, open: OPEN.test(word), polygons }); } else if (/^(\w+:)?gebaeudebauwerk$/i.test(f.type)) buildings.push({ polygons });
       }
       return { parcels, uses, buildings };
@@ -97,8 +98,8 @@
     }
 
     /**
-     * The building on its plot. @param {any} building data/plan-check buildingOf @param {ReturnType<typeof read>} data
-     * @returns {{why: 'none'|'over'|null, labels: string[], area: number|null, least: number|null, facades: Array<{distance: number, open: boolean, beside: string}|null>, cell: number}}
+     * The building on its plot. @param {any} building data/plan-check buildingOf @param {ReturnType<typeof read> & {landless?: boolean}} data
+     * @returns {{why: 'none'|'over'|null, labels: string[], area: number|null, least: number|null, facades: Array<{distance: number, open: boolean, beside: string, landless?: boolean}|null>, cell: number, landless?: boolean}}
      *   `area` the parcels' official areas together, null when one has none; `why`: it stands in no parcel of the answer, or partly so
      */
     function measure(building, data) {
@@ -111,11 +112,11 @@
         const hit = f && f.from && f.out ? straight(f, plot.edge) : null; if (!hit) return null;
         const beyond = [hit.at[0] + f.out[0] * BESIDE, hit.at[1] + f.out[1] * BESIDE];
         const use = data.uses.find((x) => x.polygons.some((rings) => inside(beyond, rings)));
-        return { distance: r2(hit.distance / k), open: !!use && use.open, beside: use ? use.word : '' };
+        return Object.assign({ distance: r2(hit.distance / k), open: !!use && use.open, beside: use ? use.word : '' }, data.landless ? { landless: true } : {});
       });
       const all = plot.edge.map((line) => planCheck.edgeDistance(outline, line)).filter((d) => d !== null); const least = all.length ? Math.min(...all) : null;
       return { why: plot.outside > 0.01 ? 'over' : null, labels: plot.parcels.map((p) => p.label), area: plot.parcels.every((p) => p.area !== null) ? r2(plot.parcels.reduce((s, p) => s + p.area, 0)) : null,
-        least: least === null ? null : r2(least / k), facades, cell: none.cell };
+        least: least === null ? null : r2(least / k), facades, cell: none.cell, landless: !!data.landless };
     }
     const shoelace = (/** @type {number[][]} */ r) => { let s = 0; for (let i = 0; i + 1 < r.length; i++) s += (r[i][0] - r[0][0]) * (r[i + 1][1] - r[0][1]) - (r[i + 1][0] - r[0][0]) * (r[i][1] - r[0][1]); return Math.abs(s) / 2; };
     const areaOf = (/** @type {number[][][][]} */ polygons) => polygons.reduce((t, rings) => t + rings.reduce((s, r, i) => s + (i ? -1 : 1) * shoelace(r), 0), 0);

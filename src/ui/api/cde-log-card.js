@@ -64,8 +64,8 @@
         const sum = cdeLog.summary(connector.id);
         replace(headEl,
           h('div', { class: 'dm-row' },
-            h('strong', { class: 'dm-grow', text: t('cdelog.title') }),
-            h('span', { class: 'dm-help dm-xs', 'data-cde-log-summary': '', text: sum.total ? t('cdelog.summary', { n: i18n.formatNumber(sum.total), failed: i18n.formatNumber(sum.failed), ms: i18n.formatNumber(Math.round(sum.ms / Math.max(1, sum.total))) }) : t('cdelog.empty') }),
+            h('strong', { text: t('cdelog.title') }),
+            h('span', { class: 'dm-help dm-xs dm-grow', 'data-cde-log-summary': '', text: sum.total ? t('cdelog.summary', { n: i18n.formatNumber(sum.total), failed: i18n.formatNumber(sum.failed), ms: i18n.formatNumber(Math.round(sum.ms / Math.max(1, sum.total))) }) : t('cdelog.empty') }),
             basic.button({ title: t('tip.cde.log'), label: s.open ? t('cdelog.hide') : t('cdelog.show'), size: 'sm', 'data-cde-log-toggle': '', onClick: () => { s.open = !s.open; render(); } })));
       }
       function render() {

@@ -24,7 +24,7 @@
      * @returns {{name: string, schema: string, project: string, site: string, building: string, storey: string, elevation: number}}
      */
     function settings(input = {}) {
-      const schema = String(input.schema || DEFAULT_SCHEMA).toUpperCase();
+      const asked = String(input.schema || DEFAULT_SCHEMA).toUpperCase(); const schema = asked === 'IFC4X3' ? 'IFC4X3_ADD2' : asked; // 4.3 is written by its published addendum
       if (!SCHEMAS.includes(schema)) throw new Error(D.t('newmodel.err.schema', { schema, list: SCHEMAS.join(', ') }));
       const elevation = input.elevation == null || input.elevation === '' ? 0 : Number(input.elevation);
       if (!Number.isFinite(elevation)) throw new Error(D.t('newmodel.err.elevation'));

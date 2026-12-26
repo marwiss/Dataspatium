@@ -104,6 +104,8 @@ licence. Each library, its version and licence are listed in
 
 **ifc-model-ops.** Uses ifc-model-ops, <https://github.com/marwiss/IFC-Model-Ops>, licensed under AGPL-3.0-or-later. The app's modelling (the AI panel's change sets, the tools under Modellera and Python in Analyse) is carried out by the core from ifc-model-ops. The attribution stands here with its link, as the repository's additional terms require.
 
+**IFC Three-Way Merge.** Uses IFC Three-Way Merge, <https://github.com/marwiss/IFC-3Way-Merge>, licensed under AGPL-3.0-or-later. The app merges versions of IFC files with it. The attribution stands here with its link, as the repository's additional terms require.
+
 The card Basic requirements builds on the rules of BIM Alliance's guidance Praxi, given in the app's own words; no text, value list or template of Praxi is part of the app. The app's IDS files in `presets/ids/` are written by Dataspatium and fall under the app's licence.
 
 Dataspatium's code does not link against R. R runs as a separate interpreter in a worker and exchanges R code, SQLite

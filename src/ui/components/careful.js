@@ -18,6 +18,9 @@
     const QUESTIONS = {
       'remote.on': { text: 'remote.confirm', title: 'remote.switch' },
       'chat.offer': { text: 'chat.offer', title: 'chat.title', yes: 'chat.offer.yes', like: { address: '127.0.0.1:8765' } },
+      'relay.on': { text: 'relay.confirm', title: 'relay.title', yes: 'relay.confirm.yes', like: { server: 'Prov', host: 'example.org' } },
+      'relay.client': { at: 'ui/settings/relay' },
+      'relay.move': { text: 'relay.move', title: 'relay.title', yes: 'relay.move.yes', like: { server: 'Prov' } },
       'ai.propose': { title: 'ai.change.propose.title', yes: 'ai.change.propose.send' },
       'ai.approve.server': { text: 'ai.change.approve.server.confirm', like: { title: 'Prov', project: 'Prov' } },
       'server.run': { text: 'serverrun.confirm', title: 'serverrun.run', yes: 'serverrun.run', like: { server: 'Prov', project: 'Prov', version: '1' } },

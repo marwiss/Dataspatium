@@ -56,6 +56,7 @@
       const shell = await D.require('app').start(root); await f.waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 5000, 'in the store');
       shell.store.set({ selectedId: ds.id, openModelTool: { datasetId: ds.id, tool: 'service' } }); shell.activate('analysera');
       const row = await f.waitFor(() => Array.from(root.querySelectorAll('[data-service-row]')).find((x) => /** @type {any} */ (x).dataset.serviceRow === walls.key), 60000, 'the walls\' row');
+      root.style.height = '420px'; const pane = /** @type {any} */ (root.querySelector('[data-service]')); assert.ok(pane.scrollHeight <= pane.clientHeight + 1, `every row of the table is there in a low window: ${pane.scrollHeight} of ${pane.clientHeight}`); root.style.height = '900px';
       const set = (sel, v, at = root) => { const x = /** @type {any} */ (at.querySelector(sel)); x.value = v; x.dispatchEvent(new Event('change', { bubbles: true })); };
       set('[data-service-start]', '2026'); set('[data-service-life]', '20', /** @type {any} */ (row));
       assert.equal(/** @type {any} */ (row).querySelector('[data-service-when]').dataset.years, '2046 2066'); assert.ok(root.querySelector('[data-service-year="2046"]') && root.querySelector('[data-service-year="2056"]'), 'the walls, and the door by the model');

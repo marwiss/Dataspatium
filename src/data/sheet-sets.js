@@ -45,7 +45,7 @@
         const n = a.start + sheets.length;
         const all = list.slice(i, i + each).map((v, k) => {
           const text = a.name ? a.name.replace(/\{(storey|room|side|detail|n+)\}/g, (_m, key) => (/^n+$/.test(key) ? String(n).padStart(key.length, '0') : key === 'detail' ? String(k + 1) : v.words[key] || '')).replace(/\s+/g, ' ').trim() : '';
-          // A wall's name is printed on its sheet as well; the other drawings print their storey, and their name stands in the lists and in the PDF.
+          // The name is printed on the sheet (P-2941): a wall's in its own words, the others' over the storey.
           return Object.assign({}, v.drawing, text ? Object.assign({ name: text }, v.drawing.interior ? { interior: Object.assign({}, v.drawing.interior, { name: text }) } : {}) : {});
         });
         const [first, ...rest] = all; for (const x of rest) for (const k of drawings.OF_SHEET) delete x[k];

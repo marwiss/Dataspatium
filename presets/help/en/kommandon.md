@@ -444,6 +444,7 @@ Arguments:
 - `dataset` (text, may be left out): the issues' dataset: id or exact name; null for all.
 - `issue` (text, may be left out): only this one: its guid or exact title; null for all.
 - `status` (text, may be left out): only those with this status; null for all.
+- `elements` (list, may be left out): only those that point at any of these GlobalIds; null for all.
 
 Answer: `datasets`, `issues`, `total`, `truncated`.
 
@@ -2282,7 +2283,7 @@ Arguments:
 - `rooms` (list, may be left out): only these rooms, by number and name as list_rooms has them; null for all.
 - `sides` (list, may be left out): for walls: only those that lie to the north, east, south or west; null for all.
 - `per_sheet` (whole number, may be left out): the most drawings on one sheet, laid in a grid; null for 1, and for walls all of a room's.
-- `name` (text, may be left out): the drawings' names as a pattern with {storey}, {room}, {side}, {detail} (the place on the sheet: 1, 2 …) and {n} (the sheet's number; {nnn} for 001); a wall's name is printed on the sheet, the others stand in the lists and the PDF; null for the app's own.
+- `name` (text, may be left out): the drawings' names as a pattern with {storey}, {room}, {side}, {detail} (the place on the sheet: 1, 2 …) and {n} (the sheet's number; {nnn} for 001); the name is printed on the sheet; null for the app's own.
 - `start` (whole number, may be left out): the number {n} has on the first sheet, null for its place among the sheets.
 - `before` (whole number, may be left out): the number of the sheet they go before, null for last.
 
@@ -2317,7 +2318,7 @@ Arguments:
 - `rooms` (list, may be left out): only these rooms, by number and name as list_rooms has them; null for all.
 - `sides` (list, may be left out): for walls: only those that lie to the north, east, south or west; null for all.
 - `per_sheet` (whole number, may be left out): the most drawings on one sheet, laid in a grid; null for 1, and for walls all of a room's.
-- `name` (text, may be left out): the drawings' names as a pattern with {storey}, {room}, {side}, {detail} (the place on the sheet: 1, 2 …) and {n} (the sheet's number; {nnn} for 001); a wall's name is printed on the sheet, the others stand in the lists and the PDF; null for the app's own.
+- `name` (text, may be left out): the drawings' names as a pattern with {storey}, {room}, {side}, {detail} (the place on the sheet: 1, 2 …) and {n} (the sheet's number; {nnn} for 001); the name is printed on the sheet; null for the app's own.
 - `start` (whole number, may be left out): the number {n} has on the first sheet, null for its place among the sheets.
 - `before` (whole number, may be left out): the number of the sheet they go before, null for last.
 
@@ -3478,7 +3479,7 @@ Arguments:
 - `layers[].values[].to` (number, may be left out)
 - `layers[].values[].color` (text, may be left out)
 - `layers[].values[].label` (text, may be left out)
-- `layers[].label` (text, may be left out): the column written beside each object; an empty text for none.
+- `layers[].label` (text, may be left out): the column written beside each object on the map and in its picture, where one label does not lie on another; an empty text for none.
 - `layers[].designations` (yes or no, may be left out): plan_symbols: the land uses' designations are written too.
 - `layers[].color` (text, may be left out): one colour as #2b6cb0.
 - `layers[].opacity` (number, may be left out): 0 to 1: the fill, or a picture layer as a whole.
@@ -3949,6 +3950,38 @@ await dm_run("export_package", datasets=["Huset"], name="Bygglov", message=None)
 
 ```r
 dm_run("export_package", datasets = list("Huset"), name = "Bygglov", message = NULL)
+```
+
+### export_logbook
+
+Makes the building's logbook as files.
+
+Changes; may have to ask you, so it does not run in a flow at start.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `formats` (list, may be left out): the files to make: docx, pdf or html to read, xlsx, csv or json as data, icdd a linked container (ISO 21597) with all of it and what lies beside; null for docx.
+- `name` (text, may be left out): the building's name in the logbook, null for the model's.
+- `with_model` (yes or no, may be left out): whether the IFC file lies in the container (true).
+- `with_datasets` (list, may be left out): other datasets that go along in the container, such as a table of maintenance: ids or exact names.
+- `control_plan` (yes or no, may be left out): whether the control plan's points and their attachments go along (true).
+- `consumption` (yes or no, may be left out): whether the building's consumption by the year and the month goes along (false): that of one home may be personal data, so ask the person.
+
+Answer: `files`, `products`, `materials`, `hazards`, `documents`, `missing`, `waiting_steps`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run export_logbook --args '{"dataset": "Huset", "formats": ["docx", "icdd"], "with_datasets": ["Underhållsplan"]}'
+```
+
+```python
+await dm_run("export_logbook", dataset="Huset", formats=["docx", "icdd"], with_datasets=["Underhållsplan"])
+```
+
+```r
+dm_run("export_logbook", dataset = "Huset", formats = c("docx", "icdd"), with_datasets = list("Underhållsplan"))
 ```
 
 ## Flows

@@ -23,6 +23,7 @@
     const PIECE = Math.PI / 18;
     /** What one may begin from, in mm. */
     const STARTS = {
+      box: [[-50, -50], [50, -50], [50, 50], [-50, 50]],
       chamfer: [[0, 0], [15, 0], [15, 60], [5, 70], [0, 70]],
       cove: [[0, 0], [10, 0], [16, 15], [28, 32], [45, 44], [60, 50], [60, 60], [0, 60]],
       angle: [[0, 0], [100, 0], [100, 10], [10, 10], [10, 100], [0, 100]],
@@ -129,9 +130,9 @@
           return input;
         };
         const icon = (key, i, name, more) => basic.button({ label: t('profile.' + key, { n: i + 1 }), icon: name, 'icon-only': true, size: 'sm', variant: 'ghost', title: t(`profile.${key}.tip`), 'data-profile-row': `${key}.${i}`, ...more });
-        replace(tableBox, st.pts.length ? h('table', { class: 'dm-columns-table' }, h('thead', null, h('tr', null, ['profile.corner.head', ...HEADS, 'line.act'].map((k) => h('th', { scope: 'col', text: t(k) })))),
+        replace(tableBox, st.pts.length ? h('div', { class: 'dm-control-scroll' }, h('table', { class: 'dm-columns-table' }, h('thead', null, h('tr', null, ['profile.corner.head', ...HEADS, 'line.act'].map((k) => h('th', { scope: 'col', text: t(k) })))),
           h('tbody', null, st.pts.map((p, i) => h('tr', null, h('td', { text: String(i + 1) }), h('td', null, cell(p, i, 0)), h('td', null, cell(p, i, 1)), h('td', null, cell(p, i, 2)),
-            h('td', null, icon('add', i, 'plus', { onClick: () => { halve(i); all(); } }), icon('remove', i, 'trash-2', { onClick: () => { st.pts.splice(i, 1); all(); } })))))) : null);
+            h('td', null, icon('add', i, 'plus', { onClick: () => { halve(i); all(); } }), icon('remove', i, 'trash-2', { onClick: () => { st.pts.splice(i, 1); all(); } }))))))) : null);
         const names = st.rings.map((_r, i) => (i ? t('profile.hole', { n: i }) : t('profile.outline')));
         replace(tools,
           st.rings.length > 1 ? basic.select(t('profile.ring'), names.map((label, i) => ({ value: String(i), label })), String(st.at), (v) => { st.at = Number(v); all(); }, Object.assign({ inline: '' }, tip('ring'))) : null,

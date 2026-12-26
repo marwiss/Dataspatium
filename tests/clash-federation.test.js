@@ -285,7 +285,7 @@
       press(cells()[0]);
       assert.equal(table().rowCount, 1, 'the cell narrows the list');
       const words = D.require('ui/thing-words'); const listed = await waitFor(() => { const x = table().querySelector('.dm-table-body [role="row"]'); return x && x.textContent.trim() ? x.textContent : ''; }, 5000, 'the row');
-      assert.ok(!/Ifc[A-Z]/.test(listed) && listed.toLowerCase().includes(words.classWord('IfcWall')), 'the classes in the person\'s language (P-2326): ' + listed);
+      assert.ok(!/Ifc[A-Z]/.test(listed) && listed.toLowerCase().includes(words.classWord('IfcWall').toLowerCase()), 'the classes in the person\'s language (P-2326): ' + listed);
       assert.equal(cells()[0].getAttribute('pressed'), 'true');
       // 3D: the files as one, the cell's two elements shown and the rest faint.
       press($('[data-clash-three]'));

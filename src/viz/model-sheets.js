@@ -141,7 +141,7 @@
     /** A document's Status (IfcDocumentStatusEnum) in words. */
     const DOC_STATUS = ['DRAFT', 'FINALDRAFT', 'FINAL', 'REVISION'];
     /**
-     * The title block's rows: the kind of drawing, the model, its project and building, what is drawn, the chosen document's
+     * The title block's rows: the kind of drawing, the model, its project and building, the name the drawing was given (P-2941), what is drawn, the chosen document's
      * identification, name, revision, status and date (IfcDocumentInformation), the file and its SHA-256, the day.
      */
     function titleOf(kind, what, facts) {
@@ -152,6 +152,7 @@
         { text: String(facts.model || ''), size: 'name', bold: true, gap: 1, tag: 'P' },
         ...(facts.project && facts.project !== facts.model ? [{ text: t('drawing.project', { name: String(facts.project) }) }] : []),
         ...(facts.building ? [{ text: t('drawing.building', { name: String(facts.building) }) }] : []),
+        ...(facts.name && facts.name !== what ? [{ text: String(facts.name), bold: true }] : []),
         { text: what, gap: 1 },
         ...(doc ? [{ text: [doc.identification, doc.name].filter(Boolean).join(' '), bold: true },
           { text: t('drawing.doc.revision', { revision: doc.revision || '–', status, date: doc.date || '–' }), gap: 1 }] : []),
@@ -907,9 +908,11 @@
       if (crossed.length) { tight = true; const near = parts.layoutOf(ext, d, room); if (near.scale < L.scale || (near.fits && !L.fits)) L = near; else tight = false; }
       if (o.measure) return laidOut(ext, room, d, L);
       const scale = L.scale; const grid = gridAt(scale);
+      // A wall along the whole of a side is as long as the overall measure there, which stands once (P-2941).
+      const lone = walls.filter((w) => w.pts || !overallAt(scale).some((side) => { const k = side[1] === 'y' ? 0 : 1; const line = whole[{ '-x': 0, '-y': 1, '+x': 2, '+y': 3 }[side]]; return [w.a, w.b].every((p) => Math.abs(p[1 - k] - line) < 0.8) && Math.abs(Math.min(w.a[k], w.b[k]) - whole[k]) < 0.005 && Math.abs(Math.max(w.a[k], w.b[k]) - whole[k + 2]) < 0.005; }));
       const middle = [(whole[0] + whole[2]) / 2, (whole[1] + whole[3]) / 2];
       const rooms = (storey.rooms || []).map((r) => ({ name: String(r.name || ''), area: Math.round(areaOf(r.tris) * 10) / 10, at: middleOf(r.tris), outline: r.outline, height: r.height, paint: o.colours ? o.colours(r.id) : null, tag: (o.tags && o.tags.get(r.id)) || null })).filter((r) => !box || !r.at || within(r.at));
-      const beyond = crowded(measuredAt(walls, middle, scale, big), scale, big);
+      const beyond = crowded(measuredAt(lone, middle, scale, big), scale, big);
       const insides = wanted('rooms') ? rooms.map((r) => parts.roomMeasures(r.outline || [], ringsOf, beyond).filter((m) => within(m.a) && within(m.b))) : []; yield; yield* clearing(rooms, signs, insides.flat(), scale, k, S0 ? sheetServices.clutter(S0.read, d.services, { ...S0, scale, k }) : null);
       const details = detailsOf(o.details, whole, o.sheet);
       const paint = o.paint && !S0 ? (m) => o.paint(m, scale) : null;
@@ -924,7 +927,7 @@
       if (storey.truncated) sections.push({ heading: t('drawing.cut'), lines: [t('drawing.truncated')] });
       if (o.run) sections[sections.findIndex((s) => s.heading === t('drawing.rooms'))] = { heading: t('sheetrun.along'), lines: runLines(o.run, d.along) };
       const roomBoxes = rooms.filter((r) => r.at).map((r) => { const w = Math.max(8, 0.9 * r.name.length + 2) * k; return [r.at[0], r.at[1], w, 4 * k, w, (4 + (r.tag ? r.tag.lines.length * sheetTags.LINE : 0)) * k]; });
-      const lines = () => roomFor.linesOf((o.cuts || [{ segments: storey.walls }]).map((c) => c.segments).concat(fills.flatMap((f) => f.lines.map(roomFor.chain)), measuredAt(walls, middle, scale, big)), scale);
+      const lines = () => roomFor.linesOf((o.cuts || [{ segments: storey.walls }]).map((c) => c.segments).concat(fills.flatMap((f) => f.lines.map(roomFor.chain)), measuredAt(lone, middle, scale, big)), scale);
       const lined = o.interiors && o.interiors.length || d.signs || fills.some((f) => f.label) ? lines() : [];
       const beside = ceiling ? new Map() : tagPlaces(fills, middle, { scale, k, within, lines: () => lined, taken: roomBoxes }); const toMiddle = (f) => beside.get(f.id) || f.at[0];
       // The walls drawn from inside have their mark in the room (P-1007), clear of its name and the doors' tags.
@@ -973,7 +976,7 @@
             yield; sheetGrid.drawGrid(ctx, toMm, grid, h);
             // Each wall's length along its axis, on the side away from the building's middle (outside for the outer walls).
             const mid = toMm(middle);
-            for (const w of walls) {
+            for (const w of lone) {
               if (w.pts) { measureBent(ctx, w.pts.map(toMm), mid, 4.5 * Math.max(1, k), mm(w.length), h); continue; }
               const a = toMm(w.a); const b = toMm(w.b);
               const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -1466,7 +1469,7 @@
       const style = (id) => { const grey = links && links.grey(id); const usual = grey ? links.look : styleOf(g.elements.get(id), inks); const own = grey || !d.look ? usual : lookedAt(usual, d.look, inks.ink); return asks(id) ? Object.assign({}, own, { dash: HIDDEN.dash, material: '', hatch: null, open: true, paint: undefined }) : own; };
       const quick = measure === true && !links; const unseen = quick || (measure === 'texts' && !links);
       const doc = drawingsMod.documentOf(c.documents, c.revisions, d);
-      const facts = Object.assign({}, c.facts, { doc, qr: d.qr && !quick ? await qrOf(c) : null, added: addedTo(d) });
+      const facts = Object.assign({}, c.facts, { doc, qr: d.qr && !quick ? await qrOf(c) : null, added: addedTo(d), name: drawingsMod.givenName(d) });
       const targets = { plan: 'PLAN_VIEW', ceiling: 'REFLECTED_PLAN_VIEW', section: 'SECTION_VIEW', elevation: 'ELEVATION_VIEW' };
       const paint = (material, scale) => hatch.paintOf(material, c.styles, { view: targets[d.kind], scale, ink: inks.ink, own: d.styles !== 'app' });
       // The details taken from this drawing: those of the same storey, line or side; a detail has none marked.

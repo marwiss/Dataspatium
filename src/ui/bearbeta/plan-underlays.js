@@ -43,7 +43,7 @@
     const SAVE_DELAY = 400;
     /** How near (pixels) a point snaps when pointing. */
     const PICK = 10;
-    /** The scale a picture or a page is laid at before it is placed: 1:100. */
+    /** The scale a picture or a page that says none is laid at before it is placed: 1:100. */
     const PAPER_SCALE = 100;
     const numberOf = (v) => { const x = String(v === null || v === undefined ? '' : v).replace(/[\s  ]/g, '').replace(',', '.'); return x && /^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(x) ? Number(x) : NaN; };
     const fmt = (v, digits = 4) => i18n.formatNumber(Number(v), { maximumFractionDigits: digits }).replace(/[\s  ]/g, '');
@@ -122,16 +122,26 @@
         return list;
       }
 
+      /** The scale each page says, by the page. @type {Map<string, number|null>} */ const saidScale = new Map();
+      const pageKey = (/** @type {any} */ x) => [x.dataset, x.file || '', x.page || 1].join('|');
+      /** Whether a person has given the underlay its scale: neither the page's own nor the one assumed. */
+      const scaled = (/** @type {any} */ x) => x.scale !== PAPER_SCALE && x.scale !== saidScale.get(pageKey(x));
+      /** A page gets the scale it says itself, unless a person has given it one; another page of the document gets its own. @param {any} item @param {(() => void)|null} turn to the other page, once it is known whether the scale is a person's */
+      async function toOwnScale(item, turn) {
+        const given = scaled(item); if (turn) turn(); if (item.kind !== 'pdf' || given) return; const key = pageKey(item);
+        if (!saidScale.has(key)) saidScale.set(key, await D.require('data/underlay-drawing').scaleOn(item).catch((/** @type {any} */ err) => { D.log('plan-underlays', err); return null; }));
+        if (key === pageKey(item)) item.scale = saidScale.get(key) || PAPER_SCALE;
+      }
       /**
        * Lays a dataset under the storey: a DXF at its own coordinates in its units ($INSUNITS, else millimetres to be chosen), a
-       * picture or a page at 1:100; one that would lie outside what the plan shows is moved to its middle. A DXF with a known coordinate
+       * page at the scale it says (P-2975), a picture or a page that says none at 1:100; one that would lie outside what the plan shows is moved to its middle. A DXF with a known coordinate
        * system lies where it says, when the model is placed on the map (data/underlay-place).
        * @param {{id: string, kind: string}} c
        */
       async function add(c) {
         const item = underlays.normalize({ dataset: c.id, kind: c.kind, storey: o.storey, origin: [0, 0], scale: c.kind === 'dxf' ? 1 : PAPER_SCALE, rotation: 0, units: c.kind === 'dxf' ? 'mm' : undefined, opacity: 0.6, visible: true });
         if (c.kind !== 'dxf') { const files = await filesOf(c.id, c.kind); if (files[0]) item.file = files[0].name; }
-        const src = await underlays.sourceOf(item);
+        const src = await underlays.sourceOf(item); await toOwnScale(item, null);
         if (!alive) return null;
         if (src.kind === 'dxf' && src.units) item.units = src.units;
         if (src.kind === 'dxf' && src.swapped) item.swapped = true;
@@ -219,7 +229,9 @@
       function openParts(item) {
         const was = s.parts && s.parts.item === item;
         stopParts(); stopCalibration();
-        if (!was) s.parts = { item, panel: D.require('ui/bearbeta/drawing-parts').create(ctx, { view, item, name: nameOf(item), storey: o.storey, host: o.parts, placed: () => { save(); draw(item).catch((err) => D.log('plan-underlays', err)); }, laid: () => item.kind === 'dxf' || item.scale !== PAPER_SCALE, done: () => { s.parts = null; render(); } }) };
+        // The placement's fields would stand between the buttons and what is found.
+        if (!was) s.placing = null;
+        if (!was) s.parts = { item, panel: D.require('ui/bearbeta/drawing-parts').create(ctx, { view, item, name: nameOf(item), storey: o.storey, host: o.parts, placed: () => { save(); draw(item).catch((err) => D.log('plan-underlays', err)); }, laid: () => item.kind === 'dxf' || scaled(item), done: () => { s.parts = null; render(); } }) };
         render();
       }
       function stopParts() { if (s.parts) s.parts.panel.destroy(); s.parts = null; }
@@ -312,12 +324,12 @@
         const files = s.files.get(item.dataset) || [];
         if (item.kind !== 'dxf' && files.length > 1) {
           parts.push(ui.select(t(item.kind === 'pdf' ? 'model.plan.underlays.document' : 'model.plan.underlays.picture'), files.map((f) => ({ value: f.name, label: f.name })), item.file || files[0].name,
-            (v) => { item.file = v; item.page = 1; changed(item); render(); }, { inline: '', 'data-plan-underlay-field': 'file' }));
+            async (v) => { await toOwnScale(item, () => { item.file = v; item.page = 1; }); if (alive) { changed(item); render(); } }, { inline: '', 'data-plan-underlay-field': 'file' }));
         }
         if (item.kind === 'pdf') {
           const doc = files.find((f) => f.name === item.file) || files[0];
           const pages = (doc && doc.pages) || 1;
-          parts.push(field(t('model.plan.underlays.page'), String(item.page || 1), (v) => { const n = Math.round(v); if (n >= 1 && n <= pages) { item.page = n; changed(item); } render(); },
+          parts.push(field(t('model.plan.underlays.page'), String(item.page || 1), (v) => { const n = Math.round(v); if (!(n >= 1 && n <= pages)) { render(); return; } toOwnScale(item, () => { item.page = n; }).then(() => { if (alive) { changed(item); render(); } }); },
             { inputmode: 'numeric', title: t('model.plan.underlays.page.tip', { n: pages }), 'data-plan-underlay-field': 'page' }));
         }
         return h('div', { class: 'dm-row-wrap', 'data-plan-underlay-placement': '' }, parts);
@@ -430,6 +442,8 @@
       const letGo = underlays.hold(o.datasetId, { ready, flush, items: () => s.items, take });
       return api;
     }
-    return { create, follow, PICK, PAPER_SCALE };
+    /** The line stands open the next time a model's plan is shown: a model made of a drawing goes on with Bygg delar. @param {string} id */
+    const openLine = (id) => { opened.set(id, true); };
+    return { create, follow, openLine, PICK, PAPER_SCALE };
   });
 })();

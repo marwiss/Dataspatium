@@ -733,7 +733,7 @@
         const heavy = q('[data-model-inspector-section="heavy"]'); /** @type {any} */ (heavy).reveal(); await until(() => q('[data-heavy-row]'), 'the heaviest'); await wait(300); await shot('tyngsta', { show: '[data-heavy]' });
       } },
       { name: 'p1009-form-i-2d', async run() {
-        const F = D.require('tests/shape-fixture'); const ds = await s.model(F.text, 'Formhuset'); await s.open(ds, [F.IDS.footing]); await storey();
+        const F = D.require('tests/shape-fixture'); const ds = await s.model(F.text, 'Formhuset'); await s.draw(ds, [F.IDS.footing]); await storey();
         press(await until(() => q('[data-model-own-tool="shape"]'), 'Redigera form', 20000)); await until(() => q('[data-model-shape-done]'), 'the corners', 20000); await wait(400);
         // The theme of each picture draws the plan anew, which leaves Redigera form.
         await shot('horn', { before: async () => { if (!q('[data-model-shape-done]')) { press(await until(() => q('[data-model-own-tool="shape"]'), 'Redigera form', 20000)); await until(() => q('[data-model-shape-done]'), 'the corners', 20000); await wait(400); } } });
@@ -1014,7 +1014,7 @@
         const go = D.require('ui/i18n').t('common.import'); press(all('dm-button').find((b) => b.textContent.trim() === go)); await until(() => q('[data-intake-result], [data-intake-open]'), 'the result'); await shot('klart');
       } },
       { name: 'natt-ny-struktur', async run() {
-        await s.open(await s.house()); const side = await until(() => q('.dm-left [data-model-structure]'), 'the structure');
+        await s.draw(await s.house()); const side = await until(() => q('.dm-left [data-model-structure]'), 'the structure');
         if (!side.getBoundingClientRect().height) { let up = side; while (up && !up.querySelector('.dm-collapsible-head, summary')) up = up.parentElement; press(up.querySelector('.dm-collapsible-head, summary')); }
         const start = await until(() => q('[data-structure-start]'), 'Ny struktur'); await shot('meny', { before: async () => { if (!q('.dm-menu')) press(start); await wait(200); } });
         const menu = q('.dm-menu'); if (menu) press(start); const plan = start.items().find((x) => x.id === 'structure-new-kind-plan'); plan.onSelect(); await until(() => q('[data-op-form]'), 'the form'); await shot('formular', { show: '[data-op-form]' });
@@ -1334,7 +1334,7 @@
         const box = await until(() => q('[data-plan-parts-dialog]'), 'the dialog'); await shot('fraga'); press(Array.from(box.closest('dialog').querySelectorAll('.dm-dialog-actions dm-button')).pop());
         const group = await until(() => q('[data-plan-parts-kind="stair"]'), 'the stairs'); group.querySelector('.dm-collapsible-head').click(); await wait(500); await shot('fynd', { show: '[data-plan-parts-kind="stair"] li:last-child' });
       } },
-      { name: 'natt-ansvar', async run() { await s.open(await s.house()); press(await until(() => q('[data-model-party-parts]'), 'Ansvar per fackområde')); await until(() => q('[data-party-parts]'), 'the dialog'); await shot('dialog'); } },
+      { name: 'natt-ansvar', async run() { await s.draw(await s.house()); press(await until(() => q('[data-model-party-parts]'), 'Ansvar per fackområde')); await until(() => q('[data-party-parts]'), 'the dialog'); await shot('dialog'); } },
       { name: 'natt-exportera', async run() {
         const ds = await s.house(); await s.mode('exportera', ds);
         for (const [label, format] of [['ifczip', 'model-ifczip'], ['usdz', 'model-usdz']]) { const sel = await until(() => all('.dm-center dm-select').find((x) => x.options.some((o) => o.value === format)), format); sel.value = format; sel.dispatchEvent(new Event('change', { bubbles: true })); await wait(800); await shot(label); }
@@ -1966,7 +1966,7 @@
         await set('[data-model-tools-corner-of="0"]', 'second'); await set('[data-model-tools-corner-of="1"]', 'none'); press('[data-model-tools-form="join.go"]'); await wait(600); await shot('fogade', { show: '.dm-right [data-ai-changes]' });
       } },
       { name: 'natt4-analysmodell', async run() {
-        const part = '[data-model-inspector-section="analysis"]'; await s.open(await s.model(D.require('tests/fixtures/analysis-models').IFC4.text, 'Portalram')); (await until(() => q(part), 'the section')).reveal(); await until(() => q(part + ' [data-analysis-item]'), 'the analysis model', 60000);
+        const part = '[data-model-inspector-section="analysis"]'; await s.draw(await s.model(D.require('tests/fixtures/analysis-models').IFC4.text, 'Portalram')); (await until(() => q(part), 'the section')).reveal(); await until(() => q(part + ' [data-analysis-item]'), 'the analysis model', 60000);
         await shot('inspektoren', { show: part }); await shot('i-3d'); press(part + ' [data-analysis-add="load"]'); await until(() => q('[data-analysis-form="load"]'), 'a load'); await shot('ny-last', { show: '[data-analysis-form="load"]' });
       } },
       { name: 'natt4-analysmodell-ritas', async run() {
@@ -2200,14 +2200,14 @@
       } },
       { name: 'p688-redigera-form', async run() {
         const ds = await s.model(D.require('tests/shape-fixture').text, 'Formhuset');
-        const held = async (id) => { await s.open(ds, [id]); const part = await until(() => q('[data-model-inspector-section="shape"] summary'), 'Form', 20000); if (!part.parentElement.open) part.click(); const toggle = await until(() => q('[data-shape-handles-toggle]'), 'Redigera form', 20000); if (toggle.getAttribute('pressed') !== 'true') press(toggle); await until(() => all('[data-shape-handle]').some((x) => !x.hidden), 'the handles', 20000); await wait(500); };
+        const held = async (id) => { await s.draw(ds, [id]); const part = await until(() => q('[data-model-inspector-section="shape"] summary'), 'Form', 20000); if (!part.parentElement.open) part.click(); const toggle = await until(() => q('[data-shape-handles-toggle]'), 'Redigera form', 20000); if (toggle.getAttribute('pressed') !== 'true') press(toggle); await until(() => all('[data-shape-handle]').some((x) => !x.hidden), 'the handles', 20000); await wait(500); };
         for (const [label, id] of [['vagg', 50], ['bjalklag', 149], ['glasfasad', 255]]) { await held(id); await shot(String(label)); }
         // A wall seen from afar, whose handles are moved apart (P-846).
         await held(50);
         const canvas = await until(() => q('[data-shape-handles]').parentElement.querySelector('canvas'), 'the view'); const r = canvas.getBoundingClientRect();
         for (let i = 0; i < 8; i++) { canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 120, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); await wait(60); }
         await wait(800); await shot('langt-ifran');
-        await s.open(ds, [654]); await until(() => q('[data-model-own-tool]'), 'the dimension\'s tools', 20000); await shot('matt', { show: '.dm-right [data-model-class]' }); press('[data-model-own-tool="move"]'); await wait(500); await shot('matt-flyttas');
+        await s.draw(ds, [654]); await until(() => q('[data-model-own-tool]'), 'the dimension\'s tools', 20000); await shot('matt', { show: '.dm-right [data-model-class]' }); press('[data-model-own-tool="move"]'); await wait(500); await shot('matt-flyttas');
       } },
       // The straight sides of a volume, dragged one at a time (P-2447).
       { name: 'dra-sida', async run() {
@@ -2562,7 +2562,7 @@
       { name: 'rest1-markering-hal', async run() {
         const text = D.require('tests/fixtures/road-fixture').text(1); const body = /(#\d+)=IFCGEOMETRICREPRESENTATIONSUBCONTEXT\('Body'/.exec(text)[1]; const ds0 = [16, -5.5, 0];
         const lines = [`#99001=IFCCARTESIANPOINT((${ds0.map((v) => v.toFixed(2)).join()}));`, '#99002=IFCAXIS2PLACEMENT3D(#99001,$,$);', '#99003=IFCLOCALPLACEMENT($,#99002);', '#99004=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,0.8,0.8);', '#99005=IFCDIRECTION((0.,0.,1.));', '#99006=IFCEXTRUDEDAREASOLID(#99004,$,#99005,60.);', `#99007=IFCSHAPEREPRESENTATION(${body},'Body','SweptSolid',(#99006));`, '#99008=IFCPRODUCTDEFINITIONSHAPE($,$,(#99007));', "#99009=IFCOPENINGELEMENT('0Scen21900000000000001',$,'Brunn',$,$,#99003,#99008,$,.OPENING.);", "#99010=IFCRELVOIDSELEMENT('0Scen21900000000000002',$,$,$,#129,#99009);"];
-        const ds = await s.model(text.replace(/ENDSEC;\s*END-ISO/, lines.join('\n') + '\n$&'), 'Infarten med brunn'); await s.draw(ds, [129]); await storey(); const on = await road(ds, 22, 46); await s.menu('build', 'roadmark'); await until(() => /hål/.test(q('.dm-right').textContent), 'the note of the hole').catch((err) => state.errors.push(say(err)));
+        const ds = await s.model(text.replace(/ENDSEC;\s*END-ISO/, lines.join('\n') + '\n$&'), 'Infarten med brunn'); await s.draw(ds, [129]); await storey(); const on = await road(ds, 22, 46); await s.menu('build', 'roadmark'); await until(() => /hål|opening|Öffnung/.test(q('.dm-right').textContent), 'the note of the hole').catch((err) => state.errors.push(say(err)));
         await set('[data-model-tools-build="roadmark.left"]', '-1.5'); await clicks([on(10, 0)]); await hover(on(30, 0)); await shot('halet', { show: '[data-model-tools-build="roadmark.holes"]' });
       } },
       // The building's logbook in Rita, where it is as wide as it is for the one who uses it (P-2185, P-2176).

@@ -35,6 +35,9 @@
       const only = await run(assert, 'change_issue', Object.assign({}, NONE, { dataset: set.id, issue: one.guid, title: 'Dörren har fel brandklass' })); assert.deepEqual([only.changed.map((x) => x.field), only.issue.comments.length], [['title'], 2]);
       const all = await run(assert, 'list_issues', { dataset: null, issue: null, status: 'closed' }); assert.ok(all.issues.length === 1 && all.issues[0].guid === one.guid && all.datasets.some((x) => x.id === set.id && x.issues === 2), JSON.stringify(all));
 
+      const about = async (elements) => (await run(assert, 'list_issues', { dataset: set.id, issue: null, status: null, elements })).issues.map((x) => x.guid).sort();
+      assert.deepEqual([await about([d]), await about(['0Finns0inte00000000000']), await about([])], [[one.guid, two.issue.guid].sort(), [], []], 'the issues about these elements');
+
       // The file it was made of comes again: what was changed here stays, and nothing is doubled.
       const again = await merge.plan(await datasets.get(set.id), await merge.lastRead(set.id)); assert.ok(again.same.length === 2 && !again.comments.length, JSON.stringify(again.topics.map((x) => [x.state, x.fields, x.clashes])));
       const saved = (await run(assert, 'list_versions', { dataset: set.id })).versions; assert.equal(saved.length, 3, JSON.stringify(saved)); assert.equal(saved[0].label, t('commands.issue.before', { title: args.title }));

@@ -31,6 +31,9 @@
         const how = p.see('.dm-center [data-import-how]'); assert.ok(!how.open && how.querySelector('summary').textContent === t('import.how'), 'folded');
         assert.ok(how.querySelector(`dm-select[label="${t('import.delimiter')}"]`) && how.querySelector('[data-import-columns]'), 'with what changes the reading');
         assert.equal(p.all('.dm-center dm-button[variant="primary"]').length, 1, 'one thing to press');
+        // Between two open side panels the middle is narrow in a wide window too: Importera stays within its column.
+        const box = p.see('.dm-center .dm-two-col-box'); box.style.width = '440px'; const press = p.see('.dm-center dm-button[variant="primary"] button').getBoundingClientRect(); const table = box.querySelector('.dm-table-wrap').getBoundingClientRect(); box.style.width = '';
+        assert.ok(press.right <= table.left || press.bottom <= table.top, `Importera ends at ${Math.round(press.right)}, ${Math.round(press.bottom)}, the preview begins at ${Math.round(table.left)}, ${Math.round(table.top)}`);
       })).id);
       assert.deepEqual(ways(p), ['look', 'sum', 'chart', 'join']); assert.equal(p.all('.dm-center dm-button[variant="primary"]').length, 1); assert.equal(p.see('.dm-center [data-way-on="look"]').textContent.trim(), t('import.then.table'));
       await p.press('.dm-center [data-way-on="sum"]'); await waitFor(() => dialog() && dialog().textContent.includes(t('op.aggregate')), 20000, 'Räkna ihop'); assert.equal(p.shell.store.get().mode, 'bearbeta'); dialog().close();

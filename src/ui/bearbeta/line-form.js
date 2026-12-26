@@ -168,10 +168,10 @@
           return input;
         };
         return h('div', { class: 'dm-stack-xs', 'data-line-table': part },
-          rows.length ? h('table', { class: 'dm-columns-table' }, h('thead', null, h('tr', null, cols.map((c) => h('th', { scope: 'col', text: t(`line.${part}.${c.key}`) })), h('th', { scope: 'col' }, h('span', { class: 'dm-visually-hidden', text: t('line.act') })))),
+          rows.length ? h('div', { class: 'dm-control-scroll' }, h('table', { class: 'dm-columns-table' }, h('thead', null, h('tr', null, cols.map((c) => h('th', { scope: 'col', text: t(`line.${part}.${c.key}`) })), h('th', { scope: 'col' }, h('span', { class: 'dm-visually-hidden', text: t('line.act') })))),
             h('tbody', null, rows.map((row, i) => h('tr', null, cols.map((c) => h('td', null, cell(row, i, c))), h('td', null, h('div', { class: 'dm-row' },
               basic.button({ label: t('line.add'), icon: 'plus', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('line.add.tip'), 'data-line-add': `${part}.${i}`, onClick: () => { add(i); change(true); } }),
-              keeps && keeps(i) ? null : basic.button({ label: t('line.remove'), icon: 'trash-2', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('line.remove.tip'), 'data-line-remove': `${part}.${i}`, onClick: () => { rows.splice(i, 1); change(true); } }))))))) : null);
+              keeps && keeps(i) ? null : basic.button({ label: t('line.remove'), icon: 'trash-2', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('line.remove.tip'), 'data-line-remove': `${part}.${i}`, onClick: () => { rows.splice(i, 1); change(true); } })))))))) : null);
       }
       const starts = (part, make) => basic.button({ label: t(`line.${part}.start`), icon: 'plus', size: 'sm', variant: 'ghost', title: t(`line.${part}.start.tip`), 'data-line-start': part, onClick: () => { make(); touched.add(part); fill(); draw(); } });
       const clears = (part, make) => basic.button({ label: t(`line.${part}.clear`), icon: 'trash-2', size: 'sm', variant: 'ghost', title: t(`line.${part}.clear.tip`), 'data-line-clear': part, onClick: () => { make(); touched.add(part); fill(); draw(); } });

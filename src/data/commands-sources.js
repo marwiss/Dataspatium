@@ -101,6 +101,11 @@
       });
 
       // ---------------------------------------------------------------------------- new datasets and their care
+      /** A schedule's last row with the totals is no element, and would be counted and joined as one: a dataset is without it. @param {any} got */
+      function leaveTotal(got) {
+        const said = (got.facts || []).find((/** @type {any} */ f) => f.name === 'definition'); if (!said || got.rows.length < 2) return;
+        const def = JSON.parse(said.value); if (def.grandTotal && !def.headings) got.rows = got.rows.slice(0, -1);
+      }
       /** A dataset of what a question or an analysis gives, with its shapes. @param {any} a the command's arguments @param {any} ctx */
       async function fromResult(a, ctx) {
         const given = jsonOf(a.values); const keys = FROM[/** @type {'sql'} */ (a.kind)]; const unknown = Object.keys(given).filter((k) => !keys.includes(k));
@@ -113,7 +118,7 @@
           return made(await query.createDataset(d.id, sql, { name: a.name || t('commands.new.sql.name', { name: d.name }) }));
         }
         const answers = D.require('data/check-answer'); const e = answers.find(String(given.analysis), 'analysis'); const args = ownArguments(e, typeof given.arguments === 'string' ? given.arguments : JSON.stringify(given.arguments || {}));
-        const got = await answers.tableOf(d, e.address, args, ctx); const types = D.require('data/types').inferColumns(got.columns.map((c) => c.name), got.rows.slice(0, 2000), {}); const called = D.require('data/check-register').called(e.address, 'analysis');
+        const got = await answers.tableOf(d, e.address, args, ctx); leaveTotal(got); const types = D.require('data/types').inferColumns(got.columns.map((c) => c.name), got.rows.slice(0, 2000), {}); const called = D.require('data/check-register').called(e.address, 'analysis');
         const columns = got.columns.map((c, i) => ({ name: c.name, type: c.type || types[i].type, label: c.label || c.name }));
         const at = await datasets.create({ name: a.name || t('commands.new.analysis.name', { analysis: called, name: d.name }), columns, rows: got.rows, description: [got.summary].concat(got.untried.map((u) => u.reason)).filter(Boolean).join(' '), source: { kind: 'derived', from: d.id, tool: e.address, settings: args } });
         return made(at);
@@ -180,6 +185,21 @@
           const name = String(a.name || '').trim() || t('bundle.default.name');
           const res = await D.require('data/workspace').bundle({ name, datasetIds: ids, include, author: '', message: a.message || '', transform: reviewed.transform, extras: reviewed.extras });
           return { files: keep([{ name: D.require('platform/files').safeName(name, 'dataspatium.zip'), blob: res.blob }], { reviewed: true }), datasets: res.counts.datasets };
+        },
+      });
+
+      define({
+        name: 'export_logbook',
+        async run(a, ctx = {}) {
+          const d = await modelDataset(a.dataset); const list = await datasets.list(); const ids = Array.from(new Set((a.with_datasets || []).map((ref) => pick(list, ref, 'dataset').id))).filter((id) => id !== d.id);
+          const formats = a.formats && a.formats.length ? a.formats : ['docx']; const inside = formats.includes('icdd'); if (ids.length && !inside) throw new Error(t('commands.logbook.box'));
+          const own = await D.ensure(['share', 'draw', 'bearbeta', 'analysera', 'issues', 'docgen', 'export'], () => D.require('ui/share/logbook')); const got = await own.read(d.id);
+          const review = { ui: D.require('ui/overlays'), store: { get: () => ({ datasets: list, trash: [] }) }, services: { files: D.require('platform/files'), exporter: D.require('io/export') } };
+          const res = await own.reviewed(review, d, { name: String(a.name || '').trim() || d.name, formats, raw: own.taking(got.raw, { consumption: a.consumption === true, months: a.consumption === true }), source: got.source, points: a.control_plan === false ? null : got.points, ids, withModel: a.with_model !== false });
+          if (ctx.signal && ctx.signal.aborted) throw new Error(t('commands.err.cancelled'));
+          if (!res) throw Object.assign(new Error(t('commands.err.review')), { refused: true });
+          const L = res.logbook; const words = D.require('analysis/logbook').words;
+          return { files: keep(res.files.map((/** @type {any} */ f) => ({ name: f.name, blob: f.blob })), { reviewed: true }), products: L.products.length, materials: L.materials.length, hazards: L.hazards.length, documents: L.documents.length, missing: L.missing.map(words), waiting_steps: got.waiting.length };
         },
       });
 

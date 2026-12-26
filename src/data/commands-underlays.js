@@ -144,7 +144,7 @@
       /** The layers and blocks as the choice has them: the roles asked for over those their names propose. */
       function rolesOf(k, summary, asked) {
         const names = new Set(summary.layers.concat(summary.blocks).map((x) => x.name)); const strange = Object.keys(asked).filter((n) => !names.has(n));
-        if (strange.length) throw new Error(say('err.layer', { name: strange[0], list: Array.from(names).slice(0, 40).join(', ') }));
+        if (strange.length) throw new Error(say('err.layer', { name: strange[0], list: Array.from(names).slice(0, 40).join('; ') }));
         for (const [name, role] of Object.entries(asked)) if (role && !k.parts.ROLES.includes(role)) throw new Error(say('err.role', { name, role: String(role), list: k.parts.ROLES.join(', ') }));
         const of = (list) => Object.fromEntries(list.map((x) => [x.name, x.name in asked ? asked[x.name] || '' : x.guess || '']));
         return { layers: of(summary.layers), blocks: of(summary.blocks) };
@@ -184,6 +184,11 @@
             const words = (x) => (x.exists ? ['exists'] : []).concat(x.why || []).map((w) => t('model.plan.parts.why.' + w));
             const counts = KINDS.map((kind) => { const of = all.filter((x) => x.kind === kind); return { kind, found: of.length, uncertain: of.filter((x) => !x.sure).length, in_model: of.filter((x) => x.exists).length, in_steps: of.filter((x) => made.taken.has(x.id)).length }; }).filter((x) => x.found);
             if (!Object.values(roles.layers).concat(Object.values(roles.blocks)).some(Boolean)) notes.push(say('noroles'));
+            else {
+              // What was left unread by its layer's name alone: the person's texts and lines may lie there.
+              const unread = summary.layers.filter((x) => !roles.layers[x.name] && !(x.name in asked) && x.lines + x.closed + x.texts > 0 && !/-(seen|hidden|above|layers|section)$/i.test(x.name));
+              if (unread.length) notes.push(say('unread', { list: unread.slice(0, 8).map((x) => say('unread.one', { name: x.name, lines: num(x.lines + x.closed), texts: num(x.texts) })).join('; ') + (unread.length > 8 ? '; …' : '') }));
+            }
             if (summary.cut) notes.push(t('model.plan.parts.cut'));
             if (read.scale.own && Math.abs(read.scale.own - item.scale) > NEAR * item.scale) notes.push(say('scale.other', { used: ratio(item.scale), said: ratio(read.scale.own) }));
             if (item.kind !== 'dxf') { notes.push(say('unverified')); if (!read.scale.own) notes.push(say('scale.unproved', { n: item.kind === 'image' ? num(item.scale, 2) : ratio(item.scale) })); }

@@ -1,7 +1,7 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * A drawing as the start of a building model (P-605): a new IFC model with a storey (data/ifc-new), the drawing as its underlay
+ * A drawing as the start of a building model (P-605), also one on a PDF page or in a picture, laid at the scale it says, else at 1:100 until it is measured: a new IFC model with a storey (data/ifc-new), the drawing as its underlay
  * (data/underlays), and, when the drawing's coordinate system is known, the model's place on the map (set_site). The model is drawn
  * near its own origin, as IFC wants it: positions far from it, a map's above all, are moved by whole tens of metres, and the map
  * conversion holds the same ones, so that the drawing lies where it did. The drawing itself is never changed, and nothing of it goes
@@ -50,15 +50,17 @@
      */
     async function create(id) {
       const ds = await datasets.get(id);
-      if (!ds || !model.isDxf(ds)) throw new Error(D.t('dxf.model.err.notdrawing'));
-      const at = placeOf(ds.model || {}, /** @type {any} */ (await underlays.sourceOf({ dataset: id, kind: 'dxf' })));
+      const page = ds && !model.isDxf(ds) ? underlays.candidates([ds])[0] : null; if (!ds || !(page || model.isDxf(ds))) throw new Error(D.t('dxf.model.err.notdrawing'));
+      const file = page ? (await underlays.filesOf(ds, page.kind))[0] : null;
+      const at = page ? { units: undefined, swapped: undefined, origin: [0, 0], crs: '', eastings: 0, northings: 0 } : placeOf(ds.model || {}, /** @type {any} */ (await underlays.sourceOf({ dataset: id, kind: 'dxf' })));
       const ifcNew = await D.ensure(['model-new'], () => D.require('data/ifc-new'));
       const made = (await ifcNew.create({ name: D.t('dxf.model.name', { name: ds.name }), project: ds.name })).dataset;
       const storeys = (made.model && made.model.storeys) || [];
       const storey = String((storeys[0] && storeys[0].name) || '');
       let placeError = '';
       if (at.crs) await georeference(made.id, at).catch((err) => { placeError = String((err && err.message) || err); });
-      await underlays.write(made.id, [{ dataset: id, kind: 'dxf', storey, origin: at.origin, scale: 1, rotation: 0, units: at.units, swapped: at.swapped, opacity: 0.6, visible: true }]);
+      const said = page ? await D.require('data/underlay-drawing').scaleOn({ dataset: id, kind: page.kind, file: file && file.name }).catch((/** @type {any} */ err) => { D.log('dxf-model', err); return null; }) : null;
+      await underlays.write(made.id, [Object.assign({ dataset: id, kind: page ? page.kind : 'dxf', storey, origin: at.origin, scale: page ? said || 100 : 1, rotation: 0, opacity: 0.6, visible: true }, page ? { file: file && file.name } : { units: at.units, swapped: at.swapped })]);
       return { dataset: await datasets.get(made.id), storey, crs: placeError ? '' : at.crs, placeError };
     }
     return { placeOf, create };

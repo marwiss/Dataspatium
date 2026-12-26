@@ -30,6 +30,19 @@ Inget annat behöver installeras. På en dator som sköts av en organisation kan
 Låt bryggans fönster stå öppet så länge du arbetar. Laddar du om appen trycker du Enter i fönstret för en ny länk. Startar du om bryggan
 får den en ny nyckel, och då klistrar du in en ny text i AI-programmet.
 
+## På surfplatta och telefon, genom servern
+
+En chatt på en surfplatta når inte en brygga på datorn. Den kan i stället gå genom en Dataregium-server, om den som sköter servern har
+slagit på det för ditt konto. Annars syns inget val.
+
+1. Öppna appen från webben och logga in på servern i *Inhämta*.
+2. Tryck på *Koppla en AI-chatt* och sedan på *Slå på genom* med serverns namn. Du loggar in en gång till, eftersom det här har en egen
+   behörighet.
+3. Be om något i chatten. Anslutningen till servern ska vara tillagd där. Appen frågar innan chatten får läsa något.
+
+Det Claude frågar efter går från appen genom servern till Anthropic. Låt fliken vara synlig bredvid chatten. Bryts nätet ansluter appen
+igen av sig själv. Bara en flik åt gången är kopplad, och *Stäng av* i samma ruta kopplar från.
+
 ## Godkänn det som ändras
 
 Ett kommando som ändrar något stannar i appen tills du har svarat. Du ser vem som frågar, vad som ska göras och varje steg. Säger du nej
@@ -66,7 +79,7 @@ skickar själva inget över nätet.
 - Namnet på programmet är det som programmet själv uppger.
 - Tar ett kommando mer än ungefär 50 sekunder får AI:n ett nummer och hämtar svaret senare. Be den avbryta om du ångrar dig. Det som är
   påbörjat blir helt klart eller inte alls.
-- ChatGPT och andra chattar som bara finns på webben når inte appen.
+- En chatt som bara finns på webben når inte appen genom bryggan, bara genom en server som har det påslaget.
 - Tillägget är nytt. Fungerar det inte hos dig, använd bryggan och [skriv till oss](testa.md).
 
 ## Mer hjälp

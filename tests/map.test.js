@@ -81,7 +81,7 @@
       assert.ok(/\d\s*k?m$/.test(scale.textContent.trim()), 'a scale bar in metres: ' + scale.textContent);
       assert.equal(hd.info.rows, 3 + 4 + 21, 'three areas, four points and the 21 counties');
       assert.equal(hd.legend.length, 3);
-      const areaLegend = hd.legend.find((l) => l.name === 'Testområden');
+      const areaLegend = hd.legend.find((l) => l.name === 'Testområden: klass');
       assert.deepEqual(areaLegend.entries.map((e) => e.label), ['A', 'B'], 'categories in order of appearance');
       assert.ok(areaLegend.entries[0].color !== areaLegend.entries[1].color, 'different colours');
       const z = hd.view().zoom;
@@ -308,7 +308,7 @@
       const html = await leaflet.htmlFor('m-marked', chart);
       const pdoc = new DOMParser().parseFromString(`<!doctype html><body>${html}</body>`, 'text/html');
       const swatches = Array.from(pdoc.querySelectorAll('.dm-map-legend span'));
-      assert.ok(swatches.length === 2 && swatches.every((s) => { const m = /^background:([^;]*)$/.exec(s.getAttribute('style') || ''); return m && theme.cssColor(m[1]); }), 'legend swatches: ' + swatches.map((s) => s.getAttribute('style')).join(' | '));
+      assert.ok(swatches.length === 2 && swatches.every((s) => { const m = /^background:([^;]*);opacity:[\d.]+$/.exec(s.getAttribute('style') || ''); return m && theme.cssColor(m[1]); }), 'legend swatches: ' + swatches.map((s) => s.getAttribute('style')).join(' | '));
       assert.equal(pdoc.querySelector('.dm-map').getAttribute('style'), 'height:480px');
       assert.deepEqual(olh.publishedSpec(html, 'm-marked').tiles.map((x) => x.opts.attribution), [ESCAPED, ESCAPED], 'the published tile layers carry the escaped attribution');
       // The layer list in Visualisera: the swatch shows no url().

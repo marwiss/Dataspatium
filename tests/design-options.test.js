@@ -77,6 +77,10 @@
         const name = line.firstElementChild.getBoundingClientRect(); if (!name.height) continue; // the inspector is a closed sheet in a narrow window
         for (const b of line.querySelectorAll('button')) { const r = b.getBoundingClientRect(); assert.ok(r.height > 0 && r.top < name.bottom && r.bottom > name.top, `${b.getAttribute('aria-label') || b.textContent} beside ${line.firstElementChild.textContent}`); }
       }
+      // With a longer name in a narrow sheet they go under it together, and the name is not squeezed to a word a line.
+      const narrow = /** @type {any} */ (q('[data-model-designs-alternative]').cloneNode(true)); narrow.style.width = '270px'; narrow.firstElementChild.textContent = 'Två rum och kök: 2 byggdelar'; root.appendChild(narrow);
+      const text = narrow.firstElementChild.getBoundingClientRect(); const tops = new Set(Array.from(narrow.querySelectorAll('button')).map((b) => Math.round((b.getBoundingClientRect().top + b.getBoundingClientRect().bottom) / 2)));
+      assert.ok(text.width >= 90 && tops.size === 1 && narrow.scrollWidth <= narrow.clientWidth, `${text.width} px for the name, ${tops.size} rows of buttons`); narrow.remove();
       const state = (await datasets.ensureOpen(id)).meta.alternatives;
       assert.deepEqual([state.questions.length, state.questions[0].alternatives.map((a) => [a.name, a.guids.length]), state.questions[0].shown], [1, [['A', 1], ['B', 1]], 'B'], 'kept with the model');
       const met = (w) => { const b = hd.boundsIfc([w]); const mid = b.min.map((v, k) => (v + b.max[k]) / 2); hd.standardView('top'); hd.redraw(); return hd.elementsAt(...hd.screenOf([mid[0], mid[1], b.max[2]])).map((x) => x.id); };
