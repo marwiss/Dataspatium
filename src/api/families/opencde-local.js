@@ -107,9 +107,8 @@
       if (known && opencde.signedIn(known)) return { connector: known, added: false, version };
       // Opened from a folder the app has no page to come back to: the server's own takes the answer when it is on, else the person copies the address.
       const reg = await reached(() => opencde.registerHere(base, { caps }));
-      const made = await databases.createConnector('opencde', { baseUrl: base, clientId: reg.clientId, clientSecret: reg.clientSecret || '' });
+      const made = await databases.createConnector('opencde', { baseUrl: base, clientId: reg.clientId, clientSecret: reg.clientSecret || '', fileReturn: reg.fileReturn });
       if (made.discoveryError) throw new Error(made.discoveryError);
-      if (reg.fileReturn) made.connector.auth.fileReturn = reg.fileReturn;
       const name = known ? known.name : port === PORT ? t('opencde.local.name') : t('opencde.local.name.port', { port: String(port) });
       return { connector: await connectors.save(Object.assign(made.connector, { name })), added: !known, version };
     }

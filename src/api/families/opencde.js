@@ -32,7 +32,8 @@
       // The client id is optional: left empty, the dialog registers the app with the server (RFC 7591) when the server allows it.
       fields: [{ name: 'baseUrl', type: 'url', required: true, placeholder: 'https://cde.example.org' }, { name: 'clientId', type: 'text' }, { name: 'clientSecret', type: 'secret' },
         { name: 'bcfVersion', type: 'select', advanced: true, options: [{ value: 'auto', labelKey: 'families.bcfVersion.auto' }].concat(BCF_VERSIONS.map((v) => ({ value: v, label: 'BCF API ' + v }))) }],
-      auth: (v) => ({ type: 'oauth2_pkce', clientId: String(v.clientId || '').trim(), scope: SCOPES }),
+      // `fileReturn`: the return page the client was registered with (registerHere), no field of the form.
+      auth: (v) => Object.assign({ type: 'oauth2_pkce', clientId: String(v.clientId || '').trim(), scope: SCOPES }, v.fileReturn ? { fileReturn: String(v.fileReturn) } : {}),
       secrets: (v) => (v.clientSecret ? { clientSecret: v.clientSecret } : null),
       // The host and the path: two servers on one host under different paths are two sources (LD-127); a server at the root
       // keeps the id it had before.
@@ -291,7 +292,10 @@
      * A server on this computer that has been set up again knows nothing of the client the app has kept, and its sign-in page would only
      * say so to the person (P-2835). It is asked at its token address with a code that is none: `invalid_client` (RFC 6749 5.2) is the
      * answer of a server that does not know the client, and the app registers anew; any other answer leaves the source as it is. A
-     * client with a secret was handed out by somebody, and is never replaced. @param {any} connector
+     * client with a secret was handed out by somebody, and is never replaced.
+     *
+     * A server that does know the client answers 400 `invalid_grant`, which the browser's console shows as an error at every sign-in on
+     * this computer. It is the expected answer: no code was given up and nothing went wrong. @param {any} connector
      * @returns {Promise<boolean>} whether the app was registered anew
      */
     async function knownAgain(connector) {

@@ -110,6 +110,7 @@
       assert.ok(opencde.popupPending(), 'Avbryt has something to stop'); say(win, hello()); win.port.postMessage(callback(back(`code=made-up-code&state=${q.get('state')}&iss=${encodeURIComponent(BASE)}`))); await going;
       assert.ok(opencde.signedIn(connector) && !opencde.popupPending()); const sent = new URLSearchParams(w.sent.filter((/** @type {any} */ x) => x.path === '/oauth2/token').pop().body);
       assert.deepEqual([sent.get('code'), sent.get('redirect_uri'), sent.get('client_id')], ['made-up-code', PAGE, 'made-up-client']);
+      assert.deepEqual(w.sent.filter((/** @type {any} */ x) => x.path === '/oauth2/token').map((/** @type {any} */ x) => new URLSearchParams(x.body).get('code')), ['none', 'made-up-code'], 'one question whether the client is known, which answers 400, and one for the token');
       const b64url = (/** @type {ArrayBuffer} */ b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
       assert.equal(b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(sent.get('code_verifier'))))), q.get('code_challenge'));
       const log = D.require('api/cde-log').list(ID); assert.ok(log.some((/** @type {any} */ e) => /token/.test(JSON.stringify(e))), 'the token call is in the log');
@@ -126,6 +127,18 @@
     const old = Object.assign({}, connector, { auth: Object.assign({}, connector.auth, { fileReturn: '' }) }); secrets.set(ID, { clientSecret: 'made-up-secret' }); assert.equal(await opencde.returnPage(old), ''); await secrets.forget(ID);
     assert.equal(await opencde.returnPage(opencde.boundTo(old, 'relay', { resource: '', scope: 'x' })), '', 'a client bound to one resource is its source\'s'); assert.equal(registered(w).length, 2);
     w.refuse = true; assert.equal(await opencde.returnPage(old), ''); assert.deepEqual(registered(w).slice(2), [[MANUAL, PAGE], [MANUAL]]); assert.equal((await connectors.get(ID)).auth.clientId, 'made-up-client');
+  }));
+
+  test('file return: a source added in the form is registered once, with both addresses, and signs in with that client (P-2983)', async (assert) => own(ON, async (w) => {
+    const opencde = D.require('api/families/opencde'); const box = document.createElement('div'); document.body.appendChild(box);
+    try {
+      const f = D.require('ui/api/family-dialog').form({}, { family: 'opencde', values: { baseUrl: BASE } }); box.appendChild(f.el);
+      const go = await until(() => Array.from(box.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === t('families.add')), 'the button'); go.click();
+      const connector = await f.done; assert.equal(connector.auth.fileReturn, PAGE); assert.deepEqual(registered(w), [[MANUAL, PAGE]]);
+      const going = opencde.login(connector); const win = w.opened[0]; await until(() => win.url, 'the sign-in page'); const q = new URL(win.url).searchParams;
+      assert.deepEqual([q.get('redirect_uri'), q.get('client_id')], [PAGE, 'made-up-client']); say(win, hello()); win.port.postMessage(callback(back(`code=made-up-code&state=${q.get('state')}`))); await going;
+      assert.ok(opencde.signedIn(connector)); assert.equal(registered(w).length, 1, 'no second client');
+    } finally { box.remove(); }
   }));
 
   test('file return: the source\'s page says what to do: signed in by the page, closed, blocked, and a server without it (P-2983)', async (assert) => own(ON, async (w) => {
