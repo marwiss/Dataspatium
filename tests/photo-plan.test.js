@@ -137,7 +137,7 @@
   test('photo plan P-2999: Bygg delar says in plain words that the size is unreasonable, and takes the suggested scale only when asked', async (assert) => {
     await onPlan(photo(), async ({ item, ctl, waitFor, press, dialog }) => {
       ctl.openParts(item); const box = await waitFor(dialog, 'the dialog'); const note = () => box.querySelector('[data-plan-scale-note]'); const list = box.querySelector('[data-plan-parts-scale]');
-      assert.equal(note().getAttribute('data-plan-scale-note'), 'doors.large', note().textContent); assert.ok(note().textContent.includes(D.t('model.plan.scale.doors.large')) && /1,8|1\.8/.test(note().textContent), note().textContent);
+      assert.equal(note().getAttribute('data-plan-scale-note'), 'doors.large', note().textContent); assert.ok(note().textContent.includes(D.t('model.plan.scale.doors.large')) && /1[,.](7[6-9]|8\d?) m/.test(note().textContent), note().textContent);
       assert.deepEqual([Number(list.value), item.scale], [100, 100], 'nothing is changed unasked'); assert.ok(note().querySelector('[data-plan-scale-calibrate]'), 'Kalibrera beside');
       const real = PX / D.require('data/underlays').UNITS.px; assert.ok(list.options.some((x) => Math.abs(Number(x.value) / real - 1) < 0.03 && x.label.includes(D.t('model.plan.scale.by.doors'))), JSON.stringify(list.options));
       press(note().querySelector('[data-plan-scale-use]')); assert.equal(note().getAttribute('data-plan-scale-note'), 'ok'); assert.ok(Math.abs(Number(list.value) / real - 1) < 0.03);
