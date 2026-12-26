@@ -444,6 +444,7 @@ Arguments:
 - `dataset` (text, may be left out): the issues' dataset: id or exact name; null for all.
 - `issue` (text, may be left out): only this one: its guid or exact title; null for all.
 - `status` (text, may be left out): only those with this status; null for all.
+- `elements` (list, may be left out): only those that point at any of these GlobalIds; null for all.
 
 Answer: `datasets`, `issues`, `total`, `truncated`.
 
@@ -3448,7 +3449,7 @@ Arguments:
 - `layers[].values[].to` (number, may be left out)
 - `layers[].values[].color` (text, may be left out)
 - `layers[].values[].label` (text, may be left out)
-- `layers[].label` (text, may be left out): the column written beside each object; an empty text for none.
+- `layers[].label` (text, may be left out): the column written beside each object on the map and in its picture, where one label does not lie on another; an empty text for none.
 - `layers[].designations` (yes or no, may be left out): plan_symbols: the land uses' designations are written too.
 - `layers[].color` (text, may be left out): one colour as #2b6cb0.
 - `layers[].opacity` (number, may be left out): 0 to 1: the fill, or a picture layer as a whole.

@@ -444,6 +444,7 @@ Argument:
 - `dataset` (text, får utelämnas): datamängden med ärenden: id eller exakt namn; null för alla.
 - `issue` (text, får utelämnas): bara det här: dess guid eller exakta titel; null för alla.
 - `status` (text, får utelämnas): bara de med den här statusen; null för alla.
+- `elements` (lista, får utelämnas): bara de som pekar på något av de här GlobalId:na; null för alla.
 
 Svar: `datasets`, `issues`, `total`, `truncated`.
 
@@ -3448,7 +3449,7 @@ Argument:
 - `layers[].values[].to` (tal, får utelämnas)
 - `layers[].values[].color` (text, får utelämnas)
 - `layers[].values[].label` (text, får utelämnas)
-- `layers[].label` (text, får utelämnas): kolumnen som skrivs vid varje objekt; en tom text för ingen.
+- `layers[].label` (text, får utelämnas): kolumnen som skrivs vid varje objekt på kartan och i dess bild, där en etikett inte hamnar på en annan; en tom text för ingen.
 - `layers[].designations` (ja eller nej, får utelämnas): plan_symbols: markanvändningens beteckningar skrivs också.
 - `layers[].color` (text, får utelämnas): en färg, som #2b6cb0.
 - `layers[].opacity` (tal, får utelämnas): 0 till 1: fyllningen, eller ett helt bildlager.

@@ -237,6 +237,8 @@
       if (!block && /(^|[^a-z])(dim|dims|m[åa]tt|iden|hatch|patt|skraff)/.test(n)) return '';
       if (/r[äa]cke|rekk|rail|hral|gel[äa]nder|handlist/.test(n)) return '';
       for (const [role, re] of WORDS) if (/** @type {RegExp} */ (re).test(n)) return !block || BLOCK_ROLES.includes(String(role)) ? String(role) : '';
+      // A layer of nothing but text by its name has the rooms' names; what is written elsewhere than in a room names none.
+      if (!block && /(^|[^a-zåäö])(texte?r?|texts|txt)([^a-zåäö]|$)/.test(n)) return 'label';
       return '';
     }
     /** A block's geometry in its own size (metres, after its scale): the box of its lines and whether it has a door's swing. */

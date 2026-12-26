@@ -673,7 +673,7 @@
       "needs": [],
       "covers": ["analysis-geo:measure"],
       "summary": {"sv": "Räknar yta, längd, mittpunkt och utbredning per objekt på kartan (Mått).", "en": "Reckons area, length, centre and extent per object on the map (Measures)."},
-      "description": "The geometry itself is left out of the rows, as in every one of these.",
+      "description": "The geometry itself is left out of the rows, as in every one of these. area_km2 is exact to the square metre for what is smaller than a square kilometre: 0.0006 is 600 m².",
       "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
       "arguments_sv": {},
       "example": {}

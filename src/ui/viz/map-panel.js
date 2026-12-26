@@ -281,7 +281,11 @@
               const codes = /** @type {any} */ (h('dm-switch', { label: t('map.codes'), help: t('plan.labels.codes.help'), 'data-map-codes': '' })); codes.checked = !!layer.codes;
               codes.addEventListener('change', () => { layer.codes = codes.checked; changed(); }); parts.push(codes);
             }
-            parts.push(select(t('map.label'), none.concat(names), layer.label || '', (v) => { layer.label = v || null; changed(); }));
+            parts.push(select(t('map.label'), none.concat(names), layer.label || '', (v) => { layer.label = v || null; if (!v) layer.written = false; changed(); renderSide(); }));
+            if (layer.label) {
+              const beside = /** @type {any} */ (h('dm-switch', { label: t('map.label.written'), help: t('map.label.written.help'), 'data-map-written': '' })); beside.checked = !!layer.written;
+              beside.addEventListener('change', () => { layer.written = beside.checked; changed(); }); parts.push(beside);
+            }
             // A style from an SLD file (GeoServer, QGIS, ArcGIS): read here, nothing fetched; what it could not use is named.
             parts.push(h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('map.sld'), icon: 'folder-input', size: 'sm', title: t('map.sld.hint'), 'data-map-sld': '', onClick: async () => {
               const chosen = await files.pick({ accept: '.sld,.se,.xml' });

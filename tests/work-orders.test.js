@@ -167,5 +167,91 @@
     return `${made.title}`;
   });
 
+  test('work-orders: a plan drawing is read into walls, doors, windows, a stair and rooms, as a DXF and as a PDF, and nothing is changed', async (assert) => {
+    const F = D.require('tests/fixtures/plan-drawing'); const dxf = (await ok('import_file', { name: 'uppdrag-plan.dxf', text: F.dxf() })).datasets[0]; const pdf = (await ok('import_file', { name: 'uppdrag-plan-a3.pdf', content_base64: btoa(F.pdf()) })).datasets[0];
+    const m = await ok('create_dataset', { kind: 'model', name: 'Uppdrag ritat hus', values: { schema: 'IFC4X3', project: 'Provhuset', building: 'Huset', storey: 'Plan 1', elevation: 0 } });
+    const count = (/** @type {any} */ r) => Object.fromEntries(r.counts.map((/** @type {any} */ c) => [c.kind, [c.found, c.uncertain]]));
+    assert.equal((await ok('add_underlay', { dataset: m.id, drawing: dxf.id, storey: 'Plan 1' })).units, 'mm'); const paper = await ok('add_underlay', { dataset: m.id, drawing: pdf.id, storey: 'Plan 1' }); assert.deepEqual([paper.scale, paper.scale_sure, paper.paper.name], [50, true, 'A3'], JSON.stringify(paper));
+    const one = await ok('read_drawing_parts', { dataset: m.id, underlay: 1, wall_height: 2.7 }); assert.deepEqual([count(one), one.uncertain, one.notes], [{ wall: [5, 0], door: [2, 0], window: [4, 0], stair: [1, 0], space: [2, 0] }, 0, []], JSON.stringify(one.counts));
+    assert.deepEqual((await ok('check_model_changes', { dataset: m.id, steps: one.steps })).wrong, 0);
+    // The page has no layers: the pens are named, the one nothing says what it is is told of, and a wrong name is answered with those there are.
+    const two = await ok('read_drawing_parts', { dataset: m.id, underlay: 2, wall_height: 2.7 }); assert.ok(!count(two).stair && two.notes.some((/** @type {string} */ x) => /0[.,]12 mm/.test(x)), two.notes.join(' | '));
+    const pen = two.layers.find((/** @type {any} */ x) => /0[.,]12 mm/.test(x.name)).name; const no = await ai('read_drawing_parts', { dataset: m.id, underlay: 2, roles: { Trappan: 'stair' } }); assert.ok(!no.ok && no.error.includes(`${pen}; `), no.error);
+    const three = await ok('read_drawing_parts', { dataset: m.id, underlay: 2, wall_height: 2.7, roles: { [pen]: 'stair' } }); assert.deepEqual([count(three).wall[0], count(three).door[0], count(three).window[0], count(three).stair[0], count(three).space[0], three.exact_mm], [5, 2, 4, 1, 2, 1], JSON.stringify(three.counts));
+    assert.equal((await ok('check_model_changes', { dataset: m.id, steps: three.steps })).wrong, 0); return JSON.stringify(three.counts.map((/** @type {any} */ c) => [c.kind, c.found, c.uncertain]));
+  }, 200000);
+
+  test('work-orders: the model of a drawing: built after a yes, held against the drawing, the misses mended, and a plan and a section drawn', async (assert) => {
+    if (!/[?&]python=1/.test(location.search) && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1)';
+    await D.ensure(['engines', 'recipes', 'model-new', 'bearbeta', 'kontrollera']); await D.require('data/python-bridge').bridge.start(); asked.length = 0;
+    const dxf = (await ok('import_file', { name: 'uppdrag-plan-2.dxf', text: D.require('tests/fixtures/plan-drawing').dxf() })).datasets[0]; const m = await ok('create_dataset', { kind: 'model', name: 'Uppdrag byggt hus', values: { schema: 'IFC4X3', project: 'Provhuset', building: 'Huset', storey: 'Plan 1', elevation: 0 } });
+    await ok('add_underlay', { dataset: m.id, drawing: dxf.id, storey: 'Plan 1' }); const found = await ok('read_drawing_parts', { dataset: m.id, wall_height: 2.7 });
+    // Two faults on the way: the last window is left out, and the door of the inner wall stands 200 mm off.
+    const steps = JSON.parse(JSON.stringify(typeof found.steps === 'string' ? JSON.parse(found.steps) : found.steps)); const holes = steps.find((/** @type {any} */ s) => JSON.stringify(s).includes('create_opening')); const items = (holes.arguments || holes).items; items.pop(); items.find((/** @type {any} */ x) => x.wall_id === 'new-5').offset += 0.2;
+    const tried = await ok('check_model_changes', { dataset: m.id, steps, preview: true }); assert.equal(tried.wrong, 0, JSON.stringify(tried)); const built = await ok('change_model', { dataset: m.id, steps, note: 'Efter ritningen' }); assert.ok(built.done, JSON.stringify(built));
+    const against = async () => { const r = await ok('run_check', { check: 'check.drawing', dataset: m.id, arguments: { storey: 'Plan 1' }, limit: 100 }); return { r, rows: r.rows.map((/** @type {any[]} */ x) => Object.fromEntries(r.columns.map((/** @type {string} */ c, /** @type {number} */ i) => [c, x[i]]))) }; };
+    const first = await against(); console.log('DATASPATIUM-LOG: work-orders drawing ' + JSON.stringify([built.created, first.r]).slice(0, 9000)); assert.equal(first.rows.length, 2, JSON.stringify(first.rows));
+    // What the model has is not found again, so the reading gives the one that is missing.
+    const rest = await ok('read_drawing_parts', { dataset: m.id }); const door = first.rows.find((/** @type {any} */ x) => x.guid); const wall = built.created.filter((/** @type {any} */ x) => /IfcWall/i.test(JSON.stringify(x)))[4];
+    const mend = (typeof rest.steps === 'string' ? JSON.parse(rest.steps) : rest.steps).concat([{ tool: 'move_opening', id: door.guid, wall_id: wall.guid, offset: 1.05 }]); const see = await ok('check_model_changes', { dataset: m.id, steps: mend, preview: true }); assert.equal(see.wrong, 0, JSON.stringify([mend, see]));
+    assert.ok((await ok('change_model', { dataset: m.id, steps: mend, note: 'Rättat mot ritningen' })).done); const last = await against(); assert.equal(last.rows.length, 0, JSON.stringify(last.rows));
+    const plan = await ok('create_sheets', { dataset: m.id, of: 'storeys', settings: { paper: 'A3', scale: 50, measures: 'both' }, name: 'A-40-1-{nnn} {storey}' }); const cut = await ok('add_sheet', { dataset: m.id, settings: { kind: 'section', line: [[5.2, -1], [5.2, 9]], scale: 50, paper: 'A3' } });
+    for (const sheet of plan.list.map((/** @type {any} */ x) => x.sheet).concat(cut.sheet)) { const seen = await ok('render_sheet', { dataset: m.id, sheet, format: 'svg' }); assert.equal(seen.note, null, `${seen.title}: ${seen.note}`); }
+    assert.ok(['add_underlay', 'change_model', 'create_sheets', 'add_sheet'].every((x) => asked.includes(x)), asked.join(', '));
+    const bytes = (await D.require('data/model').original(m.id)).bytes; const small = await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer(); console.log('DATASPATIUM-LOG: work-orders model ' + base64(small));
+    return `${built.created.length} made, ${first.rows.length} misses mended`;
+  }, 900000);
+
+  test('work-orders: a detailed plan out of open layers: the buildings within it, the uses and heights of a volume study, a map with labels and legend, and a report', async (assert) => {
+    asked.length = 0; const geo = D.require('data/geo'); const E = 674000; const N = 6580000;
+    const box = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h) => [[[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]].map(([a, b]) => geo.swerefToWgs84(E + a, N + b))];
+    const layer = async (/** @type {string} */ name, /** @type {any[][]} */ list) => (await ok('import_file', { name: name + '.geojson', text: JSON.stringify({ type: 'FeatureCollection', features: list.map(([properties, coordinates]) => ({ type: 'Feature', properties, geometry: { type: 'Polygon', coordinates } })) }) })).datasets[0];
+    const houses = await layer('uppdrag-byggnader', [[{ namn: 'Skolan', andamal: 'Samhällsfunktion', hojd: 9.5 }, box(20, 60, 40, 15)], [{ namn: 'Hus A', andamal: 'Bostad', hojd: 7.2 }, box(80, 60, 12, 10)], [{ namn: 'Hus B', andamal: 'Bostad', hojd: 14 }, box(110, 60, 14, 30)], [{ namn: 'Lada', andamal: 'Ekonomibyggnad', hojd: null }, box(260, 60, 20, 10)]]);
+    const area = await layer('uppdrag-planomrade', [[{ namn: 'Planområde' }, box(0, 0, 200, 120)]]);
+    const inside = await ok('create_dataset', { kind: 'analysis', name: 'Uppdrag byggnader i planområdet', values: { dataset: houses.id, analysis: 'analysis.overlay', arguments: { other: area.id } } }); assert.equal((await ok('read_rows', { dataset: inside.id })).rows.length, 3, 'the barn lies outside');
+    const measured = await ok('run_analysis', { analysis: 'analysis.measure', dataset: houses.id }); assert.ok(!JSON.stringify(measured).includes('"area_km2":0,'), 'a small area is not nothing');
+    const plan = await ok('create_dataset', { kind: 'detailed_plan', name: 'Uppdrag provplan', values: { municipality_code: '1880', crs: 'EPSG:3006', designation: 'P-2026-01', purpose: 'Bostäder' } });
+    const homes = (await ok('query_plan', { dataset: plan.id, tool: 'search_catalogue', arguments: { text: 'Bostäder', kind: 'anvandning', form: 'Kvartersmark' } })).provisions.find((/** @type {any} */ p) => p.provision === 'Bostäder');
+    const steps = [{ tool: 'add_provision', kind: 'planomrade', copy_from: `${area.name}#1` }, { tool: 'add_provision', kind: 'anvandning', catalogue_id: homes.catalogue_id, copy_from: `${area.id}#1` }];
+    const lost = await ok('check_plan_changes', { dataset: plan.id, steps: ['finns-inte#1', `${area.name}#7`].map((copy_from) => ({ tool: 'add_provision', kind: 'planomrade', copy_from })) }); assert.ok(lost.wrong === 2 && lost.steps[0].error.includes('finns-inte') && lost.steps[1].error.includes(t('commands.err.copy.row', { name: area.name, n: '7' })), JSON.stringify(lost));
+    const tried = await ok('check_plan_changes', { dataset: plan.id, steps }); assert.deepEqual([tried.wrong, tried.preview.plan_area_ha], [0, 2.4], JSON.stringify(tried)); assert.ok((await ok('change_plan', { dataset: plan.id, steps })).done);
+    // The volume: a model with its place on the map, and the heights it needs as provisions.
+    const text = D.require('tests/fixtures/ifc').ifcText({ walls: 3 }).replace('ENDSEC;\nEND-ISO-10303-21;', `#990001=IFCPROJECTEDCRS('EPSG:3006',$,$,$,$,$,$);\n#990002=IFCMAPCONVERSION(#1,#990001,${E + 150}.,${N + 20}.,12.,1.,0.,1.);\nENDSEC;\nEND-ISO-10303-21;`);
+    const volume = (await ok('import_file', { name: 'uppdrag-volym.ifc', text })).datasets[0]; const got = await ok('generate_plan_steps', { dataset: volume.id, plan: plan.id }); assert.ok(got.provisions.length >= 2, JSON.stringify(got).slice(0, 900));
+    assert.equal((await ok('check_plan_changes', { dataset: plan.id, steps: got.steps })).wrong, 0); assert.ok((await ok('change_plan', { dataset: plan.id, steps: got.steps, note: 'Efter volymstudien' })).done);
+    const areas = (await ok('query_plan', { dataset: plan.id, tool: 'list_provisions', arguments: null })).areas; assert.equal(areas.length, 2 + got.provisions.length, JSON.stringify(areas)); const check = await ok('run_check', { dataset: plan.id, check: 'check.plan' }); assert.ok(!check.rows.some((/** @type {any[]} */ r) => r[0] === 'plan.noboundary' || r[0] === 'plan.nouse'), JSON.stringify(check.rows));
+    const map = await ok('create_map', { dataset: houses.id, name: 'Uppdrag höjder' }); await ok('add_map_layer', { chart: map.id, dataset: area.id });
+    await ok('change_map', { chart: map.id, legend: true, order: [houses.name, area.name], layers: [{ layer: houses.name, color_by: 'hojd', mode: 'graduated', classes: 3, label: 'namn' }] });
+    const drawn = await ok('render_chart', { chart: map.id, format: 'svg' }); const svg = await commands.take(drawn.files[0]).blob.text(); assert.deepEqual(['Skolan', 'Hus A', 'Hus B', 'Lada', `${houses.name}: hojd`, t('map.legend.novalue')].filter((x) => !svg.includes(x)), [], 'the names, the heading and what has no height');
+    const doc = await ok('create_document', { name: 'Uppdrag planrapport', body: '# {{datamangd}}\n\n{{antal_rader}} byggnader.\n\n{{#tabell}}{{/tabell}}\n\n{{diagram "Uppdrag höjder"}}' }); const html = await commands.take((await ok('generate_document', { document: doc.id, dataset: houses.id, format: 'html' })).files[0]).blob.text();
+    assert.ok(html.includes('Skolan') && !html.includes('"coordinates"') && /<svg|<img/.test(html), 'the table without the coordinates, and the map'); await ok('generate_document', { document: doc.id, dataset: houses.id, format: 'pdf' });
+    const files = []; for (const [dataset, format] of [[houses.id, 'gpkg'], [houses.id, 'xlsx'], [plan.id, 'plan-detaljplan'], [plan.id, 'plan-sheet']]) files.push(...(await ok('export_dataset', { dataset, format })).files); assert.equal(files.length, 4, files.join(', '));
+    assert.ok(['change_plan', 'create_map', 'change_map', 'create_document'].every((x) => asked.includes(x)), asked.join(', ')); return got.provisions.map((/** @type {any} */ x) => `${x.wording} ${x.value}`).join('; ').slice(0, 300);
+  }, 200000);
+
+  test('work-orders: three models coordinated: clashes in groups, an issue for each, the next version held against the first, and the issues it concerns followed up', async (assert) => {
+    asked.length = 0; const small = D.require('tests/fixtures/small-ifc');
+    /** A model of boxes: {class, name, at, size}. @param {string} tag @param {string} name @param {any[][]} parts */
+    const model = (tag, name, parts) => { const b = small.start({ name: name + '.ifc' }); const made = parts.map(([cls, n, at, size]) => b.add(`${cls}('${b.G()}',$,'${n}',$,$,#${b.place(...at)},#${b.box(...size)},$,.NOTDEFINED.)`)); b.contain(b.storeys[0], made); return b.text().replace(/0Litet/g, '0Lit' + tag + '0').replace(/'Litet'/, `'${name}'`); };
+    const ducts = (/** @type {number} */ z) => [['IFCDUCTSEGMENT', 'Tilluft 1', [3, 1.5, z], [6, 0.3, 0.3]], ['IFCPIPESEGMENT', 'Värmerör', [3, 2.5, 1], [6, 0.05, 0.05]]];
+    const read = async (/** @type {string} */ tag, /** @type {string} */ name, /** @type {any[][]} */ parts) => (await ok('import_file', { name: name + '.ifc', text: model(tag, name, parts) })).datasets[0].id;
+    const a = await read('A', 'Uppdrag A', [['IFCWALL', 'Innervägg', [3, 0, 0], [6, 0.12, 2.7]], ['IFCSLAB', 'Bjälklag', [3, 0, -0.2], [6, 6, 0.2]]]); const k = await read('K', 'Uppdrag K', [['IFCBEAM', 'Balk 1', [2, 0, 2.3], [0.2, 6, 0.3]], ['IFCBEAM', 'Balk 2', [4, 0, 2.3], [0.2, 6, 0.3]], ['IFCCOLUMN', 'Pelare 1', [2, 2.5, 0], [0.2, 0.2, 2.3]]]); const v = await read('V', 'Uppdrag V', ducts(2.3));
+    const joint = await ok('create_coordination_model', { dataset: a, name: 'Uppdrag samordning', files: [k, v], responsible: [{ dataset: k, responsible: 'Konstruktören' }, { dataset: v, responsible: 'VVS' }] }); assert.deepEqual(joint.files.map((/** @type {any} */ f) => [f.responsible, f.state]), [[null, 'same'], ['Konstruktören', 'same'], ['VVS', 'same']]);
+    assert.equal((await ok('run_check', { check: 'check.federated', dataset: a, arguments: { against: [k, v] } })).total, 0);
+    const clash = (/** @type {string} */ id) => ok('find_clashes', { a: { dataset: id }, b: { dataset: k }, mode: 'intersection', group_by: 'element' }); const first = await clash(v); assert.deepEqual(first.groups.map((/** @type {any} */ g) => [g.element.name, g.count]), [['Tilluft 1', 2], ['Värmerör', 1]]);
+    /** @type {any} */ let set = null; for (const g of first.groups) { const made = await ok('create_issue', { dataset: set, name: 'Uppdrag kollisioner', title: `${g.element.name} krockar med stommen`, type: 'Clash', assigned_to: 'VVS', model: v, elements: [g.element.guid] }); set = made.dataset.id; }
+    const next = await read('V', 'Uppdrag V rev B', ducts(1.8)); const again = await clash(next); assert.deepEqual(again.groups.map((/** @type {any} */ g) => g.element.name), ['Värmerör']);
+    if (/[?&]python=1/.test(location.search) || (await D.require('engines/python/catalog').cachedRuntime())) {
+      await D.ensure(['engines', 'recipes', 'model-new', 'bearbeta']); await D.require('data/python-bridge').bridge.start(); const diff = await ok('compare_versions', { a: v, b: next });
+      assert.deepEqual([diff.changed.map((/** @type {any} */ x) => x.guid), diff.added.length, diff.removed.length], [[first.groups[0].element.guid], 0, 0], JSON.stringify(diff).slice(0, 2000));
+    }
+    // What the new version changed leads to its issues: the moved duct's is done, the pipe still clashes.
+    const moved = first.groups[0].element.guid; const about = await ok('list_issues', { dataset: set, elements: [moved] }); assert.deepEqual(about.issues.map((/** @type {any} */ i) => i.title), ['Tilluft 1 krockar med stommen']); assert.ok(!again.clashes.some((/** @type {any} */ c) => c.a.guid === moved));
+    const no = await ai('change_issue', { dataset: set, issue: about.issues[0].guid, status: 'Approved' }); assert.ok(!no.ok && no.error, 'an approval is the person\'s own');
+    await ok('change_issue', { dataset: set, issue: about.issues[0].guid, status: 'Closed', comment: 'Kanalen är sänkt i rev B' }); assert.deepEqual((await ok('list_issues', { dataset: set, status: 'Open' })).issues.map((/** @type {any} */ i) => i.title), ['Värmerör krockar med stommen']);
+    assert.ok((await ok('create_coordination_model', { dataset: a, name: 'Uppdrag samordning rev B', files: [k, next], responsible: null })).files.length === 3 && (await ok('list_coordination_models', {})).models.length >= 2);
+    assert.ok(['create_coordination_model', 'create_issue', 'change_issue'].every((x) => asked.includes(x)), asked.join(', ')); return `${first.count} clashes, then ${again.count}`;
+  }, 900000);
+
   test('work-orders: cleaned up', async () => { for (const d of await datasets.list()) if (!before.has(d.id)) await datasets.remove(d.id); return 'ok'; });
 })();
