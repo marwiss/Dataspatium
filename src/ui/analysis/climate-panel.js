@@ -113,7 +113,7 @@
             h('span', { class: 'dm-help dm-grow', 'data-climate-db': '', text: sourceText() }),
             basis ? null : ui.button({ label: t(db ? 'climate.db.refetch' : 'climate.db.fetch'), icon: 'download', size: 'sm', variant: db ? 'ghost' : 'primary', loading: s.busy === 'db', title: t(db ? 'climate.db.refetch.hint' : 'climate.db.fetch.hint'), 'data-climate-fetch': '', onClick: () => fetchDb() }),
             basis ? nationalFiles(ds) : null,
-            missing && !derived ? ui.button({ label: t('climate.topology'), icon: 'scan-line', size: 'sm', loading: s.busy === 'topology', title: t('climate.topology.hint', { n: i18n.formatNumber(missing) }), 'data-climate-topology': '', onClick: () => deriveExternal(ds) }) : null,
+            missing && (!derived || decided.outside.why) ? ui.button({ label: t('climate.topology'), icon: 'scan-line', size: 'sm', loading: s.busy === 'topology', title: t('climate.topology.hint', { n: i18n.formatNumber(missing) }), 'data-climate-topology': '', onClick: () => deriveExternal(ds) }) : null,
             steps.length ? ui.button({ label: t('climate.write'), icon: 'save', size: 'sm', title: t('climate.write.hint', { n: i18n.formatNumber(out ? out.written : 0), m: i18n.formatNumber(mats ? mats.written : 0), kept: i18n.formatNumber(out ? out.kept : 0) }), 'data-climate-write': String(out ? out.written : 0), 'data-climate-write-materials': String(mats ? mats.written : 0), onClick: () => writeSteps(ds, steps) }) : null),
         ];
       }
@@ -251,6 +251,7 @@
           return;
         }
         if (!hooks.isCurrent()) return;
+        external.watch(ds.id, resultEl, { alive: () => hooks.isCurrent() && resultEl.isConnected, done: () => { if (s.view !== 'form' && s.view !== 'site') refresh(); } });
         const decided = await external.decide(ds.id, data, settled);
         const rows = await turns.through(climate.computeSteps(decided.posts, { db, choices: choices || {}, value: /** @type {any} */ (s.value), specific: declaration.specificOf(data.posts, data.epds, epds || {}, basis), transport: declaration.transportOf(site, db) }));
         if (!hooks.isCurrent()) return;

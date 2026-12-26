@@ -11793,6 +11793,8 @@
     'climate.external.python_not_running': 'IsExternal is unknown for {n} {n|element|elements}, as Python is not started',
     'climate.external.packages_not_fetched': 'IsExternal is unknown for {n} {n|element|elements}, as IfcOpenShell is not fetched',
     'climate.external.topology_failed': 'IsExternal is unknown for {n} {n|element|elements}, as the building\'s walls could not be read',
+    'climate.external.topology_waits': 'IsExternal is unknown for {n} {n|element|elements} until the walls have been read, which is done when the model has stood still for a few seconds',
+    'climate.external.topology_earlier': 'What is outer and inner is as before the last change; the walls are read again when the model has stood still for a few seconds',
     'climate.note.settle': '{uncertain} {uncertain|element|elements} count with an uncertain category and {undecided} cannot be decided; see To settle.',
     'climate.note.missing': '{n} rows have no quantity and are not counted.',
     'climate.note.missing.one': '1 row has no quantity and is not counted.',

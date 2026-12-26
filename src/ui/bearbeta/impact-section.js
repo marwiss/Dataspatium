@@ -76,7 +76,7 @@
           const [choices, settled, waste] = await Promise.all([climate.choices(ds.id, basis), climate.settled(ds.id), apart ? mine.waste : null]);
           const declaration = D.require('analysis/climate-declaration');
           const [specific, transport] = await Promise.all([declaration.specificFor(ds.id, data.posts, basis), declaration.transportFor(ds.id, db)]);
-          const external = D.require('analysis/climate-external'); const { derived, outside } = await external.decide(ds.id, data, settled);
+          const external = D.require('analysis/climate-external'); external.watch(ds.id, el, { alive: () => my === seq && el.isConnected && (!fold || !!fold.open), done: () => { void sync(); } }); const { derived, outside } = await external.decide(ds.id, data, settled);
           if (!mine.docs) mine.docs = documents(ds.id);
           const entities = await mine.docs;
           if (my !== seq) return;

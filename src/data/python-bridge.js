@@ -69,6 +69,7 @@
         /** A command the code asked for is under way and may use Python meanwhile, since the code only waits. */ this.lent = false;
         /** What the code's run had when such a command's job took Python: put back when the job is done. @type {any} */ this.inner = null;
         /** @type {((info: {done: number, total: number}) => void)|null} who hears how far the job under way has come */ this.telling = null;
+        /** Those who stand in line for Python: work that nobody waits for gives way to them (`behind`). */ this.waiting = 0;
         this.listeners = new Set();
       }
 
@@ -81,6 +82,11 @@
        * @param {any} [options] as for start(); job: one of the app's own (ifcJob)
        */
       async take(options) {
+        this.waiting++;
+        try { await this.wait(options); } finally { this.waiting--; }
+      }
+      /** @param {any} [options] take's */
+      async wait(options) {
         await this.start(options);
         const lent = () => this.lent && !!(options && options.job);
         while (this.state === 'busy' && !(lent() && !this.inner)) {
@@ -95,6 +101,20 @@
         if (this.inner) this.calls = null;
         // The models of the last preview stay open for the next change alone; before anything else they go (P-2312).
         if (this.modelsOpen && !(options && options.models)) { this.modelsOpen = false; await this.engine.evalJson('_dataspatium._ifc_let_go()'); }
+      }
+
+      /**
+       * Python for work that nobody waits for: only while it runs, and only when it is free and nobody stands in line. It is asked for anew
+       * for every slice, so that what the person does next waits for one slice at the most.
+       * @param {() => boolean} wanted false ends the wait with an AbortError
+       */
+      async behind(wanted) {
+        while (this.state !== 'ready' || this.waiting || this.lent) {
+          if (!wanted() || !['ready', 'busy'].includes(this.state)) break;
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        if (!wanted() || this.state !== 'ready') throw Object.assign(new Error(D.t('python.interrupted')), { name: 'AbortError' });
+        this.userCode = false; this.setState('busy');
       }
 
       /** A job is done: Python is free, or the code's again when the job was one of a command it waits for. */
@@ -756,6 +776,31 @@
       }
 
       /**
+       * The same behind everything else (`behind`): the model is opened as one job, and then each storey is read as a job of its own. The open
+       * model is the one a preview keeps (P-2312), so that opening it is work the person's next preview does not have to do again.
+       * @param {any} bytes the model as `give` takes it @param {() => boolean} wanted false once the answer is of no use
+       * @returns {Promise<any[]|null>} null when the model was let go for another job on the way
+       */
+      async runIfcTopologyBehind(bytes, wanted) {
+        const job = (/** @type {() => Promise<any>} */ fn) => this.ifcJob(fn, { ask: false, behind: wanted });
+        const open = await job(async () => {
+          await this.ensurePackages(['ifcopenshell'], { ask: false }); await this.give(MODEL, bytes);
+          try { this.modelsOpen = true; return await this.engine.evalJson('_dataspatium._ifc_topology_open("/data/step/model.in")'); } finally {
+            for (const p of [MODEL, MODEL + '.json', '/data/step/topology-in.ifc']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
+          }
+        });
+        const out = []; let walls = 0;
+        for (const storey of open.storeys) {
+          const part = await job(() => this.engine.evalJson(`_dataspatium._ifc_topology_storey(${JSON.stringify(JSON.stringify(open.key))}, ${Number(storey)})`));
+          if (!part) return null;
+          for (const x of part) walls += x.walls + x.lines;
+          if (walls > open.most) throw new Error(`the topology reads at most ${open.most} walls`);
+          out.push(...part);
+        }
+        return out.sort((a, b) => a.elevation - b.elevation);
+      }
+
+      /**
        * The measures edit_element reads of elements of the model kept in a dataset file, for the read tool get_parameters (the
        * wheel's `_ifc_parameters_file`). Read-only: nothing is written back.
        * @param {any} bytes the model as `give` takes it @param {Array<number|string>} ids STEP ids or GlobalIds
@@ -1108,9 +1153,9 @@
         if (alone) await this.engine.writeFile(path + '.json', new TextEncoder().encode(JSON.stringify({ name: String(own.name || ''), maxId: Number(own.maxId) || 0 })));
       }
 
-      /** One model job at a time; `options.ask` as for run(). @param {() => Promise<any>} fn @param {{ask?: boolean}} [options] */
+      /** One model job at a time; `options.ask` as for run(). @param {() => Promise<any>} fn @param {{ask?: boolean, behind?: () => boolean}} [options] `behind`: only when nobody else wants Python */
       async ifcJob(fn, options = {}) {
-        await this.take(Object.assign({}, options, { job: true }));
+        if (options.behind) await this.behind(options.behind); else await this.take(Object.assign({}, options, { job: true }));
         this.attend(options);
         try {
           await this.engine.mkdir('/data/step');

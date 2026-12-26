@@ -13,16 +13,16 @@
     /** Which of the database's values counts: only Boverket's has two. @param {string} basis @param {any} db @param {string} [asked] @returns {'conservative'|'typical'} */
     const valueOf = (basis, db, asked) => /** @type {any} */ (basis || (db && db.margin) ? 'conservative' : asked || 'conservative');
     /**
-     * @param {string} id @param {{value?: string}} [o]
-     * @returns {Promise<{basis: string, db: any|null, missing: string, value: 'conservative'|'typical', choices: Record<string, string>, settled: Record<string, string>, data: any, decided: any, rows: any[]}>}
+     * @param {string} id @param {{value?: string, read?: boolean}} [o] `read`: climate-external decide's, for an answer that is asked for
+     * @returns {Promise<{basis: string, db: any|null, missing: string, value: 'conservative'|'typical', read: boolean, choices: Record<string, string>, settled: Record<string, string>, data: any, decided: any, rows: any[]}>}
      *   `db` null, `missing` saying what and nothing counted when there are no values; `decided` climate-external decide's, `rows` climate.compute's
      */
     async function of(id, o = {}) {
-      const { basis, db, missing } = await source.current(id); const value = valueOf(basis, db, o.value); if (!db) return { basis, db, missing, value, choices: {}, settled: {}, data: null, decided: null, rows: [] };
+      const { basis, db, missing } = await source.current(id); const value = valueOf(basis, db, o.value); if (!db) return { basis, db, missing, value, read: !!o.read, choices: {}, settled: {}, data: null, decided: null, rows: [] };
       const [choices, settled, data] = await Promise.all([climate.choices(id, basis), climate.settled(id), climate.gather(id)]);
       const [specific, transport] = await Promise.all([declaration.specificFor(id, data.posts, basis), declaration.transportFor(id, db)]);
-      const decided = await external.decide(id, data, settled);
-      return { basis, db, missing, value, choices: choices || {}, settled, data, decided, rows: await turns.through(climate.computeSteps(decided.posts, { db, choices: choices || {}, value, specific, transport }), turns.SHORT) };
+      const decided = await external.decide(id, data, settled, { read: o.read });
+      return { basis, db, missing, value, read: !!o.read, choices: choices || {}, settled, data, decided, rows: await turns.through(climate.computeSteps(decided.posts, { db, choices: choices || {}, value, specific, transport }), turns.SHORT) };
     }
     /** Whether a row is in the model's sum: under Swedish rules only what the declaration has, elsewhere all. @param {any} r a row of `of`'s @returns {boolean} */
     const inSum = (r) => !choice.ruledBy('climate', 'SE') || climate.DECLARED.includes(r.category);
@@ -56,7 +56,7 @@
     async function wholeLife(id, now, o = {}) {
       const { basis, db } = now; const withheld = o.household === false && !(await D.require('analysis/energy-number').kept(id)).typical;
       const [entries, choice, { lives, given }, told, model, site, area] = await Promise.all([life.entries(id), life.choice(id, basis), life.livesOf(id), withheld ? {} : life.toldOf(id), life.modelOf(id), declaration.site(id, basis), declaration.modelArea(id)]);
-      const stands = await life.standing(id, choice, { db, choices: now.choices, value: now.value, settled: now.settled }); const elements = now.decided.elements.concat(stands.elements);
+      const stands = await life.standing(id, choice, { db, choices: now.choices, value: now.value, settled: now.settled, read: now.read }); const elements = now.decided.elements.concat(stands.elements);
       const parents = new Map(elements.filter((/** @type {any} */ e) => e.parent !== null && e.parent !== undefined).map((/** @type {any} */ e) => [e.id, e.parent]));
       const input = { rows: now.rows.concat(stands.rows), lives, parents, entries, choice, siteEnergy: declaration.energyOf(site, db), area: declaration.areaOf(site, area).value, db, told, model, given };
       return { withheld: withheld && choice.energy.some((/** @type {any} */ e) => e.carrier), built: await turns.through(life.buildSteps(input), turns.SHORT), input, elements, choice, site, outside: now.decided.outside.why ? now.decided.outside : stands.outside || now.decided.outside };

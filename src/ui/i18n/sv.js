@@ -11815,6 +11815,8 @@
     'climate.external.python_not_running': 'IsExternal är okänt för {n} {n|byggdel|byggdelar}, eftersom Python inte är startat',
     'climate.external.packages_not_fetched': 'IsExternal är okänt för {n} {n|byggdel|byggdelar}, eftersom IfcOpenShell inte är hämtat',
     'climate.external.topology_failed': 'IsExternal är okänt för {n} {n|byggdel|byggdelar}, eftersom byggnadens väggar inte kunde läsas',
+    'climate.external.topology_waits': 'IsExternal är okänt för {n} {n|byggdel|byggdelar} tills väggarna har lästs, vilket görs när modellen har varit stilla några sekunder',
+    'climate.external.topology_earlier': 'Vad som är yttre och inre är som före den senaste ändringen; väggarna läses på nytt när modellen har varit stilla några sekunder',
     'climate.note.settle': '{uncertain} {uncertain|byggdel|byggdelar} räknas med en osäker kategori och {undecided} kan inte avgöras; se Att avgöra.',
     'climate.note.missing': '{n} rader har ingen mängd och räknas inte.',
     'climate.note.missing.one': '1 rad har ingen mängd och räknas inte.',

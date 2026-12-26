@@ -283,7 +283,7 @@
       try {
         const data = await climate.gather(ref.datasetId, { from: other });
         const specific = specificOf(data.posts, await modelEpds(ref.datasetId, other.engine), await epds(id));
-        const decided = await D.require('analysis/climate-external').decide(ref.datasetId, data, o.settled, ref.snapshot ? { engine: other.engine, snapshot: ref.snapshot } : null);
+        const decided = await D.require('analysis/climate-external').decide(ref.datasetId, data, o.settled, { read: true, saved: ref.snapshot ? { engine: other.engine, snapshot: ref.snapshot } : null });
         const then = await turns.through(climate.computeSteps(decided.posts, { db: o.db, choices: o.choices, value: o.value, specific, transport: await transportFor(id, o.db) }));
         return { label: ref.label || other.label, figures: quantityDiff.compare(sumTable(then, false), sumTable(rows, false)), quantities: quantityDiff.compare(sumTable(then, true), sumTable(rows, true)), outside: decided.outside };
       } finally { other.release(); }
