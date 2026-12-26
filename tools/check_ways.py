@@ -10,7 +10,7 @@ and the server's tools. It fails when
   e  a name breaks the rule: English snake_case, a verb first, `cde_` before the verb for the server;
   f  a modelling operation cannot be reached as `model.<operation>`, or the app's copy of the catalogue is another;
   g  a shared command (presets/shared-commands.json) differs from the register, or is not there and not in the exceptions;
-  h  a module of src/data writes, no command comes to it, and tools/ways.json does not say why (as `module:<name>`, see writers).
+  h  a module that is not the interface's writes, no command comes to it, and tools/ways.json does not say why (as `module:<name>`, see writers).
 
 tools/ways.json holds what has no command: `gaps`, each with its task and at most `most` functions, a number that only goes down (a
 gap that has got its command is taken away and `most` lowered in the same change), and `by_hand`, what stays a matter for the
@@ -112,8 +112,12 @@ def functions(register):
     }
 
 
+FOLDERS = ("data", "analysis", "api", "docgen", "io", "viz")
+
+
 def writers():
-    """The modules of src/data that write to a dataset or to the app's own store and that no command comes to. What a command comes to is
+    """The modules that write to a dataset or to the app's own store and that no command comes to: those of src/data by their name, those
+    of the other folders that hold functions (FOLDERS) with the folder before it (`viz/profile`). What a command comes to is
     every module that its own names, or that one of those names, the interface (src/ui) left out; a module that defines operations of
     Bearbeta is come to through apply_operation. A module that is come to may still do more than its command: this finds only what is
     wholly without."""
@@ -130,8 +134,10 @@ def writers():
             if name in modules and name not in reached and not name.startswith("ui/"):
                 reached.add(name)
                 todo.append(name)
-    writes = re.compile(r"\bdatasets\.(create|createEmpty|save|updateMeta|appendRows|replaceBytes|rebuild|snapshot|restoreVersion|remove|importBytes)\(|\bengine\.(run|execMany|insertRows)\(|\bidb\.(put|save|delete)\w*\(")
-    return sorted(n[5:] for n, code in modules.items() if n.startswith("data/") and n not in reached and writes.search(code) and "ops.define(" not in code)
+    data = r"\b(?:datasets|dsFiles)\.(create|createEmpty|createDataset|save|updateMeta|appendRows|replaceBytes|rebuild|snapshot|restoreVersion|remove|trash|importBytes)\(|\bengine\.(run|execMany|insertRows)\("
+    writes = {"data": re.compile(data + r"|\bidb\.(set|put|save|delete)\w*\("), "": re.compile(data)}
+    return sorted(n.removeprefix("data/") for n, code in modules.items() if n.split("/")[0] in FOLDERS and n not in reached
+                  and writes["data" if n.startswith("data/") else ""].search(code) and "ops.define(" not in code)
 
 
 def sheet_settings():

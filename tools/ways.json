@@ -11,9 +11,11 @@
     {
       "task": "P-2876",
       "reason": "an IFC5 graph of a model, tier Experimental",
-      "most": 1,
+      "most": 3,
       "functions": [
-        "module:ifcx-from-model"
+        "module:ifcx-from-model",
+        "module:ifcx-edit",
+        "module:api/families/opencde-ifcx"
       ]
     },
     {
@@ -22,6 +24,17 @@
       "most": 1,
       "functions": [
         "module:ocr"
+      ]
+    },
+    {
+      "task": "P-2762",
+      "reason": "found by P-2867 and without a task of its own: a model's ready dashboard, a height profile along lines, two inspections compared, and the files a search result points at",
+      "most": 4,
+      "functions": [
+        "module:viz/model-dashboard",
+        "module:viz/profile",
+        "module:docgen/finding-compare",
+        "module:api/files"
       ]
     }
   ],
@@ -232,13 +245,33 @@
         "module:log-due",
         "module:redraw-rounds",
         "module:server-watch",
-        "module:watches"
+        "module:watches",
+        "module:bsdd-class",
+        "module:take-along"
       ]
     },
     {
       "reason": "The questions of a checklist are the person's own, answered on the building site's phone.",
       "functions": [
         "module:site-checklists"
+      ]
+    },
+    {
+      "reason": "A question of the import dialog's before a file is read: a list of links made a graph in the table's place.",
+      "functions": [
+        "module:io/file-sense"
+      ]
+    },
+    {
+      "reason": "The app's own tidying after a tool that makes its dataset anew.",
+      "functions": [
+        "module:remade"
+      ]
+    },
+    {
+      "reason": "Settings of the page that a plan is published on, and publishing is the person's own decision (B-404).",
+      "functions": [
+        "module:docgen/plan-web-detail"
       ]
     }
   ],
