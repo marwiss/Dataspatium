@@ -611,7 +611,7 @@
           const work = await D.ensure(['cde'], () => D.require('data/work-copies'));
           await connectorOf();
           r = await work.join(ds.id, Object.assign({ choices: chosen }, beside ? { document: String(beside.documentId) } : {}));
-          const words = t(r.moved ? 'work.join.moved' : 'work.join.' + r.state, { name: ds.name, n: r.conflicts.length, from: String(r.from), to: String(r.to) }) + (r.rooms ? ' ' + D.require('data/merge-rooms').words(r.rooms) : '') + (r.saved ? ' ' + t('work.join.saved', { name: r.saved }) : '');
+          const words = t(r.moved ? 'work.join.moved' : 'work.join.' + r.state, { name: ds.name, n: r.conflicts.length, from: String(r.from), to: String(r.to) }) + (r.rooms ? ' ' + D.require('data/merge-rooms').words(r.rooms) : '') + (r.note ? ' ' + r.note : '') + (r.saved ? ' ' + t('work.join.saved', { name: r.saved }) : '');
           overlays.toast.show(words, { kind: r.state === 'joined' ? 'ok' : 'warn' }); ctx.shell.log(`${ds.name}: ${words}`, r.state === 'joined' ? 'ok' : 'warn');
           if (r.state !== 'lost') {
             clashes = r.conflicts;

@@ -93,28 +93,34 @@
         return true;
       }
       const theirsBytes = await github.readBlob(target, theirs.sha);
-      let result = null;
+      let result = null; let mark = null;
       s.merging = 0; refresh();
       try {
-        result = await ifcMerge.mergeModel(id, baseBytes, theirsBytes, { transfer: true, encodings: s.encodings || {}, onProgress: (share) => { s.merging = share; refresh(); } });
+        // The choices were made for the branch's file as it was then; another file shows its conflicts anew.
+        if (s.choices && s.choices.sha !== theirs.sha) s.choices = null;
+        await datasets.ensureOpen(id); mark = datasets.contentMarker(id);
+        result = await ifcMerge.mergeModel(id, baseBytes, theirsBytes, { transfer: true, encodings: s.encodings || {}, ...(s.choices ? { choices: s.choices.map } : {}), onProgress: (share) => { s.merging = share; refresh(); } });
       } catch (err) {
         D.log('github', 'the merge with the base branch', err);
         s.merge = { state: 'failed', branch: where.base, detail: message(err) };
         return false;
       } finally { s.merging = null; }
-      s.merge = { state: result.ok ? 'clean' : 'conflicts', branch: where.base, details: ifcMerge.details(result.conflicts), resolved: ifcMerge.details(result.resolved), renumbered: result.renumbered.length, reading: ifcMerge.reading(result.stats), encodings: s.encodings || {} };
+      s.merge = { state: result.ok ? 'clean' : 'conflicts', branch: where.base, details: ifcMerge.details(result.conflicts), resolved: ifcMerge.details(result.resolved), renumbered: result.renumbered.length, reading: ifcMerge.reading(result.stats), encodings: s.encodings || {}, chosen: result.chosen || [], tells: ifcMerge.tells(result), picks: s.choices ? Object.assign({}, s.choices.map) : {}, sha: theirs.sha };
       if (!result.ok) { ctx.shell.log(t('github.merge.conflict.title', { n: i18n.formatNumber(result.conflicts.length), branch: where.base }), 'warn'); return false; }
       if (s.merge.reading.lost > 0) {
         const ask = await cdeSend.confirmLoss(ctx.ui, s.merge, mergeWords(s.merge).theirs);
         if (ask !== true) { s.merge.state = 'held'; s.merge.open = ask === 'choose'; ctx.shell.log(t('cde.merge.held'), 'warn'); return false; }
       }
       s.encodings = null;
-      const what = t('github.merge.log', { branch: where.base, commit: theirs.commit.slice(0, 7) });
+      const kept = await ifcMerge.saveFirst(id, result, { version: where.base, mark }); s.merge.saved = kept.saved;
+      const what = t('github.merge.log', { branch: where.base, commit: theirs.commit.slice(0, 7) }) + kept.text;
+      // What was chosen goes with the proposal, also when it is sent later (P-3083).
+      const chose = s.choices ? D.require('ui/share/conflict-groups').noteOf(s.choices.list, s.choices.map, mergeWords(s.merge).theirs) : ''; s.choices = null;
       await ifcMerge.adopt(id, result, { description: what });
       s.merge.mark = D.require('data/recipes').undoMark(id);
       await cdeSend.settleRooms(id, result, s.merge, false);
       const after = await datasets.get(id);
-      await datasets.updateMeta(id, { source: Object.assign({}, after.source || {}, { github: Object.assign({}, own, { blob: theirs.sha }) }) });
+      await datasets.updateMeta(id, { source: Object.assign({}, after.source || {}, { github: Object.assign({}, own, { blob: theirs.sha }, chose ? { chose: [own && own.chose, chose].filter(Boolean).join('\n') } : {}) }) });
       ctx.shell.log(what, 'ok');
       return true;
     }
@@ -165,7 +171,9 @@
           if (bytes.byteLength > github.MAX_FILE) throw new Error(t('github.propose.err.toolarge', { size: i18n.formatBytes(bytes.byteLength) }));
           const sha = await github.blobSha(bytes);
           if (theirs.sha === sha) { s.notes = [t('github.propose.same', { base })]; return; }
-          const commit = await github.commit(target, theirs.commit, { [path]: bytes }, words.message, { tree: theirs.tree });
+          const chose = await shareScan.inWords(d, tr, String((ownOf(await datasets.get(d.id), repo) || {}).chose || ''));
+          const said = (/** @type {string} */ text) => (chose && !text.includes(chose) ? [text, chose].filter(Boolean).join('\n\n') : text);
+          const commit = await github.commit(target, theirs.commit, { [path]: bytes }, said(words.message), { tree: theirs.tree });
           // The base branch moved while the commit was made: once more on its new head, so that the pull request is against it.
           if ((await github.head(target, base)) !== theirs.commit) {
             if (attempt > 0) throw new Error(t('github.propose.err.moved', { base }));
@@ -173,7 +181,7 @@
             continue;
           }
           await github.createBranch(target, branch, commit);
-          const pr = await github.pullRequest(target, { head: branch, base, title: words.title, body: words.description });
+          const pr = await github.pullRequest(target, { head: branch, base, title: words.title, body: said(words.description) });
           sent = { pr, commit, sha, theirs };
         }
         if (!sent) return;
@@ -219,7 +227,7 @@
           repo && !(values && values.token) ? h('p', { class: 'dm-help dm-small', 'data-github-propose-token': '', text: t('github.propose.needs.token') }) : null,
           h('div', { class: 'dm-row-wrap' }, ctx.ui.button({ label: t('github.propose'), icon: 'share-2', loading: s.busy, disabled: !repo, title: t('github.propose.button.hint'), 'data-github-propose': '', onClick: () => run(d) })),
           s.merging !== null ? h('dm-progress', { value: String(Math.round(s.merging * 100)), label: t('github.merge.running', { branch: base }), 'data-github-merging': '' }) : null,
-          s.merge ? h('div', { 'data-github-merge': s.merge.state }, cdeSend.mergeView(s.merge, mergeWords(s.merge), { again: (map) => mergeAgain(d, map), redo: ifcMerge.standing(d.id, s.merge.mark), rooms: () => roomsAgain(d, s) })) : null,
+          s.merge ? h('div', { 'data-github-merge': s.merge.state }, cdeSend.mergeView(s.merge, mergeWords(s.merge), { again: (map) => mergeAgain(d, map), redo: ifcMerge.standing(d.id, s.merge.mark), rooms: () => roomsAgain(d, s), resolve: (map) => chosen(d, s, map) })) : null,
           s.notes.map((text) => h('p', { class: 'dm-help dm-small', 'data-github-propose-note': '', text })),
           s.error ? h('p', { class: 'dm-error', 'data-github-propose-error': '', text: s.error }) : null,
           s.done ? h('p', { class: 'dm-success', 'data-github-propose-done': String(s.done.number) },
@@ -232,6 +240,12 @@
         s.busy = true;
         const running = D.require('data/merge-rooms').recompute(d.id, s.merge.rooms, ifcMerge.standing(d.id, s.merge.mark) ? s.merge.mark : null); refresh();
         try { await running; } finally { s.busy = false; refresh(); }
+      }
+      /** The proposal again with the side chosen for each conflict. @param {any} d @param {any} s the model's state @param {Record<string, string>} map */
+      function chosen(d, s, map) {
+        if (s.busy || !s.merge) return null;
+        const list = new Map(((s.choices && s.choices.list) || []).concat(s.merge.details || []).map((/** @type {any} */ x) => [String(x.key), x])); s.choices = { map, list: Array.from(list.values()), sha: s.merge.sha };
+        return run(d, s.words || undefined);
       }
       /** Merge again with the encodings the person named, a merge that became the model taken back first. @param {any} d @param {Record<string, string>} map */
       async function mergeAgain(d, map) {

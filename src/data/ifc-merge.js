@@ -415,6 +415,133 @@
         if (sides.size === 1 && (side === 'ours' || side === 'theirs')) cause.roots.concat(cause.follows).forEach(function (e) { decided.set(e.guid, side); });
       });
     }
+    var userCache = new WeakMap();
+    /** How many times each record is referred to, but by its colours and layers, and by what is placed in it. */
+    function usersOf(m) {
+      var got = userCache.get(m); if (got) return got;
+      got = new Map(); userCache.set(m, got);
+      m.entities.forEach(function (rec) { var type = typeOfRec(rec); if (/^IFC(STYLEDITEM|PRESENTATIONLAYER)/i.test(type)) return; refsOf(/^IFCLOCALPLACEMENT$/i.test(type) ? self.Ifc3Way.splitRecord(rec).attrs[1] : rec).forEach(function (x) { got.set(x, (got.get(x) || 0) + 1); }); });
+      return got;
+    }
+    /** The records only this object's placement and shape (or the attributes named) use, in one model. What it is placed in, contexts and shared shapes are not its own. */
+    function ownRecords(m, id, attrs) {
+      var ents = m.entities; var split = ents.has(id) ? self.Ifc3Way.splitRecord(ents.get(id)) : null; var set = new Set(); if (!split) return set;
+      var inner = new Map(); var queue = [];
+      var use = function (x) { inner.set(x, (inner.get(x) || 0) + 1); if (!set.has(x) && ents.has(x) && !/^IFC(GEOMETRICREPRESENTATION(SUB)?CONTEXT|REPRESENTATIONMAP|OWNERHISTORY)$/i.test(typeOfRec(ents.get(x)))) { set.add(x); queue.push(x); } };
+      var down = function (x) { var rec = ents.get(x); return refsOf(/^IFCLOCALPLACEMENT$/i.test(typeOfRec(rec)) ? self.Ifc3Way.splitRecord(rec).attrs[1] : rec); };
+      attrs.forEach(function (a) { refsOf(split.attrs[a]).forEach(use); });
+      while (queue.length) down(queue.pop()).forEach(use);
+      var users = usersOf(m);
+      for (var any = true; any;) { any = false; set.forEach(function (x) { if ((users.get(x) || 0) > (inner.get(x) || 0)) { any = true; set.delete(x); down(x).forEach(function (y) { inner.set(y, inner.get(y) - 1); }); } }); }
+      return set;
+    }
+    /** What takes an object's form, or the attributes named, back to base's on a side; empty when that side left it as it was. */
+    function formBack(models, s, id, attrs) {
+      var base = models[0].entities; var here = models[s].entities; var edits = []; if (!base.has(id) || !here.has(id)) return edits;
+      var was = self.Ifc3Way.splitRecord(base.get(id)).attrs; var is = self.Ifc3Way.splitRecord(here.get(id)).attrs;
+      attrs.forEach(function (a) { if (was[a] !== is[a]) edits.push({ id: id, attr: a }); });
+      ownRecords(models[0], id, attrs).forEach(function (x) { if (here.get(x) !== base.get(x)) edits.push({ id: x, attr: null }); });
+      ownRecords(models[s], id, attrs).forEach(function (x) { if (!base.has(x)) edits.push({ id: x, drop: true }); });
+      return edits;
+    }
+    /** The same for the object's own quantities. */
+    function quantitiesBack(models, s, id) {
+      var base = models[0].entities; var here = models[s].entities; var edits = []; var now = tiesOf(models[s]).get(id);
+      (tiesOf(models[0]).get(id) || new Map()).forEach(function (list, name) {
+        var t = list[0]; var set = base.get(t.by); if (list.length !== 1 || !set || !/^IFCELEMENTQUANTITY$/i.test(typeOfRec(set)) || refsOf(self.Ifc3Way.splitRecord(base.get(t.rel)).attrs[t.attr]).length !== 1) return;
+        var members = function (ents, by) { var q = ents.get(by) ? self.Ifc3Way.splitRecord(ents.get(by)) : null; return q ? refsOf(q.attrs[5]) : []; };
+        if (!here.has(t.rel)) edits.push({ id: t.rel, attr: null });
+        if (here.has(t.by) && self.Ifc3Way.splitRecord(here.get(t.by)).attrs[5] !== self.Ifc3Way.splitRecord(set).attrs[5]) edits.push({ id: t.by, attr: 5 });
+        members(base, t.by).forEach(function (q) { if (here.get(q) !== base.get(q)) edits.push({ id: q, attr: null }); });
+        var old = new Set(members(base, t.by)); members(here, t.by).forEach(function (q) { if (!old.has(q) && !base.has(q)) edits.push({ id: q, drop: true }); });
+        // The set written anew under the same name goes with its values.
+        ((now && now.get(name)) || []).forEach(function (n) {
+          if (base.has(n.rel) || base.has(n.by) || refsOf(self.Ifc3Way.splitRecord(here.get(n.rel)).attrs[n.attr]).length !== 1) return;
+          [n.rel, n.by].concat(members(here, n.by)).forEach(function (x) { if (!base.has(x)) edits.push({ id: x, drop: true }); });
+        });
+      });
+      return edits;
+    }
+    var FORM = [5, 6];
+    /** Where an object stands in its own placement, as the file has it. */
+    function spotOf(m, id) {
+      for (var i = 0, path = [5, 1, 0]; i < 3; i++) { var rec = m.entities.get(id); var split = rec ? self.Ifc3Way.splitRecord(rec) : null; id = split ? refsOf(split.attrs[path[i]])[0] : undefined; if (id === undefined) return null; }
+      return coordsOf(m.entities.get(id));
+    }
+    function coordsOf(rec) { var c = /\(\s*\(([^()]*)\)\s*\)$/.exec(String(rec || '')); var v = c ? c[1].split(',').map(Number) : []; return v.length > 1 && v.every(isFinite) ? v : null; }
+    var WALLISH = /^IFC(WALL|WALLSTANDARDCASE|WALLELEMENTEDCASE|VIRTUALELEMENT)$/i;
+    /**
+     * What a side changed because of the root of a cause, when the other side's answer holds for it (P-3083): the outline and the
+     * quantities of the rooms beside it, which nothing but the walls decides, and the length of the walls that end at it. They are no
+     * conflicts when only that side worked them out, and would stand as they were made for a wall that is no longer there. A room
+     * whose other walls the side has changed too, a new height of the room, and a wall changed in any other way are the
+     * person's own and stay. @returns [{thing, edits}]
+     */
+    function consequences(models, ties, cause, s) {
+      var base = models[0].entities; var here = models[s].entities; var other = models[3 - s].entities; var out = [];
+      var own = new Set(cause.roots.concat(cause.follows).map(function (e) { return e.guid; })); var undone = new Set();
+      var id = function (g) { var e = ties.things.get(g); return e && base.has(e.id) && guidOf(base.get(e.id)) === g ? e.id : null; };
+      var each = function (map, g, fn) { if (map.has(g)) map.get(g).forEach(fn); };
+      var add = function (g, edits) { if (edits.length) out.push({ thing: ties.things.get(g), edits: edits }); };
+      var changed = function (g) { var x = id(g); if (x === null) return guidOf(here.get(ties.things.get(g).id)) === g; return !here.has(x) || formBack(models, s, x, FORM).length > 0; };
+      var far = 0; cause.roots.forEach(function (e) { var a = base.has(e.id) && spotOf(models[0], e.id); var b = here.has(e.id) && spotOf(models[s], e.id); if (a && b) far = Math.max(far, Math.hypot(b[0] - a[0], b[1] - a[1])); });
+      /** Whether a wall is only longer or shorter, by no more than the root moved. */
+      var reached = function (x) {
+        var was = ownRecords(models[0], x, FORM); var is = ownRecords(models[s], x, FORM); if (!far || was.size !== is.size) return false;
+        var spot = null; for (var k = x, i = 0, path = [5, 1, 0]; i < 3 && k !== undefined; i++) { var rs = base.get(k) && self.Ifc3Way.splitRecord(base.get(k)); k = rs ? refsOf(rs.attrs[path[i]])[0] : undefined; if (i === 2) spot = k; }
+        var place = refsOf(self.Ifc3Way.splitRecord(base.get(refsOf(self.Ifc3Way.splitRecord(base.get(x)).attrs[5])[0]) || 'X()').attrs[1])[0]; var dirs = place === undefined ? [] : self.Ifc3Way.splitRecord(base.get(place)).attrs; var dir = coordsOf(base.get(refsOf(dirs[dirs.length - 1])[0])) || [1, 0];
+        var fine = true;
+        was.forEach(function (y) {
+          var a = base.get(y); var b = here.get(y); if (!is.has(y)) fine = false; if (!fine || a === b) return;
+          var type = typeOfRec(a).toUpperCase(); if (type !== typeOfRec(b).toUpperCase()) { fine = false; return; }
+          if (type === 'IFCRECTANGLEPROFILEDEF') { var p = self.Ifc3Way.splitRecord(a).attrs; var q = self.Ifc3Way.splitRecord(b).attrs; fine = p.every(function (v, n) { return n === 3 ? Math.abs(Number(v) - Number(q[n])) <= far * 1.001 : v === q[n]; }); return; }
+          var c = type === 'IFCCARTESIANPOINT' ? coordsOf(a) : null; var d = c ? coordsOf(b) : null; if (!c || !d || c.length !== d.length) { fine = false; return; }
+          var dx = d[0] - c[0]; var dy = d[1] - c[1]; if (Math.hypot(dx, dy) > far * 1.001 || (c.length > 2 && d[2] !== c[2])) fine = false;
+          else fine = y === spot ? Math.abs(dx * dir[1] - dy * dir[0]) <= far * 0.001 : dy === 0;
+        });
+        return fine;
+      };
+      cause.roots.forEach(function (e) {
+        each(ties.meets, e.guid, function (g) {
+          var x = id(g); if (x === null || undone.has(g) || own.has(g) || !here.has(x)) return;
+          var lead = false; each(ties.meets, g, function (w) { if (!own.has(w) && changed(w)) lead = true; }); var back = formBack(models, s, x, FORM); if (lead || !back.length || !reached(x)) return;
+          undone.add(g); add(g, back.concat(quantitiesBack(models, s, x)));
+        });
+      });
+      var rooms = new Set(); var beside = function (g) { each(ties.rooms, g, function (x) { rooms.add(x); }); };
+      cause.roots.concat(cause.follows).forEach(function (e) { if (/^IFCSPACE$/i.test(e.type)) return; beside(e.guid); each(ties.holds, e.guid, function (o) { each(ties.holds, o, beside); }); });
+      rooms.forEach(function (g) {
+        var x = id(g); if (x === null) return;
+        var lead = false; ties.rooms.forEach(function (set, w) { if (!lead && set.has(g) && !own.has(w) && !undone.has(w) && WALLISH.test(ties.things.get(w).type) && changed(w)) lead = true; });
+        if (lead) return;
+        // Taken away with the wall that stands after all: it is back with what tied it in.
+        if (!here.has(x)) { if (other.has(x)) add(g, [{ id: x, attr: null }]); return; }
+        var high = function (m) { var v = []; ownRecords(m, x, FORM).forEach(function (y) { if (/^IFCEXTRUDEDAREASOLID$/i.test(typeOfRec(m.entities.get(y)))) v.push(self.Ifc3Way.splitRecord(m.entities.get(y)).attrs[3]); }); return v.join(); };
+        var a = spotOf(models[0], x); var b = spotOf(models[s], x); if (high(models[0]) !== high(models[s]) || (a && b && a[2] !== b[2])) return;
+        var edits = formBack(models, s, x, FORM).concat(quantitiesBack(models, s, x)); var told = edits.length;
+        base.forEach(function (t, k) { if (!BOUNDARY.test(typeOfRec(t)) || refsOf(self.Ifc3Way.splitRecord(t).attrs[4])[0] !== x) return; if (!here.has(k)) { var by = refsOf(self.Ifc3Way.splitRecord(t).attrs[5])[0]; if (here.has(by)) edits.push({ id: k, attr: null }); } else edits = edits.concat(formBack(models, s, k, FORM)); });
+        here.forEach(function (t, k) { if (base.has(k) || !BOUNDARY.test(typeOfRec(t))) return; var at = self.Ifc3Way.splitRecord(t).attrs; if (refsOf(at[4])[0] !== x || !base.has(refsOf(at[5])[0])) return; edits.push({ id: k, drop: true }); ownRecords(models[s], k, [6]).forEach(function (y) { if (!base.has(y)) edits.push({ id: y, drop: true }); }); });
+        if (told || edits.length) out.push({ thing: ties.things.get(g), edits: edits });
+      });
+      return out;
+    }
+    /**
+     * The rooms whose outline is one side's though both sides have changed walls round them, which the merge leaves (P-3083): of those
+     * chosen about, or left out of `consequences`. [{guid, name, walls}]
+     */
+    function outlinesLeft(models, rooms) {
+      if (!rooms.size) return []; var ties = tiesBetween(models); var out = [];
+      rooms.forEach(function (g) {
+        var walls = [[], []];
+        ties.rooms.forEach(function (set, w) {
+          var e = ties.things.get(w); if (!set.has(g) || !WALLISH.test(e.type)) return;
+          var there = models.map(function (m) { return guidOf(m.entities.get(e.id)) === w; });
+          for (var s = 1; s < 3; s++) if (there[s] !== there[0] || (there[0] && formBack(models, s, e.id, FORM).length)) walls[s - 1].push(e.name || w);
+        });
+        var e = ties.things.get(g); if (e && walls[0].length && walls[1].length) out.push({ guid: g, name: e.name, walls: Array.from(new Set(walls[0].concat(walls[1]))) });
+      });
+      return out;
+    }
     /**
      * The rooms whose boundaries both sides wrote anew, with new GlobalIds (as the core does when a room's outline changes): merged,
      * each would stand twice (P-3061). The losing side's new boundaries of such a room go, with their surfaces: the side chosen for
@@ -1087,7 +1214,7 @@
         // The person's choice per conflict (keep mine, take theirs): the losing side's records go back to base's and the files are
         // merged again; what is left is shown as before.
         // A record taken back may bring conflicts of its own (what it uses, deleted on the losing side), so a few rounds at most.
-        var chosen = []; var derived = 0; var twins = new Map();
+        var chosen = []; var derived = 0; var twins = new Map(); var followed = new Map(); var aside = new Set();
         var bounds = r.ok ? null : boundsOf(models);
         var decided = new Map(); var kept = [];
         var left = function () { return r.ok ? [] : r.conflicts.filter(function (c) { return untouched(c, models); }); };
@@ -1113,6 +1240,22 @@
           var had = [raw.slice(), models.slice(), r];
           if (put(twice.edits)) r = merged();
           if (r.ok) derived += twice.n; else { raw = had[0]; models = had[1]; r = had[2]; }
+        };
+        /** What followed from the side that loses goes back with it. */
+        var along = function (met, made) {
+          var ties = null; var seen = new Set();
+          met.forEach(function (c) {
+            (c.elements || []).forEach(function (e) { if (/^IFCSPACE$/i.test(e.type) && choiceOf(c, choices)) aside.add(e.guid); });
+            var side = c.cause && !seen.has(c.cause) ? decided.get(c.cause.roots[0].guid) : null; if (side !== 'ours' && side !== 'theirs') return;
+            seen.add(c.cause); if (!ties) ties = tiesBetween(models); var s = side === 'ours' ? 2 : 1;
+            c.cause.roots.forEach(function (e) { if (ties.rooms.has(e.guid)) ties.rooms.get(e.guid).forEach(function (g) { aside.add(g); }); });
+            consequences(models, ties, c.cause, s).forEach(function (x) {
+              followed.set(x.thing.guid, x.thing);
+              x.edits.forEach(function (e) { if (!made.edits[SIDES[s]].some(function (y) { return y.id === e.id && y.attr === e.attr && !!y.drop === !!e.drop && !y.remove; })) made.edits[SIDES[s]].push(e); });
+            });
+            // A whole record first: an attribute of the same one is then done.
+            made.edits[SIDES[s]].sort(function (a, b) { return (a.attr === null || a.drop ? 0 : 1) - (b.attr === null || b.drop ? 0 : 1); });
+          });
         };
         var choose = function () {
           first = r;
@@ -1142,8 +1285,11 @@
           for (var round = 0; round < 3 && !r.ok && !r.conflicts.some(function (c) { return c.kind === 'file'; }); round++) {
             var met = r.conflicts.map(function (c) { return readable(c, models); });
             if (choices) sidesOf(causesOf(models, movesOf(models, ownersOf(models, met))), choices, decided);
-            var plan = tieEdits(closeRestores(editsOf(met, choices || {}, bounds, decided), models), models);
+            var planOf = function (more) { var made = editsOf(met, choices || {}, bounds, decided); if (more) along(met, made); return tieEdits(closeRestores(made, models), models); };
+            var plan = planOf(!!choices); var sides = [raw.slice(), models.slice()]; var loose = choices ? models.map(function (m) { return danglingIn(m, 0).count; }) : [];
             if (!put(plan.edits)) break;
+            // What followed never breaks a file: then only what was asked about goes back.
+            if (choices && models.some(function (m, k) { return danglingIn(m, 0).count > loose[k]; })) { raw = sides[0]; models = sides[1]; followed.clear(); plan = planOf(false); if (!put(plan.edits)) break; }
             if (bounds) bounds = boundsOf(models);
             derived += plan.derived;
             report(0.7);
@@ -1217,8 +1363,16 @@
         // What was decided by itself is listed in Dela, its first twenty with the objects they lie in.
         var owned = kept.concat(r.resolved.map(function (c) { return readable(c, models); }));
         ownersOf(models, owned.slice(0, 20));
-        var result = { ok: r.ok, bytes: bytes ? bytes.buffer : null, renumbered: r.renumbered, stats: r.stats, aligned: aligned, chosen: chosen, derived: derived, touched: r.ok ? touchedOf(models, ids) : null, nothing: !!r.nothing,
-          conflicts: causesOf(models, movesOf(models, ownersOf(models, r.conflicts.map(function (c) { return readable(c, models); })))), resolved: owned };
+        var shown = causesOf(models, movesOf(models, ownersOf(models, r.conflicts.map(function (c) { return readable(c, models); }))));
+        // What would go back with either answer, though it is no conflict, belongs to the question.
+        var known = new Set(); var between = null;
+        shown.forEach(function (c) {
+          if (!c.cause || known.has(c.cause)) return; known.add(c.cause); if (!between) between = tiesBetween(models);
+          var more = new Map(); for (var s = 1; s < 3; s++) consequences(models, between, c.cause, s).forEach(function (x) { more.set(x.thing.guid, x.thing); });
+          c.cause.roots.concat(c.cause.follows).forEach(function (e) { more.delete(e.guid); }); c.cause.also = Array.from(more.values());
+        });
+        var result = { followed: Array.from(followed.values()), outlines: r.ok ? outlinesLeft(models, aside) : [], ok: r.ok, bytes: bytes ? bytes.buffer : null, renumbered: r.renumbered, stats: r.stats, aligned: aligned, chosen: chosen, derived: derived, touched: r.ok ? touchedOf(models, ids) : null, nothing: !!r.nothing,
+          conflicts: shown, resolved: owned };
         self.postMessage({ id: msg.id, ok: true, result: result }, bytes ? [bytes.buffer] : []);
       }).catch(function (err) {
         self.postMessage({ id: msg.id, ok: false, error: String((err && err.message) || err), code: (err && err.code) || null, input: (err && err.input) || null, line: err && typeof err.line === 'number' ? err.line : null, count: err && typeof err.count === 'number' ? err.count : null });

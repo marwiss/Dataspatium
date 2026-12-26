@@ -47,6 +47,22 @@
     return 'ok';
   }, 60000);
 
+  test('ai asked: the steps of a plan and of a flow name the elements they are about, also inside a branch (P-3083)', async (assert) => {
+    const { guids, model } = await house(); const commands = D.require('data/commands');
+    try {
+      const inner = JSON.stringify([{ tool: 'set_status', ids: guids, status: 'EXISTING' }]); const command = (/** @type {string} */ name, /** @type {any} */ args) => ({ type: 'command', params: { command: name, args } });
+      const steps = JSON.stringify([command('change_model', { dataset: model.id, steps: inner }), command('apply_operation', { dataset: model.name, operation: 'filter', params: { value: guids[1] } }), command('change_model', { dataset: '{{model}}', steps: inner }), command('list_datasets', {})]);
+      for (const [name, args] of /** @type {[string, any][]} */ ([['run_plan', { steps }], ['create_flow', { name: 'Provflöde', steps }]])) {
+        const said = (await commands.explain(name, args)).steps; assert.equal(said.length, 4); assert.ok(said.every((/** @type {any} */ x) => !('step' in x)));
+        assert.deepEqual(said[0].things.map((/** @type {any} */ x) => [/Yttervägg norr/.test(x.text), /Innervägg kök/.test(x.text)]), [[true, false], [false, true]], name + ': ' + JSON.stringify(said[0].things));
+        assert.ok(said[1].things.length === 1 && /Innervägg kök/.test(said[1].things[0].text) && said[1].things[0].id.includes(guids[1]), name + ': ' + JSON.stringify(said[1])); assert.ok(!said[2].things && !said[3].things, 'nothing is made up for what is not known yet');
+      }
+      const answer = D.require('ui/approve').approve({ name: 'run_plan' }, { steps }, { source: 'bridge' }); const box = /** @type {HTMLElement} */ (await waitFor(() => document.querySelector('dialog[open] [data-assistant-approve="run_plan"]'), 10000, 'the question'));
+      assert.ok((/** @type {any} */ (box.querySelector('[data-approve-step="1"] [data-approve-things]')).textContent || '').includes('Yttervägg norr'), 'in the question'); /** @type {HTMLElement} */ (/** @type {HTMLElement} */ (box.closest('dialog')).querySelectorAll('.dm-dialog-actions dm-button button')[0]).click(); assert.equal(await answer, false);
+    } finally { await datasets.remove(model.id); }
+    return 'ok';
+  }, 60000);
+
   test('ai marks: what an AI changed is marked still after a restart, can be taken back, and is forgotten with a change of one\'s own (P-3054)', async (assert) => {
     await D.ensure(['flows']); const ds = await table('Omstartstabell'); const other = await table('Borttagen tabell'); const value = async () => (await (await datasets.ensureOpen(ds.id)).engine.exec('select antal from data where rowid = 1'))[0].values[0][0];
     try {

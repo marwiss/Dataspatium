@@ -30,11 +30,11 @@
       return { ours: t('cde.merge.ask.changed'), theirs: t('cde.merge.ask.changed.other') };
     }
     /** The names of what follows a cause. @param {any} cause */
-    function followers(cause) { const names = Array.from(new Set(cause.follows.map(nameOf))); return names.slice(0, 8).join(', ') + (names.length > 8 ? ' …' : ''); }
+    function followers(cause) { const names = Array.from(new Set(cause.follows.concat(cause.also || []).map(nameOf))); return names.slice(0, 8).join(', ') + (names.length > 8 ? ' …' : ''); }
     /** A cause as a question, with what follows the answer. @param {any} cause @param {string} theirs the other side's name */
     function askOf(cause, theirs) {
       const asks = cause.roots.map((/** @type {any} */ e) => { const x = sidesOf(cause, e); return t('cde.merge.ask', { name: capital(nameOf(e)), ours: x.ours, theirs: x.theirs, side: theirs }); });
-      return thingWords.sentences(asks.join(' '), [cause.follows.length ? t('cde.merge.ask.follows', { list: followers(cause) }) : '', cause.rooms ? t('cde.merge.ask.rooms') : '']);
+      return thingWords.sentences(asks.join(' '), [cause.follows.length || (cause.also || []).length ? t('cde.merge.ask.follows', { list: followers(cause) }) : '', cause.rooms || (cause.also || []).some((/** @type {any} */ e) => /^IFCSPACE$/i.test(e.type)) ? t('cde.merge.ask.rooms') : '']);
     }
     /**
      * The choices made, one line for each question, for the message of the version they are sent as (P-3060).

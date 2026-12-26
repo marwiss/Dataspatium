@@ -66,7 +66,7 @@
           end();
           if (!m.ok) { reject(failure(m)); return; }
           const r = m.result;
-          resolve({ ok: !!r.ok, bytes: r.bytes ? new Uint8Array(r.bytes) : null, conflicts: r.conflicts || [], resolved: r.resolved || [], renumbered: r.renumbered || [], stats: r.stats || {}, aligned: r.aligned || null, chosen: r.chosen || [], derived: Number(r.derived) || 0, touched: r.touched || null, nothing: !!r.nothing });
+          resolve({ ok: !!r.ok, bytes: r.bytes ? new Uint8Array(r.bytes) : null, conflicts: r.conflicts || [], resolved: r.resolved || [], renumbered: r.renumbered || [], stats: r.stats || {}, aligned: r.aligned || null, chosen: r.chosen || [], derived: Number(r.derived) || 0, followed: r.followed || [], outlines: r.outlines || [], touched: r.touched || null, nothing: !!r.nothing });
         };
         worker.onerror = (ev) => { if (over) return; end(); reject(failure({ error: (ev && ev.message) || 'worker' })); };
         const floor = Math.floor(Number(options.idFloor) || 0);
@@ -146,6 +146,14 @@
       return datasets.get(datasetId);
     }
 
+    /** What went back with the answers though it was no conflict, and the rooms whose outline follows one side's walls only (P-3083), as sentences. @param {any} result @returns {string[]} */
+    function tells(result) {
+      const words = D.require('ui/thing-words'); const list = (/** @type {string[]} */ names) => { const all = Array.from(new Set(names)); return all.slice(0, 8).join(', ') + (all.length > 8 ? ' …' : ''); };
+      const nameOf = (/** @type {any} */ e) => words.plain(e.name || '') || words.wordsOf({ cls: e.type, name: '' });
+      const back = result.followed || []; const left = result.outlines || [];
+      return (back.length ? [D.t('cde.merge.followed', { list: list(back.map(nameOf)) })] : []).concat(left.slice(0, 5).map((/** @type {any} */ x) => D.t('cde.merge.outline', { room: words.plain(x.name || '') || x.guid, walls: list(x.walls.map((/** @type {string} */ w) => words.plain(w))) })));
+    }
+
     /**
      * Before a merge becomes the model: when a choice gives up a change of one's own, the model as it was is saved as a version first
      * (P-166), and a step made while the files were read and merged, which is not in the merged file, stops it all.
@@ -161,7 +169,7 @@
       const theirs = chosen.filter((x) => x.chosen !== 'ours').length;
       const saved = theirs ? D.t('work.saved', { version: String(options.version) }) : '';
       if (saved) { await datasets.snapshot(datasetId, saved); still(); }
-      return { saved, text: chosen.length ? ' ' + D.t('work.join.chosen', { mine: chosen.length - theirs, theirs }) : '' };
+      return { saved, text: chosen.length ? ' ' + [D.t('work.join.chosen', { mine: chosen.length - theirs, theirs })].concat(tells(result)).join(' ') : '' };
     }
 
     /**
@@ -268,6 +276,6 @@
       return x.kind === 'reference-to-deleted' && (x.deletedBy === 'ours' || x.deletedBy === 'theirs') && typeof x.ref === 'number' && typeof x.index === 'number';
     }
 
-    return { SOURCE, ENCODINGS, writer, merge, mergeModel, saveFirst, adopt, standing, takeBack, details, reading, choosable };
+    return { SOURCE, ENCODINGS, writer, merge, mergeModel, saveFirst, tells, adopt, standing, takeBack, details, reading, choosable };
   });
 })();

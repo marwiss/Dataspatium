@@ -151,6 +151,29 @@
     return 'ok';
   }, 60000);
 
+  test('merge groups (P-3083): what the losing side alone worked out from its wall goes back with the choice, and what it meant for itself stays', async (assert) => {
+    /** The house with a wall that ends at the inner one. @param {any} o @param {number} [long] */
+    const built = (o, long = 6000) => house(o).replace('ENDSEC;\nEND-ISO', [`#510=IFCWALL('${g('110')}',$,'Tv\\X2\\00E4\\X0\\r',$,$,#511,#514,$,$);`, '#511=IFCLOCALPLACEMENT($,#512);', '#512=IFCAXIS2PLACEMENT3D(#513,$,$);', '#513=IFCCARTESIANPOINT((0.,3000.,0.));', '#514=IFCPRODUCTDEFINITIONSHAPE($,$,(#515));', "#515=IFCSHAPEREPRESENTATION(#4,'Body','SweptSolid',(#516));",
+      '#516=IFCEXTRUDEDAREASOLID(#517,#5,#519,2700.);', `#517=IFCRECTANGLEPROFILEDEF(.AREA.,$,#518,${long}.,100.);`, `#518=IFCAXIS2PLACEMENT2D(#520,$);`, '#519=IFCDIRECTION((0.,0.,1.));', `#520=IFCCARTESIANPOINT((${long / 2}.,0.));`, `#521=IFCRELCONNECTSPATHELEMENTS('${g('121')}',$,$,$,$,#510,#30,(),(),.ATEND.,.ATPATH.);`,
+      `#522=IFCRELSPACEBOUNDARY1STLEVEL('${g('122')}',$,'K tv',$,#50,#510,$,.PHYSICAL.,.INTERNAL.,$);`, 'ENDSEC;', 'END-ISO'].join('\n'));
+    // Mine moves the wall and nothing else, as an app that works out no rooms does; theirs has moved it and all that follows.
+    const base = built({}); const ours = base.replace('#26=IFCCARTESIANPOINT((6000.', '#26=IFCCARTESIANPOINT((5600.'); assert.ok(ours !== base);
+    const theirs = built({ x: 6400 }, 6400).replace("'Kök'", "'Stora rummet'"); const go = (/** @type {string} */ other, /** @type {any} */ o) => ifcMerge.merge(enc.encode(base), enc.encode(ours), enc.encode(other), o);
+    const asked = await go(theirs, {}); const list = ifcMerge.details(asked.conflicts, { versionIndex: 2 }); await D.ensure(['dela']); const { groupsOf, headOf } = D.require('ui/share/conflict-groups'); const head = headOf(groupsOf(list)[0], { theirs: 'version 2' });
+    assert.ok(['Vardagsrum', 'Tvär', 'Kök'].every((x) => head.includes(x)), 'told before the choice: ' + head);
+    const areas = (/** @type {string} */ text) => Array.from(text.matchAll(/'NetFloorArea',\$,\$,(\d+)/g), (m) => Number(m[1])); const long = (/** @type {string} */ text) => Number((/IFCRECTANGLEPROFILEDEF\(\.AREA\.,\$,#518,(\d+)/.exec(text) || [])[1]);
+    const mine = await go(theirs, { choices: { '*': 'ours' } }); assert.ok(mine.ok, JSON.stringify(mine.conflicts).slice(0, 300)); const text = dec.decode(mine.bytes);
+    assert.deepEqual([areas(text), long(text), /#520=IFCCARTESIANPOINT\(\((\d+)/.exec(text)[1], text.includes('((5600.,0.,0.))'), /#63=IFCCARTESIANPOINT\(\((\d+)/.exec(text)[1]], [[60, 60], 6000, '3000', true, '6000'], 'back to where it was for the wall chosen: ' + text.slice(-3000));
+    assert.ok(text.includes("'Stora rummet'"), 'the name they gave the room stays: ' + (/#50=.*/.exec(text) || [])[0]); assert.ok(mine.followed.length === 3 && ifcMerge.tells(mine)[0].includes('Vardagsrum'), 'and it is told: ' + JSON.stringify(mine.followed)); assert.equal(mine.outlines.length, 0);
+    const other = await go(theirs, { choices: { '*': 'theirs' } }); assert.deepEqual([areas(dec.decode(other.bytes)), long(dec.decode(other.bytes)), other.followed.length], [[64, 56], 6400, 0], 'the other answer takes all of theirs');
+    // Theirs has moved a further wall round the kitchen and lengthened the cross wall by more: both are their own, and the room is told of.
+    const further = built({ x: 6400 }, 7000).replace('#13=IFCCARTESIANPOINT((0.,', '#13=IFCCARTESIANPOINT((-900.,').replace('ENDSEC;\nEND-ISO', `#530=IFCRELSPACEBOUNDARY1STLEVEL('${g('130')}',$,'K yttre',$,#50,#10,$,.PHYSICAL.,.EXTERNAL.,$);\nENDSEC;\nEND-ISO`);
+    const kept = await go(further, { choices: { '*': 'ours' } }); assert.ok(kept.ok); const now = dec.decode(kept.bytes);
+    assert.deepEqual([long(now), areas(now), now.includes('((-900.,0.,0.))')], [7000, [64, 60], true], 'what was not a consequence stays: ' + JSON.stringify(kept.followed));
+    assert.deepEqual(kept.outlines.map((x) => [x.name, x.walls.length > 1]), [['Kök', true]], 'the room with walls from both: ' + JSON.stringify(kept.outlines)); assert.ok(ifcMerge.tells(kept).pop().includes('Kök'));
+    return 'ok';
+  }, 60000);
+
   test('merge groups (P-3056): a long list opens in full, and a choice for a row there counts', async (assert) => {
     await D.ensure(['dela']);
     const list = Array.from({ length: 24 }, (_x, i) => ({ key: `k${i}.Name`, guid: g(String(500 + i)), attribute: 'Name', op: 'set', base: 'A', ours: 'B', theirs: 'C' }));

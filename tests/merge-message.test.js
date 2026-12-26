@@ -61,6 +61,11 @@
       try {
         await dela.start(); const field = () => dela.el.querySelector('[data-cde-message]'); for (let i = 0; i < 200 && !field(); i++) await new Promise((r) => setTimeout(r, 25));
         assert.equal(String((field() || {}).value).split(t('cde.merge.said', { side: side(2) })).length, 2, 'in Dela: ' + String((field() || dela.el).value || dela.el.textContent).slice(0, 300));
+        // A proposal tells it as well, in the words offered for its topic (P-3083).
+        const ops = D.require('data/ifc-ops'); const words = D.require('ui/share/change-proposal'); const real = { between: ops.proposalBetween, ask: words.askWords }; let offered = '';
+        ops.proposalBetween = async () => /** @type {any} */ ({ changes: [{ op: 'set', guid: 'x', attribute: 'Name', new: 'Min' }], truncated: false, instances: 0, unexpressed: {} }); words.askWords = async (/** @type {any} */ x) => { offered = x.description; return null; };
+        try { Object.assign(dela.state, { steps: { steps: ['ifc_stored'], labels: [], descriptions: ['Bytt namn här'] }, stepsFor: o.id }); await dela.propose(); } finally { ops.proposalBetween = real.between; words.askWords = real.ask; }
+        assert.ok(offered.startsWith('Bytt namn här\n') && offered.includes(t('cde.merge.said', { side: side(2) })), 'in the proposal: ' + offered + dela.state.error + dela.state.proposalNote);
       } finally { dela.destroy(); dela.el.remove(); }
       const first = await o.send(); const v = o.world.versions[2]; assert.ok(v, 'version 3');
       assert.ok(first.includes(t('cde.merge.said', { side: side(2) })) && first.split('\n').length === 2, 'the choice stands in the message before it goes: ' + JSON.stringify(first));

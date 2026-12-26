@@ -205,7 +205,7 @@
      *   conflict, as chosen among the conflicts kept with the copy; key: the column that tells a table's rows, remembered in the dataset
      * @returns {Promise<{state: 'same'|'joined'|'conflicts'|'lost'|'key', from: number, to: number, conflicts: any[], drafts: number, picks?: Record<string, string>, moved?: boolean, saved?: string, keys?: string[], table?: boolean, note?: string, rooms?: any}>}
      *   rooms: how it stands with the rooms both sides changed around (data/merge-rooms), null when there are none
-     *   key: the column that tells a table's rows is to be chosen among `keys` (none: no column can); note: what came into a table
+     *   key: the column that tells a table's rows is to be chosen among `keys` (none: no column can); note: what came into a table, or what went back with the choices in a model
      *   picks: the choices that still hold for the conflicts; moved: the server had a later version than the one chosen for, so the
      *   conflicts are shown again; saved: the name of the version the model was saved as before a change of one's own was given up
      *   lost: the files' encoding is unsure and characters would be lost, so nothing was changed (Dela asks for the encoding)
@@ -261,7 +261,7 @@
         }
         await keep(await datasets.get(id), { latest: to, number, commit: '', checkedAt: new Date().toISOString(), error: '', conflict: null, earlier: null }, home);
         const rooms = table ? null : await settleRooms(id, result, held, merged, options);
-        return { state: 'joined', from, to, conflicts: [], drafts, picks: {}, saved, table: !!table, note: table ? table.note(result) : '', rooms };
+        return { state: 'joined', from, to, conflicts: [], drafts, picks: {}, saved, table: !!table, note: table ? table.note(result) : ifcMerge.tells(result).join(' '), rooms };
       } finally { joining.delete(id); }
     }
 

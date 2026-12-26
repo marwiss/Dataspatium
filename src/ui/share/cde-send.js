@@ -213,6 +213,7 @@
           h('p', { class: 'dm-help dm-small', text: words.done }),
           chosen,
           m.saved ? h('p', { class: 'dm-help dm-xs', 'data-cde-merge-saved': '', text: t('work.join.saved', { name: m.saved }) }) : null,
+          ...(m.tells || []).map((/** @type {string} */ text) => h('p', { class: 'dm-help dm-xs', 'data-cde-merge-tells': '', text })),
           ...roomLines(m, actions.rooms),
           ...readingLines,
           m.renumbered ? h('p', { class: 'dm-help dm-xs', 'data-cde-merge-renumbered': String(m.renumbered), text: t('cde.merge.renumbered', { n: i18n.formatNumber(m.renumbered) }) }) : null,
@@ -820,7 +821,7 @@
           shell.log(t('cde.merge.failed', { latest: String(to), base: String(from), detail: s.merge.detail }), 'warn');
           return { cde, baseBytes };
         } finally { s.merging = null; }
-        s.merge = { datasetId: d.id, from, to, version: options.base === false, state: result.ok ? 'clean' : 'conflicts', details: ifcMerge.details(result.conflicts, { versionIndex: to }), resolved: ifcMerge.details(result.resolved, { versionIndex: to }), renumbered: result.renumbered.length, reading: ifcMerge.reading(result.stats), encodings, chosen: result.chosen || [], nothing: result.nothing, picks: choices ? Object.assign({}, choices) : {}, note: {} };
+        s.merge = { datasetId: d.id, from, to, version: options.base === false, state: result.ok ? 'clean' : 'conflicts', details: ifcMerge.details(result.conflicts, { versionIndex: to }), resolved: ifcMerge.details(result.resolved, { versionIndex: to }), renumbered: result.renumbered.length, reading: ifcMerge.reading(result.stats), encodings, chosen: result.chosen || [], tells: ifcMerge.tells(result), nothing: result.nothing, picks: choices ? Object.assign({}, choices) : {}, note: {} };
         if (!result.ok) { shell.log(t('cde.merge.conflict.title', { n: result.conflicts.length, latest: String(to) }), 'warn'); return null; }
         // Bytes that would be lost: the person decides before the merge becomes the model and anything goes.
         if (s.merge.reading.lost > 0) {

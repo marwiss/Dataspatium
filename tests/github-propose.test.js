@@ -186,10 +186,17 @@
     assert.ok(box && box.getAttribute('data-cde-merge-conflicts') === '1', 'the conflict in the card');
     assert.equal(box.querySelector('h4').textContent, t('github.merge.conflict.title', { n: '1', branch: 'main' }));
     const line = box.querySelector('[data-cde-merge-conflict="0"]');
-    assert.ok(line.getAttribute('data-kind') === 'attribute' && line.textContent.includes('Wall 3 north') && !line.textContent.includes('1MergeCorpusGuid000010.Name') && line.getAttribute('data-tip') === '1MergeCorpusGuid000010.Name' && line.textContent.includes("'Wall 3 north'") && line.textContent.includes("'Wall 3 south'"), line.textContent);
+    assert.ok(line.getAttribute('data-kind') === 'attribute' && line.textContent.includes('Wall 3 north') && !line.textContent.includes('1MergeCorpusGuid000010.Name') && !!line.querySelector('[data-tip="1MergeCorpusGuid000010.Name"]') && line.textContent.includes("'Wall 3 north'") && line.textContent.includes("'Wall 3 south'"), line.textContent);
     assert.ok(box.textContent.includes(t('github.merge.conflict.hint', { branch: 'main' })), 'what to do');
     assert.equal(await fileOf(meta.id), file(c.oursFile), 'the model unchanged');
     assert.equal((await datasets.get(meta.id)).source.github.blob, blob, 'on its base still');
+    // A side chosen, the proposal goes on the branch's file and tells the choice (P-3083).
+    const pick = /** @type {any} */ (box.querySelector('[data-cde-merge-pick]')); pick.value = 'theirs'; pick.dispatchEvent(new Event('change', { bubbles: true }));
+    /** @type {any} */ (box.querySelector('[data-cde-merge-apply]')).click();
+    for (let i = 0; i < 800 && !(gh.pulls.length && !s.busy) && !s.error; i++) await new Promise((r) => setTimeout(r, 25));
+    assert.equal(s.error, ''); assert.equal(gh.pulls.length, 1, 'the pull request'); const said = t('cde.merge.said', { side: t('github.merge.side.theirs', { branch: 'main' }) });
+    assert.ok(gh.pulls[0].body.startsWith(WORDS.description) && gh.pulls[0].body.includes(said), 'the choice in its description: ' + gh.pulls[0].body);
+    assert.ok((await fileOf(meta.id)).includes("'Wall 3 south'") && (await datasets.get(meta.id)).versions.length === 1, 'the branch\'s name in the model, and the one given up kept in a version'); assert.equal((await datasets.get(meta.id)).source.github.chose, undefined, 'told once');
     return 'ok';
   }, 60000);
 
