@@ -107,7 +107,7 @@
             kit.textField(label('material'), r, 'material', attr('material')), basic.select(label('category'), CATEGORIES.map((/** @type {string} */ v) => ({ value: v, label: t('element.edit.category.' + v) })), r.category, (/** @type {string} */ v) => { r.category = v; }, attr('category', { inline: '' })));
         }
         if (r.as === 'sheet' || r.as === 'cladding') {
-          const width = kit.optionalNumber(label('width'), r, 'width', attr('width', { placeholder: label('width.none') }));
+          const width = kit.optionalNumber(label('width', { n: r.layer }), r, 'width', attr('width', { placeholder: label('width.none') }));
           // The count follows what is typed; the rule takes it when the field is left.
           width.addEventListener('input', () => { const was = r.width; r.width = String(width.value || ''); recount(); r.width = was; });
           width.addEventListener('change', recount);

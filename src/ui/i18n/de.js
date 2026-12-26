@@ -20738,7 +20738,7 @@
     'model.edit.layerparts.material.needed': 'Das Material der Ständer angeben, zum Beispiel C24: Das Material der Schicht liegt zwischen ihnen.',
     'model.edit.layerparts.category': 'Materialkategorie',
     'model.edit.layerparts.category.tip': 'Wird an das Material des Ständerwerks geschrieben.',
-    'model.edit.layerparts.width': 'Plattenbreite (m)',
+    'model.edit.layerparts.width': 'Schicht {n}: Plattenbreite (m)',
     'model.edit.layerparts.width.none': 'Die ganze Länge',
     'model.edit.layerparts.width.none.slab': 'Die ganze Fläche',
     'model.edit.layerparts.width.tip': 'Die Schicht wird ab dem Anfang der Wand in so breite Platten geteilt. Leer: eine Platte über die ganze Wand.',

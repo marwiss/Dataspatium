@@ -40,7 +40,7 @@
     await ai();
     const { t } = D.require('ui/base'); const whole = await facts('whole'); const x = toolOf({ 5: whole, 6: whole }); await x.ready();
     assert.equal(x.els.filter((/** @type {Element} */ e) => e.hasAttribute('data-layer-part')).length, 4, 'a choice per layer');
-    assert.equal(x.tool.step(), 'model.edit.layerparts.step'); assert.ok(x.at('spacing') && x.at('fill') && x.at('material') && x.at('width'));
+    assert.equal(x.tool.step(), 'model.edit.layerparts.step'); assert.ok(x.at('spacing') && x.at('fill') && x.at('material') && x.at('width')); assert.equal(x.at('width').textContent, t('model.edit.layerparts.width', { n: '2' }), 'the width says whose it is');
     x.press('go'); assert.deepEqual([x.added.length, x.s.error], [0, t('model.edit.layerparts.material.needed')], 'studs with insulation between them must be of something');
     const rules = x.tool.state.layerparts.rules; rules[2].material = 'C24'; rules[1].width = '1,2'; x.draw(); assert.ok(/2 v[äa]ggar|2 walls/.test(x.at('count').textContent), x.at('count').textContent);
     x.press('go'); const none = { spacing: null, thickness: null, top_plates: null, header: null, fill: null, width: null, material: null, material_category: null };

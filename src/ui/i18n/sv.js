@@ -21380,7 +21380,7 @@
     'model.edit.layerparts.material.needed': 'Skriv reglarnas material, till exempel C24: skiktets eget material ligger mellan dem.',
     'model.edit.layerparts.category': 'Materialslag',
     'model.edit.layerparts.category.tip': 'Skrivs på stommens material.',
-    'model.edit.layerparts.width': 'Skivbredd (m)',
+    'model.edit.layerparts.width': 'Skikt {n}: skivbredd (m)',
     'model.edit.layerparts.width.none': 'Hela längden',
     'model.edit.layerparts.width.none.slab': 'Hela ytan',
     'model.edit.layerparts.width.tip': 'Skiktet delas i så breda skivor från väggens början. Tomt: en skiva längs hela väggen.',

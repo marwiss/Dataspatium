@@ -21358,7 +21358,7 @@
     'model.edit.layerparts.material.needed': 'Write the material of the studs, for example C24: the own material of the layer lies between them.',
     'model.edit.layerparts.category': 'Material category',
     'model.edit.layerparts.category.tip': 'Written on the material of the frame.',
-    'model.edit.layerparts.width': 'Sheet width (m)',
+    'model.edit.layerparts.width': 'Layer {n}: sheet width (m)',
     'model.edit.layerparts.width.none': 'The whole length',
     'model.edit.layerparts.width.none.slab': 'The whole area',
     'model.edit.layerparts.width.tip': 'The layer is divided into sheets this wide from the start of the wall. Empty: one sheet along the whole wall.',
