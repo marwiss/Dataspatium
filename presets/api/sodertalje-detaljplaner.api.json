@@ -51,6 +51,21 @@
         "gallande": "Södertälje plans in force"
       },
       "notes": "The service does not answer browsers at other addresses (no CORS, measured 2026-12-23), so it is reached through the bridge on the computer. The file was last changed on 2026-06-24."
+    },
+    "de": {
+      "name": "Södertälje: geltende Pläne",
+      "publisher": "Gemeinde Södertälje",
+      "description": "Die Gebiete von etwa 2 150 geltenden Plänen in Södertälje (Bebauungspläne, ältere Stadt- und Baupläne, Grundstücksteilungen und andere) mit Planart, Name und Aktenzeichen. Die Festsetzungen der Pläne sind nicht enthalten. Ohne Schlüssel.",
+      "endpoints": {
+        "gallande": {
+          "name": "Geltende Pläne",
+          "description": "Die ganze Gemeinde kommt in einer Antwort, etwa 4.5 MB."
+        }
+      },
+      "dataset": {
+        "gallande": "Södertälje geltende Pläne"
+      },
+      "notes": "Der Dienst antwortet Browsern unter anderen Adressen nicht (kein CORS, gemessen 2026-12-23) und wird daher über die Brücke auf dem Computer erreicht. Die Datei wurde zuletzt am 2026-06-24 geändert."
     }
   }
 }

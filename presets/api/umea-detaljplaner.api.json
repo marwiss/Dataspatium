@@ -88,6 +88,26 @@
         "pagaende": "Umeå detailed plans in progress"
       },
       "notes": "The municipality's portal allows 1,000 calls a day without a key. CORS from file:// and the web verified on 2026-12-23."
+    },
+    "de": {
+      "name": "Umeå: geltende und laufende Bebauungspläne",
+      "publisher": "Gemeinde Umeå",
+      "description": "Die Gebiete von etwa 2 000 geltenden Plänen in Umeå (Bebauungspläne, Gebietsvorschriften und ältere Stadt- und Baupläne) mit Aktenzeichen, Name, Datum und Art sowie von etwa 150 laufenden Bebauungsplänen mit Etappe, Zweck und einem Link zur Projektseite. Die Festsetzungen der Pläne sind nicht enthalten. Ohne Schlüssel.",
+      "endpoints": {
+        "gallande": {
+          "name": "Geltende Bebauungspläne",
+          "description": "Die Gebiete der Pläne mit Aktenzeichen, Name, Datum und Art; die ganze Gemeinde kommt in einer Antwort, etwa 3.4 MB."
+        },
+        "pagaende": {
+          "name": "Laufende Bebauungspläne",
+          "description": "Die Gebiete sind vorläufig und können sich ändern, während der Plan aufgestellt wird; Etappe, Zweck und Projektseite kommen mit."
+        }
+      },
+      "dataset": {
+        "gallande": "Umeå geltende Bebauungspläne",
+        "pagaende": "Umeå laufende Bebauungspläne"
+      },
+      "notes": "Das Portal der Gemeinde erlaubt 1 000 Aufrufe am Tag ohne Schlüssel. CORS von file:// und aus dem Web geprüft am 2026-12-23."
     }
   }
 }

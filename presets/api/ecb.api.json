@@ -214,6 +214,66 @@
         "data": "ECB {flow} {key}"
       }
     },
+    "de": {
+      "name": "Europäische Zentralbank (EZB)",
+      "publisher": "Europäische Zentralbank",
+      "description": "Wechselkurse, Zinsen, Inflation und andere Statistiken aus dem ECB Data Portal im Format SDMX-JSON. Jede Beobachtung wird eine Zeile mit den Codes und Namen des Reihenschlüssels, der Periode und dem Wert.",
+      "endpoints": {
+        "exchange": {
+          "name": "Wechselkurse gegenüber dem Euro",
+          "description": "Die Referenzkurse der EZB: wie viele Einheiten der Währung ein Euro kostet. Währungen und Häufigkeit wählen; abgerufen wird der Durchschnittskurs je Periode.",
+          "params": {
+            "freq": {
+              "label": "Häufigkeit",
+              "options": {
+                "D": "Tag",
+                "M": "Monat",
+                "A": "Jahr"
+              }
+            },
+            "currency": {
+              "label": "Währungen",
+              "help": "ISO-Codes, durch Kommas getrennt, zum Beispiel SEK,NOK,USD."
+            },
+            "startPeriod": {
+              "label": "Ab Periode"
+            },
+            "endPeriod": {
+              "label": "Bis Periode"
+            },
+            "lastNObservations": {
+              "label": "Nur die letzten n Beobachtungen"
+            }
+          }
+        },
+        "data": {
+          "name": "Reihe abrufen (SDMX)",
+          "description": "Beliebiger Datenfluss und Reihenschlüssel aus dem ECB Data Portal. Beispiele: FM mit B.U2.EUR.4F.KR.MRR_FR.LEV liefert den Hauptrefinanzierungssatz, ICP mit M.SE+DK+FI.N.000000.4.ANR die Inflation. Schlüssel stehen auf data.ecb.europa.eu.",
+          "params": {
+            "flow": {
+              "label": "Datenfluss"
+            },
+            "key": {
+              "label": "Reihenschlüssel",
+              "help": "Die Codes der Dimensionen, durch Punkte getrennt; + wählt mehrere Codes, und eine leere Stelle wählt alle."
+            },
+            "startPeriod": {
+              "label": "Ab Periode"
+            },
+            "endPeriod": {
+              "label": "Bis Periode"
+            },
+            "lastNObservations": {
+              "label": "Nur die letzten n Beobachtungen"
+            }
+          }
+        }
+      },
+      "dataset": {
+        "exchange": "EZB-Wechselkurse {currency}",
+        "data": "EZB {flow} {key}"
+      }
+    },
     "da": {
       "name": "Den Europæiske Centralbank (ECB)",
       "publisher": "Den Europæiske Centralbank",

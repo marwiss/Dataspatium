@@ -16,6 +16,8 @@
   const run = async (assert, name, args) => { const got = await commands.run(name, args, yes); assert.ok(got.ok, name + ': ' + got.error); return got.result; };
   const refused = async (assert, name, args, text) => { const bad = await commands.run(name, args, yes); assert.ok(!bad.ok && bad.error === text, JSON.stringify([bad, text])); };
 
+  /** A sheet's settings are kept beside the model, so its time of saving moves as when the form saves them; the file and the tables do not. */
+  const sha = async (bytes) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes)))).join();
   test('commands-sheets: every setting is told in both languages, and what is not taken is found', async (assert) => {
     const all = (await run(assert, 'list_sheet_settings', {})).settings; assert.equal(all.length, Object.keys(settings.SETTINGS).length);
     for (const x of all) assert.ok(x.about && !x.about.startsWith('sheetset.') && x.value, JSON.stringify(x));
@@ -30,7 +32,7 @@
   });
 
   test('commands-sheets: a sheet is added, changed and taken away, an open form follows, and the model stays as it is', async (assert) => {
-    const m = await model('Ritbladshuset'); await datasets.flushSaves(); const was = await datasets.version(m.id);
+    const m = await model('Ritbladshuset'); const file = async () => sha((await D.require('data/model').original(m.id)).bytes); const was = [await file(), datasets.contentMarker(m.id)];
     const first = await run(assert, 'list_sheets', { dataset: m.id }); assert.equal(first.defined, false); assert.ok(first.sheets.length >= 7 && first.storeys.length, JSON.stringify(first.storeys)); const storey = first.storeys[0]; const n = first.sheets.length;
     const no = await commands.run('add_sheet', { dataset: m.id, settings: { kind: 'plan', storey } }); assert.ok(!no.ok && no.refused, 'never without the person');
     const own = { kind: 'plan', storey: storey.toUpperCase(), name: 'Bygglovsplan', paper: 'A2', scale: 50, text: 3.5, notes: [{ text: 'Ny dörr', at: [1, 2], to: [2, 0.2] }], signs: [{ kind: 'level', points: [[1, 1]], text: '+0,00' }], tags: [{ cls: 'IFCWALL', paths: ['Name'] }], styles: 'app', legend: true };
@@ -55,7 +57,7 @@
       assert.ok(Array.from(form.side.querySelectorAll('option')).some((o) => /Ändrad utifrån/.test(o.textContent || '')) || form.side.innerHTML.includes('Ändrad utifrån'), 'the form has the changed sheet ' + !!scale());
     } finally { form.dispose(); }
     const gone = await run(assert, 'delete_sheet', { dataset: m.id, sheet: 1 }); assert.deepEqual([gone.deleted.name, gone.sheets], ['Ändrad utifrån', n]);
-    await datasets.flushSaves(); assert.equal(await datasets.version(m.id), was, 'the model itself is not changed');
+    assert.deepEqual([await file(), datasets.contentMarker(m.id)], was, 'the model itself is not changed');
     return 'ok';
   }, 120000);
 
@@ -72,6 +74,39 @@
     const pdf = await run(assert, 'render_sheet', { dataset: m.id, sheet: 2, format: 'pdf' }); assert.equal((await commands.take(pdf.file).blob.text()).slice(0, 5), '%PDF-');
     const bare = await run(assert, 'update_title_block', { dataset: m.id, logo: '', property: '' }); assert.deepEqual(bare.title_block, { property: null, drawn: null, responsible: null, logo: false });
     return got.note || 'ok';
+  }, 180000);
+
+  test('commands-sheets: many sheets in one go, counted before they are made and shown one by one in the question (P-2841)', async (assert) => {
+    const m = await model('Många blad'); const n = (await run(assert, 'list_sheets', { dataset: m.id })).sheets.length;
+    const args = { dataset: m.id, of: 'walls', settings: { scale: 50, paper: 'A3' }, name: 'A-{nnn} {room}, {side} ({detail})', start: 7 };
+    const told = await run(assert, 'check_sheets', args); assert.deepEqual([told.sheets, told.views, told.rooms, told.left_out], [2, 8, 2, []], JSON.stringify(told)); assert.ok(/^A-007 .*\(1\)$/.test(told.list[0].titles[0]) && /^A-008 .*\(4\)$/.test(told.list[1].titles[3]), JSON.stringify(told.list));
+    assert.equal((await run(assert, 'list_sheets', { dataset: m.id })).sheets.length, n, 'counting makes nothing');
+    const asked = await commands.explain('create_sheets', args); assert.deepEqual(asked.steps.map((x) => x.title), told.list.map((x) => x.titles.join(', ')));
+    const got = await run(assert, 'create_sheets', args); assert.deepEqual([got.sheets, got.views, got.total, got.list], [2, 8, n + 2, told.list]);
+    const all = (await run(assert, 'list_sheets', { dataset: m.id })).sheets; assert.ok(all[n].settings.also.length === 3 && all[n].settings.also.every((x) => x.scale === 50 && x.interior && !x.paper), JSON.stringify(all[n]).slice(0, 400));
+    const drawn = await run(assert, 'render_sheet', { dataset: m.id, sheet: n + 1, format: 'svg' }); assert.ok((await commands.take(drawn.file).blob.text()).includes('A-007'));
+    const north = await run(assert, 'check_sheets', { dataset: m.id, of: 'walls', sides: ['n'], per_sheet: 6 }); assert.deepEqual([north.sheets, north.views], [2, 2], 'a room never shares a sheet with another');
+    const rooms = await run(assert, 'create_sheets', { dataset: m.id, of: 'rooms', per_sheet: 2, before: 1, settings: { scale: 50 } }); assert.deepEqual([rooms.sheets, rooms.views, rooms.list[0].sheet], [1, 2, 1]);
+    const first = (await run(assert, 'list_sheets', { dataset: m.id })).sheets[0].settings; assert.ok(first.kind === 'plan' && first.crop.length === 4 && first.crop[2] - first.crop[0] > 5 && first.crop[2] - first.crop[0] < 9, JSON.stringify(first.crop));
+    const plans = await run(assert, 'check_sheets', { dataset: m.id, of: 'storeys', settings: { kind: 'ceiling' } }); assert.deepEqual([plans.sheets, plans.rooms], [(await run(assert, 'list_sheets', { dataset: m.id })).storeys.length, 0]);
+    await refused(assert, 'create_sheets', { dataset: m.id, of: 'storeys', settings: { crop: [0, 0, 1, 1] } }, t('commands.sheet.err.own', { name: 'crop' }));
+    await refused(assert, 'check_sheets', { dataset: m.id, of: 'walls', settings: { paper: 'A4' } }, t('commands.sheet.err.value', { name: 'paper', value: settings.SETTINGS.paper[0] }));
+    const bad = await commands.run('check_sheets', { dataset: m.id, of: 'rooms', rooms: ['Bastun'] }); assert.ok(!bad.ok && bad.error.includes('Bastun'), JSON.stringify(bad));
+    return JSON.stringify(told.list[0].titles);
+  }, 180000);
+
+  test('commands-sheets: an export takes some of the sheets, another paper and scale, and says what a format does not take (P-2841)', async (assert) => {
+    const m = await model('Exporthuset'); const all = (await run(assert, 'list_sheets', { dataset: m.id })).sheets; const storey = all[0].settings.storey;
+    const svg = async (args) => { const got = await run(assert, 'export_dataset', Object.assign({ dataset: m.id, format: 'model-drawings-svg' }, args)); return commands.take(got.files[0]).blob.text(); };
+    const width = (text) => Number(/viewBox="[-\d.]+ [-\d.]+ ([\d.]+)/.exec(text)[1]); const pages = (text) => (text.match(/id="ms\d+-/g) || []).map((x) => x.slice(4)).filter((x, i, a) => a.indexOf(x) === i).length;
+    const one = await svg({ sheets: [2] }); const big = await svg({ sheets: [2], paper: 'A1', scale: 50 }); assert.ok(width(big) / width(one) > 1.9 && width(big) / width(one) < 2.1, `${width(one)} → ${width(big)}`); assert.ok(big.includes('1:50') && !one.includes('1:50 '), 'the scale is told');
+    const two = await svg({ sheets: [3, 1, 3] }); assert.equal(pages(two), 2, 'each once'); const plans = await svg({ storeys: [storey.toUpperCase()] }); assert.equal(pages(plans), 1);
+    assert.deepEqual((await run(assert, 'list_sheets', { dataset: m.id })).sheets, all, 'the sheets themselves stay');
+    const pdf = await run(assert, 'export_dataset', { dataset: m.id, format: 'model-drawings', sheets: [1] }); assert.equal(((await commands.take(pdf.files[0]).blob.text()).match(/\/Type \/Page\b/g) || []).length, 1);
+    const with_ = (more) => Object.assign({ dataset: m.id, format: 'model-drawings' }, more);
+    await refused(assert, 'export_dataset', with_({ sheets: [99] }), t('commands.sheet.err.number', { n: 99, of: all.length })); await refused(assert, 'export_dataset', with_({ paper: 'A0' }), t('commands.export.err.value', { name: 'paper', value: 'A0', list: drawings.PAPERS.join(', ') }));
+    await refused(assert, 'export_dataset', { dataset: m.id, format: 'csv', scale: 50 }, t('commands.export.err.format', { name: 'scale', format: 'csv' })); await refused(assert, 'export_dataset', with_({ sheets: [all.length], storeys: [storey] }), t('commands.export.err.none'));
+    return `${pages(two)} · ${width(big)}`;
   }, 180000);
 
   test('commands-sheets: cleanup', async () => { for (const id of made) await datasets.remove(id).catch(() => {}); });

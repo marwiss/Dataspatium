@@ -73,6 +73,26 @@
         "pagaende": "Helsingborg detailed plans in progress"
       },
       "notes": "The service does not answer browsers at other addresses (no CORS, measured 2026-12-23), so it is reached through the bridge on the computer."
+    },
+    "de": {
+      "name": "Helsingborg: geltende und laufende Bebauungspläne (detaljplaner)",
+      "publisher": "Stadt Helsingborg",
+      "description": "Etwa 1 730 Gebiete mit geltenden Bebauungsplänen in Helsingborg mit dem Aktenzeichen des Plans und etwa 65 laufende Bebauungspläne mit Name, Zweck, Etappe und Daten. Die Festsetzungen der Pläne sind nicht enthalten. Ohne Schlüssel.",
+      "endpoints": {
+        "gallande": {
+          "name": "Geltende Bebauungspläne",
+          "description": "Die ganze Gemeinde kommt in einer Antwort, etwa 2.9 MB."
+        },
+        "pagaende": {
+          "name": "Laufende Bebauungspläne",
+          "description": "Die Gebiete sind vorläufig und können sich ändern, während der Plan aufgestellt wird."
+        }
+      },
+      "dataset": {
+        "gallande": "Helsingborg geltende Bebauungspläne",
+        "pagaende": "Helsingborg laufende Bebauungspläne"
+      },
+      "notes": "Der Dienst antwortet Browsern unter anderen Adressen nicht (kein CORS, gemessen 2026-12-23) und wird daher über die Brücke auf dem Computer erreicht."
     }
   }
 }

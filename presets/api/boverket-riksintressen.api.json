@@ -31,6 +31,11 @@
       "name": "Boverket national interests",
       "description": "The national interests under chapters 3 and 4 of the Swedish Environmental Code that are mapped, gathered by Boverket from the authorities responsible for them. The maps may be out of date.",
       "notes": "The layers are read from the service when the source is opened. The groups thermal power, energy distribution, water supply, waste and electronic communication are empty in the service: not mapped, which does not mean that there is no national interest."
+    },
+    "de": {
+      "name": "Boverket nationale Interessen (riksintressen)",
+      "description": "Die kartierten nationalen Interessen nach Kapitel 3 und 4 des schwedischen Umweltgesetzbuchs (miljöbalken), von Boverket bei den zuständigen Behörden gesammelt. Die Karten können veraltet sein.",
+      "notes": "Die Ebenen werden beim Öffnen der Quelle vom Dienst gelesen. Die Gruppen Wärmekraft, Energieverteilung, Wasserversorgung, Abfall und elektronische Kommunikation sind im Dienst leer: nicht kartiert, was nicht heißt, dass es dort kein nationales Interesse gibt."
     }
   }
 }

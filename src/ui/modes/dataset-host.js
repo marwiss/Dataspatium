@@ -35,7 +35,7 @@
     /** @param {any} ctx shell context @param {{id: string, draw?: boolean}} mode the mode's id; draw: Rita @returns {{id: string, activate: (slots: any) => void, deactivate: () => void}} */
     function create(ctx, mode) {
       const { ui, services, store, shell } = ctx;
-      let slots = null; let unsubscribe = null; let table = null; let search = ''; let searchTimer = 0; let currentId = null; let hits = null;
+      let slots = null; let unsubscribe = null; let table = null; let search = ''; let searchTimer = 0; let currentId = null; let hits = null; /** Stops hearing of what an AI has changed. */ let unmarks = () => {};
       /**
        * The table's inspector as sections (ui/pane-sections, B-154): one part alone without a heading, several that fold. The
        * kinds' own views (model, plan, map …) draw their inspectors themselves. The table's filter, file and list stand first.
@@ -99,6 +99,7 @@
           // A link to a view of the model shown (P-431).
           else if (changed.includes('openModelView') && state.openModelView && viewId && state.openModelView.datasetId === currentId) { showTable = false; renderMain(current()); }
         });
+        unmarks = D.require('data/ai-marks').subscribe((id) => { if (table && id === currentId) refresh(current()); });
         document.addEventListener('keydown', onTableKey);
         render();
       }
@@ -176,7 +177,7 @@
         const begun = kindView.begun && kindView.state && kindView.state.id === id ? kindView.begun() : '';
         if (begun) keptView.tellLost(ctx, begun);
       }
-      function deactivate() { document.removeEventListener('keydown', onTableKey); stopHits(); closeLoose(); keepView(); slots = null; table = null; currentId = null; if (unsubscribe) unsubscribe(); if (kindView) { kindView.destroy(); kindView = null; kindViewFor = null; } overlays.detach(); }
+      function deactivate() { document.removeEventListener('keydown', onTableKey); stopHits(); closeLoose(); keepView(); slots = null; table = null; currentId = null; if (unsubscribe) unsubscribe(); unmarks(); if (kindView) { kindView.destroy(); kindView = null; kindViewFor = null; } overlays.detach(); }
 
       function current() { const state = store.get(); return state.datasets.find((d) => d.id === state.selectedId) || null; }
 
@@ -778,10 +779,13 @@
         };
         // Jämför versioner's changes shown (ui/bearbeta/model-compare, store compareChanges): a first column names each element's.
         const idAt = changes && changes.datasetId === src ? cols.findIndex((c) => c.name === 'id') : -1;
-        const change = (id) => { const kind = changes.kinds[Number(id)]; return kind ? t('compare.kind.label.' + kind) : ''; }; // blank, not 'tom', for no change
+        // What an AI has just changed in a table's rows (data/ai-marks) has the same column, and its rows and cells are marked.
+        const byRow = idAt < 0 ? D.require('data/ai-marks').of(src) : null; const rowMarks = byRow && byRow.by === 'rows' && Object.keys(byRow.kinds).length ? byRow : null;
+        const change = (id) => { const kind = (rowMarks || changes).kinds[Number(id)]; return kind ? t('compare.kind.label.' + kind) : ''; }; // blank, not 'tom', for no change
         const colNames = D.require('data/column-names'); const home = src === ds.id ? ds : store.get().datasets.find((d) => d.id === src) || null;
+        const marked = (/** @type {any[]} */ r) => Object.assign([change(r[0])].concat(r.slice(1)), { change: rowMarks.kinds[r[0]], changed: rowMarks.cells[r[0]] });
         const data = {
-          columns: (idAt >= 0 ? [{ key: CHANGE_KEY, label: t('compare.column'), type: 'text', readonly: true, description: t('compare.column.tip'),
+          columns: (idAt >= 0 || rowMarks ? [{ key: CHANGE_KEY, label: t('compare.column'), type: 'text', readonly: true, description: t(rowMarks || changes.ai ? 'ailog.column.tip' : 'compare.column.tip'),
             tones: { [t('compare.kind.label.removed')]: 'error', [t('compare.kind.label.changed')]: 'warn', [t('compare.kind.label.added')]: 'ok' } }] : [])
             .concat(cols.map((c) => ({ key: c.name, label: colNames.labelOf(c, home), type: c.type, description: colNames.aboutOf(c, home), unit: c.unit }))),
           rowCount: total + others.length,
@@ -791,7 +795,7 @@
             const rest = others.slice(Math.max(0, start - own), Math.max(0, start + wanted - own));
             if (!count) return rest;
             const rows = found && !(sort && sort.key !== CHANGE_KEY) ? await found.page(start, count, true) : await services.datasets.query(src, { limit: count, offset: start, search: asked.search, nulls: asked.nulls, where, orderBy: sort && sort.key !== CHANGE_KEY ? sort.key : undefined, dir: sort ? sort.dir : undefined, withRowId: true });
-            return rows.map((r, i) => { rowIds.set(start + i, r[0]); return idAt >= 0 ? [change(r[1 + idAt])].concat(r.slice(1)) : r.slice(1); }).concat(rest);
+            return rows.map((r, i) => { rowIds.set(start + i, r[0]); return idAt >= 0 ? [change(r[1 + idAt])].concat(r.slice(1)) : rowMarks ? marked(r) : r.slice(1); }).concat(rest);
           },
         };
         // After the first load, keep the scroll position and selection (saves happen 1.5 s after an edit).
@@ -944,7 +948,7 @@
         return { column: column.name };
       }
 
-      return { id: mode.id, activate, deactivate };
+      return { id: mode.id, activate, deactivate, /** The name of what is half drawn in the view, or ''. */ begun: () => (kindView && kindView.begun ? kindView.begun() : '') };
     }
     return { create };
   });

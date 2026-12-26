@@ -15,6 +15,12 @@
   "notes": "Ange källa: Statistikcentralen.",
   "i18n": {
     "en": { "name": "Statistics Finland StatFin", "publisher": "Statistics Finland (Tilastokeskus)", "description": "Finland's official statistics: population, labour market, economy, housing, environment and more, in Finnish, Swedish and English. Browse the subject tree, pick a table and values per variable. At most 100,000 cells per request; larger selections are split automatically.", "notes": "Cite the source: Statistics Finland." },
+    "de": {
+      "name": "Statistik Finnland StatFin",
+      "publisher": "Statistik Finnland (Tilastokeskus)",
+      "description": "Die amtliche Statistik Finnlands: Bevölkerung, Arbeitsmarkt, Wirtschaft, Wohnen, Umwelt und mehr, auf Finnisch, Schwedisch und Englisch. Im Themenbaum blättern, eine Tabelle und Werte je Variable wählen. Höchstens 100 000 Zellen je Abfrage; größere Auswahlen werden automatisch geteilt.",
+      "notes": "Quellenangabe: Statistics Finland."
+    },
     "da": { "name": "Statistikcentralen StatFin", "publisher": "Statistikcentralen (Tilastokeskus)", "description": "Finlands officielle statistik: befolkning, arbejdsmarked, økonomi, boliger, miljø og meget mere, på finsk, svensk og engelsk. Gennemse emnetræet, vælg tabel og værdier pr. variabel. Højst 100 000 celler pr. kald; større udvalg opdeles automatisk.", "notes": "Angiv kilde: Statistikcentralen." },
     "nb": { "name": "Statistikcentralen StatFin", "publisher": "Statistikcentralen (Tilastokeskus)", "description": "Finlands offisielle statistikk: befolkning, arbeidsmarked, økonomi, bolig, miljø og mer, på finsk, svensk og engelsk. Bla i emnetreet, velg tabell og verdier per variabel. Høyst 100 000 celler per kall; større utvalg deles opp automatisk.", "notes": "Oppgi kilde: Statistikcentralen." },
     "fi": { "name": "Tilastokeskus StatFin", "publisher": "Tilastokeskus", "description": "Suomen virallinen tilasto: väestö, työmarkkinat, talous, asuminen, ympäristö ja paljon muuta suomeksi, ruotsiksi ja englanniksi. Selaa aihepuuta, valitse taulukko ja arvot muuttujittain. Enintään 100 000 solua per pyyntö; suuremmat valinnat jaetaan automaattisesti.", "notes": "Mainitse lähde: Tilastokeskus." },

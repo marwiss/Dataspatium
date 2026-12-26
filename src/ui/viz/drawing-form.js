@@ -21,7 +21,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/viz/drawing-form', ['ui/base', 'ui/basic', 'ui/overlays', 'data/model-drawings', 'data/datasets', 'analysis/schedule', 'ui/viz/drawing-parts', 'ui/viz/drawing-sets', 'ui/viz/drawing-lists', 'ui/viz/drawing-rooms', 'ui/viz/section-browser', 'ui/viz/profile-fields', 'ui/viz/sheet-run-form', 'ui/viz/drawing-tags', 'ui/viz/drawing-services', 'ui/viz/drawing-linked', 'ui/viz/drawing-block', 'ui/viz/drawing-clashes'], (base, basic, overlays, drawings, datasets, schedule, partsMod, setsMod, listsMod, roomsMod, acrossMod, profilesMod, runs, tagsMod, servicesMod, linkedMod, blockMod, clashesMod) => {
+  D.define('ui/viz/drawing-form', ['ui/base', 'ui/basic', 'ui/overlays', 'data/model-drawings', 'data/datasets', 'analysis/schedule', 'ui/viz/drawing-parts', 'ui/viz/drawing-sets', 'ui/viz/drawing-lists', 'ui/viz/drawing-rooms', 'ui/viz/section-browser', 'ui/viz/profile-fields', 'ui/viz/sheet-run-form', 'ui/viz/drawing-tags', 'ui/viz/drawing-services', 'ui/viz/drawing-linked', 'ui/viz/drawing-block', 'ui/viz/drawing-clashes', 'ui/viz/drawing-look'], (base, basic, overlays, drawings, datasets, schedule, partsMod, setsMod, listsMod, roomsMod, acrossMod, profilesMod, runs, tagsMod, servicesMod, linkedMod, blockMod, clashesMod, lookMod) => {
     const { h, t, i18n, replace } = base;
     /** How long after a change the preview is drawn again and the definition kept (ms). */
     const WAIT = 400;
@@ -118,6 +118,7 @@
       const preview = h('div', { class: 'dm-stack-sm' }, zoom.el, h('div', { class: 'dm-row-wrap' }, about, cancel), clashes.el, waitEl);
       const sets = setsMod.create({ id, all: () => def.drawings, definition: () => drawings.normalise(def, storeys), titleOf, changed: () => later(true), render: () => { if (!gone) render(); }, say: (text) => { about.textContent = text || told; } });
       const linked = linkedMod.create({ id, all: () => def.drawings, changed: () => later(true), render: () => { if (!gone && def) render(); } });
+      const looks = lookMod.create({ id, all: () => def.drawings, changed: () => later(true), render: () => { if (!gone && def) render(); }, choose: (...a) => choose(...a), number: (...a) => number(...a), built: () => built });
       const tags = tagsMod.create({ id, changed: () => later(true), render: () => { if (!gone && def) render(); }, say: (text) => { about.textContent = text || told; }, built: () => built, pick: (words, test, done) => parts.pick(words, false, done, undefined, false, 0, test) });
       const profiles = profilesMod.create({ id, say: (words) => { about.textContent = words; }, render: () => { if (!gone && def) render(); }, choose: (...a) => choose(...a), number: (...a) => number(...a), changed: () => later(true), add: (list) => { def.drawings.splice(state.index + 1, 0, ...list); goTo(state.index + 1); } });
       const services = servicesMod.create({ id, changed: () => later(true), render: () => { if (!gone && def) render(); }, choose: (...a) => choose(...a), add: (list) => { def.drawings.splice(state.index + 1, 0, ...list); goTo(state.index + 1); } });
@@ -232,7 +233,7 @@
         const write = options.ctx ? basic.button({ label: t('drawing.form.write'), icon: 'save', size: 'sm', loading: writing, title: t('drawing.form.write.hint'), 'data-drawing-write': '', onClick: () => writeAll() }) : null;
         const list = basic.button({ label: t('drawing.list.title'), icon: 'list', size: 'sm', loading: listing, title: t('drawing.list.hint'), 'data-drawing-list-show': '', onClick: () => showList() });
         replace(side, pick, h('div', { class: 'dm-form-grid' }, ...fields),
-          ...parts.sections(d), ...tags.sections(d), ...services.sections(d), ...linked.sections(d), ...lists.sections(d), ...block.sections(d), ...sets.sections(d),
+          ...parts.sections(d), ...tags.sections(d), ...services.sections(d), ...looks.sections(d), ...linked.sections(d), ...lists.sections(d), ...block.sections(d), ...sets.sections(d),
           h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), code, drawn ? rule : null),
           h('div', { class: 'dm-row-wrap' }, add, addSchedule, addRoom, addAcross, lined ? profiles.button() : null, lined ? runs.button({ id, storey: () => storeys[0] || '', say: (words) => { about.textContent = words; }, add: (list) => { def.drawings.splice(state.index + 1, 0, ...list); goTo(state.index + 1); } }) : null, remove, write, list),
           listEl,

@@ -159,14 +159,16 @@
     /**
      * What the drawing's lines and hatchings mean, only what is on it.
      * @param {{cuts?: any[], cut?: boolean, seen?: any[], above?: any[], style: (id: any) => any, paint?: ((material: string) => any)|null, doors?: boolean, sections?: boolean,
-     *   details?: boolean, crop?: boolean, grid?: boolean, levels?: boolean, ground?: string[], hidden?: any, keynotes?: boolean}} o
+     *   details?: boolean, crop?: boolean, grid?: boolean, levels?: boolean, ground?: string[], hidden?: any, keynotes?: boolean, look?: any}} o
      *   what the drawing cuts, sees and has over its cut; hidden the hidden lines' look when it has them; ground the kinds of its lines
      */
     function legendSection(o) {
       const items = []; const looks = new Map();
       for (const c of o.cuts || []) {
         if (c.told) continue;
-        const names = c.stack ? c.stack.layers.map((l) => l.material) : [o.style(c.id).material];
+        const own = o.style(c.id);
+        if (own.paint !== undefined) { if (own.paint && own.material) { const key = JSON.stringify([own.paint.fill, own.paint.lines]); if (!looks.has(key)) looks.set(key, { paint: own.paint, names: new Set() }); looks.get(key).names.add(clean(own.material)); } continue; }
+        const names = c.stack ? c.stack.layers.map((l) => l.material) : [own.material];
         for (const name of names) {
           const paint = name && o.paint ? o.paint(name) : null;
           if (!paint || !(paint.fill || paint.lines.length)) continue;
@@ -176,8 +178,8 @@
         }
       }
       for (const x of looks.values()) items.push(hatchItem(x.paint, sorted(Array.from(x.names))));
-      if (o.cut || (o.cuts || []).length) items.push(lineItem('cut', 0.5));
-      if ((o.seen || []).some((e) => e.edges.length)) items.push(lineItem('seen', 0.25));
+      if (o.cut || (o.cuts || []).length) items.push(lineItem('cut', o.look && o.look.cut ? o.look.cut : 0.5, o.look && o.look.ink ? o.look.ink : INK));
+      if ((o.seen || []).some((e) => e.edges.length)) items.push(lineItem('seen', o.look && o.look.seen ? o.look.seen : 0.25, o.look && o.look.ink ? o.look.ink : INK));
       if ((o.above || []).some((e) => e.edges.length)) items.push(lineItem('above', 0.18, INK, [2, 1]));
       if (o.hidden && (o.seen || []).some((e) => e.dark && e.dark.length)) items.push(lineItem('hidden', o.hidden.width, INK, o.hidden.dash));
       const marks = new Map();

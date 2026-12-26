@@ -33,6 +33,36 @@
   "notes": "Ange källa: Veðurstofa Íslands.",
   "i18n": {
     "en": { "name": "Icelandic Met Office: weather observations", "publisher": "Icelandic Met Office (Veðurstofa Íslands)", "description": "Latest observations from Iceland's weather stations: temperature (T), wind speed (F), wind direction (D), gusts (FX, FG), precipitation (R), weather (W) and visibility (V). Station numbers are listed on vedur.is under Stöðvar; 1 = Reykjavík, 422 = Akureyri, 571 = Egilsstaðir airport, 990 = Keflavík airport.", "notes": "Cite the source: Icelandic Met Office.", "endpoints": { "obs": { "name": "Observations", "description": "One row per station with the latest observation.", "params": { "ids": { "label": "Station numbers (semicolons between)" }, "params": { "label": "Parameters (semicolons between, empty gives all)" }, "lang": { "label": "Language", "options": { "is": "Icelandic", "en": "English" } } } } }, "dataset": { "obs": "Icelandic Met Office observations {ids}" } },
+    "de": {
+      "name": "Isländisches Wetteramt: Wetterbeobachtungen",
+      "publisher": "Isländisches Wetteramt (Veðurstofa Íslands)",
+      "description": "Neueste Beobachtungen der Wetterstationen Islands: Temperatur (T), Windgeschwindigkeit (F), Windrichtung (D), Böen (FX, FG), Niederschlag (R), Wetter (W) und Sicht (V). Die Stationsnummern stehen auf vedur.is unter Stöðvar; 1 = Reykjavík, 422 = Akureyri, 571 = Flughafen Egilsstaðir, 990 = Flughafen Keflavík.",
+      "notes": "Quellenangabe: Icelandic Met Office.",
+      "endpoints": {
+        "obs": {
+          "name": "Beobachtungen",
+          "description": "Eine Zeile je Station mit der neuesten Beobachtung.",
+          "params": {
+            "ids": {
+              "label": "Stationsnummern (durch Semikolons getrennt)"
+            },
+            "params": {
+              "label": "Parameter (durch Semikolons getrennt, leer liefert alle)"
+            },
+            "lang": {
+              "label": "Sprache",
+              "options": {
+                "is": "Isländisch",
+                "en": "Englisch"
+              }
+            }
+          }
+        }
+      },
+      "dataset": {
+        "obs": "Isländisches Wetteramt Beobachtungen {ids}"
+      }
+    },
     "da": { "name": "Veðurstofa Íslands: vejrobservationer", "publisher": "Veðurstofa Íslands (Islands meteorologiske institut)", "description": "Seneste observationer fra Islands vejrstationer: temperatur (T), vindhastighed (F), vindretning (D), vindstød (FX, FG), nedbør (R), vejr (W) og sigtbarhed (V). Stationsnumre findes på vedur.is under Stöðvar; 1 = Reykjavík, 422 = Akureyri, 571 = Egilsstaðir lufthavn, 990 = Keflavík lufthavn.", "notes": "Angiv kilde: Veðurstofa Íslands.", "endpoints": { "obs": { "name": "Observationer", "description": "Én række pr. station med den seneste observation.", "params": { "ids": { "label": "Stationsnumre (semikolon imellem)" }, "params": { "label": "Parametre (semikolon imellem, tomt giver alle)" }, "lang": { "label": "Sprog", "options": { "is": "Islandsk", "en": "Engelsk" } } } } }, "dataset": { "obs": "Veðurstofa observationer {ids}" } },
     "nb": { "name": "Veðurstofa Íslands: værobservasjoner", "publisher": "Veðurstofa Íslands (Islands meteorologiske institutt)", "description": "Siste observasjoner fra Islands værstasjoner: temperatur (T), vindhastighet (F), vindretning (D), vindkast (FX, FG), nedbør (R), vær (W) og sikt (V). Stasjonsnumre finnes på vedur.is under Stöðvar; 1 = Reykjavík, 422 = Akureyri, 571 = Egilsstaðir lufthavn, 990 = Keflavík lufthavn.", "notes": "Oppgi kilde: Veðurstofa Íslands.", "endpoints": { "obs": { "name": "Observasjoner", "description": "Én rad per stasjon med den siste observasjonen.", "params": { "ids": { "label": "Stasjonsnumre (semikolon mellom)" }, "params": { "label": "Parametere (semikolon mellom, tomt gir alle)" }, "lang": { "label": "Språk", "options": { "is": "Islandsk", "en": "Engelsk" } } } } }, "dataset": { "obs": "Veðurstofa observasjoner {ids}" } },
     "fi": { "name": "Islannin ilmatieteen laitos: säähavainnot", "publisher": "Veðurstofa Íslands (Islannin ilmatieteen laitos)", "description": "Viimeisimmät havainnot Islannin sääasemilta: lämpötila (T), tuulen nopeus (F), tuulen suunta (D), puuskat (FX, FG), sade (R), sää (W) ja näkyvyys (V). Asemanumerot löytyvät vedur.is-sivustolta kohdasta Stöðvar; 1 = Reykjavík, 422 = Akureyri, 571 = Egilsstaðirin lentoasema, 990 = Keflavíkin lentoasema.", "notes": "Mainitse lähde: Veðurstofa Íslands.", "endpoints": { "obs": { "name": "Havainnot", "description": "Yksi rivi per asema viimeisimmällä havainnolla.", "params": { "ids": { "label": "Asemanumerot (puolipisteet välissä)" }, "params": { "label": "Parametrit (puolipisteet välissä, tyhjä antaa kaikki)" }, "lang": { "label": "Kieli", "options": { "is": "Islanti", "en": "Englanti" } } } } }, "dataset": { "obs": "Veðurstofa havainnot {ids}" } },

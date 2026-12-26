@@ -16,3 +16,5 @@ presets/exempeldata/ac20-fzk-haus.ifc -text
 # The test runs on GitHub are not part of the release ZIP.
 .github/** export-ignore
 .github export-ignore
+# Windows reads a command file by its line ends.
+*.cmd text eol=crlf

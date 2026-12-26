@@ -27,6 +27,11 @@
       "description": "The soil map 1:25,000–1:100,000 from the Geological Survey of Sweden: base layer, top surface layer, landforms, bouldery ground, lines and points. Choose a layer and fetch the features with geometry; limit by an area (bbox). SGU's bedrock, wells and groundwater aquifers are in the list of ready-made geodata sources.",
       "notes": "The layers are read from the service when the source is opened (GetCapabilities or the service directory). Answers are GeoJSON in WGS 84 and open as maps."
     },
+    "de": {
+      "name": "SGU Bodenarten (OGC API Features)",
+      "description": "Die Bodenkarte 1:25 000–1:100 000 der schwedischen geologischen Behörde SGU: Grundschicht, dünne Deckschicht, Landformen, blockreicher Boden, Linien und Punkte. Eine Ebene wählen und die Objekte mit Geometrie abrufen; auf ein Gebiet (bbox) begrenzen. Festgestein, Brunnen und Grundwasserleiter von SGU stehen in der Liste der fertigen Geodatenquellen.",
+      "notes": "Die Ebenen werden beim Öffnen der Quelle vom Dienst gelesen (GetCapabilities oder das Dienstverzeichnis). Die Antworten sind GeoJSON in WGS 84 und öffnen sich als Karten."
+    },
     "da": {
       "notes": "Lagene hentes fra tjenesten, når kilden åbnes (GetCapabilities henholdsvis tjenestekataloget). Svarene er GeoJSON i WGS 84 og åbnes som kort.",
       "name": "SGU soils (OGC API Features)"

@@ -99,6 +99,44 @@
         "symboler": { "name": "Symbols", "description": "Symbol designations with links to raster and vector images." }
       }
     },
+    "de": {
+      "name": "Boverket Planbestämmelsekatalogen (Katalog der Festsetzungen)",
+      "description": "Der Katalog von Boverket mit den Festsetzungen in Bebauungsplänen: eine Festsetzung über ihre UUID nachschlagen (auf sie verweisen digitale Bebauungspläne), Ausgaben, Farben, Nutzungsformen, Kategorien und Symbole auflisten. Offene API ohne Schlüssel; Boverket und Planbestämmelsekatalogen als Quelle nennen. Die App enthält eine Kopie des Katalogs zum Nachschlagen ohne Netz.",
+      "notes": "Der Katalog liegt auch als Kopie in der App (Ausgabe 20251201), zum Nachschlagen in der Planansicht ohne Netz. Der ganze Katalog in einer Antwort (/release/full/platt/aktuell) hat 13 MB und wird hier nicht abgerufen.",
+      "endpoints": {
+        "bestammelse": {
+          "name": "Festsetzung (aktuelle Ausgabe)",
+          "description": "Eine Festsetzung in flacher Form: Wortlaut, Code, Bezeichnung, Nutzungsform, Kategorie, Farbe, Gültigkeit sowie Vorschrift und allgemeine Empfehlung von Boverket.",
+          "params": {
+            "id": {
+              "label": "UUID der Festsetzung"
+            }
+          }
+        },
+        "releaser": {
+          "name": "Ausgaben",
+          "description": "Veröffentlichte Ausgaben des Katalogs, die neueste zuerst."
+        },
+        "farger": {
+          "name": "Farben",
+          "description": "Der Wertebereich der Farben auf der Plankarte."
+        },
+        "anvandningsformer": {
+          "name": "Nutzungsformen",
+          "description": "Der Wertebereich der Nutzungsformen (öffentliche Fläche, Bauland, Wasserfläche …)."
+        },
+        "kategorier-anvandning": {
+          "name": "Kategorien der Nutzungsfestsetzungen"
+        },
+        "kategorier-egenskap": {
+          "name": "Kategorien der Eigenschaftsfestsetzungen"
+        },
+        "symboler": {
+          "name": "Symbole",
+          "description": "Bezeichnungen der Symbole mit Links zu Raster- und Vektorbildern."
+        }
+      }
+    },
     "da": {
       "name": "Boverket Planbestämmelsekatalogen (katalog over planbestemmelser)",
       "description": "Boverkets katalog over bestemmelser i svenske lokalplaner (detaljplaner): slå en bestemmelse op på dens UUID (den reference digitale planer bærer), vis releaser, farver, anvendelsesformer, kategorier og symboler. Åbent API uden nøgle; angiv Boverket og Planbestämmelsekatalogen som kilde. Appen har en indbygget kopi af kataloget til opslag uden net.",

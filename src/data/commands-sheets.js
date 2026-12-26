@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands-sheets', ['data/datasets', 'data/model-drawings', 'data/sheet-settings', 'data/title-block', 'data/dataset-files'], (datasets, drawings, settings, titleBlock, dsFiles) => {
+  D.define('data/commands-sheets', ['data/datasets', 'data/model-drawings', 'data/sheet-settings', 'data/title-block', 'data/dataset-files', 'data/sheet-sets'], (datasets, drawings, settings, titleBlock, dsFiles, sets) => {
     const t = (k, p) => D.t(k, p); const say = (k, p) => t('commands.sheet.' + k, p);
     /** The width of a sheet's picture, in pixels. */
     const WIDTH = 2400;
@@ -68,6 +68,32 @@
           return Object.assign(row(def.drawings[at], at), { before: shown(was.drawings[at]) });
         },
       });
+      /** What create_sheets makes, before it is made: the sheets, where they go and how many there are. */
+      async function manyOf(a) {
+        const d = await modelDataset(a.dataset); const def = await drawings.read(d.id); const own = settingsOf(a.settings);
+        const at = a.before ? numbered(def, a.before) : def.drawings.length; const storeys = await drawings.storeysIn(d.id);
+        for (const k of ['line', 'crop', 'interior', 'across', 'along', 'also', 'slot', 'name', 'storey', 'detail'].concat(a.of === 'storeys' ? [] : ['kind', 'turn'])) if (own[k] !== undefined && own[k] !== null) throw new Error(say('err.own', { name: k }));
+        const rooms = a.of === 'storeys' ? [] : await (await D.ensure(['kontrollera'], () => D.require('viz/model-sheets'))).interiorsOf(d);
+        const got = sets.plan({ of: a.of, settings: own, storeys: a.storeys, rooms: a.rooms, sides: a.sides, per_sheet: a.per_sheet, name: a.name, start: a.start === undefined ? at + 1 : a.start }, { storeys, rooms });
+        if (!got.sheets.length) throw new Error(say(a.of === 'storeys' ? 'err.nostoreys' : 'err.norooms') + (got.left_out.length ? ' ' + got.left_out.slice(0, 5).join(' ') : ''));
+        // The settings they share are the same on each, so the first says whether they can be taken.
+        const first = got.sheets[0]; await changed(d.id, {}, Object.assign({}, own, first)); const clean = drawings.normalise({ drawings: got.sheets }).drawings;
+        const list = clean.map((x, i) => ({ sheet: at + 1 + i, titles: drawings.onSheet(x).filter(drawings.isDrawing).map(drawings.titleOf) }));
+        return { id: d.id, at, clean, list, answer: { sheets: clean.length, views: got.views, rooms: got.rooms, list: list.slice(0, 100), left_out: got.left_out } };
+      }
+      define({
+        name: 'check_sheets',
+        async run(a) { return (await manyOf(a)).answer; },
+      });
+      define({
+        name: 'create_sheets',
+        // Each sheet with what lies on it stands in the question.
+        async explain(a) { return { steps: (await manyOf(a)).list.map((x) => ({ n: String(x.sheet), title: x.titles.join(', '), args: {} })) }; },
+        async run(a) {
+          const got = await manyOf(a); const def = await drawings.change(got.id, (x) => { x.drawings.splice(got.at, 0, ...got.clean); return x; });
+          return Object.assign(got.answer, { total: def.drawings.length });
+        },
+      });
       define({
         name: 'delete_sheet',
         async run(a) {
@@ -99,8 +125,11 @@
           let blob;
           if (format === 'pdf') blob = await sheets.pdfOf(d.id, o);
           else { blob = await sheets.svgOf(d.id, o); if (format === 'png') { const out = D.require('viz/export'); const text = await blob.text(); blob = await out.svgToPng(text, { scale: WIDTH / out.svgSize(text).width, background: '#ffffff' }); } }
-          const [file] = keep([{ name: D.require('platform/files').safeName(`${d.name} ${drawings.titleOf(def.drawings[at])}`, format), blob }], made);
-          return { file, title: drawings.titleOf(def.drawings[at]), note: note || null };
+          const title = drawings.titleOf(def.drawings[at]); const file = { name: D.require('platform/files').safeName(`${d.name} ${title}`, format), blob };
+          // The picture in the answer (data/picture-answers); a PDF stays a file.
+          const shown = format === 'pdf' ? {} : await ctx.show(await D.require('data/commands-pictures').pictureOf([file]), { datasets: [d], more: title });
+          const [kept] = keep([file], made);
+          return Object.assign({ file: kept, title, note: note || null }, shown);
         },
       });
     }

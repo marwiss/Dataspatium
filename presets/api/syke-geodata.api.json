@@ -27,6 +27,11 @@
       "description": "Protected areas from SYKE (INSPIRE): nature reserves on state and private land, Natura 2000, wilderness areas and protected buildings. Choose a layer and fetch the features. Catchments and watercourses are SYKE vatten in the list of ready-made geodata sources.",
       "notes": "The layers are read from the service when the source is opened (GetCapabilities or the service directory). Answers are GeoJSON in WGS 84 and open as maps."
     },
+    "de": {
+      "name": "Finnisches Umweltinstitut SYKE Schutzgebiete (WFS)",
+      "description": "Schutzgebiete von SYKE (INSPIRE): Naturschutzgebiete auf staatlichem und privatem Land, Natura 2000, Wildnisgebiete und geschützte Gebäude. Eine Ebene wählen und die Objekte abrufen. Einzugsgebiete und Gewässer stehen als SYKE vatten in der Liste der fertigen Geodatenquellen.",
+      "notes": "Die Ebenen werden beim Öffnen der Quelle vom Dienst gelesen (GetCapabilities oder das Dienstverzeichnis). Die Antworten sind GeoJSON in WGS 84 und öffnen sich als Karten."
+    },
     "da": {
       "notes": "Lagene hentes fra tjenesten, når kilden åbnes (GetCapabilities henholdsvis tjenestekataloget). Svarene er GeoJSON i WGS 84 og åbnes som kort.",
       "name": "Finnish Environment Institute SYKE protected areas (WFS)"

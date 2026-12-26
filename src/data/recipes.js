@@ -301,6 +301,8 @@
     function canUndo(id) { const s = undoStacks.get(id); return !!(s && s.length); }
     /** What the last undoable change of a dataset is known by, null without one: whether another change has come since. @param {string} id */
     function undoMark(id) { const s = undoStacks.get(id); return s && s.length ? s[s.length - 1] : null; }
+    /** All that can be undone, oldest first, each known as `undoMark` knows it (data/ai-changes: which of them a command made). @param {string} id @returns {any[]} */
+    const undoMarks = (id) => (undoStacks.get(id) || []).slice();
     function undoLabel(id) { const s = undoStacks.get(id); return s && s.length ? s[s.length - 1].label : ''; }
     function canRedo(id) { const s = redoStacks.get(id); return !!(s && s.length); }
     function redoLabel(id) { const s = redoStacks.get(id); return s && s.length ? s[s.length - 1].label : ''; }
@@ -468,6 +470,6 @@
 
     /** The copies from before the last steps that Ångra holds, newest first; `bytes` reads one, the whole dataset as a file. @param {string} id @returns {Promise<Array<{label: string, bytes: () => Promise<ArrayBuffer>}>>} */
     async function copies(id) { await recall(id); return (undoStacks.get(id) || []).filter((x) => !x.inverse).reverse().map((x) => ({ label: String(x.label || ''), bytes: () => undoKeep.bytesOf(id, x) })); }
-    return { apply, together, copies, preview, undo, redo, recall, canUndo, canRedo, undoMark, undoLabel, redoLabel, steps, standing, onOneRow, replay, toSQL, toR, exportJson, describe };
+    return { apply, together, copies, preview, undo, redo, recall, canUndo, canRedo, undoMark, undoMarks, undoLabel, redoLabel, steps, standing, onOneRow, replay, toSQL, toR, exportJson, describe };
   });
 })();

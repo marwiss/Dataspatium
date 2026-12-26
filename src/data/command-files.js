@@ -76,14 +76,14 @@
 
     /**
      * What a file is made of, for the review when it is handed out. @param {string[]} ids the datasets known to be in it
-     * @param {{format?: string, all?: boolean}} [how] format: the export's, when the file is one dataset's; all: nothing but those datasets is in it
+     * @param {{format?: string, all?: boolean, chosen?: any}} [how] format: the export's, when the file is one dataset's; chosen: the part and the paper it was asked for with (io/export-choice); all: nothing but those datasets is in it
      * @returns {Promise<{of: Array<{id: string, at: string}>, format: string, all: boolean}>}
      */
     async function origin(ids, how = {}) {
       // What waits to be saved is written first: until then a changed dataset has its old `updatedAt`.
       await datasets.flushSaves().catch((/** @type {any} */ err) => D.log('commands', err));
       const metas = await Promise.all(Array.from(new Set(ids.filter(Boolean))).map((id) => datasets.get(id)));
-      return { of: metas.filter(Boolean).map((m) => ({ id: m.id, at: String(m.updatedAt || '') })), format: how.format || '', all: !!(how.all || how.format) };
+      return { of: metas.filter(Boolean).map((m) => ({ id: m.id, at: String(m.updatedAt || '') })), format: how.format || '', all: !!(how.all || how.format), ...(how.chosen ? { chosen: how.chosen } : {}) };
     }
 
     /**
@@ -124,7 +124,7 @@
       if (!scan.changes(tr)) return { name, blob, changed: false };
       const ds = await datasets.get(ids[0]);
       // The selection's file is a model file of its own, cleaned as one; the selection itself may be another by now.
-      const out = made.format === 'model-selection' ? await scan.exportCopy(ds, 'model-original', tr, { model: { bytes: new Uint8Array(await blob.arrayBuffer()), name } }) : await scan.exportCopy(ds, made.format, tr);
+      const out = made.format === 'model-selection' ? await scan.exportCopy(ds, 'model-original', tr, { model: { bytes: new Uint8Array(await blob.arrayBuffer()), name } }) : await scan.exportCopy(ds, made.format, tr, made.chosen || {});
       return { name: out.filename, blob: out.blob, changed: true };
     }
     return { bring, handOut, origin, MAX_BYTES };

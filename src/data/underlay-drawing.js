@@ -70,7 +70,7 @@
     }
 
     /**
-     * @param {any} item an underlay's item @param {{signal?: AbortSignal}} [o]
+     * @param {any} item an underlay's item @param {{signal?: AbortSignal, look?: boolean}} [o] look: with a page's pens and type as `look` (data/pdf-lines)
      * @returns {Promise<{source: any, from: 'dxf'|'pdf'|'scan', scale: {own: number|null, said: number[]}}>} `source` for data/drawing-parts `open`; `scale` the
      *   one the page itself says it has
      */
@@ -92,10 +92,10 @@
         const page = await pageOf(doc, item); const lib = await pdf.load();
         const config = await doc.getOptionalContentConfig().catch(() => null);
         const drawing = await pdfLines.read(page, config, { ops: lib.OPS, pen: (mm, c) => say('layer.pen', { w: D.require('ui/i18n').formatNumber(mm, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), color: colourName(c) }), fill: (c) => say('layer.fill', { color: colourName(c) }),
-          arcs: (layer) => say('layer.arcs.of', { layer }), text: say('layer.texts'), known: (name) => parts.guess(name, false), alive: () => !stopped() });
+          arcs: (layer) => say('layer.arcs.of', { layer }), text: say('layer.texts'), known: (name) => parts.guess(name, false), look: o.look === true, alive: () => !stopped() });
         if (!drawing || stopped()) throw new DOMException('stopped', 'AbortError');
         const scale = pageScale(drawing.words, drawing.size, page);
-        if (!drawing.scanned) { if (!drawing.items.length) throw new Error(say('err.pdfempty')); return { source: drawing, from: 'pdf', scale }; }
+        if (!drawing.scanned) { if (!drawing.items.length) throw new Error(say('err.pdfempty')); const { look, ...source } = drawing; return Object.assign({ source, from: /** @type {const} */ ('pdf'), scale }, look ? { look } : {}); }
         const lines = await scanLines.read(await drawn(page, drawing.size), drawing.size, names(), o.signal);
         for (const x of drawing.items) if (x.kind === 'text') lines.items.push(Object.assign({}, x, { id: lines.items.length + 1 }));
         return { source: lines, from: 'scan', scale };

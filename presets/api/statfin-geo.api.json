@@ -27,6 +27,11 @@
       "description": "Statistical areas from Statistics Finland as geodata: municipalities, regions, postal code areas, population grids and more. Choose a layer and fetch the features with geometry.",
       "notes": "The layers are read from the service when the source is opened (GetCapabilities or the service directory). Answers are GeoJSON in WGS 84 and open as maps."
     },
+    "de": {
+      "name": "Statistik Finnland Geodaten (WFS)",
+      "description": "Statistische Gebiete von Statistik Finnland als Geodaten: Gemeinden, Landschaften, Postleitzahlgebiete, Bevölkerungsraster und mehr. Eine Ebene wählen und die Objekte mit Geometrie abrufen.",
+      "notes": "Die Ebenen werden beim Öffnen der Quelle vom Dienst gelesen (GetCapabilities oder das Dienstverzeichnis). Die Antworten sind GeoJSON in WGS 84 und öffnen sich als Karten."
+    },
     "da": {
       "name": "Statistikcentralen geodata (WFS)",
       "description": "Statistiske områder fra Statistikcentralen som geodata: kommuner, landskaber, postnummerområder, befolkningsgitre med mere. Vælg et lag og hent objekterne med geometri.",

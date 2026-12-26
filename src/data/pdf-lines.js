@@ -87,9 +87,9 @@
 
     /**
      * @param {any} page pdf.js' page @param {any} config the document's optional content (getOptionalContentConfig), or null
-     * @param {{ops: any, pen: (mm: number, color: string) => string, fill: (color: string) => string, arcs: (layer: string) => string, text: string, known: (name: string) => string, wait?: () => Promise<any>, alive?: () => boolean}} o
+     * @param {{ops: any, pen: (mm: number, color: string) => string, fill: (color: string) => string, arcs: (layer: string) => string, text: string, known: (name: string) => string, look?: boolean, wait?: () => Promise<any>, alive?: () => boolean}} o
      *   the numbers of the operators (pdfjsLib.OPS), the layers' names in the person's language, and what a layer's name says it is
-     * @returns {Promise<any>} the drawing data/drawing-parts reads, with `size` (points), `words` (the texts) and `scanned`
+     *   With `look` the drawing also has it: `pens` [{w (mm), color, fill}], `of` each item's pen, and `letters` [{h, w (points), text, font}] (data/drawing-look). @returns {Promise<any>} the drawing data/drawing-parts reads, with `size` (points), `words` (the texts) and `scanned`
      */
     async function read(page, config, o) {
       const { ops } = o; const view = page.getViewport({ scale: 1 });
@@ -104,7 +104,10 @@
       const to = (x, y) => [s.m[0] * x + s.m[2] * y + s.m[4], s.m[1] * x + s.m[3] * y + s.m[5]];
       const paperWidth = () => Math.sqrt(Math.abs(s.m[0] * s.m[3] - s.m[1] * s.m[2])) * s.width / MM;
       const layerOf = (pen) => { const own = content.length ? content[content.length - 1].name : ''; return own || pen; };
-      const add = (layer, x, dashed = false) => { if (items.length >= MOST_ITEMS) { cut = true; return; } items.push(Object.assign({ id: items.length + 1, layer, ins: -1 }, x, dashed ? { dashed } : {})); };
+      /** What draws now, by its number: the pens and fills of the page, for the look (P-2833). */
+      const pens = /** @type {any[]} */ ([]); const penNo = new Map(); const penOf = /** @type {number[]} */ ([]); let pen = -1;
+      const drawsWith = (w, color, filled = false) => { if (!o.look) return; const key = [w, color, filled].join('|'); if (!penNo.has(key)) { penNo.set(key, pens.length); pens.push({ w, color, fill: filled }); } pen = penNo.get(key); };
+      const add = (layer, x, dashed = false) => { if (items.length >= MOST_ITEMS) { cut = true; return; } if (o.look) penOf.push(pen); items.push(Object.assign({ id: items.length + 1, layer, ins: -1 }, x, dashed ? { dashed } : {})); };
       const inBox = (pts) => { let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity]; for (const p of pts) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; } return [x0, y0, x1, y1]; };
       const within = (b) => b[0] >= s.box[0] - 0.01 && b[1] >= s.box[1] - 0.01 && b[2] <= s.box[2] + 0.01 && b[3] <= s.box[3] + 0.01;
       const beside = (b) => b[2] < s.box[0] || b[0] > s.box[2] || b[3] < s.box[1] || b[1] > s.box[3];
@@ -136,7 +139,7 @@
       };
       function stroke() {
         if (s.stroke === '#ffffff') return;
-        const layer = layerOf(o.pen(Math.round(paperWidth() * 100) / 100, s.stroke));
+        const wide = Math.round(paperWidth() * 100) / 100; const layer = layerOf(o.pen(wide, s.stroke)); if (o.look) { flush(); drawsWith(wide, s.stroke); }
         for (const sub of path) {
           // Straight pieces together, and curves that go on from each other together.
           let run = /** @type {any} */ (null);
@@ -174,10 +177,10 @@
             const thin = (e[b] + e[(b + 2) % 4]) / 2; const long = (e[a] + e[a + 2]) / 2;
             if (thin <= STRIP * MM && long >= 4 * thin) {
               const mid = (i, j) => [(pts[i % 4][0] + pts[j % 4][0]) / 2, (pts[i % 4][1] + pts[j % 4][1]) / 2];
-              line(layerOf(o.pen(Math.round(thin / MM * 100) / 100, s.fill)), [mid(a, a + 3), mid(a + 1, a + 2)], false); flush(); continue;
+              drawsWith(Math.round(thin / MM * 100) / 100, s.fill); line(layerOf(o.pen(Math.round(thin / MM * 100) / 100, s.fill)), [mid(a, a + 3), mid(a + 1, a + 2)], false); flush(); continue;
             }
           }
-          const round = curves.length ? arcOf(pts.concat([pts[0]])) : null;
+          drawsWith(0, s.fill, true); const round = curves.length ? arcOf(pts.concat([pts[0]])) : null;
           add(layerOf(o.fill(s.fill)), round && round.sweep > 6.2 ? { kind: 'circle', c: round.c, r: round.r, pts, closed: true } : Object.assign({ kind: 'path', pts, closed: true }, curves.length ? { curves } : {}));
         }
       }
@@ -265,9 +268,21 @@
       }
       flush();
       const drawn = items.length;
-      const words = await textsOf(page, view, hgt);
+      const words = await textsOf(page, view, hgt); pen = -1;
       for (const x of words) add(o.text, { kind: 'text', c: x.c, h: x.h, text: x.text });
-      return { units: 'pt', items, inserts: [], cut, mixed: true, grain: GRAIN, size: [w, hgt], words: words.map((x) => x.text), scanned: drawn < 60 && picture > 0.4 * w * hgt };
+      return { units: 'pt', items, inserts: [], cut, mixed: true, grain: GRAIN, size: [w, hgt], words: words.map((x) => x.text), scanned: drawn < 60 && picture > 0.4 * w * hgt, ...(o.look ? { look: { pens, of: penOf, letters: await lettersOf(page, view, hgt) } } : {}) };
+    }
+
+    /** The page's texts as they are set: the height of their type and their width on the page in points, and the typeface's name in the file. */
+    async function lettersOf(page, view, hgt) {
+      let got; try { got = await page.getTextContent(); } catch (_err) { return []; }
+      const base = times([1, 0, 0, -1, 0, hgt], view.transform); const out = []; const named = new Map();
+      const nameOf = (id) => { if (!named.has(id)) { let name = ''; try { name = page.commonObjs.has(id) ? String(page.commonObjs.get(id).name || '') : ''; } catch (_err) { /* not loaded */ } named.set(id, name.replace(/^[A-Z]{6}\+/, '').slice(0, 80)); } return named.get(id); };
+      for (const it of (got && got.items) || []) {
+        if (!it || typeof it.str !== 'string' || !it.str.trim() || !good(it.transform)) continue;
+        const m = times(base, it.transform); const h = Math.hypot(m[2], m[3]); const w = Number(it.width) || 0; if (h > 0.1 && w > 0 && out.length < 50000) out.push({ h, w, text: it.str, font: nameOf(it.fontName) });
+      }
+      return out;
     }
 
     /** The page's texts, those that stand on one line close together as one, each with its middle and height. */

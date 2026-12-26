@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * View templates and print sets of a model's drawings (P-433; data/model-drawings). A template is a drawing's settings in up to three
- * groups, *sheet* (paper, orientation, scale, text height, hatching), *cut* (the cut's height, what lies below, beyond or above it) and
+ * groups, *sheet* (paper, orientation, scale, text height, hatching, look), *cut* (the cut's height, what lies below, beyond or above it) and
  * *content* (the rule, the phases, what is measured and labelled, and the lists of keynotes and signs), that another drawing takes over: a setting the template lacks is
  * put back to its usual, and one that the other drawing's kind does not have is passed over. A drawing's own line, side, storey, area,
  * texts and document are never of a template. The templates are the app's settings (`drawing.templates`), so that they serve every
@@ -15,7 +15,7 @@
   D.define('data/drawing-templates', ['platform/storage/idb'], (idb) => {
     const SETTING = 'drawing.templates';
     const MOST = 100;
-    const GROUPS = { sheet: ['paper', 'orientation', 'scale', 'text', 'styles'], cut: ['cut', 'depth', 'above'], content: ['include', 'phase', 'phases', 'measures', 'labels', 'colours', 'grid', 'keynotes', 'legend', 'tags', 'services'] };
+    const GROUPS = { sheet: ['paper', 'orientation', 'scale', 'text', 'styles', 'look'], cut: ['cut', 'depth', 'above'], content: ['include', 'phase', 'phases', 'measures', 'labels', 'colours', 'grid', 'keynotes', 'legend', 'tags', 'services'] };
     /** The kinds that have a setting, where not every kind but the schedule has it. */
     const ONLY = { cut: ['plan', 'ceiling'], depth: ['plan', 'ceiling', 'section'], above: ['plan'], measures: ['plan', 'ceiling'], labels: ['plan'], colours: ['plan'], services: ['plan'] };
     const copy = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));

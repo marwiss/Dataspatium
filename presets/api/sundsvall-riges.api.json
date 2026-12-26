@@ -32,6 +32,12 @@
       "description": "Detailed development plans in Lantmäteriet's NGP form for Sundsvall, Örnsköldsvik, Härnösand, Timrå, Ånge, Kramfors and Sollefteå (the workspace RIGES of Sundsvall's GeoServer): the plans' areas and their use, property and administrative provisions with Boverket's catalogue reference. Find a plan by name or designation and fetch it whole as a detailed plan, or fetch a layer as a map. No key.",
       "notes": "The layers are read from the service when the source is opened (GetCapabilities, about 36 layers). At the top of the list, Detailed plans (whole plans) searches about 2,100 plans and fetches a plan from all the NGP layers. CORS from file:// and the web verified on 2026-11-28."
     },
+    "de": {
+      "name": "Sundsvall und Nachbargemeinden: Bebauungspläne in NGP-Form (WFS)",
+      "publisher": "Gemeinde Sundsvall",
+      "description": "Bebauungspläne (detaljplaner) in der NGP-Form von Lantmäteriet für Sundsvall, Örnsköldsvik, Härnösand, Timrå, Ånge, Kramfors und Sollefteå (der Arbeitsbereich RIGES im GeoServer von Sundsvall): die Gebiete der Pläne und ihre Nutzungs-, Eigenschafts- und Verwaltungsfestsetzungen mit Verweis auf den Katalog von Boverket. Einen Plan über Namen oder Bezeichnung finden und ganz als Bebauungsplan abrufen oder eine Ebene als Karte. Ohne Schlüssel.",
+      "notes": "Die Ebenen werden beim Öffnen der Quelle vom Dienst gelesen (GetCapabilities, etwa 36 Ebenen). Oben in der Liste durchsucht der Eintrag für ganze Bebauungspläne etwa 2 100 Pläne und ruft einen Plan aus allen NGP-Ebenen ab. CORS von file:// und aus dem Web geprüft am 2026-11-28."
+    },
     "da": {
       "name": "Sundsvall and neighbouring municipalities: detailed plans in NGP form (WFS)"
     },
