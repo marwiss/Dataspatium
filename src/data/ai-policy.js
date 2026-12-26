@@ -264,12 +264,12 @@
       return new RegExp(said.map(like).join('|')).test(error);
     }
     /**
-     * What a command from outside answers, looked at before it is handed out. @param {{view: View|null, tidy?: any, shut?: string[]}} g what the gate gave @param {any} cmd @param {any} out its answer @param {{files: Map<string, any>, read: Set<string>}} own read: the datasets that were read meanwhile
+     * What a command from outside answers, looked at before it is handed out. @param {{view: View|null, tidy?: any, shut?: string[]}} g what the gate gave @param {any} cmd @param {any} out its answer @param {{files: Map<string, any>, read: Set<string>, left?: Map<string, string>}} own read: the datasets that were read meanwhile; left: as `watch` has it
      * @returns {Promise<any>}
      */
     async function after(g, cmd, out, own) {
-      const v = g.view; const touched = (v && Array.from(own.read).map((id) => v.dataset(id)).find(Boolean)) || null;
-      const held = (/** @type {Said} */ s) => tell({ ok: false, error: t(cmd.writes && out.ok ? 'aipolicy.held.done' : 'aipolicy.held') }, refusal(s));
+      const v = g.view; const touched = v && touchedBy(v, own);
+      const held = (/** @type {Said} */ s) => tell({ ok: false, error: t(cmd.writes && out.ok ? 'aipolicy.held.done' : 'aipolicy.held') }, refusal(s) + (s === touched ? advice(/** @type {View} */ (v), own) : ''));
       if (!out.ok) {
         if (touched) return held(touched); const error = String(out.error || ''); const s = v && (v.inText(error) || v.project(error));
         return s || nothing(g.shut || [], error) ? tell({ ok: false, refused: true, error: t('aipolicy.hidden') }, s ? refusal(s) : error) : out;
@@ -281,14 +281,22 @@
       if (!OPEN.has(cmd.name) && vain(g.shut || [], out.result)) return tell({ ok: false, refused: true, error: t('aipolicy.hidden') }, refusal(v.any));
       const result = bare(v, out.result); return result === out.result ? out : Object.assign({}, out, { result });
     }
+    /** Whose data of what was read meanwhile may not be handed out. @param {View} v @param {{read: Set<string>}} own @returns {Said|null} */
+    const touchedBy = (v, own) => Array.from(own.read).map((id) => v.dataset(id)).find(Boolean) || null;
+    /** For the person alone: when only an engine's session had such data, from what ran in it before, a new session is what helps. @param {View} v @param {{read: Set<string>, left?: Map<string, string>}} own */
+    function advice(v, own) {
+      const by = Array.from(own.read).filter((id) => v.dataset(id)).map((id) => (own.left && own.left.get(id)) || '');
+      return by.length && by.every(Boolean) ? ' ' + Array.from(new Set(by), (engine) => t('aipolicy.session', { engine })).join(' ') : '';
+    }
     /**
      * Follows what is read while something runs. A dataset made of such data meanwhile is tied to its project.
-     * @param {View} v @returns {{read: Set<string>, end: () => Promise<void>}}
+     * @param {View} v @returns {{read: Set<string>, left: Map<string, string>, end: () => Promise<void>}}
      */
     function watch(v) {
-      const read = new Set(); const made = /** @type {string[]} */ ([]); const stop = datasets.onRead((/** @type {string} */ id) => { read.add(id); });
+      const read = new Set(); /** What only an engine's session had, by the engine. @type {Map<string, string>} */ const left = new Map(); const made = /** @type {string[]} */ ([]);
+      const stop = datasets.onRead((/** @type {string} */ id, engine = '') => { if (!engine) left.delete(id); else if (!read.has(id)) left.set(id, engine); read.add(id); });
       const leave = datasets.subscribe((/** @type {string} */ type, /** @type {any} */ x) => { if (type === 'created' && x && x.id) made.push(x.id); });
-      return { read, async end() {
+      return { read, left, async end() {
         stop(); leave(); const from = Array.from(read).filter((id) => v.dataset(id)); if (!from.length) return;
         for (const id of made) if (await datasets.get(id).catch(() => null)) await datasets.tieTo(id, from);
       } };
@@ -310,7 +318,7 @@
     async function around(v, fn) {
       if (!v) return fn();
       const w = watch(v); let out; try { out = await fn(); } finally { await w.end(); }
-      const s = Array.from(w.read).map((id) => v.dataset(id)).find(Boolean); const hit = s || spoken(v, out, '', 0, true); if (hit) return tell({ error: t('aipolicy.held') }, refusal(hit));
+      const s = touchedBy(v, w); const hit = s || spoken(v, out, '', 0, true); if (hit) return tell({ error: t('aipolicy.held') }, refusal(hit) + (s ? advice(v, w) : ''));
       return bare(v, out);
     }
     /** Whether what is said with a provider stays on this computer: a model here, while there is data that no other may read. @param {any} provider */

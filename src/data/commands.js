@@ -354,7 +354,7 @@
         // A flow is kept without a look at what its steps name: one that names nothing there is answered as one that names what is held back.
         if (said.view && cmd.name === 'create_flow') { try { await namesThere(given.steps); } catch (err) { return heldBack(err); } }
         const seen = said.view; const w = seen ? aiPolicy.watch(seen) : null; let out; try { out = await runChecked(name, args, seen ? Object.assign({}, options, { closed: (/** @type {string} */ id) => !!seen.dataset(id) }) : options); } finally { if (w) await w.end(); }
-        try { return await aiPolicy.after(said, cmd, out, { files: outputs, read: w ? w.read : new Set() }); } catch (err) { return heldBack(err); }
+        try { return await aiPolicy.after(said, cmd, out, { files: outputs, read: w ? w.read : new Set(), left: w ? w.left : undefined }); } catch (err) { return heldBack(err); }
       }
       async function runChecked(name, args, options) {
         const asked = resolve(name, args); const cmd = registry.get(asked.name);
