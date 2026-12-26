@@ -225,8 +225,8 @@
           ctx.layer = on; const { colour } = lookOf(color);
           later.push(() => dxf.group(() => { for (const [a, b] of cut) dxf.line(place(a[0], a[1]), place(b[0], b[1])); }, { layer: on, colour, values: [['Hatch', what]] }));
         },
-        /** A measure between two points of the paper, its line from a to b: a dimension, its text `size` times the usual. */
-        dimension(p, q, a, b, words, size = 1) { later.push(() => dxf.dimension({ a: place(p[0], p[1]), b: place(q[0], q[1]), da: place(a[0], a[1]), db: place(b[0], b[1]), text: words, scale, size, layer: 'DIMENSIONS' })); },
+        /** A measure between two points of the paper, its line from a to b: a dimension, its text `size` times the usual, `at` its middle when it does not stand over the line's. */
+        dimension(p, q, a, b, words, size = 1, at = null) { later.push(() => dxf.dimension({ a: place(p[0], p[1]), b: place(q[0], q[1]), da: place(a[0], a[1]), db: place(b[0], b[1]), text: words, scale, size, layer: 'DIMENSIONS', ...(at ? { at: place(at[0], at[1]) } : {}) })); },
       };
       /** Writes what was drawn: the lines that are left, each once, then the rest in order. */
       function finish() {

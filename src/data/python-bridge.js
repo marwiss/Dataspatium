@@ -607,7 +607,7 @@
           await this.ensurePackages(changesetPackages(changes).concat(options.express ? ['pytest'] : [], idsPath || large ? ['ifctester'] : []), options.express ? Object.assign({ why: D.t('consent.why.express') }, options) : options);
           this.streams = [];
           const info = await this.engine.evalJson(`_dataspatium._ifc_changeset("/data/step/model.in", ${JSON.stringify(JSON.stringify(changes))}, "/data/step/model-out.ifc", ${JSON.stringify(JSON.stringify(wheel))})`);
-          if (options.keep && sized && info && info.kept && info.kept.left === 0 && await this.engine.evalJson(`_dataspatium._ifc_open_later(${JSON.stringify(MODEL)})`)) this.openAgain();
+          if (options.keep && sized && info && info.kept && info.kept.left === 0 && await this.engine.evalJson(`_dataspatium._ifc_open_later(${JSON.stringify(MODEL)})`)) this.openAgain(options.wanted);
           return this.takeIfc('/data/step/model-out.ifc', Object.assign({ name: options.name || '' }, info || {}), [MODEL, MODEL + '.json', '/data/step/changeset-in.ifc'].concat(idsPath ? [idsPath] : [], libPaths));
         }, Object.assign({ models: true }, options));
       }
@@ -615,9 +615,10 @@
       /**
        * The model that a preview changed and could not take back is read once more while nobody waits, so that the next change of the same file finds
        * it open (P-2940): reading takes longer than most steps. Whatever comes before it takes its place.
+       * @param {() => boolean} [open] false when nobody has the model open any longer, and it is not read
        */
-      openAgain() {
-        const mine = this.again = {}; const wanted = () => this.again === mine && this.modelsOpen && !this.waiting;
+      openAgain(open = () => true) {
+        const mine = this.again = {}; const wanted = () => this.again === mine && this.modelsOpen && !this.waiting && open();
         this.opened = new Promise((resolve) => setTimeout(resolve, 200)).then(() => this.ifcJob(() => this.engine.evalJson('_dataspatium._ifc_open_again()'), { ask: false, behind: wanted }))
           .catch((err) => { if (err && err.name !== 'AbortError') D.log('python', 'the model could not be read again', err); return false; });
       }

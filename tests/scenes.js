@@ -572,7 +572,7 @@
         await clicks([[2.5, 6.5]]); const drain = await until(() => q('[data-model-tools-split-drain]'), 'Ny brunn'); drain.checked = true; drain.dispatchEvent(new Event('change', { bubbles: true })); await wait(300); await clicks([[3, 1]]); await clicks([[3, 7]]); await wait(400); await shot('brunnen', { show: '.dm-right [data-model-tools-split-drain]' });
       } },
       { name: 'sma-dorrtyp', async run() {
-        await s.open(await s.drawn({ style: true })); s.button(/^Ny typ/, '.dm-right'); await until(() => q('[data-type-maker]'), 'Ny typ'); await set('[data-type-maker-kind]', 'door');
+        await s.draw(await s.drawn({ style: true })); s.button(/^(Ny typ|New type|Neuer Typ)/, '.dm-right'); await until(() => q('[data-type-maker]'), 'Ny typ'); await set('[data-type-maker-kind]', 'door');
         await set('[data-type-maker-fill="height"]', '2.4'); await set('[data-type-maker-fill="transom_offset"]', '2.05'); await set('[data-type-maker-fill="casing_thickness"]', '0.07'); await wait(300); await shot('overljus', { show: '.dm-right [data-type-maker-fill="casing_depth"]' });
       } },
       { name: 'sma-framifran', async run() {
@@ -781,7 +781,7 @@
       // P-730: class tables, a row or a grid
       { name: 'p730-klasstabeller', take: ['class-tables', 'class tables: the panel saves'], at: [['last', "await panel.save();"], ['klassad']] },
       { name: 'p730-rad-eller-rutnat', take: ['pattern', 'pattern: the panel reads a row'], at: [['rad', 'assert.equal(await a.apply(), 4);', 'document.body.appendChild(a.el);']] },
-      { name: 'p730-klassfiler', async run() { const F = D.require('tests/fixtures/drawing-house').ifcText({}); const ds = await s.model(F, 'Kvarnen A-modell'); await s.open(ds, [s.ids(F, 'IFCWALL')[0]]); s.button(/Klasstabeller/, '.dm-right'); await until(() => q('[data-class-sources]'), 'the sources'); await shot('var-finns', { show: '[data-class-sources] summary' }); } },
+      { name: 'p730-klassfiler', async run() { const F = D.require('tests/fixtures/drawing-house').ifcText({}); const ds = await s.model(F, 'Kvarnen A-modell'); await s.open(ds, [s.ids(F, 'IFCWALL')[0]]); s.button(/Klasstabeller|Classification tables|Klassifikationstabellen/, '.dm-right'); await until(() => q('[data-class-sources]'), 'the sources'); await shot('var-finns', { show: '[data-class-sources] summary' }); } },
       // P-731
       { name: 'p731-kostnader', take: ['model-costs', 'costs in Bearbeta'], at: [['post', "q('[data-costs5d-change]').click();"], ['element', "q('[data-model-schedule4d-toggle]').click();"]] },
       { name: 'p731-arbetstider', take: ['planning-forms', 'work calendars: Arbetstider makes'], at: [['kalender', "f.state.target = '2';"]] },
@@ -1154,6 +1154,19 @@
         await store.write(ds.id, { drawings: [plan, { kind: 'section', id: 'A', axis: 'x', turn: 'building' }, { kind: 'section', id: 'B', axis: 'y', line: [[-1, 1], [8, 9]], flip: true }, { kind: 'elevation', side: '-y', turn: 'building' }, { kind: 'elevation', side: '-y' }] });
         await onPaper(ds, [['plan', 0], ['sektion-a', 1], ['sektion-snett', 2], ['fasad-langs-huset', 3], ['fasad-langs-axeln', 4]]);
         D.shell.store.set({ selectedId: ds.id }); await sheets(ds); await shot('formular'); const pick = q('[data-drawing-pick]'); pick.value = '2'; pick.dispatchEvent(new Event('change', { bubbles: true })); await wait(3000); await shot('formular-sektion', { show: '[data-drawing-axis]' });
+      } },
+      // P-2967: the sheets of a small house and of a larger storey, with two sections near each other.
+      { name: 'p2967-litet-hus', async run() {
+        const ds = await s.model(D.require('tests/fixtures/drawing-house').ifcText({ gable: true }), 'Kvarnen A-modell'); const plan = { kind: 'plan', storey: 'Plan 1', measures: 'both' };
+        await D.require('data/model-drawings').write(ds.id, { drawings: [{ ...plan, name: 'A-40-1-101 Plan 1' }, { ...plan, scale: 50, measures: 'walls' }, { kind: 'section', id: 'A', axis: 'x', at: 4 }, { kind: 'section', id: 'B', axis: 'x', at: 4.5, flip: true }, { kind: 'section', id: 'C', axis: 'y', at: 3 }, { kind: 'section', id: 'D', axis: 'y', at: 3.5 }, { kind: 'elevation', side: '-y' }] });
+        await onPaper(ds, [['plan', 0], ['plan-50', 1], ['sektion-a', 2], ['sektion-c', 4], ['fasad', 6]]);
+      } },
+      { name: 'p2967-storre-hus', async run() {
+        const ds = await s.model(D.require('tests/fixtures/flats-storey').text(), 'Lägenheterna'); const plan = { kind: 'plan', storey: 'Plan 1' };
+        await D.require('data/model-drawings').write(ds.id, { drawings: [{ ...plan, measures: 'both', paper: 'A1' }, { ...plan, measures: 'walls' }, { ...plan, measures: 'rooms', crop: [0, 0, 12.2, 14] }, { kind: 'section', id: 'A', axis: 'x', at: 8 }, { kind: 'section', id: 'B', axis: 'x', at: 8.6 }, { kind: 'section', id: 'C', axis: 'y', at: 5 }, { kind: 'elevation', side: '-y' }] });
+        await onPaper(ds, [['plan-a1', 0], ['plan-a3', 1], ['del', 2], ['sektion', 3], ['fasad', 6]]);
+        const house = await s.model(new TextDecoder('latin1').decode(await D.assets.load('presets/exempeldata/ac20-fzk-haus.ifc')), 'FZK-Haus'); const own = await D.require('data/model-drawings').read(house.id); const at = (kind) => own.drawings.findIndex((d) => d.kind === kind);
+        await onPaper(house, [['fzk-plan', at('plan')], ['fzk-sektion', at('section')], ['fzk-fasad', at('elevation')]]);
       } },
       { name: 'p950-etiketter', async run() {
         const ds = await s.model(D.require('tests/fixtures/drawing-house').ifcText({ gable: true }), 'Kvarnen A-modell'); const tags = [{ cls: 'IFCWALL', paths: ['Name', 'material.Name'] }, { cls: 'IFCWINDOW', paths: ['Tag', 'OverallWidth'] }, { cls: 'IFCDOOR', paths: ['Tag'] }, { cls: 'IFCROOF', paths: ['Name'] }, { cls: 'IFCSPACE', paths: ['Name'] }];
@@ -2154,7 +2167,7 @@
         q('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'model:3d' } })); await wait(2500); await shot('i-3d');
       } },
       { name: 'p660-ny-typ', async run() {
-        await s.open(await s.drawn({ style: true })); s.button(/^Ny typ/, '.dm-right'); await until(() => q('[data-type-maker]'), 'Ny typ'); const box = '.dm-right [data-type-maker]';
+        await s.draw(await s.drawn({ style: true })); s.button(/^(Ny typ|New type|Neuer Typ)/, '.dm-right'); await until(() => q('[data-type-maker]'), 'Ny typ'); const box = '.dm-right [data-type-maker]';
         for (const [kind, label] of [['door', 'dorr'], ['window', 'fonster'], ['curtain_wall', 'glasfasad'], ['wall', 'vagg']]) {
           await set('[data-type-maker-kind]', kind); if (kind === 'wall') { const el = q('[data-type-maker-layer-material="0"]'); const data = new DataTransfer(); data.setData('text/plain', 'Puts\t20\nBetong\t200\nMineralull\t150\nGips\t13'); const ev = new Event('paste', { bubbles: true, cancelable: true }); Object.defineProperty(ev, 'clipboardData', { value: data }); (el.querySelector('input') || el).dispatchEvent(ev); await wait(500); }
           await shot(String(label), { show: box });
@@ -2440,7 +2453,7 @@
         await s.draw(await s.model(text, 'Kvarnen A-modell')); await storey(); await s.menu('build', 'door'); const pick = await until(() => { const x = q('.dm-right [data-model-tools-type]'); return x && x.options.length > 1 && x; }, 'the types', 20000);
         for (const [label, name] of [['ritad', /Pard/], ['utan-form', /utan form/]]) { await set('.dm-right [data-model-tools-type]', pick.options.find((x) => name.test(x.label)).value); await until(() => q('[data-model-tools-bare]'), 'the size asked for'); await shot(String(label), { show: '.dm-right [data-model-tools-build]' }); }
         // A name the file has already, told as it is written in Ny typ (P-1321).
-        s.button(/^Ny typ/, '.dm-right'); await until(() => q('[data-type-maker]'), 'Ny typ'); await set('[data-type-maker-kind]', 'wall'); await set('[data-type-maker-name]', 'yttervägg 350'); await until(() => q('[data-type-maker-name]').getAttribute('error'), 'the name told'); await shot('namnet-finns', { show: '.dm-right [data-type-maker]' });
+        s.button(/^(Ny typ|New type|Neuer Typ)/, '.dm-right'); await until(() => q('[data-type-maker]'), 'Ny typ'); await set('[data-type-maker-kind]', 'wall'); await set('[data-type-maker-name]', 'yttervägg 350'); await until(() => q('[data-type-maker-name]').getAttribute('error'), 'the name told'); await shot('namnet-finns', { show: '.dm-right [data-type-maker]' });
       } },
       { name: 'syn-kalkyl', async run() {
         const f = D.require('tests/strip-fixture'); const base = D.require('tests/fixtures/drawing-house').ifcText({}); await s.draw(await s.model(adding(base, f.COSTS(s.ids(base, 'IFCWALL')[0])), 'Kvarnen med kalkyl')); press('[data-model-costs5d-toggle]'); await until(() => q('[data-costs5d-pick]'), 'the items', 60000);

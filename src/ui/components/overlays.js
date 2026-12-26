@@ -209,7 +209,8 @@
       if (!container) return;
       container.style.translate = '';
       // Over the lines at the view's foot that say what a tool wants next (above), as far as they show; their text may reach up over the view.
-      const tops = Array.from(feet).filter((el) => el.isConnected && el.getClientRects().length).flatMap((el) => [el, el.firstElementChild || el].map((x) => x.getBoundingClientRect().top));
+      // What a dock has scrolled away above itself is not in sight and moves nothing.
+      const tops = Array.from(feet).filter((el) => el.isConnected && el.getClientRects().length).flatMap((el) => [el.getBoundingClientRect().top, (el.firstElementChild || el).getBoundingClientRect().top + el.scrollTop]);
       const floating = document.querySelector('body > .dm-floating'); const panel = floating && floating.getClientRects().length ? floating.getBoundingClientRect() : null;
       const over = !!panel && panel.left < TOAST_ROOM;
       if (panel && over) tops.push(panel.top);

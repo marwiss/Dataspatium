@@ -239,6 +239,18 @@
     } finally { for (const d of document.querySelectorAll('dialog[open]')) /** @type {HTMLDialogElement} */ (d).close(); for (const x of said) x.remove(); }
   });
 
+  test('half done: a folded message is no wider than a phone\'s window', async (assert) => {
+    const frame = document.createElement('iframe'); frame.style.cssText = 'position:absolute; left:-20000px; width:390px; height:600px; border:0'; document.body.appendChild(frame);
+    try {
+      const doc = /** @type {Document} */ (frame.contentDocument); const links = Array.from(document.querySelectorAll('link[rel="stylesheet"]')).map((x) => { const l = doc.createElement('link'); l.rel = 'stylesheet'; const there = new Promise((r) => { l.onload = l.onerror = () => r(null); }); l.href = /** @type {HTMLLinkElement} */ (x).href; doc.head.appendChild(l); return there; });
+      await Promise.all(links); const long = 'Två väggar slutar under taket. Dra upp dem till taket eller låt dem stå som de är. '.repeat(3);
+      doc.body.innerHTML = '<div class="dm-toasts" data-folded><div class="dm-toast"><span>i</span><div class="dm-toast-text"></div><dm-button><button type="button">Dra upp väggarna</button></dm-button></div></div>'; /** @type {Element} */ (doc.querySelector('.dm-toast-text')).textContent = long;
+      const b = /** @type {Element} */ (doc.querySelector('.dm-toasts')).getBoundingClientRect(); const text = /** @type {Element} */ (doc.querySelector('.dm-toast-text'));
+      assert.equal(/** @type {Window} */ (frame.contentWindow).getComputedStyle(/** @type {Element} */ (doc.querySelector('.dm-toasts'))).position, 'fixed', 'the styles are there'); assert.ok(b.left >= 0 && b.right <= 390, `${b.left} to ${b.right}`); assert.ok(text.scrollWidth > text.clientWidth && text.clientWidth > 40, 'the text is shortened, not pushed out');
+    } finally { frame.remove(); }
+    return 'ok';
+  });
+
   test('messages: where no place is free a reminder and a receipt go, which the log is told of, and an error and one with Undo stay, folded to a line', async (assert) => {
     const { h, replace } = D.require('ui/base'); const overlays = D.require('ui/overlays'); for (const x of document.querySelectorAll('.dm-toast')) x.remove();
     const center = h('main', { class: 'dm-center', style: 'position:absolute; inset:0; overflow:auto; background:var(--dm-bg);' }); const shell = h('div', { class: 'dm-shell', style: 'position:fixed; inset:0; display:block; z-index:1;' }, center); document.body.prepend(shell);

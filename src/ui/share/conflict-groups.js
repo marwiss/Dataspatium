@@ -38,8 +38,8 @@
       if (/^IFC(QUANTITY|ELEMENTQUANTITY)/.test(cls)) return t('cde.merge.group.quantities');
       if (/^IFC(PROPERTY|COMPLEXPROPERTY)/.test(cls)) return x.record ? thingWords.propertyWord(x.record) || String(x.record) : t('cde.merge.group.properties');
       const attribute = String(x.attribute || '').split('/').pop() || '';
-      if (x.guid && x.attribute && !/^(ObjectPlacement|Representation)$/.test(attribute)) return thingWords.attributeWord(attribute).toLowerCase();
-      return cls || /^(ObjectPlacement|Representation)/.test(String(x.path || x.attribute || '')) ? t('cde.merge.group.form') : attribute ? thingWords.attributeWord(attribute).toLowerCase() : t('cde.merge.group.other');
+      if (x.guid && x.attribute && !/^(ObjectPlacement|Representation)$/.test(attribute)) return D.inline(thingWords.attributeWord(attribute));
+      return cls || /^(ObjectPlacement|Representation)/.test(String(x.path || x.attribute || '')) ? t('cde.merge.group.form') : attribute ? D.inline(thingWords.attributeWord(attribute)) : t('cde.merge.group.other');
     }
     /**
      * An element's row: its name, how far each side moved it, and what the conflicts are about.
