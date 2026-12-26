@@ -628,7 +628,7 @@ dm-table .dm-cell-editor { width: 100%; height: 28px; margin: 0; padding: 0 var(
 
 .dm-api-requests { display: flex; flex-direction: column; gap: var(--dm-s-2); font-size: var(--dm-text-xs); }
 .dm-api-requests li { display: flex; flex-direction: column; gap: 2px; }
-.dm-break { overflow-wrap: anywhere; word-break: break-all; }
+.dm-break { overflow-wrap: anywhere; }
 .dm-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dm-s-1); font-size: var(--dm-text-sm); }
 .dm-crumb { border: 0; background: none; color: var(--dm-accent); cursor: pointer; font: inherit; padding: 2px var(--dm-s-1); border-radius: var(--dm-radius-sm); }
 .dm-crumb:hover { background: var(--dm-accent-soft); }
@@ -638,7 +638,9 @@ dm-table .dm-cell-editor { width: 100%; height: 28px; margin: 0; padding: 0 var(
 .dm-picker-head { display: flex; justify-content: space-between; gap: var(--dm-s-2); align-items: center; flex-wrap: wrap; }
 .dm-check-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px var(--dm-s-3); max-height: 260px; overflow: auto; padding: var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-bg); }
 .dm-check { display: flex; align-items: center; gap: var(--dm-s-2); font-size: var(--dm-text-sm); padding: 2px 0; cursor: pointer; min-width: 0; }
-.dm-check span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A choice says all its words; only the even rows of a list keep to one line. */
+.dm-check span { min-width: 0; overflow-wrap: break-word; }
+.dm-check-list .dm-check:not(.dm-check-whole) span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A row that is approved is read whole: its words break over as many lines as they need, the box at the first. */
 .dm-check-whole { align-items: flex-start; }
 .dm-check-whole span { overflow: visible; white-space: normal; overflow-wrap: anywhere; min-width: 0; }
@@ -1550,5 +1552,6 @@ button.dm-gantt-fold, .dm-gantt-label { cursor: pointer; }
 .dm-pm-part .dm-list-item { flex: 1 1 0; min-width: 0; }
 .dm-pm-fields > * { flex: 1 1 calc(var(--dm-s-12) * 2); min-width: 0; }
 .dm-pm-fields > dm-select { flex-basis: calc(var(--dm-s-12) * 3); }
-@media (max-width: 1099px) { .dm-pm { grid-template-columns: minmax(0, 1fr); height: auto; } .dm-pm-pictures { height: 50vh; } .dm-pm-side { overflow: visible; } }
-@media (max-width: 759px) { .dm-pm-pictures { grid-template-columns: minmax(0, 1fr); height: auto; } }
+/* One under another the dialog scrolls, and nothing gives up its height for what comes after it. */
+@media (max-width: 1099px) { .dm-pm { flex: 0 0 auto; grid-template-columns: minmax(0, 1fr); height: auto; } .dm-pm-pictures { height: 50vh; } .dm-pm-side { overflow: visible; } }
+@media (max-width: 759px) { .dm-pm-pictures { grid-template-columns: minmax(0, 1fr); height: auto; } .dm-pm-pane { min-height: auto; } .dm-pm-board { flex: 0 0 auto; height: calc(var(--dm-s-12) * 4); } }

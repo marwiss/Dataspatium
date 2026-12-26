@@ -47,11 +47,11 @@
       const heading = (text) => h('tr', null, h('th', { colspan: '4', scope: 'colgroup', text }));
       const beside = d.modules.filter((m) => m.group[0] === 'D');
       const result = card(t('climate.life.section.modules'), h('p', { class: 'dm-help dm-small', text: t('climate.life.modules.help') }),
-        h('table', { class: 'dm-columns-table', 'data-life-table': choice.count }, h('thead', null, h('tr', null, h('th', { scope: 'col', text: t('climate.life.col.module') }), h('th', Object.assign({ scope: 'col', text: t('climate.life.col.total') }, num)), h('th', Object.assign({ scope: 'col', text: t('climate.life.col.area') }, num)),
+        h('div', { class: 'dm-control-scroll' }, h('table', { class: 'dm-columns-table', 'data-life-table': choice.count }, h('thead', null, h('tr', null, h('th', { scope: 'col', text: t('climate.life.col.module') }), h('th', Object.assign({ scope: 'col', text: t('climate.life.col.total') }, num)), h('th', Object.assign({ scope: 'col', text: t('climate.life.col.area') }, num)),
           h('th', { scope: 'col', text: t('climate.life.col.basis') }))),
         h('tbody', null, d.modules.filter((m) => !beside.includes(m)).map(line),
           h('tr', { 'data-life-sum': d.total.value === null ? '' : String(climate.round(d.total.value, 3)) }, h('td', null, h('strong', { text: t('climate.life.sum') })), h('td', Object.assign({ text: number(d.total.value) }, num)), h('td', Object.assign({ text: number(d.total.perArea, 2) }, num)), h('td', { text: d.total.whole ? '' : t('climate.life.notwhole') })),
-          heading(t('climate.life.section.beside')), beside.map(line))),
+          heading(t('climate.life.section.beside')), beside.map(line)))),
         h('h4', { text: t('climate.life.section.groups') }), h('p', { class: 'dm-small', 'data-life-groups': '', text: d.groups.map((g) => `${g.group}: ${number(g.perArea, 2)}${g.whole ? '' : ' *'}`).join(' · ') }), h('p', { class: 'dm-help dm-small', text: t('climate.life.groups.help') }));
 
       // ---- the country's limits, where its law has them (P-1628), for one use or several (P-1667)
