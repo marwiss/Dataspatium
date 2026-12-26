@@ -143,6 +143,8 @@ print(len(m.by_type("IfcWall")))
       for (const [name, changes] of jobs) {
         const got = await step(`${of}: ${name}`, () => ops.previewChangeset(meta.id, changes, { changesetId: 'prov' }), 900); if (!got) { failed.push(name); continue; }
         log(`${of}: ${name}: fel ${got.report.errors}, därav ${JSON.stringify(got.report.times)}, öppna ${JSON.stringify(got.report.kept)}`);
+        // What is read again behind the page before the person's next step.
+        const from = performance.now(); if (await bridge.opened) log(`${of}: ${name}: modellen läst igen i bakgrunden på ${Math.round(performance.now() - from)} ms`);
         if (name === 'ny vägg' && !await step(`${of}: geometrin av ${name}`, () => draw.meshesOf(meta.id, { bytes: got.bytes }), 900)) failed.push('geometrin');
       }
     } finally { ops.forgetPreview(); for (const id of made) await datasets.remove(id).catch(() => {}); draw.clearCache(); } return ended(assert, failed);

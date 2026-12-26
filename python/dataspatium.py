@@ -4101,7 +4101,7 @@ def _ifc_topology_open(in_file):
     _, source, known = _ifc_given(in_file, os.path.join(os.path.dirname(in_file), "topology-in.ifc"))
     key = _ifc_file_key(source, known)
     if _ifc_open_kept.get("key") != key or _ifc_open_kept.get("base") is None:
-        _ifc_open_kept.clear()
+        _ifc_let_go()
         gc.collect()
         model = _ifc_open(source)
         _ifc_open_kept.update(key=key, base=model, work=None, recoded=_SPF_RECODED[0])

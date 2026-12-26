@@ -92,12 +92,46 @@ if not hasattr(_d._IfcRows, "plain"):
     await bridgeOf().engine.evalJson('_dataspatium._ifc_let_go()'); const used = [];
     for (const n of [0, 1, 2, 1, 0]) { const x = await look([one, two, gone][n]); used.push(x.kept.used); assert.equal(x.text, fresh[n].text, `the file of ${n}`); assert.equal(x.report, fresh[n].report, `the report of ${n}`); }
     assert.equal(used[0], 0); assert.ok(used.slice(1).every((n) => n > 0) && used[1] === 2, 'used: ' + used.join(' '));
+    // A change that cannot be taken back leaves one model: the other is read again while nobody waits (P-2940).
+    await look(gone); assert.equal(await bridgeOf().opened, true, 'read again'); assert.equal(await left(), 2);
+    const next = await look(two); assert.equal(next.kept.used, 2, 'both are used'); assert.deepEqual([next.text, next.report], [fresh[1].text, fresh[1].report], 'and say the same');
+    await look(gone); assert.equal((await look(one)).kept.used, 1, 'who comes at once does not wait for it'); assert.equal(await bridgeOf().opened, false);
     assert.ok(await left() > 0); await bridgeOf().run('1 + 1'); assert.equal(await left(), 0, 'the person\'s code has the memory to itself');
     // Approved after its preview: the same file, the models gone, and another file's change does not use them.
     const seen = await look(one); await recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(one), changeset_id: 'prov-oppen' }); assert.equal(await left(), 0);
     assert.equal(plain(textOf((await model.original(id)).bytes)), seen.text, 'approved as shown'); assert.equal((await look(two)).kept.used, 0, 'the file is another now');
     ops.forgetPreview(); return used.join(' ');
   }, 300000);
+
+  test('step rows: what a change broke is looked for only near what it touched, and is what the whole model says (P-2940)', async (assert) => {
+    if (!await ready()) return 'skipped: Python components not cached (open the page with ?python=1)';
+    const { text } = house(); await bridgeOf().writeFile('/data/prov/hus.ifc', new TextEncoder().encode(text));
+    const r = await bridgeOf().run(`
+import ifcopenshell, json, ifcopenshell.guid, dataspatium as d
+base = d._ifc_open("/data/prov/hus.ifc")
+def first(m, cls): return next(iter(m.by_type(cls)))
+def away(m):
+    for r in list(first(m, "IfcRailing").ContainedInStructure): m.remove(r)
+def alone(m): m.create_entity("IfcOpeningElement", ifcopenshell.guid.new(), Name="Hal")
+def door(m): m.create_entity("IfcDoor", ifcopenshell.guid.new(), Name="Dorr")
+def twice(m): m.create_entity("IfcBuildingElementProxy", first(m, "IfcRailing").GlobalId, Name="Dubbel")
+def empty(m): first(m, "IfcRelContainedInSpatialStructure").RelatedElements = []
+def same(m): first(m, "IfcRailing").Name = "Nytt"
+def swap(m): first(m, "IfcRailing").GlobalId = ifcopenshell.guid.new()
+out = []
+for work in (away, alone, door, twice, empty, same, swap):
+    m = d._ifc_open("/data/prov/hus.ifc"); t = d._IfcTouched(m); facts = {}
+    work(m)
+    t.let_go(); rows = d._IfcRows(m, t); assert rows.write("/data/prov/hus.ifc", "/data/prov/ut.ifc"), rows.why
+    had = d._ifc_integrity(base); whole = [f for k, f in d._ifc_integrity(m).items() if k not in had]
+    guids = {g: n for g, n in d._ifc_guids_after(base, m, t, facts).items() if n}
+    out.append([work.__name__, d._ifc_integrity_new(base, m, rows.checked()) == whole, guids == d._Rules(m).guids, len(whole), max(guids.values()), facts["guids"] == d._Rules(base).guids])
+print(json.dumps(out))`);
+    const said = r.entries.filter((/** @type {any} */ e) => e.kind !== 'input').map((/** @type {any} */ e) => e.text).join(''); assert.ok(said.includes('[['), said); const got = JSON.parse(said.slice(said.indexOf('[[')));
+    assert.ok(got.length === 7 && got.every((/** @type {any[]} */ x) => x[1] === true && x[2] === true && x[5] === true), said);
+    const found = Object.fromEntries(got.map((/** @type {any[]} */ x) => [x[0], [x[3] > 0, x[4]]])); assert.deepEqual([found.away, found.alone, found.door, found.twice[1], found.same, found.swap], [[true, 1], [true, 1], [true, 1], 2, [false, 1], [false, 1]], said);
+    return said.trim().slice(0, 400);
+  }, 180000);
 
   test('step rows: a file with the same STEP id on two rows is refused with the id, not as one the memory was too small for (P-2312)', async (assert) => {
     const sizes = D.require('data/model-size'); const { t } = D.require('ui/i18n'); const words = t('model.err.twice', { id: '#12' });
