@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * The commands for what is kept beside a model and never in its IFC file: the rules that give a schedule's tasks their elements (P-2879,
- * data/schedule-rules) and the files that events of the building's diary name (P-2877, data/log-files). Each does what its panel does; what would change the model itself is answered as steps for change_model, so that
+ * data/schedule-rules), the files that events of the building's diary name (P-2877, data/log-files) and the coordination models, which
+ * are datasets of their own: which files are drawn together, in which version and who answers for each (P-2871, data/coordination). Each does what its panel does; what would change the model itself is answered as steps for change_model, so that
  * the person approves it there. The posts are in data/command-register.
  */
 (function () {
@@ -87,6 +88,50 @@
           const files = await diary(); const d = await modelDataset(a.dataset); const sum = low(a.identification).replace(/^sha256:/, ''); const list = await files.list(d.id); const f = list.find((x) => x.sum === sum);
           if (!f) throw among(a.identification, d, list.map((x) => mark(x.sum))); if ((await namedIn(d))(sum)) throw new Error(t('commands.logbook.named', { name: f.name }));
           await files.remove(d.id, sum); return { dataset: d.name, name: f.name, deleted: true };
+        },
+      });
+      // ---------------------------------------------------------------------------- the coordination models
+      const coordinating = () => D.ensure(['kontrollera'], () => D.require('data/coordination'));
+      async function coordinationOf(ref) { const c = await coordinating(); const d = await dataset(ref); if (!c.isOne(d)) throw among(d.name, { name: t('coord.title') }, (await datasets.list()).filter((x) => c.isOne(x)).map((x) => x.name)); return { c, d }; }
+      /** A coordination model against its files as they are. */
+      async function coordinationTold(c, d) {
+        const held = await c.readAll(d.id); const [all, trash] = (await Promise.all([datasets.list(), datasets.list('trash')])).map((l) => new Map(l.map((x) => [x.id, x]))); const host = all.get(d.source.host) || null;
+        const now = host ? await c.filesOf(host.id) : [];
+        return { id: d.id, name: d.name, model: host ? { id: host.id, name: host.name } : null, saved_at: d.source.savedAt || null,
+          files: c.compare(held.files, now, (x) => all.has(x), (x) => trash.has(x)).map((f) => ({ dataset: f.dataset, name: f.file, responsible: f.responsible || null, version: f.version || null, changed: f.changed || null, sha256: f.sha256 || null, state: f.state })),
+          views: held.views.map((v) => String(v.name)), issues: held.issues.length };
+      }
+      /** Who answers for what, by dataset id. @param {any[]|null} list @param {Record<string, string>} was */
+      async function responsibleOf(list, was) { const out = Object.assign({}, was); for (const x of list || []) out[(await modelDataset(x.dataset)).id] = nameOf(x.responsible); return out; }
+      define({
+        name: 'list_coordination_models',
+        async run(a) {
+          const c = await coordinating(); const host = a.dataset ? await modelDataset(a.dataset) : null; const out = [];
+          for (const d of (await datasets.list()).filter((x) => c.isOne(x, host ? host.id : undefined))) out.push(await coordinationTold(c, d)); return { models: out };
+        },
+      });
+      define({
+        name: 'create_coordination_model',
+        async run(a) {
+          const c = await coordinating(); const host = await modelDataset(a.dataset); const links = D.require('data/model-links');
+          const files = a.files ? await Promise.all(a.files.map(async (x) => (await modelDataset(x)).id)) : null; const who = await responsibleOf(a.responsible, {});
+          if (files) await links.write(host.id, files.filter((x) => x !== host.id));
+          const made = await c.save(host.id, { name: nameOf(a.name) || t('coord.name.default', { name: host.name }), responsible: who, folder: host.folder, keep: !!a.keep_versions }); return coordinationTold(c, made);
+        },
+      });
+      define({
+        name: 'update_coordination_model',
+        async run(a) {
+          const { c, d } = await coordinationOf(a.coordination); const { host } = await c.adopt(d.id); if (!host) throw new Error(t('coord.find.nohost'));
+          const who = await responsibleOf(a.responsible, Object.fromEntries((await c.read(d.id)).map((f) => [f.dataset, f.responsible || ''])));
+          return coordinationTold(c, await c.save(host, { id: d.id, name: nameOf(a.name) || d.name, responsible: who, keep: !!a.keep_versions }));
+        },
+      });
+      define({
+        name: 'apply_coordination_model',
+        async run(a) {
+          const { c, d } = await coordinationOf(a.coordination); const got = await c.adopt(d.id); if (!got.host) throw new Error(t('coord.find.nohost'));
+          await c.apply(got.host, await c.read(d.id)); return Object.assign(await coordinationTold(c, await datasets.get(d.id)), { missing: got.missing });
         },
       });
       // --- next

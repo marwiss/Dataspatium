@@ -9,14 +9,6 @@
       ]
     },
     {
-      "task": "P-2871",
-      "reason": "the coordination model as an object of its own",
-      "most": 1,
-      "functions": [
-        "module:coordination"
-      ]
-    },
-    {
       "task": "P-2873",
       "reason": "design alternatives of a model",
       "most": 1,

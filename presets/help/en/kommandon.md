@@ -1438,6 +1438,117 @@ await dm_run("delete_logbook_file", dataset="Huset", identification="sha256:0000
 dm_run("delete_logbook_file", dataset = "Huset", identification = "sha256:0000000000000000000000000000000000000000000000000000000000000000")
 ```
 
+### list_coordination_models
+
+Lists the coordination models and how their files stand now.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text, may be left out): only those of this model, or null for all.
+
+Answer: `models`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_coordination_models --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("list_coordination_models", dataset="Huset")
+```
+
+```r
+dm_run("list_coordination_models", dataset = "Huset")
+```
+
+### create_coordination_model
+
+Saves a coordination model: which files, which version and who answers for each.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `name` (text, may be left out): the new dataset's name, or null for the app's own.
+- `files` (list, may be left out): the models to link to it, or null for those linked now.
+- `responsible` (list, may be left out): who answers for which file.
+- `keep_versions` (yes or no, may be left out): true to keep a version of each file too, so that it can be shown later; it takes as much room as the files.
+
+Answer: `id`, `name`, `model`, `saved_at`, `files`, `views`, `issues`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_coordination_model --args '{"dataset": "Huset", "name": null, "files": ["Stommen", "Rören"], "responsible": [{"dataset": "Stommen", "responsible": "Konstruktören"}], "keep_versions": false}'
+```
+
+```python
+await dm_run("create_coordination_model", dataset="Huset", name=None, files=["Stommen", "Rören"], responsible=[{"dataset": "Stommen", "responsible": "Konstruktören"}], keep_versions=False)
+```
+
+```r
+dm_run("create_coordination_model", dataset = "Huset", name = NULL, files = c("Stommen", "Rören"), responsible = list(list(dataset = "Stommen", responsible = "Konstruktören")), keep_versions = FALSE)
+```
+
+### update_coordination_model
+
+Saves the present state in a coordination model.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `coordination` (text): the coordination model: dataset id or exact name, from list_coordination_models.
+- `name` (text, may be left out): a new name, or null to keep it.
+- `responsible` (list, may be left out): who answers for which file.
+- `keep_versions` (yes or no, may be left out): true to keep a version of each file too, so that it can be shown later; it takes as much room as the files.
+
+Answer: `id`, `name`, `model`, `saved_at`, `files`, `views`, `issues`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run update_coordination_model --args '{"coordination": "Samordning Huset", "name": null, "responsible": null, "keep_versions": null}'
+```
+
+```python
+await dm_run("update_coordination_model", coordination="Samordning Huset", name=None, responsible=None, keep_versions=None)
+```
+
+```r
+dm_run("update_coordination_model", coordination = "Samordning Huset", name = NULL, responsible = NULL, keep_versions = NULL)
+```
+
+### apply_coordination_model
+
+Links just the files a coordination model saved.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `coordination` (text): the coordination model: dataset id or exact name, from list_coordination_models.
+
+Answer: `id`, `name`, `model`, `saved_at`, `files`, `views`, `issues`, `missing`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run apply_coordination_model --args '{"coordination": "Samordning Huset"}'
+```
+
+```python
+await dm_run("apply_coordination_model", coordination="Samordning Huset")
+```
+
+```r
+dm_run("apply_coordination_model", coordination = "Samordning Huset")
+```
+
 ### list_quantities
 
 Lists a model's quantities, by type, storey or material.

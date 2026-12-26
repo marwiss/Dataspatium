@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Tests of the commands for what is kept beside a model: the rules that give a schedule's tasks their elements, what they take and the
- * steps they give (P-2879); the files of the building's diary (P-2877). Made-up houses. No network.
+ * steps they give (P-2879); the files of the building's diary (P-2877); coordination models (P-2871). Made-up houses. No network.
  */
 (function () {
   'use strict';
@@ -55,5 +55,20 @@
     } finally { await clean(before); }
     return 'ok';
   }, 60000);
+  test('commands-models: a coordination model says which files, which versions and who, and links them again', async (assert) => {
+    const before = await there();
+    try {
+      const a = await house(3, 'Hus A'); const k = await house(2, 'Stomme K'); const v = await house(1, 'Rör V'); const links = D.require('data/model-links');
+      const made = await run(assert, 'create_coordination_model', { dataset: 'Hus A', name: null, files: ['Stomme K'], responsible: [{ dataset: 'Stomme K', responsible: 'Konstruktören' }], keep_versions: true });
+      assert.deepEqual([made.name, made.model.name, made.files.map((f) => [f.name, f.responsible, f.state]), await links.read(a.id)], [t('coord.name.default', { name: 'Hus A' }), 'Hus A', [['Hus A', null, 'same'], ['Stomme K', 'Konstruktören', 'same']], [k.id]]);
+      assert.equal((await datasets.listVersions(k.id)).length, 1, 'the version kept');
+      await links.write(a.id, [v.id]); const all = await run(assert, 'list_coordination_models', { dataset: a.id }); assert.deepEqual([all.models.length, all.models[0].files.map((f) => f.state)], [1, ['same', 'unlinked', 'added']]); assert.equal((await run(assert, 'list_coordination_models', { dataset: k.id })).models.length, 0);
+      const back = await run(assert, 'apply_coordination_model', { coordination: made.id }); assert.deepEqual([back.missing, back.files.map((f) => f.state), await links.read(a.id)], [[], ['same', 'same'], [k.id]]);
+      await links.write(a.id, [k.id, v.id]); const next = await run(assert, 'update_coordination_model', { coordination: made.name, name: 'Samordning 2', responsible: [{ dataset: v.id, responsible: 'VVS' }], keep_versions: false });
+      assert.deepEqual([next.id, next.name, next.files.map((f) => f.responsible)], [made.id, 'Samordning 2', [null, 'Konstruktören', 'VVS']], 'who answered before still does');
+      const bad = await commands.run('apply_coordination_model', { coordination: a.id }, yes); assert.ok(!bad.ok && bad.error.includes('Samordning 2'), bad.error);
+    } finally { await clean(before); }
+    return 'ok';
+  }, 120000);
   // --- next
 })();

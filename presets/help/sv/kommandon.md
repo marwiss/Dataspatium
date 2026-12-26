@@ -1438,6 +1438,117 @@ await dm_run("delete_logbook_file", dataset="Huset", identification="sha256:0000
 dm_run("delete_logbook_file", dataset = "Huset", identification = "sha256:0000000000000000000000000000000000000000000000000000000000000000")
 ```
 
+### list_coordination_models
+
+Listar samordningsmodellerna och hur deras filer står sig mot nu.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text, får utelämnas): bara de för den här modellen, eller null för alla.
+
+Svar: `models`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_coordination_models --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("list_coordination_models", dataset="Huset")
+```
+
+```r
+dm_run("list_coordination_models", dataset = "Huset")
+```
+
+### create_coordination_model
+
+Sparar en samordningsmodell: vilka filer, vilken version och vem som ansvarar.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `name` (text, får utelämnas): den nya datamängdens namn, eller null för appens eget.
+- `files` (lista, får utelämnas): modellerna att länka till den, eller null för de som är länkade nu.
+- `responsible` (lista, får utelämnas): vem som ansvarar för vilken fil.
+- `keep_versions` (ja eller nej, får utelämnas): true för att också spara en version av varje fil, så att den kan visas senare; det tar lika mycket plats som filerna.
+
+Svar: `id`, `name`, `model`, `saved_at`, `files`, `views`, `issues`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_coordination_model --args '{"dataset": "Huset", "name": null, "files": ["Stommen", "Rören"], "responsible": [{"dataset": "Stommen", "responsible": "Konstruktören"}], "keep_versions": false}'
+```
+
+```python
+await dm_run("create_coordination_model", dataset="Huset", name=None, files=["Stommen", "Rören"], responsible=[{"dataset": "Stommen", "responsible": "Konstruktören"}], keep_versions=False)
+```
+
+```r
+dm_run("create_coordination_model", dataset = "Huset", name = NULL, files = c("Stommen", "Rören"), responsible = list(list(dataset = "Stommen", responsible = "Konstruktören")), keep_versions = FALSE)
+```
+
+### update_coordination_model
+
+Sparar nuläget i en samordningsmodell.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `coordination` (text): samordningsmodellen: datamängdens id eller exakta namn, från list_coordination_models.
+- `name` (text, får utelämnas): ett nytt namn, eller null för att behålla det.
+- `responsible` (lista, får utelämnas): vem som ansvarar för vilken fil.
+- `keep_versions` (ja eller nej, får utelämnas): true för att också spara en version av varje fil, så att den kan visas senare; det tar lika mycket plats som filerna.
+
+Svar: `id`, `name`, `model`, `saved_at`, `files`, `views`, `issues`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run update_coordination_model --args '{"coordination": "Samordning Huset", "name": null, "responsible": null, "keep_versions": null}'
+```
+
+```python
+await dm_run("update_coordination_model", coordination="Samordning Huset", name=None, responsible=None, keep_versions=None)
+```
+
+```r
+dm_run("update_coordination_model", coordination = "Samordning Huset", name = NULL, responsible = NULL, keep_versions = NULL)
+```
+
+### apply_coordination_model
+
+Länkar just de filer som en samordningsmodell sparade.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `coordination` (text): samordningsmodellen: datamängdens id eller exakta namn, från list_coordination_models.
+
+Svar: `id`, `name`, `model`, `saved_at`, `files`, `views`, `issues`, `missing`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run apply_coordination_model --args '{"coordination": "Samordning Huset"}'
+```
+
+```python
+await dm_run("apply_coordination_model", coordination="Samordning Huset")
+```
+
+```r
+dm_run("apply_coordination_model", coordination = "Samordning Huset")
+```
+
 ### list_quantities
 
 Listar mängderna i en modell, per typ, våning eller material.

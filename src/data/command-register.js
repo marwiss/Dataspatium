@@ -572,6 +572,54 @@
       "example": {"dataset": "Huset", "identification": "sha256:0000000000000000000000000000000000000000000000000000000000000000"}
     },
     {
+      "name": "list_coordination_models",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.4.0",
+      "writes": false,
+      "summary": {"sv": "Listar samordningsmodellerna och hur deras filer står sig mot nu.", "en": "Lists the coordination models and how their files stand now."},
+      "description": "The coordination models saved in the workspace, or those of one model: which files are drawn together, which version of each was saved (its SHA-256), who answers for each, and whether each file is the same now, has changed, is no longer linked or is gone, with the names of the views saved and the number of issues.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": ["string", "null"], "description": "only those of this model, or null for all"}}, "required": ["dataset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"models": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "model": {"type": ["object", "null"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"], "additionalProperties": false, "description": "the model the others are linked to; null when it is not in the workspace"}, "saved_at": {"type": ["string", "null"]}, "files": {"type": "array", "items": {"type": "object", "properties": {"dataset": {"type": "string"}, "name": {"type": "string"}, "responsible": {"type": ["string", "null"]}, "version": {"type": ["string", "null"]}, "changed": {"type": ["string", "null"]}, "sha256": {"type": ["string", "null"]}, "state": {"type": "string", "enum": ["same", "changed", "unlinked", "gone", "trashed", "added"], "description": "the file now against the one saved: same, changed, no longer linked, gone from the workspace, in the trash, or linked since"}}, "required": ["dataset", "name", "responsible", "version", "changed", "sha256", "state"], "additionalProperties": false}}, "views": {"type": "array", "items": {"type": "string"}}, "issues": {"type": "integer"}}, "required": ["id", "name", "model", "saved_at", "files", "views", "issues"], "additionalProperties": false}}}, "required": ["models"], "additionalProperties": false},
+      "example": {"dataset": "Huset"}
+    },
+    {
+      "name": "create_coordination_model",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.4.0",
+      "writes": true,
+      "summary": {"sv": "Sparar en samordningsmodell: vilka filer, vilken version och vem som ansvarar.", "en": "Saves a coordination model: which files, which version and who answers for each."},
+      "description": "Saves the models drawn together with a model as a dataset, with the version of each file and who answers for it. files links just those models to it first, in place of those linked now; without it the links are as they are. The files themselves are not changed. Ask the person who answers for what: it is never guessed.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}, "name": {"type": ["string", "null"], "maxLength": 200, "description": "the new dataset's name, or null for the app's own"}, "files": {"type": ["array", "null"], "items": {"type": "string"}, "maxItems": 50, "description": "the models to link to it, or null for those linked now"}, "responsible": {"type": ["array", "null"], "items": {"type": "object", "properties": {"dataset": {"type": "string"}, "responsible": {"type": "string", "description": "a company, a discipline or a role"}}, "required": ["dataset", "responsible"], "additionalProperties": false}, "description": "who answers for which file"}, "keep_versions": {"type": ["boolean", "null"], "description": "true to keep a version of each file too, so that it can be shown later; it takes as much room as the files"}}, "required": ["dataset", "name", "files", "responsible", "keep_versions"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "model": {"type": ["object", "null"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"], "additionalProperties": false, "description": "the model the others are linked to; null when it is not in the workspace"}, "saved_at": {"type": ["string", "null"]}, "files": {"type": "array", "items": {"type": "object", "properties": {"dataset": {"type": "string"}, "name": {"type": "string"}, "responsible": {"type": ["string", "null"]}, "version": {"type": ["string", "null"]}, "changed": {"type": ["string", "null"]}, "sha256": {"type": ["string", "null"]}, "state": {"type": "string", "enum": ["same", "changed", "unlinked", "gone", "trashed", "added"], "description": "the file now against the one saved: same, changed, no longer linked, gone from the workspace, in the trash, or linked since"}}, "required": ["dataset", "name", "responsible", "version", "changed", "sha256", "state"], "additionalProperties": false}}, "views": {"type": "array", "items": {"type": "string"}}, "issues": {"type": "integer"}}, "required": ["id", "name", "model", "saved_at", "files", "views", "issues"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "name": null, "files": ["Stommen", "Rören"], "responsible": [{"dataset": "Stommen", "responsible": "Konstruktören"}], "keep_versions": false}
+    },
+    {
+      "name": "update_coordination_model",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.4.0",
+      "writes": true,
+      "summary": {"sv": "Sparar nuläget i en samordningsmodell.", "en": "Saves the present state in a coordination model."},
+      "description": "Writes the files linked now and their versions into a coordination model in place of those saved. Its views stay, and so does who answers for each file unless responsible says otherwise. The state saved before is lost: create a new one to keep both.",
+      "parameters": {"type": "object", "properties": {"coordination": {"type": "string", "description": "the coordination model: dataset id or exact name, from list_coordination_models"}, "name": {"type": ["string", "null"], "maxLength": 200, "description": "a new name, or null to keep it"}, "responsible": {"type": ["array", "null"], "items": {"type": "object", "properties": {"dataset": {"type": "string"}, "responsible": {"type": "string", "description": "a company, a discipline or a role"}}, "required": ["dataset", "responsible"], "additionalProperties": false}, "description": "who answers for which file"}, "keep_versions": {"type": ["boolean", "null"], "description": "true to keep a version of each file too, so that it can be shown later; it takes as much room as the files"}}, "required": ["coordination", "name", "responsible", "keep_versions"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "model": {"type": ["object", "null"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"], "additionalProperties": false, "description": "the model the others are linked to; null when it is not in the workspace"}, "saved_at": {"type": ["string", "null"]}, "files": {"type": "array", "items": {"type": "object", "properties": {"dataset": {"type": "string"}, "name": {"type": "string"}, "responsible": {"type": ["string", "null"]}, "version": {"type": ["string", "null"]}, "changed": {"type": ["string", "null"]}, "sha256": {"type": ["string", "null"]}, "state": {"type": "string", "enum": ["same", "changed", "unlinked", "gone", "trashed", "added"], "description": "the file now against the one saved: same, changed, no longer linked, gone from the workspace, in the trash, or linked since"}}, "required": ["dataset", "name", "responsible", "version", "changed", "sha256", "state"], "additionalProperties": false}}, "views": {"type": "array", "items": {"type": "string"}}, "issues": {"type": "integer"}}, "required": ["id", "name", "model", "saved_at", "files", "views", "issues"], "additionalProperties": false},
+      "example": {"coordination": "Samordning Huset", "name": null, "responsible": null, "keep_versions": null}
+    },
+    {
+      "name": "apply_coordination_model",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.4.0",
+      "writes": true,
+      "summary": {"sv": "Länkar just de filer som en samordningsmodell sparade.", "en": "Links just the files a coordination model saved."},
+      "description": "Links the files of a coordination model to its model again, in place of those linked now. One that comes from another computer has its files recognised first, by their SHA-256, else by the project's GlobalId and the name. The files are drawn as they are now, not as they were: state says which have changed, and missing names those that are not in the workspace.",
+      "parameters": {"type": "object", "properties": {"coordination": {"type": "string", "description": "the coordination model: dataset id or exact name, from list_coordination_models"}}, "required": ["coordination"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "model": {"type": ["object", "null"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"], "additionalProperties": false, "description": "the model the others are linked to; null when it is not in the workspace"}, "saved_at": {"type": ["string", "null"]}, "files": {"type": "array", "items": {"type": "object", "properties": {"dataset": {"type": "string"}, "name": {"type": "string"}, "responsible": {"type": ["string", "null"]}, "version": {"type": ["string", "null"]}, "changed": {"type": ["string", "null"]}, "sha256": {"type": ["string", "null"]}, "state": {"type": "string", "enum": ["same", "changed", "unlinked", "gone", "trashed", "added"], "description": "the file now against the one saved: same, changed, no longer linked, gone from the workspace, in the trash, or linked since"}}, "required": ["dataset", "name", "responsible", "version", "changed", "sha256", "state"], "additionalProperties": false}}, "views": {"type": "array", "items": {"type": "string"}}, "issues": {"type": "integer"}, "missing": {"type": "array", "items": {"type": "string"}}}, "required": ["id", "name", "model", "saved_at", "files", "views", "issues", "missing"], "additionalProperties": false},
+      "example": {"coordination": "Samordning Huset"}
+    },
+    {
       "name": "list_quantities",
       "group": "model",
       "tier": "bim-gis",
