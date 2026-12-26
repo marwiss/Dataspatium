@@ -738,12 +738,14 @@
         await waitFor(() => el().getAttribute('data-plan-drawing') === 'line', 3000, 'a line drawn');
         assert.ok((await olh.toolStatus(center, 'reshape')).pressed, 'Omforma gräns pressed');
         for (const at of [[15.21, 59.273], [15.212, 59.273], [15.212, 59.277], [15.21, 59.277]]) await olh.clickAt(pv.view, at);
+        const logged = (await datasets.log(ds.id)).length;
         /** @type {any} */ (await waitFor(() => inTool(pv.where, '[data-plan-draw-finish]'), 3000, 'Avsluta formen')).click();
         // The clicks land on whole pixels, a metre or two from the points asked for.
         const near = (c, p, d = 1e-4) => Math.abs(c[0] - p[0]) < d && Math.abs(c[1] - p[1]) < d;
         await waitFor(async () => { const b = await geomOf(ds, 'b'); return b && Math.max(...xs(b)) > 15.2115; }, 10000, 'B reshaped');
-        // B is written before GATA within the step: both are read when the step is whole.
-        await waitFor(() => recipes.undoLabel(ds.id) === t('op.plan_changeset'), 10000, 'the step finished');
+        // B is written before GATA within the step: both are read when the step is whole, and it stands in the log only then (what
+        // can be undone is noted before the writing, and an undo pressed meanwhile waits for it: P-2883).
+        await waitFor(async () => (await datasets.log(ds.id)).length === logged + 1, 10000, 'the step finished');
         const b = await geomOf(ds, 'b'); const g = await geomOf(ds, 'g');
         const bump = b.coordinates[0].filter((c) => c[0] > 15.2105);
         assert.ok(bump.length === 2 && [[15.212, 59.273], [15.212, 59.277]].every((p) => bump.some((c) => near(c, p))), 'the bump in B: ' + JSON.stringify(bump));
