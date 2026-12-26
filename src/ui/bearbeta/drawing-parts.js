@@ -227,7 +227,8 @@
         const c = s.choice; remember();
         const laid = lay(c.drawing); const scaled = c.scale !== o.item.scale; o.item.scale = c.scale;
         if ((laid || scaled) && o.placed) o.placed();
-        if (!rolesOf(c).size) { toast(say('none'), 'warn'); close(); return; }
+        // In a size no building has no layer is guessed to be anything: what is found then, nothing, is told with the scale and Kalibrera.
+        if (!rolesOf(c).size && !(s.facts && scaleNote.words(o.item, s.facts, o.item.scale).odd)) { toast(say('none'), 'warn'); close(); return; }
         if (c.from === 'lines') { s.step = 'point'; s.finds = null; startPointing(); draw(); render(); return; }
         await find(); if (!alive || s.step !== 'finds') return;
         // What was found is under the underlay's own row, and below the strip's edge on a small screen.

@@ -115,6 +115,15 @@
     return 'ok';
   }, 120000);
 
+  test('photo plan P-3019: a photo in a size where nothing can be a part still tells why, with Kalibrera beside', async (assert) => {
+    await onPlan(photo(), async ({ item, ctl, hold, waitFor, press, dialog, toasts }) => {
+      item.scale = PX / 8 / D.require('data/underlays').UNITS.px; ctl.openParts(item); const box = await waitFor(dialog, 'the dialog'); assert.equal(box.querySelector('[data-plan-scale-note]').getAttribute('data-plan-scale-note'), 'doors.small');
+      press(Array.from(box.closest('dialog').querySelectorAll('.dm-dialog-actions dm-button')).pop()); const sum = await waitFor(() => hold.querySelector('[data-plan-parts-sum]'), 'what was found'); assert.deepEqual([sum.getAttribute('data-plan-parts-sum'), toasts.length], ['0', 0], sum.textContent);
+      press(hold.querySelector('[data-plan-scale-note] [data-plan-scale-calibrate]')); assert.ok(ctl.state.cal && hold.querySelector('[data-plan-underlay-cal-measure]'));
+    });
+    return 'ok';
+  }, 120000);
+
   /** Where a point of the sheet (metres from its lower left corner) is in the picture's own coordinates, on a picture that is not askew. */
   const own = (x, y) => [x / PX, y / PX];
 
