@@ -43,10 +43,10 @@
 
     /** Wholes whose class says nothing of who draws what they are made of. */
     const MADE = new Set(['IfcRoof', 'IfcStair', 'IfcRamp']);
-    /** What says whose an element is: the parts hit of such a whole (`hitParts`, analysis/clash), else itself. @param {any} el @param {string} [modelName] @returns {any[]} */
-    const speakers = (el, modelName) => (el && !el.covers && el.hitParts && el.hitParts.length && (MADE.has(el.typ) || ownOf(el, modelName) === 'other') ? el.hitParts : [el]);
+    /** What says whose an element is: the parts hit of such a whole (`hitParts`, analysis/clash), else itself. A whole that its class and name say nothing of has its parts before its model's name. @param {any} el @returns {any[]} */
+    const speakers = (el) => (el && !el.covers && el.hitParts && el.hitParts.length && (MADE.has(el.typ) || ownOf(el) === 'other') ? el.hitParts : [el]);
     /** The discipline of a side of a clash. @param {any} el @param {string} [modelName] @returns {string} */
-    const disciplineOf = (el, modelName) => speakers(el, modelName).map((x) => ownOf(x, modelName)).reduce((x, y) => (RANK[y] > RANK[x] ? y : x));
+    const disciplineOf = (el, modelName) => speakers(el).map((x) => ownOf(x, modelName)).reduce((x, y) => (RANK[y] > RANK[x] ? y : x));
     /**
      * An element's own discipline. The insulation of a pipe or a duct (`covers`, analysis/clash-coverings) has that of what it covers.
      * @param {{typ?: string, namn?: string, covers?: {typ: string, namn: string}|null}} el @param {string} [modelName] @returns {string}
