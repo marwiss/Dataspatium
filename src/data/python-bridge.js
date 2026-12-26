@@ -886,10 +886,10 @@
 
       /**
        * One of the core's reads by its name (the wheel's `_ifc_read_files`; the commands find_elements, read_element, list_rooms,
-       * suspect_classes and compare_versions). @param {string} name @param {any[]} models as `give` takes them @param {any} args @param {{signal?: AbortSignal}} [options] signal stops it, with an AbortError @returns {Promise<any>}
+       * suspect_classes and compare_versions). @param {string} name @param {any[]} models as `give` takes them @param {any} args @returns {Promise<any>}
        */
-      async runIfcRead(name, models, args, options = {}) {
-        return this.stoppable(options.signal, async () => {
+      async runIfcRead(name, models, args) {
+        return this.ifcJob(async () => {
           const paths = models.map((_m, i) => `/data/step/read-${i}.in`);
           try {
             for (let i = 0; i < models.length; i++) await this.give(paths[i], models[i]);

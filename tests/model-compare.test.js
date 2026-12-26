@@ -94,7 +94,7 @@
       panel.destroy(); panel.el.remove(); panel = D.require('ui/bearbeta/model-compare').create({ shell: { log: () => {} } }, now, { preview: () => {} }); document.body.appendChild(panel.el);
       await waitFor(() => panel.state.choices.length, 3000, 'the choices'); panel.state.choice = was.id; await panel.run();
       // How far the measuring has come is told, and Avbryt ends the comparison with the panel as it was before.
-      const told = []; await modelDiff.diff(other.id, { datasetId: was.id }, { core: false, onProgress: (p) => { if (p.phase === 'measures') told.push([p.done, p.total]); } });
+      const told = []; await modelDiff.diff(other.id, { datasetId: was.id }, { onProgress: (p) => { if (p.phase === 'measures') told.push([p.done, p.total]); } });
       assert.ok(told.length && told[told.length - 1][0] === told[told.length - 1][1] && told.every((x) => x[0] <= x[1]), JSON.stringify(told));
       const going = panel.run(); const stop = /** @type {any} */ (panel.el.querySelector('[data-compare-stop] button')); assert.ok(stop, 'a button to stop it'); stop.click(); await going;
       assert.deepEqual([panel.state.busy, panel.state.result, panel.state.error, !!panel.el.querySelector('[data-compare-stop]')], [false, null, '', false]);
@@ -104,7 +104,7 @@
     } finally { if (panel) { panel.destroy(); panel.el.remove(); } for (const id of made) await datasets.remove(id).catch(() => {}); }
   }, 90000);
 
-  test('model compare: the core\'s compare_versions and the app pair the same file alike, with the same words, and the view takes the core\'s pairs when Python is on (P-2921)', async (assert) => {
+  test('model compare: the core\'s compare_versions and the app pair the same file alike, with the same words, also when Python is on (P-2921)', async (assert) => {
     if (new URLSearchParams(location.search).get('python') !== '1' && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1)';
     await new Promise((resolve, reject) => { Promise.resolve(D.ensure(['engines', 'ai'], () => resolve(null))).catch(reject); });
     const made = []; const run = async (text, name) => { const m = await importer.run(new File([text], name + '.ifc'), { format: 'model' }, null, name); made.push(m.id); return m.id; };
@@ -117,9 +117,8 @@
         const said = await ops.coreRead('compare_versions', [then, now], {});
         const core = [].concat(said.replaced.map((x) => [x.new, x.old, true, x.why]), (said.replaced_unsure || []).map((x) => [x.new, x.old, false, x.why])).sort();
         const told = (d) => d.renewed.map((e) => [e.guid, e.guidThere, e.sure, e.why]).sort();
-        const own = await modelDiff.diff(now, { datasetId: then }, { core: false }); const with_ = await modelDiff.diff(now, { datasetId: then });
-        assert.deepEqual(told(own), core, 'the app\'s own rules'); assert.deepEqual(told(with_), core, 'the core\'s pairs');
-        assert.deepEqual([own.pairedBy, with_.pairedBy], ['app', 'core']); assert.deepEqual(with_.counts, own.counts); assert.deepEqual(with_.changed, own.changed); assert.deepEqual(with_.remade, own.remade);
+        const own = await modelDiff.diff(now, { datasetId: then });
+        assert.deepEqual(told(own), core, 'the app\'s own rules');
         assert.deepEqual(Array.from(new Set(core.map((x) => x[3]))).sort(), why); seen.push(core.length);
       }
       return seen.join(', ') + ' pairs';

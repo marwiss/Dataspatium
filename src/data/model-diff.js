@@ -123,19 +123,16 @@
       return { pairs, pairedHere, pairedThere, remade: smaller >= 4 && pairs.length < REMADE * smaller ? { matched: pairs.length, tag: 0, name: 0 } : null };
     }
     /**
-     * Pairs what `paired` left over (data/diff-pairs), and adds the pairs to it: by the core's comparison when it is at hand (`options.core`),
-     * which has the same rules, else here. @param {Map<string, any>} a @param {Map<string, any>} b @param {any} got of `paired` @param {any} options of `compare`
-     * @returns {Promise<{how: Map<string, {sure: boolean, why: string}>, unmeasured: number, by: 'app'|'core'}>} by the GlobalId here
+     * Pairs what `paired` left over (data/diff-pairs), and adds the pairs to it. The rules are those of the core's compare_versions, which
+     * takes many times as long in the browser and is therefore not asked, also when Python is on (P-2921). @param {Map<string, any>} a @param {Map<string, any>} b @param {any} got of `paired` @param {any} options of `compare`
+     * @returns {Promise<{how: Map<string, {sure: boolean, why: string}>, unmeasured: number}>} by the GlobalId here
      */
     async function sameParts(a, b, got, options) {
       const how = new Map(); const at = options.placements || { here: {}, there: {} }; const marks = options.marks || { here: {}, there: {} };
       const left = (map, had, side) => Array.from(map).filter(([guid]) => !had.has(guid)).map(([guid, e]) => ({ guid, id: e.id, typ: String(e.fields.typ || ''), name: String(e.fields.namn || ''), tag: String(e.fields.tagg || ''), storey: String(e.fields.vaning || ''), mark: marks[side][guid], place: at[side][guid] || null }));
       const mine = left(a, got.pairedHere, 'here'); const theirs = left(b, got.pairedThere, 'there');
-      const classes = new Set(mine.map((x) => x.typ)); let found = null;
-      if (options.core && theirs.some((x) => classes.has(x.typ))) found = await options.core();
-      const by = found ? 'core' : 'app';
-      if (!found) found = await diffPairs.pair(mine, theirs, options.measure || null, !!got.remade);
-      // In the table's order, whoever paired them.
+      const found = await diffPairs.pair(mine, theirs, options.measure || null, !!got.remade);
+      // In the table's order.
       const order = new Map(mine.map((x, i) => [x.guid, i])); const rank = (x) => { const n = order.get(x.here); return n === undefined ? Infinity : n; };
       for (const x of found.pairs.slice().sort((x, y) => rank(x) - rank(y) || 0)) {
         const [e, o] = [a.get(x.here), b.get(x.there)];
@@ -143,7 +140,7 @@
         got.pairs.push([x.here, e, x.there, o, x.why]); got.pairedHere.add(x.here); got.pairedThere.add(x.there); how.set(x.here, { sure: x.sure, why: x.why });
         if (got.remade && (x.why === 'tag' || x.why === 'name')) got.remade[x.why]++;
       }
-      return { how, unmeasured: found.unmeasured, by };
+      return { how, unmeasured: found.unmeasured };
     }
     /**
      * The elements only here (in `here`), only there (in `there`) and changed, with the fields that differ. Matched on GlobalId; when
@@ -156,12 +153,10 @@
      * `form`; `shapes` counts them and those that could not be told. `only` holds the comparison to some elements of this version, and
      * what is only there is then not told; `full` lifts the lists' lengths; `common` is what nearly all changed elements share.
      * With `marks` what is left is paired by place and shape too (data/diff-pairs): `renewed` lists those pairs, the same part with
-     * another GlobalId, each `sure` or not, and only one that differs otherwise too is among the changed. `core` gives the pairs from the
-     * core's compare_versions instead, or null when it cannot (P-2921).
+     * another GlobalId, each `sure` or not, and only one that differs otherwise too is among the changed.
      * @param {any} here the engine of this version @param {any} there the engine of the other version
      * @param {{placements?: {here: Object<string, number[]>, there: Object<string, number[]>}, moves?: Record<string, string>,
      *   measure?: (a: any[], b: any[]) => Promise<{here: Map<number, any>, there: Map<number, any>}>,
-     *   core?: (() => Promise<{pairs: Array<{here: string, there: string, sure: boolean, why: string}>, unmeasured: number}|null>)|null,
      *   marks?: {here: Object<string, string>, there: Object<string, string>}, judge?: (pairs: any[]) => Promise<Map<number, any>>, only?: Set<number>|null, full?: boolean}} [options]
      * @returns {Promise<{ids: {added: number[], moved: number[], changed: number[]}, onlyHere: any[], onlyThere: any[], changed: any[], counts: {here: number, there: number, onlyHere: number, onlyThere: number, changed: number}, truncated: boolean, remade: {matched: number, tag: number, name: number}|null}>}
      */
@@ -214,7 +209,7 @@
       // What is the element's own stands before what nearly all share, so that the cut never hides it.
       for (const e of changed) if (e.fields.length > FIELD) { const shared = (f) => Number(common.some((c) => words.isOf(c, f))); e.moreFields = e.fields.length - FIELD; e.fields = e.fields.slice().sort((x, y) => shared(x) - shared(y)).slice(0, FIELD); }
       const nAnew = { sure: renewed.filter((e) => e.sure).length, unsure: renewed.filter((e) => !e.sure).length };
-      return { onlyHere, onlyThere, changed, renewed: renewed.sort((x, y) => Number(x.sure) - Number(y.sure)).slice(0, LIST), anew: Object.assign(nAnew, { unmeasured: again ? again.unmeasured : 0 }), pairedBy: again ? again.by : null, counts: { here: only ? pairs.length + nHere : a.size, there: only ? pairs.length : b.size, onlyHere: nHere, onlyThere: nThere, changed: nChanged }, truncated: nHere > LIST || nThere > LIST || nChanged > LIST || renewed.length > LIST, remade, ids, common, only: only ? pairs.length + nHere : 0,
+      return { onlyHere, onlyThere, changed, renewed: renewed.sort((x, y) => Number(x.sure) - Number(y.sure)).slice(0, LIST), anew: Object.assign(nAnew, { unmeasured: again ? again.unmeasured : 0 }), counts: { here: only ? pairs.length + nHere : a.size, there: only ? pairs.length : b.size, onlyHere: nHere, onlyThere: nThere, changed: nChanged }, truncated: nHere > LIST || nThere > LIST || nChanged > LIST || renewed.length > LIST, remade, ids, common, only: only ? pairs.length + nHere : 0,
         shapes: marks ? { looked: unlike.length, changed: ids.shape.length, unsure: unsure.length, unsureIds: unsure.map(([, e]) => e.id) } : null };
     }
     /**
@@ -278,23 +273,6 @@
       try { return await ifc.measures(here, there, items(a), items(b), { onProgress, signal }); } catch (err) { ended(signal); D.log('model-diff', 'the parts were not measured', err); return { here: new Map(), there: new Map() }; } finally { ifc.release(); }
     }
     /**
-     * The pairs that the core's compare_versions gives of two files, for `compare`: only when Python is on, which a comparison never starts
-     * (P-2921). Null when it is not, or cannot. @param {Uint8Array} here @param {Uint8Array} there @param {any} [onProgress] @param {AbortSignal} [signal]
-     */
-    async function corePairs(here, there, onProgress, signal) {
-      const { bridge } = await D.ensure(['engines'], () => D.require('data/python-bridge'));
-      if (onProgress) onProgress({ phase: 'core', done: 0 });
-      try {
-        // The older version is the core's a. The bytes are handed over, so Python gets copies.
-        const files = [there, here].map((x) => ({ ifc: x.slice(), name: '', maxId: 0 }));
-        const said = await bridge.runIfcRead('compare_versions', files, { by_guid: true, entries: 1e6 }, { signal });
-        const pairs = [['replaced', true], ['replaced_unsure', false]].flatMap(([key, sure]) => (said[String(key)] || []).map((x) => ({ here: x.new, there: x.old, sure, why: x.why || 'place' })));
-        return { pairs, unmeasured: Number(said.undrawn) || 0 };
-      } catch (err) { ended(signal); D.log('model-diff', 'the core did not pair the parts', err); return null; }
-    }
-    /** Whether Python is on and free. */
-    const pythonFree = () => { if (!D.groups.loaded('engines')) return false; const { bridge } = D.require('data/python-bridge'); return !!bridge && bridge.state === 'ready'; };
-    /**
      * The elements that a change of a group, a task or a cost item leads to (`guids`), as this version's ids (`ids`), so that they can be
      * shown; what this version lacks has no id here (P-2098). @param {string} datasetId @param {any[]} kinds comparisons of data/group-diff
      */
@@ -310,7 +288,7 @@
     /**
      * The whole comparison of a model dataset with the other version named by `ref`.
      * @param {string} datasetId @param {{datasetId: string, snapshot?: number}} ref
-     * @param {{only?: Set<number>|null, full?: boolean, beside?: boolean, core?: boolean, signal?: AbortSignal, onProgress?: (p: {phase: string, done: number, total?: number}) => void}} [options] as `compare`; signal stops it, with an AbortError; core false: the parts are paired here even when Python is on; beside: what stands beside the elements is asked for, so places and shapes are not read
+     * @param {{only?: Set<number>|null, full?: boolean, beside?: boolean, signal?: AbortSignal, onProgress?: (p: {phase: string, done: number, total?: number}) => void}} [options] as `compare`; signal stops it, with an AbortError; beside: what stands beside the elements is asked for, so places and shapes are not read
      */
     async function diff(datasetId, ref, options = {}) {
       const here = await datasets.ensureOpen(datasetId);
@@ -323,7 +301,6 @@
         const read = files && !options.beside ? await ifcStep.shapesOfTwo(files[0], files[1]).catch((err) => { D.log('model-diff', 'the placements and the shapes were not read', err); return null; }) : null;
         ended(options.signal);
         const result = await compare(here.engine, other.engine, { placements: read ? { here: read.here.places, there: read.there.places } : undefined, marks: read ? { here: read.here.marks, there: read.there.marks } : undefined, judge: (pairs) => judge(files[0], files[1], pairs, options.onProgress, options.signal), measure: (a, b) => measure(files[0], files[1], a, b, options.onProgress, options.signal),
-          core: read && options.core !== false && pythonFree() ? () => corePairs(files[0], files[1], options.onProgress, options.signal) : null,
           moves: await guidMoves.of(datasetId), only: options.only || null, full: !!options.full });
         // The groups, zones and systems have no row in the table and are read from the files, one at a time; null when they are not compared (G533).
         // So are the property set templates, the work schedules and the cost schedules: `plans`, a comparison of each kind (P-2093).

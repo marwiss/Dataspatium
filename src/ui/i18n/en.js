@@ -28208,7 +28208,6 @@
     'compare.anew.why.shape': 'Another shape in nearly the same place.',
     'compare.anew.said': 'Same part with a new GlobalId: {sure} sure and {unsure} unsure.',
     'compare.anew.phase': 'Measuring parts without a counterpart: {done} of {total} elements.',
-    'compare.anew.core': 'Python is pairing the parts that have a new GlobalId.',
     'compare.anew.unmeasured': '{n} {n|element|elements} without a counterpart could not be measured, or not in time. They may be the same part as one in the other version.',
     'compare.same.anew': 'No other differences than new GlobalIds on some parts.',
     'compare.text.changed.unsure': 'Changed (unsure pairing): {element}: {what}.',
