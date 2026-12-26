@@ -54,10 +54,15 @@
       await bridge.mirror(ids, { only });
       if (asked && !only) count();
     }
-    /** A recipe's step after an AI's run: what its code reads beside its own dataset is there again. @param {any} bridge @param {string} code */
+    /**
+     * The same before a recipe's step, whose error has as much of what it read as its table: it counts before it runs, as for `bring`. A
+     * step of the person's own has beside its dataset what the engine held, and after an AI's run what its code reads is there again.
+     * @param {any} bridge @param {string} code
+     */
     async function bringStep(bridge, code) {
+      const list = await datasets.list(); const ids = bridge.resolveIds(bridge.referencedNames(code), list);
+      if (datasets.watched()) { await bring(bridge, code, ids, ids.length, list); return; }
       if (!bridge.narrow) return;
-      const ids = bridge.resolveIds(bridge.referencedNames(code), await datasets.list());
       if (bridge.origin.known(code, ids.length)) await bridge.mirror(ids); else await bridge.mirrorAll();
     }
     return { session, bring, bringStep };
