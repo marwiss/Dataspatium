@@ -25,10 +25,10 @@
 
     /**
      * The climate of a model by the choices made for its materials: the total and the categories that have one, or what is missing.
-     * @param {any} ds @returns {Promise<{total: any, groups: any[], missing?: string, source?: string}>} `source` whose values, and the indicator
+     * @param {any} ds @param {{read?: boolean}} [o] climate-external decide's @returns {Promise<{total: any, groups: any[], missing?: string, source?: string}>} `source` whose values, and the indicator
      */
-    async function climateOf(ds) {
-      const figures = D.require('analysis/climate-figures'); const now = await figures.of(ds.id); if (!now.db) return { total: null, groups: [], missing: now.missing };
+    async function climateOf(ds, o = {}) {
+      const figures = D.require('analysis/climate-figures'); const now = await figures.of(ds.id, { read: o.read }); if (!now.db) return { total: null, groups: [], missing: now.missing };
       const source = figures.said(now.db, now.decided);
       // The categories, and what counts, are the Swedish declaration's: elsewhere every element counts, by the layer it stands in (B-289).
       const swedish = ruleChoice.ruledBy('climate', 'SE');
@@ -42,7 +42,7 @@
       return { total, groups: sums.filter((x) => x.group !== 'total' && x.withResource), source };
     }
 
-    /** @type {Record<string, (ds: any) => Promise<Card>|Card>} */
+    /** @type {Record<string, (ds: any, o?: {read?: boolean}) => Promise<Card>|Card>} */
     const READ = {
       elements(ds) {
         const f = ds.model || {}; const list = f.elementTypes || [];
@@ -77,8 +77,8 @@
         const late = points.filter((p) => due.stateOf(p, today).state === 'overdue').length;
         return { id: 'control', lines: [{ key: 'left', value: n('open') }, { key: 'approved', value: n('done', 'fixed') }, { key: 'deviations', value: n('deviation'), warn: n('deviation') > 0 }, { key: 'overdue', value: late, warn: late > 0 }] };
       },
-      async climate(ds) {
-        const { total, missing, source } = await climateOf(ds);
+      async climate(ds, o) {
+        const { total, missing, source } = await climateOf(ds, o);
         if (missing) return { id: 'climate', lines: [], missing };
         return { id: 'climate', lines: [{ key: ruleChoice.ruledBy('climate', 'SE') ? 'gwp' : 'gwpall', value: total.total / 1000, unit: 't CO₂e' }, { key: 'counted', text: `${total.withResource} / ${total.posts}`, warn: total.withResource < total.posts }, { key: 'values', text: source }, { key: 'rules', text: (ruleChoice.figures('climate').set || {}).name || D.t('rulesets.nothing') }], note: { key: 'climate' } };
       },
@@ -102,8 +102,8 @@
           { key: 'passed', value: tasks.filter((k) => k.finish !== null && k.finish < today).length }] };
       },
     };
-    /** One card. @param {any} ds the model's record @param {string} id one of CARDS @returns {Promise<Card>} */
-    async function card(ds, id) { return READ[id](ds); }
+    /** One card. @param {any} ds the model's record @param {string} id one of CARDS @param {{read?: boolean}} [o] climate-external decide's @returns {Promise<Card>} */
+    async function card(ds, id, o) { return READ[id](ds, o); }
 
     /** The cards as a table: a row a figure. @param {Card[]} cards @param {(key: string, p?: any) => string} t */
     function tableOf(cards, t) {

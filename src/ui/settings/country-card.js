@@ -46,7 +46,7 @@
       return [c.area, c.law.join(', '), c.classification.join(', '), c.heights ? t('country.heights', { heights: c.heights }) : ''].filter(Boolean).join('; ');
     }
     /** The note under the list: the package in effect in a few words. @param {string} code */
-    const note = (code) => (code === 'DE' ? t('country.DE.states') : i18n.has('country.' + code + '.note') ? t('country.' + code + '.note') : t('country.other.note', { country: t('country.' + code) }));
+    const note = (code) => (code === 'DE' ? t('country.DE.states', { states: i18n.listOf(country.mapped('DE')) }) : i18n.has('country.' + code + '.note') ? t('country.' + code + '.note') : t('country.other.note', { country: t('country.' + code) }));
 
     /** The laws of the package in effect that the official collection has a page for, and its technical words; null for none. */
     function lawsAndTerms() {

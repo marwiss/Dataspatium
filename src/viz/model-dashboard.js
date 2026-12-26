@@ -58,7 +58,7 @@
             for (const l of card.lines) if (['schema', 'ids', 'open', 'deviations', 'overdue'].includes(l.key) && Number.isFinite(l.value)) out.findings.push([t('modeldash.finding.' + l.key), Number(l.value)]);
           }
         });
-        if (board.cardsFor().includes('climate')) await quiet(async () => { const got = await board.climateOf(ds); said.climate = got.source; for (const g of got.groups) if (g.total) out.climate.push([g.label, round(g.total / 1000)]); });
+        if (board.cardsFor().includes('climate')) await quiet(async () => { const got = await board.climateOf(ds, { read: true }); said.climate = got.source; for (const g of got.groups) if (g.total) out.climate.push([g.label, round(g.total / 1000)]); });
       });
       return out;
     }

@@ -39,7 +39,7 @@
       assert.ok(box.result.view.scale > 45000 && box.result.view.scale < 52000, '10 km over 800 pixels: ' + box.result.view.scale);
       const before = JSON.stringify((await charts.get(id)).map);
       for (const [wish, said] of /** @type {Array<[any, string]>} */ ([
-        [{ legend: false, layers: [layer({ layer: 'Platser', color_by: 'saknas' })] }, t('commands.err.column', { name: 'saknas' })],
+        [{ legend: false, layers: [layer({ layer: 'Platser', color_by: 'saknas' })] }, D.require('data/check-answer').noColumn('saknas', ['ort', 'slag', 'antal', 'lon', 'lat'])],
         [{ legend: false, layers: [layer({ layer: 'Platser', color_by: 'slag', mode: 'graduated' })] }, t('commands.map.err.number', { name: 'slag' })],
         [{ legend: false, layers: [layer({ layer: 'Platser', mode: 'plan_symbols' })] }, t('commands.map.err.symbols', { name: 'Platser' })],
         [{ legend: false, view: view({ center: [580000, 6600000], scale: 1000 }) }, t('commands.map.err.degrees')],

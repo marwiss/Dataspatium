@@ -109,8 +109,16 @@
     async function change(id, changes, description) {
       const { edit } = await parts(); const made = changes.map((c) => (/^(add|text|whole)$/.test(c.do) && !c.id ? Object.assign({ id: edit.newId() }, c) : c)); const result = await D.require('data/recipes').apply(id, 'xplan_edit', { changes: JSON.stringify(made) }, description ? { description } : {}); await datasets.flushSaves(); return result;
     }
-    /** The plan's file opened for reading: its tree and objects. @param {string} id */
-    const openPlan = async (id) => { const { docs, edit } = await parts(); const f = await fileOf(id); const meta = await datasets.get(id); if (worker.large(f.text.length)) await docs.prepare(f.text); return Object.assign(edit.open(f.text, String((meta.plan || {}).crs || '')), { file: f }); };
+    /** The plan's file opened for reading: its tree and objects. A large one is read in a worker and its tree made in turns (P-2828). @param {string} id */
+    async function openPlan(id) {
+      const { docs, edit } = await parts(); const f = await bytesOf(id); const bytes = f.now || f.original; const got = f.large ? await worker.ask('decode', { bytes }, [bytes.buffer]) : docs.decode(bytes); const meta = await datasets.get(id);
+      if (f.large) await docs.prepare(got.text); return Object.assign(edit.open(got.text, String((meta.plan || {}).crs || '')), { file: { name: f.name, text: got.text, encoding: got.encoding } });
+    }
+    /** What changes make of a text, for a change set nobody has approved yet: the text, the new ids and what differs. A large one in a worker. @param {string} text @param {any[]} changes @param {string} crs @returns {Promise<{text: string, ids: string[], list: any[]}>} */
+    async function trial(text, changes, crs) {
+      const got = worker.large(text.length) ? await worker.ask('trial', { text, changes, crs }) : null; if (got) return got;
+      const { edit } = await parts(); await edit.ready(changes); const made = edit.change(text, changes, crs); return { text: made.text, ids: made.ids, list: edit.compare(text, made.text) };
+    }
     /** What has been changed in a plan since it was read in. @param {string} id */
     const changes = async (id) => { const { edit } = await parts(); const f = await fileOf(id); return worker.large(f.text.length) && f.text !== f.original ? worker.ask('compare', { before: f.original, after: f.text }) : edit.compare(f.original, f.text); };
     /** How many rows and facts of the table say something else than the plan's file, which an export of the file does not carry. @param {string} id @returns {Promise<number>} */
@@ -118,6 +126,6 @@
       const f = await fileOf(id); const read = await readText(f.name, f.text, f.encoding); const handle = await datasets.ensureOpen(id); const { cols, rows } = await table({ engine: handle.engine, columns: handle.columns }); const was = new Map(read.rows.map((x) => [x.key, x.row])); let n = 0;
       for (const [key, r] of rows) { const own = was.get(key); if (!own || cols.some((/** @type {string} */ c, /** @type {number} */ i) => c !== 'fil' && read.columns.includes(c) && !same(r[i], own[c]))) n++; } for (const key of was.keys()) if (!rows.has(key)) n++; return n;
     }
-    return { KIND, MOST, VERSIONS, holds, editable, fileOf, openPlan, change, changes, apart };
+    return { KIND, MOST, VERSIONS, holds, editable, fileOf, openPlan, trial, change, changes, apart };
   });
 })();

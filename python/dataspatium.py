@@ -4029,6 +4029,27 @@ def _ifc_topology_file(in_file, out_file):
     return text
 
 
+def _ifc_topology_open(in_file):
+    """The model kept open for _ifc_topology_storey, as a preview keeps it (P-2312), so that the next preview of the same file need not read it
+    again: {"key" (tells the file), "storeys" (STEP ids), "most" (TOPOLOGY_MAX_WALLS)}. A model that is open already is used as it is."""
+    _, source, known = _ifc_given(in_file, os.path.join(os.path.dirname(in_file), "topology-in.ifc"))
+    key = _ifc_file_key(source, known)
+    if _ifc_open_kept.get("key") != key or _ifc_open_kept.get("base") is None:
+        _ifc_open_kept.clear()
+        gc.collect()
+        model = _ifc_open(source)
+        _ifc_open_kept.update(key=key, base=model, work=None, recoded=_SPF_RECODED[0])
+    return json.dumps({"key": list(key), "storeys": [s.id() for s in _ifc_open_kept["base"].by_type("IfcBuildingStorey")], "most": TOPOLOGY_MAX_WALLS})
+
+
+def _ifc_topology_storey(key_json, storey):
+    """One storey's topology (_ifc_topology) in the model _ifc_topology_open left open; null when another job has let it go."""
+    model = _ifc_open_kept.get("base")
+    if model is None or list(_ifc_open_kept["key"]) != json.loads(key_json):
+        return "null"
+    return json.dumps(_ifc_topology(model, places=[model.by_id(int(storey))]), ensure_ascii=False, default=str)
+
+
 PARAMETERS_MAX = 200
 
 

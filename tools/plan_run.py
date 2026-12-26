@@ -168,7 +168,7 @@ def examples() -> list[str]:
         if rows(out) != want or len(out["told"]) != told:
             wrong.append(f"{message}: {rows(out)} and {len(out['told'])} told, not {want} and {told}")
     whole = plan("Merge [webkit] [files=a]", ref="prov/samlad", left=["1/6"])
-    if len(whole["parts"]) != 25 or whole["webkit"] != ["shard=1/6"] or len(whole["told"]) != 1:
+    if len(whole["parts"]) != 26 or whole["webkit"] != ["shard=1/6"] or len(whole["told"]) != 1:
         wrong.append(f"prov/samlad: {len(whole['parts'])} parts, {rows(whole)}")
     if len(plan("Merge [zip]", ref="prov/samlad")["parts"]) != 34:
         wrong.append("prov/samlad with [zip] does not run every part and the ZIP")
