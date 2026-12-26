@@ -308,6 +308,14 @@
         } else letProposal();
         return out;
       }
+      /** The commands that change what is kept beside a model and never in its file, and the fact of the dataset each changes: `undo` takes it back (data/recipes `beside`, P-2897). */
+      const BESIDE = /** @type {Record<string, string>} */ ({ add_sheet: 'drawings', update_sheet: 'drawings', create_sheets: 'drawings', delete_sheet: 'drawings', update_title_block: 'drawings', change_drawing_look: 'drawings', add_underlay: 'underlays', delete_underlay: 'underlays',
+        update_schedule_rules: 'scheduleRules', create_design_question: 'alternatives', update_design_question: 'alternatives', delete_design_question: 'alternatives' });
+      /** Runs a command, with what it changes beside the model kept for undo. @template T @param {any} cmd @param {any} args @param {() => Promise<T>} fn @returns {Promise<T>} */
+      async function besides(cmd, args, fn) {
+        const key = BESIDE[cmd.name]; if (!key) return fn();
+        const d = await dataset(args.dataset); return recipes.beside(d.id, key, D.require('data/step-words').title(cmd.name, Object.assign({}, args, { dataset: d.name })), fn);
+      }
       /** Runs a command, whoever asked for it. @param {string} name @param {any} args @param {any} options @returns {Promise<any>} */
       async function runNow(name, args, options) {
         const asked = resolve(name, args); const cmd = registry.get(asked.name);
@@ -343,7 +351,7 @@
         try {
           // A picture goes in the answer after the person's yes: what it is of in their words, and the row it has in the log.
           const show = (/** @type {Blob|null} */ blob, /** @type {any} */ about) => pictures.show(blob, Object.assign({ shows: [D.require('data/step-words').title(cmd.name, Object.assign({}, given, about.datasets[0] ? { dataset: about.datasets[0].name } : {})), about.more].filter(Boolean).join(': ') }, about), options.pictures, { signal: options.signal, entry: options.entry });
-          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await cmd.run(present(given), { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai, trusted: !!options.trusted, approve: options.approve, approved: shownAs, show });
+          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await besides(cmd, given, () => cmd.run(present(given), { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai, trusted: !!options.trusted, approve: options.approve, approved: shownAs, show }));
           const result = made === undefined ? null : JSON.parse(JSON.stringify(made));
           if (strict && !asked.form && cmd.returns) { const off = check(cmd.returns, result); if (off.length) throw new Error('The answer of ' + cmd.name + ' is not what the register says: ' + off.slice(0, 5).join('; ')); }
           // One operation by its address either happened or did not; the steps of change_model say which of them was wrong.

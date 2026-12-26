@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Tests of the commands that make something ready of a dataset: a model's dashboard (P-2892), the height along lines (P-2893), two
- * inspections compared (P-2894) and the files a search result points at, each host asked for by itself (P-2895). Everything is made up. No network.
+ * inspections compared (P-2894) and the files a search result points at, each host asked for by itself (P-2895); and that undo takes back
+ * what is kept beside a model: sheets, underlays, the schedule's rules and design alternatives (P-2897). Everything is made up. No network.
  */
 (function () {
   'use strict';
@@ -69,5 +70,26 @@
       const own = await datasets.create({ name: 'Utan filer', columns: [{ name: 'fil', type: 'text' }], rows: [[urls[0]]] }); await refused(assert, 'list_linked_files', { dataset: own.id }, t('commands.linked.none', { name: 'Utan filer' }));
       assert.equal((await commands.run('fetch_linked_files', { dataset: d.id, files: ['a.geojson'] }, Object.assign({ unattended: true }, yes))).ok, false, 'never when nobody watches'); return 'ok';
     } finally { http.request = real; if (connector) await connectors.remove(connector.id).catch(() => {}); await clean(before); }
+  }, 60000);
+
+  test('commands-ready: undo takes back what is kept beside a model, in its order, and does it again (P-2897)', async (assert) => {
+    const before = await there();
+    try {
+      const d = await house('Ångrahuset'); const { engine } = await datasets.ensureOpen(d.id); const [w1, w2] = (await engine.exec("select guid from data where typ like 'IfcWall%' order by id limit 2"))[0].values.map((r) => String(r[0])); const recipes = D.require('data/recipes');
+      const undo = async () => (await run(assert, 'undo', { dataset: d.id })).undone; const sheets = async () => (await run(assert, 'list_sheets', { dataset: d.id })).sheets.length; const questions = async () => (await run(assert, 'list_design_questions', { dataset: d.id, question: null })).questions.map((q) => q.question);
+      const first = await sheets(); await run(assert, 'add_sheet', { dataset: d.id, settings: JSON.stringify({ kind: 'elevation' }), before: null }); assert.equal(await sheets(), first + 1);
+      await run(assert, 'create_design_question', { dataset: d.id, question: 'Läget', alternatives: [{ name: 'A', elements: [w1] }, { name: 'B', elements: [w2] }], shown: null });
+      await run(assert, 'update_design_question', { dataset: d.id, question: 'Läget', name: 'Väggens läge', alternatives: null, shown: 'A' });
+      // What is refused, and what changes nothing, leaves nothing to undo.
+      const n = recipes.undoMarks(d.id).length; assert.equal(n, 3); assert.equal((await commands.run('delete_design_question', { dataset: d.id, question: 'Finns inte' }, yes)).ok, false); assert.equal(recipes.undoMarks(d.id).length, n);
+      assert.ok((await undo()).length > 3); assert.deepEqual(await questions(), ['Läget']); await undo(); assert.deepEqual(await questions(), []); assert.equal(await sheets(), first + 1, 'the sheet stands still'); await undo(); assert.equal(await sheets(), first);
+      await refused(assert, 'undo', { dataset: d.id }, t('recipe.err.nothing.undo')); await recipes.redo(d.id); await recipes.redo(d.id); assert.deepEqual([await sheets(), await questions()], [first + 1, ['Läget']], 'and again');
+      // The rules of a schedule and the underlays by the same way.
+      const rules = await D.ensure(['ai'], () => D.require('data/schedule-rules')); const under = D.require('data/underlays'); const item = { dataset: d.id, kind: 'dxf', storey: 'Plan 1', origin: [0, 0], scale: 1, rotation: 0, opacity: 0.6 };
+      const kept = await rules.ofDataset(d.id); await recipes.beside(d.id, 'scheduleRules', 'Regler', () => rules.save(d.id, [rules.ruleOf({ by: 'tagg' })])); assert.equal((await rules.ofDataset(d.id)).length, 1); await undo(); assert.deepEqual(await rules.ofDataset(d.id), kept);
+      await recipes.beside(d.id, 'underlays', 'Underlag', () => under.change(d.id, (list) => list.concat([item]))); assert.equal((await under.read(d.id)).length, 1); assert.equal(await undo(), 'Underlag'); assert.equal((await under.read(d.id)).length, 0);
+      // A step of the content after it is undone first, and what lay under it can still be undone when the page has been read in again.
+      await datasets.save(d.id); await new Promise((r) => setTimeout(r, 300)); const keep = await D.require('data/undo-keep').read(d.id); assert.ok(keep.undo.length === 2 && keep.undo.every((x) => x.meta && !x.file), JSON.stringify(keep.undo.map((x) => Object.keys(x)))); return n + ' steps';
+    } finally { await clean(before); }
   }, 60000);
 })();

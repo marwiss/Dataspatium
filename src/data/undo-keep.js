@@ -45,8 +45,8 @@
       const files = new Map();
       const plain = (e) => {
         const out = /** @type {any} */ ({ label: e.label });
-        for (const key of ['inverse', 'forward', 'source']) if (key in e) out[key] = e[key];
-        if (!e.inverse && !e.forward) { if (!e.file) e.file = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); out.file = e.file; out.size = e.bytes ? e.bytes.byteLength : e.size; files.set(e.file, e.bytes || null); }
+        for (const key of ['inverse', 'forward', 'source', 'meta']) if (key in e) out[key] = e[key];
+        if (!e.inverse && !e.forward && !e.meta) { if (!e.file) e.file = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); out.file = e.file; out.size = e.bytes ? e.bytes.byteLength : e.size; files.set(e.file, e.bytes || null); }
         return out;
       };
       const [u, r] = lists.map((l) => l.map(plain));
