@@ -40,6 +40,46 @@
       return { title: ids.title || null, status: count('fail') ? 'fail' : count('pass') ? 'pass' : 'not_applicable', specifications: told.length, failed: count('fail'), not_applicable: count('not_applicable'), results: all.slice(0, limit), truncated: all.length > limit };
     }
 
+    /** The groups given when nothing is said, and the most names and characters an error about a name has. */
+    const GROUPS = 200; const NAMES = 10; const MOST = 300;
+    const orderOf = (x, y) => (x === y ? 0 : x === null ? 1 : y === null ? -1 : x < y ? -1 : 1);
+    /**
+     * The clash check's result as the answer of find_clashes, with groups when they are asked for. Pure; the server gives the same (presets/shared-clash-cases.json).
+     * @param {any} res analysis/clash's @param {{limit?: number|null, group_by?: string|null, group_limit?: number|null}} a @param {Record<string, string>} names the models' names by dataset id
+     */
+    function clashAnswer(res, a, names) {
+      const limit = a.limit || ROWS; const of = (x) => ({ guid: x.guid || null, ifc_class: x.typ || '', name: x.namn || null });
+      const answer = /** @type {any} */ ({ count: res.clashes.length, set_a: res.setA, set_b: res.setB, untried: (res.missing || 0) + (res.parted || 0), truncated: !!res.truncated || res.clashes.length > limit,
+        clashes: res.clashes.slice(0, limit).map((c) => ({ a: of(c.a), b: of(c.b), kind: c.kind, depth: c.depth ?? null, distance: c.distance ?? null, point: c.point ? Array.from(c.point) : null })) });
+      if (!a.group_by) return answer;
+      const triage = D.require('analysis/clash-triage'); const sorted = triage.triage(res, { names }); const found = new Map(); const worst = (s) => triage.SEVERITIES.indexOf(s);
+      res.clashes.forEach((c, i) => {
+        const s = sorted[i]; let g = found.get(s.group); if (!g) { g = { element: c[s.head], a: 0, b: 0, severity: s.severity, deepest: 0 }; found.set(s.group, g); }
+        g[s.head]++; if (worst(s.severity) < worst(g.severity)) g.severity = s.severity; g.deepest = Math.max(g.deepest, c.depth || 0);
+      });
+      const groups = Array.from(found.values()).sort((x, y) => worst(x.severity) - worst(y.severity) || y.a + y.b - x.a - x.b || y.deepest - x.deepest || orderOf(x.element.guid || null, y.element.guid || null) || x.element.id - y.element.id);
+      const most = a.group_limit || GROUPS; const place = new Map(groups.map((g, i) => [g, i < most ? i : null]));
+      answer.clashes.forEach((c, i) => { c.group = place.get(found.get(sorted[i].group)); });
+      return Object.assign(answer, { groups: groups.slice(0, most).map((g) => ({ element: of(g.element), side: g.b > g.a ? 'b' : 'a', count: g.a + g.b, severity: g.severity })), group_count: groups.length, groups_truncated: groups.length > most });
+    }
+    /** The error for a name a model does not have: some that it has, and how many more, within MOST characters. @param {string} what @param {string} name the model's @param {string[]} have */
+    function unknownName(what, name, have) {
+      for (let n = Math.min(NAMES, have.length); ; n--) {
+        const list = have.slice(0, n).join(', ') || '–'; const more = have.length - n;
+        const said = t('commands.err.among', { what, name, list: more ? t('commands.err.among.more', { list, n: more }) : list });
+        if (said.length <= MOST) return said;
+        if (!n) return said.slice(0, MOST - 1) + '…';
+      }
+    }
+    /** A side's `where` as analysis/clash-sides has conditions, or null. @param {any} where @param {string} at @param {any} sides */
+    function conditionsOf(where, at, sides) {
+      if (!where) return null;
+      const p = where.property; const value = p && p.value !== undefined ? p.value : null;
+      if (p && p.missing && value !== null) throw new Error(t('commands.err.clash.missing', { at }));
+      if (value === '') throw new Error(t('commands.err.clash.empty', { at }));
+      return sides.clean({ storey: where.storey, system: where.system, property: p ? sides.keyOf(p.set, p.name) : '', value: p && p.missing ? sides.NONE : value === null ? '' : String(value), as: value === null ? '' : typeof value === 'string' ? 'text' : typeof value });
+    }
+
     /** @param {{define: (what: any) => any, dataset: (ref: string) => Promise<any>, modelDataset: (ref: string) => Promise<any>}} own */
     function add({ define, dataset, modelDataset }) {
       /** The bytes of a model's own file. */
@@ -74,15 +114,18 @@
       define({
         name: 'find_clashes',
         async run(a) {
-          const side = async (s) => ({ datasetId: (await modelDataset(s.dataset)).id, types: s.types && s.types.length ? s.types : null });
-          const spec = { a: await side(a.a), b: await side(a.b), mode: a.mode, tolerance: a.tolerance ?? undefined, clearance: a.clearance ?? undefined };
-          const res = await D.ensure(['kontrollera'], () => D.require('analysis/clash').run(spec)); const limit = a.limit || ROWS;
-          const of = (x) => ({ guid: x.guid || '', ifc_class: x.typ || '', name: x.namn || null });
-          return { count: res.clashes.length, set_a: res.setA, set_b: res.setB, untried: (res.missing || 0) + (res.parted || 0), truncated: res.clashes.length > limit,
-            clashes: res.clashes.slice(0, limit).map((c) => ({ a: of(c.a), b: of(c.b), kind: c.kind, depth: c.depth ?? null, distance: c.distance ?? null, point: c.point ? Array.from(c.point) : null })) };
+          await D.ensure(['kontrollera']); const sides = D.require('analysis/clash-sides'); const only = /** @type {any} */ ({}); const names = /** @type {Record<string, string>} */ ({});
+          const side = async (k) => {
+            const s = a[k]; const d = await modelDataset(s.dataset); names[d.id] = d.name; only[k] = conditionsOf(s.where, `${k}.where`, sides);
+            const no = only[k] ? await sides.unknown(d.id, only[k]) : null;
+            if (no) throw new Error(unknownName(`${k}.where.${no.part === 'set' ? 'property.set' : no.part === 'property' ? 'property.name' : no.part} "${no.name}"`, d.name, no.have));
+            return { datasetId: d.id, types: s.types && s.types.length ? s.types : null };
+          };
+          const spec = { a: await side('a'), b: await side('b'), only, mode: a.mode, tolerance: a.tolerance ?? undefined, clearance: a.clearance ?? undefined };
+          return clashAnswer(await D.require('analysis/clash').run(spec), a, names);
         },
       });
     }
-    return { add, idsAnswer };
+    return { add, idsAnswer, clashAnswer, conditionsOf, unknownName };
   });
 })();

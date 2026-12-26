@@ -226,7 +226,7 @@
      * @param {string} id dataset id
      * @param {string} opId
      * @param {Record<string, any>} params
-     * @param {{ai?: boolean, noUndo?: boolean, noLog?: boolean, logAction?: string, description?: string, ask?: boolean, redo?: boolean, undoLabel?: string, replay?: any}} [options] `replay`: the chain of steps this one is replayed in (replayNow); `undoLabel`: what the undo is called when
+     * @param {{ai?: boolean|{own: any[]}, noUndo?: boolean, noLog?: boolean, logAction?: string, description?: string, ask?: boolean, redo?: boolean, undoLabel?: string, replay?: any}} [options] `replay`: the chain of steps this one is replayed in (replayNow); `undoLabel`: what the undo is called when
      *   several steps are taken back with it (the ones after the first are applied with noUndo); `ask: false`
      *   (a flow at start): the operation gets it as `ctx.ask`, and its engines and fetches then ask for nothing
      */
@@ -246,7 +246,7 @@
       ctx.datasetId = id;
       ctx.ask = options.ask;
       ctx.replay = options.replay;
-      ctx.ai = !!options.ai; // an AI's change of a model leaves its approvals alone (data/approval-guard)
+      ctx.ai = options.ai || false; // an AI's change of a model leaves its approvals alone (data/approval-guard)
       const guard = D.has('data/protected-columns') ? D.require('data/protected-columns') : null;
       const guarded = guard ? guard.list(handle.meta, handle.columns) : [];
       const columnsBefore = handle.columns.map((c) => ({ name: c.name, type: c.type }));
