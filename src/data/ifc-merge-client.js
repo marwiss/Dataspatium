@@ -66,13 +66,13 @@
           end();
           if (!m.ok) { reject(failure(m)); return; }
           const r = m.result;
-          resolve({ ok: !!r.ok, bytes: r.bytes ? new Uint8Array(r.bytes) : null, conflicts: r.conflicts || [], resolved: r.resolved || [], renumbered: r.renumbered || [], stats: r.stats || {}, aligned: r.aligned || null, chosen: r.chosen || [], derived: Number(r.derived) || 0, touched: r.touched || null, nothing: !!r.nothing });
+          resolve({ ok: !!r.ok, bytes: r.bytes ? new Uint8Array(r.bytes) : null, conflicts: r.conflicts || [], resolved: r.resolved || [], renumbered: r.renumbered || [], stats: r.stats || {}, aligned: r.aligned || null, chosen: r.chosen || [], derived: Number(r.derived) || 0, counted: Number(r.counted) || 0, measured: r.measured || [], touched: r.touched || null, nothing: !!r.nothing });
         };
         worker.onerror = (ev) => { if (over) return; end(); reject(failure({ error: (ev && ev.message) || 'worker' })); };
         const floor = Math.floor(Number(options.idFloor) || 0);
         const encodings = options.encodings && typeof options.encodings === 'object' ? options.encodings : null;
         const choices = options.choices && typeof options.choices === 'object' ? Object.assign({}, options.choices) : null;
-        worker.postMessage({ id: 1, base: buffers[0], ours: buffers[1], theirs: buffers[2], idFloor: floor > 0 ? floor : 0, encodings, align: options.align !== false, choices, writer: writer() }, Array.from(new Set(buffers)));
+        worker.postMessage({ id: 1, base: buffers[0], ours: buffers[1], theirs: buffers[2], idFloor: floor > 0 ? floor : 0, encodings, align: options.align !== false, choices, quantities: !!options.quantities, writer: writer() }, Array.from(new Set(buffers)));
       });
     }
 
@@ -121,7 +121,7 @@
       // The model's file was read for this merge alone, so it is handed over rather than copied.
       const cde = options.cde || (meta.source && meta.source.cde);
       const ours = cde && cde.documentId ? await D.ensure(['share'], () => D.require('data/review-memory').withAdded(datasetId, cde, own.bytes, baseBytes instanceof Uint8Array ? baseBytes : new Uint8Array(baseBytes))) : own.bytes;
-      const result = await run([await bufferOf(baseBytes, give), await bufferOf(ours, true), await bufferOf(theirsBytes, give)], Object.assign({}, options, { idFloor: floor }));
+      const result = await run([await bufferOf(baseBytes, give), await bufferOf(ours, true), await bufferOf(theirsBytes, give)], Object.assign({ quantities: true }, options, { idFloor: floor }));
       return Object.assign(result, { fileName: own.name });
     }
 

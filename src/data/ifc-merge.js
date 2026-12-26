@@ -252,14 +252,17 @@
      * losing side's record or attribute goes back to base's, so that the winning side's change is the only one (IfcMerge's rules
      * 9.1). A reference to a record the other side deleted: keeping the reference restores base's record on the deleting side;
      * keeping the deletion takes the attribute back to base's on the referring side. What nobody chose follows the choice of its cause
-     * (`decided`, sidesOf), and so do the surfaces of a room's boundaries (P-3061). Returns the edits per side and what was chosen.
+     * (`decided`, sidesOf), and so do the surfaces of a room's boundaries (P-3061). A quantity measured on what both sides reshaped is
+     * nobody's choice (`counts`, countsOf; P-3108): it takes one side's value until it is measured anew. Returns the edits per side, what was chosen and what is to be measured.
      */
-    function editsOf(conflicts, choices, bounds, decided) {
-      var edits = { ours: [], theirs: [] }; var chosen = []; var derived = 0;
+    function editsOf(conflicts, choices, bounds, decided, counts) {
+      var edits = { ours: [], theirs: [] }; var chosen = []; var derived = 0; var counted = [];
       for (var i = 0; i < conflicts.length; i++) {
         var c = conflicts[i];
         if (!choosable(c) || c.section === 'header') continue;
         var key = keyOf(c);
+        var calc = counts ? counts.of(c) : null;
+        if (calc) { edits[decided.get(calc.guid) === 'ours' ? 'theirs' : 'ours'].push({ id: c.id, attr: c.attribute }); counted.push(calc); continue; }
         var own = bounds ? bounds.sideOf(c) : null;
         if (own && (c.kind === 'attribute' || c.kind === 'entity')) (c.elements || []).forEach(function (e) { if (e.type === 'IFCSPACE' && decided.has(e.guid)) own = decided.get(e.guid); });
         var side = own || choiceOf(c, choices) || (c.cause && decided.get(c.cause.roots[0].guid));
@@ -279,7 +282,7 @@
         } else edits[loser].push({ id: c.id, attr: null });
         if (!own) chosen.push({ key: key, kind: c.kind, chosen: side });
       }
-      return { edits: edits, chosen: chosen, derived: derived };
+      return { edits: edits, chosen: chosen, derived: derived, counted: counted };
     }
     /**
      * A record that one side deleted and the other left as it was but for who owns it (IfcRoot.OwnerHistory): the first change in a
@@ -508,6 +511,94 @@
         },
       };
     }
+    /** Whether a record or something it uses is not as in base, asked of one side; a circle of references counts as unchanged on the way round. */
+    function freshIn(here, base) {
+      var memo = new Map();
+      return function (id) {
+        var stack = [id];
+        while (stack.length) {
+          var x = stack[stack.length - 1];
+          if (memo.get(x) === true || memo.get(x) === false) { stack.pop(); continue; }
+          var t = here.get(x);
+          if (t === undefined || t !== base.get(x)) { memo.set(x, true); stack.pop(); continue; }
+          var uses = refsOf(t);
+          if (uses.some(function (r) { return memo.get(r) === true; })) { memo.set(x, true); stack.pop(); continue; }
+          var next = memo.get(x) === 'open' ? [] : uses.filter(function (r) { return memo.get(r) === undefined; });
+          memo.set(x, next.length ? 'open' : false);
+          if (next.length) stack.push.apply(stack, next); else stack.pop();
+        }
+        return memo.get(id) === true;
+      };
+    }
+    /** What the core measures (compute_quantities), with the set that has the class's name. */
+    var MEASURED = /^IFC(WALL|SLAB|SPACE|ROOF|DOOR|WINDOW|COLUMN|BEAM|MEMBER|PLATE|FOOTING|STAIRFLIGHT|RAMPFLIGHT)(STANDARDCASE|ELEMENTEDCASE)?$/;
+    /**
+     * The quantities that are measured on a form both sides changed (P-3108): one made the wall lower and one put a door in it, so both
+     * wrote its net area and neither value is the merged wall's. `of` gives the element with its set for such a conflict, and null for one that is
+     * asked about: a quantity of a set with another name than the class's own (Qto_WallBaseQuantities) or another MethodOfMeasurement than
+     * BaseQuantities, of a set that several share, or written by a side that had not changed the form, which is somebody's own value.
+     */
+    function countsOf(models) {
+      models = models.slice(); var ties = [];
+      var attrsOf = function (i, id) { var t = models[i].entities.get(id); var x = t === undefined ? null : self.Ifc3Way.splitRecord(t); return x ? x.attrs : null; };
+      var tiesIn = function (i) {
+        if (ties[i]) return ties[i];
+        var out = { sets: new Map(), of: new Map(), kids: new Map(), fresh: freshIn(models[i].entities, models[0].entities) };
+        var add = function (map, a, b) { if (!map.has(a)) map.set(a, []); map.get(a).push(b); };
+        models[i].entities.forEach(function (t, id) {
+          var type = typeOfRec(t).toUpperCase(); var at = { IFCELEMENTQUANTITY: 5, IFCRELDEFINESBYPROPERTIES: 5, IFCRELVOIDSELEMENT: 4, IFCRELFILLSELEMENT: 4, IFCRELAGGREGATES: 4 }[type];
+          if (at === undefined) return;
+          var x = self.Ifc3Way.splitRecord(t); if (!x || x.attrs.length < 6) return; var a = refsOf(x.attrs[4]); var b = refsOf(x.attrs[5]);
+          if (type === 'IFCELEMENTQUANTITY') b.forEach(function (q) { add(out.sets, q, id); });
+          else if (type === 'IFCRELDEFINESBYPROPERTIES') b.forEach(function (set) { a.forEach(function (e) { add(out.of, set, e); }); });
+          else a.forEach(function (whole) { b.forEach(function (part) { add(out.kids, whole, part); }); });
+        });
+        return (ties[i] = out);
+      };
+      /** Whether a side changed what the element's quantities are measured on: its shape, a door's sizes, its openings with what fills them, its parts. */
+      var reshaped = function (i, id, deep) {
+        var a = attrsOf(0, id); var b = attrsOf(i, id); var t = tiesIn(i);
+        if (!a || !b || a.length !== b.length || a.length < 7) return true;
+        var other = function (k) { return (a[k] || '').trim() !== (b[k] || '').trim() || refsOf(b[k]).some(t.fresh); };
+        if (other(6)) return true;
+        var type = typeOfRec(models[i].entities.get(id)).toUpperCase();
+        if (/^IFC(DOOR|WINDOW)/.test(type) && ((a[8] || '').trim() !== (b[8] || '').trim() || (a[9] || '').trim() !== (b[9] || '').trim())) return true;
+        if (/^IFCOPENING/.test(type)) {
+          // Where it lies in its host; the host's own move is no change of the opening's.
+          var was = attrsOf(0, refsOf(a[5])[0]); var is = attrsOf(i, refsOf(b[5])[0]);
+          if (!was !== !is || (was && (was[1] !== is[1] || refsOf(is[1]).some(t.fresh)))) return true;
+        }
+        var had = tiesIn(0).kids.get(id) || []; var has = t.kids.get(id) || [];
+        if (had.length !== has.length || has.some(function (x) { return had.indexOf(x) < 0; })) return true;
+        return deep < 4 && has.some(function (x) { return reshaped(i, x, deep + 1); });
+      };
+      return {
+        of: function (c) {
+          if (c.kind !== 'attribute' || c.section !== 'data' || c.attribute !== 3 || !/^IFCQUANTITY(LENGTH|AREA|VOLUME)$/i.test(typeOfRec(models[0].entities.get(c.id)))) return null;
+          var at = [0, 1, 2].map(function (i) {
+            var sets = tiesIn(i).sets.get(c.id) || []; var a = sets.length === 1 ? attrsOf(i, sets[0]) : null; var of = a ? tiesIn(i).of.get(sets[0]) || [] : [];
+            var type = of.length === 1 ? MEASURED.exec(typeOfRec(models[i].entities.get(of[0])).toUpperCase()) : null;
+            var way = a ? String(textOf(a[4]) || '').trim().toLowerCase() : '';
+            return type && (!way || way === 'basequantities') && String(textOf(a[2]) || '').toLowerCase() === 'qto_' + type[1].toLowerCase() + 'basequantities' ? { set: sets[0], id: of[0] } : null;
+          });
+          if (!at.every(function (x) { return x && x.id === at[0].id && x.set === at[0].set; }) || !reshaped(1, at[0].id, 0) || !reshaped(2, at[0].id, 0)) return null;
+          return Object.assign({ set: at[0].set }, thingOf(models[2].entities.get(at[0].id), at[0].id));
+        },
+      };
+    }
+    /** The elements to be measured, each once, with the volume their set states in the merged file in cubic metres, which the body shows right or wrong (data/merge-rooms); null where it states none or the unit is no SI unit. */
+    function measuresOf(done, counted) {
+      var out = new Map(); var units = [];
+      if (counted.length) done.entities.forEach(function (t) { if (/^IFC(SIUNIT|CONVERSIONBASEDUNIT)/i.test(typeOfRec(t)) && t.indexOf('.VOLUMEUNIT.') > 0) units.push(t); });
+      var si = units.length === 1 && /^IFCSIUNIT\([^,]*,\.VOLUMEUNIT\.,(?:\$|\.(\w+)\.),\.CUBIC_METRE\.\)/i.exec(units[0].replace(/\s+/g, ''));
+      var per = si ? Math.pow(si[1] ? { DECI: 0.1, CENTI: 0.01, MILLI: 0.001 }[si[1].toUpperCase()] || NaN : 1, 3) : NaN;
+      counted.forEach(function (x) {
+        if (out.has(x.guid)) return; var set = done.entities.get(x.set); var said = {};
+        if (set) refsOf(self.Ifc3Way.splitRecord(set).attrs[5]).forEach(function (q) { var a = /^IFCQUANTITYVOLUME/i.test(typeOfRec(done.entities.get(q))) ? self.Ifc3Way.splitRecord(done.entities.get(q)).attrs : null; if (a) said[textOf(a[0])] = Number(a[3]) * per; });
+        var v = said.NetVolume; out.set(x.guid, { id: x.id, guid: x.guid, type: x.type, volume: v > 0 && isFinite(v) ? v : null });
+      });
+      return Array.from(out.values());
+    }
     var BOUNDING = /^IFC(WALL|WALLSTANDARDCASE|WALLELEMENTEDCASE|SLAB|SLABSTANDARDCASE|DOOR|WINDOW|DOORSTANDARDCASE|WINDOWSTANDARDCASE|OPENINGELEMENT|OPENINGSTANDARDCASE|VIRTUALELEMENT|SPACE)$/i;
     /**
      * Where two sides changed what the rooms' boundaries are worked out from: the rooms, walls, slabs, doors, windows and openings
@@ -518,23 +609,7 @@
       var base = models[0].entities; var out = { ours: [], theirs: [], rooms: [] }; var rooms = new Set();
       var final = function (s, id) { return s === 1 && moved.has(id) ? moved.get(id) : id; };
       for (var s = 1; s < 3; s++) {
-        var here = models[s].entities; var memo = new Map(); var mine = new Set();
-        // Whether a record or something it uses is not as in base; a circle of references counts as unchanged on the way round.
-        var fresh = function (id) {
-          var stack = [id];
-          while (stack.length) {
-            var x = stack[stack.length - 1];
-            if (memo.get(x) === true || memo.get(x) === false) { stack.pop(); continue; }
-            var t = here.get(x);
-            if (t === undefined || t !== base.get(x)) { memo.set(x, true); stack.pop(); continue; }
-            var uses = refsOf(t);
-            if (uses.some(function (r) { return memo.get(r) === true; })) { memo.set(x, true); stack.pop(); continue; }
-            var next = memo.get(x) === 'open' ? [] : uses.filter(function (r) { return memo.get(r) === undefined; });
-            memo.set(x, next.length ? 'open' : false);
-            if (next.length) stack.push.apply(stack, next); else stack.pop();
-          }
-          return memo.get(id) === true;
-        };
+        var here = models[s].entities; var mine = new Set(); var fresh = freshIn(here, base);
         here.forEach(function (t, id) {
           var type = typeOfRec(t);
           if (!BOUNDING.test(type)) return;
@@ -1089,9 +1164,10 @@
         // A record taken back may bring conflicts of its own (what it uses, deleted on the losing side), so a few rounds at most.
         var chosen = []; var derived = 0; var twins = new Map();
         var bounds = r.ok ? null : boundsOf(models);
+        var counts = r.ok || !msg.quantities ? null : countsOf(models); var counted = [];
         var decided = new Map(); var kept = [];
         var left = function () { return r.ok ? [] : r.conflicts.filter(function (c) { return untouched(c, models); }); };
-        if (!choices && !bounds && !left().length && !doubledRooms(models, decided).n) raw = null;
+        if (!choices && !bounds && !counts && !left().length && !doubledRooms(models, decided).n) raw = null;
         var first = r;
         // Base's bytes for a side's edits: the side's own encoding, which only an aligned side in UTF-8 has otherwise than base.
         var baseFor = [null, raw && raw[0], raw && raw[0]];
@@ -1142,10 +1218,10 @@
           for (var round = 0; round < 3 && !r.ok && !r.conflicts.some(function (c) { return c.kind === 'file'; }); round++) {
             var met = r.conflicts.map(function (c) { return readable(c, models); });
             if (choices) sidesOf(causesOf(models, movesOf(models, ownersOf(models, met))), choices, decided);
-            var plan = tieEdits(closeRestores(editsOf(met, choices || {}, bounds, decided), models), models);
+            var plan = tieEdits(closeRestores(editsOf(met, choices || {}, bounds, decided, counts), models), models);
             if (!put(plan.edits)) break;
             if (bounds) bounds = boundsOf(models);
-            derived += plan.derived;
+            derived += plan.derived; counted = counted.concat(plan.counted);
             report(0.7);
             r = merged();
             chosen = chosen.concat(plan.chosen);
@@ -1174,6 +1250,7 @@
             models[k] = parse(k, raw[k]);
           } else models[k] = a.model;
           if (bounds) bounds = boundsOf(models);
+          if (counts) counts = countsOf(models);
           r = merged();
           settle();
           ids = new Map(r.renumbered.map(function (p) { return [p[0], p[1]]; }));
@@ -1202,22 +1279,24 @@
           if (!aligned) one.forEach(function (to, from) { if (!after.has(from) && models[1].entities.has(from) && !ids.has(from)) r.renumbered.push([from, to]); });
         }
         // A merge with the person's choices is read once more: a reference to a record the file lacks stops it (H3, gap 56).
-        if (bytes && (chosen.length || derived || kept.length)) {
+        var measured = [];
+        if (bytes && (chosen.length || derived || kept.length || counted.length)) {
           var done = self.Ifc3Way.parse(bytes); var hanging = danglingIn(done, 5);
           if (chosen.length && !hanging.count) r.nothing = !saysMore(done, models[2]);
           if (hanging.count && !chosen.length) {
             // What the app settled by itself does not hold together: the person is shown the conflicts as they were.
-            r = first; bytes = null; derived = 0;
+            r = first; bytes = null; derived = 0; counted = [];
           } else if (hanging.count) {
             var bad = new Error(hanging.list.map(function (x) { return '#' + x.id + ' \u2192 #' + x.ref; }).join(', '));
             bad.code = 'IFC3WAY_DANGLING'; bad.count = hanging.count;
             throw bad;
           }
+          if (bytes) measured = measuresOf(done, counted);
         }
         // What was decided by itself is listed in Dela, its first twenty with the objects they lie in.
         var owned = kept.concat(r.resolved.map(function (c) { return readable(c, models); }));
         ownersOf(models, owned.slice(0, 20));
-        var result = { ok: r.ok, bytes: bytes ? bytes.buffer : null, renumbered: r.renumbered, stats: r.stats, aligned: aligned, chosen: chosen, derived: derived, touched: r.ok ? touchedOf(models, ids) : null, nothing: !!r.nothing,
+        var result = { ok: r.ok, bytes: bytes ? bytes.buffer : null, renumbered: r.renumbered, stats: r.stats, aligned: aligned, chosen: chosen, derived: derived, counted: counted.length, measured: measured, touched: r.ok ? touchedOf(models, ids) : null, nothing: !!r.nothing,
           conflicts: causesOf(models, movesOf(models, ownersOf(models, r.conflicts.map(function (c) { return readable(c, models); })))), resolved: owned };
         self.postMessage({ id: msg.id, ok: true, result: result }, bytes ? [bytes.buffer] : []);
       }).catch(function (err) {

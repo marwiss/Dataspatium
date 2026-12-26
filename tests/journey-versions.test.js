@@ -151,6 +151,11 @@
     const first = await send(p, x.a, 'The north wall named');
     assert.ok(first.matches('[data-cde-done]') && first.textContent.includes(t('cde.send.done.document', { name: 'hus.ifc', version: '2' })), 'A: ' + squash(first.textContent));
     assert.equal(await versionOf(x.a.id), 2);
+    // Somebody else's version came in while the server merged this one (P-3110): said as it is, and the same model goes in at the next press.
+    x.world.moved = 1;
+    const met = await send(p, x.b, 'The south wall named');
+    assert.ok(met.matches('.dm-error') && met.textContent.includes(t('opencde.err.overtaken')), 'told to send again, without a question: ' + squash(met.textContent));
+    assert.deepEqual([x.world.versions.length, await versionOf(x.b.id), x.world.moved], [2, 1, 0], 'nothing stored, and B\'s model as it was');
     const second = await send(p, x.b, 'The south wall named');
     assert.ok(second.matches('[data-cde-done]') && second.textContent.includes(t('cde.send.merged', { other: '2' })), 'B is told of the merge: ' + squash(second.textContent));
     assert.equal(await versionOf(x.b.id), 3, 'the merged version is B\'s');

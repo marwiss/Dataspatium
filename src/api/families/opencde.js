@@ -1608,13 +1608,24 @@
       // A refusal carries how it went and against which base (err.sent), so that a version conflict can say so.
       const base = Number(options.baseVersionIndex) >= 1 ? Number(options.baseVersionIndex) : null;
       const sentAs = (form) => (err) => { if (err && typeof err === 'object' && !err.sent) err.sent = { form, base }; throw err; };
-      const patched = await versionPatch(connector, instructionsUrl, file, options, !!entry.document_id).catch(sentAs('patch'));
+      const passed = async (/** @type {any} */ err) => { throw await overtaken(connector, file, base, err) ? overtakenError(connector, err) : err; };
+      const patched = await versionPatch(connector, instructionsUrl, file, options, !!entry.document_id).catch(sentAs('patch')).catch(passed);
       if (patched) return patched;
       const plan = await api(connector, instructionsUrl, { method: 'POST', json: { files: [{ session_file_id: 'f1', size_in_bytes: file.size }] } });
       const todo = (plan.documents_to_upload || [])[0];
       if (!todo) throw new Error(t('opencde.err.callback'));
-      return uploadParts(connector, todo, file, { onProgress: options.onProgress, metadata: !!entry.document_id }).catch(sentAs('file'));
+      return uploadParts(connector, todo, file, { onProgress: options.onProgress, metadata: !!entry.document_id }).catch(sentAs('file')).catch(passed);
     }
+    /**
+     * Whether an IFC upload was refused only because another version was stored while the server took it in (P-3110): 412 version_conflict
+     * without a word of what collides, from a server that merges uploads. Nothing is wrong with the file, which goes in when it is sent again.
+     * @param {any} connector @param {File} file @param {any} base the version it builds on @param {any} err
+     */
+    async function overtaken(connector, file, base, err) {
+      return !!err && err.status === 412 && err.code === 'version_conflict' && !(err.conflicts || []).length && !(err.conflictDetails || []).length && Number(base) >= 1 && /\.ifc$/i.test(file.name) && mergesUploads(connector);
+    }
+    /** The refusal in words that say what to do: send it again. @param {any} connector @param {any} err */
+    const overtakenError = (connector, err) => { err.message = `${connector.name}: ${t('opencde.err.overtaken')}`; err.overtaken = true; return err; };
     /**
      * Upload a file's parts as the server's DocumentsToUpload entry says, then complete it: the DocumentVersion it answers, with
      * what Dataregium did to an IFC file (`metadata`: a new version of a document, whose ids may be moved or merged).
@@ -1822,11 +1833,23 @@
     /**
      * A new version of a container under If-Match (its ETag from the last GET, or read now): in the open WIP revision, or a new
      * one when the latest is shared or published. `baseVersionIndex` lets the server merge as in the Documents API, and an IFC file then goes as
-     * a STEP patch when the server takes one (P-2713); refused, the same session takes the whole file.
+     * a STEP patch when the server takes one (P-2713); refused, the same session takes the whole file. Overtaken by another version on the way
+     * (`overtaken`), it is sent again after a moment, three times at most (`waits`, milliseconds), unless the caller gave the ETag it had seen.
      * @param {any} connector @param {string} project @param {string} documentId @param {File} file
-     * @param {{etag?: string, baseVersionIndex?: number, message?: string, resolvesConflict?: string|null, onProgress?: Function}} [options]
+     * @param {{etag?: string, baseVersionIndex?: number, message?: string, resolvesConflict?: string|null, onProgress?: Function, waits?: number[]}} [options]
      */
     async function containerVersion(connector, project, documentId, file, options = {}) {
+      const waits = options.etag ? [] : options.waits || [500, 1500, 4000];
+      for (let i = 0; ; i++) {
+        try { return await versionOnce(connector, project, documentId, file, options); } catch (err) {
+          if (!(await overtaken(connector, file, options.baseVersionIndex, err))) throw err;
+          if (i >= waits.length) throw overtakenError(connector, err);
+          const wait = waits[i]; await new Promise((resolve) => { setTimeout(resolve, wait); });
+        }
+      }
+    }
+    /** One try of containerVersion. @param {any} connector @param {string} project @param {string} documentId @param {File} file @param {any} options */
+    async function versionOnce(connector, project, documentId, file, options) {
       const c = await containersOf(connector);
       if (!c || !c.parts.includes('versions')) throw new Error(t('cde.container.noversions'));
       const etag = options.etag || (await container(connector, project, documentId)).etag;
