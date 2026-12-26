@@ -148,6 +148,121 @@ await dm_run("run_sql", dataset="Befolkning", sql="select kommun, sum(antal) as 
 dm_run("run_sql", dataset = "Befolkning", sql = "select kommun, sum(antal) as summa from data group by kommun")
 ```
 
+### create_grouped_table
+
+Groups a table and adds it up into a new dataset.
+
+Changes.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `group_by` (list, may be left out): the columns to group by, or null for the whole table.
+- `measures` (list): what to work out for each group.
+- `name` (text, may be left out): the new dataset's name, or null for the app's own.
+
+Answer: `id`, `name`, `rows`, `columns`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_grouped_table --args '{"dataset": "Befolkning", "group_by": ["län"], "measures": [{"function": "sum", "column": "antal", "name": "invånare"}], "name": null}'
+```
+
+```python
+await dm_run("create_grouped_table", dataset="Befolkning", group_by=["län"], measures=[{"function": "sum", "column": "antal", "name": "invånare"}], name=None)
+```
+
+```r
+dm_run("create_grouped_table", dataset = "Befolkning", group_by = list("län"), measures = list(list(`function` = "sum", column = "antal", name = "invånare")), name = NULL)
+```
+
+### create_joined_table
+
+Joins two datasets on common keys into a new one.
+
+Changes.
+
+Arguments:
+
+- `left` (text): dataset id or exact name, from list_datasets.
+- `right` (text): dataset id or exact name, from list_datasets.
+- `keys` (list): the pairs of columns that must be equal, all of them.
+- `type` (text, may be left out): left keeps every row of left, inner only those with a match (left): `left`, `inner`.
+- `columns` (list, may be left out): the columns to take from right, or null for all but the keys.
+- `name` (text, may be left out): the new dataset's name, or null for the app's own.
+
+Answer: `id`, `name`, `rows`, `columns`, `unmatched`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_joined_table --args '{"left": "Befolkning", "right": "Kommuner", "keys": [{"left": "kommun", "right": "namn"}], "type": "left", "columns": null, "name": null}'
+```
+
+```python
+await dm_run("create_joined_table", left="Befolkning", right="Kommuner", keys=[{"left": "kommun", "right": "namn"}], type="left", columns=None, name=None)
+```
+
+```r
+dm_run("create_joined_table", left = "Befolkning", right = "Kommuner", keys = list(list(left = "kommun", right = "namn")), type = "left", columns = NULL, name = NULL)
+```
+
+### create_combined_table
+
+Puts the rows of several datasets together into a new one.
+
+Changes.
+
+Arguments:
+
+- `datasets` (list): dataset ids or exact names, in the order of the rows.
+- `name` (text, may be left out): the new dataset's name, or null for the app's own.
+
+Answer: `id`, `name`, `rows`, `columns`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_combined_table --args '{"datasets": ["Mätning 2025", "Mätning 2026"], "name": "Mätningar"}'
+```
+
+```python
+await dm_run("create_combined_table", datasets=["Mätning 2025", "Mätning 2026"], name="Mätningar")
+```
+
+```r
+dm_run("create_combined_table", datasets = c("Mätning 2025", "Mätning 2026"), name = "Mätningar")
+```
+
+### find_similar_values
+
+Finds different spellings of the same value in a column.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `column` (text): column name.
+- `limit` (whole number, may be left out): the most groups (50).
+
+Answer: `column`, `groups`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run find_similar_values --args '{"dataset": "Befolkning", "column": "kommun", "limit": null}'
+```
+
+```python
+await dm_run("find_similar_values", dataset="Befolkning", column="kommun", limit=None)
+```
+
+```r
+dm_run("find_similar_values", dataset = "Befolkning", column = "kommun", limit = NULL)
+```
+
 ### list_items
 
 Lists saved things: flows, charts, dashboards, templates, scripts or lists.

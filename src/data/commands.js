@@ -19,8 +19,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/commands-tables'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, tableCommands) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200; const MAX_PARTS = 500;
       const MAX_TEXT = 8000;
@@ -934,6 +934,8 @@
       underlayCommands.add({ define, dataset, modelDataset });
       // The issues kept in the app (data/commands-issues).
       issueCommands.add({ define, dataset, modelDataset });
+      // A new table out of others (data/commands-tables).
+      tableCommands.add({ define, dataset });
       // The model's sheets and their title block (data/commands-sheets).
       sheetCommands.add({ define, dataset, modelDataset, keep, origin: commandFiles.origin });
       // A flow and a dashboard from scratch (data/commands-flows).

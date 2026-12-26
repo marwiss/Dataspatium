@@ -89,6 +89,54 @@
       "covers": ["search:fraga"]
     },
     {
+      "name": "create_grouped_table",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.4.0",
+      "writes": true,
+      "summary": {"sv": "Räknar ihop en tabell per grupp till en ny datamängd.", "en": "Groups a table and adds it up into a new dataset."},
+      "description": "Makes a new dataset of a table grouped by one or more columns, with sums, means and counts of others, as Group and summarise in Edit does. Without group_by it is one row for the whole table. Empty values are left out of every measure; count without a column counts the rows. The table itself is not changed.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "group_by": {"type": ["array", "null"], "items": {"type": "string"}, "maxItems": 20, "description": "the columns to group by, or null for the whole table"}, "measures": {"type": "array", "minItems": 1, "maxItems": 50, "items": {"type": "object", "properties": {"function": {"type": "string", "enum": ["sum", "avg", "min", "max", "count", "count_distinct", "median"]}, "column": {"type": ["string", "null"], "description": "the column to measure; null only for count, which then counts the rows"}, "name": {"type": ["string", "null"], "description": "the new column's name, or null for the function and the column"}}, "required": ["function"], "additionalProperties": false}, "description": "what to work out for each group"}, "name": {"type": ["string", "null"], "maxLength": 200, "description": "the new dataset's name, or null for the app's own"}}, "required": ["dataset", "group_by", "measures", "name"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "rows": {"type": "integer"}, "columns": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "type": {"type": "string"}}, "required": ["name", "type"], "additionalProperties": false}}}, "required": ["id", "name", "rows", "columns"], "additionalProperties": false},
+      "example": {"dataset": "Befolkning", "group_by": ["län"], "measures": [{"function": "sum", "column": "antal", "name": "invånare"}], "name": null}
+    },
+    {
+      "name": "create_joined_table",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.4.0",
+      "writes": true,
+      "summary": {"sv": "Kopplar ihop två datamängder på gemensamma nycklar till en ny.", "en": "Joins two datasets on common keys into a new one."},
+      "description": "Makes a new dataset of the rows of left with the columns of the matching rows of right beside them. The values of the key columns must be equal as they stand: a space or another case is no match. A row of left with several matches comes once for each. unmatched says how many rows of left found nothing: tell the person when it is not 0. Neither dataset is changed.",
+      "parameters": {"type": "object", "properties": {"left": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "right": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "keys": {"type": "array", "minItems": 1, "maxItems": 10, "items": {"type": "object", "properties": {"left": {"type": "string"}, "right": {"type": "string"}}, "required": ["left", "right"], "additionalProperties": false}, "description": "the pairs of columns that must be equal, all of them"}, "type": {"type": ["string", "null"], "enum": ["left", "inner", null], "description": "left keeps every row of left, inner only those with a match (left)"}, "columns": {"type": ["array", "null"], "items": {"type": "string"}, "description": "the columns to take from right, or null for all but the keys"}, "name": {"type": ["string", "null"], "maxLength": 200, "description": "the new dataset's name, or null for the app's own"}}, "required": ["left", "right", "keys", "type", "columns", "name"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "rows": {"type": "integer"}, "columns": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "type": {"type": "string"}}, "required": ["name", "type"], "additionalProperties": false}}, "unmatched": {"type": "integer", "description": "the rows of left without a match"}}, "required": ["id", "name", "rows", "columns", "unmatched"], "additionalProperties": false},
+      "example": {"left": "Befolkning", "right": "Kommuner", "keys": [{"left": "kommun", "right": "namn"}], "type": "left", "columns": null, "name": null}
+    },
+    {
+      "name": "create_combined_table",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.4.0",
+      "writes": true,
+      "summary": {"sv": "Lägger ihop raderna i flera datamängder till en ny.", "en": "Puts the rows of several datasets together into a new one."},
+      "description": "Makes a new dataset of the rows of two or more datasets after each other, the columns matched by their names whatever their case. A column that only some of them have is empty for the others, and one that is a number in one and a text in another becomes a text. The datasets are not changed.",
+      "parameters": {"type": "object", "properties": {"datasets": {"type": "array", "minItems": 2, "maxItems": 50, "items": {"type": "string"}, "description": "dataset ids or exact names, in the order of the rows"}, "name": {"type": ["string", "null"], "maxLength": 200, "description": "the new dataset's name, or null for the app's own"}}, "required": ["datasets", "name"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "rows": {"type": "integer"}, "columns": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "type": {"type": "string"}}, "required": ["name", "type"], "additionalProperties": false}}}, "required": ["id", "name", "rows", "columns"], "additionalProperties": false},
+      "example": {"datasets": ["Mätning 2025", "Mätning 2026"], "name": "Mätningar"}
+    },
+    {
+      "name": "find_similar_values",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.4.0",
+      "writes": false,
+      "summary": {"sv": "Hittar olika stavningar av samma värde i en kolumn.", "en": "Finds different spellings of the same value in a column."},
+      "description": "The values of a text column that differ only in case, spaces, accents, punctuation or the order of the words, in groups, with how many rows have each and the most common one as the suggestion. Nothing is changed: they are merged with the operation replace_value (apply_operation), one value at a time.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "column": {"type": "string", "description": "column name"}, "limit": {"type": ["integer", "null"], "minimum": 1, "maximum": 500, "description": "the most groups (50)"}}, "required": ["dataset", "column", "limit"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"column": {"type": "string"}, "groups": {"type": "array", "items": {"type": "object", "properties": {"suggested": {"type": "string"}, "rows": {"type": "integer"}, "values": {"type": "array", "items": {"type": "object", "properties": {"value": {"type": "string"}, "rows": {"type": "integer"}}, "required": ["value", "rows"], "additionalProperties": false}}}, "required": ["suggested", "rows", "values"], "additionalProperties": false}}, "truncated": {"type": "boolean"}}, "required": ["column", "groups", "truncated"], "additionalProperties": false},
+      "example": {"dataset": "Befolkning", "column": "kommun", "limit": null}
+    },
+    {
       "name": "list_items",
       "group": "datasets",
       "tier": "documents",

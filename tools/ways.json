@@ -17,14 +17,6 @@
       ]
     },
     {
-      "task": "P-2872",
-      "reason": "a new table out of others: joined, grouped or put together",
-      "most": 1,
-      "functions": [
-        "module:derive"
-      ]
-    },
-    {
       "task": "P-2873",
       "reason": "design alternatives of a model",
       "most": 1,
