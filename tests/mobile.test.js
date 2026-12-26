@@ -602,7 +602,7 @@
     try {
       app = await mobile.start(root, { hash: '' }); app.go('settings');
       const field = /** @type {HTMLElement} */ (await waitFor(() => root.querySelector('.dm-m-main input'), 3000, 'the name of the phone')); const button = /** @type {HTMLElement} */ (root.querySelector('.dm-m-main dm-button button'));
-      const top = field.getBoundingClientRect().top; const say = (/** @type {any} */ o) => { const el = toast.show('Raden sparades', Object.assign({ timeout: 0 }, o)); said.push(el); return el; };
+      const top = field.getBoundingClientRect().top; const say = (/** @type {any} */ o) => { const el = toast.show('Raden sparades ' + (said.length + 1), Object.assign({ timeout: 0 }, o)); said.push(el); return el; };
       const passing = [say({ kind: 'ok' }), say({ kind: 'warn' }), say({ kind: 'info' })]; const staying = [say({ kind: 'error' }), say({ kind: 'ok', action: { label: 'Visa', onClick: () => {} } })];
       assert.equal(field.getBoundingClientRect().top, top, 'nothing moves for a message');
       pointer(button, 'pointerdown', centre(button), 71); pointer(button, 'pointercancel', centre(button), 71); assert.ok(passing.every((x) => x.isConnected), 'a button leaves them');
