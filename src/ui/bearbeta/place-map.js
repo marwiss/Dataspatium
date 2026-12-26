@@ -42,6 +42,8 @@
         fromPlan: /** @type {{busy: boolean, lines: string[], error: string, done: boolean}} */ ({ busy: false, lines: [], error: '', done: false }) };
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-place-map': '' });
       const mapEl = h('div', { 'aria-label': t('place.map'), 'data-place-map-view': '' });
+      // The panel scrolls past the map: the wheel zooms it once it is chosen (clicked or tabbed to), or with Ctrl.
+      mapEl.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey && !mapEl.contains(document.activeElement)) e.stopPropagation(); }, { capture: true, passive: true });
       let handle = null; let marks = null; let seq = 0; let bounds = null;
       /** Visa karta over the empty map (ui/viz/map-start), until the model stands on it. */ let start = /** @type {HTMLElement|null} */ (null);
       const search = mapStart.search({ map: () => handle, key: 'place' });
@@ -115,6 +117,7 @@
         const p = place();
         if (!p) return;
         if (start) start.remove();
+        if (search) search.settle();
         const ll = (x, y) => { const m = georef.toMap(p, x, y); return georef.lonLatOf(crsName(), m[0], m[1]); };
         const shapes = [];
         const origin = ll(0, 0);
@@ -145,6 +148,7 @@
           mark();
           if (was) olMap.show(hd, was);
           start = !place() && (s.basemap === 'none' || hd.info.basemapDenied) ? mapStart.button(hd, () => { s.basemap = 'osm'; return draw(); }) : null;
+          if (search) search.settle();
           const [west, south, east, north] = hd.viewBox();
           s.orthos = await basemapChoice.options({ box: { minX: west, minY: south, maxX: east, maxY: north } });
           if (my !== seq) return;
@@ -153,7 +157,8 @@
             await basemapChoice.drawView(hd, { load: true, minSide: SITE_SIDE, redraw: () => draw() });
             if (my !== seq) return;
           }
-          if (hd.info.basemapDenied) notes.push(t('map.basemap.denied'));
+          // Refused, the map has no background: the choice says so, and the same one can be chosen again.
+          if (hd.info.basemapDenied) { notes.push(t('map.basemap.denied')); s.basemap = 'none'; }
           if (hd.info.basemapKey) notes.push(basemapChoice.keyNotice(hd.info));
           s.note = notes.join(' ');
         } catch (err) { if (my === seq) s.note = String((err && err.message) || err); }
@@ -316,7 +321,7 @@
           h('ul', { class: 'dm-stack-xs' }, ...s.findings.map(findingLine)),
           h('p', { class: 'dm-help dm-xs', 'data-place-map-level': String(s.level), text: 'LoGeoRef ' + s.level }),
           h('p', { class: 'dm-help dm-xs', text: t('place.hint') }),
-          h('div', { class: 'dm-field-rows' }, basic.select(t('place.crs'), systems, s.crs, (v) => { s.crs = v; render(); mark(); }, { inline: '', 'data-place-map-crs': '' })),
+          h('div', { class: 'dm-field-rows' }, basic.select(t('place.crs'), systems, s.crs, (v) => { s.crs = v; render(); mark(); }, { 'data-place-map-crs': '' })),
           bar, search && search.el, mapEl, noteEl,
           h('p', { class: 'dm-help dm-xs', text: t('place.map.click') }),
           h('div', { class: 'dm-field-rows' }, h('div', { class: 'dm-row-wrap' },
