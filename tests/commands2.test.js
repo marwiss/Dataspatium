@@ -167,7 +167,7 @@
       out = await commands.run('cde_add_comment', Object.assign({}, comment, { comment: 'Åtgärdat' }), { approve: yes });
       assert.ok(out.ok && shown === 0);
       // Every command that sends is marked, and one that is not attended cannot be defined.
-      assert.deepEqual(commands.list({ all: true }).map((c) => c.name).filter((n) => commands.get(n).sends), ['fetch_file', 'cde_create_topic', 'cde_add_comment']);
+      assert.deepEqual(commands.list({ all: true }).map((c) => c.name).filter((n) => commands.get(n).sends), ['fetch_file', 'cde_create_topic', 'cde_add_comment', 'cde_send_library']);
       let refused = ''; try { commands.define({ name: 'send_test', writes: true, sends: true, description: '', parameters: {}, run: async () => null }); } catch (err) { refused = err.message; }
       assert.ok(/attended/.test(refused) && !commands.get('send_test'), 'a command that sends must be attended');
     } finally {

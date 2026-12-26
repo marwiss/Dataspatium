@@ -826,7 +826,7 @@
           }
         },
       });
-      for (const name of ['find_elements', 'read_element', 'list_rooms', 'suspect_classes']) defineRead(name, ['dataset']);
+      for (const name of ['find_elements', 'read_element', 'list_rooms', 'suspect_classes', 'read_library_information']) defineRead(name, ['dataset']);
       defineRead('compare_versions', ['a', 'b'], { entries: MAX_ROWS });
       define({
         name: 'check_model_changes',
@@ -1296,6 +1296,19 @@
           const left = r.rooms; const wait = !!left && left.rooms.length > 0 && left.state === 'due';
           return { id: d.id, name: d.name, state: r.state, from: r.from, server_version: r.to, rooms: { state: !left ? 'none' : left.rooms.length || left.state === 'failed' ? left.state : 'none', count: left ? left.rooms.length : 0, names: left ? left.rooms.slice(0, 20).map((x) => x.name) : [], nameless: left ? left.nameless : 0, through: left ? left.through.slice(0, 20) : [], reason: wait ? t('commands.err.python.read') : (left && left.state === 'failed' && left.detail) || null }, conflicts: { count: r.conflicts.length, list: r.conflicts.slice(0, 20).map((x) => ({ key: String(x.key), ifc_class: x.entity || null, attribute: x.attribute === null || x.attribute === undefined ? null : String(x.attribute), base: cut(x.base), ours: cut(x.ours), theirs: cut(x.theirs) })) },
             keys: r.keys || [], drafts: r.drafts, saved_version: r.saved || null, said: work.words(d.name, r) + (wait ? ' ' + t('commands.err.python.read') : '') };
+        },
+      });
+
+      define({
+        name: 'cde_send_library',
+        async run(a, ctx = {}) {
+          const d = await modelDataset(a.library); const { opencde, connector } = await cde(a.source); const p = await cdeProject(opencde, connector, a.project);
+          const sending = await D.ensure(['ai', 'share', 'bearbeta'], () => D.require('ui/share/library-send'));
+          const list = await datasets.list(); const ui = { ui: D.require('ui/overlays'), store: { get: () => ({ datasets: list, trash: [] }) }, services: { exporter: D.require('io/export'), files: D.require('platform/files') } };
+          // The same review as the button's, whoever asked: personal data is kept, replaced or taken out by the person.
+          const r = await sending.to(ui, d.id, { connector, project: p.project_id }, { level: a.level, library: a.next_version_of, name: a.name }, ctx.signal);
+          if (!r) throw Object.assign(new Error(t('commands.err.review')), { refused: true });
+          return { level: r.level, library: r.library, name: r.name, version: r.version, same_file: r.same, missing: r.missing };
         },
       });
 

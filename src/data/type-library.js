@@ -6,7 +6,8 @@
  * or of lift_type (1.11.0, which takes a type of another model into a library), names its library by the dataset's id; the wheel gets the library's file with its name, address and version, which the core writes
  * as the type's origin (an IfcLibraryReference). The types are read from the library's own file by data/ifc-step's worker; nothing is
  * fetched. `nameOf` gives ai/write-tools a library's name, so that a step is described by it. `stale` lists a model's types whose
- * library has changed since they were taken, from the origin the core wrote (the library's name and version).
+ * library has changed since they were taken, from the origin the core wrote (the library's name and version). `factsOf` is what a
+ * library's file says of itself (P-3059): its version is then the origin's, since the server's number is another on the next server.
  */
 (function () {
   'use strict';
@@ -158,7 +159,7 @@
           preview: x.preview && typeof x.preview.gltf_url === 'string' && x.preview.gltf_url ? x.preview.gltf_url : null }))
           .map((x) => Object.assign(x, { kind: kindOf(x) }))
           .sort((a, b) => collator.compare(a.ifcClass, b.ifcClass) || collator.compare(a.name || '', b.name || ''));
-        cache.set(id, { stamp: `remote|${r.version}`, types, shape: null });
+        cache.set(id, { stamp: `remote|${r.version}`, types, shape: null, facts: null });
         return types;
       }
       const stamp = await datasets.version(id);
@@ -168,7 +169,7 @@
       const got = file ? await step.types(file.bytes) : null;
       const types = ((got && got.types) || []).map((x) => Object.assign({}, x, { kind: kindOf(x) }))
         .sort((a, b) => collator.compare(a.ifcClass, b.ifcClass) || collator.compare(a.name || '', b.name || ''));
-      cache.set(id, { stamp, types, shape: (got && got.shape) || null });
+      cache.set(id, { stamp, types, shape: (got && got.shape) || null, facts: (got && got.libraries) || null });
       return types;
     }
 
@@ -191,6 +192,18 @@
     }
     /** The schema of a file whose types are read (typesOf); '' before, and for a library of the server's. @param {string} id @returns {string} */
     const schemaOf = (id) => { const kept = cache.get(String(id)); return (kept && kept.shape && kept.shape.schema) || ''; };
+    /**
+     * What a library's file says of itself, a row for each library in it (ifc-model-ops read_library_information, read without Python). All of it is the file's own claim.
+     * @param {string} id @returns {Promise<any[]>}
+     */
+    async function factsOf(id) {
+      if (isRemote(id)) { const bytes = await remoteFile(id); return (bytes && (await step.types(bytes)).libraries) || []; }
+      await typesOf(id); const kept = cache.get(String(id)); return (kept && kept.facts) || [];
+    }
+    /** What the file says when it says it once, else null. @param {any[]} facts */
+    const once = (facts) => (facts.length === 1 ? facts[0] : null);
+    /** The version a library has now, as a type's origin has it: its file's own, else when the dataset last changed. @param {any} meta @param {any} own */
+    const nowOf = (meta, own) => { const when = versionOf(meta); return (own && own.version) || (when ? when.slice(0, 16).replace('T', ' ') : null); };
     /**
      * A library's file: a model of the workspace's original, or a library of the server's latest version (fetched once a session).
      * @param {string} id @returns {Promise<Uint8Array|null>}
@@ -215,6 +228,8 @@
       return named.length === 1 ? named[0] : null;
     }
 
+    /** An address that a library's file may say, and that others can open: https, without a user name or password (the core's own rule, 1.163.0). */
+    const ADDRESS = /^https:\/\/[^\s/?#@\\]+(?:[/?#]\S*)?$/;
     /**
      * The address a library was read from (Inhämta keeps it as `source.url`), as the origin's Location: http(s) only, without
      * the user's name, query and fragment, which may hold a signed download's key; null for a library read from a file.
@@ -249,7 +264,9 @@
           const r = remote.get(key);
           const bytes = await remoteFile(key).catch((err) => { D.log('type-library', 'the server library not fetched', err); return null; });
           if (bytes) { size += bytes.byteLength; check(size); }
-          if (bytes) out.push({ key, bytes, name: r.name, uri: null, version: r.version == null ? null : String(r.version), date: null });
+          // What the file says of its version is what the origin says; the core reads it, and the license, when nothing is given here.
+          const own = bytes ? once(await factsOf(key).catch(() => [])) : null;
+          if (bytes) out.push({ key, bytes, name: r.name, uri: null, version: (own && own.version) || r.version == null ? null : String(r.version), date: null });
           continue;
         }
         const meta = await datasets.get(key).catch(() => null);
@@ -257,7 +274,8 @@
         const when = versionOf(meta);
         names.set(key, String(meta.name || key));
         const file = await model.original(key); if (!file) continue;
-        out.push({ key, bytes: file.bytes, name: String(meta.name || key), uri: addressOf(meta), version: when ? when.slice(0, 16).replace('T', ' ') : null, date: when ? when.slice(0, 10) : null, terms: termsOf(meta) });
+        const own = once(await factsOf(key).catch(() => []));
+        out.push({ key, bytes: file.bytes, name: String(meta.name || key), uri: own && ADDRESS.test(own.location || '') ? null : addressOf(meta), version: own && own.version ? null : when ? when.slice(0, 16).replace('T', ' ') : null, date: own && own.version ? null : when ? when.slice(0, 10) : null, terms: own && own.license ? null : termsOf(meta) });
       }
       return out;
     }
@@ -265,9 +283,10 @@
     /**
      * The types of a model taken from a library of the workspace that has changed since (the check of fas 4): each type whose origin
      * names a library by its name and a version, when a model of that name holds a type of the same GlobalId and its version now is
-     * another. Each with the library's id, for update_type, and both versions. A library that is not in the workspace is left out.
+     * another. Each with the library's id, for update_type, and both versions. A library that is not in the workspace is left out. Libraries of the
+     * same name are told apart by which holds the type; when several do, `others` are the ones beside the first, for the person to choose.
      * @param {string} currentId
-     * @returns {Promise<Array<{guid: string, name: string|null, ifcClass: string, library: string, libraryName: string, was: string, now: string}>>}
+     * @returns {Promise<Array<{guid: string, name: string|null, ifcClass: string, library: string, libraryName: string, was: string, now: string, others: Array<{library: string, libraryName: string, now: string}>}>>}
      */
     async function stale(currentId) {
       const taken = (await typesOf(currentId)).filter((x) => x.origin && x.origin.version);
@@ -275,18 +294,17 @@
       const libs = await libraries(currentId);
       const out = [];
       for (const x of taken) {
+        const holds = /** @type {Array<{library: string, libraryName: string, now: string}>} */ ([]);
         for (const lib of libs.filter((l) => l.name === x.origin.library)) {
-          const when = versionOf(await datasets.get(lib.id).catch(() => null));
-          const now = when ? when.slice(0, 16).replace('T', ' ') : null;
-          if (!now || now === x.origin.version) continue;
           if (!(await typesOf(lib.id)).some((y) => y.guid === x.guid)) continue;
-          out.push({ guid: x.guid, name: x.name, ifcClass: x.ifcClass, library: lib.id, libraryName: lib.name, was: x.origin.version, now });
-          break;
+          const now = nowOf(await datasets.get(lib.id).catch(() => null), once(await factsOf(lib.id))); if (now) holds.push({ library: lib.id, libraryName: lib.name, now });
         }
+        if (!holds.length || holds.some((r) => r.now === x.origin.version)) continue;
+        out.push(Object.assign({ guid: x.guid, name: x.name, ifcClass: x.ifcClass, was: x.origin.version, others: holds.slice(1) }, holds[0]));
       }
       return out;
     }
 
-    return { previewOf, libraries, models, serverLibraries, serverOf, isRemote, remoteVersion, typesOf, shapesOf, schemaOf, fileOf, typeIn, forChanges, addressOf, stale, kindOf, nameOf, learn };
+    return { ADDRESS, previewOf, libraries, models, serverLibraries, serverOf, isRemote, remoteVersion, typesOf, shapesOf, schemaOf, fileOf, factsOf, typeIn, forChanges, addressOf, stale, kindOf, nameOf, learn };
   });
 })();

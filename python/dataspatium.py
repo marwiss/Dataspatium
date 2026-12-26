@@ -44,7 +44,7 @@ from ifc_model_ops import (
     _topo_outward, _topo_pairs, _topo_plan, _topo_point, _topo_settings, _topo_snap, _topo_thickness, CS_COMPOUND,
     CS_RH2000, CS_SWEREF_ZONES, DEPRECATED_VALUES, IFC_NEW_SCHEMAS, STEP_ID_GUARD, TOPOLOGY_MAX_WALLS, TOPOLOGY_MIN_ROOM,
     TOPOLOGY_MIN_WIDTH, ModelOpsError, FACT_CLASSES, __version__ as _CORE_VERSION, facts, georeference_report, named_in, new_model, _kernel_scale, header_facts, migrate_schema, set_header, to_view,
-    _csg_copy, _kernel_mesh, _mesh_volume, _solids_along, _stray_caps, compare_versions, find_elements, list_rooms, read_element, suspect_classes, volumes_along, _read_bodies, _read_unit,
+    _csg_copy, _kernel_mesh, _mesh_volume, _solids_along, _stray_caps, compare_versions, find_elements, list_rooms, read_element, read_library_information, suspect_classes, volumes_along, _read_bodies, _read_unit,
 )
 
 
@@ -6836,7 +6836,7 @@ def _ifc_room_fills(model, rows, bodies):
                 held["elements"].append(_ifc_brief(e))
 
 
-_CORE_READS = {f.__name__: f for f in (find_elements, suspect_classes, compare_versions)}
+_CORE_READS = {f.__name__: f for f in (find_elements, suspect_classes, compare_versions, read_library_information)}
 _CORE_READS["list_rooms"] = _ifc_list_rooms
 _CORE_READS["read_element"] = _ifc_read_element
 

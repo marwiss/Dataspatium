@@ -36,6 +36,12 @@
       { re: /^(\S+) has no GlobalId: ask for a class of IfcRoot/, key: 'core.err.read.root', names: ['cls'] },
       { re: /^(\S+) is no object of the model: give the id of/, key: 'core.err.read.object', names: ['cls'] },
       { re: /^(\S+) must be a whole number, 0 or more$/, key: 'core.err.read.whole', names: ['name'] },
+      // What a library's file says of itself (core 1.163.0).
+      { re: /^the file has (\d+) project libraries; say which in project_library: /, key: 'core.err.library.which', names: ['n'] },
+      { re: /^the library says more than once what it is \(IfcLibraryInformation\), and which one to change cannot be known: (.+)$/s, key: 'core.err.library.several', names: ['list'] },
+      { re: /^the library has several licenses \(IfcDocumentInformation\), and which one to change cannot be known: (.+)$/s, key: 'core.err.library.licenses', names: ['list'] },
+      { re: /^.+ is (\d+) characters, and IFC2X3 has room for (\d+)$/, key: 'core.err.library.long', names: ['n', 'max'] },
+      { re: /must be a web address that begins with https:\/\/, without a user name or password in it, or null$/, key: 'core.err.library.address', names: [] },
       // The origin of a type or an element moved, and a type begun without a form (P-2706, P-2707, core 1.140.0).
       { re: /^(.+?) is a door's or a window's, whose origin is the corner of its opening/, key: 'core.err.origin.fill', names: ['element'] },
       { re: /^(.+?) is placed by the corner of its opening, from which IFC/, key: 'core.err.origin.fill', names: ['element'] },
@@ -1847,6 +1853,7 @@
       { re: /^the base quantities of the parts divided with the slab were taken off/, key: 'core.note.split.quantities', names: [] },
       { of: 'slab %s %s', key: 'core.note.slab.falls', names: ['name', 'what'] },
       { of: '%s was taken off %s', key: 'core.note.taken.off', names: ['what', 'elements'] },
+      { of: 'IFC2X3 has no place for a library\'s description, so it is left out', key: 'core.note.library.description', names: [] },
       { of: '%s left %s%s', key: 'core.note.left', names: ['element', 'what', 'more'] },
     ].map((p) => (p.re ? p : Object.assign(p, { re: patternOf(p.of) })));
     /** The falls the core gives in per mille, said in percent as they are typed (G492). @type {Record<string, string[]>} */

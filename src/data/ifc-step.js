@@ -3755,12 +3755,13 @@
      * set's layers, also one without a thickness, which `layers` leaves out), a type with a profile what Redigera typ changes of it
      * (`profiled`, profiledOf), a door or window type the size of the first of its doors or windows (`opening`, {width, height} in
      * metres; for a type nothing in the file has none, but the size its shape is drawn with, `drawn`), and the file its `shape` facts: the schema,
-     * the highest STEP id, the metres of a length unit and a Body context (STEP id or null).
+     * the highest STEP id, the metres of a length unit and a Body context (STEP id or null). `libraries` is what the file says of itself as a library (librariesOf).
      */
     function typesOf(f) {
       var text = function (v) { if (v && typeof v === 'object' && v.t !== undefined) v = v.v; return typeof v === 'string' && v.trim() ? v.trim() : null; };
       var ref = function (v) { return v && v.r !== undefined ? v.r : null; };
       var out = []; var infos = {}; var refs = {}; var originOf = {}; var listedIn = {};
+      var said = { library: [], project: [], libraryRels: [], documentRels: [] };
       var materialOf = {}; var context = null; var body = null; var setsAt = {}; var typings = []; var wholes = []; var sized = {};
       for (var k = 0; k < f.count; k++) {
         var n = f.typeNames[f.types[k]];
@@ -3780,11 +3781,13 @@
         }
         if (n === 'IFCLIBRARYREFERENCE') { var lr = argsOf(f, k); refs[f.ids[k]] = { description: text(lr[3]), library: ref(lr[5]) }; continue; }
         if (n === 'IFCRELASSOCIATESLIBRARY') {
-          var rl = argsOf(f, k);
+          var rl = argsOf(f, k); said.libraryRels.push(rl);
           var to = ref(rl[5]);
           (Array.isArray(rl[4]) ? rl[4] : []).forEach(function (x) { var id = ref(x); if (id !== null && to !== null) originOf[id] = to; });
           continue;
         }
+        if (n === 'IFCRELASSOCIATESDOCUMENT') { said.documentRels.push(argsOf(f, k)); continue; }
+        if (n === 'IFCPROJECTLIBRARY' || n === 'IFCPROJECT') { said[n === 'IFCPROJECT' ? 'project' : 'library'].push({ id: f.ids[k], args: argsOf(f, k) }); continue; }
         if (!(/TYPE$/.test(n) && !/^IFCREL/.test(n)) && n !== 'IFCDOORSTYLE' && n !== 'IFCWINDOWSTYLE') continue;
         var a = argsOf(f, k);
         var guid = text(a[0]);
@@ -3918,7 +3921,45 @@
       });
       if (profiled.length) profiledOf(f, profiled.map(function (x) { return { type: x, set: materialOf[x.step] }; }), metres);
       var schema = (/FILE_SCHEMA\s*\(\s*\(\s*'([^']*)'/.exec(f.header || '') || [])[1] || '';
-      return { types: out, shape: { schema: schema.toUpperCase(), maxId: f.indexOf.length - 1, metres: metres, context: body !== null ? body : context } };
+      return { types: out, libraries: librariesOf(said, schema.toUpperCase(), entity, text, ref), shape: { schema: schema.toUpperCase(), maxId: f.indexOf.length - 1, metres: metres, context: body !== null ? body : context } };
+    }
+    /**
+     * What the file says of itself as a library, in the core's form (ifc-model-ops read_library_information, P-3058), read without Python: a row for each
+     * IfcProjectLibrary, or for the IfcProject, with what is related to it alone and not to a type. Said more than once, nothing is chosen.
+     */
+    function librariesOf(said, schema, entity, text, ref) {
+      var old = /^IFC2X/.test(schema); var carriers = !old && said.library.length ? said.library : said.project.slice(0, 1);
+      var those = function (rels, id, name) {
+        return rels.filter(function (a) { return Array.isArray(a[4]) && a[4].some(function (x) { return ref(x) === id; }); }).map(function (a) { return entity(ref(a[5])); }).filter(function (e) { return e && e.name === name; }).map(function (e) { return e.args; });
+      };
+      var day = function (v) {
+        var e = entity(ref(v)); if (e && e.name === 'IFCDATEANDTIME') e = entity(ref(e.args[0]));
+        if (e && e.name === 'IFCCALENDARDATE') return [String(e.args[2]).padStart(4, '0'), String(e.args[1]).padStart(2, '0'), String(e.args[0]).padStart(2, '0')].join('-');
+        var s = text(v); var m = /^(\d{4}-\d{2}-\d{2})(?=T|$)/.exec(s || ''); return m ? m[1] : s;
+      };
+      var who = function (v) {
+        var e = entity(ref(v)); if (!e) return { name: null, person: false };
+        if (e.name === 'IFCORGANIZATION') return { name: text(e.args[1]), person: false };
+        var both = e.name === 'IFCPERSONANDORGANIZATION'; var p = both ? entity(ref(e.args[0])) : e; var o = both ? entity(ref(e.args[1])) : null; if (!p) return { name: null, person: true };
+        return { name: [[text(p.args[2]), text(p.args[1])].filter(Boolean).join(' ') || text(p.args[0]), o && text(o.args[1])].filter(Boolean).join(', ') || null, person: true };
+      };
+      var addressOf = function (v) {
+        if (!old) return text(v);
+        for (var i = 0; Array.isArray(v) && i < v.length; i++) { var r = entity(ref(v[i])); if (r && text(r.args[0]) && !(r.name === 'IFCLIBRARYREFERENCE' && (text(r.args[1]) || text(r.args[2])))) return text(r.args[0]); }
+        return null;
+      };
+      return carriers.map(function (c) {
+        var own = !old && said.library.indexOf(c) >= 0;
+        var info = those(said.libraryRels, c.id, 'IFCLIBRARYINFORMATION').map(function (a) { var p = who(a[2]); return { name: text(a[0]), version: text(a[1]), date: day(a[3]), publisher: p.name, publisher_is_person: p.person, location: addressOf(a[4]) }; });
+        var licenses = those(said.documentRels, c.id, 'IFCDOCUMENTINFORMATION').filter(function (a) { return a[4] === 'License'; }).map(function (a) { return { id: text(a[0]), name: text(a[1]), location: addressOf(a[3]) }; });
+        var one = info.length === 1 ? info[0] : { name: null, version: null, date: null, publisher: null, publisher_is_person: false, location: null };
+        var row = { global_id: text(c.args[0]), ifc_class: own ? 'IfcProjectLibrary' : 'IfcProject', name: (own && text(c.args[2])) || one.name, description: own ? text(c.args[3]) : null,
+          version: one.version, date: one.date, publisher: one.publisher, publisher_is_person: one.publisher_is_person, location: one.location, license: licenses.length === 1 ? licenses[0] : null, missing: [] };
+        row.missing = ['name', 'version', 'date', 'publisher', 'license'].filter(function (k) { return !row[k] && !(k === 'license' ? licenses.length : info.some(function (x) { return x[k]; })); });
+        if (info.length > 1 || (info.length && own && row.name !== info[0].name)) row.information = info;
+        if (licenses.length > 1) row.licenses = licenses;
+        return row;
+      });
     }
 
     /** The names of the types of some elements, as [STEP id, name]; those without one are left out. */
