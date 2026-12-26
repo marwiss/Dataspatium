@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Rita lägger i ett
 ändringsset (se [Modellera](modellera.md) och [Analysera](analysera.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), katalog 1.122.1 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), katalog 1.123.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -208,6 +208,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`create_type`](#createtype) | Skapar en typ som bara har namn och klass och får sin form senare. | skapar | en |
 | [`move_origin`](#moveorigin) | Flyttar nollpunkten för en typ eller ett objekt och vrider dess axlar, utan att något flyttas i modellen. | ändrar | – |
 | [`set_type_solids`](#settypesolids) | Ritar en typs form fritt, som en eller flera konturer som dras ut från var sitt plan. | ändrar | – |
+| [`create_run`](#createrun) | Drar en hel rör-, kanal- eller kabelsträcka längs punkter i ett steg, med böjar och anslutna portar. | skapar | en per angiven post |
 
 ## create_storeys_and_grid
 
@@ -1742,6 +1743,14 @@ Ritar en typs form fritt, som en eller flera konturer som dras ut från var sitt
 Argument: `type` (heltal | text), `solids` (lista med objekt).
 
 Gränser: `max_type_solids` 200, `max_outline` 500, `max_section_holes` 20, `max_depth` 200 m.
+
+## create_run
+
+Drar en hel rör-, kanal- eller kabelsträcka längs punkter i ett steg, med böjar och anslutna portar.
+
+Argument: `storey` (text | null), `ifc_class` (text), `path` (lista med [x, y]), `shape` (objekt), `bend` (tal | null), `type` (heltal | text | null), `bend_type` (heltal | text | null), `predefined_type` (text | null), `object_type` (text | null), `name` (text | null), `flow` (text | null), `system_type` (text | null), `from_port` (heltal | text | null), `to_port` (heltal | text | null).
+
+Gränser: `path_max_points` 100, `max_depth` 200 m, `text_length` 200 tecken.
 
 ## manage_changeset
 

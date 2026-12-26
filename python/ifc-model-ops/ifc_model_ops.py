@@ -43,7 +43,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.146.1"
+__version__ = "1.148.0"
 # How far the end of a wall's Axis may lie off its x and still be straight, in metres: Bonsai leaves a few micrometres (1.43.0).
 AXIS_SKEW = 1e-5
 # Corners of an outline closer than this, in metres, are one corner: walls of other programs that meet a few micrometres apart
@@ -246,11 +246,7 @@ def named_in(model, steps):
     one the whole chain gave then (1.82.0): a record for each STEP id and GlobalId of the model in the steps, for ``written``'s named.
     A whole number that is a measure may give a record too, which is never asked for. Places are the model's, so what a later step moved
     is told where it stands in this model."""
-    import ifcopenshell.util.unit
-    try:
-        scale = float(ifcopenshell.util.unit.calculate_unit_scale(model) or 1.0)
-    except Exception:
-        scale = 1.0
+    scale = _read_unit(model)
     out = []
 
     def through(step, v, seen):
@@ -1344,6 +1340,7 @@ OPERATION_FIELDS = {
     "create_type": "name:200 ifc_class predefined_type object_type:200 description:2000",
     "move_origin": "id point x_axis z_axis",
     "set_type_solids": "type solids(keep outline holes point x_axis z_axis depth)",
+    "create_run": "storey ifc_class path shape(profile x y radius wall section) bend type bend_type predefined_type object_type:200 name:200 flow system_type from_port to_port",
 }
 # ---- the operations' fields: end ----
 
@@ -5231,11 +5228,10 @@ class _Schedules:
     def seconds_per_time(self, make=True):
         """How many seconds one of the project's time unit is, in which IFC2X3 counts a duration: a project without one gets the
         second when a duration is written (make), and is read as if it had it."""
-        import ifcopenshell.util.unit
         if make and self.project_unit("TIMEUNIT") is None:
             self.assign_units([self.m.create_entity("IfcSIUnit", UnitType="TIMEUNIT", Name="SECOND")])
             self.note_once("the project had no time unit, which IFC2X3's durations count in: it is set to seconds")
-        return float(ifcopenshell.util.unit.calculate_unit_scale(self.m, "TIMEUNIT") or 1.0)
+        return _read_unit(self.m, "TIMEUNIT")
 
     # -- times, in both forms
     @staticmethod
@@ -6721,8 +6717,7 @@ class _Units:
         """The numbers of what was copied from another file (the STEP ids above top) put in this model's units (1.67.0). IfcOpenShell's
         append_asset converts the lengths but not areas, volumes and angles, and its file.add (added) not a length that is a
         property's value either."""
-        import ifcopenshell.util.unit as uu
-        size = lambda f, what: float(uu.calculate_unit_scale(f, what) or 1.0)  # noqa: E731
+        size = lambda f, what: _read_unit(f, what)  # noqa: E731
         factors = {k: size(source, v[0]) / size(self.m, v[0]) for k, v in self.UNIT_KINDS.items() if k != "length" or added}
         factors = {k: v for k, v in factors.items() if not math.isclose(v, 1.0, rel_tol=1e-9)}
         length = factors.pop("length", None)
@@ -6875,6 +6870,13 @@ class _Units:
             raise DataspatiumError("give length, area, volume, angle, pressure or currency")
         project = self.m.by_type("IfcProject")[0]
         before = {k: self.project_unit(self.UNIT_KINDS[k][0]) for k in given}
+        wrong = []
+        if self._unit_fault is not None and "length" in given:  # what cannot be read has no size to reckon from (1.147.0)
+            if convert is not False:
+                raise DataspatiumError(self.unit_refusal())
+            wrong = [u for u in self.m.by_type("IfcProject")[0].UnitsInContext.Units if getattr(u, "UnitType", None) == "LENGTHUNIT"]
+            self.notes.append("the unit of length could not be read (%s): %s is named in its place, and every number stays" % (self._unit_fault, given["length"]))
+            before["length"] = None
         change = {k: c for k, c in given.items() if before[k] is None or self.unit_code(k, before[k]) != c}
         factors = {k: self.unit_size(None, before[k]) / self.form_size(self.UNIT_KINDS[k][2][c]) for k, c in change.items() if before[k] is not None}
         if "pressure" in change and before["pressure"] is None and change["pressure"] != "Pa":  # those the model holds count in SI's own unit
@@ -6885,14 +6887,14 @@ class _Units:
             self.recalculate(factors, change, before, convert)
         if currency is not None:
             self.change_currency(currency, convert)
-        gone = [before[k] for k in factors if before[k] is not None]
+        gone = [before[k] for k in factors if before[k] is not None] + wrong
         if change:
             self.assign_units([self.made_unit(k, c) for k, c in change.items()], gone)
         for u in gone:
             self.drop(u)
         if "length" in change:
-            import ifcopenshell.util.unit
-            self.scale = float(ifcopenshell.util.unit.calculate_unit_scale(self.m) or 1.0)
+            self._unit_fault = None
+            self.scale = _read_unit(self.m)
         if not change and currency is None:
             self.notes.append("the project has these units already")
         self.touch(project)
@@ -7209,7 +7211,7 @@ class _Many:
     """create_elements, one step for what would be a step an element, and the rooms create_spaces draws from an outline."""
     # The operations a step may repeat: each makes one element with one ref, so that the n-th item's ref is the step's n-th.
     REPEATED = ("create_wall", "create_opening", "create_slab", "create_slab_opening", "create_element", "create_separation_line", "create_geographic_element", "create_annotation",
-                "create_property_line", "create_existing_building", "create_dimension", "create_port", "connect_ports")
+                "create_property_line", "create_existing_building", "create_dimension", "create_port", "connect_ports", "create_drawing")
 
     def op_create_elements(self, op):
         """Up to MAX_IDS elements of one create operation in one step (1.59.0): each item's fields laid over `common`'s, held to the
@@ -14479,7 +14481,6 @@ class _Structures:
     def force_unit(self, kind):
         """How many newtons (with metres and radians) one of the project's unit of the kind is, the unit made when it has none, so that the
         file says what its numbers count in."""
-        import ifcopenshell.util.unit
         if self.project_unit(kind) is None:
             si = lambda what, name: next((u for u in self.m.by_type("IfcSIUnit") if (u.UnitType, u.Prefix, u.Name) == (what, None, name)), None) \
                 or self.m.create_entity("IfcSIUnit", UnitType=what, Name=name)  # noqa: E731
@@ -14489,11 +14490,10 @@ class _Structures:
                 powers = zip((("FORCEUNIT", "NEWTON"), ("LENGTHUNIT", "METRE"), ("PLANEANGLEUNIT", "RADIAN")), self.FORCE_UNITS[kind])
                 parts = [self.m.create_entity("IfcDerivedUnitElement", Unit=si(*u), Exponent=n) for u, n in powers if n]
                 self.assign_units([self.m.create_entity("IfcDerivedUnit", Elements=parts, UnitType=kind)])
-        return float(ifcopenshell.util.unit.calculate_unit_scale(self.m, kind) or 1.0)
+        return _read_unit(self.m, kind)
 
     def force_read(self, kind):
-        import ifcopenshell.util.unit
-        return float(ifcopenshell.util.unit.calculate_unit_scale(self.m, kind) or 1.0) if self.project_unit(kind) is not None else 1.0
+        return _read_unit(self.m, kind) if self.project_unit(kind) is not None else 1.0
 
     # -- supports and releases
     def dofs_given(self, given, key):
@@ -16528,8 +16528,7 @@ class _Pipes:
 
     def per_radian(self):
         """How many of the file's plane angle units a radian is."""
-        import ifcopenshell.util.unit
-        return 1.0 / float(ifcopenshell.util.unit.calculate_unit_scale(self.m, "PLANEANGLEUNIT") or 1.0)
+        return 1.0 / _read_unit(self.m, "PLANEANGLEUNIT")
 
     def bent_line(self, pts, bends, closed):
         """The path with its bends as arcs: an IfcIndexedPolyCurve, or in IFC2X3 an IfcCompositeCurve of lines and trimmed circles."""
@@ -17837,6 +17836,128 @@ class _Pipes:
         t = max(0.0, min(length, sum((p[k] - a[k]) * d[k] for k in range(3))))
         return math.dist(p, [a[k] + d[k] * t for k in range(3)]), t
 
+    # -- a whole run in one step (P-2865, 1.148.0)
+    RUN_PROFILES = ("circle", "circle_hollow", "rectangle", "rectangle_hollow", "type")
+    RUN_STRAIGHT = 0.01  # metres of straight pipe that must be left between two bends of a run
+
+    def op_create_run(self, op):
+        """A run of pipe, duct, cable carrier or cable along `path` (1.148.0): a segment on each straight stretch, a bend fitting at each
+        point where it turns, and ports at every end, connected all along, with the flow and the system given or those of the ports it is
+        connected to (from_port, to_port). Where a point lies in a line the two segments meet there, connected to each other. The segments get the step's first refs, in order along the run,
+        the bends those after them, and the ports at the run's beginning and end the last two. Whether each bend fits its stretches is told before anything is made (run_legs)."""
+        decl = _ifc_declaration(self.schema_def(), self.check_class(self.element_class(op.get("ifc_class"))).name())
+        cls = decl.name()
+        if not self.kind_of(decl, "IfcFlowSegment"):
+            raise DataspatiumError("ifc_class must be a segment, %s, not %s" % ("IfcFlowSegment" if self.m.schema == "IFC2X3" else "IfcPipeSegment, IfcDuctSegment, IfcCableCarrierSegment or IfcCableSegment", cls))
+        shape = op.get("shape")
+        if not isinstance(shape, dict) or shape.get("profile") not in self.RUN_PROFILES:
+            raise DataspatiumError("shape must be an object with profile, one of %s: bends are drawn for round and rectangular sections" % ", ".join(self.RUN_PROFILES))
+        checked = self.element_shape(shape)
+        typ = self.element_type(op, cls)
+        legs, frames, bends = self.run_legs(op, self.run_section(checked, typ))
+        given = {k: v for k, v in checked.items() if k not in ("depth", "along") and v is not None}
+        storey = self.element_home(op.get("storey"))
+        plane = _cs_placement(storey.ObjectPlacement) or _cs_axes(None)
+        ends = [self.run_goal(op, key, plane, op["path"][i]) for key, i in (("from_port", 0), ("to_port", -1))]
+        ports = {"flow": op.get("flow"), "system_type": op.get("system_type")}
+        for port, ways in zip(ends, ({"SOURCE": "along", "SINK": "against"}, {"SOURCE": "against", "SINK": "along"})):
+            if port is not None:
+                ports["flow"] = ports["flow"] or dict(ways, SOURCEANDSINK="both").get(port.FlowDirection or "")
+                system = getattr(port, "SystemType", None)
+                ports["system_type"] = ports["system_type"] or (system if system not in ("NOTDEFINED", "USERDEFINED") else None)
+        runs = []
+        for (start, end), (_, x, _) in zip(legs, frames):
+            self.make_element({"storey": op.get("storey"), "ifc_class": cls, "predefined_type": op.get("predefined_type"), "object_type": op.get("object_type"), "name": op.get("name"),
+                               "type": op.get("type"), "shape": dict(given, path=[start, end]), "ports": ports})
+            run = self.world_run(self.refs["new-%d" % self.n_created])
+            run["was"] = (run["pts"][0], run["pts"][-1])
+            x = _cs_turn(plane, x)
+            if math.dist(run["x"], x) > 1e-6:  # carried round the bends before it, so that the section goes on as it came
+                run["x"] = x
+                self.write_run(run)
+            runs.append(run)
+        for a, b, turns in zip(runs, runs[1:], bends):
+            if turns:
+                self.make_fitting({"radius": op.get("bend"), "name": op.get("name"), "type": op.get("bend_type")}, "bend", [a, b])
+            else:
+                self.link_ports(self.end_port(a["e"], a["pts"][-1]), self.end_port(b["e"], b["pts"][0]))
+        for port, run, i in zip(ends, (runs[0], runs[-1]), (0, -1)):
+            mine = self.end_port(run["e"], run["pts"][i])
+            self.name_ref(mine)
+            if port is not None:
+                self.op_connect_ports({"port": mine.GlobalId, "other": port.GlobalId})
+        aside = [i + 1 for i, (d, x, _) in enumerate(frames) if abs(d[2]) < 0.7 and abs(x[2]) > 0.7]
+        if aside and checked["profile"].startswith("rectangle") and abs(checked["x"] - checked["y"]) > 1e-6:
+            self.notes.append("the run turns both in height and sideways, so its section lies on its side on stretch %s: its x stands up there" % _ifc_list([str(i) for i in aside], 10))
+
+    def run_goal(self, op, key, plane, point):
+        """The port that an end of a run is connected to, from_port or to_port, which lies where the path begins or ends; None without one."""
+        if op.get(key) in (None, ""):
+            return None
+        p, end = self.entity(op.get(key)), "begins" if key == "from_port" else "ends"
+        if not p.is_a("IfcDistributionPort"):
+            raise DataspatiumError("%s must name a port (IfcDistributionPort), not the %s #%d %r" % (key, p.is_a(), p.id(), _ifc_text(getattr(p, "Name", None)) or ""))
+        m = _cs_placement(getattr(p, "ObjectPlacement", None))
+        if m is not None:
+            there = [c * self.scale for c in _cs_at(_cs_invert(plane), m[3])]
+            if math.dist(there, list(point[:2]) + [point[2] if len(point) == 3 else 0.0]) > 0.002:
+                raise DataspatiumError("the path %s %.4g m from %s, which lies at [%s] in the storey's plane; let it %s there" % (
+                    end, math.dist(there, list(point[:2]) + [point[2] if len(point) == 3 else 0.0]), self.port_label(p), ", ".join("%.6g" % (round(c, 6) + 0.0) for c in there), end[:-1]))
+        return p
+
+    def run_section(self, shape, typ):
+        """The section of a run (as section gives it) from its checked shape, or from the profile of its type."""
+        if shape["profile"] == "type":
+            profiles = self.type_material(typ, "IfcMaterialProfileSet") if typ is not None and self.m.schema != "IFC2X3" else None
+            if profiles is None or len(profiles.MaterialProfiles or ()) != 1 or profiles.MaterialProfiles[0].Profile is None:
+                raise DataspatiumError("shape.profile type takes the profile of a type with one; the run's type has none, so give its shape")
+            return self.section(profiles.MaterialProfiles[0].Profile, "type %r" % (_ifc_text(typ.Name) or ""))
+        if shape["profile"].startswith("circle"):
+            return {"round": True, "x": shape["radius"], "y": shape["radius"], "wall": shape.get("wall")}
+        return {"round": False, "x": shape["x"] / 2.0, "y": shape["y"] / 2.0, "wall": shape.get("wall")}
+
+    def run_legs(self, op, section):
+        """A run's path, checked: ([(start, end) of each straight stretch, its bends taken off], [(direction, x, y) of the section on it],
+        [whether the run bends at each point between them]), in metres in the storey's plane. Refused, with what would fit, where a stretch
+        is too short for its bends."""
+        given = op.get("path")
+        if not isinstance(given, (list, tuple)) or not 2 <= len(given) <= self.MAX_PATH_POINTS:
+            raise DataspatiumError("path must be 2 to %d points, [x, y] or [x, y, z] in metres" % self.MAX_PATH_POINTS)
+        pts = []
+        for i, p in enumerate(given):
+            if not isinstance(p, (list, tuple)) or len(p) not in (2, 3):
+                raise DataspatiumError("point %d of path must be [x, y] or [x, y, z] in metres" % (i + 1))
+            pts.append(_cs_xy(p[:2], "path") + ((_cs_num({"z": p[2]}, "z"),) if len(p) == 3 else (0.0,)))
+        for i, (a, b) in enumerate(zip(pts, pts[1:])):
+            if math.dist(a, b) < self.RUN_STRAIGHT:
+                raise DataspatiumError("points %d and %d of path are less than %g m apart" % (i + 1, i + 2, self.RUN_STRAIGHT))
+        if math.dist(pts[0], pts[-1]) < 1e-6:
+            raise DataspatiumError("the path ends where it begins; a run has two ends: end it a point before, and join the ends with another run and create_fitting")
+        radius = None if op.get("bend") is None else _cs_num(op, "bend", positive=True)
+        first = self.path_frames(pts, True)[0][0][1]  # refuses a turn of more than MAX_PATH_TURN too
+        frames = self.run_frames(pts, first)
+        bends, takes, least = [], [], []
+        for i, ((d, x, y), (e, _, _)) in enumerate(zip(frames, frames[1:])):
+            angle = math.acos(max(-1.0, min(1.0, _cs_dot(d, e))))
+            bends.append(math.degrees(angle) >= 0.5)
+            reach = self.bend_reach(section, x, y, _cs_unit([e[k] - math.cos(angle) * d[k] for k in range(3)])) if bends[-1] else 0.0
+            if radius is not None and bends[-1] and (radius < reach - 1e-9 or radius > self.MAX_DEPTH):
+                raise DataspatiumError("bend %.4g m is no radius for the bend at point %d of path: it is measured to the axis and is at least half the section's width there, %.4g m, and at most %g m" % (radius, i + 2, reach, self.MAX_DEPTH))
+            tan = math.tan(angle / 2.0) if bends[-1] else 0.0
+            takes.append((round(3.0 * reach, 6) if radius is None else radius) * tan)
+            least.append((reach, tan))
+        takes, least = [0.0] + takes + [0.0], [(0.0, 0.0)] + least + [(0.0, 0.0)]
+        legs = []
+        for i, (a, b) in enumerate(zip(pts, pts[1:])):
+            length, used, d = math.dist(a, b), takes[i] + takes[i + 1], frames[i][0]
+            if length - used < self.RUN_STRAIGHT - 1e-9:
+                room, tight = length - self.RUN_STRAIGHT, sum(r * t for r, t in least[i:i + 2])
+                fits = math.floor(room / (least[i][1] + least[i + 1][1]) * 1000.0) / 1000.0
+                raise DataspatiumError("the bends do not fit between points %d and %d of path: they are %.4g m apart, and the bends take %.4g m and need %g m straight between them; %s" % (
+                    i + 1, i + 2, length, used, self.RUN_STRAIGHT, "move the points apart" if tight > room or fits < max(r for r, _ in least[i:i + 2]) else "move the points apart, or give bend, the radius, at most %.4g m" % fits))
+            legs.append(([a[k] + d[k] * takes[i] for k in range(3)], [b[k] - d[k] * takes[i + 1] for k in range(3)]))
+        return legs, frames, bends
+
     def op_create_fitting(self, op):
         """A fitting between flow segments, with its own body and ports, connected to theirs (1.62.0; cross and cap 1.89.0): kind bend, a round bend of `radius`
         between two segments whose axes meet; transition, `length` metres between two segments in one line or beside each other with
@@ -18021,7 +18142,7 @@ class _Pipes:
             raise DataspatiumError("%s have different sections at the bend; put a transition between them, or give them one section" % labels)
         inward = _cs_unit([out[k] - math.cos(angle) * da[k] for k in range(3)])
         y = _cs_cross(da, xa)
-        reach = sa["x"] if sa["round"] else abs(_cs_dot(xa, inward)) * sa["x"] + abs(_cs_dot(y, inward)) * sa["y"]
+        reach = self.bend_reach(sa, xa, y, inward)
         radius = _cs_num(op, "radius", positive=True) if op.get("radius") is not None else round(3.0 * reach, 6)
         if radius < reach - 1e-9 or radius > self.MAX_DEPTH:
             raise DataspatiumError("radius must be at least half the segment's width in the bend, %.4g m, and at most %g m; it is measured to the axis" % (reach, self.MAX_DEPTH))
@@ -18033,6 +18154,11 @@ class _Pipes:
         import ifcopenshell.util.element as el
         return {"at": start, "frame": (da, xa, y), "ends": [(a, i, start), (b, j, end)], "angle": angle,
                 "draw": lambda P, V: self.run_shape([P(start), P(corner), P(end)], V(xa), profile or el.copy_deep(self.m, a["profile"]), radius)}
+
+    @staticmethod
+    def bend_reach(section, x, y, inward):
+        """How far (metres) a section, x and y its axes, reaches from its axis toward the middle of a bend."""
+        return section["x"] if section["round"] else abs(_cs_dot(x, inward)) * section["x"] + abs(_cs_dot(y, inward)) * section["y"]
 
     def fit_transition(self, op, runs):
         a, b = runs
@@ -19793,8 +19919,7 @@ class _Takeovers:
 
     @staticmethod
     def length_scale(file):
-        import ifcopenshell.util.unit
-        return float(ifcopenshell.util.unit.calculate_unit_scale(file) or 1.0)
+        return _read_unit(file)
 
     def library_element(self, lib, given):
         """The element a step names in a library, by its GlobalId or a name only it has."""
@@ -22099,8 +22224,7 @@ class _Rebars:
         return t
 
     def area_out(self, area):
-        import ifcopenshell.util.unit
-        return area / float(ifcopenshell.util.unit.calculate_unit_scale(self.m, "AREAUNIT") or 1.0)
+        return area / _read_unit(self.m, "AREAUNIT")
 
     def make_bars(self, op, b, storey, whole, frame, pts, steps, default):
         """One IfcReinforcingBar: a disk swept along pts (metres in the frame's coordinates), or, with more than one step, mapped to each of
@@ -27614,9 +27738,14 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
     Since 1.145.0 (catalogue 1.121.0):
         set_type_solids {type, solids}: a type's form drawn freely, as straight extrusions on planes of their own; those named by keep stay, as they are or changed.
         type_solids tells a form the solids a type has, their outlines, planes and depths, how many elements follow, and why when its form is not drawn so.
+
+    Since 1.148.0 (catalogue 1.123.0):
+        create_run {storey, ifc_class, path, shape, bend, type, bend_type, predefined_type, object_type, name, flow, system_type, from_port, to_port}: a whole run of pipe, duct
+            or cable along points, a segment on each stretch and a bend where it turns, with ports connected all along.
+        create_elements repeats create_drawing too, such as a plan for each storey.
     """
 
-    CREATES = ("create_type", "create_wall", "fill_wall_opening", "create_line", "create_annotation", "create_surface_feature", "create_slab", "create_roof", "create_dormer", "create_opening", "create_spaces", "define_type", "create_element", "append_type", "copy_elements", "lift_type", "split_wall", "split_slab", "split_space", "create_footings", "create_assembly", "create_pavement", "split_along", "create_surface_layer", "array_along", "array_elements", "create_coverings", "split_segment", "create_fitting", "insert_in_segment", "append_element", "create_wall_framing", "create_reinforcing_bar", "create_stirrups", "create_slab_opening", "define_type_from_element", "create_separation_line", "create_terrain", "create_building", "create_existing_building", "create_property_line", "copy_building", "create_drawing", "create_phase", "create_site", "create_grid", "create_dimension", "create_spatial", "create_group", "create_port", "create_work_schedule", "copy_work_schedule", "create_task", "create_cost_schedule", "create_cost_item", "create_work_calendar", "create_context", "create_elements", "create_geographic_element", "create_alignment", "create_structural_model", "create_structural_connection", "create_structural_member", "create_load_group", "create_structural_load", "create_resource", "create_objective", "add_classification", "create_action_request", "create_project_order")
+    CREATES = ("create_type", "create_wall", "fill_wall_opening", "create_line", "create_annotation", "create_surface_feature", "create_slab", "create_roof", "create_dormer", "create_opening", "create_spaces", "define_type", "create_element", "append_type", "copy_elements", "lift_type", "split_wall", "split_slab", "split_space", "create_footings", "create_assembly", "create_pavement", "split_along", "create_surface_layer", "array_along", "array_elements", "create_coverings", "split_segment", "create_fitting", "create_run", "insert_in_segment", "append_element", "create_wall_framing", "create_reinforcing_bar", "create_stirrups", "create_slab_opening", "define_type_from_element", "create_separation_line", "create_terrain", "create_building", "create_existing_building", "create_property_line", "copy_building", "create_drawing", "create_phase", "create_site", "create_grid", "create_dimension", "create_spatial", "create_group", "create_port", "create_work_schedule", "copy_work_schedule", "create_task", "create_cost_schedule", "create_cost_item", "create_work_calendar", "create_context", "create_elements", "create_geographic_element", "create_alignment", "create_structural_model", "create_structural_connection", "create_structural_member", "create_load_group", "create_structural_load", "create_resource", "create_objective", "add_classification", "create_action_request", "create_project_order")
     ROOF_TYPES = {"gable": "GABLE_ROOF", "hip": "HIP_ROOF", "shed": "SHED_ROOF", "flat": "FLAT_ROOF", "gambrel": "GAMBREL_ROOF", "mansard": "MANSARD_ROOF"}
     # The limits the app's validator (src/ai/write-tools.js) checks, checked here too, so that every client is held to them
     # (model-ops.json 1.0.0 in ifc-model-ops: max_ids, max_rooms, max_outline, max_depth, layers_thickness, min_wall_length).
@@ -27637,7 +27766,6 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
     _loose = None  # a byte per STEP id, 1 for what write leaves out
 
     def __init__(self, model, changeset_id=None, history=None, libraries=None, written=None, defer=False):
-        import ifcopenshell.util.unit
         self.defer = bool(defer)
         if changeset_id is not None and (not isinstance(changeset_id, str) or not changeset_id.strip()
                                          or len(changeset_id) > self.MAX_CHANGESET_ID):
@@ -27657,10 +27785,10 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
         self.step_log = []  # what each step, and the work after the steps (step 0), did in IFC (step_record)
         self._step_touched = set()  # the ids of the elements touched since the last step_mark
         self.m = model
-        try:
-            self.scale = float(ifcopenshell.util.unit.calculate_unit_scale(model) or 1.0)  # metres per file unit
-        except Exception:
-            self.scale = 1.0
+        size, self._unit_fault = _length_unit(model)
+        self._unit_named = size is not None
+        if self._unit_fault is None:
+            self.scale = size or 1.0  # metres per file unit; there only when it is known (__getattr__, 1.147.0)
         self.refs = {}
         self.named = []  # what each step named by a STEP id or a GlobalId, which a host keeps with the steps (name_record, 1.82.0)
         self._found = {}  # (step, given) -> the entity it names, found once per step (as_written)
@@ -28132,6 +28260,13 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
             self.refs[rec["ref"]] = e
         self.created.append(rec)
         return rec
+
+    def name_ref(self, e):
+        """The step's next ref for something it made and registered without one (1.148.0)."""
+        self.n_created += 1
+        ref = "new-%d" % self.n_created
+        self.created.of(e.id())[-1]["ref"] = ref
+        self.refs[ref] = e
 
     def touch(self, e):
         self._step_touched.add(e.id())
@@ -30637,12 +30772,7 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
         import ifcopenshell.api.pset
         import ifcopenshell.util.unit
 
-        def per(kind):
-            try:
-                return float(ifcopenshell.util.unit.calculate_unit_scale(self.m, kind) or 1.0)
-            except Exception:
-                return 1.0
-        area, volume = per("AREAUNIT"), per("VOLUMEUNIT")
+        area, volume = _read_unit(self.m, "AREAUNIT"), _read_unit(self.m, "VOLUMEUNIT")
         values = self.space_values(room, height)
         qto = ifcopenshell.api.pset.add_qto(self.m, product=space, name="Qto_SpaceBaseQuantities")
         self.edit_qto(qto=qto, properties={
@@ -44642,8 +44772,7 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
 
     def library_place(self, h, lib):
         """Where a part of a library's type stands in it, in the model's units."""
-        import ifcopenshell.util.unit as uu
-        m, k = _cs_placement(h.ObjectPlacement), float(uu.calculate_unit_scale(lib["file"]) or 1.0) / self.scale
+        m, k = _cs_placement(h.ObjectPlacement), _read_unit(lib["file"]) / self.scale
         return [list(r) for r in m[:3]] + [[c * k for c in m[3]]]
 
     def library_part(self, h, lib):
@@ -44674,8 +44803,7 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
     # -- what a type is, here and in a library
     def same_units(self, other):
         """Whether another file counts lengths, areas, volumes and angles as the model does."""
-        import ifcopenshell.util.unit as uu
-        size = lambda f, what: float(uu.calculate_unit_scale(f, what) or 1.0)  # noqa: E731
+        size = lambda f, what: _read_unit(f, what)  # noqa: E731
         return all(math.isclose(size(other, v[0]), size(self.m, v[0]), rel_tol=1e-9) for v in self.UNIT_KINDS.values())
 
     @classmethod
@@ -44803,10 +44931,9 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
     def check_fill_size(self, t, lt, lib):
         """Refuse a door or window type of another size than the model's when doors or windows of it stand in openings, which would need other ones. The rule of
         update_type_from_element."""
-        import ifcopenshell.util.unit as uu
         if t.is_a() not in self.FILL_TYPES or not any(getattr(o, "FillsVoids", None) for o in self.type_occurrences(t)):
             return
-        here, there = self.type_points(t, self.scale), self.type_points(lt, float(uu.calculate_unit_scale(lib["file"]) or 1.0))
+        here, there = self.type_points(t, self.scale), self.type_points(lt, _read_unit(lib["file"]))
         if not here or not there:
             return
         ends = [[(min(p[k] for p in points), max(p[k] for p in points)) for k in (0, 2)] for points in (here, there)]
@@ -44842,8 +44969,7 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
         """What of a library's type is otherwise than in the model's type of the same GlobalId: some of name, shape, material, properties and parts. In files that
         count in other units the properties are not compared, and the shape only when copies may be made to do it (write)."""
         import ifcopenshell.util.element as el
-        import ifcopenshell.util.unit as uu
-        out, same, scale = [], self.same_units(lib["file"]), float(uu.calculate_unit_scale(lib["file"]) or 1.0)
+        out, same, scale = [], self.same_units(lib["file"]), _read_unit(lib["file"])
         if any((getattr(t, a, None) or None) != (getattr(lt, a, None) or None) for a in self.TYPE_ATTRIBUTES if hasattr(t, a) and hasattr(lt, a)):
             out.append("name")
         if same:
@@ -49191,11 +49317,7 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
 
     def unit_scale(self, kind):
         """The file's unit of a kind (AREAUNIT, VOLUMEUNIT) in SI units."""
-        import ifcopenshell.util.unit
-        try:
-            return float(ifcopenshell.util.unit.calculate_unit_scale(self.m, kind) or 1.0)
-        except Exception:
-            return 1.0
+        return _read_unit(self.m, kind)
 
     def qto_props(self, name, values):
         """values {quantity: (length | area | volume, metres, m² or m³)} as write_qto writes them: the template's names, the file's units."""
@@ -51391,7 +51513,6 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
 
     def adopt_plan(self, op, earlier):
         """adopt_guids with library: [(element, GlobalId, distance)] and what is left with why."""
-        import ifcopenshell.util.unit
         by = str(op.get("by") or "tag").strip().lower()
         if by not in self.ADOPT_BY:
             raise DataspatiumError("by must be tag or name")
@@ -51411,10 +51532,7 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
                     out.setdefault((x.is_a(), value(x)), []).append(x)
             return out
         old, new = index(earlier), index(self.m)
-        try:
-            scale = float(ifcopenshell.util.unit.calculate_unit_scale(earlier) or 1.0)
-        except Exception:
-            scale = 1.0
+        scale = _read_unit(earlier)
         plan, left = [], []
         for x in self.m.by_type("IfcObjectDefinition"):
             if x.GlobalId in old_guids or (only is not None and x.id() not in only) or project(x):
@@ -52129,9 +52247,22 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
 
     # ==== repair of what other programs wrote (P-301): end =======================================================================
 
+    def __getattr__(self, name):
+        """Asked for only what an object has not: the scale of a model whose unit of length cannot be read, which nothing is reckoned with."""
+        if name == "scale" and self.__dict__.get("_unit_fault") is not None:
+            raise DataspatiumError(self.unit_refusal())
+        raise AttributeError("%r has no attribute %r" % (type(self).__name__, name))
+
+    def unit_refusal(self):
+        return "the model's unit of length cannot be read, so nothing is written in it (%s): name the unit its numbers are in with set_units first, with length and convert false" % self._unit_fault
+
     def apply(self, ops):
         if not isinstance(ops, list):
             raise DataspatiumError("the change set must be a list of operations")
+        if self._unit_fault is not None and ops:
+            first = ops[0] if isinstance(ops[0], dict) else {}
+            if not (first.get("tool") == "set_units" and first.get("length") and first.get("convert") is False):
+                raise DataspatiumError(self.unit_refusal())
         if self.m.schema == "IFC2X3" and self.owner is None:
             raise DataspatiumError("the IFC2X3 file has no owner history to give new entities")
         if self._top_before is None:
@@ -52143,6 +52274,8 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
         void = self.take_void_definitions()
         try:
             self.apply_all(ops)
+            if ops and not self._unit_named and self.project_unit("LENGTHUNIT") is None:
+                self.note_once("the file names no unit of length, so its numbers are taken for metres")
             mark = self.step_mark()
             with self.deriving(0), self.ordering():
                 self.finish()
@@ -52743,8 +52876,7 @@ def _kernel_scale(e):
     with_units = [c for c in contexts if not (c.is_a("IfcProjectLibrary") and not (c.UnitsInContext and c.UnitsInContext.Units))]
     if len(with_units) == 1 and _kernel_reads_past():
         return 1.0
-    import ifcopenshell.util.unit
-    return float(ifcopenshell.util.unit.calculate_unit_scale(e.file) or 1.0)
+    return _read_unit(e.file)
 
 
 # -- the kernel's triangles, without the faces it leaves inside a solid along an alignment (1.99.0)
@@ -52922,8 +53054,7 @@ def _caps_back(model, geometry, along):
     items = np.asarray(geometry.item_ids)
     if len(items) != len(faces) or not len(faces):
         return []
-    import ifcopenshell.util.unit
-    unit = ifcopenshell.util.unit.calculate_unit_scale(model)
+    unit = _read_unit(model)
     extra = []  # per solid and end, the two faces, each (its area as a vector, a point of it)
     for item in np.unique(items):
         if int(item) not in along:
@@ -53109,7 +53240,7 @@ def _closed_solids(copy, names, cut):
     if cut:
         import ifcopenshell.geom
         import ifcopenshell.util.unit
-        settings, unit = ifcopenshell.geom.settings(), ifcopenshell.util.unit.calculate_unit_scale(copy)
+        settings, unit = ifcopenshell.geom.settings(), _read_unit(copy)
         for i in cut:
             held = ifcopenshell.geom.create_shape(settings, copy.by_id(i))
             verts, faces = _kernel_mesh(getattr(held, "geometry", held), {i})
@@ -54257,14 +54388,45 @@ def service_lives(model, elements=None):
     return out
 
 
-def _read_unit(model, kind="LENGTHUNIT"):
-    """How many SI units a model's unit of a kind is, 1 for a model without one. A unit that is there and cannot be read is refused (1.146.1), since
-    every measure read with 1 in its place would be wrong with nothing to tell it."""
+def _length_unit(model):
+    """(how many metres a model's unit of length is, why it cannot be told) (1.147.0): (None, None) for a model that names none. IFC has no
+    unit that holds then: the schema says that a file with shapes shall name one, and metres are taken for it, as IfcOpenShell does. A unit
+    that is there and is not to be reckoned in metres is another matter, and so are two, of which nothing says which holds."""
     import ifcopenshell.util.unit as uu
     try:
-        return float(uu.calculate_unit_scale(model, kind) or 1.0)
+        project = next(iter(model.by_type("IfcProject")), None)
+        held = project.UnitsInContext if project is not None else None
+        named = [u for u in (held.Units or () if held is not None else ()) if getattr(u, "UnitType", None) == "LENGTHUNIT"]
+        if not named:
+            return None, None
+        if len(named) > 1:
+            return None, "the project names %d units of length" % len(named)
+        unit, seen = named[0], set()
+        while unit.is_a("IfcConversionBasedUnit"):
+            if unit.id() in seen:
+                return None, "#%d is reckoned from itself" % unit.id()
+            seen.add(unit.id())
+            unit = unit.ConversionFactor.UnitComponent
+        if not unit.is_a("IfcSIUnit"):
+            return None, "#%d is an %s, which has no size in metres" % (unit.id(), unit.is_a())
+        size = float(uu.get_unit_scale(named[0]))
     except Exception as x:
-        raise ModelOpsError("the model's %s cannot be read, so its measures cannot be told: %s" % (kind, x))
+        _version_fault(x)
+        return None, str(x)
+    return (size, None) if math.isfinite(size) and size > 0 else (None, "it is %r metres" % size)
+
+
+def _read_unit(model, kind="LENGTHUNIT"):
+    """How many SI units a model's unit of a kind is, 1 for a model without one. A unit that is there and cannot be read is refused (1.146.1), since
+    every measure read or written with 1 in its place would be wrong with nothing to tell it."""
+    import ifcopenshell.util.unit as uu
+    try:
+        size, why = _length_unit(model) if kind == "LENGTHUNIT" else (float(uu.calculate_unit_scale(model, kind) or 1.0), None)
+    except Exception as x:
+        size, why = None, x
+    if why is not None:
+        raise ModelOpsError("the model's %s cannot be read, so its measures cannot be told: %s" % (kind, why))
+    return size or 1.0
 
 
 def read_properties(model, obj, quantities=False):
@@ -54742,7 +54904,7 @@ def facts(model, digits=3):
     factors = {"IfcQuantityLength": scale, "IfcQuantityArea": scale ** 2, "IfcQuantityVolume": scale ** 3}
     for cls, kind in (("IfcQuantityArea", "AREAUNIT"), ("IfcQuantityVolume", "VOLUMEUNIT")):  # a model in millimetres may count areas in m2
         if uu.get_project_unit(model, kind) is not None:
-            factors[cls] = float(uu.calculate_unit_scale(model, kind) or factors[cls])
+            factors[cls] = _read_unit(model, kind)
 
     def num(v, factor=1.0):
         if v is None or isinstance(v, bool) or not isinstance(v, (int, float)):
@@ -55755,8 +55917,7 @@ class _Suspects:
 
     def room_steps(self):
         """The create_spaces steps that would make a space of each place found without one, one for each storey."""
-        import ifcopenshell.util.unit
-        scale = float(ifcopenshell.util.unit.calculate_unit_scale(self.m) or 1.0)
+        scale = _read_unit(self.m)
         out = []
         for s in self.m.by_type("IfcBuildingStorey"):
             places = [(at, edge) for r, at, edge in self.places if r is not None and r.id() == s.id()][:200]
@@ -58734,8 +58895,8 @@ class _ReferenceCopy:
         import ifcopenshell.geom
         import ifcopenshell.util.unit
         self.m, self.changed, self.removed, self.left = model, {}, {}, {}
-        self.scale = float(ifcopenshell.util.unit.calculate_unit_scale(model) or 1.0)
-        self.angle = float(ifcopenshell.util.unit.calculate_unit_scale(model, "PLANEANGLEUNIT") or 1.0)
+        self.scale = _read_unit(model)
+        self.angle = _read_unit(model, "PLANEANGLEUNIT")
         self.settings = ifcopenshell.geom.settings()
         self.sets, self.maps, self.copy, self.copied = {}, {}, None, 0
 
@@ -60283,11 +60444,8 @@ def _version_text(value):
 
 def _version_unit(model):
     """How many metres the file's unit of length is (1.133.0), None when that cannot be read."""
-    import ifcopenshell.util.unit as uu
-    try:
-        return float(uu.calculate_unit_scale(model)) or None
-    except Exception:
-        return None
+    size, why = _length_unit(model)
+    return None if why is not None else size or 1.0
 
 
 def _version_host(e, unread):

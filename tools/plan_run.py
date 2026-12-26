@@ -32,6 +32,9 @@ def plan(message: str, ref: str = "prov/x", tag: bool = False, by_hand: bool = F
         parts += [("1400", "firefox", f"{i}/3") for i in (1, 2, 3)]
         parts += [("768", b, f"{i}/3") for b in BOTH for i in (1, 2, 3)] + [("lazy", "firefox", "")]
         parts += [("localhost", "edge", f"{i}/2") for i in (1, 2)] + [("python", "edge", f"{i}/3") for i in (1, 2, 3)]
+    # Python from a web server, where the page is isolated; beside the files asked for, [localhost-python] adds it.
+    if whole or has("localhost-python"):
+        parts += [("localhost-python", "edge", "python")]
     if has("perf"):
         parts += [("perf", "edge", "")]
     model = [("perf-model", "edge", "")] if has("perf-model") else []
@@ -63,6 +66,8 @@ def plan(message: str, ref: str = "prov/x", tag: bool = False, by_hand: bool = F
         # A tablet's width too, for what the narrow layouts change.
         if has("768"):
             parts += [("files-768", "edge", files)] if files else []
+        if has("localhost-python"):
+            parts += [("localhost-python", "edge", "python")]
         if lazy:
             parts += [("lazy", b, "") for b in (BOTH if has("firefox") else ("edge",))]
     # The journeys with a finger, a tablet's and a phone's: a coarse pointer, which the other parts do not have.
@@ -130,6 +135,7 @@ def examples() -> list[str]:
         ("Mend [files=a,b] [firefox] [768]", {}, "files/edge files/firefox files-768/edge", 0),
         ("Mend [files=a] [python]", {}, "files-python/edge", 0),
         ("Mend [files=a] [python] [firefox]", {}, "files-python/edge files-python/firefox", 0),
+        ("Mend [files=a] [localhost-python]", {}, "files/edge localhost-python/edge", 0),
         ("Measure [perf-compare] [files=a]", {}, "files/edge perf-compare/edge", 0),
         ("Measure [perf-road] [files=a]", {}, "files/edge" + " perf-road/edge" * 2, 0),
         ("Measure [perf-large] [files=a]", {}, "files/edge" + " perf-large/edge" * 9, 0),
@@ -162,9 +168,9 @@ def examples() -> list[str]:
         if rows(out) != want or len(out["told"]) != told:
             wrong.append(f"{message}: {rows(out)} and {len(out['told'])} told, not {want} and {told}")
     whole = plan("Merge [webkit] [files=a]", ref="prov/samlad", left=["1/6"])
-    if len(whole["parts"]) != 24 or whole["webkit"] != ["shard=1/6"] or len(whole["told"]) != 1:
+    if len(whole["parts"]) != 25 or whole["webkit"] != ["shard=1/6"] or len(whole["told"]) != 1:
         wrong.append(f"prov/samlad: {len(whole['parts'])} parts, {rows(whole)}")
-    if len(plan("Merge [zip]", ref="prov/samlad")["parts"]) != 32:
+    if len(plan("Merge [zip]", ref="prov/samlad")["parts"]) != 33:
         wrong.append("prov/samlad with [zip] does not run every part and the ZIP")
     return wrong
 

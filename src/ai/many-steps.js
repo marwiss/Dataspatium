@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ai/many-steps', ['ai/model-ops'], (/** @type {any} */ catalogue) => {
+  D.define('ai/many-steps', ['ai/model-ops', 'data/run-steps'], (/** @type {any} */ catalogue, /** @type {any} */ runSteps) => {
     const TOOL = 'create_elements';
     const REPEATED = catalogue.ENUMS.repeated_operations;
     const MOST = catalogue.LIMITS.max_ids;
@@ -25,11 +25,11 @@
     /** The step an item of a create_elements step stands for. @param {any} op @param {number} i */
     const item = (op, i) => Object.assign({ tool: op.operation }, op.common || {}, op.items[i], { ref: (op.refs || [])[i] || null, app: op.app });
     /** A change set's steps, one an element. @param {any[]} ops @returns {any[]} */
-    const each = (ops) => (ops || []).flatMap((op) => (op && op.tool === TOOL && Array.isArray(op.items) ? op.items.map((_x, i) => item(op, i)) : [op]));
+    const each = (ops) => (ops || []).flatMap((op) => (op && op.tool === TOOL && Array.isArray(op.items) ? op.items.map((_x, i) => item(op, i)) : op && op.tool === runSteps.TOOL ? runSteps.stepsOf(op) : [op]));
     /** The step that makes a ref, the item's own for a step of many; null for none. @param {any[]} ops @param {string} ref @returns {any} */
     function maker(ops, ref) {
       const op = (ops || []).find((o) => o.ref === ref || (o.refs || []).includes(ref));
-      return op ? (op.tool === TOOL ? item(op, op.refs.indexOf(ref)) : op) : null;
+      return op ? (op.tool === TOOL ? item(op, op.refs.indexOf(ref)) : op.tool === runSteps.TOOL ? runSteps.stepsOf(op).find((/** @type {any} */ x) => x.ref === ref) || op : op) : null;
     }
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     /** The steps of a run of n steps of a tool. @param {string} tool @param {number} n */
