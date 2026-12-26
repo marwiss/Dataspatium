@@ -111,7 +111,6 @@
       }
       /** The library an update is taken from: of several of the same name that hold the type the person says which. @param {any} x a row of stale @returns {Promise<string|null>} */
       async function fromWhich(x) {
-        if (!(x.others || []).length) return x.library;
         const all = [x].concat(x.others); let at = x.library;
         const body = h('div', { class: 'dm-stack-sm', 'data-type-library-which': '' }, h('p', { text: t('model.types.which.hint', { name: x.name || t('model.types.unnamed'), library: x.libraryName }) }),
           basic.select(t('model.types.library'), all.map((r) => ({ value: r.library, label: `${r.libraryName} (${versionText(r.now)})` })), at, (v) => { at = v; }, { 'data-type-library-which-lib': '' }));
@@ -168,7 +167,7 @@
             h('h5', { text: t('model.types.stale') }),
             ...s.stale.map((x) => h('div', { class: 'dm-row-wrap', 'data-type-library-stale-type': x.guid },
               h('span', { class: 'dm-small', text: t('model.types.stale.item', { name: labelOf(x), library: x.libraryName, was: versionText(x.was), now: versionText(x.now) }) }),
-              basic.button({ label: t('model.types.stale.update'), icon: 'refresh-cw', size: 'sm', title: t('model.types.stale.tip'), 'data-type-library-stale-update': x.guid, onClick: async () => { const from = await fromWhich(x); if (from) void update(x, from); } })))) : null,
+              basic.button({ label: t('model.types.stale.update'), icon: 'refresh-cw', size: 'sm', title: t('model.types.stale.tip'), 'data-type-library-stale-update': x.guid, onClick: async () => { const from = (x.others || []).length ? await fromWhich(x) : x.library; if (from) void update(x, from); } })))) : null,
           up.length ? h('div', { class: 'dm-row-wrap' },
             basic.select(t('model.types.update.type'), up.map((x) => ({ value: x.guid, label: labelOf(x) })), s.update, (v) => { s.update = v; }, { inline: '', 'data-type-library-update-type': '' }),
             basic.button({ label: t('model.types.update'), icon: 'refresh-cw', size: 'sm', title: t('model.types.update.tip'), 'data-type-library-update': '', onClick: () => { void update(up.find((x) => x.guid === s.update), s.lib); } })) : null,
