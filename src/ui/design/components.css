@@ -660,7 +660,8 @@ dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); over
   .dm-model-tool-dock::after, .dm-view-tool-dock::after { content: ''; display: block; position: absolute; width: 1px; height: calc(var(--dm-s-2) + var(--dm-hint-over, 0px) - var(--dm-dock-over, 0px)); pointer-events: none; }
 }
 /* Over the 3D view it lies on the view's foot under the tool's line, which rises above it (--dm-dock-over, ui/view-bar), and takes no height (P-1237). */
-.dm-model-pane:has(.dm-model-host:not(.dm-model-plan):not([hidden])):not(:has(> :is(.dm-whole-bar, .dm-model-strip):not([hidden]), .dm-model-plan:not([hidden]))) > .dm-model-tool-dock { position: absolute; inset: auto 0 0; z-index: 1; }
+/* The clear picture over the colour: Chromium drew a scrolling box's plain colour a second time, at the top of the 3D view, and hid the model there. */
+.dm-model-pane:has(.dm-model-host:not(.dm-model-plan):not([hidden])):not(:has(> :is(.dm-whole-bar, .dm-model-strip):not([hidden]), .dm-model-plan:not([hidden]))) > .dm-model-tool-dock { position: absolute; inset: auto 0 0; z-index: 1; background: linear-gradient(transparent, transparent) scroll var(--dm-surface); }
 /* In the small panel the fields stand side by side in even columns, each with its label over it, so that a choice shows whole and the view keeps most of its height. */
 .dm-model-tool-dock .dm-model-tool-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--dm-tool-select-min-w), 1fr)); align-items: end; column-gap: var(--dm-s-4); row-gap: var(--dm-s-1); }
 /* A field with an error is taller: the others keep to the row's top. */

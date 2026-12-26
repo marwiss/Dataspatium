@@ -391,15 +391,6 @@ def take(browser: Browser, scene: dict, out: pathlib.Path, lang: str = "") -> di
                 page.run(f"DATASPATIUM_SCENES.ready({json.dumps(theme)})")
                 to = folder / f"{states:02d}-{label}-{width}-{theme}.png"
                 to.write_bytes(page.picture())
-                if width == 390 and name == "vaggtak-verktyg-3d":  # on trial: what the blank box over the 3D view is
-                    lines.append("    BOX " + str(page.run("JSON.stringify({at: document.elementsFromPoint(100, 350).map((e) => e.tagName + '.' + e.className).slice(0, 6), docks: [...document.querySelectorAll('.dm-model-tool-dock, .dm-model-hint, canvas')].map((e) => { const r = e.getBoundingClientRect(); return [e.className || e.tagName, Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height), getComputedStyle(e).position]; })})")))
-                    tries = {"a-willchange": "will-change: transform", "b-contain": "contain: paint", "c-isolate": "isolation: isolate", "d-clear": "background: none",
-                             "e-attach": "background-attachment: scroll, scroll; background-image: linear-gradient(transparent, transparent)", "f-noscroll": "overflow: hidden", "g-static": "z-index: auto", "h-round": "border-radius: 1px"}
-                    for key, css in tries.items():
-                        page.run("(() => { document.getElementById('trial')?.remove(); const e = document.createElement('style'); e.id = 'trial'; e.textContent = '.dm-model-pane > .dm-model-tool-dock.dm-model-tool-dock.dm-model-tool-dock.dm-model-tool-dock.dm-model-tool-dock.dm-model-tool-dock { " + css + " !important }'.replace(/; /g, ' !important; '); document.head.append(e); const d = document.querySelector('.dm-model-tool-dock'); if (d) { d.style.display = 'none'; void d.offsetHeight; setTimeout(() => { d.style.display = ''; }, 200); } })()")
-                        time.sleep(0.8)
-                        to.with_name(to.stem + "-" + key + ".png").write_bytes(page.picture())
-                    page.run("document.getElementById('trial')?.remove()")
                 files.append(to)
                 for line in page.run("DATASPATIUM_SCENES.audit()"):
                     measured.setdefault(line, []).append(f"{width} {theme}")
