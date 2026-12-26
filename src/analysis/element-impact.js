@@ -37,15 +37,16 @@
 
     /**
      * @param {number} id the element
-     * @param {{data: any, waste?: any, db?: any, choices?: Record<string, string>, settled?: Record<string, string>, specific?: any, every?: boolean}} from `data` and
+     * @param {{data: any, waste?: any, db?: any, choices?: Record<string, string>, settled?: Record<string, string>, specific?: any, every?: boolean, derived?: Map<number, boolean>|null}} from `data` and
      *   `waste` as climate.gather and inventory.gather read the model (`waste` counts a door or window per material); the kept
      *   database, or none; what the person has chosen; and the EPDs that count (climate-declaration `specificFor`);
+     *   `derived` IsExternal from the topology (climate-external);
      *   `every` counts every material, where no country's rules say what a declaration has (B-289)
      * @returns {{category: string, uncertain: boolean, ruleText: string, parts: number, posts: any[], total: number|null, missing: number,
      *   fractions: Array<{fraction: string, label: string, text: string, mass: number|null, volume: number|null, area: number|null}>, amounts: Record<string, number|null>}|null} null for what is no building element
      */
     function of(id, from) {
-      const data = climate.decide(from.data, { settled: from.settled || {} });
+      const data = climate.decide(from.data, { settled: from.settled || {}, derived: from.derived || null });
       const every = data.elements.concat(data.left); const el = every.find((e) => e.id === id);
       if (!el) return null;
       const ids = withParts(every, id);

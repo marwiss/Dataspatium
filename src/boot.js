@@ -1658,7 +1658,7 @@
       'src/analysis/climate-form.js', 'src/analysis/climate-xml.js',
       'src/analysis/climate-transport.js',
       'src/analysis/climate-declaration.js',
-      'src/analysis/climate-life.js', 'src/analysis/climate-doubt.js',
+      'src/analysis/climate-life.js', 'src/analysis/climate-figures.js', 'src/analysis/climate-doubt.js',
       'src/docgen/climate-report.js',
       'src/docgen/climate-life-report.js', 'src/analysis/logbook-events.js', 'src/analysis/logbook-waste.js', 'src/analysis/logbook-upkeep.js', 'src/analysis/reuse.js', 'src/analysis/system-log.js', 'src/data/consumption.js', 'src/data/logbook-follow.js', 'src/analysis/logbook-consumption.js', 'src/analysis/logbook-values.js', 'src/analysis/logbook-parts.js', 'src/analysis/logbook.js', 'src/analysis/material-passport.js', 'src/analysis/logbook-documents.js', 'src/docgen/logbook-report.js', 'src/io/exporters/logbook.js',
       'src/analysis/geo.js',

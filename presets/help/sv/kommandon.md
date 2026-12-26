@@ -1894,6 +1894,33 @@ await dm_run("compute_climate", dataset="Huset", by=None, value=None, limit=None
 dm_run("compute_climate", dataset = "Huset", by = NULL, value = NULL, limit = NULL)
 ```
 
+### compute_climate_life_cycle
+
+Räknar ut en modells klimatpåverkan under hela livscykeln, modul för modul.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): en IFC-modell: datamängdens id eller exakta namn, ur list_datasets.
+- `value` (text, får utelämnas): vilket av Boverkets två värden för A1-A3 (conservative); andra databaser har ett: `conservative`, `typical`.
+
+Svar: `dataset`, `source`, `value`, `years`, `replacements`, `area_m2`, `total_kg`, `per_m2_kg`, `complete`, `modules`, `groups`, `limits`, `open`, `energy_withheld`, `is_external`, `left_out`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run compute_climate_life_cycle --args '{"dataset": "Huset", "value": null}'
+```
+
+```python
+await dm_run("compute_climate_life_cycle", dataset="Huset", value=None)
+```
+
+```r
+dm_run("compute_climate_life_cycle", dataset = "Huset", value = NULL)
+```
+
 ### list_climate_materials
 
 Listar en modells material med klimatresurs och det som saknar siffra.

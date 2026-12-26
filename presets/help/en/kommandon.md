@@ -1894,6 +1894,33 @@ await dm_run("compute_climate", dataset="Huset", by=None, value=None, limit=None
 dm_run("compute_climate", dataset = "Huset", by = NULL, value = NULL, limit = NULL)
 ```
 
+### compute_climate_life_cycle
+
+Computes a model's climate impact over its whole life cycle, module by module.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `value` (text, may be left out): which of Boverket's two A1-A3 values (conservative); other databases have one: `conservative`, `typical`.
+
+Answer: `dataset`, `source`, `value`, `years`, `replacements`, `area_m2`, `total_kg`, `per_m2_kg`, `complete`, `modules`, `groups`, `limits`, `open`, `energy_withheld`, `is_external`, `left_out`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run compute_climate_life_cycle --args '{"dataset": "Huset", "value": null}'
+```
+
+```python
+await dm_run("compute_climate_life_cycle", dataset="Huset", value=None)
+```
+
+```r
+dm_run("compute_climate_life_cycle", dataset = "Huset", value = NULL)
+```
+
 ### list_climate_materials
 
 Lists a model's materials with their climate resource and what lacks a figure.
