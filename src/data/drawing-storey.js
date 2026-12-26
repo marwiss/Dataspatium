@@ -36,10 +36,10 @@
      */
     function read(source, place, finds, o = {}) {
       const [c, s] = [Math.cos(place.angle), Math.sin(place.angle)]; const to = (q) => { const p = place.swapped ? [q[1], q[0]] : q; return [place.origin[0] + place.factor * (c * p[0] - s * p[1]), place.origin[1] + place.factor * (s * p[0] + c * p[1])]; };
-      const within = (p) => !o.area || (p[0] >= o.area[0] && p[0] <= o.area[2] && p[1] >= o.area[1] && p[1] <= o.area[3]); const texts = []; const closed = []; const segs = [];
+      const within = (p) => !o.area || (!(o.area.length > 4 && p[0] >= o.area[4] && p[0] <= o.area[6] && p[1] >= o.area[5] && p[1] <= o.area[7]) && p[0] >= o.area[0] && p[0] <= o.area[2] && p[1] >= o.area[1] && p[1] <= o.area[3]); const texts = []; const closed = []; const segs = [];
       for (const x of source.items) {
-        if (x.kind === 'text') { if (x.text && x.text.length <= 200) { const p = to(x.c); if (within(p)) texts.push({ text: String(x.text).replace(/\s+/g, ' ').trim(), c: p, h: x.h * place.factor }); } continue; }
-        if (x.kind !== 'path' || (x.curves && x.curves.length)) continue; const pts = x.pts.map(to); if (!within(pts[0])) continue;
+        if (x.kind === 'text') { if (x.text && x.text.length <= 200) { const p = to(x.c); if (within(x.c)) texts.push({ text: String(x.text).replace(/\s+/g, ' ').trim(), c: p, h: x.h * place.factor }); } continue; }
+        if (x.kind !== 'path' || (x.curves && x.curves.length)) continue; if (!within(x.pts[0])) continue; const pts = x.pts.map(to);
         if (x.closed && pts.length >= 3 && pts.length <= 60 && areaOf(pts) >= AREA) closed.push(left(pts));
         const all = x.closed ? pts.concat([pts[0]]) : pts; for (let i = 0; i + 1 < all.length; i++) if (dist(all[i], all[i + 1]) >= 0.3 && segs.length < MOST * 5) segs.push([all[i], all[i + 1]]);
       }

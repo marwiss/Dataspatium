@@ -708,9 +708,9 @@
       const labels = []; const spare = [];
       // A figure whose numbers a broken file has made endless is no part of anything, and the index could not hold it.
       const real = (v) => Math.abs(v) < 1e12; const sound = (it) => (!it.c || (real(it.c[0]) && real(it.c[1]))) && (it.r === undefined || real(it.r)) && (it.pts || []).every((p) => real(p[0]) && real(p[1]));
-      // One drawing of several in the file: what has its middle there.
+      // One drawing of several in the file: what has its middle there, but for the drawing's own title (data/drawings-apart `areaOf`).
       const area = options.area || null;
-      const inArea = (it) => { let p = it.c; if (it.kind !== 'text') { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const q of it.pts) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); } p = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; } return p[0] >= area[0] && p[0] <= area[2] && p[1] >= area[1] && p[1] <= area[3]; };
+      const inArea = (it) => { let p = it.c; if (it.kind !== 'text') { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const q of it.pts) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); } p = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; } return !(area.length > 4 && p[0] >= area[4] && p[0] <= area[6] && p[1] >= area[5] && p[1] <= area[7]) && p[0] >= area[0] && p[0] <= area[2] && p[1] >= area[1] && p[1] <= area[3]; };
       for (const it of drawing.items) {
         if (!sound(it) || (area && !inArea(it))) continue;
         const at = roleOf(it);
@@ -1029,11 +1029,13 @@
         out.spaces.push({ id: 'r' + (out.spaces.length + 1), kind: 'space', ring: r.ring.map(pt), at: pt(at), area: r.area, gap: r.gap, name: named.name, number: named.number, why, face, sure: false, off: false, own: false, exists: (found.spaces || []).some((x) => inside(x, at)) });
       }
       // A room nobody has drawn the outline of (a printed plan) is what the walls enclose round its text; without a name there is none.
-      const loose = new Map(); for (const x of tags) { const i = enclosed(x.c); if (i >= 0 && !inFace.has(i)) loose.set(i, (loose.get(i) || []).concat(x)); }
-      for (const [i, texts] of Array.from(loose, ([k, list]) => /** @type {[number, any[]]} */ ([k, namesOf(list)])).sort((x, y) => x[1][0].c[1] - y[1][0].c[1] || x[1][0].c[0] - y[1][0].c[0])) {
+      // A number on a dimension line is a measure: no room's, where the room has another.
+      const measured = (x) => { const v = Number(x.text) / 1000; return /^\d{4,5}$/.test(x.text) && spare.concat(items).some((y) => y.kind === 'path' && !y.closed && y.pts.some((p, i) => { const q = y.pts[i + 1]; if (!q || dist(p, q) < 0.95 * v) return false; const k = Math.abs(q[0] - p[0]) < 0.01 ? 0 : Math.abs(q[1] - p[1]) < 0.01 ? 1 : -1; return k >= 0 && Math.abs(p[k] - x.c[k]) < 1.6 * x.h && Math.min(p[1 - k], q[1 - k]) < x.c[1 - k] - 0.3 * v && Math.max(p[1 - k], q[1 - k]) > x.c[1 - k] + 0.3 * v; })); };
+      const loose = new Map(); const beside = new Set(tags.filter(measured)); for (const x of tags) { const i = enclosed(x.c); if (i >= 0 && !inFace.has(i)) loose.set(i, (loose.get(i) || []).concat(x)); }
+      for (const [i, texts] of Array.from(loose, ([k, list]) => /** @type {[number, any[]]} */ ([k, namesOf(list.some((x) => !beside.has(x) && /^\S*\d/.test(x.text)) ? list.filter((x) => !beside.has(x)) : list)])).sort((x, y) => x[1][0].c[1] - y[1][0].c[1] || x[1][0].c[0] - y[1][0].c[0])) {
         const lines = linesOf(texts); const named = roomName(lines);
         if (!named.name) continue;
-        const why = lines.length > 3 || named.name.length > 40 ? ['texts'] : []; if (named.number && numbers.has(named.number)) { why.push('twin'); named.number = ''; } if (named.number) numbers.add(named.number);
+        const why = named.lines > 3 || named.name.length > 40 ? ['texts'] : []; if (named.number && numbers.has(named.number)) { why.push('twin'); named.number = ''; } if (named.number) numbers.add(named.number);
         const at = texts[0].c; const ring = toFaces(enclosed.faces[i], thick); inFace.set(i, 1);
         out.spaces.push({ id: 'r' + (out.spaces.length + 1), kind: 'space', ring: ring.map(pt), at: pt(at), area: Math.abs(areaOf(ring)), gap: 0, name: named.name, number: named.number, why, face: i, sure: false, off: false, own: false, exists: (found.spaces || []).some((x) => inside(x, at)) });
       }
@@ -1170,13 +1172,13 @@
     }
     /** A room's number and name among the lines of text in it; an area, a height or a scale is neither. */
     function roomName(lines) {
-      let number = ''; const name = [];
+      let number = ''; const name = []; let n = 0;
       for (const line of lines) {
-        if (/^[a-zåäö.:= ]*\d+([.,]\d+)?\s*(m2|m²|kvm|m\^2|mm|cm|m)\s*$/i.test(line) || /^[+±-]\s?\d/.test(line) || /^(upp|ned|up|down|dn|auf|ab)?\s*\d{1,2}\s*(st|stg|steg|trappsteg|trin|trinn|stufen|risers?)\.?$/i.test(line)) continue;
+        if (/^[a-zåäö.:= ]*\d+([.,]\d+)?\s*(m2|m²|kvm|m\^2|mm|cm|m)\s*$/i.test(line) || /^[+±-]\s?\d/.test(line) || /^(upp|ned|up|down|dn|auf|ab)?\s*\d{1,2}\s*(st|stg|steg|trappsteg|trin|trinn|stufen|r|risers?)\.?$/i.test(line)) continue; n++;
         const both = /^([A-ZÅÄÖ]{0,3}[-.]?\d{1,5}[A-Z]?)\s+([^\d].*)$/i.exec(line);
         if (!number && both) { number = both[1]; name.push(both[2]); } else if (!number && /^[A-ZÅÄÖ]{0,3}[-. ]?\d{1,5}([-.]\d{1,4})*[A-Z]?$/i.test(line)) number = line; else if (/[a-zåäöæø]/i.test(line)) name.push(line);
       }
-      return { number: number.slice(0, 60), name: name.join(' ').replace(/\s+/g, ' ').slice(0, 200) };
+      return { number: number.slice(0, 60), name: name.join(' ').replace(/\s+/g, ' ').slice(0, 200), lines: n };
     }
 
     // ---- axes and their labels

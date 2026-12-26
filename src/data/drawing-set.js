@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/drawing-set', ['data/drawing-heights', 'data/drawing-storey', 'data/drawing-parts', 'data/drawing-finds', 'data/drawings-apart', 'data/page-storeys', 'data/underlays', 'data/underlay-drawing', 'data/pdf-lines', 'data/house-steps'], (heights, storeyOf, parts, finds, apart, pages, underlays, drawings, pdfLines, houses) => {
+  D.define('data/drawing-set', ['data/drawing-heights', 'data/drawing-storey', 'data/drawing-parts', 'data/drawing-finds', 'data/drawings-apart', 'data/page-storeys', 'data/underlays', 'data/underlay-drawing', 'data/pdf-lines', 'data/house-steps', 'data/stair-openings', 'data/drawing-halves'], (heights, storeyOf, parts, finds, apart, pages, underlays, drawings, pdfLines, houses, stairs, halves) => {
     const say = (key, params) => D.t('drawing.heights.' + key, params);
     /** Scales assumed when a page says none, and how far two measures may lie apart (m). */
     const ASSUMED = 100; const NEAR = 0.05;
@@ -38,8 +38,14 @@
         for (const x of found) {
           stopped(); const item = { dataset: ds.id, kind: 'pdf', file: file.name, page: x.n };
           const got = await drawings.read(item, { signal: o.signal }).catch((err) => { if (err && err.name === 'AbortError') throw err; D.log('drawing-set', err); unread.push(x.n); return null; }); if (!got) continue;
-          const scale = o.scale || got.scale.own || ASSUMED; const read = heights.read(got.source, { factor: underlays.UNITS.pt * scale, kind: /** @type {'section'|'elevation'} */ (x.kind), known: o.known });
-          seen.push({ read, from: { name: ds.name, file: file.name, page: x.n, kind: x.kind, title: x.title }, scale, scaleSure: !!(o.scale || got.scale.own), scan: got.from === 'scan' });
+          // A sheet with several drawings on it: each section and elevation for itself, in its own scale.
+          const all = apart.find(got.source, underlays.UNITS.pt * ASSUMED); const views = all.map((v, i) => ({ v, i, kind: heights.kindOf([{ text: v.name, h: 1 }]) })); if (all.some((v) => heights.ROOF_PLAN.test(v.name))) roofPlan = true;
+          const list = !all.length ? [{ v: null, i: -1, kind: x.kind }] : views.some((y) => y.kind) ? views.filter((y) => y.kind) : o.pages ? [Object.assign(views[0], { kind: 'section' })] : []; if (!list.length) { plans++; continue; }
+          for (const { v, i, kind } of list) {
+            const own = (v && v.scale) || got.scale.own; const scale = o.scale || own || ASSUMED; const factor = underlays.UNITS.pt * scale; const items = v ? apart.within(got.source.items, v, factor) : got.source.items;
+            const read = heights.read(Object.assign({}, got.source, { items }), { factor, kind: /** @type {'section'|'elevation'} */ (kind), known: o.known });
+            seen.push({ read, from: Object.assign({ name: ds.name, file: file.name, page: x.n, kind, title: v ? v.name.slice(0, 80) : x.title }, v ? { part: i + 1 } : {}), scale, scaleSure: !!(o.scale || own), scan: got.from === 'scan' });
+          }
         }
       }
       if (roofPlan) for (const x of seen) x.roofPlan = true; return { seen, plans, unread };
@@ -51,8 +57,8 @@
       try {
         const all = (await session.lines()).items.map((x) => (src.swapped ? Object.assign({}, x, x.pts ? { pts: x.pts.map((p) => [p[1], p[0]]) } : {}, x.c ? { c: [x.c[1], x.c[0]] } : {}) : x)); const list = src.swapped ? [] : session.summary.drawings || [];
         for (const [i, d] of (list.length ? list : [null]).entries()) {
-          if (o.signal && o.signal.aborted) throw new DOMException('stopped', 'AbortError'); if (o.pages && !o.pages.includes(i + 1)) continue; const b = d && apart.areaOf(d, factor); const within = (p) => !b || (p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3]);
-          const items = b ? all.filter((x) => within(x.c || x.pts[0])) : all; const texts = items.filter((x) => x.kind === 'text'); const kind = (d && d.kind === 'plan' && !o.pages ? '' : heights.kindOf(d && d.name ? [{ text: d.name, h: 1 }].concat(texts.map((x) => Object.assign({}, x, { h: 0 }))) : texts)); if (!texts.length) unread.push(i + 1);
+          if (o.signal && o.signal.aborted) throw new DOMException('stopped', 'AbortError'); if (o.pages && !o.pages.includes(i + 1)) continue;
+          const items = d ? apart.within(all, d, factor) : all; const texts = items.filter((x) => x.kind === 'text'); const kind = (d && d.kind === 'plan' && !o.pages ? '' : heights.kindOf(d && d.name ? [{ text: d.name, h: 1 }].concat(texts.map((x) => Object.assign({}, x, { h: 0 }))) : texts)); if (!texts.length) unread.push(i + 1);
           if (!kind && texts.some((x) => heights.ROOF_PLAN.test(x.text))) roofPlan = true; if (!kind && !o.pages) { plans++; continue; }
           const title = (d && d.name) || (texts.filter((x) => heights.kindOf([x])).sort((x, y) => y.h - x.h)[0] || { text: '' }).text;
           seen.push({ read: heights.read({ items }, { factor, kind: /** @type {'section'|'elevation'} */ (kind || 'section'), known: o.known }), from: { name: ds.name, file: ds.name, page: i + 1, kind: kind || 'section', title: title.slice(0, 80), dxf: true }, scale: o.scale || 1, scaleSure: !!src.units, scan: false });
@@ -106,20 +112,20 @@
     /**
      * Each storey's plan read for what its floor needs: the openings, the rooms at a height of their own and the walls between. Only underlays that lie on the storeys are read. @param {Array<{key: string, plan: any}>} storeys
      * @param {any[]} list the model's underlays @param {any[]} seen `gather`'s @param {{signal?: AbortSignal, given?: Map<string, any>}} [o] given: finds already made, by storey
-     * @returns {Promise<Map<string, {finds: any, unread: boolean}>>}
+     * @returns {Promise<Map<string, {finds: any, unread: boolean, apart?: boolean}>>} apart: another part of the storey was left out, since the two do not agree
      */
     async function plansOf(storeys, list, seen, o = {}) {
       const out = new Map();
       for (const at of storeys) {
         if (o.given && o.given.has(at.key)) { out.set(at.key, { finds: o.given.get(at.key), unread: false }); continue; }
         for (const item of list.filter((x) => x.storey === at.key && x.kind !== 'image')) {
-          const axes = pages.axesOf(storeys.map((x) => x.plan), at.plan); const key = JSON.stringify([item, at.plan.name, at.plan.elevation, axes, seen.map((x) => [x.from.file, x.from.page, x.scale])]); let got = kept.get(key);
+          const axes = pages.axesOf(storeys.map((x) => x.plan), at.plan); const key = JSON.stringify([item, list.filter((x) => x !== item && x.storey === item.storey), at.plan.name, at.plan.elevation, axes, seen.map((x) => [x.from.file, x.from.page, x.scale])]); let got = kept.get(key);
           if (!got) {
             let session = /** @type {any} */ (null);
             try {
-              const read = await drawings.read(item, { signal: o.signal }); session = await parts.open(read.source, underlays.transformOf(item).factor); const { summary } = session; const which = apart.forStorey(summary.drawings || [], at.key); const lay = which < 0 ? null : finds.laid(summary.drawings, item, at.plan, which);
-              const spot = Object.assign({}, item, lay ? { origin: lay.origin } : {}); const { factor } = underlays.transformOf(spot); const roles = (x) => Object.fromEntries(x.map((y) => [y.name, y.guess || ''])); const place = { origin: spot.origin, factor, angle: (Number(spot.rotation) || 0) * Math.PI / 180, swapped: !!spot.swapped }; const area = which < 0 ? null : apart.areaOf(summary.drawings[which], factor);
-              const found = await session.recognise({ place, layers: roles(summary.layers), blocks: roles(summary.blocks), area, picked: null, tolerances: {}, rise: finds.heightOf(at.plan, storeys.map((x) => x.plan), true), existing: {} }); tell(found, await session.lines(), { place, area, plan: at.plan, seen, axes }); got = { finds: found, unread: false };
+              const read = await drawings.read(item, { signal: o.signal }); const whole = await halves.read(item, read, list, { storey: at.key, signal: o.signal }); session = await parts.open(whole.source, underlays.transformOf(item).factor); const views = whole.drawings.length ? whole.drawings : session.summary.drawings || []; const { summary } = session; const which = whole.joined.length ? -1 : apart.which(views, item, at.key); const lay = which < 0 ? null : finds.laid(views, item, at.plan, which);
+              const spot = Object.assign({}, item, lay ? { origin: lay.origin } : {}); const { factor } = underlays.transformOf(spot); const roles = (x) => Object.fromEntries(x.map((y) => [y.name, y.guess || ''])); const place = { origin: spot.origin, factor, angle: (Number(spot.rotation) || 0) * Math.PI / 180, swapped: !!spot.swapped }; const area = which < 0 ? null : apart.areaOf(views[which], factor);
+              const found = await session.recognise({ place, layers: roles(summary.layers), blocks: roles(summary.blocks), area, picked: null, tolerances: {}, rise: finds.heightOf(at.plan, storeys.map((x) => x.plan), true), existing: {} }); tell(found, await session.lines(), { place, area, plan: at.plan, seen, axes }); got = { finds: found, unread: false, apart: whole.apart.length > 0 };
               kept.set(key, got); if (kept.size > 20) kept.delete(kept.keys().next().value);
             } catch (err) { if (err && /** @type {any} */ (err).name === 'AbortError') throw err; D.log('drawing-set', err); got = { finds: null, unread: true }; } finally { if (session) session.close(); }
           }
@@ -133,6 +139,8 @@
       const out = []; let n = 0; for (const x of steps) { out.push({ tool: x.tool, args: x.args }); const ref = `new-${++n}`; for (const ring of x.openings || []) { out.push({ tool: 'create_slab_opening', args: { slab_id: ref, outline: ring, at: null, width: null, length: null, depth: null, side: null, name: null } }); n++; } } return out;
     }
 
+    /** Whether an opening gets a step: a sure one, and a stair's, which always says why. @param {any} x */
+    const made = (x) => x.sure || (x.signs || []).includes('stairbelow');
     /**
      * What the drawings say together, set against the model, and the steps for what it lacks. @param {any[]} seen `gather`'s
      * @param {{storeys: Array<{key: string, plan: any}>, hasRoof: boolean, building?: string, plans?: Map<string, {finds: any, unread: boolean}>}} model plans: `plansOf`'s, for the floors' openings and levels
@@ -154,7 +162,9 @@
       const look = (x, plan) => heights.facing(x.read.grid, pages.axesOf(list.map((y) => y.plan), plan));
       const highest = list.slice().sort((a, b) => levelOf(b) - levelOf(a)).find((x) => footprintOf(x.plan)); const floors = all.floors.map((x) => {
         const m = of(x.storey); const isDeck = !!deck && plain(x.storey) === plain(deck.name); const why = x.why.concat(low); const out = { storey: x.storey, thickness: x.thickness, from: x.from, differs: x.differs, inset: /** @type {number|null} */ (null), inModel: false, openings: /** @type {any[]} */ ([]), parts: /** @type {any[]} */ ([]), why, sure: false };
-        const read = m && model.plans ? model.plans.get(m.key) : null; const told = read && read.finds; if (read && read.unread) why.push('unreadplan');
+        const read = m && model.plans ? model.plans.get(m.key) : null; const told = read && read.finds; if (read && read.unread) why.push('unreadplan'); if (read && read.apart) why.push('halves');
+        // The stairs that come up through the floor: the one below of the model's storeys has them.
+        const low1 = m && list.filter((y) => levelOf(y) < levelOf(m) - 1).sort((a, b) => levelOf(b) - levelOf(a))[0]; const wells = low1 ? stairs.needed(low1.plan, m.plan, told ? told.stairs : []) : []; const taken = (r, q) => parts.inside(q, centre(r)) || parts.inside(r, centre(q));
         // The roof reaches out over the walls of the storey below, whether anything stands on it or not.
         const ring = m && ((isDeck && highest && levelOf(highest) < levelOf(m) ? footprintOf(highest.plan) : null) || footprintOf(m.plan)); out.inModel = !!m && !!ring && (m.plan.outlines || []).some((y) => /Slab/.test(y.type) && !y.over && houses.areaOf(y.rings[0]) > 0.5 * houses.areaOf(ring));
         if (m && ring && !out.inModel) {
@@ -162,9 +172,12 @@
           const page = seen.find((y) => y.from === x.from[0]); const way = page && look(page, m.plan); const span = page && page.read.floors.find((y) => plain(y.storey) === plain(x.storey)).span;
           if (way && span) { const [a, b] = along(ring, way.r); const d = [span[0] + way.at - a, b - span[1] - way.at]; if (Math.abs(d[0] - d[1]) <= 2 * NEAR && d[0] > -NEAR) out.inset = d[0] + d[1] < 2 * NEAR ? 0 : mm((d[0] + d[1]) / 2); else why.push('edge'); } else why.push('edge');
           const whole = out.inset ? houses.inset(ring, out.inset) : ring; const odd = told ? told.spaces.filter((y) => y.level && !y.off) : []; let bits = told ? storeyOf.floors(whole, odd, told.walls) : null; if (told && !bits) why.push('split'); if (odd.some((y) => (y.why || []).includes('zero') || (y.why || []).includes('levelunseen'))) why.push('odd');
-          bits = bits || [{ ring: whole, level: 0 }]; const holes = told ? told.holes : []; out.parts = bits.map((y) => ({ level: y.level, area: mm(houses.areaOf(y.ring)) }));
-          out.openings = holes.map((y) => ({ area: mm(houses.areaOf(y.ring)), ring: y.ring, said: y.said, signs: y.signs, why: y.why, sure: y.sure, inStep: y.sure && bits.some((z) => parts.inside(z.ring, centre(y.ring))) }));
-          for (const y of bits) steps.push({ tool: 'create_slab', args: Object.assign({ storey: m.key, outline: y.ring, thickness: x.thickness, name: null, type: null }, y.level ? { top: y.level } : {}), openings: holes.filter((z) => z.sure && parts.inside(y.ring, centre(z.ring))).map((z) => z.ring) });
+          bits = bits || [{ ring: whole, level: 0 }]; const holes = (told ? told.holes : []).slice(); for (const y of wells) if (!holes.some((z) => taken(y.ring, z.ring))) holes.push(y); out.parts = bits.map((y) => ({ level: y.level, area: mm(houses.areaOf(y.ring)) }));
+          out.openings = holes.map((y) => ({ area: mm(houses.areaOf(y.ring)), ring: y.ring, said: y.said, signs: y.signs, why: y.why, sure: y.sure, inStep: made(y) && bits.some((z) => parts.inside(z.ring, centre(y.ring))) }));
+          for (const y of bits) steps.push({ tool: 'create_slab', args: Object.assign({ storey: m.key, outline: y.ring, thickness: x.thickness, name: null, type: null }, y.level ? { top: y.level } : {}), openings: holes.filter((z) => made(z) && parts.inside(y.ring, centre(z.ring))).map((z) => z.ring) });
+        } else if (m && out.inModel) {
+          // The floor is there and the stair came after it.
+          for (const y of wells) { if ((m.plan.floorVoids || []).some((z) => taken(y.ring, z.ring.slice(0, -1)))) continue; const slab = slabUnder(m.plan, y.ring); if (!slab) continue; out.openings.push({ area: mm(houses.areaOf(y.ring)), ring: y.ring, said: '', signs: y.signs, why: y.why, sure: false, inStep: true }); steps.push({ tool: 'create_slab_opening', args: { slab_id: slab, outline: y.ring, at: null, width: null, length: null, depth: null, side: null, name: null } }); }
         }
         out.sure = !why.length; return out;
       });
@@ -196,12 +209,13 @@
         const m = decked ? of(deck.name) : null; const top = above[0]; const read = m && model.plans ? model.plans.get(m.key) : null; const told = read && read.finds; const inside = told ? told.walls.filter((x) => x.indoor) : [];
         if (m && top && inside.length > 2) {
           const ring = footprintOf({ outlines: inside.map((w) => { const l = Math.hypot(w.end[0] - w.start[0], w.end[1] - w.start[1]) || 1; const [ux, uy] = [(w.end[0] - w.start[0]) / l, (w.end[1] - w.start[1]) / l]; const h = w.t / 2; const c = (p, k, d) => [p[0] + ux * k * h - uy * d * h, p[1] + uy * k * h + ux * d * h]; return { type: 'IfcWall', rings: [[c(w.start, -1, -1), c(w.end, 1, -1), c(w.end, 1, 1), c(w.start, -1, 1)]] }; }) });
-          const covered = ring && (m.plan.outlines || []).some((x) => x.over && /Roof|Slab/.test(x.type) && x.rings && x.rings[0] && houses.areaOf(x.rings[0]) > 0.5 * houses.areaOf(ring)); const whyOver = ['nothick'].concat(low);
-          if (ring) { roof.over = { name: top.name, level: mm(top.level + shift), area: mm(houses.areaOf(ring)), inModel: !!covered, why: whyOver, sure: false, from: [top.from] }; if (!covered) flatOver(m.key, ring, top.level - deck.level - 0.25, null); }
+          const covered = ring && (m.plan.outlines || []).some((x) => x.over && /Roof|Slab/.test(x.type) && x.rings && x.rings[0] && houses.areaOf(x.rings[0]) > 0.5 * houses.areaOf(ring)); // Its thickness where a section cuts it, else assumed and told so.
+          const cut = all.covers.find((x) => Math.abs(x.level - top.level) <= heights.SAME); const whyOver = (cut ? cut.why : ['nothick']).concat(low);
+          if (ring) { roof.over = { name: top.name, level: mm(top.level + shift), area: mm(houses.areaOf(ring)), thickness: cut ? cut.thickness : null, differs: cut ? cut.differs : [], inModel: !!covered, why: whyOver, sure: !whyOver.length, from: cut ? cut.from : [top.from] }; if (!covered) flatOver(m.key, ring, top.level - deck.level - (cut ? cut.thickness : 0.25), cut ? cut.thickness : null); }
         }
         roof.sure = !why.length;
       }
-      if (list.some((x) => (x.plan.stairs || []).length || (x.plan.outlines || []).some((y) => /Stair/.test(y.type))) && steps.some((x) => x.tool === 'create_slab')) notes.push(say('note.stairs'));
+      const wells = floors.reduce((n, x) => n + x.openings.filter((y) => y.inStep && y.signs.includes('stairbelow')).length, 0); if (wells) notes.push(say('note.stairs', { n: wells }));
       steps.push(...later);
       return { storeys, floors, roof, steps, notes };
     }
