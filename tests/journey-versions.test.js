@@ -172,7 +172,20 @@
     assert.equal(x.world.versions.length, 4, 'nothing stored');
     await p.choose(`.dm-center [data-cde-merge-pick="${x.walls[2]}.Name"]`, 'ours', 'mine');
     const field = p.see('.dm-center [data-cde-merge-message]'); assert.ok(field && String(field.value).startsWith('The third wall, by A\n') && String(field.value).split('\n').length === 3, 'the choice in the message to come: ' + (field && field.value));
-    await p.press('.dm-center [data-cde-merge-apply]', 'the choice made');
+    // A room an earlier merge left to be worked out is asked about before anything goes, also from Slå ihop med mina val (P-3061).
+    await D.ensure(['dela']); const rooms = D.require('data/merge-rooms'); const real = Object.assign({}, rooms); let worked = 0; const starts = () => x.world.requests.filter((/** @type {any} */ r) => /\/upload-documents$/.test(r.url)).length;
+    const asks = async () => { const d = await waitFor(() => { const at = document.querySelector('dialog[open] [data-merge-rooms-ask]'); return at && at.closest('dialog'); }, 60000, 'the question of the rooms').catch((/** @type {any} */ err) => { throw new Error(`${err.message}: ${standing(p)}`); }); return Array.from(d.querySelectorAll('.dm-dialog-actions button')); };
+    rooms.ready = () => false; rooms.recompute = async (/** @type {string} */ id, /** @type {any} */ left) => { worked++; left.state = 'done'; await rooms.keepDue(id, left); };
+    try {
+      await rooms.keepDue(x.a.id, { state: 'due', rooms: [{ id: 1, guid: x.walls[0], name: 'Provrummet' }] }, null); const before = starts();
+      await p.press('.dm-center [data-cde-merge-apply]', 'the choice made'); (await asks())[0].click();
+      await waitFor(() => (p.see('.dm-center [data-cde-done]') || {}).textContent === t('mergerooms.ask.stopped'), 20000, 'told that nothing went'); assert.deepEqual([x.world.versions.length, starts() - before], [4, 0], 'nothing sent before the answer');
+      assert.ok(p.see('.dm-center [data-cde-merge-rooms="due"]') && p.see('.dm-center [data-cde-merge-rooms-run]'), 'what is left stands with its button');
+      await p.press('.dm-center [data-cde-send-version]', 'Skicka som version'); (await asks())[1].click();
+      await through(() => p.see('.dm-center [data-cde-done]') && x.world.versions.length === 5, 60000, 'sent without them'); await waitFor(() => p.see('.dm-center [data-cde-merge-rooms-run]'), 20000, 'the button after the sending too').catch((err) => { throw new Error(`${err.message}: ${standing(p)}`); });
+      assert.ok(x.world.versions[4].message.includes(t('mergerooms.ask.note', { names: 'Provrummet' })), 'the version says so: ' + x.world.versions[4].message); assert.equal((await rooms.due(x.a.id)).length, 1, 'and it is still to be done');
+      await p.press('.dm-center [data-cde-merge-rooms-run]', 'Räkna om'); await waitFor(async () => worked === 1 && !(await rooms.due(x.a.id)).length && !p.see('.dm-center [data-cde-merge-rooms-run]'), 20000, 'done, and the button gone');
+    } finally { Object.assign(rooms, real); }
     await through(() => p.see('.dm-center [data-cde-done]') || p.see('.dm-center .dm-error'), 60000, 'sent with the choice').catch((err) => { throw new Error(`${err.message}: ${standing(p)}`); });
     const done = p.see('.dm-center [data-cde-done]');
     assert.ok(done && done.textContent.includes(t('cde.send.done.document', { name: 'hus.ifc', version: '5' })), 'version 5: ' + squash((outcome(p) || {}).textContent));
@@ -194,6 +207,7 @@
     assert.equal(items.length, 5, 'the four other versions and the upload that did not merge: ' + items.join(' / '));
     assert.ok(items.some((s) => s.includes('The north wall named') && s.includes('anna')) && items.some((s) => s.includes('The south wall named') && s.includes('bo')), 'who and what: ' + items.join(' / '));
     assert.ok(items.some((s) => s.startsWith(squash(t('compare.history.conflict.settled', { n: '4', date: '', author: '' })).split(' \u00b7')[0])), 'the conflict is told as settled: ' + items.join(' / '));
+    const own = t('compare.history.version.merged', { n: '3', other: '2', settled: t('compare.history.version.merged.owner', { n: 1 }), date: '', author: '', subject: '' }).split(' \u00b7')[0]; assert.ok(items.some((s) => s.startsWith(own)), 'the version the server merged itself, with the conflict in the owner history: ' + own + ' in ' + items.join(' / '));
     await p.press(() => p.all('.dm-right [data-compare-history-item]').pop(), 'version 1');
     const changed = await p.until('.dm-right [data-compare-changed]', 'the difference', 20000);
     for (const name of ['North wall', 'South wall', 'Name of A']) assert.ok(changed.textContent.includes(name), name + ' among the changes: ' + squash(changed.textContent));

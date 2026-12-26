@@ -588,8 +588,9 @@
             var y = ties[j];
             if (queued.has(y)) continue;
             if (!here.has(y)) {
-              // Only when everything it ties is here or tying too: a relationship is no way back for another deleted object.
-              var other = refsOf(base.get(y)).some(function (r) { return r !== id && !queued.has(r) && base.has(r) && !here.has(r) && !TYING.test(typeOfRec(base.get(r))) && guidOf(base.get(r)) !== null; });
+              // Only when everything it ties is here or tying too: a relationship is no way back for another deleted object, but a door's hole comes with it.
+              var fills = /^IFCRELFILLSELEMENT$/i.test(typeOfRec(base.get(y))) && !/^IFCOPENING/i.test(typeOfRec(rec));
+              var other = refsOf(base.get(y)).some(function (r) { return r !== id && !queued.has(r) && base.has(r) && !here.has(r) && !TYING.test(typeOfRec(base.get(r))) && guidOf(base.get(r)) !== null && !(fills && /^IFCOPENING/i.test(typeOfRec(base.get(r)))); });
               if (!other) take(y);
               continue;
             }

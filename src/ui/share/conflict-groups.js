@@ -51,7 +51,7 @@
     }
     /**
      * The conflicts by what they come from, else by the element they lie in: the one object the merge found for it, else the GlobalId the server gives; a record
-     * that several objects share, or that no object was found for, is a group of its own kind. In the order they came.
+     * that several objects share, or that no object was found for, is a group of its own kind. What one side took away comes first, the rest in the order they came.
      * @param {any[]} list @returns {{key: string, element: any|null, cause: any|null, list: any[]}[]}
      */
     function groupsOf(list) {
@@ -63,8 +63,10 @@
         if (one && !got.element) got.element = one;
         got.list.push(x); out.set(key, got);
       });
-      return Array.from(out.values());
+      const all = Array.from(out.values()); return all.filter(takenAway).concat(all.filter((g) => !takenAway(g)));
     }
+    /** Whether a group is about something one side has taken away and the other has changed. @param {any} g */
+    const takenAway = (g) => (g.cause ? g.cause.kind === 'deleted' : g.list.some((/** @type {any} */ x) => x.kind === 'delete-modify'));
     /** What a conflict is about, as a word for the element's row. @param {any} x */
     function partOf(x) {
       const cls = String(x.entity || '').toUpperCase();
@@ -154,7 +156,13 @@
         field.addEventListener('input', () => { of.state.own = true; of.state.text = String(field.value || '').slice(0, of.max); });
         note = write; write(); return field;
       }
-      const all = (/** @type {string} */ side) => { for (const k of Object.keys(picks)) delete picks[k]; picks['*'] = side; replace(said); draw(); };
+      const all = (/** @type {string} */ side) => {
+        for (const k of Object.keys(picks)) delete picks[k]; picks['*'] = side; replace(said);
+        // Nothing is settled unseen: the rest of the list is opened, and what stood there is named.
+        const folded = rest.length ? /** @type {any} */ (rows[rows.length - 1].querySelector('details')) : null;
+        if (folded && !folded.open) { folded.open = true; if (!folded.querySelector('li')) folded.dispatchEvent(new Event('toggle')); said.textContent = t('cde.merge.choice.all.said', { n: i18n.formatNumber(groups.length), m: i18n.formatNumber(rest.length), list: rest.map((g) => nameOfGroup(g, o.nameOf)).join(', ') }); }
+        draw();
+      };
       const controls = h('div', { class: 'dm-stack-sm', 'data-cde-merge-choices': String(list.filter((x) => can && can(x)).length) },
         h('p', { class: 'dm-help dm-xs', text: t(groups.some((g) => g.list.length > 1 || g.cause) ? 'cde.merge.choice.hint' : 'cde.merge.choice.hint.each') }),
         o.note ? noteField(o.note) : null,

@@ -98,7 +98,7 @@
       });
       /** Marks from when the app was open last (P-3054): the last change can be taken back as before. */
       let recalled = false;
-      function recall() { if (recalled || last || !marks.any() || log.running().length) return; recalled = true; log.list(100).then((got) => { last = last || got.entries.find((/** @type {any} */ x) => x.undo && !x.undone && !x.own) || null; if (!gone()) draw(); }).catch((err) => D.log('ai-work', err)); }
+      function recall() { if (recalled || last || !marks.any() || log.running().length) return; recalled = true; log.list(100).then((got) => { last = last || got.entries.find((/** @type {any} */ x) => x.undo && !x.undone && !x.own && x.dataset && marks.of(x.dataset.id)) || null; if (!gone()) draw(); }).catch((err) => D.log('ai-work', err)); }
       const unmark = marks.subscribe(() => { if (!gone()) { recall(); publish(); say(); } });
       /** The marks of the model chosen for its table and its structure, which name a change as they do Jämför versioner's (store `compareChanges`), unless those are shown. */
       function publish() {

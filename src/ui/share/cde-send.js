@@ -134,7 +134,8 @@
       const names = (list) => list.slice(0, 5).join(', ') + (list.length > 5 ? ' …' : '');
       if (m.derived) out.push(h('p', { class: 'dm-help dm-xs', 'data-cde-merge-derived': String(m.derived), text: t('mergerooms.derived', { n: m.derived }) }));
       if (!r) return out;
-      if (r.rooms.length) {
+      // What is left to do is never said without the way to do it.
+      if (r.rooms.length && (act || r.state === 'done')) {
         const key = r.state === 'done' ? 'mergerooms.done' : r.state === 'failed' ? 'mergerooms.failed' : 'mergerooms.due';
         out.push(h('p', { class: r.state === 'done' ? 'dm-help dm-xs' : 'dm-warn dm-xs', 'data-cde-merge-rooms': r.state, text: t(key, { n: r.rooms.length, names: names(r.rooms.map((x) => x.name)), detail: r.detail }) }));
         if (act && r.state !== 'done') out.push(h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('mergerooms.button'), icon: 'refresh-cw', size: 'sm', loading: r.state === 'busy', title: t('mergerooms.button.hint'), 'data-cde-merge-rooms-run': '', onClick: act })));
@@ -499,6 +500,7 @@
             if (first.note && !s.message.includes(first.note)) s.message = [s.message, first.note].filter(Boolean).join('\n').slice(0, s.messageMax);
             d = Object.assign({}, d, await datasets.get(d.id));
           }
+          const unworked = own ? await D.require('data/merge-rooms').due(d.id) : [];
           const file = await fileToSend(d, own, options.asVersionOf);
           if (!file) { s.busy = ''; render(); return; }
           // Asked last, since the review may have taken its time: a server that does not look at the base gets nothing over a later version.
@@ -561,6 +563,8 @@
                 const cde = Object.assign({}, d.source.cde, { resolves: undefined, versionIndex: Number(version.version_index), fileName: file.name, reference: version.links && version.links.document_version_download ? version.links.document_version_download.url : d.source.cde.reference, fetchedAt: new Date().toISOString() });
                 await datasets.updateMeta(d.id, { source: Object.assign({}, d.source, { cde }) });
               }
+              // Sent without the rooms worked out: they are left to do in the version that now stands here too.
+              if (same && unworked.length) await D.require('data/merge-rooms').keepDue(d.id, { state: 'due', rooms: unworked }, Number(version.version_index));
               // A new document: the dataset becomes its working copy, as one dropped on the project in Hantera does, so that the next
               // version, the proposals and Jämför versioner know where it is. The server's page chose the project.
               if (!options.asVersionOf && version.document_id && opencde.hasBcf(s.connector)) {
@@ -925,17 +929,24 @@
         mergingEl = s.merging !== null ? h('div', { 'data-cde-merging': '' }) : null;
         // A version already sent holds the merge (send lets go of its mark): only a proposal, or a sending that stopped, can redo it.
         const redo = !!(d && s.merge && ifcMerge.standing(d.id, s.merge.mark));
-        return [mergingEl, s.merge && d && s.merge.datasetId === d.id ? mergeView(s.merge, mergeWords(s.merge), { again: (map) => mergeAgain(d.id, map), redo, rooms: redo ? () => roomsAgain(d.id) : undefined,
+        return [mergingEl, s.merge && d && s.merge.datasetId === d.id ? mergeView(s.merge, mergeWords(s.merge), { again: (map) => mergeAgain(d.id, map), redo, rooms: () => roomsAgain(d.id, s.merge),
           note: s.merge.version ? { max: s.messageMax, state: s.merge.note, before: s.message } : undefined,
-          resolve: (map) => { s.choices = { datasetId: d.id, map, to: s.merge.to }; if (s.merge.version) s.message = s.merge.note.text || ''; if (s.again) s.again(); } }) : null];
+          resolve: (map) => { s.choices = { datasetId: d.id, map, to: s.merge.to }; if (s.merge.version) s.message = s.merge.note.text || ''; if (s.again) s.again(); } }) : null, ...roomsLeft(d)];
       }
-      /** The surfaces of the rooms both sides changed around, on the person's button. @param {string} id */
-      async function roomsAgain(id) {
-        if (s.busy || !s.merge) return;
-        const m = s.merge;
+      /** Rooms an earlier merge left, also after the version went without them and when the app is opened again: said with the button. @param {any} d */
+      function roomsLeft(d) {
+        const shown = s.merge && d && s.merge.datasetId === d.id && s.merge.rooms && s.merge.rooms.rooms.length; if (!d || shown) return [];
+        if (!s.left || s.left.datasetId !== d.id) s.left = { datasetId: d.id, rooms: null };
+        const kept = D.require('data/merge-rooms').left(d); const now = s.left.rooms;
+        if (!now || (now.state !== 'busy' && now.state !== 'failed')) { if (kept.length) s.left.rooms = { rooms: kept, nameless: 0, through: [], state: 'due', detail: '' }; else if (!now || now.state !== 'done') return []; }
+        return roomLines(s.left, () => roomsAgain(d.id, s.left));
+      }
+      /** The surfaces of the rooms both sides changed around, on the person's button. @param {string} id @param {any} m the merge's state, or what is left (roomsLeft) */
+      async function roomsAgain(id, m) {
+        if (s.busy || !m || !m.rooms) return;
         s.busy = 'rooms'; render();
         // The step is drawn as busy by recompute's own state, so the card is drawn again once it has begun.
-        const run = D.require('data/merge-rooms').recompute(id, m.rooms, m.mark); render();
+        const run = D.require('data/merge-rooms').recompute(id, m.rooms, ifcMerge.standing(id, m.mark) ? m.mark : null); render();
         try { await run; } finally { s.busy = ''; render(); }
       }
       /** Merge again with the encodings the person named, a merge that became the model taken back first. @param {string} id @param {Record<string, string>} map */

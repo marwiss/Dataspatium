@@ -40,7 +40,7 @@
       return t('work.clash.' + (op === 'delete' || op === 'add' || op === 'keep' ? op : 'set'));
     }
     /**
-     * The conflicts by the objects they lie in, in their order. @param {any[]} list data/ifc-merge details
+     * The conflicts by the objects they lie in, what one side took away first, the rest in their order. @param {any[]} list data/ifc-merge details
      * @returns {{key: string, elements: any[], total: number, conflicts: any[]}[]}
      */
     function groups(list) {
@@ -52,7 +52,9 @@
         const g = out.get(key) || { key, elements, total, conflicts: [] };
         g.conflicts.push(x); out.set(key, g);
       }
-      return Array.from(out.values());
+      // What one side took away is read first.
+      const all = Array.from(out.values()); const gone = (/** @type {any} */ g) => g.conflicts.some((/** @type {any} */ x) => x.kind === 'delete-modify');
+      return all.filter(gone).concat(all.filter((g) => !gone(g)));
     }
 
     /**
@@ -124,7 +126,7 @@
               view.select && ids.length ? basic.button({ icon: 'eye', size: 'sm', variant: 'ghost', title: t('compare.clash.show'), 'aria-label': t('compare.clash.show'), 'data-compare-clash-show': g.key, onClick: () => view.select && view.select(ids) }) : null, whole),
             h('ul', { class: 'dm-list dm-xs' }, g.conflicts.map(row)));
         };
-        const every = (side) => { for (const k of Object.keys(picks)) delete picks[k]; picks['*'] = side; on.pick(); on.redraw(); };
+        const every = (side) => { for (const k of Object.keys(picks)) delete picks[k]; picks['*'] = side; shown = Infinity; on.pick(); on.redraw(); };
         return h('div', { class: 'dm-stack-sm', 'data-compare-clashes': String(list.length) },
           h('h4', { text: t('compare.clashes', { n: i18n.formatNumber(list.length) }) }),
           h('p', { class: 'dm-help dm-xs', text: t('work.settle.hint') }),

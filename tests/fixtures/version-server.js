@@ -103,7 +103,7 @@
           if (one[2] === 'commit') return json({ commit: v.commit, parents: [], author: v.author, committer: v.author, date: v.date, message: v.message || 'Version ' + v.index, base_version_index: v.built, merged_with_version_index: v.merged, side_commit: v.side || undefined, resolves_conflict: v.side ? true : undefined });
           // The highest STEP id the document has had up to the version, which a client's new instances go above.
           const top = w.versions.slice(0, v.index).reduce((n, y) => Math.max(n, ...Array.from(dec.decode(y.bytes).matchAll(/^#(\d+)=/gm), (m) => Number(m[1]))), 0);
-          return json({ metadata: [{ name: 'ifc_max_step_id', value: [String(top)], data_type: 'integer32' }].concat(v.merged ? [{ name: 'merged_with_version_index', value: [String(v.merged)], data_type: 'integer32' }] : []) });
+          return json({ metadata: [{ name: 'ifc_max_step_id', value: [String(top)], data_type: 'integer32' }].concat(v.merged ? [{ name: 'merged_with_version_index', value: [String(v.merged)], data_type: 'integer32' }].concat(v.side ? [] : [{ name: 'ifc_merge_resolved', value: ['1'], data_type: 'integer32' }]) : []) });
         }
         return json({ message: 'Not Found' }, 404);
       }
