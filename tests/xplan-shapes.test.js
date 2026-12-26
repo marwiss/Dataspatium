@@ -5,7 +5,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
-  const { make, E0, N0, G, bent } = D.require('tests/fixtures/xplan-plan');
+  const { make, bent, E0, N0, G, bent } = D.require('tests/fixtures/xplan-plan');
   const load = async () => { await D.ensure(['plan', 'import', 'xplan']); return { edit: D.require('data/xplan-edit'), shapes: D.require('data/xplan-shapes'), checks: D.require('data/xplan-check'), docs: D.require('data/xplan-doc'), names: D.require('data/xplan-names') }; };
   const poly = (/** @type {number[][]} */ a) => ({ type: 'Polygon', coordinates: [G(a.concat([a[0]]))] }); const line = (/** @type {number[][]} */ a) => ({ type: 'LineString', coordinates: G(a) });
   const size = (/** @type {any} */ k, /** @type {any} */ doc, /** @type {string} */ id) => { const g = k.shapes.geometryOf(doc, doc.byId.get(id)); return (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).reduce((/** @type {number} */ s, /** @type {any} */ p) => s + p.reduce((/** @type {number} */ a, /** @type {any} */ r, /** @type {number} */ i) => a + (i ? -1 : 1) * Math.abs(k.edit.areaOf(r)), 0), 0); };

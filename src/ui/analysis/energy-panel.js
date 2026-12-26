@@ -33,7 +33,7 @@
       function field(ds, v, key, attrs, read = () => v[key], write = (value) => ({ [key]: value })) {
         const el = /** @type {any} */ (h('dm-input', Object.assign({ inputmode: 'decimal', label: attrs.label || t('energy.n.field.' + key), ['data-energy-' + key.toLowerCase()]: '' }, attrs)));
         el.value = read() || '';
-        el.addEventListener('change', () => { const ok = el.value.trim() === '' || number.num(el.value) !== null; el.error = ok ? '' : t('energy.n.err.number'); if (ok) change(ds, v, write(el.value)); });
+        el.addEventListener('change', () => { const ok = el.value.trim() === '' || number.num(el.value, key === 'groundLevel') !== null; el.error = ok ? '' : t('energy.n.err.number'); if (ok) change(ds, v, write(el.value)); });
         return el;
       }
 
@@ -48,6 +48,8 @@
       function heatedField(ds, v) { const c = partCases.current(); const k = picked(v); return c && k && (k.openings || (k.whole || {}).of) ? field(ds, v, 'heated', { label: t('energy.x.heated'), title: t('energy.x.heated.tip.' + c.country) }) : null; }
       /** The loss of the old facade that an extension covers, where it raises the limit. @param {any} ds @param {any} v */
       function oldField(ds, v) { const c = partCases.current(); const k = picked(v); return c && k && (k.whole || {}).old ? field(ds, v, 'oldFacade', { label: t('energy.x.old'), title: t('energy.x.old.tip.' + c.country) }) : null; }
+      /** The ground's height at the house, where the act tells the parts against the ground apart (P-2772). @param {any} ds @param {any} v */
+      function groundField(ds, v) { const k = picked(v); return k && k.sides ? field(ds, v, 'groundLevel', { label: t('energy.x.ground'), title: t('energy.x.ground.tip') }) : null; }
       /** What is written of the joints, where the case says what they may lose. @param {any} v @returns {Record<string, {psi: number|null, length: number|null}>} */
       function joints(v) { const k = picked(v); return Object.fromEntries((k && k.linear ? partChecks.JOINTS.filter((id) => k.linear[id]) : []).map((id) => { const x = (v.joints || {})[id] || {}; return [id, { psi: number.num(x.psi), length: number.num(x.length) }]; })); }
       /** The joints' fields: the loss of each, and its length where the whole is counted. @param {any} ds @param {any} v */
@@ -58,17 +60,17 @@
         return h('details', { class: 'dm-more', open: shown.some((id) => keys.some((key) => (written[id] || {})[key])), 'data-energy-joints': '' }, h('summary', { text: t('energy.x.joints') }), h('div', { class: 'dm-row-wrap' }, ...shown.flatMap((id) => keys.map((key) => one(id, key)))));
       }
       /** The envelope with its roof lights apart, where the case asks for that. @param {any} ds @param {any} env */
-      async function partEnv(ds, env) { await onDay(ds); return partChecks.split(ds.id, env, picked(await values(ds))); }
+      async function partEnv(ds, env) { await onDay(ds); const v = await values(ds); return partChecks.split(ds.id, env, picked(v), number.num(v.groundLevel, true)); }
       /** What the case asks beside each part's U-value. @param {any} ds @param {any} env partEnv's @param {any} sum energy.summary's @returns {Promise<{rows: any[][], note: string}>} */
       async function partExtra(ds, env, sum) { const v = await values(ds); await onDay(ds); const c = partCases.current(day); return partChecks.extra(env, sum, D.require('analysis/energy').ruled() ? null : picked(v) || {}, c ? c.country : '', number.num(v.heated), t, (x, d = 0) => i18n.formatNumber(x, { minimumFractionDigits: d === 2 ? 2 : 0, maximumFractionDigits: d }), joints(v), number.num(v.oldFacade)); }
       /** The case chosen, with what it rests on in words. @param {any} ds @returns {Promise<{id: string, note: string}>} */
       async function partCase(ds) {
         await onDay(ds); const c = partCases.current(day); if (!c) return { id: '', note: '' }; const got = /** @type {any} */ (partCases.pick(((await values(ds)).partCase || {})[c.country], day)); const more = `energy.case.note.${c.country}.${got.id}`;
-        return { id: got.id, note: [t('energy.case.source' + (got.means ? '.means' : Object.keys(got.alter).length ? '' : '.none'), { what: D.inline(t('energy.case.' + got.id), (s) => s.charAt(0).toLowerCase() + s.slice(1)), source: got.source }), i18n.has(more) ? t(more) : ''].filter(Boolean).join(' ') };
+        return { id: got.id, note: [t('energy.case.source' + (got.means ? '.means' : got.reference ? '.reference' : Object.keys(got.alter).length ? '' : '.none'), { what: D.inline(t('energy.case.' + got.id), (s) => s.charAt(0).toLowerCase() + s.slice(1)), source: got.source }), i18n.has(more) ? t(more) : ''].filter(Boolean).join(' ') };
       }
 
       /** The thermal bridges' field, for Um. @param {any} ds @returns {Promise<any[]>} */
-      async function bridgeFields(ds) { const v = await values(ds); await onDay(ds); const kind = caseField(ds, v); return [day ? await D.require('ui/analysis/rule-date').abroad(ds, 'energy', () => { options.redraw(); options.refresh(); }) : null, kind ? h('div', { class: 'dm-row-top' }, kind, heatedField(ds, v), oldField(ds, v)) : null, h('div', { class: 'dm-row-wrap' }, field(ds, v, 'bridges', { title: t('energy.n.bridges.hint'), help: t(D.require('analysis/energy').ruled() ? 'energy.n.bridges.help' : 'energy.n.bridges.help.plain') })), jointFields(ds, v)].filter(Boolean); }
+      async function bridgeFields(ds) { const v = await values(ds); await onDay(ds); const kind = caseField(ds, v); return [day ? await D.require('ui/analysis/rule-date').abroad(ds, 'energy', () => { options.redraw(); options.refresh(); }) : null, kind ? h('div', { class: 'dm-row-top' }, kind, heatedField(ds, v), oldField(ds, v), groundField(ds, v)) : null, h('div', { class: 'dm-row-wrap' }, field(ds, v, 'bridges', { title: t('energy.n.bridges.hint'), help: t(D.require('analysis/energy').ruled() ? 'energy.n.bridges.help' : 'energy.n.bridges.help.plain') })), jointFields(ds, v)].filter(Boolean); }
       /** The thermal bridges' loss in W/K: the sum written, else that of the joints written; null when not told. @param {any} ds @returns {Promise<number|null>} */
       async function bridges(ds) { const v = await values(ds); const told = number.num(v.bridges); return told === null ? partChecks.jointsLoss(joints(v)) : told; }
 

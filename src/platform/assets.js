@@ -307,6 +307,24 @@
   /** Load a directly shipped (non-wrapped) vendor script such as vendor/d3/d3.min.js. */
   function loadVendorScript(relativePath) { return loadScript(base() + relativePath); }
 
-  D.assets = { manifest, addEntries, register, decode, load, loadText, fetchScript, onProgress: (fn) => { progressListeners.add(fn); return () => progressListeners.delete(fn); }, loading: () => Array.from(inFlight.values()), loadAll, peek, take, provide, names, info, libraries, component, importModule, importGraph, loadScript, loadVendorScript, decodeBase64, gunzip };
+  /** @type {Map<string, Promise<string>>} */ const factories = new Map();
+  /**
+   * The factory of a directly shipped UMD script as text, for a Blob worker: file:// lets no worker load the file and lets no page read
+   * it, but the script hands its factory to an AMD loader when there is one. The page is that loader for this script alone, told by the
+   * script being run, so that others loading meanwhile see none. @param {string} relativePath @returns {Promise<string>} `function (exports) {…}`
+   */
+  function vendorFactory(relativePath) {
+    const had = factories.get(relativePath); if (had) return had;
+    const made = new Promise((resolve, reject) => {
+      const s = document.createElement('script'); let source = ''; const define = Object.assign((/** @type {any[]} */ ...a) => { const f = a[a.length - 1]; if (typeof f === 'function') source = Function.prototype.toString.call(f); }, { amd: {} });
+      const was = Object.getOwnPropertyDescriptor(globalThis, 'define'); const undo = () => { s.remove(); if (was) Object.defineProperty(globalThis, 'define', was); else delete /** @type {any} */ (globalThis).define; };
+      Object.defineProperty(globalThis, 'define', { configurable: true, get: () => (document.currentScript === s ? define : was ? (was.get ? was.get() : was.value) : undefined) });
+      s.onload = () => { undo(); if (source) resolve(source); else reject(new Error(relativePath + ': no factory')); }; s.onerror = () => { undo(); reject(new Error(relativePath)); };
+      s.src = base() + relativePath; document.head.append(s);
+    });
+    factories.set(relativePath, made); made.catch(() => factories.delete(relativePath)); return made;
+  }
+
+  D.assets = { manifest, addEntries, register, decode, load, loadText, fetchScript, onProgress: (fn) => { progressListeners.add(fn); return () => progressListeners.delete(fn); }, loading: () => Array.from(inFlight.values()), loadAll, peek, take, provide, names, info, libraries, component, importModule, importGraph, loadScript, loadVendorScript, vendorFactory, decodeBase64, gunzip };
   D.define('platform/assets', [], () => D.assets);
 })();
