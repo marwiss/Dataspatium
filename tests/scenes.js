@@ -1339,6 +1339,28 @@
         const box = await until(() => q('[data-plan-parts-dialog]'), 'the dialog'); await shot('fraga'); press(Array.from(box.closest('dialog').querySelectorAll('.dm-dialog-actions dm-button')).pop());
         await until(() => q('[data-plan-parts-sum]'), 'the finds'); await wait(500); await shot('fynd');
       } },
+      // A photographed plan under a storey: what its scale makes of it, one known length, and four corners (P-2999, P-3002).
+      { name: 'p2999-skala', widths: [390], async run() {
+        const { line, ctl, at } = await photographed({ ruler: true }); await shot('underlag', { show: '[data-model-plan-underlays]' });
+        press(await until(() => line.querySelector('[data-plan-underlay-parts]'), 'Bygg delar')); const box = await until(() => q('[data-plan-parts-dialog]'), 'the dialog'); await until(() => box.querySelector('[data-plan-scale-note]'), 'what the scale makes of the doors'); await shot('fraga');
+        // Nothing is found of what is taken for stairs.
+        for (const x of all('[data-plan-parts-role]')) { x.value = x.getAttribute('data-plan-parts-role') === D.t('model.plan.parts.layer.lines') ? 'stair' : ''; x.dispatchEvent(new Event('change')); }
+        press(Array.from(box.closest('dialog').querySelectorAll('.dm-dialog-actions dm-button')).pop()); await until(() => q('[data-model-plan] [data-plan-scale-note]'), 'Inga delar hittades'); await shot('inga-delar', { show: '[data-model-plan-underlays]' });
+        press('[data-model-plan] [data-plan-scale-calibrate]'); await until(() => q('[data-plan-underlay-cal-measure]'), 'Kalibrera'); await shot('kalibrera', { show: '[data-plan-underlay-cal-measure]' });
+        await clicks([at(2, 2.4), at(16, 2.4)]); await set('[data-plan-underlay-cal-length]', '14'); await shot('en-langd', { show: '[data-plan-underlay-cal-measure]' });
+        press('[data-plan-underlay-cal-apply]'); await until(() => q('[data-model-plan] [data-plan-scale-note]'), 'what the doors say'); await shot('efterat', { show: '[data-model-plan-underlays]' });
+        // Ten centimetres of the ruler, with the wrong scale of the drawing.
+        press('[data-plan-underlay-calibrate]'); await set('[data-plan-underlay-cal-of]', 'paper'); await clicks([at(3, 1.7), at(13, 1.7)]); await set('[data-plan-underlay-cal-length]', '10'); await set('[data-plan-underlay-cal-paper]', '200'); await shot('pa-papperet', { show: '[data-plan-underlay-cal-measure]' });
+        press('[data-plan-underlay-cal-apply]'); await until(() => { const x = q('[data-model-plan] [data-plan-scale-note]'); return x && x.getAttribute('data-plan-scale-note') !== 'ok'; }, 'that the doors are too wide'); await shot('for-stort', { show: '[data-model-plan-underlays]' });
+        if (ctl.state.items.length !== 1) throw new Error('one underlay');
+      } },
+      { name: 'p2999-rata', widths: [390], async run() {
+        const corners = D.require('tests/photo-plan-fixture').askew(0.28, 0.2, 0.06); const { line, ctl } = await photographed({ corners });
+        press(line.querySelector('[data-plan-underlay-straight]')); await until(() => q('[data-plan-underlay-straight-panel]'), 'Räta upp'); await shot('rata-upp', { show: '[data-plan-underlay-straight-panel]' });
+        const item = ctl.state.items[0]; const underlays = D.require('data/underlays'); const { size } = await underlays.sourceOf(item);
+        await clicks(corners.map((p) => underlays.transformOf(item).to([p[0] * size[0], (1 - p[1]) * size[1]]))); await shot('fyra-horn', { show: '[data-plan-underlay-straight-panel]' });
+        press('[data-plan-underlay-straight-apply]'); await until(() => item.corners && !ctl.state.loading.size, 'the photo made straight'); await wait(800); await shot('rakt', { show: '[data-model-plan-underlays]' });
+      } },
       { name: 'p2869-trappor', async run() {
         const line = (x1, y1, x2, y2) => [0, 'LINE', 8, 'A-STAIR', 10, x1, 20, y1, 11, x2, 21, y2]; const risers = (n, x, y0, y1) => Array.from({ length: n }, (_v, i) => line(x + 270 * i, y0, x + 270 * i, y1)); const way = [[0, 4600], [2390, 4600], [2390, 3500], [0, 3500]];
         const ents = [...risers(8, 0, 3000, 4000), ...risers(8, 0, 4100, 5100), line(2890, 3000, 2890, 5100), ...way.slice(1).map((p, i) => line(...way[i], ...p)), line(0, 3500, 150, 3570), line(0, 3500, 150, 3430), ...risers(9, 0, 0, 1000), line(0, 0, 2160, 0), line(0, 1000, 2160, 1000)];
@@ -2913,6 +2935,14 @@
     async function storey(name = 'Plan 1') {
       (await until(() => { const m = q('[data-model-tools-storey]'); return m && m.items().find((x) => x.id === name); }, 'the storey')).onSelect(); await wait(300);
       q('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'model:2d' } })); await until(() => { const x = q('[data-model-plan] .dm-model-plan-map'); return x && x._dmStorey; }, 'the plan'); await wait(500);
+    }
+    /** The invented photo of a plan (tests/fixtures/photo-plan) laid under the drawing house's storey, as it comes: at 1:100. `at` is where metres on the sheet lie in the plan. @param {any} o */
+    async function photographed(o) {
+      const { photo, file, PX } = D.require('tests/photo-plan-fixture'); const ds = await s.drawn(); const pictures = await D.require('io/import').runFiles([await file(photo(o))], { format: 'images' }, 'Fotad plan'); await s.listed(pictures.id); await s.draw(ds); await storey();
+      const line = await until(() => { const x = q('[data-model-plan-underlays]'); return x && x._dmUnderlays && x; }, 'Underlag'); const ctl = line._dmUnderlays; await ctl.ready; if (!ctl.state.open) press(line.querySelector('[data-plan-underlays-toggle]'));
+      const offered = await until(() => { const add = line.querySelector('[data-plan-underlays-add]'); return add && add.options.find((x) => String(x.value).startsWith(pictures.id + '|')); }, 'the photo offered'); await set('[data-plan-underlays-add]', offered.value);
+      await until(() => ctl.state.items.length === 1 && !ctl.state.loading.size, 'the photo under the storey'); await wait(1200);
+      return { line, ctl, at: (x, y) => D.require('data/underlays').transformOf(ctl.state.items[0]).to([x / PX, y / PX]).slice(0, 2) };
     }
     /** Clicks in the storey's plan, in metres, as the tool takes them; the last place is also where the pointer rests. @param {number[][]} points */
     async function clicks(points) {

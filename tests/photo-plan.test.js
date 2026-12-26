@@ -1,7 +1,7 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Tests for a photographed floor plan (P-2999): an invented evacuation plan drawn here pixel by pixel, as a camera sees one on a wall:
+ * Tests for a photographed floor plan (P-2999), an invented evacuation plan drawn pixel by pixel (tests/fixtures/photo-plan.js):
  * thin grey double walls, light orange doors, blue fittings, red names, a thick purple way out, a warm lamp from one side, and the
  * sheet askew with one side further away. Its colours are read apart, its doors by their leaves, its scale suggested from them, and
  * four corners make it straight again. A ruler beside it is no wall.
@@ -12,49 +12,7 @@
   const { test } = D.require('tests/harness');
   const loaded = () => new Promise((resolve, reject) => D.ensure(['bearbeta'], resolve).catch(reject));
   const NAMES = { lines: 'Linjer', arcs: 'Bågar', fills: 'Fyllda ytor', colors: { red: 'röd', orange: 'orange', yellow: 'gul', green: 'grön', cyan: 'cyan', blue: 'blå', violet: 'violett', magenta: 'magenta' } };
-  /** Metres per pixel of the plan where it is not askew. */
-  const PX = 0.0125;
-  const GREY = [118, 112, 106]; const ORANGE = [226, 168, 104]; const LIGHT = [204, 178, 146]; const BLUE = [92, 142, 158]; const RED = [178, 72, 70]; const PURPLE = [138, 40, 110];
-
-  /**
-   * A photo of the plan. `corners` is where the sheet's four corners lie in it (from the upper left, clockwise), as shares of the picture.
-   * @param {{w?: number, h?: number, corners?: number[][], ruler?: boolean, ink?: (c: number[]) => number[]}} [o]
-   */
-  function photo(o = {}) {
-    const w = o.w || 1500; const h = o.h || 1100; const rgba = new Uint8ClampedArray(w * h * 4); let seed = 7; const ink = o.ink || ((c) => c);
-    // A warm lamp from the right, darker to the left and below; the paper has a grain.
-    const light = (x, y) => 0.8 + 0.16 * x / w - 0.1 * y / h;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { seed = (seed * 16807) % 2147483647; const g = light(x, y); const n = seed % 5; rgba.set([240 * g + n, 230 * g + n, 214 * g + n, 255], (y * w + x) * 4); }
-    const quad = (o.corners || [[0, 0], [1, 0], [1, 1], [0, 1]]).map((p) => [p[0] * w, p[1] * h]);
-    // From the unit square to the four corners (Heckbert's projective mapping).
-    const [a, b, c, d] = quad; const sx = a[0] - b[0] + c[0] - d[0]; const sy = a[1] - b[1] + c[1] - d[1]; const [x1, y1, x2, y2] = [b[0] - c[0], b[1] - c[1], d[0] - c[0], d[1] - c[1]]; const den = x1 * y2 - x2 * y1; const g = (sx * y2 - x2 * sy) / den; const k = (x1 * sy - sx * y1) / den;
-    const seen = (p) => { const u = p[0] / PX / w; const v = 1 - p[1] / PX / h; const z = g * u + k * v + 1; return [((b[0] - a[0] + g * b[0]) * u + (d[0] - a[0] + k * d[0]) * v + a[0]) / z, ((b[1] - a[1] + g * b[1]) * u + (d[1] - a[1] + k * d[1]) * v + a[1]) / z]; };
-    const dot = (q, colour, much) => { const i = Math.round(q[0]); const j = Math.round(q[1]); if (i < 0 || j < 0 || i >= w || j >= h) return; const n = (j * w + i) * 4; const l = light(i, j); for (let m = 0; m < 3; m++) rgba[n + m] = Math.min(rgba[n + m], rgba[n + m] * (1 - much) + colour[m] * l * 1.05 * much); };
-    /** A line in metres from the sheet's lower left corner, `pen` pixels wide. */
-    const line = (p, q, colour, pen = 2) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); const n = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l]; for (let i = 0; i <= l; i += PX / 2) for (let t = -(pen - 1) / 2; t <= (pen - 1) / 2; t += 0.5) dot(seen([p[0] + (q[0] - p[0]) * i / l + n[0] * t * PX, p[1] + (q[1] - p[1]) * i / l + n[1] * t * PX]), ink(colour), 0.95); };
-    const box = (x, y, u, v, colour, pen) => { line([x, y], [u, y], colour, pen); line([u, y], [u, v], colour, pen); line([u, v], [x, v], colour, pen); line([x, v], [x, y], colour, pen); };
-    const arc = (c0, r, from, to, colour, pen = 1.5) => { for (let i = from; i <= to; i += PX / 2 / r) for (let t = -(pen - 1) / 2; t <= (pen - 1) / 2; t += 0.5) dot(seen([c0[0] + (r + t * PX) * Math.cos(i), c0[1] + (r + t * PX) * Math.sin(i)]), ink(colour), 0.95); };
-    /** A door: a leaf as two lines and the light arc of its swing. `dir` is where the leaf points, `turn` to which side it shuts. */
-    const door = (c0, r, dir, turn) => { const u = [Math.cos(dir), Math.sin(dir)]; for (const s of [0, 0.05]) line([c0[0] - u[1] * s * turn, c0[1] + u[0] * s * turn], [c0[0] + u[0] * r - u[1] * s * turn, c0[1] + u[1] * r + u[0] * s * turn], ORANGE); const [from, to] = turn > 0 ? [dir, dir + Math.PI / 2] : [dir - Math.PI / 2, dir]; arc(c0, r, from, to, LIGHT); };
-    /** A wall between two points with openings along it, as two lines closed at their ends. */
-    const wall = (p, q, t, gaps = []) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); const u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; const at = (x, y) => [p[0] + u[0] * x - u[1] * y, p[1] + u[1] * x + u[0] * y]; let from = 0; for (const [x, y] of [...gaps, [l, l]]) { for (const s of [-t / 2, t / 2]) line(at(from, s), at(x, s), GREY); if (x < l) line(at(x, -t / 2), at(x, t / 2), GREY); if (from > 0) line(at(from, -t / 2), at(from, t / 2), GREY); from = y; } };
-    // A corridor between two rows of rooms, 14 × 8 m, 2 m in on the sheet.
-    const [X, Y] = [2, 2.4];
-    wall([X, Y], [X + 14, Y], 0.3); wall([X + 14, Y], [X + 14, Y + 8], 0.3); wall([X + 14, Y + 8], [X, Y + 8], 0.3, [[2, 3.5], [10.4, 11.9]]); wall([X, Y + 8], [X, Y], 0.3);
-    wall([X + 0.15, Y + 3], [X + 13.85, Y + 3], 0.1, [[1, 1.85], [5.5, 6.35], [10, 10.85]]); wall([X + 0.15, Y + 4.6], [X + 13.85, Y + 4.6], 0.1, [[2, 2.85], [6.5, 7.35], [11, 11.85]]);
-    for (const x of [4.5, 9.2]) { wall([X + x, Y + 0.15], [X + x, Y + 2.95], 0.1); wall([X + x, Y + 4.65], [X + x, Y + 7.85], 0.1); }
-    for (const x of [1, 5.5, 10]) door([X + 0.15 + x, Y + 2.95], 0.85, -Math.PI / 2, 1);
-    for (const x of [2, 6.5, 11]) door([X + 0.15 + x, Y + 4.65], 0.85, Math.PI / 2, -1);
-    // Two windows in the upper outer wall, whose panes have run together into a band.
-    for (const x of [2.1, 10.5]) for (let i = 0; i < 10; i++) line([X + x + 0.02, Y + 7.92 + i * PX], [X + x + 1.48, Y + 7.92 + i * PX], LIGHT, 1.5);
-    // A basin and a shower, names, the way out and an exit sign in a doorway.
-    for (const x of [3.6, 12.6]) { box(X + x, Y + 0.2, X + x + 0.6, Y + 0.6, BLUE); arc([X + x + 0.3, Y + 0.6], 0.3, 0, Math.PI, BLUE, 2); box(X + x - 0.2, Y + 6.8, X + x + 0.7, Y + 7.7, BLUE); arc([X + x + 0.25, Y + 7.25], 0.4, 0, 2 * Math.PI, BLUE, 2); }
-    for (const [x, y] of [[1.4, 1.4], [6, 1.4], [10.6, 1.4], [1.4, 6.2], [6, 6.2], [10.4, 6.2]]) for (let i = 0; i < 5; i++) { line([X + x + i * 0.2, Y + y], [X + x + i * 0.2, Y + y + 0.22], RED); line([X + x + i * 0.2, Y + y + 0.22], [X + x + i * 0.2 + 0.1, Y + y + 0.22], RED); }
-    line([X + 1, Y + 3.8], [X + 13, Y + 3.8], PURPLE, 7); arc([X + 5.8, Y + 2.5], 0.09, 0, 2 * Math.PI, PURPLE, 3);
-    // A ruler laid under the plan: 20 cm in 1:100, a line a millimetre and a longer one a centimetre.
-    if (o.ruler) { box(X - 1, 0.5, X + 14, 1.7, GREY); for (let i = 0; i <= 148; i++) line([X - 0.9 + i * 0.1, 1.7], [X - 0.9 + i * 0.1, i % 10 ? 1.45 : 1.2], GREY, 1); }
-    return { rgba, width: w, height: h };
-  }
+  const { photo, askew, file, PX } = D.require('tests/photo-plan-fixture');
   const kernel = () => D.require('data/scan-lines').kernel(D.require('data/scan-colors').kernel(), D.require('data/scan-swings').kernel());
   const read = (p) => kernel().solve({ rgba: p.rgba, width: p.width, height: p.height, factor: 1, top: p.height, names: NAMES });
   /** What Bygg delar finds in a drawing at so many metres a pixel, with the roles it proposes. */
@@ -117,9 +75,7 @@
     const waitFor = async (fn, label) => { const t0 = performance.now(); for (;;) { const v = fn(); if (v) return v; if (performance.now() - t0 > 40000) throw new Error(`timeout waiting for ${label}; on the screen: ${(hold.textContent + ' | ' + Array.from(document.querySelectorAll('dialog[open]')).map((x) => x.textContent).join(' | ')).replace(/\s+/g, ' ').slice(0, 700)}`); await new Promise((r) => setTimeout(r, 40)); } };
     const press = (x) => (x.querySelector('button') || x).click(); const toasts = [];
     try {
-      const c = document.createElement('canvas'); c.width = p.width; c.height = p.height; /** @type {any} */ (c.getContext('2d')).putImageData(new ImageData(p.rgba, p.width, p.height), 0, 0);
-      const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/png'));
-      made.push(await D.require('io/import').runFiles([new File([blob], 'foto.png', { type: 'image/png' })], { format: 'images' }, 'Fotad plan'));
+      made.push(await D.require('io/import').runFiles([await file(p)], { format: 'images' }, 'Fotad plan'));
       made.push(await datasets.create({ name: 'Modellen', columns: [{ name: 'a', type: 'text' }], rows: [['x']] }));
       const PLAN = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 }, outlines: [], axes: [] };
       const host = { storeys: () => ['Plan 1'], planOf: () => PLAN, load: async () => {}, types: () => [], ops: () => [], add: () => ({ added: 0, refused: null }) };
@@ -173,11 +129,6 @@
     return 'ok';
   }, 120000);
 
-  /** Where the sheet's corners are in a photo taken with the camera tilted so many radians each way, as shares of the picture. */
-  function askew(rx, ry, rz) {
-    const [A, B] = [1500 * PX, 1100 * PX]; return [[-A / 2, -B / 2], [A / 2, -B / 2], [A / 2, B / 2], [-A / 2, B / 2]].map((p) => {
-      let [x, y] = [p[0] * Math.cos(rz) - p[1] * Math.sin(rz), p[0] * Math.sin(rz) + p[1] * Math.cos(rz)]; let z = y * Math.sin(rx); y *= Math.cos(rx); [x, z] = [x * Math.cos(ry) + z * Math.sin(ry), z * Math.cos(ry) - x * Math.sin(ry)]; const d = 19 + z; return [x * 1300 / d / 1500 + 0.5, y * 1300 / d / 1100 + 0.5]; });
-  }
   test('photo plan P-2999: four corners make an askew photo straight, with the sides in their own proportion, and its parts are found', async (assert) => {
     await loaded();
     const straight = D.require('data/picture-straight'); const kernel2 = straight.kernel(); const corners = askew(0.28, 0.2, 0.06); const p = photo({ corners }); const q = straight.cornersOf([corners[2], corners[0], corners[3], corners[1]]);
