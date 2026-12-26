@@ -6483,6 +6483,7 @@
     'mapstart.search.empty': 'Write what you are looking for in the field and press Search.',
     'mapstart.search.busy': 'Searching…',
     'mapstart.search.shown': 'The map shows {place}. Source: {credit}',
+    'mapstart.search.moved': 'The map has moved to {place}. Press Show map to see the place. Source: {credit}',
     'mapstart.search.many': 'Several matches. Choose one to move the map there. Source: {credit}',
     'mapstart.search.hit.tip': 'Move the map here',
     'mapstart.search.none': 'No match. Try a shorter or different spelling.',

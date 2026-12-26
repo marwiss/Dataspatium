@@ -6349,6 +6349,7 @@
     'mapstart.search.empty': 'Das Gesuchte in das Feld eingeben und „Suchen“ drücken.',
     'mapstart.search.busy': 'Suche läuft …',
     'mapstart.search.shown': 'Die Karte zeigt {place}. Quelle: {credit}',
+    'mapstart.search.moved': 'Die Karte ist nach {place} verschoben. Mit „Karte anzeigen“ wird der Ort sichtbar. Quelle: {credit}',
     'mapstart.search.many': 'Mehrere Treffer. Einen wählen, um die Karte dorthin zu verschieben. Quelle: {credit}',
     'mapstart.search.hit.tip': 'Karte hierher verschieben',
     'mapstart.search.none': 'Kein Treffer. Eine kürzere oder andere Schreibweise versuchen.',

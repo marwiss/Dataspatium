@@ -234,6 +234,24 @@
     return 'ok';
   });
 
+  test('Sök ort: a yes that is not kept holds for the place chosen among the hits, the next search asks anew, and a map without a background is said to have moved, not to show the place', async (assert) => {
+    const { search } = D.require('ui/viz/map-start');
+    await asking('SE', async (w) => {
+      w.answer = scb; const el = document.createElement('div'); const moved = /** @type {any[]} */ ([]);
+      const map = { el, proj: 'EPSG:3857', ol: { proj: { transformExtent: (/** @type {any} */ b) => b } }, fitExtent: (/** @type {any} */ b) => moved.push(b) };
+      const s = search({ map: () => map, key: 'prov-yes' }); const said = () => s.el.querySelector('[data-map-search-said]').textContent; const { t } = D.require('ui/i18n');
+      const pick = async (/** @type {number} */ n) => { s.el.querySelector('[data-map-search-hit] button').click(); await until(() => moved.length === n && said().includes('SCB (CC0)') && !said().includes(t('mapstart.search.busy')), 'the place'); };
+      const sentence = (/** @type {string} */ key) => t(key, { place: '#', credit: '' }).split('#')[1].slice(0, 12);
+      s.el.querySelector('[data-map-search]').value = 'Provby'; el.appendChild(document.createElement('i')).setAttribute('data-map-start-show', '');
+      await s.run('Provby'); const first = w.asked.length; await pick(1);
+      assert.equal(w.asked.length, first, 'the place chosen is not a new question: ' + JSON.stringify(w.asked.map((q) => q.host)));
+      assert.ok(said().includes(sentence('mapstart.search.moved')), 'nothing to see yet: ' + said());
+      el.replaceChildren(); await pick(2); assert.ok(!said().includes(sentence('mapstart.search.moved')), 'on a map: ' + said());
+      await s.run('Provby'); assert.ok(w.asked.length > first, 'the next search asks');
+    });
+    return 'ok';
+  });
+
   test('Sök ort: what was typed and the places found are there when the field is drawn anew, each view with its own, and nothing is sent again', async (assert) => {
     const { search } = D.require('ui/viz/map-start');
     await asking('SE', async (w) => {

@@ -26,6 +26,8 @@
     /** Sweden's orthophoto is read for a square of at least this many metres around the place. */
     const SITE_SIDE = 250;
     const numberOf = (v) => { const x = String(v === null || v === undefined ? '' : v).replace(/[\s  ]/g, '').replace(',', '.'); return x && /^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(x) ? Number(x) : NaN; };
+    /** A number kept with a point, as the interface's language writes it. */
+    const shown = (v) => (/^[-+]?\d+\.\d+$/.test(String(v)) ? String(v).replace('.', i18n.formatNumber(1.5, { maximumFractionDigits: 1 }).charAt(1)) : v);
     const fmt = (v, digits = 3) => i18n.formatNumber(Number(v), { maximumFractionDigits: digits });
 
     /**
@@ -253,7 +255,7 @@
       }
 
       const input = (key, attrs) => {
-        const i = /** @type {any} */ (h('dm-input', Object.assign({ label: t('place.' + key), value: s.values[key], inline: '', inputmode: 'decimal', 'data-place-map-field': key }, attrs || {})));
+        const i = /** @type {any} */ (h('dm-input', Object.assign({ label: t('place.' + key), value: shown(s.values[key]), inline: '', inputmode: 'decimal', 'data-place-map-field': key }, attrs || {})));
         i.addEventListener('input', () => { s.values[key] = String(i.value || ''); });
         i.addEventListener('change', () => { render(); mark(); });
         return i;
@@ -304,29 +306,30 @@
       }
       function render() {
         if (s.gone) return;
-        if (s.loading) { replace(el, h('strong', { class: 'dm-small', text: t('place.title') }), h('p', { class: 'dm-help dm-xs', text: t('element.edit.loading') })); return; }
+        if (s.loading) { replace(el, h('p', { class: 'dm-help dm-xs', text: t('element.edit.loading') })); return; }
         // The national package's systems first (data/country, B-131), then the others, for a model placed elsewhere before.
         const own = country.profile().crs.plan.map(String);
         const systems = georef.SYSTEMS.filter((x) => own.includes(x.value)).concat(georef.SYSTEMS.filter((x) => !own.includes(x.value))).map((x) => ({ value: x.value, label: `${x.label} (EPSG:${x.value})` }));
         const bearing = /** @type {any} */ (h('dm-input', { label: t('place.bearing'), value: fmt(georef.bearingOf(rotation()), 6).replace(/\s/g, ''), inline: '', inputmode: 'decimal', title: t('place.bearing.tip'), 'data-place-map-field': 'bearing' }));
         bearing.addEventListener('change', () => { const b = numberOf(bearing.value); if (Number.isFinite(b)) { s.values.rotation = String(Math.round(georef.rotationOf(b) * 1e6) / 1e6); render(); mark(); } });
         replace(el,
-          h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: t('place.title') }), h('span', { class: 'dm-help dm-xs', 'data-place-map-level': String(s.level), text: 'LoGeoRef ' + s.level })),
           h('ul', { class: 'dm-stack-xs' }, ...s.findings.map(findingLine)),
-          basis ? basis.el : null,
-          basis ? fromPlanPart() : null,
+          h('p', { class: 'dm-help dm-xs', 'data-place-map-level': String(s.level), text: 'LoGeoRef ' + s.level }),
           h('p', { class: 'dm-help dm-xs', text: t('place.hint') }),
-          h('div', { class: 'dm-field-rows' }, h('div', { class: 'dm-row-wrap' },
-            basic.select(t('place.crs'), systems, s.crs, (v) => { s.crs = v; render(); mark(); }, { inline: '', 'data-place-map-crs': '' }),
-            input('eastings'), input('northings'), input('height', { title: t('place.height.tip') }), input('rotation', { title: t('place.rotation.tip') }), bearing)),
-          strayLine(), northLine(),
+          h('div', { class: 'dm-field-rows' }, basic.select(t('place.crs'), systems, s.crs, (v) => { s.crs = v; render(); mark(); }, { inline: '', 'data-place-map-crs': '' })),
           bar, search && search.el, mapEl, noteEl,
           h('p', { class: 'dm-help dm-xs', text: t('place.map.click') }),
+          h('div', { class: 'dm-field-rows' }, h('div', { class: 'dm-row-wrap' },
+            input('eastings'), input('northings'), input('height', { title: t('place.height.tip') }), input('rotation', { title: t('place.rotation.tip') }), bearing)),
+          strayLine(), northLine(),
           fitRows(),
           s.error ? h('p', { class: 'dm-error dm-small', 'data-place-map-error': '', text: s.error }) : null,
           h('div', { class: 'dm-row-wrap' },
             basic.button({ label: t('element.edit.add'), icon: 'plus', size: 'sm', loading: s.adding, title: t('place.add.tip'), 'data-place-map-add': '', onClick: () => apply() }),
-            basic.button({ label: t('common.cancel'), size: 'sm', variant: 'ghost', title: t('place.cancel.tip'), 'data-place-map-cancel': '', onClick: () => options.onDone(0) })));
+            basic.button({ label: t('common.cancel'), size: 'sm', variant: 'ghost', title: t('place.cancel.tip'), 'data-place-map-cancel': '', onClick: () => options.onDone(0) })),
+          // What applies at the place has something to say first when there is a place.
+          basis && place() ? basis.el : null,
+          basis && place() ? fromPlanPart() : null);
         renderBar();
         if (handle) handle.refresh();
       }

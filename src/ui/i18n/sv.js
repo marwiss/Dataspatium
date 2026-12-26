@@ -6505,6 +6505,7 @@
     'mapstart.search.empty': 'Skriv vad du söker i fältet och tryck Sök.',
     'mapstart.search.busy': 'Söker…',
     'mapstart.search.shown': 'Kartan visar {place}. Källa: {credit}',
+    'mapstart.search.moved': 'Kartan är flyttad till {place}. Tryck på Visa karta för att se platsen. Källa: {credit}',
     'mapstart.search.many': 'Flera träffar. Välj en för att flytta kartan dit. Källa: {credit}',
     'mapstart.search.hit.tip': 'Flytta kartan hit',
     'mapstart.search.none': 'Ingen träff. Pröva en kortare eller annan stavning.',
