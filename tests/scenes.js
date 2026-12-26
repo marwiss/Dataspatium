@@ -821,7 +821,7 @@
         await s.listed(plan.id); await s.mode('bearbeta', plan); await until(() => { if (q('[data-planread-one]')) return true; const closed = q('[data-plandig-step="provisions"] .dm-list-item[aria-expanded="false"]'); if (closed) closed.click(); return false; }, 'the readings', 30000); await until(() => q('[data-planread-edit]'), 'the first', 20000); await shot('kand', { show: '[data-planread-count]' });
         press('[data-planread-prev]'); await until(() => q('[data-planread-unknown]') && q('[data-planread-edit]'), 'the unknown one', 20000); await shot('okand', { show: '[data-planread-count]' });
       } },
-      { name: 'p738-skeden', take: ['plan-stages', 'plan stages: the section shows'], at: [['klar', 'el.remove();']] },
+      { name: 'p738-skeden', take: ['plan-stages', 'plan stages: the section shows'], at: [['tyska', '// The section in German.'], ['svenska', '// The section in Swedish.']] },
       { name: 'p738-norge', take: ['country', 'country: the card in Hantera'], at: [['land', "const notice = await waitFor(() => root.querySelector('.dm-center [data-country-notice"], ['norska-kortet', "// Internationellt", '', '[data-card="norway-check"]'], ['internationellt']] },
       { name: 'p738-provningsgrund', take: ['plan-check', 'plan basis: the view offers to fetch'] },
       { name: 'p738-plankontroll', take: ['plan-check', 'plan check: an IFC model with a map'], at: [['resultat', "root.querySelector('[data-planproposal-create] button')", '', '[data-card="plan-check"]'], ['pa-kartan', "root.querySelector('[data-plancheck-3d] button')).click", '', '[data-card="plan-check"]'], ['i-3d', "root.querySelector('[data-plan-3d-hearing] button')"]] },

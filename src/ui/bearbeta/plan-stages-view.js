@@ -69,10 +69,15 @@
     function resultOf(m) {
       const r = m.result;
       const line = (x) => t('planstages.line', { text: x.text, n: fmt(x.count), area: fmt(x.area) });
+      /** A provision with other areas: only what changed, the count, the square metres or both. @param {any} c */
+      const moved = (c) => {
+        const words = { text: c.to.text, n: fmt(c.from.count), m: fmt(c.to.count), area: fmt(c.from.area), then: fmt(c.to.area) };
+        return words.n === words.m ? t('planstages.line.area', words) : words.area === words.then ? t('planstages.line.count', words) : t('planstages.line.moved', words);
+      };
       const SORTS = [['changed', r.changed.map((c) => t('planstages.line.changed', { from: c.from.text, to: c.to.text }))], ['added', r.added.map(line)], ['removed', r.removed.map(line)],
-        ['moved', r.moved.map((c) => t('planstages.line.moved', { text: c.to.text, n: fmt(c.from.count), m: fmt(c.to.count), area: fmt(c.from.area), then: fmt(c.to.area) }))]];
+        ['moved', r.moved.map(moved)]];
       const some = SORTS.filter(([, lines]) => lines.length);
-      return h('div', { class: 'dm-stack-xs', 'data-plan-stage-result': some.map(([sort, lines]) => `${sort}:${lines.length}`).join(' ') },
+      return h('div', { class: 'dm-stack-sm', 'data-plan-stage-result': some.map(([sort, lines]) => `${sort}:${lines.length}`).join(' ') },
         h('strong', { class: 'dm-small', text: t('planstages.result', { from: m.from, to: m.to }) }),
         some.map(([sort, lines]) => h('div', { class: 'dm-stack-xs' }, h('span', { class: 'dm-small', text: t('planstages.' + sort) }),
           h('ul', { class: 'dm-stack-xs' }, lines.slice(0, SHOWN).map((text) => h('li', { class: 'dm-small', text })),
