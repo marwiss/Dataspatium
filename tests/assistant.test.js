@@ -131,7 +131,7 @@
       const approval = await waitFor(() => document.querySelector('dialog[open] [data-assistant-approve="apply_operation"]'), 5000, 'the approval dialog');
       assert.ok(/rename_column/.test(approval.textContent), 'the real arguments are shown: ' + approval.textContent);
       const dlg = approval.closest('dialog');
-      /** @type {HTMLElement} */ (dlg.querySelectorAll('.dm-dialog-actions dm-button button')[1]).click();
+      /** @type {HTMLElement} */ (dlg.querySelectorAll('.dm-dialog-actions dm-button[variant="primary"] button')[0]).click();
       const q = await waitFor(() => handle.panel.el.querySelector('[data-ask]'), 5000, 'the question in the panel');
       assert.equal(q.querySelector('b'), null, 'the question is text only');
       /** @type {HTMLElement} */ (q.querySelector('[data-ask-option="0"] button')).click();

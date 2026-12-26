@@ -3,7 +3,7 @@
 /**
  * Styrning utifrån (decision F30 a, the third layer): programs on the computer run the app's commands through the bridge. The
  * page cannot listen, so it polls the bridge for queued commands (GET /commands/next), runs each through data/commands under the
- * app's own rules and posts the answer back (POST /commands/<id>/result); first it tells the bridge which commands exist
+ * app's own rules and posts the answer back (POST /commands/<id>/result); each is written in the log of what an AI does (data/ai-log); first it tells the bridge which commands exist
  * (POST /commands/catalog), so that the CLI and the MCP server (tools/dataspatium.py) can list them; the catalog holds the commands the
  * tier in effect shows (platform/tier) and is sent again when the tier changes, and a command the tier hides is refused like any
  * other answer (data/commands). Off at every start: the switch
@@ -23,15 +23,18 @@
     const WAIT = 20;
     const PAUSE = 500;
     const CANCEL_POLL = 1000;
-    const state = { on: false, connected: false, reason: '', error: '', running: '', count: 0 };
+    const state = { on: false, connected: false, reason: '', error: '', running: '', count: 0, clients: /** @type {string[]} */ ([]) };
     const listeners = new Set();
-    /** @type {{confirm?: () => Promise<boolean>, approve?: (cmd: any, args: any, options: any) => Promise<boolean>, log?: (text: string, kind?: string) => void}|null} */
+    /** @type {{confirm?: () => Promise<boolean>, approve?: (cmd: any, args: any, options: any) => Promise<boolean>, joined?: (name: string) => void, log?: (text: string, kind?: string) => void}|null} */
     let asker = null;
     let loop = null;
     let controller = null;
     /** Stands for the steering while the switch is on: the object a one-time yes is kept with (platform/consent, openView); a new one each time it goes on. */
     let open = {};
     const t = (k, p) => D.t(k, p);
+    let stops = /** @type {any} */ (null);
+    /** Who a queued command is from, for the log: what the program says of itself, which proves nothing. @param {any} next */
+    const from = (next) => { const c = next && next.client; const of = (/** @type {any} */ v) => String(v || '').slice(0, 60); return { way: 'bridge', name: of(c && typeof c === 'object' ? c.name : c), version: of(c && c.version) }; };
 
     function notify() { for (const fn of Array.from(listeners)) { try { fn(status()); } catch (err) { console.error('[remote] listener failed', err); } } }
     /** @param {(s: any) => void} fn */
@@ -42,12 +45,12 @@
     const sleep = (ms, signal) => new Promise((resolve) => { if (signal.aborted) { resolve(); return; } const timer = setTimeout(resolve, ms); signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true }); });
 
     /**
-     * Turns the control on (after the person's confirmation) or off. @param {boolean} on @returns {Promise<boolean>} the state afterwards
+     * Turns the control on (after the person's confirmation, unless they have just given it) or off. @param {boolean} on @param {{asked?: boolean, openView?: object}} [options] @returns {Promise<boolean>} the state afterwards
      */
-    async function setOn(on) {
+    async function setOn(on, options = {}) {
       if (on && !state.on) {
-        if (asker && asker.confirm && !(await asker.confirm())) return false;
-        state.on = true; state.count = 0; state.error = ''; state.reason = ''; open = {};
+        if (!options.asked && asker && asker.confirm && !(await asker.confirm())) return false;
+        state.on = true; state.count = 0; state.error = ''; state.reason = ''; open = options.openView || {};
         notify();
         start();
       } else if (!on && state.on) {
@@ -60,8 +63,18 @@
     function stop() {
       if (controller) controller.abort();
       controller = null; loop = null;
-      state.connected = false; state.running = '';
+      state.connected = false; state.running = ''; state.clients = [];
     }
+    /** Who asks, as the bridge passes on what the program says of itself. `session` tells one connection from another of the same name; empty when the bridge gives none. @param {any} c @returns {{name: string, version: string, session: string}} */
+    const clientOf = (c) => ({ name: String((c && c.name) || '').slice(0, 60), version: String((c && c.version) || '').slice(0, 60), session: String((c && c.session) || '').slice(0, 60) });
+    /** The programs that have connected to the bridge's MCP server, as it tells them with every answer; a new one is said. @param {any} list */
+    function heard(list) {
+      const now = (Array.isArray(list) ? list : []).map((x) => String(x).slice(0, 60)); if (now.join('\n') === state.clients.join('\n')) return;
+      const fresh = now.filter((x) => !state.clients.includes(x)); state.clients = now; notify();
+      for (const name of fresh) { if (asker && asker.log) asker.log(t('remote.joined', { name }), 'warn'); if (asker && asker.joined) asker.joined(name); }
+    }
+    /** What a one-time yes to the internet question is kept with while the switch is on. */
+    function view() { return open; }
     /** Starts polling when the switch is on and a bridge is connected; a bridge without --allow-commands is told. */
     function start() {
       if (loop || !state.on) return;
@@ -75,11 +88,14 @@
           const info = await bridge.info(true, asSteering);
           if (!info || !info.commands) { state.reason = 'flag'; state.connected = false; notify(); return; }
           const commands = await commandsOf();
+          // Stop (data/ai-log) turns the steering off, not only the command under way.
+          if (!stops) stops = D.require('data/ai-log').onStop(() => { void setOn(false); });
           await call('/commands/catalog', { commands: commands.list() });
           state.connected = true; state.reason = ''; state.error = ''; notify();
           while (!signal.aborted) {
             const next = await call('/commands/next?wait=' + WAIT);
             if (signal.aborted) break;
+            if (next) heard(next.clients);
             if (!next || !next.id) { await sleep(PAUSE, signal); continue; }
             const name = String(next.name || '');
             const id = encodeURIComponent(String(next.id));
@@ -100,10 +116,9 @@
               }
             })();
             // The bridge cannot tell the person's command line from an AI over MCP, so both are held to what an AI may do.
-            const out = await commands.run(name, next.args, { approve: (cmd, args) => (asker && asker.approve ? asker.approve(cmd, args, { source: 'bridge' }) : Promise.resolve(false)), signal: own.signal, ai: true });
+            const out = await commands.run(name, next.args, { approve: (cmd, args) => (asker && asker.approve ? asker.approve(cmd, args, { source: 'bridge', client: clientOf(next.client) }) : Promise.resolve(false)), signal: own.signal, ai: true, by: from(next) });
             running = false; signal.removeEventListener('abort', onAbort);
             state.running = ''; notify();
-            if (asker && asker.log) asker.log(out.ok ? t('remote.log.done', { name }) : t('remote.log.failed', { name, error: String(out.error || '') }), out.ok ? 'info' : 'warn');
             if (signal.aborted) break;
             await call('/commands/' + id + '/result', { ok: out.ok, result: out.ok ? out.result : null, error: out.ok ? null : String(out.error || '') });
           }
@@ -125,6 +140,6 @@
       if (!state.on) return;
       if (bridge.isConnected()) { if (!loop) start(); } else { stop(); state.reason = 'bridge'; notify(); }
     });
-    return { WAIT, PAUSE, CANCEL_POLL, status, subscribe, setAsker, setOn, start, stop };
+    return { WAIT, PAUSE, CANCEL_POLL, status, subscribe, setAsker, setOn, view, start, stop };
   });
 })();

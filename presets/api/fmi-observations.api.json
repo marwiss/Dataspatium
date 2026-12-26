@@ -37,6 +37,41 @@
   "notes": "Ange källa: Meteorologiska institutet. Positionen är latitud och longitud (EPSG:4258) i en kolumn; dela den med Dela kolumn vid behov.",
   "i18n": {
     "en": { "name": "Finnish Meteorological Institute: weather observations", "publisher": "Finnish Meteorological Institute (FMI)", "description": "Observations from Finland's weather stations: temperature, humidity, wind, precipitation, air pressure and more, per place or station id. The result is long: one row per time and parameter with the station's position. At most one week per request.", "notes": "Cite the source: Finnish Meteorological Institute. The position is latitude and longitude (EPSG:4258) in one column; split it with Split column if needed.", "endpoints": { "observations": { "name": "Weather observations", "description": "Parameters: t2m (temperature), rh (humidity), ws_10min (wind), wd_10min (wind direction), r_1h (precipitation), p_sea (air pressure), snow_aws (snow depth), vis (visibility). Give a place or a station id.", "params": { "place": { "label": "Place" }, "fmisid": { "label": "Station id (fmisid)" }, "parameters": { "label": "Parameters (comma-separated)" }, "starttime": { "label": "From (ISO 8601, UTC)" }, "endtime": { "label": "Until (ISO 8601, UTC)" }, "timestep": { "label": "Time step (minutes)" } } } }, "dataset": { "observations": "FMI observations {place} {fmisid}" } },
+    "de": {
+      "name": "Finnisches Meteorologisches Institut: Wetterbeobachtungen",
+      "publisher": "Finnisches Meteorologisches Institut (FMI)",
+      "description": "Beobachtungen der Wetterstationen Finnlands: Temperatur, Luftfeuchte, Wind, Niederschlag, Luftdruck und mehr, je Ort oder Stationskennung. Das Ergebnis ist lang: eine Zeile je Zeitpunkt und Parameter mit der Lage der Station. Höchstens eine Woche je Abfrage.",
+      "notes": "Quellenangabe: Finnish Meteorological Institute. Die Lage steht als Breiten- und Längengrad (EPSG:4258) in einer Spalte; bei Bedarf mit „Spalte aufteilen“ trennen.",
+      "endpoints": {
+        "observations": {
+          "name": "Wetterbeobachtungen",
+          "description": "Parameter: t2m (Temperatur), rh (Luftfeuchte), ws_10min (Wind), wd_10min (Windrichtung), r_1h (Niederschlag), p_sea (Luftdruck), snow_aws (Schneehöhe), vis (Sicht). Einen Ort oder eine Stationskennung angeben.",
+          "params": {
+            "place": {
+              "label": "Ort"
+            },
+            "fmisid": {
+              "label": "Stationskennung (fmisid)"
+            },
+            "parameters": {
+              "label": "Parameter (durch Kommas getrennt)"
+            },
+            "starttime": {
+              "label": "Von (ISO 8601, UTC)"
+            },
+            "endtime": {
+              "label": "Bis (ISO 8601, UTC)"
+            },
+            "timestep": {
+              "label": "Zeitschritt (Minuten)"
+            }
+          }
+        }
+      },
+      "dataset": {
+        "observations": "FMI-Beobachtungen {place} {fmisid}"
+      }
+    },
     "da": { "name": "Meteorologisk institut FMI: vejrobservationer", "publisher": "Meteorologisk institut (Ilmatieteen laitos)", "description": "Observationer fra Finlands vejrstationer: temperatur, luftfugtighed, vind, nedbør, lufttryk og mere, pr. by eller stations-id. Resultatet er langt: én række pr. tidspunkt og parameter med stationens position. Højst en uge pr. kald.", "notes": "Angiv kilde: Meteorologisk institut. Positionen er bredde- og længdegrad (EPSG:4258) i én kolonne; opdel den med Opdel kolonne ved behov.", "endpoints": { "observations": { "name": "Vejrobservationer", "description": "Parametre: t2m (temperatur), rh (luftfugtighed), ws_10min (vind), wd_10min (vindretning), r_1h (nedbør), p_sea (lufttryk), snow_aws (snedybde), vis (sigtbarhed). Angiv by eller stations-id.", "params": { "place": { "label": "By" }, "fmisid": { "label": "Stations-id (fmisid)" }, "parameters": { "label": "Parametre (komma imellem)" }, "starttime": { "label": "Fra (ISO 8601, UTC)" }, "endtime": { "label": "Til (ISO 8601, UTC)" }, "timestep": { "label": "Tidsskridt (minutter)" } } } }, "dataset": { "observations": "FMI observationer {place} {fmisid}" } },
     "nb": { "name": "Meteorologisk institutt FMI: værobservasjoner", "publisher": "Meteorologisk institutt (Ilmatieteen laitos)", "description": "Observasjoner fra Finlands værstasjoner: temperatur, luftfuktighet, vind, nedbør, lufttrykk og mer, per sted eller stasjons-id. Resultatet er langt: én rad per tidspunkt og parameter med stasjonens posisjon. Høyst en uke per kall.", "notes": "Oppgi kilde: Meteorologisk institutt. Posisjonen er bredde- og lengdegrad (EPSG:4258) i én kolonne; del den opp med Del opp kolonne ved behov.", "endpoints": { "observations": { "name": "Værobservasjoner", "description": "Parametere: t2m (temperatur), rh (luftfuktighet), ws_10min (vind), wd_10min (vindretning), r_1h (nedbør), p_sea (lufttrykk), snow_aws (snødybde), vis (sikt). Angi sted eller stasjons-id.", "params": { "place": { "label": "Sted" }, "fmisid": { "label": "Stasjons-id (fmisid)" }, "parameters": { "label": "Parametere (komma mellom)" }, "starttime": { "label": "Fra (ISO 8601, UTC)" }, "endtime": { "label": "Til (ISO 8601, UTC)" }, "timestep": { "label": "Tidssteg (minutter)" } } } }, "dataset": { "observations": "FMI observasjoner {place} {fmisid}" } },
     "fi": { "name": "Ilmatieteen laitos: säähavainnot", "publisher": "Ilmatieteen laitos", "description": "Havaintoja Suomen sääasemilta: lämpötila, kosteus, tuuli, sade, ilmanpaine ja muuta, paikkakunnan tai aseman tunnuksen mukaan. Tulos on pitkä: yksi rivi per ajankohta ja parametri aseman sijainnin kanssa. Enintään viikko per pyyntö.", "notes": "Mainitse lähde: Ilmatieteen laitos. Sijainti on leveys- ja pituusaste (EPSG:4258) yhdessä sarakkeessa; jaa se tarvittaessa toiminnolla Jaa sarake.", "endpoints": { "observations": { "name": "Säähavainnot", "description": "Parametrit: t2m (lämpötila), rh (kosteus), ws_10min (tuuli), wd_10min (tuulen suunta), r_1h (sade), p_sea (ilmanpaine), snow_aws (lumensyvyys), vis (näkyvyys). Anna paikkakunta tai aseman tunnus.", "params": { "place": { "label": "Paikkakunta" }, "fmisid": { "label": "Aseman tunnus (fmisid)" }, "parameters": { "label": "Parametrit (pilkuin erotettuina)" }, "starttime": { "label": "Alkaen (ISO 8601, UTC)" }, "endtime": { "label": "Asti (ISO 8601, UTC)" }, "timestep": { "label": "Aikaväli (minuuttia)" } } } }, "dataset": { "observations": "FMI havainnot {place} {fmisid}" } },

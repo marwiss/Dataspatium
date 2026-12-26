@@ -21,7 +21,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/viz/drawing-form', ['ui/base', 'ui/basic', 'ui/overlays', 'data/model-drawings', 'data/datasets', 'analysis/schedule', 'ui/viz/drawing-parts', 'ui/viz/drawing-sets', 'ui/viz/drawing-lists', 'ui/viz/drawing-rooms', 'ui/viz/section-browser', 'ui/viz/profile-fields', 'ui/viz/sheet-run-form', 'ui/viz/drawing-tags', 'ui/viz/drawing-services', 'ui/viz/drawing-linked', 'ui/viz/drawing-block'], (base, basic, overlays, drawings, datasets, schedule, partsMod, setsMod, listsMod, roomsMod, acrossMod, profilesMod, runs, tagsMod, servicesMod, linkedMod, blockMod) => {
+  D.define('ui/viz/drawing-form', ['ui/base', 'ui/basic', 'ui/overlays', 'data/model-drawings', 'data/datasets', 'analysis/schedule', 'ui/viz/drawing-parts', 'ui/viz/drawing-sets', 'ui/viz/drawing-lists', 'ui/viz/drawing-rooms', 'ui/viz/section-browser', 'ui/viz/profile-fields', 'ui/viz/sheet-run-form', 'ui/viz/drawing-tags', 'ui/viz/drawing-services', 'ui/viz/drawing-linked', 'ui/viz/drawing-block', 'ui/viz/drawing-clashes', 'ui/viz/drawing-look'], (base, basic, overlays, drawings, datasets, schedule, partsMod, setsMod, listsMod, roomsMod, acrossMod, profilesMod, runs, tagsMod, servicesMod, linkedMod, blockMod, clashesMod, lookMod) => {
     const { h, t, i18n, replace } = base;
     /** How long after a change the preview is drawn again and the definition kept (ms). */
     const WAIT = 400;
@@ -112,9 +112,13 @@
         if (gone) return;
         waitEl.hidden = !n; waitEl.textContent = n ? t('drawing.form.waiting', { n }) : '';
       }
-      const preview = h('div', { class: 'dm-stack-sm' }, zoom.el, h('div', { class: 'dm-row-wrap' }, about, cancel), waitEl);
+      /** The preview's sheet, with marks over it. @param {string} [marks] */
+      const picture = (marks = '') => { if (!built || onPlan || gone) return; const next = URL.createObjectURL(new Blob([marks ? built.pages[0].replace(/<\/svg>\s*$/, marks + '</svg>') : built.pages[0]], { type: 'image/svg+xml' })); if (url) URL.revokeObjectURL(url); url = next; img.src = url; };
+      const clashes = clashesMod.create({ picture });
+      const preview = h('div', { class: 'dm-stack-sm' }, zoom.el, h('div', { class: 'dm-row-wrap' }, about, cancel), clashes.el, waitEl);
       const sets = setsMod.create({ id, all: () => def.drawings, definition: () => drawings.normalise(def, storeys), titleOf, changed: () => later(true), render: () => { if (!gone) render(); }, say: (text) => { about.textContent = text || told; } });
       const linked = linkedMod.create({ id, all: () => def.drawings, changed: () => later(true), render: () => { if (!gone && def) render(); } });
+      const looks = lookMod.create({ id, all: () => def.drawings, changed: () => later(true), render: () => { if (!gone && def) render(); }, choose: (...a) => choose(...a), number: (...a) => number(...a), built: () => built });
       const tags = tagsMod.create({ id, changed: () => later(true), render: () => { if (!gone && def) render(); }, say: (text) => { about.textContent = text || told; }, built: () => built, pick: (words, test, done) => parts.pick(words, false, done, undefined, false, 0, test) });
       const profiles = profilesMod.create({ id, say: (words) => { about.textContent = words; }, render: () => { if (!gone && def) render(); }, choose: (...a) => choose(...a), number: (...a) => number(...a), changed: () => later(true), add: (list) => { def.drawings.splice(state.index + 1, 0, ...list); goTo(state.index + 1); } });
       const services = servicesMod.create({ id, changed: () => later(true), render: () => { if (!gone && def) render(); }, choose: (...a) => choose(...a), add: (list) => { def.drawings.splice(state.index + 1, 0, ...list); goTo(state.index + 1); } });
@@ -229,7 +233,7 @@
         const write = options.ctx ? basic.button({ label: t('drawing.form.write'), icon: 'save', size: 'sm', loading: writing, title: t('drawing.form.write.hint'), 'data-drawing-write': '', onClick: () => writeAll() }) : null;
         const list = basic.button({ label: t('drawing.list.title'), icon: 'list', size: 'sm', loading: listing, title: t('drawing.list.hint'), 'data-drawing-list-show': '', onClick: () => showList() });
         replace(side, pick, h('div', { class: 'dm-form-grid' }, ...fields),
-          ...parts.sections(d), ...tags.sections(d), ...services.sections(d), ...linked.sections(d), ...lists.sections(d), ...block.sections(d), ...sets.sections(d),
+          ...parts.sections(d), ...tags.sections(d), ...services.sections(d), ...looks.sections(d), ...linked.sections(d), ...lists.sections(d), ...block.sections(d), ...sets.sections(d),
           h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), code, drawn ? rule : null),
           h('div', { class: 'dm-row-wrap' }, add, addSchedule, addRoom, addAcross, lined ? profiles.button() : null, lined ? runs.button({ id, storey: () => storeys[0] || '', say: (words) => { about.textContent = words; }, add: (list) => { def.drawings.splice(state.index + 1, 0, ...list); goTo(state.index + 1); } }) : null, remove, write, list),
           listEl,
@@ -249,12 +253,10 @@
           const ds = await datasets.get(id);
           const got = await mod.sheetsOf(ds, clean, state.index, { signal: own.signal });
           if (gone || mine !== turn) return;
-          if (!got.sheets.length) { built = null; img.removeAttribute('src'); about.textContent = t('drawing.form.nosheet'); return; }
+          if (!got.sheets.length) { built = null; void clashes.show(null, ''); img.removeAttribute('src'); about.textContent = t('drawing.form.nosheet'); return; }
           const made = await D.require('viz/sheet-numbers').build(got); if (gone || mine !== turn) return;
           built = Object.assign({}, made[0], { pages: made.flatMap((p) => p.pages), snaps: got.sheets[0].snaps }); onPlan = false;
-          const next = URL.createObjectURL(new Blob([built.pages[0]], { type: 'image/svg+xml' }));
-          if (url) URL.revokeObjectURL(url);
-          url = next; img.src = url;
+          picture(); clashes.show(built, titleOf(def.drawings[state.index])).catch((err) => D.log('sheet-clashes', err));
           const first = got.sheets[0]; const [n, of] = first.sheet;
           told = first.cells
             ? [t('drawing.also.sheet', { paper: built.paper || 'A3', scales: first.scales.map((s) => `1:${i18n.formatNumber(s)}`).join(', '), n, of }), first.facts.fits === false ? t('drawing.also.toobig') : null].filter(Boolean).join(' ')
@@ -285,12 +287,13 @@
           if (gone || mine !== turn) return false;
           if (!got.sheets.length) { about.textContent = t('drawing.form.nosheet'); return false; }
           const made = await D.require('viz/plan-sheet').buildAsync(got.sheets[0]); if (gone || mine !== turn) return false;
-          built = Object.assign({}, made, { snaps: got.sheets[0].snaps }); onPlan = true;
+          built = Object.assign({}, made, { snaps: got.sheets[0].snaps }); onPlan = true; void clashes.show(null, '');
           const next = URL.createObjectURL(new Blob([built.pages[0]], { type: 'image/svg+xml' })); if (url) URL.revokeObjectURL(url); url = next; img.src = url;
           return true;
         } catch (err) { if (!gone && mine === turn) about.textContent = String((err && err.message) || err); return false; }
       }
-      function later(keep) { clearTimeout(timer); timer = setTimeout(() => draw(keep), WAIT); }
+      /** Whether a change is waiting to be kept. */ let waits = false;
+      function later(keep) { waits = waits || keep; clearTimeout(timer); timer = setTimeout(() => { const now = waits; waits = false; draw(now); }, WAIT); }
 
       /**
        * Every drawing of the definition as steps to the model's change set in Bearbeta (B-147), as the card Native IFC hands its
@@ -429,6 +432,9 @@
         } catch (err) { about.textContent = String((err && err.message) || err); }
       })();
 
+      // A command changes the same definition: what waits here is kept first, and the changed one is shown.
+      const letGo = drawings.hold(id, { ready, flush: async () => { if (!waits || gone) return; waits = false; clearTimeout(timer); await drawings.write(id, def); }, take: (next) => { if (gone) return; def = next; state.index = Math.min(state.index, def.drawings.length - 1); if (options.onPick) options.onPick(state.index); render(); later(false); } });
+
       /** The sheet shown, as SVG or PDF; asked for at once, the definition is read first. */
       async function blob(format) {
         await ready;
@@ -438,7 +444,7 @@
         if (format === 'pdf') return D.require('viz/plan-sheet').toPdf(built, { title: titleOf(def.drawings[state.index]) });
         return new Blob([mod.svgOfBuilt([built])], { type: 'image/svg+xml' });
       }
-      return { side, preview, blob, adapter: zoom.adapter, dispose: () => { gone = true; if (work) work.abort(); parts.stop(); clearTimeout(timer); if (url) URL.revokeObjectURL(url); url = ''; } };
+      return { side, preview, blob, adapter: zoom.adapter, dispose: () => { gone = true; letGo(); if (work) work.abort(); parts.stop(); clearTimeout(timer); if (url) URL.revokeObjectURL(url); url = ''; } };
     }
     return { create, titleOf };
   });

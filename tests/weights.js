@@ -175,6 +175,7 @@
     'plans.test.js': 1.1,
     'assistant.test.js': 0.5,
     'remote.test.js': 5.5,
+    'ai-log.test.js': 8.0,
     'stats.test.js': 8.4,
     'field.test.js': 2.9,
     'adapt.test.js': 10.9,

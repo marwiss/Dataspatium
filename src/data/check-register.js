@@ -96,6 +96,28 @@
       "example": {}
     },
     {
+      "address": "check.drawing",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:drawing"],
+      "summary": {"sv": "Jämför modellen med ritningarna som ligger som underlag: vad som saknas, är för mycket, är flyttat eller har fel mått (Modellen mot ritningen).", "en": "Compares the model with the drawings laid as underlays: what is missing, too much, moved or of another measure (The model against the drawing)."},
+      "description": "Reads walls, doors, windows, columns and rooms of the drawing as Build parts does. Compares the saved model, not the change set. A kind the drawing gave none of, and what could not be read, is under untried.",
+      "parameters": {"type": "object", "properties": {"underlay": {"type": ["string", "null"], "description": "one drawing, by its dataset's id or name; null for all that lie under the model"}, "storey": {"type": ["string", "null"], "description": "only the drawings under this storey"}, "layers": {"type": ["array", "null"], "items": {"type": "object", "properties": {"name": {"type": "string", "description": "the layer's or the block's name"}, "role": {"type": "string", "enum": ["", "wall", "slab", "space", "column", "grid", "door", "window", "label"], "description": "empty: not used"}}, "required": ["name", "role"], "additionalProperties": false}, "description": "what layers and blocks are, where their names do not say it"}, "exact_mm": {"type": ["number", "null"], "minimum": 1, "maximum": 5000, "description": "smaller differences count as alike (20)"}, "near_mm": {"type": ["number", "null"], "minimum": 1, "maximum": 5000, "description": "how far away a moved part is looked for (500)"}}, "required": ["underlay", "storey", "layers", "exact_mm", "near_mm"], "additionalProperties": false},
+      "arguments_sv": {"underlay": "en ritning, med datamängdens id eller namn; null för alla som ligger under modellen", "storey": "bara ritningarna under den här våningen", "layers": "vad lager och block är, när namnen inte säger det", "exact_mm": "mindre skillnader räknas som lika (20)", "near_mm": "hur långt bort en flyttad del söks (500)"},
+      "example": {"storey": "Plan 1", "exact_mm": 20}
+    },
+    {
+      "address": "check.sheet_clashes",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:sheet-clashes"],
+      "summary": {"sv": "Letar texter och märken som krockar på modellens ritblad (Texterna på ritbladen).", "en": "Looks for texts and marks that clash on the model's sheets (The texts on the sheets)."},
+      "description": "Draws the sheets as they are printed. Places are in mm from the sheet's upper left corner.",
+      "parameters": {"type": "object", "properties": {"drawing": {"type": ["string", "null"], "description": "one drawing by its name; null for all"}, "depth_mm": {"type": ["number", "null"], "minimum": 0.05, "maximum": 5, "description": "how far two texts must lie in each other to be told of, on the paper (0.2)"}}, "required": ["drawing", "depth_mm"], "additionalProperties": false},
+      "arguments_sv": {"drawing": "en ritning, med dess namn; null för alla", "depth_mm": "hur långt in i varandra två texter måste ligga för att räknas, på papperet (0,2)"},
+      "example": {"depth_mm": 0.5}
+    },
+    {
       "address": "check.logcheck",
       "for": ["model"],
       "needs": [],

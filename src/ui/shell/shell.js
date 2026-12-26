@@ -216,13 +216,17 @@
             (this.rightAside = h('aside', { class: 'dm-right', 'aria-label': t('shell.inspector') }, h('dm-splitter', { for: 'right' }), sheetClose('right'), this.slots.right)),
             h('section', { class: 'dm-drawer', 'aria-label': t('shell.drawer') },
               h('dm-splitter', { for: 'drawer' }),
-              h('div', { class: 'dm-drawer-head' }, h('span', { text: t('shell.drawer') }), h('div', { class: 'dm-row' },
+              h('div', { class: 'dm-drawer-head' }, this.logTabs = /** @type {any} */ (h('dm-tabs', { 'aria-label': t('shell.drawer'), 'data-log-tabs': '' })), h('div', { class: 'dm-row' },
+                (this.aiLogTools = h('div', { class: 'dm-row', hidden: true })),
+                (this.eventTools = h('div', { class: 'dm-row' },
                 basic.button({ label: t('common.copy'), title: t('shell.log.copy.tip'), icon: 'copy', 'icon-only': true, size: 'sm', variant: 'ghost', 'data-log-copy': '', onClick: () => this.copyLog() }),
-                basic.button({ label: t('shell.log.clear'), title: t('shell.log.clear.tip'), icon: 'trash-2', 'icon-only': true, size: 'sm', variant: 'ghost', 'data-log-clear': '', onClick: () => replace(this.logList) }),
+                basic.button({ label: t('shell.log.clear'), title: t('shell.log.clear.tip'), icon: 'trash-2', 'icon-only': true, size: 'sm', variant: 'ghost', 'data-log-clear': '', onClick: () => replace(this.logList) }))),
                 basic.button({ label: t('common.close'), title: t('common.close'), icon: 'x', 'icon-only': true, size: 'sm', variant: 'ghost', onClick: () => this.toggle('drawer') }))),
-              this.logList),
+              this.logList, (this.aiLogHost = h('div', { class: 'dm-ailog-host', hidden: true }))),
             this.toolRow.el);
           /** @type {any} */ (this.el).dmShell = this;
+          this.logTabs.tabs = [{ id: 'events', label: t('shell.drawer.events'), hint: t('shell.drawer.events.tip') }, { id: 'ai', label: t('ailog.tab'), hint: t('ailog.tab.tip') }]; this.logTabs.active = 'events';
+          this.logTabs.addEventListener('dm-change', (/** @type {any} */ e) => { this.logTab(e.detail.id).catch((err) => this.partFailed(err)); });
           // The panel buttons follow the panels, whoever opens or closes them (the sheets, Escape, a choice in the tree).
           new MutationObserver(() => this.syncPanelToggles()).observe(this.el, { attributes: true, attributeFilter: ['data-left', 'data-right'] });
           this.el.addEventListener('dm-resize', (e) => this.onPanelResize(/** @type {CustomEvent} */ (e).detail));
@@ -428,6 +432,7 @@
           remote.setAsker({
             confirm: () => overlays.dialog.confirm(t('remote.confirm'), { title: t('remote.switch') }),
             approve: (cmd, args, options) => D.require('ui/approve').approve(cmd, args, options),
+            joined: (name) => this.toast(t('remote.joined', { name }), { kind: 'info', timeout: 15000 }),
             log: (text, kind) => this.log(text, kind),
           });
           // The app's commands from the person's Python and R (dm_run): the same approval.
@@ -520,6 +525,8 @@
 
         /** The flows' question to the person (the step ask, F34 a; a test may put its own answerer in place) and their activity row. */
         wireFlows() {
+          // Who works in the app but the person, in the top bar and followed by the view (P-2840).
+          this.aiWork = D.require('ui/ai/ai-work').create(this);
           const flows = D.require('data/flows');
           flows.setAsker((q) => D.require('ui/ask').ask(q));
           flows.setApprover((cmd, args, options) => D.require('ui/approve').approve(cmd, args, options));
@@ -943,6 +950,9 @@
           } else if (mode === 'inhamta' && object.startsWith('?hamta=')) {
             // Inhämta shows what the link says; nothing is fetched before a press, and the address leaves the bar, so that a reload asks for nothing.
             this.setAddress('#/inhamta'); this.store.set({ pendingLink: { query: object.slice(1), at: Date.now() } }); return;
+          } else if (mode === 'hantera' && object.startsWith('bryggan?')) {
+            // The bridge's one-time link (P-2834): the code leaves the address at once, and nothing is called before the person's yes.
+            this.setAddress('#/hantera'); await D.ensure(['chat'], () => D.require('ui/settings/chat').fromLink(this.ctx, object)); return;
           } else if (mode === 'inhamta' && INHAMTA_TO_HANTERA.includes(object)) {
             // A new dataset and the saved fetches were Inhämta's and are Hantera's pages now: the old link opens them there.
             this.store.set({ pendingManage: { page: object, at: Date.now() } });
@@ -1265,6 +1275,26 @@
          * @param {'left'|'right'|'drawer'} which
          */
         toggle(which) {
+          this.togglePanel(which);
+          if (which === 'drawer' && this.aiLogView) this.aiLogView.setShown(this.el.getAttribute('data-drawer') === 'open' && this.logTabs.active === 'ai').catch((/** @type {any} */ err) => this.partFailed(err));
+        }
+        /** What the log shows: what has happened, or what an AI has done (ui/ai/ai-log-view, with the flows' group). @param {string} id */
+        async logTab(id) {
+          this.logTabs.active = id; const ai = id === 'ai';
+          this.logList.hidden = ai; this.eventTools.hidden = ai; this.aiLogHost.hidden = !ai; this.aiLogTools.hidden = !ai;
+          if (ai && !this.aiLogView) {
+            await D.ensure(['flows']);
+            if (!this.aiLogView) { this.aiLogView = D.require('ui/ai/ai-log-view').create(this); replace(this.aiLogHost, this.aiLogView.el); replace(this.aiLogTools, this.aiLogView.tools); }
+          }
+          if (this.aiLogView) await this.aiLogView.setShown(this.logTabs.active === 'ai' && this.el.getAttribute('data-drawer') === 'open');
+        }
+        /** The log opened on what an AI has done. */
+        showAiLog() {
+          if (this.el.getAttribute('data-drawer') !== 'open') this.toggle('drawer');
+          return this.logTab('ai').catch((err) => this.partFailed(err));
+        }
+        /** @param {'left'|'right'|'drawer'} which */
+        togglePanel(which) {
           const key = 'data-' + which;
           const current = this.el.getAttribute(key);
           if (which === 'drawer') { this.el.setAttribute(key, current === 'open' ? 'closed' : 'open'); this.logList.scrollTop = this.logList.scrollHeight; return; }
@@ -1372,6 +1402,7 @@
             cmds.push({ id: 'setting:' + name, label: t(title), hint: t('shell.setting.hint'), group: t('palette.group.actions'), icon, keywords: [t('shell.settings')], words, run: () => this.openSetting(name) });
           }
           cmds.push({ id: 'log', label: t('shell.log'), hint: t('shell.toggle.drawer'), group: t('palette.group.actions'), icon: 'panel-bottom', run: () => this.toggle('drawer') });
+          cmds.push({ id: 'ai-log', label: t('ailog.title'), hint: t('ailog.tab.tip'), group: t('palette.group.actions'), icon: 'sparkles', run: () => this.showAiLog() });
           cmds.push({ id: 'help', label: t('shell.help'), hint: t('app.version', { version: D.version }), group: t('palette.group.actions'), icon: 'circle-help', run: () => this.showHelp() });
           cmds.push({ id: 'lang', label: t('lang.title'), hint: i18n.LANGUAGES.map((l) => l.label).join(' · '), group: t('palette.group.actions'), icon: 'languages', run: () => this.chooseLanguage() });
           cmds.push({ id: 'course', label: t('course.open'), hint: t('course.open.hint'), group: t('palette.group.actions'), icon: 'graduation-cap', keywords: [t('course.title')], run: () => this.course.open() });

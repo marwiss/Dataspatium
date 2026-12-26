@@ -15,6 +15,12 @@
   "notes": "Ange källa: Statistisk sentralbyrå.",
   "i18n": {
     "en": { "name": "Statistics Norway StatBank", "publisher": "Statistics Norway (SSB)", "description": "Norway's official statistics: population, labour market, economy, environment and more. Browse the subject tree, pick a table and values per variable. At most 800,000 cells per request and 30 requests per minute; larger selections are split automatically.", "notes": "Cite the source: Statistics Norway." },
+    "de": {
+      "name": "Statistikkbanken von Statistik Norwegen",
+      "publisher": "Statistik Norwegen (SSB)",
+      "description": "Die amtliche Statistik Norwegens: Bevölkerung, Arbeitsmarkt, Wirtschaft, Umwelt und mehr. Im Themenbaum blättern, eine Tabelle und Werte je Variable wählen. Höchstens 800 000 Zellen je Abfrage und 30 Abfragen je Minute; größere Auswahlen werden automatisch geteilt.",
+      "notes": "Quellenangabe: Statistics Norway."
+    },
     "da": { "name": "SSB Statistikkbanken", "publisher": "Statistisk sentralbyrå (SSB)", "description": "Norges officielle statistik: befolkning, arbejdsmarked, økonomi, miljø og meget mere. Gennemse emnetræet, vælg tabel og værdier pr. variabel. Højst 800 000 celler pr. kald og 30 kald pr. minut; større udvalg opdeles automatisk.", "notes": "Angiv kilde: Statistisk sentralbyrå." },
     "nb": { "name": "SSB Statistikkbanken", "publisher": "Statistisk sentralbyrå (SSB)", "description": "Norges offisielle statistikk: befolkning, arbeidsmarked, økonomi, miljø og mer. Bla i emnetreet, velg tabell og verdier per variabel. Høyst 800 000 celler per kall og 30 kall per minutt; større utvalg deles opp automatisk.", "notes": "Oppgi kilde: Statistisk sentralbyrå." },
     "fi": { "name": "Norjan tilastokeskus (Statistikkbanken)", "publisher": "Statistisk sentralbyrå (SSB)", "description": "Norjan virallinen tilasto: väestö, työmarkkinat, talous, ympäristö ja paljon muuta. Selaa aihepuuta, valitse taulukko ja arvot muuttujittain. Enintään 800 000 solua per pyyntö ja 30 pyyntöä minuutissa; suuremmat valinnat jaetaan automaattisesti.", "notes": "Mainitse lähde: Statistisk sentralbyrå." },

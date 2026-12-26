@@ -394,7 +394,7 @@
         if (!alive) return;
         flush().catch((err) => D.log('plan-underlays', err));
         stopParts(); stopPointing();
-        alive = false; if (lines.get(o.datasetId) === api) lines.delete(o.datasetId);
+        alive = false; if (lines.get(o.datasetId) === api) lines.delete(o.datasetId); letGo();
         delete /** @type {any} */ (o.el)._dmUnderlays;
       }
       view.onDestroy(destroy);
@@ -410,6 +410,7 @@
       })();
       const api = { state: s, ready, add, addPages, take, remove, calibrate, point, applyCalibration, openParts, flush, keyOf, destroy };
       /** @type {any} */ (o.el)._dmUnderlays = api; lines.set(o.datasetId, api);
+      const letGo = underlays.hold(o.datasetId, { ready, flush, items: () => s.items, take });
       return api;
     }
     return { create, follow, PICK, PAPER_SCALE };

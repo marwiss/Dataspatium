@@ -27,6 +27,11 @@
       "description": "Statistical areas and boundaries from Statistics Sweden as geodata: DeSO, RegSO, urban areas, municipalities and counties. Choose a layer in the layer list and fetch the features with geometry.",
       "notes": "The layers are read from the service when the source is opened (GetCapabilities or the service directory). Answers are GeoJSON in WGS 84 and open as maps."
     },
+    "de": {
+      "name": "SCB offene Geodaten (WFS)",
+      "description": "Statistische Gebiete und Grenzen von Statistik Schweden (SCB) als Geodaten: DeSO, RegSO, Ortschaften, Gemeinden und Provinzen. In der Liste eine Ebene wählen und die Objekte mit Geometrie abrufen.",
+      "notes": "Die Ebenen werden beim Öffnen der Quelle vom Dienst gelesen (GetCapabilities oder das Dienstverzeichnis). Die Antworten sind GeoJSON in WGS 84 und öffnen sich als Karten."
+    },
     "da": {
       "name": "SCB åbne geodata (WFS)",
       "description": "Statistiske områder og grænser fra SCB som geodata: DeSO, RegSO, byområder, kommuner og län med flere. Vælg et lag i laglisten og hent objekterne med geometri.",

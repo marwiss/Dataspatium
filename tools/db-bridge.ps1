@@ -47,6 +47,11 @@ Protocol (JSON): GET / (info), GET /sources (DSNs, ODBC drivers, OLE DB provider
   /folder/restore {name}, /folder/purge {name} (only from the trash, the subfolder Papperskorg), files up to -MaxFolderMb (default
   512). Only the folder named at the start, on a drive of this computer: a name is a file name in it, never a path, a device's name
   or a link, and the page is told the folder's name but not where it lies. Without the parameter these answer 403.
+  With -Chat (what tools\start-bridge.cmd gives) an AI chat on this computer reaches the app: -AllowCommands, and the app opens in the
+  browser with a link whose code is given for the token once, within two minutes (POST /pair {code} -> {token}). An AI program connects
+  over MCP (Streamable HTTP, POST /mcp) with a key of its own that opens nothing else (GET /chat -> {url, key, clients}, for the app);
+  /mcp refuses every request that has an Origin, so no page reaches it. -App ADDRESS names the app, -NoBrowser only prints the link.
+  A call that takes longer than -McpWait seconds (50) gets the number of its run, and read_run and stop_run take it from there.
   With -DwgConverter "COMMAND" (as --dwg-converter in the Python bridge): POST /convert {bytes (base64)} -> {bytes (base64), size,
   code} turns a DWG drawing into DXF with a converter that the user has installed. The command is the user's own: a program and its
   arguments, where {in} is the DWG file, {out} the DXF file, {infolder} and {outfolder} their folders; without any of them the two
@@ -68,10 +73,15 @@ param(
   [string]$QGIS = "",
   [string]$Folder = "",
   [int]$MaxFolderMb = 512,
-  [string]$DwgConverter = ""
+  [string]$DwgConverter = "",
+  [switch]$Chat,
+  [string]$App = "",
+  [switch]$NoBrowser,
+  [double]$McpWait = 50
 )
 $ErrorActionPreference = "Stop"
-$Version = "2.14.0"
+if ($Chat) { $AllowCommands = [switch]$true }
+$Version = "2.16.0"
 # ---- the user's own DWG converter (-DwgConverter) ----
 # The command is split once, at spaces outside double quotes, and its program is found before the bridge starts.
 $Converter = $null
@@ -120,15 +130,16 @@ foreach ($k in @("mysql", "mariadb", "postgres")) {
 $DriverInfo["mongodb"] = @{ name = "PyMongo"; ok = $false; version = ""; via = "python"; package = "pymongo"; needs = "python" }
 $Kinds = @("access", "excel", "sqlserver", "dsn", "odbc", "oledb") + @(@("mysql", "mariadb", "postgres") | Where-Object { $OdbcFor[$_] })
 if ($Port -eq 0) { $Port = Get-Random -Minimum 49152 -Maximum 65535 }
-if ($Token -eq "") {
-  $bytes = New-Object byte[] 18
+function New-Secret([int]$size) {
+  $bytes = New-Object byte[] $size
   (New-Object System.Security.Cryptography.RNGCryptoServiceProvider).GetBytes($bytes)
-  $Token = [Convert]::ToBase64String($bytes).Replace("+", "-").Replace("/", "_").TrimEnd("=")
+  return [Convert]::ToBase64String($bytes).Replace("+", "-").Replace("/", "_").TrimEnd("=")
 }
+if ($Token -eq "") { $Token = New-Secret 18 }
 $listener = New-Object System.Net.HttpListener
 $prefix = "http://127.0.0.1:$Port/"
 $listener.Prefixes.Add($prefix)
-try { $listener.Start() } catch { Write-Output ("Kunde inte lyssna på " + $prefix + " (" + $_.Exception.Message + "). Prova en annan port med -Port."); exit 1 }
+try { $listener.Start() } catch { Write-Output ("Kunde inte lyssna på " + $prefix + " (" + $_.Exception.Message + "). Bryggan kanske redan är igång i ett annat fönster; annars prova en annan port med -Port."); exit 1 }
 Write-Output ("Dataspatium-databasbrygga " + $Version + " lyssnar på " + $prefix)
 Write-Output ("Token: " + $Token)
 Write-Output "Klistra in adressen och token i appen under Inhämta -> Databas via bryggan. Stäng fönstret för att stoppa."
@@ -523,30 +534,47 @@ function Invoke-StoreRoute($ctx, $method, $path, $body, [string]$fileBytes) {
 }
 
 # ---- the command queue (-AllowCommands): programs on this computer -> the app that has Styrning utifrån on ----
-$Commands = @{ Catalog = $null; Seen = [DateTime]::MinValue; Queue = New-Object System.Collections.ArrayList; Items = @{}; Seq = 0 }
+$Commands = @{ Catalog = $null; Seen = [DateTime]::MinValue; Queue = New-Object System.Collections.ArrayList; Items = @{}; Seq = 0; Swept = [DateTime]::UtcNow }
 function Test-CommandsConnected() { return (($null -ne $Commands.Catalog) -and (((Get-Date) - $Commands.Seen).TotalSeconds -lt 90)) }
+# {name, version, session} of a program, by what it says itself (session: one connection of it, no secret): without control characters, and short.
+function Get-Client($info) {
+  $clean = { param($x) $x = ([string]$x -replace '[\p{C}]', '').Trim(); if ($x.Length -gt 60) { $x.Substring(0, 60) } else { $x } }
+  $name = & $clean $info.title; if ($name -eq "") { $name = & $clean $info.name }
+  return @{ name = $name; version = (& $clean $info.version); session = (& $clean $info.session) }
+}
+function Add-Command($name, $commandArgs, $client) {
+  if (-not (Test-CommandsConnected)) { return @{ status = 409; error = "Ingen app är ansluten: öppna Dataspatium, anslut bryggan och slå på Styrning utifrån under Hantera -> Internetåtkomst" } }
+  if ($Commands.Queue.Count -ge 100) { return @{ status = 429; error = "Kön är full" } }
+  $name = ([string]$name).Trim()
+  if ($name -eq "") { return @{ status = 400; error = "Ange name" } }
+  $Commands.Seq++
+  $id = "c" + $Commands.Seq + "-" + ([Guid]::NewGuid().ToString("N").Substring(0, 8))
+  if ($null -eq $commandArgs) { $commandArgs = @{} }
+  $Commands.Items[$id] = @{ id = $id; name = $name; args = $commandArgs; client = $client; state = "queued"; ok = $null; result = $null; error = $null; cancelled = $false; at = [DateTime]::UtcNow; done = $null; owner = "" }
+  [void]$Commands.Queue.Add($id)
+  return @{ status = 202; id = $id }
+}
+function Stop-Command($it) {
+  if ($it.state -eq "queued") { $Commands.Queue.Remove($it.id); $it.state = "cancelled"; $it.cancelled = $true; $it.ok = $false; $it.error = "Avbrutet"; $it.done = [DateTime]::UtcNow; Complete-Mcp $it }
+  elseif ($it.state -eq "running") { $it.state = "cancelling" }
+}
 function Invoke-CommandRoute($ctx, $method, $path, $body) {
   if ($method -eq "GET" -and $path -eq "/commands/catalog") { Send-Json $ctx 200 @{ connected = (Test-CommandsConnected); commands = $(if ($null -eq $Commands.Catalog) { @() } else { @($Commands.Catalog) }); queued = $Commands.Queue.Count }; return }
   if ($method -eq "GET" -and $path -eq "/commands/next") {
     $Commands.Seen = Get-Date
+    # The app runs one command at a time and answers before it asks for the next: one still running was lost with its page.
+    foreach ($it in @($Commands.Items.Values)) { if ($it.state -eq "running" -or $it.state -eq "cancelling") { $it.state = "done"; $it.ok = $false; $it.error = $McpSays.Lost; $it.done = [DateTime]::UtcNow; Complete-Mcp $it } }
     if ($Commands.Queue.Count -gt 0) {
       $id = [string]$Commands.Queue[0]; $Commands.Queue.RemoveAt(0)
       $it = $Commands.Items[$id]; $it.state = "running"
-      Send-Json $ctx 200 @{ id = $id; name = $it.name; args = $it.args }
-    } else { Send-Json $ctx 200 @{} }
+      Send-Json $ctx 200 @{ id = $id; name = $it.name; args = $it.args; client = $it.client; clients = @(Get-McpClients) } 30
+    } else { Send-Json $ctx 200 @{ clients = @(Get-McpClients) } }
     return
   }
   if ($method -eq "POST" -and $path -eq "/commands/catalog") { $Commands.Catalog = @($body.commands); $Commands.Seen = Get-Date; Send-Json $ctx 200 @{ registered = $Commands.Catalog.Count }; return }
   if ($method -eq "POST" -and $path -eq "/commands") {
-    if (-not (Test-CommandsConnected)) { Send-Json $ctx 409 @{ error = "Ingen app är ansluten: öppna Dataspatium, anslut bryggan och slå på Styrning utifrån under Hantera -> Internetåtkomst" }; return }
-    if ($Commands.Queue.Count -ge 100) { Send-Json $ctx 429 @{ error = "Kön är full" }; return }
-    $name = [string]$body.name
-    if ($name.Trim() -eq "") { Send-Json $ctx 400 @{ error = "Ange name" }; return }
-    $Commands.Seq++
-    $id = "c" + $Commands.Seq + "-" + ([Guid]::NewGuid().ToString("N").Substring(0, 8))
-    $Commands.Items[$id] = @{ id = $id; name = $name.Trim(); args = $body.args; state = "queued"; ok = $null; result = $null; error = $null; cancelled = $false }
-    [void]$Commands.Queue.Add($id)
-    Send-Json $ctx 202 @{ id = $id; state = "queued" }
+    $added = Add-Command $body.name $body.args (Get-Client $body.client)
+    if ($added.error) { Send-Json $ctx $added.status @{ error = $added.error } } else { Send-Json $ctx 202 @{ id = $added.id; state = "queued" } }
     return
   }
   if ($method -eq "POST" -and $path -like "/commands/*/result") {
@@ -554,7 +582,8 @@ function Invoke-CommandRoute($ctx, $method, $path, $body) {
     $it = $Commands.Items[$id]
     if ($null -eq $it) { Send-Json $ctx 404 @{ error = "Okänt kommando " + $id }; return }
     $it.cancelled = ($it.state -eq "cancelling")
-    $it.state = "done"; $it.ok = [bool]$body.ok; $it.result = $body.result; $it.error = $body.error; $Commands.Seen = Get-Date
+    $it.state = "done"; $it.ok = [bool]$body.ok; $it.result = $body.result; $it.error = $body.error; $it.done = [DateTime]::UtcNow; $Commands.Seen = Get-Date
+    Complete-Mcp $it
     Send-Json $ctx 200 @{ id = $id; state = "done" }
     return
   }
@@ -562,7 +591,7 @@ function Invoke-CommandRoute($ctx, $method, $path, $body) {
     $id = $path.Substring(10); $id = $id.Substring(0, $id.Length - 7)
     $it = $Commands.Items[$id]
     if ($null -eq $it) { Send-Json $ctx 404 @{ error = "Okänt kommando " + $id }; return }
-    if ($it.state -eq "queued") { $Commands.Queue.Remove($id); $it.state = "cancelled"; $it.cancelled = $true; $it.ok = $false; $it.error = "Avbrutet"; Send-Json $ctx 200 @{ id = $id; state = "cancelled" }; return }
+    if ($it.state -eq "queued") { Stop-Command $it; Send-Json $ctx 200 @{ id = $id; state = "cancelled" }; return }
     if ($it.state -eq "running" -or $it.state -eq "cancelling") { $it.state = "cancelling"; Send-Json $ctx 202 @{ id = $id; state = "cancelling" }; return }
     Send-Json $ctx 409 @{ error = "Kommandot är redan klart"; id = $id; state = $it.state }
     return
@@ -571,14 +600,205 @@ function Invoke-CommandRoute($ctx, $method, $path, $body) {
     $id = $path.Substring(10)
     $it = $Commands.Items[$id]
     if ($null -eq $it) { Send-Json $ctx 404 @{ error = "Okänt kommando " + $id }; return }
+    if ($ctx.Request.Headers["Origin"]) { $Commands.Seen = Get-Date } # the app, about the command it runs: it is there, however long that takes
     Send-Json $ctx 200 @{ id = $it.id; name = $it.name; state = $it.state; ok = $it.ok; result = $it.result; error = $it.error; cancelled = [bool]$it.cancelled }
     return
   }
   Send-Json $ctx 404 @{ error = "Okänd sökväg " + $path }
 }
 
-function Send-Json($ctx, $status, $obj) {
-  $json = $obj | ConvertTo-Json -Depth 8 -Compress
+# ---- an AI chat (-Chat): MCP over HTTP with a key of its own, and the one-time code of the link that opens the app ----
+$Mcp = @{ Key = (New-Secret 18); Sessions = [ordered]@{}; Waits = (New-Object System.Collections.ArrayList); Seconds = $McpWait; StopSeconds = 10; MaxBytes = 16MB; Versions = @("2025-06-18", "2025-03-26", "2024-11-05") }
+$McpWords = "The tools are the commands of the Dataspatium app open on this computer. Read with list_datasets, describe_dataset, read_rows and run_sql before changing anything; a tool that changes something waits until the person has approved it in the app. A tool that takes long answers with the number of its run: read_run gives its answer later, and stop_run stops it."
+$McpSays = @{
+  Running = "The command still runs, or waits for the person's answer in the app. Call read_run with this number for its answer, or stop_run to stop it."
+  Silent = "The app has not been heard from for a while: it may be closed, or busy with the command. "
+  Lost = "The app was closed, loaded anew or disconnected while the command ran, so its answer is gone. Look at the data to see whether it was done."
+  NoRun = "This connection has no run with that number"
+}
+$McpRunTools = @(
+  @{ name = "read_run"; description = "The answer of a command that took long, by the number of its run. It waits a while for the answer, and says so when the command still runs."; readOnly = $true },
+  @{ name = "stop_run"; description = "Stops a command that still runs or waits, by the number of its run. A change is made whole or not at all; the steps of a plan or a flow that were done stay, and the answer names them."; readOnly = $false }
+)
+# The most base64 characters of a picture in an answer, and how each kind of picture begins.
+$MaxPicture = 1000000
+$Pictures = @{ "image/png" = "iVBORw0KGgo"; "image/jpeg" = "/9j/"; "image/webp" = "UklGR" }
+$Pairing = @{ Code = ""; Until = [DateTime]::MinValue; Page = "" }
+# Every character is compared, so that the time says nothing of how far a guess was right.
+function Test-Same([string]$a, [string]$b) {
+  if ($a.Length -ne $b.Length) { return $false }
+  $d = 0; for ($i = 0; $i -lt $a.Length; $i++) { $d = $d -bor ([int]$a[$i] -bxor [int]$b[$i]) }
+  return ($d -eq 0)
+}
+function Remove-LinkPage() { if ($Pairing.Page -ne "") { Remove-Item -LiteralPath $Pairing.Page -Recurse -Force -ErrorAction SilentlyContinue; $Pairing.Page = "" } }
+# The app opened with a new one-time link. Windows drops what stands after # in a file's address, so a page of one line goes there; it is removed when its code no longer holds.
+function Open-App() {
+  Remove-LinkPage
+  $Pairing.Code = New-Secret 18; $Pairing.Until = [DateTime]::UtcNow.AddSeconds(120)
+  $address = $App
+  if ($address -eq "") {
+    $root = Split-Path -Parent $PSScriptRoot
+    $address = $(if ($root -and (Test-Path -LiteralPath (Join-Path $root "src\boot.js"))) { ([Uri](Join-Path $root "index.html")).AbsoluteUri } else { "https://marwiss.github.io/Dataspatium/" })
+  }
+  $link = $address.Split("#")[0] + "#/hantera/bryggan?port=" + $Port + "&kod=" + $Pairing.Code
+  $opened = $false
+  if (-not $NoBrowser) {
+    try {
+      $target = $link
+      if ($link -like "file:*") {
+        $dir = Join-Path ([IO.Path]::GetTempPath()) ("dataspatium-" + [Guid]::NewGuid().ToString("N"))
+        [void][IO.Directory]::CreateDirectory($dir); $Pairing.Page = $dir
+        $target = Join-Path $dir "dataspatium.html"
+        $quoted = ($link | ConvertTo-Json -Compress).Replace("<", "\u003c")
+        [IO.File]::WriteAllText($target, '<!DOCTYPE html><meta charset="utf-8"><title>Dataspatium</title><script>location.replace(' + $quoted + ')</script>', (New-Object Text.UTF8Encoding $false))
+      }
+      Start-Process $target; $opened = $true
+    } catch { }
+  }
+  if ($opened) { Write-Host "Appen öppnas i din webbläsare. Har du den i en annan webbläsare, öppna länken där i stället (gäller en gång, i två minuter):" }
+  else { Write-Host "Öppna länken i webbläsaren där du har appen (gäller en gång, i två minuter):" }
+  Write-Host $link
+  Write-Host "Tryck Enter här för en ny länk, till exempel när appen har laddats om. Stäng fönstret för att stoppa bryggan."
+}
+# Between two requests: Enter in the window gives a new link, an old link's page goes, and a call nobody answered in time is given up.
+function Invoke-Idle() {
+  if ($Chat) {
+    try { while ([Console]::KeyAvailable) { if ([Console]::ReadKey($true).Key -eq "Enter") { Open-App } } } catch { }
+    if ([DateTime]::UtcNow -gt $Pairing.Until) { Remove-LinkPage }
+  }
+  $now = [DateTime]::UtcNow
+  foreach ($w in @($Mcp.Waits)) {
+    if ($now -le $w.until) { continue }
+    $it = $w.it; $Mcp.Waits.Remove($w)
+    # Longer than a program waits: it gets the number of the run, and asks for the answer with read_run.
+    $state = $(if ($w.kind -eq "stop" -or $it.state -eq "cancelling") { "stopping" } else { $it.state })
+    $words = $(if ($w.kind -eq "stop") { "The app stops it as soon as what it is doing is whole. Call read_run to see how it ended." } elseif (Test-CommandsConnected) { $McpSays.Running } else { $McpSays.Silent + $McpSays.Running })
+    Send-McpContent $w.ctx $w.id $true @{ run = $it.id; state = $state; message = $words } $null
+  }
+  # What is done goes after a while, and the oldest first when they are many; what waits or runs stays while the app is there.
+  if (($now - $Commands.Swept).TotalSeconds -lt 30) { return }
+  $Commands.Swept = $now
+  $done = @($Commands.Items.Values | Where-Object { $null -ne $_.done } | Sort-Object { $_.done } -Descending)
+  for ($i = 0; $i -lt $done.Count; $i++) { if ($i -ge 100 -or ($now - $done[$i].done).TotalSeconds -gt 1800) { $Commands.Items.Remove($done[$i].id) } }
+  foreach ($it in @($Commands.Items.Values)) {
+    $age = ($now - $it.at).TotalSeconds
+    if ($null -eq $it.done -and ($age -gt 21600 -or ($age -gt 600 -and -not (Test-CommandsConnected)))) { $Commands.Queue.Remove($it.id); $Commands.Items.Remove($it.id) }
+  }
+}
+function Get-McpClients() { return @($Mcp.Sessions.Values | ForEach-Object { $_.name } | Sort-Object -Unique) }
+function Send-Mcp($ctx, $id, $result) { Send-Json $ctx 200 @{ jsonrpc = "2.0"; id = $id; result = $result } 40 }
+function Send-McpError($ctx, $status, $id, [int]$code, $message) { Send-Json $ctx $status @{ jsonrpc = "2.0"; id = $id; error = @{ code = $code; message = $message } } }
+# The answer of a command as MCP content: a picture ({image: {mime_type, base64, ...}}) is a picture and the rest text.
+function Send-McpContent($ctx, $id, $ok, $result, $fault) {
+  $content = @(); $image = $(if ($ok -and $null -ne $result -and $result -isnot [string] -and $result -isnot [array]) { $result.image } else { $null })
+  if ($null -ne $image -and $image -isnot [string] -and $null -ne $image.base64) {
+    $data = [string]$image.base64; $kind = [string]$image.mime_type
+    if ($data.Length -gt $MaxPicture) { $ok = $false; $fault = "The picture is too large for an answer: " + $data.Length + " characters in base64, and at most " + $MaxPicture + " fit. Ask for a smaller one." }
+    elseif (-not $Pictures.ContainsKey($kind) -or -not $data.StartsWith($Pictures[$kind], [StringComparison]::Ordinal) -or $data.Length % 4 -ne 0 -or $data -cnotmatch '\A[A-Za-z0-9+/]+={0,2}\z') { $ok = $false; $fault = "The app's answer has a picture that cannot be read" }
+    else {
+      $content += @{ type = "image"; data = $data; mimeType = $kind }
+      $image.PSObject.Properties.Remove("base64")
+      # The item keeps its picture, so that read_run can give it again.
+      $text = ConvertTo-Json -InputObject $result -Depth 40 -Compress
+      $image | Add-Member -NotePropertyName base64 -NotePropertyValue $data
+    }
+  }
+  if ($content.Count -eq 0) { $value = $(if ($ok) { $result } else { @{ error = $fault } }); $text = $(if ($null -eq $value) { "null" } else { ConvertTo-Json -InputObject $value -Depth 40 -Compress }) }
+  $content += @{ type = "text"; text = $text }
+  try { Send-Mcp $ctx $id @{ content = @($content); isError = (-not $ok) } } catch { }
+}
+# The answers to the calls that wait for a command: this bridge has one thread, so a call is kept open and answered when the app has.
+function Complete-Mcp($it) {
+  foreach ($w in @($Mcp.Waits)) {
+    if (-not [object]::ReferenceEquals($w.it, $it)) { continue }
+    $Mcp.Waits.Remove($w)
+    if ($w.kind -ne "stop") { Send-McpContent $w.ctx $w.id ([bool]$it.ok) $it.result $it.error }
+    elseif ($it.ok) { Send-McpContent $w.ctx $w.id $true @{ run = $it.id; state = "finished"; message = "The command was done before it could be stopped. Call read_run for its answer." } $null }
+    else { Send-McpContent $w.ctx $w.id $true @{ run = $it.id; state = "stopped"; message = [string]$it.error } $null }
+  }
+}
+# A call that waits for a command: "call" the request that started it, which a cancel from the program names; "read" and "stop" stop nothing when taken back.
+function Add-McpWait($ctx, $id, $it, $kind, $sid) {
+  $slot = $(if ($kind -eq "call") { $sid + " " + (ConvertTo-Json -InputObject $id -Compress) } else { "" })
+  [void]$Mcp.Waits.Add(@{ ctx = $ctx; id = $id; it = $it; kind = $kind; slot = $slot; until = [DateTime]::UtcNow.AddSeconds($(if ($kind -eq "stop") { $Mcp.StopSeconds } else { $Mcp.Seconds })) })
+  if ($it.state -eq "done" -or $it.state -eq "cancelled") { Complete-Mcp $it }
+}
+# The connection ends, and with it what it started: nobody could read the answer or stop it any more.
+function Close-McpSession($sid) {
+  $Mcp.Sessions.Remove($sid)
+  foreach ($it in @($Commands.Items.Values)) { if ($it.owner -ceq $sid) { Stop-Command $it } }
+}
+function Invoke-Mcp($ctx) {
+  $req = $ctx.Request
+  if (-not $AllowCommands) { Send-Json $ctx 403 @{ error = "Bryggan startades utan -Chat eller -AllowCommands" }; return }
+  if (-not (Test-Same ([string]$req.Headers["Authorization"]) ("Bearer " + $Mcp.Key))) { $ctx.Response.AddHeader("WWW-Authenticate", "Bearer"); Send-Json $ctx 401 @{ error = "Fel eller saknad nyckel" }; return }
+  $sid = [string]$req.Headers["Mcp-Session-Id"]
+  $known = ($sid -ne "" -and $Mcp.Sessions.Contains($sid))
+  if ($req.HttpMethod -eq "DELETE") { if ($known) { Close-McpSession $sid }; Send-Json $ctx $(if ($known) { 200 } else { 404 }) @{}; return }
+  if ($req.HttpMethod -ne "POST") { $ctx.Response.Headers.Add("Allow", "POST, DELETE"); Send-Json $ctx 405 @{ error = "Bara POST" }; return }
+  if ($req.ContentLength64 -lt 0 -or $req.ContentLength64 -gt $Mcp.MaxBytes) { Send-Json $ctx 413 @{ error = "Begäran är för stor" }; return }
+  $sr = New-Object IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8); $text = $sr.ReadToEnd(); $sr.Close()
+  $msg = $null; try { $msg = $text | ConvertFrom-Json } catch { Send-McpError $ctx 400 $null -32700 "Parse error"; return }
+  if ($text.TrimStart() -notlike "{*") { Send-McpError $ctx 400 $null -32600 "One JSON-RPC message per request"; return }
+  $id = $msg.id; $method = [string]$msg.method
+  if ($method -eq "initialize" -and $null -ne $id) {
+    $wanted = [string]$msg.params.protocolVersion
+    $who = Get-Client $msg.params.clientInfo; if ($who.name -eq "") { $who.name = "MCP" }
+    while ($Mcp.Sessions.Count -ge 50) { Close-McpSession (@($Mcp.Sessions.Keys)[0]) }
+    $who.session = [Guid]::NewGuid().ToString("N").Substring(0, 16) # tells this connection from another of the same name in the app; it opens nothing
+    $sid = New-Secret 18; $Mcp.Sessions[$sid] = $who
+    $ctx.Response.Headers.Add("Mcp-Session-Id", $sid)
+    Send-Mcp $ctx $id @{ protocolVersion = $(if ($Mcp.Versions -ccontains $wanted) { $wanted } else { $Mcp.Versions[0] }); capabilities = @{ tools = @{ listChanged = $false } }; serverInfo = @{ name = "dataspatium"; version = $Version }; instructions = $McpWords }
+    return
+  }
+  # The bridge was started again: 404 makes the program begin a new session (MCP, Streamable HTTP).
+  if (-not $known) { Send-McpError $ctx $(if ($sid -eq "") { 400 } else { 404 }) $id -32001 "Unknown session: initialize first"; return }
+  if ($null -eq $id) {
+    if ($method -eq "notifications/cancelled") {
+      $slot = $sid + " " + (ConvertTo-Json -InputObject $msg.params.requestId -Compress)
+      foreach ($w in @($Mcp.Waits)) { if ($w.slot -ceq $slot) { Stop-Command $w.it } }
+    }
+    $ctx.Response.StatusCode = 202; $ctx.Response.ContentLength64 = 0; $ctx.Response.OutputStream.Close(); return
+  }
+  if ($method -eq "ping") { Send-Mcp $ctx $id @{}; return }
+  if ($method -eq "tools/list") {
+    $tools = @(foreach ($c in @($Commands.Catalog)) {
+      if ($null -eq $c -or $c.name -eq "read_run" -or $c.name -eq "stop_run") { continue }
+      @{ name = $c.name; description = [string]$c.description + $(if ($c.writes) { " Changes the app: the person approves it in the app before it runs." } else { "" }); inputSchema = $(if ($c.parameters) { $c.parameters } else { @{ type = "object"; properties = @{} } }); annotations = @{ readOnlyHint = (-not $c.writes) } }
+    }) + @(foreach ($c in $McpRunTools) {
+      @{ name = $c.name; description = $c.description; inputSchema = @{ type = "object"; properties = @{ run = @{ type = "string"; description = "the number of the run, as the command's answer gave it" } }; required = @("run") }; annotations = $(if ($c.readOnly) { @{ readOnlyHint = $true } } else { @{ readOnlyHint = $false; destructiveHint = $false } }) }
+    })
+    Send-Mcp $ctx $id @{ tools = $tools }
+    return
+  }
+  if ($method -eq "tools/call") {
+    $name = [string]$msg.params.name
+    if ($name -ceq "read_run" -or $name -ceq "stop_run") {
+      $it = $Commands.Items[[string]$msg.params.arguments.run]
+      if ($null -eq $it -or $it.owner -cne $sid) { Send-McpContent $ctx $id $false $null $McpSays.NoRun; return }
+      if ($name -ceq "stop_run") { Stop-Command $it; Add-McpWait $ctx $id $it "stop" $sid } else { Add-McpWait $ctx $id $it "read" $sid }
+      return
+    }
+    $added = Add-Command $name $msg.params.arguments $Mcp.Sessions[$sid]
+    if ($added.error) { Send-McpContent $ctx $id $false $null $added.error; return }
+    $it = $Commands.Items[$added.id]; $it.owner = $sid
+    Add-McpWait $ctx $id $it "call" $sid
+    return
+  }
+  Send-McpError $ctx 200 $id -32601 ("Method not found: " + $method)
+}
+function Invoke-Pair($ctx) {
+  $req = $ctx.Request
+  if ($req.HttpMethod -ne "POST") { Send-Json $ctx 405 @{ error = "Bara POST" }; return }
+  if ($req.ContentLength64 -lt 0 -or $req.ContentLength64 -gt 1024) { Send-Json $ctx 413 @{ error = "Begäran är för stor" }; return }
+  $sr = New-Object IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8); $text = $sr.ReadToEnd(); $sr.Close()
+  $code = ""; try { $code = [string]($text | ConvertFrom-Json).code } catch { }
+  if ($Pairing.Code -ne "" -and [DateTime]::UtcNow -lt $Pairing.Until -and (Test-Same $Pairing.Code $code)) { $Pairing.Code = ""; Send-Json $ctx 200 @{ token = $Token } }
+  else { Send-Json $ctx 403 @{ error = "Länken har redan använts eller gått ut. Tryck Enter i bryggans fönster för en ny." } }
+}
+
+function Send-Json($ctx, $status, $obj, $depth = 8) {
+  $json = $obj | ConvertTo-Json -Depth $depth -Compress
   $buf = [Text.Encoding]::UTF8.GetBytes($json)
   $ctx.Response.StatusCode = $status
   $ctx.Response.ContentType = "application/json; charset=utf-8"
@@ -1094,13 +1314,19 @@ function Invoke-Relay($b) {
 
 function Add-Log($entry) { [void]$log.Add($entry); if ($log.Count -gt 200) { $log.RemoveAt(0) } }
 
+if ($Chat) { Open-App }
 while ($listener.IsListening) {
-  try { $ctx = $listener.GetContext() } catch { break }
+  try {
+    $next = $listener.GetContextAsync()
+    while (-not $next.AsyncWaitHandle.WaitOne(500)) { Invoke-Idle }
+    $ctx = $next.GetAwaiter().GetResult()
+  } catch { break }
+  Invoke-Idle
   $req = $ctx.Request
   $origin = $req.Headers["Origin"]
   $originOk = $true
   if ($origin) {
-    $originOk = ($AllowOrigins -contains $origin) -or ($origin -like "http://localhost:*") -or ($origin -like "http://127.0.0.1:*") -or ($origin -eq "http://localhost") -or ($origin -eq "http://127.0.0.1")
+    $originOk = ($AllowOrigins -contains $origin) -or ($origin -match '^http://(localhost|127\.0\.0\.1)(:\d{1,5})?$')
     if ($originOk) {
       $ctx.Response.Headers.Add("Access-Control-Allow-Origin", $origin)
       $ctx.Response.Headers.Add("Vary", "Origin")
@@ -1111,10 +1337,14 @@ while ($listener.IsListening) {
     }
   }
   try {
+    # An AI program on this computer, never a page: a browser says its Origin and is refused whatever it is.
+    if ($req.Url.AbsolutePath -ceq "/mcp" -and $null -ne $origin) { Send-Json $ctx 403 @{ error = "/mcp är för program på datorn, inte för webbsidor" }; continue }
     if (-not $originOk) { Send-Json $ctx 403 @{ error = "Ursprunget tillåts inte: " + $origin }; continue }
     if ($req.HttpMethod -eq "OPTIONS") { $ctx.Response.StatusCode = 204; $ctx.Response.OutputStream.Close(); continue }
     $hostName = [string]$req.UserHostName
-    if (-not ($hostName -like "127.0.0.1*" -or $hostName -like "localhost*")) { Send-Json $ctx 403 @{ error = "Bara 127.0.0.1" }; continue }
+    if ($hostName -notmatch '^(127\.0\.0\.1|localhost)(:\d{1,5})?$') { Send-Json $ctx 403 @{ error = "Bara 127.0.0.1" }; continue }
+    if ($req.Url.AbsolutePath -ceq "/mcp") { Invoke-Mcp $ctx; continue }
+    if ($req.Url.AbsolutePath -ceq "/pair") { Invoke-Pair $ctx; continue }
     $auth = $req.Headers["Authorization"]
     if ($auth -cne ("Bearer " + $Token)) { Send-Json $ctx 401 @{ error = "Fel eller saknad token" }; continue }
     $path = $req.Url.AbsolutePath
@@ -1132,7 +1362,8 @@ while ($listener.IsListening) {
     $body = $null
     $fileBytes = ""
     if ($req.HasEntityBody) {
-      $sr = New-Object IO.StreamReader($req.InputStream, $req.ContentEncoding); $text = $sr.ReadToEnd(); $sr.Close()
+      # JSON is UTF-8 whatever the header leaves unsaid; ContentEncoding would then be the computer's own code page.
+      $sr = New-Object IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8); $text = $sr.ReadToEnd(); $sr.Close()
       # A model's base64 is taken out before the rest is read as JSON, so that ConvertFrom-Json only meets the small fields.
       if ($isEdit -or $isStore -or $isConvert) { $m = [regex]::Match($text, '"bytes"\s*:\s*"([A-Za-z0-9+/=]*)"'); if ($m.Success) { $fileBytes = $m.Groups[1].Value; $text = $text.Remove($m.Index, $m.Length).Insert($m.Index, '"bytes":""') } }
       if ($text.Trim() -ne "") { $body = $text | ConvertFrom-Json }
@@ -1185,6 +1416,8 @@ while ($listener.IsListening) {
         Add-Log @{ at = (Get-Date).ToString("s"); kind = "fetch"; host = $(if ($where) { $where.Host } else { "" }); path = $(if ($where) { $where.AbsolutePath } else { "" }); status = $logged }
         Send-Json $ctx $r.status $r.result
       }
+      # What the app puts in the text for an AI program: the address and the key that opens /mcp and nothing else.
+      "/chat" { if ($AllowCommands) { Send-Json $ctx 200 @{ url = $prefix + "mcp"; key = $Mcp.Key; clients = @(Get-McpClients) } } else { Send-Json $ctx 403 @{ error = "Bryggan startades utan -AllowCommands" } } }
       "/log" { Send-Json $ctx 200 @{ entries = $log } }
       "/stop" { Send-Json $ctx 200 @{ stopping = $true }; $listener.Stop() }
       default { Send-Json $ctx 404 @{ error = "Okänd sökväg " + $path } }
@@ -1201,4 +1434,5 @@ if ($AllowEdit) {
   foreach ($it in $Edits.Items.Values) { if ($it.proc.HasExited) { Remove-Item -LiteralPath $it.folder -Recurse -Force -ErrorAction SilentlyContinue } }
   if (@(Get-ChildItem -LiteralPath $Edits.Root -Force -ErrorAction SilentlyContinue).Count -eq 0) { Remove-Item -LiteralPath $Edits.Root -Force -ErrorAction SilentlyContinue }
 }
+Remove-LinkPage
 Write-Output "Bryggan har stoppats."

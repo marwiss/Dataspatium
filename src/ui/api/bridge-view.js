@@ -330,6 +330,8 @@
       function render() {
         if (destroyed) return;
         const connected = bridge.isConnected() && state.info;
+        // The extension for Claude Desktop (extension/) is a way in for an AI chat and opens no databases.
+        const databases = connected && !connected.extension;
         if (!!connected !== was) { was = !!connected; if (options.onConnected) options.onConnected(); }
         replace(el,
           h('div', { class: 'dm-page-head' }, h('h1', null, icons.icon('database', 20), t('bridge.title'))),
@@ -338,10 +340,11 @@
           h('p', { class: 'dm-help', 'data-bridge-uses': '', text: t('bridge.uses') }),
           connectionCard(),
           state.error ? h('p', { class: 'dm-error', text: state.error }) : null, consentWay.button(state.error, () => again()),
-          connected ? sourceCard() : null,
+          connected && !databases ? h('p', { 'data-bridge-chat-only': '', text: t('bridge.chat.only') }) : null,
+          databases ? sourceCard() : null,
           connected && state.tables ? tablesCard() : null,
           connected && state.preview ? previewCard() : null,
-          connected ? sqlCard() : null);
+          databases ? sqlCard() : null);
       }
 
       return { el, state, start, select, destroy, render, connect, loadTables, selectTable, importSelected, runSql, importSql };

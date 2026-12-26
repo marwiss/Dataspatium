@@ -50,6 +50,45 @@
   ],
   "i18n": {
     "en": {"name": "Air quality (Swedish EPA data host)", "publisher": "Swedish Environmental Protection Agency, data host SMHI", "description": "Measurements of air pollutants (NO2, PM10, PM2.5, ozone and more) from Sweden's measuring stations. List stations and time series, then fetch values for a time series and a time interval.", "endpoints": {"stations": {"name": "Measuring stations"}, "timeseries": {"name": "Time series", "description": "The time series of one station with substance, unit and period. The id column is used to fetch values. The whole list for all stations is too large for the service to deliver.", "params": {"phenomenon": {"label": "Substance (id, optional)"}, "feature": {"label": "Station (station_id from the Measuring stations list)"}}}, "data": {"name": "Values for a time series", "params": {"id": {"label": "Time series (id from the Time series list)"}, "timespan": {"label": "Time interval (ISO 8601)", "help": "Start/end, or a duration and an end time such as PT24H/2026-11-02T00:00:00Z."}}}}, "dataset": {"stations": "Air quality measuring stations", "timeseries": "Air quality time series", "data": "Air quality time series {id}"}},
+    "de": {
+      "name": "Luftqualität (Datenstelle von Naturvårdsverket)",
+      "publisher": "Naturvårdsverket (schwedisches Umweltamt), Datenstelle SMHI",
+      "description": "Messwerte von Luftschadstoffen (NO2, PM10, PM2.5, Ozon und mehr) von den Messstationen Schwedens. Stationen und Zeitreihen auflisten und danach Werte für eine Zeitreihe und einen Zeitraum abrufen.",
+      "endpoints": {
+        "stations": {
+          "name": "Messstationen"
+        },
+        "timeseries": {
+          "name": "Zeitreihen",
+          "description": "Die Zeitreihen einer Station mit Stoff, Einheit und Periode. Mit der Spalte id werden die Werte abgerufen. Die ganze Liste für alle Stationen ist für den Dienst zu groß.",
+          "params": {
+            "phenomenon": {
+              "label": "Stoff (Kennung, freiwillig)"
+            },
+            "feature": {
+              "label": "Station (station_id aus der Liste „Messstationen“)"
+            }
+          }
+        },
+        "data": {
+          "name": "Werte einer Zeitreihe",
+          "params": {
+            "id": {
+              "label": "Zeitreihe (id aus der Liste „Zeitreihen“)"
+            },
+            "timespan": {
+              "label": "Zeitraum (ISO 8601)",
+              "help": "Anfang/Ende oder eine Dauer und ein Endzeitpunkt wie PT24H/2026-11-02T00:00:00Z."
+            }
+          }
+        }
+      },
+      "dataset": {
+        "stations": "Luftqualität Messstationen",
+        "timeseries": "Luftqualität Zeitreihen",
+        "data": "Luftqualität Zeitreihe {id}"
+      }
+    },
     "da": {"name": "Luftkvalitet (svensk miljømyndigheds dataværtskab)", "publisher": "Naturvårdsverket, dataværtskab SMHI", "description": "Målinger af luftforurening (NO2, PM10, PM2,5, ozon med mere) fra Sveriges målestationer. Vis stationer og tidsserier, og hent derefter værdier for en tidsserie og et tidsinterval.", "endpoints": {"stations": {"name": "Målestationer"}, "timeseries": {"name": "Tidsserier", "params": {"phenomenon": {"label": "Stof (id, valgfrit)"}}}, "data": {"name": "Værdier for en tidsserie", "params": {"id": {"label": "Tidsserie (id fra listen Tidsserier)"}, "timespan": {"label": "Tidsinterval (ISO 8601)", "help": "Start/slut eller en varighed og et sluttidspunkt som PT24H/2026-11-02T00:00:00Z."}}}}, "dataset": {"stations": "Luftkvalitet målestationer", "timeseries": "Luftkvalitet tidsserier", "data": "Luftkvalitet tidsserie {id}"}},
     "nb": {"name": "Luftkvalitet (svensk miljømyndighets dataverttjeneste)", "publisher": "Naturvårdsverket, dataverttjeneste SMHI", "description": "Målinger av luftforurensninger (NO2, PM10, PM2,5, ozon med mer) fra Sveriges målestasjoner. List stasjoner og tidsserier, og hent deretter verdier for en tidsserie og et tidsintervall.", "endpoints": {"stations": {"name": "Målestasjoner"}, "timeseries": {"name": "Tidsserier", "params": {"phenomenon": {"label": "Stoff (id, valgfritt)"}}}, "data": {"name": "Verdier for en tidsserie", "params": {"id": {"label": "Tidsserie (id fra listen Tidsserier)"}, "timespan": {"label": "Tidsintervall (ISO 8601)", "help": "Start/slutt, eller en varighet og et sluttidspunkt som PT24H/2026-11-02T00:00:00Z."}}}}, "dataset": {"stations": "Luftkvalitet målestasjoner", "timeseries": "Luftkvalitet tidsserier", "data": "Luftkvalitet tidsserie {id}"}},
     "fi": {"name": "Ilmanlaatu (Ruotsin ympäristöviraston datapalvelu)", "publisher": "Naturvårdsverket, datapalvelu SMHI", "description": "Ilman epäpuhtauksien (NO2, PM10, PM2,5, otsoni ja muut) mittaukset Ruotsin mittausasemilta. Luettele asemat ja aikasarjat ja nouda sitten arvot aikasarjalle ja aikavälille.", "endpoints": {"stations": {"name": "Mittausasemat"}, "timeseries": {"name": "Aikasarjat", "params": {"phenomenon": {"label": "Aine (id, valinnainen)"}}}, "data": {"name": "Aikasarjan arvot", "params": {"id": {"label": "Aikasarja (id luettelosta Aikasarjat)"}, "timespan": {"label": "Aikaväli (ISO 8601)", "help": "Alku/loppu tai kesto ja loppuaika, kuten PT24H/2026-11-02T00:00:00Z."}}}}, "dataset": {"stations": "Ilmanlaatu mittausasemat", "timeseries": "Ilmanlaatu aikasarjat", "data": "Ilmanlaatu aikasarja {id}"}},

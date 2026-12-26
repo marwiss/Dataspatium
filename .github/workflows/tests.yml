@@ -18,7 +18,7 @@
 # containers the same way (tools/check_dataregium.py), in tier 2 with PostgreSQL alone and with people and passwords made in the run; one with
 # [dataregium-graph] tries what belongs to tier 3 against a server with Neo4j too, and both words both. [dataregium-large] has models of 300 and 500 MB
 # changed and checked by that server, and says what it took (P-2108). One with [startfil] installs that server with its own start file on
-# a Windows and a Linux machine and tries Anslut there in their browsers (tools/check_startfile.py). One with [program] has the app's files opened in other programs on Linux
+# a Windows and a Linux machine and tries Anslut there in their browsers (tools/check_startfile.py). One with [chatt] tries the way in for an AI chat on three systems (tools/check_bridge.py, tools/build_extension.py). One with [program] has the app's files opened in other programs on Linux
 # (tools/check_programs.py): FreeCAD, LibreCAD (GPL-2.0), GDAL (MIT), Blender with Bonsai (GPL-3.0) and the formats' own validators, which too are
 # only run there, and so does a pushed tag v*, with walls whose volumes are known, edits in Bonsai and an answered BCF file (P-1458); at a tag
 # it informs and stops nothing. The programs' archives are kept in GitHub's cache, which the job "kept" fills on main every fifth day.
@@ -117,6 +117,8 @@ jobs:
           python -I tools/plan_run.py --check
           if ($LASTEXITCODE) { exit 1 }
           python -I tools/release_zip.py --check
+          if ($LASTEXITCODE) { exit 1 }
+          python -I tools/build_extension.py --check
           exit $LASTEXITCODE
       # The checkout has one commit, so the files are read as they are, not the lines a push adds; the list of names is not here.
       - name: Secrets, identity, mail addresses, conflict markers, syntax and written files
@@ -460,6 +462,42 @@ jobs:
           path: ${{ runner.temp }}/startfile
           retention-days: 3
           if-no-files-found: warn
+  chat:
+    # The way in for an AI chat (P-2834): both bridges, the extension for Claude Desktop, and the start files with the machine's own browser.
+    if: startsWith(github.ref, 'refs/heads/prov/') && contains(github.event.head_commit.message, '[chatt]')
+    name: an AI chat's way in on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04, macos-26]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          py=python3; screen=
+          if [ "$RUNNER_OS" = Windows ]; then py=python; fi
+          if [ "$RUNNER_OS" = Linux ]; then # Chrome is the default there and does not start on this machine, so Firefox is made the default.
+            screen='xvfb-run -a'; mkdir -p ~/.local/share/applications
+            printf '[Desktop Entry]\nType=Application\nName=Firefox\nExec=/usr/bin/firefox %%u\nMimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;\n' > ~/.local/share/applications/check-firefox.desktop
+            for type in text/html x-scheme-handler/http x-scheme-handler/https; do xdg-mime default check-firefox.desktop $type; done; export BROWSER=/usr/bin/firefox
+          fi
+          code=0
+          { $py -I tools/build_extension.py --check || code=1
+            $py -I tools/check_bridge.py chat || code=1
+            if [ "$RUNNER_OS" = Windows ]; then $py -I tools/check_bridge.py chat-ps || code=1; fi
+            $screen $py -I tools/check_bridge.py start || code=1; } > "$RUNNER_TEMP/result.txt" 2>&1
+          cat "$RUNNER_TEMP/result.txt"
+          { echo '```'; cut -c1-900 "$RUNNER_TEMP/result.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
   webkit:
     # After "checks", which a run that is stopped while Safari is at it then has (P-1427); what they say does not matter here.
     needs: [plan, checks]

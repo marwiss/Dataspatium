@@ -312,6 +312,7 @@
     'src/data/kinds.js', 'src/data/column-names.js',
     'src/data/layer-kind.js',
     'src/data/open-in.js',
+    'src/data/ai-marks.js',
     'src/data/dangling.js',
     'src/data/selection.js',
     'src/data/shown.js',
@@ -814,10 +815,14 @@
       'src/data/flows.js',
       'src/data/command-register.js',
       'src/data/check-register.js', 'src/data/check-answer.js',
-      'src/data/commands-places.js', 'src/data/commands-sources.js', 'src/data/commands-flows.js', 'src/data/commands-shared.js', 'src/data/commands-figures.js', 'src/data/command-files.js',
+      'src/data/commands-places.js', 'src/data/commands-sources.js', 'src/data/commands-flows.js', 'src/data/commands-shared.js', 'src/data/commands-figures.js', 'src/data/command-files.js', 'src/data/commands-underlays.js', 'src/data/commands-issues.js', 'src/data/sheet-settings.js', 'src/data/sheet-sets.js', 'src/data/commands-sheets.js',
+      'src/data/ai-changes.js', 'src/data/ai-log.js',
       'src/data/commands.js',
+      'src/ui/ai/ai-work.js', 'src/ui/ai/ai-log-view.js',
       'src/ui/flows/flows-view.js',
     ] },
+    // An AI program on the computer beside the app (P-2834): the bridge's one-time link and the text to paste.
+    { name: 'chat', needs: [], scripts: ['src/ui/settings/chat-dialog.js'] },
     // Hantera's library: what comes with the app and the person's own, to add to the workspace.
     { name: 'library', needs: ['recipes', 'flows'], scripts: [
       'src/data/library.js',
@@ -832,6 +837,7 @@
       'src/io/dxf-places.js',
       'src/docgen/plan-description.js', 'src/docgen/plan-interpretation.js', 'src/io/exporters/model-shapes.js', 'src/io/exporters/storey-files.js',
       'src/io/export-kinds.js',
+      'src/io/export-choice.js',
       'src/io/exporters/word-sections.js',
       'src/io/exporters/plan-delivery.js',
       'src/io/exporters/detaljplan.js',
@@ -1087,6 +1093,7 @@
       'src/ui/bearbeta/plan-measure.js',
       'src/ui/bearbeta/map-measure.js',
       'src/ui/bearbeta/kept-view.js',
+      'src/ui/ai/map-marks.js',
       'src/ui/bearbeta/map-view.js',
       'src/ui/bearbeta/edit-apps.js',
       'src/ui/bearbeta/inspector-sections.js',
@@ -1183,7 +1190,7 @@
       'src/data/op-review.js',
       'src/ui/bearbeta/plan-op-finish.js',
       'src/ui/bearbeta/plan-op-digitise.js',
-      'src/data/underlay-drawing.js',
+      'src/data/underlay-drawing.js', 'src/data/drawing-finds.js', 'src/data/drawing-look.js',
       'src/ui/bearbeta/drawing-parts.js',
       'src/ui/bearbeta/page-storeys.js',
       // Modell ur foton (P-153): cameras and points solved from marks in photos, the parts they say, and pictures out of a film.
@@ -1465,6 +1472,7 @@
       'src/ui/kinds/proposal-rows.js',
       'src/ui/kinds/import-card.js',
       'src/ui/kinds/suspects-card.js',
+      'src/analysis/drawing-check.js', 'src/ui/kinds/drawing-check-card.js',
       'src/ui/kinds/rooms-card.js',
       'src/analysis/network-mends.js',
       'src/ui/kinds/network-mends.js',
@@ -1547,6 +1555,7 @@
       'src/viz/sheet-cells.js',
       'src/viz/model-ground.js',
       'src/viz/model-sheets.js',
+      'src/viz/sheet-clashes.js', 'src/ui/kinds/sheet-clash-card.js',
       'src/io/exporters/bonsai-drawings.js', 'src/io/exporters/model-view.js',
       'src/viz/drawing-set.js',
       'src/viz/overview-map.js',
@@ -1694,10 +1703,10 @@
       'src/ui/viz/drawing-pick.js',
       'src/ui/viz/drawing-tags.js',
       'src/ui/viz/drawing-services.js',
-      'src/ui/viz/drawing-linked.js',
+      'src/ui/viz/drawing-linked.js', 'src/ui/viz/drawing-look.js',
       'src/ui/viz/drawing-block.js',
       'src/ui/viz/drawing-rooms.js', 'src/data/cross-sections.js', 'src/ui/viz/section-browser.js', 'src/ui/viz/profile-fields.js', 'src/ui/viz/sheet-run-form.js',
-      'src/ui/viz/drawing-form.js',
+      'src/ui/viz/drawing-clashes.js', 'src/ui/viz/drawing-form.js',
       'src/ui/viz/model-chart-panel.js',
       'src/ui/viz/gallery.js',
       'src/ui/viz/present.js',
@@ -1857,7 +1866,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.3.0-20261225-2355';
+  const BUILD = 'dataspatium-0.3.0-20261226-0036';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

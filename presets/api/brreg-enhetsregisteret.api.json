@@ -45,6 +45,39 @@
   ],
   "i18n": {
     "en": { "name": "Central Coordinating Register for Legal Entities (Brønnøysund)", "publisher": "Brønnøysund Register Centre", "description": "Norway's register of companies, associations and public bodies: name, organisation number, organisation form, address, industry, number of employees and registration date. Search by name, municipality, organisation form or industry code; at most 10,000 hits per search.", "endpoints": { "enheter": { "name": "Search entities", "description": "Companies and organisations matching the criteria. At least one criterion is needed.", "params": { "navn": { "label": "Name (part of)" }, "kommunenummer": { "label": "Municipality number" }, "organisasjonsform": { "label": "Organisation form (code)", "help": "For example AS, ENK, ANS, KOMM, STAT or FLI." }, "naeringskode": { "label": "Industry code (NACE)" } } }, "kommuner": { "name": "Municipalities", "description": "Norway's municipalities with number and name." } }, "dataset": { "kommuner": "Norwegian municipalities (Enhetsregisteret)" } },
+    "de": {
+      "name": "Zentrales Register der Rechtsträger (Brønnøysund)",
+      "publisher": "Registerzentrum Brønnøysund",
+      "description": "Das norwegische Register der Unternehmen, Vereine und öffentlichen Stellen: Name, Organisationsnummer, Rechtsform, Adresse, Branche, Zahl der Beschäftigten und Datum der Eintragung. Suche nach Name, Gemeinde, Rechtsform oder Branchencode; höchstens 10 000 Treffer je Suche.",
+      "endpoints": {
+        "enheter": {
+          "name": "Rechtsträger suchen",
+          "description": "Unternehmen und Organisationen, die den Kriterien entsprechen. Mindestens ein Kriterium ist nötig.",
+          "params": {
+            "navn": {
+              "label": "Name (Teil davon)"
+            },
+            "kommunenummer": {
+              "label": "Gemeindenummer"
+            },
+            "organisasjonsform": {
+              "label": "Rechtsform (Code)",
+              "help": "Zum Beispiel AS, ENK, ANS, KOMM, STAT oder FLI."
+            },
+            "naeringskode": {
+              "label": "Branchencode (NACE)"
+            }
+          }
+        },
+        "kommuner": {
+          "name": "Gemeinden",
+          "description": "Die Gemeinden Norwegens mit Nummer und Name."
+        }
+      },
+      "dataset": {
+        "kommuner": "Norwegische Gemeinden (Enhetsregisteret)"
+      }
+    },
     "da": { "name": "Enhetsregisteret (Brønnøysundregistrene)", "publisher": "Brønnøysundregistrene", "description": "Norges register over virksomheder, foreninger og offentlige organer: navn, organisationsnummer, organisationsform, adresse, branche, antal ansatte og registreringsdato. Søg på navn, kommune, organisationsform eller branchekode; højst 10 000 træffere pr. søgning.", "endpoints": { "enheter": { "name": "Søg enheder", "description": "Virksomheder og organisationer, der matcher søgekriterierne. Mindst ét kriterium kræves.", "params": { "navn": { "label": "Navn (del af)" }, "kommunenummer": { "label": "Kommunenummer" }, "organisasjonsform": { "label": "Organisationsform (kode)", "help": "For eksempel AS, ENK, ANS, KOMM, STAT eller FLI." }, "naeringskode": { "label": "Branchekode (NACE)" } } }, "kommuner": { "name": "Kommuner", "description": "Norges kommuner med kommunenummer og navn." } }, "dataset": { "kommuner": "Norske kommuner (Enhetsregisteret)" } },
     "nb": { "name": "Enhetsregisteret (Brønnøysundregistrene)", "publisher": "Brønnøysundregistrene", "description": "Norges register over foretak, foreninger og offentlige organer: navn, organisasjonsnummer, organisasjonsform, adresse, næringskode, antall ansatte og registreringsdato. Søk på navn, kommune, organisasjonsform eller næringskode; høyst 10 000 treff per søk.", "endpoints": { "enheter": { "name": "Søk enheter", "description": "Foretak og organisasjoner som matcher søkekriteriene. Minst ett kriterium trengs.", "params": { "navn": { "label": "Navn (del av)" }, "kommunenummer": { "label": "Kommunenummer" }, "organisasjonsform": { "label": "Organisasjonsform (kode)", "help": "For eksempel AS, ENK, ANS, KOMM, STAT eller FLI." }, "naeringskode": { "label": "Næringskode (NACE)" } } }, "kommuner": { "name": "Kommuner", "description": "Norges kommuner med kommunenummer og navn." } }, "dataset": { "kommuner": "Norske kommuner (Enhetsregisteret)" } },
     "fi": { "name": "Enhetsregisteret (Norjan yritysrekisteri)", "publisher": "Brønnøysundregistrene", "description": "Norjan yritysten, yhdistysten ja julkisten toimijoiden rekisteri: nimi, organisaationumero, yhtiömuoto, osoite, toimiala, työntekijämäärä ja rekisteröintipäivä. Hae nimellä, kunnalla, yhtiömuodolla tai toimialakoodilla; enintään 10 000 osumaa per haku.", "endpoints": { "enheter": { "name": "Hae yksiköitä", "description": "Hakuehtoja vastaavat yritykset ja organisaatiot. Vähintään yksi ehto tarvitaan.", "params": { "navn": { "label": "Nimi (osa)" }, "kommunenummer": { "label": "Kuntanumero" }, "organisasjonsform": { "label": "Yhtiömuoto (koodi)", "help": "Esimerkiksi AS, ENK, ANS, KOMM, STAT tai FLI." }, "naeringskode": { "label": "Toimialakoodi (NACE)" } } }, "kommuner": { "name": "Kunnat", "description": "Norjan kunnat numeroineen ja nimineen." } }, "dataset": { "kommuner": "Norjan kunnat (Enhetsregisteret)" } },

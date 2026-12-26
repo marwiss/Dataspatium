@@ -1,7 +1,7 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * The commands for a dataset against its saved versions, a model's quantities and its climate impact (P-2765, B-404). data/commands
+ * The commands for a dataset's saved versions, a model's quantities and its climate impact (P-2765, B-404). data/commands
  * calls `add` with its own `define` and references; the posts are in data/command-register. Each asks the module that the interface
  * asks, and none starts Python or the net. Two model datasets are compared by the core (compare_versions); here a dataset of any kind
  * is held against a version saved of itself, and its kind says what is told beside the rows and columns: the elements, groups,
@@ -32,14 +32,42 @@
       };
 
       // ---------------------------------------------------------------------------- the versions
+      const about = (v) => ({ number: v.n, label: v.label || t('datasets.version.n', { n: v.n }), saved_at: v.ts || null });
+      /** A saved version by its number, or the latest. */
+      const versionOf = (d, saved, n) => {
+        if (!saved.length) throw new Error(t('commands.err.version.none', { name: d.name })); const v = n ? saved.find((x) => x.n === n) : saved.reduce((x, y) => (y.n > x.n ? y : x));
+        if (!v) throw new Error(t('commands.err.version', { n, list: saved.map((x) => x.n).join(', ') })); return v;
+      };
+      /** What a version holds, in its kind's units; those from before 2.19 only know their rows. */
+      const holding = (v) => Object.assign(about(v), { holds: v.facts ? D.require('data/kinds').summary(v.facts) : t('common.rows', { n: v.rowCount || 0 }), bytes: v.byteSize || 0 });
+      const ownHistory = (d) => !!D.require('data/kinds').of(d).ownHistory;
+      define({
+        name: 'list_versions',
+        async run(a) { const d = await dataset(a.dataset); return { dataset: d.name, versions: (await datasets.lookVersions(d.id)).slice().sort((x, y) => y.n - x.n).map(holding) }; },
+      });
+      define({
+        name: 'create_version',
+        async run(a) {
+          const d = await dataset(a.dataset); if (ownHistory(d)) throw new Error(t('versions.own.history'));
+          return { dataset: d.name, version: holding(await datasets.snapshot(d.id, String(a.label || '').trim())) };
+        },
+      });
+      define({
+        name: 'restore_version',
+        async run(a) {
+          const d = await dataset(a.dataset); const v = versionOf(d, await datasets.lookVersions(d.id, true), a.version);
+          const waiting = d.kind === 'model' && D.has('data/model-drafts') ? await D.require('data/model-drafts').count(d.id).catch(() => 0) : 0;
+          // What it was is kept as a version: going back is no step of the recipe, and undo does not take it back.
+          const kept = ownHistory(d) ? null : about(await datasets.snapshot(d.id, t('commands.version.before', { label: about(v).label })));
+          await datasets.restoreVersion(d.id, v.n);
+          return { dataset: d.name, version: holding(v), kept, waiting_steps: waiting };
+        },
+      });
       define({
         name: 'compare_saved_version',
         async run(a, ctx = {}) {
           const d = await dataset(a.dataset); const saved = await datasets.lookVersions(d.id); const most = a.limit || MAX;
-          const about = (v) => ({ number: v.n, label: v.label || t('datasets.version.n', { n: v.n }), saved_at: v.ts || null });
-          if (!saved.length) throw new Error(t('commands.err.version.none', { name: d.name }));
-          const v = a.version ? saved.find((x) => x.n === a.version) : saved.reduce((x, y) => (y.n > x.n ? y : x));
-          if (!v) throw new Error(t('commands.err.version', { n: a.version, list: saved.map((x) => x.n).join(', ') }));
+          const v = versionOf(d, saved, a.version);
           const c = await datasets.compareVersion(d.id, v.n);
           const out = { dataset: d.name, kind: d.kind || 'table', version: about(v), versions: saved.map(about), rows: { then: c.rowsThen, now: c.rowsNow },
             columns: { added: c.added, removed: c.removed, retyped: c.retyped.map((x) => ({ name: x.name, then: x.from, now: x.to })) } };

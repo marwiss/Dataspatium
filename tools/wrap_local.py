@@ -63,7 +63,7 @@ LOCAL_GZIP_GLOBS = [
 # The handbook shown by ui/help: user documents in reading order (same list as DOCS in src/ui/help/help-panel.js).
 # A guide lies in presets/help/<lang>/; the licences and the security, which the repository shows too, in docs/<lang>/.
 HELP_DOCS = [
-    "kom-igang", "testa", "ifc-klasser", "fraga-modellen", "ofullstandigt-underlag", "anvandarguide", "lagen", "kallor", "format", "soka", "bearbeta", "analysera",
+    "kom-igang", "testa", "ifc-klasser", "fraga-modellen", "ai-chatt", "ofullstandigt-underlag", "anvandarguide", "lagen", "kallor", "format", "soka", "bearbeta", "analysera",
     "visualisera", "grafer", "dokument", "floden", "insamling", "kartor", "planer", "cad-bim", "modellera", "kontrollera", "mangder", "ai", "arenden",
     "dela", "server", "faq", "kommandon", "modelloperationer", "licenser", "sakerhet",
 ]

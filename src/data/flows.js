@@ -294,7 +294,9 @@
             const all = exporter.formatsFor(ds, { selection: !!(now && now.datasetId === ds.id && now.rowids.length) }); const fmt = all.find((f) => f.id === id);
             if (!fmt) throw new Error(t('commands.err.format', { format: id, name: ds.name, formats: all.filter((f) => !f.unavailable).map((f) => f.id).join(', ') }));
             if (fmt.unavailable) throw new Error(`${t(fmt.key)}: ${t(fmt.unavailable)}`);
-            const out = await exporter.exportDataset(ds.id, id);
+            // A part of a model's sheets, or another paper and scale (io/export-choice), as a command asks for it.
+            const chosen = ['sheets', 'storeys', 'paper', 'scale'].some((k) => p[k]) ? await D.ensure(['export'], () => D.require('io/export-choice').of(ds.id, id, p)) : null;
+            const out = await exporter.exportDataset(ds.id, id, chosen || undefined);
             return { message: t('flows.done.file', { name: out.filename }), files: [{ name: out.filename, blob: out.blob }], problems: out.note ? [out.note] : [] };
           },
         },

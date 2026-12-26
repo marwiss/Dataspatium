@@ -27,6 +27,11 @@
       "description": "Forestry geodata: key habitats, felling notifications, natural values and more. Choose a service and layer and fetch the features; limit by an area.",
       "notes": "The layers are read from the service when the source is opened (GetCapabilities or the service directory). Answers are GeoJSON in WGS 84 and open as maps."
     },
+    "de": {
+      "name": "Skogsstyrelsen Geodaten (ArcGIS)",
+      "description": "Geodaten der schwedischen Forstbehörde: Schlüsselbiotope, Anmeldungen von Holzeinschlag, Naturwerte und mehr. Dienst und Ebene wählen und die Objekte abrufen; auf ein Gebiet begrenzen.",
+      "notes": "Die Ebenen werden beim Öffnen der Quelle vom Dienst gelesen (GetCapabilities oder das Dienstverzeichnis). Die Antworten sind GeoJSON in WGS 84 und öffnen sich als Karten."
+    },
     "da": {
       "name": "Skogsstyrelsen geodata (ArcGIS)",
       "description": "Skovlige geodata fra Skogsstyrelsen: nøglebiotoper, fældningsanmeldelser, naturværdier med mere. Vælg tjeneste og lag og hent objekterne; begræns med et område.",
