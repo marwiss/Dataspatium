@@ -41792,7 +41792,7 @@
     'germany.atleast': 'at least {value}',
     'germany.noplan': 'The building stands in no German plan of the workspace. Import the plan as XPlanGML to check the use of the plot, storeys and heights.',
     'germany.noplace': 'The model has no place on the map, so neither a plan nor a boundary can be checked. Set it with Place on the map.',
-    'germany.parcels.credit': 'Source: {credit}.',
+    'germany.parcels.credit': 'Source of the parcels: {credit}. The data are processed by the app, which has worked out the distances.',
     'germany.parcels': 'Parcels: {names}',
     'germany.check.use': 'Use of the plot and storeys',
     'germany.check.heights': 'The plan\'s heights',
