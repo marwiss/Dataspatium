@@ -13577,6 +13577,8 @@
     'commands.do.copy_dataset': 'Copy {name}',
     'commands.do.delete_dataset': 'Move {name} to the trash',
     'commands.do.export_package': 'Make the package {name}',
+    'commands.do.export_logbook': 'Make the logbook of {name}',
+    'commands.logbook.box': 'Other datasets go along only in the container: have icdd among formats, or leave with_datasets out.',
     'commands.do.list_type_libraries': 'List the type libraries',
     'commands.do.read_section': 'Read the section {name} of the building regulations',
     'commands.do.search_bsdd': 'Search for {name} in bSDD',

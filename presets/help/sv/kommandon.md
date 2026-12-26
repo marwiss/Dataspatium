@@ -3922,6 +3922,38 @@ await dm_run("export_package", datasets=["Huset"], name="Bygglov", message=None)
 dm_run("export_package", datasets = list("Huset"), name = "Bygglov", message = NULL)
 ```
 
+### export_logbook
+
+Skapar byggnadens loggbok som filer.
+
+Ändrar; kan behöva fråga dig, och körs därför inte i ett flöde vid start.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `formats` (lista, får utelämnas): filerna som görs: docx, pdf eller html att läsa, xlsx, csv eller json som data, icdd en länkad container (ISO 21597) med allt och det som ligger bredvid; null för docx.
+- `name` (text, får utelämnas): byggnadens namn i loggboken, null för modellens.
+- `with_model` (ja eller nej, får utelämnas): om IFC-filen ligger i containern (true).
+- `with_datasets` (lista, får utelämnas): andra datamängder som följer med i containern, till exempel en underhållstabell: id eller exakta namn.
+- `control_plan` (ja eller nej, får utelämnas): om kontrollplanens punkter och deras bilagor följer med (true).
+- `consumption` (ja eller nej, får utelämnas): om byggnadens förbrukning per år och månad följer med (false): en enda bostads kan vara personuppgifter, så fråga personen.
+
+Svar: `files`, `products`, `materials`, `hazards`, `documents`, `missing`, `waiting_steps`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run export_logbook --args '{"dataset": "Huset", "formats": ["docx", "icdd"], "with_datasets": ["Underhållsplan"]}'
+```
+
+```python
+await dm_run("export_logbook", dataset="Huset", formats=["docx", "icdd"], with_datasets=["Underhållsplan"])
+```
+
+```r
+dm_run("export_logbook", dataset = "Huset", formats = c("docx", "icdd"), with_datasets = list("Underhållsplan"))
+```
+
 ## Flöden
 
 ### create_flow

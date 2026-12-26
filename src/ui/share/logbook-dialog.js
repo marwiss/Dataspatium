@@ -101,6 +101,31 @@
       return { logbook: out, files, container, pictures: sent.pictures };
     }
 
+    /** What a logbook is made of: the model's own, its control plan's points and its source. @param {string} id */
+    async function read(id) {
+      const logbook = D.require('analysis/logbook'); const plan = D.require('data/control-plan');
+      const [raw, points, source, drafts] = await Promise.all([logbook.gather(id), plan.has(id).then((yes) => (yes ? plan.list(id) : null)), D.require('io/exporters/logbook').sourceOf(id), D.require('data/model-drafts').open(id)]);
+      return { raw, points, source, waiting: drafts.current ? drafts.current.ops : [] };
+    }
+    /** The parts without the consumption by the year and by the month, unless each is taken along: that of one home may be personal data (P-2011, P-2178). @param {any} raw @param {{consumption?: boolean, months?: boolean}} pick */
+    const taking = (raw, pick) => Object.assign({}, raw, { parts: (raw.parts || []).flatMap((p) => { if (p.id !== 'consumption') return [p]; const x = p.x ? D.require('analysis/logbook-consumption').chosen(p.x, { years: !!pick.consumption, months: !!pick.months }) : null; return x ? [Object.assign({}, p, { x })] : []; }) });
+    /**
+     * The files once the person has gone through what they hold; null when they said no.
+     * @param {any} ctx @param {any} model @param {{name: string, formats: string[], raw: any, source: any, points: any[]|null, ids: string[], withModel: boolean, strict?: boolean, earlier?: any}} o
+     */
+    async function reviewed(ctx, model, o) {
+      const boxed = o.formats.includes('icdd'); const withModel = o.withModel && boxed;
+      // The lists are the model's own words, so without a container the review is of the model; one that stays out of the container has them masked instead.
+      const leaving = (withModel || !boxed ? [model.id] : []).concat(o.ids);
+      const said = await review.review(ctx, leaving, { to: { kind: 'logbook' }, strict: o.strict, author: await D.require('data/comments').author() });
+      if (!said) return null;
+      // Its file stays, but the lists are made from it: a model marked sensitive is asked about all the same.
+      if (!leaving.includes(model.id) && model.sensitivity === 'sensitive' && !(await review.warn(ctx, [model.id]))) return null;
+      let released = /** @type {any[]|null} */ (null);
+      if (o.points && o.points.length) { released = await review.points(ctx, { points: o.points }); if (!released) return null; }
+      return make({ ctx, model, name: o.name, formats: FORMATS.filter((f) => o.formats.includes(f)), raw: o.raw, source: o.source, withModel, reviewed: leaving.includes(model.id), ids: o.ids, points: o.points ? released || [] : null, transform: said.transform, author: said.author, earlier: o.earlier });
+    }
+
     /** What the logbook holds, and what it lacks. @param {any} L */
     function summary(L) {
       const kv = /** @type {any} */ (h('dm-kv', { 'data-logbook-facts': '' }));
@@ -122,8 +147,7 @@
       // A dataset made from the model is about the building; the others are the person's to choose.
       for (const d of others) if (icddDialog.originsOf(d).includes(model.id)) pick.ids.add(d.id);
       const logbookOf = () => D.require('analysis/logbook');
-      /** What is read, without the consumption by the year and by the month unless the person takes each along: that of one home may be personal data (P-2011, P-2178). */
-      const taken = () => Object.assign({}, raw, { parts: (raw.parts || []).flatMap((p) => { if (p.id !== 'consumption') return [p]; const x = p.x ? D.require('analysis/logbook-consumption').chosen(p.x, { years: pick.consumption, months: pick.months }) : null; return x ? [Object.assign({}, p, { x })] : []; }) });
+      const taken = () => taking(raw, pick);
       let raw = /** @type {any} */ (null); let source = /** @type {any} */ (null); let seen = {}; let waiting = /** @type {any[]} */ ([]); let points = /** @type {any[]|null} */ (null);
       const holds = h('div', { class: 'dm-stack-sm', 'data-logbook-holds': '' }, h('dm-progress', { indeterminate: true, label: t('logbook.reading') }));
       /** What each document dataset holds, read once. @type {Map<string, string[]>} */ const inside = new Map();
@@ -188,9 +212,7 @@
         for (const sw of /** @type {any} */ (consumptionRow.querySelectorAll('dm-switch'))) sw.checked = false; if (pick.consumption || pick.months) { pick.consumption = false; pick.months = false; show(); }
       };
       const reading = D.ensure(['draw', 'bearbeta', 'analysera', 'issues', 'docgen', 'export'], async () => {
-        const plan = D.require('data/control-plan');
-        const [got, list, from, had, drafts] = await Promise.all([logbookOf().gather(model.id), plan.has(model.id).then((yes) => (yes ? plan.list(model.id) : null)), D.require('io/exporters/logbook').sourceOf(model.id), logbookOf().seen(model.id), D.require('data/model-drafts').open(model.id)]);
-        raw = got; points = list; source = from; seen = had; waiting = drafts.current ? drafts.current.ops : [];
+        const [got, had] = await Promise.all([read(model.id), logbookOf().seen(model.id)]); ({ raw, points, source, waiting } = got); seen = had;
         // The browser's days have done their work once the model has them all.
         await logbookOf().settle(model.id, logbookOf().build(raw, { name: model.name, date: i18n.formatDate() })).catch((err) => D.log('logbook', 'the browser\'s days were not taken away', err));
         if (points) replace(controlRow, toggle(t('logbook.with.control', { n: n(points.length) }), true, { 'data-logbook-control': '' }, (on) => { pick.control = on; show(); }));
@@ -212,15 +234,7 @@
         await reading;
         const ids = others.map((d) => d.id).filter((id) => pick.ids.has(id));
         const formats = FORMATS.filter((f) => pick.formats.has(f)); const withModel = pick.model && pick.formats.has('icdd');
-        // The lists are the model's own words, so without a container the review is of the model; one that stays out of the container has them masked instead.
-        const leaving = (withModel || !pick.formats.has('icdd') ? [model.id] : []).concat(ids);
-        const reviewed = await review.review(ctx, leaving, { to: { kind: 'logbook' }, strict: pick.handover, author: await D.require('data/comments').author() });
-        if (!reviewed) return null;
-        // Its file stays, but the lists are made from it: a model marked sensitive is asked about all the same.
-        if (!leaving.includes(model.id) && model.sensitivity === 'sensitive' && !(await review.warn(ctx, [model.id]))) return null;
-        let released = /** @type {any[]|null} */ (null);
-        if (pick.control && points && points.length) { released = await review.points(ctx, { points }); if (!released) return null; }
-        const made = await make({ ctx, model, name: String(name.value || '').trim() || model.name, formats, raw: taken(), source, withModel, reviewed: leaving.includes(model.id), ids, points: pick.control && points ? released || [] : null, transform: reviewed.transform, author: reviewed.author, earlier: pick.earlier });
+        const made = await reviewed(ctx, model, { name: String(name.value || '').trim() || model.name, formats, raw: taken(), source, points: pick.control ? points : null, ids, withModel, strict: pick.handover, earlier: pick.earlier }); if (!made) return null;
         const box = made.container; const missing = made.logbook.missing.length;
         const said = box ? t('logbook.done', { name: made.logbook.name, documents: n(box.files.length), links: n(box.links), missing: n(missing) }) : t('logbook.done.files', { name: made.logbook.name, missing: n(missing) });
         shell.log(said, 'ok');
@@ -233,6 +247,6 @@
         return made;
       } catch (err) { return fail(err); }
     }
-    return { create, make, cleaned };
+    return { create, make, cleaned, read, taking, reviewed, FORMATS };
   });
 })();

@@ -75,7 +75,7 @@
       run_list: 'soka', run_sql: 'analysera', run_r: 'analysera', run_python: 'analysera', run_script: 'analysera', list_analyses: 'analysera', run_analysis: 'analysera', list_quantities: 'analysera', create_quantity_list: 'analysera', compute_climate: 'analysera', compute_climate_life_cycle: 'analysera',
       list_checks: 'kontrollera', run_check: 'kontrollera', check_ids: 'kontrollera', check_plan_schema: 'kontrollera', check_schema: 'kontrollera', find_clashes: 'kontrollera', suspect_classes: 'kontrollera', compare_versions: 'kontrollera', compare_model_groups: 'kontrollera', compare_inspections: 'kontrollera', create_inspection_comparison: 'kontrollera', read_section: 'kontrollera',
       create_chart: 'visualisera', create_map: 'visualisera', add_map_layer: 'visualisera', render_chart: 'visualisera', create_dashboard: 'visualisera', create_model_dashboard: 'visualisera', create_height_profile: 'visualisera', render_dashboard: 'visualisera',
-      create_document: 'exportera', generate_document: 'exportera', export_dataset: 'exportera', list_files: 'exportera', fetch_file: 'exportera', export_package: 'dela' });
+      create_document: 'exportera', generate_document: 'exportera', export_dataset: 'exportera', list_files: 'exportera', fetch_file: 'exportera', export_package: 'dela', export_logbook: 'dela' });
     /** @param {string} name the command @param {any} args @param {any} [ds] the dataset it is for @returns {string|null} */
     function modeOf(name, args, ds) {
       if (MODES[name]) return MODES[name];

@@ -948,7 +948,7 @@
       // ---- rooms: named by the texts in them, and made where walls enclose them
       const enclosed = rooms(out.walls.filter((w) => !w.exists && !w.off).map(axisOf).concat(model.map((w) => [w.a, w.b]), rounded.map((w) => w.pts)));
       const names = by.label.length ? by.label.filter((x) => x.kind === 'text') : by.space.some((x) => x.kind === 'text') ? by.space.filter((x) => x.kind === 'text') : picked ? labels : [];
-      const inFace = new Map(); const numbers = new Set();
+      const inFace = new Map(); const numbers = new Set(); const thick = out.walls.filter((w) => !w.exists && !w.off).map((w) => ({ pts: axisOf(w), t: w.t })).concat(model.map((w) => ({ pts: [w.a, w.b], t: w.t })), rounded.map((w) => ({ pts: w.pts, t: w.t || 0.2 })));
       for (const r of outlinesOf(by.space, true).sort((x, y) => x.centre[1] - y.centre[1] || x.centre[0] - y.centre[0])) {
         if (r.area < 0.5) { left.small++; continue; }
         if (crossed(r.ring)) { left.crossed++; continue; }
@@ -968,7 +968,7 @@
         const lines = texts.sort((x, y) => y.c[1] - x.c[1] || x.c[0] - y.c[0]).flatMap((x) => String(x.text).split('\n')).map((x) => x.trim()).filter(Boolean); const named = roomName(lines);
         if (!named.name) continue;
         const why = lines.length > 3 || named.name.length > 40 ? ['texts'] : []; if (named.number && numbers.has(named.number)) { why.push('twin'); named.number = ''; } if (named.number) numbers.add(named.number);
-        const at = texts[0].c; const ring = enclosed.faces[i]; inFace.set(i, 1);
+        const at = texts[0].c; const ring = toFaces(enclosed.faces[i], thick); inFace.set(i, 1);
         out.spaces.push({ id: 'r' + (out.spaces.length + 1), kind: 'space', ring: ring.map(pt), at: pt(at), area: Math.abs(areaOf(ring)), gap: 0, name: named.name, number: named.number, why, face: i, sure: false, off: false, own: false, exists: (found.spaces || []).some((x) => inside(x, at)) });
       }
       // What the drawing does not show the side of faces outwards, where one side of it is a room or walls all round and the other is not.
@@ -993,6 +993,24 @@
       const tagged = by.grid.some((x) => x.kind === 'text') ? [] : by.label.filter((x) => x.kind === 'text');
       out.grid = gridOf(by.grid.concat(tagged, picked && options.picked && options.picked.role === 'grid' ? labels.filter((x) => !x.at) : []), straight(by.grid, 'grid'), o, left, found.tags || []);
       return out;
+    }
+    /**
+     * A room's outline along the middle of its walls, moved in to their faces: what the room is measured by.
+     * @param {number[][]} ring @param {Array<{pts: number[][], t: number}>} walls @returns {number[][]}
+     */
+    function toFaces(ring, walls) {
+      const turn = areaOf(ring) < 0 ? -1 : 1; const near = (p, a, b) => { const l = dist(a, b); if (l < 1e-6) return dist(p, a); const k = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / (l * l))); return dist(p, [a[0] + k * (b[0] - a[0]), a[1] + k * (b[1] - a[1])]); };
+      const lines = ring.map((p, i) => [p, ring[(i + 1) % ring.length]]).filter(([p, q]) => dist(p, q) > 1e-3).map(([p, q]) => {
+        const m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; let t = 0; let best = 0.06;
+        for (const w of walls) for (let i = 1; i < w.pts.length; i++) { const d = near(m, w.pts[i - 1], w.pts[i]); if (d < best) { best = d; t = w.t; } }
+        const l = dist(p, q); const u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; const n = [-u[1] * turn * t / 2, u[0] * turn * t / 2]; return { p: [p[0] + n[0], p[1] + n[1]], q: [q[0] + n[0], q[1] + n[1]], u };
+      });
+      const out = lines.flatMap((b, i) => {
+        const a = lines[(i + lines.length - 1) % lines.length]; const c = cross(a.u[0], a.u[1], b.u[0], b.u[1]); if (Math.abs(c) < 0.05) return dist(a.q, b.p) < 1e-3 ? [b.p] : [a.q, b.p];
+        const k = cross(b.p[0] - a.p[0], b.p[1] - a.p[1], b.u[0], b.u[1]) / c; return [[a.p[0] + k * a.u[0], a.p[1] + k * a.u[1]]];
+      });
+      // Walls thicker than the room is wide leave nothing to measure: then the outline stays.
+      return out.length >= 3 && areaOf(out) * turn > 0 && !crossed(out) ? out : ring;
     }
     /** A wall's line as points: its ends, and for a curved one points along it. */
     const axisOf = (w) => (w.through ? shapes.bent(w.start, w.through, w.end) : [w.start, w.end]);

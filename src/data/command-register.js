@@ -1835,6 +1835,19 @@
       "covers": ["share:paket"]
     },
     {
+      "name": "export_logbook",
+      "group": "files",
+      "tier": "documents",
+      "since": "0.6.0",
+      "writes": true,
+      "attended": true,
+      "summary": {"sv": "Skapar byggnadens loggbok som filer.", "en": "Makes the building's logbook as files."},
+      "description": "Makes the logbook that the owner of a building is handed, from its model: the building, its products and materials, hazardous substances, documents, the events of the diary, upkeep and the control plan, and what is missing. The person goes through the personal data in it before it is made (the review before sharing). The files stay in the app (list_files) until the person fetches them; nothing is sent. What is to be in the diary is written with change_model first, and check.logcheck tries it.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}, "formats": {"type": ["array", "null"], "items": {"type": "string", "enum": ["docx", "pdf", "html", "xlsx", "csv", "json", "icdd"]}, "description": "the files to make: docx, pdf or html to read, xlsx, csv or json as data, icdd a linked container (ISO 21597) with all of it and what lies beside; null for docx"}, "name": {"type": ["string", "null"], "maxLength": 200, "description": "the building's name in the logbook, null for the model's"}, "with_model": {"type": ["boolean", "null"], "description": "whether the IFC file lies in the container (true)"}, "with_datasets": {"type": ["array", "null"], "items": {"type": "string"}, "description": "other datasets that go along in the container, such as a table of maintenance: ids or exact names"}, "control_plan": {"type": ["boolean", "null"], "description": "whether the control plan's points and their attachments go along (true)"}, "consumption": {"type": ["boolean", "null"], "description": "whether the building's consumption by the year and the month goes along (false): that of one home may be personal data, so ask the person"}}, "required": ["dataset", "formats", "name", "with_model", "with_datasets", "control_plan", "consumption"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"files": {"type": "array", "items": {"type": "string"}}, "products": {"type": "integer"}, "materials": {"type": "integer"}, "hazards": {"type": "integer"}, "documents": {"type": "integer"}, "missing": {"type": "array", "items": {"type": "string"}, "description": "what the logbook lacks, in words"}, "waiting_steps": {"type": "integer", "description": "the model's changes that are not approved, which are not in the logbook"}}, "required": ["files", "products", "materials", "hazards", "documents", "missing", "waiting_steps"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "formats": ["docx", "icdd"], "with_datasets": ["Underhållsplan"]}
+    },
+    {
       "name": "list_type_libraries",
       "group": "model",
       "tier": "bim-gis",

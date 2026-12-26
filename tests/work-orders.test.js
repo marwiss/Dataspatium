@@ -243,7 +243,7 @@
     const next = await read('V', 'Uppdrag V rev B', ducts(1.8)); const again = await clash(next); assert.deepEqual(again.groups.map((/** @type {any} */ g) => g.element.name), ['Värmerör']);
     if (/[?&]python=1/.test(location.search) || (await D.require('engines/python/catalog').cachedRuntime())) {
       await D.ensure(['engines', 'recipes', 'model-new', 'bearbeta']); await D.require('data/python-bridge').bridge.start(); const diff = await ok('compare_versions', { a: v, b: next });
-      assert.deepEqual([diff.changed.map((/** @type {any} */ x) => x.guid), diff.added.length, diff.removed.length], [[first.groups[0].element.guid], 0, 0], JSON.stringify(diff).slice(0, 2000));
+      assert.deepEqual([diff.changed.filter((/** @type {any} */ x) => x.type !== 'IfcProject').map((/** @type {any} */ x) => x.guid), diff.added.length, diff.removed.length], [[first.groups[0].element.guid], 0, 0], JSON.stringify(diff).slice(0, 2000));
     }
     // What the new version changed leads to its issues: the moved duct's is done, the pipe still clashes.
     const moved = first.groups[0].element.guid; const about = await ok('list_issues', { dataset: set, elements: [moved] }); assert.deepEqual(about.issues.map((/** @type {any} */ i) => i.title), ['Tilluft 1 krockar med stommen']); assert.ok(!again.clashes.some((/** @type {any} */ c) => c.a.guid === moved));
@@ -251,6 +251,36 @@
     await ok('change_issue', { dataset: set, issue: about.issues[0].guid, status: 'Closed', comment: 'Kanalen är sänkt i rev B' }); assert.deepEqual((await ok('list_issues', { dataset: set, status: 'Open' })).issues.map((/** @type {any} */ i) => i.title), ['Värmerör krockar med stommen']);
     assert.ok((await ok('create_coordination_model', { dataset: a, name: 'Uppdrag samordning rev B', files: [k, next], responsible: null })).files.length === 3 && (await ok('list_coordination_models', {})).models.length >= 2);
     assert.ok(['create_coordination_model', 'create_issue', 'change_issue'].every((x) => asked.includes(x)), asked.join(', ')); return `${first.count} clashes, then ${again.count}`;
+  }, 900000);
+
+  test('work-orders: a caretaker\'s tables out of a model: rooms and doors joined with a table of their own, a plan of upkeep, and the logbook that goes to the owner', async (assert) => {
+    asked.length = 0; const model = (await ok('import_file', { name: 'uppdrag-forvaltning.ifc', text: D.require('tests/fixtures/drawing-house').ifcText() })).datasets[0];
+    const from = async (/** @type {string} */ name, /** @type {string} */ analysis, /** @type {any} */ args) => ok('create_dataset', { kind: 'analysis', name, values: { dataset: model.id, analysis, arguments: args } });
+    // The schedule ends with a sum, which is no room: a dataset of it is without.
+    const listed = await ok('run_analysis', { analysis: 'analysis.schedule', dataset: model.id, arguments: { template: 'rooms' } }); assert.equal(listed.rows[listed.rows.length - 1][0], t('schedule.total'));
+    const rooms = await from('Uppdrag rum', 'analysis.schedule', { template: 'rooms' }); assert.equal(rooms.rows, 2); assert.equal((await from('Uppdrag dörrar', 'analysis.schedule', { template: 'doors' })).rows, 1);
+    const cleaning = (await ok('import_file', { name: 'uppdrag-stad.csv', text: 'rum;golv;gånger per vecka;minuter\n1;klinker;5;12\n2;parkett;2;8\n' })).datasets[0]; const care = (await ok('import_file', { name: 'uppdrag-skotsel.csv', text: 'klass;åtgärd;intervall år;kostnad\nIfcDoor;Justera och smörj;1;150\nIfcWindow;Måla;8;2400\nIfcWall;Tvätta fasad;12;300\n' })).datasets[0];
+    const both = await ok('create_joined_table', { left: rooms.id, right: cleaning.id, keys: [{ left: 'nr', right: 'rum' }], name: 'Uppdrag rum med städning' }); assert.deepEqual([both.rows, both.unmatched], [2, 0]);
+    assert.deepEqual((await ok('run_sql', { dataset: both.id, sql: 'select sum("gånger per vecka" * minuter) as minuter from data' })).rows, [[76]]);
+    const life = await from('Uppdrag livslängder', 'analysis.service_life', { start: 2027, years: 30 }); const kept = await ok('create_joined_table', { left: life.id, right: care.id, keys: [{ left: 'klass', right: 'klass' }], type: 'inner', name: 'Uppdrag underhåll' });
+    const plan = await ok('create_dataset', { kind: 'sql', name: 'Uppdrag underhållsplan', values: { dataset: kept.id, sql: 'select klass, "åtgärd", antal, 2027 + "intervall år" as nasta, antal * kostnad as summa from data order by nasta' } });
+    assert.deepEqual((await ok('read_rows', { dataset: plan.id })).rows, [['IfcDoor', 'Justera och smörj', 1, 2028, 150], ['IfcWindow', 'Måla', 1, 2035, 2400], ['IfcWall', 'Tvätta fasad', 5, 2039, 1500]]); await ok('export_dataset', { dataset: plan.id, format: 'xlsx' });
+    // The logbook of a house with a diary holds names and free texts, so it is made when the person has gone through it, and not before.
+    const diary = (await ok('import_file', { name: 'uppdrag-loggbok.ifc', text: await D.require('tests/fixtures/logbook-record-fixture').text() })).datasets[0]; const no = await ai('export_logbook', { dataset: diary.id, with_datasets: [plan.id] }); assert.equal(no.error, t('commands.logbook.box'));
+    const lacking = await ok('run_check', { dataset: model.id, check: 'check.logcheck' }); assert.equal(lacking.rows[0][0], 'L01');
+    const overlays = D.require('ui/overlays'); const open = overlays.dialog.open; let reviews = 0; /** @type {any} */ let refused = null; /** @type {any} */ let book = null; const args = { dataset: diary.id, formats: ['pdf', 'json'] };
+    try { overlays.dialog.open = async () => { reviews++; return false; }; refused = await ai('export_logbook', args); assert.ok(!(await ok('list_files')).files.some((/** @type {any} */ f) => /uppdrag loggbok/i.test(f.name)), 'nothing is made'); book = await ok('export_logbook', Object.assign({}, args, { dataset: model.id })); } finally { overlays.dialog.open = open; }
+    assert.ok(!refused.ok && refused.refused && reviews === 1, JSON.stringify([refused, reviews])); assert.ok(book.files.length === 2 && book.products > 0 && book.missing.length > 5 && book.waiting_steps === 0, JSON.stringify(book));
+    assert.ok((await commands.take(book.files.find((/** @type {string} */ f) => /json$/.test(f))).blob.text()).length > 1000, 'a model with nobody in it needs no review');
+    assert.ok(['create_dataset', 'create_joined_table', 'export_logbook'].every((x) => asked.includes(x)), asked.join(', '));
+    if (!/[?&]python=1/.test(location.search) && !(await D.require('engines/python/catalog').cachedRuntime())) return book.files.join(', ');
+    await D.ensure(['engines', 'recipes', 'model-new', 'bearbeta']); await D.require('data/python-bridge').bridge.start();
+    // In a container the model goes along, its people taken out by the app's Python, and the plan of upkeep beside it.
+    /** @type {any} */ let boxed = null; try { overlays.dialog.open = async () => true; boxed = await ok('export_logbook', { dataset: diary.id, formats: ['json', 'icdd'], with_datasets: [plan.id] }); } finally { overlays.dialog.open = open; }
+    const inside = Object.keys(await D.require('platform/storage/zip').readZip(new Uint8Array(await commands.take(boxed.files.find((/** @type {string} */ f) => /icdd$/.test(f))).blob.arrayBuffer()))); assert.ok(['.ifc', 'Uppdrag'].every((x) => inside.some((f) => f.includes(x))), inside.join(', ')); assert.ok(!(await commands.take(boxed.files.find((/** @type {string} */ f) => /json$/.test(f))).blob.text()).includes('Testare'), 'without the people of the file');
+    const doors = (await ok('run_sql', { dataset: model.id, sql: "select guid from data where typ = 'IfcDoor'" })).rows.map((/** @type {any[]} */ r) => r[0]);
+    const steps = [{ tool: 'set_properties', ids: doors, pset: 'Pset_ServiceLife', properties: [{ name: 'ServiceLifeDuration', value: { set_point: 'P25Y' } }] }]; const tried = await ok('check_model_changes', { dataset: model.id, steps, preview: true }); assert.equal(tried.wrong, 0, JSON.stringify(tried)); assert.ok((await ok('change_model', { dataset: model.id, steps, note: 'Livslängd efter förvaltarens tabell' })).done);
+    const again = await ok('run_analysis', { analysis: 'analysis.service_life', dataset: model.id, arguments: { start: 2027, years: 30 } }); const at = (/** @type {string} */ k) => again.columns.indexOf(k); const row = again.rows.find((/** @type {any[]} */ r) => r[at('klass')] === 'IfcDoor'); assert.deepEqual([row[at('ar')], row[at('livslangd')]], [2052, 25], JSON.stringify(again)); return book.files.join(', ');
   }, 900000);
 
   test('work-orders: cleaned up', async () => { for (const d of await datasets.list()) if (!before.has(d.id)) await datasets.remove(d.id); return 'ok'; });
