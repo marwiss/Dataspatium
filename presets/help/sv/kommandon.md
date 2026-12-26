@@ -804,7 +804,7 @@ Argument:
 - `group` (text, får utelämnas): table (också null): allt som apply_operation kör; check: kontrollerna som run_check kör; analysis: analyserna som run_analysis kör; model: modelleringens operationer i ifc-model-ops och modellens läsverktyg; plan, layer, drawing: planernas, kartlagrens och DXF-ritningarnas; eller en del av table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code).
 - `text` (text, får utelämnas): sökord som alla ska finnas, på svenska, engelska eller tyska; de operationer som har dem i namnet kommer först; med group null söks alla grupper.
 
-Svar: `operations`, `groups`, `form`, `version`, `partly`.
+Svar: `operations`, `groups`, `form`, `version`, `partly`, `example`.
 
 Exempel:
 
@@ -830,7 +830,7 @@ Argument:
 
 - `operation` (text): en adress, som table.rename_column, model.create_wall, layer.add_feature, check.health eller analysis.trend; utan grupp söks table först.
 
-Svar: `address`, `id`, `group`, `for`, `title`, `help`, `parameters`, `writes`.
+Svar: `address`, `id`, `group`, `for`, `title`, `help`, `parameters`, `writes`, `parts`.
 
 Exempel:
 

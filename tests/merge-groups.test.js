@@ -219,6 +219,35 @@
     return 'ok';
   }, 60000);
 
+  test('merge groups (P-3003): a window\'s boundary that pointed at the wall\'s new one does not hang when the room\'s boundaries are the other side\'s, whichever side is chosen', async (assert) => {
+    // Both drew at the wall of one room, and the core gave the wall's two parts a boundary each: one side's go (P-3061), and what pointed at them must not be left hanging.
+    const bound = (/** @type {number} */ id, /** @type {number} */ by, /** @type {string} */ up) => `#${id}=IFCRELSPACEBOUNDARY1STLEVEL('${g(String(id))}',$,$,$,#30,#${by},$,.PHYSICAL.,.EXTERNAL.,${up});`;
+    const glass = (/** @type {number} */ id) => `#${id}=IFCWINDOW('${g(String(id))}',$,'F${id}',$,$,$,$,$,$,$,$,$,$);`;
+    const room = [`#30=IFCSPACE('${g('30')}',$,'203',$,$,$,$,'Allrum',$,$,$);`, glass(40)];
+    const base = model({ more: room.concat(bound(50, 10, '$'), bound(51, 40, '#50')) });
+    const theirs = (/** @type {number} */ x) => model({ x, more: room.concat(bound(50, 10, '$'), bound(51, 40, '#50'), bound(80, 10, '$')) });
+    // The window's boundary at the wall's new part, a window only this side has drawn with one of its own there, and last the wall's old boundary taken away as well.
+    const mine = (/** @type {number} */ x) => model({ x, more: room.concat(glass(45), bound(50, 10, '$'), bound(51, 40, '#60'), bound(60, 10, '$'), bound(61, 45, '#60')) });
+    const bare = (/** @type {number} */ x) => model({ x, more: room.concat(bound(51, 40, '#60'), bound(60, 10, '$')) });
+    const run = (/** @type {string} */ ours, /** @type {string} */ other, /** @type {any} */ choices) => ifcMerge.merge(enc.encode(base), enc.encode(ours), enc.encode(other), choices ? { choices } : {});
+    const whole = (/** @type {any} */ got, /** @type {string} */ what) => {
+      assert.ok(got.ok && got.bytes, what + ': merged, ' + JSON.stringify(got.conflicts)); const text = dec.decode(got.bytes); const defined = new Set(Array.from(text.matchAll(/^#(\d+)=/gm), (m) => m[1]));
+      const hang = Array.from(text.slice(text.indexOf('DATA;')).replace(/'(?:[^']|'')*'/g, "''").matchAll(/#(\d+)/g), (m) => m[1]).filter((x) => !defined.has(x)); assert.deepEqual(hang, [], what + ': nothing points at a record that went');
+      return (/** @type {string} */ n) => { const m = new RegExp(`IFCRELSPACEBOUNDARY1STLEVEL\\('${g(n).replace(/\$/g, '\\$')}'.*,([^,]*)\\);`).exec(text); return m ? m[1] : 'gone'; };
+    };
+    const free = whole(await run(mine(0), theirs(0), null), 'nothing to choose');
+    assert.deepEqual([free('50'), free('51'), free('60'), free('61'), free('80')], ['$', '#50', 'gone', '$', '$'], 'the old window points where it did, the new one nowhere, and the wall has the latest version\'s boundaries');
+    const asked = await run(mine(1400), theirs(400), null); assert.ok(!asked.ok && asked.conflicts.length === 1, 'the wall\'s place is asked about: ' + JSON.stringify(asked.conflicts));
+    const key = ifcMerge.details(asked.conflicts, { versionIndex: 2 })[0].key;
+    for (const choices of [{ '*': 'ours' }, { '*': 'theirs' }, { [key]: 'ours' }, { [key]: 'theirs' }]) {
+      const what = JSON.stringify(choices); const side = Object.values(choices)[0]; const at = whole(await run(mine(1400), theirs(400), choices), what);
+      assert.ok(at('60') === 'gone' || at('80') === 'gone', what + ': one side\'s boundaries of the wall'); assert.ok(at('51') !== 'gone' && at('61') !== 'gone', what + ': both windows keep theirs');
+      const text = dec.decode((await run(mine(1400), theirs(400), choices)).bytes); assert.ok(text.includes(side === 'ours' ? '((1400.,0.,0.))' : '((400.,0.,0.))'), what + ': the wall where that side has it');
+    }
+    const gone = whole(await run(bare(0), theirs(0), null), 'the old boundary taken away'); assert.deepEqual([gone('50'), gone('51'), gone('60'), gone('80')], ['gone', '$', 'gone', '$'], 'nowhere, since what it pointed at before went too');
+    return 'ok';
+  }, 60000);
+
   test('merge groups (P-3061): a merge that left rooms to work out is asked about before it goes, and goes only on an answer', async (assert) => {
     await D.ensure(['dela']);
     const { roomsFirst } = D.require('ui/share/cde-send'); const rooms = D.require('data/merge-rooms'); const datasets = D.require('data/datasets'); const real = Object.assign({}, rooms);

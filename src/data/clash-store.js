@@ -3,6 +3,7 @@
 /**
  * What a model's clash checks found (P-409, P-576), kept in the model's own SQLite file, so that it travels with it in packages, the
  * portable folder, backups and GitHub: `_clash_checks` with the latest run of each kind of check and `_clash_found` with its clashes,
+ * `_clash_parts` with the parts a whole was hit in, which say whose the clash is (analysis/clash-triage; a run kept before them has none),
  * `_clash_tests` with the checks the person saved by name (P-953), and `_clash_distances` with the person's own distances in the checks
  * per discipline and where they are from (P-1604).
  * Which of them are approved is kept with the other checks' approvals (data/approvals). They are written without a new `updatedAt`,
@@ -12,7 +13,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('data/clash-store', ['data/datasets', 'platform/storage/idb', 'data/approvals'], (datasets, idb, approved) => {
-    const CHECKS = '_clash_checks'; const FOUND = '_clash_found'; const TESTS = '_clash_tests'; const DISTANCES = '_clash_distances';
+    const CHECKS = '_clash_checks'; const FOUND = '_clash_found'; const PARTS = '_clash_parts'; const TESTS = '_clash_tests'; const DISTANCES = '_clash_distances';
     /** The kinds of check whose last run is kept per model, the latest. */
     const KEPT = 8;
     const SIDE = [['file', 'fil', 'text'], ['guid', 'guid', 'text'], ['id', 'id', 'integer'], ['typ', 'typ', 'text'], ['namn', 'namn', 'text'], ['vaning', 'vaning', 'text']];
@@ -21,6 +22,7 @@
       `create table if not exists ${CHECKS} (kontroll text primary key, tid text, par text)`,
       `create table if not exists ${FOUND} (kontroll text, nyckel text, slag text, prov text, djup real, avstand real, x real, y real, z real, omfang real, ${['a', 'b'].map((s) => SIDE.map((f) => `${s}_${f[1]} ${f[2]}`).join(', ')).join(', ')})`,
     ];
+    const PART_FIELDS = ['kontroll', 'nyckel', 'sida', 'guid', 'klass', 'namn'];
     /** Where the first version kept it, in this browser only. */
     const OLD = (id) => 'ds:' + id + ':clash';
     /** A side's file: its mark, or its dataset for a report from a server. */
@@ -37,6 +39,8 @@
       return c;
     }
     const rowsOf = (res) => (res[0] ? res[0].values : []);
+    /** The parts hit of a clash's two sides, a row each. */
+    const partsOf = (check, key, c) => ['a', 'b'].flatMap((side) => ((c[side] && c[side].hitParts) || []).map((/** @type {any} */ p) => [check, key, side, p.guid || '', p.typ || '', p.namn || '']));
 
     /** Whether a model has kept anything, without making the tables. */
     async function has(handle) { return rowsOf(await handle.engine.exec("select count(*) from sqlite_master where type = 'table' and name = ?", [CHECKS]))[0][0] > 0; }
@@ -77,6 +81,12 @@
         for (const r of rows) clashes.set(String(r[1]), clashOf(r));
         if (rows.length < 2000) break;
       }
+      const parted = clashes.size && rowsOf(await handle.engine.exec("select 1 from sqlite_master where type = 'table' and name = ?", [PARTS])).length;
+      for (let at = 0; parted; at += 5000) {
+        const rows = rowsOf(await handle.engine.exec(`select ${PART_FIELDS.join(', ')} from ${PARTS} where kontroll = ? order by rowid limit 5000 offset ${at}`, [check]));
+        for (const r of rows) { const c = clashes.get(String(r[1])); const x = c && c[r[2] === 'b' ? 'b' : 'a']; if (x) (x.hitParts = x.hitParts || []).push({ guid: String(r[3] || ''), typ: String(r[4] || ''), namn: String(r[5] || '') }); }
+        if (rows.length < 5000) break;
+      }
       let pairs = []; try { pairs = JSON.parse(String(head[1])); } catch (err) { D.log('clash-store', err); }
       return { at: String(head[0]), pairs, clashes };
     }
@@ -88,14 +98,16 @@
       const before = await lastOf(id, check);
       const { run, answer } = change(before);
       const { engine } = await open(id);
-      const rows = [];
+      const rows = []; const parts = [];
       let n = 0;
-      for (const [key, c] of run.clashes) { rows.push(rowOf(check, key, c)); if (++n % 1000 === 0) await new Promise((done) => setTimeout(done, 0)); }
+      for (const [key, c] of run.clashes) { rows.push(rowOf(check, key, c)); for (const p of partsOf(check, key, c)) parts.push(p); if (++n % 1000 === 0) await new Promise((done) => setTimeout(done, 0)); }
       await engine.run(`delete from ${FOUND} where kontroll = ?`, [check]);
       await engine.run(`insert or replace into ${CHECKS} values (?, ?, ?)`, [check, new Date().toISOString(), JSON.stringify(run.pairs)]);
       await engine.insertRows(FOUND, FIELDS, rows, 2000);
+      await engine.run(`create table if not exists ${PARTS} (${PART_FIELDS.map((f) => f + ' text').join(', ')})`); await engine.run(`delete from ${PARTS} where kontroll = ?`, [check]);
+      if (parts.length) await engine.insertRows(PARTS, PART_FIELDS, parts, 2000);
       await engine.run(`delete from ${CHECKS} where kontroll not in (select kontroll from ${CHECKS} order by tid desc limit ${KEPT})`);
-      await engine.run(`delete from ${FOUND} where kontroll not in (select kontroll from ${CHECKS})`);
+      for (const table of [FOUND, PARTS]) await engine.run(`delete from ${table} where kontroll not in (select kontroll from ${CHECKS})`);
       await keep(id);
       return answer;
     });
@@ -147,6 +159,6 @@
       await keep(id);
     });
 
-    return { tests, saveTest, distances, setDistances, CHECKS, FOUND, TABLES: [CHECKS, FOUND], fileOf, last, replace, checks, valueOf, approvals, approve };
+    return { tests, saveTest, distances, setDistances, CHECKS, FOUND, TABLES: [CHECKS, FOUND, PARTS], fileOf, last, replace, checks, valueOf, approvals, approve };
   });
 })();

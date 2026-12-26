@@ -1853,6 +1853,7 @@
       { re: /^the base quantities of the parts divided with the slab were taken off/, key: 'core.note.split.quantities', names: [] },
       { of: 'slab %s %s', key: 'core.note.slab.falls', names: ['name', 'what'] },
       { of: '%s was taken off %s', key: 'core.note.taken.off', names: ['what', 'elements'] },
+      { of: 'IFC2X3 has no place for a library\'s description, so it is left out', key: 'core.note.library.description', names: [] },
       { of: '%s left %s%s', key: 'core.note.left', names: ['element', 'what', 'more'] },
     ].map((p) => (p.re ? p : Object.assign(p, { re: patternOf(p.of) })));
     /** The falls the core gives in per mille, said in percent as they are typed (G492). @type {Record<string, string[]>} */

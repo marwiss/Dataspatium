@@ -131,7 +131,7 @@
      */
     function hitOf(tree, id, parts, info) {
       const of = parts.map((x) => info(x) || {});
-      return Object.assign({ hits: of.map((x) => x.guid || ''), hitParts: parts.map((x, i) => ({ id: x, typ: of[i].typ || '', namn: of[i].namn || '' })) }, wholes.slabHit(tree, id, parts) === null ? {} : { slab: true });
+      return Object.assign({ hits: of.map((x) => x.guid || ''), hitParts: parts.map((x, i) => ({ id: x, guid: of[i].guid || '', typ: of[i].typ || '', namn: of[i].namn || '' })) }, wholes.slabHit(tree, id, parts) === null ? {} : { slab: true });
     }
     /** GlobalId, type, name and storey of some elements. @returns {Promise<Map<number, any>>} */
     async function infoOf(datasetId, ids) {
@@ -154,8 +154,12 @@
     async function locate(clashes, result) {
       const files = result.files || []; const wanted = new Map();
       for (const c of clashes) for (const x of [c.a, c.b]) if (x.guid && x.file) { if (!wanted.has(x.file)) wanted.set(x.file, new Set()); wanted.get(x.file).add(x.guid); }
-      const found = new Map();
+      const found = new Map(); const parts = new Map();
+      for (const c of clashes) for (const x of [c.a, c.b]) if (x.file) for (const p of x.hitParts || []) if (p.guid) { if (!parts.has(x.file)) parts.set(x.file, new Map()); parts.get(x.file).set(p.guid, undefined); }
       for (const f of files) {
+        // The parts that were hit, for who answers for them.
+        const hit = parts.get(f.key); const those = hit ? Array.from(hit.keys()) : [];
+        for (let i = 0; i < those.length; i += 500) { const res = await (await datasets.ensureOpen(f.datasetId)).engine.exec(`select guid, id from data where guid in (${those.slice(i, i + 500).map(q).join(', ')})`); for (const r of res[0] ? res[0].values : []) hit.set(String(r[0]), Number(r[1])); }
         const guids = Array.from(wanted.get(f.key) || []); const covers = guids.length ? await coverings.read(f.datasetId) : new Map(); const tree = guids.length ? await wholes.read(f.datasetId, covers) : null;
         const engine = guids.length ? (await datasets.ensureOpen(f.datasetId)).engine : null;
         for (let i = 0; i < guids.length; i += 500) {
@@ -166,7 +170,7 @@
       }
       const own = new Map(files.map((f) => [f.key, f.datasetId]));
       // What was hit is of the file as it was: a whole is marked by all it is made of.
-      const bare = (x) => { const y = Object.assign({}, x); for (const k of ['parts', 'made', 'fids', 'guids']) delete y[k]; if (y.hitParts) y.hitParts = y.hitParts.map((/** @type {any} */ p) => ({ typ: p.typ, namn: p.namn })); return y; };
+      const bare = (x) => { const y = Object.assign({}, x); for (const k of ['parts', 'made', 'fids', 'guids']) delete y[k]; if (y.hitParts) y.hitParts = y.hitParts.map((/** @type {any} */ p) => ({ id: (parts.get(x.file) || new Map()).get(p.guid), guid: p.guid, typ: p.typ, namn: p.namn })); return y; };
       const side = (x) => (files.length && x.file ? Object.assign(bare(x), { datasetId: own.get(x.file) || x.datasetId, fid: null }, found.get(x.file + '|' + x.guid) || {}) : x);
       return triage.inSlices(clashes, (c) => Object.assign({}, c, { a: side(c.a), b: side(c.b) }));
     }
@@ -495,7 +499,7 @@
       const which = (e) => (models.find((m) => m.documentId === e.document_id && Number(m.versionIndex) === Number(e.version_index)) || models[0]).datasetId;
       // The parts a whole of theirs was hit in (a wall without a body of its own).
       const hit = (c, k) => (Array.isArray(c.parts) ? c.parts : []).filter((p) => p && p.side === k && p.global_id);
-      const side = (e, parts) => { const guids = parts.map((/** @type {any} */ p) => String(p.global_id)); return Object.assign({ id: Number(e.id), guid: e.guid || '', typ: e.type || '', namn: e.name || '', vaning: e.storey || '', datasetId: which(e) }, guids.length ? Object.assign({ guids, hits: guids, hitParts: parts.map((/** @type {any} */ p) => ({ typ: String(p.class || ''), namn: String(p.name || '') })) }, /^Ifc(Roof|Stair|Ramp)$/.test(e.type) && parts.length === 1 && /^IfcSlab/.test(parts[0].class) ? { slab: true } : {}) : {}); };
+      const side = (e, parts) => { const guids = parts.map((/** @type {any} */ p) => String(p.global_id)); return Object.assign({ id: Number(e.id), guid: e.guid || '', typ: e.type || '', namn: e.name || '', vaning: e.storey || '', datasetId: which(e) }, guids.length ? Object.assign({ guids, hits: guids, hitParts: parts.map((/** @type {any} */ p) => ({ guid: String(p.global_id), typ: String(p.class || ''), namn: String(p.name || '') })) }, /^Ifc(Roof|Stair|Ramp)$/.test(e.type) && parts.length === 1 && /^IfcSlab/.test(parts[0].class) ? { slab: true } : {}) : {}); };
       const req = report.request || {};
       const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
       return {
