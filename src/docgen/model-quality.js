@@ -19,7 +19,7 @@
     const NATIONAL = ['basics'];
     /** The checks told of only once they have run, and the names of those that go by their card's. */
     const TITLES = { rooms: 'roomcheck.title', network: 'netcheck.title', topology: 'kontrollera.topology', classes: 'kontrollera.classes', suspects: 'suspects.title', drawing: 'drawcheck.title', 'sheet-clashes': 'sheetclash.title', basics: 'kontrollera.basics', rules: 'rulelib.title',
-      'void-provisions': 'voidprov.title', logcheck: 'logcheck.title', terrain: 'tincheck.title', import: 'importcheck.title', furniture: 'furniture.title', cloud: 'cloudcheck.title', native: 'kontrollera.native', naming: 'naming.title', designations: 'designations.title', bsdd: 'bsddcheck.title',
+      'void-provisions': 'voidprov.title', 'fire-penetrations': 'firepen.title', logcheck: 'logcheck.title', terrain: 'tincheck.title', import: 'importcheck.title', furniture: 'furniture.title', cloud: 'cloudcheck.title', native: 'kontrollera.native', naming: 'naming.title', designations: 'designations.title', bsdd: 'bsddcheck.title',
       'plan-check': 'plancheck.title', permit: 'permit.title', 'as-built': 'asbuilt.title', 'norway-check': 'norway.title', 'germany-check': 'germany.name', federated: 'kontrollera.federated', 'engine-compare': 'enginecompare.title' };
     /** A check's name. @param {string} id @param {any} [r] its result: an IDS check goes by its file */
     const nameOf = (id, r) => (TITLES[id] ? t(TITLES[id]) : t('modelquality.check.' + id) + (id === 'ids' && r && r.file ? ': ' + r.file : ''));

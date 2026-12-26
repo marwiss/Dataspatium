@@ -30,7 +30,7 @@
       "since": "0.1.0",
       "writes": false,
       "summary": {"sv": "Listar arbetsytans datamängder.", "en": "Lists the datasets of the workspace."},
-      "description": "The datasets in the workspace: id, name, kind (table, graph, document, images, model, plan …), rows and columns.",
+      "description": "The datasets in the workspace: id, name, kind (table, graph, document, images, model, plan …), rows and columns. Run it after an answer with `saving`: `saving` here means that the browser is still saving, and `save_error` why it could not. Every later answer has them until it is saved, also in a new session.",
       "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"datasets": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string"}, "rows": {"type": "integer"}, "columns": {"type": "integer"}}, "required": ["id", "name", "kind", "rows", "columns"], "additionalProperties": false}}, "withheld": {"type": "string", "description": "how many were left out for an AI outside the person's computer"}}, "required": ["datasets"], "additionalProperties": false},
       "example": {}

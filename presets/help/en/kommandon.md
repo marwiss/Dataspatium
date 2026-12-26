@@ -8,7 +8,7 @@ The commands are the app's functions without its interface: in flows, from the c
 - An operation is also a command by its address: `table.rename_column` or `model.create_wall`, with `dataset` and the operation's arguments. The model's operations are in [Model operations](modelloperationer.md); `list_operations` lists those of plans, map layers and drawings.
 - An AI gets the number of a run when a command takes longer than about 50 seconds. `read_run` gets the answer and `stop_run` stops it. They exist only for the AI connection that started the command. A change is made whole or not at all. The steps a plan or a flow had time for stay, and the answer names them.
 - A picture in an answer stands in `image` with `mime_type`, `base64`, `width` and `height`. An AI gets it as a picture. At most 1,000,000 characters of base64 fit.
-- A command from outside answers when what it changed is saved in the browser. When that takes more than five seconds, as in a large model, the answer has `saving`, and so has each later answer until it is saved: leave the tab open meanwhile. When it could not be saved, `save_error` says why.
+- A command from outside answers when what it changed is saved in the browser. When that takes more than five seconds, as in a large model, the answer has `saving`, and so has each later answer until it is saved: leave the tab open meanwhile. When it could not be saved, `save_error` says why. When the save fails after an answer with `saving`, the next answer has `save_error`, also that of a read such as `list_datasets`, in a new session and to another program, until it is saved: so ask once more after `saving`.
 - An old name works but is not listed. The answer gives the new one in `renamed_to`.
 - In the app's Python and R `dm_run` runs a command, `dm_commands` lists them and `dm_help` shows the arguments. In Python `await` stands before it. This is for code that you run yourself: the console, a notebook or a saved script, never a step in a recipe or a chart's code. After a no the run does not ask again.
 - In R an expression that has asked for a command is evaluated again from its start, with the answer in place. Variables, files and random numbers are put back first. So write `answer <- dm_run(…)` on a line of its own when you can, above all in a long loop. A list of a single value is written `list(…)`.
@@ -5138,6 +5138,14 @@ No arguments.
 ### check.void_provisions
 
 Tries the provisions for void against what goes through them and what they lie in (Provisions for void).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.fire_penetrations
+
+Lists the pipes, ducts and cables through walls and slabs with a fire rating, and whether the model shows a seal (Fire sealing).
 
 For the kinds: `model`.
 

@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/outside-save', ['data/datasets', 'ui/i18n'], (datasets, i18n) => {
+  D.define('data/outside-save', ['data/datasets', 'ui/i18n', 'data/ai-policy'], (datasets, i18n, policy) => {
     /** How long an answer waits for the save, in milliseconds. */
     const WAIT = 5000;
     /** The save an earlier answer did not wait for. @type {Promise<void>|null} */
@@ -21,9 +21,11 @@
       going = mine;
       return mine;
     }
-    /** What could not be saved, in words; '' when nothing. */
-    function refusal() {
-      return datasets.refusals().map((/** @type {any} */ x) => i18n.t(x.clash ? 'commands.save.clash' : 'commands.save.refused', { name: x.name, error: x.error })).join(' ');
+    /** What could not be saved, in words; '' when nothing. One that no AI outside this computer may read (data/ai-policy) is not named. */
+    async function refusal() {
+      const all = datasets.refusals(); if (!all.length) return '';
+      const hidden = await policy.view().then((v) => (/** @type {string} */ id) => !!v && !!v.dataset(id), (/** @type {any} */ err) => { D.log('commands', 'the AI rules', err); return () => true; });
+      return Array.from(new Set(all.map((/** @type {any} */ x) => (hidden(x.id) ? i18n.t('commands.save.hidden') : i18n.t(x.clash ? 'commands.save.clash' : 'commands.save.refused', { name: x.name, error: x.error }))))).join(' ');
     }
     /**
      * An answer that is ready to go out. @template {{ok: boolean, result?: any, error?: any}} T @param {T} out what the command gave
@@ -36,7 +38,7 @@
         const late = new Promise((r) => { timer = /** @type {any} */ (setTimeout(r, options.wait === undefined ? WAIT : options.wait)); if (options.signal) options.signal.addEventListener('abort', r, { once: true }); });
         await Promise.race([done, late]); clearTimeout(timer);
       }
-      const say = going ? { saving: true } : {}; const error = refusal(); if (error) Object.assign(say, { save_error: error });
+      const say = going ? { saving: true } : {}; const error = await refusal(); if (error) Object.assign(say, { save_error: error });
       if (!Object.keys(say).length) return out;
       if (!out.ok) return error ? Object.assign({}, out, { error: `${out.error || ''} ${error}`.trim() }) : out;
       const r = out.result; return r && typeof r === 'object' && !Array.isArray(r) ? Object.assign({}, out, { result: Object.assign({}, r, say) }) : out;

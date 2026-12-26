@@ -96,6 +96,10 @@
         const r = await m.run(ds.id, { rules: kept.rules, front: args.front ?? kept.front ?? m.FRONT, pass: args.pass ?? kept.pass ?? m.PASS });
         return listed('furniture', r, { detail: need('ui/kinds/furniture-card').detail, summary: t('furniture.summary', { n: fmt(r.furniture), fittings: fmt(r.fittings), doors: fmt(r.doors), rooms: fmt(r.rooms), s: fmt(r.seconds) }), notes: [r.ruled ? t('furniture.rules.used', { n: r.ruled }) : '', t('furniture.judge')] });
       },
+      async fire_penetrations(ds) {
+        const m = need('analysis/fire-penetrations'); const r = await m.run(ds.id); if (!r.hosts) return { absent: t('firepen.none') };
+        return listed('firepen', r, { detail: m.detailOf, summary: m.summaryOf(r), why: (/** @type {any} */ u) => t('firepen.unread.' + u.why, { n: u.n }), notes: [t('firepen.judge')] });
+      },
       async network(ds, args) {
         const m = need('analysis/network-checks'); if (args.fall > 0 && !args.source) throw new Error(t('commands.check.source', { name: 'fall' }));
         const r = await m.run(ds.id, { least: args.fall > 0 ? { fall: args.fall / 1000, source: String(args.source).trim().slice(0, 200) } : null }); if (!r.parts) return { absent: t('netcheck.none') };
