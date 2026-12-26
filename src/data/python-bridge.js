@@ -58,6 +58,7 @@
         this.progress = null;
         /** @type {Map<string, string>} dataset id -> its version mirrored */ this.mirrored = new Map();
         /** What the session's code has read (data/code-origin). */ this.origin = codeOrigin.session();
+        /** Only what an AI's run named is mirrored; the next run of a person's brings the rest (data/code-origin). */ this.narrow = false;
         /** stdout/stderr lines of the running command, in order. @type {Array<{kind: string, text: string}>} */
         this.streams = [];
         /** An AI started the code that runs, and the models of its that were refused. */ this.ai = false; this.refused = /** @type {string[]} */ ([]);
@@ -184,7 +185,8 @@
             const setup = await this.engine.run(`import sys\nif ${JSON.stringify(HELPER_DIR)} not in sys.path: sys.path.insert(0, ${JSON.stringify(HELPER_DIR)})\nimport dataspatium as _dataspatium\nfrom dataspatium import *\n__dm_format_result = _dataspatium._format_result\n_dataspatium.dm_setup(lang=${JSON.stringify(lang)}, version=${JSON.stringify(String(D.version || ''))})\n`);
             if (!setup.ok) throw new Error(setup.error);
             this.streams = [];
-            await this.mirrorAll();
+            // A start that an AI asked for reads nothing that it did not name.
+            if (datasets.watched()) { this.narrow = true; await this.mirror([], { only: true }); } else await this.mirrorAll();
             this.version = `Python ${this.engine.python} (Pyodide ${this.engine.version})`;
             this.startupMs = performance.now() - t0;
             this.setState('ready');
@@ -218,7 +220,7 @@
        */
       attend(options = {}) { if (this.engine) this.engine.unattended = options.ask === false; }
 
-      /** Write the dataset index and the given datasets into /data. */
+      /** Write the dataset index and the given datasets into /data; `only`: the index has these alone. */
       async mirror(ids, options = {}) {
         const list = await datasets.list();
         for (const id of ids) {
@@ -237,7 +239,7 @@
           await this.engine.writeFile(`${DATA_DIR}/${id}.sqlite`, bytes);
           this.mirrored.set(id, at);
         }
-        const index = list.map((m) => ({ id: m.id, name: m.name, shortName: m.shortName || '', folder: m.folder || '', file: `${DATA_DIR}/${m.id}.sqlite`, rowCount: m.rowCount || 0, columnCount: m.columnCount || 0, updatedAt: m.updatedAt || '', mirrored: this.mirrored.has(m.id) }));
+        const index = (options.only ? list.filter((m) => ids.includes(m.id)) : list).map((m) => ({ id: m.id, name: m.name, shortName: m.shortName || '', folder: m.folder || '', file: `${DATA_DIR}/${m.id}.sqlite`, rowCount: m.rowCount || 0, columnCount: m.columnCount || 0, updatedAt: m.updatedAt || '', mirrored: this.mirrored.has(m.id) }));
         // Tab-separated, the same file r/dataspatium.R reads; python/dataspatium.py uses the csv module.
         const clean = (v) => String(v === null || v === undefined ? '' : v).replace(/[\t\r\n]+/g, ' ');
         const lines = ['id\tname\tshortName\tfolder\tfile\trowCount\tcolumnCount\tupdatedAt\tmirrored'];
@@ -248,9 +250,11 @@
 
       /** Mirror every dataset below the size limit, as the engine starts. */
       async mirrorAll() {
-        const list = await datasets.list();
+        const list = await datasets.list(); this.narrow = false;
         return this.mirror(list.filter((m) => (m.byteSize || 0) <= MIRROR_LIMIT).map((m) => m.id), { start: true });
       }
+      /** Take a dataset's file away from /data. @param {string} id */
+      async unmirror(id) { await this.engine.unlink(`${DATA_DIR}/${id}.sqlite`); this.mirrored.delete(id); }
 
       /** Packages a piece of code imports, with the package index loaded first (the scan needs the lock's import names). */
       async referencedPackages(code, options = {}) {
@@ -346,7 +350,7 @@
         this.attend(options);
         try {
           await this.engine.mkdir('/data/step');
-          await this.engine.writeFile('/data/step/in.sqlite', bytes);
+          await this.engine.writeFile('/data/step/in.sqlite', bytes); await codeOrigin.bringStep(this, code);
           await this.ensurePackages((await this.referencedPackages(code, options)), options);
           this.streams = [];
           const info = await this.engine.evalJson(`_dataspatium._run_step(${JSON.stringify(String(code))}, "/data/step/in.sqlite", "/data/step/out.sqlite", ${options.limit ? Number(options.limit) : 'None'}, ${JSON.stringify(String(options.name || ''))})`);
@@ -383,10 +387,9 @@
         try {
           const list = await datasets.list();
           const ids = this.resolveIds(this.referencedNames(code), list);
-          const frame = options.frame && selectedFrame.wants(code) ? options.frame : null;
+          const found = ids.length; const frame = options.frame && selectedFrame.wants(code) ? options.frame : null;
           if (frame) ids.push(frame.id);
-          this.origin.note(code, ids, list);
-          await this.mirror(ids);
+          await codeOrigin.bring(this, code, ids, found, list);
           installed = await this.ensurePackages((await this.referencedPackages(frame ? `${code}\ndm_read("")` : code, options)), options);
           if (frame && (await this.engine.evalJson(`_dataspatium._offer_df(${JSON.stringify(frame.id)}, globals())`)) === 'given') entries.push({ kind: 'meta', text: D.t('analysera.df.given', { name: frame.name }) });
           this.streams = [];
@@ -557,7 +560,7 @@
        */
       async runIfcStep(code, bytes, options = {}) {
         return this.ifcJob(async () => {
-          await this.give(MODEL, bytes);
+          await this.give(MODEL, bytes); await codeOrigin.bringStep(this, code);
           await this.ensurePackages((await this.referencedPackages(code, options)).concat(['ifcopenshell']), options);
           this.streams = [];
           const info = await this.engine.evalJson(`_dataspatium._ifc_step(${JSON.stringify(String(code))}, "/data/step/model.in", "/data/step/model-out.ifc", ${JSON.stringify(String(options.name || ''))})`);

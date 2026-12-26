@@ -35,6 +35,7 @@
         this.startupMs = 0;
         /** @type {Map<string, string>} dataset id -> its version mirrored */ this.mirrored = new Map();
         /** What the session's code has read (data/code-origin). */ this.origin = codeOrigin.session();
+        /** Only what an AI's run named is mirrored; the next run of a person's brings the rest (data/code-origin). */ this.narrow = false;
         /** An AI started the code that runs, and the models of its that were refused. */ this.ai = false; this.refused = /** @type {string[]} */ ([]);
         /**
          * Images of the current run, one array per device page. webR's canvas device sends one
@@ -83,7 +84,8 @@
             await this.engine.writeFile('/home/web_user/dataspatium.R', new TextEncoder().encode(src));
             // User-facing R messages follow the app's language (see .dm_msg in r/dataspatium.R).
             await this.engine.evalRVoid('source("/home/web_user/dataspatium.R"); dm_setup(lang = "' + D.require('ui/i18n').language() + '")');
-            await this.mirrorAll();
+            // A start that an AI asked for reads nothing that it did not name.
+            if (datasets.watched()) { this.narrow = true; await this.mirror([], { only: true }); } else await this.mirrorAll();
             this.version = await this.engine.evalRString('R.version.string');
             this.startupMs = performance.now() - t0;
             this.setState('ready');
@@ -114,7 +116,7 @@
         if (this.pages[this.pages.length - 1].length) this.pages.push([]);
       }
 
-      /** Write the dataset index and the given datasets into /data. */
+      /** Write the dataset index and the given datasets into /data; `only`: the index has these alone. */
       async mirror(ids, options = {}) {
         const list = await datasets.list();
         let labelled = false;
@@ -137,7 +139,7 @@
           this.mirrored.set(id, at);
         }
         if (labelled) await this.engine.ensurePackages(['haven', 'jsonlite']);
-        const index = list.map((m) => ({ id: m.id, name: m.name, shortName: m.shortName || '', folder: m.folder || '', file: `${DATA_DIR}/${m.id}.sqlite`, rowCount: m.rowCount || 0, columnCount: m.columnCount || 0, updatedAt: m.updatedAt, mirrored: this.mirrored.has(m.id) }));
+        const index = (options.only ? list.filter((m) => ids.includes(m.id)) : list).map((m) => ({ id: m.id, name: m.name, shortName: m.shortName || '', folder: m.folder || '', file: `${DATA_DIR}/${m.id}.sqlite`, rowCount: m.rowCount || 0, columnCount: m.columnCount || 0, updatedAt: m.updatedAt, mirrored: this.mirrored.has(m.id) }));
         // Tab-separated so that r/dataspatium.R can read it with base R only.
         const clean = (v) => String(v === null || v === undefined ? '' : v).replace(/[\t\r\n]+/g, ' ');
         const lines = ['id\tname\tshortName\tfolder\tfile\trowCount\tcolumnCount\tupdatedAt\tmirrored'];
@@ -148,9 +150,11 @@
 
       /** Mirror every dataset below the size limit, as the engine starts. */
       async mirrorAll() {
-        const list = await datasets.list();
+        const list = await datasets.list(); this.narrow = false;
         return this.mirror(list.filter((m) => (m.byteSize || 0) <= MIRROR_LIMIT).map((m) => m.id), { start: true });
       }
+      /** Take a dataset's file away from /data. @param {string} id */
+      async unmirror(id) { await this.engine.webR.FS.unlink(`${DATA_DIR}/${id}.sqlite`); this.mirrored.delete(id); }
 
       /** Dataset names referenced with dm_read("…") in a piece of code. */
       referencedNames(code) {
@@ -227,10 +231,9 @@
           if (this.warmup) { await this.warmup; this.warmup = null; }
           const list = await datasets.list();
           const ids = this.resolveIds(this.referencedNames(code), list);
-          const frame = options.frame && selectedFrame.wants(code) ? options.frame : null;
+          const found = ids.length; const frame = options.frame && selectedFrame.wants(code) ? options.frame : null;
           if (frame) ids.push(frame.id);
-          this.origin.note(code, ids, list);
-          await this.mirror(ids);
+          await codeOrigin.bring(this, code, ids, found, list);
           // Ship bundled packages the code mentions before R asks for them; packages that are not bundled come
           // from webR's repository after consent (a refusal just leaves R to report the missing package).
           const referenced = packages.referenced(code);
@@ -359,7 +362,7 @@
         try {
           if (this.warmup) { await this.warmup; this.warmup = null; }
           await this.engine.mkdir('/data/step');
-          await this.engine.writeFile('/data/step/in.sqlite', bytes);
+          await this.engine.writeFile('/data/step/in.sqlite', bytes); await codeOrigin.bringStep(this, code);
           const referenced = packages.referenced(code);
           await this.engine.ensurePackages(referenced);
           await this.ensureRemote(referenced, options);
