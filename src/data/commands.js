@@ -19,8 +19,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200; const MAX_PARTS = 500;
       const MAX_TEXT = 8000;
@@ -551,6 +551,26 @@
       /** The first sentence of a description, for the list. */
       const firstSentence = (text) => { const s = String(text || ''); const m = /^(.+?[.!?])(\s|$)/.exec(s); return (m ? m[1] : s).slice(0, 240); };
       /**
+       * The names of the model's storeys, for a step's `storey`. Null when they cannot be told, or when IFC 4.3's roads and bridges may
+       * stand in a storey's place; the core then says what is wrong. @param {string} id @returns {Promise<string[]|null>}
+       */
+      async function storeyNames(id) {
+        const facts = ((await datasets.get(id)) || {}).model || {}; if (/^IFC4X3/i.test(String(facts.schema || ''))) return null;
+        try { const list = (await (await modelToolsOf()).call(id, 'list_storeys', {})).storeys.map((s) => String(s.storey || '').trim()).filter(Boolean); return list.length ? list : null; } catch (_e) { return null; }
+      }
+      /** The first storey a step names that is neither the model's nor one an earlier step made. @param {any} args @param {Set<string>} known @returns {string|null} */
+      function strangeStorey(args, known) {
+        const near = (/** @type {any} */ o) => (o && typeof o === 'object' ? [o.storey].concat(Array.isArray(o.storeys) ? o.storeys : []) : []);
+        const given = near(args).concat(near(args && args.common), Array.isArray(args && args.items) ? args.items.flatMap(near) : []);
+        return given.find((x) => {
+          // A ref, an id and a GlobalId are the core's to look up.
+          if (typeof x !== 'string' || !x.trim() || /^(new-)?\d+$/.test(x.trim()) || /^[0-3][\w$]{21}$/.test(x.trim())) return false;
+          const name = x.trim().toLowerCase(); return !known.has(name) && !Array.from(name).some((c, i) => c === '/' && known.has(name.slice(i + 1).trim()));
+        }) || null;
+      }
+      /** What an earlier step names among the storeys. @param {string} tool @param {any} args @returns {string[]} */
+      const storeysMade = (tool, args) => (/storey|building|spatial/.test(tool) ? [args.name].concat(Array.isArray(args.storeys) ? args.storeys.map((s) => s && s.name) : []).filter((x) => typeof x === 'string').map((x) => x.trim().toLowerCase()) : []);
+      /**
        * The steps as a change set of their own, each checked by the write tools as the AI panel's calls are; nothing is applied.
        * @param {string} datasetId @param {string} text @returns {Promise<{cs: any, steps: any[], wrong: number}>}
        */
@@ -561,10 +581,13 @@
         const writeTools = await writeToolsOf();
         if (list.length > writeTools.MAX_OPS) throw new Error(t('commands.err.steps.many', { n: writeTools.MAX_OPS }));
         const cs = writeTools.create(datasetId);
-        const steps = [];
+        const steps = []; const storeys = await storeyNames(datasetId); const known = new Set((storeys || []).map((s) => s.toLowerCase()));
         let wrong = 0;
         list.forEach((s, i) => {
-          const out = s.tool === 'manage_changeset' ? { error: 'manage_changeset is not a step: send the steps you want' } : writeTools.call(cs, s.tool.replace(/^model\./, ''), stepArgs(s));
+          const tool = s.tool.replace(/^model\./, ''); const args = stepArgs(s); const strange = storeys ? strangeStorey(args, known) : null;
+          let out = tool === 'manage_changeset' ? { error: 'manage_changeset is not a step: send the steps you want' } : writeTools.call(cs, tool, args);
+          if (!out.error && strange) out = { error: `there is no storey named ${strange.slice(0, 80)}; the storeys are ${/** @type {string[]} */ (storeys).slice(0, 20).join(', ')}` };
+          if (!out.error) for (const name of storeysMade(tool, args)) known.add(name);
           if (out.error) wrong++;
           steps.push(Object.assign({ step: i + 1, tool: s.tool }, out.error ? { error: out.error } : { description: out.description, ref: out.ref || null, refs: out.refs || null, note: out.note || null }));
         });
@@ -1016,7 +1039,7 @@
       });
 
       // The sources, new datasets and their care, the package, the lookups of modelling and the pictures (data/commands-sources).
-      sourceCommands.add({ define, dataset, modelDataset, pick, keep });
+      sourceCommands.add({ define, dataset, modelDataset, pick, keep, ownArguments });
       // The checks the server has by the same names (data/commands-shared).
       sharedCommands.add({ define, dataset, modelDataset });
       // A drawing under a model and the parts read out of it (data/commands-underlays).
@@ -1025,6 +1048,10 @@
       issueCommands.add({ define, dataset, modelDataset });
       // The model's sheets and their title block (data/commands-sheets).
       sheetCommands.add({ define, dataset, modelDataset, keep, origin: commandFiles.origin });
+      // An older plan digitised: its map in place, its areas and provisions as proposals (data/commands-scans).
+      scanCommands.add({ define, dataset });
+      // A saved map's colours, labels, order, legend, extent and scale (data/commands-maps).
+      mapCommands.add({ define, item });
       // A flow and a dashboard from scratch (data/commands-flows).
       flowCommands.add({ define, pick, get, validate, resolve });
       // A dataset against its saved versions, a model's quantities and its climate impact (data/commands-figures).

@@ -79,6 +79,15 @@
       const e = find(name, 'analysis'); const got = await made(e, ds, args, ctx); const out = common(e, ds, got, limit); const facts = got.facts || [];
       return Object.assign({ status: !got.columns.length && !facts.length ? 'untried' : out.untried.length ? 'partly' : 'done' }, out, { facts });
     }
-    return { listed, find, rowOf, shown, checkOf, analysisOf };
+    /**
+     * An analysis's whole table, with its shapes, for a dataset of its own; without a table it says why.
+     * @param {any} ds @param {string} name @param {any} args @param {any} ctx @returns {Promise<{address: string, columns: Array<{name: string, type?: string, label?: string}>, rows: any[][], summary: string, untried: any[]}>}
+     */
+    async function tableOf(ds, name, args, ctx) {
+      const e = find(name, 'analysis'); const got = await made(e, ds, args, ctx); const from = got.whole || got; const untried = got.untried || [];
+      if (!from.columns.length || !from.rows.length) throw new Error([t('commands.err.new.empty', { name: e.address })].concat(untried.map((/** @type {any} */ u) => u.reason)).join(' '));
+      return { address: e.address, columns: from.columns.map((/** @type {any} */ c) => (typeof c === 'string' ? { name: c } : c)), rows: from.rows, summary: got.summary || '', untried };
+    }
+    return { listed, find, rowOf, shown, checkOf, analysisOf, tableOf };
   });
 })();

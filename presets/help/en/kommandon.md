@@ -503,13 +503,13 @@ dm_run("fetch_source", source = "geodataportalen", endpoint = "search", values =
 
 ### create_dataset
 
-Creates a new, empty model, plan, map layer or table.
+Creates a new dataset: an empty model, plan, map layer or table, or the result of an SQL statement or an analysis.
 
 Changes.
 
 Arguments:
 
-- `kind` (text): what to make: `model`, `plan`, `detailed_plan`, `layer`, `table`.
+- `kind` (text): what to make: `model`, `plan`, `detailed_plan`, `layer`, `table`, `sql`, `analysis`.
 - `name` (text, may be left out): the new dataset's name, or null for the kind's own.
 - `values` (text, may be left out): the kind's fields as a JSON object, or null for the defaults.
 
@@ -2081,6 +2081,104 @@ await dm_run("change_drawing", dataset="Plan 1", steps=[{"tool": "add_text", "at
 dm_run("change_drawing", dataset = "Plan 1", steps = list(list(tool = "add_text", at = c(1000, 2000), text = "Kök", height = 200, layer = "Text")), note = "Rummens namn")
 ```
 
+### create_placed_scan
+
+Puts a scanned plan map in its place with pairs of points and tells the error in each.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `plan` (text): the plan: dataset id or exact name.
+- `sheet` (text): the map sheet: the id or exact name of a dataset with pictures or a PDF document.
+- `file` (text, may be left out): the picture or the document in the dataset, null for the first.
+- `page` (whole number, may be left out): the PDF's page, null for 1.
+- `points` (list): the points on the sheet and the same points on the ground.
+- `crs` (text, may be left out): the points' system as EPSG:3006 and so on, null for the plan's own.
+- `transform` (text, may be left out): null for helmert: `helmert`, `affine`.
+- `scale` (number, may be left out): the scale the sheet states, 1000 for 1:1000.
+- `dpi` (number, may be left out): the pixels per inch the paper was scanned with; a PDF's page is known.
+- `accept_doubtful` (yes or no, may be left out): true: keep it though one point does not agree with the rest.
+
+Answer: `placed`, `plan`, `sheet`, `file`, `page`, `crs`, `transform`, `points`, `mean_error`, `largest_error`, `doubtful_point`, `pixel`, `rotation`, `scale`, `uncertainty`, `raster`, `uncertain`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_placed_scan --args '{"plan": "Stadsplanen", "sheet": "Plankartor", "points": [{"x": 0.12, "y": 0.81, "easting": 674010.2, "northing": 6580020.5}, {"x": 0.86, "y": 0.79, "easting": 674310.8, "northing": 6580031.1}, {"x": 0.84, "y": 0.15, "easting": 674305.4, "northing": 6580292.7}], "scale": 1000}'
+```
+
+```python
+await dm_run("create_placed_scan", plan="Stadsplanen", sheet="Plankartor", points=[{"x": 0.12, "y": 0.81, "easting": 674010.2, "northing": 6580020.5}, {"x": 0.86, "y": 0.79, "easting": 674310.8, "northing": 6580031.1}, {"x": 0.84, "y": 0.15, "easting": 674305.4, "northing": 6580292.7}], scale=1000)
+```
+
+```r
+dm_run("create_placed_scan", plan = "Stadsplanen", sheet = "Plankartor", points = list(list(x = 0.12, y = 0.81, easting = 674010.2, northing = 6580020.5), list(x = 0.86, y = 0.79, easting = 674310.8, northing = 6580031.1), list(x = 0.84, y = 0.15, easting = 674305.4, northing = 6580292.7)), scale = 1000)
+```
+
+### find_scan_areas
+
+Finds the areas of a plan map in its place, as proposals that a person compares with the map.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `plan` (text): the plan: dataset id or exact name.
+- `sheet` (text, may be left out): the sheet: the dataset it came from or the placed map, null for the only one.
+- `file` (text, may be left out): the sheet's file, when the dataset has several.
+- `page` (whole number, may be left out): the PDF's page, when several are placed.
+- `lines` (text, may be left out): which lines divide the map of a detailed plan: all, only the wide ones, or none (its colours alone); null for all: `all`, `wide`, `none`.
+- `least_area` (number, may be left out): the smallest area (m²), null for the app's own.
+- `limit` (whole number, may be left out): how many to answer, at most 200 (default 50).
+
+Answer: `plan`, `by`, `count`, `truncated`, `crs`, `areas`, `not_kept`, `next`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run find_scan_areas --args '{"plan": "Stadsplanen", "lines": "all", "least_area": 20}'
+```
+
+```python
+await dm_run("find_scan_areas", plan="Stadsplanen", lines="all", least_area=20)
+```
+
+```r
+dm_run("find_scan_areas", plan = "Stadsplanen", lines = "all", least_area = 20)
+```
+
+### read_provisions
+
+Reads the provisions out of an old plan's documents, with what they may be today and how sure that is.
+
+Changes; may have to ask you, so it does not run in a flow at start; from the tier BIM and GIS.
+
+Arguments:
+
+- `plan` (text): the plan: dataset id or exact name.
+- `source` (text): what is read: the id or exact name of a dataset with a document or pictures.
+- `file` (text, may be left out): the document or the picture in the dataset, null for the first.
+- `pages` (text, may be left out): the PDF's pages, as 1-3, 5; null for all, at most 40 at a time.
+- `day` (text, may be left out): the plan's day as 1965-06-10, null for the day the plan was adopted or got legal force.
+- `limit` (whole number, may be left out): how many to answer, at most 200 (default 50).
+
+Answer: `plan`, `source`, `day`, `found`, `pages`, `count`, `truncated`, `provisions`, `uncertain`, `next`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run read_provisions --args '{"plan": "Stadsplanen", "source": "Planbestämmelserna", "pages": "1-2", "day": "1965-06-10"}'
+```
+
+```python
+await dm_run("read_provisions", plan="Stadsplanen", source="Planbestämmelserna", pages="1-2", day="1965-06-10")
+```
+
+```r
+dm_run("read_provisions", plan = "Stadsplanen", source = "Planbestämmelserna", pages = "1-2", day = "1965-06-10")
+```
+
 ## Charts, maps and dashboards
 
 ### create_chart
@@ -2168,6 +2266,39 @@ await dm_run("add_map_layer", chart="Skolorna", dataset="Vägar")
 
 ```r
 dm_run("add_map_layer", chart = "Skolorna", dataset = "Vägar")
+```
+
+### change_map
+
+Changes a saved map: colour by value, labels, legend, the order of the layers, extent and scale.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `chart` (text): the map chart's id or exact name.
+- `name` (text, may be left out): a new name.
+- `basemap` (text, may be left out): none or osm (OpenStreetMap): `none`, `osm`.
+- `legend` (yes or no, may be left out): .
+- `height` (whole number, may be left out): the map's height (px).
+- `view` (object, may be left out): the part shown: bounds, or a centre with a scale, or a scale alone about the same centre.
+- `order` (list, may be left out): the layers from the top down; those not named stay under them.
+- `layers` (list, may be left out): the layers to change.
+
+Answer: `id`, `name`, `basemap`, `legend`, `height`, `view`, `layers`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run change_map --args '{"chart": "Skolorna", "legend": true, "view": {"center": [16.55, 59.61], "scale": 20000}, "layers": [{"layer": "Skolor", "color_by": "elever", "mode": "graduated", "classes": 4, "label": "namn"}]}'
+```
+
+```python
+await dm_run("change_map", chart="Skolorna", legend=True, view={"center": [16.55, 59.61], "scale": 20000}, layers=[{"layer": "Skolor", "color_by": "elever", "mode": "graduated", "classes": 4, "label": "namn"}])
+```
+
+```r
+dm_run("change_map", chart = "Skolorna", legend = TRUE, view = list(center = c(16.55, 59.61), scale = 20000), layers = list(list(layer = "Skolor", color_by = "elever", mode = "graduated", classes = 4, label = "namn")))
 ```
 
 ### render_chart

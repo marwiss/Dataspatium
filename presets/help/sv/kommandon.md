@@ -503,13 +503,13 @@ dm_run("fetch_source", source = "geodataportalen", endpoint = "search", values =
 
 ### create_dataset
 
-Skapar en ny, tom modell, plan, karta eller tabell.
+Skapar en ny datamängd: en tom modell, plan, karta eller tabell, eller resultatet av en SQL-fråga eller en analys.
 
 Ändrar.
 
 Argument:
 
-- `kind` (text): vad som ska skapas: `model`, `plan`, `detailed_plan`, `layer`, `table`.
+- `kind` (text): vad som ska skapas: `model`, `plan`, `detailed_plan`, `layer`, `table`, `sql`, `analysis`.
 - `name` (text, får utelämnas): den nya datamängdens namn, eller null för slagets eget.
 - `values` (text, får utelämnas): slagets fält som ett JSON-objekt, eller null för standardvärdena.
 
@@ -2081,6 +2081,104 @@ await dm_run("change_drawing", dataset="Plan 1", steps=[{"tool": "add_text", "at
 dm_run("change_drawing", dataset = "Plan 1", steps = list(list(tool = "add_text", at = c(1000, 2000), text = "Kök", height = 200, layer = "Text")), note = "Rummens namn")
 ```
 
+### create_placed_scan
+
+Lägger en skannad plankarta på plats med punktpar och säger felet i varje punkt.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `plan` (text): planen: datamängdens id eller exakta namn.
+- `sheet` (text): kartbladet: id eller exakt namn på en datamängd med bilder eller ett PDF-dokument.
+- `file` (text, får utelämnas): bilden eller dokumentet i datamängden; null för det första.
+- `page` (heltal, får utelämnas): PDF:ens sida; null för 1.
+- `points` (lista): punkterna på bladet och samma punkter på marken: x och y som andelar av bildens bredd och höjd, 0–1, med öst och nord i meter; out: punkten räknas inte med.
+- `crs` (text, får utelämnas): punkternas koordinatsystem, till exempel EPSG:3006; null för planens eget.
+- `transform` (text, får utelämnas): null för helmert: `helmert`, `affine`.
+- `scale` (tal, får utelämnas): skalan som står på bladet, 1000 för 1:1000.
+- `dpi` (tal, får utelämnas): bildpunkter per tum som pappret skannades med; för en PDF-sida är det känt.
+- `accept_doubtful` (ja eller nej, får utelämnas): true: behåll kartan fast en punkt inte stämmer med de andra.
+
+Svar: `placed`, `plan`, `sheet`, `file`, `page`, `crs`, `transform`, `points`, `mean_error`, `largest_error`, `doubtful_point`, `pixel`, `rotation`, `scale`, `uncertainty`, `raster`, `uncertain`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_placed_scan --args '{"plan": "Stadsplanen", "sheet": "Plankartor", "points": [{"x": 0.12, "y": 0.81, "easting": 674010.2, "northing": 6580020.5}, {"x": 0.86, "y": 0.79, "easting": 674310.8, "northing": 6580031.1}, {"x": 0.84, "y": 0.15, "easting": 674305.4, "northing": 6580292.7}], "scale": 1000}'
+```
+
+```python
+await dm_run("create_placed_scan", plan="Stadsplanen", sheet="Plankartor", points=[{"x": 0.12, "y": 0.81, "easting": 674010.2, "northing": 6580020.5}, {"x": 0.86, "y": 0.79, "easting": 674310.8, "northing": 6580031.1}, {"x": 0.84, "y": 0.15, "easting": 674305.4, "northing": 6580292.7}], scale=1000)
+```
+
+```r
+dm_run("create_placed_scan", plan = "Stadsplanen", sheet = "Plankartor", points = list(list(x = 0.12, y = 0.81, easting = 674010.2, northing = 6580020.5), list(x = 0.86, y = 0.79, easting = 674310.8, northing = 6580031.1), list(x = 0.84, y = 0.15, easting = 674305.4, northing = 6580292.7)), scale = 1000)
+```
+
+### find_scan_areas
+
+Hittar ytorna på en plankarta som ligger på plats, som förslag som en person jämför med kartan.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `plan` (text): planen: datamängdens id eller exakta namn.
+- `sheet` (text, får utelämnas): bladet: datamängden det kom ur eller kartan på plats; null för det enda.
+- `file` (text, får utelämnas): bladets fil, när datamängden har flera.
+- `page` (heltal, får utelämnas): PDF:ens sida, när flera ligger på plats.
+- `lines` (text, får utelämnas): vilka linjer som delar en detaljplans karta: alla, bara de breda eller inga (bara färgerna); null för alla: `all`, `wide`, `none`.
+- `least_area` (tal, får utelämnas): den minsta ytan (m²); null för appens egen.
+- `limit` (heltal, får utelämnas): hur många som svaret har, högst 200 (50 om inget anges).
+
+Svar: `plan`, `by`, `count`, `truncated`, `crs`, `areas`, `not_kept`, `next`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run find_scan_areas --args '{"plan": "Stadsplanen", "lines": "all", "least_area": 20}'
+```
+
+```python
+await dm_run("find_scan_areas", plan="Stadsplanen", lines="all", least_area=20)
+```
+
+```r
+dm_run("find_scan_areas", plan = "Stadsplanen", lines = "all", least_area = 20)
+```
+
+### read_provisions
+
+Läser bestämmelserna ur en gammal plans handlingar, med vad de kan vara i dag och hur säkert det är.
+
+Ändrar; kan behöva fråga dig, och körs därför inte i ett flöde vid start; från nivån BIM och GIS.
+
+Argument:
+
+- `plan` (text): planen: datamängdens id eller exakta namn.
+- `source` (text): det som läses: id eller exakt namn på en datamängd med ett dokument eller bilder.
+- `file` (text, får utelämnas): dokumentet eller bilden i datamängden; null för den första.
+- `pages` (text, får utelämnas): PDF:ens sidor, som 1-3, 5; null för alla, högst 40 åt gången.
+- `day` (text, får utelämnas): planens dag, som 1965-06-10; null för dagen då planen antogs eller fick laga kraft.
+- `limit` (heltal, får utelämnas): hur många som svaret har, högst 200 (50 om inget anges).
+
+Svar: `plan`, `source`, `day`, `found`, `pages`, `count`, `truncated`, `provisions`, `uncertain`, `next`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run read_provisions --args '{"plan": "Stadsplanen", "source": "Planbestämmelserna", "pages": "1-2", "day": "1965-06-10"}'
+```
+
+```python
+await dm_run("read_provisions", plan="Stadsplanen", source="Planbestämmelserna", pages="1-2", day="1965-06-10")
+```
+
+```r
+dm_run("read_provisions", plan = "Stadsplanen", source = "Planbestämmelserna", pages = "1-2", day = "1965-06-10")
+```
+
 ## Diagram, kartor och dashboards
 
 ### create_chart
@@ -2168,6 +2266,39 @@ await dm_run("add_map_layer", chart="Skolorna", dataset="Vägar")
 
 ```r
 dm_run("add_map_layer", chart = "Skolorna", dataset = "Vägar")
+```
+
+### change_map
+
+Ändrar en sparad karta: färg efter värde, etiketter, teckenförklaring, lagrens ordning, utsnitt och skala.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `chart` (text): kartans id eller exakta namn.
+- `name` (text, får utelämnas): ett nytt namn.
+- `basemap` (text, får utelämnas): none (ingen) eller osm (OpenStreetMap): `none`, `osm`.
+- `legend` (ja eller nej, får utelämnas): .
+- `height` (heltal, får utelämnas): kartans höjd (px).
+- `view` (objekt, får utelämnas): det som visas: bounds (väster, söder, öster, norr), eller center (longitud, latitud) med scale (10000 för 1:10 000), eller bara scale kring samma mitt; crs när koordinaterna inte är grader; all: true visar allt.
+- `order` (lista, får utelämnas): lagren uppifrån och ned; de som inte nämns ligger kvar under.
+- `layers` (lista, får utelämnas): lagren som ändras: layer (namn, id eller plats uppifrån), color_by (kolumnen som ger färgen), mode (category, graduated eller plan_symbols), classes, values (egna färger och texter i teckenförklaringen), label (kolumnen som skrivs ut), opacity, visible, remove med mera.
+
+Svar: `id`, `name`, `basemap`, `legend`, `height`, `view`, `layers`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run change_map --args '{"chart": "Skolorna", "legend": true, "view": {"center": [16.55, 59.61], "scale": 20000}, "layers": [{"layer": "Skolor", "color_by": "elever", "mode": "graduated", "classes": 4, "label": "namn"}]}'
+```
+
+```python
+await dm_run("change_map", chart="Skolorna", legend=True, view={"center": [16.55, 59.61], "scale": 20000}, layers=[{"layer": "Skolor", "color_by": "elever", "mode": "graduated", "classes": 4, "label": "namn"}])
+```
+
+```r
+dm_run("change_map", chart = "Skolorna", legend = TRUE, view = list(center = c(16.55, 59.61), scale = 20000), layers = list(list(layer = "Skolor", color_by = "elever", mode = "graduated", classes = 4, label = "namn")))
 ```
 
 ### render_chart
