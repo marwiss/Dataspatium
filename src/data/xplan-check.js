@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/xplan-check', ['data/xplan-doc', 'data/xplan-names', 'data/xplan-edit', 'data/clip-shapes'], (docs, names, edit, clipShapes) => {
+  D.define('data/xplan-check', ['data/xplan-doc', 'data/xplan-names', 'data/xplan-edit', 'data/clip-shapes', 'data/xplan-shapes'], (docs, names, edit, clipShapes, shapes) => {
     /** What is looked at, and what is not: the ends of i18n keys (xplan.tried.*, xplan.untried.*). */
     const TRIED = ['version', 'ids', 'refs', 'order', 'values', 'shapes', 'cover'];
     const UNTRIED = ['schema', 'rules', 'documents', 'law'];
@@ -91,7 +91,10 @@
       const plans = []; const covers = []; let whole = true;
       for (const n of doc.list) {
         const node = edit.shapeNode(doc, n); if (!node) { if (names.isPlan(n.local)) say('wrong', 'noshape', n); continue; } seen.shapes++; const covering = names.isArea(n.local) && edit.props(doc, n, 'flaechenschluss').some((/** @type {any} */ x) => /^(true|1)$/.test(docs.textOf(doc.text, x))) && !edit.props(doc, n, 'ebene').some((/** @type {any} */ x) => Number(docs.textOf(doc.text, x)) !== 0);
-        if (edit.curved(node) || edit.borrowed(node)) { seen.curved++; if (covering || names.isPlan(n.local)) whole = false; continue; }
+        if (edit.curved(node) || edit.borrowed(node)) {
+          // Arcs as short edges and borrowed edges followed: the same in both neighbours. What the app cannot read so is counted.
+          let g = null; try { g = shapes.geometryOf(doc, n); } catch (_e) { g = null; } const polys = !g || !/Polygon/.test(g.type) ? null : g.type === 'Polygon' ? [g.coordinates] : g.coordinates; if (!polys && (!g || covering || names.isPlan(n.local))) { seen.curved++; if (covering || names.isPlan(n.local)) whole = false; } else if (polys && names.isPlan(n.local)) plans.push({ n, polys }); else if (polys && covering) covers.push({ n, polys }); continue;
+        }
         const run = edit.runs(node)[0]; if (run && !edit.points(doc, run).how.srs) say('look', 'nosrs', n); const got = polygons(doc, node); for (const w of got.wrong) say(w === 'turned' ? 'look' : 'wrong', 'shape.' + w, n);
         if (got.wrong.some((w) => w !== 'turned')) { if (covering || names.isPlan(n.local)) whole = false; continue; } if (names.isPlan(n.local)) plans.push({ n, polys: got.polys }); else if (covering) covers.push({ n, polys: got.polys });
       }

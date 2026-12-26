@@ -13,7 +13,10 @@
  * - `text` {values, for}: a new written provision, for the areas named or for the whole plan. `link` {id, text, on}: a text for an area.
  * - `remove` {id}: an area or a text, with every reference to it and the labels that were only its.
  *
- * What the app does not know in a file is never moved. A shape with arcs is not changed, for corners cannot say an arc. Pure.
+ * - `split`, `join`, `cut` and `straighten`: areas divided, joined and cut, and arcs as short edges (data/xplan-shapes; `ready` first).
+ *
+ * What the app does not know in a file is never moved. A shape with arcs is not redrawn, for corners cannot say an arc; an arc whose end
+ * moves keeps its form. An edge borrowed from another object is copied before it changes for one of them. Pure.
  */
 (function () {
   'use strict';
@@ -159,6 +162,15 @@
       if (first.local === 'posList') return [{ at: first.open, del: doc.text.slice(first.open, first.close), ins: next.map((w) => w.join(' ')).join(' ') }];
       const pad = docs.indentAt(doc.text, first.start); return [{ at: first.start, del: doc.text.slice(first.start, last.end), ins: next.map((w) => `<${first.name}>${w.join(' ')}</${first.name}>`).join(pad) }];
     }
+    /** Every element of the file by its id, reckoned once. @param {any} doc @returns {Map<string, any>} */
+    function elements(doc) { if (!doc.every) { doc.every = new Map(); for (const e of docs.all(doc.root)) { const id = docs.idOf(e); if (id && !doc.every.has(id)) doc.every.set(id, e); } } return doc.every; }
+    /** The element a member borrows; null when it borrows none. A file made to follow without end stops. @param {any} doc @param {any} x */
+    function follow(doc, x) { const from = x.children.length ? null : elements(doc).get(target(x)); if (from && (doc.followed = (doc.followed || 0) + 1) > 200000) throw new Error(t('xplan.err.shape')); return from || null; }
+    /** The runs of a shape with those of the edges it borrows. @param {any} doc @param {any} node @param {number} deep @returns {any[]} */
+    function allRuns(doc, node, deep = 0) { const out = runs(node); if (deep < 12) for (const x of docs.all(node)) { const from = follow(doc, x); if (from) out.push(...allRuns(doc, from, deep + 1)); } return out; }
+    /** How a shape's positions are written, with the corners it has. @param {any} doc @param {any} node @returns {{how: any, list: any[]}} */
+    function howOf(doc, node) { const all = allRuns(doc, node).map((r) => points(doc, r)); const how = all[0] ? all[0].how : writing(doc, node, []); return { how: Object.assign({}, how, { srs: node.attrs.srsName || how.srs }), list: all.filter((x) => x.how.dim === how.dim && x.how.swap === how.swap).flatMap((x) => x.list) }; }
+    const degreesOf = (/** @type {any} */ doc) => { const { code } = crsOf(doc); return code >= 4000 && code < 5000; };
     /** The lines of a geometry in GML's order: for each area its edge and its holes. @param {any} g GeoJSON @returns {number[][][]} */
     const linesOf = (g) => (g.type === 'Point' ? [[g.coordinates]] : g.type === 'MultiPoint' ? g.coordinates.map((/** @type {any} */ p) => [p]) : g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' || g.type === 'Polygon' ? g.coordinates : g.type === 'MultiPolygon' ? g.coordinates.flat() : []);
     const areaOf = (/** @type {number[][]} */ ring) => { let a = 0; for (let i = 0; i < ring.length - 1; i++) a += (ring[i][0] - ring[0][0]) * (ring[i + 1][1] - ring[0][1]) - (ring[i + 1][0] - ring[0][0]) * (ring[i][1] - ring[0][1]); return a / 2; };
@@ -194,15 +206,15 @@
     const shapeNode = (/** @type {any} */ doc, /** @type {any} */ n) => { for (const k of SHAPED) { const p = props(doc, n, k)[0]; if (p && p.children[0]) return p.children[0]; } return null; };
     /** Whether an object's shape has arcs, which corners cannot say. @param {any} node */
     const curved = (node) => { for (const e of docs.all(node)) if (CURVED.test(e.local)) return true; return false; };
-    /** Whether an object's shape borrows an edge from another object (xlink:href), as a surface built of shared curves does. @param {any} node */
-    const borrowed = (node) => { for (const e of docs.all(node)) if (Object.keys(e.attrs).some((a) => /(^|:)href$/.test(a))) return true; return false; };
+    /** Whether an object's shape borrows an edge from another object (xlink:href), as a surface built of shared curves does, or turns one: its corners do not stand in the order of the edge. @param {any} node */
+    const borrowed = (node) => { for (const e of docs.all(node)) if (e.attrs.orientation === '-' || Object.keys(e.attrs).some((a) => /(^|:)href$/.test(a))) return true; return false; };
     function shapeOf(/** @type {any} */ doc, /** @type {any} */ n, /** @type {any} */ given) {
-      const node = shapeNode(doc, n); if (!node) throw new Error(t('xplan.err.noshape')); if (curved(node)) throw new Error(t('xplan.err.arc')); if (borrowed(node)) throw new Error(t('xplan.err.borrowed'));
+      const node = shapeNode(doc, n); if (!node) throw new Error(t('xplan.err.noshape')); if (curved(node)) throw new Error(t('xplan.err.arc'));
       const g = fit(given); const had = runs(node); const lines = linesOf(g); const kind = (/** @type {string} */ s) => (/Polygon/.test(s) || /Surface/.test(s) ? 'area' : /Point/.test(s) ? 'point' : 'line'); if (kind(g.type) !== kind(node.local)) throw new Error(t('xplan.err.kind'));
-      const simple = had.every((r) => /^(LinearRing|LineString|LineStringSegment|Point)$/.test(r.owner.local)) && had.length === lines.length && ringsAlike(doc, node, g);
+      const simple = !borrowed(node) && had.every((r) => /^(LinearRing|LineString|LineStringSegment|Point)$/.test(r.owner.local)) && had.length === lines.length && ringsAlike(doc, node, g);
       if (simple) return had.flatMap((r, i) => writeRun(doc, r, lines[i])).concat(envelope(doc, n, g));
-      const all = had.length ? points(doc, { list: had.flatMap((r) => r.list), owner: node }) : { how: writing(doc, node, []), list: [] };
-      return [{ at: node.start, del: doc.text.slice(node.start, node.end), ins: geometryText(doc, g, Object.assign({}, all.how, { srs: node.attrs.srsName || all.how.srs }), all) }].concat(envelope(doc, n, g));
+      const all = howOf(doc, node);
+      return [{ at: node.start, del: doc.text.slice(node.start, node.end), ins: geometryText(doc, g, all.how, all) }].concat(envelope(doc, n, g));
     }
     /** Whether a geometry has as many areas as the element, each with as many holes, and one straight ring each. @param {any} doc @param {any} node @param {any} g */
     function ringsAlike(doc, node, g) {
@@ -221,13 +233,18 @@
       }
       return out;
     }
+    /** An arc whose ends moved keeps its form: the point between turns and grows with them. Only arcs given by three points. @param {string} kind @param {number[][]} had @param {number[][]} next changed in place */
+    function bend(kind, had, next) {
+      if (!/^(Arc|ArcString)$/.test(kind)) throw new Error(t('xplan.err.arc.kind', { name: kind }));
+      for (let i = 0; i + 2 < had.length; i += 2) { const [a, m, b] = [had[i], had[i + 1], had[i + 2]]; const [p, q, r] = [next[i], next[i + 1], next[i + 2]]; if (!near(m, q) || (near(a, p) && near(b, r))) continue; const [dx, dy] = [b[0] - a[0], b[1] - a[1]]; const l = dx * dx + dy * dy; if (!l) throw new Error(t('xplan.err.shape')); const [u, v] = [((m[0] - a[0]) * dx + (m[1] - a[1]) * dy) / l, ((m[1] - a[1]) * dx - (m[0] - a[0]) * dy) / l]; const [ex, ey] = [r[0] - p[0], r[1] - p[1]]; next[i + 1] = [p[0] + u * ex - v * ey, p[1] + u * ey + v * ex]; }
+    }
     /** Corners moved wherever they stand: in the areas, the lines and points, the plan's edge and its parts'. @param {any} doc @param {any} c */
     function moveCorners(doc, c) {
       const moves = (c.moves || []).filter((/** @type {any} */ m) => Array.isArray(m) && m.length === 2 && m.flat().every(Number.isFinite)); if (!moves.length) throw new Error(t('xplan.err.shape')); const out = []; let hit = 0;
       for (const n of doc.list) {
         const node = shapeNode(doc, n); if (!node) continue; let touched = false; const lines = [];
-        for (const r of runs(node)) { const had = points(doc, r); const next = had.list.map((/** @type {any} */ p) => { const m = moves.find((/** @type {any} */ x) => near(x[0], p.xy)); if (m) { touched = true; return m[1]; } return p.xy; }); lines.push([r, next]); }
-        if (!touched) continue; if (curved(node)) throw new Error(t('xplan.err.arc')); hit++;
+        for (const r of runs(node)) { let here = false; const had = points(doc, r).list.map((/** @type {any} */ p) => p.xy); const next = had.map((/** @type {any} */ p) => { const m = moves.find((/** @type {any} */ x) => near(x[0], p)); if (m) { touched = true; here = true; return m[1].slice(); } return p; }); if (here && CURVED.test(r.owner.local)) bend(r.owner.local, had, next); lines.push([r, next]); }
+        if (!touched) continue; hit++;
         for (const [r, next] of lines) out.push(...writeRun(doc, r, next));
         out.push(...envelope(doc, n, { type: 'MultiLineString', coordinates: lines.map((x) => x[1]) }).filter((s) => !out.some((o) => o.at === s.at)));
       }
@@ -307,7 +324,13 @@
       return out;
     }
 
-    const DO = { set: setValue, purpose: setPurpose, height: setHeight, shape: setShape, corners: moveCorners, link: linkText, remove };
+    const shapes = () => D.require('data/xplan-shapes');
+    /** A shape changed or an object gone: those that borrow an edge of it get their own first. */
+    const lent = (/** @type {any} */ fn) => (/** @type {any} */ doc, /** @type {any} */ c) => { const out = fn(doc, c); return shapes().once(out.concat(shapes().lendNoMore(doc, nodeOf(doc, c.id)))); };
+    /** Loads what some of the changes need (Turf), before `change`. @param {any[]} changes */
+    const ready = (changes) => shapes().ready(changes);
+    const MADE = { add: addArea, text: addText, split: (/** @type {any} */ doc, /** @type {any} */ c) => shapes().split(doc, c), join: (/** @type {any} */ doc, /** @type {any} */ c) => shapes().join(doc, c), cut: (/** @type {any} */ doc, /** @type {any} */ c) => shapes().cut(doc, c) };
+    const DO = { set: setValue, purpose: setPurpose, height: setHeight, shape: lent(setShape), corners: moveCorners, link: linkText, remove: lent(remove), straighten: (/** @type {any} */ doc, /** @type {any} */ c) => shapes().straighten(doc, c) };
     /**
      * Make changes in order. `back` takes them back, one set of splices per change, the last first; `ids` are those of what was added.
      * @param {string} text @param {any[]} changes @param {string} [crs] as in `open` @returns {{text: string, back: any[][], ids: string[]}}
@@ -317,8 +340,9 @@
       for (const c of changes) {
         const doc = open(now, crs); if (!edits(doc.version)) throw new Error(t('xplan.err.version', { version: doc.version, versions: names.VERSIONS[0] + '–' + names.VERSIONS[names.VERSIONS.length - 1] }));
         const kind = String((c && c.do) || ''); let splices;
-        if (kind === 'add' || kind === 'text') { const made = kind === 'add' ? addArea(doc, c) : addText(doc, c); ids.push(made.id); splices = made.splices; }
-        else { const fn = DO[/** @type {'set'} */ (kind)]; if (!fn) throw new Error(t('xplan.err.do', { name: kind || '–', list: Object.keys(DO).concat('add', 'text').join(', ') })); splices = fn(doc, c); }
+        const make = Object.prototype.hasOwnProperty.call(MADE, kind) ? MADE[/** @type {'add'} */ (kind)] : null;
+        if (make) { const made = /** @type {any} */ (make(doc, c)); ids.push(...(made.ids || [made.id])); splices = made.splices; }
+        else { const fn = DO[/** @type {'set'} */ (kind)]; if (!fn) throw new Error(t('xplan.err.do', { name: kind || '–', list: Object.keys(DO).concat(Object.keys(MADE)).join(', ') })); splices = fn(doc, c); }
         if (!splices.length) continue; const r = docs.splice(now, splices); now = r.text; back.unshift(r.back);
       }
       return { text: now, back, ids };
@@ -345,6 +369,6 @@
       }
       return out;
     }
-    return { newId: uuid, crsOf, settle, open, edits, change, patch, compare, ADDABLE, curved, borrowed, shapeNode, props, target, runs, points, sameUnit, near, areaOf };
+    return { newId: uuid, crsOf, settle, open, edits, change, patch, compare, ADDABLE, curved, borrowed, shapeNode, props, target, runs, points, sameUnit, near, areaOf, ready, nodeOf, inherited, words, fit, writeRun, geometryText, howOf, degreesOf, elements, follow, href, member, insert, remove, redraw: shapeOf, CURVED };
   });
 })();
