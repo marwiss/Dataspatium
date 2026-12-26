@@ -106,7 +106,7 @@ dm-tabs [role="tab"][aria-selected="true"] { color: var(--dm-accent); border-bot
 .dm-view-tabs-wrap { display: inline-flex; align-items: center; gap: var(--dm-s-1); margin-right: auto; min-width: 0; }
 .dm-view-tabs-wrap > dm-tabs { min-width: 0; }
 .dm-view-tabs [role="tablist"] { border-bottom: 0; }
-.dm-view-tabs [role="tab"] { white-space: nowrap; }
+.dm-view-tabs [role="tab"] { flex: 0 0 auto; white-space: nowrap; }
 .dm-view-head:not(.dm-plan-head, .dm-model-head) > .dm-view-tabs-wrap [role="tablist"] { flex-wrap: wrap; }
 .dm-view-head > .dm-view-actions:empty { display: none; }
 /* Where the views take a row of their own, the main action stays beside the name. */
