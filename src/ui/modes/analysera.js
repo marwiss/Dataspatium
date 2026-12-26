@@ -551,7 +551,7 @@
             v.current.id ? ui.button({ label: t('common.delete'), icon: 'trash-2', variant: 'ghost', 'icon-only': true, onClick: () => deleteScript('sql') }) : null,
             sqlSaveBtn));
         renderSqlResult();
-        return { head, body: [h('div', { class: 'dm-row' }, v.nameInput, h('span', { class: 'dm-help', text: t('sql.hint'), 'data-tip': t('sql.hint.more') })), h('div', { class: 'dm-editor-wrap' }, v.editor), sqlOut] };
+        return { head, body: [h('div', { class: 'dm-row-wrap' }, v.nameInput, h('span', { class: 'dm-help', text: t('sql.hint'), 'data-tip': t('sql.hint.more') })), h('div', { class: 'dm-editor-wrap' }, v.editor), sqlOut] };
       }
 
       /** Badge with the selected dataset and run-button state; cheap enough to call on every store change. */

@@ -199,19 +199,21 @@
     }
     /**
      * A PDF page drawn to a canvas at PDF_DPI (at most PDF_MAX pixels on its longest side), with its size in points.
-     * @param {Uint8Array} bytes @param {number} pageNo @param {{dpi?: number, max?: number}} [o]
+     * @param {Uint8Array} bytes @param {number} pageNo @param {{dpi?: number, max?: number, box?: number[]}} [o] `box` only this part, in points from the lower left corner
      */
     async function pdfPage(bytes, pageNo, o = {}) {
       const pdf = D.require('engines/pdf');
-      const doc = await pdf.open(bytes);
+      // The reader takes the bytes over; the caller may want another page or part of them.
+      const doc = await pdf.open(bytes.slice());
       try {
         const n = Math.min(Math.max(1, pageNo), doc.numPages);
         const page = await doc.getPage(n);
         const base = page.getViewport({ scale: 1 });
-        const scale = Math.min((o.dpi || PDF_DPI) / 72, (o.max || PDF_MAX) / Math.max(base.width, base.height));
-        const viewport = page.getViewport({ scale });
+        const box = o.box || [0, 0, base.width, base.height]; const [w, hgt] = [box[2] - box[0], box[3] - box[1]];
+        const scale = Math.min((o.dpi || PDF_DPI) / 72, (o.max || PDF_MAX) / Math.max(w, hgt));
+        const viewport = page.getViewport({ scale, offsetX: -box[0] * scale, offsetY: -(base.height - box[3]) * scale });
         const canvas = document.createElement('canvas');
-        canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+        canvas.width = Math.ceil(w * scale); canvas.height = Math.ceil(hgt * scale);
         const ctx = canvas.getContext('2d');
         // A page without a background of its own is drawn on its paper (--dm-underlay-paper, white in both themes), as it is printed.
         ctx.fillStyle = D.require('viz/theme').tokens().underlayPaper;

@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ai/dp-tools', ['data/datasets', 'data/plan', 'data/plan-edit', 'data/plan-catalog', 'data/plan-geometry', 'data/geo', 'ai/plan-tools'], (datasets, plan, planEdit, catalog, pg, geo, planTools) => {
+  D.define('ai/dp-tools', ['data/datasets', 'data/plan', 'data/plan-edit', 'data/plan-catalog', 'data/plan-geometry', 'data/geo', 'ai/plan-tools', 'ai/plan-fact-tools'], (datasets, plan, planEdit, catalog, pg, geo, planTools, factTools) => {
     const t = (k, p) => D.t(k, p);
     const { S, I, clip, rowsOf, round, vertices, boxOf, joinBox, brief, page, matches, featureShape, mapFeatures, COMMON } = planTools.shared;
     const { toGrid, crsOf, wktOf, fromWkt, MAX_VERTICES } = planTools;
@@ -78,7 +78,7 @@
         parameters: { type: 'object', properties: {} } },
       { name: 'list_map_features', description: 'The features of the other datasets the person shows on the plan\'s map (property boundaries, buildings, other plans): per feature its ref (for copy_from), dataset, label, geometry type, size, centre and extent.',
         parameters: { type: 'object', properties: { dataset: S(), contains: S(), limit: I(), offset: I() } } },
-    ];
+    ].concat(factTools.READS);
     const WRITE_TOOLS = [
       { name: 'add_provision', description: 'Add an object to the plan: kind planomrade (the plan area, one per plan, without a catalogue_id), anvandning (a use) or egenskap (a property provision), the last two with a catalogue_id from search_catalogue and values [{name, value}] for the variables its wording takes. The shape is geometry_wkt (WKT in the plan\'s grid) or copy_from (a ref from list_map_features, or "provision:<objektid or ref>"). lower and upper limit it in height (metres over the zero plane, null for no limit). label is a text of its own on the map. A property provision is linked to the uses it lies in. Answers a ref (new-1 …) for later calls.',
         parameters: { type: 'object', properties: Object.assign({ kind: { type: 'string' }, catalogue_id: S(), values: VALUES() }, PLACE, { lower: S(), upper: S(), label: S() }) } },
@@ -95,6 +95,7 @@
       { name: 'manage_changeset', description: 'The open change set: action list shows its steps, remove_last drops the last step, clear empties it.',
         parameters: { type: 'object', properties: { action: { type: 'string' } } } },
     ];
+    WRITE_TOOLS.splice(-1, 0, ...factTools.WRITES);
     const PREVIEW_TOOL = { name: 'preview_changeset', description: 'Try the open change set on a copy of the plan, as the person\'s Preview does: the errors that block approval, and what to look at in the plan as it becomes: provisions outside the plan area, uses that overlap, and the hectares of the plan area and of its uses. Nothing is changed.',
       parameters: { type: 'object', properties: {} } };
     const READS = new Set(READ_TOOLS.map((x) => x.name));
@@ -163,6 +164,7 @@
     async function write(cs, name, args, env) {
       const a = args || {};
       const st = await stateOf(cs.datasetId);
+      if (factTools.has(name)) { const made = await factTools.write(cs, st.info, name, a); add(cs, made.step); return made.answer; }
       const rows = after(st.rows, cs);
       /** A new row as a step, with its ref. */
       const put = (row, g) => {
@@ -259,6 +261,7 @@
       const a = args || {};
       const st = await stateOf(datasetId);
       switch (name) {
+        case 'get_plan_facts': return factTools.read(st.info);
         case 'get_plan_overview': {
           let extent = null;
           const kinds = {}; const by = new Map();
@@ -309,7 +312,7 @@
 
     /** A step in the person's words, for the panel and the agent's list. @param {{op: string, note?: any, params: any}} s */
     function describe(s) {
-      const n = s.note || {};
+      const n = s.note || {}; if (s.op === 'plan_facts_set') return factTools.describe(s);
       if (n.kind === 'added') return t('dp.ai.step.added.' + n.type, { name: n.name });
       return t('dp.ai.step.' + n.kind, { name: n.name, n: n.n || 0 });
     }

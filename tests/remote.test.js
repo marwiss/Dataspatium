@@ -128,6 +128,27 @@
     return 'ok';
   }, 40000);
 
+  test('remote: a picture goes to the program that asked after a yes in the app\'s dialog, and turning the control off ends the yes', async (assert) => {
+    await D.ensure(['flows', 'plan', 'raster']); const srv = fakeBridge(); bridge.setTransport(srv.transport); const said = []; let hold = null;
+    remote.setAsker({ confirm: async () => true, approve: async () => false, picture: async (what) => { said.push(what); return hold ? hold(what) : true; }, log: () => {} });
+    const ring = [[15, 60], [15.002, 60], [15.002, 60.001], [15, 60.001], [15, 60]]; const meta = await datasets.create({ name: 'Bryggans karta', columns: [{ name: 'geometri', type: 'text' }], rows: [[JSON.stringify({ type: 'Polygon', coordinates: [ring] })]] }); created.push(meta.id);
+    const draw = async () => { const id = srv.enqueue('render_map', { dataset: meta.id, bounds: null, background: null }); return waitFor(() => srv.done(id), 15000, 'the picture answered'); };
+    try {
+      await bridge.connect('http://127.0.0.1:1', srv.token); await remote.setOn(true); await waitFor(() => remote.status().connected, 5000, 'connected');
+      srv.client = { name: 'Claude Code', version: '2.1', session: 'a1' }; const one = await draw(); assert.ok(one.ok, one.error);
+      assert.deepEqual([one.result.image.mime_type, one.result.image.base64 === said[0].image.base64, said[0].to, said[0].lasts], ['image/png', true, 'Claude Code', true]);
+      assert.ok((await draw()).ok); assert.equal(said.length, 1, 'one yes for the connection');
+      srv.client = { name: 'Claude Code', version: '2.1', session: 'b2' }; await draw(); assert.equal(said.length, 2, 'another connection of the same name');
+      srv.client = { name: 'Claude Code', version: '2.1' }; await draw(); await draw(); assert.deepEqual([said.length, said[3].lasts], [4, false], 'a bridge that names no connection is asked every time');
+      srv.client = { name: 'Claude Code', version: '2.1', session: 'a1' }; await remote.setOn(false); await remote.setOn(true); await waitFor(() => remote.status().connected, 5000, 'connected again');
+      await draw(); assert.equal(said.length, 5, 'off and on: asked again');
+      hold = async () => false; srv.client.session = 'c3'; const no = await draw(); assert.ok(!no.ok && no.error === t('pictures.err.refused') && !no.result, 'a no: ' + no.error);
+      hold = async () => { await remote.setOn(false); return true; }; srv.enqueue('render_map', { dataset: meta.id, bounds: null, background: null }); await waitFor(() => said.length === 7, 8000, 'the last question'); await wait(500);
+      assert.ok(!Array.from(srv.items.values()).at(-1).result, 'a yes after the control was turned off hands nothing out');
+    } finally { await remote.setOn(false); remote.setAsker(null); bridge.setTransport(null); }
+    return 'ok';
+  }, 60000);
+
   test('remote: a cancel from the program removes a queued command before the page sees it and stops a running plan before its next step', async (assert) => {
     const srv = fakeBridge();
     bridge.setTransport(srv.transport);

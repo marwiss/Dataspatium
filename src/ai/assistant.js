@@ -50,6 +50,10 @@
       return { code, label: l ? l.label : code };
     }
     /** A tool's answer as the message the provider gets: JSON, clipped, and marked as data. */
+    /** What a yes to pictures is kept with (data/picture-answers): this page, for each AI service and model. */
+    const SESSION = {};
+    /** The commands that change nothing but make a file. */
+    const FILES = /^render_/;
     function resultText(result) {
       let text = '';
       try { text = JSON.stringify(result); } catch (_e) { text = String(result); }
@@ -109,7 +113,7 @@
           for (const call of res.toolCalls) {
             const t0 = performance.now();
             emit({ type: 'tool-start', name: call.name, args: call.args });
-            let result;
+            let result; let image = null;
             if (call.name === ASK_TOOL.name && input.ask) {
               const a = call.args || {};
               const options = (Array.isArray(a.options) ? a.options : []).slice(0, 6).map((o) => ({ label: String((o && o.label) || ''), description: o && o.description ? String(o.description) : '' })).filter((o) => o.label);
@@ -123,12 +127,14 @@
               steps.push({ command: call.name, args: { name: call.args && call.args.name }, ok: !p.error, error: p.error || null, writes: false, ms: Math.round(performance.now() - t0) });
             } else {
               const cmd = commands.get(call.name);
-              const out = await commands.run(call.name, call.args, { approve: input.approve, signal, ai: true, by: { way: 'assistant', name: [input.provider && input.provider.name, input.provider && input.provider.model].filter(Boolean).join(' · ') } });
+              const out = await commands.run(call.name, call.args, { approve: input.approve, signal, ai: true, pictures: input.picture && providers.seesImages(input.provider) ? { view: SESSION, session: JSON.stringify([input.provider.id, input.provider.baseUrl, input.provider.model]), to: [input.provider.name, input.provider.model].filter(Boolean).join(' · '), ask: input.picture } : null, by: { way: 'assistant', name: [input.provider && input.provider.name, input.provider && input.provider.model].filter(Boolean).join(' · ') } });
               result = out.ok ? out.result : { error: out.error, refused: !!out.refused };
+              // A picture goes beside the words of the answer, not in them.
+              if (out.ok && result && result.image) { image = { mediaType: result.image.mime_type, data: result.image.base64 }; result = Object.assign({}, result, { image: 'attached' }); }
               steps.push({ command: call.name, args: call.args, ok: out.ok, error: out.ok ? null : out.error, refused: !!out.refused, writes: !!(cmd && cmd.writes), ms: Math.round(performance.now() - t0) });
             }
             emit({ type: 'step', step: steps[steps.length - 1] });
-            results.push({ id: call.id, name: call.name, content: resultText(result) });
+            results.push(Object.assign({ id: call.id, name: call.name, content: resultText(result) }, image ? { image } : {}));
           }
           messages.push({ role: 'tool', results });
           if (usage.input + usage.output > budget.tokens) { stopped = 'budget'; break; }
@@ -143,12 +149,12 @@
     }
 
     /**
-     * The writing commands that ran, as a flow the person can save and run again without the AI.
+     * The writing commands that ran, and those that drew a file, as a flow the person can save and run again without the AI.
      * @param {any[]} steps from run() @param {string} name
      */
     function toFlow(steps, name) {
       const flow = flows.blank(name);
-      flow.steps = steps.filter((s) => s.ok && s.writes).map((s) => ({ type: 'command', params: { command: commands.resolve(s.command, s.args).name, args: commands.laid(s.command, s.args || {}) } }));
+      flow.steps = steps.filter((s) => s.ok && (s.writes || FILES.test(s.command))).map((s) => ({ type: 'command', params: { command: commands.resolve(s.command, s.args).name, args: commands.laid(s.command, s.args || {}) } }));
       return flow;
     }
 

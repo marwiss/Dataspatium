@@ -19,8 +19,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check', 'data/commands-tables', 'data/commands-ground'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, pictures, pictureCommands, flowCheck, tableCommands, groundCommands) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200; const MAX_PARTS = 500;
       const MAX_TEXT = 8000;
@@ -205,13 +205,14 @@
        * Runs a command. Never throws: the answer says what went wrong, so that a caller (or an AI) can act on it.
        * @param {string} name
        * @param {any} args
-       * @param {{trusted?: boolean, approve?: (cmd: {name: string, description: string}, args: any) => Promise<boolean>, signal?: AbortSignal, unattended?: boolean, saved?: boolean, ai?: boolean, by?: {way: string, name?: string, version?: string}}} [options]
+       * @param {{trusted?: boolean, approve?: (cmd: {name: string, description: string}, args: any) => Promise<boolean>, signal?: AbortSignal, unattended?: boolean, saved?: boolean, ai?: boolean, pictures?: any, by?: {way: string, name?: string, version?: string}}} [options]
        *   trusted: the person runs it themselves (a button, their own flow); approve: asked before a writing command otherwise;
        *   unattended: a flow at start, which nobody watches: the command asks for nothing (its steps, code and documents get
        *   `ask: false`), and a command that may have to ask (`attended`) is refused; saved: a step of a saved flow, which does what
        *   it did when it was saved (see `laid`); ai: an AI asked for it, or a program from outside, which may be one: approving and
        *   signing in a model are the person's, so such steps are refused before anyone is asked, in what it starts too;
-       *   by: who it is run for (`way`: bridge, assistant), for the log of what an AI does (data/ai-log)
+       *   by: who it is run for (`way`: bridge, assistant), for the log of what an AI does (data/ai-log);
+       *   pictures: a caller that takes a picture in the answer, once the person has said yes (data/picture-answers); others get the file's name
        * @returns {Promise<{ok: boolean, result?: any, error?: string, refused?: boolean}>}
        */
       async function run(name, args, options = {}) {
@@ -243,7 +244,7 @@
         const asked = resolve(name, args); const cmd = registry.get(asked.name); const a = asked.args && typeof asked.args === 'object' ? asked.args : {};
         const writes = !!(cmd && cmd.writes); const ref = a.dataset || a.to || (cmd && cmd.group === 'model' ? a.a : null);
         const ds = ref ? await dataset(String(ref)).catch(() => null) : null;
-        const entry = aiLog.begin({ name: asked.name, operation: asked.address || a.operation || a.check || a.analysis || a.tool || '', title: D.require('data/step-words').title(asked.name, a), args: a, by, writes, mode: aiLog.modeOf(asked.name, a, ds), dataset: ds, parent });
+        const entry = aiLog.begin({ name: asked.name, operation: asked.address || a.operation || a.check || a.analysis || a.tool || '', title: D.require('data/step-words').title(asked.name, ds && a.dataset ? Object.assign({}, a, { dataset: ds.name }) : a), args: a, by, writes, mode: aiLog.modeOf(asked.name, a, ds), dataset: ds, parent });
         const stopped = /** @type {AbortSignal} */ (aiLog.signalOf(entry)); const own = new AbortController(); const abort = () => own.abort();
         for (const s of [stopped, options.signal]) { if (s && s.aborted) abort(); else if (s) s.addEventListener('abort', abort, { once: true }); }
         let was = /** @type {any} */ (null); const touched = new Map(); const made = /** @type {any[]} */ ([]); const nested = /^(run_flow|run_plan|run_script|run_r|run_python)$/.test(asked.name);
@@ -261,7 +262,7 @@
         // A step of the person's own flow is not compared, which would take time from it: what it reached stands with the flow.
         if (options.trusted && by.way !== 'flow') await look();
         /** @type {any} */ let out;
-        try { out = await runNow(name, args, Object.assign({}, options, { signal: own.signal }, approve ? { approve } : {})); } finally {
+        try { out = await runNow(name, args, Object.assign({}, options, { signal: own.signal, entry }, approve ? { approve } : {})); } finally {
           unfollow(); for (const s of [stopped, options.signal]) if (s) s.removeEventListener('abort', abort);
         }
         // Only what the answer names was made by the command: the person may make something of their own meanwhile.
@@ -313,7 +314,9 @@
         if (options.signal && options.signal.aborted) return { ok: false, error: t('commands.err.cancelled') };
         if (options.unattended && cmd.attended) return { ok: false, error: t('commands.err.attended', { name: cmd.name }) };
         try {
-          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await cmd.run(present(given), { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai, trusted: !!options.trusted, approve: options.approve, approved: shownAs });
+          // A picture goes in the answer after the person's yes: what it is of in their words, and the row it has in the log.
+          const show = (/** @type {Blob|null} */ blob, /** @type {any} */ about) => pictures.show(blob, Object.assign({ shows: [D.require('data/step-words').title(cmd.name, Object.assign({}, given, about.datasets[0] ? { dataset: about.datasets[0].name } : {})), about.more].filter(Boolean).join(': ') }, about), options.pictures, { signal: options.signal, entry: options.entry });
+          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await cmd.run(present(given), { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai, trusted: !!options.trusted, approve: options.approve, approved: shownAs, show });
           const result = made === undefined ? null : JSON.parse(JSON.stringify(made));
           if (strict && !asked.form && cmd.returns) { const off = check(cmd.returns, result); if (off.length) throw new Error('The answer of ' + cmd.name + ' is not what the register says: ' + off.slice(0, 5).join('; ')); }
           // One operation by its address either happened or did not; the steps of change_model say which of them was wrong.
@@ -397,9 +400,22 @@
           }
         },
       });
+      /** list_operations with words to search for: every one in the address, the title or the description; without a group in all of them. */
+      async function searchOperations(a, ctx) {
+        const words = String(a.text).toLocaleLowerCase('sv').split(/[\s_.]+/).filter(Boolean); const cmd = registry.get('list_operations'); const { text: _text, ...rest } = a; const first = await cmd.run(rest, ctx);
+        const about = new Map(); const ownGroups = new Set(['table', ...TABLE_GROUPS()]); const lists = a.group ? [first] : [first].concat(await Promise.all(first.groups.filter((g) => !ownGroups.has(g)).map((g) => cmd.run({ group: g }, ctx))));
+        // What an operation does stands in its description; the lists give only its first sentence.
+        if (tier.shows('cmd:change_model') && (!a.group || a.group === 'model')) { const { ops: made, queries } = await modelCatalogue(ctx.ai); for (const x of made.concat(queries)) about.set('model.' + x.name, x.description); }
+        const hay = (x) => { const help = t('op.' + x.id + '.help'); return [x.address, x.title, x.group || '', about.get(x.address) || '', /^table\./.test(x.address) && help !== 'op.' + x.id + '.help' ? help : ''].join(' ').toLocaleLowerCase('sv').replace(/_/g, ' '); };
+        const seen = new Set(); const hits = lists.flatMap((l) => l.operations).filter((x) => { if (seen.has(x.address)) return false; seen.add(x.address); const h = hay(x); return words.every((w) => h.includes(w)); });
+        // Those with every word in their own name come first.
+        const inName = (x) => { const n = (x.address + ' ' + x.title).toLocaleLowerCase('sv'); return words.every((w) => n.includes(w)) ? 0 : 1; }; hits.sort((x, y) => inName(x) - inName(y));
+        return { operations: hits, groups: first.groups };
+      }
       define({
         name: 'list_operations',
         async run(a, ctx = {}) {
+          if (a.text) return searchOperations(a, ctx);
           const groups = ['table'].concat(TABLE_GROUPS(), tier.shows('cmd:change_model') ? ['model'] : [], places.groups().filter((g) => !TABLE_GROUPS().includes(g)), ['check', 'analysis']);
           if (a.group === 'check' || a.group === 'analysis') return { operations: checkAnswer.listed(a.group).map(({ needs, ...x }) => x), groups };
           if (a.group === 'model') {
@@ -457,7 +473,7 @@
       }
       for (const [list, listing, many] of [['check', 'list_checks', 'checks'], ['analysis', 'list_analyses', 'analyses']]) {
         define({ name: listing, async run(a) { const d = a.dataset ? await dataset(a.dataset) : null; return { [many]: checkAnswer.listed(/** @type {any} */ (list), d ? d.kind || 'table' : undefined) }; } });
-        define({ name: 'run_' + list, async run(a, ctx = {}) { const e = checkAnswer.find(a[list], /** @type {any} */ (list)); const args = ownArguments(e, a.arguments); return checkAnswer[list + 'Of'](await dataset(a.dataset), e.address, args, a.limit, ctx); } });
+        define({ name: 'run_' + list, async run(a, ctx = {}) { const e = checkAnswer.find(a[list], /** @type {any} */ (list)); const args = ownArguments(e, a.arguments); return checkAnswer[list + 'Of'](await dataset(a.dataset), e.address, args, { limit: a.limit, offset: a.offset }, ctx); } });
       }
 
       // ---------------------------------------------------------------------------- operations
@@ -490,15 +506,20 @@
         }
         return { type: 'object', properties, required, additionalProperties: false };
       }
+      /** The parameters of apply_operation as they were given, held against the operation. @param {any} a */
+      function operationParams(a) {
+        const op = operation(a.operation); let params;
+        try { params = JSON.parse(a.params || '{}'); } catch (_e) { throw new Error(t('commands.err.json')); }
+        const wrong = check(operationSchema(op), params);
+        if (wrong.length) throw new Error(t('commands.err.args', { name: op.id, detail: wrong.slice(0, 8).join('; ') }));
+        return params;
+      }
       define({
         name: 'apply_operation',
         async run(a, ctx = {}) {
           const d = await dataset(a.dataset);
           const op = operation(a.operation);
-          let params;
-          try { params = JSON.parse(a.params || '{}'); } catch (_e) { throw new Error(t('commands.err.json')); }
-          const wrong = check(operationSchema(op), params);
-          if (wrong.length) throw new Error(t('commands.err.args', { name: op.id, detail: wrong.slice(0, 8).join('; ') }));
+          const params = operationParams(a);
           for (const p of op.params || []) if (params[p.name] === undefined && p.default !== undefined && !p.later) params[p.name] = p.default;
           const result = await recipes.apply(d.id, op.id, params, askOf(ctx));
           const after = await datasets.get(d.id);
@@ -570,6 +591,26 @@
       /** The first sentence of a description, for the list. */
       const firstSentence = (text) => { const s = String(text || ''); const m = /^(.+?[.!?])(\s|$)/.exec(s); return (m ? m[1] : s).slice(0, 240); };
       /**
+       * The names of the model's storeys, for a step's `storey`. Null when they cannot be told, or when IFC 4.3's roads and bridges may
+       * stand in a storey's place; the core then says what is wrong. @param {string} id @returns {Promise<string[]|null>}
+       */
+      async function storeyNames(id) {
+        const facts = ((await datasets.get(id)) || {}).model || {}; if (/^IFC4X3/i.test(String(facts.schema || ''))) return null;
+        try { const list = (await (await modelToolsOf()).call(id, 'list_storeys', {})).storeys.map((s) => String(s.storey || '').trim()).filter(Boolean); return list.length ? list : null; } catch (_e) { return null; }
+      }
+      /** The first storey a step names that is neither the model's nor one an earlier step made. @param {any} args @param {Set<string>} known @returns {string|null} */
+      function strangeStorey(args, known) {
+        const near = (/** @type {any} */ o) => (o && typeof o === 'object' ? [o.storey].concat(Array.isArray(o.storeys) ? o.storeys : []) : []);
+        const given = near(args).concat(near(args && args.common), Array.isArray(args && args.items) ? args.items.flatMap(near) : []);
+        return given.find((x) => {
+          // A ref, an id and a GlobalId are the core's to look up.
+          if (typeof x !== 'string' || !x.trim() || /^(new-)?\d+$/.test(x.trim()) || /^[0-3][\w$]{21}$/.test(x.trim())) return false;
+          const name = x.trim().toLowerCase(); return !known.has(name) && !Array.from(name).some((c, i) => c === '/' && known.has(name.slice(i + 1).trim()));
+        }) || null;
+      }
+      /** What an earlier step names among the storeys. @param {string} tool @param {any} args @returns {string[]} */
+      const storeysMade = (tool, args) => (/storey|building|spatial/.test(tool) ? [args.name].concat(Array.isArray(args.storeys) ? args.storeys.map((s) => s && s.name) : []).filter((x) => typeof x === 'string').map((x) => x.trim().toLowerCase()) : []);
+      /**
        * The steps as a change set of their own, each checked by the write tools as the AI panel's calls are; nothing is applied.
        * @param {string} datasetId @param {string} text @returns {Promise<{cs: any, steps: any[], wrong: number}>}
        */
@@ -580,10 +621,13 @@
         const writeTools = await writeToolsOf();
         if (list.length > writeTools.MAX_OPS) throw new Error(t('commands.err.steps.many', { n: writeTools.MAX_OPS }));
         const cs = writeTools.create(datasetId);
-        const steps = [];
+        const steps = []; const storeys = await storeyNames(datasetId); const known = new Set((storeys || []).map((s) => s.toLowerCase()));
         let wrong = 0;
         list.forEach((s, i) => {
-          const out = s.tool === 'manage_changeset' ? { error: 'manage_changeset is not a step: send the steps you want' } : writeTools.call(cs, s.tool.replace(/^model\./, ''), stepArgs(s));
+          const tool = s.tool.replace(/^model\./, ''); const args = stepArgs(s); const strange = storeys ? strangeStorey(args, known) : null;
+          let out = tool === 'manage_changeset' ? { error: 'manage_changeset is not a step: send the steps you want' } : writeTools.call(cs, tool, args);
+          if (!out.error && strange) out = { error: `there is no storey named ${strange.slice(0, 80)}; the storeys are ${/** @type {string[]} */ (storeys).slice(0, 20).join(', ')}` };
+          if (!out.error) for (const name of storeysMade(tool, args)) known.add(name);
           if (out.error) wrong++;
           steps.push(Object.assign({ step: i + 1, tool: s.tool }, out.error ? { error: out.error } : { description: out.description, ref: out.ref || null, refs: out.refs || null, note: out.note || null }));
         });
@@ -738,6 +782,8 @@
       /** What a step's file is made of, before it is made. A chart of code or a map, and a document with its charts, may hold more than their dataset. @param {string} type @param {any} p */
       async function madeOf(type, p) {
         if (type === 'export') {
+          // Reviewed as it was made (io/exporters/bcf-file), so it is not asked about again when it is fetched.
+          if (p.format === 'bcf') return { reviewed: true };
           // `original` is the format the dataset's own file has.
           const own = p.format === 'original' ? D.require('io/export').originalFormat(await datasets.get(p.datasetId)) : null;
           const chosen = ['sheets', 'storeys', 'paper', 'scale'].some((k) => p[k]) ? await D.ensure(['export'], () => D.require('io/export-choice').of(p.datasetId, p.format, p)) : null;
@@ -747,14 +793,14 @@
         if (type === 'chart') { const c = await charts.get(p.chartId); return commandFiles.origin([(c && c.datasetId) || ''], { all: !!(c && c.datasetId && ['vega', 'd3'].includes(c.kind)) }); }
         return null;
       }
-      function fromStep(type, name, toParams) {
+      function fromStep(type, name, toParams, picture) {
         define({
           name, step: { type, toParams },
           async run(a, ctx) {
             const params = await toParams(a); const from = await madeOf(type, params);
             const out = await flows.STEPS[type].run(params, { signal: ctx.signal, step: {}, unattended: !!ctx.unattended, ai: !!ctx.ai });
-            const made = keep(out.files, from);
-            return Object.assign({ done: out.message || '' }, made.length ? { files: made } : {}, out.problems && out.problems.length ? { problems: out.problems } : {});
+            const shown = picture ? await picture(params, out, ctx) : {}; const made = keep(out.files, from);
+            return Object.assign({ done: out.message || '' }, made.length ? { files: made } : {}, out.problems && out.problems.length ? { problems: out.problems } : {}, shown);
           },
         });
       }
@@ -779,7 +825,8 @@
       fromStep('list', 'run_list',
         async (a) => ({ listId: (await item('lists', a.list, 'list')).id, name: a.name || '' }));
       fromStep('chart', 'render_chart',
-        async (a) => ({ chartId: (await item('charts', a.chart, 'chart')).id, format: a.format, groupColumn: a.group_column || '' }));
+        async (a) => ({ chartId: (await item('charts', a.chart, 'chart')).id, format: a.format, groupColumn: a.group_column || '' }),
+        async (p, out, ctx) => { const blob = await pictureCommands.pictureOf(out.files || []); if (!blob) return {}; const chart = await charts.get(p.chartId); return ctx.show(blob, Object.assign({ more: chart.name }, await pictureCommands.chartFacts(chart))); });
       fromStep('dashboard', 'render_dashboard',
         async (a) => ({ dashboardId: (await item('dashboards', a.dashboard, 'dashboard')).id }));
       fromStep('document', 'generate_document',
@@ -1040,15 +1087,43 @@
       });
 
       // The sources, new datasets and their care, the package, the lookups of modelling and the pictures (data/commands-sources).
-      sourceCommands.add({ define, dataset, modelDataset, pick, keep });
+      sourceCommands.add({ define, dataset, modelDataset, pick, keep, ownArguments });
       // The checks the server has by the same names (data/commands-shared).
       sharedCommands.add({ define, dataset, modelDataset });
       // A drawing under a model and the parts read out of it (data/commands-underlays).
       underlayCommands.add({ define, dataset, modelDataset });
       // The issues kept in the app (data/commands-issues).
       issueCommands.add({ define, dataset, modelDataset });
+      // A new table out of others (data/commands-tables).
+      tableCommands.add({ define, dataset });
+      // Drawings, models and the ground (data/commands-ground).
+      groundCommands.add({ define, dataset, modelDataset });
       // The model's sheets and their title block (data/commands-sheets).
       sheetCommands.add({ define, dataset, modelDataset, keep, origin: commandFiles.origin });
+      // An older plan digitised: its map in place, its areas and provisions as proposals (data/commands-scans).
+      scanCommands.add({ define, dataset });
+      // A saved map's colours, labels, order, legend, extent and scale (data/commands-maps).
+      mapCommands.add({ define, item });
+      // Pictures of plans, maps, drawings and pages (data/commands-pictures), and a plan of many commands tried without running it (data/flow-check).
+      pictureCommands.add({ define, dataset, keep, origin: commandFiles.origin });
+      flowCheck.add({
+        define, item, dataset, resolve, laid, personsPart, against: check, command: (name) => registry.get(name) || null, hidden: (name) => (shown(name) ? '' : tier.hiddenText('cmd:' + name)),
+        /** What is told before the person is asked, as in `run`. */
+        async before(asked, args) {
+          if (asked.address && asked.name === 'change_model') { const id = asked.address.slice('model.'.length); if (!(await modelTool(id))) throw new Error(t('commands.err.model.tool', { name: id })); }
+          const cmd = registry.get(asked.name); if (asked.address && places.of(asked.address) && cmd.writes) await places.guard(asked.address, args.dataset);
+          if (cmd.before) await cmd.before(present(args), { ai: true });
+        },
+        /** The arguments inside an argument: an operation's, a check's and an analysis's; and the columns they name, which the dataset has to have. @param {string} [id] the dataset */
+        async own(name, args, id) {
+          if (name === 'run_check' || name === 'run_analysis') { const list = name.slice(4); ownArguments(checkAnswer.find(args[list], /** @type {any} */ (list)), args.arguments); }
+          const named = /** @type {[string, any][]} */ ([]);
+          if (name === 'apply_operation') { const params = operationParams(args); for (const p of operation(args.operation).params || []) if (p.type === 'column' || p.type === 'columns') named.push([p.name, params[p.name]]); }
+          if (name === 'read_rows') named.push(['columns', args.columns], ['order_by', args.order_by]); if (name === 'summarize_column') named.push(['column', args.column]);
+          if (!id || !named.length) return; const have = new Set((await datasets.columns(id)).map((/** @type {any} */ x) => x.name));
+          for (const [arg, v] of named) for (const x of Array.isArray(v) ? v : [v]) if (typeof x === 'string' && x && !have.has(x)) throw new Error(t('checkflow.err.column', { arg, column: x }));
+        },
+      });
       // A flow and a dashboard from scratch (data/commands-flows).
       flowCommands.add({ define, pick, get, validate, resolve });
       // A dataset against its saved versions, a model's quantities and its climate impact (data/commands-figures).

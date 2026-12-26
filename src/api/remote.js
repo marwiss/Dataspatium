@@ -25,7 +25,7 @@
     const CANCEL_POLL = 1000;
     const state = { on: false, connected: false, reason: '', error: '', running: '', count: 0, clients: /** @type {string[]} */ ([]) };
     const listeners = new Set();
-    /** @type {{confirm?: () => Promise<boolean>, approve?: (cmd: any, args: any, options: any) => Promise<boolean>, joined?: (name: string) => void, log?: (text: string, kind?: string) => void}|null} */
+    /** @type {{confirm?: () => Promise<boolean>, approve?: (cmd: any, args: any, options: any) => Promise<boolean>, picture?: (what: any) => Promise<boolean>, joined?: (name: string) => void, log?: (text: string, kind?: string) => void}|null} */
     let asker = null;
     let loop = null;
     let controller = null;
@@ -115,8 +115,11 @@
                 await sleep(CANCEL_POLL, own.signal);
               }
             })();
-            // The bridge cannot tell the person's command line from an AI over MCP, so both are held to what an AI may do.
-            const out = await commands.run(name, next.args, { approve: (cmd, args) => (asker && asker.approve ? asker.approve(cmd, args, { source: 'bridge', client: clientOf(next.client), signal: own.signal }) : Promise.resolve(false)), signal: own.signal, ai: true, by: from(next) });
+            // The bridge cannot tell the person's command line from an AI over MCP, so both are held to what an AI may do. A picture goes in
+            // the answer after the person's yes to the program that asked (data/picture-answers): this connection, while the switch is on.
+            const client = clientOf(next.client);
+            const out = await commands.run(name, next.args, { approve: (cmd, args) => (asker && asker.approve ? asker.approve(cmd, args, { source: 'bridge', client, signal: own.signal }) : Promise.resolve(false)), signal: own.signal, ai: true, by: from(next),
+              pictures: { view: open, session: client.session, to: client.name, ask: (what) => (asker && asker.picture ? asker.picture(what) : Promise.resolve(false)) } });
             running = false; signal.removeEventListener('abort', onAbort);
             // Stopped or turned off meanwhile: the one who asked is told so all the same, or a long run (read_run) would look as if it went on.
             if (signal.aborted) { await bridge.call('/commands/' + id + '/result', { ok: out.ok, result: out.ok ? out.result : null, error: out.ok ? null : `${out.error || ''} ${t('remote.stopped.person')}`.trim() }, { openView: mineOpen, last: true }).catch((err) => D.log('remote', 'the last answer', err)); break; }

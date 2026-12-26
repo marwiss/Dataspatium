@@ -16,7 +16,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ai/plan-tools', ['data/datasets', 'data/plan', 'data/plan-edit', 'data/plan-delivery', 'data/plan-links', 'data/geo'], (datasets, plan, planEdit, delivery, planLinks, geo) => {
+  D.define('ai/plan-tools', ['data/datasets', 'data/plan', 'data/plan-edit', 'data/plan-delivery', 'data/plan-links', 'data/geo', 'ai/plan-fact-tools'], (datasets, plan, planEdit, delivery, planLinks, geo, factTools) => {
     const t = (k, p) => D.t(k, p);
     const S = () => ({ type: ['string', 'null'] });
     const I = () => ({ type: ['integer', 'null'] });
@@ -62,9 +62,9 @@
       else if (gridG.type === 'MultiLineString') out.length_km = round(gridG.coordinates.reduce((s, l) => s + lineLength(l), 0) / 1000, 3);
       return out;
     }
-    /** A geometry in the grid as WKT, to the decimetre. */
-    function wktOf(g) {
-      const p = (c) => `${round(c[0], 1)} ${round(c[1], 1)}`;
+    /** A geometry in the grid as WKT, to the decimetre when no other number of decimals is given. */
+    function wktOf(g, places = 1) {
+      const p = (c) => `${round(c[0], places)} ${round(c[1], places)}`;
       const ring = (r) => '(' + r.map(p).join(', ') + ')';
       const c = g.coordinates;
       switch (g.type) {
@@ -138,7 +138,7 @@
         parameters: { type: 'object', properties: {} } },
       { name: 'list_map_features', description: 'The features of the other datasets the person shows on the plan\'s map (existing plans, layers, tables with geometry): per feature its ref (for copy_from), dataset, label, geometry type, size, center and extent in metres in the plan\'s grid. dataset is a dataset\'s name or null, contains a word in the label or null; limit and offset page. Empty when nothing else is shown on the map.',
         parameters: { type: 'object', properties: { dataset: S(), contains: S(), limit: I(), offset: I() } } },
-    ];
+    ].concat(factTools.READS);
     const WRITE_TOOLS = [
       { name: 'add_area', description: 'Add an area, line or point to the plan map: theme is a theme key from get_plan_overview (markochvattenanvandning for land and water use, utvecklingsinriktning, lis, riksintressenop …; omrade and plangeometri take areas only), content_type one of the theme\'s content types where one fits (null: the theme\'s own name), name a short name, precision a plain description of what applies or null. The shape is geometry_wkt, WKT in the plan\'s grid (easting and northing in metres, such as POLYGON ((E N, E N, E N, E N))), or copy_from, the ref of a feature from list_map_features or "area:<objektid>" of an area of the plan (the other null). Answers its ref (new-1, …) and its new objektid.',
         parameters: { type: 'object', properties: { theme: { type: 'string' }, content_type: S(), name: S(), precision: S(), geometry_wkt: S(), copy_from: S() } } },
@@ -161,6 +161,7 @@
       { name: 'manage_changeset', description: 'The open change set: action list shows its steps, remove_last drops the last step, clear empties it.',
         parameters: { type: 'object', properties: { action: { type: 'string' } } } },
     ];
+    WRITE_TOOLS.splice(-1, 0, ...factTools.WRITES);
     const PREVIEW_TOOL = { name: 'preview_changeset', description: 'Try the open change set on a copy of the plan, as the person\'s Preview does: per step whether it runs, and the errors that block approval. Nothing is changed.',
       parameters: { type: 'object', properties: {} } };
     const READS = new Set(READ_TOOLS.map((x) => x.name));
@@ -252,6 +253,7 @@
     async function write(cs, name, args, env) {
       const a = args || {};
       const st = await stateOf(cs.datasetId);
+      if (factTools.has(name)) { const made = await factTools.write(cs, st.info, name, a); add(cs, made.step); return made.answer; }
       const p = pending(cs);
       switch (name) {
         case 'add_area': {
@@ -362,6 +364,7 @@
       const a = args || {};
       const st = await stateOf(datasetId);
       switch (name) {
+        case 'get_plan_facts': return factTools.read(st.info);
         case 'get_plan_overview': {
           let extent = null; let boundary = null;
           const byTheme = new Map();
@@ -451,6 +454,7 @@
       const n = s.note || {};
       const name = n.name || n.type || n.objektid || '';
       switch (s.op) {
+        case 'plan_facts_set': return factTools.describe(s);
         case 'plan_area_add': return t('plan.ai.step.added', { theme: themeName(n.theme), type: n.type || '', name: n.name || '–' });
         case 'plan_area_set': return t('plan.ai.step.changed', { name, fields: Object.keys(n.fields || {}).map((f) => t('plan.ai.field.' + f)).join(', ') });
         case 'plan_area_geometry': return t('plan.ai.step.moved', { name });

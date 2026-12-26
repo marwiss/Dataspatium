@@ -36,9 +36,9 @@
   "i18n": {
     "en": {"name": "Boverket energy performance certificates", "publisher": "Boverket (Swedish National Board of Housing, Building and Planning)", "description": "Energy performance certificates for buildings in Sweden through Boverket's API. Requires a subscription key from Boverket's API portal. The requests are described in the portal; give the path and parameters here.", "notes": "At most 10 requests per 2 seconds and 1,500 per day according to Boverket.", "auth": {"help": "Register in Boverket's API portal and subscribe to the API for energy performance certificates. The key is under your profile in the portal."}, "endpoints": {"custom": {"name": "Request according to the API portal", "description": "The path relative to https://api.boverket.se/energideklarationer and any query parameters, as documented in the portal.", "params": {"path": {"label": "Path"}, "query": {"label": "Query parameters"}}}}},
     "de": {
-      "name": "Boverket Energieausweise (energideklarationer)",
+      "name": "Boverket Energieausweise",
       "publisher": "Boverket (schwedische Zentralbehörde für Wohnungswesen, Bauen und Planung)",
-      "description": "Energieausweise für Gebäude in Schweden über die API von Boverket. Erfordert einen Abonnementschlüssel aus dem API-Portal von Boverket. Die Abfragen sind im Portal beschrieben; Pfad und Parameter hier angeben.",
+      "description": "Energieausweise (energideklarationer) für Gebäude in Schweden über die API von Boverket. Erfordert einen Abonnementschlüssel aus dem API-Portal von Boverket. Die Abfragen sind im Portal beschrieben; Pfad und Parameter hier angeben.",
       "notes": "Laut Boverket höchstens 10 Abfragen je 2 Sekunden und 1 500 je Tag.",
       "auth": {
         "help": "Im API-Portal von Boverket registrieren und die API für Energieausweise abonnieren. Der Schlüssel steht im Portal im eigenen Profil."

@@ -646,8 +646,8 @@
      * - `items`: BCF items as they came from a server (data/bcf-xml write), whose texts and people are reviewed, and with `pictures` whether their pictures go along;
      * - neither: only the author is asked about.
      * @param {any} ctx
-     * @param {{project: string, file: string|((made: any) => string), who?: string|null, cde?: any, issues?: any[], names?: string[], items?: any[], pictures?: boolean,
-     *   build: (author: string, given: any) => Promise<Blob|{blob: Blob}>}} o file: the name without its ending; who: the identity on a server when the place knows it; cde: else the model's `source.cde`; build: gets the author ('' for the app's name) and the issues or items as they may leave
+     * @param {{project: string, file: string|((made: any) => string), hold?: boolean, who?: string|null, cde?: any, issues?: any[], names?: string[], items?: any[], pictures?: boolean,
+     *   build: (author: string, given: any) => Promise<Blob|{blob: Blob}>}} o hold: the caller hands the file on itself; file: the name without its ending; who: the identity on a server when the place knows it; cde: else the model's `source.cde`; build: gets the author ('' for the app's name) and the issues or items as they may leave
      * @returns {Promise<{blob: Blob, name: string, made: any, given: any}|null>} null when the person cancels
      */
     async function saveBcf(ctx, o) {
@@ -668,7 +668,7 @@
       const blob = made instanceof Blob ? made : made.blob;
       const files = (ctx && ctx.services && ctx.services.files) || D.require('platform/files');
       const name = files.safeName(typeof o.file === 'function' ? o.file(made) : o.file, 'bcfzip');
-      files.download(blob, name);
+      if (!o.hold) files.download(blob, name);
       return { blob, name, made, given };
     }
     /** The fields of a topic and of a comment that hold who made, changed and has it. */

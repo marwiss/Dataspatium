@@ -46,11 +46,11 @@
     const graph = async (ds, tool, form = {}) => told(await tables.graphTable(ds, tool, form));
 
     // ---- maps ---------------------------------------------------------------------------------------------------------
-    /** A tool of the tab Geo; its rows without the geometry, as the tab's table shows them. @param {any} ds @param {string} tool @param {any} [form] */
+    /** A tool of the tab Geo; its rows without the geometry, as the tab's table shows them; `whole` has them with it, for a dataset. @param {any} ds @param {string} tool @param {any} [form] */
     async function geo(ds, tool, form = {}) {
       const columns = await datasets.columns(ds.id); if (!need('viz/leaflet').mappable(columns)) return { absent: t('geo.err.nogeometry', { name: ds.name }) };
       const out = await geoTables.geoTable(ds.id, tool, form); const keep = out.columns.map((/** @type {any} */ c, /** @type {number} */ i) => (c.name === 'geometry' ? -1 : i)).filter((/** @type {number} */ i) => i >= 0);
-      return told({ columns: keep.map((/** @type {number} */ i) => out.columns[i]), rows: out.rows.map((/** @type {any[]} */ r) => keep.map((/** @type {number} */ i) => r[i])), note: out.note }, { untried: [out.failed ? left('form', t('geo.failed', { n: out.failed })) : null, out.truncated ? left('rows', t('commands.check.cut', { n: need('analysis/geo').MAX_ROWS })) : null] });
+      return Object.assign(told({ columns: keep.map((/** @type {number} */ i) => out.columns[i]), rows: out.rows.map((/** @type {any[]} */ r) => keep.map((/** @type {number} */ i) => r[i])), note: out.note }, { untried: [out.failed ? left('form', t('geo.failed', { n: out.failed })) : null, out.truncated ? left('rows', t('commands.check.cut', { n: need('analysis/geo').MAX_ROWS })) : null] }), { whole: { columns: out.columns, rows: out.rows } });
     }
     /** The dataset's own columns that an argument names. @param {any} ds @param {string|undefined} name */
     async function column(ds, name) { if (name && !(await datasets.columns(ds.id)).some((/** @type {any} */ c) => c.name === name)) throw new Error(t('commands.err.column', { name })); return name || ''; }
