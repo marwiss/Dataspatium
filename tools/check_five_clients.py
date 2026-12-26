@@ -13,7 +13,7 @@ away; nobody's model is approved here. Says so in its output too.
 1. The server is installed with its own start file (its SHA-256 is known here), with merging of uploads on, in a folder of its own on
    127.0.0.1. Accounts and passwords are made in the run and never printed.
 2. The architect's window sends the house as version 1; all five fetch it, change it at the same time and send at the same time.
-3. The same five files are sent again in other orders, each to a document of its own, and last the pair that clashes on purpose; what
+3. The same five files are sent again in other orders, each to a document of its own, and last the pairs that clash on purpose; what
    the server refuses is merged in the app with the server's side kept, as a person would, and sent again.
 4. Every version is held to base, ours and theirs by tools/check_merge.py, outside the app and the server.
 Prints what each version merged, the conflicts, what was lost, and the most memory each window took.
@@ -422,7 +422,11 @@ def main():
     class Quiet(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *_args):
             pass
-    threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8080), functools.partial(Quiet, directory=str(ROOT))).serve_forever, daemon=True).start()
+
+    class Many(http.server.ThreadingHTTPServer):
+        request_queue_size = 256  # five windows ask for their scripts at once; the five of the standard refuse some
+
+    threading.Thread(target=Many(("127.0.0.1", 8080), functools.partial(Quiet, directory=str(ROOT))).serve_forever, daemon=True).start()
     memory.start()
     manager = Window(MANAGER, work, server, memory)
     say("  the project's AI policy: " + str(manager.five("policy").get("ai_policy")))
@@ -456,12 +460,14 @@ def main():
             again = windows[order[0]].five("make", base64.b64encode(base).decode())
             trial.deliver(order, again, base, files, order, False)
         if not a.clean_only:
-            pair = runs["clash_pair"]
-            for role in pair:
+            pairs = runs["clash_pairs"]
+            both = {}
+            for role in dict.fromkeys(r for pair in pairs for r in pair):
                 play(windows[role], runs["roles"][role]["clash"], models[role], made[role])
-            both = {r: base64.b64decode(windows[r].five("model", models[r])) for r in pair}
-            again = windows[pair[0]].five("make", base64.b64encode(base).decode())
-            trial.deliver("clash", again, base, both, "".join(pair), False)
+                both[role] = base64.b64decode(windows[role].five("model", models[role]))
+            for pair in pairs:
+                again = windows[pair[0]].five("make", base64.b64encode(base).decode())
+                trial.deliver("clash" + "".join(pair), again, base, both, "".join(pair), False)
         (out / "result.json").write_text(json.dumps({"versions": trial.rows, "faults": bad}, ensure_ascii=False, indent=1), encoding="utf-8")
     finally:
         say("Memory, the most each window took (private, GB): " + ", ".join(f"{r} {v:.2f}" for r, v in memory.most.items()))
