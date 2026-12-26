@@ -739,10 +739,12 @@
       scene.add(ghosts);
       const ghostMaterial = new THREE.MeshLambertMaterial({ color: new THREE.Color(tk.muted), transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
       const ghostPoints = new THREE.PointsMaterial({ color: new THREE.Color(tk.muted), size: POINT_SIZE, sizeAttenuation: false, transparent: true, opacity: 0.2 });
+      /** What covers the coloured elements when they are to be seen through it (setThrough): drawn see-through, and picked as before. */
+      const faints = new THREE.Group(); scene.add(faints); /** @type {Set<number>|null} */ let through = null;
       const pickTarget = new THREE.WebGLRenderTarget(1, 1);
 
       /** The sun's light and its shadows (P-329, viz/model-sun). */
-      const sunlight = modelSun.create({ THREE, renderer, scene, light: sun, sky, meshes, parts, groups: [colored, highlight, ghosts], redraw: () => schedule() });
+      const sunlight = modelSun.create({ THREE, renderer, scene, light: sun, sky, meshes, parts, groups: [colored, highlight, ghosts, faints], redraw: () => schedule() });
 
       let destroyed = false; let scheduled = false;
       /** Something has changed since the last picture; and the first picture is not drawn before its shaders are compiled (below). */
@@ -777,7 +779,7 @@
       /** The storeys drawn apart (P-431, viz/model-explode): the lines, rooms and tools' marks, which stand where the file has them, hide meanwhile. */
       const explode = modelExplode.create({ THREE, meshes, parts, cull: cullU, focusOf: focusBox, moved: () => {
         solid = rays.create(meshes); featureEdges.clear(); looks.changed(); sunlight.changed();
-        for (const g of [colored, highlight, ghosts]) for (const m of g.children) m.geometry.boundingSphere = parts[m.userData.batch || 0].geometry.boundingSphere;
+        for (const g of [colored, highlight, ghosts, faints]) for (const m of g.children) m.geometry.boundingSphere = parts[m.userData.batch || 0].geometry.boundingSphere;
         for (const layer of [roomLayer, sketchLayer, draftLayer, draftParts, markLayer, gridLayer, dimLayer, siteLayer, linkLayer, overlayLayer, flow.group, shells.group, ground.group, strip.group, sunPath.group, chosenFaces.group]) layer.visible = !explode.apart();
         container.toggleAttribute('data-model-apart', explode.apart());
         sides.changed(); schedule();
@@ -1159,8 +1161,15 @@
         for (const g of groups || []) for (const id of g.ids || []) if (g.color && rooms.has(id)) roomColors.set(id, g.color);
         if (roomColors.size || hadRoomColors) drawRooms();
         for (const g of groups || []) {
-          const ids = (g.ids || []).filter((id) => meshes.byElement.has(id));
-          if (!ids.length || !g.color) continue;
+          const drawn = (g.ids || []).filter((id) => meshes.byElement.has(id));
+          if (!drawn.length || !g.color) continue;
+          const over = through ? drawn.filter((id) => !through || !through.has(id)) : []; const ids = over.length ? drawn.filter((id) => through && through.has(id)) : drawn;
+          if (over.length) {
+            let veil = colorMaterials.get(g.color + ' through');
+            if (!veil) { veil = new THREE.MeshLambertMaterial({ color: new THREE.Color(g.color), side: THREE.DoubleSide, transparent: true, opacity: 0.3, depthWrite: false, clippingPlanes: clipPlanes.length ? clipPlanes : null }); colorMaterials.set(g.color + ' through', veil); }
+            indexesFor(meshes, over).forEach((index, no) => { if (index.length) colored.add(drawnPart(no, index, veil, ghostPoints)); });
+          }
+          if (!ids.length) continue;
           let material = colorMaterials.get(g.color);
           if (!material) {
             material = new THREE.MeshLambertMaterial({ color: new THREE.Color(g.color), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4, clippingPlanes: clipPlanes.length ? clipPlanes : null });
@@ -1197,7 +1206,46 @@
         }
         canvas.setAttribute('data-model-ghosts', String(ghosted));
         canvas.setAttribute('data-model-shown', ids ? String(ids.length) : 'all');
+        if (through) drawFaints();
         schedule();
+      }
+      /** The shown elements that setThrough does not keep, see-through; the model's own meshes are not drawn meanwhile. */
+      function drawFaints() {
+        while (faints.children.length) dropPart(faints.children.pop());
+        for (const p of parts) p.mesh.visible = !through;
+        if (through) indexesFor(meshes, shownIds().filter((id) => !(through && through.has(id)))).forEach((index, no) => { if (index.length) faints.add(drawnPart(no, index, ghostMaterial, ghostPoints)); });
+      }
+      /**
+       * Makes everything but these coloured elements see-through (null: nothing): what an AI has changed inside the house shows (P-3118). The rest
+       * is still shown, and picked, as it was. @param {number[]|null} ids
+       */
+      function setThrough(ids) {
+        if (!ids && !through) return;
+        through = ids ? new Set(ids) : null; canvas.setAttribute('data-model-through', String(ids ? ids.length : 0));
+        drawFaints(); setColors(colorGroups);
+      }
+      /** How many points of a small picture from where the camera stands each element has: of all that is shown, or of these alone. @param {number[]|null} ids @returns {Map<number, number>} */
+      function pointsOf(ids) {
+        const w = 400; const hgt = Math.max(1, Math.round(w * height() / width())); const target = new THREE.WebGLRenderTarget(w, hgt); const alone = new THREE.Scene(); alone.background = pickScene.background;
+        if (ids) indexesFor(meshes, ids).forEach((index, no) => { if (!index.length) return; const p = drawnPart(no, index, pickMaterial, pickPointMaterial); p.geometry.setAttribute('pickColor', parts[no].geometry.getAttribute('pickColor')); alone.add(p); });
+        const background = renderer.getRenderTarget(); const px = new Uint8Array(w * hgt * 4); const out = new Map();
+        sharpen(); updateCull();
+        try { renderer.setRenderTarget(target); renderer.render(ids ? alone : pickScene, camera); renderer.readRenderTargetPixels(target, 0, 0, w, hgt, px); } finally { renderer.setRenderTarget(background); target.dispose(); }
+        for (const p of /** @type {any[]} */ (alone.children.slice())) { alone.remove(p); p.geometry.deleteAttribute('pickColor'); dropPart(p); }
+        for (let i = 0; i < px.length; i += 4) { const n = (px[i] << 16) | (px[i + 1] << 8) | px[i + 2]; if (n) { const id = meshes.pickIds ? meshes.pickIds[n] || 0 : n; out.set(id, (out.get(id) || 0) + 1); } }
+        return out;
+      }
+      /**
+       * Which of the marked elements are to be seen through the rest from here: none (null) when each is seen, all of them when something else covers one, and only the
+       * new ones when the changed cover one. Covered is less than a quarter of what would be seen of it. @param {number[]} added @param {number[]} changed @returns {number[]|null}
+       */
+      function coveredFrom(added, changed) {
+        const shown = new Set(shownIds()); const fresh = added.filter((id) => shown.has(id) && meshes.stats.has(id)); const marks = fresh.concat(changed.filter((id) => shown.has(id) && meshes.stats.has(id)));
+        if (!marks.length || explode.apart()) return null;
+        camera.updateMatrixWorld(); const all = pointsOf(null); const alone = pointsOf(marks);
+        const less = (/** @type {Map<number, number>} */ seen, /** @type {Map<number, number>} */ whole) => (/** @type {number} */ id) => (whole.get(id) || 0) >= 4 && (seen.get(id) || 0) * 4 < (whole.get(id) || 0);
+        if (fresh.length && fresh.length < marks.length && fresh.some(less(alone, pointsOf(fresh)))) return fresh;
+        return marks.some(less(all, alone)) ? marks : null;
       }
       /** The element under a point of the canvas (CSS pixels from its top left), or null. */
       function pickAt(x, y) {
@@ -2449,7 +2497,7 @@
         setTerrain(paint) { const n = ground.set(paint); if (n) canvas.setAttribute('data-model-terrain-color', String(n)); else canvas.removeAttribute('data-model-terrain-color'); },
         /** The detail level in use, or null when the model cannot leave out details. */
         detail: () => (cullU ? detail : null),
-        fit, wholeSeen, anySeen, towards, select, setOwnColours, setOwnPlacement, originFar, boundsAlong, orientation, setVisible, setColors, dimensionAt, pickAt, clickedAt, pointAt, pivotAt, elementsAt, elementsIn, shownIds, nearestFirst, setBoxMode, resize, redraw: draw, adapter, setNavigation, stepBy,
+        fit, wholeSeen, anySeen, towards, select, setOwnColours, setOwnPlacement, originFar, boundsAlong, orientation, setVisible, setColors, setThrough, coveredFrom, /** How many elements are seen through the rest now, for the view that asks again. */ through: () => (through ? through.size : 0),  dimensionAt, pickAt, clickedAt, pointAt, pivotAt, elementsAt, elementsIn, shownIds, nearestFirst, setBoxMode, resize, redraw: draw, adapter, setNavigation, stepBy,
         rayIfc, screenOf, screens, cornerNear, snapIn3d, setSketch, sketchLabels: sketchTexts, setDraft, setLines, setFlow: flow.set, setShells: (/** @type {any[]|null} */ list) => shells.set(list), setSunPath: sunPath.set, /** Single faces in the choice's colour (viz/model-faces), over the element's own colour while they are chosen (G452); null when it is over. */ setFaces: (/** @type {any} */ list) => { highlight.visible = !list; return chosenFaces.set(list); }, setGrids, gridTagsShown, setDimensions, setSite, setLinks, setOverlay, fitOverlay, fitPoints, setRooms, setRoomMode,
         /** Whether the rooms' shapes are read (setRooms), and how many. */
         rooms: () => rooms.size,
@@ -2552,6 +2600,7 @@
           controls.dispose();
           while (highlight.children.length) dropPart(highlight.children.pop());
           while (ghosts.children.length) dropPart(ghosts.children.pop());
+          while (faints.children.length) dropPart(faints.children.pop());
           for (const p of parts) { p.geometry.dispose(); p.material.dispose(); }
           for (const x of splats) x.dispose();
           for (const m of maps) m.dispose();

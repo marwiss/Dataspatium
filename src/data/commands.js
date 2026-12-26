@@ -274,6 +274,7 @@
           };
         } else if (type === 'end') { const ends = flowEnds; flowEntry = flowEnds = null; if (ends) ends(x || {}); }
       });
+      /** What a command that is asked about does, in words, read once for the question and the log. @type {WeakMap<any, Promise<any>>} */ const told = new WeakMap();
       /** A look at what the last command changed, which the next one that changes something waits for. */
       let looking = /** @type {Promise<any>} */ (Promise.resolve());
       /** A command run for an AI or a program: its entry in the log, Stop, and what it changed. @param {string} name @param {any} args @param {any} options @param {any} by @param {any} parent */
@@ -289,15 +290,23 @@
         const unfollow = !writes ? () => {} : datasets.subscribe((type, x) => { if (type === 'created' && x && x.id && !x.trashed) made.push({ id: x.id, name: x.name }); else if (nested && type === 'dirty' && x && x.id) touched.set(x.id, ''); });
         // What is asked for is marked in the views until it is refused, or done and marked as done.
         let asking = false; let proposed = ''; const letProposal = () => { if (proposed) aiMarks.propose(proposed, null); proposed = ''; };
+        // The log says what a change does in the words of the approval (P-3117), read before it is made: what is taken away has its name then.
+        const inWords = async (/** @type {any} */ args_, /** @type {boolean} */ kept) => {
+          const said = explain(asked.name, args_); if (kept && args_ && typeof args_ === 'object') { told.set(args_, said); said.catch(() => {}); }
+          const steps = ((await said.catch(() => null)) || {}).steps || []; const words = steps.filter((/** @type {any} */ s) => !s.error).map((/** @type {any} */ s) => String(s.title));
+          if (words.length && words.length === steps.length) aiLog.change(entry, { title: words.length > 1 ? t('ailog.steps.more', { what: words[0], n: words.length - 1 }) : words[0], steps: words.slice(0, 50) });
+        };
+        const changes = /^change_(model|plan|layer|drawing)$/.test(asked.name); let worded = /** @type {Promise<any>} */ (Promise.resolve());
         const approve = options.approve ? async (/** @type {any} */ c, /** @type {any} */ shown) => {
+          if (changes) worded = inWords(shown, true).catch((err) => D.log('commands', 'the words of the log', err));
           aiLog.change(entry, { asking: true }); let yes = false; asking = true;
           proposalOf(c.name, shown).then((p) => { if (p && asking) { proposed = p.id; aiMarks.propose(p.id, p.marks); if (p.later) p.later.then((warnings) => { if (warnings.length && asking && proposed === p.id) aiMarks.propose(p.id, Object.assign({}, p.marks, { warnings })); }); } }).catch((err) => D.log('commands', 'the proposal could not be shown', err));
-          try { yes = (await options.approve(c, shown)) === true; } finally { asking = false; if (!yes) letProposal(); aiLog.change(entry, { asking: false, approved: entry.approved === false ? false : yes }); }
-          if (yes) await look();
+          try { yes = (await options.approve(c, shown)) === true; } finally { asking = false; told.delete(shown); if (!yes) letProposal(); aiLog.change(entry, { asking: false, approved: entry.approved === false ? false : yes }); }
+          if (yes) { await worded; await look(); }
           return yes;
         } : undefined;
         // A step of the person's own flow is not compared, which would take time from it: what it reached stands with the flow.
-        if (options.trusted && by.way !== 'flow') await look();
+        if (options.trusted && by.way !== 'flow') { if (changes) await inWords(a, false).catch((err) => D.log('commands', 'the words of the log', err)); await look(); }
         /** @type {any} */ let out;
         try { out = await runNow(name, args, Object.assign({}, options, { signal: own.signal, entry }, approve ? { approve } : {})); } finally {
           unfollow(); for (const s of [stopped, options.signal]) if (s) s.removeEventListener('abort', abort);
@@ -928,11 +937,12 @@
        * @param {string} name @param {any} args @returns {Promise<{steps?: Array<{n: string, title: string, error?: string, things?: Array<{text: string, id: string}>, args: any}>, code?: string}|null>}
        */
       async function explain(name, args) {
+        if (args && typeof args === 'object' && told.has(args)) return told.get(args);
         const asked = resolve(name, args); const a = asked.args || {}; const like = registry.get(asked.name); if (like && like.explain) return like.explain(present(laid(asked.name, a))); const kind = /^change_(model|plan|layer|drawing)$/.exec(asked.name);
         if (kind) {
           const list = JSON.parse(a.steps); const d = kind[1] === 'model' ? await modelDataset(a.dataset) : null;
           const said = d ? await named(d.id, await changeSetOf(d.id, a.steps)) : await places.said(kind[1], a.dataset, a.steps);
-          return { steps: list.map((s, i) => { const { tool, ...rest } = s; const x = said[i] || {}; return { n: String(i + 1), title: x.description || String(tool), error: x.error, ...(x.holes ? { note: openHoles.words(x.holes) } : {}), things: x.things, args: rest }; }) };
+          return { steps: list.map((s, i) => { const { tool, ...rest } = s; const x = said[i] || {}; return { n: String(i + 1), title: x.description || String(tool), said: !!x.description, error: x.error, ...(x.holes ? { note: openHoles.words(x.holes) } : {}), things: x.things, args: rest }; }) };
         }
         if (/^(run_plan|run_flow|create_flow)$/.test(asked.name)) {
           // The places are the log's (2, 2.1); a step of a flow that is made asks again when it runs.

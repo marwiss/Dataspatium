@@ -318,8 +318,12 @@
       // How the version went and against which base, in words under the conflicts (gap 53).
       const sentLine = panel.el.querySelector('[data-cde-conflict-sent]');
       assert.ok(c.sent && ['patch', 'file'].includes(c.sent.form) && Number(c.sent.base) >= 1 && sentLine && sentLine.textContent === t('cde.send.conflict.sent.' + c.sent.form, { base: String(c.sent.base) }), 'how it went: ' + JSON.stringify(c.sent));
+      const more = /** @type {any} */ (panel.el.querySelector('[data-cde-conflict-more]')); assert.ok(more && !more.open && more.contains(sentLine) && more.textContent.includes(CONFLICT.slice(0, 12)), 'the server\'s name for it is under Fler alternativ (P-3116)');
+      // The answer has the focus, and the version's message one field.
+      const card = panel.el.querySelector('[data-cde-conflicts]'); assert.ok(document.activeElement === card && card.getAttribute('aria-label') === card.querySelector('h4').textContent, 'the conflict has the focus: ' + (document.activeElement && document.activeElement.outerHTML.slice(0, 200)));
+      const fields = Array.from(panel.el.querySelectorAll('[data-cde-message], [data-cde-merge-message]')).filter((x) => /** @type {any} */ (x).getClientRects().length); assert.equal(fields.length, 1, 'one message field');
       const branch = panel.el.querySelector('[data-cde-conflict-branch]');
-      assert.ok(branch && branch.textContent.includes(t('cde.send.conflict.kept', { date: i18n.formatDateTime(future), commit: CONFLICT.slice(0, 12) })), 'kept until when: ' + (branch && branch.textContent));
+      assert.ok(branch && branch.textContent.includes(t('cde.send.conflict.kept', { date: i18n.formatDateTime(future) })), 'kept until when: ' + (branch && branch.textContent));
       const before = W.sides.length;
       await panel.compareBranch();
       assert.deepEqual(W.sides.slice(before), [{ a: CONFLICT, b: '3' }], 'the branch against the latest version through the sides');

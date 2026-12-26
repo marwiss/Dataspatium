@@ -113,7 +113,7 @@
       return entry;
     }
     /** @param {any} entry @param {Record<string, any>} patch */
-    function change(entry, patch) { Object.assign(entry, patch); if (entry.error) entry.error = cut(masked(entry.error), 400); void save(entry); tell('change', entry); }
+    function change(entry, patch) { Object.assign(entry, patch); if (patch.title) entry.title = cut(masked(patch.title), 300); if (patch.steps) entry.steps = patch.steps.map((/** @type {string} */ s) => cut(masked(s), 300)); if (entry.error) entry.error = cut(masked(entry.error), 400); void save(entry); tell('change', entry); }
     /** @param {any} entry @param {{state: string, error?: string, made?: any[]}} how */
     function end(entry, how) {
       Object.assign(entry, how, { ms: Date.now() - Date.parse(entry.at), live: false }); if (entry.error) entry.error = cut(masked(entry.error), 400);

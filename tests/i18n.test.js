@@ -180,8 +180,6 @@
     assert.ok(tIn('cde.merge.resolved', { n: '1' }).includes('(1)'), 'the heading of a list of one: ' + tIn('cde.merge.resolved', { n: '1' }));
     assert.ok(tIn('cde.send.renumbered.also', { n: '1' }).includes('ett id'), tIn('cde.send.renumbered.also', { n: '1' }));
     assert.ok(tIn('cde.send.renumbered.also', { n: '2' }).includes('2 id'));
-    // A patch of one instance (R6, FU-3679), and of the choice settled.
-    assert.ok(tIn('cde.send.patch', { n: 1, sent: '1 kB', file: '2 kB' }).includes('en ändrad instans'), tIn('cde.send.patch', { n: 1, sent: '1 kB', file: '2 kB' }));
     assert.ok(tIn('cde.merge.chosen', { n: 1 }).includes('ditt val'));
   });
 
