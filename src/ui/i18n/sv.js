@@ -10108,6 +10108,8 @@
     'model.plan.parts.color.red': 'röd',
     'model.plan.parts.color.green': 'grön',
     'model.plan.parts.color.blue': 'blå',
+    'model.plan.parts.color.orange': 'orange',
+    'model.plan.parts.color.violet': 'violett',
     'model.plan.parts.color.yellow': 'gul',
     'model.plan.parts.color.cyan': 'cyan',
     'model.plan.parts.color.magenta': 'magenta',

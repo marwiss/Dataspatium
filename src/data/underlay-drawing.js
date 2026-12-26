@@ -18,7 +18,7 @@
       const near = NAMED[c]; if (near) return say('color.' + near);
       const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return Math.max(...v) - Math.min(...v) <= 12 ? (v[0] < 40 ? say('color.black') : say('color.grey', { n: String(Math.round(100 - v[0] / 2.55)) })) : c;
     }
-    const names = () => ({ lines: say('layer.lines'), arcs: say('layer.arcs'), fills: say('layer.fills') });
+    const names = () => ({ lines: say('layer.lines'), arcs: say('layer.arcs'), fills: say('layer.fills'), colors: Object.fromEntries(D.require('data/scan-colors').NAMES.map((/** @type {string} */ c) => [c, say('color.' + c)])) });
 
     /** A picture underlay as it came, which has the finest lines; one the browser cannot show, as its preview. `close` lets go of its pixels, which can be hundreds of megabytes. @param {any} item @returns {Promise<{image: any, size: number[], close: () => void}>} */
     async function pictureOf(item) {

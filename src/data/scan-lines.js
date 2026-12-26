@@ -15,7 +15,8 @@
   'use strict';
   const D = globalThis.Dataspatium;
 
-  function dataspatiumScanLines() {
+  /** @param {any} [colors] data/scan-colors' kernel: with it a picture's coloured pens are read apart, each in layers of its own (P-2999) @param {any} [swings] data/scan-swings', for the doors among them */
+  function dataspatiumScanLines(colors, swings) {
     'use strict';
     /** The most lines kept, and the share of ink over which a picture is no drawing. */
     const MOST = 60000; const DENSE = 0.45;
@@ -257,17 +258,8 @@
       return out;
     }
 
-    /**
-     * The lines of a picture.
-     * @param {{rgba: Uint8ClampedArray|Uint8Array, width: number, height: number, factor: number, top: number, names: {lines: string, arcs: string, fills: string}}} o
-     *   factor: the underlay's units per pixel; top: the picture's height in them (y goes up from the lower edge)
-     * @returns {{units: string, items: any[], inserts: any[], cut: boolean, mixed: boolean, grain: number, pen: number}}
-     */
-    function solve(o) {
-      const { width: w, height: h } = o; const to = (p) => [p[0] * o.factor, o.top - p[1] * o.factor];
-      if (!(w > 2 && h > 2) || o.rgba.length < w * h * 4) throw new Error('scanempty');
-      const { ink, count } = inkOf(o.rgba, w, h);
-      if (count > DENSE * w * h) throw new Error('scanphoto');
+    /** The lines, the edges of what is filled and the arcs of one plane of ink, in pixels. @param {Uint8Array} ink which is used up */
+    function traced(ink, w, h) {
       cleaned(ink, w, h, Math.max(8, Math.round(0.006 * Math.max(w, h))));
       const pen = penOf(ink, w, h); const small = Math.max(6, 2.5 * pen); const straight = []; const arcs = []; const rings = []; let cut = false;
       /** The straight pieces of a run between its corners; where many short ones bend alike they may be an arc instead. */
@@ -277,7 +269,9 @@
         for (let i = 1; i < at.length; i++) {
           // A corner sharper than an arc has between two of its pieces ends what may be one.
           if (i < at.length - 1 && Math.abs(angle(i)) < 0.75 && !(at[i] - at[i - 1] > 60 && at[i + 1] - at[i] > 60 && Math.abs(angle(i)) > 0.3)) continue;
-          const pieces = i - from; const arc = pieces > 1 ? arcOf(run, at[from], at[i]) : null;
+          // An arc bends all the way: a straight line with a hook at its end has nearly all its length in one piece.
+          const pieces = i - from; let long = 0; for (let k = from; k < i; k++) long = Math.max(long, at[k + 1] - at[k]);
+          const arc = pieces > 1 && long <= 0.7 * (at[i] - at[from]) ? arcOf(run, at[from], at[i]) : null;
           if (arc) arcs.push(arc); else for (let k = from; k < i; k++) if (at[k + 1] - at[k] >= small) straight.push({ sums: sumsOf(run, at[k], at[k + 1]) });
           from = i;
         }
@@ -293,21 +287,46 @@
       const list = thinned(ink, w, h);
       for (const run of runsOf(ink, list, w)) if (run.length >= small) follow(run);
       if (straight.length > MOST) { straight.sort((a, b) => b.sums.n - a.sums.n); straight.length = MOST; cut = true; }
-      const lines = joined(straight, Math.max(4, 1.6 * pen)); const dir = directionOf(lines.concat(rings.flat()));
-      const items = []; const add = (x) => { items.push(Object.assign({ id: items.length + 1, ins: -1 }, x)); };
-      for (const l of lines) add({ layer: o.names.lines, kind: 'path', pts: laid(l, dir).map(to), closed: false });
-      for (const ring of rings) {
-        // The corners where the fitted sides cross; a side that goes on in the next one's direction keeps its end.
-        const sides = ring.map((l) => laid(l, dir)); const pts = sides.map((q, i) => {
-          const p = sides[(i + sides.length - 1) % sides.length]; const [a, b] = [[p[1][0] - p[0][0], p[1][1] - p[0][1]], [q[1][0] - q[0][0], q[1][1] - q[0][1]]]; const den = cross(a[0], a[1], b[0], b[1]);
-          if (Math.abs(den) < 0.2 * Math.hypot(a[0], a[1]) * Math.hypot(b[0], b[1])) return ring[i][0];
-          const k = cross(q[0][0] - p[0][0], q[0][1] - p[0][1], b[0], b[1]) / den; const x = [p[0][0] + a[0] * k, p[0][1] + a[1] * k]; return dist(x, ring[i][0]) < 6 ? x : ring[i][0];
-        });
-        if (pts.length >= 3) add({ layer: o.names.fills, kind: 'path', pts: pts.map(to), closed: true });
+      const lines = joined(straight, Math.max(4, 1.6 * pen));
+      return { lines, rings, arcs, pen, cut };
+    }
+    /**
+     * The lines of a picture.
+     * @param {{rgba: Uint8ClampedArray|Uint8Array, width: number, height: number, factor: number, top: number, names: {lines: string, arcs: string, fills: string, colors?: Record<string, string>}}} o
+     *   factor: the underlay's units per pixel; top: the picture's height in them (y goes up from the lower edge)
+     * @returns {{units: string, items: any[], inserts: any[], cut: boolean, mixed: boolean, grain: number, pen: number}}
+     */
+    function solve(o) {
+      const { width: w, height: h } = o; const to = (p) => [p[0] * o.factor, o.top - p[1] * o.factor];
+      if (!(w > 2 && h > 2) || o.rgba.length < w * h * 4) throw new Error('scanempty');
+      const { ink, count } = inkOf(o.rgba, w, h);
+      if (count > DENSE * w * h) throw new Error('scanphoto');
+      const apart = colors && o.names.colors ? colors.planes(o.rgba, w, h, ink) : null; const plans = apart ? apart.list : [{ color: '', ink }]; let cut = false; let pen = 0; const read = [];
+      for (const x of plans) { const got = traced(x.ink, w, h); if (got.cut) cut = true; pen = pen || got.pen; read.push(Object.assign(got, { color: x.color })); }
+      if (apart && swings) {
+        const pens = read.filter((x) => x.color); swings.among({ low: apart.low, width: w, height: h }, pens).forEach((list, i) => { for (const got of list) {
+          // The strokes that were left of it are the swing itself.
+          pens[i].arcs = pens[i].arcs.filter((a) => !(Math.abs(dist(a.c, got.c) - Math.abs(a.r - got.r)) < 5 && dist(a.c, got.c) < got.r)); pens[i].arcs.push(Object.assign({ swing: true }, got));
+        } });
       }
-      for (const a of wholeArcs(arcs)) {
-        const n = Math.max(8, Math.ceil(a.sweep / 0.15)); const pts = Array.from({ length: n + 1 }, (_x, i) => [a.c[0] + a.r * Math.cos(a.from + a.sweep * i / n), a.c[1] + a.r * Math.sin(a.from + a.sweep * i / n)]).map(to);
-        const round = a.sweep > 6; add({ layer: round ? o.names.lines : o.names.arcs, kind: round ? 'circle' : 'arc', c: to(a.c), r: a.r * o.factor, sweep: a.sweep, pts, closed: round });
+      const dir = directionOf(read.flatMap((x) => x.lines.concat(x.rings.flat())));
+      const items = []; const add = (x) => { items.push(Object.assign({ id: items.length + 1, ins: -1 }, x)); };
+      for (const { lines, rings, arcs, color } of read) {
+        const word = color && o.names.colors ? ', ' + (o.names.colors[color] || color) : ''; const names = { lines: o.names.lines + word, arcs: o.names.arcs + word, fills: o.names.fills + word };
+        for (const l of lines) add({ layer: names.lines, kind: 'path', pts: laid(l, dir).map(to), closed: false });
+        for (const ring of rings) {
+          // The corners where the fitted sides cross; a side that goes on in the next one's direction keeps its end.
+          const sides = ring.map((l) => laid(l, dir)); const pts = sides.map((q, i) => {
+            const p = sides[(i + sides.length - 1) % sides.length]; const [a, b] = [[p[1][0] - p[0][0], p[1][1] - p[0][1]], [q[1][0] - q[0][0], q[1][1] - q[0][1]]]; const den = cross(a[0], a[1], b[0], b[1]);
+            if (Math.abs(den) < 0.2 * Math.hypot(a[0], a[1]) * Math.hypot(b[0], b[1])) return ring[i][0];
+            const k = cross(q[0][0] - p[0][0], q[0][1] - p[0][1], b[0], b[1]) / den; const x = [p[0][0] + a[0] * k, p[0][1] + a[1] * k]; return dist(x, ring[i][0]) < 6 ? x : ring[i][0];
+          });
+          if (pts.length >= 3) add({ layer: names.fills, kind: 'path', pts: pts.map(to), closed: true });
+        }
+        for (const a of wholeArcs(arcs)) {
+          const n = Math.max(8, Math.ceil(a.sweep / 0.15)); const pts = Array.from({ length: n + 1 }, (_x, i) => [a.c[0] + a.r * Math.cos(a.from + a.sweep * i / n), a.c[1] + a.r * Math.sin(a.from + a.sweep * i / n)]).map(to);
+          const round = a.sweep > 6; add({ layer: round ? names.lines : names.arcs, kind: round ? 'circle' : 'arc', c: to(a.c), r: a.r * o.factor, sweep: a.sweep, pts, closed: round, ...(a.swing ? { swing: true } : {}) });
+        }
       }
       if (!items.length) throw new Error('scanempty');
       return { units: '', items, inserts: [], cut, mixed: true, grain: 0.7 * o.factor, pen };
@@ -335,7 +354,7 @@
     return { solve, letters, inkOf, depth, penOf, corners, lineOf, sumsOf };
   }
 
-  D.define('data/scan-lines', [], () => {
+  D.define('data/scan-lines', ['data/scan-colors', 'data/scan-swings'], (scanColors, scanSwings) => {
     /** The longest side a picture is read at, in pixels: an A1 at 150 dots per inch. */
     const SIDE = 5000;
     /** A picture's pixels, no longer than SIDE. @param {any} image a canvas, or what a canvas draws */
@@ -351,7 +370,7 @@
       return new Promise((resolve, reject) => {
         const stopped = () => new DOMException('stopped', 'AbortError');
         if (signal && signal.aborted) { reject(stopped()); return; }
-        const source = dataspatiumScanLines.toString() + '\nself.onmessage = function (ev) { try { self.postMessage({ ok: true, result: dataspatiumScanLines()[ev.data.what](ev.data) }); } catch (err) { self.postMessage({ ok: false, error: String((err && err.message) || err) }); } };';
+        const source = dataspatiumScanLines.toString() + '\n' + scanColors.kernel.toString() + '\n' + scanSwings.kernel.toString() + '\nself.onmessage = function (ev) { try { self.postMessage({ ok: true, result: dataspatiumScanLines(dataspatiumScanColors(), dataspatiumScanSwings())[ev.data.what](ev.data) }); } catch (err) { self.postMessage({ ok: false, error: String((err && err.message) || err) }); } };';
         const worker = D.workers.create({ namespace: 'scan-lines', source, name: 'scan-lines', net: 'none' });
         const end = (fn, value) => { worker.terminate(); if (signal) signal.removeEventListener('abort', stop); fn(value); };
         const stop = () => end(reject, stopped());
@@ -367,7 +386,7 @@
     /**
      * The lines of a picture, found in a worker.
      * @param {any} image a canvas, or what a canvas draws @param {number[]} size the picture's size in the underlay's own units
-     * @param {{lines: string, arcs: string, fills: string}} names the layers' names @param {AbortSignal} [signal]
+     * @param {{lines: string, arcs: string, fills: string, colors?: Record<string, string>}} names the layers' names @param {AbortSignal} [signal]
      * @returns {Promise<any>} the drawing data/drawing-parts reads
      */
     async function read(image, size, names, signal) {

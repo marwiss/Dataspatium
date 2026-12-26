@@ -10086,6 +10086,8 @@
     'model.plan.parts.color.red': 'red',
     'model.plan.parts.color.green': 'green',
     'model.plan.parts.color.blue': 'blue',
+    'model.plan.parts.color.orange': 'orange',
+    'model.plan.parts.color.violet': 'violet',
     'model.plan.parts.color.yellow': 'yellow',
     'model.plan.parts.color.cyan': 'cyan',
     'model.plan.parts.color.magenta': 'magenta',

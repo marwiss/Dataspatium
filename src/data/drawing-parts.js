@@ -284,10 +284,12 @@
      */
     function proposed(drawing, layers, factor) {
       const swings = new Map(); const segs = new Map();
+      // Swings the picture's reading has found by their leaves (data/scan-swings) say which pen draws the doors; the bows of the others are fittings and signs.
+      const sure = drawing.items.some((it) => it.swing);
       for (const it of drawing.items) {
         const l = layers.get(it.layer); if (!l || l.guess) continue;
         if (it.kind === 'text') continue;
-        if (it.kind === 'arc') { if (isSwing(it, factor)) swings.set(it.layer, (swings.get(it.layer) || 0) + 1); continue; }
+        if (it.kind === 'arc') { if (isSwing(it, factor) && (!sure || it.swing)) swings.set(it.layer, (swings.get(it.layer) || 0) + 1); continue; }
         if (it.kind !== 'path') continue;
         if (!segs.has(it.layer)) segs.set(it.layer, []);
         const list = segs.get(it.layer); const n = it.pts.length; const p = it.pts.map((x) => [x[0] * factor, x[1] * factor]);
@@ -861,7 +863,7 @@
           return best ? best.x : e;
         });
       });
-      walls.forEach((w, i) => { w.a = moved[i][0]; w.b = moved[i][1]; });
+      walls.forEach((w, i) => { w.met = moved[i][0] !== w.a || moved[i][1] !== w.b; w.a = moved[i][0]; w.b = moved[i][1]; });
       // Two walls that cross: the shorter ends on the longer from both sides, as the core joins them.
       const cutAt = walls.map(() => /** @type {number[]} */ ([]));
       const crossIndex = grid(cellFor(walls.length ? walls.flatMap((w) => [w.a, w.b]) : [[0, 0]]));
@@ -883,8 +885,11 @@
         return stops.slice(1).map((to2, k) => {
           const [x, y] = [stops[k], to2]; const at = (s) => [w.a[0] + w.u[0] * s, w.a[1] + w.u[1] * s];
           return Object.assign({}, w, { a: at(x), b: at(y), openings: w.openings.filter((q) => { const m = ((q.p[0] + q.q[0]) / 2 - w.a[0]) * w.u[0] + ((q.p[1] + q.q[1]) / 2 - w.a[1]) * w.u[1]; return m >= x && m < y; }) });
-        });
+        // A bit between two crossing walls that is all gap is the way between them, no wall.
+        }).filter((v) => !v.openings.length || v.openings.some((q) => q.fill) || dist(v.a, v.b) - v.openings.reduce((sum, q) => sum + dist(q.p, q.q), 0) > 0.3);
       });
+      // On a photo two short strokes beside each other that reach no wall are a mark or a fitting.
+      if (drawing.mixed) walls = walls.filter((w) => w.openings.length || dist(w.a, w.b) >= 0.5 || w.met || !(left.small += 1));
       // What the plan shows of the walls below its cut, under a sloping roof.
       const below = spare.filter((it) => it.kind === 'path' && /-seen$/i.test(it.layer) && layers[it.layer.slice(0, -5)] === 'wall');
       if (below.length && below.length <= 20000) walls.push(...low.complete(walls, straight(below), by.space.filter((it) => it.kind === 'path' && it.closed).map((it) => tidyRing(it.pts, 0.002)), o));
