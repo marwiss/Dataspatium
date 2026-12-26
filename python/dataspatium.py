@@ -2320,6 +2320,129 @@ def dm_ifc_ids(model, source, name=None):
     return df
 
 
+XSD_NS = "{http://www.w3.org/2001/XMLSchema}"
+GML_ID = "{http://www.opengis.net/gml/3.2}id"
+
+
+def _xsd_files(folder):
+    """The schema files under a folder: {path: (target namespace, [(sort, namespace, address)])}, and those that are no schema."""
+    import xml.etree.ElementTree as ET
+    out, bad = {}, []
+    for base, _dirs, names in sorted(os.walk(folder)):
+        for name in sorted(names):
+            path = os.path.join(base, name).replace(os.sep, "/")
+            with open(path, "rb") as fh:
+                data = fh.read()
+            try:
+                root = None if b"<!ENTITY" in data else ET.fromstring(data)  # one entity could make the file grow without end
+            except ET.ParseError:
+                root = None
+            if root is None or root.tag != XSD_NS + "schema":
+                bad.append(os.path.relpath(path, folder).replace(os.sep, "/"))
+                continue
+            own = root.get("targetNamespace") or ""
+            out[path] = (own, [(e.tag[len(XSD_NS):], e.get("namespace") or ("" if e.tag == XSD_NS + "import" else own), e.get("schemaLocation") or "")
+                               for e in root if e.tag in (XSD_NS + "import", XSD_NS + "include", XSD_NS + "redefine", XSD_NS + "override")])
+    return out, bad
+
+
+def _xsd_check(xml_path, folder, limit=500):
+    """A file against the schema files a person chose, all under one folder (P-2825). An address in a schema, on the web or beside it, is
+    looked for among the files alone: by its place, else by the longest end of the path that it shares with one of the same namespace.
+    What is not there is told in `missing`, and the answer is whole only when nothing was missing or left open: a file with no
+    deviation in the rest is not a valid one. No address is ever fetched."""
+    import posixpath
+    import re
+    import warnings
+    import xml.etree.ElementTree as ET
+    from urllib.parse import unquote, urlsplit
+    import xmlschema
+    root = ET.parse(xml_path).getroot()
+    space = root.tag[1:].split("}")[0] if root.tag.startswith("{") else ""
+    files, bad = _xsd_files(folder)
+    told = {"namespace": space, "main": [], "used": 0, "missing": [], "bad": bad, "open": [], "findings": [], "more": False, "whole": False}
+    mine = [p for p, (own, _refs) in files.items() if own == space]
+    if not mine:
+        return told
+    builtin = {"http://www.w3.org/XML/1998/namespace", "http://www.w3.org/2001/XMLSchema", "http://www.w3.org/2001/XMLSchema-instance"}
+    places, missing, asked = {}, {}, set()
+
+    def find(path, sort, ns, address):
+        """The file an address stands for, its address as the reader will ask for it, or None."""
+        far = bool(re.match(r"[a-z][a-z0-9+.-]*:", address, re.I))
+        at = address if far else posixpath.normpath(posixpath.join(posixpath.dirname(path), unquote(address)))
+        if not far and at in files:
+            return at, at
+        parts = [x for x in unquote(urlsplit(address).path).split("/") if x not in ("", ".", "..")]
+        best, size = None, 0
+        for other, (own, _refs) in files.items():
+            theirs = other[len(folder):].strip("/").split("/")
+            n = 0
+            while n < min(len(parts), len(theirs)) and parts[-1 - n] == theirs[-1 - n]:
+                n += 1
+            if n > size and (own == ns or (sort != "import" and not own)):
+                best, size = other, n
+        return at, best
+
+    queue, seen = list(mine), set()
+    while queue:
+        path = queue.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        for sort, ns, address in files[path][1]:
+            if sort == "import" and ns in builtin:
+                continue
+            at, got = find(path, sort, ns, address) if address else ("", next((p for p, (own, _r) in files.items() if own == ns), None))
+            if got is None:
+                missing[address or ns] = ns
+                continue
+            if at and at != got:
+                places[at] = got
+            if sort != "import":
+                asked.add(got)
+            queue.append(got)
+
+    def place(uri):
+        """Where the reader finds an address: a file of the folder, whichever way it was written."""
+        if uri in places:
+            return places[uri]
+        path = unquote(urlsplit(uri).path) if uri.startswith("file:") else uri
+        if re.match(r"/[A-Za-z]:/", path):
+            path = path[1:]
+        return places.get(path, uri)
+
+    main = [p for p in mine if p not in asked] or mine[:1]
+    told["main"] = [os.path.relpath(p, folder).replace(os.sep, "/") for p in main]
+    told["missing"] = [{"address": a, "namespace": n} for a, n in sorted(missing.items())]
+    told["bad"] = [x for x in bad if x.lower().endswith(".xsd")]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        schema = None
+        for cls in (xmlschema.XMLSchema10, xmlschema.XMLSchema11):
+            made = cls(main if len(main) > 1 else main[0], allow="local", defuse="always", uri_mapper=place, validation="lax")
+            if schema is None or len(made.all_errors) < len(schema.all_errors):
+                schema = made
+            if not schema.all_errors or missing:
+                break
+        told["used"] = len(seen)
+        told["open"] = sorted({" ".join(str(getattr(e, "message", None) or e).split())[:200] for e in schema.all_errors})[:20]
+        members = [x for x in root if x.tag.rsplit("}", 1)[-1] in ("featureMember", "member")]
+        spot = re.compile(r"/(?:[\w.-]+:)?(?:featureMember|member)(?:\[(\d+)\])?(?:/|$)")
+        for e in schema.iter_errors(ET.ElementTree(root)):
+            if len(told["findings"]) >= limit:
+                told["more"] = True
+                break
+            path = re.sub(r"\{[^}]*\}", "", str(e.path or ""))
+            at = spot.search(path)
+            k = int(at.group(1) or 1) - 1 if at else -1
+            thing = members[k][0] if 0 <= k < len(members) and len(members[k]) else None
+            told["findings"].append({"id": (thing.get(GML_ID) or "") if thing is not None else "", "cls": thing.tag.rsplit("}", 1)[-1] if thing is not None else "",
+                                     "path": path.split("/", 3)[-1][:300] if at else path[:300], "reason": re.sub(r"\{[^}]*\}", "", " ".join(str(e.reason or e.message or "").split()))[:400]})
+    told["whole"] = not (told["missing"] or told["open"] or told["bad"])
+    return told
+
+
 def _frame_json(df, out_file, limit=None, extra=None):
     """A DataFrame as the table the app's tools show: columns with Dataspatium types, the number of rows and any extra facts as JSON, and
     the rows as plain values in out_file, a list of a few thousand on each line, never all of them as text at once (P-2142)."""

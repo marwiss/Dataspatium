@@ -14,8 +14,10 @@
   D.define('data/xplan-worker', [], () => {
     /** A file of at most this many bytes is read on the page: starting a worker would take longer than reading it. */
     const AT_ONCE = 4 * 1024 * 1024;
-    const READ = ['data/encoding', 'data/geo', 'io/xml-scan', 'io/importers/gml', 'data/plan-xplan', 'data/plan-xplan-fp', 'data/xplan-read'];
-    const EDIT = ['data/xplan-doc', 'data/xplan-names', 'data/xplan-edit', 'data/clip-shapes', 'data/xplan-shapes', 'data/xplan-whole', 'data/xplan-check'];
+    /** The modules the worker runs; those they stand on go with them. */
+    const READ = ['data/encoding', 'data/xplan-read']; const EDIT = READ.concat(['data/xplan-check', 'data/xplan-whole']);
+    /** Modules with all they depend on. @param {string[]} names @returns {string[]} */
+    const withAll = (names) => { const all = new Set(names); for (const n of all) for (const d of D.moduleDeps(n)) all.add(d); return Array.from(all); };
     const large = (/** @type {number} */ size) => size > AT_ONCE && typeof Worker !== 'undefined';
 
     /** The worker: `dmModules` is put in front of it, a function that takes the registry and gives [name, deps, factory] of each. */
@@ -68,7 +70,7 @@
      * One question to a worker of its own. @param {'decode'|'read'|'compare'|'check'|'change'} job @param {any} args @returns {Promise<any>} null when the page has to do it itself
      */
     async function ask(job, args) {
-      await D.ensure(job === 'read' ? ['import'] : ['import', 'xplan'], () => null); const names = job === 'read' ? READ : READ.concat(EDIT.filter((n) => D.has(n)));
+      await D.ensure(job === 'read' ? ['import'] : ['import', 'xplan'], () => null); const names = withAll(job === 'read' ? READ : EDIT);
       const source = `globalThis.dmModules = (D) => [${names.map((n) => `[${JSON.stringify(n)}, ${JSON.stringify(D.moduleDeps(n))}, ${D.moduleSource(n)}]`).join(',\n')}];\n${D.workers.functionSource(dataspatiumXplanWorker)}`;
       const worker = D.workers.create({ namespace: 'xplan', source, name: 'xplan', net: 'none' });
       try {

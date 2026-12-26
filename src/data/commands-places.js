@@ -178,6 +178,18 @@
         },
       });
 
+      // ---------------------------------------------------------------------------- a German plan against schema files
+      define({
+        name: 'check_plan_schema',
+        async run(a, ctx = {}) {
+          const d = await dataset(a.dataset); if (!D.require('data/xplan-ops').holds(d)) throw new Error(t('xplan.err.nofile'));
+          const no = await D.require('data/check-answer').pythonFor(ctx); if (no) throw new Error(no.reason || t('commands.check.python'));
+          const schema = await D.ensure(['xplan'], () => D.require('data/xplan-schema')); const files = await schema.filesOf([new File([D.require('data/command-files').fromBase64(a.schemas_base64)], 'schemas.zip')]);
+          const { status, ...r } = await schema.run(d.id, files, { limit: a.limit || 200 });
+          return { status, summary: [schema.said({ status, ...r })].concat(schema.gaps({ status, ...r })).join(' '), namespace: r.namespace, schema_files: r.used, missing: r.missing.map((/** @type {any} */ x) => x.address), unreadable: r.bad, unresolved: r.open, findings: r.findings.map((/** @type {any} */ f) => ({ id: f.id || null, class: f.cls || null, path: f.path, reason: f.reason })), truncated: r.more };
+        },
+      });
+
       // ---------------------------------------------------------------------------- the operations by address
       /** @param {string} group @returns {Promise<Array<{tool: any, writes: boolean, group: string, for: string}>>} */
       async function toolsOf(group) {

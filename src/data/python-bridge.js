@@ -852,6 +852,22 @@
       }
 
       /**
+       * A file against the schema files a person chose (the wheel's `_xsd_check` on xmlschema; data/xplan-schema). No address in them is fetched.
+       * @param {Uint8Array} bytes handed over @param {Array<{path: string, bytes: Uint8Array}>} files their places in the folder, none of which leads out of it @param {number} limit
+       * @returns {Promise<any>}
+       */
+      async runXsd(bytes, files, limit) {
+        return this.ifcJob(async () => {
+          await this.ensurePackages(['xmlschema']);
+          await this.engine.writeFile('/data/step/xsd.xml', bytes); const made = new Set();
+          try {
+            for (const f of files) { const at = '/data/xsd/' + f.path; const dir = at.slice(0, at.lastIndexOf('/')); if (!made.has(dir)) { await this.engine.mkdir(dir); made.add(dir); } await this.engine.writeFile(at, f.bytes.slice()); }
+            return await this.engine.evalJson(`__import__("json").dumps(_dataspatium._xsd_check("/data/step/xsd.xml", "/data/xsd", ${Number(limit) || 500}), ensure_ascii=False)`);
+          } finally { await this.engine.evalJson('__import__("json").dumps([__import__("shutil").rmtree("/data/xsd", True), __import__("os").path.exists("/data/step/xsd.xml") and __import__("os").remove("/data/step/xsd.xml")])').catch(() => {}); }
+        });
+      }
+
+      /**
        * The standard's sets that go on each class with their properties, data types and releases (the wheel's `_ifc_class_sets`;
        * data/requirement-sheet). No model is read.
        * @param {string[]} classes as IfcDoor or IfcCovering.CEILING

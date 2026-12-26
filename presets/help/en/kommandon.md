@@ -2438,6 +2438,34 @@ await dm_run("query_plan", dataset="Detaljplanen", tool="list_provisions", argum
 dm_run("query_plan", dataset = "Detaljplanen", tool = "list_provisions", arguments = list(kind = "anvandning"))
 ```
 
+### check_plan_schema
+
+Tries a German plan's file against schema files of your own (XSD).
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the plan: dataset id or exact name.
+- `schemas_base64` (text): a ZIP of the .xsd files, in their folders, as base64.
+- `limit` (whole number, may be left out): at most this many findings, null for 200.
+
+Answer: `status`, `summary`, `namespace`, `schema_files`, `missing`, `unreadable`, `unresolved`, `findings`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run check_plan_schema --args '{"dataset": "Bebauungsplan", "schemas_base64": "UEsDBBQAAAAIAA==", "limit": 100}'
+```
+
+```python
+await dm_run("check_plan_schema", dataset="Bebauungsplan", schemas_base64="UEsDBBQAAAAIAA==", limit=100)
+```
+
+```r
+dm_run("check_plan_schema", dataset = "Bebauungsplan", schemas_base64 = "UEsDBBQAAAAIAA==", limit = 100)
+```
+
 ### check_plan_changes
 
 Tries steps in a plan without changing it.

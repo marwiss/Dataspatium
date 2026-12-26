@@ -436,10 +436,20 @@
         if (busy) parts.push(h('dm-progress', { indeterminate: true, label: t('kontrollera.running') }));
         else if (error) parts.push(h('p', { class: 'dm-error dm-small', text: error }));
         else if (kindResult) parts.push(h('div', { class: 'dm-stack', 'data-kontrollera-kind': profile.checker }, kindTree(ds)));
-        if (profile.checker === 'layers') parts.push(baseMapOf(ctx, ds));
+        if (profile.checker === 'layers') parts.push(baseMapOf(ctx, ds)); if (ds.kind === 'plan' && D.require('data/kind-checks').inXplan(ds)) parts.push(schemaCard(ds));
         replace(slots.center, ...parts.filter(Boolean));
         renderKindInspector(ds, profile);
         if (!kindResult && !busy && !error) runKind(ds, profile);
+      }
+      /** A German plan against the person's own schema files; the card stays while the plan does. @type {{id: string, at: any, el: HTMLElement}|null} */ let schemaFor = null;
+      function schemaCard(ds) {
+        if (schemaFor && schemaFor.id === ds.id && schemaFor.at === ds.updatedAt) return schemaFor.el;
+        const el = h('div'); schemaFor = { id: ds.id, at: ds.updatedAt, el }; const mine = schemaFor;
+        D.ensure(['xplan'], () => D.require('ui/kinds/xplan-schema-card')).then(async (/** @type {any} */ card) => {
+          const handle = await services.datasets.ensureOpen(ds.id); const got = await handle.engine.exec('select distinct objektid from data'); const ids = new Set((got[0] ? got[0].values : []).map((/** @type {any[]} */ r) => String(r[0]))); if (schemaFor !== mine) return;
+          el.replaceWith(mine.el = card.create(ds, (/** @type {string} */ id) => D.require('data/open-in').open(ctx, ds.id, { openPlanObject: { datasetId: ds.id, objektid: id } }), (/** @type {string} */ id) => ids.has(id)).el);
+        }).catch((/** @type {any} */ err) => D.log('kontrollera', err));
+        return el;
       }
       async function runKind(ds, profile) {
         if (running.has(ds.id)) return;
