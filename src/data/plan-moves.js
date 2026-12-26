@@ -305,6 +305,6 @@
       }
       return null;
     }
-    return { holeOf, along, cutOf, imaged, take, slide, openings, grids, roofs, facesOf, drawn, alongOf };
+    return { holeOf, along, cutOf, imaged, take, slide, openings, grids, roofs, facesOf, drawn, alongOf, overhangOf, breakOf, ridge };
   });
 })();

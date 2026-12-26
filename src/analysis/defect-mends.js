@@ -21,15 +21,16 @@
       'rooms/R04': () => ({ steps: [{ tool: 'compute_quantities', args: { ids: null } }], order: 40 }),
       'health/H05': (c) => ({ steps: remove(c.ids), apart: true, order: 50 }),
       'health/H10': (c) => ({ steps: remove(c.ids), apart: true, order: 60 }),
-      // The walls brought up to the roof over them, a step a roof; those of a form that the core does not extend are the person's (P-3068).
+      // The walls brought up to the roof over them, a step a roof, and the wall that is missing on the attic floor drawn and brought up (P-3077); those of a form that the core does not extend are the person's (P-3068).
       'design/D11': (c) => { const by = new Map(); const ids = new Set(c.ids); for (const x of c.found || []) if (x.to && ids.has(x.id)) by.set(x.to, (by.get(x.to) || []).concat(x.id));
-        return { steps: Array.from(by).flatMap(([to, all]) => Array.from({ length: Math.ceil(all.length / MOST_IDS) }, (_x, i) => ({ tool: 'extend_walls', args: { ids: all.slice(i * MOST_IDS, (i + 1) * MOST_IDS), to } }))), order: 35 }; },
+        return { steps: Array.from(by).flatMap(([to, all]) => Array.from({ length: Math.ceil(all.length / MOST_IDS) }, (_x, i) => ({ tool: 'extend_walls', args: { ids: all.slice(i * MOST_IDS, (i + 1) * MOST_IDS), to } })))
+          .concat((c.found || []).filter((/** @type {any} */ x) => x.rest && ids.has(x.id)).flatMap((/** @type {any} */ x, /** @type {number} */ i) => [{ tool: 'create_wall', args: x.rest.wall }, { tool: 'extend_walls', args: { ids: [`new-${i + 1}`], to: x.rest.to } }])), order: 35 }; },
       // Last: the steps before it may name an element by its GlobalId.
       'health/H03': () => ({ steps: [{ tool: 'renew_guids', args: { ids: null, confirm: true } }], order: 70 }),
     };
     /** The app's own places for what a person has to say: where the model stands, how far it is moved, who answers for it; and the tool that a person draws what is missing with. */
     const PLACES = { 'health/H02': 'place', 'import/I08': 'place', 'native/georef': 'place', 'health/H12': 'georef', 'party/party': 'party',
-      'design/D01': 'door', 'design/D03': 'stair', 'design/D04': 'door', 'design/D11': 'extend', 'design/D12': 'covering' };
+      'design/D01': 'door', 'design/D03': 'stair', 'design/D04': 'door', 'design/D11': 'extend', 'design/D12': 'covering', 'design/D13': 'slab' };
 
     /**
      * What mends a check's finding, null when nothing here does. `rows` say in words what is proposed (Efter import).
@@ -55,7 +56,7 @@
 
     /** The core's operation that an AI goes on with where the person has a tool: what is given of its arguments, the rest is for the AI to find out. */
     const NEXT = { 'design/D01': () => ({ tool: 'create_opening', args: { fill: 'door' } }), 'design/D03': () => ({ tool: 'create_element', args: { ifc_class: 'IfcStair' } }), 'design/D04': () => ({ tool: 'create_opening', args: { fill: 'door' } }),
-      'design/D11': () => ({ tool: 'extend_walls', args: {} }), 'design/D12': (ids) => ({ tool: 'create_coverings', args: { ids, predefined_type: 'CEILING' } }) };
+      'design/D11': () => ({ tool: 'extend_walls', args: {} }), 'design/D12': (ids) => ({ tool: 'create_coverings', args: { ids, predefined_type: 'CEILING' } }), 'design/D13': () => ({ tool: 'create_slab', args: {} }) };
     /**
      * The next steps of a defect of analysis/defects for an AI's answer (P-3068), null when it has none of its own. @param {any} d @returns {Array<{tool: string, args: any}>|null}
      */
@@ -97,8 +98,12 @@
      * @param {any[]} defects @returns {{steps: any[], left: number}} `left`: steps for another round
      */
     function stepsOf(defects) {
-      const seen = new Set(); const all = [];
-      for (const d of defects.filter((x) => x.mend).sort((a, b) => a.mend.order - b.mend.order)) for (const s of d.mend.steps) { const k = JSON.stringify(s); if (!seen.has(k)) { seen.add(k); all.push(s); } }
+      const seen = new Set(); const all = []; let refs = 0;
+      for (const d of defects.filter((x) => x.mend).sort((a, b) => a.mend.order - b.mend.order)) {
+        // Each mend counts what it makes from new-1; together they are counted on.
+        const before = refs; const own = before ? d.mend.steps.map((/** @type {any} */ s) => (Array.isArray(s.args.ids) ? { tool: s.tool, args: Object.assign({}, s.args, { ids: s.args.ids.map((/** @type {any} */ v) => (/^new-\d+$/.test(String(v)) ? `new-${Number(String(v).slice(4)) + before}` : v)) }) } : s)) : d.mend.steps;
+        for (const s of own) { const k = JSON.stringify(s); if (!seen.has(k)) { seen.add(k); all.push(s); if (s.tool === 'create_wall') refs++; } }
+      }
       return { steps: all.slice(0, MOST_STEPS), left: Math.max(0, all.length - MOST_STEPS) };
     }
     return { PLACES, MOST_STEPS, mendOf, nextOf, ofNative, stepsOf };

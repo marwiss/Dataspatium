@@ -3,7 +3,7 @@
 /**
  * The walls that end below a roof when the steps of a change set are done (P-3067), for the answer to an AI that draws a roof, edits one or
  * draws walls under one: the person sees them in 3D and has the offer of ui/bearbeta/roof-gables, an AI only has what it is told. Found from
- * the storeys' plans and the steps, before the core has made anything (data/gable-walls), with the extend_walls that brings them up.
+ * the storeys' plans and the steps, a roof of the file that a step edits in its new form (data/roof-forms), before the core has made anything (data/gable-walls), with the extend_walls that brings them up.
  *
  *   standing(at, ops)           the walls of a storey with their tops over it, as the steps leave them
  *   levels(storeys, ops)        the storeys of the file and those the steps make, as the others take them
@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/roof-gaps', ['data/gable-walls', 'data/wall-follow', 'data/roof-faces', 'data/wall-fits'], (gables, walls, faces, wallFits) => {
+  D.define('data/roof-gaps', ['data/gable-walls', 'data/wall-follow', 'data/roof-faces', 'data/wall-fits', 'data/roof-forms'], (gables, walls, faces, wallFits, forms) => {
     /** The height of a wall whose step gives none (the core's own), and the most walls named in words. */
     const HEIGHT = 3; const NAMED = 12;
     const RESHAPES = ['outline', 'pitch', 'lower_pitch', 'break', 'pitches', 'overhang', 'base', 'thickness'];
@@ -94,7 +94,14 @@
       }
       for (const at of all) for (const r of (at.plan && at.plan.roofs) || []) {
         if (given(r.on) || gone.has(String(r.id)) || gone.has(String(r.guid))) continue;
-        const roof = kept(at.plan, r); if (roof) add(r.id, [r.id, r.guid].concat(r.parts), String(r.name || ''), under(at, () => roof, 0));
+        const names = [r.id, r.guid].concat(r.parts); const edits = ops.filter((op) => op.tool === 'edit_element' && (same(r.id, op.id) || same(r.guid, op.id)) && RESHAPES.some((k) => given(op[k])));
+        // Moved or turned: where it lies now is not known here.
+        const to = ops.length ? walls.movers(at.plan, ops) : new Map(); if (r.parts.some((/** @type {any} */ p) => to.has(p))) continue;
+        if (!edits.length) { const roof = kept(at.plan, r); if (roof) add(r.id, names, String(r.name || ''), under(at, () => roof, 0)); continue; }
+        // An edited one in its new form (P-3078); the walls that went up to it are the next question's.
+        const form = edits.reduce((/** @type {any} */ f, op) => f && forms.edited(f, op), forms.read(at.plan, r)); const roof = form && faces.roofFaces(form, null); if (!roof) continue;
+        const held = new Set(Array.from(wallFits.targets(all.map((x) => x.plan).filter(Boolean)).values()).filter((x) => same(x.to, r.id)).flatMap((x) => x.walls.map((/** @type {any} */ w) => String(w.id))));
+        add(r.id, names, String(r.name || ''), under(at, () => roof, form.base).filter((/** @type {any} */ id) => !held.has(String(id))));
       }
       // Walls that went up to a roof which has another form now.
       const plans = all.map((x) => x.plan).filter(Boolean); for (const x of wallFits.loose(ops, plans)) if (x.roof) add(x.to, [x.to], x.name, x.walls);

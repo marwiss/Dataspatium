@@ -652,7 +652,7 @@
     ] },
     // Text read from pictures and scanned pages (Tesseract as a component): the engine, the reading and its dialog.
     // The walls as the steps leave them, and those that end below a roof: for the tools of Rita and the answer to an AI (P-3067).
-    { name: 'wall-tops', needs: ['model-new', 'step'], scripts: ['src/data/roof-faces.js', 'src/data/plan-moves.js', 'src/data/arc-slide.js', 'src/data/wall-follow.js', 'src/data/gable-walls.js', 'src/data/wall-fits.js', 'src/data/roof-gaps.js'] },
+    { name: 'wall-tops', needs: ['model-new', 'step'], scripts: ['src/data/roof-faces.js', 'src/data/plan-moves.js', 'src/data/arc-slide.js', 'src/data/wall-follow.js', 'src/data/gable-walls.js', 'src/data/wall-fits.js', 'src/data/roof-forms.js', 'src/data/roof-gaps.js'] },
     { name: 'ocr', needs: [], scripts: [
       'src/engines/ocr/ocr-engine.js',
       'src/data/ocr.js',
@@ -830,7 +830,7 @@
       'src/data/commands-places.js', 'src/data/commands-sources.js', 'src/data/commands-flows.js', 'src/data/commands-shared.js', 'src/data/commands-figures.js', 'src/data/command-files.js', 'src/data/commands-underlays.js', 'src/data/commands-issues.js', 'src/data/commands-tables.js', 'src/data/commands-ground.js', 'src/data/commands-models.js', 'src/data/commands-ready.js', 'src/data/sheet-settings.js', 'src/data/sheet-sets.js', 'src/data/commands-sheets.js',
       'src/data/ai-changes.js', 'src/data/ai-log.js', 'src/data/commands-scans.js', 'src/data/commands-maps.js', 'src/data/commands-proposals.js',
       'src/data/picture-answers.js', 'src/data/commands-pictures.js', 'src/data/flow-check.js', 'src/viz/map-picture.js', 'src/ui/picture-ask.js',
-      'src/data/commands.js',
+      'src/data/outside-save.js', 'src/data/commands.js',
       'src/ui/ai/ai-work.js', 'src/ui/ai/ai-log-view.js',
       'src/ui/flows/flows-view.js',
     ] },
@@ -1894,7 +1894,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.6.0-20261226-1323';
+  const BUILD = 'dataspatium-0.6.0-20261226-1355';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

@@ -54,7 +54,7 @@
     assert.deepEqual(['Bjalklag 1', 'Bjalklag 2', 'Bjalklag 3'].map((n) => edges.includes(rail.ids[n])), [true, true, true], 'the three open sides of the hole');
     assert.ok(!edges.includes(rail.ids['Bjalklag 4']), 'not where the stair comes up');
     const bare = await design.run((await model('Design utan rum', { rooms: false })).ds.id);
-    assert.deepEqual([bare.unread, bare.checks.filter((c) => c.status === 'unread').map((c) => c.id).sort()], [[{ why: 'rooms', checks: ['D01', 'D02', 'D03', 'D04', 'D12'] }, { why: 'swing', checks: ['D07'] }, { why: 'ground', checks: ['D08'] }, OPEN], ['D01', 'D02', 'D03', 'D04', 'D07', 'D08', 'D10', 'D12']], 'not made is not passed');
+    assert.deepEqual([bare.unread, bare.checks.filter((c) => c.status === 'unread').map((c) => c.id).sort()], [[{ why: 'rooms', checks: ['D01', 'D02', 'D03', 'D04', 'D12', 'D13', 'D14'] }, { why: 'swing', checks: ['D07'] }, { why: 'ground', checks: ['D08'] }, OPEN], ['D01', 'D02', 'D03', 'D04', 'D07', 'D08', 'D10', 'D12', 'D13', 'D14']], 'not made is not passed');
     return `${r.seconds} s`;
   }, 240000);
 
