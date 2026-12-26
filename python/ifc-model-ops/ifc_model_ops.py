@@ -43,7 +43,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.150.0"
+__version__ = "1.153.0"
 # How far the end of a wall's Axis may lie off its x and still be straight, in metres: Bonsai leaves a few micrometres (1.43.0).
 AXIS_SKEW = 1e-5
 # Corners of an outline closer than this, in metres, are one corner: walls of other programs that meet a few micrometres apart
@@ -1152,7 +1152,7 @@ OPERATION_FIELDS = {
     "create_slab": "storey outline thickness name:200 type load_bearing status part_of slope(direction angle rise at) falls(drains fall depth underside) top",
     "create_roof": "storey shape outline pitch overhang thickness ridge base name:200 type status lower_pitch break direction pitches",
     "create_opening": "wall_id offset width height sill fill name:200 type side depth diameter operation",
-    "create_element": "storey ifc_class predefined_type object_type:200 name:200 at z rotation shape(profile x y radius path outline wall flange fillet section depth along line outer_fillet edge_radius bend alignment(id from to offset_lateral offset_vertical follow sections(distance outline holes))) stair(risers riser_height tread_length width thickness landing turn first angle rise max_riser end tread_thickness riser_thickness stringers(thickness depth sides) spiral(inner_radius outer_radius angle column) winders nosing) part_of host type curtain(start end height base bays bay_width rows row_height) part_names(panel:60 mullion:60 transom:60) ramp(length rise width thickness landing) railing(path height rail spacing panel sides inset start end wall(side distance start end rise)) nested_in ports(flow system_type)",
+    "create_element": "storey ifc_class predefined_type object_type:200 name:200 at z rotation shape(profile x y radius path outline wall flange fillet section depth along line outer_fillet edge_radius bend alignment(id from to offset_lateral offset_vertical follow sections(distance outline holes))) stair(risers riser_height tread_length width thickness landing turn first angle rise max_riser end tread_thickness riser_thickness stringers(thickness depth sides) spiral(inner_radius outer_radius angle column) winders more_turns(turn first winders) nosing) part_of host type curtain(start end height base bays bay_width rows row_height) part_names(panel:60 mullion:60 transom:60) ramp(length rise width thickness landing) railing(path height rail spacing panel sides inset start end wall(side distance start end rise)) nested_in ports(flow system_type)",
     "create_spaces": "storey rooms(at index name:200 long_name:200 number:60 room_type:200 external outline) height default_name",
     "split_space": "id rooms(number:60 name:200)",
     "join_spaces": "ids",
@@ -1161,7 +1161,7 @@ OPERATION_FIELDS = {
     "remove_classification": "ids materials profiles system code name",
     "assign": "ids storey material category container",
     "set_material": "material category density resource(library version:200 date library_uri code name:200 uri) rename:200 description:2000",
-    "edit_element": "id name:200 start end outline thickness height width diameter offset sill base pitch overhang lower_pitch break type slant through pitches slope(direction angle rise at) depth stair(risers riser_height tread_length thickness landing turn first angle rise max_riser tread_thickness riser_thickness stringers(thickness depth sides) spiral(inner_radius outer_radius angle column) winders nosing) heights top shape(profile x y radius wall flange fillet section depth line outer_fillet edge_radius) falls(drains fall depth underside) level follow straight uncut railing(path height rail spacing panel sides inset start end wall(side distance start end rise))",
+    "edit_element": "id name:200 start end outline thickness height width diameter offset sill base pitch overhang lower_pitch break type slant through pitches slope(direction angle rise at) depth stair(risers riser_height tread_length thickness landing turn first angle rise max_riser tread_thickness riser_thickness stringers(thickness depth sides) spiral(inner_radius outer_radius angle column) winders more_turns(turn first winders) nosing) heights top shape(profile x y radius wall flange fillet section depth line outer_fillet edge_radius) falls(drains fall depth underside) level follow straight uncut railing(path height rail spacing panel sides inset start end wall(side distance start end rise))",
     "transform_elements": "ids dx dy dz follow",
     "delete_elements": "ids confirm contents container",
     "set_site": "latitude longitude elevation crs eastings northings rotation site_name:200 vertical_datum:60",
@@ -1902,11 +1902,15 @@ def _cs_wall_solid(item):
 
 def _cs_kept_form(element):
     """The form of an upright straight wall that layers_to_parts has built up in parts (1.134.0), as _cs_wall_solid gives a body's: from its FootPrint, one
-    closed IfcPolyline of four corners, and its Box, an IfcBoundingBox, which say it when the body is its parts'. None for a wall with a body or without parts."""
+    closed IfcPolyline of four corners, and its Box, an IfcBoundingBox, which say it when the body is its parts'. One that leans or curves (1.151.0) has its solid in Reference
+    instead of a Box, as a slab does (_cs_kept_slab). None for a wall with a body or without parts."""
     if not any(r.is_a("IfcRelAggregates") for r in getattr(element, "IsDecomposedBy", None) or ()):
         return None
     reps = {r.RepresentationIdentifier: list(r.Items or ()) for r in (element.Representation.Representations if getattr(element, "Representation", None) is not None else ())}
     foot, box = reps.get("FootPrint") or (), reps.get("Box") or ()
+    if "Body" not in reps and len(foot) == 1 and len(reps.get("Reference") or ()) == 1:
+        form = _cs_wall_solid(reps["Reference"][0])
+        return form if form is not None and (form["slant"] or form["arc"] is not None) else None
     if "Body" in reps or len(foot) != 1 or len(box) != 1 or not foot[0].is_a("IfcPolyline") or not box[0].is_a("IfcBoundingBox"):
         return None
     pts = [tuple(float(c) for c in p.Coordinates[:2]) for p in foot[0].Points][:-1]
@@ -3198,16 +3202,16 @@ class _WallForms:
         foot = long * (form["y1"] - form["y0"]) * s * s
         values = {"Length": ("length", long * s), "Width": ("length", width), "Height": ("length", form["height"] * s),
                   "GrossFootprintArea": ("area", foot), "GrossSideArea": ("area", side), "GrossVolume": ("volume", side * width)}
-        net = middle
+        net, stands = middle, long
         for rel in getattr(wall, "HasOpenings", None) or ():
             o = rel.RelatedOpeningElement
             box = self.opening_box(o, wall)
             if box is None or self.is_recess(o):
                 return values
+            stands -= max(0.0, min(x1, box[1]) - max(x0, box[0])) if box[2] < z0 + self.u(1e-6) else 0.0  # a doorway takes of its foot too
             net = net.difference(self.hole_side(o, box[0], (box[2] - z0) / cos, box[1], (box[3] - z0) / cos, 720))
         values.update({"NetSideArea": ("area", net.area * s * s), "NetVolume": ("volume", net.area * s * s * width)})
-        if not (getattr(wall, "HasOpenings", None) or ()):
-            values["NetFootprintArea"] = ("area", foot)
+        values["NetFootprintArea"] = ("area", stands * (form["y1"] - form["y0"]) * s * s)
         return values
 
 
@@ -4810,7 +4814,7 @@ class _SolidForms:
 
 
     # -- form changes: stairs and terrains (P-74)
-    STAIR_KEYS = ("risers", "riser_height", "tread_length", "thickness", "landing", "turn", "first", "angle", "rise", "max_riser", "tread_thickness", "riser_thickness", "stringers", "spiral", "winders", "nosing")
+    STAIR_KEYS = ("risers", "riser_height", "tread_length", "thickness", "landing", "turn", "first", "angle", "rise", "max_riser", "tread_thickness", "riser_thickness", "stringers", "spiral", "winders", "nosing", "more_turns")
     MAX_HEIGHTS = LIMITS["terrain_max_heights"]  # edit_element's heights, points of a terrain
 
     def stair_frame(self, stair):
@@ -4897,7 +4901,7 @@ class _SolidForms:
         if turned not in ("", "left", "right", "straight"):
             raise DataspatiumError("stair.turn must be left, right, straight or null (as it is)")
         if turned == "straight":
-            st.update(turn=None, first=None, angle=None, spiral=None, winders=None)
+            st.update(turn=None, first=None, angle=None, spiral=None, winders=None, more_turns=None)
         elif turned:
             st["turn"] = turned
         if isinstance(given.get("stringers"), dict):  # 1.60.0: what is given of them, the rest as it is
@@ -4912,7 +4916,7 @@ class _SolidForms:
                 raise DataspatiumError("stair.spiral must be the fields to change: inner_radius, outer_radius, angle, column")
             given["spiral"] = dict(st.get("spiral") or {}, **{k: v for k, v in given["spiral"].items() if v is not None})
             if not st.get("spiral"):
-                st.update(first=None, angle=None, winders=None)
+                st.update(first=None, angle=None, winders=None, more_turns=None)
             if "tread_length" in given and (op["stair"]["spiral"].get("angle") is None):
                 given["spiral"]["angle"] = None
         elif given.get("winders") or given.get("angle"):
@@ -4921,6 +4925,10 @@ class _SolidForms:
             st["spiral"] = dict(st["spiral"], angle=None)
         if "first" not in given and ("winders" in given or "angle" in given and st.get("winders")):
             st["first"] = None
+        if given.get("winders") == 0 or given.get("angle") == 180:
+            st["more_turns"] = None  # the turns after the first wind as it does
+        elif st.get("more_turns") and "more_turns" not in given and ("risers" in given or "winders" in given):
+            st["more_turns"] = [dict(m, first=None) for m in st["more_turns"]]
         st.update(given)
         if st.get("spiral") and st["spiral"].get("angle") is not None and "tread_length" not in given:
             st["tread_length"] = None
@@ -4946,7 +4954,7 @@ class _SolidForms:
         typ = el.get_type(stair)
         own = str(getattr(typ, "PredefinedType", None) or "NOTDEFINED") if typ is not None else "NOTDEFINED"
         kept = own if own != "NOTDEFINED" else str(getattr(stair, "ShapeType" if self.m.schema == "IFC2X3" else "PredefinedType", None) or "")
-        form = (kept if kept in self.SPIRAL_FORMS else "SPIRAL_STAIR") if st.get("spiral") else self.WINDER_FORMS[180 if st["angle"] == 180 else 90] if st.get("winders") else "STRAIGHT_RUN_STAIR" if not st["turn"] else "HALF_TURN_STAIR" if st["angle"] == 180 else "QUARTER_TURN_STAIR"
+        form = (kept if kept in self.SPIRAL_FORMS else "SPIRAL_STAIR") if st.get("spiral") else self.winder_form(180 if st["angle"] == 180 else 90, st.get("more_turns")) if st.get("winders") else "STRAIGHT_RUN_STAIR" if not st["turn"] else "HALF_TURN_STAIR" if st["angle"] == 180 else "QUARTER_TURN_STAIR"
         if own not in ("NOTDEFINED", form):
             raise DataspatiumError("its type %r is %s, so the stair cannot become a %s" % (_ifc_text(typ.Name), own, form))
         made, name = len(self.created), _ifc_text(stair.Name) or "Stair"
@@ -10674,9 +10682,12 @@ class _StairParts:
             raise DataspatiumError("an %s needs %s: %s" % (cls, key, "{length, rise, width, thickness}" if ramp else "{risers, riser_height, tread_length, width, thickness}"))
         if op.get("shape") is not None or op.get(other) is not None or op.get("host") not in (None, ""):
             raise DataspatiumError("an %s takes %s, not shape, %s or host" % (cls, key, other))
-        if st.get("spiral") is not None or st.get("winders") not in (None, 0):
-            raise DataspatiumError("a spiral or winding flight is made with its stair: create_element with ifc_class IfcStair")
-        wrong = [k for k in ("landing", "turn", "first", "angle") if st.get(k) is not None]
+        if st.get("spiral") is not None:
+            raise DataspatiumError("a spiral flight is made with its stair: create_element with ifc_class IfcStair")
+        winding = st.get("winders") not in (None, 0)
+        if winding and (str(st.get("turn") or "").strip().lower() not in ("left", "right") or st.get("angle") not in (None, 90, 180) or isinstance(st.get("angle"), bool)):
+            raise DataspatiumError("stair.winders wind through a turn: give stair.turn left or right, and stair.angle 90 (or null) or 180")
+        wrong = [k for k in (("landing",) if winding else ("landing", "turn", "first", "angle", "more_turns")) if st.get(k) not in (None, [])]
         if wrong:
             raise DataspatiumError("one flight has no %s: make the landing as a slab with part_of (create_slab, predefined_type LANDING), and the next flight by itself" % " or ".join(wrong))
         whole, storey = self.element_storey(op, True)
@@ -10685,7 +10696,7 @@ class _StairParts:
         if whole is not None and sum(p.is_a(cls) for p in self.stair_parts(whole)) >= self.MAX_FLIGHTS:
             raise DataspatiumError("%s has %d flights, the most it may have" % (self.full_label(whole), self.MAX_FLIGHTS))
         z = _cs_num(op, "z", 0.0)
-        typ = self.element_type(op, cls)
+        typ, plan = self.element_type(op, cls), None
         if ramp:
             (x, y), a = _cs_xy(op.get("at"), "at"), math.radians(_cs_num(op, "rotation", 0.0, unit="degrees"))
             length, rise, width, t = self.ramp_measures(st)
@@ -10697,11 +10708,14 @@ class _StairParts:
             build = self.stair_build(st, h, g, width, t)
             if build["stringers"] and whole is None:
                 raise DataspatiumError("stringers are parts of the stair beside its flights: give part_of, or leave stair.stringers null")
-            solids = self.flight_solids(n, h, g, width, t, build)
+            if winding:  # 1.153.0
+                self.turning_build(build)
+                plan = self.winder_plan(st, n, h, g, width, t, build, 1 if str(st["turn"]).strip().lower() == "left" else -1, int(st.get("angle") or 90))
+            solids = self.flight_solids(n, h, g, width, t, build) if plan is None else self.turning_solids(plan)
         e = self.root(cls, str(op.get("name") or "").strip()[:255] or cls[3:])
         if str(op.get("object_type") or "").strip():
             e.ObjectType = str(op["object_type"]).strip()[:255]
-        self.element_predefined(e, typ, op.get("predefined_type") or (None if typ is not None and str(getattr(typ, "PredefinedType", None) or "NOTDEFINED") != "NOTDEFINED" or ramp and self.m.schema == "IFC2X3" else "STRAIGHT"))
+        self.element_predefined(e, typ, op.get("predefined_type") or (None if typ is not None and str(getattr(typ, "PredefinedType", None) or "NOTDEFINED") != "NOTDEFINED" or ramp and self.m.schema == "IFC2X3" else "STRAIGHT" if plan is None else "WINDER"))
         e.ObjectPlacement = self.local_placement(storey, whole, x, y, z, round(math.cos(a), 12) + 0.0, round(math.sin(a), 12) + 0.0)
         e.Representation = self.shape(*solids)
         parts = [e]
@@ -10718,7 +10732,7 @@ class _StairParts:
             slope = math.atan2(rise, length) / self.unit_scale("PLANEANGLEUNIT")
             values = {"Slope": round(slope, 9), "ClearWidth": self.u(width)}
         else:
-            values = self.flight_values(e, n, h, g, t, build)
+            values = dict(self.flight_values(e, n, h, g, t, build), **({} if plan is None else self.turning_values(plan)))
         pset = ifcopenshell.api.pset.add_pset(self.m, product=e, name="Pset_RampFlightCommon" if ramp else "Pset_StairFlightCommon")
         ifcopenshell.api.pset.edit_pset(self.m, pset=pset, properties=values)
         if typ is not None:
@@ -10992,11 +11006,18 @@ class _TurningStairs:
     spiral's centre, or cells of the turn's square cut by rays from its inner corner. A stair is described by its plan, a dict in metres
     and radians in the stair's own coordinates, x the way it rises at its foot: {"kind": "spiral" or "winders", "n" risers, "h", "g",
     "width", "t" (waist), "tread" (a board's thickness or None), "nosing" (metres or 0; 1.100.0), "side" (1 turning left, -1 right), "angle"}, a spiral's "inner" radius
-    about the origin, and the "first" risers before the turn and its "k" winding steps. It is read back from the body and nothing else."""
+    about the origin, and the "first" risers before the turn and its "k" winding steps. A stair that winds through further quarter turns
+    (1.153.0, stair.more_turns) has them in "more": [(side, first, k)], each a stair of one turn in the frame where the turn before it ended
+    (turning_links). It is read back from the body and nothing else."""
 
     MAX_SPIRAL = float(LIMITS["max_spiral"])  # degrees: three turns
     MAX_WINDERS = LIMITS["max_winders"]
     WINDER_FORMS = {90: "QUARTER_WINDING_STAIR", 180: "HALF_WINDING_STAIR"}
+    WINDER_CHAINS = {2: "TWO_QUARTER_WINDING_STAIR", 3: "THREE_QUARTER_WINDING_STAIR"}  # by how many quarter turns
+
+    def winder_form(self, degrees, more):
+        """The IfcStair form of a stair that winds through a turn of so many degrees and the quarter turns after it."""
+        return self.WINDER_CHAINS[1 + len(more)] if more else self.WINDER_FORMS[degrees]
     SPIRAL_FORMS = ("SPIRAL_STAIR", "CURVED_RUN_STAIR")
 
     def spiral_measures(self, st):
@@ -11044,13 +11065,72 @@ class _TurningStairs:
         first = int(first) if isinstance(first, float) and first.is_integer() else first
         if not isinstance(k, int) or isinstance(k, bool) or not least <= k <= min(self.MAX_WINDERS, n - 1):
             raise DataspatiumError("stair.winders must be a whole number from %d to %d for a turn of %d degrees in %d risers, or null for a landing" % (least, min(self.MAX_WINDERS, n - 1), degrees, n))
+        more = st.get("more_turns") or []
+        if more:
+            first, more = self.more_turns(more, first, k, n, 1 if side > 0 else -1, degrees)
         if first is None:
             first = max(1, (n - k) // 2)
         if not isinstance(first, int) or isinstance(first, bool) or not 1 <= first <= n - k:
             raise DataspatiumError("stair.first must be a whole number from 1 to %d with %d winding steps in %d risers" % (n - k, k, n))
-        if build["nosing"] > math.radians(degrees) / k * width / 2.0 - 0.01:
-            raise DataspatiumError("stair.nosing (%g m) must be less than the winding steps' length in the middle of the width (%.4g m)" % (build["nosing"], math.radians(degrees) / k * width / 2.0))
-        return {"kind": "winders", "n": n, "h": h, "g": g, "width": width, "t": t, "tread": build["tread"], "nosing": build["nosing"], "side": side, "angle": math.radians(degrees), "first": first, "k": k}
+        many = max([k] + [m[2] for m in more])
+        if build["nosing"] > math.radians(degrees) / many * width / 2.0 - 0.01:
+            raise DataspatiumError("stair.nosing (%g m) must be less than the winding steps' length in the middle of the width (%.4g m)" % (build["nosing"], math.radians(degrees) / many * width / 2.0))
+        return {"kind": "winders", "n": n, "h": h, "g": g, "width": width, "t": t, "tread": build["tread"], "nosing": build["nosing"], "side": side, "angle": math.radians(degrees), "first": first, "k": k, "more": more}
+
+    def more_turns(self, given, first, k, n, side, degrees):
+        """stair.more_turns checked (1.153.0): (the first turn's `first`, [(side, first, winding steps)] of the quarter turns after it). A turn's first counts the
+        risers from the turn before, the one that ends it too; those that are not given share the straight steps left with the last flight."""
+        def count(v):
+            return int(v) if isinstance(v, float) and v.is_integer() else v
+        if not isinstance(given, (list, tuple)) or not 1 <= len(given) <= 2 or not all(isinstance(m, dict) for m in given):
+            raise DataspatiumError("stair.more_turns must be one or two turns after the first, {turn, first, winders}, or null")
+        if degrees != 90:
+            raise DataspatiumError("stair.more_turns follow a quarter turn: stair.angle 90 or null")
+        turns = [[side, first, k]]
+        for i, m in enumerate(given, 2):
+            way, least = str(m.get("turn") or "").strip().lower(), 2 if turns[-1][0] == (1 if str(m.get("turn") or "").strip().lower() == "left" else -1) else 1
+            f, w = count(m.get("first")), count(m.get("winders"))
+            if way not in ("left", "right"):
+                raise DataspatiumError("stair.more_turns: turn %d must be left or right" % i)
+            if not isinstance(w, int) or isinstance(w, bool) or not 2 <= w <= self.MAX_WINDERS:
+                raise DataspatiumError("stair.more_turns: turn %d needs winders, a whole number from 2 to %d; a stair with a landing is made of flights with part_of" % (i, self.MAX_WINDERS))
+            if f is not None and (not isinstance(f, int) or isinstance(f, bool) or f < least):
+                raise DataspatiumError("stair.more_turns: first of turn %d is a whole number from %d%s, or null" % (i, least, ", as two quarter turns the same way without a step between them are a half turn (stair.angle 180)" if least == 2 else ""))
+            turns.append([1 if way == "left" else -1, f, w])
+        # the straight steps: the first turn's risers, one fewer for each turn after it, and what is left for the last flight
+        left = n - sum(t[2] for t in turns) - sum((t[1] - (i > 0)) for i, t in enumerate(turns) if t[1] is not None)
+        open_ = [i for i, t in enumerate(turns) if t[1] is None]
+        for i in open_:
+            turns[i][1] = max(1, left // (len(open_) + 1)) + (i > 0)
+        used = sum(t[2] + t[1] - (i > 0) for i, t in enumerate(turns))
+        if used > n:
+            raise DataspatiumError("the turns of the stair take %d risers, and it has %d: fewer winding steps, or fewer before each turn" % (used, n))
+        return turns[0][1], [tuple(t) for t in turns[1:]]
+
+    def turning_links(self, p):
+        """The turns of a winding stair, each as a plan of one turn: [(plan, (x, y, dx, dy) of its foot and the way it rises there, the height of its foot)]."""
+        turns, out, base, at = [(p["side"], p["first"], p["k"])] + list(p.get("more") or ()), [], 0, (0.0, 0.0, 1.0, 0.0)
+        for i, (side, first, k) in enumerate(turns):
+            q = dict(p, more=[], side=side, first=first, k=k, n=p["n"] - base if i == len(turns) - 1 else first + k, under=base * p["h"])
+            out.append((q, at, base * p["h"]))
+            (x, y), = self.turn_box(q, p["width"] / 2.0, [p["angle"]])
+            at = self.linked(at, x, y) + self.linked((0.0, 0.0) + at[2:], *self.heading_at(q, p["angle"]))
+            base += first + k - 1
+        return out
+
+    @staticmethod
+    def linked(at, x, y):
+        """A point of a turn's own plan in the stair's (turning_links)."""
+        return at[0] + at[2] * x - at[3] * y, at[1] + at[3] * x + at[2] * y
+
+    def linked_step(self, s, at, z):
+        """A step of a turn's own plan (turning_steps) in the stair's."""
+        on, turn = lambda q: self.linked(at, *q), lambda q: self.linked((0.0, 0.0) + at[2:], *q)  # noqa: E731
+        if s[0] == "plate":
+            return ("plate", [(a, b + z) for a, b in s[1]], on(s[2]), turn(s[3]))
+        if s[0] == "lean":
+            return ("lean", on(s[1]), on(s[2]), turn(s[3]), s[4] + z, s[5] + z)
+        return ("cell", [on(q) for q in s[1]], s[2] + z, s[3] + z)
 
     def turning_build(self, build):
         if build["riser"] is not None or build["stringers"]:
@@ -11096,6 +11176,9 @@ class _TurningStairs:
         With a nosing (1.100.0) a board's front edge lies that far in front of its ray and parallel to it, and a solid's risers lean out as
         far, after the steps: ("lean", back, front, along, z0, z1), what lies between the riser upright at the ray (back its outer end) and
         the one leaning to front at the top, the length of `along` in to the stair's inner side."""
+        if p.get("more"):
+            steps = [self.linked_step(s, at, z) for q, at, z in self.turning_links(p) for s in self.turning_steps(q)]
+            return [s for s in steps if s[0] != "lean"] + [s for s in steps if s[0] == "lean"]
         steps, z, h = self.upright_steps(p), p["nosing"], p["h"]
         if not z or p["tread"] is not None:
             return steps
@@ -11111,7 +11194,7 @@ class _TurningStairs:
     def upright_steps(self, p):
         n, h, g, tread = p["n"], p["h"], p["g"], p["tread"]
         drop = tread if tread is not None else p["t"] * math.hypot(g, h) / g  # the waist measured vertically, as a straight flight's
-        low = lambda i: i * h - drop if tread is not None else max(0.0, i * h - drop)
+        low = lambda i: i * h - drop if tread is not None else max(-p.get("under", 0.0), i * h - drop)
         if p["kind"] == "spiral":
             step = p["angle"] / (n - 1)
             return [("sector", (i - 1) * step, i * step, low(i), i * h) for i in range(1, n)]
@@ -11174,6 +11257,8 @@ class _TurningStairs:
     def turning_walk(self, p, off, fine=math.radians(7.5)):
         """The line `off` metres to the left of the middle of a plan, up along its nosings: [[(x, y, z)]], a piece for each part between
         two corners, in metres."""
+        if p.get("more"):
+            return [[self.linked(at, x, y) + (v + z,) for x, y, v in piece] for q, at, z in self.turning_links(p) for piece in self.turning_walk(q, off, fine)]
         n, h, side = p["n"], p["h"], p["side"]
         if p["kind"] == "spiral":
             r, k = p["inner"] + p["width"] / 2.0 - side * off, (n - 1) * max(1, int(math.ceil(p["angle"] / (n - 1) / fine - 1e-9)))
@@ -11195,11 +11280,17 @@ class _TurningStairs:
     def turning_top(self, p):
         """(x, y, dx, dy) of the middle of the last riser and the way the stair rises there."""
         x, y, _ = self.turning_walk(p, 0.0)[-1][-1]
+        if p.get("more"):
+            q, at, _ = self.turning_links(p)[-1]
+            return (x, y) + tuple(round(v, 12) + 0.0 for v in self.linked((0.0, 0.0) + at[2:], *self.heading_at(q, p["angle"])))
         return (x, y) + self.heading_at(p, p["angle"])
 
     def turning_run(self, p):
         """How long the walking line is on the plan: a spiral's arc, a winding turn's as an arc in the middle of the width."""
-        return p["angle"] * (p["inner"] + p["width"] / 2.0) if p["kind"] == "spiral" else (p["n"] - 1 - p["k"]) * p["g"] + p["angle"] * p["width"] / 2.0
+        if p["kind"] == "spiral":
+            return p["angle"] * (p["inner"] + p["width"] / 2.0)
+        more = p.get("more") or []
+        return (p["n"] - 1 - p["k"] - sum(m[2] for m in more)) * p["g"] + (1 + len(more)) * p["angle"] * p["width"] / 2.0
 
     def turning_foot(self, st):
         """The middle of the first riser of create_element's stair fields, from the stair's place: a spiral's place is its centre."""
@@ -11249,16 +11340,25 @@ class _TurningStairs:
             step = math.atan2(abs(x0 * y1 - x1 * y0), x0 * x1 + y0 * y1) - (math.asin(p["nosing"] / outer) if boards else 0.0)
             p["angle"] = math.radians(round(math.degrees(step * (n - 1)), 5))
         else:
-            first = _cs_profile_points(steps[0][0].SweptArea)
-            last = _cs_profile_points(steps[-1][0].SweptArea)
-            last = last[:-1] if math.dist(last[0], last[-1]) < 1e-9 else last
-            if len(first) < 3 or len(last) < 3:
+            cells = [_cs_profile_points(i.SweptArea) for i, _ in steps]
+            cells = [q[:-1] if q and math.dist(q[0], q[-1]) < 1e-9 else q for q in cells]
+            if any(len(q) < 3 for q in cells):
                 return None
+            turns = [[0]]  # the winding steps about one inner corner, which each of them begins at, are one turn
+            for j in range(1, len(cells)):
+                turns.append([j]) if math.dist(cells[j][0], cells[j - 1][0]) * s > 1e-5 else turns[-1].append(j)
+            first, last = cells[0], cells[turns[0][-1]]
             c, a, b = (first[1], first[2], last[-1]) if boards else (first[0], first[1], last[-1])
             width = math.dist(a, c) * s
             half = abs((a[0] - c[0]) * (b[0] - last[0][0]) + (a[1] - c[1]) * (b[1] - last[0][1])) * s * s > 1e-6
-            p.update(kind="winders", width=width, side=1 if c[1] > a[1] else -1, angle=math.pi if half else math.pi / 2.0, first=int(round(tops[0] / h)), k=len(steps))
-            if not 1 <= p["first"] <= n - p["k"]:
+            p.update(kind="winders", width=width, side=1 if c[1] > a[1] else -1, angle=math.pi if half else math.pi / 2.0, first=int(round(tops[0] / h)), k=len(turns[0]), more=[])
+            base = p["first"] + p["k"] - 1
+            for turn in turns[1:]:
+                q, r = cells[turn[0]], cells[turn[-1]]
+                (ax, ay), (bx, by) = ((v[0] - w[0], v[1] - w[1]) for v, w in ((q[2 if boards else 1], q[1 if boards else 0]), (r[-1], r[0])))
+                p["more"].append((1 if ax * by - ay * bx > 0 else -1, int(round(tops[turn[0]] / h)) - base, len(turn)))
+                base += p["more"][-1][1] + len(turn) - 1
+            if not 1 <= p["first"] <= n - p["k"] or len(turns) > 3 or half and len(turns) > 1 or any(m[1] < 1 for m in p["more"]) or base >= n:
                 return None
         # A waist reaches lower than a riser is high; a board does not. The last step shows it, unless the stair is one block.
         deep = float(steps[-1][0].Depth) * s
@@ -11340,6 +11440,8 @@ class _TurningStairs:
             st["spiral"] = {"inner_radius": round(p["inner"], 9), "angle": round(math.degrees(p["angle"]), 9), "column": t["radius"]}
         else:
             st.update(first=p["first"], angle=int(round(math.degrees(p["angle"]))), winders=p["k"])
+            if p.get("more"):
+                st["more_turns"] = [{"turn": "left" if side > 0 else "right", "first": first, "winders": k} for side, first, k in p["more"]]
         return st, [t["flight"]], {"turn": None, "top": t["landing"]}, {} if t["column"] is None else {"column": t["column"]}
 
     def turning_runs(self, t, rl):
@@ -20435,9 +20537,10 @@ class _Framing:
 
 
 class _LayerParts:
-    """An upright straight wall of layers built up in parts, and taken back to layers (1.134.0). IFC has one Body per place: the wall's goes, and its parts
+    """A wall of layers built up in parts, and taken back to layers (1.134.0; one that leans or curves since 1.151.0). IFC has one Body per place: the wall's goes, and its parts
     (IfcRelAggregates) are its body. It keeps its GlobalId, openings, doors, windows, joins and spaces, its type with the IfcMaterialLayerSet as the recipe,
-    and its form in an Axis, a FootPrint (the outline, from the side its layers start at) and a Box, which are no bodies (_cs_kept_form)."""
+    and its form in an Axis, a FootPrint (the outline, from the side its layers start at) and a Box, or for one that leans or curves its solid as a Reference, which are no
+    bodies (_cs_kept_form)."""
     LAYER_PARTS = {"sheet": ("IfcPlate", "SHEET"), "insulation": ("IfcBuildingElementPart", "INSULATION"), "cladding": ("IfcCovering", "CLADDING"),
                    "membrane": ("IfcCovering", "MEMBRANE"), "solid": ("IfcBuildingElementPart", None)}
     LAYER_AS = ("frame",) + tuple(LAYER_PARTS) + ("none",)
@@ -20451,6 +20554,48 @@ class _LayerParts:
         built = "wall" if wall.is_a("IfcWall") and _cs_kept_form(wall) is not None else "slab" if self.built_slab(wall) else None
         if built:
             raise DataspatiumError("%s %s is built up in parts, so %s: take it back to layers with parts_to_layers, change it, and build it up again with layers_to_parts" % (built, self.element_label(wall), why))
+
+    def kept_form(self, wall):
+        """_cs_kept_form with a curved wall's arc read against its Axis, as wall_form reads it (1.151.0)."""
+        form = _cs_kept_form(wall)
+        if form is None or form["arc"] is None:
+            return form
+        arc = self.arc_form(wall, form["arc"]["parts"])
+        return None if arc is None else self.rolled_out(dict(form, arc=arc))
+
+    @staticmethod
+    def rolled_out(form):
+        """A curved wall's form with its faces and ends as a straight one's have them: x along its Axis and y to its left (file units, 1.151.0)."""
+        arc = form["arc"]
+        return dict(form, y0=arc["sign"] * (arc["r"] - arc["right"]), y1=arc["sign"] * (arc["r"] - arc["left"]), lo=tuple(a * arc["r"] for a in arc["from"]), hi=tuple(a * arc["r"] for a in arc["to"]))
+
+    @staticmethod
+    def layer_ring(arc, ya, yb):
+        """The arc (arc_form) of a curved wall's layer from ya to yb off the Axis, whose ends lie on the wall's own, straight from face to face."""
+        def end(radius, low, high):  # low and high: the end's angles at the right and the left face
+            if abs(low - high) < 1e-12:
+                return low
+            a, b = arc["right"], arc["left"] * math.cos(high - low)
+            c = arc["left"] * math.sin(high - low)
+            d, e, f = (b - a) ** 2 + c * c, 2.0 * a * (b - a), a * a - radius * radius
+            root = math.sqrt(max(0.0, e * e - 4.0 * d * f))
+            k = min(((-e + root) / (2.0 * d), (-e - root) / (2.0 * d)), key=lambda k: abs(k - (radius - a) / (arc["left"] - a)))
+            return low + math.atan2(k * c, a + k * (b - a))
+        right, left = arc["r"] - arc["sign"] * ya, arc["r"] - arc["sign"] * yb
+        return dict(arc, right=right, left=left, **{k: (end(right, *arc[k]), end(left, *arc[k])) for k in ("from", "to")})
+
+    def ring_strips(self, ring, width):
+        """A curved layer whole, or in sheets of `width` metres measured along its middle, parted square to it: the arc of each."""
+        middle = (ring["right"] + ring["left"]) / 2.0
+        start, long = min(ring["from"]), (max(ring["to"]) - min(ring["from"])) * middle
+        step = self.u(_cs_num({"width": width}, "width", positive=True)) if width is not None else long
+        n = max(1, math.ceil(long / step - 1e-6))
+        if n > self.MAX_FRAME_PARTS:
+            raise DataspatiumError("a layer would be %d sheets, at most %d; make them wider" % (n, self.MAX_FRAME_PARTS))
+        near = self.u(5e-3) / middle  # no sheet is narrower
+        cuts = [a for a in (start + k * step / middle for k in range(1, n)) if max(ring["from"]) + near < a < min(ring["to"]) - near]
+        ends = [ring["from"]] + [(a, a) for a in cuts] + [ring["to"]]
+        return [dict(ring, **{"from": a, "to": b}) for a, b in zip(ends, ends[1:])]
 
     def layer_rules(self, op):
         """layers_to_parts' rules checked: {the layer's place in the layer set from 1: rule}."""
@@ -20503,11 +20648,16 @@ class _LayerParts:
         if usage is None or usage.LayerSetDirection != "AXIS2":
             raise DataspatiumError("wall %s has no layers across it to build up: give it a type with layers first (define_type, then edit_element with type)" % label)
         form = self.wall_form(wall)
-        why = "is curved" if form is not None and form["arc"] is not None else "leans" if form is not None and form["slant"] else \
-            "is cut by a roof or at a slant" if form is not None and (form["roofs"] or form["ends"]) else None
-        if why:
-            raise DataspatiumError("wall %s %s, and only upright straight walls with a level top are built up in parts so far" % (label, why))
-        f, s = self.wall_frame(wall), self.scale
+        if form is not None and (form["roofs"] or form["ends"]):
+            raise DataspatiumError("wall %s is cut by a roof or at a slant, and only walls with a level top are built up in parts so far" % label)
+        framed, bent = [n for n, r in rules.items() if r["as"] == "frame"], form is not None and form["arc"] is not None
+        if form is not None and (form["slant"] or bent) and framed:
+            raise DataspatiumError("layer %d: wall %s %s, and the studs of a frame are laid in upright straight walls only so far; give the layer as solid or insulation" % (framed[0], label, "is curved" if bent else "leans"))
+        f, s = None if bent else self.wall_frame(wall), self.scale
+        if bent:
+            if self.container(wall) is None or not self.movable(wall):
+                raise self.cannot(wall, "it is in no storey, or its placement cannot be read", "create_wall")
+            form = self.rolled_out(form)
         if any(r.ImpliedOrder is True and r.RelatedElement.is_a("IfcElementAssembly") for r in (getattr(wall, "InterferesElements", None) or ())):
             raise DataspatiumError("wall %s has a frame drawn within it already: delete that frame first, and layers_to_parts makes one that is a part of the wall" % label)
         layers = list(usage.ForLayerSet.MaterialLayers or ())
@@ -20515,21 +20665,22 @@ class _LayerParts:
             raise DataspatiumError("layer %d: wall %s has %d layers" % (max(rules), label, len(layers)))
         total, back = sum(float(x.LayerThickness or 0.0) for x in layers), usage.DirectionSense == "NEGATIVE"
         start = form["y1"] if back else form["y0"]
-        if abs(total - (form["y1"] - form["y0"])) * s > 0.001 or abs(f["line"][0][1] + float(usage.OffsetFromReferenceLine) - start) * s > 0.001:
-            raise DataspatiumError("the layers of wall %s do not fill its body from side to side (%.4g m of %.4g m), so its parts would not be the wall" % (label, total * s, (form["y1"] - form["y0"]) * s))
+        k = 1.0 / math.cos(form["slant"])  # the layers and their offset are measured at right angles to the faces, which are farther apart in the plan of a wall that leans
+        if abs(total * k - (form["y1"] - form["y0"])) * s > 0.001 or abs((0.0 if bent else f["line"][0][1]) + float(usage.OffsetFromReferenceLine) * k - start) * s > 0.001:
+            raise DataspatiumError("the layers of wall %s do not fill its body from side to side (%.4g m of %.4g m), so its parts would not be the wall" % (label, total * s, (form["y1"] - form["y0"]) / k * s))
         t = el.get_type(wall)
         own = next((r.RelatingMaterial for r in (getattr(t, "HasAssociations", None) or ()) if r.is_a("IfcRelAssociatesMaterial") and r.RelatingMaterial.is_a("IfcMaterialLayerSet")), None)
         alike = lambda a: [(x.Material, round(float(x.LayerThickness or 0.0), 9)) for x in a.MaterialLayers]  # noqa: E731
         if own is not None and own != usage.ForLayerSet and alike(own) != alike(usage.ForLayerSet):
             raise DataspatiumError("wall %s has other layers than its type %s, which keeps the recipe: change its type first" % (label, self.element_label(t)))
-        return {"wall": wall, "f": f, "form": form, "usage": usage, "type": t, "own": own, "back": back, "bands": self.layer_bands(layers, form, back)}
+        return {"wall": wall, "form": form, "usage": usage, "type": t, "own": own, "back": back, "bands": self.layer_bands(layers, form, back)}
 
     @staticmethod
     def layer_bands(layers, form, back):
-        """[(place from 1, layer, y from, y to)] of the layers across a wall, file units; back when the first lies at its left side."""
-        out, y = [], form["y1"] if back else form["y0"]
+        """[(place from 1, layer, y from, y to)] of the layers across a wall at its foot, file units; back when the first lies at its left side."""
+        out, y, lean = [], form["y1"] if back else form["y0"], math.cos(form["slant"])
         for n, x in enumerate(layers, 1):
-            to = y + (-1.0 if back else 1.0) * float(x.LayerThickness or 0.0)
+            to = y + (-1.0 if back else 1.0) * float(x.LayerThickness or 0.0) / lean
             out.append((n, x, min(y, to), max(y, to)))
             y = to
         return out
@@ -20584,8 +20735,13 @@ class _LayerParts:
                         made.append(self.layer_part(wall, "insulation", title, layer.Material, solids))
                         count["insulation"] = count.get("insulation", 0) + 1
                 continue
-            for i, piece in enumerate(self.layer_strips(low, high, ya, yb, rule.get("width"))):
-                if len(piece) == 2:
+            bent = form["arc"] is not None
+            for i, piece in enumerate(self.ring_strips(self.layer_ring(form["arc"], ya, yb), rule.get("width")) if bent else self.layer_strips(low, high, ya, yb, rule.get("width"))):
+                if bent:
+                    solid = self.m.createIfcExtrudedAreaSolid(self.arc_profile(piece), self.axis3(0, 0, z0), self.direction(0, 0, 1), form["height"])
+                elif form["slant"]:
+                    solid = self.leaning_layer(piece, ya, yb, form)
+                elif len(piece) == 2:
                     solid = self.across_solid([(piece[0], z0), (piece[1], z0), (piece[1], z1), (piece[0], z1)], ya, yb)
                 else:
                     solid = self.m.createIfcExtrudedAreaSolid(self.m.createIfcArbitraryClosedProfileDef("AREA", None, self.closed(piece)), self.axis3(0, 0, z0), self.direction(0, 0, 1), form["height"])
@@ -20638,6 +20794,16 @@ class _LayerParts:
             profile = self.m.createIfcArbitraryClosedProfileDef("AREA", None, self.closed(corners))
         position = self.m.createIfcAxis2Placement3D(self.point(0.0, round(yb, 9) + 0.0, 0.0), self.direction(0.0, -1.0, 0.0), self.direction(1.0, 0.0, 0.0))
         return self.m.createIfcExtrudedAreaSolid(profile, position, self.direction(0, 0, 1), round(yb - ya, 9))
+
+    def leaning_layer(self, piece, ya, yb, form):
+        """A strip of a layer (layer_strips) from a leaning wall's foot along its lean to its top, as the wall's own body is drawn (1.151.0)."""
+        if len(piece) == 2:
+            at = self.m.createIfcAxis2Placement2D(self.point(round((piece[0] + piece[1]) / 2.0, 9), round((ya + yb) / 2.0, 9)), None)
+            profile = self.m.createIfcRectangleProfileDef("AREA", None, at, round(piece[1] - piece[0], 9), round(yb - ya, 9))
+        else:
+            profile = self.m.createIfcArbitraryClosedProfileDef("AREA", None, self.closed(piece))
+        sin, cos = math.sin(form["slant"]), math.cos(form["slant"])
+        return self.m.createIfcExtrudedAreaSolid(profile, self.axis3(0, 0, form["base"]), self.direction(0.0, round(sin, 12), round(cos, 12)), round(form["height"] / cos, 9))
 
     def frame_bays(self, wall, layout, ya, yb, z0, z1):
         """The outlines (x, z), file units, that the members of a frame (frame_wall's layout, metres) leave free in the layer they lie in, less the wall's openings."""
@@ -20714,24 +20880,43 @@ class _LayerParts:
             rel.RelatedObjects = list(rel.RelatedObjects or ()) + [wall]
 
     def keep_form(self, plan):
-        """The wall's Body and layer set usage gone, and its form kept in a FootPrint and a Box."""
+        """The wall's Body and layer set usage gone, and its form kept in a FootPrint and a Box, or for a wall that leans or curves its solid in Reference."""
         import ifcopenshell.api.geometry
         import ifcopenshell.util.element as el
         wall, form, usage = plan["wall"], plan["form"], plan["usage"]
         shape = wall.Representation
         low, high = [(form["lo"][0], form["y0"]), (form["hi"][0], form["y0"])], [(form["hi"][1], form["y1"]), (form["lo"][1], form["y1"])]
         pts = [self.point(*[round(c, 9) + 0.0 for c in p]) for p in (high + low if plan["back"] else low + high)]
-        foot = self.m.createIfcShapeRepresentation(self.footprint_context(), "FootPrint", "Curve2D", [self.m.createIfcPolyline(pts + pts[:1])])
-        x0, x1 = min(form["lo"]), max(form["hi"])
-        box = self.m.createIfcBoundingBox(self.point(round(x0, 9) + 0.0, round(form["y0"], 9) + 0.0, round(form["base"], 9) + 0.0), round(x1 - x0, 9), round(form["y1"] - form["y0"], 9), round(form["height"], 9))
-        old = [r for r in shape.Representations if r.RepresentationIdentifier in ("Body", "FootPrint", "Box")]
+        arc = form["arc"]
+        if arc is not None:  # its first arc is the face its layers start at
+            for p in pts:
+                self.m.remove(p)
+            profile = self.arc_profile(dict(arc, left=arc["right"], right=arc["left"], **{k: arc[k][::-1] for k in ("from", "to")}) if plan["back"] else arc)
+            foot = profile.OuterCurve
+            self.m.remove(profile)
+        else:
+            foot = self.m.createIfcPolyline(pts + pts[:1])
+        foot = self.m.createIfcShapeRepresentation(self.footprint_context(), "FootPrint", "Curve2D", [foot])
+        x0, x1, own = min(form["lo"]), max(form["hi"]), bool(form["slant"]) or arc is not None
+        if own:
+            kept = form["rep"]
+            for i in kept.Items:
+                for x in [x for x in self.m.get_inverse(i) if x.is_a("IfcStyledItem")]:
+                    self.m.remove(x)
+                    self.notes.append("wall %s had a colour or a surface of its own, which went with its body; its parts are drawn after their materials" % self.element_label(wall))
+        else:
+            box = self.m.createIfcBoundingBox(self.point(round(x0, 9) + 0.0, round(form["y0"], 9) + 0.0, round(form["base"], 9) + 0.0), round(x1 - x0, 9), round(form["y1"] - form["y0"], 9), round(form["height"], 9))
+            kept = self.m.createIfcShapeRepresentation(self.sub_context("Model", "Box", "MODEL_VIEW"), "Box", "BoundingBox", [box])
+        old = [r for r in shape.Representations if r.RepresentationIdentifier in (("FootPrint", "Box", "Reference") if own else ("Body", "FootPrint", "Box"))]
         if any(getattr(i, "StyledByItem", None) for r in old for i in r.Items):
             self.notes.append("wall %s had a colour or a surface of its own, which went with its body; its parts are drawn after their materials" % self.element_label(wall))
-        if len(old) > 1:
+        if any(r.RepresentationIdentifier != "Body" for r in old):
             self.notes.append("the %s that wall %s had is replaced" % (" and ".join(r.RepresentationIdentifier for r in old if r.RepresentationIdentifier != "Body"), self.element_label(wall)))
-        shape.Representations = [r for r in shape.Representations if r not in old] + [foot, self.m.createIfcShapeRepresentation(self.sub_context("Model", "Box", "MODEL_VIEW"), "Box", "BoundingBox", [box])]
+        shape.Representations = [r for r in shape.Representations if r not in old and r != kept] + [foot, kept]
         for r in old:
             ifcopenshell.api.geometry.remove_representation(self.m, representation=r)
+        if own:
+            kept.ContextOfItems, kept.RepresentationIdentifier = self.sub_context("Model", "Reference", "MODEL_VIEW"), "Reference"
         for r in [r for r in wall.HasAssociations if r.is_a("IfcRelAssociatesMaterial") and r.RelatingMaterial == usage]:
             self.leave_list(r, "RelatedObjects", wall)
         if not self.m.get_total_inverses(usage):
@@ -20755,7 +20940,7 @@ class _LayerParts:
     # -- what a part of a built-up wall measures
     def part_solids(self, part, wall):
         """[(whether it is drawn across the wall, its outline (shapely; x and z across, else x and y), from, to)] of the solids of a wall's part, in the
-        wall's coordinates and file units; None for a part of another form."""
+        wall's coordinates and file units; None for a part of another form. One that leans across the wall is told by its foot and how high it reaches (1.151.0)."""
         from shapely.geometry import Polygon
         P, W = _cs_placement(getattr(part, "ObjectPlacement", None)), _cs_placement(wall.ObjectPlacement)
         reps = [r for r in (part.Representation.Representations if getattr(part, "Representation", None) is not None else ()) if r.RepresentationIdentifier == "Body"]
@@ -20767,6 +20952,8 @@ class _LayerParts:
             d = _cs_unit(_cs_turn(m, [float(c) for c in i.ExtrudedDirection.DirectionRatios]))
             pts = [_cs_at(m, (p[0], p[1], 0.0)) for p in _cs_profile_points(i.SweptArea)]
             k = next((k for k in (0, 1, 2) if d is not None and abs(abs(d[k]) - 1.0) < 1e-9), None)
+            if k is None and d is not None and abs(d[0]) < 1e-9 and d[2] > 0.1:
+                k = 2
             if k is None or len(pts) < 3 or getattr(i.SweptArea, "InnerCurves", None) or max(p[k] for p in pts) - min(p[k] for p in pts) > self.u(1e-5):
                 return None
             a, b = sorted((pts[0][k], pts[0][k] + d[k] * float(i.Depth)))
@@ -20777,6 +20964,68 @@ class _LayerParts:
                 out.append((k == 1, Polygon([(p[0], p[3 - k]) for p in pts]), a, b))
         return out
 
+    def ring_solids(self, part, wall, form):
+        """[(its arc, from, to)] of the solids of a curved wall's part, up in the wall's coordinates, file units; None for a part of another form or moved. form is the
+        wall's arc (arc_form)."""
+        middle = (sum(form["from"]) + sum(form["to"])) / 4.0
+        P, W = _cs_placement(getattr(part, "ObjectPlacement", None)), _cs_placement(wall.ObjectPlacement)
+        reps = [r for r in (part.Representation.Representations if getattr(part, "Representation", None) is not None else ()) if r.RepresentationIdentifier == "Body"]
+        if P is None or W is None or len(reps) != 1:
+            return None
+        rel, out = _cs_compose(_cs_invert(W), P), []
+        if max(abs(rel[i][k] - (1.0 if i == k else 0.0)) for i in range(3) for k in range(3)) > 1e-6 or max(abs(v) for v in rel[3]) > self.u(1e-4):
+            return None
+        for i in reps[0].Items:
+            m, d = _cs_axes(i.Position) if i.is_a("IfcExtrudedAreaSolid") else None, _cs_unit([float(c) for c in i.ExtrudedDirection.DirectionRatios]) if i.is_a("IfcExtrudedAreaSolid") else None
+            if m is None or d is None or not i.SweptArea.is_a() == "IfcArbitraryClosedProfileDef" or max(abs(m[0][0] - 1.0), abs(m[2][2] - 1.0), abs(d[2] - 1.0)) > 1e-9 or max(abs(m[3][0]), abs(m[3][1])) > 1e-9:
+                return None
+            faces = []
+            for p in _cs_curve_parts(i.SweptArea.OuterCurve) or ():
+                # An arc by its ends and its middle: the centre of a short one, which three rounded points tell only roughly, is the wall's.
+                pts = [(p[1][0] + p[2] * math.cos(v), p[1][1] + p[2] * math.sin(v)) for v in (p[3], p[3] + p[4] / 2.0, p[3] + p[4])] if p[0] == "arc" else p[1] if len(p[1]) == 3 else None
+                if pts is None:
+                    continue
+                far, around = [math.dist(q, form["c"]) for q in pts], [form["sign"] * (math.atan2(q[1] - form["c"][1], q[0] - form["c"][0]) - form["a0"]) for q in pts]
+                mid = (around[1] - middle + math.pi) % (2.0 * math.pi) - math.pi + middle
+                low, high = sorted(mid + (v - around[1] + math.pi) % (2.0 * math.pi) - math.pi for v in (around[0], around[2]))
+                if max(far) - min(far) > self.u(1e-5):
+                    return None
+                faces.append((sum(far) / 3.0, low, high))
+            if len(faces) != 2:
+                return None
+            right, left = sorted(faces, reverse=form["sign"] > 0)
+            out.append((dict(form, right=right[0], left=left[0], **{"from": (right[1], left[1]), "to": (right[2], left[2])}), m[3][2], m[3][2] + float(i.Depth)))
+        return out
+
+    def ring_quantities(self, e, wall, form):
+        """built_quantities for a sheet or a covering of a curved wall: its length is the middle's between its faces, and a door or a window takes the strip it cuts across it."""
+        solids = self.ring_solids(e, wall, form["arc"])
+        if not solids or len(solids) != 1 or not (e.is_a("IfcPlate") or e.is_a("IfcCovering")):
+            return None
+        from shapely.geometry import Polygon
+        s, (arc, a, b), c, taken, net = self.scale, solids[0], form["arc"]["c"], 0.0, True
+        area, wide = self.arc_area(arc), abs(arc["left"] - arc["right"])
+
+        def face(radius, lo, hi):
+            n = max(4, math.ceil((hi - lo) / 0.002))
+            return [(radius * math.cos(v), radius * math.sin(v)) for v in (arc["a0"] + arc["sign"] * (lo + (hi - lo) * i / n) for i in range(n + 1))]
+        plan = Polygon(face(arc["right"], arc["from"][0], arc["to"][0]) + face(arc["left"], arc["from"][1], arc["to"][1])[::-1]) if wall.HasOpenings else None
+        for r in wall.HasOpenings or ():
+            o = r.RelatedOpeningElement
+            hole, box = self.hole(o), self.opening_box(o, wall)
+            if box is None or hole["round"] or self.is_recess(o):
+                net = False
+                break
+            v, half, far = arc["a0"] + arc["sign"] * (box[0] + box[1]) / 2.0 / arc["r"], (box[1] - box[0]) / 2.0, 2.0 * max(arc["left"], arc["right"])
+            out = (math.cos(v), math.sin(v))
+            strip = Polygon([(out[0] * d - out[1] * w, out[1] * d + out[0] * w) for d, w in ((0.0, -half), (far, -half), (far, half), (0.0, half))])
+            taken += plan.intersection(strip).area * max(0.0, min(b, box[3]) - max(a, box[2]))
+        thick, volume, taken = wide * s, area * (b - a) * s ** 3, taken * s ** 3
+        values = {"Width": ("length", thick), "GrossArea": ("area", volume / thick), "NetArea": ("area", (volume - taken) / thick)}
+        if e.is_a("IfcPlate"):
+            values.update({"Perimeter": ("length", 2.0 * (area / wide + b - a) * s), "GrossVolume": ("volume", volume), "NetVolume": ("volume", volume - taken)})
+        return ("Qto_PlateBaseQuantities" if e.is_a("IfcPlate") else "Qto_CoveringBaseQuantities", values if net else {k: v for k, v in values.items() if not k.startswith("Net")})
+
     def built_quantities(self, e):
         """(the set's name, base_quantities' values) of a part of a built-up wall, net of what the wall's openings take of it; None for another element."""
         if not (e.is_a("IfcPlate") or e.is_a("IfcCovering") or e.is_a("IfcMember") or e.is_a("IfcBeam")):
@@ -20784,17 +21033,23 @@ class _LayerParts:
         wall = self.whole_of(e)
         if self.built_slab(wall):
             return self.slab_part_quantities(e, wall)
-        if wall is None or not wall.is_a("IfcWall") or _cs_kept_form(wall) is None:
+        form = self.kept_form(wall) if wall is not None and wall.is_a("IfcWall") else None
+        if form is None:
             return None
+        if form["arc"] is not None:
+            return self.ring_quantities(e, wall, form)
         solids = self.part_solids(e, wall)
         if not solids:
             return None
         from shapely.geometry import box
         s, volume, taken = self.scale, 0.0, 0.0
+        lean = math.cos(form["slant"])
         try:
             holes = self.openings_across(wall)
         except DataspatiumError:
             holes = None
+        if lean < 1.0 and any(y is not None for _, _, y in holes or ()):
+            holes = None  # how much a recess takes of a layer that leans is not counted
         for across, shape, a, b in solids:
             volume += shape.area * (b - a)
             for _, side, y in holes or ():
@@ -20813,11 +21068,11 @@ class _LayerParts:
             return ("Qto_MemberBaseQuantities" if e.is_a("IfcMember") else "Qto_BeamBaseQuantities",
                     values if holes is not None and taken < 1e-9 else {k: v for k, v in values.items() if not k.startswith("Net")})
         across, shape, a, b = solids[0]
-        thick = (b - a if across else shape.bounds[3] - shape.bounds[1]) * s
+        thick = (b - a if across else (shape.bounds[3] - shape.bounds[1]) * lean) * s
         values = {"Width": ("length", thick), "GrossArea": ("area", volume / thick), "NetArea": ("area", (volume - taken) / thick)}
         if e.is_a("IfcPlate"):
             x0, z0, x1, z1 = shape.bounds
-            values.update({"Perimeter": ("length", 2.0 * (x1 - x0 + (z1 - z0 if across else b - a)) * s), "GrossVolume": ("volume", volume), "NetVolume": ("volume", volume - taken)})
+            values.update({"Perimeter": ("length", 2.0 * (x1 - x0 + (z1 - z0 if across else (b - a) / lean)) * s), "GrossVolume": ("volume", volume), "NetVolume": ("volume", volume - taken)})
         return ("Qto_PlateBaseQuantities" if e.is_a("IfcPlate") else "Qto_CoveringBaseQuantities", values if holes is not None else {k: v for k, v in values.items() if not k.startswith("Net")})
 
     # -- the way back
@@ -20840,24 +21095,32 @@ class _LayerParts:
     def unbuild_plan(self, wall):
         """What parts_to_layers reads of a wall before anything changes: its form, type, bands, the parts that go and what would be lost with them."""
         import ifcopenshell.util.element as el
-        form = _cs_kept_form(wall) if wall.is_a("IfcWall") else None
+        form = self.kept_form(wall) if wall.is_a("IfcWall") else None
         if form is None:
             raise DataspatiumError("%s is no wall or slab that layers_to_parts built up" % self.full_label(wall))
         label, s, near = self.element_label(wall), self.scale, self.u(0.001)
         t = el.get_type(wall)
         layers = self.type_layers(t) if t is not None else None
         items = list(layers.MaterialLayers or ()) if layers is not None else []
-        total = sum(float(x.LayerThickness or 0.0) for x in items)
-        if not items or abs(total - (form["y1"] - form["y0"])) > near:
+        total, lean = sum(float(x.LayerThickness or 0.0) for x in items), math.cos(form["slant"])
+        if not items or abs(total / lean - (form["y1"] - form["y0"])) > near:
             raise DataspatiumError("the type of wall %s has %s, so the wall cannot be taken back to its layers" % (
-                label, "no layers" if not items else "layers of %.4g m, and the wall is %.4g m thick" % (total * s, (form["y1"] - form["y0"]) * s)))
+                label, "no layers" if not items else "layers of %.4g m, and the wall is %.4g m thick" % (total * s, (form["y1"] - form["y0"]) * lean * s)))
         foot = next(r for r in wall.Representation.Representations if r.RepresentationIdentifier == "FootPrint").Items[0]
-        back = abs(float(foot.Points[0].Coordinates[1]) - form["y1"]) < near  # the outline starts at the side the layers do
+        arc = form["arc"]
+        first = float(foot.Points[0].Coordinates[1]) if arc is None else arc["sign"] * (arc["r"] - next((p[2] for p in _cs_curve_parts(foot) or () if p[0] == "arc"), arc["right"]))
+        back = abs(first - form["y1"]) < near  # the outline starts at the side the layers do
         bands, lost, going, held = self.layer_bands(items, form, back), [], [], {}
         W = _cs_invert(_cs_placement(wall.ObjectPlacement))
         x0, x1 = min(form["lo"]) - near, max(form["hi"]) + near
         for p in self.direct_parts(wall):
             pts = [_cs_at(W, [c / s for c in q]) for q in self.world_points(p)]
+            if arc is not None:  # as it would lie along the wall if that were straight
+                turn, mid = math.atan2, (sum(arc["from"]) + sum(arc["to"])) / 4.0
+                pts = [((((arc["sign"] * (turn(y - arc["c"][1], x - arc["c"][0]) - arc["a0"]) - mid + math.pi) % (2.0 * math.pi)) - math.pi + mid) * arc["r"],
+                        arc["sign"] * (arc["r"] - math.dist((x, y), arc["c"])), z) for x, y, z in pts]
+            else:
+                pts = [(x, y - (z - form["base"]) * math.tan(form["slant"]), z) for x, y, z in pts]  # as it would stand if the wall did
             box = [(min(c), max(c)) for c in zip(*pts)] if pts else None
             if box is None or box[0][0] < x0 or box[0][1] > x1 or box[1][0] < form["y0"] - near or box[1][1] > form["y1"] + near or box[2][0] < form["base"] - near or box[2][1] > form["base"] + form["height"] + near:
                 self.not_within(p, box, form, lost)
@@ -20875,13 +21138,19 @@ class _LayerParts:
         for n, layer, ya, yb in bands:
             parts = held.get(n) or []
             frame = [(p, b) for p, b in parts if p.is_a("IfcMember") or p.is_a("IfcBeam")]
-            if frame and not self.frame_as_laid(wall, form, frame, ya, yb):
+            if frame and (form["slant"] or arc is not None):
+                lost.append("the frame of wall %s in layer %d (%s), which the layers do not say" % (label, n, self.count_of(len(frame), "part")))
+            elif frame and not self.frame_as_laid(wall, form, frame, ya, yb):
                 lost.append("the frame of wall %s in layer %d (%s), which is not as the rules lay it" % (label, n, self.count_of(len(frame), "part")))
             odd = [p for p, _ in parts if (p, _) not in frame and el.get_material(p, should_inherit=False) != layer.Material]
             studs |= {m.Name for m in (el.get_material(p, should_inherit=False) for p, _ in frame) if m is not None and m != layer.Material and m.is_a("IfcMaterial")}
             lost += ["the material of %s" % self.full_label(p) for p in odd]
             rest = [p for p, _ in parts if (p, _) not in frame]
-            if rest and not frame:
+            if rest and arc is not None:
+                solids, full = [x for p in rest for x in (self.ring_solids(p, wall, arc) or [None])], self.arc_area(self.layer_ring(arc, ya, yb)) * form["height"]
+                if None in solids or abs(sum(self.arc_area(r) * (b - a) for r, a, b in solids) - full) > 0.001 * full:
+                    lost.append("the parts of layer %d of wall %s, which do not fill the layer as it was built" % (n, label))
+            elif rest and not frame:
                 solids = [x for p in rest for x in (self.part_solids(p, wall) or [None])]
                 full = (sum(form["hi"]) - sum(form["lo"])) / 2.0
                 at = lambda f, y: f[0] + (f[1] - f[0]) * (y - form["y0"]) / (form["y1"] - form["y0"])  # noqa: E731
@@ -20955,7 +21224,10 @@ class _LayerParts:
         wall, form, back = plan["wall"], plan["form"], plan["back"]
         label, shape = self.element_label(wall), wall.Representation
         square = all(abs(form[k][0] - form[k][1]) < 1e-9 for k in ("lo", "hi"))
-        if square:
+        if form["slant"] or form["arc"] is not None:
+            rep = next(r for r in shape.Representations if r.RepresentationIdentifier == "Reference")
+            rep.ContextOfItems, rep.RepresentationIdentifier = self.body(), "Body"
+        elif square:
             body = self.box(form["hi"][0] - form["lo"][0], form["y1"] - form["y0"], form["height"], form["lo"][0], form["y0"], form["base"])
             rep = body.Representations[0]
             self.m.remove(body)
@@ -20964,11 +21236,11 @@ class _LayerParts:
             solid = self.m.createIfcExtrudedAreaSolid(self.m.createIfcArbitraryClosedProfileDef("AREA", None, curve), self.axis3(0, 0, form["base"]), self.direction(0, 0, 1), form["height"])
             rep = self.m.createIfcShapeRepresentation(self.body(), "Body", "SweptSolid", [solid])
         old = [r for r in shape.Representations if r.RepresentationIdentifier in ("FootPrint", "Box")]
-        shape.Representations = [rep] + [r for r in shape.Representations if r not in old]
+        shape.Representations = [rep] + [r for r in shape.Representations if r not in old and r != rep]
         for r in old:
             ifcopenshell.api.geometry.remove_representation(self.m, representation=r)
         axis = next((_topo_curve(i) for r in shape.Representations if r.RepresentationIdentifier == "Axis" for i in r.Items), None)
-        start = (form["y1"] if back else form["y0"]) - (axis[0][1] if axis else 0.0)
+        start = ((form["y1"] if back else form["y0"]) - (axis[0][1] if axis and form["arc"] is None else 0.0)) * math.cos(form["slant"])
         self.associate(wall, self.m.create_entity("IfcMaterialLayerSetUsage", ForLayerSet=plan["layers"], LayerSetDirection="AXIS2", DirectionSense="NEGATIVE" if back else "POSITIVE", OffsetFromReferenceLine=round(start, 9) + 0.0))
         if plan["going"]:
             self.op_delete_elements({"ids": [p.id() for p in plan["going"]], "confirm": True})
@@ -27901,6 +28173,13 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
     Since 1.150.0 (catalogue 1.125.0):
         set_type_solids {type, solids}: a solid takes axis, two points [x, y] in its plane, and angle in degrees instead of depth, and is turned; and cuts, solids drawn the same
             way that are cut out of it, as deep as they are drawn. type_solids tells both.
+
+    Since 1.151.0 (catalogue 1.126.0):
+        layers_to_parts and parts_to_layers take walls that lean and walls that curve, whose parts do as they; a frame of studs in one is refused.
+
+    Since 1.153.0 (catalogue 1.128.0):
+        stair takes more_turns, [{turn, first, winders}]: one or two further quarter turns that wind, after the one of turn, first and winders. An IfcStairFlight that is
+            part_of a stair takes turn, first, angle, winders and more_turns too, for a stair with winding steps and a landing.
 
     Since 1.148.0 (catalogue 1.123.0):
         create_run {storey, ifc_class, path, shape, bend, type, bend_type, predefined_type, object_type, name, flow, system_type, from_port, to_port}: a whole run of pipe, duct
@@ -48178,6 +48457,8 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
                 raise DataspatiumError("stair.winders wind through a turn: give stair.turn left or right, and stair.angle 90 (or null) or 180")
             else:
                 plan = self.winder_plan(st, n, h, g, width, t, build, side, int(angle or 90))
+        if st.get("more_turns") and (plan is None or spiral):
+            raise DataspatiumError("stair.more_turns are the turns after one that winds: give stair.turn and stair.winders too, or make a stair with landings of flights with part_of")
         landing = None if st.get("landing") is None else _cs_num(st, "landing", positive=True)
         if turn is None and first is not None:
             raise DataspatiumError("stair.first is the risers before the turn; leave it null for a straight stair")
@@ -48197,7 +48478,7 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
             if not isinstance(first, int) or isinstance(first, bool) or not 2 <= first <= n - 2:
                 raise DataspatiumError("stair.first must be a whole number from 2 to %d, so that each flight has at least two risers" % (n - 2))
         straight = "STRAIGHT_RUN_STAIR" if turn is None else "QUARTER_TURN_STAIR" if angle == 90 else "HALF_TURN_STAIR"
-        forms = (straight,) if plan is None else self.SPIRAL_FORMS if spiral else (self.WINDER_FORMS[int(round(math.degrees(plan["angle"])))],)
+        forms = (straight,) if plan is None else self.SPIRAL_FORMS if spiral else (self.winder_form(int(round(math.degrees(plan["angle"]))), plan["more"]),)
         value = str(op.get("predefined_type") or "").strip().upper() or forms[0]
         if value not in forms:
             if plan is not None:
@@ -48295,7 +48576,9 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
             deep = build["tread"] if build["tread"] is not None else t * math.hypot(g, h) / g
             self.notes.append(turns + ("; one turn lies %.4g m above the next, about %.4g m of it free" % (over, over - deep) if plan["angle"] > 2.0 * math.pi + 1e-9 else ""))
         elif plan is not None:
-            self.notes.append("its %d winding steps are %.4g m on an arc in the middle of the width and run out at the inner corner" % (plan["k"], width / 2.0 * plan["angle"] / plan["k"]))
+            self.notes.append("its %d winding steps are %.4g m on an arc in the middle of the width and run out at the inner corner" % (plan["k"], width / 2.0 * plan["angle"] / plan["k"]) if not plan["more"] else
+                              "it winds through %d quarter turns with %s steps, which are %.4g m or more on an arc in the middle of the width and run out at the inner corners"
+                              % (1 + len(plan["more"]), ", ".join(str(k) for k in [plan["k"]] + [m[2] for m in plan["more"]]), width / 2.0 * plan["angle"] / max([plan["k"]] + [m[2] for m in plan["more"]])))
         if typ is not None:
             self.relate_type(stair, typ)
 
@@ -49813,15 +50096,17 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
         footprint loses only an opening through the whole height); without the net values when an opening has another form."""
         if _is_piece(wall):
             return self.qto_piece(wall)
-        form, kept = self.wall_form(wall), _cs_kept_form(wall)
+        form, kept = self.wall_form(wall), self.kept_form(wall)
         if kept is not None:  # built up in parts: its lengths and areas are its own, the volume its parts' (1.134.0)
             form = dict(kept, roofs=[], ends=[])
         if form is None:
             return None
         if form["arc"] is not None:
-            return self.qto_arc_wall(wall, form)
+            values = self.qto_arc_wall(wall, form)
+            return values if kept is None else {k: v for k, v in values.items() if "Volume" not in k}
         if form["slant"] or any(abs(n[2]) > 1e-9 for _, n in form["ends"]):
-            return self.qto_lean_wall(wall, form)
+            values = self.qto_lean_wall(wall, form)
+            return values if kept is None else {k: v for k, v in values.items() if "Volume" not in k}
         item, s = form.get("item"), self.scale
         p = item.SweptArea if item is not None else None
         if p is not None and p.is_a("IfcRectangleProfileDef"):
@@ -49947,7 +50232,7 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
         if item is None or mw is None or mo is None:
             return None
         rel = _cs_compose(_cs_invert(mw), mo)
-        form = self.wall_form(wall) if wall.is_a("IfcWall") else None
+        form = self.wall_form(wall) or self.kept_form(wall) if wall.is_a("IfcWall") else None
         if form is not None and (form["arc"] is not None or form["slant"] != 0.0):
             return self.special_opening_box(item, wall, rel, form)
         if abs(rel[0][0] - 1.0) > 1e-6 or abs(rel[2][2] - 1.0) > 1e-6:
@@ -60005,6 +60290,7 @@ VERSION_OWNERS = 100  # an instance that reaches more objects is shared, and bro
 VERSION_DANGLING = 1000
 VERSION_MEASURED = 1000  # the most elements of each version whose shapes are drawn to find those that changed and got a new GlobalId (1.149.0)
 VERSION_REACH = 25.0  # metres: how far such a one is looked for when its shape is the same
+VERSION_REMADE = 0.5  # with a lesser share of the smaller version's products under one GlobalId, a file is an export made anew (1.152.0)
 VERSION_SHARED = 0.5  # the least share of the room two shapes take up together that both take up, for them to be one part changed
 _VERSION_DEPTH, _VERSION_REACH = 4, 12  # how deep a value is compared, and how far back an instance's objects are looked for
 _VERSION_SKIPPED = ("type", "GlobalId", "OwnerHistory", "ObjectPlacement", "Representation")
@@ -60673,48 +60959,24 @@ def _version_moved(old, new, units):
     return {"vector": vector, "distance": distance, "turned": turned} if distance > 2e-6 * max(1.0, *units) or turned > 0.001 else None
 
 
-def _version_replaced(removed, added, units):
-    """[{old, new}], the GlobalIds of the parts of a that b has under another GlobalId (1.133.0): of the same class, in the same place and with the
-    same shape. Where several stand so, their Tag says which is which, and those it does not tell apart are left out."""
-    def groups(some, unit):
-        out = {}
-        for who, paths in some:
-            place, shape = paths.get("ObjectPlacement"), paths.get("Representation")
-            if place is None or shape is None or unit is None or any(c is None for row in place for c in row):
-                continue
-            key = (who["type"], shape, tuple(round(c * (unit if k == 3 else 1.0), 4) + 0.0 for row in place[:3] for k, c in enumerate(row)))
-            out.setdefault(key, []).append((who["guid"], paths.get("Tag")))
-        return out
-    found, theirs = [], groups(added, units[1])
-    for key, mine in groups(removed, units[0]).items():
-        other = theirs.get(key)
-        if not other:
-            continue
-        if len(mine) > 1 or len(other) > 1:
-            tags = [[t for _g, t in some] for some in (mine, other)]
-            for tag in [t for t in tags[0] if t and tags[0].count(t) == 1 and tags[1].count(t) == 1]:
-                one, two = (next(x for x in some if x[1] == tag) for some in (mine, other))
-                found.append((one[0], two[0]))
-                mine, other = [x for x in mine if x != one], [x for x in other if x != two]
-        if len(mine) == 1 and len(other) == 1:
-            found.append((mine[0][0], other[0][0]))
-    return [{"old": a, "new": b} for a, b in sorted(found)]
-
-
-def _version_boxes(model, elements):
-    """{GlobalId: (low corner, high corner)} of elements' bodies without their openings taken away, in metres in the project's coordinates."""
+def _version_sizes(model, elements):
+    """{GlobalId: (low corner, high corner, area, volume)} of elements' bodies without their openings taken away, in metres in the project's coordinates."""
+    import numpy as np
     import ifcopenshell.geom
     settings, out = _topo_settings(), {}
     for e in elements:
         try:
             _of, own = _by_itself(e)
             held = ifcopenshell.geom.create_shape(settings, own)  # held, with its file, while its geometry is read
-            v, k = held.geometry.verts, _kernel_scale(own)
-            box = tuple(tuple(k * end(v[i::3]) for i in range(3)) for end in (min, max))
+            v = np.asarray(held.geometry.verts, dtype=np.float64).reshape(-1, 3) * _kernel_scale(own)
+            f = np.asarray(held.geometry.faces, dtype=np.int64).reshape(-1, 3)
+            c = v[f]
+            area = float(np.linalg.norm(np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]), axis=1).sum()) / 2.0
+            size = (tuple(v.min(axis=0).tolist()), tuple(v.max(axis=0).tolist()), area, _mesh_volume(v, f))
         except Exception:
             continue
-        if all(math.isfinite(c) for p in box for c in p):
-            out[_version_guid(e)] = box
+        if all(math.isfinite(x) for x in (*size[0], *size[1], area)):
+            out[_version_guid(e)] = size
     return out
 
 
@@ -60727,75 +60989,151 @@ def _version_shared(a, b, thin=0.005):
     return both / (one + two - both)
 
 
-def _version_unsure(removed, added, units, boxes):
-    """([{old, new, why, shared}], how many were not drawn): the parts of a that b probably has under another GlobalId though their shape or their
-    place is another (1.149.0), by the rules of Dataspatium's own comparison (data/diff-pairs). shape and moved: of one class and not of two names,
-    each the one that shares most room with the other, at least VERSION_SHARED, where nothing else shares half as much. moved also: the same
-    shape elsewhere, one left of it in each version (or one of its name), with one Tag or at most VERSION_REACH metres off."""
-    def left(some):
-        return {who["guid"]: (who["type"], who["name"] or "", paths.get("Representation"), paths.get("ObjectPlacement"), paths.get("Tag"))
-                for who, paths in some if who["guid"] and paths.get("Representation")}
+def _version_same_size(a, b):
+    """Whether two measured bodies are the same surface in the same place."""
+    near = lambda x, y: abs(x - y) <= 0.001 * max(abs(x), abs(y), 1e-9)  # noqa: E731
+    return all(abs(x - y) <= 0.002 for k in (0, 1) for x, y in zip(a[k], b[k])) and near(a[2], b[2]) and near(a[3], b[3])
+
+
+def _version_pairs(removed, added, units, sizes, remade):
+    """([{old, new, why}] the certain, [{old, new, why, shared}] the unsure, how many were not drawn): the parts of a that b has under another
+    GlobalId (1.133.0, 1.149.0; since 1.152.0 the very rules of Dataspatium's own comparison, data/diff-pairs). Each step takes what the ones before left:
+    tag: in an export made anew (remade) the one of its class with a Tag, in both. Certain.
+    place: the same class, place and shape, by the file's words or by the surface that is drawn. Where several stand so the Tag tells them apart,
+        then the name, and the last one left in each version is a pair. Certain.
+    name: in an export made anew the one of its class with a name in a storey, in both. Certain only of what has no shape, such as a storey.
+    shape, moved: of one class and not of two names, each the one that shares most room with the other, at least VERSION_SHARED, where nothing else
+        shares half as much; moved when the shape is the same. moved also: the same shape elsewhere, one left of it in each version (or one of
+        its name), with one Tag or at most VERSION_REACH metres off, or as far as it is long. Unsure."""
+    sides = []
+    for some, unit in ((removed, units[0]), (added, units[1])):
+        held = {}
+        for who, paths in some:
+            if not who["guid"] or "Representation" not in paths:
+                continue  # no product
+            place = paths.get("ObjectPlacement")
+            if place is not None and (unit is None or any(c is None for row in place for c in row)):
+                place = None
+            held[who["guid"]] = {"type": who["type"], "name": who["name"] or "", "storey": who["storey"] or "", "tag": paths.get("Tag") or "", "mark": paths["Representation"],
+                                 "place": None if place is None else [[c * (unit if k == 3 else 1.0) for k, c in enumerate(row)] for row in place[:3]]}
+        sides.append(held)
+    old, new = sides
+    sure, unsure, undrawn = [], [], 0
+
+    def take(a, b, why, shared=None, certain=False):
+        if certain:
+            sure.append({"old": a, "new": b, "why": why})
+        else:
+            unsure.append({"old": a, "new": b, "why": why, "shared": None if shared is None else round(shared, 3)})
+        del old[a], new[b]
 
     def by(some, key):
         out = {}
-        for g, x in some.items():
-            out.setdefault(key(x), []).append(g)
+        for g in some:
+            k = key(g)
+            if k is not None:
+                out.setdefault(k, []).append(g)
         return out
-    old, new, found, undrawn = left(removed), left(added), [], 0
+
+    def once(mine, theirs, key):
+        """The pairs that a key names once in each list."""
+        there = by(theirs, lambda g: key(new[g]))
+        return [(held[0], there[k][0]) for k, held in by(mine, lambda g: key(old[g])).items() if len(held) == 1 and len(there.get(k, ())) == 1]
+
+    def settle(mine, theirs):
+        """Those that stand in one place with one shape."""
+        for key in ("tag", "name"):
+            if len(mine) > 1 or len(theirs) > 1:
+                for a, b in once(mine, theirs, lambda x: x[key] or None):  # noqa: B023
+                    mine, theirs = [g for g in mine if g != a], [g for g in theirs if g != b]
+                    take(a, b, "place", certain=True)
+        if len(mine) == 1 and len(theirs) == 1:
+            take(mine[0], theirs[0], "place", certain=True)
+
+    def meet(mine, theirs, point, key, fits, reach):
+        """settle of each group of those that fit, looked for round a point."""
+        cell = lambda p: tuple(math.floor(c / 0.1) for c in p)  # noqa: E731
+        nets = by(theirs, lambda g: (key(new[g]), cell(point("b", g))))
+        fit, back = {}, {}
+        for a in mine:
+            p = point("a", a)
+            around = {(key(old[a]), cell([c + d * reach for c, d in zip(p, way)])) for way in ((i, j, k) for i in (-1, 1) for j in (-1, 1) for k in (-1, 1))}
+            fit[a] = [b for c in around for b in nets.get(c, ()) if fits(a, b)]
+            for b in fit[a]:
+                back.setdefault(b, []).append(a)
+        for a in mine:
+            hits = [b for b in fit[a] if b in new]
+            if a in old and hits:
+                settle([g for g in back[hits[0]] if g in old], hits)
+
+    if remade:
+        for a, b in once(list(old), list(new), lambda x: (x["type"], x["tag"]) if x["tag"] else None):
+            take(a, b, "tag", certain=True)
+
+    # The file says the same shape in the same place.
+    said = [[g for g, x in some.items() if x["mark"] and x["place"]] for some in (old, new)]
+    turned = lambda p, q: math.atan2(math.dist((0, 0, 0), _cs_cross(p, q)), _cs_dot(p, q)) <= 0.001  # noqa: E731
+
+    def stands(a, b):
+        p, q = old[a]["place"], new[b]["place"]
+        return math.dist([r[3] for r in p], [r[3] for r in q]) <= 0.001 and all(turned([r[k] for r in p], [r[k] for r in q]) for k in (0, 2))
+    meet(said[0], said[1], lambda side, g: [r[3] for r in (old if side == "a" else new)[g]["place"]], lambda x: (x["type"], x["mark"]), stands, 0.001)
+
     # Drawn are the classes left on both sides, those with the fewest first, as far as VERSION_MEASURED reaches.
-    classes, theirs, drawn = by(old, lambda x: x[0]), by(new, lambda x: x[0]), []
-    for cls in sorted(set(classes) & set(theirs), key=lambda c: (max(len(classes[c]), len(theirs[c])), c)):
-        if all(sum(len(x[c]) for c in drawn + [cls]) <= VERSION_MEASURED for x in (classes, theirs)):
+    shaped = [by([g for g in some if some[g]["mark"]], lambda g: some[g]["type"]) for some in (old, new)]  # noqa: B023
+    drawn = []
+    for cls in sorted(set(shaped[0]) & set(shaped[1]), key=lambda c: (max(len(x[c]) for x in shaped), c)):
+        if all(sum(len(x[c]) for c in drawn + [cls]) <= VERSION_MEASURED for x in shaped):
             drawn.append(cls)
         else:
-            undrawn += len(classes[cls]) + len(theirs[cls])
-    at = [boxes(side, [g for c in drawn for g in some[c]]) if drawn else {} for side, some in (("a", classes), ("b", theirs))]
-    undrawn += sum(1 for c in drawn for some, have in ((classes, at[0]), (theirs, at[1])) for g in some[c] if g not in have)
+            undrawn += sum(len(x[cls]) for x in shaped)
+    at = [sizes(side, [g for c in drawn for g in some[c]]) if drawn else {} for side, some in zip("ab", shaped)]
+    undrawn += sum(1 for c in drawn for some, have in zip(shaped, at) for g in some[c] if g not in have)
+    middle = lambda size: [(x + y) / 2 for x, y in zip(size[0], size[1])]  # noqa: E731
+    sized = [[g for g in some if g in have] for some, have in zip((old, new), at)]
+    meet(sized[0], sized[1], lambda side, g: middle(at["ab".index(side)][g]), lambda x: x["type"], lambda a, b: _version_same_size(at[0][a], at[1][b]), 0.002)
 
-    def take(a, b, why, shared=None):
-        found.append({"old": a, "new": b, "why": why, "shared": None if shared is None else round(shared, 3)})
-        del old[a], new[b]
+    if remade:
+        for a, b in once(list(old), list(new), lambda x: (x["type"], x["name"], x["storey"]) if x["name"] else None):
+            take(a, b, "name", certain=not old[a]["mark"] and not new[b]["mark"])
+
     for cls in drawn:
         best = {}
-        others = sorted((g for g in theirs[cls] if g in at[1]), key=lambda g: at[1][g][0][0])
+        others = sorted((g for g in shaped[1][cls] if g in new and g in at[1]), key=lambda g: at[1][g][0][0])
         starts = [at[1][g][0][0] for g in others]
         wide = max((at[1][g][1][0] - at[1][g][0][0] for g in others), default=0.0)
-        for a in (g for g in classes[cls] if g in at[0]):
-            box = at[0][a]
+        mine = [g for g in shaped[0][cls] if g in old and g in at[0]]
+        for a in mine:
+            box = at[0][a][:2]
             for i in range(bisect.bisect_left(starts, box[0][0] - wide - 0.01), bisect.bisect_right(starts, box[1][0] + 0.01)):
                 b = others[i]
-                if old[a][1] and new[b][1] and old[a][1] != new[b][1]:
+                if old[a]["name"] and new[b]["name"] and old[a]["name"] != new[b]["name"]:
                     continue
-                share = _version_shared(box, at[1][b])
+                share = _version_shared(box, at[1][b][:2])
                 if share > 0:
                     best.setdefault(("a", a), []).append((share, b))
                     best.setdefault(("b", b), []).append((share, a))
-        for a in [g for g in classes[cls] if ("a", g) in best]:
-            mine = sorted(best["a", a], reverse=True)
-            share, b = mine[0]
+        for a in [g for g in mine if ("a", g) in best]:
+            first = sorted(best["a", a], reverse=True)
+            share, b = first[0]
             back = sorted(best["b", b], reverse=True)
-            if share >= VERSION_SHARED and back[0][1] == a and max([x for x, _g in mine[1:2] + back[1:2]], default=0.0) <= share / 2:
-                take(a, b, "moved" if old[a][2] == new[b][2] else "shape", share)
+            if b in new and share >= VERSION_SHARED and back[0][1] == a and max([x for x, _g in first[1:2] + back[1:2]], default=0.0) <= share / 2:
+                take(a, b, "moved" if old[a]["mark"] == new[b]["mark"] else "shape", share)
 
     def near(a, b):
-        if old[a][4] and old[a][4] == new[b][4]:
+        if old[a]["tag"] and old[a]["tag"] == new[b]["tag"]:
             return True
-        p, q = old[a][3], new[b][3]
-        if None in units or any(m is None or any(c is None for row in m for c in row) for m in (p, q)):
-            return False
-        return math.dist([row[3] * units[0] for row in p[:3]], [row[3] * units[1] for row in q[:3]]) <= VERSION_REACH
-    here, there = by(old, lambda x: (x[0], x[2])), by(new, lambda x: (x[0], x[2]))
+        p, q = ((middle(have[g]) if g in have else [r[3] for r in some[g]["place"]] if some[g]["place"] else None) for g, some, have in ((a, old, at[0]), (b, new, at[1])))
+        return p is not None and q is not None and math.dist(p, q) <= max(VERSION_REACH, max(y - x for x, y in zip(*at[0][a][:2])) if a in at[0] else 0.0)
+    here, there = (by([g for g in some if some[g]["mark"]], lambda g: (some[g]["type"], some[g]["mark"])) for some in (old, new))  # noqa: B023
     for key in [k for k in here if k in there]:
-        mine, other = here[key], there[key]
-        if len(mine) > 1 or len(other) > 1:
-            names = [by({g: some[g] for g in held}, lambda x: x[1]) for some, held in ((old, mine), (new, other))]
-            pairs = [(held[0], names[1][name][0]) for name, held in names[0].items() if name and len(held) == 1 and len(names[1].get(name, ())) == 1]
-        else:
-            pairs = [(mine[0], other[0])]
+        mine, theirs = here[key], there[key]
+        pairs = [(mine[0], theirs[0])] if len(mine) == 1 and len(theirs) == 1 else once(mine, theirs, lambda x: x["name"] or None)
         for a, b in pairs:
             if near(a, b):
                 take(a, b, "moved")
-    return sorted(found, key=lambda x: (x["old"], x["new"])), undrawn
+    order = lambda x: (x["old"], x["new"])  # noqa: E731
+    return sorted(sure, key=order), sorted(unsure, key=order), undrawn
 
 
 def _version_object(model, guid):
@@ -60876,10 +61214,10 @@ def _version_steps(before, after, ids, entries):
     return by_guid, answer
 
 
-def _version_answer(before, after, steps, guids, entries, units, part=False, boxes=None):
+def _version_answer(before, after, steps, guids, entries, units, remade, part=False, sizes=None):
     """What compare_versions says of two models, or of their parts: `steps` the STEP ids added, removed and changed, None for a comparison
-    by GlobalId alone, `guids` (the elements of a, of b, those to compare) and `units` the metres of each one's unit of length. `boxes` gives the
-    room of elements of a side by their GlobalIds (_version_boxes), when the models here are parts."""
+    by GlobalId alone, `guids` (the elements of a, of b, those to compare) and `units` the metres of each one's unit of length. `remade` says
+    whether one is an export made anew, and `sizes` gives what elements of a side measure by their GlobalIds (_version_sizes), when the models here are parts."""
     old, new, both = guids
     given, loose = _version_steps(before, after, steps, entries) if steps is not None else ({}, {"unplaced": [], "shared": []})
     lost = []
@@ -60894,10 +61232,9 @@ def _version_answer(before, after, steps, guids, entries, units, part=False, box
     def who(side, model, some):
         return [read(side, _version_object(model, g)) for g in sorted(some)]
     added, removed, changed = who("b", after, new), who("a", before, old), []
-    replaced = _version_replaced(removed, added, units)
-    boxes = boxes or (lambda side, some: _version_boxes({"a": before, "b": after}[side], [_version_object({"a": before, "b": after}[side], g) for g in some]))
-    gone, come = ({x[k] for x in replaced} for k in ("old", "new"))
-    unsure, undrawn = _version_unsure([x for x in removed if x[0]["guid"] not in gone], [x for x in added if x[0]["guid"] not in come], units, boxes)
+    models = {"a": before, "b": after}
+    sizes = sizes or (lambda side, some: _version_sizes(models[side], [_version_object(models[side], g) for g in some]))
+    replaced, unsure, undrawn = _version_pairs(removed, added, units, sizes, remade)
     added, removed = ([one for one, _paths in some] for some in (added, removed))
     for g in sorted(both):
         x, y = _version_object(before, g), _version_object(after, g)
@@ -60953,9 +61290,11 @@ def compare_versions(a, b, *, whole=None, by_guid=False, entries=VERSION_ENTRIES
     Since 1.133.0 ``unit_scale`` ``{a, b}`` says how many metres each file's unit of length is (None when it cannot be read), which the numbers of an
     ``ObjectPlacement`` are in; ``moved`` ``{vector, distance, turned}`` on a changed element how it went, in metres in the project's coordinates and degrees, there only when it
     did; ``host`` on an opening, a door or a window the GlobalId of the element it is in; and ``replaced`` ``[{old, new}]`` the parts removed that were added again under
-    another GlobalId: the same class, place and shape, and where several stand so the Tag decides. These are in ``added`` and ``removed`` all the same.
+    another GlobalId, for certain, each with ``why`` (1.152.0): ``place`` (the same class, place and shape, by the file's words or its surface; where several stand so the Tag decides, then
+    the name), and in an export made anew, where fewer than half the products keep their GlobalId, ``tag`` (the one of its class with the Tag) or ``name`` (the one of its class, name and
+    storey, which has no shape). These are in ``added`` and ``removed`` all the same.
     ``replaced_unsure`` (1.149.0; there only when there are any) ``[{old, new, why, shared}]`` those that probably are one part though it changed as well: ``why`` is
-    ``shape`` (another shape in nearly the same room) or ``moved`` (the same shape elsewhere), and ``shared`` how much of the room they take up together both take up, None
+    ``shape`` (another shape in nearly the same room), ``moved`` (the same shape elsewhere) or ``name`` (1.152.0: in an export made anew, the one of its class, name and storey), and ``shared`` how much of the room they take up together both take up, None
     where that was not what paired them. A person says whether they are. Their shapes are drawn for it, of at most VERSION_MEASURED elements of each
     version, the classes with the fewest first; ``undrawn`` says how many were left or could not be drawn.
 
@@ -61000,18 +61339,28 @@ def compare_versions(a, b, *, whole=None, by_guid=False, entries=VERSION_ENTRIES
                 why = "unread"
         text = lambda some: {g.decode("ascii") if isinstance(g, bytes) else g for g in some}  # noqa: E731
         answer, nameless = None, []
+
+        def remade(models=()):
+            """Whether so few products have one GlobalId in both that one of the files is an export made anew."""
+            if readable:
+                products = {d.name().upper().encode() for d in _ifc_schema(one.schema).entities() if ChangeSet.kind_of(d, "IfcProduct")}
+                named = [{g for g in some if f.cls(f.guid[g]) in products} for f, some in zip(rows, objects)]
+            else:
+                named = [{_version_guid(e) for e in m.by_type("IfcProduct")} - {None} for m in models]
+            least = min(len(x) for x in named)
+            return least >= 4 and len(named[0] & named[1]) < VERSION_REMADE * least
         if parts is not None:
             both = objects[0] & objects[1]
             try:
                 before, after = (_version_open(x) for x in parts[1])
                 units = [_version_unit(_version_open(f.part(f.projects, set(), 10 ** 12))) for f in rows]
 
-                def boxes(side, some):  # with the project, whose units the kernel reads
+                def sizes(side, some):  # with the project, whose units the kernel reads
                     f = rows["ab".index(side)]
                     named = {g.decode("ascii") if isinstance(g, bytes) else g: r for g, r in f.guid.items()}
                     small = _version_open(f.part({named[g] for g in some} | set(f.projects), set(), 10 ** 12))
-                    return _version_boxes(small, [_version_object(small, g) for g in some])
-                answer = _version_answer(before, after, steps, (text(objects[0] - both), text(objects[1] - both), text(both & parts[0])), entries, units, part=True, boxes=boxes)
+                    return _version_sizes(small, [_version_object(small, g) for g in some])
+                answer = _version_answer(before, after, steps, (text(objects[0] - both), text(objects[1] - both), text(both & parts[0])), entries, units, remade(), part=True, sizes=sizes)
             except Exception:  # a row that IfcOpenShell cannot read in the part, such as one with too few arguments
                 parts, why = None, "unread"
         if answer is None:
@@ -61021,7 +61370,8 @@ def compare_versions(a, b, *, whole=None, by_guid=False, entries=VERSION_ENTRIES
                 objects = [{g for g, _e in some if g} for some in named]
                 nameless = [{"side": side, "step_id": e.id(), "type": e.is_a()} for side, some in zip("ab", named) for g, e in some if not g]
             both = objects[0] & objects[1]
-            answer = _version_answer(before, after, steps, (text(objects[0] - both), text(objects[1] - both), text(both)), entries, [_version_unit(m) for m in (before, after)])
+            answer = _version_answer(before, after, steps, (text(objects[0] - both), text(objects[1] - both), text(both)), entries, [_version_unit(m) for m in (before, after)],
+                                     remade((before, after)))
         answer["same"] = len(both) - answer.pop("changes")
         answer.update(_version_capped(dangling[0], VERSION_DANGLING, "dangling"))
         if nameless:
