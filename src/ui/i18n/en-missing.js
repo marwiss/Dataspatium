@@ -10,26 +10,5 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
-    'solids.edge': 'Edges across',
-    'solids.edge.tip': 'The edges between the sides of the body and its ends. They become recesses, which you see in the model when the step is made.',
-    'solids.edge.none': 'Sharp',
-    'solids.edge.radius': 'Rounded',
-    'solids.edge.bevel': 'Bevelled',
-    'solids.edge.size': 'Size (mm)',
-    'solids.edge.size.tip': 'The radius, or how far in from the edge the bevel goes.',
-    'solids.edge.at': 'At',
-    'solids.edge.at.tip': 'At which end of the body: where the extrusion ends, in the plane of the outline, or both.',
-    'solids.edge.at.end': 'the end',
-    'solids.edge.at.start': 'the start',
-    'solids.edge.at.both': 'both ends',
-    'solids.err.edge': 'Write how large the edges are to be, in mm. They cannot be larger than the depth of the body, or half of it at both ends.',
-    'model.edit.layerparts.bent': 'A slab that falls toward drains gets no joists and no sheets of a width. Its layers follow the falls.',
-    'core.err.built.slab.form': '{slab} has falls with a level underside, is cut or has another form than a slab of one thickness, and cannot be built up in parts so far.',
-    'core.err.built.slab.falls': 'Layer {layer}: {slab} falls toward drains, so its layers bend along the lines between them. Choose Insulation, One solid part, Membrane or whole sheets for the layer.',
-    'core.err.solids.edge.depth': 'The edge is larger than the depth of the body, {depth} m, has room for.',
-    'core.err.solids.edge.wide': 'The edge is larger than the outline has room for.',
-    'core.err.solids.edge.arc': 'The outline has an arc of the radius {radius} m, which is too small for edges so large.',
-    'core.err.solids.edge.turned': 'A turned body has no edges across the extrusion. Round the corners of its outline instead.',
-    'core.err.solids.edge.many': 'With its edges the body would have {count} recesses, and at most {most} are possible. Round fewer edges.',
   }));
 })();

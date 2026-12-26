@@ -28,7 +28,8 @@
       const wall = !SLAB.test(String((f && f.type) || '')); const item = (f && f.items && f.items[0]) || {}; const curved = wall && !!(f && f.axis && !f.axis.ids);
       const body = f && SLAB.test(String(f.type || '')) ? ((f.items || [])[0] || {}).profile || {} : null; /** Falls toward drains, which no joist follows. */ const bent = !!body && !body.ring && !(f && f.keptForm);
       const flat = body ? { slab: true, ring: body.ring || null, holes: (f.holes || []).map((/** @type {any} */ x) => ((x.items[0] || {}).profile || {}).ring).filter(Boolean) } : {};
-      return Object.assign({ id, layers: (f && f.layerRows) || null, length: curved ? alongOf(item, (f && f.layerRows) || []) : length, bent, openings: (f && f.wallOpenings) || [], built: !!(f && f.keptForm), parts: ((f && f.parts) || []).length }, flat);
+      const long = curved ? alongOf(item, (f && f.layerRows) || []) : length; const openings = ((f && f.wallOpenings) || []).map((/** @type {any} */ o) => (o.chord > 0 && curved ? Object.assign({}, o, { from: (o.from + o.width / 2) * long / o.chord - o.width / 2 }) : o));
+      return Object.assign({ id, layers: (f && f.layerRows) || null, length: long, bent, openings, built: !!(f && f.keptForm), parts: ((f && f.parts) || []).length }, flat);
     }
 
     /** @param {any} kit form-tools' */
