@@ -14,12 +14,12 @@
     const { h, t, i18n } = base;
     const AT_ONCE = 3;
     const COLOURS = 7;
-    /** What a point is and how it came in, in sentences. @param {{entry: any, builtOn: number|null, into: number|null}} x @param {(at: string|null) => boolean} expired */
+    /** What a point is and how it came in, in sentences. @param {{entry: any, builtOn: number|null, into: number|null, met: number|null}} x @param {(at: string|null) => boolean} expired */
     function how(x, expired) {
       const e = x.entry; const out = [];
       if (x.builtOn) out.push(t('compare.history.how.on', { n: String(x.builtOn) }));
       else if (e.kind === 'version' && e.versionIndex === 1) out.push(t('compare.history.how.first'));
-      if (e.kind === 'version' && e.resolves) out.push(t('compare.history.how.settles', { n: String(e.mergedWith || '–') }));
+      if (e.kind === 'version' && e.resolves) out.push(t('compare.history.how.settles', { n: String(x.met || '–') }));
       else if (e.kind === 'version' && e.mergedWith) out.push(t('compare.history.how.merged', { n: String(e.mergedWith), settled: e.settled ? t('compare.history.version.merged.owner', { n: e.settled }) : '' }));
       if (e.kind === 'conflict') {
         const date = e.expiresAt ? i18n.formatDateTime(e.expiresAt) : '';
@@ -31,12 +31,12 @@
     const title = (e) => t(e.kind === 'upload' && !e.versionIndex ? 'compare.history.row.upload.alone' : 'compare.history.row.' + e.kind, { n: String(e.versionIndex || e.mergedWith || '–') });
 
     /**
-     * @param {{history: any, entries: any[], here: number, chosen: string, busy: boolean, keyOf: (e: any) => string, choose: (key: string) => void, expired: (at: string|null) => boolean, message: (versionIndex: number) => Promise<string>}} o
-     *   history: data/version-history, which comes with the server's part (group cde); here: the version the model is; message: a version's commit message, asked for when the entry has not `messaged`
+     * @param {{history: any, entries: any[], whole?: boolean, here: number, chosen: string, busy: boolean, keyOf: (e: any) => string, choose: (key: string) => void, expired: (at: string|null) => boolean, message: (versionIndex: number) => Promise<string>}} o
+     *   history: data/version-history, which comes with the server's part (group cde); whole: nothing older is left on the server; here: the version the model is; message: a version's commit message, asked for when the entry has not `messaged`
      * @returns {{el: HTMLElement, destroy: () => void}}
      */
     function create(o) {
-      const { history } = o; const { lanes, rows } = history.graph(o.entries); const told = history.told(o.entries);
+      const { history } = o; const { lanes, rows } = history.graph(o.entries, o.whole); const told = history.told(o.entries);
       const people = Array.from(new Set(o.entries.slice().reverse().map((e) => e.author)));
       const colour = (/** @type {string} */ who) => (who ? `var(--dm-cat-${(Math.max(0, people.indexOf(who)) % COLOURS) + 1})` : 'var(--dm-text-muted)');
       const piece = (/** @type {string} */ part, /** @type {number} */ lane, /** @type {string} */ who) => { const el = h('span', { class: 'dm-history-' + part }); el.style.setProperty('--lane', String(lane)); el.style.setProperty('--dm-history-c', colour(who)); return el; };
