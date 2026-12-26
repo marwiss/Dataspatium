@@ -74,14 +74,14 @@
     const TRAFFIC = { 1000: 'Parkierungsfläche', 1100: 'Fußgängerbereich', 1200: 'Verkehrsberuhigter Bereich', 1300: 'Rad- und Gehweg', 1400: 'Radweg', 1500: 'Gehweg', 1550: 'Wanderweg', 1560: 'Reit- und Kutschweg', 1580: 'Wirtschaftsweg', 1600: 'Fahrradabstellplatz', 1700: 'Überführender Verkehrsweg', 1800: 'Unterführender Verkehrsweg', 2000: 'P+R-Anlage', 2100: 'Platz', 2200: 'Anschlussfläche', 2300: 'Landwirtschaftlicher Verkehr', 2400: 'Verkehrsgrün', 2500: 'Rastanlage', 2600: 'Busbahnhof', 3000: 'Carsharing', 3100: 'Bikesharing', 3200: 'B+R-Anlage', 3300: 'Parkhaus', 3400: 'Mischverkehrsfläche', 3500: 'Ladestation' };
     /** Roads from 6.0, where they are SO_Strassenverkehr with codes of their own. */
     const ROADS = { 1000: 'Autobahn oder ähnliche Straße', 1200: 'Hauptverkehrsstraße', 14000: 'Verkehrsberuhigter Bereich', 14001: 'Platz', 14002: 'Fußgängerbereich', 14003: 'Rad- und Gehweg', 14004: 'Radweg', 14005: 'Gehweg', 14006: 'Wanderweg', 14007: 'Reit- und Kutschweg', 14008: 'Rastanlage', 14009: 'Busbahnhof', 14014: 'Anschlussfläche', 14015: 'Verkehrsgrün', 140012: 'Wirtschaftsweg', 1600: 'Ruhender Verkehr', 16000: 'Parkplatz', 16001: 'Fahrradabstellplatz', 16002: 'P+R-Anlage', 16003: 'B+R-Anlage', 16004: 'Parkhaus', 3400: 'Mischverkehrsfläche', 3500: 'Ladestation' };
-    const SUPPLY = { 1000: 'Elektrizität', 10000: 'Hochspannungsleitung', 10001: 'Trafostation oder Umspannwerk', 10002: 'Solarkraftwerk', 10003: 'Windkraftwerk', 10008: 'Kabelleitung', 1200: 'Gas', 12005: 'Gasleitung', 1300: 'Erdöl', 1400: 'Wärmeversorgung', 14000: 'Blockheizkraftwerk', 14001: 'Fernwärmeleitung', 14002: 'Fernheizwerk', 1600: 'Wasser', 16000: 'Wasserwerk', 16001: 'Wasserleitung', 16003: 'Brunnen', 16004: 'Pumpwerk', 1800: 'Abwasser', 18000: 'Abwasserleitung', 18001: 'Abwasserrückhaltebecken', 18002: 'Abwasserpumpwerk', 18003: 'Kläranlage', 2000: 'Regenwasser', 20000: 'Regenwasserrückhaltebecken', 20001: 'Niederschlagswasserleitung', 2200: 'Abfallentsorgung', 22003: 'Recyclinghof', 2400: 'Ablagerung', 2600: 'Telekommunikation', 26001: 'Mobilfunkanlage', 26002: 'Fernmeldekabel', 2800: 'Erneuerbare Energien', 3000: 'Kraft-Wärme-Kopplung', 99990: 'Produktenleitung' };
+    const SUPPLY = { 1000: 'Elektrizität', 10000: 'Hochspannungsleitung', 10001: 'Trafostation oder Umspannwerk', 10002: 'Solarkraftwerk', 10003: 'Windkraftwerk', 10004: 'Geothermiekraftwerk', 10005: 'Elektrizitätswerk', 10006: 'Wasserkraftwerk', 10007: 'Biomassekraftwerk', 10008: 'Kabelleitung', 10009: 'Niederspannungsleitung', 10010: 'Leitungsmast', 100010: 'Leitungsmast', 100011: 'Kernkraftwerk', 100012: 'Kohlekraftwerk', 100013: 'Gaskraftwerk', 1200: 'Gas', 12000: 'Ferngasleitung', 12001: 'Gaswerk', 12002: 'Gasbehälter', 12003: 'Gasdruckregler', 12004: 'Gasstation', 12005: 'Gasleitung', 1300: 'Erdöl', 13000: 'Erdölleitung', 13001: 'Bohrstelle', 13002: 'Erdölpumpstation', 13003: 'Öltank', 1400: 'Wärmeversorgung', 14000: 'Blockheizkraftwerk', 14001: 'Fernwärmeleitung', 14002: 'Fernheizwerk', 1600: 'Wasser', 16000: 'Wasserwerk', 16001: 'Wasserleitung', 16002: 'Wasserspeicher', 16003: 'Brunnen', 16004: 'Pumpwerk', 16005: 'Quelle', 1800: 'Abwasser', 18000: 'Abwasserleitung', 18001: 'Abwasserrückhaltebecken', 18002: 'Abwasserpumpwerk', 18003: 'Kläranlage', 18004: 'Anlage für Klärschlamm', 18006: 'Salz- oder Soleleitung', 2000: 'Regenwasser', 20000: 'Regenwasserrückhaltebecken', 20001: 'Niederschlagswasserleitung', 2200: 'Abfallentsorgung', 22000: 'Müllumladestation', 22001: 'Müllbeseitigungsanlage', 22002: 'Müllsortieranlage', 22003: 'Recyclinghof', 2400: 'Ablagerung', 24000: 'Erdaushubdeponie', 24001: 'Bauschuttdeponie', 24002: 'Hausmülldeponie', 24003: 'Sondermülldeponie', 24004: 'Stillgelegte Deponie', 24005: 'Rekultivierte Deponie', 2600: 'Telekommunikation', 26000: 'Fernmeldeanlage', 26001: 'Mobilfunkanlage', 26002: 'Fernmeldekabel', 2800: 'Erneuerbare Energien', 28000: 'Windenergie', 28001: 'Photovoltaik', 28002: 'Biomasse', 28003: 'Geothermie', 3000: 'Kraft-Wärme-Kopplung', 99990: 'Produktenleitung' };
     const EXTRAS = { 1000: 'Stellplätze', 2000: 'Garagen', 3000: 'Spielplatz', 3100: 'Carport', 3200: 'Tiefgarage', 3300: 'Nebengebäude', 3400: 'Abfallsammelanlagen', 3500: 'Energieverteilungsanlagen', 3600: 'Abfall- und Wertstoffbehälter', 3700: 'Fahrradstellplätze' };
     const SHARED = { 1000: 'Gemeinschaftsstellplätze', 2000: 'Gemeinschaftsgaragen', 3000: 'Spielplatz', 3100: 'Carport', 3200: 'Gemeinschaftstiefgarage', 3300: 'Nebengebäude', 3400: 'Abfallsammelanlagen', 3500: 'Energieverteilungsanlagen', 3600: 'Abfall- und Wertstoffbehälter', 3700: 'Freizeiteinrichtungen', 3800: 'Lärmschutzanlagen', 3900: 'Abwasser und Regenwasser', 4000: 'Ausgleichsmaßnahmen', 4100: 'Fahrradstellplätze' };
     const PLANTING = { 1000: 'Bindungen für Bepflanzungen und für die Erhaltung', 2000: 'Anpflanzen von Bäumen, Sträuchern und sonstigen Bepflanzungen', 3000: 'Anpflanzen und Erhalten von Bepflanzungen' };
     const WAYS = { 1000: 'Gehrecht', 2000: 'Fahrrecht', 2500: 'Radfahrrecht', 3000: 'Geh- und Fahrrecht', 4000: 'Leitungsrecht', 4100: 'Geh- und Leitungsrecht', 4200: 'Fahr- und Leitungsrecht', 5000: 'Geh-, Fahr- und Leitungsrecht', 9999: 'Sonstiges Nutzungsrecht' };
     const HAZARDS = { 1000: 'Vorkehrungen gegen Naturgewalten', 2000: 'Abbau von Mineralien', 3000: 'Vorkehrungen gegen äußere Einwirkungen', 4000: 'Boden mit umweltgefährdenden Stoffen belastet', 5000: 'Erhebliche Lärmbelastung', 6000: 'Bergbau', 7000: 'Bodenordnung', 8000: 'Vorhabengebiet' };
     const FARM = { 1000: 'Landwirtschaft', 1100: 'Ackerbau', 1200: 'Wiesen- und Weidewirtschaft', 1300: 'Gartenbauliche Erzeugung', 1400: 'Obstbau', 1500: 'Weinbau', 1600: 'Imkerei', 1700: 'Binnenfischerei' };
-    const WOOD = { 1000: 'Naturwald', 10000: 'Waldschutzgebiet', 1200: 'Nutzwald', 1400: 'Erholungswald', 1600: 'Schutzwald', 1700: 'Bannwald', 1800: 'Fläche für die Forstwirtschaft' };
+    const WOOD = { 1000: 'Naturwald', 10000: 'Waldschutzgebiet', 1200: 'Nutzwald', 1400: 'Erholungswald', 1600: 'Schutzwald', 16000: 'Bodenschutzwald', 16001: 'Biotopschutzwald', 16002: 'Naturnaher Wald', 16003: 'Wald zum Schutz vor schädlichen Umwelteinwirkungen', 16004: 'Schonwald', 1700: 'Bannwald', 1800: 'Fläche für die Forstwirtschaft', 1900: 'Immissionsgeschädigter Wald' };
     const PLAY = { 1000: 'Sportanlage', 2000: 'Spielanlage', 3000: 'Spiel- und Sportanlage' };
     const WATER = { 1000: 'Hafen', 10000: 'Sportboothafen', 1100: 'Wasserfläche', 1200: 'Fließgewässer' };
     const FLOOD = { 1000: 'Hochwasserrückhaltebecken', 1100: 'Überschwemmungsgebiet', 1200: 'Versickerungsfläche', 1300: 'Entwässerungsgraben', 1400: 'Deich', 1500: 'Regenrückhaltebecken' };
@@ -164,6 +164,8 @@
       const count = new Map(); for (const f of features) if (!/^Envelope/.test(f.type) && f.type !== 'XP_TextAbschnitt' && !read(f)) count.set(f.type, (count.get(f.type) || 0) + 1);
       return Array.from(count, ([klass, antal]) => ({ klass, antal })).sort((a, b) => b.antal - a.antal || a.klass.localeCompare(b.klass));
     }
+    /** What sort of content an object is; before 5.0 it was the reference to its part of the plan that said what was taken over from other law. @param {any} q */
+    const characterOf = (q) => (list(q.gehoertNachrichtlichZuBereich).length ? '2000' : str(q.rechtscharakter));
     /** The edition of the BauNVO a plan or a Bereich names. @param {any} o */
     const editionOf = (o) => BAUNVO[str(o.versionBauNVO)] || str(o['versionBauNVO.datum']).slice(0, 10) || str(o.versionBauNVODatum).slice(0, 10) || str(o.versionBauNVOText) || str(o['versionBauNVO.name']);
 
@@ -194,6 +196,8 @@
       const plans = features.filter((f) => f.type === 'BP_Plan'); const p = (plans[0] && plans[0].props) || {};
       const texts = new Map(features.filter((f) => /_TextAbschnitt$/.test(f.type)).map((f) => [str(f.id), f]));
       const characters = version >= 6 ? CHARACTER.new : CHARACTER.old;
+      // Before 5.0 the finer codes of a use, and each further one, had properties of their own.
+      const older = ['besondereZweckbestimmung'].concat(...[1, 2, 3, 4].map((n) => ['weitereZweckbestimmung' + n, 'weitereBesondZweckbestimmung' + n]));
       const systems = new Set(); const rows = []; let ordning = 0;
       /** The areas a text is given for, by the text's id. @type {Map<string, any[]>} */
       const used = new Map();
@@ -208,7 +212,7 @@
         const flat = /Polygon/.test((f.geometry && f.geometry.type) || '');
         for (const href of list(q.refTextInhalt)) { const t = href.replace(/^.*#/, ''); if (!used.has(t)) used.set(t, []); used.get(t).push(f); }
         const known = CLASSES[f.type] || [H.sonst, spoken(f.type)];
-        const character = characters[str(q.rechtscharakter)];
+        const character = characters[characterOf(q)];
         // Another law's object is never the plan's own Festsetzung unless the file says so.
         const own = character ? character === 'fest' : !/^SO_/.test(f.type) && !str(q.rechtscharakter);
         const heading = own ? '' : character || UNSAID;
@@ -225,7 +229,7 @@
           row('', { objekttyp: 'anvandning', beteckning: !label || !zone[0] || label.startsWith(zone[0]) ? label || zone[0] : zone[0] + ' ' + label, formulering: zone[1] + (special || text ? ': ' + (special || text) : ''), kod: zone[0] || str(q.besondereArtDerBaulNutzung), kategori: H.art, farg: zone[2], etikett: str(q.text), egenskaper: JSON.stringify(facts) });
         } else if (f.type !== 'BP_HoehenMass') {
           const [cat, name, names, colour] = known;
-          const kinds = names ? list(q.zweckbestimmung || q['zweckbestimmung.allgemein'] || q.artDerFestlegung || q.massnahme || q.typ).filter((c) => c !== '9999' || names === WAYS) : [];
+          const kinds = names ? (older.some((k) => q[k]) ? ['zweckbestimmung'].concat(older).flatMap((k) => list(q[k])) : list(q.zweckbestimmung || q['zweckbestimmung.allgemein'] || q.artDerFestlegung || q.massnahme || q.typ)).filter((c) => c !== '9999' || names === WAYS) : [];
           const words = kinds.map((c) => code(names || {}, c)).join(', ');
           // An area lying over the others (flaechenschluss false) is no use of its own.
           const use = !!colour && flat && str(q.flaechenschluss) !== 'false';
@@ -309,6 +313,6 @@
       return { plan, rows, plans: plans.length, sheets: sheetsOf(plans[0], features, /^(BP_Bereich|\w+_Raster\w+)$/) };
     }
 
-    return { sniff, versionOf, read, factsOf, addPapers, sheetsOf, unread, editionOf, TOOLS: { str, num, list, said, spoken, code }, TABLES: { CLASSES, ZONES, KINDS, SPECIAL, STATUS, UNSAID, TYPES, BAUWEISE, BEBAUUNG, BORDER, TOPS, FROM }, heightOf, isHeight, OBJECTS, HEADINGS: H, HEIGHTS, GROUND };
+    return { sniff, versionOf, read, factsOf, addPapers, sheetsOf, unread, editionOf, characterOf, TOOLS: { str, num, list, said, spoken, code }, TABLES: { CLASSES, ZONES, KINDS, SPECIAL, STATUS, UNSAID, TYPES, BAUWEISE, BEBAUUNG, BORDER, TOPS, FROM }, heightOf, isHeight, OBJECTS, HEADINGS: H, HEIGHTS, GROUND };
   });
 })();

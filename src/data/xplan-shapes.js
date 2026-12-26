@@ -121,12 +121,12 @@
       const e = shapeNode(doc, n); const inner = []; const drop = (/** @type {any} */ x) => { const pad = docs.indentAt(doc.text, x.start); inner.push({ at: x.start - pad.length - n.start, del: doc.text.slice(x.start - pad.length, x.end), ins: '' }); }; const how = edit.howOf(doc, e);
       for (const x of n.children) { if (x === e.parent) inner.push({ at: e.start - n.start, del: doc.text.slice(e.start, e.end), ins: edit.geometryText(doc, g, how.how, how) }); else if (x.local === 'boundedBy' || (x.local === 'wirdDargestelltDurch' && target(x))) drop(x); else for (const y of docs.all(x)) if (docs.idOf(y)) { const tag = doc.text.slice(y.start, y.bare ? y.end : y.open); const at = /(\s(?:\w+:)?id=)(["'])[^"']*\2/.exec(tag); if (at) inner.push({ at: y.start - n.start + at.index, del: at[0], ins: `${at[1]}"${edit.newId()}"` }); } }
       const text = docs.splice(doc.text.slice(n.start, n.end), inner).text.replace(/^(<[^>]*?\s(?:\w+:)?id=)(["'])[^"']*\2/, (_all, /** @type {string} */ a) => `${a}"${id}"`);
-      const parts = props(doc, n, 'gehoertZuBereich').map((/** @type {any} */ r) => doc.byId.get(target(r))).filter(Boolean); return { body: text, parts };
+      const parts = n.children.filter((/** @type {any} */ r) => names.isPartProp(r.local)).map((/** @type {any} */ r) => doc.byId.get(target(r))).filter(Boolean); return { body: text, parts };
     }
     /** The new objects written, each in its member and named by its part. @param {any} doc @param {any} n @param {Array<{id: string, g: any}>} list */
     function copies(doc, n, list) {
       if (!list.length) return []; const made = list.map((x) => Object.assign(copyOf(doc, n, x.g, x.id), x)); const out = []; const parts = new Set(made.flatMap((x) => x.parts));
-      for (const b of parts) out.push(edit.insert(doc, b, 'planinhalt', names.orderOf(b.local, doc.version), made.map((x) => `<${doc.x}planinhalt${edit.href(doc, x.id)}/>`))); const first = edit.member(doc, made[0].body); out.push(Object.assign(first, { ins: made.map((x) => edit.member(doc, x.body).ins).join('') })); return out;
+      const down = names.contentProp(n.local, doc.version); for (const b of parts) out.push(edit.insert(doc, b, down, names.orderOf(b.local, doc.version), made.map((x) => `<${doc.x}${down}${edit.href(doc, x.id)}/>`))); const first = edit.member(doc, made[0].body); out.push(Object.assign(first, { ins: made.map((x) => edit.member(doc, x.body).ins).join('') })); return out;
     }
     const idsFor = (/** @type {any} */ doc, /** @type {any} */ c, /** @type {number} */ n) => Array.from({ length: n }, (_v, i) => { const id = c.as ? String(c.as) + (i ? '_' + (i + 1) : '') : edit.newId(); if (doc.byId.has(id) || !/^[A-Za-z_][\w.-]*$/.test(id)) throw new Error(t('xplan.err.id', { id })); return id; });
     const kept = (/** @type {any[]} */ parts) => parts.length === 1 ? { type: 'Polygon', coordinates: parts[0] } : { type: 'MultiPolygon', coordinates: parts };

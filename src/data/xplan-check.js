@@ -71,10 +71,10 @@
         if (!docs.idOf(n)) say('wrong', 'noid', n);
         for (const e of docs.all(n)) {
           const at = edit.target(e); if (!at) continue; const to = ids.get(at); if (!to) { say('wrong', 'lost', n, { name: e.local, value: at }); continue; } if (e.parent !== n || e.name !== doc.x + e.local) continue;
-          const right = e.local === 'gehoertZuBereich' || e.local === 'bereich' ? /_Bereich$/.test(to.local) : e.local === 'refTextInhalt' || e.local === 'texte' ? names.isText(to.local) : e.local === 'gehoertZuPlan' ? names.isPlan(to.local) || /_Plan$/.test(to.local) : true; if (!right) say('wrong', 'sort', n, { name: e.local, value: to.local });
+          const right = names.isPartProp(e.local) || e.local === 'bereich' ? /_Bereich$/.test(to.local) : e.local === 'refTextInhalt' || e.local === 'texte' ? names.isText(to.local) : e.local === 'gehoertZuPlan' ? names.isPlan(to.local) || /_Plan$/.test(to.local) : true; if (!right) say('wrong', 'sort', n, { name: e.local, value: to.local });
         }
         // An object of a part of the plan is named by both, for the standard has the reference both ways.
-        for (const e of edit.props(doc, n, 'gehoertZuBereich')) { const b = ids.get(edit.target(e)); if (b && !edit.props(doc, b, 'planinhalt').some((/** @type {any} */ x) => edit.target(x) === docs.idOf(n))) say('look', 'oneway', n, { value: docs.idOf(b) }); }
+        for (const e of n.children.filter((/** @type {any} */ c) => c.name === doc.x + c.local && names.isPartProp(c.local) && !names.isText(n.local))) { const b = ids.get(edit.target(e)); if (b && !b.children.some((/** @type {any} */ x) => names.isContentProp(x.local) && edit.target(x) === docs.idOf(n))) say('look', 'oneway', n, { value: docs.idOf(b) }); }
       }
       // Properties: their order and values, for the classes the app knows.
       for (const n of doc.list) {
@@ -85,7 +85,7 @@
           if (c.local === 'hoehenangabe' && c.children[0]) for (const h of c.children[0].children) if (/^h(Min|Max|Zwingend)?$/.test(h.local)) { const bad = wrongValue(doc, h, { sort: 'number', uom: 'm' }, version); if (bad) say('wrong', 'value.' + bad, n, { name: h.local, value: docs.textOf(doc.text, h) || h.attrs.uom || '' }); }
         }
         for (const name of names.writable(n.local, version)) if (names.propOf(n.local, name, version).must && !edit.props(doc, n, name).length) say('wrong', 'missing', n, { name });
-        const pu = names.purposeOf(n.local, version); if (pu) for (const c of edit.props(doc, n, pu.name)) { const v = pu.wrap ? docs.child(c.children[0] || null, 'allgemein') : c; if (v && !names.codesOf(pu.list, version).includes(docs.textOf(doc.text, v))) say('wrong', 'value.code', n, { name: pu.name, value: docs.textOf(doc.text, v) }); }
+        const pu = names.purposeOf(n.local, version); if (pu) for (const x of edit.purposesOf(doc, n)) { const fine = pu.all.length > 1 && pu.all.includes('besondereZweckbestimmung') ? /Besond|besondere/.test(x.el.local) === x.code.length > 4 : true; if (x.code && (!fine || !names.codesOf(pu.list, version).includes(x.code))) say('wrong', 'value.code', n, { name: x.el.local, value: x.code }); }
       }
       // Shapes, and whether the covering areas cover.
       const plans = []; const covers = []; let whole = true;

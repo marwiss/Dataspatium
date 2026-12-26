@@ -361,7 +361,7 @@
             f('name', { label: t('newgermanplan.name'), placeholder: t('newgermanplan.default.' + v.kind) }), f('number', { label: t('newgermanplan.number') }),
             f('municipality', { label: t('newgermanplan.municipality') }), f('municipality_code', { label: t('newgermanplan.code'), help: t('newgermanplan.code.help') }),
             f('crs', { label: t('newplan.crs'), help: t('newgermanplan.crs.help') }, maker.CRS.map((code) => ({ value: 'EPSG:' + code, label: geo.crsText(code) }))),
-            again(f('version', { label: t('newgermanplan.version'), help: t('newgermanplan.version.help') }, D.require('data/xplan-names').VERSIONS.map((x) => ({ value: x, label: 'XPlanGML ' + x })))),
+            again(f('version', { label: t('newgermanplan.version'), help: t('newgermanplan.version.help') }, D.require('data/xplan-new').VERSIONS.map((x) => ({ value: x, label: 'XPlanGML ' + x })))),
           ],
           make: () => maker.create(Object.assign({}, v)),
           after: (done) => [{ key: 'draw', label: 'newgermanplan.draw', icon: 'pencil', store: { openDrawing: { datasetId: done.id } } }],

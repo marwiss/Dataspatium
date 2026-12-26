@@ -18,7 +18,7 @@
     /** What reads and changes the file's text, loaded with the first change (the group 'xplan'). */
     const parts = () => D.ensure(['xplan'], () => ({ docs: D.require('data/xplan-doc'), edit: D.require('data/xplan-edit') }));
     /** The versions whose plans the app changes (data/xplan-names VERSIONS; a test keeps them equal). */
-    const VERSIONS = ['5.0', '5.1', '5.2', '5.3', '5.4', '6.0', '6.1'];
+    const VERSIONS = ['4.0', '4.1', '5.0', '5.1', '5.2', '5.3', '5.4', '6.0', '6.1'];
     /** The changed file's sort in `_files`. */
     const KIND = files.CHANGED;
     /** A larger plan is shown and handed on, but not changed: every change reads the whole file again. */

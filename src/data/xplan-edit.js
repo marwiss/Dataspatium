@@ -84,13 +84,16 @@
     function setPurpose(/** @type {any} */ doc, /** @type {any} */ c) {
       const n = nodeOf(doc, c.id); const p = names.purposeOf(n.local, doc.version); if (!p) throw new Error(t('xplan.err.prop', { name: 'zweckbestimmung', cls: n.local, version: doc.version }));
       const codes = Array.from(new Set((c.codes || []).map(String))); for (const x of codes) written({ sort: 'code', list: p.list }, p.name, x, doc.version);
-      if (codes.length > 1 && !names.manyPurposes(n.local, doc.version)) throw new Error(t('xplan.err.one', { name: p.name, version: doc.version }));
-      const had = props(doc, n, p.name); const codeOf = (/** @type {any} */ x) => { if (!p.wrap) return docs.textOf(doc.text, x); const a = docs.child(x.children[0] || null, 'allgemein'); return a ? docs.textOf(doc.text, a) : ''; };
-      const kept = new Set(); const out = [];
-      for (const x of had) { const k = codeOf(x); if (codes.includes(k) && !kept.has(k)) kept.add(k); else out.push(gone(doc, x)); }
-      const fresh = codes.filter((x) => !kept.has(x)); if (fresh.length) out.push(insert(doc, n, p.name, orderFor(doc, n), fresh.map((x) => element(doc, p.name, purposeText(doc, p, x)))));
-      return out;
+      const at = names.purposeProps(n.local, doc.version, codes); if (!at) throw new Error(t(names.manyPurposes(n.local, doc.version) ? 'xplan.err.room' : 'xplan.err.one', { name: p.name, version: doc.version }));
+      const had = purposesOf(doc, n); const kept = new Set(); const out = []; const stay = new Set(at.map((x) => x.join()));
+      // What is written where it should be stays as it is; in 4.0 each has a place of its own.
+      for (const x of had) { const k = [x.el.local, x.code].join(); if (stay.has(k) && !kept.has(k)) kept.add(k); else out.push(gone(doc, x.el)); }
+      const order = orderFor(doc, n); const fresh = at.filter((x) => !kept.has(x.join())); const put = []; for (const name of order.filter((k) => fresh.some((x) => x[0] === k))) put.push(insert(doc, n, name, order, fresh.filter((x) => x[0] === name).map((x) => element(doc, name, purposeText(doc, p, x[1])))));
+      // What comes in stands before what goes at the same place.
+      return put.concat(out);
     }
+    /** What an area is for: each code with its element, from every property that may hold one. @param {any} doc @param {any} n @returns {Array<{el: any, code: string}>} */
+    function purposesOf(doc, n) { const p = names.purposeOf(n.local, doc.version); return !p ? [] : p.all.flatMap((name) => props(doc, n, name)).map((/** @type {any} */ el) => { const v = p.wrap ? docs.child(el.children[0] || null, 'allgemein') : el; return { el, code: v ? docs.textOf(doc.text, v) : '' }; }); }
     const purposeText = (/** @type {any} */ doc, /** @type {any} */ p, /** @type {string} */ code) => (p.wrap ? element(doc, p.wrap, element(doc, 'allgemein', code)) : code);
 
     /** The parts of a height that the app writes. */
@@ -101,6 +104,7 @@
       if (!c.values) return x ? [gone(doc, x)] : [];
       for (const k of Object.keys(c.values)) if (!HEIGHT_PARTS[/** @type {'h'} */ (k)]) throw new Error(t('xplan.err.prop', { name: k, cls: 'XP_Hoehenangabe', version: doc.version }));
       const box = x ? x.children[0] : null; if (x && !box) throw new Error(t('xplan.err.noheight')); const out = []; const fresh = [];
+      if (!box && doc.version < '4.1' && !String(c.values.hoehenbezug || '').trim()) throw new Error(t('xplan.err.from'));
       for (const name of names.HEIGHT) {
         if (!Object.prototype.hasOwnProperty.call(c.values, name)) continue;
         const p = HEIGHT_PARTS[/** @type {'h'} */ (name)]; const v = c.values[name]; const old = box ? props(doc, box, name)[0] : null; const empty = v === null || v === undefined || String(v).trim() === '';
@@ -293,19 +297,19 @@
       const plan = doc.list.find((/** @type {any} */ n) => names.isPlan(n.local)); if (!plan || plan.local.slice(0, 2) !== cls.slice(0, 2)) throw new Error(t('xplan.err.class', { name: cls, version }));
       const part = partOf(doc, c.bereich); const id = c.id ? String(c.id) : uuid(); if (doc.byId.has(id) || !/^[A-Za-z_][\w.-]*$/.test(id)) throw new Error(t('xplan.err.id', { id })); const g = fit(c.geometry); if (!/Polygon/.test(g.type)) throw new Error(t('xplan.err.kind'));
       const model = shapeNode(doc, plan) || shapeNode(doc, doc.list.find((/** @type {any} */ n) => shapeNode(doc, n)) || plan); if (!model) throw new Error(t('xplan.err.noedge'));
-      const run = runs(model)[0]; const how = run ? points(doc, run).how : writing(doc, model, []); const values = Object.assign({ rechtscharakter: '1000' }, version >= '6' && cls === 'FP_BebauungsFlaeche' ? { rechtscharakter: '3000' } : {}, c.values || {}); const order = names.orderOf(cls, version);
-      const made = new Map([['gehoertZuBereich', [`<${doc.x}gehoertZuBereich${href(doc, docs.idOf(part))}/>`]], ['position', [element(doc, 'position', geometryText(doc, g, Object.assign({}, how, { srs: model.attrs.srsName || how.srs, dim: 2 })))]], ['flaechenschluss', [element(doc, 'flaechenschluss', String(c.covers === undefined ? cls !== 'BP_UeberbaubareGrundstuecksFlaeche' : !!c.covers))]]]);
+      const run = runs(model)[0]; const how = run ? points(doc, run).how : writing(doc, model, []); const values = Object.assign({ rechtscharakter: '1000' }, version >= '6' && /^FP_/.test(cls) ? { rechtscharakter: '3000' } : {}, c.values || {}); const order = names.orderOf(cls, version);
+      const [up, down] = [names.partProp(cls, version), names.contentProp(cls, version)]; const made = new Map([[up, [`<${doc.x}${up}${href(doc, docs.idOf(part))}/>`]], ['position', [element(doc, 'position', geometryText(doc, g, Object.assign({}, how, { srs: model.attrs.srsName || how.srs, dim: 2 })))]], ['flaechenschluss', [element(doc, 'flaechenschluss', String(c.covers === undefined ? cls !== 'BP_UeberbaubareGrundstuecksFlaeche' : !!c.covers))]]]);
       for (const [k, v] of Object.entries(values)) { if (v === null || v === undefined || String(v).trim() === '') continue; const p = names.propOf(cls, k, version); if (!p) throw new Error(t('xplan.err.prop', { name: k, cls, version })); made.set(k, [element(doc, k, written(p, k, v, version), p.uom)]); }
-      const pu = names.purposeOf(cls, version); const codes = (c.purpose || []).map(String); if (codes.length) { if (!pu) throw new Error(t('xplan.err.prop', { name: 'zweckbestimmung', cls, version })); if (codes.length > 1 && !names.manyPurposes(cls, version)) throw new Error(t('xplan.err.one', { name: pu.name, version })); made.set(pu.name, codes.map((/** @type {string} */ x) => element(doc, pu.name, purposeText(doc, pu, written({ sort: 'code', list: pu.list }, pu.name, x, version))))); }
+      const pu = names.purposeOf(cls, version); const codes = (c.purpose || []).map(String); if (codes.length) { if (!pu) throw new Error(t('xplan.err.prop', { name: 'zweckbestimmung', cls, version })); const at = names.purposeProps(cls, version, codes); if (!at) throw new Error(t(names.manyPurposes(cls, version) ? 'xplan.err.room' : 'xplan.err.one', { name: pu.name, version })); for (const [name, x] of at) made.set(name, (made.get(name) || []).concat(element(doc, name, purposeText(doc, pu, written({ sort: 'code', list: pu.list }, pu.name, x, version))))); }
       const last = doc.list[doc.list.length - 1]; const pad = last.children[0] ? docs.indentAt(doc.text, last.children[0].start) : ''; const close = pad ? docs.indentAt(doc.text, last.start) : '';
       const body = `<${doc.x}${cls} ${doc.g || 'gml:'}id="${id}">${order.flatMap((k) => made.get(k) || []).map((s) => pad + s).join('')}${close}</${doc.x}${cls}>`;
-      return { id, splices: [insert(doc, part, 'planinhalt', names.orderOf(part.local, version), [`<${doc.x}planinhalt${href(doc, id)}/>`]), member(doc, body)].concat(envelope(doc, { children: [] }, g)) };
+      return { id, splices: [insert(doc, part, down, names.orderOf(part.local, version), [`<${doc.x}${down}${href(doc, id)}/>`]), member(doc, body)].concat(envelope(doc, { children: [] }, g)) };
     }
     /** The areas the app makes new. */
-    const ADDABLE = ['BP_BaugebietsTeilFlaeche', 'BP_UeberbaubareGrundstuecksFlaeche', 'BP_GruenFlaeche', 'BP_GemeinbedarfsFlaeche', 'BP_StrassenVerkehrsFlaeche', 'FP_BebauungsFlaeche'];
+    const ADDABLE = ['BP_BaugebietsTeilFlaeche', 'BP_UeberbaubareGrundstuecksFlaeche', 'BP_GruenFlaeche', 'BP_GemeinbedarfsFlaeche', 'BP_StrassenVerkehrsFlaeche', 'BP_WaldFlaeche', 'BP_LandwirtschaftsFlaeche', 'FP_BebauungsFlaeche', 'FP_Gruen', 'FP_Gemeinbedarf', 'FP_WaldFlaeche', 'FP_LandwirtschaftsFlaeche', 'FP_Landwirtschaft'];
     function addText(/** @type {any} */ doc, /** @type {any} */ c) {
-      const plan = doc.list.find((/** @type {any} */ n) => names.isPlan(n.local)); if (!plan) throw new Error(t('xplan.err.root')); const cls = doc.version >= '6' ? 'XP_TextAbschnitt' : plan.local.slice(0, 2) + '_TextAbschnitt'; const id = c.id ? String(c.id) : uuid(); if (doc.byId.has(id) || !/^[A-Za-z_][\w.-]*$/.test(id)) throw new Error(t('xplan.err.id', { id }));
-      const values = Object.assign({ rechtscharakter: doc.version >= '6' && plan.local[0] === 'F' ? '3000' : '1000' }, c.values || {}); if (!String(values.text || '').trim()) throw new Error(t('xplan.err.notext'));
+      const plan = doc.list.find((/** @type {any} */ n) => names.isPlan(n.local)); if (!plan) throw new Error(t('xplan.err.root')); const cls = names.textClass(plan.local, doc.version); const id = c.id ? String(c.id) : uuid(); if (doc.byId.has(id) || !/^[A-Za-z_][\w.-]*$/.test(id)) throw new Error(t('xplan.err.id', { id }));
+      const values = Object.assign(names.propOf(cls, 'rechtscharakter', doc.version) ? { rechtscharakter: doc.version >= '6' && plan.local[0] === 'F' ? '3000' : '1000' } : {}, c.values || {}); if (!String(values.text || '').trim()) throw new Error(t('xplan.err.notext'));
       const made = names.orderOf(cls, doc.version).filter((k) => values[k] !== undefined && values[k] !== null && String(values[k]).trim() !== '').map((k) => { const p = names.propOf(cls, k, doc.version); if (!p) throw new Error(t('xplan.err.prop', { name: k, cls, version: doc.version })); return element(doc, k, written(p, k, values[k], doc.version)); });
       const last = doc.list[doc.list.length - 1]; const pad = last.children[0] ? docs.indentAt(doc.text, last.children[0].start) : ''; const close = pad ? docs.indentAt(doc.text, last.start) : '';
       const areas = (c.for || []).map((/** @type {any} */ a) => nodeOf(doc, a)); const to = areas.length ? areas.map((/** @type {any} */ a) => insert(doc, a, 'refTextInhalt', orderFor(doc, a), [`<${doc.x}refTextInhalt${href(doc, id)}/>`])) : [insert(doc, plan, 'texte', orderFor(doc, plan), [`<${doc.x}texte${href(doc, id)}/>`])];
@@ -369,6 +373,6 @@
       }
       return out;
     }
-    return { newId: uuid, crsOf, settle, open, edits, change, patch, compare, ADDABLE, curved, borrowed, shapeNode, props, target, runs, points, sameUnit, near, areaOf, ready, nodeOf, inherited, words, fit, writeRun, geometryText, howOf, degreesOf, elements, follow, href, member, insert, remove, redraw: shapeOf, CURVED };
+    return { newId: uuid, crsOf, settle, open, edits, change, patch, compare, ADDABLE, purposesOf, curved, borrowed, shapeNode, props, target, runs, points, sameUnit, near, areaOf, ready, nodeOf, inherited, words, fit, writeRun, geometryText, howOf, degreesOf, elements, follow, href, member, insert, remove, redraw: shapeOf, CURVED };
   });
 })();

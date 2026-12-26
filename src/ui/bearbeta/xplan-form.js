@@ -59,7 +59,7 @@
         const parts = [h('p', { class: 'dm-small', 'data-xplan-object': cls, text: names.isPlan(cls) ? wordOf(cls === 'BP_Plan' ? 'bpType' : 'fpType', now('planArt'), version) || cls : names.isText(cls) ? 'Textabschnitt' : classWord(cls) })]; const box = h('div', { class: 'dm-stack-sm' }, fields.map((f) => f.el)); parts.push(box);
         const pu = names.purposeOf(cls, version); let purposes = null;
         if (pu) {
-          const had = edit.props(doc, node, pu.name).map((/** @type {any} */ x) => { const v = pu.wrap ? docs.child(x.children[0] || null, 'allgemein') : x; return v ? docs.textOf(doc.text, v) : ''; }).filter(Boolean); const many = names.manyPurposes(cls, version); const count = many ? had.length + 1 : 1;
+          const had = edit.purposesOf(doc, node).map((/** @type {any} */ x) => x.code).filter(Boolean); const many = names.manyPurposes(cls, version); const count = many ? had.length + 1 : 1;
           const list = names.codesOf(pu.list, version).filter((c) => wordOf(pu.list, c, version) || had.includes(c)).map((c) => ({ value: c, label: wordOf(pu.list, c, version) || c }));
           const els = Array.from({ length: count }, (_v, i) => { const el = /** @type {any} */ (h('dm-select', { label: names.labelOf(pu.name) + (count > 1 ? ' ' + (i + 1) : ''), 'data-xplan-purpose': String(i) })); el.options = [{ value: '', label: t('xplan.none') }].concat(list); el.value = had[i] || ''; return el; }); box.append(...els);
           purposes = { had, value: () => Array.from(new Set(els.map((el) => String(el.value || '')).filter(Boolean))) };
@@ -163,7 +163,7 @@
       }
       function textName(/** @type {any} */ x) { const say1 = (/** @type {string} */ k) => { const p = edit.props(s.doc, x, k)[0]; return p ? docs.textOf(s.doc.text, p) : ''; }; const name = [say1('schluessel'), say1('text')].filter(Boolean).join(' ') || docs.idOf(x); return name.length > 70 ? name.slice(0, 69) + '…' : name; }
       /** The classes a new area of the plan can have. @returns {string[]} */
-      function addable() { const plan = s.doc.list.find((/** @type {any} */ n) => names.isPlan(n.local)); if (plan && !edit.shapeNode(s.doc, plan)) return [EDGE]; return edit.ADDABLE.filter((c) => plan && c.slice(0, 2) === plan.local.slice(0, 2) && !names.absent(c, s.doc.version)); }
+      function addable() { const plan = s.doc.list.find((/** @type {any} */ n) => names.isPlan(n.local)); if (plan && !edit.shapeNode(s.doc, plan)) return [EDGE]; const list = edit.ADDABLE.filter((c) => plan && c.slice(0, 2) === plan.local.slice(0, 2) && !names.absent(c, s.doc.version)); return list.filter((c, i) => list.findIndex((x) => classWord(x) === classWord(c)) === i); }
       /** A new area, and a new written provision. */
       function newPart() {
         const doc = s.doc; const list = addable(); if (!list.includes(s.newClass)) s.newClass = list[0] || '';
