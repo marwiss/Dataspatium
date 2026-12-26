@@ -73,8 +73,9 @@
     const near = (a, b) => [{ kind: 'section', id: 'A', axis: 'x', at: a }, { kind: 'section', id: 'B', axis: 'x', at: a + 0.5 }, { kind: 'section', id: 'C', axis: 'y', at: b }, { kind: 'section', id: 'D', axis: 'y', at: b + 0.5 }];
     const plans = (more) => ['walls', 'both', 'rooms'].flatMap((measures) => more.map((x) => ({ kind: 'plan', storey: 'Plan 1', measures, ...x })));
     try {
-      for (const [name, text, drawings] of [['Litet hus', D.require('tests/fixtures/drawing-house').ifcText({}), plans([{}, { scale: 100 }]).concat(near(4, 3))], ['Stort plan', D.require('tests/fixtures/flats-storey').text(), plans([{ paper: 'A1' }, {}]).concat(near(8, 5))]]) {
-        const ds = await D.require('io/import').run(new File([text], name + '.ifc'), { format: 'model' }, null, name); made.push(ds.id); const list = (await sheets.sheetsOf(await datasets.get(ds.id), { drawings })).sheets.slice(0, 6);
+      for (const [name, text, drawings] of [['Litet hus', D.require('tests/fixtures/drawing-house').ifcText({}), plans([{}, { scale: 100 }]).concat(near(4, 3))], ['Stort plan', D.require('tests/fixtures/flats-storey').text(), plans([{ paper: 'A1' }, {}]).concat(near(8, 5))],
+        ['FZK-Haus', new TextDecoder('latin1').decode(await D.assets.load('presets/exempeldata/ac20-fzk-haus.ifc')), ['walls', 'both'].map((measures) => ({ kind: 'plan', storey: 'Erdgeschoss', measures })).concat(/** @type {any} */ ([{ kind: 'section', id: 'A', axis: 'y' }, { kind: 'section', id: 'B', axis: 'x' }]))]]) {
+        const ds = await D.require('io/import').run(new File([text], name + '.ifc'), { format: 'model' }, null, name); made.push(ds.id); const list = (await sheets.sheetsOf(await datasets.get(ds.id), { drawings })).sheets.filter((o) => o.drawing.kind === 'plan');
         for (const o of list) {
           const svg = page.build(o).pages[0]; const got = overlaps(svg); const what = `${name} ${o.drawing.measures} 1:${o.scale}`; said.push(`${what}: ${got.texts.length} texts`);
           for (const x of got.out) wrong.push(`${what}: ${x}`); for (const f of clashes.ofPage(svg).found.filter((x) => x.check === 'T01')) wrong.push(`${what}: ${f.check} ${f.text} ${f.other || ''}`);

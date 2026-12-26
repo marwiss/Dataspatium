@@ -389,12 +389,12 @@
     /**
      * Where each door's and window's tag stands (P-1141): beside its opening toward the building's middle, else on its other side, past its leaf's swing or
      * further out, the first place that no line crosses and nothing else is written at. @param {any[]} fills fillsOf's @param {number[]} middle
-     * @param {{scale: number, k: number, within: (p: number[]) => boolean, lines: () => number[], taken: number[][]}} o taken as keynotesOf's boxes @returns {Map<any, number[]>}
+     * @param {{scale: number, k: number, within: (p: number[]) => boolean, lines: () => number[], taken: number[][], chains?: number[][], left?: Set<any>}} o left takes those with no room; taken as keynotesOf's boxes, chains where the measures along the sides are written, on the paper @returns {Map<any, number[]>}
      */
     function tagPlaces(fills, middle, o) {
       const out = new Map(); const list = fills.filter((f) => f.label); if (!list.length) return out;
       const f = 1000 / o.scale; const k = Math.max(1, o.k); const near = roomFor.nearOf(o.lines()); const far = (q) => Math.hypot(q[0] - middle[0], q[1] - middle[1]);
-      const taken = o.taken.map((b) => [b[0] * f - b[2], -b[1] * f - b[3], b[0] * f + b[4], -b[1] * f + b[5]]);
+      const taken = o.taken.map((b) => [b[0] * f - b[2], -b[1] * f - b[3], b[0] * f + b[4], -b[1] * f + b[5]]).concat(o.chains || []);
       for (const x of list) {
         const size = roomFor.sizeOf(x.label, k); const places = far(x.at[0]) <= far(x.at[1]) ? x.at.slice() : x.at.slice().reverse();
         if (x.ends) {
@@ -404,12 +404,14 @@
           const ways = [1, -1].map((s) => [s, Math.max(0, ...reach.map((v) => v * s)) + half + 0.8 / f]); if (places[0] === x.at[1]) ways.reverse();
           for (const step of [0, 2.5, 5, 8]) for (const [s, d] of ways) places.push([m[0] + n[0] * s * (d + (step * k) / f), m[1] + n[1] * s * (d + (step * k) / f)]);
           // Beside the opening along its wall, where another's stands straight out from it.
-          const beside = (Math.abs(n[1]) * size[0] + Math.abs(n[0]) * size[1]) / f; for (const q of [0.6, -0.6, 1.1, -1.1, 0.3, -0.3, 1.6, -1.6]) for (const [s, d] of ways) places.push([m[0] + n[0] * s * d - n[1] * q * beside, m[1] + n[1] * s * d + n[0] * q * beside]);
+          const beside = (Math.abs(n[1]) * size[0] + Math.abs(n[0]) * size[1]) / f; for (const step of [0, 2.5]) for (const q of [0.6, -0.6, 1.1, -1.1, 0.3, -0.3, 1.6, -1.6, 2.4, -2.4, 3.2, -3.2]) for (const [s, d0] of ways) { const d = d0 + (step * k) / f; places.push([m[0] + n[0] * s * d - n[1] * q * beside, m[1] + n[1] * s * d + n[0] * q * beside]); }
         }
         const mm2 = places.filter((p) => o.within(p)).map((p) => [p[0] * f, -p[1] * f]); if (!mm2.length) { out.set(x.id, places[0]); continue; }
         const lines = near(mm2[0], 60 * k); const box = (p) => sheetApart.boxed(roomFor.around(p, size)); const by = taken.filter((b) => Math.abs((b[0] + b[2]) / 2 - mm2[0][0]) < 60 * k + b[2] - b[0] && Math.abs((b[1] + b[3]) / 2 - mm2[0][1]) < 60 * k + b[3] - b[1]);
         // The first that is free, else the one that lies least on what is written.
-        const cost = (p) => by.reduce((sum, b) => sum + Math.max(0, sheetApart.depth(box(p), sheetApart.boxed(b))), 0) + (roomFor.crosses(lines, p, size) ? 0.5 : 0); let c = mm2[0]; let least = Infinity; for (const p of mm2) { const v = cost(p); if (v < least) { least = v; c = p; } if (!v) break; } taken.push(roomFor.around(c, size)); out.set(x.id, [c[0] / f, -c[1] / f]);
+        const cost = (p) => by.reduce((sum, b) => sum + Math.max(0, sheetApart.depth(box(p), sheetApart.boxed(b))), 0) + (roomFor.crosses(lines, p, size) ? 0.5 : 0); let c = mm2[0]; let least = Infinity; for (const p of mm2) { const v = cost(p); if (v < least) { least = v; c = p; } if (!v) break; }
+        // The boxes have a little air of their own: deeper than that a tag cannot be read, and is left out and counted.
+        if (o.left && least > 0.5 && cost(c) - (roomFor.crosses(lines, c, size) ? 0.5 : 0) > 0.5 * k) { o.left.add(x.id); continue; } taken.push(roomFor.around(c, size)); out.set(x.id, [c[0] / f, -c[1] / f]);
       }
       return out;
     }
@@ -580,10 +582,15 @@
         put.push([at - w / 2, at + w / 2, row]); return { shift: at - mid, out: 1.5 + row * 2.8 * k };
       });
     }
-    /** The lines of a chain on the paper: its own and those from the building to it. @param {any} chain @param {number[]} ext @param {number} off @param {number} f millimetres on the paper for a metre */
+    /** The lines of a chain on the paper: those from the building to it, the slashes at its ends and its own last. @param {any} chain @param {number[]} ext @param {number} off @param {number} f millimetres on the paper for a metre */
     function chainLines(chain, ext, off, f) {
       const flat = chain.side[1] === 'y'; const at = ext[{ '-x': 0, '-y': 1, '+x': 2, '+y': 3 }[chain.side]] * f * (flat ? -1 : 1); const out = chain.side === '-y' || chain.side === '+x' ? 1 : -1; const pt = (v, d) => (flat ? [v * f, at + out * d] : [at + out * d, -v * f]);
-      return chain.at.flatMap((v) => [...pt(v, 1.5), ...pt(v, off + 1.2)]).concat(pt(chain.at[0], off), pt(chain.at[chain.at.length - 1], off));
+      return chain.at.flatMap((v) => [...pt(v, 1.5), ...pt(v, off + 1.2), ...pt(v - 0.9 / f, off - 0.9), ...pt(v + 0.9 / f, off + 0.9), ...pt(v - 0.9 / f, off + 0.9), ...pt(v + 0.9 / f, off - 0.9)]).concat(pt(chain.at[0], off), pt(chain.at[chain.at.length - 1], off));
+    }
+    /** Where a chain's measures are written, as a strip along it on both sides of its line, on the paper. @param {any} chain @param {number[]} ext @param {number} off @param {number} f @param {number} k */
+    function chainBoxes(chain, ext, off, f, k) {
+      const l = chainLines(chain, ext, off, f).slice(-4); const flat = chain.side[1] === 'y'; const wide = flat ? [0, 3.4 * k] : [3.4 * k, 0];
+      return [[Math.min(l[0], l[2]) - wide[0], Math.min(l[1], l[3]) - wide[1], Math.max(l[0], l[2]) + wide[0], Math.max(l[1], l[3]) + wide[1]]];
     }
     /** How much further out the next chain stands for one whose short steps have their measures in rows (P-2967). @param {any} chain @param {number} f @param {number} k */
     function rowsRoom(chain, f, k) {
@@ -939,7 +946,11 @@
       const room = axes.length || fronts.length || spill || neighbours || crossed.length ? (at) => { const g = gridAt(at); const need = g ? g.need.slice() : [0, 0, 0, 0]; if (neighbours) for (const side of ['-x', '-y', '+x', '+y']) need[SIDE_AT[side]] = Math.max(need[SIDE_AT[side]], past(side, at) + 2); crossedNeed(at).forEach((v, i) => { need[i] = Math.max(need[i], v); }); for (const x of viewsAt(at, g)) need[SIDE_AT[x.view.side]] = Math.max(need[SIDE_AT[x.view.side]], x.off + sheetMarks.TALL * big); return sheetLinks.wider(need, spill, at); } : null;
       let L = parts.layoutOf(ext, d, room);
       // The drawing's scale goes before the marks' room: where they would make it smaller, or leave the frame, they stand as near as the margin has them.
-      if (crossed.length) { tight = true; const near = parts.layoutOf(ext, d, room); if (near.scale < L.scale || (near.fits && !L.fits)) L = near; else tight = false; }
+      if (crossed.length) { tight = true; const near = parts.layoutOf(ext, d, room); if (near.scale < L.scale || (near.fits && !L.fits)) {
+          // The margin is air: where the frame holds the marks outside the measures at that scale, over the declaration, they stand there all the same (P-2967).
+          tight = false; const wide = parts.layoutOf(ext, Object.assign({}, d, { scale: near.scale }), room); const need = room ? room(near.scale) : [0, 0, 0, 0]; const m = (parts.marginOf(near.scale, !!box) * 1000) / near.scale; const tall = ((ext[3] - ext[1]) * 1000) / near.scale + Math.max(m, need[1]) + Math.max(m, need[3]);
+          if (!d.cell && wide.fits && tall <= parts.frameOf(wide.paper, wide.orientation).h - parts.FREE_BELOW) L = wide; else { tight = true; L = near; }
+        } else tight = false; }
       if (o.measure) return laidOut(ext, room, d, L);
       const scale = L.scale; const grid = gridAt(scale);
       // A wall along the whole of a side is as long as the overall measure there, which stands once (P-2941).
@@ -948,7 +959,7 @@
       const rooms = (storey.rooms || []).map((r) => ({ name: String(r.name || ''), area: Math.round(areaOf(r.tris) * 10) / 10, at: middleOf(r.tris), outline: r.outline, height: r.height, paint: o.colours ? o.colours(r.id) : null, tag: (o.tags && o.tags.get(r.id)) || null })).filter((r) => !box || !r.at || within(r.at));
       for (const r of rooms) r.lines = nameLines(r, 1000 / scale, k);
       const beyond = crowded(measuredAt(lone, middle, scale, big), scale, big);
-      const insides = wanted('rooms') ? rooms.map((r) => parts.roomMeasures(r.outline || [], ringsOf, beyond).filter((m) => within(m.a) && within(m.b))) : []; yield; yield* clearing(rooms, signs, insides.flat(), scale, k, S0 ? sheetServices.clutter(S0.read, d.services, { ...S0, scale, k }) : null);
+      const insides = wanted('rooms') ? rooms.map((r) => parts.roomMeasures(r.outline || [], ringsOf, beyond).filter((m) => within(m.a) && within(m.b))) : []; yield; yield* clearing(rooms, signs, insides.flat(), scale, k, S0 ? sheetServices.clutter(S0.read, d.services, { ...S0, scale, k }) : { boxes: [], lines: (o.cuts || []).map((c) => c.segments).concat(ceiling ? [] : fills.flatMap((x) => x.lines.map(roomFor.chain))) });
       const details = detailsOf(o.details, whole, o.sheet);
       const paint = o.paint && !S0 ? (m) => o.paint(m, scale) : null;
       const total = rooms.reduce((s, r) => s + r.area, 0);
@@ -964,7 +975,8 @@
       const roomBoxes = rooms.filter((r) => r.at).map((r) => { const w = Math.max(8, 0.9 * Math.max(...r.lines.map((x) => x.length)) + 2) * k; return [r.at[0], r.at[1], w, (4 + (r.lines.length - 1) * NAME_LINE) * k, w, (4 + (r.tag ? r.tag.lines.length * sheetTags.LINE : 0)) * k]; });
       const lines = () => roomFor.linesOf((o.cuts || [{ segments: storey.walls }]).map((c) => c.segments).concat(fills.flatMap((f) => f.lines.map(roomFor.chain)), measuredAt(lone, middle, scale, big)), scale);
       const lined = o.interiors && o.interiors.length || d.signs || fills.some((f) => f.label) ? lines() : [];
-      const beside = ceiling ? new Map() : tagPlaces(fills, middle, { scale, k, within, lines: () => lined, taken: roomBoxes }); const toMiddle = (f) => beside.get(f.id) || f.at[0];
+      const left = new Set(); const beside = ceiling ? new Map() : tagPlaces(fills, middle, { scale, k, within, lines: () => lined.concat(roomFor.linesOf(insides.flat().map((m) => [...m.a, ...m.b]).concat((o.below || []).map((e) => e.edges)), scale), chains.flatMap((c) => chainLines(c, whole, offAt(c.side, scale), 1000 / scale))), taken: roomBoxes, chains: chains.flatMap((c) => chainBoxes(c, whole, offAt(c.side, scale), 1000 / scale, big)).concat(overallAt(scale).flatMap((side) => chainBoxes({ side, at: side[1] === 'y' ? [whole[0], whole[2]] : [whole[1], whole[3]] }, whole, outAt(side, scale), 1000 / scale, big))), left }); if (left.size) { fills.forEach((x, i) => { if (left.has(x.id)) fills[i] = Object.assign({}, x, { label: '' }); }); sections.push({ heading: t('drawing.marks'), lines: [t('drawing.marks.left', { n: left.size })] }); }
+      const toMiddle = (f) => beside.get(f.id) || f.at[0];
       // The walls drawn from inside have their mark in the room (P-1007), clear of its name and the doors' tags.
       const f = 1000 / scale; const roomMarks = ceiling || !(o.interiors || []).length ? [] : sheetMarks.roomsOf(o.interiors.filter((w) => within(w.at)), rooms.filter((x) => x.at && x.outline).map((x) => { const b = roomBoxes.find((q) => q[0] === x.at[0] && q[1] === x.at[1]); return { at: x.at, name: b.slice(2), inside: (p) => interiors.within(x.outline, p[0], p[1]) }; }),
         { scale, k, own: o.sheet && o.sheet[0], lines: lined, taken: roomBoxes.map((b) => [b[0] * f - b[2], -b[1] * f - b[3], b[0] * f + b[4], -b[1] * f + b[5]]).concat(fills.filter((x) => x.label).map((x) => { const p = toMiddle(x); return roomFor.around([p[0] * f, -p[1] * f], roomFor.sizeOf(x.label, big)); })) });
@@ -1060,7 +1072,7 @@
             const sideLines = () => { const q = 1000 / scale; return chains.flatMap((c) => chainLines(c, whole, offAt(c.side, scale), q)).concat(overallAt(scale).flatMap((side) => chainLines({ side, at: side[1] === 'y' ? [whole[0], whole[2]] : [whole[1], whole[3]] }, whole, outAt(side, scale), q))); };
             // From the lines' ends to the frame, which the margin may go outside of.
             const roomOut = () => { const fr = parts.frameOf(L.paper, L.orientation); const m = (parts.marginOf(scale, !!box) * 1000) / scale; return [fr.w, fr.h].map((v, i) => Math.min(m, (v - ((ext[i + 2] - ext[i]) * 1000) / scale) / 2) - 0.7 * m - 0.5); };
-            const zero = toMm([0, 0]); const moved = (b, s) => Object.assign({}, b, { at: [b.at[0] + s * zero[0], b.at[1] + s * zero[1]] }); const markAt = markPlaces(scale, tight ? { lines: sideLines(), room: roomOut(), texts: h.texts.map((b) => moved(b, -1)) } : {});
+            const zero = toMm([0, 0]); const moved = (b, s) => Object.assign({}, b, { at: [b.at[0] + s * zero[0], b.at[1] + s * zero[1]] }); const markAt = markPlaces(scale, tight ? { lines: sideLines(), room: roomOut(), texts: h.texts.map((b) => moved(b, -1)).concat(edgeOf(L, d).below.map(sheetApart.boxed)) } : {});
             crossed.forEach((s, i) => sectionMark(ctx, toMm, s, ext, h, crossedAt(scale).map((v) => (v * scale) / 1000), o.sheet && o.sheet[0], markAt[i], markAt.flatMap((x, j) => (j === i ? [] : x.flatMap((e) => e.boxes.map((b) => moved(b, 1)))))));
             if (S) sheetServices.write(ctx, toMm, S, h);
             if (o.run) D.require('viz/run-marks').draw(ctx, toMm, o.run, ext, h);

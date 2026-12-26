@@ -92,7 +92,7 @@
           for (const way of bare ? [0] : ways) {
             const shift = [n[0] * v, n[1] * v]; const boxes = markBoxes([e[0] + shift[0], e[1] + shift[1]], s.look, s.id, bare ? '' : s.words, o.k, way, n); const far = reach(boxes);
             const on = boxes.reduce((sum, b) => by.reduce((q, x) => q + Math.max(0, depth({ at: b.at, angle: 0, size: [b.size[0] + 2 * AIR, b.size[1] + AIR] }, x)), sum), 0);
-            const cost = on + (lines && boxes.some((b, q) => q !== 1 && roomFor.crosses(lines, b.at, b.size)) ? 0.1 : 0) + (o.room ? Math.max(0, far - (Math.abs(n[0]) > 0.7 ? o.room[0] : o.room[1])) : 0);
+            const cost = on + (lines && boxes.some((b, q) => q !== 1 && roomFor.crosses(lines, b.at, [b.size[0] + 2 * AIR, b.size[1] + 2 * AIR])) ? 0.1 : 0) + (o.room ? Math.max(0, far - (Math.abs(n[0]) > 0.7 ? o.room[0] : o.room[1])) : 0);
             if (cost < least) { least = cost; best = { shift, way, bare, out: Math.max(0, far - usual), boxes }; } if (!cost) break;
           }
           if (!least) break;
