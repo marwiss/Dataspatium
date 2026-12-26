@@ -81,27 +81,74 @@ if not hasattr(_d._IfcRows, "plain"):
   }, 600000);
 
 
-  test('step rows: the models of a preview stay open for the next change of the same file, which then says and writes the same as if they were read, and go before anything else (P-2312)', async (assert) => {
+  test('step rows: the model of a preview stays open for the next change of the same file, which then says and writes the same as if it were read, and goes before anything else (P-2312, P-2979)', async (assert) => {
     if (!await ready()) return 'skipped: Python components not cached (open the page with ?python=1)';
     const ops = D.require('data/ifc-ops'); const recipes = D.require('data/recipes'); const model = D.require('data/model'); const { text, ids } = house(); const id = await read(text, 'öppen');
     const plain = (/** @type {string} */ x) => x.replace(/\d{4}-\d\d-\d\dT[\d:]+/g, 'T').replace(/,\d{10}(?=[,)])/g, ',S'); const told = (/** @type {any} */ r) => { const { times: _t, kept: _k, ...rest } = r; return plain(JSON.stringify(rest)); };
-    const left = async () => { const r = await bridgeOf().engine.evalJson('__import__("json").dumps(len([m for k, m in _dataspatium._ifc_open_kept.items() if k in ("base", "work") and m is not None]))'); return Number(r); };
+    const left = async () => { const r = await bridgeOf().engine.evalJson('__import__("json").dumps(len([m for k, m in _dataspatium._ifc_open_kept.items() if k == "base" and m is not None]))'); return Number(r); };
     const one = [{ tool: 'set_attributes', items: [{ id: ids['Racke 1'], description: 'Räcke åt söder', name: 'Räcket' }] }]; const two = [{ tool: 'set_properties', ids: [ids['Racke 1']], pset: 'SE_Prov', properties: { Uppgift: 'Ny' } }]; const gone = [{ tool: 'delete_elements', ids: [ids['Racke 1']], confirm: true }];
     const look = async (/** @type {any[]} */ steps) => { const x = await ops.previewChangeset(id, steps, { changesetId: 'prov-oppen' }); return { report: told(x.report), text: plain(textOf(x.bytes)), kept: x.report.kept }; };
     const fresh = []; for (const steps of [one, two, gone]) { await bridgeOf().engine.evalJson('_dataspatium._ifc_let_go()'); fresh.push(await look(steps)); }
     await bridgeOf().engine.evalJson('_dataspatium._ifc_let_go()'); const used = [];
     for (const n of [0, 1, 2, 1, 0]) { const x = await look([one, two, gone][n]); used.push(x.kept.used); assert.equal(x.text, fresh[n].text, `the file of ${n}`); assert.equal(x.report, fresh[n].report, `the report of ${n}`); }
-    assert.equal(used[0], 0); assert.ok(used.slice(1).every((n) => n > 0) && used[1] === 2, 'used: ' + used.join(' '));
-    // A change that cannot be taken back leaves one model: the other is read again while nobody waits (P-2940).
-    await look(gone); assert.equal(await bridgeOf().opened, true, 'read again'); assert.equal(await left(), 2);
-    const next = await look(two); assert.equal(next.kept.used, 2, 'both are used'); assert.deepEqual([next.text, next.report], [fresh[1].text, fresh[1].report], 'and say the same');
-    await look(gone); assert.equal((await look(one)).kept.used, 1, 'who comes at once does not wait for it'); assert.equal(await bridgeOf().opened, false);
-    assert.ok(await left() > 0); await bridgeOf().run('1 + 1'); assert.equal(await left(), 0, 'the person\'s code has the memory to itself');
+    assert.deepEqual(used, [0, 1, 1, 0, 1], 'what was removed is not taken back to the file\'s own order');
+    // A change that cannot be taken back leaves no model: it is read again while nobody waits (P-2940).
+    await look(gone); assert.equal(await bridgeOf().opened, true, 'read again'); assert.equal(await left(), 1);
+    const next = await look(two); assert.equal(next.kept.used, 1, 'it is used'); assert.deepEqual([next.text, next.report], [fresh[1].text, fresh[1].report], 'and say the same');
+    await look(gone); assert.equal((await look(one)).kept.used, 0, 'who comes at once does not wait for it'); assert.equal(await bridgeOf().opened, false);
+    // A step that cannot be done leaves the model as it was, for the next one.
+    let said = ''; try { await look([one[0], { tool: 'delete_elements', ids: [999999], confirm: true }]); } catch (err) { said = String((err && err.message) || err); }
+    assert.ok(said, 'refused'); assert.equal(await left(), 1); const after = await look(two); assert.equal(after.kept.used, 1, 'the model is there still'); assert.deepEqual([after.text, after.report], [fresh[1].text, fresh[1].report], 'and is the file\'s');
+    assert.equal(await left(), 1); await bridgeOf().run('1 + 1'); assert.equal(await left(), 0, 'the person\'s code has the memory to itself');
     // Approved after its preview: the same file, the models gone, and another file's change does not use them.
     const seen = await look(one); await recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(one), changeset_id: 'prov-oppen' }); assert.equal(await left(), 0);
     assert.equal(plain(textOf((await model.original(id)).bytes)), seen.text, 'approved as shown'); assert.equal((await look(two)).kept.used, 0, 'the file is another now');
     ops.forgetPreview(); return used.join(' ');
   }, 300000);
+
+  test('step rows: one reading of the file says and writes what two do, whatever the steps are, and a file changed in between is read anew (P-2979)', async (assert) => {
+    if (!await ready()) return 'skipped: Python components not cached (open the page with ?python=1)';
+    const { text, ids } = house(); const bridge = bridgeOf(); await bridge.writeFile('/data/prov/en.ifc', new TextEncoder().encode(text));
+    const r = await bridge.run(`
+import json, re, os, dataspatium as d
+P, OUT, R = "/data/prov/en.ifc", "/data/prov/en-ut.ifc", ${ids['Racke 1']}
+m = d._ifc_open(P); st = m.by_type("IfcBuildingStorey")[0].Name; del m
+wall = {"tool": "create_wall", "storey": st, "start": [0, 0], "end": [5, 0], "thickness": .2, "height": 2.7, "name": "Ny"}
+jobs = {"name": [{"tool": "set_attributes", "items": [{"id": R, "name": "Räcket", "description": "Prov"}]}], "wall": [wall],
+ "door": [wall, {"tool": "create_opening", "wall_id": "new-1", "offset": 1, "width": .9, "height": 2.1, "sill": 0, "fill": "door", "name": "D"}],
+ "height": [wall, {"tool": "edit_element", "id": "new-1", "height": 2.5}], "delete": [{"tool": "delete_elements", "ids": [R], "confirm": True}],
+ "move": [{"tool": "transform_elements", "ids": [R], "dx": .4, "dy": .4, "dz": 0}], "class": [{"tool": "change_class", "ids": [R], "ifc_class": "IfcBuildingElementProxy"}],
+ "pset": [{"tool": "set_properties", "ids": [R], "pset": "Pset_RailingCommon", "properties": {"IsExternal": True}}, {"tool": "set_properties", "ids": [R], "pset": "SE_Prov", "properties": {"Egen": "x"}}],
+ "slab": [{"tool": "create_slab", "storey": st, "outline": [[0, 0], [8, 0], [8, 5], [0, 5]], "thickness": .2, "name": "B"}]}
+S = [json.dumps({"keep": True, "changeset_id": "a"}), json.dumps({"express": True, "changeset_id": "a"})]
+def go(ops, opts):
+    rep = json.loads(d._ifc_changeset(P, json.dumps(ops), OUT, opts)); times = rep.pop("times"); kept = rep.pop("kept", None)
+    same = lambda x: re.sub(r"\\d{4}-\\d\\d-\\d\\dT[\\d:]+", "T", re.sub(r",\\d{10}(?=[,)])", ",S", x))
+    return same(json.dumps(rep, sort_keys=True)), same(open(OUT, encoding="utf-8").read()), "reread" in times, kept
+back, opens, real, out = d._IfcTouched.back, [0], d._ifc_open, {}
+def counted(path):
+    opens[0] += 1
+    return real(path)
+json.dump({"name": "en.ifc", "maxId": 0}, open(P + ".json", "w"))
+try:
+    d._ifc_open = counted
+    for name, ops in jobs.items():
+        for k, opts in enumerate(S):
+            d._ifc_let_go(); d._IfcTouched.back = lambda self: None; opens[0] = 0; two = go(ops, opts); n = opens[0]
+            d._ifc_let_go(); d._IfcTouched.back = back; opens[0] = 0; one = go(ops, opts)
+            out[name + str(k)] = [n, opens[0], one[0] == two[0], one[1] == two[1], one[2], two[2], (one[3] or {}).get("left")]
+    d._ifc_let_go(); go(jobs["name"], S[0]); opens[0] = 0
+    text = open(P, encoding="utf-8").read(); open(P, "w", encoding="utf-8").write(text.replace("'Racke 1'", "'Racke X'")); after = go(jobs["pset"], S[0])
+    out["changed"] = [opens[0], after[3]["used"], "'Racke X'" in after[1]]
+finally:
+    d._IfcTouched.back, d._ifc_open = back, real; d._ifc_let_go()
+print(json.dumps(out))`);
+    const said = r.entries.filter((/** @type {any} */ e) => e.kind !== 'input').map((/** @type {any} */ e) => e.text).join(''); assert.ok(said.includes('{"name0"'), said); const got = JSON.parse(said.slice(said.indexOf('{"name0"')));
+    assert.deepEqual(got.changed, [1, 0, true], 'a file that changed in between is another file'); delete got.changed;
+    for (const [name, x] of Object.entries(got)) assert.deepEqual(x.slice(0, 6), [2, 1, true, true, false, true], `${name}: two readings, one, the same report, the same file`);
+    assert.equal(Object.keys(got).length, 18); assert.deepEqual([got.name0[6], got.wall0[6], got.delete0[6]], [1, 1, 0], 'what was removed leaves no model for the next change');
+    return Object.keys(got).join(' ');
+  }, 600000);
 
   test('step rows: what a change broke is looked for only near what it touched, and is what the whole model says (P-2940)', async (assert) => {
     if (!await ready()) return 'skipped: Python components not cached (open the page with ?python=1)';
@@ -124,7 +171,7 @@ for work in (away, alone, door, twice, empty, same, swap):
     work(m)
     t.let_go(); rows = d._IfcRows(m, t); assert rows.write("/data/prov/hus.ifc", "/data/prov/ut.ifc"), rows.why
     had = d._ifc_integrity(base); whole = [f for k, f in d._ifc_integrity(m).items() if k not in had]
-    guids = {g: n for g, n in d._ifc_guids_after(base, m, t, facts).items() if n}
+    guids = {g: n for g, n in d._ifc_guids_after(m, t, facts)[0].items() if n}
     out.append([work.__name__, d._ifc_integrity_new(base, m, rows.checked()) == whole, guids == d._Rules(m).guids, len(whole), max(guids.values()), facts["guids"] == d._Rules(base).guids])
 print(json.dumps(out))`);
     const said = r.entries.filter((/** @type {any} */ e) => e.kind !== 'input').map((/** @type {any} */ e) => e.text).join(''); assert.ok(said.includes('[['), said); const got = JSON.parse(said.slice(said.indexOf('[[')));
