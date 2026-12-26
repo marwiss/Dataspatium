@@ -26,7 +26,7 @@
         h('div', { class: 'dm-board', 'data-model-board': ds.id }, ids.map((id) => h('section', { class: 'dm-card dm-stack-sm', 'data-board-card': id, 'aria-label': t('board.card.' + id) },
           h('div', { class: 'dm-row-wrap' }, h('h3', { class: 'dm-grow', text: t('board.card.' + id) }),
             ui.button({ label: t('board.open'), size: 'sm', variant: 'ghost', title: t('board.open.' + id), 'data-board-open': id, onClick: () => hooks.open(id) })), bodies.get(id)))));
-      await Promise.all(ids.map(async (id) => {
+      const fill = async (/** @type {string} */ id) => {
         const body = bodies.get(id);
         try {
           const card = await board.card(ds, id);
@@ -41,7 +41,10 @@
           D.log('model-board', id, err);
           if (hooks.isCurrent()) replace(body, h('p', { class: 'dm-error dm-small', text: String((err && err.message) || err) }));
         }
-      }));
+      };
+      // The climate is counted anew by itself once the walls have been read behind the page (analysis/climate-external).
+      if (ids.includes('climate')) D.require('analysis/climate-external').watch(ds.id, host, { alive: () => hooks.isCurrent() && host.isConnected, done: () => { void fill('climate'); } });
+      await Promise.all(ids.map(fill));
       if (hooks.isCurrent()) save.toggleAttribute('disabled', !Array.from(got.values()).some((c) => c.lines.length));
     }
     return { show };

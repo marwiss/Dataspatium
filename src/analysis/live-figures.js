@@ -89,10 +89,10 @@
       const it = await read(id); if (!it.types) it.types = await typesOf(file.bytes);
       const shares = await costShares(file.bytes, it.parts, it.types); return shares.missing ? null : { of: shares.of, currency: shares.unit, name: shares.name || '' };
     }
-    /** What the climate choices give each element, in tonnes. @param {string} id @param {Map<any, any>} parts @returns {Promise<Shares>} */
-    async function climateShares(id, parts) {
+    /** What the climate choices give each element, in tonnes. @param {string} id @param {Map<any, any>} parts @param {boolean} [read_] climate-external decide's `read` @returns {Promise<Shares>} */
+    async function climateShares(id, parts, read_) {
       return D.ensure(['analysera'], async () => {
-        const figures = D.require('analysis/climate-figures'); const now = await figures.of(id); if (!now.db) return { of: new Map(), missing: now.missing, unit: '', rest: 0 };
+        const figures = D.require('analysis/climate-figures'); const now = await figures.of(id, { read: read_ }); if (!now.db) return { of: new Map(), missing: now.missing, unit: '', rest: 0 };
         const of = new Map(); let rest = 0; let any = false;
         for (const r of now.rows) { if (!r.gwp || !figures.inSum(r)) continue; any = true; const v = r.gwp.total / 1000; if (parts.has(r.id)) of.set(r.id, (of.get(r.id) || 0) + v); else rest += v; }
         return any ? { of, unit: 't CO₂e', rest, source: figures.said(now.db, now.decided) } : { of, missing: 'resources', unit: '', rest };
@@ -147,7 +147,7 @@
 
     /**
      * The figures asked for, with the steps of the change set.
-     * @param {string} id the model @param {string[]} list of FIGURES @param {{ops?: any[], storeys?: any[], candidate?: Uint8Array|null}} [o]
+     * @param {string} id the model @param {string[]} list of FIGURES @param {{ops?: any[], storeys?: any[], candidate?: Uint8Array|null, read?: boolean}} [o] `read`: the person has asked for the figures (climate-external decide's)
      * @returns {Promise<{figures: Array<{id: string, value: number|null, before: number|null, unit: string, missing?: string, without?: number, name?: string}>, drafted: number, left: string[]}>}
      */
     async function of(id, list, o = {}) {
@@ -169,8 +169,8 @@
         if (!it.bytes) { figures.push({ id: f, value: null, before: null, unit: '', missing: 'file' }); continue; }
         if (!it.types) it.types = await typesOf(it.bytes);
         // The choices for the materials and the database are not in the model: the figure is read anew when they change.
-        if (f === 'climate') { const now = await stamp(id); if (it.stamp !== now) { delete it.shares.climate; it.stamp = now; } }
-        if (!it.shares[f]) it.shares[f] = f === 'cost' ? costShares(it.bytes, it.parts, it.types) : climateShares(id, it.parts);
+        if (f === 'climate') { const now = await stamp(id) + (o.read ? ':read' : ''); if (it.stamp !== now) { delete it.shares.climate; it.stamp = now; } }
+        if (!it.shares[f]) it.shares[f] = f === 'cost' ? costShares(it.bytes, it.parts, it.types) : climateShares(id, it.parts, o.read);
         const shares = await it.shares[f];
         if (shares.missing) { delete it.shares[f]; figures.push({ id: f, value: null, before: null, unit: '', missing: shares.missing }); continue; }
         if (o.candidate && (!it.fresh || it.fresh.bytes !== o.candidate)) it.fresh = { bytes: o.candidate, types: await typesOf(o.candidate) };
