@@ -123,4 +123,22 @@
     q('[data-draw-start-way="paper"]').click(); await waitFor(plan, 60000, 'the paper'); assert.equal(chosen().name, t('rita.start.paper.name'));
     return 'ok';
   }), 120000);
+  test('rita-start: a plan on a PDF page, from Bygg delar to an approved building in 3D (?python=1)', async (assert) => {
+    let real = false; try { real = new URLSearchParams(location.search).get('python') === '1'; } catch (_e) { /* no address */ }
+    await D.ensure(['bearbeta', 'engines', 'model-new'], () => true); if (!real && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them)';
+    return inRita(assert, async ({ shell, waitFor, q, plan }) => {
+      const doc = await D.require('io/import').runFiles([new File([D.require('tests/fixtures/plan-pdf').pdf()], 'Plan.pdf', { type: 'application/pdf' })], { format: 'documents' }, 'Provblad');
+      const model = (await D.require('data/ifc-new').create({ name: 'Provhuset' })).dataset; const storey = model.model.storeys[0].name;
+      await D.require('data/underlays').write(model.id, [{ dataset: doc.id, kind: 'pdf', file: 'Plan.pdf', page: 1, storey, origin: [0, 0], scale: 100, rotation: 0, opacity: 0.6, visible: true }]);
+      await waitFor(() => shell.store.get().datasets.filter((/** @type {any} */ d) => d.id === doc.id || d.id === model.id).length === 2, 5000, 'listed'); await D.require('data/open-in').open({ store: shell.store, shell }, model.id, { openModelPlan: { datasetId: model.id } }, 'draw');
+      await waitFor(plan, 60000, 'the plan'); if (!q('[data-plan-underlay-parts]')) q('[data-plan-underlays-toggle]').click(); (await waitFor(() => q('[data-plan-underlay-parts]'), 10000, 'Bygg delar')).click();
+      const body = await waitFor(() => document.querySelector('dialog[open] [data-plan-parts-dialog]'), 60000, 'what the lines become'); /** @type {any} */ (Array.from(/** @type {Element} */ (body.closest('dialog')).querySelectorAll('button')).find((b) => b.textContent.trim() === t('model.plan.parts.go'))).click();
+      const stair = await waitFor(() => q('dm-switch[data-plan-parts-group="stair"]'), 60000, 'the finds'); stair.checked = true; stair.dispatchEvent(new Event('change')); (await waitFor(() => q('[data-plan-parts-do="add"]'), 5000, 'Lägg i Ändringar')).click();
+      const said = () => { const el = q('[data-model-waits-said]'); return el ? el.getAttribute('data-model-waits-said') + ': ' + el.textContent : 'none'; }; const press = async (/** @type {string} */ label) => { const b = await waitFor(() => { const x = q('[data-model-waits-approve]'); return x && x.textContent.trim() === label && !x.hasAttribute('disabled') && !x.hasAttribute('loading') ? x : null; }, 400000, label + ', ' + said()).catch((/** @type {any} */ err) => { throw new Error(err.message + ' now ' + said()); }); (b.querySelector('button') || b).click(); };
+      await press(t('ai.change.preview')); await press(t('ai.change.approve')); await waitFor(() => !q('[data-model-waits-approve]') || /error/.test(said()), 400000, 'approved'); assert.equal(said(), 'none');
+      const file = await D.require('data/model').original(model.id); const text = new TextDecoder().decode(file.bytes); const n = (/** @type {string} */ c) => (text.match(new RegExp(`=\\s*${c}\\(`, 'gi')) || []).length;
+      assert.deepEqual(['IfcWall', 'IfcDoor', 'IfcWindow', 'IfcColumn', 'IfcStair', 'IfcSpace', 'IfcGridAxis'].map((c) => [c, n(c)]), [['IfcWall', 5], ['IfcDoor', 2], ['IfcWindow', 2], ['IfcColumn', 1], ['IfcStair', 1], ['IfcSpace', 2], ['IfcGridAxis', 5]]);
+      q('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'model:3d' } })); await waitFor(() => { const c = q('.dm-center canvas'); return c && c.getClientRects().length && c.width > 100; }, 60000, '3D'); return 'ok';
+    });
+  }, 900000);
 })();
