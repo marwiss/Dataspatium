@@ -1234,6 +1234,62 @@ await dm_run("compare_versions", a="Huset", b="Huset ny", by_guid=None, whole=No
 dm_run("compare_versions", a = "Huset", b = "Huset ny", by_guid = NULL, whole = NULL, entries = NULL)
 ```
 
+### list_schedule_rules
+
+Lists the rules that give a schedule's tasks their elements, and what they take.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `schedule` (text, may be left out): the schedule's name, number or GlobalId, or null when the model has one.
+- `with_steps` (yes or no, may be left out): true for the steps that make the links.
+
+Answer: `dataset`, `schedule`, `rules`, `adds`, `without_task`, `without_elements`, `steps`, `more_steps`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_schedule_rules --args '{"dataset": "Huset", "schedule": null, "with_steps": true}'
+```
+
+```python
+await dm_run("list_schedule_rules", dataset="Huset", schedule=None, with_steps=True)
+```
+
+```r
+dm_run("list_schedule_rules", dataset = "Huset", schedule = NULL, with_steps = TRUE)
+```
+
+### update_schedule_rules
+
+Sets the rules that give a schedule's tasks their elements.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `schedule` (text, may be left out): the schedule's name, number or GlobalId, or null when the model has one.
+- `rules` (list): all the rules, in their order; an empty list takes them away.
+
+Answer: `dataset`, `schedule`, `rules`, `adds`, `without_task`, `without_elements`, `steps`, `more_steps`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run update_schedule_rules --args '{"dataset": "Huset", "schedule": null, "rules": [{"task": "Resa stomme", "storey": "Plan 1", "ifc_class": "IfcWall"}, {"by": "tag"}]}'
+```
+
+```python
+await dm_run("update_schedule_rules", dataset="Huset", schedule=None, rules=[{"task": "Resa stomme", "storey": "Plan 1", "ifc_class": "IfcWall"}, {"by": "tag"}])
+```
+
+```r
+dm_run("update_schedule_rules", dataset = "Huset", schedule = NULL, rules = list(list(task = "Resa stomme", storey = "Plan 1", ifc_class = "IfcWall"), list(by = "tag")))
+```
+
 ### list_quantities
 
 Lists a model's quantities, by type, storey or material.

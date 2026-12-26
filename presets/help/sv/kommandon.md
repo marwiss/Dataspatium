@@ -1234,6 +1234,62 @@ await dm_run("compare_versions", a="Huset", b="Huset ny", by_guid=None, whole=No
 dm_run("compare_versions", a = "Huset", b = "Huset ny", by_guid = NULL, whole = NULL, entries = NULL)
 ```
 
+### list_schedule_rules
+
+Listar reglerna som ger tidplanens uppgifter deras element, och vad de tar.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `schedule` (text, får utelämnas): tidplanens namn, nummer eller GlobalId, eller null när modellen har en.
+- `with_steps` (ja eller nej, får utelämnas): true för stegen som gör kopplingarna.
+
+Svar: `dataset`, `schedule`, `rules`, `adds`, `without_task`, `without_elements`, `steps`, `more_steps`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_schedule_rules --args '{"dataset": "Huset", "schedule": null, "with_steps": true}'
+```
+
+```python
+await dm_run("list_schedule_rules", dataset="Huset", schedule=None, with_steps=True)
+```
+
+```r
+dm_run("list_schedule_rules", dataset = "Huset", schedule = NULL, with_steps = TRUE)
+```
+
+### update_schedule_rules
+
+Sätter reglerna som ger tidplanens uppgifter deras element.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `schedule` (text, får utelämnas): tidplanens namn, nummer eller GlobalId, eller null när modellen har en.
+- `rules` (lista): alla regler i ordning; en tom lista tar bort dem.
+
+Svar: `dataset`, `schedule`, `rules`, `adds`, `without_task`, `without_elements`, `steps`, `more_steps`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run update_schedule_rules --args '{"dataset": "Huset", "schedule": null, "rules": [{"task": "Resa stomme", "storey": "Plan 1", "ifc_class": "IfcWall"}, {"by": "tag"}]}'
+```
+
+```python
+await dm_run("update_schedule_rules", dataset="Huset", schedule=None, rules=[{"task": "Resa stomme", "storey": "Plan 1", "ifc_class": "IfcWall"}, {"by": "tag"}])
+```
+
+```r
+dm_run("update_schedule_rules", dataset = "Huset", schedule = NULL, rules = list(list(task = "Resa stomme", storey = "Plan 1", ifc_class = "IfcWall"), list(by = "tag")))
+```
+
 ### list_quantities
 
 Listar mängderna i en modell, per typ, våning eller material.

@@ -49,14 +49,6 @@
       ]
     },
     {
-      "task": "P-2879",
-      "reason": "elements given to the tasks of a schedule by rules",
-      "most": 1,
-      "functions": [
-        "module:schedule-rules"
-      ]
-    },
-    {
       "task": "P-2880",
       "reason": "setting-out points",
       "most": 1,
