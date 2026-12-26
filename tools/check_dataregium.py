@@ -48,7 +48,7 @@ base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
 
 NET = "dataspatium-dataregium"
-SERVER = "ghcr.io/marwiss/dataregium@sha256:fa04b063186775ce9a0976ce2ba0d33aec1f1d512c5f0279e29278ea42a3921e"  # 0.2.0
+SERVER = "ghcr.io/marwiss/dataregium@sha256:c5936fbea047a26c550f30491d1fa116fb80be105af7ccc2280c97cad75199d5"  # 0.3.0
 STORE = "postgis/postgis@sha256:894f570c0cf0664ed5576a8fd5d5bfb8fb1b19d592885b686c3a88c8bd90c41f"  # 17-3.5-alpine, as the server's own compose file
 GRAPH = base.IMAGES["neo4j"][0]
 CDE = "http://127.0.0.1:8000"
@@ -75,13 +75,13 @@ def up(graph=False, more={}):
     store, people = base.secret(), base.secret()
     run("dm-store", STORE, {"POSTGRES_USER": "opencde", "POSTGRES_DB": "opencde", "POSTGRES_PASSWORD": store}, "--network-alias", "store")
     # Tier 2 has the BIM functions without IFC-DB; tier 3 has them with it. The switch of the clash check has IFC-DB's name in both.
-    level = {"OPENCDE_TIER": "bim-gis", "OPENCDE_BIM_ENABLED": "true", "OPENCDE_IFC_RUNS_ENABLED": "true", **more}
+    level = {"DATAREGIUM_TIER": "bim-gis", "DATAREGIUM_BIM_ENABLED": "true", "DATAREGIUM_IFC_RUNS_ENABLED": "true", **more}
     if graph:
         word = base.secret()
         run("dm-graph", GRAPH, {"NEO4J_AUTH": "neo4j/" + word, "NEO4J_dbms_security_auth__minimum__password__length": "16", "NEO4J_server_memory_heap_initial__size": "512m",
                                 "NEO4J_server_memory_heap_max__size": "1g", "NEO4J_server_memory_pagecache_size": "256m"}, "--network-alias", "graph", "-p", "127.0.0.1:27475:7474")
-        level = {"OPENCDE_TIER": "experimental", "OPENCDE_IFC_DB_ENABLED": "true",
-                 "OPENCDE_GRAPH_DIALECT": "neo4j", "OPENCDE_GRAPH_URI": "bolt://graph:7687", "OPENCDE_GRAPH_USER": "neo4j", "OPENCDE_GRAPH_PASSWORD": word}
+        level = {"DATAREGIUM_TIER": "experimental", "DATAREGIUM_IFC_DB_ENABLED": "true",
+                 "DATAREGIUM_GRAPH_DIALECT": "neo4j", "DATAREGIUM_GRAPH_URI": "bolt://graph:7687", "DATAREGIUM_GRAPH_USER": "neo4j", "DATAREGIUM_GRAPH_PASSWORD": word}
     base.wait("the store", lambda: base.docker("exec", "dm-store", "pg_isready", "-h", "127.0.0.1", "-U", "opencde", ok=False)[0] == 0)
     if graph:
         base.wait("the graph", lambda: base.ask("GET", "http://127.0.0.1:27475/", timeout=5)[0] == 200)
@@ -91,17 +91,17 @@ def up(graph=False, more={}):
 def serve(name, address, port, database, store, people, level):
     """A server in a container of its own, on its own database at the store, seeded with the people; gives the app's client id there."""
     run(name, SERVER, {
-        **level, "OPENCDE_ENVIRONMENT": "development", "OPENCDE_PUBLIC_URL": address, "OPENCDE_SECRET_KEY": base.secret() + base.secret(),
-        "OPENCDE_STORE_URL": "postgresql://opencde@store:5432/" + database, "OPENCDE_STORE_PASSWORD": store,
-        "OPENCDE_IFC_DB_CLASH_ENABLED": "true", "OPENCDE_CORS_ORIGINS": '["*"]', "OPENCDE_TRUSTED_PROXIES": '["127.0.0.1"]',
-        "OPENCDE_ALLOW_LOCALHOST_REDIRECTS": "true", "OPENCDE_DYNAMIC_CLIENT_REGISTRATION": "true", "OPENCDE_TWO_STEP_FOR_ALL": "false", "OPENCDE_TWO_STEP_FOR_ADMINS": "false",
-        "OPENCDE_GIT_ENABLED": "true", "OPENCDE_GIT_REMOTES_ENABLED": "true", "OPENCDE_GIT_REMOTE_HOSTS": '["example.com"]', "OPENCDE_REQUEST_LOG_ENABLED": "true", "OPENCDE_RATE_LIMITS_ENABLED": "false", "OPENCDE_MODULES": '["cde","geo"]',
-        "OPENCDE_LOG_JSON": "false", "OPENCDE_DATA_DIR": "/data",
+        **level, "DATAREGIUM_ENVIRONMENT": "development", "DATAREGIUM_PUBLIC_URL": address, "DATAREGIUM_SECRET_KEY": base.secret() + base.secret(),
+        "DATAREGIUM_STORE_URL": "postgresql://opencde@store:5432/" + database, "DATAREGIUM_STORE_PASSWORD": store,
+        "DATAREGIUM_IFC_DB_CLASH_ENABLED": "true", "DATAREGIUM_CORS_ORIGINS": '["*"]', "DATAREGIUM_TRUSTED_PROXIES": '["127.0.0.1"]',
+        "DATAREGIUM_ALLOW_LOCALHOST_REDIRECTS": "true", "DATAREGIUM_DYNAMIC_CLIENT_REGISTRATION": "true", "DATAREGIUM_TWO_STEP_FOR_ALL": "false", "DATAREGIUM_TWO_STEP_FOR_ADMINS": "false",
+        "DATAREGIUM_GIT_ENABLED": "true", "DATAREGIUM_GIT_REMOTES_ENABLED": "true", "DATAREGIUM_GIT_REMOTE_HOSTS": '["example.com"]', "DATAREGIUM_REQUEST_LOG_ENABLED": "true", "DATAREGIUM_RATE_LIMITS_ENABLED": "false", "DATAREGIUM_MODULES": '["cde","geo"]',
+        "DATAREGIUM_LOG_JSON": "false", "DATAREGIUM_DATA_DIR": "/data",
     }, "-p", "127.0.0.1:%d:8000" % port, "-v", "/data", command=("serve", "--host", "0.0.0.0", "--port", "8000"))
     base.wait("the server " + name, lambda: base.ask("GET", "http://127.0.0.1:%d/readyz" % port, timeout=5)[0] == 200)
     # The seed prints the people it made: its output is not written.
-    base.docker("exec", "-e", "SEED", name, "sh", "-c", 'opencde seed --password "$SEED"', env={"SEED": people})
-    made = base.docker("exec", name, "opencde", "client", "create", "Dataspatium", "--public", "--redirect-uri", APP + "/oauth-callback.html")[1]
+    base.docker("exec", "-e", "SEED", name, "sh", "-c", 'dataregium seed --password "$SEED"', env={"SEED": people})
+    made = base.docker("exec", name, "dataregium", "client", "create", "Dataspatium", "--public", "--redirect-uri", APP + "/oauth-callback.html")[1]
     found = re.search(r"client_id (\S+)", made)
     if not found:
         raise RuntimeError("the client was not made: " + made[-300:])
@@ -110,11 +110,11 @@ def serve(name, address, port, database, store, people, level):
 
 def project(name):
     """A project for one person at the server, who manages it; gives its name."""
-    made = base.docker("exec", "dm-cde", "opencde", "project", "create", name)[1]
+    made = base.docker("exec", "dm-cde", "dataregium", "project", "create", name)[1]
     found = re.search(r"([0-9a-f]{8}-[0-9a-f-]{27})", made)
     if not found:
         raise RuntimeError("the project was not made: " + made[-300:])
-    base.docker("exec", "dm-cde", "opencde", "user", "grant", "officer", found.group(1), "manager")
+    base.docker("exec", "dm-cde", "dataregium", "user", "grant", "officer", found.group(1), "manager")
     return name
 
 
@@ -345,7 +345,7 @@ def main():
         print("Docker is needed for this check.")
         return 2
     # The largest file the server takes is an eighth of a worker's memory; the measurement gives it the time it needs, to see how long that is.
-    more = {"OPENCDE_IFC_DB_MEMORY_MB": str(max(4096, args.large * 9)), "OPENCDE_IFC_DB_TIMEOUT_SECONDS": "3000"} if args.large else {}
+    more = {"DATAREGIUM_IFC_DB_MEMORY_MB": str(max(4096, args.large * 9)), "DATAREGIUM_IFC_DB_TIMEOUT_SECONDS": "3000"} if args.large else {}
     down()
     helpers, app, made, tls, folder = [], None, [], None, tempfile.mkdtemp(prefix="dm-cert-")
     try:

@@ -232,9 +232,9 @@
       /**
        * A view with tools and menus of its own (F585 d): its tools at the start, the navigation in the middle and its menus at the
        * end, on one line. What does not fit goes into Fler alternativ: the navigation's buttons first, the arrows before the rest
-       * (FOLD_ORDER; Markera stays), then the view's tools marked `data-bar-overflow`, from the end; its other tools and its menus
+       * (FOLD_ORDER; Markera last of all), then the view's tools marked `data-bar-overflow`, from the end; its other tools and its menus
        * stay, and a menu marked so (the storey, Fästning) goes only when every tool has gone (fitSides). A button with a word of
-       * its own (`short`: the storey shown) says it while all fits, and is a symbol before anything folds. The edit tools (B-129) stand first among the tools, the view's own after them.
+       * its own (`short`: the storey shown; `data-bar-word`: its whole label) says it while all fits, and is a symbol before anything folds. The edit tools (B-129) stand first among the tools, the view's own after them.
        * @param {any[]} nodes the navigation, changed in place @param {any[]} [edits] the edit tools' buttons and separators
        */
       renderSides(nodes, edits = []) {
@@ -266,23 +266,28 @@
         const lead = /** @type {any[]} */ (Array.from(this.querySelectorAll('.dm-view-bar-lead [data-bar-overflow]')));
         const seps = /** @type {any[]} */ (Array.from(this.querySelectorAll(':scope > .dm-view-bar-sep')));
         // Lägg till and Ändra (`data-word-first`) give up their words before the storey gives up its name.
-        const worded = /** @type {any[]} */ (Array.from(this.querySelectorAll('.dm-view-bar-lead [short]'))).reverse().sort((a, b) => Number(b.hasAttribute('data-word-first')) - Number(a.hasAttribute('data-word-first')));
+        const worded = /** @type {any[]} */ (Array.from(this.querySelectorAll('.dm-view-bar-lead :is([short], [data-bar-word])'))).reverse().sort((a, b) => Number(b.hasAttribute('data-word-first')) - Number(a.hasAttribute('data-word-first')));
         // What always stands in Fler alternativ (`data-bar-more`): the less used tools of what is chosen, first there (P-943).
         const always = /** @type {any[]} */ (Array.from(this.querySelectorAll('.dm-view-bar-lead [data-bar-more]')));
         for (const el of always) el.hidden = true;
         for (const el of lead.concat(nav, seps)) el.hidden = false;
+        // A field among the tools (`data-bar-slim`: a search) is as wide as it wants while all fits, and narrow before any tool folds.
+        const slim = Array.from(this.querySelectorAll('.dm-view-bar-lead [data-bar-slim]'));
+        for (const el of slim) el.removeAttribute('data-slim');
         for (const el of worded) el.removeAttribute('icon-only');
         more.hidden = !always.length;
         this._folded = always;
         if (!this.clientWidth) return;
         const over = () => this.scrollWidth > this.clientWidth + 0.5;
         for (const el of worded) { if (!over()) break; el.setAttribute('icon-only', ''); }
+        for (const el of slim) { if (!over()) break; el.setAttribute('data-slim', ''); }
         if (!over()) return;
         more.hidden = false;
-        // The tools go before the menus (P-45): a menu in a menu takes one press more and hides what it says now.
+        // The tools go before the menus (P-45): a menu in a menu takes one press more and hides what it says now. Markera, which the
+        // view has without a press, goes when nothing else is left to go.
         const isMenu = (el) => el.tagName === 'DM-MENU-BUTTON';
         const last = lead.slice().reverse();
-        for (const el of folding.concat(last.filter((x) => !isMenu(x)), last.filter(isMenu))) { if (!over()) break; el.hidden = true; }
+        for (const el of folding.concat(last.filter((x) => !isMenu(x)), last.filter(isMenu), nav.filter((x) => !folding.includes(x)))) { if (!over()) break; el.hidden = true; }
         this._folded = always.concat(lead.concat(nav).filter((el) => el.hidden));
         if (!this._folded.length) more.hidden = true;
         // A separator stands only between two groups that still show a button.

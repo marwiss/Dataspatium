@@ -19,8 +19,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check', 'data/commands-tables', 'data/commands-ground', 'data/commands-models', 'data/approval-words'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, pictures, pictureCommands, flowCheck, tableCommands, groundCommands, modelCommands, approvalWords) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/commands-proposals', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check', 'data/commands-tables', 'data/commands-ground', 'data/commands-models', 'data/approval-words', 'data/commands-ready'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, proposalCommands, pictures, pictureCommands, flowCheck, tableCommands, groundCommands, modelCommands, approvalWords, readyCommands) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200; const MAX_PARTS = 500;
       const MAX_TEXT = 8000;
@@ -135,6 +135,8 @@
       /** What was asked for as the command and its arguments of today (data/command-register `resolve`), JSON arguments as text. */
       function resolve(name, args) {
         const r = register.resolve(name, args); const cmd = registry.get(r.name);
+        // Steps that another command answered by reference stand as themselves from here on: in the approval, the log and the run.
+        if (r.args && /^(change_model|check_model_changes)$/.test(r.name) && proposalCommands.isKept(r.args.steps)) r.args = Object.assign({}, r.args, { steps: proposalCommands.stepsOf(r.args.steps) });
         if (cmd && cmd.json && r.args && typeof r.args === 'object') {
           const loose = cmd.json.filter((k) => r.args[k] && typeof r.args[k] === 'object');
           if (loose.length) r.args = Object.assign({}, r.args, Object.fromEntries(loose.map((k) => [k, JSON.stringify(r.args[k])])));
@@ -308,6 +310,14 @@
         } else letProposal();
         return out;
       }
+      /** The commands that change what is kept beside a model and never in its file, and the fact of the dataset each changes: `undo` takes it back (data/recipes `beside`, P-2897). */
+      const BESIDE = /** @type {Record<string, string>} */ ({ add_sheet: 'drawings', update_sheet: 'drawings', create_sheets: 'drawings', delete_sheet: 'drawings', update_title_block: 'drawings', change_drawing_look: 'drawings', add_underlay: 'underlays', delete_underlay: 'underlays',
+        update_schedule_rules: 'scheduleRules', create_design_question: 'alternatives', update_design_question: 'alternatives', delete_design_question: 'alternatives' });
+      /** Runs a command, with what it changes beside the model kept for undo. @template T @param {any} cmd @param {any} args @param {() => Promise<T>} fn @returns {Promise<T>} */
+      async function besides(cmd, args, fn) {
+        const key = BESIDE[cmd.name]; if (!key) return fn();
+        const d = await dataset(args.dataset); return recipes.beside(d.id, key, D.require('data/step-words').title(cmd.name, Object.assign({}, args, { dataset: d.name })), fn);
+      }
       /** Runs a command, whoever asked for it. @param {string} name @param {any} args @param {any} options @returns {Promise<any>} */
       async function runNow(name, args, options) {
         const asked = resolve(name, args); const cmd = registry.get(asked.name);
@@ -343,7 +353,7 @@
         try {
           // A picture goes in the answer after the person's yes: what it is of in their words, and the row it has in the log.
           const show = (/** @type {Blob|null} */ blob, /** @type {any} */ about) => pictures.show(blob, Object.assign({ shows: [D.require('data/step-words').title(cmd.name, Object.assign({}, given, about.datasets[0] ? { dataset: about.datasets[0].name } : {})), about.more].filter(Boolean).join(': ') }, about), options.pictures, { signal: options.signal, entry: options.entry });
-          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await cmd.run(present(given), { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai, trusted: !!options.trusted, approve: options.approve, approved: shownAs, show });
+          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await besides(cmd, given, () => cmd.run(present(given), { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai, trusted: !!options.trusted, approve: options.approve, approved: shownAs, show }));
           const result = made === undefined ? null : JSON.parse(JSON.stringify(made));
           if (strict && !asked.form && cmd.returns) { const off = check(cmd.returns, result); if (off.length) throw new Error('The answer of ' + cmd.name + ' is not what the register says: ' + off.slice(0, 5).join('; ')); }
           // One operation by its address either happened or did not; the steps of change_model say which of them was wrong.
@@ -548,7 +558,7 @@
           const op = operation(a.operation);
           const params = operationParams(a);
           for (const p of op.params || []) if (params[p.name] === undefined && p.default !== undefined && !p.later) params[p.name] = p.default;
-          const result = await recipes.apply(d.id, op.id, params, askOf(ctx));
+          const result = await recipes.apply(d.id, op.id, params, Object.assign({ ai: !!(ctx && ctx.ai) }, askOf(ctx)));
           const after = await datasets.get(d.id);
           return { done: recipes.describe(op.id, params, result), rows: after ? after.rowCount || 0 : null, columns: after ? after.columnCount || 0 : null, changed: typeof result.rows === 'number' ? result.rows : null };
         },
@@ -642,7 +652,7 @@
        * @param {string} datasetId @param {string} text @returns {Promise<{cs: any, steps: any[], wrong: number}>}
        */
       async function changeSetOf(datasetId, text) {
-        let list;
+        let list; if (proposalCommands.isKept(text)) throw new Error(t('commands.err.steps.kept'));
         try { list = JSON.parse(text || '[]'); } catch (_e) { throw new Error(t('commands.err.steps')); }
         if (!Array.isArray(list) || !list.length || list.some((s) => !s || typeof s !== 'object' || Array.isArray(s) || typeof s.tool !== 'string')) throw new Error(t('commands.err.steps'));
         const writeTools = await writeToolsOf();
@@ -763,7 +773,7 @@
           const tried = reportOf(got.report);
           if (tried.errors) return { done: false, steps, preview: tried };
           const provenance = { source: 'bridge', note: a.note ? String(a.note).slice(0, 500) : '', at: new Date().toISOString() };
-          const result = await recipes.apply(d.id, 'ifc_changeset', { changes, provenance: JSON.stringify(provenance), changeset_id: cs.id }, askOf(ctx));
+          const result = await recipes.apply(d.id, 'ifc_changeset', { changes, provenance: JSON.stringify(provenance), changeset_id: cs.id }, Object.assign({ ai: !!(ctx && ctx.ai) }, askOf(ctx)));
           return Object.assign({ done: true, changeset_id: cs.id, steps }, reportOf(result && result.report));
         },
       });
@@ -1127,12 +1137,16 @@
       groundCommands.add({ define, dataset, modelDataset });
       // What is kept beside a model (data/commands-models).
       modelCommands.add({ define, dataset, modelDataset });
+      // What is made ready in one go: a dashboard, a height profile, inspections compared, files a search points at (data/commands-ready).
+      readyCommands.add({ define, dataset, modelDataset });
       // The model's sheets and their title block (data/commands-sheets).
       sheetCommands.add({ define, dataset, modelDataset, keep, origin: commandFiles.origin });
       // An older plan digitised: its map in place, its areas and provisions as proposals (data/commands-scans).
       scanCommands.add({ define, dataset });
       // A saved map's colours, labels, order, legend, extent and scale (data/commands-maps).
       mapCommands.add({ define, item });
+      // A place by its name, two copies of a plan made one, and what the map and a study propose (data/commands-proposals).
+      proposalCommands.add({ define, dataset, modelDataset });
       // Pictures of plans, maps, drawings and pages (data/commands-pictures), and a plan of many commands tried without running it (data/flow-check).
       pictureCommands.add({ define, dataset, keep, origin: commandFiles.origin });
       flowCheck.add({

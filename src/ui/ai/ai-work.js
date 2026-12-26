@@ -151,7 +151,8 @@
         if (asked && own && e.focus && (mode === 'rita' || mode === 'bearbeta')) {
           await openIn.open(ctx, own.id, e.changed && e.changed.unit === 'objects' ? { openElement: { datasetId: own.id, id: e.focus[0], ids: e.focus } } : openIn.isLayer(own) || own.kind === 'plan' ? {} : { openRow: { datasetId: own.id, rowid: e.focus[0] } }, mode === 'rita' ? 'draw' : 'look'); return;
         }
-        if (ds && store.get().selectedId !== ds.id) store.set({ selectedId: ds.id });
+        // A panel laid over the workspace would hide what is shown.
+        shell.closeSheets(); if (ds && store.get().selectedId !== ds.id) store.set({ selectedId: ds.id });
         if (store.get().mode !== mode) await shell.activate(mode);
       }
       draw();
