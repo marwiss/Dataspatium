@@ -1155,6 +1155,19 @@
         await onPaper(ds, [['plan', 0], ['sektion-a', 1], ['sektion-snett', 2], ['fasad-langs-huset', 3], ['fasad-langs-axeln', 4]]);
         D.shell.store.set({ selectedId: ds.id }); await sheets(ds); await shot('formular'); const pick = q('[data-drawing-pick]'); pick.value = '2'; pick.dispatchEvent(new Event('change', { bubbles: true })); await wait(3000); await shot('formular-sektion', { show: '[data-drawing-axis]' });
       } },
+      // P-2967: the sheets of a small house and of a larger storey, with two sections near each other.
+      { name: 'p2967-litet-hus', async run() {
+        const ds = await s.model(D.require('tests/fixtures/drawing-house').ifcText({ gable: true }), 'Kvarnen A-modell'); const plan = { kind: 'plan', storey: 'Plan 1', measures: 'both' };
+        await D.require('data/model-drawings').write(ds.id, { drawings: [{ ...plan, name: 'A-40-1-101 Plan 1' }, { ...plan, scale: 50, measures: 'walls' }, { kind: 'section', id: 'A', axis: 'x', at: 4 }, { kind: 'section', id: 'B', axis: 'x', at: 4.5, flip: true }, { kind: 'section', id: 'C', axis: 'y', at: 3 }, { kind: 'section', id: 'D', axis: 'y', at: 3.5 }, { kind: 'elevation', side: '-y' }] });
+        await onPaper(ds, [['plan', 0], ['plan-50', 1], ['sektion-a', 2], ['sektion-c', 4], ['fasad', 6]]);
+      } },
+      { name: 'p2967-storre-hus', async run() {
+        const ds = await s.model(D.require('tests/fixtures/flats-storey').text(), 'Lägenheterna'); const plan = { kind: 'plan', storey: 'Plan 1' };
+        await D.require('data/model-drawings').write(ds.id, { drawings: [{ ...plan, measures: 'both', paper: 'A1' }, { ...plan, measures: 'walls' }, { ...plan, measures: 'rooms', crop: [0, 0, 12.2, 14] }, { kind: 'section', id: 'A', axis: 'x', at: 8 }, { kind: 'section', id: 'B', axis: 'x', at: 8.6 }, { kind: 'section', id: 'C', axis: 'y', at: 5 }, { kind: 'elevation', side: '-y' }] });
+        await onPaper(ds, [['plan-a1', 0], ['plan-a3', 1], ['del', 2], ['sektion', 3], ['fasad', 6]]);
+        const house = await s.model(new TextDecoder('latin1').decode(await D.assets.load('presets/exempeldata/ac20-fzk-haus.ifc')), 'FZK-Haus'); const own = await D.require('data/model-drawings').read(house.id); const at = (kind) => own.drawings.findIndex((d) => d.kind === kind);
+        await onPaper(house, [['fzk-plan', at('plan')], ['fzk-sektion', at('section')], ['fzk-fasad', at('elevation')]]);
+      } },
       { name: 'p950-etiketter', async run() {
         const ds = await s.model(D.require('tests/fixtures/drawing-house').ifcText({ gable: true }), 'Kvarnen A-modell'); const tags = [{ cls: 'IFCWALL', paths: ['Name', 'material.Name'] }, { cls: 'IFCWINDOW', paths: ['Tag', 'OverallWidth'] }, { cls: 'IFCDOOR', paths: ['Tag'] }, { cls: 'IFCROOF', paths: ['Name'] }, { cls: 'IFCSPACE', paths: ['Name'] }];
         await D.require('data/model-drawings').write(ds.id, { drawings: [{ kind: 'plan', storey: 'Plan 1', tags }, { kind: 'section', id: 'A', axis: 'y', at: 3.1, tags }, { kind: 'elevation', side: '-y', tags }] });
