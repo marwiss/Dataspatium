@@ -4089,7 +4089,7 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     already (`used`) and is left (`left`); the report and the file are the same either way.
     `times` tells the seconds each part of the work took (P-1845): read, steps, schema, write, back, reread (only when the file is read anew), losses,
     relations, rules, near, express, proposal and rest.
-    `near` is what the page tries for clashes at once (_ifc_near; P-3029, P-3040).
+    `near` is what the page tries for clashes at once (_ifc_near_judge; P-3029, P-3040).
     """
     opts = json.loads(options_json or "{}")
     times, clock = {}, [time.perf_counter()]
@@ -4180,7 +4180,8 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     changed_ids = part.get("ids")
     part = None
     plain = rows.why is None
-    failed = {"rules": lambda exc: {"findings": [], "errors": 0, "warnings": 0, "rules": {}, "error": "%s: %s" % (type(exc).__name__, exc)},
+    failed = {"near": lambda exc: {"error": "%s: %s" % (type(exc).__name__, exc)},
+              "rules": lambda exc: {"findings": [], "errors": 0, "warnings": 0, "rules": {}, "error": "%s: %s" % (type(exc).__name__, exc)},
               "relations": lambda exc: [{"level": "error", "kind": "integrity", "ifc_class": None, "id": None, "attribute": None, "message": "integrity check failed: %s" % exc}],
               "proposal": lambda exc: {"changes": [], "truncated": False, "instances": 0, "unexpressed": {"created": len(cs.created), "deleted": len(cs.deleted), "relations": 0}, "error": str(exc)}}
     judges, told = {}, {}
@@ -4213,10 +4214,7 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     lap("relations")
     ask("rules", lambda: _ifc_rules_judge(model, touched.top, [r.get("id") for r in cs.created + list(cs.changed.values())], touched.made, *(_ifc_guids_after(model, touched, facts) if plain else ())))
     lap("rules")
-    try:
-        near = _ifc_near(base, model, cs)
-    except Exception as exc:
-        near = {"error": "%s: %s" % (type(exc).__name__, exc)}
+    ask("near", lambda: _ifc_near_judge(model, cs))
     lap("near")
     # A model too large for the EXPRESS rules says so in its preview too, which then holds for the approval (data/ifc-ops).
     if opts.get("express") or size > EXPRESS_MAX_ENTITIES:
@@ -4265,6 +4263,8 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     lap("express")
     proposal = tell("proposal")
     lap("proposal")
+    near = tell("near")
+    lap("near")
     extra = {"near": near, "wrote": {"rows": len(rows.after)} if plain else {"whole": rows.why}, "rules": {k: v for k, v in rules.items() if k != "findings"}, "losses": losses, "before": had}
     if express is not None:
         extra["express"] = {k: v for k, v in express.items() if k != "findings"}
@@ -4308,12 +4308,13 @@ def _ifc_span_notes(cs, before, ops):
     return out
 
 
-def _ifc_near(base, model, cs):
+def _ifc_near_judge(model, cs):
     """What a change set may have put in the way of something, for the app's clash engine (analysis/change-clashes): `made` and `moved`,
     the elements it created and those whose place or body it changed, together `tried`; `joined`, pairs of a tried element and one it
     belongs with (its opening's host, its whole and parts, what it is connected to, covers or meets in a port); and `openings`, the
     free space before each door and window that a tried wall or column may stand in, or that is itself new or moved: {id, box: eight
-    corners in metres, bottom first and round, others: the walls and columns to try}."""
+    corners in metres, bottom first and round, others: the walls and columns to try}. A comparison (_ifc_told): the base may be the changed
+    model taken back, so all that is asked of the changed one, for whatever may turn out to be tried, is read before it is given."""
     import ifcopenshell.util.element
     import ifcopenshell.util.unit
 
@@ -4322,7 +4323,7 @@ def _ifc_near(base, model, cs):
 
     def shape(m, e):
         rep = e.Representation
-        return sorted(str(x) for x in m.traverse(rep) if not x.is_a("IfcStyledItem")) if rep else []
+        return hash(tuple(sorted(str(x) for x in m.traverse(rep) if not x.is_a("IfcStyledItem")))) if rep else None
 
     def by(records):
         for r in records:
@@ -4337,14 +4338,9 @@ def _ifc_near(base, model, cs):
         """The axes and the origin of an element's placement, a row each (_cs_placement; the page's IfcOpenShell has no get_local_placement)."""
         return _cs_placement(e.ObjectPlacement) or ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (0.0, 0.0, 0.0))
 
-    def apart(a, b):
-        return any(abs(x - y) > 1e-6 for p, q in zip(matrix(a), matrix(b)) for x, y in zip(p, q))
-    made, moved = {e.id(): e for e in by(cs.created)}, {}
-    for e in by(cs.changed.values()):
-        was = base.by_id(e.id()) if _ifc_has(base, e.id()) else None
-        if e.id() not in made and (was is None or apart(was, e) or shape(base, was) != shape(model, e)):
-            moved[e.id()] = e
-    tried = {**moved, **made}
+    made = {e.id() for e in by(cs.created)}
+    may = {e.id(): e for e in [*by(cs.created), *by(cs.changed.values())]}
+    now = {k: (matrix(e), shape(model, e)) for k, e in may.items() if k not in made}
 
     def with_it(e):
         for x in (getattr(e, "HasOpenings", None) or ()):
@@ -4372,21 +4368,20 @@ def _ifc_near(base, model, cs):
                 for r in getattr(q, "Nests", None) or ():
                     yield r.RelatingObject
 
-    joined = {(e.id(), x.id()) for e in tried.values() for x in with_it(e) if x is not None and x.id() != e.id() and x.is_a("IfcElement")}
+    pairs = {(e.id(), x.id()) for e in may.values() for x in with_it(e) if x is not None and x.id() != e.id() and x.is_a("IfcElement")}
     barrier = lambda e: e.is_a("IfcWall") or e.is_a("IfcCurtainWall") or e.is_a("IfcColumn")
-    walls, openings = [k for k, e in tried.items() if barrier(e)], []
-    fills = [r for r in model.by_type("IfcRelFillsElement") if r.RelatedBuildingElement.is_a("IfcDoor") or r.RelatedBuildingElement.is_a("IfcWindow")]
-    every = None
+    walls, before = [k for k, e in may.items() if barrier(e)], []
+    fills = [r for r in model.by_type("IfcRelFillsElement") if r.RelatedBuildingElement.is_a("IfcDoor") or r.RelatedBuildingElement.is_a("IfcWindow")] if may else []
+    every, metre = None, float(ifcopenshell.util.unit.calculate_unit_scale(model) or 1.0) if fills else 1.0
     for r in fills:
         e = r.RelatedBuildingElement
         host = next((v.RelatingBuildingElement for v in r.RelatingOpeningElement.VoidsElements or ()), None)
         width, height = getattr(e, "OverallWidth", None), getattr(e, "OverallHeight", None)
-        own = e.id() in tried or (host is not None and host.id() in tried)
-        if not width or not height or not (own or walls):
+        own = {e.id()} | ({host.id()} if host is not None else set())
+        if not width or not height or not (walls or any(x in may for x in own)):
             continue
-        if own and every is None:
+        if every is None and any(x in may for x in own):
             every = [x.id() for x in model.by_type("IfcElement") if barrier(x)]
-        metre = float(ifcopenshell.util.unit.calculate_unit_scale(model) or 1.0)
         thick = 0.0
         material = ifcopenshell.util.element.get_material(host, should_skip_usage=True) if host is not None else None
         if material is not None and material.is_a("IfcMaterialLayerSet"):
@@ -4394,15 +4389,24 @@ def _ifc_near(base, model, cs):
         # The host's thickness, whose face the door may stand in, and what must be free before it.
         deep = (thick or 0.4) + (0.5 if e.is_a("IfcDoor") else 0.25)
         away = {x.id() for x in ([host, *ifcopenshell.util.element.get_decomposition(host)] if host is not None else [])} | {e.id()}
-        others = [x for x in (every if own else walls) if x not in away]
-        if not others:
-            continue
         m, box = matrix(e), []
         for z in (0.0, float(height)):
             for x, y in ((0.0, -deep / metre), (float(width), -deep / metre), (float(width), deep / metre), (0.0, deep / metre)):
                 box += [round(float(m[0][i] * x + m[1][i] * y + m[2][i] * z + m[3][i]) * metre, 6) for i in range(3)]
-        openings.append({"id": e.id(), "box": box, "others": others})
-    return {"made": sorted(made), "moved": sorted(moved), "tried": sorted(tried), "joined": sorted(joined), "openings": openings}
+        before.append((e.id(), own, box, away))
+    base = yield
+    moved = set()
+    for k, (place, form) in now.items():
+        was = base.by_id(k) if _ifc_has(base, k) else None
+        if was is None or any(abs(x - y) > 1e-6 for p, q in zip(matrix(was), place) for x, y in zip(p, q)) or shape(base, was) != form:
+            moved.add(k)
+    tried, openings = made | moved, []
+    walls = [k for k in walls if k in tried]
+    for k, own, box, away in before:
+        others = [x for x in (every if own & tried else walls) if x not in away]
+        if others:
+            openings.append({"id": k, "box": box, "others": others})
+    return {"made": sorted(made), "moved": sorted(moved), "tried": sorted(tried), "joined": sorted(x for x in pairs if x[0] in tried), "openings": openings}
 
 
 def _ifc_named_file(in_file, changesets_json):
