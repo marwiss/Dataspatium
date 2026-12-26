@@ -17,8 +17,8 @@
     const json = (data, status, headers) => Object.assign({ kind: 'text', data: JSON.stringify(data) }, status ? { status } : {}, headers ? { headers } : {});
     /** The walls of a file, by GlobalId: their names and their whole records. @param {string} text */
     const walls = (text) => new Map(Array.from(text.matchAll(/^#(\d+)=\s*IFCWALL(?:STANDARDCASE)?\(\s*'([^']{22})'\s*,\s*[^,]*,\s*'((?:[^']|'')*)'/gm)).map((m) => [m[2], { step: Number(m[1]), name: m[3] }]));
-    /** @param {Record<string, string>} bases the person's name by the address */
-    function create(bases) {
+    /** @param {Record<string, string>} bases the person's name by the address @param {{settles?: boolean}} [options] settles: the server takes the conflict a version settles (Dataregium 0.5.0) */
+    function create(bases, options = {}) {
       const at = Object.keys(bases);
       const w = { versions: /** @type {any[]} */ ([]), history: /** @type {any[]} */ ([]), requests: /** @type {any[]} */ ([]), session: /** @type {any} */ (null), commits: new Map(), sides: /** @type {any[]} */ ([]) };
       const commit = (bytes) => { const id = (w.commits.size + 1).toString(16).padStart(8, '0') + 'c'.repeat(32); w.commits.set(id, bytes); return id; };
@@ -26,11 +26,13 @@
       const version = (base, v) => ({ document_id: DOC, version_index: v.index, version_number: String(v.index), title: FILE, creation_date: v.date, file_description: { name: FILE, size_in_bytes: v.bytes.length },
         links: { document_version_download: { url: `${base}${API}/versions/${v.index}/download` } } });
       /** A version stored: its file, who, on what, and what it was merged with. */
-      function store(bytes, author, message, built, merged) {
-        const v = { index: w.versions.length + 1, bytes, author, message, built, merged, commit: commit(bytes), date: new Date(Date.UTC(2026, 11, 1, 8, w.versions.length)).toISOString() };
+      function store(bytes, author, message, built, merged, settled) {
+        const v = { index: w.versions.length + 1, bytes, author, message, built, merged, side: settled ? settled.commit : null, commit: commit(bytes), date: new Date(Date.UTC(2026, 11, 1, 8, w.versions.length)).toISOString() };
         const before = latest();
         w.versions.push(v);
-        w.history.unshift({ commit: v.commit, parents: before ? [before.commit] : [], kind: 'version', version_index: v.index, base_version_index: built, merged_with_version_index: merged, author, date: v.date, subject: message || 'Version ' + v.index });
+        w.history.unshift({ commit: v.commit, parents: (before ? [before.commit] : []).concat(settled ? [settled.commit] : []), kind: 'version', version_index: v.index, base_version_index: built, merged_with_version_index: merged, resolves_conflict: settled ? true : undefined, author, date: v.date, subject: String(message || 'Version ' + v.index).split('\n')[0] });
+        // The conflict settled stays for good.
+        if (settled) delete settled.expires_at;
         return v;
       }
       const conflictOf = (code, extra) => json(Object.assign({ code, message: 'The document has a newer version' }, extra), 412);
@@ -39,7 +41,8 @@
         const s = w.session; const who = bases[base]; const built = s.entry.base_version_index;
         if (!w.versions.length) return json(version(base, store(s.bytes, who, '', null, null)));
         const last = latest();
-        if (built === last.index) return json(version(base, store(s.bytes, who, s.entry.message, built, null)));
+        const settled = w.history.find((/** @type {any} */ e) => e.kind === 'conflict' && e.commit === s.entry.resolves_conflict_commit);
+        if (built === last.index) return json(version(base, store(s.bytes, who, s.entry.message, built, settled ? settled.merged_with_version_index : null, settled)));
         const merge = D.require('data/ifc-merge');
         const r = await merge.merge(w.versions[built - 1].bytes, s.bytes, last.bytes);
         if (r.ok) return json(version(base, store(r.bytes, who, s.entry.message, built, last.index)));
@@ -66,7 +69,7 @@
         const body = () => { try { return JSON.parse(String(req.body)); } catch (_e) { return {}; } };
         if (path === '/.well-known/dataregium') return json({ server: { name: 'Dataregium', version: '0.8.3' }, apis: { foundation: '1.0', bcf: '3.0', documents: '1.0' }, scopes: ['profile', 'bcf', 'documents'], extensions: {
           ifc_diff: { enabled: true, url: '/documents/1.0/documents/{document_id}/versions/{version_index}/ifc-diff/{other_index}', sides_url: '/documents/1.0/documents/{document_id}/ifc-diff?a={a}&b={b}' },
-          git: { enabled: true, ifcmerge: true, max_message: 2000, history_url: '/documents/1.0/documents/{document_id}/history', commit_url: '/documents/1.0/documents/{document_id}/versions/{version_index}/commit' },
+          git: { enabled: true, ifcmerge: true, resolves_conflicts: options.settles === true ? true : undefined, max_message: 2000, history_url: '/documents/1.0/documents/{document_id}/history', commit_url: '/documents/1.0/documents/{document_id}/versions/{version_index}/commit' },
           revert: { enabled: true, url: '/documents/1.0/documents/{document_id}/revert' } } });
         if (path === '/foundation/versions') return json({ versions: [{ api_id: 'foundation', version_id: '1.0' }, { api_id: 'bcf', version_id: '3.0' }, { api_id: 'documents', version_id: '1.0' }] });
         if (path === '/foundation/1.0/auth') return json({ oauth2_auth_url: base + '/foundation/oauth2/auth', oauth2_token_url: base + '/foundation/oauth2/token' });
@@ -78,6 +81,10 @@
         if (path === `/bcf/3.0/projects/${PROJECT}/topics`) return json([]);
         if (path === `/bcf/3.0/projects/${PROJECT}/files_information`) return json(w.versions.length ? [{ display_information: [{ field_display_name: 'Source', field_value: 'Documents API' }], file: { filename: FILE, date: latest().date, reference: `${base}${API}/versions/${latest().index}/download` } }] : []);
         if (path === '/documents/1.0/document-versions') return json({ versions: w.versions.map((v) => version(base, v)).reverse() });
+        if (path === '/documents/1.0/upload-documents' && 'resolves_conflict_commit' in body().files[0]) {
+          const named = body().files[0].resolves_conflict_commit;
+          if (!options.settles || !w.history.some((e) => e.kind === 'conflict' && e.commit === named)) return json({ message: options.settles ? 'The conflict is no longer kept' : 'Unknown field', code: 'bad_request' }, 400);
+        }
         if (path === '/documents/1.0/upload-documents') { w.session = { entry: body().files[0], bytes: null }; return json({ upload_ui_url: base + '/ui', expires_in: 600, max_size_in_bytes: 0 }); }
         if (path === '/documents/1.0/upload-instructions') { const size = Number(body().files[0].size_in_bytes); return json({ documents_to_upload: [{ session_file_id: 'f1', upload_file_parts: [{ url: base + '/part', http_method: 'PUT', content_range_start: 0, content_range_end: size - 1 }], upload_completion: { url: base + '/complete' } }] }); }
         if (path === '/part') { w.session.bytes = new Uint8Array(await new Response(req.body).arrayBuffer()); return { kind: 'text', data: '' }; }
@@ -93,7 +100,7 @@
         const v = one && path.startsWith(API) ? w.versions[Number(one[1]) - 1] : null;
         if (one && v) {
           if (one[2] === 'download') return { kind: 'text', data: dec.decode(v.bytes) };
-          if (one[2] === 'commit') return json({ commit: v.commit, parents: [], author: v.author, committer: v.author, date: v.date, message: v.message || 'Version ' + v.index, base_version_index: v.built, merged_with_version_index: v.merged });
+          if (one[2] === 'commit') return json({ commit: v.commit, parents: [], author: v.author, committer: v.author, date: v.date, message: v.message || 'Version ' + v.index, base_version_index: v.built, merged_with_version_index: v.merged, side_commit: v.side || undefined, resolves_conflict: v.side ? true : undefined });
           // The highest STEP id the document has had up to the version, which a client's new instances go above.
           const top = w.versions.slice(0, v.index).reduce((n, y) => Math.max(n, ...Array.from(dec.decode(y.bytes).matchAll(/^#(\d+)=/gm), (m) => Number(m[1]))), 0);
           return json({ metadata: [{ name: 'ifc_max_step_id', value: [String(top)], data_type: 'integer32' }].concat(v.merged ? [{ name: 'merged_with_version_index', value: [String(v.merged)], data_type: 'integer32' }] : []) });

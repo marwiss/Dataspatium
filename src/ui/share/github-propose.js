@@ -160,6 +160,7 @@
         for (let attempt = 0; attempt < 2 && !sent; attempt++) {
           const theirs = await github.fileAt(target, base, path);
           if (!(await upToDate(ctx, s, d.id, target, { repo, base, path }, theirs))) return;
+          if (!(await cdeSend.roomsFirst(ctx.ui, d.id, s.merge)).go) { s.notes.push(t('mergerooms.ask.stopped')); return; }
           const bytes = await reviewedBytes(ctx, await datasets.get(d.id), tr);
           if (bytes.byteLength > github.MAX_FILE) throw new Error(t('github.propose.err.toolarge', { size: i18n.formatBytes(bytes.byteLength) }));
           const sha = await github.blobSha(bytes);
@@ -193,7 +194,7 @@
 
     /** The sentences of the merge with the base branch, for the list Till CDE shows too. @param {any} m */
     const mergeWords = (m) => ({ theirs: t('github.merge.side.theirs', { branch: m.branch }), done: t('github.merge.done', { branch: m.branch }), failed: t('github.merge.failed', { branch: m.branch, detail: m.detail || '' }),
-      title: t('github.merge.conflict.title', { n: i18n.formatNumber((m.details || []).length), branch: m.branch }), hint: t('github.merge.conflict.hint', { branch: m.branch }), fileHint: t('github.merge.file.hint', { branch: m.branch }) });
+      title: t('github.merge.conflict.title', { n: D.require('ui/share/conflict-groups').groupsOf(m.details || []).length, branch: m.branch }), hint: t('github.merge.conflict.hint', { branch: m.branch }), fileHint: t('github.merge.file.hint', { branch: m.branch }) });
 
     /**
      * The panel under the GitHub card for the chosen model: what goes where, the button, and what the last proposal gave (the merge,

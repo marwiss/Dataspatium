@@ -111,7 +111,7 @@
   }
 
   part('A takes in the house and publishes it as a new document', async (assert, p, at) => {
-    x.world = server.create({ [A]: 'anna', [B]: 'bo' });
+    x.world = server.create({ [A]: 'anna', [B]: 'bo' }, { settles: true });
     const { opencde, families } = await D.ensure(['cde'], () => ({ opencde: D.require('api/families/opencde'), families: D.require('api/families/databases') }));
     const person = async (baseUrl) => { const { connector } = await families.createConnector('opencde', { baseUrl, clientId: 'dataspatium', clientSecret: '' }); await opencde.login(connector, { popup: x.world.signIn, redirectUri: server.REDIRECT }); return { connector, id: '' }; };
     x.a = await person(A); x.b = await person(B);
@@ -171,6 +171,7 @@
     assert.ok(told.textContent.includes('Name of A') && told.textContent.includes('Name of B'), 'with both names: ' + squash(told.textContent));
     assert.equal(x.world.versions.length, 4, 'nothing stored');
     await p.choose(`.dm-center [data-cde-merge-pick="${x.walls[2]}.Name"]`, 'ours', 'mine');
+    const field = p.see('.dm-center [data-cde-merge-message]'); assert.ok(field && String(field.value).startsWith('The third wall, by A\n') && String(field.value).split('\n').length === 3, 'the choice in the message to come: ' + (field && field.value));
     await p.press('.dm-center [data-cde-merge-apply]', 'the choice made');
     await through(() => p.see('.dm-center [data-cde-done]') || p.see('.dm-center .dm-error'), 60000, 'sent with the choice').catch((err) => { throw new Error(`${err.message}: ${standing(p)}`); });
     const done = p.see('.dm-center [data-cde-done]');
@@ -180,6 +181,10 @@
     assert.deepEqual(x.walls.slice(0, 3).map((g) => names.get(g)), ['North wall', 'South wall', 'Name of A'], 'A has B\'s wall and their own name');
     assert.deepEqual(x.world.names(5).slice(0, 3), ['North wall', 'South wall', 'Name of A'], 'and so has the server');
     assert.equal(await versionOf(x.a.id), 5);
+    // The version names the conflict it settles and tells the choice (P-3060).
+    const kept = x.world.history.find((/** @type {any} */ e) => e.kind === 'conflict');
+    assert.ok(x.world.versions[4].side === kept.commit && !kept.expires_at && x.world.versions[4].message.includes(t('cde.merge.said', { side: t('cde.merge.side.theirs', { latest: '4' }) })), 'the conflict is the second parent: ' + x.world.versions[4].message);
+    assert.ok(!(await datasets.get(x.a.id)).source.cde.resolves, 'and let go of once sent');
     assert.deepEqual(peopleIn(1).filter((r) => !peopleIn(5).includes(r)), [], 'and the same people as the first version: ' + peopleIn(5).join(' '));
   }, 600000);
 
@@ -188,6 +193,7 @@
     const items = p.all('.dm-right [data-compare-history-item]').map((e) => squash(e.textContent));
     assert.equal(items.length, 5, 'the four other versions and the upload that did not merge: ' + items.join(' / '));
     assert.ok(items.some((s) => s.includes('The north wall named') && s.includes('anna')) && items.some((s) => s.includes('The south wall named') && s.includes('bo')), 'who and what: ' + items.join(' / '));
+    assert.ok(items.some((s) => s.startsWith(squash(t('compare.history.conflict.settled', { n: '4', date: '', author: '' })).split(' \u00b7')[0])), 'the conflict is told as settled: ' + items.join(' / '));
     await p.press(() => p.all('.dm-right [data-compare-history-item]').pop(), 'version 1');
     const changed = await p.until('.dm-right [data-compare-changed]', 'the difference', 20000);
     for (const name of ['North wall', 'South wall', 'Name of A']) assert.ok(changed.textContent.includes(name), name + ' among the changes: ' + squash(changed.textContent));

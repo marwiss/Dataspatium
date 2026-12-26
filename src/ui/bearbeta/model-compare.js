@@ -344,7 +344,7 @@
       /** A point of the document's history as a choice, compared with this version through the server's sides (its phase 5.5). */
       function historyChoice(e) {
         const params = { n: String(e.versionIndex || e.mergedWith || '–'), date: e.date ? i18n.formatDateTime(e.date) : '', author: e.author, subject: e.subject.slice(0, 80), expires: e.expiresAt ? i18n.formatDateTime(e.expiresAt) : '' };
-        const key = e.kind === 'conflict' && opencde.expired(e.expiresAt) ? 'compare.history.conflict.gone' : 'compare.history.' + e.kind;
+        const key = e.kind === 'conflict' && opencde.expired(e.expiresAt) ? 'compare.history.conflict.gone' : e.kind === 'conflict' && !e.expiresAt ? 'compare.history.conflict.settled' : e.kind === 'version' && e.resolves ? 'compare.history.version.settles' : 'compare.history.' + e.kind;
         const said = e.kind === 'conflict' ? e.message.trim().split('\n')[0].slice(0, 80) : '';
         return { datasetId: ds.id, server: e.commit, sides: { a: Number(cde.versionIndex), b: e.kind === 'version' && e.versionIndex ? e.versionIndex : e.commit }, expiresAt: e.expiresAt, history: true, label: t(key, params) + (said ? ' · ' + said : '') };
       }
