@@ -42,7 +42,8 @@
           const search = await D.ensure(['bearbeta'], () => D.require('api/place-search')); const service = search.service();
           if (!service) throw new Error(t('commands.err.place.service'));
           // The words go to a service on the net: an address is what it is for, but no e-mail address, phone or identity number.
-          if ((await D.ensure(['share'], () => D.require('data/personal-texts').personalTexts({ text }))).length) throw new Error(t('commands.err.place.personal'));
+          const personal = await D.ensure(['share'], () => D.require('data/personal-texts').personalTexts({ text }));
+          if (personal.length) throw new Error(t('commands.err.place.personal') + (personal.guess ? ' ' + t('review.guess.text') : ''));
           const found = await D.require('platform/consent').during(() => search.located(text));
           const round = (/** @type {number} */ x) => Math.round(x * 1e6) / 1e6;
           return {

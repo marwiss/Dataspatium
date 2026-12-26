@@ -153,7 +153,8 @@
     const model = await datasets.create({ name: 'Bildprov', columns: [{ name: 'id', type: 'integer' }, { name: 'typ', type: 'text' }], rows: [[1, 'IfcWall']], kind: 'model' });
     created.push(model.id);
     const personal = await run('search_bsdd', { text: 'dörr hos anna.exempel@example.test' });
-    assert.ok(!personal.ok && /personal data/.test(personal.error), 'personal data is not sent: ' + JSON.stringify(personal));
+    assert.ok(!personal.ok && /personal data/.test(personal.error), 'personal data is not sent: ' + JSON.stringify(personal)); assert.ok(!/guess/.test(personal.error), personal.error);
+    const maybe = await run('search_bsdd', { text: 'Tür 198/815/08152' }); assert.ok(!maybe.ok && /personal data.*a guess: it looks like a German tax number/.test(maybe.error), 'a number that may be something else is not sent either, and is told as a guess: ' + JSON.stringify(maybe));
     const tier = D.require('platform/tier'); const level = tier.current();
     const tools = await D.ensure(['ai-tools'], () => D.require('ai/model-tools')); const calls = [];
     try {

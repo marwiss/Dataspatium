@@ -28,6 +28,7 @@
     const v = (/** @type {string} */ name, /** @type {any} */ value, unit = 'mm') => ({ name, value, unit });
     assert.equal(said(measures.of({ cls: 'IfcDoor', values: [v('Breite', 2010), v('Höhe', 2300), v('Dicke', 60)] })), 'width 2.01, height 2.3', 'a German door');
     assert.equal(said(measures.of({ cls: 'IfcWall', values: [v('Width', 0.3, 'm'), v('Length', 5, 'm')], box: 2.7 })), 'length 5, height 2.7, thickness 0.3', 'the width of a wall is its thickness');
+    assert.equal(said(measures.of({ cls: 'IfcColumn', values: [v('Length', 3, 'm')], box: 3 })), 'height 3', 'an upright column is as long as it is high, said once'); assert.equal(said(measures.of({ cls: 'IfcColumn', values: [v('Length', 3, 'm')], box: 2.6 })), 'length 3, height 2.6', 'a leaning one is not');
     // Qto_SlabBaseQuantities: Width is the thickness and Depth a side of the plan (G768); a program's own Thickness goes before its Width.
     assert.equal(said(measures.of({ cls: 'IfcSlab', values: [v('Width', 300, 'mm'), v('Length', 8, 'm'), v('Depth', 5196, 'mm')], box: 0.4 })), 'thickness 0.3');
     assert.equal(said(measures.of({ cls: 'IfcSlab', values: [v('Depth', 5.196, 'm')], box: 0.4 })), '');

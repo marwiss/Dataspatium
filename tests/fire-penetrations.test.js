@@ -57,6 +57,7 @@
       await card.run(); const shown = card.el.textContent; assert.ok(!card.state.error && !/firepen\.|undefined|\{\w+\}/.test(shown), card.state.error + shown.slice(0, 800));
       assert.equal(card.el.querySelector('[data-fire-penetrations-check="B01"]').getAttribute('data-fire-penetrations-count'), '4'); assert.ok(card.el.querySelector('[data-firepen-unread="plain"]') && card.el.querySelector('[data-fire-penetrations-mark="B04"]'), 'the wall of an empty hole can be marked');
     } finally { card.el.remove(); }
+    assert.ok(m.summaryOf(Object.assign({}, r, { seconds: 0.2 })).includes(D.require('ui/i18n').formatNumber(0.2)), 'the time as the language writes it');
     return m.summaryOf(r);
   }, 120000);
 
