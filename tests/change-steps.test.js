@@ -204,6 +204,8 @@
     // The inspector's body, as narrow as a phone lets it be and as wide as at a desk.
     const box = document.createElement('div'); box.className = 'dm-pane-body'; box.append(panel.changesEl || panel.el);
     Object.assign(box.style, { position: 'fixed', left: '0', top: '0', height: '420px', overflow: 'auto', zIndex: '99999', background: 'var(--dm-surface)' }); document.body.append(box);
+    // A press begun in another test and never let go is no press here.
+    document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
     try {
       for (let i = 0; i < 30; i++) panel.add('create_wall', wall({ start: [i, 0], end: [i, 3], name: 'V' + i }));
       const drops = () => /** @type {any[]} */ (Array.from(box.querySelectorAll('[data-changes-step-drop] button, button[data-changes-step-drop]')));
