@@ -35,6 +35,15 @@
     assert.ok(said[0].includes(t('thing.kind.PROVISIONFORVOID')) && !said[0].toLowerCase().includes(line) && said[1].toLowerCase().includes(line), said[0]);
   });
 
+  test('change steps: in German a step that begins with an article begins with a capital', async (assert) => {
+    await load(); const i18n = D.require('ui/i18n'); const before = i18n.language(); await i18n.loadLanguage('de'); i18n.setLanguage('de', { persist: false });
+    try {
+      const names = D.require('ui/bearbeta/change-steps').namer({ datasetId: 'm', read: async (/** @type {any} */ _from, /** @type {any[]} */ keys) => new Map(keys.map((k) => [k, { id: k, guid: 'g' + k, cls: 'IfcRelAssignsToGroup', name: '', type: '', storey: '' }])) });
+      const ops = [{ tool: 'delete_elements', ids: [7], confirm: true }]; await names.ready(ops); const said = names.text(ops[0], ops);
+      assert.ok(said.startsWith('Die Beziehung IfcRelAssignsToGroup'), said); assert.ok(names.line(ops[0], ops).textContent.startsWith('Die Beziehung'), 'the line in the list too');
+    } finally { i18n.setLanguage(before, { persist: false }); }
+  });
+
   test('change steps: a road\'s speed is said in km/h by the unit the file gives, and alone where it gives none (P-2609)', async (assert) => {
     await D.ensure(['ai', 'import']); await load(); const i18n = D.require('ui/i18n'); const datasets = D.require('data/datasets'); const steps = D.require('ui/bearbeta/change-steps'); const names = D.require('data/element-names');
     const second = (/** @type {any} */ add) => add('IFCSIUNIT(*,.TIMEUNIT.,$,.SECOND.)'); const metre = (/** @type {any} */ add, prefix = '$') => add(`IFCSIUNIT(*,.LENGTHUNIT.,${prefix},.METRE.)`);

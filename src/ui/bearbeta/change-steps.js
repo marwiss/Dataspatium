@@ -165,7 +165,13 @@
         }
         return out;
       };
-      const partsOf = (op, ops) => folded(writeTools.describeParts(onWhat(said(inSpeed(inMoney(op, ops))), ops), o.typeOf, nameOf(ops)));
+      /** In German a step begins with what it is about, so an article may come first: it takes a capital there. @param {any[]} parts */
+      const begun = (parts) => {
+        const x = parts[0]; const text = typeof x === 'string' ? x : (x && x.text) || '';
+        if (!/^(die|der|das|den|dem|eine?|einen) /.test(text)) return parts;
+        const big = text.charAt(0).toUpperCase() + text.slice(1); return [typeof x === 'string' ? big : Object.assign({}, x, { text: big }), ...parts.slice(1)];
+      };
+      const partsOf = (op, ops) => begun(folded(writeTools.describeParts(onWhat(said(inSpeed(inMoney(op, ops))), ops), o.typeOf, nameOf(ops))));
       /** Asks for the names not read yet; those not found are not asked for again until the change set is another. @param {any[]} ops */
       async function ready(ops) {
         while (asking) await asking;
