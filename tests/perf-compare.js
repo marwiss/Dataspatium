@@ -96,6 +96,20 @@
     } finally { root.remove(); }
   }
 
+  /** The core's comparison and the app's with the core's pairs, timed, and whether they say the same as the app alone. @param {string} say @param {string} was @param {string} now @param {string[]} wrong */
+  async function withCore(say, was, now, wrong) {
+    const modelDiff = D.require('data/model-diff'); await D.ensure(['engines', 'ai'], () => null); const { bridge } = D.require('data/python-bridge');
+    if (bridge.state !== 'ready') await step(`${say}: starta Python med IfcOpenShell`, () => D.require('data/ifc-ops').coreRead('suspect_classes', [was], {}));
+    const said = await step(`${say}: compare_versions`, () => D.require('data/ifc-ops').coreRead('compare_versions', [was, now], {}));
+    log(`${say}: compare_versions: säkra ${said.replaced_count || said.replaced.length}, osäkra ${said.replaced_unsure_count || (said.replaced_unsure || []).length}, ej ritade ${said.undrawn || 0}, läste ${said.read}`);
+    const own = await step(`${say}: jämför, appens parning`, () => modelDiff.diff(now, { datasetId: was }, { core: false })); const core = await step(`${say}: jämför, kärnans parning`, () => modelDiff.diff(now, { datasetId: was }));
+    log(`${say}: appens ${JSON.stringify(own.anew)}, kärnans (${core.pairedBy}) ${JSON.stringify(core.anew)}`);
+    if (core.pairedBy !== 'core') wrong.push(`${say}: the core did not pair them`);
+    const told = (d) => new Map(d.renewed.map((e) => [e.guid, `${e.guidThere} ${e.sure} ${e.why}`])); const [a, b] = [told(own), told(core)];
+    const apart = Array.from(new Set([...a.keys(), ...b.keys()])).filter((g) => a.get(g) !== b.get(g));
+    log(`${say}: olika i ${apart.length} par${apart.length ? ': ' + apart.slice(0, 5).map((g) => `${g} appen ${a.get(g)}, kärnan ${b.get(g)}`).join('; ') : ''}`);
+  }
+
   const real = (name, file) => test('perf compare: ' + name, async (assert) => {
     const res = /^http/.test(location.protocol) ? await fetch(FOLDER + file) : null; if (!res || !res.ok) return 'skipped: run tools/fetch_service_models.py and open the page over localhost';
     const datasets = D.require('data/datasets'); const modelDiff = D.require('data/model-diff'); const importer = D.require('io/import'); const text = await res.text(); const wrong = [];
@@ -153,10 +167,19 @@
             const right = d.renewed.filter((e) => e.id === e.idThere).length; log(`${say}: ${engine}: av ${d.renewed.length} i listan har ${right} parats med sig själv`);
             if (d.renewed.some((e) => e.sure && e.id !== e.idThere)) wrong.push(`${name}, ${engine}: ${d.renewed.filter((e) => e.sure && e.id !== e.idThere).length} surely paired with another`);
           }
+          // The same with Python on, when the core pairs them (P-2921): the command alone, and the comparison with the core's pairs beside the app's own.
+          if (new URLSearchParams(location.search).get('python') === '1') await withCore(say, was.id, now.id, wrong);
           if (!other) continue;
           const stop = new AbortController(); let from = 0; const end = await step(`${say}: avbryt under mätningen`, () => modelDiff.diff(now.id, { datasetId: was.id }, { signal: stop.signal, onProgress: (p) => { if (p.phase === 'measures' && !from) { from = performance.now(); stop.abort(); } } }).catch((err) => err));
           log(`${say}: avbruten ${Math.round(performance.now() - from)} ms efter trycket`); if (!from || !end || end.name !== 'AbortError') wrong.push(`${name}: the comparison was not stopped`);
         } finally { await datasets.remove(now.id).catch(() => {}); }
+      }
+      // Those with another shape or another place have new ids too: the core draws what is left of their classes.
+      if (!TRACE && new URLSearchParams(location.search).get('python') === '1') for (const anew of [false, true]) {
+        const say = `${name}, ändrade med nya id${anew ? ' och allt skrivet på nytt' : ''}`; const made = changed(text, anew); const hit = new Set(made.shaped.concat(made.moved)); let given = 0;
+        const next = fileOf(made.text.replace(/^(#(\d+)\s*=\s*IFC[A-Z]+\(')([^']{22})'/gm, (m, head, id) => (hit.has(Number(id)) ? `${head}1Ny${String(given++).padStart(19, '0')}'` : m)));
+        const now = await step(`${say}: läs in den nya`, () => run(next, name + ' ändrad'));
+        try { log(`${say}: ${given} fick nya id`); await withCore(say, was.id, now.id, wrong); } finally { await datasets.remove(now.id).catch(() => {}); }
       }
       if (name === 'housing') await opened(was.id);
     } finally { await ifc.setEngine(before); await datasets.remove(was.id).catch(() => {}); }
