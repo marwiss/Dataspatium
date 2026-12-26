@@ -653,6 +653,8 @@
       'src/data/ifc-new.js',
     ] },
     // Text read from pictures and scanned pages (Tesseract as a component): the engine, the reading and its dialog.
+    // The walls as the steps leave them, and those that end below a roof: for the tools of Rita and the answer to an AI (P-3067).
+    { name: 'wall-tops', needs: ['model-new', 'step'], scripts: ['src/data/roof-faces.js', 'src/data/plan-moves.js', 'src/data/arc-slide.js', 'src/data/wall-follow.js', 'src/data/gable-walls.js', 'src/data/wall-fits.js', 'src/data/roof-gaps.js'] },
     { name: 'ocr', needs: [], scripts: [
       'src/engines/ocr/ocr-engine.js',
       'src/data/ocr.js',
@@ -1079,7 +1081,7 @@
     ] },
     // A STEP record's values read and written, and the schema behind them (F612 a): STEP-kod, and the bridge list's try copy (P-1134).
     { name: 'step-values', needs: [], scripts: ['src/data/step-attr.js'] },
-    { name: 'bearbeta', needs: ['step-values', 'lines', 'plan', 'cards', 'model-new', 'ocr', 'draw', 'docgen', 'field', 'api'], scripts: [
+    { name: 'bearbeta', needs: ['step-values', 'lines', 'plan', 'cards', 'model-new', 'wall-tops', 'ocr', 'draw', 'docgen', 'field', 'api'], scripts: [
       'src/data/element-ids.js',
       'src/ui/bearbeta/surface-pictures.js',
       'src/analysis/text.js',
@@ -1214,7 +1216,7 @@
       'src/data/op-review.js',
       'src/ui/bearbeta/plan-op-finish.js',
       'src/ui/bearbeta/plan-op-digitise.js',
-      'src/data/underlay-drawing.js', 'src/data/drawing-finds.js', 'src/data/drawing-heights.js', 'src/data/house-steps.js', 'src/data/drawing-set.js', 'src/data/drawing-look.js',
+      'src/data/underlay-drawing.js', 'src/data/drawing-finds.js', 'src/data/drawing-heights.js', 'src/data/drawing-storey.js', 'src/data/house-steps.js', 'src/data/stair-openings.js', 'src/data/drawing-halves.js', 'src/data/drawing-set.js', 'src/data/drawing-look.js',
       'src/ui/bearbeta/drawing-parts.js',
       'src/ui/bearbeta/page-storeys.js',
       // Modell ur foton (P-153): cameras and points solved from marks in photos, the parts they say, and pictures out of a film.
@@ -1283,7 +1285,7 @@
       // Balk's height counted to its top, middle or underside (P-972).
       'src/ui/bearbeta/beam-level.js',
       // Tak's height given as the ridge's instead of the pitch (P-963).
-      'src/data/roof-faces.js', 'src/ui/bearbeta/roof-ridge.js',
+      'src/ui/bearbeta/roof-ridge.js',
       'src/ui/bearbeta/build-tools.js',
       'src/ui/bearbeta/repair-tool.js',
       // Byggdelar ur volym (P-128): a simple volume as storeys, walls, slabs and a roof.
@@ -1296,7 +1298,7 @@
       'src/ui/bearbeta/help-lines.js',
       'src/data/measure-text.js',
       'src/ui/bearbeta/measure-input.js',
-      'src/data/plan-moves.js', 'src/data/arc-slide.js', 'src/data/wall-follow.js', 'src/viz/draft-bodies.js', 'src/viz/draft-layers.js', 'src/ui/bearbeta/wall-moves.js', 'src/data/gable-walls.js', 'src/ui/bearbeta/roof-gables.js', 'src/data/wall-fits.js', 'src/data/room-parts.js', 'src/ui/bearbeta/chosen-offers.js', 'src/ui/bearbeta/wall-gap.js',
+      'src/viz/draft-bodies.js', 'src/viz/draft-layers.js', 'src/ui/bearbeta/wall-moves.js', 'src/ui/bearbeta/roof-gables.js', 'src/data/room-parts.js', 'src/ui/bearbeta/chosen-offers.js', 'src/ui/bearbeta/wall-gap.js',
       // What a step leaves almost done (P-998): walls that nearly meet, shapes beside their neighbour's boundary.
       'src/data/near-walls.js', 'src/data/left-behind.js', 'src/data/near-shapes.js', 'src/data/near-floors.js', 'src/ui/bearbeta/near-notes.js',
       'src/ui/bearbeta/gap-marks.js',

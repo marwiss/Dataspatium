@@ -50,7 +50,7 @@
     const RUNS = {
       async defects(ds) {
         const r = await need('analysis/defects').gather(ds.id); const i18n = need('ui/i18n'); const from = (/** @type {string} */ s) => t('defects.from.' + s); const checks = /** @type {any[]} */ ([]);
-        for (const d of r.defects) checks.push({ id: d.key, title: `${from(d.source)}: ${d.title}${d.code && d.source !== 'ids' ? ` (${d.code})` : ''}${d.stale ? ` (${t('defects.stale')})` : ''}`, severity: d.severity, status: d.severity === 'info' ? 'info' : 'fail', count: d.count, rows: d.open.map((/** @type {any} */ f) => [f.typ, f.namn, f.guid, f.id, f.detail || '']) });
+        for (const d of r.defects) checks.push({ id: d.key, title: `${from(d.source)}: ${d.title}${d.code && d.source !== 'ids' ? ` (${d.code})` : ''}${d.stale ? ` (${t('defects.stale')})` : ''}`, severity: d.severity, status: d.severity === 'info' ? 'info' : 'fail', count: d.count, rows: d.open.map((/** @type {any} */ f) => [f.typ, f.namn, f.guid, f.id, f.detail || '']), ...(need('analysis/defect-mends').nextOf(d) ? { why: d.why, fix: d.fix, next: need('analysis/defect-mends').nextOf(d) } : {}) });
         const failed = new Set(r.failed.map((/** @type {any} */ f) => f.source)); const unread = new Set(r.unread.map((/** @type {any} */ u) => u.of || 'designcheck'));
         // A check that was made and found nothing is said to be so, not left out.
         for (const [source, key] of [['health', 'modelhealth'], ['import', 'importcheck'], ['design', 'designcheck'], ['rooms', 'roomcheck'], ['network', 'netcheck']]) if (!failed.has(source) && !unread.has(key) && !r.defects.some((/** @type {any} */ d) => d.source === source)) checks.push({ id: source, title: from(source), severity: 'minor', status: 'pass', count: 0 });

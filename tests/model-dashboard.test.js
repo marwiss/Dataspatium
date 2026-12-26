@@ -38,6 +38,11 @@
       assert.deepEqual([got.findings, got.climate], [[], []], 'nothing made up');
 
       const first = await md.make(ds); dash = first.dash; made.push(dash.figuresId);
+      // Building parts only: rooms, storeys and the building are places (P-2987). One made before gets it too, but a person's own condition stays.
+      const conditions = async () => Object.fromEntries((await dashboards.resolveCharts(dash)).map(({ chart }) => [chart.modelDash, (chart.vega.state.filters || []).map((x) => x.field + x.op + (x.value || ''))]).filter((x) => ['classes', 'storeys'].includes(x[0])));
+      assert.deepEqual(await conditions(), { classes: ['kategori=byggdel'], storeys: ['vaningnotempty', 'kategori=byggdel'] });
+      const classes = await charts.get(dash.items[0].chartId); const refilter = async (filters) => { classes.vega.state.filters = filters; await charts.save(classes); await md.make(ds); return (await charts.get(classes.id)).vega.state.filters; };
+      assert.deepEqual([(await refilter([])).length, (await refilter([{ field: 'typ', op: '=', value: 'IfcWall' }]))[0].value], [1, 'IfcWall']); await refilter([]);
       assert.ok(!first.renewed && first.missing.includes('findings') && !first.missing.includes('nta'), JSON.stringify(first.missing));
       const names = async (d) => (await dashboards.resolveCharts(d)).map((x) => x.chart.name);
       const before = await names(dash);

@@ -299,6 +299,14 @@
         } catch (err) { st.error = String((err && err.message) || err); D.log('plan-check', err); }
         st.proposalBusy = false; drawCard();
       }
+      /** The proposed provisions put in the detailed plan chosen, once the person has said so. */
+      async function addProposal() {
+        const plan = plans().find((p) => p.id === st.planId); if (st.proposalBusy || !st.result || !plan) return; const items = planProposal.proposalOf(st.result);
+        if (!(await ui.dialog.confirm(t('planproposal.add.confirm', { n: items.length, name: plan.name }), { okLabel: t('planproposal.add') }))) return;
+        st.proposalBusy = true; st.error = ''; drawCard();
+        try { const n = await planProposal.addTo(st.result, plan.id); ui.toast.show(t('planproposal.added', { n, name: plan.name }), { kind: 'ok' }); D.require('data/open-in').open({ store, shell }, plan.id); return; } catch (err) { st.error = String((err && err.message) || err); D.log('plan-check', err); }
+        st.proposalBusy = false; drawCard();
+      }
       /** The proposed provisions with the measured values they round up, and the way to make them a plan. @param {any} r */
       function proposalPart(r) {
         const items = planProposal.proposalOf(r);
@@ -309,7 +317,8 @@
           h('ul', { class: 'dm-stack-sm' }, items.map((it) => h('li', { class: 'dm-small', 'data-planproposal-item': it.key, 'data-planproposal-value': String(it.value),
             text: t('planproposal.item', { text: it.row.formulering, measured: num(it.measured, it.key === 'area' ? 0 : 2) }) }))),
           h('div', { class: 'dm-row-wrap' },
-            ui.button({ label: t('planproposal.create'), icon: 'plus', size: 'sm', variant: 'ghost', loading: st.proposalBusy, title: t('planproposal.create.hint'), 'data-planproposal-create': '', onClick: makeProposal })));
+            ui.button({ label: t('planproposal.create'), icon: 'plus', size: 'sm', variant: 'ghost', loading: st.proposalBusy, title: t('planproposal.create.hint'), 'data-planproposal-create': '', onClick: makeProposal }),
+            r.planless || r.regulation || !st.planId ? null : ui.button({ label: t('planproposal.add'), icon: 'plus', size: 'sm', variant: 'ghost', loading: st.proposalBusy, title: t('planproposal.add.hint'), 'data-planproposal-add': '', onClick: addProposal })));
       }
       async function saveSitePlan() {
         const r = st.result;
