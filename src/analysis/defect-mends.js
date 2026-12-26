@@ -21,11 +21,15 @@
       'rooms/R04': () => ({ steps: [{ tool: 'compute_quantities', args: { ids: null } }], order: 40 }),
       'health/H05': (c) => ({ steps: remove(c.ids), apart: true, order: 50 }),
       'health/H10': (c) => ({ steps: remove(c.ids), apart: true, order: 60 }),
+      // The walls brought up to the roof over them, a step a roof; those of a form that the core does not extend are the person's (P-3068).
+      'design/D11': (c) => { const by = new Map(); const ids = new Set(c.ids); for (const x of c.found || []) if (x.to && ids.has(x.id)) by.set(x.to, (by.get(x.to) || []).concat(x.id));
+        return { steps: Array.from(by).flatMap(([to, all]) => Array.from({ length: Math.ceil(all.length / MOST_IDS) }, (_x, i) => ({ tool: 'extend_walls', args: { ids: all.slice(i * MOST_IDS, (i + 1) * MOST_IDS), to } }))), order: 35 }; },
       // Last: the steps before it may name an element by its GlobalId.
       'health/H03': () => ({ steps: [{ tool: 'renew_guids', args: { ids: null, confirm: true } }], order: 70 }),
     };
-    /** The app's own places for what a person has to say: where the model stands, how far it is moved, who answers for it. */
-    const PLACES = { 'health/H02': 'place', 'import/I08': 'place', 'native/georef': 'place', 'health/H12': 'georef', 'party/party': 'party' };
+    /** The app's own places for what a person has to say: where the model stands, how far it is moved, who answers for it; and the tool that a person draws what is missing with. */
+    const PLACES = { 'health/H02': 'place', 'import/I08': 'place', 'native/georef': 'place', 'health/H12': 'georef', 'party/party': 'party',
+      'design/D01': 'door', 'design/D03': 'stair', 'design/D04': 'door', 'design/D11': 'extend', 'design/D12': 'covering' };
 
     /**
      * What mends a check's finding, null when nothing here does. `rows` say in words what is proposed (Efter import).
@@ -47,6 +51,17 @@
       }
       const made = BY_CHECK[key] ? BY_CHECK[key](check) : null;
       return made && made.steps.length ? { steps: made.steps, rows: [], apart: !!made.apart, order: made.order } : null;
+    }
+
+    /** The core's operation that an AI goes on with where the person has a tool: what is given of its arguments, the rest is for the AI to find out. */
+    const NEXT = { 'design/D01': () => ({ tool: 'create_opening', args: { fill: 'door' } }), 'design/D03': () => ({ tool: 'create_element', args: { ifc_class: 'IfcStair' } }), 'design/D04': () => ({ tool: 'create_opening', args: { fill: 'door' } }),
+      'design/D11': () => ({ tool: 'extend_walls', args: {} }), 'design/D12': (ids) => ({ tool: 'create_coverings', args: { ids, predefined_type: 'CEILING' } }) };
+    /**
+     * The next steps of a defect of analysis/defects for an AI's answer (P-3068), null when it has none of its own. @param {any} d @returns {Array<{tool: string, args: any}>|null}
+     */
+    function nextOf(d) {
+      if (!NEXT[d.key]) return null;
+      return d.mend ? d.mend.steps : [NEXT[d.key]((d.open || []).map((f) => f.id).filter((id) => Number.isInteger(id)).slice(0, MOST_IDS))];
     }
 
     const STATUS = (s) => s.tool === 'set_status' || (s.tool === 'set_properties' && ((s.args.properties || [])[0] || {}).name === 'Status');
@@ -86,6 +101,6 @@
       for (const d of defects.filter((x) => x.mend).sort((a, b) => a.mend.order - b.mend.order)) for (const s of d.mend.steps) { const k = JSON.stringify(s); if (!seen.has(k)) { seen.add(k); all.push(s); } }
       return { steps: all.slice(0, MOST_STEPS), left: Math.max(0, all.length - MOST_STEPS) };
     }
-    return { PLACES, MOST_STEPS, mendOf, ofNative, stepsOf };
+    return { PLACES, MOST_STEPS, mendOf, nextOf, ofNative, stepsOf };
   });
 })();

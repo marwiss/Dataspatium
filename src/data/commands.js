@@ -692,7 +692,28 @@
           if (out.error) wrong++;
           steps.push(Object.assign({ step: i + 1, tool: s.tool }, out.error ? { error: out.error } : { description: out.description, ref: out.ref || null, refs: out.refs || null, note: out.note || null }));
         });
+        if (!wrong && cs.ops.length === steps.length) await gapsIn(datasetId, cs.ops, steps);
         return { cs, steps, wrong };
+      }
+      /** The walls that the steps leave below a roof when all are done, told once a roof, on the step that drew or edited it last or else on the wall's (P-3067). @param {string} datasetId @param {any[]} ops @param {any[]} steps */
+      async function gapsIn(datasetId, ops, steps) {
+        if (!ops.some((op) => /^(create_roof|create_wall|edit_element)$/.test(op.tool))) return;
+        try {
+          const gaps = await D.ensure(['wall-tops'], () => D.require('data/roof-gaps')); const told = new Set();
+          for (let i = ops.length - 1; i >= 0; i--) {
+            const said = await gaps.told(datasetId, ops, ops[i]); if (!said) continue;
+            const ids = said.next.args.ids.filter((/** @type {any} */ id) => !told.has(String(id))); if (!ids.length) continue;
+            ids.forEach((/** @type {any} */ id) => told.add(String(id))); Object.assign(steps[i], { note: [steps[i].note, said.note].filter(Boolean).join('; '), next: said.next });
+          }
+        } catch (err) { D.log('commands', err); }
+      }
+      /**
+       * The answers' next steps once the change is made: its refs are gone, so what it made is named by its GlobalId.
+       * @param {any[]} steps @param {any} report
+       */
+      function nextMade(steps, report) {
+        const guids = new Map(((report && report.created) || []).filter((/** @type {any} */ x) => x.ref && x.guid).map((/** @type {any} */ x) => [String(x.ref), x.guid])); const now = (/** @type {any} */ id) => guids.get(String(id)) || id;
+        return steps.map((s) => (s.next ? Object.assign({}, s, { next: { tool: s.next.tool, args: Object.assign({}, s.next.args, { ids: s.next.args.ids.map(now), to: now(s.next.args.to) }) } }) : s));
       }
       /** What a change set's report says, cut for an answer. */
       function reportOf(report) {
@@ -798,7 +819,7 @@
           if (tried.errors) return { done: false, steps, preview: tried };
           const provenance = { source: 'bridge', note: a.note ? String(a.note).slice(0, 500) : '', at: new Date().toISOString() };
           const result = await recipes.apply(d.id, 'ifc_changeset', { changes, provenance: JSON.stringify(provenance), changeset_id: cs.id }, Object.assign({ ai: !!(ctx && ctx.ai) }, askOf(ctx)));
-          return Object.assign({ done: true, changeset_id: cs.id, steps }, reportOf(result && result.report));
+          return Object.assign({ done: true, changeset_id: cs.id, steps: nextMade(steps, result && result.report) }, reportOf(result && result.report));
         },
       });
 

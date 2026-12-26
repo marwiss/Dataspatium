@@ -5,7 +5,8 @@
  * own and the tests call as it is. It gets a model's rooms, doors, stairs, floors and guards as triangles (Z up, metres) and tells
  * what a person should look at: a room without a way in, a door that stands at no room, a storey, room or stair that nothing leads
  * to, an edge one can fall from without a guard, what stands where a door swings or in front of it,
- * how the ground meets the outer walls, and how much of a beam's end rests on what carries it. It measures the model; whether a finding is a fault is for a person to judge.
+ * how the ground meets the outer walls, how much of a beam's end rests on what carries it, an outer wall that ends below the roof over it,
+ * and a room with nothing over it. It measures the model; whether a finding is a fault is for a person to judge.
  */
 (function () {
   'use strict';
@@ -26,10 +27,10 @@
   function dataspatiumDesignCore(input) {
     var FALL = input.fall > 0 ? input.fall : 0.5; var GUARD = input.guard > 0 ? input.guard : 0.9;
     var CELL = 2; var STEP = 0.25; var REACH = 0.5; var OUT = 0.3;
-    var findings = { D01: [], D02: [], D03: [], D04: [], D05: [], D06: [], D07: [], D08: [], D09: [] };
+    var findings = { D01: [], D02: [], D03: [], D04: [], D05: [], D06: [], D07: [], D08: [], D09: [], D11: [], D12: [] };
     var items = input.items.filter(function (it) { return it.ix.length >= 3; });
     if (!items.length && input.only === 'ways') return { ways: [] };
-    if (!items.length) return { findings: findings, rooms: 0, doors: 0, stairs: 0, floors: 0, entrances: 0, unswung: 0, outer: 0, beams: 0 };
+    if (!items.length) return { findings: findings, rooms: 0, doors: 0, stairs: 0, floors: 0, entrances: 0, unswung: 0, outer: 0, beams: 0, roofs: 0, covered: 0 };
     var o = [items[0].pos[0], items[0].pos[1], items[0].pos[2]];
 
     // ---- the triangles, moved near the origin and found by where they lie in plan ----
@@ -242,7 +243,7 @@
         if (!high || head.z > high.z) high = head;
       });
       joinRooms(Array.from(met), 'stair', group);
-      flights.push({ id: group, storey: whole.storey, met: Array.from(met), foot: low.rooms.length > 0 || landing(low), head: high.rooms.length > 0 || landing(high) });
+      flights.push({ top: high.z, id: group, storey: whole.storey, met: Array.from(met), foot: low.rooms.length > 0 || landing(low), head: high.rooms.length > 0 || landing(high) });
     });
     els.forEach(function (e) {
       if (e.kind !== 'lift') return;
@@ -262,12 +263,20 @@
     var entrances = outer.filter(function (w) { var g = ground(w); return g !== null ? w.door.lo - g < 0.6 : w.door.lo < lowest + 1.5; });
     var reached = new Set(); var queue = entrances.map(function (w) { return w.room.n; });
     while (queue.length) { var n = queue.pop(); if (reached.has(n)) continue; reached.add(n); ways.get(n).forEach(function (m) { if (!reached.has(m)) queue.push(m); }); }
+    var byStorey = new Map();
+    rooms.forEach(function (r) { if (r.external) return; var l = byStorey.get(r.storey); if (!l) { l = []; byStorey.set(r.storey, l); } l.push(r); });
+    /** Whether a storey's rooms lie over another storey's with no stair, ramp or lift up to them and no way to them on the level: so also where its rooms have no doors, or the model no door from outside (P-3068). */
+    var apart = function (list, storey) {
+      var own = function (n) { return els[n].storey === storey; }; var other = function (r) { return !r.external && r.storey !== storey; };
+      if (list.some(function (r) { return Array.from(ways.get(r.n)).some(function (n) { return !own(n); }); })) return false;
+      if (flights.some(function (f) { return f.head && list.some(function (r) { return Math.abs(f.top - r.lo) < 0.5; }); })) return false;
+      return rooms.some(function (q) { return other(q) && list.some(function (r) { return q.hi < r.lo + 0.3 && q.box[0] < r.box[2] && q.box[2] > r.box[0] && q.box[1] < r.box[3] && q.box[3] > r.box[1]; }); });
+    };
+    if (!entrances.length) byStorey.forEach(function (list, storey) { if (storey && apart(list, storey)) findings.D03.push({ id: null, storey: storey, detail: '', rooms: list.map(function (r) { return r.id; }) }); });
     if (entrances.length) {
-      var byStorey = new Map();
-      rooms.forEach(function (r) { if (r.external) return; var l = byStorey.get(r.storey); if (!l) { l = []; byStorey.set(r.storey, l); } l.push(r); });
       byStorey.forEach(function (list, storey) {
         var out = list.filter(function (r) { return linked.has(r.n) && !reached.has(r.n); });
-        if (storey && out.length && !list.some(function (r) { return reached.has(r.n); })) findings.D03.push({ id: null, storey: storey, detail: '', rooms: list.map(function (r) { return r.id; }) });
+        if (storey && (out.length || apart(list, storey)) && !list.some(function (r) { return reached.has(r.n); })) findings.D03.push({ id: null, storey: storey, detail: '', rooms: list.map(function (r) { return r.id; }) });
         else out.forEach(function (r) { findings.D04.push({ id: r.id, detail: '', storey: storey }); });
       });
     }
@@ -425,6 +434,83 @@
         if (parts.length) findings.D08.push({ id: e.id, detail: parts[0].kind, storey: e.storey, parts: parts });
       });
     }
+    // ---- where the house is open upward (P-3068) ----
+    /** The height of a triangle's plane at a point in plan. */
+    var planeAt = function (p, x, y) { var d = side(p[0], p[1], p[2][0], p[2][1]); return (side(p[1], p[2], x, y) * p[0][2] + side(p[2], p[0], x, y) * p[1][2] + side(p[0], p[1], x, y) * p[2][2]) / d; };
+    /** The highest of an element's own faces that turn up, at a point in plan; null beside it. */
+    var topOf = function (e, x, y) {
+      var best = null;
+      e.tris.forEach(function (i) { var t = tris[i]; if (t.up < 0.05 || !inside(t.p, x, y)) return; var h = planeAt(t.p, x, y); if (best === null || h > best) best = h; });
+      return best;
+    };
+    // A room's ceiling may be left out where the floor or the roof above lies within NEAR of the room's top.
+    var NEAR = 0.6; var LIDS = { floor: 1, roof: 1, cover: 1, guard: 1, wall: 1 };
+    var lids = grid(function (t, e) { return LIDS[e.kind] && Math.abs(t.up) > 0.2; });
+    var covered = els.filter(function (e) { return e.kind === 'roof' || e.kind === 'cover' || e.kind === 'floor'; }).length;
+    if (covered) rooms.forEach(function (r) {
+      if (r.external) return;
+      var w = r.box[2] - r.box[0]; var d = r.box[3] - r.box[1]; var step = Math.max(0.2, Math.sqrt(w * d) / 12); var all = 0; var bare = 0; var nearest = Infinity;
+      for (var x = r.box[0] + step / 2 + 0.0013; x < r.box[2]; x += step) for (var y = r.box[1] + step / 2 + 0.0007; y < r.box[3]; y += step) {
+        var top = topOf(r, x, y); if (top === null) continue;
+        all++;
+        // A room drawn up into the floor or through the ceiling is covered too, so the search starts below its top.
+        var from = top - Math.min(1.5, (top - r.lo) * 0.6); var lid = Infinity;
+        near(lids, x, y, 0, function (t) { if (t.hi < from || !inside(t.p, x, y)) return; var h = planeAt(t.p, x, y); if (h >= from && h < lid) lid = h; });
+        if (lid <= top + NEAR) continue;
+        // Open to a room above, as over a stair or in a hall of two storeys: that room is the one to have a ceiling.
+        var over = roomAt(x, y, top + 0.9); if (over && over !== r) continue;
+        bare++; if (lid < Infinity) nearest = Math.min(nearest, lid - top);
+      }
+      if (bare > all / 2) findings.D12.push({ id: r.id, detail: nearest < Infinity ? 'high' : 'none', storey: r.storey, amount: nearest < Infinity ? Math.round(nearest * 100) / 100 : null });
+    });
+    // An outer wall is held against the underside of the roof over its middle line. LEAST is what may be missing, as in data/gable-walls; where
+    // rafters stand between, a wall below an even roof ends at them. Over a floor on the wall only a gable counts: a gap that starts low and rises.
+    var LEAST = 0.15; var RAFTERS = 0.5; var roofs = els.filter(function (e) { return e.kind === 'roof'; }).length;
+    if (roofs) {
+      var over = grid(function (t, e) { return (e.kind === 'roof' || e.kind === 'floor') && Math.abs(t.up) > 0.15; });
+      var upright = grid(function (t, e) { return e.kind === 'wall' || e.kind === 'guard' || e.kind === 'door' || e.kind === 'cover' || e.kind === 'beam'; });
+      walls.forEach(function (e) {
+        if (e.external === false) return;
+        var f = lengthwise(e); var length = f.u1 - f.u0; if (length < 0.5 || f.v1 - f.v0 > 1) return;
+        var n = Math.min(200, Math.max(2, Math.round(length / STEP))); var us = []; for (var i = 0; i < n; i++) us.push(f.u0 + (i + 0.5) * length / n);
+        // A room on one side of it, or of the wall below it, and none on the other: a carport's and a garden's wall stand by themselves, and a wall
+        // between two rooms, of a split level too, is an inner one.
+        var levels = [e.lo + 0.3, e.lo + 1, e.lo + 1.8, e.hi - 0.2, e.lo - 1.5];
+        var has = [1, -1].map(function (s) { return us.some(function (u) { var p = f.point(u, s > 0 ? f.v1 + 0.3 : f.v0 - 0.3); return levels.some(function (z) { var r = roomAt(p[0], p[1], z); return r && !r.external; }); }); });
+        if (rooms.length ? has[0] === has[1] : e.external !== true) return;
+        // Not said to be an outer wall: on its other side is no floor either.
+        if (e.external !== true) { var s = has[0] ? -1 : 1; var out = f.point((f.u0 + f.u1) / 2, s > 0 ? f.v1 + 1 : f.v0 - 1); var floor = supportAt(out[0], out[1], e.lo + 0.6, 'floor'); if (floor !== null && floor > e.lo - 0.6) return; }
+        var direct = []; var after = []; var held = false; var roof = null;
+        /** What is open over the wall at a point: {gap, after: over a floor on it, by: the roof}, a gap of 0 where it is closed; null without a roof over it. */
+        var openAt = function (p) {
+          var x = p[0] + 0.0013; var y = p[1] + 0.0007; var top = topOf(e, x, y); if (top === null) return null;
+          var under = Infinity; var cap = Infinity; var by = null; var lay = -Infinity;
+          near(over, x, y, 0, function (t) {
+            if (t.hi < top - 0.05 || !inside(t.p, x, y)) return;
+            var h = planeAt(t.p, x, y); if (h < top - 0.05) return;
+            if (els[t.el].kind === 'floor') { if (t.up > 0) lay = Math.max(lay, h); } else if (t.up > 0) cap = Math.min(cap, h); else if (h < under) { under = h; by = els[t.el].group; }
+          });
+          if (under === Infinity && cap === Infinity) return null;
+          // Its top is in the roof already.
+          if (cap < under) return { gap: 0, after: false, by: null };
+          var on = lay > top + 0.02 && lay < Math.min(under, top + 0.8); var from = on ? lay : top; var gap = Math.max(0, under - from); var closed = false; var z = from + gap / 2;
+          if (gap > 0.02) near(upright, x, y, 0.35, function (t) {
+            var q = els[t.el]; if (q === e || closed || q.lo > z || q.hi < z || toTriangle(t.p, x, y) > 0.35) return;
+            if (q.kind === 'beam') held = true; else closed = true;
+          });
+          return { gap: closed ? 0 : gap, after: on, by: by };
+        };
+        us.forEach(function (u) {
+          // The least over its thickness: along the eaves a right wall meets the roof at its outer face, and lies below it at its inner.
+          var best = null; [f.v0 + 0.02, (f.v0 + f.v1) / 2, f.v1 - 0.02].forEach(function (v) { var g = openAt(f.point(u, v)); if (g && (!best || g.gap < best.gap)) best = g; });
+          if (!best) return;
+          (best.after ? after : direct).push(best.gap); if (!best.after && best.gap > LEAST && roof === null) roof = best.by;
+        });
+        var most = direct.length ? Math.max.apply(null, direct) : 0; var limit2 = held ? RAFTERS : LEAST; var open = direct.filter(function (g) { return g > limit2; }).length; var kind = 'open';
+        if (!open && after.length) { var low = Math.min.apply(null, after); most = Math.max.apply(null, after); if (low < 1 && most - low > 0.5) { open = after.filter(function (g) { return g > 0.5; }).length; kind = 'above'; } }
+        if (open * length / n >= 0.3) findings.D11.push({ id: e.id, detail: kind, storey: e.storey, amount: Math.round(most * 100) / 100, length: Math.round(open * length / n * 10) / 10, to: kind === 'open' ? roof : null });
+      });
+    }
     // ---- what a beam's ends rest on (P-820) ----
     var BEARING = input.bearing > 0 ? input.bearing : 0;
     var beams = els.filter(function (e) { return e.kind === 'beam' && e.tris.length; });
@@ -485,7 +571,7 @@
       });
     });
     Object.keys(findings).forEach(function (k) { findings[k].forEach(function (x) { var b = x.id === null ? null : boxes.get(x.id); if (b) x.box = b.map(function (v, i) { return v + o[i % 3]; }); }); });
-    return { unswung: unswung, beams: beams.length, outer: outerWalls, findings: findings, rooms: rooms.length, doors: doors.length, stairs: stairs.size, floors: els.filter(function (e) { return e.kind === 'floor'; }).length, entrances: entrances.length };
+    return { roofs: roofs, covered: covered, unswung: unswung, beams: beams.length, outer: outerWalls, findings: findings, rooms: rooms.length, doors: doors.length, stairs: stairs.size, floors: els.filter(function (e) { return e.kind === 'floor'; }).length, entrances: entrances.length };
   }
 
   D.define('analysis/design-core', [], () => ({ dataspatiumDesignCore, source: dataspatiumDesignCore.toString() }));

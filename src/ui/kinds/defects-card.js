@@ -62,16 +62,20 @@
         s.busy = ''; draw();
       }
       /** What only the person can say has its own place in the app: on the map, far from the origin, who answers for the model. */
-      const WAYS = {
+      const WAYS = /** @type {Record<string, any>} */ ({
         place: { label: 'place.button', icon: 'map-pin', tip: 'georef.fix.place.tip', go: () => place() },
         georef: { label: 'defects.georef', icon: 'move', tip: 'defects.georef.tip', go: () => { D.require('data/open-in').open({ store, shell }, ds.id, { openModelDefects: { datasetId: ds.id }, openModelGeoref: { datasetId: ds.id } }); } },
         party: { label: 'party.set', icon: 'building-2', tip: 'party.button.hint', go: () => { store.set({ openModelDefects: { datasetId: ds.id } }); D.require('ui/bearbeta/party').open(ctx, ds).catch((err) => D.require('ui/overlays').failed(shell, err)); } },
-      };
+      });
+      // What is to be drawn has its tool in Rita (P-3068).
+      for (const [tool, icon] of [['door', 'panel-left'], ['stair', 'trending-up'], ['covering', 'layers'], ['extend', 'arrow-up']]) {
+        WAYS[tool] = { label: 'model.edit.tool.' + tool, icon, tip: 'defects.way.tip', go: () => { D.require('data/open-in').open({ store, shell }, ds.id, { openModelDefects: { datasetId: ds.id }, openModelBuild: { datasetId: ds.id, tool } }); } };
+      }
       /** The button that mends a defect, null for one that is mended elsewhere. */
       function mendButton(d, name) {
         if (d.mend) return ui.button({ label: t('defects.mend.of', { name }), short: t('defects.mend'), icon: 'check', size: 'sm', title: t(d.mend.apart ? 'defects.mend.apart.tip' : 'defects.mend.tip', { n: d.mend.steps.length }), 'data-defect-mend': d.key, onClick: () => mend([d]) });
         const way = s.result.other ? null : WAYS[mends.PLACES[d.key]];
-        return way ? ui.button({ label: t(way.label), icon: way.icon, size: 'sm', title: t(way.tip), ['data-defect-' + mends.PLACES[d.key]]: '', onClick: way.go }) : null;
+        return way ? ui.button({ label: t(way.label), icon: way.icon, size: 'sm', title: t(way.tip, { name: t(way.label) }), ['data-defect-' + mends.PLACES[d.key]]: '', onClick: way.go }) : null;
       }
       const place = () => { D.require('data/open-in').open({ store, shell }, ds.id, { openModelPlace: { datasetId: ds.id } }); };
       const openTool = (tool) => { store.set({ selectedId: ds.id, openModelTool: { datasetId: ds.id, tool } }); shell.activate('kontrollera'); };

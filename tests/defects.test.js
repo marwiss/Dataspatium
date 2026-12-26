@@ -74,8 +74,8 @@
     assert.deepEqual(steps, ['health', 'import', 'design', 'rooms', 'network']);
     assert.deepEqual([r.failed, r.unread, r.never, r.program], [[], [{ why: 'swing', checks: ['D07'] }, { why: 'ground', checks: ['D08'] }, { why: 'headroom', checks: ['D10'], n: 1 }], ['schema', 'ids', 'clash', 'native', 'suspects'], 'Revit']);
     // The house's three doors lie in no opening (P-300).
-    assert.deepEqual(r.defects.map((d) => d.key).sort(), ['design/D06', 'health/H02', 'health/H07', 'health/H15', 'import/I01', 'party/party', 'rooms/R04'], JSON.stringify(r.defects.map((d) => [d.key, d.count])));
-    assert.deepEqual(r.counts, { critical: 0, major: 4, minor: 1, info: 2 });
+    assert.deepEqual(r.defects.map((d) => d.key).sort(), ['design/D06', 'design/D12', 'health/H02', 'health/H07', 'health/H15', 'import/I01', 'party/party', 'rooms/R04'], JSON.stringify(r.defects.map((d) => [d.key, d.count])));
+    assert.deepEqual(r.counts, { critical: 0, major: 5, minor: 1, info: 2 });
     return 'ok';
   }, 180000);
 
