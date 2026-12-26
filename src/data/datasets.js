@@ -407,7 +407,7 @@
       if (id && ['saved', 'deleted', 'trashed', 'restored'].includes(msg.action) && openHandles.has(id)) {
         if (holds(id)) D.log('datasets', 'remote change to a dataset with unsaved edits here; the next save asks', id);
         else if (changing(id)) later(msg, id);
-        else close(id);
+        else close(id, true);
       }
       // `held`: this tab still shows its own.
       notify('remote', Object.assign({ action: msg.action }, msg.payload || {}, id && openHandles.has(id) ? { held: true } : {}));
@@ -432,7 +432,7 @@
           if (!handle.meta.place || record.trashed) continue;
           const place = await inPlace(handle).then(() => '', (err) => (err && err.file ? err.file.place : ''));
           if (!place || !same() || changing(id)) continue;
-          stale.push(id); close(id);
+          stale.push(id); close(id, true);
           await ensureOpen(id).catch((err) => { D.log('datasets', 'not read again from its place', err); notify('remote', { action: 'saved', id, name: record.name, place }); });
           continue;
         }
@@ -477,6 +477,16 @@
       return which === 'all' ? all : all.filter((d) => (which === 'trash') === !!d.trashed);
     }
     async function get(id) { const open = openHandles.get(id); if (open && clashes.has(id)) return recordOf(open); return open && open.passing ? open.meta : credits(healRecord(await idb.getDataset(id)), async (other) => healRecord(await idb.getDataset(other))); }
+
+    /**
+     * A reading that is done again when it was cut off because another tab, or another computer in a folder, had saved the dataset (P-2960):
+     * the answer is then of what is stored now. Only for what reads: a dataset with a change on its way is not closed so. One that was
+     * removed, or closed by whoever had it open, still ends with the fault. After a few times the fault is told.
+     * @template {any[]} A @template T @param {(...args: A) => Promise<T>} read @returns {(...args: A) => Promise<T>}
+     */
+    const anew = (read) => async (...args) => {
+      for (let left = 3; ; left--) { try { return await read(...args); } catch (err) { if (!left || !err || !(/** @type {any} */ (err).again)) throw err; } }
+    };
 
     /** Opens in progress: callers that ask for the same dataset at the same time share one handle. */
     const opening = new Map();
@@ -579,7 +589,7 @@
         if (!open || !open.steps || open.removed) return null;
         // Another tab has saved without this one hearing of it: what is there is newer, and this one is read again when it is asked for.
         const record = await idb.getDataset(id);
-        if (record && idb.stampOf(record) !== open.base) { if (!holds(id) && !changing(id) && openHandles.get(id) === open) close(id); return null; }
+        if (record && idb.stampOf(record) !== open.base) { if (!holds(id) && !changing(id) && openHandles.get(id) === open) close(id, true); return null; }
         const step = (await idb.steps(id)).find((x) => x.index === open.steps);
         if (!step) { await persist(open); return null; }
         return { open, step, bytes: await open.engine.export() };
@@ -679,7 +689,7 @@
      * @param {{orderBy?: string, dir?: 'asc'|'desc', search?: string, nulls?: boolean, where?: {sql: string, params?: any[]}, limit?: number, offset?: number, withRowId?: boolean}} [options]
      * @returns {Promise<any[][]>} rows in column order; with `withRowId` the SQLite rowid comes first
      */
-    async function query(id, options = {}) {
+    const query = anew(async (/** @type {string} */ id, /** @type {any} */ options = {}) => {
       const handle = await ensureOpen(id);
       const cols = handle.columns;
       const where = buildWhere(cols, options);
@@ -709,20 +719,20 @@
       if (top) makeIndex();
       const res = await rows;
       return res[0] ? res[0].values : [];
-    }
+    });
 
-    async function count(id, options = {}) {
+    const count = anew(async (/** @type {string} */ id, /** @type {any} */ options = {}) => {
       const handle = await ensureOpen(id);
       const where = buildWhere(handle.columns, options);
       const res = await handle.engine.exec(`select count(*) from data${where.sql}`, where.params);
       return res[0] ? Number(res[0].values[0][0]) : 0;
-    }
+    });
 
     /**
      * Summary statistics for one column, over all rows or those a filter leaves (as in `query`).
      * @param {string} id @param {string} columnName @param {{search?: string, nulls?: boolean, where?: {sql: string, params?: any[]}}} [options]
      */
-    async function columnStats(id, columnName, options = {}) {
+    const columnStats = anew(async (/** @type {string} */ id, /** @type {string} */ columnName, /** @type {any} */ options = {}) => {
       const handle = await ensureOpen(id);
       const col = handle.columns.find((c) => c.name === columnName);
       if (!col) throw new Error('Unknown column: ' + columnName);
@@ -736,13 +746,13 @@
       const [total, nonNull, distinct, min, max, mean, sum] = res[0].values[0];
       const top = await handle.engine.exec(`select ${c}, count(*) as n from data${where.sql ? where.sql + ' and' : ' where'} ${c} is not null group by ${c} order by n desc, ${c} limit 5`, where.params);
       return { column: col, total, nonNull, nulls: total - nonNull, distinct, min, max, mean, sum, top: top[0] ? top[0].values : [] };
-    }
+    });
 
-    async function log(id) {
+    const log = anew(async (/** @type {string} */ id) => {
       const handle = await ensureOpen(id);
       const res = await handle.engine.exec('select ts, action, details from _log order by rowid');
       return (res[0] ? res[0].values : []).map((r) => { let details = null; try { details = JSON.parse(r[2]); } catch (_e) { details = r[2]; } return { ts: r[0], action: r[1], details }; });
-    }
+    });
 
     /** The settings that put the person's own name on the history's steps (data/comments: the name they gave, and their yes). */
     const HISTORY_NAME = 'user.name.history';
@@ -872,7 +882,7 @@
     /** @param {string} id */
     async function writeAids(id) {
       let handle = await ensureOpen(id); const own = aids.get(id);
-      if (!changing(id) && await aidsMove(id, handle) && !changing(id)) { close(id); handle = await ensureOpen(id); notify('remote', { action: 'saved', id, name: handle.meta.name }); }
+      if (!changing(id) && await aidsMove(id, handle) && !changing(id)) { close(id, true); handle = await ensureOpen(id); notify('remote', { action: 'saved', id, name: handle.meta.name }); }
       const record = await persist(handle); if (aids.get(id) === own && !saveTimers.has(id)) aids.delete(id);
       return record;
     }
@@ -1552,7 +1562,8 @@
         }
       } };
     }
-    function close(id) { const h = openHandles.get(id); if (h) { h.engine.dataset = id; h.engine.terminate(); openHandles.delete(id); unsaved.delete(id); clashes.delete(id); guard(); } }
+    /** @param {string} id @param {boolean} [again] what is stored is newer: a reading that is cut off is to be done again (`anew`) */
+    function close(id, again = false) { const h = openHandles.get(id); if (h) { h.engine.dataset = id; h.engine.terminate(); if (again) h.engine.ended.again = true; openHandles.delete(id); unsaved.delete(id); clashes.delete(id); guard(); } }
 
     // ---- storage places (F169 c): a dataset that lives in a folder on the computer -------------------------------------------
     /**
@@ -1568,7 +1579,7 @@
       const open = openHandles.get(id);
       if (open) {
         // A folder that is not reached says nothing of what lies there, and the dataset can be saved out of it all the same.
-        try { await untouched(open); await inPlace(open); } catch (err) { if (!err || /** @type {any} */ (err).code !== 'changed') D.log('datasets', 'the file was not looked at', err); else if (holds(id) || changing(id)) await save(id); else close(id); }
+        try { await untouched(open); await inPlace(open); } catch (err) { if (!err || /** @type {any} */ (err).code !== 'changed') D.log('datasets', 'the file was not looked at', err); else if (holds(id) || changing(id)) await save(id); else close(id, true); }
       }
       if (clashes.has(id)) throw new Error(D.t('datasets.clash.first'));
       await lookVersions(id);
@@ -1676,7 +1687,7 @@
     }
 
     return {
-      contentMarker, notify, unlessRemoved, create, list, get, ensureOpen, query, count, columnStats, log, appendLog, writeColumns, refreshCounts, save, saveSheets, changedAt, saveSteps, settle, scheduleSave, flushSaves, hasPendingSaves, holds, changing, during, inClash, clashOf, resolveClash,
+      contentMarker, notify, unlessRemoved, anew, create, list, get, ensureOpen, query, count, columnStats, log, appendLog, writeColumns, refreshCounts, save, saveSheets, changedAt, saveSteps, settle, scheduleSave, flushSaves, hasPendingSaves, holds, changing, during, inClash, clashOf, resolveClash,
       isOpen: (id) => openHandles.has(id),
       /** An open dataset's record as it is now, before the lists have read it again; null for one that is not open. @param {string} id */
       openMeta: (id) => (openHandles.get(id) || {}).meta || null, replaceBytes, rebuild, snapshot, listVersions, lookVersions, versionBytes, restoreVersion, aside, deleteVersion, compareVersion, createFromQuery, copyInto, appendRows,

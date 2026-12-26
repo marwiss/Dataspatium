@@ -65,7 +65,7 @@
      * `booleans` are the places of the columns that are yes/no in their dataset and still hold nothing else.
      * @returns {Promise<{columns: string[], values: any[][], truncated: boolean, others: string[], booleans: number[]}>}
      */
-    async function select(primaryId, sql, options = {}) {
+    const select = datasets.anew(async (/** @type {string} */ primaryId, /** @type {string} */ sql, /** @type {any} */ options = {}) => {
       const limit = options.limit || LIMIT;
       const { handle, names, self, others } = await attach(primaryId, sql);
       let res;
@@ -78,7 +78,7 @@
       const typed = (name) => known.flatMap((list) => list.filter((c) => c.name === name));
       const booleans = r.columns.map((_name, i) => i).filter((i) => { const found = typed(r.columns[i]); return found.length > 0 && found.every((c) => c.type === 'boolean') && r.values.every((v) => v[i] === null || v[i] === 0 || v[i] === 1); });
       return { columns: r.columns, values: r.values.slice(0, limit), truncated: r.values.length > limit, others: names, booleans };
-    }
+    });
 
     /** The result of a statement as a new dataset, with short names resolved first. */
     async function createDataset(primaryId, sql, options) {
