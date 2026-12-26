@@ -18,16 +18,16 @@
   const read = (/** @type {any} */ dataset, /** @type {string} */ tool) => ['query_model', { dataset: dataset.id, tool, arguments: '{}' }]; const check = (/** @type {any} */ dataset, /** @type {string} */ name, args = {}) => ['run_check', { dataset: dataset.id, check: name, arguments: JSON.stringify(args) }];
   /**
    * The questions answered while the thing is open, then closed, asked by the person once more so that all of it is in memory, and asked from
-   * outside twice: no word of it comes, held back or answered as if the thing were not there.
-   * @param {any} assert @param {any} world @param {string} id @param {any[]} asks @param {{tells?: number[]}} [o] tells: the questions whose open answer has its words
+   * outside twice: no word of it comes, held back or, where `without` has the answers from before the thing came, those same answers.
+   * @param {any} assert @param {any} world @param {string} id @param {any[]} asks @param {{tells?: number[], without?: any[]}} [o] tells: the questions whose open answer has its words
    */
   async function held(assert, world, id, asks, o = {}) {
     const free = { unattended: false }; const what = (await datasets.get(id)).name; const told = [];
     for (const [i, [name, args]] of asks.entries()) { const got = await alone(() => outside(name, args, 0, free)); assert.ok(got.ok, `${what}, open: ${name} ${got.error}`); if (SECRET.test(JSON.stringify(got))) told.push(i); }
     if (o.tells) assert.deepEqual(told, o.tells, `${what}, open: which questions tell of it`);
     await world.close(id); for (const [name, args] of asks) await alone(() => commands.run(name, args, yes));
-    for (let n = 0; n < 2; n++) for (const [name, args] of asks) {
-      const got = await alone(() => outside(name, args, n, free)); assert.ok(!SECRET.test(JSON.stringify(got)), `${what}, ${name}: ${JSON.stringify(got).slice(0, 400)}`);
+    for (let n = 0; n < 2; n++) for (const [i, [name, args]] of asks.entries()) {
+      const got = await alone(() => outside(name, args, n, free)); assert.ok(!SECRET.test(JSON.stringify(got)), `${what}, ${name}: ${JSON.stringify(got).slice(0, 400)}`); if (got.ok && o.without) assert.deepEqual(JSON.parse(JSON.stringify(got.result)), o.without[i], `${what}, ${name}: as if it were not there`);
     }
   }
   /** Runs with a world of its own, that is gone afterwards. @param {(world: any) => Promise<any>} fn */
@@ -44,14 +44,15 @@
   test('ai-memory: a closed plan and a closed map layer where the model stands', async (assert) => within(async (world) => {
     const plan = D.require('data/plan'); const files = D.require('data/dataset-files'); await D.ensure(['kontrollera'], () => null); const m = await house('Grantomten', { map: [E0 + 10, N0 + 10] });
     const asks = [read(m, 'get_site_rules'), read(m, 'check_plan'), check(m, 'plan_fit'), check(m, 'site_trial', { east: E0 + 20, north: N0 + 20 })];
+    const without = /** @type {any[]} */ ([]); for (const [name, args] of asks) without.push(JSON.parse(JSON.stringify((await alone(() => outside(/** @type {any} */ (name), args, 0, { unattended: false }))).result)));
     const make = async (/** @type {string} */ name, /** @type {any[]} */ columns, /** @type {any[]} */ rows, /** @type {any} */ facts) => files.createDataset({ name, kind: 'plan', columns, rows: rows.map((o) => columns.map((c) => (o[c.name] === undefined ? (c.name === 'ordning' ? 0 : null) : o[c.name]))), meta: { plan: Object.assign({ crs: 'EPSG:3006' }, facts) } });
     const detailed = [{ objektid: 'dp', objekttyp: 'planomrade', beteckning: 'DP', geometri: rect(0, 0, 100, 100) }, { objektid: 'h', objekttyp: 'egenskap', beteckning: 'h1', formulering: 'Obsidianhöjd 8 meter', kategori: 'Höjd på byggnadsverk', varde: '8', vardetyp: 'max', enhet: 'meter', geometri: rect(0, 0, 60, 100) }];
     const own = { slag: 'detaljplan', namn: 'Obsidianplanen', beteckning: 'Kryptonit-7' };
     for (const [name, columns, rows, facts, tells] of /** @type {any[]} */ ([['Zirkonplanen', plan.DP_COLUMNS, detailed, own, [0, 1, 2, 3]], ['Zirkonplanen som gällde', plan.DP_COLUMNS, detailed, Object.assign({ status: 'Upphävd' }, own), []],
       ['Zirkonöversikten', plan.OP_COLUMNS, [{ tema: 'Mark- och vattenanvändning', namn: 'Obsidianbostäder', precisering: 'Kryptonitkvarter', geometri: rect(-500, -500, 500, 500) }], { slag: 'oversiktsplan', namn: 'Obsidianöversikten' }, [0]]])) {
-      const p = await make(name, columns, rows, facts); await held(assert, world, p.id, asks, { tells }); await datasets.remove(p.id);
+      const p = await make(name, columns, rows, facts); await held(assert, world, p.id, asks, { tells, without }); await datasets.remove(p.id);
     }
-    const layer = await files.createDataset({ name: 'Zirkonfastigheter', columns: text('fastighetsbeteckning', 'geometri').concat([{ name: 'lagesosakerhet', type: 'number' }]), rows: [['Obsidianby 1:1', rect(0, 0, 60, 60), 0.5]] }); await held(assert, world, layer.id, asks, {}); return 'ok';
+    const layer = await files.createDataset({ name: 'Zirkonfastigheter', columns: text('fastighetsbeteckning', 'geometri').concat([{ name: 'lagesosakerhet', type: 'number' }]), rows: [['Obsidianby 1:1', rect(0, 0, 60, 60), 0.5]] }); await held(assert, world, layer.id, asks, { without }); return 'ok';
   }), 120000);
 
   test('ai-memory: a sheet with a closed linked model, right after the link was made and when it is saved', async (assert) => within(async (world) => {

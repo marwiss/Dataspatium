@@ -40,12 +40,13 @@
     const late = /^(delete_|restore_version|cde_)/; const list = Object.values(register.COMMANDS); examples = list.filter((c) => !late.test(c.name)).concat(list.filter((c) => late.test(c.name))).map((c) => c.name);
     world.args = (/** @type {string} */ name) => JSON.parse(JSON.stringify(/** @type {any} */ (list.find((c) => c.name === name)).example).replace('2O2Fr$t4X7Zf8NOew3FLOH', guids.wall).replace('2URDdD0Ek1X8xPSrd8IFjh', guids.door).replace('1hqIFTRjfV6AWq_bMtnZwI', guids.door)); return world;
   }
+  /** A person who lets the pictures go. */ const pictures = { view: {}, session: 's1', to: 'Prov', ask: async () => true };
   /** Every example asked for once. @returns {Promise<{ok: string[], not: string[], leaks: string[]}>} */
   async function askAll() {
     const out = { ok: /** @type {string[]} */ ([]), not: /** @type {string[]} */ ([]), leaks: /** @type {string[]} */ ([]) };
     await alone(async () => {
       for (const [n, name] of examples.entries()) {
-        const stop = new AbortController(); const timer = setTimeout(() => stop.abort(), 15000); const got = await outside(name, world.args(name), n, Object.assign({ signal: stop.signal }, free)); clearTimeout(timer); const text = JSON.stringify(got); const at = text.search(SECRET);
+        const stop = new AbortController(); let timer = /** @type {any} */ (null); const got = await Promise.race([outside(name, world.args(name), n, Object.assign({ signal: stop.signal, pictures }, free)), new Promise((ok) => { timer = setTimeout(() => { stop.abort(); ok({ ok: false, error: 'too late' }); }, 12000); })]); clearTimeout(timer); const text = JSON.stringify(got); const at = text.search(SECRET);
         if (at >= 0) out.leaks.push(`${name}: ${text.slice(Math.max(0, at - 90), at + 60)}`); if (got.ok) out.ok.push(name); else out.not.push(`${name}: ${String(got.error).slice(0, 110)}`);
       }
     });
@@ -63,7 +64,7 @@
     // While all is open the person makes a map with the layer, a dashboard with the map and a chart of the closed table; then the four are closed.
     await mustBe(by('create_map', { dataset: 'Skolor', name: 'Granskolorna', basemap: 'none' })); await mustBe(by('add_map_layer', { chart: 'Granskolorna', dataset: 'Zirkonlagret' })); await mustBe(by('create_map', { dataset: 'Vägar', name: 'Granvägarna', basemap: 'none' }));
     await mustBe(by('create_dashboard', { name: 'Grantavlan', charts: ['Granskolorna', 'Granvägarna'], columns: 2 })); await mustBe(by('create_dashboard', { name: 'Granvägstavlan', charts: ['Granvägarna'], columns: 1 }));
-    const pictures = { view: {}, session: 's1', to: 'Prov', ask: async () => true }; const draw = (/** @type {string} */ name, /** @type {any} */ args) => alone(() => outside(name, args, 0, Object.assign({ pictures }, free)));
+    const draw = (/** @type {string} */ name, /** @type {any} */ args) => alone(() => outside(name, args, 0, Object.assign({ pictures }, free)));
     const mixed = /** @type {any[]} */ ([['render_chart', { chart: 'Granskolorna', format: 'png' }], ['render_dashboard', { dashboard: 'Grantavlan' }], ['render_map', { dataset: 'Zirkonlagret' }], ['render_map', { dataset: 'Zirkonplanen' }], ['render_page', { dataset: 'Zirkonbilderna' }], ['render_page', { dataset: 'Zirkonsidorna', page: 1 }], ['change_map', { chart: 'Granskolorna', legend: true }], ['add_map_layer', { chart: 'Granvägarna', dataset: 'Zirkonlagret' }], ['query_plan', { dataset: 'Zirkonplanen', tool: 'list_provisions' }], ['query_layer', { dataset: 'Zirkonlagret', tool: 'list_features' }]]); const reads = mixed.filter(([name]) => !/^(change|add)/.test(name));
     for (const [name, args] of reads) { const got = await draw(name, args); assert.ok(got.ok, `open, ${name}: ${got.error}`); }
     for (const d of shut) await world.close(d.id); const nobody = { chart: 'Finnsinte', dashboard: 'Finnsinte', dataset: 'Finnsinte' };
