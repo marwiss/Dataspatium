@@ -652,7 +652,7 @@
     ] },
     // Text read from pictures and scanned pages (Tesseract as a component): the engine, the reading and its dialog.
     // The walls as the steps leave them, and those that end below a roof: for the tools of Rita and the answer to an AI (P-3067).
-    { name: 'wall-tops', needs: ['model-new', 'step'], scripts: ['src/data/roof-faces.js', 'src/data/plan-moves.js', 'src/data/arc-slide.js', 'src/data/wall-follow.js', 'src/data/gable-walls.js', 'src/data/wall-fits.js', 'src/data/roof-forms.js', 'src/data/roof-gaps.js'] },
+    { name: 'wall-tops', needs: ['model-new', 'model'], scripts: ['src/data/roof-faces.js', 'src/data/plan-moves.js', 'src/data/arc-slide.js', 'src/data/wall-follow.js', 'src/data/gable-walls.js', 'src/data/wall-fits.js', 'src/data/roof-forms.js', 'src/data/roof-gaps.js'] },
     { name: 'ocr', needs: [], scripts: [
       'src/engines/ocr/ocr-engine.js',
       'src/data/ocr.js',
@@ -1894,7 +1894,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.6.0-20261226-1355';
+  const BUILD = 'dataspatium-0.6.0-20261226-1409';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

@@ -37130,7 +37130,7 @@
     'designcheck.D12.high': 'the nearest floor or roof lies {amount} m over the top of the room',
     'designcheck.D13': 'No floor between two rooms',
     'designcheck.D13.why': 'The room lies on top of another room with no floor or slab between them. Either there is no slab at all at that height, or a door leads straight out into the open.',
-    'designcheck.D13.fix': 'Draw the slab on the upper room's storey, with its top at the storey's elevation. If it should be open, remove the upper room and let the lower one reach the full height, and give the door a floor to lead to.',
+    'designcheck.D13.fix': 'Draw the slab on the upper room\'s storey, with its top at the storey\'s elevation. If it should be open, remove the upper room and let the lower one reach the full height, and give the door a floor to lead to.',
     'designcheck.D13.none': 'no slab over {amount} m² above {name}, and none elsewhere at the same height',
     'designcheck.D13.door': 'a door leads out into the open, {amount} m² above {name}',
     'designcheck.D14': 'Open between two storeys',
