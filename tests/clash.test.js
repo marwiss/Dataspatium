@@ -518,13 +518,15 @@
     assert.deepEqual(clash.within(report(), kept, ett, { a: null, b: ['IfcWall'] }).clashes.length, 2, 'the conditions of a side hold its class already');
     assert.deepEqual(clash.within(report(), { a: kept.a, b: null }, { a: ett.a, b: null }, { a: null, b: ['IfcWall'] }).clashes.map((c) => c.index), [1, 2], 'a side with a class alone');
     assert.ok(review.signature(held) !== review.signature(report()) && review.signature(held) !== review.signature(near));
-    // The tool: the conditions chosen, the check saved, the fields emptied and the check chosen again.
-    await withApp(async (shell, root) => {
+    // The tool: the conditions chosen, the check saved, the fields emptied and the check chosen again. Two properties of one name are told apart by their sets.
+    const real = sides.choices; sides.choices = async (...a) => { const x = await real(...a); return Object.assign({}, x, { properties: x.properties.concat([{ key: sides.keyOf('Pset_Annan', 'Etapp'), name: 'Etapp', set: 'Pset_Annan' }]) }); };
+    try { await withApp(async (shell, root) => {
       const q = (sel) => /** @type {any} */ (root.querySelector(sel)); const set = (sel, v) => { q(sel).value = v; q(sel).dispatchEvent(new Event('change')); };
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 3000, 'dataset');
       shell.store.set({ selectedId: ds.id, openModelTool: { datasetId: ds.id, tool: 'clash' } }); shell.activate('kontrollera');
       await waitFor(() => q('[data-clash-only-system="a"]'), 8000, 'the conditions'); assert.ok(!q('[data-clash-test]'), 'nothing saved yet');
       set('[data-clash-only-system="a"]', 'Stomme'); await waitFor(() => q('[data-clash-only-system="a"]').value === 'Stomme' && q('[data-clash-only]').open, 5000, 'the system kept, the section open');
+      const named = Array.from(q('[data-clash-only-property="b"]').options, (/** @type {any} */ o) => o.label.trim()); assert.ok(named.includes('Etapp (Pset_Prov)') && named.includes('Etapp (Pset_Annan)') && !named.includes('Etapp'), named.join()); sides.choices = real;
       set('[data-clash-only-property="b"]', etapp); await waitFor(() => q('[data-clash-only-value="b"]'), 5000, 'the values');
       set('[data-clash-only-value="b"]', 'Ett'); await waitFor(() => q('[data-clash-only-value="b"]') && q('[data-clash-only-value="b"]').value === 'Ett', 5000, 'the value kept');
       q('[data-clash-test-save]').click(); const dialog = /** @type {any} */ (await waitFor(() => document.querySelector('dialog[open] dm-input'), 5000, 'the name'));
@@ -547,7 +549,7 @@
       await D.require('data/model').replaceOriginal({ engine: own.engine, datasetId: ds.id }, new TextEncoder().encode(crashFile({ sorted: true }) + '\n'), 'sidor.ifc'); await datasets.save(ds.id);
       shell.store.set({ selectedId: ds.id, openModelTool: { datasetId: ds.id, tool: 'clash' } }); await shell.activate('kontrollera');
       const old = await waitFor(() => q('[data-clash-old]') && !q('[data-clash-old]').hidden && q('[data-clash-old]'), 20000, 'the warning'); assert.ok(old.textContent.includes('Krocksidor'), old.textContent);
-    });
+    }); } finally { sides.choices = real; }
     const saved = await store.tests(ds.id); assert.deepEqual([saved.length, saved[0].name, saved[0].spec.only.a.system], [1, 'Stomme mot etapp ett', 'Stomme']);
     // It travels with the model, but one with personal data in its name stays behind in a copy that is shared.
     await store.saveTest(ds.id, 'Prov 19850101-1236', saved[0].spec);

@@ -83,6 +83,9 @@
       await view('materials'); const at = '[data-climate-material="m:betong"]'; const pick = async (v) => { const el = await p.until(at); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }; const kept = () => D.require('analysis/climate-kept').choices(ds.id, ''); const read = python.read; const stood = (await kept())['m:betong'];
       await pick('3'); await person.waitFor(async () => (await kept())['m:betong'] === '3', 10000, 'kept'); await person.waitFor(() => p.see(at) && p.see(at).value === '3', 10000, 'shown'); const entry = (await datasets.log(ds.id)).find((e) => e.details && e.details.op === 'climate_choice'); assert.ok(entry && entry.details.description.includes(t('commands.climate.material', { material: 'Betong', to: 'Lera', from: 'Betong' })), JSON.stringify(entry));
       assert.equal(python.read, read, 'the walls are not read again for it'); await recipes.undo(ds.id); assert.equal((await kept())['m:betong'], stood, 'undo takes it back'); await recipes.redo(ds.id); assert.equal((await kept())['m:betong'], '3');
+      // The way back stands in the message where the choice was made.
+      await pick('1'); await person.waitFor(async () => (await kept())['m:betong'] === '1', 10000, 'another'); const back = await person.waitFor(() => Array.from(document.querySelectorAll('.dm-toast')).filter((x) => x.textContent.includes(t('climate.chosen', { n: 1 }))).pop(), 10000, 'the message');
+      Array.from(back.querySelectorAll('button')).find((x) => x.textContent.trim() === t('common.undo')).click(); await person.waitFor(async () => (await kept())['m:betong'] === '3', 10000, 'taken back'); await person.waitFor(() => p.see(at) && p.see(at).value === '3', 10000, 'and shown');
     } finally { await p.leave(); }
   }), 180000);
 

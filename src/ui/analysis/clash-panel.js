@@ -172,7 +172,7 @@
           return h('div', { class: 'dm-row-end', role: 'group', 'aria-label': t('clash.set.' + side) }, h('span', { class: 'dm-small', text: t('clash.set.' + side) }),
             got.storeys.length ? pick('storey', t('clash.only.storey'), plain(got.storeys), t('clash.only.storey.all')) : null,
             got.systems.length ? pick('system', t('clash.only.system'), plain(got.systems), t('clash.only.system.all')) : null,
-            got.properties.length ? pick('property', t('clash.only.property'), got.properties.map((p) => ({ value: p.key, label: p.name, group: p.set || '–' })), t('clash.only.property.all')) : null,
+            got.properties.length ? pick('property', t('clash.only.property'), got.properties.map((p) => ({ value: p.key, label: p.set && got.properties.some((x) => x !== p && x.name === p.name) ? `${p.name} (${p.set})` : p.name, group: p.set || '–' })), t('clash.only.property.all')) : null,
             now.property ? pick('value', t('clash.only.value'), plain(got.values).concat([{ value: sides.NONE, label: t('clash.only.value.none') }]), t('clash.only.value.any')) : null);
         };
         const n = ['a', 'b'].filter((k) => sides.clean(c.only[k])).length;

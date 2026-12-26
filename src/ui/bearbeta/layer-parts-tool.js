@@ -106,9 +106,18 @@
             slab() ? kit.optionalNumber(label('direction'), r, 'direction', attr('direction')) : basic.select(label('plates'), ['1', '2'].map((v) => ({ value: v, label: v })), r.plates, (/** @type {string} */ v) => { r.plates = v; kit.render(); }, attr('plates', { inline: '' })), fill,
             kit.textField(label('material'), r, 'material', attr('material')), basic.select(label('category'), CATEGORIES.map((/** @type {string} */ v) => ({ value: v, label: t('element.edit.category.' + v) })), r.category, (/** @type {string} */ v) => { r.category = v; }, attr('category', { inline: '' })));
         }
-        if (r.as === 'sheet' || r.as === 'cladding') out.push(kit.optionalNumber(label('width'), r, 'width', attr('width')));
+        if (r.as === 'sheet' || r.as === 'cladding') {
+          const width = kit.optionalNumber(label('width', { n: r.layer }), r, 'width', attr('width', { placeholder: label('width.none') }));
+          // The count follows what is typed; the rule takes it when the field is left.
+          width.addEventListener('input', () => { const was = r.width; r.width = String(width.value || ''); recount(); r.width = was; });
+          width.addEventListener('change', recount);
+          out.push(width);
+        }
         return out;
       }
+      /** The count written again in its place, without drawing the form anew. */
+      let shown = /** @type {(HTMLElement|null)[]} */ ([]);
+      function recount() { const now = told(); const old = shown[0]; if (!old || !old.isConnected) return; if (shown[1]) shown[1].remove(); old.replaceWith(...now.filter(Boolean)); shown = now; }
       /** About how many objects are made, by kind, and a warning for very many. */
       function told() {
         const list = rules().map((r) => Object.assign({}, r, { width: r.width > 0 ? r.width : null })); const sum = layerParts.total(got.walls, list);
@@ -124,7 +133,7 @@
             basic.button({ label: label('back'), icon: 'undo-2', size: 'sm', title: label('back.tip'), 'data-model-tools-form': 'layerparts.back', onClick: () => { restore(); kit.render(); } })];
         }
         const layers = got.walls[0].layers;
-        return [...st.layerparts.rules.flatMap((r, i) => row(r, layers[i])), got.bent ? note('bent', label('bent')) : null, ...told(),
+        return [...st.layerparts.rules.flatMap((r, i) => row(r, layers[i])), got.bent ? note('bent', label('bent')) : null, ...(shown = told()),
           basic.button({ label: label('go'), icon: 'check', size: 'sm', title: label('go.tip'), 'data-model-tools-form': 'layerparts.go', onClick: () => { build(); kit.render(); } })].filter(Boolean);
       }
       const step = () => { const why = hindered(); const key = `model.edit.layerparts.${why || (back() ? 'step.back' : 'step')}`; return slab() && i18n.has(key + '.slab') ? key + '.slab' : key; };

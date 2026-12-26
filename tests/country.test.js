@@ -479,6 +479,10 @@
         shell.store.set({ selectedId: plan.id }); await shell.activate('bearbeta'); await waitFor(() => root.querySelector('.dm-right [data-plan-about]'), 15000, code + ': the plan shown');
         const line = root.querySelectorAll('.dm-right [data-plan-country="DE"]'); assert.equal(line.length, de ? 0 : 1, code + ': the one line');
         if (!de) assert.ok(line[0].textContent.includes(t('country.DE')) && line[0].querySelector('[data-country-change]'), 'names the package and has the way to it');
+        // The checks of the plan's file and the schema files say the same in Kontrollera, where they are (found by hand).
+        await shell.activate('kontrollera'); await waitFor(() => root.querySelector('.dm-center [data-kontrollera-kind="plan"], .dm-center [data-kontrollera-kind]'), 15000, code + ': the plan checked'); const there = root.querySelector('.dm-center [data-kontrollera-country="DE"]');
+        assert.ok(de ? !there : there && there.textContent.includes(t('country.DE')) && there.querySelector('[data-country-change]'), code + ': the way to the file\'s checks');
+        if (de) await waitFor(() => root.querySelector('.dm-center [data-card="xplan-schema"]'), 8000, 'the schema files');
       }
       return 'ok';
     } finally { for (const id of made) await datasets.remove(id); history.replaceState(null, '', location.pathname + location.search); root.remove(); }

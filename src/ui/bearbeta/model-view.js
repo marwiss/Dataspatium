@@ -3447,7 +3447,7 @@
           // Only what can be used on what is shown: Redigera form on a part without parts of its own, Sammansättning on one that may have them.
           tools: () => (looking() ? [] : [['shape', s.object.id !== null && !wholes().isWhole(s.object.id)], ['assembly', true], ['layerparts', !D.require('ui/bearbeta/form-tools').MISSING.includes('layerparts') && /^Ifc(Wall|Slab)/.test(String((structureNodes[s.object.id] || {}).c || ''))]].filter(([, may]) => may && modelTools).map(([name]) => modelTools.menuItem(name)).filter((x) => !x.disabled && x.onSelect).map((x) => Object.assign(x, { tip: x.hint })).concat([{ id: 'new-type', label: t('object.new.layers'), icon: 'plus', tip: t('model.typemaker.open.tip'), onSelect: () => typeForm(null) }])),
           editType: (id) => { const c = String((structureNodes[id] || {}).c || ''); return !looking() && EDITABLE_TYPE.test(c) ? () => typeForm(id) : null; },
-          makeType: (id) => (looking() ? null : makeTypeOf(id)), followType: (id, name) => (looking() ? null : followTypeOf(id, name)), splitType: (id, name, back) => (looking() ? null : splitTypeOf(id, name, back)), newType: () => (looking() ? null : beginType), waiting: waitingTypes, bare: isBare, giveForm: (id, name) => (looking() ? null : giveFormOf(id, name)), drawForm: (id, name) => (looking() ? null : drawFormOf(id, name)), changeClass: (id, name) => (looking() ? null : classOfType(id, name)), placeType: (id) => (looking() ? null : placeTypeOf(id)), log: (err) => D.require('ui/overlays').failed(shell, err) });
+          makeType: (id) => (looking() ? null : makeTypeOf(id)), followType: (id, name) => (looking() ? null : followTypeOf(id, name)), splitType: (id, name, back) => (looking() ? null : splitTypeOf(id, name, back)), newType: () => (looking() ? null : beginType), waiting: waitingTypes, showTypes: () => { if (shell && shell.showPanel) shell.showPanel('left'); }, bare: isBare, giveForm: (id, name) => (looking() ? null : giveFormOf(id, name)), drawForm: (id, name) => (looking() ? null : drawFormOf(id, name)), changeClass: (id, name) => (looking() ? null : classOfType(id, name)), placeType: (id) => (looking() ? null : placeTypeOf(id)), log: (err) => D.require('ui/overlays').failed(shell, err) });
         return objectView;
       }
       /** The classes of types that Redigera typ (ui/bearbeta/type-maker) takes. */ const EDITABLE_TYPE = /^Ifc(Wall|Slab|Roof|Covering|Column|Beam|Member|Footing|PipeSegment|DuctSegment|CableCarrierSegment|CableSegment)Type$/i;
@@ -3515,6 +3515,8 @@
         const of = ds ? ds.id : ''; quietly((async () => {
           await D.ensure(['ai', 'model-new']); const said = await D.require('ui/bearbeta/type-new').ask({ schema: String(facts().schema || '') }); if (!said || !ds || ds.id !== of) return;
           await objectStep('create_type', { name: said.name, ifc_class: said.cls });
+          // In a narrow window Ändringar came over the object panel, where the new type is drawn: the type is shown, and the step waits as before.
+          if (narrowQuery && narrowQuery.matches && s.object.open) { shell.closeSheets(); objects().typesInSight(); }
         })());
       }
       /** Ändra klass on a type, by its id or by the ref of a step that begins it. @param {number|string} id @param {string} name @returns {(() => void)|null} */

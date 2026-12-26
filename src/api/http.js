@@ -67,20 +67,20 @@
 
     /**
      * Perform a request.
-     * @param {{url: string, method?: string, headers?: Record<string, string>, body?: any, signal?: AbortSignal, timeoutMs?: number, notModifiedOk?: boolean, rateKey?: string, rateLimit?: {requests: number, perSeconds: number}, retries?: number, responseType?: 'text'|'arraybuffer'|'stream', ask?: boolean, cors?: {file?: boolean, web?: boolean}, perHost?: boolean, purpose?: string, sends?: string, direct?: boolean, begun?: (headers: Headers) => void}} req
+     * @param {{url: string, method?: string, headers?: Record<string, string>, body?: any, signal?: AbortSignal, timeoutMs?: number, notModifiedOk?: boolean, rateKey?: string, rateLimit?: {requests: number, perSeconds: number}, retries?: number, responseType?: 'text'|'arraybuffer'|'stream', ask?: boolean, cors?: {file?: boolean, web?: boolean}, perHost?: boolean, purpose?: string, sends?: string, openView?: object, direct?: boolean, begun?: (headers: Headers) => void}} req
      *   `cors`: what was measured for the source (api/reach), so that a refused request names the bridge; `perHost`: the address
      *   came from content (a source added from a catalogue post), so consent is asked for its host (F102 a, F103 a), in the name of its `rateKey`; `purpose`: the
      *   consent the request goes out under, 'api' unless a family has its own (an OpenCDE server's requests: 'opencde'); `responseType:
      *   'stream'` hands a good answer's body over unread (`body`, a ReadableStream that `signal` still aborts; the timeout ends with
      *   the headers), and a refused one's as text; `direct`: a password that is for this host alone goes neither through the user's
-     *   proxy nor the bridge; `sends`: the words of the question when more is sent than an ordinary fetch ('plan', ui/consent-dialog); `begun` is told a good answer's headers before its body is read, and what it throws ends the request there
+     *   proxy nor the bridge; `sends`: the words of the question when more is sent than an ordinary fetch ('plan', ui/consent-dialog); `openView`: where a one-time yes is kept while it is open (platform/consent); `begun` is told a good answer's headers before its body is read, and what it throws ends the request there
      * @returns {Promise<{ok: boolean, status: number, statusText: string, headers: Headers, url: string, text: string, buffer: ArrayBuffer|null, body?: ReadableStream|null, contentType: string, ms: number}>}
      */
     async function request(req) {
       // Real servers are contacted only with the user's consent for API fetches (asked once); the app's own
       // virtual sources (dataspatium-asset://, used by presets and tests) never leave the page.
       // `ask: false` (a flow at start): only a consent already kept lets the request go out.
-      if (!/^dataspatium-asset:/.test(String(req.url))) await D.require('platform/consent').require(req.purpose || 'api', { host: hostOf(req.url), ask: req.ask, perHost: !!req.perHost, source: req.perHost && req.rateKey ? req.rateKey : undefined, sends: req.sends });
+      if (!/^dataspatium-asset:/.test(String(req.url))) await D.require('platform/consent').require(req.purpose || 'api', { host: hostOf(req.url), ask: req.ask, perHost: !!req.perHost, source: req.perHost && req.rateKey ? req.rateKey : undefined, sends: req.sends, openView: req.openView });
       const proxyUrl = req.direct ? '' : await getProxy();
       const url = applyProxy(req.url, proxyUrl);
       const retries = req.retries === undefined ? 2 : req.retries;

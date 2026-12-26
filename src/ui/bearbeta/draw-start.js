@@ -95,11 +95,15 @@
         const shown = new Set(newDataset.shownItems().map((x) => x.id)); const ways = WAYS.filter((w) => shown.has(w.form));
         const tile = (/** @type {typeof WAYS[number]} */ w) => h('button', { type: 'button', class: 'dm-op-tile', 'data-draw-start-way': w.id, disabled: s.making ? '' : null, 'aria-busy': s.making === w.id ? 'true' : null, onclick: () => { void begin(w); } },
           ui.icon(w.icon, 24), h('strong', { text: t(`rita.start.${w.id}`) }), h('span', { class: 'dm-help', text: t(s.making === w.id ? 'rita.start.making' : `rita.start.${w.id}.what`) }));
+        // A drawing on a PDF page or in a picture is not drawn in, but a model is made with it underneath.
+        const drawing = ds && shown.has('newmodel') && D.require('data/underlays').candidates([ds]).length > 0;
+        const own = drawing ? h('button', { type: 'button', class: 'dm-op-tile', 'data-draw-start-way': 'drawing', disabled: s.making ? '' : null, onclick: () => { void D.require('ui/bearbeta/drawing-model').make({ ui, shell, store }, ds.id); } },
+          ui.icon('image', 24), h('strong', { text: t('dxf.model.make') }), h('span', { class: 'dm-help', text: t('rita.start.drawing.what') })) : null;
         return h('section', { class: 'dm-draw-start', 'aria-label': t('rita.start'), 'data-draw-start': '', 'data-rita-none': ds ? '' : null },
           ds ? h('div', { class: 'dm-row-wrap dm-draw-start-none' }, h('p', { class: 'dm-help', 'data-rita-none-text': '', title: t('rita.none.text'), text: t('rita.none', { name: ds.name }) }),
             ui.button({ title: t('tip.open.bearbeta'), label: t('import.open.bearbeta'), icon: 'wand-sparkles', size: 'sm', 'data-rita-to-bearbeta': '', onClick: () => shell.activate('bearbeta') })) : null,
           h('h2', { text: t('rita.start') }),
-          h('div', { class: 'dm-draw-start-ways' }, ways.map(tile)),
+          h('div', { class: 'dm-draw-start-ways' }, own, ways.map(tile)),
           s.error ? h('p', { class: 'dm-error', role: 'alert', text: s.error }) : null,
           openOwn(), more(ways));
       }

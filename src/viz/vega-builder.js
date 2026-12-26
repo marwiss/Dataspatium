@@ -354,6 +354,7 @@
         }
         if (y) {
           if ((type.mark === 'bar' || type.mark === 'area') && state.color && state.stack) y.stack = state.stack === 'normalize' ? 'normalize' : (state.stack === 'none' ? null : 'zero');
+          if (state.y.aggregate === 'count' && y.stack !== 'normalize') y.axis = Object.assign({ tickMinStep: 1 }, y.axis || {}); // no half elements on the axis
           if (state.yFormat) y.axis = Object.assign(y.axis || {}, { format: state.yFormat });
           enc[horizontal ? 'x' : 'y'] = y;
         }

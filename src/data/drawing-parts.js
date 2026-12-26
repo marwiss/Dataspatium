@@ -421,6 +421,44 @@
       }
       return { runs, index, pieces, single: runs.filter((r, i) => r.l >= 0.5 && !used[i].length).length };
     }
+    /**
+     * A wall that ends with an opening goes on to the wall beyond it, where both its faces are drawn all the way there: the bit between
+     * a door and the corner is too short to be a wall of its own, but it is this wall's. What reaches no wall is left.
+     * @param {any[]} hosts @param {any} found @param {any} index the hosts by where they lie @param {any} o
+     */
+    function reached(hosts, found, index, o) {
+      const atEnd = (h, way) => h.openings.some((x) => Math.abs(way > 0 ? x.to - h.to : x.from - h.from) < 0.03);
+      const most = (t) => Math.max(o.minWall, Math.min(0.3, 0.9 * t)) + 0.02;
+      for (const h of hosts) {
+        if (h.model || h.glass || h.s.at) continue;
+        const { a, u, t } = h.s;
+        for (const way of [-1, 1]) {
+          if (!atEnd(h, way)) continue;
+          const end = way > 0 ? h.to : h.from; const e = [a[0] + u[0] * end, a[1] + u[1] * end]; let best = null; const bits = [];
+          for (const i of new Set(index.near(e, e, most(t) + o.maxThickness))) {
+            const q = hosts[i]; if (q === h || q.s.at) continue;
+            const sin = Math.abs(cross(u[0], u[1], q.s.u[0], q.s.u[1])); if (sin < 0.17) continue;
+            const lean = Math.sqrt(Math.max(0, 1 - sin * sin)) / sin; const s = cross(q.s.a[0] - e[0], q.s.a[1] - e[1], q.s.u[0], q.s.u[1]) / cross(u[0], u[1], q.s.u[0], q.s.u[1]) * way;
+            const d = s - q.s.t / 2 / sin;
+            // The bit's own end and the far wall's outer face look like a wall too, thicker than it is long.
+            if (!q.model && !q.openings.length && q.to - q.from < q.s.t) { if (Math.abs(d) < 0.03) bits.push(q); continue; }
+            if (d <= 0.03 || d > most(t) || (best && d >= best)) continue;
+            const x = [e[0] + u[0] * s * way, e[1] + u[1] * s * way]; const m = (x[0] - q.s.a[0]) * q.s.u[0] + (x[1] - q.s.a[1]) * q.s.u[1]; const room = t / 2 / sin + q.s.t / 2 * lean + 0.06;
+            if (m < q.from - room - (atEnd(q, -1) ? most(q.s.t) : 0) || m > q.to + room + (atEnd(q, 1) ? most(q.s.t) : 0)) continue;
+            // Both faces are drawn over most of the bit.
+            const far = [e[0] + u[0] * d * way, e[1] + u[1] * d * way]; const side = [0, 0];
+            for (const k of found.index.near(e, far, t / 2 + 0.05)) {
+              const r = found.runs[k]; if (Math.abs(cross(u[0], u[1], r.u[0], r.u[1])) > 0.05) continue;
+              const v = [r.a, r.b].map((p) => [((p[0] - e[0]) * u[0] + (p[1] - e[1]) * u[1]) * way, cross(u[0], u[1], p[0] - e[0], p[1] - e[1])]); const off = (v[0][1] + v[1][1]) / 2;
+              if (Math.abs(Math.abs(off) - t / 2) > 0.02 + o.off) continue;
+              const n = off > 0 ? 1 : 0; side[n] = Math.max(side[n], Math.min(d, Math.max(v[0][0], v[1][0])) - Math.max(0, Math.min(v[0][0], v[1][0])));
+            }
+            if (Math.min(...side) >= 0.6 * d) best = d;
+          }
+          if (best) { for (const q of bits) q.bit = true; if (way > 0) h.to += best; else h.from -= best; }
+        }
+      }
+    }
     /** The pieces on one line and of one thickness, in order along it, with the gaps between them. */
     function seriesOf(found, o) {
       const { pieces, runs, index } = found;
@@ -581,6 +619,17 @@
       const k = l ? Math.min(1, Math.max(0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0;
       return Math.hypot(p[0] - a[0] - k * dx, p[1] - a[1] - k * dy);
     }
+    /** Which end of a door's swing its leaf is drawn to, from the hinge: 0 or 1, or -1 when it is drawn to neither or both. @param {any} w @param {any[]} lines */
+    function leafOf(w, lines) {
+      const reach = Math.max(0.06, 0.1 * w.r); const near = (p, q) => dist(p, q) <= reach;
+      const has = [w.pts[0], w.pts[w.pts.length - 1]].map((tip) => lines.some((it) => {
+        if (it.kind !== 'path' && it.kind !== 'curve') return false;
+        const n = it.pts.length;
+        for (let i = 0; i + (it.closed ? 0 : 1) < n; i++) { const [a, b] = [it.pts[i], it.pts[(i + 1) % n]]; if ((near(a, w.c) && near(b, tip)) || (near(b, w.c) && near(a, tip))) return true; }
+        return false;
+      }));
+      return has[0] === has[1] ? -1 : has[0] ? 0 : 1;
+    }
     /**
      * Where a symbol lies along a wall's line: from and to, how far off the axis, the side it opens to and its operation when it has a
      * swing. Null when it does not lie along the wall.
@@ -595,14 +644,14 @@
           // The leaf shut lies along the wall: the end of the swing nearest the hinge's own distance from the axis.
           const shut = Math.abs(ends[0][1] - c[1]) <= Math.abs(ends[1][1] - c[1]) ? 0 : 1;
           if (Math.abs(ends[shut][1] - c[1]) > 0.12 * w.r || Math.abs(c[1]) > s.t / 2 + 0.15) continue;
-          leaves.push({ hinge: c[0], end: ends[shut][0], side: ends[1 - shut][1] - c[1] >= 0 ? 'left' : 'right', off: Math.max(0, Math.abs(c[1]) - s.t / 2) });
+          leaves.push({ hinge: c[0], end: ends[shut][0], open: (w.leaf === undefined ? (w.leaf = leafOf(w, sym.items)) : w.leaf) === shut, side: ends[1 - shut][1] - c[1] >= 0 ? 'left' : 'right', off: Math.max(0, Math.abs(c[1]) - s.t / 2) });
         }
         if (!leaves.length) return null;
         const from = Math.min(...leaves.flatMap((x) => [x.hinge, x.end])); const to = Math.max(...leaves.flatMap((x) => [x.hinge, x.end]));
         const x = leaves[0];
         // Seen the way it opens: the hinge on the left or the right. Opening to the wall's left the start is on the left.
         const operation = leaves.length > 1 ? 'DOUBLE_DOOR_SINGLE_SWING' : (x.hinge < x.end) === (x.side === 'left') ? 'SINGLE_SWING_LEFT' : 'SINGLE_SWING_RIGHT';
-        return { from, to, off: Math.max(...leaves.map((y) => y.off)), side: x.side, operation, swing: true };
+        return { from, to, off: Math.max(...leaves.map((y) => y.off)), side: x.side, operation, swing: true, open: leaves.every((y) => y.open) };
       }
       const pts = sym.items.flatMap((it) => it.pts).map(on);
       const band = pts.filter((p) => Math.abs(p[1]) <= s.t / 2 + 0.12);
@@ -729,7 +778,8 @@
           const beyond = Math.max(0, h.from - at.from, at.to - h.to);
           if (beyond > Math.min(o.maxGap, at.to - at.from + 0.3)) continue;
           // A wall of the drawing before the model's on the same line, and the one the symbol lies truest on before all.
-          const cost = at.off + beyond * 0.2 + (h.model ? 0.05 : 0);
+          // A door drawn open close to a corner has its leaf along the other wall: it stands in the one the leaf is not drawn along.
+          const cost = at.off + beyond * 0.2 + (h.model ? 0.05 : 0) + (at.open ? 0.4 : 0);
           if (!best || cost < best.cost) best = { h, at, cost, beyond };
         }
         if (!best || best.at.off > 0.15) { left.nowall++; continue; }
@@ -757,10 +807,11 @@
       looks = 0;
       if (panes.length <= 300000) try { shapes.windows(hosts, panes, o); shapes.windowsRound(bows.hosts, panes, by.wall.concat(by.door, spare), o); } catch (err) { if (/** @type {any} */ (err).message !== 'crowded') throw err; }
       looks = 0;
+      reached(hosts, wallsFound, hostIndex, o);
       // The walls: a series is cut at the gaps nothing says are openings.
       let walls = [];
       hosts.forEach((h) => {
-        if (h.model || h.glass || h.s.at) return;
+        if (h.model || h.glass || h.bit || h.s.at) return;
         const s = h.s; let from = h.from; const cuts = [];
         for (const g of s.gaps) {
           const l = g.to - g.from;
@@ -947,13 +998,15 @@
 
       // ---- rooms: named by the texts in them, and made where walls enclose them
       const enclosed = rooms(out.walls.filter((w) => !w.exists && !w.off).map(axisOf).concat(model.map((w) => [w.a, w.b]), rounded.map((w) => w.pts)));
-      const names = by.label.length ? by.label.filter((x) => x.kind === 'text') : by.space.some((x) => x.kind === 'text') ? by.space.filter((x) => x.kind === 'text') : picked ? labels : [];
+      // A PDF's texts lie together, but each may say its own layer: where the rooms' has their names, what stands on the others is no name.
+      const said = by.label.filter((x) => x.kind === 'text'); const own = said.filter((x) => x.own && guess(x.own, false) === 'label'); const tags = own.some((x) => roomName([String(x.text)]).name) ? own : said;
+      const names = by.label.length ? tags : by.space.some((x) => x.kind === 'text') ? by.space.filter((x) => x.kind === 'text') : picked ? labels : [];
       const inFace = new Map(); const numbers = new Set(); const thick = out.walls.filter((w) => !w.exists && !w.off).map((w) => ({ pts: axisOf(w), t: w.t })).concat(model.map((w) => ({ pts: [w.a, w.b], t: w.t })), rounded.map((w) => ({ pts: w.pts, t: w.t || 0.2 })));
       for (const r of outlinesOf(by.space, true).sort((x, y) => x.centre[1] - y.centre[1] || x.centre[0] - y.centre[0])) {
         if (r.area < 0.5) { left.small++; continue; }
         if (crossed(r.ring)) { left.crossed++; continue; }
         const at = pointIn(r.ring); const why = reasons(r).filter((x) => x !== 'curved');
-        const text = names.filter((x) => inside(r.ring, x.c)).sort((x, y) => y.c[1] - x.c[1] || x.c[0] - y.c[0]).flatMap((x) => String(x.text).split('\n')).map((x) => x.trim()).filter(Boolean);
+        const text = linesOf(namesOf(names.filter((x) => inside(r.ring, x.c))));
         const named = roomName(text);
         if (!named.name && !named.number) why.push('noname');
         if (named.number && numbers.has(named.number)) { why.push('twin'); named.number = ''; }
@@ -963,9 +1016,9 @@
         out.spaces.push({ id: 'r' + (out.spaces.length + 1), kind: 'space', ring: r.ring.map(pt), at: pt(at), area: r.area, gap: r.gap, name: named.name, number: named.number, why, face, sure: false, off: false, own: false, exists: (found.spaces || []).some((x) => inside(x, at)) });
       }
       // A room nobody has drawn the outline of (a printed plan) is what the walls enclose round its text; without a name there is none.
-      const loose = new Map(); for (const x of by.label) if (x.kind === 'text') { const i = enclosed(x.c); if (i >= 0 && !inFace.has(i)) loose.set(i, (loose.get(i) || []).concat(x)); }
-      for (const [i, texts] of Array.from(loose).sort((x, y) => x[1][0].c[1] - y[1][0].c[1] || x[1][0].c[0] - y[1][0].c[0])) {
-        const lines = texts.sort((x, y) => y.c[1] - x.c[1] || x.c[0] - y.c[0]).flatMap((x) => String(x.text).split('\n')).map((x) => x.trim()).filter(Boolean); const named = roomName(lines);
+      const loose = new Map(); for (const x of tags) { const i = enclosed(x.c); if (i >= 0 && !inFace.has(i)) loose.set(i, (loose.get(i) || []).concat(x)); }
+      for (const [i, texts] of Array.from(loose, ([k, list]) => /** @type {[number, any[]]} */ ([k, namesOf(list)])).sort((x, y) => x[1][0].c[1] - y[1][0].c[1] || x[1][0].c[0] - y[1][0].c[0])) {
+        const lines = linesOf(texts); const named = roomName(lines);
         if (!named.name) continue;
         const why = lines.length > 3 || named.name.length > 40 ? ['texts'] : []; if (named.number && numbers.has(named.number)) { why.push('twin'); named.number = ''; } if (named.number) numbers.add(named.number);
         const at = texts[0].c; const ring = toFaces(enclosed.faces[i], thick); inFace.set(i, 1);
@@ -1033,6 +1086,23 @@
         }
       }
       return { profile: 'polygon', at: pt(r.centre), rotation: 0 };
+    }
+    /** The texts as lines, from the top. */
+    const linesOf = (texts) => texts.flatMap((x) => String(x.text).split('\n')).map((x) => x.trim()).filter(Boolean);
+    /**
+     * The texts in a room that name it, from the top: those that stand together with a room's number, line by line, when one of them is
+     * its name; a mark on the fittings elsewhere in the room is none. Without such a number they all are.
+     */
+    function namesOf(texts) {
+      const list = texts.slice().sort((x, y) => y.c[1] - x.c[1] || x.c[0] - y.c[0]); if (list.length < 2) return list;
+      const wide = (x) => Math.max(...String(x.text).split('\n').map((l) => l.length)) * 0.3 * x.h; const tall = (x) => String(x.text).split('\n').length;
+      const same = groups(list.length);
+      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+        const [p, q] = [list[i], list[j]]; const h = Math.max(p.h, q.h) || 0.2;
+        if (Math.abs(p.c[1] - q.c[1]) <= h * (1.4 + (tall(p) + tall(q)) / 2) && Math.abs(p.c[0] - q.c[0]) <= wide(p) + wide(q) + h) same.join(i, j);
+      }
+      const whole = same.lists().filter((ids) => { const n = roomName(linesOf(ids.map((i) => list[i]))); return n.number && n.name; });
+      return whole.length ? whole.flat().sort((x, y) => x - y).map((i) => list[i]) : list;
     }
     /** A room's number and name among the lines of text in it; an area, a height or a scale is neither. */
     function roomName(lines) {
