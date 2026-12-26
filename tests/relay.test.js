@@ -118,6 +118,22 @@
     return 'ok';
   }, 60000);
 
+  test('relay: what no AI may read has the answer of a name of nothing, and no word of it reaches the server', async (assert) => {
+    await fresh(); const open = await table('Granlistan'); const shut = await table('Zirkonvalvet', [['Obsidian', 1]]); const said = person({}); const SECRET = /Zirkon|Obsidian|Vanadin/i;
+    // Its source is gone, so nobody can say that an AI may read it.
+    await datasets.updateMeta(shut.id, { source: { cde: { connectorId: 'borta', connectorName: 'Borta', host: 'x', projectId: 'v', projectName: 'Vanadinprojektet', documentId: 'd' } } }); await datasets.flushSaves();
+    try {
+      await on(); await connected(); const ask = async (/** @type {string} */ name, /** @type {any} */ args) => { const id = srv.ask(name, args); const r = await waitFor(() => srv.done(id), name); return { ok: r.ok, result: r.result, error: r.error }; };
+      const list = await ask('list_datasets', {}); assert.ok(list.ok && list.result.datasets.some((/** @type {any} */ d) => d.name === 'Granlistan') && list.result.withheld, JSON.stringify(list).slice(0, 300)); const rows = await ask('read_rows', { dataset: 'Granlistan', columns: ['kommun'], order_by: 'kommun' }); assert.deepEqual(rows.result.rows, [['Ale'], ['Borås']]);
+      for (const [name, args] of /** @type {any[]} */ ([['read_rows', {}], ['describe_dataset', {}], ['run_sql', { sql: 'select * from data' }], ['render_map', {}], ['export_dataset', { format: 'csv' }], ['apply_operation', { operation: 'rename_column', params: JSON.stringify({ column: 'antal', name: 'n' }) }]])) {
+        const [held, none] = [await ask(name, Object.assign({}, args, { dataset: shut.name })), await ask(name, Object.assign({}, args, { dataset: 'Finnsinte' }))]; assert.ok(!held.ok && !held.result && held.error, name); assert.deepEqual(held, none, name);
+      }
+      assert.deepEqual(said.approve, [], 'the person is not asked about it'); const log = await ask('list_ai_log', { limit: 50 }); assert.ok(log.ok && log.result.entries.length > 5, log.error);
+      const heard = JSON.stringify(srv.calls.map((/** @type {any} */ c) => [c.path, c.body])); const at = heard.search(SECRET); assert.ok(at < 0, 'the server heard: ' + heard.slice(Math.max(0, at - 100), at + 60));
+    } finally { await done(); for (const d of [open, shut]) await datasets.remove(d.id); }
+    return 'ok';
+  }, 60000);
+
   test('relay: a break, a restarted server and a lost token are waited out, and nothing runs twice', async (assert) => {
     await fresh(); person(); const commands = D.require('data/commands'); const was = commands.run; let runs = 0; commands.run = (/** @type {any[]} */ ...a) => { runs++; return was.apply(commands, a); };
     const aways = /** @type {boolean[]} */ ([]); const leave = remote.subscribe((/** @type {any} */ s) => { if (aways.at(-1) !== s.away) aways.push(s.away); });
