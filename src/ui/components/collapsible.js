@@ -75,9 +75,18 @@
         this.toggleAttribute('data-actions', !!list.length);
         // The heading gives the buttons their room, measured whenever they change: drawn, shown, or grown for touch in a narrow window.
         if (list.length && !this.actionsSize) {
-          this.actionsSize = new ResizeObserver(() => { if (this.actionsEl.offsetWidth) this.style.setProperty('--dm-collapsible-actions-w', this.actionsEl.offsetWidth + 'px'); });
-          this.actionsSize.observe(this.actionsEl);
+          this.actionsSize = new ResizeObserver(() => this.fitActions());
+          this.actionsSize.observe(this.actionsEl); this.actionsSize.observe(this);
         }
+      }
+      /** The buttons' room beside the heading: where a word of the heading would run in under them they show their symbols alone, named by their tips. */
+      fitActions() {
+        if (!this.actionsEl.offsetWidth) return;
+        const room = () => this.style.setProperty('--dm-collapsible-actions-w', this.actionsEl.offsetWidth + 'px');
+        for (const b of this.actionsEl.querySelectorAll('[data-fitted]')) { b.removeAttribute('data-fitted'); b.removeAttribute('icon-only'); }
+        room(); if (this.titleEl.scrollWidth <= this.titleEl.clientWidth + 1 && this.summaryEl.scrollWidth <= this.summaryEl.clientWidth + 1) return;
+        for (const b of this.actionsEl.querySelectorAll('dm-button[icon][label]:not([icon-only])')) { b.setAttribute('data-fitted', ''); b.setAttribute('icon-only', ''); }
+        room();
       }
       get bodyEl() { return this.body; }
       /** Replace the body's content. */
