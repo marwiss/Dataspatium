@@ -11,7 +11,8 @@
  *
  * `advice: 'refer'`: the figure stands in guidance whose text is not free to give again, so there is no quote but a link (P-1534).
  * The rules on rooms, distances between buildings, the rescue service's ways and escape windows' height over the ground were read 2026-12-25 (P-1766).
- * Germany's building acts belong to a state each (P-2732): the table DE is Hesse's, read 2026-12-25, and its sets apply only where Hesse is chosen.
+ * Germany's building acts belong to a state each (P-2732): the table DE has Hesse's, read 2026-12-25,
+ * and North Rhine-Westphalia's and Bavaria's, read 2026-12-26 (P-2768); a state's sets apply only where it is chosen.
  * Pure data.
  */
 (function () {
@@ -27,7 +28,7 @@
      * @returns {(subject: string, tells: string, section: string, limit: any, quote: string, id?: string) => any}
      */
     const of = (country, acts, state) => (subject, tells, section, limit, quote, id = tells) => {
-      const { act: other, ...rest } = limit; const a = rulesets.act(other || acts[subject]); const set = rulesets.list(country, subject).find((s) => s.values && s.values.rules && s.state === state);
+      const { act: other, ...rest } = limit; const a = rulesets.act(other || acts[subject]); const set = rulesets.list(country, subject).find((s) => s.values && s.values.rules && !s.values.as && s.state === state);
       if (!set) throw new Error(`No set with rules in the register: ${country} ${subject}`);
       return Object.assign({ id: `${country.toLowerCase()}${state ? '-' + state.toLowerCase() : ''}-${id}`, tells, set: set.id, subject, property: 0, foreign: true, regulation: { id: a.id, forfattning: a.short || a.name, ikraft: a.from, link: a.url }, paragraph: section, section, quote, written: '2026-12-23' }, rest);
     };
@@ -200,6 +201,8 @@
       he('access', 'door-width', '§ 40 Abs. 3', Object.assign({ min: 0.9, judge: 0.9 + FRAME, cond: 'de.door' }, SOFT), 'Eingangstüren von Wohnungen, die über Aufzüge erreichbar sein müssen, müssen eine lichte Durchgangsbreite von mindestens 0,90 m haben'),
       he('access', 'lifts', '§ 42 Abs. 5', Object.assign({ min: 1, when: { field: 'rise', over: 13 }, cond: 'de.lift' }, SOFT), 'von mehr als 13 m müssen Aufzüge in ausreichender Zahl haben'),
       he('access', 'lift-size', '§ 42 Abs. 6', Object.assign({ min: 1.1, also: [{ value: 'long_side', min: 2.1, soft: true }], cond: 'de.car' }, SOFT), 'müssen eine nutzbare Grundfläche von mindestens 1,10 m x 2,10 m haben'),
+      he('access', 'lift-door', '§ 42 Abs. 6', Object.assign({ min: 0.9, judge: 0.9 + FRAME, cond: 'de.liftdoor' }, SOFT), 'Türen müssen eine lichte Durchgangsbreite von mindestens 0,90 m haben'),
+      he('access', 'home-reach', '§ 54 Abs. 1', Object.assign({ max: 0, cond: 'de.homes' }, SOFT), 'müssen mindestens 20 Prozent der Wohnungen barrierefrei erreichbar und zugänglich sein, höchstens jedoch 20 Wohnungen'),
       he('safety', 'stair-handrails', '§ 37 Abs. 6', Object.assign({ min: 1, cond: 'de.handrail' }, SOFT), 'Treppen müssen einen festen und griffsicheren Handlauf haben'),
       he('safety', 'floor-edge', '§ 41 Abs. 1', Object.assign({ max: 0, when: { field: 'fall', over: 1 }, cond: 'de.edge' }, SOFT), 'unmittelbar an mehr als 1 m tiefer liegende Flächen angrenzen'),
       he('safety', 'window-sill', '§ 41 Abs. 3', Object.assign({ min: 0.8, when: { field: 'fall', over: 1 }, cond: 'de.sill' }, SOFT), 'Außer im Erdgeschoss müssen Fensterbrüstungen mindestens 0,80 m, bei einer Absturzhöhe über 12 m mindestens 0,90 m hoch sein'),
@@ -211,7 +214,39 @@
       he('fire', 'escape-window', '§ 40 Abs. 5', Object.assign({ min: 0.9, judge: 0.9 + FRAME, also: [{ value: 'height', min: 1.2, judge: 1.2 + FRAME, soft: true }], cond: 'de.window' }, SOFT), 'müssen im Lichten mindestens 0,90 m x 1,20 m groß'),
       he('fire', 'escape-sill', '§ 40 Abs. 5', Object.assign({ max: 1.2, cond: 'exit' }, SOFT), 'nicht höher als 1,20 m über der Fußbodenoberkante angeordnet sein'),
       he('fire', 'escape-rise', '§ 36 Abs. 3', Object.assign({ max: 8, cond: 'de.rise' }, SOFT), 'mehr als 8 m über der Geländeoberfläche liegt, dürfen nur errichtet werden, wenn die Feuerwehr über die erforderlichen Rettungsgeräte'),
-    ].concat(WORK()).map(later);
+    ].concat(WORK()).map(later).concat(STATES().map((/** @type {any} */ r) => Object.assign(r, { written: '2026-12-26' })));
+    // North Rhine-Westphalia and Bavaria (P-2768). What rests on DIN 18065 and DIN 18040 is not tried, nor the dwellings that must be reached without barriers (§ 49, Art. 48).
+    const nw = of('DE', { access: 'DE-NW-BAUO2018', safety: 'DE-NW-BAUO2018', fire: 'DE-NW-BAUO2018' }, 'NW');
+    const by = of('DE', { access: 'DE-BY-BAYBO', safety: 'DE-BY-BAYBO', fire: 'DE-BY-BAYBO' }, 'BY');
+    function STATES() {
+      const car = (/** @type {string} */ cond) => Object.assign({ min: 1.1, also: [{ value: 'long_side', min: 1.4, judge: 2.1, soft: true }], cond }, SOFT);
+      return [
+        nw('access', 'room-height', '§ 46 Abs. 1', Object.assign({ min: 2.2, judge: 2.4, cond: 'de.nw.room' }, SOFT), 'Aufenthaltsräume müssen eine lichte Raumhöhe von mindestens 2,40 m haben'),
+        nw('access', 'door-width', '§ 37 Abs. 3', Object.assign({ min: 0.9, judge: 0.9 + FRAME, cond: 'de.nw.door' }, SOFT), 'Eingangstüren von Wohnungen müssen eine lichte Durchgangsbreite von mindestens 0,90 m haben'),
+        nw('access', 'lifts', '§ 39 Abs. 4', Object.assign({ min: 1, cond: 'de.nw.lift' }, over(3), SOFT), 'mit mehr als drei oberirdischen Geschossen müssen Aufzüge in ausreichender Zahl haben'),
+        nw('access', 'lift-size', '§ 39 Abs. 5', car('de.nw.car'), 'müssen eine nutzbare Grundfläche von mindestens 1,10 m x 2,10 m und zur Aufnahme eines Rollstuhls von mindestens 1,10 m x 1,40 m haben'),
+        nw('access', 'lift-door', '§ 39 Abs. 5', Object.assign({ min: 0.9, judge: 0.9 + FRAME, cond: 'de.state.liftdoor' }, SOFT), 'Türen müssen eine lichte Durchgangsbreite von mindestens 0,90 m haben'),
+        nw('safety', 'stair-handrails', '§ 34 Abs. 6', Object.assign({ min: 1, cond: 'de.handrail' }, SOFT), 'Treppen müssen einen festen und griffsicheren Handlauf haben'),
+        nw('safety', 'floor-edge', '§ 38 Abs. 1', Object.assign({ max: 0, when: { field: 'fall', over: 1 }, cond: 'de.edge' }, SOFT), 'unmittelbar an mehr als 1 m tiefer liegende Flächen angrenzen'),
+        nw('safety', 'window-sill', '§ 38 Abs. 3', Object.assign({ min: 0.8, when: { field: 'fall', over: 1 }, cond: 'de.sill' }, SOFT), 'Fensterbrüstungen von Flächen mit einer Absturzhöhe bis zu 12 m müssen mindestens 0,80 m'),
+        nw('safety', 'window-sill', '§ 38 Abs. 3', Object.assign({ min: 0.9, when: { field: 'fall', over: 12 }, cond: 'de.sill.high' }, SOFT), 'von Flächen mit mehr als 12 m Absturzhöhe mindestens 0,90 m hoch sein', 'window-sill-12'),
+        nw('safety', 'guard-height', '§ 38 Abs. 4', Object.assign({ min: 0.9, when: { field: 'fall', over: 1 }, cond: 'de.nw.guard' }, SOFT), 'Umwehrungen von Flächen mit einer Absturzhöhe von 1 m bis zu 12 m 0,90 m'),
+        nw('safety', 'guard-height', '§ 38 Abs. 4', Object.assign({ min: 1.1, when: { field: 'fall', over: 12 }, cond: 'de.guard.high' }, SOFT), 'Umwehrungen von Flächen mit mehr als 12 m Absturzhöhe 1,10 m', 'guard-height-12'),
+        nw('fire', 'escape-window', '§ 37 Abs. 5', Object.assign({ min: 0.8, judge: 0.9 + FRAME, also: [{ value: 'height', min: 1, judge: 1.2 + FRAME, soft: true }], cond: 'de.nw.window' }, SOFT), 'müssen im Lichten mindestens 0,90 m x 1,20 m groß'),
+        nw('fire', 'escape-sill', '§ 37 Abs. 5', Object.assign({ max: 1.2, cond: 'exit' }, SOFT), 'nicht höher als 1,20 m über der Fußbodenoberkante angeordnet sein'),
+        nw('fire', 'escape-rise', '§ 33 Abs. 3', Object.assign({ max: 8, cond: 'de.rise' }, SOFT), 'mehr als 8 m über der Geländeoberfläche liegt, dürfen nur errichtet werden, wenn die Feuerwehr über die erforderlichen Rettungsgeräte'),
+        by('access', 'room-height', 'Art. 45 Abs. 1', Object.assign({ min: 2.2, judge: 2.4, cond: 'de.by.room' }, SOFT), 'Aufenthaltsräume müssen eine lichte Raumhöhe von mindestens 2,40 m, im Dachgeschoss über der Hälfte ihrer Nutzfläche 2,20 m haben'),
+        by('access', 'door-width', 'Art. 35 Abs. 2', Object.assign({ min: 0.9, judge: 0.9 + FRAME, cond: 'de.door' }, SOFT), 'Eingangstüren von Wohnungen, die über Aufzüge erreichbar sein müssen, müssen eine lichte Durchgangsbreite von mindestens 0,90 m haben'),
+        by('access', 'lifts', 'Art. 37 Abs. 4', Object.assign({ min: 1, when: { field: 'rise', over: 13 }, cond: 'de.by.lift' }, SOFT), 'von mehr als 13 m müssen Aufzüge in ausreichender Zahl haben'),
+        by('access', 'lift-size', 'Art. 37 Abs. 5', car('de.by.car'), 'müssen eine nutzbare Grundfläche von mindestens 1,10 m x 2,10 m, zur Aufnahme eines Rollstuhls von mindestens 1,10 m x 1,40 m haben'),
+        by('access', 'lift-door', 'Art. 37 Abs. 5', Object.assign({ min: 0.9, judge: 0.9 + FRAME, cond: 'de.state.liftdoor' }, SOFT), 'Türen müssen eine lichte Durchgangsbreite von mindestens 0,90 m haben'),
+        by('safety', 'stair-handrails', 'Art. 32 Abs. 6', Object.assign({ min: 1, cond: 'de.by.handrail' }, SOFT), 'Treppen müssen einen festen und griffsicheren Handlauf haben'),
+        by('safety', 'floor-edge', 'Art. 36 Abs. 1', Object.assign({ max: 0, when: { field: 'fall', over: 0.5 }, cond: 'de.by.edge' }, SOFT), 'unmittelbar an mehr als 0,50 m tiefer liegende Flächen angrenzen'),
+        by('fire', 'escape-window', 'Art. 35 Abs. 4', Object.assign({ min: 0.6, judge: 0.6 + FRAME, also: [{ value: 'height', min: 1, judge: 1 + FRAME, soft: true }], cond: 'de.by.window' }, SOFT), 'müssen in der Breite mindestens 0,60 m, in der Höhe mindestens 1 m groß'),
+        by('fire', 'escape-sill', 'Art. 35 Abs. 4', Object.assign({ max: 1.2, cond: 'exit' }, SOFT), 'nicht höher als 1,20 m über der Fußbodenoberkante angeordnet sein'),
+        by('fire', 'escape-rise', 'Art. 31 Abs. 3', Object.assign({ max: 8, cond: 'de.rise' }, SOFT), 'mehr als 8 m über der Geländeoberfläche liegt, dürfen nur errichtet werden, wenn die Feuerwehr über die erforderlichen Rettungsgeräte'),
+      ];
+    }
     // The federation's technical rules for workplaces (P-2738), only where the person has chosen them. A larger room asks for more height; the figures hold for the whole model, as it does not say what is a workplace.
     const asr = of('DE', { work: 'DE-ASR-A1.2' });
     function WORK() {

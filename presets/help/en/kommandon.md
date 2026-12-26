@@ -2691,6 +2691,34 @@ await dm_run("query_plan", dataset="Detaljplanen", tool="list_provisions", argum
 dm_run("query_plan", dataset = "Detaljplanen", tool = "list_provisions", arguments = list(kind = "anvandning"))
 ```
 
+### check_plan_schema
+
+Tries a German plan's file against schema files of your own (XSD).
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the plan: dataset id or exact name.
+- `schemas_base64` (text): a ZIP of the .xsd files, in their folders, as base64.
+- `limit` (whole number, may be left out): at most this many findings, null for 200.
+
+Answer: `status`, `summary`, `namespace`, `schema_files`, `missing`, `unreadable`, `unresolved`, `findings`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run check_plan_schema --args '{"dataset": "Bebauungsplan", "schemas_base64": "UEsDBBQAAAAIAA==", "limit": 100}'
+```
+
+```python
+await dm_run("check_plan_schema", dataset="Bebauungsplan", schemas_base64="UEsDBBQAAAAIAA==", limit=100)
+```
+
+```r
+dm_run("check_plan_schema", dataset = "Bebauungsplan", schemas_base64 = "UEsDBBQAAAAIAA==", limit = 100)
+```
+
 ### check_plan_changes
 
 Tries steps in a plan without changing it.
@@ -4979,14 +5007,16 @@ For the kinds: `model`.
 
 ### check.germany
 
-Tries the building against the Bebauungsplan, BauNVO and the state's distances (Check against the Bebauungsplan and HBO).
+Tries the building against the Bebauungsplan, BauNVO and the state's distances (Check against the Bebauungsplan and the Bauordnung).
 
 For the kinds: `model`.
 
 - `plot` (number, may be left out): the plot's area (m²).
 - `side` (number, may be left out): garages, parking and other side areas (m²).
 - `zone` (text, may be left out): the kind of area: trade (Gewerbe- or Industriegebiet) or other: `other`, `trade`.
-- `fetch` (yes or no, may be left out): also fetch the parcels, with the consent for the net (false).
+- `law` (text, may be left out): 34 when no Bebauungsplan rules the distances and the place lies in a built-up part (BauGB § 34): `34`.
+- `day` (text, may be left out): the day of the case (YYYY-MM-DD); else the one kept with the model, or today.
+- `fetch` (yes or no, may be left out): also fetch the parcels, and with law 34 the buildings round it, with the consent for the net (false).
 
 ### check.floor_area
 

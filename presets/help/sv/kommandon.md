@@ -2691,6 +2691,34 @@ await dm_run("query_plan", dataset="Detaljplanen", tool="list_provisions", argum
 dm_run("query_plan", dataset = "Detaljplanen", tool = "list_provisions", arguments = list(kind = "anvandning"))
 ```
 
+### check_plan_schema
+
+Prövar en tysk plans fil mot egna schemafiler (XSD).
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): planen: datamängdens id eller exakta namn.
+- `schemas_base64` (text): en ZIP med .xsd-filerna i sina mappar, som base64.
+- `limit` (heltal, får utelämnas): högst så många avvikelser, null för 200.
+
+Svar: `status`, `summary`, `namespace`, `schema_files`, `missing`, `unreadable`, `unresolved`, `findings`, `truncated`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run check_plan_schema --args '{"dataset": "Bebauungsplan", "schemas_base64": "UEsDBBQAAAAIAA==", "limit": 100}'
+```
+
+```python
+await dm_run("check_plan_schema", dataset="Bebauungsplan", schemas_base64="UEsDBBQAAAAIAA==", limit=100)
+```
+
+```r
+dm_run("check_plan_schema", dataset = "Bebauungsplan", schemas_base64 = "UEsDBBQAAAAIAA==", limit = 100)
+```
+
 ### check_plan_changes
 
 Prövar steg i en plan utan att ändra den.
@@ -4979,14 +5007,16 @@ För slagen: `model`.
 
 ### check.germany
 
-Prövar byggnaden mot Bebauungsplan, BauNVO och delstatens krav på avstånd (Pröva mot Bebauungsplan och HBO).
+Prövar byggnaden mot Bebauungsplan, BauNVO och delstatens krav på avstånd (Pröva mot Bebauungsplan och Bauordnung).
 
 För slagen: `model`.
 
 - `plot` (tal, får utelämnas): tomtens area (m²).
 - `side` (tal, får utelämnas): garage, parkering och biytor (m²).
 - `zone` (text, får utelämnas): områdets slag: trade (Gewerbe- eller Industriegebiet) eller other: `other`, `trade`.
-- `fetch` (ja eller nej, får utelämnas): hämta också fastigheterna, med samtycke till nätet (false).
+- `law` (text, får utelämnas): 34 när ingen Bebauungsplan bestämmer avstånden och platsen ligger i bebyggt område (BauGB § 34): `34`.
+- `day` (text, får utelämnas): ärendets dag (ÅÅÅÅ-MM-DD); annars den som är sparad med modellen, eller i dag.
+- `fetch` (ja eller nej, får utelämnas): hämta också fastigheterna, och med law 34 byggnaderna runt om, med samtycke till nätet (false).
 
 ### check.floor_area
 

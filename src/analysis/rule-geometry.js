@@ -22,10 +22,10 @@
    *   wall), over (a part that may hang), or other;
    *   `tag`: charge, walk, setdown, rescue, road, terrace or screen; of a room `stay`, `living` and `store` what it is for and `home` its
    *   dwelling; of a wall `house` its building
-   * @returns {{windows: any[], doorstairs: any[], overhangs: any[], charging: any[], walks: any[], setdowns: any[], rescue: any[], openings: any[], drops: any[], guards: any[], rampsides: any[], stairclears: any[], passages: any[], stays: any[], workrooms: any[], homes: any[], gaps: any[], roads: any[], ladders: any[], terraces: any[], screens: any[]}}
+   * @returns {{windows: any[], doorstairs: any[], overhangs: any[], charging: any[], walks: any[], setdowns: any[], rescue: any[], openings: any[], drops: any[], guards: any[], rampsides: any[], stairclears: any[], passages: any[], stays: any[], workrooms: any[], homes: any[], dwellings: any[], gaps: any[], roads: any[], ladders: any[], terraces: any[], screens: any[]}}
    */
   function dataspatiumRuleGeometry(input) {
-    const CELL = 2; const out = { windows: [], doorstairs: [], overhangs: [], charging: [], walks: [], setdowns: [], rescue: [], openings: [], drops: [], guards: [], rampsides: [], stairclears: [], passages: [], stays: [], workrooms: [], homes: [], gaps: [], roads: [], ladders: [], terraces: [], screens: [] };
+    const CELL = 2; const out = { windows: [], doorstairs: [], overhangs: [], charging: [], walks: [], setdowns: [], rescue: [], openings: [], drops: [], guards: [], rampsides: [], stairclears: [], passages: [], stays: [], workrooms: [], homes: [], dwellings: [], gaps: [], roads: [], ladders: [], terraces: [], screens: [] };
     const items = input.items.filter((it) => it.ix.length >= 3);
     if (!items.length) return out;
     const o = [items[0].pos[0], items[0].pos[1], items[0].pos[2]];
@@ -118,9 +118,16 @@
       const mean = Math.abs(volume) / floor; const tall = e.hi - e.lo;
       if (e.work) out.workrooms.push({ id: e.id, height: round(mean > 0.3 * tall && mean < tall ? mean : tall), floor: round(floor) });
       if (e.stay) { const r = { id: e.id, height: round(mean > 0.3 * tall && mean < tall ? mean : tall), floor: round(floor), living: e.living ? 1 : 0, sill: null, free: null, windows: 0 }; out.stays.push(r); lit.set(e, { r, size: 0 }); }
-      if (e.home) { const h = homes.get(e.home) || { id: e.home, area: 0, store: 0 }; h.area += floor; if (e.store) h.store += floor; homes.set(e.home, h); }
+      if (e.home) { const h = homes.get(e.home) || { id: e.home, area: 0, store: 0, house: e.house, floors: [] }; h.area += floor; h.floors.push(e.lo); if (e.store) h.store += floor; homes.set(e.home, h); }
     }
     for (const h of homes.values()) out.homes.push({ id: h.id, area: round(h.area), store: round(h.store) });
+    // How many dwellings of a building may be reached without a stair, at most: all where it has a lift, else those with a floor at the level of an outer door. What the way there is
+    // like the model does not say. `lacking`: how many are short of a fifth of them, at most twenty (HBO § 54); null when no door is said to be an outer one.
+    for (const house of new Set(Array.from(homes.values(), (h) => h.house))) {
+      if (!house) continue; const all = Array.from(homes.values()).filter((h) => h.house === house); const sills = els.filter((e) => e.kind === 'door' && e.external === true && e.house === house).map((e) => e.lo); const lifted = (input.lifted || []).includes(house);
+      const reach = lifted ? all.length : sills.length ? all.filter((h) => h.floors.some((z) => sills.some((s) => Math.abs(s - z) <= 0.3))).length : null; const need = Math.min(20, Math.ceil(all.length / 5 - 1e-9));
+      out.dwellings.push({ id: house, homes: all.length, reach, need, lacking: reach === null ? null : Math.max(0, need - reach) });
+    }
     const stayed = grid((t, e) => e.kind === 'room' && e.stay && t.up > 0.7);
     /** The ground without a wall straight out from a window, metres, at most FREE: whatever the wall's height, as what is asked for is unbuilt ground. */
     const FREE = 60;
@@ -414,12 +421,13 @@
       const all = async (sql) => { const r = await engine.exec(sql); return r[0] ? r[0].values : []; };
       const list = (names) => names.map((n) => `'${n}'`).join(', ');
       const label = new Map((await all('select id, guid, typ, namn from data')).map((r) => [Number(r[0]), { guid: String(r[1] || ''), label: `#${r[0]} ${r[2] || ''} ${r[3] ? `'${r[3]}'` : '-'}` }]));
-      const roofs = new Set(); const roofWholes = new Set(); const railOf = new Map(); const railings = new Set(); const handrails = new Set(); const passage = new Set();
+      const roofs = new Set(); const roofWholes = new Set(); const railOf = new Map(); const railings = new Set(); const lifts = new Set(); const handrails = new Set(); const passage = new Set();
       const tags = new Map(); const panes = new Set(); const parts = new Set(); const curtains = new Set(); const holders = new Set(); const stairs = new Set(); const stairOf = new Map(); const aggregates = [];
       const use = new Map(); const zones = new Set(); const groups = []; const contained = []; const houses = new Set(); const levels = []; const named = new Map(); const factor = schedule.LABELS[String((((meta || {}).model || {}).units || {}).LENGTHUNIT || 'm')] || 1;
-      for (const r of await all(`select id, upper(typ), attribut from _entities where upper(typ) in (${list([...NAMED, 'IFCCURTAINWALL', 'IFCRAILING', 'IFCSTAIR', 'IFCSTAIRFLIGHT', 'IFCRAMP', 'IFCBUILDING', 'IFCBUILDINGSTOREY', 'IFCZONE', 'IFCRELASSIGNSTOGROUP', 'IFCRELCONTAINEDINSPATIALSTRUCTURE', 'IFCWALL', 'IFCWALLSTANDARDCASE', 'IFCWALLELEMENTEDCASE', 'IFCWINDOW', 'IFCDOOR', 'IFCROOF', 'IFCRELAGGREGATES'])})`)) {
+      for (const r of await all(`select id, upper(typ), attribut from _entities where upper(typ) in (${list([...NAMED, 'IFCCURTAINWALL', 'IFCRAILING', 'IFCSTAIR', 'IFCSTAIRFLIGHT', 'IFCRAMP', 'IFCBUILDING', 'IFCBUILDINGSTOREY', 'IFCZONE', 'IFCRELASSIGNSTOGROUP', 'IFCRELCONTAINEDINSPATIALSTRUCTURE', 'IFCWALL', 'IFCWALLSTANDARDCASE', 'IFCWALLELEMENTEDCASE', 'IFCWINDOW', 'IFCDOOR', 'IFCROOF', 'IFCRELAGGREGATES', 'IFCTRANSPORTELEMENT'])})`)) {
         const eid = Number(r[0]); const typ = String(r[1]);
         if (typ === 'IFCROOF') { roofWholes.add(eid); continue; }
+        if (typ === 'IFCTRANSPORTELEMENT') { if (places.predefinedOf(typ, schedule.argsOf(String(r[2] || ''))) === 'ELEVATOR') lifts.add(eid); continue; }
         if (typ === 'IFCSTAIR' || typ === 'IFCRAMP') stairs.add(eid); if (typ === 'IFCRAMP') continue;
         if (typ === 'IFCRAILING') { railings.add(eid); if (places.predefinedOf(typ, schedule.argsOf(String(r[2] || ''))) === 'HANDRAIL') handrails.add(eid); }
         if (typ === 'IFCWINDOW' || typ === 'IFCDOOR' || typ === 'IFCRAILING' || typ === 'IFCSTAIR' || typ === 'IFCSTAIRFLIGHT') { holders.add(eid); continue; }
@@ -453,7 +461,7 @@
       const props = (name, sets) => all(`select id, varde, coalesce(kalla, '') = 'typ' from _properties where namn in (${list(name)}) and uppsattning in (${list(sets)}) order by 3 desc`);
       const exit = has(await props(['FireExit'], ['Pset_WindowCommon', 'Pset_DoorCommon'])); const external = has(await props(['IsExternal'], ['Pset_DoorCommon']));
       const safe = new Set((await props(['IsTempered', 'IsLaminated'], ['Pset_DoorWindowGlazingType'])).filter((r) => yes(r[1])).map((r) => Number(r[0])));
-      return { label, tags, panes, parts, exit, external, safe, roofs, railOf, handrails, passage, stairOf, use, homeOf, houseOf, heights, named };
+      return { label, tags, panes, parts, exit, external, safe, roofs, railOf, handrails, passage, stairOf, use, homeOf, houseOf, heights, named, lifted: Array.from(new Set(Array.from(lifts, houseOf))).filter(Boolean) };
     }
     /** Runs in the worker: the measures, and the least free height over each stair and ramp that something hangs over; `above`: the bodies that only it asks for. */
     function dataspatiumRuleMeasures(input) { const r = dataspatiumRuleGeometry(input); r.stairclears = dataspatiumStairHeadroom({ items: input.items.concat(input.above || []) }).filter((x) => x.clear !== null).map((x) => ({ id: x.id, clear: x.clear })); return r; }
@@ -479,10 +487,10 @@
           continue;
         }
         if (kind === 'room' && !tag) rooms = true;
-        items.push({ id, kind, tag, whole: f.stairOf.get(b.id) || 0, exit: f.exit.get(b.id) === true, external: f.external.has(b.id) ? f.external.get(b.id) : null, safe: f.safe.has(b.id), passage: f.passage.has(b.id), ramp: /^IFCRAMP/.test(b.type), handrail: guard ? f.handrails.has(guard) : false, ...(f.use.get(b.id) || {}), home: f.homeOf.get(b.id) || 0, house: kind === 'wall' && !tag ? f.houseOf(b.id) : 0, pos: b.pos, ix: b.ix });
+        items.push({ id, kind, tag, whole: f.stairOf.get(b.id) || 0, exit: f.exit.get(b.id) === true, external: f.external.has(b.id) ? f.external.get(b.id) : null, safe: f.safe.has(b.id), passage: f.passage.has(b.id), ramp: /^IFCRAMP/.test(b.type), handrail: guard ? f.handrails.has(guard) : false, ...(f.use.get(b.id) || {}), home: f.homeOf.get(b.id) || 0, house: (kind === 'wall' && !tag) || kind === 'door' || kind === 'room' ? f.houseOf(b.id) : 0, pos: b.pos, ix: b.ix });
         transfer.push(b.pos.buffer, b.ix.buffer);
       }
-      const got = await compute({ items, above, rooms }, transfer);
+      const got = await compute({ items, above, rooms, lifted: f.lifted }, transfer);
       got.storeyheights = f.heights;
       for (const list of Object.values(got)) for (const x of /** @type {any[]} */ (list)) Object.assign(x, f.named.get(x.id) || f.label.get(x.id) || { guid: '', label: '#' + x.id });
       return got;

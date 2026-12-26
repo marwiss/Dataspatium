@@ -53,6 +53,8 @@ SV = {
     "a side for conflicts, as a JSON object {\"the conflict's key\": \"ours\" or \"theirs\"}": "en sida för konflikterna, som ett JSON-objekt {\"konfliktens nyckel\": \"ours\" eller \"theirs\"}",
     "the side for the conflicts not in choices, null to leave them open": "sidan för de konflikter som inte står i choices; null lämnar dem öppna",
     "the place, or an address where the service has them": "orten, eller en adress där tjänsten har adresser",
+    "a ZIP of the .xsd files, in their folders, as base64": "en ZIP med .xsd-filerna i sina mappar, som base64",
+    "at most this many findings, null for 200": "högst så många avvikelser, null för 200",
     "the plan: dataset id or exact name": "planen: datamängdens id eller exakta namn",
     "the map sheet: the id or exact name of a dataset with pictures or a PDF document": "kartbladet: id eller exakt namn på en datamängd med bilder eller ett PDF-dokument",
     "the picture or the document in the dataset, null for the first": "bilden eller dokumentet i datamängden; null för det första",
