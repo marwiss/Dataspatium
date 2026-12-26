@@ -10217,7 +10217,7 @@
     'model.plan.parts.why.few': 'The steps drawn are too few for the storey height, so the stair is probably drawn only in part. Give the number of risers to take it along.',
     'model.plan.parts.why.riser': 'The risers become unusually high or low with this rise.',
     'model.plan.parts.why.winding': 'The stair has winders in its turn. They are built evenly spaced, so check them against the drawing.',
-    'model.plan.parts.why.round': "The spiral's steps are drawn all the way round, so the drawing does not say for certain where its foot is or how many risers it has. Check both.",
+    'model.plan.parts.why.round': 'The steps of the spiral are drawn all the way round, so the drawing does not say for certain where its foot is or how many risers it has. Check both.',
     'model.plan.parts.why.landing': 'The drawing does not show at which end the landing lies.',
     'model.plan.parts.why.unmade': 'The stair has more turns with winders in a row than the app can build and must be built by hand.',
     'model.plan.meter.drafted.one': 'Counted with one step from Changes.',
