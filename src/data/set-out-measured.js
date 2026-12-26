@@ -11,9 +11,9 @@
   const D = globalThis.Dataspatium;
   D.define('data/set-out-measured', ['data/datasets'], (datasets) => {
     /** The columns that may hold the number, the surest first. */
-    const NUMBER = [/^(punkt|punktnr|punktnummer|punkt-?id|pnr|pkt|point|point[ _]?(id|no|nr|number))$/i, /^(nr|nummer|no|number|id)$/i, /^(name|namn)$/i];
-    const NORTH = /^(n|nord|north|northing|norr)$/i; const EAST = /^(e|ö|o|öst|ost|east|easting)$/i;
-    const X = /^x$/i; const Y = /^y$/i; const HEIGHT = /^(z|h|höjd|hojd|height|elevation|elev)$/i;
+    const NUMBER = [/^(punkt|punkt[ -]?nr\.?|punktnummer|punkt-?id|pnr|pkt|point|point[ _]?(id|no|nr|number))$/i, /^(nr|nummer|no|number|id)$/i, /^(name|namn)$/i];
+    const NORTH = /^(n|nord|north|northing|norr|nordwert|hochwert)$/i; const EAST = /^(e|ö|o|öst|ost|east|easting|ostwert|rechtswert)$/i;
+    const X = /^x$/i; const Y = /^y$/i; const HEIGHT = /^(z|h|höjd|hojd|höhe|hoehe|height|elevation|elev)$/i;
     /** The most rows read of a list. */
     const MOST = 50000;
     const numberOf = (v) => { const s = String(v === null || v === undefined ? '' : v).replace(/\s/g, '').replace(',', '.'); return /^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(s) ? Number(s) : NaN; };

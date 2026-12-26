@@ -45,6 +45,7 @@
     assert.deepEqual(tables.guess(['Kode', 'Betegnelse', 'Overordnet kode', 'Definisjon'], rows), { code: 'Kode', name: 'Betegnelse', parent: 'Overordnet kode', uri: '', description: 'Definisjon' }, 'Norwegian');
     assert.deepEqual(tables.guess(['Klassekode', 'Benævnelse', 'Forælder', 'Beskrivelse'], rows), { code: 'Klassekode', name: 'Benævnelse', parent: 'Forælder', uri: '', description: 'Beskrivelse' }, 'Danish');
     assert.deepEqual(tables.guess(['Notation', 'Title', 'Broader', 'Definition'], rows), { code: 'Notation', name: 'Title', parent: 'Broader', uri: '', description: 'Definition' }, 'English');
+    assert.deepEqual(tables.guess(['Schlüssel', 'Bezeichnung', 'Übergeordneter Schlüssel', 'Beschreibung'], rows), { code: 'Schlüssel', name: 'Bezeichnung', parent: 'Übergeordneter Schlüssel', uri: '', description: 'Beschreibung' }, 'German');
     assert.equal(tables.guess(['Code', 'Description'], rows).name, 'Description', 'a description alone is the name');
     const panel = D.require('ui/bearbeta/class-table-panel').create({ marked: () => [], add: () => ({ ok: true }) });
     document.body.appendChild(panel.el);

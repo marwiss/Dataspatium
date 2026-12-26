@@ -23,6 +23,15 @@
     return 'ok';
   }, 60000);
 
+  test('cost files: a German bill is read by its headings, units and sums, and a point divides thousands where decimals have a comma (P-2732)', async (assert) => {
+    const files = await D.ensure(['ai'], () => D.require('io/cost-files'));
+    const got = files.readRows([['LV Haus'], ['Pos.-Nr.', 'Kurztext', 'Menge', 'ME', 'EP in EUR', 'GP (EUR)'], ['1', 'Rohbau', '', '', '', ''], ['1.1', 'Wand', '1.250', 'qm', '1.234,50 €', '2.500'], ['1.2', 'Tür', '3', 'Stück', '850', '2.550,00'], ['', 'Zwischensumme', '', '', '', '5.050'], ['', 'Gesamtabbruch', '1', 'psch', '100', '100'], ['', 'Summe Rohbau:', '', '', '', '1']], 'LV');
+    assert.deepEqual(got.items.map((x) => [x.code, x.name, x.parent, x.quantity, x.unit, x.rate, x.total]), [['1', 'Rohbau', null, null, '', null, null], ['1.1', 'Wand', 0, 1250, 'm2', 1234.5, 2500], ['1.2', 'Tür', 0, 3, 'pcs', 850, 2550], ['', 'Gesamtabbruch', null, 1, null, 100, 100]]);
+    assert.deepEqual([got.sums, got.unread], [2, []]);
+    assert.equal(files.readRows([['Name', 'Quantity'], ['Wall', '1.250']], 'k').items[0].quantity, 1.25, 'a point stays a decimal where nothing in the sheet says otherwise');
+    return 'ok';
+  }, 60000);
+
   test('cost import: a new schedule as steps the write tools take, and a file read again shows only what differs', async (assert) => {
     await D.ensure(['ai']);
     const files = D.require('io/cost-files'); const importer = D.require('data/cost-import'); const form = D.require('ui/bearbeta/cost-item-form'); const costs = D.require('data/model-costs'); const w = D.require('ai/write-tools');

@@ -66,6 +66,7 @@
     const cols = (...names) => names.map((name) => ({ name }));
     assert.equal(back.columnsOf(cols('id', 'text')), null, 'no list of points');
     assert.deepEqual([back.columnsOf(cols('id', 'Punkt', 'N', 'E', 'H')).no, back.columnsOf(cols('nr', 'x', 'y')).named], [1, false]);
+    const german = back.columnsOf(cols('Punkt-Nr.', 'Rechtswert', 'Hochwert', 'Höhe')); assert.deepEqual([german.no, german.a, german.b, german.z, german.named], [0, 1, 2, 3, true], 'a German list');
     const points = [1, 2, 3].map((n) => ({ no: 'P' + n, name: 'Pelare', storey: 'Plan 1', at: [n, 0, 0] }));
     const mapped = [[6600000, 600000, 10], [6600005, 600000, 10], [6600005, 600004, 10]];
     // A surveyor's list: x is north, a decimal comma, the second point 12 mm off and the third not measured.

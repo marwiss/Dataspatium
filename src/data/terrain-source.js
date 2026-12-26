@@ -24,7 +24,7 @@
     const tidy = (v) => Math.round(v * 1e6) / 1e6;
     const mm = (v) => Math.round(v * 1000) / 1000;
     /** A table's columns of east, north and height. */
-    const AXES = [/^(x|e|east|easting|ost|öst|ostlig|östlig|x ?koordinat|x ?coordinate|sweref ?e)$/i, /^(y|n|north|northing|nord|norr|nordlig|y ?koordinat|y ?coordinate|sweref ?n)$/i, /^(z|h|height|elevation|elev|höjd|hojd|alt|altitude|nivå|level|z ?koordinat|z ?coordinate)$/i];
+    const AXES = [/^(x|e|east|easting|ost|öst|ostlig|östlig|ostwert|rechtswert|x[ -]?koordinate?|x ?coordinate|sweref ?e)$/i, /^(y|n|north|northing|nord|norr|nordlig|nordwert|hochwert|y[ -]?koordinate?|y ?coordinate|sweref ?n)$/i, /^(z|h|height|elevation|elev|höjd|hojd|höhe|hoehe|alt|altitude|nivå|level|z[ -]?koordinate?|z ?coordinate)$/i];
     /** A column's name without its unit and its underscores: 'Z_koordinat (m)' is 'Z koordinat'. */
     const plainName = (n) => n.replace(/[_.]/g, ' ').replace(/\s*[([].*$/, '').replace(/\s+/g, ' ').trim();
     /** An error the person can act on: its text key and values (model-tools words it). @param {string} key @param {Record<string, any>} [params] */
