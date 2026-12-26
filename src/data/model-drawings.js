@@ -120,6 +120,9 @@
       return `${detail}${D.t('drawing.form.elevation', { side: SIDE_NAMES[d.side] || d.side })}${turn}${phase}`;
     }
 
+    /** The name a drawing was given, to be printed on its sheet; none when it says no more than what the sheet prints of itself. @param {any} d @returns {string} */
+    const givenName = (d) => (d.name && !(d.interior && d.interior.name === d.name) && d.name !== titleOf(Object.assign({}, d, { name: '' })) ? d.name : '');
+
     /** The drawings of a model without a definition: a plan per storey, sections A-A and B-B, the four elevations, all along the building when it stands askew (P-1345); a kept plan without `turn` lies along the model's axes as before. @param {string[]} storeys */
     function defaults(storeys) {
       return { format: FORMAT, drawings: [
@@ -570,6 +573,6 @@
     async function workSchedulesOf(id) {
       return (await entitiesOf(id, 'IFCWORKSCHEDULE')).map((x) => ({ id: str(x.args[0]), name: str(x.args[2]) })).filter((x) => GUID.test(x.id));
     }
-    return { settle, retake, restore, lookOf, LOOK_FILLS, storeysIn, workSchedulesOf, FORMAT, KINDS, PHASES, SIDES, MEASURES, COLOURS, PAPERS, SCALES, TEXT_HEIGHTS, KEYNOTES, SERVICES, DIAGRAM, OF_SHEET, MOST_REVISIONS, SIGNS, MOST_SIGNS, LONG, MOST_TAGGED, MOST_PATHS, MOST_ONLY, NOTE_LENGTH, DOCUMENT_STATUSES, MOST_ALSO, CORNERS, MAP_SCALES, MAP_SCALE, isDrawing, flat, onSheet, lead, SIDE_NAMES, titleOf, sectionName, defaults, normalise, read, write, hold, change, asksOf, alignmentsOf, elementsOf, documentsOf, revisionsOf, revisionRows, documentOf, inForce, revisionStep, keysOf, inModel, materialsOf, groundOf, phasesOf, phaseIds };
+    return { settle, retake, restore, lookOf, LOOK_FILLS, storeysIn, workSchedulesOf, FORMAT, KINDS, PHASES, SIDES, MEASURES, COLOURS, PAPERS, SCALES, TEXT_HEIGHTS, KEYNOTES, SERVICES, DIAGRAM, OF_SHEET, MOST_REVISIONS, SIGNS, MOST_SIGNS, LONG, MOST_TAGGED, MOST_PATHS, MOST_ONLY, NOTE_LENGTH, DOCUMENT_STATUSES, MOST_ALSO, CORNERS, MAP_SCALES, MAP_SCALE, isDrawing, givenName, flat, onSheet, lead, SIDE_NAMES, titleOf, sectionName, defaults, normalise, read, write, hold, change, asksOf, alignmentsOf, elementsOf, documentsOf, revisionsOf, revisionRows, documentOf, inForce, revisionStep, keysOf, inModel, materialsOf, groundOf, phasesOf, phaseIds };
   });
 })();

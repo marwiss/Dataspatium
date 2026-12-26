@@ -2282,7 +2282,7 @@ Arguments:
 - `rooms` (list, may be left out): only these rooms, by number and name as list_rooms has them; null for all.
 - `sides` (list, may be left out): for walls: only those that lie to the north, east, south or west; null for all.
 - `per_sheet` (whole number, may be left out): the most drawings on one sheet, laid in a grid; null for 1, and for walls all of a room's.
-- `name` (text, may be left out): the drawings' names as a pattern with {storey}, {room}, {side}, {detail} (the place on the sheet: 1, 2 …) and {n} (the sheet's number; {nnn} for 001); a wall's name is printed on the sheet, the others stand in the lists and the PDF; null for the app's own.
+- `name` (text, may be left out): the drawings' names as a pattern with {storey}, {room}, {side}, {detail} (the place on the sheet: 1, 2 …) and {n} (the sheet's number; {nnn} for 001); the name is printed on the sheet; null for the app's own.
 - `start` (whole number, may be left out): the number {n} has on the first sheet, null for its place among the sheets.
 - `before` (whole number, may be left out): the number of the sheet they go before, null for last.
 
@@ -2317,7 +2317,7 @@ Arguments:
 - `rooms` (list, may be left out): only these rooms, by number and name as list_rooms has them; null for all.
 - `sides` (list, may be left out): for walls: only those that lie to the north, east, south or west; null for all.
 - `per_sheet` (whole number, may be left out): the most drawings on one sheet, laid in a grid; null for 1, and for walls all of a room's.
-- `name` (text, may be left out): the drawings' names as a pattern with {storey}, {room}, {side}, {detail} (the place on the sheet: 1, 2 …) and {n} (the sheet's number; {nnn} for 001); a wall's name is printed on the sheet, the others stand in the lists and the PDF; null for the app's own.
+- `name` (text, may be left out): the drawings' names as a pattern with {storey}, {room}, {side}, {detail} (the place on the sheet: 1, 2 …) and {n} (the sheet's number; {nnn} for 001); the name is printed on the sheet; null for the app's own.
 - `start` (whole number, may be left out): the number {n} has on the first sheet, null for its place among the sheets.
 - `before` (whole number, may be left out): the number of the sheet they go before, null for last.
 
