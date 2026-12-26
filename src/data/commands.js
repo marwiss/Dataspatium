@@ -227,7 +227,7 @@
         const asked = resolve(name, args); const cmd = registry.get(asked.name); const a = asked.args && typeof asked.args === 'object' ? asked.args : {};
         const writes = !!(cmd && cmd.writes); const ref = a.dataset || a.to || (cmd && cmd.group === 'model' ? a.a : null);
         const ds = ref ? await dataset(String(ref)).catch(() => null) : null;
-        const entry = aiLog.begin({ name: asked.name, operation: asked.address || a.operation || a.check || a.analysis || a.tool || '', title: D.require('data/step-words').title(asked.name, a), args: a, by, writes, mode: aiLog.modeOf(asked.name, a, ds), dataset: ds, parent: aiLog.parent() });
+        const entry = aiLog.begin({ name: asked.name, operation: asked.address || a.operation || a.check || a.analysis || a.tool || '', title: D.require('data/step-words').title(asked.name, ds && a.dataset ? Object.assign({}, a, { dataset: ds.name }) : a), args: a, by, writes, mode: aiLog.modeOf(asked.name, a, ds), dataset: ds, parent: aiLog.parent() });
         const stopped = /** @type {AbortSignal} */ (aiLog.signalOf(entry)); const own = new AbortController(); const abort = () => own.abort();
         for (const s of [stopped, options.signal]) { if (s && s.aborted) abort(); else if (s) s.addEventListener('abort', abort, { once: true }); }
         let was = /** @type {any} */ (null); const touched = new Map(); const made = /** @type {any[]} */ ([]); const nested = /^(run_flow|run_plan|run_script|run_r|run_python)$/.test(asked.name);

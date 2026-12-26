@@ -5839,8 +5839,6 @@
     'remote.state.bridge': 'Keine Brücke verbunden. Verbinden Sie sie in Importieren → Datenbank über die Brücke.',
     'remote.state.flag': 'Die Brücke wurde ohne --allow-commands gestartet. Starten Sie sie erneut mit dieser Option.',
     'remote.state.error': 'Fehler bei der Brücke: {error}',
-    'remote.log.done': 'Über die Brücke: {name} ist gelaufen.',
-    'remote.log.failed': 'Über die Brücke: {name} ist fehlgeschlagen: {error}',
     'remote.sb.hint': 'Die Fernsteuerung ist eingeschaltet. Ein Klick öffnet die Einstellungen.',
     'remote.approve.text': 'Ein Programm auf dem Computer möchte dies über die Brücke tun:',
     'code.approve.text': 'Der Code, den Sie in {language} ausführen, möchte dies tun:',

@@ -14,10 +14,10 @@
      * @returns {Promise<boolean>}
      */
     async function ask(what) {
-      const to = whole.seen(what.to || t('pictures.ask.program')); const names = whole.seen(what.datasets.join(', '));
+      const to = whole.seen(what.to || t('pictures.ask.program')); const names = whole.seen(what.datasets.join(', ')); const more = what.datasets.filter((x) => !what.shows.includes(x)).join(', ');
       const body = h('div', { class: 'dm-stack-sm', 'data-picture-ask': what.photo ? 'photo' : 'drawn' },
         h('p', { 'data-picture-to': '' }, h('strong', { text: t('pictures.ask.to', { to }) })),
-        h('p', { class: 'dm-wrap-anywhere', 'data-picture-what': '', text: [whole.seen(what.shows), names].filter(Boolean).join(' · ') }),
+        h('p', { class: 'dm-wrap-anywhere', 'data-picture-what': '', text: [whole.seen(what.shows), whole.seen(more)].filter(Boolean).join(' · ') }),
         h('img', { class: 'dm-picture-ask', src: `data:${what.image.mime_type};base64,${what.image.base64}`, alt: whole.seen(what.shows) }),
         h('p', { class: 'dm-help dm-small', text: t('pictures.ask.size', { width: i18n.formatNumber(what.image.width), height: i18n.formatNumber(what.image.height) }) }),
         h('p', { class: what.photo ? 'dm-warn dm-small' : 'dm-help dm-small', 'data-picture-lasts': '', text: t(what.photo ? 'pictures.ask.photo' : what.lasts ? 'pictures.ask.lasts' : 'pictures.ask.once', { names }) }));

@@ -88,7 +88,7 @@
     assert.ok(image && image.source.media_type === 'image/png' && image.source.data === said[0].image.base64, 'the picture as a picture'); assert.ok(!text.includes(image.source.data.slice(0, 100)) && text.includes('attached'), 'and not in the words');
     await run(provider); assert.equal(said.length, 1, 'one yes for the dataset'); assert.ok(got().content.some((x) => x.type === 'image'));
     const other = Object.assign({}, provider, { model: 'claude-other' }); answer = false; const no = await run(other); assert.equal(said.length, 2, 'another model is asked about'); assert.ok(no.steps[0].refused && !world.bodies[1].includes('"image"'), 'a no hands nothing out');
-    const blind = await run(Object.assign({}, provider, { images: false })); assert.ok(blind.steps[0].ok, blind.steps[0].error); assert.ok(said.length === 2 && !world.bodies[1].includes('base64'), 'text only: nobody is asked and nothing is sent');
+    const sees = providers.seesImages; providers.seesImages = () => false; let blind; try { blind = await run(other); } finally { providers.seesImages = sees; } assert.ok(blind.steps[0].ok, blind.steps[0].error); assert.ok(said.length === 2 && !/base64|"image"/.test(JSON.stringify(got())), 'text only: nobody is asked and nothing is sent');
     return 'ok';
   });
 
@@ -146,7 +146,7 @@
       const approval = await waitFor(() => document.querySelector('dialog[open] [data-assistant-approve="apply_operation"]'), 5000, 'the approval dialog');
       assert.ok(/rename_column/.test(approval.textContent), 'the real arguments are shown: ' + approval.textContent);
       const dlg = approval.closest('dialog');
-      /** @type {HTMLElement} */ (dlg.querySelectorAll('.dm-dialog-actions dm-button button')[1]).click();
+      /** @type {HTMLElement} */ (Array.from(dlg.querySelectorAll('.dm-dialog-actions dm-button button')).pop()).click();
       const q = await waitFor(() => handle.panel.el.querySelector('[data-ask]'), 5000, 'the question in the panel');
       assert.equal(q.querySelector('b'), null, 'the question is text only');
       /** @type {HTMLElement} */ (q.querySelector('[data-ask-option="0"] button')).click();
