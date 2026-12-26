@@ -2071,6 +2071,7 @@
     'rita.start.house': 'Ett hus ur mått',
     'rita.start.house.what': 'Skriv längd och bredd, så ritas huset',
     'rita.start.house.name': 'Mitt hus',
+    'rita.start.drawing.what': 'En byggnadsmodell med ritningen under första våningen. Bygg delar läser sedan väggar, dörrar och fönster ur den.',
     'rita.start.paper': 'Något eget på tomt papper',
     'rita.start.paper.what': 'Rita väggar och golv i 2D',
     'rita.start.paper.name': 'Min ritning',

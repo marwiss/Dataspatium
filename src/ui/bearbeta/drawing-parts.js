@@ -177,7 +177,9 @@
         if ((laid || scaled) && o.placed) o.placed();
         if (!rolesOf(c).size) { toast(say('none'), 'warn'); close(); return; }
         if (c.from === 'lines') { s.step = 'point'; s.finds = null; startPointing(); draw(); render(); return; }
-        await find();
+        await find(); if (!alive || s.step !== 'finds') return;
+        // What was found is under the underlay's own row, and below the strip's edge on a small screen.
+        const sum = el.querySelector('[data-plan-parts-sum]'); if (sum && el.isConnected) sum.scrollIntoView({ block: 'start' });
       }
 
       /** A scan's texts, read by the app's text reading after its own questions (the language, and the component's consent), among the drawing's. */

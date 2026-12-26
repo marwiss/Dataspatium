@@ -1708,6 +1708,8 @@
         if (next) next.focus({ preventScroll: true });
       }
 
+      /** Whether a PDF is more likely a drawing than a text: few words on each page. @param {any} m */
+      const looksDrawn = (m) => { const docs = m.kind === 'document' && Array.isArray(m.documents) ? m.documents : []; return docs.length > 0 && docs.every((/** @type {any} */ d) => /\.pdf$/i.test(d.name || '') && Number(d.words) <= 250 * (Number(d.pages) || 1)); };
       /**
        * Vad vill du göra? (P-2397): what a table or a building model is mostly brought in for, one press away; the first is to look at
        * it. The actions are Bearbeta's own, run there. Other kinds have the way to their own view.
@@ -1725,8 +1727,8 @@
           more('chart', 'chart-column', () => { store.set({ selectedId: m.id, openNewChart: m.id }); return shell.activate('visualisera'); }), more('join', 'link', inBearbeta('op:join'))]
           : model ? [first('import.then.model'), more('measure', 'ruler', inBearbeta('model-tool:measure')),
             kinds.isDxf(m) || (m.model || {}).geometry === 'mesh' ? null : more('drawing', 'file-output', () => { store.set({ selectedId: m.id, openModelDrawings: { datasetId: m.id } }); return shell.activate('visualisera'); })]
-            : [first(null)];
-        return [ways.length > 1 ? h('h3', { text: t('import.then') }) : null, h('div', { class: 'dm-row-wrap', 'data-ways-on': '' }, ways)].filter(Boolean);
+            : [first(null), looksDrawn(m) ? ui.button({ label: t('dxf.model.make'), icon: 'box', title: t('rita.start.drawing.what'), 'data-way-on': 'model', onClick: () => D.ensure(['bearbeta'], () => D.require('ui/bearbeta/drawing-model').make({ ui, shell, store }, m.id)).catch((/** @type {any} */ err) => shell.partFailed(err)) }) : null];
+        return [ways.filter(Boolean).length > 1 ? h('h3', { text: t('import.then') }) : null, h('div', { class: 'dm-row-wrap', 'data-ways-on': '' }, ways)].filter(Boolean);
       }
       function stepDone() {
         if (wiz.results) {

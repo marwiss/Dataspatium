@@ -1985,6 +1985,7 @@
     'rita.start.house': 'Ein Haus aus Maßen',
     'rita.start.house.what': 'Länge und Breite eingeben, und das Haus wird gezeichnet',
     'rita.start.house.name': 'Mein Haus',
+    'rita.start.drawing.what': 'Ein Gebäudemodell mit der Zeichnung unter dem ersten Geschoss. „Bauteile erzeugen“ liest dann Wände, Türen und Fenster daraus.',
     'rita.start.paper': 'Etwas Eigenes auf leerem Papier',
     'rita.start.paper.what': 'Wände und Decken in 2D zeichnen',
     'rita.start.paper.name': 'Meine Zeichnung',

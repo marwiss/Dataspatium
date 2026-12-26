@@ -2063,6 +2063,7 @@
     'rita.start.house': 'A house from measurements',
     'rita.start.house.what': 'Enter length and width, and the house is drawn',
     'rita.start.house.name': 'My house',
+    'rita.start.drawing.what': 'A building model with the drawing under its first storey. Build parts then reads walls, doors and windows out of it.',
     'rita.start.paper': 'Something of your own on blank paper',
     'rita.start.paper.what': 'Draw walls and floors in 2D',
     'rita.start.paper.name': 'My drawing',
