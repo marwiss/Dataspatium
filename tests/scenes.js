@@ -720,7 +720,7 @@
         const heavy = q('[data-model-inspector-section="heavy"]'); /** @type {any} */ (heavy).reveal(); await until(() => q('[data-heavy-row]'), 'the heaviest'); await wait(300); await shot('tyngsta', { show: '[data-heavy]' });
       } },
       { name: 'p1009-form-i-2d', async run() {
-        const F = D.require('tests/shape-fixture'); const ds = await s.model(F.text, 'Formhuset'); await s.open(ds, [F.IDS.footing]); await storey();
+        const F = D.require('tests/shape-fixture'); const ds = await s.model(F.text, 'Formhuset'); await s.draw(ds, [F.IDS.footing]); await storey();
         press(await until(() => q('[data-model-own-tool="shape"]'), 'Redigera form', 20000)); await until(() => q('[data-model-shape-done]'), 'the corners', 20000); await wait(400);
         // The theme of each picture draws the plan anew, which leaves Redigera form.
         await shot('horn', { before: async () => { if (!q('[data-model-shape-done]')) { press(await until(() => q('[data-model-own-tool="shape"]'), 'Redigera form', 20000)); await until(() => q('[data-model-shape-done]'), 'the corners', 20000); await wait(400); } } });
@@ -2176,14 +2176,14 @@
       } },
       { name: 'p688-redigera-form', async run() {
         const ds = await s.model(D.require('tests/shape-fixture').text, 'Formhuset');
-        const held = async (id) => { await s.open(ds, [id]); const part = await until(() => q('[data-model-inspector-section="shape"] summary'), 'Form', 20000); if (!part.parentElement.open) part.click(); const toggle = await until(() => q('[data-shape-handles-toggle]'), 'Redigera form', 20000); if (toggle.getAttribute('pressed') !== 'true') press(toggle); await until(() => all('[data-shape-handle]').some((x) => !x.hidden), 'the handles', 20000); await wait(500); };
+        const held = async (id) => { await s.draw(ds, [id]); const part = await until(() => q('[data-model-inspector-section="shape"] summary'), 'Form', 20000); if (!part.parentElement.open) part.click(); const toggle = await until(() => q('[data-shape-handles-toggle]'), 'Redigera form', 20000); if (toggle.getAttribute('pressed') !== 'true') press(toggle); await until(() => all('[data-shape-handle]').some((x) => !x.hidden), 'the handles', 20000); await wait(500); };
         for (const [label, id] of [['vagg', 50], ['bjalklag', 149], ['glasfasad', 255]]) { await held(id); await shot(String(label)); }
         // A wall seen from afar, whose handles are moved apart (P-846).
         await held(50);
         const canvas = await until(() => q('[data-shape-handles]').parentElement.querySelector('canvas'), 'the view'); const r = canvas.getBoundingClientRect();
         for (let i = 0; i < 8; i++) { canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 120, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); await wait(60); }
         await wait(800); await shot('langt-ifran');
-        await s.open(ds, [654]); await until(() => q('[data-model-own-tool]'), 'the dimension\'s tools', 20000); await shot('matt', { show: '.dm-right [data-model-class]' }); press('[data-model-own-tool="move"]'); await wait(500); await shot('matt-flyttas');
+        await s.draw(ds, [654]); await until(() => q('[data-model-own-tool]'), 'the dimension\'s tools', 20000); await shot('matt', { show: '.dm-right [data-model-class]' }); press('[data-model-own-tool="move"]'); await wait(500); await shot('matt-flyttas');
       } },
       // The straight sides of a volume, dragged one at a time (P-2447).
       { name: 'dra-sida', async run() {

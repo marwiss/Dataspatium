@@ -63,12 +63,13 @@
       const checked = D.require('data/ifc-validation'); const last = checked.latestOf(await checked.results(model.id), 'health');
       const whole = await checked.answerOf(model.id, 'health', last.at); assert.ok(whole && Array.isArray(whole.checks) && whole.counts, 'the check\'s own card has the findings to show');
       const health = after.runs[0].results.health; assert.ok(Array.isArray(health.checks), 'which findings');
-      if (health.checks.length) { const own = D.require('docgen/model-quality').outcome('health', { checks: health.checks }).text; const card = D.require('ui/kinds/version-checks-card').card({ store: shell.store, ui: { button: D.require('ui/basic').button } }, await datasets.get(model.id));
-        const under = await wait(() => card.querySelector('[data-version-findings="health"]'), 'the findings under the number'); assert.equal(under.textContent, own); card.release(); }
+      if (health.checks.length) { const own = D.require('docgen/model-quality').outcome('health', { checks: health.checks }).text; const card = D.require('ui/kinds/version-checks-card').card({ store: shell.store, ui: { button: D.require('ui/basic').button } }, await datasets.get(model.id)); root.appendChild(card);
+        const under = await wait(() => card.querySelector('[data-version-findings="health"]'), 'the findings under the number'); assert.equal(under.textContent, own); card.release(); card.remove(); }
       // The card that stands open follows the run, and the next one, with the person's place in it kept (P-2073).
       const open = () => /** @type {any} */ (root.querySelector('[data-card="version-checks"]')); const runs = (/** @type {number} */ n) => wait(() => open() && open().querySelector(`[data-version-runs="${n}"]`), n + ' runs in the open card');
       await runs(1); const stands = open(); const at = stands.querySelector('[data-version-check="health"]').querySelector('input, button'); at.focus();
       await checks.run(await datasets.get(model.id), 'version'); await runs(2); assert.equal(open(), stands, 'the same card');
+      const width = stands.style.width; stands.style.width = '280px'; assert.equal(stands.querySelectorAll('[data-version-runs] dm-kv').length, 2, 'each run with its checks'); assert.ok(stands.scrollWidth <= stands.clientWidth + 1, `within a panel: ${stands.scrollWidth} of ${stands.clientWidth}`); stands.style.width = width;
       const focused = /** @type {any} */ (document.activeElement).closest('[data-version-check]'); assert.ok(focused && stands.contains(focused) && focused.getAttribute('data-version-check') === 'health', 'the focus where it was');
       // The checks that run by themselves are said while they run, and Kör nu waits for them (P-2077); a choice made meanwhile stands beside the run.
       const said = () => open() && open().querySelector('[data-version-running]'); const real = checks.run; let go = () => {}; const gate = new Promise((ok) => { go = () => ok(undefined); }); let begun = false;
@@ -79,7 +80,7 @@
         const design = open().querySelector('[data-version-check="design"]'); design.checked = true; design.dispatchEvent(new CustomEvent('change')); await wait(async () => (await line()).checks.includes('design'), 'the choice made meanwhile');
         go(); await runs(3); await wait(() => !said(), 'nothing more is said'); assert.ok((await line()).checks.includes('design'), 'and the choice stands');
       } finally { go(); checks.run = real; }
-      assert.equal(open().querySelectorAll('tbody tr').length, 3); assert.ok(open().querySelector('[data-version-check="schema"]').checked, 'the choices stand');
+      assert.equal(open().querySelectorAll('[data-version-runs] dm-kv').length, 3); assert.ok(open().querySelector('[data-version-check="schema"]').checked, 'the choices stand');
       assert.ok([t('import.preview', { n: 1 }), t('classedition.write', { n: '1' })].every((x) => !/raderna|klasser|rows|classes/.test(x)), 'one is one (J148)');
       assert.ok(after.runs[0].results['ids:' + file.id].n > 0, 'the IDS file finds what it is made to find');
       await datasets.updateMeta(model.id, { description: 'Ny text' });

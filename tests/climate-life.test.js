@@ -191,6 +191,7 @@
       await f.waitFor(() => at('[data-life-module="a1a3"]'), 60000, 'the modules'); assert.ok(Number(at('[data-life-module="a1a3"]').dataset.value) > 0, 'the declaration\'s A1–A3');
       assert.ok(at('[data-life-module="c3"]').dataset.status === 'missing' && at('[data-life-module="c3"]').dataset.value === '' && at('[data-life-open="missing"]').textContent.includes('C3'), 'no value of the app\'s own');
       const table = at('[data-life-table]').getBoundingClientRect(); assert.ok(table.right <= at('[data-life-table]').closest('.dm-card').getBoundingClientRect().right, 'the table stays in its card');
+      const narrow = at('[data-life-table]').closest('.dm-card'); narrow.style.width = '330px'; assert.ok(narrow.scrollWidth <= narrow.clientWidth + 1, `nor does it widen a narrow card: ${narrow.scrollWidth} of ${narrow.clientWidth}`); narrow.style.width = '';
       // The model's own declaration of the roof.
       const roof = await f.waitFor(() => at('[data-life-model][data-module="c4"]'), 20000, 'the roof\'s declaration'); assert.equal(roof.querySelector('[data-life-why]').dataset.lifeWhy, 'indicator'); await pick('[data-life-model] [data-life="indicator"]', 'GWP-fossil');
       await f.waitFor(() => { const w = at('[data-life-model] [data-life-why]'); return w && w.dataset.lifeWhy === ''; }, 20000, 'counted'); const roofs = Number((await module('c4', 'part')).dataset.value); assert.ok(roofs > 0, 'the roof\'s volume times the value');
