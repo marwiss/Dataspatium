@@ -1,0 +1,73 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Tests of the model's approvals before and after what an AI did (data/approval-guard, P-2900): what is made, changed, taken away or
+ * tied is refused however the file is written, what only got other numbers or other codes for its letters is not, and an approval may go
+ * with the thing it was about. Tried on the files, on a new version of a dataset and on what code in Python leaves. Everything is made up.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const datasets = D.require('data/datasets'); const t = D.require('ui/i18n').t;
+  const REL = '0ApprovalWall100000001'; const END = 'ENDSEC;\nEND-ISO-10303-21;'; const bytes = (/** @type {string} */ s) => new TextEncoder().encode(s);
+  const plain = () => D.require('tests/fixtures/ifc').ifcText({ walls: 2 });
+  const wallsOf = (/** @type {string} */ s) => [...s.matchAll(/#(\d+)=IFCWALL\('([^']{22})'/g)].map((m) => [m[1], m[2]]);
+  const LINES = (/** @type {string} */ wall) => ["#99201=IFCAPPROVAL('KO-1','Prov av \\X2\\00E5\\X0\\sen',$,$,'Not approved',$,$,#99203,$);", `#99202=IFCRELASSOCIATESAPPROVAL('${REL}',$,$,$,(#${wall}),#99201);`,
+    "#99203=IFCPERSON('P1','Provsson',$,$,$,$,$,(#99204));", "#99204=IFCTELECOMADDRESS($,$,$,('1'),$,$,$,$,$);", "#99205=IFCDOCUMENTINFORMATION('A-1','Ritning',$,$,$,$,$,$,$,$,$,$,$,$,$,$,$);",
+    '#99206=IFCRESOURCEAPPROVALRELATIONSHIP($,$,(#99205),#99201);'].join('\n');
+  const withLines = (/** @type {string} */ s, /** @type {string} */ lines) => s.replace(END, lines + '\n' + END);
+
+  test('approval guard: made, changed, tied and taken away are seen, whatever the numbers and the codes are; the rest goes', async (assert) => {
+    const guard = await D.ensure(['draw'], () => D.require('data/approval-guard')); const base = plain(); const [[w1, g1], [w2]] = wallsOf(base); const was = withLines(base, LINES(w1));
+    const ok = (/** @type {string} */ now, /** @type {string} */ from = was) => guard.kept(bytes(from), bytes(now));
+    const cases = /** @type {[string, boolean, string, string?][]} */ ([
+      ['nothing of the kind', true, base, base], ['the same', true, was], ['a wall renamed', true, was.replace("'Vägg 1.1'", "'Vägg A'")],
+      ['other numbers', true, was.replace(/#99(\d{3})/g, '#88$1')], ['letters as they are', true, was.replace('\\X2\\00E5\\X0\\sen', 'åsen')], ['letters a byte or two each', true, was.replace('Provsson', '\\X2\\00C5\\X0\\str\\X\\F6m'), was.replace('Provsson', 'Åström')], ['a new phone number', true, was.replace("('1')", "('2')")],
+      ['made', false, was, base], ['made among those that are', false, withLines(was, "#99301=IFCAPPROVAL('KO-2','Ny',$,$,'Approved',$,$,$,$);")], ['the status', false, was.replace('Not approved', 'Approved')],
+      ['who answered', false, was.replace('Provsson', 'Testsson')], ['tied to one more', false, was.replace(`(#${w1}),#99201`, `(#${w1},#${w2}),#99201`)], ['moved to another', false, was.replace(`(#${w1}),#99201`, `(#${w2}),#99201`)],
+      ['a document tied', false, withLines(was, "#99302=IFCDOCUMENTINFORMATION('A-2','Annan',$,$,$,$,$,$,$,$,$,$,$,$,$,$,$);\n#99303=IFCRESOURCEAPPROVALRELATIONSHIP($,$,(#99302),#99201);")],
+      ['the tie taken away', false, was.replace(/#99202=.*\n/, '')], ['all taken away', false, base], ['the document and its tie gone', true, was.replace(/#9920[56]=.*\n/g, '')],
+      ['small letters and a comment', false, withLines(was, "#99301 = /* x */ IfcApproval /* ; */ ('KO-2',$,$,$,$,$,$,$,$);")], ['hidden between two statements', false, withLines(was, "#99301=/*;\n#99302=*/IFCAPPROVAL('KO-2',$,$,$,$,$,$,$,$);")],
+      ['only the word', true, withLines(was, "#99301=IFCLABEL('IFCAPPROVAL(1)');")],
+    ]);
+    for (const [what, may, now, from] of cases) { assert.ok(now !== (from || was) || may, what + ': the file was changed'); assert.equal(await ok(now, from), may, what); }
+    // The approval goes with the wall and the document it was about.
+    const gone = was.replace(new RegExp(`#${w1}=IFCWALL[^\\n]*\\n`), '').replace(/#9920\d=.*\n/g, ''); assert.ok(!gone.includes(g1 + "',")); assert.equal(await ok(gone), true, 'gone with the thing');
+    const large = '\n/* ' + 'x'.repeat(1100000) + ' */\n'; const big = (/** @type {string} */ s) => s.replace('DATA;', 'DATA;' + large);
+    assert.deepEqual([await ok(big(was)), await ok(big(was.replace('Not approved', 'Approved')))], [true, false], 'a large file in a worker'); return cases.length + ' cases';
+  }, 60000);
+
+  test('approval guard: an AI\'s new version of a model and a model its code leaves are refused, the person\'s own are not', async (assert) => {
+    const before = new Set((await datasets.list('all')).map((d) => d.id)); await D.ensure(['bearbeta', 'draw', 'engines'], () => null);
+    const base = plain(); const [[w1]] = wallsOf(base); const was = withLines(base, LINES(w1)); const signed = was.replace('Not approved', 'Approved'); const model = D.require('data/model'); const recipes = D.require('data/recipes'); const python = D.require('data/python-bridge'); const real = python.bridge.runIfcStep;
+    try {
+      const d = await D.require('io/import').run(new File([was], 'vakt.ifc'), { format: 'model' }, null, 'Vakthuset'); const status = async () => /'KO-1'[^;]*?'(Not approved|Approved)'/.exec(new TextDecoder().decode((await model.original(d.id)).bytes))[1];
+      // A step in Python writes in the file itself: an AI's is refused and nothing is left to undo, the person's own is taken.
+      let next = signed; python.bridge.runIfcStep = async () => ({ bytes: bytes(next), info: {}, log: '' }); const commands = D.require('data/commands'); const step = { dataset: d.id, operation: 'ifc_python', params: { code: 'def step(model): pass' } }; const n = recipes.undoMarks(d.id).length;
+      const bad = await commands.run('apply_operation', step, { ai: true, approve: async () => true }); assert.ok(!bad.ok && bad.error === t('commands.err.approval.file'), JSON.stringify(bad)); assert.deepEqual([await status(), recipes.undoMarks(d.id).length], ['Not approved', n]);
+      next = was.replace("'Vägg 1.1'", "'Vägg A'"); const good = await commands.run('apply_operation', step, { ai: true, approve: async () => true }); assert.ok(good.ok, good.error);
+      next = signed; const own = await commands.run('apply_operation', step, { trusted: true }); assert.ok(own.ok, own.error); assert.equal(await status(), 'Approved');
+      // What code leaves: a file and a dataset of its own, for an AI and for the person.
+      const left = async (/** @type {string} */ text, /** @type {boolean} */ ai, /** @type {string} */ from) => {
+        const b = new python.PythonBridge(); b.ai = ai; b.mirrored.set(d.id, '1'); const files = new Map([['a.ifc', bytes(text)], ['a.ifc.json', bytes(JSON.stringify({ name: 'Lämnad', from }))]]);
+        b.engine = { listdir: async () => [...files.keys()].filter((x) => !x.endsWith('.json')), readFile: async (/** @type {string} */ p) => files.get(p.split('/').pop() || ''), unlink: async () => {} }; return [(await b.collectOutputs()).length, b.refused.length];
+      };
+      const two = withLines(signed, "#99301=IFCAPPROVAL('KO-2','Ny',$,$,'Approved',$,$,$,$);");
+      assert.deepEqual([await left(two, true, d.id), await left(signed, true, d.id), await left(signed, true, ''), await left(base, true, ''), await left(two, false, d.id)], [[0, 1], [1, 0], [1, 0], [1, 0], [1, 0]]);
+      const guard = D.require('data/approval-guard'); const copy = async () => datasets.importBytes(await datasets.exportBytes(d.id)); const c1 = await copy(); assert.equal(await guard.stays(c1, [d.id]), true); const c2 = await copy(); assert.equal(await guard.stays(c2, []), false); assert.ok(!(await datasets.get(c2.id)), 'taken away again'); return 'ok';
+    } finally { python.bridge.runIfcStep = real; await datasets.flushSaves(); for (const x of await datasets.list('all')) if (!before.has(x.id)) await datasets.remove(x.id).catch(() => {}); }
+  }, 60000);
+
+  test('approval guard: Python itself writes the model again without touching its approvals, and one it makes is refused', async (assert) => {
+    const real = new URLSearchParams(location.search).get('python') === '1'; if (!real && !(await D.ensure(['engines'], () => D.require('engines/python/catalog')).then((c) => c.cachedRuntime()).catch(() => null))) return 'skipped: Python components not cached';
+    await D.ensure(['bearbeta', 'draw', 'engines'], () => null); const base = plain(); const [[w1]] = wallsOf(base); const d = await D.require('io/import').run(new File([withLines(base, LINES(w1).replace('Provsson', 'Åström'))], 'vakt2.ifc'), { format: 'model' }, null, 'Vakthus två');
+    try {
+      const commands = D.require('data/commands'); const ai = { ai: true, approve: async () => true }; const step = (/** @type {string} */ line) => commands.run('apply_operation', { dataset: d.id, operation: 'ifc_python', params: { code: 'def step(model):\n    ' + line } }, ai);
+      const ok = await step("model.by_type('IfcWall')[0].Name = 'Vägg A'"); assert.ok(ok.ok, ok.error);
+      const named = await commands.run('change_model', { dataset: d.id, steps: [{ tool: 'set_entity_attributes', id: Number(w1), attributes: { Name: 'Vägg B' } }] }, ai); assert.ok(named.ok, JSON.stringify(named));
+      for (const line of ["model.create_entity('IfcApproval', Identifier='KO-2', Status='App' + 'roved')", "model.by_type('IfcApproval')[0].Status = 'App' + 'roved'", "r = model.by_type('IfcRelAssociatesApproval')[0]; r.RelatedObjects = model.by_type('IfcWall')"]) { const no = await step(line); assert.ok(!no.ok && no.error === t('commands.err.approval.file'), line + ': ' + JSON.stringify(no)); }
+      const code = ['m = dm_ifc("Vakthus två")', "m.create_entity('IfcApproval', Identifier='KO-3', Status='App' + 'roved')", 'dm_ifc_write(m, "Lämnad")'].join('\n'); const left = await commands.run('run_python', { code }, ai); assert.ok(left.ok && !left.result.datasets.length && left.result.output.includes(t('python.model.person', { name: 'Lämnad' })), JSON.stringify(left)); return 'ok';
+    } finally { await datasets.flushSaves(); await datasets.remove(d.id).catch(() => {}); }
+  }, 240000);
+})();

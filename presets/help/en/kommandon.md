@@ -616,6 +616,59 @@ await dm_run("fetch_source", source="geodataportalen", endpoint="search", values
 dm_run("fetch_source", source = "geodataportalen", endpoint = "search", values = list(q = "detaljplan"), name = NULL, max_pages = NULL)
 ```
 
+### list_linked_files
+
+Lists the files a search result points at.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text): the dataset of the search: id or exact name.
+
+Answer: `dataset`, `source`, `at_a_time`, `more`, `files`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_linked_files --args '{"dataset": "Ortofoton över Umeå"}'
+```
+
+```python
+await dm_run("list_linked_files", dataset="Ortofoton över Umeå")
+```
+
+```r
+dm_run("list_linked_files", dataset = "Ortofoton över Umeå")
+```
+
+### fetch_linked_files
+
+Fetches files a search result points at into new datasets.
+
+Changes; may have to ask you, so it does not run in a flow at start.
+
+Arguments:
+
+- `dataset` (text): the dataset of the search: id or exact name.
+- `files` (list): the files' addresses, or their names when no two have the same.
+
+Answer: `datasets`, `errors`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run fetch_linked_files --args '{"dataset": "Ortofoton över Umeå", "files": ["658_67.tif"]}'
+```
+
+```python
+await dm_run("fetch_linked_files", dataset="Ortofoton över Umeå", files=["658_67.tif"])
+```
+
+```r
+dm_run("fetch_linked_files", dataset = "Ortofoton över Umeå", files = list("658_67.tif"))
+```
+
 ### create_dataset
 
 Creates a new dataset: an empty model, plan, map layer or table, or the result of an SQL statement or an analysis.
@@ -812,7 +865,7 @@ dm_run("apply_operation", dataset = "Befolkning", operation = "rename_column", p
 
 ### undo
 
-Undoes the last step of a dataset's recipe.
+Undoes the last step in a dataset, also sheets, underlays, a schedule's rules and design alternatives that a command has changed.
 
 Changes.
 
@@ -919,6 +972,62 @@ await dm_run("run_check", dataset="Huset", check="check.rooms", arguments={"leas
 
 ```r
 dm_run("run_check", dataset = "Huset", check = "check.rooms", arguments = list(least = 7))
+```
+
+### compare_inspections
+
+Compares two inspections element by element.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): a table of findings from an inspection: dataset id or exact name.
+- `other` (text): the other inspection of the same building, in either order.
+- `change` (text, may be left out): only the elements this happened to, or null for all: `worse`, `new`, `same`, `better`, `unsure`, `gone`, `removed`, `apart`.
+- `limit` (whole number, may be left out): the most elements to list, or null for 200.
+
+Answer: `earlier`, `later`, `counts`, `more`, `elements`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run compare_inspections --args '{"dataset": "Inspektion 2026", "other": "Inspektion 2024", "change": "worse", "limit": null}'
+```
+
+```python
+await dm_run("compare_inspections", dataset="Inspektion 2026", other="Inspektion 2024", change="worse", limit=None)
+```
+
+```r
+dm_run("compare_inspections", dataset = "Inspektion 2026", other = "Inspektion 2024", change = "worse", limit = NULL)
+```
+
+### create_inspection_comparison
+
+Saves a comparison of two inspections as a table.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): a table of findings from an inspection: dataset id or exact name.
+- `other` (text): the other inspection of the same building, in either order.
+
+Answer: `id`, `name`, `kind`, `rows`, `counts`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_inspection_comparison --args '{"dataset": "Inspektion 2026", "other": "Inspektion 2024"}'
+```
+
+```python
+await dm_run("create_inspection_comparison", dataset="Inspektion 2026", other="Inspektion 2024")
+```
+
+```r
+dm_run("create_inspection_comparison", dataset = "Inspektion 2026", other = "Inspektion 2024")
 ```
 
 ### list_analyses
@@ -1223,7 +1332,7 @@ Arguments:
 - `whole` (yes or no, may be left out): true always reads the whole files and false only what the changed rows concern; null chooses, and the answer is the same.
 - `entries` (whole number, may be left out): The most elements each list names (200); truncated says when there are more.
 
-Answer: `by`, `unit_scale`, `added`, `removed`, `changed`, `replaced`, `replaced_count`, `truncated`, `unplaced`, `unplaced_count`, `shared`, `shared_count`, `same`, `dangling`, `dangling_count`, `nameless`, `nameless_count`, `unread`, `unread_count`, `read`, `why`.
+Answer: `by`, `unit_scale`, `added`, `removed`, `changed`, `replaced`, `replaced_count`, `replaced_unsure`, `replaced_unsure_count`, `undrawn`, `truncated`, `unplaced`, `unplaced_count`, `shared`, `shared_count`, `same`, `dangling`, `dangling_count`, `nameless`, `nameless_count`, `unread`, `unread_count`, `read`, `why`.
 
 Example:
 
@@ -1237,6 +1346,34 @@ await dm_run("compare_versions", a="Huset", b="Huset ny", by_guid=None, whole=No
 
 ```r
 dm_run("compare_versions", a = "Huset", b = "Huset ny", by_guid = NULL, whole = NULL, entries = NULL)
+```
+
+### compare_model_groups
+
+Compares groups, property templates, schedules and costs of two models.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `a` (text): The earlier model: dataset id or exact name, from list_datasets.
+- `b` (text): The later model, in the same way.
+- `limit` (whole number, may be left out): the most rows of each list (200).
+
+Answer: `a`, `b`, `new_guids`, `groups`, `templates`, `schedules`, `costs`, `not_compared`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run compare_model_groups --args '{"a": "Huset", "b": "Huset ny", "limit": null}'
+```
+
+```python
+await dm_run("compare_model_groups", a="Huset", b="Huset ny", limit=None)
+```
+
+```r
+dm_run("compare_model_groups", a = "Huset", b = "Huset ny", limit = NULL)
 ```
 
 ### list_schedule_rules
@@ -3258,6 +3395,62 @@ await dm_run("render_page", dataset="Ritningarna", file=None, page=2, bounds=[0,
 
 ```r
 dm_run("render_page", dataset = "Ritningarna", file = NULL, page = 2, bounds = c(0, 0, 200, 150))
+```
+
+### create_model_dashboard
+
+Makes a ready dashboard of a model.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+
+Answer: `dashboard`, `name`, `charts`, `figures`, `renewed`, `without_figures`, `gross_volumes`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_model_dashboard --args '{"dataset": "Hus A"}'
+```
+
+```python
+await dm_run("create_model_dashboard", dataset="Hus A")
+```
+
+```r
+dm_run("create_model_dashboard", dataset = "Hus A")
+```
+
+### create_height_profile
+
+Makes a height profile along lines, with a chart.
+
+Changes; may have to ask you, so it does not run in a flow at start; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the dataset with the lines: id or exact name.
+- `column` (text, may be left out): the column with the geometries, or null for the likeliest.
+- `label` (text, may be left out): the column that names the lines, or null for their row numbers.
+- `rows` (whole number, may be left out): how many rows from the top, or null for the first alone.
+- `step` (number, may be left out): metres between the points, or null for 10.
+
+Answer: `id`, `name`, `chart`, `lines`, `points`, `with_height`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_height_profile --args '{"dataset": "Vägmitt", "column": "geometri", "label": "namn", "rows": 2, "step": 10}'
+```
+
+```python
+await dm_run("create_height_profile", dataset="Vägmitt", column="geometri", label="namn", rows=2, step=10)
+```
+
+```r
+dm_run("create_height_profile", dataset = "Vägmitt", column = "geometri", label = "namn", rows = 2, step = 10)
 ```
 
 ### create_dashboard

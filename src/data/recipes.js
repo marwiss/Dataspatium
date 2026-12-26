@@ -226,7 +226,7 @@
      * @param {string} id dataset id
      * @param {string} opId
      * @param {Record<string, any>} params
-     * @param {{noUndo?: boolean, noLog?: boolean, logAction?: string, description?: string, ask?: boolean, redo?: boolean, undoLabel?: string, replay?: any}} [options] `replay`: the chain of steps this one is replayed in (replayNow); `undoLabel`: what the undo is called when
+     * @param {{ai?: boolean, noUndo?: boolean, noLog?: boolean, logAction?: string, description?: string, ask?: boolean, redo?: boolean, undoLabel?: string, replay?: any}} [options] `replay`: the chain of steps this one is replayed in (replayNow); `undoLabel`: what the undo is called when
      *   several steps are taken back with it (the ones after the first are applied with noUndo); `ask: false`
      *   (a flow at start): the operation gets it as `ctx.ask`, and its engines and fetches then ask for nothing
      */
@@ -246,6 +246,7 @@
       ctx.datasetId = id;
       ctx.ask = options.ask;
       ctx.replay = options.replay;
+      ctx.ai = !!options.ai; // an AI's change of a model leaves its approvals alone (data/approval-guard)
       const guard = D.has('data/protected-columns') ? D.require('data/protected-columns') : null;
       const guarded = guard ? guard.list(handle.meta, handle.columns) : [];
       const columnsBefore = handle.columns.map((c) => ({ name: c.name, type: c.type }));
@@ -353,18 +354,40 @@
       mine.then(done, done);
       return mine;
     }
+    /**
+     * Something changed that is kept beside the content, as a fact of the dataset (a model's sheets, its underlays, its schedule's rules,
+     * its design alternatives), taken back as one step by the fact as it was (P-2897). A change that failed, or changed nothing, is none.
+     * @template T @param {string} id @param {string} key the fact in `_meta` @param {string} label what the undo is called @param {() => Promise<T>} fn @returns {Promise<T>}
+     */
+    const beside = (id, key, label, fn) => step(id, async () => {
+      await recall(id); const now = async () => JSON.stringify((await datasets.ensureOpen(id)).meta[key] ?? null);
+      const was = await now(); const out = await fn();
+      if (await now() !== was) { pushUndo(id, { meta: { [key]: JSON.parse(was) }, label }); redoStacks.delete(id); }
+      return out;
+    });
+    /** Who holds a fact in an open view, and takes it anew. @type {Record<string, () => {retake: (id: string) => Promise<void>, settle: (id: string) => Promise<void>, restore?: (id: string, value: any) => Promise<void>}>} */
+    const HOLDERS = { drawings: () => D.require('data/model-drawings'), underlays: () => D.require('data/underlays') };
+    /** The fact of an entry comes back; the entry for the way back. @param {string} id @param {any} entry @returns {Promise<any>} */
+    async function besideBack(id, entry) {
+      const [key] = Object.keys(entry.meta); const holder = HOLDERS[key] ? await D.ensure(['bearbeta'], HOLDERS[key]) : null; if (holder) await holder.settle(id);
+      const back = { meta: { [key]: JSON.parse(JSON.stringify((await datasets.ensureOpen(id)).meta[key] ?? null)) }, label: entry.label };
+      if (holder && holder.restore) await holder.restore(id, entry.meta[key]); else await datasets.updateMeta(id, { [key]: entry.meta[key] }, { quiet: true });
+      if (holder) await holder.retake(id);
+      return back;
+    }
     /** Restore the state before the last operation, after what is being taken back or done again already. @param {string} id @returns {Promise<string>} its label */
     const undo = (id) => inTurn(id, () => undoNow(id));
     async function undoNow(id) {
       const stack = undoStacks.get(id);
       if (!stack || !stack.length) throw new Error(D.t('recipe.err.nothing.undo'));
-      const held = stack[stack.length - 1]; const bytes = held.inverse ? null : await undoKeep.bytesOf(id, held);
+      const held = stack[stack.length - 1]; const bytes = held.inverse || held.meta ? null : await undoKeep.bytesOf(id, held);
       const entry = stack.pop();
       const redo = redoStacks.get(id) || [];
       if (entry.inverse) {
         await apply(id, entry.inverse.op, entry.inverse.params, { noUndo: true, logAction: 'undo', description: D.t('recipe.undo.prefix', { label: entry.label }) });
         if (entry.forward) redo.push({ forward: entry.forward, label: entry.label });
-      } else {
+      } else if (entry.meta) redo.push(await besideBack(id, entry));
+      else {
         const now = await (await datasets.ensureOpen(id)).engine.export();
         const back = /** @type {any} */ ({ bytes: now, label: entry.label });
         if (entry.secret) back.after = true;
@@ -381,9 +404,10 @@
     async function redoNow(id) {
       const stack = redoStacks.get(id);
       if (!stack || !stack.length) throw new Error(D.t('recipe.err.nothing.redo'));
-      const held = stack[stack.length - 1]; const bytes = held.forward ? null : await undoKeep.bytesOf(id, held);
+      const held = stack[stack.length - 1]; const bytes = held.forward || held.meta ? null : await undoKeep.bytesOf(id, held);
       const entry = stack.pop();
-      if (entry.forward) await apply(id, entry.forward.op, entry.forward.params, { redo: true, logAction: 'redo', description: D.t('recipe.redo.prefix', { label: entry.label }) });
+      if (entry.meta) pushUndo(id, await besideBack(id, entry));
+      else if (entry.forward) await apply(id, entry.forward.op, entry.forward.params, { redo: true, logAction: 'redo', description: D.t('recipe.redo.prefix', { label: entry.label }) });
       else {
         const back = /** @type {any} */ ({ bytes: await (await datasets.ensureOpen(id)).engine.export(), label: entry.label });
         if (entry.after) back.secret = true;
@@ -430,7 +454,7 @@
      */
     const onOneRow = (step) => step.op === 'edit_cell' || step.op === 'add_row' || step.op === 'delete_row';
 
-    /** @param {string} targetId @param {any[]} recipeSteps @param {{ask?: boolean}} [options] `ask` as for apply() */
+    /** @param {string} targetId @param {any[]} recipeSteps @param {{ask?: boolean, ai?: boolean}} [options] `ask` and `ai` as for apply() */
     const replay = (targetId, recipeSteps, options = {}) => step(targetId, async () => { await recall(targetId); return replayNow(targetId, recipeSteps, options); });
     /** An error of a step in words a person can act on: the core's own refusal without its traceback (ai/core-words, of the group ai). @param {any} err @returns {Promise<string>} */
     async function saidOf(err) {
@@ -455,7 +479,7 @@
             entry = { bytes: await handle.engine.export(), label: '' };
           }
           chain.step = step;
-          await apply(targetId, step.op, step.params, { ask: options.ask, noUndo: together, replay: chain }); done.push({ step, ok: true });
+          await apply(targetId, step.op, step.params, { ask: options.ask, ai: options.ai, noUndo: together, replay: chain }); done.push({ step, ok: true });
         }
         catch (err) { done.push({ step, ok: false, error: await saidOf(err) }); break; }
       }
@@ -487,7 +511,7 @@
     }
 
     /** The copies from before the last steps that Ångra holds, newest first; `bytes` reads one, the whole dataset as a file. @param {string} id @returns {Promise<Array<{label: string, bytes: () => Promise<ArrayBuffer>}>>} */
-    async function copies(id) { await recall(id); return (undoStacks.get(id) || []).filter((x) => !x.inverse).reverse().map((x) => ({ label: String(x.label || ''), bytes: () => undoKeep.bytesOf(id, x) })); }
-    return { apply, together, copies, preview, onCopy, undo, redo, recall, canUndo, canRedo, undoMark, undoMarks, undoLabel, redoLabel, steps, standing, onOneRow, replay, toSQL, toR, exportJson, describe };
+    async function copies(id) { await recall(id); return (undoStacks.get(id) || []).filter((x) => !x.inverse && !x.meta).reverse().map((x) => ({ label: String(x.label || ''), bytes: () => undoKeep.bytesOf(id, x) })); }
+    return { apply, together, beside, copies, preview, onCopy, undo, redo, recall, canUndo, canRedo, undoMark, undoMarks, undoLabel, redoLabel, steps, standing, onOneRow, replay, toSQL, toR, exportJson, describe };
   });
 })();
