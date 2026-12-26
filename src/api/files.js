@@ -51,7 +51,7 @@
     /** What the files of one batch share, so that the login is asked for once. */
     function readingOf(connector, options) { return { connector, signal: options.signal, login: options.login !== undefined ? options.login : fileHost.asker(connector), asking: null }; }
     /**
-     * One file as a File. The connector's key goes along only to the hosts in `files.hosts`, and the login for them (`files.basic`)
+     * One file as a File. A host the source does not name comes from the rows, so the person is asked for it by itself. The connector's key goes along only to the hosts in `files.hosts`, and the login for them (`files.basic`)
      * never through the user's proxy or the bridge.
      * @param {any} connector @param {string} url @param {{signal?: AbortSignal, login?: (() => Promise<boolean>)|null, reading?: any}} [options]
      *   login: asks for the file host's login in place of the key panel; reading: shared by the files of one batch (readingOf)
@@ -61,7 +61,7 @@
       let req = { url, method: 'GET', headers: { Accept: '*/*' } };
       if (hosts.includes(hostOf(url))) req = await auth.apply(connector, req, { signal: options.signal });
       const res = await fileHost.withLogin(options.reading || readingOf(connector, options), url, (login) => http.request(Object.assign({}, req, login ? { headers: { Accept: '*/*', Authorization: login }, direct: true } : {},
-        { responseType: 'arraybuffer', retries: 1, rateKey: connector.id, signal: options.signal, timeoutMs: 600000 })));
+        { responseType: 'arraybuffer', retries: 1, rateKey: connector.id, signal: options.signal, timeoutMs: 600000, perHost: !hosts.includes(hostOf(url)) })));
       if (!res.ok) throw fileHost.refused(connector, url, res.status) || http.httpError(res, connector.name);
       return new File([res.buffer], nameOf(url), { type: (res.contentType || '').split(';')[0].trim() || 'application/octet-stream' });
     }

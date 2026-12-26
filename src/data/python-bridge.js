@@ -59,6 +59,7 @@
         /** @type {Map<string, string>} dataset id -> its version mirrored */ this.mirrored = new Map();
         /** stdout/stderr lines of the running command, in order. @type {Array<{kind: string, text: string}>} */
         this.streams = [];
+        /** An AI started the code that runs, and the models of its that were refused. */ this.ai = false; this.refused = /** @type {string[]} */ ([]);
         this.mplReady = false;
         this.plotlyReady = false;
         /** plotly figures shown this session (key -> figure JSON), exported by viz/plotly on the main thread. */
@@ -350,7 +351,7 @@
         const entries = [{ kind: 'input', text: code }];
         let installed = [];
         this.interrupted = false;
-        this.streams = [];
+        this.streams = []; this.ai = !!options.ai; this.refused = [];
         const made = /** @type {any[]} */ ([]);
         const calls = options.commands ? codeCommands.session({ unattended: options.ask === false, ai: !!options.ai, language: 'python', around: (run, writes) => this.lend(run, writes, made) }) : null;
         this.calls = calls;
@@ -385,7 +386,7 @@
           }
         } catch (err) { D.log('python', 'plot collection failed', err); }
         for (const meta of made.concat(await this.collectOutputs())) entries.push({ kind: 'dataset', meta });
-        entries.push(...await this.changesetEntries(!!options.ai));
+        entries.push(...await this.changesetEntries(!!options.ai), ...this.refused.map((name) => ({ kind: 'stderr', text: D.t('python.model.person', { name }) + '\n' }))); this.ai = false;
         if (this.state === 'busy') this.setState('ready');
         return { entries, ms: performance.now() - t0 };
       }
@@ -401,6 +402,7 @@
       }
 
       /**
+       * What code an AI started leaves is tried for approvals that it made, changed or tied (data/approval-guard), and refused with a word of it.
        * Import what the command left in /data/out and remove it from the virtual filesystem: SQLite files written by dm_write()
        * become datasets, IFC files written by dm_ifc_write() (with their .json sidecar: name, description, file) become model datasets.
        */
@@ -415,12 +417,13 @@
             if (name.endsWith('.ifc')) {
               let info = {};
               try { info = JSON.parse(new TextDecoder().decode(await this.engine.readFile(path + '.json'))) || {}; } catch (_err) { info = {}; }
+              if (this.ai) { const guard = await D.ensure(['draw'], () => D.require('data/approval-guard')); try { await guard.made(bytes, [info.from, ...this.mirrored.keys()]); } catch (err) { this.refused.push(String(info.name || name)); throw err; } }
               const meta = await D.ensure(['model'], () => D.require('data/model').createIfcDataset({ name: String(info.name || name.replace(/\.ifc$/, '')), fileName: String(info.file || name), bytes, description: String(info.description || ''), source: { kind: 'python', from: info.from || null } }));
               created.push(meta);
               try { await this.engine.unlink(path + '.json'); } catch (_err) { /* ignore */ }
             } else {
               const meta = await datasets.importBytes(bytes);
-              created.push(meta);
+              if (this.ai && !(await D.ensure(['draw'], () => D.require('data/approval-guard').stays(meta, [...this.mirrored.keys()])))) this.refused.push(meta.name); else created.push(meta);
             }
           } catch (err) { D.log('python', 'import from Python failed', err); }
           try { await this.engine.unlink(path); } catch (_err) { /* ignore */ }

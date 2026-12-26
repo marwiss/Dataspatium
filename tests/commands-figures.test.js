@@ -91,6 +91,18 @@
     assert.deepEqual([got.groups.counts, got.costs.counts, got.not_compared], [{ added: 0, removed: 0, changed: 0 }, { added: 0, removed: 0, changed: 0 }, []]);
   }, 120000);
 
+  test('commands-figures: groups and costs of two model datasets are compared, also when the later has new GlobalIds (P-2890)', async (assert) => {
+    const g = (n) => `'0Grupp${String(n).padStart(16, '0')}'`; const text = house('Grupper'); const wall = (/#(\d+)=IFCWALL/.exec(text) || [])[1];
+    const lines = (o) => [`#9301=IFCGROUP(${g(1)},$,'Etapp 1',${o.about},$);`, `#9302=IFCRELASSIGNSTOGROUP(${g(2)},$,$,$,(#${wall}),$,#9301);`, `#9303=IFCCOSTSCHEDULE(${g(3)},$,'Kalkyl',$,$,$,.ESTIMATE.,$,$,$);`].concat(o.more || []).join('\n');
+    const make = (o, name, fresh = false) => { const x = text.replace(/ENDSEC;\s*END-ISO/, lines(o) + '\nENDSEC;\nEND-ISO'); return read(fresh ? x.replace(/\('([0-9A-Za-z_$]{18})([0-9A-Za-z_$]{4})'/g, "('$1New$2'").replace(/New.(...)'/g, "N$1'") : x, name); };
+    const then = await make({ about: "'Före'" }, 'Gruppmodell'); const now = await make({ about: "'Efter'", more: [`#9304=IFCCOSTSCHEDULE(${g(4)},$,'Budget',$,$,$,.BUDGET.,$,$,$);`] }, 'Gruppmodell ny');
+    const got = await good('compare_model_groups', { a: 'Gruppmodell', b: now.id, limit: null });
+    assert.deepEqual([got.a, got.b, got.new_guids, got.groups.counts, got.groups.changed.map((x) => [x.name, x.fields.map((f) => [f.then, f.now])]), got.costs.added.map((x) => x.name), got.schedules.counts.changed], ['Gruppmodell', 'Gruppmodell ny', false, { added: 0, removed: 0, changed: 1 }, [['Etapp 1', [['Före', 'Efter']]]], ['Budget'], 0], JSON.stringify(got));
+    const again = await make({ about: "'Efter'" }, 'Gruppmodell ur programmet igen', true); const anew = await good('compare_model_groups', { a: then.id, b: again.id, limit: null });
+    assert.deepEqual([anew.new_guids, anew.groups.counts.added, anew.groups.counts.removed, anew.costs.counts.added], [true, 0, 0, 0], JSON.stringify(anew));
+    assert.equal((await run('compare_model_groups', { a: then.id, b: then.id, limit: null })).error, t('commands.err.beside.same'));
+  }, 120000);
+
   test('commands-figures: the quantities of a model are listed, saved as a list and held against another model, and what lacks one is told', async (assert) => {
     const d = await read(house('Mangd'), 'Mängdhuset'); const more = await read(house('Mangd', 6), 'Mängdhuset större');
     const got = await good('list_quantities', { dataset: d.id, groups: ['material'], category: 'byggdel' });

@@ -190,7 +190,7 @@
               if (await personOnly.check(to.id, changes.flatMap((s) => personOnly.stepsIn(s.params)))) throw new Error(t('commands.err.person'));
             }
             // A step that fails (one the tier hides among them) stops the replay, and the flow says why.
-            const failed = (await recipes.replay(to.id, steps, askOf(ctx))).find((r) => !r.ok);
+            const failed = (await recipes.replay(to.id, steps, Object.assign({ ai: !!ctx.ai }, askOf(ctx)))).find((r) => !r.ok);
             if (failed) throw new Error(failed.error);
             return { message: [t('flows.done.recipe', { n: steps.length, name: to.name }), left ? t('recipe.rows.left', { n: left }) : ''].filter(Boolean).join(' ') };
           },
