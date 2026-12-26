@@ -29,6 +29,16 @@
     return 'ok';
   }, 120000);
 
+  test('xplan-large: what is found in a large plan is called by the same name as in a small one, also what the worker leaves to the page (P-2916)', async (assert) => {
+    const { edit, checks, worker } = await load(); const src = make('6.0'); const over = [{ do: 'shape', id: 'gr', geometry: { type: 'Polygon', coordinates: [[[90, 0], [190, 0], [190, 100], [90, 100], [90, 0]].map((p) => [E0 + p[0], N0 + p[1]])] } }];
+    const bad = edit.change(src, over, '').text.replace('0.40', 'hoch').replace(/(gml:id="wa">)/, '$1<xplan:name>Gebiet Nord</xplan:name>').replace(/(gml:id="gr">)/, '$1<xplan:nummer>7</xplan:nummer>');
+    const here = await checks.check(bad); const was = worker.large; let there = /** @type {any} */ (null); let asked = 0; const ask = worker.ask;
+    worker.large = () => true; worker.ask = (/** @type {any[]} */ ...a) => { asked++; return ask(...a); }; try { there = await checks.check(bad); } finally { worker.large = was; worker.ask = ask; }
+    assert.equal(asked, 1, 'a worker of its own was asked'); assert.deepEqual([there.findings, there.cover], [here.findings, 'tried']);
+    const called = Object.fromEntries(there.findings.map((/** @type {any} */ f) => [f.what, f.called])); assert.equal(called.overlap, 'Gebiet Nord', JSON.stringify(there.findings)); assert.ok(called.gap === 'Am Probeweg & Süd' && there.findings.some((/** @type {any} */ f) => f.called === 'Gebiet Nord' && f.what.startsWith('value')), JSON.stringify(there.findings));
+    const { findingAt } = D.require('data/xplan-words'); assert.ok(there.findings.filter((/** @type {any} */ f) => f.what === 'overlap').every((/** @type {any} */ f) => findingAt(f).endsWith('Gebiet Nord')), 'and in the words shown'); return there.findings.length + ' found';
+  }, 60000);
+
   /** A plan with so many areas beside each other, each of so many corners. @param {number} areas @param {number} corners */
   function big(areas, corners) {
     const src = make('6.0'); const tail = src.lastIndexOf('</xplan:XPlanAuszug>'); const out = [src.slice(0, tail)]; const f = (/** @type {number} */ v) => v.toFixed(3);

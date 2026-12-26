@@ -607,7 +607,7 @@
         const cde = ds.source.cde; const project = cde.projectName || cde.projectId;
         try {
           const { opencde, connector } = await signedIn(cde);
-          const ok = await ui.dialog.confirm(t('clash.send.confirm', { n: fmt(list.length), project, host: cde.host }), { okLabel: t('clash.send'), careful: true });
+          const ok = await ui.dialog.confirm(...D.require('ui/careful').of('clash.send', { n: fmt(list.length), project, host: cde.host }));
           if (!ok) return;
           const said = (n) => { const done = t('clash.send.done', { n: fmt(n), project }); shell.log(done, 'ok'); ui.toast.show(done, { kind: 'ok' }); };
           if (byServer) { said((await opencde.serverClashTopics(connector, cde.projectId, c.result.server.id, list.map((x) => x.index))).length); return; }

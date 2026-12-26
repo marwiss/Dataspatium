@@ -106,7 +106,7 @@
           const given = await host.words(); const steps = host.sum();
           const says = { server: connector.name, project: projectOf(), version: String(own.versionIndex) };
           const words = propose ? await changeProposal.askWords(Object.assign({ help: 'ai' }, given)) : null;
-          if (propose ? !words : !(await overlays.dialog.confirm(t('serverrun.confirm', says), { title: t('serverrun.run'), okLabel: t('serverrun.run'), careful: true }))) return;
+          if (propose ? !words : !(await overlays.dialog.confirm(...D.require('ui/careful').of('server.run', says)))) return;
           const made = await host.steps();
           const review = await D.ensure(['share'], () => D.require('ui/share/review'));
           const reviewed = await review.steps(host.ctx, { ops: made.ops, words: words ? { title: words.title || given.title, description: words.description } : {}, datasetId: host.datasetId, connectorId: own.connectorId, documentId: String(own.documentId), server: says.server, salt: r.salt });

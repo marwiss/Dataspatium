@@ -896,7 +896,7 @@
           const held = heldText(proposal);
           if (!canGo(proposal)) { failChange(new Error(held)); render(); return; }
           render();
-          if (!(await overlays.dialog.confirm([held, personsText(proposal)].filter(Boolean).join(' '), { title: t('ai.change.propose.title'), okLabel: t('ai.change.propose.send'), careful: true }))) return;
+          if (!(await overlays.dialog.confirm(...D.require('ui/careful').of('ai.propose', [held, personsText(proposal)].filter(Boolean).join(' '))))) return;
           await proposeNow({ title: values.title, description: String(values.description || '').replace(said, () => proposalText(proposal)) });
         }
         /**

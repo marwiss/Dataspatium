@@ -92,10 +92,10 @@
     // While an AI works the approval has Stopp too, and that is not where it starts.
     const aiLog = D.require('data/ai-log'); const e = aiLog.begin({ name: 'set_values', title: 'Prov', by: { way: 'bridge', name: 'Prov' }, writes: true });
     try { assert.equal(await shut(approve({ name: 'run_python' }, { code: 'print(1)' }, { source: 'bridge' }), 'beside Stopp', t('common.cancel')), false); } finally { aiLog.end(e, { state: 'done' }); }
-    assert.equal(await shut(overlays.dialog.confirm('Skicka?', { okLabel: 'Skicka', careful: true }), 'a careful confirmation', t('common.cancel')), false);
-    // A box to tick beside such a question is not where it starts either; a field to write in is, as in any dialog.
+    assert.equal(await shut(overlays.dialog.confirm('Skicka?', { okLabel: 'Skicka', careful: 'clash.send' }), 'a careful confirmation', t('common.cancel')), false);
+    // A box to tick beside such a question is not where it starts either. Every such question is opened in tests/careful.test.js.
     const box = document.createElement('input'); box.type = 'checkbox'; box.checked = true; const acts = () => [{ label: 'Nej', value: false }, { label: 'Ja', value: true, primary: true }];
-    assert.equal(await shut(overlays.dialog.open({ title: 'Prov', careful: true, body: box, actions: acts() }), 'beside a box', 'Nej'), false); assert.equal(box.checked, true);
+    assert.equal(await shut(overlays.dialog.open({ title: 'Prov', careful: 'approve', body: box, actions: acts() }), 'beside a box', 'Nej'), false); assert.equal(box.checked, true);
     // The bridge offering an AI chat all there is in the app.
     assert.equal(await shut(D.require('ui/settings/chat').connect({}, { port: 8765, code: 'x' }), 'an AI chat', t('common.cancel')), false);
     assert.equal(await shut(overlays.dialog.confirm('Fortsätt?', { okLabel: 'Fortsätt' }), 'any other starts on its yes as before', 'Fortsätt'), true);

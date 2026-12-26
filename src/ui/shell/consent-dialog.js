@@ -76,7 +76,7 @@
       const more = /** @type {any} */ (h('dm-kv', null));
       more.items = w.details;
       const choice = await overlays.dialog.open({
-        title: t(own ? 'consent.title.own' : 'consent.title'), careful: true, help: 'faq#behöver-jag-internet',
+        title: t(own ? 'consent.title.own' : 'consent.title'), careful: 'consent', help: 'faq#behöver-jag-internet',
         body: h('div', { class: 'dm-stack', 'data-consent-question': purpose },
           h('p', { 'data-consent-lead': '', text: w.lead }), facts,
           own ? h('p', { class: 'dm-help', 'data-consent-own': '', text: t(info.perHost ? 'consent.own.host' : 'consent.own') }) : null,
