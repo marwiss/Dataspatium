@@ -930,6 +930,8 @@ body.dm-presenting { overflow: hidden; }
 [data-climate-result="declaration"] ~ .dm-table-wrap { min-height: var(--dm-fill-min-h); }
 /* A row whose text has its states under it: the text gives way before the controls go to a line of their own. */
 .dm-state-row > .dm-grow { flex: 1 1 var(--dm-panel-min-w); }
+/* A name with its buttons: they stand beside it, and go under it together when the name would be squeezed to a word a line. */
+.dm-named-row > .dm-grow { flex: 1 1 calc(2 * var(--dm-s-12)); overflow-wrap: anywhere; }
 /* A long state goes on to a second line in its column, and never in under the controls beside it. */
 .dm-state-row > .dm-grow dm-badge { white-space: normal; border-radius: var(--dm-radius-md); }
 .dm-dup-group { display: flex; flex-wrap: wrap; gap: var(--dm-s-2); padding: var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); }
