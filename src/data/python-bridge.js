@@ -35,7 +35,7 @@
     const CHANGESET_BYTES = 4 * 1024 * 1024;
     /** The core's copy (python/ifc-model-ops/LICENSE): ifc-model-ops at this commit, byte for byte (B-113, F190 a). */
     const CORE = Object.freeze({ asset: 'python/ifc-model-ops/ifc_model_ops.py', module: 'ifc_model_ops.py', repository: 'https://github.com/marwiss/IFC-Model-Ops',
-      commit: '07c6fbea7fad8b5a3261bf2e3c5bf1885e54c52f', sha256: '6f938f7bc61087dd957c9b46b5ccf2fa493b2babf3960838cfc29267adcde003', version: '1.149.0',
+      commit: 'cb163a7a9c9ee1fdf2003fc06e60276a8f451ae6', sha256: '90e9efb31a6ed500fb93560d4fa2d829255e5e90f154a71479c004bb2505b4d7', version: '1.152.0',
       conformance: 'python/ifc-model-ops/conformance/provhuset.json', planning: 'python/ifc-model-ops/conformance/planering.json' });
     /**
      * The wheels a change set needs: IfcOpenShell, and ifc5d when a step measures base quantities on the geometry
@@ -867,10 +867,10 @@
 
       /**
        * One of the core's reads by its name (the wheel's `_ifc_read_files`; the commands find_elements, read_element, list_rooms,
-       * suspect_classes and compare_versions). @param {string} name @param {any[]} models as `give` takes them @param {any} args @returns {Promise<any>}
+       * suspect_classes and compare_versions). @param {string} name @param {any[]} models as `give` takes them @param {any} args @param {{signal?: AbortSignal}} [options] signal stops it, with an AbortError @returns {Promise<any>}
        */
-      async runIfcRead(name, models, args) {
-        return this.ifcJob(async () => {
+      async runIfcRead(name, models, args, options = {}) {
+        return this.stoppable(options.signal, async () => {
           const paths = models.map((_m, i) => `/data/step/read-${i}.in`);
           try {
             for (let i = 0; i < models.length; i++) await this.give(paths[i], models[i]);

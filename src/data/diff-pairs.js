@@ -2,10 +2,14 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * The elements of two versions that are the same part with another GlobalId (P-1938, Väg 4 in the road programme): a road program that
- * gives only its corridor's parts new ids makes the whole road look removed and added. What is left when GlobalId, Tag and name have
- * been tried is paired by class and
- * - sure: the same shape where it lay, by the file's own words (its mark and placement) or by its surface (box, area, volume);
- * - unsure: the same shape a short way off, or another shape that takes up nearly the same room, and only when nothing else fits.
+ * gives only its corridor's parts new ids makes the whole road look removed and added. What no GlobalId
+ * pairs is paired in steps, each with what the ones before left:
+ * - tag: in a file exported anew (`remade`) the one of its class with a Tag, in both. Sure.
+ * - place: the same class, place and shape, by the file's own words (its mark and placement) or by its surface (box, area, volume);
+ *   where several stand so the Tag tells them apart, then the name, and the last one left on each side is a pair. Sure.
+ * - name: in a file exported anew the one of its class with a name in a storey. Sure only of what has no shape, such as a storey.
+ * - shape, moved: another shape in nearly the same room, or the same shape a short way off, and only when nothing else fits. Unsure.
+ * The core's compare_versions pairs by these very rules (its `_version_pairs`, P-2921): a change here is made there too.
  * Two that fit alike are left as they are: nobody can say which became which. Nothing is written; the ids stay what the files say.
  */
 (function () {
@@ -24,7 +28,7 @@
     const MOST = 2e7;
 
     /**
-     * An element left over. @typedef {{guid: string, id: number, typ: string, name: string, tag: string, mark: string|undefined, place: number[]|null, size?: {lo: number[], hi: number[], area: number, volume: number|null}|null}} Left
+     * An element left over. @typedef {{guid: string, id: number, typ: string, name: string, tag: string, storey?: string, mark: string|undefined, place: number[]|null, size?: {lo: number[], hi: number[], area: number, volume: number|null}|null}} Left
      */
     const gap = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
     const angle = (u, v) => Math.atan2(Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]), u[0] * v[0] + u[1] * v[1] + u[2] * v[2]);
@@ -55,14 +59,26 @@
      * @param {Left[]} here @param {Left[]} there what is left over on each side
      * @param {((a: Left[], b: Left[]) => Promise<{here: Map<number, any>, there: Map<number, any>}>)|null} [measure] the box, area and volume of
      *   elements by their id (engines/ifc `measures`); asked for once, with what the files' own words did not settle
-     * @returns {Promise<{pairs: Array<{here: string, there: string, sure: boolean, why: 'place'|'moved'|'shape'}>, unmeasured: number}>}
+     * @param {boolean} [remade] whether one of the files is an export made anew, whose Tags and names pair too
+     * @returns {Promise<{pairs: Array<{here: string, there: string, sure: boolean, why: 'tag'|'place'|'name'|'moved'|'shape'}>, unmeasured: number}>}
      */
-    async function pair(here, there, measure) {
+    async function pair(here, there, measure, remade = false) {
       const pairs = /** @type {any[]} */ ([]); const gone = new Set(); const turn = turns.pace(); let unmeasured = 0;
       const free = (list) => list.filter((x) => !gone.has(x));
       const take = (a, b, sure, why) => { gone.add(a); gone.add(b); pairs.push({ here: a.guid, there: b.guid, sure, why }); };
+      /** The pairs that a key names once in each list. @param {Left[]} A @param {Left[]} B @param {(x: Left) => string} keyOf */
+      const once = (A, B, keyOf) => {
+        const named = by(B, keyOf);
+        return Array.from(by(A, keyOf)).filter(([k, some]) => k && some.length === 1 && (named.get(k) || []).length === 1).map(([k, some]) => [some[0], /** @type {Left[]} */ (named.get(k))[0]]);
+      };
+      /** Those that stand in one place with one shape. @param {Left[]} A @param {Left[]} B */
+      function settle(A, B) {
+        for (const key of ['tag', 'name']) if (A.length > 1 || B.length > 1) for (const [a, b] of once(A, B, (x) => /** @type {any} */ (x)[key])) take(a, b, true, 'place');
+        const [mine, theirs] = [free(A), free(B)];
+        if (mine.length === 1 && theirs.length === 1) take(mine[0], theirs[0], true, 'place');
+      }
       /**
-       * Those of two lists that fit each other and nothing else, looked for round a point. Of several that fit, those of one name.
+       * `settle` of each group of those that fit, looked for round a point.
        * @param {Left[]} A @param {Left[]} B @param {(x: Left) => string} kindOf @param {(x: Left) => number[]} pointOf @param {number} reach @param {(a: Left, b: Left) => boolean} fits
        */
       async function atPoint(A, B, kindOf, pointOf, reach, fits) {
@@ -73,27 +89,30 @@
           for (const x of xs) for (const y of ys) for (const z of zs) for (const b of nets.get(`${kindOf(a)}|${x}|${y}|${z}`) || []) if (fits(a, b)) hits.push(b);
           if (hits.length) { fit.set(a, hits); for (const b of hits) { if (!back.has(b)) back.set(b, []); back.get(b).push(a); } }
         }
-        for (const [a, hits] of fit) {
-          const one = hits.length > 1 || back.get(hits[0]).length > 1 ? hits.filter((b) => b.name === a.name) : hits;
-          if (one.length === 1 && back.get(one[0]).filter((x) => x === a || x.name === one[0].name || one === hits).length === 1) take(a, one[0], true, 'place');
+        for (const [a, all] of fit) {
+          const hits = free(all);
+          if (!gone.has(a) && hits.length) settle(free(back.get(hits[0])), hits);
         }
       }
 
+      if (remade) for (const [a, b] of once(here, there, (x) => (x.tag ? x.typ + '|' + x.tag : ''))) take(a, b, true, 'tag');
+
       // The file says the same shape in the same place.
       const said = (x) => !!x.mark && !!x.place;
-      await atPoint(here.filter(said), there.filter(said), (x) => x.typ + '|' + x.mark, (x) => /** @type {number[]} */ (x.place).slice(0, 3), AT, samePlace);
+      await atPoint(free(here).filter(said), free(there).filter(said), (x) => x.typ + '|' + x.mark, (x) => /** @type {number[]} */ (x.place).slice(0, 3), AT, samePlace);
 
       // The surfaces of the rest, of the classes both versions have left.
       let A = free(here).filter((x) => x.mark); let B = free(there).filter((x) => x.mark);
       const classes = new Set(A.map((x) => x.typ)); const both = new Set(B.map((x) => x.typ).filter((c) => classes.has(c)));
       A = A.filter((x) => both.has(x.typ)); B = B.filter((x) => both.has(x.typ));
-      if (!A.length || !B.length) return { pairs, unmeasured };
-      if (measure) {
+      if (measure && A.length && B.length) {
         const got = await measure(A, B);
         for (const [list, sizes] of /** @type {Array<[Left[], Map<number, any>]>} */ ([[A, got.here], [B, got.there]])) for (const x of list) { x.size = sizes.get(x.id) || null; if (!sizes.has(x.id)) unmeasured++; }
         const sized = (x) => !!x.size;
         await atPoint(A.filter(sized), B.filter(sized), (x) => x.typ, /** @type {any} */ (middle), BOX, sameSize);
       }
+
+      if (remade) for (const [a, b] of once(free(here), free(there), (x) => (x.name ? `${x.typ}|${x.name}|${x.storey || ''}` : ''))) take(a, b, !a.mark && !b.mark, 'name');
 
       // A part in nearly the same room, changed or pushed aside: the best fit both ways, with nothing else near as good, and no other name.
       let left = MOST; const classesThere = by(free(B).filter((x) => x.size), (x) => x.typ);

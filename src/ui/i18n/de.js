@@ -27601,6 +27601,7 @@
     'compare.anew.why.shape': 'Eine andere Form fast am selben Ort.',
     'compare.anew.said': 'Dasselbe Teil mit neuer GlobalId: {sure} sicher und {unsure} unsicher.',
     'compare.anew.phase': 'Teile ohne Gegenstück werden gemessen: {done} von {total} Bauteilen.',
+    'compare.anew.core': 'Python ordnet die Bauteile mit neuer GlobalId einander zu.',
     'compare.anew.unmeasured': '{n} {n|Bauteil|Bauteile} ohne Gegenstück {n|ließ|ließen} sich nicht oder nicht rechtzeitig messen. Vielleicht {n|ist es|sind sie} dasselbe Teil wie eines in der anderen Version.',
     'compare.same.anew': 'Keine weiteren Unterschiede als neue GlobalIds an einigen Teilen.',
     'compare.text.changed.unsure': 'Geändert (unsichere Zuordnung): {element}: {what}.',

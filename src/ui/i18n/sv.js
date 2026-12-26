@@ -28179,6 +28179,7 @@
     'compare.anew.why.shape': 'En annan form på nästan samma plats.',
     'compare.anew.said': 'Samma del med nytt GlobalId: {sure} säkra och {unsure} osäkra.',
     'compare.anew.phase': 'Mäter delar utan motsvarighet: {done} av {total} element.',
+    'compare.anew.core': 'Python parar ihop delar som har bytt GlobalId.',
     'compare.anew.unmeasured': '{n} element utan motsvarighet hann eller kunde inte mätas. De kan vara samma del som en i den andra versionen.',
     'compare.same.anew': 'Inga andra skillnader än att delar har fått nya GlobalId.',
     'compare.text.changed.unsure': 'Ändrat (osäker parning): {element}: {what}.',

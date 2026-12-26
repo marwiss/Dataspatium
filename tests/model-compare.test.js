@@ -58,31 +58,31 @@
     return 'ok';
   });
 
+  // Twenty like blocks two metres apart; their Tag and name say nothing.
+  const blocks = (o = {}) => { const text = fixtures.ifcText({ walls: 2 }); const world = (/IFCGEOMETRICREPRESENTATIONCONTEXT\(\$,'Model',3,1\.E-05,(#\d+),/.exec(text) || [])[1]; const body = (/=IFCSHAPEREPRESENTATION\((#\d+),/.exec(text) || [])[1]; const out = []; let id = 800000; const add = (s) => { out.push(`#${++id}=${s};`); return '#' + id; }; const ids = [];
+    for (let i = 0; i < 20; i++) {
+      const x = 20000 + i * 2000 + ((o.move || {})[i] || 0); const h = (o.high || {})[i] || 500;
+      const solid = add(`IFCEXTRUDEDAREASOLID(${add('IFCRECTANGLEPROFILEDEF(.AREA.,$,$,400.,400.)')},${world},${add('IFCDIRECTION((0.,0.,1.))')},${h}.)`);
+      const place = add(`IFCLOCALPLACEMENT($,${add(`IFCAXIS2PLACEMENT3D(${add(`IFCCARTESIANPOINT((${x}.,9000.,0.))`)},$,$)`)})`);
+      ids.push(add(`IFCBUILDINGELEMENTPROXY('${(o.anew || []).includes(i) ? '1Ny' : '1Ga'}blocket000000000${String(i).padStart(3, '0')}',$,'Block',$,$,${place},${add(`IFCPRODUCTDEFINITIONSHAPE($,$,(${add(`IFCSHAPEREPRESENTATION(${body},'Body','SweptSolid',(${solid}))`)}))`)},$,$)`));
+    }
+    const storey = (/#(\d+)=IFCBUILDINGSTOREY/.exec(text) || [])[1]; add(`IFCRELCONTAINEDINSPATIALSTRUCTURE('1Blockrelationen000001',$,$,$,(${ids.join(',')}),#${storey})`);
+    return text.replace(/ENDSEC;\s*END-ISO/, out.join('\n') + '\n$&'); };
   test('model compare: parts with new GlobalIds are paired by place and shape, a moved one as unsure, and two alike that moved are left as they are (P-1938)', async (assert) => {
     const made = []; let panel = null;
-    // Twenty like blocks two metres apart; their Tag and name say nothing.
-    const row = (o = {}) => { const text = fixtures.ifcText({ walls: 2 }); const world = (/IFCGEOMETRICREPRESENTATIONCONTEXT\(\$,'Model',3,1\.E-05,(#\d+),/.exec(text) || [])[1]; const body = (/=IFCSHAPEREPRESENTATION\((#\d+),/.exec(text) || [])[1]; const out = []; let id = 800000; const add = (s) => { out.push(`#${++id}=${s};`); return '#' + id; }; const ids = [];
-      for (let i = 0; i < 20; i++) {
-        const x = 20000 + i * 2000 + ((o.move || {})[i] || 0); const h = (o.high || {})[i] || 500;
-        const solid = add(`IFCEXTRUDEDAREASOLID(${add('IFCRECTANGLEPROFILEDEF(.AREA.,$,$,400.,400.)')},${world},${add('IFCDIRECTION((0.,0.,1.))')},${h}.)`);
-        const place = add(`IFCLOCALPLACEMENT($,${add(`IFCAXIS2PLACEMENT3D(${add(`IFCCARTESIANPOINT((${x}.,9000.,0.))`)},$,$)`)})`);
-        ids.push(add(`IFCBUILDINGELEMENTPROXY('${(o.anew || []).includes(i) ? '1Ny' : '1Ga'}blocket000000000${String(i).padStart(3, '0')}',$,'Block',$,$,${place},${add(`IFCPRODUCTDEFINITIONSHAPE($,$,(${add(`IFCSHAPEREPRESENTATION(${body},'Body','SweptSolid',(${solid}))`)}))`)},$,$)`));
-      }
-      const storey = (/#(\d+)=IFCBUILDINGSTOREY/.exec(text) || [])[1]; add(`IFCRELCONTAINEDINSPATIALSTRUCTURE('1Blockrelationen000001',$,$,$,(${ids.join(',')}),#${storey})`);
-      return text.replace(/ENDSEC;\s*END-ISO/, out.join('\n') + '\n$&'); };
     const run = async (text, name) => { const m = await importer.run(new File([text], name + '.ifc'), { format: 'model' }, null, name); made.push(m.id); return m; };
     try {
-      const was = await run(row(), 'Block f\u00f6re');
+      const was = await run(blocks(), 'Block f\u00f6re');
       // A fifth has new ids and nothing else is new.
-      const now = await run(row({ anew: [2, 5, 9, 14] }), 'Block nu'); const d = await modelDiff.diff(now.id, { datasetId: was.id });
+      const now = await run(blocks({ anew: [2, 5, 9, 14] }), 'Block nu'); const d = await modelDiff.diff(now.id, { datasetId: was.id });
       assert.deepEqual([d.remade, d.counts.onlyHere, d.counts.onlyThere, d.counts.changed, d.anew], [null, 0, 0, 0, { sure: 4, unsure: 0, unmeasured: 0 }], JSON.stringify(d.renewed));
       assert.ok(d.renewed.every((e) => e.sure && e.why === 'place' && e.guid.replace('1Ny', '1Ga') === e.guidThere && e.idThere > 0), 'each with its own: ' + JSON.stringify(d.renewed));
       // One moved, one higher where it stood: unsure, and said with what differs.
-      const other = await run(row({ anew: [2, 5, 9], move: { 5: 700 }, high: { 9: 600 } }), 'Block flyttade'); const e = await modelDiff.diff(other.id, { datasetId: was.id });
+      const other = await run(blocks({ anew: [2, 5, 9], move: { 5: 700 }, high: { 9: 600 } }), 'Block flyttade'); const e = await modelDiff.diff(other.id, { datasetId: was.id });
       assert.deepEqual([e.counts.onlyHere, e.counts.onlyThere, e.counts.changed, e.anew], [0, 0, 2, { sure: 1, unsure: 2, unmeasured: 0 }], JSON.stringify([e.renewed, e.changed]));
       assert.deepEqual(e.changed.map((x) => [x.guid.slice(-3), x.unsure, x.fields.map((f) => f.name)]).sort(), [['005', true, ['placering']], ['009', true, ['form']]]);
       // Two alike that both moved: nobody can say which is which.
-      const mixed = await run(row({ anew: [2, 3], move: { 2: 700, 3: 700 } }), 'Block f\u00f6rv\u00e4xlade'); const f = await modelDiff.diff(mixed.id, { datasetId: was.id });
+      const mixed = await run(blocks({ anew: [2, 3], move: { 2: 700, 3: 700 } }), 'Block f\u00f6rv\u00e4xlade'); const f = await modelDiff.diff(mixed.id, { datasetId: was.id });
       assert.deepEqual([f.counts.onlyHere, f.counts.onlyThere, f.anew.sure + f.anew.unsure], [2, 2, 0]);
       // The panel, the table and the sentences.
       const words = D.require('data/diff-words'); const table = words.rows(e).rows.map((r) => r[0]);
@@ -104,6 +104,36 @@
     } finally { if (panel) { panel.destroy(); panel.el.remove(); } for (const id of made) await datasets.remove(id).catch(() => {}); }
   }, 90000);
 
+  test('model compare: the core\'s compare_versions and the app pair the same file alike, with the same words, and the view takes the core\'s pairs when Python is on (P-2921)', async (assert) => {
+    if (new URLSearchParams(location.search).get('python') !== '1' && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1)';
+    await new Promise((resolve, reject) => { Promise.resolve(D.ensure(['engines', 'ai'], () => resolve(null))).catch(reject); });
+    const made = []; const run = async (text, name) => { const m = await importer.run(new File([text], name + '.ifc'), { format: 'model' }, null, name); made.push(m.id); return m.id; };
+    const ops = D.require('data/ifc-ops'); const seen = [];
+    const house = fixtures.ifcText({ walls: 2 }); const again = house.replace(/0Dataspatium/g, '1Remadeguid1').replace('IFCCARTESIANPOINT((5000.,0.,0.))', 'IFCCARTESIANPOINT((5000.,250.,0.))');
+    try {
+      const was = await run(blocks(), 'Par f\u00f6re'); const old = await run(house, 'Hus f\u00f6re');
+      for (const [then, text, why] of [[was, blocks({ anew: [2, 5, 9, 14], move: { 5: 700 }, high: { 9: 600 } }), ['moved', 'place', 'shape']], [was, blocks({ anew: [2, 3], move: { 2: 700, 3: 700 } }), []], [old, again, ['name', 'place', 'tag']]]) {
+        const now = await run(text, 'Par nu');
+        const said = await ops.coreRead('compare_versions', [then, now], {});
+        const core = [].concat(said.replaced.map((x) => [x.new, x.old, true, x.why]), (said.replaced_unsure || []).map((x) => [x.new, x.old, false, x.why])).sort();
+        const told = (d) => d.renewed.map((e) => [e.guid, e.guidThere, e.sure, e.why]).sort();
+        const own = await modelDiff.diff(now, { datasetId: then }, { core: false }); const with_ = await modelDiff.diff(now, { datasetId: then });
+        assert.deepEqual(told(own), core, 'the app\'s own rules'); assert.deepEqual(told(with_), core, 'the core\'s pairs');
+        assert.deepEqual([own.pairedBy, with_.pairedBy], ['app', 'core']); assert.deepEqual(with_.counts, own.counts); assert.deepEqual(with_.changed, own.changed); assert.deepEqual(with_.remade, own.remade);
+        assert.deepEqual(Array.from(new Set(core.map((x) => x[3]))).sort(), why); seen.push(core.length);
+      }
+      return seen.join(', ') + ' pairs';
+    } finally { for (const id of made) await datasets.remove(id).catch(() => {}); }
+  }, 300000);
+
+  test('model compare: what the server pairs under another GlobalId is told as the app\'s own pairs, and an unsure one is never said to be no difference (P-2921)', async (assert) => {
+    const { engine } = await datasets.ensureOpen(a.id); const [one, two] = diff.changed.concat(diff.onlyHere).slice(0, 2); const of = (guid, e) => ({ guid, type: e.typ, name: e.namn, storey: e.vaning });
+    const got = await modelDiff.fromServer(engine, { added: [of('N1', one), of('N2', two)], removed: [of(one.guid, one), of(two.guid, two)], changed: [], same: 3, replaced: [{ old: one.guid, new: 'N1' }], replaced_unsure: [{ old: two.guid, new: 'N2', why: 'shape', shared: 0.8 }], undrawn: 2 }, 'S', { server: true });
+    assert.deepEqual(got.renewed.map((e) => [e.guid, e.guidThere, e.sure, e.why, e.id > 0]), [[two.guid, 'N2', false, 'shape', true], [one.guid, 'N1', true, 'place', true]]);
+    assert.deepEqual([got.anew, got.counts], [{ sure: 1, unsure: 1, unmeasured: 2 }, { here: 5, there: 5, onlyHere: 0, onlyThere: 0, changed: 0 }]);
+    assert.equal(modelDiff.within(got, new Set([two.id])).anew.unsure, 1);
+  });
+
   test('model compare: two versions are paired by surface when the files write a shape otherwise, layers by name, and the last choice is left open (P-1938)', async (assert) => {
     const pairs = D.require('data/diff-pairs'); const at = (x) => [x, 0, 0, 1, 0, 0, 0, 0, 1];
     const of = (guid, o = {}) => Object.assign({ guid, id: Number(guid.slice(1)), typ: 'IfcCourse', name: '', tag: '', mark: guid, place: at(0) }, o);
@@ -113,6 +143,8 @@
     const got = await pairs.pair([of('a1'), of('a2', { name: 'Slitlager' })], [of('b1'), of('b2', { name: 'Slitlager' }), of('b3', { name: 'Bindlager' })], measure);
     assert.deepEqual(got.pairs, [{ here: 'a1', there: 'b1', sure: true, why: 'place' }, { here: 'a2', there: 'b2', sure: false, why: 'shape' }]);
     const alike = await pairs.pair([of('a1', { mark: 'm' }), of('a2', { mark: 'm' })], [of('b1', { mark: 'm' }), of('b2', { mark: 'm' })], null); assert.deepEqual(alike.pairs, [], 'two in one place');
+    const twins = await pairs.pair([of('a1', { mark: 'm', tag: 'T' }), of('a2', { mark: 'm' })], [of('b1', { mark: 'm' }), of('b2', { mark: 'm', tag: 'T' })], null); assert.deepEqual(twins.pairs.map((x) => [x.here, x.there, x.sure, x.why]), [['a1', 'b2', true, 'place'], ['a2', 'b1', true, 'place']], 'the Tag tells one, and the other is the last one left');
+    const named = await pairs.pair([of('a1', { name: 'V', mark: undefined }), of('a2', { name: 'V', typ: 'IfcWall' })], [of('b1', { name: 'V', mark: undefined }), of('b2', { name: 'V', typ: 'IfcWall' })], null, true); assert.deepEqual(named.pairs.map((x) => [x.sure, x.why]), [[true, 'name'], [false, 'name']], 'a name alone says less of what has a shape');
     assert.deepEqual((await pairs.pair([of('a1', { mark: 'm' })], [of('b1', { mark: 'm', place: at(3000) })], null)).pairs, [], 'too far off to be the same');
     const many = (p, n) => Array.from({ length: n }, (_x, i) => of(p + (i + 1), { mark: 'm', place: at(i * 2) })); const t0 = performance.now(); const all = await pairs.pair(many('a', 20000), many('b', 20000), null);
     assert.equal(all.pairs.length, 20000); return Math.round(performance.now() - t0) + ' ms for 20 000';
@@ -129,7 +161,7 @@
       assert.ok(d.remade.name >= 4, 'the site, building and storeys by name: ' + JSON.stringify(d.remade));
       assert.equal(d.counts.onlyHere + d.counts.onlyThere, 0, 'nothing taken for new or deleted');
       // Each new GlobalId stands in one place, Samma del, nytt id, and only what differs otherwise is among the changed (G663).
-      assert.ok(d.renewed.length === d.remade.tag + d.remade.name && d.renewed.every((e) => e.sure && ['tag', 'name'].includes(e.why) && e.guidThere.startsWith('1Remadeguid1')), JSON.stringify(d.renewed));
+      assert.ok(d.renewed.filter((e) => e.why !== 'place').length === d.remade.tag + d.remade.name && d.renewed.every((e) => e.sure && ['tag', 'name', 'place'].includes(e.why) && e.guidThere.startsWith('1Remadeguid1')), JSON.stringify(d.renewed));
       assert.ok(d.counts.changed === 1 && !d.changed.some((e) => e.fields.some((f) => f.name === 'GlobalId')), JSON.stringify(d.changed));
       const moved = d.changed.filter((e) => e.fields.some((f) => f.name === 'placering'));
       assert.deepEqual(moved.map((e) => e.namn), ['Vägg 1.2'], 'the wall moved 250 mm');

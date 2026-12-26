@@ -22,6 +22,7 @@
         stop() { if (!stopping) return; say(t('compare.stopping')); stopping.abort(); },
         /** data/model-diff's onProgress. @param {any} p */
         tell(p) {
+          if (p && p.phase === 'core') say(t('compare.anew.core'));
           if (p && (p.phase === 'shapes' || p.phase === 'measures') && p.total) say(t(p.phase === 'measures' ? 'compare.anew.phase' : 'compare.shapes.phase', { done: i18n.formatNumber(p.done), total: i18n.formatNumber(p.total) }));
         },
         /** The line, with Avbryt while something can be stopped. @returns {HTMLElement} */
