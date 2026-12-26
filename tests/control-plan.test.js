@@ -992,6 +992,9 @@
       const said = card.querySelector('[data-control-done]').closest('.dm-card-said'); assert.ok(said && getComputedStyle(said).position === 'sticky', 'in sight');
       const head = Array.from(card.querySelectorAll('.dm-control-table th')).find((x) => x.textContent === t('controlplan.mark.faults')); assert.ok(head && getComputedStyle(head).whiteSpace === 'normal', 'the heading wraps');
       const scroll = card.querySelector('.dm-control-scroll'); assert.ok(innerWidth < 1380 || scroll.scrollWidth <= scroll.clientWidth + 1, `the table fits its card: ${scroll.scrollWidth}/${scroll.clientWidth}`);
+      // In a card as narrow as a phone's the words stay whole and the buttons in sight leave room for the text.
+      scroll.style.width = '322px'; const cell = scroll.querySelector('[data-control-point] > tr > td:nth-child(3)'); cell.textContent = 'Kontrollansvarig'; const words = document.createRange(); words.selectNodeContents(cell); const acts = scroll.querySelector('[data-control-point] > tr > td:last-child');
+      assert.ok(words.getClientRects().length === 1 && cell.scrollWidth <= cell.clientWidth + 1 && acts.getBoundingClientRect().width < 80 && acts.getBoundingClientRect().right <= scroll.getBoundingClientRect().right + 1, `the buttons are ${Math.round(acts.getBoundingClientRect().width)} px wide`); scroll.style.width = '';
     });
     let points = await plan.list(id);
     assert.deepEqual(points.map((x) => x.title), names, 'a point per specification');

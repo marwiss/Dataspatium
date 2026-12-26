@@ -1451,7 +1451,7 @@
           p && p.icdd && wiz.options.format === 'icdd' ? D.require('ui/import/icdd-view').documents(ui, wiz.file, p.icdd, { open: (f) => chooseFiles([f]), several: (files) => sortChosen(files), failed: (err) => { wiz.error = errorText(err); render(); } }) : null,
           p && p.dataRows.length ? h('h3', { text: t('import.preview', { n: p.dataRows.length }) }) : null,
           p && p.columns.length ? previewTable(p) : h('p', { class: 'dm-help', text: wiz.busy ? t('common.loading') : viaR ? t('import.r.nopreview') : t('import.no.rows') }));
-        return h('div', { class: 'dm-two-col' }, left, right);
+        return h('div', { class: 'dm-two-col-box' }, h('div', { class: 'dm-two-col' }, left, right));
       }
 
       /** Whether the previewed file is an IFC file taken in with the choices of ui/import/model-intake-form (an IFCX file is not). */
