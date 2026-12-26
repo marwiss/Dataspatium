@@ -2282,7 +2282,7 @@ Argument:
 - `rooms` (lista, får utelämnas): bara de här rummen, med nummer och namn så som list_rooms har dem; null för alla.
 - `sides` (lista, får utelämnas): för walls: bara de som ligger mot norr, öster, söder eller väster (n, e, s, w); null för alla.
 - `per_sheet` (heltal, får utelämnas): högst så många ritningar på ett blad, lagda i ett rutnät; null för 1, och för walls alla i ett rum.
-- `name` (text, får utelämnas): ritningarnas namn som ett mönster med {storey}, {room}, {side}, {detail} (platsen på bladet: 1, 2 …) och {n} (bladets nummer; {nnn} för 001); en väggs namn skrivs på bladet, de andras står i listorna och PDF-filen; null för appens egna.
+- `name` (text, får utelämnas): ritningarnas namn som ett mönster med {storey}, {room}, {side}, {detail} (platsen på bladet: 1, 2 …) och {n} (bladets nummer; {nnn} för 001); namnet skrivs på bladet; null för appens egna.
 - `start` (heltal, får utelämnas): numret {n} har på det första bladet; null för dess plats bland bladen.
 - `before` (heltal, får utelämnas): numret på bladet de läggs före; null för sist.
 
@@ -2317,7 +2317,7 @@ Argument:
 - `rooms` (lista, får utelämnas): bara de här rummen, med nummer och namn så som list_rooms har dem; null för alla.
 - `sides` (lista, får utelämnas): för walls: bara de som ligger mot norr, öster, söder eller väster (n, e, s, w); null för alla.
 - `per_sheet` (heltal, får utelämnas): högst så många ritningar på ett blad, lagda i ett rutnät; null för 1, och för walls alla i ett rum.
-- `name` (text, får utelämnas): ritningarnas namn som ett mönster med {storey}, {room}, {side}, {detail} (platsen på bladet: 1, 2 …) och {n} (bladets nummer; {nnn} för 001); en väggs namn skrivs på bladet, de andras står i listorna och PDF-filen; null för appens egna.
+- `name` (text, får utelämnas): ritningarnas namn som ett mönster med {storey}, {room}, {side}, {detail} (platsen på bladet: 1, 2 …) och {n} (bladets nummer; {nnn} för 001); namnet skrivs på bladet; null för appens egna.
 - `start` (heltal, får utelämnas): numret {n} har på det första bladet; null för dess plats bland bladen.
 - `before` (heltal, får utelämnas): numret på bladet de läggs före; null för sist.
 

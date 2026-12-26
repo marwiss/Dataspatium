@@ -127,6 +127,9 @@
     const codes = await nordic.loadKaavamaarayslaji();
     assert.ok(codes.size >= 260 && codes.get('asuinkerrostaloalue').kort === 'AK' && /Omr/.test(codes.get('asuinkerrostaloalue').sv), 'code list: ' + codes.size);
     const r = nordic.fromKaavatietomalli(FI(), { lang: 'sv', codes });
+    // The German names are the app's own (P-2907): every code has one, the code and the map letter stay, and the plan's own words are never translated.
+    assert.deepEqual(Array.from(codes.values()).filter((x) => !x.de || x.de === x.fi && !['Park', 'Sauna'].includes(x.de)).map((x) => x.kod), []);
+    const german = nordic.fromKaavatietomalli(FI(), { lang: 'de', codes }); assert.deepEqual([german.rows[1].beteckning, german.rows[1].kod, german.rows[1].formulering, german.plan.namn], ['AK', 'asuinkerrostaloalue', 'Gebiet für mehrgeschossige Wohnhäuser', nordic.fromKaavatietomalli(FI(), { lang: 'fi', codes }).plan.namn]);
     assert.equal(r.plan.land, 'FI'); assert.equal(r.plan.beteckning, 'AK-001847'); assert.equal(r.plan.namn, 'Detaljplan 1107'); assert.equal(r.plan.typ, 'Asemakaava'); assert.equal(r.plan.skala, '1:2000');
     const types = r.rows.map((x) => x.objekttyp);
     assert.deepEqual(types, ['planomrade', 'anvandning', 'egenskap', 'egenskap', 'anvandning', 'administrativ'], types.join(','));

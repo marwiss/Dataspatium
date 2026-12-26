@@ -355,7 +355,7 @@
           for (var d = 0; d <= ext[3] + 0.8; d += cell / 2) { var q = ext[2] + sgn * d; var k = at(t * co2 - q * si2, t * si2 + q * co2); if (k < 0) break; way.push(s * N + k); if (room[s * N + k] >= 0 && d >= ext[3]) { met = true; break; } }
           if (met) for (i = 0; i < way.length; i++) cells.push(way[i]);
         }
-        return cells;
+        cells.wide = ext[1] - ext[0]; return cells;
       };
       // The stairs: between two floors the cells of the lowest steps on the one and of the highest on the other. The flight between them
       // stands in the way on the lower storey, and is a hole in the upper one's floor.
@@ -409,6 +409,8 @@
       var g = layoutOf(input.cell || 0.1); var ends = endsOf(g.links); var open = g.open; var W = g.W; var N = g.N;
       var exitAt = new Map(); var count = storeys.map(function () { return 0; });
       storeys.forEach(function (st, s) { st.exits.forEach(function (d) { var cells = g.pass(s, d, 0.1); if (cells.length) count[s]++; cells.forEach(function (k) { open[k] = 1; if (!exitAt.has(k)) exitAt.set(k, d.id); }); }); });
+      // How wide the ways are (`widths`, P-2902): the doors by their cells, each with its own width.
+      var doorAt = new Map(); var wide = new Map(); if (input.widths) storeys.forEach(function (st, s) { st.doors.forEach(function (d) { var cells = g.pass(s, d, 0.1); wide.set(d.id, cells.wide); cells.forEach(function (k) { if (!doorAt.has(k)) doorAt.set(k, d.id); }); }); });
       var dist = new Int32Array(open.length).fill(-1);
       var around = function (c) { var x = (c % N) % W; var k = c % N; return [x > 0 ? c - 1 : -1, x < W - 1 ? c + 1 : -1, k >= W ? c - W : -1, k + W < N ? c + W : -1]; };
       /** The steps from the cells given to every cell not reached before, a stair costing four times its rise. */
@@ -427,21 +429,43 @@
       var byStair = new Set(only); if (only.length) spread(only);
       var far = g.rooms.map(function () { return { cell: -1, lost: 0, cells: 0, all: 0 }; });
       for (i = 0; i < g.room.length; i++) if (g.room[i] >= 0) { var f = far[g.room[i]]; f.all++; if (!open[i]) continue; f.cells++; if (dist[i] < 0) f.lost++; else if (f.cell < 0 || dist[i] > dist[f.cell]) f.cell = i; }
+      var SEEN = Math.round(3 / g.cell);
+      /** How far it is free to both sides of a cell along a line, three metres at most: within the cell's own room, or over all floor that is open. */
+      var across = function (c, ex, ey, own) {
+        var x0 = (c % N) % W + 0.5; var y0 = Math.floor((c % N) / W) + 0.5; var s0 = c - c % N; var n = 0;
+        for (var side = -1; side <= 1; side += 2) for (var t = 0; n < SEEN; t += 0.5) { var x = Math.floor(x0 + side * t * ex); var y = Math.floor(y0 + side * t * ey); if (x < 0 || y < 0 || x >= W || y * W + x >= N) break; var k = s0 + y * W + x; if (!open[k] || (own && g.room[k] !== g.room[c])) break; n += 0.5; }
+        return Math.min(SEEN, n) * g.cell;
+      };
+      /** Whether more than a tenth of a room's walls stand askew to the grid. */
+      var leans = new Map(); var askew = function (n) {
+        if (leans.has(n)) return leans.get(n); var all = 0; var off = 0; var b = g.rooms[n].r; var p = g.rooms[n].p;
+        for (var i = 0; i + 2 < b.ix.length; i += 3) { var top = -Infinity; var low = Infinity; for (var j = 0; j < 3; j++) { var z = b.pos[b.ix[i + j] * 3 + 2]; if (z > top) top = z; if (z < low) low = z; } if (top - low < 0.5) continue; for (j = 0; j < 3; j++) { var a = b.ix[i + j]; var c = b.ix[i + (j + 1) % 3]; if (Math.abs(b.pos[a * 3 + 2] - b.pos[c * 3 + 2]) > 0.01) continue; var dx = Math.abs(p[c * 2] - p[a * 2]); var dy = Math.abs(p[c * 2 + 1] - p[a * 2 + 1]); var l = Math.hypot(dx, dy); all += l; if (Math.min(dx, dy) > 0.05 * l) off += l; } }
+        leans.set(n, off > 0.1 * all); return off > 0.1 * all;
+      };
+      /** Notes what a way goes through: a door where the room ends, and the narrowest place of each room after the first. */
+      var note = function (seen, c, to, start, dir) {
+        if (g.room[c] !== g.room[to]) { var d = doorAt.has(to) ? doorAt.get(to) : doorAt.get(c); if (d !== undefined && seen.doors.indexOf(d) < 0) seen.doors.push(d); return; }
+        var r = g.room[to]; if (r < 0 || r === start) return; var h = seen.halls.get(r); if (!h) seen.halls.set(r, h = { low: Infinity, high: Infinity });
+        // Across the way as it goes, which lies along the grid: with walls askew to it a line can only be too long, so nothing is said of how narrow it is.
+        var ex = dir < 2 ? 0 : 1; var high = across(to, ex, 1 - ex, false); var low = askew(r) ? 0 : across(to, ex, 1 - ex, true);
+        h.low = Math.min(h.low, low); h.high = Math.min(h.high, high);
+      };
       /** The way from a cell, straight on as long as it leads nearer: the corners by storey, and how much it goes up or down. */
       var follow = function (c) {
-        var legs = [{ s: Math.floor(c / N), pts: [g.place(c)] }]; var level = 0; var steps = 0; var dir = -1; var guard = dist.length;
+        var legs = [{ s: Math.floor(c / N), pts: [g.place(c)] }]; var level = 0; var steps = 0; var dir = -1; var guard = dist.length; var start = g.room[c]; var seen = input.widths ? { doors: [], halls: new Map() } : null;
         while (dist[c] > 0 && guard--) {
           var next = around(c); var to = dir >= 0 && next[dir] >= 0 && dist[next[dir]] === dist[c] - 1 ? dir : -1; for (var j = 0; j < 4 && to < 0; j++) if (next[j] >= 0 && dist[next[j]] === dist[c] - 1) to = j;
-          if (to >= 0) { if (to !== dir && dir >= 0) legs[legs.length - 1].pts.push(g.place(c)); dir = to; c = next[to]; steps++; continue; }
+          if (to >= 0) { if (to !== dir && dir >= 0) legs[legs.length - 1].pts.push(g.place(c)); dir = to; if (seen) note(seen, c, next[to], start, dir); c = next[to]; steps++; continue; }
           var up = (ends.get(c) || []).find(function (e) { return e[0].from && e[0].from[1] === e[1] && e[0].from[2] === dist[c]; }); if (!up) break;
           legs[legs.length - 1].pts.push(g.place(c)); level += up[0].rise; c = up[0].from[0]; dir = -1; legs.push({ s: Math.floor(c / N), pts: [g.place(c)] });
         }
         legs[legs.length - 1].pts.push(g.place(c));
-        return { legs: legs, level: level, walk: steps * g.cell, exit: exitAt.has(c) ? exitAt.get(c) : null, stair: byStair.has(c) };
+        if (seen && exitAt.has(c) && seen.doors.indexOf(exitAt.get(c)) < 0) seen.doors.push(exitAt.get(c));
+        return { legs: legs, level: level, walk: steps * g.cell, exit: exitAt.has(c) ? exitAt.get(c) : null, stair: byStair.has(c), seen: seen };
       };
       return { storeys: storeys.map(function (st, s) { return { name: st.name, exits: count[s], cell: g.cell, rooms: g.rooms.map(function (r, n) { return [r, far[n]]; }).filter(function (x) { return x[0].s === s; }).map(function (x) {
         var f = x[1]; var found = f.cell >= 0 && f.lost < f.cells / 2; var way = found ? follow(f.cell) : null;
-        return { id: x[0].r.id, distance: way ? way.walk : null, level: way ? way.level : 0, exit: way ? way.exit : null, stair: !!way && way.stair, way: way ? way.legs : [], area: f.all * g.cell * g.cell };
+        return { id: x[0].r.id, distance: way ? way.walk : null, level: way ? way.level : 0, exit: way ? way.exit : null, stair: !!way && way.stair, way: way ? way.legs : [], area: f.all * g.cell * g.cell, doors: way && way.seen ? way.seen.doors.map(function (id) { return { id: id, width: wide.get(id) }; }) : [], halls: way && way.seen ? Array.from(way.seen.halls, function (h) { return { id: g.rooms[h[0]].r.id, low: h[1].low, high: h[1].high }; }) : [] };
       }) }; }) };
     }
 
