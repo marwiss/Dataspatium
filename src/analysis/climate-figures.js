@@ -49,6 +49,11 @@
       await D.require('data/recipes').apply(id, 'climate_choice', { picks: JSON.stringify(given), basis: now.basis || '' }, { description: words.length ? D.t('commands.climate.step', { list: words.join('; ') }) : D.t('op.climate_choice') });
     }
     /**
+     * Keep what the person says for the climate tools as one step of the model's history, which undo takes back (data/climate-ops `climate_data`).
+     * @param {string} id @param {Record<string, Record<string, any>>} changes @param {string} words what the history says of it @param {string} [basis] the database, for the figures of the whole building
+     */
+    const keep = (id, changes, words, basis = '') => D.require('data/recipes').apply(id, 'climate_data', { changes: JSON.stringify(changes), basis }, { description: words });
+    /**
      * The whole life of the building on top of `of`'s rows, by what the person has entered in the view Hela livscykeln.
      * @param {string} id @param {any} now of's @param {{household?: boolean}} [o] `household` false leaves out the energy written in the tool Energi unless it is of typical use: what one household uses may be personal data
      * @returns {Promise<{withheld: boolean, built: any, input: any, elements: any[], choice: any, site: any, outside: any}>} `built` climate-life build's, `outside` what is told of IsExternal, of what stands too
@@ -61,6 +66,6 @@
       const input = { rows: now.rows.concat(stands.rows), lives, parents, entries, choice, siteEnergy: declaration.energyOf(site, db), area: declaration.areaOf(site, area).value, db, told, model, given };
       return { withheld: withheld && choice.energy.some((/** @type {any} */ e) => e.carrier), built: await turns.through(life.buildSteps(input), turns.SHORT), input, elements, choice, site, outside: now.decided.outside.why ? now.decided.outside : stands.outside || now.decided.outside };
     }
-    return { valueOf, of, inSum, said, choose, wholeLife };
+    return { valueOf, of, inSum, said, choose, keep, wholeLife };
   });
 })();

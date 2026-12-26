@@ -281,6 +281,62 @@
           return { dataset: d.name, changed: changes.map((c) => { const p = after.picked.get(c.m.key); return { key: c.m.key, material: c.m.label, from: c.from, to: p && p.resource ? p.resource.name : null, lacks: after.why.get(c.m.key) || null }; }), lacking: after.why.size };
         },
       });
+      /** What the life cycle is told, each part read out of its JSON and tried as the views try it, in the order it was given. @param {any} a the command's arguments */
+      async function lifeAsked(a) {
+        const d = await building(a.dataset); const kit = await climateKit(); const now = await materials(kit, d.id); const life = D.require('analysis/climate-life'); const service = D.require('analysis/service-life'); const { declaration } = kit; const { basis } = now;
+        const has = (x) => !!x && typeof x === 'object' && !Array.isArray(x); const wrong = (name, key, p) => { throw new Error(`${name}: ${t(key, p)}`); };
+        const parts = ['declarations', 'materials', 'lives', 'building'].map((k) => { let v = {}; if (a[k]) try { v = JSON.parse(a[k]); } catch (_e) { v = null; } if (!has(v)) throw new Error(t('commands.err.climate.life.empty')); return Object.entries(v); }); const [declared, entered, lived, whole] = parts;
+        if (!parts.some((x) => x.length)) throw new Error(t('commands.err.climate.life.empty'));
+        const materialOf = (ref) => { const list = now.list.filter((m) => m.key === ref); const by = list.length ? list : now.list.filter((m) => m.label === ref); if (by.length !== 1) throw new Error(t('commands.err.climate.material', { name: ref })); return by[0]; };
+        const num = (v, digits = 6) => D.require('ui/i18n').formatNumber(v, { maximumFractionDigits: digits }); const none = t('commands.climate.life.none'); const text = (v) => String(v === null || v === undefined ? '' : v).trim(); const words = (...list) => list.filter(Boolean).join(', ');
+        const unitOf = (name, v) => { const u = v === undefined || v === null ? 'kg' : String(v); if (!life.UNITS.includes(u)) wrong(name, 'commands.err.climate.life.unit', { list: life.UNITS.join(', ') }); return u; };
+        const indicatorOf = (name, v) => (declaration.INDICATORS.includes(v) ? v : wrong(name, 'commands.err.climate.life.indicator', { list: declaration.INDICATORS.join(', ') })); const years = (n) => t('commands.climate.life.years', { n: num(n) });
+        const saidOf = { epd: (e) => (e ? words(e.number, e.perUnit === null || e.perUnit === undefined ? '' : `${life.nameOf('a1a3')} ${num(e.perUnit)} kg CO₂e/${e.unitId}`, e.indicator) : none),
+          life: (e) => (e ? words(e.source, ...Object.entries(e.values).map(([k, v]) => `${life.nameOf(k)} ${num(v)} kg CO₂e/${e.unitId}`), e.indicator, e.life ? years(e.life) : '') : none),
+          lives: (e) => (e ? words(years(e.life), e.source) : none), building: (rows) => (rows && rows.length ? rows.map((o) => words(`${o.amount === null ? '–' : num(o.amount)} kg CO₂e${o.per === 'm2' ? '/m²' : ''}`, o.source)).join('; ') : none) };
+        const changes = /** @type {any[]} */ ([]); const put = (part, key, name, from, to) => { if (changes.some((c) => c.part === part && c.key === key)) throw new Error(t('commands.err.climate.life.twice', { name })); changes.push({ part, key, name, to, from: saidOf[part](from), said: saidOf[part](to) }); };
+        const [epds, entries, service_, choice] = await Promise.all([declaration.epds(d.id), life.entries(d.id), service.choice(d.id), life.choice(d.id, basis)]);
+        for (const [ref, v] of declared) {
+          const m = materialOf(ref); if (v === null) { put('epd', m.key, m.label, epds[m.key], null); continue; }
+          if (!has(v) || !text(v.number)) wrong(m.label, 'climate.epd.err.number'); if (!Number.isFinite(v.value)) wrong(m.label, 'climate.epd.err.value');
+          // That a declaration has been reviewed is the person's own word, which they give in Klimatpåverkan.
+          put('epd', m.key, m.label, epds[m.key], { number: text(v.number), perUnit: v.value, unitId: unitOf(m.label, v.unit), indicator: indicatorOf(m.label, v.indicator), reviewed: false, waste: v.for_waste === true });
+        }
+        for (const [ref, v] of entered) {
+          const m = materialOf(ref); if (v === null) { put('life', m.key, m.label, entries[m.key], null); continue; }
+          if (!has(v)) wrong(m.label, 'climate.life.err.none'); const values = has(v.values) ? v.values : {}; const lives = v.service_life !== null && v.service_life !== undefined;
+          for (const [k, x] of Object.entries(values)) { if (!life.FIELDS.includes(k)) wrong(m.label, 'commands.err.climate.life.module', { name: k, list: life.FIELDS.join(', ') }); if (!Number.isFinite(x)) wrong(m.label, 'climate.life.err.number'); }
+          const any = Object.keys(values).length > 0; if (!any && !lives) wrong(m.label, 'climate.life.err.none'); if (lives && !service.lifeOf(v.service_life)) wrong(m.label, 'climate.life.err.life'); if (!text(v.source)) wrong(m.label, 'climate.life.err.source');
+          put('life', m.key, m.label, entries[m.key], life.cleanEntry({ kind: v.kind, source: v.source, unitId: unitOf(m.label, v.unit), indicator: any ? indicatorOf(m.label, v.indicator) : '', noBio: v.no_biogenic === true, life: v.service_life, values }));
+        }
+        if (lived.length) {
+          const groups = await service.read(d.id); const nameOf = (g) => g.typnamn || g.typ;
+          for (const [ref, v] of lived) {
+            const list = groups.filter((g) => g.key === ref); const by = list.length ? list : groups.filter((g) => nameOf(g) === ref); if (by.length !== 1) throw new Error(t('commands.err.climate.life.group', { name: ref, list: groups.slice(0, 20).map(nameOf).join(', ') }));
+            const [g] = by; const was = service_.lives[g.key] ? { life: service_.lives[g.key], source: service.sourceOf(g, service_) } : null; if (v === null) { put('lives', g.key, nameOf(g), was, null); continue; }
+            if (!has(v) || !service.lifeOf(v.years)) wrong(nameOf(g), 'climate.life.err.life'); if (!text(v.source)) wrong(nameOf(g), 'climate.life.err.source'); put('lives', g.key, nameOf(g), was, { life: v.years, source: text(v.source) });
+          }
+        }
+        for (const [module, v] of whole) {
+          if (!life.OWN.includes(module)) throw new Error(t('commands.err.climate.life.module', { name: module, list: life.OWN.join(', ') })); const name = life.nameOf(module); const was = choice.own.filter((o) => o.module === module); if (v === null) { put('building', module, name, was, null); continue; }
+          if (!has(v) || !Number.isFinite(v.kg)) wrong(name, 'climate.life.err.number'); if (!text(v.source)) wrong(name, 'climate.life.err.source');
+          put('building', module, name, was, [{ module, amount: v.kg, per: v.per_m2 === true ? 'm2' : 'all', kind: v.kind === 'default' ? 'default' : 'own', source: text(v.source) }]);
+        }
+        return { d, kit, now, changes };
+      }
+      const lineOf = (c) => t('commands.climate.life.line', { part: t('commands.climate.life.' + c.part), name: c.name, to: c.said, from: c.from });
+      define({
+        name: 'change_climate_life_cycle',
+        /** Each value with its source, and what was there before, for the one who approves it. */
+        async explain(a) { const { changes } = await lifeAsked(a); return { steps: changes.map((c, i) => ({ n: String(i + 1), title: lineOf(c), args: {} })) }; },
+        async run(a) {
+          const { d, kit, now, changes } = await lifeAsked(a); const by = /** @type {Record<string, Record<string, any>>} */ ({}); for (const c of changes) (by[c.part] = by[c.part] || {})[c.key] = c.to;
+          await kit.figures.keep(d.id, by, t('commands.climate.life.step', { list: changes.map(lineOf).join('; ') }).slice(0, 2000), now.basis);
+          const figures = await figuresOf(kit, d.id, 'conservative'); const after = await kit.figures.wholeLife(d.id, figures, { household: false });
+          /** Why a declaration that was given does not count, or null: under the rules it may have to be reviewed, or measure something else. */ const noteOf = (c) => { const r = c.part === 'epd' && c.to ? figures.rows.find((x) => x.key === c.key && x.epdReason) : null; return r ? t('climate.epd.why.' + r.epdReason) : null; };
+          return { dataset: d.name, changed: changes.map((c) => ({ part: { epd: 'declarations', life: 'materials' }[c.part] || c.part, name: c.name, from: c.from, to: c.said, note: noteOf(c) })), open: D.require('analysis/climate-life').open(after.built).map((x) => x.text) };
+        },
+      });
     }
     return { add, GROUPS };
   });

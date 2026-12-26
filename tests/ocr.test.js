@@ -43,6 +43,7 @@
     }
   }
   const buttonIn = (el, text) => Array.from(el.querySelectorAll('dm-button')).find((b) => b.getAttribute('label') === text);
+  /** The language the person chose last, which the dialog keeps: put back when the tests are done. */ const languageBefore = localStorage.getItem('dataspatium.ocr.language');
   const openDialog = () => document.querySelector('dialog[open]');
   /** Text drawn as a picture, large enough for the real engine too. */
   function drawn(lines, width = 1400, height = 600) {
@@ -422,6 +423,7 @@
 
   // Last, so that what the live tests made goes too.
   test('ocr: cleanup', async () => {
+    if (languageBefore === null) localStorage.removeItem('dataspatium.ocr.language'); else localStorage.setItem('dataspatium.ocr.language', languageBefore);
     for (const id of created) { try { await datasets.remove(id); } catch (_err) { /* already gone */ } }
     return 'ok';
   });

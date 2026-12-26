@@ -2041,6 +2041,36 @@ await dm_run("change_climate_data", dataset="Huset", resources="{\"Betong\": \"6
 dm_run("change_climate_data", dataset = "Huset", resources = "{\"Betong\": \"6000000001\"}")
 ```
 
+### change_climate_life_cycle
+
+Sets the data for the climate calculation of a model's whole life.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `declarations` (text, may be left out): JSON: {"the material's key or name" (list_climate_materials): {"number", "value": kg CO2e per unit for A1-A3, "unit": kg, m3, m2 or st, "indicator": GWP-GHG, GWP-fossil or GWP-total, "for_waste": true when it counts for the waste too} or null}.
+- `materials` (text, may be left out): JSON: {"the material's key or name": {"source", "kind": epd or default, "unit", "indicator", "no_biogenic": true when the product holds no biogenic carbon, "service_life": whole years, "values": {module: kg CO2e per unit}} or null}; modules a1a3, a4, a5, b1, b2, b3, c1, c2, c3, c4, d1.
+- `lives` (text, may be left out): JSON: {"the type's name, or the IFC class of elements without a type": {"years": whole years, "source"} or null}.
+- `building` (text, may be left out): JSON: {module: {"kg": kg CO2e, "per_m2": true when it is per square metre of gross floor area, "kind": own or default, "source"} or null}; modules b1, b2, b3, b4, c1, c2, c3, c4, d1.
+
+Answer: `dataset`, `changed`, `open`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run change_climate_life_cycle --args '{"dataset": "Huset", "declarations": null, "materials": "{\"Betong\": {\"source\": \"EPD 123\", \"kind\": \"epd\", \"unit\": \"kg\", \"indicator\": \"GWP-GHG\", \"service_life\": 60, \"values\": {\"c3\": 0.01}}}", "lives": null, "building": null}'
+```
+
+```python
+await dm_run("change_climate_life_cycle", dataset="Huset", declarations=None, materials="{\"Betong\": {\"source\": \"EPD 123\", \"kind\": \"epd\", \"unit\": \"kg\", \"indicator\": \"GWP-GHG\", \"service_life\": 60, \"values\": {\"c3\": 0.01}}}", lives=None, building=None)
+```
+
+```r
+dm_run("change_climate_life_cycle", dataset = "Huset", declarations = NULL, materials = "{\"Betong\": {\"source\": \"EPD 123\", \"kind\": \"epd\", \"unit\": \"kg\", \"indicator\": \"GWP-GHG\", \"service_life\": 60, \"values\": {\"c3\": 0.01}}}", lives = NULL, building = NULL)
+```
+
 ### check_model_changes
 
 Tries modelling steps without changing the model.

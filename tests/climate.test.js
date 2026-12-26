@@ -25,7 +25,7 @@
   const datasets = D.require('data/datasets');
   const idb = D.require('platform/storage/idb');
   const BASE = 'dataspatium-asset://tests/klimat';
-  const KEYS = ['klimat:databas', 'klimat:resurser', 'klimat:kategorier', 'klimat:epd', 'klimat:byggplats'];
+  const KEYS = ['klimat:databas', 'klimat:resurser', 'klimat:kategorier', 'klimat:epd', 'klimat:byggplats', 'klimat:tidigare'];
   const created = [];
   const saved = {};
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
