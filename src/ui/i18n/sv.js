@@ -13519,6 +13519,7 @@
     'commands.do.add_underlay': 'Lägg {name} som underlag i modellen',
     'commands.do.list_underlays': 'Lista modellens underlag',
     'commands.do.delete_underlay': 'Ta bort ett underlag ur modellen',
+    'commands.do.read_drawing_heights': 'Läs höjder ur sektioner och fasader',
     'commands.do.read_drawing_look': 'Läs av utseendet på ett underlag',
     'commands.do.change_drawing_look': 'Ändra utseendet på ritningarna',
     'commands.do.read_drawing_parts': 'Läs byggdelar ur ett underlag',

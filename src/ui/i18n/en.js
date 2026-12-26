@@ -13497,6 +13497,7 @@
     'commands.do.add_underlay': 'Lay {name} under the model',
     'commands.do.list_underlays': 'List the model’s underlays',
     'commands.do.delete_underlay': 'Take an underlay away from the model',
+    'commands.do.read_drawing_heights': 'Read heights out of sections and elevations',
     'commands.do.read_drawing_look': 'Read the look of an underlay',
     'commands.do.change_drawing_look': 'Change the look of the drawings',
     'commands.do.read_drawing_parts': 'Read building parts out of an underlay',
