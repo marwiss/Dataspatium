@@ -400,7 +400,7 @@
         + (op.cant ? (op.cant.length ? t('ai.change.alignment.cant', { n: op.cant.length }) : t('ai.change.alignment.nocant')) : '');
       const offsets = (op) => (op.offset_lateral ? t(op.offset_lateral > 0 ? 'ai.change.along.left' : 'ai.change.along.right', { d: fmt(Math.abs(op.offset_lateral)) }) : '') + (op.offset_vertical ? t(op.offset_vertical > 0 ? 'ai.change.along.up' : 'ai.change.along.down', { d: fmt(Math.abs(op.offset_vertical)) }) : '') + (op.follow ? t('ai.change.along.follow.' + op.follow) : '');
       /** A surface feature's kind in words, or as the file says it when the app has none. @param {any} op */
-      const wordFor = (op) => { const key = 'model.edit.roadmark.kind.' + op.kind; const word = t(key); return word === key ? op.object_type || op.kind : word.toLowerCase(); };
+      const wordFor = (op) => { const key = 'model.edit.roadmark.kind.' + op.kind; const word = t(key); return word === key ? op.object_type || op.kind : D.inline(word); };
       /** How wide the ground across a line is, from the narrowest to the widest. @param {number[][][]} rows */
       const widthsOf = (rows) => { const all = rows.map((r) => { const x = r.map((p) => p[0]); return Math.round((Math.max(...x) - Math.min(...x)) * 100) / 100; }); const [lo, hi] = [Math.min(...all), Math.max(...all)]; return lo === hi ? fmt(lo) : `${fmt(lo)}–${fmt(hi)}`; };
       const DESCRIBE = {

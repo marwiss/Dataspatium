@@ -18,7 +18,7 @@
     const ONLY_LETTERS = /^[xyen]$/i;
     /** Names that say latitude and longitude, and names of a height: a survey has x, y and z, or east, north and height, often in a system of its own from zero. */
     const DEGREES = /^(lon|long|lng|lat|longitude?|latitude?)(_wgs84)?$/i;
-    const HEIGHT = /^(z|h|höjd|hojd|height|elevation|altitude|z_koord|zkoord|z-koord|høyde|højde|korkeus|kote|rh ?2000|nn2000)([ _(\[].*)?$/i;
+    const HEIGHT = /^(z|h|höjd|hojd|höhe|hoehe|height|elevation|altitude|z_koord|zkoord|z-koord|høyde|højde|korkeus|kote|rh ?2000|nn2000)([ _(\[].*)?$/i;
 
     const within = (r, low, high) => r.min >= low && r.max <= high;
     const range = (list) => list.reduce((r, v) => ({ min: Math.min(r.min, v), max: Math.max(r.max, v) }), { min: Infinity, max: -Infinity });

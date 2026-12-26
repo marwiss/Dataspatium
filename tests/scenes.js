@@ -632,7 +632,7 @@
       } },
       { name: 'k182-ror-sagt', take: ['core182', 'core 1.82: after F'], at: [['anteckningarna', "const said = Array.from(panel.el", "Object.assign(panel.el.style, { position: 'fixed', inset: '0 auto 0 0', width: '420px', padding: '16px', overflow: 'auto', background: 'var(--dm-bg)', zIndex: '9000' });", '[data-ai-notes]']] },
       { name: 'k182-norr', async run() {
-        const text = D.require('tests/fixtures/core182').house.replace(/0\.4597049655923278,0\.8880717001513767/g, '0.5,0.866025403784439'); await s.open(await s.model(text, 'Huset med kartans norr'));
+        const text = D.require('tests/fixtures/core182').house.replace(/0\.4597049655923278,0\.8880717001513767/g, '0.5,0.866025403784439'); await s.draw(await s.model(text, 'Huset med kartans norr'));
         await until(() => q('[data-georef-normalize]'), 'Skriv sant norr'); await wait(300); await shot('kartans-norr', { show: '[data-georef-normalize]' }); press('[data-georef-normalize]'); await until(() => q('[data-ai-changes] li'), 'the step'); await wait(400); await shot('steget', { show: '.dm-right [data-ai-changes]' });
       } },
       // The core 1.84.0: curved sides of a slab and a flat roof, walls like the marked one, a straight wall bent and a handrail's measures in the inspector.

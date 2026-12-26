@@ -106,6 +106,16 @@
     return 'ok';
   });
 
+  test('schedule files: a German table is read with its days, lengths and links as German programs write them (P-2732)', async (assert) => {
+    await load();
+    const [p] = D.require('io/schedule-files').readTable(['Nr.', 'Eindeutige Nr.', 'Vorgangsname', 'Dauer', 'Anfang', 'Ende', 'Vorgänger', '% Abgeschlossen', 'Meilenstein'], [[1, 40, 'Rohbau', '5 Tage', 'Mo 01.03.27', 'Fr 05.03.27', null, '50 %', 'Nein'],
+      [2, 41, 'Dach', '3 Tage?', 'Mo 08.03.2027', '', '1EA+2 Tage', '0%', 'Nein'], [3, 42, 'Übergabe', '0 Tage', '10.03.2027', '', '2EE', '0%', 'Ja']], 'Plan');
+    assert.deepEqual(p.tasks.map((k) => [k.uid, k.name, k.start, k.finish, k.done, k.milestone, k.after]), [['40', 'Rohbau', '2027-03-01', '2027-03-05', 0.5, false, []], ['41', 'Dach', '2027-03-08', '2027-03-10', 0, false, [{ from: 0, type: 'FINISH_START', lag: 2 }]],
+      ['42', 'Übergabe', '2027-03-10', '', 0, true, [{ from: 1, type: 'FINISH_FINISH', lag: 0 }]]]);
+    assert.deepEqual(sorted(p.notes), {});
+    return 'ok';
+  });
+
   test('schedule import: a new schedule becomes steps in an order any part of which can be taken, and the write tools take them', async (assert) => {
     await load();
     const files = D.require('io/schedule-files'); const importer = D.require('data/schedule-import'); const w = D.require('ai/write-tools');

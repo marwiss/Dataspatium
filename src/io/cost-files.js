@@ -21,22 +21,23 @@
      */
     // eslint-disable-next-line no-control-regex
     const clean = (v) => String(v === undefined || v === null ? '' : v).replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim().slice(0, LIMITS.text).trim();
-    /** What a column may be called, the likeliest first: in Swedish, English, Danish and Norwegian. */
+    /** What a column may be called, the likeliest first: in Swedish, English, German, Danish and Norwegian. */
     const NAMES = {
       guid: ['globalid', 'guid', 'ifcguid'],
-      code: ['beteckning', 'identification', 'kod', 'code', 'post nr', 'postnr', 'postnummer', 'item no', 'nr', 'no', 'pos', 'position', 'littera', 'id', 'post'],
-      name: ['namn', 'name', 'benämning', 'postnamn', 'item', 'text', 'beskrivning', 'description', 'aktivitet', 'activity', 'navn', 'betegnelse', 'beskrivelse', 'byggdel', 'resurs', 'post'],
-      quantity: ['mangd', 'mängd', 'quantity', 'qty', 'antal', 'mängder', 'mengde', 'mængde'],
-      unit: ['enhet', 'unit', 'enh', 'sort', 'enhed', 'uom'],
-      rate: ['a pris', 'apris', 'a priser', 'enhetspris', 'pris/enhet', 'pris per enhet', 'unit price', 'unit rate', 'unit cost', 'rate', 'pris', 'price', 'enhedspris'],
-      total: ['summa', 'belopp', 'total', 'totalt', 'sum', 'kostnad', 'cost', 'amount', 'total cost', 'beløb', 'beløp'],
-      level: ['niva', 'nivå', 'level', 'niveau'], parent: ['del av', 'parent', 'överordnad', 'del af'], category: ['kostnadsslag', 'kategori', 'category', 'slag'], currency: ['valuta', 'currency'],
+      code: ['beteckning', 'identification', 'kod', 'code', 'post nr', 'postnr', 'postnummer', 'item no', 'nr', 'no', 'pos', 'position', 'littera', 'id', 'oz', 'ordnungszahl', 'positionsnummer', 'pos nr', 'kennung', 'kennzeichen', 'post'],
+      name: ['namn', 'name', 'benämning', 'postnamn', 'item', 'text', 'beskrivning', 'description', 'aktivitet', 'activity', 'navn', 'betegnelse', 'beskrivelse', 'byggdel', 'resurs', 'bezeichnung', 'kurztext', 'leistung', 'beschreibung', 'bauteil', 'langtext', 'post'],
+      quantity: ['mangd', 'mängd', 'quantity', 'qty', 'antal', 'mängder', 'mengde', 'mængde', 'menge', 'anzahl', 'stückzahl'],
+      unit: ['enhet', 'unit', 'enh', 'sort', 'enhed', 'uom', 'einheit', 'mengeneinheit', 'me', 'eh'],
+      rate: ['a pris', 'apris', 'a priser', 'enhetspris', 'pris/enhet', 'pris per enhet', 'unit price', 'unit rate', 'unit cost', 'rate', 'pris', 'price', 'enhedspris', 'einheitspreis', 'ep', 'preis je einheit', 'preis pro einheit', 'preis/einheit', 'preis'],
+      total: ['summa', 'belopp', 'total', 'totalt', 'sum', 'kostnad', 'cost', 'amount', 'total cost', 'beløb', 'beløp', 'gesamtpreis', 'gp', 'gesamtbetrag', 'gesamtkosten', 'gesamt', 'betrag', 'summe', 'kosten'],
+      level: ['niva', 'nivå', 'level', 'niveau', 'ebene', 'stufe'], parent: ['del av', 'parent', 'överordnad', 'del af', 'teil von', 'übergeordnet'], category: ['kostnadsslag', 'kategori', 'category', 'slag', 'kostenart', 'kategorie', 'kostengruppe'], currency: ['valuta', 'currency', 'währung'],
     };
     /** Units as they are written, as the operations write them. */
     const UNITS = { m: 'm', lm: 'm', lpm: 'm', löpm: 'm', löpmeter: 'm', meter: 'm', m2: 'm2', 'm²': 'm2', kvm: 'm2', 'm^2': 'm2', m3: 'm3', 'm³': 'm3', kbm: 'm3', 'm^3': 'm3', kg: 'kg', t: 't', ton: 't', tonne: 't', h: 'h', tim: 'h', timme: 'h', timmar: 'h', hour: 'h', hours: 'h',
-      time: 'h', timer: 'h', d: 'd', dag: 'd', dagar: 'd', day: 'd', days: 'd', st: 'pcs', styck: 'pcs', stk: 'pcs', pcs: 'pcs', pc: 'pcs', ea: 'pcs', each: 'pcs', no: 'pcs' };
-    /** A heading without its case, accents on a, dots and what stands in brackets. */
-    const heading = (v) => String(v === null || v === undefined ? '' : v).toLowerCase().replace(/[([].*?[)\]]/g, ' ').replace(/[àá]/g, 'a').replace(/[_\-.:\s]+/g, ' ').trim();
+      time: 'h', timer: 'h', d: 'd', dag: 'd', dagar: 'd', day: 'd', days: 'd', st: 'pcs', styck: 'pcs', stk: 'pcs', pcs: 'pcs', pc: 'pcs', ea: 'pcs', each: 'pcs', no: 'pcs',
+      lfm: 'm', lfdm: 'm', 'lfd m': 'm', 'lfd. m': 'm', 'lfd.m': 'm', qm: 'm2', cbm: 'm3', tonnen: 't', std: 'h', stunde: 'h', stunden: 'h', tag: 'd', tage: 'd', stück: 'pcs', stck: 'pcs' };
+    /** A heading without its case, accents on a, dots, what stands in brackets and the money it is in. */
+    const heading = (v) => String(v === null || v === undefined ? '' : v).toLowerCase().replace(/[([].*?[)\]]/g, ' ').replace(/[àá]/g, 'a').replace(/[_\-.:\s]+/g, ' ').trim().replace(/(\S) (?:in )?(?:eur|euro|€)$/, '$1');
     /** Which column is which. @param {any[]} row @returns {Record<string, number>} */
     function columnsOf(row) {
       const names = row.map(heading); const out = /** @type {Record<string, number>} */ ({});
@@ -46,19 +47,21 @@
       return out;
     }
     const usable = (c) => c.name !== undefined && (c.rate !== undefined || c.quantity !== undefined || c.total !== undefined);
-    /** A number of a cell: 1 234,50, 1.234,50, 1,234.50 or 1234.5, with or without a currency; null for anything else. @param {any} v @returns {number|null} */
-    function numberOf(v) {
+    /** A number written with a comma for its decimals, and one that its points may divide in thousands. */
+    const COMMA = /^[^,]*\d,\d{1,2}(?!\d)[^,]*$/; const THOUSANDS = /^-?[1-9]\d{0,2}\.\d{3}$/;
+    /** A number of a cell: 1 234,50, 1.234,50, 1,234.50 or 1234.5, with or without a currency; null for anything else. @param {any} v @param {boolean} [commas] whether the sheet writes decimals with a comma, so that 1.234 is a thousand and more @returns {number|null} */
+    function numberOf(v, commas = false) {
       if (typeof v === 'number') return Number.isFinite(v) ? v : null;
       let s = String(v === null || v === undefined ? '' : v).replace(/[\s\u00a0\u202f']/g, '').replace(/−/g, '-').replace(/^(?:sek|nok|dkk|eur|kr|€|\$|£)|(?:sek|nok|dkk|eur|kr\.?|:-|€|\$|£)$/gi, '');
       if (!/^-?[\d.,]+$/.test(s) || !/\d/.test(s)) return null;
       const comma = s.lastIndexOf(','); const dot = s.lastIndexOf('.');
       if (comma >= 0 && dot >= 0) s = comma > dot ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
       else if (comma >= 0) s = s.split(',').length > 2 ? s.replace(/,/g, '') : s.replace(',', '.');
-      else if (s.split('.').length > 2) s = s.replace(/\./g, '');
+      else if (s.split('.').length > 2 || (commas && THOUSANDS.test(s))) s = s.replace(/\./g, '');
       const n = Number(s); return Number.isFinite(n) ? n : null;
     }
     const unitOf = (text) => { const u = clean(text).toLowerCase().replace(/\.$/, ''); return !u ? '' : Object.prototype.hasOwnProperty.call(UNITS, u) ? UNITS[u] : null; };
-    const SUM = /^(?:del|slut)?(?:summa|total(?:t|en|summa)?|sum|subtotal|grand total)\b/i;
+    const SUM = /^(?:del|slut)?(?:summa|total(?:t|en|summa)?|sum|subtotal|grand total|(?:zwischen|teil|gesamt|end|netto|brutto)?summe|gesamt(?:betrag|kosten|preis)?|übertrag)(?![\p{L}\d])/iu;
 
     /** A sheet's rows as items. @param {any[][]} rows @param {string} name @param {string} [sheet] @returns {CostFile|null} null when it has no heading of a calculation */
     function readRows(rows, name, sheet = '') {
@@ -66,7 +69,9 @@
       for (let i = 0; i < Math.min(rows.length, LIMITS.top); i++) { const got = columnsOf(rows[i] || []); if (usable(got) && Object.keys(got).length > Object.keys(c).length) { at = i; c = got; } }
       if (at < 0) return null;
       if (rows.length - at - 1 > LIMITS.items) throw err('items', { n: LIMITS.items });
-      const cell = (r, key) => (c[key] === undefined ? null : r[c[key]]); const num = (r, key) => numberOf(cell(r, key));
+      const cell = (r, key) => (c[key] === undefined ? null : r[c[key]]); 
+      const commas = rows.slice(at + 1).some((r) => ['quantity', 'rate', 'total'].some((key) => typeof cell(r, key) === 'string' && COMMA.test(cell(r, key))));
+      const num = (r, key) => numberOf(cell(r, key), commas);
       const odd = (/** @type {any} */ r) => ['quantity', 'rate', 'total'].some((key) => /[^\s.–—-]/.test(clean(cell(r, key))) && num(r, key) === null);
       const out = { name, sheet, currency: '', items: /** @type {FileItem[]} */ ([]), sums: 0, unread: /** @type {number[]} */ ([]), columns: Object.fromEntries(Object.entries(c).map(([key, i]) => [key, clean(rows[at][i])])) };
       const levels = /** @type {Array<{level: number, i: number}>} */ ([]); const codes = new Map(); let nested = false;

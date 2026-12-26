@@ -16,27 +16,28 @@
     /** The kinds of 1 § in its order. */
     const KINDS = ['concrete', 'brick', 'ceramic', 'asphalt', 'bitumen', 'gypsum', 'wood', 'metal', 'glass', 'plastic', 'insulation', 'electric', 'mixed'];
     const ASBESTOS = 'asbestos';
-    /** Words in the Nordic languages and English: `word` whole, `edge` at a word's start or end, `any` anywhere. @type {Record<string, {word?: string[], edge?: string[], any?: string[]}>} */
+    /** Words in the Nordic languages, English and German, the app's own: `word` whole, `edge` at a word's start or end, `any` anywhere. @type {Record<string, {word?: string[], edge?: string[], any?: string[]}>} */
     const WORDS = {
-      concrete: { any: ['beton', 'concrete', 'steyp'] }, brick: { edge: ['tegl'], any: ['tegel', 'brick', 'tiili'] },
-      ceramic: { edge: ['kakel'], any: ['klinker', 'clinker', 'keramik', 'ceramic', 'keraami', 'kivennäislaat', 'mineralplatt', 'porslin', 'porcelain', 'posliini'] },
-      asphalt: { any: ['asfalt', 'asphalt'] }, bitumen: { any: ['bitum', 'takpapp', 'takfilt', 'kattohuopa'] }, gypsum: { edge: ['gips', 'gifs', 'gypsum', 'kipsi'], any: ['plasterboard'] },
-      wood: { word: ['lumber', 'clt', 'osb', 'mdf', 'hdf', 'glulam'], edge: ['trä', 'træ', 'wood', 'timber', 'virke', 'faner', 'fanér', 'spån', 'puu', 'timbur'], any: ['plywood', 'limträ', 'träfiber'] },
-      metal: { word: ['bly', 'lead', 'lyijy', 'tenn', 'sink'], edge: ['stål', 'stál', 'steel', 'järn', 'jern', 'iron', 'zink', 'zinc', 'plåt', 'teräs', 'rauta', 'brons', 'bronze'], any: ['metall', 'metal', 'aluminium', 'aluminum', 'koppar', 'kobber', 'copper', 'mässing', 'messing', 'brass', 'rostfri', 'stainless', 'kupari'] },
-      glass: { edge: ['glas', 'glass', 'gler', 'lasi'] },
-      plastic: { word: ['pvc', 'pe', 'pp', 'eps', 'xps', 'pur', 'pir', 'hdpe', 'ldpe', 'pex', 'pmma', 'abs'], any: ['plast', 'polyeten', 'polyethylen', 'polypropen', 'polypropylen', 'polystyren', 'polyuretan', 'polyurethan', 'polykarbonat', 'polycarbonate', 'vinyl', 'akryl', 'acrylic', 'nylon', 'muovi'] },
-      insulation: { word: ['eps', 'xps', 'pur', 'pir'], any: ['cellplast', 'polystyren', 'polyuretan', 'polyurethan'] },
-      mixed: { any: ['blandat', 'blandad', 'blandet', 'sekalai', 'mixed'] } };
+      concrete: { any: ['beton', 'concrete', 'steyp'] }, brick: { edge: ['tegl'], any: ['tegel', 'brick', 'tiili', 'ziegel'] },
+      ceramic: { edge: ['kakel', 'fliese', 'fliesen'], any: ['klinker', 'clinker', 'keramik', 'ceramic', 'keraami', 'kivennäislaat', 'mineralplatt', 'porslin', 'porcelain', 'posliini', 'porzellan', 'steinzeug', 'steingut'] },
+      asphalt: { any: ['asfalt', 'asphalt'] }, bitumen: { any: ['bitum', 'takpapp', 'takfilt', 'kattohuopa', 'dachpappe'] }, gypsum: { edge: ['gips', 'gifs', 'gypsum', 'kipsi'], any: ['plasterboard'] },
+      wood: { word: ['lumber', 'clt', 'osb', 'mdf', 'hdf', 'glulam'], edge: ['trä', 'træ', 'wood', 'timber', 'virke', 'faner', 'fanér', 'spån', 'puu', 'timbur', 'holz'], any: ['plywood', 'limträ', 'träfiber', 'furnier', 'spanplatte'] },
+      metal: { word: ['bly', 'lead', 'lyijy', 'tenn', 'sink', 'blei', 'zinn'], edge: ['stål', 'stál', 'steel', 'stahl', 'eisen', 'blech', 'järn', 'jern', 'iron', 'zink', 'zinc', 'plåt', 'teräs', 'rauta', 'brons', 'bronze'], any: ['metall', 'metal', 'aluminium', 'aluminum', 'koppar', 'kobber', 'copper', 'kupfer', 'mässing', 'messing', 'brass', 'rostfri', 'stainless', 'kupari'] },
+      glass: { edge: ['glas', 'glass', 'gler', 'lasi'], any: ['verglasung'] },
+      plastic: { word: ['pvc', 'pe', 'pp', 'eps', 'xps', 'pur', 'pir', 'hdpe', 'ldpe', 'pex', 'pmma', 'abs'], any: ['plast', 'kunststoff', 'styropor', 'hartschaum', 'polyeten', 'polyethylen', 'polypropen', 'polypropylen', 'polystyren', 'polystyrol', 'polyuretan', 'polyurethan', 'polykarbonat', 'polycarbonate', 'vinyl', 'akryl', 'acryl', 'nylon', 'muovi'] },
+      insulation: { word: ['eps', 'xps', 'pur', 'pir'], any: ['cellplast', 'styropor', 'hartschaum', 'polystyren', 'polystyrol', 'polyuretan', 'polyurethan'] },
+      mixed: { any: ['blandat', 'blandad', 'blandet', 'sekalai', 'mixed', 'gemischt'] } };
     /** What says itself to be insulation is that, whatever it is made of. */
-    const INSULATES = /isoler|isolasjon|insulation|eriste|einangrun|mineralull|mineraluld|stenull|steinull|stenuld|steinuld|glasull|glassull|glasuld|lasivilla|kivivilla|vuorivilla|mineraalivilla|rockwool|(mineral|glass|stone|rock) wool/;
-    /** Composites and light clinker hold the word of another material. */ const OTHER = /glasfib|glassfib|fiberglas|fibreglas|lasikuitu|fibercement|fibre?cement|kuitusementti|komposit|composite|lättklink|lettklink|letklink|leca/;
+    const INSULATES = /isoler|isolasjon|insulation|eriste|einangrun|mineralull|mineraluld|stenull|steinull|stenuld|steinuld|glasull|glassull|glasuld|lasivilla|kivivilla|vuorivilla|mineraalivilla|rockwool|dämm|isolier(?!glas|verglas)|(mineral|stein|glas|holz)woll|(mineral|glass|stone|rock) wool/;
+    /** Composites and light clinker hold the word of another material. */ const OTHER = /glasfib|glassfib|fiberglas|fibreglas|lasikuitu|fibercement|fibre?cement|kuitusementti|komposit|composite|glasfaser|faserzement|verbundwerkstoff|blähton|mineralplatten?(?= |$)|lättklink|lettklink|letklink|leca/;
     /** Electrical and electronic products by their class. */
     const ELECTRIC = /^Ifc(Electric\w*|LightFixture|Lamp|Outlet|SwitchingDevice|ProtectiveDevice\w*|Transformer|CommunicationsAppliance|AudioVisualAppliance|MobileTelecommunicationsAppliance|Alarm|Sensor|Controller|UnitaryControlElement|JunctionBox)$/i;
     /** IFC's base quantities have no mass for these. */ const UNWEIGHED = /^Ifc(Door|Window|Covering)/i;
     const wordsOf = (/** @type {any} */ s) => String(s || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    /** Reinforced concrete is concrete and its bars are steel, though German puts both words in one: Stahlbeton, Betonstahl. */ const thing = (/** @type {any} */ s) => String(s || '').toLowerCase().replace(/stahl(?=beton)|beton(?=stahl)/g, '');
     /** The kinds a text names. @param {any} text @returns {string[]} */
     function named(text) {
-      const words = wordsOf(text); const line = words.join(' '); if (INSULATES.test(line)) return ['insulation']; if (OTHER.test(line)) return [];
+      const words = wordsOf(thing(text)); const line = words.join(' '); if (INSULATES.test(line)) return ['insulation']; if (OTHER.test(line)) return [];
       return KINDS.filter((k) => { const w = WORDS[k]; return !!w && ((w.any || []).some((x) => line.includes(x)) || words.some((v) => (w.word || []).includes(v) || (w.edge || []).some((x) => v.startsWith(x) || v.endsWith(x)))); });
     }
     /**

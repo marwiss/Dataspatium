@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Requirements in a spreadsheet as an IDS (P-1110): each row says a building part, a piece of information and a value in people's words,
- * and is read without any AI and nothing fetched. The part becomes an IFC class by Swedish and English words, also as the end of a
+ * and is read without any AI and nothing fetched. The part becomes an IFC class by Swedish, English and German words, also as the end of a
  * compound (ytterväggar), and what the word says beside the class becomes a condition where IFC's common set has it (exterior,
  * load-bearing); the information becomes a property of the standard set the class has, a quantity, an attribute, the material or the
  * classification; the value becomes a list, a least, a most, a range, a pattern or one value, in SI units as IDS compares.
@@ -17,84 +17,84 @@
   D.define('data/requirement-sheet', ['data/bsdd-ids', 'data/standard-words'], (ids, standardWords) => {
     const ROLES = ['element', 'property', 'value', 'unit', 'set'];
     const LIMITS = { rows: 5000, text: 200, words: 7, sample: 200 };
-    /** What the columns may be called, in Swedish, English, Danish and Norwegian. */
+    /** What the columns may be called, in Swedish, English, German, Danish and Norwegian; ß is written ss, as fold leaves it. */
     const NAMES = {
-      element: ['byggdel', 'byggnadsdel', 'objekt', 'objekttyp', 'element', 'building element', 'building part', 'component', 'komponent', 'bygningsdel', 'ifc klass', 'ifc class', 'ifcclass', 'entity', 'klass', 'class', 'del'],
-      property: ['egenskap', 'uppgift', 'parameter', 'property', 'information', 'attribut', 'attribute', 'krav på', 'egenskab', 'egenskapsnamn', 'property name', 'krav', 'requirement'],
-      value: ['värde', 'kravvärde', 'value', 'required value', 'krav värde', 'gränsvärde', 'tillåtna värden', 'allowed values', 'kravnivå', 'verdi', 'værdi', 'krav', 'requirement'],
-      unit: ['enhet', 'unit', 'enhed', 'sort', 'måttenhet'], set: ['egenskapsuppsättning', 'property set', 'propertyset', 'pset', 'egenskapsgrupp'],
+      element: ['byggdel', 'byggnadsdel', 'objekt', 'objekttyp', 'element', 'building element', 'building part', 'component', 'komponent', 'bygningsdel', 'ifc klass', 'ifc class', 'ifcclass', 'entity', 'klass', 'class', 'del', 'bauteil', 'bauteile', 'bauelement', 'gebäudeteil', 'ifc klasse', 'ifc entität', 'klasse', 'komponente'],
+      property: ['egenskap', 'uppgift', 'parameter', 'property', 'information', 'attribut', 'attribute', 'krav på', 'egenskab', 'egenskapsnamn', 'property name', 'krav', 'requirement', 'eigenschaft', 'merkmal', 'eigenschaften', 'merkmale', 'eigenschaftsname', 'merkmalsname', 'anforderung', 'anforderungen'],
+      value: ['värde', 'kravvärde', 'value', 'required value', 'krav värde', 'gränsvärde', 'tillåtna värden', 'allowed values', 'kravnivå', 'verdi', 'værdi', 'krav', 'requirement', 'wert', 'sollwert', 'geforderter wert', 'anforderungswert', 'grenzwert', 'werte', 'zulässige werte', 'vorgabe', 'anforderung', 'anforderungen'],
+      unit: ['enhet', 'unit', 'enhed', 'sort', 'måttenhet', 'einheit', 'masseinheit'], set: ['egenskapsuppsättning', 'property set', 'propertyset', 'pset', 'egenskapsgrupp', 'eigenschaftssatz', 'merkmalsatz', 'merkmalssatz', 'merkmalsgruppe', 'eigenschaftsgruppe'],
     };
     /** Words for the classes; = before one that is only itself, never the end of a compound. */
     const CLASSES = {
-      IfcWall: 'vägg|väggar|wall|walls', IfcCurtainWall: 'glasfasad|glasfasader|glasparti|glaspartier|=curtain wall|=curtain walls', IfcSlab: 'bjälklag|bottenplatta|bottenplattor|=platta på mark|slab|slabs',
-      IfcRoof: 'yttertak|=tak|=roof|=roofs', 'IfcCovering.CEILING': 'innertak|undertak|=ceiling|=ceilings', 'IfcCovering.FLOORING': 'golv|golvbeläggning|=flooring|=floor covering', IfcCovering: 'ytskikt|=covering|=coverings',
-      IfcDoor: 'dörr|dörrar|=port|=portar|garageport|garageportar|door|doors', IfcWindow: 'fönster|window|windows', IfcBeam: 'balk|balkar|=beam|=beams', IfcColumn: 'pelare|=column|=columns', IfcMember: '=stång|=stänger|=member|=members',
-      IfcPlate: 'plåt|plåtar|=plate|=plates', IfcStair: 'trappa|trappor|=trapp|=stair|=stairs|staircase', IfcRamp: 'ramp|ramper|=ramps', IfcRailing: 'räcke|räcken|ledstång|ledstänger|=railing|=railings|handrail|handrails',
-      IfcFooting: 'fundament|grundplatta|grundplattor|=footing|=footings', IfcPile: 'påle|pålar|=pile|=piles', IfcSpace: 'rum|utrymme|utrymmen|=lokal|=lokaler|=space|=spaces|room|rooms', IfcBuildingStorey: 'våning|våningar|våningsplan|=storey|=storeys|=story',
-      IfcBuilding: 'byggnad|byggnader|=hus|=building|=buildings', IfcFurniture: 'möbel|möbler|=furniture', IfcPipeSegment: 'rör|=pipe|=pipes', IfcDuctSegment: 'ventilationskanal|ventilationskanaler|=kanal|=kanaler|=duct|=ducts',
-      IfcSanitaryTerminal: '=wc|toalett|toaletter|tvättställ|=toilet|=toilets|=washbasin', IfcLightFixture: 'armatur|armaturer|=light fixture|=luminaire|=luminaires', IfcTransportElement: 'hiss|hissar|=elevator|=elevators|=lift|=lifts', IfcChimney: 'skorsten|skorstenar|=chimney', IfcShadingDevice: 'solskydd|=shading device',
+      IfcWall: 'vägg|väggar|wall|walls|wand|wände|wänden', IfcCurtainWall: 'glasfasad|glasfasader|glasparti|glaspartier|=curtain wall|=curtain walls|vorhangfassade|vorhangfassaden|glasfassade|glasfassaden|=pfosten riegel fassade|=pfosten riegel fassaden', IfcSlab: 'bjälklag|bottenplatta|bottenplattor|=platta på mark|slab|slabs|decke|decken|bodenplatte|bodenplatten|sohlplatte|fundamentplatte',
+      IfcRoof: 'yttertak|=tak|=roof|=roofs|dach|dächer', 'IfcCovering.CEILING': 'innertak|undertak|=ceiling|=ceilings|unterdecke|unterdecken|abhangdecke|abhangdecken|=abgehängte decke|=abgehängte decken', 'IfcCovering.FLOORING': 'golv|golvbeläggning|=flooring|=floor covering|fussboden|fussböden|bodenbelag|bodenbeläge|=boden|=böden', IfcCovering: 'ytskikt|=covering|=coverings|bekleidung|bekleidungen|verkleidung|verkleidungen|belag|beläge',
+      IfcDoor: 'dörr|dörrar|=port|=portar|garageport|garageportar|door|doors|tür|türen|=tor|=tore|garagentor|garagentore', IfcWindow: 'fönster|window|windows|fenster|fenstern', IfcBeam: 'balk|balkar|=beam|=beams|balken|träger|unterzug|unterzüge', IfcColumn: 'pelare|=column|=columns|stütze|stützen|säule|säulen|pfeiler', IfcMember: '=stång|=stänger|=member|=members|=stab|=stäbe|=strebe|=streben',
+      IfcPlate: 'plåt|plåtar|=plate|=plates|blech|bleche', IfcStair: 'trappa|trappor|=trapp|=stair|=stairs|staircase|treppe|treppen', IfcRamp: 'ramp|ramper|=ramps|rampe|rampen', IfcRailing: 'räcke|räcken|ledstång|ledstänger|=railing|=railings|handrail|handrails|geländer|handlauf|handläufe',
+      IfcFooting: 'fundament|grundplatta|grundplattor|=footing|=footings|fundamente', IfcPile: 'påle|pålar|=pile|=piles|pfahl|pfähle', IfcSpace: 'rum|utrymme|utrymmen|=lokal|=lokaler|=space|=spaces|room|rooms|raum|räume|zimmer', IfcBuildingStorey: 'våning|våningar|våningsplan|=storey|=storeys|=story|geschoss|geschosse|stockwerk|stockwerke|=etage|=etagen',
+      IfcBuilding: 'byggnad|byggnader|=hus|=building|=buildings|gebäude|=haus|=häuser|=bauwerk', IfcFurniture: 'möbel|möbler|=furniture|mobiliar|möbelstück|möbelstücke', IfcPipeSegment: 'rör|=pipe|=pipes|rohr|rohre|rohrleitung|rohrleitungen', IfcDuctSegment: 'ventilationskanal|ventilationskanaler|=kanal|=kanaler|=duct|=ducts|lüftungskanal|lüftungskanäle|luftkanal|luftkanäle|lüftungsrohr|lüftungsrohre',
+      IfcSanitaryTerminal: '=wc|toalett|toaletter|tvättställ|=toilet|=toilets|=washbasin|toilette|toiletten|waschtisch|waschtische|waschbecken', IfcLightFixture: 'armatur|armaturer|=light fixture|=luminaire|=luminaires|leuchte|leuchten', IfcTransportElement: 'hiss|hissar|=elevator|=elevators|=lift|=lifts|aufzug|aufzüge|=fahrstuhl|=fahrstühle', IfcChimney: 'skorsten|skorstenar|=chimney|schornstein|schornsteine', IfcShadingDevice: 'solskydd|=shading device|sonnenschutz|=jalousie|=jalousien',
     };
     /** Kinds of rooms that do not end in rum: spaces with a name of their own, as badrum is. */
-    const ROOMS = 'kök|hall|entré|trapphus|trapphall|korridor|förråd|tvättstuga|garderob|klädkammare|kontor|vindfång|balkong|garage|pentry|matsal|kitchen|bathroom|bedroom|corridor|stairwell|storage|office';
+    const ROOMS = 'kök|hall|entré|trapphus|trapphall|korridor|förråd|tvättstuga|garderob|klädkammare|kontor|vindfång|balkong|garage|pentry|matsal|kitchen|bathroom|bedroom|corridor|stairwell|storage|office|küche|bad|flur|diele|treppenhaus|windfang|balkon|loggia|halle|büro|abstellkammer|speisekammer|waschküche|garderobe|kantine';
     /** The attributes a part can be narrowed by: what its elements are called. */
     const WHERE = ['LongName', 'Name', 'ObjectType', 'Tag'];
     /** What a word beside the class says, where the class's common set has the property. */
-    const SAYS = { IsExternal: ['ytter|utvändig|utvändiga|yttre|exterior|external', 'inner|invändig|invändiga|inre|interior|internal'], LoadBearing: ['bärande|loadbearing|load bearing', 'icke bärande|ej bärande|non loadbearing|non load bearing|non bearing'] };
+    const SAYS = { IsExternal: ['ytter|utvändig|utvändiga|yttre|exterior|external|aussen|aussenliegend|aussenliegende|aussenliegenden|äussere|äusseren', 'inner|invändig|invändiga|inre|interior|internal|innen|innenliegend|innenliegende|innenliegenden|innere|inneren'], LoadBearing: ['bärande|loadbearing|load bearing|tragend|tragende|tragenden|tragendes|tragender|lasttragend|lasttragende|lasttragenden', 'icke bärande|ej bärande|non loadbearing|non load bearing|non bearing|nichttragend|nichttragende|nichttragenden|nichttragendes|nichttragender|nicht tragend|nicht tragende|nicht tragenden|nicht tragendes|nicht tragender'] };
     /** Kind, words and the classes whose common set (Pset_…Common) has the property, and other sets that have it. */
     const PROPS = {
-      FireRating: ['', 'brandklass|brandteknisk klass|brandmotstånd|brandklassning|brandkrav|fire rating|fire resistance|fire class', 'Wall Slab Roof Door Window Beam Column Member Plate Stair Ramp Covering CurtainWall BuildingElementProxy Chimney'],
-      AcousticRating: ['', 'ljudklass|ljudreduktion|ljudkrav|luftljudsisolering|ljudisolering|acoustic rating|sound rating|sound reduction|sound insulation', 'Wall Slab Roof Door Window Plate Covering CurtainWall'],
-      LoadBearing: ['bool', 'bärande|bärande del|lastbärande|load bearing|loadbearing|structural', 'Wall Slab Beam Column Member Plate Footing Pile BuildingElementProxy Chimney'],
-      IsExternal: ['bool', 'utvändig|yttre|extern|ytter|exteriör|is external|external|exterior', 'Wall Slab Roof Door Window Beam Column Member Plate Stair Ramp Railing Covering CurtainWall Space BuildingElementProxy Chimney ShadingDevice'],
-      ThermalTransmittance: ['u', 'u värde|uvärde|värmegenomgångskoefficient|värmegenomgång|u value|uvalue|thermal transmittance', 'Wall Slab Roof Door Window Beam Column Member Plate Stair Ramp Covering CurtainWall BuildingElementProxy Chimney ShadingDevice'],
-      Combustible: ['bool', 'brännbar|brännbart|combustible', 'Wall Slab Covering CurtainWall'],
-      SurfaceSpreadOfFlame: ['', 'ytskiktsklass|flamspridning|surface spread of flame', 'Wall Slab Covering CurtainWall'],
-      Compartmentation: ['bool', 'brandcellsgräns|brandcellsskiljande|compartmentation|fire compartment', 'Wall Slab'],
-      FireExit: ['bool', 'nödutgång|utrymningsväg|utrymningsdörr|fire exit|emergency exit', 'Door Window Stair Ramp TransportElement', 'Pset_SpaceFireSafetyRequirements: Space'],
-      HandicapAccessible: ['bool', 'tillgänglig|tillgänglighet|tillgänglighetsanpassad|rullstolsanpassad|accessible|handicap accessible|wheelchair accessible', 'Door Stair Ramp Space'],
-      SelfClosing: ['bool', 'självstängande|dörrstängare|self closing|door closer', 'Door'],
-      SmokeStop: ['bool', 'brandgastät|röktät|smoke stop|smoke tight', 'Door Window'],
-      SecurityRating: ['', 'inbrottsklass|säkerhetsklass|skyddsklass|motståndsklass|inbrottsskydd|security rating|burglar resistance', 'Door Window'],
-      WindLoadRating: ['', 'vindlast|vindlastklass|wind load rating|wind load', 'Door Window'],
-      WaterTightnessRating: ['', 'vattentäthet|regntäthet|water tightness|water tightness rating', 'Door Window'],
-      GlazingAreaFraction: ['ratio', 'glasandel|andel glas|glazing area fraction|glazing fraction', 'Door Window'],
-      Infiltration: ['flow', 'lufttäthet|luftläckage|infiltration|air leakage', 'Door Window'],
-      Reference: ['id', 'typbeteckning|littera|typkod|type mark|reference', 'Wall Slab Roof Door Window Beam Column Member Plate Stair StairFlight Ramp RampFlight Railing Covering CurtainWall Footing Pile Space Building BuildingStorey BuildingElementProxy Chimney ShadingDevice TransportElement'],
-      Status: ['', 'status|skede|byggstatus|status of element', 'Wall Slab Roof Door Window Beam Column Member Plate Stair StairFlight Ramp RampFlight Railing Covering CurtainWall Footing Pile BuildingElementProxy Chimney ShadingDevice TransportElement'],
-      Finish: ['text', 'ytbehandling|kulör|finish', 'Covering'],
-      FlammabilityRating: ['', 'antändlighet|flammability rating', 'Covering'],
-      Span: ['plen', 'spännvidd|span', 'Beam Member'],
-      Slope: ['angle', 'lutning|slope', 'Beam Column Member RampFlight'],
-      PitchAngle: ['angle', 'takfall|pitch angle|pitch', 'Slab'],
-      NumberOfRiser: ['count', 'antal sättsteg|antal steg|number of risers|number of riser', 'Stair StairFlight'],
-      NumberOfTreads: ['count', 'antal plansteg|number of treads', 'Stair StairFlight'],
-      RiserHeight: ['plen', 'steghöjd|sättstegshöjd|riser height', 'Stair StairFlight'],
-      TreadLength: ['plen', 'stegdjup|plansteg|planstegsdjup|tread length|tread depth', 'Stair StairFlight'],
-      RequiredHeadroom: ['plen', 'fri höjd|fri takhöjd|headroom|required headroom', 'Stair Ramp'],
-      RequiredSlope: ['angle', 'rampens lutning|required slope', 'Ramp'],
-      PubliclyAccessible: ['bool', 'publik|allmänt tillgänglig|publicly accessible', 'Space'],
-      OccupancyNumber: ['count', 'antal personer|personantal|occupancy|number of people|occupancy number', '', 'Pset_SpaceOccupancyRequirements: Space'],
-      SprinklerProtection: ['bool', 'sprinkler|sprinklat|sprinklerskydd|sprinkler protection|sprinklered', 'Building BuildingStorey', 'Pset_SpaceFireSafetyRequirements: Space'],
-      FloorCovering: ['', 'golvbeläggning|golvmaterial|floor covering|floor finish', '', 'Pset_SpaceCoveringRequirements: Space'],
-      WallCovering: ['', 'väggbeklädnad|väggytskikt|wall covering|wall finish', '', 'Pset_SpaceCoveringRequirements: Space'],
-      CeilingCovering: ['', 'takbeklädnad|innertaksmaterial|ceiling covering|ceiling finish', '', 'Pset_SpaceCoveringRequirements: Space'],
-      StrengthClass: ['', 'hållfasthetsklass|betongklass|strength class|concrete class', '', 'Pset_ConcreteElementGeneral: *'],
-      ExposureClass: ['', 'exponeringsklass|exposure class', '', 'Pset_ConcreteElementGeneral: *'],
-      Manufacturer: ['', 'tillverkare|fabrikat|manufacturer|make', '', 'Pset_ManufacturerTypeInformation: *'],
-      ModelLabel: ['', 'produktnamn|modell|modellbeteckning|model label|product name|model', '', 'Pset_ManufacturerTypeInformation: *'],
-      ArticleNumber: ['id', 'artikelnummer|artikelnr|art nr|article number', '', 'Pset_ManufacturerTypeInformation: *'],
-      SerialNumber: ['id', 'serienummer|serial number', '', 'Pset_ManufacturerOccurrence: *'],
+      FireRating: ['', 'brandklass|brandteknisk klass|brandmotstånd|brandklassning|brandkrav|fire rating|fire resistance|fire class|feuerwiderstandsklasse|feuerwiderstand|feuerwiderstandsdauer|brandschutzklasse|brandschutzanforderung', 'Wall Slab Roof Door Window Beam Column Member Plate Stair Ramp Covering CurtainWall BuildingElementProxy Chimney'],
+      AcousticRating: ['', 'ljudklass|ljudreduktion|ljudkrav|luftljudsisolering|ljudisolering|acoustic rating|sound rating|sound reduction|sound insulation|schallschutz|schallschutzklasse|schallschutzanforderung|schalldämmung|luftschalldämmung|schalldämmmass|schalldämm mass|bewertetes schalldämmmass|bewertetes schalldämm mass', 'Wall Slab Roof Door Window Plate Covering CurtainWall'],
+      LoadBearing: ['bool', 'bärande|bärande del|lastbärande|load bearing|loadbearing|structural|tragend|lasttragend|tragendes bauteil', 'Wall Slab Beam Column Member Plate Footing Pile BuildingElementProxy Chimney'],
+      IsExternal: ['bool', 'utvändig|yttre|extern|ytter|exteriör|is external|external|exterior|aussen|aussenliegend|aussenbauteil', 'Wall Slab Roof Door Window Beam Column Member Plate Stair Ramp Railing Covering CurtainWall Space BuildingElementProxy Chimney ShadingDevice'],
+      ThermalTransmittance: ['u', 'u värde|uvärde|värmegenomgångskoefficient|värmegenomgång|u value|uvalue|thermal transmittance|u wert|uwert|wärmedurchgangskoeffizient', 'Wall Slab Roof Door Window Beam Column Member Plate Stair Ramp Covering CurtainWall BuildingElementProxy Chimney ShadingDevice'],
+      Combustible: ['bool', 'brännbar|brännbart|combustible|brennbar', 'Wall Slab Covering CurtainWall'],
+      SurfaceSpreadOfFlame: ['', 'ytskiktsklass|flamspridning|surface spread of flame|baustoffklasse|brandverhalten|brandverhaltensklasse|flammenausbreitung', 'Wall Slab Covering CurtainWall'],
+      Compartmentation: ['bool', 'brandcellsgräns|brandcellsskiljande|compartmentation|fire compartment|brandabschnitt|brandabschnittsbildend|brandabschnittstrennend', 'Wall Slab'],
+      FireExit: ['bool', 'nödutgång|utrymningsväg|utrymningsdörr|fire exit|emergency exit|notausgang|fluchttür|fluchtweg|rettungsweg', 'Door Window Stair Ramp TransportElement', 'Pset_SpaceFireSafetyRequirements: Space'],
+      HandicapAccessible: ['bool', 'tillgänglig|tillgänglighet|tillgänglighetsanpassad|rullstolsanpassad|accessible|handicap accessible|wheelchair accessible|barrierefrei|barrierefreiheit|rollstuhlgerecht', 'Door Stair Ramp Space'],
+      SelfClosing: ['bool', 'självstängande|dörrstängare|self closing|door closer|selbstschliessend|selbstschliessung|türschliesser', 'Door'],
+      SmokeStop: ['bool', 'brandgastät|röktät|smoke stop|smoke tight|rauchdicht|rauchschutz', 'Door Window'],
+      SecurityRating: ['', 'inbrottsklass|säkerhetsklass|skyddsklass|motståndsklass|inbrottsskydd|security rating|burglar resistance|einbruchhemmung|einbruchschutz|widerstandsklasse|sicherheitsklasse', 'Door Window'],
+      WindLoadRating: ['', 'vindlast|vindlastklass|wind load rating|wind load|windlast|windlastklasse|widerstand gegen windlast', 'Door Window'],
+      WaterTightnessRating: ['', 'vattentäthet|regntäthet|water tightness|water tightness rating|schlagregendichtheit|wasserdichtheit', 'Door Window'],
+      GlazingAreaFraction: ['ratio', 'glasandel|andel glas|glazing area fraction|glazing fraction|glasanteil|glasflächenanteil|verglasungsanteil', 'Door Window'],
+      Infiltration: ['flow', 'lufttäthet|luftläckage|infiltration|air leakage|luftdurchlässigkeit|luftdichtheit|fugendurchlässigkeit', 'Door Window'],
+      Reference: ['id', 'typbeteckning|littera|typkod|type mark|reference|typbezeichnung|typenbezeichnung|typkennung|typenkennung|typcode', 'Wall Slab Roof Door Window Beam Column Member Plate Stair StairFlight Ramp RampFlight Railing Covering CurtainWall Footing Pile Space Building BuildingStorey BuildingElementProxy Chimney ShadingDevice TransportElement'],
+      Status: ['', 'status|skede|byggstatus|status of element|bauzustand|baustatus', 'Wall Slab Roof Door Window Beam Column Member Plate Stair StairFlight Ramp RampFlight Railing Covering CurtainWall Footing Pile BuildingElementProxy Chimney ShadingDevice TransportElement'],
+      Finish: ['text', 'ytbehandling|kulör|finish|oberflächenbehandlung|farbton|anstrich', 'Covering'],
+      FlammabilityRating: ['', 'antändlighet|flammability rating|entflammbarkeit', 'Covering'],
+      Span: ['plen', 'spännvidd|span|spannweite|stützweite', 'Beam Member'],
+      Slope: ['angle', 'lutning|slope|neigung|gefälle', 'Beam Column Member RampFlight'],
+      PitchAngle: ['angle', 'takfall|pitch angle|pitch|dachneigung|neigungswinkel', 'Slab'],
+      NumberOfRiser: ['count', 'antal sättsteg|antal steg|number of risers|number of riser|anzahl steigungen|anzahl der steigungen|anzahl stufen|anzahl der stufen', 'Stair StairFlight'],
+      NumberOfTreads: ['count', 'antal plansteg|number of treads|anzahl auftritte|anzahl der auftritte', 'Stair StairFlight'],
+      RiserHeight: ['plen', 'steghöjd|sättstegshöjd|riser height|steigungshöhe|stufenhöhe|setzstufenhöhe', 'Stair StairFlight'],
+      TreadLength: ['plen', 'stegdjup|plansteg|planstegsdjup|tread length|tread depth|auftritt|auftrittsbreite|auftrittstiefe|stufentiefe', 'Stair StairFlight'],
+      RequiredHeadroom: ['plen', 'fri höjd|fri takhöjd|headroom|required headroom|lichte höhe|lichte durchgangshöhe|durchgangshöhe|kopffreiheit', 'Stair Ramp'],
+      RequiredSlope: ['angle', 'rampens lutning|required slope|rampenneigung|neigung der rampe', 'Ramp'],
+      PubliclyAccessible: ['bool', 'publik|allmänt tillgänglig|publicly accessible|öffentlich zugänglich|öffentlich', 'Space'],
+      OccupancyNumber: ['count', 'antal personer|personantal|occupancy|number of people|occupancy number|anzahl personen|anzahl der personen|personenzahl|personenanzahl', '', 'Pset_SpaceOccupancyRequirements: Space'],
+      SprinklerProtection: ['bool', 'sprinkler|sprinklat|sprinklerskydd|sprinkler protection|sprinklered|sprinklerschutz|gesprinklert|sprinkleranlage', 'Building BuildingStorey', 'Pset_SpaceFireSafetyRequirements: Space'],
+      FloorCovering: ['', 'golvbeläggning|golvmaterial|floor covering|floor finish|bodenbelag|fussbodenbelag', '', 'Pset_SpaceCoveringRequirements: Space'],
+      WallCovering: ['', 'väggbeklädnad|väggytskikt|wall covering|wall finish|wandbekleidung|wandbelag', '', 'Pset_SpaceCoveringRequirements: Space'],
+      CeilingCovering: ['', 'takbeklädnad|innertaksmaterial|ceiling covering|ceiling finish|deckenbekleidung', '', 'Pset_SpaceCoveringRequirements: Space'],
+      StrengthClass: ['', 'hållfasthetsklass|betongklass|strength class|concrete class|festigkeitsklasse|betonfestigkeitsklasse|betongüte', '', 'Pset_ConcreteElementGeneral: *'],
+      ExposureClass: ['', 'exponeringsklass|exposure class|expositionsklasse|expositionsklassen', '', 'Pset_ConcreteElementGeneral: *'],
+      Manufacturer: ['', 'tillverkare|fabrikat|manufacturer|make|hersteller', '', 'Pset_ManufacturerTypeInformation: *'],
+      ModelLabel: ['', 'produktnamn|modell|modellbeteckning|model label|product name|model|produktname|modellbezeichnung|produktbezeichnung', '', 'Pset_ManufacturerTypeInformation: *'],
+      ArticleNumber: ['id', 'artikelnummer|artikelnr|art nr|article number|artikel nr|art nummer', '', 'Pset_ManufacturerTypeInformation: *'],
+      SerialNumber: ['id', 'serienummer|serial number|seriennummer|serien nr', '', 'Pset_ManufacturerOccurrence: *'],
     };
     /** Quantities by the class: Qto_…BaseQuantities. */
     const QUANTITIES = {
-      width: ['bredd|width', 'Door:Width Window:Width RampFlight:Width Footing:Width'],
-      thick: ['tjocklek|thickness', 'Wall:Width Slab:Depth Plate:Width Covering:Width'],
-      height: ['höjd|height', 'Wall:Height Door:Height Window:Height CurtainWall:Height Footing:Height Space:Height Building:Height'],
-      length: ['längd|length', 'Wall:Length Slab:Length Beam:Length Column:Length Member:Length StairFlight:Length RampFlight:Length Railing:Length CurtainWall:Length Footing:Length Pile:Length Chimney:Length PipeSegment:Length DuctSegment:Length'],
-      area: ['area|yta|nettoarea|net area', 'Wall:NetSideArea Slab:NetArea Roof:NetArea Door:Area Window:Area Plate:NetArea RampFlight:NetArea Covering:NetArea CurtainWall:NetSideArea Space:NetFloorArea Building:NetFloorArea BuildingStorey:NetFloorArea'],
-      gross: ['bruttoarea|bta|gross area|gross floor area', 'Wall:GrossSideArea Slab:GrossArea Roof:GrossArea Plate:GrossArea RampFlight:GrossArea Covering:GrossArea CurtainWall:GrossSideArea Space:GrossFloorArea Building:GrossFloorArea BuildingStorey:GrossFloorArea'],
-      volume: ['volym|volume', 'Wall:NetVolume Slab:NetVolume Beam:NetVolume Column:NetVolume Member:NetVolume Plate:NetVolume StairFlight:NetVolume RampFlight:NetVolume Footing:NetVolume Pile:NetVolume Space:NetVolume Building:NetVolume BuildingStorey:NetVolume BuildingElementProxy:NetVolume'],
-      weight: ['vikt|massa|weight|mass', 'Wall:GrossWeight Slab:GrossWeight Beam:GrossWeight Column:GrossWeight Member:GrossWeight Plate:GrossWeight Footing:GrossWeight Pile:GrossWeight PipeSegment:GrossWeight DuctSegment:GrossWeight SanitaryTerminal:GrossWeight LightFixture:GrossWeight'],
+      width: ['bredd|width|breite', 'Door:Width Window:Width RampFlight:Width Footing:Width'],
+      thick: ['tjocklek|thickness|dicke|stärke|wanddicke|wandstärke|deckendicke|deckenstärke', 'Wall:Width Slab:Depth Plate:Width Covering:Width'],
+      height: ['höjd|height|höhe|raumhöhe', 'Wall:Height Door:Height Window:Height CurtainWall:Height Footing:Height Space:Height Building:Height'],
+      length: ['längd|length|länge', 'Wall:Length Slab:Length Beam:Length Column:Length Member:Length StairFlight:Length RampFlight:Length Railing:Length CurtainWall:Length Footing:Length Pile:Length Chimney:Length PipeSegment:Length DuctSegment:Length'],
+      area: ['area|yta|nettoarea|net area|fläche|nettofläche|nettogrundfläche|netto grundfläche|nettoraumfläche|netto raumfläche|nrf', 'Wall:NetSideArea Slab:NetArea Roof:NetArea Door:Area Window:Area Plate:NetArea RampFlight:NetArea Covering:NetArea CurtainWall:NetSideArea Space:NetFloorArea Building:NetFloorArea BuildingStorey:NetFloorArea'],
+      gross: ['bruttoarea|bta|gross area|gross floor area|bruttofläche|bruttogrundfläche|brutto grundfläche|bgf', 'Wall:GrossSideArea Slab:GrossArea Roof:GrossArea Plate:GrossArea RampFlight:GrossArea Covering:GrossArea CurtainWall:GrossSideArea Space:GrossFloorArea Building:GrossFloorArea BuildingStorey:GrossFloorArea'],
+      volume: ['volym|volume|volumen', 'Wall:NetVolume Slab:NetVolume Beam:NetVolume Column:NetVolume Member:NetVolume Plate:NetVolume StairFlight:NetVolume RampFlight:NetVolume Footing:NetVolume Pile:NetVolume Space:NetVolume Building:NetVolume BuildingStorey:NetVolume BuildingElementProxy:NetVolume'],
+      weight: ['vikt|massa|weight|mass|gewicht', 'Wall:GrossWeight Slab:GrossWeight Beam:GrossWeight Column:GrossWeight Member:GrossWeight Plate:GrossWeight Footing:GrossWeight Pile:GrossWeight PipeSegment:GrossWeight DuctSegment:GrossWeight SanitaryTerminal:GrossWeight LightFixture:GrossWeight'],
     };
     const QUANTITY_KIND = { width: 'len', thick: 'len', height: 'len', length: 'len', area: 'area', gross: 'area', volume: 'vol', weight: 'mass' };
     /**
@@ -106,19 +106,19 @@
     const OLD_NAMES = { Width: ['NominalWidth', 'Width'], Length: ['NominalLength', 'Length'], Height: ['NominalHeight', 'Height'], Depth: ['NominalWidth', 'Width', 'Depth'] };
     /** A quantity's requirement as IFC2X3 has it; every other as it is. @param {any} q */
     const oldOf = (q) => (q.type === 'property' && /^Qto_/.test(q.set) ? Object.assign({}, q, { set: OLD_SET, names: OLD_NAMES[q.name] || null }) : q);
-    const OTHERS = { attribute: { Name: 'namn|name|benämning', Description: 'beskrivning|description', ObjectType: 'objekttyp|object type', Tag: 'märkning|tag|mark' }, material: 'material|materiale', classification: 'klassifikation|klassificering|klassifikationskod|classification|classification code' };
+    const OTHERS = { attribute: { Name: 'namn|name|benämning|bezeichnung|benennung', Description: 'beskrivning|description|beschreibung', ObjectType: 'objekttyp|object type|objektart', Tag: 'märkning|tag|mark|kennzeichnung|kennzeichen' }, material: 'material|materiale|baustoff|werkstoff', classification: 'klassifikation|klassificering|klassifikationskod|classification|classification code|klassifizierung|klassifizierungscode|kostengruppe' };
     /** The data types of the kinds, and their units with the factor to SI. */
     const KINDS = {
-      '': { ifc: 'IFCLABEL' }, text: { ifc: 'IFCTEXT' }, id: { ifc: 'IFCIDENTIFIER' }, bool: { ifc: 'IFCBOOLEAN' }, count: { ifc: 'IFCCOUNTMEASURE', units: { '': 1, st: 1, styck: 1, pcs: 1, personer: 1, persons: 1 } }, real: { ifc: '', units: { '': 1 } },
-      len: { ifc: 'IFCLENGTHMEASURE', units: { m: 1, mm: 0.001, cm: 0.01, dm: 0.1, km: 1000 } }, plen: { ifc: 'IFCPOSITIVELENGTHMEASURE' }, area: { ifc: 'IFCAREAMEASURE', units: { m2: 1, kvm: 1, cm2: 1e-4, mm2: 1e-6 } }, vol: { ifc: 'IFCVOLUMEMEASURE', units: { m3: 1, kbm: 1, l: 0.001, dm3: 0.001 } },
+      '': { ifc: 'IFCLABEL' }, text: { ifc: 'IFCTEXT' }, id: { ifc: 'IFCIDENTIFIER' }, bool: { ifc: 'IFCBOOLEAN' }, count: { ifc: 'IFCCOUNTMEASURE', units: { '': 1, st: 1, styck: 1, pcs: 1, personer: 1, persons: 1, stück: 1, stk: 1, personen: 1 } }, real: { ifc: '', units: { '': 1 } },
+      len: { ifc: 'IFCLENGTHMEASURE', units: { m: 1, mm: 0.001, cm: 0.01, dm: 0.1, km: 1000 } }, plen: { ifc: 'IFCPOSITIVELENGTHMEASURE' }, area: { ifc: 'IFCAREAMEASURE', units: { m2: 1, kvm: 1, qm: 1, cm2: 1e-4, mm2: 1e-6 } }, vol: { ifc: 'IFCVOLUMEMEASURE', units: { m3: 1, kbm: 1, cbm: 1, l: 0.001, dm3: 0.001 } },
       mass: { ifc: 'IFCMASSMEASURE', units: { kg: 1, g: 0.001, t: 1000, ton: 1000 } }, u: { ifc: 'IFCTHERMALTRANSMITTANCEMEASURE', units: { 'w/m2k': 1 } }, flow: { ifc: 'IFCVOLUMETRICFLOWRATEMEASURE', units: { 'm3/s': 1, 'l/s': 0.001, 'm3/h': 1 / 3600 } },
-      ratio: { ifc: 'IFCPOSITIVERATIOMEASURE', units: { '': 1, '%': 0.01, procent: 0.01 } }, angle: { ifc: 'IFCPLANEANGLEMEASURE', units: { rad: 1, '°': Math.PI / 180, grader: Math.PI / 180, deg: Math.PI / 180, degrees: Math.PI / 180 } },
+      ratio: { ifc: 'IFCPOSITIVERATIOMEASURE', units: { '': 1, '%': 0.01, procent: 0.01, prozent: 0.01 } }, angle: { ifc: 'IFCPLANEANGLEMEASURE', units: { rad: 1, '°': Math.PI / 180, grader: Math.PI / 180, grad: Math.PI / 180, deg: Math.PI / 180, degrees: Math.PI / 180 } },
     };
     /** @type {any} */ (KINDS.plen).units = KINDS.len.units;
     Object.assign(KINDS, { power: { ifc: 'IFCPOWERMEASURE', units: { w: 1, kw: 1000 } }, pressure: { ifc: 'IFCPRESSUREMEASURE', units: { pa: 1, kpa: 1000, mpa: 1e6 } },
       lux: { ifc: 'IFCILLUMINANCEMEASURE', units: { lux: 1, lx: 1 } }, volt: { ifc: 'IFCELECTRICVOLTAGEMEASURE', units: { v: 1, kv: 1000 } }, amp: { ifc: 'IFCELECTRICCURRENTMEASURE', units: { a: 1, ma: 0.001 } }, hertz: { ifc: 'IFCFREQUENCYMEASURE', units: { hz: 1, khz: 1000 } },
       // IDS compares temperatures in kelvin; `zero` is where the unit begins on that scale.
-      temp: { ifc: 'IFCTHERMODYNAMICTEMPERATUREMEASURE', units: { '°c': 1, c: 1, '°': 1, grader: 1, graderc: 1, gradercelsius: 1, celsius: 1, degc: 1, degreesc: 1, degreescelsius: 1, k: 1, kelvin: 1 } } });
+      temp: { ifc: 'IFCTHERMODYNAMICTEMPERATUREMEASURE', units: { '°c': 1, c: 1, '°': 1, grader: 1, graderc: 1, gradercelsius: 1, grad: 1, gradc: 1, gradcelsius: 1, celsius: 1, degc: 1, degreesc: 1, degreescelsius: 1, k: 1, kelvin: 1 } } });
     const zeroOf = (kind, unit) => (kind === 'temp' && !/^k/.test(unit) ? 273.15 : 0);
     /** The kind of a property by the data type the standard gives it; another measure is a bare number. @param {string} type in upper case @returns {string|null} */
     const kindOfType = (type) => (!type ? null : /^IFC(BOOLEAN|LOGICAL)$/.test(type) ? 'bool' : type === 'IFCINTEGER' ? 'count' : /RATIOMEASURE$/.test(type) ? 'ratio' : type === 'IFCPOSITIVEPLANEANGLEMEASURE' ? 'angle' : type === 'IFCNONNEGATIVELENGTHMEASURE' ? 'plen'
@@ -137,8 +137,8 @@
     const FIRE_STEPS = [15, 30, 45, 60, 90, 120, 180, 240];
 
     const clean = (v) => String(v === null || v === undefined ? '' : v).replace(/[\u0000-\u001f\u007f\u00a0\u202f\s]+/g, ' ').trim();
-    /** A text to look words up by: camel case apart, no brackets, dashes or dots. */
-    const fold = (v) => clean(v).replace(/([a-zåäö])([A-Z])/g, '$1 $2').toLowerCase().replace(/[([].*?[)\]]/g, ' ').replace(/[_\-–.:*"'”]+/g, ' ').replace(/\s+/g, ' ').trim();
+    /** A text to look words up by: camel case apart, ß as ss, no brackets, dashes or dots. */
+    const fold = (v) => clean(v).replace(/([a-zåäöüß])([A-ZÅÄÖÜ])/g, '$1 $2').toLowerCase().replace(/ß/g, 'ss').replace(/[([].*?[)\]]/g, ' ').replace(/[_\-–.:*"'”]+/g, ' ').replace(/\s+/g, ' ').trim();
     const split = (words) => words.split('|');
     const CLASS_WORDS = new Map(Object.entries(CLASSES).flatMap(([cls, words]) => split(words).map((w) => /** @type {[string, {cls: string, alone: boolean}]} */ ([w.replace('=', ''), { cls, alone: w[0] === '=' }]))));
     const ROOM_WORDS = new Set(split(ROOMS));
@@ -158,7 +158,19 @@
       if (extra.has(word)) return { cls: String(extra.get(word)), before: '' };
       let best = null;
       for (const [w, x] of CLASS_WORDS) if (!x.alone && w.length > 2 && word.length > w.length + 1 && word.endsWith(w) && (!best || w.length > best.w.length)) best = { w, cls: x.cls };
-      return best ? { cls: best.cls, before: word.slice(0, -best.w.length), room: best.cls === 'IfcSpace' && best.w === 'rum' ? word : '' } : null;
+      return best ? { cls: best.cls, before: word.slice(0, -best.w.length), room: best.cls === 'IfcSpace' && /^(rum|raum|zimmer)$/.test(best.w) ? word : '' } : null;
+    }
+    /**
+     * The parts a text names. Half a word takes its end from the next (Innen- und Außenwände), and words that are no part belong to the one
+     * before them, else to the first after (Innenwände, nichttragend): what they say is used, or told to be left out, never dropped.
+     * @param {string} text @param {Map<string, string>} extra @returns {string[]}
+     */
+    function partsOf(text, extra) {
+      const list = clean(text).split(/\s*(?:,|;|\/|&|\+|\s(?:och|samt|and|eller|or|und|sowie|oder|bzw\.?)\s)\s*/i).filter(Boolean); const out = /** @type {string[]} */ ([]); let loose = '';
+      const isPart = (/** @type {string} */ x) => { const words = fold(x).split(' ').filter(Boolean); return /\bIfc[A-Za-z]/.test(x) || words.some((w, i) => !!classAt(w, extra) || [2, 3, 4].some((n) => CLASS_WORDS.has(words.slice(i, i + n).join(' ')))); };
+      for (let i = list.length - 2; i >= 0; i--) if (/[a-zåäöüß][-–]$/i.test(list[i])) { const word = fold(list[i + 1]).split(' ').find((w) => classAt(w, extra)) || ''; const before = word ? /** @type {any} */ (classAt(word, extra)).before : ''; if (before) list[i] = list[i].slice(0, -1) + word.slice(before.length); }
+      for (const x of list) { if (!isPart(x)) { if (out.length) out[out.length - 1] += ' ' + x; else loose += x + ' '; } else { out.push(loose + x); loose = ''; } }
+      return out;
     }
     /**
      * The classes a building part's words say, with the conditions they carry and what could not be used.
@@ -167,7 +179,7 @@
      */
     function classesOf(text, tables, extra = new Map()) {
       const out = [];
-      for (const part of clean(text).split(/\s*(?:,|;|\/|&|\+|\s(?:och|samt|and|eller|or)\s)\s*/i)) {
+      for (const part of partsOf(text, extra)) {
         const explicit = /\bIfc[A-Za-z]+(?:\.[A-Z_]+)?/.exec(part);
         let cls = ''; let left = ''; let room = ''; const said = fold(part);
         if (explicit) { cls = explicit[0]; left = fold(part.replace(explicit[0], ' ')); } else {
@@ -185,7 +197,7 @@
           const words = split(sides[Number(i)]).sort((a, b) => b.length - a.length).find((w) => (' ' + left + ' ').includes(' ' + w + ' '));
           if (words && split(PROPS[prop][2]).join(' ').split(' ').some((c) => classWord(c) === name)) { filter.push({ name: prop, value: !!value }); left = (' ' + left + ' ').replace(' ' + words + ' ', ' ').trim(); break; }
         }
-        out.push({ entity: got.entity, name, predefined: got.predefined, versions: got.versions, filter, left: left.replace(/^(alla|samtliga|all|every)$/, ''), where: room ? { attr: 'LongName', text: room } : null });
+        out.push({ entity: got.entity, name, predefined: got.predefined, versions: got.versions, filter, left: left.replace(/^(alla|samtliga|all|every|alle|sämtliche|jede|jeder|jedes)$/, ''), where: room ? { attr: 'LongName', text: room } : null });
       }
       return out;
     }
@@ -195,6 +207,8 @@
     function infoOf(text) {
       const said = fold(text); const own = INFO.get(said); if (own) return Object.assign({ sure: true }, own);
       let best = ''; for (const w of INFO.keys()) if (w.length > 3 && w.length > best.length && (' ' + said + ' ').includes(' ' + w + ' ')) best = w;
+      // A no before the word turns it round (nicht brennbar): that is another question, and never guessed.
+      if (best && /(?:^| )(?:nicht|kein|keine|ej|icke|inte|not|non|no) $/.test((said + ' ').slice(0, (' ' + said + ' ').indexOf(' ' + best + ' ')))) return null;
       return best ? Object.assign({ sure: false }, INFO.get(best)) : null;
     }
     /**
@@ -257,7 +271,7 @@
     /** Forget the sets read this session (the tests). */
     const forget = () => { for (const k of Object.keys(kept)) delete kept[k]; };
     /**
-     * The property of the standard that a text names, exactly or by a Swedish word for it (data/standard-words), on a class whose sets
+     * The property of the standard that a text names, exactly or by a Swedish or German word for it (data/standard-words), on a class whose sets
      * have been read: the class's common set first. `alts` are the other properties the word can stand for.
      * @param {string} text @param {{name: string, predefined: string}} c @param {string} [set] only in this set
      * @returns {{set: string, name: string, kind: string|null, ifc: string, versions: string[], others: number, alts: string[]}|null}
@@ -277,26 +291,38 @@
     }
 
     // ---- the value -------------------------------------------------------------------------------------------------------
-    const YES = /^(ja|yes|true|sant|sann|j|y|1)$/i; const NO = /^(nej|no|false|falskt|falsk|n|0)$/i;
-    const EXISTS = /^(x|krävs|kravs|obligatorisk|finns|anges|valfritt värde|required|mandatory|any|any value|(ska|skall|bör|måste) (anges|finnas|redovisas|vara ifylld|fyllas i)|(shall|must|should) (exist|be (given|stated|specified|filled in)))$/i;
-    const NOTHING = /^(ej krav|inget krav|inga krav|no requirement|n\/a|na|-|–|—)$/i;
+    const YES = /^(ja|yes|true|sant|sann|wahr|j|y|1)$/i; const NO = /^(nej|no|false|falskt|falsk|nein|falsch|unwahr|n|0)$/i;
+    const EXISTS = /^(x|krävs|kravs|obligatorisk|finns|anges|valfritt värde|required|mandatory|any|any value|(ska|skall|bör|måste) (anges|finnas|redovisas|vara ifylld|fyllas i)|(shall|must|should) (exist|be (given|stated|specified|filled in))|erforderlich|gefordert|vorhanden|pflicht|pflichtangabe|pflichtfeld|beliebig|beliebiger wert|(ist )?anzugeben|(muss|soll|sollte) (angegeben|ausgefüllt|eingetragen) (sein|werden)|(muss|soll|sollte) vorhanden sein)$/i;
+    const NOTHING = /^(ej krav|inget krav|inga krav|no requirement|keine|keine anforderung|keine anforderungen|nicht erforderlich|nicht gefordert|entfällt|n\/a|na|-|–|—)$/i;
     const NUM = '[-−]?\\d+(?: \\d{3})*(?:[.,]\\d+)?';
     const toNumber = (s) => Number(s.replace(/ /g, '').replace('−', '-').replace(',', '.'));
-    const LEAST = '(?:≥|>=|=>|minst|minimum|min(?:\\.|\\b)|lägst|at least|no less than|not less than)'; const MOST = '(?:≤|<=|=<|högst|maximalt|maximum|max(?:\\.|\\b)|at most|no more than|up to|upp till)';
-    const OVER = '(?:>|över|mer än|större än|högre än|more than|greater than|above|over)'; const UNDER = '(?:<|under|mindre än|lägre än|less than|below)';
+    const LEAST = '(?:≥|>=|=>|minst|minimum|min(?:\\.|\\b)|lägst|at least|no less than|not less than|mindestens|mind(?:\\.|\\b)|wenigstens|nicht weniger als|nicht kleiner als|nicht unter\\b|ab\\b)'; const MOST = '(?:≤|<=|=<|högst|maximalt|maximum|max(?:\\.|\\b)|at most|no more than|up to|upp till|höchstens|maximal|nicht mehr als|nicht gr(?:ö|oe)(?:ß|ss)er als|nicht über\\b|bis zu\\b|bis\\b)';
+    const OVER = '(?:>|över|mer än|större än|högre än|more than|greater than|above|over|mehr als|gr(?:ö|oe)(?:ß|ss)er als|höher als|über\\b)'; const UNDER = '(?:<|under|mindre än|lägre än|less than|below|weniger als|kleiner als|niedriger als|unter\\b)';
     const unitKey = (u) => clean(u).toLowerCase().replace(/²/g, '2').replace(/³/g, '3').replace(/[\s()·⋅*^]/g, '').replace(/\.$/, '');
 
+    /**
+     * The numbers' points between thousands taken out, as German writes them: 1.250,5 and 1.250.000 are sure. One point before three digits
+     * can be either: millimetres have no thousandths, everything else is read as decimals, and a person is asked to look (`point`).
+     * @param {string} said @param {string|null} kind @param {string} unitText @param {string[]} notes
+     */
+    function pointsOf(said, kind, unitText, notes) {
+      return said.replace(/(^|[^\d.,])([1-9]\d{0,2}(?:\.\d{3})+)(,\d+)?(?![\d.,]*\d)/g, (all, before, number, decimals) => {
+        if (decimals || number.split('.').length > 2) return before + number.replace(/\./g, '') + (decimals || '');
+        if (!notes.includes('point')) notes.push('point');
+        const lengths = kind === null || kind === 'len' || kind === 'plen'; return before + (lengths && /\bmm\b/i.test(said + ' ' + unitText) ? number.replace('.', '') : number);
+      });
+    }
     /** The words of a rule taken from a text: its form and what is left. @param {string} said */
     function formOf(said) {
       let m;
-      if ((m = new RegExp(`^(?:mellan|between|från|from)?\\s*(${NUM})\\s*(\\D*?)\\s*(?:–|—|-|till|to|och|and|\\.\\.\\.?)\\s*(${NUM})\\s*(\\D*)$`, 'i').exec(said)) && !/^-/.test(m[3])) return { form: 'range', min: m[1], max: m[3], unit: m[4] || m[2] };
+      if ((m = new RegExp(`^(?:mellan|between|från|from|zwischen|von)?\\s*(${NUM})\\s*(\\D*?)\\s*(?:–|—|-|till|to|och|and|bis|und|\\.\\.\\.?)\\s*(${NUM})\\s*(\\D*)$`, 'i').exec(said)) && !/^-/.test(m[3])) return { form: 'range', min: m[1], max: m[3], unit: m[4] || m[2] };
       if ((m = new RegExp(`^(${LEAST}|${MOST}|${OVER}|${UNDER})\\s*(.+)$`, 'i').exec(said))) return { form: new RegExp(`^${LEAST}$`, 'i').test(m[1]) ? 'min' : new RegExp(`^${MOST}$`, 'i').test(m[1]) ? 'max' : new RegExp(`^${OVER}$`, 'i').test(m[1]) ? 'over' : 'under', rest: m[2] };
-      if ((m = /^(.+?),? (?:eller|or) (mer|högre|större|more|higher|greater|mindre|lägre|less|lower)$/i.exec(said))) return { form: /^(mer|högre|större|more|higher|greater)$/i.test(m[2]) ? 'min' : 'max', rest: m[1] };
+      if ((m = /^(.+?),? (?:eller|or|oder) (mer|högre|större|more|higher|greater|mehr|höher|größer|grösser|mindre|lägre|less|lower|weniger|kleiner|niedriger)$/i.exec(said))) return { form: /^(mer|högre|större|more|higher|greater|mehr|höher|größer|grösser)$/i.test(m[2]) ? 'min' : 'max', rest: m[1] };
       return null;
     }
     /** The values of a list; a comma parts them only before a space, and never the droplet class of a surface (B-s1, d0). @param {string} said */
     function listOf(said) {
-      const list = said.replace(/,\s*(?=d[0-2]\b)/g, ',').split(/\s*(?:;|\||\s\/\s|,\s+|\s(?:eller|or|alt\.?|alternativt)\s)\s*/i).map((x) => x.trim()).filter(Boolean);
+      const list = said.replace(/,\s*(?=d[0-2]\b)/g, ',').split(/\s*(?:;|\||\s\/\s|,\s+|\s(?:eller|or|oder|bzw\.?|alt\.?|alternativt|alternativ)\s)\s*/i).map((x) => x.trim()).filter(Boolean);
       return Array.from(new Set(list));
     }
     /**
@@ -341,7 +367,8 @@
      * @returns {{form: string, kind: string, values: string[], min?: number, max?: number, over?: number, under?: number, pattern?: string, said?: {form: string, value: string}, unit: string, notes: string[]}|{why: string}}
      */
     function ruleOf(text, kind, unitText = '') {
-      const said = clean(text).slice(0, LIMITS.text); const notes = []; const rule = (o) => Object.assign({ kind: kind || '', values: [], unit: '', notes }, o);
+      const notes = []; const rule = (o) => Object.assign({ kind: kind || '', values: [], unit: '', notes }, o);
+      const said = kind === null || KINDS[kind].units ? pointsOf(clean(text).slice(0, LIMITS.text), kind, unitText, notes) : clean(text).slice(0, LIMITS.text);
       if (NOTHING.test(said)) return { why: 'nothing' };
       if (!said) { notes.push('empty'); return rule({ form: 'exists' }); }
       if (EXISTS.test(said)) return rule({ form: 'exists' });
@@ -354,7 +381,7 @@
         /** A number's words in SI, with the unit they carry. */
         const si = (s) => { const v = toNumber(s); return Number((v * factor + zeroOf(kind, unit)).toPrecision(12)); };
         const list = !formed ? listOf(said).map((x) => new RegExp(`^(${NUM})\\s*(\\D*)$`).exec(x)) : [];
-        const ratio = kind === 'angle' && /^(?:(?:högst|max|≤|<=)\s*)?1\s*:\s*(\d+(?:[.,]\d+)?)$/i.exec(said);
+        const ratio = kind === 'angle' && /^(?:(?:högst|höchstens|maximal|max\.?|≤|<=)\s*)?1\s*:\s*(\d+(?:[.,]\d+)?)$/i.exec(said);
         if (ratio) { notes.push('slope'); return rule({ form: 'max', max: Number(Math.atan(1 / toNumber(ratio[1])).toPrecision(12)), unit: '1:' + ratio[1] }); }
         if (!formed && !list.every(Boolean)) return { why: numeric ? 'number' : 'value' };
         if (!formed) { const u = unitKey((list.map((x) => /** @type {any} */ (x)[2]).filter(Boolean).pop()) || unitText); unit = u; factor = units[u]; }
@@ -370,8 +397,8 @@
         return at({ form: 'values', values: list.map((x) => String(si(/** @type {any} */ (x)[1]))) });
       }
       // Text: a pattern, a list, or a class of fire resistance and those above it.
-      const starts = /^(?:börjar (?:med|på)|starts? with|begins with)\s+["”']?(.+?)["”']?$/i.exec(said); const literal = (x) => x.replace(/[.\\+?()[\]{}|^$*]/g, '\\$&');
-      const shaped = /^(?:mönster|pattern|regex):?\s+(.+)$/i.exec(said);
+      const starts = /^(?:börjar (?:med|på)|starts? with|begins with|beginnt mit|beginnend mit)\s+["”']?(.+?)["”']?$/i.exec(said); const literal = (x) => x.replace(/[.\\+?()[\]{}|^$*]/g, '\\$&');
+      const shaped = /^(?:mönster|pattern|muster|regex):?\s+(.+)$/i.exec(said);
       if (shaped) return rule({ form: 'pattern', pattern: shaped[1].replace(/^\^|\$$/g, '') });
       if (starts) return rule({ form: 'pattern', pattern: literal(starts[1]) + '.*' });
       if (/[*]/.test(said) && !/\s/.test(said)) return rule({ form: 'pattern', pattern: said.split('*').map(literal).join('.*') });
@@ -436,8 +463,12 @@
       out.state = out.notes.length ? 'check' : 'ok';
       return out;
     }
-    /** A heading's words and the unit in its brackets: U-värde (W/m²K). @param {string} head @returns {{name: string, unit: string}} */
-    function headOf(head) { const m = /^(.*?)\s*[([]([^()[\]]*(?:\([^()]*\)[^()[\]]*)?)[)\]]\s*$/.exec(clean(head)); return m && m[1] && Object.values(KINDS).some((k) => k.units && k.units[unitKey(m[2])] !== undefined) ? { name: m[1], unit: m[2] } : { name: clean(head), unit: '' }; }
+    /** A heading's words and the unit in its brackets or after in: U-värde (W/m²K), Breite in mm. @param {string} head @returns {{name: string, unit: string}} */
+    function headOf(head) {
+      const said = clean(head); const isUnit = (/** @type {string} */ u) => { const k = unitKey(u); return !!k && Object.values(KINDS).some((x) => x.units && x.units[k] !== undefined); };
+      const m = [/^(.*?)\s*[([]([^()[\]]*(?:\([^()]*\)[^()[\]]*)?)[)\]]\s*$/, /^(.*\S)\s+(?:in|i)\s+(\S+)$/].map((x) => x.exec(said)).find((x) => x && x[1] && isUnit(x[2]));
+      return m ? { name: m[1], unit: m[2] } : { name: said, unit: '' };
+    }
     /** The columns that name a property, a quantity or another piece of information. @param {string[]} columns @param {number} element the parts' column @returns {number[]} */
     function matrixOf(columns, element) {
       const known = (name) => !!written(name, '') || !!(infoOf(name) || {}).sure || Object.keys(kept).some((k) => inStandard(name, { name: k.split('.')[0], predefined: k.split('.')[1] || '' }));

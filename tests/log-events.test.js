@@ -149,6 +149,7 @@
       assert.equal(q('[data-model-logbook-toggle]').getAttribute('pressed'), 'true');
       assert.deepEqual(Array.from(root.querySelectorAll('[data-logbook-event]')).map((x) => x.getAttribute('data-logbook-event')), [g(15), g(12), g(11), g(13)]);
       assert.equal(root.querySelectorAll('[data-logbook-events] thead th').length, 5, 'the heads of the columns');
+      const own = root.querySelector('[data-logbook-events]').parentElement; own.style.width = '200px'; assert.ok(own.scrollWidth > own.clientWidth && getComputedStyle(own).overflowX === 'auto', 'the table scrolls by itself, not the whole logbook'); own.style.width = '';
       const row = q(`[data-logbook-event="${g(11)}"]`); assert.ok(row.textContent.includes('<b>Besök</b>') && !row.querySelector('b') && row.textContent.includes('2026-05-10 – 2026-05-12') && row.textContent.includes('Protokoll'), row.textContent);
       assert.equal(bare('[data-logbook]'), 0, 'every button has its tip');
       row.querySelector('button').click(); assert.equal(row.getAttribute('aria-current'), 'true');

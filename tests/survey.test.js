@@ -56,6 +56,7 @@
 
   test('surveyed points (P-2528): a table\'s points come with their heights and names, and what is lacking is said', async (assert) => {
     await ready(); const { t } = D.require('ui/i18n'); const holes = D.require('ui/bearbeta/borehole-form'); const form = D.require('ui/bearbeta/survey-form'); const was = holes.rowsOf; let rows = [['K1', '10,5', '20', '3,25'], ['K2', '11', '21', '3,5'], ['', '12', '22', '3,75']];
+    assert.deepEqual(D.require('data/survey').guess(['Punkt-Nr.', 'Rechtswert', 'Hochwert', 'Höhe (m)']), { name: 'Punkt-Nr.', x: 'Rechtswert', y: 'Hochwert', z: 'Höhe (m)' }, 'a German list');
     const wait = async (/** @type {() => any} */ fn) => { for (let i = 0; i < 200; i++) { const x = fn(); if (x) return x; await new Promise((r) => setTimeout(r, 10)); } throw new Error('waited in vain'); };
     const columns = ['Punkt', 'E', 'N', 'Höjd'].map((name) => ({ name })); const tables = form.tables([{ id: 'a', name: 'Annat', columns: [{ name: 'q' }] }, { id: 'b', name: 'Mätning', columns }, { id: 'c', name: 'Modell', kind: 'model', columns }]); assert.deepEqual(tables.map((/** @type {any} */ x) => x.id), ['b', 'a'], 'the one that fits first');
     holes.rowsOf = async () => ({ names: columns.map((c) => c.name), rows });

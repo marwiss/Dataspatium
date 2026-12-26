@@ -47,7 +47,7 @@
         const rows = []; let year = '';
         for (const e of list.slice(0, MOST)) { const y = e.day.slice(0, 4) || t('logbook.event.undated'); if (y !== year) rows.push(h('tr', { 'data-logbook-year': y }, h('th', { scope: 'rowgroup', colspan: String(COLUMNS.length), text: y }))); year = y; rows.push(rowOf(e)); }
         replace(el, s.list.length > 1 ? h('div', { class: 'dm-row-wrap' }, basic.select(t('logbook.event.col.kind'), [{ value: '', label: t('logbook.filter.all') }].concat(kinds.map((k) => ({ value: k, label: logEvents.kindText(k === '-' ? '' : k) }))), s.kind, (v) => { s.kind = v; render(); }, { inline: '', title: t('logbook.filter.kind.tip'), 'data-logbook-kind': '' }), own) : null,
-          list.length ? h('table', { class: 'dm-columns-table dm-costs', 'data-logbook-events': String(list.length) }, h('thead', null, h('tr', null, COLUMNS.map((k) => h('th', { scope: 'col', text: t('logbook.event.col.' + k) })))), h('tbody', null, rows)) : h('p', { class: 'dm-help dm-small', 'data-logbook-filtered': '', text: t('logbook.filter.none') }),
+          list.length ? h('div', { class: 'dm-table-wrap' }, h('table', { class: 'dm-columns-table dm-costs', 'data-logbook-events': String(list.length) }, h('thead', null, h('tr', null, COLUMNS.map((k) => h('th', { scope: 'col', text: t('logbook.event.col.' + k) })))), h('tbody', null, rows))) : h('p', { class: 'dm-help dm-small', 'data-logbook-filtered': '', text: t('logbook.filter.none') }),
           list.length > MOST ? h('p', { class: 'dm-help dm-small', text: t('logbook.event.more', { n: list.length - MOST }) }) : null);
       }
       return { el, state: s, show: (/** @type {any[]} */ list) => { s.list = list; render(); }, follow: () => { if (s.own) render(); }, destroy: () => el.remove() };

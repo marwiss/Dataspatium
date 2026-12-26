@@ -289,7 +289,7 @@
     }
 
     /** German words that are no nouns, first in a text of the app's: they are written small inside a sentence. */
-    const SMALL_DE = /^(?:nach|ohne|keine?r?|im|am|in|an|auf|aus|mit|von|über|unter|dem|der|die|das|demselben|wie|außen|nicht|ja|nein|neu|matt|starr|gerade|normal|größer|schlechter|besser|unverändert|gemessen|prognostiziert|simuliert|unsicher|konservativ|typisch|bestanden|unbekannt|vorhanden|abzubrechen|temporär|flexibel|getrennt|abgerundet|waagerecht|tragend|barrierefrei|brennbar|drahtlos|beurteilt|oberirdisch|unterirdisch)(?![\p{L}-])/iu;
+    const SMALL_DE = /^(?:nach|ohne|keine?r?|im|am|in|an|auf|aus|mit|von|über|unter|dem|der|die|das|demselben|wie|außen|nicht|ja|nein|neu|matt|starr|gerade|normal|größer|schlechter|besser|unverändert|gemessen|prognostiziert|simuliert|unsicher|konservativ|typisch|bestanden|unbekannt|vorhanden|abzubrechen|temporär|flexibel|getrennt|abgerundet|waagerecht|tragend|barrierefrei|brennbar|drahtlos|beurteilt|oberirdisch|unterirdisch|schiebt|eine?|zwei|drei)(?![\p{L}-])/iu;
     /** An adjective before its noun ("Fossile Brennstoffe"). */
     const ADJECTIVE_DE = /^\p{Lu}\p{Ll}+(?:e|er|es|en|em) \p{Lu}\p{Ll}/u;
     /**

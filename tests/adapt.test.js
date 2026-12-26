@@ -282,6 +282,8 @@
     assert.equal(leaflet.coordinateColumns(cols('kostnad', 'population')), null, 'words that only contain the letters');
     assert.equal(leaflet.coordinateColumns(cols('relation', 'longevity', 'platser')), null);
     assert.deepEqual(leaflet.coordinateColumns(cols('lon_wgs84', 'lat_wgs84')), { lon: 'lon_wgs84', lat: 'lat_wgs84' });
+    assert.deepEqual(leaflet.coordinateColumns(cols('Breitengrad', 'Längengrad')), { lon: 'Längengrad', lat: 'Breitengrad' }, 'German');
+    assert.equal(leaflet.coordinateColumns(cols('Kosten', 'Länge')), null, 'a cost and a length are no place');
     assert.deepEqual(leaflet.coordinateColumns(cols('ost_koord', 'nord_koord')), { lon: 'ost_koord', lat: 'nord_koord' });
     assert.deepEqual(leaflet.coordinateColumns(cols('startLat', 'startLon')), { lon: 'startLon', lat: 'startLat' });
     const degrees = await make('Grader', [['lon', 'number'], ['lat', 'number']], [[20.26, 63.82], [22.15, 65.58]]);

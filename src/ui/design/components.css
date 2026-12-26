@@ -184,7 +184,7 @@ dialog.dm-dialog .dm-dialog-actions { display: flex; flex-wrap: wrap; justify-co
 .dm-floating-table .dm-table-wrap { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 /* The same table in a window of its own (P-243): it fills the window. */
 .dm-loose-window { box-sizing: border-box; height: 100vh; display: flex; flex-direction: column; gap: var(--dm-s-2); padding: var(--dm-s-3); font-size: var(--dm-text-sm); }
-.dm-floating-actions { display: flex; align-items: center; gap: var(--dm-s-2); padding: var(--dm-s-3) var(--dm-s-4); border-top: 1px solid var(--dm-border); }
+.dm-floating-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--dm-s-2); padding: var(--dm-s-3) var(--dm-s-4); border-top: 1px solid var(--dm-border); }
 .dm-floating-actions:empty { display: none; }
 .dm-floating-actions > :first-child { margin-right: auto; }
 .dm-floating[data-collapsed] .dm-floating-body, .dm-floating[data-collapsed] .dm-floating-actions { display: none; }
@@ -583,8 +583,8 @@ dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); over
 .dm-model-hint-step, .dm-view-hint-step { color: var(--dm-text); }
 /* What to do now is read before the keys, which give way first; where both the step and an error are long they stand on two lines. */
 .dm-model-hint > .dm-help { flex: 1 1 0; }
-/* A note beside both of them has a row of its own: squeezed to nothing it broke at every letter and made the line half the view high. */
-.dm-model-hint:has(> .dm-error):has(> .dm-help:not([data-model-tools-keys])) { flex-wrap: wrap; }
+/* An error too long to stand beside the step, and a note beside both of them, have rows of their own: squeezed in they broke at every word. */
+.dm-model-hint:has(> .dm-error) { flex-wrap: wrap; }
 .dm-model-hint:has(> .dm-error) > .dm-help:not([data-model-tools-keys]) { flex-basis: 100%; order: 1; }
 /* Narrow, the step wraps instead of being cut, and the keyboard's keys give way to it. */
 @media (max-width: 1099px) { .dm-model-hint, .dm-view-hint { flex-wrap: wrap; white-space: normal; } .dm-model-hint > [data-model-tools-keys] { display: none; }
@@ -604,6 +604,7 @@ dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); over
 .dm-model-pane:has(.dm-model-host:not(.dm-model-plan):not([hidden])):not(:has(> :is(.dm-whole-bar, .dm-model-strip):not([hidden]), .dm-model-plan:not([hidden]))) > .dm-model-hint-line > .dm-model-hint { position: absolute; inset: auto 0 var(--dm-dock-over, 0px); box-sizing: border-box; padding: var(--dm-s-1) var(--dm-s-3); border-top: 1px solid var(--dm-border); background: var(--dm-surface); }
 .dm-view-hint-measure { color: var(--dm-accent); }
 .dm-model-hint-snap { margin-left: auto; flex: none; color: var(--dm-accent); }
+@media (max-width: 1099px) { .dm-model-hint > .dm-model-hint-snap { flex: 0 1 auto; text-align: right; } }
 .dm-model-hint-lock { display: inline-flex; align-items: center; gap: 2px; flex: none; padding: 0 var(--dm-s-1); border-radius: var(--dm-radius-sm); background: var(--dm-accent-soft); color: var(--dm-accent); font: var(--dm-weight-medium) var(--dm-text-xs) / var(--dm-leading) var(--dm-font-mono); }
 .dm-model-tool-heading { margin: 0; font-size: var(--dm-text-xs); }
 .dm-model-tool-options[hidden] { display: none; }
@@ -681,6 +682,8 @@ dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); over
 .dm-view-head.dm-plan-head > .dm-view-title { flex: 0 1 auto; min-width: 0; }
 .dm-view-head.dm-plan-head > :not(.dm-view-title) { flex: none; }
 .dm-view-head.dm-plan-head > .dm-view-actions { margin-left: auto; }
+/* On a phone a name that does not fit beside them takes a line of its own rather than vanish. */
+@media (max-width: 759px) { .dm-view-head.dm-plan-head { flex-wrap: wrap; } .dm-view-head.dm-plan-head > .dm-view-title { max-width: 100%; } }
 /* The plan map's tool options in the small panel over the bar: the edit bar's fields side by side (F585 d). */
 .dm-view-tool-dock .dm-plan-edit .dm-toolbar { flex-wrap: wrap; }
 /* The 3D view while a modelling tool takes the clicks (ui/bearbeta/model-tools). */

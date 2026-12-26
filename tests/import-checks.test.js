@@ -48,7 +48,7 @@
     const hole = add(`IFCOPENINGELEMENT(${G()},$,'H',$,$,${place(0, 0, 0)},${solid()},$,$)`);
     add(`IFCRELVOIDSELEMENT(${G()},$,$,$,${wall},${hole})`); add(`IFCRELFILLSELEMENT(${G()},$,$,$,${hole},${good})`);
     // Proxies: by a word, by a standard set, one that says two things, one that says nothing, and one with a type.
-    const kinds = { 'Ytterdörr 900': 1, 'Ytterdörr 1000': 1, 'Hiss:Standard': 1, 'Dörr:Fönster': 1, 'Dörrhandtag': 1, 'Kontaktlandskap': 1 }; const proxies = Object.keys(kinds).map((n) => thing('BUILDINGELEMENTPROXY', n, solid()));
+    const kinds = { 'Ytterdörr 900': 1, 'Ytterdörr 1000': 1, 'Hiss:Standard': 1, 'Dörr:Fönster': 1, 'Dörrhandtag': 1, 'Kontaktlandskap': 1, 'Innentür 1,01': 1, 'Vorhangwand': 1, 'Ventilator': 1 }; const proxies = Object.keys(kinds).map((n) => thing('BUILDINGELEMENTPROXY', n, solid()));
     const beam = thing('BUILDINGELEMENTPROXY', 'XX', solid(), ',$', 'beam'); has([beam], [set('Pset_BeamCommon', [value('Reference', "IFCIDENTIFIER('B1')")])]);
     const sort = add(`IFCBUILDINGELEMENTPROXYTYPE(${G()},$,'Pelare 300',$,$,$,$,$,$,.NOTDEFINED.)`); const posts = ['P1', 'P2'].map((n) => thing('BUILDINGELEMENTPROXY', n, solid())); typed(sort, posts);
     const pipe = thing('FLOWSEGMENT', 'R1', solid(), ''); typed(add(`IFCPIPESEGMENTTYPE(${G()},$,'DN50',$,$,$,$,$,$,.RIGIDSEGMENT.)`), [pipe]);
@@ -83,7 +83,7 @@
   test('import checks P-300: each fault is found once, and what looks like it is left alone', async (assert) => {
     const { id, r } = await scan({}); const c = r.checks; const ids = (k) => c[k].ids.slice().sort((a, b) => a - b); const want = (...names) => names.map((n) => id[n]).sort((a, b) => a - b);
     assert.deepEqual(ids('I01'), want('D1'), 'the door in no opening');
-    assert.deepEqual(ids('I02'), want('Ytterdörr 900', 'Ytterdörr 1000', 'Hiss:Standard', 'Dörr:Fönster', 'Dörrhandtag', 'Kontaktlandskap', 'beam', 'P1', 'P2', 'R1'), 'the general ones');
+    assert.deepEqual(ids('I02'), want('Ytterdörr 900', 'Ytterdörr 1000', 'Hiss:Standard', 'Dörr:Fönster', 'Dörrhandtag', 'Kontaktlandskap', 'Innentür 1,01', 'Vorhangwand', 'Ventilator', 'beam', 'P1', 'P2', 'R1'), 'the general ones');
     assert.deepEqual(ids('I03'), [id.t2], 'one of the two alike types, not the third of the same name');
     assert.deepEqual(ids('I04'), want('W1', 'W1', 'W2', 'W2', 'W4'), 'fire rating and load bearing of two walls, and the wall that says two things');
     assert.deepEqual(ids('I05'), want('Facett', 'Utan ytterkant', 'Med ytterkant'), 'slabs as facets, not the furniture');
@@ -96,7 +96,7 @@
     const { id, r } = await scan({}); const p = (k) => r.checks[k].proposals; const args = (k) => p(k).flatMap((x) => x.steps.map((s) => [s.tool, s.args]));
     assert.deepEqual(args('I01'), [['attach_fill', { ids: [id.D1], host: null }]]);
     const classes = Object.fromEntries(p('I02').flatMap((x) => x.steps[0].args.ids.map((i) => [i, `${x.to} ${x.why}${x.steps[0].args.detach ? ' detach' : ''}`])));
-    assert.deepEqual(classes, { [id['Ytterdörr 900']]: 'IfcDoor word', [id['Ytterdörr 1000']]: 'IfcDoor word', [id['Hiss:Standard']]: 'IfcTransportElement ELEVATOR word', [id.beam]: 'IfcBeam pset', [id.P1]: 'IfcColumn word', [id.P2]: 'IfcColumn word', [id.R1]: 'IfcPipeSegment type' }, 'no answer for a door handle, a landscape and a name that says two things');
+    assert.deepEqual(classes, { [id['Ytterdörr 900']]: 'IfcDoor word', [id['Ytterdörr 1000']]: 'IfcDoor word', [id['Hiss:Standard']]: 'IfcTransportElement ELEVATOR word', [id['Innentür 1,01']]: 'IfcDoor word', [id.Vorhangwand]: 'IfcCurtainWall word', [id.beam]: 'IfcBeam pset', [id.P1]: 'IfcColumn word', [id.P2]: 'IfcColumn word', [id.R1]: 'IfcPipeSegment type' }, 'no answer for a door handle, a landscape and a name that says two things');
     assert.equal(p('I02').find((x) => x.to === 'IfcColumn').n, 2, 'those of one type together');
     assert.deepEqual(args('I03'), [['change_type', { ids: [id.W3], type: id.t1 }]], 'to the type that most have');
     assert.deepEqual(args('I04').map(([tool, a]) => [tool, a.ids, a.pset, a.properties[0]]).sort((a, b) => (a[3].name < b[3].name ? -1 : 1)), [['set_properties', [id.W1, id.W2], 'Pset_WallCommon', { name: 'FireRating', value: 'EI 60' }], ['set_properties', [id.W1, id.W2], 'Pset_WallCommon', { name: 'LoadBearing', value: true }]]);
