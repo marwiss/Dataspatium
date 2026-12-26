@@ -151,14 +151,18 @@
     const first = await send(p, x.a, 'The north wall named');
     assert.ok(first.matches('[data-cde-done]') && first.textContent.includes(t('cde.send.done.document', { name: 'hus.ifc', version: '2' })), 'A: ' + squash(first.textContent));
     assert.equal(await versionOf(x.a.id), 2);
-    // Somebody else's version came in while the server merged this one (P-3110): said as it is, and the same model goes in at the next press.
-    x.world.moved = 1;
+    // Somebody else's version comes in while the server merges this one (P-3110): a server that keeps the parts is asked for the same completion, one that does
+    // not gets the file again, and the person hears of it only when it never gets in.
+    const count = (/** @type {RegExp} */ re) => x.world.requests.filter((/** @type {any} */ r) => re.test(r.url)).length; const went = () => [count(/\/part$/), count(/\/complete$/)];
+    x.world.moved = 99; let from = went();
     const met = await send(p, x.b, 'The south wall named');
     assert.ok(met.matches('.dm-error') && met.textContent.includes(t('opencde.err.overtaken')), 'told to send again, without a question: ' + squash(met.textContent));
-    assert.deepEqual([x.world.versions.length, await versionOf(x.b.id), x.world.moved], [2, 1, 0], 'nothing stored, and B\'s model as it was');
+    assert.deepEqual([x.world.versions.length, await versionOf(x.b.id), 99 - x.world.moved], [2, 1, 4], 'four tries, nothing stored, and B\'s model as it was');
+    assert.deepEqual(went().map((n, i) => n - from[i]), [4, 4], 'the whole file each time');
+    x.world.retry = true; x.world.moved = 1; from = went();
     const second = await send(p, x.b, 'The south wall named');
     assert.ok(second.matches('[data-cde-done]') && second.textContent.includes(t('cde.send.merged', { other: '2' })), 'B is told of the merge: ' + squash(second.textContent));
-    assert.equal(await versionOf(x.b.id), 3, 'the merged version is B\'s');
+    assert.equal(await versionOf(x.b.id), 3, 'the merged version is B\'s'); assert.deepEqual(went().map((n, i) => n - from[i]), [1, 2], 'the file once, and its completion twice');
     const names = await namesOf(x.b.id);
     assert.deepEqual([names.get(x.walls[0]), names.get(x.walls[1])], ['North wall', 'South wall'], 'both changes in B\'s model');
     // The review replaced the people in the first version: the next ones have the same codes in the same rows (P-879).
@@ -250,6 +254,17 @@
     assert.deepEqual(Array.from(await namesOf(x.b.id)), Array.from(await namesOf(x.a.id)), 'A and B have the same house');
     assert.deepEqual(p.asked, [], 'nothing asked of the network');
   }, 400000);
+
+  part('A server that stops at a room\'s surface alone gets the version merged here, with the upload that stopped as its parent, and no question (P-3110)', async (assert, p) => {
+    await rename(p, x.b, 0, 'By B'); await rename(p, x.a, 1, 'By A');
+    assert.ok((await send(p, x.b, 'B again')).matches('[data-cde-done]'), 'B first');
+    x.world.asks = [{ key: '#2003.ConnectionGeometry', guid: null, path: null, step_id: 2003, entity: 'IfcRelSpaceBoundary1stLevel', attribute: 'ConnectionGeometry', op: 'set', base: '#1', ours: '#2', theirs: '#3', version_index: 7 }];
+    const done = await send(p, x.a, 'A again');
+    assert.ok(done.matches('[data-cde-done]') && !p.see('.dm-center [data-cde-conflicts]'), 'sent at the first press: ' + squash(done.textContent));
+    const last = x.world.versions[7]; const kept = x.world.history.find((/** @type {any} */ e) => e.kind === 'conflict');
+    assert.deepEqual([x.world.versions.length, x.world.asks, last.built, last.side, kept.expires_at], [8, null, 7, kept.commit, undefined], 'on the latest, settling the conflict');
+    assert.deepEqual(x.world.names(8).slice(0, 2), ['By B', 'By A'], 'with both changes');
+  }, 600000);
 
   test('journey, versions: the server and the sources put away', async () => {
     if (x.all) connectors.list = x.all;

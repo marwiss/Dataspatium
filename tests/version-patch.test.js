@@ -55,7 +55,7 @@
       if (srv.containers && path === '/manage/1.0/projects/p1/containers/doc1') return json({ document_id: 'doc1' }, 200, { ETag: '"7"' });
       if (srv.containers && path === '/manage/1.0/projects/p1/containers/doc1/versions') return json({ upload: { documents_to_upload: [{ session_file_id: 'file', upload_file_parts: [{ url: BASE + '/part', http_method: 'PUT', content_range_start: 0, content_range_end: 100000000 }], upload_completion: { url: BASE + '/documents/1.0/upload-sessions/s-9/files/0/complete' } }] } });
       if (path === '/documents/1.0/upload-sessions/s-9/patches/file') return typeof srv.patchAnswer === 'function' ? srv.patchAnswer() : srv.patchAnswer; if (path === '/part') return json({});
-      if (path === '/documents/1.0/upload-sessions/s-9/files/0/complete') return json({ document_id: 'doc1', version_index: 2, version_number: '2' });
+      if (path === '/documents/1.0/upload-sessions/s-9/files/0/complete') return srv.completeAnswer ? srv.completeAnswer() : json({ document_id: 'doc1', version_index: 2, version_number: '2' });
       return json({ message: 'Not Found', code: 'not_found' }, 404);
     });
     const { opencde, families } = await D.ensure(['families', 'cde'], () => ({ opencde: D.require('api/families/opencde'), families: D.require('api/families/databases') }));
@@ -125,17 +125,25 @@
   }, 60000);
 
   test('version patch: a version overtaken by another while the server merged it goes again by itself, and says so in words when it never gets in (P-3110)', async (/** @type {any} */ assert) => {
-    const one = plain(fixtures.ifcText({ walls: 3 })); const two = one.replace(/(IFCWALL\('[^']*',#\d+,')/, '$1Ny '); let left = 1; let tries = 0;
-    const bare = json({ message: 'The document has a newer version', code: 'version_conflict' }, 412);
-    const net = await serve({ files: { 1: one }, containers: true, takes: true, patchAnswer: () => { tries++; return left-- > 0 ? bare : json({ document_id: 'doc1', version_index: 3, version_number: '3' }, 201); } });
+    const one = plain(fixtures.ifcText({ walls: 3 })); const two = one.replace(/(IFCWALL\('[^']*',#\d+,')/, '$1Ny '); let left = 0; let body = /** @type {any} */ ({});
+    const answer = () => (left-- > 0 ? json(Object.assign({ message: 'The document has a newer version', code: 'version_conflict' }, body), 412) : json({ document_id: 'doc1', version_index: 3, version_number: '3' }, 201));
+    const net = await serve({ files: { 1: one }, containers: true, takes: true, patchAnswer: answer, completeAnswer: answer });
     try {
-      const send = async (/** @type {number} */ times, /** @type {any} */ more = {}) => {
-        left = times; tries = 0; await net.opencde.capabilities(net.connector, { force: true }); await net.forget(); await net.opencde.keepBase(net.connector, 'doc1', 1, enc.encode(one));
-        return net.opencde.containerVersion(net.connector, 'p1', 'doc1', new File([two], 'hus.ifc'), Object.assign({ baseVersionIndex: 1, waits: [1, 1] }, more)).catch((/** @type {any} */ e) => e);
+      const send = async (/** @type {boolean} */ patches, /** @type {any} */ says, /** @type {number} */ times, /** @type {any} */ more = {}) => {
+        srv.takes = patches; body = says; left = times; await net.opencde.capabilities(net.connector, { force: true }); await net.forget(); await net.opencde.keepBase(net.connector, 'doc1', 1, enc.encode(one)); net.seen.length = 0;
+        const got = await net.opencde.containerVersion(net.connector, 'p1', 'doc1', new File([two], 'hus.ifc'), Object.assign({ baseVersionIndex: 1, waits: [1, 1] }, more)).catch((/** @type {any} */ e) => e);
+        const n = (/** @type {RegExp} */ re) => net.seen.filter((u) => re.test(u)).length; return { got, went: [n(/containers\/doc1\/versions$/), n(/patches|\/part$/), n(/patches|complete$/)] };
       };
-      assert.deepEqual([(await send(1)).version_index, tries], [3, 2], 'in at the second try');
-      const never = await send(9); assert.deepEqual([never.code, never.overtaken, tries], ['version_conflict', true, 3], 'three tries and no more'); assert.ok(never.message.includes(D.t('opencde.err.overtaken')), never.message);
-      const seen = await send(9, { etag: '"7"' }); assert.deepEqual([seen.code, tries], ['version_conflict', 1], 'a caller with the ETag it had seen is asked at once');
+      // Uploads begun, files or patches sent, and completions asked for. Dataregium 0.5.1 and before: no `retry`, and the parts are gone.
+      for (const patches of [false, true]) { const a = await send(patches, {}, 1); assert.deepEqual([a.got.version_index, a.went], [3, [2, 2, 2]], `the whole of it again, ${patches ? 'as a patch' : 'the file'}`); }
+      const never = await send(false, {}, 9); assert.deepEqual([never.got.code, never.got.overtaken, never.went], ['version_conflict', true, [3, 3, 3]], 'three tries and no more'); assert.ok(never.got.message.includes(D.t('opencde.err.overtaken')), never.got.message);
+      const seen = await send(false, {}, 9, { etag: '"7"' }); assert.deepEqual([seen.got.code, seen.went], ['version_conflict', [1, 1, 1]], 'a caller with the ETag it had seen is asked at once');
+      // After it: `retry`, and the same completion is asked for.
+      const again = await send(false, { retry: true }, 1); assert.deepEqual([again.got.version_index, again.went], [3, [1, 1, 2]], 'the file is not sent again');
+      const patched = await send(true, { retry: true }, 1); assert.deepEqual([patched.got.version_index, patched.went], [3, [1, 2, 2]], 'a patch is its own completion');
+      const kept = await send(false, { retry: true }, 9); assert.deepEqual([kept.got.overtaken, kept.went], [true, [1, 1, 3]], 'with a ceiling, and no other upload after it');
+      const real = await send(false, { conflicts: ['#1.Name'], merge: { base_version_index: 1, latest_version_index: 2 } }, 9); assert.deepEqual([real.got.overtaken, real.went], [undefined, [1, 1, 1]], 'a conflict is a conflict');
+      const bare = await send(false, { merge: { base_version_index: 1, latest_version_index: 2 } }, 9); assert.deepEqual([bare.got.overtaken, bare.went], [undefined, [1, 1, 1]], 'and so is one that names the versions it compared');
     } finally { await net.done(); }
     return 'ok';
   }, 60000);

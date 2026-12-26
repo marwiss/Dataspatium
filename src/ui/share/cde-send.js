@@ -124,6 +124,8 @@
             chosen[x.side] || '', (v) => { if (v) chosen[x.side] = v; else delete chosen[x.side]; }, { 'data-cde-merge-encoding-choice': x.side })),
           h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('cde.merge.again'), icon: 'refresh-cw', size: 'sm', title: t('cde.merge.again.hint'), 'data-cde-merge-again': '', onClick: () => again(Object.assign({}, chosen)) }))));
     }
+    /** Whether a conflict the server names is in something worked out from the shapes: the surface between a room and what bounds it, or a length, area or volume. @param {any} x a `conflict_details` row */
+    const isWorkedOut = (x) => (/^IfcRelSpaceBoundary/i.test(String(x.entity)) && x.attribute === 'ConnectionGeometry') || (/^IfcQuantity(Length|Area|Volume)$/i.test(String(x.entity)) && /^(Length|Area|Volume)Value$/.test(String(x.attribute)));
     /**
      * What a clean merge did with the rooms (P-259): the conflicts on their boundary surfaces that the app settled itself, the rooms
      * both sides changed around, whose surfaces were worked out anew or wait for the button, and a wall of one side straight through
@@ -601,8 +603,11 @@
           // P-6), and sends on. A server names such keys, or gives the whole file with the reason (Dataregium's "both sides changed the file's header").
           const named = err && err.code === 'version_conflict' && Array.isArray(err.conflicts) ? err.conflicts : [];
           const headOnly = named.length && (named.every((k) => HEADER_NAME.test(String(k))) || (named.length === 1 && named[0] === '*' && /changed the file's header/i.test(String(err.detail || err.message))));
-          if (headOnly && options.asVersionOf && !options.choices && d && model.isModel(d) && !model.isDxf(d) && d.source && d.source.cde && d.source.cde.documentId === options.asVersionOf) {
+          // The same when all that the server names is worked out from the shapes, which the merge here does anew (P-3108, P-3110): rooms' surfaces and measured quantities.
+          const told = (Array.isArray(err && err.conflictDetails) ? err.conflictDetails : []).filter((x) => !HEADER_NAME.test(String(x.key))); const workedOut = told.length > 0 && told.length === named.filter((k) => !HEADER_NAME.test(String(k))).length && told.every(isWorkedOut);
+          if ((headOnly || workedOut) && options.asVersionOf && !options.choices && d && model.isModel(d) && !model.isDxf(d) && d.source && d.source.cde && d.source.cde.documentId === options.asVersionOf) {
             s.choices = { datasetId: d.id, map: {}, to: Number(err.merge && err.merge.latestVersionIndex) || 0 };
+            if (err.conflictCommit) s.side = { documentId: options.asVersionOf, commit: err.conflictCommit };
             s.busy = ''; s.progress = null; await send({ asVersionOf: options.asVersionOf, choices: true }); return;
           }
           if (isCancelled(err)) s.done = t('cde.send.cancelled');

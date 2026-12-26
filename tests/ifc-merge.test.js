@@ -470,7 +470,7 @@
   const REDIRECT = 'http://127.0.0.1:8080/oauth-callback.html';
   const json = (data, status) => Object.assign({ kind: 'text', data: JSON.stringify(data) }, status ? { status } : {});
   /** The server's versions of the document (2 the base, 3 the latest), the latest's highest STEP id, and what it was asked. */
-  const W = { latest: 3, files: /** @type {Record<number, string|Uint8Array|null>} */ ({}), maxStep: null, hits: [], sent: {}, refused: /** @type {any} */ (null) };
+  const W = { latest: 3, files: /** @type {Record<number, string|Uint8Array|null>} */ ({}), maxStep: null, hits: [], sent: {}, asked: /** @type {any} */ (null), refused: /** @type {any} */ (null) };
   D.net.virtual('tests/ifc-merge-cde/', async (url) => {
     const rest = url.startsWith(BASE) ? url.slice(BASE.length) : new URL(url).pathname;
     const path = rest.split('?')[0];
@@ -1027,7 +1027,7 @@
     return got.join(', ');
   }, 240000);
 
-  test('ifc merge in Dela: a server that stops at the measured values alone gets the version merged here at one press, measured first (P-3108, P-3110)', async (assert) => {
+  test('ifc merge in Dela: a server that stops at the measured values alone gets the version merged and measured here without a question, and at one press where it names more than the app would (P-3108, P-3110)', async (assert) => {
     const cdeSend = D.require('ui/share/cde-send'); const files = [{}, qty.ours, qty.theirs].map((o) => qty.file(o));
     const before = opencde.mergesUploads; const state = bridge.state; const real = bridge.runIfcChangeset; const asked = /** @type {any[]} */ ([]);
     opencde.mergesUploads = async () => true;
@@ -1035,17 +1035,22 @@
     try {
       await proposing('', { files }); bridge.state = 'idle';
       const detail = (/** @type {number} */ id, /** @type {string} */ attribute, /** @type {string[]} */ v) => ({ key: `#${id}.${attribute}`, guid: null, path: null, step_id: id, entity: 'IfcQuantityArea', attribute, op: 'set', base: v[0], ours: v[1], theirs: v[2], version_index: 3 });
-      W.refused = { code: 'version_conflict', message: 'Both sides', conflicts: ['#62.AreaValue', '#63.VolumeValue'], conflict_details: [detail(62, 'AreaValue', ['8.775', '8.2875', '6.885']), detail(63, 'VolumeValue', ['1.31625', '1.243125', '1.03275'])], merge: { base_version_index: 2, latest_version_index: 3 } };
-      W.uploaded = null; W.uploadSize = enc.encode(files[1]).length; delete W.sent['/documents/1.0/upload-documents'];
+      W.refused = { code: 'version_conflict', message: 'Both sides', conflicts: ['#30.Name', '#62.AreaValue', '#63.VolumeValue'], conflict_details: [Object.assign(detail(30, 'Name', ["'a'", "'b'", "'c'"]), { entity: 'IfcWall' }), detail(62, 'AreaValue', ['8.775', '8.2875', '6.885']), detail(63, 'VolumeValue', ['1.31625', '1.243125', '1.03275'])], merge: { base_version_index: 2, latest_version_index: 3 } };
+      W.asked = W.refused; W.uploaded = null; W.uploadSize = enc.encode(files[1]).length; delete W.sent['/documents/1.0/upload-documents'];
       await panel.send({ asVersionOf: 'doc-m' });
       const go = await waitFor(() => panel.el.querySelector('[data-cde-conflict-clean-go]'), 20000, 'the button that merges here');
       assert.ok(!panel.el.querySelector('[data-cde-merge-pick], [data-cde-conflict-row]'), 'nothing to choose between'); assert.equal(panel.state.error, '');
       const text = panel.el.querySelector('[data-cde-conflicts]').textContent; assert.ok(text.includes(t('cde.send.conflict.clean', { latest: '3' })), text.slice(0, 300));
       bridge.runIfcChangeset = async (/** @type {any} */ changes) => { asked.push(changes); const bytesNow = (await model.original(current.id)).bytes; W.uploadSize = bytesNow.length; return { bytes: bytesNow, info: { changed: 1, file: 'model.ifc' }, log: [] }; };
-      W.uploaded = null; go.click(); await waitFor(() => W.uploaded !== null && !panel.state.busy, 30000, 'the version merged here').catch((/** @type {any} */ err) => { throw new Error(`${err.message}: ${panel.state.error}; ${panel.el.textContent.slice(0, 600)}`); });
+      W.uploaded = null; const only = Object.assign({}, W.asked, { conflicts: W.asked.conflicts.slice(1), conflict_details: W.asked.conflict_details.slice(1) }); go.click(); await waitFor(() => W.uploaded !== null && !panel.state.busy, 30000, 'the version merged here').catch((/** @type {any} */ err) => { throw new Error(`${err.message}: ${panel.state.error}; ${panel.el.textContent.slice(0, 600)}`); });
       assert.deepEqual(asked, [[{ tool: 'compute_quantities', ids: [qty.WALL] }]], 'measured before it went'); assert.equal(JSON.parse(W.sent['/documents/1.0/upload-documents'].body).files[0].base_version_index, 3, 'on the latest');
       assert.ok(W.uploaded.includes('IFCDOOR(') && W.uploaded.includes('#7,2.55)'), 'with the door and the height');
       assert.equal(panel.el.querySelector('[data-cde-merge-counted]').textContent, t('mergeqty.derived', { n: 2 }));
+      // Measured values alone: merged, measured and sent at the first press.
+      await proposing('', { files }); asked.length = 0; W.refused = only; W.uploaded = null; W.uploadSize = enc.encode(files[1]).length;
+      await panel.send({ asVersionOf: 'doc-m' }); assert.equal(panel.state.error, '');
+      assert.deepEqual([W.refused, panel.state.conflict, asked.length, JSON.parse(W.sent['/documents/1.0/upload-documents'].body).files[0].base_version_index], [null, null, 1, 3], 'without a question');
+      assert.ok(W.uploaded.includes('IFCDOOR(') && W.uploaded.includes('#7,2.55)'), 'with the door and the height');
     } finally { W.refused = null; bridge.runIfcChangeset = real; opencde.mergesUploads = before; cdeSend.setPopup(null); bridge.state = state; }
     return 'ok';
   }, 90000);
