@@ -104,6 +104,8 @@ licenstexterna.
 
 **ifc-model-ops.** Uses ifc-model-ops, <https://github.com/marwiss/IFC-Model-Ops>, licensed under AGPL-3.0-or-later. Appens modellering (AI-panelens ändringsset, verktygen under Modellera och Python i Analysera) utförs av kärnan ur ifc-model-ops. Erkännandet står här på engelska, med länken, så som repots tilläggsvillkor kräver.
 
+**IFC Three-Way Merge.** Uses IFC Three-Way Merge, <https://github.com/marwiss/IFC-3Way-Merge>, licensed under AGPL-3.0-or-later. Appen slår ihop IFC-versioner med den. Erkännandet står här på engelska, med länken, så som repots tilläggsvillkor kräver.
+
 Kortet Grunduppgifter bygger på reglerna i BIM Alliances anvisningar Praxi, återgivna med egna ord; inga texter, värdelistor eller mallar ur Praxi ingår i appen. Appens IDS-filer i `presets/ids/` är skrivna av Dataspatium och omfattas av appens licens.
 
 Dataspatiums kod länkar inte mot R. R körs som en separat tolk i en worker och utbyter R-kod, SQLite-filer och
