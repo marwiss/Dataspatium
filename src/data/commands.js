@@ -19,8 +19,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, pictures, pictureCommands, flowCheck) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check', 'data/commands-tables', 'data/commands-ground'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, pictures, pictureCommands, flowCheck, tableCommands, groundCommands) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200; const MAX_PARTS = 500;
       const MAX_TEXT = 8000;
@@ -758,6 +758,8 @@
       /** What a step's file is made of, before it is made. A chart of code or a map, and a document with its charts, may hold more than their dataset. @param {string} type @param {any} p */
       async function madeOf(type, p) {
         if (type === 'export') {
+          // Reviewed as it was made (io/exporters/bcf-file), so it is not asked about again when it is fetched.
+          if (p.format === 'bcf') return { reviewed: true };
           // `original` is the format the dataset's own file has.
           const own = p.format === 'original' ? D.require('io/export').originalFormat(await datasets.get(p.datasetId)) : null;
           const chosen = ['sheets', 'storeys', 'paper', 'scale'].some((k) => p[k]) ? await D.ensure(['export'], () => D.require('io/export-choice').of(p.datasetId, p.format, p)) : null;
@@ -1068,6 +1070,10 @@
       underlayCommands.add({ define, dataset, modelDataset });
       // The issues kept in the app (data/commands-issues).
       issueCommands.add({ define, dataset, modelDataset });
+      // A new table out of others (data/commands-tables).
+      tableCommands.add({ define, dataset });
+      // Drawings, models and the ground (data/commands-ground).
+      groundCommands.add({ define, dataset, modelDataset });
       // The model's sheets and their title block (data/commands-sheets).
       sheetCommands.add({ define, dataset, modelDataset, keep, origin: commandFiles.origin });
       // An older plan digitised: its map in place, its areas and provisions as proposals (data/commands-scans).

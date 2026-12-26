@@ -150,6 +150,121 @@ await dm_run("run_sql", dataset="Befolkning", sql="select kommun, sum(antal) as 
 dm_run("run_sql", dataset = "Befolkning", sql = "select kommun, sum(antal) as summa from data group by kommun")
 ```
 
+### create_grouped_table
+
+Räknar ihop en tabell per grupp till en ny datamängd.
+
+Ändrar.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `group_by` (lista, får utelämnas): kolumnerna att gruppera efter, eller null för hela tabellen.
+- `measures` (lista): vad som räknas ut för varje grupp.
+- `name` (text, får utelämnas): den nya datamängdens namn, eller null för appens eget.
+
+Svar: `id`, `name`, `rows`, `columns`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_grouped_table --args '{"dataset": "Befolkning", "group_by": ["län"], "measures": [{"function": "sum", "column": "antal", "name": "invånare"}], "name": null}'
+```
+
+```python
+await dm_run("create_grouped_table", dataset="Befolkning", group_by=["län"], measures=[{"function": "sum", "column": "antal", "name": "invånare"}], name=None)
+```
+
+```r
+dm_run("create_grouped_table", dataset = "Befolkning", group_by = list("län"), measures = list(list(`function` = "sum", column = "antal", name = "invånare")), name = NULL)
+```
+
+### create_joined_table
+
+Kopplar ihop två datamängder på gemensamma nycklar till en ny.
+
+Ändrar.
+
+Argument:
+
+- `left` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `right` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `keys` (lista): kolumnparen som ska vara lika, alla.
+- `type` (text, får utelämnas): left behåller alla rader i left, inner bara de som har en träff (left): `left`, `inner`.
+- `columns` (lista, får utelämnas): kolumnerna att ta från right, eller null för alla utom nycklarna.
+- `name` (text, får utelämnas): den nya datamängdens namn, eller null för appens eget.
+
+Svar: `id`, `name`, `rows`, `columns`, `unmatched`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_joined_table --args '{"left": "Befolkning", "right": "Kommuner", "keys": [{"left": "kommun", "right": "namn"}], "type": "left", "columns": null, "name": null}'
+```
+
+```python
+await dm_run("create_joined_table", left="Befolkning", right="Kommuner", keys=[{"left": "kommun", "right": "namn"}], type="left", columns=None, name=None)
+```
+
+```r
+dm_run("create_joined_table", left = "Befolkning", right = "Kommuner", keys = list(list(left = "kommun", right = "namn")), type = "left", columns = NULL, name = NULL)
+```
+
+### create_combined_table
+
+Lägger ihop raderna i flera datamängder till en ny.
+
+Ändrar.
+
+Argument:
+
+- `datasets` (lista): datamängdernas id eller exakta namn, i radernas ordning.
+- `name` (text, får utelämnas): den nya datamängdens namn, eller null för appens eget.
+
+Svar: `id`, `name`, `rows`, `columns`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_combined_table --args '{"datasets": ["Mätning 2025", "Mätning 2026"], "name": "Mätningar"}'
+```
+
+```python
+await dm_run("create_combined_table", datasets=["Mätning 2025", "Mätning 2026"], name="Mätningar")
+```
+
+```r
+dm_run("create_combined_table", datasets = c("Mätning 2025", "Mätning 2026"), name = "Mätningar")
+```
+
+### find_similar_values
+
+Hittar olika stavningar av samma värde i en kolumn.
+
+Läser.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `column` (text): kolumnens namn.
+- `limit` (heltal, får utelämnas): högst så många grupper (50).
+
+Svar: `column`, `groups`, `truncated`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run find_similar_values --args '{"dataset": "Befolkning", "column": "kommun", "limit": null}'
+```
+
+```python
+await dm_run("find_similar_values", dataset="Befolkning", column="kommun", limit=None)
+```
+
+```r
+dm_run("find_similar_values", dataset = "Befolkning", column = "kommun", limit = NULL)
+```
+
 ### list_items
 
 Listar det sparade: flöden, diagram, dashboards, mallar, skript eller listor.
@@ -2182,6 +2297,103 @@ await dm_run("read_provisions", plan="Stadsplanen", source="Planbestämmelserna"
 dm_run("read_provisions", plan = "Stadsplanen", source = "Planbestämmelserna", pages = "1-2", day = "1965-06-10")
 ```
 
+### compute_earthworks
+
+Räknar schakt och fyllning för ytor eller byggnader mot marken.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): ytorna: ett kartlager med polygoner, eller en byggnadsmodell vars byggnader tas.
+- `ground` (text): marken: en datamängd med höjder (höjdraster, punkter, en yta eller ett punktmoln).
+- `level` (tal, får utelämnas): nivån att schakta och fylla till, i meter i markens höjdsystem; null för ytans egen eller massbalans.
+- `level_column` (text, får utelämnas): lagrets kolumn med en nivå för varje yta, som går före level.
+- `planned` (text, får utelämnas): planerad mark i stället för nivåer: en annan datamängd med höjder, eller en modell med sin färdiga mark.
+- `plots` (text, får utelämnas): ett lager vars polygoner volymerna delas upp på, till exempel tomter.
+- `factor` (tal, får utelämnas): hur stor plats det schaktade tar löst mot dess volym i marken; null för inte uträknat, och antas aldrig.
+- `limit` (heltal, får utelämnas): högst så många ytor och tomter i listan (100); summan har alla.
+
+Svar: `dataset`, `ground`, `total`, `basis`, `areas`, `plots`, `truncated`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run compute_earthworks --args '{"dataset": "Terrasser", "ground": "Höjder", "level": 52.3, "level_column": null, "planned": null, "plots": "Tomter", "factor": 1.3, "limit": null}'
+```
+
+```python
+await dm_run("compute_earthworks", dataset="Terrasser", ground="Höjder", level=52.3, level_column=None, planned=None, plots="Tomter", factor=1.3, limit=None)
+```
+
+```r
+dm_run("compute_earthworks", dataset = "Terrasser", ground = "Höjder", level = 52.3, level_column = NULL, planned = NULL, plots = "Tomter", factor = 1.3, limit = NULL)
+```
+
+### create_earthworks_layer
+
+Sparar schakt och fyllning som ett kartlager, även som bild.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): ytorna: ett kartlager med polygoner, eller en byggnadsmodell vars byggnader tas.
+- `ground` (text): marken: en datamängd med höjder (höjdraster, punkter, en yta eller ett punktmoln).
+- `level` (tal, får utelämnas): nivån att schakta och fylla till, i meter i markens höjdsystem; null för ytans egen eller massbalans.
+- `level_column` (text, får utelämnas): lagrets kolumn med en nivå för varje yta, som går före level.
+- `planned` (text, får utelämnas): planerad mark i stället för nivåer: en annan datamängd med höjder, eller en modell med sin färdiga mark.
+- `plots` (text, får utelämnas): ett lager vars polygoner volymerna delas upp på, till exempel tomter.
+- `factor` (tal, får utelämnas): hur stor plats det schaktade tar löst mot dess volym i marken; null för inte uträknat, och antas aldrig.
+- `picture` (ja eller nej, får utelämnas): true för en bild av djupen också, att lägga på kartan.
+- `name` (text, får utelämnas): den nya datamängdens namn, eller null för appens eget.
+
+Svar: `id`, `name`, `rows`, `picture`, `dataset`, `ground`, `total`, `basis`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_earthworks_layer --args '{"dataset": "Terrasser", "ground": "Höjder", "level": 52.3, "level_column": null, "planned": null, "plots": null, "factor": null, "picture": true, "name": null}'
+```
+
+```python
+await dm_run("create_earthworks_layer", dataset="Terrasser", ground="Höjder", level=52.3, level_column=None, planned=None, plots=None, factor=None, picture=True, name=None)
+```
+
+```r
+dm_run("create_earthworks_layer", dataset = "Terrasser", ground = "Höjder", level = 52.3, level_column = NULL, planned = NULL, plots = NULL, factor = NULL, picture = TRUE, name = NULL)
+```
+
+### create_layer_from_drawing
+
+Gör en DXF-ritning till ett kartlager.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): ritningen: datamängdens id eller exakta namn.
+- `crs` (text, får utelämnas): ritningens koordinatsystem, till exempel EPSG:3006, eller null för det som den anger eller passar i.
+- `unit` (text, får utelämnas): ritningens enhet, eller null för den som den anger eller passar med: `mm`, `cm`, `dm`, `m`, `km`, `in`, `ft`, `yd`.
+- `without_layers` (lista, får utelämnas): ritningens lager som ska utelämnas, med sina namn.
+- `name` (text, får utelämnas): den nya datamängdens namn, eller null för appens eget.
+
+Svar: `id`, `name`, `rows`, `crs`, `crs_from`, `unit`, `unit_from`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_layer_from_drawing --args '{"dataset": "Grundkarta", "crs": "EPSG:3006", "unit": null, "without_layers": ["Text"], "name": null}'
+```
+
+```python
+await dm_run("create_layer_from_drawing", dataset="Grundkarta", crs="EPSG:3006", unit=None, without_layers=["Text"], name=None)
+```
+
+```r
+dm_run("create_layer_from_drawing", dataset = "Grundkarta", crs = "EPSG:3006", unit = NULL, without_layers = list("Text"), name = NULL)
+```
+
 ## Diagram, kartor och dashboards
 
 ### create_chart
@@ -2543,7 +2755,7 @@ Skriver en datamängd som en fil.
 Argument:
 
 - `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
-- `format` (text): filformat; original: filen som den lästes in, oförändrad; plan-xplan: en tysk plan med ändringarna som gjorts i appen; de som hör till ett slag (modell-, plan-, raster- och grafformat) bara för en datamängd av det slaget, och felet räknar upp vad den här har: `xlsx`, `csv`, `pdf`, `ods`, `json`, `geojson`, `kml`, `gpx`, `gpkg`, `dxf`, `xml`, `sqlite`, `datapackage`, `dcat`, `quality`, `parquet`, `sav`, `dta`, `rds`, `graphml`, `gexf`, `graph-json`, `cypher`, `graph-csv`, `ifcx-original`, `document-originals`, `document-text`, `images-zip`, `images-sheet`, `plan-sheet`, `plan-sheet-svg`, `plan-provisions`, `plan-description`, `plan-interpretation`, `plan-original`, `plan-xplan`, `plan-delivery`, `plan-detaljplan`, `plan-oversiktsplan`, `model-original`, `model-view-reference`, `model-view-transfer`, `model-ifczip`, `model-ifcxml`, `model-ifcjson`, `model-selection`, `model-storeys`, `model-landxml`, `model-properties`, `model-quantities`, `model-svg`, `model-pdf`, `model-quantities-xlsx`, `model-glb`, `model-glb-elements`, `model-obj`, `model-stl`, `model-usdz`, `model-3mf`, `model-drawings`, `model-drawings-svg`, `model-drawings-dxf`, `model-drawings-bonsai`, `model-bip`, `model-trafikverket`, `model-cityjson`, `model-byggnad`, `model-control-plan`, `model-ifcx-changes`, `model-ifcx-layers`, `raster-original`, `raster-image`, `ids-original`, `schedule-pdf`, `original`.
+- `format` (text): filformat; original: filen som den lästes in, oförändrad; plan-xplan: en tysk plan med ändringarna som gjorts i appen; bcf: en datamängd med ärenden, med kommentarer och bilder, som personen granskar när filen skrivs; de som hör till ett slag (modell-, plan-, raster- och grafformat) bara för en datamängd av det slaget, och felet räknar upp vad den här har: `xlsx`, `csv`, `pdf`, `ods`, `json`, `geojson`, `kml`, `gpx`, `gpkg`, `dxf`, `xml`, `sqlite`, `datapackage`, `dcat`, `quality`, `bcf`, `parquet`, `sav`, `dta`, `rds`, `graphml`, `gexf`, `graph-json`, `cypher`, `graph-csv`, `ifcx-original`, `document-originals`, `document-text`, `images-zip`, `images-sheet`, `plan-sheet`, `plan-sheet-svg`, `plan-provisions`, `plan-description`, `plan-interpretation`, `plan-original`, `plan-xplan`, `plan-delivery`, `plan-detaljplan`, `plan-oversiktsplan`, `model-original`, `model-view-reference`, `model-view-transfer`, `model-ifczip`, `model-ifcxml`, `model-ifcjson`, `model-selection`, `model-storeys`, `model-landxml`, `model-properties`, `model-quantities`, `model-svg`, `model-pdf`, `model-quantities-xlsx`, `model-glb`, `model-glb-elements`, `model-obj`, `model-stl`, `model-usdz`, `model-3mf`, `model-drawings`, `model-drawings-svg`, `model-drawings-dxf`, `model-drawings-bonsai`, `model-bip`, `model-trafikverket`, `model-cityjson`, `model-byggnad`, `model-control-plan`, `model-ifcx-changes`, `model-ifcx-layers`, `raster-original`, `raster-image`, `ids-original`, `schedule-pdf`, `original`.
 - `sheets` (lista, får utelämnas): bara de här av en modells ritblad, med numret som list_sheets ger, för formaten model-drawings, model-drawings-svg och model-drawings-dxf; null för alla.
 - `storeys` (lista, får utelämnas): bara bladen med en plan av de här våningarna, med namn, för samma format; null för alla.
 - `paper` (text, får utelämnas): papperet, för en modells ritblad (A3, A2 eller A1) och för plan-sheet; null för varje blads eget.
