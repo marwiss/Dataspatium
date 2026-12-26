@@ -47,7 +47,7 @@
     assert.deepEqual(states(use({ plot: 400, side: 60 })), { grz: 'ok', 'grz.all': 'ok', gfz: 'ok', storeys: 'ok', bmz: 'ok' });
     assert.equal(states(use({ plot: 400, side: 120 }))['grz.all'], 'fail', '0.5 where 0.45 is the most'); assert.deepEqual(states(use({ plot: 250 })), { grz: 'fail', gfz: 'fail', storeys: 'ok', bmz: 'unknown' }, 'the building alone is too much');
     assert.deepEqual(states(use({ plot: 400, side: 60 }, building(), rows, '1977')), { grz: 'ok', 'grz.all': 'unknown', gfz: 'unknown', storeys: 'ok', bmz: 'unknown' }); assert.ok(use({ plot: 400 }, building(), rows, '').assume.includes('edition.none'));
-    const saxony = use({ state: 'SN', plot: 250 }); assert.deepEqual(states(saxony), { grz: 'fail', gfz: 'unknown', storeys: 'unknown', bmz: 'unknown' }, 'BauNVO is the federation\'s; the storeys are the state\'s'); assert.ok(saxony.assume.includes('state'));
+    const north = use({ state: 'SH', plot: 250 }); assert.deepEqual(states(north), { grz: 'fail', gfz: 'unknown', storeys: 'unknown', bmz: 'unknown' }, 'BauNVO is the federation\'s; the storeys are the state\'s'); assert.ok(north.assume.includes('state'));
     // The limit by exception, a span, and one that must be kept.
     assert.equal(states(use({ plot: 250 }, building(), PLAN([v('GRZ', 0.3), v('GRZ', 0.4, 'ausnahmsweise')]))).grz, 'unknown');
     const z = (varde, kind, extra) => states(use({}, building(), PLAN([v('Z', varde, kind, extra)]))).storeys; assert.deepEqual([z(1), z(3, 'zwingend'), z(2, 'zwingend'), z(4, 'von bis', { egenskaper: '{"min":3}' }), z(1, 'mindestens')], ['fail', 'fail', 'ok', 'fail', 'ok']);
@@ -94,7 +94,7 @@
     // Nothing is green without the boundaries, over a parcel's edge, or in a state whose act is not here.
     assert.ok(g.check(building(), { state: 'HE', plans: wa }).findings.every((x) => x.check !== 'distance' || x.lines.every((l) => l.status === 'unknown')));
     assert.equal(b.measure(building(), { parcels: [data.parcels[1]], uses: [] }).why, 'over'); assert.equal(b.measure(building(), { parcels: [data.parcels[2]], uses: [] }).why, 'none');
-    for (const state of ['', 'SN']) { const x = find(g.check(building(), { state, boundary: near, plans: wa }), 'distance'); assert.deepEqual([x.status, x.lines, x.assume], ['unknown', [], ['state']]); }
+    for (const state of ['', 'SH']) { const x = find(g.check(building(), { state, boundary: near, plans: wa }), 'distance'); assert.deepEqual([x.status, x.lines, x.assume], ['unknown', [], ['state']]); }
     return 'ok';
   });
 
@@ -150,6 +150,32 @@
     const card = D.require('ui/kinds/germany-check-card'); for (const [state, name] of [['BW', 'LBO BW'], ['NI', 'NBauO']]) { const r = g.check(tall(12, { pitch: { min: 72, max: 72 }, roofTop: 15 }), { state, inner: true, boundary: near(2), plans: [{ id: 'p', name: 'P', rows: PLAN([]), bauNVO: '' }] }); const x = find(r, 'distance'); const said = card.assumedOf(x) + x.lines.map((l) => card.saidOf(l)).join(' '); assert.ok(said.includes(name) && !/HBO|Hess|germany\.|undefined|\{/.test(said), said); }
     // On sloping ground the point by point measure is a wider span in NI.
     const at = building().z0 === null || building().z0 === undefined ? null : (e) => building().z0 + building().base + (e - building().outline[0][0]) * 0.1; if (at) { const w = (state) => { const v = find(g.check(tall(12), { state, zone: 'other', boundary: near(5), groundAt: at }), 'distance').lines[0].value; return v.hi - v.lo; }; assert.ok(w('NI') > w('BW') + 0.5, w('NI') + ' ' + w('BW')); }
+    return 'ok';
+  });
+
+  test('germany-check: Saxony, Berlin, Hamburg, Rhineland-Palatinate and Brandenburg by their own acts (P-2923)', async (assert) => {
+    await ready(); const g = D.require('data/germany-check'); const rulesets = D.require('data/rulesets'); const vals = (state) => rulesets.valuesOf(g.PERMIT[state]); const FIVE = ['SN', 'BE', 'HH', 'RP', 'BB'];
+    const each = (storeys) => FIVE.map((state) => { const s = g.storeysOf({ storeys }, 0, vals(state)).list.pop(); return s.state + (s.why ? ':' + s.why : ''); });
+    // Under a roof by the share of its own area (SN, BE, RP) or of the storey below (BE, HH), set back by the storey below but not in Saxony; in Brandenburg no height is asked for.
+    assert.deepEqual(each([storey('KG', -1.6, 1.2, 90)]), FIVE.map(() => 'no:cellar')); assert.deepEqual(each([storey('EG', 0, 3, 90), storey('SG', 3, 6, 55)]), ['yes', 'no:setback', 'no:setback', 'no:setback', 'yes']);
+    assert.deepEqual(each([storey('EG', 0, 3, 90), storey('DG', 3, 7, 90, 52)]), ['no:roof', 'no:roof', 'no:roof', 'no:roof', 'maybe:roof']); assert.deepEqual(each([storey('EG', 0, 3, 90), storey('DG', 3, 7, 90, 62)]), ['maybe:roof', 'maybe:roof', 'maybe:roof', 'maybe:roof', 'maybe:roof']);
+    assert.deepEqual(each([storey('EG', 0, 2.5, 90)]), ['maybe:low', 'maybe:low', 'maybe:low', 'yes', 'yes']); assert.deepEqual(each([storey('EG', 0, 2.1, 90)]), ['no:low', 'no:low', 'no:low', 'no:low', 'yes']);
+    const over = (x) => x; const f = facade(0, [0, 0], [12, 0], [0, 1], 12); const gable = Object.assign({}, f, { edge: { min: 6, mid: 8, max: 12 } }); const wall = (x, pitch, roofTop) => FIVE.map((state) => { const h = g.wallHeight(x, { pitch: { min: pitch, max: pitch }, roofTop }, over, vals(state)); return [h.lo, h.hi]; });
+    // A wall under a roof of 40°, of 50° and of 75°; a gable by its top, or by a third at most in Rhineland-Palatinate.
+    assert.deepEqual([wall(f, 40, 12), wall(f, 50, 12), wall(f, 75, 12)], [[[6, 8], [6, 6], [6, 8], [6, 6], [6, 6]], [[6, 8], [6, 6], [6, 8], [8, 8], [6, 6]], [[6, 12], [6, 12], [6, 12], [6, 12], [6, 12]]]);
+    assert.deepEqual(wall(gable, 40, 12), [[6, 12], [6, 12], [6, 12], [6, 8], [6, 12]]);
+    const tall = (h, more = {}) => building(Object.assign({ facades: building().facades.map((x) => Object.assign({}, x, { edge: { min: h, mid: h, max: h } })), storeys: Array.from({ length: Math.round(h / 3) }, (_x, i) => storey('G' + i, i * 3, i * 3 + 3, 80)), top: h, roofTop: h }, more));
+    const near = (d) => ({ why: null, least: d, area: 400, labels: ['1'], facades: [0, 1, 2, 3].map(() => ({ distance: d, open: false, beside: '' })) });
+    const need = (h, o = {}, d = 9) => FIVE.map((state) => { const x = find(g.check(tall(h), Object.assign({ state, zone: 'other', boundary: near(d) }, o)), 'distance'); return [x.lines[0].limit.lo, x.lines[0].limit.hi, x.status].join(' '); });
+    assert.deepEqual([need(6), need(9), need(15)], [['3 3 ok', '3 3 ok', '2.5 2.5 ok', '3 3 ok', '3 3 ok'], ['3 3.6 ok', '3 3.6 ok', '3.6 3.6 ok', '3.6 5 ok', '3 3.6 ok'], ['6 6 ok', '6 6 ok', '6 6 ok', '6 6 ok', '6 6 ok']]);
+    assert.deepEqual([need(15, { zone: 'trade' }), need(15, {}, 5), need(15, { zone: '' })], [['3 3 ok', '3 3 ok', '3 6 ok', '3.75 5 ok', '3 3 ok'], FIVE.map(() => '6 6 fail'), ['3 6 ok', '3 6 ok', '3 6 ok', '3 6 ok', '3 6 ok']]);
+    const mk = find(g.check(tall(15), { state: 'RP', boundary: near(5), plans: [{ id: 'p', name: 'P', rows: PLAN([]).map((r) => (r.objekttyp === 'anvandning' ? Object.assign({}, r, { kod: 'MK' }) : r)), bauNVO: '' }] }), 'distance'); assert.deepEqual([mk.lines[0].limit, mk.status, mk.assume.includes('zone.core')], [{ lo: 3, hi: 6 }, 'unknown', true], 'a Kerngebiet may be let have less');
+    const card = D.require('ui/kinds/germany-check-card'); const words = { SN: 'SächsBO', BE: 'BauO Bln', HH: 'HBauO', RP: 'LBauO RP', BB: 'BbgBO' };
+    for (const state of FIVE) {
+      const r = g.check(tall(9, { pitch: { min: 72, max: 72 }, roofTop: 12 }), { state, inner: true, boundary: near(2), plans: [{ id: 'p', name: 'P', rows: PLAN([]), bauNVO: '' }] }); const x = find(r, 'distance'); const said = card.assumedOf(x) + x.lines.map((l) => card.saidOf(l)).join(' ');
+      assert.ok(said.includes(words[state]) && x.rule.startsWith(words[state] + ' §') && !/HBO|Hess|germany\.|undefined|NRW|\{/.test(said), said); assert.equal(x.assume.includes('burn'), state === 'RP');
+      const day = new Date(Date.parse(rulesets.of(g.PERMIT[state]).from) - 864e5).toISOString().slice(0, 10); assert.deepEqual(find(g.check(building(), { state, day, boundary: near(9) }), 'distance').assume, ['state.day']);
+    }
     return 'ok';
   });
 
@@ -214,7 +240,7 @@
     const data = { uses: [], parcels: [lot('own', -5, -5, 20, 20, 400), lot('a', 15, -5, 20, 20, 400), lot('b', 35, -5, 20, 20, 400, false), lot('c', -25, -5, 10, 20, 200), lot('d', -15, -5, 10, 20, 200)], buildings: [poly(0, 0, 10, 8), poly(18, -2, 10, 10), poly(30, 10, 4, 5), poly(37, 0, 10, 12), poly(-20, 0, 10, 10), poly(50, 10, 20, 4)].map((polygons) => ({ polygons })) };
     const k = b.scaleAt(E0); const around = b.around(building(), data); assert.deepEqual(around.map((x) => x.label), ['a', 'b', 'c; d']);
     assert.ok(Math.abs(around[0].area - 100 / k / k) < 0.02 && around[0].share === Math.round(120 / k / k / 4) / 100 && Math.abs(around[0].least - 3 / k) < 0.02, JSON.stringify(around)); assert.deepEqual([around[1].share, around[2].share], [null, null]);
-    const got = g.check(building(), { state: 'SN', inner: true, plot: 400, boundary: Object.assign(has([4, 4, 4, 4]), { around }) }); const f = find(got, 'around'); assert.deepEqual([f.status, f.lines.map((l) => [l.what, l.status, l.note])], ['unknown', [['around.area', 'unknown', 'under'], ['around.share', 'unknown', 'under'], ['around.edge', 'unknown', 'within']]]);
+    const got = g.check(building(), { state: 'SH', inner: true, plot: 400, boundary: Object.assign(has([4, 4, 4, 4]), { around }) }); const f = find(got, 'around'); assert.deepEqual([f.status, f.lines.map((l) => [l.what, l.status, l.note])], ['unknown', [['around.area', 'unknown', 'under'], ['around.share', 'unknown', 'under'], ['around.edge', 'unknown', 'within']]]);
     assert.deepEqual(find(g.check(building(), { state: 'HE', inner: true }), 'around').assume, ['around.fetch', 'around.judge']); assert.ok(!find(g.check(building(), { state: 'HE' }), 'around'));
     const card = D.require('ui/kinds/germany-check-card'); for (const x of [f, inner, said([deep(5, all)]), said([deep('', all)])]) for (const l of x.lines) assert.ok(!/germany\.|undefined|NaN|[{}]/.test(card.saidOf(l) + card.titleOf(x) + card.assumedOf(x)), card.saidOf(l));
     // An answer tells which parcels it holds whole; a dimension arrow is a length, and a circle an angle.

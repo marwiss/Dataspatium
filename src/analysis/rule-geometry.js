@@ -122,11 +122,14 @@
     }
     for (const h of homes.values()) out.homes.push({ id: h.id, area: round(h.area), store: round(h.store) });
     // How many dwellings of a building may be reached without a stair, at most: all where it has a lift, else those with a floor at the level of an outer door. What the way there is
-    // like the model does not say. `lacking`: how many are short of a fifth of them, at most twenty (HBO § 54); null when no door is said to be an outer one.
+    // like the model does not say. `lacking`: how many are short of a fifth of them, at most twenty (HBO § 54); `storey`: short of those on the storey that has the fewest (MBO § 50);
+    // `share`: short of one of the first three and one of each eight more (LBauO RP § 51); null when no door is said to be an outer one.
     for (const house of new Set(Array.from(homes.values(), (h) => h.house))) {
       if (!house) continue; const all = Array.from(homes.values()).filter((h) => h.house === house); const sills = els.filter((e) => e.kind === 'door' && e.external === true && e.house === house).map((e) => e.lo); const lifted = (input.lifted || []).includes(house);
       const reach = lifted ? all.length : sills.length ? all.filter((h) => h.floors.some((z) => sills.some((s) => Math.abs(s - z) <= 0.3))).length : null; const need = Math.min(20, Math.ceil(all.length / 5 - 1e-9));
-      out.dwellings.push({ id: house, homes: all.length, reach, need, lacking: reach === null ? null : Math.max(0, need - reach) });
+      const on = new Map(); for (const h of all) { const z = Math.min(...h.floors); const key = Array.from(on.keys()).find((k) => Math.abs(k - z) <= 1) ?? z; on.set(key, (on.get(key) || 0) + 1); }
+      const fewest = Math.min(...on.values()); const short = (/** @type {number} */ n) => (reach === null ? null : Math.max(0, n - reach));
+      out.dwellings.push({ id: house, homes: all.length, reach, need, lacking: short(need), storey: short(fewest), share: short(1 + Math.floor(Math.max(0, all.length - 3) / 8)) });
     }
     const stayed = grid((t, e) => e.kind === 'room' && e.stay && t.up > 0.7);
     /** The ground without a wall straight out from a window, metres, at most FREE: whatever the wall's height, as what is asked for is unbuilt ground. */
