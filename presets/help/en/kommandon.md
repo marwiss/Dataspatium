@@ -75,6 +75,9 @@ Arguments:
 - `dataset` (text): dataset id or exact name, from list_datasets.
 - `columns` (list, may be left out): column names, or null for all.
 - `filters` (list, may be left out): conditions that must all hold, or null.
+- `filters[].column` (text): column name.
+- `filters[].op` (text): comparison: `=`, `!=`, `<`, `<=`, `>`, `>=`, `contains`, `starts_with`, `is_null`, `not_null`.
+- `filters[].value` (text, number, yes or no, may be left out): value to compare with; null for is_null and not_null.
 - `order_by` (text, may be left out): column to sort by.
 - `descending` (yes or no, may be left out): sort from the largest.
 - `limit` (whole number, may be left out): rows to return, 1–200.
@@ -161,6 +164,9 @@ Arguments:
 - `dataset` (text): dataset id or exact name, from list_datasets.
 - `group_by` (list, may be left out): the columns to group by, or null for the whole table.
 - `measures` (list): what to work out for each group.
+- `measures[].function` (text): `sum`, `avg`, `min`, `max`, `count`, `count_distinct`, `median`.
+- `measures[].column` (text, may be left out): the column to measure; null only for count, which then counts the rows.
+- `measures[].name` (text, may be left out): the new column's name, or null for the function and the column.
 - `name` (text, may be left out): the new dataset's name, or null for the app's own.
 
 Answer: `id`, `name`, `rows`, `columns`.
@@ -190,6 +196,8 @@ Arguments:
 - `left` (text): dataset id or exact name, from list_datasets.
 - `right` (text): dataset id or exact name, from list_datasets.
 - `keys` (list): the pairs of columns that must be equal, all of them.
+- `keys[].left` (text)
+- `keys[].right` (text)
 - `type` (text, may be left out): left keeps every row of left, inner only those with a match (left): `left`, `inner`.
 - `columns` (list, may be left out): the columns to take from right, or null for all but the keys.
 - `name` (text, may be left out): the new dataset's name, or null for the app's own.
@@ -1179,26 +1187,38 @@ Reads; from the tier BIM and GIS.
 Arguments:
 
 - `a` (object): the first set.
-- `b` (object): the second set.
+- `a.dataset` (text): the model: dataset id or exact name.
+- `a.types` (list, may be left out): IFC classes, null for every element.
+- `a.where` (object, may be left out): conditions that must all hold, null for none.
+- `a.where.storey` (text, may be left out): only what stands on this storey, by its exact name.
+- `a.where.system` (text, may be left out): only what belongs to this system (IfcSystem and its kinds), by its exact name.
+- `a.where.property` (object, may be left out): only what has this property, the element's own value before its type's.
+- `a.where.property.set` (text): the property set, such as Pset_DoorCommon.
+- `a.where.property.name` (text): the property, such as FireRating.
+- `a.where.property.value` (text, number, yes or no, may be left out): its value, null for any: a text to the letter, a number in the file's unit, or true or false for a boolean; the text "true" is no boolean.
+- `a.where.property.missing` (yes or no, may be left out): true for the elements that lack the property, and then value is null; null for false.
+- `b` (object): the second set. The same fields as `a`.
 - `mode` (text): what counts as a clash: `intersection`, `clearance`.
 - `tolerance` (number, may be left out): how deep elements may go into each other, in metres, null for 0.002, the default that the app and the server share.
 - `clearance` (number, may be left out): the distance asked for in mode clearance, null for 0.05.
 - `limit` (whole number, may be left out): at most this many findings in the answer, null for 200.
+- `group_by` (text, may be left out): element sorts the clashes into groups, each clash under the one of its two elements that has the most clashes, a when equal; null for no groups: `element`.
+- `group_limit` (whole number, may be left out): at most this many groups in the answer, null for 200; read only with group_by.
 
-Answer: `count`, `set_a`, `set_b`, `untried`, `clashes`, `truncated`.
+Answer: `count`, `set_a`, `set_b`, `untried`, `clashes`, `truncated`, `groups`, `group_count`, `groups_truncated`.
 
 Example:
 
 ```sh
-python tools/dataspatium.py run find_clashes --args '{"a": {"dataset": "Huset", "types": ["IfcWall"]}, "b": {"dataset": "Installationer", "types": ["IfcDuctSegment"]}, "mode": "intersection"}'
+python tools/dataspatium.py run find_clashes --args '{"a": {"dataset": "Installationer", "types": ["IfcDuctSegment"], "where": {"storey": "Plan 2", "system": "Tilluft 1", "property": null}}, "b": {"dataset": "Stomme", "types": ["IfcBeam"], "where": null}, "mode": "intersection", "group_by": "element", "limit": 50}'
 ```
 
 ```python
-await dm_run("find_clashes", a={"dataset": "Huset", "types": ["IfcWall"]}, b={"dataset": "Installationer", "types": ["IfcDuctSegment"]}, mode="intersection")
+await dm_run("find_clashes", a={"dataset": "Installationer", "types": ["IfcDuctSegment"], "where": {"storey": "Plan 2", "system": "Tilluft 1", "property": None}}, b={"dataset": "Stomme", "types": ["IfcBeam"], "where": None}, mode="intersection", group_by="element", limit=50)
 ```
 
 ```r
-dm_run("find_clashes", a = list(dataset = "Huset", types = list("IfcWall")), b = list(dataset = "Installationer", types = list("IfcDuctSegment")), mode = "intersection")
+dm_run("find_clashes", a = list(dataset = "Installationer", types = list("IfcDuctSegment"), where = list(storey = "Plan 2", system = "Tilluft 1", property = NULL)), b = list(dataset = "Stomme", types = list("IfcBeam"), where = NULL), mode = "intersection", group_by = "element", limit = 50)
 ```
 
 ### find_elements
@@ -1415,6 +1435,13 @@ Arguments:
 - `dataset` (text): the model: dataset id or exact name.
 - `schedule` (text, may be left out): the schedule's name, number or GlobalId, or null when the model has one.
 - `rules` (list): all the rules, in their order; an empty list takes them away.
+- `rules[].task` (text, may be left out): the task by its GlobalId, code or name; null with by.
+- `rules[].by` (text, may be left out): instead of one task, every task whose code stands in this field of the element: `tag`, `type_name`, `object_type`, `classification`, `name`, `storey`, `property`.
+- `rules[].storey` (text, may be left out)
+- `rules[].ifc_class` (text, may be left out)
+- `rules[].type` (text, may be left out): the type's name or the element's ObjectType.
+- `rules[].property` (text, may be left out): a property as Set.Name, such as Pset_WallCommon.LoadBearing.
+- `rules[].value` (text, may be left out): the property's value; null for any that is filled in.
 
 Answer: `dataset`, `schedule`, `rules`, `adds`, `without_task`, `without_elements`, `steps`, `more_steps`.
 
@@ -1618,6 +1645,8 @@ Arguments:
 - `name` (text, may be left out): the new dataset's name, or null for the app's own.
 - `files` (list, may be left out): the models to link to it, or null for those linked now.
 - `responsible` (list, may be left out): who answers for which file.
+- `responsible[].dataset` (text)
+- `responsible[].responsible` (text): a company, a discipline or a role.
 - `keep_versions` (yes or no, may be left out): true to keep a version of each file too, so that it can be shown later; it takes as much room as the files.
 
 Answer: `id`, `name`, `model`, `saved_at`, `files`, `views`, `issues`.
@@ -1647,6 +1676,8 @@ Arguments:
 - `coordination` (text): the coordination model: dataset id or exact name, from list_coordination_models.
 - `name` (text, may be left out): a new name, or null to keep it.
 - `responsible` (list, may be left out): who answers for which file.
+- `responsible[].dataset` (text)
+- `responsible[].responsible` (text): a company, a discipline or a role.
 - `keep_versions` (yes or no, may be left out): true to keep a version of each file too, so that it can be shown later; it takes as much room as the files.
 
 Answer: `id`, `name`, `model`, `saved_at`, `files`, `views`, `issues`.
@@ -1729,6 +1760,8 @@ Arguments:
 - `dataset` (text): the model: dataset id or exact name.
 - `question` (text): what is not decided yet, such as Trappans läge.
 - `alternatives` (list): the alternatives, in their order.
+- `alternatives[].name` (text)
+- `alternatives[].elements` (list): the GlobalIds of its elements.
 - `shown` (text, may be left out): the alternative to show, or null for all.
 
 Answer: `dataset`, `question`, `shown`, `alternatives`.
@@ -1759,6 +1792,8 @@ Arguments:
 - `question` (text): the question's name, from list_design_questions.
 - `name` (text, may be left out): a new name, or null to keep it.
 - `alternatives` (list, may be left out): all the alternatives, or null to keep them.
+- `alternatives[].name` (text)
+- `alternatives[].elements` (list): the GlobalIds of its elements.
 - `shown` (text, may be left out): the alternative to show, an empty text for all, or null to keep it.
 
 Answer: `dataset`, `question`, `shown`, `alternatives`.
@@ -1878,7 +1913,7 @@ Arguments:
 - `value` (text, may be left out): which of Boverket's two A1-A3 values (conservative); other databases have one: `conservative`, `typical`.
 - `limit` (whole number, may be left out): the most materials named in lacking (200).
 
-Answer: `dataset`, `by`, `source`, `value`, `total_kg`, `complete`, `area_m2`, `per_m2_kg`, `groups`, `site_energy`, `rows`, `counted`, `lacking`, `lacking_more`, `without_a4`, `without_a5`, `proposed`, `undecided`, `uncertain`, `left_out`.
+Answer: `dataset`, `by`, `source`, `value`, `total_kg`, `complete`, `area_m2`, `per_m2_kg`, `groups`, `site_energy`, `rows`, `counted`, `lacking`, `lacking_more`, `without_a4`, `without_a5`, `proposed`, `is_external`, `undecided`, `uncertain`, `left_out`.
 
 Example:
 
@@ -1892,6 +1927,33 @@ await dm_run("compute_climate", dataset="Huset", by=None, value=None, limit=None
 
 ```r
 dm_run("compute_climate", dataset = "Huset", by = NULL, value = NULL, limit = NULL)
+```
+
+### compute_climate_life_cycle
+
+Computes a model's climate impact over its whole life cycle, module by module.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `value` (text, may be left out): which of Boverket's two A1-A3 values (conservative); other databases have one: `conservative`, `typical`.
+
+Answer: `dataset`, `source`, `value`, `years`, `replacements`, `area_m2`, `total_kg`, `per_m2_kg`, `complete`, `modules`, `groups`, `limits`, `open`, `energy_withheld`, `is_external`, `left_out`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run compute_climate_life_cycle --args '{"dataset": "Huset", "value": null}'
+```
+
+```python
+await dm_run("compute_climate_life_cycle", dataset="Huset", value=None)
+```
+
+```r
+dm_run("compute_climate_life_cycle", dataset = "Huset", value = NULL)
 ```
 
 ### list_climate_materials
@@ -2022,7 +2084,7 @@ Arguments:
 - `building_height` (number, may be left out): a building's height in metres where the source has none (6).
 - `road_width` (number, may be left out): a road's width in metres where the source has none (6).
 
-Answer: `dataset`, `area_m2`, `cell_m`, `municipality`, `crs`, `elevation`, `layers`, `step_count`, `steps`.
+Answer: `dataset`, `area_m2`, `cell_m`, `municipality`, `crs`, `elevation`, `new_model`, `layers`, `step_count`, `steps`.
 
 Example:
 
@@ -2497,6 +2559,17 @@ Arguments:
 - `dataset` (text): the model: dataset id or exact name.
 - `drawing` (text, may be left out): one drawing by its name; null for all.
 - `look` (object, may be left out): as read_drawing_look answers it.
+- `look.cut` (number, may be left out): width of the lines of what is cut, mm on paper.
+- `look.open` (number, may be left out): width of cut doors, windows and railings, mm.
+- `look.seen` (number, may be left out): width of what is seen, mm.
+- `look.ink` (text, may be left out): the colour of the lines, #rrggbb.
+- `look.fill` (text, may be left out): what fills walls and the like where they are cut, whatever their material: `none`, `solid`, `lines`.
+- `look.fill_color` (text, may be left out): the fill's colour, #rrggbb.
+- `look.angles` (list, may be left out): one or two angles of the fill's lines, degrees.
+- `look.spacing` (number, may be left out): between the fill's lines, mm on paper.
+- `look.hatch` (number, may be left out): width of the fill's lines, mm.
+- `look.wide` (number, may be left out): the texts' width, 1 for the app's own typeface.
+- `look.italic` (yes or no, may be left out): slanted texts.
 - `text_height` (number, may be left out): the capitals' height, mm on paper.
 - `reset` (yes or no, may be left out): true takes the look away.
 
@@ -3010,6 +3083,11 @@ Arguments:
 - `file` (text, may be left out): the picture or the document in the dataset, null for the first.
 - `page` (whole number, may be left out): the PDF's page, null for 1.
 - `points` (list): the points on the sheet and the same points on the ground.
+- `points[].x` (number)
+- `points[].y` (number)
+- `points[].easting` (number)
+- `points[].northing` (number)
+- `points[].out` (yes or no, may be left out): true: the point takes no part, and only its distance is told.
 - `crs` (text, may be left out): the points' system as EPSG:3006 and so on, null for the plan's own.
 - `transform` (text, may be left out): null for helmert: `helmert`, `affine`.
 - `scale` (number, may be left out): the scale the sheet states, 1000 for 1:1000.
@@ -3318,11 +3396,35 @@ Arguments:
 - `chart` (text): the map chart's id or exact name.
 - `name` (text, may be left out): a new name.
 - `basemap` (text, may be left out): none or osm (OpenStreetMap): `none`, `osm`.
-- `legend` (yes or no, may be left out): .
+- `legend` (yes or no, may be left out)
 - `height` (whole number, may be left out): the map's height (px).
 - `view` (object, may be left out): the part shown: bounds, or a centre with a scale, or a scale alone about the same centre.
+- `view.bounds` (list, may be left out): west, south, east, north.
+- `view.center` (list, may be left out): longitude and latitude, or easting and northing with crs.
+- `view.scale` (number, may be left out): 10000 for 1:10 000.
+- `view.crs` (text, may be left out): the coordinates' system as EPSG:3006, null for degrees.
+- `view.all` (yes or no, may be left out): true: no saved part, everything is shown.
 - `order` (list, may be left out): the layers from the top down; those not named stay under them.
 - `layers` (list, may be left out): the layers to change.
+- `layers[].layer` (text): the layer's name, its id, or its place from the top as 1.
+- `layers[].name` (text, may be left out): a new name.
+- `layers[].remove` (yes or no, may be left out): true: take the layer out of the map; its dataset stays.
+- `layers[].visible` (yes or no, may be left out)
+- `layers[].color_by` (text, may be left out): the column whose values give the colours; an empty text for one colour.
+- `layers[].mode` (text, may be left out): null: graduated for numbers, else category. plan_symbols: a comprehensive plan's own symbols: `category`, `graduated`, `plan_symbols`.
+- `layers[].classes` (whole number, may be left out): how many classes numbers are divided into.
+- `layers[].values` (list, may be left out): own colours and legend texts: value for a category, from and to for a class of numbers.
+- `layers[].values[].value` (text, number, yes or no, may be left out)
+- `layers[].values[].from` (number, may be left out)
+- `layers[].values[].to` (number, may be left out)
+- `layers[].values[].color` (text, may be left out)
+- `layers[].values[].label` (text, may be left out)
+- `layers[].label` (text, may be left out): the column written beside each object; an empty text for none.
+- `layers[].designations` (yes or no, may be left out): plan_symbols: the land uses' designations are written too.
+- `layers[].color` (text, may be left out): one colour as #2b6cb0.
+- `layers[].opacity` (number, may be left out): 0 to 1: the fill, or a picture layer as a whole.
+- `layers[].weight` (number, may be left out): the line's width (px).
+- `layers[].radius` (number, may be left out): a point's radius (px).
 
 Answer: `id`, `name`, `basemap`, `legend`, `height`, `view`, `layers`.
 
@@ -4315,6 +4417,8 @@ For the kinds: `model`.
 - `underlay` (text, may be left out): one drawing, by its dataset's id or name; null for all that lie under the model.
 - `storey` (text, may be left out): only the drawings under this storey.
 - `layers` (list, may be left out): what layers and blocks are, where their names do not say it.
+- `layers[].name` (text): the layer's or the block's name.
+- `layers[].role` (text): empty: not used: ``, `wall`, `slab`, `space`, `column`, `grid`, `door`, `window`, `label`.
 - `exact_mm` (number, may be left out): smaller differences count as alike (20).
 - `near_mm` (number, may be left out): how far away a moved part is looked for (500).
 

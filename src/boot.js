@@ -545,7 +545,7 @@
       'src/data/models.js',
       'src/data/plan-edit.js',
       'src/data/geo-edit.js',
-      'src/data/map-changeset.js',
+      'src/data/map-changeset.js', 'src/data/climate-ops.js',
       'src/data/table-merge.js',
       'src/data/undo-keep.js', 'src/data/recipes.js',
       'src/data/derive.js',
@@ -728,7 +728,7 @@
       'src/analysis/clash-coverings.js',
       'src/analysis/clash-wholes.js',
       'src/analysis/profile-insulation.js',
-      'src/analysis/clash-sides.js',
+      'src/data/step-file.js', 'src/analysis/clash-sides.js',
       'src/analysis/clash.js',
       'src/analysis/clash-remedy.js',
       'src/analysis/clash-matrix.js',
@@ -798,6 +798,7 @@
       'src/analysis/climate-kept.js',
       'src/analysis/climate-traits.js',
       'src/analysis/climate.js',
+      'src/analysis/climate-external.js',
       'src/docgen/findings.js',
       'src/docgen/control-plan-doc.js',
       'src/docgen/model-parts.js',
@@ -1610,7 +1611,7 @@
       'src/ui/kinds/georef-card.js',
       'src/ui/kinds/bsdd-card.js',
       // Trafikverkets brolista (P-1109).
-      'src/data/step-file.js', 'src/data/bridge-places.js', 'src/data/bip-places.js', 'src/data/bridge-list.js', 'src/data/bridge-ids.js', 'src/ui/kinds/bridge-list-card.js',
+      'src/data/bridge-places.js', 'src/data/bip-places.js', 'src/data/bridge-list.js', 'src/data/bridge-ids.js', 'src/ui/kinds/bridge-list-card.js',
       // The base map before a detailed plan (P-1052).
       'src/data/base-map-check.js', 'src/docgen/base-map-report.js', 'src/ui/kinds/base-map-card.js',
       'src/ui/kinds/class-edition-card.js',
@@ -1657,7 +1658,7 @@
       'src/analysis/climate-form.js', 'src/analysis/climate-xml.js',
       'src/analysis/climate-transport.js',
       'src/analysis/climate-declaration.js',
-      'src/analysis/climate-life.js', 'src/analysis/climate-doubt.js',
+      'src/analysis/climate-life.js', 'src/analysis/climate-figures.js', 'src/analysis/climate-doubt.js',
       'src/docgen/climate-report.js',
       'src/docgen/climate-life-report.js', 'src/analysis/logbook-events.js', 'src/analysis/logbook-waste.js', 'src/analysis/logbook-upkeep.js', 'src/analysis/reuse.js', 'src/analysis/system-log.js', 'src/data/consumption.js', 'src/data/logbook-follow.js', 'src/analysis/logbook-consumption.js', 'src/analysis/logbook-values.js', 'src/analysis/logbook-parts.js', 'src/analysis/logbook.js', 'src/analysis/material-passport.js', 'src/analysis/logbook-documents.js', 'src/docgen/logbook-report.js', 'src/io/exporters/logbook.js',
       'src/analysis/geo.js',
@@ -1882,7 +1883,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.4.0-20261226-0431';
+  const BUILD = 'dataspatium-0.5.0-20261226-0445';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

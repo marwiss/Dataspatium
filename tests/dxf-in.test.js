@@ -325,6 +325,9 @@
       created.push(made[0]);
       const meta = await datasets.get(made[0]);
       assert.deepEqual(meta.model.place, { units: 'm', crs: 'EPSG:3011', swapped: false });
+      // A model made of a drawing opens where it is drawn on (P-2884).
+      maker.create = async (id) => ({ dataset: await datasets.get(id), storey: 'Plan 1', crs: null }); await shell.activate('hantera');
+      assert.equal(await D.require('ui/bearbeta/drawing-model').make({ ui: D.require('ui/overlays'), shell, store: shell.store }, meta.id), meta.id); assert.equal(shell.store.get().mode, 'rita', 'opened in Rita');
       shell.store.set({ selectedId: meta.id });
       shell.activate('rita');
       const svg = await waitFor(() => root.querySelector('.dm-dxf-svg'), 10000, 'the drawing');

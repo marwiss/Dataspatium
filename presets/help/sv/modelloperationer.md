@@ -207,7 +207,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`create_project_order`](#createprojectorder) | Skriver en beställning av arbete, som arbetsordern ett anmält fel leder till (IfcProjectOrder). | skapar | en |
 | [`create_type`](#createtype) | Skapar en typ som bara har namn och klass och får sin form senare. | skapar | en |
 | [`move_origin`](#moveorigin) | Flyttar nollpunkten för en typ eller ett objekt och vrider dess axlar, utan att något flyttas i modellen. | ändrar | – |
-| [`set_type_solids`](#settypesolids) | Ritar en typs form fritt, som en eller flera konturer som dras ut från var sitt plan. | ändrar | – |
+| [`set_type_solids`](#settypesolids) | Ritar en typs form fritt, som en eller flera konturer som dras ut från var sitt plan eller vrids runt en axel, och med urtag. | ändrar | – |
 | [`create_run`](#createrun) | Drar en hel rör-, kanal- eller kabelsträcka längs punkter i ett steg, med böjar och anslutna portar. | skapar | en per angiven post |
 
 ## create_storeys_and_grid
@@ -1738,7 +1738,7 @@ Argument: `id` (heltal | text), `point` ([x, y] | null), `x_axis` ([x, y] | null
 
 ## set_type_solids
 
-Ritar en typs form fritt, som en eller flera konturer som dras ut från var sitt plan.
+Ritar en typs form fritt, som en eller flera konturer som dras ut från var sitt plan eller vrids runt en axel, och med urtag.
 
 Argument: `type` (heltal | text), `solids` (lista med objekt).
 

@@ -99,7 +99,7 @@
       const groups = new Map();
       for (const f of got.findings) {
         const said = D.t('xplan.find.' + f.what, { name: f.name || '', value: typeof f.value === 'number' ? metres(f.value) : str(f.value) }); const key = f.level + '|' + said; const g = groups.get(key) || { f, said, at: [] }; groups.set(key, g);
-        const row = byId.get(f.id); if (row) g.at.push(planObject(row)); else if (f.id) g.at.push({ objektid: '', label: `${f.cls} (${f.id})` });
+        const row = byId.get(f.id); if (row) g.at.push(planObject(row)); else if (f.id) g.at.push({ objektid: '', label: D.require('data/xplan-words').findingAt(f) });
       }
       const list = Array.from(groups.values(), (g) => finding(g.f.level === 'wrong' ? 'fail' : 'warn', 'kindcheck.xplan.find', { what: g.said.charAt(0).toUpperCase() + g.said.slice(1), rule: g.f.what }, g.at));
       if (got.more) list.push(finding('warn', 'xplan.more.rows', { n: got.more }));

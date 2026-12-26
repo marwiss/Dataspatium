@@ -1,6 +1,6 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
-/** Plans in XPlanGML for the tests, all of them invented (P-2792): `make` writes one of any version, `area`, `box` and `G` are shapes by its corner. */
+/** Plans in XPlanGML for the tests, all of them invented (P-2792): `make` writes one of any version, `area`, `box` and `G` are shapes by its corner, `bent` the plan with an arc between its areas, `served` a service's answer with the plan in it. */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
@@ -22,6 +22,19 @@
           : place('BP_BaugebietsTeilFlaeche', 'wa', box(0, 0, 100, 100), true, [v('GFZ', '0.8'), v('GRZ', '0.40'), v('Z', '2'), v('besondereArtDerBaulNutzung', '1200'), v('bauweise', '1000'), '<eigen:notiz art="x"><![CDATA[bleibt < so >]]></eigen:notiz>'], ['t1']) + place('BP_UeberbaubareGrundstuecksFlaeche', 'ub', box(10, 10, 60, 30), false, []) + place('BP_GruenFlaeche', 'gr', box(100, 0, 100, 100), true, []))
         + text('t1', '1.1', 'Gartenbaubetriebe sind nicht zulässig.') + text('t2', '2', 'Niederschlagswasser ist zu versickern.') + `\t<gml:featureMember><eigen:Ding gml:id="z"><eigen:wert>1</eigen:wert></eigen:Ding></gml:featureMember>${nl}</xplan:XPlanAuszug>${nl}<!-- Ende -->`;
     }
-    return { E0, N0, G, area, box, make };
+    /** The plan with the edge between its two areas an arc that bulges east, written in both, or (`lend`) once and borrowed by the green area. */
+    function bent(/** @type {string} */ version, lend = false) {
+      const p = (/** @type {number[][]} */ a) => G(a).map((x) => `${x[0].toFixed(3)} ${x[1].toFixed(3)}`).join(' '); const seg = (/** @type {number[][]} */ a) => `<gml:curveMember><gml:LineString><gml:posList>${p(a)}</gml:posList></gml:LineString></gml:curveMember>`; const arc = (/** @type {number[][]} */ a, /** @type {string} */ id = '') => `<gml:curveMember><gml:Curve${id}><gml:segments><gml:Arc><gml:posList>${p(a)}</gml:posList></gml:Arc></gml:segments></gml:Curve></gml:curveMember>`;
+      const ring = (/** @type {string} */ inner) => `<gml:Polygon srsName="EPSG:25832"><gml:exterior><gml:Ring>${inner}</gml:Ring></gml:exterior></gml:Polygon>`; const wa = ring(seg([[0, 100], [0, 0], [100, 0]]) + arc([[100, 0], [120, 50], [100, 100]], lend ? ' gml:id="bogen"' : '') + seg([[100, 100], [0, 100]]));
+      const gr = ring(seg([[100, 0], [200, 0], [200, 100], [100, 100]]) + (lend ? '<gml:curveMember><gml:OrientableCurve orientation="-"><gml:baseCurve xlink:href="#bogen"/></gml:OrientableCurve></gml:curveMember>' : arc([[100, 100], [120, 50], [100, 0]])));
+      const put = (/** @type {string} */ s, /** @type {string} */ id, /** @type {string} */ shape) => s.replace(new RegExp(`(gml:id="${id}">[\\s\\S]*?<xplan:position>)[\\s\\S]*?(</xplan:position>)`), (_all, a, b) => a + shape + b); let k = 0; const named = (/** @type {string} */ s) => s.replace(/<gml:(Polygon|LineString|Curve|OrientableCurve)(?=[ >])(?![^>]*gml:id)/g, (all) => `${all} gml:id="k${++k}"`); return put(put(make(version), 'wa', named(wa)), 'gr', named(gr));
+    }
+    /** The same plan as a service (WFS 2.0) answers it: the plan and its parts in one answer, the rest in another, and one object sent twice. @param {string} src */
+    function served(src) {
+      const members = Array.from(src.matchAll(/<gml:featureMember>([\s\S]*?)<\/gml:featureMember>/g), (m) => m[1].trim()); const plan = members.filter((m) => /^<xplan:BP_(Plan|Bereich)/.test(m)); const rest = members.filter((m) => !plan.includes(m) && !/^<eigen/.test(m)).concat(plan[1]);
+      const box = (/** @type {string[]} */ list, attrs = '') => `<wfs:FeatureCollection timeStamp="2026-01-01T00:00:00Z" numberMatched="${list.length}" numberReturned="${list.length}"${attrs}>${list.map((m) => `<wfs:member>${m}</wfs:member>`).join('\n')}</wfs:FeatureCollection>`;
+      const space = (/^<xplan:XPlanAuszug[^>]*?xmlns:xplan="([^"]+)"/m.exec(src) || [])[1]; return '<?xml version="1.0" encoding="UTF-8"?>\n' + box([box(plan), box(rest)], ` xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:xplan="${space}" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:eigen="urn:beispiel"`).replace(/numberMatched="2" numberReturned="2"/, `numberMatched="${members.length - 1}" numberReturned="${members.length - 1}"`);
+    }
+    return { E0, N0, G, area, box, make, bent, served };
   });
 })();

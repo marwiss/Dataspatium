@@ -93,7 +93,7 @@
       const source = { kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null };
       const title = name || baseName(f.fileName);
       if (cloudOnly(f)) return D.require('io/importers/las').importFile(f.ifcx.cloud, {}, title, progress);
-      if (f.format === 'dxf') return model.createDxfDataset({ name: title, fileName: f.fileName, bytes: f.bytes, source, place: options.place });
+      if (f.format === 'dxf') return model.createDxfDataset({ name: title, fileName: f.fileName, bytes: f.bytes, source: options.beside ? Object.assign(source, { beside: true }) : source, place: options.place });
       // The pictures the file names that lie in its ZIP, or in the folder it was chosen with (io/import-pipeline), are kept with the model.
       const pictures = await surfaces.named(f.bytes, f.beside || /** @type {any} */ (file).dmPictures || []).then(surfaces.kept).catch((err) => { D.log('import', err); return []; });
       const create = async (bytes, more) => {

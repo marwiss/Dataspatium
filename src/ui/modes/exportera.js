@@ -177,7 +177,7 @@
         // A table without places is not offered the map's formats: one line says when they come (P-2399).
         const without = !grouped && all.some((f) => f.places && f.unavailable); const available = without ? all.filter((f) => !(f.places && f.unavailable)) : all;
         if (grouped) available.sort((a, b) => Number(!!b.kind) - Number(!!a.kind));
-        if (form.kindFor !== ds.kind) { form.kindFor = ds.kind; form.format = grouped ? D.require('data/kinds').of(ds).wholeFormat || '' : form.format; }
+        if (form.kindFor !== ds.kind) { form.kindFor = ds.kind; form.format = all.some((f) => f.id === 'plan-xplan' && !f.unavailable) ? 'plan-xplan' : grouped ? D.require('data/kinds').of(ds).wholeFormat || '' : form.format; }
         if (!available.some((f) => f.id === form.format && !f.unavailable)) form.format = (available.find((f) => !f.unavailable) || available[0]).id;
         const fmt = available.find((f) => f.id === form.format) || available[0];
         const formatSel = /** @type {any} */ (h('dm-select', { label: t('export.format') }));

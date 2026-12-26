@@ -250,7 +250,7 @@ dm-dropzone dm-icon { color: var(--dm-accent); }
 dm-dropzone input[type="file"] { display: none; }
 
 /* Key-value list */
-dm-kv { display: grid; grid-template-columns: minmax(min(calc(var(--dm-tool-label-w) * 1.15), 45%), 40%) minmax(0, 1fr); gap: var(--dm-s-1) var(--dm-s-3); font-size: var(--dm-text-sm); }
+dm-kv { display: grid; grid-template-columns: minmax(min(calc(var(--dm-tool-label-w) * 1.15), 45%), 44%) minmax(0, 1fr); gap: var(--dm-s-1) var(--dm-s-3); font-size: var(--dm-text-sm); }
 /* The largest text (F692 a) lets the names take the width they need, up to a little more than half, so that a long word is not broken. */
 :root[data-text="largest"] dm-kv { grid-template-columns: fit-content(56%) minmax(0, 1fr); }
 dm-kv dt { color: var(--dm-text-muted); min-width: 0; overflow-wrap: anywhere; }
@@ -526,7 +526,7 @@ dm-collapsible { --dm-collapsible-head-h: calc(var(--dm-text-sm) * var(--dm-lead
 .dm-collapsible-chevron { display: inline-flex; align-items: center; height: calc(1em * var(--dm-leading)); flex: 0 0 auto; color: var(--dm-text-muted); transition: transform var(--dm-transition); }
 .dm-collapsible-details[open] > .dm-collapsible-head .dm-collapsible-chevron { transform: rotate(90deg); }
 .dm-collapsible-title { min-width: 0; }
-.dm-collapsible-count { color: var(--dm-text-muted); font-weight: var(--dm-weight-regular); }
+.dm-collapsible-count { flex: 0 0 auto; max-width: 50%; color: var(--dm-text-muted); font-weight: var(--dm-weight-regular); }
 .dm-collapsible-body { display: flex; flex-direction: column; gap: var(--dm-s-2); padding: var(--dm-s-1) 0 var(--dm-s-2) var(--dm-s-5); min-width: 0; }
 /* Buttons at the end of the heading's row (Ny, a filter): beside the summary, not inside it, so that they stay buttons of their own. */
 dm-collapsible[data-actions] { position: relative; }

@@ -135,6 +135,18 @@
       const group = got.groups.find((g) => g.counted === 1);
       assert.deepEqual([group.a1_a3_kg, group.a4_kg, group.a5_kg, got.without_a5, got.proposed, got.per_m2_kg], [240, 24, null, 1, 1, null], 'a module without a value is no nought');
       assert.equal((await good('compute_climate', { dataset: d.id, value: 'typical' })).total_kg, 216);
+      assert.deepEqual(got.is_external, { file: 2, topology: 0, host: 0, unknown: 0, why: null }, 'the file says it');
+      // P-2891: without IsExternal the topology says it, but only when the person has started Python.
+      const bare = await read(house('Tyst').replace(/IFCPROPERTYSINGLEVALUE\('IsExternal',[^;]*;/g, "IFCPROPERTYSINGLEVALUE('Reference',$,IFCIDENTIFIER('V'),$);"), 'Tysta huset'); await D.ensure(['engines']); const { bridge } = D.require('data/python-bridge'); const real = [bridge.state, bridge.runIfcTopology]; let read_ = 0;
+      try {
+        const walls = (await datasets.query(bare.id, {})).length ? (await datasets.ensureOpen(bare.id)).engine.exec("select id from data where typ = 'IfcWall' order by id") : null; const [one, two] = (await walls)[0].values.map((r) => r[0]);
+        bridge.runIfcTopology = async () => { read_++; return [{ closed: true, external: [{ wall: one }], rooms: [{ walls: [one, two] }] }]; };
+        bridge.state = 'idle'; const off = await good('compute_climate', { dataset: bare.id, by: 'category' }); assert.deepEqual([off.is_external, read_], [{ file: 0, topology: 0, host: 0, unknown: 2, why: 'python_not_running' }, 0], 'nothing is started');
+        bridge.state = 'ready'; const on = await good('compute_climate', { dataset: bare.id, by: 'category' }); assert.deepEqual([on.is_external, read_], [{ file: 0, topology: 2, host: 0, unknown: 0, why: null }, 1], JSON.stringify(on));
+        assert.deepEqual(on.groups.map((g) => [g.group, g.elements]).sort(), [['barande', 1], ['skarm', 1]], 'the outer wall is the envelope: ' + JSON.stringify([off.groups, on.groups]));
+        await good('change_climate_data', { dataset: bare.id, resources: { Betong: '1' } }); bridge.state = 'idle'; assert.deepEqual([(await good('compute_climate', { dataset: bare.id })).is_external.topology, read_], [2, 1], 'read once for the model as it is');
+        assert.equal((await D.require('analysis/climate-external').of(bare.id)).size, 2, 'and the panel counts with the same');
+      } finally { [bridge.state, bridge.runIfcTopology] = real; }
       // P-2860: what lacks a figure is listed with the database's resources, and a choice is approved and kept with the model.
       await idb.setSetting(DB, database([resource({}), resource({ id: '2', name: 'Lera, prov', nameEn: 'Clay', density: 1500 }), resource({ id: '3', name: 'Hiss, prov', nameEn: 'Lift', unit: 'st', density: null })]));
       const list = await good('list_climate_materials', { dataset: d.id, lacking: true, text: 'lera', limit: null });
@@ -144,6 +156,9 @@
       const said = (await commands.explain('change_climate_data', { dataset: d.id, resources: { Betong: '2' } })).steps; assert.equal(said[0].title, t('commands.climate.material', { material: 'Betong', to: 'Lera, prov', from: 'Betong, prov' }), 'told to the one who approves');
       const no = await pick({ Betong: '2' }, {}); assert.ok(!no.ok && no.refused, 'nothing without the person');
       const done = await pick({ Betong: '2' }); assert.deepEqual([done.ok, done.result.changed[0].from, done.result.changed[0].to, done.result.changed[0].lacks], [true, 'Betong, prov', 'Lera, prov', null], JSON.stringify(done));
+      const now = async () => (await good('list_climate_materials', { dataset: d.id, lacking: null, text: null, limit: null })).materials.filter((m) => m.material === 'Betong').map((m) => [m.resource && m.resource.id, m.chosen])[0]; const recipes = D.require('data/recipes');
+      assert.deepEqual(await now(), ['2', true]); assert.ok(recipes.undoLabel(d.id) && (await datasets.log(d.id)).some((e) => e.details && e.details.op === 'climate_choice' && e.details.description.includes('Lera, prov')), 'a step of the history, in words');
+      await good('undo', { dataset: d.id }); assert.deepEqual(await now(), ['1', false], 'undo takes the choice back (P-2911)'); await recipes.redo(d.id); assert.deepEqual(await now(), ['2', true], 'and it is done again');
       assert.equal((await good('compute_climate', { dataset: d.id })).proposed, 0, 'and it is the person\'s choice'); assert.equal((await pick({ Betong: null })).result.changed[0].to, 'Betong, prov', 'taken back');
       for (const bad of [{ Trä: '1' }, { [key]: '99' }, { Betong: '3' }]) { const r = await pick(bad); assert.ok(!r.ok && !/^commands\./.test(r.error), JSON.stringify(r)); }
       await idb.setSetting(DB, database([resource({ name: 'Glasull, prov', nameEn: 'Wool' })]));

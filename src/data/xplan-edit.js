@@ -22,7 +22,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/xplan-edit', ['data/xplan-doc', 'data/xplan-names', 'io/importers/gml'], (docs, names, gml) => {
+  D.define('data/xplan-edit', ['data/xplan-doc', 'data/xplan-names', 'io/importers/gml', 'data/xplan-words'], (docs, names, gml, said) => {
     const t = (/** @type {string} */ k, /** @type {any} */ p) => D.t(k, p);
     /** Metres within which two corners are the same one: half of the millimetre the app writes. */
     const SAME = 0.0005;
@@ -356,7 +356,9 @@
     function patch(text, sets) { let now = text; const back = []; for (const s of sets) { const r = docs.splice(now, s); now = r.text; back.unshift(r.back); } return { text: now, back }; }
 
     /** A property as it can be read in a list: its words, the object it points to, or how many corners it has. @param {any} doc @param {any} p */
-    function shown(doc, p) { const at = target(p); if (at) return '→ ' + at; const n = runs(p).reduce((s, r) => s + points(doc, r).list.length, 0); if (n) return t('xplan.diff.shape', { n }); const s = docs.unescape(doc.text.slice(p.open, p.close).replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim(); return s.length > 200 ? s.slice(0, 200) + '…' : s; }
+    function shown(doc, p) { const at = target(p); if (at) { const there = doc.byId.get(at); return there ? (names.isText(there.local) ? 'Textabschnitt' : said.classWord(there.local)) : at; }
+      // A ring that ends where it began has that corner once.
+      const n = runs(p).reduce((s, r) => { const l = points(doc, r).list; return s + l.length - (l.length > 2 && near(l[0].xy, l[l.length - 1].xy) ? 1 : 0); }, 0); if (n) return t('xplan.diff.shape', { n }); const s = docs.unescape(doc.text.slice(p.open, p.close).replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim(); return s.length > 200 ? s.slice(0, 200) + '…' : s; }
     /**
      * What differs between two texts of a plan, object by object: {id, cls, what: added, removed or changed, props: [{name, from, to}]}.
      * @param {string} before @param {string} after

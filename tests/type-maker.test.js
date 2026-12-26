@@ -155,6 +155,7 @@
       await open(PROFILED_GUIDS.footing);
       assert.ok(!f.q('[data-type-maker-layer-add]') && f.q('[data-type-maker-size="x"]'), 'its profile in place of layers');
       assert.equal(f.q('[data-type-maker-profile-material]').value, 'Betong');
+      const offered = Array.from(f.q('[data-type-maker-predefined]').querySelectorAll('option')).map((x) => x.textContent); assert.ok(offered.length > 2 && !offered.some((x) => x.includes('ai.change') || x.includes('undefined')), 'the kinds by their words: ' + offered.join());
       f.set('[data-type-maker-size="y"]', '0.5'); f.set('[data-type-maker-name]', 'G2');
       f.q('[data-type-maker-save]').click();
       assert.equal(f.error(), '');

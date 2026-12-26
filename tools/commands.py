@@ -269,6 +269,49 @@ SV = {
     "the second set": "den andra mängden",
     "what counts as a clash": "vad som räknas som en krock",
     "IFC classes, null for every element": "IFC-klasser; null för alla objekt",
+    "comparison": "jämförelse",
+    "value to compare with; null for is_null and not_null": "värdet att jämföra med; null för is_null och not_null",
+    "width of the lines of what is cut, mm on paper": "bredden på linjerna för det som snittas, mm på pappret",
+    "width of cut doors, windows and railings, mm": "bredden på snittade dörrar, fönster och räcken, mm",
+    "width of what is seen, mm": "bredden på det som syns, mm",
+    "the colour of the lines, #rrggbb": "linjernas färg, #rrggbb",
+    "what fills walls and the like where they are cut, whatever their material": "det som fyller väggar och liknande där de snittas, oavsett material",
+    "the fill's colour, #rrggbb": "fyllningens färg, #rrggbb",
+    "one or two angles of the fill's lines, degrees": "en eller två vinklar för fyllningens linjer, grader",
+    "between the fill's lines, mm on paper": "mellan fyllningens linjer, mm på pappret",
+    "width of the fill's lines, mm": "bredden på fyllningens linjer, mm",
+    "the texts' width, 1 for the app's own typeface": "texternas bredd, 1 för appens eget typsnitt",
+    "slanted texts": "lutande texter",
+    "the layer's or the block's name": "lagrets eller blockets namn",
+    "empty: not used": "tom: används inte",
+    "true: the point takes no part, and only its distance is told": "true: punkten räknas inte med, och bara dess avstånd anges",
+    "west, south, east, north": "väst, syd, öst, nord",
+    "longitude and latitude, or easting and northing with crs": "longitud och latitud, eller öst och nord med crs",
+    "10000 for 1:10 000": "10000 för 1:10 000",
+    "the coordinates' system as EPSG:3006, null for degrees": "koordinaternas system, som EPSG:3006; null för grader",
+    "true: no saved part, everything is shown": "true: ingen sparad del, allt visas",
+    "the layer's name, its id, or its place from the top as 1": "lagrets namn, dess id eller dess plats uppifrån, som 1",
+    "true: take the layer out of the map; its dataset stays": "true: ta bort lagret ur kartan; dess datamängd blir kvar",
+    "the column whose values give the colours; an empty text for one colour": "kolumnen vars värden ger färgerna; en tom text för en enda färg",
+    "null: graduated for numbers, else category. plan_symbols: a comprehensive plan's own symbols": "null: graduated för tal, annars category. plan_symbols: en översiktsplans egna symboler",
+    "how many classes numbers are divided into": "hur många klasser tal delas in i",
+    "own colours and legend texts: value for a category, from and to for a class of numbers": "egna färger och texter i teckenförklaringen: value för en kategori, from och to för en klass av tal",
+    "the column written beside each object; an empty text for none": "kolumnen som skrivs vid varje objekt; en tom text för ingen",
+    "plan_symbols: the land uses' designations are written too": "plan_symbols: markanvändningens beteckningar skrivs också",
+    "one colour as #2b6cb0": "en färg, som #2b6cb0",
+    "0 to 1: the fill, or a picture layer as a whole": "0 till 1: fyllningen, eller ett helt bildlager",
+    "the line's width (px)": "linjens bredd (px)",
+    "a point's radius (px)": "en punkts radie (px)",
+    "conditions that must all hold, null for none": "villkor som alla ska gälla; null för inga",
+    "only what stands on this storey, by its exact name": "bara det som står på den här våningen; exakt namn",
+    "only what belongs to this system (IfcSystem and its kinds), by its exact name": "bara det som hör till det här systemet (IfcSystem och dess slag); exakt namn",
+    "only what has this property, the element's own value before its type's": "bara det som har den här egenskapen; objektets eget värde går före typens",
+    "the property set, such as Pset_DoorCommon": "egenskapsuppsättningen, till exempel Pset_DoorCommon",
+    "the property, such as FireRating": "egenskapen, till exempel FireRating",
+    "its value, null for any: a text to the letter, a number in the file's unit, or true or false for a boolean; the text \"true\" is no boolean": "värdet, null för vilket som helst: en text exakt, ett tal i filens enhet, eller true eller false för ett ja- eller nej-värde; texten \"true\" är inget sådant värde",
+    "true for the elements that lack the property, and then value is null; null for false": "true för de objekt som saknar egenskapen, och då är value null; null för nej",
+    "element sorts the clashes into groups, each clash under the one of its two elements that has the most clashes, a when equal; null for no groups": "element delar in krockarna i grupper, var och en under det av de två objekten som har flest krockar, a när de har lika många; null för inga grupper",
+    "at most this many groups in the answer, null for 200; read only with group_by": "högst så här många grupper i svaret, null för 200; läses bara med group_by",
     "how deep elements may go into each other, in metres, null for 0.002, the default that the app and the server share": "hur djupt objekt får gå in i varandra, i meter; null för 0,002, som appen och servern har gemensamt",
     "the distance asked for in mode clearance, null for 0.05": "avståndet som krävs i läget clearance; null för 0,05",
     "An IFC class, such as IfcDoor": "en IFC-klass, som IfcDoor",
@@ -443,7 +486,7 @@ WORDS = {
         "for": "För slagen", "needs": "Behöver", "need": {"net": "nätet", "file": "en fil", "python": "appens Python"}, "addresses": "Varje kontroll och analys",
         "addresses.intro": "Var och en körs med `run_check` eller `run_analysis`, eller med sin adress som kommando: `dataset`, argumenten här och `limit`. Det som inte är prövat står i `untried` med skälet och räknas aldrig som utan fynd. En kontroll läser, och ändrar inget.",
         "writes": "Ändrar", "reads": "Läser", "attended": "kan behöva fråga dig, och körs därför inte i ett flöde vid start", "sends": "skickar text från appen",
-        "tier": {"documents": "Dokument", "bim-gis": "BIM och GIS", "experimental": "Experimentell"}, "from": "från nivån", "old": "hette", "args": "Argument", "none": "Inga argument.", "answer": "Svar", "example": "Exempel", "may": "får utelämnas", "or": "eller",
+        "tier": {"documents": "Dokument", "bim-gis": "BIM och GIS", "experimental": "Experimentell"}, "from": "från nivån", "old": "hette", "args": "Argument", "alike": "Samma fält som `{}`.", "none": "Inga argument.", "answer": "Svar", "example": "Exempel", "may": "får utelämnas", "or": "eller",
         "types": {"string": "text", "integer": "heltal", "number": "tal", "boolean": "ja eller nej", "array": "lista", "object": "objekt"}},
     "en": {
         "title": "Commands", "groups": {"datasets": "Datasets", "operations": "Operations", "checks": "Checks and analyses", "model": "Building models", "places": "Plans, map layers and drawings", "charts": "Charts, maps and dashboards", "documents": "Documents", "files": "Files", "flows": "Flows", "code": "Code", "server": "The OpenCDE server"},
@@ -460,7 +503,7 @@ WORDS = {
         "for": "For the kinds", "needs": "Needs", "need": {"net": "the network", "file": "a file", "python": "the app's Python"}, "addresses": "Every check and analysis",
         "addresses.intro": "Each is run with `run_check` or `run_analysis`, or by its address as a command: `dataset`, the arguments here and `limit`. What was not tried stands in `untried` with the reason and never counts as no findings. A check reads, and changes nothing.",
         "writes": "Changes", "reads": "Reads", "attended": "may have to ask you, so it does not run in a flow at start", "sends": "sends text from the app",
-        "tier": {"documents": "Documents", "bim-gis": "BIM and GIS", "experimental": "Experimental"}, "from": "from the tier", "old": "was", "args": "Arguments", "none": "No arguments.", "answer": "Answer", "example": "Example", "may": "may be left out", "or": "or",
+        "tier": {"documents": "Documents", "bim-gis": "BIM and GIS", "experimental": "Experimental"}, "from": "from the tier", "old": "was", "args": "Arguments", "alike": "The same fields as `{}`.", "none": "No arguments.", "answer": "Answer", "example": "Example", "may": "may be left out", "or": "or",
         "types": {"string": "text", "integer": "whole number", "number": "number", "boolean": "yes or no", "array": "list", "object": "object"}},
 }
 
@@ -476,7 +519,7 @@ def types_of(schema):
     return [kinds] if isinstance(kinds, str) else kinds
 
 
-def argument(name, schema, w, lang, own=None):
+def argument(name, schema, w, lang, own=None, at=""):
     kinds = [w["types"][k] for k in types_of(schema) if k != "null"]
     text = schema.get("description") or ""
     if lang == "sv" and own is not None:
@@ -487,7 +530,22 @@ def argument(name, schema, w, lang, own=None):
         text = SV[text]
     facts = [", ".join(kinds)] + ([w["may"]] if "null" in types_of(schema) else [])
     values = ": " + ", ".join(f"`{v}`" for v in schema["enum"] if v is not None) if schema.get("enum") else ""
-    return f"- `{name}` ({', '.join(facts)}): {text}{values}."
+    text = (text + values).lstrip(": ")
+    return f"- `{at}{name}` ({', '.join(facts)})" + (f": {text}." if text else "")
+
+
+def arguments(props, w, lang, own=None, at=""):
+    """The arguments a line each, and after one that is an object, or a list of objects, its fields by their path; those of an earlier one alike are not told twice."""
+    out, told = [], {}
+    for name, schema in props.items():
+        inner = schema.get("properties") or (schema.get("items") or {}).get("properties")
+        line = argument(name, schema, w, lang, own, at)
+        key = json.dumps(inner, sort_keys=True)
+        out.append(line + (f" {w['alike'].format(told[key])}" if inner and key in told else ""))
+        if inner and key not in told:
+            told[key] = at + name
+            out += arguments(inner, w, lang, None, at + name + ("." if schema.get("properties") else "[]."))
+    return out
 
 
 def in_python(value):
@@ -527,7 +585,7 @@ def listed(entries, w, lang):
     for e in entries:
         out += [f"### {e['address']}", "", e["summary"][lang], "", f"{w['for']}: " + ", ".join(f"`{k}`" for k in e["for"]) + "." + (f" {w['needs']}: " + ", ".join(w["need"][n] for n in e["needs"]) + "." if e["needs"] else ""), ""]
         args = e["parameters"]["properties"]
-        out += [argument(n, s, w, lang, e["arguments_sv"]) for n, s in args.items()] + [""] if args else [w["none"], ""]
+        out += arguments(args, w, lang, e["arguments_sv"]) + [""] if args else [w["none"], ""]
     return out
 
 
@@ -547,7 +605,7 @@ def page(register, lang):
                 facts.append(f"{w['old']} " + f" {w['or']} ".join(f"`{o}`" for o in c["replaces"]))
             out += [f"### {c['name']}", "", c["summary"][lang], "", "; ".join(facts) + ".", ""]
             args = c["parameters"]["properties"]
-            out += [f"{w['args']}:", ""] + [argument(n, s, w, lang) for n, s in args.items()] + [""] if args else [w["none"], ""]
+            out += [f"{w['args']}:", ""] + arguments(args, w, lang) + [""] if args else [w["none"], ""]
             fields = (c["returns"].get("properties") or {}).keys()
             if fields:
                 out += [f"{w['answer']}: " + ", ".join(f"`{f}`" for f in fields) + ".", ""]

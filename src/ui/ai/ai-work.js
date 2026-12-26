@@ -15,7 +15,7 @@
     const FOLLOW = 'dataspatium.ai.follow';
     const tuning = { say: 400, linger: 4000, move: 1200, hands: 2500, speak: 3000 };
     /** What only reads but has a page of its own to be seen on. */
-    const SEEN = /^(run_check|check_ids|check_schema|find_clashes|compare_versions|suspect_classes|run_analysis|compute_climate|list_quantities)$/;
+    const SEEN = /^(run_check|check_ids|check_schema|find_clashes|compare_versions|suspect_classes|run_analysis|compute_climate|compute_climate_life_cycle|list_quantities)$/;
     const follows = () => { try { return localStorage.getItem(FOLLOW) !== 'off'; } catch (_e) { return true; } };
     function setFollow(on) { try { localStorage.setItem(FOLLOW, on ? 'on' : 'off'); } catch (_e) { /* storage may be blocked */ } }
 
@@ -57,12 +57,12 @@
       function draw() {
         saidAt = performance.now(); clearTimeout(sayTimer); sayTimer = 0;
         const now = top(); const n = marks.ids().reduce((s, id) => { const m = /** @type {any} */ (marks.of(id)).n; return { added: s.added + m.added, changed: s.changed + m.changed, removed: s.removed + m.removed }; }, { added: 0, changed: 0, removed: 0 });
-        const some = n.added + n.changed + n.removed > 0; const e = now || (burst && burst.last);
+        const some = n.added + n.changed + n.removed > 0; const e = now || (burst && burst.last); const about = e && e.dataset && !e.title.includes(e.dataset.name) ? e.dataset.name : '';
         const state = now ? (now.asking ? 'asking' : now.writes ? 'writing' : 'reading') : burst ? 'between' : some ? 'marks' : 'idle';
         const was = el.hidden; el.hidden = state === 'idle'; el.setAttribute('data-ai-work', state);
         /** @type {any} */ (stop).hidden = !(now || burst); /** @type {any} */ (drop).hidden = !(some && !now); /** @type {any} */ (back).hidden = !(some && !now && last && last.undo && !last.undone);
         const mode = e && e.mode ? t('mode.' + e.mode) : '';
-        const what = state === 'marks' || (state === 'between' && some) ? t('ailog.changed', { what: changedWords(n) }) : e ? [mode, state === 'asking' ? t('ailog.asking', { what: e.title }) : e.title].filter(Boolean).join(' · ') : '';
+        const what = state === 'marks' || (state === 'between' && some) ? t('ailog.changed', { what: changedWords(n) }) : e ? [mode, state === 'asking' ? t('ailog.asking', { what: e.title }) : e.title, about].filter(Boolean).join(' · ') : '';
         const count = Object.entries({ added: '+', changed: '~', removed: '\u2212' }).filter(([k]) => n[k]).map(([k, sign]) => h('span', { 'data-change': k, text: sign + i18n.formatNumber(n[k]) }));
         replace(text, some && (state === 'marks' || state === 'between') ? h('span', { class: 'dm-tb-ai-counts' }, count) : state === 'idle' ? null : h('span', { class: 'dm-tb-ai-words', text: what })); const tip = e && state !== 'marks' ? `${whoOf(e.by)}: ${what}${kept ? '. ' + t('ailog.kept') : ''}` : (what ? what + '. ' : '') + t('ailog.open.tip');
         // Without words, or with numbers alone (+3 ~2), its name is what the tip says; else the words that are seen.

@@ -28,7 +28,7 @@
     /** What makes it doubtful that there is a part at all, not only how it is made. */
     const DOUBTS = ['dashed', 'short', 'broken', 'below', 'low', 'gap', 'off', 'closed', 'shape'];
     const doubted = (/** @type {any} */ x) => (x.why || []).some((/** @type {string} */ w) => DOUBTS.includes(w)) || !!x.off;
-    const mm = (/** @type {number} */ v) => Math.round(v * 1000);
+    const mm = (/** @type {number} */ v) => Math.round(v * 1000) || 0; // never −0
     const dist = (/** @type {number[]} */ a, /** @type {number[]} */ b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
     const middle = (/** @type {number[]} */ list) => { const s = list.slice().sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
     const areaOf = (/** @type {number[][]} */ r) => Math.abs(r.reduce((sum, p, i) => { const q = r[(i + 1) % r.length]; return sum + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
@@ -318,7 +318,7 @@
     const notesOf = (r) => r.drawings.flatMap((/** @type {any} */ d) => [
       d.shift.some((/** @type {number} */ v) => v !== 0) ? t('drawcheck.shift', { name: d.name, storey: d.storey, x: count(d.shift[0]), y: count(d.shift[1]) }) : '',
       d.scale ? t('drawcheck.scale', { name: d.name, said: count(d.scale.said), laid: count(d.scale.laid, 2) }) : '', d.exact > mm(r.limits.exact) ? t('drawcheck.exact.grain', { name: d.name, mm: count(d.exact) }) : '']).filter(Boolean);
-    const summaryOf = (/** @type {any} */ r) => (!r.drawings.length ? t('drawcheck.summary.none') : r.drawings.map((/** @type {any} */ d) => `${d.name} (${d.storey}): ` + KINDS.filter((k) => d.read[k]).map((k) => `${t('drawcheck.kinds.' + k)} ${count(d.read[k])}`).join(', ')).join(' · ') + ` · ${count(r.seconds, 1)} s`);
+    const summaryOf = (/** @type {any} */ r) => (!r.drawings.length ? t('drawcheck.summary.none') : r.drawings.map((/** @type {any} */ d) => `${d.name} (${d.storey}): ` + (KINDS.filter((k) => d.read[k]).map((k) => `${t('drawcheck.kinds.' + k)} ${count(d.read[k])}`).join(', ') || t('drawcheck.read.none'))).join(' · ') + ` · ${count(r.seconds, 1)} s`);
     /** Every deviation as a table. @param {any} r */
     function tableOf(r) {
       const TEXT = ['check', 'finding', 'kind', 'storey', 'guid', 'class', 'name', 'drawn', 'modelled', 'drawing', 'found']; const NUMBER = ['mm', 'length', 'x', 'y'];

@@ -17,8 +17,12 @@
     function wordOf(list, code, version) { const table = list === 'character' ? (version >= '6' ? CHARACTERS : CHARACTERS_BEFORE) : list === 'soCharacter' ? {} : WORDS[list] || {}; const w = /** @type {any} */ (table)[code]; return Array.isArray(w) ? (w[0] && list === 'zone' ? `${w[0]} ${w[1]}` : w[1]) : w || ''; }
     /** A class in words, as the reader calls it. @param {string} cls */
     const classWord = (cls) => (cls === 'BP_BaugebietsTeilFlaeche' ? 'Baugebiet' : cls === 'FP_BebauungsFlaeche' ? 'Baufläche' : (xplanFp.wordsOf(cls) || [])[1] || xplan.TOOLS.spoken(cls));
+    /** What an object is called: a class in words, and the plan and a text by what they are. @param {string} cls */
+    const objectWord = (cls) => (names.isText(cls) ? 'Textabschnitt' : /_Plan$/.test(cls) ? 'Plan' : /_Bereich$/.test(cls) ? 'Bereich' : classWord(cls));
+    /** The object a finding is about (data/xplan-check), by its own name when it has one, else by its id. @param {any} f */
+    const findingAt = (f) => (!f.cls ? '' : f.called ? `${objectWord(f.cls)} ${f.called}` : `${objectWord(f.cls)} (${f.id})`);
     /** One change in words. @param {any} x data/xplan-edit compare */
-    function lineOf(x) { if (x.what === 'whole') return t('xplan.diff.whole'); const name = names.isText(x.cls) ? 'Textabschnitt' : /_Plan$/.test(x.cls) ? 'Plan' : classWord(x.cls); if (x.what !== 'changed') return `${name}: ${t('xplan.diff.' + x.what)}`; return `${name}: ` + x.props.map((/** @type {any} */ p) => `${names.labelOf(p.name)} ${p.from || '–'} → ${p.to || '–'}`).join('; '); }
-    return { wordOf, classWord, lineOf };
+    function lineOf(x) { if (x.what === 'whole') return t('xplan.diff.whole'); const name = objectWord(x.cls); if (x.what !== 'changed') return `${name}: ${t('xplan.diff.' + x.what)}`; return `${name}: ` + x.props.map((/** @type {any} */ p) => `${names.labelOf(p.name)} ${p.from || '–'} → ${p.to || '–'}`).join('; '); }
+    return { wordOf, classWord, objectWord, findingAt, lineOf };
   });
 })();

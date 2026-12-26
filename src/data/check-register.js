@@ -24,7 +24,7 @@
       "needs": [],
       "covers": ["check:health"],
       "summary": {"sv": "Prövar om modellens fil är hel: GlobalId, struktur, enheter, form och koppling till våningar (Modellhälsa).", "en": "Tries whether the model's file is whole: GlobalIds, structure, units, shapes and storeys (Model health)."},
-      "description": "Tried against the IFC schema it is not: that is validation.",
+      "description": "It does not try the file against the IFC schema: check_schema does.",
       "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
       "arguments_sv": {},
       "example": {}
@@ -343,7 +343,7 @@
       "needs": [],
       "covers": ["kind-check:plan-catalog", "kind-check:plan-structure", "kind-check:plan-xplan"],
       "summary": {"sv": "Prövar detaljplanen mot Planbestämmelsekatalogen och reglerna för hur en plan är uppbyggd (Detaljplanens kontroll).", "en": "Tries a detailed plan against the catalogue of provisions and the rules for how a plan is built (The detailed plan's check)."},
-      "description": "A plan of another country is not held against the Swedish rules. With Germany's country package a plan in XPlanGML is checked in its own file, and untried says what of the standard was not looked at. details has each finding with its object and property, and what was changed since the plan was read in.",
+      "description": "A plan of another country is not held against the Swedish rules. With Germany's country package a plan in XPlanGML is checked in its own file, and untried says what of the standard was not looked at. details has each finding with its object and property, and what was changed since the plan was read in. For an older plan being digitised, whether its boundary was drawn outside the area (plan.outside) and what is not reviewed (plan.review.left) are for the person to answer in the plan's view, not for a program.",
       "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
       "arguments_sv": {},
       "example": {}

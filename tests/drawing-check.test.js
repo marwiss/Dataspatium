@@ -85,6 +85,11 @@
       openIn.open = (...a) => { opened.push(a); }; press('[data-drawcheck-show="A01"]'); assert.ok(opened.length === 1 && opened[0][2].openModelSpots.spots.length === 3);
       openIn.open = was; assert.ok(q('[data-drawcheck-role="VÄGG"]') && q('[data-drawing-table]'));
       press('[data-drawcheck-show="A01"]'); await waitFor(() => document.body.textContent.includes(t('spotmarks.many', { n: '3' })), 40000, 'the places in Bearbeta');
+      // With the walls left out what is without a find is not called approved, and a drawing of which nothing was read says so.
+      await shell.activate('kontrollera'); const again = await D.require('tests/open-check').open(root, 'drawing'); const at = (s) => /** @type {any} */ (again.querySelector(s)); if (!at('[data-drawcheck-role="VÄGG"]')) { const run = at('[data-drawing-run]'); (run.querySelector('button') || run).click(); }
+      const role = await waitFor(() => at('[data-drawcheck-role="VÄGG"]'), 30000, 'the layers'); const field = role.matches('select') ? role : role.querySelector('select'); field.value = ''; field.dispatchEvent(new Event('change', { bubbles: true })); const run = at('[data-drawing-run]'); (run.querySelector('button') || run).click();
+      const [head] = t('drawcheck.passed.part').split('{'); await waitFor(() => again.textContent.includes(head), 30000, 'nothing is approved that was not compared: ' + again.textContent.slice(0, 1500)); assert.ok(!again.textContent.includes(t('modelhealth.passed').split('{')[0]), again.textContent.slice(0, 1500));
+      assert.ok(checks().summaryOf({ drawings: [{ name: 'Blad', storey: 'Plan 1', read: {} }], seconds: 0 }).startsWith('Blad (Plan 1): ' + t('drawcheck.read.none')));
     } finally { openIn.open = was; history.replaceState(null, '', location.pathname + location.search); root.remove(); await m.done(); }
     return 'ok';
   }, 120000);

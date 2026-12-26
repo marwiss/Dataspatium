@@ -2279,7 +2279,7 @@
                 set.forEach(function (c) { var p = curvePoints(c, 0); if (p && p.length >= 3) found.push(p); });
               });
               if (found.length) { rings = found; from = 'footprint'; }
-            } else if (/^body$/i.test(ident)) bodies = bodies.concat(items); else if (/^box$/i.test(ident)) boxed = true;
+            } else if (/^body$/i.test(ident)) bodies = bodies.concat(items); else if (/^(box|reference)$/i.test(ident)) boxed = true;
           }
           if (!rings && bodies.length) {
             var all = sweptBody(bodies) || [];
@@ -2327,7 +2327,7 @@
           if (axis) st.axes.push(Object.assign({ id: base.id, guid: base.guid, type: base.type, name: base.name, pts: axis.map(toPlan) }, whole !== null ? { whole: whole } : {}, low ? { low: true } : {},
             axis.bent ? Object.assign({ bent: true, length: tidy(axis.len * L) }, axis.circle ? { arc: { center: toPlan(axis.circle.center), radius: tidy(axis.circle.radius * L) } } : {}) : {},
             /^IFCWALL/.test(name) && (axis.bent || (bodies.length && !boxBody(bodies))) ? { fixed: true } : {},
-            // A wall built up in parts keeps its outline and its box, and has no body to change (P-2643).
+            // A wall built up in parts keeps its outline and its box, or its solid as a Reference, and has no body to change (P-2643).
             /^IFCWALL/.test(name) && !bodies.length && from === 'footprint' && boxed ? { fixed: true } : {}));
           // A wall's top above the storey, where its body says it, so that Beklädnad's Överkant is checked before the preview (#6).
           var top = /^IFCWALL/.test(name) && bodies.length ? bodyTop(bodies) : null;

@@ -145,6 +145,10 @@
     assert.equal(twice.ok, false); assert.ok(/id/.test(twice.error), 'asks for the id');
     const missing = await commands.run('describe_dataset', { dataset: 'Finns inte' });
     assert.equal(missing.ok, false);
+    // The same said before the person is asked: nobody approves what cannot run.
+    let asked = 0; const approve = async () => { asked++; return false; };
+    for (const ref of ['Kommandoprov tvilling', 'Finns inte']) { const r = await commands.run('undo', { dataset: ref }, { approve }); assert.equal(r.ok, false); assert.ok(!r.refused, r.error); }
+    assert.equal(asked, 0); assert.equal((await commands.run('undo', { dataset: a.id }, { approve })).refused, true); assert.equal(asked, 1);
     const exported = await commands.run('export_dataset', { dataset: a.id, format: 'csv' }, { trusted: true });
     assert.ok(exported.ok, exported.error);
     const name = exported.result.files[0];

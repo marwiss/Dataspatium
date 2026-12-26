@@ -56,7 +56,7 @@
       const models = () => (options.datasets() || []).filter((m) => model.isModel(m) && !model.isDxf(m));
       const chosenModel = () => { const list = models(); return list.find((m) => m.id === s.modelId) || list[0] || null; };
       /** The default name of a new site model: the municipality, else the latitude and longitude of the origin. */
-      const defaultName = (p) => (s.placeName ? t('sitemodel.name.place', { place: s.placeName }) : p ? t('sitemodel.name.at', { lat: fmt(p.latitude, 4), lon: fmt(p.longitude, 4) }) : t('sitemodel.name.none'));
+      const defaultName = (p) => siteSteps.nameOf(p, s.placeName);
 
       /** What a terrain with too many points is told: the cell that would do, or a smaller area when none offered would. */
       const tooMany = (p) => t('sitemodel.err.many', { n: fmt(p.points), most: fmt(p.most) }) + ' ' + (p.fits > siteModel.COARSEST ? t('sitemodel.err.smaller') : t('sitemodel.err.cell', { cell: fmt(p.fits, 1) }));
@@ -225,7 +225,7 @@
           const name = String(s.name || '').trim() || defaultName(p);
           s.busy = 'model'; render();
           const ifcNew = await D.ensure(['model-new'], () => D.require('data/ifc-new'));
-          const res = await ifcNew.create({ name, schema: 'IFC4', project: name, site: s.placeName || name, siteOnly: true });
+          const res = await ifcNew.create(siteSteps.newModel(name, s.placeName));
           const meta = options.onCreated ? await options.onCreated(res.dataset) : res.dataset;
           forgetText(NAME);
           if (options.said) options.said(t('sitemodel.done', { name: meta.name, crs: geo.crsText(p.crs), elevation: fmt(built.elevation) }) + (saidOf ? ' ' + saidOf : ''));

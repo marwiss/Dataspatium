@@ -71,7 +71,7 @@
       }
       /** The provisions to the project as issues, through the review before sharing. */
       const send = () => atServer('send', async (to) => {
-        const list = s.result.provisions.filter((p) => p.guid); if (!(await ui.dialog.confirm(t('voidprov.send.confirm', { n: fmt(list.length), project: to.name, host: to.cde.host || '' }), { okLabel: t('clash.send') }))) return;
+        const list = s.result.provisions.filter((p) => p.guid); if (!(await ui.dialog.confirm(t('voidprov.send.confirm', { n: fmt(list.length), project: to.name, host: to.cde.host || '' }), { okLabel: t('clash.send'), careful: true }))) return;
         const made = []; for (const p of list) made.push(await voids.issueOf(p, { t }));
         const issues = await (await D.ensure(['share'], () => D.require('ui/share/review'))).issues(ctx, made, { server: to.cde.host || '', project: to.name }); if (!issues) return;
         const options = await defectSend.serverOptions(ctx, ds, to, { ext: null, assignedTo: '' }); const types = (options.ext && options.ext.topic_type) || [];

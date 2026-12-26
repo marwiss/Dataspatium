@@ -8,8 +8,8 @@
   'use strict';
   const D = globalThis.Dataspatium;
   // data/operations-extra registers more operations in data/operations; it is required here so that they exist.
-  /* loaded only: data/dxf-ops, data/xplan-ops, data/map-changeset, data/table-merge */
-  D.define('data/recipes', ['data/datasets', 'data/operations', 'data/operations-extra', 'data/operations-regex', 'data/code-steps', 'data/operations-timeseries', 'data/operations-kinds', 'data/ifc-ops', 'data/models', 'data/plan-edit', 'data/geo-edit', 'platform/tier', 'data/kinds', 'data/undo-keep', 'platform/storage/idb', 'data/dxf-ops', 'data/xplan-ops', 'data/map-changeset', 'data/table-merge'], (datasets, ops, _extra, _regex, _code, _timeseries, _kinds, _ifc, _models, _plan, _geo, tier, kinds, undoKeep, idb) => {
+  /* loaded only: data/dxf-ops, data/xplan-ops, data/map-changeset, data/climate-ops, data/table-merge */
+  D.define('data/recipes', ['data/datasets', 'data/operations', 'data/operations-extra', 'data/operations-regex', 'data/code-steps', 'data/operations-timeseries', 'data/operations-kinds', 'data/ifc-ops', 'data/models', 'data/plan-edit', 'data/geo-edit', 'platform/tier', 'data/kinds', 'data/undo-keep', 'platform/storage/idb', 'data/dxf-ops', 'data/xplan-ops', 'data/map-changeset', 'data/table-merge', 'data/climate-ops'], (datasets, ops, _extra, _regex, _code, _timeseries, _kinds, _ifc, _models, _plan, _geo, tier, kinds, undoKeep, idb) => {
     const UNDO_LIMIT = 10;
     const UNDO_MAX_BYTES = 80 * 1024 * 1024;
     /**
@@ -226,7 +226,7 @@
      * @param {string} id dataset id
      * @param {string} opId
      * @param {Record<string, any>} params
-     * @param {{ai?: boolean, noUndo?: boolean, noLog?: boolean, logAction?: string, description?: string, ask?: boolean, redo?: boolean, undoLabel?: string, replay?: any}} [options] `replay`: the chain of steps this one is replayed in (replayNow); `undoLabel`: what the undo is called when
+     * @param {{ai?: boolean|{own: any[]}, noUndo?: boolean, noLog?: boolean, logAction?: string, description?: string, ask?: boolean, redo?: boolean, undoLabel?: string, replay?: any}} [options] `replay`: the chain of steps this one is replayed in (replayNow); `undoLabel`: what the undo is called when
      *   several steps are taken back with it (the ones after the first are applied with noUndo); `ask: false`
      *   (a flow at start): the operation gets it as `ctx.ask`, and its engines and fetches then ask for nothing
      */
@@ -240,13 +240,13 @@
       if (x && x === y) throw new Error(D.t('op.err.same.column', { name: x }));
       const handle = await datasets.ensureOpen(id);
       // The rows of a kind that is worked out from something else (an IFC5 model from its layers) are not changed one by one.
-      if (kinds.of(handle.meta).computed) throw new Error(D.t('recipes.err.computed', { name: handle.meta.name }));
+      if (kinds.of(handle.meta).computed && !op.beside) throw new Error(D.t('recipes.err.computed', { name: handle.meta.name }));
       params = ops.ownNames(op, params, handle.columns);
       const ctx = ops.makeContext(handle.engine, handle.columns);
       ctx.datasetId = id;
       ctx.ask = options.ask;
       ctx.replay = options.replay;
-      ctx.ai = !!options.ai; // an AI's change of a model leaves its approvals alone (data/approval-guard)
+      ctx.ai = options.ai || false; // an AI's change of a model leaves its approvals alone (data/approval-guard)
       const guard = D.has('data/protected-columns') ? D.require('data/protected-columns') : null;
       const guarded = guard ? guard.list(handle.meta, handle.columns) : [];
       const columnsBefore = handle.columns.map((c) => ({ name: c.name, type: c.type }));

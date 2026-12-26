@@ -14,7 +14,7 @@ sehen immer, worauf eine Zahl beruht.
 ## Was Sie berechnen können
 
 - *Mengen* und *Mengenliste*: Anzahl, Länge, Fläche und Volumen, wie Sie es wählen.
-- *Flächen*: Bruttofläche und andere Flächen nach der Norm des Landes.
+- *Flächen*: Brutto-Grundfläche und andere Flächen nach der Norm des Landes.
 - *Klimadeklaration*: Klimawirkung je Bauteil. Sie ordnen den Materialien Werte zu, zum Beispiel aus der Datenbank von Boverket.
 - *Materialinventar*: was ein Haus vor dem Abbruch enthält und was sich wiederverwenden lässt.
 - *Energie* und *Gebäudeanalyse*: Flächen, Fenster und Werte für Wärmeverluste als Grundlage einer Energieberechnung.

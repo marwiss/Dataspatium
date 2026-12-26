@@ -87,6 +87,8 @@
       await waitFor(() => [ds.id, ids.id].every((id) => shell.store.get().datasets.some((d) => d.id === id)), 5000, 'the datasets'); shell.store.set({ selectedId: ds.id }); await shell.activate('kontrollera');
       await waitFor(() => row('health') && row('ids:' + ids.id), 20000, 'the list'); assert.deepEqual([state('health'), state('design'), state('ids:' + ids.id)], ['', '', ''], 'nothing tried yet');
       assert.ok(row('clash').textContent.includes(t('modelquality.state.none')) && row('clash').getAttribute('data-check-state') === '', 'the clashes too, in a row of their own (G497)');
+      // A check that only told of things has been made: its row never says the contrary (P-2916).
+      await D.require('data/ifc-validation').record(ds.id, 'drawing', { at: new Date().toISOString(), checks: [{ severity: 'info', count: 2 }], count: 2 }); await waitFor(() => state('drawing') === 'info', 5000, 'told of only: ' + state('drawing')); assert.ok(row('drawing').textContent.includes(t('modelquality.state.info')) && !row('drawing').textContent.includes(t('modelquality.state.none')), row('drawing').textContent);
       assert.ok(p.see('.dm-right [data-card="defects"]') && p.see('[data-checks-run] button').disabled, 'Brister beside the list, and nothing to run before a choice');
       for (const id of ['health', 'design', 'ids:' + ids.id]) row(id).querySelector('[data-part="box"]').click();
       await waitFor(() => !p.see('[data-checks-run] button').disabled, 3000, 'the choice'); assert.ok(p.see('[data-checks-run]').textContent.includes('3'), p.see('[data-checks-run]').textContent);

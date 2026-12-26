@@ -50,7 +50,7 @@
         info.photo ? picker(t('review.issue.photo'), ['keep', 'remove'], choices.photo, (v) => { choices.photo = v; }, { 'data-review-issue-photo': '' }) : null,
         info.photo ? h('p', { class: 'dm-help dm-small', text: t('review.issue.photo.exif') }) : null,
         info.snapshot || info.photo ? h('p', { class: 'dm-help dm-small', text: t('review.points.pictures.unread') }) : null);
-      const ok = await dialog.open({ title: t('review.title'), help: 'dela#granskning-före-delning', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('review.continue'), variant: 'primary', value: true, primary: true }] });
+      const ok = await dialog.open({ careful: true, title: t('review.title'), help: 'dela#granskning-före-delning', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('review.continue'), variant: 'primary', value: true, primary: true }] });
       if (ok !== true) return null;
       // The people the issues name in their fields get the same number in the texts.
       const numbered = personal.numberedNames(); const numbers = new Map(choices.people === 'hash' ? people.map((x) => [x, numbered(x)]) : []);

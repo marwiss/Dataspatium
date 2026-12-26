@@ -1066,6 +1066,7 @@
 
       bar.use('door');
       assert.equal(q('[data-model-tools-hint]').textContent, t('model.edit.opening.pick'));
+      assert.ok(q('[data-model-tools-hint]').getAttribute('data-tip').startsWith(t('model.edit.opening.pick')), 'whole in its tip where the line is too short');
       assert.deepEqual(Array.from(bar.el.querySelectorAll('[data-model-tools-opening]')).map((x) => x.getAttribute('data-model-tools-opening')), ['width', 'height', 'sill'], 'the door’s size and sill');
       bar.tool.click(32.3, 1, {});
       assert.deepEqual([last().tool, last().wall_id, last().fill, last().offset, last().width, last().height, last().sill, last().operation], ['create_opening', 42, 'door', 2.8, 0.9, 2.1, 0, 'SINGLE_SWING_LEFT'],

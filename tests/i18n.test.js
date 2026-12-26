@@ -136,6 +136,12 @@
     }
   });
 
+  test('i18n: a sentence filled in before a full stop gives one stop, not two', (assert) => {
+    const say = (/** @type {string} */ error) => i18n.t('review.ifc.start.failed', { error });
+    assert.equal(say('Nätet svarar inte.'), say('Nätet svarar inte')); assert.ok(!say('Nätet svarar inte.').includes('..'), say('Nätet svarar inte.'));
+    assert.ok(say('Hämtar ...').includes('...'), 'an ellipsis stays');
+  });
+
   test('i18n: numbers follow the language locale', (assert) => {
     const before = i18n.language();
     // Grouping characters can differ between browsers' locale data, so the test checks the decimal separator and that some grouping is applied.
