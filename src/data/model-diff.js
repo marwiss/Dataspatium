@@ -280,7 +280,7 @@
      * (P-2921). Null when it is not, or cannot. @param {Uint8Array} here @param {Uint8Array} there @param {any} [onProgress] @param {AbortSignal} [signal]
      */
     async function corePairs(here, there, onProgress, signal) {
-      const { bridge } = D.require('data/python-bridge');
+      const { bridge } = await D.ensure(['engines'], () => D.require('data/python-bridge'));
       if (onProgress) onProgress({ phase: 'core', done: 0 });
       try {
         // The older version is the core's a. The bytes are handed over, so Python gets copies.

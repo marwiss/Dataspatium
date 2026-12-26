@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Rita lägger i ett
 ändringsset (se [Modellera](modellera.md) och [Analysera](analysera.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), katalog 1.124.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), katalog 1.127.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -1742,7 +1742,7 @@ Ritar en typs form fritt, som en eller flera konturer som dras ut från var sitt
 
 Argument: `type` (heltal | text), `solids` (lista med objekt).
 
-Gränser: `max_type_solids` 200, `max_outline` 500, `max_section_holes` 20, `max_depth` 200 m.
+Gränser: `max_type_solids` 200, `max_type_cuts` 50, `max_outline` 500, `max_section_holes` 20, `max_depth` 200 m.
 
 ## create_run
 
