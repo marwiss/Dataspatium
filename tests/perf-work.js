@@ -13,7 +13,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness'); const { step, log, lost } = D.require('tests/perf-step');
-  const params = new URLSearchParams(location.search); const WORK = Number(params.get('work')) || 0; const COMPARE = Number(params.get('compare')) || 0; const UPGRADE = Number(params.get('upgrade')) || 0; const HOUSE = Number(params.get('house')) || 0;
+  const params = new URLSearchParams(location.search); const WORK = Number(params.get('work')) || 0; const COMPARE = Number(params.get('compare')) || 0; const UPGRADE = Number(params.get('upgrade')) || 0; const HOUSE = Number(params.get('house')) || 0; const BLOCK = Number(params.get('block')) || 0;
   const importer = D.require('io/import'); const datasets = D.require('data/datasets'); const facility = () => D.require('tests/fixtures/facility');
   const turns = () => D.require('platform/turns');
   const python = async () => { const { bridge } = await D.ensure(['engines'], () => D.require('data/python-bridge')); await bridge.start(); return bridge; };
@@ -129,15 +129,29 @@ for n in names:
 m.write("/data/hus/ut.ifc")
 print(len(m.by_type("IfcWall")))
 `;
-  if (HOUSE) test(`perf house: one step in a house of ${HOUSE} storeys (P-2940)`, async (assert) => {
-    const failed = /** @type {string[]} */ ([]); const of = `huset med ${HOUSE} våningar`; await D.ensure(['model', 'draw', 'import', 'model-new']); const bridge = await python(); const ops = D.require('data/ifc-ops'); const draw = D.require('viz/model-draw'); const made = /** @type {string[]} */ ([]);
+  /** The other house, of `storeys` storeys with 10 by 8 rooms and 40 sets of properties on each wall: 1780 walls and 26 MB for ten, as tests/climate-quiet.test.js makes it with ?quiet=large. @param {number} storeys */
+  function blockText(storeys) {
+    const nx = 10; const ny = 8; const sets = 40; const s = D.require('tests/fixtures/small-ifc').start({ name: 'Kvarteret.ifc', storeys: Array.from({ length: storeys }, (_x, i) => 'Plan ' + (i + 1)) }); const along = s.add('IFCDIRECTION((0.,1.,0.))'); const up = s.add('IFCDIRECTION((0.,0.,1.))');
+    s.storeys.forEach((/** @type {number} */ storey, /** @type {number} */ n) => {
+      const items = /** @type {number[]} */ ([]); const z = n * 3;
+      const wall = (/** @type {number} */ x, /** @type {number} */ y, /** @type {boolean} */ turned) => { const at = turned ? s.add(`IFCLOCALPLACEMENT($,#${s.add(`IFCAXIS2PLACEMENT3D(#${s.add(`IFCCARTESIANPOINT((${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)}))`)},#${up},#${along})`)})`) : s.place(x, y, z);
+        const id = s.add(`IFCWALL('${s.G()}',$,'V ${n + 1}-${items.length + 1}',$,$,#${at},#${s.box(4, 0.2, 2.8, true)},$,$)`); items.push(id); for (let k = 0; k < sets; k++) s.properties([id], 'Prov_' + k, { Rad: `IFCLABEL('${'x'.repeat(60)} ${id}')`, Tal: `IFCREAL(${k}.5)` }); };
+      for (let y = 0; y <= ny; y++) for (let x = 0; x < nx; x++) wall(x * 4 + 2, y * 4, false); for (let x = 0; x <= nx; x++) for (let y = 0; y < ny; y++) wall(x * 4, y * 4 + 2, true);
+      items.push(s.add(`IFCSLAB('${s.G()}',$,'Tak ${n + 1}',$,$,#${s.place(nx * 2, ny * 2, z + 2.8)},#${s.box(nx * 4 + 0.2, ny * 4 + 0.2, 0.2)},$,.FLOOR.)`)); s.contain(storey, items);
+    });
+    return s.text();
+  }
+  if (HOUSE || BLOCK) test(`perf house: one step in a house of ${HOUSE || BLOCK} storeys (P-2940)`, async (assert) => {
+    const failed = /** @type {string[]} */ ([]); const of = BLOCK ? `huset kvarteret med ${BLOCK} våningar` : `huset med ${HOUSE} våningar`; await D.ensure(['model', 'draw', 'import', 'model-new']); const bridge = await python(); const ops = D.require('data/ifc-ops'); const draw = D.require('viz/model-draw'); const made = /** @type {string[]} */ ([]);
     try {
+      let bytes = new Uint8Array(0); if (BLOCK) { bytes = new TextEncoder().encode(blockText(BLOCK)); await bridge.ensurePackages(['ifcopenshell']); } else {
       const { dataset } = await D.require('data/ifc-new').create({ name: 'Hus', storey: 'Plan 0', schema: 'IFC4' }); made.push(dataset.id);
       await bridge.writeFile('/data/hus/in.ifc', (await D.require('data/model').original(dataset.id)).bytes.slice());
       const ran = await step(`${of}: kärnan gör det`, () => bridge.run(HOUSE_CODE(HOUSE)), 2400); const wrong = ran && ran.entries.filter((/** @type {any} */ e) => /error/i.test(e.kind)).map((/** @type {any} */ e) => e.text).join(' '); assert.ok(ran && !wrong, 'the house is made: ' + wrong);
-      const bytes = new Uint8Array(await bridge.readFile('/data/hus/ut.ifc')); const meta = await step(`${of}: läs in ${(bytes.length / 1e6).toFixed(1)} MB`, () => importer.run(new File([bytes], 'hus.ifc'), { format: 'model' }, null, 'Huset'), 900); assert.ok(meta, 'the house is read'); made.push(meta.id);
-      const walls = (await D.require('data/model').rowsOf(meta.id, "select id from data where typ like 'IfcWall%' order by id")).map((/** @type {any} */ x) => Number(x.id)); const w = walls.slice(walls.length >> 1); assert.equal(walls.length, 175 * HOUSE, 'the walls');
-      const wall = { tool: 'create_wall', storey: 'V1', start: [70, 0], end: [75, 0], thickness: 0.2, height: 2.7, name: 'Ny' };
+      bytes = new Uint8Array(await bridge.readFile('/data/hus/ut.ifc')); }
+      const meta = await step(`${of}: läs in ${(bytes.length / 1e6).toFixed(1)} MB`, () => importer.run(new File([bytes], 'hus.ifc'), { format: 'model' }, null, 'Huset'), 900); assert.ok(meta, 'the house is read'); made.push(meta.id);
+      const walls = (await D.require('data/model').rowsOf(meta.id, "select id from data where typ like 'IfcWall%' order by id")).map((/** @type {any} */ x) => Number(x.id)); const w = walls.slice(walls.length >> 1); assert.equal(walls.length, BLOCK ? 178 * BLOCK : 175 * HOUSE, 'the walls');
+      const wall = { tool: 'create_wall', storey: BLOCK ? 'Plan 1' : 'V1', start: [70, 0], end: [75, 0], thickness: 0.2, height: 2.7, name: 'Ny' };
       const jobs = /** @type {Array<[string, any[]]>} */ ([['beskrivning', [{ tool: 'set_attributes', items: [{ id: w[0], description: 'Prov' }] }]], ['ny vägg', [wall]], ['ny höjd', [{ tool: 'edit_element', id: w[1], height: 2.5 }]],
         ['vägg och dörr', [wall, { tool: 'create_opening', wall_id: 'new-1', offset: 1, width: 0.9, height: 2.1, sill: 0, fill: 'door', name: 'D' }]], ['ta bort en vägg', [{ tool: 'delete_elements', ids: [w[2]], confirm: true }]], ['beskrivning igen', [{ tool: 'set_attributes', items: [{ id: w[3], description: 'Prov' }] }]]]);
       for (const [name, changes] of jobs) {
