@@ -122,6 +122,15 @@
     return 'ok';
   });
 
+  test('wall face-on: in a dialog on a phone the table scrolls by itself, and the rest stays in the box', async (assert) => {
+    const { wall } = await south(); const f = D.require('ui/bearbeta/wall-front').create(wall); const box = document.createElement('div'); box.style.cssText = 'width: 300px; overflow: auto'; box.appendChild(f.node); document.body.appendChild(box);
+    try {
+      const own = f.node.querySelector('table').parentElement; assert.ok(own.scrollWidth > own.clientWidth, 'the table is wider than the box');
+      assert.ok(box.scrollWidth <= box.clientWidth, `${box.scrollWidth} > ${box.clientWidth}`); assert.ok(own.clientHeight >= f.node.querySelector('table').offsetHeight, 'the whole table is seen on its height');
+    } finally { box.remove(); }
+    return 'ok';
+  });
+
   test('wall face-on: Ändra opens it, its steps go into Ändringar with the fields, the steps that wait are counted in, and others refused (P-921, P-1106)', async (assert) => {
     const { st, id, parameters, wall } = await south(); const ifcOps = D.require('data/ifc-ops'); const front = D.require('ui/bearbeta/wall-front'); const writeTools = D.require('ai/write-tools'); const cs = writeTools.create('change');
     const real = ifcOps.editInfoOf; const open = front.open; const given = /** @type {any[]} */ ([]); const done = /** @type {any[]} */ ([]);

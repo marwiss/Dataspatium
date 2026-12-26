@@ -143,7 +143,7 @@ dialog.dm-dialog .dm-dialog-body { position: relative; padding: var(--dm-s-3) va
 dialog.dm-dialog .dm-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--dm-s-2); padding: var(--dm-s-3) var(--dm-s-5) var(--dm-s-5); }
 
 /* Toasts */
-.dm-toasts { position: fixed; right: var(--dm-s-4); bottom: calc(var(--dm-toolrow-h) + var(--dm-s-4)); display: flex; flex-direction: column; gap: var(--dm-s-2); z-index: var(--dm-z-toast); max-width: 420px; }
+.dm-toasts { position: fixed; right: var(--dm-s-4); bottom: calc(var(--dm-toolrow-h) + var(--dm-s-4)); display: flex; flex-direction: column; gap: var(--dm-s-2); z-index: var(--dm-z-toast); max-width: min(420px, calc(100vw - 2 * var(--dm-s-4))); }
 .dm-toast {
   display: flex; align-items: flex-start; gap: var(--dm-s-2); padding: var(--dm-s-3) var(--dm-s-4);
   background: var(--dm-surface); border: 1px solid var(--dm-border); border-left: 3px solid var(--dm-info); border-radius: var(--dm-radius-md);
