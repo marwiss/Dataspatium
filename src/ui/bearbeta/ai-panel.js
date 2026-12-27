@@ -989,7 +989,7 @@
             if (logged) await logged.end({ state: 'done' });
             const express = result && result.report && result.report.express;
             const part = express && express.partial;
-            if (express) log(express.ran ? t('ai.change.express.ok') : part ? t('ai.change.express.part', { checked: i18n.formatNumber(part.checked), n: i18n.formatNumber(part.instances) }) : t('ai.change.express.skipped', { note: String(express.note || '') }), express.ran || part ? 'ok' : 'warn');
+            if (express) log(express.ran ? t(express.later ? 'ai.change.express.later' : 'ai.change.express.ok') : part ? t('ai.change.express.part', { checked: i18n.formatNumber(part.checked), n: i18n.formatNumber(part.instances) }) : t('ai.change.express.skipped', { note: String(express.note || '') }), express.ran || part ? 'ok' : 'warn');
             s.changeset = writeTools.create(options.datasetId); compared.approved();
             // Saved at once: the save draws the view anew, which would else come a moment later, over what the person draws next (B-168).
             await datasets.flushSaves().catch((err) => D.log('ai-panel', 'save', err));

@@ -7,11 +7,11 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/ifc-step', ['data/ifc-structures', 'data/derived-graph', 'data/import-scan', 'data/names-worker', 'data/shape-marks', 'data/changed-parts', 'platform/worker-parts', 'platform/turns', 'data/step-worker', 'data/model-whole'], (ifcStructures, derived, importScan, names, shapeMarks, changedParts, workerParts, turns, stepWorker, modelWhole) => {
+  D.define('data/ifc-step', ['data/ifc-structures', 'data/derived-graph', 'data/import-scan', 'data/names-worker', 'data/shape-marks', 'data/changed-parts', 'platform/worker-parts', 'platform/turns', 'data/step-worker', 'data/model-whole', 'data/row-sums'], (ifcStructures, derived, importScan, names, shapeMarks, changedParts, workerParts, turns, stepWorker, modelWhole, rowSums) => {
     /** The worker's source, the group 'step' (320 kB that the page itself never runs), loaded with the first file that is read. */
     const workerSource = () => D.ensure(['step'], () => D.require('data/ifc-step-worker').source());
     /** A worker of the reader (data/step-worker). @param {() => void} [onStop] */
-    const reader = (onStop) => stepWorker.open(async () => workerParts.source + await workerSource() + D.require('data/ifc-shape').workerSource() + D.require('data/ifc-details').workerSource() + D.require('data/health-mends').workerSource() + derived.workerSource() + importScan.workerSource() + shapeMarks.workerSource() + changedParts.workerSource() + names.workerSource(), onStop);
+    const reader = (onStop) => stepWorker.open(async () => workerParts.source + rowSums.workerSource() + await workerSource() + D.require('data/ifc-shape').workerSource() + D.require('data/ifc-details').workerSource() + D.require('data/health-mends').workerSource() + derived.workerSource() + importScan.workerSource() + shapeMarks.workerSource() + changedParts.workerSource() + names.workerSource(), onStop);
     /** The one that stays, for all but the tables. */
     const shared = reader(() => { heldKeys = []; });
     const { call, stop } = shared;
@@ -24,6 +24,13 @@
       const copy = (await turns.copy(bytes)).buffer;
       return call({ type: 'summary', bytes: copy }, options.onProgress, [copy]);
     }
+    /** The sums of a file's tables by class and column (data/tables-later), made in a worker of its own that is then let go of. @param {Uint8Array} bytes @returns {Promise<{tables: any, typeParts: number, summary: any}>} */
+    async function tableSums(bytes) {
+      const copy = (await turns.copy(bytes)).buffer; const own = reader();
+      try { return await own.call({ type: 'tablesums', bytes: copy }, undefined, [copy]); } finally { own.stop(); }
+    }
+    /** What a change does to the rows of the elements it reached and to the facts (the worker's changedPartOf; data/model-part). @param {any} part @returns {Promise<any>} */
+    const changedPart = (part) => call(Object.assign({ type: 'changedpart' }, part));
     /**
      * The tables of an IFC file, delivered chunk by chunk so that a large model never sits in the page twice.
      * @param {Uint8Array} bytes
@@ -591,6 +598,6 @@
       }
       return `'${out}'`;
     }
-    return { summary, tables, climate, plan, terrains, grounds, personal, ownNames, injection, classes, types, pieces, wholes, entities, templates, structures, approvals, anchors, placements, shapes, shapesOfTwo, setup, health, healthMends, imported, controlPlan, graph, validate, graphAsk, shape, barCounts, runShapes, mouths, portSizes, flowValues, electricValues, soundValues, graphStop, withGuard, details, part, idCheck, stop, newGlobalId, globalIdOf, uuidOf, stepString, drawing, materialSets, typeNames };
+    return { summary, tables, tableSums, changedPart, climate, plan, terrains, grounds, personal, ownNames, injection, classes, types, pieces, wholes, entities, templates, structures, approvals, anchors, placements, shapes, shapesOfTwo, setup, health, healthMends, imported, controlPlan, graph, validate, graphAsk, shape, barCounts, runShapes, mouths, portSizes, flowValues, electricValues, soundValues, graphStop, withGuard, details, part, idCheck, stop, newGlobalId, globalIdOf, uuidOf, stepString, drawing, materialSets, typeNames };
   });
 })();

@@ -16,7 +16,7 @@
     const { CORE } = D.require('data/python-bridge');
     const text = await D.assets.loadText(CORE.conformance);
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
-    assert.equal(Array.from(digest).map((b) => b.toString(16).padStart(2, '0')).join(''), '505c4fb56fde96edd0dcaf4abe4b9b4d0e73e8586ff9937f467cf1e54f2f133f', 'the SHA-256 of the copied file');
+    assert.equal(Array.from(digest).map((b) => b.toString(16).padStart(2, '0')).join(''), '77697d82e147d33d7052fb649615e8594900d6e563592cc4707ecda9e7385e65', 'the SHA-256 of the copied file');
     const house = JSON.parse(text);
     assert.equal(house.form, 'dataspatium-tools/1');
     assert.equal(house.calls.length, house.steps.length);

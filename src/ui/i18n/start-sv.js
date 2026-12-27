@@ -4487,6 +4487,8 @@
     'coord.open': 'Öppna i 3D',
     'coord.open.tip': 'Öppnar värdmodellen med samordningsmodellen i inspektören',
     'coord.find.nohost': 'Modellen som de andra är länkade till finns inte i arbetsytan. Hämta in den först, så känns den igen.',
+    'rules.later.new': '{name}: ändringen bröt mot {n} av schemats EXPRESS-regler som den snabba kontrollen vid godkännandet missade ({rules}). Ångra ändringen, eller rätta modellen.',
+    'rules.later.unsure': '{name}: hela filen bryter på {n} {n|ställe|ställen} mot schemats EXPRESS-regler ({rules}). Det kan ha varit så före ändringen.',
     'op.err.ifc_changeset.express': 'Ändringen bryter mot {n} av schemats EXPRESS-regler som modellen klarade förut ({rules}). Be AI:n rätta ändringssetet och förhandsvisa och godkänn igen.',
     'ai.propose': 'Föreslå',
     'changes.title': 'Ändringar',

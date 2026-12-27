@@ -86,26 +86,38 @@ if not hasattr(_d._IfcRows, "plain"):
     const ops = D.require('data/ifc-ops'); const recipes = D.require('data/recipes'); const model = D.require('data/model'); const { text, ids } = house(); const id = await read(text, 'öppen');
     const plain = (/** @type {string} */ x) => x.replace(/\d{4}-\d\d-\d\dT[\d:]+/g, 'T').replace(/,\d{10}(?=[,)])/g, ',S'); const told = (/** @type {any} */ r) => { const { times: _t, kept: _k, ...rest } = r; return plain(JSON.stringify(rest)); };
     const left = async () => { const r = await bridgeOf().engine.evalJson('__import__("json").dumps(len([m for k, m in _dataspatium._ifc_open_kept.items() if k == "base" and m is not None]))'); return Number(r); };
-    const one = [{ tool: 'set_attributes', items: [{ id: ids['Racke 1'], description: 'Räcke åt söder', name: 'Räcket' }] }]; const two = [{ tool: 'set_properties', ids: [ids['Racke 1']], pset: 'SE_Prov', properties: { Uppgift: 'Ny' } }]; const gone = [{ tool: 'delete_elements', ids: [ids['Racke 1']], confirm: true }];
+    const one = [{ tool: 'set_attributes', items: [{ id: ids['Racke 1'], description: 'Räcke åt söder', name: 'Räcket' }] }]; const two = [{ tool: 'set_properties', ids: [ids['Racke 1']], pset: 'SE_Prov', properties: { Uppgift: 'Ny' } }]; const gone = [{ tool: 'delete_elements', ids: [ids['Racke 1']], confirm: true }]; const renewed = [{ tool: 'renew_guids', ids: [ids['Racke 1']], confirm: true }];
     const look = async (/** @type {any[]} */ steps) => { const x = await ops.previewChangeset(id, steps, { changesetId: 'prov-oppen' }); return { report: told(x.report), text: plain(textOf(x.bytes)), kept: x.report.kept }; };
     const fresh = []; for (const steps of [one, two, gone]) { await bridgeOf().engine.evalJson('_dataspatium._ifc_let_go()'); fresh.push(await look(steps)); }
     await bridgeOf().engine.evalJson('_dataspatium._ifc_let_go()'); const used = [];
     for (const n of [0, 1, 2, 1, 0]) { const x = await look([one, two, gone][n]); used.push(x.kept.used); assert.equal(x.text, fresh[n].text, `the file of ${n}`); assert.equal(x.report, fresh[n].report, `the report of ${n}`); }
-    assert.deepEqual(used, [0, 1, 1, 0, 1], 'what was removed is not taken back to the file\'s own order');
-    // A change that cannot be taken back leaves no model: it is read again while nobody waits (P-2940).
-    await look(gone); assert.equal(await bridgeOf().opened, true, 'read again'); assert.equal(await left(), 1);
+    assert.deepEqual(used, [0, 1, 1, 1, 1], 'what was removed is put back where it was (P-3166)');
+    const anew = await look(renewed); assert.deepEqual([anew.kept.used, anew.kept.left, (await look(two)).kept.used], [1, 1, 1], 'new GlobalIds are taken back too (P-3166)');
+    // A change that cannot be taken back leaves no model: it is read again while nobody waits (P-2940). No step is known to be such a one, so the wheel is told that this is.
+    const stuck = async () => {
+      const set = (/** @type {string} */ to) => bridgeOf().engine.evalJson(`__import__("json").dumps(setattr(_dataspatium._IfcTouched, "back", ${to}))`);
+      await set('(lambda real: lambda self: (real(self), "like")[1])(_dataspatium._IfcTouched.__dict__["back"])'); try { assert.equal((await look(one)).kept.left, 0, 'no model is left'); } finally { await set('_dataspatium._IfcTouched.back.__closure__[0].cell_contents'); }
+    };
+    await stuck(); assert.equal(await bridgeOf().opened, true, 'read again'); assert.equal(await left(), 1);
     const next = await look(two); assert.equal(next.kept.used, 1, 'it is used'); assert.deepEqual([next.text, next.report], [fresh[1].text, fresh[1].report], 'and say the same');
-    await look(gone); assert.equal((await look(one)).kept.used, 0, 'who comes at once does not wait for it'); assert.equal(await bridgeOf().opened, false);
+    await stuck(); assert.equal((await look(one)).kept.used, 0, 'who comes at once does not wait for it'); assert.equal(await bridgeOf().opened, false);
     // A step that cannot be done leaves the model as it was, for the next one.
     let said = ''; try { await look([one[0], { tool: 'delete_elements', ids: [999999], confirm: true }]); } catch (err) { said = String((err && err.message) || err); }
     assert.ok(said, 'refused'); assert.equal(await left(), 1); const after = await look(two); assert.equal(after.kept.used, 1, 'the model is there still'); assert.deepEqual([after.text, after.report], [fresh[1].text, fresh[1].report], 'and is the file\'s');
     assert.equal(await left(), 1); await bridgeOf().run('1 + 1'); assert.equal(await left(), 0, 'the person\'s code has the memory to itself');
-    // Approved after its preview: the same file, the models gone, and another file's change does not use them.
-    const seen = await look(one); await recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(one), changeset_id: 'prov-oppen' }); assert.equal(await left(), 0);
-    assert.equal(plain(textOf((await model.original(id)).bytes)), seen.text, 'approved as shown'); assert.equal((await look(two)).kept.used, 0, 'the file is another now');
+    // Approved after its preview: the same file, and the model that is open is carried on to it, for change after change (P-3166).
+    const start = await look(one); const early = start.kept.token; const approve = async (/** @type {any[]} */ steps, /** @type {string} */ name) => { await recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(steps), changeset_id: name }); return plain(textOf((await model.original(id)).bytes)); };
+    assert.equal(await approve(one, 'prov-oppen'), start.text, 'approved as shown'); assert.equal(await left(), 1, 'open still');
+    const alone = async () => { const x = await look(two); await bridgeOf().engine.evalJson('_dataspatium._ifc_let_go()'); const y = await look(two); assert.deepEqual([x.text, x.report, y.kept.used], [y.text, y.report, 0], 'as the file read anew'); return x.kept.used; };
+    assert.equal(await alone(), 1, 'carried on');
+    for (const [k, steps] of [[{ tool: 'edit_element', id: ids['Racke 1'], name: 'Andra' }], [{ tool: 'set_properties', ids: [ids['Racke 1']], pset: 'SE_Prov', properties: { Uppgift: 'Tredje' } }], gone].entries()) { await approve(steps, 'prov-oppen-' + k); if (k < 2) assert.equal(await alone(), 1, 'carried on ' + k); }
+    // Undone it is the file that the last change was made in, byte for byte, and the model taken back to it is told by the file's sum; undone once more it is
+    // one that no open model is of. The token of an earlier change's file never stands for this one's.
+    await recipes.undo(id); assert.equal(await alone(), 1, 'the file that the open model is of'); await recipes.undo(id); assert.equal(await alone(), 0, 'the file is another now'); await recipes.redo(id); assert.ok(early && (await look(two)).kept.token !== early, 'a token is one change\'s own');
+    const digest = D.require('platform/digest'); await recipes.undo(id); const older = (await model.original(id)).bytes; bridgeOf().made = { token: early, sum: digest.sha256Hex(older) }; assert.equal(await alone(), 0, 'an old token opens nothing');
     // A model that nobody has open any longer is not read again. It is closed before the reading is due, which a slow computer's removing need not be.
     const datasets = D.require('data/datasets'); const isOpen = datasets.isOpen; assert.equal(isOpen(id), true);
-    try { datasets.isOpen = (/** @type {string} */ x) => x !== id && isOpen(x); await look(gone); assert.equal(await bridgeOf().opened, false, 'a closed model is left alone'); assert.equal(await left(), 0); } finally { datasets.isOpen = isOpen; }
+    try { datasets.isOpen = (/** @type {string} */ x) => x !== id && isOpen(x); await stuck(); assert.equal(await bridgeOf().opened, false, 'a closed model is left alone'); assert.equal(await left(), 0); } finally { datasets.isOpen = isOpen; }
     await datasets.remove(id); assert.equal(isOpen(id), false, 'a removed model is closed');
     ops.forgetPreview(); return used.join(' ');
   }, 300000);
@@ -129,13 +141,13 @@ def go(ops, opts):
     rep = json.loads(d._ifc_changeset(P, json.dumps(ops), OUT, opts)); times = rep.pop("times"); kept = rep.pop("kept", None)
     same = lambda x: re.sub(r"\\d{4}-\\d\\d-\\d\\dT[\\d:]+", "T", re.sub(r",\\d{10}(?=[,)])", ",S", x))
     return same(json.dumps(rep, sort_keys=True)), same(open(OUT, encoding="utf-8").read()), "reread" in times, kept
-back, opens, real, out = d._IfcTouched.back, [0], d._ifc_open, {}
+back, opens, real, out = d._IfcTouched.back, [0], d._ifc_open_lazily, {}
 def counted(path):
     opens[0] += 1
     return real(path)
 json.dump({"name": "en.ifc", "maxId": 0}, open(P + ".json", "w"))
 try:
-    d._ifc_open = counted
+    d._ifc_open_lazily = counted
     for name, ops in jobs.items():
         for k, opts in enumerate(S):
             d._ifc_let_go(); d._IfcTouched.back = lambda self: None; opens[0] = 0; two = go(ops, opts); n = opens[0]
@@ -145,12 +157,12 @@ try:
     text = open(P, encoding="utf-8").read(); open(P, "w", encoding="utf-8").write(text.replace("'Racke 1'", "'Racke X'")); after = go(jobs["pset"], S[0])
     out["changed"] = [opens[0], after[3]["used"], "'Racke X'" in after[1]]
 finally:
-    d._IfcTouched.back, d._ifc_open = back, real; d._ifc_let_go()
+    d._IfcTouched.back, d._ifc_open_lazily = back, real; d._ifc_let_go()
 print(json.dumps(out))`);
     const said = r.entries.filter((/** @type {any} */ e) => e.kind !== 'input').map((/** @type {any} */ e) => e.text).join(''); assert.ok(said.includes('{"name0"'), said); const got = JSON.parse(said.slice(said.indexOf('{"name0"')));
     assert.deepEqual(got.changed, [1, 0, true], 'a file that changed in between is another file'); delete got.changed;
     for (const [name, x] of Object.entries(got)) assert.deepEqual(x.slice(0, 6), [2, 1, true, true, false, true], `${name}: two readings, one, the same report, the same file`);
-    assert.equal(Object.keys(got).length, 18); assert.deepEqual([got.name0[6], got.wall0[6], got.delete0[6]], [1, 1, 0], 'what was removed leaves no model for the next change');
+    assert.equal(Object.keys(got).length, 18); assert.deepEqual([got.name0[6], got.wall0[6], got.delete0[6]], [1, 1, 1], 'the model is there for the next change');
     return Object.keys(got).join(' ');
   }, 600000);
 
@@ -171,12 +183,13 @@ def same(m): first(m, "IfcRailing").Name = "Nytt"
 def swap(m): first(m, "IfcRailing").GlobalId = ifcopenshell.guid.new()
 out = []
 for work in (away, alone, door, twice, empty, same, swap):
-    m = d._ifc_open("/data/prov/hus.ifc"); t = d._IfcTouched(m); facts = {}
+    m = d._ifc_open("/data/prov/hus.ifc"); k = d.Known(m, path="/data/prov/hus.ifc"); t = d._IfcTouched(m, k)
     work(m)
     t.let_go(); rows = d._IfcRows(m, t); assert rows.write("/data/prov/hus.ifc", "/data/prov/ut.ifc"), rows.why
     had = d._ifc_integrity(base); whole = [f for k, f in d._ifc_integrity(m).items() if k not in had]
-    guids = {g: n for g, n in d._ifc_guids_after(m, t, facts)[0].items() if n}
-    out.append([work.__name__, d._ifc_integrity_new(base, m, rows.checked()) == whole, guids == d._Rules(m).guids, len(whole), max(guids.values()), facts["guids"] == d._Rules(base).guids])
+    now, had = d._ifc_guids_after(m, t, {}); real, old = d._Rules(m).guids, d._Rules(base).guids; every = set(real) | set(old)
+    guids = {g: now.get(g, 0) for g in every if now.get(g, 0)}
+    out.append([work.__name__, d._ifc_integrity_new(base, m, rows.checked()) == whole, guids == real, len(whole), max(guids.values()), {g: had.get(g, 0) for g in every if had.get(g, 0)} == old])
 print(json.dumps(out))`);
     const said = r.entries.filter((/** @type {any} */ e) => e.kind !== 'input').map((/** @type {any} */ e) => e.text).join(''); assert.ok(said.includes('[['), said); const got = JSON.parse(said.slice(said.indexOf('[[')));
     assert.ok(got.length === 7 && got.every((/** @type {any[]} */ x) => x[1] === true && x[2] === true && x[5] === true), said);
@@ -184,7 +197,7 @@ print(json.dumps(out))`);
     return said.trim().slice(0, 400);
   }, 180000);
 
-  test('step rows: in a large model the schema\'s rules find on what was written and what it names all that they find in the whole file (P-2953)', async (assert) => {
+  test('step rows: the schema\'s rules find on what was written and what it names all that they find in the whole file, in a small model with the rules of the whole file too (P-2953, P-3166)', async (assert) => {
     if (!await ready()) return 'skipped: Python components not cached (open the page with ?python=1)';
     const bridge = bridgeOf(); await bridge.writeFile('/data/prov/regler.ifc', new TextEncoder().encode(house().text));
     const r = await bridge.run(`
@@ -198,20 +211,46 @@ def depth(m): first(m, "IfcExtrudedAreaSolid").Depth = -1.0
 def name(m): first(m, "IfcProject").Name = None
 def psets(m):
     for _ in "ab": m.create_entity("IfcRelDefinesByProperties", ifcopenshell.guid.new(), RelatedObjects=[first(m, "IfcRailing")], RelatingPropertyDefinition=m.create_entity("IfcPropertySet", ifcopenshell.guid.new(), Name="A", HasProperties=[m.create_entity("IfcPropertySingleValue", Name="x")]))
+def two(m): m.create_entity("IfcProject", ifcopenshell.guid.new(), Name="Ett till", RepresentationContexts=first(m, "IfcProject").RepresentationContexts, UnitsInContext=first(m, "IfcProject").UnitsInContext)
 def same(m): first(m, "IfcRailing").Name = "Nytt"
-most, d.EXPRESS_MAX_ENTITIES, out = d.EXPRESS_MAX_ENTITIES, 0, []
+most, out = d.EXPRESS_MAX_ENTITIES, []
 try:
-    for work in (orphan, depth, name, psets, same):
+    for work, d.EXPRESS_MAX_ENTITIES in [(w, 0) for w in (orphan, depth, name, psets, same)] + [(w, most) for w in (orphan, depth, name, psets, two, same)]:
         m = d._ifc_open(P); t = d._IfcTouched(m); work(m); t.let_go(); rows = d._IfcRows(m, t); assert rows.write(P, "/data/prov/ut.ifc"), rows.why
         whole = sorted([f["rule"], f["id"]] for k, f in d._ifc_express(m).items() if k not in had and f["rule"])
         got = d._ifc_express_new(base, m, size=1, ids=rows.written(), also=rows.checked(), limit=99)
-        out.append([work.__name__, sorted([f["rule"], f["id"]] for f in got["findings"]) == whole, len(whole), got["partial"]["checked"]])
+        out.append([work.__name__, sorted([f["rule"], f["id"]] for f in got["findings"]) == whole, len(whole), got["ran"], (got.get("partial") or {}).get("checked", 0) > 0])
 finally:
     d.EXPRESS_MAX_ENTITIES = most
 print(json.dumps(out))`);
     const said = r.entries.filter((/** @type {any} */ e) => e.kind !== 'input').map((/** @type {any} */ e) => e.text).join(''); assert.ok(said.includes('[['), said); const got = JSON.parse(said.slice(said.indexOf('[[')));
-    assert.deepEqual(got.map((/** @type {any[]} */ x) => [x[0], x[1], x[2] > 0]), [['orphan', true, true], ['depth', true, true], ['name', true, true], ['psets', true, true], ['same', true, false]], said); return said.trim().slice(0, 300);
+    const large = [['orphan', true, true, false, true], ['depth', true, true, false, true], ['name', true, true, false, true], ['psets', true, true, false, true], ['same', true, false, false, true]];
+    assert.deepEqual(got.map((/** @type {any[]} */ x) => [x[0], x[1], x[2] > 0, x[3], x[4]]), large.concat(large.slice(0, 4).concat([['two', true, true]], [large[4]]).map((x) => [x[0], x[1], x[2], true, false])), said); return said.trim().slice(0, 300);
   }, 180000);
+
+  test('step rows: what the quick check at an approval does not see is told when the whole file has been tried afterwards, and an undone change is not answered for (P-3166)', async (assert) => {
+    if (!await ready()) return 'skipped: Python components not cached (open the page with ?python=1)';
+    const ops = D.require('data/ifc-ops'); const recipes = D.require('data/recipes'); const later = D.require('data/rules-later'); const bridge = bridgeOf(); const { text } = house(); const id = await read(text, 'regler efteråt');
+    const solid = Number((/#(\d+)\s*=\s*IFCEXTRUDEDAREASOLID\(/.exec(text) || [])[1]); const bad = [{ tool: 'set_entity_attributes', id: solid, attributes: { Depth: -1 } }]; const good = [{ tool: 'set_entity_attributes', id: solid, attributes: { Depth: 2.5 } }];
+    const rest = bridge.rulesRest; /** @type {any[]} */ const told = []; const off = bridge.on((/** @type {string} */ type, /** @type {any} */ x) => { if (type === 'rules') told.push(x); });
+    // The quick check made blind, and the operation's own trial with it: a fault of ours, which only the whole file's run can find.
+    const blind = (/** @type {boolean} */ on) => bridge.engine.evalJson(on ? '(setattr(_dataspatium, "_seen", (_dataspatium.broken_rules, _dataspatium._ChangeSet.rules_kept)), setattr(_dataspatium, "broken_rules", lambda *a, **k: {"broken": [], "checked": 1, "global_rules": [], "unread": []}), setattr(_dataspatium._ChangeSet, "rules_kept", lambda *a, **k: None), "null")[-1]'
+      : '(setattr(_dataspatium, "broken_rules", _dataspatium._seen[0]), setattr(_dataspatium._ChangeSet, "rules_kept", _dataspatium._seen[1]), "null")[-1]');
+    const approve = async (/** @type {any[]} */ steps, /** @type {string} */ name) => { const r = await recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(steps), changeset_id: name }); return r.report.express; };
+    try {
+      bridge.rulesRest = 0; await ops.previewChangeset(id, good, { changesetId: 'efter-1' }); assert.equal(((await later.settled()) || {}).done, true, 'the open model is tried after a preview'); assert.equal(told.length, 0, 'and nothing said of what it had before');
+      const sound = await approve(good, 'efter-1'); assert.deepEqual([sound.ran, sound.errors, sound.later], [true, 0, true]); const first = await later.settled(); assert.deepEqual([first.done, first.n, first.unsure, told.length], [true, 0, 0, 0], 'a sound change');
+      await blind(true); await ops.previewChangeset(id, bad, { changesetId: 'efter-2' }); assert.equal((await approve(bad, 'efter-2')).errors, 0, 'the quick check is blind');
+      const found = await later.settled(); assert.deepEqual([found.n, found.unsure, found.new.map((/** @type {any} */ x) => [x.rule, x.id])], [1, 0, [['IfcPositiveLengthMeasure.WR1', solid]]]); assert.deepEqual(told.map((x) => [x.id, x.n, x.rules]), [[id, 1, ['IfcPositiveLengthMeasure.WR1']]], 'told');
+      await recipes.undo(id);
+      // Another job takes the model on the way: the file is read again and tried, and what may have been there before is said to be so.
+      bridge.rulesRest = 600; await ops.previewChangeset(id, bad, { changesetId: 'efter-3' }); await approve(bad, 'efter-3'); await bridge.run('1 + 1'); const again = await later.settled(); assert.deepEqual([again.done, again.n, again.unsure, told.length], [true, 0, 1, 2]); await recipes.undo(id);
+      // Undone before the run: its answer would be of a file that is no more.
+      await ops.previewChangeset(id, bad, { changesetId: 'efter-4' }); await approve(bad, 'efter-4'); await recipes.undo(id); assert.equal(await later.settled(), null, 'not answered for'); assert.equal(told.length, 2);
+      // Without the model kept open (an approval that no preview went before) the whole file is tried at once, as ever.
+      await blind(false); await bridge.run('1 + 1'); const whole = await approve(good, 'efter-5'); assert.deepEqual([whole.ran, whole.errors, whole.later], [true, 0, false]); return JSON.stringify(told.map((x) => [x.n, x.unsure]));
+    } finally { off(); bridge.rulesRest = rest; await blind(false).catch(() => {}); }
+  }, 300000);
 
   test('step rows: a file with the same STEP id on two rows is refused with the id, not as one the memory was too small for (P-2312)', async (assert) => {
     const sizes = D.require('data/model-size'); const { t } = D.require('ui/i18n'); const words = t('model.err.twice', { id: '#12' });

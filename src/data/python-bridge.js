@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/python-bridge', ['engines/python', 'engines/python/catalog', 'data/datasets', 'data/selected-frame', 'platform/turns', 'data/code-commands', 'data/code-origin', 'platform/consent'], (pymod, catalog, datasets, selectedFrame, turns, codeCommands, codeOrigin, consent) => {
+  D.define('data/python-bridge', ['engines/python', 'engines/python/catalog', 'data/datasets', 'data/selected-frame', 'platform/turns', 'data/code-commands', 'data/code-origin', 'platform/consent', 'platform/digest'], (pymod, catalog, datasets, selectedFrame, turns, codeCommands, codeOrigin, consent, digest) => {
     const DATA_DIR = '/data';
     const OUT_DIR = '/data/out';
     const HELPER_DIR = '/home/pyodide';
@@ -35,7 +35,7 @@
     const CHANGESET_BYTES = 4 * 1024 * 1024;
     /** The core's copy (python/ifc-model-ops/LICENSE): ifc-model-ops at this commit, byte for byte (B-113, F190 a). */
     const CORE = Object.freeze({ asset: 'python/ifc-model-ops/ifc_model_ops.py', module: 'ifc_model_ops.py', repository: 'https://github.com/marwiss/IFC-Model-Ops',
-      commit: 'c2c57b1c2fd6b398e00b242ba25c4dbbca3be55c', sha256: 'fc58be0cd3f224e8b6140e72dbe351552e2890807a583e11feb0561ab5970c43', version: '1.169.0',
+      commit: '5b41f8d487ccaf621d014c87121361f50203eaa4', sha256: '67062ee0dea210afd7569806766449331576f462d26415772734f3cc86620be3', version: '1.170.0',
       conformance: 'python/ifc-model-ops/conformance/provhuset.json', planning: 'python/ifc-model-ops/conformance/planering.json' });
     /**
      * The wheels a change set needs: IfcOpenShell, and ifc5d when a step measures base quantities on the geometry
@@ -79,8 +79,11 @@
         /** A command the code asked for is under way and may use Python meanwhile, since the code only waits. */ this.lent = false;
         /** What the code's run had when such a command's job took Python: put back when the job is done. @type {any} */ this.inner = null;
         /** @type {((info: {done: number, total: number}) => void)|null} who hears how far the job under way has come */ this.telling = null;
+        /** The file that the last change gave of the model Python keeps open (followed). @type {{token: string, sum: Promise<string>}|null} */ this.made = null;
         /** The reading of a preview's model that is to come (openAgain), and what it gives when done. @type {{}|null} */ this.again = null; /** @type {Promise<any>|null} */ this.opened = null;
         /** Those who stand in line for Python: work that nobody waits for gives way to them (`behind`). */ this.waiting = 0;
+        /** When somebody's own work last ended, and whether the job under way is one that nobody waits for (`behind`). */ this.used = 0; this.aside = false;
+        /** The trial of the whole file's rules under way (rulesBehind), and how long Python is to have been left alone before a slice of it, in ms. @type {{}|null} */ this.rules = null; this.rulesRest = 4000;
         this.listeners = new Set();
       }
 
@@ -111,7 +114,7 @@
         // The job's own code (a recipe step's) reaches no command, though the code that waits does.
         if (this.inner) this.calls = null;
         // The models of the last preview stay open for the next change alone; before anything else they go (P-2312).
-        if (this.modelsOpen && !(options && options.models)) { this.modelsOpen = false; await this.engine.evalJson('_dataspatium._ifc_let_go()'); }
+        if (this.modelsOpen && !(options && options.models)) { this.modelsOpen = false; this.made = null; await this.engine.evalJson('_dataspatium._ifc_let_go()'); }
       }
 
       /**
@@ -125,12 +128,12 @@
           await new Promise((resolve) => setTimeout(resolve, 100));
         }
         if (!wanted() || this.state !== 'ready') throw Object.assign(new Error(D.t('python.interrupted')), { name: 'AbortError' });
-        this.userCode = false; this.setState('busy');
+        this.userCode = false; this.aside = true; this.setState('busy');
       }
 
       /** A job is done: Python is free, or the code's again when the job was one of a command it waits for. */
       release() {
-        const was = this.inner; this.inner = null;
+        const was = this.inner; this.inner = null; if (!this.aside) this.used = performance.now(); this.aside = false;
         if (!was) { if (this.state === 'busy') this.setState('ready'); return; }
         this.streams = was.streams; this.calls = was.calls;
         if (this.engine) { this.engine.netRefused = was.netRefused; this.engine.unattended = was.unattended; }
@@ -613,8 +616,8 @@
        * `express` also runs the schema's EXPRESS rules (at approval; pytest is fetched for them as a component) and `ids` tries the
        * candidate against an IDS file given as its name and text (ifctester), both reported by the wheel (`express`, `ids`).
        * @param {any[]} changes @param {any} bytes the model as `give` takes it
-       * @param {{name?: string, express?: boolean, ids?: {name: string, text: string}|null, ask?: boolean, changesetId?: string|null, written?: {core: string|null, named: any[]|null, kept?: number}|null}} [options]
-       *   `ask: false`: replayed by a flow at start (see run()); `changesetId`: the change set's id, from which the core derives the
+       * @param {{name?: string, express?: boolean, ids?: {name: string, text: string}|null, ask?: boolean, changesetId?: string|null, written?: {core: string|null, named: any[]|null, kept?: number}|null, keep?: boolean|'open'}} [options]
+       *   `part`: the report also tells what the change reached, for the tables (data/model-part); `keep`: the model stays open for the next change, with 'open' (an approval) only when it was open before; `ask: false`: replayed by a flow at start (see run()); `changesetId`: the change set's id, from which the core derives the
        *   GlobalIds its steps make (ifc-model-ops 1.2.0); `written`: a replay, with what the steps named when they were first applied
        *   (1.82.0; data/ifc-ops toldOf)
        * @returns {Promise<{bytes: Uint8Array, info: any, log: Array<{kind: string, text: string}>}>}
@@ -622,14 +625,16 @@
       async runIfcChangeset(changes, bytes, options = {}) {
         this.again = null; const sized = bytes && bytes.ifc ? bytes.ifc.byteLength : 0;  // before the bytes are handed over
         return this.ifcJob(async () => {
+          const wheel = /** @type {Record<string, any>} */ ({}); const keep = options.keep === 'open' ? !!this.modelsOpen : !!options.keep;
+          if (keep) await this.followed(bytes, wheel);
           await this.give(MODEL, bytes);
-          const wheel = {};
           // Beside a large model the IDS checker is there before the model is opened: once Python's memory has passed 2 GB, Pyodide may leave a package out without a word (P-2087).
           const large = sized > 50e6;
           const idsPath = options.ids && options.ids.text ? '/data/ids/' + String(options.ids.name || 'krav.ids').replace(/[^\w.-]+/g, '_') : '';
           if (idsPath) { await this.engine.mkdir('/data/ids'); await this.engine.writeFile(idsPath, new TextEncoder().encode(String(options.ids.text))); wheel.ids = idsPath; }
           if (options.express) wheel.express = true;
-          if (options.keep) { wheel.keep = true; this.modelsOpen = true; }
+          if (keep) { wheel.keep = true; this.modelsOpen = true; }
+          if (options.part) wheel.part = true;
           if (options.changesetId) wheel.changeset_id = String(options.changesetId).slice(0, 200);
           if (options.written) wheel.written = options.written;
           // The libraries the steps name (append_type, update_type; data/type-library): each an IFC file, by its key.
@@ -638,9 +643,24 @@
           await consent.during(async () => { await this.ensurePackages(changesetPackages(changes).concat(options.express ? ['pytest'] : [], idsPath || large ? ['ifctester'] : []), options.express ? Object.assign({ why: D.t('consent.why.express') }, options) : options); await this.ensureAside(asidePackages(changes), options); });
           this.streams = [];
           const info = await this.engine.evalJson(`_dataspatium._ifc_changeset("/data/step/model.in", ${JSON.stringify(JSON.stringify(changes))}, "/data/step/model-out.ifc", ${JSON.stringify(JSON.stringify(wheel))})`);
-          if (options.keep && sized && info && info.kept && info.kept.left === 0 && await this.engine.evalJson(`_dataspatium._ifc_open_later(${JSON.stringify(MODEL)})`)) this.openAgain(options.wanted);
-          return this.takeIfc('/data/step/model-out.ifc', Object.assign({ name: options.name || '' }, info || {}), [MODEL, MODEL + '.json', '/data/step/changeset-in.ifc'].concat(idsPath ? [idsPath] : [], libPaths));
+          if (options.keep === true && sized && info && info.kept && info.kept.left === 0 && await this.engine.evalJson(`_dataspatium._ifc_open_later(${JSON.stringify(MODEL)})`)) this.openAgain(options.wanted);
+          const out = await this.takeIfc('/data/step/model-out.ifc', Object.assign({ name: options.name || '' }, info || {}), [MODEL, MODEL + '.json', '/data/step/changeset-in.ifc'].concat(idsPath ? [idsPath] : [], libPaths));
+          const token = keep && info && info.kept && info.kept.token;
+          this.made = token ? { token, sum: digest.sha256Hex(await turns.copy(out.bytes), { given: true }).catch(() => '') } : null;
+          return out;
         }, Object.assign({ models: true }, options));
+      }
+
+      /**
+       * Which file a change is made in, for the model that Python keeps open (P-3166): its sum, and the token of the last change when the file is
+       * the very one that change gave, which is so when it was approved. The wheel makes a token of its own for each change, and a sum is of the
+       * file's bytes, so that neither can mean another file later. @param {any} given what `give` takes @param {Record<string, any>} wheel
+       */
+      async followed(given, wheel) {
+        const made = this.made; this.made = null;
+        if (!given || !given.ifc) return;
+        wheel.sum = await digest.sha256Hex(given.ifc);
+        if (made && await made.sum === wheel.sum) wheel.follows = made.token;
       }
 
       /**
@@ -652,6 +672,33 @@
         const mine = this.again = {}; const wanted = () => this.again === mine && this.modelsOpen && !this.waiting && open();
         this.opened = new Promise((resolve) => setTimeout(resolve, 200)).then(() => this.ifcJob(() => this.engine.evalJson('_dataspatium._ifc_open_again()'), { ask: false, behind: wanted }))
           .catch((err) => { if (err && err.name !== 'AbortError') D.log('python', 'the model could not be read again', err); return false; });
+      }
+
+      /**
+       * The schema's rules on every instance of the model that Python keeps open, in slices of a fifth of a second behind everything else, each once
+       * Python has been left alone for a while (the wheel's `_ifc_rules_later`; P-3166). A new run takes the place of the one before, and goes on
+       * where it was as long as the model is the same.
+       * @param {{token: string|null, changed: boolean, file: (() => Promise<any>)|null, wanted: () => boolean}} o `token` the approved change's, `changed` that a change is
+       *   to be answered for, and `file` gives the model to read when Python has let go of it on the way; without it the run then ends
+       * @returns {Promise<any|null>} the wheel's answer when all is tried, null when it could not be
+       */
+      async rulesBehind(o) {
+        const mine = this.rules = {}; const on = () => this.rules === mine && o.wanted(); let token = o.token; let file = o.file;
+        for (;;) {
+          while (on() && performance.now() - this.used < this.rulesRest) await new Promise((resolve) => setTimeout(resolve, Math.min(250, this.rulesRest)));
+          if (!on() || !['ready', 'busy'].includes(this.state)) return null;
+          const got = await this.ifcJob(() => this.engine.evalJson(`_dataspatium._ifc_rules_later(${token ? JSON.stringify(token) : 'None'}, 0.2, ${o.changed ? 'True' : 'False'})`), { ask: false, behind: on });
+          if (got.done) return got;
+          if (!got.gone) continue;
+          if (!file) return null;
+          const bytes = await file(); file = null; token = null;
+          await this.ifcJob(async () => {
+            await this.ensurePackages(['ifcopenshell'], { ask: false }); await this.give(MODEL, bytes);
+            try { this.modelsOpen = true; await this.engine.evalJson('_dataspatium._ifc_topology_open("/data/step/model.in")'); } finally {
+              for (const p of [MODEL, MODEL + '.json', '/data/step/topology-in.ifc']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
+            }
+          }, { ask: false, behind: on });
+        }
       }
 
       /**

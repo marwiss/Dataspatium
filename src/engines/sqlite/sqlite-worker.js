@@ -881,8 +881,170 @@
       catch (e) { d.exec('rollback to ' + name); d.exec('release ' + name); throw e; }
     }
 
+    // ---- what a step changes, row by row (P-3179) ----
+    // While a dataset is watched, temporary triggers write down every row that is touched, as it was: in _dm_j the table, the row and whether it was there,
+    // in _dm_w<n> its values. Out of that comes a patch, {tables: {name: {sql, cols, rows: [[row, values|null]]}}, files}, which gives the rows named the
+    // values said (null: the row is not there). The journal lies in the connection, so a step rolled back takes its part of it along, and it is gone with
+    // the connection: who asks then gets null and takes the whole file. A row is known by its rowid, in _meta by its key,
+    // which is put anew under another rowid each time. A large file's bytes (_files) are told by what came and went in it (mendFile), never as a row.
+    var MOST_TOUCHED = 50000; var watching = null; var mended = {}; var mendings = 0;
+    var rowsOf = function (d, sql, params) { var got = d.exec(sql, params); return got[0] ? got[0].values : []; };
+    var watched = function (d) { return !!watching && rowsOf(d, "select 1 from temp.sqlite_master where name = '_dm_j'").length > 0; };
+    var ownTables = function (d) { return rowsOf(d, "select name, sql from main.sqlite_master where type = 'table' and name not like 'sqlite\\_%' escape '\\' order by name"); };
+    var columnsOf = function (d, name) { return rowsOf(d, 'pragma main.table_info(' + ident(name) + ')').map(function (c) { return String(c[1]); }).filter(function (c) { return !(name === '_files' && c === 'bytes'); }); };
+    var keyOf = function (name) { return name === '_meta' ? 'key' : '_rowid_'; };
+    /** Has every change of a table written down. */
+    function follow(d, tables, name, sql) {
+      var cols = columnsOf(d, name); var from = 'main.' + ident(name); var tab = "'" + name.replace(/'/g, "''") + "'"; var key = keyOf(name); var held = '_dm_w' + Object.keys(tables).length;
+      tables[name] = { sql: sql, cols: cols, held: held };
+      d.exec('create temp table ' + held + ' (seq integer primary key, ' + cols.map(function (_c, i) { return 'c' + i; }).join(', ') + ')');
+      var was = 'insert into _dm_j (tab, rid, was) values (' + tab + ', old.' + key + ', 1); insert into ' + held + ' values (last_insert_rowid(), ' + cols.map(function (c) { return 'old.' + ident(c); }).join(', ') + '); ';
+      d.exec('create temp trigger ' + held + 'i after insert on ' + from + ' begin insert into _dm_j (tab, rid, was) values (' + tab + ', new.' + key + ', 0); end');
+      d.exec('create temp trigger ' + held + 'd after delete on ' + from + ' begin ' + was + 'end');
+      d.exec('create temp trigger ' + held + 'u after update on ' + from + ' begin ' + was + 'insert into _dm_j (tab, rid, was) select ' + tab + ', new.' + key + ', 0 where new.' + key + ' is not old.' + key + '; end');
+    }
+    /** Begins to watch, or goes on: {fresh, at}, null when a table cannot be watched. `at` is where in the journal the next change comes. */
+    function watch(d) {
+      if (watched(d)) return { fresh: false, at: Number(rowsOf(d, 'select coalesce(max(seq), 0) from _dm_j')[0][0]) };
+      var list = ownTables(d); mended = {}; watching = null;
+      if (list.some(function (x) { return /without\s+rowid|^\s*create\s+virtual/i.test(String(x[1])); })) return null;
+      var tables = {};
+      withSavepoint(d, 'dm_watch', function () {
+        d.exec('create temp table _dm_j (seq integer primary key, tab text, rid, was integer)'); d.exec('create temp table _dm_f (seq integer, n integer)');
+        list.forEach(function (x) { follow(d, tables, String(x[0]), String(x[1])); });
+      });
+      // A row that another takes the place of (insert or replace) is told of too.
+      d.exec('pragma recursive_triggers = 1');
+      watching = tables;
+      return { fresh: true, at: 0 };
+    }
+    function unwatch(d) {
+      if (watched(d)) {
+        d.exec('pragma recursive_triggers = 0');
+        Object.keys(watching).forEach(function (name) { var held = watching[name].held; d.exec('drop trigger if exists temp.' + held + 'i; drop trigger if exists temp.' + held + 'd; drop trigger if exists temp.' + held + 'u; drop table if exists temp.' + held); });
+        d.exec('drop table if exists temp._dm_f; drop table if exists temp._dm_j');
+      }
+      watching = null; mended = {};
+    }
+    /** What has changed since a place in the journal, both ways: {at, forth, back}; null when it cannot be told row by row. `take` ends the watch. */
+    function changes(d, from, take) {
+      try { return changesSince(d, Number(from) || 0); } finally { if (take) unwatch(d); }
+    }
+    function changesSince(d, from) {
+      if (!watched(d)) return null;
+      var list = ownTables(d); var there = {}; list.forEach(function (x) { there[String(x[0])] = String(x[1]); });
+      if (Object.keys(watching).some(function (name) { return there[name] !== watching[name].sql; })) return null;
+      // A table made meanwhile is watched from here on, and all its rows are new.
+      for (var made in there) if (!watching[made]) {
+        if (made === '_files' || /without\s+rowid|^\s*create\s+virtual/i.test(there[made])) return null;
+        var fresh = Object.assign({}, watching); follow(d, fresh, made, there[made]); watching = fresh;
+        d.run('insert into _dm_j (tab, rid, was) select ?, ' + keyOf(made) + ', 0 from main.' + ident(made), [made]);
+      }
+      if (Number(rowsOf(d, 'select count(*) from _dm_j where seq > ?', [from])[0][0]) > MOST_TOUCHED) return null;
+      var forth = { tables: {}, files: [] }; var back = { tables: {}, files: [] };
+      for (var name in watching) {
+        var w = watching[name]; var key = keyOf(name); var cols = w.cols.map(ident).join(', ');
+        var touched = rowsOf(d, 'select rid, was, min(seq) from _dm_j where seq > ? and tab = ? group by rid', [from, name]);
+        if (!touched.length) continue;
+        if (name === '_files') {
+          var steps = rowsOf(d, 'select n from _dm_f where seq > ? order by seq', [from]).map(function (x) { return mended[x[0]]; });
+          if (steps.some(function (x) { return !x; }) || steps.length !== Number(rowsOf(d, 'select count(*) from _dm_j where seq > ? and tab = ?', [from, name])[0][0])) return null;
+          forth.files = steps; back.files = steps.slice().reverse().map(turned);
+          continue;
+        }
+        var now = d.prepare('select ' + cols + ' from main.' + ident(name) + ' where ' + key + ' = ?'); var before = d.prepare('select * from ' + w.held + ' where seq = ?');
+        var one = function (st, k) { st.bind([k]); var row = st.step() ? st.get() : null; st.reset(); return row; };
+        try {
+          forth.tables[name] = { sql: w.sql, cols: w.cols, rows: touched.map(function (x) { return [x[0], one(now, x[0])]; }) };
+          back.tables[name] = { sql: w.sql, cols: w.cols, rows: touched.map(function (x) { return [x[0], x[1] ? one(before, x[2]).slice(1) : null]; }) };
+        } finally { now.free(); before.free(); }
+      }
+      return { at: Number(rowsOf(d, 'select coalesce(max(seq), 0) from _dm_j')[0][0]), forth: forth, back: back };
+    }
+    /** A file's mending the other way. */
+    function turned(m) {
+      var by = 0;
+      return { rid: m.rid, size: m.to, to: m.size, splices: m.splices.map(function (x) { var at = x[0] + by; by += x[2].length - x[1].length; return [at, x[2], x[1]]; }) };
+    }
+    /** A file with what is said put in the place of what went: every place is tried first, so that nothing is put in another file than the one meant. */
+    function spliced(was, m) {
+      var size = was.length; m.splices.forEach(function (x) { size += x[2].length - x[1].length; });
+      if (was.length !== m.size) throw new Error('DM_PATCH: the file is not the one the change was made in');
+      var out = new Uint8Array(size); var from = 0; var to = 0;
+      m.splices.forEach(function (x) {
+        if (x[0] < from || x[0] + x[1].length > was.length) throw new Error('DM_PATCH: the places are not in order');
+        for (var i = 0; i < x[1].length; i++) if (was[x[0] + i] !== x[1][i]) throw new Error('DM_PATCH: the file is not the one the change was made in');
+        out.set(was.subarray(from, x[0]), to); to += x[0] - from; out.set(x[2], to); to += x[2].length; from = x[0] + x[1].length;
+      });
+      out.set(was.subarray(from), to);
+      return out;
+    }
+    function fileAt(d, rid) { var row = rowsOf(d, 'select bytes from _files where _rowid_ = ?', [rid])[0]; if (!row || !(row[0] instanceof Uint8Array)) throw new Error('DM_PATCH: there is no such file'); return row[0]; }
+    function putFile(d, m, bytes) {
+      d.run('update _files set bytes = ?, size = ? where _rowid_ = ?', [bytes, bytes.length, m.rid]);
+      if (watched(d)) { mended[++mendings] = m; d.exec('insert into _dm_f values ((select max(seq) from _dm_j), ' + mendings + ')'); }
+    }
+    /** Whether two files are the same, byte for byte. */
+    function alike(a, b) {
+      if (a.length !== b.length) return false;
+      var n = 0; if (!(a.byteOffset % 8) && !(b.byteOffset % 8)) { n = Math.floor(a.length / 8); var x = new BigUint64Array(a.buffer, a.byteOffset, n); var y = new BigUint64Array(b.buffer, b.byteOffset, n); for (var i = 0; i < n; i++) if (x[i] !== y[i]) return false; }
+      for (var k = n * 8; k < a.length; k++) if (a[k] !== b[k]) return false;
+      return true;
+    }
+    /** The dataset's original becomes a new version told by its splices, [where, how many bytes went, what came]; tried against the whole new file. */
+    function mendFile(d, args) {
+      var was = fileAt(d, args.rid); var m = { rid: args.rid, size: was.length, to: args.bytes.length, splices: args.splices.map(function (x) { return [x[0], was.slice(x[0], x[0] + x[1]), x[2]]; }) };
+      var bytes = new Uint8Array(args.bytes.buffer, args.bytes.byteOffset, args.bytes.length);
+      if (!alike(spliced(was, m), bytes)) return false;
+      putFile(d, m, bytes);
+      return true;
+    }
+    /** Lays a patch on the dataset, all of it or nothing; `but` are the tables, and `keys` the facts in _meta, that are left as they are. */
+    function lay(d, patch, but, keys) {
+      withSavepoint(d, 'dm_patch', function () {
+        Object.keys(patch.tables).forEach(function (name) {
+          if ((but || []).indexOf(name) >= 0) return;
+          var p = patch.tables[name]; var key = keyOf(name); var at = ident(name);
+          if (!rowsOf(d, "select 1 from main.sqlite_master where type = 'table' and name = ?", [name]).length) d.exec(p.sql);
+          else { var has = columnsOf(d, name); p.cols.forEach(function (c) { if (has.indexOf(c) < 0) d.exec('alter table main.' + at + ' add column ' + ident(c)); }); }
+          var rows = name === '_meta' && keys ? p.rows.filter(function (x) { return keys.indexOf(String(x[0])) < 0; }) : p.rows;
+          var off = d.prepare('delete from main.' + at + ' where ' + key + ' = ?');
+          try { rows.forEach(function (x) { if (!x[1]) off.run([x[0]]); }); } finally { off.free(); }
+          var own = name === '_meta'; var on = d.prepare('insert or replace into main.' + at + ' (' + (own ? [] : ['_rowid_']).concat(p.cols.map(ident)).join(', ') + ') values (' + (own ? [] : ['?']).concat(p.cols.map(function () { return '?'; })).join(', ') + ')');
+          try { rows.forEach(function (x) { if (x[1]) on.run(own ? x[1] : [x[0]].concat(x[1])); }); } finally { on.free(); }
+        });
+        patch.files.forEach(function (m) { putFile(d, m, spliced(fileAt(d, m.rid), m)); });
+      });
+    }
+
+    /** The sums under way (data/row-sums), and where they have come. */
+    var summing = null;
+    /** The next slice of the sums of some tables, {table: its columns}: a twentieth of a second's rows, or the sums when all are read. */
+    function sums(d, args) {
+      if (args.tables) summing = { sums: dataspatiumRowSums({ data: 2, _entities: 1 }), tables: args.tables, left: Object.keys(args.tables), at: null, n: 0 };
+      var s = summing; var from = Date.now();
+      while (s.left.length) {
+        var name = s.left[0]; var st = d.prepare('select _rowid_, ' + s.tables[name].map(ident).join(', ') + ' from main.' + ident(name) + (s.at === null ? '' : ' where _rowid_ > ' + s.at) + ' order by _rowid_'); var over = false;
+        try {
+          for (;;) {
+            if (!st.step()) { s.left.shift(); s.at = null; break; }
+            var row = st.get(); s.at = row.shift(); s.sums.add(name, [row]);
+            if (!(++s.n % 64) && Date.now() - from > 40) { over = true; break; }
+          }
+        } finally { st.free(); }
+        if (over) return null;
+      }
+      summing = null; return { tables: s.sums.done(), typeParts: Number(rowsOf(d, 'select count(del_av_typ) from main._entities')[0][0]) };
+    }
+
     function handle(op, args) {
       switch (op) {
+        case 'sums': return { value: sums(requireDb(), args) };
+        case 'watch': return { value: watch(requireDb()) };
+        case 'unwatch': unwatch(requireDb()); return { value: true };
+        case 'changes': return { value: changes(requireDb(), args.from, args.take) };
+        case 'mendFile': return { value: mendFile(requireDb(), args) };
+        case 'patch': lay(requireDb(), args.patch, args.but, args.keys); return { value: true };
         case 'open':
           if (db) db.close();
           db = args.bytes ? new SQL.Database(new Uint8Array(args.bytes)) : new SQL.Database();

@@ -9,7 +9,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   /** The calls that change the database; a question (`query`) cannot. */
-  const WRITES = new Set(['open', 'run', 'insertRows', 'updateRows', 'execMany']);
+  const WRITES = new Set(['open', 'run', 'insertRows', 'updateRows', 'execMany', 'mendFile', 'patch']);
   const DML = /^\s*(insert|update|delete|replace)\b/i;
   /** Statements that leave nothing to save: an index, a table for the moment, a setting, and a side table or a column in one that is made ready while it is read. */
   const BESIDE = /^\s*(create\s+(unique\s+)?index|drop\s+index|reindex|analyze|vacuum|pragma|attach|detach|create\s+temp(orary)?|create\s+table\s+if\s+not\s+exists|alter\s+table\s+"?_\w+"?\s+add\s+column)\b/i;
@@ -18,7 +18,8 @@
   /** What a statement writes in: a schema of its own, and the table. */
   const TARGET = /^\s*(?:(?:insert|replace)\s+(?:or\s+\w+\s+)?into|update|delete\s+from|drop\s+table(?:\s+if\s+exists)?)\s+(?:(\w+)\.)?"?(\w+)"?/i;
   const several = (/** @type {string} */ sql) => /;\s*\S/.test(sql);
-  D.define('engines/sqlite', ['engines/sqlite/worker-source', 'data/ifc-names'], (workerFn, ifcNames) => {
+  /** A model's tables, and what stands in the same names. */ const ROWS = /\b(data|_properties|_quantities|_entities)\b/i;
+  D.define('engines/sqlite', ['engines/sqlite/worker-source', 'data/ifc-names', 'data/row-sums'], (workerFn, ifcNames, rowSums) => {
     D.workers.provider('sqljs', { initial: async () => D.assets.names('sqljs/') });
 
     class SqliteEngine {
@@ -32,7 +33,7 @@
         this.pending = new Map();
         /** How many times the tables have changed place as a whole (data/whole-tables, another file, a step taken back): data/datasets `whole`. */ this.epoch = 0;
         // Whether something is changed here that the stored file lacks (data/datasets `changing`): told by the calls' own numbers, which the worker answers in order.
-        /** The changes under way. */ this.writing = 0; /** The last call that changed something and stands. */ this.changed = 0; /** The last call whose changes are stored. */ this.stored = 0; /** The call that gave the last file out. */ this.exported = 0;
+        /** The changes under way. */ this.writing = 0; /** The last call that changed something and stands. */ this.changed = 0; /** The last that wrote in a model's tables (data/tables-later). */ this.tabled = 0; /** The last call whose changes are stored. */ this.stored = 0; /** The call that gave the last file out. */ this.exported = 0;
         /** The savepoints that are open, with the last change before each. @type {Array<{name: string, was: number}>} */ this.points = [];
         /** The tables that were made for the moment. @type {Set<string>} */ this.moment = new Set();
       }
@@ -40,7 +41,7 @@
       /** Start the worker (idempotent). */
       async start() {
         if (this.worker) return;
-        this.worker = D.workers.create({ namespace: 'sqljs', source: D.workers.functionSource(workerFn) });
+        this.worker = D.workers.create({ namespace: 'sqljs', source: rowSums.workerSource() + D.workers.functionSource(workerFn) });
         this.worker.onmessage = (ev) => {
           const m = ev.data;
           const p = this.pending.get(m.id);
@@ -86,14 +87,14 @@
        */
       counted(id, op, args, beside, answer) {
         const sql = args && typeof args.sql === 'string' ? args.sql : '';
-        if (op === 'export') return { resolve: (/** @type {any} */ v) => { this.exported = id; answer.resolve(v); }, reject: answer.reject };
+        if (op === 'export' || (op === 'changes' && args.take)) return { resolve: (/** @type {any} */ v) => { this.exported = id; answer.resolve(v); }, reject: answer.reject };
         const point = op === 'run' ? POINT.exec(sql) : null;
         if (point) { this.writing++; return { resolve: (/** @type {any} */ v) => { this.writing--; this.pointed(point[1].toLowerCase(), point[2]); answer.resolve(v); }, reject: (/** @type {any} */ err) => { this.writing--; answer.reject(err); } }; }
         if (beside || (op === 'exec' ? !DML.test(sql) : !WRITES.has(op))) return answer;
         if (op === 'execMany' ? args.statements.map((/** @type {any} */ x) => this.leaves(typeof x === 'string' ? x : x.sql)).every(Boolean) : args.table ? this.moment.has(args.table) : sql && this.leaves(sql)) return answer;
-        this.writing++;
+        this.writing++; const tabled = op === 'open' || op === 'patch' || ROWS.test(args && args.table ? args.table : op === 'execMany' ? args.statements.map((/** @type {any} */ x) => (typeof x === 'string' ? x : x.sql)).join(' ') : sql);
         return {
-          resolve: (/** @type {any} */ v) => { this.writing--; if (op === 'open') this.points = []; if (!(op === 'run' && v === 0 && DML.test(sql) && !several(sql))) this.changed = id; answer.resolve(v); },
+          resolve: (/** @type {any} */ v) => { this.writing--; if (tabled) this.tabled = id; if (op === 'open') this.points = []; if (!(op === 'run' && v === 0 && DML.test(sql) && !several(sql))) this.changed = id; answer.resolve(v); },
           // Of several statements in one the first may stand.
           reject: (/** @type {any} */ err) => { this.writing--; if (sql && several(sql)) this.changed = id; answer.reject(err); },
         };
@@ -156,6 +157,30 @@
        * with the database locked against writes (PRAGMA query_only), and refuses anything else.
        */
       query(sql, params, names, self, readOnly) { return this.call('query', { sql, params, names, self, readOnly: !!readOnly }); }
+      /**
+       * From now on every row that changes is written down as it was, until the changes are taken (the worker's watch, P-3179).
+       * @returns {Promise<{fresh: boolean, at: number}|null>} `fresh`: nothing was watched before; `at` where the next change comes; null when it cannot be done
+       */
+      watch() { return this.call('watch'); }
+      unwatch() { return this.call('unwatch'); }
+      /** What has changed since a place in the journal, as patches both ways; null when it cannot be told row by row. @param {number} from @param {boolean} [take] the watch ends @returns {Promise<{at: number, forth: any, back: any}|null>} */
+      changes(from, take = false) { return this.call('changes', { from, take }); }
+      /**
+       * The sums of some tables by class and column (data/row-sums), a slice at a time so that whoever else asks gets an answer between two.
+       * @param {Record<string, string[]>} tables their columns @param {() => boolean} [going] false to stop @returns {Promise<{tables: any, typeParts: number, longest: number}|null>} null when it was stopped
+       */
+      async sums(tables, going = () => true) {
+        let longest = 0;
+        for (let first = true; ; first = false) {
+          if (!going()) return null; const t0 = performance.now(); const got = await this.call('sums', first ? { tables } : {}); longest = Math.max(longest, performance.now() - t0);
+          if (got) return Object.assign(got, { longest });
+          await new Promise((done) => setTimeout(done, 0));
+        }
+      }
+      /** A file in the dataset becomes a new version of itself: [where, how many bytes went, what came]. @param {number} rid @param {Array<[number, number, Uint8Array]>} splices @param {Uint8Array} bytes the new version, which they have to give @returns {Promise<boolean>} false when they do not, and nothing is changed */
+      mendFile(rid, splices, bytes) { return this.call('mendFile', { rid, splices, bytes }); }
+      /** Lays a patch on the dataset, all of it or nothing. @param {any} patch @param {string[]} [but] the tables left as they are @param {string[]} [keys] the facts in _meta left as they are */
+      patch(patch, but, keys) { this.epoch++; return this.call('patch', { patch, but, keys }); }
       /** @returns {Promise<ArrayBuffer>} the database file */
       export() { return this.call('export'); }
       /** @returns {Promise<string>} */

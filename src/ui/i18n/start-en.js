@@ -4487,6 +4487,8 @@
     'coord.open': 'Open in 3D',
     'coord.open.tip': 'Opens the host model with the coordination model in the inspector',
     'coord.find.nohost': 'The model the others are linked to is not in the workspace. Import it first, and it will be recognised.',
+    'rules.later.new': '{name}: the change broke {n} of the schema\'s EXPRESS rules that the quick check at the approval missed ({rules}). Undo the change, or mend the model.',
+    'rules.later.unsure': '{name}: the whole file breaks the schema\'s EXPRESS rules in {n} {n|place|places} ({rules}). It may have been so before the change.',
     'op.err.ifc_changeset.express': 'The change breaks {n} of the schema\'s EXPRESS rules that the model met before ({rules}). Ask the AI to mend the change set, then preview and approve again.',
     'ai.propose': 'Propose',
     'changes.title': 'Changes',

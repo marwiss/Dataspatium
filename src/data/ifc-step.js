@@ -664,7 +664,11 @@
     }
 
     /** The tables of a model dataset. */
-    function tablesOf(f, report) {
+    /** @param {any} f @param {(share: number) => void} report @param {(table: string, rows: any[][]) => void} [onRows] who wants only to look through the long tables gets their rows a few at a time, and they are not in the answer */
+    function tablesOf(f, report, onRows) {
+      var given = { _properties: 0, _quantities: 0, _entities: 0 };
+      /** The rows so far, handed over when they are many (or `all`): those of one element are always together. */
+      var hand = function (table, rows, all) { if (!onRows || !rows.length || (!all && rows.length < 5000)) return; given[table] += rows.length; onRows(table, rows.splice(0)); };
       var rooted = rootedIndex(f);
       var units = projectUnits(f, rooted.of);
       var ref = function (v) { return v && v.r !== undefined ? v.r : null; };
@@ -789,7 +793,7 @@
       // A part of a type, aggregated or nested, is what each occurrence of the type is to have, a placeholder, and no element that stands in the building (P-2634, P-2726).
       var inTypes = typePartsOf(f, rooted);
       var elements = []; var provisions = 0; var properties = []; var quantities = []; var storeyCounts = new Map(); var typeCounts = new Map();
-      var done = 0;
+      var done = 0; var counted = [];
       rooted.byType.forEach(function (list, t) {
         var name = f.typeNames[t];
         // An IfcVirtualElement is a border without a body, but one that is a provision for void (IFC 4.3) is seen, chosen and answered as the proxy of IFC4 is.
@@ -832,8 +836,10 @@
           var category = STRUCTURE.test(name) ? 'struktur' : ROOMS.test(name) ? 'rum' : ANALYSED.test(name) ? 'analys' : 'byggdel';
           elements.push([id, a[0], pretty, category, a[2] || null, a[3] || null, typeof a[4] === 'string' ? a[4] : null, typeof a[7] === 'string' ? a[7] : null, storey, typeArgs ? (typeArgs[2] || null) : null, mats.length ? mats.join(', ') : null, classes.length ? classes.join(', ') : null, hasP ? JSON.stringify(pset) : null, hasQ ? JSON.stringify(qset) : null]);
           // A proposed hole is a question, nothing built: a row of the table, but not counted as a building element (P-2884).
-          if (asks || (name === 'IFCBUILDINGELEMENTPROXY' && a[8] && a[8].e === 'PROVISIONFORVOID')) provisions++;
+          var provision = asks || (name === 'IFCBUILDINGELEMENTPROXY' && a[8] && a[8].e === 'PROVISIONFORVOID'); if (provision) provisions++;
+          counted.push([id, category, pretty, home, !!provision]);
           if (category === 'byggdel') { typeCounts.set(pretty, (typeCounts.get(pretty) || 0) + 1); if (home !== null) storeyCounts.set(home, (storeyCounts.get(home) || 0) + 1); }
+          hand('_properties', properties); hand('_quantities', quantities);
           if (++done % 5000 === 0) report(0.5 + 0.4 * Math.min(1, done / Math.max(1, f.count / 10)));
         }
       });
@@ -847,25 +853,48 @@
       });
 
       // ---- the non-geometric entities -------------------------------------------------------------------------
+      hand('_properties', properties, true); hand('_quantities', quantities, true);
       var entities = []; var latin = new TextDecoder('latin1');
       for (var e = 0; e < f.count; e++) {
         var tn = f.typeNames[f.types[e]];
         var isRooted = f.b[f.starts[e] + 1] === 39 && f.b[f.starts[e] + 24] === 39;
         if (tn === 'IFCDOCUMENTREFERENCE' && argsOf(f, e)[2] === 'StepIdGuard') continue; // a STEP id guard is no part of the model (guardsOf)
         if (isRooted || KEPT.test(tn)) entities.push([f.ids[e], prettyType(tn), latin.decode(f.b.subarray(f.starts[e] + 1, Math.max(f.starts[e] + 1, f.ends[e] - 1)))]);
+        hand('_entities', entities);
       }
+      hand('_entities', entities, true);
       var summary = summaryOf(f);
       summary.elements = elements.filter(function (r) { return r[3] === 'byggdel'; }).length - provisions;
       if (provisions) summary.provisions = provisions;
       summary.rows = elements.length;
       summary.rooms = elements.filter(function (r) { return r[3] === 'rum'; }).length;
-      summary.properties = properties.length;
-      summary.quantities = quantities.length;
+      summary.properties = given._properties + properties.length;
+      summary.quantities = given._quantities + quantities.length;
       // How many records are kept, so that what is taken in can be counted (data/model-whole).
-      summary.records = entities.length;
+      summary.records = given._entities + entities.length;
       summary.elementTypes = Array.from(typeCounts.entries()).map(function (x) { return { name: x[0], count: x[1] }; }).sort(function (x, y) { return y.count - x.count || x.name.localeCompare(y.name); });
       summary.storeys.forEach(function (s) { s.count = storeyCounts.get(s.id) || 0; });
-      return { summary: summary, elements: elements, properties: properties, quantities: quantities, entities: entities, grouped: grouped, typeParts: Array.from(inTypes).map(function (x) { return [f.ids[x[0]], f.ids[x[1]]]; }) };
+      return { summary: summary, elements: elements, properties: properties, quantities: quantities, entities: entities, grouped: grouped, counted: counted, typeParts: Array.from(inTypes).map(function (x) { return [f.ids[x[0]], f.ids[x[1]]]; }) };
+    }
+
+    /**
+     * The rows of the elements that a change reached, as they were and as they are, and what they do to the facts (P-3179; the wheel's `_ifc_part`). The
+     * two small files hold only what the tables read of these elements; `rows` are the touched rows of the changed file.
+     */
+    function changedPartOf(msg) {
+      var asked = new Set(msg.ids); var bytes = function (data) { return new TextEncoder().encode(msg.head + '\nDATA;\n' + data + 'ENDSEC;\nEND-ISO-10303-21;\n'); }; var none = function () {};
+      var own = function (r) { return asked.has(r[0]); };
+      var side = function (data) { var t = tablesOf(scan(bytes(data), none), none); return { elements: t.elements.filter(own), properties: t.properties.filter(own), quantities: t.quantities.filter(own), counted: t.counted.filter(own), typeParts: t.typeParts.length, summary: t.summary }; };
+      var before = side(msg.before); var after = side(msg.after); var types = new Map(); var storeys = new Map(); var sums = { elements: 0, provisions: 0, rooms: 0 };
+      [[before, -1], [after, 1]].forEach(function (s) { s[0].counted.forEach(function (c) {
+        if (c[1] === 'byggdel') { types.set(c[2], (types.get(c[2]) || 0) + s[1]); if (c[3] !== null) storeys.set(c[3], (storeys.get(c[3]) || 0) + s[1]); sums.elements += s[1]; }
+        if (c[4]) { sums.provisions += s[1]; sums.elements -= s[1]; }
+        if (c[1] === 'rum') sums.rooms += s[1];
+      }); });
+      var facts = after.summary; var kinds = Object.keys(msg.kinds).map(function (k) { return [prettyType(k.toUpperCase()), msg.kinds[k]]; });
+      return { before: { elements: before.elements, properties: before.properties, quantities: before.quantities }, after: { elements: after.elements, properties: after.properties, quantities: after.quantities },
+        entities: tablesOf(scan(bytes(msg.rows), none), none).entities, whole: before.typeParts + after.typeParts > 0,
+        facts: { timestamp: facts.timestamp, application: facts.application, headerName: facts.headerName, schema: facts.schema, sums: sums, types: Array.from(types), storeys: Array.from(storeys), kinds: kinds } };
     }
 
     /**
@@ -6071,6 +6100,13 @@
           var t = tablesOf(scan(new Uint8Array(msg.bytes), report), report);
           parts = { queue: [['elements', t.elements], ['properties', t.properties], ['quantities', t.quantities], ['entities', t.entities]], at: 0, summary: t.summary };
           self.postMessage({ id: msg.id, summary: t.summary, grouped: t.grouped, typeParts: t.typeParts, tables: true });
+        } else if (msg.type === 'tablesums') {
+          // The same rows as 'tables' gives, told by their sums (data/row-sums).
+          var sums = dataspatiumRowSums({ data: 2, _entities: 1 }); var read = tablesOf(scan(new Uint8Array(msg.bytes), report), report, sums.add);
+          sums.add('data', read.elements);
+          self.postMessage({ id: msg.id, ok: true, result: { tables: sums.done(), typeParts: read.typeParts.length, summary: read.summary } });
+        } else if (msg.type === 'changedpart') {
+          self.postMessage({ id: msg.id, ok: true, result: changedPartOf(msg) });
         } else if (msg.type === 'next') {
           // One chunk per request: the page writes it to SQLite before it asks for the next.
           while (parts && parts.queue.length && parts.at >= parts.queue[0][1].length) { parts.queue.shift(); parts.at = 0; }

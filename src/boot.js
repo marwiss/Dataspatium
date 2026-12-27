@@ -147,6 +147,7 @@
     'src/platform/text.js',
     'src/platform/p2p.js',
     'src/engines/sqlite/sqlite-worker.js',
+    'src/data/row-sums.js',
     'src/engines/sqlite/sqlite-engine.js',
     'src/ui/design/theme.js',
     'src/ui/design/fonts.js',
@@ -230,6 +231,7 @@
     'src/platform/storage/github-store.js',
     // Engines
     'src/engines/sqlite/sqlite-worker.js',
+    'src/data/row-sums.js',
     'src/engines/sqlite/sqlite-engine.js',
     'src/engines/pdf/pdf-engine.js',
     // Data
@@ -387,6 +389,7 @@
       'src/engines/r/r-engine.js',
       'src/engines/python/catalog.js',
       'src/engines/python/wasm-locals.js',
+      'src/engines/python/row-check.js',
       'src/engines/python/python-engine.js',
       'src/data/selected-frame.js', 'src/data/code-origin.js',
       'src/data/code-commands.js',
@@ -453,7 +456,7 @@
       'src/viz/contrast.js',
       'src/data/ifc-structures.js',
       'src/data/import-scan.js', 'src/data/names-worker.js', 'src/data/derived-graph.js', 'src/data/shape-marks.js', 'src/data/changed-parts.js',
-      'src/data/model-whole.js', 'src/data/step-worker.js', 'src/data/ifc-step-client.js',
+      'src/data/model-whole.js', 'src/data/step-worker.js', 'src/data/ifc-step-client.js', 'src/data/model-part.js',
       'src/data/arc-outline.js', 'src/data/wall-ends.js', 'src/data/shape-sides.js', 'src/data/shape-edit.js', 'src/data/element-measures.js',
       'src/data/curtain-grid.js',
       // What is a part of a system, for the system tree and the colours by system (P-1607).
@@ -466,7 +469,7 @@
       'src/data/dxf-geo.js',
       'src/data/model-surfaces.js',
       'src/data/model-size.js',
-      'src/data/model.js', 'src/data/model-drafts.js', 'src/ui/share/unapproved-note.js',
+      'src/data/model.js', 'src/data/tables-later.js', 'src/data/model-drafts.js', 'src/ui/share/unapproved-note.js',
       'src/data/model-parties.js',
       'src/data/element-standing.js',
       'src/data/counted-once.js', 'src/data/loin-model.js', 'src/data/loin-review.js', 'src/data/loin-stale.js',
@@ -559,6 +562,7 @@
       'src/data/read-loss.js',
       'src/data/guid-moves.js', 'src/data/view-visibility.js',
       'src/data/change-time.js',
+      'src/data/rules-later.js',
       'src/data/ifc-ops.js',
       'src/data/dxf-ops.js',
       'src/data/xplan-ops.js',
@@ -1954,7 +1958,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.8.5-20261227-0629';
+  const BUILD = 'dataspatium-0.8.5-20261227-0633';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

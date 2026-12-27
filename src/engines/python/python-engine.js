@@ -136,6 +136,15 @@
     /** How far long work has come, told by the Python that does it (python/dataspatium.py `_ifc_tell`). */
     self.dataspatiumTell = function (done, total) { post({ type: 'told', done: Number(done), total: Number(total) }); };
 
+    /**
+     * Whether each row of an IFC file is plainly well written, for the wheel's `_ifc_open_lazily`: how many there are, below 0 when some characters
+     * need to be written otherwise before it is opened, and 0 when it is to be opened as ever (engines/python/row-check). The file is read where it lies.
+     */
+    /* global stepRowsOf */
+    self.dataspatiumRows = function (path) {
+      var node = pyodide.FS.lookupPath(String(path)).node; var got = stepRowsOf(node.contents.subarray(0, node.usedBytes)); return got.plain ? got.rows : -got.rows;
+    };
+
     /** The app's answers to come, by the question's number. */
     var asked = new Map(); var askedSeq = 0;
     function askCommand(name, args) {
@@ -195,7 +204,8 @@
       fs: function (msg) {
         var FS = pyodide.FS;
         switch (msg.op) {
-          case 'write': FS.writeFile(msg.path, new Uint8Array(msg.bytes), { canOwn: true }); return {}; // handed over: no second copy
+          // A model opened lazily goes on reading its file (_ifc_open_lazily): what is written at the same place is another file, never that one changed.
+          case 'write': try { FS.unlink(msg.path); } catch (e) { /* nothing there */ } FS.writeFile(msg.path, new Uint8Array(msg.bytes), { canOwn: true }); return {}; // handed over: no second copy
           case 'read': { var bytes = FS.readFile(msg.path); var own = bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer : bytes.slice().buffer; return { value: own, transfer: [own] }; }
           case 'mkdir': FS.mkdirTree(msg.path); return {};
           case 'list': return { value: FS.readdir(msg.path).filter(function (n) { return n !== '.' && n !== '..'; }) };
@@ -230,9 +240,9 @@
     };
   }
 
-  D.define('engines/python', ['engines/python/catalog', 'platform/consent', 'engines/python/wasm-locals'], (catalog, consent, wasmLocals) => {
+  D.define('engines/python', ['engines/python/catalog', 'platform/consent', 'engines/python/wasm-locals', 'engines/python/row-check'], (catalog, consent, wasmLocals, rowCheck) => {
     /** The worker's script: first what keeps a huge function's compilation from taking gigabytes, then the worker itself. */
-    const workerSource = (plain = false) => (plain ? '' : wasmLocals.source() + '\n') + D.workers.functionSource(dataspatiumPythonWorker);
+    const workerSource = (plain = false) => (plain ? '' : wasmLocals.source() + '\n') + rowCheck.source() + D.workers.functionSource(dataspatiumPythonWorker);
     /** Rough size of the startup wheels (numpy, pandas, micropip and their dependencies), for the progress text. */
     const STARTUP_SIZE = 8.2e6;
     /** What a closed engine lets out, in characters: printed text in all, an error, and one result. */

@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/model', ['data/datasets', 'data/dataset-files', 'data/ifc-step', 'data/dxf', 'platform/text', 'data/dxf-place', 'data/ifc-names', 'data/model-size', 'data/model-whole', 'data/whole-tables'], (datasets, files, step, dxf, markup, dxfPlace, ifcNames, sizes, modelWhole, wholeTables) => {
+  D.define('data/model', ['data/datasets', 'data/dataset-files', 'data/ifc-step', 'data/dxf', 'platform/text', 'data/dxf-place', 'data/ifc-names', 'data/model-size', 'data/model-whole', 'data/whole-tables', 'data/model-part'], (datasets, files, step, dxf, markup, dxfPlace, ifcNames, sizes, modelWhole, wholeTables, modelPart) => {
     const IFC_COLUMNS = [{ name: 'id', type: 'integer' }, { name: 'guid', type: 'text' }, { name: 'typ', type: 'text' }, { name: 'kategori', type: 'text' }, { name: 'namn', type: 'text' }, { name: 'beskrivning', type: 'text' }, { name: 'objekttyp', type: 'text' }, { name: 'tagg', type: 'text' }, { name: 'vaning', type: 'text' }, { name: 'typnamn', type: 'text' }, { name: 'material', type: 'text' }, { name: 'klassificering', type: 'text' }, { name: 'egenskaper', type: 'text' }, { name: 'mangder', type: 'text' }];
     const DXF_COLUMNS = [{ name: 'id', type: 'integer' }, { name: 'typ', type: 'text' }, { name: 'lager', type: 'text' }, { name: 'farg', type: 'text' }, { name: 'langd', type: 'number' }, { name: 'area', type: 'number' }, { name: 'text', type: 'text' }, { name: 'x', type: 'number' }, { name: 'y', type: 'number' }];
     /** The column a drawing with layouts has after the others: the layout an object lies on, empty for the model. */
@@ -133,15 +133,32 @@
      * writes into the file as a guard when the file's own is lower (python/dataspatium.py `_ifc_hold_ids`): an id deleted in one
      * version never comes back in the next (ifcmerge merges on ids).
      * @param {{engine: any, datasetId?: string, ai?: boolean|{own: any[]}}} ctx ai: an AI's change (own: the person's own steps in it), which may not touch the model's approvals (data/approval-guard) @param {Uint8Array} bytes @param {string} fileName
-     * @returns {Promise<any>} the new facts
+     * @param {any} [part] the wheel's word of what the change reached: then only those rows are written (data/model-part)
+     * @returns {Promise<any>} the new facts; with `part` it fails with the code 'part' when the whole file is needed, and the step is to be taken back and done without it
      */
-    async function replaceOriginal(ctx, bytes, fileName) {
+    /** The columns of the tables that are read of an IFC file. */
+    const TABLE_FIELDS = { data: IFC_COLUMNS.map((c) => c.name), _properties: PROPERTY_FIELDS, _quantities: QUANTITY_FIELDS, _entities: ENTITY_FIELDS };
+    /**
+     * Makes the tables anew from the file that the model has, which is not touched (data/tables-later). Nobody has changed anything: it is no step and
+     * is not told of as one. @param {string} id @param {{name: string, bytes: Uint8Array}} file
+     */
+    async function rebuildTables(id, file) {
+      const handle = await datasets.ensureOpen(id); const facts = await replaceOriginal({ engine: handle.engine, datasetId: id, same: true }, file.bytes, file.name);
+      await datasets.refreshCounts(handle); await datasets.saveWhole(id); return facts;
+    }
+    async function replaceOriginal(ctx, bytes, fileName, part) {
       sizes.read(bytes.byteLength);
       const e = ctx.engine;
       if (ctx.ai) { const guard = await D.ensure(['draw'], () => D.require('data/approval-guard')); await guard.version((await forPython(e)).ifc, bytes, ctx.ai.own); }
-      let before = 0; let converted = null;
+      let before = 0; let converted = null; const fields = TABLE_FIELDS;
+      if (part) {
+        let was = null; try { was = JSON.parse((await e.exec("select value from _meta where key = 'model'"))[0].values[0][0]); } catch (_err) { /* no facts yet */ }
+        const facts = was && was.file === fileName ? await modelPart.mend(e, was, part, bytes, fields) : null;
+        if (!facts) throw Object.assign(new Error('the whole file is needed'), { code: 'part' });
+        await e.run('insert or replace into _meta (key, value) values (?, ?)', ['model', JSON.stringify(facts)]); return told(facts);
+      }
       try { const r = await e.exec("select value from _meta where key = 'model'"); const was = JSON.parse(r[0].values[0][0]); before = Number(was.maxId) || 0; converted = was.converted || null; } catch (_err) { /* no facts yet */ }
-      const next = await wholeTables.staged(e, { data: IFC_COLUMNS.map((c) => c.name), _properties: PROPERTY_FIELDS, _quantities: QUANTITY_FIELDS, _entities: ENTITY_FIELDS }, { _entities: ENTITY_TABLE });
+      const next = await wholeTables.staged(e, fields, { _entities: ENTITY_TABLE });
       let summary; let inTypes = /** @type {Array<[number, number]>} */ ([]);
       try {
         summary = await step.tables(bytes, { onTypeParts: (list) => { inTypes = list; }, onRows: (table, rows) => next.insert(table === 'elements' ? 'data' : table === 'properties' || table === 'quantities' ? '_' + table : '_entities', rows) });
@@ -153,15 +170,15 @@
       summary.file = fileName;
       summary.maxId = Math.max(Number(summary.maxId) || 0, before);
       if (converted) summary.converted = converted;
-      await next.swap([`delete from ${files.TABLE} where kind = 'original'`,
-        { sql: `insert into ${files.TABLE} (name, kind, type, size, bytes) values (?, ?, ?, ?, ?)`, params: [fileName, 'original', 'application/x-step', bytes.byteLength, bytes] },
+      await next.swap([...(ctx.same ? [] : [`delete from ${files.TABLE} where kind = 'original'`,
+        { sql: `insert into ${files.TABLE} (name, kind, type, size, bytes) values (?, ?, ?, ?, ?)`, params: [fileName, 'original', 'application/x-step', bytes.byteLength, bytes] }]),
         { sql: 'insert or replace into _meta (key, value) values (?, ?)', params: ['model', JSON.stringify(summary)] }, ...typePartMarks(inTypes)]);
-      if (ctx.datasetId) {
-        files.clearUrls(ctx.datasetId);
-        // The open handle's record is what gets saved and listed: keep its facts current too.
-        try { (await datasets.ensureOpen(ctx.datasetId)).meta.model = summary; } catch (_err) { /* not open */ }
+      return told(summary);
+      /** The open handle's record is what gets saved and listed: its facts are kept current too. @param {any} facts */
+      async function told(facts) {
+        if (ctx.datasetId) { files.clearUrls(ctx.datasetId); try { (await datasets.ensureOpen(ctx.datasetId)).meta.model = facts; } catch (_err) { /* not open */ } }
+        return facts;
       }
-      return summary;
     }
 
     /**
@@ -417,6 +434,6 @@
       return { sql: 'id in (select id from _properties where uppsattning is ? and namn = ? and varde = ?)', params: [set, prop.name, String(prop.value)] };
     }
 
-    return { IFC_COLUMNS, DXF_COLUMNS, PROPERTY_FIELDS, QUANTITY_FIELDS, ENTITY_FIELDS, isModel, isDxf, createIfcDataset, createDxfDataset, replaceOriginal, hasOther, raiseMaxId, original, forPython, fileOf, whole, drawing, nearZero, cleanDrawing, element, properties, ownValues, quantities, quantitiesOf, heldSets, statuses, NO_STATUS, statusText, statusesOf, whereOf, similarWhere, rowsOf };
+    return { IFC_COLUMNS, DXF_COLUMNS, PROPERTY_FIELDS, QUANTITY_FIELDS, ENTITY_FIELDS, isModel, isDxf, createIfcDataset, createDxfDataset, replaceOriginal, rebuildTables, TABLE_FIELDS, hasOther, raiseMaxId, original, forPython, fileOf, whole, drawing, nearZero, cleanDrawing, element, properties, ownValues, quantities, quantitiesOf, heldSets, statuses, NO_STATUS, statusText, statusesOf, whereOf, similarWhere, rowsOf };
   });
 })();

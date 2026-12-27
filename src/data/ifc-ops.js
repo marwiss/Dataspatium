@@ -20,7 +20,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/ifc-ops', ['data/operations', 'data/datasets', 'data/model', 'data/comments', 'data/type-library', 'data/guid-moves', 'data/change-time', 'data/model-size'], (ops, datasets, model, comments, typeLibrary, guidMoves, changeTime, sizes) => {
+  D.define('data/ifc-ops', ['data/operations', 'data/datasets', 'data/model', 'data/comments', 'data/type-library', 'data/guid-moves', 'data/change-time', 'data/model-size', 'data/rules-later'], (ops, datasets, model, comments, typeLibrary, guidMoves, changeTime, sizes, rulesLater) => {
     /** The Python bridge, loaded with the group 'engines' (src/boot.js) by the first step that needs it. */
     const bridge = () => D.ensure(['engines'], () => D.require('data/python-bridge').bridge);
     /** The model as Python is given it (data/model). @param {any} engine */
@@ -45,7 +45,7 @@
       const job = ctx._ifc;
       ctx._ifc = null;
       if (!job) throw new Error(D.t('op.err.step.noresult'));
-      const facts = await model.replaceOriginal(ctx, job.bytes, job.fileName);
+      const facts = await model.replaceOriginal(ctx, job.bytes, job.fileName, job.part).catch((/** @type {any} */ err) => { if (err && err.code === 'part') ctx._ifc = Object.assign({}, job, { part: null }); throw err; });
       return { rows: Number(facts.elements || facts.rows) || 0, entities: Number(facts.entities) || 0, changed: Number(job.info && job.info.changed) || 0 };
     }
 
@@ -129,16 +129,29 @@
       if (ctx.replay && ctx.replay.kept === undefined && Number.isInteger(top)) ctx.replay.kept = top;
       return written;
     }
+    /** What the change reached, for the tables alone: off the report, which the log keeps. @param {any} info */
+    function takePart(info) {
+      const part = info && info.part; if (info) delete info.part;
+      return part && !part.whole ? Object.assign({}, part, { entities: info.entities }) : null;
+    }
     /**
      * The latest preview of a model too large for the EXPRESS rules (the wheel's report says so): its approval would do the same work once more
      * and write the same file, since the GlobalIds come from the change set's id, so the approval takes this result (P-1845).
      * @type {{key: string, bytes: Uint8Array, info: any}|null}
      */
     let tried = null;
+    /** From how many instances a preview is asked for what an approval needs: nearly the number from which the approval takes the preview's result (the wheel's EXPRESS_MAX_ENTITIES). */
+    const PARTED = 250000;
     /** What a preview holds for: the model's file as it is, the highest STEP id kept for it, the steps and the change set's id; '' when it never does. @param {any} meta @param {any[]} changes @param {string|null|undefined} id */
     async function keyOf(meta, changes, id) {
       const file = id && !changes.some((op) => op && op.library) ? await model.original(meta.id) : null; if (!file) return ''; const facts = (await datasets.ensureOpen(meta.id)).meta.model;
       const sum = await D.require('platform/digest').sha256Hex(file.bytes); return JSON.stringify([meta.id, meta.name, sum, (facts && facts.maxId) || 0, id, changes]);
+    }
+    /** After an approval that waited for the rules near the change alone: the whole file's are tried when nobody waits (data/rules-later). @param {any} ctx @param {any} info */
+    async function wholeLater(ctx, info) {
+      if (!info.express || !info.express.later) return;
+      const b = await bridge(); const token = (info.kept && info.kept.token) || null;
+      if (b.made && b.made.token === token) rulesLater.begin(b, ctx.datasetId, Number(info.entities) || 0, { token, sum: b.made.sum });
     }
     /** The approved change set of Ändra med AI: the wheel applies it, the written IFC becomes the model's new version (undoable). */
     const changeset = ops.define({
@@ -152,13 +165,14 @@
         const changes = parseChanges(p.changes);
         const had = tried; tried = null;
         const res = had && !ctx.replay && had.bytes.byteLength && had.key === await keyOf(meta, changes, p.changeset_id) ? { bytes: had.bytes, info: had.info }
-          : await parts(ctx.engine, changes).then(async ({ file, libraries }) => (await bridge()).runIfcChangeset(changes, file, { name: meta.name, express: true, ask: ctx.ask, changesetId: p.changeset_id || null, written: await toldOf(ctx, p), libraries }));
+          : await parts(ctx.engine, changes).then(async ({ file, libraries }) => (await bridge()).runIfcChangeset(changes, file, { name: meta.name, express: true, ask: ctx.ask, changesetId: p.changeset_id || null, written: await toldOf(ctx, p), libraries, part: true, keep: ctx.replay ? false : 'open' }));
         const written = takeWritten(ctx, res.info);
         if (written) ctx.logged = Object.assign({}, p, { written: JSON.stringify(written) });
-        ctx._ifc = { bytes: res.bytes, info: res.info, fileName: fileNameOf(meta, res.info) };
+        ctx._ifc = { bytes: res.bytes, info: res.info, fileName: fileNameOf(meta, res.info), part: takePart(res.info) };
       },
+      byRows: (ctx) => !!(ctx._ifc && ctx._ifc.part),
       // The refusal in apply, whose failure rolls the step back and takes it off the undo stack.
-      async apply(ctx) { const info = (ctx._ifc && ctx._ifc.info) || {}; refuseExpress(info); const out = await take(ctx); await guidMoves.record(ctx, info.guid_changes); return Object.assign(out, { report: info, created: (info.created || []).length, deleted: (info.deleted || []).length }); },
+      async apply(ctx) { const info = (ctx._ifc && ctx._ifc.info) || {}; refuseExpress(info); const out = await take(ctx); await wholeLater(ctx, info); await guidMoves.record(ctx, info.guid_changes); return Object.assign(out, { report: info, created: (info.created || []).length, deleted: (info.deleted || []).length }); },
       toSQL: (p) => ['-- ' + D.t('op.ifc_changeset.note')].concat(ops.remark('-- ', p.changes)),
       toR: (p) => ['# ' + D.t('op.ifc_changeset.note')].concat(ops.remark('# ', p.changes)).join('\n'),
     });
@@ -270,10 +284,11 @@
       const handle = await datasets.ensureOpen(datasetId);
       const steps = parseChanges(changes);
       const { file: given, libraries } = await parts(handle.engine, steps);
-      const res = await (await bridge()).runIfcChangeset(steps, given, Object.assign({ name: meta.name, libraries, keep: true, wanted: () => datasets.isOpen(datasetId) }, options && options.ids ? { ids: options.ids } : {}, options && options.changesetId ? { changesetId: options.changesetId } : {}, options && options.ask === false ? { ask: false } : {}));
+      const res = await (await bridge()).runIfcChangeset(steps, given, Object.assign({ name: meta.name, libraries, keep: true, part: Number(((handle.meta.model || {}).entities)) > PARTED, wanted: () => datasets.isOpen(datasetId) }, options && options.ids ? { ids: options.ids } : {}, options && options.changesetId ? { changesetId: options.changesetId } : {}, options && options.ask === false ? { ask: false } : {}));
       const info = res.info || {}; const [file] = await D.require('data/dataset-files').list(datasetId, 'original'); if (file) await changeTime.learn(file.size, steps, info.times);
       // Kept with the wheel's word of what the steps named, which the approval writes in the recipe; an IDS file's verdict is the preview's alone.
-      const key = info.express && info.express.ran === false ? await keyOf(meta, steps, options && options.changesetId) : ''; const { ids: _ids, ...own } = info; tried = key ? { key, bytes: res.bytes, info: own } : null;
+      const key = info.express && info.express.ran === false ? await keyOf(meta, steps, options && options.changesetId) : ''; const { ids: _ids, ...own } = info; delete info.part; tried = key ? { key, bytes: res.bytes, info: own } : null;
+      if (info.kept && info.kept.left && !(info.express && info.express.ran === false)) rulesLater.begin(await bridge(), datasetId, Number(info.entities) || Infinity);
       const report = Object.assign({}, info); takeWritten({}, report);
       const way = options && options.near && !(Number(report.errors) > 0) && report.near ? await D.ensure(['draw'], () => D.require('analysis/change-clashes').of(datasetId, res.bytes, report)) : null; delete report.near;
       if (way) { report.clashes = way.clashes; report.near_said = way.said; report.notes = way.said.concat(report.notes || []); }

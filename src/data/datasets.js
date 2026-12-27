@@ -352,8 +352,10 @@
         if (handle.removed) return recordOf(handle); // removed while waiting for the lock
         // Asked before the file is taken out of the engine too, so that a save that waits for an answer costs next to nothing.
         await untouched(handle); await inPlace(handle);
+        await between(handle); const small = await writeRows(handle); if (small) return small;
         const upTo = handle.steps || 0;
         const bytes = await exported(handle); const { engine } = handle; const at = engine.exported;
+        if (handle.watching) { handle.watching = null; await engine.unwatch(); }
         handle.meta.byteSize = bytes.byteLength;
         const record = Object.assign(recordOf(handle), { rev: idb.stamp() });
         // A dataset that lives in a place (a folder on the computer, platform/storage/places) is written there, never into the browser.
@@ -372,6 +374,53 @@
       });
     }
 
+    // ---- what a step changed, row by row, in the place of the whole file (P-3179) ----
+    /**
+     * Has the rows that a step is about to change written down (engines/sqlite watch), so that the step can be taken back, and saved, by them
+     * alone. Nothing is saved until `done`. @param {any} handle @returns {Promise<{changes: () => Promise<{at: number, forth: any, back: any}|null>, done: () => void}|null>} null when the dataset is one that has to be written whole
+     */
+    async function follow(handle) {
+      if (!STEPPED[handle.meta.kind] || handle.meta.place || handle.importing || handle.passing) return null;
+      handle.stepping = (handle.stepping || 0) + 1; let left = false; const done = () => { if (!left) { left = true; handle.stepping -= 1; } };
+      try {
+        const { id } = handle.meta; const clean = !owes(id) && !handle.engine.writing && !saveTimers.has(id) && !unsaved.has(id) && !aids.has(id);
+        const on = await handle.engine.watch(); if (!on) { handle.watching = null; done(); return null; }
+        // What was changed before anybody looked is not in the journal: then the file is written whole all the same.
+        if (on.fresh || !handle.watching) handle.watching = { clean: clean && on.fresh };
+        return { changes: () => handle.engine.changes(on.at), done };
+      } catch (err) { done(); throw err; }
+    }
+    /** Nothing is written in the middle of a step that is followed: it waits, half a minute at most. @param {any} handle */
+    async function between(handle) { for (let left = 300; handle.stepping && left && !handle.removed; left--) await new Promise((done) => setTimeout(done, 100)); }
+    /** The changed rows written beside the file, in one go with the record, when all that is not stored is in the journal. @param {any} handle @returns {Promise<any|null>} the record, null when the file has to be written whole */
+    async function writeRows(handle) {
+      const w = handle.watching; const { engine, meta } = handle;
+      if (!w || !w.clean || handle.stepping || meta.place || (handle.steps || 0) >= MOST_STEPS) return null;
+      handle.watching = null; const got = await engine.changes(0, true); const at = engine.exported;
+      if (!got) return null;
+      const record = Object.assign(recordOf(handle), { rev: idb.stamp() });
+      const n = handle.removed ? 0 : await idb.addSteps(meta.id, handle.base, record, [got.forth], true);
+      if (handle.removed) return record;
+      if (!n) throw idb.changed();
+      handle.steps = n; handle.base = idb.stampOf(record); clashes.delete(meta.id); engine.stored = Math.max(engine.stored, at); settleLater(handle);
+      return record;
+    }
+    /** How long a dataset is left alone before its rows are put into its file, and the size from which that is longer: writing it takes seconds, and its memory once more. */
+    let rest = 20000; const LARGE_FILE = 100e6; const LONGER = 6; const resters = new Map();
+    /** @param {any} handle @param {number} [wait] */
+    function settleLater(handle, wait = Math.min(2e9, rest * (Number(handle.meta.byteSize) > LARGE_FILE ? LONGER : 1))) {
+      const { id } = handle.meta; clearTimeout(resters.get(id));
+      resters.set(id, setTimeout(() => {
+        resters.delete(id); if (openHandles.get(id) !== handle || !handle.steps || handle.removed) return;
+        // Rows that nobody has compared with the model's file yet (data/tables-later) stay beside it, so that they are compared when it is opened again.
+        if (changing(id) || handle.watching || saveTimers.has(id) || handle.unproved) { settleLater(handle); return; }
+        settle(id, (fn) => during(id, fn)).catch((err) => D.log('datasets', 'the rows are still beside the file', err));
+      }, wait));
+    }
+    /** A page that nobody looks at puts the rows into the files at once, for it may be left. */
+    const settleHidden = () => { if (rest < 1e8) for (const id of Array.from(resters.keys())) { const handle = openHandles.get(id); if (handle && !handle.unproved) settleLater(handle, 1000); } };
+    /** Who compares a model's rows with its file (data/tables-later); what is kept of a dataset waits for that. @type {(id: string) => Promise<any>} */
+    let prove = async () => null;
     /** A file is not written in the middle of a step (its savepoint is open): the write waits for the step, half a minute at most. */
     async function exported(/** @type {any} */ handle) {
       for (let left = 300; ; left--) {
@@ -565,7 +614,13 @@
       if (record.placeSha) notify('remote', { action: 'saved', id, name: handle.meta.name, place: (places.get(record.place) || { name: '' }).name });
     }
     /** The kinds whose changes are written as steps, with what does them again. @type {Record<string, () => Promise<{replay: (handle: any, steps: any[]) => Promise<void>}>>} */
-    const STEPPED = { ifcx: () => D.ensure(['ifcx'], () => D.require('data/ifcx-store')) };
+    const STEPPED = {
+      ifcx: () => D.ensure(['ifcx'], () => D.require('data/ifcx-store')),
+      model: async () => ({ replay: async (handle, steps) => {
+        const on = await handle.engine.watch(); for (const patch of steps) await handle.engine.patch(patch); const got = on ? await handle.engine.changes(on.at, true) : null; handle.columns = await readColumns(handle.engine);
+        handle.unproved = true; settleLater(handle); const later = await D.ensure(['model'], () => D.require('data/tables-later')); setTimeout(() => { if (openHandles.get(handle.meta.id) === handle) later.begin(handle.meta.id, got && got.back); }, 0);
+      } }),
+    };
     /** Steps waiting before the file is written all the same. */
     const MOST_STEPS = 25;
     /**
@@ -605,7 +660,8 @@
     async function settle(id, inTurn = (fn) => fn()) {
       const got = await inTurn(async () => {
         const open = openHandles.get(id);
-        if (!open || !open.steps || open.removed) return null;
+        // Rows that wait to be saved would be in the file already when they are laid on it.
+        if (!open || !open.steps || open.removed || open.watching || open.stepping) return null;
         // Another tab has saved without this one hearing of it: what is there is newer, and this one is read again when it is asked for.
         const record = await idb.getDataset(id);
         if (record && idb.stampOf(record) !== open.base) { if (!holds(id) && !changing(id) && openHandles.get(id) === open) close(id, true); return null; }
@@ -973,7 +1029,7 @@
       if (want) globalThis.addEventListener('beforeunload', ask); else globalThis.removeEventListener('beforeunload', ask);
     }
     if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') writeWaiting(); });
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { writeWaiting(); settleHidden(); } });
       globalThis.addEventListener('pagehide', writeWaiting);
     }
 
@@ -1025,19 +1081,21 @@
     }
 
     /** Replace the dataset file wholesale (undo, version restore). */
+    /** @param {string} id @param {ArrayBuffer|{patch: any, then: () => Promise<any>}} bytes the file, or the rows that take the content back, with what is to be done before it is saved (data/recipes) @param {any} [logEntry] */
     async function replaceBytes(id, bytes, logEntry) {
-      const handle = await ensureOpen(id);
+      const handle = await ensureOpen(id); const rows = bytes && 'patch' in bytes ? bytes : null;
       // The highest STEP id a model has had never falls (decision F70 d), also when an undo or a restored version brings back an
       // earlier file: the wheel then gives no new instance an id that the later version had (ifcmerge merges on ids).
       const maxId = (handle.meta.model && Number(handle.meta.model.maxId)) || 0;
       const aids = ['underlays', 'savedViews', 'viewFilm', 'planWork', 'links', 'linkPlaces', 'alternatives', 'photoPoints', 'builder', 'caseProperty', 'climateValues', 'drawStatus', 'requirementTable'].map((key) => ({ key, now: handle.meta[key] }));
       const kept = []; let said = /** @type {any} */ (null); const labels = new Map((logEntry && handle.meta.documents || []).filter((/** @type {any} */ d) => d.labels).map((/** @type {any} */ d) => [d.name, d.labels]));
-      if (logEntry) {
+      if (logEntry && !rows) {
         said = (await handle.engine.exec("select 1 from sqlite_master where type = 'table' and name = '_comments'"))[0] ? (await handle.engine.exec('select * from _comments'))[0] || { columns: ['id'], values: [] } : null;
         const made = await handle.engine.exec(`select name, sql from sqlite_master where type = 'table' and name in (${KEPT_TABLES.map((x) => `'${x}'`).join(', ')})`);
         for (const [name, sql] of made[0] ? made[0].values : []) { const r = await handle.engine.exec(`select * from ${q(name)}`); kept.push({ name, sql, columns: r[0] ? r[0].columns : [], rows: r[0] ? r[0].values : [] }); }
       }
-      await handle.engine.open((await turns.copy(bytes)).buffer);
+      // What is kept through an undo is never touched by the rows.
+      if (rows) await handle.engine.patch(rows.patch, KEPT_TABLES.concat('_comments'), aids.map((x) => x.key)); else { handle.watching = null; await handle.engine.open((await turns.copy(/** @type {ArrayBuffer} */ (bytes))).buffer); }
       for (const x of kept) {
         await handle.engine.execMany([`drop table if exists ${q(x.name)}`, x.sql]);
         if (x.rows.length) await handle.engine.insertRows(x.name, x.columns, x.rows);
@@ -1071,6 +1129,7 @@
       }
       // An older version or a file from elsewhere is another content than the one there; a step taken back or made again is not.
       if (!logEntry || !/^(undo|redo)$/.test(logEntry.action || '')) notify('replaced', { id });
+      if (rows) await rows.then();
       return save(id);
     }
 
@@ -1082,7 +1141,7 @@
       return facts;
     }
     async function snapshot(id, label) {
-      const handle = await ensureOpen(id);
+      await prove(id); const handle = await ensureOpen(id);
       const versions = await lookVersions(id, true);
       const n = versions.length ? Math.max(...versions.map((v) => v.n)) + 1 : 1;
       const bytes = await exported(handle);
@@ -1754,6 +1813,11 @@
     }
 
     return {
+      /** How long a dataset rests before the rows beside its file are put into it. @param {number} ms */ restFor: (ms) => { const was = rest; rest = ms; return was; }, follow,
+      /** What is open of a dataset, for those who work beside it. @param {string} id */ handleOf: (id) => openHandles.get(id) || null,
+      /** Whether something is being done in a dataset, or waits to be saved. @param {string} id */ busy: (id) => { const h = openHandles.get(id); return !!h && (changing(id) || !!h.stepping || saveTimers.has(id)); },
+      /** @param {(id: string) => Promise<any>} fn */ provedBy: (fn) => { prove = fn; },
+      /** The whole file is written at the next save, not the rows. @param {string} id */ saveWhole: async (id) => { const h = openHandles.get(id); if (h) { h.watching = null; await h.engine.unwatch(); scheduleSave(id, 0); } },
       contentMarker, notify, unlessRemoved, holdsText, filterSql: (/** @type {any[]} */ columns, /** @type {any} */ options) => { const w = buildWhere(columns, options); return { sql: w.sql.replace(/^ where /, ''), params: w.params }; }, anew, create, list, get, ensureOpen, query, count, columnStats, log, appendLog, writeColumns, refreshCounts, save, saveSheets, changedAt, saveSteps, settle, scheduleSave, saveNow, flushSaves, hasPendingSaves, refusals, writing: () => going.size > 0, holds, changing, during, inClash, clashOf, resolveClash,
       isOpen: (id) => openHandles.has(id),
       /** An open dataset's record as it is now, before the lists have read it again; null for one that is not open. @param {string} id */
