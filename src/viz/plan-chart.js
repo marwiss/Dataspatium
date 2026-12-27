@@ -66,7 +66,7 @@
      * @param {HTMLElement} el @param {any} chart @param {{height?: number, sized?: boolean, tileFactory?: Function}} [options]
      */
     async function create(el, chart, options = {}) {
-      if (!D.has('ui/bearbeta/plan-layers')) await D.loadGroup('bearbeta');
+      if (!D.has('ui/bearbeta/plan-layers')) await D.ensure(['checking']);
       const planLayers = D.require('ui/bearbeta/plan-layers');
       const layerList = D.require('ui/viz/layer-list');
       const def = chart.map || {};

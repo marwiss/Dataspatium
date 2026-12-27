@@ -4,14 +4,17 @@
  * Mode "Exportera": three tabs. Data: download a dataset as CSV (Swedish Excel profile or standard),
  * Excel, JSON or the SQLite file. Diagram: export saved charts, single or in batch. Dokument: generate
  * documents from templates in HTML, Word, PDF, Markdown or LaTeX, single or in batch. A `pendingDocument` in the store
- * ({templateId}, from ui/docs/document-panel.open) opens the Dokument tab with that template.
+ * ({templateId}, from ui/docs/document-panel.open) opens the Dokument tab with that template. The mode opens with what the data's
+ * formats need; Diagram and Dokument load their groups of scripts when they are shown (P-3158).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/exportera', ['ui/base', 'io/export', 'viz/charts', 'ui/viz/export-dialog', 'ui/docs/document-panel', 'viz/dashboards', 'viz/pptx', 'ui/viz/plan-sheet-form', 'ui/pane-sections', 'ui/consent-way'], (base, exporter, charts, exportDialog, documentPanel, dashboards, pptx, planSheetForm, paneSections, consentWay) => {
+  D.define('ui/modes/exportera', ['ui/base', 'io/export', 'viz/charts', 'ui/viz/plan-sheet-form', 'ui/pane-sections', 'ui/consent-way'], (base, exporter, charts, _sheetForm, paneSections, consentWay) => {
     const { h, t, i18n, replace } = base;
 
+    /** The groups of scripts of the tabs that draw or write documents. @type {Record<string, string>} */
+    const TAB_GROUP = { charts: 'chart-file', documents: 'documents' };
     /** The formats most people ask for, first in the list of a table (P-2399). */
     const COMMON = ['xlsx', 'csv', 'pdf'];
     /** Endings that are a file's, beside those of the formats. */
@@ -28,9 +31,9 @@
       /** The inspector as sections (ui/pane-sections, B-154): one part alone without a heading, several that fold. */
       const inspect = (sections) => paneSections.render(slots.right, 'pane.right.exportera', sections);
       const form = { format: 'xlsx', profile: 'excel-sv', filename: '', nameFor: '', personal: { choice: 'keep' } };
-      let chartList = []; let dashList = []; let unsubDash = null;
+      let chartList = []; /** Null until they have been read. @type {any[]|null} */ let dashList = null; let unsubDash = null; /** The group of scripts a tab waits for. */ let waiting = '';
       let tab = 'data';
-      let docPanel = null;
+      let docPanel = null; /** The template to choose when the generator is there. @type {string|null} */ let wanted = null;
       /** The plan sheet's choices and preview (ui/viz/plan-sheet-form), kept while the same plan and format are shown. */
       let sheet = null;
       /** What a file of shapes leaves out (ui/share/shape-losses), kept while the dataset and the format are the same: the form may be drawn again while the file is written. @type {{key: string, made: any}|null} */ let lost = null;
@@ -39,20 +42,36 @@
         slots = s;
         unsubscribe = store.subscribe((state, changed) => { if (changed.includes('pendingDocument') && state.pendingDocument) { takeDocument(); render(); return; } if (changed.includes('openExport') && state.openExport) { takeExport(); render(); return; } if (changed.includes('datasets') || changed.includes('selectedId')) { render(); } });
         unsubCharts = charts.subscribe(() => charts.list().then((l) => { chartList = l; if (tab === 'charts') render(); }));
-        unsubDash = dashboards.subscribe(() => dashboards.list().then((l) => { dashList = l; if (tab === 'charts') render(); }));
+        if (D.groups.loaded('draw')) watchDashboards();
         charts.list().then((l) => { chartList = l; if (tab === 'charts') render(); });
-        dashboards.list().then((l) => { dashList = l; if (tab === 'charts') render(); });
         takeDocument(); takeExport();
         render();
+      }
+      /** The dashboards, read and then followed while the mode is open. */
+      function watchDashboards() {
+        if (unsubDash) return;
+        D.ensure(['draw'], () => {
+          const dashboards = D.require('viz/dashboards'); const take = () => dashboards.list().then((l) => { dashList = l; }, (err) => { D.log('exportera', err); dashList = dashList || []; }).then(() => { if (tab === 'charts') render(); });
+          if (!slots) return;
+          unsubDash = dashboards.subscribe(take); take();
+        }).catch((err) => D.log('exportera', err));
+      }
+      /** Whether the tab shown still waits for its scripts; it is drawn when they have come. */
+      function waits() {
+        const group = TAB_GROUP[tab]; const asked = tab;
+        if (!group || D.groups.loaded(group)) return false;
+        // Redrawn until they are there: the tab is asked for once, whatever draws the mode again meanwhile.
+        if (waiting === group) return true;
+        waiting = group;
+        D.ensure([group], () => { waiting = ''; if (tab === asked) render(); }).catch((err) => { waiting = ''; shell.partFailed(err); if (tab === asked) { tab = 'data'; render(); } });
+        return true;
       }
       /** The template another mode asked for: the Dokument tab with it chosen. */
       function takeDocument() {
         const pending = store.get().pendingDocument;
         if (!pending) return;
         store.set({ pendingDocument: null });
-        tab = 'documents';
-        if (!docPanel) docPanel = documentPanel.create(ctx);
-        docPanel.choose(pending.templateId);
+        tab = 'documents'; wanted = pending.templateId;
       }
       /** The format another mode asked for, for the dataset it named: the Data tab with it chosen (G677). */
       function takeExport() {
@@ -61,7 +80,7 @@
         const ds = (store.get().datasets || []).find((/** @type {any} */ d) => d.id === asked.datasetId); if (!ds) return;
         tab = 'data'; form.kindFor = ds.kind; form.format = asked.format; form.filename = '';
       }
-      function deactivate() { slots = null; if (unsubscribe) unsubscribe(); if (unsubCharts) unsubCharts(); if (unsubDash) unsubDash(); if (docPanel) { docPanel.destroy(); docPanel = null; } dropSheet(); lost = null; }
+      function deactivate() { slots = null; if (unsubscribe) unsubscribe(); if (unsubCharts) unsubCharts(); if (unsubDash) unsubDash(); unsubDash = null; if (docPanel) { docPanel.destroy(); docPanel = null; } dropSheet(); lost = null; }
       function dropSheet() { if (sheet) { sheet.form.dispose(); sheet = null; } }
 
       function tabs() {
@@ -78,13 +97,19 @@
         ui.datasetList.render(slots.left, { datasets: state.datasets, selectedId: state.selectedId, onSelect: (id) => store.set({ selectedId: id }) });
         const ds = state.datasets.find((d) => d.id === state.selectedId);
         const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('file-output', 20), t('export.title'), ' ', ds ? h('dm-badge', { kind: 'accent', text: ds.name }) : null));
+        const loading = waits(); if (tab === 'charts' && !loading) watchDashboards();
+        if (loading || (tab === 'charts' && !dashList)) {
+          replace(slots.center, head, tabs(), h('p', { class: 'dm-help', role: 'status', text: t('common.loading') })); inspect([]); return;
+        }
         if (tab === 'charts') {
           replace(slots.center, head, tabs(), chartsCard());
           inspect([{ id: 'hint', content: paneSections.hint(t('export.charts.right'), t('export.charts.help')) }]);
           return;
         }
         if (tab === 'documents') {
-          if (!docPanel) docPanel = documentPanel.create(ctx);
+          // Loaded already, so it is made at once (waits above).
+          D.ensure(['documents'], () => { if (!docPanel) docPanel = D.require('ui/docs/document-panel').create(ctx); });
+          if (wanted) { const id = wanted; wanted = null; docPanel.choose(id); }
           replace(slots.center, head, tabs(), D.require('ui/share/unapproved-note').create(ctx, ds, undefined, { answer: true }), docPanel.el);
           docPanel.render();
           inspect(docPanel.helpSections());
@@ -113,8 +138,8 @@
               ui.icon(c.kind === 'r' ? 'terminal' : c.kind === 'python' ? 'code' : c.kind === 'map' ? 'map' : 'chart-column', 16),
               h('span', { class: 'dm-list-main' }, h('span', { class: 'dm-truncate', text: c.name }), h('span', { class: 'dm-list-sub dm-truncate', text: [t('viz.kind.badge.' + c.kind), c.datasetName].filter(Boolean).join(' · ') })),
               h('span', { class: 'dm-row' },
-                ui.button({ title: t('tip.chart.export'), label: t('viz.export'), icon: 'file-output', size: 'sm', onClick: () => exportDialog.exportChart(c) }),
-                ui.button({ label: t('viz.batch'), title: t('viz.batch.tool.hint'), icon: 'layers', size: 'sm', onClick: () => exportDialog.batchChart(c) })))))
+                ui.button({ title: t('tip.chart.export'), label: t('viz.export'), icon: 'file-output', size: 'sm', onClick: () => D.ensure(['chart-file'], () => D.require('ui/viz/export-dialog').exportChart(c)) }),
+                ui.button({ label: t('viz.batch'), title: t('viz.batch.tool.hint'), icon: 'layers', size: 'sm', onClick: () => D.ensure(['chart-file'], () => D.require('ui/viz/export-dialog').batchChart(c)) })))))
               : h('p', { class: 'dm-help', text: t('export.charts.none') })),
           h('div', { class: 'dm-card dm-stack' },
             h('h3', { text: t('export.dashboards') }),
@@ -130,7 +155,7 @@
       async function allChartsPptx(list) {
         const toast = ui.toast.show(t('common.loading'), { kind: 'info', timeout: 0 });
         try {
-          const res = await pptx.fromCharts(list, { title: t('export.charts.saved'), subtitle: t('dash.html.generated', { date: i18n.formatDateTime(new Date()) }) });
+          const res = await (await D.ensure(['draw'], () => D.require('viz/pptx'))).fromCharts(list, { title: t('export.charts.saved'), subtitle: t('dash.html.generated', { date: i18n.formatDateTime(new Date()) }) });
           const name = services.files.safeName('dataspatium-diagram', 'pptx');
           services.files.download(res.blob, name);
           shell.log(t('viz.export.pptx.done', { name, n: res.count }), 'ok'); ui.toast.show(t('viz.export.pptx.done', { name, n: res.count }), { kind: 'ok' });
@@ -141,7 +166,7 @@
       async function dashExport(d, kind) {
         const toast = ui.toast.show(t('common.loading'), { kind: 'info', timeout: 0 });
         try {
-          const opts = { filtersLabel: t('dash.filters.label'), generatedText: t('dash.html.generated', { date: i18n.formatDateTime(new Date()) }) };
+          const dashboards = await D.ensure(['draw'], () => D.require('viz/dashboards')); const opts = { filtersLabel: t('dash.filters.label'), generatedText: t('dash.html.generated', { date: i18n.formatDateTime(new Date()) }) };
           if (kind === 'html') {
             const blob = await dashboards.toHtml(d, opts);
             const name = services.files.safeName(d.name || 'dashboard', 'html');

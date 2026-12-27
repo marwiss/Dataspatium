@@ -6,7 +6,8 @@
  * languages ship: Swedish, German and English (B-411); who had chosen Danish, Norwegian, Finnish or Icelandic gets Swedish
  * (src/boot.js languageOf). New texts are written in Swedish and English only (F49 a), so German may lack keys and shows
  * the English text there. The choice is remembered in localStorage; before a choice is made the browser's language
- * picks one of them (else English). The start loads the active language's dictionary and, for one that
+ * picks one of them (else English). The start loads the texts it uses itself (start-<lang>.js), and the active language's whole
+ * dictionary follows once the page has drawn and before any group of scripts (src/boot.js loadTexts). The start also loads, for one that
  * may lack keys, the English texts they lack (en-missing.js, src/boot.js); all of en.js is loaded only for a key missing
  * there too, and Swedish only for a key missing in English as well. Number and byte
  * formatting follow the language's locale. `Dataspatium.t` is set here so that every layer (data, engines, docgen) can produce
@@ -36,7 +37,21 @@
      * @type {Record<string, Record<string, string>>}
      */
     const languages = {};
-    for (const l of LANGUAGES) if (D.has('i18n/' + l.code)) languages[l.code] = D.require('i18n/' + l.code);
+    /** Languages the tests have let go of (unloadLanguage): their dictionaries stay out until they are asked for again. */
+    const gone = new Set();
+    /** A language's whole dictionary, also one that came after this file. @param {string} code @returns {Record<string, string>|undefined} */
+    const whole = (code) => languages[code] || (!gone.has(code) && D.has('i18n/' + code) ? (languages[code] = D.require('i18n/' + code)) : undefined);
+    /** The texts the start uses, until the whole dictionary is there. @param {string} code @returns {Record<string, string>|undefined} */
+    const early = (code) => (D.has('i18n/start-' + code) ? D.require('i18n/start-' + code) : undefined);
+    /** Keys asked for before the whole dictionary had come, which the start's texts lack: a fault of tools/shared_glossary.py. */
+    const missed = new Set();
+    /**
+     * A key that only the whole dictionary may have, asked for before it has come. The page is drawn again when it has (the event
+     * `dataspatium:texts` of src/boot.js). @param {string} key @returns {boolean} whether the text is on its way
+     */
+    function awaited(key) { return !whole(current) && !!early(current) && !!missed.add(key); }
+    /** The app's own keys that were asked for too early, once the whole dictionary has come. @returns {string[]} */
+    const late = () => Array.from(missed).filter((key) => key in (whole(current) || {}));
     /** The first-start chooser's words in every language (src/ui/i18n/languages.js), when the start loaded them. */
     const chooserWords = () => (D.has('i18n/languages') ? D.require('i18n/languages') : {});
     /**
@@ -51,7 +66,7 @@
      * @param {string} code
      * @returns {Record<string, string>|undefined}
      */
-    const dictionary = (code) => languages[code] || (code === 'en' && excerpt()) || undefined;
+    const dictionary = (code) => whole(code) || early(code) || (code === 'en' && excerpt()) || undefined;
     /** The fallbacks after a language's own dictionary: English, then Swedish (F49 a). */
     const FALLBACKS = ['en', 'sv'];
     /** Fallback dictionaries already asked for, so that each one is loaded at most once. */
@@ -69,7 +84,7 @@
      * @param {string} code
      */
     function requestFallback(code) {
-      if (languages[code] || fallbackAsked.has(code) || !D.assets) return;
+      if (whole(code) || fallbackAsked.has(code) || !D.assets) return;
       fallbackAsked.add(code);
       console.info('[i18n] a key is missing in "' + current + '"; loading "' + code + '" as the fallback');
       loadLanguage(code).catch((err) => console.warn('[i18n] fallback "' + code + '" could not be loaded', err));
@@ -130,7 +145,9 @@
      */
     async function loadLanguage(code) {
       if (!isCode(code)) return false;
-      if (languages[code]) return true;
+      gone.delete(code);
+      if (whole(code)) return true;
+      if (early(code) && D.loadTexts) await D.loadTexts();
       if (!D.has('i18n/' + code)) await D.assets.loadScript((globalThis.DATASPATIUM_BASE || '') + 'src/ui/i18n/' + code + '.js');
       languages[code] = D.require('i18n/' + code);
       return true;
@@ -167,16 +184,19 @@
       // A key with a `.one` sibling takes the singular when n is exactly one ("1 sida", not "1 sidor").
       const codes = chain(current);
       const text = lookup(codes, key, params, dictionary);
-      if (!languages[current] || !(key in languages[current])) {
+      const own = dictionary(current);
+      if (!own || !(key in own)) {
+        // Nobody sees a key: the text is empty for the moment until the page is drawn again.
+        if (text === undefined && awaited(key)) return '';
         D.log('i18n', 'missing key', current, key);
         // Ask for the first fallback that is not loaded, unless one before it has the key (English as the excerpt until en.js
         // is loaded), and only that one: Swedish on a later lookup, once en.js is there and lacks the key too. Swedish has
         // every key, so nothing is loaded for a key it lacks (English would not have it either).
-        if (current !== 'sv' || !languages.sv) {
+        if (current !== 'sv' || !whole('sv')) {
           for (const code of codes.slice(1)) {
             const d = dictionary(code);
             if (d && key in d) break;
-            if (!languages[code]) { requestFallback(code); break; }
+            if (!whole(code)) { requestFallback(code); break; }
           }
         }
       }
@@ -201,6 +221,7 @@
     function tIn(code, key, params) {
       const words = chooserWords();
       const text = lookup(chain(code), key, params, (c) => { const d = dictionary(c); return d && key in d ? d : words[c]; });
+      if (text === undefined && code === current && awaited(key)) return '';
       return fill(text === undefined ? key : text, params, code);
     }
 
@@ -271,17 +292,17 @@
       return true;
     }
     /** True when the active language or a loaded fallback (English or its excerpt, Swedish) has the key; never loads anything. */
-    function has(key) { return chain(current).some((code) => Object.prototype.hasOwnProperty.call(dictionary(code) || {}, key)); }
+    function has(key) { const found = chain(current).some((code) => Object.prototype.hasOwnProperty.call(dictionary(code) || {}, key)); if (!found) awaited(key); return found; }
     /** Keys of a language's dictionary (for the completeness test). */
-    function keys(code) { return Object.keys(languages[code] || {}); }
+    function keys(code) { return Object.keys(whole(code) || {}); }
     /** The languages whose dictionaries are loaded, in LANGUAGES order (the start loads the active one; the English excerpt is none). */
-    function loaded() { return LANGUAGES.map((l) => l.code).filter((code) => !!languages[code]); }
+    function loaded() { return LANGUAGES.map((l) => l.code).filter((code) => !!whole(code)); }
     /**
      * Forget a loaded dictionary other than the active language's, so that the lookups go on as at a start without it: English
      * then reads the excerpt, and a key missing there loads en.js again (the tests').
      * @param {string} code
      */
-    function unloadLanguage(code) { if (code !== current) { delete languages[code]; fallbackAsked.delete(code); } }
+    function unloadLanguage(code) { if (code !== current) { gone.add(code); delete languages[code]; fallbackAsked.delete(code); } }
     /** The documentation on GitHub in the active language (Swedish lives in docs/, the others in docs/<code>/). */
     function docsUrl(code) {
       const lang = code || current;
@@ -298,7 +319,7 @@
      * @returns {string}
      */
     function inline(text, lower = (s) => s.toLocaleLowerCase(locale())) {
-      if (current !== 'de' || !languages.de) return lower(text);
+      if (current !== 'de' || !dictionary('de')) return lower(text);
       return SMALL_DE.test(text) || ADJECTIVE_DE.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
     }
 
@@ -324,7 +345,7 @@
     }
     /** A text that is kept in several languages beside each other: the app's language, else English. @param {{sv: string, en: string, de?: string}} texts */
     const inWords = (texts) => texts[current] || texts.en;
-    return { t, tIn, inWords, owns, keyOf, chain, listOf, formatNumber, formatBytes, formatDateTime, formatDate, setLanguage, loadLanguage, unloadLanguage, language, locale, has, hasChoice, keys, loaded, detect, browserLanguage, docsUrl, NAMES, LANGUAGES, KEY };
+    return { t, tIn, inWords, owns, keyOf, chain, listOf, formatNumber, formatBytes, formatDateTime, formatDate, setLanguage, loadLanguage, unloadLanguage, language, locale, has, late, hasChoice, keys, loaded, detect, browserLanguage, docsUrl, NAMES, LANGUAGES, KEY };
   });
   // Instantiate right away so that Dataspatium.t exists before any other module's factory runs.
   D.require('ui/i18n');

@@ -2975,14 +2975,20 @@
       if (!canHistory(caps)) return null;
       const top = Math.min(HISTORY_MAX, Math.max(1, Math.floor(Number(options.top) || HISTORY_TOP)));
       const skip = Math.max(0, Math.floor(Number(options.skip) || 0));
-      const query = new URLSearchParams({ $top: String(top), $skip: String(skip) }).toString();
-      const page = await api(connector, capPath(caps, 'git', 'history_url', HISTORY, { document_id: documentId }) + '?' + query, { page: true, signal: options.signal });
-      const entries = (Array.isArray(page.data) ? page.data : []).filter((e) => e && isCommit(e.commit)).map((e) => ({
+      const ask = (/** @type {number} */ n, /** @type {number} */ from) => api(connector, capPath(caps, 'git', 'history_url', HISTORY, { document_id: documentId }) + '?' + new URLSearchParams({ $top: String(n), $skip: String(from) }), { page: true, signal: options.signal });
+      const points = (/** @type {any} */ page, most = HISTORY_MAX) => (Array.isArray(page.data) ? page.data : []).slice(0, most).filter((/** @type {any} */ e) => e && isCommit(e.commit));
+      const read = (/** @type {any} */ page) => D.require('data/version-history').inOrder(points(page).map((/** @type {any} */ e) => ({
         commit: String(e.commit).toLowerCase(), parents: Array.isArray(e.parents) ? e.parents.filter(isCommit).map(String) : [],
         kind: HISTORY_KINDS.includes(e.kind) ? e.kind : 'upload', versionIndex: intOrNull(e.version_index), baseVersionIndex: intOrNull(e.base_version_index),
         mergedWith: intOrNull(e.merged_with_version_index), resolves: e.resolves_conflict === true, expiresAt: typeof e.expires_at === 'string' ? e.expires_at : null,
-        author: String(e.author || ''), date: String(e.date || ''), subject: String(e.subject || ''), message: typeof e.message === 'string' ? e.message : '', messaged: typeof e.message === 'string' }));
-      return { entries: D.require('data/version-history').inOrder(entries), total: page.total, more: page.more, top, skip };
+        author: String(e.author || ''), date: String(e.date || ''), subject: String(e.subject || ''), message: typeof e.message === 'string' ? e.message : '', messaged: typeof e.message === 'string' })));
+      // Dataregium before 0.5.4 may list a version above later ones of the same second, across the end of a page: an older page, and a first one where a number is
+      // missing, are cut from the list read from its start and put in order, so that no version is lost between two pages or said to be left out.
+      const whole = skip > 0 && skip + top <= HISTORY_MAX; let page = await (whole ? ask(HISTORY_MAX, 0) : ask(top, skip)); let entries = read(page);
+      const at = entries.filter((e) => e.kind === 'version' && e.versionIndex).map((e) => e.versionIndex); const gap = !skip && page.more && top < HISTORY_MAX && at.length && Math.max(...at) - Math.min(...at) >= new Set(at).size;
+      if (gap) { page = await ask(HISTORY_MAX, 0); entries = read(page); }
+      const more = page.more || ((whole || gap) && page.data.length > skip + top); const total = more ? page.total || page.data.length : page.total;
+      return { entries: whole || gap ? entries.slice(points(page, skip).length, points(page, skip + top).length) : entries, total, more, top, skip };
     }
     /**
      * How many conflicts in the owner history the server settled in the versions it merged itself, from each one's metadata: `settled` on

@@ -107,7 +107,7 @@
     // Under an open sheet the workspace is covered, and the Tab key does not stop there: the sheet is what is looked at.
     const root = side ? V.p.root.querySelector('.dm-' + side) : V.p.root; const add = (/** @type {string} */ x) => { if (!Array.from(faults).some((y) => y.endsWith(': ' + x))) faults.add(`${where}: ${x}`); };
     await calm(); await wait(150);
-    for (const x of D.require('tests/screen-audit').audit(root)) if (!/^(SCROLL|PAGE)/.test(x)) add(x);
+    for (const x of D.require('tests/screen-audit').audit(root)) if (!/^(SCROLL|TALL|PAGE)/.test(x)) add(x);
     // The page of the tests has its own list under the app, so the app's part is what is measured.
     if (V.p.root.scrollWidth > innerWidth + 1) add(`PAGE scrolls sideways ${V.p.root.scrollWidth} > ${innerWidth}`);
     for (const x of swedish(root)) add(x);

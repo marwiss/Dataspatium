@@ -479,6 +479,18 @@
       } },
       // What the usability trial changed (P-2383 to P-2394), as a person meets it.
       { name: 'vanligt-smalt', widths: [390], async run() { await s.app(); await s.mode('inhamta'); await shot('inhamta-tom'); const ds = await s.table(); await s.mode('inhamta', ds); await shot('inhamta'); } },
+      // B-433: Inhämta's sources and Hantera's pages as they are met, on a phone too, with the side panel open and shut.
+      { name: 'gang-inhamta', widths: [390], async run() {
+        await s.app(); const sheet = async () => { const b = D.shell.panelToggles.left.querySelector('button'); if (innerWidth < 760 && D.shell.el.getAttribute('data-left') === 'closed') { b.click(); await wait(300); } };
+        await s.mode('inhamta'); await shot('kallorna', { before: sheet });
+        for (const id of ['paste', 'url', 'opencde', 'mobile', 'database', 'bridge', 'neo4j', 'catalog', 'apifile', 'geodata', 'owngeodata', 'geoportal', 'boundaries', 'examples', 'samplemodels', 'guides']) { D.shell.store.set({ pendingImportSource: id }); await wait(900); await shot(id); }
+      } },
+      { name: 'gang-hantera', widths: [390], async run() {
+        const ds = await s.table(); const model = await s.house(); const sheet = async () => { const b = D.shell.panelToggles.left.querySelector('button'); if (innerWidth < 760 && D.shell.el.getAttribute('data-left') === 'closed') { b.click(); await wait(300); } };
+        await s.mode('hantera', ds); await shot('tabell'); await shot('tradet', { before: sheet }); for (const [id, tab] of [['kolumner', 'columns'], ['harkomst', 'provenance'], ['kommentarer', 'comments'], ['portal', 'describe'], ['historik', 'log']]) { D.shell.store.set({ datasetTab: tab, selectedId: ds.id }); await wait(200); D.shell.store.set({ selectedId: null }); D.shell.store.set({ datasetTab: tab, selectedId: ds.id }); await wait(900); await shot(id); }
+        D.shell.store.set({ datasetTab: 'overview', selectedId: model.id }); await wait(2000); await shot('modell'); D.shell.store.set({ selectedIds: [ds.id, model.id] }); await wait(500); await shot('markerade', { before: sheet });
+        for (const id of ['workspace', 'flows', 'library', 'saved', 'servers']) { D.shell.store.set({ selectedIds: [], selectedId: '__' + id }); await wait(1500); await shot(id); }
+      } },
       { name: 'vanligt-forsta', widths: [768, 390], async run() {
         await s.app(); await s.mode('inhamta'); await until(() => q('[data-first]'), 'the first page'); await shot('sidan'); q('[data-import-formats]').closest('details').open = true; await wait(200); await shot('formaten', { show: '[data-import-formats]' });
         q('[data-first-way="course"]').click(); await wait(600); await shot('visa-mig-hur'); D.shell.course.close();
@@ -870,7 +882,7 @@
       { name: 'p2662-ids', take: ['loin-ids', 'the origin chosen in the form'], at: [['ursprunget', "part.querySelector('summary').click();", '', '[data-loin-need-rows]'], ['ids', "const pick = q('[data-loin-ids-need]');", '', '[data-loin-part="ids"]']] },
       { name: 'p740-versionskontroller', take: ['version-checks', 'version checks: the card'] },
       { name: 'p1231-kontrollista', async run() {
-        const ds = await s.house(); await s.mode('kontrollera', ds, 'health'); for (const id of ['health', 'design', 'rooms']) q(`[data-check-row="${id}"] [data-part="box"]`).click();
+        const ds = await s.house(); await s.mode('kontrollera', ds, 'health'); q('[data-checks-every]').reveal(); for (const id of ['health', 'design', 'rooms']) q(`[data-check-row="${id}"] [data-part="box"]`).click();
         press('[data-checks-run]'); await until(() => q('[data-checks-done]'), 'the checks chosen', 120000); await wait(800); await shot('listan'); await shot('kortet', { show: '.dm-right [data-card="health"]' });
         const plan = D.require('data/control-plan'); for (const [title, who] of [['Schaktbotten', 'EE'], ['Armering före gjutning', ''], ['Fuktsäkerhet i yttervägg', '']]) await plan.add(ds.id, { title, who, role: who ? 'contractor' : '', properties: [1], requirement: who ? 'Geoteknisk handling' : '', method: 'visual', documentation: 'self', stage: 'Grund', due: '2027-02-01' });
         await s.mode('hantera', ds); await s.mode('kontrollera', ds, 'control-plan'); await until(() => q('[data-control-point]'), 'the points'); const box = all('[data-control-mark]'); box[1].click(); await wait(200); all('[data-control-mark]')[2].click(); await wait(300);

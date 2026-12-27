@@ -87,7 +87,7 @@
         const count = (id) => lists.compute(id, settings);
         return Object.assign(compare(labelled(await count(ref.datasetId)), labelled(await count(modelId))), { fromFile: false });
       }
-      const other = await D.ensure(['bearbeta'], () => D.require('data/model-diff')).then((m) => m.openOther(ref));
+      const other = await D.ensure(['comparing'], () => D.require('data/model-diff')).then((m) => m.openOther(ref));
       try {
         return Object.assign(compare(labelled(await analysis.fromFile(modelId, Object.assign({ engine: other.engine }, options))), labelled(await analysis.fromFile(modelId, options))), { fromFile: (settings.source || 'file') !== 'file' });
       } finally { other.release(); }

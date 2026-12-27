@@ -68,16 +68,25 @@
      * @param {any[]} list @returns {{key: string, element: any|null, cause: any|null, list: any[]}[]}
      */
     function groupsOf(list) {
-      const out = new Map();
+      const out = new Map(); /** @type {Map<string, any[]>} */ const of = new Map(); const named = (/** @type {any} */ c) => `cause ${c.kind} ${c.roots.map((/** @type {any} */ e) => e.guid).join(' ')}`;
+      for (const x of list) if (x.cause) of.set(named(x.cause), (of.get(named(x.cause)) || []).concat(x));
+      const values = new Set(Array.from(of).filter(([, held]) => onlyValues(held[0].cause, held)).map(([k]) => k));
       list.forEach((x, i) => {
+        const cause = x.cause && !values.has(named(x.cause)) ? x.cause : null;
         const objects = Array.isArray(x.elements) ? x.elements : []; const one = objects.length === 1 && Number(x.elementsTotal) < 2 ? objects[0] : null;
-        const key = x.cause ? `cause ${x.cause.kind} ${x.cause.roots.map((/** @type {any} */ e) => e.guid).join(' ')}` : one ? one.guid : objects.length ? objects.map((/** @type {any} */ e) => e.guid).join(' ') : x.guid && x.key !== '*' ? String(x.guid) : 'row ' + i;
-        const got = out.get(key) || { key, element: null, cause: x.cause || null, list: [] };
+        const key = cause ? named(cause) : one ? one.guid : objects.length ? objects.map((/** @type {any} */ e) => e.guid).join(' ') : x.guid && x.key !== '*' ? String(x.guid) : 'row ' + i;
+        const got = out.get(key) || { key, element: null, cause, list: [] };
         if (one && !got.element) got.element = one;
         got.list.push(x); out.set(key, got);
       });
       const all = Array.from(out.values()); return all.filter(takenAway).concat(all.filter((g) => !takenAway(g)));
     }
+    /**
+     * Whether a cause is no more than a few values of one object's own, a door's width say: the values are the question then, not a place and a form (P-3141).
+     * @param {any} c @param {any[]} list its conflicts
+     */
+    const onlyValues = (c, list) => c.kind === 'changed' && c.roots.length === 1 && !c.follows.length && !(c.also || []).length && !c.rooms && list.length <= VALUES
+      && list.every((x) => x.entity && x.guid === c.roots[0].guid && thingWords.valuesOf(x));
     /** Whether a group is about something one side has taken away and the other has changed. @param {any} g */
     const takenAway = (g) => (g.cause ? g.cause.kind === 'deleted' : g.list.some((/** @type {any} */ x) => x.kind === 'delete-modify'));
     /** What a conflict is about, as a word for the element's row. @param {any} x */
