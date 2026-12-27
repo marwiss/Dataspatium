@@ -14,7 +14,7 @@
   const cost = D.require('tests/task-cost');
   const asked = /(^|,)(tests\/)?task-cost(\.test\.js)?(,|$)/.test(new URLSearchParams(location.search).get('files') || '');
   const say = (/** @type {string} */ text) => console.log('DATASPATIUM-LOG: MATT | ' + text);
-  const COUNTS = ['clicks', 'typed', 'dialogs', 'files', 'modes', 'scrolls', 'wordless', 'read', 'seenMean', 'seenMost', 'endWords', 'messages'];
+  const COUNTS = ['clicks', 'typed', 'keys', 'dialogs', 'files', 'modes', 'scrolls', 'wordless', 'read', 'seenMean', 'seenMost', 'endWords', 'messages'];
   const done = /** @type {any[]} */ ([]);
 
   test('task cost: the words on a page are counted as a person sees them', async (assert) => {
@@ -32,7 +32,7 @@
 
   for (const task of cost.TASKS) test(`task cost: ${task.name}`, async () => {
     if (!asked) return 'skipped: measured with ?files=task-cost';
-    const one = await cost.measure(task); const two = await cost.measure(task); done.push({ one, two });
+    const one = await cost.measure(task); if (!one) return 'skipped: measured with ?python=1'; const two = await cost.measure(task); done.push({ one, two });
     say(`== ${task.id}: ${task.name}; från ${task.from}; svaret: ${one.said}`);
     for (const s of one.steps) { say(`${task.id} | steg: ${s.label} | appen ${s.ms} ms`); for (const p of s.presses) say(`${task.id} |   ${p.kind} "${p.on.slice(0, 80)}"${p.chosen ? ` -> "${p.chosen}"` : ''} i ${p.part} | syns ${p.words} ord + ${p.data} i tabell | läsa ${p.read}${p.scrolled ? ' | måste rulla' : ''}`); }
     const differs = COUNTS.filter((k) => one[k] !== two[k]); if (differs.length) say(`${task.id} | ANDRA GÅNGEN ANNORLUNDA: ` + differs.map((k) => `${k} ${one[k]} -> ${two[k]}`).join(', '));
@@ -45,8 +45,8 @@
   test('task cost: the table', async () => {
     if (!asked) return 'skipped: measured with ?files=task-cost';
     say(`regler ${cost.RULES}, fönstrets innermått ${innerWidth}x${innerHeight}, ${D.version || ''}`);
-    say('| uppgift | klick | tecken | dialoger | filval | lägesbyten | rulla | utan ord | ord att läsa | ord som syns, medel | ord som syns, mest | ord i slutet | meddelanden | tid 1 (ms) | tid 2 (ms) | långsammast |');
-    for (const { one: a, two: b } of done) say(`| ${a.id} | ${a.clicks} | ${a.typed} | ${a.dialogs} | ${a.files} | ${a.modes} | ${a.scrolls} | ${a.wordless} | ${a.read} | ${a.seenMean} | ${a.seenMost} | ${a.endWords} | ${a.messages} | ${a.ms} | ${b.ms} | ${a.slowest.label} ${a.slowest.ms} |`);
+    say('| uppgift | klick | tecken | tangenter | dialoger | filval | lägesbyten | rulla | utan ord | ord att läsa | ord som syns, medel | ord som syns, mest | ord i slutet | meddelanden | tid 1 (ms) | tid 2 (ms) | långsammast |');
+    for (const { one: a, two: b } of done) say(`| ${a.id} | ${a.clicks} | ${a.typed} | ${a.keys} | ${a.dialogs} | ${a.files} | ${a.modes} | ${a.scrolls} | ${a.wordless} | ${a.read} | ${a.seenMean} | ${a.seenMost} | ${a.endWords} | ${a.messages} | ${a.ms} | ${b.ms} | ${a.slowest.label} ${a.slowest.ms} |`);
     return `${done.length} of ${cost.TASKS.length} tasks`;
   });
 })();
