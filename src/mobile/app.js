@@ -770,6 +770,9 @@
         await app.init();
         // The start profile (?profil=start, platform/startup-profile) notes the first render; nothing happens without it.
         startupProfile.rendered();
+        // Then the whole dictionary (src/boot.js loadTexts); a text asked for before it had come left its place empty, so the page is drawn again.
+        document.addEventListener('dataspatium:texts', () => { if (i18n.late().length && !app.destroyed) app.render(); }, { once: true });
+        D.groups.prefetch([]);
         D.mobile = app;
         return app;
       }

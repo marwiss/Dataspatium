@@ -381,6 +381,12 @@
       const meta2 = await archive.importFiles(tampered, {}); made.push(meta2.id);
       assert.deepEqual(meta2.plan.arkivpaket.andrade, ['content/plankarta.pdf']);
       assert.deepEqual(meta2.plan.arkivpaket.saknas, ['content/planbeskrivning.pdf']);
+      assert.deepEqual([a.planprovad, meta2.plan.arkivpaket.planprovad], [true, true], 'the plan itself matches in both');
+      // The plan that is shown is another than the one described: the other files match, and it is told.
+      for (const swapped of [(await archivePackage(root, contents, { 'content/strandkvarteret.json': JSON.stringify(DP41) + ' ' })), (await archivePackage(root, contents)).concat([Object.assign(new File([JSON.stringify(DP41)], 'a.json'), { dmPath: root + '/content/a.json' })]).filter((f) => f.name !== 'strandkvarteret.json')]) {
+        const got = (await archive.readPackage(swapped, {})).arkivpaket;
+        assert.deepEqual([got.stammer, got.planprovad], [2, false], JSON.stringify(got));
+      }
       // A ZIP of the package: recognised by its PREMIS.xml, previewed and imported.
       const entries = {};
       for (const f of files) entries[/** @type {any} */ (f).dmPath] = new Uint8Array(await f.arrayBuffer());

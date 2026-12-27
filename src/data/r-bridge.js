@@ -37,6 +37,7 @@
         /** What the session's code has read (data/code-origin). */ this.origin = codeOrigin.session();
         /** Only what an AI's run named is mirrored; the next run of a person's brings the rest (data/code-origin). */ this.narrow = false;
         /** An AI started the code that runs, and the models of its that were refused. */ this.ai = false; this.refused = /** @type {string[]} */ ([]);
+        /** An AI's code has run in this session: what it left behind, a task or a changed function, may act in the person's next run, so that files are tried as an AI's until the engine starts anew. */ this.aiRan = false; /** The steps of recipes run, by which data/commands sees that an AI's command ran one. */ this.steps = 0;
         /**
          * Images of the current run, one array per device page. webR's canvas device sends one
          * incremental ImageBitmap (transparent except for the newly drawn marks) per drawing batch and a
@@ -97,7 +98,7 @@
             this.setState('error');
             // A failed start is not replayed forever: the next start() tries again with a fresh engine.
             const failed = this.engine;
-            this.engine = null; this.ready = null; this.mirrored.clear(); this.origin.clear();
+            this.engine = null; this.ready = null; this.aiRan = false; this.mirrored.clear(); this.origin.clear();
             if (failed) { try { await failed.close(); } catch (_err) { /* already gone */ } }
             throw err;
           }
@@ -139,11 +140,13 @@
           this.mirrored.set(id, at);
         }
         if (labelled) await this.engine.ensurePackages(['haven', 'jsonlite']);
-        const index = (options.only ? list.filter((m) => ids.includes(m.id)) : list).map((m) => ({ id: m.id, name: m.name, shortName: m.shortName || '', folder: m.folder || '', file: `${DATA_DIR}/${m.id}.sqlite`, rowCount: m.rowCount || 0, columnCount: m.columnCount || 0, updatedAt: m.updatedAt, mirrored: this.mirrored.has(m.id) }));
+        // The steps of a model in Rita that are not approved are not in its file, and the helpers say so (P-3182).
+        const waiting = list.some((m) => m.kind === 'model') ? await D.ensure(['model'], () => D.require('data/model-drafts').counts(list)).catch((err) => { D.log('r', 'steps not approved', err); return new Map(); }) : new Map();
+        const index = (options.only ? list.filter((m) => ids.includes(m.id)) : list).map((m) => ({ id: m.id, name: m.name, shortName: m.shortName || '', folder: m.folder || '', file: `${DATA_DIR}/${m.id}.sqlite`, rowCount: m.rowCount || 0, columnCount: m.columnCount || 0, updatedAt: m.updatedAt, mirrored: this.mirrored.has(m.id), waiting: waiting.get(m.id) || 0 }));
         // Tab-separated so that r/dataspatium.R can read it with base R only.
         const clean = (v) => String(v === null || v === undefined ? '' : v).replace(/[\t\r\n]+/g, ' ');
-        const lines = ['id\tname\tshortName\tfolder\tfile\trowCount\tcolumnCount\tupdatedAt\tmirrored'];
-        for (const m of index) lines.push([m.id, m.name, m.shortName, m.folder, m.file, m.rowCount, m.columnCount, m.updatedAt, m.mirrored ? 'TRUE' : 'FALSE'].map(clean).join('\t'));
+        const lines = ['id\tname\tshortName\tfolder\tfile\trowCount\tcolumnCount\tupdatedAt\tmirrored\twaiting'];
+        for (const m of index) lines.push([m.id, m.name, m.shortName, m.folder, m.file, m.rowCount, m.columnCount, m.updatedAt, m.mirrored ? 'TRUE' : 'FALSE', m.waiting].map(clean).join('\t'));
         await this.engine.writeFile(`${DATA_DIR}/index.tsv`, new TextEncoder().encode(lines.join('\n') + '\n'));
         return index;
       }
@@ -194,6 +197,12 @@
         }
       }
 
+      /** library() installs a package on its first use; `dplyr::mutate` does not, so the packages code names in that way are installed before it runs (P-3214). @param {string} code */
+      async installWritten(code) {
+        const there = remote.provided(); const names = packages.qualified(code).filter((n) => packages.has(n) || there.includes(n));
+        if (names.length) await this.engine.evalRVoid(`for (p in c(${names.map((n) => JSON.stringify(n)).join(', ')})) .dm_need(p)`);
+      }
+
       resolveIds(names, list) {
         const ids = [];
         for (const n of names) {
@@ -226,7 +235,7 @@
         this.pages = [[]]; this.lostPicture = false;
         const entries = [{ kind: 'input', text: code }];
         const installed = [];
-        this.interrupted = false; this.ai = !!options.ai; this.refused = [];
+        this.interrupted = false; this.ai = !!options.ai; if (this.ai) this.aiRan = true; this.refused = [];
         const made = /** @type {any[]} */ ([]);
         try {
           if (this.warmup) { await this.warmup; this.warmup = null; }
@@ -239,7 +248,7 @@
           // from webR's repository after consent (a refusal just leaves R to report the missing package).
           const referenced = packages.referenced(code);
           await this.engine.ensurePackages(referenced);
-          await this.ensureRemote(referenced, options);
+          await this.ensureRemote(referenced, options); await this.installWritten(code);
           if (frame && (await this.engine.evalRString(`.dm_offer_df(${JSON.stringify(frame.id)})`)) === 'given') entries.push({ kind: 'meta', text: D.t('analysera.df.given', { name: frame.name }) });
           if (options.commands && ASKS.test(code)) this.asking = this.engine;
           const output = options.commands && this.asking === this.engine ? await this.inTurn(code, options, made) : (await this.engine.capture(code, { captureConditions: false })).output;
@@ -265,6 +274,7 @@
           await this.collectPages(entries);
           for (const meta of made.concat(await this.collectOutputs())) entries.push({ kind: 'dataset', meta });
           for (const name of this.refused) entries.push({ kind: 'stderr', text: D.t('python.model.person', { name }) + '\n' });
+          if (!options.ai && this.refused.length) entries.push({ kind: 'stderr', text: D.t('code.session.ai', { language: 'R' }) + '\n' });
         } finally { this.setState('ready'); } // whatever the pictures and the files came to, the next command is let in
         return { entries, ms: performance.now() - t0 };
       }
@@ -359,14 +369,14 @@
       async runStep(code, bytes, options = {}) {
         await this.start();
         if (this.state === 'busy') throw new Error(D.t('r.err.busy'));
-        this.setState('busy');
+        this.setState('busy'); this.steps++;
         try {
           if (this.warmup) { await this.warmup; this.warmup = null; }
           await this.engine.mkdir('/data/step');
           await this.engine.writeFile('/data/step/in.sqlite', bytes); await codeOrigin.bringStep(this, code);
           const referenced = packages.referenced(code);
           await this.engine.ensurePackages(referenced);
-          await this.ensureRemote(referenced, options);
+          await this.ensureRemote(referenced, options); await this.installWritten(code);
           const q = (s) => JSON.stringify(String(s));
           const res = await this.engine.capture(`.dm_run_step(${q(code)}, "/data/step/in.sqlite", "/data/step/out.sqlite", ${options.limit ? Number(options.limit) : 'NULL'}, ${q(options.name || '')})`, { captureConditions: false });
           const failed = res.output.find(isError);
@@ -390,7 +400,7 @@
           try {
             const bytes = await this.engine.readFile(path);
             const meta = await datasets.importBytes(bytes);
-            if (this.ai && !(await D.ensure(['draw'], () => D.require('data/approval-guard').stays(meta, [...this.mirrored.keys()])))) this.refused.push(meta.name); else created.push(await datasets.tieTo(meta.id, this.origin.wrote([...this.mirrored.keys()])));
+            if ((this.ai || this.aiRan) && !(await D.ensure(['draw'], () => D.require('data/approval-guard').stays(meta, [...this.mirrored.keys()])))) this.refused.push(meta.name); else created.push(await datasets.tieTo(meta.id, this.origin.wrote([...this.mirrored.keys()])));
           } catch (err) { D.log('r', 'import from R failed', err); }
           try { await this.engine.webR.FS.unlink(path); } catch (_err) { /* ignore */ }
         }
@@ -440,7 +450,7 @@
         const old = this.engine;
         if (this.calls) this.calls.end();
         this.calls = null; this.asking = null;
-        this.engine = null; this.ready = null; this.mirrored.clear(); this.origin.clear(); this.pages = [[]]; this.error = null; this.warmup = null;
+        this.engine = null; this.ready = null; this.aiRan = false; this.mirrored.clear(); this.origin.clear(); this.pages = [[]]; this.error = null; this.warmup = null;
         if (old) { try { await old.close(); } catch (_err) { /* ignore */ } }
         this.setState('idle');
         return this.start();

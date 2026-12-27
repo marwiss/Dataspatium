@@ -156,6 +156,38 @@
     } finally { for (const v of views) { v.destroy(); v.el.remove(); } }
   }, 20000);
 
+  test('dashboards: a shared filter offers the values of every dataset, and one a chart of its own table lacks is not offered', async (assert) => {
+    const make = async (/** @type {string} */ name, /** @type {string[]} */ years) => { const m = await datasets.create({ name, columns: [{ name: 'ar', type: 'text' }, { name: 'typ', type: 'text' }], rows: years.map((y) => [y, 'x']) }); created.push(m.id); return m; };
+    const [one, two] = [await make('Ett', ['2024', '2022']), await make('Tva', ['2023', '2024'])];
+    const chartOf = async (/** @type {any} */ m) => { const c = charts.create('vega', m, 'Per ar ' + m.name); c.vega.state = builder.defaultState('bar', await datasets.columns(m.id)); const s = await charts.save(c); chartIds.push(s.id); return s; };
+    const items = [{ chartId: (await chartOf(one)).id }, { chartId: (await chartOf(two)).id }];
+    assert.deepEqual(await dashboards.filterValues(await dashboards.resolveCharts({ items }), 'ar'), { values: ['2022', '2023', '2024'], more: false });
+    const many = await make('Manga', Array.from({ length: 5001 }, (_x, i) => 'v' + i)); const got = await dashboards.filterValues([{ chart: { datasetId: many.id } }], 'ar');
+    assert.deepEqual([got.values.length, got.more], [5000, true], 'and says when there are more');
+    // A graph's links are a table of their own, with no namn and no etikett.
+    const graph = await D.require('data/graph').createGraphDataset({ name: 'Natet', graph: { directed: true, nodes: ['a', 'b'].map((n) => ({ id: n, labels: ['X'], name: n, properties: {} })), edges: [{ id: 'e1', source: 'a', target: 'b', type: 'LEDER_TILL', properties: {} }] } });
+    created.push(graph.id);
+    const links = charts.create('vega', graph, 'Lankar'); links.vega = { type: 'bar', table: '_edges', state: null, customSpec: null }; const saved = await charts.save(links); chartIds.push(saved.id);
+    const own = (await dashboards.sharedColumns({ items: [{ chartId: saved.id }] })).map((/** @type {any} */ c) => c.name);
+    assert.deepEqual(own.sort(), ['egenskaper', 'id'], 'what both tables have');
+    const words = await dashboards.columnWords(await dashboards.resolveCharts({ items: [{ chartId: saved.id }] }), 'namn', graph.id);
+    assert.ok(words.without.has(saved.id) && !words.without.has(graph.id), 'and a click on namn is told not to narrow it');
+    return own.join(', ');
+  }, 30000);
+
+  test('dashboards: the buttons of a card stay in it on a narrow screen (P-3223)', async (assert) => {
+    const m = await datasets.create({ name: 'Smalt', columns: [{ name: 'typ', type: 'text' }], rows: [['a'], ['b'], ['a']] }); created.push(m.id); const items = [];
+    for (const name of ['Ett', 'Tva']) { const c = charts.create('vega', m, name); c.vega.state = builder.defaultState('bar', await datasets.columns(m.id)); const s = await charts.save(c); chartIds.push(s.id); items.push({ chartId: s.id, span: 1 }); }
+    const view = dashboardView.create({ dashboard: Object.assign(dashboards.create('Smal'), { items, columns: 2 }), onOpenChart: () => {}, onDeleted: () => {}, log: () => {} });
+    view.el.style.cssText = 'position:absolute;left:-9999px;width:350px'; document.body.appendChild(view.el);
+    try {
+      await view.start(); const cards = /** @type {any[]} */ (await waitFor(() => { const all = view.el.querySelectorAll('.dm-gallery-card'); return all.length === 2 && all[0].querySelector('dm-button button') ? Array.from(all) : null; }, 10000, 'the cards'));
+      for (const card of cards) { const box = card.getBoundingClientRect(); const all = Array.from(card.querySelectorAll('.dm-gallery-head dm-button')); assert.equal(all.length, 5);
+        for (const b of all) { const r = b.getBoundingClientRect(); assert.ok(r.width > 10 && r.left >= box.left - 0.5 && r.right <= box.right + 0.5, `${b.getAttribute('label')}: ${Math.round(r.left - box.left)}–${Math.round(r.right - box.left)} of ${Math.round(box.width)}`); } }
+    } finally { view.destroy(); view.el.remove(); }
+    return 'ok';
+  }, 20000);
+
   test('dashboards: cleanup', async (assert) => {
     for (const id of dashIds) { try { await dashboards.remove(id); } catch (_err) { /* ignore */ } }
     for (const id of chartIds) { try { await charts.remove(id); } catch (_err) { /* ignore */ } }

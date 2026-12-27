@@ -255,7 +255,7 @@
      * @param {string} datasetId @param {any} [options] as buildContext's @param {string} [body] the template, for its rule
      */
     async function context(datasetId, options = {}, body = '') {
-      const ctx = await template.buildContext(datasetId, Object.assign({ maxRows: MAX_ROWS }, options));
+      const ctx = template.literalContext(await template.buildContext(datasetId, Object.assign({ maxRows: MAX_ROWS }, options)));
       const meta = ctx._meta || {};
       const src = meta.source || {};
       const rule = parseRule(body);

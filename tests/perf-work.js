@@ -29,7 +29,7 @@
     const passport = await D.ensure(['analysera'], () => D.require('analysis/material-passport'));
     const raw = await must('materialpasset, läsningen', () => passport.gather(id)); if (!raw) return;
     const P = await must('materialpasset, sammanställningen', async () => passport.build(raw)); if (P) log(`${name}: ${raw.elements.length} byggdelar, ${raw.rows.length} rader, ${P.materials.length} material, saknas ${JSON.stringify(Object.fromEntries(P.missing.map((/** @type {any} */ m) => [m.id, m.n])))}`);
-    const generate = await D.ensure(['exportera'], () => D.require('docgen/generate')); const doc = await D.require('docgen/documents').get('builtin-materialpass');
+    const generate = await D.ensure(['docgen'], () => D.require('docgen/generate')); const doc = await D.require('docgen/documents').get('builtin-materialpass');
     for (const format of ['docx', 'pdf', 'xlsx']) { const out = await must(`materialpasset som ${format}`, () => generate.generate(doc, id, format)); if (out) log(`${name}: ${format} ${(out.blob.size / 1e6).toFixed(1)} MB`); }
 
     const flows = D.require('analysis/material-flow'); const inventory = D.require('analysis/inventory'); const data = await must('inventeringen, läsningen', () => inventory.gather(id));
@@ -79,13 +79,13 @@
 
   if (WORK) test('perf work: a real house', async (assert) => {
     const res = /^http/.test(location.protocol) ? await fetch('../.tmp/service-models/house.ifc') : null; if (!res || !res.ok) return 'skipped: run tools/fetch_service_models.py --house and open the page over localhost';
-    const failed = /** @type {string[]} */ ([]); await D.ensure(['model', 'draw', 'import', 'analysera', 'exportera', 'kontrollera']);
+    const failed = /** @type {string[]} */ ([]); await D.ensure(['model', 'draw', 'import', 'analysera', 'visualisera', 'documents', 'exportera', 'kontrollera']);
     const file = new File([await res.blob()], 'huset.ifc'); const meta = await step('huset: läs in', () => importer.run(file, { format: 'model' }, null, 'Huset'), 900); assert.ok(meta, 'the house is read');
     try { await jobs('huset', meta.id, failed); } finally { await datasets.remove(meta.id).catch(() => {}); } return ended(assert, failed);
   }, 3600000, { serial: true });
 
   if (WORK) test(`perf work: a facility of ${WORK} MB`, async (assert) => {
-    const failed = /** @type {string[]} */ ([]); await D.ensure(['model', 'draw', 'import', 'analysera', 'exportera', 'kontrollera']); await python(); const road = await facility().road(); const { parts, roads } = facility().many(road, WORK); log(`anläggningen: ${roads} vägar, ${roads * 1000} byggdelar`);
+    const failed = /** @type {string[]} */ ([]); await D.ensure(['model', 'draw', 'import', 'analysera', 'visualisera', 'documents', 'exportera', 'kontrollera']); await python(); const road = await facility().road(); const { parts, roads } = facility().many(road, WORK); log(`anläggningen: ${roads} vägar, ${roads * 1000} byggdelar`);
     const meta = await step('anläggningen: läs in', () => importer.run(new File(parts, 'anlaggning.ifc'), { format: 'model' }, null, 'Anläggningen'), 900); assert.ok(meta, 'the model is read');
     try { await jobs('anläggningen', meta.id, failed); } finally { await datasets.remove(meta.id).catch(() => {}); } return ended(assert, failed);
   }, 3600000, { serial: true });

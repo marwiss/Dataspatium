@@ -272,7 +272,7 @@
       const forget = () => { const stack = undoStacks.get(id); if (stack && undoEntry && stack[stack.length - 1] === undoEntry) stack.pop(); };
       // After the snapshot (export reopens the connection): operations that need other datasets attach them here.
       if (op.prepare) { try { await op.prepare(ctx, params); } catch (err) { forget(); throw err; } }
-      let result; let tied = false; let told = /** @type {any} */ (null); const facts = JSON.stringify(handle.meta.model === undefined ? null : handle.meta.model);
+      let result; let tied = false; let told = /** @type {any} */ (null); const facts = JSON.stringify(handle.meta.model === undefined ? null : handle.meta.model); const moves = handle.meta.guidMoves;
       // A step that knows its rows changes them alone, and is taken back by them (P-3179); else, or when that does not hold, the whole file is kept first.
       let rows = op.byRows && op.byRows(ctx) ? await datasets.follow(handle) : null;
       if (op.byRows && !rows) { await proved(); await hold(); }
@@ -288,7 +288,7 @@
             handle.engine.epoch++;
             try { await handle.engine.run('rollback to dm_op'); await handle.engine.run('release dm_op'); } catch (_e) { /* ignore */ }
             if (!rows || !err || /** @type {any} */ (err).code !== 'part' || op.byRows(ctx)) { forget(); throw err; }
-            rows.done(); rows = null; if (facts !== 'null') handle.meta.model = JSON.parse(facts);
+            rows.done(); rows = null; if (facts !== 'null') handle.meta.model = JSON.parse(facts); if (moves) handle.meta.guidMoves = moves; else delete handle.meta.guidMoves;
             await proved(); await hold();
           }
         }
@@ -393,7 +393,7 @@
     const HOLDERS = { drawings: () => D.require('data/model-drawings'), underlays: () => D.require('data/underlays') };
     /** The fact of an entry comes back; the entry for the way back. @param {string} id @param {any} entry @returns {Promise<any>} */
     async function besideBack(id, entry) {
-      const [key] = Object.keys(entry.meta); const holder = HOLDERS[key] ? await D.ensure(['bearbeta'], HOLDERS[key]) : null; if (holder) await holder.settle(id);
+      const [key] = Object.keys(entry.meta); const holder = HOLDERS[key] ? await D.ensure(['bearbeta', 'underlays'], HOLDERS[key]) : null; if (holder) await holder.settle(id);
       const back = { meta: { [key]: JSON.parse(JSON.stringify((await datasets.ensureOpen(id)).meta[key] ?? null)) }, label: entry.label };
       if (holder && holder.restore) await holder.restore(id, entry.meta[key]); else await datasets.updateMeta(id, { [key]: entry.meta[key] }, { quiet: true });
       if (holder) await holder.retake(id);
@@ -547,7 +547,7 @@
       const handle = await datasets.ensureOpen(id);
       const ctx = ops.makeContext(handle.engine, handle.columns);
       const lines = [D.t('recipe.sql.header'), ''];
-      for (const s of await steps(id)) { lines.push('-- ' + s.description); for (const l of ops.get(s.op).toSQL(s.params, ctx)) lines.push(l); lines.push(''); }
+      for (const s of await steps(id)) { lines.push(ops.remark('-- ', s.description)); for (const l of ops.get(s.op).toSQL(s.params, ctx)) lines.push(l); lines.push(''); }
       return lines.join('\n');
     }
 
@@ -556,7 +556,7 @@
       const handle = await datasets.ensureOpen(id);
       const ctx = ops.makeContext(handle.engine, handle.columns);
       const lines = [D.t('recipe.r.header'), `df <- dm_read(${JSON.stringify(meta ? (meta.shortName || meta.name) : id)})`, ''];
-      for (const s of await steps(id)) { lines.push('# ' + s.description); lines.push(ops.get(s.op).toR(s.params, ctx)); lines.push(''); }
+      for (const s of await steps(id)) { lines.push(ops.remark('# ', s.description)); lines.push(ops.get(s.op).toR(s.params, ctx)); lines.push(''); }
       lines.push(`dm_write(df, ${JSON.stringify((meta ? meta.name : D.t('datasets.default.name')) + D.t('recipe.r.suffix'))})`);
       return lines.join('\n');
     }

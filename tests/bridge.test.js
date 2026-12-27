@@ -70,6 +70,12 @@
       try { await bridge.connect('127.0.0.1:8731', 'fel'); } catch (e) { err = e; }
       assert.ok(err && err.status === 401 && err.message === t('bridge.err.token'), 'wrong token: ' + (err && err.message));
       assert.ok(!bridge.isConnected(), 'a failed connect leaves nothing behind');
+      const calls = srv.calls ? srv.calls.length : 0;
+      for (const far of ['192.168.1.20:8731', 'http://brygga.example', 'http://127.0.0.1.example', 'http://localhost.example:8731']) {
+        err = null; try { await bridge.connect(far, 'hemlig-token'); } catch (e) { err = e; }
+        assert.ok(err && err.message === t('bridge.err.openway', { host: far.replace('http://', '') }), 'http over the network is refused: ' + far + ': ' + (err && err.message));
+      }
+      assert.ok(!bridge.isConnected() && (srv.calls ? srv.calls.length : 0) === calls, 'the token was not sent there');
       const info = await bridge.connect('127.0.0.1:8731', 'hemlig-token');
       assert.equal(info.version, '2.3.0');
       assert.equal(bridge.connection().url, 'http://127.0.0.1:8731');
@@ -269,6 +275,18 @@
       root.remove();
     }
   }, 60000);
+
+  test('bridge: a secret in a connection string or an address is masked and scrubbed whatever its name and its quotes are', async (assert) => {
+    const of = (/** @type {string} */ connectionString) => bridge.sanitize({ kind: 'odbc', connectionString });
+    for (const [given, kept] of [
+      ['Provider=X;Jet OLEDB:Database Password=hemligt1;Mode=Read', 'Provider=X;Jet OLEDB:Database Password=***;Mode=Read'], ['Driver={X};Pwd={abcd;hemligt1};Server=s', 'Driver={X};Pwd=***;Server=s'],
+      ['Password="abcd;hemligt1";Server=s', 'Password=***;Server=s'], ["Password='ab''cd;hemligt1';Server=s", 'Password=***;Server=s'], ['Server=s;Access Token=hemligt1', 'Server=s;Access Token=***'],
+    ]) { const s = of(given); assert.equal(s.connectionString, kept); assert.ok(s.hasSecrets); }
+    const plain = 'Server=s;Persist Security Info=False;Trusted_Connection=yes'; assert.deepEqual([of(plain).connectionString, of(plain).hasSecrets], [plain, undefined]);
+    assert.equal(bridge.sanitize({ kind: 'mongodb', uri: 'mongodb://h/db?tls=true&tlsCertificateKeyFilePassword=hemligt1&x=1' }).uri, 'mongodb://h/db?tls=true&tlsCertificateKeyFilePassword=***&x=1');
+    for (const connectionString of ['Pwd={abcd;hemligt1};', 'Password="abcd;hemligt1"', 'Access Token=hemligt1']) assert.ok(!/hemligt1/.test(bridge.scrub('login abcd;hemligt1 failed', { connectionString })), connectionString);
+    return 'ok';
+  });
 
   test('bridge: a database with neither read-only sessions nor transactions is told of beside the query, and only for that database', async (assert) => {
     const root = document.createElement('div');

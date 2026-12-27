@@ -68,6 +68,8 @@
         const issues = stateOf(row) === 'issues';
         // What is approved is what was read: the trial shown under Visa skillnaden, or the one the row stands for, read before the question.
         const guid = guidOf(row); let read = s.diffs[guid] ? s.diffs[guid].id : undefined;
+        // A trial read without its id cannot be named to the server, so what is there now is read before anything is approved (P-3193).
+        if (read === null) { s.approving = guid; s.error = ''; await reread(guid, (failed) => failed || t(s.diffs[guid] && !s.diffs[guid].id ? 'proposals.err.noid' : 'proposals.err.reread')); s.approving = ''; render(); return null; }
         if (read === undefined) {
           s.approving = guid; s.error = ''; render();
           try {
@@ -76,6 +78,7 @@
             // Who approves it is said before the question, when the server says it (P-2358).
             if (trial && trial.may_approve === false) { s.approving = ''; s.error = whoOf(trial); render(); return null; }
             if (trial && trial.checked_at && row.checked_at && Date.parse(trial.checked_at) !== Date.parse(row.checked_at)) { s.approving = ''; await reread(guid, t('proposals.err.changed')); return null; }
+            if (!read) { s.approving = ''; s.error = t('proposals.err.noid'); render(); return null; }
           } catch (err) { s.approving = ''; s.error = String((err && err.message) || err); render(); return null; }
           s.approving = ''; render();
         }
@@ -105,13 +108,13 @@
       const whoOf = (trial) => { const words = D.require('ui/share/change-proposal'); return words.whoText(words.approversOf(trial)); };
       /** The server's trial of a row; its address is used only on the source's own server, so the token goes nowhere else. */
       const readTrial = (row) => opencde.api(s.connector, opencde.ownUrl(s.connector, row.proposal_url, `${opencde.bcfBase(s.connector)}/projects/${encodeURIComponent(s.cde.projectId)}/topics/${encodeURIComponent(guidOf(row))}/ifc-proposal`));
-      /** The list and the proposal read anew, when it is no longer what the person read, with why. @param {string} guid @param {string} why */
+      /** The list and the proposal read anew, when it is no longer what the person read, with why. @param {string} guid @param {string|((failed: string) => string)} why */
       async function reread(guid, why) {
         delete s.diffs[guid];
         await fetchRows();
         const row = (s.rows || []).find((x) => guidOf(x) === guid);
         if (row && s.sides && stateOf(row) !== 'queued' && stateOf(row) !== 'running') await showDiff(row);
-        s.error = why; render();
+        s.error = typeof why === 'function' ? why(s.error) : why; render();
       }
 
       /**

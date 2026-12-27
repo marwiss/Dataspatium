@@ -182,6 +182,15 @@
      * or announced until finishImport().
      * @param {{name: string, columns: Array<{name: string, type: string, label?: string, sourceName?: string}>, source?: any, importOptions?: any, description?: string}} input
      */
+    /**
+     * The mark of what is made of other datasets (ISO 19650-5): the strictest of theirs that holds something back, so that the review before sharing
+     * names a selection or a copy too. An open one, or one nobody has judged, says nothing of what is made of it. @param {string[]} ids @param {string} [own] its mark so far
+     */
+    async function markOf(ids, own = '') {
+      let at = SENSITIVITIES.indexOf(own);
+      for (const id of ids) { const n = SENSITIVITIES.indexOf(((await get(id).catch(() => null)) || {}).sensitivity); if (n > 0 && n > at) at = n; }
+      return at < 0 ? '' : SENSITIVITIES[at];
+    }
     /** What a column says of its times: the zone they stand in, after the description it has. @param {any} c */
     const describe = (c) => [c.description, c.zone ? D.t('import.zone.column', { zone: c.zone }) : ''].filter(Boolean).join(' ') || null;
     /** The zones of columns ({name, zone}) by name, or null without any. @param {any[]} columns */
@@ -216,6 +225,7 @@
         rowCount: 0, columnCount: columns.length, source: (await ties.inherit(await credit.inherit(input.source, get), get)) || null, importOptions: zones ? Object.assign({}, input.importOptions || {}, { zones }) : input.importOptions || null,
         folder: normalizeFolder(input.folder), tags: normalizeTags(input.tags), kind: KINDS.includes(input.kind) ? input.kind : 'table',
       };
+      const mark = await markOf(ties.refs({ source: meta.source })); if (mark) /** @type {any} */ (meta).sensitivity = mark;
       await engine.insertRows('_meta', ['key', 'value'], metaToRows(meta));
       const handle = { engine, meta, columns, importing: true };
       openHandles.set(id, handle);
@@ -225,7 +235,8 @@
     /** Insert a chunk of rows (arrays in column order) into a dataset being imported (see createEmpty). */
     async function appendImportRows(handle, rows) {
       if (!rows || !rows.length) return 0;
-      await handle.engine.insertRows('data', handle.columns.map((c) => c.name), rows);
+      // A portion is sent in a few milliseconds however wide the table is (P-3157).
+      await handle.engine.insertRows('data', handle.columns.map((c) => c.name), rows, Math.min(20000, Math.max(500, Math.floor(100000 / handle.columns.length))));
       return rows.length;
     }
 
@@ -710,16 +721,31 @@
       return (res[0] ? res[0].values : []).map((r) => ({ position: r[0], name: r[1], type: r[2], label: r[3], format: r[4], sourceName: r[5], description: r[6] || null, unit: r[7] || null, valueLabels: normaliseValueLabels(r[8]) }));
     }
 
+    const likeText = (/** @type {string} */ s) => s.replace(/[\\%_]/g, (x) => '\\' + x);
+    /**
+     * A text that holds or begins with another, whatever the case, as it is written. LIKE knows the case of a to z alone: for a word with
+     * other letters (Å, É) it finds what may be the word, and the regular expression says whether it is.
+     * @param {string} expr @param {any} value @param {'contains'|'startswith'} mode @param {(text: string) => string} write how a text stands in the SQL
+     */
+    function holdsText(expr, value, mode, write) {
+      const text = String(value === undefined || value === null ? '' : value); const front = mode === 'startswith' ? '' : '%';
+      const like = `${expr} like ${write(front + Array.from(text, (ch) => (ch > '\x7f' ? '_' : likeText(ch))).join('') + '%')} escape '\\'`;
+      return /[^\x00-\x7f]/.test(text) ? `(${like} and dm_regex_test(${expr}, ${write((front ? '' : '^') + text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))}, 'i') = 1)` : like;
+    }
+    /** What is looked for in the cells: the words, and a number written as the table shows it (1 234,5) also as it is kept. @param {string} text */
+    function writings(text) {
+      const kept = /^[-+]?\d{1,3}([\s\u202f]\d{3})*(,\d+)?$|^[-+]?\d+,\d+$/.test(text) ? text.replace(/\s/g, '').replace(',', '.') : text;
+      return kept === text ? [text] : [text, kept];
+    }
     function buildWhere(columns, options) {
       const clauses = []; const params = [];
       if (options.search) {
         // A search with a letter no number is written with cannot be in one: a column of numbers is then only looked at where a value
-        // is a text after all (texts sort after numbers in SQLite, so that is a comparison, not a conversion). % and _ are LIKE's.
-        const numeric = /^[-+.\dEeINFinf%_]*$/.test(options.search);
-        const has = (c) => (numeric || (c.type !== 'integer' && c.type !== 'number') ? '' : `${q(c.name)} >= '' and `) + `cast(${q(c.name)} as text) like ?`;
+        // is a text after all (texts sort after numbers in SQLite, so that is a comparison, not a conversion).
+        const texts = writings(String(options.search)); const numeric = texts.some((x) => /^[-+.\dEeINFinf]*$/.test(x));
+        const has = (c) => (numeric || (c.type !== 'integer' && c.type !== 'number') ? '' : `${q(c.name)} >= '' and `) + `(${texts.map((x) => holdsText(`cast(${q(c.name)} as text)`, x, 'contains', (v) => { params.push(v); return '?'; })).join(' or ')})`;
         // `nulls`: the empty cells count as holding the word written, the one the table shows in them (P-2375).
         clauses.push('(' + columns.map(has).concat(options.nulls ? columns.map((c) => `${q(c.name)} is null`) : []).join(' or ') + ')');
-        for (let i = 0; i < columns.length; i++) params.push('%' + options.search + '%');
       }
       if (options.where && options.where.sql) { clauses.push('(' + options.where.sql + ')'); params.push(...(options.where.params || [])); }
       return { sql: clauses.length ? ' where ' + clauses.join(' and ') : '', params };
@@ -1343,7 +1369,10 @@
       const had = handle.meta.source || {}; const known = new Set(ties.refs({ source: had })); const fresh = Array.from(new Set(ids)).filter((x) => x && x !== handle.meta.id && !known.has(x));
       if (!fresh.length) return false;
       handle.meta.source = await ties.inherit(Object.assign({}, had, { read: (had.read || []).concat(fresh) }), get);
-      await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['source', JSON.stringify(handle.meta.source)]); return true;
+      await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['source', JSON.stringify(handle.meta.source)]);
+      const was = handle.meta.sensitivity || ''; const mark = await markOf(fresh, was);
+      if (mark !== was) { handle.meta.sensitivity = mark; await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['sensitivity', mark]); }
+      return true;
     }
     /** The same for a dataset that code or a command has made. @param {string} id @param {string[]} ids @returns {Promise<any>} its record */
     async function tieTo(id, ids) { const handle = await ensureOpen(id); await tieHandle(handle, ids); return persist(handle); }
@@ -1571,8 +1600,10 @@
       const names = tables[0] ? tables[0].values.map((r) => r[0]) : [];
       for (const required of ['data', '_columns', '_meta', '_log']) if (!names.includes(required)) { engine.terminate(); throw new Error(D.t('err.dataset.format', { table: required })); }
       const metaRows = await engine.exec('select key, value from _meta');
-      const meta = Object.assign(rowsToMeta(metaRows[0] ? metaRows[0].values : []), overrides);
-      if (!meta.id || (await idb.getDataset(meta.id))) {
+      // What the app notes beside a file, never in it, is not taken from one that somebody made; nor an id that is no name, which would be a path of its own.
+      const said = rowsToMeta(metaRows[0] ? metaRows[0].values : []); for (const k of ['place', 'placeFile', 'placeSha', 'versions', 'trashed']) delete said[k];
+      const meta = Object.assign(said, overrides);
+      if (!/^[\w-]{1,80}$/.test(String(meta.id || '')) || (await idb.getDataset(meta.id))) {
         // A dataset adopted from a place keeps its id only when it is free; another id needs another file name there.
         meta.id = newId();
         if (meta.place) meta.placeFile = places.fileNameFor(meta);
@@ -1787,7 +1818,7 @@
       /** Whether something is being done in a dataset, or waits to be saved. @param {string} id */ busy: (id) => { const h = openHandles.get(id); return !!h && (changing(id) || !!h.stepping || saveTimers.has(id)); },
       /** @param {(id: string) => Promise<any>} fn */ provedBy: (fn) => { prove = fn; },
       /** The whole file is written at the next save, not the rows. @param {string} id */ saveWhole: async (id) => { const h = openHandles.get(id); if (h) { h.watching = null; await h.engine.unwatch(); scheduleSave(id, 0); } },
-      contentMarker, notify, unlessRemoved, anew, create, list, get, ensureOpen, query, count, columnStats, log, appendLog, writeColumns, refreshCounts, save, saveSheets, changedAt, saveSteps, settle, scheduleSave, saveNow, flushSaves, hasPendingSaves, refusals, writing: () => going.size > 0, holds, changing, during, inClash, clashOf, resolveClash,
+      contentMarker, notify, unlessRemoved, holdsText, filterSql: (/** @type {any[]} */ columns, /** @type {any} */ options) => { const w = buildWhere(columns, options); return { sql: w.sql.replace(/^ where /, ''), params: w.params }; }, anew, create, list, get, ensureOpen, query, count, columnStats, log, appendLog, writeColumns, refreshCounts, save, saveSheets, changedAt, saveSteps, settle, scheduleSave, saveNow, flushSaves, hasPendingSaves, refusals, writing: () => going.size > 0, holds, changing, during, inClash, clashOf, resolveClash,
       isOpen: (id) => openHandles.has(id),
       /** An open dataset's record as it is now, before the lists have read it again; null for one that is not open. @param {string} id */
       openMeta: (id) => (openHandles.get(id) || {}).meta || null, replaceBytes, rebuild, snapshot, listVersions, lookVersions, versionBytes, restoreVersion, aside, deleteVersion, compareVersion, createFromQuery, copyInto, appendRows,

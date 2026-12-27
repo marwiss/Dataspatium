@@ -11,7 +11,9 @@
  */
 (function () {
   'use strict';
-  document.addEventListener('dataspatium:ready', async function () {
+  // First each step that needs a page where nothing has been opened, in pages of their own (tests/first.js).
+  const first = /** @type {any} */ (globalThis).DATASPATIUM_FIRST;
+  if (!first.going) document.addEventListener('dataspatium:ready', async function () {
     const D = /** @type {any} */ (globalThis).Dataspatium;
     await D.assets.loadScript('harness.js');
     const harness = D.require('tests/harness');
@@ -69,6 +71,9 @@
     /** Whether the cards had loaded before Hantera drew its first dataset page. */
     let cardsEarly = false;
     const heard = [];
+
+    const steps = first.results(); test('first: the steps in pages of their own were run', (assert) => { assert.ok(steps.length, 'none'); return steps.map((/** @type {any} */ s) => s.id).join(', '); });
+    for (const step of steps) test('first: ' + step.id, (assert) => { assert.ok(step.ok, step.text); return step.text; });
 
     test('lazy: the start list has no family, and the shell starts without the group families', async (assert) => {
       assert.ok(!D.groups.everything, 'only the start list');
@@ -144,6 +149,32 @@
         return 'backed up, with the groups, in ' + Math.round(performance.now() - t0) + ' ms';
       } finally { D.require = real; await idb.deleteSetting('flow:' + flow.id); await D.require('data/datasets').remove(kept.id); }
     }, 30000);
+
+    test('lazy: Exportera opens on the formats alone, and Diagram and Dokument load what they show (P-3158)', async (assert) => {
+      const heavy = ['bearbeta', 'visualisera', 'chart-file', 'documents'];
+      const had = heavy.filter((n) => D.groups.loaded(n)); assert.deepEqual(had, [], 'none of them is loaded before');
+      const lat = await datasets.create({ name: 'Lat export', columns: [{ name: 'a', type: 'integer' }], rows: [[1]] });
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === lat.id), 5000, 'the dataset in the list');
+      const t0 = performance.now();
+      shell.store.set({ selectedId: lat.id }); await shell.activate('exportera');
+      const formats = await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-select')).find((s) => /** @type {any} */ (s).label === t('export.format') || (s.getAttribute('label') || s.textContent).includes(t('export.format'))), 8000, 'the formats');
+      const opened = Math.round(performance.now() - t0);
+      assert.ok(/** @type {any} */ (formats).options.some((f) => f.value === 'xlsx'), 'Excel among them');
+      await wait(200);
+      assert.deepEqual(heavy.filter((n) => D.groups.loaded(n)), [], 'the formats need neither Bearbeta, Visualisera, the charts nor the generator');
+      const tab = (id) => { const el = root.querySelector('.dm-center dm-tabs'); el.dispatchEvent(new CustomEvent('dm-change', { detail: { id }, bubbles: true })); };
+      tab('charts');
+      await waitFor(() => root.querySelector('.dm-center').textContent.includes(t('export.dashboards')), 8000, 'the saved charts and the dashboards');
+      assert.ok(D.groups.loaded('chart-file') && !D.groups.loaded('documents'), 'Diagram loads the charts as files, not the generator');
+      tab('data');
+      // Another mode asks for a template while the generator is not there yet.
+      shell.store.set({ pendingDocument: { templateId: 'builtin-materialpass' } });
+      await waitFor(() => { const s = Array.from(root.querySelectorAll('.dm-center dm-select')).find((x) => (x.getAttribute('label') || x.textContent).includes(t('doc.template')) || /** @type {any} */ (x).label === t('doc.template')); return s && /** @type {any} */ (s).value === 'builtin-materialpass'; }, 8000, 'the template asked for, in Dokument');
+      assert.ok(D.groups.loaded('documents'), 'Dokument loads the generator');
+      assert.deepEqual(['bearbeta', 'visualisera'].filter((n) => D.groups.loaded(n)), [], 'and still neither Bearbeta nor Visualisera');
+      shell.store.set({ selectedId: null }); await shell.activate('inhamta'); await datasets.remove(lat.id, { quiet: true });
+      return 'opened in ' + opened + ' ms';
+    }, 40000);
 
     test('lazy: the pages of flows and of the library in Hantera draw from their groups', async (assert) => {
       shell.openFlows('flows');

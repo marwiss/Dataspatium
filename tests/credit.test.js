@@ -66,6 +66,9 @@
       const shown = () => { const at = el.querySelector('.ol-attribution'); return !!at && at.textContent.includes(LINE); }; for (let i = 0; i < 100 && !shown(); i++) { handle.map.renderSync(); await new Promise((r) => setTimeout(r, 50)); }
       assert.ok(shown(), 'on the map itself'); assert.equal(creditOf(await handle.svg()), said); } finally { if (handle) handle.finalize(); el.remove(); }
     assert.ok((await leaflet.htmlFor('k1', chart)).includes(LINE), 'and in a published page');
+    // A layer that not every row fits in says so, before whom to credit (P-3223).
+    const cut = JSON.parse(JSON.stringify(chart)); Object.assign(cut.map.layers[0], { maxRows: 1, name: 'Hus' }); const line = 'Hus: ' + t('viz.cut', { rows: '1', total: '2' });
+    assert.equal(creditOf(await (await leaflet.toBlob(cut, 'svg', { width: 800 })).text()), `${line} · ${said}`, 'in the picture'); assert.ok((await leaflet.htmlFor('k2', cut)).includes(line), 'and in the page'); assert.ok(!said.includes('Hus:'));
     const generate = await D.ensure(['docgen'], () => D.require('docgen/generate')); const words = async (body, id) => (await (await generate.generate({ name: 'Rapport', body }, id, 'md')).blob.text());
     const last = await words('# {{datamangd}}\n\nEn text.', by.id); assert.ok(last.trim().endsWith(`${t('raster.field.attribution')}: ${LINE}.*`), last);
     const own = await words('# {{datamangd}}\n\nKälla: {{kreditering}}', by.id); assert.equal(own.split(WHO).length, 2, 'a template that says it says it once');

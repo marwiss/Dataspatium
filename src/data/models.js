@@ -58,8 +58,8 @@
     /** The same prediction as R code. */
     function toRExpr(model) {
       const col = (c) => `df[[${JSON.stringify(c)}]]`;
-      const parts = [String(model.intercept)];
-      for (const t of model.terms) parts.push(t.level === null ? `(${t.coefficient}) * ${col(t.column)}` : `(${t.coefficient}) * (${col(t.column)} == ${JSON.stringify(t.level)})`);
+      const parts = [String(Number(model.intercept))];
+      for (const t of model.terms) parts.push(t.level === null ? `(${Number(t.coefficient)}) * ${col(t.column)}` : `(${Number(t.coefficient)}) * (${col(t.column)} == ${JSON.stringify(t.level)})`);
       const eta = parts.join(' + ');
       return model.kind === 'logistic' ? `plogis(${eta})` : eta;
     }

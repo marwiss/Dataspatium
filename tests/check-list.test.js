@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  const { test } = D.require('tests/harness'); const t = D.require('ui/i18n').t;
+  const { test, restores } = D.require('tests/harness'); restores('kontrollera.every'); const t = D.require('ui/i18n').t;
   const datasets = D.require('data/datasets'); const { start, waitFor } = D.require('tests/person'); const { step } = D.require('tests/open-check');
   const made = [];
   const model = async (name, o = {}) => { const ds = await D.require('io/import').run(D.require('tests/fixtures/ifc').ifcFile(Object.assign({ walls: 2 }, o)), { format: 'model' }, null, name); made.push(ds.id); return ds; };
@@ -52,8 +52,8 @@
     return 'ok';
   }, 60000);
 
-  test('check list: three plain questions over the list, answered by their checks in words, with the check\'s number last (P-2400)', async (assert) => {
-    await D.ensure(['kontrollera']); const p = await start(); const { shell } = p; const { outcome } = D.require('docgen/model-quality');
+  test('check list: three plain questions over the list, which is folded until it is asked for (P-3165), answered by their checks in words, with the check\'s number last (P-2400)', async (assert) => {
+    await D.ensure(['kontrollera']); const folds = D.require('ui/tree').asAtFirst(); const p = await start(); const { shell } = p; const { outcome } = D.require('docgen/model-quality');
     try {
       const five = outcome('rules', { state: 'warn', count: 1, unknown: 0, met: 5, of: 6 }); assert.ok(five.state === 'warn' && five.text.startsWith(t('rulelib.met', { n: 5, of: 6 })), 'how many are met comes first: ' + five.text);
       assert.equal(outcome('rules', { state: 'ok', count: 0, met: 6, of: 6 }).text, t('rulelib.met', { n: 6, of: 6 }) + '.');
@@ -63,6 +63,11 @@
       assert.deepEqual(Array.from(p.see('[data-check-asks]').querySelectorAll('[data-check-ask]')).map((x) => x.getAttribute('data-check-ask')), ['rules', 'file', 'clash']);
       assert.ok(p.see('[data-check-asks]').compareDocumentPosition(p.see('[data-checks-every]')) & 4 && p.see('[data-checks-every] [data-check-row="health"]'), 'the whole list under them');
       assert.ok(said('file').textContent.includes(t('checks.ask.none')), said('file').textContent);
+      // Folded, one press away and one press back; a link to a check opens it at the check.
+      const every = () => p.see('[data-checks-every]'); const shown = (id) => p.see(`[data-check-row="${id}"]`).checkVisibility(); const head = () => every().querySelector('summary');
+      assert.ok(!every().open && !shown('health') && !p.see('[data-checks-run]').checkVisibility() && head().getClientRects().length && head().textContent.trim() === t('kontrollera.checks.back'), `the questions alone, and Alla kontroller folded: ${every().open}, ${shown('health')}, ${head().textContent}`);
+      head().click(); await waitFor(() => shown('health'), 3000, 'the checks'); head().click(); await waitFor(() => !shown('health'), 3000, 'folded again');
+      shell.store.set({ openCheck: { datasetId: ds.id, check: 'rooms' } }); await waitFor(() => every().open && shown('rooms') && p.see('.dm-right [data-card="rooms"]'), 10000, 'the check linked to, in its open list');
       // One press: the check is shown, run, and answers beside the question too.
       await p.press('[data-check-ask="file"]'); await waitFor(() => said('file').getAttribute('data-check-answer'), 60000, 'the answer');
       const state = said('file').getAttribute('data-check-answer'); assert.ok(['ok', 'warn'].includes(state) && said('file').textContent.includes(t('checks.ask.file.' + state)), said('file').textContent);
@@ -75,9 +80,24 @@
       await waitFor(() => p.see('[data-clash-result]'), 60000, 'and is answered without another press (G766)');
       // The tool reads the model while it opens: it is left before the model is taken away.
       await shell.activate('hantera'); await new Promise((r) => setTimeout(r, 500));
-    } finally { await p.leave(); await clean(); }
+    } finally { folds(); await p.leave(); await clean(); }
     return 'ok';
   }, 120000);
+
+  test('check list: a check that breaks is told of in the app\'s words beside its question, not in the program\'s (P-3184)', async (assert) => {
+    await D.ensure(['kontrollera']); const p = await start(); const { shell } = p; const raw = 'Error: no such table: _entities at step 7';
+    try {
+      const ds = await model('Trasiga huset'); await waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 5000, 'the dataset'); shell.store.set({ selectedId: ds.id }); await shell.activate('kontrollera');
+      await waitFor(() => p.see('[data-check-row="health"]'), 20000, 'the list'); await p.press('[data-check-open="health"]');
+      const el = /** @type {any} */ (await waitFor(() => Array.from(p.root.querySelectorAll('.dm-right *')).find((x) => /** @type {any} */ (x).check && /** @type {any} */ (x).check.run), 20000, 'the card with its check'));
+      Object.defineProperty(el, 'check', { configurable: true, value: Object.assign({}, el.check, { ready: Promise.resolve(), run: async () => raw }) });
+      if (shell.closeSheets) shell.closeSheets();
+      await p.press('[data-check-ask="file"]'); const asked = () => p.root.querySelector('[data-check-asked="file"]');
+      await waitFor(() => asked() && asked().getAttribute('data-check-answer') === 'failed', 30000, 'the answer');
+      const said = asked().querySelector('[data-check-said]').textContent; assert.equal(said, t('checks.ask.failed')); assert.ok(!said.includes('table') && said !== 'checks.ask.failed', said);
+    } finally { await p.leave(); await clean(); }
+    return 'ok';
+  }, 60000);
 
   test('check list: the checks in groups with state and day, those chosen run in order, and the place in the list is kept (P-1231)', async (assert) => {
     await D.ensure(['kontrollera']); const p = await start(); const { shell } = p; const row = (id) => p.see(`[data-check-row="${id}"]`); const state = (id) => row(id) && row(id).getAttribute('data-check-state');

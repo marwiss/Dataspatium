@@ -348,7 +348,7 @@ def schema_faults(mod):
             name = getattr(x, "GlobalId", None) or (x.is_a() if x else "")
         except RuntimeError:
             name = ""
-        out[(str(s.get("attribute") or ""), str(name), re.sub(r"#\d+", "#", str(s.get("message")))[:160])] += 1
+        out[(str(s.get("attribute") or ""), str(name), re.sub(r"0x[0-9a-fA-F]+", "0x", re.sub(r"#\d+", "#", str(s.get("message"))))[:160])] += 1
     return out
 
 

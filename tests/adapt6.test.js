@@ -86,6 +86,10 @@
     const said = async (m, i) => { const item = (await of(m))[i]; return [item.chart.vega.state.y.aggregate, (await suggest.preview(item.chart)).includes(t('viz.aggname.sum'))]; };
     assert.deepEqual([await said(single, 0), await said(twice, 0), await said(groups, 0)], [['none', false], ['sum', true], ['sum', true]]);
     const each = (await of(await make('Förslag varsin', [['region', 'text'], ['tal', 'number']], [['A', 1], ['B', 2]])))[0]; assert.deepEqual([each.key, each.chart.vega.state.y.aggregate], ['viz.suggest.each', 'none']);
+    // A colour per value only while there are colours enough to tell them apart (P-3223).
+    const rooms = (/** @type {number} */ n) => make(`Förslag ${n} rum`, [['rum', 'text'], ['area', 'number'], ['inflyttning', 'date']], Array.from({ length: n * 2 }, (_, i) => ['Rum ' + i % n, i + 1, `2026-01-${String(1 + i % 28).padStart(2, '0')}`]));
+    const coloured = async (/** @type {number} */ n) => { const first = (await of(await rooms(n)))[0]; assert.equal(first.key, 'viz.suggest.series'); return first.chart.vega.state.color ? first.chart.vega.state.color.field : null; };
+    assert.deepEqual([await coloured(4), await coloured(64)], ['rum', null]);
     const edges = await of(net);
     const edgesText = await suggest.preview(edges[1].chart);
     assert.ok(edgesText.includes('K') && edgesText.includes('L'), 'the edge types are on the axis');

@@ -10,16 +10,13 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('data/operations-timeseries', ['data/operations', 'data/types', 'data/code-steps'], (ops, types, codeSteps) => {
-    const { define, q, lit } = ops;
+    const { define, q, lit, rstr, remark, rdata, rnames, rcolumn } = ops;
     const NUMERIC = ['integer', 'number'];
     const PERIOD = /period|tid|time|datum|date|ar$|^ar|year|manad|månad|kvartal|quarter/i;
-    const rstr = (s) => JSON.stringify(String(s));
     const list = (v) => (Array.isArray(v) ? v : (v ? [v] : []));
     const count = async (ctx) => Number((await ctx.engine.exec('select count(*) from data'))[0].values[0][0]);
     const partition = (groups) => (groups.length ? `partition by ${groups.map(q).join(', ')} ` : '');
     const key = (column) => `dm_period(${q(column)}, 'auto')`;
-    const rBy = (groups) => (groups.length ? ` |> dplyr::group_by(${groups.map(rstr).map((g) => `dplyr::across(all_of(${g}))`).join(', ')})` : '');
-    const rUn = (groups) => (groups.length ? ' |> dplyr::ungroup()' : '');
     const needNew = (ctx, name) => {
       const n = String(name || '').trim();
       if (!n) throw new Error(D.t('op.err.name.empty'));
@@ -67,21 +64,22 @@
     define({
       id: 'ts_aggregate', group: 'timeseries',
       params: [periodParam, { name: 'to', type: 'select', required: true, options: ['quarter', 'year', 'month'] }, { name: 'columns', type: 'columns', required: true, kinds: NUMERIC }, { name: 'how', type: 'select', required: true, options: ['sum', 'mean', 'last', 'min', 'max'] }, groupParam],
+      /** The rows of the new table, for the step and its SQL: the last value is that of the row with the latest period, and a period that cannot be read is left out. */
+      select(p, values) {
+        const groups = list(p.groups).map(q); const period = `dm_period(${q(p.period)}, ${lit(p.to)})`; const by = [period].concat(groups).join(', ');
+        const fn = { sum: 'sum', mean: 'avg', min: 'min', max: 'max' }[p.how];
+        const selects = [`${period} as ${q(p.period)}`].concat(groups, values.map((v) => (p.how === 'last' ? `${q(v)} as ${q(v)}` : `${fn}(${q(v)}) as ${q(v)}`)), p.how === 'last' ? [`max(${key(p.period)}) as __dm_last`] : []);
+        return `select ${selects.join(', ')} from data where ${period} is not null group by ${by} order by ${by}`;
+      },
       /** The table becomes one row per coarser period and group. */
       async apply(ctx, p) {
         const groups = list(p.groups);
         const values = list(p.columns).filter((c) => { const col = ctx.column(c); return col && NUMERIC.includes(col.type); });
         if (!values.length) throw new Error(D.t('op.ts.err.values'));
-        const fn = { sum: 'sum', mean: 'avg', min: 'min', max: 'max' }[p.how];
-        const pcol = q(p.period);
-        const selects = [`dm_period(${pcol}, ${lit(p.to)}) as ${q(p.period)}`].concat(groups.map(q), values.map((v) => (p.how === 'last' ? `${q(v)} as ${q(v)}` : `${fn}(${q(v)}) as ${q(v)}`)));
-        const last = p.how === 'last' ? `, max(${key(p.period)}) as __dm_last` : '';
-        const where = `where dm_period(${pcol}, ${lit(p.to)}) is not null`;
         const keep = [p.period].concat(groups, values);
-        const by = [`dm_period(${pcol}, ${lit(p.to)})`].concat(groups.map(q)).join(', ');
         await ctx.engine.execMany([
           'drop table if exists __dm_new',
-          `create table __dm_new as select ${selects.join(', ')}${last} from data ${where} group by ${by} order by ${by}`,
+          `create table __dm_new as ${this.select(p, values)}`,
           'drop table data',
           `create table data (${keep.map((c) => { const col = ctx.column(c); return `${q(c)} ${c === p.period ? 'TEXT' : types.sqlType(col.type === 'integer' && p.how === 'mean' ? 'number' : col.type)}`; }).join(', ')})`,
           `insert into data (${keep.map(q).join(', ')}) select ${keep.map(q).join(', ')} from __dm_new`,
@@ -91,15 +89,16 @@
         return { rows: await count(ctx), columns: keep.length };
       },
       toSQL(p) {
-        const groups = list(p.groups); const values = list(p.columns);
-        const fn = { sum: 'SUM', mean: 'AVG', min: 'MIN', max: 'MAX', last: 'MAX' }[p.how];
-        const by = [`dm_period(${q(p.period)}, ${lit(p.to)})`].concat(groups.map(q)).join(', ');
-        return [`CREATE TABLE __dm_new AS SELECT dm_period(${q(p.period)}, ${lit(p.to)}) AS ${q(p.period)}, ${groups.map(q).concat(values.map((v) => `${fn}(${q(v)}) AS ${q(v)}`)).join(', ')} FROM data GROUP BY ${by};`, 'DROP TABLE data;', 'ALTER TABLE __dm_new RENAME TO data;'];
+        return [`CREATE TABLE __dm_new AS ${this.select(p, list(p.columns))};`].concat(p.how === 'last' ? ['ALTER TABLE __dm_new DROP COLUMN __dm_last;'] : [], ['DROP TABLE data;', 'ALTER TABLE __dm_new RENAME TO data;']);
       },
       toR(p) {
-        const groups = list(p.groups); const values = list(p.columns);
-        const fn = { sum: 'sum(.x, na.rm = TRUE)', mean: 'mean(.x, na.rm = TRUE)', min: 'min(.x, na.rm = TRUE)', max: 'max(.x, na.rm = TRUE)', last: 'dplyr::last(.x)' }[p.how];
-        return `df[[${rstr(p.period)}]] <- dm_period(df[[${rstr(p.period)}]], ${rstr(p.to)})\ndf <- df |> dplyr::group_by(dplyr::across(all_of(c(${[p.period].concat(groups).map(rstr).join(', ')})))) |> dplyr::summarise(dplyr::across(all_of(c(${values.map(rstr).join(', ')})), ~ ${fn}), .groups = "drop")`;
+        const period = `df[[${rstr(p.period)}]]`; const by = rnames([p.period].concat(list(p.groups)));
+        // The last value is the one of the latest period, taken before the periods become the coarser ones.
+        const fn = p.how === 'last' ? 'dplyr::first(.x)' : `if (all(is.na(.x))) NA else ${p.how}(.x, na.rm = TRUE)`;
+        return (p.how === 'last' ? `df <- df[order(dm_period(${period}), decreasing = TRUE, method = "radix"), , drop = FALSE]\n` : '') + `${period} <- dm_period(${period}, ${rstr(p.to)})
+df <- df[!is.na(${period}), , drop = FALSE] |> dplyr::group_by(dplyr::across(dplyr::all_of(${by}))) |> dplyr::summarise(dplyr::across(dplyr::all_of(${rnames(list(p.columns))}), ~ ${fn}), .groups = "drop") |> as.data.frame()
+df <- df[do.call(order, c(unname(as.list(df[${by}])), list(na.last = FALSE, method = "radix"))), , drop = FALSE]
+row.names(df) <- NULL`;
       },
     });
 
@@ -121,10 +120,8 @@
       async apply(ctx, p) { const name = needNew(ctx, p.name); return addFrom(ctx, name, 'number', this.select(p)); },
       toSQL(p) { return sqlFrom(p.name, 'number', this.select(p)); },
       toR(p) {
-        const groups = list(p.groups);
-        const k = p.compare === 'year' ? 'dm_periods_per_year(df[[' + rstr(p.period) + ']])' : '1';
-        const prev = `dplyr::lag(.data[[${rstr(p.column)}]], ${k})`;
-        return `df <- df |> dplyr::arrange(.data[[${rstr(p.period)}]])${rBy(groups)} |> dplyr::mutate(${q(p.name)} = ${p.mode === 'absolute' ? `.data[[${rstr(p.column)}]] - ${prev}` : `(.data[[${rstr(p.column)}]] - ${prev}) * 100 / ${prev}`})${rUn(groups)}`;
+        const x = rdata(p.column); const change = (now, then) => (p.mode === 'absolute' ? `${now} - ${then}` : `(${now} - ${then}) * 100 / dplyr::na_if(as.numeric(${then}), 0)`);
+        return rcolumn(p.name, list(p.groups), p.compare === 'year' ? change(x, `dm_year_before(${x}, ${rdata(p.period)})`) : `dm_in_order(${x}, by = dm_period(${rdata(p.period)}), function(v) ${change('v', 'dplyr::lag(v)')})`);
       },
     });
 
@@ -146,10 +143,7 @@
         return addFrom(ctx, name, 'number', this.select(p), D.t('op.ts.index.description', { base }));
       },
       toSQL(p) { return sqlFrom(p.name, 'number', this.select(p)); },
-      toR(p) {
-        const groups = list(p.groups);
-        return `df <- df${rBy(groups)} |> dplyr::mutate(${q(p.name)} = .data[[${rstr(p.column)}]] * 100 / mean(.data[[${rstr(p.column)}]][startsWith(as.character(dm_period(.data[[${rstr(p.period)}]])), ${rstr(String(p.base).trim())})], na.rm = TRUE))${rUn(groups)}`;
-      },
+      toR: (p) => rcolumn(p.name, list(p.groups), `${rdata(p.column)} * 100 / dplyr::na_if(mean(${rdata(p.column)}[startsWith(dm_period(${rdata(p.period)}), ${rstr(String(p.base).trim())})], na.rm = TRUE), 0)`),
     });
 
     define({
@@ -166,11 +160,7 @@
       },
       async apply(ctx, p) { const name = needNew(ctx, p.name); return addFrom(ctx, name, 'number', this.select(p)); },
       toSQL(p) { return sqlFrom(p.name, 'number', this.select(p)); },
-      toR(p) {
-        const groups = list(p.groups);
-        const w = Math.max(2, Math.trunc(Number(p.window) || 3));
-        return `df <- df |> dplyr::arrange(.data[[${rstr(p.period)}]])${rBy(groups)} |> dplyr::mutate(${q(p.name)} = as.numeric(stats::filter(.data[[${rstr(p.column)}]], rep(1 / ${w}, ${w}), sides = ${p.centered ? 2 : 1})))${rUn(groups)}`;
-      },
+      toR: (p) => rcolumn(p.name, list(p.groups), `dm_in_order(${rdata(p.column)}, by = dm_period(${rdata(p.period)}), function(v) dm_moving(v, ${Math.max(2, Math.trunc(Number(p.window) || 3))}${p.centered ? ', centered = TRUE' : ''}))`),
     });
 
     /** The R function that decomposes every series with stl and adds trend, seasonal and adjusted columns. */
@@ -188,7 +178,7 @@
         '  for (g in unique(grupper)) {',
         '    rader <- which(grupper == g)',
         `    x <- df[[${rstr(p.column)}]][rader]`,
-        `    if (length(x) < 2 * ${f} || anyNA(x)) next`,
+        `    if (length(x) <= 2 * ${f} || anyNA(x)) next`,
         // The season is counted by place, so a series with a period missing or twice would get the wrong months.
         `    dag <- dm_period_date(df[[${rstr(p.period)}]][rader])`,
         '    manad <- as.integer(substr(dag, 1, 4)) * 12 + as.integer(substr(dag, 6, 7))',
@@ -223,8 +213,8 @@
         result.tmp.terminate();
         return { rows: result.rowCount, columns: result.columns.map((c) => c.name), sample: result.sample, log: result.log };
       },
-      toSQL: (p) => ['-- ' + D.t('code.step.sql.note', { lang: 'R' })].concat(seasonalCode(p).split('\n').map((l) => '-- ' + l)),
-      toR: (p) => `df <- (${seasonalCode(p)})(df)`,
+      toSQL: (p) => ['-- ' + D.t('code.step.sql.note', { lang: 'R' })].concat(remark('-- ', seasonalCode(p))),
+      toR: (p) => `df <- (${seasonalCode(p)})(df)\nrow.names(df) <- NULL`,
     });
 
     return { seasonalCode };

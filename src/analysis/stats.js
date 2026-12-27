@@ -168,7 +168,7 @@
     const Py = {
       trend(p, ds) {
         return ['import numpy as np', 'import pandas as pd', `df = dm_read(${str(nameOf(ds))})`,
-          `d = pd.DataFrame({"period": df[${str(p.period)}].astype(str), "varde": pd.to_numeric(df[${str(p.value)}], errors="coerce")}).dropna()`,
+          `d = pd.DataFrame({"period": dm_period(df[${str(p.period)}]), "varde": pd.to_numeric(df[${str(p.value)}], errors="coerce")}).dropna()`,
           `g = d.groupby("period", as_index=False)["varde"].${p.fn === 'sum' ? 'sum' : 'mean'}().sort_values("period")`,
           't = np.arange(1, len(g) + 1)',
           'lutning, start = np.polyfit(t, g["varde"].astype(float), 1)',
@@ -202,18 +202,20 @@
       test(p, ds) {
         const head = ['import pandas as pd', 'from scipy import stats', `df = dm_read(${str(nameOf(ds))})`];
         const v = str(p.value); const g = str(p.group);
-        const two = [`grupper = [d[${v}].dropna() for _, d in df.groupby(${g})]`];
+        const two = [`par = [(k, d[${v}].dropna()) for k, d in df.groupby(${g})]`, 'par = [(k, x) for k, x in par if len(x)]', 'grupper = [x for _, x in par]'];
+        // As R says it: two groups are compared, not the first two of many.
+        const only = two.concat(['if len(grupper) != 2:', '    raise ValueError("grouping factor must have exactly 2 levels")']);
         const finish = (call, extra = '') => [`test = ${call}`, 'print(test)', `resultat = pd.DataFrame([{"statistika": float(test.statistic), "p": float(test.pvalue)${extra}}])`, 'matt = {"p": float(test.pvalue)}'];
         switch (p.test) {
           case 't_one': return head.concat(finish(`stats.ttest_1samp(df[${v}].dropna(), ${Number(p.mu) || 0})`)).join('\n');
           case 't_paired': return head.concat([`d = df[[${v}, ${str(p.value2)}]].dropna()`], finish(`stats.ttest_rel(d[${v}], d[${str(p.value2)}])`)).join('\n');
-          case 'wilcox': return head.concat(two, finish('stats.mannwhitneyu(grupper[0], grupper[1])')).join('\n');
+          case 'wilcox': return head.concat(only, finish('stats.mannwhitneyu(grupper[0], grupper[1])')).join('\n');
           case 'kruskal': return head.concat(two, finish('stats.kruskal(*grupper)')).join('\n');
           case 'anova': return head.concat(two, finish('stats.f_oneway(*grupper)')).join('\n');
           default: {
             const out = finish('stats.ttest_ind(grupper[0], grupper[1], equal_var=False)', ', "skattning": float(grupper[0].mean()), "skattning2": float(grupper[1].mean())');
-            out[out.length - 1] = `matt = {"p": float(test.pvalue), "grupper": [str(k) for k, _ in df.groupby(${g})]}`;
-            return head.concat(two, out).join('\n');
+            out[out.length - 1] = `matt = {"p": float(test.pvalue), "grupper": [str(k) for k, _ in par]}`;
+            return head.concat(only, out).join('\n');
           }
         }
       },
@@ -322,6 +324,7 @@ ${src}
       // A package that could not be fetched (a refusal, no network) shows itself as a function R does not know.
       const lacking = failed && lang === 'r' && /could not find function|there is no package/.test(failed.text) ? D.require('engines/r/remote-packages').missing(D.require('engines/r/packages').referenced(src)) : [];
       if (lacking.length) throw Object.assign(new Error(D.t('stats.err.package', { names: lacking.join(', ') })), { lacking });
+      if (failed && tool === 'trend' && /no rows to aggregate|expected non-empty vector/.test(failed.text)) throw new Error(D.t('stats.err.period'));
       if (failed) throw new Error(/exactly 2 levels|grouping factor/.test(failed.text) ? D.t('stats.err.two.groups') : failed.text);
       const text = res.entries.filter((e) => e.kind === 'stdout').map((e) => e.text).join('');
       const at = text.lastIndexOf(MARK);

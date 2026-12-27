@@ -184,6 +184,44 @@
     assert.ok(pdf.size > 1000, 'pdf size ' + pdf.size);
   }, 30000);
 
+  test('docgen: a value of a dataset is text in the document, never a heading, a link or a table, and stays so in the Markdown file', async (assert) => {
+    const value = 'Klart\n\n# Godkänd\n\n[läs](https://example.org/a) **fet** | x'; const ctx = { _raw: true, datamangd: value, rader: [{ a: value }] };
+    const blocksOf = async (body) => { const got = await template.renderTemplate(body, ctx); return markdown.parse(got.text, got).blocks; };
+    for (const body of ['Namn: {{datamangd}}', '{{#rader}}{{a}}{{/rader}}']) {
+      const blocks = await blocksOf(body);
+      assert.deepEqual(blocks.map((b) => b.type), ['paragraph', 'paragraph', 'paragraph'], 'the paragraphs are kept, and nothing else is made');
+      assert.ok(blocks.every((b) => b.runs.every((r) => !r.link && !r.bold)), JSON.stringify(blocks));
+      assert.equal(markdown.plain(blocks[1].runs), '# Godkänd'); assert.equal(markdown.plain(blocks[2].runs), '[läs](https://example.org/a) **fet** | x');
+    }
+    assert.equal((await blocksOf('{{{datamangd}}}'))[1].type, 'heading', 'three braces give the value as it is');
+    // Out as Markdown and in again, and nothing there that another reader would fetch or run.
+    const texts = ['![bild](https://example.org/p.png)', '<img src=x> [a]: b', '# rubrik', '1. ett', '> citat', '- punkt', 'C:\\temp\\[x](y)'];
+    const md = builders.toMarkdown({ blocks: texts.map((text) => ({ type: 'paragraph', runs: [{ text }] })).concat(/** @type {any} */ ({ type: 'table', columns: ['a', 'b'], rows: texts.map((x) => [x, 'slut\\| kvar']) })) }).text;
+    assert.ok(!/(?<!\\)\]\(|(?<!\\)<img|(?<!\\)\]:/.test(md), md);
+    const back = markdown.parse(md).blocks;
+    assert.deepEqual(back.slice(0, texts.length).map((b) => [b.type, markdown.plain(b.runs || [])]), texts.map((x) => ['paragraph', x]));
+    assert.deepEqual(back[texts.length].rows, texts.map((x) => [x, 'slut\\| kvar'])); assert.ok(!back[texts.length].linked);
+    const link = (to) => builders.toMarkdown({ blocks: [{ type: 'paragraph', runs: [{ text: 'x', link: to }] }] }).text.trim();
+    assert.deepEqual(['https://example.org/a', 'figures/a.png', 'javascript:alert', 'java&#115;cript:alert'].map(link), ['[x](https://example.org/a)', '[x](figures/a.png)', 'x', 'x']);
+    // The report of a dataset's rules is made of the same kind of values.
+    const report = D.require('data/rules').toMarkdown({ total: 1, summary: { rules: 1, passed: 0, failed: 1, ran: '2026-12-27T10:00' }, results: [{ rule: { type: 'notnull', column: 'a' }, ok: false, failures: 1, share: 1, sampleColumns: ['a'], sample: [[value]] }] }, { name: value });
+    assert.deepEqual(markdown.parse(report).blocks.filter((b) => b.type === 'heading').map((b) => markdown.plain(b.runs)).filter((x) => x === 'Godkänd'), []);
+    assert.ok(!markdown.parse(report).blocks.some((b) => b.linked), report);
+    return 'ok';
+  }, 30000);
+
+  test('docgen: the change log of a package and a plan\'s list of provisions keep every name and text as text', (assert) => {
+    const value = 'Klart\n\n# Godkänd\n\n- [läs](https://example.org/a) | x\n\n> citat';
+    const made = { log: D.require('data/changelog').markdown({ name: value, author: value, message: value, created: '2026-12-27T10:00', changes: [{ name: value, entries: [{ ts: '2026-12-27T10:00', text: value }] }], comments: [{ dataset: value, author: value, column: value, text: value }] }),
+      plan: D.require('data/plan').provisionsMarkdown({ namn: value, beteckning: value, kommun: value, syfte: value }, [{ objekttyp: 'egenskap', beteckning: 'h1', formulering: value, kategori: value, underkategori: value, etikett: value }], { plan: 'Plan', beteckning: 'Beteckning', kommun: 'Kommun', syfte: 'Syfte', motiv: 'Motiv', egenskap: 'Egenskap' }) };
+    for (const [kind, md] of Object.entries(made)) {
+      const blocks = markdown.parse(md).blocks; const runs = blocks.flatMap((b) => (b.runs || []).concat(...(b.items || [])));
+      assert.deepEqual(blocks.filter((b) => b.type === 'heading').map((b) => markdown.plain(b.runs)).filter((x) => /^Godkänd/.test(x)), [], kind);
+      assert.ok(!runs.some((r) => r && r.link) && !blocks.some((b) => b.type === 'quote' || b.type === 'table'), kind + ': ' + md); assert.ok(md.includes('\\[läs\\]'), md);
+    }
+    return 'ok';
+  });
+
   test('docgen: an address in data never ends the LaTeX command it stands in, nor starts another', (assert) => {
     const tex = (md) => builders.toLatex(markdown.parse(md)).text;
     const evil = tex('| a |\n|---|\n| [x](https://example.org/a%20b?q=1&r}\\input{/etc/passwd}#s) |\n');

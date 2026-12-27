@@ -155,6 +155,9 @@
       return !measures.length || measures.some((c) => !isAggregated(c));
     }
 
+    /** The name of a count beside the columns, none of theirs. @param {any[]} columns */
+    const countName = (columns) => { let name = 'antal'; while ((columns || []).some((c) => c.name === name)) name = '_' + name; return name; };
+
     /**
      * Data request for viz/data. Aggregates in SQL when the chart only needs aggregated measures and
      * the dataset is larger than maxRows.
@@ -167,7 +170,7 @@
       for (const key of ['x', 'y', 'color', 'size', 'facet']) {
         const ch = state[key];
         if (!ch) continue;
-        if (isAggregated(ch)) { const as = ch.aggregate === 'count' && !ch.field ? 'antal' : `${ch.aggregate}_${ch.field}`; aggregates.push({ field: ch.field, fn: ch.aggregate, as }); aliases[key] = as; }
+        if (isAggregated(ch)) { const as = ch.aggregate === 'count' && !ch.field ? countName(columns) : `${ch.aggregate}_${ch.field}`; aggregates.push({ field: ch.field, fn: ch.aggregate, as }); aliases[key] = as; }
         else if (ch.field && !groupBy.includes(ch.field)) groupBy.push(ch.field);
       }
       return Object.assign(base, { groupBy, aggregates, aliases });
@@ -203,18 +206,22 @@
       return spec;
     }
 
+    /** A column's name as a field in Vega-Lite, where a dot, a bracket or a quote in it otherwise leads into the value (Pop. 2024, Yta [m2]). @param {any} name */
+    const path = (name) => String(name).replace(/[\\.[\]'"]/g, '\\$&');
+    /** The column's name again. @param {any} field */
+    const plain = (field) => String(field).replace(/\\([\\.[\]'"])/g, '$1');
     function encode(ch, options = {}) {
       if (!ch) return null;
       const out = { type: ch.type };
-      if (ch.field) out.field = ch.field;
-      if (options.alias) { out.field = options.alias; }
+      if (ch.field) out.field = path(ch.field);
+      if (options.alias) { out.field = path(options.alias); }
       else if (isAggregated(ch)) out.aggregate = ch.aggregate === 'mean' ? 'mean' : ch.aggregate;
       if (ch.aggregate === 'count' && !ch.field && !options.alias) { delete out.field; out.aggregate = 'count'; }
       if (ch.bin) out.bin = typeof ch.bin === 'object' ? ch.bin : { maxbins: 30 };
       if (ch.timeUnit && ch.type === 'temporal') out.timeUnit = ch.timeUnit;
       if (ch.sort) out.sort = ch.sort;
       // Swedish axis titles instead of Vega-Lite's "Sum of x" / "x (binned)".
-      const title = ch.title || (isAggregated(ch) ? aggregateTitle(ch) : (ch.bin ? ch.field : undefined));
+      const title = ch.title || (isAggregated(ch) ? aggregateTitle(ch) : (ch.bin || path(ch.field) !== String(ch.field) ? ch.field : undefined));
       if (title) out.title = title;
       if (ch.format) out.axis = Object.assign(out.axis || {}, { format: ch.format });
       return out;
@@ -267,18 +274,18 @@
       const enc = { longitude: { field: '__lon', type: 'quantitative' }, latitude: { field: '__lat', type: 'quantitative' } };
       const legend = state.legend === 'none' ? null : { orient: state.legend || 'right' };
       const numberFormat = state.yFormat ? { format: state.yFormat } : {};
-      if (state.size && state.size.field) enc.size = { field: state.size.field, type: 'quantitative', title: state.size.title || state.size.field, scale: { range: [16, 900], zero: true }, legend: legend ? Object.assign({}, legend, numberFormat) : null };
+      if (state.size && state.size.field) enc.size = { field: path(state.size.field), type: 'quantitative', title: state.size.title || state.size.field, scale: { range: [16, 900], zero: true }, legend: legend ? Object.assign({}, legend, numberFormat) : null };
       if (state.color && state.color.field) {
-        const color = { field: state.color.field, type: state.color.type, title: state.color.title || state.color.field, legend: legend ? Object.assign({}, legend, state.color.type === 'quantitative' ? numberFormat : {}) : null };
+        const color = { field: path(state.color.field), type: state.color.type, title: state.color.title || state.color.field, legend: legend ? Object.assign({}, legend, state.color.type === 'quantitative' ? numberFormat : {}) : null };
         if (color.type === 'quantitative' || state.colorScheme === 'sequential') color.scale = { scheme: 'dataspatium-seq' };
         if (state.colorScheme === 'diverging') color.scale = { scheme: 'dataspatium-div' };
         enc.color = color;
       }
       const tips = [];
-      if (state.facet && state.facet.field) tips.push({ field: state.facet.field, type: 'nominal', title: state.facet.title || state.facet.field });
+      if (state.facet && state.facet.field) tips.push({ field: path(state.facet.field), type: 'nominal', title: state.facet.title || state.facet.field });
       for (const key of ['color', 'size']) {
         const ch = state[key];
-        if (ch && ch.field && !tips.some((tp) => tp.field === ch.field)) tips.push(Object.assign({ field: ch.field, type: ch.type, title: ch.title || ch.field }, ch.type === 'quantitative' ? numberFormat : {}));
+        if (ch && ch.field && !tips.some((tp) => tp.field === path(ch.field))) tips.push(Object.assign({ field: path(ch.field), type: ch.type, title: ch.title || ch.field }, ch.type === 'quantitative' ? numberFormat : {}));
       }
       if (tips.length) enc.tooltip = tips;
       const pointLayer = { mark: { type: 'circle', opacity: 0.85, stroke: tokens.background, strokeWidth: 0.5, size: 60 }, encoding: enc };
@@ -315,7 +322,7 @@
         spec.height = data.height !== undefined ? data.height : (state.height || 480);
         spec.projection = geo.isProjected(geometries) ? { type: 'identity', reflectY: true } : lonLatProjection(geo.bounds(geometries));
         spec.mark = { type: 'geoshape', stroke: theme.tokens().background, strokeWidth: 0.6 };
-        if (geomField) enc.shape = { field: geomField, type: 'geojson' };
+        if (geomField) enc.shape = { field: path(geomField), type: 'geojson' };
         if (state.color && state.color.field) {
           const color = encode(state.color, { alias: aliases.color });
           color.scale = { scheme: state.colorScheme === 'diverging' ? 'dataspatium-div' : 'dataspatium-seq' };
@@ -323,8 +330,8 @@
           enc.color = color;
         }
         const tips = [];
-        if (state.y && state.y.field) tips.push({ field: state.y.field, type: 'nominal', title: state.y.title || state.y.field });
-        if (state.color && state.color.field) tips.push(Object.assign({ field: state.color.field, type: state.color.type, title: state.color.title || state.color.field }, state.yFormat ? { format: state.yFormat } : {}));
+        if (state.y && state.y.field) tips.push({ field: path(state.y.field), type: 'nominal', title: state.y.title || state.y.field });
+        if (state.color && state.color.field) tips.push(Object.assign({ field: path(state.color.field), type: state.color.type, title: state.color.title || state.color.field }, state.yFormat ? { format: state.yFormat } : {}));
         if (tips.length) enc.tooltip = tips;
         spec.encoding = enc;
         return spec;
@@ -400,7 +407,7 @@
       const rows = alone ? { transform: [{ joinaggregate: [{ op: 'count', as: '__bar_rows' }], groupby: [...new Set([category.field, color, enc.facet && enc.facet.field].filter(Boolean))] }] } : {};
       if (alone) encoding.text.condition.test = `datum.__bar_rows < 2 && ${encoding.text.condition.test}`;
       if (parts) {
-        const fill = `scale('color', datum[${JSON.stringify(color)}])`; const [a, b] = [JSON.stringify(tokens.background), JSON.stringify(tokens.text)];
+        const fill = `scale('color', datum[${JSON.stringify(plain(color))}])`; const [a, b] = [JSON.stringify(tokens.background), JSON.stringify(tokens.text)];
         encoding.color = { value: { expr: `contrast(${fill}, ${a}) > contrast(${fill}, ${b}) ? ${a} : ${b}` } };
         encoding[value] = Object.assign({}, enc[value], { bandPosition: 0.5 });
         return { mark: { type: 'text', align: 'center', baseline: 'middle' }, encoding };
@@ -414,7 +421,7 @@
      */
     function labelFits(value, category, text) {
       const axis = value === 'x' ? 'y' : 'x'; const band = category && ['nominal', 'ordinal'].includes(category.type) && !category.bin;
-      const name = text.aggregate === 'count' && !text.field ? '__count' : (text.aggregate ? text.aggregate + '_' : '') + text.field;
+      const name = text.aggregate === 'count' && !text.field ? '__count' : (text.aggregate ? text.aggregate + '_' : '') + plain(text.field);
       const at = (/** @type {string} */ s) => `datum[${JSON.stringify(name + s)}]`; const wide = `6 * length(format(${at('')}, ${JSON.stringify(text.format)}))`;
       const part = `abs(scale('${value}', ${at('_end')}) - scale('${value}', ${at('_start')}))`;
       const tests = [`!(isValid(${at('_end')}) && ${part} < ${value === 'x' ? wide : 12})`];
@@ -426,7 +433,7 @@
     /** Vega-Lite stands the names under a chart on end, however few they are: they lie down when all have room beside each other. */
     function lieDown(x, rows, width) {
       if (!x || !x.field || x.bin || x.timeUnit || !['nominal', 'ordinal'].includes(x.type) || !rows || !rows.length) return;
-      const names = new Set(rows.map((r) => String(r[x.field]))); const longest = Array.from(names).reduce((n, s) => Math.max(n, s.length), 0);
+      const names = new Set(rows.map((r) => String(r[plain(x.field)]))); const longest = Array.from(names).reduce((n, s) => Math.max(n, s.length), 0);
       if (names.size * (longest * 6.5 + 10) <= (Number(width) || 480)) x.axis = Object.assign({ labelAngle: 0 }, x.axis || {});
     }
     /**
@@ -475,6 +482,7 @@
       }
       if (state.trend && state.trend !== 'none' && (type.mark === 'point' || type.mark === 'line') && catEnc && catEnc.type === 'quantitative' && catEnc.field && valueEnc.field && !valueEnc.aggregate) {
         const transform = state.trend === 'loess' ? { loess: valueEnc.field, on: catEnc.field } : { regression: valueEnc.field, on: catEnc.field, method: 'linear' };
+        if (path(plain(catEnc.field)) !== plain(catEnc.field) || path(plain(valueEnc.field)) !== plain(valueEnc.field)) transform.as = [plain(catEnc.field), plain(valueEnc.field)];
         const groupColor = enc.color && enc.color.field && enc.color.type !== 'quantitative';
         if (groupColor) transform.groupby = [enc.color.field];
         out.push({
@@ -503,12 +511,17 @@
         return problems;
       }
       if (!state.x || !state.x.field) problems.push(D.t('viz.problem.x'));
-      if (type.y !== 'count' && (!state.y || !state.y.field)) problems.push(D.t('viz.problem.y'));
+      // A count needs no column: how many rows each value has.
+      if (type.y !== 'count' && (!state.y || (!state.y.field && state.y.aggregate !== 'count'))) problems.push(D.t('viz.problem.y'));
       if (type.id === 'boxplot' && state.y && state.y.field && state.y.type !== 'quantitative') problems.push(D.t('viz.problem.number'));
       if (type.id === 'heatmap' && (!state.color || !state.color.field)) problems.push(D.t('viz.problem.color'));
+      // The least above the most would turn the axis round (applyAxes sets them on an axis of numbers only).
+      const wrong = (ch, low, high) => !!ch && ch.type === 'quantitative' && isNum(low) && isNum(high) && Number(low) >= Number(high);
+      if (type.mark !== 'arc' && wrong(state.y, state.yMin, state.yMax)) problems.push(D.t('viz.problem.limits.y'));
+      if (wrong(state.x, state.xMin, state.xMax)) problems.push(D.t('viz.problem.limits.x'));
       return problems;
     }
 
-    return { CHART_TYPES, AGGREGATES, TIME_UNITS, NUMBER_FORMATS: locale.NUMBER_FORMATS, fieldType, typeOf, channel, defaultState, switchType, panels, toSpec, dataRequest, needsRawRows, validate, aggregateFor, isAggregated, isProjected, lonLatProjection, basemapOf, feature };
+    return { CHART_TYPES, AGGREGATES, TIME_UNITS, NUMBER_FORMATS: locale.NUMBER_FORMATS, fieldType, typeOf, channel, defaultState, switchType, panels, toSpec, dataRequest, needsRawRows, validate, aggregateFor, isAggregated, isNum, isProjected, lonLatProjection, basemapOf, feature };
   });
 })();

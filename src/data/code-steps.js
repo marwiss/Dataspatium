@@ -85,8 +85,8 @@
           result.tmp.terminate();
           return { rows: result.rowCount, columns: result.columns.map((c) => c.name), types: result.columns.map((c) => c.type), sample: result.sample, log: result.log };
         },
-        toSQL: (p) => ['-- ' + D.t('code.step.sql.note', { lang: LABEL[lang] })].concat(String(p.code).split('\n').map((l) => '-- ' + l)),
-        toR: (p) => (lang === 'r' ? `df <- (${String(p.code).trim()})(df)` : ['# ' + D.t('code.step.r.note')].concat(String(p.code).split('\n').map((l) => '# ' + l)).join('\n')),
+        toSQL: (p) => ['-- ' + D.t('code.step.sql.note', { lang: LABEL[lang] })].concat(ops.remark('-- ', p.code)),
+        toR: (p) => (lang === 'r' ? `df <- (${String(p.code).trim()})(df)\nrow.names(df) <- NULL` : `# ${D.t('code.step.r.note')}\n${ops.remark('# ', p.code)}`),
       });
     }
 

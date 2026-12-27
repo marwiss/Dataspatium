@@ -79,12 +79,14 @@
       const fmt = formatsFor(doc).find((f) => f.id === format);
       if (!fmt) throw new Error(D.t('err.unknown.format', { format }));
       const { ast, ctx, problems, cleaned } = await buildAst(doc, datasetId, options);
-      const wanted = [options.title || markdown.title(ast) || doc.name, options.filename || `${doc.name} ${ctx.datamangd}${ctx.grupp ? ' ' + ctx.grupp : ''}`].map(String);
+      // The names outside the text, without the marks that make a context's values literal in it.
+      const bare = (/** @type {any} */ v) => (ctx._raw ? String(v || '') : markdown.unescaped(v || ''));
+      const wanted = [options.title || markdown.title(ast) || doc.name, options.filename || `${doc.name} ${bare(ctx.datamangd)}${ctx.grupp ? ' ' + bare(ctx.grupp) : ''}`].map(String);
       const [title, baseName] = ctx._clean ? await ctx._clean(wanted) : wanted;
       if (cleaned && !options.reviewed) problems.push(cleanedWords(doc, cleaned));
       let blob;
       if (format === 'html') blob = new Blob([builders.toHtml(ast, { title })], { type: fmt.mime });
-      else if (format === 'docx') blob = await office.toDocx(ast, { title, description: D.t('doc.created.from', { name: ctx.datamangd }) });
+      else if (format === 'docx') blob = await office.toDocx(ast, { title, description: D.t('doc.created.from', { name: bare(ctx.datamangd) }) });
       else if (format === 'xlsx') blob = await workbook(ctx._tables);
       else if (format === 'pdf') blob = await office.toPdf(ast, { title });
       else if (format === 'md') {
@@ -123,7 +125,8 @@
       const free = (name) => { let n = files.safeName(name); for (let k = 2; taken.has(n.toLowerCase()); k++) n = `${files.safeName(name).slice(0, 74)} (${k})`; taken.add(n.toLowerCase()); return n; };
       // The groups' values name the files and stand in the manifest, so they are cleaned with a document made for a handover.
       const clean = doc.context ? await handoverCleaner(doc, datasetId, options) : null;
-      const shown = clean ? await clean(values.map(String)) : values;
+      const of = (await D.require('data/datasets').columns(datasetId)).find((c) => c.name === options.groupColumn); const named = values.map((v) => vizData.labelOf(v, of ? of.type : ''));
+      const shown = clean ? await clean(named) : named;
       const docName = clean ? (await clean([String(doc.name)]))[0] : doc.name;
       let done = 0; let cleaned = 0;
       for (const [at, value] of values.entries()) {

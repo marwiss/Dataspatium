@@ -74,8 +74,8 @@
         }
         return { rows: repaired + removed, repaired, removed };
       },
-      toSQL: (p) => [`-- ${D.t('op.geo_repair.code', { column: p.column })}`],
-      toR: (p) => `# ${D.t('op.geo_repair.code', { column: p.column })}`,
+      toSQL: (p) => [ops.remark('-- ', D.t('op.geo_repair.code', { column: p.column }))],
+      toR: (p) => ops.remark('# ', D.t('op.geo_repair.code', { column: p.column })),
     });
 
     ops.define({
@@ -107,8 +107,8 @@
         }
         return { rows: done };
       },
-      toSQL: (p) => [`-- ${D.t('op.geo_from_system.code', { crs: p.crs })}`],
-      toR: (p) => `# ${D.t('op.geo_from_system.code', { crs: p.crs })}\npts <- sf::st_as_sf(df, coords = c(${JSON.stringify(p.xColumn)}, ${JSON.stringify(p.yColumn)}), crs = ${Number(p.crs)})\npts <- sf::st_transform(pts, 4326)`,
+      toSQL: (p) => [ops.remark('-- ', D.t('op.geo_from_system.code', { crs: p.crs }))],
+      toR: (p) => ops.remark('# ', D.t('op.geo_from_system.code', { crs: p.crs })) + `\npts <- sf::st_as_sf(df, coords = c(${JSON.stringify(p.xColumn)}, ${JSON.stringify(p.yColumn)}), crs = ${Number(p.crs)})\npts <- sf::st_transform(pts, 4326)`,
     });
 
     ops.define({
@@ -120,8 +120,8 @@
         const rows = await ctx.engine.run(`update data set ${c} = dm_mask_personal(${c}) where dm_has_personal(${c})${p.where ? ` and (${p.where})` : ''}`);
         return { rows };
       },
-      toSQL: (p) => [`-- ${D.t('op.mask_personal.code', { column: p.column })}`],
-      toR: (p) => `# ${D.t('op.mask_personal.code', { column: p.column })}`,
+      toSQL: (p) => [ops.remark('-- ', D.t('op.mask_personal.code', { column: p.column }))],
+      toR: (p) => ops.remark('# ', D.t('op.mask_personal.code', { column: p.column })),
     });
 
     ops.define({
@@ -134,7 +134,7 @@
         return { rows: await ctx.engine.run(`update data set ${q(p.column)} = ? where ${p.where}`, [value]) };
       },
       toSQL: (p) => [`UPDATE data SET ${q(p.column)} = ${p.value === null || p.value === undefined || p.value === '' ? 'NULL' : "'" + String(p.value).replace(/'/g, "''") + "'"} WHERE ${p.where};`],
-      toR: (p) => `# ${D.t('code.sql.expr', { expression: p.where })}`,
+      toR: (p) => `df$${ops.rstr(p.column)}[dm_sql(df, ${ops.rstr(p.where)}) %in% TRUE] <- ${p.value === null || p.value === undefined || p.value === '' ? 'NA' : `dm_value(df$${ops.rstr(p.column)}, ${ops.rstr(p.value)})`}`,
     });
 
     // The text goes in like any other change: it can be undone, and it is in the dataset's log. The list of documents is in the
@@ -164,8 +164,8 @@
         await ctx.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['documents', JSON.stringify(handle.meta.documents)]);
         return { rows };
       },
-      toSQL: (p) => [`-- ${D.t('op.ocr_text.code', { document: p.document })}`],
-      toR: (p) => `# ${D.t('op.ocr_text.code', { document: p.document })}`,
+      toSQL: (p) => [ops.remark('-- ', D.t('op.ocr_text.code', { document: p.document }))],
+      toR: (p) => ops.remark('# ', D.t('op.ocr_text.code', { document: p.document })),
     });
 
     return { repairGeometry };

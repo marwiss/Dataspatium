@@ -4,19 +4,19 @@
  * Tests of the model view's head, bar and inspector (F585 d, F586 a, B-150, B-151): the head has only the name, its count and the
  * tabs 3D, 2D, STEP-kod and Tabell; the view bar has the modelling tools at its start (no Modellera), the navigation in the middle
  * and the menus Visa, Granska and Data at its end, each a menu over the real buttons, which keep their hooks, states and tips; the
- * inspector has Fråga AI on top and the folding sections Visning och filter (Färga efter by status, class and the rest with a
- * legend), Modellen, Klass och egenskaper and Detaljnivå och geometri; Ritningar into Visualisera; Ändringar with steps; and the
+ * inspector has the folding sections Visning och filter (Färga efter by status, class and the rest with a
+ * legend), Modellen and Detaljnivå och geometri with Fråga AI last among them, and what is chosen before them (P-3164); Ritningar into Visualisera; Ändringar with steps; and the
  * menus' actions in the command palette. Own test data (tests/fixtures/ifc-fixture.js).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  const { test } = D.require('tests/harness');
+  const { test, restores } = D.require('tests/harness'); restores('model.inspector', 'ai.section');
   const t = D.require('ui/i18n').t;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  async function waitFor(fn, timeoutMs = 5000, label = 'condition') {
+  async function waitFor(fn, timeoutMs = 5000, label = 'condition', /** @type {() => string} */ now = () => '') {
     const t0 = performance.now();
-    for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label); await wait(40); }
+    for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label + ' ' + now()); await wait(40); }
   }
   const press = (el) => /** @type {HTMLElement} */ (el.querySelector('button') || el).click();
   /** The menu of a group of the head, opened by its button. @param {Element} root @param {string} id */
@@ -100,15 +100,15 @@
       // Below 760 px every target in the bar is 44 px (CLAUDE.md, the narrow layouts).
       if (innerWidth < 760) for (const el of shown) assert.ok(el.getBoundingClientRect().height >= 44 - 0.5, 'a touch target of 44 px: ' + el.tagName + ' ' + el.getBoundingClientRect().height);
       for (const g of ['view', 'review', 'data']) assert.ok(root.querySelector(`[data-model-group="${g}"] button`).getAttribute('data-tip'), g + ' has a tip');
-      // The inspector: Fråga AI on top, then the sections; Färga efter and the filters in Visning och filter (F585 d, B-150).
+      // The inspector: the model's sections with Fråga AI last, then the empty Klass och egenskaper; Färga efter and the filters in Visning och filter (F585 d, B-150).
       const right = /** @type {HTMLElement} */ (root.querySelector('.dm-right') || root);
       await waitFor(() => right.querySelector('[data-model-inspector-section="element"]'), 5000, 'the sections');
-      // Fråga AI a section of its own on top (B-153), its heading the toggle; nothing but sections in the inspector (B-154).
+      // Fråga AI a section of its own (B-153) after the model's, which it reads (P-3164), its heading the toggle; nothing but sections in the inspector (B-154).
       const aiSection = right.querySelector('dm-collapsible[data-ai-section="model"]');
-      assert.ok(aiSection && aiSection === right.querySelector('dm-collapsible') && aiSection.querySelector('summary[data-model-ai-toggle]'), 'Fråga AI first, as a section');
+      assert.ok(aiSection && aiSection.querySelector('summary[data-model-ai-toggle]') && aiSection.nextElementSibling && aiSection.nextElementSibling.getAttribute('data-model-inspector-section') === 'element', 'Fråga AI last among the model\'s, as a section');
       const pane = /** @type {HTMLElement} */ (aiSection.parentElement);
       assert.ok(Array.from(pane.children).every((x) => x.tagName === 'DM-COLLAPSIBLE'), 'only sections: ' + Array.from(pane.children).map((x) => x.tagName).join(' '));
-      assert.deepEqual(Array.from(right.querySelectorAll('[data-model-inspector-section]')).map((x) => x.getAttribute('data-model-inspector-section')).slice(0, 3), ['view', 'model', 'element'], 'Visning och filter, Modellen, Klass och egenskaper');
+      assert.deepEqual(Array.from(right.querySelectorAll('[data-model-inspector-section]')).map((x) => x.getAttribute('data-model-inspector-section')).slice(0, 2), ['view', 'model'], 'Visning och filter, Modellen first with nothing chosen');
       const controls = /** @type {HTMLElement} */ (right.querySelector('[data-model-inspector-section="view"] [data-model-controls]'));
       assert.ok(controls && controls.firstElementChild && controls.firstElementChild.hasAttribute('data-model-color'), 'Färga efter first among the filters');
       // No running text between the sections (B-151): the inspector's own paragraphs stand inside a section.
@@ -243,6 +243,44 @@
       if (meta) await D.require('data/datasets').remove(meta.id).catch(() => {});
     }
   }, 120000);
+
+  test('model head: what is chosen has the inspector\'s first sections, the model\'s come after it and Fråga AI last, in Rita and in Bearbeta (P-3164)', async (assert) => {
+    const root = document.createElement('div'); root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:700px; z-index:9000; background:white;'; document.body.appendChild(root);
+    const folds = D.require('ui/tree').asAtFirst(); let meta = null;
+    try {
+      history.replaceState(null, '', location.pathname + location.search); const shell = await D.require('app').start(root); meta = await theModel('Ordningshuset');
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 5000, 'dataset'); const right = /** @type {HTMLElement} */ (root.querySelector('.dm-right'));
+      const walls = (await D.require('data/model').rowsOf(meta.id, "select id from data where typ = 'IfcWall' order by id limit 2")).map((r) => Number(r.id));
+      const names = () => Array.from(right.querySelectorAll('[data-model-inspector-section], [data-ai-section]')).map((x) => x.getAttribute('data-model-inspector-section') || 'ai'); const part = (/** @type {string} */ id) => /** @type {any} */ (right.querySelector(`[data-model-inspector-section="${id}"]`));
+      const OF_MODEL = ['line-strip', 'view', 'model', 'figures', 'details-alignments', 'analysis', 'georef', 'heavy', 'detail', 'ai']; const said = [];
+      for (const mode of ['rita', 'bearbeta']) {
+        if (mode === 'rita') {
+          shell.store.set({ selectedId: meta.id }); await shell.activate('rita'); await waitFor(() => root.querySelector('.dm-model-host dm-viewcube') && names().includes('heavy'), 30000, 'the model');
+          const free = names(); assert.ok(free[0] === 'view' && free.at(-1) === 'element' && free.at(-2) === 'ai', 'nothing chosen, the model first: ' + free.join(', '));
+        }
+        await shell.activate('hantera'); shell.store.set({ selectedId: meta.id, openElement: { datasetId: meta.id, id: walls[0] } }); await shell.activate(mode);
+        await waitFor(() => names()[0] === 'element' && part('shape') && names().includes('heavy'), 30000, 'the wall first in ' + mode, () => names().join(', ')); const got = names(); const from = got.findIndex((x) => OF_MODEL.includes(x));
+        assert.ok(from > 2 && got.slice(from).every((x) => OF_MODEL.includes(x)) && got.at(-1) === 'ai' && got.includes('model') && got.includes('view'), mode + ': ' + got.join(', '));
+        shell.showInspector(); // a drawer in a narrow window
+        // What is seen, pressed with Tab and read aloud has one order. A section that has nothing to say of this wall is not drawn.
+        const heads = Array.from(/** @type {Element} */ (/** @type {Element} */ (right.querySelector('[data-ai-section]')).parentElement).querySelectorAll(':scope > dm-collapsible > details > summary')).filter((x) => x.getClientRects().length); const tops = heads.map((x) => x.getBoundingClientRect().top);
+        assert.ok(tops.length > 5 && tops.every((y, i) => !i || y > tops[i - 1]) && heads.every((x) => { /** @type {HTMLElement} */ (x).focus(); return document.activeElement === x; }), `the same order to the eye and the keyboard: ${tops.map(Math.round).join(', ')}`); said.push(mode + ': ' + got.join(' '));
+      }
+      // Fråga AI opened from its heading at the end comes into sight.
+      /** @type {HTMLElement} */ (right.querySelector('summary[data-model-ai-toggle]')).click(); const panel = await waitFor(() => right.querySelector('[data-ai-section] [data-ai-panel]'), 30000, 'the panel Fråga AI'); await wait(200);
+      const a = panel.getBoundingClientRect(); const b = right.getBoundingClientRect(); assert.ok(a.top < b.bottom - 100 && a.top >= b.top - 1, `the panel is seen: ${a.top} in ${b.top}-${b.bottom}`);
+      // Read far down, another wall chosen shows its own sections; what was folded stays folded.
+      await shell.activate('hantera'); const view = D.require('ui/bearbeta/model-view').create(shell.ctx, { onTable() {} }); const host = document.createElement('div'); host.style.cssText = 'position:absolute; left:-10000px; width:1000px;'; document.body.append(host);
+      const center = document.createElement('div'); center.style.height = '500px'; const pane = document.createElement('div'); pane.style.cssText = 'height:200px; overflow:auto;'; host.append(center, pane);
+      try {
+        await view.render(shell.store.get().datasets.find((d) => d.id === meta.id), { center, right: pane }); const rows = await D.require('data/model').rowsOf(meta.id, `select rowid, id from data where id in (${walls.join(', ')}) order by id`); const own = () => /** @type {any} */ (pane.querySelector('[data-model-inspector-section="model"]'));
+        const choose = async (/** @type {any} */ r) => { await view.mark(Number(r.rowid)); await waitFor(() => pane.getAttribute('data-item') === `${meta.id}|${r.id}` && pane.querySelector('[data-model-inspector-section="shape"]'), 15000, 'the wall ' + r.id); };
+        await choose(rows[0]); assert.ok(own().open, 'Modellen open at first'); own().querySelector('summary').click(); await waitFor(() => !own().open, 3000, 'Modellen folded');
+        pane.scrollTop = pane.scrollHeight; assert.ok(pane.scrollTop > 50, 'the panel is longer than its place'); await choose(rows[1]); await waitFor(() => pane.scrollTop === 0, 3000, 'the other wall\'s sections in sight', () => String(pane.scrollTop)); assert.ok(!own().open, 'Modellen is folded still');
+      } finally { view.destroy(); host.remove(); }
+      return said.join('; ');
+    } finally { folds(); root.remove(); if (meta) await D.require('data/datasets').remove(meta.id).catch(() => {}); }
+  }, 180000);
 
   test('model head: steps handed over show Ändringar on top of the inspector with its words as a tip, and the menus are commands', async (assert) => {
     const root = document.createElement('div');

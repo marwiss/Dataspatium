@@ -32,7 +32,7 @@
           });
           const why = f.reason ? t(f.reason, f.params || {}) : t('facets.reason.user');
           return h('div', { class: 'dm-stack-xs' }, sw, h('p', { class: 'dm-help dm-small', text: why }),
-            f.on && f.id === 'network' ? h('div', null, ctx.ui.button({ label: t('graph.from.button'), icon: 'share-2', size: 'sm', title: t('graph.from.button.hint'), onClick: () => D.ensure(['bearbeta'], () => D.require('ui/analysis/graph-panel').fromTablesDialog(ctx, ds.id)).then((meta) => { if (meta) { ctx.store.set({ selectedId: meta.id }); ctx.shell.activate('hantera'); } }, (err) => ctx.shell.partFailed(err)) })) : null);
+            f.on && f.id === 'network' ? h('div', null, ctx.ui.button({ label: t('graph.from.button'), icon: 'share-2', size: 'sm', title: t('graph.from.button.hint'), onClick: () => D.ensure(['comparing'], () => D.require('ui/analysis/graph-panel').fromTablesDialog(ctx, ds.id)).then((meta) => { if (meta) { ctx.store.set({ selectedId: meta.id }); ctx.shell.activate('hantera'); } }, (err) => ctx.shell.partFailed(err)) })) : null);
         });
         replace(el, h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'facets' }, h('h3', { text: t('facets.title') }), h('p', { class: 'dm-help', text: t('facets.help') }), rows));
       };
@@ -510,7 +510,7 @@
         const status = server ? server.status : undefined;
         const said = !server ? t('validation.server.never') : !status ? t('validation.status.none')
           : status === 'issues' || status === 'warnings' ? t('validation.status.' + status, { n: i18n.formatNumber(server.issues || 0) }) : t('validation.status.' + status);
-        const left = (server && server.idsUntried) || 0; const rest = validation.untriedWords(server);
+        const left = (server && server.idsUntried) || 0; const rest = validation.untriedWords(server); const why = validation.reasonWords(server && server.reason);
         const kind = status && !((left || rest) && status === 'passed') ? validation.badgeKind(status) : '';
         const report = state.report;
         const issues = report && Array.isArray(report.issues) ? report.issues : [];
@@ -533,6 +533,7 @@
           h('div', { class: 'dm-row-wrap' }, h('dm-badge', Object.assign({ text: said, 'data-validation-status': status || '' }, kind ? { kind } : {})),
             server && server.at ? h('span', { class: 'dm-help dm-small', text: t('validation.fetched', { date: when(server.at) }) }) : null),
           server && server.checkedAt ? h('p', { class: 'dm-help dm-small', text: t('validation.checked', { date: when(server.checkedAt), ruleset: server.ruleset || '' }) }) : null,
+          why ? h('p', { class: 'dm-help dm-small', 'data-validation-reason': server.reason.code, text: why }) : null,
           left ? h('p', { class: 'dm-warn dm-small', 'data-validation-ids-untried': String(left), text: t('validation.ids.untried', { n: left }) }) : null,
           rest ? h('p', { class: 'dm-warn dm-small', 'data-validation-untried': '', text: t('validation.untried', { names: rest }) }) : null,
           status === 'pending' ? h('p', { class: 'dm-help dm-small', text: t(state.following ? 'validation.pending.following' : 'validation.pending.hint') }) : null,

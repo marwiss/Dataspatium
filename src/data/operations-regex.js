@@ -14,11 +14,10 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('data/operations-regex', ['data/operations', 'data/types', 'data/regex-syntax', 'analysis/regex'], (ops, types, syntax, regex) => {
-    const { define, q, lit } = ops;
-    const rstr = (s) => JSON.stringify(String(s));
+    const { define, q, lit, rstr } = ops;
     const MAX_PARTS = 20;
     const rx = (p) => syntax.rRegex(syntax.fullPattern(p), syntax.flagsOf(p));
-    const rcol = (c) => `as.character(df$${q(c)})`;
+    const rcol = (c) => `dm_as(df$${rstr(c)}, "text")`;
     const count = async (ctx, where) => Number((await ctx.engine.exec(`select count(*) from data${where ? ' where ' + where : ''}`))[0].values[0][0]);
     const textOf = (c) => `cast(${q(c)} as text)`;
     const flagsLit = (p) => lit(syntax.flagsOf(p));
@@ -113,11 +112,11 @@
           const sep = rstr(p.sep === undefined || p.sep === null ? ', ' : p.sep);
           return [`m <- stringr::str_match_all(${rcol(p.column)}, ${rx(p)})`].concat(plan.map((x) => {
             const col = x.group === '0' ? 1 : plan.indexOf(x) + 2;
-            return `df$${q(x.name)} <- vapply(m, function(g) { v <- g[, ${col}]; v <- v[!is.na(v) & v != ""]; if (length(v)) paste(v, collapse = ${sep}) else NA_character_ }, character(1))`;
+            return `df$${rstr(x.name)} <- vapply(m, function(g) { v <- g[, ${col}]; v <- v[!is.na(v) & v != ""]; if (length(v)) paste(v, collapse = ${sep}) else NA_character_ }, character(1))`;
           })).join('\n');
         }
-        if (plan.length === 1 && plan[0].group === '0') return `df$${q(plan[0].name)} <- stringr::str_extract(${rcol(p.column)}, ${rx(p)})`;
-        return [`m <- stringr::str_match(${rcol(p.column)}, ${rx(p)})`].concat(plan.map((x, i) => `df$${q(x.name)} <- m[, ${i + 2}]`)).join('\n');
+        if (plan.length === 1 && plan[0].group === '0') return `df$${rstr(plan[0].name)} <- stringr::str_extract(${rcol(p.column)}, ${rx(p)})`;
+        return [`m <- stringr::str_match(${rcol(p.column)}, ${rx(p)})`].concat(plan.map((x, i) => `df$${rstr(x.name)} <- m[, ${i + 2}]`)).join('\n');
       },
     });
 
@@ -133,7 +132,7 @@
         return { rows: await count(ctx, `${q(String(p.name).trim())} = 1`) };
       },
       toSQL(p) { return [`ALTER TABLE data ADD COLUMN ${q(p.name)} INTEGER;`, `UPDATE data SET ${q(p.name)} = ${this.expr(p)};`]; },
-      toR(p) { return `df$${q(p.name)} <- stringr::str_detect(${rcol(p.column)}, ${rx(p)})`; },
+      toR(p) { return `df$${rstr(p.name)} <- stringr::str_detect(${rcol(p.column)}, ${rx(p)})`; },
     });
 
     define({
@@ -148,7 +147,7 @@
         return { rows: await count(ctx, `${q(String(p.name).trim())} > 0`) };
       },
       toSQL(p) { return [`ALTER TABLE data ADD COLUMN ${q(p.name)} INTEGER;`, `UPDATE data SET ${q(p.name)} = ${this.expr(p)};`]; },
-      toR(p) { return `df$${q(p.name)} <- stringr::str_count(${rcol(p.column)}, ${rx(p)})`; },
+      toR(p) { return `df$${rstr(p.name)} <- stringr::str_count(${rcol(p.column)}, ${rx(p)})`; },
     });
 
     /** One name for all of them, numbered, or a name for each with commas between; a part without a name gets the first one's, numbered. */
@@ -171,9 +170,9 @@
       toSQL(p) { const names = splitNames(p); return names.flatMap((n, i) => [`ALTER TABLE data ADD COLUMN ${q(n)} TEXT;`, `UPDATE data SET ${q(n)} = ${this.expr(p, i + 1, names.length)};`]); },
       toR(p) {
         const names = splitNames(p);
-        // str_split_fixed keeps the rest in the last part, like dm_regex_split; missing parts become NA.
-        return [`parts <- stringr::str_split_fixed(${rcol(p.column)}, ${rx(p)}, ${names.length})`, 'parts[parts == ""] <- NA']
-          .concat(names.map((n, i) => `df$${q(n)} <- parts[, ${i + 1}]`)).join('\n');
+        // str_split keeps the rest in the last part, like dm_regex_split; a part that is not there is NA.
+        return [`parts <- stringr::str_split(${rcol(p.column)}, ${rx(p)}, n = ${names.length})`]
+          .concat(names.map((n, i) => `df$${rstr(n)} <- vapply(parts, function(x) x[${i + 1}], character(1))`)).join('\n');
       },
     });
 

@@ -224,7 +224,7 @@
       return importer.parse(file, options);
     }
     // The pure helpers live in io/import at start, so that the start reaches them without the importers.
-    const { baseName, materialize, folderOf, notesOf, withNotes } = thin;
+    const { baseName, materialize, intoDataset, typingAhead, folderOf, notesOf, withNotes } = thin;
 
     /** A file of no bytes is said to be empty, before an importer stumbles on it. @param {File} file */
     const filled = (file) => { if (file && file.size === 0) throw new Error(D.t('import.err.empty')); };
@@ -422,17 +422,24 @@
         if (info.dataspatium) return datasets.importBytes(await file.arrayBuffer(), name ? { name } : {});
       }
       if (importer.id === 'csv' && (options.stream || file.size >= STREAM_BYTES)) return runStream(file, options, specs, name, progress);
-      const table = geoTable || await importer.parse(file, options);
-      table.columns = types.cleanColumnNames(table.columns);
-      const columnSpecs = specs || types.inferColumns(table.columns, table.rows, { decimal: options.decimal }).map((c) => Object.assign({ include: true }, c));
-      const typed = materialize(table, columnSpecs, options); const { columns, rows } = typed;
-      // A pasted text read as the format it was recognised as (Klistra in in Inhämta) is still a pasted text.
-      return withNotes(await datasets.create({
+      const inputOf = (/** @type {string[]} */ names, /** @type {any[]} */ columnSpecs, /** @type {any} */ meta) => ({
         name: name || baseName(file.name),
-        columns, rows,
-        source: options.pasted ? { kind: 'paste', format: table.meta.format } : { kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: table.meta.format, linked: !!options.linked, ...(options.beside ? { beside: true } : {}) },
-        importOptions: Object.assign({}, options, table.meta, leftOut(columnSpecs, table.columns)),
-      }), notesOf([typed]));
+        // A pasted text read as the format it was recognised as (Klistra in in Inhämta) is still a pasted text.
+        source: options.pasted ? { kind: 'paste', format: meta.format } : { kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: meta.format, linked: !!options.linked, ...(options.beside ? { beside: true } : {}) },
+        importOptions: Object.assign({}, options, meta, leftOut(columnSpecs, names)),
+      });
+      const ahead = importer.id === 'csv' && !options.reproject ? typingAhead(specs, options, inputOf) : null; let made;
+      try {
+        const table = geoTable || await importer.parse(file, options, ahead || undefined);
+        table.columns = types.cleanColumnNames(table.columns);
+        if (ahead) made = await ahead.finish(table);
+        else {
+          const columnSpecs = specs || types.inferColumns(table.columns, table.rows, { decimal: options.decimal }).map((c) => Object.assign({ include: true }, c));
+          made = await intoDataset(table, columnSpecs, options, inputOf(table.columns, columnSpecs, table.meta));
+        }
+      } catch (err) { if (ahead) ahead.drop(); throw err; }
+      const { meta, typed } = made;
+      return withNotes(meta, notesOf([typed]));
     }
 
     /**

@@ -43,15 +43,15 @@
 .dm-mode-btn[aria-current="page"] { background: var(--dm-accent-soft); color: var(--dm-accent); }
 .dm-topbar-right { margin-left: auto; display: flex; align-items: center; gap: var(--dm-s-1); flex: 0 0 auto; }
 /* The top bar's right end (F587 a): the save state, the activity with the network's own mark, the notices, the assistant, the
-   panel buttons and the global controls, all symbols with tips. Under 1100 px the palette, language, theme and help are one menu. */
+   panel buttons and the global controls, all symbols with tips. Under 1100 px the language, the text size and the theme are one menu. */
 .dm-topbar-right { gap: var(--dm-s-1); }
 .dm-tb-narrow { display: none; }
 /* Fitted to the width a step at a time (shell fitTopbar): 1 language and theme into Fler alternativ, 2 the name gives way to the
-   symbol, 3 palette and help into the menu too, 4 the modes closer, 5 their names alone (a wide window), 6 the modes as icons
+   symbol, 3 no lines between the buttons, 4 the modes closer, 5 their names alone (a wide window), 6 the modes as icons
    with the text on the active one, 7 that one its text alone, 8 the assistant into the menu, so that a long name shows as a short one does (P-2387), 9 its
-   icon alone, 10 no symbol and no lines between the buttons. Steps 4 to 7 and 9 are a wide window's: under 1100 px every mode has
+   icon alone, 10 no symbol and, last of all, the palette into the menu (B-439). Steps 4 to 7 and 9 are a wide window's: under 1100 px every mode has
    its name under its icon (P-2401). */
-.dm-topbar.dm-fit-1 .dm-tb-fit1, .dm-topbar.dm-fit-3 .dm-tb-fit3 { display: none; }
+.dm-topbar.dm-fit-1 .dm-tb-fit1, .dm-topbar.dm-fit-3 .dm-tb-sep, .dm-topbar.dm-fit-10 .dm-tb-palette { display: none; }
 .dm-topbar.dm-fit-1 .dm-tb-narrow { display: inline-flex; }
 .dm-topbar.dm-fit-2 .dm-brand-name { display: none; }
 @media (min-width: 1100px) {
@@ -63,9 +63,8 @@
 .dm-topbar.dm-fit-9 .dm-mode-btn[aria-current="page"] { position: relative; z-index: 1; height: 44px; padding-bottom: calc(var(--dm-text-xs) + var(--dm-s-1)); }
 .dm-topbar.dm-fit-9 .dm-mode-btn[aria-current="page"] span { position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); font-size: min(var(--dm-text-xs), calc(44px * 0.27)); line-height: 1.1; white-space: nowrap; pointer-events: none; }
 }
-/* A phone has its modes in a row of their own (599 px and less), so there the assistant stays. */
-@media (min-width: 600px) { .dm-topbar.dm-fit-8 .dm-tb-assistant { display: none; } }
-.dm-topbar.dm-fit-10 :is(.dm-brand dm-icon, .dm-tb-sep) { display: none; }
+.dm-topbar.dm-fit-8 .dm-tb-assistant { display: none; }
+.dm-topbar.dm-fit-10 .dm-brand dm-icon { display: none; }
 .dm-topbar.dm-fit-10 .dm-brand { border-right: 0; padding-right: 0; margin-right: 0; }
 /* Who works in the app but the person (P-2840): the command in words, Stopp, and afterwards how much was changed. Of one width, so that the row stands still while commands come and go. */
 .dm-tb-ai { display: inline-flex; align-items: center; gap: var(--dm-s-1); flex: 0 0 auto; }
@@ -261,6 +260,18 @@ dm-splitter:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-
 .dm-columns-table td { padding: var(--dm-s-1) var(--dm-s-2); border-bottom: 1px solid var(--dm-border); vertical-align: middle; }
 .dm-columns-table dm-input, .dm-columns-table dm-select { min-width: 120px; }
 .dm-columns-table .dm-num { text-align: right; font-variant-numeric: tabular-nums; }
+/* Datakvalitet where the dialog is narrow (P-3208): each column's figures under its name, with their words, so that nothing lies beside the dialog. */
+.dm-profile-fit { container-type: inline-size; }
+@container (max-width: 560px) {
+  .dm-profile-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .dm-profile-table, .dm-profile-table tbody { display: block; }
+  .dm-profile-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: var(--dm-s-1) var(--dm-s-3); padding: var(--dm-s-2) 0; border-bottom: 1px solid var(--dm-border); }
+  .dm-profile-table td { min-width: 0; padding: 0; border: 0; text-align: left; overflow-wrap: anywhere; }
+  .dm-profile-table td:not(.dm-num) { grid-column: 1 / -1; }
+  .dm-profile-table td:empty { display: none; }
+  .dm-profile-table td[data-label]::before { content: attr(data-label) ': '; color: var(--dm-text-muted); font-size: var(--dm-text-xs); }
+  .dm-profile-table li.dm-row { flex-wrap: wrap; }
+}
 /* The coordination matrix of the clash check: as wide as its files or disciplines need, their names as they are written. */
 .dm-clash-matrix { flex: 0 0 auto; max-width: 100%; overflow-x: auto; }
 .dm-clash-matrix .dm-columns-table { width: auto; }
@@ -309,7 +320,6 @@ dm-splitter:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-
   .dm-modes { gap: 0; }
   .dm-brand dm-icon, .dm-tb-sep { display: none; }
   .dm-brand { border-right: 0; padding-right: 0; margin-right: 0; }
-  .dm-topbar.dm-fit-8 .dm-tb-assistant { display: none; } /* in Fler alternativ, so that the help keeps its place */
 }
 /* All ten names in one row, also in Safari, whose letters are a little wider in the largest text. Where there is room the buttons share it as before. */
 @media (min-width: 760px) and (max-width: 899px) { .dm-mode-btn { padding: 0 2px; } }
@@ -700,6 +710,7 @@ fieldset > .dm-check span { white-space: normal; }
 .dm-gallery-card { display: flex; flex-direction: column; gap: var(--dm-s-2); min-width: 0; }
 .dm-gallery-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--dm-s-2); align-items: flex-start; min-width: 0; }
 .dm-gallery-head .dm-stack-sm { min-width: 0; flex: 1 1 8rem; }
+.dm-gallery-head > .dm-row { min-width: 0; flex-wrap: wrap; }
 .dm-gallery-body { min-height: 120px; }
 .dm-gallery-thumb { display: block; width: 100%; height: auto; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); }
 .dm-gallery-placeholder { display: flex; align-items: center; justify-content: center; height: 160px; color: var(--dm-text-faint); }
@@ -729,7 +740,24 @@ fieldset > .dm-check span { white-space: normal; }
 .dm-doc-help-pre { font-family: var(--dm-font-mono); font-size: var(--dm-text-xs); background: var(--dm-bg); padding: var(--dm-s-2); border-radius: var(--dm-radius-sm); white-space: pre-wrap; margin: 0 0 var(--dm-s-2); }
 @media (max-width: 1100px) { .dm-doc-layout { grid-template-columns: minmax(0, 1fr); } }
 
+/* Where a search looks (ui/search-scope): the choices as chips, and the datasets to tick under them */
+.dm-scope { display: flex; flex-direction: column; gap: var(--dm-s-2); }
+.dm-scope-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dm-s-1) var(--dm-s-3); }
+.dm-scope-ways { margin: 0; }
+.dm-scope-list { display: flex; flex-direction: column; gap: var(--dm-s-1); }
+.dm-scope-list[hidden] { display: none; }
+.dm-scope-list > .dm-help { margin: 0; }
+.dm-scope-items { max-height: 20vh; overflow: auto; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); }
+.dm-scope-item { display: flex; align-items: center; gap: var(--dm-s-2); min-height: var(--dm-control-h-sm); padding: 0 var(--dm-s-2); cursor: pointer; }
+.dm-scope-item[hidden] { display: none; }
+.dm-scope-item:hover { background: var(--dm-surface-2); }
+.dm-scope-find { width: 100%; min-height: var(--dm-control-h-sm); padding: 0 var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); font: inherit; }
+@media (max-width: 1099px), (any-pointer: coarse) { .dm-scope-ways .dm-chip, .dm-scope-item, .dm-scope-find { min-height: 44px; } }
+
 /* Command palette (Ctrl+K) */
+dialog.dm-palette > .dm-scope { padding: var(--dm-s-3) var(--dm-s-4) 0; }
+.dm-palette-said { margin: 0; padding: var(--dm-s-2) var(--dm-s-4) 0; font-size: var(--dm-text-xs); color: var(--dm-text-muted); }
+.dm-palette-said[hidden] { display: none; }
 dialog.dm-palette { width: min(640px, calc(100vw - 32px)); margin-top: 10vh; padding: 0; }
 .dm-palette-head { display: flex; align-items: center; gap: var(--dm-s-2); padding: var(--dm-s-3) var(--dm-s-4); border-bottom: 1px solid var(--dm-border); color: var(--dm-text-muted); }
 .dm-palette-input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--dm-text); font: inherit; }
@@ -756,8 +784,11 @@ dialog.dm-palette { width: min(640px, calc(100vw - 32px)); margin-top: 10vh; pad
 /* A cell is as high as its code, up to about twenty-five lines; two lines do not take a whole console. */
 .dm-nb-cell dm-code .CodeMirror { height: auto; min-height: 0; resize: none; }
 .dm-nb-cell dm-code .CodeMirror-scroll { max-height: 60vh; }
-.dm-nb-cell-head { display: flex; align-items: center; gap: var(--dm-s-2); flex-wrap: wrap; }
-.dm-nb-cell-head .dm-grow { flex: 1; }
+.dm-nb-cell-head { display: flex; align-items: center; gap: var(--dm-s-2); }
+/* One row however narrow: the choice of language gives way, never the buttons (P-3221). */
+.dm-nb-cell-head > dm-select { flex: 0 1 auto; }
+.dm-nb-tools { display: flex; flex: none; align-items: center; gap: var(--dm-s-1); }
+.dm-nb-cell-head > .dm-nb-tools { margin-left: auto; }
 .dm-nb-cell[data-running="true"] { opacity: 0.7; }
 .dm-nb-cell dm-code .CodeMirror { min-height: 72px; }
 .dm-nb-output { display: flex; flex-direction: column; gap: var(--dm-s-2); font-family: var(--dm-font-mono); font-size: var(--dm-text-sm); }

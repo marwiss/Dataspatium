@@ -138,7 +138,8 @@
         return way ? h('div', { class: 'dm-stack-sm' }, line, way) : line;
       };
       const problem = () => (wiz.hidden ? tierUi.notice(ctx, wiz.hidden) : said());
-      function restart() { freeThumbs(); Object.assign(wiz, reset()); render(); }
+      /** A reading on its way of the file before no longer counts. */
+      function restart() { previews++; clearTimeout(previewTimer); previewTimer = 0; freeThumbs(); Object.assign(wiz, reset()); render(); }
       /** Back from the options to the choice of a file: the file and what was chosen for it are kept until another is given. */
       function back() { wiz.stale = !!previewTimer || !!wiz.error; clearTimeout(previewTimer); previewTimer = 0; wiz.step = 'file'; wiz.error = ''; wiz.kept = true; render(); }
       /** Something new to read: nothing chosen for the one before goes with it. */
@@ -289,12 +290,13 @@
       /** Databases opened through the bridge, remembered without secrets. */
       let bridgeSources = [];
       async function reloadConnectors() {
+        const first = !connectorList.length;
         connectorList = await connectors.list();
         addedPresets = await connectors.added();
         try { bridgeSources = await bridge.remembered(); } catch (_e) { bridgeSources = []; }
         if (slots) renderLeft();
         // Chosen before the sources were read: the centre says Laddar … until now.
-        if (slots && source === 'geoportal' && !geoportalUi) renderCenter();
+        if (slots && ((source === 'geoportal' && !geoportalUi) || (first && (source === 'catalog' || source.startsWith('api:'))))) renderCenter();
       }
       const isAddedConnector = (c) => !c.preset || addedPresets.has(c.id);
       // The sources of a family or a preset the tier hides (platform/tier) are kept and left out of the lists.
@@ -374,7 +376,8 @@
         // What went wrong with one source says nothing about the next.
         // The same source pressed again starts over: the card of a DWG waits only for the one who comes back from the bridge.
         if (other) { wiz.error = ''; wiz.hidden = ''; } else wiz.dwg = null;
-        if (!id.startsWith('api:') && (wiz.step !== 'file' || (wiz.kept && other))) restart(); else render();
+        // A file being taken in keeps what was chosen for it (its link, its part of a model, its address) until it is in.
+        if (!id.startsWith('api:') && !wiz.importing && (wiz.step !== 'file' || (wiz.kept && other))) restart(); else render();
       }
 
       /** A preset goes back to the catalogue; a source of the user's own is deleted with its keys. */
@@ -413,7 +416,7 @@
           const list = catalogueConnectors().filter((c) => !countryFilter || !c.country || countryFilter.has(c.country)).filter((c) => !q || [c.name, c.publisher, c.description].join(' ').toLowerCase().includes(q));
           replace(listEl, list.length ? list.map((c) => h('div', { class: 'dm-list-row', 'data-catalog': c.id },
             h('div', { class: 'dm-list-item dm-list-item-static' }, ui.icon(connectorIcon(c), 16), h('span', { class: 'dm-list-main' }, h('span', { text: c.name }), h('span', { class: 'dm-list-sub', text: connectorSub(c) }))),
-            ui.button({ title: t('tip.preset.add'), label: t('api.catalog.add'), icon: 'plus', size: 'sm', 'data-catalog-add': c.id, onClick: () => addPreset(c) }))) : h('p', { class: 'dm-help', text: t('api.catalog.none') }));
+            ui.button({ title: t('tip.preset.add'), label: t('api.catalog.add'), icon: 'plus', size: 'sm', 'data-catalog-add': c.id, onClick: () => addPreset(c) }))) : h('p', { class: 'dm-help', text: t(connectorList.length ? 'api.catalog.none' : 'common.loading') }));
         };
         const search = /** @type {any} */ (h('dm-input', { type: 'search', placeholder: t('api.catalog.search'), 'aria-label': t('api.catalog.search'), inline: true }));
         search.value = catalogFilter;
@@ -965,18 +968,20 @@
       }
       async function runSortedChoice() {
         if (wiz.busy) return;
-        wiz.busy = true; wiz.progress = null; render();
-        const models = sortedChoice().filter((g) => g.importer === 'model');
-        for (const g of models) g.options = { intake: D.require('ui/import/model-intake-form').chosen(intakeChoice()) };
-        const results = await services.importer.runSorted(sortedChoice(), (p) => { wiz.progress = p; render(); });
-        for (const r of results) {
-          if (r.own) r.done = ownDone(r.own, r.group.files[0].name);
-          else if (r.meta) { shell.log(doneText(r.meta), 'ok'); logAlso(r.meta); logNotes(r.meta); for (const line of leftOut(r.meta)) shell.log(line, 'warn'); logIntake(r.meta); if (models.includes(r.group)) r.joined = await joinPart(r.meta); }
-          else shell.log(t('import.error', { message: `${r.group.files[0].name}: ${r.error}` }), 'error');
-        }
-        intakeChoice().part = '';
-        if (results.some((r) => r.own && r.own.kind === 'api')) await reloadConnectors();
-        wiz.results = results; wiz.step = 'done'; wiz.busy = false; render();
+        wiz.busy = true; wiz.importing = true; wiz.progress = null; render();
+        try {
+          const models = sortedChoice().filter((g) => g.importer === 'model');
+          for (const g of models) g.options = { intake: D.require('ui/import/model-intake-form').chosen(intakeChoice()) };
+          const results = await services.importer.runSorted(sortedChoice(), (p) => { wiz.progress = p; render(); });
+          for (const r of results) {
+            if (r.own) r.done = ownDone(r.own, r.group.files[0].name);
+            else if (r.meta) { shell.log(doneText(r.meta), 'ok'); logAlso(r.meta); logNotes(r.meta); for (const line of leftOut(r.meta)) shell.log(line, 'warn'); logIntake(r.meta); if (models.includes(r.group)) r.joined = await joinPart(r.meta); }
+            else shell.log(t('import.error', { message: `${r.group.files[0].name}: ${r.error}` }), 'error');
+          }
+          intakeChoice().part = '';
+          if (results.some((r) => r.own && r.own.kind === 'api')) await reloadConnectors();
+          wiz.results = results; wiz.step = 'done';
+        } finally { wiz.busy = false; wiz.importing = false; render(); }
       }
       /**
        * A QGIS project: read the layers, match them to datasets in the workspace or to the files dropped with it, and
@@ -1089,6 +1094,7 @@
         try {
           const { handle, file } = await linked.pick();
           if (!(await importersReady())) return;
+          fresh(); wiz.name = '';
           wiz.file = await services.importer.recognise(file); wiz.files = []; wiz.handle = handle; wiz.text = ''; wiz.pasted = null; wiz.options.format = ''; wiz.options.sheet = ''; wiz.options.recordTag = ''; wiz.options.table = ''; wiz.options.header = undefined; wiz.options.plan = undefined; wiz.options.layers = undefined; wiz.options.model = undefined; wiz.options.lod = ''; wiz.nameFromPlan = false;
           await runPreview();
         } catch (err) { if (!err || err.name !== 'AbortError') { wiz.error = errorText(err); render(); } }
@@ -1292,6 +1298,7 @@
             { label: t('plan.field.format'), value: t('plan.format.' + (p.planFormat || 'detaljplan')) },
             info.crs ? { label: t('plan.field.crs'), value: D.require('data/geo').crsText(info.crs) } : null,
             info.arkivpaket ? { label: t('plan.archive.title'), value: info.arkivpaket.andrade.length + info.arkivpaket.saknas.length ? t('plan.archive.bad', { n: info.arkivpaket.andrade.length + info.arkivpaket.saknas.length }) : t('plan.archive.ok', { n: info.arkivpaket.stammer }) } : null,
+            info.arkivpaket && info.arkivpaket.planprovad === false ? { label: t('plan.archive.plan'), value: t('plan.archive.unproved') } : null,
             info.leverans ? { label: t('plan.delivery.files'), value: info.leverans.filer.map((f) => `${f.namn} (${t('plan.files.role.' + f.roll)})`).join(', ') } : null,
             info.leverans && p.sections ? { label: t('plan.delivery.sections'), value: t('plan.delivery.sections.n', { n: i18n.formatNumber(p.sections), links: i18n.formatNumber(p.links || 0) }) } : null,
           ].filter(Boolean);
@@ -1760,7 +1767,8 @@
         const hintRight = (text, tip) => inspect([{ id: 'hint', content: paneSections.hint(text, tip) }]);
         if (source === 'examples' || source === 'samplemodels') { if (examplesUi) examplesUi.renderRight(slots.right); return; }
         if (source === 'boundaries') { hintRight(t('boundaries.right.short'), t('boundaries.right')); return; }
-        if (source === 'apifile' || FAMILY_FORMS[source]) { const key = source === 'geodata' ? 'geodata.ready.right' : 'import.form.right'; hintRight(t(key + '.short'), t(key)); return; }
+        if (source === 'apifile') { hintRight(t('apifile.right.short'), t('apifile.right')); return; }
+        if (FAMILY_FORMS[source]) { const key = source === 'geodata' ? 'geodata.ready.right' : 'import.form.right'; hintRight(t(key + '.short'), t(key)); return; }
         if (source === 'guides') { hintRight(t('guides.right')); return; }
         if (source === 'geoportal') { hintRight(t('geoportal.right.short'), t('geoportal.right')); return; }
         if (source.startsWith('api:')) { if (apiUi) apiUi.renderRight(slots.right); else inspect([]); return; }
@@ -1826,7 +1834,7 @@
       // The palette finds every source the tier shows, as the deep links do (#/inhamta/<id>).
       if (ctx.palette) {
         ctx.palette.register(() => GROUPS.flatMap((g) => g.items.filter(shownItem).map((item) => ({
-          id: 'source:' + item.id, label: t(item.label), hint: subOf(item), group: t('palette.group.sources'), icon: item.icon, keywords: [t('mode.inhamta'), t(g.label)],
+          id: 'source:' + item.id, label: t(item.label), hint: subOf(item), group: t('palette.group.sources'), icon: item.icon, keywords: [t('mode.inhamta'), t(g.label)], words: item.id === 'file' ? formats.FORMATS.flatMap((f) => (f.name ? [f.name] : []).concat(f.ext)) : [],
           run: () => openSource(item.id),
         }))));
       }

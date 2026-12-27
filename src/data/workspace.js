@@ -27,14 +27,16 @@
     function scriptJson(sc) {
       return JSON.stringify({ app: 'Dataspatium', kind: 'script', version: D.version, id: sc.id, name: sc.name, language: sc.language, code: sc.code, options: sc.options || null, createdAt: sc.createdAt, updatedAt: sc.updatedAt }, null, 2);
     }
-    /** Store a script file; with `dedupe` a script with the same name and language is skipped (returns null). */
+    /** Store a script file; with `dedupe` a script with the same name and language is skipped (returns null). The person's own is never written over: another script with its id gets one of its own. */
     async function importScript(text, dedupe) {
       let obj; try { obj = JSON.parse(text); } catch (_err) { throw new Error(D.t('err.invalid.json')); }
       if (!obj || obj.kind !== 'script' || !SCRIPT_LANGUAGES.includes(obj.language) || typeof obj.code !== 'string') throw new Error(D.t('workspace.err.script'));
       const have = await idb.listScripts(obj.language);
       if (dedupe && have.some((s) => s.name === obj.name)) return null;
       const now = new Date().toISOString();
-      const id = typeof obj.id === 'string' && obj.id && !(dedupe && have.some((s) => s.id === obj.id)) ? obj.id : 'sc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const had = typeof obj.id === 'string' && obj.id ? await idb.getScript(obj.id) : null;
+      if (had && had.language === obj.language && had.name === String(obj.name || '') && had.code === obj.code) return had;
+      const id = typeof obj.id === 'string' && /^[\w-]{1,80}$/.test(obj.id) && !had ? obj.id : 'sc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       const record = { id, name: String(obj.name || ''), language: obj.language, code: obj.code, options: obj.options || null, createdAt: obj.createdAt || now, updatedAt: obj.updatedAt || now };
       await idb.putScript(record);
       return record;
@@ -282,7 +284,7 @@
       try {
         entries = await zip.readZip(source);
         manifest = entries[MANIFEST] ? JSON.parse(zip.text(entries[MANIFEST])) : null;
-      } catch (err) { D.log('workspace', 'the file is no backup', err); throw new Error(D.t('datasets.restore.notours')); }
+      } catch (err) { D.log('workspace', 'the file is no backup', err); if (/** @type {any} */ (err).tooLarge) throw err; throw new Error(D.t('datasets.restore.notours')); }
       return { entries, manifest, existing: await existingIn(entries, manifest) };
     }
     /** Datasets in the entries that already exist here, with their name in the entries and here. */
@@ -358,22 +360,23 @@
         }
         return out;
       }
+      // The scripts before the flows that run them.
+      const scripts = [];
+      for (const [path, bytes] of Object.entries(entries)) {
+        if (!/^scripts\/[^/]+\.script\.json$/i.test(path)) continue;
+        try {
+          const text = zip.text(bytes); const record = await importScript(text, !!options.dedupe);
+          if (record) { scripts.push(record); const was = JSON.parse(text).id; if (was && was !== record.id) moved.set(was, record.id); } else existing++;
+        } catch (err) { skipped.push(path + ': ' + ((err && err.message) || err)); }
+      }
       // Charts first: dashboards and notebooks refer to them and to datasets by name.
       const charts = await importKind(/\.viz\.json$/i, 'viz/charts', (c, obj) => c.name === obj.name && c.kind === obj.kind && c.datasetName === obj.datasetName);
       const documents = await importKind(/\.doc\.json$/i, 'docgen/documents', (d, obj) => d.name === obj.name);
       const dashboards = await importKind(/\.dash\.json$/i, 'viz/dashboards', (d, obj) => d.name === obj.name);
       const notebooks = await importKind(/\.nb\.json$/i, 'analysis/notebooks', (n, obj) => n.name === obj.name);
-      const flows = await importKind(/\.flow\.json$/i, 'data/flows', (f, obj) => f.name === obj.name, ['datasetId', 'from', 'to', 'dataset']);
+      const flows = await importKind(/\.flow\.json$/i, 'data/flows', (f, obj) => f.name === obj.name, ['datasetId', 'from', 'to', 'dataset', 'scriptId']);
       // A list names its datasets by their ids, which a dataset keeps when it comes in where the id is free.
       const lists = await importKind(/\.list\.json$/i, 'data/lists', (l, obj) => l.name === obj.name && l.datasetId === obj.datasetId, ['datasetId']);
-      const scripts = [];
-      for (const [path, bytes] of Object.entries(entries)) {
-        if (!/^scripts\/[^/]+\.script\.json$/i.test(path)) continue;
-        try {
-          const record = await importScript(zip.text(bytes), !!options.dedupe);
-          if (record) scripts.push(record); else existing++;
-        } catch (err) { skipped.push(path + ': ' + ((err && err.message) || err)); }
-      }
       return { manifest, imported, replaced, skipped, charts, documents, dashboards, notebooks, scripts, lists, flows, existing };
     }
 

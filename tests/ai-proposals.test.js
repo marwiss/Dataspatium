@@ -552,6 +552,23 @@
     assert.deepEqual([changeProposal.quickOf(null), changeProposal.quickOf({ state: 'running', quick: 'yes' }), changeProposal.quickOf({ state: 'issues', quick: { ok: true } }), changeProposal.quickOf({ state: 'running', quick: { ok: true, errors: 2 } }).ok], [null, null, null, false]);
   }, 40000);
 
+  test('proposals: a trial without its id is never approved: it is read anew, and the card says when it still has none (P-3193)', async (assert) => {
+    const was = { row: rows[0], trial: trialNow }; rows[0] = Object.assign({}, rows[0], { state: 'clean', version_index: undefined }); approveAnswer = 'ok'; trialNow = /** @type {any} */ (undefined); asked.length = 0;
+    // The tests before moved the model to a server that lists no proposals.
+    const own = (await datasets.get(ds.id)).source; await datasets.updateMeta(ds.id, { source: Object.assign({}, own, { cde: Object.assign({}, own.cde, { connectorId: connector.id, connectorName: connector.name }) }) });
+    const card = D.require('ui/bearbeta/proposals-card').create({ shell: { log() {} } }, await datasets.get(ds.id)); document.body.appendChild(card.el);
+    const press = async () => { await card.approve(card.state.rows[0], { confirmed: true }); return [asked.length, card.state.error, card.state.approving]; };
+    try {
+      assert.equal(await card.ready, true); await card.fetch(); assert.ok(card.state.rows, card.state.error);
+      assert.deepEqual(await press(), [0, t('proposals.err.noid'), ''], 'nothing is sent, and the person is told');
+      // The proposal is shown without an id, and has one when it is read again: it is read before it is approved.
+      await card.showDiff(card.state.rows[0]); assert.equal(card.state.diffs['t-2'].id, null); trialNow = 'try-9';
+      assert.deepEqual(await press(), [0, t('proposals.err.reread'), ''], 'read anew, nothing approved');
+      await press(); assert.deepEqual([asked, card.state.error, card.state.rows[0].state], [['try-9'], '', 'approved'], 'then approved by its id');
+    } finally { card.destroy(); card.el.remove(); rows[0] = was.row; trialNow = was.trial; asked.length = 0; await datasets.updateMeta(ds.id, { source: own }); }
+    return 'ok';
+  }, 30000);
+
   test('proposals: cleanup', async (assert) => {
     if (ds) await datasets.remove(ds.id).catch(() => {});
     for (const c of [connector, bare, withOps, older]) { if (c) { await opencde.logout(c).catch(() => {}); await connectors.remove(c.id).catch(() => {}); } }

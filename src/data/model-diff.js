@@ -4,7 +4,7 @@
  * What differs between two versions of a building model, element by element: the other version is a saved snapshot of the same
  * dataset or another model dataset (a newer version fetched from a CDE, a colleague's file). Elements are matched on GlobalId, and what is
  * then left by place and shape (data/diff-pairs, P-1938); an
- * element is "changed" when an attribute the table shows or a property (set.name) differs. Pure logic over two engines, answered in
+ * element is "changed" when an attribute the table shows, one of its class's own (a door's OverallWidth, P-3187) or a property (set.name) differs. Pure logic over two engines, answered in
  * the ids of each file so that the 3D view can colour either: green for what is only here, yellow for changed, red for what is only
  * in the other version. An element's shape is compared surface against surface (P-1829): the file's own marks of the shapes
  * (data/shape-marks) say which cannot differ, and the IFC engine makes and compares the triangles of the rest. Dataregium's diff API (OB-30) is a third source with the same shape, and from its phase 5.1 also names the
@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/model-diff', ['data/datasets', 'engines/sqlite', 'data/model', 'data/ifc-step', 'data/guid-moves', 'platform/turns', 'data/diff-words', 'data/group-diff', 'data/plan-diff', 'data/diff-pairs'], (datasets, sqlite, model, ifcStep, guidMoves, turns, words, groupDiff, planDiff, diffPairs) => {
+  D.define('data/model-diff', ['data/datasets', 'engines/sqlite', 'data/model', 'data/ifc-step', 'data/guid-moves', 'platform/turns', 'data/diff-words', 'data/group-diff', 'data/plan-diff', 'data/diff-pairs', 'analysis/schedule'], (datasets, sqlite, model, ifcStep, guidMoves, turns, words, groupDiff, planDiff, diffPairs, schedule) => {
     const MAX_LIST = 2000;
     const MAX_FIELDS = 20;
     /** The attributes compared, when the table has them; ids, counts and geometry stay out. */
@@ -61,19 +61,50 @@
       }
       return out;
     }
+    /**
+     * Reads the attributes that an element's class has of its own (analysis/schedule `ownAttributes`), which no column of the table holds:
+     * OverallWidth, NumberOfRisers, Elevation, PredefinedType … @param {any} engine @param {number|null} [only] one element's id
+     * @returns {Promise<{facts: {schema: string, units: any}, raw: (id: number) => [string, string]|null, of: (id: number) => any}>}
+     */
+    async function ownReader(engine, only = null) {
+      const rows = new Map(); const facts = { schema: '', units: /** @type {any} */ ({}) };
+      if (await hasTable(engine, '_entities')) {
+        const m = await engine.exec("select value from _meta where key = 'model'").catch(() => []);
+        try { const own = JSON.parse(m[0].values[0][0]); facts.schema = String(own.schema || ''); facts.units = own.units || {}; } catch (_e) { /* a file without facts is read in metres */ }
+        const r = await engine.exec(`select e.id, upper(e.typ), e.attribut from _entities e join data d on d.id = e.id where d.guid is not null${only === null ? '' : ' and e.id = ' + Number(only)}`);
+        const turn = turns.pace(); for (const row of (r[0] ? r[0].values : [])) { if (turn.due()) await turn.rest(); rows.set(Number(row[0]), [String(row[1]), String(row[2] || '')]); }
+      }
+      const raw = (/** @type {number} */ id) => rows.get(id) || null;
+      return { facts, raw, of: (id) => { const x = raw(id); return x ? schedule.ownAttributes(x[0], x[1], facts) : {}; } };
+    }
+    /** The own attributes of a pair, none when both files say the same in the same words. @param {any} mine ownReader of this version @param {number} a @param {any} theirs @param {number} b @returns {[any, any]} */
+    function ownOf(mine, a, theirs, b) {
+      const x = mine.raw(a); const y = theirs.raw(b);
+      if (!x || !y || (x[0] === y[0] && x[1] === y[1] && mine.facts.schema === theirs.facts.schema && JSON.stringify(mine.facts.units) === JSON.stringify(theirs.facts.units))) return [{}, {}];
+      return [mine.of(a), theirs.of(b)];
+    }
+    /** An own attribute as it is compared and shown: a length to a tenth of a millimetre, an area to a square millimetre. @param {{value: any, unit: string}} x */
+    function shownOwn(x) {
+      if (typeof x.value !== 'number') return x.value;
+      const digits = x.unit === 'm' ? 4 : 6; const v = Math.round(x.value * 10 ** digits) / 10 ** digits || 0;
+      return x.unit ? `${D.require('ui/i18n').formatNumber(v, { maximumFractionDigits: digits })} ${x.unit}` : v;
+    }
     const metres = (v) => v.slice(0, 3).map((x) => (Math.round(x * 1000) / 1000).toFixed(3)).join(', ');
     /** The angle between two directions, whatever their lengths: a file's rounded direction is not quite 1 long, and is no turn of itself. */
     const turned = (u, v) => Math.atan2(Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]), u[0] * v[0] + u[1] * v[1] + u[2] * v[2]);
     /**
-     * What differs between an element here and there: its GlobalId, the attributes compared, its properties ("set.name") and, when both
+     * What differs between an element here and there: its GlobalId, the attributes compared, its class's own (`own`, of ownReader), its properties ("set.name") and, when both
      * placements are known, where it lies (`placering`, in metres) and how it is turned (`riktning`).
-     * @param {{guid: string, fields: any, props?: Map<string, any>, place?: number[]|null}} e @param {{guid: string, fields: any, props?: Map<string, any>, place?: number[]|null}} o
+     * @param {{guid: string, fields: any, own?: any, props?: Map<string, any>, place?: number[]|null}} e @param {{guid: string, fields: any, own?: any, props?: Map<string, any>, place?: number[]|null}} o
      * @returns {Array<{name: string, here: any, there: any}>}
      */
     function fieldsOf(e, o) {
       const fields = [];
       if (e.guid !== o.guid) fields.push({ name: 'GlobalId', here: e.guid, there: o.guid });
       for (const f of Object.keys(e.fields)) if (f in o.fields && !same(e.fields[f], o.fields[f])) fields.push({ name: f, here: e.fields[f], there: o.fields[f] });
+      // What only one of the schemas has is no difference between the elements.
+      const mine = e.own || {}; const theirs = o.own || {};
+      for (const f of Object.keys(mine)) if (f in theirs) { const here = shownOwn(mine[f]); const there = shownOwn(theirs[f]); if (!same(here, there)) fields.push({ name: f, here, there }); }
       const ph = e.props || new Map(); const pt = o.props || new Map();
       for (const [key, v] of ph) if (!same(v, pt.get(key))) fields.push({ name: key, here: v, there: pt.has(key) ? pt.get(key) : null });
       for (const [key, v] of pt) if (!ph.has(key)) fields.push({ name: key, here: null, there: v });
@@ -184,7 +215,7 @@
       let nHere = 0; let nThere = 0; let nChanged = 0;
       for (const [guid, e] of a) if (!pairedHere.has(guid) && (!only || only.has(e.id))) { nHere++; ids.added.push(e.id); if (onlyHere.length < LIST) onlyHere.push(brief(guid, e)); }
       for (const [guid, e] of b) if (!only && !pairedThere.has(guid)) { nThere++; if (onlyThere.length < LIST) onlyThere.push(Object.assign(brief(guid, e), { values: e.fields })); }
-      const [pa, pb] = await Promise.all([propertiesOf(here), propertiesOf(there)]);
+      const [pa, pb] = await Promise.all([propertiesOf(here), propertiesOf(there)]); const [oa, ob] = await Promise.all([ownReader(here), ownReader(there)]);
       const place = options.placements || null; const marks = options.marks || null; const tally = words.tally();
       const placed = (side, guid) => (place && place[side][guid]) || null;
       // Only the elements whose file says another shape need their triangles; the same mark is the same shape.
@@ -194,8 +225,8 @@
       for (const [guid, e, guidThere, o, kind] of pairs) {
         if (rest.due()) await rest.rest();
         const ph = placed('here', guid); const pt = placed('there', guidThere);
-        const anew = how.get(guid);
-        let fields = withShape(fieldsOf({ guid, fields: e.fields, props: pa.get(e.id), place: ph }, { guid: guidThere, fields: o.fields, props: pb.get(o.id), place: pt }), said.get(e.id), pt);
+        const anew = how.get(guid); const [mine, theirs] = ownOf(oa, e.id, ob, o.id);
+        let fields = withShape(fieldsOf({ guid, fields: e.fields, own: mine, props: pa.get(e.id), place: ph }, { guid: guidThere, fields: o.fields, own: theirs, props: pb.get(o.id), place: pt }), said.get(e.id), pt);
         if (anew) {
           // The GlobalId is told of the part once, among those with a new one.
           fields = fields.filter((f) => f.name !== 'GlobalId');
@@ -442,6 +473,6 @@
       return Object.assign({}, got, { onlyHere, changed, renamed: mine(got.renamed || []), renewed: mine(got.renewed || []), onlyThere: [], common: tally.common(), only: only.size, unplaced: null, shared: null,
         counts: { here: only.size, there: only.size - onlyHere.length, onlyHere: onlyHere.length, onlyThere: 0, changed: changed.length } }, got.anew ? { anew: { sure: mine(got.renewed || []).filter((e) => e.sure).length, unsure: mine(got.renewed || []).filter((e) => !e.sure).length, unmeasured: 0 } } : {});
     }
-    return { FIELDS, MAX_LIST, MOVED, TURNED, REMADE, elementsOf, fieldsOf, withShape, judge, serverFields, paired, compare, openOther, choices, diff, fromServer, within };
+    return { FIELDS, MAX_LIST, MOVED, TURNED, REMADE, elementsOf, ownReader, fieldsOf, withShape, judge, serverFields, paired, compare, openOther, choices, diff, fromServer, within };
   });
 })();

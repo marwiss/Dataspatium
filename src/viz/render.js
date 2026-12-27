@@ -18,9 +18,10 @@
       if (v.customSpec) {
         const spec = ownSpec(v.customSpec);
         const fields = v.state ? undefined : [];
-        const data = await vizData.fetchRows(chart.datasetId, { table: v.table, fields, filters: (v.state && v.state.filters) || [], listId: v.state && v.state.listId, limit: (v.state && v.state.maxRows) || 50000 });
+        const data = await vizData.fetchRows(chart.datasetId, { table: v.table, fields, filters: ((v.state && v.state.filters) || []).concat(options.extraFilters || []), listId: v.state && v.state.listId, limit: (v.state && v.state.maxRows) || 50000 });
         spec.data = { values: data.rows };
         if (options.width !== undefined && spec.width === 'container') spec.width = options.width;
+        if (options.titleSuffix) addTitle(spec, options.titleSuffix);
         return { spec, data, columns, meta };
       }
       const state = Object.assign({}, v.state || builder.defaultState(v.type || 'bar', columns), options.extraFilters ? { filters: ((v.state && v.state.filters) || []).concat(options.extraFilters) } : {});
@@ -35,8 +36,16 @@
       // A chart with a frame of its own height keeps its axes and labels inside it; facets size themselves.
       if (options.marked) markValue(spec, options.marked);
       if (options.fit && !builder.panels(state, data.rows) && Number(spec.width) && Number(spec.height)) spec.autosize = { type: 'fit', contains: 'padding' };
-      if (options.titleSuffix) spec.title = spec.title ? (typeof spec.title === 'string' ? spec.title + options.titleSuffix : Object.assign({}, spec.title, { text: spec.title.text + options.titleSuffix })) : options.titleSuffix.replace(/^\s*[–-]\s*/, '');
+      if (options.titleSuffix) addTitle(spec, options.titleSuffix);
       return { spec, data, columns, meta, state };
+    }
+
+    /** What a chart of a group is of, last in its title. */
+    function addTitle(spec, suffix) {
+      const was = spec.title;
+      if (!was) spec.title = suffix.replace(/^\s*[–-]\s*/, '');
+      else if (typeof was === 'string') spec.title = was + suffix;
+      else spec.title = Object.assign({}, was, { text: [].concat(was.text || '').join(' ') + suffix });
     }
 
     /** Where a text stops being JSON: the browsers tell it each in its own way, and not always. @param {string} text @returns {number} */
@@ -73,12 +82,34 @@
       if (!first.mark || !['bar', 'arc', 'rect', 'point', 'circle'].includes(first.mark.type)) return;
       first.encoding = Object.assign({}, first.encoding, { opacity: { condition: { test: `datum[${JSON.stringify(marked.column)}] === ${JSON.stringify(marked.value)}`, value: 1 }, value: 0.3 } });
     }
+    /** What is said of a chart that not every row fits in, '' when all are there. @param {any} data its rows, or what renderInto tells of them @returns {string} */
+    function cutText(data) {
+      const rows = data ? (Array.isArray(data.rows) ? data.rows.length : Number(data.rows)) : 0; const count = D.require('ui/i18n').formatNumber;
+      return data && data.truncated && !data.aggregated && data.total > rows ? D.t('viz.cut', { rows: count(rows), total: count(data.total) }) : '';
+    }
     /** A chart that the choices leave without rows says so, instead of an empty frame. */
-    function someRows(prep, options) {
-      if (options.extraFilters && options.extraFilters.length && !prep.data.rows.length) throw Object.assign(new Error(D.t('viz.err.norows')), { name: 'NoRowsError' });
+    function someRows(prep, options, own) {
+      if (((options.extraFilters && options.extraFilters.length) || (own && own.length)) && !prep.data.rows.length) throw Object.assign(new Error(D.t('viz.err.norows')), { name: 'NoRowsError' });
     }
     /** Whether an error only tells how things stand (a type the tier hides, a choice without rows) and is no fault. @param {any} err */
-    const isNotice = (err) => !!err && (err.name === 'TierError' || err.name === 'NoRowsError');
+    const isNotice = (err) => !!err && (err.name === 'TierError' || err.name === 'NoRowsError' || err.name === 'LogScaleError' || err.name === 'LimitsError');
+    /** A logarithm has no zero: stacked bars, and sums of zero or less, would vanish without a word. @param {any} view @param {any} prep */
+    function logHolds(view, prep) {
+      if (!prep.state || prep.state.yScale !== 'log' || !prep.data.rows.length) return;
+      for (const axis of ['x', 'y']) {
+        let scale = null; try { scale = view.scale(axis); } catch (_err) { /* the chart has no such axis */ }
+        if (scale && scale.type === 'log' && scale.domain().some((/** @type {any} */ v) => !(v > 0))) throw Object.assign(new Error(D.t('viz.err.log')), { name: 'LogScaleError' });
+      }
+    }
+    /** One limit alone may lie beyond every value, which turns the axis round. @param {any} view @param {any} prep */
+    function limitsHold(view, prep) {
+      if (!prep.state || !prep.data.rows.length || !['yMin', 'yMax', 'xMin', 'xMax'].some((key) => builder.isNum(prep.state[key]))) return;
+      for (const axis of ['x', 'y']) {
+        let scale = null; try { scale = view.scale(axis); } catch (_err) { /* the chart has no such axis */ }
+        const ends = scale && ['linear', 'log', 'sqrt', 'pow'].includes(scale.type) ? scale.domain() : null;
+        if (ends && ends[0] > ends[ends.length - 1]) throw Object.assign(new Error(D.t('viz.err.limits')), { name: 'LimitsError' });
+      }
+    }
     /**
      * Small charts fill the frame they stand in and never more: their titles, axes and legend are known only once drawn, so
      * what is over or lacking is measured and shared between them, and the chart is drawn once more.
@@ -123,9 +154,13 @@
       tier.guard('chart:' + chart.kind);
       if (chart.kind === 'vega') {
         const prep = await prepareVega(chart, options);
-        someRows(prep, options);
+        someRows(prep, options, prep.state && [...(prep.state.filters || []).filter((f) => f && f.field), ...(prep.state.listId ? [prep.state.listId] : [])]);
         container.replaceChildren();
-        const embed = () => vegaRender.embed(container, prep.spec, { renderer: 'canvas', tooltip: true, transparent: false });
+        const embed = async () => {
+          const made = await vegaRender.embed(container, prep.spec, { renderer: 'canvas', tooltip: true, transparent: false });
+          try { logHolds(made.view, prep); limitsHold(made.view, prep); } catch (err) { made.finalize(); container.replaceChildren(); throw err; }
+          return made;
+        };
         const emb = await fitPanels(await embed(), prep, container, options, embed);
         // A click on a mark says which row it stands for, for filters across the charts of a dashboard.
         if (options.onPick) emb.view.addEventListener('click', (_event, item) => { if (item && item.datum) options.onPick(item.datum); });
@@ -138,7 +173,7 @@
       }
       if (chart.kind === 'd3') {
         const prep = await prepareD3(chart, options);
-        someRows(prep, options);
+        someRows(prep, options, ((chart.options && chart.options.filters) || []).filter((f) => f && f.field));
         const svg = await d3t.render(prep.tpl.id, container, prep.data.rows, prep.params, { width: options.width || Math.max(320, (container.clientWidth || 740) - 24), height: options.height });
         const text = () => d3t.svgString(svg);
         return { kind: 'd3', info: { rows: prep.data.rows.length, total: prep.data.total, truncated: prep.data.truncated }, svg: async () => text(), png: async (scale = 2) => vizExport.svgToPng(text(), { scale }), finalize: () => {} };
@@ -188,18 +223,22 @@
     }
     /**
      * A chart's picture with whom its dataset's source asks to credit in a strip below it (P-2487). A map says it on the map, a thumbnail
-     * and a page that writes it beside the chart (`credit: false`) do without, and a model's sheet keeps the size of its paper.
+     * and a page that writes it beside the chart (`credit: false`) do without, and a model's sheet keeps the size of its paper. A chart that
+     * not every row fits in says so there too, always but in a thumbnail (`told.cut`, which drawBlob writes).
      * @param {any} chart @param {string} format svg, png or pdf @param {any} options `width` of the drawing, `scale` a PNG's pixels to one of the drawing's @param {(format: string) => Promise<Blob>} draw
      */
     async function credited(chart, format, options, draw) {
-      const words = options.thumbnail || options.credit === false || chart.kind === 'model' || !['svg', 'png', 'pdf'].includes(format) ? '' : await creditOf(chart);
-      if (!words) return draw(format);
+      const strip = !options.thumbnail && chart.kind !== 'model' && ['svg', 'png', 'pdf'].includes(format);
+      const who = strip && options.credit !== false ? await creditOf(chart) : '';
+      const first = who ? null : await draw(format); const cut = () => (options.told && options.told.cut) || '';
+      if (first && (!strip || !cut())) return first;
+      const all = () => [cut(), who].filter(Boolean).join(' · ');
       if (format === 'png') {
-        const png = await draw('png'); if (!D.require('viz/code-charts').isCode(chart.kind)) return vizExport.creditPng(png, words, theme.tokens(), options.scale || 2);
+        const png = first || await draw('png'); const words = all(); if (!D.require('viz/code-charts').isCode(chart.kind)) return vizExport.creditPng(png, words, theme.tokens(), options.scale || 2);
         // R and matplotlib draw with 150 points to an inch and plotly twice the size asked for: the picture itself says which.
         const img = await createImageBitmap(png); const k = img.width / (Number(options.width) || 960); img.close(); return vizExport.creditPng(png, words, theme.tokens(), k);
       }
-      const svgText = await (await draw('svg')).text();
+      const svgText = await (first && format === 'svg' ? first : await draw('svg')).text(); const words = all();
       if (format === 'svg') return vizExport.svgBlob(vizExport.creditSvg(svgText, words, theme.tokens()));
       // The fonts written into a file of its own are the PDF's own already.
       return vizExport.svgToPdf(vizExport.creditSvg(svgText.replace(/<style>@font-face[^<]*<\/style>/, ''), words, theme.tokens()), { title: chart.name });
@@ -210,7 +249,7 @@
      * @param {any} chart @param {string} format @param {any} [options] @returns {Promise<Blob>}
      */
     const toBlob = (chart, format, options = {}) => {
-      const draw = () => credited(chart, format, options, (as) => drawBlob(chart, as, options));
+      const own = Object.assign({}, options, { told: {} }); const draw = () => credited(chart, format, own, (as) => drawBlob(chart, as, own));
       return options.thumbnail || options.look === 'screen' ? draw() : theme.onPaper(draw);
     };
     async function drawBlob(chart, format, options = {}) {
@@ -220,10 +259,11 @@
       if (chart.kind === 'vega') {
         const prep = await prepareVega(chart, Object.assign({}, options, { width }));
         const view = await vegaRender.headless(prep.spec, { width });
+        logHolds(view, prep); limitsHold(view, prep); if (options.told) options.told.cut = cutText(prep.data);
         if (format === 'png') return vegaRender.toPng(view, options.scale || 2);
         svgText = await vegaRender.toSvg(view);
       } else if (chart.kind === 'd3') {
-        const prep = await prepareD3(chart, options);
+        const prep = await prepareD3(chart, options); if (options.told) options.told.cut = cutText(prep.data);
         const holder = document.createElement('div');
         const svg = await d3t.render(prep.tpl.id, holder, prep.data.rows, prep.params, { width, height: options.height });
         svgText = d3t.svgString(svg);
@@ -255,6 +295,6 @@
       } catch (_err) { return null; }
     }
 
-    return { credited, creditOf, prepareVega, prepareD3, renderInto, toBlob, thumbnail, isNotice, theme };
+    return { credited, creditOf, prepareVega, prepareD3, renderInto, toBlob, thumbnail, isNotice, cutText, theme };
   });
 })();

@@ -81,7 +81,7 @@
     /** @param {Record<string, Uint8Array>} parts @param {any} tools word-clean's: parse, stopped, PATH, HEAD, plain, sortOf, cut, zip */
     async function cleaned(parts, tools) {
       const { parse, stopped, HEAD } = tools; const removed = /** @type {Record<string, number>} */ ({}); const count = (kind, n) => { if (n) removed[kind] = (removed[kind] || 0) + n; };
-      const names = new Set(); const name = (s) => { if (String(s || '').trim()) names.add(String(s).trim()); }; const beside = new Set(); let cropped = 0; let unseen = 0; let odd = 0;
+      const names = new Set(); const name = (s) => { if (String(s || '').trim()) names.add(String(s).trim()); }; const beside = new Set(); const linked = new Set(); let cropped = 0; let unseen = 0; let odd = 0;
       const list = Object.keys(parts).filter((n) => !n.endsWith('/')); const sort = parts.mimetype ? new TextDecoder().decode(parts.mimetype).trim() : ''; if (sort === SORT + 'text-master') throw stopped('parts'); if (!sort.startsWith(SORT) || !TEXTS.has(sort.slice(SORT.length))) throw stopped('kind');
       if (!parts['META-INF/manifest.xml']) throw stopped('broken'); const manifest = parse(parts['META-INF/manifest.xml']).documentElement; if (all(manifest, 'manifest:encryption-data').length) throw stopped('locked');
       const types = new Map(all(manifest, 'manifest:file-entry').map((e) => [at(e, 'manifest:full-path'), at(e, 'manifest:media-type')]));
@@ -136,8 +136,8 @@
           let paths = 0;
           for (const e of every(root)) {
             const a = node(e, 'xlink:href'); if (!a || !root.contains(e) || q(e) === 'draw:object') continue; const to = a.value; const own = decode(to.replace(/^\.\//, '')); const link = /^(?:text|draw):a$/.test(q(e));
-            if (!to || to.startsWith('#') || (parts[dir + own] !== undefined) || (/^(?:https?:|mailto:|tel:)/i.test(to) && (link || q(e) === 'draw:image'))) continue;
-            if (!/^(?:https?|ftp|mailto|tel|vnd\.[\w.]+):/i.test(to)) paths++; if (link) unwrap(e); else e.remove();
+            if (!to || to.startsWith('#') || (parts[dir + own] !== undefined) || (/^(?:https?:|mailto:|tel:)/i.test(to) && link)) continue;
+            if (!/^(?:https?|ftp|mailto|tel|vnd\.[\w.]+):/i.test(to)) paths++; else if (!link && /^https?:/i.test(to)) linked.add(to); if (link) unwrap(e); else e.remove();
           }
           for (const e of all(root, 'draw:frame')) if (root.contains(e) && !Array.from(e.children).some((c) => !/^(?:svg:(?:title|desc)|draw:(?:glue-point|contour-\w+|image-map))$/.test(q(c)))) e.remove();
           for (const e of every(root).concat(root)) for (const a of /** @type {any[]} */ (Array.from(e.attributes))) {
@@ -158,7 +158,7 @@
       if (settings) { out['settings.xml'] = settings; mimes.set('settings.xml', 'text/xml'); }
       const entry = (path, mime, more) => `<manifest:file-entry manifest:full-path="${esc(path)}"${more || ''} manifest:media-type="${esc(mime)}"/>`;
       const whole = Object.assign({ mimetype: sort }, out, { 'META-INF/manifest.xml': `${HEAD}<manifest:manifest xmlns:manifest="${NS}manifest:1.0" manifest:version="${esc(version)}">${entry('/', sort, ` manifest:version="${esc(version)}"`)}${Array.from(mimes, ([n, m]) => entry(n, m || '')).join('')}</manifest:manifest>` });
-      count('names', names.size);
+      count('names', names.size); count('linked', linked.size);
       return { bytes: new Uint8Array(await (await tools.zip.createZip(whole, { stored: ['mimetype'] })).arrayBuffer()), stop: '', removed, cropped, unseen, beside: Array.from(beside) };
 
       function decode(s) { try { return decodeURIComponent(s); } catch (_err) { return s; } }

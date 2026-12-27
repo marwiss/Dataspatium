@@ -41,6 +41,7 @@
         this.blocks = new Map();
         this.loading = new Map();
         this.rows = new Map();
+        /** Rows as they were, shown until those read anew have come. @type {Set<HTMLElement>} */ this.stale = new Set();
         this.selectedIndex = -1;
         this.generation = 0;
         this.showRowNumbers = true;
@@ -74,7 +75,8 @@
         this.renderHead();
         this.render();
       }
-      disconnectedCallback() { this.observer?.disconnect(); }
+      // Taken away while a cell is written in (another dataset chosen, an import done): what was typed is kept. Not every browser sends blur then.
+      disconnectedCallback() { this.observer?.disconnect(); this.editing?.finish(true, false); }
 
       /** Replace the data source. */
       setData({ columns, rowCount, rowProvider, sort }) {
@@ -88,13 +90,15 @@
       }
       /** Reload rows and columns but keep the scroll position and selection (after edits). */
       updateData({ columns, rowCount, rowProvider }) {
+        const same = !columns || JSON.stringify(columns.map((c) => c.key)) === JSON.stringify(this.columns.map((c) => c.key));
         if (columns) this.columns = columns;
         if (rowCount !== undefined) this.rowCount = rowCount;
         if (rowProvider) this.rowProvider = rowProvider;
         if (this.sort && !this.columns.some((c) => c.key === this.sort.key)) this.sort = null;
         if (this.selectedIndex >= this.rowCount) this.selectedIndex = -1;
         if (this.activeCol >= this.columns.length) this.activeCol = -1;
-        this.reset();
+        // While a save or a long question holds the dataset, the rows would be gone for as long as it takes.
+        this.reset(same);
         if (this.scroller) { this.renderHead(); this.render(); }
       }
       /** Bring a column into view, when it is not whole in it. @param {string} key */
@@ -133,15 +137,18 @@
         el.stop = note.stop; el.word = note.label || '';
         this.footNote.appendChild(el);
       }
-      /** Drop cached rows (after edits or sort changes) and redraw. */
-      reset() {
+      /** Drop cached rows (after edits or sort changes) and redraw. @param {boolean} [keep] those drawn stay in sight until the new ones have come */
+      reset(keep = false) {
+        this.editing?.finish(true, false);
         this.generation++;
         this.blocks.clear(); this.loading.clear();
         this.sorted = null; this.order = null; this.told(false);
-        for (const el of this.rows.values()) el.remove();
-        this.rows.clear();
+        if (keep) for (const el of this.rows.values()) this.stale.add(el);
+        else { for (const el of this.rows.values()) el.remove(); this.rows.clear(); this.stale.clear(); }
         if (this.body) this.body.style.height = (this.rowCount * ROW_HEIGHT) + 'px';
       }
+      /** What would draw the rows anew waits while a cell is written in. @param {() => void} fn @returns {boolean} whether it waits */
+      whenWritten(fn) { if (!this.editing) return false; this.waiting = fn; return true; }
       refresh() { this.reset(); this.render(); }
 
       /** The width given, or the type's, wide enough for the title up to a limit. */
@@ -261,7 +268,9 @@
       setCell(rowIndex, colIndex, value) {
         const block = this.blocks.get(Math.floor(rowIndex / BLOCK));
         if (block && block[rowIndex % BLOCK]) block[rowIndex % BLOCK][colIndex] = value;
-        const row = this.rows.get(rowIndex);
+        const row = this.rows.get(rowIndex); const at = this.editing;
+        // Another cell of the row is written in by now (Tab): only the one that changed is drawn.
+        if (row && at && at.rowIndex === rowIndex) { const td = row.children[colIndex + (this.showRowNumbers ? 1 : 0)]; if (td && td !== at.cell) this.fillCell(td, value, this.columns[colIndex]); return; }
         if (row) { row.remove(); this.rows.delete(rowIndex); this.render(); }
       }
 
@@ -271,34 +280,39 @@
         const row = this.rows.get(rowIndex);
         const col = this.columns[colIndex];
         // A column the table adds (readonly: Jämför versioner's Ändring) is not the dataset's and is not edited.
-        if (!row || !col || col.readonly || row.hasAttribute('data-readonly')) return;
+        if (!row || this.stale.has(row) || !col || col.readonly || row.hasAttribute('data-readonly')) return;
         const cell = row.children[colIndex + (this.showRowNumbers ? 1 : 0)];
         if (!cell) return;
         const current = this.cellValue(rowIndex, colIndex);
         const input = /** @type {HTMLInputElement} */ (h('input', { class: 'dm-cell-editor', type: 'text', 'aria-label': col.label || col.key }));
-        input.value = current === null || current === undefined ? '' : String(current);
+        // A number is written as it is shown and read (data/operations cellDecimal): 1.234 with a point would be taken for a thousand and more.
+        const written = current === null || current === undefined ? '' : col.type === 'number' && i18n.language() !== 'en' && /^-?\d+\.\d+$/.test(String(current)) ? String(current).replace('.', ',') : String(current);
+        input.value = written;
         cell.textContent = '';
         cell.appendChild(input);
         this.editing = { rowIndex, colIndex, cell, input, original: current };
         let done = false;
-        const finish = (commit) => {
+        const finish = (commit, stay = true) => {
           if (done) return; done = true;
           this.editing = null;
           const value = input.value;
           cell.textContent = formatCell(current, col.type, col);
           if (current === null || current === undefined) markEmpty(cell);
-          if (commit && value !== (current === null || current === undefined ? '' : String(current))) {
+          if (commit && value !== written) {
             this.emit('dm-cell-commit', { rowIndex: this.sourceIndex(rowIndex), colIndex, column: col, value, original: current });
           }
-          this.scroller.focus();
+          // Left for another field, that one has the focus.
+          if (stay) this.scroller.focus();
+          const next = this.waiting; this.waiting = null; if (next) setTimeout(next, 0);
         };
+        this.editing.finish = finish;
         input.addEventListener('keydown', (e) => {
           if (e.key === 'Enter') { e.preventDefault(); finish(true); }
           else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
           else if (e.key === 'Tab') { e.preventDefault(); finish(true); const next = Math.min(this.columns.length - 1, colIndex + (e.shiftKey ? -1 : 1)); this.activeCol = next; this.markActiveCell(); setTimeout(() => this.startEdit(rowIndex, next), 0); }
           e.stopPropagation();
         });
-        input.addEventListener('blur', () => finish(true));
+        input.addEventListener('blur', () => finish(true, false));
         input.focus();
         input.select();
       }
@@ -329,7 +343,7 @@
           // The table can have grown while the rows were read (growTo): they are shown, and the block is read again.
           this.blocks.set(b, rows); this.render();
           if (rows.length === wanted && wanted < Math.min(BLOCK, this.rowCount - b * BLOCK)) { this.blocks.delete(b); this.render(); }
-        }, (err) => { if (gen === this.generation) { this.loading.delete(b); this.told(true); } console.error('[dm-table] row provider failed', err); });
+        }, (err) => { if (gen === this.generation) { this.loading.delete(b); for (const [i, el] of this.rows) if (this.stale.has(el)) { el.remove(); this.rows.delete(i); } this.stale.clear(); this.told(true); } console.error('[dm-table] row provider failed', err); });
         this.loading.set(b, p);
       }
 
@@ -350,7 +364,8 @@
         const last = Math.min(this.rowCount - 1, Math.ceil((top + height) / ROW_HEIGHT) + OVERSCAN);
         const needed = new Set();
         for (let i = first; i <= last; i++) needed.add(i);
-        for (const [i, el] of this.rows) if (!needed.has(i)) { el.remove(); this.rows.delete(i); }
+        if (this.editing) needed.add(this.editing.rowIndex);
+        for (const [i, el] of this.rows) if (!needed.has(i)) { el.remove(); this.rows.delete(i); this.stale.delete(el); }
         if (this.rowCount === 0) {
           if (!this.emptyEl) { this.emptyEl = h('div', { class: 'dm-table-empty', text: t('table.empty') }); this.body.appendChild(this.emptyEl); }
           // In what is seen of a table wider than its place.
@@ -361,18 +376,30 @@
         if (this.emptyEl) { this.emptyEl.remove(); this.emptyEl = null; }
         for (let b = Math.floor(first / BLOCK); b <= Math.floor(last / BLOCK); b++) this.ensureBlock(b);
         for (let i = first; i <= last; i++) {
-          if (this.rows.has(i)) continue;
-          const block = this.blocks.get(Math.floor(i / BLOCK));
-          if (!block) continue;
+          const block = this.blocks.get(Math.floor(i / BLOCK)); const old = this.rows.get(i);
+          if (!block || (old && !this.stale.has(old))) continue;
+          if (old) { old.remove(); this.rows.delete(i); this.stale.delete(old); }
           const row = block[i % BLOCK];
           if (!row) continue;
           const el = this.drawRow(i, row);
-          this.rows.set(i, el);
-          this.body.appendChild(el);
+          // In the order of the rows, which a screen reader reads them in: a row drawn anew after a change stands where it stood.
+          let after = -1; for (const k of this.rows.keys()) if (k > i && (after < 0 || k < after)) after = k;
+          this.body.insertBefore(el, after < 0 ? null : this.rows.get(after)); this.rows.set(i, el);
         }
         const firstVisible = Math.min(this.rowCount, Math.floor(top / ROW_HEIGHT) + 1);
         const lastVisible = Math.min(this.rowCount, Math.ceil((top + height) / ROW_HEIGHT));
         this.footInfo.textContent = t('table.range', { from: i18n.formatNumber(firstVisible), to: i18n.formatNumber(lastVisible), total: i18n.formatNumber(this.rowCount) });
+      }
+
+      /** What a cell shows. @param {any} td @param {any} v @param {any} col */
+      fillCell(td, v, col) {
+        td.classList.remove('dm-null', 'dm-num'); for (const a of ['title', 'data-empty', 'data-tone']) td.removeAttribute(a);
+        if (v === null || v === undefined) { markEmpty(td); return; }
+        const text = formatCell(v, col.type, col);
+        td.textContent = text; td.title = text;
+        if (col.type === 'integer' || col.type === 'number') td.classList.add('dm-num');
+        // A column's tones by value (`tones`: ok, warn or error), as a dot of that colour before the text.
+        if (col.tones && col.tones[text]) td.setAttribute('data-tone', col.tones[text]);
       }
 
       drawRow(index, values) {
@@ -381,23 +408,16 @@
         this.columns.forEach((col, c) => {
           const v = values[c];
           const td = h('div', { class: 'dm-td', role: 'gridcell', style: { width: this.widthOf(col) + 'px', flex: `0 0 ${this.widthOf(col)}px` } });
-          if (v === null || v === undefined) markEmpty(td);
-          else {
-            const text = formatCell(v, col.type, col);
-            td.textContent = text; td.title = text;
-            if (col.type === 'integer' || col.type === 'number') td.classList.add('dm-num');
-            // A column's tones by value (`tones`: ok, warn or error), as a dot of that colour before the text.
-            if (col.tones && col.tones[text]) td.setAttribute('data-tone', col.tones[text]);
-          }
+          this.fillCell(td, v, col);
           // What an AI has just changed in the row (`changed`: the columns' keys).
           if (values.changed && values.changed.includes(col.key)) td.setAttribute('data-change', 'changed');
           if (index === this.selectedIndex && c === this.activeCol) td.classList.add('dm-td-active');
           td.addEventListener('click', () => { this.activeCol = c; this.markActiveCell(); });
-          if (this.editable) td.addEventListener('dblclick', () => { this.selectRow(index, false); this.activeCol = c; this.startEdit(index, c); });
+          if (this.editable) td.addEventListener('dblclick', () => { if (this.stale.has(tr)) return; this.selectRow(index, false); this.activeCol = c; this.startEdit(index, c); });
           cells.push(td);
         });
         // A row that is not the dataset's (`readonly`: what only the other version of a model has) is not edited.
-        const tr = h('div', { class: 'dm-tr', role: 'row', 'data-readonly': values.readonly ? '' : null, 'data-change': values.change || null, style: { top: (index * ROW_HEIGHT) + 'px' }, 'aria-selected': index === this.selectedIndex ? 'true' : null, onclick: () => this.selectRow(index, false) }, cells);
+        const tr = h('div', { class: 'dm-tr', role: 'row', 'data-readonly': values.readonly ? '' : null, 'data-change': values.change || null, style: { top: (index * ROW_HEIGHT) + 'px' }, 'aria-selected': index === this.selectedIndex ? 'true' : null, onclick: () => { if (!this.stale.has(tr)) this.selectRow(index, false); } }, cells);
         return tr;
       }
     }

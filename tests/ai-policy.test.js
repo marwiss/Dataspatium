@@ -29,6 +29,10 @@
       if (path === '/foundation/1.0/current-user') return json({ id: 'anna', name: 'Anna' });
       if (path === '/bcf/3.0/projects') return json(['p-local', 'p-cloud'].map((id) => ({ project_id: id, name: id === 'p-local' ? 'Kvarteret Stängt' : 'Kvarteret Öppet' })));
       const topics = /^\/bcf\/3\.0\/projects\/([^/]+)\/topics$/.exec(path); if (topics) return json([{ guid: 't-1', title: 'Hemlig spricka', creation_date: '2026-12-01T10:00:00Z', creation_author: 'anna' }]);
+      // The list of files has the latest version alone, as Dataregium's.
+      if (/\/files_information$/.test(path)) return json([{ display_information: [{ field_display_name: 'Source', field_value: 'Documents API' }, { field_display_name: 'Document id', field_value: 'd-9' }, { field_display_name: 'Version index', field_value: '2' }], file: { filename: 'mangder.csv', reference: base + '/documents/1.0/documents/d-9/versions/2/download' } }]);
+      const v = /^\/documents\/1\.0\/documents\/d-9\/versions\/([12])(\/download)?$/.exec(path); if (v && v[2]) return Promise.resolve({ kind: 'text', data: 'del;antal\n' + 'Vägg;3\nTak;4\n'.repeat(Number(v[1])) });
+      if (v) return json({ document_id: 'd-9', version_index: Number(v[1]), title: 'Mangder', file_description: { name: 'mangder.csv' }, links: { document_version_download: { url: base + path + '/download' } } });
       const asked = /\/projects\/([^/]+)\/ai-policy$/.exec(path); if (asked) { const s = says[asked[1]]; return typeof s === 'number' ? json({ message: 'x' }, s) : json({ project_id: asked[1], ai_policy: s }); }
       return json({ message: 'Not Found' }, 404);
     };
@@ -124,9 +128,23 @@
     assert.deepEqual(ties.of({ source: { other: { projectId: 'p' } } }), [], 'a project without a server is none'); return 'ok';
   }, 60000);
 
+  test('ai-policy: cde_fetch_file fetches the version it is asked for, for an AI and from the command line, after the same yes, and a version that is not there fetches nothing', async (assert) => {
+    await ready(); const at = { source: cons.cde.id, project: 'Kvarteret Öppet', file: 'mangder.csv' }; const words = D.require('data/step-words');
+    const downloads = () => hits.filter((x) => /\/download$/.test(x)).map((x) => x.replace(/^.*versions\//, '')); let asks = 0; const approve = async () => { asks++; return true; };
+    // An AI sends every argument, with null for what it leaves out; the command line sends what the person wrote.
+    for (const [who, by] of /** @type {Array<[string, any]>} */ ([['AI', { way: 'assistant', name: 'Prov' }], ['line', { way: 'bridge', name: 'dataspatium.py', version: '1' }]])) {
+      const run = async (/** @type {any} */ args) => { const from = downloads().length; asks = 0; const got = await outside('cde_fetch_file', JSON.parse(JSON.stringify(Object.assign({}, at, args))), { by, approve }); const r = got.result; const rows = got.ok ? (await datasets.get(r.id)).rowCount : 0; if (got.ok) await datasets.remove(r.id); return [got.ok ? r.server_version : got.error, rows, downloads().slice(from), asks]; };
+      assert.deepEqual(await run({ version: 1 }), [1, 2, ['1/download'], 1], who + ': the first version');
+      assert.deepEqual(await run(who === 'AI' ? { version: null } : {}), [2, 4, ['2/download'], 1], who + ': the latest, as before'); assert.deepEqual(await run({ version: 2 }), [2, 4, ['2/download'], 1], who + ': the latest by its number');
+      assert.deepEqual(await run({ version: 9 }), [t('commands.err.cde.version', { version: 9, name: 'mangder.csv' }), 0, [], 1], who + ': none in its place');
+      const zero = await run({ version: 0 }); assert.deepEqual([zero[1], zero[2]], [0, []], who + ': no version 0');
+    }
+    assert.deepEqual([words.title('cde_fetch_file', { ...at, version: 1 }), words.title('cde_fetch_file', at)], [t('commands.do.cde_fetch_file.version', { version: '1', name: 'mangder.csv' }), t('commands.do.cde_fetch_file', { name: 'mangder.csv' })], 'what is approved names the version'); return 'ok';
+  }, 60000);
+
   test('ai-policy: the commands to a server, the lists, the log, the files and code from outside give nothing of a closed project', async (assert) => {
     const s = await ready(); const at = { source: cons.cde.id }; const fetched = () => hits.filter((x) => /topics|documents\/1/.test(x) && !/ai-policy/.test(x)).length;
-    for (const [name, args] of /** @type {Array<[string, any]>} */ ([['cde_list_topics', { project: 'Kvarteret Stängt' }], ['cde_read_topic', { project: 'p-local', topic: 't-1' }], ['cde_list_files', { project: 'p-local' }], ['cde_list_versions', { project: 'p-local', file: 'hus.ifc' }], ['cde_fetch_file', { project: 'p-local', file: 'hus.ifc' }], ['cde_add_comment', { project: 'p-local', topic: 't-1', comment: 'x' }], ['cde_create_topic', { project: 'p-local', title: 'x' }]])) {
+    for (const [name, args] of /** @type {Array<[string, any]>} */ ([['cde_list_topics', { project: 'Kvarteret Stängt' }], ['cde_read_topic', { project: 'p-local', topic: 't-1' }], ['cde_list_files', { project: 'p-local' }], ['cde_list_versions', { project: 'p-local', file: 'hus.ifc' }], ['cde_fetch_file', { project: 'p-local', file: 'hus.ifc' }], ['cde_fetch_file', { project: 'p-local', file: 'hus.ifc', version: 1 }], ['cde_add_comment', { project: 'p-local', topic: 't-1', comment: 'x' }], ['cde_create_topic', { project: 'p-local', title: 'x' }]])) {
       const n = fetched(); const got = await outside(name, Object.assign({}, at, args), { approve: async () => { throw new Error('asked'); } });
       assert.ok(mute(got, shutBy('Kvarteret Stängt')), name + JSON.stringify([got, got.held])); assert.equal(fetched(), n, name + ' fetched nothing');
     }
@@ -134,6 +152,10 @@
     const list = await outside('list_datasets', {}); const names = list.result.datasets.map((/** @type {any} */ d) => d.name);
     assert.ok(names.includes('Öppet hus') && !names.includes('Stängt hus') && list.result.withheld && !NAMES.test(JSON.stringify(list)) && list.held.includes('Kvarteret Stängt'), JSON.stringify([list, list.held]));
     assert.ok((await commands.run('list_datasets', {})).result.datasets.some((/** @type {any} */ d) => d.name === 'Stängt hus'), 'the person\'s own list is whole');
+    // A search in everything says as much whether the closed one holds the word or not, and one in it by name is refused (B-439).
+    const sought = async (/** @type {string} */ text, datasets = null) => outside('search_rows', { text, datasets, limit: null }); const found = await sought('hus'); const nothing = await sought('finnsinteialls');
+    for (const r of [found, nothing]) assert.ok(r.ok && !r.result.results.some((/** @type {any} */ x) => x.dataset === s.shut.id) && !NAMES.test(JSON.stringify(r)), JSON.stringify(r)); assert.equal(found.result.withheld, nothing.result.withheld); assert.ok(found.result.withheld);
+    assert.equal((await sought('hus', /** @type {any} */ ([s.shut.id]))).ok, false, 'refused by its id'); assert.ok((await commands.run('search_rows', { text: 'finnsinteialls', datasets: null, limit: null })).result.results.some((/** @type {any} */ x) => x.dataset === s.shut.id), 'the person\'s own search has it');
     await read(s.shut); const log = await outside('list_ai_log', { limit: 200 }); assert.ok(log.ok && !/Stängt hus|Rumslista/.test(JSON.stringify(log.result)), 'the log, also for one that is gone');
     // A file the person's own command made of it.
     const file = (await commands.run('export_dataset', { dataset: s.shut.id, format: 'csv' }, { trusted: true })).result.files[0];

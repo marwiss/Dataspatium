@@ -990,11 +990,15 @@ function Test-ReadOnly($sql) {
   return ($first -eq "SELECT" -or $first -eq "WITH" -or $first -eq "VALUES")
 }
 
-# A message without the source's password (and the Pwd of a connection string): a driver may repeat what it was given.
+# A message without the source's password and the secrets of a connection string, with and without their quotes: a driver may repeat what it was given.
 function Remove-Secret([string]$text, $source) {
   if ($null -eq $source) { return $text }
   $values = @([string]$source.password)
-  foreach ($m in [regex]::Matches([string]$source.connectionString, '(?i)(?:^|;)\s*(?:pwd|password)\s*=\s*(\{(?:[^}]|\}\})*\}|[^;]*)')) { $values += $m.Groups[1].Value }
+  $part = '(?i)(?:^|;)[^=;]*(?:pwd|passw|passphrase|pass phrase|secret|token|access ?key|account ?key|private ?key)[^=;]*=\s*((?:\{(?:[^}]|\}\})*\}|"(?:[^"]|"")*"|''(?:[^'']|'''')*'')[^;]*|[^;]*)'
+  foreach ($m in [regex]::Matches([string]$source.connectionString, $part)) {
+    $v = $m.Groups[1].Value.Trim(); $values += $v
+    if ($v -match '^(?:\{.*\}|".+"|''.+'')$') { $end = $v.Substring($v.Length - 1); $in = $v.Substring(1, $v.Length - 2); $values += $in; $values += $in.Replace($end + $end, $end) }
+  }
   foreach ($v in $values) { $v = $v.Trim(); if ($v.Length -ge 4) { $text = $text.Replace($v, "***") } }
   return $text
 }
@@ -1237,9 +1241,11 @@ $ReturnHeaders = @("Content-Type", "Content-Range", "ETag", "Last-Modified", "Li
 $AllowHosts = @($AllowHosts | ForEach-Object { ([string]$_).Trim().ToLowerInvariant() } | Where-Object { $_ -ne "" })
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-function Test-HeaderAllowed([string]$name) {
+# $crossed: a redirect has led to another host; the key was meant for the first one, and does not come back with a later redirect either.
+function Test-HeaderAllowed([string]$name, [bool]$crossed = $false) {
   $n = $name.ToLowerInvariant()
   if (($NeverHeaders -contains $n) -or $n.StartsWith("proxy-") -or $n.StartsWith("sec-") -or ($name -notmatch '^[A-Za-z0-9-]{1,64}$')) { return $false }
+  if ($crossed) { return ($FetchHeaders -contains $n) -and ($n -ne "authorization") }
   return ($FetchHeaders -contains $n) -or ($n -match 'key|token|subscription')
 }
 
@@ -1264,17 +1270,20 @@ function Invoke-Relay($b) {
   if ($method -ne "GET" -and $method -ne "POST") { return @{ status = 400; result = @{ error = "Bara GET och POST" } } }
   $payload = $null
   if ($b.body) { $payload = [Convert]::FromBase64String([string]$b.body); if ($payload.Length -gt 10MB) { return @{ status = 413; result = @{ error = "Begärans kropp är större än 10 MB" } } } }
+  $sentTo = ""; $crossed = $false
   for ($hop = 0; $hop -le 3; $hop++) {
     $u = $null
     if (-not [Uri]::TryCreate($url, [UriKind]::Absolute, [ref]$u) -or $u.Scheme -ne "https") { return @{ status = 400; result = @{ error = "Bryggan hämtar bara https-adresser" } } }
     $h = $u.Host.ToLowerInvariant()
     if ($AllowHosts -notcontains $h) { return @{ status = 403; result = @{ error = "Värden $h är inte tillåten. Starta bryggan med -AllowHosts $h om du vill hämta från den." } } }
     if (-not (Test-PublicHost $h)) { return @{ status = 403; result = @{ error = "$h pekar på den egna datorn eller det lokala nätet; bryggan hämtar inte därifrån" } } }
+    if ($sentTo -and $sentTo -ne "${h}:$($u.Port)") { $crossed = $true }
+    $sentTo = "${h}:$($u.Port)"
     $wr = [System.Net.HttpWebRequest]::Create($u)
     $wr.Method = $method; $wr.AllowAutoRedirect = $false; $wr.Timeout = 60000; $wr.ReadWriteTimeout = 60000
     if ($b.headers) {
       foreach ($p in $b.headers.PSObject.Properties) {
-        if (-not (Test-HeaderAllowed $p.Name)) { continue }
+        if (-not (Test-HeaderAllowed $p.Name $crossed)) { continue }
         $v = [string]$p.Value
         switch ($p.Name.ToLowerInvariant()) {
           "accept" { $wr.Accept = $v }

@@ -139,7 +139,7 @@
     const steps = await recipes.steps(id);
     assert.ok(steps.length >= 9, 'steps logged: ' + steps.length);
     const r = await recipes.toR(id);
-    assert.ok(r.includes('trimws') && r.includes('as.integer') && r.includes('dm_write'), r.slice(0, 200));
+    assert.ok(r.includes('stringr::str_squish(') && r.includes('dm_as(') && r.includes('dm_write'), r.slice(0, 200));
     const sql = await recipes.toSQL(id);
     assert.ok(sql.includes('UPDATE data SET') && sql.includes('ALTER TABLE'), sql.slice(0, 200));
     return steps.length + ' steps';
@@ -158,7 +158,7 @@
       const result = await recipes.apply(ds.id, 'remove_duplicates', params);
       assert.deepEqual([result.rows, result.left], [1, 4]); assert.deepEqual(await names(ds), [201, 202, 205, 206, 202], 'nobody without an address is gone');
       assert.ok(/1.*4/.test(recipes.describe('remove_duplicates', params, result)), recipes.describe('remove_duplicates', params, result));
-      assert.ok((await recipes.toSQL(ds.id)).includes('NOT ("epost" is null') && (await recipes.toR(ds.id)).includes('is.na(v)'));
+      assert.ok((await recipes.toSQL(ds.id)).includes('NOT ("epost" is null') && (await recipes.toR(ds.id)).includes('dm_blank'));
       assert.equal((await recipes.apply(old.id, 'remove_duplicates', { columns: ['epost'] })).rows, 3); assert.deepEqual(await names(old), [201, 202, 206], 'a step kept from before');
       await recipes.apply(all.id, 'remove_duplicates', { columns: [], leaveBlank: true }); assert.deepEqual(await names(all), [201, 202, 203, 205, 206], 'whole rows that are the same are doubles, empty cells or not');
       return 'ok';

@@ -196,6 +196,7 @@
       const choose = (key, list, say, then) => basic.select(label(key), list.map((v) => ({ value: v, label: say ? say(v) : t(`model.edit.${s.tool}.${key}.${v}`) })), st[s.tool][key], (v) => { st[s.tool][key] = v; if (then) then(v); s.error = ''; kit.render(); }, Object.assign({ inline: '' }, attr(key)));
       const note = (key, text) => h('span', { class: 'dm-help dm-xs', 'data-model-tools-build': `${s.tool}.${key}`, text });
       const old = () => (fits43(schema()) ? null : [note('schema', t('model.edit.alignment.schema', { schema: schema() || 'IFC4' }))]);
+      const barred = () => (fits43(schema()) ? '' : t('model.edit.alignment.schema', { schema: schema() || 'IFC4' }));
       const blocked = () => { if (fits43(schema())) return false; s.error = t('model.edit.alignment.schema', { schema: schema() || 'IFC4' }); return true; };
       const pickLine = () => { const list = lines().filter((x) => x.line); const o = st[s.tool]; const now = lineNow(o); if (now) o.line = String(now.ref); return list.length ? choose('line', list.map((x) => String(x.ref)), (v) => (list.find((x) => String(x.ref) === v) || { name: v }).name) : again() || note('none', t('model.edit.alignment.none')); };
       /** A step of the dialog's: its error is said there, in the app's words. */
@@ -683,7 +684,7 @@
       const quiet = { points: () => [], proposed: () => false, leave: () => {}, more: () => [], end: () => {} };
       /** The ends of the lines there are, for a new one to begin or end in. */
       const ends = () => lines().filter((x) => x.line).flatMap((x) => [flat(x.line.at(0)), flat(x.line.at(x.line.length))]);
-      return { state: st, lines, draftOf, fromLandxml, alignment: Object.assign({}, quiet, draw, { points: ends }), sweep: Object.assign({}, quiet, run), along: Object.assign({}, quiet, mast), swept: Object.assign({}, quiet, drive), spaceline: Object.assign({}, quiet, spaceline), survey: Object.assign({}, quiet, surveyed), roadmark: Object.assign({}, quiet, roadmark), sleepers: Object.assign({}, quiet, sleepers), turnout: Object.assign({}, quiet, turnout), splitalong: Object.assign({}, quiet, splitalong), roadsign: Object.assign({}, quiet, roadsign), junction: Object.assign({}, quiet, cross), lineredraw: Object.assign({}, quiet, lineredraw) };
+      return { state: st, lines, barred, draftOf, fromLandxml, alignment: Object.assign({}, quiet, draw, { points: ends }), sweep: Object.assign({}, quiet, run), along: Object.assign({}, quiet, mast), swept: Object.assign({}, quiet, drive), spaceline: Object.assign({}, quiet, spaceline), survey: Object.assign({}, quiet, surveyed), roadmark: Object.assign({}, quiet, roadmark), sleepers: Object.assign({}, quiet, sleepers), turnout: Object.assign({}, quiet, turnout), splitalong: Object.assign({}, quiet, splitalong), roadsign: Object.assign({}, quiet, roadsign), junction: Object.assign({}, quiet, cross), lineredraw: Object.assign({}, quiet, lineredraw) };
     }
     return { create, linesOf, outlineOf, rimsOf, SWEPT, OWN };
   });

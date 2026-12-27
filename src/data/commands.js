@@ -257,8 +257,13 @@
         const by = options.by || (parent ? parent.by : options.ai ? { way: 'program' } : null);
         // For whom it runs in the end, for what the projects let an AI read: one that a model on this computer started stays with it.
         const asker = parent ? Object.assign({}, parent.by, { device: aiLog.running().every((e) => e.by.device) }) : options.ai && !options.by && flowEntry ? flowEntry.by : by;
-        return by ? logged(name, args, Object.assign({}, options, { asker }), by, parent) : runNow(name, args, options);
+        const seen = options.ai ? codeSteps() : null;
+        try { return await (by ? logged(name, args, Object.assign({}, options, { asker }), by, parent) : runNow(name, args, options)); } finally {
+          if (seen) for (const [bridge, n] of codeSteps()) if (n !== (seen.get(bridge) || 0)) bridge.aiRan = true;
+        }
       }
+      /** How many recipe steps Python and R have run, so that one of an AI's is known by its session (data/python-bridge aiRan). @returns {Map<any, number>} */
+      const codeSteps = () => new Map(['data/python-bridge', 'data/r-bridge'].filter((n) => D.has(n)).map((n) => { const b = D.require(n).bridge; return [b, b.steps]; }));
       /** The entry of the flow that runs: its own, or the command's that started it. @type {any} */ let flowEntry = null;
       let flowEnds = /** @type {((r: any) => void)|null} */ (null);
       flows.subscribe((type, x) => {
@@ -365,6 +370,20 @@
         const seen = said.view; const w = seen ? aiPolicy.watch(seen) : null; let out; try { out = await runChecked(name, args, seen ? Object.assign({}, options, { closed: (/** @type {string} */ id) => !!seen.dataset(id) }) : options); } finally { if (w) await w.end(); }
         try { return await aiPolicy.after(said, cmd, out, { files: outputs, read: w ? w.read : new Set(), left: w ? w.left : undefined }); } catch (err) { return heldBack(err); }
       }
+      /**
+       * A model's steps in Rita that are not approved are in no answer and no file (P-3182): a command that names the model says how many.
+       * @param {any} cmd @param {any} given @returns {Promise<{waiting_steps: number, waiting_note: string}|null>}
+       */
+      async function unapproved(cmd, given) {
+        try {
+          const props = (cmd.parameters && cmd.parameters.properties) || {}; const many = Object.keys(props).find((k) => /^dataset ids or exact names/.test(String(props[k].description)));
+          const refs = datasetsNamed(cmd.parameters, given).concat((many && given[many]) || []); const whole = !!many && !given[many] && /null for all/.test(props[many].description);
+          if (!refs.length && !whole) return null;
+          const every = await datasets.list(); const named = whole ? every : Array.from(new Set(refs.map((ref) => pick(every, ref, 'dataset')))); if (!named.some((d) => d.kind === 'model')) return null;
+          const n = Array.from((await D.ensure(['model'], () => D.require('data/model-drafts').counts(named))).values()).reduce((sum, c) => sum + c, 0);
+          return n ? { waiting_steps: n, waiting_note: t('commands.waiting', { n }) } : null;
+        } catch (err) { D.log('commands', 'steps not approved', err); return null; } // the command has run; its answer stands without the line
+      }
       async function runChecked(name, args, options) {
         const asked = resolve(name, args); const cmd = registry.get(asked.name);
         if (!cmd) return { ok: false, error: t('commands.err.unknown', { name: String(name) }) };
@@ -409,6 +428,7 @@
           if (asked.address && result && result.done === false) return { ok: false, error: notDone(result) };
           // A saved flow keeps the answer it had; anyone else who used an old name is told the new one.
           if (asked.old && !options.saved && result && typeof result === 'object' && !Array.isArray(result)) result.renamed_to = cmd.name;
+          if (result && typeof result === 'object' && !Array.isArray(result) && !('waiting_steps' in result)) Object.assign(result, await unapproved(cmd, given));
           return { ok: true, result };
         } catch (err) {
           console.error('[commands] ' + cmd.name, err);
@@ -439,12 +459,12 @@
       /** A filter as SQL with its values as parameters; the column must exist, so nothing else reaches the statement. */
       function filterSql(f, names) {
         if (!names.includes(f.column)) throw new Error(checkAnswer.noColumn(f.column, names));
-        const c = q(f.column);
+        const c = q(f.column); const params = /** @type {any[]} */ ([]); const held = (/** @type {'contains'|'startswith'} */ mode) => ({ sql: D.require('analysis/querybuilder').holds(`cast(${c} as text)`, f.value, mode, (/** @type {string} */ x) => { params.push(x); return '?'; }), params });
         switch (f.op) {
           case 'is_null': return { sql: `${c} is null`, params: [] };
           case 'not_null': return { sql: `${c} is not null`, params: [] };
-          case 'contains': return { sql: `cast(${c} as text) like ? escape '\\'`, params: ['%' + String(f.value).replace(/[\\%_]/g, (x) => '\\' + x) + '%'] };
-          case 'starts_with': return { sql: `cast(${c} as text) like ? escape '\\'`, params: [String(f.value).replace(/[\\%_]/g, (x) => '\\' + x) + '%'] };
+          case 'contains': return held('contains');
+          case 'starts_with': return held('startswith');
           default: return { sql: `${c} ${f.op} ?`, params: [typeof f.value === 'boolean' ? (f.value ? 1 : 0) : f.value] };
         }
       }
@@ -464,6 +484,21 @@
           const total = await datasets.count(d.id, { where });
           const idx = want.map((n) => names.indexOf(n));
           return { columns: want, rows: rows.map((r) => idx.map((i) => r[i])), total, truncated: total > (Number(a.offset) || 0) + rows.length };
+        },
+      });
+      define({
+        name: 'search_rows',
+        async run(a) {
+          const list = a.datasets && a.datasets.length ? await Promise.all(a.datasets.map((/** @type {string} */ ref) => dataset(ref))) : await datasets.list();
+          const search = D.require('analysis/search'); const limit = Math.max(1, Math.min(50, Number(a.limit) || 5)); const results = [];
+          const short = (/** @type {any} */ v) => (typeof v === 'string' && v.length > 300 ? v.slice(0, 299) + '…' : v);
+          if (!search.words(a.text).length) throw new Error(t('commands.err.words'));
+          // Every dataset searched is listed, also one without a hit, so that what is held back from an AI says nothing of what it holds.
+          for (const d of Array.from(new Map(list.map((x) => [x.id, x])).values())) {
+            const r = await search.searchDataset(d.id, String(a.text), [], { limit, facets: false });
+            results.push({ dataset: d.id, name: d.name, total: r.count, columns: r.count ? r.columns.map((/** @type {any} */ c) => c.name) : [], rows: r.rows.map((/** @type {any[]} */ row) => row.slice(1).map(short)) });
+          }
+          return { results };
         },
       });
       define({
@@ -1286,7 +1321,10 @@
         async run(a) {
           const { opencde, connector } = await cde(a.source);
           const p = await cdeProject(opencde, connector, a.project);
-          const entry = one(await opencde.filesList(connector, p.project_id), a.file, (f) => f.documentId, (f) => f.filename, 'file');
+          const latest = one(await opencde.filesList(connector, p.project_id), a.file, (f) => f.documentId, (f) => f.filename, 'file');
+          // The list has the latest versions: another one is asked for by itself, and the latest never stands in for it.
+          const wanted = Number(a.version) || 0; const entry = !wanted || Number(latest.versionIndex) === wanted ? latest : latest.documentId ? await opencde.versionEntry(connector, latest.documentId, wanted) : null;
+          if (!entry) throw new Error(t('commands.err.cde.version', { version: wanted, name: latest.filename }));
           // The copies there are of the same document: this one lies beside them and changes none (P-3085).
           const copies = entry.documentId ? (await datasets.list()).filter((d) => d.source && d.source.cde && d.source.cde.documentId === entry.documentId && d.source.cde.connectorId === connector.id).map((d) => ({ id: d.id, name: d.name, server_version: serverVersion(d) })) : [];
           const meta = await opencde.importFile(connector, p, entry); const at = Number(entry.versionIndex);

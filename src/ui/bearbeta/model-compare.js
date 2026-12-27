@@ -376,7 +376,7 @@
         points = D.require('data/version-history'); rowsOf = D.require('ui/bearbeta/history-list');
         await opencde.tellMerges(connector, cde.documentId, page.entries);
         // The server counts only while there is more than the page, so the last page keeps the count of the one before.
-        const told = await D.ensure(['bearbeta'], () => D.require('data/element-history'));
+        const told = await D.ensure(['checking'], () => D.require('data/element-history'));
         // A later page tells of its own part only; what lies above it stood on the page before.
         const unchanged = told.unchangedOf(page.entries, skip ? 0 : await told.latestOf(opencde, connector, cde.documentId));
         s.history = { unchanged: told.rangesOf(unchanged), alike: unchanged.length, total: page.total !== null ? page.total : (s.history && s.history.total) || null, more: page.more, top: page.top, skip: page.skip, count: page.entries.length, entries: page.entries };
@@ -737,7 +737,7 @@
       }
       /** Nothing to compare with yet: a version is saved here, or the model's versions are opened (G298). */
       function noneYet() {
-        const versions = () => D.ensure(['bearbeta'], () => D.require('ui/dialogs').versionsDialog({ datasetId: ds.id })).then(again).catch(failed);
+        const versions = () => D.ensure(['checking'], () => D.require('ui/dialogs').versionsDialog({ datasetId: ds.id })).then(again).catch(failed);
         const failed = (err) => { s.error = String((err && err.message) || err); render(); };
         const again = async () => { await load(); render(); };
         const save = async () => {

@@ -114,8 +114,8 @@
         replace(ask, h('h2', { class: 'dm-who-title', text: t('checks.ask') }),
           h('div', { class: 'dm-draw-start-ways' }, ASKS.map((q) => ({ q, e: known.find((x) => x.id === q.check) })).filter((x) => x.e).map(({ q, e }) => {
             const x = stateOf(q.check); const fault = s.failed.get(q.check); const word = x && !fault && i18n.has(`checks.ask.${q.id}.${x.state}`) ? t(`checks.ask.${q.id}.${x.state}`) : '';
-            // A question that has its own word for a clean answer needs no more than that.
-            const text = fault || (!x ? t('checks.ask.none') : word && x.state === 'ok' ? word : [word, x.text].filter(Boolean).join(' '));
+            // A question that has its own word for a clean answer needs no more than that; why one failed stands in its check, not here in a program's words (P-3184).
+            const text = fault ? t('checks.ask.failed') : (!x ? t('checks.ask.none') : word && x.state === 'ok' ? word : [word, x.text].filter(Boolean).join(' '));
             return h('div', { class: 'dm-stack-xs', 'data-check-asked': q.id, 'data-check-answer': fault ? 'failed' : x ? x.state : '' },
               h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('checks.ask.' + q.id), icon: q.icon, loading: !!(running && running.id === q.check), disabled: !!running, title: t('checks.ask.' + q.id + '.tip'), 'data-check-ask': q.id, onClick: () => { answer(q, e); } })),
               h('p', { class: fault ? 'dm-error dm-small' : 'dm-help dm-small', 'data-check-said': q.id, text: [text.replace(/([^.!?])$/, '$1.'), x && !fault ? tried(x) : ''].filter(Boolean).join(' ') }));
@@ -236,13 +236,15 @@
       function reveal(id) { asked = read ? '' : id; show(id); }
       /** A card without an answer shows the one another card has kept meanwhile (native IFC tried from Brister). @param {string} id */
       function look(id) { const c = cards.get(id); const check = c && c.el && c.el.check; if (check && check.look) check.look(); }
-      /** From a wide card back to the list. */
-      function close() { const was = keep.open; keep.open = ''; replace(wide); wide.hidden = true; el.hidden = false; view.update({ activeId: null }); o.right(null, ''); const row = /** @type {any} */ (el.querySelector(`[data-check-open="${CSS.escape(was)}"]`)); if (row) row.focus(); }
+      /** From a wide card back to the list, at its row. */
+      function close() { const was = keep.open; keep.open = ''; replace(wide); wide.hidden = true; el.hidden = false; view.update({ activeId: null }); o.right(null, '');
+        every.reveal(); const row = /** @type {any} */ (el.querySelector(`[data-check-open="${CSS.escape(was)}"]`)); if (row) row.focus();
+      }
 
       const stop = validation.subscribe((id) => { if (id === ds.id && !gone) load().then(() => { look(keep.open); const c = cards.get(keep.open); if (c && c.draw && keep.open.startsWith('ids:')) c.draw(); }).catch((err) => D.log('checks', err)); });
       drawBar(); drawAsk();
-      /** Every check, under the questions; it can be folded away, and opens when a row in it is asked for. */
-      const every = /** @type {any} */ (h('dm-collapsible', { heading: t('kontrollera.checks.back'), memory: 'kontrollera.every', fold: 'every', 'data-checks-every': '' }, h('div', { class: 'dm-stack-sm' }, bar, view.el)));
+      /** Every check, folded under the questions (P-3165): opened by its heading, which is remembered, and when a row in it is asked for or left. */
+      const every = /** @type {any} */ (h('dm-collapsible', { heading: t('kontrollera.checks.back'), memory: 'kontrollera.every', fold: 'all', closed: '', 'data-checks-every': '' }, h('div', { class: 'dm-stack-sm' }, bar, view.el)));
       el.append(ask, every); if (o.notice) el.append(o.notice);
       load().catch((err) => D.log('checks', err));
       return { el: [o.head, el, wide], open, reveal, close, load, runChosen, refresh, has: (id) => entries().some((e) => e.id === id), card: (id) => cards.get(id) || null, destroy: () => { gone = true; stop(); for (const c of cards.values()) if (c && c.el && c.el.release) c.el.release(); if (view.destroy) view.destroy(); } };

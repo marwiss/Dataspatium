@@ -38,7 +38,7 @@
     assert.equal(cols[1].label, 'Antal'); assert.equal(cols[1].description, null, 'migrated with empty metadata');
     await recipes.apply(meta.id, 'set_label', META);
     const r = await recipes.toR(meta.id);
-    assert.ok(/attr\(df\$folkmangd, "unit"\) <- "personer"/.test(r) && /"description"\) <- "Folkmängd den 31 december"/.test(r), r);
+    assert.ok(/attr\(df\$"folkmangd", "unit"\) <- "personer"/.test(r) && /"description"\) <- "Folkmängd den 31 december"/.test(r), r);
     const log = await datasets.log(meta.id);
     assert.ok(log.some((e) => /enhet: personer/.test(typeof e.details === 'string' ? e.details : JSON.stringify(e.details))), 'the log describes the step');
     return cols.length + ' columns';

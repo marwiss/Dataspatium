@@ -23,8 +23,13 @@ DOC = "kommandon.md"
 
 # What each argument is, in Swedish, by its English text in the register.
 SV = {
+    "the words to look for": "orden att söka efter",
+    "dataset ids or exact names, from list_datasets, or null for all": "datamängders id eller exakta namn, från list_datasets, eller null för alla",
+    "rows of each dataset (5)": "rader ur varje datamängd (5)",
+    "rows found": "rader som hittades",
     "only these files in the dataset, by name; null for all": "bara de här filerna i datamängden, med namn; null för alla",
     "the text's language; null for the app's. English is read alongside": "textens språk; null för appens. Engelska läses jämte",
+    "the version to fetch, by its number in cde_list_versions; null for the latest": "versionen som ska hämtas, med numret i cde_list_versions; null för den senaste",
     "how many points of the history, newest first (20, at most 100)": "hur många punkter i historiken, nyast först (20, högst 100)",
     "version, upload, conflict or proposal": "version, upload (uppladdning), conflict (krock) eller proposal (förslag)",
     "the version the sender had": "versionen som avsändaren hade",

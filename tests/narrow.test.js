@@ -107,7 +107,7 @@
     // Under an open sheet the workspace is covered, and the Tab key does not stop there: the sheet is what is looked at.
     const root = side ? V.p.root.querySelector('.dm-' + side) : V.p.root; const add = (/** @type {string} */ x) => { if (!Array.from(faults).some((y) => y.endsWith(': ' + x))) faults.add(`${where}: ${x}`); };
     await calm(); await wait(150);
-    for (const x of D.require('tests/screen-audit').audit(root)) if (!/^(SCROLL|PAGE)/.test(x)) add(x);
+    for (const x of D.require('tests/screen-audit').audit(root)) if (!/^(SCROLL|TALL|PAGE)/.test(x)) add(x);
     // The page of the tests has its own list under the app, so the app's part is what is measured.
     if (V.p.root.scrollWidth > innerWidth + 1) add(`PAGE scrolls sideways ${V.p.root.scrollWidth} > ${innerWidth}`);
     for (const x of swedish(root)) add(x);
@@ -136,6 +136,19 @@
       return `${names.length || 1} views`;
     }, 240000);
   }
+
+  test('narrow: a column chosen in the table opens the panel with its answer in a narrow window, and leaves a hidden one hidden in a wide (P-3183)', async (assert) => {
+    await start(); await open('bearbeta', V.ids.table); const { root, shell } = V.p; const el = root.querySelector('.dm-shell'); const was = el.getAttribute('data-right');
+    try {
+      // The tests before may have left the dataset on its map.
+      await waitFor(() => root.querySelector('.dm-center dm-table, .dm-center [data-view-tabs]'), 15000, 'the dataset shown'); const views = root.querySelector('.dm-center [data-view-tabs]'); if (views) views.dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'table' } }));
+      const table = /** @type {any} */ (await waitFor(() => root.querySelector('.dm-center dm-table'), 15000, 'the table')); await waitFor(() => table.columns && table.columns.length, 10000, 'its columns');
+      el.setAttribute('data-right', 'closed'); const column = table.columns.find((c) => !/^rowid$/.test(c.key));
+      table.dispatchEvent(new CustomEvent('dm-column', { detail: { column } })); await wait(300);
+      assert.equal(el.getAttribute('data-right'), innerWidth < 1100 ? 'sheet' : 'closed');
+    } finally { if (shell.closeSheets) shell.closeSheets(); el.setAttribute('data-right', innerWidth < 1100 ? 'closed' : was || 'open'); }
+    return `at ${innerWidth} px`;
+  }, 60000);
 
   test('narrow: the Tab key takes an open sheet before what lies under it, and closes it on the way out (P-1126)', async (assert) => {
     if (innerWidth >= 1100) return 'the panels are columns';

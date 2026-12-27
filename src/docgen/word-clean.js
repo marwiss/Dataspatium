@@ -3,7 +3,8 @@
 /**
  * A copy of a Word file that may be published (P-1704): what a reader does not see in the text stays behind. The copy has no comments, no
  * tracked changes (the text reads as with every change accepted), no names or days of who wrote and changed it, no hidden text, no embedded
- * files, no data parts beside the text and no paths to someone's computer. The file itself is never changed.
+ * files, no data parts beside the text, no paths to someone's computer and no picture that is fetched from the web when it is opened (P-3227).
+ * The file itself is never changed.
  *
  * The parts of the copy are chosen, not the parts left out: from the package's first relations and on, a part goes along only when its
  * relation is of a kind in `KEPT`, and one that is pointed at from the text only when something still points at it. So a header, a picture or
@@ -145,18 +146,21 @@
     // ---- the fields' code -------------------------------------------------------------------------------------------------------------------
     /** Fields that only hold words for an index or a list, and those that a program beside Word keeps its own data in. */
     const WORDS_ONLY = /^\s*(XE|TC|TA|RD|PRIVATE)\b/i; const PROGRAMS = /^\s*ADDIN\b/i;
+    /** A field that fetches its picture from the web; what it shows stays. */
+    const FETCHES = /^\s*INCLUDEPICTURE\b[^"]*"?\s*(https?:[^"\s]*)/i;
     /** An index entry is text no reader sees: it goes whole. A program's field keeps what it shows. */
-    function fields(/** @type {any} */ root, count) {
+    function fields(/** @type {any} */ root, count, linked) {
+      const fetches = (code) => { const m = FETCHES.exec(code); if (m) linked.add(m[1]); return !!m; };
       let words = 0; let own = 0; const open = /** @type {any[]} */ ([]); const gone = /** @type {any[]} */ ([]);
       for (const e of every(root)) {
         if (!isW(e) || !isW(e.parentElement, 'r') || e.localName === 'rPr') continue; const kind = e.localName === 'fldChar' ? attr(e, 'fldCharType') : '';
         if (kind === 'begin') open.push({ all: [], code: [], text: '', shown: false });
         const top = open[open.length - 1]; if (!top) continue; for (const f of open) f.all.push(e);
         if (kind || !top.shown) top.code.push(e); if (isW(e, 'instrText') && !top.shown) top.text += e.textContent; if (kind === 'separate') top.shown = true;
-        if (kind === 'end') { open.pop(); if (WORDS_ONLY.test(top.text)) { gone.push(...top.all); if (!FALLBACK(e)) words++; } else if (PROGRAMS.test(top.text)) { gone.push(...top.code); if (!FALLBACK(e)) own++; } }
+        if (kind === 'end') { open.pop(); if (WORDS_ONLY.test(top.text)) { gone.push(...top.all); if (!FALLBACK(e)) words++; } else if (PROGRAMS.test(top.text)) { gone.push(...top.code); if (!FALLBACK(e)) own++; } else if (fetches(top.text)) gone.push(...top.code); }
       }
       const runs = new Set(gone.map((e) => e.parentElement)); for (const e of gone) e.remove(); for (const r of runs) if (r && !Array.from(r.children).some((c) => c.localName !== 'rPr')) r.remove();
-      for (const e of ofW(root, new Set(['fldSimple']))) { const code = attr(e, 'instr'); if (WORDS_ONLY.test(code)) { words++; e.remove(); } else if (PROGRAMS.test(code)) { own++; unwrap(e); } }
+      for (const e of ofW(root, new Set(['fldSimple']))) { const code = attr(e, 'instr'); if (WORDS_ONLY.test(code)) { words++; e.remove(); } else if (PROGRAMS.test(code)) { own++; unwrap(e); } else if (fetches(code)) unwrap(e); }
       for (const e of ofW(root, new Set(['fldData']))) e.remove();
       count('hidden', words); count('other', own);
     }
@@ -199,12 +203,16 @@
     }
 
     // ---- what points at a part left behind, and at someone's computer ----------------------------------------------------------------------
+    /** An older drawing may have the address of its picture written out, with no relation. */
+    function webless(/** @type {any} */ root, linked) {
+      for (const e of every(root)) if (/^(?:imagedata|image|fill|stroke)$/.test(e.localName)) for (const a of /** @type {any[]} */ (Array.from(e.attributes))) if (/^(?:src|href|althref)$/.test(a.localName) && /^\s*(?:https?:)?\/\//i.test(a.value)) { linked.add(a.value.trim()); e.removeAttributeNode(a); }
+    }
     function loosen(/** @type {any} */ root, lost) {
       if (!lost.size) return;
       for (const e of every(root)) {
         if (!root.contains(e)) continue; const hit = Array.from(e.attributes).filter((a) => (R.has(String(/** @type {any} */ (a).namespaceURI)) || /** @type {any} */ (a).localName === 'relid') && lost.has(/** @type {any} */ (a).value)); if (!hit.length) continue;
         // A link keeps its words, and a linked picture the one that is in the file.
-        if (e.localName === 'hyperlink' || (e.localName === 'blip' && (attr(e, 'embed') && !lost.has(attr(e, 'embed'))))) { for (const a of hit) e.removeAttributeNode(a); continue; }
+        if (e.localName === 'hyperlink' || (e.localName === 'blip' && (attr(e, 'embed') && !lost.has(attr(e, 'embed')))) || (e.localName === 'imagedata' && Array.from(e.attributes).some((a) => !hit.includes(a) && (R.has(String(/** @type {any} */ (a).namespaceURI)) || /** @type {any} */ (a).localName === 'relid')))) { for (const a of hit) e.removeAttributeNode(a); continue; }
         // Another way to draw the same thing stands beside a newer one; a feature of its own has a frame that goes with it.
         const choice = above(e, 'Choice'); const other = choice && kid(choice.parentElement, 'Fallback'); if (other && other.children.length) { const both = choice.parentElement; while (other.firstChild) both.parentNode.insertBefore(other.firstChild, both); both.remove(); continue; }
         const ext = above(e, 'ext'); if (ext && attr(ext, 'uri')) { ext.remove(); continue; }
@@ -247,7 +255,7 @@
         else count(TOLD[r.kind] || 'other', 1);
       }
 
-      const out = /** @type {Record<string, any>} */ ({}); const done = new Set([main]); const queue = [{ part: main, kind: 'officeDocument' }]; const notes = { footnote: new Set(), endnote: new Set() }; const beside = new Set(); const told = new Set(); let cropped = 0; let unseen = 0; const pieces = new Map(); let diagrams = ''; const late = [];
+      const out = /** @type {Record<string, any>} */ ({}); const done = new Set([main]); const queue = [{ part: main, kind: 'officeDocument' }]; const notes = { footnote: new Set(), endnote: new Set() }; const beside = new Set(); const told = new Set(); let cropped = 0; let unseen = 0; const pieces = new Map(); let diagrams = ''; const late = []; const linked = new Set();
       const mainRels = relsOf(parts, main); const styles = mainRels.find((r) => r.kind === 'styles' && !r.outside); const styleHides = styles && parts[styles.part] ? hiddenStyles(parse(parts[styles.part]).documentElement) : () => null;
       const settings = mainRels.find((r) => r.kind === 'settings' && !r.outside);
       if (settings && parts[settings.part]) { const s = parse(parts[settings.part]).documentElement; const p = kid(s, 'documentProtection'); const w = kid(s, 'writeProtection'); if ((p && /^(1|true|on)$/i.test(attr(p, 'enforcement'))) || (w && (attr(w, 'hash') || attr(w, 'hashValue')))) throw stopped('locked'); }
@@ -261,16 +269,16 @@
         await turns.next(); const doc = parse(bytes); const root = /** @type {any} */ (doc.documentElement); const rels = relsOf(parts, part); const lost = new Set();
         for (const r of rels) {
           if (STOPS[r.kind]) throw stopped(STOPS[r.kind]);
-          const known = KEPT.asked.has(r.kind) || KEPT.own.has(r.kind); let ok = known && (r.outside ? /^(https?:|mailto:|tel:|#)/i.test(r.target) && ['hyperlink', 'image'].includes(r.kind) : !!parts[r.part] || r.kind === 'hyperlink');
+          const known = KEPT.asked.has(r.kind) || KEPT.own.has(r.kind); let ok = known && (r.outside ? /^(https?:|mailto:|tel:|#)/i.test(r.target) && r.kind === 'hyperlink' : !!parts[r.part] || r.kind === 'hyperlink');
           // A drawing in SVG may say who made it: the same picture as PNG stands beside it.
-          if (ok && r.kind === 'image' && /\.svgz?$/i.test(r.part)) ok = false; else if (!ok && known && r.outside) count('paths', 1);
+          if (ok && r.kind === 'image' && /\.svgz?$/i.test(r.part)) ok = false; else if (!ok && known && r.outside) { if (r.kind === 'image' && /^\s*(?:https?:)?\/\//i.test(r.target)) linked.add(r.target.trim()); else count('paths', 1); }
           if (ok) continue; lost.add(r.id); if (!known && !SILENT.has(r.kind) && !told.has(r.part || part + r.id)) { told.add(r.part || part + r.id); count(TOLD[r.kind] || 'other', 1); }
         }
         // Names first, while they are there.
         for (const e of every(root)) { for (const a of /** @type {any[]} */ (Array.from(e.attributes))) if (a.localName === 'author' && (W.has(a.namespaceURI) || W.has(e.namespaceURI))) name(a.value); if (isW(e, 'permStart')) name(attr(e, 'ed')); }
-        accept(root, count); fields(root, count); await turns.next();
+        accept(root, count); fields(root, count, linked); await turns.next();
         for (const e of ofW(root, MARKS)) { const run = e.localName === 'commentReference' && isW(e.parentElement, 'r') ? e.parentElement : null; e.remove(); if (run && !Array.from(run.children).some((c) => c.localName !== 'rPr')) run.remove(); }
-        unhide(root, styleHides, count); loosen(root, lost); pathless(root, count); await crop(root, parts, rels, pieces, count);
+        unhide(root, styleHides, count); loosen(root, lost); webless(root, linked); pathless(root, count); await crop(root, parts, rels, pieces, count);
         if (kind === 'footnotes' || kind === 'endnotes') { const one = kind.slice(0, -1); for (const e of kids(root, one)) if (!attr(e, 'type') && !notes[one].has(attr(e, 'id'))) e.remove(); }
         mend(root);
         const walk = doc.createTreeWalker(root, 128 | 64); const odd = []; while (walk.nextNode()) odd.push(walk.currentNode); for (const n of odd) /** @type {any} */ (n).remove();
@@ -305,7 +313,7 @@
       const kinds = every(types).filter((e) => (e.localName === 'Default' && !/^(bin|vml)$/i.test(attr(e, 'Extension'))) || (e.localName === 'Override' && attr(e, 'PartName').slice(1) !== CORE && out[resolve('', attr(e, 'PartName'))])).map((e) => (e.localName === 'Default' ? `<Default Extension="${esc(attr(e, 'Extension'))}" ContentType="${esc(attr(e, 'ContentType'))}"/>` : `<Override PartName="${esc(attr(e, 'PartName'))}" ContentType="${esc(attr(e, 'ContentType'))}"/>`));
       for (const x of ['png', 'jpeg']) if (Object.keys(out).some((n) => n.startsWith('word/media/beskuren') && n.endsWith('.' + x)) && !kinds.some((k) => k.toLowerCase().startsWith(`<default extension="${x}"`))) kinds.unshift(`<Default Extension="${x}" ContentType="image/${x}"/>`);
       const entries = Object.assign({ '[Content_Types].xml': `${HEAD}<Types xmlns="${PACK}content-types">${kinds.join('')}${out[CORE] ? `<Override PartName="/${CORE}" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>` : ''}</Types>` }, out);
-      count('names', names.size);
+      count('names', names.size); count('linked', linked.size);
       return { bytes: new Uint8Array(await (await zip.createZip(entries)).arrayBuffer()), stop: '', removed, cropped, unseen, beside: Array.from(beside) };
     }
 
@@ -327,7 +335,7 @@
     }
     /** The file as a page may read it: the cleaned copy, or the file itself when it cannot be cleaned. @param {Uint8Array} bytes @returns {Promise<Uint8Array>} */
     const readable = async (bytes) => (await clean(bytes)).bytes || bytes;
-    const KINDS = ['comments', 'changes', 'hidden', 'cut', 'names', 'facts', 'embedded', 'custom', 'paths', 'other'];
+    const KINDS = ['comments', 'changes', 'hidden', 'cut', 'names', 'facts', 'embedded', 'custom', 'paths', 'linked', 'other'];
     /** What a file holds beside its text, as a list in words. @param {{removed: Record<string, number>}} got @returns {string} */
     const listWords = (got) => KINDS.filter((k) => got.removed[k]).map((k) => D.t('wordclean.' + k, { n: got.removed[k] })).join(', ');
     /** What was taken out, in words; '' when nothing was. @param {{removed: Record<string, number>}} got @returns {string} */

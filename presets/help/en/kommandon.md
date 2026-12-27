@@ -100,6 +100,34 @@ await dm_run("read_rows", dataset="Befolkning", columns=["kommun", "antal"], fil
 dm_run("read_rows", dataset = "Befolkning", columns = c("kommun", "antal"), filters = list(list(column = "antal", op = ">", value = 1000)), limit = 10)
 ```
 
+### search_rows
+
+Searches the content of the datasets for words.
+
+Reads.
+
+Arguments:
+
+- `text` (text): the words to look for.
+- `datasets` (list, may be left out): dataset ids or exact names, from list_datasets, or null for all.
+- `limit` (whole number, may be left out): rows of each dataset (5).
+
+Answer: `results`, `withheld`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run search_rows --args '{"text": "Stockholm", "datasets": ["Befolkning"], "limit": 5}'
+```
+
+```python
+await dm_run("search_rows", text="Stockholm", datasets=["Befolkning"], limit=5)
+```
+
+```r
+dm_run("search_rows", text = "Stockholm", datasets = list("Befolkning"), limit = 5)
+```
+
 ### summarize_column
 
 Summarises a column: missing values, min, max, mean, sum and the most common values.
@@ -4428,7 +4456,7 @@ dm_run("cde_list_versions", source = "Dataregium", project = "Bygglov", file = "
 
 ### cde_fetch_file
 
-Fetches a file from the server as a dataset.
+Fetches a file from the server as a dataset: the latest version or an older one.
 
 Changes; may have to ask you, so it does not run in a flow at start.
 
@@ -4437,21 +4465,22 @@ Arguments:
 - `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import.
 - `project` (text): the project's id or exact name (cde_list_projects).
 - `file` (text): the file's exact name or document id.
+- `version` (whole number, may be left out): the version to fetch, by its number in cde_list_versions; null for the latest.
 
 Answer: `id`, `name`, `kind`, `server_version`, `other_copies`.
 
 Example:
 
 ```sh
-python tools/dataspatium.py run cde_fetch_file --args '{"source": "Dataregium", "project": "Bygglov", "file": "hus.ifc"}'
+python tools/dataspatium.py run cde_fetch_file --args '{"source": "Dataregium", "project": "Bygglov", "file": "hus.ifc", "version": 2}'
 ```
 
 ```python
-await dm_run("cde_fetch_file", source="Dataregium", project="Bygglov", file="hus.ifc")
+await dm_run("cde_fetch_file", source="Dataregium", project="Bygglov", file="hus.ifc", version=2)
 ```
 
 ```r
-dm_run("cde_fetch_file", source = "Dataregium", project = "Bygglov", file = "hus.ifc")
+dm_run("cde_fetch_file", source = "Dataregium", project = "Bygglov", file = "hus.ifc", version = 2)
 ```
 
 ### cde_update_dataset

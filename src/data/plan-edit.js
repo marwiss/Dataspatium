@@ -407,8 +407,8 @@
     // ---- operations: sections ---------------------------------------------------------------------------------
     /** A step written as SQL or R is a comment: the edit's name and what it changed. */
     const noteOf = (op, p) => (op === 'plan_facts_set' ? factsNote(p) : `${t('op.' + op)}: ${str(p.avsnitt || p.objektid || (parse(p.row) || {}).objektid)}`);
-    const comment = (op) => (p) => [`-- ${noteOf(op, p)}`];
-    const rComment = (op) => (p) => `# ${noteOf(op, p)}`;
+    const comment = (op) => (p) => [ops.remark('-- ', noteOf(op, p))];
+    const rComment = (op) => (p) => ops.remark('# ', noteOf(op, p));
 
     ops.define({
       id: 'plan_section_set', group: 'plan', manualPreview: true,
@@ -652,8 +652,8 @@
         for (const [colour, ids] of colourSets(p.farger)) for (let i = 0; i < ids.length; i += 500) { const some = ids.slice(i, i + 500); rows += Number(await ctx.engine.run(`update data set farg = ? where objektid in (${some.map(() => '?').join(', ')})`, [colour].concat(some))) || 0; }
         return { rows };
       },
-      toSQL: (p) => [`-- ${t('op.plan_area_colours')}: ${colourSets(p.farger).map(([c, ids]) => `${c || '–'} (${ids.length})`).join(', ')}`],
-      toR: (p) => `# ${t('op.plan_area_colours')}: ${colourSets(p.farger).map(([c, ids]) => `${c || '–'} (${ids.length})`).join(', ')}`,
+      toSQL: (p) => [ops.remark('-- ', `${t('op.plan_area_colours')}: ${colourSets(p.farger).map(([c, ids]) => `${c || '–'} (${ids.length})`).join(', ')}`)],
+      toR: (p) => ops.remark('# ', `${t('op.plan_area_colours')}: ${colourSets(p.farger).map(([c, ids]) => `${c || '–'} (${ids.length})`).join(', ')}`),
     });
 
     ops.define({
@@ -771,8 +771,8 @@
         for (const s of steps) { const r = await ops.get(s.op).apply(ctx, s.params); rows += Number(r && r.rows) || 0; bookmarks += Number(r && r.bookmarks) || 0; }
         return Object.assign({ rows, steps: steps.length }, bookmarks ? { bookmarks } : {});
       },
-      toSQL: (p) => [`-- ${t('op.plan_changeset')}: ${stepsOf(p.steps).map((s) => noteOf(s.op, s.params)).join('; ')}`],
-      toR: (p) => `# ${t('op.plan_changeset')}: ${stepsOf(p.steps).map((s) => noteOf(s.op, s.params)).join('; ')}`,
+      toSQL: (p) => [ops.remark('-- ', `${t('op.plan_changeset')}: ${stepsOf(p.steps).map((s) => noteOf(s.op, s.params)).join('; ')}`)],
+      toR: (p) => ops.remark('# ', `${t('op.plan_changeset')}: ${stepsOf(p.steps).map((s) => noteOf(s.op, s.params)).join('; ')}`),
     });
 
     // ---- rows written whole (a merge of two copies of the plan, data/plan-merge) -----------------------------------------
@@ -851,7 +851,7 @@
         await refreshMeta(ctx);
         return { rows: 0 };
       },
-      toSQL: (p) => ['-- ' + factsNote(p)], toR: (p) => '# ' + factsNote(p),
+      toSQL: (p) => [ops.remark('-- ', factsNote(p))], toR: (p) => ops.remark('# ', factsNote(p)),
     });
 
     // ---- the edits, as the view and the tests make them ---------------------------------------------------------

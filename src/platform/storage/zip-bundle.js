@@ -101,7 +101,39 @@
     }
     const bytesOf = async (source) => (source instanceof Uint8Array ? source : new Uint8Array(source instanceof Blob ? await source.arrayBuffer() : source));
     /**
-     * The entries of a ZIP, or only those `options.filter` keeps (it sees each entry's name and sizes before it is unpacked).
+     * fflate's own words ("invalid zip data") say nothing to a person: a file that is no whole ZIP is told of in the app's.
+     * @template T @param {() => T} read @returns {T}
+     */
+    const whole = (read) => {
+      try { return read(); } catch (err) {
+        if (typeof (/** @type {any} */ (err) || {}).code !== 'number') throw err;
+        console.warn('Dataspatium: ZIP', err); throw new Error(D.t('import.err.zip'));
+      }
+    };
+    /**
+     * How much one ZIP may become unpacked, in bytes (P-3225). Up to `free` nothing is asked: a small file with much alike in it packs well.
+     * Above it the ZIP may become `ratio` times its own size: models, tables and datasets pack to a third or a thirtieth, so no real file is near.
+     * `most` holds for any ZIP, as it is unpacked in the page's memory at once.
+     */
+    const limits = { free: 512 * 1024 * 1024, ratio: 100, most: 4 * 1024 * 1024 * 1024 };
+    const words = (/** @type {number} */ n) => (n >= 1073741824 ? Math.round(n / 1073741824) + ' GB' : n >= 1048576 ? Math.round(n / 1048576) + ' MB' : Math.ceil(n / 1024) + ' kB');
+    /**
+     * Counts each entry just before it is unpacked and stops at the limit. fflate gives an entry exactly the room its header says and writes
+     * nothing past it, so what is counted is what is used, also where the header is wrong. A stored entry takes its own size.
+     * @param {number} packed the ZIP's own size @param {((entry: any) => boolean)|undefined} filter @returns {(entry: any) => boolean}
+     */
+    function counted(packed, filter) {
+      const most = Math.min(limits.most, Math.max(limits.free, limits.ratio * packed)); let total = 0;
+      return (e) => {
+        if (filter && !filter(e)) return false;
+        total += Math.max(e.originalSize, e.compression ? 0 : e.size);
+        if (total > most) throw Object.assign(new Error(D.t('import.err.zip.large', { packed: words(packed), max: words(most) })), { tooLarge: true });
+        return true;
+      };
+    }
+    /**
+     * The entries of a ZIP, or only those `options.filter` keeps (it sees each entry's name and sizes before it is unpacked). One that would
+     * become larger than `limits` is not unpacked: the error has `tooLarge` and says so in words.
      * @param {Blob|ArrayBuffer|Uint8Array} source
      * @param {{filter?: (entry: {name: string, size: number, originalSize: number}) => boolean}} [options]
      * @returns {Promise<Record<string, Uint8Array>>} path -> bytes
@@ -109,7 +141,7 @@
     async function readZip(source, options = {}) {
       const f = await lib();
       const bytes = await bytesOf(source);
-      return options.filter ? f.unzipSync(bytes, { filter: options.filter }) : f.unzipSync(bytes);
+      return whole(() => f.unzipSync(bytes, { filter: counted(bytes.byteLength, options.filter) }));
     }
     /**
      * The names and sizes of a ZIP's entries, without unpacking any.
@@ -118,10 +150,11 @@
     async function listZip(source) {
       const f = await lib();
       const out = [];
-      f.unzipSync(await bytesOf(source), { filter: (e) => { out.push({ name: e.name, size: e.originalSize, compressed: e.size }); return false; } });
+      const bytes = await bytesOf(source);
+      whole(() => f.unzipSync(bytes, { filter: (e) => { out.push({ name: e.name, size: e.originalSize, compressed: e.size }); return false; } }));
       return out;
     }
     function text(bytes) { return new TextDecoder().decode(bytes); }
-    return { createZip, replaceFile, readZip, listZip, text };
+    return { createZip, replaceFile, readZip, listZip, limits, text };
   });
 })();

@@ -4339,10 +4339,12 @@
       /** What the line says. @param {string} step @param {string} keys @param {string[]} picked */
       function writeCard(step, keys, picked) {
         const split = inParts();
+        // What the tool can never do in this model is said at once, in place of what to press.
+        const bar = extra.is(s.tool) ? extra.barred() : ''; const next = bar || t(step); if (bar) keys = '';
         replace(promptEl, h('div', Object.assign({ class: 'dm-model-hint', 'data-model-tools-card': s.tool || 'none', role: 'status', 'aria-live': 'polite' }, picked.length ? { 'data-tip': picked.join(' · ') } : {}),
           s.tool ? h('span', { class: 'dm-model-hint-tool' }, icons.icon(ICONS[s.tool], 14), h('strong', { text: t('model.edit.tool.' + s.tool) })) : null,
           locking() ? h('span', { class: 'dm-model-hint-lock', 'data-model-tools-lock': s.lock.length !== null ? 'length' : 'angle' }, icons.icon('lock', 12), document.createTextNode(lockText())) : null,
-          h('span', { class: 'dm-model-hint-step', 'data-model-tools-hint': s.tool || 'none', 'data-model-tools-step': step, 'data-tip': [t(step), ...picked].filter(Boolean).join(' · ') || null, /* A refusal that says the same stands alone (G483). */ hidden: s.error && s.error === t(step) ? true : null, text: t(step) }),
+          h('span', { class: 'dm-model-hint-step', 'data-model-tools-hint': s.tool || 'none', 'data-model-tools-step': step, 'data-tip': [next, ...picked].filter(Boolean).join(' · ') || null, /* A refusal that says the same stands alone (G483). */ hidden: s.error && s.error === next ? true : null, text: next }),
           makesParts() && drawnAs().status && (!options.schema || drawStatus.offered(options.schema() || '')) ? h('span', { class: 'dm-model-hint-lock', 'data-model-tools-drawn-as': drawnAs().status, 'data-tip': t('model.edit.drawstatus.now.tip', { status: t('model.edit.props.status.' + drawnAs().status) }) }, icons.icon('draw-status', 12), document.createTextNode(t('model.edit.props.status.' + drawnAs().status))) : null,
           keys ? h('span', { class: 'dm-help', 'data-model-tools-keys': keys, 'data-tip': t(keys), text: t(keys) }) : null,
           takenText() ? h('span', { 'data-model-tools-taken': String(s.picked), text: takenText() }) : null,
@@ -4395,13 +4397,26 @@
           const [label, tip] = ACTION_TEXTS[name];
           return { id: name, label: t(label), icon: ACTION_ICONS[name], hint: t(few && acts[name] ? 'model.edit.action.batch.few' : tip), disabled: off, onSelect: off ? undefined : () => acts[name]() };
         }
-        const flat = PLAN_ONLY.includes(name) && inPlan() === false;
-        // A model with nothing drawn yet has no 3D view to point in either: its first wall is drawn in the storey's plan.
-        const opens = (flat || (!!acts.nothing && acts.nothing())) && !!acts.plan && !!storey();
+        const { flat, opens } = planFor(name);
         return { id: name, label: t('model.edit.tool.' + name), icon: s.tool === name ? 'check' : ICONS[name],
           hint: flat ? t(opens ? 'model.edit.planonly.open' : 'model.edit.planonly') : t('model.edit.tool.' + name + '.tip'), disabled: flat && !opens,
-          onSelect: flat && !opens ? undefined : () => { if (opens) acts.plan(keyOf(/** @type {any} */ (storey()))); use(name); if (s.tool === 'boreholes') void extra.boreholes.open(); } };
+          onSelect: flat && !opens ? undefined : () => { take(name); if (s.tool === 'boreholes') void extra.boreholes.open(); } };
       }
+      /** Whether a tool works in plan alone and 3D is shown (`flat`), and whether the storey's plan opens with it. @param {string} name */
+      function planFor(name) {
+        const acts = options.actions || {}; const flat = PLAN_ONLY.includes(name) && inPlan() === false;
+        // A model with nothing drawn yet has no 3D view to point in either: its first wall is drawn in the storey's plan.
+        return { flat, opens: (flat || (!!acts.nothing && acts.nothing())) && !!acts.plan && !!storey() };
+      }
+      /** A tool taken in hand from a menu or the command palette, with the storey's plan opened where the tool needs it. @param {string} name */
+      function take(name) {
+        const elsewhere = awaitsPlan(name);
+        if (planFor(name).opens) options.actions.plan(keyOf(/** @type {any} */ (storey())));
+        // In hand already, and brought to 3D: the plan is what was missing, and choosing it again would put it down (P-3186).
+        if (!elsewhere || s.tool !== name) use(name);
+      }
+      /** Whether the storey's plan opens for a tool and is not what is shown. @param {string} name */
+      function awaitsPlan(name) { return inPlan() === false && planFor(name).opens; }
       /** The key of the text of the step the tool is at now: what to click next (the card's middle line). */
       function stepKey() {
         if (s.tool === 'shape') return 'model.edit.shape.step';
@@ -4724,7 +4739,7 @@
         begin();
         return () => { had.forEach((m, i) => Object.assign(m, before[i])); s.made = had; begin(); };
       }
-      return { rebuild, openType, typeOf, placeType, placingTool, addAll, half, swapped, approved, stepsGone, refill, takeUp, frameFor, levels, lineDraft: (op, plane) => extra.lines.draftOf(op, plane), analysisDraft: (plane, low, high) => extra.paths.analysis.draft(plane, low, high), home: () => homeArg() || '', midway, el, strip, options: optionsEl, prompt: promptEl, library: libraryEl, find, mount, title, state: s, use, taken, release, grab, editGrid, editShape, finish, attach, destroy, tool, render, follow, setStorey, replanned, leaveView, addAll, undo, redo, measureLines, snapping, toggleSnapping, toggleOrtho, toggleKind, menuItem, chosenItems, copyChosen, pasteItem, removeChosen, storeyMenu,
+      return { take, awaitsPlan, newStorey() { if (!s.storeyOpen) toggleStoreyForm(); }, rebuild, openType, typeOf, placeType, placingTool, addAll, half, swapped, approved, stepsGone, refill, takeUp, frameFor, levels, lineDraft: (op, plane) => extra.lines.draftOf(op, plane), analysisDraft: (plane, low, high) => extra.paths.analysis.draft(plane, low, high), home: () => homeArg() || '', midway, el, strip, options: optionsEl, prompt: promptEl, library: libraryEl, find, mount, title, state: s, use, taken, release, grab, editGrid, editShape, finish, attach, destroy, tool, render, follow, setStorey, replanned, leaveView, addAll, undo, redo, measureLines, snapping, toggleSnapping, toggleOrtho, toggleKind, menuItem, chosenItems, copyChosen, pasteItem, removeChosen, storeyMenu,
         /** Whether the tools have something for the inspector's top: a tool chosen, or Ny våning's form. */
         active: () => !!s.tool || s.storeyOpen };
     }

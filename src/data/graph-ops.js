@@ -61,7 +61,7 @@
         return { rows: 1 };
       },
       toSQL: (p) => [`INSERT INTO data (id, etikett, namn, egenskaper) VALUES ('${str(p.id).replace(/'/g, "''")}', ${p.etikett ? "'" + str(p.etikett).replace(/'/g, "''") + "'" : 'NULL'}, ${p.namn ? "'" + str(p.namn).replace(/'/g, "''") + "'" : 'NULL'}, ${propsText(parseProps(linesToProps(p.egenskaper))) ? "'" + propsText(parseProps(linesToProps(p.egenskaper))).replace(/'/g, "''") + "'" : 'NULL'});`],
-      toR: (p) => `# Cypher: CREATE (${p.etikett ? ':' + cypherKey(str(p.etikett)) : ''}${cypherMap(Object.assign({ id: p.id }, p.namn ? { name: p.namn } : {}, parseProps(linesToProps(p.egenskaper))))})`,
+      toR: (p) => ops.remark('# ', `Cypher: CREATE (${p.etikett ? ':' + cypherKey(str(p.etikett)) : ''}${cypherMap(Object.assign({ id: p.id }, p.namn ? { name: p.namn } : {}, parseProps(linesToProps(p.egenskaper))))})`),
     });
     /** "key: value" lines (or JSON) → properties object; numbers and booleans are typed. */
     function linesToProps(text) {
@@ -97,8 +97,8 @@
         await refreshMeta(ctx);
         return { rows };
       },
-      toSQL: (p) => [`-- ${D.t('graph.op.sql.setnode', { n: list(p.ids).length })}`],
-      toR: (p) => `# Cypher: MATCH (n) WHERE n.id IN [${list(p.ids).map((v) => JSON.stringify(v)).join(', ')}] SET ${Object.entries(linesToProps(p.egenskaper)).map(([k, v]) => `n.${cypherKey(k)} = ${cypherValue(v)}`).concat(p.etikett ? [`n:${cypherKey(str(p.etikett))}`] : []).join(', ') || 'n = n'}`,
+      toSQL: (p) => [ops.remark('-- ', D.t('graph.op.sql.setnode', { n: list(p.ids).length }))],
+      toR: (p) => ops.remark('# ', `Cypher: MATCH (n) WHERE n.id IN [${list(p.ids).map((v) => JSON.stringify(v)).join(', ')}] SET ${Object.entries(linesToProps(p.egenskaper)).map(([k, v]) => `n.${cypherKey(k)} = ${cypherValue(v)}`).concat(p.etikett ? [`n:${cypherKey(str(p.etikett))}`] : []).join(', ') || 'n = n'}`),
     });
     ops.define({
       id: 'graph_delete_nodes', group: 'graph', manualPreview: true,
@@ -121,7 +121,7 @@
         return { rows, edges };
       },
       toSQL: (p) => [`DELETE FROM _edges WHERE kalla IN (${list(p.ids).map((v) => "'" + v.replace(/'/g, "''") + "'").join(', ')}) OR mal IN (${list(p.ids).map((v) => "'" + v.replace(/'/g, "''") + "'").join(', ')});`, `DELETE FROM data WHERE id IN (${list(p.ids).map((v) => "'" + v.replace(/'/g, "''") + "'").join(', ')});`],
-      toR: (p) => `# Cypher: MATCH (n) WHERE n.id IN [${list(p.ids).map((v) => JSON.stringify(v)).join(', ')}] DETACH DELETE n`,
+      toR: (p) => ops.remark('# ', `Cypher: MATCH (n) WHERE n.id IN [${list(p.ids).map((v) => JSON.stringify(v)).join(', ')}] DETACH DELETE n`),
     });
     ops.define({
       id: 'graph_merge_nodes', group: 'graph', manualPreview: true,
@@ -145,8 +145,8 @@
         await refreshMeta(ctx);
         return { rows, edges };
       },
-      toSQL: (p) => [`-- ${D.t('graph.op.sql.merge', { n: list(p.ids).length, into: str(p.into) })}`],
-      toR: (p) => `# ${D.t('graph.op.sql.merge', { n: list(p.ids).length, into: str(p.into) })}`,
+      toSQL: (p) => [ops.remark('-- ', D.t('graph.op.sql.merge', { n: list(p.ids).length, into: str(p.into) }))],
+      toR: (p) => ops.remark('# ', D.t('graph.op.sql.merge', { n: list(p.ids).length, into: str(p.into) })),
     });
 
     /**
@@ -183,7 +183,7 @@
         return { rows: 1, id };
       },
       toSQL: (p) => [`INSERT INTO _edges (id, kalla, mal, typ, egenskaper) VALUES (${p.id ? "'" + str(p.id).replace(/'/g, "''") + "'" : 'NULL'}, '${str(p.kalla).replace(/'/g, "''")}', '${str(p.mal).replace(/'/g, "''")}', ${p.typ ? "'" + str(p.typ).replace(/'/g, "''") + "'" : 'NULL'}, NULL);`],
-      toR: (p) => `# Cypher: MATCH (a {id: ${JSON.stringify(str(p.kalla))}}), (b {id: ${JSON.stringify(str(p.mal))}}) CREATE (a)-[:${cypherKey(str(p.typ) || 'RELATED')}${cypherMap(linesToProps(p.egenskaper))}]->(b)`,
+      toR: (p) => ops.remark('# ', `Cypher: MATCH (a {id: ${JSON.stringify(str(p.kalla))}}), (b {id: ${JSON.stringify(str(p.mal))}}) CREATE (a)-[:${cypherKey(str(p.typ) || 'RELATED')}${cypherMap(linesToProps(p.egenskaper))}]->(b)`),
     });
     ops.define({
       id: 'graph_set_edge', group: 'graph', manualPreview: true,
@@ -207,8 +207,8 @@
         await refreshMeta(ctx);
         return { rows };
       },
-      toSQL: (p) => [`-- ${D.t('graph.op.sql.setedge', { n: list(p.ids).length })}`],
-      toR: (p) => `# Cypher: MATCH ()-[r]->() WHERE r.id IN [${list(p.ids).map((v) => JSON.stringify(v)).join(', ')}] SET ${Object.entries(linesToProps(p.egenskaper)).map(([k, v]) => `r.${cypherKey(k)} = ${cypherValue(v)}`).join(', ') || 'r = r'}`,
+      toSQL: (p) => [ops.remark('-- ', D.t('graph.op.sql.setedge', { n: list(p.ids).length }))],
+      toR: (p) => ops.remark('# ', `Cypher: MATCH ()-[r]->() WHERE r.id IN [${list(p.ids).map((v) => JSON.stringify(v)).join(', ')}] SET ${Object.entries(linesToProps(p.egenskaper)).map(([k, v]) => `r.${cypherKey(k)} = ${cypherValue(v)}`).join(', ') || 'r = r'}`),
     });
     ops.define({
       id: 'graph_delete_edges', group: 'graph', manualPreview: true,
@@ -222,7 +222,7 @@
         return { rows };
       },
       toSQL: (p) => [`DELETE FROM _edges WHERE id IN (${list(p.ids).map((v) => "'" + v.replace(/'/g, "''") + "'").join(', ')});`],
-      toR: (p) => `# Cypher: MATCH ()-[r]->() WHERE r.id IN [${list(p.ids).map((v) => JSON.stringify(v)).join(', ')}] DELETE r`,
+      toR: (p) => ops.remark('# ', `Cypher: MATCH ()-[r]->() WHERE r.id IN [${list(p.ids).map((v) => JSON.stringify(v)).join(', ')}] DELETE r`),
     });
 
     const OPS = ['graph_add_node', 'graph_set_node', 'graph_delete_nodes', 'graph_merge_nodes', 'graph_add_edge', 'graph_set_edge', 'graph_delete_edges'];

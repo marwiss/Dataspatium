@@ -152,7 +152,7 @@
       return g;
     }
     /** A dataset taken in from a file's text. */
-    const take = (/** @type {string|Uint8Array} */ bytes, /** @type {string} */ name, /** @type {any} */ options, /** @type {string} */ title) => D.require('io/import').run(new File([/** @type {any} */ (bytes)], name), options || {}, null, title || name);
+    const take = (/** @type {string|Uint8Array} */ bytes, /** @type {string} */ name, /** @type {any} */ options, /** @type {string} */ title) => { const file = new File([/** @type {any} */ (bytes)], name); return options && options.format === 'documents' ? D.require('io/import').runFiles([file], options, title || name) : D.require('io/import').run(file, options || {}, null, title || name); };
     /** One name's walk: what it showed or what stopped it, each told in one line; a stop is no failure of the file but is counted at its end. */
     function walk(test, title, o = /** @type {{python?: boolean}} */ ({})) {
       const at = { g: /** @type {any} */ (null), made: /** @type {string[]} */ ([]), kept: /** @type {any[]} */ ([]), stopped: /** @type {string[]} */ ([]) };

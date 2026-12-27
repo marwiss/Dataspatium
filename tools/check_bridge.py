@@ -51,6 +51,7 @@ import queue
 import re
 import shutil
 import socket
+import sqlite3
 import ssl
 import struct
 import subprocess
@@ -536,6 +537,8 @@ def check_drivers():
         # The same quoting in ODBC strings: a password with ; stays one value.
         assert bridge_mod.odbc_value("a;b}c") == "{a;b}}c}" and bridge_mod.odbc_value("C:\\Mina data\\x.accdb") == "C:\\Mina data\\x.accdb"
         assert bridge_mod.scrub("Pwd={a;b}}c} failed", {"connectionString": "Driver={X};Pwd={a;b}}c};"}) == "Pwd=*** failed"
+        for cs in ("Provider=X;Jet OLEDB:Database Password=abcd;Access Token=hemligt1", 'Password="abcd;hemligt1"', "Pwd={abcd;hemligt1}"):
+            assert "hemligt1" not in bridge_mod.scrub("login failed: abcd;hemligt1", {"connectionString": cs}), cs
         mongo_calls = check_mongo(bridge_mod, bridge, call)
         print("check_bridge drivers: ok (%d statements against PostgreSQL, %d against MySQL, %d calls to MongoDB)" % (len(pg.executed), len(my.executed), mongo_calls))
         return 0
@@ -763,6 +766,64 @@ def check_odbc():
     assert b.Bridge(types.SimpleNamespace(allow_write=False, max_rows=100)).connect({"kind": "excel", "path": "C:/x.xlsx"})[2] == "file"
     print("check_bridge odbc: ok (%d kinds of database)" % len(wants))
     return 0
+
+
+def check_reach():
+    """What reaches further than asked: a key follows no redirect to another host, and a path to a SQLite file is a path only."""
+    spec = importlib.util.spec_from_file_location("db_bridge_reach_under_check", str(ROOT / "tools/db_bridge.py"))
+    b = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(b)
+    sent = []
+
+    class Answer:
+        reason = "OK"
+
+        def __init__(self, location):
+            self.status, self.location = (302 if location else 200), location
+
+        def getheader(self, name):
+            return self.location if name.lower() == "location" else None
+
+        def read(self, _n):
+            return b"x"
+
+    hops = {"a.example/1": "/2", "a.example/2": "https://b.example/3", "b.example/3": "https://a.example/4", "a.example/4": None}
+
+    class Connection:
+        def __init__(self, host, *_rest):
+            self.host = host
+
+        def request(self, _method, path, body=None, headers=None):
+            self.at = self.host + path
+            sent.append((self.at, dict(headers or {})))
+
+        def getresponse(self):
+            return Answer(hops[self.at])
+
+        def close(self):
+            pass
+
+    b.PinnedHTTPSConnection, b.public_address = Connection, lambda _host, _port: "203.0.113.1"
+    keys = {"Authorization": "Bearer prov", "X-Api-Key": "prov", "Ocp-Apim-Subscription-Key": "prov"}
+    out = b.relay({"a.example", "b.example"}, 100, {"url": "https://a.example/1", "headers": dict(keys, Accept="text/csv")})
+    assert out["status"] == 200 and [at for at, _ in sent] == ["a.example/1", "a.example/2", "b.example/3", "a.example/4"], sent
+    assert all(h == dict(keys, Accept="text/csv") for _, h in sent[:2]), "the key goes to its own host, also after a redirect there"
+    assert all(h == {"Accept": "text/csv"} for _, h in sent[2:]), ("a key went to another host", sent[2:])
+    with tempfile.TemporaryDirectory() as folder:
+        bridge = b.Bridge(argparse.Namespace(allow_write=False, max_rows=10, allow_host=None, max_fetch_mb=50, allow_commands=False))
+        odd = os.path.join(folder, "50%25 #1.sqlite")
+        cn = sqlite3.connect(odd)
+        cn.execute("create table t (a)")
+        cn.commit()
+        cn.close()
+        made = os.path.join(folder, "ny.sqlite")
+        try:
+            bridge.query({"kind": "sqlite", "path": made + "?mode=rwc&x="}, "PRAGMA user_version = 7", 10, False)
+        except sqlite3.Error:
+            pass
+        assert not os.path.exists(made), "a path chose the mode, and the read-only bridge made a file"
+        assert [t["name"] for t in bridge.tables({"kind": "sqlite", "path": odd})[0]] == ["t"], "a name with % and # is opened"
+    print("check_bridge reach: ok")
 
 
 def check_edits():
@@ -1678,6 +1739,8 @@ def main():
         return check_drivers() or check_odbc()
     if KIND == "edits":
         return check_edits()
+    if KIND == "reach":
+        return check_reach()
     if KIND == "convert":
         return check_convert()
     if KIND == "folder":
@@ -1689,6 +1752,7 @@ def main():
     if KIND == "py":
         check_drivers()
         check_odbc()
+        check_reach()
         check_edits()
         check_convert()
         check_folder()

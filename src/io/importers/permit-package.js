@@ -43,12 +43,13 @@
       const found = indexOf(entries);
       if (!found) throw new Error(D.t('permitpkg.err.notpackage'));
       const { index } = found;
-      const checks = [];
-      for (const f of index.files) {
-        const path = String((f && f.path) || '');
-        const bytes = entries[path];
+      const checks = []; const sums = new Map();
+      const sumOf = async (path, bytes) => { if (!sums.has(path)) sums.set(path, await digest.sha256Hex(bytes)); return sums.get(path); };
+      for (const f of index.files.map((x) => x || {})) {
+        const path = String(f.path || '');
+        const bytes = Object.prototype.hasOwnProperty.call(entries, path) ? entries[path] : null;
         if (!bytes) { checks.push({ path, bytes: Number(f.bytes) || 0, sha256: String(f.sha256 || ''), ok: false, missing: true }); continue; }
-        const actual = await digest.sha256Hex(bytes);
+        const actual = await sumOf(path, bytes);
         checks.push({ path, bytes: bytes.length, sha256: actual, ok: actual === String(f.sha256 || '').toLowerCase() && bytes.length === Number(f.bytes), missing: false });
       }
       const listed = new Set(checks.map((c) => c.path));

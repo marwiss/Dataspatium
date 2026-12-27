@@ -27,7 +27,6 @@
     const SCRIPT_LANGS = ['r', 'python', 'sql'];
     const SQL_LIMIT = 5000;
     const SQL_FUNCTIONS = ['regexp', 'regexp_replace', 'dm_parse_number', 'dm_parse_date', 'dm_fix_encoding', 'dm_title', 'dm_squish', 'dm_round', 'dm_pad', 'dm_date_part', 'dm_date_diff', 'dm_valid_id', 'dm_regex_test', 'dm_regex_extract', 'dm_regex_count', 'dm_regex_split'];
-    const READ_ONLY_SQL = /^(select|with|values|pragma|explain)\b/i;
 
     function createMode(ctx) {
       const { ui, services, store, shell } = ctx;
@@ -40,7 +39,7 @@
         python: consoleState(),
         sql: { scripts: [], current: { id: null, name: '', code: '' }, draft: '', editor: null, nameInput: null, target: 'local' },
       };
-      let sqlOut = null; let sqlSaveBtn = null; let sqlResult = null; let sqlRunBtn = null; let sqlBadge = null;
+      let sqlOut = null; let sqlSaveBtn = null; let sqlResult = null; let sqlTurn = 0; let sqlRunBtn = null; let sqlBadge = null;
       let nbList = []; let nbView = null; let notebook = null; let unsubNb = null;
       /** The Regex tab keeps its pattern and choices while the mode is open in other tabs. */
       let rxPanel = null;
@@ -127,11 +126,12 @@
           if (!changed.includes('datasets') && !changed.includes('selectedId')) return;
           // Another kind's own tool has nothing to do for the dataset now chosen: that one's own takes over, also from a tab chosen by hand.
           const now = changed.includes('selectedId') ? selectedDataset() : null;
-          if (now && (KIND_TABS[tab] || tab === 'cypher') && !servesKind(tab, now)) {
+          // Geo measures what has places: a document, a building model or a graph chosen from there has its own tool instead.
+          if (now && (KIND_TABS[tab] || tab === 'cypher' || (tab === 'geo' && ['text', 'model', 'graph'].includes(kinds.ownTab(now)))) && !servesKind(tab, now)) {
             const own = kinds.ownTab(now); tab = tier.shows('tab:' + own) ? own : 'stats'; userChose = false;
             renderCenter(); renderLeft(); renderRight(); checkGeo(); return;
           }
-          renderLeft();
+          renderLeft(); waits();
           checkGeo();
           if (tabsEl) tabsEl.tabs = tabList();
           if (tab === 'sql') { updateSqlHead(); if (changed.includes('selectedId')) renderRight(); }
@@ -151,7 +151,8 @@
       }
       function deactivate() {
         for (const lang of SCRIPT_LANGS) { const v = st[lang]; if (v.editor) v.draft = v.editor.value; v.editor = null; v.nameInput = null; }
-        for (const lang of CODE_LANGS) { const v = st[lang]; v.outputEl = null; v.statusEl = null; v.runBtn = null; v.stopBtn = null; v.startBtn = null; }
+        for (const lang of CODE_LANGS) { const v = st[lang]; v.statusEl = null; v.runBtn = null; v.stopBtn = null; v.startBtn = null; }
+        // What the consoles said is kept, as the answer of SQL is: a person goes to look at something and comes back.
         if (nbView) { notebook = nbView.notebook; nbView.destroy(); nbView = null; }
         if (rxPanel) rxPanel.destroy();
         if (txPanel) txPanel.destroy();
@@ -206,7 +207,7 @@
           }
           return { head, body: h('dm-empty-state', { icon: 'file-text', heading: t('nb.title'), text: t('nb.empty') }, ui.button({ title: t('tip.nb.new'), label: t('nb.new'), icon: 'plus', variant: 'primary', onClick: newNotebook })) };
         }
-        nbView = notebookPanel.create(ctx, { notebook, onDeleted: () => { notebook = null; renderCenter(); renderLeft(); renderRight(); }, onSaved: (saved) => { notebook = saved; }, log: (m, k) => shell.log(m, k) });
+        nbView = notebookPanel.create(ctx, { notebook, onDeleted: () => { notebook = null; renderCenter(); renderLeft(); renderRight(); }, onSaved: (saved) => { if (notebook && notebook.id === saved.id) notebook = saved; }, log: (m, k) => shell.log(m, k) });
         nbView.start();
         return { head: nbView.headEl, body: nbView.bodyEl };
       }
@@ -350,6 +351,12 @@
         newScript(lang);
       }
 
+      /** The line about the chosen model's steps that are not approved, in place of the one before. @type {HTMLElement|null} */ let waitsEl = null;
+      function waits() {
+        const next = D.require('ui/share/unapproved-note').create(ctx, selectedDataset(), undefined, { answer: true }) || h('div', { hidden: true });
+        if (waitsEl && waitsEl.isConnected) waitsEl.replaceWith(next);
+        return (waitsEl = next);
+      }
       // ---- centre: tabs plus the active console ----
       function renderCenter() {
         if (!slots) return;
@@ -367,7 +374,8 @@
         });
         if (tab !== 'notebook' && nbView) { notebook = nbView.notebook; nbView.destroy(); nbView = null; }
         const view = CONSOLE[tab] ? renderConsole(tab) : tab === 'sql' ? renderSql() : tab === 'regex' ? regexPanel().center() : KIND_TAB_IDS.includes(tab) ? kindPanel().center() : renderNotebook();
-        replace(slots.center, tabs, view.head, view.body); // the tabs first: the heads differ in height, and the row must not move from tool to tool (L45)
+        // The tabs first: the heads differ in height, and the row must not move from tool to tool (L45). What is counted leaves out the steps in Rita that are not approved (P-3182).
+        replace(slots.center, tabs, waits(), view.head, view.body);
       }
 
       /** The R and Python consoles: editor, run/stop/save/clear/restart, output with plots. */
@@ -573,22 +581,26 @@
         if (!code) { nothingToRun(editor); return; }
         st.sql.draft = editor.value;
         const t0 = performance.now();
+        // A slow question asked before does not lay its answer over a later one's.
+        const my = ++sqlTurn; let answer = /** @type {any} */ (null);
         try {
           if (viaBridge) {
-            sqlResult = await runBridgeSql(bridge, viaBridge, code, t0);
-          } else if (READ_ONLY_SQL.test(code) && !D.require('data/query').changesAfterWith(code)) {
+            answer = await runBridgeSql(bridge, viaBridge, code, t0);
+          } else if (D.require('data/query').reads(code)) {
             // Other datasets named by their short names are attached for the query (joins across datasets).
             const r = await D.require('data/query').select(ds.id, code, { limit: SQL_LIMIT });
-            sqlResult = { sql: code, datasetId: ds.id, columns: r.columns, values: r.values, booleans: r.booleans, truncated: r.truncated, ms: performance.now() - t0, sorted: null, others: r.others };
+            answer = { sql: code, datasetId: ds.id, columns: r.columns, values: r.values, booleans: r.booleans, truncated: r.truncated, ms: performance.now() - t0, sorted: null, others: r.others };
           } else {
             const result = await recipes.apply(ds.id, 'sql', { statement: code });
-            sqlResult = { message: t('sql.changed', { n: i18n.formatNumber(result.rows || 0) }), undo: { id: ds.id, mark: recipes.undoMark(ds.id) } };
+            answer = { message: t('sql.changed', { n: i18n.formatNumber(result.rows || 0) }), undo: { id: ds.id, mark: recipes.undoMark(ds.id) } };
             shell.log(recipes.describe('sql', { statement: code }, result), 'ok');
           }
           store.set({ lastRun: { lang: 'sql', at: Date.now(), ok: true } });
         } catch (err) {
-          sqlResult = { error: t('sql.error', { message: viaBridge ? (err && err.message) || String(err) : D.require('data/query').words(err) }) };
+          answer = { error: t('sql.error', { message: viaBridge ? (err && err.message) || String(err) : D.require('data/query').words(err) }) };
         }
+        if (my !== sqlTurn) return;
+        sqlResult = answer;
         renderSqlResult();
       }
 
@@ -756,7 +768,28 @@
 
       /** A tab asked for by name is one the user chose: the dataset's own tool does not take its place. */
       function openTab(id) { tab = id; userChose = true; shell.activate('analysera'); }
-      // Command palette: the consoles and every notebook.
+      /** The tools of each kind's tab, as their panels list them; the model's are apart, since they take their wish from the store. */
+      const FAMILIES = /** @type {Array<[string, any, string]>} */ ([['stats', statsPanelModule, 'stats.tool.'], ['text', textPanelModule, 'text.tool.'], ['images', imagesPanelModule, 'images.tool.'], ['geo', geoPanelModule, 'geo.tool.'], ['plan', planPanelModule, 'plan.tool.'], ['graph', graphPanelModule, 'graph.tool.']]);
+      /** A tool of a tab opened as by a press on it. @param {string} at @param {string} tool */
+      async function openTool(at, tool) {
+        tab = at; userChose = true; await shell.activate('analysera'); if (!slots) return;
+        const bar = /** @type {any} */ (Array.from(slots.center.querySelectorAll('dm-tabs')).find((/** @type {any} */ x) => x !== tabsEl && x.tabs.some((/** @type {any} */ y) => y.id === tool)));
+        if (bar) { bar.active = tool; bar.dispatchEvent(new CustomEvent('dm-change', { detail: { id: tool }, bubbles: true })); }
+      }
+      /** The analyses as commands (B-439): the model's, and those of the tabs that have something to do for the dataset chosen. */
+      async function toolCommands() {
+        const ds = selectedDataset(); const lead = t('analysera.palette', { tool: '' }); const model = !!ds && ds.kind === 'model' && kinds.shown(ds);
+        const make = (/** @type {string} */ id, /** @type {string} */ name, /** @type {string} */ off, /** @type {() => any} */ run) => ({ id: 'analysis:' + id, label: t('analysera.palette', { tool: name }), lead, group: t('palette.group.analyses'), icon: 'ruler', keywords: [t('mode.analysera')], hint: off || !ds ? '' : ds.name, off, place: 50, run });
+        const out = modelPanelModule.IFC_TOOLS.filter((/** @type {string} */ id) => !modelPanelModule.CHECK_TOOLS.includes(id) && D.require('data/country').shows('model-tool:' + id) && (id !== 'road' || modelPanelModule.lined(ds)) && (!model || !kinds.isDxf(ds) || modelPanelModule.DXF_TOOLS.includes(id)))
+          .map((/** @type {string} */ id) => make('model:' + id, modelPanelModule.toolText(id), model ? '' : t('palette.off.model'), () => { store.set({ openModelTool: { datasetId: /** @type {any} */ (ds).id, tool: id } }); return shell.activate('analysera'); }));
+        for (const [at, panel, key] of FAMILIES) {
+          if (!tier.shows('tab:' + at)) continue;
+          if (at !== 'stats' && !(ds && (at === 'geo' ? await D.require('data/facets').has(ds.id, 'spatial').catch(() => false) : servesKind(at, ds)))) continue;
+          for (const id of panel.TOOLS) if (at !== 'geo' || tier.shows('geo:' + id)) out.push(make(at + ':' + id, t(key + id), ds ? '' : t('palette.off.dataset'), () => openTool(at, id)));
+        }
+        return out;
+      }
+      // Command palette: the consoles, every analysis and every notebook.
       if (ctx.palette) {
         ctx.palette.register(async () => {
           const cmds = [
@@ -766,6 +799,7 @@
             { id: 'analysera:regex', label: t('palette.analyze.regex'), group: t('palette.group.modes'), icon: 'regex', run: () => openTab('regex') },
             { id: 'nb:new', label: t('nb.new'), group: t('palette.group.notebooks'), icon: 'plus', run: async () => { shell.activate('analysera'); await newNotebook(); } },
           ];
+          cmds.push(...await toolCommands());
           for (const n of await notebooks.list()) cmds.push({ id: 'nb:' + n.id, label: t('palette.nb.open', { name: n.name }), hint: n.datasetName || '', group: t('palette.group.notebooks'), icon: 'file-text', run: () => { notebook = n; openTab('notebook'); if (slots) render(); } });
           return cmds;
         });

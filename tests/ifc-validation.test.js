@@ -99,13 +99,13 @@
     if (path === doc('doc-ifc') + '/download') return Promise.resolve({ kind: 'text', data: fixtures.ifcText({ walls: 3 }) });
     // The report's address in the metadata points elsewhere on purpose: the app must build its own.
     if (path === doc('doc-ifc') + '/metadata') {
-      return Promise.resolve(json({ metadata: [entry('file_name', 'hus.ifc', 'string'), entry('ifc_validation_status', world.untried ? 'passed' : 'issues', 'string'), entry('ifc_validation_issues', '4', 'integer32'),
+      return Promise.resolve(json({ metadata: [entry('file_name', 'hus.ifc', 'string'), entry('ifc_validation_status', world.unmade ? 'unknown' : world.untried ? 'passed' : 'issues', 'string'), entry('ifc_validation_issues', '4', 'integer32'),
         entry('ifc_validation_checked_at', '2026-11-07T10:05:25.123Z', 'date-time'),
         { name: 'ifc_validation_ruleset', value: ['IfcOpenShell 0.9.0.post1: schema and EXPRESS rules', 'ifc-gherkin-rules 893f827 with IfcOpenShell 0.8.6'], data_type: 'string' },
         ...(world.notRun ? [{ name: 'ifc_validation_not_run', value: world.notRun, data_type: 'string' }] : []),
         entry('ifc_validation_report', 'https://elsewhere.example/collect', 'url')] }));
     }
-    if (path === doc('doc-ifc') + '/ifc-validation') return world.noReport ? Promise.reject(new Error('no report')) : Promise.resolve(json(world.answer || (world.untried ? UNTRIED : report())));
+    if (path === doc('doc-ifc') + '/ifc-validation') return world.noReport ? Promise.reject(new Error('no report')) : Promise.resolve(json(world.unmade ? Object.assign({ status: 'unknown', issues: [], checks: [] }, world.unmade) : world.answer || (world.untried ? UNTRIED : report())));
     if (world.extensions && path === '/.well-known/dataregium') {
       return Promise.resolve(json({ server: 'Dataregium', apis: {}, extensions: {
         publication: { enabled: true, url: '/documents/1.0/documents/{document_id}/versions/{version_index}/publication', roles: ['manager'] },
@@ -350,6 +350,31 @@
         const said3 = D.require('docgen/model-quality').outcome('server', (await validation.results(model.id)).server); assert.equal(said3.state, 'partly'); assert.ok(said3.text.includes(t('validation.check.gherkin')), said3.text);
       });
     } finally { world.untried = false; world.notRun = null; world.noReport = false; }
+  });
+
+  test('validation: why the server could not check the file is told in the app\'s language, on the card and in the quality report (P-3212)', async (assert) => {
+    const said = 'The worker <b>stopped</b> with code 9.';
+    const cases = ['too_large', 'timeout', 'unreadable', 'unavailable'].map((code) => ({ given: { error_code: code, error: said }, code, text: t('validation.reason.' + code) })).concat([
+      { given: { error_code: 'other', error: said }, code: 'other', text: t('validation.reason.said', { error: said }) },
+      { given: { error_code: 'other' }, code: 'other', text: t('validation.reason.other') },
+      { given: { error_code: 'moon_phase', error: said }, code: 'other', text: t('validation.reason.said', { error: said }) }]);
+    try {
+      await withApp(async (shell, root) => {
+        const quality = await D.ensure(['export'], () => D.require('docgen/model-quality'));
+        await waitFor(() => shell.store.get().datasets.some((d) => d.id === model.id), 3000, 'dataset'); shell.activate('hantera'); shell.store.set({ selectedId: model.id });
+        const card = await waitFor(() => root.querySelector('[data-card="validation"]'), 5000, 'the card'); await waitFor(() => card.querySelector('[data-validation-fetch]'), 5000, 'the button');
+        const line = () => card.querySelector('[data-validation-reason]'); const fetchIt = async (/** @type {any} */ given) => { world.unmade = given; const was = ((await validation.results(model.id)).server || {}).at; /** @type {any} */ (card.querySelector('[data-validation-fetch]')).click(); return waitFor(async () => { const r = (await validation.results(model.id)).server; return r && r.at !== was ? r : null; }, 8000, 'the check fetched'); };
+        for (const c of cases) {
+          const kept = await fetchIt(c.given); await waitFor(() => line() && line().textContent === c.text, 8000, `the reason ${JSON.stringify(c.given)}`);
+          assert.equal(line().getAttribute('data-validation-reason'), c.code); assert.ok(!line().querySelector('b') && !c.text.startsWith('validation.'), 'plain text, in words');
+          assert.equal(card.querySelector('[data-validation-status]').textContent, t('validation.status.unknown'));
+          const out = quality.outcome('server', kept); assert.deepEqual([out.state, out.text], ['none', `${t('validation.status.unknown')}. ${c.text}`]);
+        }
+        // An older server gives no reason: as before, also when it lists IDS files that it did not try.
+        const kept = await fetchIt({ checks: UNTRIED.checks }); await waitFor(() => !line(), 8000, 'no reason'); assert.deepEqual(['reason' in kept, kept.idsUntried], [false, 0]);
+        assert.equal(card.querySelector('[data-validation-status]').getAttribute('data-validation-status'), 'unknown'); assert.equal(quality.outcome('server', kept).text, t('validation.status.unknown'));
+      });
+    } finally { world.unmade = null; }
   });
 
   // As Dataregium answers from the release after 0.7.17: what comes from an organisation's own IDS file has requirement_id and no document_id at all.

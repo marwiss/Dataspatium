@@ -4,14 +4,17 @@
  * Mode "Exportera": three tabs. Data: download a dataset as CSV (Swedish Excel profile or standard),
  * Excel, JSON or the SQLite file. Diagram: export saved charts, single or in batch. Dokument: generate
  * documents from templates in HTML, Word, PDF, Markdown or LaTeX, single or in batch. A `pendingDocument` in the store
- * ({templateId}, from ui/docs/document-panel.open) opens the Dokument tab with that template.
+ * ({templateId}, from ui/docs/document-panel.open) opens the Dokument tab with that template. The mode opens with what the data's
+ * formats need; Diagram and Dokument load their groups of scripts when they are shown (P-3158).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/exportera', ['ui/base', 'io/export', 'viz/charts', 'ui/viz/export-dialog', 'ui/docs/document-panel', 'viz/dashboards', 'viz/pptx', 'ui/viz/plan-sheet-form', 'ui/pane-sections', 'ui/consent-way'], (base, exporter, charts, exportDialog, documentPanel, dashboards, pptx, planSheetForm, paneSections, consentWay) => {
+  D.define('ui/modes/exportera', ['ui/base', 'io/export', 'viz/charts', 'ui/viz/plan-sheet-form', 'ui/pane-sections', 'ui/consent-way'], (base, exporter, charts, _sheetForm, paneSections, consentWay) => {
     const { h, t, i18n, replace } = base;
 
+    /** The groups of scripts of the tabs that draw or write documents. @type {Record<string, string>} */
+    const TAB_GROUP = { charts: 'chart-file', documents: 'documents' };
     /** The formats most people ask for, first in the list of a table (P-2399). */
     const COMMON = ['xlsx', 'csv', 'pdf'];
     /** Endings that are a file's, beside those of the formats. */
@@ -22,15 +25,21 @@
       if (!name) return undefined;
       return end && (ENDINGS.includes(end) || exporter.FORMATS.concat([{ ext }]).some((f) => String(f.ext || '').split('.').includes(end))) ? name : `${name.replace(/\.+$/, '')}.${ext}`;
     }
+    /** The name as typed for one format, with another format's ending when it is changed: what was written stays. @param {string} name @param {string} was @param {string} ext */
+    function renamed(name, was, ext) {
+      const typed = String(name || '').trim(); if (!typed) return '';
+      const bare = typed.toLowerCase().endsWith('.' + was) ? typed.slice(0, -was.length - 1) : withExtension(typed, ext) === typed ? typed.replace(/\.[^.]+$/, '') : typed;
+      return withExtension(bare, ext) || '';
+    }
     function createMode(ctx) {
       const { ui, services, store, shell } = ctx;
       let slots = null; let unsubscribe = null; let unsubCharts = null;
       /** The inspector as sections (ui/pane-sections, B-154): one part alone without a heading, several that fold. */
       const inspect = (sections) => paneSections.render(slots.right, 'pane.right.exportera', sections);
       const form = { format: 'xlsx', profile: 'excel-sv', filename: '', nameFor: '', personal: { choice: 'keep' } };
-      let chartList = []; let dashList = []; let unsubDash = null;
+      let chartList = []; /** Null until they have been read. @type {any[]|null} */ let dashList = null; let unsubDash = null; /** The group of scripts a tab waits for. */ let waiting = '';
       let tab = 'data';
-      let docPanel = null;
+      let docPanel = null; /** The template to choose when the generator is there. @type {string|null} */ let wanted = null;
       /** The plan sheet's choices and preview (ui/viz/plan-sheet-form), kept while the same plan and format are shown. */
       let sheet = null;
       /** What a file of shapes leaves out (ui/share/shape-losses), kept while the dataset and the format are the same: the form may be drawn again while the file is written. @type {{key: string, made: any}|null} */ let lost = null;
@@ -39,20 +48,36 @@
         slots = s;
         unsubscribe = store.subscribe((state, changed) => { if (changed.includes('pendingDocument') && state.pendingDocument) { takeDocument(); render(); return; } if (changed.includes('openExport') && state.openExport) { takeExport(); render(); return; } if (changed.includes('datasets') || changed.includes('selectedId')) { render(); } });
         unsubCharts = charts.subscribe(() => charts.list().then((l) => { chartList = l; if (tab === 'charts') render(); }));
-        unsubDash = dashboards.subscribe(() => dashboards.list().then((l) => { dashList = l; if (tab === 'charts') render(); }));
+        if (D.groups.loaded('draw')) watchDashboards();
         charts.list().then((l) => { chartList = l; if (tab === 'charts') render(); });
-        dashboards.list().then((l) => { dashList = l; if (tab === 'charts') render(); });
         takeDocument(); takeExport();
         render();
+      }
+      /** The dashboards, read and then followed while the mode is open. */
+      function watchDashboards() {
+        if (unsubDash) return;
+        D.ensure(['draw'], () => {
+          const dashboards = D.require('viz/dashboards'); const take = () => dashboards.list().then((l) => { dashList = l; }, (err) => { D.log('exportera', err); dashList = dashList || []; }).then(() => { if (tab === 'charts') render(); });
+          if (!slots) return;
+          unsubDash = dashboards.subscribe(take); take();
+        }).catch((err) => D.log('exportera', err));
+      }
+      /** Whether the tab shown still waits for its scripts; it is drawn when they have come. */
+      function waits() {
+        const group = TAB_GROUP[tab]; const asked = tab;
+        if (!group || D.groups.loaded(group)) return false;
+        // Redrawn until they are there: the tab is asked for once, whatever draws the mode again meanwhile.
+        if (waiting === group) return true;
+        waiting = group;
+        D.ensure([group], () => { waiting = ''; if (tab === asked) render(); }).catch((err) => { waiting = ''; shell.partFailed(err); if (tab === asked) { tab = 'data'; render(); } });
+        return true;
       }
       /** The template another mode asked for: the Dokument tab with it chosen. */
       function takeDocument() {
         const pending = store.get().pendingDocument;
         if (!pending) return;
         store.set({ pendingDocument: null });
-        tab = 'documents';
-        if (!docPanel) docPanel = documentPanel.create(ctx);
-        docPanel.choose(pending.templateId);
+        tab = 'documents'; wanted = pending.templateId;
       }
       /** The format another mode asked for, for the dataset it named: the Data tab with it chosen (G677). */
       function takeExport() {
@@ -61,7 +86,7 @@
         const ds = (store.get().datasets || []).find((/** @type {any} */ d) => d.id === asked.datasetId); if (!ds) return;
         tab = 'data'; form.kindFor = ds.kind; form.format = asked.format; form.filename = '';
       }
-      function deactivate() { slots = null; if (unsubscribe) unsubscribe(); if (unsubCharts) unsubCharts(); if (unsubDash) unsubDash(); if (docPanel) { docPanel.destroy(); docPanel = null; } dropSheet(); lost = null; }
+      function deactivate() { slots = null; if (unsubscribe) unsubscribe(); if (unsubCharts) unsubCharts(); if (unsubDash) unsubDash(); unsubDash = null; if (docPanel) { docPanel.destroy(); docPanel = null; } dropSheet(); lost = null; }
       function dropSheet() { if (sheet) { sheet.form.dispose(); sheet = null; } }
 
       function tabs() {
@@ -78,14 +103,20 @@
         ui.datasetList.render(slots.left, { datasets: state.datasets, selectedId: state.selectedId, onSelect: (id) => store.set({ selectedId: id }) });
         const ds = state.datasets.find((d) => d.id === state.selectedId);
         const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('file-output', 20), t('export.title'), ' ', ds ? h('dm-badge', { kind: 'accent', text: ds.name }) : null));
+        const loading = waits(); if (tab === 'charts' && !loading) watchDashboards();
+        if (loading || (tab === 'charts' && !dashList)) {
+          replace(slots.center, head, tabs(), h('p', { class: 'dm-help', role: 'status', text: t('common.loading') })); inspect([]); return;
+        }
         if (tab === 'charts') {
           replace(slots.center, head, tabs(), chartsCard());
           inspect([{ id: 'hint', content: paneSections.hint(t('export.charts.right'), t('export.charts.help')) }]);
           return;
         }
         if (tab === 'documents') {
-          if (!docPanel) docPanel = documentPanel.create(ctx);
-          replace(slots.center, head, tabs(), docPanel.el);
+          // Loaded already, so it is made at once (waits above).
+          D.ensure(['documents'], () => { if (!docPanel) docPanel = D.require('ui/docs/document-panel').create(ctx); });
+          if (wanted) { const id = wanted; wanted = null; docPanel.choose(id); }
+          replace(slots.center, head, tabs(), D.require('ui/share/unapproved-note').create(ctx, ds, undefined, { answer: true }), docPanel.el);
           docPanel.render();
           inspect(docPanel.helpSections());
           return;
@@ -113,8 +144,8 @@
               ui.icon(c.kind === 'r' ? 'terminal' : c.kind === 'python' ? 'code' : c.kind === 'map' ? 'map' : 'chart-column', 16),
               h('span', { class: 'dm-list-main' }, h('span', { class: 'dm-truncate', text: c.name }), h('span', { class: 'dm-list-sub dm-truncate', text: [t('viz.kind.badge.' + c.kind), c.datasetName].filter(Boolean).join(' · ') })),
               h('span', { class: 'dm-row' },
-                ui.button({ title: t('tip.chart.export'), label: t('viz.export'), icon: 'file-output', size: 'sm', onClick: () => exportDialog.exportChart(c) }),
-                ui.button({ label: t('viz.batch'), title: t('viz.batch.tool.hint'), icon: 'layers', size: 'sm', onClick: () => exportDialog.batchChart(c) })))))
+                ui.button({ title: t('tip.chart.export'), label: t('viz.export'), icon: 'file-output', size: 'sm', onClick: () => D.ensure(['chart-file'], () => D.require('ui/viz/export-dialog').exportChart(c)) }),
+                ui.button({ label: t('viz.batch'), title: t('viz.batch.tool.hint'), icon: 'layers', size: 'sm', onClick: () => D.ensure(['chart-file'], () => D.require('ui/viz/export-dialog').batchChart(c)) })))))
               : h('p', { class: 'dm-help', text: t('export.charts.none') })),
           h('div', { class: 'dm-card dm-stack' },
             h('h3', { text: t('export.dashboards') }),
@@ -130,7 +161,7 @@
       async function allChartsPptx(list) {
         const toast = ui.toast.show(t('common.loading'), { kind: 'info', timeout: 0 });
         try {
-          const res = await pptx.fromCharts(list, { title: t('export.charts.saved'), subtitle: t('dash.html.generated', { date: i18n.formatDateTime(new Date()) }) });
+          const res = await (await D.ensure(['draw'], () => D.require('viz/pptx'))).fromCharts(list, { title: t('export.charts.saved'), subtitle: t('dash.html.generated', { date: i18n.formatDateTime(new Date()) }) });
           const name = services.files.safeName('dataspatium-diagram', 'pptx');
           services.files.download(res.blob, name);
           shell.log(t('viz.export.pptx.done', { name, n: res.count }), 'ok'); ui.toast.show(t('viz.export.pptx.done', { name, n: res.count }), { kind: 'ok' });
@@ -141,7 +172,7 @@
       async function dashExport(d, kind) {
         const toast = ui.toast.show(t('common.loading'), { kind: 'info', timeout: 0 });
         try {
-          const opts = { filtersLabel: t('dash.filters.label'), generatedText: t('dash.html.generated', { date: i18n.formatDateTime(new Date()) }) };
+          const dashboards = await D.ensure(['draw'], () => D.require('viz/dashboards')); const opts = { filtersLabel: t('dash.filters.label'), generatedText: t('dash.html.generated', { date: i18n.formatDateTime(new Date()) }) };
           if (kind === 'html') {
             const blob = await dashboards.toHtml(d, opts);
             const name = services.files.safeName(d.name || 'dashboard', 'html');
@@ -162,7 +193,7 @@
       }
       function dataForm(ds) {
         // A name typed belongs to the dataset it was typed for.
-        if (form.nameFor !== ds.id) { form.nameFor = ds.id; form.filename = ''; form.personal = { choice: 'keep' }; }
+        if (form.nameFor !== ds.id) { form.nameFor = ds.id; form.filename = ''; form.personal = { choice: 'keep' }; form.scope = ''; }
         // Whether GeoJSON can be written takes a look at the data, so the form draws again when the answer is in.
         const factsKey = ds.id + ':' + ds.updatedAt;
         if (form.factsFor !== factsKey) {
@@ -185,7 +216,7 @@
         const kindsMod = D.require('data/kinds');
         formatSel.options = available.map((f) => ({ value: f.id, label: f.unavailable ? `${t(f.key)}: ${t(f.unavailable)}` : t(f.key), disabled: !!f.unavailable, group: t(grouped ? (f.kind ? 'export.group.whole' : 'export.group.table') : COMMON.includes(f.id) ? 'export.group.common' : 'export.group.more') }));
         formatSel.value = form.format;
-        formatSel.addEventListener('change', () => { form.format = formatSel.value; form.filename = ''; render(); });
+        formatSel.addEventListener('change', () => { form.format = formatSel.value; form.filename = renamed(form.filename, fmt.ext, (available.find((f) => f.id === form.format) || fmt).ext); render(); });
         const profileSel = /** @type {any} */ (h('dm-select', { label: t('export.profile') }));
         profileSel.options = [{ value: 'excel-sv', label: t('export.csv.excel') }, { value: 'standard', label: t('export.csv.standard') }];
         profileSel.value = form.profile;
@@ -197,7 +228,10 @@
         // What Bearbeta's 3D view shows, when that is a part of the model (data/shown, P-431).
         const shownNow = ds.kind === 'model' ? D.require('data/shown').get(ds.id) : null;
         const scopeSel = (selected || shownNow) && exporter.takesSelection(fmt, ds) ? /** @type {any} */ (h('dm-select', { label: t('export.scope') })) : null;
-        if (scopeSel) { scopeSel.options = [selected ? { value: 'selection', label: t('selection.option', { n: i18n.formatNumber(selected.rowids.length) }) } : null, shownNow ? { value: 'visible', label: t('export.scope.visible') } : null, { value: 'all', label: t('export.scope.all') }].filter(Boolean); scopeSel.value = selected ? 'selection' : 'all'; }
+        if (scopeSel) { scopeSel.options = [selected ? { value: 'selection', label: t('selection.option', { n: i18n.formatNumber(selected.rowids.length) }) } : null, shownNow ? { value: 'visible', label: t('export.scope.visible') } : null, { value: 'all', label: t('export.scope.all') }].filter(Boolean);
+          // What was chosen stays when the format is changed, until something else is selected.
+          if (form.scopeOf !== selected) { form.scopeOf = selected; form.scope = ''; }
+          scopeSel.value = form.scope && scopeSel.options.some((o) => o.value === form.scope) ? form.scope : selected ? 'selection' : 'all'; scopeSel.addEventListener('change', () => { form.scope = scopeSel.value; }); }
         // A detailed plan's sheet: paper, scale, status and date, with a preview (PLAN 26 f).
         const isSheet = /^plan-sheet/.test(form.format) && (ds.plan || {}).slag !== 'oversiktsplan';
         const sheetKey = ds.id + ':' + ds.updatedAt;
@@ -213,11 +247,9 @@
         if (!mesh) lost = null; else if (!lost || lost.key !== lostKey) lost = { key: lostKey, made: D.require('ui/share/shape-losses').create(ctx, ds, form.format) };
         const losses = lost ? lost.made : null;
         // A model's drawings may take a while, and can be stopped (data/hidden-lines).
-        let work = null;
-        const stopBtn = ui.button({ label: t('common.cancel'), icon: 'x', title: t('drawing.form.cancel.tip'), 'data-export-cancel': '', onClick: () => { if (work) work.abort(); } });
-        stopBtn.hidden = true;
         // What the export told of its file stays under the button, as a long text is gone with the toast. The form may be drawn again
         // while the file is written, so the text is kept with the form and put in the line that is shown.
+        const stopBtn = ui.button({ label: t('common.cancel'), icon: 'x', title: t('drawing.form.cancel.tip'), 'data-export-cancel': '', onClick: () => { if (form.job && form.job.work) form.job.work.abort(); } });
         const saidKey = `${ds.id}:${services.datasets.changedAt(ds)}:${form.format}`; const saidNow = form.said && form.said.key === saidKey ? form.said.note : '';
         const said = h('p', { class: 'dm-help dm-small', role: 'status', 'data-export-said': saidKey, hidden: !saidNow, text: saidNow });
         // An internet access that was refused is answered anew here (J139): the error stays with its button, also when the form is drawn again.
@@ -225,17 +257,18 @@
         const way = h('div', { class: 'dm-row-wrap', 'data-export-denied': saidKey }, ...wayOf(form.denied));
         const tellDenied = (denied) => { form.denied = denied; const now = slots && slots.center.querySelector('[data-export-denied]'); if (now && now.getAttribute('data-export-denied') === saidKey) replace(now, ...wayOf(denied)); };
         const run = async () => {
-          runBtn.loading = true; tellDenied(null);
-          if (/^model-drawings(-svg|-dxf)?$/.test(form.format)) { work = new AbortController(); stopBtn.hidden = false; }
+          // The format as it was asked for: another may be chosen while the file is made, and the file is still the one asked for.
+          const format = fmt.id; const work = /^model-drawings(-svg|-dxf)?$/.test(format) ? new AbortController() : null; const job = form.job = { key: saidKey, work };
+          runBtn.loading = true; stopBtn.hidden = !work; tellDenied(null);
           try {
-            const options = form.format === 'csv' ? (form.profile === 'excel-sv' ? { delimiter: ';', decimal: 'comma', bom: true } : { delimiter: ',', decimal: 'point', bom: false }) : {};
+            const options = format === 'csv' ? (form.profile === 'excel-sv' ? { delimiter: ';', decimal: 'comma', bom: true } : { delimiter: ',', decimal: 'point', bom: false }) : {};
             const onlySelected = scopeSel && scopeSel.value === 'selection' && selected ? { only: selected.rowids } : scopeSel && scopeSel.value === 'visible' ? { only: await D.require('data/shown').rowids(ds.id) } : null;
             if (onlySelected && !onlySelected.only.length) throw Object.assign(new Error(t('export.scope.visible.none')), { told: true });
-            const exportOptions = Object.assign(options, isSheet && sheet ? sheet.choice : {}, form.dxf ? form.dxf.state : {}, mesh || {}, form.format === 'model-storeys' ? { leaveStoreys: D.require('ui/share/storey-list').leaving(ds) } : form.format === 'model-bip' ? D.require('ui/share/bip-note').options(ds) : form.format === 'model-landxml' ? D.require('ui/share/landxml-list').options(ds) : {}, { filename: withExtension(filename.value.trim(), fmt.ext) }, work ? { signal: work.signal } : {});
+            const exportOptions = Object.assign(options, isSheet && sheet ? sheet.choice : {}, form.dxf ? form.dxf.state : {}, mesh || {}, format === 'model-storeys' ? { leaveStoreys: D.require('ui/share/storey-list').leaving(ds) } : format === 'model-bip' ? D.require('ui/share/bip-note').options(ds) : format === 'model-landxml' ? D.require('ui/share/landxml-list').options(ds) : {}, { filename: withExtension(filename.value.trim(), fmt.ext) }, work ? { signal: work.signal } : {});
             // The personal data the card names, replaced or taken out in the copy when the person has chosen it (K32).
             const cleaned = await D.require('ui/share/personal-note').transform(ds, fmt, form.personal.choice);
             if (cleaned) exportOptions.filename = await D.require('data/share-scan').inWords(ds, cleaned, exportOptions.filename);
-            const { blob, filename: name, note } = cleaned && fmt.selection ? await cleanedPart(ds, cleaned, exportOptions) : onlySelected || cleaned ? await D.require('data/share-scan').exportCopy(ds, form.format, Object.assign({}, cleaned, onlySelected), exportOptions) : await services.exporter.exportDataset(ds.id, form.format, exportOptions);
+            const { blob, filename: name, note } = cleaned && fmt.selection ? await cleanedPart(ds, cleaned, exportOptions) : onlySelected || cleaned ? await D.require('data/share-scan').exportCopy(ds, format, Object.assign({}, cleaned, onlySelected), exportOptions) : await services.exporter.exportDataset(ds.id, format, exportOptions);
             services.files.download(blob, name);
             store.set({ lastExport: { at: Date.now(), datasetId: ds.id } });
             shell.log(t('export.done', { name }) + ` (${i18n.formatBytes(blob.size)})`, 'ok');
@@ -252,10 +285,13 @@
             // An error the person can mend says itself what is lacking (`told`); any other says that something went wrong.
             else { if (consentWay.refused(err)) tellDenied({ key: saidKey, text: message }); shell.log(message, 'error'); ui.toast.show(err && err.told ? message : t('common.error') + ': ' + message, { kind: 'error' }); }
           }
-          runBtn.loading = false; work = null; stopBtn.hidden = true;
+          // The form may have been drawn again meanwhile: the buttons that are there now are let go.
+          runBtn.loading = false; stopBtn.hidden = true; if (form.job !== job) return; form.job = null;
+          const now = slots && slots.center.querySelector(`[data-export-run="${CSS.escape(saidKey)}"]`); if (now) { /** @type {any} */ (now).loading = false; slots.center.querySelector('[data-export-cancel]').hidden = true; }
         };
         form.run = run;
-        const runBtn = ui.button({ title: t('tip.export.run'), label: t('export.run'), icon: 'download', variant: 'primary', 'data-course': 'export', onClick: run });
+        const runBtn = ui.button({ title: t('tip.export.run'), label: t('export.run'), icon: 'download', variant: 'primary', 'data-course': 'export', 'data-export-run': saidKey, onClick: run });
+        const mine = form.job && form.job.key === saidKey ? form.job : null; runBtn.loading = !!mine; stopBtn.hidden = !(mine && mine.work);
         return h('div', { class: 'dm-card dm-stack' },
           h('div', { class: 'dm-form-grid' }, formatSel, scopeSel, form.format === 'csv' ? profileSel : null, filename),
           without ? h('p', { class: 'dm-help dm-small', 'data-export-without': '', text: t('export.without.places') }) : null,
@@ -282,6 +318,8 @@
           fmt.kind === 'model' && /^ifc(zip)?$/.test(fmt.ext) ? D.require('ui/share/picture-note').create(ds, fmt.ext === 'ifczip') : null,
           D.require('ui/share/file-note').FORMATS.includes(form.format) ? D.require('ui/share/file-note').create(ds) : null,
           D.require('ui/share/personal-note').create(ds, fmt, form.personal),
+          // The steps in Rita that are not approved are not in the file (P-3182).
+          D.require('ui/share/unapproved-note').create(ctx, ds),
           h('div', { class: 'dm-row' }, runBtn, stopBtn), way, said);
       }
 
@@ -291,6 +329,24 @@
           const state = store.get();
           const ds = state.datasets.find((d) => d.id === state.selectedId);
           return !ds ? [{ id: 'export:data', label: t('palette.export.any'), off: t('palette.off.dataset'), group: t('palette.group.export'), icon: 'file-output' }] : [{ id: 'export:data', label: t('palette.export.data', { name: ds.name }), group: t('palette.group.export'), icon: 'file-output', run: () => { tab = 'data'; shell.activate('exportera'); } }];
+        });
+      }
+
+      // Command palette: every format of the dataset chosen, and every template of Dokument (B-439).
+      if (ctx.palette) {
+        const lead = t('export.palette', { format: '' });
+        const command = (/** @type {any} */ f, /** @type {any} */ ds) => ({ id: 'export:format:' + f.id, label: t('export.palette', { format: t(f.key) }), lead, group: t('palette.group.export'), icon: 'file-output', keywords: [t('mode.exportera'), f.ext], place: f.kind ? 98 : 99, hint: ds ? ds.name : '', off: !ds ? t('palette.off.dataset') : f.unavailable ? t(f.unavailable) : '',
+          run: () => { store.set({ openExport: { datasetId: ds.id, format: f.id } }); return shell.activate('exportera'); } });
+        ctx.palette.register(async () => {
+          const state = store.get(); const ds = state.datasets.find((d) => d.id === state.selectedId);
+          if (!ds) return exporter.FORMATS.filter((f) => !f.kind && !f.issues && !f.from && !f.has && !f.land).map((f) => command(f, null));
+          const chosen = D.require('data/selection').get();
+          const places = await exporter.geometrySource(ds.id).catch(() => null);
+          return exporter.formatsFor(ds, { selection: !!(chosen && chosen.datasetId === ds.id), geometry: !!places }).map((f) => command(f, ds));
+        });
+        ctx.palette.register(async () => {
+          const list = await D.ensure(['docgen'], () => D.require('docgen/documents')).then((d) => d.list()); const head = t('doc.palette', { name: '' });
+          return list.map((/** @type {any} */ d) => ({ id: 'document:' + d.id, label: t('doc.palette', { name: d.name }), lead: head, hint: d.description || '', group: t('doc.tab.documents'), icon: 'file-text', keywords: [t('mode.exportera'), t('doc.template')], run: () => { store.set({ pendingDocument: { templateId: d.id } }); return shell.activate('exportera'); } }));
         });
       }
 

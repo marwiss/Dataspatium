@@ -175,7 +175,7 @@ class _RingsAtImport:
 if sys.platform == "emscripten" and not any(type(f).__name__ == "_RingsAtImport" for f in sys.meta_path):
     sys.meta_path.insert(0, _RingsAtImport())
 
-__all__ = ["dm_list", "dm_read", "dm_read_nodes", "dm_read_edges", "dm_read_properties", "dm_read_quantities", "dm_write", "dm_find", "dm_index", "dm_value_labels", "dm_palette",
+__all__ = ["dm_list", "dm_read", "dm_read_nodes", "dm_read_edges", "dm_read_properties", "dm_read_quantities", "dm_write", "dm_find", "dm_index", "dm_value_labels", "dm_palette", "dm_period",
            "theme_dataspatium", "dm_setup", "DataspatiumError", "dm_ifc", "dm_ifc_write", "dm_ifc_elements", "dm_ifc_psets", "dm_ifc_tree", "dm_ifc_validate",
            "dm_ifc_select", "dm_ifc_set", "dm_ifc_geometry", "dm_ifc_ids", "dm_changeset", "dm_run", "dm_commands", "dm_help", "ModelOpsError"]
 
@@ -198,6 +198,7 @@ MESSAGES = {
         "find.many": "Flera datamängder matchar \"%s\": %s",
         "find.missing": "Hittar ingen datamängd som heter \"%s\". Kör dm_list() för att se vad som finns.",
         "read.notmirrored": "Datamängden \"%s\" är inte speglad till Python ännu. Prova igen om en stund.",
+        "read.waiting": "Steg i Rita som inte är godkända och inte finns med här: %d.",
         "write.df": "dm_write() behöver en pandas DataFrame.",
         "write.nocols": "Datamängden saknar kolumner.",
         "write.sent": "Datamängden \"%s\" skickas till appen (%d rader, %d kolumner).",
@@ -237,6 +238,7 @@ MESSAGES = {
         "find.many": "Several datasets match \"%s\": %s",
         "find.missing": "No dataset called \"%s\" was found. Run dm_list() to see what exists.",
         "read.notmirrored": "The dataset \"%s\" has not been mirrored to Python yet. Try again in a moment.",
+        "read.waiting": "Steps in Draw that are not approved and not in this: %d.",
         "write.df": "dm_write() needs a pandas DataFrame.",
         "write.nocols": "The dataset has no columns.",
         "write.sent": "The dataset \"%s\" is being sent to the app (%d rows, %d columns).",
@@ -293,7 +295,7 @@ def dm_index():
     for r in rows:
         r.setdefault("shortName", "")
         r.setdefault("folder", "")
-        for k in ("rowCount", "columnCount"):
+        for k in ("rowCount", "columnCount", "waiting"):
             try:
                 r[k] = int(r.get(k) or 0)
             except ValueError:
@@ -337,6 +339,13 @@ def dm_find(x):
     raise DataspatiumError(_msg("find.missing", x))
 
 
+def _say_waiting(did):
+    """Says when a model has steps in Rita that are not approved: they are not in what is read (P-3182)."""
+    n = next((r["waiting"] for r in dm_index() if r["id"] == did), 0)
+    if n:
+        print(_msg("read.waiting", n), file=sys.stderr)
+
+
 def _quote(name):
     return '"' + str(name).replace('"', '""') + '"'
 
@@ -351,6 +360,7 @@ def dm_read(x, columns=None, where=None, n=None):
     file = os.path.join(DATA_DIR, did + ".sqlite")
     if not os.path.exists(file):
         raise DataspatiumError(_msg("read.notmirrored", x))
+    _say_waiting(did)
     return _read_file(file, columns=columns, where=where, n=n, did=did)
 
 
@@ -649,6 +659,35 @@ def _run_step(code, in_file, out_file, limit=None, name=""):
 
 # ---- plots -------------------------------------------------------------------------------------
 
+def dm_period(x, frequency="auto"):
+    """Periods as the recipes write them: 2024-03, 2024-Q1 and 2024, from 2024M03, 2024K1, 2024-Q1, Q1 2024, 202403, 2024 or a date. None for what is no period."""
+    def one(v):
+        if v is None or v != v:
+            return None
+        s = str(int(v)) if isinstance(v, float) and v == int(v) else str(v).strip()
+        y, m, q = None, None, None
+        if re.fullmatch(r"[0-9]{4}", s):
+            y = s
+        elif re.fullmatch(r"[0-9]{4}[-/ ]?[KkQqT][1-4]", s):
+            y, q = s[:4], int(s[-1])
+        elif re.fullmatch(r"[KkQq][1-4][-/ ][0-9]{4}", s):
+            y, q = s[-4:], int(s[1])
+        else:
+            hit = re.fullmatch(r"([0-9]{4})[-/ ]?[Mm]?([0-9]{1,2})(-[0-9]{1,2}.*)?", s)
+            if not hit or not 1 <= int(hit.group(2)) <= 12:
+                return None
+            y, m = hit.group(1), int(hit.group(2))
+            q = (m + 2) // 3
+        if frequency == "year":
+            return y
+        if frequency == "quarter":
+            return f"{y}-Q{q}" if q else None
+        if frequency == "month":
+            return f"{y}-{m:02d}" if m else None
+        return f"{y}-{m:02d}" if m else f"{y}-Q{q}" if q else y
+    return one(x) if x is None or isinstance(x, (str, int, float)) else [one(v) for v in x]
+
+
 def dm_palette(n=None):
     """Colour palette shared with the app (Okabe-Ito)."""
     if n is None:
@@ -844,6 +883,7 @@ def _read_model_table(x, table):
         names = [r[0] for r in con.execute("select name from sqlite_master where type = 'table'")]
         if table not in names:
             raise DataspatiumError("not an IFC model")
+        _say_waiting(did)
         return pd.read_sql_query("select * from " + table, con)
     finally:
         con.close()
@@ -2292,6 +2332,7 @@ def dm_ifc(x):
         raise DataspatiumError(_msg("read.notmirrored", x))
     info = next((r for r in dm_index() if r["id"] == did), {})
     name, data = _ifc_original_from(file)
+    _say_waiting(did)
     os.makedirs(IFC_DIR, exist_ok=True)
     stamp = "".join(ch for ch in str(info.get("updatedAt", "")) if ch.isalnum()) or "0"
     path = os.path.join(IFC_DIR, "%s-%s.ifc" % (did, stamp))

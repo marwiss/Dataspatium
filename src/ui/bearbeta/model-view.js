@@ -11,9 +11,10 @@
  * The tab 2D shows a storey in plan instead of the 3D view (viz/ol-storey, phase 2 a): the axes and outlines of the model or of
  * the preview's candidate, selection as in 3D, and the modelling tools on that storey, chosen in the bar's storey menu. The head
  * has only the name and the tabs (F586 a); the bar has the modelling tools, always there (no Modellera: the change set opens with
- * the first step), the navigation and the menus Visa, Granska and Data (F585 d). The inspector has Fråga AI, the tool's options
- * and Ändringar at the top, then the sections Visning och filter (*Färga efter* colours the elements by status, class, storey,
- * material, classification or issues), Modellen, Klass och egenskaper and Detaljnivå och geometri, folded while a tool works.
+ * the first step), the navigation and the menus Visa, Granska and Data (F585 d). The inspector has the tool's options
+ * and Ändringar at the top, then the sections of the object chosen (Klass och egenskaper …), then the model's: Visning och filter
+ * (*Färga efter* colours the elements by status, class, storey, material, classification or issues), Modellen, Detaljnivå och
+ * geometri and last Fråga AI (P-3164); with nothing chosen the model's come first. They are folded while a tool works.
  * The tab STEP-kod shows the file's records instead (ui/bearbeta/step-view, B-183): the choice follows it both ways, its lines
  * carry the change colours of the preview, and its tools take the bar's start while it shows. The tab Graf shows the model as a graph
  * (ui/bearbeta/model-graph, B-185, B-186): Översikt, Struktur (following the panel Struktur), Grannskap, Poster, Klasser and Ändringar,
@@ -31,6 +32,13 @@
     /** The height given to the strip with Tidplan or Kostnader. */ const STRIP_SETTING = 'ui.model.strip';
     /** How long a model is drawn before the view offers to stop it, in milliseconds. */
     const LOADING_LONG = 1500;
+    /**
+     * Keys for files held in memory (a preview's candidate, the other version), which the reader of the whole page (data/ifc-step) holds them by: of the page,
+     * not of the view, since the next view's first file would else be answered from the one before's.
+     */
+    const bytesKeys = new WeakMap(); let bytesSeq = 0;
+    /** @param {Uint8Array} bytes @returns {string} */
+    function bytesKey(bytes) { if (!bytesKeys.has(bytes)) bytesKeys.set(bytes, 'preview:' + (++bytesSeq)); return bytesKeys.get(bytes); }
     /** What the view's state holds for its next drawing after another mode (`keep`); the terrain and pictures of the site are asked for anew. */
     const KEPT = ['view', 'half', 'plan', 'filter', 'selected', 'picked', 'stack', 'stackFrom', 'many', 'isolated', 'through', 'hidden', 'sheet', 'dxfOf', 'colorBy', 'detail', 'roomMode', 'flowMode', 'shellsOff', 'gridOff', 'structure', 'structureSearch', 'sectionPlanes', 'sectionOpen', 'fedHidden', 'lastView', 'object'];
     /** The view's filter: type, storey, layer (DXF), search, and system, party and status with Genomskinligt (PLAN 25 T1). */
@@ -55,7 +63,8 @@
       /** The filters for the inspector's Visning och filter, Fråga AI's row, and the panel over the bar for the tool's options under 1100 px. */
       let filterEl = null; let dockEl = null;
       /** The inspector's sections that follow what they show: the tool's (its heading) and Ändringar (its count). */
-      let toolSection = null; let changesSection = null; /** A tool was chosen, and its section is to be seen. */ let toolAsked = false;
+      let toolSection = null; let changesSection = null; /** A tool was chosen, and its section is to be seen. */ let toolAsked = false; /** So is Fråga AI, just opened. */ let aiAsked = false;
+      /** What was chosen when the inspector was drawn last. */ let chosenWas = '';
       /** The view bar's navigation in 3D (viz/model-draw's adapter with the choice), given back when the plan closes. */
       let actions3d = null; /** The navigation of the view on its way (P-2017): the storey's in plan, else the 3D view's. */ const comingNow = () => (s.view === '2d' ? Object.keys(planActions()) : viewBar.TURNS.concat('select', 'selectBox', 'selectMany', 'deselect'));
       /** How the 3D view moves: Vrid, Gå or Flyg (viz/model-draw setNavigation). */ let navMode = 'orbit';
@@ -307,7 +316,7 @@
         if (!ai) ai = D.require('ui/bearbeta/ai-panel').create(ctx, { datasetId: ds.id, preview: setPreview, bounds: boundsOf, pictures: picturesOf, mode, brief: brief || '', keepTalk: true, markThrough, onChange: onSessionChange, changesApart: true, drafts: true, dropped: (was, now, gone, moved) => (modelTools ? modelTools.stepsGone(was, now, gone, moved) : null), typeOf: typeFactOf, along: (op) => D.require('data/plan-moves').alongOf(s.planRead && s.planRead.storeys, op),
           placeOf: (/** @type {number} */ id) => D.require('ui/bearbeta/change-steps').placeIn(s.planRead && s.planRead.storeys, id), readPlaces: () => readPlanForSnapping(), storeys: () => s.planRead && s.planRead.storeys, toDraw: (mode, question) => { if (!looking() || mode === 'ask') return false; toRita({ keys: { openModelAi: { datasetId: ds.id, mode, brief: question } } }); return true; }, auto: autoState, offers: stepOffers(), mark: (ids) => { void markMany(ids); },
           // A version that is not drawn anew (only facts changed) loses the preview's colours too.
-          onApproved: (_result, report) => { if (modelTools) modelTools.approved(); backToView(); if (chooseMade) { chooseMade = false; chooseOf(report); } if (!s.preview && handle) applyColors().catch((err) => D.log('model-view', err)); }, onBack: () => { if (!aiShown) { aiShown = true; renderInspector(); } } });
+          onApproved: (_result, report) => { if (modelTools) modelTools.approved(); backToView(); if (chooseMade) { chooseMade = false; chooseOf(report); } if (!s.preview && handle) applyColors().catch((err) => D.log('model-view', err)); }, onBack: () => { if (!aiShown) { aiShown = true; aiAsked = true; renderInspector(); } } });
         return ai;
       }
       /** What the steps offer and leave almost done (P-998), under them in Ändringar. */
@@ -466,8 +475,6 @@
       const toRita = (how) => { options.onDraw(how); };
       /** What was asked for changes the form: said, with the way there. */
       const sayRita = () => { ui.toast.show(t('rita.only'), { kind: 'info', action: { label: t('rita.open'), onClick: () => toRita() } }); };
-      /** The menu items that belong to Rita; the command palette leads to them there. */
-      const DRAWN_ITEMS = ['place', 'phases', 'schedule4d', 'costs5d', 'basis', 'underlays', 'photos', 'links', 'set-out', 'dxf-model', 'mesh-ifc'];
       /** The steps that wait for approval, in this model's change set and its linked files', with the drafts from before. */
       const waitingSteps = () => [ai && ai.state].concat(Array.from(fileSessions.values()).map((p) => p.state)).filter(Boolean).reduce((n, st) => n + st.changeset.ops.length + st.waiting.reduce((k, d) => k + d.ops.length, 0), 0);
       /** The line under Bearbeta's view: the steps are listed and approved in Rita and in STEP. @type {HTMLElement|null} */
@@ -801,7 +808,7 @@
                 session(askedAi.mode || 'build', askedAi.brief);
                 // The steps of the change set closed come back from its draft.
                 if (again) drafts.open(dataset.id).then((found) => offerDrafts(dataset.id, found)).catch((err) => D.log('model-view', 'drafts', err));
-                aiShown = true;
+                aiShown = true; aiAsked = true;
               }
               if (later) renderInspector();
             }).catch((err) => ctx.shell.partFailed(err));
@@ -809,7 +816,7 @@
           }
         } else if (!isDxf()) {
           // Fråga AI left unfolded opens again with the view (B-153).
-          inspector.remembered('model').then((open) => { if (open && !aiShown && slots && ds && ds.id === dataset.id) toggleAi(); }).catch(() => {});
+          inspector.remembered('model').then((open) => { if (open && !aiShown && slots && ds && ds.id === dataset.id) toggleAi(true); }).catch(() => {});
         }
         // Hantera's card Typer (B-143): the tools come with the panel Typer open in the inspector.
         const askedTypes = ctx.store.get().openModelTypes;
@@ -821,7 +828,9 @@
         const askedBuild = ctx.store.get().openModelBuild;
         if (askedBuild && askedBuild.datasetId === dataset.id && !isDxf()) {
           ctx.store.set({ openModelBuild: null });
-          withTools((tools) => { if (!ds || ds.id !== dataset.id) return; if (tools.state.tool !== askedBuild.tool) tools.use(askedBuild.tool); renderInspector(); });
+          // A door or a window is placed in plan: the view opens there (P-3186), as Lägg till opens it.
+          if (D.require('ui/bearbeta/model-tools').PLAN_ONLY.includes(askedBuild.tool)) { if (s.view === '3d') s.view = '2d'; else if (s.view === 'both') s.half = '2d'; }
+          withTools((tools) => { if (!ds || ds.id !== dataset.id) return; if (askedBuild.storey) tools.newStorey(); else if (tools.state.tool !== askedBuild.tool) tools.use(askedBuild.tool); renderInspector(); });
         }
         // A tool asked for takes the place of the one in hand when the view was left.
         if (was) reopen(askedBuild && askedBuild.datasetId === dataset.id ? Object.assign({}, was.open, { tool: '', half: null }) : was.open);
@@ -1445,15 +1454,15 @@
         }
         view.setDiff({ colors: p.colors || [], added });
       }
-      /** The panel Fråga AI om modellen, in the inspector; the elements of an answer are marked through data/selection. */
-      function toggleAi() {
+      /** The panel Fråga AI om modellen, in the inspector; the elements of an answer are marked through data/selection. @param {boolean} [again] opened with the view, not asked for now */
+      function toggleAi(again) {
         // Closing the AI leaves the tools and the card Ändringar with its steps.
         if (aiShown) { aiShown = false; dropSession(); renderInspector(); return; }
         // The panel is a group of scripts of its own (src/boot.js), created at once when it is loaded already.
         D.ensure(['ai'], () => {
           if (aiShown || !slots || !ds) return;
           session('ask');
-          aiShown = true;
+          aiShown = true; aiAsked = !again;
           renderInspector();
         }).catch((err) => ctx.shell.partFailed(err));
       }
@@ -1817,27 +1826,28 @@
       /**
        * The modelling tools in the command palette (Ctrl+K, G9): one command per tool, grouped as in the strip, which opens the tools
        * when they are closed and chooses the tool; what cannot be used now has `off`, the reason (P-915).
-       * @returns {Array<{id: string, label: string, hint: string, group: string, icon: string, keywords: string[], run: () => void}>}
+       * @returns {Array<{id: string, label: string, hint: string, group: string, icon: string, keywords: string[], lead?: string, run: () => void}>}
        */
       function commands() {
         if (!ds || !slots) return [];
         if (isDxf()) return paletteTools(t('palette.off.ifc'));
         const tools = paletteTools('').map((c) => {
+          if (c.id === NEW_STOREY) return Object.assign(c, { run: () => withTools((made) => made.newStorey(), c.id) });
           const name = c.id.slice('model-tool:'.length); const item = modelTools ? modelTools.menuItem(name) : null;
-          return Object.assign(c, { off: item && item.disabled && !looking() ? item.hint : '', run: () => withTools((made) => { if (made.state.tool !== name) made.use(name); }, c.id) });
+          return Object.assign(c, name === 'measure' && looking() ? { group: modeOf('look') } : {}, { off: item && item.disabled && !looking() ? item.hint : '', run: () => withTools((made) => { if (made.state.tool !== name || made.awaitsPlan(name)) made.take(name); }, c.id) });
         });
         // The head's groups (G8) as commands too, "Visa: Snitt", so that each is found by its name (G9).
         const menuMod = D.require('ui/menu');
         const grouped = head.groups.flatMap((g) => menuMod.itemsOf(g.buttons).filter((it) => !it.separator).map((it, i) => ({
-          id: `model-head:${g.id}:${it.id || i}`, label: t('model.head.palette', { group: g.label, action: it.label }), hint: it.tip || '', off: it.disabled ? it.off || t(plan ? 'palette.off.3d' : 'palette.off.loading') : '',
-          group: t('palette.group.model'), icon: it.icon || 'box', keywords: [g.label], run: () => { if (it.onSelect) it.onSelect(); },
-        }))).concat(looking() ? head.groups.flatMap((g) => menuMod.itemsOf(g.away).map((it) => { const id = `model-head:${g.id}:${it.id}`; return { id, label: t('model.head.palette', { group: g.label, action: it.label }), hint: t('rita.open.tip'), off: '', group: t('palette.group.model'), icon: it.icon || 'box', keywords: [g.label], run: () => toRita({ command: id }) }; })) : []);
+          id: `model-head:${g.id}:${it.id || i}`, label: t('model.head.palette', { group: g.label, action: it.label }), lead: t('model.head.palette', { group: g.label, action: '' }), hint: it.tip || '', off: it.disabled ? it.off || t(plan ? 'palette.off.3d' : 'palette.off.loading') : '',
+          group: modeOf(looking() ? 'look' : 'draw'), icon: it.icon || 'box', keywords: [g.label], run: () => { if (it.onSelect) it.onSelect(); },
+        }))).concat(looking() ? head.groups.flatMap((g) => menuMod.itemsOf(g.away).map((it) => { const id = `model-head:${g.id}:${it.id}`; return { id, label: t('model.head.palette', { group: g.label, action: it.label }), lead: t('model.head.palette', { group: g.label, action: '' }), hint: t('rita.open.tip'), off: '', group: modeOf('draw'), icon: it.icon || 'box', keywords: [g.label], run: () => toRita({ command: id }) }; })) : []);
         // Välj lika for the element chosen (B-143: Söka's "select all instances" among the actions): the same class, type, material or storey.
         const similar = facts().geometry !== 'server' ? [['class', 'model.similar.class'], ['type', 'model.similar.type'], ['material', 'model.similar.material'], ['container', 'model.similar.container']].map(([by, key]) => ({
-          id: 'model-similar:' + by, label: t('model.head.palette', { group: t('model.similar'), action: t(key) }), hint: t('model.similar.tip'), off: s.selected ? '' : t('palette.off.element'),
-          group: t('palette.group.model'), icon: 'copy', keywords: [t('model.similar')], run: () => { selectSimilar(/** @type {any} */ (by)).catch((err) => D.require('ui/overlays').failed(shell, err)); },
+          id: 'model-similar:' + by, label: t('model.head.palette', { group: t('model.similar'), action: t(key) }), lead: t('model.head.palette', { group: t('model.similar'), action: '' }), hint: t('model.similar.tip'), off: s.selected ? '' : t('palette.off.element'),
+          group: modeOf(looking() ? 'look' : 'draw'), icon: 'copy', keywords: [t('model.similar')], run: () => { selectSimilar(/** @type {any} */ (by)).catch((err) => D.require('ui/overlays').failed(shell, err)); },
         })) : [];
-        const object = options.draw && facts().geometry !== 'server' ? [{ id: 'model-object', label: t('model.head.palette', { group: t('object.tab'), action: t('object.open') }), hint: t('object.open.tip'), off: s.selected ? '' : t('palette.off.element'), group: t('palette.group.model'), icon: 'shapes', keywords: [t('object.tab'), t('object.parts')], run: () => openObject(Number(s.selected)) }] : [];
+        const object = options.draw && facts().geometry !== 'server' ? [{ id: 'model-object', label: t('model.head.palette', { group: t('object.tab'), action: t('object.open') }), lead: t('model.head.palette', { group: t('object.tab'), action: '' }), hint: t('object.open.tip'), off: s.selected ? '' : t('palette.off.element'), group: modeOf(looking() ? 'look' : 'draw'), icon: 'shapes', keywords: [t('object.tab'), t('object.parts')], run: () => openObject(Number(s.selected)) }] : [];
         return tools.concat(object, grouped, similar);
       }
       /** The line that says what to do next at the bottom of the view's pane (F585 d). */
@@ -2568,9 +2578,9 @@
         btn.items = () => {
           const now = handle && handle.navigation ? handle.navigation() : navMode;
           const off = !handle || !!flat();
-          return [{ id: 'nav-title', separator: true, label: t('model.nav') }].concat(['orbit', 'walk', 'fly'].map((v) => ({ id: 'nav-' + v, label: t('model.nav.' + v), icon: 'move', checked: now === v, disabled: off, onSelect: () => setNavigation(v) })),
+          return [{ id: 'nav-title', separator: true, label: t('model.nav') }].concat(['orbit', 'walk', 'fly'].map((v) => ({ id: 'nav-' + v, label: t('model.nav.' + v), icon: 'move', checked: now === v, disabled: off, tip: off && flat() ? t('model.only3d') : undefined, onSelect: () => setNavigation(v) })),
             // Only where the model has a line to ride along (P-1946).
-            canRide() ? [{ id: 'nav-line', label: t('linedrive.title'), icon: 'route', checked: !!strip && strip.kind === 'linedrive', disabled: off, tip: t('linedrive.tip'), onSelect: () => toggleStrip('linedrive') }] : [], [{ id: 'nav-walls', label: t('model.nav.walls'), icon: 'square', checked: scene.walls(), disabled: off, tip: t('model.nav.walls.tip'), onSelect: () => scene.walls(!scene.walls()) }],
+            canRide() ? [{ id: 'nav-line', label: t('linedrive.title'), icon: 'route', checked: !!strip && strip.kind === 'linedrive', disabled: off, tip: t('linedrive.tip'), onSelect: () => toggleStrip('linedrive') }] : [], [{ id: 'nav-walls', label: t('model.nav.walls'), icon: 'square', checked: scene.walls(), disabled: off, tip: (off && flat() ? t('model.only3d') + ' ' : '') + t('model.nav.walls.tip'), onSelect: () => scene.walls(!scene.walls()) }],
             // Only where the browser has glasses to show in (P-431, WebXR).
             vr.has() ? [{ id: 'nav-vr', label: t('model.nav.vr'), icon: 'eye', disabled: off, tip: t('model.nav.vr.tip'), onSelect: () => { handle.enterVr().catch((err) => ui.toast.show(t('model.nav.vr.failed', { detail: String((err && err.message) || err) }), { kind: 'error' })); } }] : []);
         };
@@ -2788,7 +2798,7 @@
         const halves = planHost && planHost.parentElement; if (halves) halves.setAttribute('data-model-halves', two ? s.half : '');
         // While a model is read the 3D view's navigation stands turned off (P-2017).
         if (barEl) { if (three && !actions3d) barEl.wait(comingNow()); else barEl.actions = three ? actions3d : planActions(); }
-        for (const el of [isolateBtn, sectionBtn, sceneBtn, orthoBtn, navEl]) if (el) el.toggleAttribute('disabled', !three);
+        only3d(three);
       }
       /** The box of the 3D view and the storey, with the bar between them that shows when both do; its place is kept. */
       function halvesOf() {
@@ -4041,6 +4051,14 @@
         }
         return ids.map((id) => ({ id, typ: types.get(id) || null, file: values.get(id) || null, hal: known.has(id) ? holes.has(id) : undefined, delar: covers.get(id) }));
       }
+      /** What only the 3D view shows is off in the other views, and its tip says why. @param {boolean} on */
+      function only3d(on) {
+        for (const el of /** @type {any[]} */ ([isolateBtn, sectionBtn, sceneBtn, orthoBtn, siteBtn, navEl])) {
+          if (!el || el.hasAttribute('disabled') === !on) continue;
+          el.toggleAttribute('disabled', !on);
+          if (on) el.setAttribute('title', el._tipIn3d || ''); else { el._tipIn3d = el.tipText || el.getAttribute('title') || ''; el.setAttribute('title', `${t('model.only3d')} ${el._tipIn3d}`.trim()); }
+        }
+      }
       /** Planen på platsen: on and off, in the 3D view. */
       function toggleSite() {
         s.siteOn = !s.siteOn;
@@ -5146,7 +5164,7 @@
       /** The drawing of the inspector asked last: one asked before it, still reading, never draws over it with what was true then. */ let inspectorTurn = 0;
       async function drawInspector() {
         if (!slots) return;
-        const my = seq; const turn = ++inspectorTurn;
+        const my = seq; const turn = ++inspectorTurn; const inPanel = slots.right.contains(document.activeElement);
         const f = facts();
         syncHead();
         if (editor && editor.id !== s.selected) closeEditor();
@@ -5226,15 +5244,14 @@
         else if (!listed) element.push(h('p', { class: 'dm-help dm-small', text: t(isDxf() ? 'dxf.select.hint' : 'model.select.hint') }));
         if (modelTools && !isDxf() && !isMesh()) element.push(modelTools.library);
         if (my !== seq || turn !== inspectorTurn || !slots) return;
-        // The top, what is being worked on (F585 d, B-150): Fråga AI and its panel, the tool's options, Ändringar, then the panels
-        // opened from the bar's menus.
+        // The top, what is being worked on (F585 d, B-150): the tool's options, Ändringar, then the panels opened from the bar's menus.
         const top = [];
         const working = toolWorks();
         const st = ai && ai.state;
         // Fråga AI, a section that opens the AI panel in it (B-153); it folds while a tool works unless the AI is busy or has changes.
-        if (!isDxf()) top.push(inspector.ai({ view: 'model', shown: aiShown, panel: ai && aiShown ? ai.el : null, working,
+        const askAi = isDxf() ? null : inspector.ai({ view: 'model', shown: aiShown, panel: ai && aiShown ? ai.el : null, working,
           held: !!st && (st.busy || st.previewing || st.approving || st.proposing || !!st.preview || st.changeset.ops.length > 0),
-          toggleAttr: 'data-model-ai-toggle', onOpen: toggleAi, onClose: toggleAi }));
+          toggleAttr: 'data-model-ai-toggle', onOpen: () => toggleAi(), onClose: () => toggleAi() });
         const toolOn = !!modelTools && !isDxf() && modelTools.active();
         // Under 1100 px, or with the inspector closed, the tool's options are a small panel over the bar.
         const docked = toolOn && narrow() && !!dockEl;
@@ -5289,28 +5306,37 @@
         if (said && s.siteLayers.has(said.layer.id)) top.push(section('layer-item', t('model.site.item.title'), false, [kv([{ label: t('model.site.item.layer'), value: said.layer.name }].concat(said.facts || [])),
           said.facts && !said.facts.length ? h('p', { class: 'dm-help dm-small', text: t('model.site.item.none') }) : null].filter(Boolean)));
         const georefEl = georefPart();
-        inspector.place(slots.right, [...top,
+        // What the object chosen has, then what the model has with Fråga AI last, as it reads the model (P-3164, B-435); with nothing chosen the model first.
+        const parts = [wholeSection(), usedSection(), originSection(), needsSection(), shapeSection(), partsSection(), impactSection(), logSection(), historySection(), detailSection('bounds'), roadPlaceSection()];
+        const ofObject = [section('element', t(isDxf() ? 'dxf.inspector.object' : 'model.inspector.element'), false, element), ...parts];
+        const ofModel = [
           // The road is painted: what the colours mean stands open, not folded into Visning och filter.
           lineLegend ? section('line-strip', lineStrip.title(), false, [lineLegend]) : null, viewSection(view),
           section('model', t(isDxf() ? 'model.facts' : 'model.inspector.model'), false, facts_),
-          section('element', t(isDxf() ? 'dxf.inspector.object' : 'model.inspector.element'), false, element),
-          wholeSection(), usedSection(), originSection(), needsSection(),
-          shapeSection(),
-          partsSection(),
-          figuresSection(), impactSection(), logSection(), historySection(),
-          detailSection('bounds'), detailSection('alignments'), roadPlaceSection(), analysisSection(),
+          figuresSection(), detailSection('alignments'), analysisSection(),
           isDxf() && !s.sheet && !looking() ? section('draw', t('dxf.draw.title'), true, dxfEdit.drawing()) : null,
           georefEl,
           heavySection(),
-          detail.length ? section('detail', t('model.inspector.detail'), true, detail) : null], `${s.id}|${s.selected}`);
+          detail.length ? section('detail', t('model.inspector.detail'), true, detail) : null, askAi];
+        const chosen = !!selected || s.stack.length + s.picked.length > 0 || parts.some(Boolean);
+        inspector.place(slots.right, [...top, ...(chosen ? [...ofObject, ...ofModel] : [...ofModel, ...ofObject])], `${s.id}|${s.selected}`);
+        // Another object chosen in the view or the structure: its sections are seen, however far down the panel was read. Chosen in the panel itself, the panel stays.
+        const chosenNow = chosen ? `${s.id}|${s.selected}|${s.picked.length > 1 ? s.picked.join(',') : ''}` : '';
+        if (chosenNow && chosenNow !== chosenWas && !inPanel) slots.right.scrollTop = 0; chosenWas = chosenNow;
         // A panel opened by a button further down stands at the inspector's top: it is shown, not opened out of sight.
         const open = Array.from(slots.right.querySelectorAll('[data-model-inspector-panel]')); const known = panelsShown && panelsShown.id === s.id ? panelsShown.ids : null;
         panelsShown = { id: s.id, ids: open.map((x) => x.getAttribute('data-model-inspector-panel')) };
         const fresh = known && open.find((x) => !known.includes(x.getAttribute('data-model-inspector-panel')));
         // So is a tool's section when the tool was just chosen (G318).
-        const asked = toolAsked && toolSection ? toolSection : fresh; toolAsked = false;
+        const asked = toolAsked && toolSection ? toolSection : fresh || (aiAsked && aiShown ? askAi : null); toolAsked = false; aiAsked = false;
         // And one opened under the others, below what is seen (G418): a third of the inspector of it, or all of a short one, is in sight.
         if (asked) { const at = asked.getBoundingClientRect(); const seen = slots.right.getBoundingClientRect(); if (at.top < seen.top || at.top + Math.min(at.height, seen.height / 3) > seen.bottom) asked.scrollIntoView({ block: 'start' }); }
+        // Fråga AI is the last section and grows a moment after it is opened: it is kept in sight that long, unless the person scrolls.
+        if (asked && asked === askAi && ai) {
+          const el = ai.el; const pane = slots.right; const grown = new ResizeObserver(() => { if (el.isConnected) (el.closest('[data-ai-section]') || el).scrollIntoView({ block: 'start' }); });
+          const stop = () => { grown.disconnect(); pane.removeEventListener('wheel', stop); pane.removeEventListener('pointerdown', stop); };
+          grown.observe(el); pane.addEventListener('wheel', stop, { passive: true }); pane.addEventListener('pointerdown', stop); setTimeout(stop, 800);
+        }
         if (compare) compare.followChosen();
         if (strip && strip.view.follow) strip.view.follow();
         // The form stands at the inspector's top, but is asked for further down (Helhet), or in Struktur while the inspector is shut.
@@ -6185,7 +6211,7 @@
         step.el.hidden = false;
         if (host) host.hidden = true;
         if (planHost) planHost.hidden = true;
-        for (const el of [isolateBtn, sectionBtn, sceneBtn, orthoBtn, navEl]) if (el) el.toggleAttribute('disabled', true);
+        only3d(false);
         if (barEl) { barEl.lead = [step.tools, stepHistory()]; barEl.actions = { deselect: () => selectElement(null, 'bar') }; }
         step.setColors(stepColors());
         step.select(s.picked.length ? s.picked : s.selected ? [s.selected] : []);
@@ -6243,10 +6269,6 @@
       }
 
       // ---- Graf (B-185, B-186) ---------------------------------------------------------------------------------------------
-      /** Keys for files held in memory (a preview's candidate, the other version), so that the graph's worker can hold them by key. */
-      const bytesKeys = new WeakMap(); let bytesSeq = 0;
-      /** @param {Uint8Array} bytes @returns {string} */
-      function bytesKey(bytes) { if (!bytesKeys.has(bytes)) bytesKeys.set(bytes, 'preview:' + (++bytesSeq)); return bytesKeys.get(bytes); }
       /**
        * Graf in place of the 3D view, the plan and STEP-kod: the file shown (the preview's candidate when one is drawn), the choice and
        * the change colours on its nodes, its tools at the start of the bar and its navigation in the bar's middle.
@@ -6260,7 +6282,7 @@
         if (step) step.el.hidden = true;
         if (host) host.hidden = true;
         if (planHost) planHost.hidden = true;
-        for (const el of [isolateBtn, sectionBtn, sceneBtn, orthoBtn, navEl]) if (el) el.toggleAttribute('disabled', true);
+        only3d(false);
         if (barEl) { barEl.lead = [graph.tools]; barEl.actions = Object.assign(graph.actions(), { deselect: () => selectElement(null, 'bar') }); }
         graph.setColors(stepColors());
         graph.select(s.picked.length ? s.picked : s.selected ? [s.selected] : []);
@@ -6497,12 +6519,25 @@
         { id: 'step', label: t('model.tab.step'), icon: 'code', hint: t('model.tab.step.hint') },
         { id: 'graph', label: t('model.tab.graph'), icon: 'share-2', hint: t('model.tab.graph.hint') }];
     }
+    /** The name of the mode a command of the palette leads to: the tools draw, the head looks. @param {'draw'|'look'} purpose */
+    const modeOf = (purpose) => t('mode.' + D.require('data/open-in').modeFor(purpose));
+    /** The form for a new storey, as a command beside the tools. */
+    const NEW_STOREY = 'model-storey:new';
     /** The modelling tools as commands of the palette, without a view to use them in: `off` says what is missing (P-915). @param {string} off @returns {any[]} */
     function paletteTools(off) {
       const mt = D.require('ui/bearbeta/model-tools'); const keys = D.require('ui/bearbeta/model-keys').KEYS;
-      return mt.GROUPS.flatMap(([group, names]) => names.map((name) => ({ id: 'model-tool:' + name, label: t('model.edit.palette', { tool: t('model.edit.tool.' + name) }), hint: t('model.edit.tool.' + name + '.tip'), off,
-        group: t('palette.group.model'), icon: mt.ICONS[name], words: D.require('ui/find-words').of('tool', name), keywords: [t('model.edit.group.' + group), t('model.edit.tools'), keys[name] || ''] })));
+      return mt.GROUPS.flatMap(([group, names]) => names.map((name) => ({ id: 'model-tool:' + name, label: t('model.edit.palette', { tool: t('model.edit.tool.' + name) }), lead: t('model.edit.palette', { tool: '' }), hint: t('model.edit.tool.' + name + '.tip'), off,
+        group: modeOf('draw'), icon: mt.ICONS[name], words: D.require('ui/find-words').of('tool', name), keywords: [t('model.edit.group.' + group), t('model.edit.tools'), keys[name] || ''] })))
+        .concat(/** @type {any} */ ({ id: NEW_STOREY, label: t('model.edit.palette', { tool: t('model.edit.storey.new') }), lead: t('model.edit.palette', { tool: '' }), hint: t('model.edit.storey.new.tip'), off, group: modeOf('draw'), icon: 'layers', keywords: [t('model.edit.tools')] }));
     }
-    return { create, subViews, paletteTools };
+    /** The head's menu items that belong to Rita; the command palette leads to them there. */
+    const DRAWN_ITEMS = ['place', 'phases', 'schedule4d', 'costs5d', 'basis', 'underlays', 'photos', 'links', 'set-out', 'dxf-model', 'mesh-ifc'];
+    /** What people look for most in the head's groups, known before the view is drawn: group, id in its menu, name, tip and icon. */
+    const HEAD = [['view', 'section', 'model.section', 'model.section.hint', 'layers'], ['view', 'scene', 'model.scene.title', 'model.scene.hint', 'sparkles'], ['view', 'isolate', 'model.isolate', 'model.isolate.hint', 'eye'], ['view', 'drawings', 'model.drawings', 'model.drawings.tip', 'file-output'],
+      ['review', 'issues', 'issues.title', 'issues.button.hint', 'message-square'], ['review', 'compare', 'compare.button', 'compare.button.hint', 'history'], ['data', 'place', 'place.button', 'place.button.hint', 'map-pin'], ['data', 'phases', 'model.phases.button', 'model.phases.button.hint', 'list-ordered'],
+      ['data', 'schedule4d', 'schedule4d.title', 'schedule4d.button.hint', 'chart-bar-big'], ['data', 'costs5d', 'costs5d.title', 'costs5d.button.hint', 'list'], ['data', 'logbook', 'logbook.diary', 'logbook.diary.button.hint', 'book-open'], ['data', 'labels', 'labels.title', 'labels.tip', 'qr-code']];
+    /** The commands of HEAD, for a mode without the view (`commands` above gives all of them with it). @param {string} off why they cannot be used now, '' when they can @returns {any[]} */
+    const paletteHead = (off) => HEAD.map(([group, id, key, tip, icon]) => { const g = t('model.group.' + group); return { id: `model-head:${group}:${id}`, label: t('model.head.palette', { group: g, action: t(key) }), lead: t('model.head.palette', { group: g, action: '' }), hint: t(tip), off, group: modeOf(DRAWN_ITEMS.includes(id) ? 'draw' : 'look'), icon, keywords: [g], draws: DRAWN_ITEMS.includes(id) }; });
+    return { create, subViews, paletteTools, paletteHead };
   });
 })();

@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/viz/vega-controls', ['ui/base', 'ui/basic', 'ui/icons', 'viz/vega-builder', 'viz/data', 'viz/locale'], (base, basic, icons, builder, vizData, locale) => {
+  D.define('ui/viz/vega-controls', ['ui/base', 'ui/basic', 'ui/icons', 'viz/vega-builder', 'viz/data', 'viz/locale', 'viz/theme'], (base, basic, icons, builder, vizData, locale, theme) => {
     const { h, t, replace } = base;
     const FIELD_TYPES = ['quantitative', 'nominal', 'ordinal', 'temporal'];
 
@@ -53,7 +53,7 @@
           const row = [];
           row.push(smallSelect(t('viz.channel.type'), FIELD_TYPES.map((ft) => ({ value: ft, label: t('viz.type.' + ft) })), ch.type, (v) => { const was = Object.assign({}, ch); ch.type = v; const col = columns.find((c) => c.name === ch.field); ch.aggregate = v !== 'quantitative' ? 'none' : allowAggregate && col ? builder.aggregateFor(state.type, key, col, was) : ch.aggregate; render(); emit(); }));
           if (allowAggregate && ch.type === 'quantitative') row.push(smallSelect(t('viz.aggregate'), builder.AGGREGATES.map((a) => ({ value: a, label: t('viz.agg.' + a) })), ch.aggregate || 'none', (v) => { ch.aggregate = v; emit(); }));
-          if (ch.type === 'temporal') row.push(smallSelect(t('viz.timeunit'), builder.TIME_UNITS.map((u) => ({ value: u, label: u || t('viz.sort.auto') })), ch.timeUnit || '', (v) => { ch.timeUnit = v; emit(); }));
+          if (ch.type === 'temporal') row.push(smallSelect(t('viz.timeunit'), builder.TIME_UNITS.map((u) => ({ value: u, label: u ? t('viz.timeunit.' + u) : t('viz.sort.auto') })), ch.timeUnit || '', (v) => { ch.timeUnit = v; emit(); }));
           if ((key === 'x' || key === 'color') && ch.type !== 'quantitative') row.push(smallSelect(t('viz.sort'), [{ value: '', label: t('viz.sort.auto') }, { value: 'ascending', label: t('viz.sort.asc') }, { value: 'descending', label: t('viz.sort.desc') }, { value: '-y', label: t('viz.sort.byvalue') }], ch.sort || '', (v) => { ch.sort = v; emit(); }));
           if (key === 'x' && ch.type === 'quantitative') { const sw = /** @type {any} */ (h('dm-switch', { label: t('viz.bin') })); sw.checked = !!ch.bin; sw.addEventListener('change', () => { ch.bin = sw.checked; emit(); }); row.push(sw); }
           const title = /** @type {any} */ (h('dm-input', { label: t('viz.channel.title'), placeholder: ch.field, inline: true }));
@@ -124,9 +124,16 @@
         return details;
       }
 
+      function chooseType(id) {
+        const was = state.color; state = builder.switchType(state, id, columns); render(); emit(true);
+        // Lines the type coloured by itself: more of them than there are colours tell nothing apart, and become one.
+        const mine = state; const own = id === 'timeseries' && mine.color && !(was && was.field === mine.color.field) ? mine.color : null; const most = theme.tokens().palette.length;
+        if (own && options.datasetId) vizData.distinctValues(options.datasetId, own.field, most + 1).then((all) => { if (all.length > most && state === mine && mine.color === own) { mine.color = null; render(); emit(true); } }).catch((err) => D.log('viz', err));
+      }
+
       function render() {
         const type = builder.typeOf(state.type);
-        const typeTiles = h('div', { class: 'dm-viz-types', role: 'radiogroup', 'aria-label': t('viz.type') }, builder.CHART_TYPES.map((ct) => h('button', { type: 'button', class: 'dm-viz-type', role: 'radio', 'aria-checked': ct.id === state.type ? 'true' : 'false', onclick: () => { state = builder.switchType(state, ct.id, columns); render(); emit(true); } }, icons.icon(ct.icon, 18), h('span', { text: ct.label }))));
+        const typeTiles = h('div', { class: 'dm-viz-types', role: 'radiogroup', 'aria-label': t('viz.type') }, builder.CHART_TYPES.map((ct) => h('button', { type: 'button', class: 'dm-viz-type', role: 'radio', 'aria-checked': ct.id === state.type ? 'true' : 'false', onclick: () => chooseType(ct.id) }, icons.icon(ct.icon, 18), h('span', { text: ct.label }))));
         const stack = smallSelect(t('viz.stack'), [{ value: 'zero', label: t('viz.stack.zero') }, { value: 'normalize', label: t('viz.stack.normalize') }, { value: 'none', label: t('viz.stack.none') }], state.stack || 'zero', (v) => { state.stack = v; emit(); });
         const labels = /** @type {any} */ (h('dm-switch', { label: t('viz.labels') })); labels.checked = !!state.labels; labels.addEventListener('change', () => { state.labels = labels.checked; emit(); });
         const points = /** @type {any} */ (h('dm-switch', { label: t('viz.points') })); points.checked = !!state.points; points.addEventListener('change', () => { state.points = points.checked; emit(); });

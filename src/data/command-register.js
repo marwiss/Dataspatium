@@ -62,6 +62,19 @@
       "covers": ["search:sok"]
     },
     {
+      "name": "search_rows",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.8.5",
+      "writes": false,
+      "summary": {"sv": "Söker efter ord i datamängdernas innehåll.", "en": "Searches the content of the datasets for words.", "de": "Sucht Wörter im Inhalt der Datensätze."},
+      "description": "The rows where every word written is found in some column, in all datasets or in those named, as the mode Söka searches. Words within quotation marks must stand together. Answers one entry for each dataset searched, also those without a hit: total (rows found) and the first of them, with text over 300 characters cut. Use read_rows or run_sql for the rest.",
+      "parameters": {"type": "object", "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 500, "description": "the words to look for"}, "datasets": {"type": ["array", "null"], "items": {"type": "string"}, "maxItems": 500, "description": "dataset ids or exact names, from list_datasets, or null for all"}, "limit": {"type": ["integer", "null"], "minimum": 1, "maximum": 50, "description": "rows of each dataset (5)"}}, "required": ["text", "datasets", "limit"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"results": {"type": "array", "items": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id"}, "name": {"type": "string"}, "total": {"type": "integer", "description": "rows found"}, "columns": {"type": "array", "items": {"type": "string"}}, "rows": {"type": "array", "items": {"type": "array", "items": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}}}}, "required": ["dataset", "name", "total", "columns", "rows"], "additionalProperties": false}}, "withheld": {"type": "string", "description": "how many were left out for an AI outside the person's computer"}}, "required": ["results"], "additionalProperties": false},
+      "example": {"text": "Stockholm", "datasets": ["Befolkning"], "limit": 5},
+      "covers": ["search:sok"]
+    },
+    {
       "name": "summarize_column",
       "group": "datasets",
       "tier": "documents",
@@ -1745,11 +1758,11 @@
       "since": "0.1.0",
       "writes": true,
       "attended": true,
-      "summary": {"sv": "Hämtar en fil från servern till en datamängd.", "en": "Fetches a file from the server as a dataset.", "de": "Ruft eine Datei vom Server als Datensatz ab."},
-      "description": "Fetches a project file (by exact name or document id) into the app as a new dataset of its kind: a model, a document, a table. It always makes a dataset of its own, with the same name as an earlier copy: server_version tells them apart, and other_copies names those of the same file that were there and stay as they are. To give a model that is here the server's latest version instead, use cde_update_dataset, or cde_merge_dataset to keep the changes made here. Answers the dataset's id and name.",
-      "parameters": {"type": "object", "properties": {"source": {"type": "string", "description": "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import"}, "project": {"type": "string", "description": "the project's id or exact name (cde_list_projects)"}, "file": {"type": "string", "description": "the file's exact name or document id"}}, "required": ["source", "project", "file"], "additionalProperties": false},
+      "summary": {"sv": "Hämtar en fil från servern till en datamängd: den senaste versionen eller en äldre.", "en": "Fetches a file from the server as a dataset: the latest version or an older one.", "de": "Ruft eine Datei vom Server als Datensatz ab: die neueste Version oder eine ältere."},
+      "description": "Fetches a project file (by exact name or document id) into the app as a new dataset of its kind: a model, a document, a table. It is the latest version unless version names another (cde_list_versions lists them); one that is not on the server is refused and nothing is fetched. It always makes a dataset of its own, with the same name as an earlier copy: server_version tells them apart, and other_copies names those of the same file that were there and stay as they are. To give a model that is here the server's latest version instead, use cde_update_dataset, or cde_merge_dataset to keep the changes made here. Answers the dataset's id and name.",
+      "parameters": {"type": "object", "properties": {"source": {"type": "string", "description": "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import"}, "project": {"type": "string", "description": "the project's id or exact name (cde_list_projects)"}, "file": {"type": "string", "description": "the file's exact name or document id"}, "version": {"type": ["integer", "null"], "minimum": 1, "description": "the version to fetch, by its number in cde_list_versions; null for the latest"}}, "required": ["source", "project", "file", "version"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string"}, "server_version": {"type": ["integer", "null"], "description": "the version fetched"}, "other_copies": {"type": "array", "description": "the datasets of the same file that were there before", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "server_version": {"type": ["integer", "null"]}}, "required": ["id", "name", "server_version"], "additionalProperties": false}}}, "required": ["id", "name", "kind", "server_version", "other_copies"], "additionalProperties": false},
-      "example": {"source": "Dataregium", "project": "Bygglov", "file": "hus.ifc"},
+      "example": {"source": "Dataregium", "project": "Bygglov", "file": "hus.ifc", "version": 2},
       "covers": ["source:opencde"]
     },
     {

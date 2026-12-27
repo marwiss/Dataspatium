@@ -67,7 +67,8 @@
         // A file the reader cannot read only leaves out the placement and the owner.
         const read = bytes ? await ifcStep.shapes(bytes).catch(() => null) : null; const place = (read && read.places[guid]) || null; const mark = read ? read.marks[guid] || '' : null;
         const owner = bytes ? await ownerOf(bytes, id).catch((err) => { D.log('element-history', err); return null; }) : null;
-        return { guid, id, fields: Object.fromEntries(fields.map((f, i) => [f, row[i + 1]])), props, place, mark, owner };
+        const own = (await modelDiff.ownReader(engine, id)).of(id);
+        return { guid, id, own, fields: Object.fromEntries(fields.map((f, i) => [f, row[i + 1]])), props, place, mark, owner };
       }
       return null;
     }

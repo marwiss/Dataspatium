@@ -33,10 +33,12 @@
     /** @param {any} ctx shell context @param {{rerenderRight?: () => void}} [options] */
     function create(ctx, options = {}) {
       const { ui, store, shell } = ctx;
-      const s = { tool: 'describe', lang: 'r', params: {}, codeOpen: false, columnsFor: null, columns: [], result: null, running: false, error: '', /** The latest result of each tool, for the dataset chosen (G66). @type {Record<string, any>} */ kept: {} };
+      const s = { tool: 'describe', lang: 'r', params: {}, codeOpen: false, columnsFor: null, content: '', columns: [], result: null, running: false, error: '', /** The latest result of each tool, for the dataset chosen (G66). @type {Record<string, any>} */ kept: {} };
       let fieldsEl = null; let codeEl = null; let resultEl = null; let tabsEl = null; let seq = 0;
 
       const selected = () => { const st = store.get(); return st.datasets.find((d) => d.id === st.selectedId) || null; };
+      /** Whether the dataset holds something else than when its columns were read. A dataset that is closed has not been changed. */
+      const changed = (/** @type {any} */ ds) => { const now = datasets.contentMarker(ds.id); return !!now && now !== s.content; };
       const paramsOf = () => { if (!s.params[s.tool]) s.params[s.tool] = {}; return s.params[s.tool]; };
 
       function center() {
@@ -58,13 +60,15 @@
         const ds = selected();
         if (s.tool === 'models') { replace(fieldsEl); replace(codeEl); await drawModels(); return; }
         if (!ds) { replace(fieldsEl, h('p', { class: 'dm-help', text: t('stats.needs') })); replace(codeEl); replace(resultEl); return; }
-        if (s.columnsFor !== ds.id) {
-          const columns = await datasets.columns(ds.id);
+        if (s.columnsFor !== ds.id || changed(ds)) {
+          const columns = await datasets.columns(ds.id); const content = datasets.contentMarker(ds.id);
           const series = (await D.require('data/facets').detect(ds.id).catch(() => [])).find((f) => f.id === 'timeseries' && f.on);
           if (my !== seq || !fieldsEl) return;
           s.two = await twoValued(ds, columns);
           if (my !== seq || !fieldsEl) return;
-          s.columns = columns; s.columnsFor = ds.id; s.params = {}; s.kept = {};
+          // Changed in another mode: its columns are read again and an answer about what was there is let go, while the form stays when the columns are the same.
+          const same = s.columnsFor === ds.id && s.columns.map((c) => c.name).join('\n') === columns.map((c) => c.name).join('\n');
+          s.columns = columns; s.columnsFor = ds.id; s.content = content; if (!same) s.params = {}; s.kept = {}; s.result = null;
           s.series = series ? series.columns[0] : '';
           if (!s.chosen) { s.tool = series ? 'trend' : 'describe'; if (tabsEl) tabsEl.active = s.tool; if (options.rerenderRight) options.rerenderRight(); }
         }
@@ -103,13 +107,17 @@
       function pick(key, label, list, startAll) {
         const p = paramsOf();
         if (!p[key]) p[key] = startAll ? list.slice(0, 6).map((c) => c.name) : [];
+        // Some are left out from the start when there are many: said while not all are chosen (P-3221).
+        const count = h('span', { class: 'dm-help dm-small', role: 'status', 'data-stats-picked': '' });
+        const told = () => { count.textContent = p[key].length < list.length ? t('stats.picked', { n: p[key].length, all: list.length }) : ''; };
         const boxes = list.map((c) => {
           const sw = /** @type {any} */ (h('dm-switch', { label: c.name }));
           sw.checked = p[key].includes(c.name);
-          sw.addEventListener('change', () => { p[key] = list.map((x) => x.name).filter((n) => (n === c.name ? sw.checked : p[key].includes(n))); renderCode(); });
+          sw.addEventListener('change', () => { p[key] = list.map((x) => x.name).filter((n) => (n === c.name ? sw.checked : p[key].includes(n))); told(); renderCode(); });
           return sw;
         });
-        return h('div', { class: 'dm-stack-sm' }, h('span', { class: 'dm-label', text: label }), h('div', { class: 'dm-columns-pick' }, boxes));
+        told();
+        return h('div', { class: 'dm-stack-sm' }, h('div', { class: 'dm-row-wrap' }, h('span', { class: 'dm-label', text: label }), count), h('div', { class: 'dm-columns-pick' }, boxes));
       }
       function input(key, label, type, fallback) {
         const p = paramsOf();
@@ -209,20 +217,20 @@
         const ds = selected();
         if (!ds || s.running) return;
         s.running = true; s.error = ''; s.result = null;
-        const tool = s.tool;
+        const tool = s.tool; const content = s.content; const all = numeric().length;
         renderFields();
         replace(resultEl, h('dm-progress', { indeterminate: true, label: t('stats.running', { lang: s.lang === 'python' ? 'Python' : 'R' }) }));
         try {
           const params = JSON.parse(JSON.stringify(paramsOf()));
           const out = await stats.run(tool, params, ds, s.lang);
-          const got = Object.assign(out, { tool, params, datasetName: ds.name, datasetId: ds.id });
+          const got = Object.assign(out, { tool, params, all, datasetName: ds.name, datasetId: ds.id });
           // Another tool may be open by now: each result belongs to the tool that made it.
-          if (s.columnsFor === ds.id) s.kept[tool] = got;
+          if (s.columnsFor === ds.id && s.content === content && !changed(ds)) s.kept[tool] = got;
           s.result = s.kept[s.tool] || null;
           for (const meta of out.datasets) announce(meta);
         } catch (err) {
-          s.error = String((err && err.message) || err);
-          shell.log(s.error, 'error');
+          const said = String((err && err.message) || err); if (s.tool === tool && s.columnsFor === ds.id) s.error = said;
+          shell.log(said, 'error');
         }
         s.running = false;
         // Another tool opened meanwhile: its button and its own latest result are drawn too.
@@ -241,8 +249,8 @@
       const round = (v) => (typeof v !== 'number' || Number.isInteger(v) ? v : Math.abs(v) < 0.01 ? Number(v.toPrecision(3)) : Math.round(v * 1e4) / 1e4);
       /** Yes or no where R and Python write TRUE or 1. */
       const yesNo = (name, value) => { const c = s.columns.find((x) => x.name === name); return c && c.type === 'boolean' && /^(true|false|0|1)$/i.test(String(value)) ? t(/^(true|1)$/i.test(String(value)) ? 'common.yes' : 'common.no') : value; };
-      /** A number in a sentence: as many decimals as its size asks for. */
-      const short = (v) => i18n.formatNumber(v, { maximumFractionDigits: Math.abs(v) >= 1000 ? 0 : Math.abs(v) >= 10 ? 1 : 3 });
+      /** A number in a sentence, as the table and the figures under it write it (P-3221). */
+      const short = (v) => i18n.formatNumber(round(v));
       const groupName = (r, value) => yesNo(r.params.group, value);
       /** The heading of a result's column: the group or the value it stands for where that is known. */
       const headOf = (r, name) => {
@@ -282,7 +290,7 @@
         rows.forEach((row, i) => names.slice(i + 1).forEach((other) => { if (isNumber(row[other]) && (!best || Math.abs(row[other]) > Math.abs(best.r))) best = { a: names[i], b: other, r: row[other] }; }));
         if (!best) return '';
         const key = Math.abs(best.r) < 0.3 ? 'stats.say.pair.weak' : best.r > 0 ? 'stats.say.pair.up' : 'stats.say.pair.down';
-        return t(key, { a: best.a, b: best.b, r: i18n.formatNumber(best.r, { maximumFractionDigits: 2 }) }) + ' ' + t('stats.say.caution');
+        return t(key, { a: best.a, b: best.b, r: short(best.r) }) + ' ' + t('stats.say.caution');
       }
       /** One sentence on what the result says, in plain language. */
       function sentence(r) {
@@ -315,6 +323,7 @@
         replace(resultEl,
           h('p', { class: 'dm-help', 'data-stats-stale': '', hidden: true, text: t('stats.stale') }),
           say ? h('p', { class: 'dm-stats-say', text: say }) : null,
+          Array.isArray(r.params.columns) && r.params.columns.length < r.all ? h('p', { class: 'dm-help', 'data-stats-covers': '', text: t('stats.covers', { n: r.params.columns.length, all: r.all }) }) : null,
           figures.length ? kv : null,
           h('div', { class: 'dm-row-wrap' }, h('span', { class: 'dm-grow' }),
             r.tool === 'regression' && r.params.kind !== 'multinomial' ? ui.button({ label: t('stats.model.save'), icon: 'save', title: t('stats.model.save.hint'), onClick: () => saveModel(r) }) : null,
@@ -380,6 +389,6 @@
       function destroy() { seq++; fieldsEl = null; codeEl = null; resultEl = null; }
       return { center, inspector, datasetChanged, destroy, state: s, run };
     }
-    return { create, plotNode };
+    return { create, plotNode, TOOLS };
   });
 })();

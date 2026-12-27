@@ -56,7 +56,7 @@
     message: 'Change set t-f\n\nThe whole file from the AI.\n\nDataregium-Base: 1\nDataregium-Proposal: p-5\nDataregium-Topic: t-f', base_version_index: 1, proposal_commit: FILECOMMIT };
   const DIFF = { by: 'guid', added: [{ guid: '0NewSlab00000000000000', type: 'IfcSlab', name: 'Ny platta', storey: 'Plan 1' }], removed: [], changed: [{ guid: WALL, type: 'IfcWall', name: 'Vägg 1.1', storey: 'Plan 1', attributes: [{ path: 'Name', old: 'Vägg 1.1', new: 'Vägg X' }] }], same: 6, truncated: false };
   /** What the virtual server answers, set by each test, and what it was asked. */
-  const W = { git: true, files: true, maxUpload: 0, requests: [], length: 0, sides: [], gone: new Set(), snippetStatus: 200, patch: false, patchRefuse: false, versionPatch: false, versionRefuse: false, versionDone: null, meta: {}, trials: 0, approve: 'ok', completion: null, remote: null, base: fixtures.ifcText({ walls: 2 }) };
+  const W = { history: null, git: true, files: true, maxUpload: 0, requests: [], length: 0, sides: [], gone: new Set(), snippetStatus: 200, patch: false, patchRefuse: false, versionPatch: false, versionRefuse: false, versionDone: null, meta: {}, trials: 0, approve: 'ok', completion: null, remote: null, base: fixtures.ifcText({ walls: 2 }) };
   const lastOf = (url) => W.requests.slice().reverse().find((r) => String(r.url) === url) || {};
   const bodyOf = (req) => { try { return typeof req.body === 'string' ? JSON.parse(req.body) : null; } catch (_e) { return null; } };
   D.net.virtual('tests/cde-history/', (url) => {
@@ -90,7 +90,7 @@
     if (path === '/bcf/3.0/projects/p-h/topics/t-f') return Promise.resolve({ kind: 'text', data: '' });
     if (path === '/bcf/3.0/projects/p-h/topics/t-f/snippet' && W.patchRefuse && typeof (W.requests[W.requests.length - 1] || {}).body === 'string') return Promise.resolve(json({ message: 'The result is not the file', code: 'patch_mismatch' }, 422));
     if (path === '/bcf/3.0/projects/p-h/topics/t-f/snippet') return Promise.resolve(W.snippetStatus === 200 ? { kind: 'text', data: '' } : json({ message: 'The snippet is not an IFC file in STEP', code: 'validation_error' }, W.snippetStatus));
-    if (path === '/bcf/3.0/projects/p-h/topics/t-f/ifc-proposal') { W.trials++; return Promise.resolve(json(W.trials < 2 ? { state: 'queued', kind: 'file' } : { state: 'clean', kind: 'file', commit: FILECOMMIT, base: { document_id: 'doc-h', version_index: 2 }, created_at: '2026-11-28T01:00:00Z', issue_count: 0, error_count: 0, checks: [], issues: [] })); }
+    if (path === '/bcf/3.0/projects/p-h/topics/t-f/ifc-proposal') { W.trials++; return Promise.resolve(json(W.trials < 2 ? { state: 'queued', kind: 'file' } : { state: 'clean', proposal_id: 'try-f', kind: 'file', commit: FILECOMMIT, base: { document_id: 'doc-h', version_index: 2 }, created_at: '2026-11-28T01:00:00Z', issue_count: 0, error_count: 0, checks: [], issues: [] })); }
     if (path === '/bcf/3.0/projects/p-h/topics/t-f/ifc-proposal/approve') {
       if (W.approve === 'details') return Promise.resolve(json({ message: 'The document has 1 newer version and the file collides with what came between', code: 'version_conflict', conflicts: ['#1062.NominalValue'], conflict_details: [{ key: '#1062.NominalValue', step_id: 1062, attribute: 'NominalValue', op: 'set', base: { type: 'IfcLabel', value: 'EI60' }, theirs: { type: 'IfcLabel', value: 'EI120' }, ours: { type: 'IfcLabel', value: 'EI90' }, version_index: 3, change_index: null }], merge: { base_version_index: 2, latest_version_index: 3 } }, 412));
       return Promise.resolve(json({ document_id: 'doc-h', version_index: 4, version_number: '4', title: 'Hus' }, 201));
@@ -98,10 +98,10 @@
     if (path === '/documents/1.0/documents/doc-h/ifc-proposals') return Promise.resolve(json([{ topic_guid: 't-f', title: 'Hela huset', description: null, state: 'clean', base_version_index: 2, change_count: null, author: 'anna', checked_at: '2026-11-28T01:00:00Z', version_index: null, proposal_url: BASE + '/bcf/3.0/projects/p-h/topics/t-f/ifc-proposal', approve_url: BASE + '/bcf/3.0/projects/p-h/topics/t-f/ifc-proposal/approve' }]));
     if (path === '/documents/1.0/documents/doc-h/history') {
       const top = Number(q.get('$top')) || 100; const skip = Number(q.get('$skip')) || 0;
-      const page = HISTORY.slice(skip, skip + top);
-      const more = skip + top < HISTORY.length;
+      const HISTORY_NOW = W.history || HISTORY; const page = HISTORY_NOW.slice(skip, skip + top);
+      const more = skip + top < HISTORY_NOW.length;
       const next = new URL(url); next.searchParams.set('$skip', String(skip + top));
-      return Promise.resolve(json(page, 200, more ? { 'X-Total-Count': String(HISTORY.length), Link: `<${next.href}>; rel="next"` } : null));
+      return Promise.resolve(json(page, 200, more ? { 'X-Total-Count': String(HISTORY_NOW.length), Link: `<${next.href}>; rel="next"` } : null));
     }
     if (path === '/documents/1.0/documents/doc-h/versions/2/commit') return Promise.resolve(json(COMMIT2));
     if (path === '/documents/1.0/documents/doc-h/ifc-diff') {
@@ -187,6 +187,25 @@
     return 'ok';
   }, 30000);
 
+  test('cde history: a version the server lists above later ones of the same second, across the end of a page, loses none and calls none left out', async (assert) => {
+    await setUp(); W.git = true; await fresh(); const { unchangedOf } = await D.ensure(['bearbeta'], () => D.require('data/element-history'));
+    const point = (/** @type {number} */ n) => ({ commit: hex(5000 + n), parents: n > 1 ? [hex(5000 + n - 1)] : [], kind: 'version', version_index: n, base_version_index: n > 1 ? n - 1 : null, author: 'anna', date: '2026-12-27T01:00:00Z', subject: 'Version ' + n });
+    const down = (/** @type {number} */ from, /** @type {number} */ to) => Array.from({ length: from - to + 1 }, (_, i) => point(from - i));
+    const side = { commit: hex(5900), parents: [hex(5001)], kind: 'conflict', base_version_index: 1, merged_with_version_index: 103, author: 'bo', date: '2026-12-27T01:05:00Z', subject: 'Conflict' };
+    const told = async (/** @type {any} */ options) => { const p = await opencde.history(connector, 'doc-h', options); return [p.entries.map((/** @type {any} */ e) => e.versionIndex || e.kind), p.total, p.more, unchangedOf(p.entries)]; };
+    const numbers = (/** @type {number} */ from, /** @type {number} */ to) => down(from, to).map((e) => e.version_index);
+    try {
+      // As Dataregium 0.5.3 lists a conflict on version 1 beside a hundred and three versions: the first stands above the four that were made in its second.
+      W.history = [side, ...down(103, 6), point(1), ...down(5, 2)];
+      assert.deepEqual(await told({}), [['conflict', ...numbers(103, 5)], 104, true, []], 'the first page');
+      assert.deepEqual(await told({ skip: 100 }), [[4, 3, 2, 1], null, false, []], 'the second');
+      assert.deepEqual([(await told({ top: 40, skip: 40 }))[0], (await told({ top: 40, skip: 80 }))[0]], [numbers(64, 25), numbers(24, 1)], 'none between two pages in the middle');
+      // A version whose file was the same as the one before is in no page, and is still told.
+      W.history = [...down(110, 51), ...down(49, 1)]; assert.deepEqual(await told({}), [[...numbers(110, 51), ...numbers(49, 10)], 109, true, [50]], 'the one that is left out');
+    } finally { W.history = null; }
+    return 'ok';
+  }, 30000);
+
   test('cde history: Jämför versioner gives the history as pages to choose from, compares through the sides, and keeps the old way without the capabilities', async (assert) => {
     await setUp();
     const panel = D.require('ui/bearbeta/model-compare').create({ shell: { log() {} } }, model, { preview: () => {} });
@@ -252,7 +271,7 @@
       assert.equal(panel.state.error, t('compare.conflict.expired', { date: i18n.formatDateTime('2026-11-01T00:00:00Z') }), 'a 404 after its time in words');
       // The next page, and back.
       await panel.pageHistory(1);
-      assert.equal(new URL(W.requests.filter((r) => /\/history\?/.test(r.url)).pop().url).searchParams.get('$skip'), '100', 'the older page');
+      const older = new URL(W.requests.filter((r) => /\/history\?/.test(r.url)).pop().url).searchParams; assert.deepEqual([older.get('$top'), older.get('$skip')], ['500', '0'], 'the older page is cut from the list put in order');
       assert.equal(panel.state.history.count, 30);
       assert.equal(panel.el.querySelector('[data-compare-history-page]').textContent, t('compare.history.page', { page: '2', pages: '2' }), 'the last page keeps the count');
       assert.ok(/** @type {any} */ (panel.el.querySelector('[data-compare-history-older]')).disabled && !(/** @type {any} */ (panel.el.querySelector('[data-compare-history-newer]')).disabled), 'older off, newer on');

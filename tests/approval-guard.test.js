@@ -121,6 +121,22 @@
     } finally { python.bridge.runIfcStep = real; await datasets.flushSaves(); for (const x of await datasets.list('all')) if (!before.has(x.id)) await datasets.remove(x.id).catch(() => {}); }
   }, 60000);
 
+  test('approval guard: what an AI\'s code left in Python is tried in the person\'s next run too, until Python starts anew', async (assert) => {
+    const python = await D.ensure(['engines', 'draw'], () => D.require('data/python-bridge')); const files = new Map(); const before = new Set((await datasets.list('all')).map((d) => d.id));
+    const engine = () => ({ python: '3', version: '0', on() { return this; }, async start() { return this; }, async mkdir() {}, async writeFile() {}, readFile: async (/** @type {string} */ p) => files.get(p.split('/').pop()), listdir: async () => [...files.keys()], unlink: async (/** @type {string} */ p) => { files.delete(p.split('/').pop()); }, run: async () => ({ ok: true, value: null }), evalJson: async () => null, shipAssets: async () => [], loadPackages: async () => [], interrupt() {}, async close() {} });
+    const b = new python.PythonBridge({ createEngine: engine }); const base = plain(); const made = withLines(base, LINES(wallsOf(base)[0][0]).replace('Not approved', 'Approved'));
+    const leave = () => { files.set('a.ifc', bytes(made)); files.set('a.ifc.json', bytes(JSON.stringify({ name: 'Lämnad' }))); }; const words = (/** @type {any} */ r) => r.entries.map((/** @type {any} */ e) => e.text || '').join('');
+    try {
+      await b.run('1', { ai: true }); leave(); const after = await b.run('2'); assert.ok(!after.entries.some((/** @type {any} */ e) => e.kind === 'dataset') && words(after).includes(t('code.session.ai', { language: 'Python' })), JSON.stringify(after.entries));
+      await b.restart(); leave(); const own = await b.run('3'); assert.ok(own.entries.some((/** @type {any} */ e) => e.kind === 'dataset'), JSON.stringify(own.entries));
+      // A recipe's step that an AI's command ran counts as well.
+      const commands = await D.ensure(['flows'], () => D.require('data/commands')); const real = python.bridge.aiRan; const steps = python.bridge.steps;
+      const cmd = commands.get('list_datasets'); const run = cmd.run; cmd.run = async () => { python.bridge.steps++; return {}; };
+      try { python.bridge.aiRan = false; await commands.run('list_datasets', {}, { trusted: true }); const by = python.bridge.aiRan; await commands.run('list_datasets', {}, { ai: true }); assert.deepEqual([by, python.bridge.aiRan], [false, true]); } finally { cmd.run = run; python.bridge.aiRan = real; python.bridge.steps = steps; }
+    } finally { for (const x of await datasets.list('all')) if (!before.has(x.id)) await datasets.remove(x.id).catch(() => {}); }
+    return 'ok';
+  }, 60000);
+
   test('approval guard: Python itself writes the model again without touching its approvals, and one it makes is refused', async (assert) => {
     const real = new URLSearchParams(location.search).get('python') === '1'; if (!real && !(await D.ensure(['engines'], () => D.require('engines/python/catalog')).then((c) => c.cachedRuntime()).catch(() => null))) return 'skipped: Python components not cached';
     await D.ensure(['bearbeta', 'draw', 'engines'], () => null); const base = plain(); const [[w1]] = wallsOf(base); const d = await D.require('io/import').run(new File([withLines(base, LINES(w1).replace('Provsson', 'Åström'))], 'vakt2.ifc'), { format: 'model' }, null, 'Vakthus två');

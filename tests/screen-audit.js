@@ -25,6 +25,8 @@
         const cs = getComputedStyle(e); const r = e.getBoundingClientRect(); const over = e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 2;
         const own = Array.from(e.childNodes).filter((n) => n.nodeType === 3).map((n) => n.data).join('').trim();
         if (over && /auto|scroll/.test(cs.overflowX)) out.add(`SCROLL ${word(e)} ${e.scrollWidth} > ${e.clientWidth}`);
+        // How far one has to scroll to see all of it, counted in what is seen at a time.
+        if (/auto|scroll/.test(cs.overflowY) && e.clientHeight > 100 && e.scrollHeight > e.clientHeight * 1.1) out.add(`TALL ${word(e)} ${(e.scrollHeight / e.clientHeight).toFixed(1)} times what is seen`);
         if (over && /hidden|clip/.test(cs.overflowX) && own && !e.closest('.dm-left .dm-list-item, .dm-left [role="treeitem"], .dm-left .dm-list-sub, .dm-left .dm-truncate') && !e.getAttribute('data-tip') && !e.title && !e.closest('[data-tip]')) out.add(`CUT ${word(e)} ${e.scrollWidth} > ${e.clientWidth}`);
         const pane = own && e.closest('.dm-right, .dm-left, dialog');
         if (pane) { const p = pane.getBoundingClientRect(); if ((r.right > p.right + 1 || r.left < p.left - 1) && !e.closest('.dm-table-scroll, .dm-gantt, pre')) out.add(`OUTSIDE ${word(e)} by ${Math.round(Math.max(r.right - p.right, p.left - r.left))}`); }
