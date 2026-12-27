@@ -223,7 +223,7 @@ class Watch:
 
 def snapshot(line: Line, session: str, file: pathlib.Path):
     line.call("HeapProfiler.enable", session=session)
-    line.call("HeapProfiler.stopSampling", session=session)
+    line.ask("HeapProfiler.stopSampling", session=session)
     line.call("HeapProfiler.collectGarbage", session=session)
     line.call("HeapProfiler.collectGarbage", session=session)
     with open(file, "w", encoding="utf-8", errors="surrogatepass", newline="") as out:
@@ -252,7 +252,8 @@ def main() -> int:
     line = Line(browser.socket)
     code = 1
     try:
-        target = line.call("Target.createTarget", {"url": "about:blank", "width": 1400, "height": 1000})
+        context = line.call("Target.createBrowserContext")["browserContextId"]
+        target = line.call("Target.createTarget", {"url": "about:blank", "browserContextId": context, "width": 1400, "height": 1000})
         page = line.call("Target.attachToTarget", {"targetId": target["targetId"], "flatten": True})["sessionId"]
         line.call("Runtime.enable", session=page)
         line.call("Page.enable", session=page)
@@ -262,7 +263,8 @@ def main() -> int:
         sample(line, page)
         watch = Watch(line, page)
         line.call("Page.navigate", {"url": f"http://127.0.0.1:{a.port}/tests/perf-app.html?step=memory&stop=1&{a.query}"}, page)
-        start, end, before, n = time.time(), time.time() + a.seconds, None, 0
+        start, end, n = time.time(), time.time() + a.seconds, 0
+        taken: dict[str, pathlib.Path] = {}
         last_at = ""
         while time.time() < end and not line.gone:
             try:
@@ -303,19 +305,16 @@ def main() -> int:
                         line.out = None
                         continue
                     print(f"== minnesbild {file.name} vid {label}: {file.stat().st_size / 1e6:.0f} MB fil", flush=True)
-                    old = [str(before)] if session == page and before else []
-                    subprocess.run(["node", "--max-old-space-size=12000", str(HERE / "heap_held.mjs"), str(file), *old, "--least", a.least], check=False)
-                    if session == page:
-                        # Each is held against the one before it, and what is left at the end against the empty app.
-                        if before is None:
-                            first = file
-                        elif before != first:
-                            print(f"-- mot den första, {first.name}:", flush=True)
-                            subprocess.run(["node", "--max-old-space-size=12000", str(HERE / "heap_held.mjs"), str(file), str(first), "--least", a.least], check=False)
-                            before.unlink()
-                        before = file
-                    else:
+                    # The page is held against the empty app, and against the time before that it stood at the same point.
+                    old = [next(iter(taken.values()), None), taken.get(label)] if session == page else [None]
+                    for was in [x for i, x in enumerate(old) if i == 0 or x]:
+                        subprocess.run(["node", "--max-old-space-size=12000", str(HERE / "heap_held.mjs"), str(file), *([str(was)] if was else []), "--least", a.least], check=False)
+                    if session != page:
                         file.unlink()
+                        continue
+                    if taken.get(label):
+                        taken[label].unlink()
+                    taken[label] = file
             start = time.time()
             line.call("Runtime.evaluate", {"expression": "globalThis.perfStop = ''"}, page)
             last_at = label
@@ -324,7 +323,11 @@ def main() -> int:
         watch.on = False
         time.sleep(0.5)
     finally:
-        browser.process.kill()
+        try:
+            line.ask("Browser.close")
+            browser.process.wait(20)
+        except (OSError, subprocess.TimeoutExpired):
+            browser.process.kill()
         browser.socket = None
         browser.close()
         shutil.rmtree(folder, ignore_errors=True)

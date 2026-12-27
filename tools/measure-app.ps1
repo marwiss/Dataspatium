@@ -77,7 +77,7 @@ try {
     foreach ($tree in $trees.Keys) {
       foreach ($what in @('parts=map&again=2', 'parts=models&walls=100000&again=2')) {
         "${tree}: $what"
-        python -I tools/heap_held.py --port $ports[$tree] --query $what --snap 'tom app' 'borttagen'
+        python -I tools/heap_held.py --port $ports[$tree] --query $what --snap 'tom app' 'öppen' 'borttagen'
         if ($LASTEXITCODE) { $script:code = 1 }
       }
     }
