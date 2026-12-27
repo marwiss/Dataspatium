@@ -6077,6 +6077,7 @@
     'relay.cut.text': 'Svaret är kapat: de första {given} av {of} tecken är med. Be om mindre.',
     'code.approve.text': 'Koden som du kör i {language} vill göra det här:',
     'code.command.none': 'Appens kommandon nås bara från kod som du kör själv: i konsolen, i en anteckningsbok eller som ett sparat skript. Ett steg i ett recept och ett diagrams kod når dem inte.',
+    'code.session.ai': 'En AI har kört kod i den här sessionen, och det den lämnade kan ha gjort detta. Starta om {language} och kör din kod igen.',
     'code.command.done': '{language} körde kommandot {name}.',
     'code.command.failed': 'Kommandot {name} från {language} gick inte: {error}',
     'code.help.more': '\n* ändrar något och godkänns av dig. dm_help("namn") visar argument och exempel.',

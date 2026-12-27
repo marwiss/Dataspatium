@@ -177,11 +177,18 @@
 
     // ---- secrets of a source ----
     const MASK = '***';
-    function maskConnectionString(cs) { return String(cs || '').replace(/((?:^|;)\s*(?:pwd|password)\s*=)[^;]*/gi, '$1' + MASK); }
+    /** The names that a secret goes under in a connection string and in an address's options, with what the driver puts before them (Jet OLEDB:Database Password). */
+    const SECRET_NAME = 'pwd|passw|passphrase|pass phrase|secret|token|access ?key|account ?key|private ?key|authmechanismproperties';
+    /** One part of a connection string that is a secret: its name, and its value with the quotes or braces that let it hold a semicolon. */
+    const SECRET_PART = () => new RegExp(`((?:^|;)[^=;]*(?:${SECRET_NAME})[^=;]*=\\s*)((?:\\{(?:[^}]|\\}\\})*\\}|"(?:[^"]|"")*"|'(?:[^']|'')*')[^;]*|[^;]*)`, 'gi');
+    const maskConnectionString = (cs) => String(cs || '').replace(SECRET_PART(), '$1' + MASK);
+    /** The same in the options of an address (tlsCertificateKeyFilePassword, AWS_SESSION_TOKEN). */
+    const SECRET_OPTION = () => new RegExp(`([?&;][^=&;]*(?:${SECRET_NAME})[^=&;]*=)([^&;]*)`, 'gi');
+    const optionSecrets = (uri) => Array.from(String(uri || '').matchAll(SECRET_OPTION()), (m) => m[2]).filter((v) => v && v !== MASK);
     /** The password of an address with one (mongodb://user:password@host/), or ''. */
     const URI_PASSWORD = /^([a-z][a-z0-9+.-]*:\/\/[^:@/?#]*):([^@/?#]*)@/i;
     const uriPassword = (uri) => { const m = URI_PASSWORD.exec(String(uri || '')); return m && m[2] !== MASK ? m[2] : ''; };
-    const maskUri = (uri) => String(uri || '').replace(URI_PASSWORD, (all, head, pw) => (pw ? head + ':' + MASK + '@' : all));
+    const maskUri = (uri) => String(uri || '').replace(URI_PASSWORD, (all, head, pw) => (pw ? head + ':' + MASK + '@' : all)).replace(SECRET_OPTION(), (all, head, value) => (value ? head + MASK : all));
     /** The source as it may be stored (with a dataset, in the log): no password, the connection string and the address masked. */
     function sanitize(source) {
       const out = {};
@@ -197,7 +204,7 @@
       return out;
     }
     function signature(source) { const s = sanitize(source); delete s.hasSecrets; return JSON.stringify(s); }
-    function hasSecretValues(source) { return !!((source.password) || (source.connectionString && !source.connectionString.includes(MASK)) || uriPassword(source.uri)); }
+    function hasSecretValues(source) { return !!((source.password) || (source.connectionString && !source.connectionString.includes(MASK)) || uriPassword(source.uri) || optionSecrets(source.uri).length); }
     /** The id in api/secrets of a source's password: the source without its secrets. */
     function secretId(source) { return SOURCE_PREFIX + signature(source); }
     /**
@@ -211,7 +218,7 @@
       const given = secrets.get(id) || {};
       if (!src.password && given.password) src.password = given.password;
       if (src.connectionString && src.connectionString.includes(MASK) && given.connectionString) src.connectionString = given.connectionString;
-      if (src.uri && String(src.uri).includes(':' + MASK + '@') && given.uri) src.uri = given.uri;
+      if (src.uri && String(src.uri).includes(MASK) && given.uri) src.uri = given.uri;
       if (hasSecretValues(src) && (src.password !== given.password || src.connectionString !== given.connectionString || src.uri !== given.uri)) {
         const values = {};
         if (src.password) values.password = String(src.password);
@@ -222,15 +229,16 @@
       }
       return src;
     }
-    /** The secret values of a source: its password and the Pwd of its connection string. */
+    /** The secret values of a source: its password and those of its connection string, as written and without their quotes. */
     function secretValues(source) {
       const s = source || {};
       const out = [s.password];
-      const re = /(?:^|;)\s*(?:pwd|password)\s*=\s*(\{(?:[^}]|\}\})*\}|[^;]*)/gi;
-      for (let m = re.exec(String(s.connectionString || '')); m; m = re.exec(String(s.connectionString || ''))) out.push(m[1]);
+      for (const m of String(s.connectionString || '').matchAll(SECRET_PART())) {
+        const v = m[2].trim(); out.push(v); const end = v.startsWith('{') ? '}' : /^["']/.test(v) ? v[0] : '';
+        if (end && v.length > 1 && v.endsWith(end)) out.push(v.slice(1, -1), v.slice(1, -1).split(end + end).join(end));
+      }
       // An address's password, as written (percent-encoded) and as a driver may repeat it.
-      const pw = uriPassword(s.uri);
-      if (pw) { out.push(pw); try { out.push(decodeURIComponent(pw)); } catch (_e) { /* not encoded */ } }
+      for (const pw of [uriPassword(s.uri), ...optionSecrets(s.uri)]) if (pw) { out.push(pw); try { out.push(decodeURIComponent(pw)); } catch (_e) { /* not encoded */ } }
       return out.map((v) => String(v || '').trim()).filter((v) => v.length >= 4 && v !== MASK);
     }
     /** Text without the source's secrets (values shorter than four characters are left, as in api/secrets). */
@@ -281,7 +289,20 @@
       const table = toTable(result);
       const name = options.name || options.table || D.t('bridge.fetched.name');
       // api/runner makes the dataset; it loads with the group 'families' (src/boot.js), which the start does without.
-      return D.ensure(['families'], () => D.require('api/runner').toDataset(table, { name, source: describeSource(source, options, table) }));
+      const meta = await D.ensure(['families'], () => D.require('api/runner').toDataset(table, { name, source: describeSource(source, options, table) }));
+      await remember(source);
+      return meta;
+    }
+    /**
+     * A dataset that somebody sent names its own database, which the bridge would connect to with this computer's rights: one that has not
+     * been opened here is asked about by its name, whatever is allowed for databases in general.
+     * @param {any} desc @param {{ask?: boolean}} options
+     */
+    async function known(desc, options) {
+      const source = desc.source || {}; const own = signature(source);
+      if ((await remembered()).some((x) => x && x.source && signature(x.source) === own)) return;
+      const at = [source.server || source.host || source.path || source.dsn || maskUri(source.uri) || maskConnectionString(source.connectionString), source.database].filter(Boolean).join('/');
+      await consent.require('databases', { perHost: true, host: at || sourceLabel(source) || 'SQL', label: String(desc.sql || desc.table || '').slice(0, 300), ask: options.ask });
     }
     /**
      * Fetch again what a dataset's bridge source describes (api/runner.refetch delegates here). `ask: false` (a flow at start): the
@@ -290,6 +311,7 @@
      */
     async function refetch(desc, options = {}) {
       if (!connection()) throw new BridgeError(D.t('bridge.err.notconnected'), 0);
+      await known(desc, options);
       const source = withSecrets(desc.source || {});
       if (desc.source && desc.source.hasSecrets && !hasSecretValues(source)) throw new BridgeError(D.t('bridge.err.password', { name: desc.label || '' }), 0);
       const result = desc.sql ? await query(source, desc.sql, { limit: options.limit, ask: options.ask }) : await rows(source, desc.table, options.limit, { ask: options.ask });

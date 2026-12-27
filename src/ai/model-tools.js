@@ -159,7 +159,7 @@
       if (!row) return { error: 'no such element' };
       const props = objects(await e.exec(`select uppsattning as property_set, namn as name, varde as value, enhet as unit from _properties where id = ${Number(row.id)} order by uppsattning, namn`));
       const quantities = objects(await e.exec(`select uppsattning as set_name, namn as name, varde as value, slag as kind, enhet as unit from _quantities where id = ${Number(row.id)} order by uppsattning, namn`));
-      const sets = {};
+      const sets = Object.create(null);
       for (const p of props) { (sets[p.property_set] = sets[p.property_set] || []).push({ name: p.name, value: p.value, unit: p.unit }); }
       return { id: row.id, guid: row.guid, ifc_class: row.typ, name: row.namn, description: row.beskrivning, object_type: row.objekttyp, tag: row.tagg, storey: row.vaning, type: row.typnamn, properties: sets, quantities };
     }
