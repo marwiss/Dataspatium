@@ -97,10 +97,13 @@
       return Array.from(found);
     }
 
+    /** Packages written as `pkg::name`, which R looks for without installing them. @param {string} code */
+    function qualified(code) { return Array.from(new Set(Array.from(String(code).matchAll(/\b([A-Za-z][\w.]*)::/g), (m) => m[1]))).filter((n) => !BASE.has(n)); }
+
     function all() { return index ? Array.from(index.keys()) : []; }
     /** The contrib path of the embedded repository, e.g. "webr-repo/bin/emscripten/contrib/4.5/" (after load). */
     function contrib() { return contribPath; }
 
-    return { load, has, closure, assetsFor, referenced, all, parse, contrib, indexAssetName, BASE };
+    return { load, has, closure, assetsFor, referenced, qualified, all, parse, contrib, indexAssetName, BASE };
   });
 })();

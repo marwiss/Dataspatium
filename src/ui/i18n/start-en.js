@@ -3483,7 +3483,7 @@
     'op.ts_moving.centered': 'Centred around the period',
     'op.ts_moving.name': 'The new column\'s name',
     'op.ts_seasonal': 'Seasonally adjust',
-    'op.ts_seasonal.help': 'Splits the series into trend and season with R (stl) and gives trend, season and adjusted value per series. The series must be complete, without gaps, and at least two years long; others stay empty.',
+    'op.ts_seasonal.help': 'Splits the series into trend and season with R (stl) and gives trend, season and adjusted value per series. The series must be complete, without gaps, and longer than two years; others stay empty.',
     'op.ts_seasonal.column': 'Value',
     'op.ts_seasonal.period': 'Column with periods',
     'op.ts_seasonal.groups': 'Per series (optional)',

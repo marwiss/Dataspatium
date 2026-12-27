@@ -33,7 +33,8 @@
     // Not in the order of time; one month is missing, one is there twice, one value is empty and one period is no period.
     rows: [].concat(...['B', 'A'].map((s, k) => Array.from({ length: 27 }, (_, i) => { const m = 26 - i; return [s, `${2022 + Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, '0')}`, m === 9 ? null : Math.round((k * 50 + 100 + m * 2 + 10 * Math.sin(m)) * 100) / 100, m]; }).filter((r) => !(k && r[1] === '2022-05'))), [['A', '2022-03', 7, 1], ['A', 'okänt', 3, 2], [null, '2022-01', 4, 3]]),
   };
-  const FULL = { columns: SERIES.columns, rows: [].concat(...['A', 'B'].map((s, k) => Array.from({ length: 24 }, (_, m) => [s, `${2022 + Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, '0')}`, k * 5 + m + (m % 12), m]))) };
+  // Long enough for a season; C is two years and no more, which is too little.
+  const FULL = { columns: SERIES.columns, rows: [].concat(...['A', 'B', 'C'].map((s, k) => Array.from({ length: k === 2 ? 24 : 36 }, (_, m) => [s, `${2022 + Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, '0')}`, k * 5 + m + (m % 12), m]))) };
   const TEXTS = {
     columns: [['a', 'text']],
     rows: [['12,5'], ['1 234'], ['3.5'], ['-2,5'], ['2,5'], ['abc'], [''], [null], ['100000'], ['1.234,5']],
@@ -101,7 +102,7 @@
   /** Operations whose R is not compared, and why. */
   const NOT_COMPARED = {
     sample_rows: 'R draws other rows from the same seed; how many is tried below', geo_centroid: 'sf is not in the app\'s R', geo_area: 'sf', geo_length: 'sf', geo_reproject: 'sf', geo_region: 'sf',
-    geo_from_system: 'sf', r_step: 'the code is the person\'s own (tests/code-steps)',
+    geo_from_system: 'sf', plan_changeset: 'only a comment, as every step of a plan', plan_facts_set: 'only a comment', map_changeset: 'only a comment', r_step: 'the code is the person\'s own (tests/code-steps)',
   };
 
   const same = (a, b) => {
@@ -112,18 +113,18 @@
   const names = (columns) => columns.map((c) => ops.q(c.name)).join(', ');
   const valuesOf = async (engine, columns) => { const r = await engine.exec(`select ${names(columns)} from data order by rowid`); return r[0] ? r[0].values : []; };
 
-  /** What the step gives in the app and what its R gives, as [columns, rows]. @returns {Promise<{code: string, app: any[], r: any[]}>} */
-  async function both(op, params, table, before = []) {
+  /** What the steps give in the app and what their R gives, as [columns, rows]. @returns {Promise<{code: string, app: any[], r: any[]}>} */
+  async function both(steps, table, before = []) {
     const meta = await datasets.create({ name: 'R och steget', columns: table.columns.map(([name, type]) => ({ name, type, label: name })), rows: table.rows });
     try {
       for (const [id, p] of before) await recipes.apply(meta.id, id, p);
       const first = await datasets.ensureOpen(meta.id); const ctx = ops.makeContext(first.engine, first.columns);
-      const code = String(ops.get(op).toR(params, ctx));
+      const code = steps.map(([op, params]) => ops.get(op).toR(params, ctx)).join('\n');
       let r; try {
         const got = await codeSteps.runCode('r', ctx, `function(df) {\n${code}\ndf\n}`, {});
         try { r = [got.columns.map((c) => c.name), await valuesOf(got.tmp, got.columns)]; } finally { got.tmp.terminate(); }
       } catch (err) { r = [['R: ' + String((err && err.message) || err).slice(0, 300)], []]; }
-      await recipes.apply(meta.id, op, JSON.parse(JSON.stringify(params)));
+      for (const [op, params] of steps) await recipes.apply(meta.id, op, JSON.parse(JSON.stringify(params)));
       const after = await datasets.ensureOpen(meta.id); const columns = await datasets.columns(meta.id);
       return { code, app: [columns.map((c) => c.name), await valuesOf(after.engine, columns)], r };
     } finally { await datasets.remove(meta.id); }
@@ -146,7 +147,7 @@
     test(`recipe R: the R of a step gives the table the step gives (${at / PART + 1})`, async (assert) => {
       const wrong = [];
       for (const [op, params, table, before] of CASES.slice(at, at + PART)) {
-        const { code, app, r } = await both(op, params, table || TABLE, before);
+        const { code, app, r } = await both([[op, params]], table || TABLE, before);
         let what = '';
         if (JSON.stringify(app[0]) !== JSON.stringify(r[0])) what = `columns ${JSON.stringify(app[0])}, in R ${JSON.stringify(r[0])}`;
         else if (app[1].length !== r[1].length) what = `${app[1].length} rows, in R ${r[1].length}`;
@@ -159,9 +160,32 @@
     }, 420000);
   }
 
+  test('recipe R: a change by hand reaches the same row in R as in the app after rows have gone, moved and come', async (assert) => {
+    const edit = (rowid, value) => ['edit_cell', { rowid, column: 'namn', value }];
+    const { app, r, code } = await both([
+      ['delete_row', { rowid: 2 }], edit(5, 'fem'), ['share_of_total', { column: 'yta', group: 'region', name: 'andel' }], ['delete_rows', { where: 'antal = 12' }], edit(7, 'sju'), ['rename_column', { column: 'antal', name: 'n' }],
+      ['add_row', { values: '{"namn":"ny"}' }], edit(9, 'nio'), ['delete_row', { rowid: 99 }], ['keep_top', { column: 'yta', count: 5 }], edit(8, 'åtta'), ['sort_rows', { column: 'yta', direction: 'asc' }], edit(1, 'ett'), ['remove_empty', { emptyRows: true }], ['delete_row', { rowid: 3 }],
+    ], TABLE);
+    assert.deepEqual(r, app, code); assert.deepEqual(app[1].map((row) => row[4]), ['ett', 'sju', 'åtta', 'eva-lena EK']);
+    return 'ok';
+  }, 120000);
+
+  test('recipe R: the whole script runs as it is in a new R session, and gives the app a dataset like the one it came from', async (assert) => {
+    const { bridge } = await D.ensure(['engines'], () => D.require('data/r-bridge'));
+    const meta = await datasets.create({ name: 'R-skriptet', columns: TABLE.columns.map(([name, type]) => ({ name, type, label: name })), rows: TABLE.rows }); let made = null;
+    try {
+      await bridge.restart(); await recipes.apply(meta.id, 'trim', { columns: ['namn'], squish: true }); await recipes.apply(meta.id, 'rank_values', { column: 'yta', which: 'largest', method: 'min', group: 'region', name: 'plats' }); await recipes.apply(meta.id, 'date_part', { column: 'start', part: 'month', name: 'manad' });
+      const script = await recipes.toR(meta.id); const { entries } = await bridge.run(script);
+      made = (entries.find((e) => e.kind === 'dataset') || {}).meta; assert.ok(made, JSON.stringify(entries.slice(1)).slice(0, 800));
+      const of = async (id) => { const h = await datasets.ensureOpen(id); return (await valuesOf(h.engine, h.columns)); };
+      const [app, r] = [await of(meta.id), await of(made.id)]; assert.ok(app.length === r.length && app.every((row, i) => row.length === r[i].length && row.every((v, k) => same(v, r[i][k]))), JSON.stringify([app, r]).slice(0, 1500));
+    } finally { await datasets.remove(meta.id); if (made) await datasets.remove(made.id); }
+    return 'ok';
+  }, 240000);
+
   test('recipe R: a sample has as many rows in R as in the app', async (assert) => {
     for (const p of [{ count: 3, unit: 'rows', seed: 2 }, { count: 45, unit: 'percent', seed: 1 }, { count: 100, unit: 'rows' }]) {
-      const { app, r } = await both('sample_rows', p, TABLE); assert.deepEqual([r[0], r[1].length], [app[0], app[1].length], JSON.stringify(p) + ' ' + r[0][0]);
+      const { app, r } = await both([['sample_rows', p]], TABLE); assert.deepEqual([r[0], r[1].length], [app[0], app[1].length], JSON.stringify(p) + ' ' + r[0][0]);
     }
     return 'ok';
   }, 120000);

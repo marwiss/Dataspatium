@@ -134,7 +134,7 @@
         return { rows: await ctx.engine.run(`update data set ${q(p.column)} = ? where ${p.where}`, [value]) };
       },
       toSQL: (p) => [`UPDATE data SET ${q(p.column)} = ${p.value === null || p.value === undefined || p.value === '' ? 'NULL' : "'" + String(p.value).replace(/'/g, "''") + "'"} WHERE ${p.where};`],
-      toR: (p) => ops.remark('# ', D.t('code.sql.expr', { expression: p.where })),
+      toR: (p) => `df$${ops.rstr(p.column)}[dm_sql(df, ${ops.rstr(p.where)}) %in% TRUE] <- ${p.value === null || p.value === undefined || p.value === '' ? 'NA' : `dm_value(df$${ops.rstr(p.column)}, ${ops.rstr(p.value)})`}`,
     });
 
     // The text goes in like any other change: it can be undone, and it is in the dataset's log. The list of documents is in the

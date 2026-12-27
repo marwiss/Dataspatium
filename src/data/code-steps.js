@@ -86,7 +86,7 @@
           return { rows: result.rowCount, columns: result.columns.map((c) => c.name), types: result.columns.map((c) => c.type), sample: result.sample, log: result.log };
         },
         toSQL: (p) => ['-- ' + D.t('code.step.sql.note', { lang: LABEL[lang] })].concat(ops.remark('-- ', p.code)),
-        toR: (p) => (lang === 'r' ? `df <- (${String(p.code).trim()})(df)` : `# ${D.t('code.step.r.note')}\n${ops.remark('# ', p.code)}`),
+        toR: (p) => (lang === 'r' ? `df <- (${String(p.code).trim()})(df)\nrow.names(df) <- NULL` : `# ${D.t('code.step.r.note')}\n${ops.remark('# ', p.code)}`),
       });
     }
 

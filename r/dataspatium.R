@@ -714,6 +714,244 @@ dm_periods_per_year <- function(x) {
   if (is.na(x) || nchar(x) == 4) 1 else if (grepl("-Q", x)) 4 else 12
 }
 
+# ---- the steps of a recipe ---------------------------------------------------------------------
+# The R that a recipe writes calls these, so that a step gives the same answer here as in the app: the same order for texts (by their
+# characters, not by a language), empty values first when rows are taken in the order of a column, and the rows left where they are.
+
+# The app's SQL expression for every row, such as "yta > 100 and region = 'Norr'", as a type of the app. It is only asked, in a file of
+# its own where no extension can be loaded.
+dm_sql <- function(df, expression, type = "boolean") {
+  file <- tempfile(fileext = ".sqlite")
+  .dm_write_file(as.data.frame(df), file, "sql", "sql")
+  con <- DBI::dbConnect(RSQLite::SQLite(), file, loadable.extensions = FALSE)
+  on.exit({ DBI::dbDisconnect(con); unlink(file) }, add = TRUE)
+  r <- DBI::dbGetQuery(con, paste0("select typeof(v) as k, cast(v as text) as t, cast(v as real) as n from (select (", expression, "\n) as v, rowid as r from data) order by r"))
+  if (type == "boolean") return(r$n != 0)
+  if (type %in% c("text", "date", "datetime")) return(dm_as(as.character(r$t), type))
+  n <- ifelse(r$k == "text", .dm_number(as.character(r$t), "point"), as.numeric(r$n))
+  if (type == "integer" && all(is.na(n) | (n == round(n) & abs(n) < 2^31))) as.integer(n) else n
+}
+
+.dm_number <- function(s, decimal = "auto") {
+  s <- trimws(s)
+  last <- function(ch) vapply(gregexpr(ch, s, fixed = TRUE), max, numeric(1))
+  comma <- if (decimal %in% c("comma", "point")) rep(decimal == "comma", length(s)) else last(",") > last(".")
+  # A number that only reads with the other decimal sign has it.
+  as_comma <- grepl("^[+-]?([0-9]{1,3}([ \u00a0\u202f.][0-9]{3})+|[0-9]+)(,[0-9]+)?$", s)
+  as_point <- grepl("^[+-]?([0-9]{1,3}([ \u00a0\u202f,][0-9]{3})+|[0-9]+)([.][0-9]+)?$", s)
+  comma <- ifelse(as_comma != as_point, as_comma, comma)
+  power <- grepl("^[+-]?[0-9]+([.,][0-9]+)?[eE][+-]?[0-9]+$", s)
+  s <- ifelse(power, sub(",", ".", s, fixed = TRUE), ifelse(comma, sub(",", ".", gsub("[ \u00a0\u202f.]", "", s), fixed = TRUE), gsub("[ \u00a0\u202f,]", "", s)))
+  v <- suppressWarnings(as.numeric(s))
+  v[!is.finite(v)] <- NA
+  v
+}
+
+# A date or a point in time as "2024-01-31 00:00:00", from 2024-01-31, 31.1.2024, 20240131 or a pattern such as DD/MM/YYYY.
+.dm_moment <- function(x, pattern = NULL) {
+  if (inherits(x, "POSIXt")) return(format(x, "%Y-%m-%d %H:%M:%S", tz = "UTC"))
+  if (inherits(x, "Date")) return(format(x, "%Y-%m-%d 00:00:00"))
+  s <- trimws(as.character(x))
+  if (!is.null(pattern) && nzchar(pattern) && pattern != "auto") {
+    for (p in list(c("YYYY", "%Y"), c("YY", "%y"), c("MM", "%m"), c("M", "%m"), c("DD", "%d"), c("D", "%d"), c("HH", "%H"), c("mm", "%M"), c("ss", "%S"))) pattern <- sub(p[1], p[2], pattern, fixed = TRUE)
+    return(format(strptime(s, pattern, tz = "UTC"), "%Y-%m-%d %H:%M:%S"))
+  }
+  vapply(s, function(v) {
+    if (is.na(v)) return(NA_character_)
+    parts <- function(re) { m <- regmatches(v, regexec(re, v))[[1]]; if (length(m)) suppressWarnings(as.integer(m[-1])) else NULL }
+    say <- function(y, m, d, t = NULL) { t <- c(t, 0L, 0L, 0L)[1:3]; t[is.na(t)] <- 0L; sprintf("%04d-%02d-%02d %02d:%02d:%02d", y, m, d, t[1], t[2], t[3]) }
+    clock <- "([0-9]{1,2}):([0-9]{2})(:([0-9]{2}))?)?"
+    if (!is.null(p <- parts(paste0("^([0-9]{4})-([0-9]{2})-([0-9]{2})([T ]", clock)))) return(say(p[1], p[2], p[3], p[c(5, 6, 8)]))
+    if (!is.null(p <- parts(paste0("^([0-9]{1,2})[./-]([0-9]{1,2})[./-]([0-9]{4})([[:space:]]+", clock, "$")))) return(say(p[3], p[2], p[1], p[c(5, 6, 8)]))
+    if (!is.null(p <- parts("^([0-9]{4})([0-9]{2})([0-9]{2})$"))) return(say(p[1], p[2], p[3]))
+    # Day numbers of a spreadsheet.
+    n <- if (grepl("^[0-9]+([.][0-9]+)?$", v)) as.numeric(v) else NA
+    if (!is.na(n) && n > 20000 && n < 80000) format(as.Date("1899-12-30") + round(n), "%Y-%m-%d 00:00:00") else NA_character_
+  }, character(1), USE.NAMES = FALSE)
+}
+
+# A column as another type: text, number, integer, date, datetime or boolean. What the type cannot hold becomes NA.
+dm_as <- function(x, type, decimal = "auto", pattern = NULL) {
+  kind <- .dm_type_of(x)
+  x <- if (inherits(x, c("Date", "POSIXt"))) x else if (is.factor(x)) as.character(x) else as.vector(unclass(x))
+  if (type == "text") {
+    if (kind == "number") return(vapply(x, function(v) if (is.na(v)) NA_character_ else if (v == round(v) && abs(v) < 1e15) sprintf("%.1f", v) else sprintf("%.15g", v), character(1), USE.NAMES = FALSE))
+    if (kind == "datetime") return(format(x, "%Y-%m-%d %H:%M:%S", tz = "UTC"))
+    return(as.character(if (kind == "boolean") as.integer(x) else x))
+  }
+  if (type %in% c("number", "integer")) {
+    v <- if (kind %in% c("number", "integer", "boolean")) as.numeric(x) else .dm_number(as.character(x), decimal)
+    if (type == "number") return(v)
+    v <- sign(v) * floor(abs(v) + 0.5)
+    return(if (all(is.na(v) | abs(v) < 2^31)) as.integer(v) else v)
+  }
+  if (type == "date") return(as.Date(substr(.dm_moment(x, pattern), 1, 10), format = "%Y-%m-%d"))
+  if (type == "datetime") return(as.POSIXct(.dm_moment(x, pattern), format = "%Y-%m-%d %H:%M:%S", tz = "UTC"))
+  if (kind %in% c("number", "integer", "boolean")) return(x != 0)
+  words <- c(true = TRUE, false = FALSE, ja = TRUE, nej = FALSE, yes = TRUE, no = FALSE, sant = TRUE, falskt = FALSE, j = TRUE, n = FALSE, "1" = TRUE, "0" = FALSE, x = TRUE)
+  unname(words[match(tolower(trimws(as.character(x))), names(words))])
+}
+
+# A value written as text, as one of the column's own type.
+dm_value <- function(x, value, decimal = "comma") {
+  type <- .dm_type_of(x)
+  if (is.na(value) || !nzchar(trimws(value))) return(NA)
+  if (type == "text") return(value)
+  if (type == "integer") value <- as.character(trunc(.dm_number(value, decimal)))
+  dm_as(value, type, decimal)
+}
+# A column as text with its numbers as they are written: 40, not 40.0.
+dm_plain <- function(x) if (.dm_type_of(x) == "number") vapply(as.vector(unclass(x)), function(v) if (is.na(v)) NA_character_ else format(v, digits = 15, scientific = FALSE, trim = TRUE), character(1), USE.NAMES = FALSE) else dm_as(x, "text")
+# Empty: no value, or only spaces.
+dm_blank <- function(x) is.na(x) | trimws(dm_as(x, "text"), whitespace = " ") %in% ""
+# A new row last, with the values given as text; its row name is the next number.
+dm_add_row <- function(df, values = list()) {
+  row <- df[NA_integer_, , drop = FALSE]
+  row.names(row) <- as.character(max(0L, suppressWarnings(as.integer(row.names(df))), na.rm = TRUE) + 1L)
+  for (n in names(values)) row[[n]] <- c(dm_value(df[[n]], values[[n]], "point"), row[[n]])[1]
+  rbind(df, row)
+}
+# The columns of a data.frame joined to one text, an empty value as nothing.
+dm_join <- function(df, sep = " ") do.call(paste, c(unname(lapply(df, function(x) { v <- dm_as(x, "text"); ifelse(is.na(v), "", v) })), sep = sep))
+# Columns under each other: first all rows of the first column. Columns of different types become text.
+dm_longer <- function(df, columns, names_to, values_to) {
+  kinds <- unique(vapply(df[columns], .dm_type_of, character(1)))
+  values <- lapply(unname(as.list(df[columns])), function(x) if (length(kinds) > 1 && !all(kinds %in% c("integer", "number"))) dm_as(x, "text") else x)
+  out <- df[rep(seq_len(nrow(df)), length(columns)), setdiff(names(df), columns), drop = FALSE]
+  out[[names_to]] <- rep(columns, each = nrow(df))
+  out[[values_to]] <- do.call(c, values)
+  row.names(out) <- NULL
+  out
+}
+# A column's values as column names, one row for each of the others: numbers are summed, of other values the last is taken.
+dm_wider <- function(df, names, values) {
+  key <- dm_as(df[[names]], "text")
+  x <- df[[values]]
+  keep <- df[setdiff(base::names(df), c(names, values))]
+  id <- if (ncol(keep)) do.call(paste, c(unname(lapply(keep, function(v) ifelse(is.na(v), "NA", paste0("=", dm_as(v, "text"))))), sep = "\r")) else rep("", nrow(df))
+  row <- match(id, unique(id))
+  out <- keep[!duplicated(row), , drop = FALSE]
+  one <- function(i) {
+    v <- x[i][!is.na(x[i])]
+    if (!length(v)) x[NA_integer_] else if (is.numeric(v)) sum(v) else v[order(v, method = "radix")][length(v)]
+  }
+  for (k in sort(unique(key), method = "radix")) out[[k]] <- do.call(c, lapply(unique(row), function(r) one(which(row == r & key %in% k))))
+  if (ncol(keep)) out <- out[do.call(order, c(unname(as.list(out[base::names(keep)])), list(na.last = FALSE, method = "radix"))), , drop = FALSE]
+  row.names(out) <- NULL
+  out
+}
+# Values around their mean in standard deviations, or from 0 to 1; 0 for all when they are the same.
+dm_standard <- function(x, method = "zscore") {
+  from <- if (method == "minmax") min(x, na.rm = TRUE) else mean(x, na.rm = TRUE)
+  width <- if (method == "minmax") max(x, na.rm = TRUE) - from else stats::sd(x, na.rm = TRUE)
+  (x - from) / (if (is.na(width) || width == 0) 1 else width)
+}
+
+# fun over x taken in the order of `by`, and its answers where the rows are.
+dm_in_order <- function(x, by, fun) {
+  i <- order(by, na.last = FALSE, method = "radix")
+  fun(x[i])[order(i)]
+}
+dm_running <- function(x) ifelse(cumsum(!is.na(x)) == 0, NA, cumsum(ifelse(is.na(x), 0, x)))
+# The mean of the last `window` values, or of those around when centered; NA until there are enough.
+dm_moving <- function(x, window, centered = FALSE) {
+  if (length(x) < window) rep(NA_real_, length(x)) else as.numeric(stats::filter(x, rep(1 / window, window), sides = if (centered) 2 else 1))
+}
+# The same period a year before; one that is there twice counts as its mean.
+dm_year_before <- function(x, period) {
+  k <- dm_period(period)
+  v <- as.numeric(tapply(as.numeric(x), k, mean, na.rm = TRUE)[paste0(suppressWarnings(as.integer(substr(k, 1, 4))) - 1L, substring(k, 5))])
+  v[is.nan(v)] <- NA
+  v
+}
+# The place of every value: "min" as in sport, "dense" without gaps, "row" one each. An empty value has none, or the last with empty_last.
+dm_rank <- function(x, method = "min", largest = TRUE, empty_last = FALSE) {
+  sorted <- x[order(x, decreasing = largest, na.last = NA, method = "radix")]
+  r <- switch(method, dense = match(x, unique(sorted)), row = order(order(x, decreasing = largest, na.last = TRUE, method = "radix")), match(x, sorted))
+  if (!empty_last) r[is.na(x)] <- NA
+  r
+}
+# Fills the gaps with the value before or after, the mean, the median or the most common value.
+dm_fill <- function(x, how) {
+  gap <- is.na(x) | dm_as(x, "text") %in% ""
+  if (!any(gap) || all(gap)) return(x)
+  if (how == "next") return(rev(dm_fill(rev(x), "previous")))
+  if (how == "previous") {
+    i <- cumsum(!gap)
+    here <- gap & i > 0
+    x[here] <- x[!gap][i[here]]
+    return(x)
+  }
+  if (how == "mostcommon") {
+    u <- unique(x[!gap][order(x[!gap], method = "radix")])
+    x[gap] <- u[which.max(tabulate(match(x[!gap], u)))]
+    return(x)
+  }
+  m <- if (how == "mean") mean(x[!gap]) else stats::median(x[!gap])
+  x[gap] <- if (is.integer(x)) as.integer(floor(m + 0.5)) else m
+  x
+}
+# New values for old ones: from and to are as long. The column keeps its type when it can hold them.
+dm_recode <- function(x, from, to, keep = TRUE) {
+  v <- dm_as(x, "text")
+  i <- match(v, from)
+  out <- ifelse(is.na(i), if (keep) v else NA_character_, to[i])
+  same <- if (is.character(x)) out else dm_as(out, .dm_type_of(x))
+  if (sum(is.na(same)) == sum(is.na(out))) same else out
+}
+dm_round <- function(x, decimals = 0, how = "round") {
+  f <- 10^decimals
+  s <- signif(x * f, 15)
+  signif(switch(how, floor = floor(s), ceil = ceiling(s), trunc = trunc(s), sign(s) * floor(abs(s) + 0.5)) / f, 15)
+}
+# Classes with their limits as words: from the lower limits given, or `count` of the same width.
+dm_classes <- function(x, breaks = NULL, count = 4) {
+  whole <- is.integer(x)
+  x <- as.numeric(x)
+  if (is.null(breaks)) {
+    lo <- min(x, na.rm = TRUE)
+    step <- (max(x, na.rm = TRUE) - lo) / count
+    if (step == 0) step <- 1
+    unit <- 10^(floor(log10(step)) - 1)
+    breaks <- signif(c(floor(lo / unit), floor((lo + step * seq_len(count - 1)) / unit + 0.5)) * unit, 12)
+  }
+  say <- function(v) vapply(v, function(n) format(signif(n, 10), digits = 10, scientific = FALSE, trim = TRUE), character(1))
+  upper <- c(breaks[-1], NA)
+  inside <- whole & breaks == round(breaks) & upper == round(upper)
+  words <- c(paste0("<", say(breaks[1])), ifelse(is.na(upper), paste0(say(breaks), "\u2013"), paste0(say(breaks), "\u2013", say(ifelse(inside %in% TRUE, upper - 1, upper)))))
+  words[findInterval(x, breaks) + 1]
+}
+# Whole days, weeks, months or years between two dates; negative when the second is the earlier.
+dm_date_diff <- function(from, to, unit = "days") {
+  a <- dm_as(from, "datetime")
+  b <- dm_as(to, "datetime")
+  if (length(b) == 1) b <- rep(b, length(a))
+  days <- as.numeric(difftime(b, a, units = "days"))
+  if (unit == "days") return(as.integer(trunc(days)))
+  if (unit == "weeks") return(as.integer(trunc(days / 7)))
+  lo <- as.POSIXlt(pmin(a, b), tz = "UTC")
+  hi <- as.POSIXlt(pmax(a, b), tz = "UTC")
+  clock <- function(d) d$hour * 3600 + d$min * 60 + d$sec
+  months <- (hi$year - lo$year) * 12 + hi$mon - lo$mon - (hi$mday < lo$mday | (hi$mday == lo$mday & clock(hi) < clock(lo)))
+  as.integer(ifelse(days >= 0, 1, -1) * if (unit == "years") floor(months / 12) else months)
+}
+dm_title <- function(x) gsub("(^|[\\s\\-/(])(\\p{L})", "\\1\\U\\2", tolower(x), perl = TRUE)
+# Text whose UTF-8 was read as Windows-1252, made right again; other text is left as it is.
+dm_fix_encoding <- function(x) {
+  odd <- c(0x20AC, NA, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, NA, 0x017D, NA, NA, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, NA, 0x017E, 0x0178)
+  vapply(x, function(s) {
+    if (is.na(s) || !grepl("[\u00c2\u00c3\u00c5\u00c6\u00e2]", s)) return(as.character(s))
+    code <- utf8ToInt(enc2utf8(s))
+    at <- match(code, odd)
+    code <- ifelse(is.na(at), code, at + 127)
+    if (any(code > 255)) return(s)
+    made <- rawToChar(as.raw(code))
+    if (!validUTF8(made)) return(s)
+    Encoding(made) <- "UTF-8"
+    if (nchar(made) < nchar(s)) made else s
+  }, character(1), USE.NAMES = FALSE)
+}
+
 # Hands the result of a Statistik tool to the page as JSON, without depending on jsonlite.
 .dm_json_atom <- function(v) {
   if (is.na(v)) return("null")
