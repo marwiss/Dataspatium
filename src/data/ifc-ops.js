@@ -286,6 +286,7 @@
      *   'later': that and everything else that is tried is left to the answer's `later`, so that the picture can be drawn first (B-437): the report says what was made, changed and deleted, and is `unfinished`.
      *   Until `later` has been called and is done the change cannot be approved; it gives the whole report, `gone` when a newer preview of the change set took its place. `topology`: the storeys' topology in the report too
      *   `ask: false`: nothing is asked or fetched (a preview that comes by itself, P-40)
+     *   `aside`: only to know what is found, of steps that are neither shown nor approved (ui/bearbeta/step-checks): what is kept of the preview shown stays
      *   `changesetId`: the change set's id, so that the preview gives the GlobalIds the approval will
      * @returns {Promise<{bytes: Uint8Array, report: any, log: any[], kept: boolean, later: (() => Promise<{report: any, failed: boolean, gone?: boolean, kept?: boolean}>)|null}>}
      */
@@ -299,10 +300,11 @@
       const split = options.near === 'later' && !!options.changesetId;
       const how = Object.assign({ name: meta.name, libraries, keep: true, shape: true, topology: !!options.topology, part: Number(((handle.meta.model || {}).entities)) > PARTED, wanted: () => datasets.isOpen(datasetId) }, given && given.ifc ? { sum: await sumOf(datasetId, given.ifc, state) } : {}, options.ids ? { ids: options.ids } : {}, options.changesetId ? { changesetId: options.changesetId } : {}, options.ask === false ? { ask: false } : {});
       const res = await (await bridge()).runIfcChangeset(steps, given, split ? Object.assign({ first: true }, how) : how);
-      if (res.sums && D.has('viz/model-joined')) D.require('viz/model-joined').tell(res.bytes, { id: datasetId, updatedAt: meta.updatedAt, state, was: res.sums.was, sum: res.sums.now }, (res.info || {}).shape);
+      if (res.sums && !options.aside && D.has('viz/model-joined')) D.require('viz/model-joined').tell(res.bytes, { id: datasetId, updatedAt: meta.updatedAt, state, was: res.sums.was, sum: res.sums.now }, (res.info || {}).shape);
       /** What the wheel says once all is tried: kept with its word of what the steps named, which the approval writes in the recipe; an IDS file's verdict is the preview's alone. @param {any} info @param {Uint8Array} bytes */
       const told = async (info, bytes) => {
         const [file] = await D.require('data/dataset-files').list(datasetId, 'original'); if (file) await changeTime.learn(file.size, steps, info.times);
+        if (options.aside) { const report = Object.assign({}, info); takeWritten({}, report); delete report.near; delete report.shape; return { report, check: null }; }
         const key = info.express && info.express.ran === false ? await keyOf(meta, steps, options.changesetId) : ''; const { ids: _ids, ...own } = info; delete info.part; delete info.shape; delete own.shape; tried = key ? { key, bytes, info: own } : null;
         if (info.kept && info.kept.left && !(info.express && info.express.ran === false)) rulesLater.begin(await bridge(), datasetId, Number(info.entities) || Infinity);
         const report = Object.assign({}, info); takeWritten({}, report); const { near } = report; delete report.near;

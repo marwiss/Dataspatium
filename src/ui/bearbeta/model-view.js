@@ -502,17 +502,18 @@
         if (!stripEl) stripEl = h('div', { class: 'dm-model-waits', 'data-model-waits': '', role: 'status' });
         overOf(pane).prepend(stripEl);
         const errors = st.preview && st.preview.report ? Number(st.preview.report.errors) || 0 : 0; const work = st.approving ? 'approving' : st.previewing ? 'trying' : st.preview && st.preview.check === 'waiting' ? 'checking' : '';
-        const wrong = work ? '' : st.error && st.errorAt === 'changes' ? st.error : errors ? t('ai.change.findings', { n: errors }) : '';
+        const at = work ? [] : ai.atFault(); const seeking = !work && !at.length && ai.looking(); const wrong = work ? '' : at.length && n > 1 ? [st.errorAt === 'changes' ? st.error : '', ai.faultText(true)].filter(Boolean).join(' ') : seeking ? '' : st.error && st.errorAt === 'changes' ? st.error : errors ? t('ai.change.findings', { n: errors }) : '';
         const look = !st.preview && !ai.ownSteps(); const parts = D.has('data/layer-parts') ? D.require('data/layer-parts').remembered(st.changeset.ops) : null; const off = !!work && work !== 'checking' || !!st.busy || !!st.proposing;
-        const said = JSON.stringify([n, work, wrong, look, off, !!st.preview, errors, parts]);
+        const said = JSON.stringify([n, work, wrong, look, off, !!st.preview, errors, parts, at, seeking]);
         if (said === stripSaid && !stripEl.hidden) return;
         stripSaid = said; stripEl.hidden = false;
         const panel = ai;
         replace(stripEl,
-          h('span', { class: wrong ? 'dm-error' : null, 'data-model-waits-said': wrong ? 'error' : work || 'wait', text: wrong || t(work ? 'rita.strip.' + work : 'rita.strip', { n }) + (parts !== null && !work ? t('rita.strip.parts', { n: i18n.formatNumber(parts) }) : '') }),
+          h('span', { class: wrong ? 'dm-error' : null, 'data-model-waits-said': wrong ? 'error' : work || 'wait', text: wrong || seeking && ai.faultText() || t(work ? 'rita.strip.' + work : 'rita.strip', { n }) + (parts !== null && !work && !seeking ? t('rita.strip.parts', { n: i18n.formatNumber(parts) }) : '') }),
           h('div', { class: 'dm-row-wrap' },
-            ui.button({ label: t(look ? 'ai.change.preview' : 'ai.change.approve'), icon: look ? 'eye' : 'check', size: 'sm', loading: !!work, disabled: off || work === 'checking' || errors > 0, title: t(look ? 'rita.strip.look.tip' : 'rita.strip.approve.tip'), 'data-model-waits-approve': '', onClick: () => { void panel.approveAtView(); } }),
-            ui.button({ label: t('rita.strip.remove'), icon: 'trash-2', size: 'sm', variant: 'ghost', disabled: off, title: t('rita.strip.remove.tip'), 'data-model-waits-remove': '', onClick: () => { void panel.rejectAsked(t('rita.strip.remove')); } }),
+            ui.button({ label: t(look ? 'ai.change.preview' : 'ai.change.approve'), icon: look ? 'eye' : 'check', size: 'sm', loading: !!work, disabled: off || work === 'checking' || errors > 0 || at.length > 0, title: t(look ? 'rita.strip.look.tip' : 'rita.strip.approve.tip'), 'data-model-waits-approve': '', onClick: () => { void panel.approveAtView(); } }),
+            at.length && n > 1 ? ui.button({ label: t('changes.step.drop', { step: i18n.formatNumber(at[0] + 1) }), icon: 'x', size: 'sm', disabled: off, title: t('changes.step.drop.tip'), 'data-model-waits-drop': String(at[0] + 1), onClick: () => { void panel.dropStep(at[0]); } }) : null,
+            ui.button({ label: t(at.length && n > 1 ? 'rita.strip.remove.all' : 'rita.strip.remove'), icon: 'trash-2', size: 'sm', variant: 'ghost', disabled: off, title: t('rita.strip.remove.tip'), 'data-model-waits-remove': '', onClick: () => { void panel.rejectAsked(t('rita.strip.remove')); } }),
             ui.button({ label: t('rita.strip.show'), icon: 'list', size: 'sm', variant: 'ghost', title: t('rita.strip.show.tip'), 'data-model-waits-show': '', onClick: () => { showSteps('changes'); renderInspector(); } })));
       }
       /** What lies over the view's upper left corner: the steps that wait, and the chosen element's measures under them. @type {HTMLElement|null} */

@@ -35,8 +35,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/ai-panel', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/icons', 'ai/providers', 'ai/agent', 'ai/write-tools', 'ai/check-tools', 'ui/bearbeta/ai-check', 'data/selection', 'data/recipes', 'data/ifc-ops', 'data/model-drafts', 'data/datasets', 'data/ifc-validation', 'api/connectors', 'api/families/opencde', 'platform/storage/idb', 'analysis/ids-presets', 'ui/bearbeta/site-map', 'ui/share/change-proposal', 'ui/share/review', 'ui/bearbeta/ai-run', 'ui/bearbeta/ai-providers', 'ai/core-words', 'data/ifc-injection', 'ai/step-writer', 'ui/bearbeta/change-steps', 'data/read-loss', 'ui/bearbeta/ai-server', 'ui/bearbeta/check-changes', 'ai/many-steps', 'ui/consent-way', 'data/change-time', 'ai/finding-words', 'ai/same-step', 'ui/bearbeta/ai-talk', 'ui/share/server-run', 'ui/bearbeta/approval-asked'],
-    (base, basic, overlays, icons, providers, agent, writeTools, checkTools, aiCheck, selection, recipes, ifcOps, drafts, datasets, validation, connectors, opencde, idb, idsPresets, siteMap, changeProposal, review, aiRun, aiProviders, coreWords, injection, stepWriter, changeSteps, readLoss, aiServer, checkChanges, many, consentWay, changeTime, findingWords, sameStep, talk, serverRun, approvalAsked) => {
+  D.define('ui/bearbeta/ai-panel', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/icons', 'ai/providers', 'ai/agent', 'ai/write-tools', 'ai/check-tools', 'ui/bearbeta/ai-check', 'data/selection', 'data/recipes', 'data/ifc-ops', 'data/model-drafts', 'data/datasets', 'data/ifc-validation', 'api/connectors', 'api/families/opencde', 'platform/storage/idb', 'analysis/ids-presets', 'ui/bearbeta/site-map', 'ui/share/change-proposal', 'ui/share/review', 'ui/bearbeta/ai-run', 'ui/bearbeta/ai-providers', 'ai/core-words', 'data/ifc-injection', 'ai/step-writer', 'ui/bearbeta/change-steps', 'data/read-loss', 'ui/bearbeta/ai-server', 'ui/bearbeta/check-changes', 'ai/many-steps', 'ui/consent-way', 'data/change-time', 'ai/finding-words', 'ai/same-step', 'ui/bearbeta/ai-talk', 'ui/share/server-run', 'ui/bearbeta/approval-asked', 'ui/bearbeta/step-checks'],
+    (base, basic, overlays, icons, providers, agent, writeTools, checkTools, aiCheck, selection, recipes, ifcOps, drafts, datasets, validation, connectors, opencde, idb, idsPresets, siteMap, changeProposal, review, aiRun, aiProviders, coreWords, injection, stepWriter, changeSteps, readLoss, aiServer, checkChanges, many, consentWay, changeTime, findingWords, sameStep, talk, serverRun, approvalAsked, stepChecks) => {
       const { h, t, i18n, replace } = base;
       const LAST_SETTING = 'ai.lastProvider';
       /** Whether a report names no element: its steps concern a layer, a unit or the like (G350). @param {any} report */
@@ -173,7 +173,7 @@
         }
         /** What the view was last given to show for the preview. @type {any} */ let shownPreview = null;
         /** The preview shown, for the panel of the same dataset in the next mode; none of a model from a server, whose precheck belongs to this one. */
-        const trial = () => (s.preview && s.preview.bytes && shownPreview && shownPreview.bytes === s.preview.bytes && !s.cde && !s.previewing && !unchecked() && !s.approving ? { preview: s.preview, shown: shownPreview, ops: JSON.stringify(s.changeset.ops) } : null);
+        const trial = () => (s.preview && s.preview.bytes && shownPreview && shownPreview.bytes === s.preview.bytes && !s.cde && !s.previewing && !unchecked() && !faulty() && !s.approving ? { preview: s.preview, shown: shownPreview, ops: JSON.stringify(s.changeset.ops) } : null);
         // What the run does now, and the question brought forward once when it comes (B-83).
         const run = aiRun.create({ onChange: () => render() });
         let shownQuestion = null;
@@ -188,7 +188,7 @@
          * traceback from the core is shown as the core's own words with the step it names, its operation in plain words and what to
          * do; the whole traceback goes to the log only.
          */
-        const failChange = (err) => {
+        const failChange = (err, /** @type {number[]|null} */ at = null) => {
           s.refusal = null; s.failed = 0; s.inWay = [];
           const raw = String((err && err.message) || err);
           const core = coreError(raw);
@@ -197,8 +197,8 @@
           s.errorAt = 'changes'; s.inWay = coreWords.networkOf(core.message, true);
           // The errors met most often in the app's language (ai/core-words), the others as the core wrote them.
           const why = coreWords.whyOf(core.message);
-          const known = i18n.has('ai.tool.' + core.tool); s.failed = Number(core.step) || 0;
-          s.error = core.step ? t(known ? 'ai.change.err.step' : 'ai.change.err.step.plain', Object.assign({ step: core.step, why }, known ? { tool: t('ai.tool.' + core.tool) } : {}))
+          const known = i18n.has('ai.tool.' + core.tool); s.failed = Number(core.step) || 0; if (at && at[s.failed - 1] !== undefined) s.failed = at[s.failed - 1] + 1;
+          s.failedWhy = why; s.error = core.step ? t(known ? 'ai.change.err.step' : 'ai.change.err.step.plain', Object.assign({ step: s.failed, why }, known ? { tool: t('ai.tool.' + core.tool) } : {}))
             : t('ai.change.err.core', { why });
           // A run whose branch is wider than its new size: the whole system can have it (G491).
           if (core.tool === 'resize_run' && /(^|: )the branch .+ is wider than /.test(core.message)) s.error += ' ' + t('ai.change.err.resize.branch');
@@ -628,35 +628,40 @@
         /** The change set on a copy of the model: the candidate drawn in 3D and the wheel's report shown. The dataset is untouched. */
         function previewNow(byItself = false) { if (!s.previewing) trying = tryNow(byItself); return trying; }
         /** The trial under way, or the last. @type {Promise<any>} */ let trying = Promise.resolve();
-        async function tryNow(byItself = false) {
+        async function tryNow(byItself = false, again = false) {
           if (s.previewing || s.busy || !s.changeset.ops.length) return;
           // One waiting to start by itself would find that it may not (a model from a server) and take this one away again.
           clearTimeout(autoTimer);
-          s.previewing = true; s.error = ''; sayFetched(); render();
-          const asked = markOf(s.changeset); const t0 = performance.now();
+          // What the core refused before is not in the picture; it stands in the list with its word until the person takes it out.
+          if (byItself !== true && !again) checks.retry(s.changeset.ops);
+          const asked = markOf(s.changeset); const t0 = performance.now(); const part = checks.drawn(asked.ops); const aside = part.ops.length < asked.n; if (!part.ops.length) return;
+          const wrong = aside ? { error: s.error, errorAt: s.errorAt, failed: s.failed } : { error: '' };
+          s.previewing = true; Object.assign(s, wrong); sayFetched(); render();
           try {
-            const out = await ifcOps.previewChangeset(options.datasetId, writeTools.toModel(s.changeset), Object.assign({ ids: building() ? await requirements() : null, changesetId: s.changeset.id, near: 'later' }, byItself === true ? { ask: false } : {}));
+            const out = await ifcOps.previewChangeset(options.datasetId, writeTools.toModel(aside ? Object.assign({}, s.changeset, { ops: part.ops }) : s.changeset), Object.assign({ ids: building() ? await requirements() : null, changesetId: s.changeset.id, near: 'later' }, byItself === true ? { ask: false } : {}));
             if (byItself === true) { if (performance.now() - t0 > AUTO.ms) tooSlow = true; } else { triedByPerson = true; tooSlow = false; }
             // A step came or went meanwhile: the preview is of another change set than the one shown.
             const now = markOf(s.changeset);
             if (gone || now.cs !== asked.cs || now.n !== asked.n || now.last !== asked.last) { s.previewing = false; if (!gone) render(); return; }
-            s.preview = { report: out.report || {}, bytes: out.bytes, server: null, kept: !!out.kept, check: out.later ? 'waiting' : '' }; held = false;
+            s.preview = { report: out.report || {}, bytes: out.bytes, server: null, kept: !!out.kept, check: out.later ? 'waiting' : '', at: aside ? part.at : null }; held = false;
             // Tried on the file as it is now: the steps rest on it from here on.
             if (s.moved && keeper) { keeper.rebase(); keeper.keep(s.changeset, s.mode, sentAs()); }
             s.moved = false;
             tellTypes(s.preview, s.changeset.ops.slice());
-            shownPreview = { bytes: out.bytes, colors: colorsOf(out.report), steps: asked.n, refs: { of: asked.cs, first: asked.ops[0], ids: new Map(((out.report && out.report.created) || []).filter((r) => r && r.ref).map((r) => [Number(r.id), String(r.ref)])), made: colorsOf(out.report).filter((g) => g.kind === 'added').flatMap((g) => g.ids) } };
+            shownPreview = { bytes: out.bytes, colors: colorsOf(out.report), steps: asked.n, refs: { of: asked.cs, first: asked.ops[0], ids: new Map(((out.report && out.report.created) || []).filter((r) => r && r.ref).map((r) => [Number(r.id), part.refs(String(r.ref))])), made: colorsOf(out.report).filter((g) => g.kind === 'added').flatMap((g) => g.ids) } };
             const drawn = s.preview;
-            try { if (options.preview) await options.preview(shownPreview); } finally { checkOf(drawn, out.later); }
+            try { if (options.preview) await options.preview(shownPreview); } finally { checkOf(drawn, out.later, asked.ops); }
             compared.previewed();
             // Nothing goes to the server before it has been tried here.
-            if (out.later) checkRun.then(() => { if (!gone && s.preview === drawn && !drawn.report.unfinished) return precheckOf(out.bytes); return null; }).catch((err) => D.log('ai-panel', 'the server\'s check', err));
+            if (aside) { /* the server is asked of steps that can all be done */ } else if (out.later) checkRun.then(() => { if (!gone && s.preview === drawn && !drawn.report.unfinished && !faulty()) return precheckOf(out.bytes); return null; }).catch((err) => D.log('ai-panel', 'the server\'s check', err));
             else await precheckOf(out.bytes);
           } catch (err) {
             // It failed on steps that are not the ones shown any more: nothing of it is said of those (G432).
             const now = markOf(s.changeset); if (gone || now.cs !== asked.cs || now.n !== asked.n || now.last !== asked.last) { D.log('ai-panel', 'a preview of steps since changed', err); s.previewing = false; if (!gone) render(); return; }
             if (byItself === true) { held = false; if (err && err.name === 'ConsentError') tooSlow = true; if (options.preview) await Promise.resolve(options.preview(null)).catch(() => {}); }
-            failChange(err); if (err && err.code === 'model.large') await onServer.tooLarge();
+            failChange(err, part.at); if (err && err.code === 'model.large') await onServer.tooLarge();
+            // A step that the core refused is told, and the others are drawn without it.
+            const k = s.failed - 1; if (coreError(String((err && err.message) || err)) && k >= 0 && k < asked.n) { checks.refuse(asked.ops, k, s.failedWhy); s.previewing = false; await tryNow(byItself, true); if (!gone) render(); return; }
           }
           s.previewing = false; render();
         }
@@ -664,14 +669,33 @@
          * What is checked of a change once it is drawn (B-437): the preview says so until it is done, and is not approved before.
          * @param {any} preview @param {(() => Promise<{report: any, failed: boolean}>)|null|undefined} later as data/ifc-ops previewChangeset gives it
          */
-        function checkOf(preview, later) {
-          if (!later) return;
+        function checkOf(preview, later, ops) {
+          const settle = (/** @type {any} */ got) => checks.settle(ops, { errors: Number(got.report.errors) || 0, why: whyOf(got.report), failed: got.failed || !!got.report.unfinished });
+          if (!later) { checkRun = settle({ report: preview.report, failed: false }); return; }
           // A model too large to be tried says so among the notes, and is not said to be checked.
-          checkRun = later().then((got) => { const { clashes } = got.report; preview.report = got.report; preview.kept = !!got.kept; preview.check = got.failed || got.report.unfinished ? 'failed' : clashes && clashes.untried ? '' : 'done'; if (!gone && s.preview === preview) render(); });
+          checkRun = later().then((got) => { const { clashes } = got.report; preview.report = got.report; preview.kept = !!got.kept; preview.check = got.failed || got.report.unfinished ? 'failed' : clashes && clashes.untried ? '' : 'done'; if (gone || s.preview !== preview) return null; render(); return settle(got); });
         }
         const CHECK_ICONS = { waiting: 'loader-circle', done: 'check', failed: 'triangle-alert' };
         /** The check under way, or the last. @type {Promise<any>} */ let checkRun = Promise.resolve();
         const unchecked = () => !!s.preview && s.preview.check === 'waiting';
+        /** What the first fault of a report is, in words. @param {any} report */
+        const whyOf = (report) => { const [one] = Number(report.errors) > 0 && Array.isArray(report.findings) ? findingWords.linesOf(report.findings) : []; return one ? String(one.line) : ''; };
+        /** The queue of the steps' checks (B-437, ui/bearbeta/step-checks): which steps are checked, which wait, and which one is at fault. */
+        const checks = stepChecks.create({
+          changed: () => { if (!gone) render(); }, key: () => `${s.changeset.id}|${datasets.contentMarker(options.datasetId)}`,
+          attempt: async (ops) => {
+            try { const { report } = await ifcOps.previewChangeset(options.datasetId, writeTools.toModel(Object.assign({}, s.changeset, { ops })), { aside: true, ask: false }); return { errors: Number(report.errors) || 0, why: whyOf(report) }; } catch (err) {
+              const core = coreError(String((err && err.message) || err)); if (core && Number(core.step)) return { errors: 1, step: Number(core.step), why: coreWords.whyOf(core.message) };
+              D.log('ai-panel', 'the search for the step at fault', err); return { errors: 0, failed: true };
+            }
+          },
+        });
+        /** The steps at fault, by their places; nothing is approved or sent while there is one. */ const atFault = () => checks.bad(s.changeset.ops); const faulty = () => atFault().length > 0;
+        /** What is said of a change set with a step at fault beside the core's own refusal, in the panel and in the strip at the view; empty without one. @param {boolean} [why] with what was found */
+        function faultText(why = false) {
+          const at = atFault(); if (!at.length) return checks.looking() ? t('changes.check.looking') : ''; const marks = checks.of(s.changeset.ops); const others = marks.filter((m) => m.state !== 'failed' && m.state !== 'rests').length;
+          return [s.error && s.errorAt === 'changes' ? '' : t('changes.check.fault', stepNumbers(at)) + (why && at.length === 1 && marks[at[0]].why ? ' ' + String(marks[at[0]].why).slice(0, 200) : ''), others ? t(marks.some((m) => m.state === 'waiting') ? 'changes.check.others.waiting' : 'changes.check.others', { n: others }) : ''].filter(Boolean).join(' ');
+        }
         let tooSlow = false; let autoTimer = 0; let fileSize = -1;
         /** The view keeps a preview's drawing though the change set has moved on (a new one is on its way). */ let held = false;
         /**
@@ -679,14 +703,14 @@
          * need nothing fetched and the model does not come from a server, whose precheck asks for the person's own press.
          */
         const mayAuto = () => {
-          if (!options.auto || !options.auto() || !triedByPerson || tooSlow || s.busy || s.approving || s.cde || s.mode !== 'change' || !s.changeset.ops.length) return false;
+          if (!options.auto || !options.auto() || !(triedByPerson || (D.has('data/python-bridge') && D.require('data/python-bridge').bridge.modelsOpen)) || tooSlow || s.busy || s.approving || s.cde || s.mode !== 'change' || !s.changeset.ops.length) return false;
           if (s.changeset.ops.some((op) => LIBRARY_STEPS.includes(op.tool) || op.tool === 'compute_quantities')) return false;
           const bridge = D.has('data/python-bridge') ? D.require('data/python-bridge').bridge : null;
           return !!bridge && (bridge.state === 'ready' || bridge.state === 'busy');
         };
         /** After a step: the preview comes by itself where it is quick, and the drawing before it stays meanwhile; else it goes. */
         async function stepped() {
-          clearTimeout(autoTimer);
+          clearTimeout(autoTimer); checks.stop();
           if (!mayAuto()) { await dropPreview(); return; }
           if (s.preview && options.preview) { held = true; await options.preview({ colors: [], keep: true }); }
           s.preview = null;
@@ -743,7 +767,7 @@
         /** Kör på servern (P-2108): the steps on the model's own server, when it says yes. Only what goes there as operations can. */
         const onServer = serverRun.change({
           state: s, ctx, datasetId: options.datasetId, render: () => { if (!gone) render(); }, log, flow,
-          busy: () => s.busy || s.previewing || s.approving || s.proposing || !!(s.proposed && !s.proposed.past), sum: () => sumOf(s.changeset.ops), know: knowServer,
+          busy: () => s.busy || s.previewing || s.approving || s.proposing || faulty() || !!(s.proposed && !s.proposed.past), sum: () => sumOf(s.changeset.ops), know: knowServer,
           held: () => (onlyNames() ? t('ai.change.propose.persons.only') : !s.opsForm ? t('serverrun.noops') : heldBack().join(' ')),
           words: async () => {
             await names.ready(s.changeset.ops); const last = s.exchanges.length ? s.exchanges[s.exchanges.length - 1].question : '';
@@ -853,7 +877,7 @@
           const report = s.preview && s.preview.report;
           const proposal = proposalOf(report);
           const cde = s.cde;
-          if (s.proposing || s.busy || !proposal || !cde) return;
+          if (s.proposing || s.busy || !proposal || !cde || faulty()) return;
           const withOps = sendsOps();
           const whole = asFile(proposal);
           const held = heldText(proposal);
@@ -981,7 +1005,7 @@
           if (unchecked()) { const mine = s.preview; await checkRun; if (gone || s.preview !== mine) return; }
           if (s.preview && s.preview.report.unfinished) return; // what was never tried is not approved: it is previewed anew
           const report = s.preview && s.preview.report; const shown = s.preview;
-          if (s.approving || s.busy || !report || Number(report.errors) > 0) return;
+          if (s.approving || s.busy || !report || Number(report.errors) > 0 || faulty()) return;
           const n = deletions(); const loose = s.changeset.ops.filter((op) => LOOSE.includes(op.tool)); const sets = new Set(loose.flatMap((op) => (op.tool === 'remove_psets' ? op.psets || [] : []))).size;
           const asked = n ? t(loose.length ? 'ai.change.confirm.both' : 'ai.change.confirm.delete', { n: i18n.formatNumber(n) }) : sets ? t('ai.change.confirm.sets', { n: sets }) : loose.length ? t('ai.change.confirm.properties') : '';
           if (asked && !(await overlays.dialog.confirm(asked, { okLabel: t('ai.change.confirm.ok'), danger: true }))) return;
@@ -1181,7 +1205,8 @@
           const apart = !!options.changesApart;
           // What each step did in IFC (phase 3 g): the preview's records by step number, step 0 the work after the steps.
           const records = report && Array.isArray(report.steps) ? report.steps.filter((r) => r && typeof r === 'object') : [];
-          const byStep = new Map(records.filter((r) => Number(r.step) > 0).map((r) => [Number(r.step), r]));
+          const byStep = new Map(records.filter((r) => Number(r.step) > 0).map((r) => [s.preview.at ? s.preview.at[Number(r.step) - 1] + 1 : Number(r.step), r]));
+          const known = checks.of(cs.ops); const marks = report || known.some((m) => m.state !== 'waiting') ? known : []; const fault = faultText();
           const after = records.filter((r) => Number(r.step) === 0).pop();
           return h('div', { class: 'dm-stack-sm', 'data-ai-changeset': '' },
             // Apart the card is the model view's section Ändringar (B-154), whose heading, count and tip say what the card's head did.
@@ -1195,9 +1220,10 @@
             cs.ops.length ? h('ol', { class: 'dm-list dm-xs dm-wrap-anywhere', 'data-ai-changes': '' }, stepRows((op, i) => h('li', { value: String(i + 1), class: writeTools.DELETES.includes(op.tool) ? 'dm-small dm-error' : 'dm-small' },
               names.line(op, cs.ops), ' ', ...changeSteps.marks(op), changeSteps.whole(op),
               basic.button({ label: t('changes.step.drop', { step: i18n.formatNumber(i + 1) }), icon: 'x', 'icon-only': '', size: 'sm', variant: 'ghost', disabled: s.busy || s.previewing || s.approving || s.proposing, title: t('changes.step.drop', { step: i18n.formatNumber(i + 1) }), 'data-changes-step-drop': String(i + 1), onClick: () => { dropStep(i).catch((err) => failChange(err)); } }),
-              ifcOf(byStep.get(i + 1))))) : h('p', { class: 'dm-help dm-xs', text: t('ai.change.empty') }),
+              changeSteps.checked(marks[i]), ifcOf(byStep.get(i + 1))))) : h('p', { class: 'dm-help dm-xs', text: t('ai.change.empty') }),
             cs.ops.length && after ? ifcOf(after, t('changes.ifc.after')) : null,
             options.offers ? options.offers(cs.ops) : null,
+            fault ? h('p', { class: faulty() ? 'dm-error dm-small' : 'dm-help dm-xs', role: 'status', 'data-changes-fault': atFault().map((i) => i + 1).join(','), text: fault }) : null,
             report ? h('div', { class: 'dm-stack-sm', 'data-ai-report': '' },
               h('p', { class: 'dm-small', text: t(none(report) ? 'ai.change.report.other' : 'ai.change.report', { created: i18n.formatNumber((report.created || []).length), changed: i18n.formatNumber((report.changed || []).length), deleted: i18n.formatNumber((report.deleted || []).length) }) }),
               s.preview.check ? h('p', { class: s.preview.check === 'failed' ? 'dm-warn dm-small' : 'dm-help dm-xs', role: 'status', 'data-changes-check': s.preview.check }, icons.icon(CHECK_ICONS[s.preview.check]), ' ', t('changes.check.' + s.preview.check)) : null,
@@ -1232,11 +1258,11 @@
             timeLine(cs, s.preview),
             h('div', { class: 'dm-row-wrap dm-row-stuck', 'data-ai-change-buttons': '' },
               basic.button({ label: t('ai.change.preview'), icon: 'eye', size: 'sm', loading: s.previewing, disabled: !cs.ops.length || s.busy, title: t('ai.change.preview.hint'), 'data-ai-preview': '', onClick: () => previewNow() }),
-              basic.button({ label: t('ai.change.approve'), icon: 'check', size: 'sm', loading: s.approving, disabled: !cs.ops.length || errors > 0 || s.busy || s.previewing || unchecked() || !!(report && report.unfinished) || (!report && !ownSteps()), title: t(unchecked() ? 'changes.check.waiting' : report ? 'ai.change.approve.hint' : ownSteps() ? 'rita.strip.approve.tip' : 'ai.change.approve.first'), 'data-ai-approve': '', onClick: () => { void approveAtView(); } }),
+              basic.button({ label: t('ai.change.approve'), icon: 'check', size: 'sm', loading: s.approving, disabled: !cs.ops.length || errors > 0 || faulty() || s.busy || s.previewing || unchecked() || !!(report && report.unfinished) || (!report && !ownSteps()), title: t(unchecked() ? 'changes.check.waiting' : report ? 'ai.change.approve.hint' : ownSteps() ? 'rita.strip.approve.tip' : 'ai.change.approve.first'), 'data-ai-approve': '', onClick: () => { void approveAtView(); } }),
               linked && s.canPropose === false ? h('p', { class: 'dm-help dm-xs', 'data-ai-propose-role': '', text: t('ai.change.propose.role.none') }) : null,
               // Shown, and disabled with the reason, as soon as the model is a server document: the proposal needs a preview first.
               linked && s.noProposals && s.canPropose !== false ? h('p', { class: 'dm-help dm-xs', 'data-ai-propose-unsupported': '', text: t('ai.change.propose.unsupported') }) : null,
-              linked && s.canPropose !== false && !s.noProposals ? basic.button({ label: t('ai.change.propose'), icon: 'share-2', size: 'sm', loading: s.proposing, disabled: !proposal || unchecked() || !!report.unfinished || !canGo(proposal) || s.busy || !!(s.proposed && !s.proposed.past) || alreadySent(), title: alreadySent() ? t('ai.change.propose.sent', { title: s.proposed.title }) : proposal ? t('ai.change.propose.hint') : t('ai.change.propose.first'), 'data-ai-propose': '', onClick: D.require('ui/sign-in').onPress(s.cde && s.cde.connectorId, () => proposeNow()) }) : null,
+              linked && s.canPropose !== false && !s.noProposals ? basic.button({ label: t('ai.change.propose'), icon: 'share-2', size: 'sm', loading: s.proposing, disabled: !proposal || faulty() || unchecked() || !!report.unfinished || !canGo(proposal) || s.busy || !!(s.proposed && !s.proposed.past) || alreadySent(), title: alreadySent() ? t('ai.change.propose.sent', { title: s.proposed.title }) : proposal ? t('ai.change.propose.hint') : t('ai.change.propose.first'), 'data-ai-propose': '', onClick: D.require('ui/sign-in').onPress(s.cde && s.cde.connectorId, () => proposeNow()) }) : null,
               basic.button({ label: t('ai.change.reject'), icon: 'x', size: 'sm', variant: 'ghost', disabled: !cs.ops.length || s.busy, title: t('ai.change.reject.hint'), 'data-ai-reject': '', onClick: rejectAsked })),
             s.previewing ? fetchEl : null,
             // Why Föreslå på servern is grey, where a finger reads it too and not only in the button's tip (P-2434).
@@ -1376,7 +1402,7 @@
         function destroy() { release(); keepDraft(); gone = true; leaves(); if (wanted) approvalAsked.pass(options.datasetId, wanted, looks); onServer.destroy(); if (options.keepTalk) talk.keep(options.datasetId, s); compared.destroy(); clearTimeout(autoTimer); clearTimeout(movedTimer); unfetch.forEach((off) => { if (off) off(); }); unwatch(); unsubscribe(); keys.destroy(); cancel(); run.stop(); site.destroy(); if (s.preview && options.preview) { s.preview = null; Promise.resolve(options.preview(null)).catch(() => {}); } }
         load().then(render);
         return { el, changesEl, destroy, render, state: s, /** Whether the checks before and after an approval are still shown (G379). */ comparing: () => compared.state.approved && !!compared.state.got, stepText: (op) => names.text(op, s.changeset.ops),
-          /** The last step's words, with the names read first. */ lastWords: async () => { const op = s.changeset.ops[s.changeset.ops.length - 1]; if (!op) return ''; await names.ready([op]); return names.text(op, s.changeset.ops); }, run, check, site, ask: (question) => { s.question = question; return askNow(); }, sendBack, attach: (list) => { s.attachments = s.attachments.concat(list || []); render(); }, addFacts, mark, load, /** Until what is checked after the drawing is done too. */ preview: async () => { await previewNow(); await checkRun; }, approve: approveNow, approveAtView, ownSteps, rejectAsked, reject: rejectNow, propose: proposeNow, approveOnServer: flow.approve, resolveConflicts: flow.resolve, setMode: (m) => { s.mode = MODES.includes(m) ? m : 'ask'; render(); },
+          /** The last step's words, with the names read first. */ lastWords: async () => { const op = s.changeset.ops[s.changeset.ops.length - 1]; if (!op) return ''; await names.ready([op]); return names.text(op, s.changeset.ops); }, run, check, site, ask: (question) => { s.question = question; return askNow(); }, sendBack, attach: (list) => { s.attachments = s.attachments.concat(list || []); render(); }, addFacts, mark, load, /** Until what is checked after the drawing is done too. */ preview: async () => { await previewNow(); await checkRun; }, approve: approveNow, approveAtView, ownSteps, faultText, atFault, /** Whether the step at fault is still looked for. */ looking: () => checks.looking(), dropStep: (/** @type {number} */ at) => dropStep(at).catch((err) => failChange(err)), rejectAsked, reject: rejectNow, propose: proposeNow, approveOnServer: flow.approve, resolveConflicts: flow.resolve, setMode: (m) => { s.mode = MODES.includes(m) ? m : 'ask'; render(); },
           /** A step made by hand (ui/bearbeta/model-tools) in the same change set as the AI's: write-tools' result, and the preview dropped. */
           add: (name, given, app) => { knowCde().then(() => { if (!s.busy) render(); }); const args = sameStep.rest(s.changeset.ops, name, given); if (!args) return { error: t('ai.steps.already', { n: 1 }) }; const out = writeTools.call(s.changeset, name, args, app || { by: 'hand' }); if (!out.error) stepped().catch((err) => failChange(err)); render(); return out; },
           /** The change set's steps are these from now on (ui/bearbeta/step-variants): a variant of one of them, as many refs as before or the last. False while something runs. @param {any[]} ops */

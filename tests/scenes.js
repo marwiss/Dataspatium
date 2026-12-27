@@ -379,6 +379,22 @@
           const out = await going; if (!out.ok) throw new Error(out.error); await until(() => D.require('data/ai-marks').of(ds.id), 'the marks'); await wait(2500); await shot('markerad'); q('[data-ai-open]').click(); await until(() => q('[data-ai-entry="change_model"]'), 'the log'); await wait(500); await shot('loggen');
         } finally { [bridge.runIfcChangeset, bridge.state] = keep; }
       } },
+      // Three walls drawn one after another: before the checks are done, and with the second at fault (B-437).
+      { name: 'kontroll-ko', async run() {
+        const m = D.require('tests/fixtures/small-ifc').start({ name: 'Kvarnen.ifc' }); const wall = (n, x, y, w, d) => m.add(`IFCWALL('${m.G()}',$,'${n}',$,$,#${m.place(x, y)},#${m.box(w, d, 2.5)},$,$)`);
+        m.contain(m.storeys[0], [wall('Vägg A', 0, 0, 9, 0.2), wall('Vägg B', 0, 0, 0.2, 5), wall('Vägg C', 8.8, 0, 0.2, 5)]); await s.app(); await D.ensure(['flows', 'ai', 'engines', 'draw', 'bearbeta'], () => null); const ds = await s.model(await m.file().text(), 'Kvarnen A-modell');
+        const names = ['Vägg D', 'Vägg E', 'Vägg F']; const made = names.map((n, i) => wall(n, 2 + i * 2.2, 0, 0.1, 5)); m.contain(m.storeys[0], made); const candidate = new Uint8Array(await m.file().arrayBuffer()); const { bridge } = D.require('data/python-bridge'); const keep = [bridge.runIfcChangeset, bridge.state]; let checked = () => {};
+        bridge.runIfcChangeset = async (changes, _file, o) => {
+          const bad = changes.some((c) => c.name === 'Vägg E'); const created = changes.map((c) => ({ id: made[names.indexOf(c.name)], ifc_class: 'IfcWall', name: c.name })); const info = { elements: 6, entities: 1, file: 'Kvarnen.ifc', operations: changes.length, created, changed: [], deleted: [] };
+          const whole = Object.assign({}, info, { findings: bad ? [{ level: 'error', message: 'Väggen har ingen höjd', ifc_class: 'IfcWall', id: made[1] }] : [], errors: bad ? 1 : 0 });
+          return o && o.first ? { bytes: candidate.slice(), info: Object.assign({ begun: 'x' }, info), log: [], rest: async () => { await new Promise((r) => { checked = () => r(0); }); return whole; } } : { bytes: candidate.slice(), info: whole, log: [] };
+        };
+        try {
+          bridge.state = 'ready'; await s.open(ds); const step = (name, i) => ({ tool: 'create_wall', args: { storey: null, start: [2 + i * 2.2, 0], end: [2 + i * 2.2, 5], thickness: 0.1, height: 2.5, type: null, load_bearing: null, status: null, name, base: null, partition: false } });
+          D.shell.store.set({ openModelAi: { datasetId: ds.id, mode: 'change', steps: names.map(step) } }); await until(() => q('[data-ai-preview]'), 'the steps'); press('[data-ai-preview]'); await until(() => q('[data-model-waits-said="checking"]'), 'drawn and not checked', 60000); await wait(1500); await shot('fore-kontrollen');
+          checked(); await until(() => q('[data-model-waits-drop]') && q('[data-step-check="failed"]'), 'the step at fault', 30000); await wait(800); await shot('underkand');
+        } finally { checked(); [bridge.runIfcChangeset, bridge.state] = keep; }
+      } },
       { name: 'ai-chatten', async run() {
         await s.app(); const bridge = D.require('api/bridge'); const store = D.shell.store; const json = (o) => ({ ok: true, status: 200, json: async () => o }); let polls = 0;
         bridge.setTransport(async (url) => { const at = new URL(url).pathname; if (at === '/pair') return json({ token: 'prov' }); if (at === '/chat') return json({ url: 'http://127.0.0.1:8765/mcp', key: 'prov' }); if (at === '/commands/next') { polls++; await wait(400); return json({ clients: polls > 2 ? ['Claude Code'] : [] }); } return json({ name: 'Brygga', version: '2.15.0', platform: 'windows', kinds: ['access'], commands: true }); });
