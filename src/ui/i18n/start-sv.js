@@ -5400,6 +5400,7 @@
     'import.formats.archive': 'ZIP och gzip med filer som appen läser',
     'import.formats.group.archives': 'Arkiv',
     'import.err.zip': 'ZIP-filen går inte att läsa (dess innehållsförteckning saknas eller är skadad).',
+    'import.err.zip.large': 'ZIP-filen öppnas inte. Den är på {packed} men blir mer än {max} när den packas upp, och det kan fylla webbläsarens minne. Om du litar på filen kan du packa upp den på datorn och läsa in filerna därifrån.',
     'import.err.zip.zip64': 'ZIP-filen är i formatet ZIP64 (större än 4 GB eller med fler än 65 535 filer), som appen inte läser. Packa upp den på datorn och välj filerna.',
     'import.err.zip.encrypted': '{name} är krypterad i ZIP-filen och kan inte läsas.',
     'import.err.zip.method': '{name} är packad på ett sätt som appen inte läser (bara lagrad och deflate). Packa om ZIP-filen.',

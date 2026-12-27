@@ -5313,6 +5313,7 @@
     'import.formats.archive': 'ZIP und gzip mit Dateien, die die App liest',
     'import.formats.group.archives': 'Archive',
     'import.err.zip': 'Die ZIP-Datei ist nicht lesbar (ihr Verzeichnis fehlt oder ist beschädigt).',
+    'import.err.zip.large': 'Die ZIP-Datei wird nicht geöffnet. Sie ist {packed} groß, wird entpackt aber größer als {max}, und das kann den Speicher des Browsers füllen. Wenn Sie der Datei vertrauen, können Sie sie auf dem Computer entpacken und die Dateien von dort einlesen.',
     'import.err.zip.zip64': 'Die ZIP-Datei hat das Format ZIP64 (größer als 4 GB oder mehr als 65 535 Dateien), das die App nicht liest. Auf dem Computer entpacken und die Dateien wählen.',
     'import.err.zip.encrypted': '{name} ist in der ZIP-Datei verschlüsselt und nicht lesbar.',
     'import.err.zip.method': '{name} ist auf eine Art gepackt, die die App nicht liest (nur gespeichert und Deflate). Die ZIP-Datei neu packen.',

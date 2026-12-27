@@ -379,7 +379,7 @@
      * @returns {Promise<{version: string, project: {name: string, id: string}|null, extensions: any, topics: any[], comments: any[], viewpoints: any[], components: any[], snapshots: Array<{topic_guid: string, viewpoint_guid: string, bytes: Uint8Array, type: string}>, documents: Array<{guid: string, filename: string, description: string|null, bytes: Uint8Array|null}>}>}
      */
     async function read(bytes) {
-      let entries; try { entries = await zip.readZip(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)); } catch (err) { D.log('bcf', err); throw new Error(D.t('bcf.err.notzip')); }
+      let entries; try { entries = await zip.readZip(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)); } catch (err) { D.log('bcf', err); if (/** @type {any} */ (err).tooLarge) throw err; throw new Error(D.t('bcf.err.notzip')); }
       const names = Object.keys(entries);
       const byLower = new Map(lowerAll(names).map((n, i) => [n, names[i]]));
       const entry = (path) => entries[path] || entries[byLower.get(String(path).toLowerCase()) || ''] || null;

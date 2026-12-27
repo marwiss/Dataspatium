@@ -160,6 +160,21 @@
     }, 420000);
   }
 
+  test('recipe SQL: the SQL of a time series step gives the table the step gives (P-3228)', async (assert) => {
+    const wrong = [];
+    for (const [op, params, table] of CASES.filter((c) => /^ts_/.test(c[0]) && c[0] !== 'ts_seasonal' && !c[3])) {
+      const make = async () => { const meta = await datasets.create({ name: 'SQL och steget', columns: (table || TABLE).columns.map(([name, type]) => ({ name, type, label: name })), rows: (table || TABLE).rows }); return meta.id; };
+      const a = await make(); const b = await make();
+      try {
+        const own = await datasets.ensureOpen(b); await own.engine.execMany(ops.get(op).toSQL(params, ops.makeContext(own.engine, own.columns))); await recipes.apply(a, op, JSON.parse(JSON.stringify(params)));
+        const read = async (id) => { const h = await datasets.ensureOpen(id); const r = await h.engine.exec('select * from data order by rowid'); return r[0] ? [r[0].columns, r[0].values] : []; };
+        const [step, sql] = [await read(a), await read(b)]; if (JSON.stringify(step) !== JSON.stringify(sql)) wrong.push(`${op} ${JSON.stringify(params)}: ${JSON.stringify(step).slice(0, 300)}, in SQL ${JSON.stringify(sql).slice(0, 300)}`);
+      } catch (err) { wrong.push(`${op} ${JSON.stringify(params)}: ${/** @type {any} */ (err).message}`); } finally { await datasets.remove(a); await datasets.remove(b); }
+    }
+    assert.equal(wrong.length, 0, wrong.length + ' differ: ' + wrong.join(' || ').slice(0, 4000));
+    return 'ok';
+  }, 120000);
+
   test('recipe R: a change by hand reaches the same row in R as in the app after rows have gone, moved and come', async (assert) => {
     const edit = (rowid, value) => ['edit_cell', { rowid, column: 'namn', value }];
     const { app, r, code } = await both([

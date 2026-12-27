@@ -64,21 +64,22 @@
     define({
       id: 'ts_aggregate', group: 'timeseries',
       params: [periodParam, { name: 'to', type: 'select', required: true, options: ['quarter', 'year', 'month'] }, { name: 'columns', type: 'columns', required: true, kinds: NUMERIC }, { name: 'how', type: 'select', required: true, options: ['sum', 'mean', 'last', 'min', 'max'] }, groupParam],
+      /** The rows of the new table, for the step and its SQL: the last value is that of the row with the latest period, and a period that cannot be read is left out. */
+      select(p, values) {
+        const groups = list(p.groups).map(q); const period = `dm_period(${q(p.period)}, ${lit(p.to)})`; const by = [period].concat(groups).join(', ');
+        const fn = { sum: 'sum', mean: 'avg', min: 'min', max: 'max' }[p.how];
+        const selects = [`${period} as ${q(p.period)}`].concat(groups, values.map((v) => (p.how === 'last' ? `${q(v)} as ${q(v)}` : `${fn}(${q(v)}) as ${q(v)}`)), p.how === 'last' ? [`max(${key(p.period)}) as __dm_last`] : []);
+        return `select ${selects.join(', ')} from data where ${period} is not null group by ${by} order by ${by}`;
+      },
       /** The table becomes one row per coarser period and group. */
       async apply(ctx, p) {
         const groups = list(p.groups);
         const values = list(p.columns).filter((c) => { const col = ctx.column(c); return col && NUMERIC.includes(col.type); });
         if (!values.length) throw new Error(D.t('op.ts.err.values'));
-        const fn = { sum: 'sum', mean: 'avg', min: 'min', max: 'max' }[p.how];
-        const pcol = q(p.period);
-        const selects = [`dm_period(${pcol}, ${lit(p.to)}) as ${q(p.period)}`].concat(groups.map(q), values.map((v) => (p.how === 'last' ? `${q(v)} as ${q(v)}` : `${fn}(${q(v)}) as ${q(v)}`)));
-        const last = p.how === 'last' ? `, max(${key(p.period)}) as __dm_last` : '';
-        const where = `where dm_period(${pcol}, ${lit(p.to)}) is not null`;
         const keep = [p.period].concat(groups, values);
-        const by = [`dm_period(${pcol}, ${lit(p.to)})`].concat(groups.map(q)).join(', ');
         await ctx.engine.execMany([
           'drop table if exists __dm_new',
-          `create table __dm_new as select ${selects.join(', ')}${last} from data ${where} group by ${by} order by ${by}`,
+          `create table __dm_new as ${this.select(p, values)}`,
           'drop table data',
           `create table data (${keep.map((c) => { const col = ctx.column(c); return `${q(c)} ${c === p.period ? 'TEXT' : types.sqlType(col.type === 'integer' && p.how === 'mean' ? 'number' : col.type)}`; }).join(', ')})`,
           `insert into data (${keep.map(q).join(', ')}) select ${keep.map(q).join(', ')} from __dm_new`,
@@ -88,10 +89,7 @@
         return { rows: await count(ctx), columns: keep.length };
       },
       toSQL(p) {
-        const groups = list(p.groups); const values = list(p.columns);
-        const fn = { sum: 'SUM', mean: 'AVG', min: 'MIN', max: 'MAX', last: 'MAX' }[p.how];
-        const by = [`dm_period(${q(p.period)}, ${lit(p.to)})`].concat(groups.map(q)).join(', ');
-        return [`CREATE TABLE __dm_new AS SELECT dm_period(${q(p.period)}, ${lit(p.to)}) AS ${q(p.period)}, ${groups.map(q).concat(values.map((v) => `${fn}(${q(v)}) AS ${q(v)}`)).join(', ')} FROM data GROUP BY ${by};`, 'DROP TABLE data;', 'ALTER TABLE __dm_new RENAME TO data;'];
+        return [`CREATE TABLE __dm_new AS ${this.select(p, list(p.columns))};`].concat(p.how === 'last' ? ['ALTER TABLE __dm_new DROP COLUMN __dm_last;'] : [], ['DROP TABLE data;', 'ALTER TABLE __dm_new RENAME TO data;']);
       },
       toR(p) {
         const period = `df[[${rstr(p.period)}]]`; const by = rnames([p.period].concat(list(p.groups)));

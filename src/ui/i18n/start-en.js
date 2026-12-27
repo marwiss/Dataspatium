@@ -5400,6 +5400,7 @@
     'import.formats.archive': 'ZIP and gzip with files the app reads',
     'import.formats.group.archives': 'Archives',
     'import.err.zip': 'The ZIP file cannot be read (its directory is missing or damaged).',
+    'import.err.zip.large': 'The ZIP file is not opened. It is {packed} but becomes more than {max} when it is unpacked, which could fill the browser\'s memory. If you trust the file, you can unpack it on the computer and read the files from there.',
     'import.err.zip.zip64': 'The ZIP file is in the ZIP64 format (larger than 4 GB or with more than 65,535 files), which the app does not read. Unpack it on the computer and choose the files.',
     'import.err.zip.encrypted': '{name} is encrypted in the ZIP file and cannot be read.',
     'import.err.zip.method': '{name} is packed in a way the app does not read (only stored and deflate). Pack the ZIP file again.',
