@@ -130,6 +130,15 @@
         const cmd = kindView && kindView.commands ? kindView.commands().find((x) => x.id === id) : null;
         if (cmd) cmd.run();
       }
+      /** A command of the model's view from where that view is not: it is opened, and the command run once it can be. @param {any} ds @param {string} id */
+      async function inView(ds, id) {
+        await openIn.open(ctx, ds.id, undefined, 'look'); let cmd = /** @type {any} */ (null);
+        for (let i = 0; i < 400 && store.get().selectedId === ds.id; i++) { cmd = kindView && kindView.commands && currentId === ds.id ? kindView.commands().find((x) => x.id === id) : null; if (cmd && !cmd.off) { cmd.run(); return; }
+          // The table was left standing in the view's place.
+          if (i === 40 && showTable && slots && currentId === ds.id && kinds.ownView(ds)) { viewId = kinds.ownView(ds); showTable = false; renderMain(ds); }
+          await new Promise((r) => setTimeout(r, 50)); }
+        if (cmd) ui.toast.show(cmd.off, { kind: 'info' });
+      }
       /** Rita with the tool of a command in hand. @param {string} id */
       const drawWith = (id) => { const ds = current(); kept.stay(); return ds ? openIn.open(ctx, ds.id, { openModelBuild: { datasetId: ds.id, tool: id.slice(TOOL.length) } }) : null; };
       /**
@@ -334,9 +343,11 @@
             const model = !!ds && ds.kind === 'model'; const ready = model && openIn.hasRita() && !kinds.isDxf(ds) && openIn.drawable(ds);
             // Without Rita the tools are the model view's own, listed while it shows.
             cmds.push(...D.require('ui/bearbeta/model-view').paletteTools(ready ? '' : t(!model ? 'palette.off.model' : openIn.hasRita() ? 'palette.off.ifc' : 'palette.off.view')).map((c) => (ready ? Object.assign(c, { run: () => drawWith(c.id) }) : c)));
+            const seen = model && !kinds.isDxf(ds); cmds.push(...D.require('ui/bearbeta/model-view').paletteHead(seen ? '' : t(!model ? 'palette.off.model' : 'palette.off.ifc')).map((/** @type {any} */ c) => (seen ? Object.assign(c, { run: () => inView(ds, c.id) }) : c)));
           }
           if (!ds) {
             for (const g of dialogs.shownGroups('table')) for (const id of g.ops) cmds.push({ id: 'op:' + id, label: t('op.' + id), off: t('palette.off.dataset'), group: t('palette.group.ops'), icon: 'wand-sparkles', keywords: [t('op.group.' + g.id)], ...findOp(id) });
+            cmds.push({ id: 'undo', label: t('common.undo'), off: t('palette.off.dataset'), group: t('palette.group.ops'), icon: 'undo-2' });
             for (const [id, icon] of [['rules', 'circle-alert'], ['profile', 'circle-check']]) cmds.push({ id, label: t('bearbeta.' + id), off: t('palette.off.dataset'), group: t('palette.group.ops'), icon });
             return cmds;
           }

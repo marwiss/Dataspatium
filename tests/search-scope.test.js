@@ -86,17 +86,41 @@
     } finally { p.shell.palette.close(); await p.leave(); await datasets.remove(big.id); await back(); }
   }, 90000);
 
+  test('search scope: a hundred everyday words, in the three languages, give the right command first with a model chosen, and an answer with a table or nothing chosen; excel and pdf give both to open and to save (B-439)', async (assert) => {
+    const back = await fresh(); const { WORDS } = D.require('tests/fixtures/palette-words'); const i18n = D.require('ui/i18n'); const lang = i18n.language(); const p = await person.start(); const wrong = /** @type {string[]} */ ([]); let asked = 0;
+    const house = await p.shell.ctx.services.importer.run(new File([D.require('tests/fixtures/drawing-house').ifcText({})], 'hus.ifc'), {}, null, 'Huset'); const table = await towns('Tabellen', ['Ett']);
+    try {
+      await until(() => [house.id, table.id].every((id) => p.shell.store.get().datasets.some((/** @type {any} */ d) => d.id === id)), 'the datasets'); for (const m of ['bearbeta', 'kontrollera', 'analysera', 'visualisera', 'exportera', 'dela', 'hantera', 'soka', 'inhamta', 'rita']) await p.shell.loadMode(m); await p.mode('hantera');
+      for (const [state, id] of /** @type {Array<[string, string|null]>} */ ([['a model', house.id], ['a table', table.id], ['nothing', null]])) {
+        p.shell.store.set({ selectedId: id }); await wait(300);
+        for (const [i, code] of ['sv', 'en', 'de'].entries()) {
+          await i18n.loadLanguage(code); i18n.setLanguage(code, { persist: false }); await p.shell.palette.open();
+          for (const row of WORDS) {
+            write(row[i]); asked += 1; const got = p.shell.palette.current().map((/** @type {any} */ c) => c.id); const one = (/** @type {string} */ want, /** @type {string[]} */ ids) => ids.some((x) => want.split('|').some((w) => (w.endsWith(':') ? x.startsWith(w) : x === w)));
+            const want = row[3]; const ok = !want ? got.every((/** @type {string} */ x) => x === 'data:try') : state !== 'a model' ? got.length && got[0] !== 'data:try' : want.split('+').every((w) => one(w, got.slice(0, want.includes('+') ? 4 : 1)));
+            if (!ok) wrong.push(`${state} ${code} ${row[i]}: ${got.slice(0, 3).join(', ') || 'nothing'}`);
+          }
+          p.shell.palette.close();
+        }
+      }
+      assert.deepEqual(wrong, [], 'the first answers');
+    } finally { i18n.setLanguage(lang, { persist: false }); p.shell.palette.close(); await p.leave(); await datasets.remove(house.id); await datasets.remove(table.id); await back(); }
+    return asked + ' words asked';
+  }, 180000);
+
   test('search scope: what the palette could not find leads all the way: a check, an analysis, a format, a tab of Dela, the history, the trash and a setting (B-439)', async (assert) => {
     const back = await fresh(); const p = await person.start(); const house = await p.shell.ctx.services.importer.run(new File([D.require('tests/fixtures/drawing-house').ifcText({})], 'hus.ifc'), {}, null, 'Huset'); const id = house.id || house.ids[0]; const center = (/** @type {string} */ s) => p.root.querySelector('.dm-center ' + s);
     const run = async (/** @type {string} */ what) => { const c = (await p.shell.palette.collect()).find((/** @type {any} */ x) => x.id === what); assert.ok(c, what + ' is listed'); assert.ok(!c.off, what + ': ' + c.off); await c.run(); };
     try {
       await until(() => p.shell.store.get().datasets.some((/** @type {any} */ d) => d.id === id), 'the model'); p.shell.store.set({ selectedId: id }); for (const m of ['kontrollera', 'analysera', 'exportera', 'dela', 'hantera']) await p.shell.loadMode(m);
-      await run('check:rooms'); await until(() => p.shell.store.get().mode === 'kontrollera' && p.root.querySelector('[data-kontrollera-model] [aria-selected="true"] [data-check-open="rooms"], [data-kontrollera-model] [data-check-open="rooms"][aria-selected="true"]'), 'the check Rum chosen');
+      await run('check:rooms'); await until(() => p.shell.store.get().mode === 'kontrollera' && p.root.querySelector('[data-kontrollera-model] .dm-tree-current [data-check-open="rooms"]'), 'the check Rum chosen');
       await run('check:clash'); await until(() => p.shell.store.get().openModelTool && p.shell.store.get().openModelTool.tool === 'clash' && center('dm-tabs, [data-clash], .dm-card'), 'the clashes');
       await run('analysis:model:energy'); await until(() => p.shell.store.get().mode === 'analysera' && Array.from(p.root.querySelectorAll('.dm-center [role="tab"][aria-selected="true"]')).some((x) => /** @type {any} */ (x).textContent.trim() === t('model.tool.energy')), 'Energi');
       await run('export:format:model-ifczip'); await until(() => p.shell.store.get().mode === 'exportera' && Array.from(p.root.querySelectorAll('.dm-center dm-select')).some((x) => /** @type {any} */ (x).value === 'model-ifczip'), 'the format chosen');
       await run('share:share'); await until(() => p.shell.store.get().mode === 'dela' && Array.from(p.root.querySelectorAll('.dm-center [role="tab"][aria-selected="true"]')).some((x) => /** @type {any} */ (x).textContent.trim() === t('dela.tabs.share')), 'Delningsmeny');
       await run('dataset-page:log'); await until(() => p.shell.store.get().mode === 'hantera' && Array.from(p.root.querySelectorAll('.dm-center [role="tab"][aria-selected="true"]')).some((x) => /** @type {any} */ (x).textContent.trim() === t('datasets.log')), 'Historik');
+      await run('model-head:data:schedule4d'); await until(() => p.shell.store.get().mode === 'bearbeta' && center('[data-schedule4d]'), 'Tidplan, from another mode', 40000);
+      await run('hantera:flows'); await until(() => p.shell.store.get().mode === 'hantera' && p.shell.store.get().selectedId === '__flows', 'Flöden'); p.shell.store.set({ selectedId: id });
       await run('trash'); await until(() => { const e = document.activeElement; return e && e.closest('[data-node="trash"]') || p.root.querySelector('.dm-left [data-node="trash"]'); }, 'the trash in the tree');
       await run('setting:backup'); await until(() => { const c = center('[data-settings="backup"]'); return c && document.activeElement === c; }, 'the backup in view');
     } finally { await p.leave(); await datasets.remove(id); await back(); }

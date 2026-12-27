@@ -767,7 +767,7 @@
       /** The analyses as commands (B-439): the model's, and those of the tabs that have something to do for the dataset chosen. */
       async function toolCommands() {
         const ds = selectedDataset(); const lead = t('analysera.palette', { tool: '' }); const model = !!ds && ds.kind === 'model' && kinds.shown(ds);
-        const make = (/** @type {string} */ id, /** @type {string} */ name, /** @type {string} */ off, /** @type {() => any} */ run) => ({ id: 'analysis:' + id, label: t('analysera.palette', { tool: name }), lead, group: t('palette.group.analyses'), icon: 'ruler', keywords: [t('mode.analysera')], hint: off || !ds ? '' : ds.name, off, run });
+        const make = (/** @type {string} */ id, /** @type {string} */ name, /** @type {string} */ off, /** @type {() => any} */ run) => ({ id: 'analysis:' + id, label: t('analysera.palette', { tool: name }), lead, group: t('palette.group.analyses'), icon: 'ruler', keywords: [t('mode.analysera')], hint: off || !ds ? '' : ds.name, off, place: 50, run });
         const out = modelPanelModule.IFC_TOOLS.filter((/** @type {string} */ id) => !modelPanelModule.CHECK_TOOLS.includes(id) && D.require('data/country').shows('model-tool:' + id) && (id !== 'road' || modelPanelModule.lined(ds)) && (!model || !kinds.isDxf(ds) || modelPanelModule.DXF_TOOLS.includes(id)))
           .map((/** @type {string} */ id) => make('model:' + id, modelPanelModule.toolText(id), model ? '' : t('palette.off.model'), () => { store.set({ openModelTool: { datasetId: /** @type {any} */ (ds).id, tool: id } }); return shell.activate('analysera'); }));
         for (const [at, panel, key] of FAMILIES) {

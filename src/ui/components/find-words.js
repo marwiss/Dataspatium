@@ -45,7 +45,7 @@
           if (best && !by.includes(best)) by.push(best);
         }
       }
-      const whole = !tokens.length ? 0 : own.trim() === typed ? 0.75 : words.includes(typed) ? 0.5 : 0;
+      const whole = !tokens.length ? 0 : (own.trim() === typed ? 1 : 0) + (words.includes(typed) ? 1.75 : 0);
       return { score: named && tokens.length ? score + whole + NAMED : score, by, named };
     }
     /**

@@ -45,8 +45,7 @@
         const p = state.pendingManage;
         store.set({ pendingManage: null });
         if (!p || !p.page) return;
-        if (p.page === 'saved') store.set({ selectedId: SAVED });
-        else openNew(p.page, folderHere());
+        openPage(p.page);
       }
 
       function activate(s) {
@@ -800,7 +799,7 @@
       /** A page of Hantera asked for by a command or a link, in this mode or from another one. @param {string} page */
       function openPage(page) {
         if (store.get().mode !== 'hantera' || !slots) { store.set({ pendingManage: { page, at: Date.now() } }); shell.activate('hantera'); return; }
-        if (page === 'saved') store.set({ selectedId: SAVED }); else openNew(page, folderHere());
+        if (page === 'saved') store.set({ selectedId: SAVED }); else if ([FLOWS, LIBRARY, SERVERS].includes(page)) store.set({ selectedId: page }); else openNew(page, folderHere());
       }
 
       // Command palette: re-fetch API datasets (sharing lives in Dela), the forms of Ny datamängd and Sparade hämtningar (actions of
@@ -810,7 +809,7 @@
         ctx.palette.register(() => newDataset.shownItems().map((it) => ({
           id: 'newdataset:' + it.id, label: t(it.label), hint: t(it.sub), group: t('palette.group.actions'), icon: it.icon, keywords: [t('mode.hantera'), t('newdataset.button')].concat(it.words ? [t(it.words)] : []),
           run: () => openPage(it.id),
-        })).concat([{ id: 'hantera:saved', label: t('api.saved.title'), hint: t('api.saved.hint', { n: apiDatasets().length }), group: t('palette.group.actions'), icon: 'refresh-cw', keywords: [t('mode.hantera')], run: () => openPage('saved') }]));
+        })).concat([{ id: 'hantera:saved', label: t('api.saved.title'), hint: t('api.saved.hint', { n: apiDatasets().length }), group: t('palette.group.actions'), icon: 'refresh-cw', keywords: [t('mode.hantera')], run: () => openPage('saved') }], ...[[FLOWS, 'flows', 'play'], [LIBRARY, 'library', 'book-open'], [SERVERS, 'servers', 'network']].map(([page, name, icon]) => ({ id: 'hantera:' + name, label: t(name + '.title'), hint: t(name + '.sub'), group: t('palette.group.actions'), icon, keywords: [t('mode.hantera')], run: () => openPage(page) }))));
       }
 
       // Command palette: the pages of the dataset chosen, its history among them, and the trash at the foot of the tree (B-439).

@@ -1824,6 +1824,8 @@
           const name = c.id.slice('model-tool:'.length); const item = modelTools ? modelTools.menuItem(name) : null;
           return Object.assign(c, { off: item && item.disabled && !looking() ? item.hint : '', run: () => withTools((made) => { if (made.state.tool !== name) made.use(name); }, c.id) });
         });
+        const lead = t('model.edit.palette', { tool: '' });
+        tools.push(/** @type {any} */ ({ id: 'model-storey:new', label: t('model.edit.palette', { tool: t('model.edit.storey.new') }), lead, hint: t('model.edit.storey.new.tip'), off: '', group: t('palette.group.model'), icon: 'layers', keywords: [], run: () => withTools((made) => made.newStorey(), 'model-storey:new') }));
         // The head's groups (G8) as commands too, "Visa: Snitt", so that each is found by its name (G9).
         const menuMod = D.require('ui/menu');
         const grouped = head.groups.flatMap((g) => menuMod.itemsOf(g.buttons).filter((it) => !it.separator).map((it, i) => ({
@@ -6500,6 +6502,12 @@
       return mt.GROUPS.flatMap(([group, names]) => names.map((name) => ({ id: 'model-tool:' + name, label: t('model.edit.palette', { tool: t('model.edit.tool.' + name) }), lead: t('model.edit.palette', { tool: '' }), hint: t('model.edit.tool.' + name + '.tip'), off,
         group: t('palette.group.model'), icon: mt.ICONS[name], words: D.require('ui/find-words').of('tool', name), keywords: [t('model.edit.group.' + group), t('model.edit.tools'), keys[name] || ''] })));
     }
-    return { create, subViews, paletteTools };
+    /** What people look for most in the head's groups, known before the view is drawn: group, id in its menu, name, tip and icon. */
+    const HEAD = [['view', 'section', 'model.section', 'model.section.hint', 'layers'], ['view', 'scene', 'model.scene.title', 'model.scene.hint', 'sparkles'], ['view', 'isolate', 'model.isolate', 'model.isolate.hint', 'eye'], ['view', 'drawings', 'model.drawings', 'model.drawings.tip', 'file-output'],
+      ['review', 'issues', 'issues.title', 'issues.button.hint', 'message-square'], ['review', 'compare', 'compare.button', 'compare.button.hint', 'history'], ['data', 'place', 'place.button', 'place.button.hint', 'map-pin'], ['data', 'phases', 'model.phases.button', 'model.phases.button.hint', 'list-ordered'],
+      ['data', 'schedule4d', 'schedule4d.title', 'schedule4d.button.hint', 'chart-bar-big'], ['data', 'costs5d', 'costs5d.title', 'costs5d.button.hint', 'list'], ['data', 'logbook', 'logbook.diary', 'logbook.diary.button.hint', 'book-open'], ['data', 'labels', 'labels.title', 'labels.tip', 'qr-code']];
+    /** The commands of HEAD, for a mode without the view (`commands` above gives all of them with it). @param {string} off why they cannot be used now, '' when they can @returns {any[]} */
+    const paletteHead = (off) => HEAD.map(([group, id, key, tip, icon]) => { const g = t('model.group.' + group); return { id: `model-head:${group}:${id}`, label: t('model.head.palette', { group: g, action: t(key) }), lead: t('model.head.palette', { group: g, action: '' }), hint: t(tip), off, group: t('palette.group.model'), icon, keywords: [g] }; });
+    return { create, subViews, paletteTools, paletteHead };
   });
 })();

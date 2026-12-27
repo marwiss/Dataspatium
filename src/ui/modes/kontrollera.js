@@ -1001,7 +1001,7 @@
         ctx.palette.register(() => {
           const ds = current(); const ready = !!ds && ds.kind === 'model' && kinds.shown(ds) && !kinds.isDxf(ds); const lead = t('kontrollera.palette', { check: '' });
           const go = (/** @type {any} */ wish) => { store.set(Object.assign({ selectedId: /** @type {any} */ (ds).id }, wish)); return shell.activate('kontrollera'); };
-          const make = (/** @type {string} */ id, /** @type {string} */ title, /** @type {() => any} */ run) => ({ id: 'check:' + id, label: t('kontrollera.palette', { check: t(title) }), lead, group: t('palette.group.checks'), icon: ICON, keywords: [t('mode.kontrollera')], off: ready ? '' : t('palette.off.model'), hint: ready ? ds.name : '', run });
+          const make = (/** @type {string} */ id, /** @type {string} */ title, /** @type {() => any} */ run) => ({ id: 'check:' + id, label: t('kontrollera.palette', { check: t(title) }), lead, group: t('palette.group.checks'), icon: ICON, keywords: [t('mode.kontrollera')], place: 98, off: ready ? '' : t('palette.off.model'), hint: ready ? ds.name : '', run });
           return CHECK_TOOLS.map((tool) => make(tool, 'model.tool.' + tool, () => go({ openModelTool: { datasetId: /** @type {any} */ (ds).id, tool } })))
             .concat(entriesOf(ds || {}).filter((e) => !CHECK_TOOLS.includes(e.id) && e.id !== 'control-plan').map((e) => make(e.id, e.title, () => go({ openCheck: { datasetId: /** @type {any} */ (ds).id, check: e.id } }))));
         });

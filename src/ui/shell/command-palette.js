@@ -128,8 +128,11 @@
         }, content.wait);
       }
 
-      /** Every command with its score for what is written. @param {string} q */
-      function ranked(q) { const scores = findWords.sift(items.map((c) => answer(c, q))); return items.map((c, i) => ({ c, s: scores[i] })); }
+      /**
+       * Every command with its score for what is written. One that cannot be used now gives way to one that can and says nearly as
+       * much: a DXF is opened when nothing has the places to be saved as one. @param {string} q
+       */
+      function ranked(q) { const scores = findWords.sift(items.map((c) => answer(c, q))); return items.map((c, i) => ({ c, s: scores[i] && c.off ? Math.max(0.1, scores[i] - 1.5) : scores[i] })); }
 
       function update(keep = null) {
         if (looking) { looking.stop(); looking = null; }

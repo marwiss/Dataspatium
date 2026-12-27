@@ -297,7 +297,7 @@
       // Command palette: every format of the dataset chosen, and every template of Dokument (B-439).
       if (ctx.palette) {
         const lead = t('export.palette', { format: '' });
-        const command = (/** @type {any} */ f, /** @type {any} */ ds) => ({ id: 'export:format:' + f.id, label: t('export.palette', { format: t(f.key) }), lead, group: t('palette.group.export'), icon: 'file-output', keywords: [t('mode.exportera'), f.ext], hint: ds ? ds.name : '', off: !ds ? t('palette.off.dataset') : f.unavailable ? t(f.unavailable) : '',
+        const command = (/** @type {any} */ f, /** @type {any} */ ds) => ({ id: 'export:format:' + f.id, label: t('export.palette', { format: t(f.key) }), lead, group: t('palette.group.export'), icon: 'file-output', keywords: [t('mode.exportera'), f.ext], place: f.kind ? 98 : 99, hint: ds ? ds.name : '', off: !ds ? t('palette.off.dataset') : f.unavailable ? t(f.unavailable) : '',
           run: () => { store.set({ openExport: { datasetId: ds.id, format: f.id } }); return shell.activate('exportera'); } });
         ctx.palette.register(async () => {
           const state = store.get(); const ds = state.datasets.find((d) => d.id === state.selectedId);

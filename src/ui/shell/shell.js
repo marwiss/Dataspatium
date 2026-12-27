@@ -1416,7 +1416,7 @@
         /** Commands always available in the palette: modes, datasets, the workspace, theme and help. */
         builtinCommands() {
           const state = this.store.get();
-          const cmds = shownModes().map((id) => ({ id: 'mode:' + id, label: t('palette.goto', { mode: t('mode.' + id) }), hint: t('mode.' + id + '.desc'), group: t('palette.group.modes'), icon: MODE_ICONS[id], run: () => this.activate(id) }));
+          const cmds = shownModes().map((id) => ({ id: 'mode:' + id, label: t('palette.goto', { mode: t('mode.' + id) }), lead: t('palette.goto', { mode: '|' }).split('|')[0], hint: t('mode.' + id + '.desc'), group: t('palette.group.modes'), icon: MODE_ICONS[id], place: 4, run: () => this.activate(id) }));
           const kinds = D.require('data/kinds');
           for (const d of state.datasets) {
             cmds.push({
