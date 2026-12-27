@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/dataset-host', ['ui/base', 'ui/dialogs', 'data/recipes', 'ui/bearbeta/document-view', 'ui/bearbeta/gallery-view', 'ui/bearbeta/map-view', 'ui/bearbeta/plan-view', 'ui/bearbeta/graph-view', 'ui/bearbeta/model-view', 'ui/bearbeta/layers-view', 'ui/bearbeta/ids-view', 'viz/leaflet', 'data/kinds', 'platform/tier', 'ui/settings/tier', 'ui/viz/map-overlays', 'ui/overlays', 'ui/pane-sections', 'ui/view-bar', 'data/row-hits', 'ui/bearbeta/compare-others', 'ui/bearbeta/kept-view', 'ui/bearbeta/unsaved', 'data/open-in'], (base, dialogs, recipes, documentViewModule, galleryViewModule, mapViewModule, planViewModule, graphViewModule, modelViewModule, layersViewModule, idsViewModule, leaflet, kinds, tier, tierUi, mapOverlays, floatingOverlays, paneSections, viewBar, rowHits, compareOthers, keptView, unsaved, openIn) => {
+  D.define('ui/modes/dataset-host', ['ui/base', 'ui/dialogs', 'data/recipes', 'ui/bearbeta/document-view', 'ui/bearbeta/gallery-view', 'ui/bearbeta/map-view', 'ui/bearbeta/plan-view', 'ui/bearbeta/graph-view', 'ui/bearbeta/model-view', 'ui/bearbeta/layers-view', 'ui/bearbeta/ids-view', 'viz/leaflet', 'data/kinds', 'platform/tier', 'ui/settings/tier', 'ui/viz/map-overlays', 'ui/overlays', 'ui/pane-sections', 'ui/view-bar', 'data/row-hits', 'ui/bearbeta/compare-others', 'ui/bearbeta/kept-view', 'ui/bearbeta/unsaved', 'data/open-in', 'ui/bearbeta/inspector-sections'], (base, dialogs, recipes, documentViewModule, galleryViewModule, mapViewModule, planViewModule, graphViewModule, modelViewModule, layersViewModule, idsViewModule, leaflet, kinds, tier, tierUi, mapOverlays, floatingOverlays, paneSections, viewBar, rowHits, compareOthers, keptView, unsaved, openIn, inspector) => {
     const { h, t, i18n, replace } = base;
     /**
      * Views of their own: document collections, image collections and (for tables with geometry) the map; the table
@@ -38,11 +38,17 @@
       let slots = null; let unsubscribe = null; let table = null; let search = ''; let searchTimer = 0; let currentId = null; let hits = null; /** Stops hearing of what an AI has changed. */ let unmarks = () => {};
       /**
        * The table's inspector as sections (ui/pane-sections, B-154): one part alone without a heading, several that fold. The
-       * kinds' own views (model, plan, map …) draw their inspectors themselves. The table's filter, file and list stand first.
+       * kinds' own views (model, plan, map …) draw their inspectors themselves. What is chosen in the table (a column, a row's
+       * pictures) stands first, then the table's filter, file and list (P-3257); with nothing chosen they come first.
        * @type {any}
        */
-      let rowsSection = null; let lastSections = /** @type {any[]} */ ([]);
-      const inspect = (sections) => { lastSections = sections; paneSections.render(slots.right, 'pane.right.bearbeta', [showTable && currentId ? rowsSection : null, ...sections], `${currentId}|${selectedColumn || ''}`); };
+      let rowsSection = null; let lastSections = /** @type {any[]} */ ([]); let lastChosen = /** @type {any[]} */ ([]);
+      const sight = inspector.sight();
+      /** @param {any[]} sections @param {any[]} [chosen] what they are of, the same values for the same thing; none when nothing is chosen */
+      const inspect = (sections, chosen = []) => {
+        lastSections = sections; lastChosen = chosen; const rows = showTable && currentId ? rowsSection : null;
+        sight(slots.right, chosen, () => paneSections.render(slots.right, 'pane.right.bearbeta', chosen.length ? [...sections, rows] : [rows, ...sections], `${currentId}|${selectedColumn || ''}`));
+      };
       /** A saved list (Söka) that narrows the table, and its WHERE clause. */
       let activeList = null; let listWhere = null; let usingSelection = false;
       /** @type {Map<number, number>} table row index -> SQLite rowid */
@@ -465,7 +471,7 @@
         const waitingLine = h('div', { class: 'dm-view-hint-line', 'data-table-waiting': '', hidden: true });
         sayWaiting(ds, waitingLine).catch((err) => D.log('bearbeta', 'the steps that wait were not read', err));
         const wrap = h('div', { class: 'dm-table-wrap dm-center-fill' }, table);
-        // What narrows the rows is the inspector's first section, over the column chosen.
+        // What narrows the rows: the inspector's first section until a column is chosen.
         rowsSection = { id: 'rows', title: t('bearbeta.filter'), content: [fileSelect(ds, { label: t('bearbeta.table.file') }), searchInput, !linked && (myLists.length || chosen) ? listSel : null] };
         replace(slots.center, viewBar.frame({
           attrs: { 'data-table-frame': '' },
@@ -480,7 +486,7 @@
           foot: [waitingLine, hint.el],
           bar: viewBar.create({ label: t('bearbeta.tools'), lead: tools, trail: [...showMenu.nodes, ...dataMenu.nodes] }),
         }));
-        inspect(lastSections);
+        inspect(lastSections, lastChosen);
         table.countBadge = countBadge;
         await refresh(ds);
         updateUndo();
@@ -905,7 +911,7 @@
         const open = (albumId, name) => store.set({ selectedId: albumId, openImage: { datasetId: albumId, name } });
         const pictures = await D.require('ui/kinds/row-pictures').create(ds.id, value, open);
         if (pictures && slots) statsOf = null;
-        if (pictures && slots) inspect([{ id: 'pictures', title: t('bearbeta.tab.images'), content: pictures }]);
+        if (pictures && slots) inspect([{ id: 'pictures', title: t('bearbeta.tab.images'), content: pictures }], [ds.id, row]);
       }
       function renderInspector(ds) {
         statsOf = null;
@@ -915,7 +921,8 @@
       /** The figures of a column, over the rows the filter and the list leave; `again`: those shown stay until the new are counted. */
       async function showStats(ds, columnName, again = false) {
         const mine = statsOf = { column: columnName, filter: filterNow() }; const narrowed = !!(search || listWhere);
-        if (!again) inspect([{ id: 'hint', title: t('bearbeta.column'), content: paneSections.hint(t('common.loading')) }]);
+        const chosen = [ds.id, columnName];
+        if (!again) inspect([{ id: 'hint', title: t('bearbeta.column'), content: paneSections.hint(t('common.loading')) }], chosen);
         try {
           const cols = await services.datasets.columns(ds.id);
           const column = cols.find((c) => c.name === columnName);
@@ -952,8 +959,8 @@
               notes.length ? h('ul', { class: 'dm-list' }, notes.map((c) => h('li', { class: 'dm-list-item dm-list-item-static' }, ui.icon(c.resolved ? 'check' : 'message-square', 14),
                 h('span', { class: 'dm-list-main' + (c.resolved ? ' dm-muted' : '') }, h('span', { class: 'dm-small', text: `${c.author || t('comments.anonymous')} · ${i18n.formatDateTime(c.ts)}` }), h('span', { text: c.text }))))) : paneSections.hint(t('comments.column.none')),
               h('div', null, ui.button({ title: t('tip.comment.column'), label: t('comments.add.column'), icon: 'message-square', onClick: () => commentDialog(ds, column) }))] },
-          ]);
-        } catch (err) { if (slots && statsOf === mine) inspect([{ id: 'error', title: t('bearbeta.column'), content: h('p', { class: 'dm-error dm-small', text: String((err && err.message) || err) }) }]); }
+          ], chosen);
+        } catch (err) { if (slots && statsOf === mine) inspect([{ id: 'error', title: t('bearbeta.column'), content: h('p', { class: 'dm-error dm-small', text: String((err && err.message) || err) }) }], chosen); }
       }
 
       /** A comment on a column, from the inspector; it is also listed under Hantera > Comments. */

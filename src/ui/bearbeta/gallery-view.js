@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/gallery-view', ['ui/base', 'data/datasets', 'data/dataset-files', 'data/recipes', 'analysis/images', 'platform/files', 'ui/view-bar'], (base, datasets, dsFiles, recipes, imageAnalysis, files, viewBar) => {
+  D.define('ui/bearbeta/gallery-view', ['ui/base', 'data/datasets', 'data/dataset-files', 'data/recipes', 'analysis/images', 'platform/files', 'ui/view-bar', 'ui/bearbeta/inspector-sections'], (base, datasets, dsFiles, recipes, imageAnalysis, files, viewBar, inspector) => {
     /** The column for a picture's labels; it comes when the first label is set. */
     const LABELS = 'etiketter';
     const { h, t, i18n, replace } = base;
@@ -143,12 +143,13 @@
         await ui.dialog.open({ title: name, size: 'lg', body: h('div', { class: 'dm-photos-preview' }, h('img', { src: url, alt: row[idx.descIndex] || name })), actions: [{ label: t('common.close'), value: true, primary: true }] });
       }
 
-      /** The inspector as sections (ui/pane-sections, B-154): the picture, its description and place, and its comments. */
+      const sight = inspector.sight();
+      /** The inspector as sections (ui/pane-sections, B-154): the picture chosen, its description and place, and its comments, then the filter and the order (P-3257). */
       async function renderInspector() {
         if (!slots) return;
         const sections = D.require('ui/pane-sections');
         const find = searchInput ? { id: 'find', title: t('gallery.find'), content: [searchInput, sortSel] } : null;
-        const inspect = (list) => sections.render(slots.right, 'pane.right.bearbeta', [find].concat(list), s.selected ? `${ds.id}|${s.selected.rowid}` : ds.id);
+        const inspect = (/** @type {any[]} */ list) => sight(slots.right, s.selected ? [ds.id, s.selected.rowid] : [], () => sections.render(slots.right, 'pane.right.bearbeta', s.selected ? [...list, find] : [find, ...list], s.selected ? `${ds.id}|${s.selected.rowid}` : ds.id));
         if (!s.selected) { inspect([{ id: 'picture', title: t('gallery.picture'), content: sections.hint(t('gallery.help')) }]); return; }
         const row = s.selected.row; const rowid = s.selected.rowid;
         const name = String(row[idx.fileIndex] || '');

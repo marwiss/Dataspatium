@@ -112,7 +112,7 @@
     }
 
     /**
-     * What is chosen is seen (P-3194): its sections come first, so the inspector goes to its top when something else is chosen on the
+     * What is chosen is seen (P-3194, P-3257): its sections come first, so the inspector goes to its top when something else is chosen on the
      * map or in a list beside it. Chosen in the inspector itself (a line of the provisions, an area of an answer) the section one works in stays where it was.
      * @returns {(pane: HTMLElement, chosen: any[], draw: () => void, byAi?: boolean) => void} `chosen`: what is chosen, the same values for
      *   the same thing and none for nothing; `draw` puts the sections in the pane; `byAi` chosen from the AI's answer

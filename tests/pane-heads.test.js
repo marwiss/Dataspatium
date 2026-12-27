@@ -536,7 +536,7 @@
         await check('bearbeta table');
         table.dispatchEvent(new CustomEvent('dm-column', { detail: { column: { key: 'kommun' } } }));
         await check('bearbeta column', () => right.querySelector('[data-pane-section="comments"]'));
-        assert.deepEqual(Array.from(right.querySelectorAll(':scope > dm-collapsible')).map((el) => el.getAttribute('data-pane-section')), ['rows', 'column', 'quick', 'top', 'comments'], 'the filter and the column\'s sections');
+        assert.deepEqual(Array.from(right.querySelectorAll(':scope > dm-collapsible')).map((el) => el.getAttribute('data-pane-section')), ['column', 'quick', 'top', 'comments', 'rows'], 'the column\'s sections, then the filter (P-3257)');
         // Kontrollera's table: the finding alone.
         await shell.activate('kontrollera');
         await check('kontrollera', () => right.querySelector('[data-kontrollera-finding]') || right.querySelector('[data-pane-hint]'));

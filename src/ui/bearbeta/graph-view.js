@@ -15,7 +15,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   /* loaded only: data/graph-ops */
-  D.define('ui/bearbeta/graph-view', ['ui/base', 'data/datasets', 'data/graph', 'viz/graph-draw', 'data/recipes', 'viz/charts', 'analysis/graph', 'ui/view-bar', 'data/kinds', 'data/graph-ops'], (base, datasets, graph, draw, recipes, charts, measures, viewBar, kinds) => {
+  D.define('ui/bearbeta/graph-view', ['ui/base', 'data/datasets', 'data/graph', 'viz/graph-draw', 'data/recipes', 'viz/charts', 'analysis/graph', 'ui/view-bar', 'data/kinds', 'ui/bearbeta/inspector-sections', 'data/graph-ops'], (base, datasets, graph, draw, recipes, charts, measures, viewBar, kinds, inspector) => {
     const { h, t, i18n, replace } = base;
 
     /**
@@ -468,15 +468,17 @@
       }
 
       // ---- inspector ------------------------------------------------------------------------------------------------
+      const sight = inspector.sight();
       /**
-       * The inspector as sections (ui/pane-sections, B-154): finding nodes (with the work under way and how the drawing is used in
-       * the heading's tip), the node or edge chosen, its comments, and the labels and types.
+       * The inspector as sections (ui/pane-sections, B-154): the nodes marked, the node or edge chosen and its comments, then what the
+       * graph has (P-3257): finding nodes (with the work under way and how the drawing is used in the heading's tip), how it is drawn,
+       * its layers, and the labels and types.
        */
       function renderInspector() {
         if (!slots) return;
         syncTools();
         const items = [];
-        const sections = [];
+        const sections = []; const ofChosen = /** @type {any[]} */ ([]);
         if (s.busy) items.push(h('dm-progress', { indeterminate: true, label: s.busy }));
         if (s.error) items.push(h('p', { class: 'dm-error dm-small', text: s.error }));
         const search = /** @type {any} */ (h('dm-input', { label: t('graph.search'), placeholder: t('graph.search.placeholder') }));
@@ -492,7 +494,7 @@
           modeSel.value = s.def.mode;
           sections.push({ id: 'drawing', title: t('graph.mode'), content: [modeSel, layoutSel] });
         }
-        if (s.chosen.length > 1) sections.push({ id: 'chosen', title: t('graph.selected.many', { n: i18n.formatNumber(s.chosen.length) }), content: h('p', { class: 'dm-small', 'data-graph-chosen': String(s.chosen.length), text: s.chosen.slice(0, 50).map(nameOf).join(', ') + (s.chosen.length > 50 ? ' …' : '') }) });
+        if (s.chosen.length > 1) ofChosen.push({ id: 'chosen', title: t('graph.selected.many', { n: i18n.formatNumber(s.chosen.length) }), content: h('p', { class: 'dm-small', 'data-graph-chosen': String(s.chosen.length), text: s.chosen.slice(0, 50).map(nameOf).join(', ') + (s.chosen.length > 50 ? ' …' : '') }) });
         if (s.selected) {
           const d = s.selected.data;
           const kv = /** @type {any} */ (h('dm-kv'));
@@ -503,15 +505,15 @@
             // A file often keeps the name as a property too: it is said once.
             .concat(Object.entries(props).filter(([k, v]) => !(['namn', 'name'].includes(k.toLowerCase()) && String(v) === String(d.namn))).filter(([k, v]) => !(s.layers.length && k === 'bsi::ifc::prop::Name' && String(v) === String(d.namn))).map(([k, v]) => said(k, v, Object.keys(props))));
           const node = s.selected.kind === 'node';
-          sections.push({ id: 'selected', title: t(node ? 'graph.selected.node' : 'graph.selected.edge'), content: [kv,
+          ofChosen.push({ id: 'selected', title: t(node ? 'graph.selected.node' : 'graph.selected.edge'), content: [kv,
             node ? h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('graph.focus.here'), title: t('tip.graph.focus'), icon: 'circle-dot', size: 'sm', onClick: () => { s.def.focus = [s.selected.id]; s.def.mode = 'focus'; if (in3d()) { setView('graph'); if (options.onParts) options.onParts(); return; } redraw().then(() => expandNeighbours([s.selected.id])); } })) : null] });
           if (node && s.layers.length) {
-            if (!s.inherited || s.inherited.path !== s.selected.id) readInherited(s.selected.id); else sections.push(D.require('ui/bearbeta/ifcx-panel').wordsSection({ layers: s.layers, opinions: s.inherited.words }), ...inheritedSections());
+            if (!s.inherited || s.inherited.path !== s.selected.id) readInherited(s.selected.id); else ofChosen.push(D.require('ui/bearbeta/ifcx-panel').wordsSection({ layers: s.layers, opinions: s.inherited.words }), ...inheritedSections());
           }
           if (node) {
             const block = D.require('ui/kinds/comment-block');
             const fields = { id: d.id, etikett: d.etikett, namn: d.namn, egenskaper: d.egenskaper };
-            sections.push({ id: 'comments', title: t('comments.title'), content: block.create(ctx, ds, block.targetOf(ds, `node:${d.id}`, d.namn || d.id, (c) => fields[c]), { heading: false }) });
+            ofChosen.push({ id: 'comments', title: t('comments.title'), content: block.create(ctx, ds, block.targetOf(ds, `node:${d.id}`, d.namn || d.id, (c) => fields[c]), { heading: false }) });
           }
         }
         if (s.layers.length) {
@@ -528,7 +530,8 @@
           sections.push({ id: 'labels', title: t('graph.labels'), content: h('ul', { class: 'dm-map-legend-list dm-graph-legend' }, s.info.labels.slice(0, 40).map((l) => h('li', null, h('span', { class: 'dm-graph-swatch', style: { background: colorOf(l.name) } }), h('button', { type: 'button', class: 'dm-link', text: `${l.name || t('graph.nolabel')} · ${i18n.formatNumber(l.count)}`, onclick: async () => { const nodes = await graph.nodes(s.id, { label: l.name, limit: draw.FOCUS_LIMIT }); s.def.focus = nodes.map((n) => n.id); s.def.mode = 'focus'; redraw(); } })))) });
           if (s.info.types && s.info.types.length) sections.push({ id: 'types', title: t('graph.types'), content: h('ul', { class: 'dm-map-legend-list dm-graph-legend' }, s.info.types.slice(0, 40).map((l) => h('li', null, h('span', { class: 'dm-truncate', text: `${l.name || t('graph.notype')} · ${i18n.formatNumber(l.count)}` })))) });
         }
-        D.require('ui/pane-sections').render(slots.right, 'pane.right.bearbeta', sections.filter(Boolean));
+        const what = s.chosen.length > 1 ? s.chosen.map(String).sort() : []; if (s.selected) what.push(s.selected.kind, String(s.selected.id));
+        sight(slots.right, what.length ? [s.id, ...what] : [], () => D.require('ui/pane-sections').render(slots.right, 'pane.right.bearbeta', [...ofChosen, ...sections].filter(Boolean)));
         // The button pressed in the layer list keeps the focus, until the person goes elsewhere.
         if (pressed) {
           const at = document.activeElement;
