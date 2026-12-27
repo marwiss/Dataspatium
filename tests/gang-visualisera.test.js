@@ -102,6 +102,17 @@
     if (g.names().includes(t('present.close'))) await g.press(t('present.close')); await wait(300); await tool(g, '[data-dash-tool="delete"]', t('common.delete')); await wait(300); g.say('delete asks: ' + g.read()); await g.press(t('common.delete'), { inside: 'dialog[open]' }); await wait(600); g.say('after: ' + g.read().slice(0, 200)); return 'ok';
   }, 300000);
 
+  step('Ett filter över diagram ur två tabeller i samma dashboard', async (assert, g) => {
+    const rooms = await table(g); const rents = await has(g, await take('våning;hyra\nPlan 1;5200\nPlan 1;4100\nPlan 2;6100\nPlan 3;7050\nPlan 3;3900', 'hyror.csv', {}, 'Gångens hyror'));
+    for (const ds of [rooms, rents]) { await fresh(g, ds, /per /); await g.press(t('viz.save'), { inside: '.dm-center' }); await waitFor(() => /är sparat/.test(g.read('.dm-toast')), 15000, 'saved'); }
+    await g.press(t('dash.new')); await wait(300); await g.write(t('dash.new.prompt'), 'Gångens filter'); await g.press(/^(OK|Skapa|Spara)$/); await wait(700); await g.press(t('dash.add'), { inside: '.dm-center' }); await waitFor(() => g.top(), 5000, 'the charts');
+    for (const ds of [rooms, rents]) { const x = Array.from(g.top().querySelectorAll('dm-switch')).find((/** @type {any} */ s) => (s.getAttribute('label') || '').endsWith(`(${ds.name})`)); assert.ok(x, 'a chart of ' + ds.name); await g.reach(/** @type {any} */ (x).querySelector('button, input') || x); }
+    await g.press(t('dash.add'), { inside: 'dialog[open]' }); const pictures = () => Array.from(g.root.querySelectorAll('[data-dashboard] .dm-chart-preview canvas'), (/** @type {any} */ c) => c.toDataURL()); await waitFor(() => pictures().length === 2, 20000, 'both drawn'); await wait(600); const whole = pictures();
+    await tool(g, '[data-dash-tool="filters"]', t('dash.filters')); await waitFor(() => g.top(), 5000, 'the filters'); g.say('the shared columns: ' + g.read()); const column = Array.from(g.top().querySelectorAll('dm-switch')).find((/** @type {any} */ s) => /^våning/.test(s.getAttribute('label') || '')); assert.ok(column, 'våning is shared'); await g.reach(/** @type {any} */ (column).querySelector('button, input') || column); await g.press(t('common.ok'), { inside: 'dialog[open]' }); await wait(900);
+    await g.choose('våning', 'Plan 2'); await waitFor(() => { const now = pictures(); return now.length === 2 && now.every((x, i) => x !== whole[i]); }, 20000, 'both charts narrowed'); await wait(400); const part = pictures(); g.say(`Plan 2 chosen: ${g.read()} || right: ${g.read('.dm-right')}`);
+    await g.press(t('dash.filter.clear')); await waitFor(() => { const now = pictures(); return now.length === 2 && now.every((x, i) => x !== part[i]); }, 20000, 'whole again'); return 'both narrowed, and whole again';
+  }, 240000);
+
   step('Exportera, Batch per grupp, filen ut och in, och en fel fil', async (assert, g) => {
     const ds = await table(g); await fresh(g, ds, /per /); await g.press(t('viz.save'), { inside: '.dm-center' }); await waitFor(() => /är sparat/.test(g.read('.dm-toast')), 15000, 'saved'); let n = g.saved.length;
     g.say('the tools: ' + g.names('.dm-toolrow').join(' | ')); await tool(g, '[data-chart-tool="export"]', t('viz.export')); await waitFor(() => g.top(), 8000, 'the dialog'); g.say(`export ${size(g.top())}: ${g.read()}`); await g.press(t('common.download')); await g.file(n, 30000); g.say('file: ' + g.saved.slice(n).map((/** @type {any} */ x) => x.name).join(', ')); n = g.saved.length;

@@ -514,9 +514,13 @@
       if (type.y !== 'count' && (!state.y || !state.y.field)) problems.push(D.t('viz.problem.y'));
       if (type.id === 'boxplot' && state.y && state.y.field && state.y.type !== 'quantitative') problems.push(D.t('viz.problem.number'));
       if (type.id === 'heatmap' && (!state.color || !state.color.field)) problems.push(D.t('viz.problem.color'));
+      // The least above the most would turn the axis round (applyAxes sets them on an axis of numbers only).
+      const wrong = (ch, low, high) => !!ch && ch.type === 'quantitative' && isNum(low) && isNum(high) && Number(low) >= Number(high);
+      if (type.mark !== 'arc' && wrong(state.y, state.yMin, state.yMax)) problems.push(D.t('viz.problem.limits.y'));
+      if (wrong(state.x, state.xMin, state.xMax)) problems.push(D.t('viz.problem.limits.x'));
       return problems;
     }
 
-    return { CHART_TYPES, AGGREGATES, TIME_UNITS, NUMBER_FORMATS: locale.NUMBER_FORMATS, fieldType, typeOf, channel, defaultState, switchType, panels, toSpec, dataRequest, needsRawRows, validate, aggregateFor, isAggregated, isProjected, lonLatProjection, basemapOf, feature };
+    return { CHART_TYPES, AGGREGATES, TIME_UNITS, NUMBER_FORMATS: locale.NUMBER_FORMATS, fieldType, typeOf, channel, defaultState, switchType, panels, toSpec, dataRequest, needsRawRows, validate, aggregateFor, isAggregated, isNum, isProjected, lonLatProjection, basemapOf, feature };
   });
 })();

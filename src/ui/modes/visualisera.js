@@ -82,7 +82,7 @@
           if (saved) { if (asked.drawing !== undefined) saved.model.drawing = drawing; await openChart(saved); return; }
           const record = charts.create('model', ds, `${ds.name}: ${t('drawing.title')}`);
           record.model = { datasetId: ds.id, visible: null, filter: { typ: '', vaning: '', lager: '', search: '' }, view: null, drawing };
-          await openChart(record, true);
+          await openChart(record, true, true);
         }
         function deactivate() {
           slots = null;
@@ -228,9 +228,10 @@
           disposePreview(); if (rpanel) { rpanel.destroy(); rpanel = null; }
           render();
         }
-        async function openChart(record, fresh = false) {
+        /** @param {any} record @param {boolean} [fresh] not saved yet @param {boolean} [looked] only to look at: nothing in it is the person's own yet */
+        async function openChart(record, fresh = false, looked = false) {
           if (!fresh && dirty && !(await confirmDiscard())) { shell.letView(); return; }
-          view = 'chart'; chart = JSON.parse(JSON.stringify(record)); chartBase = fresh ? null : JSON.parse(JSON.stringify(record)); dirty = fresh; dashboard = null;
+          view = 'chart'; chart = JSON.parse(JSON.stringify(record)); chartBase = fresh ? null : JSON.parse(JSON.stringify(record)); dirty = fresh && !looked; dashboard = null;
           disposePreview(); if (rpanel) { rpanel.destroy(); rpanel = null; } controls = null;
           if (shell.holdView) shell.holdView('visualisera');
           const mine = chart;
@@ -375,7 +376,7 @@
             infoEl.textContent = [t('viz.rows.used', { rows: i18n.formatNumber(info.rows || 0), total: i18n.formatNumber(info.total || 0) }), info.aggregated ? t('viz.rows.aggregated') : '', info.truncated && !info.aggregated ? t('viz.rows.truncated', { rows: i18n.formatNumber(info.rows || 0) }) : ''].filter(Boolean).join(' · ');
             renderRight();
           } catch (err) {
-            if (seq === renderSeq) replace(previewEl, h('p', { class: 'dm-error dm-small', text: String((err && err.message) || err) }));
+            if (seq === renderSeq) { infoEl.textContent = ''; replace(previewEl, h('p', { class: vizRender.isNotice(err) ? 'dm-help' : 'dm-error dm-small', text: String((err && err.message) || err) })); }
           } finally { previewEl.classList.remove('dm-rendering'); }
         }
 
@@ -396,7 +397,8 @@
         }
         async function removeChart(c) {
           if (!c.id) return;
-          if (!(await ui.dialog.confirm(t('viz.delete.confirm', { name: c.name }), { okLabel: t('common.delete'), danger: true }))) return;
+          const used = (await dashboards.list()).filter((/** @type {any} */ d) => (d.items || []).some((/** @type {any} */ it) => it.chartId === c.id)).map((/** @type {any} */ d) => d.name);
+          if (!(await ui.dialog.confirm([t('viz.delete.confirm', { name: c.name }), used.length ? t('viz.delete.used', { names: used.join(', ') }) : ''].filter(Boolean).join(' '), { okLabel: t('common.delete'), danger: true }))) return;
           await charts.remove(c.id);
           shell.log(t('viz.deleted'), 'ok');
           if (chart && chart.id === c.id) { dirty = false; await openGallery(); }

@@ -1098,6 +1098,32 @@
     return 'ok';
   }, 30000);
 
+  test('viz: limits that would turn an axis round, and a filter that leaves no row, are told in words (P-3223)', async (assert) => {
+    const chart = charts.create('vega', { id, name: 'Viztest' }, 'Granser'); const state = (/** @type {any} */ more) => Object.assign(builder.defaultState('bar', columns), { x: builder.channel(columns.find((c) => c.name === 'kommun')), y: builder.channel(columns.find((c) => c.name === 'befolkning'), { aggregate: 'sum' }) }, more);
+    assert.deepEqual(builder.validate(state({ yMin: 500, yMax: 10 })), [t('viz.problem.limits.y')]); assert.deepEqual(builder.validate(state({ yMin: 10, yMax: 10 })), [t('viz.problem.limits.y')], 'the same'); assert.deepEqual(builder.validate(state({ yMin: '10', yMax: 500 })), []); assert.deepEqual(builder.validate(state({ yMin: 500, yMax: '' })), []);
+    const number = builder.channel(columns.find((c) => c.name === 'befolkning')); assert.deepEqual(builder.validate(Object.assign(state({ type: 'point' }), { x: number, y: number, xMin: 5, xMax: 1 })), [t('viz.problem.limits.x')]);
+    assert.deepEqual(builder.validate(Object.assign(state({ type: 'pie' }), { yMin: 500, yMax: 10 })), [], 'a pie has no axis');
+    const box = document.createElement('div'); box.style.cssText = 'position:absolute;left:-9999px;width:500px'; document.body.appendChild(box);
+    const told = async (/** @type {any} */ c) => { try { (await render.renderInto(c, box, {})).finalize(); return ''; } catch (err) { assert.ok(render.isNotice(err), 'no fault: ' + /** @type {any} */ (err).message); return /** @type {any} */ (err).message; } };
+    try {
+      chart.vega.state = state({ yMin: 1e12 }); assert.equal(await told(chart), t('viz.err.limits'), 'one limit above every value');
+      chart.vega.state = state({ yMin: 1000 }); assert.equal(await told(chart), '', 'one below the most');
+      const none = [{ field: 'kommun', op: '=', value: 'Ingen' }]; chart.vega.state = state({ filters: none }); assert.equal(await told(chart), t('viz.err.norows'), 'its own filter');
+      const own = charts.create('d3', { id, name: 'Viztest' }, 'Mall'); own.d3 = { template: 'lollipop', params: { category: 'kommun', value: 'befolkning', aggregate: 'sum', top: 10, order: 'desc', format: ',.0f' } }; own.options = { filters: none }; assert.equal(await told(own), t('viz.err.norows'), 'a template too');
+    } finally { box.remove(); }
+    return 'ok';
+  }, 30000);
+
+  test('viz: the time units are chosen by words (P-3223)', async (assert) => {
+    const cols = [{ name: 'dag', type: 'date' }, { name: 'n', type: 'integer' }]; const state = Object.assign(builder.defaultState('line', cols), { x: builder.channel(cols[0]) });
+    const made = D.require('ui/viz/vega-controls').create({ columns: cols, datasetId: id, state, customSpec: null, onChange: () => {} }); document.body.appendChild(made.el);
+    try {
+      const sel = /** @type {any} */ (await waitFor(() => Array.from(made.el.querySelectorAll('dm-select')).find((/** @type {any} */ x) => (x.options || []).some((/** @type {any} */ o) => o.value === 'yearmonth')), 5000, 'the time units'));
+      assert.deepEqual(sel.options.filter((/** @type {any} */ o) => o.value && (o.label === o.value || o.label.startsWith('viz.'))), [], 'no code words'); assert.ok(sel.options.some((/** @type {any} */ o) => o.label === t('viz.timeunit.yearmonth')));
+    } finally { made.el.remove(); }
+    return 'ok';
+  });
+
   test('viz: a specification of one\'s own is narrowed by the dashboard and by the group, and named after it', async (assert) => {
     const chart = charts.create('vega', { id, name: 'Viztest' }, 'Egen');
     chart.vega.customSpec = JSON.stringify({ title: { text: ['Folk', 'i stan'] }, mark: 'bar', encoding: { x: { field: 'kommun', type: 'nominal' }, y: { field: 'befolkning', aggregate: 'sum' } }, width: 200, height: 100 });

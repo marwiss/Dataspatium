@@ -175,6 +175,19 @@
     return own.join(', ');
   }, 30000);
 
+  test('dashboards: the buttons of a card stay in it on a narrow screen (P-3223)', async (assert) => {
+    const m = await datasets.create({ name: 'Smalt', columns: [{ name: 'typ', type: 'text' }], rows: [['a'], ['b'], ['a']] }); created.push(m.id); const items = [];
+    for (const name of ['Ett', 'Tva']) { const c = charts.create('vega', m, name); c.vega.state = builder.defaultState('bar', await datasets.columns(m.id)); const s = await charts.save(c); chartIds.push(s.id); items.push({ chartId: s.id, span: 1 }); }
+    const view = dashboardView.create({ dashboard: Object.assign(dashboards.create('Smal'), { items, columns: 2 }), onOpenChart: () => {}, onDeleted: () => {}, log: () => {} });
+    view.el.style.cssText = 'position:absolute;left:-9999px;width:350px'; document.body.appendChild(view.el);
+    try {
+      await view.start(); const cards = /** @type {any[]} */ (await waitFor(() => { const all = view.el.querySelectorAll('.dm-gallery-card'); return all.length === 2 && all[0].querySelector('dm-button button') ? Array.from(all) : null; }, 10000, 'the cards'));
+      for (const card of cards) { const box = card.getBoundingClientRect(); const all = Array.from(card.querySelectorAll('.dm-gallery-head dm-button')); assert.equal(all.length, 5);
+        for (const b of all) { const r = b.getBoundingClientRect(); assert.ok(r.width > 10 && r.left >= box.left - 0.5 && r.right <= box.right + 0.5, `${b.getAttribute('label')}: ${Math.round(r.left - box.left)}–${Math.round(r.right - box.left)} of ${Math.round(box.width)}`); } }
+    } finally { view.destroy(); view.el.remove(); }
+    return 'ok';
+  }, 20000);
+
   test('dashboards: cleanup', async (assert) => {
     for (const id of dashIds) { try { await dashboards.remove(id); } catch (_err) { /* ignore */ } }
     for (const id of chartIds) { try { await charts.remove(id); } catch (_err) { /* ignore */ } }

@@ -88,17 +88,26 @@
       return data && data.truncated && !data.aggregated && data.total > rows ? D.t('viz.cut', { rows: count(rows), total: count(data.total) }) : '';
     }
     /** A chart that the choices leave without rows says so, instead of an empty frame. */
-    function someRows(prep, options) {
-      if (options.extraFilters && options.extraFilters.length && !prep.data.rows.length) throw Object.assign(new Error(D.t('viz.err.norows')), { name: 'NoRowsError' });
+    function someRows(prep, options, own) {
+      if (((options.extraFilters && options.extraFilters.length) || (own && own.length)) && !prep.data.rows.length) throw Object.assign(new Error(D.t('viz.err.norows')), { name: 'NoRowsError' });
     }
     /** Whether an error only tells how things stand (a type the tier hides, a choice without rows) and is no fault. @param {any} err */
-    const isNotice = (err) => !!err && (err.name === 'TierError' || err.name === 'NoRowsError' || err.name === 'LogScaleError');
+    const isNotice = (err) => !!err && (err.name === 'TierError' || err.name === 'NoRowsError' || err.name === 'LogScaleError' || err.name === 'LimitsError');
     /** A logarithm has no zero: stacked bars, and sums of zero or less, would vanish without a word. @param {any} view @param {any} prep */
     function logHolds(view, prep) {
       if (!prep.state || prep.state.yScale !== 'log' || !prep.data.rows.length) return;
       for (const axis of ['x', 'y']) {
         let scale = null; try { scale = view.scale(axis); } catch (_err) { /* the chart has no such axis */ }
         if (scale && scale.type === 'log' && scale.domain().some((/** @type {any} */ v) => !(v > 0))) throw Object.assign(new Error(D.t('viz.err.log')), { name: 'LogScaleError' });
+      }
+    }
+    /** One limit alone may lie beyond every value, which turns the axis round. @param {any} view @param {any} prep */
+    function limitsHold(view, prep) {
+      if (!prep.state || !prep.data.rows.length || !['yMin', 'yMax', 'xMin', 'xMax'].some((key) => builder.isNum(prep.state[key]))) return;
+      for (const axis of ['x', 'y']) {
+        let scale = null; try { scale = view.scale(axis); } catch (_err) { /* the chart has no such axis */ }
+        const ends = scale && ['linear', 'log', 'sqrt', 'pow'].includes(scale.type) ? scale.domain() : null;
+        if (ends && ends[0] > ends[ends.length - 1]) throw Object.assign(new Error(D.t('viz.err.limits')), { name: 'LimitsError' });
       }
     }
     /**
@@ -145,11 +154,11 @@
       tier.guard('chart:' + chart.kind);
       if (chart.kind === 'vega') {
         const prep = await prepareVega(chart, options);
-        someRows(prep, options);
+        someRows(prep, options, prep.state && [...(prep.state.filters || []).filter((f) => f && f.field), ...(prep.state.listId ? [prep.state.listId] : [])]);
         container.replaceChildren();
         const embed = async () => {
           const made = await vegaRender.embed(container, prep.spec, { renderer: 'canvas', tooltip: true, transparent: false });
-          try { logHolds(made.view, prep); } catch (err) { made.finalize(); container.replaceChildren(); throw err; }
+          try { logHolds(made.view, prep); limitsHold(made.view, prep); } catch (err) { made.finalize(); container.replaceChildren(); throw err; }
           return made;
         };
         const emb = await fitPanels(await embed(), prep, container, options, embed);
@@ -164,7 +173,7 @@
       }
       if (chart.kind === 'd3') {
         const prep = await prepareD3(chart, options);
-        someRows(prep, options);
+        someRows(prep, options, ((chart.options && chart.options.filters) || []).filter((f) => f && f.field));
         const svg = await d3t.render(prep.tpl.id, container, prep.data.rows, prep.params, { width: options.width || Math.max(320, (container.clientWidth || 740) - 24), height: options.height });
         const text = () => d3t.svgString(svg);
         return { kind: 'd3', info: { rows: prep.data.rows.length, total: prep.data.total, truncated: prep.data.truncated }, svg: async () => text(), png: async (scale = 2) => vizExport.svgToPng(text(), { scale }), finalize: () => {} };
