@@ -31,6 +31,7 @@
       approve: { at: 'ui/approve' },
       picture: { at: 'ui/picture-ask' },
       consent: { at: 'ui/consent-dialog' },
+      'template.others': { text: 'doc.others.ask', title: 'doc.others.title', yes: 'doc.others.yes', like: { name: 'Prov', datasets: 'Prov' } },
       'bridge.sql': { at: 'ui/api/bridge-view' },
       'ngp.send': { at: 'ui/share/ngp-dialog' },
       'share.ready': { text: 'dela.share.ready.text', title: 'dela.share.ready', yes: 'dela.share.button', like: { name: 'prov.csv' } },

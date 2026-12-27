@@ -292,6 +292,32 @@
     assert.ok(prev.el.querySelector('h1') && prev.el.querySelector('img'), 'preview DOM with image');
   }, 60000);
 
+  test('docgen: a template from somebody else reads other datasets only after a yes, which is asked once and kept with it; the person\'s own ask nothing (P-3226)', async (assert) => {
+    const dialog = D.require('ui/overlays').dialog; const real = dialog.confirm; const asked = /** @type {string[]} */ ([]); let answer = false;
+    dialog.confirm = async (/** @type {string} */ text) => { asked.push(text); await wait(50); return answer; };
+    const other = await datasets.create({ name: 'Mallens datamängd', columns: [{ name: 'a', type: 'text' }], rows: [['x']] }); created.push(other.id);
+    const body = '# {{datamangd}}\n\n{{diagram "Doktest-diagram" | bredd: 300}}\n';
+    const pictures = async (/** @type {any} */ doc, /** @type {string} */ on, /** @type {any} */ options) => { const r = await generate.buildAst(doc, on, options); return { n: r.ast.blocks.filter((/** @type {any} */ b) => b.type === 'image' && !b.error && b.png).length, told: r.problems.includes(t('doc.err.others', { name: 'Doktest-diagram' })), r }; };
+    try {
+      const own = await documents.save(documents.create('Egen', body)); docIds.push(own.id);
+      const mine = await pictures(own, other.id, {}); assert.deepEqual([asked.length, mine.told, !!own.received], [0, false, false], 'one\'s own asks nothing');
+      const got = await documents.importJson(documents.exportJson(own)); docIds.push(got.id); assert.ok(got.received, 'marked when imported');
+      assert.ok(!documents.exportJson(got).includes('received'), 'the mark is no part of the file');
+      await pictures(got, /** @type {any} */ (id), {}); assert.equal(asked.length, 0, 'its own dataset is what it is used with');
+      const alone = await pictures(got, other.id, { ask: false }); assert.deepEqual([asked.length, alone.told], [0, true], 'where nobody can be asked it is no');
+      assert.equal((await documents.get(got.id)).others, undefined, 'and nothing is kept');
+      const two = await Promise.all([pictures(got, other.id, {}), pictures(got, other.id, {})]);
+      assert.deepEqual([asked.length, two[0].told, two[1].told], [1, true, true], 'one question for both'); assert.ok(asked[0].includes('Doktest (Doktest-diagram)'), asked[0]);
+      const html = await (await generate.generate(got, other.id, 'html')).blob.text(); assert.ok(html.includes('Mallens datamängd') && !html.includes('<img'), 'the document is made without them');
+      assert.equal(asked.length, 1, 'the no is kept');
+      // The panel's copy has been open since before the question: saving it keeps the mark and the answer.
+      const saved = await documents.save(Object.assign({}, got, { received: false, others: true })); assert.deepEqual([saved.received, saved.others], [true, false]);
+      answer = true; await documents.others(got.id, undefined); const yes = await pictures(got, other.id, {}); assert.deepEqual([asked.length, yes.told, yes.n], [2, false, mine.n]);
+      const again = await pictures(got, other.id, {}); assert.deepEqual([asked.length, again.told], [2, false], 'the yes is kept');
+      return asked.length + ' questions';
+    } finally { dialog.confirm = real; }
+  }, 60000);
+
   test('docgen: batch per group to ZIP (HTML and LaTeX)', async (assert) => {
     const grp = (await documents.list()).find((d) => d.id === 'builtin-grupp');
     const result = await generate.batch(grp, id, { groupColumn: 'kommun', format: 'html', pattern: '{dokument}-{grupp}' });

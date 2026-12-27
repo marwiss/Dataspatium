@@ -5,6 +5,8 @@
  * maintenance plan of a table of findings, docgen/findings) and the user's own templates in IndexedDB (table `documents`),
  * shareable as `*.doc.json` files. A template marked `findings` gets the context of a table of findings, as `codebook` gets the
  * codebook's, and one with `context` that of the module docgen/<context>.
+ * A template that has come from a file, a library, GitHub or a workspace is marked `received`: it reads other datasets than the one it is used
+ * with only after a yes, kept with it as `others` (docgen/generate, P-3226). Those imported before the mark cannot be told from one's own.
  */
 (function () {
   'use strict';
@@ -51,11 +53,18 @@
     async function get(id) { return BUILTINS.find((b) => b.id === id) || idb.getDocument(id); }
     async function save(doc) {
       const now = new Date().toISOString();
-      const record = { id: doc.id && !String(doc.id).startsWith('builtin-') ? doc.id : 'doc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: (doc.name || '').trim() || D.t('doc.untitled'), body: String(doc.body || ''), codebook: !!doc.codebook, findings: !!doc.findings, controlplan: !!doc.controlplan, context: contextOf(doc.context), description: doc.description || '', createdAt: doc.createdAt || now, updatedAt: now };
+      // The mark and the answer are the kept template's: a copy that has been open since before the question must not lose them.
+      const was = doc.id && !String(doc.id).startsWith('builtin-') ? await idb.getDocument(doc.id) : null; const received = !!(doc.received || (was && was.received));
+      const record = { ...(received ? { received, others: was ? was.others : doc.others } : {}), id: doc.id && !String(doc.id).startsWith('builtin-') ? doc.id : 'doc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: (doc.name || '').trim() || D.t('doc.untitled'), body: String(doc.body || ''), codebook: !!doc.codebook, findings: !!doc.findings, controlplan: !!doc.controlplan, context: contextOf(doc.context), description: doc.description || '', createdAt: doc.createdAt || now, updatedAt: now };
       await idb.putDocument(record);
       notify();
       sync.broadcast('documents', 'saved', { id: record.id, name: record.name });
       return record;
+    }
+    /** The answer to whether a received template may read other datasets; undefined asks again. @param {string} id @param {boolean|undefined} yes */
+    async function others(id, yes) {
+      const record = await idb.getDocument(id); if (!record || !record.received) return;
+      await idb.putDocument(Object.assign({}, record, { others: yes })); notify(); sync.broadcast('documents', 'saved', { id, name: record.name });
     }
     async function remove(id) { if (String(id).startsWith('builtin-')) return; await idb.deleteDocument(id); notify(); sync.broadcast('documents', 'deleted', { id }); }
     sync.on((msg) => { if (msg.kind === 'documents') notify(); });
@@ -66,9 +75,9 @@
       let obj;
       try { obj = JSON.parse(String(text).replace(/^﻿/, '')); } catch (_e) { throw new Error(D.t('err.invalid.json')); }
       if (obj.format !== FORMAT || typeof obj.body !== 'string') throw new Error(D.t('doc.err.format', { format: FORMAT }));
-      return save({ name: obj.name || D.t('doc.imported.name'), body: obj.body, codebook: !!obj.codebook, findings: !!obj.findings, controlplan: !!obj.controlplan, context: contextOf(obj.context), description: obj.description || '' });
+      return save({ received: true, name: obj.name || D.t('doc.imported.name'), body: obj.body, codebook: !!obj.codebook, findings: !!obj.findings, controlplan: !!obj.controlplan, context: contextOf(obj.context), description: obj.description || '' });
     }
 
-    return { list, get, save, remove, create, exportJson, importJson, subscribe, BUILTINS, CONTEXTS, FORMAT };
+    return { list, get, save, others, remove, create, exportJson, importJson, subscribe, BUILTINS, CONTEXTS, FORMAT };
   });
 })();
