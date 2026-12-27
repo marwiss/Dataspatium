@@ -385,6 +385,21 @@
     } finally { f.node.remove(); }
   });
 
+  test('line forms: in a model before IFC 4.3 a tool for road and track says so as it is taken, not after the first press', async (assert) => {
+    await ai();
+    const { t } = D.require('ui/i18n'); const w = D.require('ai/write-tools'); const cs = w.create('line-old'); let schema = 'IFC4';
+    const view = { rayIfc: (x, y) => ({ origin: [x, y, 100], direction: [0, 0, -1] }), pickAt: () => null, spaceAt: () => null, snapNear: () => null, cornerNear: () => null, typeOf: () => '', select() {}, setSketch() {}, setTool() {} };
+    const bar = D.require('ui/bearbeta/model-tools').create({ handle: () => view, storeys: () => [{ name: 'Plan 1', elevation: 0 }], types: () => [], ops: () => cs.ops, schema: () => schema, add: (name, args) => w.call(cs, name, args) });
+    document.body.appendChild(bar.el);
+    try {
+      const no = t('model.edit.alignment.schema', { schema: 'IFC4' }); const said = () => Array.from(bar.el.querySelectorAll('[data-model-tools-hint], [data-model-tools-error]')).filter((x) => !(/** @type {any} */ (x)).hidden).map((x) => x.textContent).join(' ');
+      for (const name of ['alignment', 'junction', 'along', 'sleepers', 'turnout', 'roadsign', 'splitalong', 'lineredraw', 'roadmark']) { bar.use(name); assert.equal(said(), no, name + ' says it at once'); assert.equal(bar.el.querySelector('[data-model-tools-keys]'), null, name + ' has no keys for a click it cannot take'); }
+      bar.use('alignment'); bar.tool.click(0, 0, {}); assert.equal(said(), no, 'and once, not twice, after a press');
+      // A profile along points of one's own works in IFC4 too, and in IFC 4.3 the line asks for its first point.
+      bar.use('sweep'); assert.ok(said() && said() !== no, said()); schema = 'IFC4X3_ADD2'; bar.use('alignment'); assert.equal(said(), t('model.edit.alignment.first'));
+    } finally { bar.el.remove(); }
+  });
+
   test('line forms: the four tools stand under Väg och spår in Bygg, each field with its tip and its text, and a line of the steps is drawn while one is swept', async (assert) => {
     await ai();
     const { t } = D.require('ui/i18n'); const w = D.require('ai/write-tools'); const cs = w.create('line-tools'); const tools = D.require('ui/bearbeta/model-tools'); const seen = /** @type {any} */ ({ sketch: null });
