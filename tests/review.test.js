@@ -255,6 +255,23 @@
     }
   }, 60000);
 
+  test('review: what is made of a dataset marked sensitive or internal is marked as the strictest of them, and what takes such data in later too', async (assert) => {
+    const made = /** @type {any[]} */ ([]); const table = async (/** @type {string} */ name, /** @type {any} */ source) => { const m = await datasets.create({ name, columns: [{ name: 'ort', type: 'text' }, { name: 'antal', type: 'integer' }], rows: [['Lund', 1]], source: source || null }); made.push(m); return m.id; };
+    const level = async (/** @type {string} */ id) => (await datasets.get(id)).sensitivity || '';
+    try {
+      const [sens, inner, open, none] = [await table('Känslig'), await table('Intern'), await table('Öppen'), await table('Ingen')];
+      await datasets.updateMeta(sens, { sensitivity: 'sensitive' }); await datasets.updateMeta(inner, { sensitivity: 'internal' }); await datasets.updateMeta(open, { sensitivity: 'open' });
+      const one = await datasets.createFromQuery(sens, 'select ort from data', { name: 'Urval' }); made.push(one); assert.equal(await level(one.id), 'sensitive', 'a selection');
+      assert.equal(await level(await table('Två', { kind: 'derived', from: [inner, open] })), 'internal', 'the strictest of two');
+      assert.equal(await level(await table('Läst', { kind: 'derived', read: [open, sens] })), 'sensitive', 'what only was read');
+      assert.equal(await level(await table('Av öppen', { kind: 'derived', from: open })), '', 'an open one says nothing of what is made of it');
+      const both = await D.ensure(['recipes'], () => D.require('data/derive').append([none, sens], 'Båda')); made.push(both); assert.equal(await level(both.id), 'sensitive', 'two put together');
+      await datasets.tieTo(none, [inner]); assert.equal(await level(none), 'internal', 'a table that takes in rows of another'); await datasets.tieTo(sens, [inner]); assert.equal(await level(sens), 'sensitive', 'never less strict than it was');
+      await datasets.updateMeta(one.id, { sensitivity: '' }); assert.equal(await level(one.id), '', 'the person may still say otherwise');
+    } finally { for (const d of made) await datasets.remove(d.id).catch(() => {}); }
+    return 'ok';
+  }, 60000);
+
   test('review: a dataset marked sensitive is named on every way out and an internal one on the way to anyone, the mark is kept in the file, and cancelling stops the sharing', async (assert) => {
     const t = D.require('ui/i18n').t;
     const csv = 'ort;antal\nUmeå;3\nLuleå;4\n';
