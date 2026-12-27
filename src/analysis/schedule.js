@@ -569,8 +569,9 @@
       IFCBUILDING: { CompositionType: 8, ElevationOfRefHeight: 9, ElevationOfTerrain: 10 },
     };
     BY_CLASS.IFCDOORSTANDARDCASE = BY_CLASS.IFCDOOR; BY_CLASS.IFCWINDOWSTANDARDCASE = BY_CLASS.IFCWINDOW;
-    const LENGTHS = new Set(['OverallHeight', 'OverallWidth', 'RiserHeight', 'TreadLength', 'ElevationWithFlooring', 'Elevation', 'ElevationOfRefHeight', 'ElevationOfTerrain', 'NominalDiameter', 'BarLength']);
-    const AREAS = new Set(['CrossSectionArea']);
+    const LENGTHS = new Set(['OverallHeight', 'OverallWidth', 'RiserHeight', 'TreadLength', 'ElevationWithFlooring', 'Elevation', 'ElevationOfRefHeight', 'ElevationOfTerrain', 'NominalDiameter', 'BarLength', 'RefElevation', 'MeshLength', 'MeshWidth', 'LongitudinalBarNominalDiameter',
+      'TransverseBarNominalDiameter', 'LongitudinalBarSpacing', 'TransverseBarSpacing', 'NominalLength', 'AnchorageSlip', 'MinCurvatureRadius']);
+    const AREAS = new Set(['CrossSectionArea', 'LongitudinalBarCrossSectionArea', 'TransverseBarCrossSectionArea']);
     /** An attribute's value in SI units: a length and an area are in the file's own. */
     const inSi = (rd, name, v) => (typeof v !== 'number' ? v : LENGTHS.has(name) ? v * rd.lengthFactor : AREAS.has(name) ? v * rd.areaFactor : v);
     /** IfcReinforcingBarType's attributes, which IFC4 gives a bar from its type instead of its own. */
@@ -587,6 +588,30 @@
       if (isOld(schema) && (cls === 'IFCSPACE' ? name === 'PredefinedType' : (own && own.PredefinedType === 10 && name !== 'OverallHeight' && name !== 'OverallWidth'))) return null;
       if (name === 'PredefinedType') { const at = places.predefined(cls, isOld(schema)); return at < 0 ? null : at; }
       return own && Object.prototype.hasOwnProperty.call(own, name) ? own[name] : null;
+    }
+    /** The classes' further own attributes, which no schedule has a column for and a comparison of versions reads (P-3187). */
+    const ALSO = {
+      IFCSITE: { CompositionType: 8, RefLatitude: 9, RefLongitude: 10, RefElevation: 11, LandTitleNumber: 12 },
+      IFCPILE: { ConstructionType: 9 }, IFCELEMENTASSEMBLY: { AssemblyPlace: 8 }, IFCREINFORCINGBAR: { BarSurface: 13 },
+      IFCREINFORCINGMESH: { SteelGrade: 8, MeshLength: 9, MeshWidth: 10, LongitudinalBarNominalDiameter: 11, TransverseBarNominalDiameter: 12, LongitudinalBarCrossSectionArea: 13, TransverseBarCrossSectionArea: 14, LongitudinalBarSpacing: 15, TransverseBarSpacing: 16 },
+      IFCTENDON: { SteelGrade: 8, NominalDiameter: 10, CrossSectionArea: 11, TensionForce: 12, PreStress: 13, FrictionCoefficient: 14, AnchorageSlip: 15, MinCurvatureRadius: 16 },
+      IFCMECHANICALFASTENER: { NominalDiameter: 8, NominalLength: 9 }, IFCDISTRIBUTIONPORT: { FlowDirection: 7, SystemType: 9 },
+    };
+    /** What turns a file's lengths and areas into SI, from its units (data/ifc-step). @param {any} units */
+    const factorsOf = (units) => ({ lengthFactor: LABELS[String((units || {}).LENGTHUNIT || 'm')] || 1, areaFactor: LABELS[String((units || {}).AREAUNIT || 'm²')] || 1 });
+    /**
+     * The attributes an entity's class has of its own, beside those of IfcRoot, IfcObject and Tag that the element table holds: a door's
+     * OverallWidth, a flight's NumberOfRisers, a storey's Elevation and every PredefinedType, in SI units. One the schema lacks is left
+     * out, and an empty one is null. @param {string} cls in capitals @param {string} text from _entities @param {{schema: string, units: any}} facts the model's
+     * @returns {Object<string, {value: any, unit: 'm'|'m²'|''}>}
+     */
+    function ownAttributes(cls, text, facts) {
+      const args = argsOf(text); const by = factorsOf(facts.units); const out = {};
+      const put = (name, at) => { if (at !== null && at < args.length) out[name] = { value: inSi(by, name, plain(args[at])), unit: LENGTHS.has(name) ? 'm' : AREAS.has(name) ? 'm²' : '' }; };
+      for (const name of Object.keys(BY_CLASS[cls] || {})) if (name !== 'PredefinedType') put(name, attributeIndex(cls, name, facts.schema));
+      for (const [name, at] of Object.entries(ALSO[cls] || {})) put(name, at);
+      const x = { cls, args }; if (attributeIndex(cls, 'PredefinedType', facts.schema) !== null) out.PredefinedType = { value: predefinedOf(x, facts.schema), unit: '' };
+      return out;
     }
     const TYPE_ATTRS = { Name: 2, Description: 3, ApplicableOccurrence: 4, Tag: 7, ElementType: 8 };
     /** The attributes the element table already has (data/ifc-step: guid, namn, beskrivning, objekttyp, tagg). */
@@ -605,8 +630,7 @@
       const all = async (sql, params) => { const r = await e.exec(sql, params || []); return r[0] ? r[0].values : []; };
       const facts = handle.meta.model || {};
       const schema = String(facts.schema || '');
-      const units = facts.units || {};
-      const lengthFactor = LABELS[String(units.LENGTHUNIT || 'm')] || 1; const areaFactor = LABELS[String(units.AREAUNIT || 'm²')] || 1;
+      const { lengthFactor, areaFactor } = factorsOf(facts.units);
       const ents = new Map();
       async function entities(ids) {
         const want = Array.from(new Set(ids)).filter((id) => id !== null && !ents.has(id));
@@ -1288,6 +1312,6 @@
       return office.toPdf(ast, { title: meta.name });
     }
 
-    return { FORMAT, TOOL, UNITS, LABELS, TEMPLATES, MEASURED, template, compare, yesNo, layerColumns: ofLayers, textsOf, paperOf, parsePath, textOf, referenceOf, fromReference, normalise, compact, matches, argsOf, run, shape, pdfOf };
+    return { FORMAT, TOOL, UNITS, LABELS, TEMPLATES, MEASURED, template, compare, yesNo, layerColumns: ofLayers, textsOf, paperOf, parsePath, textOf, referenceOf, fromReference, normalise, compact, matches, argsOf, ownAttributes, run, shape, pdfOf };
   });
 })();
