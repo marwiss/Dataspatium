@@ -88,10 +88,10 @@
       const file = (path) => ({ path, ok: true, missing: false }); assert.deepEqual([said([file('Modell/hus.ifc'), file('Redo för bygglov hus.txt')]), said([file('Modell/hus.ifc')])], [D.t('permitreview.ready.no'), D.t('permitreview.ready.none')]);
       el = mod.card(ctx, await datasets.get(second.id));
       document.body.appendChild(el);
-      assert.ok(el.querySelector('[data-permit-review-lacks="drawings"]').textContent.startsWith(D.require('ui/i18n').t('permitreview.lacks.drawings')), 'it came without drawings (P-1226)');
       // Written before the card has read its files: it stays, in the same field (P-622).
       const early = /** @type {any} */ (el.querySelector('[data-permit-review-note]'));
       early.value = 'Skrivet medan kortet läser';
+      assert.ok((await waitFor(() => el.querySelector('[data-permit-review-lacks="drawings"]'), 5000, 'what it lacks')).textContent.startsWith(D.require('ui/i18n').t('permitreview.lacks.drawings')), 'it came without drawings (P-1226)');
       assert.equal((await waitFor(() => el.querySelector('[data-permit-review-files]'), 5000, 'whether it was tried here')).getAttribute('data-permit-review-files'), 'ok');
       assert.equal(el.querySelector('[data-permit-review-ready]').getAttribute('data-permit-review-ready'), 'true');
       // Ready and the facts are what the sender wrote, whatever the package says of itself (P-3232).
@@ -176,7 +176,13 @@
       const mine = new Uint8Array(await datasets.exportBytes(own.id)); await datasets.remove(own.id); const back = (await workspace.restoreEntries({ [`datasets/${own.id}.sqlite`]: mine })).imported[0]; made.add(back.id);
       assert.equal((await tried.of(await datasets.get(back.id))).files, true, 'our own file back');
       const handle = await datasets.ensureOpen(copy.id); const original = await D.require('data/model').original(copy.id); const other = new Uint8Array(original.bytes.length + 1); other.set(original.bytes); other[original.bytes.length] = 10;
-      await D.require('data/dataset-files').put(handle, [{ name: original.name, kind: 'original', type: 'application/x-step', bytes: other }]); assert.equal((await tried.of(await datasets.get(copy.id))).files, false, 'another model with the same words');
+      await handle.engine.run("update _files set bytes = ?, size = ? where kind = 'original'", [other, other.length]); assert.equal((await tried.of(await datasets.get(copy.id))).files, false, 'another model with the same words');
+      // Pressed before the card has read what was tried here: our own earlier decision is still the start of the new one.
+      const source = (await datasets.get(back.id)).source; const ours = Object.assign({}, source.permit, { decision: { outcome: 'beviljat', caseNumber: 'BN 2026-11', date: '2026-12-12', note: '', at: '2026-12-12T08:00:00Z', authority: 'Vår nämnd' } });
+      await datasets.updateMeta(back.id, { source: Object.assign({}, source, { permit: ours }) }); await tried.note(back.id, ours, 'decision');
+      el.remove(); el = mod.card(ctx, await datasets.get(back.id)); document.body.appendChild(el); q('[data-permit-review-decide] button').click();
+      const again = await waitFor(async () => { const d = (await datasets.get(back.id)).source.permit.decision; return d.at !== ours.decision.at && d; }, 8000, 'saved again');
+      assert.deepEqual([again.caseNumber, again.outcome, again.date, again.authority], ['BN 2026-11', 'beviljat', '2026-12-12', 'Vår nämnd']);
     } finally { if (el) el.remove(); for (const id of made) { await datasets.remove(id).catch(() => {}); await idb.deleteSetting('process.' + id).catch(() => {}); } }
     return 'ok';
   }, 120000);

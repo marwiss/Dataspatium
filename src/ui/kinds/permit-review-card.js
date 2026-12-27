@@ -47,6 +47,8 @@
         /** What this app has tried on this computer, and not only what the dataset's file says (data/permit-tried); null until it is read. @type {{files: boolean, decision: boolean}|null} */ tried: null };
       /** The decision that was saved here. */
       const decidedHere = () => (st.tried && st.tried.decision && st.permit.decision) || null;
+      /** What was tried here, read once; what the person presses before it is known waits for it. @type {Promise<void>} */
+      const known = permitTried.of(ds).catch((err) => { D.log('permit-review', err); return { files: false, decision: false }; }).then((got) => { st.tried = got; showDecision(); });
       async function load() {
         try { st.attachments = await dsFiles.list(ds.id, 'bilaga'); } catch (err) { D.log('permit-review', err); }
         try {
@@ -54,9 +56,8 @@
           st.earlier = all.filter((d) => d.id !== ds.id && isReceived(d)).sort((a, b) => String(b.source.permit.received).localeCompare(String(a.source.permit.received)));
           if (!st.against && st.earlier.length) st.against = st.earlier[0].id;
         } catch (err) { st.earlier = []; D.log('permit-review', err); }
-        st.tried = await permitTried.of(ds).catch((err) => { D.log('permit-review', err); return { files: false, decision: false }; });
+        await known;
         if (st.tried.files) mark(ds.id, 'receive', { ok: !!st.permit.ok });
-        showDecision();
         timing.draw();
         draw();
       }
@@ -80,6 +81,7 @@
       }
       /** *Spara beslutet*: without a case number it is asked for first, and saved without one when the person says so (G518). */
       async function press(anyway) {
+        await known;
         if (!anyway && !String(fields.caseNumber.value || '').trim()) { st.noCase = true; draw(); fields.caseNumber.focus(); return; }
         await decide(decisionOf());
       }
@@ -122,6 +124,7 @@
         st.sending = true; st.noCase = false; st.serverError = ''; st.serverNote = ''; draw();
         let out = /** @type {any} */ (null);
         try {
+          await known;
           const decision = decisionOf();
           out = await permitDecision.write(ds, decision);
           if (out) {
@@ -135,6 +138,7 @@
       async function askForMore() {
         st.asked = '';
         try {
+          await known;
           const made = await permitRequest.open(ctx, ds, { permit: st.tried && st.tried.files ? st.permit : Object.assign({}, st.permit, { files: [], missing: [] }), time: timing.days(), note: fields.note.value, caseNumber: fields.caseNumber.value, date: fields.date.value, authority: fields.authority ? fields.authority.value : '' });
           if (made) { st.asked = t('completion.saved', { name: made.name }); await timing.set({ received: made.received, changed: made.changed, order: made.order, completed: '' }); }
         } catch (err) { st.error = String((err && err.message) || err); D.log('permit-review', err); }
@@ -200,6 +204,7 @@
       function showDecision() {
         const d = decidedHere(); if (!d) return;
         for (const [k, v] of Object.entries(blank)) if (d[k] && String(fields[k].value || '') === v) fields[k].value = d[k];
+        if (fields.authority && d.authority && !String(fields.authority.value || '')) fields.authority.value = d.authority;
       }
       const timing = permitTime.section(st.permit, (time) => keep({ time }), () => { const d = decidedHere(); return d && d.outcome !== 'komplettering' && d.date ? d.date : i18n.formatDate(); });
       const parts = { files: h('div', {}), attachments: h('div', { class: 'dm-row-wrap' }), changes: h('div', { class: 'dm-stack-xs' }), decided: h('div', { class: 'dm-stack-xs' }) };
