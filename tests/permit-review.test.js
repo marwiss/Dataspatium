@@ -94,6 +94,8 @@
       early.value = 'Skrivet medan kortet läser';
       assert.equal(el.querySelector('[data-permit-review-files]').getAttribute('data-permit-review-files'), 'ok');
       assert.equal(el.querySelector('[data-permit-review-ready]').getAttribute('data-permit-review-ready'), 'true');
+      // Ready and the facts are what the sender wrote, whatever the package says of itself (P-3232).
+      const own = el.querySelector('[data-permit-review-own]'); assert.ok(own && own.textContent === D.t('permitreview.own') && el.querySelector('[data-permit-review-ready]').nextElementSibling === own, 'the sender\'s own statements, said beside them');
       const attachment = /** @type {any} */ (await waitFor(() => el.querySelector('[data-permit-review-attachment] button'), 5000, 'the report to save'));
       assert.ok(el.querySelector('[data-permit-review-note]') === early && early.value === 'Skrivet medan kortet läser', 'the note survives the reading');
       attachment.click();

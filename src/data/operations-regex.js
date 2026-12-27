@@ -67,7 +67,7 @@
       toSQL(p) { return [`DELETE FROM data WHERE ${this.condition(p)};`]; },
       toR(p) {
         const hit = `stringr::str_detect(${rcol(p.column)}, ${rx(p)}) %in% TRUE`;
-        return `df <- df[${p.keep === 'other' ? `!(${hit})` : hit}, , drop = FALSE]`;
+        return `df <- dm_rows(df, ${p.keep === 'other' ? `!(${hit})` : hit})`;
       },
     });
 

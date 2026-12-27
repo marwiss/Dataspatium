@@ -32431,6 +32431,7 @@
     'permitreview.ready.yes': 'The applicant\'s report: Ready for a building permit.',
     'permitreview.ready.no': 'The applicant\'s report: not ready for a building permit.',
     'permitreview.ready.none': 'The package came without the applicant\'s report on whether the model is ready for a building permit.',
+    'permitreview.own': 'The kind of application, the model\'s name, the date and whether the model is ready are the sender\'s own statements, which the app has not checked. The app has only compared the files with the sender\'s table of contents.',
     'permitreview.attachment.hint': 'Save the file from the package on the computer.',
     'permitreview.same': 'The same checks as the applicant\'s run on the same version in the cards below: Ready for a building permit, Check against the detailed plan and Rules with their section. Write remarks on elements as issues (BCF) in Process.',
     'permitreview.changes': 'Changed since the last submission',

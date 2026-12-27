@@ -56,7 +56,7 @@
         return addComputed(ctx, p.name, col.type, q(p.column));
       },
       toSQL: (p) => [`ALTER TABLE data ADD COLUMN ${q(p.name)};`, `UPDATE data SET ${q(p.name)} = ${q(p.column)};`],
-      toR: (p) => `df$${rstr(p.name)} <- df$${rstr(p.column)}`,
+      toR: (p) => `df$${rstr(p.name)} <- dm_bare(df$${rstr(p.column)})`,
     });
 
     /** Column name for code: lower case, ASCII letters, digits and underscores, never starting with a digit. */
@@ -130,7 +130,7 @@
         return { rows };
       },
       toSQL(p) { return p.columns.map((n) => `UPDATE data SET ${q(n)} = ${this.expr(p, n)} WHERE ${q(n)} IS NOT NULL;`); },
-      toR: (p) => p.columns.map((c) => `df$${rstr(c)} <- stringr::str_pad(dm_plain(df$${rstr(c)}), ${int(p.length, 1, 100, 4)}, side = ${rstr(p.side === 'right' ? 'right' : 'left')}, pad = ${rstr(String(p.fill || '0').slice(0, 1))})`).join('\n'),
+      toR: (p) => p.columns.map((c) => `df$${rstr(c)} <- ${ops.rkept(`stringr::str_pad(dm_plain(df$${rstr(c)}), ${int(p.length, 1, 100, 4)}, side = ${rstr(p.side === 'right' ? 'right' : 'left')}, pad = ${rstr(String(p.fill || '0').slice(0, 1))})`, c)}`).join('\n'),
     });
 
     const CLEAN = { digits: ['[^0-9]', 'g'], letters: ['[^\\p{L}\\s]', 'gu'], punct: ['[\\p{P}\\p{S}]', 'gu'], spaces: ['\\s+', 'g'] };
@@ -177,7 +177,7 @@
       toSQL(p) { return [`UPDATE data SET ${q(p.column)} = ${this.caseExpr(p)};`]; },
       toR(p) {
         const pairs = mapping(p.mapping);
-        return `${rdf(p.column)} <- dm_recode(${rdf(p.column)}, c(${pairs.map(([a]) => rstr(a)).join(', ')}), c(${pairs.map(([, b]) => (b === '' ? 'NA' : rstr(b))).join(', ')})${p.others === 'empty' ? ', keep = FALSE' : ''})`;
+        return `${rdf(p.column)} <- ${ops.rkept(`dm_recode(${rdf(p.column)}, c(${pairs.map(([a]) => rstr(a)).join(', ')}), c(${pairs.map(([, b]) => (b === '' ? 'NA' : rstr(b))).join(', ')})${p.others === 'empty' ? ', keep = FALSE' : ''})`, p.column)}`;
       },
     });
 
@@ -200,7 +200,7 @@
         const down = p.direction === 'desc' ? 'TRUE' : 'FALSE'; const x = rdf(p.column);
         const is = `${rdf(headingRows.KIND)} %in% c(${headingRows.fixed().map(rstr).join(', ')})`;
         const by = !ctx || !headingRows.has(ctx.columns) ? `${x}, decreasing = ${down}` : `cumsum(${is}), !(${is}), ${x}, decreasing = c(FALSE, FALSE, ${down})`;
-        return `df <- df[order(${by}, na.last = TRUE, method = "radix"), , drop = FALSE]\nrow.names(df) <- NULL`;
+        return `df <- dm_rows(df, order(${by}, na.last = TRUE, method = "radix"))\nrow.names(df) <- NULL`;
       },
     });
 
@@ -214,7 +214,7 @@
       async preview(ctx, p) { return { rows: await count(ctx, this.where(p)) }; },
       async apply(ctx, p) { return { rows: await ctx.engine.run(`delete from data where ${this.where(p)}`) }; },
       toSQL(p) { return [`DELETE FROM data WHERE ${this.where(p)};`]; },
-      toR: (p) => `${rcolumn('__plats', groupsOf(p), `dm_rank(${rdata(p.column)}, "row", largest = ${p.which === 'smallest' ? 'FALSE' : 'TRUE'}, empty_last = TRUE)`)}\ndf <- df[df$"__plats" <= ${int(p.count, 1, 1e9, 10)}, setdiff(names(df), "__plats"), drop = FALSE]`,
+      toR: (p) => `${rcolumn('__plats', groupsOf(p), `dm_rank(${rdata(p.column)}, "row", largest = ${p.which === 'smallest' ? 'FALSE' : 'TRUE'}, empty_last = TRUE)`)}\ndf <- dm_rows(df, df$"__plats" <= ${int(p.count, 1, 1e9, 10)})\ndf$"__plats" <- NULL`,
     });
 
     define({
@@ -230,7 +230,7 @@
       async preview(ctx, p) { return { rows: await count(ctx, this.where(p, await this.keep(ctx, p))) }; },
       async apply(ctx, p) { return { rows: await ctx.engine.run(`delete from data where ${this.where(p, await this.keep(ctx, p))}`) }; },
       toSQL(p) { return [remark('-- ', D.t('code.sample', { seed: p.seed === undefined ? 1 : p.seed }))]; },
-      toR: (p) => `set.seed(${int(p.seed, -1e9, 1e9, 1)})\ndf <- df[sort(sample.int(nrow(df), ${p.unit === 'percent' ? `floor(nrow(df) * ${Math.max(0, Math.min(100, Number(p.count) || 0))} / 100 + 0.5)` : `min(nrow(df), ${int(p.count, 0, 1e9, 100)})`})), , drop = FALSE]`,
+      toR: (p) => `set.seed(${int(p.seed, -1e9, 1e9, 1)})\ndf <- dm_rows(df, sort(sample.int(nrow(df), ${p.unit === 'percent' ? `floor(nrow(df) * ${Math.max(0, Math.min(100, Number(p.count) || 0))} / 100 + 0.5)` : `min(nrow(df), ${int(p.count, 0, 1e9, 100)})`})))`,
     });
 
     define({
@@ -251,7 +251,7 @@
         return { rows, columns: dropped };
       },
       toSQL(p, ctx) { return p.emptyRows === false || !ctx ? [] : [`DELETE FROM data WHERE ${ctx.columns.map((c) => this.blank(c.name)).join(' AND ')};`]; },
-      toR: (p) => [p.emptyRows === false ? '' : 'df <- df[!Reduce(`&`, lapply(df, dm_blank)), , drop = FALSE]', p.emptyColumns ? 'df <- df[, !vapply(df, function(x) all(dm_blank(x)), logical(1)), drop = FALSE]' : ''].filter(Boolean).join('\n'),
+      toR: (p) => [p.emptyRows === false ? '' : 'df <- dm_rows(df, !Reduce(`&`, lapply(df, dm_blank)))', p.emptyColumns ? 'df <- df[, !vapply(df, function(x) all(dm_blank(x)), logical(1)), drop = FALSE]' : ''].filter(Boolean).join('\n'),
     });
 
     // ---- new columns from text and dates -------------------------------------------------------------
@@ -398,7 +398,7 @@
         return addComputed(ctx, p.name, 'number', sd > 0 ? `(${c} - ${mean}) / ${sd}` : `case when ${c} is null then null else 0.0 end`);
       },
       toSQL(p) { return [remark('-- ', D.t('code.standardize', { column: q(p.column), method: p.method }))]; },
-      toR: (p) => `${rdf(p.name)} <- dm_standard(${rdf(p.column)}, ${rstr(p.method === 'minmax' ? 'minmax' : 'zscore')})`,
+      toR: (p) => `${rdf(p.name)} <- dm_bare(dm_standard(${rdf(p.column)}, ${rstr(p.method === 'minmax' ? 'minmax' : 'zscore')}))`,
     });
 
     // ---- value labels (codes with names, as in SPSS and Stata) ---------------------------------------

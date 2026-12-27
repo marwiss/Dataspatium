@@ -31567,6 +31567,7 @@
     'permitreview.ready.yes': 'Bericht zum Antrag: Bereit für den Bauantrag.',
     'permitreview.ready.no': 'Bericht zum Antrag: nicht bereit für den Bauantrag.',
     'permitreview.ready.none': 'Das Paket kam ohne Bericht darüber, ob das Modell für den Bauantrag bereit ist.',
+    'permitreview.own': 'Art des Antrags, Name des Modells, Datum und ob das Modell bereit ist, sind eigene Angaben der absendenden Seite, die die App nicht geprüft hat. Die App hat nur die Dateien mit deren Inhaltsverzeichnis verglichen.',
     'permitreview.attachment.hint': 'Die Datei aus dem Paket auf dem Computer speichern.',
     'permitreview.same': 'Dieselben Prüfungen wie bei der antragstellenden Seite, an derselben Version, in den Karten darunter: Bereit für den Bauantrag, Prüfung gegen den Bebauungsplan und Regeln mit ihrem Paragrafen. Anmerkungen zu Bauteilen in Bearbeiten als Issues (BCF) schreiben.',
     'permitreview.changes': 'Geändert seit der letzten Einreichung',

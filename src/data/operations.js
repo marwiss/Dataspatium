@@ -32,12 +32,14 @@
     const rdf = (c) => `df$${rstr(c)}`;
     const rdata = (c) => `.data[[${rstr(c)}]]`;
     const rnames = (list) => `c(${list.map(rstr).join(', ')})`;
+    /** A column's new values with what it says of itself, its label among it, which R drops (P-3231). @param {string} expr @param {string} c */
+    const rkept = (expr, c) => `dm_keep(${expr}, ${rdf(c)})`;
     /** A new column from an R expression over the columns (rdata), in each group for itself. @param {string} name @param {string[]} groups @param {string} expr */
     const rcolumn = (name, groups, expr) => (groups.length
-      ? `${rdf(name)} <- (df |> dplyr::group_by(dplyr::across(dplyr::all_of(${rnames(groups)}))) |> dplyr::mutate(${rstr(name)} = ${expr}))[[${rstr(name)}]]`
-      : `df <- df |> dplyr::mutate(${rstr(name)} = ${expr})`);
+      ? `${rdf(name)} <- (df |> dplyr::group_by(dplyr::across(dplyr::all_of(${rnames(groups)}))) |> dplyr::mutate(${rstr(name)} = dm_bare(${expr})))[[${rstr(name)}]]`
+      : `df <- df |> dplyr::mutate(${rstr(name)} = dm_bare(${expr}))`);
     /** A line for each column, done only when the column is of the kind the step takes. @param {string[]} columns @param {string} is @param {(x: string) => string} expr */
-    const reach = (columns, is, expr) => columns.map((c) => `if (${is}(${rdf(c)})) ${rdf(c)} <- ${expr(rdf(c))}`).join('\n');
+    const reach = (columns, is, expr) => columns.map((c) => `if (${is}(${rdf(c)})) ${rdf(c)} <- ${rkept(expr(rdf(c)), c)}`).join('\n');
     /** @type {Map<string, any>} */
     const registry = new Map();
     function define(op) { registry.set(op.id, op); return op; }
@@ -97,7 +99,7 @@
         return {};
       },
       toSQL: () => [],
-      toR: (p) => [`attr(df$${rstr(p.column)}, "label") <- ${rstr(p.label || '')}`].concat(p.description ? [`attr(df$${rstr(p.column)}, "description") <- ${rstr(p.description)}`] : [], p.unit ? [`attr(df$${rstr(p.column)}, "unit") <- ${rstr(p.unit)}`] : []).join('\n'),
+      toR: (p) => [`attr(df$${rstr(p.column)}, "label") <- ${rstr(p.label || '')}`].concat(['description', 'unit'].filter((a) => p[a] !== undefined).map((a) => `attr(df$${rstr(p.column)}, "${a}") <- ${p[a] ? rstr(p[a]) : 'NULL'}`)).join('\n'),
     });
 
     define({
@@ -160,7 +162,8 @@
       toSQL: (p) => [`ALTER TABLE data ADD COLUMN "__tmp" ${types.sqlType(p.type)};`, `UPDATE data SET "__tmp" = ${conversionExpr(p.column, p.type, p)};`, `ALTER TABLE data DROP COLUMN ${q(p.column)};`, `ALTER TABLE data RENAME COLUMN "__tmp" TO ${q(p.column)};`],
       toR(p) {
         const more = (p.type === 'number' || p.type === 'integer') && p.decimal && p.decimal !== 'auto' ? `, decimal = ${rstr(p.decimal)}` : (p.type === 'date' || p.type === 'datetime') && p.dateFormat ? `, pattern = ${rstr(p.dateFormat)}` : '';
-        return `${rdf(p.column)} <- dm_as(${rdf(p.column)}, ${rstr(p.type)}${more})`;
+        const x = p.type === 'datetime' && !p.dateFormat ? `dm_one_zone(${rdf(p.column)})` : rdf(p.column);
+        return `${rdf(p.column)} <- ${rkept(`dm_as(${x}, ${rstr(p.type)}${more})`, p.column)}`;
       },
     });
 
@@ -282,7 +285,7 @@
       toSQL: (p) => p.mode === 'constant' ? [`UPDATE data SET ${q(p.column)} = ${lit(p.value)} WHERE ${q(p.column)} IS NULL;`] : ['-- ' + D.t('code.fill_down')],
       toR(p) {
         const x = rdf(p.column);
-        return p.mode === 'constant' ? `${x}[is.na(${x})] <- dm_value(${x}, ${rstr(p.value)})` : `${x} <- dm_fill(${x}, ${rstr(p.mode)})`;
+        return p.mode === 'constant' ? `${x}[is.na(${x})] <- dm_value(${x}, ${rstr(p.value)})` : `${x} <- ${rkept(`dm_fill(${x}, ${rstr(p.mode)})`, p.column)}`;
       },
     });
 
@@ -334,12 +337,11 @@
       },
       toR(p) {
         const lines = [];
-        if (p.method === 'mask') lines.push('dm_mask <- function(x, keep_start = 0, keep_end = 0, ch = "*") { vapply(dm_as(x, "text"), function(s) { if (is.na(s)) return(NA_character_); chars <- strsplit(s, "")[[1]]; n <- length(chars); idx <- seq_len(n); keep <- idx <= keep_start | idx > n - keep_end | grepl("[[:space:]/.+-]", chars); paste0(ifelse(keep, chars, ch), collapse = "") }, "", USE.NAMES = FALSE) }');
         for (const n of p.columns) {
           const col = `df$${rstr(n)}`;
-          if (p.method === 'mask') lines.push(`${col} <- dm_mask(${col}, ${Number(p.keepStart) || 0}, ${Number(p.keepEnd) || 0})`);
-          else if (p.method === 'sequence') lines.push(`${col} <- ifelse(is.na(${col}), NA, paste0(${rstr(p.prefix || 'P')}, formatC(match(${col}, sort(unique(${col}), method = "radix")), width = ${this.seqWidth(p)}, flag = "0")))`);
-          else lines.push(`${col} <- ifelse(is.na(${col}), NA, substr(vapply(${p.salt ? `paste0(${rstr(p.salt)}, "|", dm_as(${col}, "text"))` : `dm_as(${col}, "text")`}, digest::digest, "", algo = "sha256", serialize = FALSE, USE.NAMES = FALSE), 1, ${this.hashLength(p)}))  # ${D.t('code.requires', { pkg: 'digest' })}`);
+          if (p.method === 'mask') lines.push(`${col} <- ${rkept(`dm_mask(${col}, ${Number(p.keepStart) || 0}, ${Number(p.keepEnd) || 0})`, n)}`);
+          else if (p.method === 'sequence') lines.push(`${col} <- ${rkept(`ifelse(is.na(${col}), NA, paste0(${rstr(p.prefix || 'P')}, formatC(match(${col}, sort(unique(${col}), method = "radix")), width = ${this.seqWidth(p)}, flag = "0")))`, n)}`);
+          else lines.push(`${col} <- ${rkept(`ifelse(is.na(${col}), NA, substr(vapply(${p.salt ? `paste0(${rstr(p.salt)}, "|", dm_as(${col}, "text"))` : `dm_as(${col}, "text")`}, digest::digest, "", algo = "sha256", serialize = FALSE, USE.NAMES = FALSE), 1, ${this.hashLength(p)}))`, n)}  # ${D.t('code.requires', { pkg: 'digest' })}`);
         }
         return lines.join('\n');
       },
@@ -417,7 +419,7 @@
       },
       async apply(ctx, p) { return { rows: await ctx.engine.run('delete from data where rowid = ?', [Number(p.rowid)]) }; },
       toSQL: (p) => [`DELETE FROM data WHERE rowid = ${Number(p.rowid)};`],
-      toR: (p) => `df <- df[row.names(df) != "${Number(p.rowid)}", , drop = FALSE]  # ${D.t('code.rowid')}`,
+      toR: (p) => `df <- dm_rows(df, row.names(df) != "${Number(p.rowid)}")  # ${D.t('code.rowid')}`,
     });
     define({
       id: 'delete_rows', group: 'rows',
@@ -427,7 +429,7 @@
       async apply(ctx, p) { return { rows: await ctx.engine.run(`delete from data where ${this.cond(p)}`) }; },
       toSQL(p) { return [`DELETE FROM data WHERE ${this.cond(p)};`]; },
       // The condition is asked as the SQL it is; a row where it is neither true nor false stays, as in the app.
-      toR: (p) => `df <- df[!(dm_sql(df, ${rstr(p.where)}) %in% ${p.keep ? 'FALSE' : 'TRUE'}), , drop = FALSE]`,
+      toR: (p) => `df <- dm_rows(df, !(dm_sql(df, ${rstr(p.where)}) %in% ${p.keep ? 'FALSE' : 'TRUE'}))`,
     });
 
     define({
@@ -457,9 +459,9 @@
       },
       toSQL(p, ctx) { const b = this.blank(p); return [`DELETE FROM data WHERE ${b ? `NOT (${b}) AND ` : ''}rowid NOT IN (SELECT min(rowid) FROM data GROUP BY ${this.keyCols(ctx, p)});`]; },
       toR(p) {
-        if (!p.columns || !p.columns.length) return 'df <- df[!duplicated(df), , drop = FALSE]';
+        if (!p.columns || !p.columns.length) return 'df <- dm_rows(df, !duplicated(df))';
         const key = `df[, ${rnames(p.columns)}, drop = FALSE]`;
-        return `df <- df[!duplicated(${key})${this.blank(p) ? ` | Reduce(\`|\`, lapply(${key}, dm_blank))` : ''}, , drop = FALSE]`;
+        return `df <- dm_rows(df, !duplicated(${key})${this.blank(p) ? ` | Reduce(\`|\`, lapply(${key}, dm_blank))` : ''})`;
       },
     });
 
@@ -789,6 +791,6 @@
       return ctx;
     }
 
-    return { define, get, list, makeContext, ownNames, q, lit, rstr, remark, rdf, rdata, rnames, rcolumn, reach };
+    return { define, get, list, makeContext, ownNames, q, lit, rstr, remark, rdf, rdata, rnames, rcolumn, rkept, reach };
   });
 })();

@@ -231,6 +231,7 @@
           h('p', { class: 'dm-small', 'data-permit-review-facts': '', text: t('permitreview.facts', { kind: t('permitreview.kind.' + p.kind), model: p.model || ds.name, made: p.made || '–', received: String(p.received || '').slice(0, 10) }) }),
           filesPart(p),
           h('p', { class: 'dm-small', 'data-permit-review-ready': p.ready ? 'true' : reported ? 'false' : 'none', text: t(p.ready ? 'permitreview.ready.yes' : reported ? 'permitreview.ready.no' : 'permitreview.ready.none') }),
+          h('p', { class: 'dm-help dm-small', 'data-permit-review-own': '', text: t('permitreview.own') }),
           parts.attachments,
           h('p', { class: 'dm-help dm-small', text: t('permitreview.same') }),
           h('strong', { class: 'dm-small', text: t('permitreview.changes') }),

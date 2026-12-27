@@ -32453,6 +32453,7 @@
     'permitreview.ready.yes': 'Sökandens rapport: Redo för bygglov.',
     'permitreview.ready.no': 'Sökandens rapport: inte redo för bygglov.',
     'permitreview.ready.none': 'Paketet kom utan sökandens rapport om modellen är redo för bygglov.',
+    'permitreview.own': 'Slaget av ansökan, modellens namn, dagen och om modellen är redo är avsändarens egna uppgifter, som appen inte har prövat. Appen har bara jämfört filerna med avsändarens innehållsförteckning.',
     'permitreview.attachment.hint': 'Spara filen ur paketet på datorn.',
     'permitreview.same': 'Samma kontroller som sökandens körs på samma version i korten nedanför: Redo för bygglov, Pröva mot detaljplanen och Regler med paragraf. Synpunkter på element skriver du som ärenden (BCF) i Bearbeta.',
     'permitreview.changes': 'Ändrat sedan förra inlämningen',
