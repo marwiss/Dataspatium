@@ -4017,35 +4017,38 @@ def _ifc_express_new(base, model, limit=20, size=None, ids=None, also=()):
 def _ifc_express_judge(model, limit=20, size=None, ids=None, also=()):
     """The EXPRESS rules at approval: {"ran", "errors", "findings"} with only what the base did not break already (the base is checked
     only when the candidate has findings), or {"ran": false, "note"} for a model above EXPRESS_MAX_ENTITIES or without the rules. In such
-    a large model the rules are tried on the instances the change set wrote (ids), what refers to them and what they name (also) alone (P-2311, P-2953; the core's broken_rules since
+    a large model, and in every one where it is known what the change wrote (P-3166; the rules of the file as a whole then too, and nothing
+    is found otherwise than by the whole file: tests/step-rows), the rules are tried on the instances the change set wrote (ids), what refers to them and what they name (also) alone (P-2311, P-2953; the core's broken_rules since
     1.125.0): `partial` {"checked", "instances", "untried"} then says how many that was and which rules, those of the whole file, were not."""
     fault = lambda exc: {"ran": False, "errors": 0, "findings": [], "note": "the schema's rules could not run: %s: %s" % (type(exc).__name__, exc)}  # noqa: E731
     got = found = failed = None
     try:
         size = sum(1 for _ in model) if size is None else size  # the instances, not the highest id, which a guard of a long history raises
         large = size > EXPRESS_MAX_ENTITIES
-        if not large:
+        if ids or also:
+            got = broken_rules(model, ids, also=also, files=not large)
+        if got is None and not large:
             found = _ifc_express(model)
-        elif ids or also:
-            got = broken_rules(model, ids, also=also)
         new = []
         for rule, i in got["broken"] if got else ():
-            inst = model.by_id(i)
-            new.append({"level": "error", "kind": "express", "rule": rule, "ifc_class": inst.is_a(), "id": i, "guid": getattr(inst, "GlobalId", None), "attribute": rule, "message": rule})
+            inst = model.by_id(i) if i is not None else None
+            new.append({"level": "error", "kind": "express", "rule": rule, "ifc_class": inst.is_a() if inst is not None else None, "id": i, "guid": getattr(inst, "GlobalId", None), "attribute": rule, "message": rule})
     except Exception as exc:
         failed = fault(exc)
     base = yield
     if failed:
         return failed
     try:
-        if large:
+        if large or got is not None:
             left = {"ran": False, "errors": 0, "findings": [], "note": "the schema's rules were left out on a model of %d instances" % size}
             if got is None:
                 return left
             if new:  # as broken_rules does with the base beside the model
-                old = {f["id"]: base.by_id(f["id"]) for f in new if _ifc_has(base, f["id"])}
-                broken = _ifc_rules_broken(base, _ifc_where_rules(base.schema_identifier), list(old.values()), values_of=[old[i] for i in sorted(set(old) & {int(i) for i in ids or ()})], unread=set())
+                old = {f["id"]: base.by_id(f["id"]) for f in new if f["id"] is not None and _ifc_has(base, f["id"])}
+                broken = _ifc_rules_broken(base, _ifc_where_rules(base.schema_identifier), list(old.values()), values_of=[old[i] for i in sorted(set(old) & {int(i) for i in ids or ()})], files=any(f["id"] is None for f in new), unread=set())
                 new = [f for f in new if (f["rule"], f["id"]) not in broken]
+            if not large:
+                return {"ran": True, "errors": len(new), "findings": new[:limit], "schema": False}
             return {**left, "errors": len(new), "findings": new[:limit], "partial": {"checked": got["checked"], "instances": size, "untried": got["global_rules"]}}
         before = _ifc_express(base) if found else {}
     except Exception as exc:
@@ -4309,6 +4312,9 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     rules = tell("rules")
     lap("rules")
     express = tell("express")
+    if express is not None and express.pop("schema", True) is False:  # the schema's own new faults are told among them, as when the whole file is tried
+        own = [{**f, "kind": "express", "rule": f.get("attribute")} for f in findings if f.get("level") == "error" and f not in broken]
+        express.update(errors=express["errors"] + len(own), findings=(own + express["findings"])[:20])
     findings, errors = _ifc_rule_findings(findings, errors, rules, express)
     lap("express")
     proposal = tell("proposal")

@@ -156,7 +156,7 @@ print(json.dumps(out))`);
     const said = r.entries.filter((/** @type {any} */ e) => e.kind !== 'input').map((/** @type {any} */ e) => e.text).join(''); assert.ok(said.includes('{"name0"'), said); const got = JSON.parse(said.slice(said.indexOf('{"name0"')));
     assert.deepEqual(got.changed, [1, 0, true], 'a file that changed in between is another file'); delete got.changed;
     for (const [name, x] of Object.entries(got)) assert.deepEqual(x.slice(0, 6), [2, 1, true, true, false, true], `${name}: two readings, one, the same report, the same file`);
-    assert.equal(Object.keys(got).length, 18); assert.deepEqual([got.name0[6], got.wall0[6], got.delete0[6]], [1, 1, 0], 'what was removed leaves no model for the next change');
+    assert.equal(Object.keys(got).length, 18); assert.deepEqual([got.name0[6], got.wall0[6], got.delete0[6]], [1, 1, 1], 'the model is there for the next change');
     return Object.keys(got).join(' ');
   }, 600000);
 
@@ -177,12 +177,13 @@ def same(m): first(m, "IfcRailing").Name = "Nytt"
 def swap(m): first(m, "IfcRailing").GlobalId = ifcopenshell.guid.new()
 out = []
 for work in (away, alone, door, twice, empty, same, swap):
-    m = d._ifc_open("/data/prov/hus.ifc"); t = d._IfcTouched(m); facts = {}
+    m = d._ifc_open("/data/prov/hus.ifc"); k = d.Known(m, path="/data/prov/hus.ifc"); t = d._IfcTouched(m, k)
     work(m)
     t.let_go(); rows = d._IfcRows(m, t); assert rows.write("/data/prov/hus.ifc", "/data/prov/ut.ifc"), rows.why
     had = d._ifc_integrity(base); whole = [f for k, f in d._ifc_integrity(m).items() if k not in had]
-    guids = {g: n for g, n in d._ifc_guids_after(m, t, facts)[0].items() if n}
-    out.append([work.__name__, d._ifc_integrity_new(base, m, rows.checked()) == whole, guids == d._Rules(m).guids, len(whole), max(guids.values()), facts["guids"] == d._Rules(base).guids])
+    now, had = d._ifc_guids_after(m, t, {}); real, old = d._Rules(m).guids, d._Rules(base).guids; every = set(real) | set(old)
+    guids = {g: now.get(g, 0) for g in every if now.get(g, 0)}
+    out.append([work.__name__, d._ifc_integrity_new(base, m, rows.checked()) == whole, guids == real, len(whole), max(guids.values()), {g: had.get(g, 0) for g in every if had.get(g, 0)} == old])
 print(json.dumps(out))`);
     const said = r.entries.filter((/** @type {any} */ e) => e.kind !== 'input').map((/** @type {any} */ e) => e.text).join(''); assert.ok(said.includes('[['), said); const got = JSON.parse(said.slice(said.indexOf('[[')));
     assert.ok(got.length === 7 && got.every((/** @type {any[]} */ x) => x[1] === true && x[2] === true && x[5] === true), said);
@@ -190,7 +191,7 @@ print(json.dumps(out))`);
     return said.trim().slice(0, 400);
   }, 180000);
 
-  test('step rows: in a large model the schema\'s rules find on what was written and what it names all that they find in the whole file (P-2953)', async (assert) => {
+  test('step rows: the schema\'s rules find on what was written and what it names all that they find in the whole file, in a small model with the rules of the whole file too (P-2953, P-3166)', async (assert) => {
     if (!await ready()) return 'skipped: Python components not cached (open the page with ?python=1)';
     const bridge = bridgeOf(); await bridge.writeFile('/data/prov/regler.ifc', new TextEncoder().encode(house().text));
     const r = await bridge.run(`
@@ -204,19 +205,21 @@ def depth(m): first(m, "IfcExtrudedAreaSolid").Depth = -1.0
 def name(m): first(m, "IfcProject").Name = None
 def psets(m):
     for _ in "ab": m.create_entity("IfcRelDefinesByProperties", ifcopenshell.guid.new(), RelatedObjects=[first(m, "IfcRailing")], RelatingPropertyDefinition=m.create_entity("IfcPropertySet", ifcopenshell.guid.new(), Name="A", HasProperties=[m.create_entity("IfcPropertySingleValue", Name="x")]))
+def two(m): m.create_entity("IfcProject", ifcopenshell.guid.new(), Name="Ett till", RepresentationContexts=first(m, "IfcProject").RepresentationContexts, UnitsInContext=first(m, "IfcProject").UnitsInContext)
 def same(m): first(m, "IfcRailing").Name = "Nytt"
-most, d.EXPRESS_MAX_ENTITIES, out = d.EXPRESS_MAX_ENTITIES, 0, []
+most, out = d.EXPRESS_MAX_ENTITIES, []
 try:
-    for work in (orphan, depth, name, psets, same):
+    for work, d.EXPRESS_MAX_ENTITIES in [(w, 0) for w in (orphan, depth, name, psets, same)] + [(w, most) for w in (orphan, depth, name, psets, two, same)]:
         m = d._ifc_open(P); t = d._IfcTouched(m); work(m); t.let_go(); rows = d._IfcRows(m, t); assert rows.write(P, "/data/prov/ut.ifc"), rows.why
         whole = sorted([f["rule"], f["id"]] for k, f in d._ifc_express(m).items() if k not in had and f["rule"])
         got = d._ifc_express_new(base, m, size=1, ids=rows.written(), also=rows.checked(), limit=99)
-        out.append([work.__name__, sorted([f["rule"], f["id"]] for f in got["findings"]) == whole, len(whole), got["partial"]["checked"]])
+        out.append([work.__name__, sorted([f["rule"], f["id"]] for f in got["findings"]) == whole, len(whole), got["ran"], (got.get("partial") or {}).get("checked", 0) > 0])
 finally:
     d.EXPRESS_MAX_ENTITIES = most
 print(json.dumps(out))`);
     const said = r.entries.filter((/** @type {any} */ e) => e.kind !== 'input').map((/** @type {any} */ e) => e.text).join(''); assert.ok(said.includes('[['), said); const got = JSON.parse(said.slice(said.indexOf('[[')));
-    assert.deepEqual(got.map((/** @type {any[]} */ x) => [x[0], x[1], x[2] > 0]), [['orphan', true, true], ['depth', true, true], ['name', true, true], ['psets', true, true], ['same', true, false]], said); return said.trim().slice(0, 300);
+    const large = [['orphan', true, true, false, true], ['depth', true, true, false, true], ['name', true, true, false, true], ['psets', true, true, false, true], ['same', true, false, false, true]];
+    assert.deepEqual(got.map((/** @type {any[]} */ x) => [x[0], x[1], x[2] > 0, x[3], x[4]]), large.concat(large.slice(0, 4).concat([['two', true, true]], [large[4]]).map((x) => [x[0], x[1], x[2], true, false])), said); return said.trim().slice(0, 300);
   }, 180000);
 
   test('step rows: a file with the same STEP id on two rows is refused with the id, not as one the memory was too small for (P-2312)', async (assert) => {
