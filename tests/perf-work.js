@@ -141,6 +141,7 @@ print(len(m.by_type("IfcWall")))
     });
     return s.text();
   }
+  D.define('tests/perf-block', [], () => ({ blockText }));
   if (HOUSE || BLOCK) test(`perf house: one step in a house of ${HOUSE || BLOCK} storeys (P-2940)`, async (assert) => {
     const failed = /** @type {string[]} */ ([]); const of = BLOCK ? `huset kvarteret med ${BLOCK} våningar` : `huset med ${HOUSE} våningar`; await D.ensure(['model', 'draw', 'import', 'model-new']); const bridge = await python(); const ops = D.require('data/ifc-ops'); const draw = D.require('viz/model-draw'); const made = /** @type {string[]} */ ([]);
     try {

@@ -1,0 +1,55 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * How long a person waits for one change of a model (P-3167), and which part takes it: the preview, the candidate drawn, the approval, the
+ * saving and the model drawn again, for the first change, the one after it and the first one after an approval. With
+ * tests/perf.html?part=large&direct=<n>: n storeys of the block of tests/perf-work.js (1: 2.5 MB, 10: 26 MB), or, from 100, a facility of n MB.
+ * Every part is told by the function that did it; the Python parts are the wheel's own `times`. On GitHub: [perf-large=direct-10].
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness'); const { step, log, lost } = D.require('tests/perf-step');
+  const SIZE = Number(new URLSearchParams(location.search).get('direct')) || 0; const ROUNDS = SIZE >= 100 ? 1 : 3;
+  const datasets = D.require('data/datasets');
+  /** What each followed function took since the last telling. @type {Map<string, number>} */ const took = new Map();
+  /** Follow a function of an object under a name. @param {any} owner @param {string} key @param {string} name @returns {() => void} the end of it */
+  function follow(owner, key, name) {
+    const real = owner[key]; const own = Object.prototype.hasOwnProperty.call(owner, key);
+    owner[key] = async function (/** @type {any[]} */ ...args) { const from = performance.now(); try { return await real.apply(this, args); } finally { took.set(name, (took.get(name) || 0) + performance.now() - from); } };
+    return () => { if (own) owner[key] = real; else delete owner[key]; };
+  }
+  const parts = () => { const said = Array.from(took).map(([k, v]) => `${k} ${Math.round(v)}`).join(', '); took.clear(); return said; };
+
+  if (SIZE) test(`perf direct: one change in a model of ${SIZE}`, async (assert) => {
+    await D.ensure(['model', 'draw', 'import', 'engines']); const importer = D.require('io/import'); const { bridge } = D.require('data/python-bridge'); const ops = D.require('data/ifc-ops'); const recipes = D.require('data/recipes');
+    const draw = D.require('viz/model-draw'); const model = D.require('data/model'); const idb = D.require('platform/storage/idb'); const undo = D.require('data/undo-keep'); const { SqliteEngine } = D.require('engines/sqlite'); const failed = /** @type {string[]} */ ([]);
+    const ends = [follow(bridge, 'runIfcChangeset', 'Python och överföring'), follow(bridge, 'give', 'varav filen till Python'), follow(bridge, 'takeIfc', 'varav filen från Python'), follow(model, 'original', 'filen ur datamängden'), follow(D.require('platform/digest'), 'sha256Hex', 'kontrollsumma'),
+      follow(D.require('data/ifc-step'), 'tables', 'IFC till tabeller'), follow(SqliteEngine.prototype, 'export', 'hela databasen ut'), follow(idb, 'saveBlob', 'skriva till lagringen'), follow(undo, 'keep', 'Ångra bredvid')];
+    /** @param {string} name @param {() => Promise<any>} work */
+    const timed = async (name, work) => { took.clear(); const out = await step(name, work, 900); log(`${name}: därav ${parts()}`); if (out === null) failed.push(name); return out; };
+    const heap = async () => { const r = await bridge.run('import pyodide_js\nfor name, n in (("HEAP8", 1), ("HEAPU8", 1)):\n    try:\n        print(round(getattr(pyodide_js._module, name).length * n / 1e6))\n        break\n    except Exception:\n        pass'); return r.entries.filter((/** @type {any} */ e) => e.kind === 'stdout').map((/** @type {any} */ e) => e.text).join('').trim(); };
+    let id = '';
+    try {
+      const of = SIZE >= 100 ? `anläggning ${SIZE} MB` : `kvarteret ${SIZE}`; /** @type {any[]} */ let blob;
+      if (SIZE >= 100) { const f = D.require('tests/fixtures/facility'); blob = f.many(await f.road(), SIZE).parts; } else blob = [D.require('tests/perf-block').blockText(SIZE)];
+      const file = new File(blob, 'hus.ifc'); blob = []; const meta = await timed(`${of}: läs in ${(file.size / 1e6).toFixed(1)} MB`, () => importer.run(file, { format: 'model' }, null, 'Hus')); id = meta.id;
+      const kind = SIZE >= 100 ? 'IfcKerb' : 'IfcWall'; const all = (await model.rowsOf(id, `select id from data where typ = '${kind}' order by id`)).map((/** @type {any} */ x) => Number(x.id)); let at = all.length >> 1;
+      await timed(`${of}: Python startar`, async () => { await bridge.start(); await bridge.ensurePackages(['ifcopenshell']); }); log(`${of}: Pythons minne ${await heap()} MB`);
+      const text = () => [{ tool: 'set_attributes', items: [{ id: all[at++], description: 'Prov' }] }]; const form = () => (SIZE >= 100 ? text() : [{ tool: 'edit_element', id: all[at++], height: 2.5 }]);
+      let n = 0;
+      const one = async (/** @type {string} */ name, /** @type {any[]} */ changes, approve = false) => {
+        const cs = `prov-${n++}`; const got = await timed(`${of}: ${name}: förhandsvisa`, () => ops.previewChangeset(id, changes, { changesetId: cs, near: true })); if (!got) return;
+        log(`${of}: ${name}: Python ${JSON.stringify(got.report.times)}, fel ${got.report.errors}, öppna ${JSON.stringify(got.report.kept)}, Pythons minne ${await heap()} MB`); await timed(`${of}: ${name}: rita förslaget`, () => draw.meshesOf(id, { bytes: got.bytes }));
+        if (await bridge.opened) log(`${of}: ${name}: läst igen i bakgrunden`); if (!approve) return;
+        const res = await timed(`${of}: ${name}: godkänn`, () => recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(changes), changeset_id: cs })); log(`${of}: ${name}: godkänn: Python ${JSON.stringify(res && res.report && res.report.times)}`);
+        await timed(`${of}: ${name}: spara`, () => datasets.saveNow(id)); await timed(`${of}: ${name}: rita modellen igen`, () => draw.meshesOf(id));
+      };
+      await timed(`${of}: rita modellen`, () => draw.meshesOf(id));
+      await one('första ändringen, en text', text()); for (let k = 0; k < ROUNDS; k++) { await one('nästa ändring, en text', text()); await one('nästa ändring, en höjd', form()); }
+      for (let k = 0; k < Math.min(2, ROUNDS); k++) await one('godkänd ändring, en höjd', form(), true);
+      await one('första ändringen efter ett godkännande', text());
+    } finally { for (const end of ends) end(); ops.forgetPreview(); if (id) await datasets.remove(id).catch(() => {}); draw.clearCache(); }
+    assert.deepEqual([lost, failed], [[], []], 'every step ended with an answer'); return 'measured';
+  }, 5400000, { serial: true });
+})();
