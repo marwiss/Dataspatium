@@ -11,7 +11,9 @@
  */
 (function () {
   'use strict';
-  document.addEventListener('dataspatium:ready', async function () {
+  // First each step that needs a page where nothing has been opened, in pages of their own (tests/first.js).
+  const first = /** @type {any} */ (globalThis).DATASPATIUM_FIRST;
+  if (!first.going) document.addEventListener('dataspatium:ready', async function () {
     const D = /** @type {any} */ (globalThis).Dataspatium;
     await D.assets.loadScript('harness.js');
     const harness = D.require('tests/harness');
@@ -69,6 +71,9 @@
     /** Whether the cards had loaded before Hantera drew its first dataset page. */
     let cardsEarly = false;
     const heard = [];
+
+    const steps = first.results(); test('first: the steps in pages of their own were run', (assert) => { assert.ok(steps.length, 'none'); return steps.map((/** @type {any} */ s) => s.id).join(', '); });
+    for (const step of steps) test('first: ' + step.id, (assert) => { assert.ok(step.ok, step.text); return step.text; });
 
     test('lazy: the start list has no family, and the shell starts without the group families', async (assert) => {
       assert.ok(!D.groups.everything, 'only the start list');
