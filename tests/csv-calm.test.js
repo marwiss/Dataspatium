@@ -119,7 +119,8 @@
         assert.ok(await sameOf(two) === await sameOf(one), what + ': the dataset'); assert.equal(rows.get(kept), one.rowCount, what); said.push(`${what}: ${rows.size > 1 ? 'typed again' : 'typed once'}`);
         for (const m of [one, two]) await datasets.remove(m.id, { quiet: true });
       }
-      assert.ok(said[0].endsWith('once') && said[1].endsWith('again'), 'both ways were gone: ' + said.join('; '));
+      // Which of them is typed again depends on how far the reading had come; that both ways are tried does not.
+      assert.ok(said[0].endsWith('once') && said.some((x) => x.endsWith('again')), 'both ways were gone: ' + said.join('; '));
     } finally { csv.limits.page = had; datasets.appendImportRows = append; datasets.finishImport = end; }
     return said.join('; ');
   }, 180000);

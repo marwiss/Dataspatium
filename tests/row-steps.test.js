@@ -191,7 +191,11 @@
       for (let k = 1; k <= at; k++) { await recipes.redo(id); await same(k, 'done again'); }
       assert.equal((await recipes.steps(id)).length, list.length, 'the recipe has every step'); await datasets.saveNow(id); datasets.close(id); await same(at, 'opened at last');
       // Tables that somebody has changed by hand are not mended: the whole file is read, and undo still takes it back.
-      const h = await datasets.ensureOpen(id); await h.engine.run('update data set beskrivning = ? where id = ?', ['för hand', walls[0]]); await recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify([{ tool: 'set_attributes', items: [{ id: walls[0], description: 'Bärande' }] }]) });
+      const h = await datasets.ensureOpen(id); let asked = 0; h.engine.changes = async () => { asked++; return null; };
+      // Rows that cannot be told (a table made anew in the step): the step is done once more with the whole file, and is taken back as any other.
+      try { await recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify([{ tool: 'set_attributes', items: [{ id: walls[0], description: 'Gjord igen' }] }]) }); } finally { delete h.engine.changes; }
+      assert.ok(asked > 0, 'asked for its rows'); assert.ok(!recipes.undoMark(id).patch, 'kept whole'); assert.equal((await h.engine.exec('select beskrivning from data where id = ?', [walls[0]]))[0].values[0][0], 'Gjord igen'); await recipes.undo(id); await same(at, 'taken back whole');
+      await h.engine.run('update data set beskrivning = ? where id = ?', ['för hand', walls[0]]); await recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify([{ tool: 'set_attributes', items: [{ id: walls[0], description: 'Bärande' }] }]) });
       assert.ok(!recipes.undoMark(id).patch, 'the whole file'); assert.equal((await h.engine.exec('select beskrivning from data where id = ?', [walls[0]]))[0].values[0][0], 'Bärande'); await recipes.undo(id); assert.equal(await fileNow(), been[at].file);
       return done.join(', ');
     } finally { datasets.restFor(rest); }
