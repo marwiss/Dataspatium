@@ -126,19 +126,20 @@
         const dlg = overlays.dialog.open({ title: t('bearbeta.profile'), help: 'bearbeta', body, size: 'lg', actions: [{ label: t('common.close'), value: true }] });
         try {
           const prof = await profileMod.profile(ctx.datasetId);
-          const rows = prof.columns.map((c) => h('tr', null,
-            h('td', null, h('strong', { text: nameOf(ctx, ctx.columns.find((x) => x.name === c.name) || c) }), h('div', { class: 'dm-help', text: t('type.' + c.type) })),
-            h('td', { class: 'dm-num', text: i18n.formatNumber(c.nulls) + (c.missingShare ? ` (${i18n.formatNumber(c.missingShare * 100, { maximumFractionDigits: 1 })} %)` : '') }),
-            h('td', { class: 'dm-num', text: i18n.formatNumber(c.distinct) + (c.unique ? ' ★' : '') }),
-            h('td', { text: c.min === null || c.min === undefined ? '' : `${fmt(c.min)} – ${fmt(c.max)}` }),
-            h('td', null, c.warnings.length ? h('ul', { class: 'dm-stack-sm' }, c.warnings.map((w) => h('li', { class: 'dm-row' },
+          const td = (/** @type {string} */ label, /** @type {any} */ props, /** @type {any[]} */ ...kids) => h('td', Object.assign({ role: 'cell', 'data-label': t(label) }, props), ...kids);
+          const rows = prof.columns.map((c) => h('tr', { role: 'row' },
+            h('td', { role: 'cell' }, h('strong', { text: nameOf(ctx, ctx.columns.find((x) => x.name === c.name) || c) }), h('div', { class: 'dm-help', text: t('type.' + c.type) })),
+            td('table.stats.nulls', { class: 'dm-num', text: i18n.formatNumber(c.nulls) + (c.missingShare ? ` (${i18n.formatNumber(c.missingShare * 100, { maximumFractionDigits: 1 })} %)` : '') }),
+            td('table.stats.distinct', { class: 'dm-num', text: i18n.formatNumber(c.distinct) + (c.unique ? ' ★' : '') }),
+            td('profile.range', { text: c.min === null || c.min === undefined ? '' : `${fmt(c.min)} – ${fmt(c.max)}` }),
+            td('profile.findings', null, c.warnings.length ? h('ul', { class: 'dm-stack-sm' }, c.warnings.map((w) => h('li', { class: 'dm-row' },
               h('span', { class: 'dm-warn dm-small', text: t('profile.warn.' + w.kind, { n: i18n.formatNumber(w.count) }) }),
               w.op ? basic.button({ title: t('tip.profile.fix'), label: t('op.' + w.op), size: 'sm', onClick: () => { closeDialog(body); run(ctx, w.op, presetFor(w.op, c)); } }) : null))) : h('span', { class: c.nulls ? 'dm-help dm-small' : 'dm-ok dm-small', text: c.nulls ? t('profile.missing', { n: i18n.formatNumber(c.nulls) }) : t('profile.ok') }))));
           replace(body,
             ctx.narrowed ? h('p', { class: 'dm-help', role: 'note', 'data-profile-whole': '', text: t('profile.whole', { n: i18n.formatNumber(prof.rows) }) }) : null,
             h('div', { class: 'dm-stats-grid' }, stat(i18n.formatNumber(prof.rows), t('datasets.rows')), stat(String(prof.columns.length), t('datasets.columns')), stat(i18n.formatNumber(prof.duplicates), t('profile.duplicates'))),
             prof.duplicates ? h('div', null, basic.button({ title: t('tip.profile.fix'), label: t('op.remove_duplicates'), icon: 'rows-3', onClick: () => { closeDialog(body); run(ctx, 'remove_duplicates', {}); } })) : null,
-            h('table', { class: 'dm-columns-table' }, h('thead', null, h('tr', null, h('th', { text: t('common.name') }), h('th', { text: t('table.stats.nulls') }), h('th', { text: t('table.stats.distinct') }), h('th', { text: t('profile.range') }), h('th', { text: t('profile.findings') }))), h('tbody', null, rows)));
+            h('div', { class: 'dm-profile-fit' }, h('table', { class: 'dm-columns-table dm-profile-table', role: 'table' }, h('thead', { role: 'rowgroup' }, h('tr', { role: 'row' }, ['common.name', 'table.stats.nulls', 'table.stats.distinct', 'profile.range', 'profile.findings'].map((k) => h('th', { role: 'columnheader', text: t(k) })))), h('tbody', { role: 'rowgroup' }, rows))));
         } catch (err) { replace(body, h('p', { class: 'dm-error', text: String((err && err.message) || err) })); }
         return dlg;
       }

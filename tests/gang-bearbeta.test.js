@@ -108,4 +108,10 @@
       await g.choose(pick, /Ett/); await waitFor(() => held, 5000, 'the first count'); await g.choose(pick, /Tre/); await waitFor(() => rows(g).length === 1, 8000, 'the second; ' + rows(g).length); go(); await wait(600); assert.equal(rows(g).length, 1, 'still the second: ' + rows(g).join(' ; '));
     } finally { datasets.count = real; go(); await lists.remove(one.id); await lists.remove(two.id); }
   }), 60000);
+  test('bearbeta: Datakvalitet has all it says inside the dialog when that is as narrow as on a phone, and as a table when it is wide', (assert) => own(async (g, made) => {
+    const a = await has(g, made, 'rum;anmärkning\nKök;Väntar på besked om golvvärme och ny innervägg mot badrummet\nHall;\nBad;\n', 'a.csv', 'Smal'); await open(g, a); void D.require('ui/dialogs').profileDialog({ datasetId: a.id, kind: a.kind, columns: await datasets.columns(a.id) });
+    const table = await waitFor(() => g.seen('dialog[open] .dm-profile-table')[0], 10000, 'the figures'); const box = table.closest('.dm-dialog-body'); const dialog = table.closest('dialog');
+    assert.equal(getComputedStyle(table).display, 'table', 'wide'); dialog.style.width = '358px'; await wait(200); assert.ok(box.scrollWidth <= box.clientWidth + 1, `${box.scrollWidth} in ${box.clientWidth}`);
+    const edge = box.getBoundingClientRect().right; const out = Array.from(table.querySelectorAll('td, td *')).filter((/** @type {any} */ x) => x.getBoundingClientRect().right > edge + 1); assert.deepEqual(out.map((/** @type {any} */ x) => x.textContent), [], 'nothing beside it'); assert.ok(/2/.test(table.textContent)); await shut(g);
+  }), 60000);
 })();

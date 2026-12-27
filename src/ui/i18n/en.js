@@ -3045,6 +3045,7 @@
     'rules.err.pattern': 'The pattern {value} cannot be read. A bracket may lack its other half.',
     'rules.err.sql': 'The condition cannot be read: {message}',
     'rules.err.reads': 'The condition is only to read, not to change anything. Write one condition, without a semicolon.',
+    'rules.err.slow': 'The rule took too long and was stopped. This is usually caused by repetitions within repetitions, such as (a+)+. Make the pattern or the condition simpler.',
     'rules.err.type': 'Unknown rule type: {type}',
     'rules.describe.notnull': '{column} must not be missing',
     'rules.describe.inset': '{column} is in the list: {values}',

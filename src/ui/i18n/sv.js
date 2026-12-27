@@ -3065,6 +3065,7 @@
     'rules.err.pattern': 'Mönstret {value} går inte att läsa. En parentes eller hakparentes kan sakna sin andra halva.',
     'rules.err.sql': 'Villkoret går inte att läsa: {message}',
     'rules.err.reads': 'Villkoret ska bara läsa, inte ändra något. Skriv ett enda villkor, utan semikolon.',
+    'rules.err.slow': 'Regeln tog för lång tid och stoppades. Oftast beror det på upprepningar inuti upprepningar, som (a+)+. Gör mönstret eller villkoret enklare.',
     'rules.err.type': 'Okänd regeltyp: {type}',
     'rules.describe.notnull': '{column} får inte saknas',
     'rules.describe.inset': '{column} finns i listan: {values}',

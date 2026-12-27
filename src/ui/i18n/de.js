@@ -2964,6 +2964,7 @@
     'rules.err.pattern': 'Das Muster {value} ist nicht lesbar. Vielleicht fehlt einer Klammer das Gegenstück.',
     'rules.err.sql': 'Die Bedingung ist nicht lesbar: {message}',
     'rules.err.reads': 'Die Bedingung soll nur lesen, nichts ändern. Schreiben Sie eine einzige Bedingung ohne Semikolon.',
+    'rules.err.slow': 'Die Regel dauerte zu lange und wurde angehalten. Meist liegt das an Wiederholungen in Wiederholungen wie (a+)+. Machen Sie das Muster oder die Bedingung einfacher.',
     'rules.err.type': 'Unbekannter Regeltyp: {type}',
     'rules.describe.notnull': '{column} darf nicht fehlen',
     'rules.describe.inset': '{column} ist in der Liste: {values}',
