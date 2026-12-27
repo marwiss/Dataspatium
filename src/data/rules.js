@@ -30,6 +30,8 @@
     const ID_KINDS = ['se_pnr', 'se_orgnr', 'no_fnr', 'dk_cpr', 'fi_hetu', 'is_kt', 'de_idnr', 'de_stnr', 'de_svnr'];
     const OPERATORS = { lt: '<', le: '<=', eq: '=', ne: '!=', ge: '>=', gt: '>' };
     const PARSERS = { number: 'dm_parse_number(%s, NULL)', integer: 'dm_parse_number(%s, NULL)', date: 'dm_parse_date(%s, NULL)', datetime: 'dm_parse_datetime(%s, NULL)', boolean: 'dm_parse_bool(%s)' };
+    /** A value as the text it is known by in another dataset: 180 is the same number whether its column holds whole numbers, decimals or text. @param {string} c */
+    const keyOf = (c) => `case when typeof(${c}) = 'real' and ${c} = round(${c}) and abs(${c}) < 1e15 then cast(cast(${c} as integer) as text) else cast(${c} as text) end`;
     const newId = () => 'rule_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     // Where semicolons or lines part the values, a comma belongs to one of them (1,5; Kungsgatan 5, Umeå).
     const splitValues = (text, numeric = false) => String(text || '').split(/[\n;]/.test(String(text || '')) ? /[\n;]/ : numeric && /,\s/.test(String(text)) ? /,\s+/ : /,/).map((s) => s.trim()).filter(Boolean);
@@ -94,7 +96,7 @@
         }
         case 'identifier': return { sql: `(${filled} and dm_valid_id(${col}, ?) = 0)`, params: [ID_KINDS.includes(rule.kind) ? rule.kind : 'se_pnr'] };
         case 'compare': return { sql: `(${col} is not null and ${q(rule.column2)} is not null and not (${col} ${OPERATORS[rule.operator] || '<='} ${q(rule.column2)}))`, params: [] };
-        case 'reference': return { sql: `(${filled} and cast(${col} as text) not in (select v from temp.${prepared.table}))`, params: [] };
+        case 'reference': return { sql: `(${filled} and ${keyOf(col)} not in (select v from temp.${prepared.table}))`, params: [] };
         case 'completeness': return { sql: `(${col} is null or cast(${col} as text) = '')`, params: [] };
         case 'outliers': return { sql: `(${col} is not null and (${col} < ? or ${col} > ?))`, params: [prepared.low, prepared.high] };
         case 'notnull': return { sql: `(${col} is null or cast(${col} as text) = '')`, params: [] };
@@ -158,10 +160,15 @@
      * the quartiles ± k interquartile ranges).
      */
     async function prepare(rule, handle) {
+      // A condition in SQL goes along with a dataset that is received, and is tried as soon as the table is shown: it is to read, never to change.
+      if (rule.type === 'sql') {
+        try { await handle.engine.query(`select 1 from data where ${violation(rule, handle.columns).sql} limit 0`, undefined, undefined, undefined, true); }
+        catch (err) { throw /DM_READ_ONLY/.test(String((err && err.message) || err)) ? new Error(D.t('rules.err.reads')) : err; }
+      }
       if (rule.type === 'reference') {
         const other = await datasets.ensureOpen(rule.dataset);
         if (!other.columns.some((c) => c.name === rule.refColumn)) throw new Error(D.t('op.err.unknown.column', { name: rule.refColumn }));
-        const res = await other.engine.exec(`select distinct cast(${q(rule.refColumn)} as text) from data where ${q(rule.refColumn)} is not null`);
+        const res = await other.engine.exec(`select distinct ${keyOf(q(rule.refColumn))} from data where ${q(rule.refColumn)} is not null`);
         const table = '__dm_ref_' + String(rule.id || 'x').replace(/[^A-Za-z0-9_]/g, '');
         await handle.engine.execMany([`drop table if exists temp.${table}`, `create temp table ${table} (v text primary key)`]);
         const values = res[0] ? res[0].values.map((r) => r[0]) : [];

@@ -28,7 +28,9 @@
       async function keep() {
         const value = o.get();
         if (value === null || value === undefined) return;
-        const all = await validation.record(ds.id, id, o.found(value));
+        // A card that a newer one has replaced, since the model changed while it ran: its answer is of the version before (`sum`), not of the file as it is.
+        const now = el.isConnected ? null : await D.require('data/datasets').get(ds.id).catch(() => null);
+        const all = await validation.record(ds.id, id, Object.assign({}, o.found(value), now && ds.updatedAt && now.updatedAt !== ds.updatedAt ? { sum: 'before' } : {}));
         const at = String((validation.latestOf(all, id) || {}).at || '');
         live.delete(name(ds, id)); live.set(name(ds, id), { at, value });
         if (live.size > MOST) live.delete(live.keys().next().value);

@@ -80,24 +80,24 @@
         distinct = Number(d[0] && d[0].values[0] && d[0].values[0][0]) || 0;
       }
       const columns = [];
-      for (const [i, c] of cols.entries()) columns.push({ name: c.name, label: c.label || c.name, type: c.type, empty: Number(row[i + 1]) || 0, variants: c.type === 'text' ? await variantsOf(engine, c.name) : [] });
+      for (const [i, c] of cols.entries()) { const variants = c.type === 'text' ? await variantsOf(engine, c.name) : []; columns.push({ name: c.name, label: c.label || c.name, type: c.type, empty: Number(row[i + 1]) || 0, variants: variants || [], ...(variants ? {} : { untold: true }) }); }
       return { rows, duplicates: rows - distinct, columns };
     }
     /** A column name in SQL. @param {string} name */
     const q = (name) => '"' + String(name).replace(/"/g, '""') + '"';
     /** The condition of a value that is missing or blank. @param {string} name */
-    const emptyWhere = (name) => `${q(name)} is null or trim(cast(${q(name)} as text)) = ''`;
+    const emptyWhere = (name) => `${q(name)} is null or trim(cast(${q(name)} as text), char(9, 10, 13, 32, 160)) = ''`;
     /** A column with more different texts than this is not a column of names that are repeated. */
     const MOST_TEXTS = 5000;
     /**
      * The texts of a column that are the same apart from capitals and spaces: every group's rarer spellings, the commonest and how many
-     * rows have a rarer one.
-     * @param {any} engine @param {string} name @returns {Promise<Array<{values: string[], most: string, rows: number}>>}
+     * rows have a rarer one; null when the column has too many texts to be looked through.
+     * @param {any} engine @param {string} name @returns {Promise<Array<{values: string[], most: string, rows: number}>|null>}
      */
     async function variantsOf(engine, name) {
       const res = await engine.exec(`select ${q(name)}, count(*) from data where not (${emptyWhere(name)}) and length(${q(name)}) <= 200 group by ${q(name)} limit ${MOST_TEXTS + 1}`);
       const values = (res[0] && res[0].values) || [];
-      if (values.length > MOST_TEXTS) return [];
+      if (values.length > MOST_TEXTS) return null;
       const groups = new Map();
       for (const [value, n] of values) {
         const key = String(value).trim().replace(/\s+/g, ' ').toLocaleLowerCase('sv');
@@ -362,7 +362,7 @@
             { key: 'variants', label: t('kontrollera.col.variants'), type: 'integer' },
           ],
           rowCount: r.columns.length,
-          rowProvider: async (start, count) => r.columns.slice(start, start + count).map((c) => [c.label, typeLabel(c.type), c.empty, variantRows(c)]),
+          rowProvider: async (start, count) => r.columns.slice(start, start + count).map((c) => [c.label, typeLabel(c.type), c.empty, c.untold ? '–' : variantRows(c)]),
         });
         table.addEventListener('dm-row', (e) => { const c = r.columns[/** @type {any} */ (e).detail.index]; chosen = c ? c.name : null; renderInspector(ds); });
         return h('div', { class: 'dm-table-wrap dm-center-fill' }, table);
@@ -408,6 +408,7 @@
           kv,
           col ? show('empty', col.empty, t('kontrollera.rule.empty'), emptyWhere(col.name))
             : show('duplicates', r.duplicates, t('kontrollera.duplicates'), `rowid not in (select min(rowid) from data group by ${r.columns.map((c) => q(c.name)).join(', ')})`),
+          col && col.untold ? h('p', { class: 'dm-help dm-small', 'data-kontrollera-untold': '', text: t('kontrollera.variants.untold', { n: i18n.formatNumber(MOST_TEXTS) }) }) : null,
           // What is written in more than one way: each rarer spelling and the commonest, with the spaces seen.
           spelled.length ? h('div', { class: 'dm-stack-xs', 'data-kontrollera-spelled': '' }, h('strong', { class: 'dm-small', text: t('kontrollera.col.variants') }),
             h('ul', { class: 'dm-stack-xs' }, col.variants.slice(0, 20).map((v) => h('li', { class: 'dm-small', text: t('kontrollera.variants.line', { values: v.values.map((x) => `”${x}”`).join(', '), most: `”${v.most}”`, n: v.rows }) }))),
@@ -455,13 +456,15 @@
       }
       async function runKind(ds, profile) {
         if (running.has(ds.id)) return;
-        running.add(ds.id); error = ''; kindResult = null; kindChosen = null;
+        running.add(ds.id); error = ''; kindResult = null; kindChosen = null; const stamp = ds.updatedAt;
         if (currentId === ds.id) renderKind(ds, profile);
         let got = null; let fault = '';
         try { got = await D.require('data/kind-checks').run(ds, profile.checker); } catch (err) { fault = String((err && err.message) || err); D.log('kontrollera', err); }
         running.delete(ds.id);
         // Another dataset was chosen meanwhile: the findings are not its own (P-2239).
-        if (slots && currentId === ds.id) { kindResult = got; error = fault; renderKind(ds, profile); }
+        if (!slots || currentId !== ds.id) return;
+        // The content changed while the check ran: it is checked again, as a table is.
+        const now = current() || ds; if (lastUpdated === stamp) { kindResult = got; error = fault; } renderKind(now, kinds.of(now));
       }
       /** The numbers of a finding as the language writes them; `n` stays a number, as the plural form is chosen by it. */
       const findingText = (f) => t(f.key, Object.fromEntries(Object.entries(f.params || {}).map(([k, v]) => [k, typeof v === 'number' && k !== 'n' ? i18n.formatNumber(v) : v])));
