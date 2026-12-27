@@ -3267,6 +3267,7 @@
     'commands.do.cde_add_comment': 'Issue {name} auf dem Server kommentieren',
     'commands.do.cde_list_versions': 'Verlauf von {file} auf dem Server lesen',
     'commands.do.cde_list_files': 'Dateien auf dem Server auflisten',
+    'commands.do.cde_fetch_file.version': 'Version {version} der Datei {name} vom Server abrufen',
     'commands.do.cde_fetch_file': 'Datei {name} vom Server abrufen',
     'commands.do.cde_update_dataset': '{name} auf die neueste Version des Servers aktualisieren',
     'commands.do.cde_merge_dataset': 'Die neueste Version des Servers in {name} übernehmen und die Änderungen hier behalten',

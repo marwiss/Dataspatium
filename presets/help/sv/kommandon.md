@@ -4456,7 +4456,7 @@ dm_run("cde_list_versions", source = "Dataregium", project = "Bygglov", file = "
 
 ### cde_fetch_file
 
-Hämtar en fil från servern till en datamängd.
+Hämtar en fil från servern till en datamängd: den senaste versionen eller en äldre.
 
 Ändrar; kan behöva fråga dig, och körs därför inte i ett flöde vid start.
 
@@ -4465,21 +4465,22 @@ Argument:
 - `source` (text): OpenCDE-källans id eller namn (cde_list_sources); den ska vara inloggad under Inhämta.
 - `project` (text): projektets id eller exakta namn (cde_list_projects).
 - `file` (text): filens exakta namn eller dokument-id.
+- `version` (heltal, får utelämnas): versionen som ska hämtas, med numret i cde_list_versions; null för den senaste.
 
 Svar: `id`, `name`, `kind`, `server_version`, `other_copies`.
 
 Exempel:
 
 ```sh
-python tools/dataspatium.py run cde_fetch_file --args '{"source": "Dataregium", "project": "Bygglov", "file": "hus.ifc"}'
+python tools/dataspatium.py run cde_fetch_file --args '{"source": "Dataregium", "project": "Bygglov", "file": "hus.ifc", "version": 2}'
 ```
 
 ```python
-await dm_run("cde_fetch_file", source="Dataregium", project="Bygglov", file="hus.ifc")
+await dm_run("cde_fetch_file", source="Dataregium", project="Bygglov", file="hus.ifc", version=2)
 ```
 
 ```r
-dm_run("cde_fetch_file", source = "Dataregium", project = "Bygglov", file = "hus.ifc")
+dm_run("cde_fetch_file", source = "Dataregium", project = "Bygglov", file = "hus.ifc", version = 2)
 ```
 
 ### cde_update_dataset

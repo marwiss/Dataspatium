@@ -3348,6 +3348,7 @@
     'commands.do.cde_add_comment': 'Kommentera ärendet {name} hos servern',
     'commands.do.cde_list_versions': 'Läs historiken för {file} hos servern',
     'commands.do.cde_list_files': 'Lista filerna hos servern',
+    'commands.do.cde_fetch_file.version': 'Hämta version {version} av filen {name} från servern',
     'commands.do.cde_fetch_file': 'Hämta filen {name} från servern',
     'commands.do.cde_update_dataset': 'Uppdatera {name} till serverns senaste version',
     'commands.do.cde_merge_dataset': 'Hämta in serverns senaste version i {name} och behåll ändringarna här',
