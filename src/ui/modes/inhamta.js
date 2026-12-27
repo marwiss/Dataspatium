@@ -290,12 +290,13 @@
       /** Databases opened through the bridge, remembered without secrets. */
       let bridgeSources = [];
       async function reloadConnectors() {
+        const first = !connectorList.length;
         connectorList = await connectors.list();
         addedPresets = await connectors.added();
         try { bridgeSources = await bridge.remembered(); } catch (_e) { bridgeSources = []; }
         if (slots) renderLeft();
         // Chosen before the sources were read: the centre says Laddar … until now.
-        if (slots && source === 'geoportal' && !geoportalUi) renderCenter();
+        if (slots && ((source === 'geoportal' && !geoportalUi) || (first && (source === 'catalog' || source.startsWith('api:'))))) renderCenter();
       }
       const isAddedConnector = (c) => !c.preset || addedPresets.has(c.id);
       // The sources of a family or a preset the tier hides (platform/tier) are kept and left out of the lists.
@@ -415,7 +416,7 @@
           const list = catalogueConnectors().filter((c) => !countryFilter || !c.country || countryFilter.has(c.country)).filter((c) => !q || [c.name, c.publisher, c.description].join(' ').toLowerCase().includes(q));
           replace(listEl, list.length ? list.map((c) => h('div', { class: 'dm-list-row', 'data-catalog': c.id },
             h('div', { class: 'dm-list-item dm-list-item-static' }, ui.icon(connectorIcon(c), 16), h('span', { class: 'dm-list-main' }, h('span', { text: c.name }), h('span', { class: 'dm-list-sub', text: connectorSub(c) }))),
-            ui.button({ title: t('tip.preset.add'), label: t('api.catalog.add'), icon: 'plus', size: 'sm', 'data-catalog-add': c.id, onClick: () => addPreset(c) }))) : h('p', { class: 'dm-help', text: t('api.catalog.none') }));
+            ui.button({ title: t('tip.preset.add'), label: t('api.catalog.add'), icon: 'plus', size: 'sm', 'data-catalog-add': c.id, onClick: () => addPreset(c) }))) : h('p', { class: 'dm-help', text: t(connectorList.length ? 'api.catalog.none' : 'common.loading') }));
         };
         const search = /** @type {any} */ (h('dm-input', { type: 'search', placeholder: t('api.catalog.search'), 'aria-label': t('api.catalog.search'), inline: true }));
         search.value = catalogFilter;
