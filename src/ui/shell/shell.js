@@ -370,6 +370,12 @@
           };
           let at = 0; requestAnimationFrame(find);
         }
+        /** The left panel open, with a row of it in view and in focus. @param {string} selector @returns {HTMLElement|null} */
+        showLeft(selector) {
+          if (this.el.getAttribute('data-left') === 'closed') this.toggle('left');
+          const row = /** @type {HTMLElement|null} */ (this.slots.left.querySelector(selector)); if (!row) return null;
+          const main = /** @type {HTMLElement} */ (row.querySelector('button') || row); row.scrollIntoView({ block: 'center' }); main.focus({ preventScroll: true }); return main;
+        }
         /** Hantera's page for flows and watches. */
         openFlows(tab) {
           this.activate('hantera');
@@ -1444,6 +1450,8 @@
             const words = D.require('ui/find-words').of('setting', name).concat(name === 'country' ? D.require('data/country').PACKAGES.map((/** @type {any} */ c) => t('country.' + c.code)) : []);
             cmds.push({ id: 'setting:' + name, label: t(title), hint: t('shell.setting.hint'), group: t('palette.group.actions'), icon, keywords: [t('shell.settings')], words, run: () => this.openSetting(name) });
           }
+          // The rest of the workspace's page (Hantera).
+          for (const [name, icon] of [['backup', 'download'], ['restore', 'package']]) cmds.push({ id: 'setting:' + name, label: t('datasets.' + name), hint: t('shell.setting.hint'), group: t('palette.group.actions'), icon, keywords: [t('shell.settings')], run: () => this.openSetting(name) });
           cmds.push({ id: 'log', label: t('shell.log'), hint: t('shell.toggle.drawer'), group: t('palette.group.actions'), icon: 'panel-bottom', run: () => this.toggle('drawer') });
           cmds.push({ id: 'ai-log', label: t('ailog.title'), hint: t('ailog.tab.tip'), group: t('palette.group.actions'), icon: 'sparkles', run: () => this.showAiLog() });
           cmds.push({ id: 'help', label: t('shell.help'), hint: t('app.version', { version: D.version }), group: t('palette.group.actions'), icon: 'circle-help', run: () => this.showHelp() });

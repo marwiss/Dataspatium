@@ -84,7 +84,11 @@
       await D.shell.palette.open(); const field = await s.until(() => q('.dm-palette-input'), 'the palette', 8000); await wait(500); const rows = () => all('.dm-palette-item').map((e) => ({ n: C.sq((e.querySelector('.dm-list-main') || e).innerText), g: C.sq((e.querySelector('.dm-palette-group') || {}).textContent), off: e.getAttribute('aria-disabled') === 'true' || undefined })); const more = () => Number((q('[data-palette-more]') || { getAttribute: () => 0 }).getAttribute('data-palette-more')) || 0;
       const answers = /** @type {any} */ ({ '': { n: rows().length + more(), rows: rows() } });
       for (const w of WORDS) { field.value = w; field.dispatchEvent(new Event('input', { bubbles: true })); await wait(20); const r = rows(); answers[w] = { n: r.length + more(), rows: r.slice(0, 6) }; }
-      t.add({ state: 'palett/' + state, answers }); field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(300); await t.flush();
+      t.add({ state: 'palett/' + state, answers });
+      // Every command as the ranking reads it, in the three languages.
+      const i18n = D.require('ui/i18n'); const lang = i18n.language();
+      for (const code of ['sv', 'en', 'de']) { await i18n.loadLanguage(code); i18n.setLanguage(code, { persist: false }); t.add({ state: `kommandon/${state}/${code}`, commands: (await D.shell.palette.collect()).map((/** @type {any} */ c) => [c.id, c.label, c.lead || '', c.words || [], [c.hint || ''].concat(c.keywords || []).join(' '), c.off ? 1 : 0, c.place === undefined ? 99 : c.place, c.group || '']) }); }
+      i18n.setLanguage(lang, { persist: false }); field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(300); await t.flush();
     };
     scene('topp', async (/** @type {any} */ t) => {
       const menus = async (/** @type {string} */ label) => { const o = /** @type {any} */ ({ state: 'topp/' + label, bar: [] }); for (const b of all('.dm-topbar button').filter(C.vis)) { const it = /** @type {any} */ ({ n: C.nameOf(b), tip: b.getAttribute('data-tip') || (b.closest('[data-tip]') || b).getAttribute('data-tip'), k: C.kindOf(b) }); if (b.matches('.dm-tb-activity, .dm-tb-notices') || b.closest('dm-menu-button')) it.menu = await C.menu(b); o.bar.push(it); } t.add(o); };

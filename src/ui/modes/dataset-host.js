@@ -348,6 +348,10 @@
               });
             }
           }
+          // Ångra: the table's own step back, or that of the model's tools, as Ctrl+Z.
+          const steps = !!(kindView && kindView.stepBack && !showTable); const can = recipes.canUndo(ds.id);
+          cmds.push({ id: 'undo', label: t('common.undo'), hint: can ? t('bearbeta.undo.title', { label: recipes.undoLabel(ds.id) }) : '', off: can || steps ? '' : t('bearbeta.undo.none'), group: t('palette.group.ops'), icon: 'undo-2',
+            run: async () => { if (steps && kindView && kindView.stepBack(false)) return; const label = await recipes.undo(ds.id); const said = t('bearbeta.undone', { label }); shell.log(said, 'ok'); ui.toast.show(said, { kind: 'ok' }); if (slots && currentId === ds.id) await refresh(current()); } });
           cmds.push({ id: 'rules', label: t('bearbeta.rules'), hint: t('palette.op.hint', { name: ds.name }), group: t('palette.group.ops'), icon: 'circle-alert', run: async () => { toEdit(); const cols = await services.datasets.columns(ds.id); await dialogs.rulesDialog(dialogCtx(ds, cols)); } });
           // The view's own commands, as the modelling tools of a model's view (G9).
           // Activating Bearbeta anew would draw a new view, so the command is taken from the view shown when it runs.

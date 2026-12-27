@@ -100,6 +100,34 @@ await dm_run("read_rows", dataset="Befolkning", columns=["kommun", "antal"], fil
 dm_run("read_rows", dataset = "Befolkning", columns = c("kommun", "antal"), filters = list(list(column = "antal", op = ">", value = 1000)), limit = 10)
 ```
 
+### search_rows
+
+Söker efter ord i datamängdernas innehåll.
+
+Läser.
+
+Argument:
+
+- `text` (text): orden att söka efter.
+- `datasets` (lista, får utelämnas): datamängders id eller exakta namn, från list_datasets, eller null för alla.
+- `limit` (heltal, får utelämnas): rader ur varje datamängd (5).
+
+Svar: `results`, `withheld`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run search_rows --args '{"text": "Stockholm", "datasets": ["Befolkning"], "limit": 5}'
+```
+
+```python
+await dm_run("search_rows", text="Stockholm", datasets=["Befolkning"], limit=5)
+```
+
+```r
+dm_run("search_rows", text = "Stockholm", datasets = list("Befolkning"), limit = 5)
+```
+
 ### summarize_column
 
 Sammanfattar en kolumn: saknade värden, minsta, största, medel, summa och de vanligaste värdena.

@@ -676,10 +676,10 @@
               stat(trash.length ? i18n.formatBytes(trashBytes) : t('datasets.trash.none'), t('datasets.trash')),
               stat(persisted ? t('datasets.persist.granted') : t('datasets.persist.denied'), t('datasets.persist.label')))),
           h('div', { class: 'dm-form-grid' },
-            h('div', { class: 'dm-card dm-stack' }, h('h3', { text: t('datasets.backup') }), h('p', { class: 'dm-help', text: t('datasets.backup.hint') }),
+            h('div', { class: 'dm-card dm-stack', 'data-settings': 'backup' }, h('h3', { text: t('datasets.backup') }), h('p', { class: 'dm-help', text: t('datasets.backup.hint') }),
               trash.length ? withTrash : null,
               backupInfo()),
-            h('div', { class: 'dm-card dm-stack' }, h('h3', { text: t('datasets.restore') }), restoreZone)),
+            h('div', { class: 'dm-card dm-stack', 'data-settings': 'restore' }, h('h3', { text: t('datasets.restore') }), restoreZone)),
           folderEl,
           tierUi.tierCard(ctx),
           countryUi.countryCard(ctx, render),
@@ -811,6 +811,18 @@
           id: 'newdataset:' + it.id, label: t(it.label), hint: t(it.sub), group: t('palette.group.actions'), icon: it.icon, keywords: [t('mode.hantera'), t('newdataset.button')].concat(it.words ? [t(it.words)] : []),
           run: () => openPage(it.id),
         })).concat([{ id: 'hantera:saved', label: t('api.saved.title'), hint: t('api.saved.hint', { n: apiDatasets().length }), group: t('palette.group.actions'), icon: 'refresh-cw', keywords: [t('mode.hantera')], run: () => openPage('saved') }]));
+      }
+
+      // Command palette: the pages of the dataset chosen, its history among them, and the trash at the foot of the tree (B-439).
+      if (ctx.palette) {
+        ctx.palette.register(() => {
+          const state = store.get(); const ds = state.datasets.find((d) => d.id === state.selectedId); const off = ds ? '' : t('palette.off.dataset');
+          const pages = [['columns', 'datasets.columns', 'columns-3'], ['comments', 'comments.title', 'message-square'], ['describe', 'dcat.tab', 'tag'], ['provenance', 'provenance.title', 'git-branch'], ['log', 'datasets.log', 'history']];
+          return pages.map(([id, label, icon]) => ({ id: 'dataset-page:' + id, label: t('hantera.palette', { page: t(label) }), lead: t('hantera.palette', { page: '' }), hint: ds ? ds.name : '', off, group: t('mode.hantera'), icon, keywords: [t('mode.hantera')], run: () => { store.set({ datasetTab: id }); return shell.activate('hantera'); } }))
+            .concat(/** @type {any} */ ([{ id: 'trash', label: t('datasets.trash'), hint: t('datasets.trash.hint.palette'), group: t('mode.hantera'), icon: 'trash-2', keywords: [t('mode.hantera')], run: async () => {
+              await shell.activate('hantera'); const row = shell.showLeft('[data-node="trash"]'); const fold = row && row.closest('[aria-expanded]'); if (row && fold && fold.getAttribute('aria-expanded') === 'false') row.click();
+            } }]));
+        });
       }
 
       return { id: 'hantera', activate, deactivate, openPage };

@@ -134,6 +134,10 @@
     const list = await outside('list_datasets', {}); const names = list.result.datasets.map((/** @type {any} */ d) => d.name);
     assert.ok(names.includes('Öppet hus') && !names.includes('Stängt hus') && list.result.withheld && !NAMES.test(JSON.stringify(list)) && list.held.includes('Kvarteret Stängt'), JSON.stringify([list, list.held]));
     assert.ok((await commands.run('list_datasets', {})).result.datasets.some((/** @type {any} */ d) => d.name === 'Stängt hus'), 'the person\'s own list is whole');
+    // A search in everything says as much whether the closed one holds the word or not, and one in it by name is refused (B-439).
+    const sought = async (/** @type {string} */ text, datasets = null) => outside('search_rows', { text, datasets, limit: null }); const found = await sought('hus'); const nothing = await sought('finnsinteialls');
+    for (const r of [found, nothing]) assert.ok(r.ok && !r.result.results.some((/** @type {any} */ x) => x.dataset === s.shut.id) && !NAMES.test(JSON.stringify(r)), JSON.stringify(r)); assert.equal(found.result.withheld, nothing.result.withheld); assert.ok(found.result.withheld);
+    assert.equal((await sought('hus', /** @type {any} */ ([s.shut.id]))).ok, false, 'refused by its id'); assert.ok((await commands.run('search_rows', { text: 'finnsinteialls', datasets: null, limit: null })).result.results.some((/** @type {any} */ x) => x.dataset === s.shut.id), 'the person\'s own search has it');
     await read(s.shut); const log = await outside('list_ai_log', { limit: 200 }); assert.ok(log.ok && !/Stängt hus|Rumslista/.test(JSON.stringify(log.result)), 'the log, also for one that is gone');
     // A file the person's own command made of it.
     const file = (await commands.run('export_dataset', { dataset: s.shut.id, format: 'csv' }, { trusted: true })).result.files[0];

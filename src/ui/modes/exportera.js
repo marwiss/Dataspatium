@@ -294,6 +294,24 @@
         });
       }
 
+      // Command palette: every format of the dataset chosen, and every template of Dokument (B-439).
+      if (ctx.palette) {
+        const lead = t('export.palette', { format: '' });
+        const command = (/** @type {any} */ f, /** @type {any} */ ds) => ({ id: 'export:format:' + f.id, label: t('export.palette', { format: t(f.key) }), lead, group: t('palette.group.export'), icon: 'file-output', keywords: [t('mode.exportera'), f.ext], hint: ds ? ds.name : '', off: !ds ? t('palette.off.dataset') : f.unavailable ? t(f.unavailable) : '',
+          run: () => { store.set({ openExport: { datasetId: ds.id, format: f.id } }); return shell.activate('exportera'); } });
+        ctx.palette.register(async () => {
+          const state = store.get(); const ds = state.datasets.find((d) => d.id === state.selectedId);
+          if (!ds) return exporter.FORMATS.filter((f) => !f.kind && !f.issues && !f.from && !f.has && !f.land).map((f) => command(f, null));
+          const chosen = D.require('data/selection').get();
+          const places = await exporter.geometrySource(ds.id).catch(() => null);
+          return exporter.formatsFor(ds, { selection: !!(chosen && chosen.datasetId === ds.id), geometry: !!places }).map((f) => command(f, ds));
+        });
+        ctx.palette.register(async () => {
+          const list = await D.ensure(['docgen'], () => D.require('docgen/documents')).then((d) => d.list()); const head = t('doc.palette', { name: '' });
+          return list.map((/** @type {any} */ d) => ({ id: 'document:' + d.id, label: t('doc.palette', { name: d.name }), lead: head, hint: d.description || '', group: t('doc.tab.documents'), icon: 'file-text', keywords: [t('mode.exportera'), t('doc.template')], run: () => { store.set({ pendingDocument: { templateId: d.id } }); return shell.activate('exportera'); } }));
+        });
+      }
+
       return { id: 'exportera', activate, deactivate };
     }
     return { createMode, withExtension };

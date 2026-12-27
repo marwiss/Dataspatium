@@ -443,8 +443,9 @@
         }
       }
 
-      // Command palette: create a bundle from anywhere.
+      // Command palette: every tab, and to create a bundle from anywhere.
       if (ctx.palette) {
+        ctx.palette.register(() => TABS.map((id) => ({ id: 'share:' + id, label: t('dela.palette', { tab: t('dela.tabs.' + id) }), lead: t('dela.palette', { tab: '' }), group: t('mode.dela'), icon: TAB_ICONS[id], keywords: [t('mode.dela')], run: () => { store.set({ delaTab: id }); return shell.activate('dela'); } })));
         ctx.palette.register(() => [{ id: 'bundle', label: t('bundle.title'), hint: t('bundle.create'), group: t('palette.group.actions'), icon: 'package', run: () => share.shareBundle(ctx) }]);
       }
 

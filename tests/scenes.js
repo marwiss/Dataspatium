@@ -2793,6 +2793,14 @@
         await s.app(); const theme = D.require('ui/theme'); await s.mode('hantera'); await shot('hantera'); await s.mode('kontrollera'); await shot('kontrollera'); await s.mode('dela'); D.shell.fitTopbar(); await shot('dela');
         try { theme.setTextSize('largest'); D.shell.fitTopbar(); await wait(400); await shot('storst'); } finally { theme.setTextSize('normal'); }
       } },
+      // Where a search looks (B-439): the functions, a hit in every dataset, those ticked, and the same choice in Söka.
+      { name: 'sokruta', widths: [1400, 390], async run() {
+        await s.app(); const table = await s.table(); await s.house(); const idb = D.require('platform/storage/idb'); for (const k of ['palette:where', 'search:datasets', 'palette:recent']) await idb.deleteSetting(k);
+        await s.mode('hantera', table); await D.shell.palette.open(); const write = async (/** @type {string} */ v) => { const f = await until(() => q('.dm-palette-input'), 'the field'); f.value = v; f.dispatchEvent(new Event('input', { bubbles: true })); await wait(1500); };
+        await wait(2500); await shot('oppnad'); await write('pdf'); await shot('pdf'); await write('kök'); await shot('inget-i-funktionerna');
+        press('dialog.dm-palette [data-scope="all"]'); await write('a'); await write('an'); await shot('alla'); press('dialog.dm-palette [data-scope="some"]'); await write('an'); await shot('kryssade');
+        D.shell.palette.close(); await s.mode('soka', table); await wait(600); press('.dm-center [data-scope="some"]'); await wait(400); await shot('laget-soka');
+      } },
       // The largest text (P-2403): the active mode's name under its icon in every mode, and what the modes hold.
       { name: 'syn-textstorlek', async run() {
         const ds = await s.drawn(); const theme = D.require('ui/theme');

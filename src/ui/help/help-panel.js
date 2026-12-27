@@ -368,7 +368,7 @@
     /** Palette commands: one per document of the handbook. */
     async function commands() {
       const bundle = await load();
-      return bundle.docs.map((d) => ({ id: 'help:' + d.id, label: t('help.palette', { title: d.title }), group: t('help.title'), icon: 'circle-help', keywords: [t('shell.help')], run: () => open({ doc: d.id }) }))
+      return bundle.docs.map((d) => ({ id: 'help:' + d.id, label: t('help.palette', { title: d.title }), group: t('help.title'), icon: 'circle-help', keywords: [t('shell.help')], place: 100, run: () => open({ doc: d.id }) }))
         .concat([{ id: 'help:feedback', label: t('feedback.title'), group: t('help.title'), icon: 'external-link', keywords: t('feedback.words').split(' '), run: () => feedback.open() }]);
     }
 

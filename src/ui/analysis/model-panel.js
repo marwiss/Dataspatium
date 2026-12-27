@@ -831,6 +831,6 @@
       function destroy() { seq++; if (clashView) clashView.hide(); fieldsEl = null; resultEl = null; }
       return { center, inspector, datasetChanged, destroy, state: s };
     }
-    return { create, CHECK_TOOLS, IFC_TOOLS, GROUPS, groupOf };
+    return { create, CHECK_TOOLS, IFC_TOOLS, DXF_TOOLS, GROUPS, groupOf, toolText, lined };
   });
 })();

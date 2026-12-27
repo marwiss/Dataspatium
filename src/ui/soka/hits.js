@@ -1,0 +1,53 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/** What a row found by a search is called and where it opens, for the mode Söka and the command palette (B-439). */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('ui/soka/hits', ['ui/base', 'analysis/search', 'data/kinds', 'platform/tier', 'data/column-names'], (base, search, kinds, tier, colNames) => {
+    const { t, i18n } = base;
+    /** Columns that hold what a row is called, the likeliest first. */
+    const NAMES = ['namn', 'name', 'titel', 'title', 'rubrik', 'beteckning', 'text', 'typnamn'];
+    /** Letters shown on each side of the word found. */
+    const ROUND = 40;
+    const flat = (/** @type {any} */ v) => String(v).replace(/\s+/g, ' ').trim();
+    const clip = (/** @type {string} */ s, /** @type {number} */ n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
+
+    /**
+     * Where a hit lives: a page, a picture, a node, a building element, a place on a map, or a row in the table. The map view
+     * belongs to BIM och GIS (platform/tier); below it a place is its row.
+     * @param {any} ds @param {{columns: any[], row: any[]}} found the row with its rowid first
+     */
+    function targetOf(ds, found) {
+      const value = (/** @type {string} */ name) => { const i = found.columns.findIndex((c) => c.name === name); return i < 0 ? undefined : found.row[i + 1]; };
+      const rowid = found.row[0]; const own = kinds.shown(ds) ? kinds.of(ds).hit : null;
+      if (own) return own(value, ds.id);
+      // The map only where the tier shows Bearbeta's map; below it the hit opens its row in the table.
+      if (tier.shows('view:map') && D.require('viz/leaflet').mapDefault(found.columns)) return { label: 'soka.open.map', icon: 'map', store: { openMapRow: { datasetId: ds.id, rowid } } };
+      return { label: 'soka.open.row', icon: 'table', store: { openRow: { datasetId: ds.id, rowid } } };
+    }
+    /** Opens it. @param {{store: any, shell: any}} ctx @param {any} ds @param {{columns: any[], row: any[]}} found @param {string} text what was looked for */
+    function open(ctx, ds, found, text) {
+      const to = /** @type {any} */ (targetOf(ds, found).store);
+      // A document opens at the paragraph found, with the words looked for marked (P-1207).
+      if (to.openDocument) Object.assign(to.openDocument, { rowid: found.row[0], find: search.words(text) });
+      return D.require('data/open-in').open(ctx, ds.id, to);
+    }
+    /**
+     * A hit in two lines: what the row is called, and where in it the words stand.
+     * @param {any} ds @param {{columns: any[], row: any[]}} found @param {string} text @returns {{label: string, hint: string}}
+     */
+    function describe(ds, found, text) {
+      const words = search.words(text).map((w) => w.toLowerCase()); const { columns, row } = found;
+      const readable = (/** @type {number} */ i) => row[i + 1] !== null && row[i + 1] !== undefined && flat(row[i + 1]) !== '' && !/^\s*[[{]/.test(String(row[i + 1]));
+      const all = columns.map((_c, i) => i).filter(readable);
+      const at = all.find((i) => words.some((w) => flat(row[i + 1]).toLowerCase().includes(w)));
+      const names = NAMES.map((n) => columns.findIndex((c) => String(c.name).toLowerCase() === n)).filter((i) => i >= 0 && all.includes(i));
+      const called = names.length ? names[0] : at !== undefined ? at : all.length ? all[0] : -1;
+      const line = t('soka.hit.row', { n: i18n.formatNumber(row[0]) });
+      const around = (/** @type {number} */ i) => { const s = flat(row[i + 1]); const from = Math.max(0, Math.min(...words.map((w) => s.toLowerCase().indexOf(w)).filter((n) => n >= 0)) - ROUND); return (from ? '…' : '') + clip(s.slice(from), 2 * ROUND); };
+      return { label: called < 0 ? line : clip(called === at ? around(called) : flat(row[called + 1]), 100), hint: at !== undefined && at !== called ? `${colNames.labelOf(columns[at], ds)}: ${around(at)}` : line };
+    }
+    return { targetOf, open, describe };
+  });
+})();

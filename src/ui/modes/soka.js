@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/soka', ['ui/base', 'analysis/search', 'data/lists', 'ui/soka/query', 'data/kinds', 'platform/tier', 'ui/pane-sections', 'ui/tree', 'data/column-names'], (base, search, lists, queryTabMod, kinds, tier, paneSections, tree, colNames) => {
+  D.define('ui/modes/soka', ['ui/base', 'analysis/search', 'data/lists', 'ui/soka/query', 'data/kinds', 'ui/pane-sections', 'ui/tree', 'data/column-names', 'ui/search-scope', 'ui/soka/hits'], (base, search, lists, queryTabMod, kinds, paneSections, tree, colNames, scopes, hits) => {
     const { h, t, i18n, replace } = base;
     const TABS = ['sok', 'fraga', 'listor'];
     const TAB_ICONS = { sok: 'text-search', fraga: 'filter', listor: 'list-checks' };
@@ -23,6 +23,9 @@
       /** The query: text, scope and facet filters per dataset. */
       let text = '';
       let scope = 'all';
+      /** The datasets ticked for a search in some (ui/search-scope), read when the mode opens. @type {string[]} */
+      let ticked = [];
+      let scopeView = /** @type {any} */ (null);
       /** @type {Record<string, Array<{column: string, value: any}>>} */
       let filters = {};
       /** @type {any[]} results of the last search */
@@ -53,6 +56,7 @@
         unsubLists = lists.subscribe(() => { if (tab === 'listor') render(); });
         render();
         consumePending(store.get());
+        scopes.ticked().then((ids) => { if (!ticked.length && ids.length) { ticked = ids; if (scopeView) scopeView.sync(scope, ids); } });
       }
 
       /** A search handed over by another part of the app (the course): run it in the selected dataset. */
@@ -61,7 +65,9 @@
         if (!pending) return;
         store.set({ pendingSearch: null });
         text = String(pending.text || '');
-        scope = state.selectedId ? 'selected' : 'all';
+        scope = pending.where || (state.selectedId ? 'selected' : 'all');
+        if (pending.ids) ticked = pending.ids;
+        if (pending.where) { filters = {}; for (const key of Object.keys(place)) delete place[key]; place.type = ''; }
         tab = 'sok';
         render();
         runSearch();
@@ -100,13 +106,11 @@
         // What is typed stays when the view is drawn again, as when a dataset is chosen in the list.
         queryInput.addEventListener('input', () => { text = String(queryInput.value || ''); });
         queryInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } });
-        const scopeSel = /** @type {any} */ (h('dm-select', { label: t('soka.scope') }));
-        scopeSel.options = [{ value: 'all', label: t('soka.scope.all') }, { value: 'selected', label: t('soka.scope.selected') }];
-        scopeSel.value = scope;
-        scopeSel.addEventListener('change', () => { scope = scopeSel.value; });
+        scopeView = scopes.create({ choices: ['all', 'selected', 'some'], where: scope, ids: ticked, datasets: () => store.get().datasets, selectedId: () => store.get().selectedId,
+          onChange: () => { scope = scopeView.where(); if (scope === 'some') ticked = scopeView.ids(); } });
         const runBtn = ui.button({ title: t('tip.soka.run'), label: t('soka.run'), icon: 'text-search', variant: 'primary', loading: running, onClick: () => runSearch() });
         const form = h('div', { class: 'dm-card dm-stack' },
-          h('div', { class: 'dm-form-grid' }, queryInput, scopeSel),
+          queryInput, scopeView.el,
           placeForm(),
           h('div', { class: 'dm-row-wrap' }, runBtn, h('span', { class: 'dm-help', text: t('soka.help') })));
         const out = [];
@@ -146,7 +150,8 @@
         if (!slots) return;
         text = queryInput ? String(queryInput.value || '') : text;
         const state = store.get();
-        const ids = scope === 'selected' && state.selectedId && datasetById(state.selectedId) ? [state.selectedId] : state.datasets.map((d) => d.id);
+        const ids = scope === 'some' ? ticked.filter((id) => datasetById(id)) : scope === 'selected' && state.selectedId && datasetById(state.selectedId) ? [state.selectedId] : state.datasets.map((d) => d.id);
+        if (scope === 'some' && !ids.length) { ui.toast.show(t('soka.scope.tick'), { kind: 'info' }); return; }
         const hasFilters = Object.values(filters).some((f) => f && f.length);
         const byPlace = D.require('ui/soka/place-form').complete(place);
         if (!search.words(text).length && !hasFilters && !byPlace) { ui.toast.show(t('soka.empty.query'), { kind: 'info' }); return; }
@@ -367,7 +372,7 @@
         // The ways on stand before the values, which can be many.
         lone('hit', [
           h('p', { class: 'dm-small', 'data-soka-hit-where': '', text: [ds ? ds.name : '', t('soka.hit.row', { n: i18n.formatNumber(hit.row[0]) })].filter(Boolean).join(' · ') }),
-          h('div', { class: 'dm-row-wrap' }, ui.button({ title: t('tip.hit.open'), label: t(hitTarget(ds, hit).label), icon: hitTarget(ds, hit).icon, size: 'sm', onClick: () => openHit(ds, hit) }), similarMenu(ds, hit)),
+          h('div', { class: 'dm-row-wrap' }, ui.button({ title: t('tip.hit.open'), label: t(hits.targetOf(ds, hit).label), icon: hits.targetOf(ds, hit).icon, size: 'sm', onClick: () => hits.open({ store, shell }, ds, hit, text) }), similarMenu(ds, hit)),
           kv]);
       }
 
@@ -393,28 +398,6 @@
         menu.items = [['class', 'model.similar.class'], ['type', 'model.similar.type'], ['material', 'model.similar.material'], ['container', 'model.similar.container']]
           .map(([by, key]) => ({ id: by, label: t(key), onSelect: () => { void choose(by); } }));
         return menu;
-      }
-
-      /**
-       * Where a hit lives: a page, a picture, a node, a building element, a place on a map, or a row in the table. The map view
-       * belongs to BIM och GIS (platform/tier); below it a place is its row.
-       */
-      function hitTarget(ds, found) {
-        const value = (name) => { const i = found.columns.findIndex((c) => c.name === name); return i < 0 ? undefined : found.row[i + 1]; };
-        const id = found.datasetId;
-        const rowid = found.row[0];
-        const own = kinds.shown(ds) ? kinds.of(ds).hit : null;
-        if (own) return own(value, id);
-        const leaflet = D.require('viz/leaflet');
-        // The map only where the tier shows Bearbeta's map; below it the hit opens its row in the table.
-        if (tier.shows('view:map') && leaflet.mapDefault(found.columns)) return { label: 'soka.open.map', icon: 'map', store: { openMapRow: { datasetId: id, rowid } } };
-        return { label: 'soka.open.row', icon: 'table', store: { openRow: { datasetId: id, rowid } } };
-      }
-      function openHit(ds, found) {
-        const to = /** @type {any} */ (hitTarget(ds, found).store);
-        // A document opens at the paragraph found, with the words looked for marked (P-1207).
-        if (to.openDocument) Object.assign(to.openDocument, { rowid: found.row[0], find: search.words(text) });
-        D.require('data/open-in').open({ store, shell }, found.datasetId, to);
       }
 
       // Command palette: jump to the search field.
