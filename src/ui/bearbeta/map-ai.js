@@ -1,7 +1,7 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Fråga AI for a map layer or a table with places (P-537), the first section of the map view's and the layers view's inspector
+ * Fråga AI for a map layer or a table with places (P-537), the last section of the map view's and the layers view's inspector (P-3194)
  * (ui/bearbeta/map-view, ui/bearbeta/layers-view): the plan's AI panel (ui/bearbeta/plan-ai) with the map's own tools
  * (ai/map-tools), its change set (data/map-changeset) and words. Fråga reads the layer and marks the features the answer rests on;
  * Ändra fills a change set that is listed, tried on a copy and drawn over the map (new green, changed yellow, removed red and
@@ -60,7 +60,8 @@
         return sel && sel.row && sel.entry ? { ref: `${sel.entry.id}#${sel.row._rowid}`, dataset: sel.entry.name, name: sel.entry.label ? sel.row[sel.entry.label] : null } : null;
       }
       const close = () => { if (ai) { ai.destroy(); ai = null; } };
-      function open(mode = 'ask', brief = '') {
+      /** @param {string} [mode] @param {string} [brief] @param {boolean} [asked] by the person, now: it is brought into sight */
+      function open(mode = 'ask', brief = '', asked = false) {
         return D.ensure(['ai'], () => {
           const ds = host.dataset();
           if (gone || !ds || !shown()) return;
@@ -73,7 +74,7 @@
             onApproved: () => { datasets.get(ds.id).then((fresh) => { if (fresh && !gone && host.dataset() && host.dataset().id === fresh.id) host.changed(fresh); }).catch((err) => D.log('map-ai', err)); },
             adapter: { tools, changes, modes: ['ask', 'change'], op: changes.OP, name: 'map-ai', key: (k) => (OWN.test(k) ? 'map.ai.' : 'plan.ai.') + k, shapes: tools.shapesOf, removals: tools.removals },
           });
-          host.inspector();
+          host.inspector(); if (asked && ai) inspector.follow(ai.el);
         }).catch((err) => ctx.shell.partFailed(err));
       }
       /** The section for the inspector's sections (ui/pane-sections), or null. */
@@ -81,7 +82,7 @@
         if (!shown()) return null;
         const st = ai ? ai.state : null;
         return { id: 'ai', content: inspector.ai({ view: 'map', shown: !!ai, panel: ai ? ai.el : null, working: !!(host.busy && host.busy()), held: !!(st && (st.busy || st.previewing || st.approving || st.changeset.steps.length || st.preview)),
-          toggleAttr: 'data-map-ai-toggle', heading: t('map.ai.button'), tip: t('map.ai.button.hint'), onOpen: () => open(), onClose: () => { close(); host.inspector(); } }) };
+          toggleAttr: 'data-map-ai-toggle', heading: t('map.ai.button'), tip: t('map.ai.button.hint'), onOpen: () => open('ask', '', true), onClose: () => { close(); host.inspector(); } }) };
       }
       /** The view shows a dataset: another's panel is closed, and one left unfolded opens again. */
       function rendered() {
@@ -89,7 +90,7 @@
         if (ai && (!ds || ds.id !== forId)) close();
         // The mode chosen in Bearbeta's panel, where the layer is only looked at, is Rita's (P-1068).
         const asked = ctx.store.get().openMapAi;
-        if (asked && ds && asked.datasetId === ds.id) { ctx.store.set({ openMapAi: null }); if (shown()) { open(asked.mode, asked.brief).catch(() => {}); return; } }
+        if (asked && ds && asked.datasetId === ds.id) { ctx.store.set({ openMapAi: null }); if (shown()) { open(asked.mode, asked.brief, true).catch(() => {}); return; } }
         if (!ai && shown()) inspector.remembered('map').then((was) => { if (was && !ai && !gone && host.dataset() === ds) open(); }).catch(() => {});
       }
       /** The map was drawn again: the marks went with the old one, and the preview goes on the new. */

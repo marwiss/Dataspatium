@@ -63,13 +63,13 @@
     /**
      * Show what is chosen in the list under `root`: every heading above its first marked line opened (not remembered) and the line
      * brought into view. Returns the line, or null.
-     * @param {HTMLElement} root
+     * @param {HTMLElement} root @param {boolean} [seen] false: the headings are opened, and the panel stays where it is
      */
-    function reveal(root) {
+    function reveal(root, seen = true) {
       const el = /** @type {HTMLElement|null} */ (root.querySelector('[data-plan-provision-chosen]'));
       if (!el) return null;
       for (let p = el.parentElement; p && p !== root; p = p.parentElement) if (p.tagName === 'DM-COLLAPSIBLE' && typeof (/** @type {any} */ (p)).reveal === 'function') /** @type {any} */ (p).reveal();
-      try { el.scrollIntoView({ block: 'center' }); } catch (_e) { /* not laid out */ }
+      if (seen) try { el.scrollIntoView({ block: 'center' }); } catch (_e) { /* not laid out */ }
       return el;
     }
     return { create, reveal, formOf, lineTypesOf, MEMORY };

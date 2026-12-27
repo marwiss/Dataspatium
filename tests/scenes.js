@@ -174,6 +174,25 @@
     /** @type {any[]} */
     const SCENES = [
       modes('lagen-tomma'), modes('lagen-modell', () => s.house()), modes('lagen-tabell', () => s.table()), modes('lagen-plan', () => s.plan()),
+      // The inspector of a plan, a map and map layers, with nothing chosen and with what was clicked on the map (P-3194).
+      { name: 'lista-hoger', async run() {
+        const click = async (/** @type {string} */ sel, /** @type {number[]} */ at) => {
+          const el = q('.dm-center ' + sel); const map = el._dmMap || el._dmPlan.map; const ol = await D.require('viz/ol').ensure();
+          await D.require('tests/ol-helpers').clickAt({ handle: { map, toMap: (/** @type {number[]} */ p) => ol.proj.fromLonLat(p, map.getView().getProjection()) } }, at); await wait(800);
+        };
+        const both = async (/** @type {string} */ name, /** @type {any} */ ds, /** @type {string} */ sel, /** @type {number[]} */ at, /** @type {string} */ chosen) => {
+          await s.mode('bearbeta', ds); await until(() => { const el = q('.dm-center ' + sel); const map = el && (el._dmMap || (el._dmPlan && el._dmPlan.map)); return map && map.getSize() && q('.dm-right [data-ai-section]'); }, name); await wait(1500);
+          await shot(name + '-inget-valt'); await click(sel, at); await until(() => q('.dm-right ' + chosen), 'what was clicked'); await shot(name + '-valt');
+        };
+        const box = (x, y, d) => JSON.stringify({ type: 'Polygon', coordinates: [[[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]] });
+        await both('detaljplan', await s.plan(), '.dm-plan-view', [15.205, 59.283], '[data-plan-selected]');
+        const map = await D.require('data/datasets').create({ name: 'Lekplatser i Kvarnen', columns: ['namn', 'skick', 'geometri'].map((name) => ({ name, type: 'text' })), rows: [['Parken', 'gott', box(15.2, 59.27, 0.01)], ['Torget', 'slitet', box(15.22, 59.27, 0.01)]] });
+        await s.listed(map.id); await both('karta', map, '.dm-map-view', [15.205, 59.275], '[data-pane-section="selected"]');
+        const facts = JSON.stringify({ byggar: 1962, material: 'tegel', vaningar: 2 }); const columns = ['lager', 'fil', 'objektid', 'geometrityp', 'geometri', 'egenskaper', 'ordning'].map((name) => ({ name, type: name === 'ordning' ? 'integer' : 'text' }));
+        const layers = await D.require('data/dataset-files').createDataset({ name: 'Byggnader i Kvarnen', kind: 'layers', columns, rows: [['hus', 'hus.gpkg', '1', 'POLYGON', box(15.2, 59.27, 0.01), facts, 0], ['hus', 'hus.gpkg', '2', 'POLYGON', box(15.22, 59.27, 0.01), facts, 1]],
+          meta: { layers: { filer: ['hus.gpkg'], lager: [{ namn: 'hus', fil: 'hus.gpkg', geometrityp: 'POLYGON', antal: 2, crs: 'EPSG:3006' }] } } });
+        await s.listed(layers.id); await both('kartlager', layers, '.dm-layers-view', [15.205, 59.275], '[data-pane-section="selected"]');
+      } },
       // The tasks measured by tests/task-cost.js, pictured before every step as a person meets it.
       ...['summa', 'dorr', 'hus', 'excel', 'tillbaka', 'diagram', 'mangd', 'krock', 'version', 'ritning', 'satt', 'vagg', 'ratta', 'medel', 'medel1', 'koppla', 'karta', 'tomt', 'sok', 'visa', 'klimat', 'arende'].map((id) => ({ name: 'matt-' + id, async run() { const cost = D.require('tests/task-cost'); let n = 0; await cost.measure(cost.TASKS.find((/** @type {any} */ x) => x.id === id), { before: (/** @type {string} */ label) => shot(`${++n}-${label.toLowerCase().replace(/[åä]/g, 'a').replace(/ö/g, 'o').replace(/[^a-z0-9]+/g, '-')}`) }); } })),
       // A detailed plan as a website: what holds at a place, what changed, and the dialogs that make it.

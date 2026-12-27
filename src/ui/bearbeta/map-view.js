@@ -18,7 +18,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/map-view', ['ui/base', 'data/datasets', 'viz/leaflet', 'viz/ol-map', 'viz/charts', 'data/kinds', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'platform/tier', 'ui/bearbeta/layer-draw', 'ui/view-bar', 'ui/collapsible', 'ui/bearbeta/map-ai', 'ui/bearbeta/map-measure'], (base, datasets, leaflet, olMap, charts, kinds, basemapChoice, memory, tier, layerDraw, viewBar, collapsible, mapAi, mapMeasure) => {
+  D.define('ui/bearbeta/map-view', ['ui/base', 'data/datasets', 'viz/leaflet', 'viz/ol-map', 'viz/charts', 'data/kinds', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'platform/tier', 'ui/bearbeta/layer-draw', 'ui/view-bar', 'ui/collapsible', 'ui/bearbeta/map-ai', 'ui/bearbeta/map-measure', 'ui/bearbeta/inspector-sections'], (base, datasets, leaflet, olMap, charts, kinds, basemapChoice, memory, tier, layerDraw, viewBar, collapsible, mapAi, mapMeasure, inspector) => {
     /** More marks than this say nothing that the list of rows does not say better. */
     const MAX_MARKS = 5000;
     const { h, t, i18n, replace } = base;
@@ -56,7 +56,7 @@
         sync: () => syncTools(),
         snapSources: () => (overlays && overlays.snapSources ? overlays.snapSources() : []),
       });
-      /** Fråga AI at the top of the inspector (P-537). */
+      /** Fråga AI, last in the inspector (P-537, P-3194). */
       const ai = mapAi.create(ctx, { dataset: () => ds, handle: () => handle, overlays, busy: () => editor.busy, inspector: () => renderInspector(), toRita: (/** @type {any} */ how) => { if (!toRita()) return false; options.onDraw(how); return true; },
         chosen: () => (s.selected && s.selected.properties ? { id: s.selected.properties._rowid } : null), changed: (fresh) => { if (slots) { s.selected = null; render(fresh, slots).catch((err) => D.log('map', err)); } } });
       /** What an AI has just changed, marked on the map. */
@@ -295,19 +295,24 @@
         return { id: 'raster', title: t('datasets.kind.raster'), content: [facts, opacity,
           unplaced ? h('p', { class: 'dm-help dm-small', 'data-raster-unplaced': '', text: t('raster.unplaced', { n: i18n.formatNumber(unplaced) }) }) : null] };
       }
+      const sight = inspector.sight();
       /**
-       * The inspector as sections (ui/pane-sections, B-154): the layer (how the map is used in its tip), a raster's pictures, the
-       * feature chosen with its comments, and the other datasets on the map (ui/viz/map-overlays).
+       * The inspector as sections (ui/pane-sections, B-154): the feature drawn, then the feature chosen with its comments, or the one of
+       * another dataset, then what the layer has (P-3194): the layer (how the map is used in its tip), a raster's pictures, what is
+       * measured, the other datasets on the map (ui/viz/map-overlays) and last Fråga AI.
        */
       function renderInspector() {
         markChosen();
         if (!slots) return;
-        const items = []; const tools = /** @type {any[]} */ ([]);
+        const items = []; const tools = /** @type {any[]} */ ([]); const ofFeature = /** @type {any[]} */ ([]); const exact = editor.exactSection();
         const info = handle ? handle.info : null;
         const draw = () => {
           const sections = D.require('ui/pane-sections');
-          const all = [ai.section()].filter(Boolean).concat(items, tools, overlays ? overlays.sections() : []);
-          sections.render(slots.right, 'pane.right.bearbeta', all.length ? all : [{ id: 'hint', content: sections.hint(t('map.help')) }]);
+          const over = overlays ? overlays.sections() : []; const theirs = (/** @type {any} */ x) => x.id === 'overlay-selected';
+          const all = [exact, ...ofFeature, ...over.filter(theirs), ...items, ...tools, ...over.filter((/** @type {any} */ x) => !theirs(x)), ai.section()].filter(Boolean);
+          const row = s.selected && s.selected.properties ? s.selected.properties._rowid : undefined; const other = overlays && overlays.selected;
+          sight(slots.right, s.selected ? [ds.id, row === undefined ? s.selected : row] : other && other.row ? [ds.id, other.entry.id, other.row._rowid] : [],
+            () => sections.render(slots.right, 'pane.right.bearbeta', all.length ? all : [{ id: 'hint', content: sections.hint(t('map.help')) }]));
         };
         if (info) {
           const kv = /** @type {any} */ (h('dm-kv'));
@@ -324,8 +329,6 @@
         }
         if (isRaster()) items.push(rasterBlock(info));
         const system = editor.system(); if (system) items.unshift({ id: 'layer-crs', title: t('map.crs'), content: [system] });
-        const exact = editor.exactSection(); if (exact) items.unshift(exact);
-        // The feature chosen stands before what can be measured, so that it is seen without scrolling.
         if (handle) tools.push(...measurer.sections());
         if (s.selected) {
           const props = s.selected.properties || {};
@@ -334,15 +337,15 @@
           showPictures(pictures, props).catch((err) => D.log('map', err));
           // While the layer is drawn in, the feature's values, shape and place can be changed (ui/bearbeta/layer-draw).
           const own = editor.inspector(s.selected);
-          if (own) { items.push({ id: 'selected', title: t('map.selected'), content: [pictures, own] }); draw(); return; }
+          if (own) { ofFeature.push({ id: 'selected', title: t('map.selected'), content: [pictures, own] }); draw(); return; }
           const kv2 = /** @type {any} */ (h('dm-kv'));
           kv2.items = Object.keys(props).filter((k) => k !== '_rowid').slice(0, 40).map((k) => ({ label: k, value: props[k] === null || props[k] === undefined ? '' : String(props[k]) }));
-          items.push({ id: 'selected', title: t('map.selected'), tip: t('map.selected.geometry', { type: s.selected.geometry ? s.selected.geometry.type : '' }), content: [pictures, kv2,
+          ofFeature.push({ id: 'selected', title: t('map.selected'), tip: t('map.selected.geometry', { type: s.selected.geometry ? s.selected.geometry.type : '' }), content: [pictures, kv2,
             !options.onTable ? null : h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('map.edit.table'), icon: 'table', size: 'sm', title: t('map.edit.table.hint'), onClick: options.onTable }))] });
           if (props._rowid !== undefined && !kinds.isCollection(ds)) {
             const block = D.require('ui/kinds/comment-block');
             const label = Object.values(props).find((v) => typeof v === 'string' && v) || String(props._rowid);
-            items.push({ id: 'comments', title: t('comments.title'), content: block.create(ctx, ds, block.placeTarget(ds, props._rowid, String(label)), { heading: false }) });
+            ofFeature.push({ id: 'comments', title: t('comments.title'), content: block.create(ctx, ds, block.placeTarget(ds, props._rowid, String(label)), { heading: false }) });
           }
         }
         // The other datasets on the map: a feature chosen on one of them, their layers and legend with this one's.
