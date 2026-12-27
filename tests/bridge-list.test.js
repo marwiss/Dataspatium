@@ -101,7 +101,7 @@
     try {
       const ds = await load(bridge(list, (m, ids) => { facts(m, ids, list.GROUP, { BMUK: 'b', MB: 'm', SB: 's', Databas: 'd', Status: 'Klar', Datum: 'i höstas' }); }), 'Brolistan'); const { shell } = p;
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 5000, 'the model'); shell.store.set({ selectedId: ds.id }); await shell.activate('kontrollera');
-      await p.press('[data-check-open="bridge-list"]'); await p.press('[data-card="bridge-list"] [data-bridgelist-run]'); await waitFor(() => q('[data-bridgelist-group-has="3"]'), 20000, 'the group is told');
+      await waitFor(() => D.require('tests/open-check').row(document, 'bridge-list'), 20000, 'the row'); await p.press('[data-check-open="bridge-list"]'); await p.press('[data-card="bridge-list"] [data-bridgelist-run]'); await waitFor(() => q('[data-bridgelist-group-has="3"]'), 20000, 'the group is told');
       await p.press('[data-bridgelist-move]'); await waitFor(() => q('[data-bridgelist-unplaced="1"]') && !q('[data-bridgelist-run]').loading, 30000, 'what found no place'); assert.ok(q('[data-bridgelist-group-has="3"]'), 'the group is still there');
       assert.equal(await list.groupOf(ds.id), list.GROUP, 'known by its name');
     } finally { await p.leave(); await clean(); }
@@ -155,7 +155,7 @@
     try {
       await idb.deleteSetting('bridgelist'); const ds = await load(bridge(list, (m, ids) => { facts(m, [ids[0]], 'Gammal', { BMUK: 'b', MB: 'm', SB: 's', Databas: 'd', Status: 'Klar' }); }), 'Bron'); const { shell } = p;
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 5000, 'the model'); shell.store.set({ selectedId: ds.id }); await shell.activate('kontrollera');
-      await p.press('[data-check-open="bridge-list"]'); await p.press('[data-card="bridge-list"] [data-bridgelist-run]'); await waitFor(() => q('[data-bridgelist-table="3"]'), 20000, 'the objects');
+      await waitFor(() => D.require('tests/open-check').row(document, 'bridge-list'), 20000, 'the row'); await p.press('[data-check-open="bridge-list"]'); await p.press('[data-card="bridge-list"] [data-bridgelist-run]'); await waitFor(() => q('[data-bridgelist-table="3"]'), 20000, 'the objects');
       assert.equal(q('[data-bridgelist-missing]').getAttribute('data-bridgelist-missing'), '3'); assert.ok(q('[data-bridgelist-group-has="1"]'), 'the group of the model\'s own is told');
       await p.press('[data-bridgelist-move]'); await waitFor(() => !q('[data-bridgelist-group-has]') && q('[data-bridgelist-table="3"]') && !q('[data-bridgelist-run]').loading, 30000, 'the facts moved'); assert.equal(await list.groupOf(ds.id), '');
       await p.write('[data-bridgelist-fact="Leverantör"]', 'Exempel AB'); await p.write('[data-bridgelist-fact="Ärendedatum"]', '2026-12-23'); await p.press('[data-bridgelist-fill]');

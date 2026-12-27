@@ -8,8 +8,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  const { test, restores } = D.require('tests/harness'); restores('kontrollera.every'); const t = D.require('ui/i18n').t;
-  const datasets = D.require('data/datasets'); const { start, waitFor } = D.require('tests/person'); const { step } = D.require('tests/open-check');
+  const { test, restores } = D.require('tests/harness'); restores('kontrollera.every', 'kontrollera.checks'); const t = D.require('ui/i18n').t;
+  const datasets = D.require('data/datasets'); const { start, waitFor } = D.require('tests/person'); const { step, row: rowOf, groups } = D.require('tests/open-check');
   const made = [];
   const model = async (name, o = {}) => { const ds = await D.require('io/import').run(D.require('tests/fixtures/ifc').ifcFile(Object.assign({ walls: 2 }, o)), { format: 'model' }, null, name); made.push(ds.id); return ds; };
   const clean = async () => { for (const id of made.splice(0)) await datasets.remove(id).catch(() => {}); };
@@ -61,7 +61,7 @@
       const said = (id) => p.see(`[data-check-asked="${id}"]`);
       await waitFor(() => said('file'), 20000, 'the questions');
       assert.deepEqual(Array.from(p.see('[data-check-asks]').querySelectorAll('[data-check-ask]')).map((x) => x.getAttribute('data-check-ask')), ['rules', 'file', 'clash']);
-      assert.ok(p.see('[data-check-asks]').compareDocumentPosition(p.see('[data-checks-every]')) & 4 && p.see('[data-checks-every] [data-check-row="health"]'), 'the whole list under them');
+      assert.ok(p.see('[data-check-asks]').compareDocumentPosition(p.see('[data-checks-every]')) & 4 && rowOf(p.see('[data-checks-every]'), 'health'), 'the whole list under them');
       assert.ok(said('file').textContent.includes(t('checks.ask.none')), said('file').textContent);
       // Folded, one press away and one press back; a link to a check opens it at the check.
       const every = () => p.see('[data-checks-every]'); const shown = (id) => p.see(`[data-check-row="${id}"]`).checkVisibility(); const head = () => every().querySelector('summary');
@@ -84,11 +84,41 @@
     return 'ok';
   }, 120000);
 
+  test('check list: the groups stand folded but for those with findings, what the person has folded stays so, and a search opens them to what answers it (P-3195)', async (assert) => {
+    await D.ensure(['kontrollera']); const folds = D.require('ui/tree').asAtFirst(); const p = await start(); const { shell } = p; const validation = D.require('data/ifc-validation');
+    try {
+      const ds = await model('Sökhuset'); await waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 5000, 'the dataset'); shell.store.set({ selectedId: ds.id }); await shell.activate('kontrollera');
+      const group = (id) => p.see(`[data-check-group="${id}"] [data-part="main"]`); const open = (id) => group(id).getAttribute('aria-expanded') === 'true'; const row = (id) => p.see(`[data-check-row="${id}"]`); const rows = () => Array.from(p.root.querySelectorAll('[data-check-row]'), (x) => x.getAttribute('data-check-row'));
+      await waitFor(() => group('model'), 20000, 'the groups'); p.see('[data-checks-every] summary').click(); await new Promise((r) => setTimeout(r, 300));
+      assert.deepEqual(rows(), [], 'nothing found yet: every group folded');
+      const warn = (check) => validation.record(ds.id, check, { state: 'warn', count: 1 });
+      await warn('topology'); await waitFor(() => open('model') && row('topology'), 5000, 'the group opens for the finding'); assert.ok(!open('names') && !row('naming'), 'and no other');
+      await validation.record(ds.id, 'naming', { state: 'ok', count: 0 }); await new Promise((r) => setTimeout(r, 400)); assert.ok(!open('names'), 'a clean answer opens nothing');
+      group('model').click(); assert.ok(!open('model'), 'folded by the person'); await warn('network'); await new Promise((r) => setTimeout(r, 400)); assert.ok(!open('model'), 'and stays so when more is found');
+      group('names').click(); assert.ok(open('names') && row('naming'), 'opened by the person');
+      // What is written opens the groups to what answers it, by people's own words too, and the number is told.
+      const field = p.see('[data-find-field]'); const said = p.see('[data-find-said]'); const write = (text) => { field.control.value = text; field.control.dispatchEvent(new Event('input', { bubbles: true })); };
+      write('kollision'); assert.ok(row('clash') && open('model') && row('clash').textContent.includes(t('find.by', { words: '' }).trim()) && !row('rooms') && !group('site'), rows().join()); assert.equal(said.textContent, t('soka.hits', { n: String(rows().length) })); assert.ok(said.getAttribute('role') === 'status' && said.className === 'dm-visually-hidden', 'told to a screen reader');
+      group('model').click(); assert.ok(open('model'), 'open to its hits while something is written');
+      write('xyzzy'); assert.deepEqual(rows(), []); assert.ok(said.textContent === t('help.nohits') && said.className === 'dm-help', 'said when nothing answers: ' + said.textContent);
+      const key = (k) => { const ev = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }); field.control.dispatchEvent(ev); return ev.defaultPrevented; };
+      assert.ok(key('Escape') && field.value === '' && said.textContent === '', 'Escape empties the field'); assert.ok(!open('model') && open('names'), 'and the groups stand as before the search'); assert.ok(!key('Escape'), 'an empty field leaves Escape to others');
+      // The box of a group is about the rows seen.
+      write('rum'); const seen = Array.from(p.root.querySelectorAll('[data-check-row] [data-part="box"]')).filter((x) => x.closest('[data-check-row]')).map((x) => x.closest('[data-check-row]').getAttribute('data-check-row')); assert.ok(seen.includes('rooms') && !seen.includes('topology'), seen.join());
+      p.see('[data-check-group="model"] [data-part="box"]').click(); const mine = Array.from(p.root.querySelectorAll('[data-check-row] [data-part="main"][aria-checked="true"]')).length; assert.ok(mine > 0 && p.see('[data-checks-run]').textContent.includes(t('checks.run.n', { n: mine })), 'only those found are ticked: ' + mine + ', ' + p.see('[data-checks-run]').textContent);
+      // Enter takes the only one left; a check asked for from elsewhere is shown, whatever is written.
+      write('bsdd'); assert.deepEqual(rows(), ['bsdd']); assert.ok(key('Enter')); await waitFor(() => p.see('.dm-tree-current [data-check-open="bsdd"]'), 5000, 'the only one, chosen');
+      if (shell.closeSheets) shell.closeSheets(); shell.store.set({ openCheck: { datasetId: ds.id, check: 'rooms' } }); await waitFor(() => row('rooms') && field.value === '' && p.see('.dm-right [data-card="rooms"]'), 10000, 'the check linked to');
+      await shell.activate('hantera'); await shell.activate('kontrollera'); await waitFor(() => group('model') && open('names'), 10000, 'the list anew'); await new Promise((r) => setTimeout(r, 500)); assert.ok(!open('model') && !open('site'), 'the person\'s folds are remembered, and a link leaves none');
+    } finally { folds(); await p.leave(); await clean(); }
+    return 'ok';
+  }, 90000);
+
   test('check list: a check that breaks is told of in the app\'s words beside its question, not in the program\'s (P-3184)', async (assert) => {
     await D.ensure(['kontrollera']); const p = await start(); const { shell } = p; const raw = 'Error: no such table: _entities at step 7';
     try {
       const ds = await model('Trasiga huset'); await waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 5000, 'the dataset'); shell.store.set({ selectedId: ds.id }); await shell.activate('kontrollera');
-      await waitFor(() => p.see('[data-check-row="health"]'), 20000, 'the list'); await p.press('[data-check-open="health"]');
+      await waitFor(() => rowOf(document, 'health'), 20000, 'the list'); await p.press('[data-check-open="health"]');
       const el = /** @type {any} */ (await waitFor(() => Array.from(p.root.querySelectorAll('.dm-right *')).find((x) => /** @type {any} */ (x).check && /** @type {any} */ (x).check.run), 20000, 'the card with its check'));
       Object.defineProperty(el, 'check', { configurable: true, value: Object.assign({}, el.check, { ready: Promise.resolve(), run: async () => raw }) });
       if (shell.closeSheets) shell.closeSheets();
@@ -100,7 +130,7 @@
   }, 60000);
 
   test('check list: the checks in groups with state and day, those chosen run in order, and the place in the list is kept (P-1231)', async (assert) => {
-    await D.ensure(['kontrollera']); const p = await start(); const { shell } = p; const row = (id) => p.see(`[data-check-row="${id}"]`); const state = (id) => row(id) && row(id).getAttribute('data-check-state');
+    await D.ensure(['kontrollera']); const p = await start(); const { shell } = p; const row = (id) => rowOf(document, id); const state = (id) => row(id) && row(id).getAttribute('data-check-state');
     try {
       const ds = await model('Listhuset'); const rule = '<?xml version="1.0"?><ids:ids xmlns:ids="http://standards.buildingsmart.org/IDS"><ids:info><ids:title>Krav</ids:title></ids:info><ids:specifications><ids:specification name="Väggar bär" ifcVersion="IFC4"><ids:applicability minOccurs="1"><ids:entity><ids:name><ids:simpleValue>IFCWALL</ids:simpleValue></ids:name></ids:entity></ids:applicability><ids:requirements><ids:property cardinality="required"><ids:propertySet><ids:simpleValue>Pset_WallCommon</ids:simpleValue></ids:propertySet><ids:baseName><ids:simpleValue>LoadBearing</ids:simpleValue></ids:baseName></ids:property></ids:requirements></ids:specification></ids:specifications></ids:ids>';
       const ids = await D.require('io/import').run(new File([rule], 'listkrav.ids'), { format: 'ids' }, null, 'Listkrav'); made.push(ids.id);
@@ -125,7 +155,7 @@
       // The process guide's way in.
       shell.store.set({ openCheck: { datasetId: ds.id, check: 'design' } }); await waitFor(() => p.see('.dm-right [data-card="design"]') && !shell.store.get().openCheck, 5000, 'the check asked for');
       // One far down the list comes into view, also when its group was folded (G516).
-      const seen = (id) => { const r = row(id); const pane = p.see('.dm-center'); if (!r) return false; const a = r.getBoundingClientRect(); const b = pane.getBoundingClientRect(); return a.top >= b.top - 1 && a.bottom <= b.bottom + 1; };
+      const seen = (id) => { const r = p.see(`[data-check-row="${id}"]`); const pane = p.see('.dm-center'); if (!r) return false; const a = r.getBoundingClientRect(); const b = pane.getBoundingClientRect(); return a.top >= b.top - 1 && a.bottom <= b.bottom + 1; };
       p.see('.dm-center').scrollTop = 0; const far = 'photo'; assert.ok(!seen(far), 'below the edge at first');
       shell.store.set({ openCheck: { datasetId: ds.id, check: far } }); await waitFor(() => seen(far), 5000, 'the row in view'); assert.ok(row(far).querySelector('[aria-current], [aria-selected="true"]') || /current|active/.test(row(far).outerHTML.slice(0, 600)), row(far).outerHTML.slice(0, 600));
       await shell.activate('hantera'); shell.store.set({ openCheck: { datasetId: ds.id, check: 'as-built' } }); await shell.activate('kontrollera'); await waitFor(() => p.see('.dm-right [data-card="as-built"]') && seen('as-built'), 10000, 'and when Kontrollera is opened with it');
@@ -137,7 +167,7 @@
     await D.ensure(['kontrollera']); const p = await start(); const { shell } = p; const plain = document.createElement('style'); plain.textContent = '* { overflow-anchor: none !important; }'; document.head.append(plain);
     try {
       const ds = await model('Paketets hus'); await waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 5000, 'the dataset'); shell.store.set({ selectedId: ds.id }); await shell.activate('kontrollera');
-      await waitFor(() => p.see('[data-check-row="permit"]'), 20000, 'the list'); step(p.root, 'permit'); await waitFor(() => p.see('[data-permit-run]'), 20000, 'the card');
+      await waitFor(() => rowOf(document, 'permit'), 20000, 'the list'); step(p.root, 'permit'); await waitFor(() => p.see('[data-permit-run]'), 20000, 'the card');
       const run = p.see('[data-permit-run]'); (run.querySelector('button') || run).click(); await waitFor(() => p.see('[data-permit-package]') && p.root.querySelector('[data-check-kept="permit"]')?.hidden === false, 60000, 'the answer, kept');
       // As the moment before the answer is kept: the lines are not there yet, and the person has scrolled down to the last button.
       const last = p.see('[data-permit-package]'); const lines = ['kept', 'rules'].map((k) => p.root.querySelector(`[data-check-${k}="permit"]`)); for (const l of lines) l.hidden = true; const high = () => lines.reduce((a, l) => a + l.offsetHeight, 0);
@@ -160,7 +190,7 @@
       consent.setAsker(async () => null); const ds = await D.require('io/import').run(new File([bare], 'tom.ifc'), { format: 'model' }, null, 'Tomt'); made.push(ds.id); await waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 5000, 'the model');
       const seen = new Set();
       for (const code of ['SE', 'NO', 'DE']) {
-        await country.set(code); if (code === 'DE') await country.setState('HE'); await shell.activate('hantera'); shell.store.set({ selectedId: ds.id }); await shell.activate('kontrollera'); await waitFor(() => p.see('[data-check-row="defects"]'), 20000, 'the list');
+        await country.set(code); if (code === 'DE') await country.setState('HE'); await shell.activate('hantera'); shell.store.set({ selectedId: ds.id }); await shell.activate('kontrollera'); await waitFor(() => rowOf(document, 'defects'), 20000, 'the list'); groups(document);
         const ids = Array.from(p.root.querySelectorAll('[data-check-row]')).map((r) => r.getAttribute('data-check-row')).filter((id) => !seen.has(id));
         for (const id of ids) {
           seen.add(id); const card = await waitFor(() => step(p.root, id), 20000, 'the card ' + id); const check = card.check; if (!check) { told.push(id + ': -'); continue; }
@@ -200,7 +230,7 @@
       const bare = D.require('ui/kinds/furniture-card').create({ ui: { button: D.require('ui/basic').button, toast: { show() {} } }, store: { set() {} }, shell: { log() {}, activate() {} } }, ds); await bare.el.check.run();
       assert.ok(!bare.el.querySelector('dm-badge[kind="ok"]') && validation.latestOf(await validation.results(ds.id), 'furniture').tried === 0, bare.el.textContent);
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 5000, 'the model'); shell.store.set({ selectedId: ds.id }); await shell.activate('kontrollera');
-      const box = (id) => p.see(`[data-check-row="${id}"] [data-part="box"]`); await waitFor(() => box('defects') && box('design'), 20000, 'the list');
+      const box = (id) => { const r = rowOf(document, id); return r && r.querySelector('[data-part="box"]'); }; await waitFor(() => box('defects') && box('design'), 20000, 'the list');
       const empty = await waitFor(() => p.see('[data-check-row="furniture"][data-check-state="empty"]'), 5000, 'the furniture\'s row'); assert.ok(empty.textContent.includes(t('modelquality.state.empty')) && !empty.querySelector('dm-badge[kind="ok"]'), empty.textContent); box('defects').click(); box('design').click();
       await waitFor(() => !p.see('[data-checks-run] button').disabled, 3000, 'the choice'); off = validation.subscribe((id, check) => told.push(check)); await p.press('[data-checks-run]'); await waitFor(() => p.see('[data-checks-done]'), 120000, 'both run');
       // An answer is kept, and told of, before the run is said to be done (P-1873).
@@ -210,7 +240,7 @@
       const more = await defects.withNative(ds.id, first); const kept = validation.latestOf(await validation.results(ds.id), 'native');
       assert.ok(!more.never.includes('native') && kept && kept.count === 2 && kept.state === 'warn', 'kept as the check\'s own result: ' + JSON.stringify(kept)); assert.ok(await defects.latest(ds.id), 'and the list still holds');
       const again = await defects.gather(ds.id); assert.ok(!again.never.includes('native') && again.all.filter((d) => d.source === 'native').length === 2, 'counted without being tried anew');
-      await waitFor(() => p.see('[data-check-row="native"]').getAttribute('data-check-state') === 'warn', 5000, 'its row');
+      await waitFor(() => rowOf(document, 'native').getAttribute('data-check-state') === 'warn', 5000, 'its row');
       await p.press('[data-check-open="native"]'); await waitFor(() => p.see('.dm-right [data-card="native"] [data-native-check="status"][data-native-count="1"]'), 5000, 'the answer in its own card');
     } finally { ops.nativeReportOf = real; off(); await p.leave(); await clean(); }
     return 'ok';

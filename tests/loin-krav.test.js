@@ -111,7 +111,7 @@
       const own = keep(await importer.run(new File([OWN], 'egen.csv'), {}, null, 'Egen för kortet')); const house = keep(await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Korthuset'));
       await s.mark(own.id, Object.assign({}, s.guess(await datasets.columns(own.id)), { name: 'Husets krav' }));
       shell.store.set({ selectedId: house.id }); await shell.activate('kontrollera');
-      (await until(() => root.querySelector('[data-check-open="loin-need"]'), 'the entry')).click();
+      (await until(() => D.require('tests/open-check').row(root, 'loin-need'), 'the entry')).querySelector('[data-check-open]').click();
       await until(() => q('[data-loin-need-form]') && has(q('[data-loin-need-field="standard"]'), 'SIMBA 2.1'), 'the form');
       assert.equal(root.querySelectorAll('[data-loin-standard]').length, s.LIST.length, 'the register');
       const before = new Set(shell.store.get().datasets.map((/** @type {any} */ d) => d.id));

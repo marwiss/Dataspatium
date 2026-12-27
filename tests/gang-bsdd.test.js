@@ -11,7 +11,8 @@
   void take; void waitFor; void wait; void say;
   const w = walk(test, 'bsdd'); const { step, end } = w; const fixture = D.require('tests/fixtures/bsdd-service'); let ds = /** @type {any} */ (null);
   async function card(g) {
-    await D.ensure(['kontrollera', 'ai']); D.require('api/bsdd').setBase(fixture.BASE); if (!ds) { ds = await fixture.made(); w.at.made.push(ds.id); } await g.show(ds, 'kontrollera'); await wait(600); if (!g.seen('[data-check-open]').length) await g.press('Alla kontroller', { ms: 20000 });
+    await D.ensure(['kontrollera', 'ai']); D.require('api/bsdd').setBase(fixture.BASE); if (!ds) { ds = await fixture.made(); w.at.made.push(ds.id); } await g.show(ds, 'kontrollera'); await wait(600); if (!g.seen('[data-check-group]').length) await g.press('Alla kontroller', { ms: 20000 });
+    if (!g.seen('[data-check-open="bsdd"]').length) await g.write('Sök kontroll', 'bsdd'); // the groups start folded: found by its name
     const row = await waitFor(() => g.seen('[data-check-open="bsdd"]')[0], 20000, 'the row; ' + g.names('.dm-center').join(' | ')); const why = await g.at(row); if (why) throw new Error('the row is ' + why); await waitFor(() => g.names().includes('Pröva mot bSDD'), 10000, 'the card; ' + g.names().join(' | '));
   }
   step('Pröva mot bSDD', async (assert, g) => {

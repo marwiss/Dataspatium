@@ -63,7 +63,7 @@
       try {
         const until = async (/** @type {() => any} */ fn, /** @type {string} */ what) => { for (const end = Date.now() + 300000; ;) { const v = fn(); if (v) return v; if (Date.now() > end) throw new Error('timeout: ' + what); await wait(30); } };
         history.replaceState(null, '', location.pathname + location.search); const shell = await D.require('app').start(root); await until(() => shell.store.get().datasets.some((/** @type {any} */ x) => x.id === ds.id), 'the dataset');
-        await attempt('öppna Kontrollera', async () => { shell.store.set({ selectedId: ds.id }); shell.activate('kontrollera'); await until(() => root.querySelector('[data-check-open="sight"], [data-card="sight"]'), 'the list'); });
+        await attempt('öppna Kontrollera', async () => { shell.store.set({ selectedId: ds.id }); shell.activate('kontrollera'); await until(() => D.require('tests/open-check').row(root, 'sight') || root.querySelector('[data-card="sight"]'), 'the list'); });
         for (const name of ['line-report', 'clearance', 'sight', 'linedev']) {
           const card = await attempt(`kortet ${name}, öppna`, () => D.require('tests/open-check').open(root, name)); if (!card) continue;
           await attempt(`kortet ${name}, kör`, async () => { const b = await until(() => card.querySelector(`[data-${name}-run]`), 'the button'); (b.querySelector('button') || b).click(); await until(() => card.querySelector(`[data-${name}-counts], [data-${name}-error]`), 'the result'); const bad = card.querySelector(`[data-${name}-error]`); if (bad) throw new Error(bad.textContent); return card.querySelectorAll('*').length; }, (x) => `${x} element`);
