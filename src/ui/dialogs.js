@@ -7,8 +7,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/dialogs', ['ui/base', 'ui/overlays', 'ui/basic', 'ui/op-dialog', 'data/operations', 'data/recipes', 'data/derive', 'data/profile', 'data/datasets', 'platform/files', 'data/rules', 'platform/tier', 'data/kinds', 'data/column-names', 'ui/find-words'],
-    (base, overlays, basic, opDialog, ops, recipes, derive, profileMod, datasets, files, rulesMod, tier, kinds, colNames, findWords) => {
+  D.define('ui/dialogs', ['ui/base', 'ui/overlays', 'ui/basic', 'ui/op-dialog', 'data/operations', 'data/recipes', 'data/derive', 'data/profile', 'data/datasets', 'platform/files', 'data/rules', 'platform/tier', 'data/kinds', 'data/column-names', 'ui/find-words', 'ui/collapsible'],
+    (base, overlays, basic, opDialog, ops, recipes, derive, profileMod, datasets, files, rulesMod, tier, kinds, colNames, findWords, collapsible) => {
       const { h, t, i18n, replace } = base;
       /** A column as it is read (P-1337); `kind` is that of its dataset. @param {{kind?: string}} ctx @param {any} c */
       const nameOf = (ctx, c) => colNames.labelOf(c, { kind: ctx.kind });
@@ -27,6 +27,9 @@
         { id: 'model', ops: ['ifc_apply_table', 'ifc_python'], kinds: ['model'] },
       ];
 
+      /** The groups that suit a column of a type, first when one is chosen; what is done to any column comes after them. */
+      const SUITS = { text: ['values', 'regex', 'structure'], integer: ['calc', 'values'], number: ['calc', 'values'], date: ['timeseries', 'calc'], datetime: ['timeseries', 'calc'], boolean: ['values'] };
+
       /**
        * The groups of actions for a kind of dataset: those for every kind and those of its own kind, with the actions the tier in
        * effect shows (platform/tier, the entries `op:<id>`); a kind whose own tools the tier hides gets no group of its own.
@@ -37,11 +40,15 @@
           .map((g) => Object.assign({}, g, { ops: g.ops.filter((id) => tier.shows('op:' + id)) })).filter((g) => g.ops.length);
       }
 
-      /** Palette of all operations, grouped. Returns the chosen action id or null. */
+      /**
+       * Palette of all operations: the search and the most common, then a row per group, folded (P-3210). Returns the chosen action id
+       * or null. `ctx.column` is the column chosen in the table: the groups that suit it come first.
+       */
       async function palette(ctx) {
         let chosen = null;
-        // What the data calls for comes first; the rest keeps its order.
-        const first = await D.require('data/facets').firstGroups(ctx.datasetId).catch(() => []);
+        // What suits the column chosen comes first, then what the data calls for; the rest keeps its order.
+        const suits = ctx.column ? (SUITS[ctx.column.type] || []).concat('column') : [];
+        const first = Array.from(new Set(suits.concat(await D.require('data/facets').firstGroups(ctx.datasetId).catch(() => []))));
         const meta = ctx.datasetId ? await D.require('data/datasets').get(ctx.datasetId).catch(() => null) : null;
         const kind = (meta && meta.kind) || 'table';
         const shown = shownGroups(kind);
@@ -50,36 +57,51 @@
           .concat(first.map((id) => general.find((g) => g.id === id)).filter(Boolean), general.filter((g) => !first.includes(g.id)));
         const find = /** @type {any} */ (h('dm-input', { type: 'search', label: t('bearbeta.actions.find'), 'data-op-find': '' }));
         const none = h('p', { class: 'dm-help', role: 'status', hidden: '', text: t('bearbeta.actions.none') });
-        // The most common stand on top, after what is made for this kind of data, and in their groups too.
-        const common = findWords.COMMON.filter((id) => general.some((g) => g.ops.includes(id))); const at = groups.filter((g) => g.kinds).length;
-        if (common.length) groups.splice(at, 0, { id: 'common', ops: common });
+        // The most common stand on top, and in their groups too.
+        const common = findWords.COMMON.filter((id) => general.some((g) => g.ops.includes(id)));
         const whole = ctx.narrowed && meta ? h('p', { class: 'dm-help', role: 'note', 'data-actions-whole': '', text: t('bearbeta.actions.whole', { n: i18n.formatNumber(await D.require('data/datasets').count(meta.id, {})) }) }) : null;
-        const body = h('div', { class: 'dm-stack' }, whole, find, none, groups.map((g) => h('div', { class: 'dm-stack-sm', 'data-op-group': g.id },
-          h('h4', { text: t('op.group.' + g.id) }),
-          h('div', { class: 'dm-op-grid' }, g.ops.map((id) => h('button', { type: 'button', class: 'dm-op-tile', [g.id === 'common' ? 'data-op-common' : 'data-op']: id, onclick: () => { chosen = id; const dlg = body.closest('dialog'); if (dlg) dlg.querySelector('.dm-dialog-actions dm-button button').click(); } },
-            h('strong', { text: t('op.' + id) }), h('span', { class: 'dm-help', text: i18n.has('op.' + id + '.help') ? t('op.' + id + '.help') : '' })))))));
+        /** An action's button; what it does is its tip. */
+        const helpOf = (/** @type {string} */ id) => (i18n.has('op.' + id + '.help') ? t('op.' + id + '.help') : '');
+        const grid = (/** @type {string[]} */ list, /** @type {string} */ hook) => h('div', { class: 'dm-op-grid' }, list.map((id) => h('button', { type: 'button', class: 'dm-op-tile', [hook]: id, 'data-tip': helpOf(id) || null, onclick: () => { chosen = id; const dlg = body.closest('dialog'); if (dlg) dlg.querySelector('.dm-dialog-actions dm-button button').click(); } },
+          h('strong', { text: t('op.' + id) }))));
+        const top = common.length ? h('div', { class: 'dm-stack-sm', 'data-op-group': 'common' }, h('h4', { text: t('op.group.common') }), grid(common, 'data-op-common')) : null;
+        const rows = h('div', null, groups.map((g) => collapsible.create({ heading: t('op.group.' + g.id), closed: true, attrs: { 'data-op-group': g.id } }, grid(g.ops, 'data-op'))));
+        const body = h('div', { class: 'dm-stack' }, whole, find, none, top, rows);
         // Every word written is looked for in the names, people's own words for them, the explanations and the group's name, the best and
         // most common first; Enter runs the only one left.
         const tiles = () => /** @type {HTMLElement[]} */ (Array.from(body.querySelectorAll('[data-op]')));
-        const stands = /** @type {HTMLElement[]} */ (Array.from(body.querySelectorAll('[data-op-group]'))); const order = new Map(tiles().map((x, i) => [x, i]));
-        const names = new Map(tiles().map((x) => [x, { name: (x.querySelector('strong') || x).textContent || '', more: (x.querySelector('.dm-help') || x).textContent || '' }]));
+        const stands = /** @type {HTMLElement[]} */ (Array.from(rows.children)); const order = new Map(tiles().map((x, i) => [x, i]));
+        const names = new Map(tiles().map((x) => [x, { name: x.textContent || '', more: helpOf(String(x.dataset.op)) }]));
+        const headingOf = (/** @type {HTMLElement} */ group) => group.getAttribute('heading') || '';
+        /** The groups that stood open before anything was written. @type {Map<HTMLElement, boolean>|null} */
+        let before = null;
+        /** Why an action was found: people's word for it, and its explanation when a word written is read nowhere else. @param {HTMLElement} tile @param {string[]} by @param {string} read */
+        const whyOf = (tile, by, read) => {
+          const said = findWords.why(by); const seen = `${read} ${said}`.toLowerCase();
+          const missing = String(find.value || '').trim().toLowerCase().split(/\s+/).some((w) => !seen.includes(w));
+          return [said, missing ? names.get(tile).more : ''].filter(Boolean).join(' ');
+        };
         const narrow = () => {
           const query = String(find.value || '').trim(); const best = new Map();
           const rankOf = (/** @type {HTMLElement} */ tile, /** @type {string} */ heading) => { const a = names.get(tile) || { name: '', more: '' }; return findWords.rank(query, { name: a.name, words: findWords.of('op', String(tile.dataset.op)), more: `${a.more} ${heading}` }); };
-          const found = new Map(); if (query) { const list = tiles(); const got = list.map((x) => rankOf(x, ((x.closest('[data-op-group]') || x).querySelector('h4') || x).textContent || '')); findWords.sift(got).forEach((s, i) => { found.set(list[i], Object.assign(got[i], { score: s })); }); }
+          const found = new Map(); if (query) { const list = tiles(); const got = list.map((x) => rankOf(x, headingOf(/** @type {HTMLElement} */ (x.closest('[data-op-group]'))))); findWords.sift(got).forEach((s, i) => { found.set(list[i], Object.assign(got[i], { score: s })); }); }
           for (const group of stands) {
-            if (group.dataset.opGroup === 'common') { group.hidden = !!query; for (const tile of Array.from(group.querySelectorAll('[data-op-common]'))) /** @type {HTMLElement} */ (tile).hidden = !!query; best.set(group, -1); continue; }
             const own = /** @type {HTMLElement[]} */ (Array.from(group.querySelectorAll('[data-op]'))); const got = new Map();
             for (const tile of own) {
               const id = String(tile.dataset.op); const r = query ? found.get(tile) : { score: 1, by: [] };
               tile.hidden = !r.score; got.set(tile, query ? r.score * 10 - findWords.place(id) : 0);
               const old = tile.querySelector('.dm-find-why'); if (old) old.remove();
-              const why = r.score ? findWords.why(r.by) : ''; if (why) tile.append(h('span', { class: 'dm-help dm-find-why', text: why }));
+              const why = r.score && query ? whyOf(tile, r.by, `${names.get(tile).name} ${headingOf(group)}`) : ''; if (why) tile.append(h('span', { class: 'dm-help dm-find-why', text: why }));
             }
             own.sort((a, b) => got.get(b) - got.get(a) || Number(order.get(a)) - Number(order.get(b))); (group.querySelector('.dm-op-grid') || group).append(...own);
             const left = own.filter((x) => !x.hidden); group.hidden = !left.length; best.set(group, left.length && query ? got.get(left[0]) : 0);
           }
-          body.append(...stands.slice().sort((a, b) => (query ? best.get(b) - best.get(a) : 0) || stands.indexOf(a) - stands.indexOf(b)));
+          if (top) top.hidden = !!query;
+          rows.append(...stands.slice().sort((a, b) => (query ? best.get(b) - best.get(a) : 0) || stands.indexOf(a) - stands.indexOf(b)));
+          // The groups open to what was found, and stand as they did when the field is empty again.
+          if (query && !before) before = new Map(stands.map((x) => [x, /** @type {any} */ (x).open]));
+          for (const group of stands) { if (query) /** @type {any} */ (group).open = !group.hidden; else if (before) /** @type {any} */ (group).open = before.get(group); }
+          if (!query) before = null;
           none.hidden = tiles().some((x) => !x.hidden);
         };
         find.addEventListener('input', narrow);

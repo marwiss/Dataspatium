@@ -327,6 +327,8 @@
       function dialogCtx(ds, columns) {
         return {
           datasetId: ds.id, kind: ds.kind, columns,
+          /** The column chosen in the table, whose actions come first. */
+          column: (showTable && ds.id === currentId && selectedColumn && columns.find((c) => c.name === selectedColumn)) || null,
           /** The table shows some of the rows only: what is counted and changed over all of them says so. */
           narrowed: showTable && ds.id === currentId && !!(search || listWhere),
           onApplied: () => { const d = current(); if (d) { refresh(d); if (selectedColumn) showStats(d, selectedColumn); updateUndo(); } },

@@ -29,18 +29,33 @@
       assert.equal(groups()[0], 'common'); assert.deepEqual(Array.from(dlg.querySelectorAll('[data-op-common]')).map((x) => x.getAttribute('data-op-common')), find.COMMON);
       assert.ok(find.COMMON.every((id) => dlg.querySelector(`[data-op="${id}"]`)), 'and in their own groups');
       const was = Array.from(dlg.querySelectorAll('[data-op]')).map((x) => x.getAttribute('data-op'));
+      const open = () => Array.from(dlg.querySelectorAll('dm-collapsible[data-op-group]')).filter((/** @type {any} */ x) => x.open).map((x) => x.getAttribute('data-op-group'));
+      assert.deepEqual(open(), [], 'every group is a folded row at first'); assert.ok(Array.from(dlg.querySelectorAll('.dm-op-tile')).every((x) => !x.querySelector('.dm-help')), 'no explanation in sight'); assert.equal(dlg.querySelector('[data-op="trim"]').getAttribute('data-tip'), t('op.trim.help'), 'it is the tip');
+      /** @type {HTMLElement} */ (dlg.querySelector('[data-op-group="rows"] summary')).click(); assert.deepEqual(open(), ['rows']);
       const field = /** @type {any} */ (dlg.querySelector('[data-op-find]')); const write = (/** @type {string} */ v) => { field.value = v; field.dispatchEvent(new Event('input')); };
       const shown = () => /** @type {HTMLElement[]} */ (Array.from(dlg.querySelectorAll('.dm-op-tile'))).filter((x) => x.getClientRects().length);
       for (const [word, id] of OPS()) {
         write(word); const first = shown()[0]; assert.equal(first && first.getAttribute('data-op'), id, `${word}: ${shown().map((x) => x.getAttribute('data-op')).join(', ')}`);
         const why = first.querySelector('.dm-find-why'); const read = first.textContent.toLowerCase();
-        assert.ok(word.split(' ').every((w) => read.includes(w) || String(first.closest('[data-op-group]').textContent).toLowerCase().includes(w)), word + ': seen why, ' + first.textContent);
+        assert.deepEqual(open(), groups(), word + ': the groups with something found are open, the others gone'); assert.ok(word.split(' ').every((w) => read.includes(w) || String(first.closest('[data-op-group]').textContent).toLowerCase().includes(w)), word + ': seen why, ' + first.textContent);
         if (word === 'vlookup') assert.ok(why && why.textContent.includes('vlookup'), 'said');
       }
-      write(''); assert.deepEqual(Array.from(dlg.querySelectorAll('[data-op]')).map((x) => x.getAttribute('data-op')), was, 'the order as it was'); assert.equal(dlg.querySelector('.dm-find-why'), null); assert.equal(groups()[0], 'common');
+      write(''); assert.deepEqual(Array.from(dlg.querySelectorAll('[data-op]')).map((x) => x.getAttribute('data-op')), was, 'the order as it was'); assert.equal(dlg.querySelector('.dm-find-why'), null); assert.deepEqual(open(), ['rows'], 'the groups stand as before the search'); assert.equal(groups()[0], 'common');
       /** @type {any} */ (dlg).close();
     } finally { for (const x of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (x).close(); await Promise.race([done, new Promise((r) => setTimeout(r, 500))]); await datasets.remove(ds.id); }
     return OPS().length + ' words';
+  });
+
+  test('find words: with a column chosen the groups that suit it come first among Åtgärder (P-3210)', async (assert) => {
+    const ds = await datasets.create({ name: 'Kolumnerna', columns: [{ name: 'ort', type: 'text' }, { name: 'antal', type: 'integer' }, { name: 'dag', type: 'date' }], rows: [['Ale', 1, '2026-01-01'], ['Mora', 2, '2026-02-01']] }); const columns = await datasets.columns(ds.id); const said = [];
+    try {
+      for (const [name, want] of [[null, ['column', 'values']], ['ort', ['values', 'regex', 'structure', 'column']], ['antal', ['calc', 'values', 'column']], ['dag', ['timeseries', 'calc', 'column']]]) {
+        const done = D.require('ui/dialogs').palette({ datasetId: ds.id, kind: 'table', columns, column: columns.find((/** @type {any} */ c) => c.name === name) || null });
+        const dlg = /** @type {any} */ (await until(() => { const x = document.querySelector('dialog[open] [data-op-find]'); return x && x.closest('dialog'); }, 'the actions')); const got = Array.from(dlg.querySelectorAll('dm-collapsible[data-op-group]')).map((/** @type {any} */ x) => x.getAttribute('data-op-group'));
+        if (name) assert.deepEqual(got.slice(0, want.length), want, name); else said.push(got.length); assert.equal(got.length, said[0], 'no group is gone'); dlg.querySelector('.dm-dialog-actions button').click(); await done;
+      }
+    } finally { for (const x of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (x).close(); await datasets.remove(ds.id); }
+    return said[0] + ' groups';
   });
 
   test('find words: golv, altan and tjocklek find the tool in the menu of Rita and in the command palette, and say by what (P-2392)', async (assert) => {

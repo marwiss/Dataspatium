@@ -581,17 +581,18 @@
       // Operations palette opens, a tile opens the operation dialog with a preview.
       toolbarButton(t('bearbeta.actions')).querySelector('button').click();
       await waitFor(() => document.querySelector('dialog .dm-op-tile'), 3000, 'palette dialog');
-      const tiles = document.querySelectorAll('dialog .dm-op-tile').length;
+      const tiles = document.querySelectorAll('dialog .dm-op-tile').length; const inSight = () => /** @type {HTMLElement[]} */ (Array.from(document.querySelectorAll('dialog .dm-op-tile'))).filter((x) => x.getClientRects().length);
       assert.ok(tiles >= 20, 'palette lists operations: ' + tiles);
       // The words written narrow the tiles, in the names and the explanations; the groups left empty go too.
       const find = /** @type {any} */ (document.querySelector('dialog [data-op-find]'));
       find.value = 'blanksteg trimma'; find.dispatchEvent(new Event('input'));
-      const left = Array.from(document.querySelectorAll('dialog .dm-op-tile:not([hidden])')).map((x) => x.getAttribute('data-op'));
+      const left = inSight().map((x) => x.getAttribute('data-op'));
       if (D.require('ui/i18n').language() === 'sv') assert.deepEqual(left, ['trim'], 'only the one that has both words');
       find.value = 'zzzz'; find.dispatchEvent(new Event('input'));
-      assert.ok(!document.querySelector('dialog .dm-op-tile:not([hidden])') && !document.querySelector('dialog [data-op-group]:not([hidden])'), 'none, and no group stands empty');
+      assert.ok(!inSight().length && !document.querySelector('dialog [data-op-group]:not([hidden])'), 'none, and no group stands empty');
       find.value = ''; find.dispatchEvent(new Event('input'));
-      /** @type {HTMLElement} */ (document.querySelector('dialog .dm-op-tile[data-op="trim"]')).click();
+      /** @type {HTMLElement} */ (document.querySelector('dialog [data-op-group="values"] summary')).click();
+      /** @type {HTMLElement} */ (inSight().find((x) => x.dataset.op === 'trim')).click();
       await waitFor(() => document.querySelector('dialog dm-switch'), 3000, 'trim dialog with column switches');
       /** @type {HTMLElement} */ (document.querySelector('dialog .dm-dialog-actions dm-button button')).click();
       await waitFor(() => !document.querySelector('dialog'), 3000, 'dialog closed');
