@@ -3123,5 +3123,6 @@
       state: () => ({ scene: state.scene, picture: state.picture && state.picture.label, page: !!(state.picture && state.picture.page), step: state.step, errors: state.errors, done: state.done }), next: () => go(),
     };
   });
+  D.require('tests/census-scenes');
   /** @type {any} */ (globalThis).DATASPATIUM_SCENES = D.require('tests/scenes');
 })();
