@@ -3218,7 +3218,7 @@
 
     // ---- what is measured in a picture ----
     return {
-      s, list: () => SCENES.map((x) => ({ name: x.name, widths: x.widths || [], covered: x.covered || null, file: x.take ? x.take[0] + '.test.js' : null })), SCENES, cut, run, ready, audit: () => D.require('tests/screen-audit').audit(),
+      s, list: () => SCENES.map((x) => ({ name: x.name, widths: x.widths || [], covered: x.covered || null, finger: !!x.finger, file: x.take ? x.take[0] + '.test.js' : null })), SCENES, cut, run, ready, audit: () => D.require('tests/screen-audit').audit(),
       page: () => state.picture && state.picture.page,
       state: () => ({ scene: state.scene, picture: state.picture && state.picture.label, page: !!(state.picture && state.picture.page), step: state.step, errors: state.errors, done: state.done }), next: () => go(),
     };

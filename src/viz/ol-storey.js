@@ -807,19 +807,26 @@
       // answer false, so its interactions never see the press). A press let go where it was leaves the end grabbed, as a click does.
       // A tool that takes presses itself (Redigera form's corners, F604 a): the press is the tool's when it says so, and the drag and
       // the release go to it as a handle's do; elsewhere the map pans.
-      /** @type {{moved: boolean, tool?: boolean}|null} */ let drag = null;
+      // A second finger put down while one drags: the person zooms or moves the plan, so what was dragged is where it was (F878 a).
+      /** @type {{moved: boolean, tool?: boolean, pointer?: number}|null} */ let drag = null;
       map.on('pointerdown', (e) => {
         if (e.originalEvent && e.originalEvent.button === 2) return true; // the menu's
+        if (drag && olMod.byTouch(e) && e.originalEvent.pointerId !== drag.pointer) {
+          const own = drag.tool; drag = null; pressed = false;
+          if (own) { if (tool && tool.drop) tool.drop(); } else if (options.onDrop) options.onDrop();
+          return true;
+        }
+        const pointer = e.originalEvent ? e.originalEvent.pointerId : undefined;
         if (tool && tool.press) {
           if (!tool.press(e.pixel[0], e.pixel[1], e.originalEvent)) return true;
-          drag = { moved: false, tool: true };
+          drag = { moved: false, tool: true, pointer };
           el.focus({ preventScroll: true });
           return false;
         }
         const grabbed = options.onHandle && !tool ? handleAt(e.pixel[0], e.pixel[1], olMod.byTouch(e)) : null;
         if (!grabbed) return true;
         options.onHandle(grabbed.id, grabbed.end);
-        drag = { moved: false };
+        drag = { moved: false, pointer };
         return false;
       });
       map.on('pointerdrag', (e) => {

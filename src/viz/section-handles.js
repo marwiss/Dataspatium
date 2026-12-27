@@ -155,12 +155,16 @@
       function cancel(ev) {
         if (!drag || (ev.type === 'keydown' ? ev.key !== 'Escape' : ev.pointerId !== drag.pointer)) return;
         if (ev.type === 'keydown') { ev.preventDefault(); ev.stopImmediatePropagation(); }
-        const d = release();
-        if (d) move(d.side, d.value);
-        if (options.done) options.done();
+        giveUp();
+      }
+      function giveUp() { const d = release(); if (d) move(d.side, d.value); if (options.done) options.done(); }
+      /** A second finger put down: the person zooms or moves the view, so what was dragged is where it was, and that finger does nothing more. @param {PointerEvent} ev */
+      function onSecond(ev) {
+        if (!drag || ev.pointerType !== 'touch' || ev.pointerId === drag.pointer) return;
+        ev.preventDefault(); ev.stopPropagation(); giveUp();
       }
       /** @type {Array<[string, (ev: any) => void]>} */
-      const LISTEN = [['pointermove', onMove], ['pointerup', onUp], ['pointercancel', cancel], ['keydown', cancel]];
+      const LISTEN = [['pointerdown', onSecond], ['pointermove', onMove], ['pointerup', onUp], ['pointercancel', cancel], ['keydown', cancel]];
       /** @param {KeyboardEvent} ev */
       function onStep(ev) {
         const way = /^Arrow(Up|Right)$/.test(ev.key) ? 1 : /^Arrow(Down|Left)$/.test(ev.key) ? -1 : 0;

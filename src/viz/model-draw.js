@@ -1407,13 +1407,15 @@
         if (!boxMode && dragBox) { dragBox.el.remove(); dragBox = null; }
       }
       const onBoxDown = (ev) => {
+        // Two fingers never mark: the second one gives the rectangle up (F878 a).
+        if (dragBox && ev.pointerType === 'touch' && ev.pointerId !== dragBox.pointer) { onBoxCancel(); return; }
         if (!boxMode || !ev.isPrimary || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
         const r = canvas.getBoundingClientRect();
         const el = document.createElement('div');
         el.className = 'dm-model-dragbox';
         el.setAttribute('data-model-dragbox', '');
         container.appendChild(el);
-        dragBox = { x: ev.clientX - r.left, y: ev.clientY - r.top, el, ox: canvas.offsetLeft, oy: canvas.offsetTop };
+        dragBox = { pointer: ev.pointerId, x: ev.clientX - r.left, y: ev.clientY - r.top, el, ox: canvas.offsetLeft, oy: canvas.offsetTop };
         try { canvas.setPointerCapture(ev.pointerId); } catch (_e) { /* a pointer made by a test cannot be captured */ }
         placeBox(dragBox.x, dragBox.y);
       };
@@ -1429,7 +1431,7 @@
         const b = dragBox; dragBox = null; b.el.remove();
         const x = ev.clientX - r.left; const y = ev.clientY - r.top;
         // A click without a drag chooses as a click does.
-        if (Math.hypot(x - b.x, y - b.y) <= 4 || !boxMode) return;
+        if (Math.hypot(x - b.x, y - b.y) <= (ev.pointerType === 'touch' ? 10 : 4) || !boxMode) return;
         boxDragged = true;
         boxMode([b.x, b.y, x, y], !!ev.shiftKey);
       };

@@ -193,6 +193,11 @@
         if (options.done) options.done('cancelled');
         refresh();
       }
+      /** A second finger put down: the person zooms or moves the view, so what was dragged is where it was, and that finger does nothing more. @param {PointerEvent} ev */
+      function onSecond(ev) {
+        if (!drag || ev.pointerType !== 'touch' || ev.pointerId === drag.pointer) return;
+        ev.preventDefault(); ev.stopPropagation(); cancel();
+      }
       /** @param {KeyboardEvent} ev */
       function onKey(ev) {
         if (ev.key !== 'Escape' || !drag) return;
@@ -210,7 +215,7 @@
         refresh();
       }
       /** The listeners on the window during a drag. @type {Array<[string, (ev: any) => void]>} */
-      const LISTEN = [['pointermove', onMove], ['pointerup', onUp], ['pointercancel', cancel], ['keydown', onKey]];
+      const LISTEN = [['pointerdown', onSecond], ['pointermove', onMove], ['pointerup', onUp], ['pointercancel', cancel], ['keydown', onKey]];
       for (const m of marks) {
         m.el.addEventListener('pointerdown', onDown);
         m.el.addEventListener('click', onClick);
