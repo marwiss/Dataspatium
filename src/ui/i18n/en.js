@@ -28272,7 +28272,7 @@
     'ai.baseUrl': 'Address',
     'ai.model': 'Model',
     'ai.key': 'API key',
-    'ai.key.hint': 'Typed but never shown. Leave empty to keep the key; a local model needs none.',
+    'ai.key.hint': 'Typed but never shown. Leave empty to keep the key. If you change the address you give it again. A local model needs none.',
     'ai.key.kept': '(a key is kept; leave empty to keep it)',
     'ai.key.missing': '{name} has no key. Add it under Providers.',
     'ai.injection.badge': '{n} suspect texts',

@@ -27474,7 +27474,7 @@
     'ai.baseUrl': 'Adresse',
     'ai.model': 'Modell',
     'ai.key': 'API-Schlüssel',
-    'ai.key.hint': 'Wird eingegeben, aber nie gezeigt. Leer lassen, um den Schlüssel zu behalten; ein lokales Modell braucht keinen.',
+    'ai.key.hint': 'Wird eingegeben, aber nie gezeigt. Leer lassen, um den Schlüssel zu behalten. Bei einer anderen Adresse geben Sie ihn neu ein. Ein lokales Modell braucht keinen.',
     'ai.key.kept': '(ein Schlüssel ist vorhanden; leer lassen, um ihn zu behalten)',
     'ai.key.missing': '{name} hat keinen Schlüssel. Unter „Anbieter“ hinzufügen.',
     'ai.injection.badge': '{n} verdächtige Texte',

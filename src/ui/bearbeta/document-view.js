@@ -353,7 +353,7 @@
           // What a correction changes is the tip of the section's heading (B-151).
           items.push({ id: 'paragraph', title: t('document.selected'), tip: t('document.text.note'), content: [kv2, text,
             h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('common.save'), icon: 'save', size: 'sm', title: t('document.text.hint'), onClick: () => saveText(s.selected, text.value).catch(showError) }),
-              ui.button({ title: t('tip.copy.text'), label: t('common.copy'), icon: 'copy', size: 'sm', onClick: () => navigator.clipboard.writeText(String(row[idx.textIndex] || '')).then(() => ui.toast.show(t('document.copied'), { kind: 'ok' })).catch(() => {}) }))] });
+              ui.button({ title: t('tip.copy.text'), label: t('common.copy'), icon: 'copy', size: 'sm', onClick: () => D.require('platform/files').copyText(String(row[idx.textIndex] || '')).then(() => ui.toast.show(t('document.copied'), { kind: 'ok' }), () => ui.toast.show(t('devices.copy.failed'), { kind: 'warn' })) }))] });
         }
         if (d) {
           const block = D.require('ui/kinds/comment-block');
