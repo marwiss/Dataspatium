@@ -940,6 +940,7 @@ def _ifc_libraries(given, folder):
 
 
 _SPF_HEADER_FIXED = [False]
+_SPF_LAZILY = [""]  # how the file opened last by _ifc_open_lazily was opened: "" row by row, else why it was read whole
 _SPF_RECODED = [False]  # whether the file opened last had characters that were written otherwise for IfcOpenShell to read them
 
 
@@ -1010,16 +1011,18 @@ def _ifc_open_lazily(path):
     try:
         from js import dataspatiumRows
         rows = int(dataspatiumRows(str(path)))
-    except Exception:
-        rows = 0
+        _SPF_LAZILY[0] = "" if rows else "a row is out of the ordinary"
+    except Exception as err:
+        rows, _SPF_LAZILY[0] = 0, type(err).__name__
     if rows:
         try:
             _SPF_RECODED[0] = False
             model = (ifcopenshell.open.as_it_is if rows > 0 else ifcopenshell.open)(path, lazy=True)
             if len(model.entity_names()) == abs(rows):
                 return model
-        except Exception:
-            pass  # opened whole, it says what is wrong
+            _SPF_LAZILY[0] = "%d rows, %d read" % (abs(rows), len(model.entity_names()))
+        except Exception as err:  # opened whole, it says what is wrong
+            _SPF_LAZILY[0] = ("%s: %s" % (type(err).__name__, err))[:200]
         model = None
     return _ifc_open(path)
 
@@ -4588,7 +4591,8 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     {"keep": true} (a preview) leaves the model open for the next change of the same file, or of the file that this change gives when it is
     approved ({"follows": token} says that the file is the one that the report with this `kept.token` came with; _ifc_carry_on), and `kept` tells
     whether it was there already (`used`) and is left (`left`); the report and the file are the same either way.
-    `times` tells the seconds each part of the work took (P-1845): read, steps, schema, write, back, reread (only when the file is read anew), losses,
+    `times` tells the seconds each part of the work took (P-1845): open and known (only when the file is read; `whole` then says why it was not
+    opened row by row, P-3199), read, steps, schema, write, back, reread (only when the file is read anew), losses,
     relations, rules, near, express, proposal and rest.
     `near` is what the page tries for clashes at once (_ifc_near_judge; P-3029, P-3040).
     """
@@ -4619,9 +4623,14 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     _ifc_open_kept.clear()
     if model is None:
         gc.collect()
+        lap("read")
         model = _ifc_open_lazily(source)
+        lap("open")
+        if _SPF_LAZILY[0]:
+            times["whole"] = _SPF_LAZILY[0]
     if opts.get("keep") and "known" not in facts:
         facts["known"] = _ifc_known(model, source)
+        lap("known")
     recoded = _SPF_RECODED[0]
     touched = _IfcTouched(model, facts.get("known"))
     model = _ifc_hold_ids(model, known)

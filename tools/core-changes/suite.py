@@ -116,6 +116,12 @@ def told(report):
     return SAID.sub("", json.dumps(report, sort_keys=True))
 
 
+def apart(a, b):
+    """Two texts from a little before where they part."""
+    at = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    return "%r / %r" % (a[max(0, at - 90):at + 130], b[max(0, at - 90):at + 130])
+
+
 class Told(Plain):
     def __init__(self, model, *args, **kwargs):
         super().__init__(model, *args, **kwargs)
@@ -151,8 +157,8 @@ class Told(Plain):
             if why != refused:
                 log.write("BAD lazy %s %s: %s / %s\n" % (name, tools, why, refused))
             elif report is not None:
-                a, b = (WHERE.sub(b"", open(p, "rb").read()) for p in (after, other))
-                wrong = [w for w, x in (("file", a == b), ("report", told(report) == told(again))) if not x]
+                both = [[WHERE.sub(b"", open(p, "rb").read()).decode("latin-1"), told(r)] for p, r in ((after, report), (other, again))]
+                wrong = ["%s: %s" % (w, apart(x, y)) for w, x, y in zip(("file", "report"), *both) if x != y]
                 tell("lazy alike") if not wrong else log.write("BAD lazy %s %s: the %s\n" % (name, tools, " and the ".join(wrong)))
             else:
                 tell("lazy refused alike")
