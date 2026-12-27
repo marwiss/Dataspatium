@@ -5,6 +5,7 @@
 
 The core's tests go on as they are. Beside each change set on a model of at most 3 MB the wheel makes the same one in the model's file, and
   - what it tells of the rows it reached is laid on the tables in the app's own scripts (page.cjs), which must then be those of the whole file, and be taken back and made again to the byte;
+  - what the 3D view draws of the few elements that the change reached is laid on the meshes before, which must then be those of the whole file (P-3178);
   - the model is opened lazily too, which must give the same file and the same report, or refuse with the same words.
 The folder then holds a text for each process: BAD where something differed, and a line TALLY with what was done by the rows and what was not, and why.
 `python suite.py <folder>` adds them up and fails when anything was bad. The core must be the commit that the app holds (tools/take_core.py)."""
@@ -35,14 +36,15 @@ def add_up(folder):
             elif line.startswith("BAD"):
                 bad += 1
                 lines.append(line.rstrip()[:700])
-            elif line.startswith("by rows: "):
-                for k, v in re.findall(r"(\w+) (\d+)", line[9:]):
-                    total["rows " + k] = total.get("rows " + k, 0) + int(v)
+            elif line.startswith(("by rows: ", "drawn: ")):
+                what = "rows " if line[0] == "b" else "drawn "
+                for k, v in re.findall(r"(\w+) (\d+)", line.split(": ", 1)[1]):
+                    total[what + k] = total.get(what + k, 0) + int(v)
     print("\n".join(lines[:60]))
     for k, v in sorted(total.items()):
         print("%6d  %s" % (v, k))
     print("bad %d" % bad)
-    return 1 if bad or not total.get("rows alike") else 0
+    return 1 if bad or not total.get("rows alike") or not total.get("drawn alike") else 0
 
 
 if __name__ == "__main__":
@@ -100,7 +102,7 @@ def change(before, after, ops, lazy, n):
     if lazy:
         sys.modules["js"] = JS
     try:
-        return json.loads(wheel._ifc_changeset(before, json.dumps(ops), after, json.dumps({"changeset_id": "p%d" % n, "part": True}))), None
+        return json.loads(wheel._ifc_changeset(before, json.dumps(ops), after, json.dumps({"changeset_id": "p%d" % n, "part": True, "shape": True}))), None
     except core.ModelOpsError as err:
         return None, str(err)
     finally:
@@ -164,8 +166,10 @@ class Told(Plain):
         tell(how)
         for t in tools:
             tell("op %s: %s" % (t, how))
-        if how == "by its rows":
-            rows.stdin.write(json.dumps({"name": name, "tools": tools, "before": before, "after": after, "part": part}) + "\n")
+        shape = report["shape"]
+        tell("drawn whole: %s" % shape["whole"] if "whole" in shape else "drawn by its parts")
+        if how == "by its rows" or "ids" in shape:
+            rows.stdin.write(json.dumps(dict({"name": name, "tools": tools, "before": before, "after": after}, **({"part": part} if how == "by its rows" else {}), **({"shape": shape} if "ids" in shape else {}))) + "\n")
             rows.stdin.flush()
         else:
             for p in (before, after):

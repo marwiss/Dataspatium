@@ -701,7 +701,7 @@
       'src/viz/model-faces.js',
       'src/viz/model-splats.js',
       'src/viz/model-xr.js',
-      'src/viz/model-upload.js',
+      'src/viz/model-upload.js', 'src/viz/model-joined.js',
       'src/viz/model-draw.js',
       'src/io/dxf-write.js',
       'src/analysis/model.js',
