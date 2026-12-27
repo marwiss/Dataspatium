@@ -101,13 +101,11 @@
       /** One select per shared filter column, like the dashboard's own filter bar. */
       async function renderFilters() {
         const items = [];
-        const dsId = resolved.length ? resolved[0].chart.datasetId : null;
         for (const f of dash.filters || []) {
           const col = shared.find((c) => c.name === f.column);
           if (!col) continue;
           const sel = /** @type {any} */ (h('dm-select', { label: col.label || col.name, inline: true }));
-          let opts = [];
-          if (dsId) { try { opts = await vizData.distinctValues(dsId, f.column, 500); } catch (_err) { opts = []; } }
+          const opts = await dashboards.filterValues(resolved, f.column);
           sel.options = [{ value: '', label: t('dash.filter.all') }].concat(opts.map((v) => ({ value: String(v), label: vizData.labelOf(v, col.type) })));
           sel.value = '';
           sel.addEventListener('change', () => { state.values[f.column] = sel.value === '' ? '' : vizData.coerce(sel.value, col.type); renderStage(); });

@@ -74,7 +74,7 @@
       const told = () => { if (options.onChange) options.onChange(); };
       const crossText = () => (cross ? `${cross.label} = ${vizData.labelOf(cross.value, cross.type)}` : '');
       /** Whether what was clicked narrows this chart: its data have the column, and it is drawn out of them here (not a saved picture, a graph or a plan). */
-      const narrowed = (chart) => !cross || cross.chartId === chart.id || (['vega', 'd3', 'map', 'pictures'].includes(chart.kind) && !(chart.map && D.require('viz/leaflet').isPlan(chart.map)) && !cross.without.has(chart.datasetId));
+      const narrowed = (chart) => !cross || cross.chartId === chart.id || (['vega', 'd3', 'map', 'pictures'].includes(chart.kind) && !(chart.map && D.require('viz/leaflet').isPlan(chart.map)) && !cross.without.has(chart.datasetId) && !cross.without.has(chart.id));
 
       /** Persist shortly after a change. */
       function changed(immediate = false) {
@@ -110,13 +110,11 @@
 
       async function renderFilters() {
         const items = [];
-        const dsId = resolved.length ? resolved[0].chart.datasetId : null;
         for (const f of dash.filters || []) {
           const col = shared.find((c) => c.name === f.column);
           if (!col) continue;
           const sel = /** @type {any} */ (h('dm-select', { label: col.label || col.name, inline: true }));
-          let opts = [];
-          if (dsId) { try { opts = await vizData.distinctValues(dsId, f.column, 500); } catch (_err) { opts = []; } }
+          const opts = await dashboards.filterValues(resolved, f.column);
           sel.options = [{ value: '', label: t('dash.filter.all') }].concat(opts.map((v) => ({ value: String(v), label: vizData.labelOf(v, col.type) })));
           sel.value = values[f.column] === undefined || values[f.column] === '' ? '' : String(values[f.column]);
           sel.addEventListener('change', () => { values[f.column] = sel.value === '' ? '' : vizData.coerce(sel.value, col.type); renderGrid(); told(); });

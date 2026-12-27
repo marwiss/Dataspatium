@@ -3116,6 +3116,7 @@
     'viz.custom.err.line': 'Die Spezifikation ist kein gültiges JSON: Der Fehler steht in Zeile {line}.',
     'viz.custom.err': 'Die Spezifikation ist kein gültiges JSON. Sie muss ein Objekt innerhalb von { und } sein.',
     'viz.err.norows': 'Keine Zeile passt zur Auswahl.',
+    'viz.err.log': 'Eine logarithmische Skala zeigt nur Werte über null. Wählen Sie eine lineare Skala oder „Überlappend“ statt gestapelter Teile.',
     'd3.err.value': '{value} ist nicht in {column}. Vorhanden: {have}.',
     'd3.err.nopair': 'Keine Kategorie hat Werte für {from} und {to}.',
     'map.wms.pick.first': 'Vor der Wahl einer Ebene des Dienstes wird nichts gezeichnet. „Ebenen lesen“ anklicken.',

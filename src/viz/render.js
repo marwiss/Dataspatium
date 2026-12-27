@@ -18,9 +18,10 @@
       if (v.customSpec) {
         const spec = ownSpec(v.customSpec);
         const fields = v.state ? undefined : [];
-        const data = await vizData.fetchRows(chart.datasetId, { table: v.table, fields, filters: (v.state && v.state.filters) || [], listId: v.state && v.state.listId, limit: (v.state && v.state.maxRows) || 50000 });
+        const data = await vizData.fetchRows(chart.datasetId, { table: v.table, fields, filters: ((v.state && v.state.filters) || []).concat(options.extraFilters || []), listId: v.state && v.state.listId, limit: (v.state && v.state.maxRows) || 50000 });
         spec.data = { values: data.rows };
         if (options.width !== undefined && spec.width === 'container') spec.width = options.width;
+        if (options.titleSuffix) addTitle(spec, options.titleSuffix);
         return { spec, data, columns, meta };
       }
       const state = Object.assign({}, v.state || builder.defaultState(v.type || 'bar', columns), options.extraFilters ? { filters: ((v.state && v.state.filters) || []).concat(options.extraFilters) } : {});
@@ -35,8 +36,16 @@
       // A chart with a frame of its own height keeps its axes and labels inside it; facets size themselves.
       if (options.marked) markValue(spec, options.marked);
       if (options.fit && !builder.panels(state, data.rows) && Number(spec.width) && Number(spec.height)) spec.autosize = { type: 'fit', contains: 'padding' };
-      if (options.titleSuffix) spec.title = spec.title ? (typeof spec.title === 'string' ? spec.title + options.titleSuffix : Object.assign({}, spec.title, { text: spec.title.text + options.titleSuffix })) : options.titleSuffix.replace(/^\s*[–-]\s*/, '');
+      if (options.titleSuffix) addTitle(spec, options.titleSuffix);
       return { spec, data, columns, meta, state };
+    }
+
+    /** What a chart of a group is of, last in its title. */
+    function addTitle(spec, suffix) {
+      const was = spec.title;
+      if (!was) spec.title = suffix.replace(/^\s*[–-]\s*/, '');
+      else if (typeof was === 'string') spec.title = was + suffix;
+      else spec.title = Object.assign({}, was, { text: [].concat(was.text || '').join(' ') + suffix });
     }
 
     /** Where a text stops being JSON: the browsers tell it each in its own way, and not always. @param {string} text @returns {number} */
@@ -78,7 +87,15 @@
       if (options.extraFilters && options.extraFilters.length && !prep.data.rows.length) throw Object.assign(new Error(D.t('viz.err.norows')), { name: 'NoRowsError' });
     }
     /** Whether an error only tells how things stand (a type the tier hides, a choice without rows) and is no fault. @param {any} err */
-    const isNotice = (err) => !!err && (err.name === 'TierError' || err.name === 'NoRowsError');
+    const isNotice = (err) => !!err && (err.name === 'TierError' || err.name === 'NoRowsError' || err.name === 'LogScaleError');
+    /** A logarithm has no zero: stacked bars, and sums of zero or less, would vanish without a word. @param {any} view @param {any} prep */
+    function logHolds(view, prep) {
+      if (!prep.state || prep.state.yScale !== 'log' || !prep.data.rows.length) return;
+      for (const axis of ['x', 'y']) {
+        let scale = null; try { scale = view.scale(axis); } catch (_err) { /* the chart has no such axis */ }
+        if (scale && scale.type === 'log' && scale.domain().some((/** @type {any} */ v) => !(v > 0))) throw Object.assign(new Error(D.t('viz.err.log')), { name: 'LogScaleError' });
+      }
+    }
     /**
      * Small charts fill the frame they stand in and never more: their titles, axes and legend are known only once drawn, so
      * what is over or lacking is measured and shared between them, and the chart is drawn once more.
@@ -125,7 +142,11 @@
         const prep = await prepareVega(chart, options);
         someRows(prep, options);
         container.replaceChildren();
-        const embed = () => vegaRender.embed(container, prep.spec, { renderer: 'canvas', tooltip: true, transparent: false });
+        const embed = async () => {
+          const made = await vegaRender.embed(container, prep.spec, { renderer: 'canvas', tooltip: true, transparent: false });
+          try { logHolds(made.view, prep); } catch (err) { made.finalize(); container.replaceChildren(); throw err; }
+          return made;
+        };
         const emb = await fitPanels(await embed(), prep, container, options, embed);
         // A click on a mark says which row it stands for, for filters across the charts of a dashboard.
         if (options.onPick) emb.view.addEventListener('click', (_event, item) => { if (item && item.datum) options.onPick(item.datum); });
@@ -220,6 +241,7 @@
       if (chart.kind === 'vega') {
         const prep = await prepareVega(chart, Object.assign({}, options, { width }));
         const view = await vegaRender.headless(prep.spec, { width });
+        logHolds(view, prep);
         if (format === 'png') return vegaRender.toPng(view, options.scale || 2);
         svgText = await vegaRender.toSvg(view);
       } else if (chart.kind === 'd3') {

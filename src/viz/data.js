@@ -34,7 +34,7 @@
         const ident = q(col.name);
         if (f.op === 'empty') parts.push(`(${ident} is null or cast(${ident} as text) = '')`);
         else if (f.op === 'notempty') parts.push(`(${ident} is not null and cast(${ident} as text) != '')`);
-        else if (f.op === 'contains') { parts.push(`cast(${ident} as text) like ?`); params.push('%' + String(f.value === undefined ? '' : f.value) + '%'); }
+        else if (f.op === 'contains') { parts.push(`cast(${ident} as text) like ? escape '\\'`); params.push('%' + String(f.value === undefined ? '' : f.value).replace(/[\\%_]/g, '\\$&') + '%'); }
         else if (f.op === 'in') {
           const list = String(f.value || '').split(',').map((s) => s.trim()).filter(Boolean).map((v) => coerce(v, col.type));
           if (list.length) { parts.push(`${ident} in (${list.map(() => '?').join(', ')})`); params.push(...list); }

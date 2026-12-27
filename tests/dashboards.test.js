@@ -156,6 +156,23 @@
     } finally { for (const v of views) { v.destroy(); v.el.remove(); } }
   }, 20000);
 
+  test('dashboards: a shared filter offers the values of every dataset, and one a chart of its own table lacks is not offered', async (assert) => {
+    const make = async (/** @type {string} */ name, /** @type {string[]} */ years) => { const m = await datasets.create({ name, columns: [{ name: 'ar', type: 'text' }, { name: 'typ', type: 'text' }], rows: years.map((y) => [y, 'x']) }); created.push(m.id); return m; };
+    const [one, two] = [await make('Ett', ['2024', '2022']), await make('Tva', ['2023', '2024'])];
+    const chartOf = async (/** @type {any} */ m) => { const c = charts.create('vega', m, 'Per ar ' + m.name); c.vega.state = builder.defaultState('bar', await datasets.columns(m.id)); const s = await charts.save(c); chartIds.push(s.id); return s; };
+    const items = [{ chartId: (await chartOf(one)).id }, { chartId: (await chartOf(two)).id }];
+    assert.deepEqual(await dashboards.filterValues(await dashboards.resolveCharts({ items }), 'ar'), ['2022', '2023', '2024']);
+    // A graph's links are a table of their own, with no namn and no etikett.
+    const graph = await D.require('data/graph').createGraphDataset({ name: 'Natet', graph: { directed: true, nodes: ['a', 'b'].map((n) => ({ id: n, labels: ['X'], name: n, properties: {} })), edges: [{ id: 'e1', source: 'a', target: 'b', type: 'LEDER_TILL', properties: {} }] } });
+    created.push(graph.id);
+    const links = charts.create('vega', graph, 'Lankar'); links.vega = { type: 'bar', table: '_edges', state: null, customSpec: null }; const saved = await charts.save(links); chartIds.push(saved.id);
+    const own = (await dashboards.sharedColumns({ items: [{ chartId: saved.id }] })).map((/** @type {any} */ c) => c.name);
+    assert.deepEqual(own.sort(), ['egenskaper', 'id'], 'what both tables have');
+    const words = await dashboards.columnWords(await dashboards.resolveCharts({ items: [{ chartId: saved.id }] }), 'namn', graph.id);
+    assert.ok(words.without.has(saved.id) && !words.without.has(graph.id), 'and a click on namn is told not to narrow it');
+    return own.join(', ');
+  }, 30000);
+
   test('dashboards: cleanup', async (assert) => {
     for (const id of dashIds) { try { await dashboards.remove(id); } catch (_err) { /* ignore */ } }
     for (const id of chartIds) { try { await charts.remove(id); } catch (_err) { /* ignore */ } }

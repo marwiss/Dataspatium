@@ -3217,6 +3217,7 @@
     'viz.custom.err.line': 'Specifikationen är inte giltig JSON: felet är på rad {line}.',
     'viz.custom.err': 'Specifikationen är inte giltig JSON. Den ska vara ett objekt inom { och }.',
     'viz.err.norows': 'Inga rader passar urvalet.',
+    'viz.err.log': 'En logaritmisk skala visar bara värden över noll. Välj linjär skala, eller Överlappande i stället för staplade delar.',
     'd3.err.value': '{value} finns inte i {column}. Där finns: {have}.',
     'd3.err.nopair': 'Ingen kategori har värden för både {from} och {to}.',
     'map.wms.pick.first': 'Inget ritas förrän ett lager i tjänsten är valt. Tryck på Läs lager.',

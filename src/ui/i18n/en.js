@@ -3197,6 +3197,7 @@
     'viz.custom.err.line': 'The specification is not valid JSON: the error is on line {line}.',
     'viz.custom.err': 'The specification is not valid JSON. It must be an object within { and }.',
     'viz.err.norows': 'No rows match the selection.',
+    'viz.err.log': 'A logarithmic scale shows only values above zero. Choose a linear scale, or Overlapping instead of stacked parts.',
     'd3.err.value': '{value} is not in {column}. It has: {have}.',
     'd3.err.nopair': 'No category has values for both {from} and {to}.',
     'map.wms.pick.first': 'Nothing is drawn until a layer of the service is chosen. Press Read layers.',
