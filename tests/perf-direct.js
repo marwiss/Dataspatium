@@ -24,7 +24,7 @@
   /** The rows of some elements, of what they name, of their openings and what fills them, and of the project, as a file of its own. @param {string} text @param {number[]} ids @returns {Uint8Array} */
   function partOf(text, ids) {
     const rows = new Map(); const cut = text.indexOf('\nDATA;'); const line = /^#(\d+)\s*=\s*([^\n]*)$/gm; line.lastIndex = cut; for (let m = line.exec(text); m; m = line.exec(text)) rows.set(Number(m[1]), m[2]);
-    const want = new Set(ids); for (const [id, row] of rows) { if (/^IFC(PROJECT|RELAGGREGATES)\(/.test(row)) want.add(id); const m = /^IFCREL(?:VOIDS|FILLS)ELEMENT\(.*#(\d+),#(\d+)\)/.exec(row); if (m && ids.includes(Number(m[1]))) { want.add(id); want.add(Number(m[2])); } }
+    const want = new Set(ids); for (const [id, row] of rows) { if (/^IFCPROJECT\(/.test(row)) want.add(id); const m = /^IFCREL(?:VOIDS|FILLS)ELEMENT\(.*#(\d+),#(\d+)\)/.exec(row); if (m && ids.includes(Number(m[1]))) { want.add(id); want.add(Number(m[2])); } }
     for (const id of want) for (const m of (rows.get(id) || '').matchAll(/#(\d+)/g)) want.add(Number(m[1]));
     return new TextEncoder().encode(text.slice(0, cut) + '\nDATA;\n' + Array.from(want).sort((a, b) => a - b).filter((id) => rows.has(id)).map((id) => `#${id}=${rows.get(id)}`).join('\n') + '\nENDSEC;\nEND-ISO-10303-21;\n');
   }
@@ -64,8 +64,10 @@
       for (let k = 0; k < Math.min(2, ROUNDS); k++) await one('godkänd ändring, en höjd', form(), true);
       await one('första ändringen efter ett godkännande', text());
       // The changed part alone: the wall with its openings and what it is written with, read, drawn and made tables of by itself.
-      const file = await model.original(id); const part = partOf(new TextDecoder('latin1').decode(file.bytes), [all[at], all[at + 1]]); log(`${of}: bara delen: ${part.length} byte`);
+      if (SIZE < 100) {
+        const part = partOf(new TextDecoder('latin1').decode((await model.original(id)).bytes), [all[at], all[at + 1]]); log(`${of}: bara delen: ${part.length} byte`);
       for (let k = 0; k < 3; k++) { await timed(`${of}: bara delen: geometrin`, () => D.require('engines/ifc').meshes(part.slice())); await timed(`${of}: bara delen: tabellerna`, () => D.require('data/ifc-step').tables(part.slice(), { onRows: async () => {} })); }
+      }
       // The trial: the core reads the whole model once for each open file (tests/fixtures/fast-core.js).
       const put = await bridge.run(`open("/data/fast_core.py", "w").write(${JSON.stringify(D.require('tests/fixtures/fast-core').code)})\nimport sys\nsys.path.insert(0, "/data")\nimport dataspatium, fast_core\nfast_core.install(dataspatium, {})\nfast_core.keep_through(dataspatium)\nprint("fast")`);
       log(`försöket: ${put.entries.map((/** @type {any} */ e) => e.text).join(' ').slice(0, 300)}`); fast = true; const wall = (/** @type {number} */ k) => [{ tool: 'create_wall', storey: 'Plan 1', start: [70, k], end: [75, k], thickness: 0.2, height: 2.7, name: 'Ny ' + k }];
