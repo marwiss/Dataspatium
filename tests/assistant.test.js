@@ -219,6 +219,21 @@
     return 'ok';
   }, 30000);
 
+  test('assistant: two presses on Send ask once, and after the services\' dialog this conversation is not told the AI a second time', async (assert) => {
+    await assistant.forget(); const ctx = { store: D.shell ? D.shell.store : null, shell: D.shell || { log() {} } }; const handle = D.require('ui/assistant').open(ctx); const ways = D.require('ui/bearbeta/ai-providers'); const manage = ways.manage;
+    try {
+      await waitFor(() => handle.state.providers.length, 5000, 'the services'); handle.state.providerId = provider.id;
+      world.calls = 0; world.bodies = []; world.script = [() => words('Ett svar.'), () => words('Svar två.'), () => words('Svar tre.')];
+      handle.state.task = 'Fråga ett'; await Promise.all([handle.send(), handle.send()]); assert.equal(handle.state.exchanges.length, 1, 'one question, one run'); assert.equal(world.calls, 1);
+      await waitFor(async () => (await assistant.recall()).length === 1, 5000, 'the memory'); ways.manage = async () => {};
+      const open = Array.from(handle.panel.el.querySelectorAll('dm-button')).find((b) => b.textContent.trim() === D.t('ai.providers.manage')); (open.querySelector('button') || open).click(); await wait(500);
+      assert.ok(!handle.panel.el.querySelector('[data-assistant-memory]'), 'the conversation in sight is called an earlier one');
+      world.calls = 0; world.bodies = []; world.script = [() => words('Svar två.')]; handle.state.task = 'Fråga två'; await handle.send();
+      assert.equal(world.bodies[0].split('Fråga ett').length - 1, 1, 'the first question goes along once');
+    } finally { ways.manage = manage; handle.panel.close(); await assistant.forget(); }
+    return 'ok';
+  });
+
   test('assistant: cleanup', async (assert) => {
     for (const id of created) await datasets.remove(id).catch(() => {});
     if (provider) await providers.remove(provider.id).catch(() => {});

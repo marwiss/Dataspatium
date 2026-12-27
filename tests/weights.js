@@ -916,6 +916,7 @@
     'requirement-sheet.test.js': 0.9,
     'gang-export.test.js': 0.6,
     'gang-share.test.js': 2.4,
+    'gang-ram.test.js': 60.0,
     'gang-shell.test.js': 6.8,
     'gang-energy.test.js': 14.5,
     'gang-server.test.js': 19.5,
