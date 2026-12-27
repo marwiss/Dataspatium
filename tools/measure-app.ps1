@@ -9,11 +9,12 @@ whose message has [perf-app] (.github/workflows/tests.yml).
 in turn, -Rounds times. The first start with the profile that is kept is not counted.
 -Part modes: each mode the first time and again (tests/perf-app.js), from file://, -Rounds times with a page of its own.
 -Part memory: models, a map and a table opened, left and removed, over http, with what the browser's processes hold at each point.
+-Part heap: what the page holds after a map and a large model have been removed, and by what, by heap snapshots (tools/heap_held.py; Edge only).
 -Before <full hash>: the same at that commit, in turn on the same machine, with this commit's page for the measuring.
 The figures are told and never judged: exit code 1 only when a page did not end or a step failed.
 #>
 param(
-  [Parameter(Mandatory)][ValidateSet('start', 'modes', 'memory')][string]$Part,
+  [Parameter(Mandatory)][ValidateSet('start', 'modes', 'memory', 'heap')][string]$Part,
   [ValidateSet('edge', 'firefox')][string]$Browser = 'edge',
   [string]$Before = '',
   [int]$Rounds = 0
@@ -69,6 +70,15 @@ try {
     foreach ($i in 1..$Rounds) {
       foreach ($mode in 'inhamta', 'hantera', 'soka', 'rita', 'bearbeta', 'kontrollera', 'analysera', 'visualisera', 'exportera', 'dela') {
         foreach ($tree in $trees.Keys) { Read-Page $tree "$i" "tests/perf-app.html?step=modes&mode=$mode" 'perf:' }
+      }
+    }
+  }
+  if ($Part -eq 'heap') {
+    foreach ($tree in $trees.Keys) {
+      foreach ($what in @('parts=map&again=2', 'parts=models&walls=100000&again=2')) {
+        "${tree}: $what"
+        python -I tools/heap_held.py --port $ports[$tree] --query $what --snap 'tom app' 'borttagen'
+        if ($LASTEXITCODE) { $script:code = 1 }
       }
     }
   }
