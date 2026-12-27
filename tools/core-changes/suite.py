@@ -175,6 +175,21 @@ class Told(Plain):
 
 core.ChangeSet = Told
 
+#: Tests of the core's own names, and one that counts what its steps do: with another class beside its own, and the steps done twice, they would tell of this file and not of the core.
+PLAINLY = ("CatalogueTest::test_public_names", "NamesTest::test_no_part_hides_another", "DerivedGlobalIdTest::test_only_the_applying_thread")
+#: The core's word for that every change set is made several times over, so that no time is held.
+OVER = "FOLLOW_KNOWN"
+
+
+def pytest_runtest_setup(item):
+    core.ChangeSet = Plain if item.nodeid.endswith(PLAINLY) else Told
+    os.environ[OVER] = OUT
+
+
+def pytest_runtest_teardown(item):
+    core.ChangeSet = Told
+    os.environ.pop(OVER, None)
+
 
 def _off(*_args, **_kwargs):
     raise RuntimeError("not compared here")

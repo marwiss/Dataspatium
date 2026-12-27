@@ -86,16 +86,21 @@ if not hasattr(_d._IfcRows, "plain"):
     const ops = D.require('data/ifc-ops'); const recipes = D.require('data/recipes'); const model = D.require('data/model'); const { text, ids } = house(); const id = await read(text, 'öppen');
     const plain = (/** @type {string} */ x) => x.replace(/\d{4}-\d\d-\d\dT[\d:]+/g, 'T').replace(/,\d{10}(?=[,)])/g, ',S'); const told = (/** @type {any} */ r) => { const { times: _t, kept: _k, ...rest } = r; return plain(JSON.stringify(rest)); };
     const left = async () => { const r = await bridgeOf().engine.evalJson('__import__("json").dumps(len([m for k, m in _dataspatium._ifc_open_kept.items() if k == "base" and m is not None]))'); return Number(r); };
-    const one = [{ tool: 'set_attributes', items: [{ id: ids['Racke 1'], description: 'Räcke åt söder', name: 'Räcket' }] }]; const two = [{ tool: 'set_properties', ids: [ids['Racke 1']], pset: 'SE_Prov', properties: { Uppgift: 'Ny' } }]; const gone = [{ tool: 'delete_elements', ids: [ids['Racke 1']], confirm: true }]; const stuck = [{ tool: 'renew_guids', ids: [ids['Racke 1']], confirm: true }];
+    const one = [{ tool: 'set_attributes', items: [{ id: ids['Racke 1'], description: 'Räcke åt söder', name: 'Räcket' }] }]; const two = [{ tool: 'set_properties', ids: [ids['Racke 1']], pset: 'SE_Prov', properties: { Uppgift: 'Ny' } }]; const gone = [{ tool: 'delete_elements', ids: [ids['Racke 1']], confirm: true }]; const renewed = [{ tool: 'renew_guids', ids: [ids['Racke 1']], confirm: true }];
     const look = async (/** @type {any[]} */ steps) => { const x = await ops.previewChangeset(id, steps, { changesetId: 'prov-oppen' }); return { report: told(x.report), text: plain(textOf(x.bytes)), kept: x.report.kept }; };
     const fresh = []; for (const steps of [one, two, gone]) { await bridgeOf().engine.evalJson('_dataspatium._ifc_let_go()'); fresh.push(await look(steps)); }
     await bridgeOf().engine.evalJson('_dataspatium._ifc_let_go()'); const used = [];
     for (const n of [0, 1, 2, 1, 0]) { const x = await look([one, two, gone][n]); used.push(x.kept.used); assert.equal(x.text, fresh[n].text, `the file of ${n}`); assert.equal(x.report, fresh[n].report, `the report of ${n}`); }
     assert.deepEqual(used, [0, 1, 1, 1, 1], 'what was removed is put back where it was (P-3166)');
-    // A change that cannot be taken back leaves no model: it is read again while nobody waits (P-2940).
-    await look(stuck); assert.equal(await bridgeOf().opened, true, 'read again'); assert.equal(await left(), 1);
+    const anew = await look(renewed); assert.deepEqual([anew.kept.used, anew.kept.left, (await look(two)).kept.used], [1, 1, 1], 'new GlobalIds are taken back too (P-3166)');
+    // A change that cannot be taken back leaves no model: it is read again while nobody waits (P-2940). No step is known to be such a one, so the wheel is told that this is.
+    const stuck = async () => {
+      const set = (/** @type {string} */ to) => bridgeOf().engine.evalJson(`__import__("json").dumps(setattr(_dataspatium._IfcTouched, "back", ${to}))`);
+      await set('(lambda real: lambda self: (real(self), "like")[1])(_dataspatium._IfcTouched.__dict__["back"])'); try { assert.equal((await look(one)).kept.left, 0, 'no model is left'); } finally { await set('_dataspatium._IfcTouched.back.__closure__[0].cell_contents'); }
+    };
+    await stuck(); assert.equal(await bridgeOf().opened, true, 'read again'); assert.equal(await left(), 1);
     const next = await look(two); assert.equal(next.kept.used, 1, 'it is used'); assert.deepEqual([next.text, next.report], [fresh[1].text, fresh[1].report], 'and say the same');
-    await look(stuck); assert.equal((await look(one)).kept.used, 0, 'who comes at once does not wait for it'); assert.equal(await bridgeOf().opened, false);
+    await stuck(); assert.equal((await look(one)).kept.used, 0, 'who comes at once does not wait for it'); assert.equal(await bridgeOf().opened, false);
     // A step that cannot be done leaves the model as it was, for the next one.
     let said = ''; try { await look([one[0], { tool: 'delete_elements', ids: [999999], confirm: true }]); } catch (err) { said = String((err && err.message) || err); }
     assert.ok(said, 'refused'); assert.equal(await left(), 1); const after = await look(two); assert.equal(after.kept.used, 1, 'the model is there still'); assert.deepEqual([after.text, after.report], [fresh[1].text, fresh[1].report], 'and is the file\'s');
