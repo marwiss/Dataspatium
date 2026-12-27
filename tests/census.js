@@ -44,7 +44,7 @@
     }
     async function menu(btn) {
       const had = document.querySelectorAll('dialog[open]').length; btn.click(); await wait(180); const asked = Array.from(document.querySelectorAll('dialog[open]')); if (asked.length > had) { const d = /** @type {any} */ (asked.pop()); const said = 'dialog: ' + sq(d.innerText).slice(0, 200); const no = d.querySelector('.dm-dialog-actions button'); if (no) no.click(); else d.close(); await wait(200); return said; } const m = Array.from(document.querySelectorAll('.dm-menu')).pop(); if (!m) { const id = btn.getAttribute('aria-controls'); const p = id && document.getElementById(id); const pop = (p && vis(p) && p) || Array.from(document.querySelectorAll('.dm-popover, .dm-tb-panel')).find(vis); const got = pop ? controls(pop).map((e) => kindOf(e) + ': ' + nameOf(e)) : null; const said = pop ? sq(pop.innerText).slice(0, 200) : ''; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); if (btn.getAttribute('aria-expanded') === 'true') btn.click(); await wait(60); return got ? { panel: got, said } : null; }
-      const out = []; for (const x of m.children) { if (x.matches('.dm-menu-heading')) out.push('# ' + sq(x.textContent)); else if (x.matches('.dm-menu-item')) { const l = x.querySelector('.dm-menu-label'); out.push((x.getAttribute('aria-disabled') ? '(av) ' : '') + sq(l ? l.textContent : x.textContent)); } }
+      const out = []; for (const x of m.querySelectorAll('.dm-menu-heading, .dm-menu-item')) { if (x.matches('.dm-menu-heading')) out.push('# ' + sq(x.textContent)); else if (x.matches('.dm-menu-item')) { const l = x.querySelector('.dm-menu-label'); out.push((x.getAttribute('aria-disabled') ? '(av) ' : '') + sq(l ? l.textContent : x.textContent)); } }
       const find = !!m.querySelector('.dm-menu-find'); document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await wait(60); const left = document.querySelector('.dm-menu'); if (left) left.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(40);
       return { find, items: out };
     }
@@ -61,6 +61,13 @@
       for (const x of list) delete x.el; for (const [d, was] of first) { if (!was) d.open = false; delete d.dataset.census; }
       res.text = sq((document.querySelector('.dm-center') || {}).innerText).slice(0, 3000); res.right = sq((document.querySelector('.dm-right') || {}).innerText).slice(0, 800); res.list = list; return res;
     }
-    return { take, count, menu, wait, controls, nameOf, vis, kindOf, inView, sq };
+    /** How far one scrolls in the menu that is open, its words, and in which window of it each of some items stands. @param {string[]} ids */
+    function longMenu(ids) {
+      const m = document.querySelector('.dm-menu'); if (!m) return null; const box = m.getBoundingClientRect(); const items = Array.from(m.querySelectorAll('.dm-menu-item'));
+      const at = (/** @type {Element} */ x) => { const r = x.getBoundingClientRect(); return { x: Math.round(r.left - box.left), end: r.bottom - box.top + m.scrollTop }; };
+      return { width: innerWidth, items: items.length, columns: new Set(items.map((x) => at(x).x)).size, windows: Number((m.scrollHeight / m.clientHeight).toFixed(2)), words: words(/** @type {any} */ (m).innerText), seen: (count().words || {}).meny || 0,
+        turns: ids.map((id) => { const x = m.querySelector(`[data-menu-item="${id}"]`); return [id, x ? Number(Math.max(0, at(x).end / m.clientHeight - 1).toFixed(2)) : 'none']; }) };
+    }
+    return { take, count, menu, longMenu, wait, controls, nameOf, vis, kindOf, inView, sq };
   });
 })();

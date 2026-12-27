@@ -107,6 +107,16 @@
       await t.tryIt('rita/2d', async () => { const b = all('.dm-center [role="tab"], .dm-center .dm-view-head button').find((e) => /^2D/.test(C.sq(e.textContent))); b.click(); await wait(2500); await t.note('rita/2d', { pic: true }); });
       for (const id of ['wall', 'door', 'slab', 'roof', 'space', 'stair']) await t.tryIt('rita/verktyg/' + id, async () => { await s.menu('build', id); await wait(900); await t.note('rita/verktyg/' + id, { pic: id === 'wall' || id === 'roof', menus: false }); });
     }, { widths: [390] });
+    // Lägg till in Rita as it was, with the explanations under the names, and with the names alone (P-3196, B-444), and how far one scrolls in each.
+    scenes.SCENES.push({ name: 'meny-namn', widths: [390], async run() {
+      await D.require('platform/tier').set(2); await s.app(); await s.draw(await s.model(D.require('tests/fixtures/drawing-house').ifcText({}), 'Kvarnen A-modell')); await wait(1500); const got = /** @type {Record<string, any>} */ ({});
+      const ids = ['wall', 'door', 'roof', 'sleepers', 'turnout', 'volumeparts']; const shut = () => { const m = D.require('ui/menu').current(); if (m) m.close(false); };
+      for (const form of ['fore', 'efter']) {
+        await s.shot(form, { before: async () => { shut(); await wait(300); const b = q('.dm-toolrow [data-model-tools-group="build"]'); b.toggleAttribute('names-only', form === 'efter'); b.querySelector('button').click(); await wait(400); got[form + ' ' + innerWidth] = C.longMenu(ids); } }); shut();
+      }
+      const rows = Object.entries(got).map(([k, m]) => `<tr>${[k, m && m.items, m && m.columns, m && m.windows, m && m.words, m && m.seen].concat(m ? m.turns.map((/** @type {any[]} */ x) => x[1]) : []).map((x) => `<td>${x}</td>`).join('')}</tr>`).join('');
+      await s.page('matt', `<!doctype html><meta charset="utf-8"><title>Lägg till</title><style>td,th{border:1px solid #999;padding:4px 8px;font:14px sans-serif}</style><table><tr>${['form width', 'items', 'columns', 'windows', 'words', 'words seen'].concat(ids.map((x) => 'windows down to ' + x)).map((x) => `<th>${x}</th>`).join('')}</tr>${rows}</table>`, 'true');
+    } });
     scene('kolumn', async (/** @type {any} */ t) => {
       await s.mode('bearbeta', await s.table()); await wait(900); const th = all('.dm-center [role="columnheader"], .dm-center th').filter(C.vis)[3]; th.click(); await wait(900); await t.note('bearbeta/kolumn', { pic: true });
       const cell = all('.dm-center td, .dm-center [role="gridcell"]').filter(C.vis)[4]; if (cell) { cell.click(); await wait(500); await t.note('bearbeta/ruta', { pic: true }); cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 500, clientY: 400 })); await wait(300); const m = q('.dm-menu'); t.add({ state: 'bearbeta/ruta/hogerklick', menu: m ? Array.from(m.querySelectorAll('.dm-menu-item')).map((x) => C.sq(x.textContent)) : null }); }

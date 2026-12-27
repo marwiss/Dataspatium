@@ -528,6 +528,17 @@ dm-input input[type="range"].dm-field { padding: 0; border: none; background: no
 .dm-menu-item:has(.dm-menu-hint) .dm-menu-label { flex-basis: 0; }
 .dm-menu-item:has(.dm-menu-hint) .dm-menu-check { order: 1; }
 .dm-menu-item:has(.dm-menu-hint) .dm-menu-hint { order: 2; }
+/* Only the names (ui/menu names): lower rows, and the groups in two columns, none of them split, where the window has room (B-444). */
+.dm-menu-keys { flex: 0 0 auto; color: var(--dm-text-faint); font-size: var(--dm-text-xs); }
+.dm-menu-names .dm-menu-item { width: 100%; min-height: var(--dm-control-h-sm); }
+.dm-menu-names .dm-menu-heading { padding-block: var(--dm-s-1) 0; }
+.dm-menu-part { break-inside: avoid; }
+.dm-menu-part:not(:first-child) .dm-menu-heading { margin-top: var(--dm-s-1); border-top: 1px solid var(--dm-border); }
+@media (min-width: 760px) {
+  .dm-menu-names { width: min(520px, calc(100vw - 2 * var(--dm-s-2))); max-width: none; }
+  .dm-menu-columns { columns: 2; column-gap: var(--dm-s-2); }
+  .dm-menu-columns[data-found] { columns: auto; }
+}
 .dm-menu-gap { display: inline-block; width: 16px; flex: 0 0 auto; }
 .dm-menu-check { display: inline-flex; width: 16px; flex: 0 0 auto; color: var(--dm-accent); }
 .dm-menu-find {
@@ -540,7 +551,7 @@ dm-input input[type="range"].dm-field { padding: 0; border: none; background: no
 .dm-menu-sep { height: 1px; margin: var(--dm-s-1) 0; background: var(--dm-border); }
 .dm-menu-heading { padding: var(--dm-s-2) var(--dm-s-2) var(--dm-s-1); color: var(--dm-text-muted); font-size: var(--dm-text-xs); font-weight: 600; }
 .dm-menu-heading:not(:first-child) { margin-top: var(--dm-s-1); border-top: 1px solid var(--dm-border); }
-@media (max-width: 1099px), (any-pointer: coarse) { .dm-menu-item { min-height: 44px; } }
+@media (max-width: 1099px), (any-pointer: coarse) { .dm-menu-item, .dm-menu-names .dm-menu-item { min-height: 44px; } }
 
 /* dm-collapsible (ui/collapsible): a section folded under its heading; level 1 a plan map's heading, 2 a category in italics. In a
    heading of several lines the chevron, the count and the buttons stand level with its first line. */

@@ -4382,7 +4382,7 @@
        */
       function menuItem(name) {
         const item = Object.assign(plainItem(name), { words: D.require('ui/find-words').of('tool', name) });
-        return D.has('ui/bearbeta/model-keys') ? Object.assign(item, { hint: D.require('ui/bearbeta/model-keys').withKeys(name, item.hint) }) : item;
+        return D.has('ui/bearbeta/model-keys') ? Object.assign(item, { hint: D.require('ui/bearbeta/model-keys').withKeys(name, item.hint), keys: D.require('ui/bearbeta/model-keys').KEYS[name] }) : item;
       }
       function plainItem(name) {
         const acts = options.actions || {};
@@ -4463,7 +4463,7 @@
         // Fästning, Klar while a chain or a choice waits, Ångra and Gör om, and the storey; all as symbols with their names in the tips.
         const groupButton = (group, sections) => {
           const names = sections.flatMap(([, list]) => list);
-          const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.group.' + group), short: t('model.edit.group.' + group), 'data-word-first': '', find: names.length > 12 ? t('model.edit.group.find') : null, icon: GROUP_ICONS[group], 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(names.includes(s.tool)), title: t('model.edit.group.' + group + '.tip'), 'data-model-tools-group': group }));
+          const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.group.' + group), short: t('model.edit.group.' + group), 'data-word-first': '', 'names-only': group === 'build' ? '' : null, find: names.length > 12 ? t('model.edit.group.find') : null, icon: GROUP_ICONS[group], 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(names.includes(s.tool)), title: t('model.edit.group.' + group + '.tip'), 'data-model-tools-group': group }));
           btn.items = () => sections.flatMap(([key, list]) => [{ id: 'section:' + key, separator: true, label: t(`model.edit.section.${group}.${key}`) }].concat(list.map(listItem)));
           return btn;
         };

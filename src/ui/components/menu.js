@@ -13,8 +13,11 @@
  *   in its place), so that a group of a view's head is a menu button over the real buttons and their hooks (G8)
  *
  * A long menu gets a search field at its top (`find`, on <dm-menu-button> too), which also knows an item's `words` (ui/find-words).
+ * A menu of many tools can show only their names (`names`, the attribute `names-only` on <dm-menu-button>): the explanation is the item's tip
+ * and its description to a screen reader, and the groups stand whole in two columns where the window has room (B-444). While one searches
+ * the finds stand in one column, and one found by its explanation shows it.
  *
- * Keys in a menu: the arrows, Home and End move, Enter and Space choose, a letter jumps, Escape and Tab close; the focus goes
+ * Keys in a menu: the arrows, Home and End move (left and right between the columns), Enter and Space choose, a letter jumps, Escape and Tab close; the focus goes
  * back where it was. A press outside, a scroll outside or the window losing focus closes it too. One menu is open at a time.
  */
 (function () {
@@ -26,13 +29,14 @@
     let current = null;
 
     /**
-     * @typedef {{id?: string, label: string, icon?: string, hint?: string, words?: string[], tip?: string, checked?: boolean, disabled?: boolean, danger?: boolean, separator?: boolean, onSelect?: () => void}} MenuItem
+     * @typedef {{id?: string, label: string, icon?: string, hint?: string, keys?: string, words?: string[], tip?: string, checked?: boolean, disabled?: boolean, danger?: boolean, separator?: boolean, onSelect?: () => void}} MenuItem
      *   (a separator with a label is a heading over the items after it; `checked` makes the item a toggle (menuitemcheckbox)
-     *   that shows whether it is on; `tip` is its tip (data-tip, ui/tooltip))
+     *   that shows whether it is on; `tip` is its tip (data-tip, ui/tooltip); `keys`: the letters that choose it, shown where only names are)
      */
     /**
      * Open a menu at an element (below it) or at a point.
-     * @param {{items: Array<MenuItem|null|false>, anchor?: Element, x?: number, y?: number, label?: string, find?: string, onClose?: () => void}} options
+     * @param {{items: Array<MenuItem|null|false>, anchor?: Element, x?: number, y?: number, label?: string, find?: string, names?: boolean, onClose?: () => void}} options
+     *   `names`: only the names, the hints as tips, in columns;
      *   `find`: the label of a search field over the items (a long menu); a letter typed on an item goes there instead of jumping
      * @returns {{el: HTMLElement, close: (refocus?: boolean) => void}}
      */
@@ -40,7 +44,8 @@
       if (current) current.close(false);
       const comeBack = base.comeBack();
       const items = /** @type {MenuItem[]} */ (options.items.filter(Boolean));
-      const el = h('div', { class: 'dm-menu', role: 'menu', tabindex: '-1', 'aria-label': options.label || null });
+      const names = !!options.names;
+      const el = h('div', { class: 'dm-menu' + (names ? ' dm-menu-names' : ''), role: 'menu', tabindex: '-1', 'aria-label': options.label || null });
       /** @type {HTMLElement[]} */
       const buttons = [];
       const field = options.find ? /** @type {HTMLInputElement} */ (h('input', { type: 'text', class: 'dm-menu-find', placeholder: options.find, 'aria-label': options.find, autocomplete: 'off', spellcheck: 'false' })) : null;
@@ -48,18 +53,28 @@
       /** Said when no item has the words written (P-2373). */
       const none = field ? h('p', { class: 'dm-menu-none', role: 'status', 'data-menu-none': '' }) : null;
       if (none) el.appendChild(none);
+      // Only names: each heading and its items are one box, which a column never splits.
+      const cols = names ? h('div', { class: 'dm-menu-columns', role: 'presentation' }) : null; if (cols) el.appendChild(cols);
+      /** @type {HTMLElement[]} */ const groups = [];
+      const put = (/** @type {HTMLElement} */ x) => { if (!cols) { el.appendChild(x); return; } if (!groups.length) begin(''); groups[groups.length - 1].appendChild(x); };
+      const begin = (/** @type {string} */ label) => { const g = h('div', { class: 'dm-menu-part', role: 'group', 'aria-label': label || null }); groups.push(g); /** @type {HTMLElement} */ (cols).appendChild(g); };
       for (const it of items) {
         // A separator with a label is a section's heading (the menus of Modellera, B-139); without one, a line.
-        if (it.separator && it.label) { el.appendChild(h('div', { class: 'dm-menu-heading', role: 'presentation', 'data-menu-heading': it.id || null, text: it.label })); continue; }
-        if (it.separator) { el.appendChild(h('div', { class: 'dm-menu-sep', role: 'separator' })); continue; }
+        if (it.separator && cols) begin(it.label);
+        if (it.separator && it.label) { put(h('div', { class: 'dm-menu-heading', role: 'presentation', 'data-menu-heading': it.id || null, text: it.label })); continue; }
+        if (it.separator) { put(h('div', { class: 'dm-menu-sep', role: 'separator' })); continue; }
         const b = h('button', {
           type: 'button', class: 'dm-menu-item' + (it.danger ? ' dm-menu-danger' : ''), role: typeof it.checked === 'boolean' ? 'menuitemcheckbox' : 'menuitem', tabindex: '-1',
-          'aria-checked': typeof it.checked === 'boolean' ? String(it.checked) : null, 'aria-disabled': it.disabled ? 'true' : null, 'data-menu-item': it.id || null, 'data-tip': it.tip || null,
+          'aria-checked': typeof it.checked === 'boolean' ? String(it.checked) : null, 'aria-disabled': it.disabled ? 'true' : null, 'data-menu-item': it.id || null, 'data-tip': it.tip || (names && it.hint) || null, 'aria-description': (names && it.hint) || null,
         }, it.icon ? icons.icon(it.icon, 16) : h('span', { class: 'dm-menu-gap', 'aria-hidden': 'true' }),
-        h('span', { class: 'dm-menu-label', text: it.label }), it.hint ? h('span', { class: 'dm-menu-hint', text: it.hint }) : null,
+        h('span', { class: 'dm-menu-label', text: it.label }), names && it.keys ? h('span', { class: 'dm-menu-keys', 'aria-hidden': 'true', text: it.keys }) : null, it.hint && !names ? h('span', { class: 'dm-menu-hint', text: it.hint }) : null,
         typeof it.checked === 'boolean' ? h('span', { class: 'dm-menu-check', 'aria-hidden': 'true' }, it.checked ? icons.icon('check', 16) : null) : null);
-        b.addEventListener('click', (e) => { e.preventDefault(); choose(it); });
-        el.appendChild(b);
+        b.addEventListener('click', (e) => {
+          e.preventDefault(); choose(it);
+          // One that is off says why to who presses it, with a finger too.
+          if (it.disabled && names && D.has('ui/tooltip')) D.require('ui/tooltip').show(b);
+        });
+        put(b);
         buttons.push(b);
       }
       let closed = false;
@@ -96,10 +111,13 @@
         const scores = found ? findWords.sift(found) : null;
         buttons.forEach((b, i) => {
           const got = found ? found[i] : null; ranks[i] = scores ? scores[i] : 1; b.hidden = !ranks[i];
-          const said = got ? findWords.why(got.by) : ''; let line = b.querySelector('.dm-find-why');
+          // Without the explanations in sight, one found by its explanation shows it.
+          const said = got ? findWords.why(got.by) || (names && ranks[i] && !got.named ? chosen[i].hint || '' : '') : ''; let line = b.querySelector('.dm-find-why');
           if (said && !line) { line = h('span', { class: 'dm-menu-hint dm-find-why' }); b.appendChild(line); }
           if (line) { if (said) line.textContent = said; else line.remove(); }
         });
+        if (none) none.textContent = shown().length ? '' : D.t('menu.find.none');
+        if (cols) { inColumns(query); el.scrollTop = 0; return; }
         // The best answers first, each under its own heading: a section stands where its best item puts it.
         const parts = /** @type {Array<{els: Element[], best: number}>} */ ([{ els: [], best: Infinity }]);
         for (const child of written) {
@@ -115,8 +133,23 @@
         for (const child of /** @type {HTMLElement[]} */ (Array.from(el.children))) {
           if (child.matches('.dm-menu-heading, .dm-menu-sep')) { heading = child; heading.hidden = true; } else if (heading && child.matches('.dm-menu-item') && !child.hidden) heading.hidden = false;
         }
-        if (none) none.textContent = shown().length ? '' : D.t('menu.find.none');
         el.scrollTop = 0;
+      };
+      /** The same among the groups of a menu of names: the best first in one column while something is written, else as they were. */
+      const inside = groups.map((g) => Array.from(g.children));
+      const inColumns = (/** @type {string} */ query) => {
+        const box = /** @type {HTMLElement} */ (cols); box.toggleAttribute('data-found', !!query);
+        const rankOf = (/** @type {Element} */ x) => { const i = buttons.indexOf(/** @type {HTMLElement} */ (x)); return i < 0 ? Infinity : ranks[i]; };
+        const best = groups.map((_g, k) => Math.max(0, ...inside[k].map(rankOf).filter((r) => r !== Infinity)));
+        groups.forEach((g, k) => { g.hidden = !best[k]; g.append(...(query ? inside[k].slice().sort((a, b) => (rankOf(a) === rankOf(b) ? 0 : rankOf(b) - rankOf(a))) : inside[k])); });
+        box.append(...groups.map((g, k) => ({ g, k })).sort((a, b) => (query ? best[b.k] - best[a.k] : 0) || a.k - b.k).map((x) => x.g));
+      };
+      /** The item beside this one in the next column, the nearest in height; nothing where there is none. @param {number} way 1 to the right, -1 to the left */
+      const across = (way) => {
+        const from = shown()[at()]; if (!from) { focusAt(0); return; }
+        const r = from.getBoundingClientRect(); let to = null; let far = Infinity;
+        for (const b of shown()) { const o = b.getBoundingClientRect(); const d = Math.abs(o.top - r.top); if ((o.left - r.left) * way > r.width / 2 && d < far) { far = d; to = b; } }
+        if (to) to.focus();
       };
       if (field) field.addEventListener('input', narrow);
       el.addEventListener('keydown', (e) => {
@@ -127,6 +160,7 @@
         else if (field && k.length === 1 && k !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) { field.focus(); e.stopPropagation(); return; }
         else if (k === 'ArrowDown') focusAt(at() + 1);
         else if (k === 'ArrowUp') focusAt(at() < 0 ? -1 : at() - 1);
+        else if (cols && (k === 'ArrowRight' || k === 'ArrowLeft')) across(k === 'ArrowRight' ? 1 : -1);
         else if (k === 'Home') focusAt(0);
         else if (k === 'End') focusAt(-1);
         else if (k === 'Escape') close(true);
@@ -147,7 +181,7 @@
       host.appendChild(el);
       place(el, options);
       // Narrowed by the field, the menu keeps its height: it hangs by its button, and the field stays under the eye.
-      if (field) el.style.minHeight = Math.round(el.getBoundingClientRect().height) + 'px';
+      if (field) { const box = el.getBoundingClientRect(); el.style.minHeight = Math.round(box.height) + 'px'; if (names) el.style.minWidth = Math.round(box.width) + 'px'; }
       document.addEventListener('pointerdown', outside, true);
       document.addEventListener('scroll', scrolled, true);
       window.addEventListener('blur', blurred);
@@ -193,7 +227,7 @@
         const show = () => {
           const list = typeof this.items === 'function' ? this.items() : (this.items || []);
           this.btn.setAttribute('aria-expanded', 'true');
-          open({ items: list, anchor: this.btn, label: this.getAttribute('label') || '', find: this.getAttribute('find') || '', onClose: (/** @type {boolean} */ pressed) => { if (pressed) closedAt = performance.now(); if (this.btn) this.btn.setAttribute('aria-expanded', 'false'); } });
+          open({ items: list, anchor: this.btn, label: this.getAttribute('label') || '', find: this.getAttribute('find') || '', names: this.hasAttribute('names-only'), onClose: (/** @type {boolean} */ pressed) => { if (pressed) closedAt = performance.now(); if (this.btn) this.btn.setAttribute('aria-expanded', 'false'); } });
         };
         // A press on the button while its menu is open closes the menu (a press outside it); the click that follows must not
         // open it again. One closed with Escape or a choice opens at once.

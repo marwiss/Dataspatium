@@ -124,7 +124,7 @@
       const box = !target.closest('button') && target.closest('.dm-step-edit');
       if (box) { const over = box.getBoundingClientRect().top - tr.height - gap; if (over >= margin) top = over; }
       // An item of a menu or of a button's panel: beside it, level with the item (to the right, or to the left where there is no room), never over the
-      // items under it; where neither side has room, under the menu or over it.
+      // items under it; where neither side has room, under the menu or over it, and with a menu as high as the window beside the item itself.
       const menu = target.closest('.dm-menu, .dm-popover');
       if (menu) {
         const m = menu.getBoundingClientRect();
@@ -134,6 +134,7 @@
         else {
           left = Math.max(margin, Math.min(window.innerWidth - margin - tr.width, m.left));
           top = m.bottom + gap + tr.height <= window.innerHeight - margin ? m.bottom + gap : m.top - tr.height - gap;
+          if (top < margin) top = r.top - tr.height - gap >= margin ? r.top - tr.height - gap : r.bottom + gap;
         }
       }
       tip.style.left = Math.round(left) + 'px';
