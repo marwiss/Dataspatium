@@ -826,6 +826,8 @@
         const askedBuild = ctx.store.get().openModelBuild;
         if (askedBuild && askedBuild.datasetId === dataset.id && !isDxf()) {
           ctx.store.set({ openModelBuild: null });
+          // A door or a window is placed in plan: the view opens there (P-3186), as Lägg till opens it.
+          if (D.require('ui/bearbeta/model-tools').PLAN_ONLY.includes(askedBuild.tool)) { if (s.view === '3d') s.view = '2d'; else if (s.view === 'both') s.half = '2d'; }
           withTools((tools) => { if (!ds || ds.id !== dataset.id) return; if (tools.state.tool !== askedBuild.tool) tools.use(askedBuild.tool); renderInspector(); });
         }
         // A tool asked for takes the place of the one in hand when the view was left.
@@ -1829,7 +1831,7 @@
         if (isDxf()) return paletteTools(t('palette.off.ifc'));
         const tools = paletteTools('').map((c) => {
           const name = c.id.slice('model-tool:'.length); const item = modelTools ? modelTools.menuItem(name) : null;
-          return Object.assign(c, { off: item && item.disabled && !looking() ? item.hint : '', run: () => withTools((made) => { if (made.state.tool !== name) made.use(name); }, c.id) });
+          return Object.assign(c, { off: item && item.disabled && !looking() ? item.hint : '', run: () => withTools((made) => { if (made.state.tool !== name) made.take(name); }, c.id) });
         });
         // The head's groups (G8) as commands too, "Visa: Snitt", so that each is found by its name (G9).
         const menuMod = D.require('ui/menu');
