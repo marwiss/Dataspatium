@@ -373,7 +373,8 @@ jobs:
           DATASPATIUM_CHROME_FLAGS: --no-sandbox
         run: |
           code=0
-          "$RUNNER_TEMP/drivers/bin/python" -I tools/check_bridge.py || code=$?
+          # Its drivers are fakes: the machine's own Python, which has none of the real ones.
+          python3 -I tools/check_bridge.py || code=$?
           "$RUNNER_TEMP/drivers/bin/python" -I tools/check_databases.py > >(tee "$RUNNER_TEMP/result.txt") || code=$?
           sleep 1
           { echo '```'; grep -E '^  (ok|FAIL)|DATASPATIUM-TESTS|FAIL \||PASS \||=====' "$RUNNER_TEMP/result.txt" | cut -c1-600 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
