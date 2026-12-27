@@ -158,7 +158,7 @@
     /** Without a dataset these are about all of them. */
     const WHOLE = new Set(['export_package', 'refresh_dataset']);
     /** Lists are given without what belongs to such a project. */
-    const LISTS = new Set(['list_datasets', 'list_items', 'list_ai_log', 'list_files', 'list_issues', 'list_coordination_models']);
+    const LISTS = new Set(['list_datasets', 'search_rows', 'list_items', 'list_ai_log', 'list_files', 'list_issues', 'list_coordination_models']);
 
     /** What the arguments point at, if it is such data. @param {View} v @param {any} args @returns {Said|null} */
     function pointed(v, args) {

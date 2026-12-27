@@ -19,6 +19,8 @@
     const FACET_DISTINCT = 24;
 
     const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    /** A word as a pattern: a number is kept with a point, and may be asked for with the comma it is shown with. @param {string} w */
+    const patternOf = (w) => (/^[-+]?\d+,\d+$/.test(w) ? escapeRegex(w).replace(',', '[.,]') : escapeRegex(w));
     /** The words asked for; what stands within quotation marks is one, searched as it is written. @param {string} text @returns {string[]} */
     const words = (text) => Array.from(String(text || '').matchAll(/"([^"]+)"|[”“]([^”“]+)[”“]|(\S+)/g), (m) => (m[1] || m[2] || m[3]).trim()).filter(Boolean);
 
@@ -41,11 +43,11 @@
         const sideExpr = side ? rowText(side.columns.map((name) => ({ name }))) : null;
         for (const w of ws) {
           const own = `dm_regex_test(${expr}, ?, 'i') = 1`;
-          params.push(escapeRegex(w));
+          params.push(patternOf(w));
           owns.push(own);
           if (!side) { clauses.push(own); continue; }
           const subs = side.keys.map((key) => `${q(side.on)} in (select ${q(key)} from ${q(side.table)} where dm_regex_test(${sideExpr}, ?, 'i') = 1)`);
-          side.keys.forEach(() => params.push(escapeRegex(w)));
+          side.keys.forEach(() => params.push(patternOf(w)));
           clauses.push(`(${own} or ${subs.join(' or ')})`);
         }
       }
@@ -55,7 +57,7 @@
         else { clauses.push(`cast(${q(f.column)} as text) = ?`); params.push(String(f.value)); }
       }
       const out = { sql: clauses.length ? clauses.join(' and ') : '1 = 1', params };
-      return side && owns.length ? Object.assign(out, { first: { sql: owns.join(' and '), params: ws.map(escapeRegex) } }) : out;
+      return side && owns.length ? Object.assign(out, { first: { sql: owns.join(' and '), params: ws.map(patternOf) } }) : out;
     }
 
     /**
@@ -117,10 +119,10 @@
     }
 
     /**
-     * Search several datasets in order. A dataset that fails (removed meanwhile) is skipped and logged.
+     * Search several datasets in order. A dataset that fails (removed meanwhile) is skipped, logged and told to `onSkip`.
      * @param {string[]} ids
      * @param {string} text
-     * @param {{filters?: Record<string, Array<{column: string, value: any}>>, limit?: number, signal?: AbortSignal}} [options]
+     * @param {{filters?: Record<string, Array<{column: string, value: any}>>, limit?: number, signal?: AbortSignal, onSkip?: (id: string) => void}} [options]
      */
     async function search(ids, text, options = {}) {
       const results = [];
@@ -130,7 +132,7 @@
         const place = options.rowidsFor ? options.rowidsFor.get(id) : undefined;
         if (options.rowidsFor && !place) continue;
         try { results.push(await searchDataset(id, text, (options.filters && options.filters[id]) || [], place ? Object.assign({}, options, { rowids: place }) : options)); }
-        catch (err) { D.log('search', 'skipped', id, err); }
+        catch (err) { D.log('search', 'skipped', id, err); if (options.onSkip) options.onSkip(id); }
       }
       return results;
     }

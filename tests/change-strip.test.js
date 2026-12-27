@@ -17,7 +17,8 @@
     const p = await person.start(); const store = p.shell.store; let id = '';
     const q = (/** @type {string} */ sel) => /** @type {any} */ (p.root.querySelector(sel));
     const strip = () => { const el = q('[data-model-waits]'); return el && !el.hidden ? el : null; };
-    const press = (/** @type {string} */ part) => q(`[data-model-waits-${part}] button`).click();
+    /** The strip is drawn anew when the steps change: its button is pressed once it is there. */
+    const press = async (/** @type {string} */ part) => { (await waitFor(() => q(`[data-model-waits-${part}] button`), 5000, 'the button ' + part)).click(); };
     const lay = async (/** @type {number} */ dx, /** @type {string} */ from) => { store.set({ openModelAi: Object.assign({ datasetId: id, mode: 'change', steps: [{ tool: 'transform_elements', args: { ids: [wall], dx, dy: 0, dz: 0 } }] }, from ? { from } : {}) }); return waitFor(strip, 30000, 'the strip'); };
     let wall = 0;
     // The view as it stands now: a step given to it draws the page anew, with another element for the view, and the one before has no size any more.
@@ -41,34 +42,34 @@
       if (innerWidth < 1100) for (const b of el.querySelectorAll('button')) assert.ok(b.getBoundingClientRect().height >= 43.5, 'room for a finger: ' + b.textContent);
 
       // Ändringar has the same rule as the strip: one's own steps are approved with one press there too.
-      press('show'); await waitFor(() => q('.dm-right [data-ai-approve]'), 10000, 'Godkänn in Ändringar'); assert.ok(!q('.dm-right [data-ai-approve]').hasAttribute('disabled'), 'not grey for what was drawn'); if (innerWidth < 1100) q('.dm-shell').setAttribute('data-right', 'closed');
+      await press('show'); await waitFor(() => q('.dm-right [data-ai-approve]'), 10000, 'Godkänn in Ändringar'); assert.ok(!q('.dm-right [data-ai-approve]').hasAttribute('disabled'), 'not grey for what was drawn'); if (innerWidth < 1100) q('.dm-shell').setAttribute('data-right', 'closed');
 
       // What the core refuses is said in the strip, and nothing is made.
-      wrong = 'Väggen får inte plats'; press('approve'); await waitFor(() => strip() && q('[data-model-waits-said="error"]') && strip().textContent.includes(wrong), 20000, 'the refusal'); assert.equal(applied.length, 0);
+      wrong = 'Väggen får inte plats'; await press('approve'); await waitFor(() => strip() && q('[data-model-waits-said="error"]') && strip().textContent.includes(wrong), 20000, 'the refusal'); assert.equal(applied.length, 0);
       // An error in the result stops it too.
-      wrong = ''; errors = 1; press('approve'); await waitFor(() => strip() && strip().textContent.includes(t('ai.change.findings', { n: 1 })), 20000, 'the finding'); assert.equal(applied.length, 0); assert.ok(!!(q('[data-model-waits-approve]') && q('[data-model-waits-approve]').hasAttribute('disabled')));
+      wrong = ''; errors = 1; await press('approve'); await waitFor(() => strip() && strip().textContent.includes(t('ai.change.findings', { n: 1 })), 20000, 'the finding'); assert.equal(applied.length, 0); assert.ok(!!(q('[data-model-waits-approve]') && q('[data-model-waits-approve]').hasAttribute('disabled')));
       // Away with it, once asked.
-      press('remove'); const yes = await waitFor(() => /** @type {any} */ (document.querySelector('dialog[open] .dm-dialog-actions dm-button[variant="danger"] button')), 5000, 'the question'); assert.equal(yes.textContent.trim(), t('rita.strip.remove')); yes.click();
+      await press('remove'); const yes = await waitFor(() => /** @type {any} */ (document.querySelector('dialog[open] .dm-dialog-actions dm-button[variant="danger"] button')), 5000, 'the question'); assert.equal(yes.textContent.trim(), t('rita.strip.remove')); yes.click();
       await waitFor(() => !strip(), 10000, 'the strip gone with the change');
 
       // One's own: one press tries it and writes it in.
-      errors = 0; tried = 0; await lay(0.25, ''); press('approve'); await waitFor(() => applied.length === 1 && !strip(), 30000, 'approved'); assert.deepEqual([applied[0], tried], [[id, 'ifc_changeset'], 1]);
+      errors = 0; tried = 0; await lay(0.25, ''); await press('approve'); await waitFor(() => applied.length === 1 && !strip(), 30000, 'approved'); assert.deepEqual([applied[0], tried], [[id, 'ifc_changeset'], 1]);
       // A press whose steps are not the same any more once they are tried is not lost without a word (P-2603): another step came, or the panel was closed.
       const held = ifcOps.previewChangeset; const told = (key) => Array.from(document.querySelectorAll('.dm-toast')).some((x) => x.textContent.includes(t(key))); let go = () => {}; ifcOps.previewChangeset = async () => { await new Promise((r) => { go = () => r(0); }); return held(); };
-      await lay(0.25, ''); const many = strip().textContent; press('approve'); await waitFor(() => tried === 1 && !!(q('[data-model-waits-approve]') && q('[data-model-waits-approve]').hasAttribute('disabled')), 10000, 'being tried');
+      await lay(0.25, ''); const many = strip().textContent; await press('approve'); await waitFor(() => tried === 1 && !!(q('[data-model-waits-approve]') && q('[data-model-waits-approve]').hasAttribute('disabled')), 10000, 'being tried');
       store.set({ openModelAi: { datasetId: id, mode: 'change', steps: [{ tool: 'transform_elements', args: { ids: [wall], dx: 0, dy: 0.5, dz: 0 } }] } }); await waitFor(() => strip() && q('[data-ai-changes]') ? q('[data-ai-changes]').children.length === 2 : false, 10000, 'the second step: ' + many); go();
       await waitFor(() => told('changes.approve.changed'), 10000, 'said'); assert.equal(applied.length, 1, 'nothing approved'); await waitFor(() => (q('[data-model-waits-approve]') && !q('[data-model-waits-approve]').hasAttribute('disabled')), 10000, 'to be pressed again');
       // A redraw between the press and the release leaves the button there, so that the browser gives it its click.
       const button = q('.dm-right [data-ai-approve] button'); button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1 })); store.set({ openModelAi: { datasetId: id, mode: 'change', steps: [{ tool: 'transform_elements', args: { ids: [wall], dx: 0, dy: 0, dz: 0.5 } }] } }); await waitFor(() => strip() && strip().textContent.includes(t('rita.strip', { n: 3 })), 10000, 'three'); assert.ok(button.isConnected && q('[data-ai-changes]').children.length === 2, 'the list waits for the release');
       document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 1 })); await waitFor(() => !button.isConnected && q('[data-ai-changes]').children.length === 3, 10000, 'and is drawn then');
-      press('approve'); await waitFor(() => !!(q('[data-model-waits-approve]') && q('[data-model-waits-approve]').hasAttribute('disabled')), 10000, 'tried again'); await p.shell.activate('hantera'); go(); await waitFor(() => told('changes.approve.lost') || applied.length === 2, 20000, 'the panel closed: said or approved'); ifcOps.previewChangeset = held;
-      if (applied.length === 1) { await p.shell.activate('rita'); await waitFor(strip, 30000, 'the steps are still there'); press('approve'); await waitFor(() => applied.length === 2 && !strip(), 30000, 'approved'); } else await p.shell.activate('rita'); applied.length = 1;
+      await press('approve'); await waitFor(() => !!(q('[data-model-waits-approve]') && q('[data-model-waits-approve]').hasAttribute('disabled')), 10000, 'tried again'); await p.shell.activate('hantera'); go(); await waitFor(() => told('changes.approve.lost') || applied.length === 2, 20000, 'the panel closed: said or approved'); ifcOps.previewChangeset = held;
+      if (applied.length === 1) { await p.shell.activate('rita'); await waitFor(strip, 30000, 'the steps are still there'); await press('approve'); await waitFor(() => applied.length === 2 && !strip(), 30000, 'approved'); } else await p.shell.activate('rita'); applied.length = 1;
       // Steps read from a file are seen first, and then approved.
       const inList = () => /** @type {any} */ (q('.dm-right [data-ai-approve]'));
-      await lay(0.75, 'sheet'); if (inList()) assert.ok(inList().hasAttribute('disabled'), 'Ändringar asks for the preview too'); assert.equal(q('[data-model-waits-approve]').textContent.trim(), t('ai.change.preview')); press('approve');
+      await lay(0.75, 'sheet'); if (inList()) assert.ok(inList().hasAttribute('disabled'), 'Ändringar asks for the preview too'); assert.equal(q('[data-model-waits-approve]').textContent.trim(), t('ai.change.preview')); await press('approve');
       await waitFor(() => strip() && q('[data-model-waits-approve]').textContent.trim() === t('ai.change.approve') && (q('[data-model-waits-approve]') && !q('[data-model-waits-approve]').hasAttribute('disabled')), 30000, 'shown'); assert.equal(applied.length, 1, 'only shown');
-      press('show'); await waitFor(() => { const r = q('.dm-right [data-model-inspector-section="changes"]'); return r && r.getClientRects().length > 0; }, 10000, 'the steps in the inspector');
-      press('approve'); await waitFor(() => applied.length === 2 && !strip(), 30000, 'approved too');
+      await press('show'); await waitFor(() => { const r = q('.dm-right [data-model-inspector-section="changes"]'); return r && r.getClientRects().length > 0; }, 10000, 'the steps in the inspector');
+      await press('approve'); await waitFor(() => applied.length === 2 && !strip(), 30000, 'approved too');
 
       // What is pressed is named with its measures in the same corner, and they stand first in the inspector (P-2398).
       await p.shell.activate('hantera'); store.set({ selectedId: id, openElement: { datasetId: id, id: wall } }); await p.shell.activate('rita');

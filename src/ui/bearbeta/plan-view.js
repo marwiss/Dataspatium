@@ -967,6 +967,8 @@
         // What was clicked is shown in Planbestämmelser too: its heading opened and its line marked and in view.
         s.reveal = true;
         pick(rows, { toggle, keepList: true });
+        // In a narrow window the panel is closed: what the plan says there is what was asked for (P-3183). Not while drawing or choosing several.
+        if (rows.length && !toggle && !editor.editing && shell.showInspector) shell.showInspector(true);
       }
       /**
        * The objects a rectangle meets, the one on top first: chosen (added with Shift) and listed in the inspector, with the plan
@@ -1497,6 +1499,7 @@
         return h('details', { class: 'dm-more', open: true, 'data-plan-archive': bad ? 'changed' : 'ok' },
           h('summary', { text: t('plan.archive.title') }),
           h('p', { class: bad ? 'dm-error dm-small' : 'dm-help dm-small', text: bad ? t('plan.archive.bad', { n: bad }) : t('plan.archive.ok', { n: a.stammer || 0 }) }),
+          a.planprovad === false ? h('p', { class: 'dm-error dm-small', 'data-plan-archive-unproved': '', text: t('plan.archive.unproved') }) : null,
           line('plan.archive.changed', a.andrade), line('plan.archive.missing', a.saknas), line('plan.archive.unchecked', a.okontrollerade), line('plan.archive.extra', a.ovriga),
           h('p', { class: 'dm-help dm-small', text: t('plan.archive.checked', { date: String(a.kontrollerat || '').slice(0, 10), name: a.namn || '' }) }), docs);
       }

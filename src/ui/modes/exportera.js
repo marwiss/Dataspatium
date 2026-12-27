@@ -25,6 +25,12 @@
       if (!name) return undefined;
       return end && (ENDINGS.includes(end) || exporter.FORMATS.concat([{ ext }]).some((f) => String(f.ext || '').split('.').includes(end))) ? name : `${name.replace(/\.+$/, '')}.${ext}`;
     }
+    /** The name as typed for one format, with another format's ending when it is changed: what was written stays. @param {string} name @param {string} was @param {string} ext */
+    function renamed(name, was, ext) {
+      const typed = String(name || '').trim(); if (!typed) return '';
+      const bare = typed.toLowerCase().endsWith('.' + was) ? typed.slice(0, -was.length - 1) : withExtension(typed, ext) === typed ? typed.replace(/\.[^.]+$/, '') : typed;
+      return withExtension(bare, ext) || '';
+    }
     function createMode(ctx) {
       const { ui, services, store, shell } = ctx;
       let slots = null; let unsubscribe = null; let unsubCharts = null;
@@ -110,7 +116,7 @@
           // Loaded already, so it is made at once (waits above).
           D.ensure(['documents'], () => { if (!docPanel) docPanel = D.require('ui/docs/document-panel').create(ctx); });
           if (wanted) { const id = wanted; wanted = null; docPanel.choose(id); }
-          replace(slots.center, head, tabs(), docPanel.el);
+          replace(slots.center, head, tabs(), D.require('ui/share/unapproved-note').create(ctx, ds, undefined, { answer: true }), docPanel.el);
           docPanel.render();
           inspect(docPanel.helpSections());
           return;
@@ -187,7 +193,7 @@
       }
       function dataForm(ds) {
         // A name typed belongs to the dataset it was typed for.
-        if (form.nameFor !== ds.id) { form.nameFor = ds.id; form.filename = ''; form.personal = { choice: 'keep' }; }
+        if (form.nameFor !== ds.id) { form.nameFor = ds.id; form.filename = ''; form.personal = { choice: 'keep' }; form.scope = ''; }
         // Whether GeoJSON can be written takes a look at the data, so the form draws again when the answer is in.
         const factsKey = ds.id + ':' + ds.updatedAt;
         if (form.factsFor !== factsKey) {
@@ -210,7 +216,7 @@
         const kindsMod = D.require('data/kinds');
         formatSel.options = available.map((f) => ({ value: f.id, label: f.unavailable ? `${t(f.key)}: ${t(f.unavailable)}` : t(f.key), disabled: !!f.unavailable, group: t(grouped ? (f.kind ? 'export.group.whole' : 'export.group.table') : COMMON.includes(f.id) ? 'export.group.common' : 'export.group.more') }));
         formatSel.value = form.format;
-        formatSel.addEventListener('change', () => { form.format = formatSel.value; form.filename = ''; render(); });
+        formatSel.addEventListener('change', () => { form.format = formatSel.value; form.filename = renamed(form.filename, fmt.ext, (available.find((f) => f.id === form.format) || fmt).ext); render(); });
         const profileSel = /** @type {any} */ (h('dm-select', { label: t('export.profile') }));
         profileSel.options = [{ value: 'excel-sv', label: t('export.csv.excel') }, { value: 'standard', label: t('export.csv.standard') }];
         profileSel.value = form.profile;
@@ -222,7 +228,10 @@
         // What Bearbeta's 3D view shows, when that is a part of the model (data/shown, P-431).
         const shownNow = ds.kind === 'model' ? D.require('data/shown').get(ds.id) : null;
         const scopeSel = (selected || shownNow) && exporter.takesSelection(fmt, ds) ? /** @type {any} */ (h('dm-select', { label: t('export.scope') })) : null;
-        if (scopeSel) { scopeSel.options = [selected ? { value: 'selection', label: t('selection.option', { n: i18n.formatNumber(selected.rowids.length) }) } : null, shownNow ? { value: 'visible', label: t('export.scope.visible') } : null, { value: 'all', label: t('export.scope.all') }].filter(Boolean); scopeSel.value = selected ? 'selection' : 'all'; }
+        if (scopeSel) { scopeSel.options = [selected ? { value: 'selection', label: t('selection.option', { n: i18n.formatNumber(selected.rowids.length) }) } : null, shownNow ? { value: 'visible', label: t('export.scope.visible') } : null, { value: 'all', label: t('export.scope.all') }].filter(Boolean);
+          // What was chosen stays when the format is changed, until something else is selected.
+          if (form.scopeOf !== selected) { form.scopeOf = selected; form.scope = ''; }
+          scopeSel.value = form.scope && scopeSel.options.some((o) => o.value === form.scope) ? form.scope : selected ? 'selection' : 'all'; scopeSel.addEventListener('change', () => { form.scope = scopeSel.value; }); }
         // A detailed plan's sheet: paper, scale, status and date, with a preview (PLAN 26 f).
         const isSheet = /^plan-sheet/.test(form.format) && (ds.plan || {}).slag !== 'oversiktsplan';
         const sheetKey = ds.id + ':' + ds.updatedAt;
@@ -238,11 +247,9 @@
         if (!mesh) lost = null; else if (!lost || lost.key !== lostKey) lost = { key: lostKey, made: D.require('ui/share/shape-losses').create(ctx, ds, form.format) };
         const losses = lost ? lost.made : null;
         // A model's drawings may take a while, and can be stopped (data/hidden-lines).
-        let work = null;
-        const stopBtn = ui.button({ label: t('common.cancel'), icon: 'x', title: t('drawing.form.cancel.tip'), 'data-export-cancel': '', onClick: () => { if (work) work.abort(); } });
-        stopBtn.hidden = true;
         // What the export told of its file stays under the button, as a long text is gone with the toast. The form may be drawn again
         // while the file is written, so the text is kept with the form and put in the line that is shown.
+        const stopBtn = ui.button({ label: t('common.cancel'), icon: 'x', title: t('drawing.form.cancel.tip'), 'data-export-cancel': '', onClick: () => { if (form.job && form.job.work) form.job.work.abort(); } });
         const saidKey = `${ds.id}:${services.datasets.changedAt(ds)}:${form.format}`; const saidNow = form.said && form.said.key === saidKey ? form.said.note : '';
         const said = h('p', { class: 'dm-help dm-small', role: 'status', 'data-export-said': saidKey, hidden: !saidNow, text: saidNow });
         // An internet access that was refused is answered anew here (J139): the error stays with its button, also when the form is drawn again.
@@ -250,17 +257,18 @@
         const way = h('div', { class: 'dm-row-wrap', 'data-export-denied': saidKey }, ...wayOf(form.denied));
         const tellDenied = (denied) => { form.denied = denied; const now = slots && slots.center.querySelector('[data-export-denied]'); if (now && now.getAttribute('data-export-denied') === saidKey) replace(now, ...wayOf(denied)); };
         const run = async () => {
-          runBtn.loading = true; tellDenied(null);
-          if (/^model-drawings(-svg|-dxf)?$/.test(form.format)) { work = new AbortController(); stopBtn.hidden = false; }
+          // The format as it was asked for: another may be chosen while the file is made, and the file is still the one asked for.
+          const format = fmt.id; const work = /^model-drawings(-svg|-dxf)?$/.test(format) ? new AbortController() : null; const job = form.job = { key: saidKey, work };
+          runBtn.loading = true; stopBtn.hidden = !work; tellDenied(null);
           try {
-            const options = form.format === 'csv' ? (form.profile === 'excel-sv' ? { delimiter: ';', decimal: 'comma', bom: true } : { delimiter: ',', decimal: 'point', bom: false }) : {};
+            const options = format === 'csv' ? (form.profile === 'excel-sv' ? { delimiter: ';', decimal: 'comma', bom: true } : { delimiter: ',', decimal: 'point', bom: false }) : {};
             const onlySelected = scopeSel && scopeSel.value === 'selection' && selected ? { only: selected.rowids } : scopeSel && scopeSel.value === 'visible' ? { only: await D.require('data/shown').rowids(ds.id) } : null;
             if (onlySelected && !onlySelected.only.length) throw Object.assign(new Error(t('export.scope.visible.none')), { told: true });
-            const exportOptions = Object.assign(options, isSheet && sheet ? sheet.choice : {}, form.dxf ? form.dxf.state : {}, mesh || {}, form.format === 'model-storeys' ? { leaveStoreys: D.require('ui/share/storey-list').leaving(ds) } : form.format === 'model-bip' ? D.require('ui/share/bip-note').options(ds) : form.format === 'model-landxml' ? D.require('ui/share/landxml-list').options(ds) : {}, { filename: withExtension(filename.value.trim(), fmt.ext) }, work ? { signal: work.signal } : {});
+            const exportOptions = Object.assign(options, isSheet && sheet ? sheet.choice : {}, form.dxf ? form.dxf.state : {}, mesh || {}, format === 'model-storeys' ? { leaveStoreys: D.require('ui/share/storey-list').leaving(ds) } : format === 'model-bip' ? D.require('ui/share/bip-note').options(ds) : format === 'model-landxml' ? D.require('ui/share/landxml-list').options(ds) : {}, { filename: withExtension(filename.value.trim(), fmt.ext) }, work ? { signal: work.signal } : {});
             // The personal data the card names, replaced or taken out in the copy when the person has chosen it (K32).
             const cleaned = await D.require('ui/share/personal-note').transform(ds, fmt, form.personal.choice);
             if (cleaned) exportOptions.filename = await D.require('data/share-scan').inWords(ds, cleaned, exportOptions.filename);
-            const { blob, filename: name, note } = cleaned && fmt.selection ? await cleanedPart(ds, cleaned, exportOptions) : onlySelected || cleaned ? await D.require('data/share-scan').exportCopy(ds, form.format, Object.assign({}, cleaned, onlySelected), exportOptions) : await services.exporter.exportDataset(ds.id, form.format, exportOptions);
+            const { blob, filename: name, note } = cleaned && fmt.selection ? await cleanedPart(ds, cleaned, exportOptions) : onlySelected || cleaned ? await D.require('data/share-scan').exportCopy(ds, format, Object.assign({}, cleaned, onlySelected), exportOptions) : await services.exporter.exportDataset(ds.id, format, exportOptions);
             services.files.download(blob, name);
             store.set({ lastExport: { at: Date.now(), datasetId: ds.id } });
             shell.log(t('export.done', { name }) + ` (${i18n.formatBytes(blob.size)})`, 'ok');
@@ -277,10 +285,13 @@
             // An error the person can mend says itself what is lacking (`told`); any other says that something went wrong.
             else { if (consentWay.refused(err)) tellDenied({ key: saidKey, text: message }); shell.log(message, 'error'); ui.toast.show(err && err.told ? message : t('common.error') + ': ' + message, { kind: 'error' }); }
           }
-          runBtn.loading = false; work = null; stopBtn.hidden = true;
+          // The form may have been drawn again meanwhile: the buttons that are there now are let go.
+          runBtn.loading = false; stopBtn.hidden = true; if (form.job !== job) return; form.job = null;
+          const now = slots && slots.center.querySelector(`[data-export-run="${CSS.escape(saidKey)}"]`); if (now) { /** @type {any} */ (now).loading = false; slots.center.querySelector('[data-export-cancel]').hidden = true; }
         };
         form.run = run;
-        const runBtn = ui.button({ title: t('tip.export.run'), label: t('export.run'), icon: 'download', variant: 'primary', 'data-course': 'export', onClick: run });
+        const runBtn = ui.button({ title: t('tip.export.run'), label: t('export.run'), icon: 'download', variant: 'primary', 'data-course': 'export', 'data-export-run': saidKey, onClick: run });
+        const mine = form.job && form.job.key === saidKey ? form.job : null; runBtn.loading = !!mine; stopBtn.hidden = !(mine && mine.work);
         return h('div', { class: 'dm-card dm-stack' },
           h('div', { class: 'dm-form-grid' }, formatSel, scopeSel, form.format === 'csv' ? profileSel : null, filename),
           without ? h('p', { class: 'dm-help dm-small', 'data-export-without': '', text: t('export.without.places') }) : null,
@@ -307,6 +318,8 @@
           fmt.kind === 'model' && /^ifc(zip)?$/.test(fmt.ext) ? D.require('ui/share/picture-note').create(ds, fmt.ext === 'ifczip') : null,
           D.require('ui/share/file-note').FORMATS.includes(form.format) ? D.require('ui/share/file-note').create(ds) : null,
           D.require('ui/share/personal-note').create(ds, fmt, form.personal),
+          // The steps in Rita that are not approved are not in the file (P-3182).
+          D.require('ui/share/unapproved-note').create(ctx, ds),
           h('div', { class: 'dm-row' }, runBtn, stopBtn), way, said);
       }
 
@@ -316,6 +329,24 @@
           const state = store.get();
           const ds = state.datasets.find((d) => d.id === state.selectedId);
           return !ds ? [{ id: 'export:data', label: t('palette.export.any'), off: t('palette.off.dataset'), group: t('palette.group.export'), icon: 'file-output' }] : [{ id: 'export:data', label: t('palette.export.data', { name: ds.name }), group: t('palette.group.export'), icon: 'file-output', run: () => { tab = 'data'; shell.activate('exportera'); } }];
+        });
+      }
+
+      // Command palette: every format of the dataset chosen, and every template of Dokument (B-439).
+      if (ctx.palette) {
+        const lead = t('export.palette', { format: '' });
+        const command = (/** @type {any} */ f, /** @type {any} */ ds) => ({ id: 'export:format:' + f.id, label: t('export.palette', { format: t(f.key) }), lead, group: t('palette.group.export'), icon: 'file-output', keywords: [t('mode.exportera'), f.ext], place: f.kind ? 98 : 99, hint: ds ? ds.name : '', off: !ds ? t('palette.off.dataset') : f.unavailable ? t(f.unavailable) : '',
+          run: () => { store.set({ openExport: { datasetId: ds.id, format: f.id } }); return shell.activate('exportera'); } });
+        ctx.palette.register(async () => {
+          const state = store.get(); const ds = state.datasets.find((d) => d.id === state.selectedId);
+          if (!ds) return exporter.FORMATS.filter((f) => !f.kind && !f.issues && !f.from && !f.has && !f.land).map((f) => command(f, null));
+          const chosen = D.require('data/selection').get();
+          const places = await exporter.geometrySource(ds.id).catch(() => null);
+          return exporter.formatsFor(ds, { selection: !!(chosen && chosen.datasetId === ds.id), geometry: !!places }).map((f) => command(f, ds));
+        });
+        ctx.palette.register(async () => {
+          const list = await D.ensure(['docgen'], () => D.require('docgen/documents')).then((d) => d.list()); const head = t('doc.palette', { name: '' });
+          return list.map((/** @type {any} */ d) => ({ id: 'document:' + d.id, label: t('doc.palette', { name: d.name }), lead: head, hint: d.description || '', group: t('doc.tab.documents'), icon: 'file-text', keywords: [t('mode.exportera'), t('doc.template')], run: () => { store.set({ pendingDocument: { templateId: d.id } }); return shell.activate('exportera'); } }));
         });
       }
 

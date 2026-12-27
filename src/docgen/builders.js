@@ -70,21 +70,31 @@ pre.lang-output { background: #f7f8fa; border: 1px solid #e1e4e9; } pre.lang-err
     }
 
     // ---- Markdown ----
+    /** What would be a tag, a link, a picture or a link's definition in another reader stays the characters it is. @param {string} s */
+    const bareMd = (s) => { const x = s.replace(/<(?=[a-z/!?])/gi, '\\<'); return /\]\s*[([:]/.test(x) ? x.replace(/[[\]]/g, '\\$&') : x; };
+    /** A link that may be followed: the web and mail, and a place beside the document. */
+    const goodMd = (link) => /^(https?:|mailto:)/i.test(link) || /^[\w./#%?=~-]+$/.test(link);
     function runsMd(runs) {
-      return runs.map((r) => { let s = r.text.replace(/([*_`\\])/g, '\\$1'); if (r.code) s = '`' + r.text + '`'; if (r.bold) s = `**${s}**`; if (r.italic) s = `*${s}*`; if (r.link) s = `[${s.replace(/[[\]]/g, '\\$&')}](${r.link})`; return s; }).join('');
+      return runs.map((r) => {
+        const link = r.link && goodMd(r.link); const text = String(r.text).replace(/\s*[\r\n]+\s*/g, ' ');
+        let s = text.replace(/([*_`\\])/g, '\\$1'); s = link ? s.replace(/[[\]<]/g, '\\$&') : bareMd(s);
+        if (r.code) s = '`' + text.replace(/`/g, "'") + '`'; if (r.bold) s = `**${s}**`; if (r.italic) s = `*${s}*`; return link ? `[${s}](${r.link.replace(/[\s<>()]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))})` : s;
+      }).join('');
     }
+    /** Runs that begin a line of their own: what would make it a heading, a list, a quote or a rule is escaped. @param {any[]} runs */
+    const lineMd = (runs) => { const s = runsMd(runs); return runs[0] && Object.keys(runs[0]).length === 1 ? s.replace(/^(\s*)(#{1,6}(?=\s|$)|[+-](?=[\s-]|$)|>|~~~)/, '$1\\$2').replace(/^(\s*\d+)([.)])(?=\s|$)/, '$1\\$2') : s; };
     function toMarkdown(ast) {
       const figures = {}; let n = 0;
       const out = [];
       for (const b of ast.blocks) {
         if (b.type === 'heading') out.push(`${'#'.repeat(b.level)} ${runsMd(b.runs)}\n`);
-        else if (b.type === 'paragraph') out.push(runsMd(b.runs) + '\n');
-        else if (b.type === 'list') out.push(b.items.map((it, i) => `${b.ordered ? (i + 1) + '.' : '-'} ${runsMd(it)}`).join('\n') + '\n');
+        else if (b.type === 'paragraph') out.push(lineMd(b.runs) + '\n');
+        else if (b.type === 'list') out.push(b.items.map((it, i) => `${b.ordered ? (i + 1) + '.' : '-'} ${lineMd(it)}`).join('\n') + '\n');
         else if (b.type === 'table') {
           // A line break would end the row.
-          const cell = (c) => String(c).replace(/\|/g, '\\|').replace(/\r\n?|\n/g, '<br>');
-          out.push(`| ${b.columns.map(cell).join(' | ')} |\n| ${b.columns.map((c, i) => (b.numeric && b.numeric[i] ? '---:' : '---')).join(' | ')} |\n${b.rows.map((r, n) => `| ${r.map((c, i) => cell(linkedOf(b, n, i) ? runsMd(linkedOf(b, n, i)) : c)).join(' | ')} |`).join('\n')}\n${b.caption ? '\n*' + b.caption + '*\n' : ''}`);
-        } else if (b.type === 'image') { n++; const path = `figures/fig-${n}.png`; figures[path] = new Uint8Array(b.png); out.push(`![${String(b.alt || b.caption || '').replace(/[[\]\\]/g, '\\$&')}](${path})\n`); }
+          const cell = (c, made) => (made ? String(c) : bareMd(String(c).replace(/\\(?=[!-/:-@[-`{-~])/g, '\\\\').replace(/`/g, '\\`'))).replace(/\|/g, '\\|').replace(/\r\n?|\n/g, '<br>');
+          out.push(`| ${b.columns.map((c) => cell(c)).join(' | ')} |\n| ${b.columns.map((c, i) => (b.numeric && b.numeric[i] ? '---:' : '---')).join(' | ')} |\n${b.rows.map((r, n) => `| ${r.map((c, i) => (linkedOf(b, n, i) ? cell(runsMd(linkedOf(b, n, i)), true) : cell(c))).join(' | ')} |`).join('\n')}\n${b.caption ? '\n*' + runsMd([{ text: b.caption }]) + '*\n' : ''}`);
+        } else if (b.type === 'image') { n++; const path = `figures/fig-${n}.png`; figures[path] = new Uint8Array(b.png); out.push(`![${String(b.alt || b.caption || '').replace(/[[\]\\<]/g, '\\$&').replace(/\s+/g, ' ')}](${path})\n`); }
         else if (b.type === 'code') out.push('```' + (b.language && b.language !== 'output' && b.language !== 'error' ? b.language : '') + '\n' + String(b.text).replace(/```/g, '` ` `') + '\n```\n');
         else if (b.type === 'rule') out.push('---\n');
         else if (b.type === 'pagebreak') out.push('<div style="page-break-after: always"></div>\n');

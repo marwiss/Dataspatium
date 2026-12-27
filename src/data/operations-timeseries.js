@@ -10,10 +10,9 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('data/operations-timeseries', ['data/operations', 'data/types', 'data/code-steps'], (ops, types, codeSteps) => {
-    const { define, q, lit } = ops;
+    const { define, q, lit, rstr, remark } = ops;
     const NUMERIC = ['integer', 'number'];
     const PERIOD = /period|tid|time|datum|date|ar$|^ar|year|manad|månad|kvartal|quarter/i;
-    const rstr = (s) => JSON.stringify(String(s));
     const list = (v) => (Array.isArray(v) ? v : (v ? [v] : []));
     const count = async (ctx) => Number((await ctx.engine.exec('select count(*) from data'))[0].values[0][0]);
     const partition = (groups) => (groups.length ? `partition by ${groups.map(q).join(', ')} ` : '');
@@ -124,7 +123,7 @@
         const groups = list(p.groups);
         const k = p.compare === 'year' ? 'dm_periods_per_year(df[[' + rstr(p.period) + ']])' : '1';
         const prev = `dplyr::lag(.data[[${rstr(p.column)}]], ${k})`;
-        return `df <- df |> dplyr::arrange(.data[[${rstr(p.period)}]])${rBy(groups)} |> dplyr::mutate(${q(p.name)} = ${p.mode === 'absolute' ? `.data[[${rstr(p.column)}]] - ${prev}` : `(.data[[${rstr(p.column)}]] - ${prev}) * 100 / ${prev}`})${rUn(groups)}`;
+        return `df <- df |> dplyr::arrange(.data[[${rstr(p.period)}]])${rBy(groups)} |> dplyr::mutate(${rstr(p.name)} = ${p.mode === 'absolute' ? `.data[[${rstr(p.column)}]] - ${prev}` : `(.data[[${rstr(p.column)}]] - ${prev}) * 100 / ${prev}`})${rUn(groups)}`;
       },
     });
 
@@ -148,7 +147,7 @@
       toSQL(p) { return sqlFrom(p.name, 'number', this.select(p)); },
       toR(p) {
         const groups = list(p.groups);
-        return `df <- df${rBy(groups)} |> dplyr::mutate(${q(p.name)} = .data[[${rstr(p.column)}]] * 100 / mean(.data[[${rstr(p.column)}]][startsWith(as.character(dm_period(.data[[${rstr(p.period)}]])), ${rstr(String(p.base).trim())})], na.rm = TRUE))${rUn(groups)}`;
+        return `df <- df${rBy(groups)} |> dplyr::mutate(${rstr(p.name)} = .data[[${rstr(p.column)}]] * 100 / mean(.data[[${rstr(p.column)}]][startsWith(as.character(dm_period(.data[[${rstr(p.period)}]])), ${rstr(String(p.base).trim())})], na.rm = TRUE))${rUn(groups)}`;
       },
     });
 
@@ -169,7 +168,7 @@
       toR(p) {
         const groups = list(p.groups);
         const w = Math.max(2, Math.trunc(Number(p.window) || 3));
-        return `df <- df |> dplyr::arrange(.data[[${rstr(p.period)}]])${rBy(groups)} |> dplyr::mutate(${q(p.name)} = as.numeric(stats::filter(.data[[${rstr(p.column)}]], rep(1 / ${w}, ${w}), sides = ${p.centered ? 2 : 1})))${rUn(groups)}`;
+        return `df <- df |> dplyr::arrange(.data[[${rstr(p.period)}]])${rBy(groups)} |> dplyr::mutate(${rstr(p.name)} = as.numeric(stats::filter(.data[[${rstr(p.column)}]], rep(1 / ${w}, ${w}), sides = ${p.centered ? 2 : 1})))${rUn(groups)}`;
       },
     });
 
@@ -223,7 +222,7 @@
         result.tmp.terminate();
         return { rows: result.rowCount, columns: result.columns.map((c) => c.name), sample: result.sample, log: result.log };
       },
-      toSQL: (p) => ['-- ' + D.t('code.step.sql.note', { lang: 'R' })].concat(seasonalCode(p).split('\n').map((l) => '-- ' + l)),
+      toSQL: (p) => ['-- ' + D.t('code.step.sql.note', { lang: 'R' })].concat(remark('-- ', seasonalCode(p))),
       toR: (p) => `df <- (${seasonalCode(p)})(df)`,
     });
 

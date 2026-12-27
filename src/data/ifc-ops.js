@@ -31,7 +31,6 @@
       const libraries = await typeLibrary.forChanges(steps, (/** @type {number} */ beside) => sizes.python(size, sizes.LIMITS.change, beside));
       return { file: await whole(engine), libraries };
     }
-    const lines = (prefix, text) => String(text).split('\n').map((l) => prefix + l);
 
     /** The model dataset of the operation (IFC, not DXF). */
     async function modelOf(ctx) {
@@ -68,8 +67,8 @@
         const info = res.info || {};
         return { rows: Number(info.elements) || 0, log: res.log, note: D.t('op.ifc_python.preview', { elements: Number(info.elements) || 0, entities: Number(info.entities) || 0, kb: Math.round(res.bytes.byteLength / 1024) }) };
       },
-      toSQL: (p) => ['-- ' + D.t('op.ifc.code.note')].concat(lines('-- ', p.code)),
-      toR: (p) => ['# ' + D.t('op.ifc.code.note')].concat(lines('# ', p.code)).join('\n'),
+      toSQL: (p) => ['-- ' + D.t('op.ifc.code.note')].concat(ops.remark('-- ', p.code)),
+      toR: (p) => ['# ' + D.t('op.ifc.code.note')].concat(ops.remark('# ', p.code)).join('\n'),
     });
 
     /** A table's values into the model: attributes and "Set.Property" columns, rows matched on the key column (GlobalId). */
@@ -90,8 +89,8 @@
         const info = res.info || {};
         return { rows: Number(info.changed) || 0, log: res.log, note: D.t('op.ifc_apply_table.preview', { changed: Number(info.changed) || 0, rows: Number(info.rows) || 0 }) };
       },
-      toSQL: (p) => ['-- ' + D.t('op.ifc_apply_table.code', { table: p.table, key: p.key || 'guid' })],
-      toR: (p) => '# ' + D.t('op.ifc_apply_table.code', { table: p.table, key: p.key || 'guid' }),
+      toSQL: (p) => [ops.remark('-- ', D.t('op.ifc_apply_table.code', { table: p.table, key: p.key || 'guid' }))],
+      toR: (p) => ops.remark('# ', D.t('op.ifc_apply_table.code', { table: p.table, key: p.key || 'guid' })),
     });
 
     const parseChanges = (text) => { const ops = typeof text === 'string' ? JSON.parse(text) : text; if (!Array.isArray(ops)) throw new Error(D.t('op.err.step.noresult')); return ops; };
@@ -160,8 +159,8 @@
       },
       // The refusal in apply, whose failure rolls the step back and takes it off the undo stack.
       async apply(ctx) { const info = (ctx._ifc && ctx._ifc.info) || {}; refuseExpress(info); const out = await take(ctx); await guidMoves.record(ctx, info.guid_changes); return Object.assign(out, { report: info, created: (info.created || []).length, deleted: (info.deleted || []).length }); },
-      toSQL: (p) => ['-- ' + D.t('op.ifc_changeset.note')].concat(lines('-- ', p.changes)),
-      toR: (p) => ['# ' + D.t('op.ifc_changeset.note')].concat(lines('# ', p.changes)).join('\n'),
+      toSQL: (p) => ['-- ' + D.t('op.ifc_changeset.note')].concat(ops.remark('-- ', p.changes)),
+      toR: (p) => ['# ' + D.t('op.ifc_changeset.note')].concat(ops.remark('# ', p.changes)).join('\n'),
     });
     /**
      * The model's responsible party from its own form (ui/bearbeta/party): the operation set_responsible_party (ai/write-tools partyOp,

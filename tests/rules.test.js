@@ -78,4 +78,18 @@
     for (const id of created) { try { await datasets.remove(id); } catch (_err) { /* ignore */ } }
     assert.ok(true);
   });
+
+  test('rules: a rule that never ends is stopped beside the dataset, and the others are tried', async (assert) => {
+    const datasets = D.require('data/datasets'); const rules = D.require('data/rules'); const t = D.require('ui/i18n').t; const was = rules.limits.sql; rules.limits.sql = 1500;
+    const meta = await datasets.create({ name: 'Regelprov långsam', columns: [{ name: 'txt', type: 'text' }], rows: [['a'.repeat(45) + '!'], ['kort'], [null]] });
+    try {
+      const { engine } = await datasets.ensureOpen(meta.id); await engine.run("update data set txt = 'inte sparad' where txt = 'kort'");
+      const bad = [{ id: 'a', type: 'regex', column: 'txt', pattern: '^(a+)+$' }, { id: 'b', type: 'sql', expression: "txt regexp '^(a+)+$'" }, { id: 'c', type: 'sql', expression: '(with recursive r(x) as (select 1 union all select x + 1 from r) select count(*) from r) > 0' }];
+      const { results } = await rules.run(meta.id, bad.concat([{ id: 'd', type: 'notnull', column: 'txt' }, { id: 'e', type: 'regex', column: 'txt', pattern: '^[a-z! ]+$' }, { id: 'f', type: 'sql', expression: "txt regexp 'sparad' or txt is null" }]), { quiet: true });
+      assert.deepEqual(results.map((/** @type {any} */ r) => r.error || r.failures), [t('rules.err.slow'), t('rules.err.slow'), t('rules.err.slow'), 1, 0, 1]);
+      assert.equal((await datasets.ensureOpen(meta.id)).engine, engine, 'the dataset stands open as it did'); assert.equal(await datasets.count(meta.id, { search: 'inte sparad' }), 1, 'and what was not saved is there');
+      const from = performance.now(); await rules.run(meta.id, bad, { quiet: true }); assert.ok(performance.now() - from < 1000, 'known until the content is another');
+    } finally { rules.limits.sql = was; await datasets.remove(meta.id); }
+    return 'ok';
+  }, 60000);
 })();

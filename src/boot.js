@@ -316,6 +316,7 @@
     'src/data/cde-lists.js',
     'src/ui/datasets/server-send.js',
     'src/ui/shell/dataset-list.js',
+    'src/ui/components/search-scope.js',
     'src/ui/shell/command-palette.js',
     'src/ui/datasets/server-commands.js',
     'src/ui/shell/course.js',
@@ -465,7 +466,7 @@
       'src/data/dxf-geo.js',
       'src/data/model-surfaces.js',
       'src/data/model-size.js',
-      'src/data/model.js', 'src/data/model-drafts.js',
+      'src/data/model.js', 'src/data/model-drafts.js', 'src/ui/share/unapproved-note.js',
       'src/data/model-parties.js',
       'src/data/element-standing.js',
       'src/data/counted-once.js', 'src/data/loin-model.js', 'src/data/loin-review.js', 'src/data/loin-stale.js',
@@ -594,7 +595,7 @@
       'src/ui/share/issue-review.js',
       'src/ui/share/review.js',
       'src/ui/share/georef-note.js',
-      'src/ui/share/picture-note.js', 'src/ui/share/unapproved-note.js', 'src/ui/share/file-note.js', 'src/ui/share/personal-note.js',
+      'src/ui/share/picture-note.js', 'src/ui/share/file-note.js', 'src/ui/share/personal-note.js',
       'src/ui/share/dxf-choices.js', 'src/ui/share/bonsai-note.js', 'src/ui/share/portal-note.js', 'src/ui/share/bip-note.js',
       'src/ui/share/mesh-choices.js',
       'src/ui/share/shape-losses.js',
@@ -1438,6 +1439,7 @@
     { name: 'junction', needs: ['road', 'bearbeta'], scripts: ['src/data/junction.js', 'src/data/junction-steps.js', 'src/data/junction-redraw.js', 'src/ui/bearbeta/junction-form.js'] },
     { name: 'soka', needs: ['draw'], scripts: [
       'src/ui/soka/query-tab.js',
+      'src/ui/soka/hits.js',
       'src/ui/modes/soka.js',
     ] },
     { name: 'ai', needs: ['bearbeta', 'ai-tools', 'share', 'engines'], scripts: [
@@ -1952,7 +1954,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.8.4-20261227-0432';
+  const BUILD = 'dataspatium-0.8.5-20261227-0435';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

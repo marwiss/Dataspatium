@@ -71,7 +71,7 @@
       /** The field of each parameter, for what is missing in it. @type {Record<string, any>} */
       const fieldOf = {};
       const previewEl = h('div', { class: 'dm-op-preview dm-help' });
-      let previewTimer = 0;
+      let previewTimer = 0; let previewed = 0;
       // Fields an operation can fill from the chosen column (op.defaults), until the user edits them.
       const inputs = {}; const touched = new Set();
       function applyDefaults() {
@@ -212,12 +212,15 @@
 
       const lastLine = (text) => { const lines = String(text).trim().split('\n'); return lines[lines.length - 1] || String(text); };
       async function runPreview() {
+        // A slow answer to what the fields held before is not shown over a later one.
+        const mine = ++previewed;
         if (!op.preview) { previewEl.textContent = ''; return; }
         if (missing().length) { previewEl.textContent = t('op.preview.incomplete'); return; }
         if (broken().length) { previewEl.textContent = wholeText(); return; }
         previewEl.textContent = t('common.loading');
         try {
           const res = await recipes.preview(options.datasetId, op.id, values);
+          if (mine !== previewed) return;
           // A code step previews the resulting table (its first rows); other operations the rows affected.
           const parts = res.columns
             ? [h('span', { text: t('op.preview.result.rows', { n: i18n.formatNumber(res.rows || 0), c: i18n.formatNumber(res.columns.length) }) })]
@@ -235,7 +238,7 @@
           // A step on a model says what came out in a sentence of its own.
           if (res.note) parts.push(h('p', { class: 'dm-help', text: String(res.note) }));
           replace(previewEl, parts);
-        } catch (err) { previewEl.textContent = t('op.preview.error', { message: lastLine(wordsOf(err)) }); }
+        } catch (err) { if (mine === previewed) previewEl.textContent = t('op.preview.error', { message: lastLine(wordsOf(err)) }); }
       }
       // Operations that run code preview on request only (the engines are slow and the code is being typed).
       function schedulePreview() { if (op.manualPreview) return; clearTimeout(previewTimer); previewTimer = setTimeout(runPreview, 300); }

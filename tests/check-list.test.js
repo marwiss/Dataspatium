@@ -84,6 +84,21 @@
     return 'ok';
   }, 120000);
 
+  test('check list: a check that breaks is told of in the app\'s words beside its question, not in the program\'s (P-3184)', async (assert) => {
+    await D.ensure(['kontrollera']); const p = await start(); const { shell } = p; const raw = 'Error: no such table: _entities at step 7';
+    try {
+      const ds = await model('Trasiga huset'); await waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 5000, 'the dataset'); shell.store.set({ selectedId: ds.id }); await shell.activate('kontrollera');
+      await waitFor(() => p.see('[data-check-row="health"]'), 20000, 'the list'); await p.press('[data-check-open="health"]');
+      const el = /** @type {any} */ (await waitFor(() => Array.from(p.root.querySelectorAll('.dm-right *')).find((x) => /** @type {any} */ (x).check && /** @type {any} */ (x).check.run), 20000, 'the card with its check'));
+      Object.defineProperty(el, 'check', { configurable: true, value: Object.assign({}, el.check, { ready: Promise.resolve(), run: async () => raw }) });
+      if (shell.closeSheets) shell.closeSheets();
+      await p.press('[data-check-ask="file"]'); const asked = () => p.root.querySelector('[data-check-asked="file"]');
+      await waitFor(() => asked() && asked().getAttribute('data-check-answer') === 'failed', 30000, 'the answer');
+      const said = asked().querySelector('[data-check-said]').textContent; assert.equal(said, t('checks.ask.failed')); assert.ok(!said.includes('table') && said !== 'checks.ask.failed', said);
+    } finally { await p.leave(); await clean(); }
+    return 'ok';
+  }, 60000);
+
   test('check list: the checks in groups with state and day, those chosen run in order, and the place in the list is kept (P-1231)', async (assert) => {
     await D.ensure(['kontrollera']); const p = await start(); const { shell } = p; const row = (id) => p.see(`[data-check-row="${id}"]`); const state = (id) => row(id) && row(id).getAttribute('data-check-state');
     try {

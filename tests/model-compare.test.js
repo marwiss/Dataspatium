@@ -58,6 +58,24 @@
     return 'ok';
   });
 
+  test('model compare: the attributes a class has of its own are compared too, in metres whatever the file\'s unit: a door\'s width, a window\'s panes, a storey\'s level (P-3187)', async (assert) => {
+    const made = []; const run = async (text, name) => { const m = await importer.run(new File([text], name + '.ifc'), { format: 'model' }, null, name); made.push(m.id); return m; };
+    try {
+      const text = D.require('tests/fixtures/drawing-house').ifcText({}); const put = (s, from, to) => { assert.ok(s.includes(from), from); return s.replace(from, to); };
+      const was = await run(text, 'D\u00f6rrar f\u00f6re');
+      const now = await run(put(put(put(put(text, ",'D1',2.1,0.9,.DOOR.,.SINGLE_SWING_LEFT.", ",'D1',2.1,1.0,.GATE.,.SINGLE_SWING_RIGHT."), ",'F1',1.2,1.2,.WINDOW.,.SINGLE_PANEL.", ",'F1',1.2,1.2,.WINDOW.,.DOUBLE_PANEL_VERTICAL."), ".ELEMENT.,2.8)", ".ELEMENT.,3.1)"), ".ELEMENT.,0.)", ".ELEMENT.,0.00001)"), 'D\u00f6rrar nu');
+      const d = await modelDiff.diff(now.id, { datasetId: was.id }); const of = (typ) => Object.fromEntries((d.changed.find((e) => e.typ === typ) || { fields: [] }).fields.map((f) => [f.name, [f.here, f.there]]));
+      const m = (v) => D.require('ui/i18n').formatNumber(v, { maximumFractionDigits: 4 }) + ' m';
+      assert.deepEqual(of('IfcDoor'), { OverallWidth: [m(1), m(0.9)], OperationType: ['SINGLE_SWING_RIGHT', 'SINGLE_SWING_LEFT'], PredefinedType: ['GATE', 'DOOR'] });
+      assert.deepEqual(of('IfcWindow'), { PartitioningType: ['DOUBLE_PANEL_VERTICAL', 'SINGLE_PANEL'] });
+      assert.deepEqual([d.counts.changed, of('IfcBuildingStorey')], [3, { Elevation: [m(3.1), m(2.8)] }], 'a hundredth of a millimetre is no change');
+      const words = D.require('data/diff-words'); assert.ok(words.nameOf('OverallWidth') === t('compare.name.OverallWidth') && words.nameOf('OverallWidth') !== 'OverallWidth', words.nameOf('OverallWidth'));
+      const own = (args, schema, unit) => ({ guid: 'x', fields: {}, own: D.require('analysis/schedule').ownAttributes('IFCDOOR', `'x',$,$,$,$,$,$,$,${args}`, { schema, units: { LENGTHUNIT: unit } }) });
+      assert.deepEqual(modelDiff.fieldsOf(own('2100.,900.,.DOOR.,$,$', 'IFC4', 'mm'), own('2.1,0.9', 'IFC2X3', 'm')), [], 'the same door in millimetres, and what only one schema has');
+    } finally { for (const id of made) await datasets.remove(id).catch(() => {}); }
+    return 'ok';
+  }, 60000);
+
   // Twenty like blocks two metres apart; their Tag and name say nothing.
   const blocks = (o = {}) => { const text = fixtures.ifcText({ walls: 2 }); const world = (/IFCGEOMETRICREPRESENTATIONCONTEXT\(\$,'Model',3,1\.E-05,(#\d+),/.exec(text) || [])[1]; const body = (/=IFCSHAPEREPRESENTATION\((#\d+),/.exec(text) || [])[1]; const out = []; let id = 800000; const add = (s) => { out.push(`#${++id}=${s};`); return '#' + id; }; const ids = [];
     for (let i = 0; i < 20; i++) {

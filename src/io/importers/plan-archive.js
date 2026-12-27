@@ -64,7 +64,8 @@
      */
     async function verify(map, entries) {
       const report = { ok: [], changed: [], missing: [], unchecked: [], extra: [] };
-      const listed = new Set(['metadata/PREMIS.xml']);
+      const listed = new Set(['metadata/PREMIS.xml']); const sums = new Map();
+      const sumOf = async (at, file) => { if (!sums.has(at)) sums.set(at, await sha256(file)); return sums.get(at); };
       for (const e of entries) {
         const label = e.location || e.name || '?';
         if (!e.location || e.location.startsWith('/') || e.location.split('/').includes('..')) { report.unchecked.push(label); continue; }
@@ -72,7 +73,7 @@
         const file = map.get(e.location);
         if (!file) { report.missing.push(label); continue; }
         if (!/^sha-?256$/i.test(e.algorithm) || !e.digest) { report.unchecked.push(label); continue; }
-        const same = (await sha256(file)) === e.digest && (e.size === null || e.size === file.size);
+        const same = (await sumOf(e.location, file)) === e.digest && (e.size === null || e.size === file.size);
         (same ? report.ok : report.changed).push(label);
       }
       for (const p of map.keys()) if (!listed.has(p) && !/^schemas\//i.test(p)) report.extra.push(p);
@@ -101,7 +102,9 @@
       let parsed;
       if (/\.gpkg$/i.test(planFile.name)) parsed = (await dpImp.readGeoPackage(planFile, Object.assign({}, options, { plan: true }), progress)).parsed;
       else { const r = await dpImp.read(planFile, options); parsed = { plan: r.plan, rows: r.rows, format: r.format }; }
-      const arkivpaket = { namn: root, kontrollerat: new Date().toISOString(), planfil: pathOf(planFile).split('/').slice(-2).join('/'), filer: entries.length, stammer: check.ok.length, andrade: check.changed, saknas: check.missing, okontrollerade: check.unchecked, ovriga: check.extra };
+      // Whether the plan that is shown is one of the files that match: the others may, without it.
+      const at = (Array.from(map).find(([, f]) => f === planFile) || [''])[0]; const provad = check.ok.includes(at) && !check.changed.includes(at) && !check.unchecked.includes(at);
+      const arkivpaket = { namn: root, planprovad: provad, kontrollerat: new Date().toISOString(), planfil: pathOf(planFile).split('/').slice(-2).join('/'), filer: entries.length, stammer: check.ok.length, andrade: check.changed, saknas: check.missing, okontrollerade: check.unchecked, ovriga: check.extra };
       return { map, root, parsed, planFile, arkivpaket };
     }
 

@@ -46,7 +46,7 @@
       let p = cache.get(file);
       if (!p) {
         p = (async () => {
-          const parts = {};
+          const parts = Object.create(null); // by names from the file
           if (/\.zip$/i.test(file.name)) {
             const entries = await zip.readZip(file);
             for (const [path, bytes] of Object.entries(entries)) {

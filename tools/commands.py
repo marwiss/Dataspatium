@@ -23,6 +23,10 @@ DOC = "kommandon.md"
 
 # What each argument is, in Swedish, by its English text in the register.
 SV = {
+    "the words to look for": "orden att söka efter",
+    "dataset ids or exact names, from list_datasets, or null for all": "datamängders id eller exakta namn, från list_datasets, eller null för alla",
+    "rows of each dataset (5)": "rader ur varje datamängd (5)",
+    "rows found": "rader som hittades",
     "only these files in the dataset, by name; null for all": "bara de här filerna i datamängden, med namn; null för alla",
     "the text's language; null for the app's. English is read alongside": "textens språk; null för appens. Engelska läses jämte",
     "how many points of the history, newest first (20, at most 100)": "hur många punkter i historiken, nyast först (20, högst 100)",

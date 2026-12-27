@@ -85,7 +85,7 @@
         h('div', { class: 'dm-form-grid' }, column, pattern, width, limit),
         h('div', { class: 'dm-stack-sm' }, h('span', { class: 'dm-label', text: t('viz.batch.formats') }), h('div', { class: 'dm-row-wrap' }, formatSwitches), h('p', { class: 'dm-help dm-xs', text: t('viz.batch.pptx.help') })),
         progress);
-      const ok = await overlays.dialog.open({ title: t('viz.batch.title'), help: 'visualisera', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t('viz.batch.run'), variant: 'primary', value: true, primary: true, check: () => { if (Object.values(formats).some(Boolean) && column.value) return true; overlays.toast.show(t('op.missing', { fields: t('viz.batch.formats') }), { kind: 'warn' }); return false; } }] });
+      const ok = await overlays.dialog.open({ title: t('viz.batch.title'), help: 'visualisera', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t('viz.batch.run'), variant: 'primary', value: true, primary: true, check: () => { const lacks = [column.value ? '' : t('viz.batch.column'), Object.values(formats).some(Boolean) ? '' : t('viz.batch.formats')].filter(Boolean); if (!lacks.length) return true; overlays.toast.show(t('op.missing', { fields: lacks.join(', ') }), { kind: 'warn' }); return false; } }] });
       if (ok !== true) return null;
       const chosen = Object.keys(formats).filter((f) => formats[f]);
       const fileFormats = chosen.filter((f) => f !== 'pptx');

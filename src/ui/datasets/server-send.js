@@ -140,7 +140,7 @@
         format.value = own.what === 'dataset' && formats.some((f) => f.id === own.format) ? own.format : (formats.find((f) => f.id === 'csv') || formats[0] || { id: '' }).id;
         // A format asked for by the caller (the control plan's *Skicka med modellen*), when the dataset can go in it.
         if (preset && formats.some((f) => f.id === preset)) { what.value = 'dataset'; format.value = preset; }
-        const unapproved = d.kind === 'model' ? await D.ensure(['share'], () => D.require('ui/share/unapproved-note').create(ctx, d, null)) : null; const pictures = h('div', { 'data-server-pictures': '' }); const pictureNote = d.kind === 'model' ? await D.ensure(['share'], () => D.require('ui/share/picture-note')) : null;
+        const unapproved = d.kind === 'model' ? await D.ensure(['model'], () => D.require('ui/share/unapproved-note').create(ctx, d, null)) : null; const pictures = h('div', { 'data-server-pictures': '' }); const pictureNote = d.kind === 'model' ? await D.ensure(['share'], () => D.require('ui/share/picture-note')) : null;
         const shown = () => {
           format.hidden = what.value === 'original';
           const goes = d.kind !== 'model' ? '' : what.value === 'original' ? 'model-original' : format.value;

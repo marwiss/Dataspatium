@@ -51,7 +51,7 @@
     async function get(id) { return BUILTINS.find((b) => b.id === id) || idb.getDocument(id); }
     async function save(doc) {
       const now = new Date().toISOString();
-      const record = { id: doc.id && !String(doc.id).startsWith('builtin-') ? doc.id : 'doc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: (doc.name || '').trim() || D.t('doc.untitled'), body: String(doc.body || ''), codebook: !!doc.codebook, findings: !!doc.findings, context: contextOf(doc.context), description: doc.description || '', createdAt: doc.createdAt || now, updatedAt: now };
+      const record = { id: doc.id && !String(doc.id).startsWith('builtin-') ? doc.id : 'doc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: (doc.name || '').trim() || D.t('doc.untitled'), body: String(doc.body || ''), codebook: !!doc.codebook, findings: !!doc.findings, controlplan: !!doc.controlplan, context: contextOf(doc.context), description: doc.description || '', createdAt: doc.createdAt || now, updatedAt: now };
       await idb.putDocument(record);
       notify();
       sync.broadcast('documents', 'saved', { id: record.id, name: record.name });
@@ -61,12 +61,12 @@
     sync.on((msg) => { if (msg.kind === 'documents') notify(); });
     function create(name, body) { return { id: null, name: name || '', body: body || D.t('doc.builtin.rapport.body'), codebook: false, description: '' }; }
     /** The template as a file. Its time is the template's own, so that a sync with GitHub writes no commit when nothing has changed. @param {any} doc */
-    function exportJson(doc) { return JSON.stringify({ format: FORMAT, name: doc.name, codebook: !!doc.codebook, findings: !!doc.findings, context: contextOf(doc.context) || undefined, description: doc.description || '', body: doc.body, app: 'Dataspatium', version: D.version, created: doc.updatedAt || doc.createdAt || new Date().toISOString() }, null, 2) + '\n'; }
+    function exportJson(doc) { return JSON.stringify({ format: FORMAT, name: doc.name, codebook: !!doc.codebook, findings: !!doc.findings, controlplan: doc.controlplan ? true : undefined, context: contextOf(doc.context) || undefined, description: doc.description || '', body: doc.body, app: 'Dataspatium', version: D.version, created: doc.updatedAt || doc.createdAt || new Date().toISOString() }, null, 2) + '\n'; }
     async function importJson(text) {
       let obj;
       try { obj = JSON.parse(String(text).replace(/^﻿/, '')); } catch (_e) { throw new Error(D.t('err.invalid.json')); }
       if (obj.format !== FORMAT || typeof obj.body !== 'string') throw new Error(D.t('doc.err.format', { format: FORMAT }));
-      return save({ name: obj.name || D.t('doc.imported.name'), body: obj.body, codebook: !!obj.codebook, findings: !!obj.findings, context: contextOf(obj.context), description: obj.description || '' });
+      return save({ name: obj.name || D.t('doc.imported.name'), body: obj.body, codebook: !!obj.codebook, findings: !!obj.findings, controlplan: !!obj.controlplan, context: contextOf(obj.context), description: obj.description || '' });
     }
 
     return { list, get, save, remove, create, exportJson, importJson, subscribe, BUILTINS, CONTEXTS, FORMAT };

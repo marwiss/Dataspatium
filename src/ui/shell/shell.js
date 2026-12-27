@@ -167,9 +167,9 @@
             left: basic.button({ label: t('shell.toggle.left'), icon: 'panel-left', 'icon-only': true, variant: 'ghost', pressed: 'true', 'data-panel-toggle': 'left', onClick: () => this.toggle('left') }),
             right: basic.button({ label: t('shell.toggle.right'), icon: 'panel-right', 'icon-only': true, variant: 'ghost', pressed: 'true', 'data-panel-toggle': 'right', onClick: () => this.toggle('right') }),
           };
-          // When the top bar is short of room (fitTopbar), the language, the text size and the theme, then the palette, go into one
-          // menu, so that the modes keep their room; under 1 100 px all four are there. The help stays in sight at every width (F692 a).
-          this.paletteBtn = basic.button({ label: t('palette.open'), icon: 'search', 'icon-only': true, variant: 'ghost', onClick: () => this.palette.open() });
+          // When the top bar is short of room (fitTopbar), the language, the text size and the theme, and last of all the palette, go into one
+          // menu, so that the modes keep their room; under 1 100 px the first three are there. The help stays in sight at every width (F692 a).
+          this.paletteBtn = basic.button({ label: t('palette.open'), icon: 'search', 'icon-only': true, variant: 'ghost', class: 'dm-tb-palette', onClick: () => this.palette.open() });
           this.helpBtn = basic.button({ label: t('shell.help'), icon: 'circle-help', 'icon-only': true, variant: 'ghost', onClick: () => this.showHelp() });
           this.moreBtn = /** @type {any} */ (h('dm-menu-button', { icon: 'more-horizontal', label: t('common.more'), 'icon-only': '', variant: 'ghost', class: 'dm-tb-narrow', 'data-topbar-more': '' }));
           const away = (el) => !el.getClientRects().length;
@@ -191,8 +191,8 @@
           this.setEngine('python', 'idle');
           // The tool row at the bottom, in the window's full width (F588 a): the active view's bar, docked or floating (B-149).
           this.toolRow = toolRowMod.create({ key: 'dataspatium.toolrow', watch: this.slots.center });
-          // The buttons that give way first (fit level 1) and then (level 3), see fitTopbar.
-          const wide = (el, level) => { el.classList.add('dm-tb-wide', 'dm-tb-fit' + level); return el; };
+          // The buttons that give way first (fit level 1), see fitTopbar.
+          const wide = (el) => { el.classList.add('dm-tb-wide', 'dm-tb-fit1'); return el; };
           this.el = h('div', { class: 'dm-shell', 'data-left': 'open', 'data-right': 'open', 'data-drawer': 'closed' },
             h('a', { class: 'dm-skip', href: '#dm-center', text: t('shell.skip'), onclick: (e) => { e.preventDefault(); this.slots.center.focus(); } }),
             (this.topbar = h('header', { class: 'dm-topbar' },
@@ -207,10 +207,10 @@
                 this.panelToggles.left,
                 this.panelToggles.right,
                 h('span', { class: 'dm-tb-sep', 'aria-hidden': 'true' }),
-                wide(this.paletteBtn, 3),
-                wide(this.langBtn, 1),
-                wide(this.textBtn, 1),
-                wide(this.themeBtn, 1),
+                this.paletteBtn,
+                wide(this.langBtn),
+                wide(this.textBtn),
+                wide(this.themeBtn),
                 this.helpBtn,
                 this.moreBtn))),
             (this.leftAside = h('aside', { class: 'dm-left', 'aria-label': t('shell.datasets') }, sheetClose('left'), this.slots.left, this.selectionFoot, h('dm-splitter', { for: 'left' }))),
@@ -275,11 +275,11 @@
         }
         /**
          * Fit the top bar to its width (F587 a), a step at a time until the modes have their room: 1 the language, the text size and the theme
-         * go into Fler alternativ, 2 the app's name gives way to its symbol, 3 the palette goes into the menu too, 4 the modes
+         * go into Fler alternativ, 2 the app's name gives way to its symbol, 3 the lines between the buttons go, 4 the modes
          * stand closer, 5 they show their names only, so that a window of 1 280 px still names them all (P-1505), 6 the modes show
          * their icons only, with the text on the active one, 7 the active one its name only, 8 the AI assistant
          * goes into the menu too, which is what the longest name lacks on a tablet held upright (P-2387), 9 the active one its icon with the name small
-         * under it, 10 the symbol and the lines between the buttons go, and under 900 px the assistant goes into the menu. The version stays at every width, so that a picture of the app always tells it.
+         * under it, 10 the symbol goes, and last the palette, the way to everything for who does not know Ctrl+K (B-439), goes into the menu. The version stays at every width, so that a picture of the app always tells it.
          * Whatever still does not fit scrolls, and the row's edges say so. Under 1 100 px every mode has its name under its icon, on a row of
          * their own under the buttons (P-2401): there the steps are for the buttons alone, when they lack room beside the version. When the modes' own row is too long for its names
          * (a large text, a long language, a wide typeface) the names stand closer (dm-fit-modes-1) and then a little smaller (-2), if that shows
@@ -369,6 +369,12 @@
             if (!acted && frames++ < 300) requestAnimationFrame(find); else for (const x of EVENTS) removeEventListener(x, stop, { capture: true });
           };
           let at = 0; requestAnimationFrame(find);
+        }
+        /** The left panel open, with a row of it in view and in focus. @param {string} selector @returns {HTMLElement|null} */
+        showLeft(selector) {
+          if (this.el.getAttribute('data-left') === 'closed') this.toggle('left');
+          const row = /** @type {HTMLElement|null} */ (this.slots.left.querySelector(selector)); if (!row) return null;
+          const main = /** @type {HTMLElement} */ (row.querySelector('button') || row); row.scrollIntoView({ block: 'center' }); main.focus({ preventScroll: true }); return main;
         }
         /** Hantera's page for flows and watches. */
         openFlows(tab) {
@@ -886,6 +892,9 @@
             const { blob } = await workspace.backup();
             files.download(blob, t('datasets.backup.file', { stamp: i18n.formatDateTime(new Date()).replace(/[: ]/g, '-') }));
             this.log(t('datasets.backup.done'), 'ok');
+            const models = this.store.get().datasets.filter((d) => d.kind === 'model');
+            const without = models.length ? await D.ensure(['model'], () => D.require('ui/share/unapproved-note').words(models)) : '';
+            if (without) { this.log(without, 'warn'); this.toast(without, { kind: 'warn', timeout: 12000 }); }
           } catch (err) { this.log(String((err && err.message) || err), 'error'); overlays.toast.show(t('common.error') + ': ' + ((err && err.message) || err), { kind: 'error' }); }
         }
 
@@ -1411,7 +1420,7 @@
         /** Commands always available in the palette: modes, datasets, the workspace, theme and help. */
         builtinCommands() {
           const state = this.store.get();
-          const cmds = shownModes().map((id) => ({ id: 'mode:' + id, label: t('palette.goto', { mode: t('mode.' + id) }), hint: t('mode.' + id + '.desc'), group: t('palette.group.modes'), icon: MODE_ICONS[id], run: () => this.activate(id) }));
+          const cmds = shownModes().map((id) => ({ id: 'mode:' + id, label: t('palette.goto', { mode: t('mode.' + id) }), lead: t('palette.goto', { mode: '|' }).split('|')[0], hint: t('mode.' + id + '.desc'), group: t('palette.group.modes'), icon: MODE_ICONS[id], place: 4, run: () => this.choose(id) }));
           const kinds = D.require('data/kinds');
           for (const d of state.datasets) {
             cmds.push({
@@ -1431,7 +1440,7 @@
               const s = this.store.get();
               const ds = s.datasets.find((d) => d.id === s.selectedId);
               const url = this.link(s.mode || 'hantera', ds ? (ds.shortName || ds.id) : '');
-              navigator.clipboard.writeText(url).then(() => this.toast(t('shell.link.copied'), { kind: 'ok' })).catch(() => this.toast(url, { kind: 'info', timeout: 15000 }));
+              return files.copyText(url).then(() => this.toast(t('shell.link.copied'), { kind: 'ok' }), () => this.toast(url, { kind: 'info', timeout: 15000 }));
             },
           });
           // Skanna QR-kod (P-222): a label's or a drawing's code opens its element or model here.
@@ -1445,6 +1454,8 @@
             const words = D.require('ui/find-words').of('setting', name).concat(name === 'country' ? D.require('data/country').PACKAGES.map((/** @type {any} */ c) => t('country.' + c.code)) : []);
             cmds.push({ id: 'setting:' + name, label: t(title), hint: t('shell.setting.hint'), group: t('palette.group.actions'), icon, keywords: [t('shell.settings')], words, run: () => this.openSetting(name) });
           }
+          // The rest of the workspace's page (Hantera).
+          for (const [name, icon] of [['backup', 'download'], ['restore', 'package']]) cmds.push({ id: 'setting:' + name, label: t('datasets.' + name), hint: t('shell.setting.hint'), group: t('palette.group.actions'), icon, keywords: [t('shell.settings')], run: () => this.openSetting(name) });
           cmds.push({ id: 'log', label: t('shell.log'), hint: t('shell.toggle.drawer'), group: t('palette.group.actions'), icon: 'panel-bottom', run: () => this.toggle('drawer') });
           cmds.push({ id: 'ai-log', label: t('ailog.title'), hint: t('ailog.tab.tip'), group: t('palette.group.actions'), icon: 'sparkles', run: () => this.showAiLog() });
           cmds.push({ id: 'help', label: t('shell.help'), hint: t('app.version', { version: D.version }), group: t('palette.group.actions'), icon: 'circle-help', run: () => this.showHelp() });
@@ -1478,7 +1489,7 @@
         /** The log as text, a line per event, to the clipboard. */
         copyLog() {
           const text = Array.from(this.logList.children, (li) => Array.from(li.children, (x) => x.textContent).join(' ')).join('\n');
-          return navigator.clipboard.writeText(text).then(() => this.toast(t('common.copied'), { kind: 'ok' })).catch(() => this.toast(t('shell.log.copy.failed'), { kind: 'warn' }));
+          return files.copyText(text).then(() => this.toast(t('common.copied'), { kind: 'ok' }), () => this.toast(t('shell.log.copy.failed'), { kind: 'warn' }));
         }
         showHelp() {
           // The handbook (ui/help) opens at the chapter of the active mode; the update check lives in its footer.

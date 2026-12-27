@@ -30,10 +30,10 @@
     + '</w:body></w:document>';
   const rel = (id, target, outside, kind = 'image') => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}" Target="${target}"${outside ? ' TargetMode="External"' : ''}/>`;
   /** A Word file with styles, lists, a note, pictures and links, one of each kind that is let through and one that is not. */
-  const word = async () => new Uint8Array(await (await D.require('platform/storage/zip').createZip({
+  const word = async (start = '3', format = 'lowerLetter') => new Uint8Array(await (await D.require('platform/storage/zip').createZip({
     '[Content_Types].xml': '<Types/>', 'word/document.xml': TEXT, 'docProps/core.xml': '<cp:coreProperties xmlns:cp="c" xmlns:dc="d"><dc:creator>Hemlig Författare</dc:creator></cp:coreProperties>',
     'word/styles.xml': `<w:styles ${NS}>${[1, 2].map((n) => `<w:style w:type="paragraph" w:styleId="Rubrik${n}"><w:name w:val="heading ${n}"/></w:style>`).join('')}</w:styles>`,
-    'word/numbering.xml': `<w:numbering ${NS}><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="-"/></w:lvl><w:lvl w:ilvl="1"><w:numFmt w:val="bullet"/></w:lvl></w:abstractNum><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="3"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="%1)"/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>`,
+    'word/numbering.xml': `<w:numbering ${NS}><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="-"/></w:lvl><w:lvl w:ilvl="1"><w:numFmt w:val="bullet"/></w:lvl></w:abstractNum><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="${start}"/><w:numFmt w:val="${format}"/><w:lvlText w:val="%1)"/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>`,
     'word/footnotes.xml': `<w:footnotes ${NS}><w:footnote w:id="2">${p(r('Enligt utredningen.'))}</w:footnote></w:footnotes>`,
     'word/_rels/document.xml.rels': `<Relationships>${rel('rId1', 'media/image1.png')}${rel('rId2', 'media/image2.emf')}${rel('rId3', 'https://out.example.invalid/p.png', true)}${rel('rId4', 'https://kommun.example/plan?a=1&amp;b=2', true, 'hyperlink')}${rel('rId5', 'javascript:alert(1)', true, 'hyperlink')}${['styles', 'numbering', 'footnotes'].map((k, i) => rel('rId' + (6 + i), k + '.xml', false, k)).join('')}</Relationships>`,
     'word/media/image1.png': PNG, 'word/media/image2.emf': new Uint8Array([1, 0, 0, 0]),
@@ -55,6 +55,14 @@
     assert.ok(w.blocksHtml(doc.notes.get('f2'), to) === '<p>Enligt utredningen.</p>');
     w.change(doc, new Map([['Ring Test Testsson på 070-123 45 67.', 'Ring [***].'], ['En "gata"', 'X']])); const after = w.textsOf(doc);
     assert.ok(after.includes('Ring [***].') && after.includes('X') && !after.some((x) => /070/.test(x)), after.join('|'));
+  });
+
+  test('plan web: a list that says it starts at a number without end is read with the last number Word has', async (assert) => {
+    await load(); const w = D.require('docgen/word-html'); const to = { picture: () => 'x', link: () => '#', note: () => ({ n: 1, href: '#n', id: 'n' }), missing: '', bare: '', top: 1 };
+    for (const format of ['upperRoman', 'lowerLetter', 'decimal']) for (const start of ['1e300', '-5', 'x']) {
+      const html = (await w.read(await word(start, format))).parts.map((x) => w.blocksHtml(x.blocks, to)).join(''); assert.ok(html.includes('Först') && html.length < 20000, `${format} ${start}: ${html.length}`);
+    }
+    return 'ok';
   });
 
   test('plan web: the package\'s list names every file with its sum, and what is changed, added, missing or of another sort is told', async (assert) => {

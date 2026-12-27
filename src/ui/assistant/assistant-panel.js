@@ -38,7 +38,8 @@
 
         async function load() {
           s.providers = await providers.list();
-          s.earlier = await assistant.recall().catch(() => []);
+          // The earlier conversation only: one begun here goes along by itself.
+          if (!s.exchanges.length) s.earlier = await assistant.recall().catch(() => []);
           const last = await idb.getSetting(LAST_SETTING, '');
           if (!s.providers.some((p) => p.id === s.providerId)) s.providerId = (s.providers.find((p) => p.id === last) || s.providers[0] || { id: '' }).id;
           await keys.refresh();
@@ -55,12 +56,12 @@
           const task = String(s.task || '').trim();
           const provider = s.providers.find((p) => p.id === s.providerId);
           if (!task || !provider || s.busy) return;
-          await idb.setSetting(LAST_SETTING, provider.id).catch(() => {});
           const ex = { task, steps: [], answer: '', plan: null, usage: null, error: '' };
           s.exchanges.push(ex); s.task = ''; s.busy = true; s.error = '';
           s.controller = new AbortController();
           run.start();
           render();
+          idb.setSetting(LAST_SETTING, provider.id).catch(() => {});
           try {
             const r = await assistant.run({
               provider, task, history: assistant.historyOf(s.earlier).concat(s.messages), approve, picture: (what) => D.require('ui/picture-ask').ask(what), ask: run.ask(ask), signal: s.controller.signal,

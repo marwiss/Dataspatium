@@ -144,13 +144,15 @@
     function questionBox(q, resolve) {
       const free = q.free ? /** @type {any} */ (h('dm-input', { label: t('ask.free') })) : null;
       const id = uid('dm-ask');
+      const own = () => { const v = String(free.value || '').trim().slice(0, 500); if (v) resolve({ answer: v, index: null, free: true }); };
+      if (free) D.require('ui/ask').onEnter(free, own);
       return h('div', { class: 'dm-card dm-stack-sm dm-ask dm-ask-pending', 'data-ask': '', role: 'group', tabindex: '-1', 'aria-labelledby': id },
         h('p', { class: 'dm-help dm-xs dm-ask-waiting', text: t('ai.run.question') }),
         h('p', { class: 'dm-ask-question', id, text: String(q.question || '').slice(0, 500) }),
         (q.options || []).slice(0, 6).map((o, i) => h('div', { class: 'dm-stack-sm dm-ask-option', 'data-ask-option': String(i) },
           basic.button({ label: String(o.label).slice(0, 80), title: o.description || o.label, onClick: () => resolve({ answer: o.label, index: i, free: false }) }),
           o.description ? h('p', { class: 'dm-help dm-small', text: String(o.description).slice(0, 200) }) : null)),
-        free ? h('div', { class: 'dm-row-wrap dm-ask-free' }, free, basic.button({ label: t('ask.answer'), title: t('ask.answer.hint'), onClick: () => { const v = String(free.value || '').trim().slice(0, 500); if (v) resolve({ answer: v, index: null, free: true }); } })) : null,
+        free ? h('div', { class: 'dm-row-wrap dm-ask-free' }, free, basic.button({ label: t('ask.answer'), title: t('ask.answer.hint'), onClick: own })) : null,
         basic.button({ label: t('common.cancel'), variant: 'ghost', size: 'sm', title: t('assistant.question.cancel'), onClick: () => resolve(null) }));
     }
     /** The question brought forward once it is on the page: scrolled into view and focused. @param {Element|null} root */

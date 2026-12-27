@@ -130,8 +130,26 @@
         const cmd = kindView && kindView.commands ? kindView.commands().find((x) => x.id === id) : null;
         if (cmd) cmd.run();
       }
-      /** Rita with the tool of a command in hand. @param {string} id */
-      const drawWith = (id) => { const ds = current(); kept.stay(); return ds ? openIn.open(ctx, ds.id, { openModelBuild: { datasetId: ds.id, tool: id.slice(TOOL.length) } }) : null; };
+      /** A new model with Hus ur mått in hand (ui/bearbeta/draw-start), for the command when no model is chosen. */
+      const drawHouse = async () => {
+        const start = D.require('ui/bearbeta/draw-start').create(ctx, { alive: () => true, onMade: () => {}, redraw: () => {} });
+        await start.begin('house'); if (start.error()) ui.toast.show(start.error(), { kind: 'error', timeout: 10000 });
+      };
+      /** A command of the model's view from where that view is not: it is opened, and the command run once it can be. @param {any} ds @param {string} id */
+      async function inView(ds, id) {
+        await openIn.open(ctx, ds.id, undefined, 'look'); await runWhenReady(ds, id);
+      }
+      /** A command of the view of this mode, run once the view has it and it can be used: a view just opened may read its file still. @param {any} ds @param {string} id */
+      async function runWhenReady(ds, id) {
+        let cmd = /** @type {any} */ (null);
+        for (let i = 0; i < 400 && store.get().selectedId === ds.id; i++) { cmd = kindView && kindView.commands && currentId === ds.id ? kindView.commands().find((x) => x.id === id) : null; if (cmd && !cmd.off) { cmd.run(); return; }
+          // The table was left standing in the view's place.
+          if (i === 40 && showTable && slots && currentId === ds.id && kinds.ownView(ds)) { viewId = kinds.ownView(ds); showTable = false; renderMain(ds); }
+          await new Promise((r) => setTimeout(r, 50)); }
+        if (cmd) ui.toast.show(cmd.off, { kind: 'info' });
+      }
+      /** Rita with the tool of a command in hand, or the form of a new storey open. @param {string} id */
+      const drawWith = (id) => { const ds = current(); kept.stay(); return ds ? openIn.open(ctx, ds.id, { openModelBuild: { datasetId: ds.id, ...(id.startsWith(TOOL) ? { tool: id.slice(TOOL.length) } : { tool: '', storey: true }) } }) : null; };
       /**
        * From looking to drawing (F649 b), as things stand; `command` is one of the view's commands, run there once the view has it,
        * and `keys` what the store asks for. @param {{command?: string, keys?: any}} [how]
@@ -149,9 +167,7 @@
       ctx.viewCommand = Object.assign(ctx.viewCommand || {}, { [mode.id]: async (/** @type {string} */ id) => {
         // An action on the table, as the palette runs it.
         if (id.startsWith('op:')) { const ds = current(); if (ds) await dialogs.run(dialogCtx(ds, await services.datasets.columns(ds.id)), id.slice(3)); return; }
-        for (let i = 0; i < 100 && !(kindView && kindView.commands && kindView.commands().some((x) => x.id === id)); i++) await new Promise((r) => setTimeout(r, 50));
-        const cmd = kindView && kindView.commands ? kindView.commands().find((x) => x.id === id) : null;
-        if (cmd && !cmd.off) cmd.run();
+        const ds = current(); if (ds) await runWhenReady(ds, id);
       } });
       /** The view as it is now, for the next time the dataset is shown (ui/bearbeta/kept-view); a view that cannot say it is drawn anew. */
       function keepView() {
@@ -332,11 +348,15 @@
           for (const g of dialogs.shownGroups('model')) if (g.kinds && !(ds && g.kinds.includes(ds.kind || 'table'))) for (const id of g.ops) cmds.push({ id: 'op:' + id, label: t('op.' + id), off: t('palette.off.model'), group: t('palette.group.ops'), icon: 'wand-sparkles', keywords: [t('op.group.' + g.id)], ...findOp(id) });
           if (kinds.shown('model') && (!(kindView && kindView.commands) || showTable)) {
             const model = !!ds && ds.kind === 'model'; const ready = model && openIn.hasRita() && !kinds.isDxf(ds) && openIn.drawable(ds);
+            // A house needs no model beforehand: its command makes one, as Rita's own first page does (P-3186).
+            const canBegin = openIn.hasRita() && D.require('ui/datasets/new-dataset').shownItems().some((/** @type {any} */ x) => x.id === 'newmodel');
             // Without Rita the tools are the model view's own, listed while it shows.
-            cmds.push(...D.require('ui/bearbeta/model-view').paletteTools(ready ? '' : t(!model ? 'palette.off.model' : openIn.hasRita() ? 'palette.off.ifc' : 'palette.off.view')).map((c) => (ready ? Object.assign(c, { run: () => drawWith(c.id) }) : c)));
+            cmds.push(...D.require('ui/bearbeta/model-view').paletteTools(ready ? '' : t(!model ? 'palette.off.model' : openIn.hasRita() ? 'palette.off.ifc' : 'palette.off.view')).map((c) => (ready ? Object.assign(c, { run: () => drawWith(c.id) }) : c.id === TOOL + 'house' && canBegin ? Object.assign(c, { off: '', run: drawHouse }) : c)));
+            const seen = model && !kinds.isDxf(ds); cmds.push(...D.require('ui/bearbeta/model-view').paletteHead(seen ? '' : t(!model ? 'palette.off.model' : 'palette.off.ifc')).map((/** @type {any} */ c) => (seen ? Object.assign(c, { run: () => (c.draws && ready ? toDrawing({ command: c.id }) : inView(ds, c.id)) }) : c)));
           }
           if (!ds) {
             for (const g of dialogs.shownGroups('table')) for (const id of g.ops) cmds.push({ id: 'op:' + id, label: t('op.' + id), off: t('palette.off.dataset'), group: t('palette.group.ops'), icon: 'wand-sparkles', keywords: [t('op.group.' + g.id)], ...findOp(id) });
+            cmds.push({ id: 'undo', label: t('common.undo'), off: t('palette.off.dataset'), group: t('palette.group.ops'), icon: 'undo-2' });
             for (const [id, icon] of [['rules', 'circle-alert'], ['profile', 'circle-check']]) cmds.push({ id, label: t('bearbeta.' + id), off: t('palette.off.dataset'), group: t('palette.group.ops'), icon });
             return cmds;
           }
@@ -348,6 +368,10 @@
               });
             }
           }
+          // Ångra: the table's own step back, or that of the model's tools, as Ctrl+Z.
+          const steps = !!(kindView && kindView.stepBack && !showTable); const can = recipes.canUndo(ds.id);
+          cmds.push({ id: 'undo', label: t('common.undo'), hint: can ? t('bearbeta.undo.title', { label: recipes.undoLabel(ds.id) }) : '', off: can || steps ? '' : t('bearbeta.undo.none'), group: t('palette.group.ops'), icon: 'undo-2',
+            run: async () => { if (steps && kindView && kindView.stepBack(false)) return; const label = await recipes.undo(ds.id); const said = t('bearbeta.undone', { label }); shell.log(said, 'ok'); ui.toast.show(said, { kind: 'ok' }); if (slots && currentId === ds.id) await refresh(current()); } });
           cmds.push({ id: 'rules', label: t('bearbeta.rules'), hint: t('palette.op.hint', { name: ds.name }), group: t('palette.group.ops'), icon: 'circle-alert', run: async () => { toEdit(); const cols = await services.datasets.columns(ds.id); await dialogs.rulesDialog(dialogCtx(ds, cols)); } });
           // The view's own commands, as the modelling tools of a model's view (G9).
           // Activating Bearbeta anew would draw a new view, so the command is taken from the view shown when it runs.
@@ -407,11 +431,8 @@
         });
         // What the table now shows can follow to the other modes.
         const useSelection = async () => {
-          const parts = [];
-          const params = [];
-          if (search) { const w = D.require('analysis/search').where(cols, search, []); parts.push(wantsEmpty() ? [`(${w.sql})`].concat(cols.map((c) => `"${c.name.replace(/"/g, '""')}" is null`)).join(' or ') : w.sql); params.push(...w.params); }
-          if (listWhere) { parts.push(listWhere.sql); params.push(...listWhere.params); }
-          const made = await selectionMod.setFromWhere(ds.id, parts.map((p) => `(${p})`).join(' and '), params);
+          let made = null;
+          try { const w = services.datasets.filterSql(await services.datasets.columns(ds.id), { search, nulls: wantsEmpty(), where: listWhere || undefined }); made = await selectionMod.setFromWhere(ds.id, w.sql, w.params); } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); return; }
           ui.toast.show(made ? t('selection.made', { n: i18n.formatNumber(made.rowids.length) }) : t('selection.none'), { kind: made ? 'ok' : 'info' });
           drawTable(current());
         };
@@ -687,10 +708,10 @@
         el.deletable = !linked && (ds.kind || 'table') === 'table';
         el.addEventListener('dm-row-delete', (e) => deleteRow(ds, /** @type {any} */ (e).detail.index));
         el.addEventListener('dm-row-menu', (e) => { const d = /** @type {any} */ (e).detail; D.require('ui/menu').open({ x: d.x, y: d.y, label: t('bearbeta.row'), items: [{ id: 'row-delete', label: t('bearbeta.row.delete'), icon: 'trash-2', onSelect: () => deleteRow(ds, d.index) }] }); });
-        el.addEventListener('dm-column', (e) => { const key = /** @type {any} */ (e).detail.column.key; if (key === CHANGE_KEY || linked) return; selectedColumn = key; showStats(ds, selectedColumn); });
+        el.addEventListener('dm-column', (e) => { const key = /** @type {any} */ (e).detail.column.key; if (key === CHANGE_KEY || linked) return; selectedColumn = key; showStats(ds, selectedColumn); shell.showInspector(true); }); // in a narrow window too the answer is seen (P-3183)
         // A schedule's rows are sorted under their headings (data/heading-rows), which is said once per sorting.
         el.addEventListener('dm-sort', (e) => { if (/** @type {any} */ (e).detail.sort && D.require('data/heading-rows').has(el.columns.map((c) => ({ name: c.key })))) shell.log(t('table.sort.headings'), 'info'); });
-        el.addEventListener('dm-cell-commit', (e) => { if (!linked) commitCell(ds, /** @type {any} */ (e).detail); });
+        el.addEventListener('dm-cell-commit', (e) => { if (!linked) commitCell(ds, /** @type {any} */ (e).detail, el); });
         el.addEventListener('dm-row', (e) => {
           const d = /** @type {any} */ (e).detail; rowGone();
           if (d.row && d.row.other) { if (loose && kindView && kindView.showOther) kindView.showOther(d.row.other); return; }
@@ -724,6 +745,9 @@
 
       async function refresh(ds) {
         if (!table || !ds) return;
+        const later = () => { const d = current(); if (d) void refresh(d); };
+        // A cell is written in: the rows stay until it is left.
+        if (table.whenWritten(later)) return;
         stopHits();
         // The rows of the file chosen in Fil (B-199): a list narrows the model's own only.
         const src = table.source || ds.id;
@@ -733,13 +757,15 @@
         // count is there, so that the table stays where it is.
         const target = table; const filter = JSON.stringify([search, where || null]);
         const rounds = (search || where) && all >= rowHits.tuning.from && target.filter !== filter;
-        const asked = { search, nulls: wantsEmpty(), where };
+        const asked = { search, nulls: wantsEmpty(), where }; const listed = listWhere;
+        /** Another table, filter or list came while the counts were on their way. */
+        const passed = () => target !== table || asked.search !== search || listed !== listWhere;
         let cols; let total; let found = null;
         try {
           cols = await services.datasets.columns(src);
           if (!rounds) total = await services.datasets.count(src, asked);
           else {
-            if (target !== table || asked.search !== search) return;
+            if (passed()) return;
             stopHits();
             total = 0;
             found = hits = rowHits.start(src, asked, () => tell(found));
@@ -750,7 +776,7 @@
           return;
         }
         // The user can have left the mode, or written another filter, while the counts were on their way.
-        if (!table || table !== target || asked.search !== search) return;
+        if (!table || passed() || table.whenWritten(later)) return;
         rowIds = new Map();
         target.filter = found ? null : filter;
         const badge = (n) => { target.countBadge.textContent = (asked.search || where) ? t('table.rows.shown', { shown: i18n.formatNumber(n), total: i18n.formatNumber(all || n) }) : t('common.rows', { n: i18n.formatNumber(n) }); };
@@ -819,6 +845,8 @@
           // The row is the last one, unless a filter hides it.
           const n = search || listWhere ? 0 : await services.datasets.count(ds.id, {});
           if (table && n) table.selectRow(n - 1, true);
+          // An empty row is seldom among those filtered: said, or it would be added again and again.
+          if (search || listWhere) ui.toast.show(t('bearbeta.row.added.hidden'), { kind: 'info', timeout: 9000, action: { label: t('dash.filter.clear'), onClick: async () => { search = ''; activeList = null; listWhere = null; usingSelection = false; const d = current(); if (!d || d.id !== ds.id) return; await renderTable(d); const all = await services.datasets.count(ds.id, {}); if (table && all) table.selectRow(all - 1, true); } } });
         } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
         updateUndo();
       }
@@ -852,18 +880,19 @@
         rowGone(); updateUndo();
       }
 
-      async function commitCell(ds, detail) {
+      /** @param {any} ds @param {any} detail @param {any} from the table written in: another can stand there when the value is kept */
+      async function commitCell(ds, detail, from) {
         const rowid = rowIds.get(detail.rowIndex);
         if (rowid === undefined) return;
         try {
           const result = await recipes.apply(ds.id, 'edit_cell', { rowid, column: detail.column.key, value: detail.value });
-          if (table) table.setCell(detail.rowIndex, detail.colIndex, result.value);
+          if (table === from) table.setCell(detail.rowIndex, detail.colIndex, result.value);
           // The figures shown are of the values as they are now (P-2381); a value may also bring its row in or out of the filter.
-          if (statsOf && showTable) void showStats(ds, statsOf.column, true);
+          if (table === from && statsOf && showTable) void showStats(ds, statsOf.column, true);
           shell.log(t('bearbeta.cell.saved', { column: detail.column.key }), 'ok');
         } catch (err) {
           ui.toast.show(String((err && err.message) || err), { kind: 'error' });
-          if (table) table.setCell(detail.rowIndex, detail.colIndex, detail.original);
+          if (table === from) table.setCell(detail.rowIndex, detail.colIndex, detail.original);
         }
         updateUndo();
       }

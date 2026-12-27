@@ -537,6 +537,8 @@ def check_drivers():
         # The same quoting in ODBC strings: a password with ; stays one value.
         assert bridge_mod.odbc_value("a;b}c") == "{a;b}}c}" and bridge_mod.odbc_value("C:\\Mina data\\x.accdb") == "C:\\Mina data\\x.accdb"
         assert bridge_mod.scrub("Pwd={a;b}}c} failed", {"connectionString": "Driver={X};Pwd={a;b}}c};"}) == "Pwd=*** failed"
+        for cs in ("Provider=X;Jet OLEDB:Database Password=abcd;Access Token=hemligt1", 'Password="abcd;hemligt1"', "Pwd={abcd;hemligt1}"):
+            assert "hemligt1" not in bridge_mod.scrub("login failed: abcd;hemligt1", {"connectionString": cs}), cs
         mongo_calls = check_mongo(bridge_mod, bridge, call)
         print("check_bridge drivers: ok (%d statements against PostgreSQL, %d against MySQL, %d calls to MongoDB)" % (len(pg.executed), len(my.executed), mongo_calls))
         return 0
