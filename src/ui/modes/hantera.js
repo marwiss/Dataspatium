@@ -405,7 +405,7 @@
           el.addEventListener('change', () => { d[key] = el.value; wrote(); });
           return el;
         };
-        const keywords = /** @type {any} */ (h('dm-input', { label: t('dcat.keywords'), help: t('gallery.labels.help') }));
+        const keywords = /** @type {any} */ (h('dm-input', { label: t('dcat.keywords'), help: t('dcat.keywords.help') }));
         keywords.value = (d.keywords || []).join(', ');
         keywords.addEventListener('input', () => { d.keywords = keywords.value.split(',').map((x) => x.trim()).filter(Boolean); wrote(); });
         const missing = h('p', { class: 'dm-help dm-small' });

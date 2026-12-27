@@ -29,7 +29,8 @@
           const read = (/** @type {any} */ bytes) => XLSX.read(bytes, { type: 'array', cellDates: true, dense: true });
           try { return read(buffer); } catch (err) {
             // An OpenDocument package need not have styles.xml (ODF 1.3 part 2, 3.1), which SheetJS asks for: given an empty one.
-            if (!/styles\.xml/.test(String(err && /** @type {any} */ (err).message))) throw err;
+            const said = String(err && /** @type {any} */ (err).message);
+            if (!/styles\.xml/.test(said)) { console.warn('Dataspatium: SheetJS', err); throw new Error(D.t(/password|encrypt/i.test(said) ? 'import.err.locked' : 'import.err.broken')); }
             const { CFB } = XLSX; const zip = CFB.read(new Uint8Array(buffer), { type: 'array' });
             CFB.utils.cfb_add(zip, '/styles.xml', new TextEncoder().encode('<?xml version="1.0"?><office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"/>'));
             return read(new Uint8Array(CFB.write(zip, { fileType: 'zip', type: 'array' })));

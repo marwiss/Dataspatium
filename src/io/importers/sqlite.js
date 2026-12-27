@@ -82,6 +82,8 @@
       const engine = new sqlite.SqliteEngine();
       await engine.start();
       await engine.open(bytes);
+      // The first question reads the file: one that is cut off or damaged is told of in the app's words.
+      try { await engine.exec('select count(*) from sqlite_master'); } catch (err) { engine.terminate(); console.warn('Dataspatium: SQLite', err); throw new Error(D.t('import.err.broken')); }
       return { engine, bytes };
     }
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';

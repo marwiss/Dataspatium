@@ -474,6 +474,18 @@
       } },
       // What the usability trial changed (P-2383 to P-2394), as a person meets it.
       { name: 'vanligt-smalt', widths: [390], async run() { await s.app(); await s.mode('inhamta'); await shot('inhamta-tom'); const ds = await s.table(); await s.mode('inhamta', ds); await shot('inhamta'); } },
+      // B-433: Inhämta's sources and Hantera's pages as they are met, on a phone too, with the side panel open and shut.
+      { name: 'gang-inhamta', widths: [390], async run() {
+        await s.app(); const sheet = async () => { const b = D.shell.panelToggles.left.querySelector('button'); if (innerWidth < 760 && D.shell.el.getAttribute('data-left') === 'closed') { b.click(); await wait(300); } };
+        await s.mode('inhamta'); await shot('kallorna', { before: sheet });
+        for (const id of ['paste', 'url', 'opencde', 'mobile', 'database', 'bridge', 'neo4j', 'catalog', 'apifile', 'geodata', 'owngeodata', 'geoportal', 'boundaries', 'examples', 'samplemodels', 'guides']) { D.shell.store.set({ pendingImportSource: id }); await wait(900); await shot(id); }
+      } },
+      { name: 'gang-hantera', widths: [390], async run() {
+        const ds = await s.table(); const model = await s.house(); const sheet = async () => { const b = D.shell.panelToggles.left.querySelector('button'); if (innerWidth < 760 && D.shell.el.getAttribute('data-left') === 'closed') { b.click(); await wait(300); } };
+        await s.mode('hantera', ds); await shot('tabell'); await shot('tradet', { before: sheet }); for (const [id, tab] of [['kolumner', 'columns'], ['harkomst', 'provenance'], ['kommentarer', 'comments'], ['portal', 'describe'], ['historik', 'log']]) { D.shell.store.set({ datasetTab: tab, selectedId: ds.id }); await wait(200); D.shell.store.set({ selectedId: null }); D.shell.store.set({ datasetTab: tab, selectedId: ds.id }); await wait(900); await shot(id); }
+        D.shell.store.set({ datasetTab: 'overview', selectedId: model.id }); await wait(2000); await shot('modell'); D.shell.store.set({ selectedIds: [ds.id, model.id] }); await wait(500); await shot('markerade', { before: sheet });
+        for (const id of ['workspace', 'flows', 'library', 'saved', 'servers']) { D.shell.store.set({ selectedIds: [], selectedId: '__' + id }); await wait(1500); await shot(id); }
+      } },
       { name: 'vanligt-forsta', widths: [768, 390], async run() {
         await s.app(); await s.mode('inhamta'); await until(() => q('[data-first]'), 'the first page'); await shot('sidan'); q('[data-import-formats]').closest('details').open = true; await wait(200); await shot('formaten', { show: '[data-import-formats]' });
         q('[data-first-way="course"]').click(); await wait(600); await shot('visa-mig-hur'); D.shell.course.close();

@@ -182,6 +182,15 @@
      * or announced until finishImport().
      * @param {{name: string, columns: Array<{name: string, type: string, label?: string, sourceName?: string}>, source?: any, importOptions?: any, description?: string}} input
      */
+    /**
+     * The mark of what is made of other datasets (ISO 19650-5): the strictest of theirs that holds something back, so that the review before sharing
+     * names a selection or a copy too. An open one, or one nobody has judged, says nothing of what is made of it. @param {string[]} ids @param {string} [own] its mark so far
+     */
+    async function markOf(ids, own = '') {
+      let at = SENSITIVITIES.indexOf(own);
+      for (const id of ids) { const n = SENSITIVITIES.indexOf(((await get(id).catch(() => null)) || {}).sensitivity); if (n > 0 && n > at) at = n; }
+      return at < 0 ? '' : SENSITIVITIES[at];
+    }
     /** What a column says of its times: the zone they stand in, after the description it has. @param {any} c */
     const describe = (c) => [c.description, c.zone ? D.t('import.zone.column', { zone: c.zone }) : ''].filter(Boolean).join(' ') || null;
     /** The zones of columns ({name, zone}) by name, or null without any. @param {any[]} columns */
@@ -216,6 +225,7 @@
         rowCount: 0, columnCount: columns.length, source: (await ties.inherit(await credit.inherit(input.source, get), get)) || null, importOptions: zones ? Object.assign({}, input.importOptions || {}, { zones }) : input.importOptions || null,
         folder: normalizeFolder(input.folder), tags: normalizeTags(input.tags), kind: KINDS.includes(input.kind) ? input.kind : 'table',
       };
+      const mark = await markOf(ties.refs({ source: meta.source })); if (mark) /** @type {any} */ (meta).sensitivity = mark;
       await engine.insertRows('_meta', ['key', 'value'], metaToRows(meta));
       const handle = { engine, meta, columns, importing: true };
       openHandles.set(id, handle);
@@ -1284,7 +1294,10 @@
       const had = handle.meta.source || {}; const known = new Set(ties.refs({ source: had })); const fresh = Array.from(new Set(ids)).filter((x) => x && x !== handle.meta.id && !known.has(x));
       if (!fresh.length) return false;
       handle.meta.source = await ties.inherit(Object.assign({}, had, { read: (had.read || []).concat(fresh) }), get);
-      await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['source', JSON.stringify(handle.meta.source)]); return true;
+      await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['source', JSON.stringify(handle.meta.source)]);
+      const was = handle.meta.sensitivity || ''; const mark = await markOf(fresh, was);
+      if (mark !== was) { handle.meta.sensitivity = mark; await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['sensitivity', mark]); }
+      return true;
     }
     /** The same for a dataset that code or a command has made. @param {string} id @param {string[]} ids @returns {Promise<any>} its record */
     async function tieTo(id, ids) { const handle = await ensureOpen(id); await tieHandle(handle, ids); return persist(handle); }
