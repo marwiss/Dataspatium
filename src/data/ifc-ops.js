@@ -150,6 +150,24 @@
       const of = `${state}|${bytes.byteLength}`; const had = sums.get(id); if (had && had.of === of) return had.sum;
       const sum = D.require('platform/digest').sha256Hex(bytes); sums.set(id, { of, sum }); sum.catch(() => sums.delete(id)); return sum;
     }
+    /** What Python is told of the file it is given, so that it need not count its sum. @param {string} id @param {any} given what forPython gave */
+    async function known(id, given) { return given && given.ifc ? { sum: await sumOf(id, given.ifc, await datasets.version(id)) } : {}; }
+    /** Bytes: below it a model is opened in a moment anyway. */ const AHEAD = 10e6;
+    /**
+     * The model is opened in Python while the person draws, so that the first change of a large one does not wait for it (P-3166). Only when Python runs already and has
+     * no model open; nothing is asked or fetched, and whatever the person does goes first. @param {string} datasetId @param {{least?: number}} [options] @returns {Promise<boolean>} whether it was opened
+     */
+    async function openAhead(datasetId, options = {}) {
+      const b = D.has('data/python-bridge') ? D.require('data/python-bridge').bridge : null; const free = () => !!b && !b.modelsOpen && ['ready', 'busy'].includes(b.state) && datasets.isOpen(datasetId);
+      if (!free() || ahead.has(datasetId)) return false;
+      ahead.add(datasetId);
+      try {
+        const { engine } = await datasets.ensureOpen(datasetId); const { size } = await model.fileOf(engine); if (size < (options.least === undefined ? AHEAD : options.least)) return false;
+        sizes.python(size, sizes.LIMITS.change); const given = await whole(engine); const how = await known(datasetId, given); if (!how.sum || !free()) return false;
+        await b.openAhead(given, { sum: how.sum, behind: free }); return true;
+      } catch (err) { if (!err || /** @type {any} */ (err).name !== 'AbortError') D.log('ifc-ops', 'the model was not opened ahead', err); return false; } finally { ahead.delete(datasetId); }
+    }
+    /** The datasets that are being opened ahead. @type {Set<string>} */ const ahead = new Set();
     /** What a preview holds for: the model's file as it is, the highest STEP id kept for it, the steps and the change set's id; '' when it never does. @param {any} meta @param {any[]} changes @param {string|null|undefined} id */
     async function keyOf(meta, changes, id) {
       const state = await datasets.version(meta.id); const file = id && !changes.some((op) => op && op.library) ? await model.original(meta.id) : null; if (!file) return ''; const facts = (await datasets.ensureOpen(meta.id)).meta.model;
@@ -509,7 +527,7 @@
     async function parametersOf(datasetId, ids) {
       await modelMeta(datasetId);
       const handle = await datasets.ensureOpen(datasetId);
-      const out = await (await bridge()).runIfcParameters(await whole(handle.engine), ids);
+      const given = await whole(handle.engine); const out = await (await bridge()).runIfcParameters(given, ids, await known(datasetId, given));
       return Array.isArray(out) ? out : [];
     }
     /**
@@ -544,7 +562,7 @@
     async function editInfoOf(datasetId, id) {
       await modelMeta(datasetId);
       const handle = await datasets.ensureOpen(datasetId);
-      const out = (await (await bridge()).runIfcEdit(await whole(handle.engine), id)) || {};
+      const given = await whole(handle.engine); const out = (await (await bridge()).runIfcEdit(given, id, await known(datasetId, given))) || {};
       const list = (x) => (Array.isArray(x) ? x : []);
       return { parameters: out.parameters || {}, types: list(out.types), templates: list(out.templates), storeys: list(out.storeys), storey: out.storey || null, further: out.further || null, material: out.material || null,
         classes: list(out.classes), materialClasses: { materials: list(out.material_classes && out.material_classes.materials), classes: list(out.material_classes && out.material_classes.classes) },
@@ -563,7 +581,7 @@
     async function templatesOf(datasetId, ids) {
       await modelMeta(datasetId);
       const handle = await datasets.ensureOpen(datasetId);
-      const out = await (await bridge()).runIfcTemplates(await whole(handle.engine), ids);
+      const given = await whole(handle.engine); const out = await (await bridge()).runIfcTemplates(given, ids, await known(datasetId, given));
       return ids.map((_id, i) => (Array.isArray(out) && Array.isArray(out[i]) ? out[i] : []));
     }
     /**
@@ -631,6 +649,6 @@
       return { changes: Array.isArray(out.changes) ? out.changes : [], truncated: !!out.truncated, instances: Number(out.instances) || 0,
         unexpressed: { created: Number(un.created) || 0, deleted: Number(un.deleted) || 0, relations: Number(un.relations) || 0, geometry: Number(un.geometry) || 0 } };
     }
-    return { python, applyTable, changeset, party, stored, edited, facts, hold, previewChangeset, forgetPreview, topologyOf, topologyBehind, classSearch, classReportOf, nativeReportOf, coreRead, parametersOf, copyOf, editInfoOf, templatesOf, basicsOf, ruleMeasuresOf, phasesOf, typeFollowOf, originFactsOf, libraryUpdateOf, fillSplitOf, typeSolidsOf, refuseExpress, stepsSinceFetch, askedAi, whatOf, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
+    return { openAhead, python, applyTable, changeset, party, stored, edited, facts, hold, previewChangeset, forgetPreview, topologyOf, topologyBehind, classSearch, classReportOf, nativeReportOf, coreRead, parametersOf, copyOf, editInfoOf, templatesOf, basicsOf, ruleMeasuresOf, phasesOf, typeFollowOf, originFactsOf, libraryUpdateOf, fillSplitOf, typeSolidsOf, refuseExpress, stepsSinceFetch, askedAi, whatOf, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
   });
 })();

@@ -238,6 +238,18 @@ print(json.dumps([near, len(places.blocks)]))`);
     assert.equal(textOf(joined), textOf(whole), 'the page\'s file'); return said.trim();
   }, 180000);
 
+  test('step rows: what Ändra reads of an element, and a tool taken up in a large model, leave the model open for the change that comes, and a check under way is done anew (P-3166)', async (assert) => {
+    if (!await ready()) return 'skipped: Python components not cached (open the page with ?python=1)';
+    const ops = D.require('data/ifc-ops'); const bridge = bridgeOf(); const { text, ids } = house(); const id = await read(text, 'öppen i förväg'); const rail = ids['Racke 1']; const steps = [{ tool: 'set_attributes', items: [{ id: rail, description: 'Ny' }] }];
+    const used = async (/** @type {string} */ name) => { const x = await ops.previewChangeset(id, steps, { changesetId: name }); assert.equal(x.report.errors, 0, name); return x.report.kept.used; };
+    await bridge.run('1 + 1'); assert.equal(bridge.modelsOpen, false); assert.equal(await used('oppen-1'), 0, 'read for the change');
+    await bridge.run('1 + 1'); const info = await ops.editInfoOf(id, rail); assert.ok(info.storeys.length); assert.equal(await used('oppen-2'), 1, 'after Ändra'); assert.deepEqual(await ops.editInfoOf(id, rail), info, 'the same read of the model a change was tried in');
+    assert.equal((await ops.parametersOf(id, [rail, 999999])).length, 2); assert.equal((await ops.templatesOf(id, [rail])).length, 1); assert.equal(await used('oppen-3'), 1);
+    await bridge.run('1 + 1'); assert.equal(await ops.openAhead(id), false, 'a small model is opened in a moment anyway'); assert.equal(await ops.openAhead(id, { least: 0 }), true); assert.equal(await used('oppen-4'), 1, 'after a tool'); assert.equal(await ops.openAhead(id, { least: 0 }), false, 'open already');
+    const first = await ops.previewChangeset(id, steps, { changesetId: 'oppen-5', near: 'later' }); await ops.editInfoOf(id, rail); const late = await first.later(); assert.deepEqual([late.failed, !!late.gone, late.report.errors], [false, false, 0], 'its checks are done though something was read in between');
+    ops.forgetPreview(); await bridge.run('1 + 1');
+  }, 240000);
+
   test('step rows: the schema\'s rules find on what was written and what it names all that they find in the whole file, in a small model with the rules of the whole file too (P-2953, P-3166)', async (assert) => {
     if (!await ready()) return 'skipped: Python components not cached (open the page with ?python=1)';
     const bridge = bridgeOf(); await bridge.writeFile('/data/prov/regler.ifc', new TextEncoder().encode(house().text));

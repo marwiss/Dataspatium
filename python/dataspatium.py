@@ -4824,7 +4824,7 @@ def _ifc_changeset_run(in_file, changeset_json, out_file, opts):
     if opts.get("keep") or _ifc_open_kept:  # the page says the file's sum when it has it, which takes a moment of a large one here
         kept_key = (opts["sum"], os.path.getsize(source), known) if opts.get("sum") else _ifc_file_key(source, known)
     model = None
-    if opts.get("follows") and _ifc_open_kept.get("key") != kept_key and ([_ifc_open_kept.get(k) for k in ("carried", "size")] == [opts["follows"], os.path.getsize(source)] or [(_ifc_open_kept.get("next") or {}).get(k) for k in ("token", "size")] == [opts["follows"], os.path.getsize(source)] and _ifc_carry_on()):
+    if _ifc_open_kept.get("key") != kept_key and _ifc_follows(opts.get("follows"), os.path.getsize(source)):
         _ifc_open_kept["key"] = kept_key
     facts = {}  # what is the same for every change of this file
     if _ifc_open_kept.get("key") == kept_key and kept_key is not None:
@@ -5210,17 +5210,58 @@ def _ifc_topology_file(in_file, out_file):
     return text
 
 
-def _ifc_topology_open(in_file):
-    """The model kept open for _ifc_topology_storey, as a preview keeps it (P-2312), so that the next preview of the same file need not read it
-    again: {"key" (tells the file), "storeys" (STEP ids), "most" (TOPOLOGY_MAX_WALLS)}. A model that is open already is used as it is."""
-    _, source, known = _ifc_given(in_file, os.path.join(os.path.dirname(in_file), "topology-in.ifc"))
-    key = _ifc_file_key(source, known)
+def _ifc_open_for(source, known, opts=None):
+    """The model of a file kept open for the next change of it (_ifc_open_kept), read if it is not. opts: what the app knows of the file, {"sum" (its
+    SHA-256), "follows" (the change that gave it)}. The checks of a change that are under way are let go, and that change is taken back."""
+    opts = opts or {}
+    _ifc_changeset_drop()
+    size = os.path.getsize(source)
+    key = (opts["sum"], size, known) if opts.get("sum") else _ifc_file_key(source, known)
+    if _ifc_open_kept.get("key") != key and _ifc_follows(opts.get("follows"), size):
+        _ifc_open_kept["key"] = key
     if _ifc_open_kept.get("key") != key or _ifc_open_kept.get("base") is None:
         _ifc_let_go()
         gc.collect()
         model = _ifc_open_lazily(source, True)
         _ifc_open_kept.update(key=key, base=model, recoded=_SPF_RECODED[0], facts={"known": _ifc_known(model, source)})
-    return json.dumps({"key": list(key), "storeys": [s.id() for s in _ifc_open_kept["base"].by_type("IfcBuildingStorey")], "most": TOPOLOGY_MAX_WALLS})
+    return _ifc_open_kept["base"]
+
+
+def _ifc_follows(token, size):
+    """Whether the model kept open is, or can be made, what the approved change with that token gave, a file of that size."""
+    if not token:
+        return False
+    after = _ifc_open_kept.get("next") or {}
+    return [_ifc_open_kept.get(k) for k in ("carried", "size")] == [token, size] or ([after.get(k) for k in ("token", "size")] == [token, size] and _ifc_carry_on())
+
+
+def _ifc_open_ahead(in_file, options_json=None):
+    """The model is opened before it is changed, while the person draws (data/ifc-ops openAhead)."""
+    _, source, known = _ifc_given(in_file, in_file + ".work")
+    _ifc_open_for(source, known, json.loads(options_json or "{}"))
+    return "true"
+
+
+@contextlib.contextmanager
+def _ifc_reading(in_file, work, options_json):
+    """The model of a file for something that is only read of it, kept open for the change that often comes next. Whatever the reading did to it is taken back."""
+    _, source, known = _ifc_given(in_file, work)
+    model = _ifc_open_for(source, known, json.loads(options_json or "{}"))
+    touched = _IfcTouched(model, (_ifc_open_kept.get("facts") or {}).get("known"))
+    try:
+        yield model
+    finally:
+        touched.let_go()
+        if touched.whole not in (None, "characters") or (touched.old or touched.made) and touched.back() != "same":
+            _ifc_let_go()
+
+
+def _ifc_topology_open(in_file):
+    """The model kept open for _ifc_topology_storey, as a preview keeps it (P-2312), so that the next preview of the same file need not read it
+    again: {"key" (tells the file), "storeys" (STEP ids), "most" (TOPOLOGY_MAX_WALLS)}. A model that is open already is used as it is."""
+    _, source, known = _ifc_given(in_file, os.path.join(os.path.dirname(in_file), "topology-in.ifc"))
+    _ifc_open_for(source, known)
+    return json.dumps({"key": list(_ifc_open_kept["key"]), "storeys": [s.id() for s in _ifc_open_kept["base"].by_type("IfcBuildingStorey")], "most": TOPOLOGY_MAX_WALLS})
 
 
 def _ifc_topology_storey(key_json, storey):
@@ -5234,21 +5275,21 @@ def _ifc_topology_storey(key_json, storey):
 PARAMETERS_MAX = 200
 
 
-def _ifc_parameters_file(in_file, ids_json, out_file):
+def _ifc_parameters_file(in_file, ids_json, out_file, options_json=None):
     """The measures edit_element reads of elements (_ChangeSet.parameters), for the read tool get_parameters: ids_json is a JSON list of
     STEP ids or GlobalIds, at most PARAMETERS_MAX; an id the model lacks gives {"id", "error"}. The original IFC is read from the SQLite
     file, nothing is written back, and the JSON list is written to out_file and returned."""
-    _, model = _ifc_given_model(in_file, os.path.join(os.path.dirname(out_file), "parameters-in.ifc"))
-    cs = _ChangeSet(model)
-    out = []
-    for ref in (json.loads(ids_json or "[]") or [])[:PARAMETERS_MAX]:
-        try:
-            e = cs.entity(ref)
-            place = _read_place(model, e)
-            out.append(dict(cs.parameters(e), **({"place": place} if place is not None else {})))
-        except ModelOpsError as exc:
-            out.append({"id": ref, "error": str(exc)})
-    text = json.dumps(out, ensure_ascii=False, default=str)
+    with _ifc_reading(in_file, os.path.join(os.path.dirname(out_file), "parameters-in.ifc"), options_json) as model:
+        cs = _ChangeSet(model)
+        out = []
+        for ref in (json.loads(ids_json or "[]") or [])[:PARAMETERS_MAX]:
+            try:
+                e = cs.entity(ref)
+                place = _read_place(model, e)
+                out.append(dict(cs.parameters(e), **({"place": place} if place is not None else {})))
+            except ModelOpsError as exc:
+                out.append({"id": ref, "error": str(exc)})
+        text = json.dumps(out, ensure_ascii=False, default=str)
     with open(out_file, "w", encoding="utf-8") as fh:
         fh.write(text)
     return text
@@ -5554,7 +5595,7 @@ def _ifc_face_facts(cs, e, typ, occurrences):
     return dict(shared, holder={"id": typ.id(), "guid": typ.GlobalId, "name": _ifc_text(typ.Name), "occurrences": occurrences})
 
 
-def _ifc_edit_file(in_file, ref, out_file):
+def _ifc_edit_file(in_file, ref, out_file, options_json=None):
     """What the inspector's Ändra (phase 3 a) needs of one element of the model kept in a dataset file: what edit_element reads of it
     (_ChangeSet.parameters), the types of the model it may take (a wall's wall types, a slab's slab types: id, GlobalId and name, by
     name), the property and quantity set templates of its class and PredefinedType and of its type's, each with where its set may go
@@ -5567,77 +5608,77 @@ def _ifc_edit_file(in_file, ref, out_file):
     _ifc_resource_sets) and what the templates' reference properties may name ("references", "model_materials":
     _ifc_reference_targets). Nothing is written back, and the JSON is written to out_file and returned."""
     import ifcopenshell.util.element as el
-    _, model = _ifc_given_model(in_file, os.path.join(os.path.dirname(out_file), "edit-in.ifc"))
-    cs = _ChangeSet(model)
-    e = cs.entity(ref)
-    parameters = cs.parameters(e)
-    classes = {"wall": ("IfcWallType",), "slab": ("IfcSlabType",)}.get(parameters.get("kind"), ())
-    types = sorted(({"id": t.id(), "guid": t.GlobalId, "name": _ifc_text(t.Name)} for c in classes for t in model.by_type(c)),
-                   key=lambda x: (str(x["name"] or ""), x["id"]))
-    try:
-        predefined = el.get_predefined_type(e) or ""
-    except Exception:
-        predefined = ""
-    storeys = sorted(model.by_type("IfcBuildingStorey"), key=lambda x: (_topo_elevation(x, cs.scale), x.id()))
-    container = cs.container(e)
-    try:
-        typ = el.get_type(e) if e.is_a("IfcObject") else None
-    except Exception:
-        typ = None
-    try:  # A wall's or a slab's thickness that its material layers fix (edit_thickness), so that the form says so before it is typed over (P-2385).
-        layers = cs.layers_of(e) if classes else None
-    except Exception:
-        layers = None
-    systems = {}
-    for c in model.by_type("IfcClassification"):
-        if c.Name:
-            systems.setdefault((_ifc_text(c.Name), _ifc_text(getattr(c, "Edition", None))), None)
-    try:
-        sets = _ifc_sets_brief(model, e, typ)
-    except Exception:
-        sets = []
-    try:
-        computed = _ifc_computed_qto(cs, e)
-    except Exception:
-        computed = None
-    try:
-        occurrences = len(el.get_types(typ)) if typ is not None else 0
-    except Exception:
-        occurrences = 0
-    # B-194: the property and quantity set templates of the element and its type, each with where its set may go, and the sets it has;
-    # PLAN 19 c and d: its materials' and profiles' sets and templates, and what a reference property may name.
-    templates = _ifc_edit_templates(model, e, predefined, typ)
-    try:
-        resources = _ifc_resource_sets(model, e)
-    except Exception:
-        resources = {"material_templates": [], "profile_templates": [], "materials": [], "profiles": []}
-    try:
-        references, model_materials = _ifc_reference_targets(model, templates, resources["material_templates"], resources["profile_templates"])
-    except Exception:
-        references, model_materials = {}, []
-    text = json.dumps({"parameters": parameters, "types": types, "templates": templates, "resource_sets": resources,
-                       "references": references, "model_materials": model_materials,
-                       "qto_templates": _ifc_edit_templates(model, e, predefined, typ, qto=True), "sets": sets, "computed_qto": computed,
-                       "storeys": [_ifc_text(x.Name) for x in storeys if x.Name],
-                       "storey": _ifc_text(container.Name) if container is not None and container.is_a("IfcBuildingStorey") else None,
-                       # The storeys it belongs to beside its own, and those it could (core 1.74.0, reference_elements); None for what takes none.
-                       "further": cs.references_of(e.id()),
-                       "material": _ifc_material_brief(cs, e), "classes": _ifc_classes_brief(e, typ),
-                       # Byt klass (change_class): the element's own PredefinedType and ObjectType, not its type's.
-                       "predefined": _ifc_text(getattr(e, "PredefinedType", None)), "object_type": _ifc_text(getattr(e, "ObjectType", None)), "description": _ifc_text(getattr(e, "Description", None)), "tag": _ifc_text(getattr(e, "Tag", None)) if e.is_a("IfcElement") else None, "taggable": e.is_a("IfcElement"),
-                       # LongName where the class has it: the spatial structure, a zone, the IfcProject (set_attributes long_name).
-                       "long_name": _ifc_text(getattr(e, "LongName", None)), "has_long_name": "LongName" in e.get_info(include_identifier=False, recursive=False),
-                       "material_classes": _ifc_material_classes_brief(e) if model.schema != "IFC2X3" else {"materials": [], "classes": []},
-                       "profile_classes": _ifc_profile_classes_brief(e) if model.schema != "IFC2X3" else {"profiles": [], "classes": []},
-                       "systems": [{"name": n, "edition": ed} for n, ed in sorted(systems, key=lambda k: (str(k[0]).lower(), str(k[1] or "")))],
-                       "typed": {"id": typ.id(), "name": _ifc_text(typ.Name), "ifc_class": typ.is_a(), "occurrences": occurrences} if typ is not None else None,
-                       "fill": cs.fill_type_facts(typ) if typ is not None else None,
-                       "layered": {"thickness": layers[0], "type": _ifc_text(typ.Name) if typ is not None else None, "typed": typ is not None} if layers is not None and layers[0] > 0 else None,
-                       # The row or the grid an assembly holds or a group's elements make (core 1.60.0, edit_array), for its number and distances in Ändra.
-                       "array": _ifc_array_facts(cs, e),
-                       # The faces that can take a colour of their own (core 1.61.0, set_face_style).
-                       "faces": _ifc_face_facts(cs, e, typ, occurrences)},
-                      ensure_ascii=False, default=str)
+    with _ifc_reading(in_file, os.path.join(os.path.dirname(out_file), "edit-in.ifc"), options_json) as model:
+        cs = _ChangeSet(model)
+        e = cs.entity(ref)
+        parameters = cs.parameters(e)
+        classes = {"wall": ("IfcWallType",), "slab": ("IfcSlabType",)}.get(parameters.get("kind"), ())
+        types = sorted(({"id": t.id(), "guid": t.GlobalId, "name": _ifc_text(t.Name)} for c in classes for t in model.by_type(c)),
+                       key=lambda x: (str(x["name"] or ""), x["id"]))
+        try:
+            predefined = el.get_predefined_type(e) or ""
+        except Exception:
+            predefined = ""
+        storeys = sorted(model.by_type("IfcBuildingStorey"), key=lambda x: (_topo_elevation(x, cs.scale), x.id()))
+        container = cs.container(e)
+        try:
+            typ = el.get_type(e) if e.is_a("IfcObject") else None
+        except Exception:
+            typ = None
+        try:  # A wall's or a slab's thickness that its material layers fix (edit_thickness), so that the form says so before it is typed over (P-2385).
+            layers = cs.layers_of(e) if classes else None
+        except Exception:
+            layers = None
+        systems = {}
+        for c in model.by_type("IfcClassification"):
+            if c.Name:
+                systems.setdefault((_ifc_text(c.Name), _ifc_text(getattr(c, "Edition", None))), None)
+        try:
+            sets = _ifc_sets_brief(model, e, typ)
+        except Exception:
+            sets = []
+        try:
+            computed = _ifc_computed_qto(cs, e)
+        except Exception:
+            computed = None
+        try:
+            occurrences = len(el.get_types(typ)) if typ is not None else 0
+        except Exception:
+            occurrences = 0
+        # B-194: the property and quantity set templates of the element and its type, each with where its set may go, and the sets it has;
+        # PLAN 19 c and d: its materials' and profiles' sets and templates, and what a reference property may name.
+        templates = _ifc_edit_templates(model, e, predefined, typ)
+        try:
+            resources = _ifc_resource_sets(model, e)
+        except Exception:
+            resources = {"material_templates": [], "profile_templates": [], "materials": [], "profiles": []}
+        try:
+            references, model_materials = _ifc_reference_targets(model, templates, resources["material_templates"], resources["profile_templates"])
+        except Exception:
+            references, model_materials = {}, []
+        text = json.dumps({"parameters": parameters, "types": types, "templates": templates, "resource_sets": resources,
+                           "references": references, "model_materials": model_materials,
+                           "qto_templates": _ifc_edit_templates(model, e, predefined, typ, qto=True), "sets": sets, "computed_qto": computed,
+                           "storeys": [_ifc_text(x.Name) for x in storeys if x.Name],
+                           "storey": _ifc_text(container.Name) if container is not None and container.is_a("IfcBuildingStorey") else None,
+                           # The storeys it belongs to beside its own, and those it could (core 1.74.0, reference_elements); None for what takes none.
+                           "further": cs.references_of(e.id()),
+                           "material": _ifc_material_brief(cs, e), "classes": _ifc_classes_brief(e, typ),
+                           # Byt klass (change_class): the element's own PredefinedType and ObjectType, not its type's.
+                           "predefined": _ifc_text(getattr(e, "PredefinedType", None)), "object_type": _ifc_text(getattr(e, "ObjectType", None)), "description": _ifc_text(getattr(e, "Description", None)), "tag": _ifc_text(getattr(e, "Tag", None)) if e.is_a("IfcElement") else None, "taggable": e.is_a("IfcElement"),
+                           # LongName where the class has it: the spatial structure, a zone, the IfcProject (set_attributes long_name).
+                           "long_name": _ifc_text(getattr(e, "LongName", None)), "has_long_name": "LongName" in e.get_info(include_identifier=False, recursive=False),
+                           "material_classes": _ifc_material_classes_brief(e) if model.schema != "IFC2X3" else {"materials": [], "classes": []},
+                           "profile_classes": _ifc_profile_classes_brief(e) if model.schema != "IFC2X3" else {"profiles": [], "classes": []},
+                           "systems": [{"name": n, "edition": ed} for n, ed in sorted(systems, key=lambda k: (str(k[0]).lower(), str(k[1] or "")))],
+                           "typed": {"id": typ.id(), "name": _ifc_text(typ.Name), "ifc_class": typ.is_a(), "occurrences": occurrences} if typ is not None else None,
+                           "fill": cs.fill_type_facts(typ) if typ is not None else None,
+                           "layered": {"thickness": layers[0], "type": _ifc_text(typ.Name) if typ is not None else None, "typed": typ is not None} if layers is not None and layers[0] > 0 else None,
+                           # The row or the grid an assembly holds or a group's elements make (core 1.60.0, edit_array), for its number and distances in Ändra.
+                           "array": _ifc_array_facts(cs, e),
+                           # The faces that can take a colour of their own (core 1.61.0, set_face_style).
+                           "faces": _ifc_face_facts(cs, e, typ, occurrences)},
+                          ensure_ascii=False, default=str)
     with open(out_file, "w", encoding="utf-8") as fh:
         fh.write(text)
     return text
@@ -6337,24 +6378,24 @@ def _ifc_reference_targets(model, *template_lists):
     return out, materials
 
 
-def _ifc_templates_file(in_file, ids_json, out_file):
+def _ifc_templates_file(in_file, ids_json, out_file, options_json=None):
     """The property set templates (_ifc_edit_templates) of several elements of the model kept in a dataset file, one per class, for
     Ändra de markerade (P-1408): a list per id, in their order, from one reading of the file; empty for an id it does not have."""
     import ifcopenshell.util.element as el
-    _, model = _ifc_given_model(in_file, os.path.join(os.path.dirname(out_file), "templates-in.ifc"))
-    out = []
-    for ref in json.loads(ids_json):
-        try:
-            e = model.by_id(int(ref))
-            typ = el.get_type(e) if e.is_a("IfcObject") else None
+    with _ifc_reading(in_file, os.path.join(os.path.dirname(out_file), "templates-in.ifc"), options_json) as model:
+        out = []
+        for ref in json.loads(ids_json):
             try:
-                predefined = el.get_predefined_type(e) or ""
+                e = model.by_id(int(ref))
+                typ = el.get_type(e) if e.is_a("IfcObject") else None
+                try:
+                    predefined = el.get_predefined_type(e) or ""
+                except Exception:
+                    predefined = ""
+                out.append(_ifc_edit_templates(model, e, predefined, typ))
             except Exception:
-                predefined = ""
-            out.append(_ifc_edit_templates(model, e, predefined, typ))
-        except Exception:
-            out.append([])
-    text = json.dumps(out, ensure_ascii=False)
+                out.append([])
+        text = json.dumps(out, ensure_ascii=False)
     with open(out_file, "w", encoding="utf-8") as fh:
         fh.write(text)
     return text

@@ -1707,6 +1707,8 @@
         if (tool === 'grid') showGrid(true);
         if (tool && tool !== s.toolWas) toolAsked = true;
         if (tool) openingFacts();
+        // What is drawn is soon to be a change: a large model is opened in Python meanwhile.
+        if (tool && tool !== 'measure' && !options.onDraw && !isMesh() && !isDxf()) D.ensure(['ai'], () => D.require('data/ifc-ops').openAhead(ds.id)).catch((err) => D.log('model-view', 'opening ahead', err));
         if (tool && !s.toolWas) { loadModelTypes(); readPlanForSnapping(); if (siteStale) loadModelSite(); }
         // A tool chosen afresh folds the lower sections again (ui/bearbeta/inspector-sections); one opened by hand meanwhile stays
         // open until the tool is let go.

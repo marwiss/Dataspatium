@@ -919,22 +919,35 @@
       }
 
       /**
+       * Something read of the model in Python, which keeps it open for the change that often comes next (the wheel's `_ifc_reading`): opening a large one takes most of the time.
+       * @param {any} bytes the model as `give` takes it @param {(how: string) => string} call the wheel's function, given what is known of the file as a Python text @param {string[]} files what it leaves
+       * @param {{sum?: string, ask?: boolean, behind?: () => boolean}} [options] the file's SHA-256, when it is known
+       * @returns {Promise<any>}
+       */
+      async readOpen(bytes, call, files, options = {}) {
+        return this.ifcJob(async () => {
+          const wheel = {}; await this.dropBegun();
+          try {
+            await this.ensurePackages(['ifcopenshell'], options);
+            await this.followed(bytes, wheel, options.sum || ''); await this.give(MODEL, bytes);
+            this.streams = []; this.modelsOpen = true;
+            return await this.engine.evalJson(call(JSON.stringify(JSON.stringify(wheel))));
+          } finally {
+            for (const p of [MODEL, MODEL + '.json'].concat(files)) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
+          }
+        }, Object.assign({ models: true }, options));
+      }
+      /** The model opened before it is changed, while nobody waits for Python. @param {any} bytes @param {{sum: string, behind: () => boolean}} options @returns {Promise<any>} */
+      async openAhead(bytes, options) { return this.readOpen(bytes, (how) => `_dataspatium._ifc_open_ahead("/data/step/model.in", ${how})`, [], Object.assign({ ask: false }, options)); }
+
+      /**
        * The measures edit_element reads of elements of the model kept in a dataset file, for the read tool get_parameters (the
        * wheel's `_ifc_parameters_file`). Read-only: nothing is written back.
        * @param {any} bytes the model as `give` takes it @param {Array<number|string>} ids STEP ids or GlobalIds
        * @returns {Promise<any[]>} one entry per id
        */
-      async runIfcParameters(bytes, ids) {
-        return this.ifcJob(async () => {
-          await this.give(MODEL, bytes);
-          try {
-            await this.ensurePackages(['ifcopenshell']);
-            this.streams = [];
-            return await this.engine.evalJson(`_dataspatium._ifc_parameters_file("/data/step/model.in", ${JSON.stringify(JSON.stringify(ids))}, "/data/step/parameters.json")`);
-          } finally {
-            for (const p of [MODEL, MODEL + '.json', '/data/step/parameters-in.ifc', '/data/step/parameters.json']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
-          }
-        });
+      async runIfcParameters(bytes, ids, options = {}) {
+        return this.readOpen(bytes, (/** @type {string} */ how) => `_dataspatium._ifc_parameters_file("/data/step/model.in", ${JSON.stringify(JSON.stringify(ids))}, "/data/step/parameters.json", ${how})`, ['/data/step/parameters-in.ifc', '/data/step/parameters.json'], options);
       }
 
       /**
@@ -962,34 +975,16 @@
        * @param {any} bytes the model as `give` takes it @param {number|string} id a STEP id or a GlobalId
        * @returns {Promise<any>}
        */
-      async runIfcEdit(bytes, id) {
-        return this.ifcJob(async () => {
-          await this.give(MODEL, bytes);
-          try {
-            await this.ensurePackages(['ifcopenshell']);
-            this.streams = [];
-            return await this.engine.evalJson(`_dataspatium._ifc_edit_file("/data/step/model.in", ${JSON.stringify(typeof id === 'number' ? id : String(id))}, "/data/step/edit.json")`);
-          } finally {
-            for (const p of [MODEL, MODEL + '.json', '/data/step/edit-in.ifc', '/data/step/edit.json']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
-          }
-        });
+      async runIfcEdit(bytes, id, options = {}) {
+        return this.readOpen(bytes, (/** @type {string} */ how) => `_dataspatium._ifc_edit_file("/data/step/model.in", ${JSON.stringify(typeof id === 'number' ? id : String(id))}, "/data/step/edit.json", ${how})`, ['/data/step/edit-in.ifc', '/data/step/edit.json'], options);
       }
 
       /**
        * The property set templates of several elements, from one reading of the model (P-1408; the wheel's `_ifc_templates_file`).
        * @param {any} bytes the model as `give` takes it @param {number[]} ids STEP ids @returns {Promise<any[][]>} per id, in order
        */
-      async runIfcTemplates(bytes, ids) {
-        return this.ifcJob(async () => {
-          await this.give(MODEL, bytes);
-          try {
-            await this.ensurePackages(['ifcopenshell']);
-            this.streams = [];
-            return await this.engine.evalJson(`_dataspatium._ifc_templates_file("/data/step/model.in", ${JSON.stringify(JSON.stringify(ids))}, "/data/step/templates.json")`);
-          } finally {
-            for (const p of [MODEL, MODEL + '.json', '/data/step/templates-in.ifc', '/data/step/templates.json']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
-          }
-        });
+      async runIfcTemplates(bytes, ids, options = {}) {
+        return this.readOpen(bytes, (/** @type {string} */ how) => `_dataspatium._ifc_templates_file("/data/step/model.in", ${JSON.stringify(JSON.stringify(ids))}, "/data/step/templates.json", ${how})`, ['/data/step/templates-in.ifc', '/data/step/templates.json'], options);
       }
 
       /**
