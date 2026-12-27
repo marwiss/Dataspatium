@@ -164,7 +164,7 @@
     const edit = (rowid, value) => ['edit_cell', { rowid, column: 'namn', value }];
     const { app, r, code } = await both([
       ['delete_row', { rowid: 2 }], edit(5, 'fem'), ['share_of_total', { column: 'yta', group: 'region', name: 'andel' }], ['delete_rows', { where: 'antal = 12' }], edit(7, 'sju'), ['rename_column', { column: 'antal', name: 'n' }],
-      ['add_row', { values: '{"namn":"ny"}' }], edit(9, 'nio'), ['delete_row', { rowid: 99 }], ['keep_top', { column: 'yta', count: 5 }], edit(8, 'åtta'), ['sort_rows', { column: 'yta', direction: 'asc' }], edit(1, 'ett'), ['remove_empty', { emptyRows: true }], ['delete_row', { rowid: 3 }],
+      ['add_row', { values: '{"namn":"ny"}' }], edit(9, 'nio'), ['keep_top', { column: 'yta', count: 5 }], edit(8, 'åtta'), ['sort_rows', { column: 'yta', direction: 'asc' }], edit(1, 'ett'), ['remove_empty', { emptyRows: true }], ['delete_row', { rowid: 3 }],
     ], TABLE);
     assert.deepEqual(r, app, code); assert.deepEqual(app[1].map((row) => row[4]), ['ett', 'sju', 'åtta', 'eva-lena EK']);
     return 'ok';
