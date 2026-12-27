@@ -19,6 +19,9 @@
  *   dialogs   How many dialogs of the app were opened. Menus are not dialogs. Files chosen in the system's window: `files`.
  *   modes     How many times the mode changed, by the person or by the app itself.
  *   scrolls   Presses on something that could not be seen until it was scrolled to.
+ *   far       How far those had to be scrolled, in heights (or widths) of the box they lie in: from where it stood until the middle of what is
+ *             pressed comes inside. The rows of a list the browser itself draws (a choice in a select) are not in it.
+ *   longest   The longest box anything was pressed in, in its own heights: 1 is all in sight, 3 is three screenfuls to look through. Tables apart.
  *   wordless  Presses on something that shows no word of its own (an icon, or a place in a view).
  *   seen      The words that can be seen at the moment of a press: text and the values of fields inside the window, not hidden, not
  *             cut off by the box they are in and not under something else (under a dialog the page counts as covered). A word is what
@@ -91,13 +94,16 @@
     }
 
     // ---- the meter ----
+    /** The nearest box around an element that has more in it than it shows. @param {any} el */
+    const boxOf = (el) => { for (let up = el.parentElement; up; up = up.parentElement) { const o = getComputedStyle(up); if ((/auto|scroll/.test(o.overflowY) && up.scrollHeight > up.clientHeight + 2) || (/auto|scroll/.test(o.overflowX) && up.scrollWidth > up.clientWidth + 2)) return up; } return null; };
     /** Listens to everything a person does on the page until `stop`. @param {any} g */
     function meter(g) {
       const presses = /** @type {any[]} */ ([]); const sum = { clicks: 0, typed: 0, keys: 0, dialogs: 0, files: 0, modes: 0, messages: 0 };
-      const m = { presses, sum, last: 0, changed: 0, give: /** @type {File[]} */ ([]), pick: 0 }; let down = false; let hidden = false;
+      const m = { presses, sum, last: 0, changed: 0, give: /** @type {File[]} */ ([]), pick: 0 }; let down = false; let hidden = false; let far = 0;
+      const long = (/** @type {any} */ target) => { const box = target.closest('dm-table, canvas') ? null : boxOf(target); return box ? Math.max(1, box.scrollHeight / Math.max(1, box.clientHeight)) : 1; };
       const press = (/** @type {any} */ target, /** @type {string} */ kind) => {
         const own = target.closest(PRESSED) || target; const field = own.querySelector && target.closest('input, select, textarea'); const word = field ? squash((field.labels && field.labels[0] && field.labels[0].textContent) || field.getAttribute('aria-label')) : target.matches('canvas') ? '' : squash(own.textContent);
-        const now = seen(); presses.push({ on: word || (target.matches('canvas') ? '(i vyn)' : squash(own.getAttribute('aria-label') || own.getAttribute('data-tip')) + ' (utan ord)'), kind, part: partName(target.closest(PARTS)), words: now.words, data: now.data, read: toRead(target), wordless: !word, scrolled: hidden }); sum.clicks++; hidden = false;
+        const now = seen(); presses.push({ on: word || (target.matches('canvas') ? '(i vyn)' : squash(own.getAttribute('aria-label') || own.getAttribute('data-tip')) + ' (utan ord)'), kind, part: partName(target.closest(PARTS)), words: now.words, data: now.data, read: toRead(target), wordless: !word, scrolled: hidden, far: hidden ? far : 0, long: long(target) }); sum.clicks++; hidden = false; far = 0;
       };
       const onDown = (/** @type {any} */ e) => { down = e.button !== 2; press(e.target, 'press'); };
       const onClick = (/** @type {any} */ e) => {
@@ -117,7 +123,8 @@
       // tests/gang scrolls to everything it presses: only what was out of sight is a scroll of the person's.
       const scroll = Element.prototype.scrollIntoView; Element.prototype.scrollIntoView = function (/** @type {any} */ o) {
         const r = this.getBoundingClientRect(); const x = r.left + r.width / 2; const y = r.top + r.height / 2; const hit = document.elementFromPoint(x, y);
-        if (o && o.block === 'center' && o.inline === 'center') hidden = !hit || (hit.closest(PARTS) === this.closest(PARTS) && !this.contains(hit) && !hit.contains(this) && !(this.closest('label') && this.closest('label').contains(hit))); return scroll.call(this, o);
+        if (o && o.block === 'center' && o.inline === 'center') hidden = !hit || (hit.closest(PARTS) === this.closest(PARTS) && !this.contains(hit) && !hit.contains(this) && !(this.closest('label') && this.closest('label').contains(hit)));
+        if (hidden && o && o.block === 'center') { const box = boxOf(this); const b = box && box.getBoundingClientRect(); far = box ? Math.max(Math.max(0, y - b.bottom, b.top - y) / Math.max(1, box.clientHeight), Math.max(0, x - b.right, b.left - x) / Math.max(1, box.clientWidth)) : 0; } return scroll.call(this, o);
       };
       // A made pointer cannot be captured.
       const cap = Element.prototype.setPointerCapture; const let_ = Element.prototype.releasePointerCapture; Element.prototype.setPointerCapture = () => {}; Element.prototype.releasePointerCapture = () => {};
@@ -195,7 +202,7 @@
     async function chart(/** @type {any} */ g, /** @type {any} */ step, /** @type {number} */ n) {
       await step('Summan av Kronor per Kategori', () => g.press(/^Summan av Kronor per Kategori/, { inside: 'dialog[open]' }), () => !g.top() && q('.dm-center .vega-embed svg, .dm-center .vega-embed canvas, .dm-center svg.marks, .dm-center canvas.marks')); await step('exportera', () => g.press(t('viz.export'), { inside: '.dm-toolrow' }), () => g.top()); await step('ladda ned', () => g.press(t('common.download'), { inside: 'dialog[open]' }), () => g.saved.length > n); return String(g.saved[n].name || g.saved[n].blob.type);
     }
-    async function colours(/** @type {any} */ g, /** @type {any} */ step) { await step('platserna på en karta', () => g.press(/^Platserna på en karta/, { inside: 'dialog[open]' }), () => !g.top() && q('.dm-center .ol-viewport canvas')); await step('färg efter', () => g.choose(t('map.colorby'), /^Medlemmar/), () => field(t('map.colorby.mode')) || q('.dm-center .ol-viewport canvas')); return 'kartan med färger'; }
+    async function colours(/** @type {any} */ g, /** @type {any} */ step) { await step('platserna på en karta', () => g.press(/^Platserna på en karta/, { inside: 'dialog[open]' }), () => !g.top() && q('.dm-center .ol-viewport canvas')); await panel(g, step); await step('färg efter', () => g.choose(t('map.colorby'), /^Medlemmar/), () => field(t('map.colorby.mode')) || q('.dm-center .ol-viewport canvas')); return 'kartan med färger'; }
     async function mend(/** @type {any} */ g, /** @type {any} */ step, /** @type {any} */ double, /** @type {any} */ key) {
       await step('dubbelklicka på cellen', () => double(cell('890')), () => q('.dm-cell-editor')); const editor = q('.dm-cell-editor'); const input = editor.matches('input, textarea') ? editor : editor.querySelector('input, textarea') || editor; await step('skriv', async () => { g.typed('980'); input.value = '980'; input.dispatchEvent(new Event('input', { bubbles: true })); }, () => true); await step('Enter', () => key('Enter', {}, input), () => cell('980')); return '980';
     }
@@ -290,7 +297,7 @@
         await step('tryck på väggen', () => planAt(g, [7, 7.8]), waiting); return waiting();
       } },
       { id: 'satt+', name: 'Sätta in en dörr', from: 'modellen finns i appen', given: givenHouse, async run(g, { step, given, palette, key }) {
-        await step('Ctrl+K, huset', () => palette('huset', /^Huset/), chosen(g, given.house)); await step('Alt+4', () => key('4', { altKey: true }), () => (model() || storey()) && q('[data-model-tools-group="build"]')); await step('Ctrl+K, dörr', () => palette('dörr', /^Modellera: Dörr/), storey); await step('tryck på väggen', () => planAt(g, [7, 7.8]), waiting); return waiting();
+        await step('Ctrl+K, huset', () => palette('huset', /^Huset/), chosen(g, given.house)); await step('Alt+4', () => key('4', { altKey: true }), () => (model() || storey()) && q('[data-model-tools-group="build"]')); await step('Ctrl+K, dörr', () => palette('dörr', /^Modellera: Dörr/), () => /Klicka på väggen/.test((q('.dm-center') || {}).innerText)); if (!storey()) await step('2D', () => g.press('2D', { inside: '.dm-center' }), storey); await step('tryck på väggen', () => planAt(g, [7, 7.8]), waiting); return waiting();
       } },
       { id: 'vagg', name: 'Flytta en vägg', from: 'modellen finns i appen', given: givenHouse, async run(g, { step, given }) {
         await step('välj huset', () => row(g, 'Huset'), chosen(g, given.house)); await step('gå till Rita', () => g.mode('rita'), () => (model() || storey()) && q('[data-model-tools-group="modify"]')); await step('2D', () => g.press('2D', { inside: '.dm-center' }), storey);
@@ -402,7 +409,7 @@
         const step = async (/** @type {string} */ label, /** @type {() => Promise<any>} */ act, /** @type {() => any} */ ready) => { doing = label; if (o.before) await o.before(label); const n = m.presses.length; await act(); const ms = await calm(m, ready, label, task.python ? 280000 : 90000); steps.push({ label, ms, presses: m.presses.slice(n) }); };
         const said = await task.run(g, Object.assign({ step, m, given, store: () => g.shell.store.get() }, hands(g, m))); const end = seen(); if (o.before) await o.before('klart');
         const p = m.presses; const total = (/** @type {string} */ k) => p.reduce((/** @type {number} */ s, /** @type {any} */ x) => s + Number(x[k]), 0);
-        return { id: task.id, name: task.name, from: task.from, said, steps, clicks: m.sum.clicks, typed: m.sum.typed, keys: m.sum.keys, dialogs: m.sum.dialogs, files: m.sum.files, modes: m.sum.modes, scrolls: total('scrolled'), wordless: total('wordless'), read: total('read'), seenMean: Math.round(total('words') / Math.max(1, p.length)), seenMost: Math.max(0, ...p.map((/** @type {any} */ x) => x.words)), endWords: end.words, endData: end.data, ms: steps.reduce((s, x) => s + x.ms, 0), slowest: steps.slice().sort((a, b) => b.ms - a.ms)[0], stopped: g.stopped.length, messages: m.sum.messages, asked: g.asked.slice() };
+        return { id: task.id, name: task.name, from: task.from, said, steps, clicks: m.sum.clicks, typed: m.sum.typed, keys: m.sum.keys, dialogs: m.sum.dialogs, files: m.sum.files, modes: m.sum.modes, scrolls: total('scrolled'), far: Math.round(total('far') * 10) / 10, longest: Math.round(Math.max(1, ...p.map((/** @type {any} */ x) => x.long)) * 10) / 10, wordless: total('wordless'), read: total('read'), seenMean: Math.round(total('words') / Math.max(1, p.length)), seenMost: Math.max(0, ...p.map((/** @type {any} */ x) => x.words)), endWords: end.words, endData: end.data, ms: steps.reduce((s, x) => s + x.ms, 0), slowest: steps.slice().sort((a, b) => b.ms - a.ms)[0], stopped: g.stopped.length, messages: m.sum.messages, asked: g.asked.slice() };
       } catch (err) {
         const told = new Error(`${task.id}, ${doing}: ${(err && err.message) || err}`); if (g) screen(g, task.id + ' | ' + doing); throw told;
       } finally {
