@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/changelog', ['data/datasets', 'ui/i18n'], (datasets, i18n) => {
+  D.define('data/changelog', ['data/datasets', 'ui/i18n', 'platform/text'], (datasets, i18n, textTools) => {
     const MARKERS = ['shared', 'received'];
     const MAX_ENTRIES = 200;
     const fmt = (v) => (typeof v === 'number' ? i18n.formatNumber(v) : String(v === undefined || v === null ? '' : v));
@@ -84,21 +84,22 @@
     }
 
     /**
-     * CHANGELOG.md for a bundle, for whoever opens the ZIP outside the app.
+     * CHANGELOG.md for a bundle, for whoever opens the ZIP outside the app. Every name and text is literal text for the Markdown.
      * @param {{name: string, author?: string, message?: string, created: string, changes: any[], comments?: Array<{dataset: string, author: string, column: string|null, text: string}>}} info
      */
     function markdown(info) {
-      const lines = [`# ${info.name}`, '', `${info.author || D.t('comments.anonymous')}, ${i18n.formatDateTime(info.created)}`, ''];
-      if (info.message) lines.push(info.message, '');
+      const lit = textTools.markdownLine;
+      const lines = [`# ${lit(info.name)}`, '', `${lit(info.author) || D.t('comments.anonymous')}, ${i18n.formatDateTime(info.created)}`, ''];
+      if (info.message) lines.push(textTools.markdownText(info.message), '');
       for (const ds of info.changes) {
-        lines.push(`## ${ds.name}`, '');
+        lines.push(`## ${lit(ds.name)}`, '');
         if (!ds.entries.length) lines.push(D.t('bundle.changes.none'));
-        for (const e of ds.entries) lines.push(`- ${i18n.formatDateTime(e.ts)}: ${e.text}`);
+        for (const e of ds.entries) lines.push(`- ${i18n.formatDateTime(e.ts)}: ${lit(e.text)}`);
         lines.push('');
       }
       if (info.comments && info.comments.length) {
         lines.push(`## ${D.t('comments.title')}`, '');
-        for (const c of info.comments) lines.push(`- ${c.dataset}${c.column ? ` (${c.column})` : ''}, ${c.author || D.t('comments.anonymous')}: ${c.text}`);
+        for (const c of info.comments) lines.push(`- ${lit(c.dataset)}${c.column ? ` (${lit(c.column)})` : ''}, ${lit(c.author) || D.t('comments.anonymous')}: ${lit(c.text)}`);
         lines.push('');
       }
       return lines.join('\n');

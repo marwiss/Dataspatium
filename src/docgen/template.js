@@ -7,12 +7,13 @@
  *   {{diagram "Namn på sparat diagram" | bredd: 600 | hojd: 320}}
  *   {{karta "Datamängd"}}, {{graf "Datamängd"}}, {{modell "Datamängd"}} and {{plan "Datamängd"}}
  *   {{sidbrytning}}
- * Mustache's HTML escaping is turned off here; every output builder escapes for its own format.
+ * Mustache's HTML escaping is turned off here; every output builder escapes for its own format. A value of a dataset is written as
+ * literal text for the Markdown (`_raw` in the context), so data never becomes a heading, a link or a table; {{{value}}} gives it as it is.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('docgen/template', ['viz/data', 'viz/charts', 'viz/render', 'data/datasets', 'data/profile', 'ui/i18n', 'data/credit'], (vizData, charts, render, datasets, profileMod, i18n, credit) => {
+  D.define('docgen/template', ['viz/data', 'viz/charts', 'viz/render', 'data/datasets', 'data/profile', 'ui/i18n', 'data/credit', 'platform/text'], (vizData, charts, render, datasets, profileMod, i18n, credit, textTools) => {
     const TOKEN = '\u0000';
     const RE_TABLE = /\{\{#tabell\}\}([\s\S]*?)\{\{\/tabell\}\}/g;
     /** {{diagram}} alone: the saved charts of the dataset itself, but those written as code, which start an engine of their own. */
@@ -39,6 +40,12 @@
     const isYear = (c) => (c.type === 'integer' || c.type === 'number') && [c.name, c.label].some((x) => /(^|[^a-zåäö])(ar|aar|år|year|vuosi|ár)$|årtal|artal|(bygg|bygd|start|slut|bas|mät|födelse|skol|kalender|budget|inkomst|val|installations|tillverknings|renoverings|planerat)[ _]?(år|ar)$|^year|jahr$/i.test(String(x || '').trim()));
     /** A value of a column: a year as it is written, yes and no as words, other numbers with the language's separators. @param {any} v @param {any} c */
     const fmtOf = (v, c) => (c && c.type === 'boolean' && /^(0|1|true|false)$/i.test(String(v)) ? t(/^(1|true)$/i.test(String(v)) ? 'common.yes' : 'common.no') : typeof v === 'number' && c && Number.isInteger(v) && v >= 1000 && v <= 2999 && isYear(c) ? String(v) : fmt(v));
+    const asText = textTools.markdownText;
+    /** A context whose values are not literal yet, with every text made so; what the app keeps for itself (`_…`) is left. @param {any} ctx @returns {any} */
+    function literalContext(ctx) {
+      const deep = (/** @type {any} */ v) => (typeof v === 'string' ? asText(v) : Array.isArray(v) ? v.map(deep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x)])) : v);
+      return ctx._raw ? Object.assign(Object.fromEntries(Object.entries(ctx).map(([k, v]) => [k, k.startsWith('_') ? v : deep(v)])), { _raw: false }) : ctx;
+    }
     const pad = (n) => String(n).padStart(2, '0');
     const key = (s) => String(s).trim().toLowerCase().replace(/å/g, 'a').replace(/ä/g, 'a').replace(/ö/g, 'o');
     const valueLabelsText = datasets.valueLabelsText;
@@ -95,7 +102,7 @@
         grupp: options.group ? String(options.group.value) : '', gruppkolumn: options.group ? options.group.column : '',
         datum: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`, tid: `${pad(now.getHours())}:${pad(now.getMinutes())}`,
         app: 'Dataspatium ' + D.version, kalla: src.publisher || src.connectorName || src.fileName || '', kreditering: credit.line(meta),
-        _meta: meta, _columns: columns, _filters: filters, _datasetId: datasetId, _total: data.total, _rows: data.rows,
+        _raw: true, _meta: meta, _columns: columns, _filters: filters, _datasetId: datasetId, _total: data.total, _rows: data.rows,
       };
     }
 
@@ -233,10 +240,10 @@
       const images = given.slice(); for (const spec of chartSpecs) images.push(spec.image ? await resolveImage(spec, ctx) : spec.own ? await resolveOwn(spec, ctx) : await resolveChart(spec, ctx));
       const unknown = unknownTags(await parsed(text), ctx);
       let rendered;
-      try { rendered = M.render(text, ctx); } catch (err) { throw new Error(D.t('doc.err.template', { message: (err && err.message) || err })); }
+      try { rendered = M.render(text, ctx, {}, { escape: ctx && ctx._raw ? asText : (/** @type {any} */ s) => String(s) }); } catch (err) { throw new Error(D.t('doc.err.template', { message: (err && err.message) || err })); }
       return { text: rendered, tables, images, unknown };
     }
 
-    return { buildContext, codebookContext, renderTemplate, parsed, parseTableSpec, parseChartOptions, resolveTable, resolveChart, resolveImage, ensureMustache, TOKEN, fmt };
+    return { buildContext, codebookContext, literalContext, renderTemplate, parsed, parseTableSpec, parseChartOptions, resolveTable, resolveChart, resolveImage, ensureMustache, TOKEN, fmt };
   });
 })();

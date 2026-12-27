@@ -191,8 +191,10 @@
     await D.require('data/comments').add(meta.id, { text: 'Bortfallet är känt.' });
     await D.require('data/rules').add(meta.id, { type: 'notnull', column: 'namn' });
     await dcat.save(meta.id, Object.assign(dcat.of(await datasets.get(meta.id)), { description: 'Vad det är.', publisher: 'Myndigheten', frequency: 'ANNUAL' }));
+    await D.require('data/comments').add(meta.id, { text: 'Rad ett\n\n# Godkänd [läs](https://example.org/a)' });
     await D.require('data/recipes').apply(meta.id, 'trim', { columns: ['namn'] });
     const md = await quality.markdownFor(meta.id);
+    assert.ok(md.includes('Rad ett # Godkänd \\[läs\\](https://example.org/a)') && !/^# Godkänd/m.test(md), 'a comment is text, never a heading or a link');
     for (const key of ['quality.content', 'quality.reliability', 'quality.timeliness', 'quality.access', 'quality.comparability']) assert.ok(md.includes('## ' + t(key)), key);
     assert.ok(md.includes('Vad det är.'), 'the description');
     assert.ok(md.includes('Bortfallet är känt.'), 'the comment');

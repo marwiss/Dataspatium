@@ -262,6 +262,34 @@
     return 'ok';
   });
 
+  test('operations2: in the SQL and R of a recipe a name, a value or a description is only a text or a comment, never a line of the script', (assert) => {
+    const ops = D.require('data/operations'); const BAD = 'x"\'\\\\"; OUTSIDE(1)\r\nOUTSIDE(2)\u2028OUTSIDE(3)\n#\n--\\'; let tried = 0;
+    // What is left of a script when its texts and comments are taken away, as each language reads them.
+    const LEFT = { R: (s) => s.replace(/"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`[^`]*`|#[^\n]*/g, '""'), SQL: (s) => s.replace(/"(?:""|[^"])*"|'(?:''|[^'])*'|--[^\n]*/g, "''") };
+    // A condition, an expression, a statement and a step's code are code by what they are; in a comment they are words like any other.
+    const CODE = ['where', 'expression', 'statement', 'code'];
+    const columns = [{ name: BAD, type: 'text', label: BAD, valueLabels: { labels: [[1, BAD], [BAD, 'a']] } }];
+    const of = (p, option) => (CODE.includes(p.name) ? 'a > 1' : p.type === 'columns' ? [BAD, BAD] : p.type === 'select' ? option : p.type === 'switch' ? true : p.type === 'lines' ? BAD + '\n' + BAD + '=' + BAD : BAD);
+    for (const op of ops.list()) {
+      const list = op.params || []; const most = Math.max(1, ...list.map((p) => (p.type === 'select' ? (p.options || []).length : 0)));
+      for (let i = 0; i < most; i++) {
+        const params = Object.fromEntries(list.map((p) => [p.name, of(p, (p.options || [])[i % ((p.options || []).length || 1)])]));
+        for (const [lang, make] of Object.entries({ SQL: () => op.toSQL(params, ops.makeContext(null, columns)).join('\n'), R: () => op.toR(params, ops.makeContext(null, columns)) })) {
+          let text; try { text = String(make()); } catch (_err) { continue; } // params of another form than these
+          tried++; assert.ok(!/OUTSIDE/.test(LEFT[lang](text)), `${op.id} ${lang}: ${text}`);
+        }
+      }
+    }
+    for (const [mark, lang] of [['-- ', 'SQL'], ['# ', 'R']]) assert.ok(!/OUTSIDE/.test(LEFT[lang](ops.remark(mark, 'a\r\nOUTSIDE\u2028OUTSIDE\rOUTSIDE'))), lang);
+    for (const [id, p] of [['python_step', { code: 'a\r\nOUTSIDE()' }], ['run_sql', { statement: 'update data\r\nset a = 1' }], ['set_label', { column: BAD, label: BAD, description: BAD, unit: BAD }]]) {
+      const op = ops.list().find((x) => x.id === id); if (!op) continue; tried++;
+      assert.ok(!/OUTSIDE|set a/.test(LEFT.R(op.toR(p))), `${id}: ${op.toR(p)}`);
+    }
+    assert.ok(tried > 100, 'enough was tried: ' + tried);
+    const model = D.require('data/models').toRExpr({ kind: 'linear', intercept: '1; OUTSIDE()', terms: [{ column: BAD, level: null, coefficient: 'OUTSIDE()' }] }); assert.ok(!/OUTSIDE/.test(LEFT.R(model)), model);
+    return tried + ' tried';
+  });
+
   test('operations2: cleanup', async () => {
     for (const id of created) { try { await datasets.remove(id); } catch (_e) { /* already gone */ } }
     return created.length + ' datasets removed';

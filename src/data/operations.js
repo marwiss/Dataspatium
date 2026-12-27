@@ -22,6 +22,11 @@
     const q = (ident) => '"' + String(ident).replace(/"/g, '""') + '"';
     const lit = (v) => (v === null || v === undefined ? 'NULL' : typeof v === 'number' ? String(v) : "'" + String(v).replace(/'/g, "''") + "'");
     const rstr = (s) => JSON.stringify(String(s));
+    /**
+     * A comment in the SQL or R of a recipe: every line of the text starts with the mark, whatever line breaks a value or a description
+     * holds, so that data never becomes a line of the script. @param {string} mark '-- ' or '# ' @param {any} text @returns {string}
+     */
+    const remark = (mark, text) => String(text).split(/\r\n?|[\n\v\f\u0085\u2028\u2029]/).map((l) => mark + l).join('\n');
     /** @type {Map<string, any>} */
     const registry = new Map();
     function define(op) { registry.set(op.id, op); return op; }
@@ -81,7 +86,7 @@
         return {};
       },
       toSQL: () => [],
-      toR: (p) => [`attr(df$${p.column}, "label") <- ${rstr(p.label || '')}`].concat(p.description ? [`attr(df$${p.column}, "description") <- ${rstr(p.description)}`] : [], p.unit ? [`attr(df$${p.column}, "unit") <- ${rstr(p.unit)}`] : []).join('\n'),
+      toR: (p) => [`attr(df$${rstr(p.column)}, "label") <- ${rstr(p.label || '')}`].concat(p.description ? [`attr(df$${rstr(p.column)}, "description") <- ${rstr(p.description)}`] : [], p.unit ? [`attr(df$${rstr(p.column)}, "unit") <- ${rstr(p.unit)}`] : []).join('\n'),
     });
 
     define({
@@ -93,7 +98,7 @@
         return {};
       },
       toSQL: (p) => p.columns.map((c) => `ALTER TABLE data DROP COLUMN ${q(c)};`),
-      toR: (p) => p.columns.map((c) => `df$${q(c)} <- NULL`).join('\n'),
+      toR: (p) => p.columns.map((c) => `df$${rstr(c)} <- NULL`).join('\n'),
     });
 
     define({
@@ -143,7 +148,7 @@
       },
       toSQL: (p) => [`ALTER TABLE data ADD COLUMN "__tmp" ${types.sqlType(p.type)};`, `UPDATE data SET "__tmp" = ${conversionExpr(p.column, p.type, p)};`, `ALTER TABLE data DROP COLUMN ${q(p.column)};`, `ALTER TABLE data RENAME COLUMN "__tmp" TO ${q(p.column)};`],
       toR(p) {
-        const c = `df$${q(p.column)}`;
+        const c = `df$${rstr(p.column)}`;
         switch (p.type) {
           case 'number': return `${c} <- as.numeric(gsub(",", ".", gsub("[ \\u00a0]", "", ${c})))`;
           case 'integer': return `${c} <- as.integer(round(as.numeric(gsub(",", ".", gsub("[ \\u00a0]", "", ${c})))))`;
@@ -191,7 +196,7 @@
         // A regex replacement's $1 and $<name> become R's \1; in plain text a backslash is doubled.
         const pat = p.regex ? p.find : String(p.find).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const repl = p.regex ? regexSyntax.rReplacement(p.replace || '', p.find) : String(p.replace || '').replace(/\\/g, '\\\\');
-        return p.columns.map((c) => `df$${q(c)} <- gsub(${rstr(pat)}, ${rstr(repl)}, df$${q(c)}${p.caseInsensitive ? ', ignore.case = TRUE' : ''}${p.regex ? ', perl = TRUE' : ''})`).join('\n');
+        return p.columns.map((c) => `df$${rstr(c)} <- gsub(${rstr(pat)}, ${rstr(repl)}, df$${rstr(c)}${p.caseInsensitive ? ', ignore.case = TRUE' : ''}${p.regex ? ', perl = TRUE' : ''})`).join('\n');
       },
     });
 
@@ -202,7 +207,7 @@
       async preview(ctx, p) { let rows = 0; for (const n of TEXT_ONLY(ctx, p.columns)) { const r = await ctx.engine.exec(`select count(*) from data where ${q(n)} is not null and ${q(n)} != ${this.expr(p, n)}`); rows += Number(r[0].values[0][0]); } return { rows }; },
       async apply(ctx, p) { let rows = 0; for (const n of TEXT_ONLY(ctx, p.columns)) rows += await ctx.engine.run(`update data set ${q(n)} = ${this.expr(p, n)} where ${q(n)} is not null and ${q(n)} != ${this.expr(p, n)}`); return { rows }; },
       toSQL(p, ctx) { return TEXT_ONLY(ctx, p.columns).map((n) => `UPDATE data SET ${q(n)} = ${this.expr(p, n)};`); },
-      toR: (p) => p.columns.map((c) => `df$${q(c)} <- ${p.squish ? 'gsub("\\\\s+", " ", trimws(df$' + q(c) + '))' : 'trimws(df$' + q(c) + ')'}`).join('\n'),
+      toR: (p) => p.columns.map((c) => `df$${rstr(c)} <- ${p.squish ? 'gsub("\\\\s+", " ", trimws(df$' + rstr(c) + '))' : 'trimws(df$' + rstr(c) + ')'}`).join('\n'),
     });
 
     define({
@@ -211,7 +216,7 @@
       expr(p, name) { return `${p.mode === 'upper' ? 'dm_upper' : p.mode === 'lower' ? 'dm_lower' : 'dm_title'}(${q(name)})`; },
       async apply(ctx, p) { let rows = 0; for (const n of TEXT_ONLY(ctx, p.columns)) rows += await ctx.engine.run(`update data set ${q(n)} = ${this.expr(p, n)} where ${q(n)} is not null`); return { rows }; },
       toSQL(p, ctx) { return TEXT_ONLY(ctx, p.columns).map((n) => `UPDATE data SET ${q(n)} = ${this.expr(p, n)};`); },
-      toR: (p) => p.columns.map((c) => `df$${q(c)} <- ${p.mode === 'upper' ? 'toupper' : p.mode === 'lower' ? 'tolower' : 'tools::toTitleCase'}(df$${q(c)})`).join('\n'),
+      toR: (p) => p.columns.map((c) => `df$${rstr(c)} <- ${p.mode === 'upper' ? 'toupper' : p.mode === 'lower' ? 'tolower' : 'tools::toTitleCase'}(df$${rstr(c)})`).join('\n'),
     });
 
     define({
@@ -220,7 +225,7 @@
       async preview(ctx, p) { let rows = 0; for (const n of TEXT_ONLY(ctx, p.columns)) { const r = await ctx.engine.exec(`select count(*) from data where ${q(n)} is not null and ${q(n)} != dm_fix_encoding(${q(n)})`); rows += Number(r[0].values[0][0]); } return { rows }; },
       async apply(ctx, p) { let rows = 0; for (const n of TEXT_ONLY(ctx, p.columns)) rows += await ctx.engine.run(`update data set ${q(n)} = dm_fix_encoding(${q(n)}) where ${q(n)} is not null and ${q(n)} != dm_fix_encoding(${q(n)})`); return { rows }; },
       toSQL(p, ctx) { return TEXT_ONLY(ctx, p.columns).map((n) => `UPDATE data SET ${q(n)} = dm_fix_encoding(${q(n)});`); },
-      toR: (p) => p.columns.map((c) => `df$${q(c)} <- iconv(df$${q(c)}, from = "UTF-8", to = "latin1") |> iconv(from = "UTF-8", to = "UTF-8")`).join('\n'),
+      toR: (p) => p.columns.map((c) => `df$${rstr(c)} <- iconv(df$${rstr(c)}, from = "UTF-8", to = "latin1") |> iconv(from = "UTF-8", to = "UTF-8")`).join('\n'),
     });
 
     define({
@@ -230,7 +235,7 @@
       async preview(ctx, p) { const r = await ctx.engine.exec(`select count(*) from data where ${this.where(p)}`); return { rows: Number(r[0].values[0][0]) }; },
       async apply(ctx, p) { const value = p.toEmpty ? null : typed(ctx, p.column, p.to); const rows = await ctx.engine.run(`update data set ${q(p.column)} = ? where ${this.where(p)}`, [value]); return { rows }; },
       toSQL(p) { return [`UPDATE data SET ${q(p.column)} = ${p.toEmpty ? 'NULL' : lit(p.to)} WHERE ${this.where(p)};`]; },
-      toR: (p) => p.fromEmpty ? `df$${q(p.column)}[is.na(df$${q(p.column)}) | df$${q(p.column)} == ""] <- ${p.toEmpty ? 'NA' : rstr(p.to)}` : `df$${q(p.column)}[df$${q(p.column)} == ${rstr(p.from)}] <- ${p.toEmpty ? 'NA' : rstr(p.to)}`,
+      toR: (p) => p.fromEmpty ? `df$${rstr(p.column)}[is.na(df$${rstr(p.column)}) | df$${rstr(p.column)} == ""] <- ${p.toEmpty ? 'NA' : rstr(p.to)}` : `df$${rstr(p.column)}[df$${rstr(p.column)} == ${rstr(p.from)}] <- ${p.toEmpty ? 'NA' : rstr(p.to)}`,
     });
 
     define({
@@ -269,7 +274,7 @@
       },
       toSQL: (p) => p.mode === 'constant' ? [`UPDATE data SET ${q(p.column)} = ${lit(p.value)} WHERE ${q(p.column)} IS NULL;`] : ['-- ' + D.t('code.fill_down')],
       toR: (p) => {
-        const x = `df$${q(p.column)}`;
+        const x = `df$${rstr(p.column)}`;
         switch (p.mode) {
           case 'constant': return `${x}[is.na(${x})] <- ${rstr(p.value)}`;
           case 'next': return `${x} <- zoo::na.locf(${x}, na.rm = FALSE, fromLast = TRUE)`;
@@ -324,14 +329,14 @@
       },
       toSQL(p) {
         return p.columns.map((n) => (p.method === 'sequence'
-          ? '-- ' + D.t('code.sequence', { column: q(n) })
+          ? remark('-- ', D.t('code.sequence', { column: q(n) }))
           : `UPDATE data SET ${q(n)} = ${this.expr(p, n)};  -- ${D.t('code.hash.functions')}`));
       },
       toR(p) {
         const lines = [];
         if (p.method === 'mask') lines.push('dm_mask <- function(x, keep_start = 0, keep_end = 0, ch = "*") { vapply(as.character(x), function(s) { if (is.na(s)) return(NA_character_); chars <- strsplit(s, "")[[1]]; n <- length(chars); idx <- seq_len(n); keep <- idx <= keep_start | idx > n - keep_end | grepl("[[:space:]/.+-]", chars); paste0(ifelse(keep, chars, ch), collapse = "") }, "", USE.NAMES = FALSE) }');
         for (const n of p.columns) {
-          const col = `df$${q(n)}`;
+          const col = `df$${rstr(n)}`;
           if (p.method === 'mask') lines.push(`${col} <- dm_mask(${col}, ${Number(p.keepStart) || 0}, ${Number(p.keepEnd) || 0})`);
           else if (p.method === 'sequence') lines.push(`${col} <- ifelse(is.na(${col}), NA, paste0(${rstr(p.prefix || 'P')}, formatC(as.integer(factor(${col})), width = ${this.seqWidth(p)}, flag = "0")))`);
           else lines.push(`${col} <- substr(vapply(${p.salt ? `paste0(${rstr(p.salt)}, "|", as.character(${col}))` : `as.character(${col})`}, digest::digest, "", algo = "sha256", serialize = FALSE), 1, ${this.hashLength(p)})  # ${D.t('code.requires', { pkg: 'digest' })}`);
@@ -415,7 +420,7 @@
       async preview(ctx, p) { const r = await ctx.engine.exec(`select count(*) from data where ${this.cond(p)}`); return { rows: Number(r[0].values[0][0]) }; },
       async apply(ctx, p) { return { rows: await ctx.engine.run(`delete from data where ${this.cond(p)}`) }; },
       toSQL(p) { return [`DELETE FROM data WHERE ${this.cond(p)};`]; },
-      toR: (p) => `# ${D.t('code.sql.where', { where: p.where })}\ndf <- df[${p.keep ? '' : '!'}(with(df, ${p.where.replace(/=/g, '==').replace(/<>/g, '!=')})), ]`,
+      toR: (p) => remark('# ', D.t('code.sql.where', { where: p.where })) + `\ndf <- df[${p.keep ? '' : '!'}(with(df, ${p.where.replace(/=/g, '==').replace(/<>/g, '!=')})), ]`,
     });
 
     define({
@@ -466,7 +471,7 @@
         return { rows };
       },
       toSQL: (p) => [`ALTER TABLE data ADD COLUMN ${q(p.name)} ${types.sqlType(p.type)};`, `UPDATE data SET ${q(p.name)} = (${p.expression});`],
-      toR: (p) => `# ${D.t('code.sql.expr', { expression: p.expression })}\ndf$${q(p.name)} <- with(df, ${p.expression})`,
+      toR: (p) => remark('# ', D.t('code.sql.expr', { expression: p.expression })) + `\ndf$${rstr(p.name)} <- with(df, ${p.expression})`,
     });
 
     define({
@@ -481,7 +486,7 @@
         return { rows };
       },
       toSQL(p) { return [`ALTER TABLE data ADD COLUMN ${q(p.name)} TEXT;`, `UPDATE data SET ${q(p.name)} = ${this.expr(p)};`]; },
-      toR: (p) => `df$${q(p.name)} <- paste(${p.columns.map((c) => 'df$' + q(c)).join(', ')}, sep = ${rstr(p.separator === undefined ? ' ' : p.separator)})`,
+      toR: (p) => `df$${rstr(p.name)} <- paste(${p.columns.map((c) => 'df$' + rstr(c)).join(', ')}, sep = ${rstr(p.separator === undefined ? ' ' : p.separator)})`,
     });
 
     define({
@@ -502,8 +507,8 @@
         for (let i = 0; i < parts; i++) rows += await ctx.engine.updateRows('data', names[i], perPart[i]);
         return { rows: res[0] ? res[0].values.length : 0, columns: names };
       },
-      toSQL: (p) => ['-- ' + D.t('code.split', { column: q(p.column), delimiter: lit(p.delimiter), parts: p.parts })],
-      toR: (p) => `delar <- strsplit(df$${q(p.column)}, ${rstr(p.delimiter)}, fixed = TRUE)\n${Array.from({ length: Number(p.parts) || 2 }, (_, i) => `df$${q(p.column + '_' + (i + 1))} <- sapply(delar, function(x) x[${i + 1}])`).join('\n')}`,
+      toSQL: (p) => [remark('-- ', D.t('code.split', { column: q(p.column), delimiter: lit(p.delimiter), parts: p.parts }))],
+      toR: (p) => `delar <- strsplit(df$${rstr(p.column)}, ${rstr(p.delimiter)}, fixed = TRUE)\n${Array.from({ length: Number(p.parts) || 2 }, (_, i) => `df$${rstr(p.column + '_' + (i + 1))} <- sapply(delar, function(x) x[${i + 1}])`).join('\n')}`,
     });
 
     define({
@@ -523,7 +528,7 @@
         const count = await ctx.engine.exec('select count(*) from data');
         return { rows: Number(count[0].values[0][0]) };
       },
-      toSQL: (p) => ['-- ' + D.t('code.pivot_longer', { cols: p.columns.map(q).join(', '), names: p.namesTo || 'variabel', values: p.valuesTo || 'varde' })],
+      toSQL: (p) => [remark('-- ', D.t('code.pivot_longer', { cols: p.columns.map(q).join(', '), names: p.namesTo || 'variabel', values: p.valuesTo || 'varde' }))],
       toR: (p) => `df <- tidyr::pivot_longer(df, cols = c(${p.columns.map(rstr).join(', ')}), names_to = ${rstr(p.namesTo || 'variabel')}, values_to = ${rstr(p.valuesTo || 'varde')})`,
     });
 
@@ -543,7 +548,7 @@
         const count = await ctx.engine.exec('select count(*) from data');
         return { rows: Number(count[0].values[0][0]), columns: keys };
       },
-      toSQL: (p) => ['-- ' + D.t('code.pivot_wider', { names: q(p.names), values: q(p.values) })],
+      toSQL: (p) => [remark('-- ', D.t('code.pivot_wider', { names: q(p.names), values: q(p.values) }))],
       toR: (p) => `df <- tidyr::pivot_wider(df, names_from = ${rstr(p.names)}, values_from = ${rstr(p.values)})`,
     });
 
@@ -566,7 +571,7 @@
         return { rows };
       },
       toSQL: (p) => [p.statement.trim().replace(/;?$/, ';')],
-      toR: (p) => `# SQL: ${p.statement.replace(/\n/g, ' ')}\n# ${D.t('code.sql.run')}`,
+      toR: (p) => remark('# ', `SQL: ${p.statement.replace(/\s+/g, ' ')}`) + `\n# ${D.t('code.sql.run')}`,
     });
 
     // ---- geodata ------------------------------------------------------------------------------
@@ -598,7 +603,7 @@
         return { rows };
       },
       toSQL(p) { const [lon, lat] = this.names(p); return [`ALTER TABLE data ADD COLUMN ${q(lon)} REAL;`, `ALTER TABLE data ADD COLUMN ${q(lat)} REAL;`, `UPDATE data SET ${q(lon)} = dm_geo_lon(${q(p.column)}), ${q(lat)} = dm_geo_lat(${q(p.column)});${GEO_SQL_NOTE}`]; },
-      toR(p) { const [lon, lat] = this.names(p); return `# ${D.t('code.geo.centroid')}\ng <- sf::st_as_sfc(df$${q(p.column)}, GeoJSON = TRUE)\nxy <- sf::st_coordinates(sf::st_centroid(g))\ndf$${q(lon)} <- xy[, 1]\ndf$${q(lat)} <- xy[, 2]`; },
+      toR(p) { const [lon, lat] = this.names(p); return `# ${D.t('code.geo.centroid')}\ng <- sf::st_as_sfc(df$${rstr(p.column)}, GeoJSON = TRUE)\nxy <- sf::st_coordinates(sf::st_centroid(g))\ndf$${rstr(lon)} <- xy[, 1]\ndf$${rstr(lat)} <- xy[, 2]`; },
     });
 
     define({
@@ -610,7 +615,7 @@
         return { rows };
       },
       toSQL: (p) => [`ALTER TABLE data ADD COLUMN ${q(p.name || 'area_km2')} REAL;`, `UPDATE data SET ${q(p.name || 'area_km2')} = dm_geo_area(${q(p.column)});${GEO_SQL_NOTE}`],
-      toR: (p) => `# ${D.t('code.requires', { pkg: 'sf' })}\ng <- sf::st_as_sfc(df$${q(p.column)}, GeoJSON = TRUE)\ndf$${q(p.name || 'area_km2')} <- as.numeric(sf::st_area(g)) / 1e6`,
+      toR: (p) => `# ${D.t('code.requires', { pkg: 'sf' })}\ng <- sf::st_as_sfc(df$${rstr(p.column)}, GeoJSON = TRUE)\ndf$${rstr(p.name || 'area_km2')} <- as.numeric(sf::st_area(g)) / 1e6`,
     });
 
     define({
@@ -622,7 +627,7 @@
         return { rows };
       },
       toSQL: (p) => [`ALTER TABLE data ADD COLUMN ${q(p.name || 'length_km')} REAL;`, `UPDATE data SET ${q(p.name || 'length_km')} = dm_geo_length(${q(p.column)});${GEO_SQL_NOTE}`],
-      toR: (p) => `# ${D.t('code.requires', { pkg: 'sf' })}\ng <- sf::st_as_sfc(df$${q(p.column)}, GeoJSON = TRUE)\ndf$${q(p.name || 'length_km')} <- ifelse(sf::st_dimension(g) == 2, as.numeric(sf::st_length(sf::st_boundary(g))), as.numeric(sf::st_length(g))) / 1000`,
+      toR: (p) => `# ${D.t('code.requires', { pkg: 'sf' })}\ng <- sf::st_as_sfc(df$${rstr(p.column)}, GeoJSON = TRUE)\ndf$${rstr(p.name || 'length_km')} <- ifelse(sf::st_dimension(g) == 2, as.numeric(sf::st_length(sf::st_boundary(g))), as.numeric(sf::st_length(g))) / 1000`,
     });
 
     define({
@@ -637,7 +642,7 @@
         return { rows };
       },
       toSQL(p) { const [xn, yn] = this.names(p); const [ex, ey] = this.exprs(p); return [`ALTER TABLE data ADD COLUMN ${q(xn)} REAL;`, `ALTER TABLE data ADD COLUMN ${q(yn)} REAL;`, `UPDATE data SET ${q(xn)} = ${ex}, ${q(yn)} = ${ey};${GEO_SQL_NOTE}`]; },
-      toR(p) { const [xn, yn] = this.names(p); const from = p.direction === 'to_sweref' ? 4326 : 3006; const to = p.direction === 'to_sweref' ? 3006 : 4326; return `# ${D.t('code.requires', { pkg: 'sf' })}\npts <- sf::st_transform(sf::st_as_sf(df, coords = c(${rstr(p.xColumn)}, ${rstr(p.yColumn)}), crs = ${from}, remove = FALSE), ${to})\nxy <- sf::st_coordinates(pts)\ndf$${q(xn)} <- xy[, 1]\ndf$${q(yn)} <- xy[, 2]`; },
+      toR(p) { const [xn, yn] = this.names(p); const from = p.direction === 'to_sweref' ? 4326 : 3006; const to = p.direction === 'to_sweref' ? 3006 : 4326; return `# ${D.t('code.requires', { pkg: 'sf' })}\npts <- sf::st_transform(sf::st_as_sf(df, coords = c(${rstr(p.xColumn)}, ${rstr(p.yColumn)}), crs = ${from}, remove = FALSE), ${to})\nxy <- sf::st_coordinates(pts)\ndf$${rstr(xn)} <- xy[, 1]\ndf$${rstr(yn)} <- xy[, 2]`; },
     });
 
     define({
@@ -657,7 +662,7 @@
         return { rows, matched: Number(hit[0].values[0][0]) };
       },
       toSQL(p) { const fields = this.fields(p); const lon = q(p.lonColumn); const lat = q(p.latColumn); return fields.map((f) => `ALTER TABLE data ADD COLUMN ${q(f)} TEXT;`).concat([`UPDATE data SET ${fields.map((f) => `${q(f)} = dm_region(${lon}, ${lat}, ${lit(f)})`).join(', ')};${GEO_SQL_NOTE} ${D.t('code.geo.region.lookup')}`]); },
-      toR(p) { const file = `presets/geo/${this.file(p)}.geojson`; return `# ${D.t('code.geo.region.r', { file })}\ngranser <- sf::st_read(${rstr(file)}, quiet = TRUE)\npts <- sf::st_as_sf(df, coords = c(${rstr(p.lonColumn)}, ${rstr(p.latColumn)}), crs = 4326, remove = FALSE)\ndf <- sf::st_drop_geometry(sf::st_join(pts, granser[, c(${this.fields(p).map(rstr).join(', ')})], join = sf::st_within))`; },
+      toR(p) { const file = `presets/geo/${this.file(p)}.geojson`; return remark('# ', D.t('code.geo.region.r', { file })) + `\ngranser <- sf::st_read(${rstr(file)}, quiet = TRUE)\npts <- sf::st_as_sf(df, coords = c(${rstr(p.lonColumn)}, ${rstr(p.latColumn)}), crs = 4326, remove = FALSE)\ndf <- sf::st_drop_geometry(sf::st_join(pts, granser[, c(${this.fields(p).map(rstr).join(', ')})], join = sf::st_within))`; },
     });
 
     define({
@@ -683,7 +688,7 @@
         return { rows: rows.length, matched: found.length };
       },
       toSQL(p) { return [`ALTER TABLE data ADD COLUMN ${q(p.name || 'hojd')} REAL;`, `-- ${D.t('code.geo.height')}`]; },
-      toR(p) { return `# ${D.t('code.geo.height')}\ndf$${q(p.name || 'hojd')} <- NA_real_`; },
+      toR(p) { return `# ${D.t('code.geo.height')}\ndf$${rstr(p.name || 'hojd')} <- NA_real_`; },
     });
 
     define({
@@ -709,7 +714,7 @@
         return { rows: rows.length, matched: found.length };
       },
       toSQL(p) { return this.names(p).map((n) => `ALTER TABLE data ADD COLUMN ${q(n)} REAL;`).concat([`-- ${D.t('code.geo.height')}`]); },
-      toR(p) { return `# ${D.t('code.geo.height')}\n` + this.names(p).map((n) => `df$${q(n)} <- NA_real_`).join('\n'); },
+      toR(p) { return `# ${D.t('code.geo.height')}\n` + this.names(p).map((n) => `df$${rstr(n)} <- NA_real_`).join('\n'); },
     });
 
     /**
@@ -774,6 +779,6 @@
       return ctx;
     }
 
-    return { define, get, list, makeContext, ownNames, q, lit };
+    return { define, get, list, makeContext, ownNames, q, lit, rstr, remark };
   });
 })();

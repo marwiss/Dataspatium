@@ -50,6 +50,11 @@
       assert.equal(p2.ok, false);
       assert.ok(p2.files.find((f) => f.path === built.files[1].path && !f.ok && !f.missing), 'the changed report');
       assert.deepEqual(p2.extra, ['Bilaga.txt'], 'the file nobody listed');
+      // A broken line in the table of contents is a file that is missing, and one named twice is read once.
+      const indexName = Object.keys(entries).find((n) => /\.json$/.test(n)); const index = JSON.parse(new TextDecoder().decode(entries[indexName])); const was = entries[indexName];
+      index.files = index.files.concat([null, { path: '__proto__' }, index.files[0]]); entries[indexName] = new TextEncoder().encode(JSON.stringify(index));
+      const odd = await D.require('io/importers/permit-package').read(new File([await zip.createZip(entries)], 'tredje.zip')); entries[indexName] = was;
+      assert.deepEqual(odd.checks.map((c) => !!c.missing), [false, false, true, true, false]); assert.equal(odd.ok, false);
       // A ZIP without the table of contents is no package.
       delete entries[Object.keys(entries).find((n) => /\.json$/.test(n))];
       assert.ok(!(await D.require('io/importers/permit-package').sniff(new File([await zip.createZip(entries)], 'x.zip'))), 'no package');

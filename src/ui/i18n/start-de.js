@@ -3583,6 +3583,8 @@
     'plan.archive.ok.one': '1 Datei stimmt mit der Prüfsumme in PREMIS.xml überein',
     'plan.archive.bad': '{n} Dateien wurden seit der Erstellung des Pakets geändert oder fehlen',
     'plan.archive.bad.one': 'Eine Datei wurde seit der Erstellung des Pakets geändert oder fehlt',
+    'plan.archive.plan': 'Datei des Plans',
+    'plan.archive.unproved': 'Der gezeigte Plan stammt aus einer Datei, die nicht mit PREMIS.xml übereinstimmt oder nicht geprüft werden konnte',
     'plan.format.detaljplan-gpkg': 'Bebauungsplan in GeoPackage',
     'import.format.opdelivery': 'Digitaler Flächennutzungsplan (GeoPackage mit Textdokument, ZIP)',
     'plan.format.oversiktsplan-leverans': 'Digitaler Flächennutzungsplan (GeoPackage und Textdokument)',

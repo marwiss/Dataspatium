@@ -3676,6 +3676,8 @@
     'plan.archive.ok.one': '1 fil stämmer med kontrollsumman i PREMIS.xml',
     'plan.archive.bad': '{n} filer har ändrats eller saknas sedan paketet skapades',
     'plan.archive.bad.one': 'En fil har ändrats eller saknas sedan paketet skapades',
+    'plan.archive.plan': 'Planens fil',
+    'plan.archive.unproved': 'Planen som visas är läst ur en fil som inte stämmer med PREMIS.xml eller inte kunde kontrolleras',
     'plan.format.detaljplan-gpkg': 'Detaljplan i GeoPackage',
     'import.format.opdelivery': 'Digital översiktsplan (GeoPackage med textdokument, ZIP)',
     'plan.format.oversiktsplan-leverans': 'Digital översiktsplan (GeoPackage och textdokument)',
