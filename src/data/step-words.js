@@ -32,6 +32,7 @@
         // The names of the checks come with the commands (the group flows); before that the address is said.
         const ref = String(a.check || a.analysis || ''); return D.t('commands.do.' + command, { name: D.has('data/check-register') ? D.require('data/check-register').called(ref, command.slice(4)) : ref });
       }
+      if (command === 'cde_fetch_file' && a.version) return D.t('commands.do.cde_fetch_file.version', { name: String(a.file || ''), version: String(a.version) });
       const text = D.t('commands.do.' + command, { name: BY[command] ? String(a[BY[command]] || '') : '' });
       return text === 'commands.do.' + command ? String(command) : text.replace(/\s+/g, ' ').trim();
     }

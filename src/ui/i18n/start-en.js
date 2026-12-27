@@ -3348,6 +3348,7 @@
     'commands.do.cde_add_comment': 'Comment on the topic {name} on the server',
     'commands.do.cde_list_versions': 'Read the history of {file} on the server',
     'commands.do.cde_list_files': 'List the files on the server',
+    'commands.do.cde_fetch_file.version': 'Fetch version {version} of the file {name} from the server',
     'commands.do.cde_fetch_file': 'Fetch the file {name} from the server',
     'commands.do.cde_update_dataset': 'Update {name} to the server\'s latest version',
     'commands.do.cde_merge_dataset': 'Bring the server\'s latest version into {name} and keep the changes here',
