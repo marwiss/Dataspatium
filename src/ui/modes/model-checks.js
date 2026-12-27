@@ -114,8 +114,8 @@
         replace(ask, h('h2', { class: 'dm-who-title', text: t('checks.ask') }),
           h('div', { class: 'dm-draw-start-ways' }, ASKS.map((q) => ({ q, e: known.find((x) => x.id === q.check) })).filter((x) => x.e).map(({ q, e }) => {
             const x = stateOf(q.check); const fault = s.failed.get(q.check); const word = x && !fault && i18n.has(`checks.ask.${q.id}.${x.state}`) ? t(`checks.ask.${q.id}.${x.state}`) : '';
-            // A question that has its own word for a clean answer needs no more than that.
-            const text = fault || (!x ? t('checks.ask.none') : word && x.state === 'ok' ? word : [word, x.text].filter(Boolean).join(' '));
+            // A question that has its own word for a clean answer needs no more than that; why one failed stands in its check, not here in a program's words (P-3184).
+            const text = fault ? t('checks.ask.failed') : (!x ? t('checks.ask.none') : word && x.state === 'ok' ? word : [word, x.text].filter(Boolean).join(' '));
             return h('div', { class: 'dm-stack-xs', 'data-check-asked': q.id, 'data-check-answer': fault ? 'failed' : x ? x.state : '' },
               h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('checks.ask.' + q.id), icon: q.icon, loading: !!(running && running.id === q.check), disabled: !!running, title: t('checks.ask.' + q.id + '.tip'), 'data-check-ask': q.id, onClick: () => { answer(q, e); } })),
               h('p', { class: fault ? 'dm-error dm-small' : 'dm-help dm-small', 'data-check-said': q.id, text: [text.replace(/([^.!?])$/, '$1.'), x && !fault ? tried(x) : ''].filter(Boolean).join(' ') }));

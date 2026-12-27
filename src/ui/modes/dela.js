@@ -68,7 +68,9 @@
         const body = h('div', { class: 'dm-stack' }); place.hold(slots.center, `${tab} ${state.selectedId || ''}`);
         // The tabs that send a model's file say so when a step can put its georeference right (B-201).
         const sent = ['paket', 'github', 'devices', 'cde'].includes(tab) ? selected() : null;
-        replace(slots.center, h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('share-2', 20), t('dela.title'))), whoCard(), tabsEl, sent ? D.require('ui/share/georef-note').create(ctx, sent) : null, body);
+        // And whatever goes from here goes without the steps in Rita that are not approved (P-3182); Till CDE says it beside each model.
+        const waits = ['paket', 'github', 'devices', 'share', 'publish'].includes(tab);
+        replace(slots.center, h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('share-2', 20), t('dela.title'))), whoCard(), tabsEl, sent ? D.require('ui/share/georef-note').create(ctx, sent) : null, waits ? D.require('ui/share/unapproved-note').all(ctx, state.datasets) : null, body);
         drawn++;
         dropGithub();
         if (tab !== 'devices') dropDevices();
