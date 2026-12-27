@@ -1,7 +1,8 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Tests for the order of the inspector of a detailed plan, a map and map layers (P-3194, as a model's in P-3164): what is chosen
+ * Tests for the order of the inspector of a detailed plan, a map, map layers (P-3194, as a model's in P-3164), a table, a graph, documents
+ * and pictures (P-3257, which have no Fråga AI): what is chosen
  * first, then what the dataset has, and Fråga AI last of it; with nothing chosen the dataset's own first. What is chosen on the map is
  * seen though the inspector was scrolled down, a choice made in the inspector leaves what one works with where it was, and Fråga AI
  * opened from its heading is in sight, and stands in the same place when it opens by itself with the view. The answers tell how far down the parts stand. Made-up data; nothing touches the net.
@@ -105,4 +106,64 @@
     return asks(assert, { ds: await datasets.get(ds.id), view: 'ui/bearbeta/layers-view', memory: 'map', ready: (view) => view.handle && view.layers && view.handle.map.getSize(),
       parts: { selected: '[data-pane-section="selected"]', facts: '[data-pane-section="layers-facts"]', list: '[data-pane-section="layers-list"]', ai: AI }, none: ['facts', 'list', 'ai'], chosen: ['selected', 'facts', 'list', 'ai'], at: [15.205, 59.275], other: [15.225, 59.275] });
   }, 90000);
+
+  /**
+   * A dataset in Bearbeta in the whole app, its inspector low: the order with nothing chosen, with `first` chosen and, scrolled down, with `second` (P-3257).
+   * @param {any} assert @param {{ds: any, first: (root: HTMLElement) => any, second: (root: HTMLElement) => any, press?: (el: any) => void, parts: string[], none: string[], chosen: string[], inside?: (root: HTMLElement, right: HTMLElement) => Promise<void>}} o
+   *   `first` and `second` find what is pressed; `parts` the sections asked for, by their ids
+   */
+  async function asksKind(assert, o) {
+    const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;'; document.body.appendChild(root);
+    const consent = D.require('platform/consent'); consent.setAsker(async () => ({ allow: false, remember: false }));
+    const part = (/** @type {string} */ id) => `[data-pane-section="${id}"]`; const press = o.press || ((el) => el.click());
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root); await waitFor(() => shell.store.get().datasets.some((d) => d.id === o.ds.id), 5000, 'the dataset in the list');
+      shell.store.set({ selectedId: o.ds.id }); await shell.activate('bearbeta'); await waitFor(() => o.first(root), 20000, 'the view'); shell.showInspector();
+      const right = /** @type {HTMLElement} */ (root.querySelector('.dm-right .dm-pane-body')); right.style.cssText = 'height:260px; flex:none; overflow:auto;';
+      const there = () => Array.from(right.querySelectorAll(':scope > dm-collapsible')).map((x) => x.getAttribute('data-pane-section') || (x.hasAttribute('data-ai-section') ? 'ai' : '')).filter((x) => x === 'ai' || o.parts.includes(x));
+      await waitFor(() => there().length >= o.none.length, 10000, 'the inspector'); await wait(500); const none = there();
+      press(o.first(root)); await waitFor(() => right.querySelector(part(o.chosen[0])), 10000, 'what was chosen'); await wait(500); const chosen = there();
+      const told = `nothing chosen: ${none.join(', ')}; chosen: ${chosen.join(', ')}, the object ${down(right, part(o.chosen[0]))} px down of ${right.scrollHeight}; ${right.querySelector(AI) ? 'Fråga AI ' + down(right, AI) + ' px down' : 'no Fråga AI'}`;
+      assert.deepEqual(none, o.none, told); assert.deepEqual(chosen, o.chosen, told);
+      right.scrollTop = right.scrollHeight; await wait(100); assert.ok(right.scrollTop > 40, 'there is something to scroll: ' + right.scrollTop);
+      press(o.second(root)); await wait(700);
+      assert.ok(right.scrollTop === 0 && inSight(right, part(o.chosen[0])), 'what is chosen is seen, scrolled ' + right.scrollTop);
+      if (o.inside) await o.inside(root, right);
+      return told;
+    } finally { consent.setAsker(null); root.remove(); await datasets.remove(o.ds.id); }
+  }
+
+  test('inspector order: a table has the chosen column first, then its rows, and the filter written in stays in sight (P-3257)', async (assert) => {
+    const ds = await datasets.create({ name: 'Ordning tabell', columns: [{ name: 'rum', type: 'text' }, { name: 'plan', type: 'text' }, { name: 'area', type: 'number' }], rows: Array.from({ length: 30 }, (_, i) => ['Rum ' + i, 'Plan ' + (i % 4), 6 + i]) });
+    const head = (/** @type {number} */ n) => (/** @type {HTMLElement} */ root) => root.querySelectorAll('.dm-center dm-table .dm-th')[n];
+    return asksKind(assert, { ds, first: head(1), second: head(2), parts: ['rows', 'hint', 'column', 'quick', 'top', 'comments'], none: ['rows', 'hint'], chosen: ['column', 'quick', 'top', 'comments', 'rows'],
+      async inside(root, right) {
+        // Written in the filter, further down now: the figures over it are counted anew, and the field stays in sight with the focus.
+        const input = /** @type {HTMLInputElement} */ (right.querySelector('[data-pane-section="rows"] dm-input input')); input.scrollIntoView({ block: 'center' }); input.focus(); await wait(100);
+        input.value = 'Plan 1'; input.dispatchEvent(new Event('input', { bubbles: true })); await waitFor(() => right.querySelector('[data-column-rows]'), 10000, 'the figures of the rows left'); await wait(300);
+        const y = input.getBoundingClientRect().top - right.getBoundingClientRect().top; assert.ok(document.activeElement === input && y >= -2 && y < right.clientHeight, 'the filter is in sight with the focus: ' + Math.round(y) + ' px');
+      } });
+  }, 60000);
+
+  test('inspector order: a graph has the chosen node first, then the search and what is drawn (P-3257)', async (assert) => {
+    const node = (id, name) => ({ id, labels: ['Person'], name, properties: { ort: 'Kvarnen', roll: 'granne' } });
+    const ds = await D.require('data/graph').createGraphDataset({ name: 'Ordning graf', graph: { directed: true, nodes: [node('a', 'Ärlig'), node('b', 'Bo'), node('c', 'Ceder')], edges: [{ id: 'e1', source: 'a', target: 'b', type: 'KANNER', properties: {} }, { id: 'e2', source: 'b', target: 'c', type: 'KANNER', properties: {} }] } });
+    const at = (/** @type {string} */ id) => (/** @type {HTMLElement} */ root) => { const reg = (/** @type {any} */ (root.querySelector('.dm-graph-view')) || {})._cyreg; const n = reg && reg.cy && !root.querySelector('.dm-right dm-progress') ? reg.cy.nodes().filter((/** @type {any} */ x) => String(x.data('id')) === id) : null; return n && n.length ? n[0] : null; };
+    return asksKind(assert, { ds, first: at('b'), second: at('c'), press: (n) => n.emit('tap'), parts: ['search', 'drawing', 'selected', 'comments', 'labels', 'types'], none: ['search', 'drawing', 'labels', 'types'], chosen: ['selected', 'comments', 'search', 'drawing', 'labels', 'types'] });
+  }, 60000);
+
+  test('inspector order: a document has the chosen paragraph first, then the search and the document (P-3257)', async (assert) => {
+    const ds = await datasets.create({ name: 'Ordning dokument', kind: 'document', columns: [['dokument', 'text'], ['sida', 'integer'], ['stycke', 'integer'], ['typ', 'text'], ['text', 'text']].map(([name, type]) => ({ name, type })),
+      rows: [['a.pdf', 1, 1, 'text', 'Första stycket.'], ['a.pdf', 1, 2, 'text', 'Andra stycket.'], ['b.txt', 1, 1, 'text', 'En annan text.']] });
+    const p = (/** @type {number} */ n) => (/** @type {HTMLElement} */ root) => root.querySelectorAll('.dm-center .dm-document-text p')[n];
+    return asksKind(assert, { ds, first: p(0), second: p(1), parts: ['search', 'document', 'paragraph', 'comments'], none: ['search', 'document', 'comments'], chosen: ['paragraph', 'search', 'document', 'comments'] });
+  }, 60000);
+
+  test('inspector order: pictures have the chosen picture first, then the search among them (P-3257)', async (assert) => {
+    const ds = await datasets.create({ name: 'Ordning bilder', kind: 'images', columns: [['fil', 'text'], ['typ', 'text'], ['storlek', 'integer'], ['bredd', 'integer'], ['hojd', 'integer']].map(([name, type]) => ({ name, type })),
+      rows: [['a.jpg', 'image/jpeg', 1000, 200, 150], ['b.jpg', 'image/jpeg', 2000, 200, 150]] });
+    const item = (/** @type {number} */ n) => (/** @type {HTMLElement} */ root) => root.querySelectorAll('.dm-center .dm-photos-item')[n];
+    return asksKind(assert, { ds, first: item(0), second: item(1), parts: ['find', 'picture', 'picture-edit', 'comments'], none: ['find', 'picture'], chosen: ['picture', 'picture-edit', 'comments', 'find'] });
+  }, 60000);
 })();

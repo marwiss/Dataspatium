@@ -193,6 +193,16 @@
           meta: { layers: { filer: ['hus.gpkg'], lager: [{ namn: 'hus', fil: 'hus.gpkg', geometrityp: 'POLYGON', antal: 2, crs: 'EPSG:3006' }] } } });
         await s.listed(layers.id); await both('kartlager', layers, '.dm-layers-view', [15.205, 59.275], '[data-pane-section="selected"]');
       } },
+      // The inspector of a table and of a document, with nothing chosen and with a column and a paragraph (P-3257).
+      { name: 'slag-hoger', async run() {
+        const table = await s.table(); await s.mode('bearbeta', table); await until(() => all('.dm-center dm-table .dm-th').length > 3, 'the table'); await shot('tabell-inget-valt');
+        all('.dm-center dm-table .dm-th').find((x) => x.textContent.includes('Area')).click(); await until(() => q('.dm-right [data-pane-section="quick"]'), 'the column'); await shot('tabell-valt');
+        const texts = ['Planens syfte är att pröva bostäder vid ån.', 'Ny bebyggelse ska anpassas till kvarnen och dess gårdsmiljö.', 'Dagvatten ska tas om hand inom kvarteret.', 'Gatan ska ha gångbana på båda sidor.'];
+        const doc = await D.require('data/datasets').create({ name: 'Handlingar för Kvarnen', kind: 'document', columns: [['dokument', 'text'], ['sida', 'integer'], ['stycke', 'integer'], ['typ', 'text'], ['text', 'text']].map(([name, type]) => ({ name, type })),
+          rows: [...texts.map((x, i) => ['planbeskrivning.pdf', 1, i + 1, 'text', x]), ['protokoll.txt', 1, 1, 'text', 'Mötet öppnades klockan nio.']] });
+        await s.listed(doc.id); await s.mode('bearbeta', doc); await until(() => all('.dm-center .dm-document-text p').length > 2, 'the document'); await shot('dokument-inget-valt');
+        all('.dm-center .dm-document-text p')[1].click(); await until(() => q('.dm-right [data-pane-section="paragraph"]'), 'the paragraph'); await shot('dokument-valt');
+      } },
       // The tasks measured by tests/task-cost.js, pictured before every step as a person meets it.
       ...['summa', 'dorr', 'hus', 'excel', 'tillbaka', 'diagram', 'mangd', 'krock', 'version', 'ritning', 'satt', 'vagg', 'ratta', 'medel', 'medel1', 'koppla', 'karta', 'tomt', 'sok', 'visa', 'klimat', 'arende'].map((id) => ({ name: 'matt-' + id, async run() { const cost = D.require('tests/task-cost'); let n = 0; await cost.measure(cost.TASKS.find((/** @type {any} */ x) => x.id === id), { before: (/** @type {string} */ label) => shot(`${++n}-${label.toLowerCase().replace(/[åä]/g, 'a').replace(/ö/g, 'o').replace(/[^a-z0-9]+/g, '-')}`) }); } })),
       // A detailed plan as a website: what holds at a place, what changed, and the dialogs that make it.
