@@ -21,6 +21,14 @@
   }
   const parts = () => { const said = Array.from(took).map(([k, v]) => `${k} ${Math.round(v)}`).join(', '); took.clear(); return said; };
 
+  /** The rows of some elements, of what they name, of their openings and what fills them, and of the project, as a file of its own. @param {string} text @param {number[]} ids @returns {Uint8Array} */
+  function partOf(text, ids) {
+    const rows = new Map(); const cut = text.indexOf('\nDATA;'); const line = /^#(\d+)\s*=\s*([^\n]*)$/gm; line.lastIndex = cut; for (let m = line.exec(text); m; m = line.exec(text)) rows.set(Number(m[1]), m[2]);
+    const want = new Set(ids); for (const [id, row] of rows) { if (/^IFC(PROJECT|RELAGGREGATES)\(/.test(row)) want.add(id); const m = /^IFCREL(?:VOIDS|FILLS)ELEMENT\(.*#(\d+),#(\d+)\)/.exec(row); if (m && ids.includes(Number(m[1]))) { want.add(id); want.add(Number(m[2])); } }
+    for (const id of want) for (const m of (rows.get(id) || '').matchAll(/#(\d+)/g)) want.add(Number(m[1]));
+    return new TextEncoder().encode(text.slice(0, cut) + '\nDATA;\n' + Array.from(want).sort((a, b) => a - b).filter((id) => rows.has(id)).map((id) => `#${id}=${rows.get(id)}`).join('\n') + '\nENDSEC;\nEND-ISO-10303-21;\n');
+  }
+
   if (SIZE) test(`perf direct: one change in a model of ${SIZE}`, async (assert) => {
     await D.ensure(['model', 'draw', 'import', 'engines']); const importer = D.require('io/import'); const { bridge } = D.require('data/python-bridge'); const ops = D.require('data/ifc-ops'); const recipes = D.require('data/recipes');
     const draw = D.require('viz/model-draw'); const model = D.require('data/model'); const idb = D.require('platform/storage/idb'); const undo = D.require('data/undo-keep'); const { SqliteEngine } = D.require('engines/sqlite'); const failed = /** @type {string[]} */ ([]);
@@ -28,7 +36,9 @@
       follow(D.require('data/ifc-step'), 'tables', 'IFC till tabeller'), follow(SqliteEngine.prototype, 'export', 'hela databasen ut'), follow(idb, 'saveBlob', 'skriva till lagringen'), follow(undo, 'keep', 'Ångra bredvid')];
     /** @param {string} name @param {() => Promise<any>} work */
     const timed = async (name, work) => { took.clear(); const out = await step(name, work, 900); log(`${name}: därav ${parts()}`); if (out === null) failed.push(name); return out; };
-    const heap = async () => { const r = await bridge.run('import pyodide_js\nfor name, n in (("HEAP8", 1), ("HEAPU8", 1)):\n    try:\n        print(round(getattr(pyodide_js._module, name).length * n / 1e6))\n        break\n    except Exception:\n        pass'); return r.entries.filter((/** @type {any} */ e) => e.kind === 'stdout').map((/** @type {any} */ e) => e.text).join('').trim(); };
+    // Not by bridge.run, which lets go of the model that a preview left open.
+    const ask = (/** @type {string} */ code) => bridge.ifcJob(() => bridge.engine.evalJson(code), { models: true });
+    const heap = async () => { if (bridge.modelsOpen) return Math.round(await ask('__import__("json").dumps(__import__("pyodide_js")._module.HEAPU8.length)') / 1e6); const r = await bridge.run('import pyodide_js\nfor name, n in (("HEAP8", 1), ("HEAPU8", 1)):\n    try:\n        print(round(getattr(pyodide_js._module, name).length * n / 1e6))\n        break\n    except Exception:\n        pass'); return r.entries.filter((/** @type {any} */ e) => e.kind === 'stdout').map((/** @type {any} */ e) => e.text).join('').trim(); };
     let id = '';
     try {
       const of = SIZE >= 100 ? `anläggning ${SIZE} MB` : `kvarteret ${SIZE}`; /** @type {any[]} */ let blob;
@@ -37,18 +47,30 @@
       const kind = SIZE >= 100 ? 'IfcKerb' : 'IfcWall'; const all = (await model.rowsOf(id, `select id from data where typ = '${kind}' order by id`)).map((/** @type {any} */ x) => Number(x.id)); let at = all.length >> 1;
       await timed(`${of}: Python startar`, async () => { await bridge.start(); await bridge.ensurePackages(['ifcopenshell']); }); log(`${of}: Pythons minne ${await heap()} MB`);
       const text = () => [{ tool: 'set_attributes', items: [{ id: all[at++], description: 'Prov' }] }]; const form = () => (SIZE >= 100 ? text() : [{ tool: 'edit_element', id: all[at++], height: 2.5 }]);
-      let n = 0;
+      let n = 0; let fast = false;
       const one = async (/** @type {string} */ name, /** @type {any[]} */ changes, approve = false) => {
         const cs = `prov-${n++}`; const got = await timed(`${of}: ${name}: förhandsvisa`, () => ops.previewChangeset(id, changes, { changesetId: cs, near: true })); if (!got) return;
         log(`${of}: ${name}: Python ${JSON.stringify(got.report.times)}, fel ${got.report.errors}, öppna ${JSON.stringify(got.report.kept)}, Pythons minne ${await heap()} MB`); await timed(`${of}: ${name}: rita förslaget`, () => draw.meshesOf(id, { bytes: got.bytes }));
         if (await bridge.opened) log(`${of}: ${name}: läst igen i bakgrunden`); if (!approve) return;
         const res = await timed(`${of}: ${name}: godkänn`, () => recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(changes), changeset_id: cs })); log(`${of}: ${name}: godkänn: Python ${JSON.stringify(res && res.report && res.report.times)}`);
+        if (fast) {
+          const file = (await model.original(id)).bytes; await bridge.ifcJob(() => bridge.engine.writeFile('/data/step/new.ifc', file.slice()), { models: true }); const max = Number((await datasets.get(id)).model.maxId) || 0;
+          log(`${of}: ${name}: förd vidare ${JSON.stringify(await ask(`__import__("fast_core").carry(_dataspatium, "/data/step/new.ifc", ${JSON.stringify(JSON.stringify(changes))}, ${JSON.stringify(cs)}, ${max})`))}`);
+        }
         await timed(`${of}: ${name}: spara`, () => datasets.saveNow(id)); await timed(`${of}: ${name}: rita modellen igen`, () => draw.meshesOf(id));
       };
       await timed(`${of}: rita modellen`, () => draw.meshesOf(id));
       await one('första ändringen, en text', text()); for (let k = 0; k < ROUNDS; k++) { await one('nästa ändring, en text', text()); await one('nästa ändring, en höjd', form()); }
       for (let k = 0; k < Math.min(2, ROUNDS); k++) await one('godkänd ändring, en höjd', form(), true);
       await one('första ändringen efter ett godkännande', text());
+      // The changed part alone: the wall with its openings and what it is written with, read, drawn and made tables of by itself.
+      const file = await model.original(id); const part = partOf(new TextDecoder('latin1').decode(file.bytes), [all[at], all[at + 1]]); log(`${of}: bara delen: ${part.length} byte`);
+      for (let k = 0; k < 3; k++) { await timed(`${of}: bara delen: geometrin`, () => D.require('engines/ifc').meshes(part.slice())); await timed(`${of}: bara delen: tabellerna`, () => D.require('data/ifc-step').tables(part.slice(), { onRows: async () => {} })); }
+      // The trial: the core reads the whole model once for each open file (tests/fixtures/fast-core.js).
+      const put = await bridge.run(`open("/data/fast_core.py", "w").write(${JSON.stringify(D.require('tests/fixtures/fast-core').code)})\nimport sys\nsys.path.insert(0, "/data")\nimport dataspatium, fast_core\nfast_core.install(dataspatium, {})\nfast_core.keep_through(dataspatium)\nprint("fast")`);
+      log(`försöket: ${put.entries.map((/** @type {any} */ e) => e.text).join(' ').slice(0, 300)}`); fast = true; const wall = (/** @type {number} */ k) => [{ tool: 'create_wall', storey: 'Plan 1', start: [70, k], end: [75, k], thickness: 0.2, height: 2.7, name: 'Ny ' + k }];
+      await one('försöket, första ändringen', text()); for (let k = 0; k < ROUNDS; k++) { await one('försöket, en text', text()); await one('försöket, en höjd', form()); if (SIZE < 100) await one('försöket, en ny vägg', wall(k)); }
+      for (let k = 0; k < Math.min(2, ROUNDS); k++) { await one('försöket, godkänd, en höjd', form(), true); await one('försöket, första efter godkännandet', text()); }
     } finally { for (const end of ends) end(); ops.forgetPreview(); if (id) await datasets.remove(id).catch(() => {}); draw.clearCache(); }
     assert.deepEqual([lost, failed], [[], []], 'every step ended with an answer'); return 'measured';
   }, 5400000, { serial: true });
