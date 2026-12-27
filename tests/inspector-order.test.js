@@ -4,7 +4,7 @@
  * Tests for the order of the inspector of a detailed plan, a map and map layers (P-3194, as a model's in P-3164): what is chosen
  * first, then what the dataset has, and Fråga AI last of it; with nothing chosen the dataset's own first. What is chosen on the map is
  * seen though the inspector was scrolled down, a choice made in the inspector leaves what one works with where it was, and Fråga AI
- * opened from its heading is in sight. The answers tell how far down the parts stand. Made-up data; nothing touches the net.
+ * opened from its heading is in sight, and stands in the same place when it opens by itself with the view. The answers tell how far down the parts stand. Made-up data; nothing touches the net.
  */
 (function () {
   'use strict';
@@ -34,7 +34,7 @@
    *   inside?: (view: any, right: HTMLElement) => Promise<void>}} o `parts` by name; the names in the order with nothing chosen and with the object at `at` chosen
    */
   async function asks(assert, o) {
-    const memory = D.require('ui/tree').memory(D.require('ui/bearbeta/inspector-sections').AI_MEMORY, false); await memory.ready; memory.setOpen(o.memory, false);
+    const memory = D.require('ui/tree').memory(D.require('ui/bearbeta/inspector-sections').AI_MEMORY, false); await memory.ready; const wasOpen = memory.isOpen(o.memory); memory.setOpen(o.memory, false);
     const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
     const host = document.createElement('div'); host.style.cssText = 'position:absolute; left:-10000px; top:0; width:1000px; height:800px; display:flex;';
     const center = document.createElement('div'); center.style.cssText = 'width:680px; height:700px; display:flex; flex-direction:column;';
@@ -62,8 +62,13 @@
       const head = /** @type {HTMLElement} */ (right.querySelector(AI + ' summary')); head.scrollIntoView({ block: 'end' }); await wait(100); head.focus(); head.click();
       await waitFor(() => right.querySelector(AI + ' [data-plan-ai]'), 20000, 'the AI panel'); await wait(1000);
       assert.ok(inSight(right, AI), 'Fråga AI is seen when it has been opened: ' + (down(right, AI) - right.scrollTop) + ' px');
+      // Left unfolded it opens by itself with the view, in the same place, and stays open.
+      view.destroy(); center.replaceChildren(); right.replaceChildren(); view = D.require(o.view).create(shell.ctx, { onTable() {}, tileFactory: () => ({}) }); await view.render(o.ds, { center, right });
+      await waitFor(() => o.ready(view, center), 20000, 'the map again'); await waitFor(() => right.querySelector(AI + ' [data-plan-ai]'), 20000, 'Fråga AI open by itself'); await wait(500);
+      assert.deepEqual(order(right, o.parts), o.none, 'the same order with Fråga AI open'); assert.ok(right.querySelector(AI + ' [data-plan-ai]'), 'and it is still open');
       return told;
-    } finally { if (view) view.destroy(); consent.setAsker(null); root.remove(); host.remove(); await datasets.remove(o.ds.id); }
+      // The fold is kept in the page too, which `restores` does not reach: left open, the next test's Fråga AI opens by itself.
+    } finally { memory.setOpen(o.memory, wasOpen); if (view) view.destroy(); consent.setAsker(null); root.remove(); host.remove(); await datasets.remove(o.ds.id); }
   }
 
   test('inspector order: a detailed plan has the chosen area first, then the plan, and Fråga AI last (P-3194)', async (assert) => {
