@@ -31,6 +31,13 @@
     /** The height given to the strip with Tidplan or Kostnader. */ const STRIP_SETTING = 'ui.model.strip';
     /** How long a model is drawn before the view offers to stop it, in milliseconds. */
     const LOADING_LONG = 1500;
+    /**
+     * Keys for files held in memory (a preview's candidate, the other version), which the reader of the whole page (data/ifc-step) holds them by: of the page,
+     * not of the view, since the next view's first file would else be answered from the one before's.
+     */
+    const bytesKeys = new WeakMap(); let bytesSeq = 0;
+    /** @param {Uint8Array} bytes @returns {string} */
+    function bytesKey(bytes) { if (!bytesKeys.has(bytes)) bytesKeys.set(bytes, 'preview:' + (++bytesSeq)); return bytesKeys.get(bytes); }
     /** What the view's state holds for its next drawing after another mode (`keep`); the terrain and pictures of the site are asked for anew. */
     const KEPT = ['view', 'half', 'plan', 'filter', 'selected', 'picked', 'stack', 'stackFrom', 'many', 'isolated', 'through', 'hidden', 'sheet', 'dxfOf', 'colorBy', 'detail', 'roomMode', 'flowMode', 'shellsOff', 'gridOff', 'structure', 'structureSearch', 'sectionPlanes', 'sectionOpen', 'fedHidden', 'lastView', 'object'];
     /** The view's filter: type, storey, layer (DXF), search, and system, party and status with Genomskinligt (PLAN 25 T1). */
@@ -6240,10 +6247,6 @@
       }
 
       // ---- Graf (B-185, B-186) ---------------------------------------------------------------------------------------------
-      /** Keys for files held in memory (a preview's candidate, the other version), so that the graph's worker can hold them by key. */
-      const bytesKeys = new WeakMap(); let bytesSeq = 0;
-      /** @param {Uint8Array} bytes @returns {string} */
-      function bytesKey(bytes) { if (!bytesKeys.has(bytes)) bytesKeys.set(bytes, 'preview:' + (++bytesSeq)); return bytesKeys.get(bytes); }
       /**
        * Graf in place of the 3D view, the plan and STEP-kod: the file shown (the preview's candidate when one is drawn), the choice and
        * the change colours on its nodes, its tools at the start of the bar and its navigation in the bar's middle.
