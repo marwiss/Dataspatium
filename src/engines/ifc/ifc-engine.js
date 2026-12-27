@@ -1186,7 +1186,13 @@
     }
     function terminate() { stop(); }
     /** Frees the engines' memory, which never shrinks by itself, unless another model is on its way or a worker is starting for one. */
-    function release() { if (!pending.size && Array.from(workers.values()).every((record) => record.started)) stop(); }
+    function release() { if (!pending.size && Array.from(workers.values()).every((record) => record.started)) for (const name of Array.from(workers.keys())) if (name !== FEW) stop(name); }
+    /**
+     * The worker for the few elements a change reached (P-3178): one of its own, so that it is there for the next change whatever releases the others. It has
+     * never held a whole model, so that it is small, and goes when no change has come for FEW_REST milliseconds.
+     */
+    const FEW = 'ifclite:few'; const FEW_REST = 60000; let resting = 0;
+    function rested() { clearTimeout(resting); resting = window.setTimeout(() => { if (Array.from(pending.values()).some((p) => p.worker === FEW)) rested(); else stop(FEW); }, FEW_REST); }
 
     /**
      * The geometry of an IFC file.
@@ -1202,15 +1208,15 @@
      *   made nothing of (always empty from web-ifc, which does not say).
      */
     async function meshes(bytes, options = {}) {
-      const name = await pick(options, [bytes]);
+      const picked = await pick(options, [bytes]); const few = !!options.at && picked === 'ifclite'; const name = few ? FEW : picked;
       const n = name === 'ifclite' && !options.only ? (options.workers || options.most || poolSize(bytes.length)) : 1;
       if (n > 1) return pooled(bytes, n, options);
       const level = await detail();
       // Before the worker is asked for: what stops it meanwhile would leave the copy nobody.
       const copy = (await turns.copy(bytes)).buffer;
-      await ensureWorker(name);
+      await ensureWorker(name); if (few) rested();
       const some = { leave: options.leave || null, only: options.only || null, at: options.at || null };
-      return rowed(await send(name, Object.assign({ type: 'meshes', bytes: copy }, some, name === 'ifclite' ? { detail: level } : {}), [copy], options.onProgress, options.signal));
+      return rowed(await send(name, Object.assign({ type: 'meshes', bytes: copy }, some, picked === 'ifclite' ? { detail: level } : {}), [copy], options.onProgress, options.signal));
     }
     /**
      * IFClite's meshes in up to `most` workers (PLAN 14 d): the first reads the file through once, tries a few of the jobs to see how

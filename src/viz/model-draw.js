@@ -68,7 +68,7 @@
      * @typedef {{id: string, how: string, sum: string|Promise<string>, meshes: any, state?: string}} Quick
      * @type {(Quick & {bytes: any})|null}
      */ let laid = null;
-    /** @type {Quick|null} */ let approved = null; let resting = 0;
+    /** @type {Quick|null} */ let approved = null;
     /**
      * The meshes of a candidate made of the dataset's own and of what the change reached, or of the version it became; null when they are to be made of the whole file.
      * @param {string} id @param {any} options as meshesOf's @returns {Promise<any|null>}
@@ -97,8 +97,6 @@
         const hidden = new Set(options.left ? options.left.ids : []); const only = change.ids.filter((x) => !hidden.has(x)); let few = null;
         if (change.file.length && only.length) {
           few = await indexed(await surfaces.meshed(change.file, id, (/** @type {Uint8Array} */ b) => ifc.meshes(b, { engine: 'ifclite', only, at: base.coordination, signal: options.signal })));
-          // The engine is there for the next change, and goes when none comes.
-          clearTimeout(resting); resting = window.setTimeout(() => ifc.release(), 60000);
           if (few.surfaces || few.stats.size && !few.cull) return null;
         }
         const meshes = await framed(await modelJoined.joined(base, change.ids, few)); laid = { id, how, bytes: options.bytes, sum: change.sum, meshes }; return meshes;
