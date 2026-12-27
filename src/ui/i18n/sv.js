@@ -729,7 +729,6 @@
     'palette.group.datasets': 'Datamängder',
     'palette.group.actions': 'Åtgärder',
     'palette.group.ops': 'Bearbeta',
-    'palette.group.model': 'Modellera',
     'palette.group.charts': 'Diagram',
     'palette.group.dashboards': 'Dashboards',
     'palette.group.export': 'Exportera',

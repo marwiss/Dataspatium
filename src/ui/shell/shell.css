@@ -43,15 +43,15 @@
 .dm-mode-btn[aria-current="page"] { background: var(--dm-accent-soft); color: var(--dm-accent); }
 .dm-topbar-right { margin-left: auto; display: flex; align-items: center; gap: var(--dm-s-1); flex: 0 0 auto; }
 /* The top bar's right end (F587 a): the save state, the activity with the network's own mark, the notices, the assistant, the
-   panel buttons and the global controls, all symbols with tips. Under 1100 px the palette, language, theme and help are one menu. */
+   panel buttons and the global controls, all symbols with tips. Under 1100 px the language, the text size and the theme are one menu. */
 .dm-topbar-right { gap: var(--dm-s-1); }
 .dm-tb-narrow { display: none; }
 /* Fitted to the width a step at a time (shell fitTopbar): 1 language and theme into Fler alternativ, 2 the name gives way to the
-   symbol, 3 palette and help into the menu too, 4 the modes closer, 5 their names alone (a wide window), 6 the modes as icons
+   symbol, 3 no lines between the buttons, 4 the modes closer, 5 their names alone (a wide window), 6 the modes as icons
    with the text on the active one, 7 that one its text alone, 8 the assistant into the menu, so that a long name shows as a short one does (P-2387), 9 its
-   icon alone, 10 no symbol and no lines between the buttons. Steps 4 to 7 and 9 are a wide window's: under 1100 px every mode has
+   icon alone, 10 no symbol and, last of all, the palette into the menu (B-439). Steps 4 to 7 and 9 are a wide window's: under 1100 px every mode has
    its name under its icon (P-2401). */
-.dm-topbar.dm-fit-1 .dm-tb-fit1, .dm-topbar.dm-fit-3 .dm-tb-fit3 { display: none; }
+.dm-topbar.dm-fit-1 .dm-tb-fit1, .dm-topbar.dm-fit-3 .dm-tb-sep, .dm-topbar.dm-fit-10 .dm-tb-palette { display: none; }
 .dm-topbar.dm-fit-1 .dm-tb-narrow { display: inline-flex; }
 .dm-topbar.dm-fit-2 .dm-brand-name { display: none; }
 @media (min-width: 1100px) {
@@ -63,9 +63,8 @@
 .dm-topbar.dm-fit-9 .dm-mode-btn[aria-current="page"] { position: relative; z-index: 1; height: 44px; padding-bottom: calc(var(--dm-text-xs) + var(--dm-s-1)); }
 .dm-topbar.dm-fit-9 .dm-mode-btn[aria-current="page"] span { position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); font-size: min(var(--dm-text-xs), calc(44px * 0.27)); line-height: 1.1; white-space: nowrap; pointer-events: none; }
 }
-/* A phone has its modes in a row of their own (599 px and less), so there the assistant stays. */
-@media (min-width: 600px) { .dm-topbar.dm-fit-8 .dm-tb-assistant { display: none; } }
-.dm-topbar.dm-fit-10 :is(.dm-brand dm-icon, .dm-tb-sep) { display: none; }
+.dm-topbar.dm-fit-8 .dm-tb-assistant { display: none; }
+.dm-topbar.dm-fit-10 .dm-brand dm-icon { display: none; }
 .dm-topbar.dm-fit-10 .dm-brand { border-right: 0; padding-right: 0; margin-right: 0; }
 /* Who works in the app but the person (P-2840): the command in words, Stopp, and afterwards how much was changed. Of one width, so that the row stands still while commands come and go. */
 .dm-tb-ai { display: inline-flex; align-items: center; gap: var(--dm-s-1); flex: 0 0 auto; }
@@ -309,7 +308,6 @@ dm-splitter:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-
   .dm-modes { gap: 0; }
   .dm-brand dm-icon, .dm-tb-sep { display: none; }
   .dm-brand { border-right: 0; padding-right: 0; margin-right: 0; }
-  .dm-topbar.dm-fit-8 .dm-tb-assistant { display: none; } /* in Fler alternativ, so that the help keeps its place */
 }
 /* All ten names in one row, also in Safari, whose letters are a little wider in the largest text. Where there is room the buttons share it as before. */
 @media (min-width: 760px) and (max-width: 899px) { .dm-mode-btn { padding: 0 2px; } }

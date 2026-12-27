@@ -642,7 +642,6 @@
     'palette.group.datasets': 'Datensätze',
     'palette.group.actions': 'Aktionen',
     'palette.group.ops': 'Bearbeiten',
-    'palette.group.model': 'Modell',
     'palette.group.charts': 'Diagramme',
     'palette.group.dashboards': 'Dashboards',
     'palette.group.export': 'Exportieren',

@@ -167,9 +167,9 @@
             left: basic.button({ label: t('shell.toggle.left'), icon: 'panel-left', 'icon-only': true, variant: 'ghost', pressed: 'true', 'data-panel-toggle': 'left', onClick: () => this.toggle('left') }),
             right: basic.button({ label: t('shell.toggle.right'), icon: 'panel-right', 'icon-only': true, variant: 'ghost', pressed: 'true', 'data-panel-toggle': 'right', onClick: () => this.toggle('right') }),
           };
-          // When the top bar is short of room (fitTopbar), the language, the text size and the theme, then the palette, go into one
-          // menu, so that the modes keep their room; under 1 100 px all four are there. The help stays in sight at every width (F692 a).
-          this.paletteBtn = basic.button({ label: t('palette.open'), icon: 'search', 'icon-only': true, variant: 'ghost', onClick: () => this.palette.open() });
+          // When the top bar is short of room (fitTopbar), the language, the text size and the theme, and last of all the palette, go into one
+          // menu, so that the modes keep their room; under 1 100 px the first three are there. The help stays in sight at every width (F692 a).
+          this.paletteBtn = basic.button({ label: t('palette.open'), icon: 'search', 'icon-only': true, variant: 'ghost', class: 'dm-tb-palette', onClick: () => this.palette.open() });
           this.helpBtn = basic.button({ label: t('shell.help'), icon: 'circle-help', 'icon-only': true, variant: 'ghost', onClick: () => this.showHelp() });
           this.moreBtn = /** @type {any} */ (h('dm-menu-button', { icon: 'more-horizontal', label: t('common.more'), 'icon-only': '', variant: 'ghost', class: 'dm-tb-narrow', 'data-topbar-more': '' }));
           const away = (el) => !el.getClientRects().length;
@@ -191,8 +191,8 @@
           this.setEngine('python', 'idle');
           // The tool row at the bottom, in the window's full width (F588 a): the active view's bar, docked or floating (B-149).
           this.toolRow = toolRowMod.create({ key: 'dataspatium.toolrow', watch: this.slots.center });
-          // The buttons that give way first (fit level 1) and then (level 3), see fitTopbar.
-          const wide = (el, level) => { el.classList.add('dm-tb-wide', 'dm-tb-fit' + level); return el; };
+          // The buttons that give way first (fit level 1), see fitTopbar.
+          const wide = (el) => { el.classList.add('dm-tb-wide', 'dm-tb-fit1'); return el; };
           this.el = h('div', { class: 'dm-shell', 'data-left': 'open', 'data-right': 'open', 'data-drawer': 'closed' },
             h('a', { class: 'dm-skip', href: '#dm-center', text: t('shell.skip'), onclick: (e) => { e.preventDefault(); this.slots.center.focus(); } }),
             (this.topbar = h('header', { class: 'dm-topbar' },
@@ -207,10 +207,10 @@
                 this.panelToggles.left,
                 this.panelToggles.right,
                 h('span', { class: 'dm-tb-sep', 'aria-hidden': 'true' }),
-                wide(this.paletteBtn, 3),
-                wide(this.langBtn, 1),
-                wide(this.textBtn, 1),
-                wide(this.themeBtn, 1),
+                this.paletteBtn,
+                wide(this.langBtn),
+                wide(this.textBtn),
+                wide(this.themeBtn),
                 this.helpBtn,
                 this.moreBtn))),
             (this.leftAside = h('aside', { class: 'dm-left', 'aria-label': t('shell.datasets') }, sheetClose('left'), this.slots.left, this.selectionFoot, h('dm-splitter', { for: 'left' }))),
@@ -275,11 +275,11 @@
         }
         /**
          * Fit the top bar to its width (F587 a), a step at a time until the modes have their room: 1 the language, the text size and the theme
-         * go into Fler alternativ, 2 the app's name gives way to its symbol, 3 the palette goes into the menu too, 4 the modes
+         * go into Fler alternativ, 2 the app's name gives way to its symbol, 3 the lines between the buttons go, 4 the modes
          * stand closer, 5 they show their names only, so that a window of 1 280 px still names them all (P-1505), 6 the modes show
          * their icons only, with the text on the active one, 7 the active one its name only, 8 the AI assistant
          * goes into the menu too, which is what the longest name lacks on a tablet held upright (P-2387), 9 the active one its icon with the name small
-         * under it, 10 the symbol and the lines between the buttons go, and under 900 px the assistant goes into the menu. The version stays at every width, so that a picture of the app always tells it.
+         * under it, 10 the symbol goes, and last the palette, the way to everything for who does not know Ctrl+K (B-439), goes into the menu. The version stays at every width, so that a picture of the app always tells it.
          * Whatever still does not fit scrolls, and the row's edges say so. Under 1 100 px every mode has its name under its icon, on a row of
          * their own under the buttons (P-2401): there the steps are for the buttons alone, when they lack room beside the version. When the modes' own row is too long for its names
          * (a large text, a long language, a wide typeface) the names stand closer (dm-fit-modes-1) and then a little smaller (-2), if that shows

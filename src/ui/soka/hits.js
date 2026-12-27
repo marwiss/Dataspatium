@@ -8,6 +8,8 @@
     const { t, i18n } = base;
     /** Columns that hold what a row is called, the likeliest first. */
     const NAMES = ['namn', 'name', 'titel', 'title', 'rubrik', 'beteckning', 'text', 'typnamn'];
+    /** Columns that number or code a row, the next likeliest to tell it from the others. */
+    const NUMBERS = /^(nr|no|kod|code)$|(nummer|number|_nr)$|^(rum|room|raum)/;
     /** Letters shown on each side of the word found. */
     const ROUND = 40;
     const flat = (/** @type {any} */ v) => String(v).replace(/\s+/g, ' ').trim();
@@ -34,7 +36,8 @@
       return D.require('data/open-in').open(ctx, ds.id, to);
     }
     /**
-     * A hit in two lines: what the row is called, and where in it the words stand.
+     * A hit in two lines: what the row is called, and below it the column the words stand in, one or two more values that tell the row
+     * from others like it (its name or number first), and the row's number.
      * @param {any} ds @param {{columns: any[], row: any[]}} found @param {string} text @returns {{label: string, hint: string}}
      */
     function describe(ds, found, text) {
@@ -45,8 +48,17 @@
       const names = NAMES.map((n) => columns.findIndex((c) => String(c.name).toLowerCase() === n)).filter((i) => i >= 0 && all.includes(i));
       const called = names.length ? names[0] : at !== undefined ? at : all.length ? all[0] : -1;
       const line = t('soka.hit.row', { n: i18n.formatNumber(row[0]) });
+      /** What one or two of the others say, a value already shown left out. @param {number[]} shown */
+      const telling = (shown) => {
+        const nameAt = (/** @type {number} */ i) => String(columns[i].name).toLowerCase(); const said = shown.map((i) => flat(row[i + 1]));
+        const rank = (/** @type {number} */ i) => (names.includes(i) ? 0 : NUMBERS.test(nameAt(i)) ? 1 : nameAt(i) === 'id' ? 2 : nameAt(i) === 'guid' ? 4 : 3); const out = /** @type {string[]} */ ([]);
+        for (const i of all.filter((x) => !shown.includes(x)).sort((a, b) => rank(a) - rank(b) || a - b)) { const v = flat(row[i + 1]); if (said.includes(v)) continue; said.push(v); out.push(`${colNames.labelOf(columns[i], ds)}: ${clip(v, ROUND)}`); if (out.length === 2) break; }
+        return out;
+      };
       const around = (/** @type {number} */ i) => { const s = flat(row[i + 1]); const from = Math.max(0, Math.min(...words.map((w) => s.toLowerCase().indexOf(w)).filter((n) => n >= 0)) - ROUND); return (from ? '…' : '') + clip(s.slice(from), 2 * ROUND); };
-      return { label: called < 0 ? line : clip(called === at ? around(called) : flat(row[called + 1]), 100), hint: at !== undefined && at !== called ? `${colNames.labelOf(columns[at], ds)}: ${around(at)}` : line };
+      if (called < 0) return { label: line, hint: '' };
+      const where = at === undefined ? [] : [colNames.labelOf(columns[at], ds) + (at === called ? '' : ': ' + around(at))];
+      return { label: clip(called === at ? around(called) : flat(row[called + 1]), 100), hint: where.concat(telling(at === undefined ? [called] : [called, at]), line).join(' · ') };
     }
     return { targetOf, open, describe };
   });

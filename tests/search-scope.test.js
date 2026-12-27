@@ -51,6 +51,18 @@
     return 'ok';
   }, 60000);
 
+  test('search scope: hits alike are told apart by the column found in and the row\'s name or number, and a command says the mode it leads to (B-439)', async (assert) => {
+    await D.ensure(['soka']); const hits = D.require('ui/soka/hits'); const ds = { kind: 'table' }; const columns = ['Våning', 'Anmärkning', 'Yta', 'Rumsnummer', 'Data'].map((name) => ({ name }));
+    const say = (/** @type {any[]} */ row, text = 'plan') => hits.describe(ds, { columns, row }, text); const row = (/** @type {number} */ n) => t('soka.hit.row', { n: String(n) });
+    assert.deepEqual(say([1, 'Plan 1', null, 14, '101', '{}']), { label: 'Plan 1', hint: 'Våning · Rumsnummer: 101 · Yta: 14 · ' + row(1) });
+    assert.deepEqual(say([2, 'Plan 1', 'Plan 1', 12, '102', '{}']), { label: 'Plan 1', hint: 'Våning · Rumsnummer: 102 · Yta: 12 · ' + row(2) }, 'a value shown already is not said twice');
+    assert.deepEqual(hits.describe(ds, { columns: [{ name: 'Namn' }, { name: 'Våning' }, { name: 'Kod' }], row: [3, 'Kök', 'Plan 1', 'K1'] }, 'plan'), { label: 'Kök', hint: 'Våning: Plan 1 · Kod: K1 · ' + row(3) }, 'a row with a name');
+    assert.deepEqual(hits.describe(ds, { columns: [{ name: 'Våning' }], row: [4, 'Plan 1'] }, 'plan'), { label: 'Plan 1', hint: 'Våning · ' + row(4) }, 'nothing more to say');
+    await D.ensure(['bearbeta']); const mv = D.require('ui/bearbeta/model-view'); const modes = [t('mode.rita'), t('mode.bearbeta')];
+    assert.deepEqual([...new Set(mv.paletteHead('').map((/** @type {any} */ c) => c.group))], [t('mode.bearbeta')], 'the head\'s commands lead to Bearbeta'); assert.ok(mv.paletteTools('').every((/** @type {any} */ c) => modes.includes(c.group)), 'the tools say a mode');
+    return 'ok';
+  });
+
   test('search scope: only the datasets ticked are searched, the same ones in Ctrl+K and in Söka, and all the hits of one open in Söka (B-439)', async (assert) => {
     const back = await fresh(); const list = /** @type {any[]} */ ([]); for (const [name, rows] of /** @type {Array<[string, string[]]>} */ ([['Lista ett', Array.from({ length: 9 }, (_x, i) => 'Ekvägen ' + i)], ['Lista två', ['Ekvägen 90']], ['Lista tre', ['Ekvägen 91']]])) list.push(await towns(name, rows));
     const [one, two, three] = list; const p = await person.start();

@@ -722,7 +722,6 @@
     'palette.group.datasets': 'Datasets',
     'palette.group.actions': 'Actions',
     'palette.group.ops': 'Process',
-    'palette.group.model': 'Model',
     'palette.group.charts': 'Charts',
     'palette.group.dashboards': 'Dashboards',
     'palette.group.export': 'Export',
