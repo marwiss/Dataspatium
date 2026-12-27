@@ -137,9 +137,9 @@ jobs = {"name": [{"tool": "set_attributes", "items": [{"id": R, "name": "Räcket
  "pset": [{"tool": "set_properties", "ids": [R], "pset": "Pset_RailingCommon", "properties": {"IsExternal": True}}, {"tool": "set_properties", "ids": [R], "pset": "SE_Prov", "properties": {"Egen": "x"}}],
  "slab": [{"tool": "create_slab", "storey": st, "outline": [[0, 0], [8, 0], [8, 5], [0, 5]], "thickness": .2, "name": "B"}]}
 S = [json.dumps({"keep": True, "changeset_id": "a"}), json.dumps({"express": True, "changeset_id": "a"})]
+same = lambda x: re.sub(r"\\d{4}-\\d\\d-\\d\\dT[\\d:]+", "T", re.sub(r",\\d{10}(?=[,)])", ",S", x))
 def go(ops, opts):
     rep = json.loads(d._ifc_changeset(P, json.dumps(ops), OUT, opts)); times = rep.pop("times"); kept = rep.pop("kept", None)
-    same = lambda x: re.sub(r"\\d{4}-\\d\\d-\\d\\dT[\\d:]+", "T", re.sub(r",\\d{10}(?=[,)])", ",S", x))
     return same(json.dumps(rep, sort_keys=True)), same(open(OUT, encoding="utf-8").read()), "reread" in times, kept
 back, opens, real, out = d._IfcTouched.back, [0], d._ifc_open_lazily, {}
 halves = {}

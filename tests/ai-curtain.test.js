@@ -247,7 +247,7 @@
     const waste = await presets.load(WASTE);
     const cs = writeTools.create(dataset.id);
     for (const [name, args] of STEPS.concat([WALLS])) { const out = writeTools.call(cs, name, args); if (!out.ok) throw new Error(name + ': ' + JSON.stringify(out)); }
-    const res = await ifcOps.previewChangeset(dataset.id, writeTools.toWheel(cs), { ids: { name: waste.name, text: waste.text } });
+    const res = await ifcOps.previewChangeset(dataset.id, writeTools.toWheel(cs), { ids: { name: waste.name, text: waste.text }, topology: true });
     assert.equal(res.report.errors, 0, 'no errors: ' + JSON.stringify(res.report.findings).slice(0, 2000));
     assert.ok(res.report.rules && res.report.rules.errors === 0 && res.report.rules.warnings === 0, 'no rule failures (IFC102, GEM111, OJT001, SPS007, PSE001, QTY001 …): ' + JSON.stringify(res.report.rules));
     assert.deepEqual(ownNotes(res.report.notes), [], 'nothing left out');
