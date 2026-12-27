@@ -5878,6 +5878,7 @@
     'remote.approve.text': 'Ein Programm auf dem Computer möchte dies über die Brücke tun:',
     'code.approve.text': 'Der Code, den Sie in {language} ausführen, möchte dies tun:',
     'code.command.none': 'Die Befehle der App sind nur für Code erreichbar, den Sie selbst ausführen: in der Konsole, in einem Notizbuch oder als gespeichertes Skript. Ein Schritt in einem Rezept und der Code eines Diagramms erreichen sie nicht.',
+    'code.session.ai': 'Eine KI hat in dieser Sitzung Code ausgeführt, und was davon übrig ist, kann das getan haben. Starten Sie {language} neu und führen Sie Ihren Code noch einmal aus.',
     'code.command.done': '{language} hat den Befehl {name} ausgeführt.',
     'code.command.failed': 'Der Befehl {name} aus {language} ist fehlgeschlagen: {error}',
     'code.help.more': '\n* ändert etwas und wird von Ihnen freigegeben. dm_help("name") zeigt Argumente und ein Beispiel.',

@@ -6055,6 +6055,7 @@
     'remote.stopped.person': 'The person has stopped it in the app and turned the control off.',
     'code.approve.text': 'The code you run in {language} wants to do this:',
     'code.command.none': 'The app\'s commands are only within reach of code that you run yourself: in the console, in a notebook or as a saved script. A step in a recipe and the code of a chart do not reach them.',
+    'code.session.ai': 'An AI has run code in this session, and what it left may have done this. Restart {language} and run your code again.',
     'code.command.done': '{language} ran the command {name}.',
     'code.command.failed': 'The command {name} from {language} failed: {error}',
     'code.help.more': '\n* changes something and is approved by you. dm_help("name") shows arguments and an example.',

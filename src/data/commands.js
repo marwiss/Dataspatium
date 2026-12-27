@@ -257,8 +257,13 @@
         const by = options.by || (parent ? parent.by : options.ai ? { way: 'program' } : null);
         // For whom it runs in the end, for what the projects let an AI read: one that a model on this computer started stays with it.
         const asker = parent ? Object.assign({}, parent.by, { device: aiLog.running().every((e) => e.by.device) }) : options.ai && !options.by && flowEntry ? flowEntry.by : by;
-        return by ? logged(name, args, Object.assign({}, options, { asker }), by, parent) : runNow(name, args, options);
+        const seen = options.ai ? codeSteps() : null;
+        try { return await (by ? logged(name, args, Object.assign({}, options, { asker }), by, parent) : runNow(name, args, options)); } finally {
+          if (seen) for (const [bridge, n] of codeSteps()) if (n !== (seen.get(bridge) || 0)) bridge.aiRan = true;
+        }
       }
+      /** How many recipe steps Python and R have run, so that one of an AI's is known by its session (data/python-bridge aiRan). @returns {Map<any, number>} */
+      const codeSteps = () => new Map(['data/python-bridge', 'data/r-bridge'].filter((n) => D.has(n)).map((n) => { const b = D.require(n).bridge; return [b, b.steps]; }));
       /** The entry of the flow that runs: its own, or the command's that started it. @type {any} */ let flowEntry = null;
       let flowEnds = /** @type {((r: any) => void)|null} */ (null);
       flows.subscribe((type, x) => {
