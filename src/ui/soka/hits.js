@@ -28,7 +28,7 @@
       if (tier.shows('view:map') && D.require('viz/leaflet').mapDefault(found.columns)) return { label: 'soka.open.map', icon: 'map', store: { openMapRow: { datasetId: ds.id, rowid } } };
       return { label: 'soka.open.row', icon: 'table', store: { openRow: { datasetId: ds.id, rowid } } };
     }
-    /** Opens it. @param {{store: any, shell: any}} ctx @param {any} ds @param {{columns: any[], row: any[]}} found @param {string} text what was looked for */
+    /** Opens it. @param {{store: any, shell: any}} ctx @param {any} ds @param {{columns: any[], row: any[]}} found @param {string} text what the hit answered, not what the field holds since */
     function open(ctx, ds, found, text) {
       const to = /** @type {any} */ (targetOf(ds, found).store);
       // A document opens at the paragraph found, with the words looked for marked (P-1207).
@@ -41,7 +41,8 @@
      * @param {any} ds @param {{columns: any[], row: any[]}} found @param {string} text @returns {{label: string, hint: string}}
      */
     function describe(ds, found, text) {
-      const words = search.words(text).map((w) => w.toLowerCase()); const { columns, row } = found;
+      const words = search.words(text).flatMap((w) => (/^[-+]?\d+,\d+$/.test(w) ? [w, w.replace(',', '.')] : [w.toLowerCase()])); // a number is kept with a point (analysis/search)
+      const { columns, row } = found;
       const readable = (/** @type {number} */ i) => row[i + 1] !== null && row[i + 1] !== undefined && flat(row[i + 1]) !== '' && !/^\s*[[{]/.test(String(row[i + 1]));
       const all = columns.map((_c, i) => i).filter(readable);
       const at = all.find((i) => words.some((w) => flat(row[i + 1]).toLowerCase().includes(w)));

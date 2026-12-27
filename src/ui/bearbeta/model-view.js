@@ -475,8 +475,6 @@
       const toRita = (how) => { options.onDraw(how); };
       /** What was asked for changes the form: said, with the way there. */
       const sayRita = () => { ui.toast.show(t('rita.only'), { kind: 'info', action: { label: t('rita.open'), onClick: () => toRita() } }); };
-      /** The menu items that belong to Rita; the command palette leads to them there. */
-      const DRAWN_ITEMS = ['place', 'phases', 'schedule4d', 'costs5d', 'basis', 'underlays', 'photos', 'links', 'set-out', 'dxf-model', 'mesh-ifc'];
       /** The steps that wait for approval, in this model's change set and its linked files', with the drafts from before. */
       const waitingSteps = () => [ai && ai.state].concat(Array.from(fileSessions.values()).map((p) => p.state)).filter(Boolean).reduce((n, st) => n + st.changeset.ops.length + st.waiting.reduce((k, d) => k + d.ops.length, 0), 0);
       /** The line under Bearbeta's view: the steps are listed and approved in Rita and in STEP. @type {HTMLElement|null} */
@@ -6513,12 +6511,14 @@
         group: modeOf('draw'), icon: mt.ICONS[name], words: D.require('ui/find-words').of('tool', name), keywords: [t('model.edit.group.' + group), t('model.edit.tools'), keys[name] || ''] })))
         .concat(/** @type {any} */ ({ id: NEW_STOREY, label: t('model.edit.palette', { tool: t('model.edit.storey.new') }), lead: t('model.edit.palette', { tool: '' }), hint: t('model.edit.storey.new.tip'), off, group: modeOf('draw'), icon: 'layers', keywords: [t('model.edit.tools')] }));
     }
+    /** The head's menu items that belong to Rita; the command palette leads to them there. */
+    const DRAWN_ITEMS = ['place', 'phases', 'schedule4d', 'costs5d', 'basis', 'underlays', 'photos', 'links', 'set-out', 'dxf-model', 'mesh-ifc'];
     /** What people look for most in the head's groups, known before the view is drawn: group, id in its menu, name, tip and icon. */
     const HEAD = [['view', 'section', 'model.section', 'model.section.hint', 'layers'], ['view', 'scene', 'model.scene.title', 'model.scene.hint', 'sparkles'], ['view', 'isolate', 'model.isolate', 'model.isolate.hint', 'eye'], ['view', 'drawings', 'model.drawings', 'model.drawings.tip', 'file-output'],
       ['review', 'issues', 'issues.title', 'issues.button.hint', 'message-square'], ['review', 'compare', 'compare.button', 'compare.button.hint', 'history'], ['data', 'place', 'place.button', 'place.button.hint', 'map-pin'], ['data', 'phases', 'model.phases.button', 'model.phases.button.hint', 'list-ordered'],
       ['data', 'schedule4d', 'schedule4d.title', 'schedule4d.button.hint', 'chart-bar-big'], ['data', 'costs5d', 'costs5d.title', 'costs5d.button.hint', 'list'], ['data', 'logbook', 'logbook.diary', 'logbook.diary.button.hint', 'book-open'], ['data', 'labels', 'labels.title', 'labels.tip', 'qr-code']];
     /** The commands of HEAD, for a mode without the view (`commands` above gives all of them with it). @param {string} off why they cannot be used now, '' when they can @returns {any[]} */
-    const paletteHead = (off) => HEAD.map(([group, id, key, tip, icon]) => { const g = t('model.group.' + group); return { id: `model-head:${group}:${id}`, label: t('model.head.palette', { group: g, action: t(key) }), lead: t('model.head.palette', { group: g, action: '' }), hint: t(tip), off, group: modeOf('look'), icon, keywords: [g] }; });
+    const paletteHead = (off) => HEAD.map(([group, id, key, tip, icon]) => { const g = t('model.group.' + group); return { id: `model-head:${group}:${id}`, label: t('model.head.palette', { group: g, action: t(key) }), lead: t('model.head.palette', { group: g, action: '' }), hint: t(tip), off, group: modeOf(DRAWN_ITEMS.includes(id) ? 'draw' : 'look'), icon, keywords: [g], draws: DRAWN_ITEMS.includes(id) }; });
     return { create, subViews, paletteTools, paletteHead };
   });
 })();

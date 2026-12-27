@@ -59,9 +59,24 @@
     assert.deepEqual(hits.describe(ds, { columns: [{ name: 'Namn' }, { name: 'Våning' }, { name: 'Kod' }], row: [3, 'Kök', 'Plan 1', 'K1'] }, 'plan'), { label: 'Kök', hint: 'Våning: Plan 1 · Kod: K1 · ' + row(3) }, 'a row with a name');
     assert.deepEqual(hits.describe(ds, { columns: [{ name: 'Våning' }], row: [4, 'Plan 1'] }, 'plan'), { label: 'Plan 1', hint: 'Våning · ' + row(4) }, 'nothing more to say');
     await D.ensure(['bearbeta']); const mv = D.require('ui/bearbeta/model-view'); const modes = [t('mode.rita'), t('mode.bearbeta')];
-    assert.deepEqual([...new Set(mv.paletteHead('').map((/** @type {any} */ c) => c.group))], [t('mode.bearbeta')], 'the head\'s commands lead to Bearbeta'); assert.ok(mv.paletteTools('').every((/** @type {any} */ c) => modes.includes(c.group)), 'the tools say a mode');
+    const groupOf = (/** @type {string} */ id) => mv.paletteHead('').find((/** @type {any} */ c) => c.id === id).group;
+    assert.deepEqual(['model-head:data:labels', 'model-head:view:section', 'model-head:data:schedule4d'].map(groupOf), [t('mode.bearbeta'), t('mode.bearbeta'), t('mode.rita')], 'the head\'s commands lead to Bearbeta, those that draw to Rita'); assert.ok(mv.paletteTools('').every((/** @type {any} */ c) => modes.includes(c.group)), 'the tools say a mode');
     return 'ok';
   });
+
+  test('search scope: a hit is opened with the words it answered, whatever is written in the field since, in Söka and in Ctrl+K (B-439)', async (assert) => {
+    const back = await fresh(); const a = await towns('Gatorna', ['Ekvägen 1', 'Ekvägen 2']); const p = await person.start(); await D.ensure(['soka']); const hits = D.require('ui/soka/hits'); const real = hits.open; const asked = /** @type {string[]} */ ([]); hits.open = (/** @type {any} */ _c, /** @type {any} */ _d, /** @type {any} */ _f, /** @type {string} */ text) => { asked.push(text); };
+    const field = () => /** @type {any} */ (p.root.querySelector('.dm-center [data-course="search"]')); const type = (/** @type {string} */ v) => { field().value = v; field().dispatchEvent(new Event('input', { bubbles: true })); };
+    try {
+      await until(() => p.shell.store.get().datasets.some((/** @type {any} */ d) => d.id === a.id), 'the dataset'); await p.shell.loadMode('soka'); p.shell.store.set({ selectedId: a.id }); await p.mode('soka'); await until(field, 'the field'); type('ekvägen');
+      Array.from(p.root.querySelectorAll('.dm-center dm-button')).find((x) => /** @type {any} */ (x).getAttribute('label') === t('soka.run')).querySelector('button').click(); const table = await until(() => p.root.querySelector(`.dm-search-result[data-dataset="${a.id}"] dm-table`), 'the hits');
+      type('annat'); table.dispatchEvent(new CustomEvent('dm-row', { detail: { index: 0 }, bubbles: true })); const way = await until(() => Array.from(p.root.querySelectorAll('.dm-right dm-button')).find((x) => /** @type {any} */ (x).getAttribute('label') === t('soka.open.row')), 'the way to the row'); type('något helt annat'); way.querySelector('button').click();
+      assert.deepEqual(asked, ['ekvägen'], 'what was searched, not what stands in the field');
+      await p.shell.palette.open(); q('[data-scope="all"]').click(); write('ekvägen'); await until(() => p.shell.palette.current().length === 2, 'two hits'); const one = p.shell.palette.current()[0]; write('annat'); await one.run(); assert.deepEqual(asked, ['ekvägen', 'ekvägen'], 'the same from Ctrl+K');
+      assert.equal(hits.describe({ kind: 'table' }, { columns: [{ name: 'Yta' }, { name: 'Rum' }], row: [1, 12.5, 'Kök'] }, '12,5').hint, 'Yta · Rum: Kök · ' + t('soka.hit.row', { n: '1' }), 'a number asked for with a comma is found where it stands');
+    } finally { hits.open = real; p.shell.palette.close(); await p.leave(); await datasets.remove(a.id); await back(); }
+    return 'ok';
+  }, 60000);
 
   test('search scope: only the datasets ticked are searched, the same ones in Ctrl+K and in Söka, and all the hits of one open in Söka (B-439)', async (assert) => {
     const back = await fresh(); const list = /** @type {any[]} */ ([]); for (const [name, rows] of /** @type {Array<[string, string[]]>} */ ([['Lista ett', Array.from({ length: 9 }, (_x, i) => 'Ekvägen ' + i)], ['Lista två', ['Ekvägen 90']], ['Lista tre', ['Ekvägen 91']]])) list.push(await towns(name, rows));
@@ -131,7 +146,7 @@
       await run('export:format:model-ifczip'); await until(() => p.shell.store.get().mode === 'exportera' && Array.from(p.root.querySelectorAll('.dm-center dm-select')).some((x) => /** @type {any} */ (x).value === 'model-ifczip'), 'the format chosen');
       await run('share:share'); await until(() => p.shell.store.get().mode === 'dela' && Array.from(p.root.querySelectorAll('.dm-center [role="tab"][aria-selected="true"]')).some((x) => /** @type {any} */ (x).textContent.trim() === t('dela.tabs.share')), 'Delningsmeny');
       await run('dataset-page:log'); await until(() => p.shell.store.get().mode === 'hantera' && Array.from(p.root.querySelectorAll('.dm-center [role="tab"][aria-selected="true"]')).some((x) => /** @type {any} */ (x).textContent.trim() === t('datasets.log')), 'Historik');
-      await run('model-head:data:schedule4d'); await until(() => p.shell.store.get().mode === 'bearbeta' && center('[data-schedule4d]'), 'Tidplan, from another mode', 40000);
+      await run('model-head:data:schedule4d'); await until(() => p.shell.store.get().mode === 'rita' && center('[data-schedule4d]'), 'Tidplan, from another mode, in Rita', 40000); await p.mode('hantera'); await run('model-head:data:logbook'); await until(() => p.shell.store.get().mode === 'bearbeta' && center('[data-logbook]'), 'Loggbok, which looks, in Bearbeta', 40000);
       await p.mode('hantera'); await run('model-storey:new'); await until(() => p.shell.store.get().mode === 'rita' && p.root.querySelector('[data-model-tools-storey-name]'), 'the form of a new storey, from Hantera', 40000);
       await run('hantera:flows'); await until(() => p.shell.store.get().mode === 'hantera' && p.shell.store.get().selectedId === '__flows', 'Flöden'); p.shell.store.set({ selectedId: id });
       await run('trash'); await until(() => { const e = document.activeElement; return e && e.closest('[data-node="trash"]') || p.root.querySelector('.dm-left [data-node="trash"]'); }, 'the trash in the tree');

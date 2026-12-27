@@ -132,7 +132,11 @@
       }
       /** A command of the model's view from where that view is not: it is opened, and the command run once it can be. @param {any} ds @param {string} id */
       async function inView(ds, id) {
-        await openIn.open(ctx, ds.id, undefined, 'look'); let cmd = /** @type {any} */ (null);
+        await openIn.open(ctx, ds.id, undefined, 'look'); await runWhenReady(ds, id);
+      }
+      /** A command of the view of this mode, run once the view has it and it can be used: a view just opened may read its file still. @param {any} ds @param {string} id */
+      async function runWhenReady(ds, id) {
+        let cmd = /** @type {any} */ (null);
         for (let i = 0; i < 400 && store.get().selectedId === ds.id; i++) { cmd = kindView && kindView.commands && currentId === ds.id ? kindView.commands().find((x) => x.id === id) : null; if (cmd && !cmd.off) { cmd.run(); return; }
           // The table was left standing in the view's place.
           if (i === 40 && showTable && slots && currentId === ds.id && kinds.ownView(ds)) { viewId = kinds.ownView(ds); showTable = false; renderMain(ds); }
@@ -158,9 +162,7 @@
       ctx.viewCommand = Object.assign(ctx.viewCommand || {}, { [mode.id]: async (/** @type {string} */ id) => {
         // An action on the table, as the palette runs it.
         if (id.startsWith('op:')) { const ds = current(); if (ds) await dialogs.run(dialogCtx(ds, await services.datasets.columns(ds.id)), id.slice(3)); return; }
-        for (let i = 0; i < 100 && !(kindView && kindView.commands && kindView.commands().some((x) => x.id === id)); i++) await new Promise((r) => setTimeout(r, 50));
-        const cmd = kindView && kindView.commands ? kindView.commands().find((x) => x.id === id) : null;
-        if (cmd && !cmd.off) cmd.run();
+        const ds = current(); if (ds) await runWhenReady(ds, id);
       } });
       /** The view as it is now, for the next time the dataset is shown (ui/bearbeta/kept-view); a view that cannot say it is drawn anew. */
       function keepView() {
@@ -343,7 +345,7 @@
             const model = !!ds && ds.kind === 'model'; const ready = model && openIn.hasRita() && !kinds.isDxf(ds) && openIn.drawable(ds);
             // Without Rita the tools are the model view's own, listed while it shows.
             cmds.push(...D.require('ui/bearbeta/model-view').paletteTools(ready ? '' : t(!model ? 'palette.off.model' : openIn.hasRita() ? 'palette.off.ifc' : 'palette.off.view')).map((c) => (ready ? Object.assign(c, { run: () => drawWith(c.id) }) : c)));
-            const seen = model && !kinds.isDxf(ds); cmds.push(...D.require('ui/bearbeta/model-view').paletteHead(seen ? '' : t(!model ? 'palette.off.model' : 'palette.off.ifc')).map((/** @type {any} */ c) => (seen ? Object.assign(c, { run: () => inView(ds, c.id) }) : c)));
+            const seen = model && !kinds.isDxf(ds); cmds.push(...D.require('ui/bearbeta/model-view').paletteHead(seen ? '' : t(!model ? 'palette.off.model' : 'palette.off.ifc')).map((/** @type {any} */ c) => (seen ? Object.assign(c, { run: () => (c.draws && ready ? toDrawing({ command: c.id }) : inView(ds, c.id)) }) : c)));
           }
           if (!ds) {
             for (const g of dialogs.shownGroups('table')) for (const id of g.ops) cmds.push({ id: 'op:' + id, label: t('op.' + id), off: t('palette.off.dataset'), group: t('palette.group.ops'), icon: 'wand-sparkles', keywords: [t('op.group.' + g.id)], ...findOp(id) });

@@ -18,6 +18,10 @@
       const { ui, store, shell } = ctx;
       const el = h('div', { class: 'dm-stack' });
       const state = { spec: null, metas: new Map(), result: null, error: null, running: false, list: null };
+      /** The question asked last: the answer to an earlier one that comes after it, or after another question was chosen, is not shown. */
+      let turn = 0;
+      /** What an answer answers, to tell when the question has been changed since. */
+      const asks = () => JSON.stringify(state.spec);
       const fail = (err) => { state.error = String((err && err.message) || err); shell.log(state.error, 'error'); render(); };
       // Enter in a field asks the question, as in Sök.
       el.addEventListener('keydown', (e) => {
@@ -99,7 +103,7 @@
         const all = datasetsNow();
         // Two of the same name are told apart by their short names.
         const named = (d) => ({ value: d.id, label: d.shortName && all.some((x) => x !== d && x.name === d.name) ? `${d.name} (${d.shortName})` : d.name });
-        const primary = select(t('fraga.primary'), all.map(named), spec.from.datasetId, async (v) => { state.spec = qb.empty(v); state.result = null; state.list = null; await refreshMetas(); render(); });
+        const primary = select(t('fraga.primary'), all.map(named), spec.from.datasetId, async (v) => { turn++; state.running = false; state.spec = qb.empty(v); state.result = null; state.list = null; await refreshMetas(); render(); });
         const joinable = all.filter((d) => d.id !== spec.from.datasetId && d.shortName);
         const primaryMeta = state.metas.get(spec.from.datasetId);
         const joinRows = (spec.joins || []).map((j, ji) => {
@@ -261,7 +265,7 @@
         const dir = select(t('fraga.order.dir'), [{ value: 'asc', label: t('fraga.order.asc') }, { value: 'desc', label: t('fraga.order.desc') }], first ? first.dir : 'asc', (v) => { if (spec.orderBy[0]) spec.orderBy[0].dir = v; });
         const limit = /** @type {any} */ (h('dm-input', { type: 'number', label: t('fraga.limit'), min: '1' }));
         limit.value = String(spec.limit || qb.DEFAULT_LIMIT);
-        limit.addEventListener('change', () => { spec.limit = Math.max(1, Number(limit.value) || qb.DEFAULT_LIMIT); });
+        limit.addEventListener('change', () => { spec.limit = Math.max(1, Math.floor(Number(limit.value)) || qb.DEFAULT_LIMIT); limit.value = String(spec.limit); });
         return h('div', { class: 'dm-card dm-stack' }, h('h3', { text: t('fraga.order.title') }), h('div', { class: 'dm-row-wrap' }, by, first ? dir : null, limit));
       }
 
@@ -321,7 +325,7 @@
 
       function render() {
         if (!state.spec) { replace(el, h('dm-empty-state', { icon: 'filter', heading: t('soka.tabs.fraga'), text: t('shell.no.datasets.hint') }, ui.button({ title: t('tip.goto.import'), label: t('mode.inhamta'), icon: 'download', onClick: () => shell.activate('inhamta') }))); return; }
-        if (!state.metas.get(state.spec.from.datasetId)) { replace(el, h('p', { class: 'dm-help', text: state.error || t('fraga.err.missing') })); return; }
+        if (!state.metas.get(state.spec.from.datasetId)) { replace(el, h('div', { class: 'dm-stack-sm' }, h('p', { class: 'dm-help', text: state.error || t('fraga.err.missing') }), h('div', null, ui.button({ label: t('fraga.new'), icon: 'plus', 'data-fraga-new': '', onClick: async () => { state.spec = null; state.list = null; state.result = null; state.error = null; await ensureSpec(); render(); } })))); return; }
         orderEl = orderCard(); actionsEl = actionsRow();
         replace(el, datasetsCard(), columnsCard(), whereCard(), orderEl, actionsEl, resultCard());
       }
@@ -329,9 +333,10 @@
       // ---- actions ----
       async function run() {
         if (!state.spec) return;
+        const mine = ++turn; const asked = asks();
         state.running = true; state.error = null; render();
-        try { state.result = await qb.run(state.spec); if (state.list) { state.list.hits = state.result.values.length; } }
-        catch (err) { state.result = null; state.error = (err && err.message) || String(err); shell.log(state.error, 'error'); }
+        try { const got = await qb.run(state.spec); if (mine !== turn) return null; state.result = Object.assign(got, { asked }); if (state.list) { state.list.hits = state.result.values.length; } }
+        catch (err) { if (mine !== turn) return null; state.result = null; state.error = (err && err.message) || String(err); shell.log(state.error, 'error'); }
         state.running = false;
         render();
         if (state.result) void countMissed(state.result);
@@ -352,9 +357,10 @@
           return made;
         } catch (err) { fail(err); return null; }
       }
-      function openInAnalysera() {
+      async function openInAnalysera() {
         try {
-          const { sql } = compiled();
+          // The rows of a place, a selection or an issue's state are found first: without them the question finds nothing there.
+          const { sql } = qb.compile(await qb.prepare(state.spec), state.metas);
           store.set({ selectedId: state.spec.from.datasetId });
           shell.activate('analysera');
           store.set({ pendingCode: { lang: 'sql', code: sql } });
@@ -367,7 +373,7 @@
           const suggested = state.list ? state.list.name : qb.describe(state.spec, metas).slice(0, 60);
           const given = name !== undefined ? name : await ui.dialog.prompt(t('fraga.list.name'), { title: t('fraga.save.list'), value: suggested });
           if (given === null) return null;
-          const rec = await lists.save({ id: state.list ? state.list.id : undefined, name: given, datasetId: state.spec.from.datasetId, kind: 'query', spec: state.spec, sql, hits: state.result ? state.result.values.length : null, createdAt: state.list ? state.list.createdAt : undefined });
+          const rec = await lists.save({ id: state.list ? state.list.id : undefined, name: given, datasetId: state.spec.from.datasetId, kind: 'query', spec: state.spec, sql, hits: state.result && state.result.asked === asks() ? state.result.values.length : null, createdAt: state.list ? state.list.createdAt : undefined });
           state.list = rec;
           shell.log(t('fraga.list.saved', { name: rec.name }), 'ok');
           ui.toast.show(t('fraga.list.saved', { name: rec.name }), { kind: 'ok' });
@@ -385,7 +391,7 @@
           return meta;
         } catch (err) { fail(err); return null; }
       }
-      async function setSpec(spec) { state.spec = JSON.parse(JSON.stringify(spec)); state.result = null; state.error = null; state.list = null; await refreshMetas(); render(); }
+      async function setSpec(spec) { turn++; state.running = false; state.spec = JSON.parse(JSON.stringify(spec)); state.result = null; state.error = null; state.list = null; await refreshMetas(); render(); }
       async function setList(rec) { await setSpec(rec.spec); state.list = rec; return run(); }
 
       return {

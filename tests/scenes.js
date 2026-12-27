@@ -486,6 +486,14 @@
         D.shell.store.set({ datasetTab: 'overview', selectedId: model.id }); await wait(2000); await shot('modell'); D.shell.store.set({ selectedIds: [ds.id, model.id] }); await wait(500); await shot('markerade', { before: sheet });
         for (const id of ['workspace', 'flows', 'library', 'saved', 'servers']) { D.shell.store.set({ selectedIds: [], selectedId: '__' + id }); await wait(1500); await shot(id); }
       } },
+      // B-433: Söka as it is met, with hits, a filter and the record, a place, a question and its answer, the lists, and an element of a model.
+      { name: 'gang-soka', widths: [390], async run() {
+        const ds = await s.table(); const model = await s.house(); await s.file('besiktning.txt', 'Kontroll av kök 104.\n\nTaket läcker vid skorstenen.', 'Besiktning'); const seek = async (word) => { await set('.dm-center dm-input', word); press('.dm-center .dm-card dm-button[variant="primary"]'); await until(() => q('.dm-search-result'), 'the hits'); await wait(900); }; const tab = async (id) => { q('.dm-center dm-tabs').dispatchEvent(new CustomEvent('dm-change', { detail: { id } })); await wait(700); };
+        await s.mode('soka', ds); await shot('tom'); await seek('kök'); await shot('traffar'); q('.dm-search-result .dm-chip').click(); await wait(1200); await shot('filter'); q('.dm-search-result .dm-tr').click(); await wait(400); await shot('posten');
+        const place = q('.dm-center details'); place.open = true; await wait(200); await shot('plats'); place.open = false; press('.dm-search-result dm-button[data-tip], .dm-search-result dm-button'); await wait(400); if (q('dialog[open]')) { await shot('spara-lista'); const save = all('dialog[open] dm-button').pop(); press(save); await wait(500); }
+        await tab('fraga'); await shot('fraga'); const qt = D.shell.modes.get('soka').queryTab; await qt.setSpec({ from: { datasetId: ds.id }, joins: [], columns: qt.state.metas.get(ds.id).columns.slice(0, 3).map((c) => ({ source: 0, column: c.name })), where: { op: 'and', items: [{ source: 0, column: qt.state.metas.get(ds.id).columns[2].name, cmp: '>', value: '20' }] }, orderBy: [], limit: 1000 }); await shot('fraga-byggd'); await qt.run(); await wait(500); await shot('fraga-svar');
+        await qt.saveAsList('Rum över 20 m²'); await tab('listor'); await shot('listor'); await tab('sok'); D.shell.store.set({ selectedId: model.id }); await wait(300); await seek('IfcWall'); q('.dm-search-result .dm-tr').click(); await wait(400); await shot('modell');
+      } },
       { name: 'vanligt-forsta', widths: [768, 390], async run() {
         await s.app(); await s.mode('inhamta'); await until(() => q('[data-first]'), 'the first page'); await shot('sidan'); q('[data-import-formats]').closest('details').open = true; await wait(200); await shot('formaten', { show: '[data-import-formats]' });
         q('[data-first-way="course"]').click(); await wait(600); await shot('visa-mig-hur'); D.shell.course.close();

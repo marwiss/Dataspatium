@@ -439,12 +439,12 @@
       /** A filter as SQL with its values as parameters; the column must exist, so nothing else reaches the statement. */
       function filterSql(f, names) {
         if (!names.includes(f.column)) throw new Error(checkAnswer.noColumn(f.column, names));
-        const c = q(f.column);
+        const c = q(f.column); const params = /** @type {any[]} */ ([]); const held = (/** @type {'contains'|'startswith'} */ mode) => ({ sql: D.require('analysis/querybuilder').holds(`cast(${c} as text)`, f.value, mode, (/** @type {string} */ x) => { params.push(x); return '?'; }), params });
         switch (f.op) {
           case 'is_null': return { sql: `${c} is null`, params: [] };
           case 'not_null': return { sql: `${c} is not null`, params: [] };
-          case 'contains': return { sql: `cast(${c} as text) like ? escape '\\'`, params: ['%' + String(f.value).replace(/[\\%_]/g, (x) => '\\' + x) + '%'] };
-          case 'starts_with': return { sql: `cast(${c} as text) like ? escape '\\'`, params: [String(f.value).replace(/[\\%_]/g, (x) => '\\' + x) + '%'] };
+          case 'contains': return held('contains');
+          case 'starts_with': return held('startswith');
           default: return { sql: `${c} ${f.op} ?`, params: [typeof f.value === 'boolean' ? (f.value ? 1 : 0) : f.value] };
         }
       }
