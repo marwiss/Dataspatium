@@ -77,16 +77,25 @@
     return told.join('; ');
   });
 
-  test('menu of names: Lägg till in Rita has every tool with its name, its letters and its tip, and Ändra is as it was (P-3196)', async (assert) => {
+  test('menu of names: Lägg till in Rita and Ändra have every tool with its name, its letters and its tip, Ta bort among the first (P-3196, F875 a)', async (assert) => {
     await D.ensure(['bearbeta', 'model-tools']).catch(() => null); const tools = D.require('ui/bearbeta/model-tools'); const strip = tools.create({ handle: () => null, storeys: () => [], add: () => ({}) }); document.body.appendChild(strip.el);
+    const said = /** @type {string[]} */ ([]);
     try {
-      await wait(300); const of = (/** @type {string} */ g) => /** @type {any} */ (strip.el.querySelector(`[data-model-tools-group="${g}"]`)); assert.ok(of('build').hasAttribute('names-only') && !of('modify').hasAttribute('names-only'));
+      await wait(300); const of = (/** @type {string} */ g) => /** @type {any} */ (strip.el.querySelector(`[data-model-tools-group="${g}"]`)); assert.ok(of('build').hasAttribute('names-only') && of('modify').hasAttribute('names-only'));
       of('build').querySelector('button').click(); const m = menu.current(); const want = of('build').items().filter((/** @type {any} */ x) => !x.separator);
       try {
         const got = /** @type {any[]} */ (Array.from(m.el.querySelectorAll('[data-menu-item]'))); assert.deepEqual(got.map(idOf), want.map((/** @type {any} */ x) => x.id)); assert.ok(got.every((x) => x.getAttribute('data-tip') && x.getAttribute('aria-description') && x.querySelector('dm-icon, svg, .dm-icon')), 'each with a tip and an icon');
         assert.equal(m.el.querySelector('[data-menu-item="wall"] .dm-menu-keys').textContent, D.require('ui/bearbeta/model-keys').KEYS.wall); const box = m.el; const turns = box.scrollHeight / box.clientHeight;
-        assert.ok(turns < (innerWidth >= 1100 ? 1.5 : 2.2), 'about one window, two with rows for a finger: ' + turns.toFixed(2)); assert.equal(new Set(got.map((x) => Math.round(x.getBoundingClientRect().left))).size, 2, 'two columns at ' + innerWidth); return `${got.length} tools, ${turns.toFixed(2)} windows of ${box.clientHeight} px at ${innerWidth}`;
+        assert.ok(turns < (innerWidth >= 1100 ? 1.5 : 2.2), 'about one window, two with rows for a finger: ' + turns.toFixed(2)); assert.equal(new Set(got.map((x) => Math.round(x.getBoundingClientRect().left))).size, 2, 'two columns at ' + innerWidth); said.push(`Lägg till ${got.length} tools, ${turns.toFixed(2)} windows of ${box.clientHeight} px at ${innerWidth}`);
       } finally { m.close(false); }
+      of('modify').querySelector('button').click(); const c = menu.current(); const asked = of('modify').items().filter((/** @type {any} */ x) => !x.separator);
+      try {
+        const got = /** @type {any[]} */ (Array.from(c.el.querySelectorAll('[data-menu-item]'))); assert.deepEqual(got.map(idOf), asked.map((/** @type {any} */ x) => x.id)); assert.equal(got.length, 24, 'none gone'); assert.deepEqual(got.slice(0, 6).map(idOf), ['move', 'copy', 'rotate', 'mirror', 'array', 'delete'], 'Ta bort with the common ones');
+        assert.equal(c.el.querySelectorAll('.dm-menu-hint').length, 0); for (const x of got) { const k = x.querySelector('.dm-menu-keys'); assert.ok(x.getAttribute('data-tip') && x.getAttribute('aria-description') === x.getAttribute('data-tip'), idOf(x)); if (k) assert.ok(x.getAttribute('data-tip').endsWith(`(${k.textContent})`), idOf(x) + ' tells its letters'); }
+        const over = got[4].getBoundingClientRect(); const del = got[5].getBoundingClientRect(); assert.ok(del.left === over.left && del.top - over.bottom >= 8 && del.top - over.bottom < over.height, `Ta bort kept from Upprepa, by less than a row: ${del.top - over.bottom}`);
+        const box = c.el; assert.ok(box.scrollHeight <= box.clientHeight + 1, `all in sight: ${box.scrollHeight} of ${box.clientHeight}`); said.push(`Ändra ${got.length} tools, ${box.clientHeight} px of ${innerHeight}`);
+      } finally { c.close(false); }
+      return said.join('; ');
     } finally { strip.destroy(); strip.el.remove(); }
   });
 })();

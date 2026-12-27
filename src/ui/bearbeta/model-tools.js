@@ -3021,6 +3021,12 @@
       }
       /** A tool of Bygg or Ändra as the menu gives it: one that takes elements starts from those marked, as from the strip. @param {string} name @returns {any} */
       function listItem(name) {
+        const item = listed(name); const keys = item.keys ? ` (${item.keys})` : '';
+        // Where only the names stand, the letters that choose the tool are told by its tip, also when the element chosen has words of its own (F876 a).
+        return keys && !String(item.hint || '').endsWith(keys) ? Object.assign(item, { hint: (item.hint || item.label) + keys }) : item;
+      }
+      /** @param {string} name @returns {any} */
+      function listed(name) {
         if (s.tool || ![...TRANSFORMS, 'ends', 'split', 'extend', 'clip'].includes(name)) return menuItem(name);
         const many = chosenMany(); if (many) return ['ends', 'split'].includes(name) ? menuItem(name) : manyItem(name, many);
         const one = chosenOne(); const order = one ? orderOf(one) : null;
@@ -4463,8 +4469,8 @@
         // Fästning, Klar while a chain or a choice waits, Ångra and Gör om, and the storey; all as symbols with their names in the tips.
         const groupButton = (group, sections) => {
           const names = sections.flatMap(([, list]) => list);
-          const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.group.' + group), short: t('model.edit.group.' + group), 'data-word-first': '', 'names-only': group === 'build' ? '' : null, find: names.length > 12 ? t('model.edit.group.find') : null, icon: GROUP_ICONS[group], 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(names.includes(s.tool)), title: t('model.edit.group.' + group + '.tip'), 'data-model-tools-group': group }));
-          btn.items = () => sections.flatMap(([key, list]) => [{ id: 'section:' + key, separator: true, label: t(`model.edit.section.${group}.${key}`) }].concat(list.map(listItem)));
+          const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.group.' + group), short: t('model.edit.group.' + group), 'data-word-first': '', 'names-only': sections.length > 1 ? '' : null, find: names.length > 12 ? t('model.edit.group.find') : null, icon: GROUP_ICONS[group], 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(names.includes(s.tool)), title: t('model.edit.group.' + group + '.tip'), 'data-model-tools-group': group }));
+          btn.items = () => sections.flatMap(([key, list]) => [{ id: 'section:' + key, separator: true, label: t(`model.edit.section.${group}.${key}`) }].concat(list.map((n) => (n === 'delete' ? Object.assign(listItem(n), { apart: true }) : listItem(n)))));
           return btn;
         };
         const waiting = s.ctx !== null || s.chain.length || s.picked !== null || s.measure.length || s.outline.length || ((s.tool === 'beam' || s.tool === 'stair' || s.tool === 'grid' || extra.is(s.tool)) && s.base) || (s.tool === 'grid' && s.gridDraw.way === 'axes' && s.gridDraw.axes.length) || s.aim;

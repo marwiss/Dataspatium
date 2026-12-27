@@ -533,6 +533,11 @@ dm-input input[type="range"].dm-field { padding: 0; border: none; background: no
 .dm-menu-names .dm-menu-item { width: 100%; min-height: var(--dm-control-h-sm); }
 .dm-menu-names .dm-menu-heading { padding-block: var(--dm-s-1) 0; }
 .dm-menu-part { break-inside: avoid; }
+/* An item kept from the one over it, within its group (Ta bort under Upprepa): less than a row of room, and none while one searches. */
+.dm-menu-item.dm-menu-apart { position: relative; margin-top: calc(2 * var(--dm-s-1) + 1px); }
+.dm-menu-apart::before { content: ''; position: absolute; inset: calc(-1 * var(--dm-s-1) - 1px) 0 auto; height: 1px; background: var(--dm-border); }
+.dm-menu-columns[data-found] .dm-menu-apart { margin-top: 0; }
+.dm-menu-columns[data-found] .dm-menu-apart::before { content: none; }
 .dm-menu-part:not(:first-child) .dm-menu-heading { margin-top: var(--dm-s-1); border-top: 1px solid var(--dm-border); }
 .dm-menu-names { width: min(520px, calc(100vw - 2 * var(--dm-s-2))); max-width: none; }
 .dm-menu-names .dm-menu-label { hyphens: auto; }

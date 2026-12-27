@@ -3387,7 +3387,7 @@
       // The menus (Revit's Architecture tab, That Open's palette, Archicad's Toolbox): every tool in one section of one menu.
       assert.deepEqual(tools.MENUS.map((m) => m[0]), ['build', 'modify', 'measure']);
       assert.deepEqual(tools.MENUS[0][1].map((x) => x[0]), ['walls', 'slabs', 'rooms', 'stairs', 'finishes', 'frame', 'guides', 'services', 'whole', 'site', 'rebar', 'lines', 'any'], 'Bygg\'s sections');
-      assert.deepEqual(tools.MENUS[1][1].map((x) => x[0]), ['transform', 'walls', 'openings', 'info', 'phases', 'delete'], 'Ändra\'s sections');
+      assert.deepEqual(tools.MENUS[1][1].map((x) => x[0]), ['transform', 'walls', 'openings', 'info', 'phases'], 'Ändra\'s sections');
       const all = tools.MENUS.flatMap(([, secs]) => secs.flatMap(([, names]) => names)).filter((n) => !tools.ACTIONS.includes(n));
       assert.deepEqual(all.slice().sort(), tools.TOOLS.slice().sort(), 'every tool once');
       const build = q('[data-model-tools-group="build"]').items();

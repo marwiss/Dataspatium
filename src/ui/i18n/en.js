@@ -25248,7 +25248,6 @@
     'model.edit.section.build.guides': 'Grids and guide lines',
     'model.edit.section.modify.openings': 'Doors and windows',
     'model.edit.own.many': 'Tools for the {n} marked',
-    'model.edit.section.modify.delete': 'Delete',
     'model.edit.action.batch.few': 'Mark at least two elements first',
     'model.edit.planonly': 'Works in plan: choose 2D and the storey in the tool row',
     'model.edit.planonly.open': 'Works in plan: opens the storey in plan',
