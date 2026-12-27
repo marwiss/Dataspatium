@@ -24452,7 +24452,6 @@
     'model.edit.section.build.guides': 'Achsraster und Hilfslinien',
     'model.edit.section.modify.openings': 'Türen und Fenster',
     'model.edit.own.many': 'Werkzeuge für die {n} markierten',
-    'model.edit.section.modify.delete': 'Löschen',
     'model.edit.action.batch.few': 'Zuerst mindestens zwei Bauteile markieren',
     'model.edit.planonly': 'Arbeitet im Grundriss: in der Werkzeugleiste 2D und das Geschoss wählen',
     'model.edit.planonly.open': 'Arbeitet im Grundriss: öffnet das Geschoss im Grundriss',

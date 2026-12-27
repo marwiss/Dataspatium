@@ -107,15 +107,34 @@
       await t.tryIt('rita/2d', async () => { const b = all('.dm-center [role="tab"], .dm-center .dm-view-head button').find((e) => /^2D/.test(C.sq(e.textContent))); b.click(); await wait(2500); await t.note('rita/2d', { pic: true }); });
       for (const id of ['wall', 'door', 'slab', 'roof', 'space', 'stair']) await t.tryIt('rita/verktyg/' + id, async () => { await s.menu('build', id); await wait(900); await t.note('rita/verktyg/' + id, { pic: id === 'wall' || id === 'roof', menus: false }); });
     }, { widths: [390] });
-    // Lägg till in Rita as it was, with the explanations under the names, and with the names alone (P-3196, B-444), and how far one scrolls in each.
-    scenes.SCENES.push({ name: 'meny-namn', widths: [390], async run() {
+    // Lägg till and Ändra in Rita as they were, with the explanations under the names, and with the names alone (P-3196, B-444), and how far one scrolls in each.
+    for (const [scene2, group, ids] of /** @type {Array<[string, string, string[]]>} */ ([['meny-namn', 'build', ['wall', 'door', 'roof', 'sleepers', 'turnout', 'volumeparts']], ['meny-andra', 'modify', ['move', 'copy', 'flip', 'totype', 'phases', 'delete']]])) scenes.SCENES.push({ name: scene2, widths: [390], async run() {
       await D.require('platform/tier').set(2); await s.app(); await s.draw(await s.model(D.require('tests/fixtures/drawing-house').ifcText({}), 'Kvarnen A-modell')); await wait(1500); const got = /** @type {Record<string, any>} */ ({});
-      const ids = ['wall', 'door', 'roof', 'sleepers', 'turnout', 'volumeparts']; const shut = () => { const m = D.require('ui/menu').current(); if (m) m.close(false); };
+      const shut = () => { const m = D.require('ui/menu').current(); if (m) m.close(false); };
       for (const form of ['fore', 'efter']) {
-        await s.shot(form, { before: async () => { shut(); await wait(300); const b = q('.dm-toolrow [data-model-tools-group="build"]'); b.toggleAttribute('names-only', form === 'efter'); b.querySelector('button').click(); await wait(400); got[form + ' ' + innerWidth] = C.longMenu(ids); } }); if (got[form + ' ' + innerWidth]) got[form + ' ' + innerWidth].over = C.tipsOver(); shut();
+        await s.shot(form, { before: async () => {
+          shut(); await wait(300); const b = q(`.dm-toolrow [data-model-tools-group="${group}"]`); const items = b.items; b.toggleAttribute('names-only', form === 'efter');
+          // Ta bort stood last, under a heading of its own.
+          if (form === 'fore' && group === 'modify') b.items = () => { const l = items(); const d = l.find((/** @type {any} */ x) => x.id === 'delete'); return l.filter((/** @type {any} */ x) => x !== d).concat({ id: 'section:delete', separator: true, label: d.label }, Object.assign({}, d, { apart: false })); };
+          b.querySelector('button').click(); await wait(400); got[form + ' ' + innerWidth] = C.longMenu(ids); b.items = items;
+        } }); if (got[form + ' ' + innerWidth]) got[form + ' ' + innerWidth].over = C.tipsOver(); shut();
       }
       const rows = Object.entries(got).map(([k, m]) => `<tr>${[k, m && m.items, m && m.columns, m && m.windows, m && m.words, m && m.seen].concat(m ? m.turns.map((/** @type {any[]} */ x) => x[1]) : []).concat(m && m.over ? Object.values(m.over) : []).map((x) => `<td>${x}</td>`).join('')}</tr>`).join('');
-      await s.page('matt', `<!doctype html><meta charset="utf-8"><title>Lägg till</title><style>td,th{border:1px solid #999;padding:4px 8px;font:14px sans-serif}</style><table><tr>${['form width', 'items', 'columns', 'windows', 'words', 'words seen'].concat(ids.map((x) => 'windows down to ' + x), ['tips', 'over the field', 'over its row', 'over other rows', 'outside', 'narrowest']).map((x) => `<th>${x}</th>`).join('')}</tr>${rows}</table>`, 'true');
+      await s.page('matt', `<!doctype html><meta charset="utf-8"><title>${group}</title><style>td,th{border:1px solid #999;padding:4px 8px;font:14px sans-serif}</style><table><tr>${['form width', 'items', 'columns', 'windows', 'words', 'words seen'].concat(ids.map((x) => 'windows down to ' + x), ['tips', 'over the field', 'over its row', 'over other rows', 'outside', 'narrowest']).map((x) => `<th>${x}</th>`).join('')}</tr>${rows}</table>`, 'true');
+    } });
+    // Everything in Rita's tool row, where it stands and how wide, with nothing chosen, a wall chosen and a tool in the hand, and what Fler alternativ holds (P-3246).
+    scenes.SCENES.push({ name: 'rad-rita', widths: [390], async run() {
+      await D.require('platform/tier').set(2); await s.app(); const text = D.require('tests/fixtures/drawing-house').ifcText({}); const ds = await s.model(text, 'Kvarnen A-modell'); const got = /** @type {any[][]} */ ([]);
+      const read = (/** @type {string} */ state) => {
+        const bar = q('.dm-toolrow'); const at = `${state} ${innerWidth}`; const r0 = bar.getBoundingClientRect(); got.push([at, 'RADEN', '', Math.round(r0.left), Math.round(r0.width), Math.round(r0.height), '']);
+        const shown = Array.from(bar.querySelectorAll('dm-button, dm-menu-button, button, [data-toolrow-grip]')).filter((e) => C.vis(e) && !(e.tagName === 'BUTTON' && e.parentElement && e.parentElement.closest('dm-button, dm-menu-button')));
+        for (const e of /** @type {any[]} */ (shown)) { const r = e.getBoundingClientRect(); const items = typeof e.items === 'function' ? e.items().filter(Boolean) : null; const b = e.querySelector('button') || e; got.push([at, C.nameOf(b), e.getAttribute('data-tip') || b.getAttribute('data-tip') || '', Math.round(r.left), Math.round(r.width), Math.round(r.height), items ? items.filter((/** @type {any} */ x) => !x.separator).map((/** @type {any} */ x) => x.label).join(', ') : '']); }
+      };
+      const pick = async (/** @type {string} */ to) => { const b = all('.dm-center [role="tab"], .dm-center .dm-view-head button').find((e) => new RegExp('^' + to + '$').test(C.sq(e.textContent))); if (b) b.click(); await wait(2200); };
+      await s.draw(ds); await wait(1500); await s.shot('3d', { before: async () => { await wait(500); read('3D'); } }); await pick('2D'); await s.shot('2d', { before: async () => { await wait(500); read('2D'); } });
+      await s.menu('build', 'wall'); await wait(900); await s.shot('verktyg', { before: async () => { await wait(500); read('2D, Vägg i handen'); } });
+      await s.draw(ds, [s.ids(text, 'IFCWALL')[0]]); await wait(1500); await s.shot('vald', { before: async () => { await wait(500); read('en vägg vald'); } });
+      const T = D.require('platform/text'); await s.page('matt', `<!doctype html><meta charset="utf-8"><title>Raden</title><style>td,th{border:1px solid #999;padding:2px 6px;font:12px sans-serif}</style><table><tr>${['läge', 'namn', 'tips', 'x', 'bredd', 'höjd', 'innehåll'].map((x) => `<th>${x}</th>`).join('')}</tr>${got.map((r) => `<tr>${r.map((x) => `<td>${T.escapeHtml(String(x))}</td>`).join('')}</tr>`).join('')}</table>`, 'true');
     } });
     scene('kolumn', async (/** @type {any} */ t) => {
       await s.mode('bearbeta', await s.table()); await wait(900); const th = all('.dm-center [role="columnheader"], .dm-center th').filter(C.vis)[3]; th.click(); await wait(900); await t.note('bearbeta/kolumn', { pic: true });

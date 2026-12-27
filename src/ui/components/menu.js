@@ -29,9 +29,9 @@
     let current = null;
 
     /**
-     * @typedef {{id?: string, label: string, icon?: string, hint?: string, keys?: string, words?: string[], tip?: string, checked?: boolean, disabled?: boolean, danger?: boolean, separator?: boolean, onSelect?: () => void}} MenuItem
+     * @typedef {{id?: string, label: string, icon?: string, hint?: string, keys?: string, words?: string[], tip?: string, checked?: boolean, disabled?: boolean, danger?: boolean, apart?: boolean, separator?: boolean, onSelect?: () => void}} MenuItem
      *   (a separator with a label is a heading over the items after it; `checked` makes the item a toggle (menuitemcheckbox)
-     *   that shows whether it is on; `tip` is its tip (data-tip, ui/tooltip); `keys`: the letters that choose it, shown where only names are)
+     *   that shows whether it is on; `tip` is its tip (data-tip, ui/tooltip); `keys`: the letters that choose it, shown where only names are; `apart`: a line and some room over it, within its group)
      */
     /**
      * Open a menu at an element (below it) or at a point.
@@ -64,7 +64,7 @@
         if (it.separator && it.label) { put(h('div', { class: 'dm-menu-heading', role: 'presentation', 'data-menu-heading': it.id || null, text: it.label })); continue; }
         if (it.separator) { put(h('div', { class: 'dm-menu-sep', role: 'separator' })); continue; }
         const b = h('button', {
-          type: 'button', class: 'dm-menu-item' + (it.danger ? ' dm-menu-danger' : ''), role: typeof it.checked === 'boolean' ? 'menuitemcheckbox' : 'menuitem', tabindex: '-1',
+          type: 'button', class: 'dm-menu-item' + (it.danger ? ' dm-menu-danger' : '') + (it.apart ? ' dm-menu-apart' : ''), role: typeof it.checked === 'boolean' ? 'menuitemcheckbox' : 'menuitem', tabindex: '-1',
           'aria-checked': typeof it.checked === 'boolean' ? String(it.checked) : null, 'aria-disabled': it.disabled ? 'true' : null, 'data-menu-item': it.id || null, 'data-tip': it.tip || (names && it.hint) || null, 'aria-description': (names && it.hint) || null,
         }, it.icon ? icons.icon(it.icon, 16) : h('span', { class: 'dm-menu-gap', 'aria-hidden': 'true' }),
         h('span', { class: 'dm-menu-label', text: it.label }), names && it.keys ? h('span', { class: 'dm-menu-keys', 'aria-hidden': 'true', text: it.keys }) : null, it.hint && !names ? h('span', { class: 'dm-menu-hint', text: it.hint }) : null,
