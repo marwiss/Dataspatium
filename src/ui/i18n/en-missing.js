@@ -10,5 +10,6 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
+    'doc.err.filter': 'The table is left out, as its filter cannot be used: {filter}. The column must exist and stand before the condition, as in county = Skåne. The columns are: {columns}.',
   }));
 })();

@@ -138,6 +138,8 @@
       if (!/xplan$/.test(String((meta && meta.plan && meta.plan.format) || ''))) return '';
       return s.original === false ? 'none' : s.format !== 'xplan-archive' ? 'gml' : s.archive ? 'archive' : 'files';
     }
+    /** A plan drawn in the app holds no file it came from, until a delivery's files are added to it (data/plan-delivery). @param {any} meta */
+    const drawnHere = (meta) => { const filer = meta && meta.plan && meta.plan.leverans && meta.plan.leverans.filer; return !!(meta && meta.source && meta.source.kind === 'new') && !xplanKeeps(meta) && !(Array.isArray(filer) && filer.length); };
     /** The original of a plan in XPlanGML named for what it is, and always whole. */
     function xplanFormat(f, meta) {
       const keeps = f.id === 'plan-original' || f.id === 'plan-xplan' ? xplanKeeps(meta) : '';
@@ -176,7 +178,7 @@
       const from = meta && meta.model && meta.model.converted && meta.model.converted.from;
       const holds = (type) => !!(meta && meta.model && (meta.model.types || []).some((x) => x && String(x.name).toLowerCase() === type.toLowerCase()));
       const has = (name) => ((meta && meta.columns) || []).some((c) => c.name === name); const issues = !!(meta && meta.source && meta.source.format === 'bcf' && has('guid') && has('title') && !has('topic_guid'));
-      return FORMATS.filter((f) => !f.issues || issues).filter((f) => f.id !== 'plan-xplan' || !!(meta && meta.plan && meta.plan.andrad)).filter((f) => !f.from || f.from === from).filter((f) => !f.has || holds(f.has)).filter((f) => !f.land || D.require('data/country').applies(f.land)).filter((f) => !f.tool || (meta && meta.source && meta.source.tool === f.tool))
+      return FORMATS.filter((f) => !f.issues || issues).filter((f) => f.id !== 'plan-original' || !drawnHere(meta)).filter((f) => f.id !== 'plan-xplan' || !!(meta && meta.plan && meta.plan.andrad)).filter((f) => !f.from || f.from === from).filter((f) => !f.has || holds(f.has)).filter((f) => !f.land || D.require('data/country').applies(f.land)).filter((f) => !f.tool || (meta && meta.source && meta.source.tool === f.tool))
         .filter((f) => !f.kind || (meta && (meta.kind === f.kind || (f.kind === 'graph' && kinds.isGraph(meta))) && (!f.modelFormat || f.modelFormat === (dxf ? 'dxf' : 'ifc')) && (!f.planSlag || (meta.plan && meta.plan.slag === f.planSlag)) && (!f.planLand || !meta.plan || !meta.plan.land || meta.plan.land === f.planLand) && (!f.digitised || !!(meta.planWork && (meta.planWork.provisions || []).length)) && (own || f.original)))
         .map((f) => (f.id === 'model-original' && dxf ? Object.assign({}, f, { ext: 'dxf' }) : f))
         // A mesh model (data/mesh-model: OBJ, STL, CityJSON, LandXML) keeps the file it was read from, under its own extension.

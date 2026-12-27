@@ -123,7 +123,8 @@
       const free = (name) => { let n = files.safeName(name); for (let k = 2; taken.has(n.toLowerCase()); k++) n = `${files.safeName(name).slice(0, 74)} (${k})`; taken.add(n.toLowerCase()); return n; };
       // The groups' values name the files and stand in the manifest, so they are cleaned with a document made for a handover.
       const clean = doc.context ? await handoverCleaner(doc, datasetId, options) : null;
-      const shown = clean ? await clean(values.map(String)) : values;
+      const of = (await D.require('data/datasets').columns(datasetId)).find((c) => c.name === options.groupColumn); const named = values.map((v) => vizData.labelOf(v, of ? of.type : ''));
+      const shown = clean ? await clean(named) : named;
       const docName = clean ? (await clean([String(doc.name)]))[0] : doc.name;
       let done = 0; let cleaned = 0;
       for (const [at, value] of values.entries()) {

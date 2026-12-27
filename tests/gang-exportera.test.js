@@ -13,7 +13,7 @@
   const { walk, take, waitFor, wait } = D.require('tests/gang');
   const w = walk(test, 'exportera'); const { step, end } = w; const charts = /** @type {string[]} */ ([]); const docs = /** @type {string[]} */ ([]);
   /** Formats that start R or Python, or ask for them: tried in the runs that have them. */
-  const ENGINES = new Set(['parquet', 'sav', 'dta', 'rds', 'model-glb-elements', 'model-obj', 'model-drawings-bonsai', 'model-bip', 'model-trafikverket', 'model-ifcxml', 'model-ifcjson']);
+  const ENGINES = new Set(['parquet', 'sav', 'dta', 'rds', 'model-glb-elements', 'model-obj', 'model-drawings-bonsai', 'model-bip', 'model-trafikverket', 'model-ifcxml', 'model-ifcjson', 'model-view-reference', 'model-view-transfer']);
   /** Taken in and seen in the list. @param {any} g */
   async function has(g, /** @type {string|Uint8Array} */ bytes, /** @type {string} */ file, /** @type {string} */ title, /** @type {any} */ options = {}) { const d = await take(bytes, file, options, title); w.at.made.push(d.id); await waitFor(() => g.shell.store.get().datasets.some((/** @type {any} */ x) => x.id === d.id), 10000, title); return d; }
   const formats = (/** @type {any} */ g) => { const s = g.seen('.dm-center dm-select').find((/** @type {any} */ x) => x.getAttribute('label') === t('export.format')); return s ? s.options : []; };
@@ -26,7 +26,7 @@
     await g.show(ds, 'exportera'); await waitFor(() => formats(g).length, 30000, 'the formats'); await wait(1200); const list = formats(g); const wrong = [];
     g.say(`${list.length} formats: ${list.map((/** @type {any} */ o) => `${o.value}${o.disabled ? ' (off: ' + o.label + ')' : ''}`).join(', ')}`);
     for (const o of list) {
-      if (o.disabled || ENGINES.has(o.value)) continue; for (const x of g.seen('.dm-toast button')) if (/Stäng|Close/.test(x.getAttribute('aria-label') || '')) x.click();
+      if (o.disabled || ENGINES.has(o.value) || /: (kräver|finns bara)/.test(o.label)) continue; for (const x of g.seen('.dm-toast button')) if (/Stäng|Close/.test(x.getAttribute('aria-label') || '')) x.click();
       await pick(g, o.value); const n = g.saved.length; const t0 = performance.now(); await go(g); let bad = '';
       try { await waitFor(() => g.saved.length > n || g.top() || (bad = messages(g).find((/** @type {string} */ m) => /gick fel|kunde inte|kräver|saknar|finns inte/i.test(m)) || ''), 60000, 'a file'); } catch (_e) { bad = 'NOTHING in 60 s'; }
       if (g.top()) { g.say(`${o.value} asks: ${g.read()}`); g.top().close(); await wait(200); continue; }
@@ -78,6 +78,13 @@
     const ds = await has(g, 'ort;telefon\nLund;070-1234567\nUmeå;070-7654321\n', 'f.csv', 'Telefoner'); await g.show(ds, 'exportera'); await pick(g, 'csv'); const note = D.require('ui/share/personal-note'); const real = note.transform; let open = () => {}; const held = new Promise((resolve) => { open = () => resolve(null); });
     note.transform = async () => { await held; return null; }; const n = g.saved.length; try { await go(g); await pick(g, 'json'); open(); const f = await g.file(n); assert.ok(/\.csv$/.test(f.name), f.name); assert.ok(/^\ufeff?ort;telefon/.test(await f.blob.text()), 'CSV in the file named CSV: ' + (await f.blob.text()).slice(0, 60)); } finally { note.transform = real; } return 'ok';
   });
+  step('Avbryt finns kvar när man har tittat på ett annat format medan ritningarna görs', async (assert, g) => {
+    const ds = await has(g, D.require('tests/fixtures/ifc').ifcText({ walls: 2 }), 'a.ifc', 'Huset A'); await g.show(ds, 'exportera'); await waitFor(() => formats(g).length, 30000, 'the formats'); await wait(800); await pick(g, 'model-drawings'); const exporter = D.require('io/export'); const real = exporter.exportDataset; let made = 0;
+    exporter.exportDataset = (/** @type {any} */ _id, /** @type {any} */ _f, /** @type {any} */ o) => { made++; return new Promise((_ok, no) => o.signal.addEventListener('abort', () => no(Object.assign(new Error('Avbrutet'), { name: 'AbortError' })))); };
+    const stop = () => { const b = g.seen('[data-export-cancel]')[0]; return b && !b.hidden ? b : null; };
+    try { await go(g); await waitFor(() => made === 1 && stop(), 10000, 'Avbryt'); await pick(g, 'model-original'); assert.ok(!stop(), 'not with the other format'); await pick(g, 'model-drawings'); assert.ok(stop(), 'Avbryt is there again'); assert.equal(g.seen('[data-course="export"]')[0].loading, true, 'and the button waits'); await g.press(t('common.cancel'), { inside: '.dm-center' }); await waitFor(() => !stop() && !g.seen('[data-course="export"]')[0].loading, 5000, 'let go'); assert.equal(made, 1); } finally { exporter.exportDataset = real; } return 'ok';
+  });
+
   const chart = async (/** @type {any} */ ds, /** @type {string} */ name) => { const [store, builder] = await D.ensure(['draw'], () => [D.require('viz/charts'), D.require('viz/vega-builder')]); const c = store.create('vega', ds, name); c.vega.state = builder.defaultState('bar', await D.require('data/datasets').columns(ds.id)); const saved = await store.save(c); charts.push(saved.id); return saved; };
   step('Diagram: fyra format, alla i en presentation, en per grupp', async (assert, g) => {
     const ds = await has(g, 'ort;antal\nLund;1\nUmeå;2\n', 'd.csv', 'Antal per ort'); await chart(ds, 'Orterna'); await g.show(ds, 'exportera'); await tab(g, t('doc.tab.charts')); await g.says('Orterna', '.dm-center'); g.say('the tab: ' + g.read() + ' || right: ' + g.read('.dm-right')); assert.ok(!/R-diagram exporteras från/.test(g.read('.dm-right') + D.t('export.charts.help')), 'no word of R charts elsewhere, as they are exported here');
@@ -124,6 +131,7 @@
   }, 200000);
   step('Dokument: ja och nej i en grupps namn', async (assert, g) => {
     const ds = await has(g, 'ort;klar\nLund;ja\nUmeå;nej\n', 'j.csv', 'Klara'); const types = (await D.require('data/datasets').columns(ds.id)).map((/** @type {any} */ c) => c.type); g.say('types ' + types.join()); await dokument(g, ds, /^Sammanställning per/); await g.press(t('doc.batch')); await waitFor(() => g.top(), 15000, 'the dialog'); await g.choose(t('viz.batch.column'), /^klar/); const n = g.saved.length; await g.press(t('viz.batch.run'), { inside: 'dialog[open]' }); const zip = await D.require('platform/storage/zip').readZip((await g.file(n, 60000)).blob); g.say('files: ' + Object.keys(zip).join(', '));
+    const page = Object.keys(zip).find((x) => x.endsWith('.html')); const words = page ? new TextDecoder().decode(zip[page]) : ''; assert.ok(/Rader för (Ja|Nej)/.test(words) && !words.includes('{{'), 'the caption of the table names the group: ' + (/Rader för[^<]*/.exec(words) || [''])[0]);
     if (types[1] === 'boolean') assert.ok(Object.keys(zip).some((x) => x.includes(t('common.yes'))), Object.keys(zip).join(', ')); return Object.keys(zip).join(', ');
   }, 120000);
   test('gang exportera: charts and templates taken away', async () => { const store = await D.ensure(['draw', 'documents'], () => [D.require('viz/charts'), D.require('docgen/documents')]); for (const id of charts) await store[0].remove(id).catch(() => {}); for (const id of docs) await store[1].remove(id).catch(() => {}); return 'ok'; });

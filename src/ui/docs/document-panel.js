@@ -10,6 +10,7 @@
   const D = globalThis.Dataspatium;
   D.define('ui/docs/document-panel', ['ui/base', 'ui/basic', 'ui/overlays', 'docgen/documents', 'docgen/generate', 'platform/files', 'data/datasets'], (base, basic, overlays, documents, generate, files, datasets) => {
     const { h, t, i18n, replace } = base;
+    /** A template that has been written in and not saved, while another mode is open. @type {any} */ let draft = null;
 
     /**
      * @param {any} ctx shell context
@@ -27,6 +28,7 @@
         const wanted = state.wanted ? state.templates.find((x) => x.id === state.wanted) : null;
         if (wanted) { state.doc = Object.assign({}, wanted); state.dirty = false; }
         state.wanted = null;
+        if (!state.doc && draft) { state.doc = draft; state.dirty = true; draft = null; }
         if (!state.doc) state.doc = Object.assign({}, state.templates[0]);
         render();
       }
@@ -49,7 +51,7 @@
         sel.value = doc.id || '';
         sel.addEventListener('change', async () => {
           // What has been written in the template is not saved until the person says so.
-          if (state.dirty && !(await overlays.dialog.confirm(t('doc.discard', { name: doc.name || '' }), { okLabel: t('doc.discard.ok') }))) { sel.value = doc.id || ''; return; }
+          if (!(await mayLeave())) { sel.value = doc.id || ''; return; }
           pick(sel.value);
         });
         nameInput = /** @type {any} */ (h('dm-input', { label: t('doc.name') }));
@@ -128,10 +130,14 @@
         shell.log(t('doc.deleted'), 'ok');
         await reload();
       }
+      /** Whether what has been written in the template may go: asked when it is not saved. */
+      const mayLeave = async () => !state.dirty || await overlays.dialog.confirm(t('doc.discard', { name: (state.doc && state.doc.name) || '' }), { okLabel: t('doc.discard.ok') });
+      /** What a document could not show is told when it is made: its place is empty, and the file has left. @param {string[]} problems */
+      const tell = (problems) => { if (!problems.length) return; const text = problems.join(' '); shell.log(text, 'warn'); overlays.toast.show(text, { kind: 'warn', timeout: 15000 }); };
       async function importTemplate() {
         const [file] = await files.pick({ accept: '.json' });
         if (!file) return;
-        try { const saved = await documents.importJson(await file.text()); shell.log(t('doc.imported', { name: saved.name }), 'ok'); await reload(); pick(saved.id); } catch (err) { overlays.toast.show(String((err && err.message) || err), { kind: 'error' }); }
+        try { const saved = await documents.importJson(await file.text()); shell.log(t('doc.imported', { name: saved.name }), 'ok'); await reload(); if (await mayLeave()) pick(saved.id); } catch (err) { overlays.toast.show(String((err && err.message) || err), { kind: 'error' }); }
       }
 
       /** A document made for a handover is reviewed before it leaves (P-1142); the options to make it with, or null when cancelled. */
@@ -148,7 +154,7 @@
           const result = await generate.generate(doc, ds.id, state.format, reviewed);
           files.download(result.blob, result.filename);
           shell.log(t('doc.created', { name: result.filename }) + ` (${i18n.formatBytes(result.blob.size)})`, 'ok');
-          overlays.toast.show(t('doc.created', { name: result.filename }), { kind: 'ok' });
+          overlays.toast.show(t('doc.created', { name: result.filename }), { kind: 'ok' }); tell(result.problems);
         } catch (err) { shell.log(String((err && err.message) || err), 'error'); overlays.toast.show(t('doc.error', { message: (err && err.message) || String(err) }), { kind: 'error', timeout: 10000 }); }
         state.busy = false;
       }
@@ -165,8 +171,8 @@
         formatSel.options = generate.formatsFor(state.doc).map((f) => ({ value: f.id, label: f.label })); formatSel.value = state.format;
         const pattern = /** @type {any} */ (h('dm-input', { label: t('viz.batch.pattern'), help: t('doc.batch.pattern.help') })); pattern.value = '{dokument}-{grupp}';
         const limit = /** @type {any} */ (h('dm-input', { type: 'number', label: t('viz.batch.limit'), min: '1', max: '5000' })); limit.value = '200';
-        const ok = await overlays.dialog.open({ title: t('doc.batch.title'), help: 'dokument#så-börjar-du-skriva-en-rapport', body: h('div', { class: 'dm-stack' }, h('p', { class: 'dm-help', text: t('doc.batch.help') }), h('div', { class: 'dm-form-grid' }, column, formatSel, pattern, limit)), size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t('viz.batch.run'), variant: 'primary', value: true, primary: true }] });
-        if (ok !== true || !column.value) return;
+        const ok = await overlays.dialog.open({ title: t('doc.batch.title'), help: 'dokument#så-börjar-du-skriva-en-rapport', body: h('div', { class: 'dm-stack' }, h('p', { class: 'dm-help', text: t('doc.batch.help') }), h('div', { class: 'dm-form-grid' }, column, formatSel, pattern, limit)), size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t('viz.batch.run'), variant: 'primary', value: true, primary: true, check: () => { if (column.value) return true; overlays.toast.show(t('op.missing', { fields: t('viz.batch.column') }), { kind: 'warn' }); return false; } }] });
+        if (ok !== true) return;
         const reviewed = await review(state.doc, ds.id).catch((err) => { overlays.toast.show(t('doc.error', { message: (err && err.message) || String(err) }), { kind: 'error', timeout: 10000 }); return null; });
         if (!reviewed) return;
         const abort = new AbortController();
@@ -177,6 +183,7 @@
           const name = files.safeName(`${doc.name} per ${column.value}`, 'zip');
           files.download(result.blob, name);
           overlays.toast.show(t('doc.batch.done', { n: result.count, name }) + (result.errors.length ? ' ' + t('viz.batch.errors', { n: result.errors.length }) : '') + (result.left ? ' ' + result.left : ''), { kind: result.errors.length || result.left ? 'warn' : 'ok', timeout: 10000 });
+          tell(result.problems.filter((p) => p !== result.left && !result.errors.some((e) => p === `${e.group}: ${e.message}`)));
         } catch (err) { if (!(err && err.kind === 'aborted')) overlays.toast.show(String((err && err.message) || err), { kind: 'error', timeout: 10000 }); }
         finally { toast.remove(); }
       }
@@ -199,7 +206,7 @@
       }
 
       function onDatasetChange() { if (state.doc) { render(); } }
-      function destroy() { unsubDocs(); clearTimeout(previewTimer); }
+      function destroy() { if (state.dirty && state.doc) draft = state.doc; unsubDocs(); clearTimeout(previewTimer); }
       reload();
       return { el, render, helpSections, onDatasetChange, destroy, state, choose };
     }

@@ -2649,7 +2649,7 @@
     'viz.r.no.plot': 'Das Skript hat kein Diagramm gezeichnet.',
     'viz.r.placeholder': 'ggplot(df, aes(x, y)) + geom_col() + theme_dataspatium()',
     'export.profile': 'Profil',
-    'export.charts.help': 'Gespeicherte Diagramme werden als SVG, PNG oder PDF exportiert, einzeln oder als Serie je Gruppe. R-Diagramme werden aus Visualisieren exportiert.',
+    'export.charts.help': 'Gespeicherte Diagramme werden als SVG, PNG oder PDF exportiert, einzeln oder als Serie je Gruppe.',
     'doc.tab.data': 'Daten',
     'doc.tab.charts': 'Diagramme',
     'doc.tab.documents': 'Dokumente',
