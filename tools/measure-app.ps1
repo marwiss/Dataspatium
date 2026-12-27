@@ -73,7 +73,7 @@ try {
     }
   }
   if ($Part -eq 'memory') {
-    if (-not $Rounds) { $Rounds = 2 }
+    if (-not $Rounds) { $Rounds = 3 }
     foreach ($i in 1..$Rounds) {
       foreach ($tree in $trees.Keys) {
         # What the browser's processes hold together, every second, to be set beside the page's own points.

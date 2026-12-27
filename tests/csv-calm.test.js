@@ -92,6 +92,51 @@
     assert.equal((await datasets.list()).length, ids); return got.length + ' letters';
   }, 60000);
 
+  test('csv calm: typed while it is still read, a file gives the dataset it gave when all was read first, also when a type does not hold', async (assert) => {
+    const n = 40000; const pad = 'x'.repeat(40); const file = (/** @type {(i: number) => any[]} */ row, head = 'a;b;c;d') => [head].concat(Array.from({ length: n }, (_x, i) => row(i).join(';'))).join('\n') + '\n';
+    const cases = /** @type {Array<[string, string, any?, any?]>} */ ([
+      ['plain', file((i) => [i, `${i},5`, pad, '2024-01-02'])],
+      ['a word late', file((i) => [i === n - 3 ? 'ord' : i, i, pad, 1])],
+      ['a decimal early and late', file((i) => [i === 40 || i === n - 3 ? '1,5' : i, i, pad, 1])],
+      ['a leading zero late', file((i) => [i === n - 9 ? '0123' : i, i, pad, 1])],
+      ['zones, one written late', file((i) => [i === n - 5 ? '2024-01-01T10:00:00+02:00' : '2024-01-01T10:00:00Z', i, pad, 1])],
+      ['a time without a zone late', file((i) => [i === n - 5 ? '2024-01-01T10:00:00' : '2024-01-01T10:00:00+01:00', i, pad, 1])],
+      ['empty first', file((i) => [i < n / 2 ? '' : i, i, pad, 1])],
+      ['a quote over several rows, blank and short rows', file((i) => (i % 9000 === 7 ? ['"rad\n\n;två ""x"""', i, pad] : i % 11000 === 3 ? [''] : [i, i, pad, 1]))],
+      ['a quote never closed', file((i) => [i === n / 2 ? '"öppen' : i, i, pad, 1])],
+      ['no header', file((i) => [i, i, pad, 1], '1;2;3;4;5'), { header: false }],
+      ['asked types and a column left out', file((i) => [i % 900 ? i : 'ord', i, pad, 1]), {}, [{ name: 'a', type: 'integer', asked: true }, { name: 'b', type: 'text' }, { name: 'c', type: 'text', include: false }, { name: 'd', type: 'boolean' }]],
+    ]);
+    const had = csv.limits.page; const append = datasets.appendImportRows; const end = datasets.finishImport; const said = [];
+    try {
+      for (const [what, text, options = {}, specs] of cases) {
+        const f = () => new File([text], 'fall.csv', { lastModified: 1 }); const ask = () => (specs ? specs.map((/** @type {any} */ c) => Object.assign({ include: true }, c)) : null);
+        csv.limits.page = Infinity; const page = await csv.parse(f(), options); csv.limits.page = 0; assert.ok(JSON.stringify(await csv.parse(f(), options)) === JSON.stringify(page), what + ': the table');
+        csv.limits.page = Infinity; const one = await importer.run(f(), options, ask(), 'Fall'); created.push(one.id);
+        const rows = new Map(); let kept = null; datasets.appendImportRows = (/** @type {any} */ h, /** @type {any[]} */ r) => { rows.set(h, (rows.get(h) || 0) + r.length); return append(h, r); }; datasets.finishImport = (/** @type {any} */ h, /** @type {any[]} */ ...x) => { kept = h; return end(h, ...x); };
+        csv.limits.page = 0; let two; try { two = await importer.run(f(), options, ask(), 'Fall'); } finally { datasets.appendImportRows = append; datasets.finishImport = end; } created.push(two.id);
+        const sameOf = async (/** @type {any} */ m) => JSON.stringify([m.rowCount, m.columnCount, m.importOptions, m.importNotes || null, m.source, (await datasets.columns(m.id)), await datasets.allRows(m.id)]);
+        assert.ok(await sameOf(two) === await sameOf(one), what + ': the dataset'); assert.equal(rows.get(kept), one.rowCount, what); said.push(`${what}: ${rows.size > 1 ? 'typed again' : 'typed once'}`);
+        for (const m of [one, two]) await datasets.remove(m.id, { quiet: true });
+      }
+      assert.ok(said[0].endsWith('once') && said[1].endsWith('again'), 'both ways were gone: ' + said.join('; '));
+    } finally { csv.limits.page = had; datasets.appendImportRows = append; datasets.finishImport = end; }
+    return said.join('; ');
+  }, 180000);
+
+  test('csv calm: where the page stops the longest while 300 000 rows are read, told in the log', async (assert) => {
+    const text = big(300000); const idb = D.require('platform/storage/idb'); const steps = /** @type {Array<[number, string]>} */ ([]); const mark = (/** @type {string} */ what) => { steps.push([performance.now(), what]); };
+    const back = /** @type {Array<() => void>} */ ([]); const follow = (/** @type {any} */ of, /** @type {string} */ name) => { const real = of[name]; of[name] = async (/** @type {any[]} */ ...x) => { mark(name); try { return await real.apply(of, x); } finally { mark(name + ' done'); } }; back.push(() => { of[name] = real; }); };
+    for (const name of ['createEmpty', 'appendImportRows', 'finishImport']) follow(datasets, name); follow(idb, 'saveBlob');
+    const channel = new MessageChannel(); let last = performance.now(); let on = true; const stops = /** @type {Array<[number, number]>} */ ([]);
+    channel.port1.onmessage = () => { const now = performance.now(); if (now - last > 30) stops.push([last, now - last]); last = now; if (on) channel.port2.postMessage(0); };
+    try {
+      const file = new File([text], 'stopp.csv'); await new Promise((r) => setTimeout(r, 200)); const t0 = last = performance.now(); mark('read'); channel.port2.postMessage(0); const meta = await importer.run(file, {}, null, 'Stopp'); created.push(meta.id); const all = performance.now() - t0; assert.equal(meta.rowCount, 300000);
+      const where = (/** @type {[number, number]} */ s) => `${Math.round(s[1])} ms at ${Math.round(s[0] - t0)}, after ${(steps.filter((x) => x[0] <= s[0]).pop() || [0, 'nothing'])[1]}, within it ${steps.filter((x) => x[0] > s[0] && x[0] <= s[0] + s[1]).map((x) => x[1]).join(' + ') || 'nothing'}`;
+      const told = `${Math.round(all)} ms; ${stops.length} stops over 30 ms: ${stops.sort((a, b) => b[1] - a[1]).slice(0, 8).map(where).join('; ')}`; console.log('DATASPATIUM-LOG: csv stops ' + told); return told;
+    } finally { on = false; channel.port1.close(); for (const f of back) f(); }
+  }, 90000);
+
   test('csv calm: without the worker the file is read on the page', async (assert) => {
     const had = csv.limits.page; const create = D.workers.create; let asked = 0;
     try {
