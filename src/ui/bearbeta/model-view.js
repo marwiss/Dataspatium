@@ -800,7 +800,14 @@
               if (!slots || !ds || ds.id !== dataset.id) return;
               // Steps from Python (dm_changeset) join the change set that is open, and otherwise a new one, in Ändringar without the AI.
               const steps = Array.isArray(askedAi.steps) ? askedAi.steps : null;
-              if (steps) { if (askedAi.choose) chooseMade = true; session('change').addSteps(steps, { from: askedAi.from, once: true }); dropSession(); } else {
+              const lay = (/** @type {any[]} */ list) => { if (askedAi.choose) chooseMade = true; session('change').addSteps(list, { from: askedAi.from, once: true }); dropSession(); };
+              // A door or a window that the code deletes takes its hole along, as it does here (B-456).
+              if (steps && askedAi.from === 'python' && steps.some((/** @type {any} */ x) => x && x.tool === 'delete_elements')) {
+                D.ensure(['flows'], () => D.require('data/open-holes')).then((holes) => holes.wide(dataset.id, steps)).catch((err) => { D.log('model-view', 'the holes', err); return { steps, words: [] }; }).then((got) => {
+                  if (!slots || !ds || ds.id !== dataset.id) return;
+                  lay(got.steps); got.words.forEach((x) => ctx.shell.log(x, 'info')); renderInspector();
+                });
+              } else if (steps) lay(steps); else {
                 const again = !!ai && (ai.state.changeset.ops.length > 0 || ai.state.waiting.length > 0);
                 closeSession();
                 session(askedAi.mode || 'build', askedAi.brief);

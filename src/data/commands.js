@@ -782,7 +782,7 @@
           if (out.error) wrong++;
           steps.push(Object.assign({ step: i + 1, tool: s.tool }, out.error ? words.error(out.error) : { description: out.description, ref: out.ref || null, refs: out.refs || null, note: out.note || null }));
         });
-        if (!wrong && cs.ops.length === steps.length) { await gapsIn(datasetId, cs.ops, steps); await holesIn(datasetId, cs.ops, steps); }
+        if (!wrong && cs.ops.length === steps.length) { await gapsIn(datasetId, cs.ops, steps); await holesIn(datasetId, cs.ops, steps, writeTools.describe); }
         return { cs, steps, wrong };
       }
       /** The walls that the steps leave below a roof when all are done, told once a roof, on the step that drew or edited it last or else on the wall's (P-3067). @param {string} datasetId @param {any[]} ops @param {any[]} steps */
@@ -797,10 +797,10 @@
           }
         } catch (err) { D.log('commands', err); }
       }
-      /** The holes in the walls that the steps leave when they delete a door or a window (P-3024). @param {string} datasetId @param {any[]} ops @param {any[]} steps */
-      async function holesIn(datasetId, ops, steps) {
+      /** The holes of the doors and windows that the steps delete go with them, and each step says which went or stayed (B-456). @param {string} datasetId @param {any[]} ops @param {any[]} steps @param {(op: any) => string} describe */
+      async function holesIn(datasetId, ops, steps, describe) {
         try {
-          (await openHoles.left(datasetId, ops)).forEach((list, i) => { const said = openHoles.told(list); if (said) Object.assign(steps[i], said, { note: [steps[i].note, said.note].filter(Boolean).join('; ') }); });
+          (await openHoles.take(datasetId, ops)).forEach((got, i) => { const said = openHoles.told(got); if (said) Object.assign(steps[i], said, { description: describe(ops[i]), note: [steps[i].note, said.note].filter(Boolean).join('; ') }); });
         } catch (err) { D.log('commands', err); }
       }
       /** What a change does to the ways into the rooms (P-3025); nothing when it cannot be told. @param {string} id @param {any} got the trial's @param {any[]} ops @returns {Promise<any[]>} */
@@ -959,7 +959,7 @@
           const d = await dataset(ref); if (!D.require('data/model').isModel(d) || D.require('data/model').isDxf(d)) return {};
           if (is.name === 'change_model') {
             const said = await named(d.id, await changeSetOf(d.id, typeof a.steps === 'string' ? a.steps : JSON.stringify(a.steps))); const things = said.flatMap((/** @type {any} */ x) => x.things || []);
-            const notes = said.map((/** @type {any} */ x) => (x.holes ? openHoles.words(x.holes) : '')).filter(Boolean); return { things: Array.from(new Map(things.map((/** @type {any} */ x) => [x.id + x.text, x])).values()), ...(notes.length ? { note: Array.from(new Set(notes)).join('; ') } : {}) };
+            const notes = said.map((/** @type {any} */ x) => openHoles.words(x)).filter(Boolean); return { things: Array.from(new Map(things.map((/** @type {any} */ x) => [x.id + x.text, x])).values()), ...(notes.length ? { note: Array.from(new Set(notes)).join('; ') } : {}) };
           }
           const guids = Array.from(new Set(JSON.stringify(a).match(/(?<![0-9A-Za-z_$])[0-3][0-9A-Za-z_$]{21}(?![0-9A-Za-z_$])/g) || [])); if (!guids.length) return {};
           const got = await (await D.ensure(['model-new'], () => D.require('data/element-names'))).read(d.id, guids); const words = D.require('ui/thing-words');
@@ -977,7 +977,7 @@
         if (kind) {
           const list = JSON.parse(a.steps); const d = kind[1] === 'model' ? await modelDataset(a.dataset) : null;
           const said = d ? await named(d.id, await changeSetOf(d.id, a.steps)) : await places.said(kind[1], a.dataset, a.steps);
-          return { steps: list.map((s, i) => { const { tool, ...rest } = s; const x = said[i] || {}; return { n: String(i + 1), title: x.description || String(tool), said: !!x.description, error: x.error, ...(x.holes ? { note: openHoles.words(x.holes) } : {}), things: x.things, args: rest }; }) };
+          return { steps: list.map((s, i) => { const { tool, ...rest } = s; const x = said[i] || {}; return { n: String(i + 1), title: x.description || String(tool), said: !!x.description, error: x.error, ...(openHoles.words(x) ? { note: openHoles.words(x) } : {}), things: x.things, args: rest }; }) };
         }
         if (/^(run_plan|run_flow|create_flow)$/.test(asked.name)) {
           // The places are the log's (2, 2.1); a step of a flow that is made asks again when it runs.

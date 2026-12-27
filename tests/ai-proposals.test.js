@@ -72,6 +72,7 @@
       if (path === '/bcf/3.0/projects/p-1/topics/t-7/ifc-proposal') return Promise.resolve(json(quicks.length > 1 ? quicks.shift() : quicks[0]));
       if (path === '/bcf/3.0/projects/p-1/topics/t-2/ifc-proposal') return Promise.resolve(json({ ...says, proposal_id: trialNow, state: 'clean', kind: 'change_set', commit: null, made_by: ['hand', 'hand', 'ai'], steps: trialSteps, issues: [] }));
       if (path === '/bcf/3.0/projects/p-1/topics/t-2/ifc-proposal/approve') {
+        if (approveAnswer === 'own') return Promise.resolve(json({ message: 'Another person approves it', code: 'own_proposal' }, 403));
         if (approveAnswer === 'team') return Promise.resolve(json({ message: 'Only the responsible of the team Stomme approves it', code: 'forbidden' }, 403));
         if (approveAnswer === 'clash' || approveAnswer === 'whole') return Promise.resolve(json(clash[approveAnswer], 412));
         asked.push(new URL(url, location.href).searchParams.get('proposal_id'));
@@ -152,6 +153,12 @@
       assert.ok(told().textContent === t('ai.change.approve.server.team.user', { team: 'Stomme', user: 'bo' }) && !card.el.querySelector('[data-proposal-approve="t-2"]'), 'in the button\'s place');
       says = { may_approve: true, approvers: { role: 'manager' } }; await card.showDiff(rows[0]);
       assert.ok(!told() && card.el.querySelector('[data-proposal-approve="t-2"]') && hits.filter((x) => /approve$/.test(x)).length === n, 'the one who may has the button'); says = {};
+      // The person's own proposal, where another person approves it (P-3236): said before the question, and when the server refuses it.
+      says = { may_approve: false, may_approve_reason: 'own_proposal', may_reject: true, approvers: [] }; delete card.state.diffs['t-2']; assert.equal(await card.approve(rows[0], { confirmed: true }), null);
+      assert.equal(card.el.querySelector('[data-proposals-error]').textContent, t('ai.change.approve.server.own.none')); await card.showDiff(rows[0]);
+      assert.ok(told().textContent === t('ai.change.approve.server.own.none') && !card.el.querySelector('[data-proposal-approve="t-2"]'), 'in the button\'s place');
+      says = {}; await card.showDiff(rows[0]); approveAnswer = 'own'; assert.equal(await card.approve(rows[0], { confirmed: true }), null);
+      assert.ok(card.el.querySelector('[data-proposals-error]').textContent === t('ai.change.approve.server.own') && !card.el.querySelector('[data-proposal-approve="t-2"]'), 'refused at the approval'); await card.showDiff(rows[0]);
       approveAnswer = 'team';
       const refused = await card.approve(rows[0], { confirmed: true });
       assert.equal(refused, null);

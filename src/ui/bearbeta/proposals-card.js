@@ -91,7 +91,8 @@
           const msg = t('proposals.approved', { title: String(row.title || ''), version: String((version && (version.version_number || version.version_index)) || ''), project });
           log(msg, 'ok'); overlays.toast.show(msg, { kind: 'ok', timeout: 8000 });
         } catch (err) {
-          if (err && err.status === 403) s.error = t('proposals.err.team', { detail: String((err && (err.detail || err.message)) || '') });
+          if (words().isOwn(err)) { const d = s.diffs[guid]; s.error = words().whoText(words().ownOf()); if (d) d.who = s.error; }
+          else if (err && err.status === 403) s.error = t('proposals.err.team', { detail: String((err && (err.detail || err.message)) || '') });
           else if (err && err.status === 412) {
             const clash = await D.require('ui/share/proposal-clash').read(err, async () => (await D.require('data/model').original(ds.id)).bytes);
             s.clashes[guid] = Object.assign({ of: String(row.checked_at || '') }, clash);
@@ -105,7 +106,8 @@
         return version;
       }
       /** Who approves a proposal the person does not. @param {any} trial */
-      const whoOf = (trial) => { const words = D.require('ui/share/change-proposal'); return words.whoText(words.approversOf(trial)); };
+      const whoOf = (trial) => words().whoText(words().approversOf(trial));
+      const words = () => D.require('ui/share/change-proposal');
       /** The server's trial of a row; its address is used only on the source's own server, so the token goes nowhere else. */
       const readTrial = (row) => opencde.api(s.connector, opencde.ownUrl(s.connector, row.proposal_url, `${opencde.bcfBase(s.connector)}/projects/${encodeURIComponent(s.cde.projectId)}/topics/${encodeURIComponent(guidOf(row))}/ifc-proposal`));
       /** The list and the proposal read anew, when it is no longer what the person read, with why. @param {string} guid @param {string|((failed: string) => string)} why */

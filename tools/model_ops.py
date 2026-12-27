@@ -343,6 +343,17 @@ def kind(schema, lang):
     return shown + (" | null" if "null" in types else "")
 
 
+# What the app takes beside the core's fields, by operation (src/ai/write-tools.js), as the handbook tells it.
+OWN = {"delete_elements": {
+    "sv": "Appens eget argument: `opening` (text | null). Hålet i väggen tas bort med dörren eller fönstret som ensamt fyllde det, på alla vägar in i "
+          "appen, och svaret säger det. `keep` låter hålet vara kvar, `delete` eller null tar bort det. Andra hål rörs aldrig. Kärnan har inte "
+          "argumentet: där blir hålet kvar om öppningen inte står bland `ids`.",
+    "en": "The app's own argument: `opening` (text | null). The hole in the wall is deleted with the door or the window that alone filled it, on every way into "
+          "the app, and the answer says so. `keep` leaves the hole, `delete` or null takes it. Other holes are never touched. The core does not have "
+          "the argument: there the hole stays unless the opening is among `ids`.",
+}}
+
+
 def document(cat, lang):
     """The handbook's reference of the operations in one language, as Markdown."""
     w = WORDS[lang]
@@ -365,6 +376,8 @@ def document(cat, lang):
             out += ["", op["description"]]
         args = op["tool"].get("properties", {})
         out += ["", "%s: %s." % (w["args"], ", ".join("`%s` (%s)" % (name, kind(schema, lang)) for name, schema in args.items()))]
+        if op["name"] in OWN:
+            out += ["", OWN[op["name"]][lang]]
         if op.get("limits"):
             shown = []
             for name in op["limits"]:

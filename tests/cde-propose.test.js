@@ -375,6 +375,13 @@
       assert.deepEqual([team.button, team.who], [false, t('ai.change.approve.server.team.user', { team: 'Stomme', user: 'bo' })]); assert.deepEqual(team.kept.approvers, { role: 'team_responsible', team: 'Stomme', username: 'bo' });
       assert.equal((await tried({ may_approve: false, approvers: { role: 'team_responsible', team: 'Stomme' } })).who, t('ai.change.approve.server.team', { team: 'Stomme' }), 'only the team where the name is not given');
       assert.deepEqual([(await tried({ may_approve: false, approvers: { role: 'manager' } })).who, (await tried({ may_approve: true, approvers: { role: 'manager' } })).button], [t('ai.change.approve.server.who'), true]);
+      // The project has another person approve: said with who may, and what to do when nobody else may (P-3236).
+      const own = { may_approve: false, may_approve_reason: 'own_proposal', may_reject: true }; const key = 'ai.change.approve.server.own';
+      for (const [approvers, words] of /** @type {Array<[any, string]>} */ ([[{ role: 'manager' }, t(key)], [{ role: 'team_responsible', team: 'Stomme' }, t(key + '.team', { team: 'Stomme' })], [{ role: 'team_responsible', team: 'Stomme', username: 'bo' }, t(key + '.team.user', { team: 'Stomme', user: 'bo' })], [[], t(key + '.none')], [undefined, t(key)]])) {
+        const got = await tried(Object.assign({ approvers }, own)); assert.deepEqual([got.button, got.who, got.kept.approvers.own], [false, words, true], JSON.stringify(approvers));
+      }
+      assert.ok(t(key + '.none') !== t(key) && !(await tried({ may_approve: true, approvers: { role: 'manager' } })).who, 'the requirement turned off');
+      assert.deepEqual([life.isOwn({ status: 403, code: 'own_proposal' }), life.isOwn({ status: 403, code: 'forbidden' }), life.ownOf().own], [true, false, true]);
       assert.ok((await tried({})).button, 'a manager, by the project\'s own actions'); world.actions = ['createTopic', 'createDocument'];
       const old = await tried({}); assert.deepEqual([old.button, old.who, old.kept.approvers], [false, t('ai.change.approve.server.who'), null], 'as before when the server says nothing');
       assert.equal(life.approversOf({ approvers: { role: 'something else' } }), null);

@@ -400,6 +400,8 @@ Delete elements (ids or refs) with what depends on them. Since catalogue 1.28.0 
 
 Arguments: `ids` (list of whole number | text), `confirm` (true or false | null), `contents` (text | null), `container` (text | whole number | null).
 
+The app's own argument: `opening` (text | null). The hole in the wall is deleted with the door or the window that alone filled it, on every way into the app, and the answer says so. `keep` leaves the hole, `delete` or null takes it. Other holes are never touched. The core does not have the argument: there the hole stays unless the opening is among `ids`.
+
 Limits: `max_ids` 500, `text_length` 200 characters.
 
 ## set_site

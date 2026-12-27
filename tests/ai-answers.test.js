@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Tests of what the answers to an AI say by themselves: a read asks the person whether Python may start and how it is started after a no
- * (P-3023), the trial of a deleted door says that the hole stays and has the step that takes it (P-3024), and a change says which rooms it
+ * (P-3023), a deleted door takes its hole along unless the step says that it stays, and the answer says which (P-3024, P-3253), and a change says which rooms it
  * leaves without a way in or reached only through another room (P-3025). Python never starts here: its start is an answer of the test's.
  * Made-up data, nothing on the net.
  */
@@ -41,24 +41,39 @@
     return 'ok';
   }, 60000);
 
-  test('ai answers: the trial of a deleted door says that the hole in the wall stays and offers to take it too (P-3024)', async (assert) => {
+  test('ai answers: a deleted door takes the hole in the wall along unless the step says that it stays, and the answer says which (P-3024, P-3253)', async (assert) => {
     await D.ensure(['flows', 'import', 'ai']); const commands = D.require('data/commands'); const s = D.require('tests/fixtures/small-ifc').start({ name: 'halet.ifc' }); const guid = /** @type {Record<string, string>} */ ({}); const ids = /** @type {Record<string, number>} */ ({});
     const put = (/** @type {string} */ cls, /** @type {string} */ name, /** @type {string} */ rest, /** @type {number} */ x, /** @type {number} */ dx, /** @type {string} */ key = name) => { guid[key] = s.G(); ids[key] = s.add(`${cls}('${guid[key]}',$,'${name}',$,$,#${s.place(x)},#${s.box(dx, 0.2, 2)},$,${rest})`); return ids[key]; };
     const wall = put('IFCWALL', 'Vagg soder', '.SOLIDWALL.', 0, 8);
     for (const [name, x] of /** @type {Array<[string, number]>} */ ([['Dorr A', -2], ['Dorr B', 2]])) {
       const o = put('IFCOPENINGELEMENT', name, '.OPENING.', x, 1, 'hal ' + name); const d = put('IFCDOOR', name, '2.,1.,.DOOR.,$,$', x, 1); s.add(`IFCRELVOIDSELEMENT('${s.G()}',$,$,$,#${wall},#${o})`); s.add(`IFCRELFILLSELEMENT('${s.G()}',$,$,$,#${o},#${d})`);
     }
+    // A hole of its own, in which no door or window stands.
+    const open = put('IFCOPENINGELEMENT', 'Genomgang', '.OPENING.', 0, 0.5); s.add(`IFCRELVOIDSELEMENT('${s.G()}',$,$,$,#${wall},#${open})`);
     s.contain(s.storeys[0], [wall, ids['Dorr A'], ids['Dorr B']]); const model = await D.require('io/import').run(s.file(), { format: 'model' }, null, 'Hus med hål');
     const tried = async (/** @type {any[]} */ steps) => { const r = await commands.run('check_model_changes', { dataset: model.id, steps: JSON.stringify(steps), preview: false }, { ai: true }); assert.ok(r.ok && !r.result.wrong, JSON.stringify(r)); return r.result.steps; };
-    const del = (/** @type {any[]} */ ...list) => ({ tool: 'delete_elements', ids: list, confirm: true });
+    const del = (/** @type {any[]} */ ...list) => ({ tool: 'delete_elements', ids: list, confirm: true }); const keep = (/** @type {any[]} */ ...list) => Object.assign(del(...list), { opening: 'keep' });
+    const stepWriter = D.require('ai/step-writer'); const writeTools = D.require('ai/write-tools'); const holes = D.require('data/open-holes'); const gone = (/** @type {any} */ x) => (x.openings_deleted || []).map((/** @type {any} */ o) => o.id);
     try {
-      const [one] = await tried([del(guid['Dorr A'])]);
+      // Every way in: the command (which the command line, MCP and dm_run run), the AI's own step, a step it mends, and Python's change set.
+      const [first] = await tried([del(guid['Dorr A'])]);
+      assert.deepEqual([gone(first), first.next, first.holes], [[guid['hal Dorr A']], undefined, undefined]); assert.ok(/the hole goes too/.test(first.note) && first.note.includes('Vagg soder') && first.description.includes(guid['hal Dorr A']), JSON.stringify(first));
+      const cs = writeTools.create(model.id); const said = await stepWriter.call(cs, 'delete_elements', { ids: [guid['Dorr A']], confirm: true }); assert.deepEqual([gone(said), cs.ops[0].ids], [[guid['hal Dorr A']], [guid['Dorr A'], guid['hal Dorr A']]]);
+      const mended = await stepWriter.call(cs, 'revise_step', { step: 1, tool: null, arguments: JSON.stringify({ ids: [guid['Dorr B']], confirm: true, opening: 'keep' }), remove: null });
+      assert.deepEqual([gone(mended), cs.ops[0].ids, mended.holes.length, Object.keys(writeTools.toModel(cs)[0])], [[], [guid['Dorr B']], 1, ['tool', 'ids', 'confirm']], 'kept, and the core is not told of it');
+      const code = await holes.wide(model.id, [{ tool: 'delete_elements', args: { ids: [guid['Dorr A']], confirm: true } }, { tool: 'delete_elements', args: { ids: [guid['Dorr B']], confirm: true, opening: 'keep' } }]);
+      assert.deepEqual([code.steps.map((/** @type {any} */ x) => x.args.ids.length), code.words], [[2, 1], [t('holes.gone', { n: 1, names: 'Vagg soder' }), t('holes.stay', { n: 1, names: 'Vagg soder' })]]);
+      const apart = await tried([del(guid['Dorr A']), del(guid['Dorr B'])]); assert.deepEqual(apart.map(gone), [[guid['hal Dorr A']], [guid['hal Dorr B']]]);
+      assert.ok((await tried([del(guid['Vagg soder'])])).concat(await tried([del(guid['Genomgang'])]), await tried([del(guid['Dorr A'], guid['Dorr B'])])).every((/** @type {any} */ x) => !gone(x).includes(guid.Genomgang)), 'a hole of its own is never taken');
+      const wrong = await commands.run('check_model_changes', { dataset: model.id, steps: JSON.stringify([Object.assign(del(guid['Dorr A']), { opening: 'open' })]), preview: false }, { ai: true }); assert.ok(wrong.result.wrong === 1, JSON.stringify(wrong));
+      const told = (await commands.explain('change_model', { dataset: model.id, steps: JSON.stringify([del(guid['Dorr A'])]) })).steps[0]; assert.equal(told.note, t('holes.gone', { n: 1, names: 'Vagg soder' }), 'and the person reads it before the yes');
+      const [one] = await tried([keep(guid['Dorr A'])]);
       assert.deepEqual(one.next, { tool: 'delete_elements', args: { ids: [guid['hal Dorr A']], confirm: true } }); assert.ok(one.note.includes(guid['hal Dorr A']) && one.note.includes('Vagg soder') && /the hole stays/.test(one.note), one.note);
-      const [two] = await tried([del(ids['Dorr A'], ids['Dorr B'])]); assert.equal(two.holes.length, 2, 'also by their ids');
+      const [two] = await tried([keep(ids['Dorr A'], ids['Dorr B'])]); assert.equal(two.holes.length, 2, 'also by their ids');
       for (const steps of [[del(guid['Dorr A'], guid['hal Dorr A'])], [del(guid['Dorr A']), one.next && del(...one.next.args.ids)], [del(guid['Dorr A'], guid['Vagg soder'])], [del(guid['Vagg soder'])]]) assert.ok((await tried(steps)).every((/** @type {any} */ x) => !x.holes), 'nothing is left: ' + JSON.stringify(steps));
-      const said = (await commands.explain('change_model', { dataset: model.id, steps: JSON.stringify([del(guid['Dorr A'])]) })).steps[0]; assert.equal(said.note, t('holes.stay', { n: 1, names: 'Vagg soder' }), 'and the person reads it before the yes');
-      const answer = D.require('ui/approve').approve({ name: 'change_model' }, { dataset: model.id, steps: JSON.stringify([del(guid['Dorr A'])]) }, { source: 'bridge' });
-      const line = /** @type {HTMLElement} */ (await waitFor(() => document.querySelector('dialog[open] [data-approve-note]'), 10000, 'the note')); assert.equal(line.textContent, said.note);
+      const left = (await commands.explain('change_model', { dataset: model.id, steps: JSON.stringify([keep(guid['Dorr A'])]) })).steps[0]; assert.equal(left.note, t('holes.stay', { n: 1, names: 'Vagg soder' }), 'also of one that stays');
+      const answer = D.require('ui/approve').approve({ name: 'change_model' }, { dataset: model.id, steps: JSON.stringify([keep(guid['Dorr A'])]) }, { source: 'bridge' });
+      const line = /** @type {HTMLElement} */ (await waitFor(() => document.querySelector('dialog[open] [data-approve-note]'), 10000, 'the note')); assert.equal(line.textContent, left.note);
       /** @type {HTMLElement} */ (/** @type {HTMLElement} */ (line.closest('dialog')).querySelectorAll('.dm-dialog-actions dm-button button')[0]).click(); await answer;
     } finally { await datasets.remove(model.id); }
     return 'ok';
