@@ -40,7 +40,7 @@
     one.steps.flatMap((/** @type {any} */ x) => x.presses).forEach((/** @type {any} */ a, /** @type {number} */ i) => { const b = second[i]; if (!b || a.words !== b.words || a.read !== b.read || a.on !== b.on) say(`${task.id} | tryck ${i + 1} "${a.on.slice(0, 40)}": syns ${a.words} -> ${b ? b.words : '-'}, läsa ${a.read} -> ${b ? b.read : '-'}`); });
     if (one.asked.length || one.stopped) say(`${task.id} | frågor om nätet: ${one.asked.join(', ') || 'inga'}; stoppade anrop: ${one.stopped}`);
     return `${one.clicks} clicks, ${one.typed} typed, ${one.read} words to read`;
-  }, 300000);
+  }, task.python ? 1200000 : 300000);
 
   test('task cost: the table', async () => {
     if (!asked) return 'skipped: measured with ?files=task-cost';

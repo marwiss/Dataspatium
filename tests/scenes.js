@@ -172,7 +172,7 @@
     const SCENES = [
       modes('lagen-tomma'), modes('lagen-modell', () => s.house()), modes('lagen-tabell', () => s.table()), modes('lagen-plan', () => s.plan()),
       // The tasks measured by tests/task-cost.js, pictured before every step as a person meets it.
-      ...['summa', 'dorr', 'hus'].map((id) => ({ name: 'matt-' + id, async run() { const cost = D.require('tests/task-cost'); let n = 0; await cost.measure(cost.TASKS.find((/** @type {any} */ x) => x.id === id), { before: (/** @type {string} */ label) => shot(`${++n}-${label.toLowerCase().replace(/[åä]/g, 'a').replace(/ö/g, 'o').replace(/[^a-z0-9]+/g, '-')}`) }); } })),
+      ...['summa', 'dorr', 'hus', 'excel', 'tillbaka', 'diagram', 'mangd', 'krock', 'version', 'ritning', 'satt', 'vagg', 'ratta', 'medel', 'medel1', 'koppla', 'karta', 'tomt', 'sok', 'visa', 'klimat', 'arende'].map((id) => ({ name: 'matt-' + id, async run() { const cost = D.require('tests/task-cost'); let n = 0; await cost.measure(cost.TASKS.find((/** @type {any} */ x) => x.id === id), { before: (/** @type {string} */ label) => shot(`${++n}-${label.toLowerCase().replace(/[åä]/g, 'a').replace(/ö/g, 'o').replace(/[^a-z0-9]+/g, '-')}`) }); } })),
       // A detailed plan as a website: what holds at a place, what changed, and the dialogs that make it.
       { name: 'dpwebb-sida', async run() {
         await D.ensure(['planweb', 'bearbeta'], () => null); const kit = D.require('tests/fixtures/plan-web-plan'); const web = D.require('docgen/plan-web'); const was = await web.gather((await kit.make('Kvarnen samråd')).id);
