@@ -11,7 +11,7 @@
  */
 (function () {
   'use strict';
-  const KEPT = 'dataspatium.tests.first'; const MADE = 'dataspatium.tests.first.made';
+  const KEPT = 'dataspatium.tests.first'; const MADE = 'dataspatium.tests.first.made'; const PRESSED = 'dataspatium.tests.first.pressed'; const BEGUN = 'dataspatium.tests.first.begun';
   const wait = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
   /** A text that the start does not use, to see what becomes of one that is asked for too early. */
   const STRANGE = 'bearbeta.redo.none';
@@ -25,7 +25,7 @@
     let n = 0; const said = new Set();
     for (;;) {
       const next = shown().find((b) => !said.has(name(b))); if (!next || n >= most) return n;
-      said.add(name(next)); n += 1; /** @type {any} */ (next).click(); await wait(40);
+      said.add(name(next)); n += 1; try { sessionStorage.setItem(PRESSED, name(next)); } catch (_e) { /* no storage */ } /** @type {any} */ (next).click(); await wait(40);
       for (const d of Array.from(document.querySelectorAll('dialog[open]'))) { d.dispatchEvent(new Event('cancel', { cancelable: true })); await wait(10); if (d.isConnected) d.remove(); }
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await back();
     }
@@ -57,7 +57,7 @@
   const STEPS = {};
   for (const lang of ['sv', 'en', 'de']) {
     STEPS['texts-' + lang] = async (D) => {
-      const release = hold(D); const root = box(); const shell = await D.require('app').start(root); let n = 0;
+      const release = hold(D); const root = box(); const shell = await D.require('app').start(root); shell.reload = () => {}; let n = 0;
       const meta = await D.require('data/datasets').create({ name: 'Orter', columns: [{ name: 'ort', type: 'text' }, { name: 'n', type: 'integer' }], rows: [['Lund', 1], ['Visby', 2]], source: { kind: 'manual' } });
       const at = (/** @type {string} */ mode, /** @type {string|null} */ id) => async () => {
         if (shell.store.get().selectedId !== id) shell.store.set({ selectedId: id });
@@ -79,7 +79,7 @@
   STEPS.mobile = async (D) => {
     if (D.groups.list().length || D.has('ui/shell')) throw new Error('not the mobile page');
     const release = hold(D); const root = box(); root.style.width = '400px'; const app = await D.require('mobile/app').start(root, { hash: '' });
-    const n = await press(() => [root], async () => { if (app.state.screen !== 'start') { app.go('start'); await wait(20); } });
+    const n = await press(() => [root], async () => { if (app.state.screen !== 'start') { app.go('start'); await wait(20); } }, 80, [D.t('mobile.models.open')]); // which goes to the app's own page
     app.go('start'); await released(D, 'sv', release, root); app.destroy();
     return n + ' buttons';
   };
@@ -145,13 +145,20 @@
   if (!first.going) return;
   // Every button is pressed here, so what would go to the network is asked for, and refused.
   try { localStorage.removeItem('dataspatium.consent'); } catch (_e) { /* no storage */ }
+  window.open = () => null;
   document.addEventListener('dataspatium:ready', async () => {
-    if (!step || !STEPS[step]) { sessionStorage.removeItem(KEPT); location.replace(url(ids[0])); return; }
+    if (!step || !STEPS[step]) { sessionStorage.removeItem(KEPT); sessionStorage.removeItem(BEGUN); location.replace(url(ids[0])); return; }
     const t0 = performance.now(); const row = { id: step, ok: true, text: '' };
     const D = /** @type {any} */ (globalThis).Dataspatium;
+    const next = (/** @type {string} */ id) => {
+      console.log('DATASPATIUM-LOG: first: ' + row.id + (row.ok ? ' ok ' : ' WRONG ') + row.text.replace(/\s+/g, ' ')); sessionStorage.setItem(KEPT, JSON.stringify(kept().concat([row]))); location.replace(url(id));
+    };
+    // A press that loads the page anew would run the step again for ever.
+    if (sessionStorage.getItem(BEGUN) === step) { row.ok = false; row.text = 'the page was loaded anew by a press on ' + sessionStorage.getItem(PRESSED); next(ids[ids.indexOf(step) + 1] || 'done'); return; }
+    sessionStorage.setItem(BEGUN, step); addEventListener('pagehide', () => { if (!row.text) console.log('DATASPATIUM-LOG: first: ' + step + ' was left by a press on ' + sessionStorage.getItem(PRESSED)); });
     D.require('platform/consent').setAsker(async () => ({ allow: false }));
-    try { row.text = await Promise.race([STEPS[step](D), wait(300000).then(() => { throw new Error('not done in 300 s'); })]); } catch (err) { row.ok = false; row.text = String((err && err.stack) || err).slice(0, 1500); }
-    row.text += ' in ' + Math.round(performance.now() - t0) + ' ms'; sessionStorage.setItem(KEPT, JSON.stringify(kept().concat([row])));
-    location.replace(url(ids[ids.indexOf(step) + 1] || 'done'));
+    try { row.text = await Promise.race([STEPS[step](D), wait(240000).then(() => { throw new Error('not done in 240 s, last pressed ' + sessionStorage.getItem(PRESSED)); })]); } catch (err) { row.ok = false; row.text = String((err && err.stack) || err).slice(0, 1500); }
+    row.text += ' in ' + Math.round(performance.now() - t0) + ' ms';
+    next(ids[ids.indexOf(step) + 1] || 'done');
   });
 })();
