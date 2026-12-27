@@ -75,7 +75,7 @@
       };
       const shot = async (/** @type {string} */ label, /** @type {any} */ o = {}) => { const sizes = /** @type {any} */ ({}); await s.shot(label, { show: o.show, before: () => { if (!o.plain) sizes[innerWidth] = measure(); } }); if (!o.plain) t.add({ state: label, sizes }); };
       const show = '[data-checks-every]'; await shot('vikt', { show });
-      await D.require('data/ifc-validation').record(ds.id, 'topology', { state: 'warn', count: 2 }); await wait(900); await shot('fynd', { show });
+      await D.require('data/ifc-validation').record(ds.id, 'native', { state: 'warn', count: 2 }); await wait(900); await shot('fynd', { show });
       const field = q('[data-find-field]'); if (!field) return; const put = async (/** @type {string} */ v) => { field.control.value = v; field.control.dispatchEvent(new Event('input', { bubbles: true })); await wait(300); };
       await put('krock'); await shot('sok', { show, plain: true }); await put('altan'); await shot('inga', { show, plain: true });
     }, { widths: [390] });

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * People's own words for the actions and the tools (P-2392): räkna ihop finds Räkna ihop per grupp, altan finds Bjälklag. The words
- * lie in the language files (`find.op.<id>`, `find.tool.<name>`, `find.setting.<name>`, and `find.cmd.<id>` for any command of the palette, with commas between), are seen nowhere but in the answer, and are
+ * lie in the language files (`find.op.<id>`, `find.tool.<name>`, `find.setting.<name>`, and `find.cmd.<id>` for any command of the palette, with commas between; `find.check.<id>` for a check in its own list only, where they do not stand before the commands of the palette), are seen nowhere but in the answer, and are
  * read by the search among Åtgärder, in the tool menus and in the command palette, which all rank by `rank` here.
  */
 (function () {
@@ -16,7 +16,7 @@
     /** Whether a word in the text begins so. @param {string} text @param {string} w */
     const starts = (text, w) => (' ' + text.replace(/[\s/:(-]+/g, ' ')).includes(' ' + w);
 
-    /** The other words for an action (`op`), a tool (`tool`), a setting (`setting`) or a command of the palette (`cmd`), as phrases. @param {'op'|'tool'|'setting'|'cmd'} kind @param {string} id @returns {string[]} */
+    /** The other words for an action (`op`), a tool (`tool`), a setting (`setting`), a command of the palette (`cmd`) or a check in its list (`check`), as phrases. @param {'op'|'tool'|'setting'|'cmd'|'check'} kind @param {string} id @returns {string[]} */
     function of(kind, id) { const key = `find.${kind}.${id}`; return i18n.has(key) ? i18n.t(key).split(',').map((x) => x.trim()).filter(Boolean) : []; }
 
     /**

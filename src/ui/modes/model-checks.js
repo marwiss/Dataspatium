@@ -90,7 +90,7 @@
       /** The checks that answer what is written, null while nothing is. @type {Map<string, {score: number, by: string[]}>|null} */
       let found = null;
       function seek(/** @type {string} */ query) {
-        const list = entries(); const got = findField.hits(query, list.map((e) => ({ name: e.title, words: words.of('cmd', 'check.' + e.id.split(':')[0]), more: t('checks.group.' + e.group) })));
+        const list = entries(); const got = findField.hits(query, list.map((e) => ({ name: e.title, words: words.of('cmd', 'check.' + e.id.split(':')[0]).concat(words.of('check', e.id)), more: t('checks.group.' + e.group) })));
         found = query ? new Map(list.map((e, i) => [e.id, got[i]]).filter((x) => x[1].score)) : null;
       }
       /**
@@ -112,7 +112,7 @@
       function nodes() {
         const list = entries();
         return GROUPS.map((g) => ({
-          id: 'g:' + g, label: t('checks.group.' + g), icon: false, checkable: list.some((e) => e.group === g && e.run) ? undefined : false, rowAttrs: { 'data-check-group': g },
+          id: 'g:' + g, label: t('checks.group.' + g), icon: false, checkable: list.some((e) => e.group === g && e.run && (!found || found.has(e.id))) ? undefined : false, rowAttrs: { 'data-check-group': g },
           children: list.filter((e) => e.group === g).map((e) => {
             const x = stateOf(e.id); const fault = s.failed.get(e.id); const why = found && found.has(e.id) ? words.why(/** @type {any} */ (found.get(e.id)).by) : '';
             return {
