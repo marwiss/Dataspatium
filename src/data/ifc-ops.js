@@ -284,10 +284,10 @@
       const handle = await datasets.ensureOpen(datasetId);
       const steps = parseChanges(changes);
       const { file: given, libraries } = await parts(handle.engine, steps);
-      const res = await (await bridge()).runIfcChangeset(steps, given, Object.assign({ name: meta.name, libraries, keep: true, part: Number(((handle.meta.model || {}).entities)) > PARTED, wanted: () => datasets.isOpen(datasetId) }, options && options.ids ? { ids: options.ids } : {}, options && options.changesetId ? { changesetId: options.changesetId } : {}, options && options.ask === false ? { ask: false } : {}));
-      const info = res.info || {}; const [file] = await D.require('data/dataset-files').list(datasetId, 'original'); if (file) await changeTime.learn(file.size, steps, info.times);
+      const state = await datasets.version(datasetId); const res = await (await bridge()).runIfcChangeset(steps, given, Object.assign({ name: meta.name, libraries, keep: true, shape: true, part: Number(((handle.meta.model || {}).entities)) > PARTED, wanted: () => datasets.isOpen(datasetId) }, options && options.ids ? { ids: options.ids } : {}, options && options.changesetId ? { changesetId: options.changesetId } : {}, options && options.ask === false ? { ask: false } : {}));
+      const info = res.info || {}; if (D.has('viz/model-joined')) D.require('viz/model-joined').tell(res.bytes, { id: datasetId, updatedAt: meta.updatedAt, state, was: res.sums.was, sum: res.sums.now }, info.shape); const [file] = await D.require('data/dataset-files').list(datasetId, 'original'); if (file) await changeTime.learn(file.size, steps, info.times);
       // Kept with the wheel's word of what the steps named, which the approval writes in the recipe; an IDS file's verdict is the preview's alone.
-      const key = info.express && info.express.ran === false ? await keyOf(meta, steps, options && options.changesetId) : ''; const { ids: _ids, ...own } = info; delete info.part; tried = key ? { key, bytes: res.bytes, info: own } : null;
+      const key = info.express && info.express.ran === false ? await keyOf(meta, steps, options && options.changesetId) : ''; const { ids: _ids, ...own } = info; delete info.part; delete info.shape; delete own.shape; tried = key ? { key, bytes: res.bytes, info: own } : null;
       if (info.kept && info.kept.left && !(info.express && info.express.ran === false)) rulesLater.begin(await bridge(), datasetId, Number(info.entities) || Infinity);
       const report = Object.assign({}, info); takeWritten({}, report);
       const way = options && options.near && !(Number(report.errors) > 0) && report.near ? await D.ensure(['draw'], () => D.require('analysis/change-clashes').of(datasetId, res.bytes, report)) : null; delete report.near;

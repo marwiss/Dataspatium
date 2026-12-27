@@ -1778,6 +1778,172 @@ def _ifc_part(model, touched, rows):
             "kinds": {k: n for k, n in kinds.items() if n}, "splices": [(at, gone, new.decode("latin-1")) for at, gone, new in rows.splices]}, found
 
 
+#: What an element's drawn form is read from beside its own row: a relationship's one end and its many, by their places.
+_SHAPE_RELS = {"IfcRelAggregates": (4, 5), "IfcRelNests": (4, 5), "IfcRelVoidsElement": (4, 5), "IfcRelProjectsElement": (4, 5), "IfcRelDefinesByType": (5, 4), "IfcRelAssociatesMaterial": (5, 4)}
+#: What says something of another instance's form or colour without that one naming it: the places of the attributes that lead there.
+_SHAPE_TOLD = {"IfcStyledItem": (0,), "IfcMaterialDefinitionRepresentation": (3,), "IfcIndexedColourMap": (0,), "IfcTextureCoordinate": (0, 1, 2), "IfcShapeAspect": (4,), "IfcPresentationLayerWithStyle": (2,)}
+#: What the whole model's places and measures rest on.
+_SHAPE_ALL = ("IfcRepresentationContext", "IfcCoordinateOperation", "IfcCoordinateReferenceSystem", "IfcUnitAssignment", "IfcNamedUnit", "IfcDerivedUnit", "IfcDerivedUnitElement", "IfcDimensionalExponents", "IfcMeasureWithUnit")
+SHAPE_MAX = 2000  # elements: a change that reaches more of them is drawn from the whole file
+
+
+def _ifc_shape_reach(model, touched, void):
+    """The STEP ids of the products whose drawn form or place a change may have altered, those that went among them, and why it cannot be told (P-3178):
+    (ids, None) or (None, why). From each instance the change touched the way goes back through what names it, as far as the products; from an
+    opening on to its element and from a whole to its parts, which its openings cut too. void are those that the file does not have."""
+    if touched.was is None:
+        return None, "rows"
+    found, turn, seen = set(), [], set()
+
+    def add(i):
+        x = _ifc_there(model, i) if i not in void else None
+        if x is not None:
+            turn.append(x)
+
+    def of_all(cls):
+        return any(_ifc_part_was(model, cls, n) for n in _SHAPE_ALL)
+
+    def leads(cls):
+        return next((places for n, places in _SHAPE_TOLD.items() if _ifc_part_was(model, cls, n)), ())
+    for i in sorted(touched.old | touched.made):
+        old, now = touched.was.get(i), _ifc_there(model, i) if i not in void else None
+        if now is None and old is None or _ifc_part_guard(now, old):
+            continue
+        cls = now.is_a() if now is not None else old[3]
+        if old and of_all(old[3]) or now is not None and (_ifc_is(now, "IfcCoordinateOperation") or _ifc_is(now, "IfcCoordinateReferenceSystem")):
+            return None, cls
+        if of_all(cls):  # a new context or unit: what is there already does not name it, or has been changed itself
+            continue
+        if _ifc_part_was(model, cls, "IfcContext") or cls == "IfcProject":
+            if now is None or old is None or [_ifc_packed(getattr(now, n)) for n in ("RepresentationContexts", "UnitsInContext")] != [old[0][k] for k in (7, 8)]:
+                return None, cls
+            continue
+        if cls in _SHAPE_RELS:
+            one, many = _SHAPE_RELS[cls]
+            had = [_ifc_shape_named(old[0][k]) if old else set() for k in (one, many)]
+            has = [{x.id() for x in _ifc_named_by(now[k])} if now is not None else set() for k in (one, many)]
+            for k in sorted((had[0] | has[0] | had[1] | has[1]) if had[0] != has[0] else had[1] ^ has[1]):
+                add(k)
+                if k in touched.was and k not in void and _ifc_there(model, k) is None:
+                    found.add(k)
+            continue
+        if old:
+            if _ifc_part_was(model, old[3], "IfcProduct"):
+                found.add(i)
+            for n in leads(old[3]):
+                for k in sorted(_ifc_shape_named(old[0][n])) if n < len(old[0]) else ():
+                    add(k)
+        if now is not None:
+            turn.append(now)
+    while turn:
+        e = turn.pop()
+        if e.id() in seen:
+            continue
+        seen.add(e.id())
+        if len(found) > SHAPE_MAX or len(seen) > 50 * SHAPE_MAX:
+            return None, "many"
+        if _ifc_is(e, "IfcRoot"):
+            if _ifc_is(e, "IfcProduct"):
+                found.add(e.id())
+                for r in _ifc_part_named_in(model, e, void):
+                    if r.is_a() in ("IfcRelVoidsElement", "IfcRelProjectsElement") and r[5] == e:
+                        turn.append(r[4])
+                    elif r.is_a() in ("IfcRelAggregates", "IfcRelNests") and r[4] == e:
+                        turn.extend(_ifc_named_by(r[5]))
+            elif _ifc_is(e, "IfcTypeObject"):
+                for r in _ifc_part_named_in(model, e, void):
+                    if r.is_a("IfcRelDefinesByType"):
+                        turn.extend(_ifc_named_by(r[4]))
+            elif e.is_a("IfcRelAssociatesMaterial"):
+                turn.extend(_ifc_named_by(e[4]))
+            continue
+        if _ifc_is(e, "IfcOwnerHistory"):  # names nothing of a form, and is named by all
+            continue
+        for n in leads(e.is_a()):
+            if n < len(e):
+                turn.extend(_ifc_named_by(e[n]))
+        for r in _ifc_part_named_in(model, e, void):
+            if not _ifc_is(r, "IfcPresentationLayerAssignment") and not (_ifc_is(r, "IfcTypeObject") or _ifc_is(r, "IfcProject")):
+                turn.append(r)
+    return found, None
+
+
+def _ifc_shape_named(value):
+    """The STEP ids that an attribute's value kept without its model (_ifc_packed) refers to."""
+    if not isinstance(value, tuple):
+        return set()
+    if value[0] == "#":
+        return {value[1]}
+    return set().union(*map(_ifc_shape_named, value[1:])) if value[0] == "(" else set()
+
+
+def _ifc_shape_text(model, ids, void=()):
+    """The DATA rows that some products are drawn from (P-3178): their own with all they name, what colours it, the openings and the materials of theirs, of their
+    types and of the wholes they are parts of, and the project with its units and contexts. A relationship has only those of its members that are there."""
+    rows, rels, turn, done = {}, {}, [], set()
+
+    def whole(e):
+        some = [e]
+        while some:
+            x = some.pop()
+            if not x.id() or x.id() in rows or x.id() in void or x.is_a("IfcOwnerHistory"):
+                continue
+            rows[x.id()] = x.to_string(True)
+            some.extend(_ifc_named_by(tuple(x)))
+            if x.is_a("IfcMaterial") or x.is_a("IfcRepresentationContext") or x.is_a("IfcRepresentationItem") and not (x.is_a("IfcPoint") or x.is_a("IfcDirection") or x.is_a("IfcLoop") or x.is_a("IfcFaceBound") or x.is_a("IfcStyledItem")):
+                some.extend(r for r in _ifc_part_named_in(model, x, void) if any(_ifc_is(r, n) for n in ("IfcStyledItem", "IfcMaterialDefinitionRepresentation", "IfcIndexedColourMap", "IfcTextureCoordinate", "IfcCoordinateOperation")))
+
+    def bind(r, one, many):
+        whole(one)
+        rels.setdefault(r.id(), (r, one, set()))[2].add(many.id())
+    for i in sorted(ids):
+        e = _ifc_there(model, i) if i not in void else None
+        if e is not None:
+            turn.append(e)
+    while turn:
+        e = turn.pop()
+        if e.id() in done:
+            continue
+        done.add(e.id())
+        whole(e)
+        for r in _ifc_part_named_in(model, e, void):
+            cls = r.is_a()
+            if cls in ("IfcRelVoidsElement", "IfcRelProjectsElement"):
+                if r[4] == e and r[5]:
+                    whole(r[5])
+                    bind(r, e, r[5])
+            elif cls in ("IfcRelAggregates", "IfcRelNests"):
+                if r[4] != e and _ifc_is(r[4], "IfcElement"):
+                    bind(r, r[4], e)
+                    turn.append(r[4])
+            elif cls in _SHAPE_RELS:
+                to = r[_SHAPE_RELS[cls][0]]
+                if to and to != e:
+                    bind(r, to, e)
+                    if cls == "IfcRelDefinesByType":
+                        turn.append(to)
+    for p in model.by_type("IfcProject"):
+        rows.setdefault(p.id(), p.to_string(True))
+        for x in (p.UnitsInContext, *(p.RepresentationContexts or ())):
+            if x:
+                whole(x)
+    for i, (r, to, some) in rels.items():
+        many = ",".join("#%d" % x for x in sorted(some))
+        ends = {_SHAPE_RELS[r.is_a()][0]: "#%d" % to.id(), _SHAPE_RELS[r.is_a()][1]: many if r.is_a() in ("IfcRelVoidsElement", "IfcRelProjectsElement") else "(%s)" % many}
+        rows[i] = "#%d=%s('%s',$,$,$,%s,%s)" % (i, r.is_a().upper(), str(r[0]).ljust(22, "0")[:22], ends[4], ends[5])
+    return ";\n".join(rows[i] for i in sorted(rows)) + ";\n"
+
+
+def _ifc_shape(model, touched, void):
+    """What the 3D view needs to draw a change without the whole file (P-3178): {ids: the products it reached, file: those that are left as a small file}, or {whole: why}."""
+    found, why = _ifc_shape_reach(model, touched, void)
+    if found is None:
+        return {"whole": why}
+    left = [i for i in found if i not in void and _ifc_there(model, i) is not None]
+    text = _ifc_shape_text(model, left, void) if left else ""
+    return {"ids": sorted(found), "file": "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''),'2;1');\nFILE_NAME('','',(''),(''),'','','');\nFILE_SCHEMA(('%s'));\nENDSEC;\nDATA;\n%sENDSEC;\nEND-ISO-10303-21;\n" % (model.schema_identifier, text) if text else ""}
+
+
 def _ifc_let_go():
     """The model kept open goes; the app says so before any other job."""
     if _ifc_open_kept:
@@ -4552,6 +4718,15 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     if rows.why is None and opts.get("keep") and given["changeset_id"] and not opts.get("libraries"):
         again.update(rows=_ifc_touched_rows(rows, touched), size=os.path.getsize(out_file), token=os.urandom(16).hex())  # never another change's
     lap("write")
+    shape = None
+    if opts.get("shape"):
+        # The picture alone rests on it: what goes wrong has the whole file drawn.
+        try:
+            loose = rows.loose
+            shape = _ifc_shape(model, touched, {i for i in touched.old | touched.made if loose is not None and i < len(loose) and loose[i]})
+        except Exception as exc:
+            shape = {"whole": "%s: %s" % (type(exc).__name__, exc)}
+        lap("shape")
     # Only what the steps can have altered is tried, where the core takes a part: what it leaves is as in
     # the base, whose own faults do not count.
     partly = "ids" in inspect.signature(cs.findings).parameters
@@ -4682,6 +4857,8 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
         if reached is not None:
             part["before"] = _ifc_part_text(base, reached)
         extra["part"] = part
+    if shape is not None:
+        extra["shape"] = shape
     if opts.get("keep"):
         _ifc_open_kept.update(key=kept_key, base=None if as_was == "like" else base, recoded=recoded, facts=facts if as_was == "same" else {}, next=again if as_was == "same" and "rows" in again else None)
         extra["kept"] = {"used": opened, "left": int(as_was != "like"), "token": (_ifc_open_kept["next"] or {}).get("token")}

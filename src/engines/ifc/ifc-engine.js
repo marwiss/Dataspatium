@@ -173,7 +173,7 @@
         });
         return liteStarting;
       },
-      open: function (bytes, toOrigin, given) {
+      open: function (bytes, toOrigin, given, at) {
         var api = new self.IfcLiteWasm.IfcAPI();
         if (liteDetail && api.setTessellationQuality) api.setTessellationQuality(liteDetail);
         // The bytes are this worker's own copy; a helper gets the places from the worker that read the file through.
@@ -193,7 +193,8 @@
         var o = pp.rtcOffset || [0, 0, 0];
         // Far from the origin the engine moves the model by its RTC offset (IFC's axes, metres), always, since it otherwise rounds points
         // at map coordinates to a quarter of a metre; without toOrigin `run` moves what it made back, in double precision (P-1865).
-        var shift = !!pp.needsShift; var rtc = shift ? [o[0], o[1], o[2]] : [0, 0, 0];
+        // `at`, the move of another reading (`coordination`), lays a few of a model's elements where they stand among its others (P-3178).
+        var shift = at ? !!(at[12] || at[13] || at[14]) : !!pp.needsShift; var rtc = !shift ? [0, 0, 0] : at ? [-at[12], at[14], -at[13]] : [o[0], o[1], o[2]];
         return { api: api, pp: pp, bytes: bytes, plan: plan, gone: gone, lines: lines, csg: csg, rtc: rtc, shift: shift, back: toOrigin ? [0, 0, 0] : [rtc[0], rtc[2], -rtc[1]] };
       },
       /**
@@ -453,9 +454,9 @@
     /** Only the elements `only` lists, all but those of `leave`, or null for every one. */
     function chosen(msg) { return msg.only ? new Set(msg.only) : allBut(msg.leave); }
     function allBut(leave) { if (!leave || !leave.length) return null; var out = new Set(leave); return { has: function (id) { return !out.has(id); } }; }
-    /** @param {any} driver @param {Uint8Array} bytes @param {(done: number) => void} report @param {any} wanted the elements to make, null for all */
-    function meshes(driver, bytes, report, wanted) {
-      var model = driver.open(bytes, true);
+    /** @param {any} driver @param {Uint8Array} bytes @param {(done: number) => void} report @param {any} wanted the elements to make, null for all @param {number[]|null} [at] IFClite's alone: laid as another reading's `coordination` says */
+    function meshes(driver, bytes, report, wanted, at) {
+      var model = driver.open(bytes, true, null, at);
       var acc = newAcc(); var seen = 0; var free = driver.free(model);
       driver.each(model, null, function (id, placed) {
         if (free.has(id)) seeThrough(placed);
@@ -973,7 +974,7 @@
       }
       if (msg.type !== 'meshes') return;
       driver.start().then(function () {
-        var done = handOver(meshes(driver, new Uint8Array(msg.bytes), function (n) { self.postMessage({ id: msg.id, progress: n }); }, chosen(msg)));
+        var done = handOver(meshes(driver, new Uint8Array(msg.bytes), function (n) { self.postMessage({ id: msg.id, progress: n }); }, chosen(msg), msg.at || null));
         self.postMessage({ id: msg.id, ok: true, result: done.result }, done.transfer);
       }).catch(fail);
     };
@@ -1185,14 +1186,21 @@
     }
     function terminate() { stop(); }
     /** Frees the engines' memory, which never shrinks by itself, unless another model is on its way or a worker is starting for one. */
-    function release() { if (!pending.size && Array.from(workers.values()).every((record) => record.started)) stop(); }
+    function release() { if (!pending.size && Array.from(workers.values()).every((record) => record.started)) for (const name of Array.from(workers.keys())) if (name !== FEW) stop(name); }
+    /**
+     * The worker for the few elements a change reached (P-3178): one of its own, so that it is there for the next change whatever releases the others. It has
+     * never held a whole model, so that it is small, and goes when no change has come for FEW_REST milliseconds.
+     */
+    const FEW = 'ifclite:few'; const FEW_REST = 60000; let resting = 0;
+    function rested() { clearTimeout(resting); resting = window.setTimeout(() => { if (Array.from(pending.values()).some((p) => p.worker === FEW)) rested(); else stop(FEW); }, FEW_REST); }
 
     /**
      * The geometry of an IFC file.
      * @param {Uint8Array} bytes the file (a copy is sent to the worker)
-     * @param {{onProgress?: (elements: number) => void, engine?: string, workers?: number, most?: number, leave?: number[]|null, signal?: AbortSignal}} [options] `engine`: 'web-ifc' or 'ifclite' instead of the chosen one;
+     * @param {{onProgress?: (elements: number) => void, engine?: string, workers?: number, most?: number, leave?: number[]|null, only?: number[]|null, at?: number[]|null, signal?: AbortSignal}} [options] `engine`: 'web-ifc' or 'ifclite' instead of the chosen one;
      *   `workers` so many of IFClite's whatever the file, `most` at most so many instead of poolSize's;
-     *   `leave` the elements not made (P-975), new ones in the file are; `signal` stops the meshing in every worker
+     *   `leave` the elements not made (P-975), new ones in the file are; `only` those made alone, and `at` the `coordination` they are laid
+     *   by, of the whole model's meshes made by IFClite (P-3178); `signal` stops the meshing in every worker
      * @returns {Promise<{batches: Array<{color: number[], positions: Float32Array, normals: Float32Array, ids: Uint8Array, index: Uint32Array}>, ranges: Uint32Array, stats: any[], elements: number, failed: number[]}>}
      *   A batch far from the view's origin has `origin` and its positions, still in the view, as a Float64Array (P-1892).
      *   `ids` holds each vertex's element id as three bytes; `ranges` is flat: id, batch, first index, index count; `planBodies` how
@@ -1200,15 +1208,15 @@
      *   made nothing of (always empty from web-ifc, which does not say).
      */
     async function meshes(bytes, options = {}) {
-      const name = await pick(options, [bytes]);
+      const picked = await pick(options, [bytes]); const few = !!options.at && picked === 'ifclite'; const name = few ? FEW : picked;
       const n = name === 'ifclite' && !options.only ? (options.workers || options.most || poolSize(bytes.length)) : 1;
       if (n > 1) return pooled(bytes, n, options);
       const level = await detail();
       // Before the worker is asked for: what stops it meanwhile would leave the copy nobody.
       const copy = (await turns.copy(bytes)).buffer;
-      await ensureWorker(name);
-      const some = { leave: options.leave || null, only: options.only || null };
-      return rowed(await send(name, Object.assign({ type: 'meshes', bytes: copy }, some, name === 'ifclite' ? { detail: level } : {}), [copy], options.onProgress, options.signal));
+      await ensureWorker(name); if (few) rested();
+      const some = { leave: options.leave || null, only: options.only || null, at: options.at || null };
+      return rowed(await send(name, Object.assign({ type: 'meshes', bytes: copy }, some, picked === 'ifclite' ? { detail: level } : {}), [copy], options.onProgress, options.signal));
     }
     /**
      * IFClite's meshes in up to `most` workers (PLAN 14 d): the first reads the file through once, tries a few of the jobs to see how

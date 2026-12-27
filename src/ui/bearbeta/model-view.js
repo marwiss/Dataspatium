@@ -3392,7 +3392,7 @@
             const pv = previewOf(f.slot);
             const m = pv ? await draw.meshesOf(f.id, { bytes: pv, signal }) : await links.meshesOf(f.id, { signal });
             if (m) {
-              const meta = await datasets.get(f.id); const at = f.placed.matrix || !links.isMesh(meta) ? null : links.meshShift(meta, await draw.meshesOf(ds.id, { bytes: candidate || null, signal, left }), m);
+              const meta = await datasets.get(f.id); const at = f.placed.matrix || !links.isMesh(meta) ? null : links.meshShift(meta, await draw.meshesOf(ds.id, { bytes: candidate || null, quick: true, signal, left }), m);
               if (at) f.placed = Object.assign({}, f.placed, { why: '', matrix: at });
               f.base = f.placed.matrix;
               if (given[f.id] && links.isMesh(meta)) f.placed = Object.assign({}, f.placed, { how: 'origin', why: 'moved', matrix: links.movedMatrix(f.base, given[f.id]) });
@@ -3406,7 +3406,7 @@
         s.fedMissing = missing; s.fedMixed = mixed;
         fedFiles = parts.length ? files : [];
         if (!parts.length) return null;
-        const own = await draw.meshesOf(ds.id, { bytes: candidate || null, signal, left });
+        const own = await draw.meshesOf(ds.id, { bytes: candidate || null, quick: true, signal, left });
         ownTriangles = own ? own.triangles : null;
         return draw.federate(own, parts);
       }
@@ -4628,7 +4628,7 @@
           if (head.color) { head.color.options = colorChoices().map((v) => ({ value: v, label: t(colorKey(v)) })); head.color.value = colorChoice(s.colorBy); head.color.hidden = head.color.options.length < 2; }
           const chosenNow = () => (s.picked.length ? s.picked : s.selected ? [s.selected] : []);
           const asked = { where: s.isolated ? null : where, chosen: String(chosenNow()) };
-          const hd = await draw.render(host, { datasetId: ds.id, meshes: fedMeshes || undefined, visible, selected: chosenNow(), bytes: candidate, left, colors: s.preview && s.preview.colors ? s.preview.colors : null, view: kept }, {
+          const hd = await draw.render(host, { datasetId: ds.id, meshes: fedMeshes || undefined, visible, selected: chosenNow(), bytes: candidate, quick: true, left, colors: s.preview && s.preview.colors ? s.preview.colors : null, view: kept }, {
             navigation: true, signal: stop.signal,
             label: t('model.canvas'),
             onTogether: () => scene.together(),

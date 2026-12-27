@@ -11,11 +11,11 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/model-draw', ['data/datasets', 'data/model', 'engines/ifc', 'viz/theme', 'viz/export', 'viz/model-rays', 'viz/model-looks', 'viz/model-walk', 'viz/model-sun', 'viz/model-explode', 'viz/model-sides', 'viz/model-flow', 'viz/model-shells', 'viz/terrain-color', 'viz/sun-path', 'viz/model-faces', 'viz/model-splats', 'viz/model-xr', 'data/model-surfaces', 'platform/turns', 'viz/model-upload', 'data/left-open'], (datasets, model, ifc, theme, vizExport, rays, modelLooks, modelWalk, modelSun, modelExplode, modelSides, modelFlow, modelShells, terrainColor, sunPaths, modelFaces, modelSplats, modelXr, surfaces, turns, modelUpload, leftOpen) => {
+  D.define('viz/model-draw', ['data/datasets', 'data/model', 'engines/ifc', 'viz/theme', 'viz/export', 'viz/model-rays', 'viz/model-looks', 'viz/model-walk', 'viz/model-sun', 'viz/model-explode', 'viz/model-sides', 'viz/model-flow', 'viz/model-shells', 'viz/terrain-color', 'viz/sun-path', 'viz/model-faces', 'viz/model-splats', 'viz/model-xr', 'data/model-surfaces', 'platform/turns', 'viz/model-upload', 'data/left-open', 'viz/model-joined', 'platform/digest'], (datasets, model, ifc, theme, vizExport, rays, modelLooks, modelWalk, modelSun, modelExplode, modelSides, modelFlow, modelShells, terrainColor, sunPaths, modelFaces, modelSplats, modelXr, surfaces, turns, modelUpload, leftOpen, modelJoined, digest) => {
     const THREE_MODULE = '/three@0.187.0/es2022/three.mjs';
     /** @type {any} */ let three = null;
     /** @type {any} */ let controlsLib = null;
-    /** @type {{key: string, meshes: Promise<any>}|null} */ let cache = null;
+    /** @type {{key: string, state: string, stop: AbortController, asking: number, meshes: Promise<any>}|null} */ let cache = null;
     /** The width of a drawn point in CSS pixels (a point cloud, io/importers/las). */
     const POINT_SIZE = 2;
     /** Mät i 3D (F622 a): how near the pointer, in pixels, a corner or an edge of the element draws the point. */
@@ -32,20 +32,21 @@
     /**
      * The meshes of a model dataset, computed once per version of the dataset; a candidate file (`bytes`, the preview of a change set)
      * is meshed every time and never kept.
-     * @param {string} datasetId @param {{onProgress?: (elements: number) => void, bytes?: Uint8Array|ArrayBuffer|null, signal?: AbortSignal, left?: {key: string, ids: number[]}|null}} [options] left: the elements not
+     * @param {string} datasetId @param {{onProgress?: (elements: number) => void, bytes?: Uint8Array|ArrayBuffer|null, quick?: boolean, signal?: AbortSignal, left?: {key: string, ids: number[]}|null}} [options] quick: a change is drawn of what it reached (`quickly`), which only the view asks for; left: the elements not
      *   drawn when a part of the model is opened (ui/bearbeta/part-open); only the view gives it, all else counts on every element; signal: the one
      *   who asks no longer waits; the meshing stops when nobody else does (P-251)
      */
     async function meshesOf(datasetId, options = {}) {
       // A glTF drawn on its own (a type's picture from the server, SA-362), meshed every time and never kept.
       if (options.gltf) return D.ensure(['families'], () => D.require('engines/gltf')).then((g) => g.meshes(options.gltf)).then(indexed);
+      const quick = options.quick ? await quickly(datasetId, options) : null; if (quick) return quick;
       if (options.bytes) return surfaces.meshed(options.bytes, datasetId || null, (b) => ifc.meshes(b, { onProgress: options.onProgress, signal: options.signal, leave: options.left ? options.left.ids : null })).then((m) => { ifc.release(); return indexed(m); });
       const meta = await datasets.get(datasetId);
       if (!meta) throw new Error(D.t('err.dataset.gone'));
       // The IFC engine (with IFClite's detail) is part of the key, so that a model is drawn again when another is chosen (F561 a).
-      const key = datasetId + '|' + meta.updatedAt + '|' + geometryOf(datasetId) + '|' + (await ifc.engineKey()) + (options.left ? '|' + options.left.key : '');
+      const key = keyOf(datasetId, meta.updatedAt, await ifc.engineKey(), options.left);
       if (cache && cache.key === key) return shared(cache, options.signal);
-      const file = await model.original(datasetId);
+      const state = await datasets.version(datasetId); const file = await model.original(datasetId);
       // A large model from the server (data/model-server) has no IFC file: its glTF is read instead (engines/gltf). Both are part of
       // the group 'cde' (src/boot.js), loaded for such a model only.
       const server = file ? null : await D.ensure(['cde'], () => D.require('data/model-server').geometry(datasetId));
@@ -55,9 +56,58 @@
       const meshes = file
         ? (thorough ? openShellMeshes(file.bytes, options, datasetId) : surfaces.meshed(file.bytes, datasetId, (b) => ifc.meshes(b, { onProgress: options.onProgress, signal: stop.signal, leave: options.left ? options.left.ids : null })).then((m) => { ifc.release(); return indexed(m); }))
         : D.ensure(['cde'], () => D.require('engines/gltf').meshes(server.bytes, { onProgress: options.onProgress })).then(indexed);
-      cache = { key, meshes, stop, asking: 0 };
+      cache = { key, meshes, stop, asking: 0, state };
       meshes.catch(() => { if (cache && cache.meshes === meshes) cache = null; });
       return shared(cache, options.signal);
+    }
+    const keyOf = (/** @type {string} */ id, /** @type {any} */ updatedAt, /** @type {string} */ engine, /** @type {any} */ left) => id + '|' + updatedAt + '|' + geometryOf(id) + '|' + engine + (left ? '|' + left.key : '');
+    /**
+     * What the view draws of a change at once (P-3178): `laid` the candidate drawn last, and `approved` the version of the dataset that such a one became,
+     * until the whole file is meshed. Only who asks for them (`quick`) gets them: what measures and checks has the whole file meshed.
+     * `sum` is the file's SHA-256, and `state` the dataset's content when it was last found to be that file.
+     * @typedef {{id: string, how: string, sum: string|Promise<string>, meshes: any, state?: string}} Quick
+     * @type {(Quick & {bytes: any})|null}
+     */ let laid = null;
+    /** @type {Quick|null} */ let approved = null;
+    /**
+     * The meshes of a candidate made of the dataset's own and of what the change reached, or of the version it became; null when they are to be made of the whole file.
+     * @param {string} id @param {any} options as meshesOf's @returns {Promise<any|null>}
+     */
+    async function quickly(id, options) {
+      try {
+        const engine = await ifc.engineKey(); if (!engine.startsWith('ifclite') || geometryOf(id) !== 'engine') return null;
+        const how = engine + '|' + (options.left ? options.left.key : ''); const mine = (/** @type {Quick|null} */ x) => (x && x.id === id && x.how === how ? x : null);
+        if (!options.bytes) {
+          const meta = await datasets.get(id); const state = await datasets.version(id); const some = [mine(approved), mine(laid)].filter(Boolean); laid = null;
+          if (!meta || !some.length || cache && cache.key === keyOf(id, meta.updatedAt, engine, options.left) && cache.state === state) { approved = null; return null; }
+          let is = some.find((x) => /** @type {Quick} */ (x).state === state) || null; approved = null;
+          if (!is) {
+            const file = await model.original(id); const sum = file ? await digest.sha256Hex(file.bytes) : null; if (!sum || await datasets.version(id) !== state) return null;
+            for (const x of some) if (await /** @type {Quick} */ (x).sum === sum) is = x;
+          }
+          if (!is) return null;
+          approved = { id, how, sum: is.sum, meshes: is.meshes, state }; return is.meshes;
+        }
+        if (laid && mine(laid) && laid.bytes === options.bytes) return laid.meshes;
+        const change = modelJoined.of(options.bytes); if (!change || change.id !== id) return null;
+        // What the change was made in is what the meshes before are of: by the file's sum, or the dataset has not altered since they were made.
+        const kept = mine(approved); let base = null;
+        if (kept && await kept.sum === change.was) base = kept.meshes; else if (cache && cache.state === change.state && cache.key === keyOf(id, change.updatedAt, engine, options.left)) base = await cache.meshes;
+        if (!modelJoined.takes(base)) return null;
+        const hidden = new Set(options.left ? options.left.ids : []); const only = change.ids.filter((x) => !hidden.has(x)); let few = null;
+        if (change.file.length && only.length) {
+          few = await indexed(await surfaces.meshed(change.file, id, (/** @type {Uint8Array} */ b) => ifc.meshes(b, { engine: 'ifclite', only, at: base.coordination, signal: options.signal })));
+          if (few.surfaces || few.stats.size && !few.cull) return null;
+        }
+        const meshes = await framed(await modelJoined.joined(base, change.ids, few)); laid = { id, how, bytes: options.bytes, sum: change.sum, meshes }; return meshes;
+      } catch (err) { if (err && /** @type {any} */ (err).name === 'AbortError') throw err; D.log('model-draw', 'a change was not drawn by its parts', err); return null; }
+    }
+    /** Meshes with the box around them and what the camera aims at. @param {any} m */
+    async function framed(m) {
+      const box = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }; const pace = turns.pace();
+      for (const s of m.stats.values()) for (let k = 0; k < 3; k++) { if (s.min[k] < box.min[k]) box.min[k] = s.min[k]; if (s.max[k] > box.max[k]) box.max[k] = s.max[k]; }
+      if (pace.due()) await pace.rest();
+      return Object.assign(m, { box, focus: await turns.through(focusing(m.stats, box)) });
     }
     /** The meshes on their way, for one more who waits; the meshing stops when all who can stop have, and nobody else waits. */
     async function shared(entry, signal) {
@@ -116,11 +166,12 @@
     }
     /** Whether the triangles of a dataset are kept here. @param {string} id */
     const keeps = (id) => !!cache && cache.key.startsWith(id + '|');
+    /** @param {string[]} ids */ const dropQuick = (ids) => { if (laid && ids.includes(laid.id)) laid = null; if (approved && ids.includes(approved.id)) approved = null; };
     // They go with the dataset, when it is removed and when it is let go of after it was left: a large model's are hundreds of megabytes.
-    datasets.subscribe((/** @type {string} */ type, /** @type {any} */ x) => { if ((type === 'deleted' || type === 'trashed') && x && (x.ids || [x.id]).some(keeps)) cache = null; });
-    leftOpen.onGone((/** @type {string} */ id) => { if (keeps(id)) cache = null; });
+    datasets.subscribe((/** @type {string} */ type, /** @type {any} */ x) => { if ((type === 'deleted' || type === 'trashed') && x && (x.ids || [x.id]).some(keeps)) cache = null; if (type === 'deleted' || type === 'trashed') dropQuick(x && (x.ids || [x.id])); });
+    leftOpen.onGone((/** @type {string} */ id) => { if (keeps(id)) cache = null; dropQuick([id]); });
     /** Forget the kept meshes (whatever they are of); a glTF worker runs only once its group has loaded. */
-    function clearCache() { cache = null; ifc.terminate(); if (D.has('engines/gltf')) D.require('engines/gltf').terminate(); }
+    function clearCache() { cache = null; laid = null; approved = null; ifc.terminate(); if (D.has('engines/gltf')) D.require('engines/gltf').terminate(); }
 
     /**
      * Details and culling on the graphics card (PLAN AJ): every element's bounding sphere in a float texture, read in the vertex
@@ -154,7 +205,7 @@
         data[o] = (a[0] + b[0]) / 2; data[o + 1] = (a[1] + b[1]) / 2; data[o + 2] = (a[2] + b[2]) / 2;
         data[o + 3] = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 2;
       }
-      return { data, width: CULL_WIDTH, height: rows };
+      return { data, width: CULL_WIDTH, height: rows, count };
     }
 
 
@@ -181,10 +232,7 @@
       if (pace.due()) await pace.rest();
       let triangles = 0; let points = 0;
       for (const b of m.batches) { if (b.points) points += b.index.length; else triangles += b.index.length / 3; }
-      const box = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
-      for (const s of statsById.values()) for (let k = 0; k < 3; k++) { if (s.min[k] < box.min[k]) box.min[k] = s.min[k]; if (s.max[k] > box.max[k]) box.max[k] = s.max[k]; }
-      if (pace.due()) await pace.rest();
-      const focus = await turns.through(focusing(statsById, box));
+      const { box, focus } = await framed({ stats: statsById });
       if (pace.due()) await pace.rest();
       const cull = await turns.through(cullSpheres(m));
       return { batches: m.batches, byElement, stats: statsById, elements: m.elements, triangles, points, box, focus, coordination: m.coordination || null, cull, surfaces: m.surfaces || null, failed: m.failed || [], filled: m.filled || 0 };
@@ -554,7 +602,7 @@
      */
     async function render(container, def, options = {}) {
       const THREE = await ensureThree();
-      const read = (await def.meshes) || await meshesOf(def.datasetId, { onProgress: options.onProgress, bytes: def.bytes || null, gltf: def.gltf || null, signal: options.signal, left: def.left || null });
+      const read = (await def.meshes) || await meshesOf(def.datasetId, { onProgress: options.onProgress, bytes: def.bytes || null, quick: !!def.quick, gltf: def.gltf || null, signal: options.signal, left: def.left || null });
       // Reading the meshes ends in a turn of its own (P-1906).
       await turns.next();
       // The view's own shallow copy: the storeys drawn apart (setApart) have other positions than the meshes read, which others share.
