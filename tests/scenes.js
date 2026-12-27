@@ -480,6 +480,14 @@
         await s.mode('inhamta'); await shot('kallorna', { before: sheet });
         for (const id of ['paste', 'url', 'opencde', 'mobile', 'database', 'bridge', 'neo4j', 'catalog', 'apifile', 'geodata', 'owngeodata', 'geoportal', 'boundaries', 'examples', 'samplemodels', 'guides']) { D.shell.store.set({ pendingImportSource: id }); await wait(900); await shot(id); }
       } },
+      { name: 'gang-rita', widths: [390], async run() {
+        await s.app(); await s.mode('rita'); await shot('fragan'); const ds = await s.house(); const wall = Number((await D.require('data/model').rowsOf(ds.id, "select id from data where typ like 'IfcWall%' order by id"))[0].id); await s.draw(ds); await storey(); await shot('planen');
+        const items = (name) => D.shell.el.querySelector(`[data-model-tools-group="${name}"]`).items().flatMap((x) => [x].concat(x.items || [])); const taken = async (name) => { items('build').find((x) => x.id === name).onSelect(); await wait(700); };
+        const menu = (label) => async () => { const b = Array.from(D.shell.el.querySelectorAll('.dm-toolrow button')).find((x) => x.getClientRects().length && (x.textContent.trim() || x.getAttribute('aria-label') || '').startsWith(label)); if (b) { b.click(); await wait(400); } }; const shut = () => { for (const x of document.querySelectorAll('.dm-menu')) x.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); };
+        for (const [id, label] of [['meny-lagg-till', 'Lägg till'], ['meny-andra', 'Ändra'], ['meny-visa', 'Visa'], ['meny-data', 'Data']]) { await shot(id, { before: menu(label) }); shut(); }
+        for (const name of ['wall', 'door', 'roof', 'stair', 'space']) { await taken(name); await shot('verktyg-' + name); }
+        await s.draw(ds, [wall]); await storey(); await shot('vagg-vald');
+      } },
       { name: 'gang-hantera', widths: [390], async run() {
         const ds = await s.table(); const model = await s.house(); const sheet = async () => { const b = D.shell.panelToggles.left.querySelector('button'); if (innerWidth < 760 && D.shell.el.getAttribute('data-left') === 'closed') { b.click(); await wait(300); } };
         await s.mode('hantera', ds); await shot('tabell'); await shot('tradet', { before: sheet }); for (const [id, tab] of [['kolumner', 'columns'], ['harkomst', 'provenance'], ['kommentarer', 'comments'], ['portal', 'describe'], ['historik', 'log']]) { D.shell.store.set({ datasetTab: tab, selectedId: ds.id }); await wait(200); D.shell.store.set({ selectedId: null }); D.shell.store.set({ datasetTab: tab, selectedId: ds.id }); await wait(900); await shot(id); }
