@@ -107,6 +107,16 @@
     } finally { await g.leave(); }
     return `${innerWidth} px`;
   }, 60000);
+  test('inhamta: the open APIs asked for before the sources are read show them, with the countries, once they are', async (assert) => {
+    const connectors = D.require('api/connectors'); const list = connectors.list; let go = () => {}; const held = new Promise((r) => { go = () => r(null); }); connectors.list = async () => { await held; return list(); };
+    const g = await D.require('tests/gang').start();
+    try {
+      if (g.shell.store.get().mode !== 'inhamta') await g.mode('inhamta'); g.shell.store.set({ pendingImportSource: 'catalog' });
+      const page = await waitFor(() => g.shell.el.querySelector('.dm-center [data-api-catalog]'), 20000, 'the page'); assert.equal(page.textContent.trim(), t('common.loading'), 'it says that it reads'); assert.equal(g.shell.el.querySelectorAll('.dm-center [data-catalog]').length, 0);
+      connectors.list = list; go(); await waitFor(() => g.shell.el.querySelector('.dm-center [data-catalog]') && g.shell.el.querySelector('.dm-center button.dm-chip'), 5000, 'the sources and their countries');
+    } finally { connectors.list = list; go(); await g.leave(); }
+    return 'ok';
+  }, 60000);
   test('inhamta: a source pressed while a file is taken in lets it be taken in with the choices made', async (assert) => {
     const g = await D.require('tests/gang').start(); const importer = D.require('io/import'); const run = importer.run; const datasets = D.require('data/datasets'); let go = () => {}; const made = [];
     try {
