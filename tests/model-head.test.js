@@ -261,6 +261,7 @@
         await shell.activate('hantera'); shell.store.set({ selectedId: meta.id, openElement: { datasetId: meta.id, id: walls[0] } }); await shell.activate(mode);
         await waitFor(() => names()[0] === 'element' && part('shape') && names().includes('heavy'), 30000, 'the wall first in ' + mode, () => names().join(', ')); const got = names(); const from = got.findIndex((x) => OF_MODEL.includes(x));
         assert.ok(from > 2 && got.slice(from).every((x) => OF_MODEL.includes(x)) && got.at(-1) === 'ai' && got.includes('model') && got.includes('view'), mode + ': ' + got.join(', '));
+        shell.showInspector(); // a drawer in a narrow window
         // What is seen, pressed with Tab and read aloud has one order. A section that has nothing to say of this wall is not drawn.
         const heads = Array.from(/** @type {Element} */ (/** @type {Element} */ (right.querySelector('[data-ai-section]')).parentElement).querySelectorAll(':scope > dm-collapsible > details > summary')).filter((x) => x.getClientRects().length); const tops = heads.map((x) => x.getBoundingClientRect().top);
         assert.ok(tops.length > 5 && tops.every((y, i) => !i || y > tops[i - 1]) && heads.every((x) => { /** @type {HTMLElement} */ (x).focus(); return document.activeElement === x; }), `the same order to the eye and the keyboard: ${tops.map(Math.round).join(', ')}`); said.push(mode + ': ' + got.join(' '));

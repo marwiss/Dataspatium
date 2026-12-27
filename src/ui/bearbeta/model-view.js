@@ -5321,6 +5321,12 @@
         const asked = toolAsked && toolSection ? toolSection : fresh || (aiAsked && aiShown ? askAi : null); toolAsked = false; aiAsked = false;
         // And one opened under the others, below what is seen (G418): a third of the inspector of it, or all of a short one, is in sight.
         if (asked) { const at = asked.getBoundingClientRect(); const seen = slots.right.getBoundingClientRect(); if (at.top < seen.top || at.top + Math.min(at.height, seen.height / 3) > seen.bottom) asked.scrollIntoView({ block: 'start' }); }
+        // Fråga AI is the last section and grows a moment after it is opened: it is kept in sight that long, unless the person scrolls.
+        if (asked && asked === askAi && ai) {
+          const el = ai.el; const pane = slots.right; const grown = new ResizeObserver(() => { if (el.isConnected) (el.closest('[data-ai-section]') || el).scrollIntoView({ block: 'start' }); });
+          const stop = () => { grown.disconnect(); pane.removeEventListener('wheel', stop); pane.removeEventListener('pointerdown', stop); };
+          grown.observe(el); pane.addEventListener('wheel', stop, { passive: true }); pane.addEventListener('pointerdown', stop); setTimeout(stop, 800);
+        }
         if (compare) compare.followChosen();
         if (strip && strip.view.follow) strip.view.follow();
         // The form stands at the inspector's top, but is asked for further down (Helhet), or in Struktur while the inspector is shut.
