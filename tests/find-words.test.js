@@ -133,4 +133,48 @@
     } finally { i18n.setLanguage(was, { persist: false }); }
     return 'ok';
   });
+
+  test('find words: mäta finds Mät, and a short word finds no tool by the middle of Modellera, Model or Modell that all of them begin with (P-3151)', async (assert) => {
+    const score = D.require('ui/command-palette').score; const mv = D.require('ui/bearbeta/model-view'); const was = i18n.language(); const said = [];
+    try {
+      for (const [lang, short, measure] of [['sv', ['el', 'de', 'ode'], ['mäta', 'mät', 'avstånd']], ['en', ['de', 'od', 'el'], ['measure', 'distance']], ['de', ['el', 'od', 'de'], ['messen', 'abstand']]]) {
+        await D.ensure(['i18n-' + lang]).catch(() => {}); await i18n.loadLanguage(lang); assert.ok(i18n.setLanguage(lang, { persist: false }) && i18n.language() === lang, lang);
+        const cmds = mv.paletteTools(''); const lead = t('model.edit.palette', { tool: '' }).trim(); const answers = (/** @type {string} */ q) => cmds.map((/** @type {any} */ c) => ({ c, s: score(c, q) })).sort((/** @type {any} */ a, /** @type {any} */ b) => b.s - a.s);
+        for (const q of short) {
+          const named = answers(q).filter((/** @type {any} */ x) => x.s >= 100);
+          const wrong = named.filter((/** @type {any} */ x) => { const name = x.c.label.slice(lead.length).toLowerCase(); return !name.includes(q) && !x.c.words.some((/** @type {string} */ w) => w.toLowerCase().includes(q)); }).map((/** @type {any} */ x) => x.c.label);
+          assert.equal(wrong.length, 0, `${lang} ${q}: ${wrong.length} of ${cmds.length}, ${wrong.slice(0, 3).join(', ')}`); said.push(`${lang} ${q} ${named.length}`);
+        }
+        for (const q of measure) assert.equal(answers(q)[0].c.id, 'model-tool:measure', `${lang} ${q}: ${answers(q)[0].c.label}`);
+        // What they begin with still finds them all, whole or begun, and with the tool's own name after it.
+        for (const q of [lead.replace(':', ''), lead.slice(0, 3)]) assert.ok(answers(q).every((/** @type {any} */ x) => x.s >= 100), lang + ' ' + q);
+        assert.equal(answers(`${lead.replace(':', '')} ${t('model.edit.tool.wall')}`)[0].c.id, 'model-tool:wall', lang);
+      }
+    } finally { i18n.setLanguage(was, { persist: false }); }
+    return said.join(', ');
+  }, 60000);
+
+  /** The words of the map of the functions (P-3147). */
+  const EVERYDAY = ['räkna ihop', 'medelvärde', 'summa', 'dubbletter', 'slå ihop', 'ta bort rad', 'filtrera', 'sortera', 'ny kolumn', 'byt namn', 'excel', 'pdf', 'skriva ut', 'ritning', 'plan', 'snitt', 'fasad', 'mäta', 'avstånd', 'area', 'rumsarea', 'bta', 'mängder', 'kostnad', 'klimat', 'energi', 'krock', 'jämför', 'ändringar', 'regler', 'bygglov', 'ids', 'ärende', 'bcf', 'karta', 'adress', 'koordinater', 'sweref', 'höjd', 'terräng', 'vägg', 'dörr', 'fönster', 'tak', 'trappa', 'golv', 'altan', 'rum', 'möbler', 'rör', 'kanal', 'el', 'våning', 'dölj', 'ångra', 'historik', 'säkerhetskopia', 'papperskorg', 'dela', 'mejla', 'telefon', 'språk', 'mörkt', 'textstorlek', 'hjälp', 'kurs', 'ai', 'fråga ai', 'server', 'logga in', 'python', 'sql', 'import', 'diagram', 'dashboard', 'rapport', 'mall', 'flöde', 'schema', 'tidplan', 'kalkyl', 'underhåll', 'loggbok', 'brand', 'ljud', 'sol', 'ventilation', 'armering', 'punktmoln', 'foto', 'dwg', 'dxf', 'revit', 'landxml', 'geopackage', 'radon', 'export', 'spara'];
+  test('find words: the answers of the palette to 98 everyday words with a model open are those it had, but for what stood in the middle of the group\'s name (P-3151)', async (assert) => {
+    const p = await D.require('tests/person').start(); let id = '';
+    try {
+      const meta = await D.require('io/import').run(D.require('tests/fixtures/ifc').ifcFile({ walls: 1 }), { format: 'model' }, null, 'Huset'); id = meta.id; const store = p.shell.store;
+      await until(() => store.get().datasets.some((/** @type {any} */ d) => d.id === id), 'the model listed'); store.set({ selectedId: id }); p.shell.activate('bearbeta');
+      let all = /** @type {any[]} */ ([]); for (let i = 0; i < 300 && !all.some((c) => c.id.startsWith('model-head:')); i++) { await new Promise((r) => setTimeout(r, 200)); all = await p.shell.palette.collect(); }
+      assert.ok(all.some((c) => c.id.startsWith('model-head:')) && all.some((c) => c.id === 'model-tool:measure'), 'the model\'s commands');
+      const find1 = (/** @type {any[]} */ cmds, /** @type {string} */ q) => { const s = find.sift(cmds.map((c) => find.rank(q, { name: c.label, lead: c.lead, words: c.words, more: [c.hint || ''].concat(c.keywords || []).join(' ') }))); return cmds.map((c, i) => ({ c, s: s[i] })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s || Number(!!a.c.off) - Number(!!b.c.off)); };
+      const before = all.map((c) => Object.assign({}, c, { lead: '', words: c.id === 'model-tool:measure' ? (c.words || []).filter((/** @type {string} */ w) => w !== 'mäta') : c.words })); let changed = 0;
+      for (const q of EVERYDAY) {
+        const was = find1(before, q); const now = find1(all, q); const wasIds = was.map((x) => x.c.id); const nowIds = now.map((x) => x.c.id);
+        const lost = was.filter((x) => !nowIds.includes(x.c.id)); const come = now.filter((x) => !wasIds.includes(x.c.id));
+        if (!lost.length && !come.length && wasIds.join() === nowIds.join()) continue;
+        changed++; console.log(`DATASPATIUM-LOG: answers | ${q}: ${was.length} -> ${now.length}; gone ${lost.length}; new ${come.map((x) => x.c.label).join(', ') || '-'}; first ${was.slice(0, 3).map((x) => x.c.label).join(', ')} -> ${now.slice(0, 8).map((x) => x.c.label).join(', ')}; kept in the order ${wasIds.filter((x) => nowIds.includes(x)).join() === nowIds.join()}`);
+        for (const x of lost) { const rest = x.c.label.slice(String(x.c.lead || '').length).toLowerCase(); assert.ok(x.c.lead && q.split(' ').some((w) => x.c.lead.toLowerCase().includes(w) && !rest.includes(w) && !(x.c.words || []).some((/** @type {string} */ y) => y.toLowerCase().includes(w))), `${q} still finds ${x.c.label}`); }
+        for (const x of come) assert.ok(q === 'mäta' && x.c.id === 'model-tool:measure', `${q} finds ${x.c.label} anew`);
+      }
+      if (sv()) assert.equal(find1(all, 'mäta')[0].c.id, 'model-tool:measure', 'mäta finds Mät first');
+      return `${EVERYDAY.length} words among ${all.length} commands, ${changed} answered otherwise`;
+    } finally { await p.leave(); if (id) await datasets.remove(id).catch(() => {}); }
+  }, 180000);
 })();

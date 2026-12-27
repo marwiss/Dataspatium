@@ -3,7 +3,7 @@
 /**
  * Command palette (Ctrl+K): one search box for modes, datasets, charts, dashboards and actions. Modes
  * contribute commands through providers registered with `register(() => commands)`; a command is
- * `{id, label, hint?, group?, icon?, keywords?, words?, place?, run}` (`words`: people's own words for it, `place`: among the most common; ui/find-words). Recently run commands float to the top. A command that cannot be used now has
+ * `{id, label, hint?, group?, icon?, keywords?, words?, lead?, place?, run}` (`words`: people's own words for it, `lead`: the group's name its label begins with, `place`: among the most common; ui/find-words). Recently run commands float to the top. A command that cannot be used now has
  * `off`, the reason in words, in place of being left out (P-915): it is listed grey with the reason, after the others, and does not run.
  */
 (function () {
@@ -15,7 +15,7 @@
     const MAX = 40;
 
     /** What a command answers to what is written (ui/find-words): its name, people's own words for it, and the explanation. */
-    const answer = (/** @type {any} */ cmd, /** @type {string} */ query) => findWords.rank(query, { name: cmd.label, words: cmd.words, more: [cmd.hint || ''].concat(cmd.keywords || []).join(' ') });
+    const answer = (/** @type {any} */ cmd, /** @type {string} */ query) => findWords.rank(query, { name: cmd.label, lead: cmd.lead, words: cmd.words, more: [cmd.hint || ''].concat(cmd.keywords || []).join(' ') });
     /** Match score: 0 = no match; prefix of the label beats a word start, which beats any substring. */
     function score(cmd, query) { return String(query || '').trim() ? answer(cmd, query).score : 1; }
 

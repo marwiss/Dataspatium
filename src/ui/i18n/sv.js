@@ -583,7 +583,7 @@
     'find.tool.rotate': 'snurra',
     'find.tool.delete': 'radera, slänga',
     'find.tool.array': 'kopiera flera',
-    'find.tool.measure': 'avstånd, hur bred, hur lång, bredd, höjd, längd, måttband',
+    'find.tool.measure': 'mäta, avstånd, hur bred, hur lång, bredd, höjd, längd, måttband',
     'find.tool.walldims': 'mått, måttsättning',
     'find.tool.batch': 'tjocklek, ändra flera',
     'find.tool.pipe': 'vatten, avlopp, ventilation, vvs',

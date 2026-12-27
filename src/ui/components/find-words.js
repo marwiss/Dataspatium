@@ -23,19 +23,21 @@
      * How well something answers what is written: 0 when a word is found nowhere. The name's own beginning beats a word in it, which
      * is worth as much as one of people's own words; a word inside another beats the explanation. What is found by name or people's
      * words for every word written (`named`) stands before what needs its explanation (P-2992); there a word's beginning beats its middle.
-     * @param {string} query @param {{name: string, words?: string[], more?: string}} thing
+     * The group's name that a command's begins with (`lead`, "Modellera: ") is found by its beginning only: el is in the middle of it (P-3151).
+     * @param {string} query @param {{name: string, lead?: string, words?: string[], more?: string}} thing
      * @returns {{score: number, by: string[], named: boolean}} by: people's words it was found by, when what was written is not in what is read
      */
     function rank(query, thing) {
       const name = low(thing.name); const more = low(thing.more); const words = (thing.words || []).map(low);
+      const lead = low(thing.lead); const own = lead && name.startsWith(lead) ? name.slice(lead.length) : name;
       const by = /** @type {string[]} */ ([]); let score = 0; let named = true;
       const typed = low(query).trim(); const tokens = typed.split(/\s+/).filter(Boolean);
       for (const w of tokens) {
-        const own = words.some((x) => starts(x, w)); const within = words.some((x) => x.includes(w));
-        const s = name.startsWith(w) ? 4 : starts(name, w) || own ? 3 : name.includes(w) || within ? 2 : starts(more, w) ? 1 : more.includes(w) ? 0.5 : 0;
+        const said = words.some((x) => starts(x, w)); const within = words.some((x) => x.includes(w));
+        const s = name.startsWith(w) ? 4 : starts(name, w) || said ? 3 : own.includes(w) || within ? 2 : starts(more, w) ? 1 : more.includes(w) ? 0.5 : 0;
         if (!s) return { score: 0, by: [], named: false };
         score += s; if (s < 2) named = false;
-        if (!name.includes(w) && !more.includes(w)) {
+        if (!starts(name, w) && !own.includes(w) && !more.includes(w)) {
           // The phrase with most of what was written says it best.
           const best = (thing.words || []).filter((x) => low(x).includes(w)).sort((a, b) => tokens.filter((k) => low(b).includes(k)).length - tokens.filter((k) => low(a).includes(k)).length)[0];
           if (best && !by.includes(best)) by.push(best);

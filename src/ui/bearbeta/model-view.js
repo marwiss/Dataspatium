@@ -1815,7 +1815,7 @@
       /**
        * The modelling tools in the command palette (Ctrl+K, G9): one command per tool, grouped as in the strip, which opens the tools
        * when they are closed and chooses the tool; what cannot be used now has `off`, the reason (P-915).
-       * @returns {Array<{id: string, label: string, hint: string, group: string, icon: string, keywords: string[], run: () => void}>}
+       * @returns {Array<{id: string, label: string, hint: string, group: string, icon: string, keywords: string[], lead?: string, run: () => void}>}
        */
       function commands() {
         if (!ds || !slots) return [];
@@ -1827,15 +1827,15 @@
         // The head's groups (G8) as commands too, "Visa: Snitt", so that each is found by its name (G9).
         const menuMod = D.require('ui/menu');
         const grouped = head.groups.flatMap((g) => menuMod.itemsOf(g.buttons).filter((it) => !it.separator).map((it, i) => ({
-          id: `model-head:${g.id}:${it.id || i}`, label: t('model.head.palette', { group: g.label, action: it.label }), hint: it.tip || '', off: it.disabled ? it.off || t(plan ? 'palette.off.3d' : 'palette.off.loading') : '',
+          id: `model-head:${g.id}:${it.id || i}`, label: t('model.head.palette', { group: g.label, action: it.label }), lead: t('model.head.palette', { group: g.label, action: '' }), hint: it.tip || '', off: it.disabled ? it.off || t(plan ? 'palette.off.3d' : 'palette.off.loading') : '',
           group: t('palette.group.model'), icon: it.icon || 'box', keywords: [g.label], run: () => { if (it.onSelect) it.onSelect(); },
-        }))).concat(looking() ? head.groups.flatMap((g) => menuMod.itemsOf(g.away).map((it) => { const id = `model-head:${g.id}:${it.id}`; return { id, label: t('model.head.palette', { group: g.label, action: it.label }), hint: t('rita.open.tip'), off: '', group: t('palette.group.model'), icon: it.icon || 'box', keywords: [g.label], run: () => toRita({ command: id }) }; })) : []);
+        }))).concat(looking() ? head.groups.flatMap((g) => menuMod.itemsOf(g.away).map((it) => { const id = `model-head:${g.id}:${it.id}`; return { id, label: t('model.head.palette', { group: g.label, action: it.label }), lead: t('model.head.palette', { group: g.label, action: '' }), hint: t('rita.open.tip'), off: '', group: t('palette.group.model'), icon: it.icon || 'box', keywords: [g.label], run: () => toRita({ command: id }) }; })) : []);
         // Välj lika for the element chosen (B-143: Söka's "select all instances" among the actions): the same class, type, material or storey.
         const similar = facts().geometry !== 'server' ? [['class', 'model.similar.class'], ['type', 'model.similar.type'], ['material', 'model.similar.material'], ['container', 'model.similar.container']].map(([by, key]) => ({
-          id: 'model-similar:' + by, label: t('model.head.palette', { group: t('model.similar'), action: t(key) }), hint: t('model.similar.tip'), off: s.selected ? '' : t('palette.off.element'),
+          id: 'model-similar:' + by, label: t('model.head.palette', { group: t('model.similar'), action: t(key) }), lead: t('model.head.palette', { group: t('model.similar'), action: '' }), hint: t('model.similar.tip'), off: s.selected ? '' : t('palette.off.element'),
           group: t('palette.group.model'), icon: 'copy', keywords: [t('model.similar')], run: () => { selectSimilar(/** @type {any} */ (by)).catch((err) => D.require('ui/overlays').failed(shell, err)); },
         })) : [];
-        const object = options.draw && facts().geometry !== 'server' ? [{ id: 'model-object', label: t('model.head.palette', { group: t('object.tab'), action: t('object.open') }), hint: t('object.open.tip'), off: s.selected ? '' : t('palette.off.element'), group: t('palette.group.model'), icon: 'shapes', keywords: [t('object.tab'), t('object.parts')], run: () => openObject(Number(s.selected)) }] : [];
+        const object = options.draw && facts().geometry !== 'server' ? [{ id: 'model-object', label: t('model.head.palette', { group: t('object.tab'), action: t('object.open') }), lead: t('model.head.palette', { group: t('object.tab'), action: '' }), hint: t('object.open.tip'), off: s.selected ? '' : t('palette.off.element'), group: t('palette.group.model'), icon: 'shapes', keywords: [t('object.tab'), t('object.parts')], run: () => openObject(Number(s.selected)) }] : [];
         return tools.concat(object, grouped, similar);
       }
       /** The line that says what to do next at the bottom of the view's pane (F585 d). */
@@ -6497,7 +6497,7 @@
     /** The modelling tools as commands of the palette, without a view to use them in: `off` says what is missing (P-915). @param {string} off @returns {any[]} */
     function paletteTools(off) {
       const mt = D.require('ui/bearbeta/model-tools'); const keys = D.require('ui/bearbeta/model-keys').KEYS;
-      return mt.GROUPS.flatMap(([group, names]) => names.map((name) => ({ id: 'model-tool:' + name, label: t('model.edit.palette', { tool: t('model.edit.tool.' + name) }), hint: t('model.edit.tool.' + name + '.tip'), off,
+      return mt.GROUPS.flatMap(([group, names]) => names.map((name) => ({ id: 'model-tool:' + name, label: t('model.edit.palette', { tool: t('model.edit.tool.' + name) }), lead: t('model.edit.palette', { tool: '' }), hint: t('model.edit.tool.' + name + '.tip'), off,
         group: t('palette.group.model'), icon: mt.ICONS[name], words: D.require('ui/find-words').of('tool', name), keywords: [t('model.edit.group.' + group), t('model.edit.tools'), keys[name] || ''] })));
     }
     return { create, subViews, paletteTools };
