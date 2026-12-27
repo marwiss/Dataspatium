@@ -30,9 +30,10 @@
   }
 
   step('Länka en fil på datorn', async (assert, g) => {
-    await drop(g, [csv('forsta.csv', 'a;b\n1,5;x\n')]); await ready(g); g.say('the first: ' + g.read()); await g.press(t('common.back')); g.say('back: ' + g.read());
+    await drop(g, [csv('forsta.csv', 'a;b\n1,5;x\n')]); await ready(g); g.say('the first: ' + g.read());
     return picked(csv('andra.csv', 'kommun;invånare\nLuleå;79000\n'), async () => {
-      await g.press(t('linked.pick')); await ready(g); const names = nameField(g); g.say('linked: ' + names + ' || ' + g.read()); assert.ok(/andra/.test(names) && !/forsta/.test(names), names);
+      // Offered where the browser can link a file: Firefox has it from the test, so the page is drawn after.
+      await g.press(t('common.back')); g.say('back: ' + g.read()); await g.press(t('linked.pick')); await ready(g); const names = nameField(g); g.say('linked: ' + names + ' || ' + g.read()); assert.ok(/andra/.test(names) && !/forsta/.test(names), names);
       const n = g.shell.store.get().datasets.length; await g.press(t('common.import')); await waitFor(() => g.shell.store.get().datasets.length > n, 20000, 'it'); const d = g.shell.store.get().datasets[0]; w.at.made.push(d.id); return `${d.name} ${JSON.stringify(d.source)}`;
     });
   });
@@ -78,9 +79,9 @@
   test('inhamta: a file linked after going back from another has its own name and its own reading', async (assert) => {
     const g = await D.require('tests/gang').start(); const made = [];
     try {
-      await drop(g, [csv('forsta.csv', 'a;b\n1,5;x\n')]); await ready(g); await g.press(t('common.back'));
+      await drop(g, [csv('forsta.csv', 'a;b\n1,5;x\n')]); await ready(g);
       await picked(csv('andra.csv', 'kommun;invånare\nLuleå;79000\n'), async () => {
-        await g.press(t('linked.pick')); await ready(g); const names = nameField(g); assert.ok(/andra/.test(names) && !/forsta/.test(names), names);
+        await g.press(t('common.back')); await g.press(t('linked.pick')); await ready(g); const names = nameField(g); assert.ok(/andra/.test(names) && !/forsta/.test(names), names);
       });
     } finally { await g.leave(); for (const id of made) await D.require('data/datasets').remove(id).catch(() => {}); }
     return 'ok';
