@@ -261,6 +261,18 @@ dm-splitter:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-
 .dm-columns-table td { padding: var(--dm-s-1) var(--dm-s-2); border-bottom: 1px solid var(--dm-border); vertical-align: middle; }
 .dm-columns-table dm-input, .dm-columns-table dm-select { min-width: 120px; }
 .dm-columns-table .dm-num { text-align: right; font-variant-numeric: tabular-nums; }
+/* Datakvalitet where the dialog is narrow (P-3208): each column's figures under its name, with their words, so that nothing lies beside the dialog. */
+.dm-profile-fit { container-type: inline-size; }
+@container (max-width: 560px) {
+  .dm-profile-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .dm-profile-table, .dm-profile-table tbody { display: block; }
+  .dm-profile-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: var(--dm-s-1) var(--dm-s-3); padding: var(--dm-s-2) 0; border-bottom: 1px solid var(--dm-border); }
+  .dm-profile-table td { min-width: 0; padding: 0; border: 0; text-align: left; overflow-wrap: anywhere; }
+  .dm-profile-table td:not(.dm-num) { grid-column: 1 / -1; }
+  .dm-profile-table td:empty { display: none; }
+  .dm-profile-table td[data-label]::before { content: attr(data-label) ': '; color: var(--dm-text-muted); font-size: var(--dm-text-xs); }
+  .dm-profile-table li.dm-row { flex-wrap: wrap; }
+}
 /* The coordination matrix of the clash check: as wide as its files or disciplines need, their names as they are written. */
 .dm-clash-matrix { flex: 0 0 auto; max-width: 100%; overflow-x: auto; }
 .dm-clash-matrix .dm-columns-table { width: auto; }

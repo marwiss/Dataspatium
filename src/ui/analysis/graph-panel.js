@@ -123,6 +123,8 @@
         } catch (err) {
           s.result = null; s.error = String((err && err.message) || err);
         }
+        // Another graph was chosen meanwhile: the answer is not its.
+        const now = selected(); if (!now || now.id !== ds.id) { s.result = null; s.error = ''; }
         s.busy = false; renderCypher();
       }
 
@@ -173,13 +175,12 @@
       async function runTool() {
         const ds = selected(); if (!usable(ds) || s.busy) return;
         s.busy = true; s.error = ''; renderFields();
-        const my = ++seq;
+        // The answer belongs to the graph and the tool it was asked of: with another open by now it is let go.
+        const tool = s.tool; const still = () => { const now = selected(); return s.tool === tool && !!now && now.id === ds.id; };
         try {
           const out = await compute(ds);
-          if (my !== seq) return;
-          s.result = out;
-          s.resultKey = contentKey();
-        } catch (err) { s.result = null; s.error = String((err && err.message) || err); }
+          if (still()) { s.result = out; s.resultKey = contentKey(); }
+        } catch (err) { if (still()) { s.result = null; s.error = String((err && err.message) || err); } }
         s.busy = false; renderFields(); renderResult();
       }
       /** The columns of the tools' results as they are read; the names stay those that SQL and R use. */

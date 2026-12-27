@@ -98,7 +98,9 @@
           const field = fields.find((f) => f.name === rule.column);
           if (rule.type === 'notnull') { if (field) field.required = true; continue; }
           if (rule.type === 'inset' && field && !field.options.length) field.options = rules.splitValues(rule.values).map((v) => ({ value: v, label: v }));
-          const v = rules.violation(rule, handle.columns, await rules.prepare(rule, handle));
+          // One that takes too long here would hold the phone too: it is tried on the computer, where it is told of.
+          let ready = null; try { ready = await rules.prepare(rule, handle); } catch (/** @type {any} */ err) { if (err.code !== 'slow') throw err; left.push(text); continue; }
+          const v = rules.violation(rule, handle.columns, ready);
           compiled.push({ id: rule.id, text, columns, sql: v.sql, params: v.params });
         }
         return Object.assign(base, { rules: compiled, leftToComputer: left });

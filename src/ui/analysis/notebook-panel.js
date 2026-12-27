@@ -25,13 +25,15 @@
       const cellsEl = h('div', { class: 'dm-nb-cells' });
       const bodyEl = h('div', { class: 'dm-stack dm-nb' }, cellsEl);
 
-      function destroy() { clearTimeout(saveTimer); if (undoToast) undoToast.remove();  editors.clear(); }
+      /** The panel is left: what was typed just now and not saved yet is saved first. */
+      function destroy() { if (saveTimer) changed(true); if (undoToast) undoToast.remove(); editors.clear(); }
       function syncSources() { for (const c of nb.cells) { const ed = editors.get(c.id); if (ed) c.source = ed.value; } }
 
       /** Persist shortly after a change (immediately after runs and structural edits). */
       function changed(immediate = false) {
-        clearTimeout(saveTimer);
+        clearTimeout(saveTimer); saveTimer = 0;
         const doSave = async () => {
+          saveTimer = 0;
           syncSources();
           try { const saved = await notebooks.save(nb); nb.id = saved.id; nb.updatedAt = saved.updatedAt; nb.createdAt = saved.createdAt; showFacts(); if (options.onSaved) options.onSaved(saved); }
           catch (err) { D.require('ui/overlays').failed(options, err); }
@@ -200,7 +202,7 @@
       }
       async function removeNb() {
         if (!(await overlays.dialog.confirm(t('nb.delete.confirm', { name: nb.name }), { okLabel: t('common.delete'), danger: true }))) return;
-        clearTimeout(saveTimer);
+        clearTimeout(saveTimer); saveTimer = 0;
         if (nb.id) await notebooks.remove(nb.id);
         options.log(t('nb.deleted'), 'ok');
         options.onDeleted();

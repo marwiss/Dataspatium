@@ -414,11 +414,8 @@
         });
         // What the table now shows can follow to the other modes.
         const useSelection = async () => {
-          const parts = [];
-          const params = [];
-          if (search) { const w = D.require('analysis/search').where(cols, search, []); parts.push(wantsEmpty() ? [`(${w.sql})`].concat(cols.map((c) => `"${c.name.replace(/"/g, '""')}" is null`)).join(' or ') : w.sql); params.push(...w.params); }
-          if (listWhere) { parts.push(listWhere.sql); params.push(...listWhere.params); }
-          const made = await selectionMod.setFromWhere(ds.id, parts.map((p) => `(${p})`).join(' and '), params);
+          let made = null;
+          try { const w = services.datasets.filterSql(await services.datasets.columns(ds.id), { search, nulls: wantsEmpty(), where: listWhere || undefined }); made = await selectionMod.setFromWhere(ds.id, w.sql, w.params); } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); return; }
           ui.toast.show(made ? t('selection.made', { n: i18n.formatNumber(made.rowids.length) }) : t('selection.none'), { kind: made ? 'ok' : 'info' });
           drawTable(current());
         };
@@ -697,7 +694,7 @@
         el.addEventListener('dm-column', (e) => { const key = /** @type {any} */ (e).detail.column.key; if (key === CHANGE_KEY || linked) return; selectedColumn = key; showStats(ds, selectedColumn); shell.showInspector(true); }); // in a narrow window too the answer is seen (P-3183)
         // A schedule's rows are sorted under their headings (data/heading-rows), which is said once per sorting.
         el.addEventListener('dm-sort', (e) => { if (/** @type {any} */ (e).detail.sort && D.require('data/heading-rows').has(el.columns.map((c) => ({ name: c.key })))) shell.log(t('table.sort.headings'), 'info'); });
-        el.addEventListener('dm-cell-commit', (e) => { if (!linked) commitCell(ds, /** @type {any} */ (e).detail); });
+        el.addEventListener('dm-cell-commit', (e) => { if (!linked) commitCell(ds, /** @type {any} */ (e).detail, el); });
         el.addEventListener('dm-row', (e) => {
           const d = /** @type {any} */ (e).detail; rowGone();
           if (d.row && d.row.other) { if (loose && kindView && kindView.showOther) kindView.showOther(d.row.other); return; }
@@ -731,6 +728,9 @@
 
       async function refresh(ds) {
         if (!table || !ds) return;
+        const later = () => { const d = current(); if (d) void refresh(d); };
+        // A cell is written in: the rows stay until it is left.
+        if (table.whenWritten(later)) return;
         stopHits();
         // The rows of the file chosen in Fil (B-199): a list narrows the model's own only.
         const src = table.source || ds.id;
@@ -740,13 +740,15 @@
         // count is there, so that the table stays where it is.
         const target = table; const filter = JSON.stringify([search, where || null]);
         const rounds = (search || where) && all >= rowHits.tuning.from && target.filter !== filter;
-        const asked = { search, nulls: wantsEmpty(), where };
+        const asked = { search, nulls: wantsEmpty(), where }; const listed = listWhere;
+        /** Another table, filter or list came while the counts were on their way. */
+        const passed = () => target !== table || asked.search !== search || listed !== listWhere;
         let cols; let total; let found = null;
         try {
           cols = await services.datasets.columns(src);
           if (!rounds) total = await services.datasets.count(src, asked);
           else {
-            if (target !== table || asked.search !== search) return;
+            if (passed()) return;
             stopHits();
             total = 0;
             found = hits = rowHits.start(src, asked, () => tell(found));
@@ -757,7 +759,7 @@
           return;
         }
         // The user can have left the mode, or written another filter, while the counts were on their way.
-        if (!table || table !== target || asked.search !== search) return;
+        if (!table || passed() || table.whenWritten(later)) return;
         rowIds = new Map();
         target.filter = found ? null : filter;
         const badge = (n) => { target.countBadge.textContent = (asked.search || where) ? t('table.rows.shown', { shown: i18n.formatNumber(n), total: i18n.formatNumber(all || n) }) : t('common.rows', { n: i18n.formatNumber(n) }); };
@@ -826,6 +828,8 @@
           // The row is the last one, unless a filter hides it.
           const n = search || listWhere ? 0 : await services.datasets.count(ds.id, {});
           if (table && n) table.selectRow(n - 1, true);
+          // An empty row is seldom among those filtered: said, or it would be added again and again.
+          if (search || listWhere) ui.toast.show(t('bearbeta.row.added.hidden'), { kind: 'info', timeout: 9000, action: { label: t('dash.filter.clear'), onClick: async () => { search = ''; activeList = null; listWhere = null; usingSelection = false; const d = current(); if (!d || d.id !== ds.id) return; await renderTable(d); const all = await services.datasets.count(ds.id, {}); if (table && all) table.selectRow(all - 1, true); } } });
         } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
         updateUndo();
       }
@@ -859,18 +863,19 @@
         rowGone(); updateUndo();
       }
 
-      async function commitCell(ds, detail) {
+      /** @param {any} ds @param {any} detail @param {any} from the table written in: another can stand there when the value is kept */
+      async function commitCell(ds, detail, from) {
         const rowid = rowIds.get(detail.rowIndex);
         if (rowid === undefined) return;
         try {
           const result = await recipes.apply(ds.id, 'edit_cell', { rowid, column: detail.column.key, value: detail.value });
-          if (table) table.setCell(detail.rowIndex, detail.colIndex, result.value);
+          if (table === from) table.setCell(detail.rowIndex, detail.colIndex, result.value);
           // The figures shown are of the values as they are now (P-2381); a value may also bring its row in or out of the filter.
-          if (statsOf && showTable) void showStats(ds, statsOf.column, true);
+          if (table === from && statsOf && showTable) void showStats(ds, statsOf.column, true);
           shell.log(t('bearbeta.cell.saved', { column: detail.column.key }), 'ok');
         } catch (err) {
           ui.toast.show(String((err && err.message) || err), { kind: 'error' });
-          if (table) table.setCell(detail.rowIndex, detail.colIndex, detail.original);
+          if (table === from) table.setCell(detail.rowIndex, detail.colIndex, detail.original);
         }
         updateUndo();
       }

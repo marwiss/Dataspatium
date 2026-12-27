@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/rules', ['data/datasets', 'data/profile'], (datasets, profile) => {
+  D.define('data/rules', ['data/datasets', 'data/profile', 'analysis/regex', 'engines/sqlite'], (datasets, profile, regex, sqlite) => {
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
     const TYPES = ['notnull', 'unique', 'range', 'inset', 'not_in', 'regex', 'format', 'length', 'whitespace', 'parsable', 'identifier', 'compare', 'reference', 'completeness', 'outliers', 'sql'];
     /** Ready-made patterns for the format rule (JavaScript regular expressions, as in the regex rule). */
@@ -30,6 +30,8 @@
     const ID_KINDS = ['se_pnr', 'se_orgnr', 'no_fnr', 'dk_cpr', 'fi_hetu', 'is_kt', 'de_idnr', 'de_stnr', 'de_svnr'];
     const OPERATORS = { lt: '<', le: '<=', eq: '=', ne: '!=', ge: '>=', gt: '>' };
     const PARSERS = { number: 'dm_parse_number(%s, NULL)', integer: 'dm_parse_number(%s, NULL)', date: 'dm_parse_date(%s, NULL)', datetime: 'dm_parse_datetime(%s, NULL)', boolean: 'dm_parse_bool(%s)' };
+    /** A value as the text it is known by in another dataset: 180 is the same number whether its column holds whole numbers, decimals or text. @param {string} c */
+    const keyOf = (c) => `case when typeof(${c}) = 'real' and ${c} = round(${c}) and abs(${c}) < 1e15 then cast(cast(${c} as integer) as text) else cast(${c} as text) end`;
     const newId = () => 'rule_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     // Where semicolons or lines part the values, a comma belongs to one of them (1,5; Kungsgatan 5, Umeå).
     const splitValues = (text, numeric = false) => String(text || '').split(/[\n;]/.test(String(text || '')) ? /[\n;]/ : numeric && /,\s/.test(String(text)) ? /,\s+/ : /,/).map((s) => s.trim()).filter(Boolean);
@@ -94,7 +96,7 @@
         }
         case 'identifier': return { sql: `(${filled} and dm_valid_id(${col}, ?) = 0)`, params: [ID_KINDS.includes(rule.kind) ? rule.kind : 'se_pnr'] };
         case 'compare': return { sql: `(${col} is not null and ${q(rule.column2)} is not null and not (${col} ${OPERATORS[rule.operator] || '<='} ${q(rule.column2)}))`, params: [] };
-        case 'reference': return { sql: `(${filled} and cast(${col} as text) not in (select v from temp.${prepared.table}))`, params: [] };
+        case 'reference': return { sql: `(${filled} and ${keyOf(col)} not in (select v from temp.${prepared.table}))`, params: [] };
         case 'completeness': return { sql: `(${col} is null or cast(${col} as text) = '')`, params: [] };
         case 'outliers': return { sql: `(${col} is not null and (${col} < ? or ${col} > ?))`, params: [prepared.low, prepared.high] };
         case 'notnull': return { sql: `(${col} is null or cast(${col} as text) = '')`, params: [] };
@@ -152,16 +154,51 @@
       }
     }
 
+    /** How long a condition in SQL may take over a copy of the dataset, in milliseconds. */
+    const LIMITS = { sql: 10000 };
+    /** What can go on without an end in a condition: a pattern, or a question of its own (WITH RECURSIVE). Others are done after one round of the rows. */
+    const ENDLESS = /regex|select/i;
+    /**
+     * A rule goes along with a dataset that is received and is tried as soon as the table is shown, while a pattern such as (a+)+$ may take
+     * for ever and cannot be stopped where the dataset stands open. So it is tried beside it first (P-3209): a pattern in the matching worker
+     * (analysis/regex), a condition over a copy of the file. What takes too long is ended there, and the dataset, with what is not saved, is
+     * never in it. The answer holds until the content is another. @param {any} rule @param {any} handle
+     */
+    async function endsInTime(rule, handle) {
+      const sql = rule.type === 'sql'; if (sql ? !ENDLESS.test(String(rule.expression || '')) : rule.type !== 'regex') return;
+      const now = datasets.contentMarker(handle.meta.id); const key = JSON.stringify([rule.type, rule.column, sql ? rule.expression : rule.pattern]);
+      if (!handle.tried || handle.tried.content !== now) handle.tried = { content: now, rules: new Map() };
+      const known = handle.tried.rules;
+      if (!known.has(key)) known.set(key, (sql ? overCopy(rule, handle) : regex.guard({ engine: handle.engine }, rule.column, String(rule.pattern || ''), '')).then(() => null, (/** @type {any} */ err) => {
+        if (err && (err.name === 'RegexTimeout' || err.code === 'slow')) return Object.assign(new Error(D.t('rules.err.slow')), { code: 'slow' });
+        known.delete(key); return err;
+      }));
+      const err = await known.get(key); if (err) throw err;
+    }
+    async function overCopy(rule, handle) {
+      const copy = new sqlite.SqliteEngine(); let timer = 0;
+      try {
+        const bytes = await datasets.bytesOf(handle.meta.id); await copy.start(); await copy.open(bytes);
+        await Promise.race([copy.query(`select count(*) from data where ${violation(rule, handle.columns).sql}`, undefined, undefined, undefined, true),
+          new Promise((_ok, no) => { timer = setTimeout(() => no(Object.assign(new Error('slow'), { code: 'slow' })), LIMITS.sql); })]);
+      } finally { clearTimeout(timer); copy.terminate(); }
+    }
+
     /**
      * What a rule needs from the data before it can be checked: a reference rule copies the other dataset's
      * values into a temporary table, an outlier rule computes its limits (mean ± k standard deviations, or
      * the quartiles ± k interquartile ranges).
      */
     async function prepare(rule, handle) {
+      // A condition in SQL goes along with a dataset that is received, and is tried as soon as the table is shown: it is to read, never to change.
+      if (rule.type === 'sql') {
+        try { await endsInTime(rule, handle); await handle.engine.query(`select 1 from data where ${violation(rule, handle.columns).sql} limit 0`, undefined, undefined, undefined, true); }
+        catch (err) { throw /DM_READ_ONLY/.test(String((err && err.message) || err)) ? new Error(D.t('rules.err.reads')) : err; }
+      } else await endsInTime(rule, handle);
       if (rule.type === 'reference') {
         const other = await datasets.ensureOpen(rule.dataset);
         if (!other.columns.some((c) => c.name === rule.refColumn)) throw new Error(D.t('op.err.unknown.column', { name: rule.refColumn }));
-        const res = await other.engine.exec(`select distinct cast(${q(rule.refColumn)} as text) from data where ${q(rule.refColumn)} is not null`);
+        const res = await other.engine.exec(`select distinct ${keyOf(q(rule.refColumn))} from data where ${q(rule.refColumn)} is not null`);
         const table = '__dm_ref_' + String(rule.id || 'x').replace(/[^A-Za-z0-9_]/g, '');
         await handle.engine.execMany([`drop table if exists temp.${table}`, `create temp table ${table} (v text primary key)`]);
         const values = res[0] ? res[0].values.map((r) => r[0]) : [];
@@ -303,6 +340,6 @@
       return lines.join('\n') + '\n';
     }
 
-    return { splitValues, TYPES, FORMATS, ID_KINDS, ID_NAME, likelyIdKind, OPERATORS, list, save, add, remove, run, suggest, failingRows, describe, toMarkdown, violation, prepare };
+    return { splitValues, TYPES, FORMATS, ID_KINDS, ID_NAME, likelyIdKind, OPERATORS, list, save, add, remove, run, suggest, failingRows, describe, toMarkdown, violation, prepare, limits: LIMITS };
   });
 })();

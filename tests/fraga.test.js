@@ -73,7 +73,7 @@
       made = await qt.saveAsDataset('Regionsumma');
       assert.equal(made.rowCount, 2);
       // Open in Analysera: the SQL arrives in the SQL console.
-      qt.openInAnalysera();
+      await qt.openInAnalysera();
       await waitFor(() => shell.store.get().mode === 'analysera', 3000, 'Analysera active');
       await waitFor(() => shell.store.get().pendingCode === null, 5000, 'code consumed by Analysera');
       return 'ok';

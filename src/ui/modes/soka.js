@@ -33,9 +33,10 @@
       let run = 0;
       /** @type {{datasetId: string, columns: any[], row: any[]}|null} */
       let hit = null;
-      /** The area searched in, and the rows of each dataset inside it. */
+      /** The area searched in. */
       const place = { type: '' };
-      let placeRows = new Map();
+      /** The datasets that could not be read in the last search. @type {string[]} */
+      let skipped = [];
       /** The tab drawn last: drawn again, it stays where it was scrolled to. */
       let drawn = '';
       let queryInput = null;
@@ -77,11 +78,13 @@
         tabsEl.active = tab;
         tabsEl.addEventListener('dm-change', (e) => { tab = /** @type {CustomEvent} */ (e).detail.id; render(); });
         const at = drawn === tab ? slots.center.scrollTop : 0;
+        // The field written in when the view is drawn again, as when an answer comes, is still the one written in.
+        const inField = tab === 'sok' && queryInput && queryInput.contains(document.activeElement) && queryInput.control; const caret = inField ? [queryInput.control.selectionStart, queryInput.control.selectionEnd] : null;
         const back = () => { if (slots && drawn === tab) slots.center.scrollTop = at; };
         drawn = tab;
         const body = h('div', { class: 'dm-stack' });
         replace(slots.center, h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('text-search', 20), t('soka.title'))), tabsEl, body);
-        if (tab === 'sok') { renderSearch(body); back(); } else if (tab === 'fraga') renderQuery(body).then(back).catch(fail); else renderLists(body).then(back).catch(fail);
+        if (tab === 'sok') { renderSearch(body); back(); if (caret && queryInput.control) { queryInput.focus({ preventScroll: true }); queryInput.control.setSelectionRange(caret[0], caret[1]); } } else if (tab === 'fraga') renderQuery(body).then(back).catch(fail); else renderLists(body).then(back).catch(fail);
         renderInspector();
       }
 
@@ -113,7 +116,8 @@
         if (!store.get().datasets.length) out.push(h('dm-empty-state', { icon: 'text-search', heading: t('soka.empty.title'), text: t('shell.no.datasets.hint'), 'data-soka-nothing': '' }, ui.button({ title: t('tip.goto.import'), label: t('mode.inhamta'), icon: 'download', onClick: () => shell.activate('inhamta') })));
         else if (!searched) out.push(h('dm-empty-state', { icon: 'text-search', heading: t('soka.empty.title'), text: t('soka.empty.query') }));
         else if (!left.length && !gone) out.push(noHits());
-        else for (const r of left) out.push(resultCard(r));
+        else for (const r of results.filter((x) => datasetById(x.id) && (x.count || x.filters.length))) out.push(resultCard(r));
+        if (skipped.length && !running) out.push(h('p', { class: 'dm-warn', 'data-soka-skipped': String(skipped.length), text: t('soka.skipped', { names: skipped.map((id) => (datasetById(id) || { name: id }).name).join(', ') }) }));
         if (gone && !running) out.push(h('p', { class: 'dm-help', 'data-soka-gone': String(gone), text: t('soka.gone', { n: i18n.formatNumber(gone) }) }));
         replace(body, form, ...out);
       }
@@ -129,8 +133,11 @@
       /** The filters on for a dataset, each a chip that takes it away. @param {string} id @param {any[]} active */
       function filterChips(id, active) {
         return active.map((f) => h('button', { type: 'button', class: 'dm-chip', 'aria-pressed': 'true', title: t('soka.filter.clear'), onclick: () => { filters[id] = active.filter((x) => x !== f); runSearch(); } },
-          `${f.column} = ${f.value === null ? t('common.missing') : f.label || f.value}`, ' ', ui.icon('x', 12)));
+          `${filterName(id, f)} = ${f.value === null ? t('common.missing') : f.label || f.value}`, ' ', ui.icon('x', 12)));
       }
+
+      /** The column of a filter as it is read. @param {string} id @param {any} f */
+      function filterName(id, f) { const r = results.find((x) => x.id === id); return colNames.labelOf((r && r.columns.find((c) => c.name === f.column)) || { name: f.column }, datasetById(id)); }
 
       /** Finding by where things are: in a municipality or county, or near a point. */
       function placeForm() {
@@ -139,8 +146,10 @@
         return h('details', { class: 'dm-more', open: place.type ? '' : null }, h('summary', { text: t('soka.place.more') }), h('div', { class: 'dm-stack-sm' }, fields, h('p', { class: 'dm-help dm-small', text: t('soka.place.help') })));
       }
 
-      /** A result with what was asked for, which the fields may have left since. @param {any} r @param {number[]} [within] */
-      function asked(r, within) { return Object.assign(r, { text, filters: (filters[r.id] || []).slice(), within }); }
+      /** What is asked for now, kept while the fields may be changed. */
+      const asks = () => ({ text, filters: Object.assign({}, filters), place: Object.assign({}, place) });
+      /** A result with what was asked for, which the fields may have left since. @param {any} r @param {{text: string, filters: any, place: any}} q @param {number[]} [within] */
+      function asked(r, q, within) { return Object.assign(r, { text: q.text, filters: (q.filters[r.id] || []).slice(), within, place: within ? q.place : undefined }); }
 
       async function runSearch() {
         if (!slots) return;
@@ -150,23 +159,27 @@
         const hasFilters = Object.values(filters).some((f) => f && f.length);
         const byPlace = D.require('ui/soka/place-form').complete(place);
         if (!search.words(text).length && !hasFilters && !byPlace) { ui.toast.show(t('soka.empty.query'), { kind: 'info' }); return; }
-        const mine = ++run;
-        running = true; searched = true; hit = null;
+        if (place.type && !byPlace) { ui.toast.show(t('soka.place.lacks'), { kind: 'info' }); return; }
+        if (scope === 'selected' && !datasetById(state.selectedId)) { ui.toast.show(t('shell.select.dataset'), { kind: 'info' }); return; }
+        const mine = ++run; const q = asks(); const missed = /** @type {string[]} */ ([]);
+        // With filters alone, only the datasets that have one are asked: every row of the others would be a hit.
+        const asking = search.words(text).length || byPlace ? ids : ids.filter((id) => (filters[id] || []).length);
+        running = true; searched = true; hit = null; skipped = [];
         render();
         const within = new Map();
         if (byPlace) {
           const spatial = D.require('data/spatial-search');
           for (const id of ids) {
-            const rows = await spatial.rowsWithin(id, D.require('ui/soka/place-form').areaOf(place)).catch(() => null);
+            const rows = await spatial.rowsWithin(id, D.require('ui/soka/place-form').areaOf(q.place)).catch((err) => { D.log('search', 'the places of', id, err); missed.push(id); return null; });
             if (rows) within.set(id, rows);
           }
         }
         let found = [];
-        try { found = await search.search(ids, text, byPlace ? { filters, rowidsFor: within } : { filters }); }
+        try { found = await search.search(asking, q.text, Object.assign({ filters: q.filters, onSkip: (id) => missed.push(id) }, byPlace ? { rowidsFor: within } : {})); }
         catch (err) { if (mine === run) fail(err); }
         if (mine !== run) return;
-        results = found.map((r) => asked(r, within.get(r.id))); placeRows = within; running = false;
-        store.set({ lastSearch: { text, hits: results.reduce((n, r) => n + r.count, 0), at: Date.now() } });
+        results = found.map((r) => asked(r, q, within.get(r.id))); skipped = missed; running = false;
+        store.set({ lastSearch: { text: q.text, hits: results.reduce((n, r) => n + r.count, 0), at: Date.now() } });
         render();
       }
 
@@ -216,30 +229,31 @@
           ui.button({ label: t('soka.save.list'), title: t('tip.list.save'), icon: 'list-checks', size: 'sm', onClick: () => saveList(r) }),
           ui.button({ label: t('soka.save.dataset'), title: t('tip.hits.save'), icon: 'table', size: 'sm', onClick: () => saveDataset(r) }),
           ui.button({ label: t('selection.use'), icon: 'list-checks', size: 'sm', title: t('selection.use.hint'), onClick: async () => {
-            const w = await search.whereIn(r.id, text, filters[r.id] || []);
-            const within = placeRows.get(r.id);
-            const made = await D.require('data/selection').setFromWhere(r.id, within ? `(${w.sql}) and rowid in (${within.join(',')})` : w.sql, w.params);
-            ui.toast.show(made ? t('selection.made', { n: i18n.formatNumber(made.rowids.length) }) : t('selection.none'), { kind: made ? 'ok' : 'info' });
+            try {
+              const w = await search.whereIn(r.id, r.text, r.filters);
+              const made = await D.require('data/selection').setFromWhere(r.id, r.within ? `(${w.sql}) and rowid in (${r.within.join(',')})` : w.sql, w.params);
+              ui.toast.show(made ? t('selection.made', { n: i18n.formatNumber(made.rowids.length) }) : t('selection.none'), { kind: made ? 'ok' : 'info' });
+            } catch (err) { fail(err); }
           } }),
           ui.button({ title: t('tip.open.bearbeta'), label: t('soka.open.bearbeta'), icon: 'wand-sparkles', size: 'sm', onClick: () => { D.require('data/open-in').open({ store, shell }, r.id); } }));
         return h('div', { class: 'dm-card dm-search-result', 'data-dataset': r.id },
           h('div', { class: 'dm-search-head' }, h('h3', { text: name }), h('dm-badge', { kind: 'accent', text: r.truncated ? t('soka.hits.shown', { shown: i18n.formatNumber(r.rows.length), n: i18n.formatNumber(r.count) }) : t('soka.hits', { n: i18n.formatNumber(r.count) }) })),
           chips.length ? h('div', { class: 'dm-chips' }, chips) : null,
           facetRows.length ? h('div', { class: 'dm-stack-sm' }, facetRows) : null,
-          table, actions);
+          r.count ? table : null, r.count ? actions : null);
       }
 
       /** A name for what was found: the dataset's, with what was asked for. */
       function nameFor(r) {
         const ds = datasetById(r.id);
-        return [ds ? ds.name : '', text || lists.describe({ filters: filters[r.id] || [], place: r.within ? lists.placeOf(place) : null })].filter(Boolean).join(text ? ' ' : ', ');
+        return [ds ? ds.name : '', r.text || lists.describe({ filters: r.filters, place: r.place ? lists.placeOf(r.place) : null })].filter(Boolean).join(r.text ? ' ' : ', ');
       }
 
       async function saveList(r) {
-        const name = await ui.dialog.prompt(t('soka.list.name'), { title: t('soka.save.list'), value: text || nameFor(r), required: true });
+        const name = await ui.dialog.prompt(t('soka.list.name'), { title: t('soka.save.list'), value: r.text || nameFor(r), required: true });
         if (name === null) return;
         try {
-          const rec = await lists.save({ name, datasetId: r.id, text, filters: filters[r.id] || [], hits: r.count, place: r.within ? place : undefined });
+          const rec = await lists.save({ name, datasetId: r.id, text: r.text, filters: r.filters, hits: r.count, place: r.place });
           shell.log(t('soka.list.saved', { name: rec.name }), 'ok');
           ui.toast.show(t('soka.list.saved', { name: rec.name }), { kind: 'ok' });
         } catch (err) { fail(err); }
@@ -249,7 +263,7 @@
         const name = await ui.dialog.prompt(t('soka.list.dataset.name'), { title: t('soka.save.dataset'), value: nameFor(r), required: true });
         if (name === null) return;
         try {
-          const rec = { id: null, name, datasetId: r.id, text, filters: filters[r.id] || [], place: r.within ? place : undefined };
+          const rec = { id: null, name, datasetId: r.id, text: r.text, filters: r.filters, place: r.place };
           const meta = await lists.toDataset(rec, name);
           shell.log(t('soka.list.dataset.done', { name: meta.name, n: i18n.formatNumber(meta.rowCount || 0) }), 'ok');
           ui.toast.show(t('soka.list.dataset.done', { name: meta.name, n: i18n.formatNumber(meta.rowCount || 0) }), { kind: 'ok' });
@@ -314,14 +328,13 @@
         for (const key of Object.keys(place)) delete place[key];
         Object.assign(place, { type: '' }, rec.place || {});
         store.set({ selectedId: rec.datasetId });
-        tab = 'sok'; searched = true; running = true; hit = null;
+        const mine = ++run; const q = asks();
+        tab = 'sok'; searched = true; running = true; hit = null; skipped = [];
         render();
-        placeRows = new Map();
-        try {
-          const res = await lists.run(rec);
-          if (rec.place) placeRows.set(rec.datasetId, res.within);
-          results = [asked(res, res.within)];
-        } catch (err) { fail(err); results = []; }
+        let got = /** @type {any[]} */ ([]);
+        try { const res = await lists.run(rec); got = [asked(res, q, res.within)]; } catch (err) { if (mine === run) fail(err); }
+        if (mine !== run) return;
+        results = got;
         running = false;
         render();
       }

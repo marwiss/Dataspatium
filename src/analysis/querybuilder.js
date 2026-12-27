@@ -90,10 +90,8 @@
       if (!v) return D.t('fraga.err.value', { column: it.name || what });
       return /^[<>]/.test(it.cmp || '') && numberOf(v) === null ? D.t('fraga.err.number', { column: it.name || what, value: v }) : '';
     }
-    function likePattern(value, mode) {
-      const escaped = String(value === undefined || value === null ? '' : value).replace(/[\\%_]/g, (ch) => '\\' + ch);
-      return literal(mode === 'startswith' ? escaped + '%' : '%' + escaped + '%') + " escape '\\'";
-    }
+    /** A text that holds or begins with another, whatever the case (data/datasets). @param {string} expr @param {any} value @param {'contains'|'startswith'} mode @param {(text: string) => string} [write] */
+    const holds = (expr, value, mode, write = literal) => datasets.holdsText(expr, value, mode, write);
 
     /** Metadata the compiler needs: short names and columns of the primary and joined datasets. */
     async function metasFor(spec) {
@@ -150,7 +148,7 @@
           // A yes or no is kept as true or false, and a number may be written in more than one way.
           const word = TRUE_WORDS.slice(1).includes(v.toLowerCase()) ? 'true' : FALSE_WORDS.slice(1).includes(v.toLowerCase()) ? 'false' : '';
           const same = `(varde = ${literal(v)}${word ? ` or lower(varde) = '${word}'` : ''}${n === null ? '' : ` or tal = ${n}`})`;
-          const test = it.cmp === 'contains' ? `varde like ${likePattern(v, 'contains')}`
+          const test = it.cmp === 'contains' ? holds('varde', v, 'contains')
             : it.cmp === '>' || it.cmp === '<' || it.cmp === '>=' || it.cmp === '<=' ? `tal ${it.cmp} ${n === null ? 'null' : n}`
               : it.cmp === '!=' ? `not coalesce(${same}, 0)` : same;
           return `t0.${q('id')} in (select id from _properties where uppsattning = ${literal(String(it.set || ''))} and namn = ${literal(String(it.name || ''))} and ${test})`;
@@ -259,8 +257,8 @@
         switch (it.cmp) {
           case 'empty': return `(${r} is null or cast(${r} as text) = '')`;
           case 'notempty': return `(${r} is not null and cast(${r} as text) != '')`;
-          case 'contains': return `cast(${r} as text) like ${likePattern(v, 'contains')}`;
-          case 'startswith': return `cast(${r} as text) like ${likePattern(v, 'startswith')}`;
+          case 'contains': return holds(`cast(${r} as text)`, v, 'contains');
+          case 'startswith': return holds(`cast(${r} as text)`, v, 'startswith');
           case 'in': { const list = partsOf(v, NUMERIC.test(ty || '')); return list.length ? `${r} in (${list.map((s) => typed(s, ty)).join(', ')})` : ''; }
           case 'between': { const pair = partsOf(v, NUMERIC.test(ty || ''), true); return pair.length >= 2 ? `${r} between ${typed(pair[0], ty)} and ${typed(pair[1], ty)}` : ''; }
           case '!=': return `${r} != ${typed(v, ty)}`;
@@ -296,11 +294,12 @@
       const res = await query.select(spec.from.datasetId, sql, { limit: 1000000 });
       return D.require('data/selection').set({ datasetId: spec.from.datasetId, rowids: (res.values || []).map((r) => Number(r[0])), label: D.t('soka.tabs.fraga') });
     }
-    /** Compile and run; the result has the same shape as data/query.select plus the SQL. */
+    /** Compile and run; the result has the same shape as data/query.select plus the SQL. One row more than the question's limit is asked for, so that `truncated` tells when there are more. */
     async function run(spec, options = {}) {
       const metas = await metasFor(spec);
-      const { sql, aliases } = compile(await prepare(spec), metas);
-      const res = await query.select(spec.from.datasetId, sql, { limit: options.limit || Math.max(DEFAULT_LIMIT, Number(spec.limit) || 0) });
+      const ready = await prepare(spec); const { sql, aliases } = compile(ready, metas);
+      const limit = options.limit || Math.floor(Number(spec.limit)) || DEFAULT_LIMIT;
+      const res = await query.select(spec.from.datasetId, compile(Object.assign(ready, { limit: limit + 1 }), metas).sql, { limit });
       return Object.assign({ sql, aliases }, res);
     }
     /**
@@ -358,6 +357,6 @@
     /** An empty spec for a dataset. */
     function empty(datasetId) { return { from: { datasetId }, joins: [], columns: [], where: { op: 'and', items: [] }, orderBy: [], limit: DEFAULT_LIMIT }; }
 
-    return { unmatched, AGGS, CMP, CMP_KEYS, valuesFor, valueError, DEFAULT_LIMIT, MAX_STEPS, ISSUE_STATES, issueRows, prepare, compile, validate, metasFor, run, toDataset, describe, empty, literal, typed, rowidsSql, markRows };
+    return { unmatched, AGGS, CMP, CMP_KEYS, valuesFor, valueError, holds, DEFAULT_LIMIT, MAX_STEPS, ISSUE_STATES, issueRows, prepare, compile, validate, metasFor, run, toDataset, describe, empty, literal, typed, rowidsSql, markRows };
   });
 })();

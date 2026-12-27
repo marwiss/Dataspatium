@@ -64,7 +64,7 @@
     return 'ok';
   });
 
-  test('indexes: the text filter finds a text kept in a column of numbers, a number by its digits, and LIKE\'s signs as before', async (assert) => {
+  test('indexes: the text filter finds a text kept in a column of numbers, a number by its digits, and LIKE\'s signs as themselves', async (assert) => {
     const meta = await datasets.create({ name: 'Indextest filter', columns: [{ name: 'tal', type: 'number', label: 'tal' }, { name: 'namn', type: 'text', label: 'namn' }],
       rows: [[12.5, 'Ett'], [7, 'Två'], ['okänt', 'Tre'], [null, 'Fyra 12'], [1e21, 'Fem']] });
     created.push(meta.id);
@@ -75,7 +75,8 @@
     assert.deepEqual(await names('12'), ['Ett', 'Fyra 12']);
     assert.deepEqual(await names('12.5'), ['Ett']);
     assert.deepEqual(await names('E+21'), ['Fem']);
-    assert.deepEqual(await names('1_.5'), ['Ett']);
+    assert.deepEqual(await names('12,5'), ['Ett'], 'as the table shows it');
+    assert.deepEqual([await names('1_.5'), await names('%')], [[], []], 'the signs are what is looked for');
     assert.deepEqual(await names('t'), ['Ett', 'Två', 'Tre']);
     assert.equal(await datasets.count(meta.id, { search: 'fyra' }), 1, 'letters in either case');
     return 'ok';
