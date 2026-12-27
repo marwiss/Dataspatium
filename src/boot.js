@@ -713,7 +713,7 @@
       'src/viz/model-faces.js',
       'src/viz/model-splats.js',
       'src/viz/model-xr.js',
-      'src/viz/model-upload.js',
+      'src/viz/model-upload.js', 'src/viz/model-joined.js',
       'src/viz/model-draw.js',
       'src/io/dxf-write.js',
       'src/analysis/model.js',
@@ -1958,7 +1958,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.8.5-20261227-0737';
+  const BUILD = 'dataspatium-0.8.5-20261227-0739';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

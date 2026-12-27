@@ -56,7 +56,7 @@
     if (path === '/bcf/3.0/projects/p-1/topics/t-1/snippet') return Promise.resolve({ kind: 'text', data: '' });
     if (path === '/documents/1.0/documents/doc-1/versions/2/download') return Promise.resolve({ kind: 'text', data: world.base });
     if (path === '/documents/1.0/document-versions') return Promise.resolve(json({ versions: [{ document_id: 'doc-1', version_index: world.latest, version_number: String(world.latest) }] }));
-    if (path === '/bcf/3.0/projects/p-1/topics/t-1/ifc-proposal') { world.trials++; return Promise.resolve(json(world.trials < 2 ? { state: 'queued' } : world.clean ? { state: 'clean', change_count: 2, applied: 2, issue_count: 0, error_count: 0, issues: [], ...(world.says || {}) } : { state: 'issues', change_count: 2, applied: 1, issue_count: 1, error_count: 1, issues: [{ kind: 'proposal', severity: 'error', message: 'change 2: the value is no longer EI60' }] })); }
+    if (path === '/bcf/3.0/projects/p-1/topics/t-1/ifc-proposal') { world.trials++; return Promise.resolve(json(world.trials < 2 ? { state: 'queued' } : world.clean ? { state: 'clean', proposal_id: 'try-1', change_count: 2, applied: 2, issue_count: 0, error_count: 0, issues: [], ...(world.says || {}) } : { state: 'issues', change_count: 2, applied: 1, issue_count: 1, error_count: 1, issues: [{ kind: 'proposal', severity: 'error', message: 'change 2: the value is no longer EI60' }] })); }
     if (path === '/bcf/3.0/projects/p-1/topics/t-1/ifc-proposal/approve') {
       if (world.approve === 'details') return Promise.resolve(json({ message: 'The document has 2 newer versions and 1 of its changes collide with what came between', code: 'version_conflict', conflicts: ['#1062.NominalValue'], conflict_details: [{ key: '#1062.NominalValue', step_id: 1062, attribute: 'NominalValue', op: 'set', base: { type: 'IfcLabel', value: 'EI60' }, theirs: { type: 'IfcLabel', value: 'EI120' }, ours: { type: 'IfcLabel', value: 'EI90' }, version_index: 4, change_index: 1 }] }, 412));
       return Promise.resolve(json({ version_index: 3, version_number: '3', title: 'Hus' }, 201));
@@ -378,6 +378,21 @@
       assert.ok((await tried({})).button, 'a manager, by the project\'s own actions'); world.actions = ['createTopic', 'createDocument'];
       const old = await tried({}); assert.deepEqual([old.button, old.who, old.kept.approvers], [false, t('ai.change.approve.server.who'), null], 'as before when the server says nothing');
       assert.equal(life.approversOf({ approvers: { role: 'something else' } }), null);
+    } finally { delete world.says; Object.assign(world, was); }
+    return 'ok';
+  }, 30000);
+
+  test('cde propose: a trial that came without its id is read anew and never approved without one, and without one still the person is told so (P-3193)', async (assert) => {
+    const life = D.require('ui/share/change-proposal'); const was = { trials: world.trials, clean: world.clean, approve: world.approve }; Object.assign(world, { clean: true, trials: 5, approve: 'ok' });
+    const path = '/bcf/3.0/projects/p-1/topics/t-1/ifc-proposal'; const count = (/** @type {string} */ p) => world.hits.filter((/** @type {string} */ x) => x === p).length;
+    const mine = /** @type {any} */ ({ guid: 't-1', title: 'x', trial: { state: 'queued' }, approveUrl: BASE + path + '/approve', proposalUrl: BASE + path, picks: [] }); const before = count(path + '/approve'); const state = /** @type {any} */ ({ cde: { connectorId: connector.id, projectId: 'p-1', documentId: 'doc-1' }, proposed: mine });
+    try {
+      const one = life.create({ state, log() {}, fail(/** @type {any} */ err) { state.error = String(err); }, render() {} }); world.says = { proposal_id: null, may_approve: true }; await one.trial(connector, mine.proposalUrl, mine); assert.deepEqual([mine.trial.state, mine.trial.id], ['clean', null]);
+      let read = count(path); await one.approve({ confirmed: true });
+      assert.deepEqual([count(path) - read, count(path + '/approve') - before, state.error, state.approvingServer, !!mine.approved], [1, 0, t('proposals.err.noid'), false, false], 'read once, not approved, and said why');
+      world.says = { proposal_id: 'try-2', may_approve: true }; read = count(path); await one.approve({ confirmed: true });
+      assert.deepEqual([count(path) - read, count(path + '/approve') - before, state.error, mine.trial.id], [1, 0, t('proposals.err.reread'), 'try-2'], 'what is there now is for the person to read');
+      await one.approve({ confirmed: true }); assert.deepEqual([count(path + '/approve') - before, state.error, mine.approved && mine.approved.index], [1, '', 3], 'and then approved');
     } finally { delete world.says; Object.assign(world, was); }
     return 'ok';
   }, 30000);

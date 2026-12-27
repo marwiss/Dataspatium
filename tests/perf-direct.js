@@ -50,9 +50,19 @@
       const text = () => [{ tool: 'set_attributes', items: [{ id: all[at++], description: 'Prov' }] }]; const form = () => (SIZE >= 100 ? text() : [{ tool: 'edit_element', id: all[at++], height: 2.5 }]);
       const wall = (/** @type {number} */ k) => [{ tool: 'create_wall', storey: 'Plan 1', start: [70, k], end: [75, k], thickness: 0.2, height: 2.7, name: 'Ny ' + k }];
       let n = 0;
+      // As the view does it (P-3178): what the change reached is meshed, and the picture built anew and drawn, to the first pixel read back from it.
+      const shown = async (/** @type {string} */ name, /** @type {Uint8Array} */ bytes) => {
+        const meshes = await timed(`${of}: ${name}: räkna det ändrade`, () => draw.meshesOf(id, { bytes, quick: true })); if (!meshes || SIZE >= 100) return; log(`${of}: ${name}: ${meshes.joints ? 'lagt på det gamla' : 'HELA MODELLEN'}`);
+        if (!document.createElement('canvas').getContext('webgl2')) { log(`${of}: ${name}: bilden mäts inte, webbläsaren har ingen WebGL`); return; }
+        const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:0;top:0;width:1000px;height:700px'; document.body.append(host); let hd = /** @type {any} */ (null);
+        try {
+          await timed(`${of}: ${name}: bygga om bilden`, async () => { hd = await draw.render(host, { datasetId: id, meshes }, { pixelRatio: 1, preserve: true }); return true; });
+          await timed(`${of}: ${name}: första bilden`, async () => { const px = new Uint8Array(4); await new Promise((done) => requestAnimationFrame(done)); const gl = /** @type {any} */ (host.querySelector('canvas')).getContext('webgl2'); gl.readPixels(500, 350, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return true; });
+        } finally { if (hd) hd.destroy(); host.remove(); }
+      };
       const one = async (/** @type {string} */ name, /** @type {any[]} */ changes, approve = false) => {
         const cs = `prov-${n++}`; const got = await timed(`${of}: ${name}: förhandsvisa`, () => ops.previewChangeset(id, changes, { changesetId: cs, near: true })); if (!got) return;
-        log(`${of}: ${name}: Python ${JSON.stringify(got.report.times)}, fel ${got.report.errors}, öppna ${JSON.stringify(got.report.kept)}, Pythons minne ${await heap()} MB`); await timed(`${of}: ${name}: rita förslaget`, () => draw.meshesOf(id, { bytes: got.bytes }));
+        log(`${of}: ${name}: Python ${JSON.stringify(got.report.times)}, fel ${got.report.errors}, öppna ${JSON.stringify(got.report.kept)}, Pythons minne ${await heap()} MB`); await shown(name, got.bytes); await timed(`${of}: ${name}: rita förslaget, hela modellen`, () => draw.meshesOf(id, { bytes: got.bytes }));
         if (await bridge.opened) log(`${of}: ${name}: läst igen i bakgrunden`); if (!approve) return;
         const res = await timed(`${of}: ${name}: godkänn`, () => recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(changes), changeset_id: cs })); log(`${of}: ${name}: godkänn: Python ${JSON.stringify(res && res.report && res.report.times)}`);
         await timed(`${of}: ${name}: spara`, () => datasets.saveNow(id)); await timed(`${of}: ${name}: rita modellen igen`, () => draw.meshesOf(id));

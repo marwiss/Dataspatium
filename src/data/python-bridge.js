@@ -620,7 +620,7 @@
        *   `part`: the report also tells what the change reached, for the tables (data/model-part); `keep`: the model stays open for the next change, with 'open' (an approval) only when it was open before; `ask: false`: replayed by a flow at start (see run()); `changesetId`: the change set's id, from which the core derives the
        *   GlobalIds its steps make (ifc-model-ops 1.2.0); `written`: a replay, with what the steps named when they were first applied
        *   (1.82.0; data/ifc-ops toldOf)
-       * @returns {Promise<{bytes: Uint8Array, info: any, log: Array<{kind: string, text: string}>}>}
+       * @returns {Promise<{bytes: Uint8Array, info: any, log: Array<{kind: string, text: string}>, sums?: {was: string, now: string|Promise<string>}}>} sums: of the file given and of the one made
        */
       async runIfcChangeset(changes, bytes, options = {}) {
         this.again = null; const sized = bytes && bytes.ifc ? bytes.ifc.byteLength : 0;  // before the bytes are handed over
@@ -635,6 +635,7 @@
           if (options.express) wheel.express = true;
           if (keep) { wheel.keep = true; this.modelsOpen = true; }
           if (options.part) wheel.part = true;
+          if (options.shape) wheel.shape = true;
           if (options.changesetId) wheel.changeset_id = String(options.changesetId).slice(0, 200);
           if (options.written) wheel.written = options.written;
           // The libraries the steps name (append_type, update_type; data/type-library): each an IFC file, by its key.
@@ -646,7 +647,8 @@
           if (options.keep === true && sized && info && info.kept && info.kept.left === 0 && await this.engine.evalJson(`_dataspatium._ifc_open_later(${JSON.stringify(MODEL)})`)) this.openAgain(options.wanted);
           const out = await this.takeIfc('/data/step/model-out.ifc', Object.assign({ name: options.name || '' }, info || {}), [MODEL, MODEL + '.json', '/data/step/changeset-in.ifc'].concat(idsPath ? [idsPath] : [], libPaths));
           const token = keep && info && info.kept && info.kept.token;
-          this.made = token ? { token, sum: digest.sha256Hex(await turns.copy(out.bytes), { given: true }).catch(() => '') } : null;
+          const sum = token || info && info.shape && info.shape.ids ? digest.sha256Hex(await turns.copy(out.bytes), { given: true }).catch(() => '') : '';
+          this.made = token ? { token, sum } : null; out.sums = { was: wheel.sum || '', now: sum };
           return out;
         }, Object.assign({ models: true }, options));
       }

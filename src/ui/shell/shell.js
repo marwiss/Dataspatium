@@ -946,6 +946,8 @@
         parseRoute() {
           // #/inhamta?hamta=<https address>: a file to ask about (P-2735). Its address has slashes and codes of its own, so it goes on as written.
           const asked = /^#\/?inhamta\/?\?(hamta=[^]*)$/.exec(location.hash || ''); if (asked) return { mode: 'inhamta', object: '?' + asked[1] };
+          // A server's link (Dataregium's Open in Dataspatium) has its values encoded one by one: openRoute reads them, and once is enough (P-3237).
+          const cde = /^#\/?inhamta\/(opencde\?[^]*)$/.exec(location.hash || ''); if (cde) return { mode: 'inhamta', object: cde[1] };
           const parts = (location.hash || '').replace(/^#\/?/, '').split('/');
           let object = parts.slice(1).join('/');
           try { object = decodeURIComponent(object); } catch (_err) { /* keep as typed */ }
@@ -1000,7 +1002,7 @@
             const server = q.get('server');
             const version = q.get('version');
             if (server && /^https?:\/\//i.test(server)) {
-              this.store.set({ pendingSource: { family: 'opencde', baseUrl: server, projectId: q.get('project') || null, documentId: q.get('document') || null, versionIndex: version && /^\d+$/.test(version) ? Number(version) : null, at: Date.now() } });
+              this.store.set({ pendingSource: { family: 'opencde', baseUrl: server, projectId: q.get('project') || null, documentId: q.get('document') || null, versionIndex: !version ? null : /^\d+$/.test(version) ? Number(version) : version.slice(0, 40), at: Date.now() } });
             } else this.store.set({ pendingImportSource: 'opencde' });
           } else if (mode === 'inhamta' && object.startsWith('?hamta=')) {
             // Inhämta shows what the link says; nothing is fetched before a press, and the address leaves the bar, so that a reload asks for nothing.

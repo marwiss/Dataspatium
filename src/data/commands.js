@@ -1321,7 +1321,10 @@
         async run(a) {
           const { opencde, connector } = await cde(a.source);
           const p = await cdeProject(opencde, connector, a.project);
-          const entry = one(await opencde.filesList(connector, p.project_id), a.file, (f) => f.documentId, (f) => f.filename, 'file');
+          const latest = one(await opencde.filesList(connector, p.project_id), a.file, (f) => f.documentId, (f) => f.filename, 'file');
+          // The list has the latest versions: another one is asked for by itself, and the latest never stands in for it.
+          const wanted = Number(a.version) || 0; const entry = !wanted || Number(latest.versionIndex) === wanted ? latest : latest.documentId ? await opencde.versionEntry(connector, latest.documentId, wanted) : null;
+          if (!entry) throw new Error(t('commands.err.cde.version', { version: wanted, name: latest.filename }));
           // The copies there are of the same document: this one lies beside them and changes none (P-3085).
           const copies = entry.documentId ? (await datasets.list()).filter((d) => d.source && d.source.cde && d.source.cde.documentId === entry.documentId && d.source.cde.connectorId === connector.id).map((d) => ({ id: d.id, name: d.name, server_version: serverVersion(d) })) : [];
           const meta = await opencde.importFile(connector, p, entry); const at = Number(entry.versionIndex);

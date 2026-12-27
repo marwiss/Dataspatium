@@ -46,7 +46,7 @@
   const buttonIn = (el, text) => Array.from(el.querySelectorAll('dm-button')).find((b) => b.textContent.trim() === text);
   const fakePopup = (url) => { const u = new URL(url); return Promise.resolve(`${u.searchParams.get('redirect_uri')}?code=abc&state=${u.searchParams.get('state')}`); };
   /** What the mocked server knows; the walls are filled in once the model is imported, so the components can point at them. */
-  const world = { walls: [], tokens: 0, snapshot: null };
+  const world = { walls: [], tokens: 0, snapshot: null, hits: [], drawing: false };
   function png() {
     const canvas = document.createElement('canvas'); canvas.width = 40; canvas.height = 30;
     const g = canvas.getContext('2d'); g.fillStyle = '#2b6cb0'; g.fillRect(0, 0, 40, 30);
@@ -61,7 +61,7 @@
   D.net.virtual('tests/opencde2/', (url) => {
     const u = new URL(url);
     const rest = url.startsWith(BASE) ? url.slice(BASE.length) : u.pathname;
-    const path = rest.split('?')[0].split('#')[0] || '/';
+    const path = rest.split('?')[0].split('#')[0] || '/'; world.hits.push(path);
     if (path === '/foundation/versions') return Promise.resolve(json({ versions: [{ api_id: 'foundation', version_id: '1.0' }, { api_id: 'bcf', version_id: '3.0' }, { api_id: 'documents', version_id: '1.0' }] }));
     if (path === '/foundation/1.0/auth') return Promise.resolve(json({ oauth2_auth_url: BASE + '/foundation/oauth2/auth', oauth2_token_url: BASE + '/foundation/oauth2/token', oauth2_revocation_url: BASE + '/foundation/oauth2/revoke', oauth2_pkce_required: true }));
     if (path === '/foundation/oauth2/token') { world.tokens++; return Promise.resolve(json({ access_token: 'a' + world.tokens, refresh_token: 'r' + world.tokens, expires_in: 3600, token_type: 'bearer' })); }
@@ -85,9 +85,13 @@
       return Promise.resolve(json([
         { display_information: [{ field_display_name: 'File name', field_value: 'testhus.ifc' }, { field_display_name: 'Source', field_value: 'BCF documents' }], file: { filename: 'testhus.ifc', ifc_project: '0Dataspatium0000000001', date: '2026-11-05T07:00:00Z', reference: BASE + '/bcf/3.0/projects/' + PROJECT + '/documents/d-ifc' } },
         { display_information: [{ field_display_name: 'File name', field_value: 'tabell.csv' }, { field_display_name: 'Source', field_value: 'Documents API' }], file: { filename: 'tabell.csv', ifc_project: null, date: '2026-11-05T07:30:00Z', reference: BASE + '/documents/1.0/documents/doc-1/versions/1/download' } },
-      ]));
+        // Like Dataregium: the latest version of each document alone.
+      ].concat(world.drawing ? [/** @type {any} */ ({ display_information: [{ field_display_name: 'Source', field_value: 'Documents API' }, { field_display_name: 'Document id', field_value: 'doc-3' }, { field_display_name: 'Version index', field_value: '3' }], file: { filename: 'mängder.csv', ifc_project: null, date: '2026-11-06T07:30:00Z', reference: BASE + '/documents/1.0/documents/doc-3/versions/3/download' } })] : [])));
     }
     if (path === `/bcf/3.0/projects/${PROJECT}/documents/d-ifc`) return Promise.resolve(text(fixtures.ifcText({ walls: 3 })));
+    const v = /^\/documents\/1\.0\/documents\/doc-3\/versions\/([1-3])(\/download)?$/.exec(path);
+    if (v && v[2]) return Promise.resolve(text('rum;antal\n' + Array.from({ length: 2 * Number(v[1]) }, (_, i) => `R${i};${i}\n`).join('')));
+    if (v) return Promise.resolve(json({ document_id: 'doc-3', version_index: Number(v[1]), version_number: v[1], title: 'Mängder', creation_date: '2026-11-01T07:30:00Z', file_description: { name: 'mängder.csv' }, links: { document_version_download: { url: BASE + path + '/download' } } }));
     if (path === '/documents/1.0/documents/doc-1/versions/1/download') return Promise.resolve(text('kommun;antal\nUmeå;130\nLuleå;77\n'));
     if (path === '/documents/1.0/documents/doc-1/versions/2/download') return Promise.resolve(text('kommun;antal\nUmeå;131\nLuleå;78\nKiruna;23\n'));
     if (path === '/documents/1.0/document-versions') return Promise.resolve(json({ versions: [{ document_id: 'doc-1', version_index: 2, version_number: '2', title: 'Tabell', file_description: { name: 'tabell.csv' }, links: { document_version_download: { url: BASE + '/documents/1.0/documents/doc-1/versions/2/download' } } }] }));
@@ -122,6 +126,25 @@
     assert.equal(table.source.cde.versionIndex, 1);
     return `${files.length} files`;
   }, 60000);
+
+  test('opencde II: a link to an older version opens that version, and one that does not exist is said so, never the latest in its place (P-3237)', async (assert) => {
+    const view = D.require('ui/api/opencde-view'); world.drawing = true;
+    const follow = async (/** @type {any} */ versionIndex) => {
+      const state = { pendingCde: { connectorId: connector.id, projectId: PROJECT, documentId: 'doc-3', versionIndex, at: Date.now() } }; const got = /** @type {any[]} */ ([]); world.hits.length = 0;
+      const ui = view.create({ connector, ctx: { store: { get: () => state, set: (/** @type {any} */ patch) => Object.assign(state, patch) } }, log: () => {}, onDataset: (/** @type {any} */ m) => { created.push(m.id); got.push(m); } }); document.body.appendChild(ui.el);
+      try {
+        ui.start(); await waitFor(() => got[0] || ui.state.error, 20000, 'what the link gave'); await wait(100); const cde = got[0] && got[0].source.cde;
+        return { error: ui.state.error, version: cde ? cde.versionIndex : null, rows: got[0] ? got[0].rowCount : 0, fetched: world.hits.filter((/** @type {string} */ x) => /\/download$/.test(x)).map((/** @type {string} */ x) => x.replace(/^.*versions\//, '')) };
+      } finally { ui.destroy(); ui.el.remove(); }
+    };
+    try {
+      assert.deepEqual(await follow(1), { error: '', version: 1, rows: 2, fetched: ['1/download'] }, 'the first of three');
+      assert.deepEqual(await follow(3), { error: '', version: 3, rows: 6, fetched: ['3/download'] }, 'the latest by its number');
+      assert.deepEqual(await follow(null), { error: '', version: 3, rows: 6, fetched: ['3/download'] }, 'no version in the link: the latest');
+      for (const none of [9, 'två']) assert.deepEqual(await follow(none), { error: t('opencde.deeplink.noversion', { version: String(none), name: 'mängder.csv' }), version: null, rows: 0, fetched: [] }, 'nothing is opened for ' + none);
+    } finally { world.drawing = false; }
+    return 'ok';
+  }, 90000);
 
   test('opencde II: a link with project and document chooses the project and fetches the document through the source view', async (assert) => {
     const view = D.require('ui/api/opencde-view');

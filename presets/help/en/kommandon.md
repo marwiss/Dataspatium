@@ -4456,7 +4456,7 @@ dm_run("cde_list_versions", source = "Dataregium", project = "Bygglov", file = "
 
 ### cde_fetch_file
 
-Fetches a file from the server as a dataset.
+Fetches a file from the server as a dataset: the latest version or an older one.
 
 Changes; may have to ask you, so it does not run in a flow at start.
 
@@ -4465,21 +4465,22 @@ Arguments:
 - `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import.
 - `project` (text): the project's id or exact name (cde_list_projects).
 - `file` (text): the file's exact name or document id.
+- `version` (whole number, may be left out): the version to fetch, by its number in cde_list_versions; null for the latest.
 
 Answer: `id`, `name`, `kind`, `server_version`, `other_copies`.
 
 Example:
 
 ```sh
-python tools/dataspatium.py run cde_fetch_file --args '{"source": "Dataregium", "project": "Bygglov", "file": "hus.ifc"}'
+python tools/dataspatium.py run cde_fetch_file --args '{"source": "Dataregium", "project": "Bygglov", "file": "hus.ifc", "version": 2}'
 ```
 
 ```python
-await dm_run("cde_fetch_file", source="Dataregium", project="Bygglov", file="hus.ifc")
+await dm_run("cde_fetch_file", source="Dataregium", project="Bygglov", file="hus.ifc", version=2)
 ```
 
 ```r
-dm_run("cde_fetch_file", source = "Dataregium", project = "Bygglov", file = "hus.ifc")
+dm_run("cde_fetch_file", source = "Dataregium", project = "Bygglov", file = "hus.ifc", version = 2)
 ```
 
 ### cde_update_dataset
