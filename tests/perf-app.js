@@ -135,7 +135,7 @@
         const was = failed; await step(`huset: ${word}: godkänn`, () => recipes.apply(meta.id, 'ifc_changeset', { changes: JSON.stringify(changes), changeset_id: changesetId })); sum2 += took; await step(`huset: ${word}: spara`, () => (datasets.saveNow ? datasets.saveNow(meta.id) : datasets.flushSaves())); sum2 += took;
         await step(`huset: ${word}: modellens geometri`, () => draw.meshesOf(meta.id)); sum2 += took; if (failed === was) log(`huset: ${word}: godkänd efter ${Math.round(sum1 + sum2)} ms, från Godkänn ${Math.round(sum2)} ms`); if (bridge.opened) await bridge.opened;
       };
-      await change('första ändringen'); for (let k = 0; k < 3; k++) await change('nästa ändring'); for (let k = 0; k < 2; k++) await change('godkänd ändring', true);
+      await change('första ändringen'); for (let k = 0; k < 3; k++) await change('nästa ändring'); await change('första godkännandet', true); await change('nästa godkännande', true);
       await step('huset: tillbaka till 3D', () => shell.activate('bearbeta'), drawn); await point('huset, ändrat'); log(can ? `huset: längsta uppgiften ${worst} ms` : 'huset: långa uppgifter mäts inte här');
       await quiet(performance.now()); log(`huset: vilan börjar UTC ${new Date().toISOString().slice(11, 19)}`); await wait(60000); log(`huset: vilan slutar UTC ${new Date().toISOString().slice(11, 19)}`); return;
     }

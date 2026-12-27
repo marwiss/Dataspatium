@@ -45,8 +45,11 @@ def column(n: int) -> str:
 # extra: told when its part runs anyway, but no reason to run that part. "edge": only that browser says it.
 MEASURES = [
     ("DS-01", "a change is seen", "s", "house", r"huset: nästa ändring: syns efter (\d+) ms", median, .001, ""),
-    ("DS-02", "a change is approved, from the change", "s", "house", r"huset: godkänd ändring: godkänd efter (\d+) ms", median, .001, ""),
-    ("DS-02", "from the approval alone", "s", "house", r"huset: godkänd ändring: godkänd efter .* från Godkänn (\d+) ms", median, .001, ""),
+    # Two waits of different kinds, never one median: before the second, Python has the model of before the first approval.
+    ("DS-02", "the first approval, from the change", "s", "house", r"huset: första godkännandet: godkänd efter (\d+) ms", median, .001, ""),
+    ("DS-02", "the first approval, from Godkänn", "s", "house", r"huset: första godkännandet: godkänd efter .* från Godkänn (\d+) ms", median, .001, ""),
+    ("DS-02", "the change after an approval, from the change", "s", "house", r"huset: nästa godkännande: godkänd efter (\d+) ms", median, .001, ""),
+    ("DS-02", "the change after an approval, from Godkänn", "s", "house", r"huset: nästa godkännande: godkänd efter .* från Godkänn (\d+) ms", median, .001, ""),
     ("DS-03", "a model of 26 MB is open", "s", "house", r"huset: från fil till ritad (\d+) ms", median, .001, ""),
     ("DS-04", "start, file, first time", "s", "start", r"fil första \d+: .*first render (\d+) ms", median, .001, ""),
     ("DS-04", "start, file, again", "s", "start", r"fil igen \d+: .*first render (\d+) ms", median, .001, ""),
@@ -236,11 +239,11 @@ def examples() -> list[str]:
     same("a count", [verdict({1: 116}, {1: n}, True) for n in (116, 115, 117)], ["same", "better", "worse"])
     log = "DATASPATIUM-LOG: perf: huset: "
     house = [f"before 1: {log}nästa ändring: syns efter {n} ms" for n in (1000, 3000, 2000)] + [f"now 1: {log}n\ufffd\ufffdsta \ufffd\ufffdndring: syns efter 900 ms",
-             f"now 1: {log}godkänd ändring: godkänd efter 6100 ms, från Godkänn 4000 ms", "now 1: perf: huset: processortid 71000 ms till vilan, 400 ms i vilan",
+             f"now 1: {log}första godkännandet: godkänd efter 6100 ms, från Godkänn 4000 ms", f"now 1: {log}nästa godkännande: godkänd efter 9100 ms, från Godkänn 4100 ms", "now 1: perf: huset: processortid 71000 ms till vilan, 400 ms i vilan",
              "now 1: DATASPATIUM-LOG: perf: minnespunkt huset, ändrat UTC 10:00:00: sidans heap 90 MB, webbläsarens egen räkning 512 MB (sidan 100, arbetare 412), element 9, processerna 1900 MB, som mest"]
     got = figures(house, "house")
     same("the middle of a round", got[("DS-01", "a change is seen")], {"before": {1: 2.0}, "now": {1: .9}})
-    same("both halves", [got[k]["now"][1] for k in got if k[0] in ("DS-02", "DS-05", "DS-30")], [6.1, 4.0, 512, 1900, 71.0, .4])
+    same("both halves", [got[k]["now"][1] for k in got if k[0] in ("DS-02", "DS-05", "DS-30")], [6.1, 4.0, 9.1, 4.1, 512, 1900, 71.0, .4])
     row = "now 1: DATASPATIUM-LOG: MATT | | {} | {} | 4 | 0 | 1 | 0 | 0 | 2 | 1.5 | {} | 0 | {} | 80 | 90 | 10 | 0 | 100 | 90 | x 5 |"
     cost = figures([row.format("uppgift", "klick", "ruta", "ord"), row.format("bredd", 5, 6.4, 100), row.format("rum", 3, 1.2, 50), row.format("rum+", 9, 9.9, 900)], "cost")
     same("the table of tasks", [v["now"][1] for v in cost.values()], [8, 150, 6.4])
