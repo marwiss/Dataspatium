@@ -131,9 +131,13 @@ $DriverInfo["mongodb"] = @{ name = "PyMongo"; ok = $false; version = ""; via = "
 $Kinds = @("access", "excel", "sqlserver", "dsn", "odbc", "oledb") + @(@("mysql", "mariadb", "postgres") | Where-Object { $OdbcFor[$_] })
 if ($Port -eq 0) { $Port = Get-Random -Minimum 49152 -Maximum 65535 }
 function New-Secret([int]$size) {
-  $bytes = New-Object byte[] $size
-  (New-Object System.Security.Cryptography.RNGCryptoServiceProvider).GetBytes($bytes)
-  return [Convert]::ToBase64String($bytes).Replace("+", "-").Replace("/", "_").TrimEnd("=")
+  # Never one that begins with a dash: after an option on a command line it is read as another option.
+  do {
+    $bytes = New-Object byte[] $size
+    (New-Object System.Security.Cryptography.RNGCryptoServiceProvider).GetBytes($bytes)
+    $text = [Convert]::ToBase64String($bytes).Replace("+", "-").Replace("/", "_").TrimEnd("=")
+  } while ($text.StartsWith("-"))
+  return $text
 }
 if ($Token -eq "") { $Token = New-Secret 18 }
 $listener = New-Object System.Net.HttpListener
@@ -820,13 +824,13 @@ function Get-ConnectionInfo($source) {
   switch ($source.kind) {
     "access" {
       if (-not $source.path) { throw "Ange sökvägen till Access-filen." }
-      $cs = "Provider=Microsoft.ACE.OLEDB.12.0;Data Source=" + $source.path + ";"
-      if ($source.password) { $cs += "Jet OLEDB:Database Password=" + $source.password + ";" }
+      $cs = "Provider=Microsoft.ACE.OLEDB.12.0;Data Source=" + (Format-OleDbValue $source.path) + ";"
+      if ($source.password) { $cs += "Jet OLEDB:Database Password=" + (Format-OleDbValue $source.password) + ";" }
       return @{ provider = "oledb"; cs = $cs }
     }
     "excel" {
       if (-not $source.path) { throw "Ange sökvägen till Excel-filen." }
-      return @{ provider = "oledb"; cs = "Provider=Microsoft.ACE.OLEDB.12.0;Data Source=" + $source.path + ";Extended Properties=""Excel 12.0 Xml;HDR=YES;IMEX=1"";" }
+      return @{ provider = "oledb"; cs = "Provider=Microsoft.ACE.OLEDB.12.0;Data Source=" + (Format-OleDbValue $source.path) + ";Extended Properties=""Excel 12.0 Xml;HDR=YES;IMEX=1"";" }
     }
     "sqlserver" {
       if (-not $source.server) { throw "Ange servern." }
@@ -850,6 +854,9 @@ function Get-ConnectionInfo($source) {
     default { throw ("Okänd källtyp: " + $source.kind) }
   }
 }
+
+# A value in an OLE DB connection string: in quotes, so that a path is read as a path only and a password whole.
+function Format-OleDbValue($value) { return '"' + ([string]$value).Replace('"', '""') + '"' }
 
 # A value in an ODBC connection string: in braces when it holds a character that would end or change the attribute.
 function Format-OdbcValue($value) {
@@ -986,19 +993,40 @@ function Test-ReadOnly($sql) {
   $text = $(if ($sql -match $dialectal -or $bare.Replace("''", "") -match "['""``]|/\*") { $sql } else { $bare })
   if ($text.Trim().TrimEnd(";", " ", "`t", "`r", "`n").Contains(";")) { return $false }
   $first = ($bare.Trim() -split "[\s(]+")[0].ToUpperInvariant()
-  if ($text -match '\b(insert|update|delete|merge|upsert|truncate|drop|alter|create|grant|revoke|into|exec|execute|shutdown)\b') { return $false }
+  if ($text -match '\b(insert|update|delete|merge|upsert|truncate|drop|alter|create|grant|revoke|into|exec|execute|shutdown|commit|rollback|deny|dbcc|reconfigure)\b') { return $false }
   return ($first -eq "SELECT" -or $first -eq "WITH" -or $first -eq "VALUES")
 }
 
-# A message without the source's password and the secrets of a connection string, with and without their quotes: a driver may repeat what it was given.
+# Whether a statement that reads may change something that its transaction does not cover: with a connection of its own, in the server's
+# files, on another session, or with a step that is never taken back (a sequence). The names are looked for in quotes too, where a
+# function's name may stand; PostgreSQL's names written with character codes are not read, so they count. The list is the Python
+# bridge's (OUTSIDE). A database's own functions may do the same under any name; only an account that may not change anything holds.
+$Outside = '\b(dblink\w*|lo_import|lo_export|pg_file_\w+|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile\w*|pg_switch_wal|pg_promote|pg_(?:create|drop)_\w*replication_slot|pg_logical_emit_message|pg_logical_slot_get\w*|pg_background_\w+|http_(?:post|put|patch|delete)|nextval|openrowset|openquery|opendatasource|utl_(?:file|http|tcp|smtp|mail)|dbms_(?:scheduler|job|pipe|alert)|httpuritype|spider_\w*direct_sql|spider_copy_tables|sys_exec|sys_eval|load_extension)\b|\bu&[''"]'
+function Test-CallsOut($sql) {
+  $sql = [string]$sql
+  # SQL Server's step of a sequence; with comments in the statement, whatever stands between the three words.
+  $next = $(if ($sql -match '/\*|--') { '\bnext\b[\s\S]*?\bvalue\b[\s\S]*?\bfor\b' } else { '\bnext\s+value\s+for\b' })
+  return ($sql -match $Outside -or $sql -match $next)
+}
+
+# A message without the source's password and the secrets of a connection string or an address, with and without their quotes: a driver may repeat what it was given.
 function Remove-Secret([string]$text, $source) {
   if ($null -eq $source) { return $text }
   $values = @([string]$source.password)
-  $part = '(?i)(?:^|;)[^=;]*(?:pwd|passw|passphrase|pass phrase|secret|token|access ?key|account ?key|private ?key)[^=;]*=\s*((?:\{(?:[^}]|\}\})*\}|"(?:[^"]|"")*"|''(?:[^'']|'''')*'')[^;]*|[^;]*)'
+  $part = '(?i)(?:^|;)[^=;]*(?:pwd|passw|passphrase|pass phrase|secret|token|access ?key|account ?key|private ?key|authmechanismproperties)[^=;]*=\s*((?:\{(?:[^}]|\}\})*\}|"(?:[^"]|"")*"|''(?:[^'']|'''')*'')[^;]*|[^;]*)'
   foreach ($m in [regex]::Matches([string]$source.connectionString, $part)) {
     $v = $m.Groups[1].Value.Trim(); $values += $v
     if ($v -match '^(?:\{.*\}|".+"|''.+'')$') { $end = $v.Substring($v.Length - 1); $in = $v.Substring(1, $v.Length - 2); $values += $in; $values += $in.Replace($end + $end, $end) }
   }
+  # An address (MongoDB, which only the Python bridge opens): its password and the options whose name says a secret, as written and decoded.
+  $uri = [string]$source.uri
+  $m = [regex]::Match($uri, '(?i)^[a-z][a-z0-9+.-]*://[^:@/?#]*:([^@/?#]*)@')
+  if ($m.Success) { $values += $m.Groups[1].Value }
+  foreach ($m in [regex]::Matches($uri, '(?i)[?&;][^=&;]*(?:pwd|passw|passphrase|secret|token|access ?key|account ?key|private ?key|authmechanismproperties)[^=&;]*=([^&;]*)')) {
+    $values += $m.Groups[1].Value
+    foreach ($p in [Uri]::UnescapeDataString($m.Groups[1].Value).Split(",")) { if ($p.Contains(":")) { $values += $p.Substring($p.IndexOf(":") + 1) } }
+  }
+  if ($uri) { $values += @($values | ForEach-Object { [Uri]::UnescapeDataString([string]$_) }) }
   foreach ($v in $values) { $v = $v.Trim(); if ($v.Length -ge 4) { $text = $text.Replace($v, "***") } }
   return $text
 }
@@ -1257,7 +1285,7 @@ function Test-PublicHost([string]$hostName) {
     $b = $a.GetAddressBytes()
     if ([System.Net.IPAddress]::IsLoopback($a) -or $a.IsIPv6LinkLocal -or $a.IsIPv6SiteLocal -or $a.IsIPv6Multicast) { return $false }
     if ($a.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork) {
-      if ($b[0] -eq 0 -or $b[0] -eq 10 -or $b[0] -eq 127 -or $b[0] -ge 224 -or ($b[0] -eq 172 -and $b[1] -ge 16 -and $b[1] -le 31) -or ($b[0] -eq 192 -and $b[1] -eq 168) -or ($b[0] -eq 169 -and $b[1] -eq 254) -or ($b[0] -eq 100 -and $b[1] -ge 64 -and $b[1] -le 127)) { return $false }
+      if ($b[0] -eq 0 -or $b[0] -eq 10 -or $b[0] -eq 127 -or $b[0] -ge 224 -or ($b[0] -eq 172 -and $b[1] -ge 16 -and $b[1] -le 31) -or ($b[0] -eq 192 -and $b[1] -eq 168) -or ($b[0] -eq 169 -and $b[1] -eq 254) -or ($b[0] -eq 100 -and $b[1] -ge 64 -and $b[1] -le 127) -or ($b[0] -eq 192 -and $b[1] -eq 0 -and $b[2] -eq 0) -or ($b[0] -eq 198 -and ($b[1] -band 0xfe) -eq 18)) { return $false }
     } elseif ((($b[0] -band 0xfe) -eq 0xfc) -or $a.Equals([System.Net.IPAddress]::IPv6Any)) { return $false }
   }
   return $true
@@ -1401,8 +1429,10 @@ while ($listener.IsListening) {
         $sql = [string]$body.sql
         if ($sql.Trim() -eq "") { Send-Json $ctx 400 @{ error = "Tom fråga" }; continue }
         $write = -not (Test-ReadOnly $sql)
-        if ($write -and -not $AllowWrite) { Send-Json $ctx 403 @{ error = "Bryggan är skrivskyddad; starta med -AllowWrite för att tillåta ändringar" }; continue }
-        if ($write -and -not $body.approved) { Send-Json $ctx 428 @{ error = "Skrivning kräver användarens godkännande (approved: true)"; sql = $sql }; continue }
+        # What a read calls outside its transaction is asked for as a write is, and then read with its rows as any other.
+        $asked = $write -or (Test-CallsOut $sql)
+        if ($asked -and -not $AllowWrite) { Send-Json $ctx 403 @{ error = "Bryggan är skrivskyddad; starta med -AllowWrite för att tillåta ändringar" }; continue }
+        if ($asked -and -not $body.approved) { Send-Json $ctx 428 @{ error = "Skrivning kräver användarens godkännande (approved: true)"; sql = $sql }; continue }
         $limit = $MaxRows; if ($body.limit) { $limit = [Math]::Min([int]$body.limit, $MaxRows) }
         $cn = Open-Connection $body.source $write
         try {
@@ -1416,7 +1446,8 @@ while ($listener.IsListening) {
             Send-Json $ctx 200 $r
           }
         } finally { Close-Connection $cn }
-        Add-Log @{ at = (Get-Date).ToString("s"); kind = [string]$body.source.kind; sql = $sql.Substring(0, [Math]::Min(120, $sql.Length)); write = $write }
+        $told = [string](Remove-Secret $sql $body.source)
+        Add-Log @{ at = (Get-Date).ToString("s"); kind = [string]$body.source.kind; sql = $told.Substring(0, [Math]::Min(120, $told.Length)); write = [bool]$asked }
       }
       "/fetch" {
         $r = Invoke-Relay $body

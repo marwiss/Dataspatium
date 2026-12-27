@@ -368,8 +368,17 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq unixodbc odbcinst odbc-postgresql odbc-mariadb libsqliteodbc > /dev/null
           odbcinst -q -d
+      # A step of its own, so that what fails is named. Its drivers are fakes: the machine's own Python, which has none of the real ones.
+      - name: The bridge with stand-ins for the drivers
+        run: |
+          code=0
+          python3 -I tools/check_bridge.py > "$RUNNER_TEMP/bridge.txt" 2>&1 || code=$?
+          cat "$RUNNER_TEMP/bridge.txt"
+          { echo "check_bridge: exit code $code"; echo '```'; tail -n 25 "$RUNNER_TEMP/bridge.txt" | cut -c1-600; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
       # Chrome, not the machine's bare Chromium: Ubuntu 24.04 stops that one's sandbox. The page is the repository's own.
-      - name: Run
+      - name: Real databases
+        if: ${{ !cancelled() }}
         env:
           CHROME: /usr/bin/google-chrome
           DATASPATIUM_CHROME_FLAGS: --no-sandbox
@@ -389,11 +398,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Run
+      - name: SQL Server
         run: |
           python -m venv "$env:RUNNER_TEMP\drivers"
           & "$env:RUNNER_TEMP\drivers\Scripts\pip.exe" install --quiet --only-binary :all: pyodbc==5.5.0
           & "$env:RUNNER_TEMP\drivers\Scripts\python.exe" -I tools/check_databases.py --sqlserver
+          exit $LASTEXITCODE
+      - name: The PowerShell bridge
+        if: ${{ !cancelled() }}
+        run: |
+          & "$env:RUNNER_TEMP\drivers\Scripts\python.exe" -I tools/check_bridge.py ps
           exit $LASTEXITCODE
   dataregium:
     if: startsWith(github.ref, 'refs/heads/prov/') && (contains(github.event.head_commit.message, '[dataregium]') || contains(github.event.head_commit.message, '[dataregium-graph]'))

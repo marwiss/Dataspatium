@@ -238,7 +238,9 @@
         if (end && v.length > 1 && v.endsWith(end)) out.push(v.slice(1, -1), v.slice(1, -1).split(end + end).join(end));
       }
       // An address's password, as written (percent-encoded) and as a driver may repeat it.
-      for (const pw of [uriPassword(s.uri), ...optionSecrets(s.uri)]) if (pw) { out.push(pw); try { out.push(decodeURIComponent(pw)); } catch (_e) { /* not encoded */ } }
+      // An option with several values (authMechanismProperties) is a list of name:value.
+      const options = optionSecrets(s.uri); const inside = options.flatMap((v) => v.split(/,|%2C/i).map((p) => p.replace(/^.*?(?::|%3A)/i, '')));
+      for (const pw of [uriPassword(s.uri), ...options, ...inside]) if (pw) { out.push(pw); try { out.push(decodeURIComponent(pw)); } catch (_e) { /* not encoded */ } }
       return out.map((v) => String(v || '').trim()).filter((v) => v.length >= 4 && v !== MASK);
     }
     /** Text without the source's secrets (values shorter than four characters are left, as in api/secrets). */
@@ -281,10 +283,10 @@
     }
     /**
      * Import a table or the result of own SQL as a new dataset (types from the bridge, the rest inferred).
-     * @param {any} source @param {{table?: string, sql?: string, limit?: number, name?: string}} options
+     * @param {any} source @param {{table?: string, sql?: string, limit?: number, name?: string, approved?: boolean}} options `approved`: the person has said yes to this SQL
      */
     async function importTable(source, options = {}) {
-      const result = options.sql ? await query(source, options.sql, { limit: options.limit }) : await rows(source, options.table, options.limit);
+      const result = options.sql ? await query(source, options.sql, { limit: options.limit, approved: options.approved }) : await rows(source, options.table, options.limit);
       if (result.affected !== undefined) throw new BridgeError(D.t('bridge.err.notaquery'), 0);
       const table = toTable(result);
       const name = options.name || options.table || D.t('bridge.fetched.name');

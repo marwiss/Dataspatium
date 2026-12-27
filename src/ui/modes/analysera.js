@@ -620,6 +620,7 @@
           });
           if (ok !== true) return { message: t('bridge.approve.cancelled') };
           const r = await bridge.query(source, code, { limit: SQL_LIMIT, approved: true });
+          if (r.affected === undefined) return shape(r); // a read that could reach further than its transaction
           const text = t('bridge.sql.affected', { n: i18n.formatNumber(r.affected || 0) });
           shell.log(text, 'ok');
           return { message: text };

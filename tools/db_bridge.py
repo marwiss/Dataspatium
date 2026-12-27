@@ -233,8 +233,9 @@ def relay(allow_hosts, max_bytes, request, timeout=60):
 
 
 # Words that make a statement that starts with SELECT or WITH write after all: a data-modifying WITH, SELECT ... INTO a new table
-# or a file on the server (INTO OUTFILE), SELECT ... FOR UPDATE. Text in quotes is left out before the words are looked for.
-WRITE_WORDS = re.compile(r"\b(insert|update|delete|merge|upsert|truncate|drop|alter|create|grant|revoke|into|exec|execute|shutdown)\b", re.I)
+# or a file on the server (INTO OUTFILE), SELECT ... FOR UPDATE. SQL Server needs no semicolon between two statements, so what ends
+# the transaction of a read or is not taken back with it counts too. Text in quotes is left out before the words are looked for.
+WRITE_WORDS = re.compile(r"\b(insert|update|delete|merge|upsert|truncate|drop|alter|create|grant|revoke|into|exec|execute|shutdown|commit|rollback|deny|dbcc|reconfigure)\b", re.I)
 # Text in quotes and comments, read from the left, so that a comment sign inside a string and a quote inside a comment count as neither.
 QUOTED = re.compile(r"'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|`(?:[^`]|``)*`|/\*[\s\S]*?\*/|--[^\r\n]*")
 # What the databases read differently: a backslash in a string, # and --x (a comment or not), $$ strings, [names] and nested comments.
@@ -255,6 +256,25 @@ def read_only(sql):
     return first in ("SELECT", "WITH", "VALUES", "PRAGMA", "EXPLAIN") and not WRITE_WORDS.search(text)
 
 
+# Functions known to work outside the transaction of the query that calls them: with a connection of their own, in the server's files,
+# on another session, or with a step that is never taken back (a sequence). A database's own functions may do the same under any name;
+# only an account that may not change anything holds against them.
+OUTSIDE = re.compile(r"\b(%s)\b" % "|".join((
+    r"dblink\w*|lo_import|lo_export|pg_file_\w+|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile\w*|pg_switch_wal|pg_promote",
+    r"pg_(?:create|drop)_\w*replication_slot|pg_logical_emit_message|pg_logical_slot_get\w*|pg_background_\w+|http_(?:post|put|patch|delete)|nextval",
+    r"openrowset|openquery|opendatasource|utl_(?:file|http|tcp|smtp|mail)|dbms_(?:scheduler|job|pipe|alert)|httpuritype",
+    r"spider_\w*direct_sql|spider_copy_tables|sys_exec|sys_eval|load_extension")), re.I)
+# SQL Server's step of a sequence; with comments in the statement, whatever stands between the three words.
+NEXT_VALUE = re.compile(r"\bnext\s+value\s+for\b", re.I)
+NEXT_VALUE_COMMENTS = re.compile(r"\bnext\b[\s\S]*?\bvalue\b[\s\S]*?\bfor\b", re.I)
+
+
+def calls_out(sql):
+    """Whether a statement that reads may change something that its transaction does not cover. The names are looked for in quotes too,
+    where a function's name may stand; PostgreSQL's names written with character codes are not read, so they count."""
+    return bool(OUTSIDE.search(sql) or re.search(r"\bu&['\"]", sql, re.I) or (NEXT_VALUE_COMMENTS if re.search(r"/\*|--", sql) else NEXT_VALUE).search(sql))
+
+
 def error_text(err):
     """A driver's error in its own words: pg8000 gives PostgreSQL's fields as a dict, PyMySQL a number and a text."""
     args = getattr(err, "args", ())
@@ -272,7 +292,7 @@ def scrub(text, source):
     src = source if isinstance(source, dict) else {}
     values = [str(src.get("password") or "")]
     # Any part whose name says that it is a secret (Jet OLEDB:Database Password), as written and without its quotes, as the app has it (api/bridge).
-    for v in re.findall(r"""(?i)(?:^|;)[^=;]*(?:pwd|passw|passphrase|pass phrase|secret|token|access ?key|account ?key|private ?key)[^=;]*=\s*((?:\{(?:[^}]|\}\})*\}|"(?:[^"]|"")*"|'(?:[^']|'')*')[^;]*|[^;]*)""", str(src.get("connectionString") or "")):
+    for v in re.findall(r"""(?i)(?:^|;)[^=;]*(?:pwd|passw|passphrase|pass phrase|secret|token|access ?key|account ?key|private ?key|authmechanismproperties)[^=;]*=\s*((?:\{(?:[^}]|\}\})*\}|"(?:[^"]|"")*"|'(?:[^']|'')*')[^;]*|[^;]*)""", str(src.get("connectionString") or "")):
         v = v.strip()
         values.append(v)
         end = {"{": "}", '"': '"', "'": "'"}.get(v[:1])
@@ -282,6 +302,10 @@ def scrub(text, source):
     m = re.match(r"(?i)^[a-z][a-z0-9+.-]*://[^:@/?#]*:([^@/?#]*)@", str(src.get("uri") or ""))
     if m:
         values += [m.group(1), urllib.parse.unquote(m.group(1))]
+    # So are the options whose name says a secret (tlsCertificateKeyFilePassword); one that holds several is a list of name:value.
+    for v in re.findall(r"(?i)[?&;][^=&;]*(?:pwd|passw|passphrase|secret|token|access ?key|account ?key|private ?key|authmechanismproperties)[^=&;]*=([^&;]*)", str(src.get("uri") or "")):
+        parts = [v, *(p.partition(":")[2] for p in urllib.parse.unquote(v).split(","))]
+        values += [*parts, *(urllib.parse.unquote(p) for p in parts)]
     for v in values:
         v = v.strip()
         if len(v) >= 4:
@@ -1752,7 +1776,7 @@ class Pairing:
 
     def fresh(self):
         with self.lock:
-            self.code = secrets.token_urlsafe(24)
+            self.code = new_secret(24)
             self.until = time.monotonic() + self.TTL
             return self.code
 
@@ -1763,6 +1787,14 @@ class Pairing:
             if ok:
                 self.code = ""
             return ok
+
+
+def new_secret(size):
+    """A secret that can be written after an option on a command line: never one that begins with a dash, which is read as another option."""
+    while True:
+        text = secrets.token_urlsafe(size)
+        if not text.startswith("-"):
+            return text
 
 
 class Mcp:
@@ -1779,7 +1811,7 @@ class Mcp:
         self.commands = commands
         self.wait = float(wait or self.WAIT)
         self.runs = {}
-        self.key = secrets.token_urlsafe(24)
+        self.key = new_secret(24)
         self.lock = threading.Lock()
         self.sessions = {}
         self.calls = {}
@@ -1795,7 +1827,7 @@ class Mcp:
         client["name"] = client["name"] or "MCP"
         # Tells this connection from another of the same name in the app; it opens nothing.
         client["session"] = secrets.token_hex(8)
-        sid = secrets.token_urlsafe(18)
+        sid = new_secret(18)
         with self.lock:
             many = list(self.sessions)[:max(0, len(self.sessions) - self.MAX_SESSIONS + 1)]
         for old in many:
@@ -2232,9 +2264,11 @@ class Bridge:
         """Own SQL, or for MongoDB a JSON command; a write is refused while read-only and runs only when approved."""
         mongo = self.mongo(source)
         write = MONGO.is_write(sql) if mongo else not read_only(sql)
-        if write and not self.allow_write:
+        # What a read calls outside its transaction is asked for as a write is, and then read with its rows as any other.
+        asked = write or not mongo and calls_out(sql)
+        if asked and not self.allow_write:
             return 403, {"error": "Bryggan är skrivskyddad; starta med --allow-write för att tillåta ändringar"}
-        if write and not approved:
+        if asked and not approved:
             return 428, {"error": "Skrivning kräver användarens godkännande (approved: true)", "sql": sql}
         if mongo:
             result = MONGO.query(source, sql, limit, write)
@@ -2252,8 +2286,8 @@ class Bridge:
             finally:
                 self.close(kind, cn)
         with self.lock:
-            # The kind and the start of the statement; never the source's address, user or password.
-            self.log.append({"at": datetime.datetime.now().isoformat(timespec="seconds"), "kind": (source or {}).get("kind"), "sql": sql[:120], "write": write})
+            # The kind and the start of the statement; never the source's address, user or password, also when the statement has them.
+            self.log.append({"at": datetime.datetime.now().isoformat(timespec="seconds"), "kind": (source or {}).get("kind"), "sql": scrub(sql, source)[:120], "write": asked})
             del self.log[:-200]
         return 200, result
 
@@ -2590,7 +2624,7 @@ def start_chat(bridge, args, port):
 
 def main():
     args = parse_args()
-    token = args.token or secrets.token_urlsafe(18)
+    token = args.token or new_secret(18)
     allow_origins = set(args.allow_origin or ["null", "https://marwiss.github.io"])
     port = args.port
     if port == 0:
