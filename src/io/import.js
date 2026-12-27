@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/import', ['data/types'], (types) => {
+  D.define('io/import', ['data/types', 'platform/turns'], (types, turns) => {
     /**
      * The importers loaded (the groups plan and import), then the pipeline.
      * @returns {Promise<any>}
@@ -55,26 +55,36 @@
      * column carries as `zone`. `lost` counts, for the types the person chose, the values that the type could not hold.
      * @param {{decimal?: string, reproject?: {east: string, north: string, crs: string}}} [options]
      */
-    function materialize(table, specs, options = {}) {
+    const materialize = (table, specs, options = {}) => turns.whole(typing(table, specs, options));
+    /** The same for many rows, in turns, so that the page answers meanwhile (P-3157). @param {any} table @param {any[]} specs @param {any} [options] @returns {Promise<any>} */
+    const materializeInTurns = (table, specs, options = {}) => turns.through(typing(table, specs, options));
+    /** How many rows go between two places where the work may rest. */
+    const REST = 1023;
+    function* typing(table, specs, options) {
       const included = specs.map((s, i) => Object.assign({ index: i }, s)).filter((s) => s.include !== false);
       const rows = new Array(table.rows.length);
       const widened = []; /** @type {Map<string, string>} */ const decimals = new Map();
-      included.forEach((spec, c) => {
+      for (const [c, spec] of included.entries()) {
         const misfit = spec.asked ? (v) => spec.type === 'integer' && types.tooBig(v) : (v) => !types.fits(v, spec.type);
-        if (spec.type === 'text' || !table.rows.some((r) => misfit(r[spec.index]))) return;
+        if (spec.type === 'text') continue;
+        let odd = false; for (let r = 0; r < table.rows.length && !odd; r++) { if ((r & REST) === REST) yield; odd = misfit(table.rows[r][spec.index]); }
+        if (!odd) continue;
         const to = spec.asked ? { type: 'text' } : types.widen(spec.type, table.rows.map((r) => r[spec.index]), { decimal: options.decimal });
-        if (to.type === spec.type) return;
+        yield;
+        if (to.type === spec.type) continue;
         spec.type = to.type; if (to.decimal) { spec.decimal = to.decimal; decimals.set(spec.name, to.decimal); }
         widened.push(c);
-      });
+      }
       /** @type {Array<{name: string, type: string, count: number, first: Array<[number, string]>}>} */ const lost = []; const mixed = [];
       for (const spec of included) {
         if (spec.type !== 'datetime') continue;
         const values = table.rows.map((r) => r[spec.index]);
         spec.zone = spec.zone || types.zoneFor(values);
         if (spec.zone && values.some((v) => !types.isBlank(v) && !types.zoneOf(v))) mixed.push(spec.name);
+        yield;
       }
       for (let r = 0; r < table.rows.length; r++) {
+        if ((r & REST) === REST) yield;
         const src = table.rows[r];
         const out = new Array(included.length);
         for (let c = 0; c < included.length; c++) {
@@ -88,13 +98,13 @@
         rows[r] = out;
       }
       const result = { columns: included.map((s) => Object.assign({ name: s.name, type: s.type, label: s.label || s.name, sourceName: table.columns[s.index] }, s.type === 'datetime' && s.zone ? { zone: s.zone } : {})), rows, widened, decimals, lost, mixed };
-      return options.reproject ? withDegrees(result, options.reproject) : result;
+      return options.reproject ? yield* withDegrees(result, options.reproject) : result;
     }
     /**
      * Coordinates in another system get columns in degrees. The originals stay, under names that no longer read as coordinates.
      * @param {{columns: any[], rows: any[][]}} result @param {{east: string, north: string, crs: string}} reproject in the source's names
      */
-    function withDegrees(result, reproject) {
+    function* withDegrees(result, reproject) {
       const geo = D.require('data/geo');
       const east = result.columns.findIndex((c) => c.sourceName === reproject.east);
       const north = result.columns.findIndex((c) => c.sourceName === reproject.north);
@@ -102,7 +112,8 @@
       for (const c of [result.columns[east], result.columns[north]]) { c.name += '_original'; c.label = c.name; }
       const free = (name) => (result.columns.some((c) => c.name === name) ? `${name}_wgs84` : name);
       result.columns.push({ name: free('lon'), type: 'number', label: 'lon' }, { name: free('lat'), type: 'number', label: 'lat' });
-      for (const row of result.rows) {
+      for (const [n, row] of result.rows.entries()) {
+        if ((n & REST) === REST) yield;
         const x = row[east]; const y = row[north];
         const point = typeof x === 'number' && typeof y === 'number' ? geo.toWgs84({ type: 'Point', coordinates: [x, y] }, reproject.crs).coordinates : [null, null];
         row.push(point[0], point[1]);
@@ -155,7 +166,7 @@
       collectionFor: (files, forced) => loaded('collectionFor').collectionFor(files, forced),
       /** @param {File} file */
       recognisedAs: (file) => loaded('recognisedAs').recognisedAs(file),
-      baseName, folderOf, materialize,
+      baseName, folderOf, materialize, materializeInTurns,
     };
   });
 })();

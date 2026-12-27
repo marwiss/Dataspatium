@@ -165,7 +165,7 @@ jobs:
         run: |
           # tests/lazy.html is a page of its own: a run of chosen files has it too when it or its tests are not as on main (P-1868).
           LAZY=unknown
-          if git fetch -q --depth 1 origin main; then LAZY=$(git diff --name-only FETCH_HEAD HEAD -- tests/lazy.html tests/lazy.test.js); fi
+          if git fetch -q --depth 1 origin main; then LAZY=$(git diff --name-only FETCH_HEAD HEAD -- tests/lazy.html tests/lazy.test.js tests/first.js); fi
           export LAZY
           python3 -I tools/plan_run.py
   suite:

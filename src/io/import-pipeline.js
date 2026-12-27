@@ -224,7 +224,7 @@
       return importer.parse(file, options);
     }
     // The pure helpers live in io/import at start, so that the start reaches them without the importers.
-    const { baseName, materialize, folderOf, notesOf, withNotes } = thin;
+    const { baseName, materialize, materializeInTurns, folderOf, notesOf, withNotes } = thin;
 
     /** A file of no bytes is said to be empty, before an importer stumbles on it. @param {File} file */
     const filled = (file) => { if (file && file.size === 0) throw new Error(D.t('import.err.empty')); };
@@ -425,7 +425,7 @@
       const table = geoTable || await importer.parse(file, options);
       table.columns = types.cleanColumnNames(table.columns);
       const columnSpecs = specs || types.inferColumns(table.columns, table.rows, { decimal: options.decimal }).map((c) => Object.assign({ include: true }, c));
-      const typed = materialize(table, columnSpecs, options); const { columns, rows } = typed;
+      const typed = await materializeInTurns(table, columnSpecs, options); const { columns, rows } = typed;
       // A pasted text read as the format it was recognised as (Klistra in in Inhämta) is still a pasted text.
       return withNotes(await datasets.create({
         name: name || baseName(file.name),

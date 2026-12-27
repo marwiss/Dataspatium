@@ -235,7 +235,8 @@
     /** Insert a chunk of rows (arrays in column order) into a dataset being imported (see createEmpty). */
     async function appendImportRows(handle, rows) {
       if (!rows || !rows.length) return 0;
-      await handle.engine.insertRows('data', handle.columns.map((c) => c.name), rows);
+      // A portion is sent in a few milliseconds however wide the table is (P-3157).
+      await handle.engine.insertRows('data', handle.columns.map((c) => c.name), rows, Math.min(20000, Math.max(500, Math.floor(100000 / handle.columns.length))));
       return rows.length;
     }
 

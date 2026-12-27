@@ -100,7 +100,7 @@
       if (!isList(ds)) throw new Error(t('qlist.err.notlist'));
       const m = await datasets.get(ds.source.from).catch(() => null);
       if (!m) throw new Error(t('qlist.err.gone'));
-      const recipes = await D.ensure(['bearbeta'], () => D.require('data/recipes'));
+      const recipes = await D.ensure(['recipes'], () => D.require('data/recipes'));
       const steps = await recipes.steps(id);
       const out = await compute(ds.source.from, ds.source.settings || {}, ds.source.tool);
       // A schedule has a line per element: what came and went there is for Jämför versioner.
