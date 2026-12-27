@@ -257,7 +257,7 @@
           }
           if (view === 'gallery') {
             if (gallery) gallery.destroy();
-            gallery = galleryMod.create({ charts: list, onOpen: (c) => openChart(c), onExport: (c) => exportDialog.exportChart(c), onDelete: (c) => removeChart(c),
+            gallery = galleryMod.create({ charts: list, chosen: selectedDataset, onOpen: (c) => openChart(c), onExport: (c) => exportDialog.exportChart(c), onDelete: (c) => removeChart(c),
               // Ritningar for the chosen model (P-868), as Bearbeta's 2D has it.
               action: () => (modelOf() ? ui.button({ label: t('model.drawings'), icon: 'file-output', size: 'sm', title: t('viz.drawings.tip', { name: modelOf().name }), 'data-viz-drawings': '', onClick: () => store.set({ openModelDrawings: { datasetId: modelOf().id } }) }) : null), first: () => (store.get().datasets.length ? ui.button({ title: t('tip.chart.new'), label: t('viz.new'), icon: 'plus', variant: 'primary', onClick: newChart }) : ui.button({ title: t('tip.goto.import'), label: t('mode.inhamta'), icon: 'download', variant: 'primary', onClick: () => shell.activate('inhamta') })) });
             replace(slots.center, gallery.el);

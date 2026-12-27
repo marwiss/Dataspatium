@@ -56,6 +56,25 @@
     return checked + ' pairs';
   });
 
+  test('a11y: the header of the column a table is sorted by is readable in the light and the dark theme, pointed at or not (P-3153)', async (assert) => {
+    const root = document.documentElement; const before = root.getAttribute('data-theme');
+    const table = /** @type {any} */ (document.createElement('dm-table')); table.style.cssText = 'display:block; width:400px; height:200px;'; document.body.appendChild(table); const said = []; const fails = [];
+    try {
+      table.setData({ columns: [{ key: 'area', label: 'Area', type: 'real' }, { key: 'rum', label: 'Rum', type: 'text' }], rowCount: 2, rowProvider: async () => [[6.5, 'Kök'], [7.5, 'Hall']] });
+      table.querySelector('.dm-th:not(.dm-rownum)').click(); await waitFor(() => table.querySelector('.dm-th[aria-sort]'), 3000, 'the column sorted by');
+      const hex = (/** @type {string} */ c) => '#' + (/(\d+), (\d+), (\d+)/.exec(c) || []).slice(1).map((x) => Number(x).toString(16).padStart(2, '0')).join('');
+      for (const theme of ['light', 'dark']) {
+        root.setAttribute('data-theme', theme); await wait(300);
+        const colour = hex(getComputedStyle(table.querySelector('.dm-th[aria-sort]')).color); const head = hex(getComputedStyle(table.querySelector('.dm-table-head')).backgroundColor);
+        for (const [what, back] of [['head', head], ['hover', getComputedStyle(root).getPropertyValue('--dm-surface-hover').trim()]]) {
+          const ratio = a11y.contrast(colour, back.startsWith('#') ? back : hex(back)); said.push(`${theme} ${what} ${ratio.toFixed(2)}`); if (ratio < 4.5) fails.push(`${theme}: ${colour} on ${what} ${back} ${ratio.toFixed(2)} < 4.5`);
+        }
+      }
+    } finally { table.remove(); if (before) root.setAttribute('data-theme', before); else root.removeAttribute('data-theme'); }
+    assert.deepEqual(fails, [], 'contrast');
+    return said.join(', ');
+  });
+
   test('a11y: landmarks, skip link and accessible names in all modes and their tabs', async (assert) => {
     const root = document.createElement('div');
     root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';

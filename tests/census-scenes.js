@@ -1,0 +1,115 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * The map of the functions (P-3147): the scenes `karta-*` go through the modes with tests/census and hand out, as a page of their own, what
+ * each view holds: every control with its area, section, tip and choices, and how many words, cards and buttons are in sight.
+ */
+(function () {
+  'use strict';
+  const D = /** @type {any} */ (globalThis).Dataspatium;
+  D.define('tests/census-scenes', ['tests/census', 'tests/scenes'], (C, scenes) => {
+    const { s } = scenes; const { wait, q, all } = s; const store = () => D.shell.store;
+    const MODES = ['inhamta', 'hantera', 'soka', 'rita', 'bearbeta', 'kontrollera', 'analysera', 'visualisera', 'exportera', 'dela'];
+    const slug = (/** @type {string} */ x) => x.toLowerCase().replace(/[åä]/g, 'a').replace(/ö/g, 'o').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50);
+    const scene = (/** @type {string} */ name, /** @type {any} */ run, /** @type {any} */ o = {}) => scenes.SCENES.push(Object.assign({ name: 'karta-' + name, async run() {
+      await D.require('platform/tier').set(2); await s.app(); let out = /** @type {any[]} */ ([]); let part = 0;
+      const flush = async () => { if (!out.length) return; const data = JSON.stringify(out).replace(/</g, '\\u003c'); out = []; await s.page('data' + String(++part).padStart(2, '0'), `<!doctype html><meta charset="utf-8"><title>Karta</title><script type="application/json">${data}</script>`, 'true'); };
+      const note = async (/** @type {string} */ label, /** @type {any} */ opt = {}) => {
+        let got; try { got = Object.assign({ state: label }, await C.take(opt)); } catch (err) { got = { state: label, error: String(err) }; } out.push(got);
+        if (opt.pic) { const sizes = /** @type {any} */ ({}); got.sizes = sizes; await s.shot(slug(label), { before: () => { sizes[innerWidth] = sizes[innerWidth] || C.count(); } }); }
+        if (out.length >= 8) await flush();
+      };
+      const tryIt = async (/** @type {string} */ label, /** @type {() => Promise<any>} */ fn) => { try { await fn(); } catch (err) { out.push({ state: label, error: String((err && err.message) || err) }); } };
+      const add = (/** @type {any} */ x) => { out.push(x); };
+      await tryIt(name, () => run({ note, tryIt, add, flush })); await flush();
+    } }, o));
+    /** Every tab of the first row in the work area, and those of a second row. */
+    async function walk(/** @type {any} */ t, /** @type {string} */ prefix, /** @type {any} */ o = {}) {
+      const row = (/** @type {number} */ i) => { const x = all('.dm-center dm-tabs').filter((e) => e.getBoundingClientRect().height); return x[i] ? /** @type {any[]} */ (Array.from(x[i].querySelectorAll('[role="tab"]'))) : []; };
+      const name = (/** @type {any} */ e) => C.sq(e.textContent); const names = row(0).map(name);
+      for (const n of names) await t.tryIt(prefix + '/' + n, async () => {
+        row(0).find((e) => name(e) === n).click(); await wait(1200); await t.note(prefix + '/' + n, { pic: o.pic });
+        for (const m of row(1).map(name)) await t.tryIt(prefix + '/' + n + '/' + m, async () => {
+          const b = row(1).find((e) => name(e) === m); b.click(); await wait(900); await t.note(prefix + '/' + n + '/' + m, { menus: false });
+          for (const k of row(2).map(name)) await t.tryIt(prefix + '/' + n + '/' + m + '/' + k, async () => { row(2).find((e) => name(e) === k).click(); await wait(900); await t.note(prefix + '/' + n + '/' + m + '/' + k, { menus: false }); });
+        });
+      });
+    }
+    const modes = (/** @type {string} */ what, /** @type {any} */ make, /** @type {any} */ o = {}) => scene(what, async (/** @type {any} */ t) => {
+      const ds = make ? await make() : null;
+      for (const m of MODES) await t.tryIt(what + '/' + m, async () => { await s.mode(m, ds); await wait(ds && ds.kind === 'model' ? 3000 : 700); await t.note(what + '/' + m, { pic: true }); });
+    }, o);
+    const map = () => { const f = (/** @type {number} */ i) => ({ type: 'Feature', properties: { namn: 'Yta ' + i, area: 100 * i }, geometry: { type: 'Polygon', coordinates: [[[18 + i / 100, 59.3], [18.005 + i / 100, 59.3], [18.005 + i / 100, 59.305], [18 + i / 100, 59.305], [18 + i / 100, 59.3]]] } }); return s.file('ytor.geojson', JSON.stringify({ type: 'FeatureCollection', features: [1, 2, 3, 4].map(f) }), 'Ytor'); };
+
+    modes('tom', null, { widths: [390] }); modes('tabell', () => s.table(), { widths: [390] }); modes('modell', () => s.house(), { widths: [390] }); modes('plan', () => s.plan()); modes('ytor', map);
+    scene('inhamta', async (/** @type {any} */ t) => {
+      await s.mode('inhamta'); const ids = all('.dm-left [data-source]').map((e) => e.getAttribute('data-source'));
+      for (const id of ids) await t.tryIt(id, async () => { await D.shell.activate('inhamta'); const e = await s.until(() => q(`.dm-left [data-source="${id}"]`), id, 8000); e.click(); await wait(1500); await t.note('inhamta/' + id, { pic: true }); });
+    });
+    scene('hantera', async (/** @type {any} */ t) => {
+      const table = await s.table(); await s.mode('hantera', table); await walk(t, 'hantera/tabell', { pic: true });
+      const model = await s.house(); await s.mode('hantera', model); await wait(1500); await walk(t, 'hantera/modell');
+      for (const id of ['__workspace', '__flows', '__library', '__saved', '__servers', '__trash']) await t.tryIt(id, async () => { store().set({ selectedId: id }); await wait(1800); await t.note('hantera/' + id, { pic: true }); await walk(t, 'hantera/' + id); });
+    });
+    scene('kontroller', async (/** @type {any} */ t) => {
+      const ds = await s.house(); await s.mode('kontrollera', ds); await wait(2500); const ids = all('[data-check-open]').map((e) => e.getAttribute('data-check-open')); t.add({ state: 'kontroller/lista', ids });
+      for (const id of ids) await t.tryIt(id, async () => { await s.until(() => D.require('tests/open-check').step(document, id), id, 8000); await wait(700); await t.note('kontroller/' + id, { menus: false, pic: id === ids[0] }); });
+    });
+    scene('analys', async (/** @type {any} */ t) => {
+      await s.mode('analysera', await s.table()); await walk(t, 'analysera/tabell'); await s.mode('analysera', await s.house()); await wait(2000); await walk(t, 'analysera/modell');
+      await s.mode('analysera', await map()); await walk(t, 'analysera/ytor');
+    });
+    scene('diagram', async (/** @type {any} */ t) => {
+      const dialog = async () => { s.press(await s.until(() => q('[data-course="new-chart"]'), 'Nytt diagram', 8000)); await s.until(() => q('dialog[open] [data-kind]'), 'the kinds', 8000); await wait(900); };
+      for (const [what, make] of /** @type {any[]} */ ([['tabell', () => s.table()], ['modell', () => s.house()], ['ytor', map]])) {
+        const ds = await make(); await s.mode('visualisera', ds); await dialog(); await t.note('visualisera/' + what + '/nytt', { pic: true }); const kinds = all('dialog[open] [data-kind]').filter((e) => !e.disabled).map((e) => e.getAttribute('data-kind')); const shut = () => { const d = q('dialog[open]'); if (d) { const b = /** @type {any} */ (Array.from(d.querySelectorAll('.dm-dialog-actions button'))[0]); if (b) b.click(); } };
+        shut(); await wait(300);
+        for (const k of kinds.filter((x) => what === 'tabell' || (what === 'modell' ? x === 'model' : x === 'map'))) await t.tryIt(k, async () => {
+          D.shell.store.set({ selectedId: ds.id }); await dialog(); q(`dialog[open] [data-kind="${k}"]`).click(); await wait(2600); await t.note('visualisera/' + what + '/' + k, { pic: true }); shut(); await wait(200);
+          const g = q('[data-viz-gallery]'); if (g) { g.click(); await wait(500); const d = q('dialog[open]'); if (d) { const b = Array.from(d.querySelectorAll('.dm-dialog-actions button')).pop(); if (b) /** @type {any} */ (b).click(); await wait(400); } }
+        });
+      }
+    });
+    scene('export', async (/** @type {any} */ t) => {
+      for (const [what, make] of /** @type {any[]} */ ([['tabell', () => s.table()], ['modell', () => s.house()], ['plan', () => s.plan()]])) {
+        await s.mode('exportera', await make()); await wait(1200); const pick = () => all('.dm-center dm-select').find((x) => (x.options || []).some((/** @type {any} */ o) => o.value === 'csv' || o.value === 'model-storeys')); const ids = pick() ? pick().options.flatMap((/** @type {any} */ o) => (o.options ? o.options : [o])).map((/** @type {any} */ o) => o.value) : [];
+        for (const id of ids) await t.tryIt(id, async () => { const p = pick(); p.value = id; p.dispatchEvent(new Event('change', { bubbles: true })); await wait(800); await t.note('exportera/' + what + '/' + id, { menus: false }); });
+        await walk(t, 'exportera/' + what, { pic: what === 'tabell' });
+      }
+    });
+    scene('dela', async (/** @type {any} */ t) => { await s.mode('dela', await s.table()); await walk(t, 'dela/tabell', { pic: true }); await s.mode('dela', await s.house()); await wait(1200); await walk(t, 'dela/modell'); });
+    scene('soka', async (/** @type {any} */ t) => { await s.mode('soka', await s.table()); await walk(t, 'soka/tabell', { pic: true }); });
+    const WORDS = ['räkna ihop', 'medelvärde', 'summa', 'dubbletter', 'slå ihop', 'ta bort rad', 'filtrera', 'sortera', 'ny kolumn', 'byt namn', 'excel', 'pdf', 'skriva ut', 'ritning', 'plan', 'snitt', 'fasad', 'mäta', 'avstånd', 'area', 'rumsarea', 'bta', 'mängder', 'kostnad', 'klimat', 'energi', 'krock', 'jämför', 'ändringar', 'regler', 'bygglov', 'ids', 'ärende', 'bcf', 'karta', 'adress', 'koordinater', 'sweref', 'höjd', 'terräng', 'vägg', 'dörr', 'fönster', 'tak', 'trappa', 'golv', 'altan', 'rum', 'möbler', 'rör', 'kanal', 'el', 'våning', 'dölj', 'ångra', 'historik', 'säkerhetskopia', 'papperskorg', 'dela', 'mejla', 'telefon', 'språk', 'mörkt', 'textstorlek', 'hjälp', 'kurs', 'ai', 'fråga ai', 'server', 'logga in', 'python', 'sql', 'import', 'diagram', 'dashboard', 'rapport', 'mall', 'flöde', 'schema', 'tidplan', 'kalkyl', 'underhåll', 'loggbok', 'brand', 'ljud', 'sol', 'ventilation', 'armering', 'punktmoln', 'foto', 'dwg', 'dxf', 'revit', 'landxml', 'geopackage', 'radon', 'export', 'spara'];
+    const palette = async (/** @type {any} */ t, /** @type {string} */ state) => {
+      await D.shell.palette.open(); const field = await s.until(() => q('.dm-palette-input'), 'the palette', 8000); await wait(500); const rows = () => all('.dm-palette-item').map((e) => ({ n: C.sq((e.querySelector('.dm-list-main') || e).innerText), g: C.sq((e.querySelector('.dm-palette-group') || {}).textContent), off: e.getAttribute('aria-disabled') === 'true' || undefined })); const more = () => Number((q('[data-palette-more]') || { getAttribute: () => 0 }).getAttribute('data-palette-more')) || 0;
+      const answers = /** @type {any} */ ({ '': { n: rows().length + more(), rows: rows() } });
+      for (const w of WORDS) { field.value = w; field.dispatchEvent(new Event('input', { bubbles: true })); await wait(20); const r = rows(); answers[w] = { n: r.length + more(), rows: r.slice(0, 6) }; }
+      t.add({ state: 'palett/' + state, answers }); field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(300); await t.flush();
+    };
+    scene('topp', async (/** @type {any} */ t) => {
+      const menus = async (/** @type {string} */ label) => { const o = /** @type {any} */ ({ state: 'topp/' + label, bar: [] }); for (const b of all('.dm-topbar button').filter(C.vis)) { const it = /** @type {any} */ ({ n: C.nameOf(b), tip: b.getAttribute('data-tip') || (b.closest('[data-tip]') || b).getAttribute('data-tip'), k: C.kindOf(b) }); if (b.matches('.dm-tb-activity, .dm-tb-notices') || b.closest('dm-menu-button')) it.menu = await C.menu(b); o.bar.push(it); } t.add(o); };
+      await s.mode('inhamta'); await menus('tom'); await palette(t, 'tom'); const table = await s.table(); await s.mode('bearbeta', table); await palette(t, 'tabell'); const house = await s.house(); await s.mode('bearbeta', house); await wait(2500); await palette(t, 'modell'); await s.mode('rita', house); await wait(1500); await palette(t, 'modell-rita');
+      await D.shell.palette.open(); await wait(600); await s.shot('palett'); const f = q('.dm-palette-input'); f.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(200);
+      await D.shell.showHelp(); await wait(1500); await t.note('hjalpen', { pic: true, menus: false }); for (const d of all('dialog[open]')) { const b = d.querySelector('.dm-dialog-close, [aria-label="Stäng"]'); if (b) (b.querySelector('button') || b).click(); } await wait(300);
+      await D.require('platform/tier').set(3); await wait(800); await menus('niva-3'); await D.shell.openAssistant(); await wait(1500); await t.note('assistenten', { pic: true });
+    });
+    scene('element', async (/** @type {any} */ t) => {
+      const text = D.require('tests/fixtures/drawing-house').ifcText({}); const ds = await s.model(text, 'Kvarnen A-modell'); const wall = s.ids(text, 'IFCWALL')[0]; const door = s.ids(text, 'IFCDOOR')[0];
+      const find = async (/** @type {string} */ state) => { // people's words in the menus with a search field
+        for (const b of all('.dm-toolrow dm-menu-button, .dm-center dm-menu-button, .dm-toolrow [aria-haspopup]').filter(C.vis)) { const e = b.querySelector('button') || b; e.click(); await wait(250); const m = all('.dm-menu').pop(); const field = m && m.querySelector('.dm-menu-find'); if (field) { const a = /** @type {any} */ ({}); for (const w of WORDS) { field.value = w; field.dispatchEvent(new Event('input', { bubbles: true })); await wait(10); const r = Array.from(m.querySelectorAll('.dm-menu-item')).filter((/** @type {any} */ x) => !x.hidden).map((/** @type {any} */ x) => C.sq(x.querySelector('.dm-menu-label').textContent)); a[w] = { n: r.length, rows: r.slice(0, 5) }; } t.add({ state: 'menysok/' + state + '/' + C.nameOf(e), answers: a }); } if (m) { document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await wait(80); } }
+      };
+      await s.open(ds, [wall]); await t.note('bearbeta/vagg', { pic: true }); if (door) { await s.open(ds, [door]); await t.note('bearbeta/dorr', { pic: true }); } await find('bearbeta');
+      await s.draw(ds, [wall]); await t.note('rita/vagg', { pic: true }); await find('rita');
+      await t.tryIt('rita/2d', async () => { const b = all('.dm-center [role="tab"], .dm-center .dm-view-head button').find((e) => /^2D/.test(C.sq(e.textContent))); b.click(); await wait(2500); await t.note('rita/2d', { pic: true }); });
+      for (const id of ['wall', 'door', 'slab', 'roof', 'space', 'stair']) await t.tryIt('rita/verktyg/' + id, async () => { await s.menu('build', id); await wait(900); await t.note('rita/verktyg/' + id, { pic: id === 'wall' || id === 'roof', menus: false }); });
+    }, { widths: [390] });
+    scene('kolumn', async (/** @type {any} */ t) => {
+      await s.mode('bearbeta', await s.table()); await wait(900); const th = all('.dm-center [role="columnheader"], .dm-center th').filter(C.vis)[3]; th.click(); await wait(900); await t.note('bearbeta/kolumn', { pic: true });
+      const cell = all('.dm-center td, .dm-center [role="gridcell"]').filter(C.vis)[4]; if (cell) { cell.click(); await wait(500); await t.note('bearbeta/ruta', { pic: true }); cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 500, clientY: 400 })); await wait(300); const m = q('.dm-menu'); t.add({ state: 'bearbeta/ruta/hogerklick', menu: m ? Array.from(m.querySelectorAll('.dm-menu-item')).map((x) => C.sq(x.textContent)) : null }); }
+    });
+    scene('mobil', async (/** @type {any} */ t) => {
+      const box = document.createElement('div'); box.id = 'karta-mobil'; box.style.cssText = 'position:fixed;inset:0;background:var(--dm-bg);overflow:auto;z-index:9000'; document.body.append(box); await D.require('mobile/app').start(box, { hash: '' }); await wait(900); await t.note('mobil/start', { root: '#karta-mobil', pic: true }); t.add({ state: 'mobil/text', text: C.sq(box.innerText) });
+    }, { widths: [390] });
+    return {};
+  });
+})();

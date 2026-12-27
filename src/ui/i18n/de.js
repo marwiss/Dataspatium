@@ -2520,6 +2520,7 @@
     'viz.count': '{n} {n|Diagramm|Diagramme}',
     'viz.gallery': 'Galerie',
     'viz.gallery.empty': 'Noch keine gespeicherten Diagramme. Einen Datensatz wählen und ein neues Diagramm erstellen.',
+    'viz.gallery.empty.chosen': 'Noch keine gespeicherten Diagramme. Ein neues aus {name} erstellen.',
     'viz.gallery.columns': 'Spalten',
     'viz.gallery.live': 'Alle zeichnen (Übersicht)',
     'viz.gallery.open': 'Öffnen',
