@@ -63,10 +63,11 @@
       const LIBRARY_STEPS = ['append_type', 'update_type', 'lift_type', 'append_element'];
       /**
        * A step previewed by itself (P-40), once the person has run Förhandsvisa in this session, so that Python and IfcOpenShell run
-       * already: only for a model whose file is at most `bytes`, and no longer once a preview has taken more than `ms`. Measured on
-       * 2026-12-22: 28 kB 0.14 s, 2.5 MB 6–8 s and 10.6 MB 22 s, since the core opens, writes and checks the whole file each time.
+       * already: a model that Python still has open whatever its size, since only what a step touched is then worked on (P-3166), and one
+       * whose file is to be read first when it is at most `bytes`. No longer once a picture has taken more than `ms`. Measured on 2026-12-27
+       * with the model open: 26 MB 1.1-1.6 s and 290 MB 2.5 s, before the checks were left until the picture is drawn (B-437).
        */
-      const AUTO = { bytes: 250 * 1024, ms: 1000, wait: 250 };
+      const AUTO = { bytes: 1024 * 1024, ms: 4000, wait: 150 };
       /** Whether the person has run a preview since the page was opened. */ let triedByPerson = false;
       const cssColor = (name) => ((globalThis.getComputedStyle ? getComputedStyle(document.documentElement).getPropertyValue(name) : '') || '').trim() || '#888888';
 
@@ -635,7 +636,7 @@
           const asked = markOf(s.changeset); const t0 = performance.now();
           try {
             const out = await ifcOps.previewChangeset(options.datasetId, writeTools.toModel(s.changeset), Object.assign({ ids: building() ? await requirements() : null, changesetId: s.changeset.id, near: 'later' }, byItself === true ? { ask: false } : {}));
-            if (byItself === true) { if (performance.now() - t0 > AUTO.ms) tooSlow = true; } else triedByPerson = true;
+            if (byItself === true) { if (performance.now() - t0 > AUTO.ms) tooSlow = true; } else { triedByPerson = true; tooSlow = false; }
             // A step came or went meanwhile: the preview is of another change set than the one shown.
             const now = markOf(s.changeset);
             if (gone || now.cs !== asked.cs || now.n !== asked.n || now.last !== asked.last) { s.previewing = false; if (!gone) render(); return; }
@@ -648,7 +649,9 @@
             const drawn = s.preview;
             try { if (options.preview) await options.preview(shownPreview); } finally { checkOf(drawn, out.later); }
             compared.previewed();
-            await precheckOf(out.bytes);
+            // Nothing goes to the server before it has been tried here.
+            if (out.later) checkRun.then(() => { if (!gone && s.preview === drawn && !drawn.report.unfinished) return precheckOf(out.bytes); return null; }).catch((err) => D.log('ai-panel', 'the server\'s check', err));
+            else await precheckOf(out.bytes);
           } catch (err) {
             // It failed on steps that are not the ones shown any more: nothing of it is said of those (G432).
             const now = markOf(s.changeset); if (gone || now.cs !== asked.cs || now.n !== asked.n || now.last !== asked.last) { D.log('ai-panel', 'a preview of steps since changed', err); s.previewing = false; if (!gone) render(); return; }
@@ -664,7 +667,7 @@
         function checkOf(preview, later) {
           if (!later) return;
           // A model too large to be tried says so among the notes, and is not said to be checked.
-          checkRun = later().then((got) => { const { clashes } = got.report; preview.report = got.report; preview.check = got.failed ? 'failed' : clashes && clashes.untried ? '' : 'done'; if (!gone && s.preview === preview) render(); });
+          checkRun = later().then((got) => { const { clashes } = got.report; preview.report = got.report; preview.kept = !!got.kept; preview.check = got.failed || got.report.unfinished ? 'failed' : clashes && clashes.untried ? '' : 'done'; if (!gone && s.preview === preview) render(); });
         }
         const CHECK_ICONS = { waiting: 'loader-circle', done: 'check', failed: 'triangle-alert' };
         /** The check under way, or the last. @type {Promise<any>} */ let checkRun = Promise.resolve();
@@ -702,7 +705,7 @@
             if (gone) return;
             fileSize = own && own.bytes ? own.bytes.length : Infinity;
           }
-          if (fileSize > AUTO.bytes) { tooSlow = true; await dropPreview(); return; }
+          if (fileSize > AUTO.bytes && !D.require('data/python-bridge').bridge.modelsOpen) { await dropPreview(); return; }
           await previewNow(true);
         }
         /** What the server takes of steps, which decides whether they can go to it. @param {any} connector signed in */
@@ -976,6 +979,7 @@
         /** The previewed change set as a recipe step: undoable, logged with its provenance, a new version of the model. */
         async function approveNow() {
           if (unchecked()) { const mine = s.preview; await checkRun; if (gone || s.preview !== mine) return; }
+          if (s.preview && s.preview.report.unfinished) return; // what was never tried is not approved: it is previewed anew
           const report = s.preview && s.preview.report; const shown = s.preview;
           if (s.approving || s.busy || !report || Number(report.errors) > 0) return;
           const n = deletions(); const loose = s.changeset.ops.filter((op) => LOOSE.includes(op.tool)); const sets = new Set(loose.flatMap((op) => (op.tool === 'remove_psets' ? op.psets || [] : []))).size;
@@ -1039,7 +1043,7 @@
           const { cs, last } = markOf(s.changeset); const n = s.changeset.ops.length; const seen = !!s.preview && !unchecked() && !look; const own = ownSteps() && !look;
           wanted = JSON.stringify(cs.ops); looks = !seen && !own;
           // One that tries itself is waited for; when it gave nothing, the steps are tried for the press.
-          try { if (s.previewing) await trying; if (!gone && !s.preview) await previewNow(); if (unchecked()) await checkRun; } finally { wanted = ''; }
+          try { if (s.previewing) await trying; if (!gone && (!s.preview || (s.preview.report.unfinished && !unchecked()))) await previewNow(); if (unchecked()) await checkRun; } finally { wanted = ''; }
           // The panel after this one has been given the press (destroy).
           if (gone) return;
           const now = markOf(s.changeset);
@@ -1199,7 +1203,7 @@
               s.preview.check ? h('p', { class: s.preview.check === 'failed' ? 'dm-warn dm-small' : 'dm-help dm-xs', role: 'status', 'data-changes-check': s.preview.check }, icons.icon(CHECK_ICONS[s.preview.check]), ' ', t('changes.check.' + s.preview.check)) : null,
               marksGone(report),
               s.preview.receipt ? h('p', { class: 'dm-small', role: 'status', 'data-type-receipt': '', text: s.preview.receipt }) : null,
-              h('p', { class: errors ? 'dm-error dm-small' : 'dm-help dm-xs', 'data-ai-findings': String(errors), text: errors ? t('ai.change.findings', { n: i18n.formatNumber(errors) }) : t('ai.change.findings.none') }),
+              report.unfinished ? null : h('p', { class: errors ? 'dm-error dm-small' : 'dm-help dm-xs', 'data-ai-findings': String(errors), text: errors ? t('ai.change.findings', { n: i18n.formatNumber(errors) }) : t('ai.change.findings.none') }),
               Array.isArray(report.findings) && report.findings.length ? h('ul', { class: 'dm-list dm-xs dm-wrap-anywhere', 'data-ai-finding-list': '' }, findingWords.linesOf(report.findings).map((x) => finding(x.finding))) : null,
               before ? h('div', { class: 'dm-stack-xs', 'data-ai-findings-before': String(before.errors) }, h('p', { class: 'dm-help dm-xs', text: t('ai.change.findings.before', { n: Number(before.errors) }) }),
                 h('ul', { class: 'dm-list dm-xs dm-help dm-wrap-anywhere' }, findingWords.linesOf(before.findings).map((x) => h('li', { text: x.line }))),
@@ -1227,11 +1231,11 @@
             timeLine(cs, s.preview),
             h('div', { class: 'dm-row-wrap dm-row-stuck', 'data-ai-change-buttons': '' },
               basic.button({ label: t('ai.change.preview'), icon: 'eye', size: 'sm', loading: s.previewing, disabled: !cs.ops.length || s.busy, title: t('ai.change.preview.hint'), 'data-ai-preview': '', onClick: () => previewNow() }),
-              basic.button({ label: t('ai.change.approve'), icon: 'check', size: 'sm', loading: s.approving, disabled: !cs.ops.length || errors > 0 || s.busy || s.previewing || unchecked() || (!report && !ownSteps()), title: t(unchecked() ? 'changes.check.waiting' : report ? 'ai.change.approve.hint' : ownSteps() ? 'rita.strip.approve.tip' : 'ai.change.approve.first'), 'data-ai-approve': '', onClick: () => { void approveAtView(); } }),
+              basic.button({ label: t('ai.change.approve'), icon: 'check', size: 'sm', loading: s.approving, disabled: !cs.ops.length || errors > 0 || s.busy || s.previewing || unchecked() || !!(report && report.unfinished) || (!report && !ownSteps()), title: t(unchecked() ? 'changes.check.waiting' : report ? 'ai.change.approve.hint' : ownSteps() ? 'rita.strip.approve.tip' : 'ai.change.approve.first'), 'data-ai-approve': '', onClick: () => { void approveAtView(); } }),
               linked && s.canPropose === false ? h('p', { class: 'dm-help dm-xs', 'data-ai-propose-role': '', text: t('ai.change.propose.role.none') }) : null,
               // Shown, and disabled with the reason, as soon as the model is a server document: the proposal needs a preview first.
               linked && s.noProposals && s.canPropose !== false ? h('p', { class: 'dm-help dm-xs', 'data-ai-propose-unsupported': '', text: t('ai.change.propose.unsupported') }) : null,
-              linked && s.canPropose !== false && !s.noProposals ? basic.button({ label: t('ai.change.propose'), icon: 'share-2', size: 'sm', loading: s.proposing, disabled: !proposal || unchecked() || !canGo(proposal) || s.busy || !!(s.proposed && !s.proposed.past) || alreadySent(), title: alreadySent() ? t('ai.change.propose.sent', { title: s.proposed.title }) : proposal ? t('ai.change.propose.hint') : t('ai.change.propose.first'), 'data-ai-propose': '', onClick: D.require('ui/sign-in').onPress(s.cde && s.cde.connectorId, () => proposeNow()) }) : null,
+              linked && s.canPropose !== false && !s.noProposals ? basic.button({ label: t('ai.change.propose'), icon: 'share-2', size: 'sm', loading: s.proposing, disabled: !proposal || unchecked() || !!report.unfinished || !canGo(proposal) || s.busy || !!(s.proposed && !s.proposed.past) || alreadySent(), title: alreadySent() ? t('ai.change.propose.sent', { title: s.proposed.title }) : proposal ? t('ai.change.propose.hint') : t('ai.change.propose.first'), 'data-ai-propose': '', onClick: D.require('ui/sign-in').onPress(s.cde && s.cde.connectorId, () => proposeNow()) }) : null,
               basic.button({ label: t('ai.change.reject'), icon: 'x', size: 'sm', variant: 'ghost', disabled: !cs.ops.length || s.busy, title: t('ai.change.reject.hint'), 'data-ai-reject': '', onClick: rejectAsked })),
             s.previewing ? fetchEl : null,
             // Why Föreslå på servern is grey, where a finger reads it too and not only in the button's tip (P-2434).

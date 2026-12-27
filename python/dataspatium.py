@@ -1841,6 +1841,7 @@ def _ifc_shape_text(model, ids, void=()):
     """The DATA rows that some products are drawn from (P-3178): their own with all they name, what colours it, the openings and the materials of theirs, of their
     types and of the wholes they are parts of, and the project with its units and contexts. A relationship has only those of its members that are there."""
     rows, rels, turn, done = {}, {}, [], set()
+    tellers = [r for name in ("IfcMaterialDefinitionRepresentation", "IfcCoordinateOperation") if name in _ifc_classes(model) for r in model.by_type(name) if r.id() not in void]
 
     def whole(e):
         some = [e]
@@ -1850,8 +1851,10 @@ def _ifc_shape_text(model, ids, void=()):
                 continue
             rows[x.id()] = x.to_string(True)
             some.extend(_ifc_named_by(tuple(x)))
-            if x.is_a("IfcMaterial") or x.is_a("IfcRepresentationContext") or x.is_a("IfcRepresentationItem") and not (x.is_a("IfcPoint") or x.is_a("IfcDirection") or x.is_a("IfcLoop") or x.is_a("IfcFaceBound") or x.is_a("IfcStyledItem")):
-                some.extend(r for r in _ifc_part_named_in(model, x, void) if any(_ifc_is(r, n) for n in ("IfcStyledItem", "IfcMaterialDefinitionRepresentation", "IfcIndexedColourMap", "IfcTextureCoordinate", "IfcCoordinateOperation")))
+            if x.is_a("IfcMaterial") or x.is_a("IfcRepresentationContext"):  # named by all there is: what tells of them is few, and read once
+                some.extend(r for r in tellers if x in _ifc_named_by(tuple(r)))
+            elif x.is_a("IfcRepresentationItem") and not (x.is_a("IfcPoint") or x.is_a("IfcDirection") or x.is_a("IfcLoop") or x.is_a("IfcFaceBound") or x.is_a("IfcStyledItem")):
+                some.extend(r for r in _ifc_part_named_in(model, x, void) if any(_ifc_is(r, n) for n in ("IfcStyledItem", "IfcIndexedColourMap", "IfcTextureCoordinate")))
 
     def bind(r, one, many):
         whole(one)
@@ -1906,6 +1909,7 @@ def _ifc_shape(model, touched, void):
 
 def _ifc_let_go():
     """The model kept open goes; the app says so before any other job."""
+    _ifc_changeset_drop()
     if _ifc_open_kept:
         path = _ifc_open_kept.get("source")
         if path and os.path.exists(path):
@@ -4596,8 +4600,59 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     opened row by row, P-3199), read, steps, schema, write, back, reread (only when the file is read anew), losses,
     relations, rules, near, express, proposal and rest.
     `near` is what the page tries for clashes at once (_ifc_near_judge; P-3029, P-3040).
+    {"topology": false} leaves the topology out, for who does not show it: it takes as long as all the rest of a change in a large model (P-3167).
     """
-    opts = json.loads(options_json or "{}")
+    _ifc_changeset_drop()
+    return _ifc_changeset_told(_ifc_changeset_run(in_file, changeset_json, out_file, json.loads(options_json or "{}")))
+
+
+#: The change whose file is written and whose checks are left (_ifc_changeset_first): its `run` and its `token`. Never more than one.
+_ifc_changeset_begun = {}
+
+
+def _ifc_changeset_told(run):
+    """A run of _ifc_changeset_run to its end: the report."""
+    try:
+        while True:
+            next(run)
+    except StopIteration as done:
+        return done.value
+
+
+def _ifc_changeset_first(in_file, changeset_json, out_file, options_json=None):
+    """_ifc_changeset as far as the file and what the picture is drawn by (B-437, P-3167): {"begun": token, created, changed, deleted, steps, notes,
+    shape, ...}. The checks are left, and nothing is said of them: _ifc_changeset_rest gives the report, unless another change came before it, which has its own.
+    A change whose file had to be written whole is done to its end at once, and answers as _ifc_changeset does."""
+    _ifc_changeset_drop()
+    run = _ifc_changeset_run(in_file, changeset_json, out_file, dict(json.loads(options_json or "{}"), first=True))
+    try:
+        said = next(run)
+    except StopIteration as done:
+        return done.value
+    token = os.urandom(16).hex()
+    _ifc_changeset_begun.update(run=run, token=token)
+    return json.dumps(dict(said, begun=token), ensure_ascii=False, default=str)
+
+
+def _ifc_changeset_rest(token):
+    """The report of the change that _ifc_changeset_first began; "null" when another came in its way."""
+    if not token or _ifc_changeset_begun.get("token") != token:
+        return "null"
+    run = _ifc_changeset_begun["run"]
+    _ifc_changeset_begun.clear()
+    return _ifc_changeset_told(run)
+
+
+def _ifc_changeset_drop():
+    """The checks that were left are not wanted: the model is taken back, and is there for the next change."""
+    run = _ifc_changeset_begun.get("run")
+    _ifc_changeset_begun.clear()
+    if run is not None:
+        run.close()
+
+
+def _ifc_changeset_run(in_file, changeset_json, out_file, opts):
+    """The work of _ifc_changeset. With opts["first"] it stops once, when the file is written and before anything of it is tried."""
     times, clock = {}, [time.perf_counter()]
 
     def lap(name):
@@ -4686,6 +4741,15 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
         except Exception as exc:
             shape = {"whole": "%s: %s" % (type(exc).__name__, exc)}
         lap("shape")
+    if opts.get("first") and rows.why is None:
+        try:
+            yield {"times": dict(times), "file": file_name, "entities": rows.size(), "operations": len(ops), "created": cs.created, "changed": list(cs.changed.values()),
+                   "deleted": cs.deleted, "steps": cs.step_log, "notes": cs.notes, "shape": shape, "opened": opened}
+        except GeneratorExit:
+            if opts.get("keep") and touched.back() == "same":
+                _ifc_open_kept.update(key=kept_key, base=model, recoded=recoded, facts=facts)
+            raise
+        clock[0] = time.perf_counter()  # what was done meanwhile is not this change's
     # Only what the steps can have altered is tried, where the core takes a part: what it leaves is as in
     # the base, whose own faults do not count.
     partly = "ids" in inspect.signature(cs.findings).parameters
@@ -4753,7 +4817,7 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     ask("proposal", lambda: cs.proposal(touched if touched.was is not None else None))
     lap("proposal")
     # Only the storeys whose walls the change set touched: a preview of other changes on a large model stays quick.
-    storeys = {r.get("storey") for r in cs.created + list(cs.changed.values()) + cs.deleted if str(r.get("ifc_class") or "").startswith(("IfcWall", "IfcCurtainWall"))}
+    storeys = {r.get("storey") for r in cs.created + list(cs.changed.values()) + cs.deleted if str(r.get("ifc_class") or "").startswith(("IfcWall", "IfcCurtainWall"))} if opts.get("topology", True) else None
     try:
         topology = cs.topology_after(storeys) if storeys else []  # what the steps have read of it already is not read again
     except Exception as exc:

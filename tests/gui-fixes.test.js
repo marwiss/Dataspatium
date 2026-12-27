@@ -157,6 +157,13 @@
       await wait(500);
       assert.equal(calls.length, 3, 'not in the other views');
       assert.equal(shown[shown.length - 1], null, 'where the preview goes');
+      // A large model that Python has open is tried by itself, and one it would have to read first is not (B-437).
+      const original = model.original; const open = bridge.modelsOpen; const before = calls.length; const big = D.require('ui/bearbeta/ai-panel').create({ shell: { log: () => {} } }, { datasetId: ds.id, mode: 'change', preview: () => {}, auto: () => 'now' });
+      try {
+        model.original = async (/** @type {string} */ id) => { const got = await original(id); return Object.assign({}, got, { bytes: { length: 30e6 } }); };
+        big.add('create_wall', wall(20)); await big.preview(); bridge.modelsOpen = false; big.add('create_wall', wall(21)); await wait(600); assert.equal(calls.length, before + 1, 'not one to be read first'); assert.ok(!big.state.preview);
+        bridge.modelsOpen = true; big.add('create_wall', wall(22)); await waitFor(() => calls.length === before + 2 && big.state.preview, 5000, 'one that is open');
+      } finally { model.original = original; bridge.modelsOpen = open; big.destroy(); calls.length = before; }
       // A step taken while Python is not running leaves the button.
       may = 'now'; bridge.state = 'idle';
       panel.add('create_wall', wall(15));

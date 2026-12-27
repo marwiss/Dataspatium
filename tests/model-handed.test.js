@@ -42,7 +42,7 @@
         assert.equal(el.querySelector('canvas'), null, 'the view before is gone'); said.push(await given(async () => { hd = await render(el, meshes, spare, view); }));
         assert.equal(hd.renderer, renderer); assert.equal(spare.take(true), null, 'taken once'); spare.free(); assert.equal(Number(el.querySelector('canvas')?.getAttribute('data-model-handed')), base.batches.length);
         const beside = host(); let anew = /** @type {any} */ (null); whole.push(await given(async () => { anew = await render(beside, meshes, null, view); })); assert.equal(hd.png(), anew.png(), 'as one made anew'); assert.ok(hd.png() !== first);
-        const at = (/** @type {any} */ v) => { const out = []; for (let x = 20; x < 500; x += 60) for (let y = 20; y < 360; y += 60) out.push(v.pickAt(x, y)); return out; }; assert.deepEqual(at(hd), at(anew), 'and picked as it'); assert.ok(at(hd).some(Boolean)); anew.destroy(); kept.push(renderer.info.memory.geometries);
+        const at = (/** @type {any} */ v) => { const out = []; for (const x of [125, 250, 375]) for (let y = 100; y < 260; y += 4) out.push(v.pickAt(x, y)); return out; }; assert.deepEqual(at(hd), at(anew), 'and picked as it'); assert.ok(at(hd).some(Boolean)); anew.destroy(); kept.push(renderer.info.memory.geometries);
       }
       assert.ok(Math.max(...said) < Math.min(...whole) / 3, `only what is new is handed over: ${said.join(', ')} of ${whole.join(', ')} bytes`); assert.equal(new Set(kept.slice(1)).size, 1, `nothing piles up: ${kept.join(', ')}`);
       // The model as it was again, and then a view with nothing to go on.

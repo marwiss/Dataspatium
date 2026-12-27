@@ -37,6 +37,28 @@
     return order.join(' ');
   }), 90000);
 
+  test('draw first: what Python tries is left until the picture is drawn, and is of the newest change alone', async (assert) => withModel(async (kit) => {
+    const { ops, id, text, order } = kit; const { bridge } = D.require('data/python-bridge'); const stub = bridge.runIfcChangeset; const how = /** @type {any[]} */ ([]); let gives = /** @type {any} */ ({ errors: 0 });
+    const args = { changes: JSON.stringify(STEPS), changeset_id: ID }; const was = await text(); const no = t('op.err.ifc_changeset.unchecked'); const refused = async () => { assert.equal(await fault(() => recipes.apply(id, 'ifc_changeset', args)), no); assert.equal(await text(), was); };
+    bridge.runIfcChangeset = async (/** @type {any[]} */ steps, /** @type {any} */ file, /** @type {any} */ o) => {
+      how.push([!!o.first, o.topology, String(o.sum || '').length]); const out = await stub(steps, file, o); if (!o.first) return out;
+      const { errors: _errors, findings: _findings, near: _near, express: _express, ...first } = out.info; order.push('file'); const rest = gives;
+      return Object.assign(out, { info: Object.assign(first, { begun: 'x' }), rest: async () => { order.push('rest'); if (rest instanceof Error) throw rest; return rest && Object.assign({}, out.info, rest); } });
+    };
+    const look = () => ops.previewChangeset(id, STEPS, { changesetId: ID, near: 'later' });
+    try {
+      const got = await look(); assert.deepEqual([order, got.report.unfinished, got.report.errors, got.report.begun, got.kept, how[0]], [['file'], true, undefined, undefined, false, [true, false, 64]], 'the file, and nothing said of what is not tried'); await refused();
+      // What the wheel finds is in the way of the approval as before, and stands in the report that comes later.
+      gives = { errors: 2 }; const bad = await look(); const said = await bad.later(); assert.deepEqual([said.failed, said.report.errors, said.report.unfinished, order.includes('begun')], [false, 2, undefined, false], 'faults, and no clashes looked for'); assert.equal((await got.later()).gone, true, 'the older one says nothing of the newer');
+      // Python let go of it for another job: it is done once more, to its end. A newer preview has its own instead.
+      gives = null; const lost = await look(); const n = how.length; const late = lost.later(); await D.require('tests/person').waitFor(() => order[order.length - 1] === 'begun', 10000, 'tried to its end'); await refused(); kit.go(); const whole = await late; assert.deepEqual([whole.failed, whole.report.errors, how.length - n, how[n][0]], [false, 0, 1, false]);
+      const old = await look(); gives = { errors: 0 }; await look(); const runs = how.length; assert.deepEqual([(await old.later()).gone, how.length], [true, runs], 'not done again for nobody');
+      // One that Python could not try is never approved.
+      gives = new Error('made up'); const broken = await (await look()).later(); assert.deepEqual([broken.failed, broken.report.unfinished], [true, true]); await refused();
+    } finally { bridge.runIfcChangeset = stub; }
+    return order.join(' ');
+  }), 90000);
+
   test('draw first: the panel draws the change, says that it is not checked, and lets nobody approve it before it is', async (assert) => withModel(async (kit) => {
     const { waitFor } = D.require('tests/person'); const overlays = D.require('ui/overlays'); const real = { apply: recipes.apply, confirm: overlays.dialog.confirm }; const applied = /** @type {any[]} */ ([]); const asked = /** @type {string[]} */ ([]); let yes = false;
     const { order } = kit; const wall = Number((await model.rowsOf(kit.id, "select id from data where typ like 'IfcWall%' order by id"))[0].id);

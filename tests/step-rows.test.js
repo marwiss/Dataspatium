@@ -142,6 +142,7 @@ def go(ops, opts):
     same = lambda x: re.sub(r"\\d{4}-\\d\\d-\\d\\dT[\\d:]+", "T", re.sub(r",\\d{10}(?=[,)])", ",S", x))
     return same(json.dumps(rep, sort_keys=True)), same(open(OUT, encoding="utf-8").read()), "reread" in times, kept
 back, opens, real, out = d._IfcTouched.back, [0], d._ifc_open_lazily, {}
+halves = {}
 def counted(path):
     opens[0] += 1
     return real(path)
@@ -153,14 +154,22 @@ try:
             d._ifc_let_go(); d._IfcTouched.back = lambda self: None; opens[0] = 0; two = go(ops, opts); n = opens[0]
             d._ifc_let_go(); d._IfcTouched.back = back; opens[0] = 0; one = go(ops, opts)
             out[name + str(k)] = [n, opens[0], one[0] == two[0], one[1] == two[1], one[2], two[2], (one[3] or {}).get("left")]
+            if k == 0:
+                # The file first and what is tried of it afterwards (B-437), on a model that a change nobody waited for was made in: as in one go.
+                d._ifc_changeset_first(P, json.dumps(jobs["wall"]), OUT, opts); first = json.loads(d._ifc_changeset_first(P, json.dumps(ops), OUT, opts)); file = same(open(OUT, encoding="utf-8").read()); late = json.loads(d._ifc_changeset_rest(first["begun"]))
+                late.pop("times"); kept = late.pop("kept"); halves[name] = [same(json.dumps(late, sort_keys=True)) == one[0], file == one[1], kept["used"], all(first[x] == late[x] for x in ("created", "changed", "deleted")), "errors" in first, d._ifc_changeset_rest(first["begun"])]
     d._ifc_let_go(); go(jobs["name"], S[0]); opens[0] = 0
     text = open(P, encoding="utf-8").read(); open(P, "w", encoding="utf-8").write(text.replace("'Racke 1'", "'Racke X'")); after = go(jobs["pset"], S[0])
     out["changed"] = [opens[0], after[3]["used"], "'Racke X'" in after[1]]
+    t = json.loads(d._ifc_changeset_first(P, json.dumps(jobs["name"]), OUT, S[0]))["begun"]; d._ifc_let_go()
+    out["halves"] = [halves, d._ifc_changeset_rest(t), [len(json.loads(d._ifc_changeset(P, json.dumps(jobs["wall"]), OUT, json.dumps(o)))["topology"]) for o in ({"topology": False}, {})]]
 finally:
     d._IfcTouched.back, d._ifc_open_lazily = back, real; d._ifc_let_go()
 print(json.dumps(out))`);
     const said = r.entries.filter((/** @type {any} */ e) => e.kind !== 'input').map((/** @type {any} */ e) => e.text).join(''); assert.ok(said.includes('{"name0"'), said); const got = JSON.parse(said.slice(said.indexOf('{"name0"')));
     assert.deepEqual(got.changed, [1, 0, true], 'a file that changed in between is another file'); delete got.changed;
+    const [halves, let_, topology] = got.halves; delete got.halves; assert.deepEqual([let_, topology], ['null', [0, 1]], 'nothing is left of a change let go of, and the topology is told when it is asked for');
+    for (const [name, x] of Object.entries(halves)) assert.deepEqual(x, [true, true, 1, true, false, 'null'], `${name}: the file first and the rest later are what one go gives`); assert.equal(Object.keys(halves).length, 9);
     for (const [name, x] of Object.entries(got)) assert.deepEqual(x.slice(0, 6), [2, 1, true, true, false, true], `${name}: two readings, one, the same report, the same file`);
     assert.equal(Object.keys(got).length, 18); assert.deepEqual([got.name0[6], got.wall0[6], got.delete0[6]], [1, 1, 1], 'the model is there for the next change');
     return Object.keys(got).join(' ');
