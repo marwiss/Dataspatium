@@ -543,7 +543,7 @@
       set('[data-clash-only-system="b"]', ''); await waitFor(() => q('[data-clash-only-system="b"]').value === '', 5000, 'without it'); go(); await waitFor(() => q('[data-clash-table]') && q('[data-clash-table]').rowCount === 1, 60000, 'the clash again');
       // The list has a row of its own for the clashes, with what the check found (G497).
       const press = (el) => (el.querySelector('button') || el).click();
-      press(q('[data-model-checks-back]')); await waitFor(() => q('[data-check-row="clash"][data-check-state="warn"]'), 8000, 'the row Krockar');
+      press(q('[data-model-checks-back]')); await waitFor(() => q('[data-check-row="clash"][data-check-state="warn"]'), 8000, 'the row Krockar, in a group that opens for what it found');
       const card = await D.require('tests/open-check').open(root, 'clash'); await waitFor(() => card.querySelector('[data-clash-last="1"]'), 5000, 'what it found');
       // Away to the model and back: the list is there, with the fields it was made with (G496).
       await shell.activate('hantera'); await shell.activate('kontrollera'); press(await waitFor(() => q('[data-card="clash"] [data-clash-open]'), 20000, 'the card again'));

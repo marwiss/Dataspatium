@@ -2,12 +2,25 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * A model's checks in Kontrollera are a list (ui/modes/model-checks): `open` chooses one by its row and gives its card, in the
- * inspector or, for a wide one, in the work area. From a wide card it goes back to the list first.
+ * inspector or, for a wide one, in the work area. From a wide card it goes back to the list first. The groups of the list start folded (P-3195):
+ * `row` opens them by their headings until the check's row is there, `groups` all of them.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('tests/open-check', [], () => {
+    const heading = (/** @type {Element} */ g) => /** @type {HTMLElement} */ (g.querySelector('[data-part="main"]') || g);
+    const folded = (/** @type {ParentNode} */ root) => Array.from(root.querySelectorAll('[data-check-group]')).filter((g) => heading(g).getAttribute('aria-expanded') === 'false').map((g) => String(g.getAttribute('data-check-group')));
+    /** Presses the heading of a group that is folded; the rows are drawn anew by it. */
+    const unfold = (/** @type {ParentNode} */ root, /** @type {string} */ g) => { const el = root.querySelector(`[data-check-group="${g}"]`); if (el && heading(el).getAttribute('aria-expanded') === 'false') heading(el).click(); };
+    /** Opens every group of the list. @param {ParentNode} root */
+    function groups(root) { for (const g of folded(root)) unfold(root, g); }
+    /** A check's row, its group opened when it is folded. @param {ParentNode} root @param {string} id @returns {any} null when no group has it */
+    function row(root, id) {
+      const find = () => root.querySelector(`[data-check-row="${id}"]`); if (find()) return find();
+      for (const g of folded(root)) { unfold(root, g); if (find()) break; }
+      return find();
+    }
     /** One step towards the card, for a wait of the caller's own. @param {ParentNode} root @param {string} id @returns {any} the card, null when it is not shown yet */
     function step(root, id) {
       const card = () => (root.querySelector('[data-kontrollera-model]') ? root.querySelector(`[data-card="${id}"]`) : null);
@@ -16,8 +29,7 @@
       if (card() && !hidden(card())) return card();
       const wide = root.querySelector('[data-check-wide]:not([hidden]) [data-check-back]');
       if (wide) /** @type {HTMLElement} */ (wide.querySelector('button') || wide).click();
-      const row = /** @type {HTMLElement|null} */ (root.querySelector(`[data-check-open="${id}"]`));
-      if (row) row.click();
+      const line = row(root, id); if (line) line.querySelector('[data-check-open]').click();
       return card();
     }
     /** @param {ParentNode} root @param {string} id @param {number} [ms] @returns {Promise<any>} the card */
@@ -54,6 +66,6 @@
       if (!option) throw new Error(`no ${name} under ${group} in the list of tools: ` + Array.from(list.options, (o) => o.textContent).join(', '));
       list.value = option.value; list.dispatchEvent(new Event('change', { bubbles: true }));
     }
-    return { open, step, schedule, tool, tab, toolList };
+    return { open, step, row, groups, schedule, tool, tab, toolList };
   });
 })();

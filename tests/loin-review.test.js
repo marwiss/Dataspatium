@@ -80,7 +80,7 @@
     const q = (/** @type {string} */ x) => /** @type {any} */ (root.querySelector(x)); const press = (/** @type {any} */ b) => (b.querySelector('button') || b).click();
     try {
       const matrix = D.require('data/loin-matrix'); const list = keep(await datasets.create({ name: 'Granskkrav', columns: matrix.columns(), rows: [] })); await matrix.add(list.id, ROW); const ds = await model(text, 'Granskhus i appen');
-      shell.store.set({ selectedId: ds.id }); await shell.activate('kontrollera'); (await until(() => q('[data-check-open="loin-need"]'), 'the entry')).click();
+      shell.store.set({ selectedId: ds.id }); await shell.activate('kontrollera'); (await until(() => D.require('tests/open-check').row(document, 'loin-need'), 'the entry')).querySelector('[data-check-open]').click();
       const lists = await until(() => q('[data-loin-need-far]') || q('[data-loin-need-list]'), 'the list'); if (lists.matches('[data-loin-need-list]') && lists.value !== list.id) { lists.value = list.id; lists.dispatchEvent(new Event('change', { bubbles: true })); }
       await until(() => q('[data-loin-need-far="0/3/0"]'), 'nothing judged'); press(q('[data-loin-need-look]'));
       const needs = await until(() => q('[data-object-needs-sum="0/3"]') && q('[data-object-needs]'), 'Vad fattas', 60000); assert.equal(shell.store.get().mode, 'rita');

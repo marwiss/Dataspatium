@@ -277,6 +277,7 @@
       { id: 'version', name: 'Vad har ändrats sedan förra versionen?', from: 'båda versionerna finns i appen', given: async () => ({ house: await put(new File([FILES.house()], 'huset.ifc'), 'Huset', { format: 'model' }), later: await put(new File([FILES.house(true)], 'huset2.ifc'), 'Nya huset', { format: 'model' }) }), async run(g, { step, given }) {
         await step('välj den nya', () => row(g, 'Nya huset'), chosen(g, given.later)); await step('gå till Kontrollera', () => g.mode('kontrollera'), () => q('[data-check-ask="clash"]'));
         await step('fäll ut alla kontroller', () => g.press(t('kontrollera.checks.back'), { inside: '.dm-center' }), () => q('[data-checks-every][open]'));
+        if (!q('[data-check-open="compare"]')) await step('öppna gruppen', () => g.press(t('checks.group.versions'), { inside: '.dm-center' }), () => q('[data-check-open="compare"]')); // the groups start folded since P-3195
         await step('jämför versioner', () => g.press(new RegExp('^' + t('compare.title')), { inside: '.dm-center' }), () => field(t('compare.with')));
         const said = () => { const s = squash([q('.dm-shell > .dm-right'), q('.dm-center')].map((x) => x && /** @type {any} */ (x).innerText).join(' ')); return /\bV5\b/.test(s) && s; }; if (!said()) { await step('välj Huset', () => g.choose(t('compare.with'), /^Huset/), () => true); await step('jämför', () => g.press(t('compare.run')), said); } return String(said()).slice(0, 500);
       } },
