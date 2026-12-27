@@ -55,6 +55,8 @@
       if (!/^https?:\/\//i.test(u)) u = 'http://' + u;
       return u.replace(/\/+$/, '');
     }
+    /** Whether what is sent there can be read on the way: http to anything but this computer. */
+    function isOpenWay(url) { try { const at = new URL(url); return at.protocol !== 'https:' && !/^(localhost|127(\.\d{1,3}){3}|\[::1\])$/i.test(at.hostname); } catch (_e) { return true; } }
     function hostOf(url) { try { return new URL(url).host; } catch (_e) { return String(url); } }
     function connection() { return secrets.get(ID); }
     function isConnected() { return !!connection(); }
@@ -79,6 +81,7 @@
     async function call(path, body, options = {}) {
       const conn = connection();
       if (!conn) throw new BridgeError(D.t('bridge.err.notconnected'), 0);
+      if (isOpenWay(conn.url)) throw new BridgeError(D.t('bridge.err.openway', { host: hostOf(conn.url) }), 0);
       await consent.require('databases', Object.assign({ host: hostOf(conn.url), ask: options.ask }, options.openView ? { openView: options.openView } : {}, options.last ? { wanted: () => false } : options.wanted ? { wanted: options.wanted } : {}, options.sends ? { sends: options.sends } : {}));
       if (options.wanted && !options.wanted()) throw new BridgeError(D.t('bridge.err.notconnected'), 0);
       const init = { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + conn.token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store', ...(options.waits ? { waits: true } : {}) };

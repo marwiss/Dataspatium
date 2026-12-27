@@ -6075,6 +6075,7 @@
     'bridge.err.unreachable': 'The bridge does not answer at {url}. Check that it is running and that the address is right.',
     'bridge.err.http': 'The bridge answered with error {status}.',
     'bridge.err.fields': 'Enter both the address and the token.',
+    'bridge.err.openway': 'The bridge at {host} is reached with https only. Otherwise the token and the database password go unencrypted over the network. With http only this computer (127.0.0.1) is accepted.',
     'bridge.err.password': '{name} needs its password again: open the source under Import → Database through the bridge and fetch the tables, then update.',
     'bridge.err.notaquery': 'The statement returned no rows to import.',
     'bridge.err.noconvert': 'The bridge has no program that reads DWG. Start it with --dwg-converter (-DwgConverter in the PowerShell bridge).',

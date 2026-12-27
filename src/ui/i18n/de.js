@@ -5898,6 +5898,7 @@
     'bridge.err.unreachable': 'Die Brücke antwortet nicht unter {url}. Prüfen, ob sie läuft und die Adresse stimmt.',
     'bridge.err.http': 'Die Brücke hat mit Fehler {status} geantwortet.',
     'bridge.err.fields': 'Adresse und Token eingeben.',
+    'bridge.err.openway': 'Die Brücke unter {host} wird nur mit https erreicht. Sonst gehen Token und Datenbankpasswort unverschlüsselt über das Netz. Mit http wird nur dieser Computer (127.0.0.1) akzeptiert.',
     'bridge.err.password': '{name} braucht das Passwort erneut: die Quelle unter Importieren → Datenbank über die Brücke öffnen, die Tabellen abrufen und dann aktualisieren.',
     'bridge.err.notaquery': 'Die Anweisung hat keine Zeilen zum Importieren geliefert.',
     'bridge.err.noconvert': 'Die Brücke hat kein Programm, das DWG liest. Mit --dwg-converter starten (-DwgConverter in der PowerShell-Brücke).',
