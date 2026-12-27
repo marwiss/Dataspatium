@@ -25317,7 +25317,6 @@
     'model.edit.section.build.guides': 'Rutnät och hjälplinjer',
     'model.edit.section.modify.openings': 'Dörrar och fönster',
     'model.edit.own.many': 'Verktyg för de {n} markerade',
-    'model.edit.section.modify.delete': 'Ta bort',
     'model.edit.action.batch.few': 'Markera minst två element först',
     'model.edit.planonly': 'Fungerar i plan: välj 2D och våningen i verktygsraden',
     'model.edit.planonly.open': 'Fungerar i plan: öppnar våningen i plan',
