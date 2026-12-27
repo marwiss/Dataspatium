@@ -88,4 +88,22 @@
     const other = new Error(t('model.err.noelements')); assert.equal(sizes.told(other, 5e8), other, 'any other error stays');
     return 'ok';
   });
+  test('model size: Python is started for the change that comes only where nothing is asked or fetched, there is memory for it and no AI is at work (P-3166)', async (assert) => {
+    const nav = (/** @type {number|undefined} */ deviceMemory, userAgent = 'Mozilla/5.0 (Windows NT 10.0)', maxTouchPoints = 0) => ({ deviceMemory, userAgent, maxTouchPoints });
+    const room = (/** @type {number} */ mb, /** @type {any} */ n) => sizes.roomAhead(mb * 1e6, n);
+    assert.deepEqual([room(26, nav(8)), room(290, nav(8)), room(26, nav(4)), room(26, nav(2)), room(26, nav(undefined)), room(290, nav(undefined))], [true, true, false, false, true, false], 'by the memory');
+    assert.deepEqual([room(5, nav(8, 'Mozilla/5.0 (Linux; Android 15) Mobile')), room(5, nav(undefined, 'Mozilla/5.0 (Macintosh)', 5)), room(5, nav(undefined, 'Mozilla/5.0 (Macintosh)'))], [false, false, true], 'never on a phone or a tablet');
+    const { text } = D.require('tests/house-fixture').house(); const meta = await D.require('data/model').createIfcDataset({ name: 'I förväg', fileName: 'hus.ifc', bytes: new TextEncoder().encode(text) });
+    const bridge = await D.ensure(['engines'], () => D.require('data/python-bridge').bridge); for (let i = 0; i < 300 && bridge.state === 'busy'; i++) await new Promise((x) => setTimeout(x, 50));
+    const ops = D.require('data/ifc-ops'); const catalog = D.require('engines/python/catalog'); const consent = D.require('platform/consent'); const real = { state: bridge.state, start: bridge.start, open: bridge.openAhead, models: bridge.modelsOpen, cached: catalog.cachedPackages, kept: consent.state, room: sizes.roomAhead };
+    let cached = true; let kept = /** @type {string|null} */ ('granted'); let much = true; const did = /** @type {any[]} */ ([]);
+    try {
+      bridge.modelsOpen = false; bridge.state = 'idle'; bridge.start = async (/** @type {any} */ o) => { did.push(['start', o]); bridge.state = 'ready'; }; bridge.openAhead = async () => { did.push(['open']); };
+      catalog.cachedPackages = async () => cached; consent.state = async () => kept; sizes.roomAhead = () => much;
+      kept = null; assert.equal(await ops.startAhead(meta.id), false, 'no consent'); kept = 'denied'; assert.equal(await ops.startAhead(meta.id), false); kept = 'granted'; cached = false; assert.equal(await ops.startAhead(meta.id), false, 'not fetched'); cached = true; much = false; assert.equal(await ops.startAhead(meta.id), false, 'little memory'); much = true;
+      const off = datasets.onRead(() => {}); try { assert.equal(await ops.startAhead(meta.id), false, 'an AI at work'); } finally { off(); }
+      assert.deepEqual(did, [], 'nothing was started'); assert.equal(await ops.startAhead(meta.id), true); assert.deepEqual(did, [['start', { ask: false }], ['open']]);
+    } finally { bridge.start = real.start; bridge.openAhead = real.open; bridge.state = real.state; bridge.modelsOpen = real.models; catalog.cachedPackages = real.cached; consent.state = real.kept; sizes.roomAhead = real.room; await datasets.remove(meta.id); }
+    return 'ok';
+  });
 })();

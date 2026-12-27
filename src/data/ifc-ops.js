@@ -167,6 +167,21 @@
         await b.openAhead(given, { sum: how.sum, behind: free }); return true;
       } catch (err) { if (!err || /** @type {any} */ (err).name !== 'AbortError') D.log('ifc-ops', 'the model was not opened ahead', err); return false; } finally { ahead.delete(datasetId); }
     }
+    /**
+     * Python started, and the model opened in it, when the person takes up a tool that changes the model, for its first change else waits for both (P-3166). Only the person's own hand calls this (ui/bearbeta/model-view onHand).
+     * Nothing is asked or fetched: all of it is here already and the consent for components is given. Not where there is little memory, and not while an AI is at work.
+     * @param {string} datasetId @returns {Promise<boolean>} whether the model was opened
+     */
+    async function startAhead(datasetId) {
+      if (datasets.watched() || !datasets.isOpen(datasetId)) return false;
+      try {
+        const { engine } = await datasets.ensureOpen(datasetId); const { size } = await model.fileOf(engine);
+        if (!sizes.roomAhead(size) || size > sizes.LIMITS.change || (await D.require('platform/consent').state('components')) !== 'granted') return false;
+        const b = await bridge(); if (b.state !== 'idle') return openAhead(datasetId);
+        if (!(await D.require('engines/python/catalog').cachedPackages(['ifcopenshell'])) || b.state !== 'idle' || datasets.watched() || !datasets.isOpen(datasetId)) return false;
+        await b.start({ ask: false }); return await openAhead(datasetId, { least: 0 });
+      } catch (err) { D.log('ifc-ops', 'Python was not started ahead', err); return false; }
+    }
     /** The datasets that are being opened ahead. @type {Set<string>} */ const ahead = new Set();
     /** What a preview holds for: the model's file as it is, the highest STEP id kept for it, the steps and the change set's id; '' when it never does. @param {any} meta @param {any[]} changes @param {string|null|undefined} id */
     async function keyOf(meta, changes, id) {
@@ -649,6 +664,6 @@
       return { changes: Array.isArray(out.changes) ? out.changes : [], truncated: !!out.truncated, instances: Number(out.instances) || 0,
         unexpressed: { created: Number(un.created) || 0, deleted: Number(un.deleted) || 0, relations: Number(un.relations) || 0, geometry: Number(un.geometry) || 0 } };
     }
-    return { openAhead, python, applyTable, changeset, party, stored, edited, facts, hold, previewChangeset, forgetPreview, topologyOf, topologyBehind, classSearch, classReportOf, nativeReportOf, coreRead, parametersOf, copyOf, editInfoOf, templatesOf, basicsOf, ruleMeasuresOf, phasesOf, typeFollowOf, originFactsOf, libraryUpdateOf, fillSplitOf, typeSolidsOf, refuseExpress, stepsSinceFetch, askedAi, whatOf, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
+    return { openAhead, startAhead, python, applyTable, changeset, party, stored, edited, facts, hold, previewChangeset, forgetPreview, topologyOf, topologyBehind, classSearch, classReportOf, nativeReportOf, coreRead, parametersOf, copyOf, editInfoOf, templatesOf, basicsOf, ruleMeasuresOf, phasesOf, typeFollowOf, originFactsOf, libraryUpdateOf, fillSplitOf, typeSolidsOf, refuseExpress, stepsSinceFetch, askedAi, whatOf, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
   });
 })();

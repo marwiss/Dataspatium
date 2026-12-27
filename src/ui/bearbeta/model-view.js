@@ -1693,6 +1693,14 @@
         underlays: () => D.require('data/underlays').read(ds.id),
         add: (steps, from = 'drawing') => { const out = session('change').addSteps(steps, { from }); dropSession(); renderInspector(); return out; },
       };
+      /**
+       * The person has taken up a tool that changes the model: Python is started for the change that comes, where that asks and fetches nothing (data/ifc-ops startAhead). Only for a press
+       * or a key of the person's own (userActivation), never for one that a script made.
+       */
+      function onHand() {
+        const { userActivation } = /** @type {any} */ (navigator); if (!ds || options.onDraw || isMesh() || isDxf() || !userActivation || !userActivation.isActive) return;
+        const { id } = ds; D.ensure(['ai'], () => D.require('data/ifc-ops').startAhead(id)).catch((err) => D.log('model-view', 'starting ahead', err));
+      }
       /** A tool chosen or let go: the AI's group loaded for its steps, and the inspector drawn with its options at the top. */
       function onTool(tool) {
         // The first tool reads what it needs: the AI's group, the model's types and the storeys' plans for snapping in 3D. A form
@@ -1728,7 +1736,7 @@
           gridOn: () => !s.gridOff,
           // The storey below or above, pale in 2D (P-985): offered with the storeys while a storey shows in plan.
           pale: { now: () => paleWay, set: setPale, name: (way) => { const own = plan ? planStorey(s.planRead, s.plan) : null; const got = own && !own.guid ? paleStorey(own, way) : null; return got ? got.name : ''; }, on: () => !!plan && !facilityKeys().some((x) => x.key === s.plan) },
-          onTool, onTaken: () => { if (barEl) barEl.sync(); },
+          onTool, onHand: () => onHand(), onTaken: () => { if (barEl) barEl.sync(); },
           // The tool's head as the heading of its section in the inspector (B-154), kept as the storey or the tool changes.
           onTitle: (head) => {
             const old = dockEl && head ? dockEl.querySelector('[data-model-tools-heading]') : null;
@@ -2994,7 +3002,7 @@
           const drawingsEl = h('div', { class: 'dm-stack-sm dm-model-plan-note dm-model-plan-underlays', 'data-model-plan-underlays': '' });
           // An empty paper says what to begin with, and has the two tools for it in the same row (P-2391).
           const paper = empty && !below && !facility && !looking();
-          const beginWith = (/** @type {string} */ tool, /** @type {string} */ word) => ui.button({ label: t(word), icon: D.require('ui/bearbeta/model-tools').ICONS[tool], size: 'sm', title: t(word + '.tip'), 'data-model-plan-begin': tool, onClick: () => withTools((tools) => { if (tools.state.tool !== tool) tools.use(tool); }) });
+          const beginWith = (/** @type {string} */ tool, /** @type {string} */ word) => ui.button({ label: t(word), icon: D.require('ui/bearbeta/model-tools').ICONS[tool], size: 'sm', title: t(word + '.tip'), 'data-model-plan-begin': tool, onClick: () => withTools((tools) => { if (tools.state.tool !== tool) { tools.use(tool); onHand(); } }) });
           const emptyEl = !empty ? null : paper ? h('div', { class: 'dm-row-wrap dm-model-plan-note', 'data-model-plan-empty': '' }, h('span', { class: 'dm-help', text: t('model.plan.empty.none') }), beginWith('wall', 'model.plan.begin.wall'), beginWith('slab', 'model.plan.begin.floor'))
             : h('p', { class: 'dm-help dm-xs dm-model-plan-note', 'data-model-plan-empty': below ? below.name : '', text: below ? t('model.plan.empty.below', { name: s.plan, below: below.name }) : t(looking() ? 'model.plan.empty.looked' : 'model.plan.empty.facility', { name: label }) });
           // The picture from before stays over the map until that is whole (P-41).

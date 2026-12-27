@@ -2809,6 +2809,8 @@
         render();
         if (options.onTool) options.onTool(s.tool);
       }
+      /** A tool the person takes in hand with a press of their own, told to the view (`onHand`); one taken up again when the model is opened is not. @param {string} name */
+      function inHand(name) { use(name); if (name && s.tool === name && !['measure', 'walldims'].includes(name) && options.onHand) options.onHand(name); }
       /**
        * A handle grabbed at an end of a wall in plan (G7): Ändpunkter with that wall and that end taken, so that the next point given,
        * snapped, typed or clicked, is the end's new place, as in Revit's and CadCraft's handles.
@@ -2875,7 +2877,7 @@
         }
         if (name === 'slabhole' && /^IfcStair/i.test(one.type)) Object.assign(flights.state.hole, { by: 'stair', stair: String(one.id) });
         if (!takes(name) || (name === 'slabhole' && /^IfcStair/i.test(one.type))) { coverFor([one.type]); const item = menuItem(name); if (item.onSelect) item.onSelect(); return; }
-        use(name);
+        inHand(name);
         if (s.tool !== name) return;
         s.ctx = one.id; s.error = '';
         if (actsOn([one.id])) { drawSketch(); render(); return; }
@@ -2919,7 +2921,7 @@
         if (many.storey) setStorey(many.storey);
         if (name === 'delete') { void removeMany(many.ids).catch((err) => { s.error = String((err && err.message) || err); render(); }); return; }
         if (!['extend', 'clip', 'turn', 'footing', 'refit', 'insulate', 'layerparts', ...TRANSFORMS].includes(name)) { coverFor(many.types); const item = menuItem(name); if (item.onSelect) item.onSelect(); else if (item.disabled) { s.error = item.hint; render(); } return; }
-        use(name);
+        inHand(name);
         if (s.tool !== name) return;
         // Those marked on another storey were left behind (keepToStorey).
         const ids = options.marked ? markedHere() : many.ids;
@@ -4413,7 +4415,7 @@
         const elsewhere = awaitsPlan(name);
         if (planFor(name).opens) options.actions.plan(keyOf(/** @type {any} */ (storey())));
         // In hand already, and brought to 3D: the plan is what was missing, and choosing it again would put it down (P-3186).
-        if (!elsewhere || s.tool !== name) use(name);
+        if (!elsewhere || s.tool !== name) inHand(name);
       }
       /** Whether the storey's plan opens for a tool and is not what is shown. @param {string} name */
       function awaitsPlan(name) { return inPlan() === false && planFor(name).opens; }
@@ -4457,7 +4459,7 @@
         const bareType = typed ? typesOf(s.tool).find((x) => x.ref === typed && x.bare) : null; const bare = !!bareType;
         // The size its shape is drawn with, once for each choice of it, to be changed where another is wanted (P-1414).
         if (!bareType) drawnFor[s.tool] = ''; else if (bareType.drawn && drawnFor[s.tool] !== typed) { drawnFor[s.tool] = typed; Object.assign(s.openings[s.tool], { width: bareType.drawn.width, height: bareType.drawn.height }); }
-        const toolButton = (name) => basic.button({ label: t('model.edit.tool.' + name), icon: ICONS[name], 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, 'data-bar-overflow': '', onClick: () => use(name) });
+        const toolButton = (name) => basic.button({ label: t('model.edit.tool.' + name), icon: ICONS[name], 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, 'data-bar-overflow': '', onClick: () => inHand(name) });
         const toggle = (key, label, icon, tip, attr, onClick) => basic.button({ label: t(label), icon, size: 'sm', variant: 'ghost', pressed: String(!!s[key]), title: t(tip), [attr]: '', onClick: onClick || (() => { s[key] = !s[key]; render(); if (options.onTool) options.onTool(s.tool); }) });
         // The tools in the view bar (F585 d, the third round): Bygg and Ändra as menus in named sections, Mät, the tool chosen,
         // Fästning, Klar while a chain or a choice waits, Ångra and Gör om, and the storey; all as symbols with their names in the tips.

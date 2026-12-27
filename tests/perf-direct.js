@@ -61,6 +61,20 @@
       if (SIZE >= 100) { const f = D.require('tests/fixtures/facility'); blob = f.many(await f.road(), SIZE).parts; } else blob = [D.require('tests/perf-block').blockText(SIZE)];
       const file = new File(blob, 'hus.ifc'); blob = []; const meta = await timed(`${of}: läs in ${(file.size / 1e6).toFixed(1)} MB`, () => importer.run(file, { format: 'model' }, null, 'Hus')); id = meta.id;
       const kind = SIZE >= 100 ? 'IfcKerb' : 'IfcWall'; const all = (await model.rowsOf(id, `select id from data where typ = '${kind}' order by id`)).map((/** @type {any} */ x) => Number(x.id)); let at = all.length >> 1;
+      // The first change when Python does not run, and when it was started as the tool was taken up; how long that takes is what the drawing can hide. The browser's own
+      // memory for one who changes their mind is what stands when it is open and nothing was changed.
+      if (SIZE < 100) {
+        const held = async () => { const { performance: p } = /** @type {any} */ (globalThis); try { return p.measureUserAgentSpecificMemory ? Math.round((await p.measureUserAgentSpecificMemory()).bytes / 1e6) + ' MB' : 'mäts inte'; } catch (_err) { return 'mäts inte'; } };
+        const stop = async () => { const was = bridge.engine; bridge.forget(); bridge.engine = null; bridge.error = null; bridge.modelsOpen = false; bridge.setState('idle'); if (was) await was.close(); };
+        const change = (/** @type {number} */ n) => ops.previewChangeset(id, [{ tool: 'set_attributes', items: [{ id: all[n], description: 'Först' }] }], { changesetId: 'forst-' + n, near: 'later' });
+        await bridge.start(); await bridge.ensurePackages(['ifcopenshell']); // what is fetched the first time is no part of it
+        for (let k = 0; k < 2; k++) {
+          await stop(); log(`${of}: sidans minne utan Python ${await held()}`); await timed(`${of}: första ändringen, Python inte igång`, () => change(2 * k));
+          await stop(); const from = performance.now(); const opened = await ops.startAhead(id); log(`${of}: Python i förväg: ${opened ? 'modellen öppen' : 'INTE startad'} efter ${Math.round(performance.now() - from)} ms`);
+          log(`${of}: den som ångrar sig: Pythons minne ${await heap()} MB, sidans minne ${await held()}`); await timed(`${of}: första ändringen, Python i förväg`, () => change(2 * k + 1));
+        }
+        ops.forgetPreview(); await stop();
+      }
       await timed(`${of}: Python startar`, async () => { await bridge.start(); await bridge.ensurePackages(['ifcopenshell']); }); log(`${of}: Pythons minne ${await heap()} MB`);
       const text = () => [{ tool: 'set_attributes', items: [{ id: all[at++], description: 'Prov' }] }]; const form = () => [SIZE >= 100 ? { tool: 'transform_elements', ids: [all[at++]], dx: 0, dy: 0, dz: 0.5 } : { tool: 'edit_element', id: all[at++], height: 2.5 }];
       const wall = (/** @type {number} */ k) => [{ tool: 'create_wall', storey: 'Plan 1', start: [70, k], end: [75, k], thickness: 0.2, height: 2.7, name: 'Ny ' + k }];

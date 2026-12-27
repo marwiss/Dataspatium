@@ -56,6 +56,14 @@
       const words = { size: size(bytes), need: i18n.formatNumber(Math.round(need)) };
       return memory ? D.t('model.import.heavy', Object.assign({ have: i18n.formatNumber(memory) }, words)) : D.t('model.import.heavy.unknown', words);
     }
-    return { LIMITS, needs, read, python, told, warning };
+    /**
+     * Whether Python and a model of that size may be started before anything asks for them: never on a phone or a tablet or with 4 GB or less. Where the browser does not tell (Firefox, Safari)
+     * a computer is taken to have 4 GB, as `warning` does, and the model must fit in that. @param {number} bytes @param {any} [nav] the browser's navigator
+     */
+    function roomAhead(bytes, nav = navigator) {
+      if (/iPhone|iPad|iPod|Android|Mobile/.test(nav.userAgent || '') || (/Macintosh/.test(nav.userAgent || '') && nav.maxTouchPoints > 1)) return false;
+      return !(nav.deviceMemory <= 4) && needs(bytes) <= (nav.deviceMemory || 4);
+    }
+    return { LIMITS, needs, read, python, told, warning, roomAhead };
   });
 })();
