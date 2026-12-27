@@ -1054,7 +1054,7 @@
     'viz.op.lt': 'mindre än',
     'viz.op.le': 'högst',
     'viz.op.contains': 'innehåller',
-    'viz.op.in': 'är en av (komma)',
+    'viz.op.in': 'är en av (semikolon)',
     'viz.op.empty': 'är tom',
     'viz.op.notempty': 'är inte tom',
     'viz.err.svg.image': 'Kunde inte rita SVG till bild.',

@@ -1019,6 +1019,43 @@
     return 'ok';
   });
 
+  test('viz: a chart that not every row fits in says so in a dashboard, a picture, a page and a slide', async (assert) => {
+    const dashboards = D.require('viz/dashboards');
+    const chart = charts.create('vega', { id, name: 'Viztest' }, 'Fordelning');
+    chart.vega.state = Object.assign(builder.defaultState('histogram', columns), { x: builder.channel(columns.find((c) => c.name === 'befolkning'), { bin: true }), maxRows: 4 });
+    const said = t('viz.cut', { rows: '4', total: '6' });
+    const svgOf = async (/** @type {any} */ more) => (await render.toBlob(chart, 'svg', more)).text();
+    const flat = (/** @type {string} */ s) => s.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+    assert.ok(flat(await svgOf({})).includes(said), 'under the picture');
+    assert.ok(flat(await svgOf({ credit: false })).includes(said), 'also where the page credits by itself');
+    assert.ok(!flat(await svgOf({ thumbnail: true })).includes(said), 'not in a thumbnail');
+    assert.ok((await render.toBlob(chart, 'pdf')).size > 1000 && (await render.toBlob(chart, 'png')).size > 1000);
+    const saved = await charts.save(chart); chartIds.push(saved.id);
+    const dash = Object.assign(dashboards.create('Fordelning'), { items: [{ chartId: saved.id, span: 1 }] });
+    assert.ok(flat(await (await dashboards.toHtml(dash)).text()).includes(said), 'on the page');
+    const view = D.require('ui/viz/dashboard-view').create({ dashboard: dash, onOpenChart: () => {}, onDeleted: () => {}, log: () => {} });
+    view.el.style.cssText = 'position:absolute;left:-9999px;width:900px'; document.body.appendChild(view.el);
+    try { await view.start(); await waitFor(() => view.el.querySelector('[data-cut]'), 20000, 'told in the dashboard'); assert.equal(view.el.querySelector('[data-cut]').textContent, said); } finally { view.destroy(); view.el.remove(); }
+    chart.vega.state.maxRows = 50000; assert.ok(!flat(await svgOf({})).includes(t('viz.cut', { rows: '6', total: '6' })), 'nothing when all are there');
+    return 'ok';
+  }, 60000);
+
+  test('viz: "is one of" takes a decimal comma, a semicolon between and the commas of before', async (assert) => {
+    const meta = await datasets.create({ name: 'Matt', columns: [{ name: 'm', type: 'number' }, { name: 'n', type: 'integer' }, { name: 'ort', type: 'text' }], rows: [[3.5, 3, 'Lund, norr'], [4, 5, 'Umeå'], [3, 7, 'Kiruna']] });
+    created.push(meta.id);
+    const has = async (/** @type {string} */ field, /** @type {string} */ value) => (await vizData.fetchRows(meta.id, { filters: [{ field, op: 'in', value }] })).rows.map((/** @type {any} */ r) => r[field]);
+    assert.deepEqual(await has('m', '3,5'), [3.5]); assert.deepEqual(await has('m', '3,5; 4'), [3.5, 4]); assert.deepEqual(await has('m', '3,5, 4'), [3.5, 4]); assert.deepEqual(await has('m', '3.5,4'), [3.5, 4]);
+    assert.deepEqual(await has('n', '3,5'), [3, 5], 'whole numbers have no decimals'); assert.deepEqual(await has('ort', 'Lund, norr; Kiruna'), ['Lund, norr', 'Kiruna']); assert.deepEqual(await has('ort', 'Umeå,Kiruna'), ['Umeå', 'Kiruna']);
+    return 'ok';
+  });
+
+  test('viz: a lollipop chart of values below zero keeps zero inside its frame', async (assert) => {
+    const svg = await d3t.render('lollipop', document.createElement('div'), [{ o: 'A', v: -10 }, { o: 'B', v: -4 }], { category: 'o', value: 'v', aggregate: 'sum', top: 10, order: 'desc', format: ',.0f' }, { width: 500 });
+    const from = Array.from(svg.querySelectorAll('line.stem, line[stroke-width="2"]')).map((l) => Number(l.getAttribute('x1')));
+    assert.ok(from.length === 2 && from.every((x) => x > 0 && x <= 430), 'the stems start at ' + from.join(', '));
+    return 'ok';
+  });
+
   test('viz: groups whose names differ only in case, or in how å is written, get files of their own (L34)', async (assert) => {
     const meta = await datasets.create({ name: 'Orter', columns: [{ name: 'ort', type: 'text' }, { name: 'n', type: 'integer' }], rows: [['Umeå', 1], ['umeå', 2], ['umeå'.normalize('NFD'), 3], ['Kiruna', 4]] });
     created.push(meta.id);
@@ -1029,6 +1066,61 @@
     assert.equal(new Set(names.map((n) => n.normalize('NFC').toLowerCase())).size, 4, 'none writes over another on Windows: ' + names.join(', '));
     return names.join(', ');
   }, 30000);
+
+  test('viz: a column with a dot, a bracket or a quote in its name is drawn as any other, under its own name', async (assert) => {
+    const [cat, num, col] = ['Plan nr.', 'Yta [m2] 1.5', "Typ d'eau"];
+    const meta = await datasets.create({ name: 'Punkter', columns: [{ name: cat, type: 'text' }, { name: num, type: 'number' }, { name: col, type: 'text' }], rows: [['1', 10, 'a'], ['2', 30, 'a'], ['3', 60, 'b']] });
+    created.push(meta.id); const cols = await datasets.columns(meta.id);
+    const bars = (/** @type {string} */ svg) => (svg.match(/<path[^>]*aria-roledescription="bar"[^>]*>/g) || []).length;
+    const chart = charts.create('vega', meta, 'Punkter');
+    chart.vega.state = Object.assign(builder.defaultState('bar', cols), { x: builder.channel(cols[0]), y: builder.channel(cols[1], { aggregate: 'sum' }), labels: true, title: '' });
+    let svg = await (await render.toBlob(chart, 'svg', { look: 'screen' })).text();
+    assert.equal(bars(svg), 3, 'a bar for each, not one with everything in it');
+    for (const n of ['10', '30', '60']) assert.ok(svg.includes(`>${n}<`), 'the value ' + n);
+    assert.ok(svg.includes(`>${cat}<`) && !svg.includes('\\.'), 'its own name on the axis');
+    chart.vega.state = Object.assign(chart.vega.state, { color: builder.channel(cols[2]), labels: false });
+    svg = await (await render.toBlob(chart, 'svg', { look: 'screen' })).text();
+    assert.equal(bars(svg), 3, 'coloured by a name with a quote'); assert.ok(/Typ d('|&#39;|&apos;)eau/.test(svg), 'the legend');
+    return 'ok';
+  }, 30000);
+
+  test('viz: a logarithmic scale says when it cannot show the bars, instead of leaving them out', async (assert) => {
+    const meta = await datasets.create({ name: 'Logaritm', columns: [{ name: 'ort', type: 'text' }, { name: 'typ', type: 'text' }, { name: 'n', type: 'integer' }], rows: [['A', 'x', 10], ['A', 'y', 200], ['B', 'x', 3000]] });
+    created.push(meta.id); const cols = await datasets.columns(meta.id);
+    const chart = charts.create('vega', meta, 'Logaritm');
+    const drawn = (/** @type {any} */ more) => { chart.vega.state = Object.assign(builder.defaultState('bar', cols), { x: builder.channel(cols[0]), y: builder.channel(cols[2], { aggregate: 'sum' }), yScale: 'log' }, more); return render.toBlob(chart, 'svg').then(() => '', (err) => err.message); };
+    assert.equal(await drawn({}), '', 'values above zero are drawn');
+    assert.equal(await drawn({ color: builder.channel(cols[1]), stack: 'zero' }), t('viz.err.log'), 'stacked parts start at zero');
+    assert.equal(await drawn({ color: builder.channel(cols[1]), stack: 'none' }), '', 'overlapping ones do not');
+    assert.equal(await drawn({ filters: [{ field: 'ort', op: '=', value: 'A' }], yMin: 0 }), t('viz.err.log'), 'an axis from zero');
+    const box = document.createElement('div'); box.style.cssText = 'position:absolute;left:-9999px;width:500px'; document.body.appendChild(box);
+    try { chart.vega.state = Object.assign(chart.vega.state, { yMin: null, color: builder.channel(cols[1]) }); const err = await render.renderInto(chart, box, {}).then(() => null, (e) => e); assert.ok(err && render.isNotice(err) && !box.childElementCount, 'told on the screen too, with nothing half drawn'); } finally { box.remove(); }
+    return 'ok';
+  }, 30000);
+
+  test('viz: a specification of one\'s own is narrowed by the dashboard and by the group, and named after it', async (assert) => {
+    const chart = charts.create('vega', { id, name: 'Viztest' }, 'Egen');
+    chart.vega.customSpec = JSON.stringify({ title: { text: ['Folk', 'i stan'] }, mark: 'bar', encoding: { x: { field: 'kommun', type: 'nominal' }, y: { field: 'befolkning', aggregate: 'sum' } }, width: 200, height: 100 });
+    const extraFilters = [{ field: 'kommun', op: '=', value: 'Malmö' }];
+    const prep = await render.prepareVega(chart, { extraFilters, titleSuffix: ' – Malmö' });
+    assert.deepEqual([...new Set(prep.data.rows.map((/** @type {any} */ r) => r.kommun))], ['Malmö'], 'only the rows of the group');
+    assert.equal(prep.spec.title.text, 'Folk i stan – Malmö');
+    assert.equal((await render.prepareVega(chart)).data.rows.length, 6, 'whole by itself');
+    const none = await render.renderInto(chart, document.createElement('div'), { extraFilters: [{ field: 'kommun', op: '=', value: 'Ingen' }] }).then(() => '', (err) => err.message);
+    assert.equal(none, t('viz.err.norows'));
+    return 'ok';
+  }, 30000);
+
+  test('viz: a filter reads % and _ as they are written, and a file that holds nothing is told in words', async (assert) => {
+    const meta = await datasets.create({ name: 'Tecken', columns: [{ name: 'a', type: 'text' }], rows: [['10 %'], ['10 st'], ['a_b'], ['a\\b']] });
+    created.push(meta.id);
+    const has = async (/** @type {string} */ value) => (await vizData.fetchRows(meta.id, { filters: [{ field: 'a', op: 'contains', value }] })).rows.map((/** @type {any} */ r) => r.a);
+    assert.deepEqual(await has('%'), ['10 %']); assert.deepEqual(await has('_'), ['a_b']); assert.deepEqual(await has('\\'), ['a\\b']); assert.deepEqual(await has('10'), ['10 %', '10 st']);
+    const dashboards = D.require('viz/dashboards');
+    assert.equal(await charts.importJson('null').then(() => '', (err) => err.message), t('viz.err.format', { format: charts.FORMAT }));
+    assert.equal(await dashboards.importJson('null').then(() => '', (err) => err.message), t('dash.err.format', { format: dashboards.FORMAT }));
+    return 'ok';
+  });
 
   test('viz: cleanup', async () => {
     for (const cid of chartIds) { try { await charts.remove(cid); } catch (_e) { /* ignore */ } }
