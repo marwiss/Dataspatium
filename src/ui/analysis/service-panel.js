@@ -37,7 +37,7 @@
         plan.loading = true; error.hidden = true;
         try {
           if (priced === null) priced = await pricing; const made = await service.planTable(ds, groups, c, { name: t('service.plan.name', { name: ds.name }), currency: priced ? priced.currency : '', from });
-          await D.ensure(['exportera'], () => D.require('ui/docs/document-panel').open(ctx, made.id, findings.PLAN));
+          await D.ensure(['documents'], () => D.require('ui/docs/document-panel').open(ctx, made.id, findings.PLAN));
         } catch (err) { error.hidden = false; error.textContent = String((err && err.message) || err); }
         plan.loading = false;
       } });

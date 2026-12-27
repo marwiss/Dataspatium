@@ -280,7 +280,7 @@
       function reportCard(ds) {
         const findings = D.require('docgen/findings');
         const comparison = findings.isComparison(ds);
-        const open = (templateId) => D.ensure(['exportera'], () => D.require('ui/docs/document-panel').open(ctx, ds.id, templateId));
+        const open = (templateId) => D.ensure(['documents'], () => D.require('ui/docs/document-panel').open(ctx, ds.id, templateId));
         // The model the findings are about, when it is here: the conditions go to its change set.
         const from = findings.isInspection(ds) || comparison ? store.get().datasets.find((d) => d.id === ds.source.from && d.kind === 'model') : null;
         async function conditions() {
