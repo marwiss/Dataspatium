@@ -242,8 +242,10 @@
       const part = check({ cde, render: () => draw(), done: read });
       function draw() {
         const issues = report && Array.isArray(report.issues) ? report.issues : []; const n = report ? Number(report.issue_count) || issues.length : 0;
+        const validation = D.require('data/ifc-validation'); const why = validation.reasonOf(report);
         base.replace(el, h('p', { class: 'dm-help', text: t('serverrun.check.help', { version: String(cde.versionIndex) }) }), part.view(),
-          report ? h('p', { 'data-server-run-found': String(n), text: n ? t('validation.report.counts', { n: i18n.formatNumber(n), errors: i18n.formatNumber(Number(report.error_count) || 0) }) : t('serverrun.check.clean') }) : null,
+          why ? h('p', { 'data-server-run-reason': why.code, text: `${t('validation.status.unknown')}. ${validation.reasonWords(why)}` }) : null,
+          report && !why ? h('p', { 'data-server-run-found': String(n), text: n ? t('validation.report.counts', { n: i18n.formatNumber(n), errors: i18n.formatNumber(Number(report.error_count) || 0) }) : t('serverrun.check.clean') }) : null,
           issues.length ? h('ul', { class: 'dm-list dm-xs dm-wrap-anywhere' }, issues.slice(0, LISTED).map(issueText)) : null,
           n > LISTED && issues.length ? h('p', { class: 'dm-help dm-xs', text: t('serverrun.issues.shown', { shown: Math.min(LISTED, issues.length), n }) }) : null);
       }

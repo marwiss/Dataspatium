@@ -333,7 +333,7 @@
   test('ai change: the preview asks Dataregium\'s precheck of the candidate for a fetched model, and a refused upload carries the report', async (assert) => {
     const CDE = 'dataspatium-asset://tests/ai-change-cde2';
     const REDIRECT = 'http://127.0.0.1:8080/oauth-callback.html';
-    const hits = []; let polls = 0; let faulty = false; let expired = false;
+    const hits = []; let polls = 0; let faulty = false; let expired = false; let unmade = /** @type {any} */ (null);
     const checked = /** @type {string[]} */ ([]);
     D.net.virtual('tests/ai-change-cde2/', (url, init) => {
       const rest = url.startsWith(CDE) ? url.slice(CDE.length) : new URL(url).pathname;
@@ -347,6 +347,7 @@
       if (path === '/documents/1.0/projects/p-1/ifc-precheck') return Promise.resolve(json({ id: 'pc1', status: 'pending', file_name: 'testhus.ifc', url: CDE + '/precheck/pc1' }, 202));
       if (path === '/documents/1.0/documents/doc-1/versions/1/ifc-validation') return Promise.resolve(json({ status: 'issues', issue_count: 2, error_count: 2, issues: [] }));
       if (path === '/precheck/pc1' && expired) return Promise.resolve(json({ message: 'Precheck not found', code: 'not_found' }, 404));
+      if (path === '/precheck/pc1' && unmade) return Promise.resolve(json(Object.assign({ id: 'pc1', status: 'unknown', issues: [] }, unmade)));
       if (path === '/precheck/pc1' && faulty) return Promise.resolve(json({ id: 'pc1', status: 'issues', issue_count: 3, error_count: 2, issues: [], checks: [{ name: 'ids', state: 'done', ruleset: 'IfcTester', issue_count: 2, rules_not_run: [], documents: [{ requirement_id: 'q1', level: 'AIR', sha256: 'ab', title: 'Förvaltningens krav' }], specifications: [{ requirement_id: 'q1', name: 'Rum har nummer', usage: 'required', ifc_versions: ['IFC4'], for_this_schema: true, status: 'failed', applicable: 2, issues: 2 }] }] }));
       if (path === '/precheck/pc1') { polls++; return Promise.resolve(json(polls < 2 ? { id: 'pc1', status: 'pending', url: CDE + '/precheck/pc1' } : { id: 'pc1', status: 'warnings', issue_count: 1, error_count: 0, issues: [{ kind: 'gherkin', rule: 'ALB001', severity: 'warning', message: 'Alignment', step_id: 1, global_id: null }] })); }
       if (path === '/documents/1.0/upload-documents') return Promise.resolve(json({ upload_ui_url: CDE + '/ui', expires_in: 600, max_size_in_bytes: 0 }));
@@ -388,6 +389,12 @@
       assert.equal(had && had.textContent, t('ai.change.precheck.before', { version: '1', n: 2 }), panel.el.querySelector('[data-ai-precheck]').textContent);
       // A precheck the server no longer has (404, after a day; simulated here): not checked, in plain words, and no verdict of the one before (P-2517).
       expired = true; await panel.preview(); const goneLine = panel.el.querySelector('[data-ai-precheck]'); assert.deepEqual([panel.state.preview.server.status, goneLine.getAttribute('data-ai-precheck'), goneLine.textContent.includes(t('opencde.err.precheck.gone')), !!panel.el.querySelector('[data-ai-precheck-before]')], ['failed', 'failed', true, false], goneLine.textContent); expired = false; checked.pop(); scrubbed.pop();
+      // One that could not be made says why when the server does, and one from an older server only that (P-3212).
+      for (const [given, code, text] of [[{ error_code: 'timeout', error: 'Stopped' }, 'timeout', t('validation.reason.timeout')], [{ error_code: 'new_one', error: 'A <b>new</b> thing' }, 'other', t('validation.reason.said', { error: 'A <b>new</b> thing' })], [{}, null, null]]) {
+        unmade = given; await panel.preview(); checked.pop(); scrubbed.pop(); const why = panel.el.querySelector('[data-ai-precheck-reason]');
+        assert.deepEqual([panel.el.querySelector('[data-ai-precheck]').textContent, why && why.getAttribute('data-ai-precheck-reason'), why && why.textContent], [t('ai.change.precheck.unknown'), code, text]);
+      }
+      unmade = null;
       // One that is never done is not left standing as being checked.
       polls = -1000; faulty = false; const slow = await opencde.precheck(connector, 'p-1', new Uint8Array([1]), 'Łódź – prov.ifc', { pollMs: 5, timeoutMs: 20 }).catch((e) => e); assert.ok(slow instanceof Error && slow.message === t('opencde.err.precheck.slow'), String(slow)); polls = 2; faulty = true; checked.pop();
       // The names the server has already go as they are; and with the codes not written, nothing goes.
