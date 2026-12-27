@@ -460,7 +460,13 @@
      * measures in metres with their STEP ids, its type, layers and plane, and a curtain wall's parts.
      * @param {string} key @param {() => Promise<Uint8Array|null>} bytes @param {number} element @returns {Promise<any>}
      */
-    async function shape(key, bytes, element) { return heldCall((m, transfer) => call(m, null, transfer), heldKeys, { type: 'gshape', key: String(key), element }, bytes); }
+    async function shape(key, bytes, element) {
+      try { return await heldCall((m, transfer) => call(m, null, transfer), heldKeys, { type: 'gshape', key: String(key), element }, bytes); } catch (err) {
+        // The sections show what they are told: in the app's words, the number in the log.
+        if (!/^no element #/.test(String((err && err.message) || err))) throw err;
+        D.log('ifc-step', String(key), err); throw new Error(D.t('suspects.unread', { n: 1 }));
+      }
+    }
     /**
      * How many bars the body of each IfcReinforcingBar holds (P-244): one element may stand for a whole row of them.
      * @param {string} key @param {() => Promise<Uint8Array|null>} bytes @param {number[]} ids @returns {Promise<Array<[number, number]>>} 0 without a body
