@@ -140,6 +140,8 @@
   test('narrow: a column chosen in the table opens the panel with its answer in a narrow window, and leaves a hidden one hidden in a wide (P-3183)', async (assert) => {
     await start(); await open('bearbeta', V.ids.table); const { root, shell } = V.p; const el = root.querySelector('.dm-shell'); const was = el.getAttribute('data-right');
     try {
+      // The tests before may have left the dataset on its map.
+      const views = root.querySelector('.dm-center [data-view-tabs]'); if (views) views.dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'table' } }));
       const table = /** @type {any} */ (await waitFor(() => root.querySelector('.dm-center dm-table'), 15000, 'the table')); await waitFor(() => table.columns && table.columns.length, 10000, 'its columns');
       el.setAttribute('data-right', 'closed'); const column = table.columns.find((c) => !/^rowid$/.test(c.key));
       table.dispatchEvent(new CustomEvent('dm-column', { detail: { column } })); await wait(300);

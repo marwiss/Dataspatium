@@ -4407,7 +4407,14 @@
         return { flat, opens: (flat || (!!acts.nothing && acts.nothing())) && !!acts.plan && !!storey() };
       }
       /** A tool taken in hand from a menu or the command palette, with the storey's plan opened where the tool needs it. @param {string} name */
-      function take(name) { if (planFor(name).opens) options.actions.plan(keyOf(/** @type {any} */ (storey()))); use(name); }
+      function take(name) {
+        const elsewhere = awaitsPlan(name);
+        if (planFor(name).opens) options.actions.plan(keyOf(/** @type {any} */ (storey())));
+        // In hand already, and brought to 3D: the plan is what was missing, and choosing it again would put it down (P-3186).
+        if (!elsewhere || s.tool !== name) use(name);
+      }
+      /** Whether the storey's plan opens for a tool and is not what is shown. @param {string} name */
+      function awaitsPlan(name) { return inPlan() === false && planFor(name).opens; }
       /** The key of the text of the step the tool is at now: what to click next (the card's middle line). */
       function stepKey() {
         if (s.tool === 'shape') return 'model.edit.shape.step';
@@ -4730,7 +4737,7 @@
         begin();
         return () => { had.forEach((m, i) => Object.assign(m, before[i])); s.made = had; begin(); };
       }
-      return { take, rebuild, openType, typeOf, placeType, placingTool, addAll, half, swapped, approved, stepsGone, refill, takeUp, frameFor, levels, lineDraft: (op, plane) => extra.lines.draftOf(op, plane), analysisDraft: (plane, low, high) => extra.paths.analysis.draft(plane, low, high), home: () => homeArg() || '', midway, el, strip, options: optionsEl, prompt: promptEl, library: libraryEl, find, mount, title, state: s, use, taken, release, grab, editGrid, editShape, finish, attach, destroy, tool, render, follow, setStorey, replanned, leaveView, addAll, undo, redo, measureLines, snapping, toggleSnapping, toggleOrtho, toggleKind, menuItem, chosenItems, copyChosen, pasteItem, removeChosen, storeyMenu,
+      return { take, awaitsPlan, rebuild, openType, typeOf, placeType, placingTool, addAll, half, swapped, approved, stepsGone, refill, takeUp, frameFor, levels, lineDraft: (op, plane) => extra.lines.draftOf(op, plane), analysisDraft: (plane, low, high) => extra.paths.analysis.draft(plane, low, high), home: () => homeArg() || '', midway, el, strip, options: optionsEl, prompt: promptEl, library: libraryEl, find, mount, title, state: s, use, taken, release, grab, editGrid, editShape, finish, attach, destroy, tool, render, follow, setStorey, replanned, leaveView, addAll, undo, redo, measureLines, snapping, toggleSnapping, toggleOrtho, toggleKind, menuItem, chosenItems, copyChosen, pasteItem, removeChosen, storeyMenu,
         /** Whether the tools have something for the inspector's top: a tool chosen, or Ny våning's form. */
         active: () => !!s.tool || s.storeyOpen };
     }
