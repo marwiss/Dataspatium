@@ -207,6 +207,17 @@
         const rows = mine.details || mine.conflicts.map((k) => thingWords.rowOf(String(k)));
         try { return await thingWords.readLabels((await D.require('data/model').original(id)).bytes, rows); } catch (err) { D.log('cde', err); return null; }
       }
+      /**
+       * The trial read once more when it came without its id, which the server asks for at the approval (P-3193). Nothing is approved
+       * here: the person reads what is there now and presses again, or is told that it cannot be approved yet.
+       * @param {any} connector @param {any} mine
+       */
+      async function readAnew(connector, mine) {
+        s.approvingServer = true; s.error = ''; mine.trial = { state: 'queued' }; render();
+        await trial(connector, mine.proposalUrl || mine.approveUrl.replace(/\/approve$/, ''), mine);
+        if (s.proposed === mine && mine.trial.state === 'clean') s.error = t(mine.trial.id ? 'proposals.err.reread' : 'proposals.err.noid');
+        s.approvingServer = false; render();
+      }
       /** A manager makes a clean proposal the document's next version on the server; the local model is not touched. */
       async function approve(options = {}) {
         const mine = s.proposed;
@@ -214,6 +225,7 @@
         if (!mine || !cde || !mine.approveUrl || !mine.trial || mine.trial.state !== 'clean' || mine.approved || s.approvingServer || busy()) return;
         const connector = await connectors.get(cde.connectorId);
         if (!connector) return;
+        if (!mine.trial.id) { await readAnew(connector, mine); return; }
         const project = projectOf(cde);
         if (!options.confirmed && !(await overlays.dialog.confirm(...D.require('ui/careful').of('ai.approve.server', { title: mine.title, project })))) return;
         s.approvingServer = true; s.error = ''; render();

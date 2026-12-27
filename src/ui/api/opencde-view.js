@@ -259,8 +259,11 @@
         render();
         if (!p.documentId) return;
         await loadFiles();
-        const entry = (s.files || []).find((f) => f.documentId === p.documentId && (p.versionIndex == null || Number(f.versionIndex) === Number(p.versionIndex)));
-        if (!entry) { s.error = t('opencde.deeplink.nodocument'); render(); return; }
+        const latest = (s.files || []).find((f) => f.documentId === p.documentId);
+        if (!latest) { s.error = t('opencde.deeplink.nodocument'); render(); return; }
+        // The list has the latest version of each document only: another one is asked for by itself, and the latest never stands in for it (P-3237).
+        const entry = p.versionIndex == null || Number(latest.versionIndex) === Number(p.versionIndex) ? latest : await opencde.versionEntry(connector, p.documentId, Number(p.versionIndex));
+        if (!entry) { s.error = t('opencde.deeplink.noversion', { version: String(p.versionIndex), name: latest.title || latest.filename }); render(); return; }
         await fetchFile(entry);
       }
       /** After a sign-in: the link that waited is followed. */

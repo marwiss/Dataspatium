@@ -1288,7 +1288,7 @@
     return out;
   }
   function assert0(ok, text) { if (!ok) throw new Error(text); }
-  const pairTrial = async (out, label) => { const r = await opencde.proposalTrial(shared.connector, out.proposalUrl, { pollMs: 1000, timeoutMs: 240000 }); log(`${label}: ${r && r.state}${r && r.merged_with_version_index ? ', merged with ' + r.merged_with_version_index : ''}${r && r.state !== 'clean' ? ' ' + JSON.stringify((r.issues || []).slice(0, 3)).slice(0, 600) + (r.error ? ' ' + r.error : '') : ''}`); return r; };
+  const pairTrial = async (out, label) => { const r = await opencde.proposalTrial(shared.connector, out.proposalUrl, { pollMs: 1000, timeoutMs: 240000 }); out.trialId = opencde.trialId(r); log(`${label}: ${r && r.state}${r && r.merged_with_version_index ? ', merged with ' + r.merged_with_version_index : ''}${r && r.state !== 'clean' ? ' ' + JSON.stringify((r.issues || []).slice(0, 3)).slice(0, 600) + (r.error ? ' ' + r.error : '') : ''}`); return r; };
   const refused = async (fn) => { try { return { version: await fn(), err: null }; } catch (err) { return { version: null, err }; } };
   /** The latest version's IFC text and its index. */
   async function pairLatest() {
@@ -1323,9 +1323,9 @@
     const p2 = await pairPropose('Parprov: väggens namn P2', L, [{ guid: a, attribute: 'Name', op: 'set', old: was, new: ('Vägg P2 ' + RUN) }]);
     assert.equal((await pairTrial(p1, 'trial P1')).state, 'clean', 'P1 clean on its base');
     assert.equal((await pairTrial(p2, 'trial P2')).state, 'clean', 'P2 clean on its base');
-    const v1 = await timed('approve P1', () => opencde.approveProposal(shared.connector, p1.approveUrl));
+    const v1 = await timed('approve P1', () => opencde.approveProposal(shared.connector, p1.approveUrl, p1.trialId));
     assert.equal(Number(v1 && v1.version_index), L + 1, 'P1 is the next version');
-    const { version, err } = await timed('approve P2 (412)', () => refused(() => opencde.approveProposal(shared.connector, p2.approveUrl)));
+    const { version, err } = await timed('approve P2 (412)', () => refused(() => opencde.approveProposal(shared.connector, p2.approveUrl, p2.trialId)));
     assert.ok(!version && err && err.status === 412 && err.code === 'version_conflict', 'refused with 412 version_conflict: ' + (err ? `${err.status} ${err.code} ${err.message}` : JSON.stringify(version)));
     assert.ok(Array.isArray(err.conflicts) && err.conflicts.length === 1 && /^#\d+\.Name$/.test(String(err.conflicts[0])), 'one key #<step>.Name in the base\'s numbering: ' + JSON.stringify(err.conflicts));
     const key = String(err.conflicts[0]);
@@ -1343,7 +1343,7 @@
     const again = Object.assign({}, p2.changeSet, { base: { document_id: pair.documentId, version_index: L + 1 }, changes: kept.changes });
     await opencde.putChangeSet(shared.connector, shared.projectId, p2.topic.guid, p2.schemaUrl, again);
     assert.equal((await pairTrial(p2, 'trial P2 kept on the latest')).state, 'clean', 'P2 kept, clean on the latest version');
-    const v2 = await timed('approve P2', () => opencde.approveProposal(shared.connector, p2.approveUrl));
+    const v2 = await timed('approve P2', () => opencde.approveProposal(shared.connector, p2.approveUrl, p2.trialId));
     assert.equal(Number(v2 && v2.version_index), L + 2, 'P2 is the version after');
     const latest = await pairLatest();
     assert.equal(nameIn(latest.text, a), ('Vägg P2 ' + RUN), 'the wall has the proposal\'s name');
@@ -1362,8 +1362,8 @@
     const p2 = await pairPropose('Parprov: keep_theirs B', L, [{ guid: a, attribute: 'Name', op: 'set', old: was, new: ('Vägg K2 ' + RUN) }]);
     assert.equal((await pairTrial(p1, 'trial K1')).state, 'clean');
     assert.equal((await pairTrial(p2, 'trial K2')).state, 'clean');
-    await timed('approve K1', () => opencde.approveProposal(shared.connector, p1.approveUrl));
-    const { err } = await refused(() => opencde.approveProposal(shared.connector, p2.approveUrl));
+    await timed('approve K1', () => opencde.approveProposal(shared.connector, p1.approveUrl, p1.trialId));
+    const { err } = await refused(() => opencde.approveProposal(shared.connector, p2.approveUrl, p2.trialId));
     assert.ok(err && err.status === 412, '412: ' + (err && err.status));
     const key = String(err.conflicts[0]);
     const again = Object.assign({}, p2.changeSet, { base: { document_id: pair.documentId, version_index: L + 1 }, keep_theirs: [key] });
@@ -1384,9 +1384,9 @@
     const p4 = await pairPropose('Parprov: vägg C', L, [{ guid: c, attribute: 'Name', op: 'set', old: PAIR_NAMES.get(c), new: ('Vägg C ' + RUN) }]);
     assert.equal((await pairTrial(p3, 'trial P3')).state, 'clean');
     assert.equal((await pairTrial(p4, 'trial P4')).state, 'clean');
-    const v3 = await timed('approve P3', () => opencde.approveProposal(shared.connector, p3.approveUrl));
+    const v3 = await timed('approve P3', () => opencde.approveProposal(shared.connector, p3.approveUrl, p3.trialId));
     assert.equal(Number(v3 && v3.version_index), L + 1, 'P3 is the next version');
-    const { version: v4, err } = await timed('approve P4 on the stale base', () => refused(() => opencde.approveProposal(shared.connector, p4.approveUrl)));
+    const { version: v4, err } = await timed('approve P4 on the stale base', () => refused(() => opencde.approveProposal(shared.connector, p4.approveUrl, p4.trialId)));
     assert.ok(v4 && !err, 'approved without a collision: ' + (err ? `${err.status} ${err.code} ${err.message} ${JSON.stringify(err.conflicts)}` : ''));
     assert.equal(Number(v4.version_index), L + 2, 'the version after');
     const meta = await opencde.versionMetadata(shared.connector, pair.documentId, L + 2);
@@ -1415,9 +1415,9 @@
     const p6 = await pairPropose('Parprov: GlobalId på vägg B', L, [{ guid: b, attribute: 'GlobalId', op: 'set', old: b, new: SAME }]);
     assert.equal((await pairTrial(p5, 'trial P5')).state, 'clean', 'P5 clean alone');
     assert.equal((await pairTrial(p6, 'trial P6')).state, 'clean', 'P6 clean alone');
-    const v5 = await timed('approve P5', () => opencde.approveProposal(shared.connector, p5.approveUrl));
+    const v5 = await timed('approve P5', () => opencde.approveProposal(shared.connector, p5.approveUrl, p5.trialId));
     assert.equal(Number(v5 && v5.version_index), L + 1, 'P5 is the next version');
-    const { version, err } = await timed('approve P6 (409)', () => refused(() => opencde.approveProposal(shared.connector, p6.approveUrl)));
+    const { version, err } = await timed('approve P6 (409)', () => refused(() => opencde.approveProposal(shared.connector, p6.approveUrl, p6.trialId)));
     if (engine === 'ifc3way') {
       assert.ok(!version && err && err.status === 412, 'refused at the merge with 412: ' + (err ? `${err.status} ${err.code} ${err.message}` : JSON.stringify(version)));
       const details = (err && err.conflictDetails) || [];

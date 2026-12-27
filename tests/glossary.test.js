@@ -52,6 +52,13 @@
       await shell.openRoute({ mode: 'inhamta', object: 'opencde?server=https://cde.example.org/&project=p1&document=d1&version=2' });
       const p = shell.store.get().pendingSource;
       assert.ok(p && p.projectId === 'p1' && p.documentId === 'd1' && p.versionIndex === 2 && p.baseUrl === 'https://cde.example.org/', 'project, document and version travel: ' + JSON.stringify(p));
+      // The address as the server writes it, each value encoded by itself, and the same encoded once more as a whole (P-3237).
+      const given = { server: 'https://cde.example.org/a%26b', project: 'p&1 + 2', document: 'd/1', version: '2' }; const written = 'opencde?' + new URLSearchParams(given);
+      for (const hash of [written, encodeURIComponent(written)]) {
+        history.replaceState(null, '', location.pathname + location.search + '#/inhamta/' + hash); await shell.openRoute(shell.parseRoute()); const q = shell.store.get().pendingSource;
+        assert.deepEqual([q && q.baseUrl, q && q.projectId, q && q.documentId, q && q.versionIndex], [given.server, given.project, given.document, 2], hash);
+      }
+      await shell.openRoute({ mode: 'inhamta', object: 'opencde?server=https://cde.example.org/&project=p1&document=d1&version=x2' }); assert.equal(shell.store.get().pendingSource.versionIndex, 'x2', 'a version that is no number is not taken for none');
       shell.store.set({ pendingSource: null });
     } finally {
       for (const d of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (d).close();
