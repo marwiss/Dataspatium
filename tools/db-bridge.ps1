@@ -990,11 +990,15 @@ function Test-ReadOnly($sql) {
   return ($first -eq "SELECT" -or $first -eq "WITH" -or $first -eq "VALUES")
 }
 
-# A message without the source's password (and the Pwd of a connection string): a driver may repeat what it was given.
+# A message without the source's password and the secrets of a connection string, with and without their quotes: a driver may repeat what it was given.
 function Remove-Secret([string]$text, $source) {
   if ($null -eq $source) { return $text }
   $values = @([string]$source.password)
-  foreach ($m in [regex]::Matches([string]$source.connectionString, '(?i)(?:^|;)\s*(?:pwd|password)\s*=\s*(\{(?:[^}]|\}\})*\}|[^;]*)')) { $values += $m.Groups[1].Value }
+  $part = '(?i)(?:^|;)[^=;]*(?:pwd|passw|passphrase|pass phrase|secret|token|access ?key|account ?key|private ?key)[^=;]*=\s*((?:\{(?:[^}]|\}\})*\}|"(?:[^"]|"")*"|''(?:[^'']|'''')*'')[^;]*|[^;]*)'
+  foreach ($m in [regex]::Matches([string]$source.connectionString, $part)) {
+    $v = $m.Groups[1].Value.Trim(); $values += $v
+    if ($v -match '^(?:\{.*\}|".+"|''.+'')$') { $end = $v.Substring($v.Length - 1); $in = $v.Substring(1, $v.Length - 2); $values += $in; $values += $in.Replace($end + $end, $end) }
+  }
   foreach ($v in $values) { $v = $v.Trim(); if ($v.Length -ge 4) { $text = $text.Replace($v, "***") } }
   return $text
 }

@@ -1526,8 +1526,10 @@
       const names = tables[0] ? tables[0].values.map((r) => r[0]) : [];
       for (const required of ['data', '_columns', '_meta', '_log']) if (!names.includes(required)) { engine.terminate(); throw new Error(D.t('err.dataset.format', { table: required })); }
       const metaRows = await engine.exec('select key, value from _meta');
-      const meta = Object.assign(rowsToMeta(metaRows[0] ? metaRows[0].values : []), overrides);
-      if (!meta.id || (await idb.getDataset(meta.id))) {
+      // What the app notes beside a file, never in it, is not taken from one that somebody made; nor an id that is no name, which would be a path of its own.
+      const said = rowsToMeta(metaRows[0] ? metaRows[0].values : []); for (const k of ['place', 'placeFile', 'placeSha', 'versions', 'trashed']) delete said[k];
+      const meta = Object.assign(said, overrides);
+      if (!/^[\w-]{1,80}$/.test(String(meta.id || '')) || (await idb.getDataset(meta.id))) {
         // A dataset adopted from a place keeps its id only when it is free; another id needs another file name there.
         meta.id = newId();
         if (meta.place) meta.placeFile = places.fileNameFor(meta);

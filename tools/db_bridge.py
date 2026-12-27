@@ -271,7 +271,13 @@ def scrub(text, source):
     out = str(text)
     src = source if isinstance(source, dict) else {}
     values = [str(src.get("password") or "")]
-    values += re.findall(r"(?i)(?:^|;)\s*(?:pwd|password)\s*=\s*(\{(?:[^}]|\}\})*\}|[^;]*)", str(src.get("connectionString") or ""))
+    # Any part whose name says that it is a secret (Jet OLEDB:Database Password), as written and without its quotes, as the app has it (api/bridge).
+    for v in re.findall(r"""(?i)(?:^|;)[^=;]*(?:pwd|passw|passphrase|pass phrase|secret|token|access ?key|account ?key|private ?key)[^=;]*=\s*((?:\{(?:[^}]|\}\})*\}|"(?:[^"]|"")*"|'(?:[^']|'')*')[^;]*|[^;]*)""", str(src.get("connectionString") or "")):
+        v = v.strip()
+        values.append(v)
+        end = {"{": "}", '"': '"', "'": "'"}.get(v[:1])
+        if end and len(v) > 1 and v.endswith(end):
+            values += [v[1:-1], v[1:-1].replace(end * 2, end)]
     # A MongoDB address's password, as written (percent-encoded) and as a driver may repeat it.
     m = re.match(r"(?i)^[a-z][a-z0-9+.-]*://[^:@/?#]*:([^@/?#]*)@", str(src.get("uri") or ""))
     if m:
@@ -280,8 +286,6 @@ def scrub(text, source):
         v = v.strip()
         if len(v) >= 4:
             out = out.replace(v, "***")
-            if v.startswith("{") and v.endswith("}"):
-                out = out.replace(v[1:-1].replace("}}", "}"), "***")
     return out
 
 
