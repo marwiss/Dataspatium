@@ -283,7 +283,7 @@ print(json.dumps(out))`);
       const after = rows(textOf(seen.bytes)); assert.ok([...rows(given)].filter(([i, r]) => after.get(i) !== r).length < 6, name + ': the other rows are the file\'s own'); ops.forgetPreview();
       if (name !== 'IFC4X3') continue;
       const run = await recipes.preview(id, 'ifc_python', { code: `def step(model):\n    model.by_id(${rail}).Name = "Kodat"\n    return model` }).catch((/** @type {any} */ err) => ({ note: String(err) })); assert.ok(String(run.note).includes(said), 'a Python step says it too: ' + run.note);
-      const older = await read(given, 'före'); await recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(steps) }); assert.equal(schemaOf(textOf((await model.original(id)).bytes)), now, 'saved'); assert.equal((await datasets.get(id)).model.schema, now);
+      const older = await read(given, 'före'); await recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(steps) }); assert.equal(schemaOf(textOf((await model.original(id)).bytes)), now, 'saved'); await datasets.saveNow(id); assert.equal((await datasets.get(id)).model.schema, now, 'and what the app says of the model');
       const next = await ops.previewChangeset(id, [{ tool: 'set_attributes', items: [{ id: rail, description: 'Igen' }] }]); assert.deepEqual(noted(next.report), [], 'said once'); ops.forgetPreview();
       const diff = await D.require('data/model-diff').diff(id, { datasetId: older }); assert.deepEqual([diff.onlyHere.length, diff.onlyThere.length, diff.changed.length], [0, 0, 1], 'compared with the file as it was: the railing alone');
       await recipes.undo(id); assert.equal(textOf((await model.original(id)).bytes), given, 'undone to the byte, its own name with it');
