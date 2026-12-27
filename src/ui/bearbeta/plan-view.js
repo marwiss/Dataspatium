@@ -345,7 +345,7 @@
         if (my !== seq) my = ++seq;
         // Inhämta hands over a new plan with its description (B-78): the AI panel opens in the mode Bygg från beskrivning with it.
         const askedAi = ctx.store.get().openPlanAi;
-        if (askedAi && askedAi.datasetId === dataset.id) { ctx.store.set({ openPlanAi: null }); if (aiShown()) openAi({ mode: askedAi.mode || 'build', brief: askedAi.brief || '' }); }
+        if (askedAi && askedAi.datasetId === dataset.id) { ctx.store.set({ openPlanAi: null }); if (aiShown()) openAi({ mode: askedAi.mode || 'build', brief: askedAi.brief || '', asked: true }); }
         // Fråga AI left unfolded opens again with the plan (B-153).
         else if (aiShown() && !ai) inspector.remembered('plan').then((open) => { if (open && !ai && slots && ds === dataset) openAi({}); }).catch(() => {});
         // Inhämta hands over a new detailed plan to draw (Ny detaljplan > Rita planen): the plan opens in edit mode.
@@ -1142,11 +1142,12 @@
       }
 
       // ---- inspector ----
+      const sight = inspector.sight(); /** The areas are chosen from the AI's answer. */ let byAi = false;
       /**
-       * The inspector, only sections that fold (B-151, B-154; ui/bearbeta/inspector-sections), top to bottom: Fråga AI, the options
+       * The inspector, only sections that fold (B-151, B-154; ui/bearbeta/inspector-sections), top to bottom: the options
        * of the tool at work (an edit tool, Mät), the edit followed in QGIS, then what the person chose (the section marked, Utpekade
-       * och markerade, the area chosen, the sections of the plan that concern it), Om planen, Mät, Lager and Planbestämmelser or
-       * Teckenförklaring. While a tool works the lower sections fold; under 1100 px the tool's options are the panel over the bar.
+       * och markerade, the area chosen, the sections of the plan that concern it), then what the plan has (P-3194): Om planen, Mät,
+       * Lager, Planbestämmelser or Teckenförklaring and last Fråga AI; with nothing chosen the plan's come first, as a model's. While a tool works the lower sections fold; under 1100 px the tool's options are the panel over the bar.
        */
       function renderInspector() {
         if (!slots) return;
@@ -1156,42 +1157,42 @@
         // Each section folds in and out, remembered in the browser while no tool works (dm-collapsible, as Inhämta's groups).
         const fold = (id, heading, children, o = {}) => inspector.fold({ view: 'plan', id, heading, memory: 'plan.panel', working: on, held: o.held, closed: o.closed, tip: o.tip, count: o.count, attrs: o.attrs }, ...children);
         const card = (id, el, heading) => inspector.fromCard({ view: 'plan', id, heading, memory: 'plan.panel', working: on }, el);
-        const items = [];
-        // Fråga AI first (B-153): unfolding it opens the AI panel inside it.
+        const top = /** @type {HTMLElement[]} */ ([]); const ofChosen = /** @type {HTMLElement[]} */ ([]); const items = /** @type {HTMLElement[]} */ ([]);
+        // Fråga AI (B-153), which reads the plan and stands last of what it has: unfolding it opens the AI panel inside it.
+        let askAi = null;
         if (aiShown()) {
           const st = ai ? ai.state : null;
-          items.push(inspector.ai({ view: 'plan', shown: !!ai, panel: ai ? ai.el : null, working: on, held: !!(st && (st.busy || st.previewing || st.approving || st.changeset.steps.length || st.preview)), toggleAttr: 'data-plan-ai-toggle', heading: t('plan.ai.button'), tip: t('plan.ai.button.hint'),
-            onOpen: () => openAi({}), onClose: () => { if (ai) { ai.destroy(); ai = null; } renderInspector(); } }));
+          askAi = inspector.ai({ view: 'plan', shown: !!ai, panel: ai ? ai.el : null, working: on, held: !!(st && (st.busy || st.previewing || st.approving || st.changeset.steps.length || st.preview)), toggleAttr: 'data-plan-ai-toggle', heading: t('plan.ai.button'), tip: t('plan.ai.button.hint'),
+            onOpen: () => openAi({ asked: true }), onClose: () => { if (ai) { ai.destroy(); ai = null; } renderInspector(); } });
         }
         // The tool at work: Mät's modes and result, or the edit tools' options (what is drawn, its provision, Avsluta formen …).
         const m = h3 ? measurer3d : measurer;
         const toolEl = m.mode ? m.block() : editor.editing && editBarEl ? editBarEl : null;
         const toolHeading = m.mode ? `${t('measure.title')} · ${t((h3 ? 'measure3d.mode.' : 'measure.mode.') + m.mode)}` : editor.toolLabel();
         const docked = !!toolEl && narrow();
-        if (toolEl && !docked) items.push(inspector.tool({ heading: toolHeading, attrs: { 'data-plan-tools-panel': m.mode ? 'measure' : 'edit' } }, toolEl));
+        if (toolEl && !docked) top.push(inspector.tool({ heading: toolHeading, attrs: { 'data-plan-tools-panel': m.mode ? 'measure' : 'edit' } }, toolEl));
         if (docked) replace(dockEl, h('div', { class: 'dm-stack-sm' }, h('strong', { class: 'dm-small', text: toolHeading }), toolEl)); else if (dockEl.firstChild) replace(dockEl);
         dockEl.hidden = !docked;
         // The plan followed in QGIS: its state, Ta in senaste sparningen and Avsluta redigeringen.
         const edit = editApps.session(ctx, ds);
-        if (edit) items.push(card('edit-app', edit, t('plan.edit.start')));
-        if (scanner) items.push(card('scan', scanner.el, t('planscan.title')));
+        if (edit) top.push(card('edit-app', edit, t('plan.edit.start')));
+        if (scanner) top.push(card('scan', scanner.el, t('planscan.title')));
         if (merging && merging.datasetId !== ds.id) endMerge();
-        if (merging) items.push(card('merge', merging.el, t('planmerge.title')));
+        if (merging) top.push(card('merge', merging.el, t('planmerge.title')));
         // The other datasets over the plan: the feature chosen on one first, else their layers and legend after the plan's.
-        // What is chosen comes first after Fråga AI and the tool (`data-plan-focus` on its first section).
-        const focusAt = items.length;
+        // What is chosen comes first after the tool (`data-plan-focus` on its first section).
         const over = options.overlays ? options.overlays.block({ hint: false }) : null;
         const overSection = over ? fold('overlays', t('overlay.title'), [over], { attrs: { 'data-plan-overlays': '' } }) : null;
-        if (overSection && options.overlays.selected) items.push(overSection);
+        if (overSection && options.overlays.selected) ofChosen.push(overSection);
         // What the person chose comes first: the section whose areas are marked (ui/bearbeta/plan-sections) and the areas chosen
         // on the map with the sections that concern them.
         const chosen = s.marked.length ? sections.chosenBlock() : null;
-        if (chosen) items.push(card('chosen', chosen, t('plan.sections.chosen')));
+        if (chosen) ofChosen.push(card('chosen', chosen, t('plan.sections.chosen')));
         // Utpekade och markerade: always there, with what lies under the click or in the rectangle and what is chosen.
         // Whatever was added to it, the list is in the map's order, the one on top first.
         const listed = s.stack.concat(s.picked.filter((r) => !s.stack.includes(r))).filter((r) => !categoryHidden(r));
-        items.push(stackBlock(handle ? handle.topFirst(listed) : listed, fold));
-        items[focusAt].setAttribute('data-plan-focus', '');
+        ofChosen.push(stackBlock(handle ? handle.topFirst(listed) : listed, fold));
+        ofChosen[0].setAttribute('data-plan-focus', '');
         // One area chosen: what is known of it, with the comments on it.
         if (s.picked.length === 1 && s.selected) {
           const parts = [editor.inspector(s.selected) || selectedDetails(s.selected)];
@@ -1200,16 +1201,16 @@
             const objekt = s.selected.objektid;
             parts.push(block.create(ctx, ds, block.targetOf(ds, `plan:${objekt}`, s.selected.namn || String(objekt), () => objekt)));
           }
-          items.push(fold('selected', t('plan.selected'), parts, { attrs: { 'data-plan-selected': '' } }));
-        } else if (s.boundary) items.push(fold('selected', t('plan.selected'), [boundaryDetails(s.boundary)], { attrs: { 'data-plan-selected': '' } }));
+          ofChosen.push(fold('selected', t('plan.selected'), parts, { attrs: { 'data-plan-selected': '' } }));
+        } else if (s.boundary) ofChosen.push(fold('selected', t('plan.selected'), [boundaryDetails(s.boundary)], { attrs: { 'data-plan-selected': '' } }));
         const xparts = germanSections(); const xfold = (/** @type {any} */ x) => fold(x.id, x.heading, x.children, { held: !!(german && german.busy), closed: x.closed, attrs: x.attrs });
-        for (const x of xparts) if (x.id === 'xplan-object' || x.id === 'xplan-join') items.push(xfold(x));
+        for (const x of xparts) if (x.id === 'xplan-object' || x.id === 'xplan-join') ofChosen.push(xfold(x));
         // In edit mode the areas chosen can be given one provision or linked to a ställningstagande (ui/bearbeta/plan-edit).
         const linking = editor.selection();
-        if (linking) items.push(card('linking', linking, t('plan.edit.link')));
+        if (linking) ofChosen.push(card('linking', linking, t('plan.edit.link')));
         // The ställningstaganden and other sections that concern the areas, each with the way to its text.
         const about = s.picked.length ? sections.forObjects(s.picked) : null;
-        if (about) items.push(card('object-sections', about, t('plan.sections.object')));
+        if (about) ofChosen.push(card('object-sections', about, t('plan.sections.object')));
         // Om planen: the plan's facts, its status to change, and the archive package it came from.
         items.push(fold('about', t('plan.about'), aboutParts(info), { attrs: { 'data-plan-about': '' } }));
         for (const x of xparts) if (x.id !== 'xplan-object' && x.id !== 'xplan-join') items.push(xfold(x));
@@ -1261,12 +1262,17 @@
           items.push(inspector.working(legendCtl.el, { view: 'plan', id: 'legend', working: on }));
         }
         if (!s.selected) { const unplaced = withoutPlace(fold); if (unplaced) items.push(unplaced); }
+        if (askAi) items.push(askAi);
         // The focus stays on the legend's eye or category pressed with a key, though the inspector is built anew.
         const act = /** @type {any} */ (document.activeElement);
         const was = act && slots.right.contains(act) ? act.closest('[data-op-eye], [data-op-entry], [data-op-colour]') : null;
         const again = was ? (was.hasAttribute('data-op-colour') ? ['data-op-colour', was.getAttribute('data-op-colour')] : was.hasAttribute('data-op-eye') ? ['data-op-eye', was.getAttribute('data-op-eye')] : ['data-op-entry', was.getAttribute('data-op-entry')]) : null;
-        inspector.place(slots.right, items, `${s.id}|${s.selected ? s.selected.objektid : ''}`);
-        const step = digitise && digitise.place; if (s.reveal) { s.reveal = false; if (step) step.forget(); planProvisions.reveal(slots.right); showChosen(); } else if (step) step.keep();
+        const feature = options.overlays && options.overlays.selected; const line = s.boundary;
+        const isChosen = s.marked.length + listed.length + s.picked.length > 0 || !!line || !!feature;
+        const what = isChosen ? [s.id, s.picked.map((r) => r.objektid).join('|'), s.marked.join('|'), line ? line.type + JSON.stringify(line.coords) : '', feature && feature.row ? feature.entry.id + '#' + feature.row._rowid : '', s.picked.length ? '' : listed.map((r) => r.objektid).join('|')] : [];
+        sight(slots.right, what, () => inspector.place(slots.right, [...top, ...(isChosen ? [...ofChosen, ...items] : [...items, ...ofChosen])], `${s.id}|${s.selected ? s.selected.objektid : ''}`), byAi); byAi = false;
+        // The provision's line is marked and its headings opened further down, while what was chosen is what is seen.
+        const step = digitise && digitise.place; if (s.reveal) { s.reveal = false; if (step) step.forget(); planProvisions.reveal(slots.right, false); showChosen(); } else if (step) step.keep();
         if (again) {
           const el = /** @type {any} */ (slots.right.querySelector(`[${again[0]}="${CSS.escape(again[1])}"]`));
           if (el) (el.tagName === 'DM-BUTTON' ? el.querySelector('button') || el : el).focus();
@@ -1630,7 +1636,7 @@
       }
       /**
        * Open the AI panel (its group of scripts loaded first), in a mode and with a brief when given.
-       * @param {{mode?: string, brief?: string, reveal?: boolean}} opts `reveal`: asked for from further down in the inspector, which is moved to it (G684)
+       * @param {{mode?: string, brief?: string, reveal?: boolean, asked?: boolean}} opts `reveal`: asked for from elsewhere in the inspector, which is moved to it (G684); `asked`: opened by the person now, and brought into sight
        */
       function openAi(opts) {
         D.ensure(['ai'], () => {
@@ -1641,10 +1647,10 @@
             toDraw: (mode, question) => { if (mode === 'ask' || !toRita()) return false; options.onDraw({ keys: { openPlanAi: { datasetId: ds.id, mode, brief: question } } }); return true; }, rows: () => s.rows, sources: overlaySources,
             view: () => ({ picked: s.picked, marked: s.marked, feature: overlayFeature() }),
             map: () => handle, adapter: aiAdapter(),
-            pick: (ids) => pick(ids.map((id) => s.byId.get(planLinks.key(id))).filter(Boolean)),
+            pick: (ids) => { byAi = true; pick(ids.map((id) => s.byId.get(planLinks.key(id))).filter(Boolean)); },
             onApproved: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); },
           });
-          renderInspector();
+          renderInspector(); if (opts.asked) inspector.follow(ai.el);
           if (opts.reveal) { const own = ai; own.ready.then(() => { if (own !== ai || !own.el.isConnected) return; if (digitise && digitise.place) digitise.place.forget(); /* the step pressed is left: kept in its place, it moved the question out of view at the next redraw */ own.el.scrollIntoView({ block: 'start' }); const q = /** @type {any} */ (own.el.querySelector('[data-ai-question]')); if (q) { q.focus({ preventScroll: true }); if (q.scrollIntoView) q.scrollIntoView({ block: 'nearest' }); } }); }
         }).catch((err) => ctx.shell.partFailed(err));
       }

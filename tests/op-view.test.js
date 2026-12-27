@@ -587,8 +587,8 @@
         assert.ok(covers('op_s1').includes('Bostadsbebyggelse') && !covers('op_s1').includes('Grönområde'), 'op_s1 covers the first: ' + covers('op_s1'));
         assert.ok(covers('op_s2').includes('Grönområde'), 'op_s2 covers the second');
         assert.equal(mapEl.getAttribute('data-plan-picked'), '2', 'both drawn as chosen');
-        // What is chosen is the first section after Fråga AI and the tool's options (B-153, B-154).
-        const firstOwn = Array.from(right.children).find((x) => !x.hasAttribute('data-ai-section') && !x.hasAttribute('data-plan-tools-panel'));
+        // What is chosen is the first section after the tool's options (B-154, P-3194).
+        const firstOwn = Array.from(right.children).find((x) => !x.hasAttribute('data-plan-tools-panel'));
         assert.ok(firstOwn && firstOwn.hasAttribute('data-plan-focus'), 'what is chosen is at the top of the inspector');
         click('o-2', true);
         await waitFor(() => !right.querySelector('[data-plan-picked]') && listed().join() === 'op_s1,op_b1', 3000, 'Shift-click again removes it');

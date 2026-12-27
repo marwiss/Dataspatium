@@ -179,7 +179,7 @@
       view = D.require('ui/bearbeta/map-view').create(shell.ctx, { onTable() {}, tileFactory: () => ({}) });
       await view.render(await datasets.get(id), { center, right });
       const toggle = /** @type {any} */ (await waitFor(() => right.querySelector('summary[data-map-ai-toggle]'), 5000, 'Fråga AI'));
-      assert.ok(toggle.closest('dm-collapsible') === right.querySelector('dm-collapsible'), 'Fråga AI on top');
+      assert.ok(toggle.closest('dm-collapsible') === right.lastElementChild, 'Fråga AI last (P-3194)');
       if (!view.ai.panel) toggle.click();
       const panel = await waitFor(() => right.querySelector('[data-plan-ai]'), 10000, 'the panel');
       await waitFor(() => panel.querySelector('[data-ai-ask]') && view.ai.panel.state.providerId === p.id, 5000, 'the panel drawn');

@@ -4,7 +4,7 @@
  * The sections of a view's inspector (B-151, B-153, B-154): the inspector holds only sections that fold (dm-collapsible), and
  * nothing between them. The model view and the plan map build theirs here, so that the two cannot drift:
  *
- * - `ai`: Fråga AI, at the top of a plan or a map and after the dataset's sections of a model (P-3164). Unfolding it
+ * - `ai`: Fråga AI, after the dataset's sections of a model, a plan, a map and map layers (P-3164, P-3194). Unfolding it
  *   opens the view's AI panel inside it, folding it closes the panel; the fold is remembered per view in the browser, so that the
  *   panel opens again with the view (`remembered`).
  * - `tool`: the options of the tool at work, headed by the tool (Ny vägg · Erdgeschoss, Rita användningsområde), unfolded while the
@@ -14,7 +14,8 @@
  *   unless the AI is busy or has changes waiting (`held`).
  * - `fromCard`: a card that heads itself as a section; `working` another module's section folding with the rest.
  * Explanations go into the heading's tip (`tip`); a section that is empty has at most one short line. `place` puts them in the
- * inspector, and a section that stands alone there is shown without its heading (F589).
+ * inspector, and a section that stands alone there is shown without its heading (F589). `follow` keeps Fråga AI in sight as it is
+ * opened at the panel's end, and `sight` what is chosen (P-3194).
  */
 (function () {
   'use strict';
@@ -100,6 +101,36 @@
       return el;
     }
     /**
+     * Fråga AI is the last section and grows a moment after it is opened: it is kept in sight that long, unless the person scrolls.
+     * @param {HTMLElement} el the AI's panel, in its section
+     */
+    function follow(el) {
+      const section = el.closest('[data-ai-section]'); const pane = section && section.parentElement; if (!pane) return;
+      const grown = new ResizeObserver(() => { if (el.isConnected) (el.closest('[data-ai-section]') || el).scrollIntoView({ block: 'start' }); });
+      const stop = () => { grown.disconnect(); pane.removeEventListener('wheel', stop); pane.removeEventListener('pointerdown', stop); };
+      grown.observe(el); pane.addEventListener('wheel', stop, { passive: true }); pane.addEventListener('pointerdown', stop); setTimeout(stop, 800);
+    }
+
+    /**
+     * What is chosen is seen (P-3194): its sections come first, so the inspector goes to its top when something else is chosen on the
+     * map or in a list beside it. Chosen in the inspector itself (a line of the provisions, an area of an answer) the section one works in stays where it was.
+     * @returns {(pane: HTMLElement, chosen: any[], draw: () => void, byAi?: boolean) => void} `chosen`: what is chosen, the same values for
+     *   the same thing and none for nothing; `draw` puts the sections in the pane; `byAi` chosen from the AI's answer
+     */
+    function sight() {
+      const marks = /** @type {string[]} */ ([]); const place = D.require('ui/keep-place').create(marks); place.hold(null, 'inspector'); let was = /** @type {any[]} */ ([]);
+      return (pane, chosen, draw, byAi) => {
+        const same = chosen.length === was.length && chosen.every((x, i) => x === was[i]); was = chosen;
+        const at = document.activeElement; const inside = !!byAi || (!!at && at !== pane && pane.contains(at));
+        if (same) { draw(); return; }
+        if (!inside) { place.stop(); draw(); if (chosen.length) pane.scrollTop = 0; return; }
+        const own = byAi ? null : Array.from(pane.children).find((x) => x.contains(at)); const name = own && own.getAttributeNames().find((x) => x.startsWith('data-') && x !== 'data-plan-focus');
+        marks.splice(0, marks.length, ...(byAi ? ['[data-ai-section]'] : own && name ? [`[${name}="${CSS.escape(own.getAttribute(name) || '')}"]`] : []));
+        place.hold(pane, 'inspector'); draw(); place.put(pane);
+      };
+    }
+
+    /**
      * A section made of a card that heads itself (a panel opened from the bar's menus, a block of the plan's sections): the card's
      * first heading becomes the section's, and leaves the card; else `heading` is used.
      * @param {{view: string, id: string, heading: string, memory: string, working?: boolean, held?: boolean, closed?: boolean, attrs?: Record<string, any>}} o @param {HTMLElement} el
@@ -153,6 +184,6 @@
       const at = held; held = null;
       if (at && at.isConnected && target.contains(at) && base.nowhere()) at.focus({ preventScroll: true });
     }
-    return { ai, tool, fold, fromCard, working, place, remembered, AI_MEMORY };
+    return { ai, tool, fold, fromCard, working, place, remembered, follow, sight, AI_MEMORY };
   });
 })();

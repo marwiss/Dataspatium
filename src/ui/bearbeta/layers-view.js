@@ -16,7 +16,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/layers-view', ['ui/base', 'data/datasets', 'data/geo', 'data/kinds', 'viz/ol', 'viz/ol-map', 'viz/data', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'ui/viz/layer-list', 'platform/tier', 'ui/view-bar', 'ui/bearbeta/edit-apps', 'ui/collapsible', 'ui/bearbeta/map-ai', 'ui/bearbeta/map-measure', 'ui/bearbeta/layer-draw', 'data/layer-rows'], (base, datasets, geo, kinds, olMod, olMap, vizData, basemapChoice, memory, layerList, tier, viewBar, editApps, collapsible, mapAi, mapMeasure, layerDraw, layerRows) => {
+  D.define('ui/bearbeta/layers-view', ['ui/base', 'data/datasets', 'data/geo', 'data/kinds', 'viz/ol', 'viz/ol-map', 'viz/data', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'ui/viz/layer-list', 'platform/tier', 'ui/view-bar', 'ui/bearbeta/edit-apps', 'ui/collapsible', 'ui/bearbeta/map-ai', 'ui/bearbeta/map-measure', 'ui/bearbeta/layer-draw', 'data/layer-rows', 'ui/bearbeta/inspector-sections'], (base, datasets, geo, kinds, olMod, olMap, vizData, basemapChoice, memory, layerList, tier, viewBar, editApps, collapsible, mapAi, mapMeasure, layerDraw, layerRows, inspector) => {
     const { h, t, i18n, replace } = base;
     /** More features than this are left out of the map; the table has them all. */
     const MAX_ROWS = 20000;
@@ -78,7 +78,7 @@
       let unEdit = null;
       /** The way to stop hearing of what is drawn over the layers: *Mät* snaps to it (P-1074). */
       let unDrawn = /** @type {(() => void)|null} */ (null);
-      /** Fråga AI at the top of the inspector (P-537). */
+      /** Fråga AI, last in the inspector (P-537, P-3194). */
       const ai = mapAi.create(ctx, { dataset: () => ds, handle: () => handle, overlays: options.overlays, busy: () => editor.busy, inspector: () => renderInspector(), toRita: (/** @type {any} */ how) => { if (!toRita()) return false; options.onDraw(how); return true; },
         chosen: () => (s.selected ? { id: s.selected._rowid } : null), changed: (fresh) => { if (slots) { s.selected = null; render(fresh, slots).catch((err) => D.log('layers', err)); } } });
       /** *Mät* (P-418), snapping to the layers that show and the datasets over them. */
@@ -332,9 +332,11 @@
         return { id: 'layers-into', title: t('layers.draw.layer'), tip: t('layers.draw.layer.help'), content: [el] };
       }
 
+      const sight = inspector.sight();
       /**
-       * The inspector as sections (ui/pane-sections, B-154): an edit followed in another program, the layers' facts (how the map is
-       * used in its tip), the layer list, the feature chosen or the legend, and the other datasets on the map.
+       * The inspector as sections (ui/pane-sections, B-154): what is drawn and an edit followed in another program, the feature chosen,
+       * of these layers or of another dataset, then what the layers have (P-3194): their facts (how the map is used in its tip), the
+       * layer list, what is measured, the legend while nothing is chosen, the other datasets on the map and last Fråga AI.
        */
       function renderInspector() {
         if (!slots || !ds) return;
@@ -348,10 +350,9 @@
           crs.length ? { label: t('layers.field.crs'), value: crs.join(', ') } : null,
         ].filter(Boolean);
         const edit = editApps.session(ctx, ds, { heading: false });
+        const work = [drawSection(), editor.exactSection(), edit ? { id: 'edit-app', title: editApps.title(ds), content: edit } : null];
+        const ofFeature = /** @type {any[]} */ ([]);
         const items = [
-          ai.section(),
-          drawSection(), editor.exactSection(),
-          edit ? { id: 'edit-app', title: editApps.title(ds), content: edit } : null,
           { id: 'layers-facts', title: t('datasets.kind.layers'), tip: t('layers.help'), content: [facts,
             s.truncated ? h('p', { class: 'dm-help dm-small', 'data-layers-truncated': '', text: t('layers.truncated', { n: i18n.formatNumber(s.rows.length) }) }) : null] },
           ctl ? { id: 'layers-list', title: t('map.layers'), content: ctl.list() } : null,
@@ -367,15 +368,17 @@
             row.geometrityp ? { label: t('viz.channel.geometry'), value: row.geometrityp } : null, row.objektid ? { label: t('layers.field.id'), value: row.objektid } : null,
             ...(own ? [] : attributesOf(row)),
           ].filter(Boolean);
-          items.push({ id: 'selected', title: t('map.selected'), content: [kv, own,
+          ofFeature.push({ id: 'selected', title: t('map.selected'), content: [kv, own,
             own ? null : h('div', { class: 'dm-row-wrap' },
               ui.button({ label: t('map.edit.table'), icon: 'table', size: 'sm', title: t('map.edit.table.hint'), onClick: options.onTable }),
               ui.button({ title: t('tip.deselect'), label: t('common.close'), icon: 'x', size: 'sm', variant: 'ghost', onClick: () => select(null, null) }))] });
         } else if (ctl) {
           items.push({ id: 'legend', title: t('map.legend'), content: ctl.legend() });
         }
-        if (options.overlays) items.push(...options.overlays.sections());
-        D.require('ui/pane-sections').render(slots.right, 'pane.right.bearbeta', items);
+        const other = options.overlays && options.overlays.selected;
+        for (const x of options.overlays ? options.overlays.sections() : []) (x.id === 'overlay-selected' ? ofFeature : items).push(x);
+        sight(slots.right, s.selected ? [ds.id, s.selected._rowid] : other && other.row ? [ds.id, other.entry.id, other.row._rowid] : [],
+          () => D.require('ui/pane-sections').render(slots.right, 'pane.right.bearbeta', [...work, ...ofFeature, ...items, ai.section()]));
       }
 
       function destroy() { seq++; if (unDrawn) { unDrawn(); unDrawn = null; } ai.destroy(); aiMarks.destroy(); measurer.destroy(); editor.destroy(); if (unEdit) { unEdit(); unEdit = null; } if (options.overlays) options.overlays.detach(); if (handle) { handle.finalize(); handle = null; } groups = []; ctl = null; mapEl = null; slots = null; barEl = null; basemapEl = null; dataMenu = null; }

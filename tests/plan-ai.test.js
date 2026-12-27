@@ -241,9 +241,9 @@
       view = D.require('ui/bearbeta/plan-view').create(shell.ctx, { onTable() {}, tileFactory: (url) => { fetched.push(url); return {}; } });
       await view.render(await datasets.get(id), { center, right });
       await waitFor(() => view.handle && center.querySelector('.dm-plan-view[data-plan-layers-drawn]'), 10000, 'the plan map');
-      // Fråga AI is the inspector's first section (B-153): unfolding it opens the AI in it.
+      // Fråga AI is the last of the plan's sections (B-153, P-3194), before the empty Utpekade och markerade: unfolding it opens the AI in it.
       const toggle = /** @type {any} */ (await waitFor(() => right.querySelector('summary[data-plan-ai-toggle]'), 3000, 'Fråga AI'));
-      assert.ok(toggle.closest('dm-collapsible') === right.querySelector('dm-collapsible'), 'Fråga AI on top');
+      assert.ok(/** @type {any} */ (toggle.closest('dm-collapsible')).nextElementSibling === right.lastElementChild && right.lastElementChild.hasAttribute('data-plan-stack'), 'Fråga AI last of the plan\'s');
       toggle.click();
       const panel = await waitFor(() => right.querySelector('[data-plan-ai]'), 5000, 'the panel');
       await waitFor(() => panel.querySelector('[data-ai-ask]'), 5000, 'the panel drawn');
