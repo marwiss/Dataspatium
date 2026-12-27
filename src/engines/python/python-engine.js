@@ -140,6 +140,7 @@
      * Whether each row of an IFC file is plainly well written, for the wheel's `_ifc_open_lazily`: how many there are, below 0 when some characters
      * need to be written otherwise before it is opened, and 0 when it is to be opened as ever (engines/python/row-check). The file is read where it lies.
      */
+    /* global stepRowsOf */
     self.dataspatiumRows = function (path) {
       var node = pyodide.FS.lookupPath(String(path)).node; var got = stepRowsOf(node.contents.subarray(0, node.usedBytes)); return got.plain ? got.rows : -got.rows;
     };
