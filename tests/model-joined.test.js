@@ -63,8 +63,10 @@
       const wall = Object.keys(drawn(quick)).map(Number).find((id) => partOf(after, [id]).includes(`#${solid}=`)) || 0;
       await tell(next, bytesOf(after), { ids: [wall], file: partOf(new TextDecoder().decode(next), [wall]) });
       const second = await draw.meshesOf(meta.id, { bytes: next, quick: true }); assert.equal(second.joints, 2); assert.deepEqual(drawn(second), drawn(await draw.meshesOf(meta.id, { bytes: next })));
-      // Another version than what was drawn is meshed whole.
-      asked.length = 0; await draw.meshesOf(meta.id, { bytes: next, quick: true }); await draw.meshesOf(meta.id, { quick: true }); assert.deepEqual(asked, [[bytes.length, null]], 'a file that is not the one drawn');
+      // A candidate that nobody approved leaves the dataset what it was, whose meshes are there; another version than what was drawn is meshed whole.
+      asked.length = 0; await draw.meshesOf(meta.id, { bytes: next, quick: true }); assert.equal(await draw.meshesOf(meta.id, { quick: true }), quick, 'the dataset is still the approved version'); assert.deepEqual(asked, []);
+      const other = after.replace('2.8)', '2.65)'); await become(other); const last = await draw.meshesOf(meta.id, { quick: true }); assert.deepEqual(asked, [[bytesOf(other).length, null]], 'a file that is not the one drawn');
+      assert.deepEqual(drawn(last), drawn(await draw.meshesOf(meta.id, { bytes: bytesOf(other) }))); assert.ok(JSON.stringify(drawn(last)) !== JSON.stringify(drawn(quick)), 'the other version is seen');
       return 'alike';
     } finally { ifc.meshes = real; draw.clearCache(); await datasets.remove(meta.id).catch(() => {}); }
   }, 120000);

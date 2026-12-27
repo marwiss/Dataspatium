@@ -53,6 +53,7 @@
       // As the view does it (P-3178): what the change reached is meshed, and the picture built anew and drawn, to the first pixel read back from it.
       const shown = async (/** @type {string} */ name, /** @type {Uint8Array} */ bytes) => {
         const meshes = await timed(`${of}: ${name}: räkna det ändrade`, () => draw.meshesOf(id, { bytes, quick: true })); if (!meshes || SIZE >= 100) return; log(`${of}: ${name}: ${meshes.joints ? 'lagt på det gamla' : 'HELA MODELLEN'}`);
+        if (!document.createElement('canvas').getContext('webgl2')) { log(`${of}: ${name}: bilden mäts inte, webbläsaren har ingen WebGL`); return; }
         const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:0;top:0;width:1000px;height:700px'; document.body.append(host); let hd = /** @type {any} */ (null);
         try {
           await timed(`${of}: ${name}: bygga om bilden`, async () => { hd = await draw.render(host, { datasetId: id, meshes }, { pixelRatio: 1, preserve: true }); return true; });

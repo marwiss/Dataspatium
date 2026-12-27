@@ -1553,7 +1553,7 @@ def _ifc_part_reach(model, touched, void):
     if touched.was is None or touched.whole:
         return None, "rows"
     found, turn = set(), []
-    there = {i: _ifc_there(model, i) if i not in void else None for i in touched.old | touched.made}
+    there = {i: _ifc_there(model, i) if i not in void else None for i in sorted(touched.old | touched.made)}
     if model.by_type("IfcRelReferencedInSpatialStructure") and model.by_type("IfcBuildingStorey"):  # an element's storey then depends on where it stands
         return None, "IfcRelReferencedInSpatialStructure"
     homes = [e for name in ("IfcSpatialStructureElement", "IfcFacility") if name in _ifc_classes(model) for e in model.by_type(name) if not e.is_a("IfcSpace")]
@@ -1587,7 +1587,7 @@ def _ifc_part_reach(model, touched, void):
             one, many = _PART_RELS[cls]
             had, has = set(refs(old[1])) if old else set(), {x.id() for end in (one, many) for x in _ifc_named_by(now[end])} if now is not None else set()
             whole = now is None or old is None or _ifc_packed(now[one]) != old[0][one]
-            for k in had | has if whole else had ^ has:
+            for k in sorted(had | has if whole else had ^ has):
                 x = there[k] if k in there else _ifc_there(model, k)
                 if x is not None:
                     members(now, [x])
@@ -1627,7 +1627,7 @@ def _ifc_part_reach(model, touched, void):
         elif not _ifc_part_kind(e, _PART_STILL) and not (e.id() in touched.made and _ifc_part_kind(e, ("IfcPerson", "IfcOrganization", "IfcPersonAndOrganization", "IfcActorRole", "IfcAddress"))):
             return None, e.is_a()
     # The storey of a part is its whole's.
-    turn = [x for x in (_ifc_there(model, i) for i in found - void) if x is not None]
+    turn = [x for x in (_ifc_there(model, i) for i in sorted(found - void)) if x is not None]
     while turn:
         e = turn.pop()
         for r in _ifc_part_named_in(model, e, void):
@@ -1646,7 +1646,8 @@ def _ifc_part_reach(model, touched, void):
 
 
 def _ifc_part_named_in(model, e, void):
-    return [r for r in model.get_inverse(e) if r.id() not in void]
+    # In the order of their ids: IfcOpenShell gives a set, whose order is another each time a file is opened.
+    return sorted((r for r in model.get_inverse(e) if r.id() not in void), key=lambda r: r.id())
 
 
 @functools.lru_cache(maxsize=None)
@@ -1764,7 +1765,7 @@ def _ifc_shape_reach(model, touched, void):
 
     def leads(cls):
         return next((places for n, places in _SHAPE_TOLD.items() if _ifc_part_was(model, cls, n)), ())
-    for i in touched.old | touched.made:
+    for i in sorted(touched.old | touched.made):
         old, now = touched.was.get(i), _ifc_there(model, i) if i not in void else None
         if now is None and old is None or _ifc_part_guard(now, old):
             continue
@@ -1781,7 +1782,7 @@ def _ifc_shape_reach(model, touched, void):
             one, many = _SHAPE_RELS[cls]
             had = [_ifc_shape_named(old[0][k]) if old else set() for k in (one, many)]
             has = [{x.id() for x in _ifc_named_by(now[k])} if now is not None else set() for k in (one, many)]
-            for k in (had[0] | has[0] | had[1] | has[1]) if had[0] != has[0] else had[1] ^ has[1]:
+            for k in sorted((had[0] | has[0] | had[1] | has[1]) if had[0] != has[0] else had[1] ^ has[1]):
                 add(k)
                 if k in touched.was and k not in void and _ifc_there(model, k) is None:
                     found.add(k)
@@ -1790,7 +1791,7 @@ def _ifc_shape_reach(model, touched, void):
             if _ifc_part_was(model, old[3], "IfcProduct"):
                 found.add(i)
             for n in leads(old[3]):
-                for k in _ifc_shape_named(old[0][n]) if n < len(old[0]) else ():
+                for k in sorted(_ifc_shape_named(old[0][n])) if n < len(old[0]) else ():
                     add(k)
         if now is not None:
             turn.append(now)
