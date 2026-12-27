@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/viz/vega-controls', ['ui/base', 'ui/basic', 'ui/icons', 'viz/vega-builder', 'viz/data', 'viz/locale'], (base, basic, icons, builder, vizData, locale) => {
+  D.define('ui/viz/vega-controls', ['ui/base', 'ui/basic', 'ui/icons', 'viz/vega-builder', 'viz/data', 'viz/locale', 'viz/theme'], (base, basic, icons, builder, vizData, locale, theme) => {
     const { h, t, replace } = base;
     const FIELD_TYPES = ['quantitative', 'nominal', 'ordinal', 'temporal'];
 
@@ -124,9 +124,16 @@
         return details;
       }
 
+      function chooseType(id) {
+        const was = state.color; state = builder.switchType(state, id, columns); render(); emit(true);
+        // Lines the type coloured by itself: more of them than there are colours tell nothing apart, and become one.
+        const mine = state; const own = id === 'timeseries' && mine.color && !(was && was.field === mine.color.field) ? mine.color : null; const most = theme.tokens().palette.length;
+        if (own && options.datasetId) vizData.distinctValues(options.datasetId, own.field, most + 1).then((all) => { if (all.length > most && state === mine && mine.color === own) { mine.color = null; render(); emit(true); } }).catch((err) => D.log('viz', err));
+      }
+
       function render() {
         const type = builder.typeOf(state.type);
-        const typeTiles = h('div', { class: 'dm-viz-types', role: 'radiogroup', 'aria-label': t('viz.type') }, builder.CHART_TYPES.map((ct) => h('button', { type: 'button', class: 'dm-viz-type', role: 'radio', 'aria-checked': ct.id === state.type ? 'true' : 'false', onclick: () => { state = builder.switchType(state, ct.id, columns); render(); emit(true); } }, icons.icon(ct.icon, 18), h('span', { text: ct.label }))));
+        const typeTiles = h('div', { class: 'dm-viz-types', role: 'radiogroup', 'aria-label': t('viz.type') }, builder.CHART_TYPES.map((ct) => h('button', { type: 'button', class: 'dm-viz-type', role: 'radio', 'aria-checked': ct.id === state.type ? 'true' : 'false', onclick: () => chooseType(ct.id) }, icons.icon(ct.icon, 18), h('span', { text: ct.label }))));
         const stack = smallSelect(t('viz.stack'), [{ value: 'zero', label: t('viz.stack.zero') }, { value: 'normalize', label: t('viz.stack.normalize') }, { value: 'none', label: t('viz.stack.none') }], state.stack || 'zero', (v) => { state.stack = v; emit(); });
         const labels = /** @type {any} */ (h('dm-switch', { label: t('viz.labels') })); labels.checked = !!state.labels; labels.addEventListener('change', () => { state.labels = labels.checked; emit(); });
         const points = /** @type {any} */ (h('dm-switch', { label: t('viz.points') })); points.checked = !!state.points; points.addEventListener('change', () => { state.points = points.checked; emit(); });

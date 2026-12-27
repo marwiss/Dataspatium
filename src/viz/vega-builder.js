@@ -511,7 +511,8 @@
         return problems;
       }
       if (!state.x || !state.x.field) problems.push(D.t('viz.problem.x'));
-      if (type.y !== 'count' && (!state.y || !state.y.field)) problems.push(D.t('viz.problem.y'));
+      // A count needs no column: how many rows each value has.
+      if (type.y !== 'count' && (!state.y || (!state.y.field && state.y.aggregate !== 'count'))) problems.push(D.t('viz.problem.y'));
       if (type.id === 'boxplot' && state.y && state.y.field && state.y.type !== 'quantitative') problems.push(D.t('viz.problem.number'));
       if (type.id === 'heatmap' && (!state.color || !state.color.field)) problems.push(D.t('viz.problem.color'));
       // The least above the most would turn the axis round (applyAxes sets them on an axis of numbers only).

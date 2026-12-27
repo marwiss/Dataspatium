@@ -1107,12 +1107,24 @@
     const told = async (/** @type {any} */ c) => { try { (await render.renderInto(c, box, {})).finalize(); return ''; } catch (err) { assert.ok(render.isNotice(err), 'no fault: ' + /** @type {any} */ (err).message); return /** @type {any} */ (err).message; } };
     try {
       chart.vega.state = state({ yMin: 1e12 }); assert.equal(await told(chart), t('viz.err.limits'), 'one limit above every value');
+      assert.equal(await render.toBlob(chart, 'svg').then(() => '', (err) => err.message), t('viz.err.limits'), 'nor is it saved as a picture'); const fine = charts.create('vega', { id, name: 'Viztest' }, 'Hel'); fine.vega.state = state({});
+      const page = await (await D.require('viz/dashboards').toHtml(D.require('viz/dashboards').create('Tavla'), { resolved: [{ item: {}, chart }, { item: {}, chart: fine }] })).text(); assert.ok(page.includes(t('viz.err.limits')) && /<svg/.test(page), 'a page has the words in its place, and the others');
       chart.vega.state = state({ yMin: 1000 }); assert.equal(await told(chart), '', 'one below the most');
       const none = [{ field: 'kommun', op: '=', value: 'Ingen' }]; chart.vega.state = state({ filters: none }); assert.equal(await told(chart), t('viz.err.norows'), 'its own filter');
       const own = charts.create('d3', { id, name: 'Viztest' }, 'Mall'); own.d3 = { template: 'lollipop', params: { category: 'kommun', value: 'befolkning', aggregate: 'sum', top: 10, order: 'desc', format: ',.0f' } }; own.options = { filters: none }; assert.equal(await told(own), t('viz.err.norows'), 'a template too');
     } finally { box.remove(); }
     return 'ok';
   }, 30000);
+
+  test('viz: a count needs no column on Y, and Tidsserie colours no more lines than there are colours (P-3223)', async (assert) => {
+    assert.deepEqual(builder.validate(Object.assign(builder.defaultState('bar', columns), { x: builder.channel(columns[0]), y: { aggregate: 'count', type: 'quantitative' } })), [], 'as the proposals and the assistant make them'); assert.deepEqual(builder.validate(Object.assign(builder.defaultState('bar', columns), { y: null })), [t('viz.problem.y')]);
+    for (const [n, want] of [[4, 'rum'], [30, null]]) {
+      const meta = await datasets.create({ name: 'Rum ' + n, columns: [{ name: 'rum', type: 'text' }, { name: 'area', type: 'number' }, { name: 'dag', type: 'date' }], rows: Array.from({ length: 30 }, (_, i) => ['R' + i % Number(n), i, `2026-01-${String(1 + i % 28).padStart(2, '0')}`]) }); created.push(meta.id); const cols = await datasets.columns(meta.id);
+      const made = D.require('ui/viz/vega-controls').create({ columns: cols, datasetId: meta.id, state: builder.defaultState('bar', cols), customSpec: null, onChange: () => {} }); document.body.appendChild(made.el);
+      try { const tile = /** @type {any} */ (Array.from(made.el.querySelectorAll('.dm-viz-type')).find((x) => x.textContent.includes(t('viz.charttype.timeseries')))); tile.click(); assert.equal(made.state.color.field, 'rum'); await new Promise((r) => setTimeout(r, 600)); assert.equal(made.state.color ? made.state.color.field : null, want, n + ' rooms'); } finally { made.el.remove(); }
+    }
+    return 'ok';
+  });
 
   test('viz: the time units are chosen by words (P-3223)', async (assert) => {
     const cols = [{ name: 'dag', type: 'date' }, { name: 'n', type: 'integer' }]; const state = Object.assign(builder.defaultState('line', cols), { x: builder.channel(cols[0]) });

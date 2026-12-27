@@ -259,7 +259,7 @@
       if (chart.kind === 'vega') {
         const prep = await prepareVega(chart, Object.assign({}, options, { width }));
         const view = await vegaRender.headless(prep.spec, { width });
-        logHolds(view, prep); if (options.told) options.told.cut = cutText(prep.data);
+        logHolds(view, prep); limitsHold(view, prep); if (options.told) options.told.cut = cutText(prep.data);
         if (format === 'png') return vegaRender.toPng(view, options.scale || 2);
         svgText = await vegaRender.toSvg(view);
       } else if (chart.kind === 'd3') {

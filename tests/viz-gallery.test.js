@@ -31,7 +31,7 @@
   test('viz gallery: a chart that is in a dashboard says so before it is removed, and a filter that leaves no row says that and no count (P-3223)', async (assert) => {
     await D.ensure(['visualisera']); const p = await D.require('tests/person').start(); const charts = D.require('viz/charts'); const dashboards = D.require('viz/dashboards'); let id = ''; const kept = /** @type {any[]} */ ([]); let dash = null;
     try {
-      const datasets = D.require('data/datasets'); const ds = await datasets.create({ name: 'Rum i kvarnen', columns: [{ name: 'rum', type: 'text' }], rows: [['Kök'], ['Sal']] }); id = ds.id; const cols = await datasets.columns(id); const builder = D.require('viz/vega-builder');
+      const datasets = D.require('data/datasets'); const ds = await datasets.create({ name: 'Rum i kvarnen', columns: [{ name: 'rum', type: 'text' }, { name: 'area', type: 'integer' }], rows: [['Kök', 12], ['Sal', 30]] }); id = ds.id; const cols = await datasets.columns(id); const builder = D.require('viz/vega-builder');
       await waitFor(() => p.shell.store.get().datasets.some((/** @type {any} */ d) => d.id === id), 8000, 'the dataset listed');
       for (const [name, filters] of /** @type {[string, any[]][]} */ ([['Med', []], ['Utan', [{ field: 'rum', op: '=', value: 'Vind' }]]])) { const c = charts.create('vega', ds, name); c.vega.state = Object.assign(builder.defaultState('bar', cols), { filters }); kept.push(await charts.save(c)); }
       dash = await dashboards.save(Object.assign(dashboards.create('Kvarnens tavla'), { items: [{ chartId: kept[0].id, span: 1 }] })); p.shell.activate('visualisera');

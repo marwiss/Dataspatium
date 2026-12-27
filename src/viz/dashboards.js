@@ -170,7 +170,11 @@
         else if (chart.kind === 'pictures') body = await D.require('viz/pictures').htmlFor('pictures-' + sections.length, chart, { extraFilters: options.extraFilters });
         else if (codeCharts.isCode(chart.kind)) { const thumb = text.imageSource(chart.thumbnail); body = thumb ? `<img src="${esc(thumb)}" alt="${esc(chart.name)}">` : ''; }
         // A drawing in the page is cleaned as one a PDF is made from: its texts are data, and a kept chart may hold anything (P-1132).
-        else body = svgClean.inline(await (await render.toBlob(chart, 'svg', { width: options.width || 900, extraFilters: options.extraFilters, look: 'screen', credit: false })).text());
+        // One that cannot be shown as it is set says why in its place, and the others are there.
+        else {
+          const drawn = await render.toBlob(chart, 'svg', { width: options.width || 900, extraFilters: options.extraFilters, look: 'screen', credit: false }).catch((err) => { if (render.isNotice(err)) return err.message; throw err; });
+          body = typeof drawn === 'string' ? `<p>${esc(drawn)}</p>` : svgClean.inline(await drawn.text());
+        }
         // A drawing of paths and texts is one picture to a reader who does not see it.
         if (/^(<div [^>]*>)?<svg\b/.test(body)) body = `<div role="img" aria-label="${esc(chart.name)}">${body}</div>`;
         // A map says itself whom to credit; beside any other chart it stands with the dataset's name (P-2487).
