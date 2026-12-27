@@ -262,8 +262,8 @@
         await waitFor(() => names()[0] === 'element' && part('shape') && names().includes('heavy'), 30000, 'the wall first in ' + mode, () => names().join(', ')); const got = names(); const from = got.findIndex((x) => OF_MODEL.includes(x));
         assert.ok(from > 2 && got.slice(from).every((x) => OF_MODEL.includes(x)) && got.at(-1) === 'ai' && got.includes('model') && got.includes('view'), mode + ': ' + got.join(', '));
         // What is seen, pressed with Tab and read aloud has one order.
-        const heads = Array.from(right.querySelectorAll(':scope > dm-collapsible > details > summary')); const tops = heads.map((x) => x.getBoundingClientRect().top);
-        assert.ok(tops.length > 5 && tops.every((y, i) => !i || y > tops[i - 1]) && heads.every((x) => /** @type {HTMLElement} */ (x).tabIndex === 0), 'the same order to the eye and the keyboard'); said.push(mode + ': ' + got.join(' '));
+        const heads = Array.from(/** @type {Element} */ (/** @type {Element} */ (right.querySelector('[data-ai-section]')).parentElement).querySelectorAll(':scope > dm-collapsible > details > summary')); const tops = heads.map((x) => x.getBoundingClientRect().top);
+        assert.ok(tops.length > 5 && tops.every((y, i) => !i || y > tops[i - 1]) && heads.every((x) => { /** @type {HTMLElement} */ (x).focus(); return document.activeElement === x; }), `the same order to the eye and the keyboard: ${tops.map(Math.round).join(', ')}`); said.push(mode + ': ' + got.join(' '));
       }
       // Fråga AI opened from its heading at the end comes into sight.
       /** @type {HTMLElement} */ (right.querySelector('summary[data-model-ai-toggle]')).click(); const panel = await waitFor(() => right.querySelector('[data-ai-section] [data-ai-panel]'), 30000, 'the panel Fråga AI'); await wait(200);
