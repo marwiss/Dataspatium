@@ -90,21 +90,8 @@
       if (!v) return D.t('fraga.err.value', { column: it.name || what });
       return /^[<>]/.test(it.cmp || '') && numberOf(v) === null ? D.t('fraga.err.number', { column: it.name || what, value: v }) : '';
     }
-    function likePattern(value, mode, write = literal) {
-      const escaped = String(value === undefined || value === null ? '' : value).replace(/[\\%_]/g, (ch) => '\\' + ch);
-      return write(mode === 'startswith' ? escaped + '%' : '%' + escaped + '%') + " escape '\\'";
-    }
-
-    /**
-     * A text that holds or begins with another, whatever the case. LIKE knows the case of a to z alone, so a word with other letters
-     * (Å, É) is asked for as Sök does. @param {string} expr @param {any} value @param {'contains'|'startswith'} mode
-     * @param {(text: string) => string} [write] how the value stands in the SQL: written out, or as a parameter
-     */
-    function holds(expr, value, mode, write = literal) {
-      const text = String(value === undefined || value === null ? '' : value);
-      if (!/[^\x00-\x7f]/.test(text)) return `${expr} like ${likePattern(text, mode, write)}`;
-      return `dm_regex_test(${expr}, ${write((mode === 'startswith' ? '^' : '') + text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))}, 'i') = 1`;
-    }
+    /** A text that holds or begins with another, whatever the case (data/datasets). @param {string} expr @param {any} value @param {'contains'|'startswith'} mode @param {(text: string) => string} [write] */
+    const holds = (expr, value, mode, write = literal) => datasets.holdsText(expr, value, mode, write);
 
     /** Metadata the compiler needs: short names and columns of the primary and joined datasets. */
     async function metasFor(spec) {

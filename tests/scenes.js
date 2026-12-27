@@ -494,6 +494,13 @@
         await tab('fraga'); await shot('fraga'); const qt = D.shell.modes.get('soka').queryTab; await qt.setSpec({ from: { datasetId: ds.id }, joins: [], columns: qt.state.metas.get(ds.id).columns.slice(0, 3).map((c) => ({ source: 0, column: c.name })), where: { op: 'and', items: [{ source: 0, column: qt.state.metas.get(ds.id).columns[2].name, cmp: '>', value: '20' }] }, orderBy: [], limit: 1000 }); await shot('fraga-byggd'); await qt.run(); await wait(500); await shot('fraga-svar');
         await qt.saveAsList('Rum över 20 m²'); await tab('listor'); await shot('listor'); await tab('sok'); D.shell.store.set({ selectedId: model.id }); await wait(300); await seek('IfcWall'); q('.dm-search-result .dm-tr').click(); await wait(400); await shot('modell');
       } },
+      // B-433: Bearbeta's table as it is met, a column, the filter, the actions, an action's own dialog, and the four dialogs of the tool row.
+      { name: 'gang-bearbeta', widths: [390], async run() {
+        const ds = await s.table(); const shut = async () => { for (const d of all('dialog[open]').reverse()) d.close(); await wait(300); }; const right = async () => { const b = D.shell.panelToggles.right.querySelector('button'); if (innerWidth < 1100 && D.shell.el.getAttribute('data-right') === 'closed') { b.click(); await wait(300); } };
+        await s.mode('bearbeta', ds); await until(() => q('.dm-center dm-table .dm-tr'), 'the rows'); await shot('tabell'); all('.dm-center .dm-th').find((x) => /Area/.test(x.textContent)).click(); await wait(900); await shot('kolumn', { before: right }); await set('[data-table-search]', 'plan 2'); await wait(900); await shot('filtrerad', { before: right });
+        press('[data-course="actions"]'); await until(() => q('dialog[open] [data-op]'), 'the actions'); await shot('atgarder'); const find = q('dialog[open] [data-op-find]'); find.value = 'datum'; find.dispatchEvent(new Event('input')); await wait(300); await shot('atgarder-sokt'); q('dialog[open] [data-op]:not([hidden])').click(); await wait(900); await shot('en-atgard'); await shut();
+        for (const tool of ['profile', 'rules', 'versions', 'recipe']) { press(`[data-table-tool="${tool}"]`); await wait(1200); await shot(tool); await shut(); }
+      } },
       { name: 'vanligt-forsta', widths: [768, 390], async run() {
         await s.app(); await s.mode('inhamta'); await until(() => q('[data-first]'), 'the first page'); await shot('sidan'); q('[data-import-formats]').closest('details').open = true; await wait(200); await shot('formaten', { show: '[data-import-formats]' });
         q('[data-first-way="course"]').click(); await wait(600); await shot('visa-mig-hur'); D.shell.course.close();

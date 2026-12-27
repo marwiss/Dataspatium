@@ -2450,6 +2450,7 @@
     'versions.restore.steps': '{n} {n|steg|steg} i Ändringar är inte {n|godkänt|godkända}. {n|Det|De} blir kvar som ett utkast, som du lägger in på nytt i modellen.',
     'versions.restored': 'Återställd till {label}.',
     'versions.empty': 'Inga sparade versioner. Spara en version före större ändringar så kan du gå tillbaka.',
+    'versions.delete.confirm': 'Ta bort versionen {label}? Den går inte att få tillbaka.',
     'versions.own.history': 'En IFC5-modell får sin historik ur ändringarna i sina lager, inte ur kopior av hela filen. Den visas här när modellen kan ändras i appen.',
 
     'reorder.up': 'Flytta upp {name}',
@@ -17183,6 +17184,7 @@
     'bearbeta.row.add': 'Ny rad',
     'bearbeta.row.add.hint': 'Lägger till en tom rad sist i tabellen; dubbelklicka på en cell för att fylla i den. Ångra tar bort raden.',
     'bearbeta.row.added': 'En ny rad lades till.',
+    'bearbeta.row.added.hidden': 'Den nya raden ligger sist i tabellen, men filtret döljer den.',
     'op.add_row': 'Ny rad',
     'op.delete_row': 'Ta bort rad',
     'op.err.row': 'Radens värden kunde inte läsas.',

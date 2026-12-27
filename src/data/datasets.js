@@ -665,16 +665,31 @@
       return (res[0] ? res[0].values : []).map((r) => ({ position: r[0], name: r[1], type: r[2], label: r[3], format: r[4], sourceName: r[5], description: r[6] || null, unit: r[7] || null, valueLabels: normaliseValueLabels(r[8]) }));
     }
 
+    const likeText = (/** @type {string} */ s) => s.replace(/[\\%_]/g, (x) => '\\' + x);
+    /**
+     * A text that holds or begins with another, whatever the case, as it is written. LIKE knows the case of a to z alone: for a word with
+     * other letters (Å, É) it finds what may be the word, and the regular expression says whether it is.
+     * @param {string} expr @param {any} value @param {'contains'|'startswith'} mode @param {(text: string) => string} write how a text stands in the SQL
+     */
+    function holdsText(expr, value, mode, write) {
+      const text = String(value === undefined || value === null ? '' : value); const front = mode === 'startswith' ? '' : '%';
+      const like = `${expr} like ${write(front + Array.from(text, (ch) => (ch > '\x7f' ? '_' : likeText(ch))).join('') + '%')} escape '\\'`;
+      return /[^\x00-\x7f]/.test(text) ? `(${like} and dm_regex_test(${expr}, ${write((front ? '' : '^') + text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))}, 'i') = 1)` : like;
+    }
+    /** What is looked for in the cells: the words, and a number written as the table shows it (1 234,5) also as it is kept. @param {string} text */
+    function writings(text) {
+      const kept = /^[-+]?\d{1,3}([\s\u202f]\d{3})*(,\d+)?$|^[-+]?\d+,\d+$/.test(text) ? text.replace(/\s/g, '').replace(',', '.') : text;
+      return kept === text ? [text] : [text, kept];
+    }
     function buildWhere(columns, options) {
       const clauses = []; const params = [];
       if (options.search) {
         // A search with a letter no number is written with cannot be in one: a column of numbers is then only looked at where a value
-        // is a text after all (texts sort after numbers in SQLite, so that is a comparison, not a conversion). % and _ are LIKE's.
-        const numeric = /^[-+.\dEeINFinf%_]*$/.test(options.search);
-        const has = (c) => (numeric || (c.type !== 'integer' && c.type !== 'number') ? '' : `${q(c.name)} >= '' and `) + `cast(${q(c.name)} as text) like ?`;
+        // is a text after all (texts sort after numbers in SQLite, so that is a comparison, not a conversion).
+        const texts = writings(String(options.search)); const numeric = texts.some((x) => /^[-+.\dEeINFinf]*$/.test(x));
+        const has = (c) => (numeric || (c.type !== 'integer' && c.type !== 'number') ? '' : `${q(c.name)} >= '' and `) + `(${texts.map((x) => holdsText(`cast(${q(c.name)} as text)`, x, 'contains', (v) => { params.push(v); return '?'; })).join(' or ')})`;
         // `nulls`: the empty cells count as holding the word written, the one the table shows in them (P-2375).
         clauses.push('(' + columns.map(has).concat(options.nulls ? columns.map((c) => `${q(c.name)} is null`) : []).join(' or ') + ')');
-        for (let i = 0; i < columns.length; i++) params.push('%' + options.search + '%');
       }
       if (options.where && options.where.sql) { clauses.push('(' + options.where.sql + ')'); params.push(...(options.where.params || [])); }
       return { sql: clauses.length ? ' where ' + clauses.join(' and ') : '', params };
@@ -1737,7 +1752,7 @@
     }
 
     return {
-      contentMarker, notify, unlessRemoved, anew, create, list, get, ensureOpen, query, count, columnStats, log, appendLog, writeColumns, refreshCounts, save, saveSheets, changedAt, saveSteps, settle, scheduleSave, saveNow, flushSaves, hasPendingSaves, refusals, writing: () => going.size > 0, holds, changing, during, inClash, clashOf, resolveClash,
+      contentMarker, notify, unlessRemoved, holdsText, filterSql: (/** @type {any[]} */ columns, /** @type {any} */ options) => { const w = buildWhere(columns, options); return { sql: w.sql.replace(/^ where /, ''), params: w.params }; }, anew, create, list, get, ensureOpen, query, count, columnStats, log, appendLog, writeColumns, refreshCounts, save, saveSheets, changedAt, saveSteps, settle, scheduleSave, saveNow, flushSaves, hasPendingSaves, refusals, writing: () => going.size > 0, holds, changing, during, inClash, clashOf, resolveClash,
       isOpen: (id) => openHandles.has(id),
       /** An open dataset's record as it is now, before the lists have read it again; null for one that is not open. @param {string} id */
       openMeta: (id) => (openHandles.get(id) || {}).meta || null, replaceBytes, rebuild, snapshot, listVersions, lookVersions, versionBytes, restoreVersion, aside, deleteVersion, compareVersion, createFromQuery, copyInto, appendRows,
