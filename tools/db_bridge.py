@@ -1776,7 +1776,7 @@ class Pairing:
 
     def fresh(self):
         with self.lock:
-            self.code = secrets.token_urlsafe(24)
+            self.code = new_secret(24)
             self.until = time.monotonic() + self.TTL
             return self.code
 
@@ -1787,6 +1787,14 @@ class Pairing:
             if ok:
                 self.code = ""
             return ok
+
+
+def new_secret(size):
+    """A secret that can be written after an option on a command line: never one that begins with a dash, which is read as another option."""
+    while True:
+        text = secrets.token_urlsafe(size)
+        if not text.startswith("-"):
+            return text
 
 
 class Mcp:
@@ -1803,7 +1811,7 @@ class Mcp:
         self.commands = commands
         self.wait = float(wait or self.WAIT)
         self.runs = {}
-        self.key = secrets.token_urlsafe(24)
+        self.key = new_secret(24)
         self.lock = threading.Lock()
         self.sessions = {}
         self.calls = {}
@@ -1819,7 +1827,7 @@ class Mcp:
         client["name"] = client["name"] or "MCP"
         # Tells this connection from another of the same name in the app; it opens nothing.
         client["session"] = secrets.token_hex(8)
-        sid = secrets.token_urlsafe(18)
+        sid = new_secret(18)
         with self.lock:
             many = list(self.sessions)[:max(0, len(self.sessions) - self.MAX_SESSIONS + 1)]
         for old in many:
@@ -2616,7 +2624,7 @@ def start_chat(bridge, args, port):
 
 def main():
     args = parse_args()
-    token = args.token or secrets.token_urlsafe(18)
+    token = args.token or new_secret(18)
     allow_origins = set(args.allow_origin or ["null", "https://marwiss.github.io"])
     port = args.port
     if port == 0:

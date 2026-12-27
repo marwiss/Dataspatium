@@ -422,6 +422,13 @@ def check_drivers():
     bridge_mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bridge_mod)
     check_values(bridge_mod)
+    # A secret that begins with a dash cannot be written after --token: the program reads it as another option.
+    made, real = iter(["-abc", "-", "a-bc"]), bridge_mod.secrets.token_urlsafe
+    bridge_mod.secrets.token_urlsafe = lambda size: next(made)
+    try:
+        assert bridge_mod.new_secret(18) == "a-bc"
+    finally:
+        bridge_mod.secrets.token_urlsafe = real
     error = type("Error", (Exception,), {})
     pg, my = FakeServer(tls=False), FakeServer(tls=False)
     bridge_mod.DRIVER_OF["postgres"].mod, bridge_mod.DRIVER_OF["postgres"].tried = fake_driver(pg, "pg8000.dbapi", error), True
@@ -1521,6 +1528,7 @@ def check_chat(kind):
         status, chat, _ = send("GET", "/chat", key=token, Origin="null")
         assert status == 200 and chat["url"] == root + "/mcp" and chat["clients"] == [] and chat["key"] != token, chat
         key = chat["key"]
+        assert not any(x.startswith("-") for x in (token, code, key)), "a secret can stand after an option"
         # The key opens /mcp and nothing else; the token does not open /mcp, and no page does, whatever it holds.
         for path in ("/", "/chat", "/log", "/commands/catalog", "/commands/next", "/sources"):
             assert send("GET", path, key=key)[0] == 401, path

@@ -131,9 +131,13 @@ $DriverInfo["mongodb"] = @{ name = "PyMongo"; ok = $false; version = ""; via = "
 $Kinds = @("access", "excel", "sqlserver", "dsn", "odbc", "oledb") + @(@("mysql", "mariadb", "postgres") | Where-Object { $OdbcFor[$_] })
 if ($Port -eq 0) { $Port = Get-Random -Minimum 49152 -Maximum 65535 }
 function New-Secret([int]$size) {
-  $bytes = New-Object byte[] $size
-  (New-Object System.Security.Cryptography.RNGCryptoServiceProvider).GetBytes($bytes)
-  return [Convert]::ToBase64String($bytes).Replace("+", "-").Replace("/", "_").TrimEnd("=")
+  # Never one that begins with a dash: after an option on a command line it is read as another option.
+  do {
+    $bytes = New-Object byte[] $size
+    (New-Object System.Security.Cryptography.RNGCryptoServiceProvider).GetBytes($bytes)
+    $text = [Convert]::ToBase64String($bytes).Replace("+", "-").Replace("/", "_").TrimEnd("=")
+  } while ($text.StartsWith("-"))
+  return $text
 }
 if ($Token -eq "") { $Token = New-Secret 18 }
 $listener = New-Object System.Net.HttpListener
