@@ -52,6 +52,8 @@
         ctx = Object.assign(got.context, { _clean: clean }); body = words.body; cleaned = got.changed + words.changed;
       }
       if (options.ask === false) ctx._ask = false;
+      const documents = D.require('docgen/documents'); const kept = doc.id ? await documents.get(doc.id) : null;
+      if (doc.received || (kept && kept.received)) { ctx._ownId = datasetId; ctx._others = (/** @type {string[]} */ names) => mayRead(kept || doc, names, options); }
       const rendered = await template.renderTemplate(body, ctx);
       const problems = Array.from(new Set((rendered.images || []).concat(rendered.tables || []).filter((i) => i && i.error).map((i) => String(i.error))));
       for (const x of rendered.tables || []) if (x.missing && x.missing.length) problems.push(D.t('doc.err.columns.left', { columns: x.missing.join(', ') }));
@@ -65,6 +67,26 @@
         if (!plain(rendered.text).includes(plain(who))) rendered.text += `\n\n*${D.t('raster.field.attribution')}: ${markdown.literal(all)}.*\n`;
       }
       return { ast: markdown.parse(rendered.text, rendered), ctx, problems, cleaned };
+    }
+
+    /** The questions that stand, so that a preview and a document made meanwhile share one. @type {Map<string, Promise<boolean>>} */
+    const asking = new Map();
+    /**
+     * Whether a received template may read the other datasets it names (P-3226): asked once per template, and the answer is kept with it. Where
+     * nobody can be asked it is no, and nothing is kept. @param {any} doc @param {string[]} names @param {any} options
+     */
+    async function mayRead(doc, names, options) {
+      if (typeof doc.others === 'boolean') return doc.others;
+      if (options.ask === false) return false;
+      const id = String(doc.id || '');
+      if (!asking.has(id)) {
+        asking.set(id, (async () => {
+          const yes = (await D.require('ui/overlays').dialog.confirm(...D.require('ui/careful').of('template.others', { name: String(doc.name || '').slice(0, 80), datasets: names.join(', ') }))) === true;
+          if (id) await D.require('docgen/documents').others(id, yes);
+          return yes;
+        })().finally(() => asking.delete(id)));
+      }
+      return /** @type {Promise<boolean>} */ (asking.get(id));
     }
 
     /** What a run nobody could review took away, for its log; the names themselves are not said. @param {any} doc @param {number} n */
