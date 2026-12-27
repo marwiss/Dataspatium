@@ -111,8 +111,9 @@ if not hasattr(_d._IfcRows, "plain"):
     const alone = async () => { const x = await look(two); await bridgeOf().engine.evalJson('_dataspatium._ifc_let_go()'); const y = await look(two); assert.deepEqual([x.text, x.report, y.kept.used], [y.text, y.report, 0], 'as the file read anew'); return x.kept.used; };
     assert.equal(await alone(), 1, 'carried on');
     for (const [k, steps] of [[{ tool: 'edit_element', id: ids['Racke 1'], name: 'Andra' }], [{ tool: 'set_properties', ids: [ids['Racke 1']], pset: 'SE_Prov', properties: { Uppgift: 'Tredje' } }], gone].entries()) { await approve(steps, 'prov-oppen-' + k); if (k < 2) assert.equal(await alone(), 1, 'carried on ' + k); }
-    // Undone it is an older file, and the token of an earlier change's file never stands for this one's.
-    await recipes.undo(id); assert.equal((await look(two)).kept.used, 0, 'the file is another now'); assert.ok(early && (await look(two)).kept.token !== early, 'a token is one change\'s own');
+    // Undone it is the file that the last change was made in, byte for byte, and the model taken back to it is told by the file's sum; undone once more it is
+    // one that no open model is of. The token of an earlier change's file never stands for this one's.
+    await recipes.undo(id); assert.equal(await alone(), 1, 'the file that the open model is of'); await recipes.undo(id); assert.equal(await alone(), 0, 'the file is another now'); await recipes.redo(id); assert.ok(early && (await look(two)).kept.token !== early, 'a token is one change\'s own');
     const digest = D.require('platform/digest'); await recipes.undo(id); const older = (await model.original(id)).bytes; bridgeOf().made = { token: early, sum: digest.sha256Hex(older) }; assert.equal(await alone(), 0, 'an old token opens nothing');
     // A model that nobody has open any longer is not read again. It is closed before the reading is due, which a slow computer's removing need not be.
     const datasets = D.require('data/datasets'); const isOpen = datasets.isOpen; assert.equal(isOpen(id), true);
@@ -140,13 +141,13 @@ def go(ops, opts):
     rep = json.loads(d._ifc_changeset(P, json.dumps(ops), OUT, opts)); times = rep.pop("times"); kept = rep.pop("kept", None)
     same = lambda x: re.sub(r"\\d{4}-\\d\\d-\\d\\dT[\\d:]+", "T", re.sub(r",\\d{10}(?=[,)])", ",S", x))
     return same(json.dumps(rep, sort_keys=True)), same(open(OUT, encoding="utf-8").read()), "reread" in times, kept
-back, opens, real, out = d._IfcTouched.back, [0], d._ifc_open, {}
+back, opens, real, out = d._IfcTouched.back, [0], d._ifc_open_lazily, {}
 def counted(path):
     opens[0] += 1
     return real(path)
 json.dump({"name": "en.ifc", "maxId": 0}, open(P + ".json", "w"))
 try:
-    d._ifc_open = counted
+    d._ifc_open_lazily = counted
     for name, ops in jobs.items():
         for k, opts in enumerate(S):
             d._ifc_let_go(); d._IfcTouched.back = lambda self: None; opens[0] = 0; two = go(ops, opts); n = opens[0]
@@ -156,7 +157,7 @@ try:
     text = open(P, encoding="utf-8").read(); open(P, "w", encoding="utf-8").write(text.replace("'Racke 1'", "'Racke X'")); after = go(jobs["pset"], S[0])
     out["changed"] = [opens[0], after[3]["used"], "'Racke X'" in after[1]]
 finally:
-    d._IfcTouched.back, d._ifc_open = back, real; d._ifc_let_go()
+    d._IfcTouched.back, d._ifc_open_lazily = back, real; d._ifc_let_go()
 print(json.dumps(out))`);
     const said = r.entries.filter((/** @type {any} */ e) => e.kind !== 'input').map((/** @type {any} */ e) => e.text).join(''); assert.ok(said.includes('{"name0"'), said); const got = JSON.parse(said.slice(said.indexOf('{"name0"')));
     assert.deepEqual(got.changed, [1, 0, true], 'a file that changed in between is another file'); delete got.changed;
