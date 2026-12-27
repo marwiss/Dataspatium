@@ -84,6 +84,7 @@
     'view-bar.test.js': 1.0,
     'gui-fixes.test.js': 2.9,
     'inspector-sections.test.js': 0.0,
+    'inspector-order.test.js': 8.0,
     'trash.test.js': 1.6,
     'tooltips.test.js': 3.3,
     'consent.test.js': 0.3,
