@@ -3656,7 +3656,6 @@
     'datasets.picture.map': 'Karte der Orte',
     'datasets.picture.graph': 'Skizze des Graphen',
     'datasets.picture.drawing': 'Die Zeichnung',
-    'datasets.picture.line': '{value} über {period}',
     'datasets.batch.together': 'Was sie zusammen können',
     'datasets.batch.each': 'Jeder für sich',
     'datasets.batch.map': 'Auf einer Karte zeigen',

@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/settings/rulesets', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/icons', 'ui/collapsible', 'data/country', 'data/rulesets', 'data/ruleset-choice'], (base, basic, overlays, icons, collapsible, country, rulesets, choice) => {
+  D.define('ui/settings/rulesets', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/collapsible', 'data/country', 'data/rulesets', 'data/ruleset-choice', 'ui/settings/rows'], (base, basic, overlays, collapsible, country, rulesets, choice, rows) => {
     const { h, t, i18n, replace } = base;
     const FIRST = ['access', 'safety', 'fire', 'energy', 'climate'];
     const shown = (v) => i18n.formatNumber(v, { maximumFractionDigits: 3 });
@@ -103,7 +103,7 @@
 
     /** One subject. @param {string} subject @param {any} ctx @param {Array<() => void>} all what draws each subject anew */
     function section(subject, ctx, all) {
-      const say = () => { if (ctx && ctx.shell) ctx.shell.log(heading(subject), 'ok'); };
+      const say = () => { all[0](); if (ctx && ctx.shell) ctx.shell.log(heading(subject), 'ok'); };
       const box = h('div', { 'data-rulesets-facts': '' }); const el = /** @type {any} */ (h('div'));
       const redraw = () => { for (const f of all) f(); };
       const draw = () => { const now = choice.current(subject); if (pick) pick.value = now.chosen ? now.set.id : ''; replace(box, facts(subject), togetherPart(subject, () => { redraw(); say(); })); if (el.section) el.section.setAttribute('heading', heading(subject)); };
@@ -122,12 +122,14 @@
 
     /** The card Regler och standarder. @param {any} ctx @returns {HTMLElement} */
     function rulesetsCard(ctx) {
-      const code = country.current(); const all = /** @type {Array<() => void>} */ ([]); const rest = rulesets.SUBJECTS.filter((s) => !FIRST.includes(s));
-      return h('div', { class: 'dm-card dm-stack', 'data-settings': 'rulesets', 'data-rulesets-country': code },
-        h('h3', null, icons.icon('book-open', 18), ' ', t('rulesets.title')),
+      const code = country.current(); const value = () => { const own = rulesets.SUBJECTS.filter((s) => choice.current(s).chosen || Object.keys(choice.figures(s).own).length).length; return own ? t('rulesets.now.own', { n: own }) : t('rulesets.now.latest'); };
+      /** What draws each subject anew, and first of all what the row says. */
+      const all = /** @type {Array<() => void>} */ ([() => el.setAttribute('count', value())]); const rest = rulesets.SUBJECTS.filter((s) => !FIRST.includes(s));
+      const el = rows.row({ name: 'rulesets', title: t('rulesets.title'), value: value(), attrs: { 'data-rulesets-country': code } },
         h('p', { class: 'dm-help', text: t('rulesets.hint', { country: country.nameOf(t) }) }),
         h('div', null, FIRST.map((s) => section(s, ctx, all))),
         collapsible.create({ heading: t('common.more'), closed: true, memory: 'rulesets.card', fold: 'more', attrs: { 'data-rulesets-more': '' } }, h('div', null, rest.map((s) => section(s, ctx, all)))));
+      return el;
     }
     return { rulesetsCard, heading };
   });

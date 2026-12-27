@@ -45,14 +45,12 @@
 /* The top bar's right end (F587 a): the save state, the activity with the network's own mark, the notices, the assistant, the
    panel buttons and the global controls, all symbols with tips. Under 1100 px the language, the text size and the theme are one menu. */
 .dm-topbar-right { gap: var(--dm-s-1); }
-.dm-tb-narrow { display: none; }
 /* Fitted to the width a step at a time (shell fitTopbar): 1 language and theme into Fler alternativ, 2 the name gives way to the
    symbol, 3 no lines between the buttons, 4 the modes closer, 5 their names alone (a wide window), 6 the modes as icons
    with the text on the active one, 7 that one its text alone, 8 the assistant into the menu, so that a long name shows as a short one does (P-2387), 9 its
    icon alone, 10 no symbol and, last of all, the palette into the menu (B-439). Steps 4 to 7 and 9 are a wide window's: under 1100 px every mode has
    its name under its icon (P-2401). */
 .dm-topbar.dm-fit-1 .dm-tb-fit1, .dm-topbar.dm-fit-3 .dm-tb-sep, .dm-topbar.dm-fit-10 .dm-tb-palette { display: none; }
-.dm-topbar.dm-fit-1 .dm-tb-narrow { display: inline-flex; }
 .dm-topbar.dm-fit-2 .dm-brand-name { display: none; }
 @media (min-width: 1100px) {
 .dm-topbar.dm-fit-4 .dm-mode-btn { padding: 0 var(--dm-s-2); gap: var(--dm-s-1); }
@@ -308,7 +306,6 @@ dm-splitter:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-
   .dm-topbar-right { gap: 0; }
   .dm-brand-name { display: none; }
   .dm-tb-wide { display: none; }
-  .dm-tb-narrow { display: inline-flex; }
   .dm-pop-row { min-height: 44px; }
   .dm-pane-selection { min-height: 44px; }
   .dm-toolrow :is(.dm-toolrow-grip, .dm-toolrow-dock) > button { min-width: 44px; min-height: 44px; }

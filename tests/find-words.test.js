@@ -109,7 +109,7 @@
       }
       rules.run(); await until(() => { const c = p.root.querySelector('.dm-center [data-settings="rulesets"]'); return c && document.activeElement === c; }, 'the card Regler och standarder in view');
       country.run(); const card = await until(() => { const c = p.root.querySelector('.dm-center [data-settings="country"]'); return c && document.activeElement === c && c; }, 'the card of the country in view');
-      assert.ok(card.querySelector('h3').textContent.toLowerCase().includes(sv() ? 'land' : 'country'), 'which says so in its heading');
+      assert.ok(card.querySelector('summary').textContent.toLowerCase().includes(sv() ? 'land' : 'country'), 'which says so in its heading');
       // At the top of what is seen, at whatever width the app was opened in (the gate runs this in 1400 and in 768), and still there once the page has settled.
       await new Promise((r) => setTimeout(r, 1500));
       const now = /** @type {HTMLElement} */ (p.root.querySelector('.dm-center [data-settings="country"]')); let box = /** @type {HTMLElement} */ (now.parentElement); while (box.parentElement && !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;

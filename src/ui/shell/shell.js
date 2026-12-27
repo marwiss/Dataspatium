@@ -112,6 +112,7 @@
           this.themeBtn = basic.button({ label: t('shell.theme'), icon: THEME_ICON[theme.get()], 'icon-only': true, variant: 'ghost', onClick: () => this.toggleTheme() });
           this.textBtn = /** @type {any} */ (h('dm-menu-button', { icon: 'text-size', label: t('shell.textsize'), 'icon-only': '', variant: 'ghost', 'data-text-size': '' }));
           this.textBtn.items = () => this.textItems();
+          this.follow((fn) => theme.onChange(fn), (now) => this.themeBtn.setAttribute('icon', THEME_ICON[now] || THEME_ICON.auto));
           this.langBtn = basic.button({ label: t('lang.title'), icon: 'languages', 'icon-only': true, variant: 'ghost', onClick: () => this.chooseLanguage() });
           this.logList = h('ul', { class: 'dm-log', 'aria-live': 'polite', 'data-empty': t('shell.log.empty') });
           overlays.toast.keptBy((/** @type {string} */ text, /** @type {string} */ kind) => this.logOnce(text, kind));
@@ -157,7 +158,7 @@
           // A new version or an answer on a server the person has asked to be told about (data/server-watch); opens the page Servrar.
           this.serverEl = row({ class: 'dm-pop-row dm-tb-server', hidden: true, title: t('shell.server.hint'), onclick: () => { this.noticePop.close(false); this.activate('hantera'); this.store.set({ selectedId: '__servers' }); } }, icons.icon('network', 16), h('span'));
           // Styrning utifrån (F30 a): shown while programs on the computer may run commands through the bridge; opens the settings.
-          this.remoteEl = row({ class: 'dm-pop-row dm-tb-remote', hidden: true, title: t('remote.sb.hint'), onclick: () => { this.noticePop.close(false); this.activate('hantera'); this.store.set({ selectedId: '__workspace' }); } }, icons.icon('terminal', 16), h('span', { text: t('shell.remote') }));
+          this.remoteEl = row({ class: 'dm-pop-row dm-tb-remote', hidden: true, title: t('remote.sb.hint'), onclick: () => { this.noticePop.close(false); this.openSetting('network'); } }, icons.icon('terminal', 16), h('span', { text: t('shell.remote') }));
           this.noticePanel = h('div', { class: 'dm-tb-panel' }, this.commentsEl, this.watchEl, this.dueEl, this.logDueEl, this.serverEl, this.remoteEl);
           this.noticePop = menu.popover(this.noticeBtn, this.noticePanel, { label: t('shell.notices') });
           // AI-assistent (F35 a): the AI that works with the app's commands, in a floating panel in every mode.
@@ -167,17 +168,18 @@
             left: basic.button({ label: t('shell.toggle.left'), icon: 'panel-left', 'icon-only': true, variant: 'ghost', pressed: 'true', 'data-panel-toggle': 'left', onClick: () => this.toggle('left') }),
             right: basic.button({ label: t('shell.toggle.right'), icon: 'panel-right', 'icon-only': true, variant: 'ghost', pressed: 'true', 'data-panel-toggle': 'right', onClick: () => this.toggle('right') }),
           };
-          // When the top bar is short of room (fitTopbar), the language, the text size and the theme, and last of all the palette, go into one
-          // menu, so that the modes keep their room; under 1 100 px the first three are there. The help stays in sight at every width (F692 a).
+          // The menu has the settings at every width. When the top bar is short of room (fitTopbar), the language, the text size and the theme,
+          // and last of all the palette, go into it, so that the modes keep their room; under 1 100 px the first three are there. The help stays in sight at every width (F692 a).
           this.paletteBtn = basic.button({ label: t('palette.open'), icon: 'search', 'icon-only': true, variant: 'ghost', class: 'dm-tb-palette', onClick: () => this.palette.open() });
           this.helpBtn = basic.button({ label: t('shell.help'), icon: 'circle-help', 'icon-only': true, variant: 'ghost', onClick: () => this.showHelp() });
-          this.moreBtn = /** @type {any} */ (h('dm-menu-button', { icon: 'more-horizontal', label: t('common.more'), 'icon-only': '', variant: 'ghost', class: 'dm-tb-narrow', 'data-topbar-more': '' }));
+          this.moreBtn = /** @type {any} */ (h('dm-menu-button', { icon: 'more-horizontal', label: t('common.more'), 'icon-only': '', variant: 'ghost', 'data-topbar-more': '' }));
           const away = (el) => !el.getClientRects().length;
           this.moreBtn.items = () => [
             away(this.paletteBtn) ? { id: 'palette', label: t('palette.open'), icon: 'search', onSelect: () => this.palette.open() } : null,
             away(this.langBtn) ? { id: 'lang', label: t('lang.title'), icon: 'languages', onSelect: () => this.chooseLanguage() } : null,
             away(this.themeBtn) ? { id: 'theme', label: t('shell.theme'), hint: t('shell.theme.' + theme.get()), icon: THEME_ICON[theme.get()], onSelect: () => this.toggleTheme() } : null,
             away(this.assistantEl) && !this.assistantEl.hidden ? { id: 'assistant', label: t('assistant.open'), icon: 'sparkles', onSelect: () => this.openAssistant() } : null,
+            { id: 'settings', label: t('shell.settings'), icon: 'settings', onSelect: () => this.openSettings() },
             ...(away(this.textBtn) ? [{ separator: true, label: t('shell.textsize') }, ...this.textItems()] : []),
           ];
           // Urval: in a slim foot under the object panel, shown only while there is a selection.
@@ -356,16 +358,21 @@
           this.updateActivity();
         }
 
-        /** A card of the workspace's page (`data-settings`: tier, network, components, country, rulesets), in view once the page has drawn it. */
-        openSetting(name) {
+        /** The workspace's page with the settings (Hantera). '__workspace' is its id in the dataset list (WORKSPACE in ui/modes/hantera). */
+        openSettings() {
           this.activate('hantera');
           this.store.set({ selectedId: '__workspace' });
+          this.slots.center.focus({ preventScroll: true });
+        }
+        /** A setting of the workspace's page (`data-settings`, ui/settings/rows), folded out and in view once the page has drawn it. */
+        openSetting(name) {
+          this.openSettings();
           let frames = 0; let shown = /** @type {HTMLElement|null} */ (null); let acted = false;
           const stop = () => { acted = true; }; const EVENTS = ['pointerdown', 'wheel', 'keydown', 'touchstart']; for (const x of EVENTS) addEventListener(x, stop, { capture: true, passive: true });
           // The page may be drawn again once the storage is counted, and what stands over the card may grow: it is followed for a second, until the person acts.
           const find = () => {
-            const card = /** @type {HTMLElement|null} */ (this.slots.center.querySelector(`[data-settings="${name}"]`));
-            if (card && card !== shown) { shown = card; frames = Math.max(frames, 240); card.scrollIntoView({ block: 'start' }); card.tabIndex = -1; card.focus({ preventScroll: true }); at = card.getBoundingClientRect().top; } else if (card && Math.abs(card.getBoundingClientRect().top - at) > 1) { card.scrollIntoView({ block: 'start' }); at = card.getBoundingClientRect().top; }
+            const card = /** @type {any} */ (this.slots.center.querySelector(`[data-settings="${name}"]`));
+            if (card && card !== shown) { shown = card; if (card.reveal) card.reveal(); frames = Math.max(frames, 240); card.scrollIntoView({ block: 'start' }); card.tabIndex = -1; card.focus({ preventScroll: true }); at = card.getBoundingClientRect().top; } else if (card && Math.abs(card.getBoundingClientRect().top - at) > 1) { card.scrollIntoView({ block: 'start' }); at = card.getBoundingClientRect().top; }
             if (!acted && frames++ < 300) requestAnimationFrame(find); else for (const x of EVENTS) removeEventListener(x, stop, { capture: true });
           };
           let at = 0; requestAnimationFrame(find);
@@ -1369,7 +1376,6 @@
 
         toggleTheme() {
           const next = theme.cycle();
-          this.themeBtn.setAttribute('icon', THEME_ICON[next]);
           this.toast(t('shell.theme.' + next));
         }
 
@@ -1388,10 +1394,7 @@
         async chooseLanguage(options = {}) {
           const required = !!options.required;
           let done = (_code) => {};
-          const list = h('div', { class: 'dm-list', role: 'radiogroup', 'aria-label': t('lang.title') }, i18n.LANGUAGES.map((l) => h('button', {
-            type: 'button', class: 'dm-list-item', role: 'radio', lang: l.locale.split('-')[0], 'aria-checked': l.code === i18n.language() ? 'true' : 'false', 'aria-current': l.code === i18n.language() ? 'true' : null,
-            onclick: () => done(l.code),
-          }, icons.icon('languages', 14), h('span', { class: 'dm-list-main' }, h('span', { text: l.label }), h('span', { class: 'dm-list-sub', text: l.locale })))));
+          const list = this.languageList((code) => done(code));
           const currentLabel = (i18n.LANGUAGES.find((l) => l.code === i18n.language()) || i18n.LANGUAGES.find((l) => l.code === 'sv')).label;
           const intro = required
             ? h('p', { class: 'dm-help' }, i18n.LANGUAGES.map((l, i) => h('span', { lang: l.locale.split('-')[0], text: i18n.tIn(l.code, 'lang.first.hint') + (i < i18n.LANGUAGES.length - 1 ? ' · ' : '') })))
@@ -1404,11 +1407,22 @@
           });
           if (chosen === 'keep' || (required && !chosen)) chosen = i18n.language();
           if (!chosen) return null;
-          if (chosen === i18n.language()) { i18n.setLanguage(chosen); return chosen; }
-          try { await datasets.flushSaves(); } catch (_err) { /* best effort before the reload */ }
-          i18n.setLanguage(chosen);
-          this.reload();
+          await this.applyLanguage(chosen);
           return chosen;
+        }
+        /** The languages as a list to choose from, in the dialog and in the settings. @param {(code: string) => void} choose @returns {HTMLElement} */
+        languageList(choose) {
+          return h('div', { class: 'dm-list', role: 'radiogroup', 'aria-label': t('lang.title') }, i18n.LANGUAGES.map((l) => h('button', {
+            type: 'button', class: 'dm-list-item', role: 'radio', lang: l.locale.split('-')[0], 'aria-checked': l.code === i18n.language() ? 'true' : 'false', 'aria-current': l.code === i18n.language() ? 'true' : null,
+            onclick: () => choose(l.code),
+          }, icons.icon('languages', 14), h('span', { class: 'dm-list-main' }, h('span', { text: l.label }), h('span', { class: 'dm-list-sub', text: l.locale })))));
+        }
+        /** Keep a language, and reload the page in it when it is another than now. @param {string} code */
+        async applyLanguage(code) {
+          if (code === i18n.language()) { i18n.setLanguage(code); return; }
+          try { await datasets.flushSaves(); } catch (_err) { /* best effort before the reload */ }
+          i18n.setLanguage(code);
+          this.reload();
         }
 
         /** Reload the page; a new language applies everywhere after a reload. Tests replace this method. */
@@ -1429,8 +1443,7 @@
               run: () => { this.store.set({ selectedId: d.id }); if (!this.store.get().mode || this.store.get().mode === 'inhamta') this.activate('bearbeta'); },
             });
           }
-          // '__workspace' is the workspace entry's id in the Hantera dataset list (WORKSPACE in ui/modes/hantera).
-          cmds.push({ id: 'workspace', label: t('datasets.storage.title'), hint: t('datasets.backup'), group: t('palette.group.actions'), icon: 'hard-drive', run: () => { this.activate('hantera'); this.store.set({ selectedId: '__workspace' }); } });
+          cmds.push({ id: 'workspace', label: t('datasets.storage.title'), hint: t('shell.settings'), group: t('palette.group.actions'), icon: 'hard-drive', keywords: [t('datasets.backup'), t('shell.settings')], run: () => this.openSettings() });
           cmds.push({ id: 'theme', label: t('shell.theme'), group: t('palette.group.actions'), icon: THEME_ICON[theme.get()], run: () => this.toggleTheme() });
           for (const size of theme.TEXT_SIZES) cmds.push({ id: 'text:' + size, label: t('shell.textsize') + ': ' + D.inline(t('shell.textsize.' + size)), group: t('palette.group.actions'), icon: 'text-size', keywords: [t('shell.textsize.words')], run: () => { theme.setTextSize(size); this.fitTopbar(); } });
           // A deep link to the current mode and dataset (#/<mode>/<short name>), for notes, QR codes and e-mails.
@@ -1455,7 +1468,7 @@
             cmds.push({ id: 'setting:' + name, label: t(title), hint: t('shell.setting.hint'), group: t('palette.group.actions'), icon, keywords: [t('shell.settings')], words, run: () => this.openSetting(name) });
           }
           // The rest of the workspace's page (Hantera).
-          for (const [name, icon] of [['backup', 'download'], ['restore', 'package']]) cmds.push({ id: 'setting:' + name, label: t('datasets.' + name), hint: t('shell.setting.hint'), group: t('palette.group.actions'), icon, keywords: [t('shell.settings')], run: () => this.openSetting(name) });
+          for (const [name, icon, title] of [['backup', 'download', 'datasets.backup'], ['restore', 'package', 'datasets.restore'], ['folder', 'folder', 'folder.title'], ['storage', 'hard-drive', 'datasets.storage.place'], ['look', 'sun', 'settings.look']]) cmds.push({ id: 'setting:' + name, label: t(title), words: D.require('ui/find-words').of('setting', name), hint: t('shell.setting.hint'), group: t('palette.group.actions'), icon, keywords: [t('shell.settings')], run: () => this.openSetting(name) });
           cmds.push({ id: 'log', label: t('shell.log'), hint: t('shell.toggle.drawer'), group: t('palette.group.actions'), icon: 'panel-bottom', run: () => this.toggle('drawer') });
           cmds.push({ id: 'ai-log', label: t('ailog.title'), hint: t('ailog.tab.tip'), group: t('palette.group.actions'), icon: 'sparkles', run: () => this.showAiLog() });
           cmds.push({ id: 'help', label: t('shell.help'), hint: t('app.version', { version: D.version }), group: t('palette.group.actions'), icon: 'circle-help', run: () => this.showHelp() });

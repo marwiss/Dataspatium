@@ -201,6 +201,8 @@
       assert.ok(card.querySelector('[data-tier="bim-gis"]').textContent.includes(t('tier.default')), 'the default is marked');
       assert.ok(items.every((b) => b.getAttribute('title')), 'each choice has a tip');
       assert.ok(card.textContent.includes(t('tier.documents.desc')), 'each tier is explained');
+      // The row says what holds, and is folded until it is asked for (P-3217).
+      const summary = /** @type {HTMLElement} */ (card.querySelector('summary')); assert.ok(summary.textContent.includes(t('tier.title')) && summary.textContent.includes(t('tier.bim-gis')) && !(/** @type {any} */ (card).open), 'one row: ' + summary.textContent); summary.click();
       const documentsButton = /** @type {HTMLElement} */ (card.querySelector('[data-tier="documents"]'));
       documentsButton.focus();
       documentsButton.click();
