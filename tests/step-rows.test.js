@@ -86,26 +86,32 @@ if not hasattr(_d._IfcRows, "plain"):
     const ops = D.require('data/ifc-ops'); const recipes = D.require('data/recipes'); const model = D.require('data/model'); const { text, ids } = house(); const id = await read(text, 'öppen');
     const plain = (/** @type {string} */ x) => x.replace(/\d{4}-\d\d-\d\dT[\d:]+/g, 'T').replace(/,\d{10}(?=[,)])/g, ',S'); const told = (/** @type {any} */ r) => { const { times: _t, kept: _k, ...rest } = r; return plain(JSON.stringify(rest)); };
     const left = async () => { const r = await bridgeOf().engine.evalJson('__import__("json").dumps(len([m for k, m in _dataspatium._ifc_open_kept.items() if k == "base" and m is not None]))'); return Number(r); };
-    const one = [{ tool: 'set_attributes', items: [{ id: ids['Racke 1'], description: 'Räcke åt söder', name: 'Räcket' }] }]; const two = [{ tool: 'set_properties', ids: [ids['Racke 1']], pset: 'SE_Prov', properties: { Uppgift: 'Ny' } }]; const gone = [{ tool: 'delete_elements', ids: [ids['Racke 1']], confirm: true }];
+    const one = [{ tool: 'set_attributes', items: [{ id: ids['Racke 1'], description: 'Räcke åt söder', name: 'Räcket' }] }]; const two = [{ tool: 'set_properties', ids: [ids['Racke 1']], pset: 'SE_Prov', properties: { Uppgift: 'Ny' } }]; const gone = [{ tool: 'delete_elements', ids: [ids['Racke 1']], confirm: true }]; const stuck = [{ tool: 'renew_guids', ids: [ids['Racke 1']] }];
     const look = async (/** @type {any[]} */ steps) => { const x = await ops.previewChangeset(id, steps, { changesetId: 'prov-oppen' }); return { report: told(x.report), text: plain(textOf(x.bytes)), kept: x.report.kept }; };
     const fresh = []; for (const steps of [one, two, gone]) { await bridgeOf().engine.evalJson('_dataspatium._ifc_let_go()'); fresh.push(await look(steps)); }
     await bridgeOf().engine.evalJson('_dataspatium._ifc_let_go()'); const used = [];
     for (const n of [0, 1, 2, 1, 0]) { const x = await look([one, two, gone][n]); used.push(x.kept.used); assert.equal(x.text, fresh[n].text, `the file of ${n}`); assert.equal(x.report, fresh[n].report, `the report of ${n}`); }
-    assert.deepEqual(used, [0, 1, 1, 0, 1], 'what was removed is not taken back to the file\'s own order');
+    assert.deepEqual(used, [0, 1, 1, 1, 1], 'what was removed is put back where it was (P-3166)');
     // A change that cannot be taken back leaves no model: it is read again while nobody waits (P-2940).
-    await look(gone); assert.equal(await bridgeOf().opened, true, 'read again'); assert.equal(await left(), 1);
+    await look(stuck); assert.equal(await bridgeOf().opened, true, 'read again'); assert.equal(await left(), 1);
     const next = await look(two); assert.equal(next.kept.used, 1, 'it is used'); assert.deepEqual([next.text, next.report], [fresh[1].text, fresh[1].report], 'and say the same');
-    await look(gone); assert.equal((await look(one)).kept.used, 0, 'who comes at once does not wait for it'); assert.equal(await bridgeOf().opened, false);
+    await look(stuck); assert.equal((await look(one)).kept.used, 0, 'who comes at once does not wait for it'); assert.equal(await bridgeOf().opened, false);
     // A step that cannot be done leaves the model as it was, for the next one.
     let said = ''; try { await look([one[0], { tool: 'delete_elements', ids: [999999], confirm: true }]); } catch (err) { said = String((err && err.message) || err); }
     assert.ok(said, 'refused'); assert.equal(await left(), 1); const after = await look(two); assert.equal(after.kept.used, 1, 'the model is there still'); assert.deepEqual([after.text, after.report], [fresh[1].text, fresh[1].report], 'and is the file\'s');
     assert.equal(await left(), 1); await bridgeOf().run('1 + 1'); assert.equal(await left(), 0, 'the person\'s code has the memory to itself');
-    // Approved after its preview: the same file, the models gone, and another file's change does not use them.
-    const seen = await look(one); await recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(one), changeset_id: 'prov-oppen' }); assert.equal(await left(), 0);
-    assert.equal(plain(textOf((await model.original(id)).bytes)), seen.text, 'approved as shown'); assert.equal((await look(two)).kept.used, 0, 'the file is another now');
+    // Approved after its preview: the same file, and the model that is open is carried on to it, for change after change (P-3166).
+    const start = await look(one); const early = start.kept.token; const approve = async (/** @type {any[]} */ steps, /** @type {string} */ name) => { await recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(steps), changeset_id: name }); return plain(textOf((await model.original(id)).bytes)); };
+    assert.equal(await approve(one, 'prov-oppen'), start.text, 'approved as shown'); assert.equal(await left(), 1, 'open still');
+    const alone = async () => { const x = await look(two); await bridgeOf().engine.evalJson('_dataspatium._ifc_let_go()'); const y = await look(two); assert.deepEqual([x.text, x.report, y.kept.used], [y.text, y.report, 0], 'as the file read anew'); return x.kept.used; };
+    assert.equal(await alone(), 1, 'carried on');
+    for (const [k, steps] of [[{ tool: 'edit_element', id: ids['Racke 1'], name: 'Andra' }], [{ tool: 'set_properties', ids: [ids['Racke 1']], pset: 'SE_Prov', properties: { Uppgift: 'Tredje' } }], gone].entries()) { await approve(steps, 'prov-oppen-' + k); if (k < 2) assert.equal(await alone(), 1, 'carried on ' + k); }
+    // Undone it is an older file, and the token of an earlier change's file never stands for this one's.
+    await recipes.undo(id); assert.equal((await look(two)).kept.used, 0, 'the file is another now'); assert.ok(early && (await look(two)).kept.token !== early, 'a token is one change\'s own');
+    const digest = D.require('platform/digest'); await recipes.undo(id); const older = (await model.original(id)).bytes; bridgeOf().made = { token: early, sum: digest.sha256Hex(older) }; assert.equal(await alone(), 0, 'an old token opens nothing');
     // A model that nobody has open any longer is not read again. It is closed before the reading is due, which a slow computer's removing need not be.
     const datasets = D.require('data/datasets'); const isOpen = datasets.isOpen; assert.equal(isOpen(id), true);
-    try { datasets.isOpen = (/** @type {string} */ x) => x !== id && isOpen(x); await look(gone); assert.equal(await bridgeOf().opened, false, 'a closed model is left alone'); assert.equal(await left(), 0); } finally { datasets.isOpen = isOpen; }
+    try { datasets.isOpen = (/** @type {string} */ x) => x !== id && isOpen(x); await look(stuck); assert.equal(await bridgeOf().opened, false, 'a closed model is left alone'); assert.equal(await left(), 0); } finally { datasets.isOpen = isOpen; }
     await datasets.remove(id); assert.equal(isOpen(id), false, 'a removed model is closed');
     ops.forgetPreview(); return used.join(' ');
   }, 300000);

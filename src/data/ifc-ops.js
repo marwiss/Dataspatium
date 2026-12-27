@@ -153,7 +153,7 @@
         const changes = parseChanges(p.changes);
         const had = tried; tried = null;
         const res = had && !ctx.replay && had.bytes.byteLength && had.key === await keyOf(meta, changes, p.changeset_id) ? { bytes: had.bytes, info: had.info }
-          : await parts(ctx.engine, changes).then(async ({ file, libraries }) => (await bridge()).runIfcChangeset(changes, file, { name: meta.name, express: true, ask: ctx.ask, changesetId: p.changeset_id || null, written: await toldOf(ctx, p), libraries }));
+          : await parts(ctx.engine, changes).then(async ({ file, libraries }) => (await bridge()).runIfcChangeset(changes, file, { name: meta.name, express: true, ask: ctx.ask, changesetId: p.changeset_id || null, written: await toldOf(ctx, p), libraries, keep: ctx.replay ? false : 'open' }));
         const written = takeWritten(ctx, res.info);
         if (written) ctx.logged = Object.assign({}, p, { written: JSON.stringify(written) });
         ctx._ifc = { bytes: res.bytes, info: res.info, fileName: fileNameOf(meta, res.info) };

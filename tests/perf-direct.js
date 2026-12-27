@@ -47,32 +47,23 @@
       const kind = SIZE >= 100 ? 'IfcKerb' : 'IfcWall'; const all = (await model.rowsOf(id, `select id from data where typ = '${kind}' order by id`)).map((/** @type {any} */ x) => Number(x.id)); let at = all.length >> 1;
       await timed(`${of}: Python startar`, async () => { await bridge.start(); await bridge.ensurePackages(['ifcopenshell']); }); log(`${of}: Pythons minne ${await heap()} MB`);
       const text = () => [{ tool: 'set_attributes', items: [{ id: all[at++], description: 'Prov' }] }]; const form = () => (SIZE >= 100 ? text() : [{ tool: 'edit_element', id: all[at++], height: 2.5 }]);
-      let n = 0; let fast = false;
+      const wall = (/** @type {number} */ k) => [{ tool: 'create_wall', storey: 'Plan 1', start: [70, k], end: [75, k], thickness: 0.2, height: 2.7, name: 'Ny ' + k }];
+      let n = 0;
       const one = async (/** @type {string} */ name, /** @type {any[]} */ changes, approve = false) => {
         const cs = `prov-${n++}`; const got = await timed(`${of}: ${name}: förhandsvisa`, () => ops.previewChangeset(id, changes, { changesetId: cs, near: true })); if (!got) return;
         log(`${of}: ${name}: Python ${JSON.stringify(got.report.times)}, fel ${got.report.errors}, öppna ${JSON.stringify(got.report.kept)}, Pythons minne ${await heap()} MB`); await timed(`${of}: ${name}: rita förslaget`, () => draw.meshesOf(id, { bytes: got.bytes }));
         if (await bridge.opened) log(`${of}: ${name}: läst igen i bakgrunden`); if (!approve) return;
         const res = await timed(`${of}: ${name}: godkänn`, () => recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(changes), changeset_id: cs })); log(`${of}: ${name}: godkänn: Python ${JSON.stringify(res && res.report && res.report.times)}`);
-        if (fast) {
-          const file = (await model.original(id)).bytes; await bridge.ifcJob(() => bridge.engine.writeFile('/data/step/new.ifc', file.slice()), { models: true }); const max = Number((await datasets.get(id)).model.maxId) || 0;
-          log(`${of}: ${name}: förd vidare ${JSON.stringify(await ask(`__import__("fast_core").carry(_dataspatium, "/data/step/new.ifc", ${JSON.stringify(JSON.stringify(changes))}, ${JSON.stringify(cs)}, ${max})`))}`);
-        }
         await timed(`${of}: ${name}: spara`, () => datasets.saveNow(id)); await timed(`${of}: ${name}: rita modellen igen`, () => draw.meshesOf(id));
       };
       await timed(`${of}: rita modellen`, () => draw.meshesOf(id));
-      await one('första ändringen, en text', text()); for (let k = 0; k < ROUNDS; k++) { await one('nästa ändring, en text', text()); await one('nästa ändring, en höjd', form()); }
-      for (let k = 0; k < Math.min(2, ROUNDS); k++) await one('godkänd ändring, en höjd', form(), true);
-      await one('första ändringen efter ett godkännande', text());
+      await one('första ändringen, en text', text()); for (let k = 0; k < ROUNDS; k++) { await one('nästa ändring, en text', text()); await one('nästa ändring, en höjd', form()); if (SIZE < 100) { await one('nästa ändring, en ny vägg', wall(k)); await one('nästa ändring, en flytt', [{ tool: 'transform_elements', ids: [all[at++]], dx: 0, dy: 0.1, dz: 0 }]); await one('nästa ändring, en borttagning', [{ tool: 'delete_elements', ids: [all[at++]], confirm: true }]); } }
+      for (let k = 0; k < Math.min(2, ROUNDS); k++) { await one('godkänd ändring, en höjd', form(), true); await one('första ändringen efter ett godkännande', text()); }
       // The changed part alone: the wall with its openings and what it is written with, read, drawn and made tables of by itself.
       if (SIZE < 100) {
         const part = partOf(new TextDecoder('latin1').decode((await model.original(id)).bytes), [all[at], all[at + 1]]); log(`${of}: bara delen: ${part.length} byte`);
       for (let k = 0; k < 3; k++) { await timed(`${of}: bara delen: geometrin`, () => D.require('engines/ifc').meshes(part.slice())); await timed(`${of}: bara delen: tabellerna`, () => D.require('data/ifc-step').tables(part.slice(), { onRows: async () => {} })); }
       }
-      // The trial: the core reads the whole model once for each open file (tests/fixtures/fast-core.js).
-      const put = await bridge.run(`open("/data/fast_core.py", "w").write(${JSON.stringify(D.require('tests/fixtures/fast-core').code)})\nimport sys\nsys.path.insert(0, "/data")\nimport dataspatium, fast_core\nfast_core.install(dataspatium, {})\nfast_core.keep_through(dataspatium)\nprint("fast")`);
-      log(`försöket: ${put.entries.map((/** @type {any} */ e) => e.text).join(' ').slice(0, 300)}`); fast = true; const wall = (/** @type {number} */ k) => [{ tool: 'create_wall', storey: 'Plan 1', start: [70, k], end: [75, k], thickness: 0.2, height: 2.7, name: 'Ny ' + k }];
-      await one('försöket, första ändringen', text()); for (let k = 0; k < ROUNDS; k++) { await one('försöket, en text', text()); await one('försöket, en höjd', form()); if (SIZE < 100) await one('försöket, en ny vägg', wall(k)); }
-      for (let k = 0; k < Math.min(2, ROUNDS); k++) { await one('försöket, godkänd, en höjd', form(), true); await one('försöket, första efter godkännandet', text()); }
     } finally { for (const end of ends) end(); ops.forgetPreview(); if (id) await datasets.remove(id).catch(() => {}); draw.clearCache(); }
     assert.deepEqual([lost, failed], [[], []], 'every step ended with an answer'); return 'measured';
   }, 5400000, { serial: true });

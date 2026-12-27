@@ -40,9 +40,10 @@
       return new Promise((resolve, reject) => { const id = ++seq; waiting.set(id, { resolve, reject }); worker.postMessage({ id, bytes }, [bytes]); });
     }
     /**
-     * The lowercase hex SHA-256 of bytes, which stay with the caller. @param {Uint8Array|ArrayBuffer} bytes @returns {Promise<string>}
+     * The lowercase hex SHA-256 of bytes, which stay with the caller unless they are `given` away. @param {Uint8Array|ArrayBuffer} bytes @param {{given?: boolean}} [options] @returns {Promise<string>}
      */
-    async function sha256Hex(bytes) {
+    async function sha256Hex(bytes, options = {}) {
+      if (options.given && bytes.byteLength >= LARGE && bytes instanceof Uint8Array && bytes.byteLength === bytes.buffer.byteLength) return hex(await counted(/** @type {ArrayBuffer} */ (bytes.buffer)));
       if (bytes.byteLength >= LARGE) {
         try { return hex(await counted((await turns.copy(bytes)).buffer)); } catch (err) { D.log('digest', 'counted on the page instead', err); }
       }
