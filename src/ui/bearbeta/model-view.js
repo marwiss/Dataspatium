@@ -5299,7 +5299,7 @@
           georefEl,
           heavySection(),
           detail.length ? section('detail', t('model.inspector.detail'), true, detail) : null, askAi];
-        const chosen = !!selected || !!listed || s.picked.length > 1 || parts.some(Boolean);
+        const chosen = !!selected || s.stack.length + s.picked.length > 0 || parts.some(Boolean);
         inspector.place(slots.right, [...top, ...(chosen ? [...ofObject, ...ofModel] : [...ofModel, ...ofObject])], `${s.id}|${s.selected}`);
         // Another object chosen in the view or the structure: its sections are seen, however far down the panel was read. Chosen in the panel itself, the panel stays.
         const chosenNow = chosen ? `${s.id}|${s.selected}|${s.picked.length > 1 ? s.picked.join(',') : ''}` : '';

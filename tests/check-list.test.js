@@ -64,8 +64,8 @@
       assert.ok(p.see('[data-check-asks]').compareDocumentPosition(p.see('[data-checks-every]')) & 4 && p.see('[data-checks-every] [data-check-row="health"]'), 'the whole list under them');
       assert.ok(said('file').textContent.includes(t('checks.ask.none')), said('file').textContent);
       // Folded, one press away and one press back; a link to a check opens it at the check.
-      const every = () => p.see('[data-checks-every]'); const shown = (id) => p.see(`[data-check-row="${id}"]`).getClientRects().length > 0; const head = () => every().querySelector('summary');
-      assert.ok(!every().open && !shown('health') && !p.see('[data-checks-run]').getClientRects().length && head().getClientRects().length && head().textContent.trim() === t('kontrollera.checks.back'), 'the questions alone, and Alla kontroller folded');
+      const every = () => p.see('[data-checks-every]'); const shown = (id) => p.see(`[data-check-row="${id}"]`).checkVisibility(); const head = () => every().querySelector('summary');
+      assert.ok(!every().open && !shown('health') && !p.see('[data-checks-run]').checkVisibility() && head().getClientRects().length && head().textContent.trim() === t('kontrollera.checks.back'), `the questions alone, and Alla kontroller folded: ${every().open}, ${shown('health')}, ${head().textContent}`);
       head().click(); await waitFor(() => shown('health'), 3000, 'the checks'); head().click(); await waitFor(() => !shown('health'), 3000, 'folded again');
       shell.store.set({ openCheck: { datasetId: ds.id, check: 'rooms' } }); await waitFor(() => every().open && shown('rooms') && p.see('.dm-right [data-card="rooms"]'), 10000, 'the check linked to, in its open list');
       // One press: the check is shown, run, and answers beside the question too.
