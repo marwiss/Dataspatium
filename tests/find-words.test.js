@@ -170,7 +170,8 @@
         const lost = was.filter((x) => !nowIds.includes(x.c.id)); const come = now.filter((x) => !wasIds.includes(x.c.id));
         if (!lost.length && !come.length && wasIds.join() === nowIds.join()) continue;
         changed++; console.log(`DATASPATIUM-LOG: answers | ${q}: ${was.length} -> ${now.length}; gone ${lost.length}; new ${come.map((x) => x.c.label).join(', ') || '-'}; first ${was.slice(0, 3).map((x) => x.c.label).join(', ')} -> ${now.slice(0, 8).map((x) => x.c.label).join(', ')}; kept in the order ${wasIds.filter((x) => nowIds.includes(x)).join() === nowIds.join()}`);
-        for (const x of lost) { const rest = x.c.label.slice(String(x.c.lead || '').length).toLowerCase(); assert.ok(x.c.lead && q.split(' ').some((w) => x.c.lead.toLowerCase().includes(w) && !rest.includes(w) && !(x.c.words || []).some((/** @type {string} */ y) => y.toLowerCase().includes(w))), `${q} still finds ${x.c.label}`); }
+        // The answers before are copies without the group's name (`lead`), so it is read from the command itself.
+        for (const x of lost) { const c = all.find((y) => y.id === x.c.id); const lead = String(c.lead || '').toLowerCase(); const rest = c.label.slice(lead.length).toLowerCase(); assert.ok(lead && q.split(' ').some((w) => lead.includes(w) && !rest.includes(w) && !(c.words || []).some((/** @type {string} */ y) => y.toLowerCase().includes(w))), `${q} no longer finds ${c.label}, which has it outside the group's name`); }
         for (const x of come) assert.ok(q === 'mäta' && x.c.id === 'model-tool:measure', `${q} finds ${x.c.label} anew`);
       }
       if (sv()) assert.equal(find1(all, 'mäta')[0].c.id, 'model-tool:measure', 'mäta finds Mät first');
