@@ -61,8 +61,17 @@
     /** How many rows go between two places where the work may rest. */
     const REST = 1023;
     function* typing(table, specs, options) {
+      const s = yield* settling(table, specs, options); const rows = new Array(table.rows.length);
+      for (let r = 0; r < rows.length; r++) { if ((r & REST) === REST) yield; rows[r] = s.typed(r); }
+      const result = { columns: s.columns, rows, widened: s.widened, decimals: s.decimals, lost: s.lost, mixed: s.mixed };
+      return options.reproject ? yield* withDegrees(result, options.reproject) : result;
+    }
+    /**
+     * What is known before a row is typed: the columns with the types that hold every value. `typed(r)` then gives the row r, to be asked for
+     * once and in order, since it counts what is lost. @param {any} table @param {any[]} specs @param {any} options @returns {Generator<any, any, any>}
+     */
+    function* settling(table, specs, options) {
       const included = specs.map((s, i) => Object.assign({ index: i }, s)).filter((s) => s.include !== false);
-      const rows = new Array(table.rows.length);
       const widened = []; /** @type {Map<string, string>} */ const decimals = new Map();
       for (const [c, spec] of included.entries()) {
         const misfit = spec.asked ? (v) => spec.type === 'integer' && types.tooBig(v) : (v) => !types.fits(v, spec.type);
@@ -83,8 +92,7 @@
         if (spec.zone && values.some((v) => !types.isBlank(v) && !types.zoneOf(v))) mixed.push(spec.name);
         yield;
       }
-      for (let r = 0; r < table.rows.length; r++) {
-        if ((r & REST) === REST) yield;
+      const typed = (/** @type {number} */ r) => {
         const src = table.rows[r];
         const out = new Array(included.length);
         for (let c = 0; c < included.length; c++) {
@@ -95,10 +103,32 @@
           if (!entry) lost.push(entry = { name: spec.name, type: spec.type, count: 0, first: [] });
           if (entry.count++ < 3) entry.first.push([r + 1, String(src[spec.index]).slice(0, 40)]);
         }
-        rows[r] = out;
-      }
-      const result = { columns: included.map((s) => Object.assign({ name: s.name, type: s.type, label: s.label || s.name, sourceName: table.columns[s.index] }, s.type === 'datetime' && s.zone ? { zone: s.zone } : {})), rows, widened, decimals, lost, mixed };
-      return options.reproject ? yield* withDegrees(result, options.reproject) : result;
+        return out;
+      };
+      return { columns: included.map((s) => Object.assign({ name: s.name, type: s.type, label: s.label || s.name, sourceName: table.columns[s.index] }, s.type === 'datetime' && s.zone ? { zone: s.zone } : {})), typed, widened, decimals, lost, mixed };
+    }
+    /** How many values are typed and handed on at once by intoDataset. */
+    const PORTION = 40000;
+    /**
+     * A table typed and taken into a new dataset, a portion at a time: the engine takes in one while the next is typed, and the rows are let
+     * go of as they are handed over (P-3157). The dataset is the one that materialize and data/datasets create would give.
+     * @param {any} table emptied of its rows @param {any[]} specs @param {any} options @param {any} input what create is given, but for columns and rows
+     * @returns {Promise<{meta: any, typed: any}>} `typed`: what notesOf reads
+     */
+    async function intoDataset(table, specs, options, input) {
+      const datasets = D.require('data/datasets');
+      if (options.reproject) { const typed = await materializeInTurns(table, specs, options); return { meta: await datasets.create(Object.assign({}, input, { columns: typed.columns, rows: typed.rows })), typed }; }
+      // A list of its own, so that the rows go as they are handed over and an importer that keeps its table keeps it whole.
+      const own = { columns: table.columns, rows: table.rows.slice() }; table.rows = [];
+      const s = await turns.through(settling(own, specs, options)); const count = own.rows.length; const step = Math.max(1, Math.floor(PORTION / Math.max(1, s.columns.length)));
+      const handle = await datasets.createEmpty(Object.assign({}, input, { columns: s.columns }));
+      function* part(/** @type {number} */ from) { const rows = []; for (let r = from; r < Math.min(count, from + step); r++) { if ((r & REST) === REST) yield; rows.push(s.typed(r)); own.rows[r] = null; } return rows; }
+      let going = Promise.resolve();
+      try {
+        for (let from = 0; from < count; from += step) { const rows = await turns.through(part(from)); await going; going = datasets.appendImportRows(handle, rows); going.catch(() => {}); }
+        await going;
+        return { meta: await datasets.finishImport(handle), typed: { columns: s.columns, rows: [], read: count, lost: s.lost, mixed: s.mixed } };
+      } catch (err) { datasets.abortImport(handle); throw err; }
     }
     /**
      * Coordinates in another system get columns in degrees. The originals stay, under names that no longer read as coordinates.
@@ -166,7 +196,7 @@
       collectionFor: (files, forced) => loaded('collectionFor').collectionFor(files, forced),
       /** @param {File} file */
       recognisedAs: (file) => loaded('recognisedAs').recognisedAs(file),
-      baseName, folderOf, materialize, materializeInTurns,
+      baseName, folderOf, materialize, materializeInTurns, intoDataset,
     };
   });
 })();
