@@ -833,6 +833,7 @@
     'tip.folder.load': 'Adds what the folder has and is missing here; what is here already does not change',
     'tip.folder.disconnect': 'The files in the folder remain; the app stops saving there',
     'tip.list.save': 'The search itself, which gives the day’s hits when run again',
+    'tip.fraga.new': 'Starts again with a dataset that is there',
     'tip.hits.save': 'The hits as they are now, as a table of their own',
     'tip.open.sql': 'The query as SQL, where it can be changed and run',
     'tip.where.group': 'Conditions in brackets, so that and can be mixed with or',

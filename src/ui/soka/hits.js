@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/soka/hits', ['ui/base', 'analysis/search', 'data/kinds', 'platform/tier', 'data/column-names'], (base, search, kinds, tier, colNames) => {
+  D.define('ui/soka/hits', ['ui/base', 'analysis/search', 'data/kinds', 'platform/tier', 'data/column-names', 'ui/table'], (base, search, kinds, tier, colNames, table) => {
     const { t, i18n } = base;
     /** Columns that hold what a row is called, the likeliest first. */
     const NAMES = ['namn', 'name', 'titel', 'title', 'rubrik', 'beteckning', 'text', 'typnamn'];
@@ -46,6 +46,8 @@
       const readable = (/** @type {number} */ i) => row[i + 1] !== null && row[i + 1] !== undefined && flat(row[i + 1]) !== '' && !/^\s*[[{]/.test(String(row[i + 1]));
       const all = columns.map((_c, i) => i).filter(readable);
       const at = all.find((i) => words.some((w) => flat(row[i + 1]).toLowerCase().includes(w)));
+      /** A number as the table shows it, any other value on one line. */
+      const shownAs = (/** @type {number} */ i) => flat(table.formatCell(row[i + 1], columns[i].type || 'text', { key: columns[i].name })); const numeric = (/** @type {number} */ i) => ['number', 'integer'].includes(columns[i].type);
       const names = NAMES.map((n) => columns.findIndex((c) => String(c.name).toLowerCase() === n)).filter((i) => i >= 0 && all.includes(i));
       const called = names.length ? names[0] : at !== undefined ? at : all.length ? all[0] : -1;
       const line = t('soka.hit.row', { n: i18n.formatNumber(row[0]) });
@@ -53,13 +55,13 @@
       const telling = (shown) => {
         const nameAt = (/** @type {number} */ i) => String(columns[i].name).toLowerCase(); const said = shown.map((i) => flat(row[i + 1]));
         const rank = (/** @type {number} */ i) => (names.includes(i) ? 0 : NUMBERS.test(nameAt(i)) ? 1 : nameAt(i) === 'id' ? 2 : nameAt(i) === 'guid' ? 4 : 3); const out = /** @type {string[]} */ ([]);
-        for (const i of all.filter((x) => !shown.includes(x)).sort((a, b) => rank(a) - rank(b) || a - b)) { const v = flat(row[i + 1]); if (said.includes(v)) continue; said.push(v); out.push(`${colNames.labelOf(columns[i], ds)}: ${clip(v, ROUND)}`); if (out.length === 2) break; }
+        for (const i of all.filter((x) => !shown.includes(x)).sort((a, b) => rank(a) - rank(b) || a - b)) { const v = flat(row[i + 1]); if (said.includes(v)) continue; said.push(v); out.push(`${colNames.labelOf(columns[i], ds)}: ${clip(shownAs(i), ROUND)}`); if (out.length === 2) break; }
         return out;
       };
-      const around = (/** @type {number} */ i) => { const s = flat(row[i + 1]); const from = Math.max(0, Math.min(...words.map((w) => s.toLowerCase().indexOf(w)).filter((n) => n >= 0)) - ROUND); return (from ? '…' : '') + clip(s.slice(from), 2 * ROUND); };
+      const around = (/** @type {number} */ i) => { if (numeric(i)) return shownAs(i); const s = flat(row[i + 1]); const from = Math.max(0, Math.min(...words.map((w) => s.toLowerCase().indexOf(w)).filter((n) => n >= 0)) - ROUND); return (from ? '…' : '') + clip(s.slice(from), 2 * ROUND); };
       if (called < 0) return { label: line, hint: '' };
       const where = at === undefined ? [] : [colNames.labelOf(columns[at], ds) + (at === called ? '' : ': ' + around(at))];
-      return { label: clip(called === at ? around(called) : flat(row[called + 1]), 100), hint: where.concat(telling(at === undefined ? [called] : [called, at]), line).join(' · ') };
+      return { label: clip(called === at ? around(called) : shownAs(called), 100), hint: where.concat(telling(at === undefined ? [called] : [called, at]), line).join(' · ') };
     }
     return { targetOf, open, describe };
   });

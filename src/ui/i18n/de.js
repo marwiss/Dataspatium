@@ -752,6 +752,7 @@
     'tip.folder.load': 'Fügt hinzu, was der Ordner hat und hier fehlt; Vorhandenes ändert sich nicht',
     'tip.folder.disconnect': 'Die Dateien im Ordner bleiben; die App speichert dort nicht mehr',
     'tip.list.save': 'Die Suche selbst, die beim erneuten Ausführen die aktuellen Treffer liefert',
+    'tip.fraga.new': 'Beginnt neu mit einem vorhandenen Datensatz',
     'tip.hits.save': 'Die jetzigen Treffer als eigene Tabelle',
     'tip.open.sql': 'Die Abfrage als SQL, wo sie sich ändern und ausführen lässt',
     'tip.where.group': 'Bedingungen in Klammern, damit sich „und“ mit „oder“ mischen lässt',

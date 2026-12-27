@@ -17,6 +17,8 @@
   async function has(/** @type {any} */ g, /** @type {any} */ made, /** @type {string|Uint8Array} */ bytes, /** @type {string} */ file, /** @type {string} */ title) {
     const d = await take(bytes, file, {}, title); made.push(d.id); await waitFor(() => g.shell.store.get().datasets.some((/** @type {any} */ x) => x.id === d.id), 10000, title); return d;
   }
+  /** Where the search looks (ui/search-scope). */
+  const within = (/** @type {any} */ g, /** @type {string} */ id) => g.press(t('soka.scope.' + id), { inside: '.dm-center [data-search-scope]' });
   const tab = async (/** @type {any} */ g, /** @type {string} */ id) => { await g.press(t('soka.tabs.' + id), { inside: '.dm-center [role="tablist"], .dm-center dm-tabs' }); await wait(300); };
   const cards = (/** @type {any} */ g) => g.seen('.dm-search-result[data-dataset]');
   const counts = (/** @type {any} */ g) => cards(g).map((/** @type {any} */ x) => `${x.querySelector('h3').textContent}: ${x.querySelector('dm-badge').textContent.trim()}`).join('; ');
@@ -63,12 +65,12 @@
     const b = g.shell.store.get().datasets.find((/** @type {any} */ d) => d.name === 'Orter'); await g.mode('soka'); await tab(g, 'fraga'); await wait(300); await g.show(b, 'soka'); await wait(500); g.say('asks of: ' + (await g.field(t('fraga.primary'))).value + ', chosen is ' + b.id); for (const l of await D.require('data/lists').list()) if (l.name === 'Stora') await D.require('data/lists').remove(l.id); assert.ok(true); return 'ok';
   });
   step('En modell: sök, visa i modellen, välj lika, fråga', async (assert, g) => {
-    const m = await has(g, w.at.made, D.require('tests/fixtures/drawing-house').ifcText({}), 'hus.ifc', 'Kvarnen'); await g.show(m, 'soka'); await tab(g, 'sok'); await g.choose(t('soka.scope'), t('soka.scope.selected')); g.say('IfcWall: ' + await seek(g, 'IfcWall')); g.say('the page: ' + g.read()); g.say('vägg: ' + await seek(g, 'vägg')); await seek(g, 'IfcWall'); await row(g, 'IfcWall');
+    const m = await has(g, w.at.made, D.require('tests/fixtures/drawing-house').ifcText({}), 'hus.ifc', 'Kvarnen'); await g.show(m, 'soka'); await tab(g, 'sok'); await within(g, 'selected'); g.say('IfcWall: ' + await seek(g, 'IfcWall')); g.say('the page: ' + g.read()); g.say('vägg: ' + await seek(g, 'vägg')); await seek(g, 'IfcWall'); await row(g, 'IfcWall');
     g.say('its ways: ' + g.names('.dm-right').join(' | ') + ' || ' + g.read('.dm-right').slice(0, 900)); await g.press(t('model.similar'), { inside: '.dm-right' }); await wait(200); g.say('alike by: ' + g.names('.dm-menu').join(' | ')); await g.press(t('model.similar.class'), { inside: '.dm-menu' }); await wait(900); g.say(g.read('.dm-toast'));
     await g.press(t('soka.open.element'), { inside: '.dm-right' }); await waitFor(() => g.shell.store.get().mode === 'bearbeta', 30000, 'Bearbeta'); await wait(3000); g.say('there: ' + g.read('.dm-right').slice(0, 500)); await g.show(m, 'soka'); await tab(g, 'fraga'); await wait(600); g.say('conditions to add: ' + g.names('.dm-center').join(' | ')); assert.ok(true); return 'ok';
   }, 200000);
   step('Ett dokument bland träffarna', async (assert, g) => {
-    const d = await has(g, w.at.made, 'Kontroll av taket.\n\nTaket läcker vid skorstenen.\n\nVäggen är torr.\n', 'besiktning.txt', 'Besiktning'); g.say('a text is ' + d.kind); await g.show(d, 'soka'); await tab(g, 'sok'); await g.choose(t('soka.scope'), t('soka.scope.all')); g.say('skorsten: ' + await seek(g, 'skorsten')); g.say(g.read()); if (cards(g).length) { await row(g, 'skorsten'); g.say('its way: ' + g.names('.dm-right').join(' | ')); const go = g.names('.dm-right').find((/** @type {string} */ x) => /^(Öppna|Visa)/.test(x)); if (go) { await g.press(go, { inside: '.dm-right' }); await wait(1500); g.say(`${g.shell.store.get().mode}: ${g.read().slice(0, 400)}`); } }
+    const d = await has(g, w.at.made, 'Kontroll av taket.\n\nTaket läcker vid skorstenen.\n\nVäggen är torr.\n', 'besiktning.txt', 'Besiktning'); g.say('a text is ' + d.kind); await g.show(d, 'soka'); await tab(g, 'sok'); await within(g, 'all'); g.say('skorsten: ' + await seek(g, 'skorsten')); g.say(g.read()); if (cards(g).length) { await row(g, 'skorsten'); g.say('its way: ' + g.names('.dm-right').join(' | ')); const go = g.names('.dm-right').find((/** @type {string} */ x) => /^(Öppna|Visa)/.test(x)); if (go) { await g.press(go, { inside: '.dm-right' }); await wait(1500); g.say(`${g.shell.store.get().mode}: ${g.read().slice(0, 400)}`); } }
     assert.ok(true); return 'ok';
   });
   end();
@@ -83,14 +85,14 @@
     await g.press(t('soka.save.list'), { inside: '.dm-search-result' }); await answer(g, 'Det sökta'); const kept = await waitFor(async () => (await D.require('data/lists').list()).find((/** @type {any} */ x) => x.name === 'Det sökta'), 5000, 'the list'); assert.equal(kept.text, 'våt'); assert.equal(kept.hits, 2);
   }), 60000);
   test('soka: a filter that leaves nothing in one dataset is still shown when another has hits, and a filter alone asks no other dataset', (assert) => own(async (g, made) => {
-    const a = await has(g, made, ROOMS, 'a.csv', 'Rum'); await has(g, made, 'ort;typ\nLund;våt\nUmeå;torr\n', 'b.csv', 'Orter'); await g.show(a, 'soka'); await g.choose(t('soka.scope'), t('soka.scope.all')); await seek(g, 'plan');
+    const a = await has(g, made, ROOMS, 'a.csv', 'Rum'); await has(g, made, 'ort;typ\nLund;våt\nUmeå;torr\n', 'b.csv', 'Orter'); await g.show(a, 'soka'); await within(g, 'all'); await seek(g, 'plan');
     const chip = () => g.seen(`.dm-search-result[data-dataset="${a.id}"] .dm-chip`).find((/** @type {any} */ x) => /^våt/.test(x.textContent.trim())); await waitFor(chip, 8000, 'våt to narrow by'); assert.equal(await g.reach(chip), ''); await waitFor(() => /Rum: 2/.test(counts(g)), 8000, 'narrowed; ' + counts(g));
     await seek(g, 'umeå'); const card = g.seen(`.dm-search-result[data-dataset="${a.id}"]`)[0]; assert.ok(card && card.querySelector('.dm-chip[aria-pressed="true"]'), 'the filter that hides the rest of Rum is there to take away: ' + g.read().slice(-400)); assert.ok(/Orter: 1/.test(counts(g)), counts(g));
     await seek(g, ''); assert.ok(/Rum: 2/.test(counts(g)) && !/Orter/.test(counts(g)), 'the filter alone asks Rum: ' + counts(g));
   }), 60000);
   test('soka: a number is found as it is shown, with its comma', async (assert) => {
     const search = D.require('analysis/search'); const made = await take(ROOMS, 'tal.csv', {}, 'Tal');
-    try { assert.equal((await search.searchDataset(made.id, '12,5')).count, 1); assert.equal((await search.searchDataset(made.id, '12.5')).count, 1); assert.equal((await search.searchDataset(made.id, 'plan 1')).count, 2); } finally { await D.require('data/datasets').remove(made.id); }
+    try { assert.equal((await search.searchDataset(made.id, '12,5')).count, 1); assert.equal((await search.searchDataset(made.id, '12.5')).count, 1); assert.equal((await search.searchDataset(made.id, '"plan 1"')).count, 2); } finally { await D.require('data/datasets').remove(made.id); }
     return 'ok';
   });
   test('soka: half a place, or one that is no number, is asked for and never left out in silence', (assert) => own(async (g, made) => {
@@ -102,7 +104,7 @@
     const a = await has(g, made, ROOMS, 'a.csv', 'Rum'); const b = await has(g, made, 'ort\nLund\n', 'b.csv', 'Orter'); const lists = D.require('data/lists'); await lists.save({ name: 'Torrt', datasetId: a.id, text: 'torr' }); const datasets = D.require('data/datasets'); const real = datasets.ensureOpen; let go = () => {}; let slow = false;
     datasets.ensureOpen = async (/** @type {string} */ id, /** @type {any[]} */ ...x) => { if (id === b.id && !slow) throw new Error('cannot be read'); if (id === b.id) await new Promise((r) => { go = () => r(null); }); return real(id, ...x); };
     try {
-      await g.show(a, 'soka'); await g.choose(t('soka.scope'), t('soka.scope.all')); await seek(g, 'våt'); assert.ok(g.read().includes(t('soka.skipped', { names: 'Orter' })), g.read().slice(-300)); slow = true;
+      await g.show(a, 'soka'); await within(g, 'all'); await seek(g, 'våt'); assert.ok(g.read().includes(t('soka.skipped', { names: 'Orter' })), g.read().slice(-300)); slow = true;
       await g.write(t('soka.query'), 'lund'); await g.press(t('soka.run'), { inside: '.dm-center dm-button' }); await wait(300); await tab(g, 'listor'); await g.press(t('soka.lists.run'), { inside: '.dm-center' }); await waitFor(() => /Rum: 2/.test(counts(g)), 8000, 'the list; ' + g.read()); go(); await wait(700); assert.ok(/Rum: 2/.test(counts(g)) && !/Orter/.test(counts(g)), 'the list stays: ' + counts(g));
     } finally { datasets.ensureOpen = real; go(); }
   }), 60000);

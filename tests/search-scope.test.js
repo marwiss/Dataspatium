@@ -74,6 +74,8 @@
       assert.deepEqual(asked, ['ekvägen'], 'what was searched, not what stands in the field');
       await p.shell.palette.open(); q('[data-scope="all"]').click(); write('ekvägen'); await until(() => p.shell.palette.current().length === 2, 'two hits'); const one = p.shell.palette.current()[0]; write('annat'); await one.run(); assert.deepEqual(asked, ['ekvägen', 'ekvägen'], 'the same from Ctrl+K');
       assert.equal(hits.describe({ kind: 'table' }, { columns: [{ name: 'Yta' }, { name: 'Rum' }], row: [1, 12.5, 'Kök'] }, '12,5').hint, 'Yta · Rum: Kök · ' + t('soka.hit.row', { n: '1' }), 'a number asked for with a comma is found where it stands');
+      const typed = [{ name: 'Yta', type: 'number' }, { name: 'Rum', type: 'text' }, { name: 'Bredd', type: 'number' }]; const inTable = (/** @type {number} */ v) => D.require('ui/table').formatCell(v, 'number');
+      const said = hits.describe({ kind: 'table' }, { columns: typed, row: [1, 12.5, 'Kök', 2.25] }, '12,5'); assert.equal(said.label, inTable(12.5), 'the number as the table shows it'); assert.ok(said.hint.includes('Bredd: ' + inTable(2.25)), said.hint);
     } finally { hits.open = real; p.shell.palette.close(); await p.leave(); await datasets.remove(a.id); await back(); }
     return 'ok';
   }, 60000);
