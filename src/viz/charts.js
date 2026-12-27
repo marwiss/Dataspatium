@@ -77,7 +77,7 @@
     async function importJson(text) {
       let obj;
       try { obj = JSON.parse(String(text).replace(/^﻿/, '')); } catch (_e) { throw new Error(D.t('err.invalid.json')); }
-      if (obj.format !== FORMAT) throw new Error(D.t('viz.err.format', { format: FORMAT }));
+      if (!obj || obj.format !== FORMAT) throw new Error(D.t('viz.err.format', { format: FORMAT }));
       if (!KINDS.includes(obj.kind)) throw new Error(D.t('viz.err.kind', { kind: obj.kind }));
       const all = await datasets.list();
       // Matched by name, else by short name (the short name follows the dataset through renames and sharing).

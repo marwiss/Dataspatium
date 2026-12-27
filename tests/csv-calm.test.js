@@ -78,6 +78,20 @@
     return files.length + ' files';
   }, 60000);
 
+  test('csv calm: typed and taken in a portion at a time, a file gives the dataset it gave when all was typed first', async (assert) => {
+    const rows = 12000; const lines = ['nr;tal;blandat;kod;tid;ja']; for (let i = 0; i < rows; i++) lines.push([i, `${i},5`, i === rows - 2 ? 'ord' : i, i === rows - 5 ? '0123' : i, `2024-01-0${1 + (i % 9)}T10:00:00${i % 2 ? 'Z' : '+01:00'}`, i % 7 ? 'ja' : ''].join(';')); const text = lines.join('\n');
+    const read = () => csv.parse(new File([text], 'delar.csv'), {}); const specs = (/** @type {any} */ x) => D.require('data/types').inferColumns(x.columns, x.rows.slice(0, 100)).map((/** @type {any} */ c) => Object.assign({ include: c.name !== 'ja' }, c, c.name === 'kod' ? { asked: true, type: 'date' } : {}));
+    const all = await read(); const one = importer.materialize(all, specs(all)); const a = await datasets.create({ name: 'Hel', columns: one.columns, rows: one.rows, source: { kind: 'file' }, importOptions: { x: 1 } }); created.push(a.id);
+    const kept = await read(); const table = Object.assign({}, kept); const two = await importer.intoDataset(table, specs(table), {}, { name: 'Delar', source: { kind: 'file' }, importOptions: { x: 1 } }); created.push(two.meta.id);
+    assert.equal(two.meta.rowCount, rows); assert.deepEqual(two.meta.importOptions, a.importOptions); assert.equal(kept.rows.length, rows); assert.ok(kept.rows.every(Boolean), 'the table given keeps its rows'); assert.equal(table.rows.length, 0, 'and is not held');
+    assert.deepEqual(await datasets.columns(two.meta.id), await datasets.columns(a.id)); const content = async (/** @type {string} */ id) => JSON.stringify(await datasets.allRows(id));
+    const got = await content(two.meta.id); assert.ok(got.length > rows * 20, String(got.length)); assert.ok(got === await content(a.id), 'the same rows'); assert.deepEqual(importer.notesOf([two.typed]), importer.notesOf([one]), 'the same is said'); assert.ok(importer.notesOf([one]).length > 0, 'something is said');
+    // One that fails on the way leaves nothing behind.
+    const append = datasets.appendImportRows; let ids = (await datasets.list()).length; let asked = 0; datasets.appendImportRows = async (/** @type {any[]} */ ...x) => { if (++asked === 2) throw new Error('full'); return append(...x); };
+    try { const again = await read(); await importer.intoDataset(again, specs(again), {}, { name: 'Halv' }); assert.ok(false, 'it should fail'); } catch (err) { assert.equal(/** @type {any} */ (err).message, 'full'); } finally { datasets.appendImportRows = append; }
+    assert.equal((await datasets.list()).length, ids); return got.length + ' letters';
+  }, 60000);
+
   test('csv calm: without the worker the file is read on the page', async (assert) => {
     const had = csv.limits.page; const create = D.workers.create; let asked = 0;
     try {

@@ -61,7 +61,7 @@
           const rowH = 24; const margin = { left: Math.min(160, Math.round(size.width * 0.36)), right: 70, bottom: 30 };
           const height = size.height || (data.length * rowH + 80);
           const { svg, top } = frame(d3, container, size.width, height, style, p.title, p.subtitle);
-          const x = d3.scaleLinear().domain([Math.min(0, d3.min(data, (d) => d[1]) || 0), d3.max(data, (d) => d[1]) || 1]).nice().range([margin.left, size.width - margin.right]);
+          const x = d3.scaleLinear().domain([Math.min(0, d3.min(data, (d) => d[1]) || 0), Math.max(0, d3.max(data, (d) => d[1]) || 0) || (data.some((d) => d[1] < 0) ? 0 : 1)]).nice().range([margin.left, size.width - margin.right]);
           const y = d3.scaleBand().domain(data.map((d) => d[0])).range([top, top + data.length * rowH]).padding(0.3);
           const fmt = d3.format(p.format || ',.0f');
           styleAxis(svg.append('g').attr('transform', `translate(0,${top + data.length * rowH})`).call(d3.axisBottom(x).ticks(Math.max(2, Math.floor((size.width - margin.left - margin.right) / 110))).tickFormat(fmt).tickSize(-(data.length * rowH))), style).selectAll('line').attr('stroke', style.grid);

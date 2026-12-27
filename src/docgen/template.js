@@ -15,6 +15,9 @@
   const D = globalThis.Dataspatium;
   D.define('docgen/template', ['viz/data', 'viz/charts', 'viz/render', 'data/datasets', 'data/profile', 'ui/i18n', 'data/credit', 'platform/text'], (vizData, charts, render, datasets, profileMod, i18n, credit, textTools) => {
     const TOKEN = '\u0000';
+    /** A line break inside a row's value until the template is filled in: in a table written with pipes it would end the row. */
+    const BREAK = '\u0001';
+    const cellOf = (/** @type {any} */ s) => String(s).replace(/\u0001/g, '').replace(/\r\n?|\n/g, BREAK).replace(/(\\*)\|/g, (_m, b) => b + b + '\\|');
     const RE_TABLE = /\{\{#tabell\}\}([\s\S]*?)\{\{\/tabell\}\}/g;
     /** {{diagram}} alone: the saved charts of the dataset itself, but those written as code, which start an engine of their own. */
     const RE_OWN_CHARTS = /\{\{diagram\}\}/g;
@@ -52,7 +55,7 @@
 
     /** Parse the body of a {{#tabell}} tag. */
     function parseTableSpec(text) {
-      const spec = { kolumner: [], sortera: null, topp: 50, filter: [], rubrik: '', kalla: 'rader' };
+      const spec = { kolumner: [], sortera: null, topp: 50, filter: [], rubrik: '', kalla: 'rader', unread: [] };
       for (const part of String(text).split(/;|\n/)) {
         const m = part.match(/^\s*([^:]+?)\s*:\s*([\s\S]*?)\s*$/);
         if (!m) continue;
@@ -61,10 +64,15 @@
         else if (k === 'sortera') { const sm = v.match(/^(.*?)(?:\s+(fallande|stigande))?$/i); spec.sortera = { col: sm[1].trim(), dir: sm[2] && /fallande/i.test(sm[2]) ? 'desc' : 'asc' }; }
         else if (k === 'topp') spec.topp = Math.max(1, Math.min(5000, Number(v) || 50));
         // Conditions are joined with "och" (Swedish, the template language) or "and"; "innehåller"/"contains" test substrings.
-        else if (k === 'filter') for (const cond of v.split(/\s+(?:och|and|und)\s+/i)) { const fm = cond.match(/^(\S+)\s*(!=|>=|<=|=|>|<|innehåller|innehaller|contains|enthält)\s*(.*)$/i); if (fm) spec.filter.push({ field: fm[1], op: /inneh|contains|enthält/i.test(fm[2]) ? 'contains' : fm[2], value: fm[3].trim() }); }
+        else if (k === 'filter') for (const cond of v.split(/(\s+(?:och|and|und)\s+)/i)) {
+          const fm = cond.match(/^\s*(.+?)\s*(!=|>=|<=|=|>|<|(?<=\s)(?:innehåller|innehaller|contains|enthält)(?=\s|$))\s*(.*)$/i); const last = spec.filter[spec.filter.length - 1];
+          // "namn = Bygg och miljö": what is no condition goes on with the value before it. One that is none at all is told of.
+          if (!fm) { if (last) last.value += cond; else if (cond.trim()) spec.unread.push(cond.trim()); } else spec.filter.push({ field: fm[1], op: /inneh|contains|enthält/i.test(fm[2]) ? 'contains' : fm[2], value: fm[3] });
+        }
         else if (k === 'rubrik') spec.rubrik = v;
         else if (k === 'kalla') spec.kalla = key(v) === 'kolumner' ? 'kolumner' : 'rader';
       }
+      for (const f of spec.filter) f.value = f.value.trim().replace(/\s+(?:och|and|und)$/i, '');
       return spec;
     }
     function parseChartOptions(rest) {
@@ -91,7 +99,7 @@
         for (const c of numeric) { stats.summor[c.name] = fmt(r['s_' + c.name]); stats.medel[c.name] = fmt(r['a_' + c.name] === null || r['a_' + c.name] === undefined ? null : Math.round(r['a_' + c.name] * 100) / 100); stats.minsta[c.name] = fmtOf(r['n_' + c.name], c); stats.storsta[c.name] = fmtOf(r['x_' + c.name], c); }
       }
       const byName = new Map(columns.map((c) => [c.name, c]));
-      const rader = data.rows.map((row) => { const o = {}; for (const [k, v] of Object.entries(row)) o[k] = fmtOf(v, byName.get(k)); return o; });
+      const rader = data.rows.map((row) => { const o = {}; for (const [k, v] of Object.entries(row)) o[k] = cellOf(fmtOf(v, byName.get(k))); return o; });
       const now = new Date();
       const src = meta.source || {};
       return {
@@ -99,7 +107,7 @@
         antal_rader: fmt(data.total), antal_rader_visade: fmt(data.rows.length), antal_kolumner: String(columns.length),
         kolumner: columns.map((c) => ({ namn: c.name, typ: t('type.' + c.type), etikett: c.label || c.name, beskrivning: c.description || '', enhet: c.unit || '', vardeetiketter: valueLabelsText(c.valueLabels) })),
         rader, forsta: rader[0] || {}, summor: stats.summor, medel: stats.medel, minsta: stats.minsta, storsta: stats.storsta,
-        grupp: options.group ? String(options.group.value) : '', gruppkolumn: options.group ? options.group.column : '',
+        grupp: options.group ? vizData.labelOf(options.group.value, (byName.get(options.group.column) || {}).type) : '', gruppkolumn: options.group ? options.group.column : '',
         datum: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`, tid: `${pad(now.getHours())}:${pad(now.getMinutes())}`,
         app: 'Dataspatium ' + D.version, kalla: src.publisher || src.connectorName || src.fileName || '', kreditering: credit.line(meta),
         _raw: true, _meta: meta, _columns: columns, _filters: filters, _datasetId: datasetId, _total: data.total, _rows: data.rows,
@@ -130,10 +138,13 @@
       const found = spec.kolumner.length ? null : D.require('viz/leaflet').geometryColumn(columns); const shape = found && !/typ(e)?$/i.test(found) ? found : null;
       const wanted = spec.kolumner.length ? spec.kolumner.filter((n) => columns.some((c) => c.name === n)) : columns.map((c) => c.name).filter((n) => n !== shape || columns.length === 1);
       if (!wanted.length) return { caption: spec.rubrik, columns: [], rows: [], numeric: [], error: D.t('doc.err.columns', { columns: spec.kolumner.join(', ') }) };
+      // A filter that cannot be used would let every row through, those it was to keep out as well.
+      const lost = (spec.unread || []).concat(spec.filter.filter((f) => !columns.some((c) => c.name === f.field)).map((f) => `${f.field} ${f.op === 'contains' ? 'innehåller' : f.op} ${f.value}`));
+      if (lost.length) return { caption: spec.rubrik, columns: [], rows: [], numeric: [], error: D.t('doc.err.filter', { filter: lost.join(', '), columns: columns.map((c) => c.name).slice(0, 20).join(', ') }) };
       const data = await vizData.fetchRows(ctx._datasetId, { fields: wanted, filters: ctx._filters.concat(spec.filter), limit: spec.topp, orderBy: spec.sortera ? spec.sortera.col : undefined, orderDir: spec.sortera ? spec.sortera.dir : undefined });
       const types = Object.fromEntries(columns.map((c) => [c.name, c.type]));
       const numeric = wanted.map((n) => types[n] === 'integer' || types[n] === 'number');
-      return { caption: spec.rubrik, columns: wanted, rows: data.rows.map((r) => wanted.map((n) => fmtOf(r[n], columns.find((c) => c.name === n)))), numeric, total: data.total, missing: spec.kolumner.filter((n) => !wanted.includes(n)) };
+      return { caption: spec.rubrik, columns: wanted, rows: data.rows.map((r) => wanted.map((n) => fmtOf(r[n], columns.find((c) => c.name === n)))), numeric, total: data.total, missing: spec.kolumner.filter((n) => !wanted.includes(n)).concat(spec.sortera && !columns.some((c) => c.name === spec.sortera.col) ? [spec.sortera.col] : []) };
     }
 
     function pngSize(buf) {
@@ -236,11 +247,15 @@
       text = text.replace(RE_IMAGE, (m, name, rest) => { chartSpecs.push({ name, image: true, opts: parseChartOptions(rest) }); return imageToken(); });
       text = text.replace(RE_OWN, (m, tag, name, rest) => { chartSpecs.push({ name, own: OWN_KIND[tag], opts: parseChartOptions(rest) }); return imageToken(); });
       text = text.replace(RE_PAGEBREAK, `\n${TOKEN}PAGEBREAK${TOKEN}\n`);
-      const tables = []; for (const spec of tableSpecs) tables.push(await resolveTable(parseTableSpec(spec), ctx));
+      // The caption is text of the template as well: "Rader för {{grupp}}" is filled in like the rest.
+      const specs = tableSpecs.map(parseTableSpec); const captions = specs.map((s) => s.rubrik).join('\n');
+      try { for (const s of specs) if (s.rubrik.includes('{{')) s.rubrik = M.render(s.rubrik, ctx).split(BREAK).join(' ').replace(/\s+/g, ' ').trim(); } catch (err) { throw new Error(D.t('doc.err.template', { message: (err && err.message) || err })); }
+      const tables = []; for (const spec of specs) tables.push(await resolveTable(spec, ctx));
       const images = given.slice(); for (const spec of chartSpecs) images.push(spec.image ? await resolveImage(spec, ctx) : spec.own ? await resolveOwn(spec, ctx) : await resolveChart(spec, ctx));
-      const unknown = unknownTags(await parsed(text), ctx);
+      const unknown = unknownTags(await parsed(text + '\n' + captions), ctx);
       let rendered;
       try { rendered = M.render(text, ctx, {}, { escape: ctx && ctx._raw ? asText : (/** @type {any} */ s) => String(s) }); } catch (err) { throw new Error(D.t('doc.err.template', { message: (err && err.message) || err })); }
+      rendered = rendered.split('\n').map((line) => (line.includes(BREAK) ? line.split(BREAK).join(/^\s*\|/.test(line) ? ' ' : '\n') : line)).join('\n');
       return { text: rendered, tables, images, unknown };
     }
 

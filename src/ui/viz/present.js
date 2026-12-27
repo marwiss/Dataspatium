@@ -86,14 +86,14 @@
         const rowH = Math.floor(((stage.clientHeight || 700) - 2 * GAP - GAP * (rows - 1)) / rows);
         const height = Math.max(160, rowH - 2 * PAD - HEAD - 2);
         // Rows of their full height each: when they are too many for the stage it scrolls, and no chart is cut.
-        stage.style.gridAutoRows = `${height + 2 * PAD + HEAD + 2}px`;
+        stage.style.gridAutoRows = `minmax(${height + 2 * PAD + HEAD + 2}px, auto)`;
         replace(stage, shown.map(({ item, chart }) => {
           const width = Math.max(240, colW * span(item) + GAP * (span(item) - 1) - 2 * PAD - 2);
           const holder = h('div', { class: 'dm-chart-preview dm-present-chart' });
           const card = h('article', { class: 'dm-present-card', style: { gridColumn: `span ${span(item)}` } }, h('h2', { class: 'dm-truncate', text: chart.name }), holder);
           if (chart.kind === 'python' && chart.python && chart.python.plotly) { D.require('viz/plotly').render(holder, chart.python.plotly, { width, height }).then((hd) => { if (seq === renderSeq) handles.push(hd); else hd.finalize(); }).catch((err) => replace(holder, h('p', { class: 'dm-error dm-small', text: String((err && err.message) || err) }))); }
           else if (D.require('viz/code-charts').isCode(chart.kind)) { const thumb = text.imageSource(chart.thumbnail); replace(holder, thumb ? h('img', { class: 'dm-gallery-thumb', src: thumb, alt: chart.name }) : h('p', { class: 'dm-help', text: t('dash.code.note') })); }
-          else render.renderInto(chart, holder, { extraFilters, width, height, fit: true }).then((hd) => { if (seq === renderSeq) handles.push(hd); else hd.finalize(); }).catch((err) => replace(holder, h('p', { class: render.isNotice(err) ? 'dm-help dm-small' : 'dm-error dm-small', text: String((err && err.message) || err) })));
+          else render.renderInto(chart, holder, { extraFilters, width, height, fit: true }).then((hd) => { if (seq !== renderSeq) { hd.finalize(); return; } handles.push(hd); const cut = render.cutText(hd.info); if (cut) holder.after(h('p', { class: 'dm-help dm-small', 'data-cut': '', text: cut })); }).catch((err) => replace(holder, h('p', { class: render.isNotice(err) ? 'dm-help dm-small' : 'dm-error dm-small', text: String((err && err.message) || err) })));
           return card;
         }));
       }
@@ -101,13 +101,12 @@
       /** One select per shared filter column, like the dashboard's own filter bar. */
       async function renderFilters() {
         const items = [];
-        const dsId = resolved.length ? resolved[0].chart.datasetId : null;
         for (const f of dash.filters || []) {
           const col = shared.find((c) => c.name === f.column);
           if (!col) continue;
           const sel = /** @type {any} */ (h('dm-select', { label: col.label || col.name, inline: true }));
-          let opts = [];
-          if (dsId) { try { opts = await vizData.distinctValues(dsId, f.column, 500); } catch (_err) { opts = []; } }
+          const { values: opts, more } = await dashboards.filterValues(resolved, f.column);
+          if (more) sel.setAttribute('help', t('dash.filter.more', { n: base.i18n.formatNumber(opts.length) }));
           sel.options = [{ value: '', label: t('dash.filter.all') }].concat(opts.map((v) => ({ value: String(v), label: vizData.labelOf(v, col.type) })));
           sel.value = '';
           sel.addEventListener('change', () => { state.values[f.column] = sel.value === '' ? '' : vizData.coerce(sel.value, col.type); renderStage(); });

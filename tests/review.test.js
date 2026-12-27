@@ -272,6 +272,25 @@
     return 'ok';
   }, 60000);
 
+  test('review: what was made of a sensitive dataset before the mark was passed on is named with what it was made of, and is not changed', async (assert) => {
+    // As the app wrote them before: the source says what they were made of, and they have no mark.
+    const d = (/** @type {string} */ id, /** @type {any} */ source, /** @type {string} */ sensitivity = '') => ({ id: 'ds_' + id, name: id, source, sensitivity });
+    const list = [d('kallan00001', null, 'sensitive'), d('urvalet0001', { kind: 'derived', from: 'ds_kallan00001' }), d('igen0000001', { kind: 'derived', from: ['ds_urvalet0001'] }), d('intern00001', null, 'internal'), d('avintern001', { kind: 'derived', from: 'ds_intern00001' }), d('fri00000001', { kind: 'file', name: 'a.csv' }), d('borta000001', { kind: 'derived', from: 'ds_finnsinte1' }), d('ring0000001', { kind: 'derived', from: 'ds_ring0000002' }), d('ring0000002', { kind: 'derived', from: 'ds_ring0000001' }), d('bada0000001', { kind: 'derived', from: 'ds_kallan00001' }, 'internal')];
+    const shown = /** @type {any[]} */ ([]); const ctx = { store: { get: () => ({ datasets: list }) }, ui: { dialog: { open: async (/** @type {any} */ spec) => { shown.push(spec); return false; } } } };
+    const named = (/** @type {boolean} */ open) => review.marked(ctx, list.map((x) => x.id), open).map((/** @type {any} */ x) => `${x.name} ${x.level}${x.from ? ' of ' + x.from : ''}`);
+    assert.deepEqual(named(false), ['kallan00001 sensitive', 'urvalet0001 sensitive of kallan00001', 'igen0000001 sensitive of kallan00001', 'bada0000001 sensitive of kallan00001'], 'on every way out');
+    assert.deepEqual(named(true), ['kallan00001 sensitive', 'urvalet0001 sensitive of kallan00001', 'igen0000001 sensitive of kallan00001', 'intern00001 internal', 'avintern001 internal of intern00001', 'bada0000001 sensitive of kallan00001'], 'and on the way to anyone');
+    const made = /** @type {any[]} */ ([]);
+    try {
+      const src = await datasets.create({ name: 'Källan', columns: [{ name: 'ort', type: 'text' }], rows: [['Lund']] }); made.push(src); const one = await datasets.createFromQuery(src.id, 'select ort from data', { name: 'Urval' }); made.push(one);
+      await datasets.updateMeta(src.id, { sensitivity: 'sensitive' }); list.splice(0, list.length, ...await Promise.all(made.map((x) => datasets.get(x.id))));
+      assert.equal(await review.review(ctx, [one.id]), null, 'cancelled'); assert.equal(shown.length, 1, 'the dialog is shown though nothing else is to choose');
+      const row = shown[0].body.querySelector(`[data-review-sensitive-id="${one.id}"]`); assert.ok(row && row.textContent.includes('Källan'), row ? row.textContent : 'not named');
+      assert.equal((await datasets.get(one.id)).sensitivity || '', '', 'the dataset is as it was');
+    } finally { for (const x of made) await datasets.remove(x.id).catch(() => {}); }
+    return 'ok';
+  }, 60000);
+
   test('review: a dataset marked sensitive is named on every way out and an internal one on the way to anyone, the mark is kept in the file, and cancelling stops the sharing', async (assert) => {
     const t = D.require('ui/i18n').t;
     const csv = 'ort;antal\nUmeå;3\nLuleå;4\n';

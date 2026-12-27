@@ -2576,9 +2576,9 @@
         btn.items = () => {
           const now = handle && handle.navigation ? handle.navigation() : navMode;
           const off = !handle || !!flat();
-          return [{ id: 'nav-title', separator: true, label: t('model.nav') }].concat(['orbit', 'walk', 'fly'].map((v) => ({ id: 'nav-' + v, label: t('model.nav.' + v), icon: 'move', checked: now === v, disabled: off, onSelect: () => setNavigation(v) })),
+          return [{ id: 'nav-title', separator: true, label: t('model.nav') }].concat(['orbit', 'walk', 'fly'].map((v) => ({ id: 'nav-' + v, label: t('model.nav.' + v), icon: 'move', checked: now === v, disabled: off, tip: off && flat() ? t('model.only3d') : undefined, onSelect: () => setNavigation(v) })),
             // Only where the model has a line to ride along (P-1946).
-            canRide() ? [{ id: 'nav-line', label: t('linedrive.title'), icon: 'route', checked: !!strip && strip.kind === 'linedrive', disabled: off, tip: t('linedrive.tip'), onSelect: () => toggleStrip('linedrive') }] : [], [{ id: 'nav-walls', label: t('model.nav.walls'), icon: 'square', checked: scene.walls(), disabled: off, tip: t('model.nav.walls.tip'), onSelect: () => scene.walls(!scene.walls()) }],
+            canRide() ? [{ id: 'nav-line', label: t('linedrive.title'), icon: 'route', checked: !!strip && strip.kind === 'linedrive', disabled: off, tip: t('linedrive.tip'), onSelect: () => toggleStrip('linedrive') }] : [], [{ id: 'nav-walls', label: t('model.nav.walls'), icon: 'square', checked: scene.walls(), disabled: off, tip: (off && flat() ? t('model.only3d') + ' ' : '') + t('model.nav.walls.tip'), onSelect: () => scene.walls(!scene.walls()) }],
             // Only where the browser has glasses to show in (P-431, WebXR).
             vr.has() ? [{ id: 'nav-vr', label: t('model.nav.vr'), icon: 'eye', disabled: off, tip: t('model.nav.vr.tip'), onSelect: () => { handle.enterVr().catch((err) => ui.toast.show(t('model.nav.vr.failed', { detail: String((err && err.message) || err) }), { kind: 'error' })); } }] : []);
         };
@@ -2796,7 +2796,7 @@
         const halves = planHost && planHost.parentElement; if (halves) halves.setAttribute('data-model-halves', two ? s.half : '');
         // While a model is read the 3D view's navigation stands turned off (P-2017).
         if (barEl) { if (three && !actions3d) barEl.wait(comingNow()); else barEl.actions = three ? actions3d : planActions(); }
-        for (const el of [isolateBtn, sectionBtn, sceneBtn, orthoBtn, navEl]) if (el) el.toggleAttribute('disabled', !three);
+        only3d(three);
       }
       /** The box of the 3D view and the storey, with the bar between them that shows when both do; its place is kept. */
       function halvesOf() {
@@ -4048,6 +4048,14 @@
           if (voids) for (const id of list) { known.add(fed.idOf(slot, id)); if (voids.has(id)) holes.add(fed.idOf(slot, id)); }
         }
         return ids.map((id) => ({ id, typ: types.get(id) || null, file: values.get(id) || null, hal: known.has(id) ? holes.has(id) : undefined, delar: covers.get(id) }));
+      }
+      /** What only the 3D view shows is off in the other views, and its tip says why. @param {boolean} on */
+      function only3d(on) {
+        for (const el of /** @type {any[]} */ ([isolateBtn, sectionBtn, sceneBtn, orthoBtn, siteBtn, navEl])) {
+          if (!el || el.hasAttribute('disabled') === !on) continue;
+          el.toggleAttribute('disabled', !on);
+          if (on) el.setAttribute('title', el._tipIn3d || ''); else { el._tipIn3d = el.tipText || el.getAttribute('title') || ''; el.setAttribute('title', `${t('model.only3d')} ${el._tipIn3d}`.trim()); }
+        }
       }
       /** Planen på platsen: on and off, in the 3D view. */
       function toggleSite() {
@@ -6200,7 +6208,7 @@
         step.el.hidden = false;
         if (host) host.hidden = true;
         if (planHost) planHost.hidden = true;
-        for (const el of [isolateBtn, sectionBtn, sceneBtn, orthoBtn, navEl]) if (el) el.toggleAttribute('disabled', true);
+        only3d(false);
         if (barEl) { barEl.lead = [step.tools, stepHistory()]; barEl.actions = { deselect: () => selectElement(null, 'bar') }; }
         step.setColors(stepColors());
         step.select(s.picked.length ? s.picked : s.selected ? [s.selected] : []);
@@ -6271,7 +6279,7 @@
         if (step) step.el.hidden = true;
         if (host) host.hidden = true;
         if (planHost) planHost.hidden = true;
-        for (const el of [isolateBtn, sectionBtn, sceneBtn, orthoBtn, navEl]) if (el) el.toggleAttribute('disabled', true);
+        only3d(false);
         if (barEl) { barEl.lead = [graph.tools]; barEl.actions = Object.assign(graph.actions(), { deselect: () => selectElement(null, 'bar') }); }
         graph.setColors(stepColors());
         graph.select(s.picked.length ? s.picked : s.selected ? [s.selected] : []);

@@ -53,6 +53,9 @@
       return out;
     }
 
+    /** The table beside its dataset's own a chart reads, if any. @param {any} chart @returns {string} */
+    const ownTable = (chart) => (chart.datasetId && chart.vega && chart.vega.table && chart.vega.table !== 'data' ? chart.vega.table : '');
+
     /** Columns (by name) present in every dataset the dashboard's charts use, with a filterable type. */
     async function sharedColumns(dash) {
       const resolved = await resolveCharts(dash);
@@ -65,11 +68,13 @@
         const names = new Map(cols.filter((c) => FILTERABLE.includes(c.type)).map((c) => [c.name, c]));
         shared = shared ? new Map(Array.from(shared).filter(([n]) => names.has(n))) : names;
       }
+      // A chart of the areas or the properties of a model reads a table of its own: a filter on a column it lacks would do nothing there.
+      for (const { chart } of resolved) if (shared && ownTable(chart)) { const names = new Set((await vizData.columnsOf(chart.datasetId, ownTable(chart))).map((c) => c.name)); shared = new Map(Array.from(shared).filter(([n]) => names.has(n))); }
       return shared ? Array.from(shared.values()).map((c) => ({ name: c.name, type: c.type, label: c.label || c.name })) : [];
     }
 
     /**
-     * A column in the words of the table it stands in (Våning for vaning, G588), its type, and the datasets among the charts' own that have no such column.
+     * A column in the words of the table it stands in (Våning for vaning, G588), its type, and the datasets among the charts' own that have no such column, with the charts of a table of their own that lacks it.
      * @param {any[]} resolved resolveCharts' answer @param {string} name @param {any} [first] the dataset to read the words from
      * @returns {Promise<{label: string, type: string, without: Set<any>}>}
      */
@@ -79,8 +84,19 @@
         let ds; let c; try { ds = await datasets.get(id); c = (await datasets.columns(id)).find((x) => x.name === name); } catch (_err) { c = null; }
         if (!c) out.without.add(id); else if (!out.label) { out.label = columnNames.labelOf(c, ds); out.type = c.type; }
       }
+      for (const { chart } of resolved) if (ownTable(chart) && !(await vizData.columnsOf(chart.datasetId, ownTable(chart)).catch(() => [])).some((c) => c.name === name)) out.without.add(chart.id);
       if (!out.label) out.label = name;
       return out;
+    }
+
+    /** The values a filter's list holds. */ const MOST_VALUES = 5000;
+    /** What a shared filter can be set to: the column's values in every dataset of the charts, not only the first one's, and whether there are more. @param {any[]} resolved @param {string} column @returns {Promise<{values: any[], more: boolean}>} */
+    async function filterValues(resolved, column) {
+      const ids = Array.from(new Set(resolved.map((r) => r.chart.datasetId).filter(Boolean))); const all = new Set();
+      for (const id of ids) { try { for (const v of await vizData.distinctValues(id, column, MOST_VALUES + 1)) all.add(v); } catch (_err) { /* a dataset that is gone has none */ } }
+      const values = Array.from(all);
+      const sorted = ids.length > 1 ? values.sort((a, b) => (typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b)))) : values;
+      return { values: sorted.slice(0, MOST_VALUES), more: sorted.length > MOST_VALUES };
     }
 
     /** Filter values chosen in the filter bar -> extra filters for viz/render (empty values mean "all"). */
@@ -106,14 +122,14 @@
     async function importJson(text) {
       let obj;
       try { obj = JSON.parse(String(text).replace(/^﻿/, '')); } catch (_e) { throw new Error(D.t('err.invalid.json')); }
-      if (obj.format !== FORMAT || !Array.isArray(obj.items)) throw new Error(D.t('dash.err.format', { format: FORMAT }));
+      if (!obj || obj.format !== FORMAT || !Array.isArray(obj.items)) throw new Error(D.t('dash.err.format', { format: FORMAT }));
       const existing = await charts.list();
       const items = [];
       for (const it of obj.items) {
-        const c = it.chart || {};
+        const c = (it && it.chart) || {};
         let match = existing.find((x) => x.name === c.name && x.kind === c.kind && x.datasetName === c.datasetName);
         if (!match) { match = await charts.importJson(JSON.stringify(c)); existing.push(match); }
-        items.push({ chartId: match.id, span: it.span || 1 });
+        items.push({ chartId: match.id, span: (it && it.span) || 1 });
       }
       return save({ name: obj.name || D.t('dash.imported.name'), description: obj.description || '', columns: obj.columns || 2, items, filters: obj.filters || [] });
     }
@@ -180,6 +196,6 @@
       return pptx.fromCharts(resolved.map((r) => r.chart), { title: dash.name, subtitle, extraFilters: options.extraFilters, width: options.width, onProgress: options.onProgress });
     }
 
-    return { list, get, create, save, remove, resolveCharts, sharedColumns, columnWords, toExtraFilters, exportJson, importJson, toHtml, toPptx, filtersText, subscribe, FORMAT };
+    return { list, get, create, save, remove, resolveCharts, sharedColumns, columnWords, filterValues, toExtraFilters, exportJson, importJson, toHtml, toPptx, filtersText, subscribe, FORMAT };
   });
 })();

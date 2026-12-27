@@ -36,10 +36,13 @@
       const state = {
         target: 'new', session: null, qrEl: null, qrFor: null, status: '', peers: await p2p.peers(), identity: null,
         transfers: /** @type {Array<{id: string, name: string, size: number, received: number, direction: string, done?: boolean}>} */ ([]),
+        /** What is to be sent and the codes typed, kept while the panel is drawn anew: it is when the connection comes up. */ what: '', pending: /** @type {any} */ (null), typed: /** @type {Record<string, string>} */ ({}),
         destroyed: false, answerShown: false, localCount: 0, left: /** @type {any[]} */ ([]), leftBusy: false,
       };
       try { state.identity = await p2p.identity(); } catch (err) { D.log('devices', 'identity', err); }
       try { state.stun = await p2p.stunServer(); } catch (err) { D.log('devices', 'stun', err); }
+      /** A code's field with what was typed in it. @param {'paste'|'answer'} key @param {any} field */
+      const typing = (key, field) => { field.value = state.typed[key] || ''; field.addEventListener('input', () => { state.typed[key] = field.value; }); return field; };
       const fail = (err) => {
         if (err && err.told) return; shell.log(String((err && err.message) || err), 'error'); ui.toast.show(String((err && err.message) || err), { kind: 'error' }); };
       const refreshPeers = async () => { state.peers = await p2p.peers(); render(); if (options.onChanged) options.onChanged(); };
@@ -49,7 +52,7 @@
         state.session = null; state.qrEl = null; state.qrFor = null; state.answerShown = false;
       }
       function attach(session) {
-        closeSession();
+        closeSession(); state.typed = {};
         state.session = session;
         state.transfers = [];
         // The phone hears that a file came once it lies here, and one that came before is not taken again (platform/storage/handoff).
@@ -325,7 +328,7 @@
         target.addEventListener('change', () => { state.target = target.value; closeSession(); render(); });
         const connectParts = [h('h3', { text: t('devices.connect.title') }), h('p', { class: 'dm-help', text: t('devices.connect.hint') }), target];
         if (state.target === 'code') {
-          const paste = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '3', label: t('devices.paste.label'), mono: true, placeholder: 'eyJ…' }));
+          const paste = typing('paste', h('dm-input', { type: 'textarea', rows: '3', label: t('devices.paste.label'), mono: true, placeholder: 'eyJ…' }));
           const go = ui.button({ title: t('tip.device.answer'), label: t('devices.connect'), icon: 'arrow-right-left', variant: session ? 'default' : 'primary', onClick: () => answerCode(paste.value) });
           connectParts.push(h('div', { class: 'dm-row-wrap' }, paste, go,
             qrScan.available() ? ui.button({ label: t('devices.scan'), icon: 'scan-line', title: t('devices.scan.hint.offer'), 'data-devices-scan': 'offer', onClick: () => scanInto((text) => { paste.value = text; answerCode(text); }) }) : null));
@@ -342,7 +345,7 @@
             connectParts.push(qrBox, h('p', { class: 'dm-help', text: t('devices.qr.help') }),
               h('div', { class: 'dm-row-wrap' }, h('span', { class: 'dm-muted dm-small', text: t('devices.code.label') }), ui.button({ title: t('tip.copy'), label: t('devices.copy'), icon: 'copy', size: 'sm', onClick: () => copyText(ctx, session.offerPayload) })));
             if (state.target === 'new' && session.state === 'waiting') {
-              const answerIn = /** @type {any} */ (h('dm-input', { label: t('devices.answer.label'), help: t('devices.answer.help'), placeholder: 'ABCD-EFGH-…' }));
+              const answerIn = typing('answer', h('dm-input', { label: t('devices.answer.label'), help: t('devices.answer.help'), placeholder: 'ABCD-EFGH-…' }));
               const go = ui.button({ title: t('tip.device.connect'), label: t('devices.connect'), icon: 'arrow-right-left', onClick: () => connectWithAnswer(answerIn.value) });
               connectParts.push(h('div', { class: 'dm-row-wrap' }, answerIn, go,
                 qrScan.available() ? ui.button({ label: t('devices.scan'), icon: 'scan-line', title: t('devices.scan.hint.answer'), 'data-devices-scan': 'answer', onClick: () => scanInto((text) => connectWithAnswer(text)) }) : null));
@@ -373,6 +376,10 @@
             what.options = [{ value: 'pending', label: t('devices.send.pending', { name: s.devicesPending.label }) }].concat(what.options);
             what.value = 'pending';
           }
+          // A form handed over just now is what is to be sent, whatever was chosen before it.
+          if (state.pending !== (s.devicesPending || null)) { state.pending = s.devicesPending || null; state.what = ''; }
+          if (state.what && what.options.some((/** @type {any} */ o) => o.value === state.what)) what.value = state.what;
+          what.addEventListener('change', () => { state.what = what.value; });
           const sendBtn = ui.button({ title: t('tip.device.send'), label: t('devices.send'), icon: 'upload', variant: connected ? 'primary' : 'default', onClick: () => sendNow(what.value, sendBtn) });
           if (!connected) { sendBtn.disabled = true; sendBtn.setAttribute('title', t('devices.send.first')); }
           sendCard = h('div', { class: 'dm-card dm-stack' }, h('h3', { text: t('devices.send.title') }), h('p', { class: 'dm-help', text: t('devices.send.hint') }), h('div', { class: 'dm-row-wrap' }, what, sendBtn), receive ? null : transfersEl);

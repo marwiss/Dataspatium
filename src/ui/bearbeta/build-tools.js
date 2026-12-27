@@ -74,6 +74,7 @@
     /** The tools whose element is drawn by its corners, the first again closing it. */
     const OUTLINED = ['grossarea', 'roomoutline'];
     /** The tools that follow points until the last is given again, Enter or Klar; and those that take one point. */
+    /** The tools that need IFC 4.3 whatever is chosen in them. */ const BARRED = ['alignment', 'junction', 'along', 'sleepers', 'turnout', 'roadsign', 'splitalong', 'lineredraw', 'roadmark'];
     const PATHS = ['pipe', 'trim', 'rebar', 'alignment', 'sweep', 'swept', 'spaceline', 'survey', 'roadmark', 'sleepers', 'turnout', 'splitalong', 'lineredraw', 'analysis']; const PLACED = ['copyin', 'placetype', 'along', 'roadsign', 'junction', 'house', 'flat'];
     /** How a façade's grid is given: a largest width and height of a field, or how many there are. */
     const DIVIDE = ['size', 'count'];
@@ -368,6 +369,8 @@
       const named = () => (OWN[s.tool] && OWN[s.tool].named ? OWN[s.tool].named() : '');
       /** The key of what to click next. */
       const step = () => (OWN[s.tool] && OWN[s.tool].step ? OWN[s.tool].step() : s.tool === 'dormer' ? 'model.edit.dormer.pick' : OUTLINED.includes(s.tool) ? (s.outline.length >= 3 ? 'model.edit.grossarea.close' : s.outline.length ? 'model.edit.slab.next' : `model.edit.${s.tool}.first`) : `model.edit.${s.tool}.${s.base ? (s.tool === 'ramp' && st.ramp.by === 'slope' ? 'toward' : 'second') : 'first'}`);
+      /** Why the tool can make nothing in this model whatever is pressed (a line for road and track before IFC 4.3), '' when it can. */
+      const barred = () => (BARRED.includes(s.tool) ? lines.barred() : '');
       /** The choices that shape what the tool makes, for the line at the bottom of the view. @param {(key: string, value: any) => string} say */
       function choices(say) {
         if (OWN[s.tool]) return OWN[s.tool].choices(say);
@@ -378,7 +381,7 @@
         if (s.tool === 'ramp') { const rise = riseOf(); return [rise !== null ? say('model.edit.ramp.rise', rise) : '', o.by === 'slope' ? `1:${fmt(o.slope, 1)}` : '', say('model.edit.ramp.width', o.width), ...kit.flights.choices('ramp')]; }
         return [t('model.edit.dormer.shape.' + o.shape), say('model.edit.dormer.width', o.width)];
       }
-      return { state: Object.assign(st, { portal: portal.state, trim: trim.state, fitout: fitout.state, rebar: paths.rebar.state, copyin: copyIn.state, placetype: placeType.state, house: ownHouse.state, flat: flat.state, walldims: wallDims.state, devices: devices.state, analysis: paths.analysis.state, ...lines.state }), lines, pipe, trim, paths, copyIn, placeType, wallDims, edges: edgeRound.create(kit), devices, boreholes, is, place, dormer, sketch, fields, more, step, choices, named };
+      return { state: Object.assign(st, { portal: portal.state, trim: trim.state, fitout: fitout.state, rebar: paths.rebar.state, copyin: copyIn.state, placetype: placeType.state, house: ownHouse.state, flat: flat.state, walldims: wallDims.state, devices: devices.state, analysis: paths.analysis.state, ...lines.state }), lines, pipe, trim, paths, copyIn, placeType, wallDims, edges: edgeRound.create(kit), devices, boreholes, is, place, dormer, sketch, fields, more, step, barred, choices, named };
     }
     return { TOOLS, LINED, OUTLINED, PATHS, PLACED, CLASSES, ICONS, create, sideOf, sideOfStep, inside };
   });

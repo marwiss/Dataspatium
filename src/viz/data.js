@@ -24,6 +24,16 @@
       return String(value);
     }
 
+    /**
+     * The values of "is one of": parted by semicolons, or by commas where none stands. A single comma between figures in a column of
+     * decimals is the decimal comma (3,5), as it is in the other choices. @param {any} value @param {string} [type] @returns {string[]}
+     */
+    function listed(value, type) {
+      const text = String(value === undefined || value === null ? '' : value);
+      const by = text.includes(';') ? ';' : type !== 'number' ? ',' : /,\s/.test(text) ? /,\s+/ : /^\s*-?[\d\s]*\d,\d+\s*$/.test(text) ? null : ',';
+      return (by ? text.split(by) : [text]).map((s) => s.trim()).filter(Boolean);
+    }
+
     /** WHERE clause from filter rows [{field, op, value}]; unknown fields are ignored. */
     function whereClause(filters = [], columns = []) {
       const parts = []; const params = [];
@@ -34,9 +44,9 @@
         const ident = q(col.name);
         if (f.op === 'empty') parts.push(`(${ident} is null or cast(${ident} as text) = '')`);
         else if (f.op === 'notempty') parts.push(`(${ident} is not null and cast(${ident} as text) != '')`);
-        else if (f.op === 'contains') { parts.push(`cast(${ident} as text) like ?`); params.push('%' + String(f.value === undefined ? '' : f.value) + '%'); }
+        else if (f.op === 'contains') { parts.push(`cast(${ident} as text) like ? escape '\\'`); params.push('%' + String(f.value === undefined ? '' : f.value).replace(/[\\%_]/g, '\\$&') + '%'); }
         else if (f.op === 'in') {
-          const list = String(f.value || '').split(',').map((s) => s.trim()).filter(Boolean).map((v) => coerce(v, col.type));
+          const list = listed(f.value, col.type).map((v) => coerce(v, col.type));
           if (list.length) { parts.push(`${ident} in (${list.map(() => '?').join(', ')})`); params.push(...list); }
         } else if (['=', '!=', '>', '>=', '<', '<='].includes(f.op)) {
           if (f.value === undefined || f.value === null || f.value === '') continue;
