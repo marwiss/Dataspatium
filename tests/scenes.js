@@ -883,7 +883,7 @@
       { name: 'p2662-ids', take: ['loin-ids', 'the origin chosen in the form'], at: [['ursprunget', "part.querySelector('summary').click();", '', '[data-loin-need-rows]'], ['ids', "const pick = q('[data-loin-ids-need]');", '', '[data-loin-part="ids"]']] },
       { name: 'p740-versionskontroller', take: ['version-checks', 'version checks: the card'] },
       { name: 'p1231-kontrollista', async run() {
-        const ds = await s.house(); await s.mode('kontrollera', ds, 'health'); for (const id of ['health', 'design', 'rooms']) q(`[data-check-row="${id}"] [data-part="box"]`).click();
+        const ds = await s.house(); await s.mode('kontrollera', ds, 'health'); q('[data-checks-every]').reveal(); for (const id of ['health', 'design', 'rooms']) q(`[data-check-row="${id}"] [data-part="box"]`).click();
         press('[data-checks-run]'); await until(() => q('[data-checks-done]'), 'the checks chosen', 120000); await wait(800); await shot('listan'); await shot('kortet', { show: '.dm-right [data-card="health"]' });
         const plan = D.require('data/control-plan'); for (const [title, who] of [['Schaktbotten', 'EE'], ['Armering före gjutning', ''], ['Fuktsäkerhet i yttervägg', '']]) await plan.add(ds.id, { title, who, role: who ? 'contractor' : '', properties: [1], requirement: who ? 'Geoteknisk handling' : '', method: 'visual', documentation: 'self', stage: 'Grund', due: '2027-02-01' });
         await s.mode('hantera', ds); await s.mode('kontrollera', ds, 'control-plan'); await until(() => q('[data-control-point]'), 'the points'); const box = all('[data-control-mark]'); box[1].click(); await wait(200); all('[data-control-mark]')[2].click(); await wait(300);
