@@ -33,7 +33,7 @@
       assert.deepEqual(open(), [], 'every group is a folded row at first'); assert.ok(Array.from(dlg.querySelectorAll('.dm-op-tile')).every((x) => !x.querySelector('.dm-help')), 'no explanation in sight'); assert.equal(dlg.querySelector('[data-op="trim"]').getAttribute('data-tip'), t('op.trim.help'), 'it is the tip');
       /** @type {HTMLElement} */ (dlg.querySelector('[data-op-group="rows"] summary')).click(); assert.deepEqual(open(), ['rows']);
       const field = /** @type {any} */ (dlg.querySelector('[data-op-find]')); const write = (/** @type {string} */ v) => { field.value = v; field.dispatchEvent(new Event('input')); };
-      const shown = () => /** @type {HTMLElement[]} */ (Array.from(dlg.querySelectorAll('.dm-op-tile'))).filter((x) => x.getClientRects().length);
+      const shown = () => /** @type {HTMLElement[]} */ (Array.from(dlg.querySelectorAll('.dm-op-tile'))).filter((x) => x.checkVisibility());
       for (const [word, id] of OPS()) {
         write(word); const first = shown()[0]; assert.equal(first && first.getAttribute('data-op'), id, `${word}: ${shown().map((x) => x.getAttribute('data-op')).join(', ')}`);
         const why = first.querySelector('.dm-find-why'); const read = first.textContent.toLowerCase();

@@ -581,7 +581,7 @@
       // Operations palette opens, a tile opens the operation dialog with a preview.
       toolbarButton(t('bearbeta.actions')).querySelector('button').click();
       await waitFor(() => document.querySelector('dialog .dm-op-tile'), 3000, 'palette dialog');
-      const tiles = document.querySelectorAll('dialog .dm-op-tile').length; const inSight = () => /** @type {HTMLElement[]} */ (Array.from(document.querySelectorAll('dialog .dm-op-tile'))).filter((x) => x.getClientRects().length);
+      const tiles = document.querySelectorAll('dialog .dm-op-tile').length; const inSight = () => /** @type {HTMLElement[]} */ (Array.from(document.querySelectorAll('dialog .dm-op-tile'))).filter((x) => x.checkVisibility());
       assert.ok(tiles >= 20, 'palette lists operations: ' + tiles);
       // The words written narrow the tiles, in the names and the explanations; the groups left empty go too.
       const find = /** @type {any} */ (document.querySelector('dialog [data-op-find]'));

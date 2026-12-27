@@ -74,8 +74,8 @@
   /** An action among Åtgärder: its group is opened, and there it is. */
   function choose(id) {
     const tile = /** @type {HTMLElement} */ (document.querySelector(`dialog .dm-op-tile[data-op="${id}"]`)); const group = tile.closest('[data-op-group]');
-    if (tile.getClientRects().length) throw new Error(id + ' stands open before its group is opened');
-    /** @type {HTMLElement} */ (group.querySelector('summary')).click(); if (!tile.getClientRects().length) throw new Error(id + ' is not seen in its open group'); tile.click();
+    if (tile.checkVisibility()) throw new Error(id + ' stands open before its group is opened');
+    /** @type {HTMLElement} */ (group.querySelector('summary')).click(); if (!tile.checkVisibility()) throw new Error(id + ' is not seen in its open group'); tile.click();
   }
 
   test('flows: every action in the Bearbeta palette opens, passes the accessibility checks and closes', async (assert) => {
