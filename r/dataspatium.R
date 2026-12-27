@@ -759,14 +759,53 @@ dm_sql <- function(df, expression, type = "boolean") {
 .dm_cells <- function(con, expression) {
   DBI::dbGetQuery(con, paste0("select typeof(v) as k, cast(v as text) as t, cast(v as real) as n from (select (", expression, "\n) as v, rowid as r from data) order by r"))
 }
+# An expression with its texts, names in quotes and comments covered, each by as many quotation marks as it has characters.
+.dm_plain_sql <- function(plain) {
+  quoted <- gregexpr("(?s)'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|`[^`]*`|\\[[^\\]]*\\]|--[^\\n]*|/\\*.*?\\*/", plain, perl = TRUE)
+  regmatches(plain, quoted) <- lapply(regmatches(plain, quoted), function(m) strrep("'", nchar(m)))
+  plain
+}
+# x REGEXP y written as the function it stands for, regexp(y, x), which the app gives SQLite.
+.dm_regexp_calls <- function(expression) {
+  low <- c("and", "or", "not", "case", "when", "then", "else", "select", "distinct", "where", "having", "on", "from", "by", "limit", "between", "as", "returning", ",", ";")
+  after <- c(low, "end", "group", "order", "union", "except", "intersect", "=", "==", "<>", "!=", "is", "in", "like", "glob", "match", "regexp", "isnull", "notnull", "collate", "escape")
+  repeat {
+    plain <- .dm_plain_sql(expression)
+    at <- gregexpr("[\\p{L}_][\\p{L}\\p{N}_$]*|[0-9.]+|==|<>|!=|<=|>=|<<|>>|[|]{2}|[^\\s]", plain, perl = TRUE)[[1]]
+    word <- tolower(substring(plain, at, at + attr(at, "match.length") - 1))
+    # A value ends before the operator, or before its NOT; else regexp is the function.
+    value <- function(k) k > 0 && (grepl("^([\\p{L}_].*|[0-9.]+|[')\\]])$", word[k], perl = TRUE) && !(word[k] %in% setdiff(after, "end")))
+    here <- 0
+    for (k in which(word == "regexp")) if (value(k - 1) || (k > 1 && word[k - 1] == "not" && value(k - 2))) { here <- k; break }
+    if (!here) return(expression)
+    not <- word[here - 1] == "not"
+    left <- right <- 0
+    depth <- 0
+    for (k in rev(seq_len(here - 1 - not))) {
+      if (word[k] %in% c(")", "end")) depth <- depth + 1
+      else if (depth && word[k] %in% c("(", "case")) depth <- depth - 1
+      else if (!depth && word[k] %in% c(low, "(")) { left <- k; break }
+    }
+    right <- length(word) + 1
+    for (k in seq_along(word)[-seq_len(here)]) {
+      if (word[k] %in% c("(", "case")) depth <- depth + 1
+      else if (depth && word[k] %in% c(")", "end")) depth <- depth - 1
+      else if (!depth && word[k] %in% c(after, ")")) { right <- k; break }
+    }
+    last <- at + attr(at, "match.length") - 1
+    from <- if (left) last[left] + 1 else 1
+    to <- if (right > length(word)) nchar(expression) else at[right] - 1
+    a <- substr(expression, from, at[here - not] - 1)
+    b <- substr(expression, last[here] + 1, to)
+    expression <- paste0(substr(expression, 1, from - 1), if (not) " (not " else " (", "regexp(", b, "\n, ", a, "\n)) ", substring(expression, to + 1))
+  }
+}
 # The app's own functions in an expression (dm_lower(x) and the like), which this SQLite lacks: each is counted by its twin in R, the
 # innermost first, and its answers stand in a column of their own that the expression then names.
 .dm_own_calls <- function(con, expression) {
-  # Texts, names in quotes and comments are looked past: covered by as many quotation marks as they have characters.
-  plain <- expression
-  quoted <- gregexpr("(?s)'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|`[^`]*`|\\[[^\\]]*\\]|--[^\\n]*|/\\*.*?\\*/", plain, perl = TRUE)
-  regmatches(plain, quoted) <- lapply(regmatches(plain, quoted), function(m) strrep("'", nchar(m)))
-  at <- regexpr("(?i)(?<![\\w.])dm_\\w+\\s*\\(", plain, perl = TRUE)
+  expression <- .dm_regexp_calls(expression)
+  plain <- .dm_plain_sql(expression)
+  at <- regexpr("(?i)(?<![\\w.])(?:dm_\\w+|regexp(?:_replace)?)\\s*\\(", plain, perl = TRUE)
   if (at < 0) return(expression)
   open <- at + attr(at, "match.length") - 1
   name <- tolower(trimws(substr(plain, at, open - 1)))
@@ -782,7 +821,10 @@ dm_sql <- function(df, expression, type = "boolean") {
   column <- paste0("__", basename(tempfile("dm")))
   DBI::dbExecute(con, paste0("alter table data add column ", column))
   value <- .dm_twin(own, cells)
-  DBI::dbExecute(con, paste0("update data set ", column, " = ? where rowid = ?"), params = list(value, seq_along(value)))
+  DBI::dbExecute(con, paste0("update data set ", column, " = ? where rowid = ?"), params = list(as.vector(value), seq_along(value)))
+  # A text among numbers, which a column of R's has no room for.
+  own_text <- attr(value, "text", exact = TRUE)
+  if (any(!is.na(own_text))) DBI::dbExecute(con, paste0("update data set ", column, " = ? where rowid = ?"), params = list(own_text[!is.na(own_text)], which(!is.na(own_text))))
   .dm_own_calls(con, paste0(substr(expression, 1, at - 1), column, substring(expression, open + end)))
 }
 # A twin's answer for every row. Its first arguments are columns, as text (a number as it is written: 40) with what they are in $k and $n;
@@ -793,15 +835,16 @@ dm_sql <- function(df, expression, type = "boolean") {
   columns <- seq_len(min(own$columns, length(cells)))
   chosen <- text[-columns]
   groups <- if (length(chosen)) split(seq_len(rows), do.call(paste, c(lapply(chosen, function(x) ifelse(is.na(x), "-", paste0("=", x))), sep = "\r"))) else list(seq_len(rows))
-  out <- NULL
+  out <- texts <- NULL
   for (i in groups) {
     given <- lapply(columns, function(k) structure(text[[k]][i], k = cells[[k]]$k[i], n = cells[[k]]$n[i]))
     v <- do.call(own$count, c(given, lapply(chosen, function(x) if (is.na(x[i[1]])) NULL else x[i[1]])))
+    if (!is.null(attr(v, "text", exact = TRUE))) { if (is.null(texts)) texts <- rep(NA_character_, rows); texts[i] <- attr(v, "text", exact = TRUE) }
     v <- if (is.character(v)) as.vector(v) else as.numeric(v)
     if (is.null(out)) out <- rep(v[NA_integer_], rows)
     out[i] <- v
   }
-  if (is.null(out)) character() else out
+  if (is.null(out)) character() else structure(out, text = texts)
 }
 .dm_twins <- local({
   twin <- function(columns, count) list(columns = columns, count = count)
@@ -817,7 +860,13 @@ dm_sql <- function(df, expression, type = "boolean") {
     dm_period_date = twin(1, function(x) dm_period_date(bare(x))),
     dm_period_shift = twin(1, function(x, years = NULL) { p <- dm_period(bare(x)); ifelse(is.na(p), NA_character_, paste0(as.integer(substr(p, 1, 4)) + whole(years), substring(p, 5))) }),
     dm_logistic = twin(1, function(x) 1 / (1 + exp(-number(x)))),
-    dm_round = twin(1, function(x, decimals = NULL, how = NULL) dm_round(number(x), max(-10, min(10, whole(decimals))), if (is.null(how)) "round" else how)),
+    # A text that is no number stays the text it is.
+    dm_round = twin(1, function(x, decimals = NULL, how = NULL) {
+      s <- bare(x)
+      n <- ifelse(grepl("^\\s*([+-]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][+-]?[0-9]+)?|0[xX][0-9a-fA-F]+)\\s*$", s), number(x), ifelse(grepl("^\\s+$", s), 0, NA_real_))
+      n[!is.finite(n)] <- NA
+      structure(dm_round(n, max(-10, min(10, whole(decimals))), if (is.null(how)) "round" else how), text = ifelse(is.na(n) & nzchar(s), s, NA_character_))
+    }),
     dm_pad = twin(1, function(x, length, fill = NULL, side = NULL) {
       x <- bare(x)
       more <- strrep(substr(if (is.null(fill)) "0" else fill, 1, 1), pmax(0, max(1, min(100, whole(length, 1L))) - nchar(x)))
@@ -848,6 +897,28 @@ dm_sql <- function(df, expression, type = "boolean") {
     dm_parse_bool = twin(1, function(x) ifelse(attr(x, "k") %in% c("integer", "real"), attr(x, "n") != 0, dm_as(bare(x), "boolean"))),
     dm_zone = twin(1, function(x) .dm_zone(bare(x))),
     dm_in_zone = twin(1, function(x, zone) .dm_in_zone(bare(x), zone)),
+    # What does not read as a pattern matches nothing, and replaces nothing.
+    regexp = twin(2, function(pattern, x) vapply(seq_along(x), function(i) !is.na(pattern[i]) && isTRUE(tryCatch(stringr::str_detect(bare(x)[i], rx(pattern[i])), error = function(e) FALSE)), logical(1))),
+    regexp_replace = twin(1, function(x, pattern = NULL, to = NULL, flags = NULL) {
+      flags <- if (is.null(flags)) "g" else flags
+      pattern <- if (is.null(pattern)) "null" else pattern
+      tryCatch({
+        count <- ncol(stringr::str_match("", rx(pattern, flags))) - 1
+        to <- if (is.null(to)) "" else gsub("\\", "\\\\", to, fixed = TRUE)
+        # The app's $$, $&, $1 and $<name> as they are written here; a $ that means nothing is a $.
+        signs <- gregexpr("[$]([$&]|[0-9]{1,2}|<[^>]*>)?", to)
+        regmatches(to, signs) <- lapply(regmatches(to, signs), function(m) vapply(m, function(v) {
+          k <- substring(v, 2)
+          if (k == "&") return("$0")
+          if (k == "$") return("\\$")
+          if (startsWith(k, "<") && grepl("(?<", pattern, fixed = TRUE)) return(paste0("${", substr(k, 2, nchar(k) - 1), "}"))
+          if (grepl("^[0-9]+$", k)) for (d in unique(c(nchar(k), 1))) { g <- as.integer(substr(k, 1, d)); if (g >= 1 && g <= count) return(paste0("$", g, if (d < nchar(k)) paste0("\\", substring(k, d + 1)))) }
+          paste0("\\$", k)
+        }, "", USE.NAMES = FALSE))
+        swap <- if (grepl("g", flags)) stringi::stri_replace_all_regex else stringi::stri_replace_first_regex
+        swap(bare(x), pattern, to, opts_regex = stringi::stri_opts_regex(case_insensitive = grepl("i", flags), multiline = grepl("m", flags), dotall = grepl("s", flags)))
+      }, error = function(e) bare(x))
+    }),
     dm_regex_test = twin(1, function(x, pattern = NULL, flags = NULL) if (is.null(pattern)) rep(NA_real_, length(x)) else stringr::str_detect(bare(x), rx(pattern, flags))),
     dm_regex_extract = twin(1, function(x, pattern = NULL, g = NULL, flags = NULL) if (is.null(pattern)) rep(NA_character_, length(x)) else group(stringr::str_match(bare(x), rx(pattern, flags)), g)),
     dm_regex_all = twin(1, function(x, pattern = NULL, g = NULL, sep = NULL, flags = NULL) {

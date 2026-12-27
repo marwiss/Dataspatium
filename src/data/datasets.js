@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/datasets', ['engines/sqlite', 'platform/storage/idb', 'data/types', 'platform/sync', 'platform/storage/places', 'data/place-versions', 'data/heading-rows', 'platform/turns', 'platform/digest', 'data/credit', 'data/whole-tables', 'data/project-ties'], (sqlite, idb, types, sync, places, placeVersions, headingRows, turns, digest, credit, wholeTables, ties) => {
+  D.define('data/datasets', ['engines/sqlite', 'platform/storage/idb', 'data/types', 'platform/sync', 'platform/storage/places', 'data/place-versions', 'data/heading-rows', 'platform/turns', 'platform/digest', 'data/credit', 'data/whole-tables', 'data/project-ties', 'data/permit-tried'], (sqlite, idb, types, sync, places, placeVersions, headingRows, turns, digest, credit, wholeTables, ties, permitTried) => {
     /** @type {Map<string, {engine: any, meta: any, columns: any[]}>} */
     const openHandles = new Map();
     const listeners = new Set();
@@ -604,7 +604,7 @@
       const rows = await handle.engine.exec('select key, value from _meta'); const said = rowsToMeta(rows[0] ? rows[0].values : []);
       for (const key of new Set(META_KEYS.concat(KIND_META_KEYS))) if (key !== 'id' && key !== 'shortName' && said[key] !== undefined) handle.meta[key] = said[key];
       await refreshCounts(handle); handle.meta.columnCount = handle.columns.length;
-      const id = record.id;
+      const id = record.id; await permitTried.outside(id, handle.meta.source);
       await sync.withLock('ds:' + id, async () => {
         const now = await idb.getDataset(id);
         if (!now || idb.stampOf(now) !== handle.base) return;
@@ -1608,6 +1608,7 @@
         meta.id = newId();
         if (meta.place) meta.placeFile = places.fileNameFor(meta);
       }
+      await permitTried.outside(meta.id, meta.source);
       await engine.run('insert or replace into _meta (key, value) values (?, ?)', ['id', meta.id]);
       meta.shortName = await uniqueShortName(meta.shortName || meta.name, meta.id);
       await engine.run('insert or replace into _meta (key, value) values (?, ?)', ['shortName', meta.shortName]);

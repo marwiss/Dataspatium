@@ -326,7 +326,7 @@
         try {
           if (options.replaceIds && options.replaceIds.has(id) && (await datasets.get(id))) {
             await datasets.snapshot(id, D.t('bundle.replaced.version', { name: (options.received && options.received.name) || D.t('bundle.default.name') }));
-            await datasets.replaceBytes(id, bytes, null);
+            await datasets.replaceBytes(id, bytes, null); await D.require('data/permit-tried').outside(id, (await datasets.get(id)).source);
             replaced.push(await datasets.get(id));
             continue;
           }

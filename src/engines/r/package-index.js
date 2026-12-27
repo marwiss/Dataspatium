@@ -77,7 +77,7 @@
     }
 
     /** Our own helpers that need a package the code does not name: a graph's properties are JSON, value labels are haven's, and the app's regular expressions in dm_sql() are stringr's. */
-    const IMPLIED = [[/\bdm_(?:read_(?:edges|nodes)|run|commands|help|value_labels)\b/, 'jsonlite'], [/\bdm_value_labels\b/, 'haven'], [/\bdm_regex_\w+\s*\(/i, 'stringr']];
+    const IMPLIED = [[/\bdm_(?:read_(?:edges|nodes)|run|commands|help|value_labels)\b/, 'jsonlite'], [/\bdm_value_labels\b/, 'haven'], [/\b(?:dm_regex_\w+\s*\(|regexp(?:_replace)?\b)/i, 'stringr']];
     /** Package names referenced in R code: library(x), require(x), requireNamespace("x"), x::f, webr::install("x"). */
     function referenced(code) {
       const found = new Set();

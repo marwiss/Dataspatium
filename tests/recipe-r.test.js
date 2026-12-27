@@ -116,7 +116,9 @@
     "dm_date_part(d, 'yearmonth')", "dm_regex_extract(a, '(\\p{L}+)-(?<b>\\p{L}+)', 'b', '')", "dm_regex_extract(a, 'öb', 0, 'i')", "dm_regex_all(a, '\\p{L}+', 0, '/', '')", "dm_regex_all(a, '\\d', NULL, NULL, NULL)", "dm_regex_split(a, '\\s+', 2, 2, '')", "dm_regex_split(a, '[, ]', i, 0, '')",
     // Inside each other, within SQL's own, with their names in a text, and in a query of their own.
     "dm_upper(dm_squish(a)) || ' ' || coalesce(DM_PAD ( i , 3 , '0' , 'left' ), 'dm_lower(a)')", "case when dm_regex_test(a, 'ek', '') = 1 then dm_title(a) else 'it''s dm_upper(a)' end", "(select max(dm_lower(a)) from data) -- dm_upper(\n"];
-  const NUMBER_OF = ["dm_round(n, 1, 'round')", "dm_round(n, 0, 'floor')", "dm_round(n, -1, NULL)", "dm_parse_number(a, NULL)", "dm_parse_number(a, 'comma')", "dm_parse_number(n, NULL) + 1", "dm_parse_bool(a)", "dm_logistic(n / 100)", ...['year', 'quarter', 'month', 'week', 'weekday', 'day', 'dayofyear', 'hour'].map((x) => `dm_date_part(t, '${x}')`),
+  TEXT_OF.push("dm_round(a, 1, 'round')", "dm_round('  ', 0, 'round')", "typeof(dm_round(a, 0, 'round'))", "regexp_replace(a, '(\\p{L})(\\p{L})', '$2$1$$$&$3', NULL)", "regexp_replace(a, '(?<x>ö)', '<$<x>>\\1', 'i')", "regexp_replace(a, '[', 'x', 'g')", "regexp_replace(a, '\\s+', NULL, 'g')", "regexp_replace(n, '0', '$1', '')",
+    "case when a regexp '^[1-9]' then 'tal' when not a regexp 'ek' and a not regexp 'ja' then 'annat' else 'regexp ''a''' end");
+  const NUMBER_OF = ["regexp('Ö', a)", "regexp('[', a)", "a regexp '^\\s+Å' or a REGEXP ('ja' || '$') and i > 0", "(a || 'x') not regexp 'jax$' = 1", "coalesce(a, '') regexp case when i > 5 then 'Å' else '\\d' end", "2 + (dm_lower(a) regexp 'öb')", "(select sum(a regexp 'a') from data)", "dm_round(n, 1, 'round')", "dm_round(n, 0, 'floor')", "dm_round(n, -1, NULL)", "dm_parse_number(a, NULL)", "dm_parse_number(a, 'comma')", "dm_parse_number(n, NULL) + 1", "dm_parse_bool(a)", "dm_logistic(n / 100)", ...['year', 'quarter', 'month', 'week', 'weekday', 'day', 'dayofyear', 'hour'].map((x) => `dm_date_part(t, '${x}')`),
     "dm_date_part(d, 'week')", ...['days', 'weeks', 'months', 'years'].map((x) => `dm_date_diff(d, '2024-02-28', '${x}')`), "dm_date_diff(d, t, 'days')", "dm_regex_test(a, '^[A-ZÅÄÖ]', '')", "dm_regex_count(a, 'e', 'i')", "(select sum(dm_round(n, 0, 'round')) from data where i > 0)"];
   CASES.push(...TEXT_OF.map((expression) => ['add_column', { name: 'ny', type: 'text', expression }, OWN]), ...NUMBER_OF.map((expression) => ['add_column', { name: 'ny', type: 'number', expression }, OWN]),
     ...[true, false].map((keep) => ['delete_rows', { where: "dm_lower(a) like '%ö%' or dm_date_part(d, 'month') = 1", keep }, OWN]), ['set_on_rows', { column: 'i', value: '9', where: "dm_regex_test(a, 'ja$', '')" }, OWN]);
@@ -171,7 +173,7 @@
   });
 
   test('recipe R: every function of the app is tried in an expression here, or a reason why not, and R says which it lacks (P-3230)', async (assert) => {
-    const all = [...new Set([...D.require('engines/sqlite/worker-source').toString().matchAll(/create_function\('(dm_\w+)'/g)].map((m) => m[1]))];
+    const all = [...new Set([...D.require('engines/sqlite/worker-source').toString().matchAll(/create_function\('(\w+)'/g)].map((m) => m[1]))];
     const tried = [...TEXT_OF, ...NUMBER_OF].join(' ').toLowerCase();
     assert.deepEqual(all.filter((f) => !APP_ONLY[f] && !tried.includes(f + '(')), []); assert.ok(all.length > 40, String(all.length));
     const { r } = await both([['add_column', { name: 'ny', type: 'integer', expression: "dm_valid_id(a, 'se_pnr')" }]], OWN);

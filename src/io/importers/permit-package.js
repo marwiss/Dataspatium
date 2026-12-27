@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/importers/permit-package', ['platform/storage/zip', 'platform/digest', 'data/model', 'io/importers/model'], (zip, digest, model, modelImp) => {
+  D.define('io/importers/permit-package', ['platform/storage/zip', 'platform/digest', 'data/model', 'io/importers/model', 'data/permit-tried'], (zip, digest, model, modelImp, tried) => {
     const FORMAT = 'dataspatium-permit-package/1';
     /** The size of a table of contents that is read at all. */
     const MAX_INDEX = 1048576;
@@ -80,9 +80,11 @@
       if (!r.model) throw new Error(D.t('permitpkg.err.nomodel'));
       const attachments = r.checks.filter((c) => !c.missing && c.path !== r.model.path).map((c) => ({ name: c.path, bytes: r.entries[c.path], type: /\.pdf$/i.test(c.path) ? 'application/pdf' : /\.txt$/i.test(c.path) ? 'text/plain' : 'application/octet-stream' }));
       const permit = factsOf(r, file);
-      return model.createIfcDataset({ name: name || permit.model || r.model.name.replace(/\.ifc$/i, ''), fileName: r.model.name, bytes: r.model.bytes, attachments,
+      const made = await model.createIfcDataset({ name: name || permit.model || r.model.name.replace(/\.ifc$/i, ''), fileName: r.model.name, bytes: r.model.bytes, attachments,
         source: { kind: 'file', fileName: file.name, size: file.size, format: 'permit-package', permit },
         onProgress: (share) => { if (progress) progress({ step: 'read', file: file.name, share }); } });
+      await tried.note(made.id, permit, 'files');
+      return made;
     }
     return { id: 'permitpackage', kind: 'model', detect: () => false, FORMAT, sniff, read, preview, importFile };
   });

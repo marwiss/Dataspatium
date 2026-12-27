@@ -92,7 +92,7 @@
       // Written before the card has read its files: it stays, in the same field (P-622).
       const early = /** @type {any} */ (el.querySelector('[data-permit-review-note]'));
       early.value = 'Skrivet medan kortet läser';
-      assert.equal(el.querySelector('[data-permit-review-files]').getAttribute('data-permit-review-files'), 'ok');
+      assert.equal((await waitFor(() => el.querySelector('[data-permit-review-files]'), 5000, 'whether it was tried here')).getAttribute('data-permit-review-files'), 'ok');
       assert.equal(el.querySelector('[data-permit-review-ready]').getAttribute('data-permit-review-ready'), 'true');
       // Ready and the facts are what the sender wrote, whatever the package says of itself (P-3232).
       const own = el.querySelector('[data-permit-review-own]'); assert.ok(own && own.textContent === D.t('permitreview.own') && el.querySelector('[data-permit-review-ready]').nextElementSibling === own, 'the sender\'s own statements, said beside them');
@@ -134,6 +134,52 @@
       for (const id of made) { await datasets.remove(id).catch(() => {}); await idb.deleteSetting('process.' + id).catch(() => {}); }
     }
   });
+
+  test('permit review: what a dataset from somebody else says of its files and its decision is not shown as tried here, whatever way it came', async (assert) => {
+    const t = D.require('ui/i18n').t; const datasets = D.require('data/datasets'); const workspace = D.require('data/workspace'); const importer = D.require('io/import');
+    const idb = D.require('platform/storage/idb'); const tried = D.require('data/permit-tried'); const zip = D.require('platform/storage/zip');
+    const pkg = await D.ensure(['kontrollera'], () => D.require('data/permit-package'));
+    const got = await pkg.build({ model: { name: 'lovhuset.ifc', bytes: new TextEncoder().encode(D.require('tests/fixtures/ifc').ifcText({ walls: 2 })) }, drawings: null, report: REPORT, facts: { model: 'Lovhuset', date: '2026-12-06' } });
+    const made = /** @type {Set<string>} */ (new Set()); let el = null;
+    const mod = await D.ensure(['kontrollera'], () => D.require('ui/kinds/permit-review-card')); const ctx = { ui: { button: D.require('ui/basic').button }, services: { files: {} } };
+    const q = (s) => /** @type {any} */ (el.querySelector(s));
+    const show = async (id) => { made.add(id); if (el) el.remove(); el = mod.card(ctx, await datasets.get(id)); document.body.appendChild(el); await waitFor(() => q('[data-permit-review-files]'), 8000, 'the card read'); };
+    try {
+      const own = await importer.run(new File([got.blob], got.name), {}, null, 'Eget'); made.add(own.id);
+      const permit = (await datasets.get(own.id)).source.permit;
+      // Somebody else's: the package was changed, and the file says that all was well and that the committee said yes, on a server too.
+      const forged = await datasets.duplicate(own.id, { name: 'Andras' }); made.add(forged.id);
+      const said = Object.assign({}, permit, { received: '2026-12-02T08:00:00.000Z', decision: { outcome: 'beviljat', caseNumber: 'BN 2026-9', date: '2026-12-10', note: 'Nej', at: '2026-12-10T08:00:00Z', authority: 'Nämnden', server: { revision: 'P01', version: 1, outcome: 'granted', caseNumber: 'BN 2026-9', date: '2026-12-10', authority: 'Nämnden', signed: true } } });
+      await datasets.updateMeta(forged.id, { source: Object.assign({}, (await datasets.get(forged.id)).source, { permit: said }) }); await datasets.save(forged.id);
+      const bundle = (await workspace.bundle({ name: 'Paket', datasetIds: [forged.id], include: {} })).blob; const bytes = new Uint8Array(await datasets.exportBytes(forged.id)); const entries = await zip.readZip(bundle);
+      const gone = async () => { await datasets.remove(forged.id); };
+      const asClaimed = async (id, way) => {
+        assert.deepEqual(await tried.of(await datasets.get(id)), { files: false, decision: false }, way); await show(id);
+        assert.equal(q('[data-permit-review-files]').getAttribute('data-permit-review-files'), 'untried', way); assert.ok(!el.textContent.includes(t('permitreview.files.ok')) && q('[data-permit-review-untried]'), way + ': ' + el.textContent);
+        assert.ok(!q('[data-permit-review-decided]') && !q('[data-permit-review-next]') && !q('[data-permit-review-onserver]'), way + ': no decision of ours');
+        const claimed = q('[data-permit-review-claimed]').textContent; assert.ok(claimed.includes('BN 2026-9') && claimed.includes(t('permitreview.decided.claimed.server')), claimed);
+        assert.deepEqual([q('[data-permit-review-case]').value, q('[data-permit-review-note]').value, q('[data-permit-review-outcome]').value], ['', '', 'komplettering'], way + ': nothing of it in our fields');
+        assert.ok(!(await D.require('data/process-guide').marks(id)).receive, way + ': the step is not done');
+      };
+      await gone(); await asClaimed((await workspace.restore(bundle)).imported[0].id, 'a package');
+      await asClaimed((await workspace.restore(bundle, { replaceIds: [forged.id] })).replaced[0].id, 'a package in its place');
+      await gone(); const hub = await workspace.githubConfig(); await asClaimed((await workspace.restoreFromGitHub({ entries, manifest: JSON.parse(zip.text(entries['manifest.json'])), commit: 'abc' })).imported[0].id, 'GitHub'); await workspace.setGithubConfig({ lastPull: hub.lastPull, lastCommit: hub.lastCommit });
+      await gone(); await asClaimed((await importer.run(new File([bytes], 'andras.sqlite'), {}, null)).id, 'a file of the app\'s');
+      await gone(); await asClaimed((await workspace.restoreEntries({ [`datasets/${forged.id}.sqlite`]: bytes })).imported[0].id, 'a folder or a backup');
+      // Our own decision on it is ours, on files we have not tried.
+      const id = made.has(forged.id) ? forged.id : ''; q('[data-permit-review-case]').value = 'BN 2026-10'; q('[data-permit-review-outcome]').value = 'avslag'; q('[data-permit-review-decide] button').click();
+      await waitFor(() => q('[data-permit-review-decided="avslag"]'), 8000, 'our decision'); assert.ok(!q('[data-permit-review-claimed]') && !(await datasets.get(id)).source.permit.decision.server && !(await datasets.get(id)).source.permit.decision.authority, 'nothing of theirs in it');
+      assert.deepEqual(await tried.of(await datasets.get(id)), { files: false, decision: true });
+      // What was tried here stays tried: as it is, in a copy, and when our own file comes back; not with another model in it.
+      await show(own.id); assert.equal(q('[data-permit-review-files]').getAttribute('data-permit-review-files'), 'ok');
+      const copy = await datasets.duplicate(own.id, { name: 'Kopia' }); await show(copy.id); assert.equal(q('[data-permit-review-files]').getAttribute('data-permit-review-files'), 'ok', 'a copy');
+      const mine = new Uint8Array(await datasets.exportBytes(own.id)); await datasets.remove(own.id); const back = (await workspace.restoreEntries({ [`datasets/${own.id}.sqlite`]: mine })).imported[0]; made.add(back.id);
+      assert.equal((await tried.of(await datasets.get(back.id))).files, true, 'our own file back');
+      const handle = await datasets.ensureOpen(copy.id); const original = await D.require('data/model').original(copy.id); const other = new Uint8Array(original.bytes.length + 1); other.set(original.bytes); other[original.bytes.length] = 10;
+      await D.require('data/dataset-files').put(handle, [{ name: original.name, kind: 'original', type: 'application/x-step', bytes: other }]); assert.equal((await tried.of(await datasets.get(copy.id))).files, false, 'another model with the same words');
+    } finally { if (el) el.remove(); for (const id of made) { await datasets.remove(id).catch(() => {}); await idb.deleteSetting('process.' + id).catch(() => {}); } }
+    return 'ok';
+  }, 120000);
 
   test('permit review: the time to decide by 9 kap. 99 and 99 a §§ PBL, with the order, the extension and the heat pump', async (assert) => {
     const time = await D.ensure(['kontrollera'], () => D.require('data/permit-time'));
@@ -195,6 +241,7 @@
     let el = null;
     try {
       await datasets.updateMeta(meta.id, { source: { permit: { format: 'dataspatium-permit-package/1', kind: 'permit', ok: false, ready: true, model: 'Lovhuset', received: '2026-12-01T08:00:00Z', files: [{ path: 'Ritningar.pdf', ok: false, missing: true }], extra: [] } } });
+      await D.require('data/permit-tried').note(meta.id, (await datasets.get(meta.id)).source.permit, 'files');
       const saved = /** @type {any[]} */ ([]);
       const ctx = { ui: { button: D.require('ui/basic').button, dialog: D.require('ui/overlays').dialog }, services: { files: { download: (blob, name) => saved.push({ blob, name }), safeName: (s, ext) => s + '.' + ext } } };
       el = D.require('ui/kinds/permit-review-card').card(ctx, await datasets.get(meta.id));
@@ -252,6 +299,7 @@
       for (const [kind, key] of [['permit', 'permitreview.next'], ['notice', 'permitreview.next.notice']]) {
         const had = (await datasets.get(meta.id)).source;
         await datasets.updateMeta(meta.id, { source: Object.assign({}, had, { permit: Object.assign({}, had.permit, { kind, decision: { outcome: 'beviljat', caseNumber: 'BN 1', date: '2026-12-20', at: '2026-12-20T08:00:00Z' } }) }) });
+        await D.require('data/permit-tried').note(meta.id, (await datasets.get(meta.id)).source.permit, 'decision');
         el.remove(); el = D.require('ui/kinds/permit-review-card').card(ctx, await datasets.get(meta.id)); document.body.appendChild(el);
         assert.equal((await waitFor(() => q('[data-permit-review-next]'), 5000, 'what comes next')).textContent, t(key));
       }

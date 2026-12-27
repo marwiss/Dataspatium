@@ -40,6 +40,9 @@
       const permit = await ask(assert, 'check.permit', ds); assert.ok(of(permit, 'place').status === 'fail' && of(permit, 'schema'), JSON.stringify(permit.checks)); assert.equal((await datasets.get(ds.id)).updatedAt, before, 'nothing is written');
       assert.ok(!(await D.require('data/ifc-validation').results(ds.id)).ids, 'and the answer is not kept as the model\'s IDS check');
       await datasets.updateMeta(ds.id, { source: { permit: { format: 'dataspatium-permit-package/1', kind: 'permit', ok: false, received: '2026-12-01T08:00:00Z', files: [{ path: 'Hus.ifc', ok: true }, { path: 'Ritningar.pdf', ok: false, missing: true }], extra: ['Brev.txt'] } } });
+      // The file says so, and nobody has tried it here: no check of the app's.
+      await D.require('data/permit-tried').outside(ds.id, (await datasets.get(ds.id)).source); const claimed = await ask(assert, 'check.received_package', ds); assert.ok(claimed.checks.every((c) => c.status === 'unread' && !c.count) && claimed.summary === D.t('permitreview.untried'), JSON.stringify(claimed));
+      await D.require('data/permit-tried').note(ds.id, (await datasets.get(ds.id)).source.permit, 'files');
       const files = await ask(assert, 'check.received_package', ds); assert.deepEqual([files.checks.map((c) => c.count), files.rows.length], [[1, 0, 1], 2]);
       return `${all.checks.length} defects, ${rows.length} checks`;
     } finally { for (const id of made) await datasets.remove(id).catch(() => {}); D.require('viz/model-draw').clearCache(); }

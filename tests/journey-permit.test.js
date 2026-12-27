@@ -190,7 +190,7 @@
     const got = await p.takeIn([made.application]);
     made.received = got.id; await note(at);
     await look(p, got.id, 'permit-review');
-    assert.equal(p.see('[data-permit-review-files]').getAttribute('data-permit-review-files'), 'ok', 'every file as it was listed');
+    assert.equal((await p.until('[data-permit-review-files]', 'the card has read what was tried here')).getAttribute('data-permit-review-files'), 'ok', 'every file as it was listed');
     const found = await tryPlan(p, got.id);
     assert.equal(found.prick, 'fail', 'the same finding as the applicant had');
     p.saved.length = 0;
