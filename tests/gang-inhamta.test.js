@@ -86,6 +86,27 @@
     } finally { await g.leave(); for (const id of made) await D.require('data/datasets').remove(id).catch(() => {}); }
     return 'ok';
   }, 60000);
+  test('inhamta: a browser that cannot link a file on the disk does not offer it, and has the other ways to open one', async (assert) => {
+    // Firefox and Safari have no showOpenFilePicker (data/linked-files `supported`); here it is taken away from the others too.
+    const g = await D.require('tests/gang').start(); const own = Object.getOwnPropertyDescriptor(globalThis, 'showOpenFilePicker');
+    try {
+      Object.defineProperty(globalThis, 'showOpenFilePicker', { configurable: true, writable: true, value: undefined });
+      await g.mode('hantera'); await zone(g); assert.ok(!g.names('.dm-center').includes(t('linked.pick')), 'no button that could only fail');
+      assert.ok(g.seen('.dm-center dm-dropzone').length, 'a file is opened or dropped');
+      await g.press(t('common.more'), { inside: '.dm-center' }); assert.ok(g.names('.dm-center').includes(t('import.folder')), 'a folder is chosen');
+      await drop(g, [csv('vanlig.csv', 'a;b\n1;2\n')]); await ready(g); assert.ok(/vanlig/.test(nameField(g)), nameField(g));
+    } finally { if (own) Object.defineProperty(globalThis, 'showOpenFilePicker', own); else delete /** @type {any} */ (globalThis).showOpenFilePicker; await g.leave(); }
+    return 'ok';
+  }, 60000);
+  test('inhamta: the countries of the open APIs are large enough for a finger in a narrow window', async (assert) => {
+    const g = await D.require('tests/gang').start();
+    try {
+      g.shell.store.set({ pendingImportSource: 'catalog' }); await waitFor(() => g.shell.el.querySelector('.dm-center button.dm-chip'), 20000, 'the countries');
+      const small = Array.from(g.shell.el.querySelectorAll('.dm-center button.dm-chip')).map((/** @type {any} */ x) => ({ name: x.textContent, box: x.getBoundingClientRect() })).filter((x) => x.box.width && (x.box.height < 43.5 || x.box.width < 43.5)).map((x) => x.name);
+      if (innerWidth < 1100) assert.deepEqual(small, []); else assert.ok(small.length || matchMedia('(any-pointer: coarse)').matches, 'small where a mouse is used');
+    } finally { await g.leave(); }
+    return `${innerWidth} px`;
+  }, 60000);
   test('inhamta: a source pressed while a file is taken in lets it be taken in with the choices made', async (assert) => {
     const g = await D.require('tests/gang').start(); const importer = D.require('io/import'); const run = importer.run; const datasets = D.require('data/datasets'); let go = () => {}; const made = [];
     try {
