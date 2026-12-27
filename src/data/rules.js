@@ -328,13 +328,12 @@
 
     /** Markdown report of a run (the caller renders it with the document builders). */
     function toMarkdown(result, meta) {
-      const name = meta && meta.name ? meta.name : D.t('datasets.default.name');
+      const esc = D.require('platform/text').markdownLine; const name = esc(meta && meta.name ? meta.name : D.t('datasets.default.name'));
       const lines = [D.t('rules.report.title', { name }), '', D.t('rules.report.summary', { total: result.total, rules: result.summary.rules, passed: result.summary.passed, failed: result.summary.failed, ran: result.summary.ran.slice(0, 16).replace('T', ' ') }), '', D.t('rules.report.header'), '|---|---|---|---|'];
-      const esc = (v) => String(v === null || v === undefined ? '' : v).replace(/\|/g, '\\|');
       for (const r of result.results) lines.push(`| ${esc(describe(r.rule))} | ${r.error ? esc(D.t('rules.report.error', { error: r.error })) : r.ok ? 'OK' : D.t('rules.broken')} | ${r.failures === null ? '' : r.failures} | ${r.failures ? (100 * r.share).toFixed(1) + ' %' : ''} |`);
       for (const r of result.results) {
         if (!r.sample || !r.sample.length) continue;
-        lines.push('', D.t('rules.report.sample', { rule: describe(r.rule) }), '', `| ${r.sampleColumns.map(esc).join(' | ')} |`, `|${r.sampleColumns.map(() => '---').join('|')}|`);
+        lines.push('', D.t('rules.report.sample', { rule: esc(describe(r.rule)) }), '', `| ${r.sampleColumns.map(esc).join(' | ')} |`, `|${r.sampleColumns.map(() => '---').join('|')}|`);
         for (const row of r.sample) lines.push(`| ${row.map(esc).join(' | ')} |`);
       }
       return lines.join('\n') + '\n';

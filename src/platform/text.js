@@ -44,6 +44,18 @@
       const s = String(v === null || v === undefined ? '' : v).trim(); if (s.length <= most) return s;
       const cut = s.slice(0, most); const at = cut.lastIndexOf(' '); return (at > 0 ? cut.slice(0, at).replace(/[\s,;:(]+$/, '') : cut.slice(0, most - 1)) + '…';
     }
-    return { escapeHtml, imageSource, base64Of, atWord };
+    /**
+     * A text whose Markdown marks are the characters themselves, also a heading's, a list's or a quote's at its start. Its white space
+     * is left as it is. @param {string} s @returns {string}
+     */
+    const markdownMarks = (s) => s.replace(/[\\`*_[\]|]/g, '\\$&').replace(/^(\s*)([#>+-])/, '$1\\$2').replace(/^(\s*\d+)([.)])(?=\s)/, '$1\\$2');
+    /**
+     * A value as literal text on one line of a Markdown text: NUL dropped, white space and line breaks as one space, and its marks escaped,
+     * so that data never becomes markup. @param {any} v @returns {string}
+     */
+    const markdownLine = (v) => (v === null || v === undefined ? '' : markdownMarks(String(v).replace(/\u0000/g, '').replace(/\s+/g, ' ').trim()));
+    /** A value as literal text in a Markdown text whose paragraphs are kept; its other line breaks are spaces. @param {any} v @returns {string} */
+    const markdownText = (v) => (v === null || v === undefined ? '' : String(v).replace(/\u0000/g, '').split(/\r?\n[^\S\n]*\r?\n/).map((p) => markdownMarks(p.replace(/[\r\n\v\f\u2028\u2029]+/g, ' '))).join('\n\n'));
+    return { escapeHtml, imageSource, base64Of, atWord, markdownMarks, markdownLine, markdownText };
   });
 })();

@@ -3770,6 +3770,8 @@
     'plan.archive.ok.one': '1 file matches the checksum in PREMIS.xml',
     'plan.archive.bad': '{n} files have changed or are missing since the package was made',
     'plan.archive.bad.one': 'One file has changed or is missing since the package was made',
+    'plan.archive.plan': 'The plan\'s file',
+    'plan.archive.unproved': 'The plan shown is read from a file that does not match PREMIS.xml or could not be checked',
     'plan.format.detaljplan-gpkg': 'Detailed development plan in GeoPackage',
     'import.format.opdelivery': 'Digital comprehensive plan (GeoPackage with text document, ZIP)',
     'plan.format.oversiktsplan-leverans': 'Digital comprehensive plan (GeoPackage and text document)',

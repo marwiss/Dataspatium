@@ -3,33 +3,29 @@
 /**
  * Markdown subset -> document model. Blocks: heading (1-4), paragraph, list (ordered or not), table,
  * image, code (fenced with ```), rule, pagebreak. Inline runs: bold (**x**), italic (*x* or _x_), code (`x`), links [t](url), and a backslash before
- * one of \ ` * _ [ ] | # + - . > for the character itself (also in table cells, where \| is a pipe that does not split).
+ * one of \ ` * _ [ ] | # + - . > < ~ for the character itself (also in table cells, where \| is a pipe that does not split).
  * Block tokens (\u0000TABLE:n\u0000 etc.) come from docgen/template.js.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('docgen/markdown', [], () => {
+  D.define('docgen/markdown', ['platform/text'], (textTools) => {
     const TOKEN = '\u0000';
     const RE_TOKEN = /^\u0000(TABLE|IMAGE):(\d+)\u0000$|^\u0000PAGEBREAK\u0000$/;
     /** The characters a backslash makes literal. */
-    const RE_ESCAPED = /\\([\\`*_[\]()|#+\-.>])/g;
+    const RE_ESCAPED = /\\([\\`*_[\]()|#+\-.><~])/g;
 
     /**
      * A value as literal text on one line of a template: NUL (the block tokens' mark) dropped, white space and line breaks as one
      * space, the inline markers escaped, and a heading, list or quote marker at the start escaped too, so that data never becomes
      * markup. @param {any} v @returns {string}
      */
-    function literal(v) {
-      if (v === null || v === undefined) return '';
-      const s = String(v).replace(/\u0000/g, '').replace(/\s+/g, ' ').trim().replace(/[\\`*_[\]|]/g, '\\$&');
-      return s.replace(/^([#>+-])/, '\\$1').replace(/^(\d+)([.)])(?=\s)/, '$1\\$2');
-    }
+    const literal = textTools.markdownLine;
 
     /** Inline markup to runs. An underscore inside a word (a file's or a column's name) is one, as CommonMark says. */
     function inline(text) {
       const runs = [];
-      const re = /(\\([\\`*_[\]()|#+\-.>])|\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|\*([^*\s][^*]*?)\*|(?<![\p{L}\p{N}])_([^_\s][^_]*?)_(?![\p{L}\p{N}]))/gu;
+      const re = /(\\([\\`*_[\]()|#+\-.><~])|\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|\*([^*\s][^*]*?)\*|(?<![\p{L}\p{N}])_([^_\s][^_]*?)_(?![\p{L}\p{N}]))/gu;
       let last = 0; let m;
       const push = (run) => { const prev = runs[runs.length - 1]; if (Object.keys(run).length === 1 && prev && Object.keys(prev).length === 1) prev.text += run.text; else runs.push(run); };
       while ((m = re.exec(text))) {
@@ -152,6 +148,6 @@
       return blocks.map((b) => { if (b.type !== 'heading') return b; level = Math.max(1, Math.min(b.level, level + 1)); return level === b.level ? b : Object.assign({}, b, { level }); });
     }
 
-    return { parse, outline, inline, plain, title, literal, TOKEN };
+    return { parse, outline, inline, plain, title, literal, unescaped, TOKEN };
   });
 })();

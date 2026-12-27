@@ -496,7 +496,7 @@
       const handle = await datasets.ensureOpen(id);
       const ctx = ops.makeContext(handle.engine, handle.columns);
       const lines = [D.t('recipe.sql.header'), ''];
-      for (const s of await steps(id)) { lines.push('-- ' + s.description); for (const l of ops.get(s.op).toSQL(s.params, ctx)) lines.push(l); lines.push(''); }
+      for (const s of await steps(id)) { lines.push(ops.remark('-- ', s.description)); for (const l of ops.get(s.op).toSQL(s.params, ctx)) lines.push(l); lines.push(''); }
       return lines.join('\n');
     }
 
@@ -505,7 +505,7 @@
       const handle = await datasets.ensureOpen(id);
       const ctx = ops.makeContext(handle.engine, handle.columns);
       const lines = [D.t('recipe.r.header'), `df <- dm_read(${JSON.stringify(meta ? (meta.shortName || meta.name) : id)})`, ''];
-      for (const s of await steps(id)) { lines.push('# ' + s.description); lines.push(ops.get(s.op).toR(s.params, ctx)); lines.push(''); }
+      for (const s of await steps(id)) { lines.push(ops.remark('# ', s.description)); lines.push(ops.get(s.op).toR(s.params, ctx)); lines.push(''); }
       lines.push(`dm_write(df, ${JSON.stringify((meta ? meta.name : D.t('datasets.default.name')) + D.t('recipe.r.suffix'))})`);
       return lines.join('\n');
     }

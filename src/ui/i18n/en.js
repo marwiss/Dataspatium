@@ -15472,6 +15472,8 @@
     'plan.archive.ok.one': '1 file matches the checksum in PREMIS.xml',
     'plan.archive.bad': '{n} files have changed or are missing since the package was made',
     'plan.archive.bad.one': 'One file has changed or is missing since the package was made',
+    'plan.archive.plan': 'The plan\'s file',
+    'plan.archive.unproved': 'The plan shown is read from a file that does not match PREMIS.xml or could not be checked',
     'plan.archive.changed': 'Changed: {files}',
     'plan.archive.missing': 'Missing: {files}',
     'plan.archive.unchecked': 'Could not be checked: {files}',

@@ -1022,15 +1022,16 @@
     }
     /** The plan's provisions as Markdown (the list on a plan map), grouped by object type. */
     function provisionsMarkdown(plan, rows, labels) {
-      const lines = [`# ${plan.namn || plan.beteckning || labels.plan}`, ''];
-      const facts = [plan.beteckning && `${labels.beteckning}: ${plan.beteckning}`, plan.kommun && `${labels.kommun}: ${plan.kommun}`, plan.status && `${labels.status}: ${plan.status}`, plan.datumLagakraft && `${labels.lagakraft}: ${plan.datumLagakraft}`, labels.tid && plan.genomforandetid && `${labels.tid}: ${plan.genomforandetid}`].filter(Boolean);
+      const lit = D.require('platform/text').markdownLine;
+      const lines = [`# ${lit(plan.namn || plan.beteckning || labels.plan)}`, ''];
+      const facts = [plan.beteckning && `${labels.beteckning}: ${lit(plan.beteckning)}`, plan.kommun && `${labels.kommun}: ${lit(plan.kommun)}`, plan.status && `${labels.status}: ${lit(plan.status)}`, plan.datumLagakraft && `${labels.lagakraft}: ${lit(plan.datumLagakraft)}`, labels.tid && plan.genomforandetid && `${labels.tid}: ${lit(plan.genomforandetid)}`].filter(Boolean);
       if (facts.length) lines.push(facts.join(' · '), '');
-      if (labels.syfte && plan.syfte) lines.push(`## ${labels.syfte}`, '', String(plan.syfte).replace(/\s+/g, ' ').trim(), '');
+      if (labels.syfte && plan.syfte) lines.push(`## ${labels.syfte}`, '', lit(plan.syfte), '');
       for (const g of grouped(rows)) {
-        lines.push(`## ${labels[g.typ] || g.typ}`, '');
+        lines.push(`## ${labels[g.typ] || lit(g.typ)}`, '');
         // The same provision on several areas is one line that says how many.
         const said = new Map();
-        for (const r of g.rows) { const line = `**${r.beteckning || '–'}** ${r.formulering}${r.kategori ? ` *(${r.kategori}${r.underkategori ? ' / ' + r.underkategori : ''})*` : ''}${labels.motiv && r.etikett ? ` ${labels.motiv}: ${String(r.etikett).replace(/\s+/g, ' ').trim()}` : ''}`; said.set(line, (said.get(line) || 0) + 1); }
+        for (const r of g.rows) { const line = `**${lit(r.beteckning) || '–'}** ${lit(r.formulering)}${r.kategori ? ` *(${lit(r.kategori)}${r.underkategori ? ' / ' + lit(r.underkategori) : ''})*` : ''}${labels.motiv && r.etikett ? ` ${labels.motiv}: ${lit(r.etikett)}` : ''}`; said.set(line, (said.get(line) || 0) + 1); }
         for (const [line, n] of said) lines.push(`- ${line}${n > 1 ? ` ×${n}` : ''}`);
         lines.push('');
       }

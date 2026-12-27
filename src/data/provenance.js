@@ -166,13 +166,13 @@
      * @param {{center: string, nodes: any[]}} graph @returns {string}
      */
     function toMarkdown(graph) {
-      const center = graph.nodes.find((n) => n.id === graph.center);
-      const line = (n) => `- ${t(`provenance.kind.${n.kind}`)}: ${n.label}${n.detail ? ` (${n.detail})` : ''}`;
+      const center = graph.nodes.find((n) => n.id === graph.center); const lit = D.require('platform/text').markdownLine;
+      const line = (n) => `- ${t(`provenance.kind.${n.kind}`)}: ${lit(n.label)}${n.detail ? ` (${lit(n.detail)})` : ''}`;
       const part = (side, title) => {
         const found = graph.nodes.filter((n) => n.side === side);
         return found.length ? [`## ${title}`, '', ...found.map(line), ''] : [];
       };
-      return [`# ${t('provenance.report', { name: center ? center.label : '' })}`, '', ...part('from', t('provenance.from')), ...part('to', t('provenance.to'))].join('\n');
+      return [`# ${t('provenance.report', { name: center ? lit(center.label) : '' })}`, '', ...part('from', t('provenance.from')), ...part('to', t('provenance.to'))].join('\n');
     }
 
     return { of, shortOf, toMarkdown, parentsOf, originOf };

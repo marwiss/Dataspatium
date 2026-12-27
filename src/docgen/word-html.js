@@ -71,11 +71,13 @@
     /** The levels of each list: {ordered, format, text, start} by the list's id. */
     function listsOf(root) {
       const kinds = new Map(); const out = new Map();
-      const levelOf = (l) => ({ format: val(l, 'numFmt') || 'decimal', text: val(l, 'lvlText'), start: Number(val(l, 'start') || 1) });
+      // Word counts no further than this, and a number without end would never be written.
+      const first = (v) => Math.max(0, Math.min(32767, Math.floor(Number(v)) || 0));
+      const levelOf = (l) => ({ format: val(l, 'numFmt') || 'decimal', text: val(l, 'lvlText'), start: first(val(l, 'start') || 1) });
       for (const a of kids(root, 'abstractNum')) kinds.set(attr(a, 'abstractNumId'), kids(a, 'lvl').reduce((all, l) => { all[Number(attr(l, 'ilvl')) || 0] = levelOf(l); return all; }, []));
       for (const n of kids(root, 'num')) {
         const levels = (kinds.get(val(n, 'abstractNumId')) || []).slice();
-        for (const o of kids(n, 'lvlOverride')) { const i = Number(attr(o, 'ilvl')) || 0; const l = kid(o, 'lvl'); const start = val(o, 'startOverride'); levels[i] = Object.assign({}, levels[i], l ? levelOf(l) : {}, start !== '' ? { start: Number(start) } : {}); }
+        for (const o of kids(n, 'lvlOverride')) { const i = Number(attr(o, 'ilvl')) || 0; const l = kid(o, 'lvl'); const start = val(o, 'startOverride'); levels[i] = Object.assign({}, levels[i], l ? levelOf(l) : {}, start !== '' ? { start: first(start) } : {}); }
         out.set(attr(n, 'numId'), { levels, shared: val(n, 'abstractNumId') });
       }
       return out;
