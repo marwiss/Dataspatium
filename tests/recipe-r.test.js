@@ -40,6 +40,8 @@
     rows: [['12,5'], ['1 234'], ['3.5'], ['-2,5'], ['2,5'], ['abc'], [''], [null], ['100000'], ['1.234,5']],
   };
   const DATES = { columns: [['a', 'text']], rows: [['2024-01-31'], ['31.12.2023'], ['5/2/2024'], ['20240229'], ['x'], [''], [null], ['2024-03-01 10:30'], ['2024-03-01T10:30:15']] };
+  // One instant in three zones, one time without a zone, and an offset that comes before the first UTC (P-3231).
+  const ZONES = { columns: [['a', 'text']], rows: [['2024-03-01T10:30:15'], ['2024-03-01T23:30:00+02:00'], ['2024-03-01T21:30:00Z'], ['2024-03-01 16:30-05:00'], ['2024-02-29T23:59:59.5+00:00'], ['x'], [null]] };
   const YES = { columns: [['a', 'text']], rows: [['ja'], ['NEJ'], ['x'], ['kanske'], [''], [null], ['1'], ['0']] };
   const SPLIT = { columns: [['a', 'text']], rows: [['x;y;z'], ['x'], ['x;'], [''], [null], ['x;;z;q']] };
   const WIDE = { columns: [['ort', 'text'], ['ar', 'text'], ['varde', 'integer'], ['not', 'text']].slice(0, 3), rows: [['Umeå', '2024', 1], ['Bor', '2023', 2], ['Umeå', '2024', 4], ['Bor', '2025', null], [null, '2023', 9], ['Umeå', '2023', null]] };
@@ -47,7 +49,7 @@
 
   /** The operation, its choices, and the table when it is another than TABLE; `label` tells two of an operation apart. */
   const CASES = [
-    ['rename_column', { column: 'yta', name: 'area m²' }], ['set_label', { column: 'yta', label: 'Yta', description: 'Mätt', unit: 'm²' }], ['drop_columns', { columns: ['yta', 'namn'] }],
+    ['rename_column', { column: 'yta', name: 'area m²' }], ['set_label', { column: 'yta', label: 'Yta', description: 'Mätt', unit: 'm²' }], ['set_label', { column: 'yta', label: '', description: '', unit: '' }], ['drop_columns', { columns: ['yta', 'namn'] }],
     ['reorder_columns', { order: ['namn', 'id'] }], ['duplicate_column', { column: 'yta', name: 'kopia' }], ['clean_names', {}, { columns: [['Årets yta (m²)', 'number'], ['arets yta m', 'text'], ['2024', 'integer']], rows: [[1.5, 'a', 3]] }],
     ['set_type', { column: 'a', type: 'number' }, TEXTS], ['set_type', { column: 'a', type: 'number', decimal: 'comma' }, TEXTS], ['set_type', { column: 'a', type: 'integer' }, TEXTS],
     ['set_type', { column: 'a', type: 'date' }, DATES], ['set_type', { column: 'a', type: 'date', dateFormat: 'DD/MM/YYYY' }, DATES], ['set_type', { column: 'a', type: 'datetime' }, DATES], ['set_type', { column: 'a', type: 'boolean' }, YES],
@@ -99,6 +101,32 @@
     ['ts_seasonal', { column: 'varde', period: 'period', groups: ['serie'], frequency: '12', name: 'rensad' }, FULL],
     ['predict_model', { name: 'ny', model: { kind: 'linear', intercept: 1.5, terms: [{ column: 'id', level: null, coefficient: 2 }, { column: 'antal', level: null, coefficient: -0.5 }] } }],
   ];
+  CASES.push(['set_type', { column: 'a', type: 'datetime' }, ZONES], ['set_type', { column: 'a', type: 'datetime' }, { columns: ZONES.columns, rows: ZONES.rows.filter((r) => !/[+-]0[25]:/.test(String(r[0]))) }],
+    ...['trim', 'sort_rows'].map((op) => [op, op === 'trim' ? { columns: ['region'], squish: true } : { column: 'yta', direction: 'asc' }, TABLE, [['set_value_labels', { column: 'region', labels: 'Norr = Norra\nSöder = Södra' }], ['set_value_labels', { column: 'antal', labels: '5 = Fem\n7 = Sju' }]]]),
+    ['set_type', { column: 'antal', type: 'text' }, TABLE, [['set_value_labels', { column: 'antal', labels: '5 = Fem\n7 = Sju' }]]]);
+
+  // The app's own functions in an expression (P-3230), on a column whose texts give each something to do.
+  const OWN = {
+    columns: [['a', 'text'], ['n', 'number'], ['i', 'integer'], ['d', 'date'], ['p', 'text'], ['t', 'text']],
+    rows: [['  Åsa   ÖBERG-ek ', 12.345, 7, '2024-02-29', '2024-03', '2024-03-01T23:30:00+02:00'], ['1 234,5', -2.5, -3, '2023-12-31', '2024K1', '2024-03-01 10:30'], ['2.5', 40, 0, '2021-01-03', 'Q2 2023', '31.12.2023 08:05'],
+      ['Ã–rebro (väst)', null, null, null, '2021', 'x'], ["it's dm_upper(a), ja", 0.5, 12, '2024-07-01', 'x', null], [null, 1e6, 100000, '2020-02-29', null, '20240229'], ['ja', 3, 1, '2024-01-31', '2024-1', '2024-01-31T10:00Z']],
+  };
+  const TEXT_OF = ["dm_upper(a)", "dm_lower(a)", "dm_title(a)", "dm_squish(a)", "dm_fix_encoding(a)", "dm_mask(a, 1, 2, '#')", "dm_mask(i, 1, 0, NULL)", "dm_pad(i, 5, '0', 'left')", "dm_pad(n, 7, NULL, 'right')", "dm_replace(a, 'a', '$1\\', 1)", "dm_replace(a, '.', '!', 0)",
+    "dm_shape(a, 1)", "dm_shape(a, 0)", "dm_parse_date(t, NULL)", "dm_parse_date(t, 'DD.MM.YYYY HH:mm')", "dm_parse_datetime(t, NULL)", "dm_zone(t)", "dm_in_zone(t, 'UTC')", "dm_in_zone(t, '-03:30')", "dm_period(p, 'auto')", "dm_period(p, 'quarter')", "dm_period_date(p)", "dm_period_shift(p, -1)",
+    "dm_date_part(d, 'yearmonth')", "dm_regex_extract(a, '(\\p{L}+)-(?<b>\\p{L}+)', 'b', '')", "dm_regex_extract(a, 'öb', 0, 'i')", "dm_regex_all(a, '\\p{L}+', 0, '/', '')", "dm_regex_all(a, '\\d', NULL, NULL, NULL)", "dm_regex_split(a, '\\s+', 2, 2, '')", "dm_regex_split(a, '[, ]', i, 0, '')",
+    // Inside each other, within SQL's own, with their names in a text, and in a query of their own.
+    "dm_upper(dm_squish(a)) || ' ' || coalesce(DM_PAD ( i , 3 , '0' , 'left' ), 'dm_lower(a)')", "case when dm_regex_test(a, 'ek', '') = 1 then dm_title(a) else 'it''s dm_upper(a)' end", "(select max(dm_lower(a)) from data) -- dm_upper(\n"];
+  TEXT_OF.push("dm_round(a, 1, 'round')", "dm_round('  ', 0, 'round')", "typeof(dm_round(a, 0, 'round'))", "regexp_replace(a, '(\\p{L})(\\p{L})', '$2$1$$$&$3', NULL)", "regexp_replace(a, '(?<x>ö)', '<$<x>>\\1', 'i')", "regexp_replace(a, '[', 'x', 'g')", "regexp_replace(a, '\\s+', NULL, 'g')", "regexp_replace(n, '0', '$1', '')",
+    "case when a regexp '^[1-9]' then 'tal' when not a regexp 'ek' and a not regexp 'ja' then 'annat' else 'regexp ''a''' end");
+  const NUMBER_OF = ["regexp('Ö', a)", "regexp('[', a)", "a regexp '^\\s+Å' or a REGEXP ('ja' || '$') and i > 0", "(a || 'x') not regexp 'jax$' = 1", "coalesce(a, '') regexp case when i > 5 then 'Å' else '\\d' end", "2 + (dm_lower(a) regexp 'öb')", "(select sum(a regexp 'a') from data)", "dm_round(n, 1, 'round')", "dm_round(n, 0, 'floor')", "dm_round(n, -1, NULL)", "dm_parse_number(a, NULL)", "dm_parse_number(a, 'comma')", "dm_parse_number(n, NULL) + 1", "dm_parse_bool(a)", "dm_logistic(n / 100)", ...['year', 'quarter', 'month', 'week', 'weekday', 'day', 'dayofyear', 'hour'].map((x) => `dm_date_part(t, '${x}')`),
+    "dm_date_part(d, 'week')", ...['days', 'weeks', 'months', 'years'].map((x) => `dm_date_diff(d, '2024-02-28', '${x}')`), "dm_date_diff(d, t, 'days')", "dm_regex_test(a, '^[A-ZÅÄÖ]', '')", "dm_regex_count(a, 'e', 'i')", "(select sum(dm_round(n, 0, 'round')) from data where i > 0)"];
+  CASES.push(...TEXT_OF.map((expression) => ['add_column', { name: 'ny', type: 'text', expression }, OWN]), ...NUMBER_OF.map((expression) => ['add_column', { name: 'ny', type: 'number', expression }, OWN]),
+    ...[true, false].map((keep) => ['delete_rows', { where: "dm_lower(a) like '%ö%' or dm_date_part(d, 'month') = 1", keep }, OWN]), ['set_on_rows', { column: 'i', value: '9', where: "dm_regex_test(a, 'ja$', '')" }, OWN]);
+  /** The app's functions that R has no twin of, and why: an expression with one says so instead of the R's own error. */
+  const APP_ONLY = {
+    dm_hash: 'digest is not in the app\'s R', dm_valid_id: 'the identity numbers of six countries', dm_has_personal: 'the review before sharing', dm_personal_guess: 'the review', dm_mask_personal: 'the review', dm_personal_matches: 'the review', dm_fingerprint: 'the search for values that are nearly the same',
+    dm_geo_lon: 'geometry', dm_geo_lat: 'geometry', dm_geo_area: 'geometry', dm_geo_length: 'geometry', dm_to_lon: 'geometry', dm_to_lat: 'geometry', dm_to_east: 'geometry', dm_to_north: 'geometry', dm_region: 'the app\'s boundaries',
+  };
   /** Operations whose R is not compared, and why. */
   const NOT_COMPARED = {
     sample_rows: 'R draws other rows from the same seed; how many is tried below', geo_centroid: 'sf is not in the app\'s R', geo_area: 'sf', geo_length: 'sf', geo_reproject: 'sf', geo_region: 'sf',
@@ -113,20 +141,22 @@
   const names = (columns) => columns.map((c) => ops.q(c.name)).join(', ');
   const valuesOf = async (engine, columns) => { const r = await engine.exec(`select ${names(columns)} from data order by rowid`); return r[0] ? r[0].values : []; };
 
-  /** What the steps give in the app and what their R gives, as [columns, rows]. @returns {Promise<{code: string, app: any[], r: any[]}>} */
+  /** What a column says of itself: its label, description and unit, and what its codes stand for (P-3231). */
+  const said = (columns) => columns.map((c) => [c.label || c.name, c.description || null, c.unit || null, c.valueLabels ? c.valueLabels.labels.map((x) => x.map(String)) : null]);
+  /** What the steps give in the app and what their R gives, as [columns, rows, what the columns say]. @returns {Promise<{code: string, app: any[], r: any[]}>} */
   async function both(steps, table, before = []) {
-    const meta = await datasets.create({ name: 'R och steget', columns: table.columns.map(([name, type]) => ({ name, type, label: name })), rows: table.rows });
+    const meta = await datasets.create({ name: 'R och steget', columns: table.columns.map(([name, type]) => ({ name, type, label: 'Etikett ' + name, description: 'Om ' + name, unit: 'enhet ' + name })), rows: table.rows });
     try {
       for (const [id, p] of before) await recipes.apply(meta.id, id, p);
       const first = await datasets.ensureOpen(meta.id); const ctx = ops.makeContext(first.engine, first.columns);
       const code = steps.map(([op, params]) => ops.get(op).toR(params, ctx)).join('\n');
       let r; try {
         const got = await codeSteps.runCode('r', ctx, `function(df) {\n${code}\ndf\n}`, {});
-        try { r = [got.columns.map((c) => c.name), await valuesOf(got.tmp, got.columns)]; } finally { got.tmp.terminate(); }
-      } catch (err) { r = [['R: ' + String((err && err.message) || err).slice(0, 300)], []]; }
+        try { r = [got.columns.map((c) => c.name), await valuesOf(got.tmp, got.columns), said(got.columns)]; } finally { got.tmp.terminate(); }
+      } catch (err) { r = [['R: ' + String((err && err.message) || err).slice(0, 300)], [], []]; }
       for (const [op, params] of steps) await recipes.apply(meta.id, op, JSON.parse(JSON.stringify(params)));
       const after = await datasets.ensureOpen(meta.id); const columns = await datasets.columns(meta.id);
-      return { code, app: [columns.map((c) => c.name), await valuesOf(after.engine, columns)], r };
+      return { code, app: [columns.map((c) => c.name), await valuesOf(after.engine, columns), said(columns)], r };
     } finally { await datasets.remove(meta.id); }
   }
 
@@ -142,6 +172,17 @@
     return `${tried.size} operations, ${CASES.length} cases`;
   });
 
+  test('recipe R: every function of the app is tried in an expression here, or a reason why not, and R says which it lacks (P-3230)', async (assert) => {
+    const all = [...new Set([...D.require('engines/sqlite/worker-source').toString().matchAll(/create_function\('(\w+)'/g)].map((m) => m[1]))];
+    const tried = [...TEXT_OF, ...NUMBER_OF].join(' ').toLowerCase();
+    assert.deepEqual(all.filter((f) => !APP_ONLY[f] && !tried.includes(f + '(')), []); assert.ok(all.length > 40, String(all.length));
+    const { r } = await both([['add_column', { name: 'ny', type: 'integer', expression: "dm_valid_id(a, 'se_pnr')" }]], OWN);
+    assert.ok(/dm_valid_id\(\)/.test(r[0][0]) && !/no such function/.test(r[0][0]), r[0][0]);
+    const packages = await D.ensure(['engines'], () => D.require('engines/r/packages'));
+    assert.ok(Array.from(packages.referenced('dm_sql(df, "DM_regex_test(a, \'b\', \'\')")')).includes('stringr'), 'what the twin needs comes with the code');
+    return `${all.length} functions`;
+  }, 60000);
+
   const PART = 40;
   for (let at = 0; at < CASES.length; at += PART) {
     test(`recipe R: the R of a step gives the table the step gives (${at / PART + 1})`, async (assert) => {
@@ -152,6 +193,7 @@
         if (JSON.stringify(app[0]) !== JSON.stringify(r[0])) what = `columns ${JSON.stringify(app[0])}, in R ${JSON.stringify(r[0])}`;
         else if (app[1].length !== r[1].length) what = `${app[1].length} rows, in R ${r[1].length}`;
         else app[1].some((row, i) => row.some((v, k) => { if (same(v, r[1][i][k])) return false; what = `row ${i + 1} ${app[0][k]}: ${JSON.stringify(v)}, in R ${JSON.stringify(r[1][i][k])}`; return true; }));
+        if (!what) app[2].some((x, k) => { if (JSON.stringify(x) === JSON.stringify(r[2][k])) return false; what = `${app[0][k]} says ${JSON.stringify(x)}, in R ${JSON.stringify(r[2][k])}`; return true; });
         if (what) wrong.push(`${op} ${JSON.stringify(params)}: ${what} [${code.slice(0, 240)}]`);
       }
       for (const w of wrong) console.log('RECIPE-R ' + w);
@@ -200,7 +242,7 @@
 
   test('recipe R: a sample has as many rows in R as in the app', async (assert) => {
     for (const p of [{ count: 3, unit: 'rows', seed: 2 }, { count: 45, unit: 'percent', seed: 1 }, { count: 100, unit: 'rows' }]) {
-      const { app, r } = await both([['sample_rows', p]], TABLE); assert.deepEqual([r[0], r[1].length], [app[0], app[1].length], JSON.stringify(p) + ' ' + r[0][0]);
+      const { app, r } = await both([['sample_rows', p]], TABLE); assert.deepEqual([r[0], r[1].length, r[2]], [app[0], app[1].length, app[2]], JSON.stringify(p) + ' ' + r[0][0]);
     }
     return 'ok';
   }, 120000);

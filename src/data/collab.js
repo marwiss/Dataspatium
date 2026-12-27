@@ -104,7 +104,7 @@
           const mine = { log: await datasets.log(item.id), comments: await comments.list(item.id), approvals: await approved.words(await datasets.ensureOpen(item.id)) };
           const before = new Set(mine.comments.map((c) => c.id));
           await datasets.snapshot(item.id, D.t('collab.version.mine', { from: options.from || D.t('comments.anonymous') }));
-          await datasets.replaceBytes(item.id, buffer, null);
+          await datasets.replaceBytes(item.id, buffer, null); await D.require('data/permit-tried').outside(item.id, (await datasets.get(item.id)).source);
           await mergeSide(item.id, mine);
           added = theirs.comments.filter((c) => !before.has(c.id));
           result.replaced.push(await datasets.get(item.id));

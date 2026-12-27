@@ -33,6 +33,7 @@
     labels.named = "Värdeetiketterna ska vara en namngiven vektor, till exempel c(\"Man\" = 1, \"Kvinna\" = 2).",
     step.nofunction = "Koden måste vara en funktion: function(df) { ... }.",
     step.notframe = "Funktionen måste returnera en data.frame.",
+    sql.apponly = "%s() finns bara i appen, inte i R. Låt steget räkna i appen och läs datamängden därifrån med dm_read().",
     run.none = "Appens kommandon nås bara från kod som du kör själv: i konsolen, i en anteckningsbok eller som ett sparat skript. En funktion från en tidigare körning når dem när koden nämner dm_run().",
     run.args = "Ge kommandots argument med namn, till exempel dm_run(\"read_rows\", dataset = \"Namn\", limit = 10).",
     run.changed = "Uttrycket bad om något annat när det kördes om efter ett kommando. Lägg kommandot på en egen rad och spara svaret i en variabel."
@@ -52,6 +53,7 @@
     labels.named = "Value labels must be a named vector, for example c(\"Man\" = 1, \"Woman\" = 2).",
     step.nofunction = "The code must be a function: function(df) { ... }.",
     step.notframe = "The function must return a data.frame.",
+    sql.apponly = "%s() is only in the app, not in R. Let the step count in the app and read the dataset from there with dm_read().",
     run.none = "The app's commands are only within reach of code that you run yourself: in the console, in a notebook or as a saved script. A function from an earlier run reaches them when the code mentions dm_run().",
     run.args = "Give the command's arguments by name, for example dm_run(\"read_rows\", dataset = \"Name\", limit = 10).",
     run.changed = "The expression asked for something else when it was evaluated again after a command. Put the command on a line of its own and keep the answer in a variable."
@@ -718,6 +720,28 @@ dm_periods_per_year <- function(x) {
 # The R that a recipe writes calls these, so that a step gives the same answer here as in the app: the same order for texts (by their
 # characters, not by a language), empty values first when rows are taken in the order of a column, and the rows left where they are.
 
+# What a column says of itself (label, description, unit and value labels) kept when a step gives it new values or other rows: R drops
+# it from most of what it makes. A data.frame keeps it column by column.
+dm_keep <- function(new, old) {
+  if (is.data.frame(new)) {
+    for (n in intersect(names(new), names(old))) new[[n]] <- dm_keep(new[[n]], old[[n]])
+    return(new)
+  }
+  for (a in c("label", "description", "unit")) if (is.null(attr(new, a, exact = TRUE))) attr(new, a) <- attr(old, a, exact = TRUE)
+  if (!inherits(new, "haven_labelled") && is.null(attr(new, "value_labels", exact = TRUE))) {
+    attr(new, "value_labels") <- if (inherits(old, "haven_labelled")) .dm_labels_json(attr(old, "labels", exact = TRUE)) else attr(old, "value_labels", exact = TRUE)
+  }
+  new
+}
+# A new column made of another says nothing of what that one said.
+dm_bare <- function(x) {
+  if (inherits(x, "haven_labelled")) return(as.vector(unclass(x)))
+  for (a in c("label", "description", "unit", "value_labels")) attr(x, a) <- NULL
+  x
+}
+# The rows chosen, or in another order, with what the columns say.
+dm_rows <- function(df, i) dm_keep(df[i, , drop = FALSE], df)
+
 # The app's SQL expression for every row, such as "yta > 100 and region = 'Norr'", as a type of the app. It is only asked, in a file of
 # its own where no extension can be loaded.
 dm_sql <- function(df, expression, type = "boolean") {
@@ -725,12 +749,189 @@ dm_sql <- function(df, expression, type = "boolean") {
   .dm_write_file(as.data.frame(df), file, "sql", "sql")
   con <- DBI::dbConnect(RSQLite::SQLite(), file, loadable.extensions = FALSE)
   on.exit({ DBI::dbDisconnect(con); unlink(file) }, add = TRUE)
-  r <- DBI::dbGetQuery(con, paste0("select typeof(v) as k, cast(v as text) as t, cast(v as real) as n from (select (", expression, "\n) as v, rowid as r from data) order by r"))
+  r <- .dm_cells(con, .dm_own_calls(con, expression))
   if (type == "boolean") return(r$n != 0)
   if (type %in% c("text", "date", "datetime")) return(dm_as(as.character(r$t), type))
   n <- ifelse(r$k == "text", .dm_number(as.character(r$t), "point"), as.numeric(r$n))
   if (type == "integer" && all(is.na(n) | (n == round(n) & abs(n) < 2^31))) as.integer(n) else n
 }
+# An expression's value in every row: its kind in SQLite, and the value as text and as a number.
+.dm_cells <- function(con, expression) {
+  DBI::dbGetQuery(con, paste0("select typeof(v) as k, cast(v as text) as t, cast(v as real) as n from (select (", expression, "\n) as v, rowid as r from data) order by r"))
+}
+# An expression with its texts, names in quotes and comments covered, each by as many quotation marks as it has characters.
+.dm_plain_sql <- function(plain) {
+  quoted <- gregexpr("(?s)'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|`[^`]*`|\\[[^\\]]*\\]|--[^\\n]*|/\\*.*?\\*/", plain, perl = TRUE)
+  regmatches(plain, quoted) <- lapply(regmatches(plain, quoted), function(m) strrep("'", nchar(m)))
+  plain
+}
+# x REGEXP y written as the function it stands for, regexp(y, x), which the app gives SQLite.
+.dm_regexp_calls <- function(expression) {
+  low <- c("and", "or", "not", "case", "when", "then", "else", "select", "distinct", "where", "having", "on", "from", "by", "limit", "between", "as", "returning", ",", ";")
+  after <- c(low, "end", "group", "order", "union", "except", "intersect", "=", "==", "<>", "!=", "is", "in", "like", "glob", "match", "regexp", "isnull", "notnull", "collate", "escape")
+  repeat {
+    plain <- .dm_plain_sql(expression)
+    at <- gregexpr("[\\p{L}_][\\p{L}\\p{N}_$]*|[0-9.]+|==|<>|!=|<=|>=|<<|>>|[|]{2}|[^\\s]", plain, perl = TRUE)[[1]]
+    word <- tolower(substring(plain, at, at + attr(at, "match.length") - 1))
+    # A value ends before the operator, or before its NOT; else regexp is the function.
+    value <- function(k) k > 0 && (grepl("^([\\p{L}_].*|[0-9.]+|[')\\]])$", word[k], perl = TRUE) && !(word[k] %in% setdiff(after, "end")))
+    here <- 0
+    for (k in which(word == "regexp")) if (value(k - 1) || (k > 1 && word[k - 1] == "not" && value(k - 2))) { here <- k; break }
+    if (!here) return(expression)
+    not <- word[here - 1] == "not"
+    left <- right <- 0
+    depth <- 0
+    for (k in rev(seq_len(here - 1 - not))) {
+      if (word[k] %in% c(")", "end")) depth <- depth + 1
+      else if (depth && word[k] %in% c("(", "case")) depth <- depth - 1
+      else if (!depth && word[k] %in% c(low, "(")) { left <- k; break }
+    }
+    right <- length(word) + 1
+    for (k in seq_along(word)[-seq_len(here)]) {
+      if (word[k] %in% c("(", "case")) depth <- depth + 1
+      else if (depth && word[k] %in% c(")", "end")) depth <- depth - 1
+      else if (!depth && word[k] %in% c(after, ")")) { right <- k; break }
+    }
+    last <- at + attr(at, "match.length") - 1
+    from <- if (left) last[left] + 1 else 1
+    to <- if (right > length(word)) nchar(expression) else at[right] - 1
+    a <- substr(expression, from, at[here - not] - 1)
+    b <- substr(expression, last[here] + 1, to)
+    expression <- paste0(substr(expression, 1, from - 1), if (not) " (not " else " (", "regexp(", b, "\n, ", a, "\n)) ", substring(expression, to + 1))
+  }
+}
+# The app's own functions in an expression (dm_lower(x) and the like), which this SQLite lacks: each is counted by its twin in R, the
+# innermost first, and its answers stand in a column of their own that the expression then names.
+.dm_own_calls <- function(con, expression) {
+  expression <- .dm_regexp_calls(expression)
+  plain <- .dm_plain_sql(expression)
+  at <- regexpr("(?i)(?<![\\w.])(?:dm_\\w+|regexp(?:_replace)?)\\s*\\(", plain, perl = TRUE)
+  if (at < 0) return(expression)
+  open <- at + attr(at, "match.length") - 1
+  name <- tolower(trimws(substr(plain, at, open - 1)))
+  chars <- strsplit(substring(plain, open), "")[[1]]
+  depth <- cumsum(chars == "(") - cumsum(chars == ")")
+  end <- match(0, depth)
+  own <- .dm_twins[[name]]
+  if (is.null(own)) stop(.dm_msg("sql.apponly", name), call. = FALSE)
+  if (is.na(end)) return(expression)
+  cuts <- open - 1 + c(1, which(chars == "," & depth == 1 & seq_along(chars) < end), end)
+  args <- substring(expression, cuts[-length(cuts)] + 1, cuts[-1] - 1)
+  cells <- lapply(args[nzchar(trimws(args))], function(a) .dm_cells(con, .dm_own_calls(con, a)))
+  column <- paste0("__", basename(tempfile("dm")))
+  DBI::dbExecute(con, paste0("alter table data add column ", column))
+  value <- .dm_twin(own, cells)
+  DBI::dbExecute(con, paste0("update data set ", column, " = ? where rowid = ?"), params = list(as.vector(value), seq_along(value)))
+  # A text among numbers, which a column of R's has no room for.
+  own_text <- attr(value, "text", exact = TRUE)
+  if (any(!is.na(own_text))) DBI::dbExecute(con, paste0("update data set ", column, " = ? where rowid = ?"), params = list(own_text[!is.na(own_text)], which(!is.na(own_text))))
+  .dm_own_calls(con, paste0(substr(expression, 1, at - 1), column, substring(expression, open + end)))
+}
+# A twin's answer for every row. Its first arguments are columns, as text (a number as it is written: 40) with what they are in $k and $n;
+# the rest are choices, one text each or NULL, so rows that choose the same are counted together.
+.dm_twin <- function(own, cells) {
+  text <- lapply(cells, function(x) { v <- as.character(x$t); real <- x$k %in% "real"; v[real] <- dm_plain(as.numeric(x$n[real])); v })
+  rows <- length(text[[1]])
+  columns <- seq_len(min(own$columns, length(cells)))
+  chosen <- text[-columns]
+  groups <- if (length(chosen)) split(seq_len(rows), do.call(paste, c(lapply(chosen, function(x) ifelse(is.na(x), "-", paste0("=", x))), sep = "\r"))) else list(seq_len(rows))
+  out <- texts <- NULL
+  for (i in groups) {
+    given <- lapply(columns, function(k) structure(text[[k]][i], k = cells[[k]]$k[i], n = cells[[k]]$n[i]))
+    v <- do.call(own$count, c(given, lapply(chosen, function(x) if (is.na(x[i[1]])) NULL else x[i[1]])))
+    if (!is.null(attr(v, "text", exact = TRUE))) { if (is.null(texts)) texts <- rep(NA_character_, rows); texts[i] <- attr(v, "text", exact = TRUE) }
+    v <- if (is.character(v)) as.vector(v) else as.numeric(v)
+    if (is.null(out)) out <- rep(v[NA_integer_], rows)
+    out[i] <- v
+  }
+  if (is.null(out)) character() else structure(out, text = texts)
+}
+.dm_twins <- local({
+  twin <- function(columns, count) list(columns = columns, count = count)
+  bare <- function(x) as.vector(x)
+  whole <- function(x, other = 0L) { v <- suppressWarnings(as.integer(x)); if (length(v) && !is.na(v)) v else other }
+  number <- function(x) suppressWarnings(as.numeric(bare(x)))
+  # A regular expression with the app's flags.
+  rx <- function(pattern, flags = NULL) { f <- if (is.null(flags)) "" else flags; stringr::regex(pattern, ignore_case = grepl("i", f), multiline = grepl("m", f), dotall = grepl("s", f)) }
+  group <- function(m, g) { g <- if (is.null(g)) "0" else g; k <- if (grepl("^[0-9]+$", g)) as.integer(g) + 1 else match(g, colnames(m)); if (is.na(k) || k > ncol(m)) rep(NA_character_, nrow(m)) else unname(m[, k]) }
+  parts <- function(x) as.POSIXlt(dm_as(bare(x), "datetime"), tz = "UTC")
+  list(
+    dm_period = twin(1, function(x, frequency = NULL) dm_period(bare(x), if (is.null(frequency)) "auto" else frequency)),
+    dm_period_date = twin(1, function(x) dm_period_date(bare(x))),
+    dm_period_shift = twin(1, function(x, years = NULL) { p <- dm_period(bare(x)); ifelse(is.na(p), NA_character_, paste0(as.integer(substr(p, 1, 4)) + whole(years), substring(p, 5))) }),
+    dm_logistic = twin(1, function(x) 1 / (1 + exp(-number(x)))),
+    # A text that is no number stays the text it is.
+    dm_round = twin(1, function(x, decimals = NULL, how = NULL) {
+      s <- bare(x)
+      n <- ifelse(grepl("^\\s*([+-]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][+-]?[0-9]+)?|0[xX][0-9a-fA-F]+)\\s*$", s), number(x), ifelse(grepl("^\\s+$", s), 0, NA_real_))
+      n[!is.finite(n)] <- NA
+      structure(dm_round(n, max(-10, min(10, whole(decimals))), if (is.null(how)) "round" else how), text = ifelse(is.na(n) & nzchar(s), s, NA_character_))
+    }),
+    dm_pad = twin(1, function(x, length, fill = NULL, side = NULL) {
+      x <- bare(x)
+      more <- strrep(substr(if (is.null(fill)) "0" else fill, 1, 1), pmax(0, max(1, min(100, whole(length, 1L))) - nchar(x)))
+      ifelse(is.na(x), NA_character_, if (identical(side, "right")) paste0(x, more) else paste0(more, x))
+    }),
+    dm_date_part = twin(1, function(x, part) {
+      d <- parts(x)
+      switch(part, year = d$year + 1900, quarter = d$mon %/% 3 + 1, month = d$mon + 1, week = as.integer(format(d, "%V")), weekday = ifelse(d$wday == 0, 7, d$wday), day = d$mday, dayofyear = d$yday + 1, yearmonth = format(d, "%Y-%m"), hour = d$hour, rep(NA_real_, length(x)))
+    }),
+    dm_date_diff = twin(2, function(from, to, unit = NULL) dm_date_diff(bare(from), bare(to), if (is.null(unit)) "days" else unit)),
+    dm_mask = twin(1, function(x, start = NULL, end = NULL, ch = NULL) dm_mask(bare(x), whole(start), whole(end), if (is.null(ch)) "*" else substr(ch, 1, 1))),
+    dm_replace = twin(1, function(x, find = NULL, to = NULL, any_case = NULL) {
+      if (is.null(find) || !nzchar(find)) return(bare(x))
+      gsub(paste0("\\Q", gsub("\\E", "\\E\\\\E\\Q", find, fixed = TRUE), "\\E"), gsub("\\", "\\\\", if (is.null(to)) "" else to, fixed = TRUE), bare(x), perl = TRUE, ignore.case = whole(any_case) != 0)
+    }),
+    dm_upper = twin(1, function(x) toupper(bare(x))),
+    dm_lower = twin(1, function(x) tolower(bare(x))),
+    dm_title = twin(1, function(x) dm_title(bare(x))),
+    dm_squish = twin(1, function(x) gsub("^ | $", "", gsub("(*UCP)\\s+", " ", bare(x), perl = TRUE))),
+    dm_fix_encoding = twin(1, function(x) dm_fix_encoding(bare(x))),
+    dm_shape = twin(1, function(x, collapse = NULL) {
+      v <- gsub("(?!A)\\p{L}", "a", gsub("\\p{Lu}", "A", gsub("\\p{Nd}", "9", bare(x), perl = TRUE), perl = TRUE), perl = TRUE)
+      if (whole(collapse)) gsub("([Aa9])\\1+", "\\1+", v, perl = TRUE) else v
+    }),
+    dm_parse_number = twin(1, function(x, decimal = NULL) ifelse(attr(x, "k") %in% c("integer", "real"), attr(x, "n"), .dm_number(bare(x), if (is.null(decimal)) "auto" else decimal))),
+    dm_parse_date = twin(1, function(x, pattern = NULL) substr(.dm_moment(bare(x), pattern), 1, 10)),
+    dm_parse_datetime = twin(1, function(x, pattern = NULL) .dm_moment(bare(x), pattern)),
+    dm_parse_bool = twin(1, function(x) ifelse(attr(x, "k") %in% c("integer", "real"), attr(x, "n") != 0, dm_as(bare(x), "boolean"))),
+    dm_zone = twin(1, function(x) .dm_zone(bare(x))),
+    dm_in_zone = twin(1, function(x, zone) .dm_in_zone(bare(x), zone)),
+    # What does not read as a pattern matches nothing, and replaces nothing.
+    regexp = twin(2, function(pattern, x) vapply(seq_along(x), function(i) !is.na(pattern[i]) && isTRUE(tryCatch(stringr::str_detect(bare(x)[i], rx(pattern[i])), error = function(e) FALSE)), logical(1))),
+    regexp_replace = twin(1, function(x, pattern = NULL, to = NULL, flags = NULL) {
+      flags <- if (is.null(flags)) "g" else flags
+      pattern <- if (is.null(pattern)) "null" else pattern
+      tryCatch({
+        count <- ncol(stringr::str_match("", rx(pattern, flags))) - 1
+        to <- if (is.null(to)) "" else gsub("\\", "\\\\", to, fixed = TRUE)
+        # The app's $$, $&, $1 and $<name> as they are written here; a $ that means nothing is a $.
+        signs <- gregexpr("[$]([$&]|[0-9]{1,2}|<[^>]*>)?", to)
+        regmatches(to, signs) <- lapply(regmatches(to, signs), function(m) vapply(m, function(v) {
+          k <- substring(v, 2)
+          if (k == "&") return("$0")
+          if (k == "$") return("\\$")
+          if (startsWith(k, "<") && grepl("(?<", pattern, fixed = TRUE)) return(paste0("${", substr(k, 2, nchar(k) - 1), "}"))
+          if (grepl("^[0-9]+$", k)) for (d in unique(c(nchar(k), 1))) { g <- as.integer(substr(k, 1, d)); if (g >= 1 && g <= count) return(paste0("$", g, if (d < nchar(k)) paste0("\\", substring(k, d + 1)))) }
+          paste0("\\$", k)
+        }, "", USE.NAMES = FALSE))
+        swap <- if (grepl("g", flags)) stringi::stri_replace_all_regex else stringi::stri_replace_first_regex
+        swap(bare(x), pattern, to, opts_regex = stringi::stri_opts_regex(case_insensitive = grepl("i", flags), multiline = grepl("m", flags), dotall = grepl("s", flags)))
+      }, error = function(e) bare(x))
+    }),
+    dm_regex_test = twin(1, function(x, pattern = NULL, flags = NULL) if (is.null(pattern)) rep(NA_real_, length(x)) else stringr::str_detect(bare(x), rx(pattern, flags))),
+    dm_regex_extract = twin(1, function(x, pattern = NULL, g = NULL, flags = NULL) if (is.null(pattern)) rep(NA_character_, length(x)) else group(stringr::str_match(bare(x), rx(pattern, flags)), g)),
+    dm_regex_all = twin(1, function(x, pattern = NULL, g = NULL, sep = NULL, flags = NULL) {
+      if (is.null(pattern)) return(rep(NA_character_, length(x)))
+      vapply(stringr::str_match_all(bare(x), rx(pattern, flags)), function(m) { v <- group(m, g); v <- v[!is.na(v) & nzchar(v)]; if (length(v)) paste(v, collapse = if (is.null(sep)) ", " else sep) else NA_character_ }, character(1))
+    }),
+    dm_regex_count = twin(1, function(x, pattern = NULL, flags = NULL) if (is.null(pattern)) rep(NA_real_, length(x)) else ifelse(is.na(x), NA, vapply(stringr::str_extract_all(bare(x), rx(pattern, flags)), function(m) sum(nzchar(m)), numeric(1)))),
+    dm_regex_split = twin(1, function(x, pattern = NULL, part = NULL, most = NULL, flags = NULL) {
+      if (is.null(pattern)) return(rep(NA_character_, length(x)))
+      vapply(stringr::str_split(bare(x), rx(pattern, flags), n = if (whole(most) > 0) whole(most) else Inf), function(m) m[max(1, whole(part, 1L))], character(1))
+    })
+  )
+})
 
 .dm_number <- function(s, decimal = "auto") {
   s <- trimws(s)
@@ -768,6 +969,33 @@ dm_sql <- function(df, expression, type = "boolean") {
     n <- if (grepl("^[0-9]+([.][0-9]+)?$", v)) as.numeric(v) else NA
     if (!is.na(n) && n > 20000 && n < 80000) format(as.Date("1899-12-30") + round(n), "%Y-%m-%d 00:00:00") else NA_character_
   }, character(1), USE.NAMES = FALSE)
+}
+
+# The zone a time is written with ("UTC", "+02:00" or ""), and the same instant by the clock of another; other text is left as it is.
+.dm_zoned <- "^([0-9]{4}-[0-9]{2}-[0-9]{2})[T ]([0-9]{2}:[0-9]{2})(:[0-9]{2})?([.][0-9]+)?(Z|([+-][0-9]{2}):?([0-9]{2}))$"
+.dm_zone <- function(x) {
+  s <- trimws(x)
+  has <- grepl(.dm_zoned, s)
+  zone <- ifelse(has & !grepl("Z$", s), sub(.dm_zoned, "\\6:\\7", s), "UTC")
+  ifelse(has, ifelse(zone %in% c("+00:00", "-00:00"), "UTC", zone), "")
+}
+.dm_in_zone <- function(x, zone) {
+  own <- .dm_zone(x)
+  seconds <- function(z) ifelse(z == "UTC", 0, ifelse(startsWith(z, "-"), -60, 60) * (60 * as.numeric(substr(sub("UTC", "+00:00", z), 2, 3)) + as.numeric(substr(sub("UTC", "+00:00", z), 5, 6))))
+  s <- trimws(x)
+  time <- as.POSIXct(paste0(sub(.dm_zoned, "\\1 \\2", s), ifelse(nzchar(sub(.dm_zoned, "\\3", s)), sub(.dm_zoned, "\\3", s), ":00")), format = "%Y-%m-%d %H:%M:%S", tz = "UTC")
+  ifelse(own %in% c("", zone) | is.na(time), x, format(time + seconds(zone) - seconds(own), "%Y-%m-%d %H:%M:%S", tz = "UTC"))
+}
+# Times written with zones as the same instants in one of them, as the app reads a column: UTC when all are, else the first offset.
+# The column's description says which, in the words of `says`, where {zone} stands for it.
+dm_one_zone <- function(x, says = NULL) {
+  if (.dm_type_of(x) != "text") return(x)
+  zones <- setdiff(.dm_zone(as.character(x)), c("", NA))
+  if (!length(zones)) return(x)
+  zone <- c(setdiff(zones, "UTC"), "UTC")[1]
+  out <- dm_keep(.dm_in_zone(as.character(x), zone), x)
+  if (!is.null(says)) attr(out, "description") <- paste(c(attr(out, "description", exact = TRUE), sub("{zone}", zone, says, fixed = TRUE)), collapse = " ")
+  out
 }
 
 # A column as another type: text, number, integer, date, datetime or boolean. What the type cannot hold becomes NA.
@@ -821,7 +1049,7 @@ dm_longer <- function(df, columns, names_to, values_to) {
   out[[names_to]] <- rep(columns, each = nrow(df))
   out[[values_to]] <- do.call(c, values)
   row.names(out) <- NULL
-  out
+  dm_keep(out, df[setdiff(names(df), columns)])
 }
 # A column's values as column names, one row for each of the others: numbers are summed, of other values the last is taken.
 dm_wider <- function(df, names, values) {
@@ -838,7 +1066,7 @@ dm_wider <- function(df, names, values) {
   for (k in sort(unique(key), method = "radix")) out[[k]] <- do.call(c, lapply(unique(row), function(r) one(which(row == r & key %in% k))))
   if (ncol(keep)) out <- out[do.call(order, c(unname(as.list(out[base::names(keep)])), list(na.last = FALSE, method = "radix"))), , drop = FALSE]
   row.names(out) <- NULL
-  out
+  dm_keep(out, keep)
 }
 # Values around their mean in standard deviations, or from 0 to 1; 0 for all when they are the same.
 dm_standard <- function(x, method = "zscore") {
@@ -934,6 +1162,15 @@ dm_date_diff <- function(from, to, unit = "days") {
   clock <- function(d) d$hour * 3600 + d$min * 60 + d$sec
   months <- (hi$year - lo$year) * 12 + hi$mon - lo$mon - (hi$mday < lo$mday | (hi$mday == lo$mday & clock(hi) < clock(lo)))
   as.integer(ifelse(days >= 0, 1, -1) * if (unit == "years") floor(months / 12) else months)
+}
+# Every character but the first and the last few, spaces and / . + - as a sign.
+dm_mask <- function(x, keep_start = 0, keep_end = 0, ch = "*") {
+  vapply(dm_as(x, "text"), function(s) {
+    if (is.na(s)) return(NA_character_)
+    chars <- strsplit(s, "")[[1]]
+    i <- seq_along(chars)
+    paste0(ifelse(i <= keep_start | i > length(chars) - keep_end | grepl("[[:space:]/.+-]", chars), chars, ch), collapse = "")
+  }, "", USE.NAMES = FALSE)
 }
 dm_title <- function(x) gsub("(^|[\\s\\-/(])(\\p{L})", "\\1\\U\\2", tolower(x), perl = TRUE)
 # Text whose UTF-8 was read as Windows-1252, made right again; other text is left as it is.

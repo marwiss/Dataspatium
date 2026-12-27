@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/permit-review-card', ['ui/base', 'data/model-diff', 'ui/bearbeta/compare-progress', 'data/datasets', 'data/dataset-files', 'ui/kinds/permit-decision', 'ui/kinds/permit-request', 'ui/kinds/permit-time', 'ui/sign-in'], (base, modelDiff, compareProgress, datasets, dsFiles, permitDecision, permitRequest, permitTime, signIn) => {
+  D.define('ui/kinds/permit-review-card', ['ui/base', 'data/model-diff', 'ui/bearbeta/compare-progress', 'data/datasets', 'data/dataset-files', 'ui/kinds/permit-decision', 'ui/kinds/permit-request', 'ui/kinds/permit-time', 'ui/sign-in', 'data/permit-tried'], (base, modelDiff, compareProgress, datasets, dsFiles, permitDecision, permitRequest, permitTime, signIn, permitTried) => {
     const { h, t, i18n, replace } = base;
     const OUTCOMES = ['komplettering', 'beviljat', 'avslag', 'avvisning'];
     /** Elements named per list. */
@@ -43,7 +43,12 @@
       if (!isReceived(ds)) return null;
       const { ui } = ctx;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'permit-review' }); const progress = compareProgress.create();
-      const st = { permit: ds.source.permit, attachments: /** @type {any[]} */ ([]), earlier: /** @type {any[]|null} */ (null), against: '', busy: false, diff: /** @type {any} */ (null), moved: /** @type {{plan: number, height: number|null}|null} */ (null), error: '', saved: false, sending: false, noCase: false, serverError: '', serverNote: '', asked: '' };
+      const st = { permit: ds.source.permit, attachments: /** @type {any[]} */ ([]), earlier: /** @type {any[]|null} */ (null), against: '', busy: false, diff: /** @type {any} */ (null), moved: /** @type {{plan: number, height: number|null}|null} */ (null), error: '', saved: false, sending: false, noCase: false, serverError: '', serverNote: '', asked: '',
+        /** What this app has tried on this computer, and not only what the dataset's file says (data/permit-tried); null until it is read. @type {{files: boolean, decision: boolean}|null} */ tried: null };
+      /** The decision that was saved here. */
+      const decidedHere = () => (st.tried && st.tried.decision && st.permit.decision) || null;
+      /** What was tried here, read once; what the person presses before it is known waits for it. @type {Promise<void>} */
+      const known = permitTried.of(ds).catch((err) => { D.log('permit-review', err); return { files: false, decision: false }; }).then((got) => { st.tried = got; showDecision(); });
       async function load() {
         try { st.attachments = await dsFiles.list(ds.id, 'bilaga'); } catch (err) { D.log('permit-review', err); }
         try {
@@ -51,7 +56,9 @@
           st.earlier = all.filter((d) => d.id !== ds.id && isReceived(d)).sort((a, b) => String(b.source.permit.received).localeCompare(String(a.source.permit.received)));
           if (!st.against && st.earlier.length) st.against = st.earlier[0].id;
         } catch (err) { st.earlier = []; D.log('permit-review', err); }
-        mark(ds.id, 'receive', { ok: !!st.permit.ok });
+        await known;
+        if (st.tried.files) mark(ds.id, 'receive', { ok: !!st.permit.ok });
+        timing.draw();
         draw();
       }
       async function save(a) {
@@ -74,12 +81,13 @@
       }
       /** *Spara beslutet*: without a case number it is asked for first, and saved without one when the person says so (G518). */
       async function press(anyway) {
+        await known;
         if (!anyway && !String(fields.caseNumber.value || '').trim()) { st.noCase = true; draw(); fields.caseNumber.focus(); return; }
         await decide(decisionOf());
       }
       /** The decision as it stands in the fields. */
       function decisionOf() {
-        const had = st.permit.decision || {};
+        const had = decidedHere() || {};
         const decision = { caseNumber: String(fields.caseNumber.value || '').trim().slice(0, 80), outcome: OUTCOMES.includes(fields.outcome.value) ? fields.outcome.value : OUTCOMES[0],
           date: String(fields.date.value || '').trim().slice(0, 10), note: String(fields.note.value || '').trim().slice(0, 2000), at: new Date().toISOString() };
         const authority = fields.authority ? String(fields.authority.value || '').trim().slice(0, 200) : String(had.authority || '');
@@ -89,6 +97,8 @@
       async function decide(decision) {
         st.noCase = false;
         await keep({ decision });
+        await permitTried.note(ds.id, st.permit, 'decision');
+        st.tried = { files: !!(st.tried && st.tried.files), decision: true };
         timing.draw();
         st.saved = true; st.serverError = ''; st.serverNote = '';
         mark(ds.id, 'decision', { ok: decision.outcome === 'beviljat' ? true : decision.outcome === 'komplettering' ? null : false });
@@ -114,6 +124,7 @@
         st.sending = true; st.noCase = false; st.serverError = ''; st.serverNote = ''; draw();
         let out = /** @type {any} */ (null);
         try {
+          await known;
           const decision = decisionOf();
           out = await permitDecision.write(ds, decision);
           if (out) {
@@ -127,19 +138,23 @@
       async function askForMore() {
         st.asked = '';
         try {
-          const made = await permitRequest.open(ctx, ds, { permit: st.permit, time: timing.days(), note: fields.note.value, caseNumber: fields.caseNumber.value, date: fields.date.value, authority: fields.authority ? fields.authority.value : '' });
+          await known;
+          const made = await permitRequest.open(ctx, ds, { permit: st.tried && st.tried.files ? st.permit : Object.assign({}, st.permit, { files: [], missing: [] }), time: timing.days(), note: fields.note.value, caseNumber: fields.caseNumber.value, date: fields.date.value, authority: fields.authority ? fields.authority.value : '' });
           if (made) { st.asked = t('completion.saved', { name: made.name }); await timing.set({ received: made.received, changed: made.changed, order: made.order, completed: '' }); }
         } catch (err) { st.error = String((err && err.message) || err); D.log('permit-review', err); }
         draw();
       }
       /** The package's files: all as listed, or each that is not, and the files nobody listed. */
       function filesPart(p) {
+        if (!st.tried) return null;
         const bad = (p.files || []).filter((f) => !f.ok);
         const rows = bad.map((f) => h('li', { class: 'dm-small dm-error', 'data-permit-review-file': f.path, text: t(f.missing ? 'permitreview.file.missing' : 'permitreview.file.changed', { path: f.path }) }))
           .concat((p.extra || []).map((x) => h('li', { class: 'dm-small dm-error', 'data-permit-review-extra': x, text: t('permitreview.file.extra', { path: x }) })));
-        return h('div', { class: 'dm-stack-xs', 'data-permit-review-files': p.ok ? 'ok' : 'fail' },
-          h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: t('permitreview.files') }), h('dm-badge', { text: t(p.ok ? 'permitreview.files.ok' : 'permitreview.files.fail'), kind: p.ok ? 'ok' : 'error' })),
-          h('p', { class: 'dm-small', text: p.ok ? t('permitreview.files.all', { n: (p.files || []).length }) : t('permitreview.files.some', { n: bad.length + (p.extra || []).length }) }),
+        return h('div', { class: 'dm-stack-xs', 'data-permit-review-files': !st.tried.files ? 'untried' : p.ok ? 'ok' : 'fail' },
+          h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: t('permitreview.files') }), h('dm-badge', st.tried.files ? { text: t(p.ok ? 'permitreview.files.ok' : 'permitreview.files.fail'), kind: p.ok ? 'ok' : 'error' } : { text: t('permitreview.files.untried'), kind: 'warn' })),
+          st.tried.files ? null : h('p', { class: 'dm-warn dm-small', 'data-permit-review-untried': '', text: t('permitreview.untried') }),
+          st.tried.files ? null : h('p', { class: 'dm-small', text: t(p.ok ? 'permitreview.untried.ok' : 'permitreview.untried.fail') }),
+          !st.tried.files ? null : h('p', { class: 'dm-small', text: p.ok ? t('permitreview.files.all', { n: (p.files || []).length }) : t('permitreview.files.some', { n: bad.length + (p.extra || []).length }) }),
           rows.length ? h('ul', { class: 'dm-stack-xs' }, rows) : null,
           (p.missing || []).map((m) => h('p', { class: m.part === 'drawings' ? 'dm-warn dm-small' : 'dm-help dm-small', 'data-permit-review-lacks': m.part, text: t('permitreview.lacks.' + m.part) + (m.why ? ' ' + t('permitpkg.why', { message: m.why }) : '') })));
       }
@@ -173,26 +188,30 @@
        * or saves stays, with the focus. The committee's field is shown when the model is a version on a server.
        */
       const fields = (() => {
-        const d = st.permit.decision || {};
         const caseNumber = /** @type {any} */ (h('dm-input', { label: t('permitreview.case'), 'data-permit-review-case': '' }));
-        caseNumber.value = d.caseNumber || '';
         const outcome = /** @type {any} */ (h('dm-select', { label: t('permitreview.outcome'), 'data-permit-review-outcome': '' }));
         outcome.options = OUTCOMES.map((o) => ({ value: o, label: t('permitreview.outcome.' + o) }));
-        outcome.value = d.outcome || OUTCOMES[0];
+        outcome.value = OUTCOMES[0];
         const date = /** @type {any} */ (h('dm-input', { type: 'date', label: t('permitreview.date'), 'data-permit-review-date': '' }));
-        date.value = d.date || D.require('ui/i18n').formatDate();
+        date.value = D.require('ui/i18n').formatDate();
         const note = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '2', label: t('permitreview.note'), 'data-permit-review-note': '' }));
-        note.value = d.note || '';
         // The order to complete the application is offered while that is the outcome chosen (an application's, 9 kap. 91 § PBL).
         outcome.addEventListener('change', () => draw());
         return { caseNumber, outcome, date, note, authority: /** @type {any} */ (null) };
       })();
-      const timing = permitTime.section(st.permit, (time) => keep({ time }), () => { const d = st.permit.decision; return d && d.outcome !== 'komplettering' && d.date ? d.date : i18n.formatDate(); });
-      const parts = { attachments: h('div', { class: 'dm-row-wrap' }), changes: h('div', { class: 'dm-stack-xs' }), decided: h('div', { class: 'dm-stack-xs' }) };
+      const blank = { caseNumber: '', outcome: fields.outcome.value, date: fields.date.value, note: '' };
+      /** The decision saved here in its fields, but for what the person has written meanwhile; one that only the file tells of is no start for ours. */
+      function showDecision() {
+        const d = decidedHere(); if (!d) return;
+        for (const [k, v] of Object.entries(blank)) if (d[k] && String(fields[k].value || '') === v) fields[k].value = d[k];
+        if (fields.authority && d.authority && !String(fields.authority.value || '')) fields.authority.value = d.authority;
+      }
+      const timing = permitTime.section(st.permit, (time) => keep({ time }), () => { const d = decidedHere(); return d && d.outcome !== 'komplettering' && d.date ? d.date : i18n.formatDate(); });
+      const parts = { files: h('div', {}), attachments: h('div', { class: 'dm-row-wrap' }), changes: h('div', { class: 'dm-stack-xs' }), decided: h('div', { class: 'dm-stack-xs' }) };
       const fill = (part, children) => { const list = children.filter(Boolean); replace(part, ...list); part.hidden = !list.length; };
       /** What follows the decision's fields: the buttons and what was kept and written. */
       function decidedPart(p) {
-        const d = p.decision || {};
+        const d = decidedHere() || {}; const claimed = st.tried && !st.tried.decision && p.decision && p.decision.outcome ? p.decision : null;
         const server = permitDecision.onServer(ds);
         if (server && !fields.authority) {
           fields.authority = /** @type {any} */ (h('dm-input', { label: t('cde.decision.authority'), 'data-permit-review-authority': '' }));
@@ -207,6 +226,7 @@
           fields.outcome.value === 'komplettering' ? h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('completion.open'), icon: 'file-text', size: 'sm', title: t('completion.open.hint'), 'data-permit-review-request': '', onClick: askForMore })) : null,
           fields.outcome.value === 'avvisning' ? h('p', { class: 'dm-help dm-small', 'data-permit-review-dismiss': '', text: t('permitreview.dismiss.help') + (server ? ' ' + t('permitreview.dismiss.server') : '') }) : null,
           st.asked ? h('p', { class: 'dm-help dm-small', 'data-permit-review-requested': '', text: st.asked }) : null,
+          claimed ? h('p', { class: 'dm-warn dm-small', 'data-permit-review-claimed': '', text: t('permitreview.decided.claimed', { facts: t('permitreview.decided', { outcome: OUTCOMES.includes(claimed.outcome) ? t('permitreview.outcome.' + claimed.outcome) : String(claimed.outcome).slice(0, 80), case: String(claimed.caseNumber || t('permitreview.decided.nocase')).slice(0, 80), date: String(claimed.date || '–').slice(0, 10) }) }) + (claimed.server ? ' ' + t('permitreview.decided.claimed.server') : '') }) : null,
           d.at ? h('p', { class: 'dm-help dm-xs', 'data-permit-review-decided': d.outcome, text: t('permitreview.decided', { outcome: t('permitreview.outcome.' + d.outcome), case: d.caseNumber || t('permitreview.decided.nocase'), date: d.date || '–' }) }) : null,
           d.at && d.outcome === 'beviljat' ? h('p', { class: 'dm-help dm-xs', 'data-permit-review-next': '', text: t(p.kind === 'notice' ? 'permitreview.next.notice' : 'permitreview.next') }) : null,
           server && fields.outcome.value !== 'avvisning' ? h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('permitreview.server.write'), icon: 'upload', size: 'sm', loading: st.sending, title: t('permitreview.server.write.hint'), 'data-permit-review-server': '', onClick: signIn.onPress(ds.source.cde.connectorId, () => decideOnServer()) })) : null,
@@ -217,6 +237,7 @@
       }
       /** What the card has read or done since it was made; the decision's fields are left as they are. */
       function draw() {
+        fill(parts.files, [filesPart(st.permit)]);
         fill(parts.attachments, st.attachments.map((a) => ui.button({ label: a.name.split('/').pop(), icon: 'download', size: 'sm', variant: 'ghost', title: t('permitreview.attachment.hint'), 'data-permit-review-attachment': a.name, onClick: () => save(a).catch((err) => D.require('ui/overlays').failed(null, err)) })));
         fill(parts.changes, [changesPart()]);
         fill(parts.decided, decidedPart(st.permit));
@@ -229,8 +250,9 @@
           h('h3', { text: t('permitreview.title') }),
           h('p', { class: 'dm-help', text: t('permitreview.help') }),
           h('p', { class: 'dm-small', 'data-permit-review-facts': '', text: t('permitreview.facts', { kind: t('permitreview.kind.' + p.kind), model: p.model || ds.name, made: p.made || '–', received: String(p.received || '').slice(0, 10) }) }),
-          filesPart(p),
+          parts.files,
           h('p', { class: 'dm-small', 'data-permit-review-ready': p.ready ? 'true' : reported ? 'false' : 'none', text: t(p.ready ? 'permitreview.ready.yes' : reported ? 'permitreview.ready.no' : 'permitreview.ready.none') }),
+          h('p', { class: 'dm-help dm-small', 'data-permit-review-own': '', text: t('permitreview.own') }),
           parts.attachments,
           h('p', { class: 'dm-help dm-small', text: t('permitreview.same') }),
           h('strong', { class: 'dm-small', text: t('permitreview.changes') }),

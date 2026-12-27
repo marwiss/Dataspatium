@@ -95,9 +95,9 @@
         const period = `df[[${rstr(p.period)}]]`; const by = rnames([p.period].concat(list(p.groups)));
         // The last value is the one of the latest period, taken before the periods become the coarser ones.
         const fn = p.how === 'last' ? 'dplyr::first(.x)' : `if (all(is.na(.x))) NA else ${p.how}(.x, na.rm = TRUE)`;
-        return (p.how === 'last' ? `df <- df[order(dm_period(${period}), decreasing = TRUE, method = "radix"), , drop = FALSE]\n` : '') + `${period} <- dm_period(${period}, ${rstr(p.to)})
+        return 'before <- df\n' + (p.how === 'last' ? `df <- df[order(dm_period(${period}), decreasing = TRUE, method = "radix"), , drop = FALSE]\n` : '') + `${period} <- dm_period(${period}, ${rstr(p.to)})
 df <- df[!is.na(${period}), , drop = FALSE] |> dplyr::group_by(dplyr::across(dplyr::all_of(${by}))) |> dplyr::summarise(dplyr::across(dplyr::all_of(${rnames(list(p.columns))}), ~ ${fn}), .groups = "drop") |> as.data.frame()
-df <- df[do.call(order, c(unname(as.list(df[${by}])), list(na.last = FALSE, method = "radix"))), , drop = FALSE]
+df <- df[do.call(order, c(unname(as.list(df[${by}])), list(na.last = FALSE, method = "radix"))), , drop = FALSE] |> dm_keep(before)
 row.names(df) <- NULL`;
       },
     });
@@ -143,7 +143,7 @@ row.names(df) <- NULL`;
         return addFrom(ctx, name, 'number', this.select(p), D.t('op.ts.index.description', { base }));
       },
       toSQL(p) { return sqlFrom(p.name, 'number', this.select(p)); },
-      toR: (p) => rcolumn(p.name, list(p.groups), `${rdata(p.column)} * 100 / dplyr::na_if(mean(${rdata(p.column)}[startsWith(dm_period(${rdata(p.period)}), ${rstr(String(p.base).trim())})], na.rm = TRUE), 0)`),
+      toR: (p) => rcolumn(p.name, list(p.groups), `${rdata(p.column)} * 100 / dplyr::na_if(mean(${rdata(p.column)}[startsWith(dm_period(${rdata(p.period)}), ${rstr(String(p.base).trim())})], na.rm = TRUE), 0)`) + `\nattr(df$${rstr(p.name)}, "description") <- ${rstr(D.t('op.ts.index.description', { base: String(p.base).trim() }))}`,
     });
 
     define({

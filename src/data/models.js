@@ -126,7 +126,7 @@
         return { rows: await count(ctx) };
       },
       toSQL: (p) => [`ALTER TABLE data ADD COLUMN ${q(p.name)} REAL;`, `UPDATE data SET ${q(p.name)} = ${toSqlExpr(p.model)};`],
-      toR: (p) => `df[[${JSON.stringify(p.name)}]] <- ${toRExpr(p.model)}`,
+      toR: (p) => `df[[${JSON.stringify(p.name)}]] <- dm_bare(${toRExpr(p.model)})\nattr(df[[${JSON.stringify(p.name)}]], "description") <- ${JSON.stringify(D.t('predict.column.description', { name: p.model.name, formula: describe(p.model) }))}`,
     });
     async function count(ctx) { return Number((await ctx.engine.exec('select count(*) from data'))[0].values[0][0]); }
 
