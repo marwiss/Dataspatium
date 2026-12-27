@@ -1,0 +1,168 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * The R of a recipe counts as the steps do (P-3214): each operation runs on a small table in the app, its R runs on the same table in the
+ * app's own R, and the two tables are the same: columns, rows, their order and every value. An operation with R of its own is here, or is
+ * named with why it cannot be compared.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const datasets = D.require('data/datasets');
+  const recipes = D.require('data/recipes');
+  const ops = D.require('data/operations');
+  const codeSteps = D.require('data/code-steps');
+
+  // Ties, gaps, a group that is empty, Swedish letters, and an order that is not the rows' own.
+  const TABLE = {
+    columns: [['id', 'integer'], ['region', 'text'], ['yta', 'number'], ['antal', 'integer'], ['namn', 'text'], ['start', 'date'], ['slut', 'date'], ['ordning', 'integer'], ['datumtext', 'text']],
+    rows: [
+      [1, 'Norr', 10.5, 5, '  Åsa   Öberg ', '2024-01-31', '2024-02-29', 4, '2024-03-05'],
+      [2, 'Söder', 2.5, null, 'eva-lena EK', '2023-12-31', '2024-01-01', 1, '2024-01-15'],
+      [3, 'Norr', null, 7, null, null, '2024-05-05', 3, 'okänt'],
+      [4, null, 40, 7, 'eva-lena EK', '2020-02-29', '2024-02-28', 2, null],
+      [5, 'Söder', -2.5, 0, '', '2024-06-15', '2022-06-16', 7, '2024-02-01'],
+      [6, 'Norr', 30.25, 12, 'Per 12, 3 tr.', '2024-12-30', '2025-01-05', 6, '2023-11-30'],
+      [7, null, 0, 5, 'Örjan', '2021-01-03', null, null, '2024-01-02'],
+      [8, 'Söder', 30.25, -3, 'ÅSA', '2024-07-04', '2024-07-04', 5, '2024-12-24'],
+    ],
+  };
+  const SERIES = {
+    columns: [['serie', 'text'], ['period', 'text'], ['varde', 'number'], ['antal', 'integer']],
+    // Not in the order of time; one month is missing, one is there twice, one value is empty and one period is no period.
+    rows: [].concat(...['B', 'A'].map((s, k) => Array.from({ length: 27 }, (_, i) => { const m = 26 - i; return [s, `${2022 + Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, '0')}`, m === 9 ? null : Math.round((k * 50 + 100 + m * 2 + 10 * Math.sin(m)) * 100) / 100, m]; }).filter((r) => !(k && r[1] === '2022-05'))), [['A', '2022-03', 7, 1], ['A', 'okänt', 3, 2], [null, '2022-01', 4, 3]]),
+  };
+  const FULL = { columns: SERIES.columns, rows: [].concat(...['A', 'B'].map((s, k) => Array.from({ length: 24 }, (_, m) => [s, `${2022 + Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, '0')}`, k * 5 + m + (m % 12), m]))) };
+  const TEXTS = {
+    columns: [['a', 'text']],
+    rows: [['12,5'], ['1 234'], ['3.5'], ['-2,5'], ['2,5'], ['abc'], [''], [null], ['100000'], ['1.234,5']],
+  };
+  const DATES = { columns: [['a', 'text']], rows: [['2024-01-31'], ['31.12.2023'], ['5/2/2024'], ['20240229'], ['x'], [''], [null], ['2024-03-01 10:30'], ['2024-03-01T10:30:15']] };
+  const YES = { columns: [['a', 'text']], rows: [['ja'], ['NEJ'], ['x'], ['kanske'], [''], [null], ['1'], ['0']] };
+  const SPLIT = { columns: [['a', 'text']], rows: [['x;y;z'], ['x'], ['x;'], [''], [null], ['x;;z;q']] };
+  const WIDE = { columns: [['ort', 'text'], ['ar', 'text'], ['varde', 'integer'], ['not', 'text']].slice(0, 3), rows: [['Umeå', '2024', 1], ['Bor', '2023', 2], ['Umeå', '2024', 4], ['Bor', '2025', null], [null, '2023', 9], ['Umeå', '2023', null]] };
+  const BROKEN = { columns: [['a', 'text']], rows: [['Ã–rebro'], ['Örebro'], ['Ã…re – Ã¤r'], ['â‚¬ 5'], [null], ['Malmo']] };
+
+  /** The operation, its choices, and the table when it is another than TABLE; `label` tells two of an operation apart. */
+  const CASES = [
+    ['rename_column', { column: 'yta', name: 'area m²' }], ['set_label', { column: 'yta', label: 'Yta', description: 'Mätt', unit: 'm²' }], ['drop_columns', { columns: ['yta', 'namn'] }],
+    ['reorder_columns', { order: ['namn', 'id'] }], ['duplicate_column', { column: 'yta', name: 'kopia' }], ['clean_names', {}, { columns: [['Årets yta (m²)', 'number'], ['arets yta m', 'text'], ['2024', 'integer']], rows: [[1.5, 'a', 3]] }],
+    ['set_type', { column: 'a', type: 'number' }, TEXTS], ['set_type', { column: 'a', type: 'number', decimal: 'comma' }, TEXTS], ['set_type', { column: 'a', type: 'integer' }, TEXTS],
+    ['set_type', { column: 'a', type: 'date' }, DATES], ['set_type', { column: 'a', type: 'date', dateFormat: 'DD/MM/YYYY' }, DATES], ['set_type', { column: 'a', type: 'datetime' }, DATES], ['set_type', { column: 'a', type: 'boolean' }, YES],
+    ['set_type', { column: 'antal', type: 'text' }], ['set_type', { column: 'start', type: 'text' }], ['set_type', { column: 'yta', type: 'integer' }], ['set_type', { column: 'antal', type: 'boolean' }],
+    ['replace_text', { columns: ['namn'], find: 'a', replace: '$1\\', caseInsensitive: true }], ['replace_text', { columns: ['namn'], find: '(\\w+)-(\\w+)', replace: '$2 $1', regex: true }], ['replace_text', { columns: ['namn'], find: '.', replace: '' }],
+    ['trim', { columns: ['namn'], squish: true }], ['trim', { columns: ['namn'], squish: false }],
+    ['change_case', { columns: ['namn', 'region'], mode: 'upper' }], ['change_case', { columns: ['namn'], mode: 'lower' }], ['change_case', { columns: ['namn'], mode: 'title' }], ['fix_encoding', { columns: ['a'] }, BROKEN],
+    ['replace_value', { column: 'region', from: 'Norr', to: 'Norra' }], ['replace_value', { column: 'antal', from: '7', to: '8' }], ['replace_value', { column: 'namn', fromEmpty: true, to: 'okänd' }], ['replace_value', { column: 'antal', from: '5', toEmpty: true }], ['replace_value', { column: 'start', from: '2024-06-15', to: '2024-06-16' }],
+    ['fill_missing', { column: 'antal', mode: 'constant', value: '9' }], ['fill_missing', { column: 'region', mode: 'constant', value: 'Väst' }], ...['previous', 'next', 'mostcommon'].flatMap((mode) => ['region', 'namn', 'antal'].map((column) => ['fill_missing', { column, mode }])), ['fill_missing', { column: 'start', mode: 'previous' }],
+    ...['mean', 'median'].flatMap((mode) => ['yta', 'antal'].map((column) => ['fill_missing', { column, mode }])),
+    ['pseudonymize', { columns: ['namn', 'region'], method: 'mask', keepStart: 1, keepEnd: 1 }], ['pseudonymize', { columns: ['namn', 'antal'], method: 'sequence', prefix: 'P', length: 4 }],
+    ['edit_cell', { rowid: 3, column: 'yta', value: '12,5' }], ['edit_cell', { rowid: 3, column: 'antal', value: '' }], ['edit_cell', { rowid: 1, column: 'start', value: '2024-02-01' }],
+    ['add_row', { values: '{"region":"Väst","yta":"3.5","antal":4,"start":"2024-01-01"}' }], ['add_row', { values: '{}' }], ['delete_row', { rowid: 3 }],
+    ...["yta >= 10 and region = 'Norr'", 'region is null', "antal <> 7 or namn like 'eva%'"].flatMap((where) => [false, true].map((keep) => ['delete_rows', { where, keep }])), ['delete_rows', { where: 'a = \'x\'' }, SPLIT],
+    ['remove_duplicates', { columns: ['namn'], leaveBlank: true }], ['remove_duplicates', { columns: ['region'], leaveBlank: false }], ['remove_duplicates', { columns: [] }, { columns: [['a', 'text']], rows: [['x'], ['x'], [null], [null]] }],
+    ['add_column', { name: 'ny', type: 'number', expression: 'round(yta / 4.0, 1)' }], ['add_column', { name: 'ny', type: 'text', expression: "coalesce(region, 'ingen') || '-' || id" }], ['add_column', { name: 'ny', type: 'boolean', expression: 'yta > 10' }], ['add_column', { name: 'ny', type: 'integer', expression: 'antal / 2' }], ['add_column', { name: 'ny', type: 'date', expression: 'max(start, slut)' }],
+    ['combine_columns', { columns: ['region', 'antal', 'start'], separator: ' / ', name: 'ihop' }], ['split_column', { column: 'a', delimiter: ';', parts: 2 }, SPLIT], ['split_column', { column: 'a', delimiter: ';', parts: 3 }, SPLIT],
+    ['pivot_longer', { columns: ['yta', 'antal'], namesTo: 'matt', valuesTo: 'v' }], ['pivot_longer', { columns: ['yta', 'region'], namesTo: 'matt', valuesTo: 'v' }], ['pivot_wider', { names: 'ar', values: 'varde' }, WIDE],
+    ['round_numbers', { columns: ['yta', 'antal'], decimals: 0 }], ...['floor', 'ceil', 'trunc'].map((mode) => ['round_numbers', { columns: ['yta'], decimals: 1, mode }]), ['round_numbers', { columns: ['a'], decimals: 2 }, { columns: [['a', 'number']], rows: [[1.005], [-1.005], [2.675], [null], [123.455]] }],
+    ['pad_text', { columns: ['antal', 'region'], length: 6, fill: '0' }], ['pad_text', { columns: ['namn'], length: 6, fill: '*', side: 'right' }], ...['digits', 'letters', 'punct', 'spaces'].map((mode) => ['clean_chars', { columns: ['namn'], mode }]),
+    ['recode_values', { column: 'region', mapping: 'Norr = N\nSöder =' }], ['recode_values', { column: 'region', mapping: 'Norr = N', others: 'empty' }], ['recode_values', { column: 'antal', mapping: '5 = 50\n7 = 70' }], ['recode_values', { column: 'antal', mapping: '5 = fem' }],
+    ...['asc', 'desc'].flatMap((direction) => ['yta', 'namn', 'region'].map((column) => ['sort_rows', { column, direction }])),
+    ...['largest', 'smallest'].flatMap((which) => [undefined, 'region'].flatMap((group) => [['keep_top', { column: 'yta', count: 2, which, group }], ['keep_top', { column: 'namn', count: 3, which, group }]])),
+    ['remove_empty', { emptyRows: true, emptyColumns: true }, { columns: [['a', 'text'], ['b', 'integer'], ['c', 'text']], rows: [['x', 1, null], [' ', null, ''], [null, 2, null]] }],
+    ['substring', { column: 'namn', from: 'start', start: 3, length: 4, name: 'del' }], ['substring', { column: 'namn', from: 'end', length: 3, name: 'del' }], ['substring', { column: 'antal', from: 'start', start: 1, length: 1, name: 'del' }],
+    ...['year', 'quarter', 'month', 'week', 'weekday', 'day', 'dayofyear', 'yearmonth'].map((part) => ['date_part', { column: 'start', part, name: 'del' }]), ['date_part', { column: 'datumtext', part: 'month', name: 'del' }],
+    ['date_part', { column: 'a', part: 'hour', name: 'del' }, { columns: [['a', 'datetime']], rows: [['2024-01-01 13:05:00'], [null]] }],
+    ...['days', 'weeks', 'months', 'years'].map((unit) => ['date_diff', { start: 'start', end: 'slut', unit, name: 'tid' }]), ['date_diff', { start: 'datumtext', end: 'slut', unit: 'days', name: 'tid' }], ['date_diff', { start: 'start', unit: 'years', name: 'tid' }],
+    ['bin_numeric', { column: 'yta', method: 'breaks', breaks: '0; 10,5; 30', name: 'klass' }], ['bin_numeric', { column: 'antal', method: 'breaks', breaks: '0, 5, 10', name: 'klass' }], ['bin_numeric', { column: 'yta', method: 'equal', count: 4, name: 'klass' }], ['bin_numeric', { column: 'antal', method: 'equal', count: 3, name: 'klass' }], ['bin_numeric', { column: 'yta', method: 'quantiles', count: 3, name: 'klass' }],
+    ...[undefined, 'region'].flatMap((group) => [
+      ['share_of_total', { column: 'yta', group, name: 'ny' }], ['share_of_total', { column: 'antal', group, percent: false, name: 'ny' }],
+      ...['min', 'dense', 'row'].flatMap((method) => ['largest', 'smallest'].map((which) => ['rank_values', { column: 'yta', which, method, group, name: 'ny' }])), ['rank_values', { column: 'namn', which: 'largest', method: 'min', group, name: 'ny' }],
+      ['running_total', { column: 'antal', order: 'ordning', group, name: 'ny' }], ['running_total', { column: 'yta', order: 'namn', group, name: 'ny' }],
+      ['change_previous', { column: 'yta', order: 'ordning', group, name: 'ny' }], ['change_previous', { column: 'antal', order: 'ordning', group, mode: 'percent', name: 'ny' }],
+    ]),
+    ['share_of_total', { column: 'a', name: 'ny' }, { columns: [['a', 'number']], rows: [[1], [-1]] }],
+    ['standardize', { column: 'yta', method: 'zscore', name: 'ny' }], ['standardize', { column: 'antal', method: 'minmax', name: 'ny' }], ...['zscore', 'minmax'].map((method) => ['standardize', { column: 'a', method, name: 'ny' }, { columns: [['a', 'number']], rows: [[3], [3], [null]] }]),
+    ['set_value_labels', { column: 'antal', labels: '5 = Fem\n7 = Sju' }], ['set_value_labels', { column: 'region', labels: 'Norr = Norra\nSöder = Södra' }],
+    ['apply_value_labels', { column: 'antal', direction: 'labels' }, TABLE, [['set_value_labels', { column: 'antal', labels: '5 = Fem\n7 = Sju' }]]], ['apply_value_labels', { column: 'region', direction: 'codes' }, TABLE, [['set_value_labels', { column: 'region', labels: 'N = Norr\nS = Söder' }]]],
+    ['set_on_rows', { column: 'yta', value: '99,5', where: "region = 'Norr'" }], ['set_on_rows', { column: 'namn', value: '', where: 'antal > 5' }],
+    ['regex_filter', { column: 'namn', pattern: '^eva', keep: 'matching' }], ['regex_filter', { column: 'namn', pattern: 'å', caseInsensitive: true, keep: 'other' }],
+    ['regex_extract', { column: 'namn', pattern: '(\\p{L}+)-(\\p{L}+)', names: 'a, b' }], ['regex_extract', { column: 'namn', pattern: '\\d+', which: 'all', names: 'tal' }], ['regex_extract', { column: 'namn', pattern: '\\d+', names: 'tal' }],
+    ['regex_flag', { column: 'namn', pattern: '\\d', name: 'ny' }], ['regex_count', { column: 'namn', pattern: '[ae]', caseInsensitive: true, name: 'ny' }], ['regex_split', { column: 'a', pattern: ';', parts: 3, name: 'd' }, SPLIT],
+    ['ts_period', { column: 'period', frequency: 'quarter', name: 'kv' }, SERIES], ['ts_period', { column: 'period', frequency: 'auto', name: 'p' }, { columns: [['period', 'text']], rows: [['2024M03'], ['2024K1'], ['Q2 2023'], ['2021'], ['202403'], ['x'], [null], ['2024-13']] }],
+    ...['sum', 'mean', 'min', 'max', 'last'].map((how) => ['ts_aggregate', { period: 'period', to: 'year', columns: ['varde', 'antal'], how, groups: ['serie'] }, SERIES]), ['ts_aggregate', { period: 'period', to: 'quarter', columns: ['varde'], how: 'sum', groups: [] }, SERIES],
+    ...['previous', 'year'].flatMap((compare) => ['percent', 'absolute'].flatMap((mode) => [['serie'], []].map((groups) => ['ts_change', { column: 'varde', period: 'period', groups, compare, mode, name: 'ny' }, SERIES]))),
+    ['ts_index', { column: 'varde', period: 'period', groups: ['serie'], base: '2022', name: 'ny' }, SERIES], ['ts_index', { column: 'varde', period: 'period', groups: [], base: '2022-03', name: 'ny' }, SERIES],
+    ...[[3, false], [3, true], [4, true]].map(([window, centered]) => ['ts_moving', { column: 'varde', period: 'period', groups: ['serie'], window, centered, name: 'ny' }, SERIES]),
+    ['ts_seasonal', { column: 'varde', period: 'period', groups: ['serie'], frequency: '12', name: 'rensad' }, FULL],
+    ['predict_model', { name: 'ny', model: { kind: 'linear', intercept: 1.5, terms: [{ column: 'id', level: null, coefficient: 2 }, { column: 'antal', level: null, coefficient: -0.5 }] } }],
+  ];
+  /** Operations whose R is not compared, and why. */
+  const NOT_COMPARED = {
+    sample_rows: 'R draws other rows from the same seed; how many is tried below', geo_centroid: 'sf is not in the app\'s R', geo_area: 'sf', geo_length: 'sf', geo_reproject: 'sf', geo_region: 'sf',
+    geo_from_system: 'sf', r_step: 'the code is the person\'s own (tests/code-steps)',
+  };
+
+  const same = (a, b) => {
+    if (a === null || b === null || a === undefined || b === undefined) return (a === null || a === undefined) && (b === null || b === undefined);
+    if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+    return String(a) === String(b);
+  };
+  const names = (columns) => columns.map((c) => ops.q(c.name)).join(', ');
+  const valuesOf = async (engine, columns) => { const r = await engine.exec(`select ${names(columns)} from data order by rowid`); return r[0] ? r[0].values : []; };
+
+  /** What the step gives in the app and what its R gives, as [columns, rows]. @returns {Promise<{code: string, app: any[], r: any[]}>} */
+  async function both(op, params, table, before = []) {
+    const meta = await datasets.create({ name: 'R och steget', columns: table.columns.map(([name, type]) => ({ name, type, label: name })), rows: table.rows });
+    try {
+      for (const [id, p] of before) await recipes.apply(meta.id, id, p);
+      const first = await datasets.ensureOpen(meta.id); const ctx = ops.makeContext(first.engine, first.columns);
+      const code = String(ops.get(op).toR(params, ctx));
+      let r; try {
+        const got = await codeSteps.runCode('r', ctx, `function(df) {\n${code}\ndf\n}`, {});
+        try { r = [got.columns.map((c) => c.name), await valuesOf(got.tmp, got.columns)]; } finally { got.tmp.terminate(); }
+      } catch (err) { r = [['R: ' + String((err && err.message) || err).slice(0, 300)], []]; }
+      await recipes.apply(meta.id, op, JSON.parse(JSON.stringify(params)));
+      const after = await datasets.ensureOpen(meta.id); const columns = await datasets.columns(meta.id);
+      return { code, app: [columns.map((c) => c.name), await valuesOf(after.engine, columns)], r };
+    } finally { await datasets.remove(meta.id); }
+  }
+
+  test('recipe R: every operation has its R tried here, or a reason why not', (assert) => {
+    const tried = new Set(CASES.map((c) => c[0]));
+    const unread = ops.list().filter((op) => {
+      if (tried.has(op.id) || NOT_COMPARED[op.id]) return false;
+      // One that only says what it did, as a comment, counts nothing that could be wrong.
+      let text; try { text = String(op.toR(Object.fromEntries((op.params || []).map((p) => [p.name, p.type === 'columns' ? ['a'] : 'a'])), ops.makeContext(null, []))); } catch (_err) { return true; }
+      return text.split('\n').some((l) => l.trim() && !/^\s*#/.test(l)) && !/<- NA_real_$/.test(text);
+    });
+    assert.deepEqual(unread.map((op) => op.id), []);
+    return `${tried.size} operations, ${CASES.length} cases`;
+  });
+
+  const PART = 40;
+  for (let at = 0; at < CASES.length; at += PART) {
+    test(`recipe R: the R of a step gives the table the step gives (${at / PART + 1})`, async (assert) => {
+      const wrong = [];
+      for (const [op, params, table, before] of CASES.slice(at, at + PART)) {
+        const { code, app, r } = await both(op, params, table || TABLE, before);
+        let what = '';
+        if (JSON.stringify(app[0]) !== JSON.stringify(r[0])) what = `columns ${JSON.stringify(app[0])}, in R ${JSON.stringify(r[0])}`;
+        else if (app[1].length !== r[1].length) what = `${app[1].length} rows, in R ${r[1].length}`;
+        else app[1].some((row, i) => row.some((v, k) => { if (same(v, r[1][i][k])) return false; what = `row ${i + 1} ${app[0][k]}: ${JSON.stringify(v)}, in R ${JSON.stringify(r[1][i][k])}`; return true; }));
+        if (what) wrong.push(`${op} ${JSON.stringify(params)}: ${what} [${code.slice(0, 240)}]`);
+      }
+      for (const w of wrong) console.log('RECIPE-R ' + w);
+      assert.equal(wrong.length, 0, wrong.length + ' differ: ' + wrong.join(' || ').slice(0, 6000));
+      return 'ok';
+    }, 420000);
+  }
+
+  test('recipe R: a sample has as many rows in R as in the app', async (assert) => {
+    for (const p of [{ count: 3, unit: 'rows', seed: 2 }, { count: 45, unit: 'percent', seed: 1 }, { count: 100, unit: 'rows' }]) {
+      const { app, r } = await both('sample_rows', p, TABLE); assert.deepEqual([r[0], r[1].length], [app[0], app[1].length], JSON.stringify(p) + ' ' + r[0][0]);
+    }
+    return 'ok';
+  }, 120000);
+})();
