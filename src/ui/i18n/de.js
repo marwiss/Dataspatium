@@ -30527,6 +30527,7 @@
     'checks.ask.clash.tip': 'Prüft alle Teile gegeneinander und zeigt die Antwort in „Kollisionen“. Dort lässt sich ändern, was wogegen geprüft wird, und erneut prüfen.',
     'checks.ask.clash.ok': 'Nein, es wurden keine Kollisionen gefunden.',
     'checks.ask.clash.warn': 'Ja.',
+    'checks.ask.failed': 'Die Prüfung war nicht möglich. Der Grund steht in der Prüfung.',
     'checks.ask.none': 'Noch nicht geprüft.',
     'checks.group.overview': 'Übersicht',
     'checks.group.file': 'Die Datei und die Anforderungen',

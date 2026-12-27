@@ -31410,6 +31410,7 @@
     'checks.ask.clash.tip': 'Prövar alla delar mot varandra och visar svaret i Krockar. Där kan du ändra vad som ska prövas mot vad och pröva igen.',
     'checks.ask.clash.ok': 'Nej, inga krockar hittades.',
     'checks.ask.clash.warn': 'Ja.',
+    'checks.ask.failed': 'Det gick inte att pröva. Varför står i kontrollen.',
     'checks.ask.none': 'Inte prövat än.',
     'checks.group.overview': 'Översikt',
     'checks.group.file': 'Filen och kraven',

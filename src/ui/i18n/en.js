@@ -31388,6 +31388,7 @@
     'checks.ask.clash.tip': 'Tries all parts against each other and shows the answer in Clashes. There you can change what is tried against what and try again.',
     'checks.ask.clash.ok': 'No, no clashes were found.',
     'checks.ask.clash.warn': 'Yes.',
+    'checks.ask.failed': 'It could not be checked. The check says why.',
     'checks.ask.none': 'Not tried yet.',
     'checks.group.overview': 'Overview',
     'checks.group.file': 'The file and the requirements',
