@@ -10,10 +10,10 @@
   D.define('ui/soka/place-form', ['ui/base', 'data/boundaries'], (base, boundaries) => {
     const { h, t, replace } = base;
 
-    /** Whether enough has been given to search. @param {any} place */
+    /** Whether enough has been given to search: an area, or a point on the globe and a distance. @param {any} place */
     function complete(place) {
       if (place.type === 'region') return !!place.code;
-      if (place.type === 'near') return !!(place.lat && place.lon && place.km);
+      if (place.type === 'near') { const { lat, lon, km } = areaOf(place); return ['lat', 'lon', 'km'].every((k) => String(place[k] === undefined || place[k] === null ? '' : place[k]).trim() !== '') && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && km > 0; }
       return false;
     }
     /**
