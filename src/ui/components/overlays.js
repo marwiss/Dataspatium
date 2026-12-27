@@ -224,9 +224,10 @@
       if (w > 0) container.style.maxWidth = `min(${getComputedStyle(container).maxWidth}, calc(${Math.round(innerWidth - w)}px - 2 * var(--dm-s-4)))`;
       offButtons();
     }
+    /** The receipts of what was sent, which stand in the page and are read there (P-3141). */ const RECEIPTS = '[data-cde-done], [data-github-propose-done]';
     /** How near a button a message may come, in pixels, and how far it is moved at a time to be off them. */ const CLEAR = 4; const RISE = 24;
     /**
-     * The messages lie over no button or field of the work area (P-2516: a page's button at its right edge took no press while one lay there):
+     * The messages lie over no button, field or receipt of the work area (P-2516: a page's button at its right edge took no press while one lay there):
      * where they do they move to its left edge, else up along either edge to the first free place.
      * Over a dialog they lie over none of its buttons and fields either, beside it if need be.
      * Where no place is free they give way (P-2346: a reminder took the press of the choice between two tabs): every message is folded to its
@@ -240,7 +241,7 @@
       const kept = container.hasAttribute('data-over') ? container.style.translate : null; container.removeAttribute('data-over'); container.style.translate = kept === null ? container.style.translate : '';
       container.removeAttribute('data-folded');
       const now = container.getBoundingClientRect(); const room = dlg ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: innerWidth } : center.getBoundingClientRect(); if (!now.width || !room.width) return;
-      const shown = Array.from(center.querySelectorAll('button, a[href], input, select, textarea, summary')).filter((x) => !container.contains(x)).map((x) => x.getBoundingClientRect())
+      const shown = Array.from(center.querySelectorAll('button, a[href], input, select, textarea, summary, ' + RECEIPTS)).filter((x) => !container.contains(x)).map((x) => x.getBoundingClientRect())
         .filter((b) => b.width > 0 && b.height > 0 && b.bottom > room.top && b.top < room.bottom && b.right > room.left && b.left < room.right);
       const free = (/** @type {number} */ x, /** @type {number} */ y, size = now) => !shown.some((b) => x - CLEAR < b.right && b.left < x + size.width + CLEAR && y - CLEAR < b.bottom && b.top < y + size.height + CLEAR);
       if (free(now.left, now.top)) return;

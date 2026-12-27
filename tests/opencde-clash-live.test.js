@@ -61,14 +61,15 @@
        * whole in sight, and which messages lie over it. @param {string} what
        */
       const watched = async (what) => {
-        await waitFor(() => !panel().state.busy && find('[data-cde-done]'), 120000, () => 'the receipt' + at()); const tops = /** @type {number[]} */ ([]); const over = new Set(); const out = new Set(); let done = 0; const t0 = performance.now();
+        await waitFor(() => !panel().state.busy && find('[data-cde-done]'), 120000, () => 'the receipt' + at()); const tops = /** @type {number[]} */ ([]); const lay = /** @type {Map<string, number>} */ (new Map()); const out = new Set(); let done = 0; const t0 = performance.now();
         while (performance.now() - t0 < 90000 && (!done || performance.now() - done < 6000)) {
           await new Promise((r) => requestAnimationFrame(r)); const el = find('[data-cde-done]'); if (!el) { out.add('gone'); continue; } const r = el.getBoundingClientRect(); const c = center().getBoundingClientRect(); tops.push(Math.round(r.top));
           if (r.top < c.top - 1 || r.bottom > c.bottom + 1) out.add(`${Math.round(r.top)}–${Math.round(r.bottom)} outside ${Math.round(c.top)}–${Math.round(c.bottom)}`);
-          for (const m of Array.from(document.querySelectorAll('.dm-toast'))) { const x = m.getBoundingClientRect(); if (x.width && x.left < r.right && r.left < x.right && x.top < r.bottom && r.top < x.bottom) over.add(said(m).slice(0, 200)); }
+          for (const m of Array.from(document.querySelectorAll('.dm-toast'))) { const x = m.getBoundingClientRect(); if (x.width && x.left < r.right && r.left < x.right && x.top < r.bottom && r.top < x.bottom) { const of = said(m).slice(0, 200); lay.set(of, (lay.get(of) || 0) + 1); } }
           const checking = panel().state.checking; if (!done && (!checking || checking.status !== 'pending')) done = performance.now();
         }
-        const told = said(find('[data-cde-done]')); log(`${what}: "${told}"; ${tops.length} pictures, at ${Math.min(...tops)}–${Math.max(...tops)}; check: ${short(panel().state.checking && [panel().state.checking.status, panel().state.checking.text])}; over it: ${short([...over])}; ${short([...out])}`);
+        // A message gives way in the frames after the receipt is drawn, before anyone can read it: a quarter of a second is not over it.
+        const over = new Set(Array.from(lay).filter(([, n]) => n > 15).map(([of, n]) => `${of} (${n})`)); const told = said(find('[data-cde-done]')); log(`${what}: "${told}"; ${tops.length} pictures, at ${Math.min(...tops)}–${Math.max(...tops)}; check: ${short(panel().state.checking && [panel().state.checking.status, panel().state.checking.text])}; over it: ${short([...over])}; ${short([...out])}`);
         assert.ok(done, what + ': the check came to an end'); holdsThat(Math.max(...tops) - Math.min(...tops) <= 2, `${what}: the receipt moved: ${Math.min(...tops)}–${Math.max(...tops)}`); holdsThat(!over.size, `${what}: a message lay over the receipt: ${short([...over])}`); holdsThat(!out.size, `${what}: the receipt was not whole in sight: ${short([...out])}`); return told;
       };
 
@@ -76,7 +77,7 @@
       await open(b); const field = find('[data-cde-message]'); field.value = 'Bredare dörr'; field.dispatchEvent(new Event('input', { bubbles: true })); press(find('[data-cde-send-version]'));
       const box = () => find('[data-cde-conflicts]'); await waitFor(() => box() && !panel().state.busy && !panel().state.conflict.reading && box().querySelector('[data-cde-merge-apply]'), 120000, () => 'the conflict' + at());
 
-      const c = panel().state.conflict; const side = t('cde.merge.side.theirs', { latest: '2' }); const mm = (/** @type {number} */ n) => formatNumber(n) + ' mm'; const wall = 'Vägg 1.1';
+      const c = panel().state.conflict; const side = t('cde.merge.side.theirs', { latest: '2' }); const flat = (/** @type {any} */ x) => String(x || '').replace(/[^\S\n]/g, ' '); const mm = (/** @type {number} */ n) => flat(formatNumber(n)) + ' mm'; const wall = 'Vägg 1.1';
       const line = (/** @type {string} */ what, /** @type {string} */ from, /** @type {string} */ ours, /** @type {string} */ theirs) => t('cde.merge.value', { what, base: from, ours, theirs, side }); const on = (/** @type {string} */ key) => t('cde.merge.value.on', { name: t('ifcvalue.' + key), element: wall });
       log('the server\'s: ' + short(c.details, 2500)); log('the app\'s: ' + short(c.own, 2500)); const own = said(box()); log('Dela: ' + own.slice(0, 1500)); assert.ok(c.own && c.own.length === 3, 'read here too: ' + short(c.own, 1500));
       const fire = line(on('FireRating'), 'EI60', 'EI30', 'EI90'); const long = line(on('Length'), mm(4000), mm(4250), mm(4100.5)); const wide = [mm(900), mm(1100), mm(1000)];
@@ -88,14 +89,14 @@
       const kept = c.own; c.own = null; panel().render(); await waitFor(() => c.labels, 20000, () => 'the names'); await wait(500); right(said(box()), 'the server\'s rows'); c.own = kept; panel().render();
 
       const rowOf = (/** @type {string} */ text) => /** @type {any} */ (Array.from(box().querySelectorAll('[data-cde-conflict-row]')).find((x) => said(x).includes(text))); const choose = (/** @type {string} */ text, /** @type {string} */ to) => { const row = rowOf(text); const pick = row && row.querySelector('dm-select'); assert.ok(pick, 'a choice for ' + text); pick.value = to; pick.dispatchEvent(new Event('change', { bubbles: true })); };
-      choose('EI60', 'ours'); choose(mm(4250), 'theirs'); choose(mm(1100), 'ours'); const wrote = String(box().querySelector('[data-cde-merge-message]').value); log('the message as it stands: ' + short(wrote));
+      choose('EI60', 'ours'); choose(mm(4250), 'theirs'); choose(mm(1100), 'ours'); const wrote = flat(box().querySelector('[data-cde-merge-message]').value); log('the message as it stands: ' + short(wrote));
       const chosen = [t('cde.merge.said.cause.ours', { name: on('FireRating'), ours: 'EI30', theirs: 'EI90', side }), t('cde.merge.said.cause.theirs', { name: on('Length'), ours: mm(4250), theirs: mm(4100.5), side })];
       const holds = (/** @type {string} */ words, /** @type {string} */ from) => { for (const x of ['Bredare dörr', t('cde.merge.said', { side }), ...chosen]) holdsThat(words.includes(x), `${from}: "${x}" in ${words}`); holdsThat(words.split('\n').some((x) => /Dörr 1/i.test(x) && x.includes(mm(1100)) && x.includes(mm(1000))), from + ': the door in ' + words); };
       holds(wrote, 'before it is sent'); press(box().querySelector('[data-cde-merge-apply]'));
       assert.ok((await watched('the second')).includes('3'), 'version 3'); assert.ok(!box() && !panel().state.error, 'nothing left to settle' + at());
 
       const versions = await opencde.documentVersions(who.officer, [doc]); assert.equal(Number(versions[0].version_index), 3, short(versions));
-      const last = await opencde.versionCommit(who.officer, doc, 3); log('the version\'s entry: ' + short(last, 2000)); holds(String(last.message), 'the version\'s message on the server');
+      const last = await opencde.versionCommit(who.officer, doc, 3); log('the version\'s entry: ' + short(last, 2000)); holds(flat(last.message), 'the version\'s message on the server');
       const text = new TextDecoder().decode(await opencde.baseFile(who.officer, { documentId: doc, versionIndex: 3 })); assert.ok(text.includes("'FireRating',$,IFCLABEL('EI30')") && /'Length',\$,\$,4100\.5,/.test(text) && /'D1',2100\.,1100\.,/.test(text) && !text.includes('EI90'), 'each as chosen'); assert.deepEqual(wrong, []);
       return navigator.userAgent.replace(/.* /, '');
     } finally {
