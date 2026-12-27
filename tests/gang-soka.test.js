@@ -89,8 +89,9 @@
     await seek(g, ''); assert.ok(/Rum: 2/.test(counts(g)) && !/Orter/.test(counts(g)), 'the filter alone asks Rum: ' + counts(g));
   }), 60000);
   test('soka: a number is found as it is shown, with its comma', async (assert) => {
-    const search = D.require('analysis/search'); const made = await take(ROOMS, 'tal.csv', {}, 'Tal');
-    try { assert.equal((await search.searchDataset(made.id, '12,5')).count, 1); assert.equal((await search.searchDataset(made.id, '12.5')).count, 1); assert.equal((await search.searchDataset(made.id, 'plan 1')).count, 2); } finally { await D.require('data/datasets').remove(made.id); }
+    const search = D.require('analysis/search'); const made = await take(ROOMS + 'Hall;Plan 3;112,5;torr\nFörråd;Plan 3;125;torr\n', 'tal.csv', {}, 'Tal'); const n = async (/** @type {string} */ x) => (await search.searchDataset(made.id, x)).count;
+    // A comma finds what a point does and no more: 12,5 and 112,5, as a word finds a part of a word, but not 125. Words are sought each by itself, so 1 is also in 11; a phrase is not.
+    try { assert.deepEqual([await n('12,5'), await n('12.5'), await n('plan 1'), await n('"plan 1"')], [2, 2, 6, 2]); } finally { await D.require('data/datasets').remove(made.id); }
     return 'ok';
   });
   test('soka: half a place, or one that is no number, is asked for and never left out in silence', (assert) => own(async (g, made) => {
@@ -128,4 +129,12 @@
     await qt.setSpec(spec); let sent = ''; const off = g.shell.store.subscribe((/** @type {any} */ s) => { if (s.pendingCode) sent = s.pendingCode.code; }); await qt.openInAnalysera(); await waitFor(() => sent, 8000, 'the SQL'); if (typeof off === 'function') off(); assert.ok(/rowid in \(1\)/.test(sent), sent);
     await g.mode('soka'); await tab(g, 'fraga'); await qt.setSpec(Object.assign(qb.empty(b.id), { columns: [{ source: 0, column: 'x' }] })); await D.require('data/datasets').remove(b.id); await tab(g, 'sok'); await tab(g, 'fraga'); await g.press(t('fraga.new'), { inside: '.dm-center' }); await waitFor(() => qt.state.spec && qt.state.spec.from.datasetId === a.id && g.names('.dm-center').includes(t('fraga.where.add')), 8000, 'a new question; ' + g.read());
   }), 90000);
+  test('soka: a filter to press is large enough for a finger in a narrow window', async (assert) => {
+    const frame = document.createElement('iframe'); frame.style.cssText = 'position:fixed;left:0;top:0;width:390px;height:300px;'; const link = (/** @type {string} */ name) => `<link rel="stylesheet" href="${new URL('../src/ui/design/' + name, location.href).href}">`;
+    frame.srcdoc = `<!DOCTYPE html>${link('tokens.css')}${link('base.css')}${link('components.css')}<div class="dm-chips"><button class="dm-chip">A</button></div>`; document.body.append(frame);
+    try {
+      const chip = /** @type {any} */ (await waitFor(() => { const c = frame.contentDocument?.querySelector('.dm-chip'); return c && getComputedStyle(c).display === 'inline-flex' && c; }, 10000, 'the page in the frame')); const r = chip.getBoundingClientRect();
+      assert.ok(r.width >= 44 && r.height >= 44, `${r.width} x ${r.height}`);
+    } finally { frame.remove(); }
+  }, 20000);
 })();

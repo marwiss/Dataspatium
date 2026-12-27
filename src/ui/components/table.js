@@ -377,8 +377,9 @@
           const row = block[i % BLOCK];
           if (!row) continue;
           const el = this.drawRow(i, row);
-          this.rows.set(i, el);
-          this.body.appendChild(el);
+          // In the order of the rows, which a screen reader reads them in: a row drawn anew after a change stands where it stood.
+          let after = -1; for (const k of this.rows.keys()) if (k > i && (after < 0 || k < after)) after = k;
+          this.body.insertBefore(el, after < 0 ? null : this.rows.get(after)); this.rows.set(i, el);
         }
         const firstVisible = Math.min(this.rowCount, Math.floor(top / ROW_HEIGHT) + 1);
         const lastVisible = Math.min(this.rowCount, Math.ceil((top + height) / ROW_HEIGHT));

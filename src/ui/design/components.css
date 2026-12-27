@@ -218,6 +218,7 @@ dm-badge[kind="error"] { background: var(--dm-error-soft); color: var(--dm-error
 /* A dm-button that toggles a mode (Markera område in the plan view) shows that it is on through aria-pressed */
 :is(dm-button, dm-menu-button) > button[aria-pressed="true"] { background: var(--dm-accent-soft); color: var(--dm-accent); border-color: var(--dm-accent); }
 .dm-chip:focus-visible { outline: 2px solid var(--dm-accent); outline-offset: 1px; }
+@media (max-width: 1099px), (any-pointer: coarse) { .dm-chip { min-width: 44px; min-height: 44px; justify-content: center; } }
 
 /* Progress */
 dm-progress { display: block; height: 6px; border-radius: 3px; background: var(--dm-surface-2); overflow: hidden; }

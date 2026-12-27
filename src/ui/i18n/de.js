@@ -809,6 +809,7 @@
     'tip.photo.fit.undo': 'Nimmt den letzten Punkt weg',
     'tip.library.add': 'Legt es im Arbeitsbereich ab oder führt die Schritte des Rezepts an einem gewählten Datensatz aus',
     'tip.nb.import': 'Ein Notizbuch, das jemand geteilt oder exportiert hat',
+    'tip.fraga.new': 'Neu beginnen mit einer Abfrage in einem vorhandenen Datensatz',
     'tip.nb.new': 'Ein leeres Notizbuch mit Text und Code im selben Dokument',
     'tip.script.save': 'Der Code steht danach unter den gespeicherten Skripten',
     'tip.plot.export': 'Das Diagramm als Datei auf diesem Computer',

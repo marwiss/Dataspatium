@@ -897,6 +897,7 @@
     'tip.photo.fit.undo': 'Tar bort den senaste punkten',
     'tip.library.add': 'Lägger det i arbetsytan, eller kör receptets steg på en datamängd du väljer',
     'tip.nb.import': 'En anteckningsbok som någon har delat eller exporterat',
+    'tip.fraga.new': 'Börja om med en fråga i en datamängd som finns',
     'tip.nb.new': 'En tom bok med text och kod i samma dokument',
     'tip.script.save': 'Koden finns sedan bland de sparade skripten',
     'tip.plot.export': 'Diagrammet som en fil på den här datorn',
