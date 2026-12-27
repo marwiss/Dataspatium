@@ -111,13 +111,16 @@
     for (const [scene2, group, ids] of /** @type {Array<[string, string, string[]]>} */ ([['meny-namn', 'build', ['wall', 'door', 'roof', 'sleepers', 'turnout', 'volumeparts']], ['meny-andra', 'modify', ['move', 'copy', 'flip', 'totype', 'phases', 'delete']]])) scenes.SCENES.push({ name: scene2, widths: [390], async run() {
       await D.require('platform/tier').set(2); await s.app(); await s.draw(await s.model(D.require('tests/fixtures/drawing-house').ifcText({}), 'Kvarnen A-modell')); await wait(1500); const got = /** @type {Record<string, any>} */ ({});
       const shut = () => { const m = D.require('ui/menu').current(); if (m) m.close(false); };
-      for (const form of ['fore', 'efter']) {
+      for (const form of ['fore', 'efter', 'tips']) {
         await s.shot(form, { before: async () => {
-          shut(); await wait(300); const b = q(`.dm-toolrow [data-model-tools-group="${group}"]`); const items = b.items; b.toggleAttribute('names-only', form === 'efter');
+          D.require('ui/tooltip').hide(); shut(); await wait(300); const b = q(`.dm-toolrow [data-model-tools-group="${group}"]`); const items = b.items; b.toggleAttribute('names-only', form !== 'fore'); const press = b.querySelector('button');
+          // In the narrow windows a finger opens it, as on a phone, and no tip comes by itself; `tips` shows the one of the item held.
+          if (innerWidth < 1100) for (const type of ['pointerdown', 'pointerup']) press.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'touch', isPrimary: true, pointerId: 5, clientX: 5, clientY: 5 }));
           // Ta bort stood last, under a heading of its own.
           if (form === 'fore' && group === 'modify') b.items = () => { const l = items(); const d = l.find((/** @type {any} */ x) => x.id === 'delete'); return l.filter((/** @type {any} */ x) => x !== d).concat({ id: 'section:delete', separator: true, label: d.label }, Object.assign({}, d, { apart: false })); };
-          b.querySelector('button').click(); await wait(400); got[form + ' ' + innerWidth] = C.longMenu(ids); b.items = items;
-        } }); if (got[form + ' ' + innerWidth]) got[form + ' ' + innerWidth].over = C.tipsOver(); shut();
+          press.click(); await wait(400); const m = got[form + ' ' + innerWidth] = C.longMenu(ids); if (form === 'tips') m.over = C.tipsOver(); b.items = items;
+          if (form === 'tips') { const x = q(`.dm-menu [data-menu-item="${ids[2]}"]`); x.scrollIntoView({ block: 'nearest' }); D.require('ui/tooltip').show(x); }
+        } }); D.require('ui/tooltip').hide(); shut();
       }
       const rows = Object.entries(got).map(([k, m]) => `<tr>${[k, m && m.items, m && m.columns, m && m.windows, m && m.words, m && m.seen].concat(m ? m.turns.map((/** @type {any[]} */ x) => x[1]) : []).concat(m && m.over ? Object.values(m.over) : []).map((x) => `<td>${x}</td>`).join('')}</tr>`).join('');
       await s.page('matt', `<!doctype html><meta charset="utf-8"><title>${group}</title><style>td,th{border:1px solid #999;padding:4px 8px;font:14px sans-serif}</style><table><tr>${['form width', 'items', 'columns', 'windows', 'words', 'words seen'].concat(ids.map((x) => 'windows down to ' + x), ['tips', 'over the field', 'over its row', 'over other rows', 'outside', 'narrowest']).map((x) => `<th>${x}</th>`).join('')}</tr>${rows}</table>`, 'true');

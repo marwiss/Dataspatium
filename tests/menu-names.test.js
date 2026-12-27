@@ -77,6 +77,20 @@
     return told.join('; ');
   });
 
+  test('menu of names: opened with a finger no tip comes by itself, only when an item is held; with the keyboard the first item tells its own (P-3196)', async (assert) => {
+    tooltip.install(); tooltip.hide(); const chosen = /** @type {string[]} */ ([]); const b = /** @type {any} */ (document.createElement('dm-menu-button')); b.setAttribute('label', 'Lägg till'); b.setAttribute('find', 'Sök'); b.setAttribute('names-only', ''); b.style.cssText = 'position:fixed; left:8px; bottom:8px;'; b.items = () => items(chosen); document.body.append(b); await wait(50);
+    const inner = b.querySelector('button'); const tip = () => { const x = document.getElementById(tooltip.ID); return x && !x.hidden ? x.textContent : ''; };
+    const finger = (/** @type {any} */ el, /** @type {string} */ type) => { const r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: 'touch', isPrimary: true, pointerId: 7, clientX: r.left + 5, clientY: r.top + 5 })); };
+    const tap = (/** @type {any} */ el) => { finger(el, 'pointerdown'); finger(el, 'pointerup'); finger(el, 'pointerout'); el.click(); };
+    try {
+      tap(inner); let m = /** @type {any} */ (menu.current()); assert.ok(m && now() === 'i00', 'open, with the focus on the first'); await wait(tooltip.PRESS_DELAY + 200); assert.equal(tip(), '', 'no tip by itself');
+      const held = m.el.querySelector('[data-menu-item="i03"]'); finger(held, 'pointerdown'); await wait(tooltip.PRESS_DELAY + 150); assert.ok(tip().startsWith('Förklaring om väggar nummer 3'), 'held: its tip'); finger(held, 'pointerup'); held.click(); assert.deepEqual([chosen, menu.current() === m], [[], true], 'who reads has not chosen'); tooltip.hide(); await wait(450);
+      tap(held); assert.deepEqual([chosen, tip()], [['i03'], ''], 'a tap chooses');
+      inner.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); inner.click(); m = menu.current(); assert.ok(tip().startsWith('Förklaring om väggar nummer 0'), 'by the keyboard: ' + tip());
+    } finally { tooltip.hide(); const m = menu.current(); if (m) m.close(false); b.remove(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true })); }
+    return 'ok';
+  });
+
   test('menu of names: Lägg till in Rita and Ändra have every tool with its name, its letters and its tip, Ta bort among the first (P-3196, F875 a)', async (assert) => {
     await D.ensure(['bearbeta', 'model-tools']).catch(() => null); const tools = D.require('ui/bearbeta/model-tools'); const strip = tools.create({ handle: () => null, storeys: () => [], add: () => ({}) }); document.body.appendChild(strip.el);
     const said = /** @type {string[]} */ ([]);
