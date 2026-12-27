@@ -3,30 +3,14 @@
 /**
  * Delimited text importer (CSV, TSV, TXT) built on PapaParse. Handles Swedish conventions: semicolon
  * delimiters, Windows-1252 encoding and decimal commas (the latter is resolved in data/types).
- * `preview()` reads the first 2 MB; `parse()` reads the whole file.
+ * `preview()` reads the first 2 MB; `parse()` reads the whole file, a large one
+ * in a worker.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/importers/csv', ['data/encoding'], (encoding) => {
-    const EXT = /\.(csv|tsv|txt|tab|dat)$/i;
-    const GUESS = [';', ',', '\t', '|'];
-    const DELIMITERS = [
-      { value: 'auto', key: 'import.delimiter.auto' },
-      { value: ';', key: 'import.delimiter.semicolon' },
-      { value: ',', key: 'import.delimiter.comma' },
-      { value: '\t', key: 'import.delimiter.tab' },
-      { value: '|', key: 'import.delimiter.pipe' },
-    ];
-
-    async function papa() {
-      await D.assets.loadVendorScript('vendor/papaparse/papaparse.min.js');
-      return /** @type {any} */ (globalThis).Papa;
-    }
-
-    /** @param {File} file */
-    function detect(file) { return EXT.test(file.name) || /^text\/(csv|plain|tab-separated-values)/.test(file.type || ''); }
-
+  /** What becomes of the rows Papa Parse gives, without the page: it runs in the worker of a large file too (inWorker). */
+  function dataspatiumCsvRows() {
     /** Header heuristic: the first row is a header when it looks less numeric than the second. */
     function guessHeader(rows) {
       if (rows.length < 2) return true;
@@ -51,6 +35,7 @@
       return rows.map((r) => (r.length === width ? r : (r.length > width ? r.slice(0, width) : r.concat(new Array(width - r.length).fill('')))));
     }
 
+    /** The table of what the parser gave: its header and its rows, each as wide as the header. */
     function split(parsed, header, options) {
       const rows = cleaned(parsed.data, options);
       const width = rows.reduce((m, r) => Math.max(m, r.length), 0);
@@ -58,6 +43,56 @@
       const dataRows = normalise(header ? rows.slice(1) : rows, columns.length);
       return { columns, dataRows };
     }
+
+    /**
+     * A whole text read. @param {any} Papa @param {string} text
+     * @param {{delimiter?: string, header?: boolean, exact?: boolean, guess: string[]}} options @returns {{columns: string[], dataRows: any[][], delimiter: string, header: boolean}}
+     */
+    function whole(Papa, text, options) {
+      const parsed = Papa.parse(text, {
+        delimiter: options.delimiter && options.delimiter !== 'auto' ? options.delimiter : '',
+        delimitersToGuess: options.guess, skipEmptyLines: options.exact ? false : 'greedy',
+      });
+      // The line end that closes the last row is no row.
+      if (options.exact && parsed.data.length && parsed.data[parsed.data.length - 1].join('') === '' && /[\r\n]$/.test(text)) parsed.data.pop();
+      const header = options.header === undefined ? guessHeader(parsed.data) : !!options.header;
+      return Object.assign(split(parsed, header, options), { delimiter: parsed.meta.delimiter, header });
+    }
+    return { guessHeader, cleaned, normalise, split, whole };
+  }
+  /** The worker of a large file: its bytes in, the header out, and then the rows in portions that the page takes in without a stop. */
+  function dataspatiumCsvWorker(rows, Papa) {
+    self.onmessage = (ev) => {
+      const { bytes, encoding, options, cells } = ev.data || {}; if (!bytes) return;
+      try {
+        const got = rows.whole(Papa, new TextDecoder(encoding).decode(bytes), options); const all = got.dataRows; const step = Math.max(1, Math.floor(cells / Math.max(1, got.columns.length)));
+        for (let i = 0; i < all.length; i += step) self.postMessage({ rows: all.slice(i, i + step) });
+        self.postMessage({ done: { columns: got.columns, delimiter: got.delimiter, header: got.header } });
+      } catch (err) { self.postMessage({ error: String((err && err.message) || err) }); }
+    };
+  }
+  D.define('io/importers/csv', ['data/encoding'], (encoding) => {
+    const EXT = /\.(csv|tsv|txt|tab|dat)$/i;
+    const GUESS = [';', ',', '\t', '|'];
+    const DELIMITERS = [
+      { value: 'auto', key: 'import.delimiter.auto' },
+      { value: ';', key: 'import.delimiter.semicolon' },
+      { value: ',', key: 'import.delimiter.comma' },
+      { value: '\t', key: 'import.delimiter.tab' },
+      { value: '|', key: 'import.delimiter.pipe' },
+    ];
+
+    async function papa() {
+      await D.assets.loadVendorScript('vendor/papaparse/papaparse.min.js');
+      return /** @type {any} */ (globalThis).Papa;
+    }
+
+    /** @param {File} file */
+    function detect(file) { return EXT.test(file.name) || /^text\/(csv|plain|tab-separated-values)/.test(file.type || ''); }
+
+    const { guessHeader, cleaned, normalise, split, whole } = dataspatiumCsvRows();
+    /** Files larger than this (bytes) are read in a worker: Papa Parse takes some 50 ms a megabyte, and holds the page meanwhile (P-3157). */
+    const limits = { page: 512 * 1024 };
 
     /**
      * @param {File} file
@@ -87,16 +122,29 @@
      */
     async function parse(file, options) {
       const Papa = await papa();
+      if (file.size > limits.page) {
+        try { return await inWorker(file, options); } catch (err) { D.log('csv', 'the worker', err); }
+      }
       const read = await encoding.readText(file, { encoding: options.encoding });
-      const parsed = Papa.parse(read.text, {
-        delimiter: options.delimiter && options.delimiter !== 'auto' ? options.delimiter : '',
-        delimitersToGuess: GUESS, skipEmptyLines: options.exact ? false : 'greedy',
-      });
-      // The line end that closes the last row is no row.
-      if (options.exact && parsed.data.length && parsed.data[parsed.data.length - 1].join('') === '' && /[\r\n]$/.test(read.text)) parsed.data.pop();
-      const header = options.header === undefined ? guessHeader(parsed.data) : !!options.header;
-      const { columns, dataRows } = split(parsed, header, options);
-      return { columns, rows: dataRows, meta: { format: 'csv', encoding: read.encoding, delimiter: parsed.meta.delimiter, header } };
+      const { columns, dataRows, delimiter, header } = whole(Papa, read.text, Object.assign({ guess: GUESS }, options));
+      return { columns, rows: dataRows, meta: { format: 'csv', encoding: read.encoding, delimiter, header } };
+    }
+
+    /** The most values taken from the worker at once: a few milliseconds of the page's time. */
+    const CELLS = 40000;
+    /** `parse` in a worker, with the same answer. @param {File} file @param {any} options */
+    async function inWorker(file, options) {
+      const factory = await D.assets.vendorFactory('vendor/papaparse/papaparse.min.js'); const buffer = await file.arrayBuffer(); const used = options.encoding || encoding.detect(new Uint8Array(buffer)).encoding;
+      const source = `const Papa = (${factory})();\n(${dataspatiumCsvWorker.toString()})((${dataspatiumCsvRows.toString()})(), Papa);`;
+      const worker = D.workers.create({ namespace: 'csv', source, name: 'csv', net: 'none' }); const rows = /** @type {any[][]} */ ([]);
+      try {
+        const got = await new Promise((resolve, reject) => {
+          worker.onmessage = (ev) => { const m = ev.data || {}; if (m.rows) { for (const r of m.rows) rows.push(r); } else if (m.done) resolve(m.done); else if (m.error) reject(new Error(m.error)); };
+          worker.onerror = (ev) => reject(new Error(String((ev && ev.message) || 'worker')));
+          worker.postMessage({ bytes: buffer, encoding: used, cells: CELLS, options: { delimiter: options.delimiter, header: options.header, exact: options.exact, guess: GUESS } }, [buffer]);
+        });
+        return { columns: got.columns, rows, meta: { format: 'csv', encoding: used, delimiter: got.delimiter, header: got.header } };
+      } finally { worker.terminate(); }
     }
 
     /**
@@ -155,6 +203,6 @@
       return { columns, rows: dataRows, meta: { format: 'text', delimiter: parsed.meta.delimiter, header } };
     }
 
-    return { id: 'csv', detect, preview, parse, parseStream, parseText, DELIMITERS, guessHeader };
+    return { id: 'csv', detect, preview, parse, parseStream, parseText, DELIMITERS, guessHeader, limits };
   });
 })();
