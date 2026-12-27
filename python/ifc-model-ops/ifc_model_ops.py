@@ -44,7 +44,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.169.0"
+__version__ = "1.171.0"
 # How far the end of a wall's Axis may lie off its x and still be straight, in metres: Bonsai leaves a few micrometres (1.43.0).
 AXIS_SKEW = 1e-5
 # Corners of an outline closer than this, in metres, are one corner: walls of other programs that meet a few micrometres apart
@@ -342,7 +342,9 @@ def _ifc_keep_guard(model, source=None):
     for g, n in _ifc_guards(model):
         if g.id() != made:
             high = max(high, n, g.id())
-    top = max((i for i in model.entity_names() if i != made), default=0)  # the ids alone, without an instance made of each
+    top = int(model.get_max_id() or 0)
+    if top == made or _there(model, top) is None:  # the counter stays when the highest instance goes
+        top = max((i for i in model.entity_names() if i != made), default=0)  # the ids alone, without an instance made of each
     if made is not None and top >= high:
         try:
             model.remove(model.by_id(made))
@@ -9715,6 +9717,11 @@ class _WallPieces:
         that is not to be demolished."""
         new = next((p for p in self.pieces_in(opening) if self.standing(p) == "NEW"), None)
         return new if new is not None and all(self.standing(d) == "DEMOLISH" for d in self.doors_in(opening)) else None
+
+    def closed_openings(self):
+        """{STEP id: that of the new piece of wall that closes it in the finished house, or None} of the openings with a piece of wall in them (closing)."""
+        found = [(p.FillsVoids[0].RelatingOpeningElement, p) for p in self.whole_pieces() if p.FillsVoids]
+        return {o.id(): getattr(self.closing(o), "id", lambda: None)() for o, _p in found}
 
     def whole_pieces(self):
         """The pieces of wall in the model's openings: read once, and then with those the steps make."""
@@ -25303,7 +25310,7 @@ class _PlanSymbols:
         where there was one of plan_symbol's form, on the door itself or on its type."""
         import ifcopenshell.util.element as el
         types = {}
-        for i in dict.fromkeys([r["id"] for r in self.created] + list(self.changed)):
+        for i in self.formed():
             try:
                 e = self.m.by_id(i)
             except Exception:
@@ -27556,6 +27563,427 @@ class _Created(list):
         return self._of.get(i, ())
 
 
+def _packed_value(v):
+    """An attribute's value without the model: a reference by its STEP id, and a value that stands in the row by its type and content."""
+    import ifcopenshell
+    if isinstance(v, ifcopenshell.entity_instance):
+        return ("#", v.id()) if v.id() else ("=", v.is_a(), tuple(_packed_value(x) for x in v))
+    return ("(",) + tuple(_packed_value(x) for x in v) if isinstance(v, tuple) else v
+
+
+def _unpacked_value(model, v):
+    if not isinstance(v, tuple):
+        return v
+    if v[0] == "#":
+        return model.by_id(v[1])
+    if v[0] == "=":
+        return model.create_entity(v[1], *(_unpacked_value(model, x) for x in v[2]))
+    return tuple(_unpacked_value(model, x) for x in v[1:])
+
+
+def _ids_there(instances):
+    """The STEP ids of instances, without those that are removed already in a batch that is not done: IfcOpenShell lists them still."""
+    for x in instances:
+        try:
+            i = x.id()
+        except RuntimeError:
+            continue
+        if i:
+            yield i
+
+
+def _id_or_last(x):
+    """The STEP id to put an instance in order by; one that is removed already in a batch that is not done stands last."""
+    try:
+        return x.id()
+    except RuntimeError:
+        return float("inf")
+
+
+def _there(model, i):
+    """The instance with that STEP id, or None."""
+    try:
+        return model.by_id(i)
+    except RuntimeError:
+        return None
+
+
+_INVERSES = {}  # (schema, the class that refers, the attribute's place, the class referred to or None for any) -> the inverse attributes it is listed in; schema -> them all
+
+
+def _inverse_names(schema, cls, place, target=None):
+    """The inverse attributes of the class target that list those of cls that refer to it by the attribute at place, but a context's list of every
+    representation in it, which nothing goes through in its order. Of any class without target. One that the schema lets hold a single instance is
+    there too, for a file may have several in it all the same (a shape that two elements share in IFC2X3)."""
+    key = (schema, cls, place, target)
+    if key not in _INVERSES:
+        d = _ifc_schema(schema)
+        if schema not in _INVERSES:  # what each inverse attribute of the schema is the inverse of
+            _INVERSES[schema] = {}
+            for t in d.entities():
+                for i in t.inverse_attributes():
+                    if i.name() != "RepresentationsInContext":
+                        _INVERSES[schema].setdefault(i.attribute_reference().name(), []).append((i.entity_reference().name(), t.name(), i.name()))
+
+        def line(name):
+            x, out = d.declaration_by_name(name).as_entity(), set()
+            while x is not None:
+                out.add(x.name())
+                x = x.supertype()
+            return out
+        there = _INVERSES[schema].get(d.declaration_by_name(cls).as_entity().attribute_by_index(place).name(), ())
+        froms, tos = (line(cls), line(target) if target else None) if there else ((), None)
+        _INVERSES[key] = tuple(sorted({n for e, t, n in there if e in froms and (tos is None or t in tos)}))
+    return _INVERSES[key]
+
+
+def _inverses_of(schema, cls):
+    """(the inverse attribute, the attribute it is the inverse of) of a class, but a context's list of its representations."""
+    key = (schema, cls)
+    if key not in _INVERSES:
+        _INVERSES[key] = tuple((i.name(), i.attribute_reference().name()) for i in _ifc_schema(schema).declaration_by_name(cls).as_entity().all_inverse_attributes()
+                               if i.name() != "RepresentationsInContext")
+    return _INVERSES[key]
+
+
+def _named_by(v):
+    """The instances that an attribute's value refers to."""
+    if isinstance(v, (tuple, list)):
+        for x in v:
+            yield from _named_by(x)
+    elif hasattr(v, "is_a") and v.id():
+        yield v
+
+
+def _put_last(model, i, x, attribute):
+    """The instance x put last in what lists it for the instance i by the attribute: IfcOpenShell lists it where it was first told of it, and tells it so
+    once more when the reference is taken away and given back."""
+    e = model.by_id(x)
+    n = next(k for k in range(len(e)) if e.attribute_name(k) == attribute)
+    v = e[n]
+    if isinstance(v, tuple):
+        if any(isinstance(y, tuple) for y in v):
+            return
+        e[n] = tuple(y for y in v if y.id() != i)
+    e[n] = v
+
+
+class Known:
+    """What change sets read of a whole model, read once for a model that a host keeps open (1.170.0): with it, and with Touched, the
+    time of a change follows what it touches and not how large the model is. It is true of the model as it was when it was read here,
+    and of it with the changes that advance() was told of; what is changed in between without Touched knowing it makes it wrong. With
+    check=True every change set therefore first reads the model again and compares; where the two differ it goes by the model alone,
+    and says so in ChangeSet.known_fault.
+
+    count (instances), top (the highest STEP id), void (the relationships whose property set is missing), unowned (whether an IFC2X3 file
+    has rooted objects without an owner history) and, by holders(), who has a GlobalId. The GlobalIds are kept as 8 bytes each. path: the file the model was opened from, unchanged since; what it says is then read
+    out of its text, which is many times faster than asking the model for each GlobalId, where every row can be told."""
+
+    def __init__(self, model, check=False, path=None):
+        self.file, self.check = model, bool(check)
+        self.count, self.top = len(model.entity_names()), int(model.get_max_id() or 0)
+        told = self.told_by(path) if path is not None else None
+        self.over = {}  # {STEP id: its GlobalId now, or None} of what advance() was told of; the packed numbers say nothing of these
+        self.more = {}  # {GlobalId: the STEP ids of them that have it}
+        if told is not None:
+            self.guids, self.void = told
+        else:
+            self.guids = self.read_guids(model)
+            self.void = {r.id() for r in model.by_type("IfcRelDefinesByProperties") if r.RelatingPropertyDefinition is None}
+        self.unowned = model.schema == "IFC2X3" and any(e.OwnerHistory is None for e in model.by_type("IfcRoot"))
+
+    @staticmethod
+    def packed(guid, i):
+        return (hash(guid) & 0xFFFFFFFF) << 32 | i
+
+    def read_guids(self, model):
+        import array
+        return array.array("Q", sorted(self.packed(e[0], e.id()) for e in model.by_type("IfcRoot")))
+
+    BLOCK = 1 << 23
+
+    def told_by(self, path):
+        """(guids, void) out of the file's text, or None when its rows cannot all be told: every rooted object of the model must have been found with
+        a GlobalId of 22 characters first in a row of its own, and every relationship to a property set with that set last."""
+        import array
+        import re
+        first = re.compile(rb"\n#(\d+)[ ]?=[ ]?(IFC[A-Z0-9]+)[ ]?\([ ]?'([0-9A-Za-z_$]{22})'")
+        last = re.compile(rb"=[ ]?IFCRELDEFINESBYPROPERTIES[^\r\n]*,[ ]?#(\d+)[ ]?\)[ ]?;")  # in the order of the rows that `first` finds
+        schema, rooted = _ifc_schema(str(self.file.schema_identifier)), {}
+
+        def is_rooted(cls):
+            try:
+                d = schema.declaration_by_name(cls.decode()).as_entity()
+            except Exception:
+                return False
+            while d is not None and d.name() != "IfcRoot":
+                d = d.supertype()
+            return d is not None
+        found, there, links, sets = array.array("Q"), set(), [], []
+        try:
+            with open(path, "rb") as f:
+                rest = b""
+                while True:
+                    more = f.read(self.BLOCK)
+                    data = rest + more
+                    cut = max(data.rfind(b"\n#"), 0) if more else len(data)
+                    data, rest = data[:cut], data[cut:]
+                    for i, cls, guid in first.findall(data):
+                        if cls not in rooted:
+                            rooted[cls] = is_rooted(cls)
+                        if rooted[cls]:
+                            there.add(int(i))
+                            found.append(self.packed(guid.decode(), int(i)))
+                            if cls == b"IFCRELDEFINESBYPROPERTIES":
+                                links.append(int(i))
+                    sets.extend(map(int, last.findall(data)))
+                    if not more:
+                        break
+        except (OSError, ValueError, OverflowError):
+            return None
+        if len(there) != len(found) or len(found) != len(self.file.by_type("IfcRoot")) or len(sets) != len(links) or len(links) != len(self.file.by_type("IfcRelDefinesByProperties")):
+            return None
+        asked = (self.file.by_id(i) for i, to in zip(links, sets) if to not in there)
+        return array.array("Q", sorted(found)), {r.id() for r in asked if r.RelatingPropertyDefinition is None}
+
+    def holders(self, guid):
+        """The STEP ids of the rooted objects that had the GlobalId, as the model was before what a change set going on has done, or may
+        have had it: what a change set touched is told by Touched, and two texts can share a number."""
+        import bisect
+        low = self.packed(guid, 0)
+        out = []
+        for n in range(bisect.bisect_left(self.guids, low), len(self.guids)):
+            if self.guids[n] >> 32 != low >> 32:
+                break
+            i = self.guids[n] & 0xFFFFFFFF
+            if i not in self.over:
+                out.append(i)
+        return out + sorted(self.more.get(guid, ()))
+
+    def fault(self, touched=None):
+        """Why this does not agree with the model, or None: the highest STEP id alone, and with check the number of instances and every
+        GlobalId too. touched: what has been changed since."""
+        made = touched.made if touched is not None else ()
+        if max(self.top, max(made, default=0)) != int(self.file.get_max_id() or 0):
+            return "the highest STEP id is another"
+        if not self.check:
+            return None
+        old = touched.old if touched is not None else ()
+        if self.count + sum(1 for i in made if i not in old and _there(self.file, i) is not None) - sum(1 for i in old if _there(self.file, i) is None) != len(self.file.entity_names()):
+            return "the number of instances is another"
+        moved = set(self.over) | set(made) | set(old)
+        now = {n for n in self.read_guids(self.file) if n & 0xFFFFFFFF not in moved}
+        if now != {n for n in self.guids if n & 0xFFFFFFFF not in moved}:
+            return "the GlobalIds are others"
+        for i, g in self.over.items():
+            if i not in made and i not in old:
+                e = _there(self.file, i)
+                if (e[0] if e is not None and e.is_a("IfcRoot") else None) != g:
+                    return "the GlobalIds are others"
+        return None
+
+    def advance(self, touched):
+        """The model is kept as a change left it: what Touched saw is taken in here. Called when Touched has let go, what the change set left
+        loose is out of the model and the model's counter of STEP ids is set back (ChangeSet.clear_loose). Whether it can be kept: the
+        inverse attributes list what they did in the order they had, and what is new last; when not, the host reads the file anew."""
+        for i in touched.old | touched.made:
+            e = _there(self.file, i)
+            was, now = self.over.get(i), e[0] if e is not None and e.is_a("IfcRoot") else None
+            if i in touched.old and e is None:
+                self.count -= 1
+            elif i not in touched.old and e is not None:
+                self.count += 1
+            if was is not None and i in self.more.get(was, ()):
+                self.more[was].discard(i)
+                if not self.more[was]:
+                    del self.more[was]
+            if now is not None or i in self.over or touched.before(i) is not None:
+                self.over[i] = now
+            if now is not None:
+                self.more.setdefault(now, set()).add(i)
+            self.void.discard(i)
+            if e is not None and e.is_a("IfcRelDefinesByProperties") and e.RelatingPropertyDefinition is None:
+                self.void.add(i)
+            if self.file.schema == "IFC2X3" and now is not None and e.OwnerHistory is None:
+                self.unowned = True
+        self.top = int(self.file.get_max_id() or 0)
+        return touched.done and touched.in_order()
+
+
+class Touched:
+    """What is done to an open model, instance by instance (1.170.0): it stands where IfcOpenShell keeps its own transaction, which it tells of
+    every instance made, edited and removed. old are the STEP ids of the model's instances that were touched, made those of the new ones,
+    and was what the former were, for back(), or None when they are more than WAS_MAX. known saves counting the model."""
+
+    WAS_MAX = 200000
+
+    def __init__(self, model, known=None):
+        self.file, self.old, self.made = model, set(), set()
+        self.known = known if known is not None and known.file is model else None
+        self.count = self.known.count if self.known else len(model.entity_names())
+        self.top = self.known.top if self.known else int(model.get_max_id() or 0)
+        self.was, self.roots, self.classes = {}, {}, {}
+        self.done = False  # whether everything was told until let_go
+        self.schema = str(model.schema_identifier)
+        self.lists = {}  # {(STEP id, inverse attribute): (the attribute it is the inverse of, what it listed)} of those that the change alters
+        self.head = [(e, tuple(e)) for e in (getattr(model.header, n) for n in ("file_description", "file_name", "file_schema"))]
+        model.transaction = self
+
+    def touch(self, i):
+        if i in self.made or i in self.old:
+            return
+        self.old.add(i)
+        e = self.file.by_id(i)
+        if self.rooted(e.is_a()):
+            self.roots[i] = (e[0], e.is_a())
+        if self.was is not None and len(self.old) > self.WAS_MAX:
+            self.was = None
+        if self.was is not None:
+            self.was[i] = ([_packed_value(x) for x in e], e.to_string(True), self.named(e), e.is_a())
+
+    def before(self, i):
+        """(GlobalId, class) of a touched rooted object of the model as it was, or None."""
+        return self.roots.get(i)
+
+    def named(self, e):
+        """Which instance the model gives for a GlobalId: with two that share one it is not always the same."""
+        try:
+            return self.file.by_guid(e[0]).id() if self.rooted(e.is_a()) and e[0] else 0
+        except RuntimeError:
+            return 0
+
+    def rooted(self, cls):
+        """Whether a class of the model's schema has a GlobalId of its own."""
+        import ifcopenshell
+        if cls not in self.classes:
+            d = ifcopenshell.schema_by_name(self.file.schema_identifier).declaration_by_name(cls)
+            while d is not None and d.name() != "IfcRoot":
+                d = d.supertype()
+            self.classes[cls] = d is not None
+        return self.classes[cls]
+
+    def store_create(self, element):
+        i = element.id()
+        if i:
+            self.made.add(i)
+
+    def note_lists(self, element, n, kept=()):
+        """What the inverse attributes list that list the element by its attribute at n, but of the instances in kept, before it is changed: an
+        instance that is taken out of such a list and put back stands last in it."""
+        cls = element.is_a()
+        if not _inverse_names(self.schema, cls, n):
+            return
+        for t in _named_by(element[n]):
+            if t.id() not in kept:
+                for name in _inverse_names(self.schema, cls, n, t.is_a()):
+                    if (t.id(), name) not in self.lists:
+                        self.lists[(t.id(), name)] = (element.attribute_name(n), [i for i in _ids_there(getattr(t, name)) if i not in self.made])
+
+    def in_order(self):
+        """The inverse attributes that the change altered put in the order they had, with what is new last by STEP id. Whether they all are."""
+        for (i, name), (attribute, had) in self.lists.items():
+            t = _there(self.file, i)
+            if t is None or (name, attribute) not in _inverses_of(self.schema, t.is_a()):  # gone, or of a class that has no such list
+                continue
+            now = [x.id() for x in getattr(t, name)]
+            there, was = set(now), set(had)
+            want = [x for x in had if x in there] + sorted(there - was)
+            if len(want) != len(now):
+                return False
+            k = 0  # how many of want stand in their order already, which the others are put after
+            for x in now:
+                k += k < len(want) and x == want[k]
+            for x in want[k:]:
+                _put_last(self.file, i, x, attribute)
+            if want[k:] and [x.id() for x in getattr(t, name)] != want:
+                return False
+        return True
+
+    def store_edit(self, element, index, value):
+        i = element.id()
+        if i:
+            self.touch(i)
+            if i not in self.made and _inverse_names(self.schema, element.is_a(), index):
+                self.note_lists(element, index, {x.id() for x in _named_by(value)} if isinstance(value, (tuple, list)) else ())
+
+    def store_delete(self, element):
+        users = list(_ids_there(self.file.get_inverse(element)))
+        for i in users:  # what names it is written anew without it
+            self.touch(i)
+        if element.id():
+            self.touch(element.id())
+            if element.id() not in self.made:
+                for n in range(len(element)):
+                    self.note_lists(element, n)
+                if len(users) > 1:  # and what lists them for it, for it may come back, as itself or as another class
+                    for name, attribute in _inverses_of(self.schema, element.is_a()):
+                        if (element.id(), name) not in self.lists:
+                            self.lists[(element.id(), name)] = (attribute, [i for i in _ids_there(getattr(element, name)) if i not in self.made])
+
+    def batch(self):
+        pass
+
+    def unbatch(self):
+        pass
+
+    def let_go(self):
+        """The model tells nothing more. True unless another transaction took the place, as what that saw is not known here."""
+        self.done = self.file.transaction is self
+        if self.done:
+            self.file.transaction = None
+        return self.done
+
+    def back(self):
+        """Takes every change of the model back, after let_go: "same" when it is told to be what was opened, "like" when what refers to an instance
+        stands in another order than it did (in_order), which is enough to compare with but not to change anew, and None when it cannot be told to be either, and is then of no use."""
+        model = self.file
+        if self.was is None or model.transaction is not None:
+            return None
+        try:
+            gone = [i for i in sorted(self.was) if _there(model, i) is None or model.by_id(i).is_a() != self.was[i][3]]
+            for i in gone:
+                if _there(model, i) is not None:  # another class took its place
+                    model.remove(model.by_id(i))
+                model.create_entity(self.was[i][3], id=i)
+            for i, (values, row, _, _) in self.was.items():
+                e = model.by_id(i)
+                if e.to_string(True) != row:
+                    for n, v in enumerate(values):
+                        if _packed_value(e[n]) != v:
+                            e[n] = _unpacked_value(model, v)
+            shared = {i: named for i, (_, _, named, _) in self.was.items() if named}
+            for i in sorted(self.made, reverse=True):
+                e = _there(model, i) if i not in self.was else None
+                if e is not None:
+                    if self.known and self.rooted(e.is_a()):
+                        shared.update((x, None) for x in self.known.holders(e[0]) if x not in self.was)
+                    model.remove(e)
+            for i, named in shared.items():  # of two that shared a GlobalId one went, and IfcOpenShell finds neither by it, or the other
+                e, others = model.by_id(i), []
+                while self.named(e) != i if named == i else named is None and self.named(e) == 0:
+                    x = model.by_id(self.named(e) or i)  # it finds the first that is given the GlobalId
+                    guid, x[0] = x[0], "0" * 21 + "_"
+                    if x.id() == i:
+                        x[0] = guid
+                        break
+                    others.append((x, guid))
+                    e[0] = "0" * 21 + "_"
+                    e[0] = guid
+                for x, guid in others:
+                    x[0] = guid
+            for e, values in self.head:
+                for n, v in enumerate(values):
+                    if e[n] != v:
+                        e[n] = v
+            model.recalculate_id_counter()
+            count = self.count if self.known and not self.known.check else len(model.entity_names())  # what was made is gone, and what was there is there
+            as_was = count == self.count and int(model.get_max_id() or 0) == self.top and all(tuple(e) == v for e, v in self.head) and all(
+                e.to_string(True) == row and named in (0, self.named(e)) for e, (_, row, named, _) in ((model.by_id(i), was) for i, was in self.was.items()))
+            return None if not as_was else "same" if self.in_order() else "like"
+        except Exception:
+            return None
+
+
 class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms, _Schedules, _Costs, _Units, _Actors, _Many, _Landscape, _Shapes, _CurtainGrid, _FormsBack, _Calendars, _CostEdits, _FillMoves, _WallPieces, _NestedHeld, _CoveringFits, _Constituents, _StairParts, _TurningStairs, _Alignments, _SecondBoundaries, _Structures, _Resources, _Objectives, _Layers, _FaceStyles, _Pipes, _Networks, _Insulation, _Takeovers, _Framing, _LayerParts, _SlabParts, _Rebars, _RoomFinishes, _RoomParts, _Earthworks, _Grading, _Leaders, _DrawingAxes, _Pictures, _PlanSymbols, _Arrays, _Wholes, _Alike, _Requests, _References, _ServiceLives, _SlabSplits, _Origins):
     """Applies a change set to an IfcOpenShell model and reports what it created, changed and deleted.
 
@@ -28933,8 +29361,9 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
     defer = False  # with it, the faces and properties that are left loose stay in the model until write (drop_faces, 1.114.0)
     _loose = None  # a byte per STEP id, 1 for what write leaves out
 
-    def __init__(self, model, changeset_id=None, history=None, libraries=None, written=None, defer=False):
+    def __init__(self, model, changeset_id=None, history=None, libraries=None, written=None, defer=False, known=None, touched=None):
         self.defer = bool(defer)
+        self.known, self.touched, self.known_fault = self.checked_known(model, known, touched)  # what the host knows of the whole model (1.170.0)
         if changeset_id is not None and (not isinstance(changeset_id, str) or not changeset_id.strip()
                                          or len(changeset_id) > self.MAX_CHANGESET_ID):
             raise DataspatiumError("changeset_id must be a text of 1 to %d characters" % self.MAX_CHANGESET_ID)
@@ -28964,6 +29393,7 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
         self._now = None  # the number of the step being applied, None outside the steps
         self.told = self.checked_written(written)  # what the steps named when they were written, for a replay (1.82.0)
         self._lent = []  # the GlobalIds lent to walls' joins made before their turn (settle_joins, 1.82.0)
+        self._lends = 0  # how many have been lent
         self._own_material = set()  # elements this change set gave a material by name (op_assign, F84 a)
         self.created = []
         self.changed = {}
@@ -28991,6 +29421,10 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
         self.second_level = set()  # ids of spaces compute_space_boundaries gives second-level boundaries at the end of the change set
         self.rebounded = set()  # ids of the spaces whose first-level boundaries were written anew
         self.measured = set()  # ids of elements whose only change is their base quantities (compute_quantities); see reshaped
+        self.same_form = set()  # ids of elements that only steps which leave the form alone changed (leaves_form, 1.171.0)
+        self.bare_links = set()  # ids of the IfcRelDefinesByTemplate that had no property set before the change set
+        self.closed_anew = set()  # ids of openings that a status closed with a piece of wall, or opened: another thing bounds the room there (1.171.0)
+        self._keeps = False  # whether the step at work leaves the form alone
         self._hands = {}  # door and window type id -> its type of the other hand, made once (hand_type, 1.36.0)
         self.undone = {}  # frozenset of two walls' ids -> what their joins were that a change of the walls undid (keep_join)
         self.moved_above = {}  # id of a roof or slab that moved: its walls as they were, for follow_moved
@@ -29445,11 +29879,32 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
 
     def touch(self, e):
         self._step_touched.add(e.id())
-        self.measured.discard(e.id())  # changed by a step that is not only measuring
+        if not self._keeps:
+            self.same_form.discard(e.id())
+            self.measured.discard(e.id())  # changed by a step that is not only measuring
+        elif e.id() not in self.changed and not self.created.of(e.id()):
+            self.same_form.add(e.id())
         self.asked_rooms.pop(e.id(), None)
         if self.created.of(e.id()):
             return
         self.changed[e.id()] = self.record(e, self.container(e))
+
+    # The operations that write what is said of an element and never its form or its place (1.171.0). One that is not named here is taken to change the form.
+    LEAVES_FORM = frozenset((
+        "set_attributes", "set_properties", "define_pset_template", "set_quantities", "remove_psets", "remove_properties", "add_classification", "set_classification",
+        "remove_classification", "assign", "set_material", "set_material_style", "set_face_style", "assign_layer", "edit_layer", "remove_layer", "set_document", "set_library",
+        "set_library_information", "set_group", "set_group_parent", "create_group", "set_asset", "assign_actor", "assign_resource", "assign_objective", "set_approval",
+        "set_status", "create_phase", "assign_phase", "remove_phase", "set_reference_designation", "set_responsible_party", "set_service_life", "set_performance_history",
+        "reference_elements", "relate_interference", "tidy_owner_history", "tidy_relations", "adopt_guids", "renew_guids"))
+    LEAVES_FORM_ATTRIBUTES = frozenset(("Name", "Description", "LongName", "ObjectType", "ElementType", "Tag"))
+
+    def leaves_form(self, name, op):
+        """Whether an operation leaves the form of what it changes alone, so that neither base quantities nor joins, room boundaries and IsExternal
+        have anything to follow (F624 a, 1.171.0)."""
+        if name == "set_entity_attributes":
+            given = op.get("attributes")
+            return isinstance(given, dict) and set(given) <= self.LEAVES_FORM_ATTRIBUTES
+        return name in self.LEAVES_FORM
 
     # -- the right class (decision B-57.2): every class and enumeration value an operation sets is checked against the schema
     def schema_def(self):
@@ -31790,7 +32245,7 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
         if not everywhere:
             return
         spaces, changed = {}, []
-        for into, ids in ((spaces, sorted(self.unbounded)), (changed, self.reshaped())):
+        for into, ids in ((spaces, sorted(self.unbounded)), (changed, self.reshaped() + sorted(self.closed_anew))):
             for i in ids:
                 try:
                     e = self.m.by_id(i)
@@ -34125,26 +34580,16 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
     # ---- ports of copies (P-289): end ------------------------------------------------------------------------------------------
 
     def copy_class(self, e):
-        """IfcOpenShell's copy_class of e, with the model's get_inverse giving its relationships in the order of their ids while it
-        runs (1.35.0): copy_class copies them as it meets them, and a set's own order is not the same from one run to the next, so
-        the copies' derived GlobalIds would not be either. Its disconnect_port empties FlowDirection on the copies' ports and on those the
+        """IfcOpenShell's copy_class of e, which copies its relationships as it meets them: the copies' derived GlobalIds are the same from one
+        run to the next since ordering() gives them by STEP id. Its disconnect_port empties FlowDirection on the copies' ports and on those the
         originals' are connected to, and its unassign_port leaves the originals' ports in a set's order: both are put back (1.82.1)."""
         import ifcopenshell.api.root
         m = self.m
-        inverse = m.get_inverse
-
-        def ordered(*args, **kwargs):
-            got = inverse(*args, **kwargs)
-            return dict.fromkeys(sorted(got, key=lambda x: x.id())).keys() if isinstance(got, (set, frozenset)) else got
         ports = [e] if e.is_a("IfcPort") else self.own_ports(e)
         flows = [(p, p.FlowDirection) for p in ports if p.is_a("IfcDistributionPort")]
         flows += [(q, q.FlowDirection) for p in ports for r in self.port_links(p) for q in (r.RelatingPort, r.RelatedPort) if q is not None and q.is_a("IfcDistributionPort")]
         nests = [(r, list(r.RelatedObjects)) for r in (getattr(e, "IsNestedBy", None) or ()) if any(p.is_a("IfcPort") for p in r.RelatedObjects or ())]
-        m.get_inverse = ordered
-        try:
-            copy = ifcopenshell.api.root.copy_class(m, product=e)
-        finally:
-            del m.get_inverse
+        copy = ifcopenshell.api.root.copy_class(m, product=e)
         for r, order in nests:
             if list(r.RelatedObjects) != order:
                 r.RelatedObjects = order
@@ -34227,10 +34672,10 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
 
     def shape_shared(self, shape):
         """Whether another object draws itself with this shape too, or with a representation, an item, a profile or a placement of it: as a
-        file is where what is alike has been written once. A profile that a material profile set holds is meant to be shared, and points
+        file is where what is alike has been written once, or its type's map shows the element's own representation (1.171.0), as ArchiCAD writes it. A profile that a material profile set holds is meant to be shared, and points
         and directions are never changed under another user (set_point, set_direction)."""
         reps = list(shape.Representations or ())
-        if len(getattr(shape, "ShapeOfProduct", None) or ()) > 1 or any(len(getattr(r, "OfProductRepresentation", None) or ()) > 1 for r in reps):
+        if len(getattr(shape, "ShapeOfProduct", None) or ()) > 1 or any(len(getattr(r, "OfProductRepresentation", None) or ()) > 1 or getattr(r, "RepresentationMap", None) for r in reps):
             return True
         own, left = {}, [i for r in reps for i in r.Items or ()]
         while left:
@@ -34278,7 +34723,7 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
         reps = list(old.Representations)
         self.m.remove(old)
         for r in reps:
-            if not getattr(r, "OfProductRepresentation", None):
+            if not getattr(r, "OfProductRepresentation", None) and not getattr(r, "RepresentationMap", None):
                 ifcopenshell.api.geometry.remove_representation(self.m, representation=r)
 
     def own_shapes(self, e):
@@ -38118,6 +38563,17 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
         self._loose.extend(bytes(max(0, max(ids) + 1 - len(self._loose))))
         for i in ids:
             self._loose[i] = 1
+
+    def clear_loose(self):
+        """What write leaves out taken from the model, which a host keeps open as the file it wrote (1.170.0)."""
+        loose, self._loose = self._loose, None
+        i = loose.rfind(1) if loose else -1
+        while i >= 0:
+            if self.touched is not None:
+                self.touched.touch(i)
+            self.m.remove(self.m.by_id(i))
+            i = loose.rfind(1, 0, i)
+        self.m.recalculate_id_counter()
 
     def write(self, path):
         """The model written to a file of IFC-SPF, without the faces and the properties that delete_elements left loose (defer, 1.114.0).
@@ -50819,11 +51275,11 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
 
     def drop_template_links(self):
         """An IfcRelDefinesByTemplate left without property sets (their elements deleted or their sets removed) goes, since IFC
-        requires one set at least (1.30.0)."""
+        requires one set at least (1.30.0). One that was so before is the file's own fault, and stays (1.171.0)."""
         if self.m.schema == "IFC2X3":
             return
         for rel in list(self.m.by_type("IfcRelDefinesByTemplate")):
-            if not rel.RelatedPropertySets:
+            if not rel.RelatedPropertySets and rel.id() not in self.bare_links:
                 self.m.remove(rel)
 
     def finish_properties(self):
@@ -50899,14 +51355,19 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
             self.note_once("the wall joins could not be made before %s: %s: %s" % (before, type(exc).__name__, exc))
 
     def lend(self):
-        """A random GlobalId for a join made before its turn, which settle_joins gives its derived one."""
-        self._lent.append(_guid_new.random())
+        """A GlobalId for a join made before its turn, which settle_joins gives its own: of the change set's id too, so that not even a change
+        set refused midway, where the lent one stays, is another the next time it is applied (1.170.0)."""
+        self._lends += 1
+        self._lent.append(derived_global_id("%s:lent" % self.changeset_id, 0, self._lends))
         return self._lent[-1]
 
     def settle_joins(self):
         """The joins that join_now made early, given the GlobalIds that a change set with an id derives for them now, in the order they
-        were made; one that is gone again gets none, as it would not have been made (1.82.0)."""
+        were made; one that is gone again gets none, as it would not have been made (1.82.0). Neither does what is kept of it for connect
+        to give back (keep_join) hold the lent one any longer: connect derives one for it (1.170.0)."""
         lent, self._lent = self._lent, []
+        for was in (x for kept in self.undone.values() for x in kept if x["GlobalId"] in lent):
+            was["GlobalId"] = None
         for g in lent:
             try:
                 e = self.m.by_guid(g)
@@ -51131,7 +51592,7 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
                 kept["id"] = was["id"]  # its own row, when nothing has taken it
         same = was is not None and was["walls"] == (a.id(), b.id()) and was["types"] == types
         first, second = ([list(was[n] or ()) if same and self.priorities_fit(w, was[n]) else [] for n, w in (("RelatingPriorities", a), ("RelatedPriorities", b))])
-        self.m.create_entity("IfcRelConnectsPathElements", GlobalId=was["GlobalId"] if was is not None else ifcopenshell.guid.new(), OwnerHistory=history,
+        self.m.create_entity("IfcRelConnectsPathElements", GlobalId=was["GlobalId"] if was is not None and was["GlobalId"] else ifcopenshell.guid.new(), OwnerHistory=history,
                              Name=was["Name"] if was is not None else None, RelatingElement=a, RelatedElement=b, RelatingPriorities=first, RelatedPriorities=second,
                              RelatingConnectionType=relating_type, RelatedConnectionType=related_type, Description=kind, **kept)
 
@@ -51164,8 +51625,8 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
         MethodOfMeasurement BaseQuantities (add_qto): a set the element has of its own is updated, one it shares is left alone. Each
         quantity has the name in IfcOpenShell's template for the file's schema (IFC4X3 spells the wall's footprint areas
         GrossFootPrintArea and NetFootPrintArea), and one the template lacks is left out; IFC2X3 has no templates and gets IFC4's
-        names. An element of another form gets none."""
-        todo = list(dict.fromkeys([r["id"] for r in self.created] + list(self.changed)))
+        names. An element of another form gets none, and so does one whose form no step has changed (leaves_form, 1.171.0)."""
+        todo = self.formed()
         for i in todo:
             try:
                 e = self.m.by_id(i)
@@ -51527,7 +51988,7 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
                         self.edit_qto(qto=written, properties=rest)
             done += wrote
             if wrote or gone:
-                only = e.id() not in self.changed and not self.created.of(e.id())
+                only = (e.id() not in self.changed or e.id() in self.same_form or e.id() in self.measured) and not self.created.of(e.id())
                 self.touch(e)
                 if only:
                     self.measured.add(e.id())
@@ -52665,8 +53126,12 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
 
     def reshaped(self):
         """The ids of what the change set created or changed, without the elements whose only change is their base quantities
-        (compute_quantities), which neither bound spaces anew nor take IsExternal from the topology."""
-        return [i for i in dict.fromkeys([r["id"] for r in self.created] + list(self.changed)) if i not in self.measured]
+        (compute_quantities) or what is said of them (leaves_form, 1.171.0), which neither bound spaces anew nor take IsExternal from the topology."""
+        return [i for i in self.formed() if i not in self.measured]
+
+    def formed(self):
+        """The ids of what the change set created or gave another form or place: what the work after the steps goes by (leaves_form, 1.171.0)."""
+        return [i for i in dict.fromkeys([r["id"] for r in self.created] + list(self.changed)) if i not in self.same_form]
 
     def write_external(self):
         """IsExternal at the end of apply. The walls the change set created or changed are external when they run along the outer
@@ -54242,11 +54707,16 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
         if self._top_before is None:
             self._top_before = int(self.m.get_max_id() or 0)
         if self._base is None:
-            self._base = {e.id(): (e[0], e.is_a()) for e in self.m.by_type("IfcRoot")}  # its GlobalId, the first attribute, is read in half the time so
+            if not self.is_told():
+                self._base = {e.id(): (e[0], e.is_a()) for e in self.m.by_type("IfcRoot")}  # its GlobalId, the first attribute, is read in half the time so
+            else:
+                self._base = {}  # Touched keeps what each object it saw was
             self.keep_cost_shapes(i for i in self.m.by_type("IfcCostItem") if getattr(i, "CostQuantities", None))
         self._settled = None
         previous = self.owner_settings()
         void = self.take_void_definitions()
+        if self.m.schema != "IFC2X3":
+            self.bare_links = {r.id() for r in self.m.by_type("IfcRelDefinesByTemplate") if not r.RelatedPropertySets}
         try:
             self.apply_all(ops)
             if ops and not self._unit_named and self.project_unit("LENGTHUNIT") is None:
@@ -54261,12 +54731,35 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
         if self.owner is not None:
             # The API makes some relationships without an owner history. IFC2X3 requires one on every IfcRoot; in IFC4 and later it is optional,
             # and what the file had without one stays so: nobody asked for it to change (1.156.2).
-            for e in self.m.by_type("IfcRoot"):
+            for e in self.roots_touched(self.m.schema == "IFC2X3"):
                 if e.OwnerHistory is None and (self.m.schema == "IFC2X3" or e.id() > self._top_before):
                     e.OwnerHistory = self.owner
         self.stamp_history()
         self.guid_changes = self.base_changes()
         self.step_log.append(self.step_record(mark, 0, None))
+
+    def checked_known(self, model, known, touched):
+        """(known, touched, why not) as this change set goes by them: (None, None, None) without them, and with a reason when they are not of
+        this model as it is, where the whole model is read as if they had not been given."""
+        if known is None:
+            return None, None, None
+        fault = "it is of another model" if known.file is not model else None
+        if fault is None and touched is not None and (touched.file is not model or model.transaction is not touched or touched.old):
+            fault = "what is changed is not told"
+        fault = fault or known.fault(touched)
+        return (None, None, fault) if fault else (known, touched, None)
+
+    def is_told(self):
+        """Whether the change set can go by what its host knows of the model, and by what it has touched itself."""
+        return self.known is not None and self.touched is not None and self.m.transaction is self.touched
+
+    def roots_touched(self, old=True):
+        """The rooted objects that the change set may have written, by STEP id: those it made, and with old those it touched; every one of the
+        model when that is not known, and when old ones lack the owner history that IFC2X3 wants."""
+        if not self.is_told() or (old and self.known.unowned):
+            return self.m.by_type("IfcRoot")
+        found = (_there(self.m, i) for i in sorted(self.touched.made | self.touched.old if old else self.touched.made))
+        return [e for e in found if e is not None and e.is_a("IfcRoot")]
 
     def take_void_definitions(self):
         """A relationship whose property set is not in the file (IfcRelDefinesByProperties without RelatingPropertyDefinition, as
@@ -54274,7 +54767,12 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
         on (add_pset, add_qto, get_psets) and fails (1.67.0). Its objects are taken from it while the change set works:
         [(the relationship's STEP id, its objects' STEP ids)] for give_void_definitions, which leaves the file as it was."""
         out = []
-        for rel in self.m.by_type("IfcRelDefinesByProperties"):
+        if not self.is_told():
+            rels = self.m.by_type("IfcRelDefinesByProperties")
+        else:
+            found = (_there(self.m, i) for i in sorted(self.known.void | self.touched.old | self.touched.made))
+            rels = [e for e in found if e is not None and e.is_a("IfcRelDefinesByProperties")]
+        for rel in rels:
             if rel.RelatingPropertyDefinition is None and rel.RelatedObjects:
                 out.append((rel.id(), [x.id() for x in rel.RelatedObjects]))
                 rel.RelatedObjects = []
@@ -54303,6 +54801,10 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
         or has another GlobalId now, whatever steps led there: [{id: its STEP id, guid_was: its GlobalId then, ifc_class: its class then,
         guid: its GlobalId now, or null when it is gone}], by STEP id, which tells objects apart that shared one GlobalId. An object is
         followed by its STEP id, so one whose GlobalId another object has taken over is gone all the same."""
+        if self.is_told():
+            base = {i: self.touched.before(i) for i in self.touched.old if self.touched.before(i) is not None}
+            now = {e.id(): e[0] for e in (_there(self.m, i) for i in base) if e is not None and e.is_a("IfcRoot")}
+            return [{"id": i, "guid_was": guid, "ifc_class": cls, "guid": now.get(i)} for i, (guid, cls) in sorted(base.items()) if now.get(i) != guid]
         now = {e.id(): e[0] for e in self.m.by_type("IfcRoot")}
         return [{"id": i, "guid_was": guid, "ifc_class": cls, "guid": now.get(i)} for i, (guid, cls) in sorted(self._base.items()) if now.get(i) != guid]
 
@@ -54368,7 +54870,7 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
         app = None  # made when something is written with it
         old = {}
         added = None
-        for e in self.m.by_type("IfcRoot"):
+        for e in self.roots_touched(False):
             if e.id() <= self._top_before:
                 continue
             if added is None:
@@ -54463,8 +54965,12 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
                 with self.deriving(self.steps_done + 1), self.ordering():
                     self._now = self.steps_done + 1
                     given = self.checked_fields(self.as_named(op), name)
-                    before, pieces = self.ports_sized(self.step_segments(name, given)), self.pieces_now()
+                    self._keeps = self.leaves_form(name, given)
+                    before, pieces = self.ports_sized(self.step_segments(name, given)), {} if self._keeps else self.pieces_now()
+                    closed = self.closed_openings() if self._keeps else {}
                     fn(given)
+                    if closed:
+                        self.closed_anew.update(i for i, by in self.closed_openings().items() if closed.get(i) != by)
                     if pieces:
                         self.pieces_anew(pieces)
                     if before:
@@ -54477,7 +54983,7 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
             except Exception as exc:
                 raise DataspatiumError("step %d (%s): %s: %s" % (i + 1, name, type(exc).__name__, exc))
             finally:
-                self._now = None
+                self._now, self._keeps = None, False
             self.steps_done += 1
             self.step_log.append(self.step_record(mark, self.steps_done, name))
 
@@ -54528,13 +55034,25 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
 
     @contextlib.contextmanager
     def ordering(self):
-        """While the block runs, the sets that IfcOpenShell's API writes in this thread have a fixed order (_set_hold, 1.126.0)."""
+        """While the block runs, the sets that IfcOpenShell's API writes in this thread have a fixed order (_set_hold, 1.126.0), and what refers to
+        an instance (get_inverse) is given by STEP id (1.170.0): IfcOpenShell gives it as a set, whose order follows where the model lies in
+        memory, so that the same change of the same file could name another element first or write its instances with other STEP ids."""
         _set_hold()
         before, _ORDERS.on = getattr(_ORDERS, "on", False), True
+        m, mine = self.m, "get_inverse" not in vars(self.m)
+        if mine:
+            inverse = m.get_inverse
+
+            def ordered(*args, **kwargs):
+                got = inverse(*args, **kwargs)
+                return dict.fromkeys(sorted(got, key=_id_or_last)).keys() if isinstance(got, (set, frozenset)) else got
+            m.get_inverse = ordered
         try:
             yield
         finally:
             _ORDERS.on = before
+            if mine:
+                del m.get_inverse
 
     def deriving(self, step):
         """While the block runs, the GlobalIds made in this thread are derived for the step (derived_global_id), when the change
@@ -54603,9 +55121,19 @@ class _ChangeSet(_TypeSolids, _FillParts, _Handrails, _StairRailings, _WallForms
                     chosen.add(int(i))
             except Exception:
                 continue  # removed
-        roots = [(e.id(), e[0]) for e in model.by_type("IfcRoot")]
-        named = {g for i, g in roots if i in chosen}
-        chosen.update(i for i, g in roots if g in named)
+        if self.known is not None and (self.is_told() or (self._base is None if self.touched is None else self.touched.done)):
+            def guid(i):
+                e = _there(model, i)
+                return e[0] if e is not None and e.is_a("IfcRoot") else None
+            named = {g for g in map(guid, chosen) if g is not None}
+            others = [i for g in named for i in self.known.holders(g)]
+            if self.touched is not None:
+                others += self.touched.old | self.touched.made
+            chosen.update(i for i in others if guid(i) in named)
+        else:
+            roots = [(e.id(), e[0]) for e in model.by_type("IfcRoot")]
+            named = {g for i, g in roots if i in chosen}
+            chosen.update(i for i, g in roots if g in named)
         whole = model.__class__
 
         class Part(whole):
@@ -56197,6 +56725,17 @@ def _ifc_where_rules(schema_identifier):
                 source = fh.read()
             scope = {}
             exec(compile(source, "%s.py" % key, "exec"), scope)
+            whole, kinds = scope.get("typeof"), {}  # the classes of a class are the same for all its instances, and half the time of the rules (1.170.0)
+
+            def typeof(inst):
+                if not hasattr(inst, "is_a") or not inst:
+                    return whole(inst)
+                cls = inst.is_a(True)
+                if cls not in kinds:
+                    kinds[cls] = frozenset(whole(inst))
+                return scope["express_set"](kinds[cls])
+            if whole is not None and "express_set" in scope:
+                scope["typeof"] = typeof
             rules = [r for r in scope.values() if isinstance(r, type) and hasattr(r, "SCOPE")]
             S = w.schema_by_name(key)
             subtypes = {}
@@ -63308,14 +63847,15 @@ def _compare_versions(a, b, whole, by_guid, entries, told):
 CHECK_REACH = 20000  # the most instances check_changes tries before it leaves the answer to the whole check
 
 
-def broken_rules(model, ids, base=None, limit=CHECK_REACH, also=()):
+def broken_rules(model, ids, base=None, limit=CHECK_REACH, also=(), files=False):
     """The EXPRESS WHERE rules on a part of a model that IfcOpenShell has open (1.125.0), for a host that knows which instances a change wrote:
     ids their STEP ids; tried with them is what refers to them, as far as the objects they belong to, and the objects a relationship
     among them relates. With base, the model before the change, a rule that was broken there at the same instance is left out. Returns ``{broken: [(rule,
     STEP id)], checked, global_rules, unread}``: global_rules the names of the rules of the file as a whole, which are not tried, and unread (1.126.0)
     the STEP ids of instances whose row IfcOpenShell cannot read whole, such as one with too few arguments, so that their values were not all tried. also
     (1.155.0): the STEP ids of what the written instances name or named, unchanged themselves; their own rules are tried, but not what else refers to
-    them, so that a direction or a placement shared by the whole model does not bring all of it. None
+    them, so that a direction or a placement shared by the whole model does not bring all of it. files (1.170.0): the rules of the file as a whole are
+    tried too, which take a moment in a large model as well; one that is broken has the STEP id None, and global_rules is then empty. None
     where the rules are not at hand or the change reaches more than `limit` instances."""
     rules = _ifc_where_rules(model.schema_identifier)
     if not rules:
@@ -63356,17 +63896,17 @@ def broken_rules(model, ids, base=None, limit=CHECK_REACH, also=()):
                     found[x.id()] = x
                     following.append(x)
         turn = following
-    broken = _ifc_rules_broken(model, rules, list(found.values()), values_of=own, unread=unread)
+    broken = _ifc_rules_broken(model, rules, list(found.values()), values_of=own, files=files, unread=unread)
     if broken and base is not None:
         def held(some):
-            for i in sorted(some):
+            for i in sorted(some - {None}):
                 try:
                     yield base.by_id(i)
                 except RuntimeError:
                     continue
         at = {i for _rule, i in broken}
-        broken -= _ifc_rules_broken(base, rules, list(held(at)), values_of=list(held(at & {e.id() for e in own})), unread=set())
-    return {"broken": sorted(broken), "checked": len(found), "global_rules": sorted(R.__name__ for R in rules["file"]), "unread": sorted(unread)}
+        broken -= _ifc_rules_broken(base, rules, list(held(at)), values_of=list(held(at & {e.id() for e in own})), files=files and None in at, unread=set())
+    return {"broken": sorted(broken, key=lambda x: (x[0], x[1] or 0)), "checked": len(found), "global_rules": [] if files else sorted(R.__name__ for R in rules["file"]), "unread": sorted(unread)}
 
 
 def _step_short(f, rows):
@@ -63804,6 +64344,6 @@ def stale_values(a, b, *, model=None, kinds=("quantities", "boundaries"), limit=
 
 ChangeSet = _ChangeSet
 topology = _ifc_topology
-__all__ = ["FORM", "__version__", "ModelOpsError", "DataspatiumError", "ChangeSet", "named_in", "service_lives", "topology", "new_model", "facts", "read_properties", "FACT_CLASSES",
+__all__ = ["FORM", "__version__", "ModelOpsError", "DataspatiumError", "ChangeSet", "Known", "Touched", "named_in", "service_lives", "topology", "new_model", "facts", "read_properties", "FACT_CLASSES",
            "derived_global_id", "meridian_convergence", "catalogue", "entity_attributes", "merge_models", "convert_units", "MERGE_CHOICES", "MERGE_PLACEMENTS", "MERGE_NAMED", "MERGE_UNIT_CHOICES", "georeference_report", "migrate_schema", "MIGRATE_SCHEMAS",
            "compare_versions", "check_changes", "stale_values", "broken_rules", "set_header", "header_facts", "read_library_information", "to_view", "VIEWS", "volumes_along"]
