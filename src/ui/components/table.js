@@ -74,7 +74,8 @@
         this.renderHead();
         this.render();
       }
-      disconnectedCallback() { this.observer?.disconnect(); }
+      // Taken away while a cell is written in (another dataset chosen, an import done): what was typed is kept. Not every browser sends blur then.
+      disconnectedCallback() { this.observer?.disconnect(); this.editing?.finish(true, false); }
 
       /** Replace the data source. */
       setData({ columns, rowCount, rowProvider, sort }) {
@@ -135,12 +136,12 @@
       }
       /** Drop cached rows (after edits or sort changes) and redraw. */
       reset() {
+        this.editing?.finish(true, false);
         this.generation++;
         this.blocks.clear(); this.loading.clear();
         this.sorted = null; this.order = null; this.told(false);
         for (const el of this.rows.values()) el.remove();
         this.rows.clear();
-        if (this.editing && !this.editing.cell.isConnected) this.editing = null;
         if (this.body) this.body.style.height = (this.rowCount * ROW_HEIGHT) + 'px';
       }
       /** What would draw the rows anew waits while a cell is written in. @param {() => void} fn @returns {boolean} whether it waits */
@@ -301,6 +302,7 @@
           if (stay) this.scroller.focus();
           const next = this.waiting; this.waiting = null; if (next) setTimeout(next, 0);
         };
+        this.editing.finish = finish;
         input.addEventListener('keydown', (e) => {
           if (e.key === 'Enter') { e.preventDefault(); finish(true); }
           else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
