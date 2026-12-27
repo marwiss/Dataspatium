@@ -14,9 +14,9 @@
   const { test, restores } = D.require('tests/harness'); restores('model.inspector', 'ai.section');
   const t = D.require('ui/i18n').t;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  async function waitFor(fn, timeoutMs = 5000, /** @type {any} */ label = 'condition') {
+  async function waitFor(fn, timeoutMs = 5000, label = 'condition', /** @type {() => string} */ now = () => '') {
     const t0 = performance.now();
-    for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + (typeof label === 'function' ? label() : label)); await wait(40); }
+    for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label + ' ' + now()); await wait(40); }
   }
   const press = (el) => /** @type {HTMLElement} */ (el.querySelector('button') || el).click();
   /** The menu of a group of the head, opened by its button. @param {Element} root @param {string} id */
@@ -259,7 +259,7 @@
           const free = names(); assert.ok(free[0] === 'view' && free.at(-1) === 'element' && free.at(-2) === 'ai', 'nothing chosen, the model first: ' + free.join(', '));
         }
         await shell.activate('hantera'); shell.store.set({ selectedId: meta.id, openElement: { datasetId: meta.id, id: walls[0] } }); await shell.activate(mode);
-        await waitFor(() => names()[0] === 'element' && part('shape') && names().includes('heavy'), 30000, () => `the wall first in ${mode}: ${names().join(', ')}`); const got = names(); const from = got.findIndex((x) => OF_MODEL.includes(x));
+        await waitFor(() => names()[0] === 'element' && part('shape') && names().includes('heavy'), 30000, 'the wall first in ' + mode, () => names().join(', ')); const got = names(); const from = got.findIndex((x) => OF_MODEL.includes(x));
         assert.ok(from > 2 && got.slice(from).every((x) => OF_MODEL.includes(x)) && got.at(-1) === 'ai' && got.includes('model') && got.includes('view'), mode + ': ' + got.join(', '));
         // What is seen, pressed with Tab and read aloud has one order.
         const heads = Array.from(right.querySelectorAll(':scope > dm-collapsible > details > summary')); const tops = heads.map((x) => x.getBoundingClientRect().top);
@@ -275,7 +275,7 @@
         await view.render(shell.store.get().datasets.find((d) => d.id === meta.id), { center, right: pane }); const rows = await D.require('data/model').rowsOf(meta.id, `select rowid, id from data where id in (${walls.join(', ')}) order by id`); const own = () => /** @type {any} */ (pane.querySelector('[data-model-inspector-section="model"]'));
         const choose = async (/** @type {any} */ r) => { await view.mark(Number(r.rowid)); await waitFor(() => pane.getAttribute('data-item') === `${meta.id}|${r.id}` && pane.querySelector('[data-model-inspector-section="shape"]'), 15000, 'the wall ' + r.id); };
         await choose(rows[0]); assert.ok(own().open, 'Modellen open at first'); own().querySelector('summary').click(); await waitFor(() => !own().open, 3000, 'Modellen folded');
-        pane.scrollTop = pane.scrollHeight; assert.ok(pane.scrollTop > 50, 'the panel is longer than its place'); await choose(rows[1]); await waitFor(() => pane.scrollTop === 0, 3000, () => 'the other wall\'s sections in sight: ' + pane.scrollTop); assert.ok(!own().open, 'Modellen is folded still');
+        pane.scrollTop = pane.scrollHeight; assert.ok(pane.scrollTop > 50, 'the panel is longer than its place'); await choose(rows[1]); await waitFor(() => pane.scrollTop === 0, 3000, 'the other wall\'s sections in sight', () => String(pane.scrollTop)); assert.ok(!own().open, 'Modellen is folded still');
       } finally { view.destroy(); host.remove(); }
       return said.join('; ');
     } finally { folds(); root.remove(); if (meta) await D.require('data/datasets').remove(meta.id).catch(() => {}); }
