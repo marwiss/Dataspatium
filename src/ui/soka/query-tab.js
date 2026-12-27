@@ -325,7 +325,7 @@
 
       function render() {
         if (!state.spec) { replace(el, h('dm-empty-state', { icon: 'filter', heading: t('soka.tabs.fraga'), text: t('shell.no.datasets.hint') }, ui.button({ title: t('tip.goto.import'), label: t('mode.inhamta'), icon: 'download', onClick: () => shell.activate('inhamta') }))); return; }
-        if (!state.metas.get(state.spec.from.datasetId)) { replace(el, h('div', { class: 'dm-stack-sm' }, h('p', { class: 'dm-help', text: state.error || t('fraga.err.missing') }), h('div', null, ui.button({ label: t('fraga.new'), icon: 'plus', 'data-fraga-new': '', onClick: async () => { state.spec = null; state.list = null; state.result = null; state.error = null; await ensureSpec(); render(); } })))); return; }
+        if (!state.metas.get(state.spec.from.datasetId)) { replace(el, h('div', { class: 'dm-stack-sm' }, h('p', { class: 'dm-help', text: state.error || t('fraga.err.missing') }), h('div', null, ui.button({ label: t('fraga.new'), title: t('tip.fraga.new'), icon: 'plus', 'data-fraga-new': '', onClick: async () => { state.spec = null; state.list = null; state.result = null; state.error = null; await ensureSpec(); render(); } })))); return; }
         orderEl = orderCard(); actionsEl = actionsRow();
         replace(el, datasetsCard(), columnsCard(), whereCard(), orderEl, actionsEl, resultCard());
       }

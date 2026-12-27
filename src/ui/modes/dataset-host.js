@@ -687,7 +687,7 @@
         el.addEventListener('dm-column', (e) => { const key = /** @type {any} */ (e).detail.column.key; if (key === CHANGE_KEY || linked) return; selectedColumn = key; showStats(ds, selectedColumn); });
         // A schedule's rows are sorted under their headings (data/heading-rows), which is said once per sorting.
         el.addEventListener('dm-sort', (e) => { if (/** @type {any} */ (e).detail.sort && D.require('data/heading-rows').has(el.columns.map((c) => ({ name: c.key })))) shell.log(t('table.sort.headings'), 'info'); });
-        el.addEventListener('dm-cell-commit', (e) => { if (!linked) commitCell(ds, /** @type {any} */ (e).detail); });
+        el.addEventListener('dm-cell-commit', (e) => { if (!linked) commitCell(ds, /** @type {any} */ (e).detail, el); });
         el.addEventListener('dm-row', (e) => {
           const d = /** @type {any} */ (e).detail; rowGone();
           if (d.row && d.row.other) { if (loose && kindView && kindView.showOther) kindView.showOther(d.row.other); return; }
@@ -856,18 +856,19 @@
         rowGone(); updateUndo();
       }
 
-      async function commitCell(ds, detail) {
+      /** @param {any} ds @param {any} detail @param {any} from the table written in: another can stand there when the value is kept */
+      async function commitCell(ds, detail, from) {
         const rowid = rowIds.get(detail.rowIndex);
         if (rowid === undefined) return;
         try {
           const result = await recipes.apply(ds.id, 'edit_cell', { rowid, column: detail.column.key, value: detail.value });
-          if (table) table.setCell(detail.rowIndex, detail.colIndex, result.value);
+          if (table === from) table.setCell(detail.rowIndex, detail.colIndex, result.value);
           // The figures shown are of the values as they are now (P-2381); a value may also bring its row in or out of the filter.
-          if (statsOf && showTable) void showStats(ds, statsOf.column, true);
+          if (table === from && statsOf && showTable) void showStats(ds, statsOf.column, true);
           shell.log(t('bearbeta.cell.saved', { column: detail.column.key }), 'ok');
         } catch (err) {
           ui.toast.show(String((err && err.message) || err), { kind: 'error' });
-          if (table) table.setCell(detail.rowIndex, detail.colIndex, detail.original);
+          if (table === from) table.setCell(detail.rowIndex, detail.colIndex, detail.original);
         }
         updateUndo();
       }

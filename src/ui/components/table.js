@@ -74,7 +74,8 @@
         this.renderHead();
         this.render();
       }
-      disconnectedCallback() { this.observer?.disconnect(); }
+      // Taken away while a cell is written in (another dataset chosen, an import done): what was typed is kept. Not every browser sends blur then.
+      disconnectedCallback() { this.observer?.disconnect(); this.editing?.finish(true, false); }
 
       /** Replace the data source. */
       setData({ columns, rowCount, rowProvider, sort }) {
@@ -135,12 +136,12 @@
       }
       /** Drop cached rows (after edits or sort changes) and redraw. */
       reset() {
+        this.editing?.finish(true, false);
         this.generation++;
         this.blocks.clear(); this.loading.clear();
         this.sorted = null; this.order = null; this.told(false);
         for (const el of this.rows.values()) el.remove();
         this.rows.clear();
-        if (this.editing && !this.editing.cell.isConnected) this.editing = null;
         if (this.body) this.body.style.height = (this.rowCount * ROW_HEIGHT) + 'px';
       }
       /** What would draw the rows anew waits while a cell is written in. @param {() => void} fn @returns {boolean} whether it waits */
@@ -301,6 +302,7 @@
           if (stay) this.scroller.focus();
           const next = this.waiting; this.waiting = null; if (next) setTimeout(next, 0);
         };
+        this.editing.finish = finish;
         input.addEventListener('keydown', (e) => {
           if (e.key === 'Enter') { e.preventDefault(); finish(true); }
           else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
@@ -377,8 +379,9 @@
           const row = block[i % BLOCK];
           if (!row) continue;
           const el = this.drawRow(i, row);
-          this.rows.set(i, el);
-          this.body.appendChild(el);
+          // In the order of the rows, which a screen reader reads them in: a row drawn anew after a change stands where it stood.
+          let after = -1; for (const k of this.rows.keys()) if (k > i && (after < 0 || k < after)) after = k;
+          this.body.insertBefore(el, after < 0 ? null : this.rows.get(after)); this.rows.set(i, el);
         }
         const firstVisible = Math.min(this.rowCount, Math.floor(top / ROW_HEIGHT) + 1);
         const lastVisible = Math.min(this.rowCount, Math.ceil((top + height) / ROW_HEIGHT));
