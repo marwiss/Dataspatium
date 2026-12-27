@@ -109,4 +109,27 @@
     } finally { importer.preview = real; go(); await g.leave(); }
     return 'ok';
   }, 60000);
+  test('inhamta: a file that is cut off, damaged or locked is told of in the app\'s words', async (assert) => {
+    const importer = D.require('io/import'); const id = '<' + '00'.repeat(16) + '>'; const key = '<' + '41'.repeat(32) + '>';
+    // The smallest PDF with a password: one empty page, and keys that no empty password opens.
+    const parts = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>', `<< /Filter /Standard /V 1 /R 2 /O ${key} /U ${key} /P -4 >>`];
+    let pdf = '%PDF-1.4\n'; const at = parts.map((x, i) => { const o = pdf.length; pdf += `${i + 1} 0 obj\n${x}\nendobj\n`; return o; }); const start = pdf.length;
+    pdf += `xref\n0 5\n0000000000 65535 f \n${at.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size 5 /Root 1 0 R /Encrypt 4 0 R /ID [${id} ${id}] >>\nstartxref\n${start}\n%%EOF\n`;
+    const bad = /** @type {Array<[string, string, string]>} */ ([['trasig.zip', 'PK\u0003\u0004abc', 'zip'], ['trasig.xlsx', 'PK\u0003\u0004abc', 'broken'], ['trasig.pdf', '%PDF-1.7\nabc', 'broken'], ['trasig.gpkg', 'SQLite format 3\u0000abc', 'broken'], ['last.pdf', pdf, 'locked']]);
+    const wrong = [];
+    for (const [name, text, want] of bad) {
+      const file = new File([text], name); let said = 'nothing';
+      try { await importer.preview(file); const m = await importer.run(file, {}); if (m && m.id) await D.require('data/datasets').remove(m.id); } catch (err) { said = String(/** @type {any} */ (err).message); }
+      if (said !== t('import.err.' + want)) wrong.push(name + ': ' + said);
+    }
+    assert.deepEqual(wrong, []); return 'ok';
+  }, 60000);
+  test('inhamta: OpenCDE without an address asks for the address', async (assert) => {
+    const g = await D.require('tests/gang').start();
+    try {
+      await g.mode('inhamta'); await g.press(/^OpenCDE/, { inside: '.dm-left' }); await waitFor(() => g.names('.dm-center').includes('Lägg till källa'), 10000, 'its form'); await g.press('Lägg till källa', { inside: '.dm-center', last: true });
+      await waitFor(() => g.seen('.dm-center .dm-error').length, 5000, 'an answer'); const said = g.seen('.dm-center .dm-error').map((/** @type {any} */ x) => x.innerText).join(' '); assert.ok(said.includes(t('families.err.required', { field: t('families.field.baseUrl') })), said);
+    } finally { await g.leave(); }
+    return 'ok';
+  }, 60000);
 })();

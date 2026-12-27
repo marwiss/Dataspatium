@@ -237,6 +237,7 @@
           // An OpenCDE server that allows it registers the app itself, so no administrator has to hand out a client id.
           if (state.family === 'opencde' && !String(state.values.clientId || '').trim()) {
             const opencde = D.require('api/families/opencde');
+            if (!String(state.values.baseUrl || '').trim()) throw new Error(t('families.err.required', { field: t('families.field.baseUrl') }));
             if (!opencde.redirectUri() && !local.isLocal(state.values.baseUrl)) throw new Error(t('families.err.register.file'));
             // With every address the app comes back to at once, so that no client is left behind unused (P-2983).
             const reg = await opencde.registerHere(state.values.baseUrl, { bcfVersion: state.values.bcfVersion });

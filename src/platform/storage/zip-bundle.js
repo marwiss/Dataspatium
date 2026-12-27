@@ -101,6 +101,16 @@
     }
     const bytesOf = async (source) => (source instanceof Uint8Array ? source : new Uint8Array(source instanceof Blob ? await source.arrayBuffer() : source));
     /**
+     * fflate's own words ("invalid zip data") say nothing to a person: a file that is no whole ZIP is told of in the app's.
+     * @template T @param {() => T} read @returns {T}
+     */
+    const whole = (read) => {
+      try { return read(); } catch (err) {
+        if (typeof (/** @type {any} */ (err) || {}).code !== 'number') throw err;
+        console.warn('Dataspatium: ZIP', err); throw new Error(D.t('import.err.zip'));
+      }
+    };
+    /**
      * The entries of a ZIP, or only those `options.filter` keeps (it sees each entry's name and sizes before it is unpacked).
      * @param {Blob|ArrayBuffer|Uint8Array} source
      * @param {{filter?: (entry: {name: string, size: number, originalSize: number}) => boolean}} [options]
@@ -109,7 +119,7 @@
     async function readZip(source, options = {}) {
       const f = await lib();
       const bytes = await bytesOf(source);
-      return options.filter ? f.unzipSync(bytes, { filter: options.filter }) : f.unzipSync(bytes);
+      return whole(() => (options.filter ? f.unzipSync(bytes, { filter: options.filter }) : f.unzipSync(bytes)));
     }
     /**
      * The names and sizes of a ZIP's entries, without unpacking any.
@@ -118,7 +128,8 @@
     async function listZip(source) {
       const f = await lib();
       const out = [];
-      f.unzipSync(await bytesOf(source), { filter: (e) => { out.push({ name: e.name, size: e.originalSize, compressed: e.size }); return false; } });
+      const bytes = await bytesOf(source);
+      whole(() => f.unzipSync(bytes, { filter: (e) => { out.push({ name: e.name, size: e.originalSize, compressed: e.size }); return false; } }));
       return out;
     }
     function text(bytes) { return new TextDecoder().decode(bytes); }
