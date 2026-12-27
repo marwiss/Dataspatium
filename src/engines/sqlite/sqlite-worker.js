@@ -1017,8 +1017,29 @@
       });
     }
 
+    /** The sums under way (data/row-sums), and where they have come. */
+    var summing = null;
+    /** The next slice of the sums of some tables, {table: its columns}: a twentieth of a second's rows, or the sums when all are read. */
+    function sums(d, args) {
+      if (args.tables) summing = { sums: dataspatiumRowSums({ data: 2, _entities: 1 }), tables: args.tables, left: Object.keys(args.tables), at: null, n: 0 };
+      var s = summing; var from = Date.now();
+      while (s.left.length) {
+        var name = s.left[0]; var st = d.prepare('select _rowid_, ' + s.tables[name].map(ident).join(', ') + ' from main.' + ident(name) + (s.at === null ? '' : ' where _rowid_ > ' + s.at) + ' order by _rowid_'); var over = false;
+        try {
+          for (;;) {
+            if (!st.step()) { s.left.shift(); s.at = null; break; }
+            var row = st.get(); s.at = row.shift(); s.sums.add(name, [row]);
+            if (!(++s.n % 64) && Date.now() - from > 40) { over = true; break; }
+          }
+        } finally { st.free(); }
+        if (over) return null;
+      }
+      summing = null; return { tables: s.sums.done(), typeParts: Number(rowsOf(d, 'select count(del_av_typ) from main._entities')[0][0]) };
+    }
+
     function handle(op, args) {
       switch (op) {
+        case 'sums': return { value: sums(requireDb(), args) };
         case 'watch': return { value: watch(requireDb()) };
         case 'unwatch': unwatch(requireDb()); return { value: true };
         case 'changes': return { value: changes(requireDb(), args.from, args.take) };

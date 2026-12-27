@@ -664,7 +664,11 @@
     }
 
     /** The tables of a model dataset. */
-    function tablesOf(f, report) {
+    /** @param {any} f @param {(share: number) => void} report @param {(table: string, rows: any[][]) => void} [onRows] who wants only to look through the long tables gets their rows a few at a time, and they are not in the answer */
+    function tablesOf(f, report, onRows) {
+      var given = { _properties: 0, _quantities: 0, _entities: 0 };
+      /** The rows so far, handed over when they are many (or `all`): those of one element are always together. */
+      var hand = function (table, rows, all) { if (!onRows || !rows.length || (!all && rows.length < 5000)) return; given[table] += rows.length; onRows(table, rows.splice(0)); };
       var rooted = rootedIndex(f);
       var units = projectUnits(f, rooted.of);
       var ref = function (v) { return v && v.r !== undefined ? v.r : null; };
@@ -835,6 +839,7 @@
           var provision = asks || (name === 'IFCBUILDINGELEMENTPROXY' && a[8] && a[8].e === 'PROVISIONFORVOID'); if (provision) provisions++;
           counted.push([id, category, pretty, home, !!provision]);
           if (category === 'byggdel') { typeCounts.set(pretty, (typeCounts.get(pretty) || 0) + 1); if (home !== null) storeyCounts.set(home, (storeyCounts.get(home) || 0) + 1); }
+          hand('_properties', properties); hand('_quantities', quantities);
           if (++done % 5000 === 0) report(0.5 + 0.4 * Math.min(1, done / Math.max(1, f.count / 10)));
         }
       });
@@ -848,22 +853,25 @@
       });
 
       // ---- the non-geometric entities -------------------------------------------------------------------------
+      hand('_properties', properties, true); hand('_quantities', quantities, true);
       var entities = []; var latin = new TextDecoder('latin1');
       for (var e = 0; e < f.count; e++) {
         var tn = f.typeNames[f.types[e]];
         var isRooted = f.b[f.starts[e] + 1] === 39 && f.b[f.starts[e] + 24] === 39;
         if (tn === 'IFCDOCUMENTREFERENCE' && argsOf(f, e)[2] === 'StepIdGuard') continue; // a STEP id guard is no part of the model (guardsOf)
         if (isRooted || KEPT.test(tn)) entities.push([f.ids[e], prettyType(tn), latin.decode(f.b.subarray(f.starts[e] + 1, Math.max(f.starts[e] + 1, f.ends[e] - 1)))]);
+        hand('_entities', entities);
       }
+      hand('_entities', entities, true);
       var summary = summaryOf(f);
       summary.elements = elements.filter(function (r) { return r[3] === 'byggdel'; }).length - provisions;
       if (provisions) summary.provisions = provisions;
       summary.rows = elements.length;
       summary.rooms = elements.filter(function (r) { return r[3] === 'rum'; }).length;
-      summary.properties = properties.length;
-      summary.quantities = quantities.length;
+      summary.properties = given._properties + properties.length;
+      summary.quantities = given._quantities + quantities.length;
       // How many records are kept, so that what is taken in can be counted (data/model-whole).
-      summary.records = entities.length;
+      summary.records = given._entities + entities.length;
       summary.elementTypes = Array.from(typeCounts.entries()).map(function (x) { return { name: x[0], count: x[1] }; }).sort(function (x, y) { return y.count - x.count || x.name.localeCompare(y.name); });
       summary.storeys.forEach(function (s) { s.count = storeyCounts.get(s.id) || 0; });
       return { summary: summary, elements: elements, properties: properties, quantities: quantities, entities: entities, grouped: grouped, counted: counted, typeParts: Array.from(inTypes).map(function (x) { return [f.ids[x[0]], f.ids[x[1]]]; }) };
@@ -6092,6 +6100,11 @@
           var t = tablesOf(scan(new Uint8Array(msg.bytes), report), report);
           parts = { queue: [['elements', t.elements], ['properties', t.properties], ['quantities', t.quantities], ['entities', t.entities]], at: 0, summary: t.summary };
           self.postMessage({ id: msg.id, summary: t.summary, grouped: t.grouped, typeParts: t.typeParts, tables: true });
+        } else if (msg.type === 'tablesums') {
+          // The same rows as 'tables' gives, told by their sums (data/row-sums).
+          var sums = dataspatiumRowSums({ data: 2, _entities: 1 }); var read = tablesOf(scan(new Uint8Array(msg.bytes), report), report, sums.add);
+          sums.add('data', read.elements);
+          self.postMessage({ id: msg.id, ok: true, result: { tables: sums.done(), typeParts: read.typeParts.length, summary: read.summary } });
         } else if (msg.type === 'changedpart') {
           self.postMessage({ id: msg.id, ok: true, result: changedPartOf(msg) });
         } else if (msg.type === 'next') {

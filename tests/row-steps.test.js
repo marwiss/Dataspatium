@@ -63,7 +63,7 @@
   const read = async (/** @type {string} */ text, /** @type {string} */ name) => { const ds = await D.require('io/import').run(new File([text], name + '.ifc'), { format: 'model' }, null, name); created.push(ds.id); await D.require('data/datasets').saveNow(ds.id); return ds.id; };
 
   test('row steps: a model saved by its rows opens as the new; cut off in the middle of the saving, or before it, it opens as the old; and the rows go into the file later (P-3179)', async (assert) => {
-    const datasets = D.require('data/datasets'); const idb = D.require('platform/storage/idb'); const id = await read(house().text, 'rader'); const rest = datasets.restFor(1e9);
+    const datasets = D.require('data/datasets'); const idb = D.require('platform/storage/idb'); const id = await read(house().text, 'rader'); const rest = datasets.restFor(1e9); const later = D.require('data/tables-later'); const compared = later.restFor(1e9);
     const reopened = async () => { datasets.close(id); return dump((await datasets.ensureOpen(id)).engine); };
     /** A step as an approved change is: rows, a fact and the file, with a line of the log. */
     const step = async (/** @type {string} */ word) => {
@@ -93,7 +93,62 @@
       // Another change that nobody followed: all of it is written.
       await (await datasets.ensureOpen(id)).engine.run("update data set namn = 'för hand' where _rowid_ = 3"); await step('sju'); await datasets.saveNow(id); assert.equal((await idb.steps(id)).length, 0, 'the whole file'); const seven = await dump((await datasets.ensureOpen(id)).engine); assert.equal(await reopened(), seven);
       return 'seven steps';
-    } finally { datasets.restFor(rest); }
+    } finally { datasets.restFor(rest); later.restFor(compared); }
+  }, 120000);
+
+  /** A step whose rows are said by the test, as an approved change's are. @param {string} id @param {(h: any) => Promise<any>} write @returns {Promise<any>} the patch that takes it back */
+  const byHand = async (id, write) => { const datasets = D.require('data/datasets'); const h = await datasets.ensureOpen(id); const rows = await datasets.follow(h); await write(h); const { back } = await rows.changes(); rows.done(); return back; };
+  const TABLES = () => D.require('data/model').TABLE_FIELDS;
+  const tablesOf = async (/** @type {any} */ engine) => { const out = []; for (const [table, cols] of Object.entries(TABLES())) { const [r] = await engine.exec(`select ${cols.join(', ')} from ${table} order by id, _rowid_`); out.push(r ? r.values : []); } return JSON.stringify(out); };
+
+  test('row steps: the tables are compared with the whole file afterwards; a row that was forgotten is told by class and column and made right, and what the person changed is left alone (P-3179)', async (assert) => {
+    const datasets = D.require('data/datasets'); const later = D.require('data/tables-later'); const id = await read(house().text, 'jämförs'); const rest = later.restFor(1e9); const logged = /** @type {string[]} */ ([]); const log = D.log;
+    D.log = (/** @type {any[]} */ ...a) => { if (a[0] === 'tables-later') logged.push(a.slice(1).join(' ')); return log.apply(D, a); };
+    try {
+      const h = await datasets.ensureOpen(id); const right = await tablesOf(h.engine); const nothing = await byHand(id, async () => {}); later.begin(id, nothing); assert.equal((await later.now(id)).same, true); assert.ok(!later.owes(id) && !h.unproved);
+      // Planted: a value that a change left behind, a property that it forgot, and a record.
+      const [[typ]] = (await h.engine.exec("select typ from data where kategori = 'byggdel' order by _rowid_ limit 1"))[0].values; const plants = /** @type {Array<[string, RegExp]>} */ ([
+        [`update data set material = 'glömd' where _rowid_ = (select min(_rowid_) from data where kategori = 'byggdel')`, new RegExp(`data: ${typ}, material`)], ['delete from _properties where _rowid_ = (select max(_rowid_) from _properties)', /_properties: rows/],
+        ["update _entities set attribut = attribut || ' ' where id = (select max(id) from _entities)", /_entities: \w+, attribut/], ["insert into data (id, typ, kategori) values (999999, 'IfcWall', 'byggdel')", /data: IfcWall, /]]);
+      for (const [sql, said] of plants) {
+        const back = await byHand(id, (x) => x.engine.run(sql)); assert.ok((await tablesOf(h.engine)) !== right); later.begin(id, back); assert.ok(h.unproved); logged.length = 0; const got = await later.now(id);
+        assert.equal(got.same, false, sql); assert.ok(said.test(got.where.join('; ')), got.where.join('; ')); assert.ok(logged.some((x) => said.test(x)), 'it stands in the log'); assert.equal(await tablesOf(h.engine), right, 'made right: ' + sql);
+      }
+      await datasets.flushSaves(); assert.equal((await D.require('platform/storage/idb').steps(id)).length, 0, 'and the whole file is written');
+      // What the person has changed by hand differed before the change too.
+      await h.engine.run("update data set beskrivning = 'för hand' where _rowid_ = 3"); const mine = await tablesOf(h.engine); let back = await byHand(id, async () => {}); later.begin(id, back); let got = await later.now(id);
+      assert.deepEqual([got.same, got.own], [true, true]); assert.equal(await tablesOf(h.engine), mine, 'left alone');
+      back = await byHand(id, (x) => x.engine.run("update data set tagg = 'fel' where _rowid_ = 4")); later.begin(id, back); got = await later.now(id); assert.equal(got.same, false, 'beside it a forgotten row is still seen');
+      // It is done by itself, and a change meanwhile puts it off.
+      later.restFor(30); back = await byHand(id, async () => {}); later.begin(id, back); for (let n = 0; n < 200 && later.owes(id); n++) await new Promise((done) => setTimeout(done, 50)); assert.ok(!later.owes(id), 'by itself');
+      return logged.length + ' lines';
+    } finally { D.log = log; later.restFor(rest); }
+  }, 120000);
+
+  test('row steps: while rows lie beside the file an older version of the app cannot open it, and one that had it open cannot write over it; copies, versions and backups have the rows in them (P-3179)', async (assert) => {
+    const datasets = D.require('data/datasets'); const idb = D.require('platform/storage/idb'); const later = D.require('data/tables-later'); const id = await read(house().text, 'bredvid'); const rests = [datasets.restFor(1e9), later.restFor(1e9)];
+    /** What is stored, chunk by chunk, as an older version reads it: it knows nothing of the mark, and for a model nothing of the steps. */
+    const raw = async () => { const d = await idb.open(); const at = await d.blobs.get(`ds:${id}:at`); const parts = (await d.blobs.where('parent').equals(at ? at.data : 'ds:' + id).toArray()).sort((/** @type {any} */ a, /** @type {any} */ b) => a.index - b.index); return new Blob(parts.map((/** @type {any} */ x) => x.data)).arrayBuffer(); };
+    const readable = async () => { const { SqliteEngine } = D.require('engines/sqlite'); const e = new SqliteEngine(); await e.start(); try { await e.open(await raw()); await e.exec('select count(*) from data'); return true; } catch (_err) { return false; } finally { e.terminate(); } };
+    const named = async (/** @type {ArrayBuffer} */ bytes) => { const e = await opened(bytes); try { return [(await e.exec('select namn from data where _rowid_ = 2'))[0].values[0][0], latin((await e.exec("select bytes from _files where kind = 'original'"))[0].values[0][0]).includes('/* ny */')]; } finally { e.terminate(); } };
+    try {
+      assert.ok(await readable(), 'a file with everything in it is one that anybody opens'); const old = await idb.getDataset(id); const before = await raw();
+      await byHand(id, async (h) => { const [[rid, file]] = (await h.engine.exec("select _rowid_, bytes from _files where kind = 'original'"))[0].values; const at = file.indexOf(10) + 1; const put = bytesOf('/* ny */\n'); const next = new Uint8Array(file.length + put.length); next.set(file.subarray(0, at)); next.set(put, at); next.set(file.subarray(at), at + put.length); assert.ok(await h.engine.mendFile(rid, [[at, 0, put]], next)); await h.engine.run("update data set namn = 'ny' where _rowid_ = 2"); });
+      datasets.scheduleSave(id, 1e8); await datasets.saveNow(id); assert.equal((await idb.steps(id)).length, 1);
+      // (a) An older tab opened after the change, and one that was open before it.
+      assert.ok(!(await readable()), 'an older version does not open it, and so writes nothing over it and gives nothing old away'); let said = '';
+      try { await idb.saveBlob('ds:' + id, before, { id, upTo: 0, record: Object.assign({}, old, { updatedAt: new Date().toISOString(), rev: idb.stamp() }), was: idb.stampOf(old) }); } catch (err) { said = /** @type {any} */ (err).code; }
+      assert.equal(said, 'changed', 'one that had it open is told that it has been saved elsewhere'); assert.equal((await idb.steps(id)).length, 1); datasets.close(id); assert.deepEqual(await named(await datasets.bytesOf(id)), ['ny', true], 'and nothing is lost');
+      // (b) All that leaves or is kept has the rows in it. Closed first, so that it is what is stored that is read.
+      const ways = /** @type {Record<string, () => Promise<ArrayBuffer>>} */ ({
+        export: () => datasets.exportBytes(id), shared: async () => (await datasets.exportBytesTransformed(id)), copy: async () => { const c = await datasets.duplicate(id, { name: 'kopia' }); created.push(c.id); return datasets.bytesOf(c.id); },
+        version: async () => { const v = await datasets.snapshot(id, 'v'); return datasets.versionBytes(id, v.n); }, stored: () => datasets.bytesOf(id),
+        backup: async () => (await D.require('data/workspace').collect({ datasetIds: [id], listAll: false })).files[`datasets/${id}.sqlite`], bundle: async () => (await D.require('data/workspace').collect({ datasetIds: [id], listAll: false, kind: 'bundle' })).files[`datasets/${id}.sqlite`] });
+      for (const [way, get] of Object.entries(ways)) { datasets.close(id); const bytes = await get(); assert.deepEqual(await named((await D.require('platform/turns').copy(bytes)).buffer), ['ny', true], way); }
+      // Put into the file it is an ordinary one again; so is one that is written whole.
+      await later.now(id); await datasets.ensureOpen(id); later.forget(id); await datasets.settle(id); assert.equal((await idb.steps(id)).length, 0); assert.ok(await readable(), 'all in the file: anybody opens it'); assert.deepEqual(await named(await raw()), ['ny', true]);
+      return Object.keys(ways).join(', ');
+    } finally { datasets.restFor(rests[0]); later.restFor(rests[1]); }
   }, 120000);
 
   const wantReal = () => { try { return new URLSearchParams(location.search).get('python') === '1'; } catch (_e) { return false; } };
@@ -112,7 +167,7 @@
     if (!await ready()) return 'skipped: Python components not cached (open the page with ?python=1)';
     const datasets = D.require('data/datasets'); const recipes = D.require('data/recipes'); const model = D.require('data/model'); const { text, ids } = house(); const id = await read(text, 'godkänd'); const rest = datasets.restFor(1e9);
     const rail = ids['Racke 1']; const fileNow = async () => latin((await model.original(id)).bytes); const { engine } = await datasets.ensureOpen(id); const plain = (/** @type {string} */ s) => s; let whole = 0;
-    const walls = (await engine.exec("select id from data where typ like 'IfcWall%' order by id"))[0].values.map((/** @type {any[]} */ r) => r[0]); const storeys = (await engine.exec("select namn from data where typ = 'IfcBuildingStorey' order by id"))[0].values.map((/** @type {any[]} */ r) => r[0]);
+    const walls = (await engine.exec("select id from data where typ like 'IfcWall%' order by id"))[0].values.map((/** @type {any[]} */ r) => r[0]); const storeys = (await engine.exec("select vaning from data where typ like 'IfcWall%' and vaning is not null order by id"))[0].values.map((/** @type {any[]} */ r) => r[0]);
     const list = /** @type {any[][]} */ ([
       [{ tool: 'set_attributes', items: [{ id: rail, name: 'Räcke åt söder' }] }], [{ tool: 'set_properties', ids: [rail, walls[0]], pset: 'SE_Prov', properties: { Uppgift: 'Ny', Antal: 3 } }],
       [{ tool: 'create_wall', storey: storeys[0], start: [30, 30], end: [34, 30], height: 2.5, thickness: 0.2, name: 'Ny vägg' }], [{ tool: 'transform_elements', ids: [walls[0]], dx: 0.1 }],
