@@ -1411,7 +1411,7 @@
         /** Commands always available in the palette: modes, datasets, the workspace, theme and help. */
         builtinCommands() {
           const state = this.store.get();
-          const cmds = shownModes().map((id) => ({ id: 'mode:' + id, label: t('palette.goto', { mode: t('mode.' + id) }), hint: t('mode.' + id + '.desc'), group: t('palette.group.modes'), icon: MODE_ICONS[id], run: () => this.activate(id) }));
+          const cmds = shownModes().map((id) => ({ id: 'mode:' + id, label: t('palette.goto', { mode: t('mode.' + id) }), hint: t('mode.' + id + '.desc'), group: t('palette.group.modes'), icon: MODE_ICONS[id], run: () => this.choose(id) }));
           const kinds = D.require('data/kinds');
           for (const d of state.datasets) {
             cmds.push({
@@ -1431,7 +1431,7 @@
               const s = this.store.get();
               const ds = s.datasets.find((d) => d.id === s.selectedId);
               const url = this.link(s.mode || 'hantera', ds ? (ds.shortName || ds.id) : '');
-              navigator.clipboard.writeText(url).then(() => this.toast(t('shell.link.copied'), { kind: 'ok' })).catch(() => this.toast(url, { kind: 'info', timeout: 15000 }));
+              return files.copyText(url).then(() => this.toast(t('shell.link.copied'), { kind: 'ok' }), () => this.toast(url, { kind: 'info', timeout: 15000 }));
             },
           });
           // Skanna QR-kod (P-222): a label's or a drawing's code opens its element or model here.
@@ -1478,7 +1478,7 @@
         /** The log as text, a line per event, to the clipboard. */
         copyLog() {
           const text = Array.from(this.logList.children, (li) => Array.from(li.children, (x) => x.textContent).join(' ')).join('\n');
-          return navigator.clipboard.writeText(text).then(() => this.toast(t('common.copied'), { kind: 'ok' })).catch(() => this.toast(t('shell.log.copy.failed'), { kind: 'warn' }));
+          return files.copyText(text).then(() => this.toast(t('common.copied'), { kind: 'ok' }), () => this.toast(t('shell.log.copy.failed'), { kind: 'warn' }));
         }
         showHelp() {
           // The handbook (ui/help) opens at the chapter of the active mode; the update check lives in its footer.

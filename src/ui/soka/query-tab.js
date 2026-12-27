@@ -310,7 +310,7 @@
         const table = /** @type {any} */ (h('dm-table', { class: 'dm-search-table', 'aria-label': t('fraga.results') }));
         table.style.setProperty('--dm-rows', String(r.values.length));
         table.setData({ columns: r.columns.map((c, i) => ({ key: c, label: resultLabel(c), type: typeOf(r.values, i) })), rowCount: r.values.length, rowProvider: async (start, count, sort) => { r.sort = sort; return sorted(r.values, sort ? r.columns.indexOf(sort.key) : -1, sort && sort.dir === 'desc').slice(start, start + count); }, sort: r.sort || null });
-        const copy = ui.button({ title: t('tip.copy'), label: t('fraga.copy'), icon: 'copy', size: 'sm', onClick: () => navigator.clipboard.writeText(r.sql).then(() => ui.toast.show(t('devices.copied'), { kind: 'ok' })).catch(() => {}) });
+        const copy = ui.button({ title: t('tip.copy'), label: t('fraga.copy'), icon: 'copy', size: 'sm', onClick: () => D.require('platform/files').copyText(r.sql).then(() => ui.toast.show(t('devices.copied'), { kind: 'ok' }), () => ui.toast.show(t('devices.copy.failed'), { kind: 'warn' })) });
         return h('div', { class: 'dm-card dm-stack' },
           h('div', { class: 'dm-search-head' }, h('h3', { text: t('fraga.results') }), h('dm-badge', { kind: 'accent', text: r.truncated ? t('fraga.rows.truncated', { n: i18n.formatNumber(r.values.length) }) : t('fraga.rows', { n: i18n.formatNumber(r.values.length) }) })),
           missedEl = h('div', { class: 'dm-stack-xs' }, missedLines(r)),

@@ -327,6 +327,9 @@
         if (refocus && btn.isConnected) btn.focus();
       }
       btn.addEventListener('click', () => { if (isOpen()) close(false); else open(); });
+      // The Tab key goes on into the page: a panel left open over it could not be closed with Escape any more.
+      const left = (/** @type {FocusEvent} */ e) => { const to = /** @type {Node|null} */ (e.relatedTarget); if (to && !panel.contains(to) && !trigger.contains(to)) close(false); };
+      for (const el of [panel, trigger]) el.addEventListener('focusout', left);
       panel.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
         if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;

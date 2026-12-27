@@ -77,13 +77,17 @@
       if (typeof provider.images === 'boolean') p.images = provider.images;
       // The most tools of a call, when the person set it; without it the provider's own (toolsAtMost).
       if (Number.isInteger(provider.maxTools) && provider.maxTools > 0) p.maxTools = provider.maxTools;
+      let moved = false;
       await idb.changeSetting(SETTING, [], (was) => {
         const all = Array.isArray(was) ? was : []; const i = all.findIndex((x) => x.id === p.id);
+        moved = i >= 0 && placeOf(all[i].baseUrl) !== placeOf(p.baseUrl);
         const models = cleanModels(provider.models !== undefined ? provider.models : i >= 0 ? all[i].models : []);
         if (models.length) p.models = models;
         if (i >= 0) all[i] = p; else all.push(p);
         return all;
       });
+      // The key was given for the old address; the new one gets none before the person gives it.
+      if (moved) await secrets.forget(p.id);
       notify();
       return p;
     }
@@ -112,6 +116,14 @@
     function setKey(id, key) { const had = secrets.get(id) || {}; secrets.set(id, Object.assign({}, had, { apiKey: String(key || '') })); }
     function hasKey(id) { const c = secrets.get(id); return !!(c && c.apiKey); }
     const keyOf = (id) => { const c = secrets.get(id); return c && c.apiKey ? String(c.apiKey) : ''; };
+    /** Where a key may go: the scheme and the host, so that http is another place than https. @param {string} url */
+    const placeOf = (url) => { try { const u = new URL(url); return u.protocol + '//' + u.host.toLowerCase(); } catch (_e) { return String(url); } };
+    /** The kept key for a provider as it is now: none when its address is another than the saved one's. @param {any} provider */
+    async function keyFor(provider) {
+      if (!provider.id) return '';
+      const saved = await get(provider.id);
+      return saved && placeOf(saved.baseUrl) !== placeOf(provider.baseUrl) ? '' : keyOf(provider.id);
+    }
     /**
      * The key stored encrypted with the passphrase (api/secrets), and kept in the session too, so that it is there after the app is
      * opened again once the stored keys are unlocked; without `key` the one given in this session is stored.
@@ -322,7 +334,7 @@
     async function exchange(provider, req) {
       await allowed(provider);
       const kind = KINDS[provider.kind] || KINDS.openai;
-      const key = keyOf(provider.id);
+      const key = await keyFor(provider);
       if (!key && !isLocal(provider.baseUrl)) throw new Error(t('ai.err.nokey', { name: provider.name }));
       const streaming = req.stream !== false && !noStream.has(provider.id);
       const headers = Object.assign({ 'Content-Type': 'application/json' }, headersFor(provider, key, streaming ? 'text/event-stream' : 'application/json'));
@@ -360,7 +372,7 @@
       const p = Object.assign({ name: hostOf(provider.baseUrl) }, provider);
       await allowed(p);
       const kind = KINDS[p.kind] || KINDS.openai;
-      const key = String(options.key || (p.id ? keyOf(p.id) : '') || '');
+      const key = String(options.key || await keyFor(p));
       const limit = options.limit || 1000;
       const url = trimUrl(p.baseUrl) + kind.models + (p.kind === 'anthropic' ? '?limit=' + limit : '');
       const res = await http.request({ url, method: 'GET', headers: headersFor(p, key), signal: options.signal, timeoutMs: 30000, retries: 0, purpose: 'ai', rateKey: 'ai:' + (p.id || hostOf(p.baseUrl)) });
@@ -375,7 +387,7 @@
      * @returns {Promise<string[]>}
      */
     async function fetchModels(provider, options = {}) {
-      if (!options.key && !(provider.id && keyOf(provider.id)) && !isLocal(provider.baseUrl)) throw new Error(t('ai.test.nokey'));
+      if (!options.key && !(await keyFor(provider)) && !isLocal(provider.baseUrl)) throw new Error(t('ai.test.nokey'));
       const out = await listModels(provider, options).catch((err) => { throw keyError(err, provider); });
       if (!out.ok) throw new Error(statusText(out.status, provider, errorText(out.res, out.key)));
       return out.models;
@@ -409,7 +421,7 @@
      * @returns {Promise<{ok: boolean, status: number, code: string, message: string, models: string[]}>}
      */
     async function testKey(provider, options = {}) {
-      const key = String(options.key || (provider.id ? keyOf(provider.id) : '') || '');
+      const key = String(options.key || await keyFor(provider));
       if (!key && !isLocal(provider.baseUrl)) return { ok: false, status: 0, code: 'nokey', message: t('ai.test.nokey'), models: [] };
       let out;
       try { out = await listModels(provider, { key, signal: options.signal, limit: 1 }); } catch (err) {

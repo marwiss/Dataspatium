@@ -260,7 +260,17 @@
      * @returns {Promise<{el: HTMLElement, state: any, show: Function, search: Function, close: Function}>}
      */
     async function open(where = {}) {
+      // Asked for again while the handbook is read: the one dialog, shown at what was asked for last.
+      if (opening) await opening.catch(() => null);
       if (panel) { await panel.show(where.doc, where.section, where.query); return panel; }
+      if (opening) return open(where);
+      opening = make(where);
+      try { return await opening; } finally { opening = null; }
+    }
+    /** @type {Promise<any>|null} */
+    let opening = null;
+    /** @param {{doc?: string, section?: string, query?: string, lang?: string}} where */
+    async function make(where) {
       const bundle = await load(where.lang);
       const state = { doc: null, section: null, lang: bundle.lang, query: '', hits: /** @type {any} */ ([]), before: null };
       const nav = h('nav', { class: 'dm-help-nav', 'aria-label': t('help.contents') });
@@ -319,6 +329,7 @@
       nav.appendChild(contents.el);
       /** Show a document, scrolled to a section (a Swedish slug or one of the document's own); a query searches instead. */
       async function show(docId, section, query, back) {
+        clearTimeout(timer); // a search on its way does not take the place of what was chosen after it
         if (query) { searchInput.value = query; runSearch(query); return; }
         const doc = bundle.byId.get(docId) || bundle.byId.get(state.doc || state.before) || bundle.docs[0];
         const { doc: shown, slug: resolved } = await locate(bundle, doc.id, section);
