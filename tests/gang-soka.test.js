@@ -93,7 +93,7 @@
   test('soka: a number is found as it is shown, with its comma', async (assert) => {
     const search = D.require('analysis/search'); const made = await take(ROOMS + 'Hall;Plan 3;112,5;torr\nFörråd;Plan 3;125;torr\n', 'tal.csv', {}, 'Tal'); const n = async (/** @type {string} */ x) => (await search.searchDataset(made.id, x)).count;
     // A comma finds what a point does and no more: 12,5 and 112,5, as a word finds a part of a word, but not 125. Words are sought each by itself, so 1 is also in 11; a phrase is not.
-    try { assert.deepEqual([await n('12,5'), await n('12.5'), await n('"plan 1"'), await n('"plan 1"')], [2, 2, 6, 2]); } finally { await D.require('data/datasets').remove(made.id); }
+    try { assert.deepEqual([await n('12,5'), await n('12.5'), await n('plan 1'), await n('"plan 1"')], [2, 2, 6, 2]); } finally { await D.require('data/datasets').remove(made.id); }
     return 'ok';
   });
   test('soka: half a place, or one that is no number, is asked for and never left out in silence', (assert) => own(async (g, made) => {

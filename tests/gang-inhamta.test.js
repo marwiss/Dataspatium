@@ -101,7 +101,7 @@
   test('inhamta: the countries of the open APIs are large enough for a finger in a narrow window', async (assert) => {
     const g = await D.require('tests/gang').start();
     try {
-      g.shell.store.set({ pendingImportSource: 'catalog' }); await waitFor(() => g.shell.el.querySelector('.dm-center button.dm-chip'), 20000, 'the countries');
+      g.shell.store.set({ pendingImportSource: 'catalog' }); if (g.shell.store.get().mode !== 'inhamta') await g.mode('inhamta'); await waitFor(() => g.shell.el.querySelector('.dm-center button.dm-chip'), 20000, 'the countries');
       const small = Array.from(g.shell.el.querySelectorAll('.dm-center button.dm-chip')).map((/** @type {any} */ x) => ({ name: x.textContent, box: x.getBoundingClientRect() })).filter((x) => x.box.width && (x.box.height < 43.5 || x.box.width < 43.5)).map((x) => x.name);
       if (innerWidth < 1100) assert.deepEqual(small, []); else assert.ok(small.length || matchMedia('(any-pointer: coarse)').matches, 'small where a mouse is used');
     } finally { await g.leave(); }
