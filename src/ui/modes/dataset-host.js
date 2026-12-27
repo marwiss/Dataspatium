@@ -687,7 +687,7 @@
         el.deletable = !linked && (ds.kind || 'table') === 'table';
         el.addEventListener('dm-row-delete', (e) => deleteRow(ds, /** @type {any} */ (e).detail.index));
         el.addEventListener('dm-row-menu', (e) => { const d = /** @type {any} */ (e).detail; D.require('ui/menu').open({ x: d.x, y: d.y, label: t('bearbeta.row'), items: [{ id: 'row-delete', label: t('bearbeta.row.delete'), icon: 'trash-2', onSelect: () => deleteRow(ds, d.index) }] }); });
-        el.addEventListener('dm-column', (e) => { const key = /** @type {any} */ (e).detail.column.key; if (key === CHANGE_KEY || linked) return; selectedColumn = key; showStats(ds, selectedColumn); });
+        el.addEventListener('dm-column', (e) => { const key = /** @type {any} */ (e).detail.column.key; if (key === CHANGE_KEY || linked) return; selectedColumn = key; showStats(ds, selectedColumn); shell.showInspector(true); }); // in a narrow window too the answer is seen (P-3183)
         // A schedule's rows are sorted under their headings (data/heading-rows), which is said once per sorting.
         el.addEventListener('dm-sort', (e) => { if (/** @type {any} */ (e).detail.sort && D.require('data/heading-rows').has(el.columns.map((c) => ({ name: c.key })))) shell.log(t('table.sort.headings'), 'info'); });
         el.addEventListener('dm-cell-commit', (e) => { if (!linked) commitCell(ds, /** @type {any} */ (e).detail); });

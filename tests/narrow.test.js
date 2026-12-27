@@ -137,6 +137,17 @@
     }, 240000);
   }
 
+  test('narrow: a column chosen in the table opens the panel with its answer in a narrow window, and leaves a hidden one hidden in a wide (P-3183)', async (assert) => {
+    await start(); await open('bearbeta', V.ids.table); const { root, shell } = V.p; const el = root.querySelector('.dm-shell'); const was = el.getAttribute('data-right');
+    try {
+      const table = /** @type {any} */ (await waitFor(() => root.querySelector('.dm-center dm-table'), 15000, 'the table')); await waitFor(() => table.columns && table.columns.length, 10000, 'its columns');
+      el.setAttribute('data-right', 'closed'); const column = table.columns.find((c) => !/^rowid$/.test(c.key));
+      table.dispatchEvent(new CustomEvent('dm-column', { detail: { column } })); await wait(300);
+      assert.equal(el.getAttribute('data-right'), innerWidth < 1100 ? 'sheet' : 'closed');
+    } finally { if (shell.closeSheets) shell.closeSheets(); el.setAttribute('data-right', innerWidth < 1100 ? 'closed' : was || 'open'); }
+    return `at ${innerWidth} px`;
+  }, 60000);
+
   test('narrow: the Tab key takes an open sheet before what lies under it, and closes it on the way out (P-1126)', async (assert) => {
     if (innerWidth >= 1100) return 'the panels are columns';
     await start(); await open('hantera', V.ids.table); const { root, shell } = V.p; const el = root.querySelector('.dm-shell');
