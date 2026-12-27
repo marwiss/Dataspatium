@@ -10,7 +10,8 @@
  * older commit can be measured beside this one; tests/perf-direct.js, where it is, tells what each part of a change costs.
  * With ?step=memory&laps=0 the laps are left out.
  * A view counts as drawn at its last change before QUIET_MS without one. Nothing of the figures is enforced: only a step that fails or
- * never ends makes the page red. All data is made here, and nothing is fetched: the consent is asked for and always refused.
+ * never ends makes the page red. All data is made here, and nothing is fetched: the consent is asked for and always refused,
+ * but for Python's components in the step house. A step without an answer in five minutes has failed.
  * On GitHub: a commit on prov/<branch> whose message has [perf-app] (tools/measure-app.ps1).
  */
 (function () {
@@ -18,7 +19,7 @@
   const params = new URLSearchParams(location.search);
   const STEP = params.get('step') || 'memory'; const MODE = params.get('mode') || 'bearbeta';
   const SIZES = (params.get('walls') || '1000,20000,100000').split(',').map(Number); const ROWS = Number(params.get('rows')) || 300000; const AREAS = Number(params.get('areas')) || 20000;
-  const QUIET_MS = 400; const LIMIT_MS = 180000;
+  const QUIET_MS = 400; const LIMIT_MS = 180000; const STEP_MS = 300000;
   const MODES = ['inhamta', 'hantera', 'soka', 'rita', 'bearbeta', 'kontrollera', 'analysera', 'visualisera', 'exportera', 'dela'];
   // The start may ask nothing, and what asks later is refused, so that no map or source goes to the network.
   try { localStorage.removeItem('dataspatium.consent'); } catch (_e) { /* no storage */ }
@@ -51,9 +52,11 @@
 
   /** @param {any} D */
   async function run(D) {
-    D.require('platform/consent').setAsker(async (/** @type {string} */ purpose) => ({ allow: STEP === 'house' && purpose === 'components', remember: false }));
+    // The app's start puts its own question in this one's place, and nobody is here to answer it: ours is set before the start and again after.
+    const answer = async (/** @type {string} */ purpose) => { const allow = STEP === 'house' && purpose === 'components'; log(`samtycke ${purpose}: ${allow ? 'ja' : 'nej'}`); return { allow, remember: false }; };
+    D.require('platform/consent').setAsker(answer);
     const root = /** @type {HTMLElement} */ (document.getElementById('app')); const datasets = D.require('data/datasets'); const importer = D.require('io/import');
-    const shell = await D.require('app').start(root); await shell.prefetch.done;
+    const shell = await D.require('app').start(root); await shell.prefetch.done; D.require('platform/consent').setAsker(answer);
     const el = (/** @type {string} */ sel) => /** @type {any} */ (root.querySelector(sel));
     const until = async (/** @type {() => any} */ fn, /** @type {string} */ what) => { const end = performance.now() + LIMIT_MS; for (;;) { const v = fn(); if (v) return v; if (performance.now() > end) throw new Error('not shown: ' + what); await wait(10); } };
     const quiet = async (/** @type {number} */ from) => { const end = performance.now() + 30000; changed = Math.max(changed, from); while (performance.now() - changed < QUIET_MS && performance.now() < end) await wait(20); return changed; };
@@ -64,7 +67,7 @@
     async function step(label, act, shown) {
       await wait(200); long.length = 0; const from = performance.now();
       try {
-        const out = await act(); if (shown) await until(shown, label); const there = performance.now(); const last = await quiet(from); await wait(150);
+        const out = await Promise.race([act(), wait(STEP_MS).then(() => { throw new Error(`no answer within ${STEP_MS / 1000} s`); })]); if (shown) await until(shown, label); const there = performance.now(); const last = await quiet(from); await wait(150);
         const own = long.filter((x) => x[0] >= from - 5).map((x) => x[1]);
         took = there - from; worst = Math.max(worst, ...own);
         log(`${label}: ${Math.round(there - from)} ms, stilla efter ${Math.round(Math.max(last, there) - from)} ms, långa uppgifter ${!can ? 'mäts inte här' : own.length ? `${own.length} (${own.reduce((a, b) => a + b, 0)} ms, längst ${Math.max(...own)} ms)` : 'inga'}`);
