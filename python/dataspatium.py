@@ -999,6 +999,31 @@ def _ifc_open(path):
     return ifcopenshell.open(path)
 
 
+def _ifc_open_lazily(path):
+    """_ifc_open for a model that is to be changed, with each row's values read first when they are asked for: a third of the time and less than half
+    of the memory (P-3199). The model goes on reading the file, which may be removed or replaced but never written over. IfcOpenShell would tell of a
+    row it cannot read first when it comes to it, and takes the last of two rows with the same id where it otherwise takes the first. The app's
+    worker therefore looks through every row first (engines/python/row-check: how many there are, below 0 when some characters must be written
+    otherwise, 0 when one is out of the ordinary), and a file that is not plainly sound is opened whole, as ever; so is every file outside the app."""
+    import ifcopenshell
+    _ifc_spf_fix()
+    try:
+        from js import dataspatiumRows
+        rows = int(dataspatiumRows(str(path)))
+    except Exception:
+        rows = 0
+    if rows:
+        try:
+            _SPF_RECODED[0] = False
+            model = (ifcopenshell.open.as_it_is if rows > 0 else ifcopenshell.open)(path, lazy=True)
+            if len(model.entity_names()) == abs(rows):
+                return model
+        except Exception:
+            pass  # opened whole, it says what is wrong
+        model = None
+    return _ifc_open(path)
+
+
 def _ifc_spf_header(text):
     """The text with its HEADER section's entities as ISO 10303-21 writes them: without the '#0=' that IfcOpenShell 0.9.1 in
     Pyodide puts before FILE_DESCRIPTION, FILE_NAME and FILE_SCHEMA once a shape has failed in the session (the message names the
@@ -1103,6 +1128,7 @@ def _ifc_spf_fix():
     fixed_to_string.__doc__, fixed_write.__doc__ = to_string.__doc__, write.__doc__
     fixed_from_string.__doc__, fixed_open.__doc__ = from_string.__doc__, opened.__doc__
     cls.to_string, cls.write, cls.from_string = fixed_to_string, fixed_write, staticmethod(fixed_from_string)
+    fixed_open.as_it_is = opened
     ifcopenshell.open = fixed_open
     _SPF_HEADER_FIXED[0] = True
 
@@ -1739,7 +1765,7 @@ def _ifc_open_again():
     try:
         said = _SPF_RECODED[0]
         gc.collect()
-        base = _ifc_open(path)
+        base = _ifc_open_lazily(path)
         _ifc_open_kept.update(base=base, facts={"known": _ifc_known(base, path)})
         _SPF_RECODED[0] = said
     finally:
@@ -4427,7 +4453,7 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     _ifc_open_kept.clear()
     if model is None:
         gc.collect()
-        model = _ifc_open(source)
+        model = _ifc_open_lazily(source)
     if opts.get("keep") and "known" not in facts:
         facts["known"] = _ifc_known(model, source)
     recoded = _SPF_RECODED[0]
@@ -4566,7 +4592,7 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
         if touched.was is not None:
             model = cs.m = None
         gc.collect()
-        base = _ifc_open(source)
+        base = _ifc_open_lazily(source)
         lap("reread")
     if plain and isinstance(suspects, dict):
         # The rows name others than themselves: only those that the base lacks are lacking.
@@ -4774,7 +4800,7 @@ def _ifc_topology_open(in_file):
     if _ifc_open_kept.get("key") != key or _ifc_open_kept.get("base") is None:
         _ifc_let_go()
         gc.collect()
-        model = _ifc_open(source)
+        model = _ifc_open_lazily(source)
         _ifc_open_kept.update(key=key, base=model, recoded=_SPF_RECODED[0], facts={"known": _ifc_known(model, source)})
     return json.dumps({"key": list(key), "storeys": [s.id() for s in _ifc_open_kept["base"].by_type("IfcBuildingStorey")], "most": TOPOLOGY_MAX_WALLS})
 

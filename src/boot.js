@@ -375,6 +375,7 @@
       'src/engines/r/r-engine.js',
       'src/engines/python/catalog.js',
       'src/engines/python/wasm-locals.js',
+      'src/engines/python/row-check.js',
       'src/engines/python/python-engine.js',
       'src/data/selected-frame.js', 'src/data/code-origin.js',
       'src/data/code-commands.js',
