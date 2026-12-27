@@ -890,6 +890,7 @@
     'tip.photo.fit.undo': 'Takes away the latest point',
     'tip.library.add': 'Puts it in the workspace, or runs the recipe\'s steps on a dataset you choose',
     'tip.nb.import': 'A notebook someone has shared or exported',
+    'tip.fraga.new': 'Start again with a question in a dataset that is there',
     'tip.nb.new': 'An empty book with text and code in the same document',
     'tip.script.save': 'The code is then among the saved scripts',
     'tip.plot.export': 'The chart as a file on this computer',
