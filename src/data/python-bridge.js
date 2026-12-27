@@ -1344,7 +1344,7 @@
         return this.start();
       }
       /** What only the session that has ended had. */
-      forget() { if (this.calls) this.calls.end(); this.calls = null; this.lent = false; this.inner = null; this.ready = null; this.aiRan = false; this.mirrored.clear(); this.origin.clear(); this.mplReady = false; this.asideSettled = false; this.plotlyReady = false; this.plotlyFigures.clear(); this.progress = null; }
+      forget() { if (this.calls) this.calls.end(); this.calls = null; this.lent = false; this.inner = null; this.ready = null; this.aiRan = false; this.modelsOpen = false; this.made = null; this.mirrored.clear(); this.origin.clear(); this.mplReady = false; this.asideSettled = false; this.plotlyReady = false; this.plotlyFigures.clear(); this.progress = null; }
     }
 
     function cleanError(err) {
