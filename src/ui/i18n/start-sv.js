@@ -1571,7 +1571,7 @@
     'palette.placeholder.data': 'Sök i datamängdernas innehåll …',
     'palette.data.start': 'Skriv minst två tecken för att söka i {n} {n|datamängd|datamängder}.',
     'palette.data.running': 'Söker i {at} av {of}: {name}',
-    'palette.data.done': '{hits} {n|träff|träffar} i {datasets} {datasets|datamängd|datamängder}.',
+    'palette.data.done': '{hits} {hits|träff|träffar} i {datasets} {datasets|datamängd|datamängder}.',
     'palette.data.none': 'Inga träffar i {of} {of|datamängd|datamängder}.',
     'palette.data.failed': '{n} {n|datamängd|datamängder} gick inte att söka i.',
     'palette.data.all': 'Visa alla {n} träffar i Söka',

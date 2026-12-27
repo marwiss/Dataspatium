@@ -4296,7 +4296,7 @@
     'palette.placeholder.data': 'Search what the datasets hold …',
     'palette.data.start': 'Type at least two characters to search {n} {n|dataset|datasets}.',
     'palette.data.running': 'Searching {at} of {of}: {name}',
-    'palette.data.done': '{hits} {n|hit|hits} in {datasets} {datasets|dataset|datasets}.',
+    'palette.data.done': '{hits} {hits|hit|hits} in {datasets} {datasets|dataset|datasets}.',
     'palette.data.none': 'No hits in {of} {of|dataset|datasets}.',
     'palette.data.failed': '{n} {n|dataset|datasets} could not be searched.',
     'palette.data.all': 'Show all {n} hits in Search',
