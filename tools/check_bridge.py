@@ -539,6 +539,17 @@ def check_drivers():
         assert bridge_mod.scrub("Pwd={a;b}}c} failed", {"connectionString": "Driver={X};Pwd={a;b}}c};"}) == "Pwd=*** failed"
         for cs in ("Provider=X;Jet OLEDB:Database Password=abcd;Access Token=hemligt1", 'Password="abcd;hemligt1"', "Pwd={abcd;hemligt1}"):
             assert "hemligt1" not in bridge_mod.scrub("login failed: abcd;hemligt1", {"connectionString": cs}), cs
+        # So are the secrets among the options of an address (P-3205).
+        for uri in ("mongodb://a.example/k?tls=true&tlsCertificateKeyFilePassword=hemligt%201", "mongodb://a.example/?authMechanismProperties=AWS_SESSION_TOKEN:hemligt%201", "mongodb://u:hemligt%201@a.example/k"):
+            told = bridge_mod.scrub("failed: %s (hemligt 1)" % uri, {"uri": uri})
+            assert "hemligt" not in told, told
+        # A read that could change something its own transaction does not cover is asked about, however its name is written (P-3203).
+        for sql in ("SELECT dblink_exec('x', 'y')", 'SELECT "dblink_exec"(\'x\', \'y\')', "SELECT * FROM OPENQUERY(a, 'x')", "SELECT NEXT VALUE FOR n", "SELECT NEXT/**/VALUE FOR n", "SELECT s.nextval FROM dual", "SELECT lo_export(1, 'x')", "SELECT U&\"dblin\\006b\"('x')"):
+            assert bridge_mod.read_only(sql) is False or bridge_mod.calls_out(sql), sql
+        for sql in ("SELECT 1 COMMIT", "SELECT 1 ROLLBACK", "SELECT 1 DBCC USEROPTIONS"):
+            assert bridge_mod.read_only(sql) is False, sql
+        for sql in ('SELECT "commit" FROM t', "SELECT next, value FROM t", "SELECT committed FROM t", "SELECT 'nästa' AS value"):
+            assert bridge_mod.read_only(sql) and not bridge_mod.calls_out(sql), sql
         mongo_calls = check_mongo(bridge_mod, bridge, call)
         print("check_bridge drivers: ok (%d statements against PostgreSQL, %d against MySQL, %d calls to MongoDB)" % (len(pg.executed), len(my.executed), mongo_calls))
         return 0

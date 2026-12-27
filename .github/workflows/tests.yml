@@ -373,6 +373,7 @@ jobs:
           DATASPATIUM_CHROME_FLAGS: --no-sandbox
         run: |
           code=0
+          "$RUNNER_TEMP/drivers/bin/python" -I tools/check_bridge.py || code=$?
           "$RUNNER_TEMP/drivers/bin/python" -I tools/check_databases.py > >(tee "$RUNNER_TEMP/result.txt") || code=$?
           sleep 1
           { echo '```'; grep -E '^  (ok|FAIL)|DATASPATIUM-TESTS|FAIL \||PASS \||=====' "$RUNNER_TEMP/result.txt" | cut -c1-600 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -392,7 +393,10 @@ jobs:
           python -m venv "$env:RUNNER_TEMP\drivers"
           & "$env:RUNNER_TEMP\drivers\Scripts\pip.exe" install --quiet --only-binary :all: pyodbc==5.5.0
           & "$env:RUNNER_TEMP\drivers\Scripts\python.exe" -I tools/check_databases.py --sqlserver
-          exit $LASTEXITCODE
+          $code = $LASTEXITCODE
+          & "$env:RUNNER_TEMP\drivers\Scripts\python.exe" -I tools/check_bridge.py ps
+          if ($LASTEXITCODE) { $code = $LASTEXITCODE }
+          exit $code
   dataregium:
     if: startsWith(github.ref, 'refs/heads/prov/') && (contains(github.event.head_commit.message, '[dataregium]') || contains(github.event.head_commit.message, '[dataregium-graph]'))
     name: a real Dataregium in containers
