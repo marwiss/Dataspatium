@@ -63,7 +63,7 @@
               if (k === 92) { if (b[i + 1] === 88 && b[i + 2] === 50) plain = false; } else if (k > 127) plain = false; else if (k < 32 || k === undefined) return no;
             }
           } else if (kind[k] === 2 || k === 45 || k === 43) {
-            if (kind[k] !== 2) i++;
+            var under = k === 45; if (kind[k] !== 2) i++;
             from = i; while (kind[b[i]] === 2) i++;
             if (i === from || i - from > 300) return no;
             if (b[i] === 46) {
@@ -73,7 +73,11 @@
                 from = i; while (kind[b[i]] === 2) i++;
                 if (i === from || i - from > 2) return no;
               }
-            } else if (i - from > 9) return no; // a whole number of more than 32 bits
+            } else if (i - from > 9) { // a whole number of more than 32 bits; an owner history's time of day has ten digits and fits
+              if (i - from > 10) return no;
+              var size = 0; for (; from < i; from++) size = size * 10 + b[from] - 48;
+              if (size > 2147483647 + (under ? 1 : 0)) return no;
+            }
           } else if (k === 46) {
             from = ++i; while (kind[b[i]] === 3 || kind[b[i]] === 2) i++;
             if (i === from || b[i] !== 46) return no;

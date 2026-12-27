@@ -117,7 +117,7 @@ if not hasattr(_d._IfcRows, "plain"):
     const digest = D.require('platform/digest'); await recipes.undo(id); const older = (await model.original(id)).bytes; bridgeOf().made = { token: early, sum: digest.sha256Hex(older) }; assert.equal(await alone(), 0, 'an old token opens nothing');
     // A model that nobody has open any longer is not read again. It is closed before the reading is due, which a slow computer's removing need not be.
     const datasets = D.require('data/datasets'); const isOpen = datasets.isOpen; assert.equal(isOpen(id), true);
-    try { datasets.isOpen = (/** @type {string} */ x) => x !== id && isOpen(x); await look(stuck); assert.equal(await bridgeOf().opened, false, 'a closed model is left alone'); assert.equal(await left(), 0); } finally { datasets.isOpen = isOpen; }
+    try { datasets.isOpen = (/** @type {string} */ x) => x !== id && isOpen(x); await stuck(); assert.equal(await bridgeOf().opened, false, 'a closed model is left alone'); assert.equal(await left(), 0); } finally { datasets.isOpen = isOpen; }
     await datasets.remove(id); assert.equal(isOpen(id), false, 'a removed model is closed');
     ops.forgetPreview(); return used.join(' ');
   }, 300000);
