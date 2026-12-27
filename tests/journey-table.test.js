@@ -80,7 +80,10 @@
   /** An action from the palette in Bearbeta: its dialog. */
   async function action(id) {
     await press(t('bearbeta.actions'));
-    await press(`.dm-op-tile[data-op="${id}"]`, dialog);
+    const list = await until(() => { const d = dialog(); return d && d.querySelector('[data-op-find]') ? d : null; }, 'the actions'); let what = `[data-op-common="${id}"]`;
+    // One of the most common stands on top; the others lie in their group, which is opened first.
+    if (!list.querySelector(what)) { what = `[data-op="${id}"]`; const group = list.querySelector(what).closest('[data-op-group]').getAttribute('data-op-group'); await press(`[data-op-group="${group}"] summary`, dialog); }
+    await press(what, dialog);
     return until(() => { const d = dialog(); return d && !d.querySelector('.dm-op-tile') ? d : null; }, 'the dialog of ' + id);
   }
   const primary = () => press('.dm-dialog-actions dm-button[variant="primary"]', dialog);

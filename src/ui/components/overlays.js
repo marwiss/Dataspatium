@@ -41,7 +41,8 @@
      * inside the body, such as a list of languages). An action's `check` that answers false, or a promise of false, keeps the dialog open.
      * A `careful` dialog, one whose yes hands something out or lets something be done for the person, is named by the list in ui/careful and starts on its no, also when it has fields: an Enter or a
      * space on its way when the dialog came up is never a yes.
-     * @param {{careful?: string, title?: string, body?: Node|string|((done: (value?: any) => void) => Node), actions?: Array<{label: string, variant?: string, value?: any, primary?: boolean, close?: boolean, attrs?: Record<string, string>, check?: () => boolean|Promise<boolean>}>, size?: string, closable?: boolean, help?: string}} options
+     * A `still` dialog, one whose body folds out or is searched, stands with its top where it is when the body is at its tallest, so nothing moves under the pointer: it grows downwards only.
+     * @param {{careful?: string, title?: string, body?: Node|string|((done: (value?: any) => void) => Node), actions?: Array<{label: string, variant?: string, value?: any, primary?: boolean, close?: boolean, attrs?: Record<string, string>, check?: () => boolean|Promise<boolean>}>, size?: string, still?: boolean, closable?: boolean, help?: string}} options
      * @returns {Promise<any>} resolves with the chosen action's value (undefined when dismissed)
      */
     function open(options) {
@@ -86,6 +87,7 @@
         dlg.addEventListener('close', () => finish(undefined));
         document.body.appendChild(dlg);
         dlg.showModal();
+        if (options.still) { dlg.style.setProperty('--dm-dialog-rest', (dlg.offsetHeight - /** @type {HTMLElement} */ (dlg.querySelector('.dm-dialog-body')).offsetHeight) + 'px'); dlg.setAttribute('data-still', ''); }
         // What was just said, as why a form opens again, lies over the dialog and not behind its backdrop.
         if (container && container.childElementCount) { dlg.appendChild(container); placeToasts(); follow(); }
         const field = firstField(/** @type {HTMLElement} */ (dlg.querySelector('.dm-dialog-body')));
