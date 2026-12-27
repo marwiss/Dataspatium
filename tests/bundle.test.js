@@ -90,12 +90,18 @@
       assert.ok(/^ds_\w+$/.test(meta.id), meta.id); assert.deepEqual(['place', 'placeFile', 'trashed', 'versions'].filter((k) => { const v = meta[k]; return Array.isArray(v) ? v.length : v; }), []); assert.ok((await datasets.list()).some((d) => d.id === meta.id));
       // Names in a ZIP and in an IFC file that JavaScript has a meaning for.
       await D.require('io/importers/shapefile').preview(new File([await zip.createZip({ '__proto__.shp': new Uint8Array([1, 2]) })], 'namn.zip')).catch(() => null); assert.equal(/** @type {any} */ ({}).shp, undefined);
-      const ifc = D.require('tests/fixtures/ifc').ifcText({ walls: 1 }); const set = /IFCPROPERTYSET\('[^']*',[^,]*,'([^']*)'/.exec(ifc)[1]; const named = new Set(Object.getOwnPropertyNames(Object.prototype));
-      const worker = /** @type {any} */ ({ postMessage() {} }); new Function('self', D.require('data/ifc-step-worker').source())(worker);
-      await worker.onmessage({ data: { id: 1, type: 'tables', bytes: new TextEncoder().encode(ifc.split("'" + set + "'").join("'__proto__'")).buffer, options: {} } });
-      assert.deepEqual(Object.getOwnPropertyNames(Object.prototype).filter((k) => !named.has(k)), []);
+      const ifc = D.require('tests/fixtures/ifc').ifcText({ walls: 1 }); const set = /IFCPROPERTYSET\('[^']*',[^,]*,'([^']*)'/.exec(ifc)[1];
+      // The reader's own worker, which also says what every object there has: the same before the file as after it.
+      const probe = function dmProbe() { const read = self.onmessage; self.onmessage = (ev) => { if (ev.data.type === 'names') self.postMessage({ names: Object.getOwnPropertyNames(Object.prototype).sort() }); else /** @type {any} */ (read)(ev); }; };
+      const worker = D.workers.create({ namespace: 'ifc-step', source: D.require('data/ifc-step-worker').source() + D.workers.functionSource(probe), name: 'ifc-step-prov' });
+      const said = (/** @type {string} */ key, /** @type {any} */ msg) => new Promise((resolve, reject) => { worker.onerror = (/** @type {any} */ e) => reject(new Error(String(e.message))); worker.onmessage = (/** @type {any} */ ev) => { const m = ev.data || {}; if (m.ok === false) reject(new Error(m.error)); else if (m[key]) resolve(m[key]); }; if (msg) worker.postMessage(msg); });
+      try {
+        await said('ready', null); const names = await said('names', { type: 'names' });
+        assert.ok(await said('tables', { id: 1, type: 'tables', bytes: new TextEncoder().encode(ifc.split("'" + set + "'").join("'__proto__'")).buffer }), 'the file is read');
+        assert.deepEqual(await said('names', { type: 'names' }), names);
+      } finally { worker.terminate(); }
     } finally {
-      for (const k of ['shp', 'dbf', 'Tillverkare']) delete /** @type {any} */ (Object.prototype)[k];
+      for (const k of ['shp', 'dbf']) delete /** @type {any} */ (Object.prototype)[k];
       for (const id of [own.id, ...extra]) await idb.deleteScript(id); if (flow) await D.require('data/flows').remove(flow.id).catch(() => {});
     }
     return 'ok';
