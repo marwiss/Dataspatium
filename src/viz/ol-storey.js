@@ -777,7 +777,8 @@
         if (options.menuTook && options.menuTook()) return; // a finger held still opened the menu (ui/bearbeta/view-menu)
         if (pressed) { pressed = false; return; }
         if (tool) { tool.click(e.pixel[0], e.pixel[1], e.originalEvent); return; }
-        const grabbed = handleAt(e.pixel[0], e.pixel[1], olMod.byTouch(e));
+        const several = !!(options.many && options.many()); // Markera flera (F879 a): a finger has neither Ctrl nor Shift
+        const grabbed = several ? null : handleAt(e.pixel[0], e.pixel[1], olMod.byTouch(e));
         if (grabbed && options.onHandle) { options.onHandle(grabbed.id, grabbed.end); return; }
         let hits = hitsAt(e.pixel[0], e.pixel[1], undefined, true);
         // Inside a whole its own parts come first.
@@ -785,7 +786,7 @@
         let id = hits.length ? hits[0] : null;
         // Ctrl or Shift adds what is clicked to the marked or takes it away, as in 3D and in Struktur (G351).
         const oe = e.originalEvent || {};
-        if (oe.ctrlKey || oe.metaKey || oe.shiftKey) {
+        if (oe.ctrlKey || oe.metaKey || oe.shiftKey || several) {
           cycle = null; if (id === null) return;
           select(chosen.has(id) ? [...chosen].filter((x) => x !== id) : [...chosen, id]);
           if (options.onSelect) options.onSelect(id, { whole: false, part: false, toggle: true });
@@ -822,7 +823,7 @@
           el.focus({ preventScroll: true });
           return false;
         }
-        const grabbed = options.onHandle && !tool ? handleAt(e.pixel[0], e.pixel[1], olMod.byTouch(e)) : null;
+        const grabbed = options.onHandle && !tool && !(options.many && options.many()) ? handleAt(e.pixel[0], e.pixel[1], olMod.byTouch(e)) : null;
         if (!grabbed) return true;
         options.onHandle(grabbed.id, grabbed.end);
         drag = { moved: false, pointer };

@@ -85,7 +85,7 @@ def plan(message: str, ref: str = "prov/x", tag: bool = False, by_hand: bool = F
     if whole or has("touch"):
         parts += [(p, b, "journey-touch,journey-mobile") for p in ("touch", "touch-600") for b in BOTH]
         # The row for the finger at a phone's, a tablet's and a wide tablet's width.
-        parts += [(p, b, "finger-row") for p in ("touch-390", "touch-768", "touch-1200") for b in BOTH]
+        parts += [(p, b, "finger-row,finger-ways") for p in ("touch-390", "touch-768", "touch-1200") for b in BOTH]
         # A wide window with a touch screen: the targets that grow for the finger and not for the width.
         parts += [("touch-wide", "edge", "pane-heads")]
     if has("ocr") and not gate:
