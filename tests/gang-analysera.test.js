@@ -16,8 +16,8 @@
   const ROOMS = 'rum;typ;area;hojd\nA1;våt;12,5;2,4\nA2;våt;6,25;2,4\nA3;torr;11;2,7\nA4;torr;18;2,7\nA5;torr;21;2,6\nA6;våt;5;2,4\n';
   const LAYER = JSON.stringify({ type: 'FeatureCollection', features: [1, 2, 3].map((n) => ({ type: 'Feature', properties: { namn: 'Brunn ' + n }, geometry: { type: 'Point', coordinates: [13.1 + n / 100, 55.7] } })) });
   /** Taken in and seen in the list. */
-  async function has(/** @type {any} */ g, /** @type {any} */ made, /** @type {string} */ bytes, /** @type {string} */ file, /** @type {string} */ title) {
-    const d = await take(bytes, file, {}, title); made.push(d.id); await waitFor(() => g.shell.store.get().datasets.some((/** @type {any} */ x) => x.id === d.id), 10000, title); return d;
+  async function has(/** @type {any} */ g, /** @type {any} */ made, /** @type {string} */ bytes, /** @type {string} */ file, /** @type {string} */ title, options = {}) {
+    const d = await take(bytes, file, options, title); made.push(d.id); await waitFor(() => g.shell.store.get().datasets.some((/** @type {any} */ x) => x.id === d.id), 10000, title); return d;
   }
   const named = (/** @type {any} */ g, /** @type {string} */ name) => g.shell.store.get().datasets.find((/** @type {any} */ d) => d.name === name);
   const tab = async (/** @type {any} */ g, /** @type {string} */ id) => { await g.press(t('analysera.tabs.' + id), { inside: '.dm-center dm-tabs' }); await wait(400); };
@@ -41,7 +41,7 @@
     await g.show(named(g, 'Rumsdata'), 'analysera'); await tab(g, 'regex'); await g.write(t('regex.pattern'), '([A-Z])(\\d)'); await wait(900); g.say('regex: ' + g.read()); await g.choose(t('regex.action'), t('regex.action.extract')); await wait(600); g.say('to be: ' + g.read()); await g.press(t('regex.apply'), { inside: '.dm-center' });
     await waitFor(async () => (await datasets.columns(named(g, 'Rumsdata').id)).length > 4, 10000, 'the new columns; ' + g.read('.dm-toast')); const l = await has(g, w.at.made, LAYER, 'brunnar.geojson', 'Brunnarna'); await g.show(l, 'analysera'); await wait(900); g.say('layer: ' + g.read() + ' || ' + g.names('.dm-center').join(' | '));
     if (!g.seen('.dm-center dm-tabs').some((/** @type {any} */ x) => x.textContent.includes(t('geo.tool.buffer')))) await tab(g, 'geo'); await g.press(t('geo.tool.buffer'), { inside: '.dm-center' }); await wait(400); await g.press(t('geo.run'), { inside: '.dm-center' }); await waitFor(() => g.seen('.dm-tool-result dm-table').length, 20000, 'the buffer; ' + g.read()); g.say('buffer: ' + g.read());
-    const d = await has(g, w.at.made, 'Kontroll av taket.\n\nTaket läcker vid skorstenen.\n', 'besiktning.txt', 'Besiktningen'); await g.show(d, 'analysera'); await waitFor(() => g.seen('.dm-tool-result dm-table').length, 20000, 'the words; ' + g.read()); g.say('document: ' + g.read()); return 'ok';
+    const d = await has(g, w.at.made, 'Kontroll av taket.\n\nTaket läcker vid skorstenen.\n', 'besiktning.txt', 'Besiktningen', { format: 'documents' }); await g.show(d, 'analysera'); await waitFor(() => g.seen('.dm-tool-result dm-table').length, 20000, 'the words; ' + g.read()); g.say('document: ' + g.read()); return 'ok';
   }, 180000);
   end();
 
