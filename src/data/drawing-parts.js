@@ -1284,7 +1284,9 @@
     return { ROLES, BLOCK_ROLES, DEFAULTS, guess, summarise, recognise, rooms, axisOf, along: shapes.along, areas, pick, inside, areaOf: (r) => Math.abs(areaOf(r)) };
   }
 
-  D.define('data/drawing-parts', ['data/dxf', 'ai/many-steps', 'data/drawing-shapes', 'data/drawings-apart', 'data/drawing-low-walls', 'data/drawing-stairs'], (dxf, many, shapes, apart, low, stairs) => {
+  D.define('data/drawing-parts', ['data/dxf', 'data/drawing-shapes', 'data/drawings-apart', 'data/drawing-low-walls', 'data/drawing-stairs'], (dxf, shapes, apart, low, stairs) => {
+    /** Steps laid together, which only who makes elements of a drawing needs, and loads (the group model-new). */
+    const many = () => { if (!D.has('ai/many-steps')) throw new Error('drawing-parts: the group model-new is not loaded'); return D.require('ai/many-steps'); };
     const kernel = dataspatiumDrawingParts(shapes.make, low.make, stairs.make);
     const mm = (v) => Math.round(v * 1000) / 1000;
     /** A door's or a window's width to 5 mm: finer than that is how the lines were drawn, and coarser loses a door of 885. */
@@ -1363,7 +1365,7 @@
       const fits = (more) => {
         const all = Object.assign({}, planned); for (const [tool, n] of Object.entries(more)) all[tool] = (all[tool] || 0) + n;
         const marks = o.mark ? Math.ceil((Object.entries(all).reduce((sum, [tool, n]) => sum + (tool === 'define_type' || tool === 'create_grid' ? 0 : n), 0) + roomsPlanned) / MARKED) : 0;
-        if (Object.entries(all).reduce((sum, [tool, n]) => sum + many.cost(tool, n), 0) + marks > o.room) return false;
+        if (Object.entries(all).reduce((sum, [tool, n]) => sum + many().cost(tool, n), 0) + marks > o.room) return false;
         Object.assign(planned, all);
         return true;
       };
@@ -1480,7 +1482,7 @@
       for (const x of (finds.canopies || []).filter(kept)) { if (!fits({ create_roof: 1 })) { rest++; continue; } step('create_roof', { storey: o.storey, shape: 'flat', outline: x.ring.map(at), pitch: null, overhang: 0, thickness: null, ridge: null, base: o.wallHeight, name: o.canopyName || null }); part(); taken.add(x.id); }
       if (o.mark) for (let i = 0; i < parts.length; i += MARKED) step('set_approval', Object.assign({ identifier: null, level: null }, o.mark, { ids: parts.slice(i, i + MARKED) }));
       const lots = [[]]; out.forEach((x, i) => { if (alone.has(i)) lots.push([x], []); else lots[lots.length - 1].push(x); });
-      return { steps: lots.flatMap((x) => (x.length ? many.gather(x) : [])), taken, rest, leftOut };
+      return { steps: lots.flatMap((x) => (x.length ? many().gather(x) : [])), taken, rest, leftOut };
     }
     return Object.assign({ open, sizesOf, wallKey, fillKey, typeFor, steps, stairAs: stairs.chosen }, kernel);
   });

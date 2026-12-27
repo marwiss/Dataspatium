@@ -15,7 +15,7 @@
       async function underlays() {
         list = [];
         try {
-          const got = await D.ensure(['bearbeta'], () => D.require('data/underlays').read(form.id)); const out = [];
+          const got = await D.ensure(['underlays'], () => D.require('data/underlays').read(form.id)); const out = [];
           for (const item of got) { const ds = await datasets.get(item.dataset); if (ds && !ds.trashed && item.kind !== 'image') out.push({ item, name: ds.name + (item.kind === 'pdf' && (item.page || 1) > 1 ? ', ' + t('drawing.look.page', { n: item.page }) : '') }); }
           list = out; if (out.length) form.render();
         } catch (err) { D.log('drawing-look', err); }
@@ -24,7 +24,7 @@
         const from = (list || [])[at]; if (!from || busy) return; busy = true; told = [t('drawing.look.reading')]; toldOf = d; form.render();
         try {
           const built = form.built(); const scale = d.scale || (built && built.scale) || null;
-          const got = await D.ensure(['bearbeta'], () => D.require('data/drawing-look').read(from.item, { scale }));
+          const got = await D.ensure(['underlays'], () => D.require('data/drawing-look').read(from.item, { scale }));
           if (got.look) d.look = got.look; if (got.text) d.text = got.text; told = [t(got.look ? 'drawing.look.done' : got.text ? 'drawing.look.text' : 'drawing.look.nothing', { name: got.from })].concat(got.notes); form.changed();
         } catch (err) { told = [err instanceof Error ? err.message : String(err)]; D.log('drawing-look', err); } finally { busy = false; form.render(); }
       }

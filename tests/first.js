@@ -6,10 +6,12 @@
  * lazy.test.js. In each step every button that is shown is pressed, so that a part that lacks something it needs says so.
  * The steps texts-<language> and mobile start the app and hold everything but the start list back: a text that the start asks for and
  * that is not among the start's own (src/ui/i18n/start-<language>.js) is a fault, since the person would miss it.
+ * The steps visualisera, analysera and kontrollera (P-3171) open that mode before any other, with a table, a model, a plan and a map that
+ * the step data has made, and go through their views: a module that is asked for and has not come is a fault, and so is Bearbeta having come.
  */
 (function () {
   'use strict';
-  const KEPT = 'dataspatium.tests.first';
+  const KEPT = 'dataspatium.tests.first'; const MADE = 'dataspatium.tests.first.made';
   const wait = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
   /** A text that the start does not use, to see what becomes of one that is asked for too early. */
   const STRANGE = 'bearbeta.redo.none';
@@ -18,8 +20,8 @@
    * Presses every button that is shown, one at a time, and closes what it opened. The buttons are counted anew each time, since a press may
    * draw them again. @param {() => Element[]} within @param {() => any} back brings the page back before the next one @param {number} [most]
    */
-  async function press(within, back, most = 80) {
-    const shown = () => within().flatMap((el) => Array.from(el.querySelectorAll('dm-button button, button'))).filter((b, i, all) => all.indexOf(b) === i && b.getClientRects().length && !(/** @type {any} */ (b)).disabled);
+  async function press(within, back, most = 80, skip = /** @type {string[]} */ ([])) {
+    const shown = () => within().flatMap((el) => Array.from(el.querySelectorAll('dm-button button, button'))).filter((b, i, all) => all.indexOf(b) === i && b.getClientRects().length && !(/** @type {any} */ (b)).disabled && !skip.includes((b.textContent || '').trim()));
     let n = 0; const said = new Set();
     for (;;) {
       const next = shown().find((b) => !said.has(name(b))); if (!next || n >= most) return n;
@@ -82,6 +84,58 @@
     return n + ' buttons';
   };
 
+  STEPS.data = async (D) => {
+    const importer = D.require('io/import'); await D.assets.loadScript('fixtures/wall-grid.js');
+    const square = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ d) => ({ type: 'Polygon', coordinates: [[[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]] });
+    const at = (/** @type {any} */ position) => [{ geometri: { typ: 'yta', position, koordinatsystemPlan: 'EPSG:3006', dimension: 2 } }];
+    const plan = { type: 'FeatureCollection', 'feature:mediatyp': 'application/vnd.lm.detaljplan.v4+json', features: [
+      { type: 'Feature', id: 'p1', geometry: null, properties: { 'feature:typ': 'detaljplan', objektidentitet: 'p1', namn: 'Provplan', beteckning: 'DP 1', status: 'laga kraft', kommun: '1280', plangeometri: at(square(374000, 6164000, 200)) } },
+      { type: 'Feature', id: 'b1', geometry: null, properties: { 'feature:typ': 'anv\u00e4ndningsbest\u00e4mmelse', detaljplan: 'p1', objektidentitet: 'b1', bestammelseformulering: 'Bost\u00e4der', bestammelsegeometri: at(square(374000, 6164000, 100)) } },
+    ] };
+    const map = { type: 'FeatureCollection', features: [0, 1, 2, 3].map((i) => ({ type: 'Feature', properties: { namn: 'Yta ' + i, n: i }, geometry: square(15 + i * 0.01, 60, 0.008) })) };
+    const table = { name: 'Orter', columns: [{ name: 'ort', type: 'text', label: 'ort' }, { name: 'n', type: 'integer', label: 'n' }, { name: 'v', type: 'number', label: 'v' }], rows: Array.from({ length: 40 }, (_x, i) => ['Ort ' + i, i, i * 1.5]), source: { kind: 'manual' } };
+    /** @type {Record<string, string>} */ const made = {};
+    made.table = (await D.require('data/datasets').create(table)).id;
+    made.model = (await importer.run(new File([D.require('tests/fixtures/wall-grid').ifcText({ walls: 24, storeys: 2 })], 'vaggar.ifc'), { format: 'model' }, null, 'V\u00e4ggar')).id;
+    made.plan = (await importer.run(new File([JSON.stringify(plan)], 'plan.json', { type: 'application/json' }), {}, null, 'Provplan')).id;
+    made.map = (await importer.run(new File([JSON.stringify(map)], 'ytor.geojson', { type: 'application/geo+json' }), {}, null, 'Ytor')).id;
+    await D.require('data/datasets').flushSaves(); sessionStorage.setItem(MADE, JSON.stringify(made)); return Object.keys(made).join(', ');
+  };
+  for (const mode of ['visualisera', 'analysera', 'kontrollera']) {
+    STEPS[mode] = async (D) => {
+      const made = JSON.parse(sessionStorage.getItem(MADE) || '{}'); const datasets = D.require('data/datasets');
+      const missing = new Set(); const wrong = new Set(); const others = new Set(); const told = [];
+      // What is asked for and has not come, also where the code goes on without it.
+      const real = D.require; D.require = (/** @type {string} */ name) => { if (!D.has(name)) missing.add(name + ' ' + String(new Error().stack).split('\n').slice(2, 4).map((l) => l.trim().replace(/^.*[/]src[/]/, '')).join(' < ')); return real(name); };
+      const note = (/** @type {any} */ err) => { if (err instanceof TypeError || err instanceof ReferenceError) wrong.add(String(err.stack || err).split('\n').slice(0, 3).map((l) => l.trim().replace(/file:.*[/]src[/]/, '')).join(' < ')); };
+      addEventListener('error', (ev) => note(ev.error)); addEventListener('unhandledrejection', (ev) => note(ev.reason));
+      // A press may well go on into Bearbeta, or into a group that needs it; the page here stays where it is.
+      const list = D.groups.list(); const brings = (/** @type {string} */ name) => name === 'bearbeta' || list.find((/** @type {any} */ g) => g.name === name).needs.some(brings);
+      const ensure = D.ensure; D.ensure = (/** @type {any} */ names, /** @type {any} */ then) => { const all = [].concat(names); if (!all.some(brings)) return ensure(names, then); others.add(all.join('+')); return new Promise(() => {}); };
+      D.groups.prefetch = () => ({ cancel() {}, done: Promise.resolve() }); D.require('io/import').loadAhead = () => {};
+      const root = box(); await D.require('platform/tier').set(3); const t0 = performance.now(); const shell = await D.require('app').start(root); const activate = shell.activate.bind(shell);
+      shell.activate = (/** @type {string} */ id, /** @type {any} */ o) => { if (id === mode) return activate(id, o); others.add('#' + id); return Promise.resolve(); };
+      const had = list.filter((/** @type {any} */ g) => D.groups.loaded(g.name)).map((/** @type {any} */ g) => g.name); if (had.length) throw new Error('loaded before the mode: ' + had.join(', '));
+      shell.store.set({ selectedId: made.table }); await activate(mode); told.push('opened in ' + Math.round(performance.now() - t0) + ' ms');
+      const words = ['analysera.run', 'python.start', 'common.delete'].map((k) => D.t(k));
+      for (const [kind, id] of Object.entries(made)) {
+        const back = async () => { if (shell.store.get().selectedId !== id) { shell.store.set({ selectedId: id }); await wait(100); } };
+        await back(); await wait(700); const tabs = () => /** @type {HTMLElement[]} */ (Array.from(root.querySelectorAll('.dm-center [data-view-tabs] button'))); let n = 0; const count = Math.max(1, tabs().length);
+        for (let i = 0; i < count; i++) {
+          if (tabs()[i]) { tabs()[i].click(); await wait(500); }
+          n += await press(() => Array.from(root.querySelectorAll('.dm-center, .dm-right, .dm-toolrow')), back, Math.ceil(70 / count), words);
+        }
+        if (!root.querySelector('.dm-center').textContent.trim()) throw new Error(kind + ': the workspace is empty');
+        if (!(await datasets.get(id))) throw new Error(kind + ': the dataset is gone'); told.push(`${kind} ${n} buttons`);
+      }
+      await wait(500); if (others.size) told.push('went on to ' + Array.from(others).join(', ')); if (wrong.size) told.push('errors: ' + Array.from(wrong).join(' | '));
+      if (D.groups.loaded('bearbeta') || D.has('ui/modes/bearbeta')) throw new Error('Bearbeta came with the mode; ' + told.join('; '));
+      if (missing.size) throw new Error('asked for and not there: ' + Array.from(missing).join(' | ') + '; ' + told.join('; '));
+      return told.join('; ');
+    };
+  }
+  STEPS.cleanup = async (D) => { const ids = Object.values(JSON.parse(sessionStorage.getItem(MADE) || '{}')); for (const id of ids) await D.require('data/datasets').remove(id, { quiet: true }).catch(() => {}); sessionStorage.removeItem(MADE); return ids.length + ' datasets removed'; };
+
   const ids = Object.keys(STEPS); const params = new URLSearchParams(location.search); const step = params.get('first');
   const kept = () => { try { return JSON.parse(sessionStorage.getItem(KEPT) || '[]'); } catch (_e) { return []; } };
   /** @param {string} id */ const url = (id) => { params.set('first', id); if (/^texts-/.test(id)) params.set('lang', id.slice(6)); else params.delete('lang'); return location.pathname + '?' + params; };
@@ -96,7 +150,7 @@
     const t0 = performance.now(); const row = { id: step, ok: true, text: '' };
     const D = /** @type {any} */ (globalThis).Dataspatium;
     D.require('platform/consent').setAsker(async () => ({ allow: false }));
-    try { row.text = await Promise.race([STEPS[step](D), wait(150000).then(() => { throw new Error('not done in 150 s'); })]); } catch (err) { row.ok = false; row.text = String((err && err.stack) || err).slice(0, 1500); }
+    try { row.text = await Promise.race([STEPS[step](D), wait(300000).then(() => { throw new Error('not done in 300 s'); })]); } catch (err) { row.ok = false; row.text = String((err && err.stack) || err).slice(0, 1500); }
     row.text += ' in ' + Math.round(performance.now() - t0) + ' ms'; sessionStorage.setItem(KEPT, JSON.stringify(kept().concat([row])));
     location.replace(url(ids[ids.indexOf(step) + 1] || 'done'));
   });

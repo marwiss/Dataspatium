@@ -373,7 +373,7 @@
     const HOLDERS = { drawings: () => D.require('data/model-drawings'), underlays: () => D.require('data/underlays') };
     /** The fact of an entry comes back; the entry for the way back. @param {string} id @param {any} entry @returns {Promise<any>} */
     async function besideBack(id, entry) {
-      const [key] = Object.keys(entry.meta); const holder = HOLDERS[key] ? await D.ensure(['bearbeta'], HOLDERS[key]) : null; if (holder) await holder.settle(id);
+      const [key] = Object.keys(entry.meta); const holder = HOLDERS[key] ? await D.ensure(['bearbeta', 'underlays'], HOLDERS[key]) : null; if (holder) await holder.settle(id);
       const back = { meta: { [key]: JSON.parse(JSON.stringify((await datasets.ensureOpen(id)).meta[key] ?? null)) }, label: entry.label };
       if (holder && holder.restore) await holder.restore(id, entry.meta[key]); else await datasets.updateMeta(id, { [key]: entry.meta[key] }, { quiet: true });
       if (holder) await holder.retake(id);

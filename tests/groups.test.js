@@ -199,6 +199,12 @@
     return start.length + ' scripts at start, ' + lazy.length + ' in ' + groups.length + ' groups';
   });
 
+  test('groups: Visualisera, Analysera and Kontrollera come without Bearbeta (P-3171)', (assert) => {
+    const list = D.groups.list(); const all = (name, seen = new Set()) => { if (!seen.has(name)) { seen.add(name); for (const n of list.find((g) => g.name === name).needs) all(n, seen); } return seen; };
+    for (const mode of ['visualisera', 'analysera', 'kontrollera']) assert.ok(!all(mode).has('bearbeta'), mode + ' brings ' + Array.from(all(mode)).join(', '));
+    return ['visualisera', 'analysera', 'kontrollera', 'bearbeta'].map((mode) => mode + ' ' + Array.from(all(mode)).flatMap((n) => list.find((g) => g.name === n).scripts).length + ' files').join(', ');
+  });
+
   test('groups: the families of the sources are the group families, and the start list has none of them (PLAN 4 step 5)', (assert) => {
     const start = D.groups.start();
     const families = D.groups.list().find((g) => g.name === 'families');
