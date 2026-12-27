@@ -193,11 +193,15 @@
       /** @type {any} */ (dlg.querySelector('[data-server-run-check-start]')).querySelector('button').click(); await waitFor(() => dlg.querySelector('[data-server-run-found="2"]'), 'what it found', 40000);
       assert.ok(dlg.textContent.includes('Fel <b>ett</b>') && !dlg.querySelector('b'), 'as text'); yes(); await open;
       // A check that could not be made is never told as one without findings (P-3212).
-      srv.report = { status: 'unknown', error_code: 'too_large', error: 'Out of memory', issues: [] }; const again = D.require('ui/share/server-run').openCheck(cde, 'stor.ifc'); const dlg2 = await dialogOpen('the check'); await waitFor(() => dlg2.querySelector('[data-server-run-check-start]'), 'the button');
-      /** @type {any} */ (dlg2.querySelector('[data-server-run-check-start]')).querySelector('button').click(); const why = await waitFor(() => dlg2.querySelector('[data-server-run-reason="too_large"]'), 'why it could not be made', 40000);
-      assert.equal(why.textContent, `${t('validation.status.unknown')}. ${t('validation.reason.too_large')}`); assert.ok(!dlg2.querySelector('[data-server-run-found]'), 'no word of findings'); yes(); await again;
+      for (const [given, status, words] of /** @type {Array<[any, string, string]>} */ ([
+        [{ status: 'unknown', error_code: 'too_large', error: 'Out of memory' }, 'unknown', `${t('validation.status.unknown')}. ${t('validation.reason.too_large')}`],
+        [{ status: 'unknown', issue_count: 0, error_count: 0 }, 'unknown', t('validation.status.unknown') + '.'], [{ status: 'pending' }, 'pending', t('validation.status.pending') + '.'], [{ status: 'passed', issue_count: 0 }, '', t('serverrun.check.clean')]])) {
+        srv.report = Object.assign({ issues: [] }, given); const again = D.require('ui/share/server-run').openCheck(cde, 'stor.ifc'); const next = await dialogOpen('the check'); await waitFor(() => next.querySelector('[data-server-run-check-start]'), 'the button');
+        /** @type {any} */ (next.querySelector('[data-server-run-check-start]')).querySelector('button').click(); const line = await waitFor(() => next.querySelector('[data-server-run-untold], [data-server-run-found]'), 'what is said of ' + JSON.stringify(given), 40000);
+        assert.deepEqual([line.getAttribute('data-server-run-untold') || '', line.textContent, next.querySelectorAll('[data-server-run-untold], [data-server-run-found]').length], [status, words, 1]); yes(); await again;
+      }
       const may = await D.require('data/ifc-runs').may(net.connector, P); assert.deepEqual([may.allowed, may.check.bytes, may.most], [true, 512 * MB, 3]);
     } finally { sizes.LIMITS.change = most; if (card) card.remove(); await datasets.remove(ds.id); await net.done(); }
     return 'ok';
-  }, 120000);
+  }, 240000);
 })();

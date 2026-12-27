@@ -243,9 +243,11 @@
       function draw() {
         const issues = report && Array.isArray(report.issues) ? report.issues : []; const n = report ? Number(report.issue_count) || issues.length : 0;
         const validation = D.require('data/ifc-validation'); const why = validation.reasonOf(report);
+        // Without a verdict there is no word of findings, also from a server that gives no reason: nothing found is not the same as nothing wrong.
+        const status = !report ? '' : validation.STATUSES.includes(report.status) ? report.status : 'unknown'; const untold = status === 'unknown' || status === 'pending';
         base.replace(el, h('p', { class: 'dm-help', text: t('serverrun.check.help', { version: String(cde.versionIndex) }) }), part.view(),
-          why ? h('p', { 'data-server-run-reason': why.code, text: `${t('validation.status.unknown')}. ${validation.reasonWords(why)}` }) : null,
-          report && !why ? h('p', { 'data-server-run-found': String(n), text: n ? t('validation.report.counts', { n: i18n.formatNumber(n), errors: i18n.formatNumber(Number(report.error_count) || 0) }) : t('serverrun.check.clean') }) : null,
+          untold ? h('p', { 'data-server-run-untold': status, 'data-server-run-reason': why ? why.code : '', text: `${t('validation.status.' + status)}.${why ? ' ' + validation.reasonWords(why) : ''}` }) : null,
+          report && !untold ? h('p', { 'data-server-run-found': String(n), text: n ? t('validation.report.counts', { n: i18n.formatNumber(n), errors: i18n.formatNumber(Number(report.error_count) || 0) }) : t('serverrun.check.clean') }) : null,
           issues.length ? h('ul', { class: 'dm-list dm-xs dm-wrap-anywhere' }, issues.slice(0, LISTED).map(issueText)) : null,
           n > LISTED && issues.length ? h('p', { class: 'dm-help dm-xs', text: t('serverrun.issues.shown', { shown: Math.min(LISTED, issues.length), n }) }) : null);
       }
