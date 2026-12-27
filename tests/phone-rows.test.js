@@ -31,6 +31,19 @@
     return 'ok';
   });
 
+  test('phone rows: a hit in the search box is read whole, with its dataset under it (P-3219)', async (assert) => {
+    const row = (/** @type {string} */ label, /** @type {string} */ sub, /** @type {string} */ group) => `<li class="dm-palette-item" role="option"><svg width="16" height="16"></svg><span class="dm-list-main"><span class="dm-truncate">${label}</span><span class="dm-list-sub dm-truncate">${sub}</span></span><span class="dm-palette-group">${group}</span></li>`;
+    await phone(`<div style="width:358px"><ul class="dm-palette-list">${row('Kirunavaara gruvområde', 'kommun: Kiruna · anteckning: provet togs vid den norra infarten · nummer: 1 234', 'Provpunkter i Norrbottens län 2024')}${row('Visa alla 1 204 träffar', '', 'Provpunkter i Norrbottens län 2024')}</ul></div>`, (doc, q) => {
+      assert.equal(doc.defaultView && doc.defaultView.getComputedStyle(q('.dm-palette-item')).display, 'flex', 'the styles are there');
+      for (const el of Array.from(doc.querySelectorAll('.dm-truncate'))) assert.ok(el.scrollWidth <= el.clientWidth && doc.defaultView && doc.defaultView.getComputedStyle(el).whiteSpace === 'normal', `cut off: ${el.textContent}`);
+      for (const li of Array.from(doc.querySelectorAll('.dm-palette-item'))) {
+        const [icon, main, group] = Array.from(li.children).map((x) => x.getBoundingClientRect());
+        assert.ok(group.top >= main.bottom - 1 && main.top < icon.bottom && main.width > 250, `the dataset under the hit: ${main.width} wide, ${main.bottom} and ${group.top}`); assert.ok(group.right <= 390);
+      }
+    });
+    return 'ok';
+  });
+
   test('phone rows: a long tag goes under the title, whose words stay whole', async (assert) => {
     await phone('<div class="dm-page-head"><h1><svg width="20" height="20"></svg>Daten exportieren <dm-badge kind="accent">Bevölkerung je Gemeinde 2024 (Schweden)</dm-badge></h1></div>', (doc, q) => {
       const h1 = q('h1'); assert.equal(doc.defaultView && doc.defaultView.getComputedStyle(h1).display, 'flex', 'the styles are there');

@@ -769,6 +769,12 @@ dialog.dm-palette { width: min(640px, calc(100vw - 32px)); margin-top: 10vh; pad
 .dm-palette-item[aria-selected="true"]:not([aria-disabled="true"]) { background: var(--dm-accent-soft); color: var(--dm-accent); }
 .dm-palette-item .dm-list-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .dm-palette-group { font-size: var(--dm-text-xs); color: var(--dm-text-faint); white-space: nowrap; }
+/* On a phone a hit is read whole: its lines wrap, and the dataset it comes from stands under it. */
+@media (max-width: 759px) {
+  .dm-palette-item { flex-wrap: wrap; row-gap: 0; }
+  .dm-palette-item .dm-truncate { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+  .dm-palette-group { flex: 1 0 100%; padding-inline-start: calc(var(--dm-s-4) + var(--dm-s-3)); white-space: normal; overflow-wrap: anywhere; }
+}
 .dm-palette-empty { padding: var(--dm-s-3); color: var(--dm-text-muted); }
 .dm-palette-hint { margin: 0; padding: var(--dm-s-2) var(--dm-s-4) var(--dm-s-3); font-size: var(--dm-text-xs); color: var(--dm-text-faint); border-top: 1px solid var(--dm-border); }
 
