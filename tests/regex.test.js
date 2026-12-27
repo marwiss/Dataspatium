@@ -140,7 +140,7 @@
     const sqlText = await recipes.toSQL(id);
     for (const fn of ['dm_regex_extract', 'dm_regex_all', 'dm_regex_test', 'dm_regex_count', 'dm_regex_split']) assert.ok(sqlText.includes(fn), 'SQL uses ' + fn);
     const r = await recipes.toR(id);
-    for (const fn of ['stringr::str_match(', 'stringr::str_match_all(', 'stringr::str_detect(', 'stringr::str_count(', 'stringr::str_split_fixed(', 'ignore_case = TRUE']) assert.ok(r.includes(fn), 'R uses ' + fn);
+    for (const fn of ['stringr::str_match(', 'stringr::str_match_all(', 'stringr::str_detect(', 'stringr::str_count(', 'stringr::str_split(', 'ignore_case = TRUE']) assert.ok(r.includes(fn), 'R uses ' + fn);
     // A replay on a copy gives the same columns.
     const copy = await make('Regex kopia', [['namn', 'text'], ['kod', 'integer']], [['Uppsala län (03)', 3]]);
     await recipes.replay(copy, (await recipes.steps(id)).filter((s) => s.op.startsWith('regex_')));

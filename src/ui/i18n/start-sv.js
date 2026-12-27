@@ -3488,7 +3488,7 @@
     'op.ts_moving.centered': 'Centrerat kring perioden',
     'op.ts_moving.name': 'Den nya kolumnens namn',
     'op.ts_seasonal': 'Säsongsrensa',
-    'op.ts_seasonal.help': 'Delar serien i trend och säsong med R (stl) och ger trend, säsong och rensat värde per serie. Serien måste vara hel, utan luckor, och minst två år lång; andra serier blir tomma.',
+    'op.ts_seasonal.help': 'Delar serien i trend och säsong med R (stl) och ger trend, säsong och rensat värde per serie. Serien måste vara hel, utan luckor, och längre än två år; andra serier blir tomma.',
     'op.ts_seasonal.column': 'Värde',
     'op.ts_seasonal.period': 'Kolumn med perioder',
     'op.ts_seasonal.groups': 'Per serie (valfritt)',

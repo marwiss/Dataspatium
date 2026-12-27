@@ -150,6 +150,7 @@
     'startup-profile.test.js': 0.1,
     'groups.test.js': 0.1,
     'code-steps.test.js': 0.8,
+    'recipe-r.test.js': 4,
     'documents.test.js': 0.4,
     'text-tools.test.js': 0.8,
     'map.test.js': 2.6,

@@ -76,8 +76,8 @@
       return names.filter((n) => index && index.has(n)).map((n) => `${contribPath}${n}_${index.get(n).version}.tgz`);
     }
 
-    /** Our own helpers that need a package the code does not name: a graph's properties are JSON. */
-    const IMPLIED = [[/\bdm_(?:read_(?:edges|nodes)|run|commands|help)\b/, 'jsonlite']];
+    /** Our own helpers that need a package the code does not name: a graph's properties are JSON, and value labels are haven's. */
+    const IMPLIED = [[/\bdm_(?:read_(?:edges|nodes)|run|commands|help|value_labels)\b/, 'jsonlite'], [/\bdm_value_labels\b/, 'haven']];
     /** Package names referenced in R code: library(x), require(x), requireNamespace("x"), x::f, webr::install("x"). */
     function referenced(code) {
       const found = new Set();
@@ -97,10 +97,13 @@
       return Array.from(found);
     }
 
+    /** Packages written as `pkg::name`, which R looks for without installing them. @param {string} code */
+    function qualified(code) { return Array.from(new Set(Array.from(String(code).matchAll(/\b([A-Za-z][\w.]*)::/g), (m) => m[1]))).filter((n) => !BASE.has(n)); }
+
     function all() { return index ? Array.from(index.keys()) : []; }
     /** The contrib path of the embedded repository, e.g. "webr-repo/bin/emscripten/contrib/4.5/" (after load). */
     function contrib() { return contribPath; }
 
-    return { load, has, closure, assetsFor, referenced, all, parse, contrib, indexAssetName, BASE };
+    return { load, has, closure, assetsFor, referenced, qualified, all, parse, contrib, indexAssetName, BASE };
   });
 })();

@@ -3395,7 +3395,7 @@
     'op.ts_moving.centered': 'Um den Zeitraum zentriert',
     'op.ts_moving.name': 'Der Name der neuen Spalte',
     'op.ts_seasonal': 'Saisonbereinigen',
-    'op.ts_seasonal.help': 'Zerlegt die Reihe mit R (stl) in Trend und Saison und liefert Trend, Saison und bereinigten Wert je Reihe. Die Reihe muss lückenlos und mindestens zwei Jahre lang sein; andere bleiben leer.',
+    'op.ts_seasonal.help': 'Zerlegt die Reihe mit R (stl) in Trend und Saison und liefert Trend, Saison und bereinigten Wert je Reihe. Die Reihe muss lückenlos und länger als zwei Jahre sein; andere bleiben leer.',
     'op.ts_seasonal.column': 'Wert',
     'op.ts_seasonal.period': 'Spalte mit Zeiträumen',
     'op.ts_seasonal.groups': 'Je Reihe (optional)',

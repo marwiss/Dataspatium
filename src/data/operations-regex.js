@@ -17,7 +17,7 @@
     const { define, q, lit, rstr } = ops;
     const MAX_PARTS = 20;
     const rx = (p) => syntax.rRegex(syntax.fullPattern(p), syntax.flagsOf(p));
-    const rcol = (c) => `as.character(df$${rstr(c)})`;
+    const rcol = (c) => `dm_as(df$${rstr(c)}, "text")`;
     const count = async (ctx, where) => Number((await ctx.engine.exec(`select count(*) from data${where ? ' where ' + where : ''}`))[0].values[0][0]);
     const textOf = (c) => `cast(${q(c)} as text)`;
     const flagsLit = (p) => lit(syntax.flagsOf(p));
@@ -170,9 +170,9 @@
       toSQL(p) { const names = splitNames(p); return names.flatMap((n, i) => [`ALTER TABLE data ADD COLUMN ${q(n)} TEXT;`, `UPDATE data SET ${q(n)} = ${this.expr(p, i + 1, names.length)};`]); },
       toR(p) {
         const names = splitNames(p);
-        // str_split_fixed keeps the rest in the last part, like dm_regex_split; missing parts become NA.
-        return [`parts <- stringr::str_split_fixed(${rcol(p.column)}, ${rx(p)}, ${names.length})`, 'parts[parts == ""] <- NA']
-          .concat(names.map((n, i) => `df$${rstr(n)} <- parts[, ${i + 1}]`)).join('\n');
+        // str_split keeps the rest in the last part, like dm_regex_split; a part that is not there is NA.
+        return [`parts <- stringr::str_split(${rcol(p.column)}, ${rx(p)}, n = ${names.length})`]
+          .concat(names.map((n, i) => `df$${rstr(n)} <- vapply(parts, function(x) x[${i + 1}], character(1))`)).join('\n');
       },
     });
 

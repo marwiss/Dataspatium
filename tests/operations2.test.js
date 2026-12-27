@@ -145,7 +145,7 @@
     await recipes.apply(id, 'standardize', { column: 'folk', method: 'minmax', name: 'skala' });
     assert.deepEqual([Math.min(...await col(id, 'skala')), Math.max(...await col(id, 'skala'))], [0, 1]);
     const r = await recipes.toR(id);
-    assert.ok(r.includes('dplyr::lag') && r.includes('cumsum') && r.includes('scale('), 'R code for the calculations');
+    assert.ok(r.includes('dplyr::lag(v)') && r.includes('dm_running') && r.includes('dm_standard(') && r.includes('.data[["'), 'R code for the calculations');
     return 'ok';
   });
 
@@ -266,7 +266,8 @@
     const ops = D.require('data/operations'); const BAD = 'x"\'\\\\"; OUTSIDE(1)\r\nOUTSIDE(2)\u2028OUTSIDE(3)\n#\n--\\'; let tried = 0;
     // What is left of a script when its texts and comments are taken away, as each language reads them.
     const LEFT = { R: (s) => s.replace(/"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`[^`]*`|#[^\n]*/g, '""'), SQL: (s) => s.replace(/"(?:""|[^"])*"|'(?:''|[^'])*'|--[^\n]*/g, "''") };
-    // A condition, an expression, a statement and a step's code are code by what they are; in a comment they are words like any other.
+    // A condition, an expression, a statement and a step's code are code by what they are; in a comment they are words like any other. The R
+    // of a condition and an expression is a text that SQLite reads.
     const CODE = ['where', 'expression', 'statement', 'code'];
     const columns = [{ name: BAD, type: 'text', label: BAD, valueLabels: { labels: [[1, BAD], [BAD, 'a']] } }];
     const of = (p, option) => (CODE.includes(p.name) ? 'a > 1' : p.type === 'columns' ? [BAD, BAD] : p.type === 'select' ? option : p.type === 'switch' ? true : p.type === 'lines' ? BAD + '\n' + BAD + '=' + BAD : BAD);
@@ -286,6 +287,7 @@
       assert.ok(!/OUTSIDE|set a/.test(LEFT.R(op.toR(p))), `${id}: ${op.toR(p)}`);
     }
     assert.ok(tried > 100, 'enough was tried: ' + tried);
+    for (const [id, p] of [['delete_rows', { where: BAD }], ['add_column', { name: BAD, type: 'text', expression: BAD }], ['set_on_rows', { column: BAD, value: BAD, where: BAD }]]) { tried++; assert.ok(!/OUTSIDE/.test(LEFT.R(ops.get(id).toR(p))), `${id}: ${ops.get(id).toR(p)}`); }
     const model = D.require('data/models').toRExpr({ kind: 'linear', intercept: '1; OUTSIDE()', terms: [{ column: BAD, level: null, coefficient: 'OUTSIDE()' }] }); assert.ok(!/OUTSIDE/.test(LEFT.R(model)), model);
     return tried + ' tried';
   });

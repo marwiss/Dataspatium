@@ -197,6 +197,12 @@
         }
       }
 
+      /** library() installs a package on its first use; `dplyr::mutate` does not, so the packages code names in that way are installed before it runs (P-3214). @param {string} code */
+      async installWritten(code) {
+        const there = remote.provided(); const names = packages.qualified(code).filter((n) => packages.has(n) || there.includes(n));
+        if (names.length) await this.engine.evalRVoid(`for (p in c(${names.map((n) => JSON.stringify(n)).join(', ')})) .dm_need(p)`);
+      }
+
       resolveIds(names, list) {
         const ids = [];
         for (const n of names) {
@@ -242,7 +248,7 @@
           // from webR's repository after consent (a refusal just leaves R to report the missing package).
           const referenced = packages.referenced(code);
           await this.engine.ensurePackages(referenced);
-          await this.ensureRemote(referenced, options);
+          await this.ensureRemote(referenced, options); await this.installWritten(code);
           if (frame && (await this.engine.evalRString(`.dm_offer_df(${JSON.stringify(frame.id)})`)) === 'given') entries.push({ kind: 'meta', text: D.t('analysera.df.given', { name: frame.name }) });
           if (options.commands && ASKS.test(code)) this.asking = this.engine;
           const output = options.commands && this.asking === this.engine ? await this.inTurn(code, options, made) : (await this.engine.capture(code, { captureConditions: false })).output;
@@ -370,7 +376,7 @@
           await this.engine.writeFile('/data/step/in.sqlite', bytes); await codeOrigin.bringStep(this, code);
           const referenced = packages.referenced(code);
           await this.engine.ensurePackages(referenced);
-          await this.ensureRemote(referenced, options);
+          await this.ensureRemote(referenced, options); await this.installWritten(code);
           const q = (s) => JSON.stringify(String(s));
           const res = await this.engine.capture(`.dm_run_step(${q(code)}, "/data/step/in.sqlite", "/data/step/out.sqlite", ${options.limit ? Number(options.limit) : 'NULL'}, ${q(options.name || '')})`, { captureConditions: false });
           const failed = res.output.find(isError);
