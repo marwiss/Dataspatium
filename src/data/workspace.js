@@ -284,7 +284,7 @@
       try {
         entries = await zip.readZip(source);
         manifest = entries[MANIFEST] ? JSON.parse(zip.text(entries[MANIFEST])) : null;
-      } catch (err) { D.log('workspace', 'the file is no backup', err); throw new Error(D.t('datasets.restore.notours')); }
+      } catch (err) { D.log('workspace', 'the file is no backup', err); if (/** @type {any} */ (err).tooLarge) throw err; throw new Error(D.t('datasets.restore.notours')); }
       return { entries, manifest, existing: await existingIn(entries, manifest) };
     }
     /** Datasets in the entries that already exist here, with their name in the entries and here. */

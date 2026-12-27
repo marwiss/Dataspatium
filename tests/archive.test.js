@@ -86,6 +86,27 @@
     return 'ok';
   });
 
+  test('zip: a file that would become far larger than it is when unpacked is not unpacked, large ordinary ones are, and it is said in words (P-3225)', async (assert) => {
+    const before = Object.assign({}, zip.limits); const bytes = async (/** @type {any} */ x) => new Uint8Array(await x.arrayBuffer());
+    const fails = (/** @type {any} */ x, /** @type {any} */ o) => zip.readZip(x, o).then(() => null, (err) => err);
+    // Much alike in it: thousands of times smaller packed. The other is like a model, some ten times smaller.
+    const flat = await bytes(await zip.createZip({ 'a.txt': new Uint8Array(300000), 'b.txt': new Uint8Array(300000), 'c.txt': 'kort' }));
+    const lines = Array.from({ length: 6000 }, (_, i) => `#${i}=IFCCARTESIANPOINT((${(i * 7919) % 10007}.,${(i * 104729) % 9973}.,0.));`).join('\n'); const model = await bytes(await zip.createZip({ 'hus.ifc': lines }));
+    try {
+      Object.assign(zip.limits, { free: 400000 });
+      const err = await fails(flat); assert.ok(err && err.tooLarge && err.message === t('import.err.zip.large', { packed: Math.ceil(flat.length / 1024) + ' kB', max: '391 kB' }), String(err && err.message));
+      assert.deepEqual(Object.keys(await zip.readZip(flat, { filter: (/** @type {any} */ e) => e.name !== 'b.txt' })), ['a.txt', 'c.txt'], 'only what is unpacked counts');
+      Object.assign(zip.limits, { free: 1000 }); assert.ok(lines.length > 100000 && zip.text((await zip.readZip(model))['hus.ifc']) === lines, 'a model of its ordinary size is above what is free, and is read');
+      Object.assign(zip.limits, { most: 100000 }); assert.ok((await fails(model)).tooLarge, 'but nothing is above the most');
+      // What restores a workspace and reads issues passes the words on instead of calling it another kind of file.
+      const [workspace, bcf] = await D.ensure(['import'], () => [D.require('data/workspace'), D.require('data/bcf-xml')]); for (const run of [() => workspace.inspect(new Blob([model])), () => bcf.read(model)]) assert.equal(await run().then(() => '', (/** @type {any} */ e) => e.message), (await fails(model)).message);
+    } finally { Object.assign(zip.limits, before); }
+    assert.equal(Object.keys(await zip.readZip(flat)).length, 3, 'a small file is never asked about'); assert.deepEqual([zip.limits.free, zip.limits.ratio, zip.limits.most], [536870912, 100, 4294967296]);
+    // The size in the file's own list is the room an entry gets: one that says too little gives no more than it said.
+    const less = flat.slice(); const v = new DataView(less.buffer); let at = less.length - 22; while (v.getUint32(at, true) !== 0x06054b50) at--; v.setUint32(v.getUint32(at + 16, true) + 24, 10, true); const got = await zip.readZip(less); assert.deepEqual([got['a.txt'].length, got['a.txt'].buffer.byteLength], [10, 10]);
+    return 'ok';
+  });
+
   test('archive: a gzip file is the file inside it, recognised by its name or its contents', async (assert) => {
     const p = await importer.preview(new File([await gzip(CSV)], 'kommuner.csv.gz'), {});
     assert.equal(p.importer, 'csv');
