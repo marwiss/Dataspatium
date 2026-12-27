@@ -28,6 +28,7 @@ import os
 import pathlib
 import re
 import secrets
+import select
 import shutil
 import socket
 import sqlite3
@@ -931,6 +932,75 @@ def check_sqlserver(bridge, writer, how, source):
     check(label + "write protection and an approved write", writes)
 
 
+class Relay:
+    """LocalDB behind an address of the network: it listens to a pipe only, so what a connection to another computer meets (the server's own
+    certificate, which nobody has signed) is tried through this. The bytes are passed on as they are."""
+
+    def __init__(self, pipe):
+        self.pipe, self.sock = pipe, socket.socket()
+        self.host = socket.gethostbyname(socket.gethostname())
+        self.sock.bind((self.host, 0))
+        self.sock.listen(8)
+        self.server = "tcp:%s,%d" % (self.host, self.sock.getsockname()[1])
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        while True:
+            try:
+                client = self.sock.accept()[0]
+            except OSError:
+                return
+            threading.Thread(target=self.pump, args=(client,), daemon=True).start()
+
+    def pump(self, client):
+        import _winapi
+        handle = None
+        try:
+            handle = _winapi.CreateFile(self.pipe, _winapi.GENERIC_READ | _winapi.GENERIC_WRITE, 0, 0, _winapi.OPEN_EXISTING, 0, 0)
+            # One thread that never waits in the pipe: a read that waits there would hold up the write.
+            while True:
+                n = _winapi.PeekNamedPipe(handle)[0]
+                if n:
+                    client.sendall(_winapi.ReadFile(handle, n)[0])
+                if select.select([client], [], [], 0 if n else 0.005)[0]:
+                    data = client.recv(65536)
+                    if not data:
+                        return
+                    _winapi.WriteFile(handle, data)
+        except OSError:
+            pass
+        finally:
+            client.close()
+            if handle is not None:
+                _winapi.CloseHandle(handle)
+
+    def stop(self):
+        self.sock.close()
+
+
+SESSION = "SELECT CAST(encrypt_option AS varchar(10)) AS e FROM sys.dm_exec_connections WHERE session_id = @@SPID"
+
+
+def check_encryption(bridge, how, own, other, trusting):
+    """`own` and `other`: the same database on this computer and at an address of the network; `trusting`: with the choice to trust its certificate."""
+    label = "%s, sqlserver %s: " % (bridge.name, how)
+
+    def refused():
+        status, out = bridge.call("/query", {"source": other, "sql": SESSION})
+        equal([status, bool(re.search("certif", str(out.get("error")), re.I))], [500, True], "a certificate that nobody has signed, on another computer: %s" % str(out)[:400])
+        return out["error"][:200]
+
+    def trusted():
+        equal(bridge.ok("/query", {"source": trusting, "sql": SESSION})["rows"], [["TRUE"]], "encrypted when the certificate is trusted by choice")
+
+    def at_home():
+        return str(bridge.ok("/query", {"source": own, "sql": SESSION})["rows"])
+
+    check(label + "a certificate that cannot be checked is refused", refused)
+    check(label + "the choice to trust it still encrypts", trusted)
+    check(label + "this computer as before", at_home)
+
+
 def sqlserver():
     """SQL Server Express LocalDB where the computer already has it, as GitHub's Windows machines do: nothing is fetched or installed.
     Windows PowerShell's SqlClient, and Microsoft's ODBC driver when it is there, through both bridges."""
@@ -982,6 +1052,14 @@ def sqlserver():
             say("  skipped: no ODBC driver for SQL Server that knows LocalDB, or no pyodbc")
         for reader, writer in bridges if drivers else ():
             check_sqlserver(reader, writer, "through " + drivers[-1], {"kind": "odbc", "connectionString": "Driver={%s};Server=%s;Database=kommun;Trusted_Connection=yes;" % (drivers[-1], server)})
+        pipe = re.search(r"np:(\S+)", run("info", name).stdout.decode("utf-8", "replace"))
+        assert pipe, "LocalDB names no pipe"
+        relay = Relay(pipe[1])
+        check_encryption(powershell[0], "through SqlClient", source, dict(source, server=relay.server), dict(source, server=relay.server, tls="trust"))
+        for reader, _ in bridges if drivers else ():
+            text = lambda at, more="": {"kind": "odbc", "connectionString": "Driver={%s};Server=%s;Database=kommun;Trusted_Connection=yes;%s" % (drivers[-1], at, more)}  # noqa: E731
+            check_encryption(reader, "through " + drivers[-1], text(server), text(relay.server), text(relay.server, "Encrypt=yes;TrustServerCertificate=yes;"))
+        relay.stop()
     finally:
         for pair in bridges:
             for b in pair:
