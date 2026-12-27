@@ -114,7 +114,8 @@
           const col = shared.find((c) => c.name === f.column);
           if (!col) continue;
           const sel = /** @type {any} */ (h('dm-select', { label: col.label || col.name, inline: true }));
-          const opts = await dashboards.filterValues(resolved, f.column);
+          const { values: opts, more } = await dashboards.filterValues(resolved, f.column);
+          if (more) sel.setAttribute('help', t('dash.filter.more', { n: i18n.formatNumber(opts.length) }));
           sel.options = [{ value: '', label: t('dash.filter.all') }].concat(opts.map((v) => ({ value: String(v), label: vizData.labelOf(v, col.type) })));
           sel.value = values[f.column] === undefined || values[f.column] === '' ? '' : String(values[f.column]);
           sel.addEventListener('change', () => { values[f.column] = sel.value === '' ? '' : vizData.coerce(sel.value, col.type); renderGrid(); told(); });
@@ -153,7 +154,7 @@
           if (chart.kind === 'map') holder.style.height = '360px';
           if (chart.kind === 'python' && chart.python && chart.python.plotly) { holder.style.height = '360px'; D.require('viz/plotly').render(holder, chart.python.plotly).then((hd) => { if (seq === renderSeq) handles.push(hd); else hd.finalize(); }).catch((err) => replace(holder, h('p', { class: 'dm-error dm-small', text: String((err && err.message) || err) }))); }
           else if (D.require('viz/code-charts').isCode(chart.kind)) { const thumb = text.imageSource(chart.thumbnail); replace(holder, thumb ? h('img', { class: 'dm-gallery-thumb', src: thumb, alt: chart.name }) : h('p', { class: 'dm-help', text: t('dash.code.note') })); }
-          else render.renderInto(chart, holder, { extraFilters: filtersFor(chart), marked: cross && cross.chartId === chart.id ? cross : undefined, onPick: pickedColumn(chart) ? (datum) => pick(chart, datum) : undefined }).then((hd) => { if (seq === renderSeq) handles.push(hd); else hd.finalize(); }).catch((err) => replace(holder, h('p', { class: render.isNotice(err) ? 'dm-help dm-small' : 'dm-error dm-small', text: String((err && err.message) || err) })));
+          else render.renderInto(chart, holder, { extraFilters: filtersFor(chart), marked: cross && cross.chartId === chart.id ? cross : undefined, onPick: pickedColumn(chart) ? (datum) => pick(chart, datum) : undefined }).then((hd) => { if (seq !== renderSeq) { hd.finalize(); return; } handles.push(hd); const cut = render.cutText(hd.info); if (cut) holder.after(h('p', { class: 'dm-help dm-small', 'data-cut': '', text: cut })); }).catch((err) => replace(holder, h('p', { class: render.isNotice(err) ? 'dm-help dm-small' : 'dm-error dm-small', text: String((err && err.message) || err) })));
           return card;
         }));
       }

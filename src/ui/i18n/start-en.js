@@ -977,7 +977,7 @@
     'viz.op.lt': 'less than',
     'viz.op.le': 'at most',
     'viz.op.contains': 'contains',
-    'viz.op.in': 'is one of (comma)',
+    'viz.op.in': 'is one of (semicolon)',
     'viz.op.empty': 'is empty',
     'viz.op.notempty': 'is not empty',
     'viz.err.svg.image': 'Could not draw the SVG to an image.',

@@ -82,6 +82,11 @@
       if (!first.mark || !['bar', 'arc', 'rect', 'point', 'circle'].includes(first.mark.type)) return;
       first.encoding = Object.assign({}, first.encoding, { opacity: { condition: { test: `datum[${JSON.stringify(marked.column)}] === ${JSON.stringify(marked.value)}`, value: 1 }, value: 0.3 } });
     }
+    /** What is said of a chart that not every row fits in, '' when all are there. @param {any} data its rows, or what renderInto tells of them @returns {string} */
+    function cutText(data) {
+      const rows = data ? (Array.isArray(data.rows) ? data.rows.length : Number(data.rows)) : 0; const count = D.require('ui/i18n').formatNumber;
+      return data && data.truncated && !data.aggregated && data.total > rows ? D.t('viz.cut', { rows: count(rows), total: count(data.total) }) : '';
+    }
     /** A chart that the choices leave without rows says so, instead of an empty frame. */
     function someRows(prep, options) {
       if (options.extraFilters && options.extraFilters.length && !prep.data.rows.length) throw Object.assign(new Error(D.t('viz.err.norows')), { name: 'NoRowsError' });
@@ -209,18 +214,22 @@
     }
     /**
      * A chart's picture with whom its dataset's source asks to credit in a strip below it (P-2487). A map says it on the map, a thumbnail
-     * and a page that writes it beside the chart (`credit: false`) do without, and a model's sheet keeps the size of its paper.
+     * and a page that writes it beside the chart (`credit: false`) do without, and a model's sheet keeps the size of its paper. A chart that
+     * not every row fits in says so there too, always but in a thumbnail (`told.cut`, which drawBlob writes).
      * @param {any} chart @param {string} format svg, png or pdf @param {any} options `width` of the drawing, `scale` a PNG's pixels to one of the drawing's @param {(format: string) => Promise<Blob>} draw
      */
     async function credited(chart, format, options, draw) {
-      const words = options.thumbnail || options.credit === false || chart.kind === 'model' || !['svg', 'png', 'pdf'].includes(format) ? '' : await creditOf(chart);
-      if (!words) return draw(format);
+      const strip = !options.thumbnail && chart.kind !== 'model' && ['svg', 'png', 'pdf'].includes(format);
+      const who = strip && options.credit !== false ? await creditOf(chart) : '';
+      const first = who ? null : await draw(format); const cut = () => (options.told && options.told.cut) || '';
+      if (first && (!strip || !cut())) return first;
+      const all = () => [cut(), who].filter(Boolean).join(' · ');
       if (format === 'png') {
-        const png = await draw('png'); if (!D.require('viz/code-charts').isCode(chart.kind)) return vizExport.creditPng(png, words, theme.tokens(), options.scale || 2);
+        const png = first || await draw('png'); const words = all(); if (!D.require('viz/code-charts').isCode(chart.kind)) return vizExport.creditPng(png, words, theme.tokens(), options.scale || 2);
         // R and matplotlib draw with 150 points to an inch and plotly twice the size asked for: the picture itself says which.
         const img = await createImageBitmap(png); const k = img.width / (Number(options.width) || 960); img.close(); return vizExport.creditPng(png, words, theme.tokens(), k);
       }
-      const svgText = await (await draw('svg')).text();
+      const svgText = await (first && format === 'svg' ? first : await draw('svg')).text(); const words = all();
       if (format === 'svg') return vizExport.svgBlob(vizExport.creditSvg(svgText, words, theme.tokens()));
       // The fonts written into a file of its own are the PDF's own already.
       return vizExport.svgToPdf(vizExport.creditSvg(svgText.replace(/<style>@font-face[^<]*<\/style>/, ''), words, theme.tokens()), { title: chart.name });
@@ -231,7 +240,7 @@
      * @param {any} chart @param {string} format @param {any} [options] @returns {Promise<Blob>}
      */
     const toBlob = (chart, format, options = {}) => {
-      const draw = () => credited(chart, format, options, (as) => drawBlob(chart, as, options));
+      const own = Object.assign({}, options, { told: {} }); const draw = () => credited(chart, format, own, (as) => drawBlob(chart, as, own));
       return options.thumbnail || options.look === 'screen' ? draw() : theme.onPaper(draw);
     };
     async function drawBlob(chart, format, options = {}) {
@@ -241,11 +250,11 @@
       if (chart.kind === 'vega') {
         const prep = await prepareVega(chart, Object.assign({}, options, { width }));
         const view = await vegaRender.headless(prep.spec, { width });
-        logHolds(view, prep);
+        logHolds(view, prep); if (options.told) options.told.cut = cutText(prep.data);
         if (format === 'png') return vegaRender.toPng(view, options.scale || 2);
         svgText = await vegaRender.toSvg(view);
       } else if (chart.kind === 'd3') {
-        const prep = await prepareD3(chart, options);
+        const prep = await prepareD3(chart, options); if (options.told) options.told.cut = cutText(prep.data);
         const holder = document.createElement('div');
         const svg = await d3t.render(prep.tpl.id, holder, prep.data.rows, prep.params, { width, height: options.height });
         svgText = d3t.svgString(svg);
@@ -277,6 +286,6 @@
       } catch (_err) { return null; }
     }
 
-    return { credited, creditOf, prepareVega, prepareD3, renderInto, toBlob, thumbnail, isNotice, theme };
+    return { credited, creditOf, prepareVega, prepareD3, renderInto, toBlob, thumbnail, isNotice, cutText, theme };
   });
 })();

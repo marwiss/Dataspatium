@@ -89,12 +89,14 @@
       return out;
     }
 
-    /** What a shared filter can be set to: the column's values in every dataset of the charts, not only the first one's. @param {any[]} resolved @param {string} column @returns {Promise<any[]>} */
+    /** The values a filter's list holds. */ const MOST_VALUES = 5000;
+    /** What a shared filter can be set to: the column's values in every dataset of the charts, not only the first one's, and whether there are more. @param {any[]} resolved @param {string} column @returns {Promise<{values: any[], more: boolean}>} */
     async function filterValues(resolved, column) {
       const ids = Array.from(new Set(resolved.map((r) => r.chart.datasetId).filter(Boolean))); const all = new Set();
-      for (const id of ids) { try { for (const v of await vizData.distinctValues(id, column, 500)) all.add(v); } catch (_err) { /* a dataset that is gone has none */ } }
+      for (const id of ids) { try { for (const v of await vizData.distinctValues(id, column, MOST_VALUES + 1)) all.add(v); } catch (_err) { /* a dataset that is gone has none */ } }
       const values = Array.from(all);
-      return ids.length > 1 ? values.sort((a, b) => (typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b)))) : values;
+      const sorted = ids.length > 1 ? values.sort((a, b) => (typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b)))) : values;
+      return { values: sorted.slice(0, MOST_VALUES), more: sorted.length > MOST_VALUES };
     }
 
     /** Filter values chosen in the filter bar -> extra filters for viz/render (empty values mean "all"). */

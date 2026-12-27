@@ -1019,6 +1019,36 @@
     return 'ok';
   });
 
+  test('viz: a chart that not every row fits in says so in a dashboard, a picture, a page and a slide', async (assert) => {
+    const dashboards = D.require('viz/dashboards');
+    const chart = charts.create('vega', { id, name: 'Viztest' }, 'Fordelning');
+    chart.vega.state = Object.assign(builder.defaultState('histogram', columns), { x: builder.channel(columns.find((c) => c.name === 'befolkning'), { bin: true }), maxRows: 4 });
+    const said = t('viz.cut', { rows: '4', total: '6' });
+    const svgOf = async (/** @type {any} */ more) => (await render.toBlob(chart, 'svg', more)).text();
+    const flat = (/** @type {string} */ s) => s.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+    assert.ok(flat(await svgOf({})).includes(said), 'under the picture');
+    assert.ok(flat(await svgOf({ credit: false })).includes(said), 'also where the page credits by itself');
+    assert.ok(!flat(await svgOf({ thumbnail: true })).includes(said), 'not in a thumbnail');
+    assert.ok((await render.toBlob(chart, 'pdf')).size > 1000 && (await render.toBlob(chart, 'png')).size > 1000);
+    const saved = await charts.save(chart); chartIds.push(saved.id);
+    const dash = Object.assign(dashboards.create('Fordelning'), { items: [{ chartId: saved.id, span: 1 }] });
+    assert.ok(flat(await (await dashboards.toHtml(dash)).text()).includes(said), 'on the page');
+    const view = D.require('ui/viz/dashboard-view').create({ dashboard: dash, onOpenChart: () => {}, onDeleted: () => {}, log: () => {} });
+    view.el.style.cssText = 'position:absolute;left:-9999px;width:900px'; document.body.appendChild(view.el);
+    try { await view.start(); await waitFor(() => view.el.querySelector('[data-cut]'), 20000, 'told in the dashboard'); assert.equal(view.el.querySelector('[data-cut]').textContent, said); } finally { view.destroy(); view.el.remove(); }
+    chart.vega.state.maxRows = 50000; assert.ok(!flat(await svgOf({})).includes(t('viz.cut', { rows: '6', total: '6' })), 'nothing when all are there');
+    return 'ok';
+  }, 60000);
+
+  test('viz: "is one of" takes a decimal comma, a semicolon between and the commas of before', async (assert) => {
+    const meta = await datasets.create({ name: 'Matt', columns: [{ name: 'm', type: 'number' }, { name: 'n', type: 'integer' }, { name: 'ort', type: 'text' }], rows: [[3.5, 3, 'Lund, norr'], [4, 5, 'Umeå'], [3, 7, 'Kiruna']] });
+    created.push(meta.id);
+    const has = async (/** @type {string} */ field, /** @type {string} */ value) => (await vizData.fetchRows(meta.id, { filters: [{ field, op: 'in', value }] })).rows.map((/** @type {any} */ r) => r[field]);
+    assert.deepEqual(await has('m', '3,5'), [3.5]); assert.deepEqual(await has('m', '3,5; 4'), [3.5, 4]); assert.deepEqual(await has('m', '3,5, 4'), [3.5, 4]); assert.deepEqual(await has('m', '3.5,4'), [3.5, 4]);
+    assert.deepEqual(await has('n', '3,5'), [3, 5], 'whole numbers have no decimals'); assert.deepEqual(await has('ort', 'Lund, norr; Kiruna'), ['Lund, norr', 'Kiruna']); assert.deepEqual(await has('ort', 'Umeå,Kiruna'), ['Umeå', 'Kiruna']);
+    return 'ok';
+  });
+
   test('viz: a lollipop chart of values below zero keeps zero inside its frame', async (assert) => {
     const svg = await d3t.render('lollipop', document.createElement('div'), [{ o: 'A', v: -10 }, { o: 'B', v: -4 }], { category: 'o', value: 'v', aggregate: 'sum', top: 10, order: 'desc', format: ',.0f' }, { width: 500 });
     const from = Array.from(svg.querySelectorAll('line.stem, line[stroke-width="2"]')).map((l) => Number(l.getAttribute('x1')));

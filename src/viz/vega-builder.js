@@ -155,6 +155,9 @@
       return !measures.length || measures.some((c) => !isAggregated(c));
     }
 
+    /** The name of a count beside the columns, none of theirs. @param {any[]} columns */
+    const countName = (columns) => { let name = 'antal'; while ((columns || []).some((c) => c.name === name)) name = '_' + name; return name; };
+
     /**
      * Data request for viz/data. Aggregates in SQL when the chart only needs aggregated measures and
      * the dataset is larger than maxRows.
@@ -167,7 +170,7 @@
       for (const key of ['x', 'y', 'color', 'size', 'facet']) {
         const ch = state[key];
         if (!ch) continue;
-        if (isAggregated(ch)) { const as = ch.aggregate === 'count' && !ch.field ? 'antal' : `${ch.aggregate}_${ch.field}`; aggregates.push({ field: ch.field, fn: ch.aggregate, as }); aliases[key] = as; }
+        if (isAggregated(ch)) { const as = ch.aggregate === 'count' && !ch.field ? countName(columns) : `${ch.aggregate}_${ch.field}`; aggregates.push({ field: ch.field, fn: ch.aggregate, as }); aliases[key] = as; }
         else if (ch.field && !groupBy.includes(ch.field)) groupBy.push(ch.field);
       }
       return Object.assign(base, { groupBy, aggregates, aliases });

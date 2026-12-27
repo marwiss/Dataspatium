@@ -962,7 +962,7 @@
     'viz.op.lt': 'kleiner als',
     'viz.op.le': 'höchstens',
     'viz.op.contains': 'enthält',
-    'viz.op.in': 'ist einer von (Komma)',
+    'viz.op.in': 'ist einer von (Semikolon)',
     'viz.op.empty': 'ist leer',
     'viz.op.notempty': 'ist nicht leer',
     'viz.err.svg.image': 'Das SVG konnte nicht als Bild gezeichnet werden.',

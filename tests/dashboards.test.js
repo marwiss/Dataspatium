@@ -161,7 +161,9 @@
     const [one, two] = [await make('Ett', ['2024', '2022']), await make('Tva', ['2023', '2024'])];
     const chartOf = async (/** @type {any} */ m) => { const c = charts.create('vega', m, 'Per ar ' + m.name); c.vega.state = builder.defaultState('bar', await datasets.columns(m.id)); const s = await charts.save(c); chartIds.push(s.id); return s; };
     const items = [{ chartId: (await chartOf(one)).id }, { chartId: (await chartOf(two)).id }];
-    assert.deepEqual(await dashboards.filterValues(await dashboards.resolveCharts({ items }), 'ar'), ['2022', '2023', '2024']);
+    assert.deepEqual(await dashboards.filterValues(await dashboards.resolveCharts({ items }), 'ar'), { values: ['2022', '2023', '2024'], more: false });
+    const many = await make('Manga', Array.from({ length: 5001 }, (_x, i) => 'v' + i)); const got = await dashboards.filterValues([{ chart: { datasetId: many.id } }], 'ar');
+    assert.deepEqual([got.values.length, got.more], [5000, true], 'and says when there are more');
     // A graph's links are a table of their own, with no namn and no etikett.
     const graph = await D.require('data/graph').createGraphDataset({ name: 'Natet', graph: { directed: true, nodes: ['a', 'b'].map((n) => ({ id: n, labels: ['X'], name: n, properties: {} })), edges: [{ id: 'e1', source: 'a', target: 'b', type: 'LEDER_TILL', properties: {} }] } });
     created.push(graph.id);
