@@ -22,6 +22,7 @@
       'relay.client': { at: 'ui/settings/relay' },
       'relay.move': { text: 'relay.move', title: 'relay.title', yes: 'relay.move.yes', like: { server: 'Prov' } },
       'ai.propose': { title: 'ai.change.propose.title', yes: 'ai.change.propose.send' },
+      'ai.approve.unchecked': { text: 'changes.check.confirm', yes: 'ai.change.approve' },
       'ai.approve.server': { text: 'ai.change.approve.server.confirm', like: { title: 'Prov', project: 'Prov' } },
       'server.run': { text: 'serverrun.confirm', title: 'serverrun.run', yes: 'serverrun.run', like: { server: 'Prov', project: 'Prov', version: '1' } },
       'ifcx.propose': { yes: 'ifcxserver.propose' },

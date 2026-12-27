@@ -984,7 +984,7 @@
           // What IfcOpenShell could not read of the file goes with the approval (T-06): the person says yes to that, knowing it.
           if (readLoss.any(report.losses) && !(await overlays.dialog.confirm(`${t('readloss.confirm')}\n\n${readLoss.lines(report.losses).join('\n')}`, { okLabel: t('readloss.ok'), danger: true }))) return;
           // A check that could not be made is not one that found nothing: the person says yes to that, knowing it.
-          if (shown.check === 'failed' && !(await overlays.dialog.confirm(t('changes.check.confirm'), { okLabel: t('ai.change.approve') }))) return;
+          if (shown.check === 'failed' && !(await overlays.dialog.confirm(...D.require('ui/careful').of('ai.approve.unchecked')))) return;
           s.approving = true; held = false; s.error = ''; render(); let logged = /** @type {any} */ (null);
           try {
             // The AI and what it was asked only when some of the steps are its own: a later proposal of the model reads them here (P-647).
