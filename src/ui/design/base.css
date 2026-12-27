@@ -5,8 +5,8 @@
  */
 *, *::before, *::after { box-sizing: border-box; }
 
-/* Two quick presses on a button are two presses, never a zoom of the page; a pinch still zooms. */
-html { height: 100%; touch-action: manipulation; font-size: 16px; -webkit-text-size-adjust: 100%; }
+/* Two quick presses on a button are two presses, never a zoom of the page; a pinch still zooms. A finger drawn down at the top of a panel never loads the page anew (F879 a, G4). */
+html { height: 100%; touch-action: manipulation; overscroll-behavior-y: contain; font-size: 16px; -webkit-text-size-adjust: 100%; }
 
 body {
   margin: 0;
@@ -19,6 +19,7 @@ body {
   font-feature-settings: "cv05", "ss01", "calt" 0; /* a name such as 2x3 keeps its x */
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
+  overscroll-behavior-y: contain; /* the browsers read it from the page's body or from its root */
 }
 
 h1, h2, h3, h4, h5 { margin: 0; font-weight: var(--dm-weight-semibold); line-height: 1.25; }

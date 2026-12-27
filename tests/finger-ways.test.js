@@ -25,4 +25,13 @@
       await tap(a.at(v.axisOf(first)[0])); await wait(300); assert.equal(a.q('[data-near-row="tool"]'), null, 'its end is not taken in the hand'); assert.equal(a.steps(), 0);
     } finally { await a.close(); }
   }, 180000);
+
+  // Whether a real finger drawn down loads the page anew cannot be tried here: a made press never reaches the browser's own gesture. What is tried is what tells it not to.
+  test('a finger drawn down never loads the page anew: the page says so, and its panels scroll and are pinched as before (F879 a, G4)', (assert) => {
+    for (const el of [document.documentElement, document.body]) assert.equal(getComputedStyle(el).overscrollBehaviorY, 'contain', el.tagName);
+    assert.equal(getComputedStyle(document.documentElement).overscrollBehaviorX, 'auto', 'the way back with a swipe from the side is the browser\'s');
+    assert.equal(getComputedStyle(document.documentElement).touchAction, 'manipulation', 'two fingers still zoom the panels');
+    const box = document.createElement('div'); box.style.cssText = 'position:fixed; inset:0 auto auto 0; width:200px; height:100px; overflow:auto;'; box.innerHTML = '<div style="height:400px"></div>'; document.body.appendChild(box);
+    try { box.scrollTop = 120; assert.equal(box.scrollTop, 120); assert.equal(getComputedStyle(box).overscrollBehaviorY, 'auto', 'a panel is as it was'); } finally { box.remove(); }
+  });
 })();
