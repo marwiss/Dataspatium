@@ -58,6 +58,23 @@
     return said[0] + ' groups';
   });
 
+  test('find words: the window of Åtgärder keeps its top edge when a group is opened and when a word is searched, and only grows downwards (P-3210)', async (assert) => {
+    const ds = await datasets.create({ name: 'Stilla', columns: [{ name: 'ort', type: 'text' }], rows: [['Ale'], ['Mora']] }); const said = /** @type {string[]} */ ([]);
+    try {
+      const done = D.require('ui/dialogs').palette({ datasetId: ds.id, kind: 'table', columns: await datasets.columns(ds.id), column: null });
+      const field = /** @type {any} */ (await until(() => document.querySelector('dialog[open] [data-op-find]'), 'the actions')); const dlg = field.closest('dialog');
+      const box = () => dlg.getBoundingClientRect(); const top = box().top; const low = box().height;
+      const still = (/** @type {string} */ when) => { const b = box(); said.push(when + ' ' + Math.round(b.top) + '+' + Math.round(b.height)); assert.ok(Math.abs(b.top - top) < 1, `${when}: the top went from ${top} to ${b.top}`); assert.ok(b.bottom <= window.innerHeight + 1, `${when}: the bottom ${b.bottom} of ${window.innerHeight}`); };
+      still('folded');
+      const folds = /** @type {any[]} */ (Array.from(dlg.querySelectorAll('[data-op-group] summary'))); assert.ok(folds.length > 3, folds.length + ' groups');
+      for (const s of folds) { s.click(); await new Promise((r) => setTimeout(r, 30)); still(String(s.closest('[data-op-group]').getAttribute('data-op-group'))); }
+      assert.ok(box().height >= low, 'it grows');
+      for (const word of ['qqqq', '']) { field.value = word; field.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 200)); still('searched ' + word); }
+      dlg.querySelector('.dm-dialog-actions button').click(); await done;
+    } finally { for (const x of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (x).close(); await datasets.remove(ds.id); }
+    return said.join(', ');
+  });
+
   test('find words: golv, altan and tjocklek find the tool in the menu of Rita and in the command palette, and say by what (P-2392)', async (assert) => {
     const menu = D.require('ui/menu'); const mt = D.require('ui/bearbeta/model-tools');
     const names = mt.GROUPS.filter(([g]) => g === 'build').flatMap(([, list]) => list);
