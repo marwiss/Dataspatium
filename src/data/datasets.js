@@ -1584,10 +1584,20 @@
         for (const old of Array.from(mine).slice(0, Math.max(0, mine.size - keep))) {
           mine.delete(old);
           if (saveTimers.has(old) || resting(old)) await saveNow(old).catch(() => {}); // a refused save is said, and the dataset stays open
-          const handle = openHandles.get(old); if (handle && !holds(old) && !changing(old) && !handle.engine.pending.size) close(old);
+          closeIdle(old);
         }
       } };
     }
+    /** Close a dataset that nobody reads or changes and that has nothing left to save. @param {string} id @returns {boolean} whether it was closed */
+    function closeIdle(id) { const h = openHandles.get(id); if (!h || holds(id) || changing(id) || clashes.has(id) || h.engine.pending.size) return false; close(id, true); return true; }
+    /** Let go of a dataset that has been left (data/left-open): what is not saved is saved first, and it is then closed when asked next; one in a folder stays open. @param {string} id @returns {Promise<boolean>} */
+    async function letGo(id) {
+      const h = openHandles.get(id); if (!h || h.meta.place) return false;
+      if (saveTimers.has(id) || resting(id)) { await saveNow(id).catch(() => {}); return false; }
+      return closeIdle(id);
+    }
+    /** What an open dataset has been asked so far, a number that grows with each question, and its size; null when it is not open. @param {string} id @returns {{used: number, bytes: number}|null} */
+    const useOf = (id) => { const h = openHandles.get(id); return h ? { used: h.engine.seq, bytes: Number(h.meta.byteSize) || 0 } : null; };
     /** @param {string} id @param {boolean} [again] what is stored is newer: a reading that is cut off is to be done again (`anew`) */
     function close(id, again = false) { const h = openHandles.get(id); if (h) { h.engine.dataset = id; h.engine.terminate(); if (again) h.engine.ended.again = true; openHandles.delete(id); unsaved.delete(id); clashes.delete(id); guard(); } }
 
@@ -1719,7 +1729,7 @@
       openMeta: (id) => (openHandles.get(id) || {}).meta || null, replaceBytes, rebuild, snapshot, listVersions, lookVersions, versionBytes, restoreVersion, aside, deleteVersion, compareVersion, createFromQuery, copyInto, appendRows,
       createEmpty, setZones, appendImportRows, finishImport, abortImport,
       shortNameFrom, uniqueShortName, validateShortName, ensureShortNames, bytesOf, version, whole, normalizeFolder, normalizeTags, folderPaths, KINDS, SENSITIVITIES,
-      widen, widenToText, updateMeta, remove, trash, restore, moveToPlace, copyToPlace, adoptPlace, forgetPlace, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, fewOpen, close, borrow, isOpen, subscribe, onRead, watched, took: seen, tieHandle, tieTo, lookAgain, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
+      widen, widenToText, updateMeta, remove, trash, restore, moveToPlace, copyToPlace, adoptPlace, forgetPlace, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, fewOpen, close, letGo, useOf, borrow, isOpen, subscribe, onRead, watched, took: seen, tieHandle, tieTo, lookAgain, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
     };
   });
 })();

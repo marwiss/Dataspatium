@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/shell', ['ui/components', 'ui/base', 'ui/icons', 'ui/basic', 'ui/overlays', 'ui/theme', 'ui/state', 'ui/dataset-list', 'data/datasets', 'data/workspace', 'io/import', 'io/export', 'platform/files', 'platform/storage/idb', 'ui/command-palette', 'ui/course', 'data/selection', 'platform/tier', 'ui/menu', 'ui/tool-row', 'ui/datasets/folder-clash'], (_components, base, icons, basic, overlays, theme, stateMod, datasetList, datasets, workspace, importer, exporter, files, idb, paletteMod, courseMod, selectionMod, tier, menu, toolRowMod, folderClash) => {
+  D.define('ui/shell', ['ui/components', 'ui/base', 'ui/icons', 'ui/basic', 'ui/overlays', 'ui/theme', 'ui/state', 'ui/dataset-list', 'data/datasets', 'data/workspace', 'io/import', 'io/export', 'platform/files', 'platform/storage/idb', 'ui/command-palette', 'ui/course', 'data/selection', 'platform/tier', 'ui/menu', 'ui/tool-row', 'ui/datasets/folder-clash', 'data/left-open'], (_components, base, icons, basic, overlays, theme, stateMod, datasetList, datasets, workspace, importer, exporter, files, idb, paletteMod, courseMod, selectionMod, tier, menu, toolRowMod, folderClash, leftOpen) => {
     /** The dataset open in this tab, for a page loaded anew (sessionStorage). */
     const OPEN_KEY = 'dataspatium.open';
       const { h, t, i18n, replace } = base;
@@ -1150,6 +1150,7 @@
         }
 
         onState(state, changed) {
+          if (changed.includes('selectedId')) leftOpen.choose(state.selectedId);
           if (changed.includes('selectedId')) try { sessionStorage.setItem(OPEN_KEY, state.selectedId || ''); } catch (_err) { /* no session storage */ }
           if (changed.includes('status')) {
             const map = { saved: ['circle-check', 'shell.status.saved'], saving: ['loader-circle', 'shell.status.saving'], unsaved: ['triangle-alert', 'shell.status.unsaved'] };

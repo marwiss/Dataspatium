@@ -232,6 +232,7 @@
     'src/data/project-ties.js',
     'src/data/whole-tables.js',
     'src/data/datasets.js',
+    'src/data/left-open.js',
     'src/data/version-watch.js',
     'src/data/query.js',
     'src/data/approval-words.js',
@@ -1913,7 +1914,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.8.4-20261227-0129';
+  const BUILD = 'dataspatium-0.8.4-20261227-0131';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

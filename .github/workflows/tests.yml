@@ -28,7 +28,8 @@
 # nothing of it or of ISO's ontologies is kept.
 # One with [office] has the app's cleaned copies of .docx and .odt files opened by LibreOffice (MPL-2.0; tools/check_office.py), from Ubuntu's packages.
 # One with [ocr] reads real letters with the text reader (tests/ocr.test.js with ?ocr=1), which is fetched from its
-# pinned addresses, and with [firefox] too also in Firefox. One with [perf-large] reads facility models of 290 and 740 MB, one machine
+# pinned addresses, and with [firefox] too also in Firefox. One with [perf-app] measures the app's start, modes and memory in both
+# browsers (tools/measure-app.ps1, tests/perf-app.js), and with [before=<full hash>] that commit too. One with [perf-large] reads facility models of 290 and 740 MB, one machine
 # for each size, and [perf-large=change-300,mb-400] only these (tests/perf-large.js); [perf-large=linked=150] only that size, and with +trace what holds the page.
 # With [before=<full hash>] each of these is measured twice in turn at that commit and now, on the same machine.
 # One with [zip] makes the release's ZIP of the commit (tools/release_zip.py), unpacks it and runs the whole suite out of it from file:// in both
@@ -227,6 +228,14 @@ jobs:
               }
             }
             $lines | Out-Host
+            (@('```') + $lines + '```') | Out-File -Encoding utf8 -Append $env:GITHUB_STEP_SUMMARY
+            exit $code
+          }
+          if ($env:PART -eq 'perf-app') {
+            # The app as it starts for a person: its start, its modes and its memory, and with before=<hash> that commit's in turn.
+            $hash = if ($env:SHARD -match '&before=([0-9a-f]{40})$') { $Matches[1] } else { '' }
+            & tools/measure-app.ps1 -Part $env:SHARD.Split('&')[0] -Browser $env:BROWSER -Before $hash | Tee-Object -Variable lines | Out-Host
+            $code = $LASTEXITCODE
             (@('```') + $lines + '```') | Out-File -Encoding utf8 -Append $env:GITHUB_STEP_SUMMARY
             exit $code
           }

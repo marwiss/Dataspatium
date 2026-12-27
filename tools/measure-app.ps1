@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+<#
+.SYNOPSIS
+Measures the app's start, its modes or its memory in one browser (P-3146). Meant for GitHub's machines: a commit on prov/<branch>
+whose message has [perf-app] (.github/workflows/tests.yml).
+
+.DESCRIPTION
+-Part start: the start profile (?profil=start) from file:// and from a web server, with a new browser profile and again with the same one,
+in turn, -Rounds times. The first start with the profile that is kept is not counted.
+-Part modes: each mode the first time and again (tests/perf-app.js), from file://, -Rounds times with a page of its own.
+-Part memory: models, a map and a table opened, left and removed, over http, with what the browser's processes hold at each point.
+-Before <full hash>: the same at that commit, in turn on the same machine, with this commit's page for the measuring.
+The figures are told and never judged: exit code 1 only when a page did not end or a step failed.
+#>
+param(
+  [Parameter(Mandatory)][ValidateSet('start', 'modes', 'memory')][string]$Part,
+  [ValidateSet('edge', 'firefox')][string]$Browser = 'edge',
+  [string]$Before = '',
+  [int]$Rounds = 0
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$trees = [ordered]@{}
+if ($Before) {
+  $old = Join-Path (Split-Path -Parent $root) 'before'
+  git -C $root fetch -q --depth 1 origin $Before
+  if ($LASTEXITCODE) { exit 1 }
+  git -C $root worktree add -q --detach $old $Before
+  if ($LASTEXITCODE) { exit 1 }
+  Copy-Item (Join-Path $root 'tests/perf-app.*') (Join-Path $old 'tests') -Force
+  $trees['before'] = $old
+}
+$trees['now'] = $root
+$ports = @{ before = 8137; now = 8138 }
+$servers = @()
+if ($Part -ne 'modes') {
+  foreach ($tree in $trees.Keys) { $servers += Start-Process python -ArgumentList '-m', 'http.server', $ports[$tree], '--bind', '127.0.0.1' -WorkingDirectory $trees[$tree] -WindowStyle Hidden -PassThru }
+  Start-Sleep 3
+}
+$script:code = 0
+# One page, and its lines that match, each with what was measured in front.
+function Read-Page([string]$tree, [string]$word, [string]$url, [string]$match, [switch]$Keep, [int]$Seconds = 180) {
+  $out = @(& (Join-Path $trees[$tree] 'tools/run-tests.ps1') -Url $url -Browsers $Browser -TimeoutSec $Seconds -SoftwareGl -KeepProfile:$Keep)
+  if ($LASTEXITCODE) { $script:code = 1; $out | Select-Object -Last 25 | ForEach-Object { "$tree ${word}: $_" } }
+  $out | Select-String -Pattern $match | ForEach-Object { "$tree ${word}: $($_.Line.Trim())" }
+}
+try {
+  if ($Part -eq 'start') {
+    if (-not $Rounds) { $Rounds = 7 }
+    $said = 'profil (start|error|isolation|paint|bytes|group|largest|unused:|after ready|long tasks:|retry|presets)'
+    foreach ($tree in $trees.Keys) {
+      $ways = [ordered]@{ fil = 'index.html?'; webb = "http://127.0.0.1:$($ports[$tree])/index.html?" }
+      foreach ($way in $ways.Keys) { Read-Page $tree "$way uppvärmning" "$($ways[$way])lang=sv&profil=start&profil-exit=1" 'profil error' -Keep }
+    }
+    foreach ($i in 1..$Rounds) {
+      foreach ($tree in $trees.Keys) {
+        $ways = [ordered]@{ fil = 'index.html?'; webb = "http://127.0.0.1:$($ports[$tree])/index.html?" }
+        foreach ($way in $ways.Keys) {
+          $what = if ($i -eq 1) { $said + '|profil (slowest|unused file|late file|long task)' } else { $said }
+          Read-Page $tree "$way första $i" "$($ways[$way])lang=sv&profil=start&profil-exit=1" $what
+          Read-Page $tree "$way igen $i" "$($ways[$way])lang=sv&profil=start&profil-exit=1" $said -Keep
+        }
+      }
+    }
+    foreach ($lang in 'en', 'de') { foreach ($i in 1..3) { Read-Page 'now' "fil $lang $i" "index.html?lang=$lang&profil=start&profil-exit=1" 'profil start|profil group: src/ui/i18n' } }
+  }
+  if ($Part -eq 'modes') {
+    if (-not $Rounds) { $Rounds = 3 }
+    foreach ($i in 1..$Rounds) {
+      foreach ($mode in 'inhamta', 'hantera', 'soka', 'rita', 'bearbeta', 'kontrollera', 'analysera', 'visualisera', 'exportera', 'dela') {
+        foreach ($tree in $trees.Keys) { Read-Page $tree "$i" "tests/perf-app.html?step=modes&mode=$mode" 'perf:' }
+      }
+    }
+  }
+  if ($Part -eq 'memory') {
+    if (-not $Rounds) { $Rounds = 2 }
+    foreach ($i in 1..$Rounds) {
+      foreach ($tree in $trees.Keys) {
+        # What the browser's processes hold together, every second, to be set beside the page's own points.
+        $watch = Start-Job { while ($true) { "{0:HH:mm:ss} {1:N0}" -f (Get-Date).ToUniversalTime(), ((Get-Process msedge, firefox -ErrorAction SilentlyContinue | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB); Start-Sleep 1 } }
+        $lines = @(Read-Page $tree "$i" "http://127.0.0.1:$($ports[$tree])/tests/perf-app.html?step=memory" 'perf:' -Seconds 1500)
+        Stop-Job $watch
+        $held = @{}; $most = 0
+        foreach ($row in (Receive-Job $watch)) { $at, $n = $row -split ' ', 2; $n = [int]($n -replace '\D', ''); $held[$at] = $n; $most = [Math]::Max($most, $n) }
+        Remove-Job $watch
+        foreach ($line in $lines) {
+          if ($line -match 'UTC (\d\d:\d\d:\d\d)') {
+            $t = [datetime]::ParseExact($Matches[1], 'HH:mm:ss', $null); $near = foreach ($s in 0, 1, -1, 2) { $k = $t.AddSeconds($s).ToString('HH:mm:ss'); if ($held.ContainsKey($k)) { $held[$k]; break } }
+            $line += ", processerna $near MB"
+          }
+          $line
+        }
+        "$tree ${i}: perf: processerna som mest $most MB"
+      }
+    }
+  }
+} finally { foreach ($p in $servers) { Stop-Process -Id $p.Id -Force -Confirm:$false -ErrorAction SilentlyContinue } }
+exit $script:code

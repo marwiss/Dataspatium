@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/model-draw', ['data/datasets', 'data/model', 'engines/ifc', 'viz/theme', 'viz/export', 'viz/model-rays', 'viz/model-looks', 'viz/model-walk', 'viz/model-sun', 'viz/model-explode', 'viz/model-sides', 'viz/model-flow', 'viz/model-shells', 'viz/terrain-color', 'viz/sun-path', 'viz/model-faces', 'viz/model-splats', 'viz/model-xr', 'data/model-surfaces', 'platform/turns', 'viz/model-upload'], (datasets, model, ifc, theme, vizExport, rays, modelLooks, modelWalk, modelSun, modelExplode, modelSides, modelFlow, modelShells, terrainColor, sunPaths, modelFaces, modelSplats, modelXr, surfaces, turns, modelUpload) => {
+  D.define('viz/model-draw', ['data/datasets', 'data/model', 'engines/ifc', 'viz/theme', 'viz/export', 'viz/model-rays', 'viz/model-looks', 'viz/model-walk', 'viz/model-sun', 'viz/model-explode', 'viz/model-sides', 'viz/model-flow', 'viz/model-shells', 'viz/terrain-color', 'viz/sun-path', 'viz/model-faces', 'viz/model-splats', 'viz/model-xr', 'data/model-surfaces', 'platform/turns', 'viz/model-upload', 'data/left-open'], (datasets, model, ifc, theme, vizExport, rays, modelLooks, modelWalk, modelSun, modelExplode, modelSides, modelFlow, modelShells, terrainColor, sunPaths, modelFaces, modelSplats, modelXr, surfaces, turns, modelUpload, leftOpen) => {
     const THREE_MODULE = '/three@0.187.0/es2022/three.mjs';
     /** @type {any} */ let three = null;
     /** @type {any} */ let controlsLib = null;
@@ -114,7 +114,12 @@
       ifc.release();
       return indexed(m);
     }
-    /** Forget the kept meshes (the dataset was removed, or memory is needed); a glTF worker runs only once its group has loaded. */
+    /** Whether the triangles of a dataset are kept here. @param {string} id */
+    const keeps = (id) => !!cache && cache.key.startsWith(id + '|');
+    // They go with the dataset, when it is removed and when it is let go of after it was left: a large model's are hundreds of megabytes.
+    datasets.subscribe((/** @type {string} */ type, /** @type {any} */ x) => { if ((type === 'deleted' || type === 'trashed') && x && (x.ids || [x.id]).some(keeps)) cache = null; });
+    leftOpen.onGone((/** @type {string} */ id) => { if (keeps(id)) cache = null; });
+    /** Forget the kept meshes (whatever they are of); a glTF worker runs only once its group has loaded. */
     function clearCache() { cache = null; ifc.terminate(); if (D.has('engines/gltf')) D.require('engines/gltf').terminate(); }
 
     /**
@@ -2798,6 +2803,6 @@
       return `<img src="${url}" alt="${escapeHtml(chart.name || '')}" width="${width}" height="${height}" style="max-width:100%;height:auto">${legend}`;
     }
 
-    return { ensureThree, meshesOf, indexed, federate, FEDERATION_SLOT, geometryOf, setGeometry, leftOut, clearCache, render, toBlob, htmlFor, pictures, picture, drawingSvg, toIfc, fromIfc, fromIfcDir, boundsOf, turnedTo, toModel, VIEWS, VIEW_ORDER, boxPlanes, boxOfPlanes };
+    return { ensureThree, meshesOf, indexed, federate, FEDERATION_SLOT, geometryOf, setGeometry, leftOut, clearCache, keeps, render, toBlob, htmlFor, pictures, picture, drawingSvg, toIfc, fromIfc, fromIfcDir, boundsOf, turnedTo, toModel, VIEWS, VIEW_ORDER, boxPlanes, boxOfPlanes };
   });
 })();
