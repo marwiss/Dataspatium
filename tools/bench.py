@@ -37,8 +37,8 @@ NOT_YET = {"DS-11": "needs people", "DS-15": "no page counts it yet", "DS-22": "
 
 
 def column(n: int) -> str:
-    """The nth figure of a row in the table of tests/task-cost.test.js."""
-    return r"MATT \| \| [^|]+ \|" + r"[^|]*\|" * n + r" ([\d.]+) \|"
+    """The nth figure of a row in the table of tests/task-cost.test.js. The rows with + are the same tasks in the shortest way and are left out."""
+    return r"MATT \| \| [^|+]+ \|" + r"[^|]*\|" * n + r" ([\d.]+) \|"
 
 
 # id, what, unit, part, the line (its first group is the figure), how several in one round become one, the factor, count or not, and whether it is
@@ -242,7 +242,7 @@ def examples() -> list[str]:
     same("the middle of a round", got[("DS-01", "a change is seen")], {"before": {1: 2.0}, "now": {1: .9}})
     same("both halves", [got[k]["now"][1] for k in got if k[0] in ("DS-02", "DS-05", "DS-30")], [6.1, 4.0, 512, 1900, 71.0, .4])
     row = "now 1: DATASPATIUM-LOG: MATT | | {} | {} | 4 | 0 | 1 | 0 | 0 | 2 | 1.5 | {} | 0 | {} | 80 | 90 | 10 | 0 | 100 | 90 | x 5 |"
-    cost = figures([row.format("uppgift", "klick", "ruta", "ord"), row.format("bredd", 5, 6.4, 100), row.format("rum", 3, 1.2, 50)], "cost")
+    cost = figures([row.format("uppgift", "klick", "ruta", "ord"), row.format("bredd", 5, 6.4, 100), row.format("rum", 3, 1.2, 50), row.format("rum+", 9, 9.9, 900)], "cost")
     same("the table of tasks", [v["now"][1] for v in cost.values()], [8, 150, 6.4])
     start = figures(["now fil första 2: x profil start: index page, ready 877 ms, first render 1049 ms", "now fil igen 2: x profil start: first render 700 ms"], "start")
     same("the start", [v.get("now") for v in start.values()], [{2: 1.049}, {2: .7}, None])
