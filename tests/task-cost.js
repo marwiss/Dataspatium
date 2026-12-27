@@ -141,6 +141,28 @@
       const door = f.add(`IFCDOOR('${f.G()}',$,'Entre',$,$,#${f.place(2, -0.08, 0)},#${f.box(0.9, 0.12, 2.1)},$,2.1,0.9,.DOOR.,$,$)`);
       f.contain(f.storeys[0], [wall('S', 4, 0, 8, 0.2), wall('N', 4, 6, 8, 0.2), wall('V', 0, 3, 0.2, 6), wall('O', 8, 3, 0.2, 6), door]); return { file: f.file('huset.ifc'), door };
     }
+    // What the other tasks have in the app or in a file before they begin. All of it is made up.
+    const NAMES = ['Anna Berg', 'Bo Lind', 'Cecilia Holm', 'David Ek', 'Eva Sund', 'Filip Ask', 'Greta Dal', 'Hugo Moe'];
+    const FILES = {
+      buy: BUY,
+      MEMBERS: 'Medlemsnummer;Namn;Ort\n' + NAMES.map((n, i) => `${101 + i};${n};${['Borås', 'Örebro', 'Umeå'][i % 3]}`).join('\n') + '\n',
+      PAID: 'Medlemsnummer;Betalt;Avgift\n' + NAMES.slice(0, 6).map((_n, i) => `${101 + i};2026-0${1 + i}-15;${300 + (i % 2) * 50}`).join('\n') + '\n',
+      TOWNS: 'Ort;Latitud;Longitud;Medlemmar\nBorås;57.721;12.940;42\nÖrebro;59.275;15.213;118\nUmeå;63.826;20.263;75\nGävle;60.675;17.141;31\nVäxjö;56.879;14.806;64\n',
+      /** The drawings' house; `later`: as the next version of it, with a wider door and a wall that has got another name. @param {boolean} [later] */
+      house: (later) => { const text = D.require('tests/fixtures/drawing-house').ifcText(); return later ? text.replace("'D1',2.1,0.9,", "'D1',2.1,1.0,").replace("$,'V5',$,$", "$,'V5 ny',$,$") : text; },
+      /** The house with ducts and pipes in it. */
+      services: () => D.require('tests/fixtures/service-house').text(),
+      /** A detailed plan: housing, at most 8 m high and 200 m², and no building in the east. */
+      async plan() {
+        await D.ensure(['recipes', 'export']); const edit = D.require('data/plan-edit'); const catalog = D.require('data/plan-catalog'); const geo = D.require('data/geo');
+        const ll = (/** @type {number} */ e, /** @type {number} */ n) => geo.toWgs84({ type: 'Point', coordinates: [512000 + e, 6571000 + n] }, 'EPSG:3006').coordinates; const box = (/** @type {number} */ w, /** @type {number} */ x) => ({ type: 'Polygon', coordinates: [[ll(w, 0), ll(x, 0), ll(x, 100), ll(w, 100), ll(w, 0)]] });
+        const meta = await D.require('data/plan-new').createDetailed({ name: 'Kvarteret Lovet', beteckning: 'DP 2020:4', kommunkod: '1880', syfte: 'Bostäder' });
+        await edit.addProvision(meta.id, { objekttyp: 'planomrade', geometry: box(0, 60) }); await edit.addProvision(meta.id, { objekttyp: 'anvandning', geometry: box(0, 60), entry: await catalog.get('f9e056a6-cda8-4b92-a15d-dc70d61dfa36') });
+        for (const [id, v] of [['ee5f8de3-89b0-479a-a5cb-7439d40623e8', '8'], ['2bd7f01b-ac79-45b4-a24d-093620e7e2f2', '200']]) { const entry = await catalog.get(id); await edit.addProvision(meta.id, { objekttyp: 'egenskap', geometry: box(0, 60), entry, values: Object.fromEntries(edit.variablesOf(entry.formulering).slice(0, 1).map((/** @type {any} */ x) => [x.name, v])) }); }
+        const no = (await catalog.common('egenskap')).find((/** @type {any} */ x) => /får inte förses med byggnad/i.test(x.formulering)); await edit.addProvision(meta.id, { objekttyp: 'egenskap', geometry: box(30, 60), entry: no });
+        await edit.setFacts(meta.id, { status: 'laga kraft', datumStatusforandring: '2020-06-01', datumLagakraft: '2020-06-01', genomforandetid: '60' }); return meta;
+      },
+    };
     /** The view of the model in the middle, drawn. */
     const model = () => { const box = q('.dm-center .dm-model-host:not(.dm-model-plan)'); return box && box._dmModel && box.querySelector('dm-viewcube') && !box.querySelector('.dm-model-still') ? box._dmModel : null; };
     /** Where in the view a part can be pressed as it stands: the middle of the places where it is what the pointer meets. */
@@ -204,6 +226,6 @@
         if (m) m.stop(); if (g) await g.leave(); if (yes !== null) localStorage.setItem('dataspatium.consent', yes); for (const d of await datasets.list('all')) await datasets.remove(d.id).catch(() => {}); await harness.takeAway(kept); await tier.set(was === null ? tier.DEFAULT : was); if (was === null) await idb.deleteSetting('ui.tier');
       }
     }
-    return { RULES, TASKS, measure, seen, toRead, wordsIn };
+    return { RULES, TASKS, FILES, measure, seen, toRead, wordsIn };
   });
 })();
