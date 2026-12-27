@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/suggest', ['data/datasets', 'data/kinds', 'data/facets', 'viz/charts', 'viz/vega-builder', 'viz/leaflet', 'platform/tier'], (datasets, kinds, facets, charts, builder, leaflet, tier) => {
+  D.define('viz/suggest', ['data/datasets', 'data/kinds', 'data/facets', 'viz/charts', 'viz/vega-builder', 'viz/leaflet', 'platform/tier', 'viz/theme'], (datasets, kinds, facets, charts, builder, leaflet, tier, theme) => {
     /** The map view with layers belongs to BIM och GIS (platform/tier); the Vega maps of the chart builder stay. */
     const maps = () => tier.shows('chart:map');
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
@@ -32,6 +32,8 @@
       const r = await handle.engine.exec(`select 1 from data where ${q(value.name)} is not null group by ${by.map((c) => q(c.name)).join(', ')} having count(*) > 1 limit 1`);
       return !(r[0] && r[0].values.length);
     }
+    /** How many values a column has. @param {any} handle @param {string} name @returns {Promise<number>} */
+    async function valuesOf(handle, name) { return Number((await handle.engine.exec(`select count(distinct ${q(name)}) from data`))[0].values[0][0]); }
     /** Bars per value of a column: the sum of a number when one is given (`each`: its only value), otherwise a count. */
     function bars(ds, name, columns, x, y, table, each = false) {
       const chart = vegaChart(ds, name, 'bar', columns, (state) => {
@@ -56,8 +58,7 @@
     async function categoryOf(handle, columns) {
       for (const c of columns.filter((x) => x.type === 'text')) {
         if (c.name === leaflet.geometryColumn(columns)) continue;
-        const r = await handle.engine.exec(`select count(distinct ${q(c.name)}) from data`);
-        const n = Number(r[0].values[0][0]);
+        const n = await valuesOf(handle, c.name);
         if (n >= 2 && n <= MAX_CATEGORIES) return c;
       }
       return null;
@@ -85,6 +86,8 @@
         const value = numbers.find((c) => c.name !== period.name);
         if (value) {
           const chart = vegaChart(ds, `${ds.name}: ${value.name}`, 'timeseries', columns, (state) => { state.x = builder.channel(period); state.y = builder.channel(value, { aggregate: 'sum' }); });
+          // More lines than there are colours tell nothing apart: one line, of them all.
+          if (chart.vega.state.color && await valuesOf(handle, chart.vega.state.color.field) > theme.tokens().palette.length) chart.vega.state.color = null;
           const lines = chart.vega.state.color ? named(columns, chart.vega.state.color.field) : null;
           if (await oneEach(handle, lines ? [period, lines] : [period], value)) chart.vega.state.y.aggregate = 'none';
           out.push({ key: 'viz.suggest.series', params: { value: value.name }, chart });

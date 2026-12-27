@@ -384,7 +384,7 @@
       const projected = features.length && geo.isProjected(features.map((f) => f.geometry));
       if (projected) for (const f of features) f.geometry = geo.toWgs84(f.geometry, crs || undefined);
       const placed = projected ? features.filter((f) => f.geometry) : features;
-      return { features: placed, total: data.total, truncated: data.truncated, columns: fields, crsUnknown: projected && geo.crsUnknown(crs) ? crs : '' };
+      return { features: placed, total: data.total, truncated: data.truncated, read: data.rows.length, columns: fields, crsUnknown: projected && geo.crsUnknown(crs) ? crs : '' };
     }
     /**
      * The values a layer's colours are worked out from when a shared filter (a dashboard, a batch group) shows a part of it: all of
@@ -412,7 +412,7 @@
         // A plan's land use under its overlays, the boundary on top, as in the plan view.
         if (layer.colorBy && layer.colorBy.mode === 'op' && D.has('viz/op-symbols')) { const op = D.require('viz/op-symbols'); data.features.sort((a, b) => op.rankOf(a.properties || {}) - op.rankOf(b.properties || {})); }
         const st = styling(layer, data.features, await scaleValues(layer, options));
-        out.push({ layer, features: data.features, styleOf: st.styleOf, legend: st.legend, truncated: data.truncated, total: data.total, crsUnknown: data.crsUnknown || '', credit: layer.datasetId ? credit.line(await datasets.get(layer.datasetId)) : '' });
+        out.push({ layer, features: data.features, styleOf: st.styleOf, legend: st.legend, truncated: data.truncated, total: data.total, read: data.read || 0, crsUnknown: data.crsUnknown || '', credit: layer.datasetId ? credit.line(await datasets.get(layer.datasetId)) : '' });
         rows += data.features.length;
       }
       // What Mät had drawn when the map was saved, over everything (viz/map-measures).
@@ -770,14 +770,17 @@
       const text = heading.length > 60 ? heading.slice(0, 59) + '…' : heading;
       return `<g font-family="${escAttr(tk.font)}" font-size="16" font-weight="bold"><rect x="12" y="12" width="${24 + text.length * 9}" height="30" rx="4" fill="${tk.background}" fill-opacity="0.92"/><text x="22" y="33" fill="${tk.text}">${escAttr(text)}</text></g>`;
     }
-    /** Whom the layers' sources ask to credit, at the bottom of a picture (P-2474), '' without any; a thumbnail has no room for it. */
+    /** The layers that not every row fits in, and whom their sources ask to credit, at the bottom of a picture (P-2474), '' without any; a thumbnail has no room for it. */
     function creditSvg(prepared, width, height, tk) {
-      const lines = vizExport.creditLines(creditsOf(prepared).join(' · '), width);
+      const lines = vizExport.creditLines(cutsOf(prepared).concat(creditsOf(prepared)).join(' · '), width);
       if (!lines.length) return '';
       const w = Math.min(width, 12 + Math.max(...lines.map((l) => l.length)) * 5.6); const h = 6 + lines.length * 13;
       return `<g data-credit="" font-family="${escAttr(tk.font)}" font-size="10" fill="${tk.text}"><rect x="${num(width - w)}" y="${num(height - h)}" width="${num(w)}" height="${h}" fill="${tk.background}" fill-opacity="0.85"/>`
         + lines.map((l, i) => `<text x="${num(width - 6)}" y="${num(height - h + 12 + i * 13)}" text-anchor="end">${escAttr(l)}</text>`).join('') + '</g>';
     }
+    /** What is said of a layer that not every row fits in, '' for a whole one; `several` layers are told apart by name. @param {any} item prepare's layer @param {boolean} several @returns {string} */
+    const cutOf = (item, several) => { const n = D.require('ui/i18n').formatNumber; return item.truncated ? (several && item.layer.name ? item.layer.name + ': ' : '') + D.t('viz.cut', { rows: n(item.read), total: n(item.total) }) : ''; };
+    const cutsOf = (prepared) => prepared.layers.map((l) => cutOf(l, prepared.layers.length > 1)).filter(Boolean);
     /** The layers' credits, each once. @returns {string[]} */
     const creditsOf = (prepared) => Array.from(new Set(prepared.layers.map((l) => l.credit).filter(Boolean)));
     /** A written label's text, cut to a line. @param {any} item prepare's layer @param {any} f @returns {string} */
@@ -943,7 +946,7 @@
       const def = chart.map || {};
       const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
       const data = prepared.layers.map((item) => ({
-        type: 'FeatureCollection', credit: escAttr(item.credit),
+        type: 'FeatureCollection', credit: escAttr([cutOf(item, prepared.layers.length > 1), item.credit].filter(Boolean).join(' · ')),
         features: item.features.flatMap((f) => {
           const label = item.layer.label ? (f.properties || {})[item.layer.label] : null;
           const text = label === null || label === undefined ? '' : String(label);
