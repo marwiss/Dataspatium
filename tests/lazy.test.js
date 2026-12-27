@@ -475,6 +475,31 @@
       return 'KML, with the group, in ' + Math.round(performance.now() - t0) + ' ms';
     }, 30000);
 
+    test('lazy: Exportera opens on the formats alone, and Diagram and Dokument load what they show (P-3158)', async (assert) => {
+      const heavy = ['bearbeta', 'visualisera', 'chart-file', 'documents'];
+      const had = heavy.filter((n) => D.groups.loaded(n)); assert.deepEqual(had, [], 'none of them is loaded before');
+      const lat = await datasets.create({ name: 'Lat export', columns: [{ name: 'a', type: 'integer' }], rows: [[1]] }); created.push(lat.id);
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === lat.id), 5000, 'the dataset in the list');
+      const t0 = performance.now();
+      shell.store.set({ selectedId: lat.id }); await shell.activate('exportera');
+      const formats = await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-select')).find((s) => /** @type {any} */ (s).label === t('export.format') || (s.getAttribute('label') || s.textContent).includes(t('export.format'))), 8000, 'the formats');
+      const opened = Math.round(performance.now() - t0);
+      assert.ok(/** @type {any} */ (formats).options.some((f) => f.value === 'xlsx'), 'Excel among them');
+      await wait(200);
+      assert.deepEqual(heavy.filter((n) => D.groups.loaded(n)), [], 'the formats need neither Bearbeta, Visualisera, the charts nor the generator');
+      const tab = (id) => { const el = root.querySelector('.dm-center dm-tabs'); el.dispatchEvent(new CustomEvent('dm-change', { detail: { id }, bubbles: true })); };
+      tab('charts');
+      await waitFor(() => root.querySelector('.dm-center').textContent.includes(t('export.dashboards')), 8000, 'the saved charts and the dashboards');
+      assert.ok(D.groups.loaded('chart-file') && !D.groups.loaded('documents'), 'Diagram loads the charts as files, not the generator');
+      tab('data');
+      // Another mode asks for a template while the generator is not there yet.
+      shell.store.set({ pendingDocument: { templateId: 'builtin-materialpass' } });
+      await waitFor(() => { const s = Array.from(root.querySelectorAll('.dm-center dm-select')).find((x) => (x.getAttribute('label') || x.textContent).includes(t('doc.template')) || /** @type {any} */ (x).label === t('doc.template')); return s && /** @type {any} */ (s).value === 'builtin-materialpass'; }, 8000, 'the template asked for, in Dokument');
+      assert.ok(D.groups.loaded('documents'), 'Dokument loads the generator');
+      assert.deepEqual(['bearbeta', 'visualisera'].filter((n) => D.groups.loaded(n)), [], 'and still neither Bearbeta nor Visualisera');
+      return 'opened in ' + opened + ' ms';
+    }, 40000);
+
     test('lazy: the groups of the next steps load ahead on idle time, asking nothing', async (assert) => {
       const names = Array.from(new Set(Object.values(D.require('app').PREFETCH).flat()));
       const t0 = performance.now();

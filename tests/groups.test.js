@@ -232,6 +232,7 @@
     for (const name of ['cards', 'model-new', 'ocr', 'issues', 'draw', 'docgen', 'recipes', 'model', 'field']) assert.ok(closure('bearbeta').has(name), 'Bearbeta loads ' + name);
     for (const name of ['cards', 'import', 'recipes', 'draw', 'bearbeta', 'kontrollera', 'dela']) for (const w of ['step', 'dxf', 'merge', 'cde']) assert.ok(!closure(name).has(w), name + ' opens without the group ' + w + ' (P-440)');
     assert.ok(['src/api/remote.js', 'src/data/datasets.js', 'src/io/export.js'].every((p) => start.includes(p)), 'Styrning utifrån, the datasets and the export stay at start');
+    for (const n of ['bearbeta', 'visualisera', 'engines', 'documents', 'chart-file', 'draw', 'docgen']) assert.ok(!closure('exportera').has(n), 'Exportera opens without the group ' + n + ' (P-3158)');
     assert.ok(closure('recipes').has('maps'), 'the recipes load the guard of protected columns with them');
     assert.ok(closure('flows').has('draw') && closure('flows').has('docgen') && closure('assistant').has('flows'), 'the flows draw and write documents; the assistant runs commands');
     assert.ok(closure('families').has('issues') && closure('dela').has('issues'), 'the CDE\'s families and Dela load the issues');
