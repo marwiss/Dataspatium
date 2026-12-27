@@ -480,6 +480,12 @@
         await s.mode('inhamta'); await shot('kallorna', { before: sheet });
         for (const id of ['paste', 'url', 'opencde', 'mobile', 'database', 'bridge', 'neo4j', 'catalog', 'apifile', 'geodata', 'owngeodata', 'geoportal', 'boundaries', 'examples', 'samplemodels', 'guides']) { D.shell.store.set({ pendingImportSource: id }); await wait(900); await shot(id); }
       } },
+      // Exportera as it is met: the formats of each kind, the saved charts and the templates.
+      { name: 'gang-exportera', widths: [390], async run() {
+        const ds = await s.table(); const model = await s.house(); await s.mode('exportera', ds); await wait(1500); await shot('tabell'); const format = async (id) => { const f = all('.dm-center dm-select').find((x) => x.options.some((o) => o.value === id)); f.value = id; f.dispatchEvent(new Event('change', { bubbles: true })); await wait(900); };
+        await format('csv'); await shot('csv'); await s.mode('exportera', model); await wait(1800); await shot('modell'); await format('model-stl'); await wait(1500); await shot('modell-stl'); const tab = async (n) => { all('.dm-center dm-tabs [role="tab"]')[n].click(); await wait(1500); };
+        await tab(1); await shot('diagram-tom'); D.shell.store.set({ selectedId: ds.id }); await tab(2); await until(() => q('.dm-doc-preview table, .dm-doc-preview h1'), 'the preview', 60000); await wait(800); await shot('dokument'); await shot('dokument-knappar', { show: '.dm-doc-actions' });
+      } },
       { name: 'gang-hantera', widths: [390], async run() {
         const ds = await s.table(); const model = await s.house(); const sheet = async () => { const b = D.shell.panelToggles.left.querySelector('button'); if (innerWidth < 760 && D.shell.el.getAttribute('data-left') === 'closed') { b.click(); await wait(300); } };
         await s.mode('hantera', ds); await shot('tabell'); await shot('tradet', { before: sheet }); for (const [id, tab] of [['kolumner', 'columns'], ['harkomst', 'provenance'], ['kommentarer', 'comments'], ['portal', 'describe'], ['historik', 'log']]) { D.shell.store.set({ datasetTab: tab, selectedId: ds.id }); await wait(200); D.shell.store.set({ selectedId: null }); D.shell.store.set({ datasetTab: tab, selectedId: ds.id }); await wait(900); await shot(id); }
