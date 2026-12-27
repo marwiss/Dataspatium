@@ -69,6 +69,7 @@
         /** stdout/stderr lines of the running command, in order. @type {Array<{kind: string, text: string}>} */
         this.streams = [];
         /** An AI started the code that runs, and the models of its that were refused. */ this.ai = false; this.refused = /** @type {string[]} */ ([]);
+        /** An AI's code has run in this session: what it left behind, a task or a changed function, may act in the person's next run, so that files are tried as an AI's until the engine starts anew. */ this.aiRan = false; /** The steps of recipes run, by which data/commands sees that an AI's command ran one. */ this.steps = 0;
         this.mplReady = false; this.asideSettled = false;
         this.plotlyReady = false;
         /** plotly figures shown this session (key -> figure JSON), exported by viz/plotly on the main thread. */
@@ -363,7 +364,7 @@
        * @returns {Promise<{bytes: ArrayBuffer, rows: number, columns: string[], log: Array<{kind: string, text: string}>, read: string[]}>}
        */
       async runStep(code, bytes, options = {}) {
-        await this.take(options); this.userCode = true;
+        await this.take(options); this.userCode = true; this.steps++;
         this.attend(options);
         try {
           await this.engine.mkdir('/data/step');
@@ -397,7 +398,7 @@
         const entries = [{ kind: 'input', text: code }];
         let installed = [];
         this.interrupted = false;
-        this.streams = []; this.ai = !!options.ai; this.refused = [];
+        this.streams = []; this.ai = !!options.ai; if (this.ai) this.aiRan = true; this.refused = [];
         const made = /** @type {any[]} */ ([]);
         const calls = options.commands ? codeCommands.session({ unattended: options.ask === false, ai: !!options.ai, language: 'python', around: (run, writes) => this.lend(run, writes, made) }) : null;
         this.calls = calls;
@@ -432,7 +433,10 @@
           }
         } catch (err) { D.log('python', 'plot collection failed', err); }
         for (const meta of made.concat(await this.collectOutputs())) entries.push({ kind: 'dataset', meta });
-        entries.push(...await this.changesetEntries(!!options.ai), ...this.refused.map((name) => ({ kind: 'stderr', text: D.t('python.model.person', { name }) + '\n' }))); this.ai = false;
+        const sets = await this.changesetEntries(this.ai || this.aiRan);
+        entries.push(...sets, ...this.refused.map((name) => ({ kind: 'stderr', text: D.t('python.model.person', { name }) + '\n' })));
+        if (!options.ai && (this.refused.length || sets.some((e) => e.kind === 'stderr'))) entries.push({ kind: 'stderr', text: D.t('code.session.ai', { language: 'Python' }) + '\n' });
+        this.ai = false;
         if (this.state === 'busy') this.setState('ready');
         return { entries, ms: performance.now() - t0 };
       }
@@ -463,13 +467,13 @@
             if (name.endsWith('.ifc')) {
               let info = {};
               try { info = JSON.parse(new TextDecoder().decode(await this.engine.readFile(path + '.json'))) || {}; } catch (_err) { info = {}; }
-              if (this.ai) { const guard = await D.ensure(['draw'], () => D.require('data/approval-guard')); try { await guard.made(bytes, [info.from, ...this.mirrored.keys()]); } catch (err) { this.refused.push(String(info.name || name)); throw err; } }
+              if (this.ai || this.aiRan) { const guard = await D.ensure(['draw'], () => D.require('data/approval-guard')); try { await guard.made(bytes, [info.from, ...this.mirrored.keys()]); } catch (err) { this.refused.push(String(info.name || name)); throw err; } }
               const meta = await D.ensure(['model'], () => D.require('data/model').createIfcDataset({ name: String(info.name || name.replace(/\.ifc$/, '')), fileName: String(info.file || name), bytes, description: String(info.description || ''), source: { kind: 'python', from: info.from || null } }));
               created.push(await datasets.tieTo(meta.id, this.origin.wrote([...this.mirrored.keys()])));
               try { await this.engine.unlink(path + '.json'); } catch (_err) { /* ignore */ }
             } else {
               const meta = await datasets.importBytes(bytes);
-              if (this.ai && !(await D.ensure(['draw'], () => D.require('data/approval-guard').stays(meta, [...this.mirrored.keys()])))) this.refused.push(meta.name); else created.push(await datasets.tieTo(meta.id, this.origin.wrote([...this.mirrored.keys()])));
+              if ((this.ai || this.aiRan) && !(await D.ensure(['draw'], () => D.require('data/approval-guard').stays(meta, [...this.mirrored.keys()])))) this.refused.push(meta.name); else created.push(await datasets.tieTo(meta.id, this.origin.wrote([...this.mirrored.keys()])));
             }
           } catch (err) { D.log('python', 'import from Python failed', err); }
           try { await this.engine.unlink(path); } catch (_err) { /* ignore */ }
@@ -577,7 +581,7 @@
        */
       async runIfcStep(code, bytes, options = {}) {
         return this.ifcJob(async () => {
-          await this.give(MODEL, bytes); await codeOrigin.bringStep(this, code);
+          this.steps++; await this.give(MODEL, bytes); await codeOrigin.bringStep(this, code);
           await this.ensurePackages((await this.referencedPackages(code, options)).concat(['ifcopenshell']), options);
           this.streams = [];
           const info = await this.engine.evalJson(`_dataspatium._ifc_step(${JSON.stringify(String(code))}, "/data/step/model.in", "/data/step/model-out.ifc", ${JSON.stringify(String(options.name || ''))})`);
@@ -1271,7 +1275,7 @@
         return this.start();
       }
       /** What only the session that has ended had. */
-      forget() { if (this.calls) this.calls.end(); this.calls = null; this.lent = false; this.inner = null; this.ready = null; this.mirrored.clear(); this.origin.clear(); this.mplReady = false; this.asideSettled = false; this.plotlyReady = false; this.plotlyFigures.clear(); this.progress = null; }
+      forget() { if (this.calls) this.calls.end(); this.calls = null; this.lent = false; this.inner = null; this.ready = null; this.aiRan = false; this.mirrored.clear(); this.origin.clear(); this.mplReady = false; this.asideSettled = false; this.plotlyReady = false; this.plotlyFigures.clear(); this.progress = null; }
     }
 
     function cleanError(err) {

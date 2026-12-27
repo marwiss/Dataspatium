@@ -276,6 +276,18 @@
     }
   }, 60000);
 
+  test('bridge: a secret in a connection string or an address is masked and scrubbed whatever its name and its quotes are', async (assert) => {
+    const of = (/** @type {string} */ connectionString) => bridge.sanitize({ kind: 'odbc', connectionString });
+    for (const [given, kept] of [
+      ['Provider=X;Jet OLEDB:Database Password=hemligt1;Mode=Read', 'Provider=X;Jet OLEDB:Database Password=***;Mode=Read'], ['Driver={X};Pwd={abcd;hemligt1};Server=s', 'Driver={X};Pwd=***;Server=s'],
+      ['Password="abcd;hemligt1";Server=s', 'Password=***;Server=s'], ["Password='ab''cd;hemligt1';Server=s", 'Password=***;Server=s'], ['Server=s;Access Token=hemligt1', 'Server=s;Access Token=***'],
+    ]) { const s = of(given); assert.equal(s.connectionString, kept); assert.ok(s.hasSecrets); }
+    const plain = 'Server=s;Persist Security Info=False;Trusted_Connection=yes'; assert.deepEqual([of(plain).connectionString, of(plain).hasSecrets], [plain, undefined]);
+    assert.equal(bridge.sanitize({ kind: 'mongodb', uri: 'mongodb://h/db?tls=true&tlsCertificateKeyFilePassword=hemligt1&x=1' }).uri, 'mongodb://h/db?tls=true&tlsCertificateKeyFilePassword=***&x=1');
+    for (const connectionString of ['Pwd={abcd;hemligt1};', 'Password="abcd;hemligt1"', 'Access Token=hemligt1']) assert.ok(!/hemligt1/.test(bridge.scrub('login abcd;hemligt1 failed', { connectionString })), connectionString);
+    return 'ok';
+  });
+
   test('bridge: a database with neither read-only sessions nor transactions is told of beside the query, and only for that database', async (assert) => {
     const root = document.createElement('div');
     root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
