@@ -18270,6 +18270,8 @@
     'cde.send.button.hint': 'Zuerst die Prüfung, dann das Hochladen',
     'cde.send.button.new': 'Als neues Dokument senden',
     'cde.send.button.new.hint': 'Fügt auf dem Server ein weiteres Dokument hinzu, statt einer neuen Version des vorhandenen',
+    'unapproved.answer': '{n} {n|Schritt|Schritte} in Zeichnen {n|ist nicht freigegeben und wird|sind nicht freigegeben und werden} nicht mitgezählt.',
+    'commands.waiting': '{n} {n|Schritt|Schritte} in Zeichnen {n|wartet|warten} auf die Freigabe durch einen Menschen. {n|Er steht|Sie stehen} weder in der Datei des Modells noch in dieser Antwort.',
     'cde.send.unapproved': '{n} {n|Schritt|Schritte} in Zeichnen {n|ist nicht freigegeben und wird|sind nicht freigegeben und werden} nicht mitgesendet.',
     'cde.send.unapproved.show': 'In Zeichnen zeigen',
     'cde.send.unapproved.show.tip': 'Das Modell in Zeichnen öffnen, wo sich die Schritte freigeben oder entfernen lassen',

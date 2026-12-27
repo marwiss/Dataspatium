@@ -182,6 +182,8 @@
         renderMain(ds);
       }
 
+      /** What is checked is the model's file: the steps in Rita that are not approved are not in the answers (P-3182). @param {any} ds */
+      const unapproved = (ds) => D.require('ui/share/unapproved-note').create(ctx, ds, undefined, { answer: true });
       const head = (ds, ...actions) => h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon(ICON, 20), ds.name), h('div', { class: 'dm-toolbar' }, ...actions));
 
       /**
@@ -733,7 +735,7 @@
         if (first) store.set({ openCheck: null });
         if (!list.open(first || here.open || 'defects', !!first)) list.open('defects');
         // The card is made while the one before it still stands: what that one was doing or has said goes on in the new (ui/kinds/control-plan).
-        replace(slots.center, ...page);
+        replace(slots.center, page[0], unapproved(ds), ...page.slice(1));
         for (const [slot, at] of /** @type {Array<[HTMLElement, number]>} */ ([[slots.center, here.top], [slots.right, here.side]])) if (at && !first) slot.scrollTop = at;
         if (first && here.open === first) list.reveal(first);
         // A photo placed on the phone that has just arrived (ui/field/receive), or one whose camera Modell ur foton solved, opens placed.
@@ -757,7 +759,7 @@
         const inspect = () => { if (slots && checks) paneSections.render(slots.right, 'pane.right.kontrollera.checks', checks.inspector()); };
         checks = mod.create(ctx, { tools: mod.CHECK_TOOLS, rerenderRight: inspect, back: () => { if (checks) { checks.destroy(); checks = null; } if (slots && currentId === ds.id) renderModel(current() || ds); } });
         const view = checks.center();
-        replace(slots.center, view.head, h('div', { class: 'dm-stack', 'data-model-checks': '' }, ...view.body));
+        replace(slots.center, view.head, unapproved(ds), h('div', { class: 'dm-stack', 'data-model-checks': '' }, ...view.body));
         inspect();
       }
 

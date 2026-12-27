@@ -19085,6 +19085,8 @@
     'cde.send.button.hint': 'Granskningen först, sedan uppladdningen',
     'cde.send.button.new': 'Skicka som nytt dokument',
     'cde.send.button.new.hint': 'Lägger ett dokument till på servern i stället för en ny version av det som finns',
+    'unapproved.answer': '{n} {n|steg|steg} i Rita {n|är inte godkänt|är inte godkända} och räknas inte med.',
+    'commands.waiting': '{n} {n|steg|steg} i Rita väntar på en människas godkännande. {n|Det|De} finns inte i modellens fil och inte i det här svaret.',
     'cde.send.unapproved': '{n} {n|steg|steg} i Rita {n|är inte godkänt|är inte godkända} och följer inte med.',
     'cde.send.unapproved.show': 'Visa i Rita',
     'cde.send.unapproved.show.tip': 'Öppna modellen i Rita, där stegen kan godkännas eller tas bort',

@@ -19063,6 +19063,8 @@
     'cde.send.button.hint': 'The review first, then the upload',
     'cde.send.button.new': 'Send as a new document',
     'cde.send.button.new.hint': 'Adds one more document on the server instead of a new version of the one there',
+    'unapproved.answer': '{n} {n|step|steps} in Draw {n|is not approved and is|are not approved and are} not counted.',
+    'commands.waiting': '{n} {n|step|steps} in Draw {n|waits|wait} for a person to approve {n|it|them}. {n|It is|They are} not in the model\'s file, nor in this answer.',
     'cde.send.unapproved': '{n} {n|step|steps} in Draw {n|is not approved and does|are not approved and do} not go along.',
     'cde.send.unapproved.show': 'Show in Draw',
     'cde.send.unapproved.show.tip': 'Open the model in Draw, where the steps can be approved or removed',

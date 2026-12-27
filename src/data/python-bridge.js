@@ -246,11 +246,13 @@
           await this.engine.writeFile(`${DATA_DIR}/${id}.sqlite`, bytes);
           this.mirrored.set(id, at);
         }
-        const index = (options.only ? list.filter((m) => ids.includes(m.id)) : list).map((m) => ({ id: m.id, name: m.name, shortName: m.shortName || '', folder: m.folder || '', file: `${DATA_DIR}/${m.id}.sqlite`, rowCount: m.rowCount || 0, columnCount: m.columnCount || 0, updatedAt: m.updatedAt || '', mirrored: this.mirrored.has(m.id) }));
+        // The steps of a model in Rita that are not approved are not in its file, and the helpers say so (P-3182).
+        const waiting = list.some((m) => m.kind === 'model') ? await D.ensure(['model'], () => D.require('data/model-drafts').counts(list)).catch((err) => { D.log('python', 'steps not approved', err); return new Map(); }) : new Map();
+        const index = (options.only ? list.filter((m) => ids.includes(m.id)) : list).map((m) => ({ id: m.id, name: m.name, shortName: m.shortName || '', folder: m.folder || '', file: `${DATA_DIR}/${m.id}.sqlite`, rowCount: m.rowCount || 0, columnCount: m.columnCount || 0, updatedAt: m.updatedAt || '', mirrored: this.mirrored.has(m.id), waiting: waiting.get(m.id) || 0 }));
         // Tab-separated, the same file r/dataspatium.R reads; python/dataspatium.py uses the csv module.
         const clean = (v) => String(v === null || v === undefined ? '' : v).replace(/[\t\r\n]+/g, ' ');
-        const lines = ['id\tname\tshortName\tfolder\tfile\trowCount\tcolumnCount\tupdatedAt\tmirrored'];
-        for (const m of index) lines.push([m.id, m.name, m.shortName, m.folder, m.file, m.rowCount, m.columnCount, m.updatedAt, m.mirrored ? 'TRUE' : 'FALSE'].map(clean).join('\t'));
+        const lines = ['id\tname\tshortName\tfolder\tfile\trowCount\tcolumnCount\tupdatedAt\tmirrored\twaiting'];
+        for (const m of index) lines.push([m.id, m.name, m.shortName, m.folder, m.file, m.rowCount, m.columnCount, m.updatedAt, m.mirrored ? 'TRUE' : 'FALSE', m.waiting].map(clean).join('\t'));
         await this.engine.writeFile(`${DATA_DIR}/index.tsv`, new TextEncoder().encode(lines.join('\n') + '\n').buffer);
         return index;
       }

@@ -95,6 +95,12 @@
       return Array.from(list.values()).reduce((n, d) => n + d.ops.length, 0);
     }
 
+    /** The same for the models among several datasets, those that have any, by id. @param {any[]} list @returns {Promise<Map<string, number>>} */
+    async function counts(list) {
+      const models = list.filter((d) => d.kind === 'model'); const n = await Promise.all(models.map((d) => drafts.count(d.id)));
+      return new Map(models.map((d, i) => /** @type {[string, number]} */ ([d.id, n[i]])).filter(([, c]) => c));
+    }
+
     /** A draft taken away. @param {string} id the dataset @param {string} key */
     async function remove(id, key) {
       unwritten.delete(key); guard();
@@ -190,6 +196,7 @@
       guard();
     });
 
-    return { open, count, remove, keeper, unsafe, baseOf, sumOf };
+    const drafts = { open, count, counts, remove, keeper, unsafe, baseOf, sumOf };
+    return drafts;
   });
 })();

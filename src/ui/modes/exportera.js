@@ -85,7 +85,7 @@
         }
         if (tab === 'documents') {
           if (!docPanel) docPanel = documentPanel.create(ctx);
-          replace(slots.center, head, tabs(), docPanel.el);
+          replace(slots.center, head, tabs(), D.require('ui/share/unapproved-note').create(ctx, ds, undefined, { answer: true }), docPanel.el);
           docPanel.render();
           inspect(docPanel.helpSections());
           return;
@@ -282,6 +282,8 @@
           fmt.kind === 'model' && /^ifc(zip)?$/.test(fmt.ext) ? D.require('ui/share/picture-note').create(ds, fmt.ext === 'ifczip') : null,
           D.require('ui/share/file-note').FORMATS.includes(form.format) ? D.require('ui/share/file-note').create(ds) : null,
           D.require('ui/share/personal-note').create(ds, fmt, form.personal),
+          // The steps in Rita that are not approved are not in the file (P-3182).
+          D.require('ui/share/unapproved-note').create(ctx, ds),
           h('div', { class: 'dm-row' }, runBtn, stopBtn), way, said);
       }
 

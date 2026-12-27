@@ -336,7 +336,8 @@
             src.rules && src.rules.by ? { label: t('rulesets.title'), value: [ruleChoice.lineOf(src.rules, t), ruleChoice.changedOf(src.rules, t)].filter(Boolean).join(' ') } : null,
           ].filter(Boolean);
           const insight = D.require('ui/kinds/insight-cards'); void D.require('ui/kinds/model-whole-note').look(ctx, ds);
-          replace(body, D.require('ui/kinds/dataset-picture').create(ds), h('div', { class: 'dm-card' }, kv), kinds.shown(ds) ? D.require('ui/kinds/model-browser').card(ctx, ds) : null, ds.kind === 'model' && D.require('ui/kinds/process-card').shown() ? D.require('ui/kinds/process-card').card(ctx, ds) : null, D.require('ui/kinds/quantity-card').card(ctx, ds), D.require('ui/kinds/ifc5-saved').card(ds), insight.cdeCard(ctx, ds), insight.filesCard(ctx, ds), kinds.shown(ds) ? insight.validationCard(ctx, ds) : tierUi.notice(ctx, 'kind:' + ds.kind), kinds.shown(ds) ? insight.typesCard(ctx, ds) : null, tier.shows('cde.bcf', { server: ds.source && ds.source.cde ? ds.source.cde.connectorId : '' }) ? insight.bcfCard(ctx, ds) : null, insight.facetCard(ctx, ds), insight.codeListCard(ctx, ds), insight.healthCard(ds), ds.kind === 'document' ? documentList(ds) : null, ds.kind === 'images' ? await imageGrid(ds) : null);
+          // What the page says of a model is its file's: the steps in Rita that are not approved are not counted (P-3182).
+          replace(body, D.require('ui/share/unapproved-note').create(ctx, ds, undefined, { answer: true }), D.require('ui/kinds/dataset-picture').create(ds), h('div', { class: 'dm-card' }, kv), kinds.shown(ds) ? D.require('ui/kinds/model-browser').card(ctx, ds) : null, ds.kind === 'model' && D.require('ui/kinds/process-card').shown() ? D.require('ui/kinds/process-card').card(ctx, ds) : null, D.require('ui/kinds/quantity-card').card(ctx, ds), D.require('ui/kinds/ifc5-saved').card(ds), insight.cdeCard(ctx, ds), insight.filesCard(ctx, ds), kinds.shown(ds) ? insight.validationCard(ctx, ds) : tierUi.notice(ctx, 'kind:' + ds.kind), kinds.shown(ds) ? insight.typesCard(ctx, ds) : null, tier.shows('cde.bcf', { server: ds.source && ds.source.cde ? ds.source.cde.connectorId : '' }) ? insight.bcfCard(ctx, ds) : null, insight.facetCard(ctx, ds), insight.codeListCard(ctx, ds), insight.healthCard(ds), ds.kind === 'document' ? documentList(ds) : null, ds.kind === 'images' ? await imageGrid(ds) : null);
         } else if (tab === 'columns') {
           const cols = await services.datasets.columns(ds.id);
           const table = /** @type {any} */ (h('dm-table'));
@@ -637,6 +638,10 @@
         const where = await placeText();
         const cards = [await settings.networkCard(ctx, render), await settings.componentsCard(ctx, render)];
         if (my !== drawn || !slots) return;
+        // Neither the backup nor the folder has the steps in Rita that are not approved (P-3182).
+        const models = store.get().datasets.filter((d) => d.kind === 'model');
+        const unapproved = models.length ? await D.ensure(['model'], () => D.require('ui/share/unapproved-note').all(ctx, models)) : null;
+        if (my !== drawn || !slots) return;
         const trash = store.get().trash || [];
         const trashBytes = trash.reduce((n, d) => n + services.datasets.storedBytes(d), 0);
         // The backup leaves the trash out unless it is asked for.
@@ -675,6 +680,7 @@
               stat(String(store.get().datasets.length), t('shell.datasets')),
               stat(trash.length ? i18n.formatBytes(trashBytes) : t('datasets.trash.none'), t('datasets.trash')),
               stat(persisted ? t('datasets.persist.granted') : t('datasets.persist.denied'), t('datasets.persist.label')))),
+          unapproved,
           h('div', { class: 'dm-form-grid' },
             h('div', { class: 'dm-card dm-stack' }, h('h3', { text: t('datasets.backup') }), h('p', { class: 'dm-help', text: t('datasets.backup.hint') }),
               trash.length ? withTrash : null,
