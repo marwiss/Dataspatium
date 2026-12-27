@@ -621,7 +621,7 @@
             if (err && err.code === 'ifc_validation_failed' && err.report) refusedReport(String(err.report)).catch((e) => D.log('cde', e));
             // The server's ifcmerge found changes on both sides of the same thing (Dataregium's phase 5.3): the panel lists them.
             // From its phase 5.5 the upload that did not merge is kept on a branch for a while (conflict_commit, conflict_expires_at).
-            if (err && err.code === 'version_conflict' && Array.isArray(err.conflicts)) s.conflict = { keys: named.length > 1 ? named.filter((k) => !HEADER_NAME.test(String(k))) : named, details: (Array.isArray(err.conflictDetails) ? err.conflictDetails : []).filter((x) => named.length === 1 || !HEADER_NAME.test(String(x.key))), merge: err.merge || null, origin: err.origin || null, commit: err.conflictCommit || null, expiresAt: err.conflictExpiresAt || null, gone: false, documentId: options.asVersionOf || null, sent: err.sent || null };
+            if (err && err.code === 'version_conflict' && Array.isArray(err.conflicts)) s.conflict = { keys: named.length > 1 ? named.filter((k) => !HEADER_NAME.test(String(k))) : named, details: (Array.isArray(err.conflictDetails) ? err.conflictDetails : []).filter((x) => named.length === 1 || !HEADER_NAME.test(String(x.key))), merge: err.merge || null, origin: err.origin || null, commit: err.conflictCommit || null, expiresAt: err.conflictExpiresAt || null, gone: false, documentId: options.asVersionOf || null, datasetId: d ? d.id : null, sent: err.sent || null };
             // The report under the buttons says it in full, with what to do, so the server's general sentence is not said twice.
             if (s.conflict) s.error = '';
             if (s.conflict && s.conflict.commit && d && options.asVersionOf) await D.require('data/work-copies').clashed(d.id, s.conflict.commit, options.asVersionOf);
@@ -1256,6 +1256,15 @@
           c.labelling = true;
           model.original(d.id).then(async (own) => { c.labels = await thingWords.readLabels(own.bytes, c.details); if (s.conflict === c) render(); })
             .catch((err) => D.log('cde', err));
+        }
+        // Another model sent as this document's version (P-3143): the file that was sent is here and names what it holds; nothing is fetched for it.
+        if (!canResolve && c.datasetId && c.details.length && !c.labels && !c.labelling) {
+          c.labelling = true;
+          (async () => {
+            const sent = await datasets.get(c.datasetId); if (!sent || !model.isModel(sent) || model.isDxf(sent)) return;
+            const file = await model.original(sent.id); if (!file) return;
+            c.labels = await thingWords.readLabels(file.bytes, c.details, true); if (s.conflict === c) render();
+          })().catch((err) => D.log('cde', err));
         }
         const theirs = t('cde.merge.side.theirs', { latest }); const go = (/** @type {Record<string, string>} */ map) => {
           s.choices = { datasetId: d.id, map, to: Number(c.merge && c.merge.latestVersionIndex) || 0 }; s.side = c.commit ? { documentId: c.documentId, commit: c.commit } : null;

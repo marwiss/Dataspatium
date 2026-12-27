@@ -43,6 +43,34 @@
     assert.deepEqual(changesetPackages(null), ['ifcopenshell']);
   });
 
+  test('quantities: a step that may have to measure an opening takes ifc5d along and goes on without it, but never without IfcOpenShell (P-3140)', async (assert) => {
+    const catalog = D.require('engines/python/catalog'); const { PythonBridge, changesetPackages, asidePackages } = D.require('data/python-bridge'); const { ConsentError } = D.require('platform/consent');
+    const of = (/** @type {string[]} */ ...tools) => { const steps = tools.map((tool) => ({ tool })); return [changesetPackages(steps), asidePackages(steps)]; };
+    for (const tool of ['edit_type', 'swap_fill', 'move_opening', 'edit_element']) assert.deepEqual(of('create_wall', tool), [['ifcopenshell'], ['ifc5d']], tool);
+    assert.deepEqual(of('create_dormer', 'create_slab_opening', 'delete_elements'), [['ifcopenshell'], []]); assert.deepEqual(asidePackages(/** @type {any} */ (null)), []);
+    assert.deepEqual(of('edit_type', 'compute_quantities'), [['ifcopenshell', 'ifc5d'], []], 'compute_quantities still needs it');
+    const real = catalog.ensurePackages; const asked = /** @type {any[]} */ ([]); let fails = /** @type {(name: string) => Error|null} */ (() => null); let ran = 0;
+    const engine = () => ({ on() { return this; }, async start() { return this; }, async mkdir() {}, async writeFile() {}, async readFile() { return new Uint8Array([1]); }, async listdir() { return []; }, async unlink() {}, async shipAssets() { return []; },
+      async loadPackages(/** @type {string[]} */ n) { return n; }, async run() { return { ok: true, value: null }; }, async evalJson(/** @type {string} */ code) { if (!code.includes('_ifc_changeset(')) return null; ran++; return { changed: 1 }; }, interrupt() {}, async close() {} });
+    catalog.ensurePackages = async (/** @type {string[]} */ names, /** @type {any} */ o) => { asked.push([names, o.ask]); const err = names.map(fails).find(Boolean); if (err) throw err; return { packages: names, assets: [] }; };
+    /** One change set in a Python of its own, or in `b`: whether it ran, and what was asked for. @param {string} tool @param {any} [o] @param {any} [b] */
+    const go = async (tool, o = {}, b = new PythonBridge({ createEngine: () => /** @type {any} */ (engine()) })) => {
+      asked.length = 0; ran = 0; const err = await b.runIfcChangeset([{ tool }], { ifc: new Uint8Array([1]), name: 'hus.ifc', maxId: 1 }, o).then(() => null, (/** @type {any} */ e) => e); return { ran, err, names: asked.map((x) => x[0]), b };
+    };
+    const no = (/** @type {string} */ which, /** @type {string} */ how) => (/** @type {string} */ name) => (name === which ? new ConsentError('components', how) : null);
+    try {
+      let got = await go('swap_fill'); assert.deepEqual([got.ran, got.err, got.names], [1, null, [['ifcopenshell'], ['ifc5d']]], 'fetched the usual way, on its own');
+      got = await go('edit_element', {}, got.b); assert.deepEqual([got.ran, got.names], [1, [['ifcopenshell']]], 'once for each Python');
+      for (const [why, err, o] of /** @type {[string, any, any][]} */ ([['a no', no('ifc5d', 'denied'), {}], ['no network', (/** @type {string} */ n) => (n === 'ifc5d' ? new TypeError('Failed to fetch') : null), {}], ['a run that may not ask', no('ifc5d', 'unattended'), { ask: false }]])) {
+        fails = err; got = await go('edit_type', o); assert.deepEqual([got.ran, got.err, got.names], [1, null, [['ifcopenshell'], ['ifc5d']]], why);
+        got = await go('edit_type', {}, got.b); assert.equal(got.names.length, o.ask === false ? 2 : 1, why + ': a person is not asked twice, and is asked when nobody was');
+      }
+      fails = no('ifcopenshell', 'unattended'); got = await go('edit_type', { ask: false }); assert.ok(got.err && got.err.name === 'ConsentError' && got.ran === 0, 'IfcOpenShell stops it');
+      fails = no('ifc5d', 'unattended'); got = await go('compute_quantities', { ask: false }); assert.ok(got.err && got.err.name === 'ConsentError' && got.ran === 0, 'and ifc5d the step that is nothing without it');
+    } finally { catalog.ensurePackages = real; }
+    return 'ok';
+  });
+
   test('quantities: Python fetches ifc5d by its digest, and its IfcOpenShell calculator measures a model the app made as the core does', async (assert) => {
     const catalog = D.require('engines/python/catalog');
     const { bridge } = D.require('data/python-bridge');
@@ -50,12 +78,14 @@
     if (!wantReal && !(await catalog.cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1)';
     await bridge.start();
     await waitFor(() => bridge.state !== 'busy', 60000, 'Python free');
-    await bridge.ensurePackages(['ifcopenshell', 'ifc5d']);
+    await bridge.ensurePackages(['ifcopenshell']); const started = performance.now(); await bridge.ensurePackages(['ifc5d']); const fetched = Math.round(performance.now() - started);
     // One thread: Pyodide says one processor, and IfcOpenShell's geometry iterator with more threads never returns in WebAssembly.
     const run = await bridge.run([
-      'import json, os, multiprocessing',
-      'import ifcopenshell, ifcopenshell.util.element as el',
+      'import json, os, multiprocessing, time',
+      'import ifcopenshell, ifcopenshell.util.element as el, ifcopenshell.geom, ifcopenshell.api.pset',
+      'began = time.time()',
       'import ifc5d.qto as qto',
+      'imported = time.time() - began',
       'D = _dataspatium',
       'os.makedirs("/data/step", exist_ok=True)',
       'ops = [{"tool": "create_wall", "storey": "Plan 1", "start": [0, 0], "end": [6, 0], "thickness": 0.2, "height": 3, "name": "W1"},',
@@ -72,6 +102,18 @@
       '    got = qto.quantify(m, {wall}, rules)[wall]["Qto_WallBaseQuantities"]',
       '    core = {k: v for k, v in el.get_pset(wall, "Qto_WallBaseQuantities").items() if k != "id"}',
       '    out[schema] = {"measured": {k: round(v, 6) for k, v in got.items()}, "core": {k: round(v, 6) for k, v in core.items()}}',
+      '# An opening of a form the core does not reckon itself, whose old quantities it counts anew with ifc5d (P-3140)',
+      'opening = m.by_type("IfcOpeningElement")[0]',
+      'solid = opening.Representation.Representations[0].Items[0]',
+      'opening.Representation.Representations[0].Items = [m.createIfcBooleanResult("UNION", solid, solid)]',
+      'made = ifcopenshell.api.pset.add_qto(m, product=opening, name="Qto_OpeningElementBaseQuantities")',
+      'made.MethodOfMeasurement = "BaseQuantities"',
+      'ifcopenshell.api.pset.edit_qto(m, qto=made, properties={"Width": 9.0, "Height": 9.0, "Depth": 9.0, "Area": 9.0, "Volume": 9.0})',
+      'cs = D._ChangeSet(m)',
+      'cs.leave_behind(opening, *cs.OPENING_KEYS)',
+      'began = time.time()',
+      'cs.count_left()',
+      'out["opening"] = {"names": sorted(q.Name for q in made.Quantities), "old": sum(q[3] == 9.0 for q in made.Quantities), "ms": round((time.time() - began) * 1000), "import_ms": round(imported * 1000)}',
       'print(json.dumps(out))',
     ].join('\n'));
     const error = run.entries.find((e) => e.kind === 'error');
@@ -83,6 +125,8 @@
       for (const [k, v] of Object.entries(f.core)) assert.ok(Math.abs(f.measured[k] - Number(v)) < 1e-6, `${schema} ${k}: measured ${f.measured[k]}, the core's ${v}`);
       assert.ok(f.measured.NetVolume < f.measured.GrossVolume, schema + ': net without the door\'s opening');
     }
+    assert.deepEqual([facts.opening.names, facts.opening.old], [['Area', 'Depth', 'Height', 'Volume', 'Width'], 0], 'all of an unusual opening is counted anew');
+    return `ifc5d: ${fetched} ms to fetch and install, ${facts.opening.import_ms} ms to import, ${facts.opening.ms} ms for an opening`;
   }, 300000);
 
   test('quantities: compute_quantities is refused until the catalogue has it, and then built for ids or the whole model and described', async (assert) => {

@@ -61,6 +61,13 @@
     assert.deepEqual(said, { datasets: ['"Ny"', '"Borta" is GONE, which was there before'], settings: ['other (changed)', 'fresh', 'away (gone)'] });
   });
 
+  test('harness: work that never ends fails by its own time, says what was found and lets the rest go on, and work that ends is not touched (P-3131)', async (assert) => {
+    const { within } = D.require('tests/harness'); let ended = 0;
+    await assert.throws(() => within(new Promise(() => {}), 40, 'the answer', () => { ended++; return 'busy'; }), /^the answer has not come in 0 s: busy$/); assert.equal(ended, 1);
+    assert.equal(await within(Promise.resolve(7), 40, 'x', () => { ended++; return ''; }), 7); await assert.throws(() => within(Promise.reject(new Error('own')), 40, 'x', () => ''), /^own$/);
+    await new Promise((r) => setTimeout(r, 80)); assert.equal(ended, 1, 'nothing is ended after an answer');
+  });
+
   test('harness: a modal dialog that a test leaves open is named by its words, one that lets the page be used is not (P-2147)', (assert) => {
     const make = (words) => { const d = document.createElement('dialog'); d.textContent = words; document.body.appendChild(d); return d; };
     const own = (list) => list.filter((x) => mine.includes(x.el)).map((x) => x.words); const mine = [make('Granska  innan\nfilen sparas'), make('Bredvid')];

@@ -28,6 +28,9 @@
     `#30=IFCPROPERTYSET('${g('30')}',$,'Pset_WallCommon',$,(#20,#21,#22,#23,#24,#25));`, `#31=IFCRELDEFINESBYPROPERTIES('${g('31')}',$,$,$,(#10),#30);`,
     `#40=IFCQUANTITYAREA('NetSideArea',$,$,${o.area || '10.'},$);`, `#41=IFCELEMENTQUANTITY('${g('41')}',$,'Qto_WallBaseQuantities',$,$,(#40));`, `#42=IFCRELDEFINESBYPROPERTIES('${g('42')}',$,$,$,(#10),#41);`,
   ].join('\n')}\nENDSEC;\nEND-ISO-10303-21;\n`;
+  /** The same with a shape on the wall, which a file needs to be taken in as a model. @param {string} text */
+  const shaped = (text) => text.replace(/(#10=IFCWALL\(.*?),\$,\$,\$,\$,\$\);/, '$1,$,#51,#58,$,$);').replace('\nENDSEC;\nEND-ISO', `\n${['#50=IFCCARTESIANPOINT((0.,0.,0.));', '#51=IFCLOCALPLACEMENT($,#52);', '#52=IFCAXIS2PLACEMENT3D(#50,$,$);', "#53=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-5,#52,$);",
+    '#54=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,1000.,200.);', '#55=IFCDIRECTION((0.,0.,1.));', '#56=IFCEXTRUDEDAREASOLID(#54,#52,#55,2500.);', "#57=IFCSHAPEREPRESENTATION(#53,'Body','SweptSolid',(#56));", '#58=IFCPRODUCTDEFINITIONSHAPE($,$,(#57));'].join('\n')}\nENDSEC;\nEND-ISO`);
   const conflictsOf = async (/** @type {Record<string, string>} */ ours, /** @type {Record<string, string>} */ theirs) => {
     const got = await ifcMerge.merge(enc.encode(model()), enc.encode(model(ours)), enc.encode(model(theirs)), {}); if (got.ok) throw new Error('no conflict');
     return ifcMerge.details(got.conflicts, { versionIndex: 3 });
@@ -70,6 +73,39 @@
     assert.deepEqual(said, [line(t('ifcvalue.FireRating'), 'EI 30', 'EI 90', 'EI 60'), line('Egen bredd', formatNumber(1200) + ' mm', formatNumber(1450) + ' mm', t('cde.merge.value.none'))]);
     await D.ensure(['cde', 'dela']); const told = await D.require('ui/share/proposal-clash').read({ conflicts: rows.map((x) => x.key), conflictDetails: rows, merge: { latestVersionIndex: 3 } }, async () => enc.encode(model()));
     assert.ok(told.lines[0].includes('I1-Bathroom') && /EI 30.*EI 60.*EI 90/.test(told.lines[0]) && told.lines[1].includes(' mm'), told.lines.join(' / '));
+    return 'ok';
+  }, 60000);
+
+  test('clash values: the unit is the one the base was written in, also when the base was handed over and the model here has another (P-3142)', async (assert) => {
+    const datasets = D.require('data/datasets'); const here = (/** @type {string} */ v) => shaped(model({ length: v })).replace("#2=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);", "#2=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);");
+    const d = await D.require('io/import').run(new File([here('IFCPOSITIVELENGTHMEASURE(1450.)')], 'enhet.ifc'), { format: 'model' }, null, 'Enheten');
+    try {
+      for (const transfer of [true, false]) {
+        const got = await ifcMerge.mergeModel(d.id, enc.encode(shaped(model())), enc.encode(shaped(model({ length: 'IFCPOSITIVELENGTHMEASURE(1300.)' }))), { transfer }); assert.ok(!got.ok, 'a conflict');
+        const row = ifcMerge.details(got.conflicts, { versionIndex: 3 }).find((/** @type {any} */ x) => x.record === 'Egen bredd'); assert.ok(row, 'the width'); assert.equal(row.unit, 'mm', 'handed over: ' + transfer);
+      }
+    } finally { await datasets.remove(d.id); }
+    return 'ok';
+  }, 60000);
+
+  test('clash values: a model that is not the document\'s working copy names the records it says the same of, and no others; nothing is fetched (P-3143)', async (assert) => {
+    const L = (/** @type {any} */ value, type = 'IfcLabel') => ({ type, value }); const rows = [
+      { key: '#20.NominalValue', step_id: 20, attribute: 'NominalValue', op: 'set', base: L('EI 30'), ours: L('EI 90'), theirs: L('EI 60'), guid: null },
+      { key: '#10.Name', step_id: 10, attribute: 'Name', op: 'set', base: 'A', ours: 'En annan vägg', theirs: 'B', guid: null },
+      { key: g('10') + '.Description', step_id: 10, attribute: 'Description', op: 'set', base: 'A', ours: 'C', theirs: 'B', guid: g('10'), path: '' }];
+    const file = enc.encode(shaped(model({ fire: "IFCLABEL('EI 90')" }))); const labels = await words.readLabels(file, [rows[0]], true); const wrong = await words.readLabels(file, [rows[1]], true); const own = await words.readLabels(file, [rows[2]], true);
+    assert.deepEqual([words.valueLine(rows[0], side, words.labelOf(rows[0], labels, rows), words.thingOn(rows[0], labels)), words.conflictName(rows[1], words.labelOf(rows[1], wrong, rows)), own.has(10)], [line(t('ifcvalue.FireRating'), 'EI 30', 'EI 90', 'EI 60'), '#10.Name', true]);
+
+    const datasets = D.require('data/datasets'); const basic = D.require('ui/basic'); const overlays = D.require('ui/overlays'); await D.ensure(['cde', 'dela', 'share']);
+    const d = await D.require('io/import').run(new File([file], 'fristaende.ifc'), { format: 'model' }, null, 'Fristående'); const meta = await datasets.get(d.id); const asked = /** @type {string[]} */ ([]); const real = globalThis.fetch;
+    const panel = D.require('ui/share/cde-send').create({ ui: { button: basic.button, toast: overlays.toast, dialog: {} }, shell: { log() {}, activate() {} }, services: { exporter: D.require('io/export'), files: D.require('platform/files') }, store: { get: () => ({ datasets: [] }), set() {} } }, { dataset: () => meta });
+    document.body.append(panel.el); globalThis.fetch = /** @type {any} */ (async (/** @type {any} */ u, /** @type {any} */ i) => { if (/^https?:/.test(String((u && u.url) || u))) asked.push(String(u)); return real(u, i); });
+    try {
+      const connector = { id: 'none', name: 'Servern', baseUrl: 'https://cde.example', family: { type: 'opencde' }, auth: { type: 'none' } }; panel.state.connectors = [connector]; panel.state.connector = connector;
+      panel.state.conflict = { keys: [rows[0].key, rows[1].key], details: [rows[0], rows[1]], merge: { latestVersionIndex: 3 }, documentId: 'ett annat', datasetId: d.id, commit: null, sent: null }; panel.render();
+      const said = () => /** @type {any} */ (panel.el.querySelector('[data-cde-conflicts]')).textContent; await waitFor(() => said().includes(line(t('ifcvalue.FireRating'), 'EI 30', 'EI 90', 'EI 60')), 10000, 'the names: ' + said());
+      assert.ok(said().includes('#10.Name') && !said().includes('I1-Bathroom, '), said()); assert.ok(!panel.el.querySelector('[data-cde-merge-pick]'), 'nothing to choose, as before'); assert.deepEqual(asked, [], 'nothing fetched');
+    } finally { globalThis.fetch = real; panel.el.remove(); if (panel.destroy) panel.destroy(); await datasets.remove(d.id); }
     return 'ok';
   }, 60000);
 

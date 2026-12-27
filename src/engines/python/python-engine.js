@@ -380,6 +380,8 @@
        * @param {string} url @param {{wanted?: () => boolean}} [options] @returns {Promise<boolean>}
        */
       async allowNet(url, options = {}) {
+        // An address only a person uses is not asked about: the code gets no, whoever wrote it.
+        if (D.require('platform/person-addresses').isPersons(url)) { D.log('python', D.t('api.err.person'), url); return false; }
         if (this.netRefused) { D.log('python', 'internet access refused, as earlier in this command', url); return false; }
         // The one place that says which consent covers Python's internet (F102 a): components for the pinned addresses only, and
         // otherwise Python code reaching the internet, asked and remembered per host.

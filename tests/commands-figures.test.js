@@ -57,6 +57,22 @@
     return 'ok';
   }, 900000);
 
+  test("commands-figures: the core tells an element's place, form and property when two versions are compared, with the app's own IfcOpenShell (P-2810)", async (assert) => {
+    if (!/[?&]python=1/.test(location.search) && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1)';
+    await D.ensure(['engines', 'recipes', 'model-new', 'bearbeta']); const { bridge } = D.require('data/python-bridge'); const text = D.require('tests/fixtures/ifc').ifcText({ walls: 3 }).replace(/[^\x00-\x7f]/g, (c) => '\\X2\\' + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0') + '\\X0\\');
+    const swap = (s, a, b) => { assert.ok(s.includes(a), a); return s.replace(a, b); }; const wall = (tag) => (new RegExp(`IFCWALL\\('([^']{22})'[^;]*'${tag}',`).exec(text) || [])[1];
+    // The second wall 250 mm along x, the first 100 mm higher and of another fire rating; each stands first of its kind in the file.
+    const later = swap(swap(swap(text, 'IFCCARTESIANPOINT((5000.,0.,0.))', 'IFCCARTESIANPOINT((5250.,0.,0.))'), ',2500.);', ',2600.);'), "'FireRating',$,IFCLABEL('EI60')", "'FireRating',$,IFCLABEL('EI90')");
+    const a = await read(text, 'Läge tidigare'); const b = await read(later, 'Läge senare'); await bridge.start(); const version = () => bridge.engine.evalJson('__import__("json").dumps(__import__("ifcopenshell").version)');
+    for (const by_guid of [false, true]) for (const whole of [false, true]) {
+      const got = await good('compare_versions', { a: a.id, b: b.id, by_guid, whole }); const of = (tag) => got.changed.find((x) => x.guid === wall(tag)) || { attributes: [] }; const what = JSON.stringify([by_guid, whole, got]).slice(0, 1500);
+      assert.deepEqual([got.by, got.added, got.removed, got.changed.length], [by_guid ? 'guid' : 'step', [], [], 2], what); const paths = (x) => x.attributes.map((y) => y.path).sort();
+      assert.deepEqual([paths(of('V12')), paths(of('V11'))], [['ObjectPlacement'], ['Pset_WallCommon.FireRating', 'Representation']], what); assert.ok(Math.abs(of('V12').moved.vector[0] - 0.25) < 1e-9 && !of('V11').moved, what);
+      const fire = of('V11').attributes.find((x) => x.path === 'Pset_WallCommon.FireRating'); assert.deepEqual([fire.old, fire.new], ['EI60', 'EI90'], what); assert.ok(!/"unread"/.test(JSON.stringify(got)), 'all of it was read: ' + what);
+    }
+    return 'IfcOpenShell ' + String(await version());
+  }, 600000);
+
   test('commands-figures: a table is held against a saved version, by its rows and columns', async (assert) => {
     const d = await datasets.create({ name: 'Versionsprov', columns: [{ name: 'rum', type: 'text' }, { name: 'area', type: 'integer' }], rows: [['Hall', 4]] }); created.push(d.id);
     const none = await run('compare_saved_version', { dataset: d.id });
