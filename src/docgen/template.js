@@ -17,7 +17,7 @@
     const TOKEN = '\u0000';
     /** A line break inside a row's value until the template is filled in: in a table written with pipes it would end the row. */
     const BREAK = '\u0001';
-    const cellOf = (/** @type {any} */ s) => String(s).replace(/\u0001/g, '').replace(/\r\n?|\n/g, BREAK).replace(/(\\*)\|/g, (_m, b) => b + b + '\\|');
+    const cellOf = (/** @type {any} */ s) => String(s).replace(/\u0001/g, '').replace(/\r\n?|\n/g, BREAK);
     const RE_TABLE = /\{\{#tabell\}\}([\s\S]*?)\{\{\/tabell\}\}/g;
     /** {{diagram}} alone: the saved charts of the dataset itself, but those written as code, which start an engine of their own. */
     const RE_OWN_CHARTS = /\{\{diagram\}\}/g;
