@@ -1766,8 +1766,10 @@ def _ifc_shape_reach(model, touched, void):
         if now is None and old is None or _ifc_part_guard(now, old):
             continue
         cls = now.is_a() if now is not None else old[3]
-        if of_all(cls) or old and of_all(old[3]):
+        if old and of_all(old[3]) or now is not None and (_ifc_is(now, "IfcCoordinateOperation") or _ifc_is(now, "IfcCoordinateReferenceSystem")):
             return None, cls
+        if of_all(cls):  # a new context or unit: what is there already does not name it, or has been changed itself
+            continue
         if _ifc_part_was(model, cls, "IfcContext") or cls == "IfcProject":
             if now is None or old is None or [_ifc_packed(getattr(now, n)) for n in ("RepresentationContexts", "UnitsInContext")] != [old[0][k] for k in (7, 8)]:
                 return None, cls
