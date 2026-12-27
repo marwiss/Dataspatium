@@ -71,10 +71,10 @@
         const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:0;top:0;width:1000px;height:700px'; document.body.append(host); hosts.push(host);
         given = 0; let ms = 0; let hd = /** @type {any} */ (null);
         try {
-          const t0 = performance.now(); await timed(name, async () => {
+          const t0 = spent; await timed(name, async () => {
             hd = await draw.render(host, { datasetId: id, meshes }, { pixelRatio: 1, from }); const canvas = /** @type {any} */ (host.querySelector('canvas'));
             const gl = canvas.getContext('webgl2'); await new Promise((done) => requestAnimationFrame(done)); gl.readPixels(500, 350, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return true;
-          }); ms = performance.now() - t0;
+          }); ms = spent - t0; // the picture's own time: what is measured around it is not the person's
         } catch (err) { failed.push(name + ': ' + err); }
         if (hd) log(`${name}: ${mb(given)} MB till grafikkortet, där ligger ${mb(onCard())} MB, som mest ${mb(most)}, övertagna delar ${host.querySelector('canvas')?.getAttribute('data-model-handed') || 0} av ${meshes.batches.length}, bitar ${host.querySelector('canvas')?.getAttribute('data-model-uploaded') || 0}, geometrier ${hd.renderer.info.memory.geometries}, JavaScript ${js()}`);
         if (hd) hd.took = ms; most = 0; return hd;
