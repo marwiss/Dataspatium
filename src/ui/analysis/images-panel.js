@@ -46,7 +46,8 @@
       const select = basic.select;
 
       function center() {
-        const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('images', 20), t('images.title')));
+        const ds = selected();
+        const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('images', 20), t('images.title'), ' ', ds ? h('dm-badge', { kind: 'accent', text: ds.name }) : null));
         if (!usable(selected())) return { head, body: [h('dm-empty-state', { icon: 'image', heading: t('images.no.dataset'), text: t('images.intro') })] };
         const tabs = /** @type {any} */ (h('dm-tabs'));
         tabs.tabs = TOOLS.map((id) => ({ id, label: t('images.tool.' + id) }));

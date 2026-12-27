@@ -103,9 +103,21 @@
       for (const sw of g.seen('.dm-columns-pick dm-switch').filter((/** @type {any} */ x) => !x.checked)) { sw.checked = true; sw.dispatchEvent(new Event('change', { bubbles: true })); } assert.equal(picked(), '', 'all are chosen'); await run(); assert.equal(g.seen('[data-stats-covers]').length, 0, 'the answer covers all');
     } finally { stats.run = real; }
   }), 60000);
-  test('analysera: the heading of the model\'s tools names the model', (assert) => own(async (g, made) => {
-    const a = await has(g, made, D.require('tests/house-fixture').house().text, 'a.ifc', 'Namngivet hus', { format: 'model' }); await g.show(a, 'analysera'); await tab(g, 'model'); await waitFor(() => g.seen('.dm-center .dm-tool-result').length, 15000, 'the tools'); const badge = g.seen('.dm-center .dm-page-head h1 dm-badge')[0]; assert.ok(badge && badge.textContent.trim() === 'Namngivet hus', g.read('.dm-center .dm-page-head'));
-  }), 60000);
+  test('analysera: the heading of the tools for a model, a layer, documents, pictures and a plan names what they work on', (assert) => own(async (g, made) => {
+    const c = document.createElement('canvas'); c.width = 80; c.height = 60; /** @type {any} */ (c.getContext('2d')).fillRect(0, 0, 40, 30); const png = /** @type {Blob} */ (await new Promise((r) => c.toBlob(r, 'image/png')));
+    const all = /** @type {Array<[string, string, any]>} */ ([
+      ['model', 'model.tool.title', await has(g, made, D.require('tests/house-fixture').house().text, 'a.ifc', 'Namngivet hus', { format: 'model' })],
+      ['geo', 'geo.title', await has(g, made, LAYER, 'b.geojson', 'Namngivet lager')],
+      ['text', 'text.title', await has(g, made, 'Kontroll av taket.\n', 'c.txt', 'Namngivet dokument', { format: 'documents' })],
+      ['images', 'images.title', await D.require('io/import').runFiles([new File([png], 'd.png', { type: 'image/png' })], { format: 'images' }, 'Namngiven bild')],
+      ['plan', 'plan.tool.title', await datasets.create({ name: 'Namngiven plan', kind: 'plan', columns: [{ name: 'typ', type: 'text' }, { name: 'beteckning', type: 'text' }], rows: [['EB', 'B']] })]]);
+    made.push(...all.map((x) => x[2].id).filter((id) => !made.includes(id))); await waitFor(() => all.every((x) => named(g, x[2].name)), 10000, 'them in the list'); const wrong = [];
+    for (const [id, title, ds] of all) {
+      await g.show(ds, 'analysera'); const head = () => g.read('.dm-center .dm-page-head h1'); const there = () => head().includes(t(title));
+      await waitFor(there, 5000, id).catch(() => tab(g, id)); await waitFor(there, 15000, `the tools of ${id}; ` + head()); const badge = g.seen('.dm-center .dm-page-head h1 dm-badge')[0]; if (!badge || badge.textContent.trim() !== ds.name) wrong.push(`${id}: ${head()}`);
+    }
+    assert.deepEqual(wrong, []);
+  }), 120000);
   test('analysera: a notebook\'s bin and arrows stay on their row however narrow it is', (assert) => own(async (g, made) => {
     const a = await has(g, made, ROOMS, 'a.csv', 'Smal bok'); const notebooks = D.require('analysis/notebooks'); const book = await notebooks.save(notebooks.create('Smal', a));
     try {
