@@ -38,6 +38,7 @@
       await opencde.login(who[name], { popup: async (/** @type {string} */ url) => { const j = await (await fetch(`${HELPER}/authorize?${new URLSearchParams({ url, user: name })}`)).json(); if (j.error) throw new Error('helper: ' + j.error); return j.callback; }, redirectUri: location.origin + '/oauth-callback.html' });
     };
     const root = document.createElement('div'); root.style.cssText = 'position:fixed; left:0; top:0; width:100vw; height:100vh; z-index:5;'; let shell = /** @type {any} */ (null); let going = true;
+    /** What is not as it should be: all of it is told, not only the first. */ const wrong = /** @type {string[]} */ ([]); const holdsThat = (/** @type {any} */ ok, /** @type {string} */ what) => { if (!ok) { wrong.push(what); log('WRONG ' + what.slice(0, 1700)); } };
     try {
       await person('admin', 'profile bcf documents admin'); for (const name of ['officer', 'inspection_manager']) await person(name, 'profile bcf documents project');
       const users = await opencde.api(who.admin, '/admin/api/users'); const p = await opencde.api(who.admin, '/admin/api/projects', { method: 'POST', json: { name: 'Dataspatium krock ' + RUN } }); const pid = String(p.project_id || p.id);
@@ -45,8 +46,8 @@
       await connectors.remove(who.admin.id); const doc = String((await opencde.createContainer(who.officer, pid, { title: 'Krockhuset ' + RUN, path: '/Prov', message: 'Från början' }, new File([house({})], 'provhus.ifc'))).container.document_id);
 
       history.replaceState(null, '', location.pathname + location.search); document.body.appendChild(root); shell = await D.require('app').start(root); await D.ensure(['recipes', 'cde', 'dela', 'share', 'model']);
-      // The questions on the way, as before anything is shared, are answered with their first button.
-      void (async () => { while (going) { const d = Array.from(document.querySelectorAll('dialog[open]')).pop(); const yes = d && d.querySelector('dm-button[variant="primary"]'); if (d && yes) { log('asked: ' + said(d).slice(0, 300)); press(yes); await wait(400); } await wait(100); } })();
+      // The questions on the way, as before anything is shared, are answered: names stay, since the server is the people's own, and on.
+      void (async () => { while (going) { const d = Array.from(document.querySelectorAll('dialog[open]')).pop(); const yes = d && d.querySelector('dm-button[variant="primary"]'); const names = /** @type {any} */ (d && d.querySelector('[data-review-server-choice]')); if (names && !names.value) { names.value = 'keep'; names.dispatchEvent(new Event('change', { bubbles: true })); } if (d && yes) { log('asked: ' + said(d).slice(0, 300)); press(yes); await wait(400); } await wait(100); } })();
       const mine = async (/** @type {string} */ name, /** @type {any} */ change) => {
         const entry = await waitFor(async () => (await opencde.filesList(who[name], pid)).find((/** @type {any} */ f) => f.documentId === doc), 60000, () => 'the document'); const d = await opencde.importFile(who[name], { project_id: pid, name: 'Krock' }, entry); made.push(d.id);
         await datasets.updateMeta(d.id, { name: 'Huset hos ' + name }); D.require('data/ifc-ops').hold(d.id, enc.encode(house(change)), 'provhus.ifc', {}); await D.require('data/recipes').apply(d.id, 'ifc_stored', { version: 0, renumbered: 0 }, {}); return d.id;
@@ -68,7 +69,7 @@
           const checking = panel().state.checking; if (!done && (!checking || checking.status !== 'pending')) done = performance.now();
         }
         const told = said(find('[data-cde-done]')); log(`${what}: "${told}"; ${tops.length} pictures, at ${Math.min(...tops)}–${Math.max(...tops)}; check: ${short(panel().state.checking && [panel().state.checking.status, panel().state.checking.text])}; over it: ${short([...over])}; ${short([...out])}`);
-        assert.ok(done, what + ': the check came to an end'); assert.ok(Math.max(...tops) - Math.min(...tops) <= 2, `${what}: the receipt stands still: ${Math.min(...tops)}–${Math.max(...tops)}`); assert.deepEqual([[...over], [...out]], [[], []], what + ': no message over it, and in sight'); return told;
+        assert.ok(done, what + ': the check came to an end'); holdsThat(Math.max(...tops) - Math.min(...tops) <= 2, `${what}: the receipt moved: ${Math.min(...tops)}–${Math.max(...tops)}`); holdsThat(!over.size, `${what}: a message lay over the receipt: ${short([...over])}`); holdsThat(!out.size, `${what}: the receipt was not whole in sight: ${short([...out])}`); return told;
       };
 
       await open(a); press(find('[data-cde-send-version]')); assert.ok((await watched('the first')).includes('2'), 'version 2');
@@ -80,7 +81,7 @@
       log('the server\'s: ' + short(c.details, 2500)); log('the app\'s: ' + short(c.own, 2500)); const own = said(box()); log('Dela: ' + own.slice(0, 1500)); assert.ok(c.own && c.own.length === 3, 'read here too: ' + short(c.own, 1500));
       const fire = line(on('FireRating'), 'EI60', 'EI30', 'EI90'); const long = line(on('Length'), mm(4000), mm(4250), mm(4100.5)); const wide = [mm(900), mm(1100), mm(1000)];
       const right = (/** @type {string} */ words, /** @type {string} */ from) => {
-        for (const x of [fire, long]) assert.ok(words.includes(x), `${from}: "${x}" in ${words.slice(0, 1500)}`); const [x, y, z] = wide; const door = line('§', x, y, z).split('§')[1]; assert.ok(words.includes(door) && /Dörr 1/i.test(words), `${from}: the door "${door}" in ${words.slice(0, 1500)}`); assert.ok(!/IFC[A-Z]|IfcLabel|#\d/.test(words), from + ': no code of the file: ' + words.slice(0, 1500));
+        for (const x of [fire, long]) holdsThat(words.includes(x), `${from}: "${x}" in ${words.slice(0, 1500)}`); const [x, y, z] = wide; const door = line('§', x, y, z).split('§')[1]; holdsThat(words.includes(door) && /Dörr 1/i.test(words), `${from}: the door "${door}" in ${words.slice(0, 1500)}`); holdsThat(!/IFC[A-Z]|IfcLabel|#\d/.test(words), from + ': no code of the file: ' + words.slice(0, 1500));
       };
       right(own, 'the app\'s own reading');
       // The server's own rows, which the person reads when the versions cannot be fetched.
@@ -89,13 +90,13 @@
       const rowOf = (/** @type {string} */ text) => /** @type {any} */ (Array.from(box().querySelectorAll('[data-cde-conflict-row]')).find((x) => said(x).includes(text))); const choose = (/** @type {string} */ text, /** @type {string} */ to) => { const row = rowOf(text); const pick = row && row.querySelector('dm-select'); assert.ok(pick, 'a choice for ' + text); pick.value = to; pick.dispatchEvent(new Event('change', { bubbles: true })); };
       choose('EI60', 'ours'); choose(mm(4250), 'theirs'); choose(mm(1100), 'ours'); const wrote = String(box().querySelector('[data-cde-merge-message]').value); log('the message as it stands: ' + short(wrote));
       const chosen = [t('cde.merge.said.cause.ours', { name: on('FireRating'), ours: 'EI30', theirs: 'EI90', side }), t('cde.merge.said.cause.theirs', { name: on('Length'), ours: mm(4250), theirs: mm(4100.5), side })];
-      const holds = (/** @type {string} */ words, /** @type {string} */ from) => { for (const x of ['Bredare dörr', t('cde.merge.said', { side }), ...chosen]) assert.ok(words.includes(x), `${from}: "${x}" in ${words}`); assert.ok(words.split('\n').some((x) => /Dörr 1/i.test(x) && x.includes(mm(1100)) && x.includes(mm(1000))), from + ': the door in ' + words); };
+      const holds = (/** @type {string} */ words, /** @type {string} */ from) => { for (const x of ['Bredare dörr', t('cde.merge.said', { side }), ...chosen]) holdsThat(words.includes(x), `${from}: "${x}" in ${words}`); holdsThat(words.split('\n').some((x) => /Dörr 1/i.test(x) && x.includes(mm(1100)) && x.includes(mm(1000))), from + ': the door in ' + words); };
       holds(wrote, 'before it is sent'); press(box().querySelector('[data-cde-merge-apply]'));
       assert.ok((await watched('the second')).includes('3'), 'version 3'); assert.ok(!box() && !panel().state.error, 'nothing left to settle' + at());
 
       const versions = await opencde.documentVersions(who.officer, [doc]); assert.equal(Number(versions[0].version_index), 3, short(versions));
       const last = await opencde.versionCommit(who.officer, doc, 3); log('the version\'s entry: ' + short(last, 2000)); holds(String(last.message), 'the version\'s message on the server');
-      const text = new TextDecoder().decode(await opencde.baseFile(who.officer, { documentId: doc, versionIndex: 3 })); assert.ok(text.includes("'FireRating',$,IFCLABEL('EI30')") && /'Length',\$,\$,4100\.5,/.test(text) && /'D1',2100\.,1100\.,/.test(text) && !text.includes('EI90'), 'each as chosen');
+      const text = new TextDecoder().decode(await opencde.baseFile(who.officer, { documentId: doc, versionIndex: 3 })); assert.ok(text.includes("'FireRating',$,IFCLABEL('EI30')") && /'Length',\$,\$,4100\.5,/.test(text) && /'D1',2100\.,1100\.,/.test(text) && !text.includes('EI90'), 'each as chosen'); assert.deepEqual(wrong, []);
       return navigator.userAgent.replace(/.* /, '');
     } finally {
       going = false; document.querySelectorAll('.dm-toast').forEach((x) => x.remove()); if (shell && shell.destroy) shell.destroy(); root.remove(); history.replaceState(null, '', location.pathname + location.search);
