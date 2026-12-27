@@ -55,6 +55,30 @@
       const ds = await s.house(); await s.mode('kontrollera', ds); await wait(2500); const ids = all('[data-check-open]').map((e) => e.getAttribute('data-check-open')); t.add({ state: 'kontroller/lista', ids });
       for (const id of ids) await t.tryIt(id, async () => { await s.until(() => D.require('tests/open-check').step(document, id), id, 8000); await wait(700); await t.note('kontroller/' + id, { menus: false, pic: id === ids[0] }); });
     });
+    /** The list of checks: how far a person has to scroll and how much there is to read to reach three common checks and three that are seldom used (P-3195). */
+    scene('kontrolista', async (/** @type {any} */ t) => {
+      const ds = await s.house(); await s.mode('kontrollera', ds); const every = await s.until(() => q('[data-checks-every]'), 'Alla kontroller', 20000); await wait(2500); if (!every.open) every.querySelector('summary').click(); await wait(600);
+      const pane = () => { let e = q('[data-checks-every]'); while (e && !(/auto|scroll/.test(getComputedStyle(e).overflowY) && e.clientHeight)) e = e.parentElement; return e; };
+      const group = (/** @type {string} */ g) => q(`[data-check-group="${g}"] [data-part="main"]`); const WANT = [['clash', 'model', 'krock'], ['rooms', 'model', 'rum'], ['compare', 'versions', 'jämför'], ['naming', 'names', 'namnr'], ['engine-compare', 'versions', 'motor'], ['plan-remarks', 'site', 'anm']];
+      const measure = () => {
+        const box = pane(); const high = box.clientHeight; const out = /** @type {any} */ ({ width: innerWidth, height: high, windows: Math.round(100 * box.scrollHeight / high) / 100, words: (q('[data-checks-every]').innerText.match(/[\p{L}\p{N}][\p{L}\p{N}\-.,:/%²³]*/gu) || []).length, inSight: C.count().words, checks: {} });
+        /** Scrolls until the thing is in sight, as little as is needed, and gives how many windows that was. */
+        const far = (/** @type {any} */ el) => { const r = el.getBoundingClientRect(); const b = box.getBoundingClientRect(); const d = r.bottom > b.top + high ? r.bottom - b.top - high : r.top < b.top ? r.top - b.top : 0; box.scrollTop += d; return Math.round(100 * Math.abs(d) / high) / 100; };
+        for (const [id, g, word] of WANT) {
+          const row = () => q(`[data-check-row="${id}"]`); box.scrollTop = 0; const x = /** @type {any} */ ({}); out.checks[id] = x;
+          if (row()) x.list = { presses: 1, windows: far(row()) }; else { const head = far(group(g)); group(g).click(); x.list = { presses: 2, windows: Math.round(100 * (head + far(row()))) / 100 }; group(g).click(); }
+          const field = q('[data-find-field]'); if (!field) continue;
+          box.scrollTop = 0; const at = far(field); const put = (/** @type {string} */ v) => { field.control.value = v; field.control.dispatchEvent(new Event('input', { bubbles: true })); };
+          put(word); x.field = { presses: 2, typed: word.length, windows: Math.round(100 * (at + (row() ? far(row()) : 99))) / 100, hits: all('[data-check-row]').length }; put('');
+        }
+        box.scrollTop = 0; return out;
+      };
+      const shot = async (/** @type {string} */ label, /** @type {any} */ o = {}) => { const sizes = /** @type {any} */ ({}); await s.shot(label, { show: o.show, before: () => { if (!o.plain) sizes[innerWidth] = measure(); } }); if (!o.plain) t.add({ state: label, sizes }); };
+      const show = '[data-checks-every]'; await shot('vikt', { show });
+      await D.require('data/ifc-validation').record(ds.id, 'topology', { state: 'warn', count: 2 }); await wait(900); await shot('fynd', { show });
+      const field = q('[data-find-field]'); if (!field) return; const put = async (/** @type {string} */ v) => { field.control.value = v; field.control.dispatchEvent(new Event('input', { bubbles: true })); await wait(300); };
+      await put('krock'); await shot('sok', { show, plain: true }); await put('altan'); await shot('inga', { show, plain: true });
+    }, { widths: [390] });
     scene('analys', async (/** @type {any} */ t) => {
       await s.mode('analysera', await s.table()); await walk(t, 'analysera/tabell'); await s.mode('analysera', await s.house()); await wait(2000); await walk(t, 'analysera/modell');
       await s.mode('analysera', await map()); await walk(t, 'analysera/ytor');
