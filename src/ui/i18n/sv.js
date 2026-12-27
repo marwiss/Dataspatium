@@ -28182,7 +28182,7 @@
     'ai.baseUrl': 'Adress',
     'ai.model': 'Modell',
     'ai.key': 'API-nyckel',
-    'ai.key.hint': 'Skrivs in men visas aldrig. Lämna tomt för att behålla nyckeln; en lokal modell behöver ingen.',
+    'ai.key.hint': 'Skrivs in men visas aldrig. Lämna tomt för att behålla nyckeln. Byter du adress måste du skriva den på nytt. En lokal modell behöver ingen.',
     'ai.key.kept': '(nyckeln finns; lämna tomt för att behålla)',
     'ai.key.missing': '{name} saknar nyckel. Lägg till den under Leverantörer.',
     'ai.injection.badge': '{n} misstänkta texter',
