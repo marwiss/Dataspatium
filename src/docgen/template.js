@@ -184,16 +184,18 @@
      * A picture from an image dataset as PNG, scaled to the requested width (default: at most 720 px). The context
      * dataset is searched first, then every other dataset of kind images; the stored preview is used.
      */
-    async function resolveImage(spec, ctx) {
+    async function findImage(spec, ctx) {
       const dsFiles = D.require('data/dataset-files');
       const candidates = [];
       if (ctx && ctx._datasetId) candidates.push(ctx._datasetId);
       for (const d of await datasets.list()) if (d.kind === 'images' && !candidates.includes(d.id)) candidates.push(d.id);
-      let file = null;
       for (const id of candidates) {
-        try { file = (await dsFiles.read(id, spec.name, 'preview')) || (await dsFiles.read(id, spec.name, 'original')); } catch (_err) { file = null; }
-        if (file) break;
+        try { const file = (await dsFiles.read(id, spec.name, 'preview')) || (await dsFiles.read(id, spec.name, 'original')); if (file) return { file, id }; } catch (_err) { /* the next */ }
       }
+      return null;
+    }
+    async function resolveImage(spec, ctx) {
+      const found = await findImage(spec, ctx); const file = found && found.file;
       if (!file) return { error: D.t('doc.err.image.missing', { name: spec.name }), caption: spec.name };
       try {
         const bitmap = await createImageBitmap(new Blob([file.bytes], { type: file.type }));
@@ -208,6 +210,14 @@
       } catch (err) { return { error: D.t('doc.err.image.render', { name: spec.name, message: (err && err.message) || err }), caption: spec.name }; }
     }
 
+    /** What a tag reads of another dataset than the document's own, in words for the person, or ''. @param {any} spec @param {any} ctx */
+    async function awayOf(spec, ctx) {
+      const own = ctx._ownId || ctx._datasetId; const all = await datasets.list();
+      const chart = spec.image || spec.own ? null : (await charts.list()).find((c) => c.name === spec.name); const image = spec.image ? await findImage(spec, ctx) : null;
+      const id = chart ? chart.datasetId : image ? image.id : spec.own ? (all.find((d) => d.name === spec.name || d.shortName === spec.name) || {}).id : null;
+      if (!id || id === own) return '';
+      const ds = all.find((d) => d.id === id); return ds && ds.name !== spec.name ? `${ds.name} (${spec.name})` : spec.name;
+    }
     /** Refuses a template that cannot be read, such as one with a section that is never closed. @param {string} body */
     async function parsed(body) { const M = await ensureMustache(); try { return M.parse(String(body)); } catch (err) { throw new Error(D.t('doc.err.template', { message: (err && err.message) || err })); } }
     /**
@@ -251,7 +261,13 @@
       const specs = tableSpecs.map(parseTableSpec); const captions = specs.map((s) => s.rubrik).join('\n');
       try { for (const s of specs) if (s.rubrik.includes('{{')) s.rubrik = M.render(s.rubrik, ctx).split(BREAK).join(' ').replace(/\s+/g, ' ').trim(); } catch (err) { throw new Error(D.t('doc.err.template', { message: (err && err.message) || err })); }
       const tables = []; for (const spec of specs) tables.push(await resolveTable(spec, ctx));
-      const images = given.slice(); for (const spec of chartSpecs) images.push(spec.image ? await resolveImage(spec, ctx) : spec.own ? await resolveOwn(spec, ctx) : await resolveChart(spec, ctx));
+      // A template from somebody else reads other datasets only when the person has said yes (docgen/generate).
+      if (ctx && ctx._others) {
+        for (const spec of chartSpecs) spec.away = await awayOf(spec, ctx);
+        const away = Array.from(new Set(chartSpecs.map((s) => s.away).filter(Boolean)));
+        if (away.length && await ctx._others(away)) for (const spec of chartSpecs) spec.away = '';
+      }
+      const images = given.slice(); for (const spec of chartSpecs) images.push(spec.away ? { error: D.t('doc.err.others', { name: spec.name }), caption: spec.name } : spec.image ? await resolveImage(spec, ctx) : spec.own ? await resolveOwn(spec, ctx) : await resolveChart(spec, ctx));
       const unknown = unknownTags(await parsed(text + '\n' + captions), ctx);
       let rendered;
       try { rendered = M.render(text, ctx, {}, { escape: ctx && ctx._raw ? asText : (/** @type {any} */ s) => String(s) }); } catch (err) { throw new Error(D.t('doc.err.template', { message: (err && err.message) || err })); }

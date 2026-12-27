@@ -44,6 +44,12 @@
         state.doc = Object.assign({}, tpl); state.dirty = false; render();
       }
 
+      /** Whether a template from somebody else reads other datasets, once the person has answered, with a way to be asked again. @param {any} doc */
+      function answerOf(doc) {
+        const kept = doc.id && state.templates.find((x) => x.id === doc.id); if (!kept || !kept.received || typeof kept.others !== 'boolean') return null;
+        return h('div', { class: 'dm-row-wrap', 'data-doc-others': kept.others ? 'yes' : 'no' }, h('p', { class: 'dm-help', text: t(kept.others ? 'doc.others.on' : 'doc.others.off') }),
+          basic.button({ label: t('doc.others.again'), title: t('tip.doc.others.again'), size: 'sm', variant: 'ghost', onClick: () => documents.others(doc.id, undefined) }));
+      }
       function render() {
         if (!state.doc) { replace(el, h('p', { class: 'dm-help', text: t('common.loading') })); return; }
         const doc = state.doc;
@@ -74,6 +80,7 @@
         replace(el,
           h('div', { class: 'dm-form-grid' }, sel, nameInput),
           doc.description ? h('p', { class: 'dm-help', text: doc.description }) : null,
+          answerOf(doc),
           h('div', { class: 'dm-row-wrap' },
             basic.button({ title: t('tip.doc.save'), label: doc.builtin ? t('doc.save.copy') : t('doc.save'), icon: 'save', onClick: () => saveTemplate(false) }),
             !doc.builtin ? basic.button({ title: t('tip.doc.copy'), label: t('doc.save.copy'), icon: 'copy', variant: 'ghost', onClick: () => saveTemplate(true) }) : null,
