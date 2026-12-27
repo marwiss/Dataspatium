@@ -50,7 +50,11 @@
     g.say('it was: ' + JSON.stringify(cols) + ' ' + JSON.stringify(was)); assert.deepEqual(wrong, []); return 'ok';
   }, 400000);
   step('En tabell med bara rubriker', async (assert, g) => { const ds = await has(g, 'a;b\n', 'tom.csv', 'Tom'); assert.equal(ds.rowCount, 0); assert.deepEqual(await every(g, ds), []); return 'ok'; }, 200000);
-  step('En modell: alla format utan R och Python', async (assert, g) => { const ds = await has(g, D.require('tests/fixtures/drawing-house').ifcText({}), 'hus.ifc', 'Kvarnen'); assert.deepEqual(await every(g, ds), []); return 'ok'; }, 900000);
+  step('En modell: alla format utan R och Python', async (assert, g) => { const ds = await has(g, D.require('tests/fixtures/drawing-house').ifcText({}), 'hus.ifc', 'Kvarnen'); const wrong = await every(g, ds);
+    // The house stands on no map and has no control plan: these three are refused, each saying what is missing.
+    const told = { 'model-cityjson': /saknar georeferens.*Rita/, 'model-byggnad': /saknar georeferens.*Rita/, 'model-control-plan': /ingen kontrollplan/ }; for (const [id, re] of Object.entries(told)) assert.ok(wrong.some((/** @type {string} */ x) => x.startsWith(id + ':') && re.test(x)), id + ' says what it lacks: ' + wrong.join(' | '));
+    assert.deepEqual(wrong.filter((/** @type {string} */ x) => !(x.split(':')[0] in told)), []); return 'ok';
+  }, 900000);
   step('En detaljplan: alla format', async (assert, g) => {
     await D.ensure(['recipes', 'bearbeta', 'raster', 'plan', 'export', 'import']); const sheet = D.require('tests/fixtures/plan-sheet'); const poly = (/** @type {number[]} */ ...b) => ({ type: 'Polygon', coordinates: [sheet.ring(.../** @type {[number, number, number, number]} */ (b)).map((/** @type {number[]} */ [e, n]) => sheet.lonLat(e, n))] });
     const edit = D.require('data/plan-edit'); const ds = await D.require('data/plan-new').createDetailed({ name: 'Kvarteret Gången', kommunkod: '1880', beteckning: 'DP 2026:9', syfte: 'Bostäder' }); w.at.made.push(ds.id);
