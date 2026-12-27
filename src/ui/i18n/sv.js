@@ -840,7 +840,6 @@
     'tip.folder.load': 'Lägger till det i mappen som saknas här; det som redan finns ändras inte',
     'tip.folder.disconnect': 'Filerna i mappen finns kvar; appen slutar spara dit',
     'tip.list.save': 'Själva sökningen, som ger dagens träffar när den körs igen',
-    'tip.fraga.new': 'Börjar om med en datamängd som finns',
     'tip.hits.save': 'Träffarna som de är nu, som en egen tabell',
     'tip.open.sql': 'Frågan som SQL, där den kan ändras och köras',
     'tip.where.group': 'Villkor inom parentes, så att och kan blandas med eller',
