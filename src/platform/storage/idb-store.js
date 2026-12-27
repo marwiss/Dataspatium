@@ -241,7 +241,7 @@
       const chunks = [];
       // A chunk that is gone by the time it is read means the file was removed or replaced meanwhile: it is asked for again.
       for (const key of keys) { const c = await d.blobs.get(key); if (!c) return undefined; chunks.push(c); }
-      chunks.sort((a, b) => a.index - b.index);
+      chunks.sort((a, b) => a.index - b.index); marked(chunks[0].data, SEALED, OPEN);
       if (chunks.length === 1) return chunks[0].data;
       const total = chunks.reduce((s, c) => s + c.data.byteLength, 0);
       const out = new Uint8Array(total);
@@ -251,21 +251,31 @@
       return out.buffer;
     }
     // ---- steps: what a dataset has got since its file was written (P-900) ----
+    /** How a SQLite file begins, and how one does that must not be read without what stands beside it (P-3179): any other reader says that it is no database. */
+    const OPEN = 'SQLite format 3\0'; const SEALED = 'Dataspatium +rad'; // 16 characters both
+    /** Changes one beginning of a file for another. @param {ArrayBuffer} buffer @param {string} from @param {string} to @returns {boolean} whether it began so */
+    function marked(buffer, from, to) {
+      const b = new Uint8Array(buffer, 0, Math.min(16, buffer.byteLength)); if (b.length < 16 || String.fromCharCode(...b) !== from) return false;
+      for (let i = 0; i < 16; i++) b[i] = to.charCodeAt(i); return true;
+    }
     const stepsOf = (id) => 'ds:' + id + ':steps';
     /** What tells one writing from another. The numbers of the steps begin again when the file has them all. */
     const stamp = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
     /**
      * Write what has been done to a dataset since its file was, with its record, in one go. Nothing is written when the record is not the
      * one these steps go on from: another tab has saved since. @param {string} id @param {string} was its record's time before
-     * @param {any} record @param {any[]} steps @returns {Promise<number>} the number of the last one, or 0
+     * @param {any} record @param {any[]} steps
+     * @param {boolean} [seal] a version of the app from before 0.8.5 opens the file without these steps and would write over what they say: the file is
+     *   marked so that it cannot open it at all until the steps are in it (sealed) @returns {Promise<number>} the number of the last one, or 0
      */
-    async function addSteps(id, was, record, steps) {
+    async function addSteps(id, was, record, steps, seal) {
       const d = await open();
       return d.transaction('rw', d.datasets, d.blobs, async () => {
         const now = await d.datasets.get(id);
         if (!now || stampOf(now) !== was) return 0;
         let n = Math.max(0, ...(await d.blobs.where('parent').equals(stepsOf(id)).toArray()).map((x) => x.index));
         for (const data of steps) { n += 1; await d.blobs.put({ key: `${stepsOf(id)}:${n}`, parent: stepsOf(id), index: n, data, stamp: stamp() }); }
+        if (seal && steps.length) { const at = await d.blobs.get(atOf('ds:' + id)); const first = await d.blobs.get(`${at ? at.data : 'ds:' + id}:0`); if (first && marked(first.data, OPEN, SEALED)) await d.blobs.put(first); }
         await d.datasets.put(record);
         return n;
       });

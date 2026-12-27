@@ -237,7 +237,7 @@
     /** @param {string} id @param {string} opId @param {Record<string, any>} params @param {any} options */
     async function applyNow(id, opId, params, options) {
       if (options.logAction !== 'undo') tier.guard('op:' + opId);
-      const op = ops.get(opId);
+      const op = ops.get(opId); const later = () => (D.has('data/tables-later') ? D.require('data/tables-later') : null);
       // A place is read from two columns: the same one for both gives places that are nowhere.
       const [x, y] = [params.xColumn || params.lonColumn, params.yColumn || params.latColumn];
       if (x && x === y) throw new Error(D.t('op.err.same.column', { name: x }));
@@ -265,7 +265,9 @@
         pushUndo(id, undoEntry);
         if (!options.redo) redoStacks.delete(id);
       };
-      if (!op.byRows) await hold();
+      // A model's tables that nobody has compared with its file yet are compared before they are kept, or changed by hand.
+      const proved = async () => { if (later()) await later().now(id); };
+      if (!op.byRows) { await proved(); await hold(); }
       // A step that failed changed nothing, so there is nothing to undo.
       const forget = () => { const stack = undoStacks.get(id); if (stack && undoEntry && stack[stack.length - 1] === undoEntry) stack.pop(); };
       // After the snapshot (export reopens the connection): operations that need other datasets attach them here.
@@ -273,7 +275,7 @@
       let result; let tied = false; let told = /** @type {any} */ (null); const facts = JSON.stringify(handle.meta.model === undefined ? null : handle.meta.model);
       // A step that knows its rows changes them alone, and is taken back by them (P-3179); else, or when that does not hold, the whole file is kept first.
       let rows = op.byRows && op.byRows(ctx) ? await datasets.follow(handle) : null;
-      if (op.byRows && !rows) await hold();
+      if (op.byRows && !rows) { await proved(); await hold(); }
       try {
         for (;;) {
           try {
@@ -287,7 +289,7 @@
             try { await handle.engine.run('rollback to dm_op'); await handle.engine.run('release dm_op'); } catch (_e) { /* ignore */ }
             if (!rows || !err || /** @type {any} */ (err).code !== 'part' || op.byRows(ctx)) { forget(); throw err; }
             rows.done(); rows = null; if (facts !== 'null') handle.meta.model = JSON.parse(facts);
-            await hold();
+            await proved(); await hold();
           }
         }
         if (ctx.columnsChanged) await datasets.writeColumns(handle, ctx.columns);
@@ -299,7 +301,7 @@
         tied = await datasets.tieHandle(handle, (JSON.stringify(params).match(/\bds_[a-z0-9]{8,}\b/g) || []).concat(ctx.readFrom || []));
         await datasets.refreshCounts(handle);
         // With the log's own row among them.
-        if (rows) await hold(((await rows.changes()) || told).back);
+        if (rows) { const { back } = (await rows.changes()) || told; await hold(back); later().begin(id, back); } else if (op.byRows && later()) later().forget(id);
       } finally { if (rows) rows.done(); }
       datasets.scheduleSave(id);
       // The list of datasets is what tells whom the data belongs to, so a new tie is there at once.
@@ -411,6 +413,7 @@
         // The rows are laid all or none: a file that is another than the one the step made is left as it is.
         if (/DM_PATCH/.test(String(err && /** @type {any} */ (err).message))) { D.log('recipes', 'a step held as rows does not fit', err); throw Object.assign(new Error(D.t('recipe.err.undo.file')), { cause: err }); } throw err;
       } finally { if (rows) rows.done(); }
+      if (back.patch && D.has('data/tables-later')) D.require('data/tables-later').begin(id, back.patch);
       return back;
     }
     /** The whole dataset as it was before a step that is held as rows, made from what stands now by taking back what came after it. @param {string} id @param {any} entry @returns {Promise<ArrayBuffer>} */
@@ -442,7 +445,7 @@
         const now = await (await datasets.ensureOpen(id)).engine.export();
         const back = /** @type {any} */ ({ bytes: now, label: entry.label });
         if (entry.secret) back.after = true;
-        await datasets.replaceBytes(id, bytes, { action: 'undo', description: D.t('recipe.undo.prefix', { label: entry.label }) });
+        await datasets.replaceBytes(id, bytes, { action: 'undo', description: D.t('recipe.undo.prefix', { label: entry.label }) }); if (D.has('data/tables-later')) D.require('data/tables-later').forget(id);
         await sourceBack(id, entry, back);
         redo.push(back);
       }
@@ -464,7 +467,7 @@
         const back = /** @type {any} */ ({ bytes: await (await datasets.ensureOpen(id)).engine.export(), label: entry.label });
         if (entry.after) back.secret = true;
         pushUndo(id, back);
-        await datasets.replaceBytes(id, bytes, { action: 'redo', description: D.t('recipe.redo.prefix', { label: entry.label }) });
+        await datasets.replaceBytes(id, bytes, { action: 'redo', description: D.t('recipe.redo.prefix', { label: entry.label }) }); if (D.has('data/tables-later')) D.require('data/tables-later').forget(id);
         await sourceBack(id, entry, back);
       }
       return entry.label;

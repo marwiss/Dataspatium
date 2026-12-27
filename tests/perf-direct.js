@@ -31,7 +31,7 @@
 
   if (SIZE) test(`perf direct: one change in a model of ${SIZE}`, async (assert) => {
     await D.ensure(['model', 'draw', 'import', 'engines']); const importer = D.require('io/import'); const { bridge } = D.require('data/python-bridge'); const ops = D.require('data/ifc-ops'); const recipes = D.require('data/recipes');
-    const draw = D.require('viz/model-draw'); const model = D.require('data/model'); const idb = D.require('platform/storage/idb'); const undo = D.require('data/undo-keep'); const { SqliteEngine } = D.require('engines/sqlite'); const failed = /** @type {string[]} */ ([]);
+    const draw = D.require('viz/model-draw'); const model = D.require('data/model'); const idb = D.require('platform/storage/idb'); const undo = D.require('data/undo-keep'); const later = D.require('data/tables-later'); const { SqliteEngine } = D.require('engines/sqlite'); const failed = /** @type {string[]} */ ([]);
     const ends = [follow(bridge, 'runIfcChangeset', 'Python och överföring'), follow(bridge, 'give', 'varav filen till Python'), follow(bridge, 'takeIfc', 'varav filen från Python'), follow(model, 'original', 'filen ur datamängden'), follow(D.require('platform/digest'), 'sha256Hex', 'kontrollsumma'),
       follow(D.require('data/ifc-step'), 'tables', 'IFC till tabeller'), follow(SqliteEngine.prototype, 'export', 'hela databasen ut'), follow(idb, 'saveBlob', 'skriva till lagringen'), follow(undo, 'keep', 'Ångra bredvid'), follow(D.require('data/model-part'), 'mend', 'bara raderna'), follow(SqliteEngine.prototype, 'mendFile', 'varav filen i datamängden'), follow(idb, 'addSteps', 'raderna till lagringen')];
     /** @param {string} name @param {() => Promise<any>} work */
@@ -39,7 +39,8 @@
     // Not by bridge.run, which lets go of the model that a preview left open.
     const ask = (/** @type {string} */ code) => bridge.ifcJob(() => bridge.engine.evalJson(code), { models: true });
     const heap = async () => { if (bridge.modelsOpen) return Math.round(await ask('__import__("json").dumps(__import__("pyodide_js")._module.HEAPU8.length)') / 1e6); const r = await bridge.run('import pyodide_js\nfor name, n in (("HEAP8", 1), ("HEAPU8", 1)):\n    try:\n        print(round(getattr(pyodide_js._module, name).length * n / 1e6))\n        break\n    except Exception:\n        pass'); return r.entries.filter((/** @type {any} */ e) => e.kind === 'stdout').map((/** @type {any} */ e) => e.text).join('').trim(); };
-    let id = '';
+    let id = ''; const rest = later.restFor(1e9); // The comparison of the tables with the file is timed by itself.
+    const compared = async (/** @type {string} */ name) => { const got = await timed(name, () => later.now(id)); log(`${name}: ${JSON.stringify(got)}`); if (!got || !got.same) failed.push(name + ': not the same'); };
     try {
       const of = SIZE >= 100 ? `anläggning ${SIZE} MB` : `kvarteret ${SIZE}`; /** @type {any[]} */ let blob;
       if (SIZE >= 100) { const f = D.require('tests/fixtures/facility'); blob = f.many(await f.road(), SIZE).parts; } else blob = [D.require('tests/perf-block').blockText(SIZE)];
@@ -58,14 +59,14 @@
       };
       await timed(`${of}: rita modellen`, () => draw.meshesOf(id));
       await one('första ändringen, en text', text()); for (let k = 0; k < ROUNDS; k++) { await one('nästa ändring, en text', text()); await one('nästa ändring, en höjd', form()); if (SIZE < 100) { await one('nästa ändring, en ny vägg', wall(k)); await one('nästa ändring, en flytt', [{ tool: 'transform_elements', ids: [all[at++]], dx: 0, dy: 0.1, dz: 0 }]); await one('nästa ändring, en borttagning', [{ tool: 'delete_elements', ids: [all[at++]], confirm: true }]); } }
-      for (let k = 0; k < Math.min(2, ROUNDS); k++) { await one('godkänd ändring, en höjd', form(), true); await one('första ändringen efter ett godkännande', text()); }
-      if (ROUNDS) { const mark = recipes.undoMark(id); log(`${of}: Ångra håller ${mark && mark.patch ? 'rader' : 'hela filen'}`); await timed(`${of}: ångra`, () => recipes.undo(id)); await timed(`${of}: ångra: spara`, () => datasets.saveNow(id)); await timed(`${of}: gör om`, () => recipes.redo(id)); }
+      for (let k = 0; k < Math.min(2, ROUNDS); k++) { await one('godkänd ändring, en höjd', form(), true); await one('första ändringen efter ett godkännande', text()); await compared(`${of}: jämför tabellerna med filen`); }
+      if (ROUNDS) { const mark = recipes.undoMark(id); log(`${of}: Ångra håller ${mark && mark.patch ? 'rader' : 'hela filen'}`); await timed(`${of}: ångra`, () => recipes.undo(id)); await timed(`${of}: ångra: spara`, () => datasets.flushSaves()); await timed(`${of}: gör om`, () => recipes.redo(id)); await compared(`${of}: jämför tabellerna efter gör om`); await timed(`${of}: raderna in i filen`, () => datasets.saveWhole(id)); }
       // The changed part alone: the wall with its openings and what it is written with, read, drawn and made tables of by itself.
       if (SIZE < 100) {
         const part = partOf(new TextDecoder('latin1').decode((await model.original(id)).bytes), [all[at], all[at + 1]]); log(`${of}: bara delen: ${part.length} byte`);
       for (let k = 0; k < 3; k++) { await timed(`${of}: bara delen: geometrin`, () => D.require('engines/ifc').meshes(part.slice())); await timed(`${of}: bara delen: tabellerna`, () => D.require('data/ifc-step').tables(part.slice(), { onRows: async () => {} })); }
       }
-    } finally { for (const end of ends) end(); ops.forgetPreview(); if (id) await datasets.remove(id).catch(() => {}); draw.clearCache(); }
+    } finally { later.restFor(rest); for (const end of ends) end(); ops.forgetPreview(); if (id) await datasets.remove(id).catch(() => {}); draw.clearCache(); }
     assert.deepEqual([lost, failed], [[], []], 'every step ended with an answer'); return 'measured';
   }, 5400000, { serial: true });
 })();

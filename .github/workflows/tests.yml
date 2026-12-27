@@ -34,6 +34,8 @@
 # With [before=<full hash>] each of these is measured twice in turn at that commit and now, on the same machine.
 # One with [zip] makes the release's ZIP of the commit (tools/release_zip.py), unpacks it and runs the whole suite out of it from file:// in both
 # browsers; the archive is the run's artifact and its SHA-256 is in the log (P-2340). No secrets are used, and no course files.
+# One with [core-changes] does every change set of the core's own tests in the app too, at the core's commit that the app holds: the tables mended by the rows
+# against those of the whole file, taken back and made again (tools/core-changes/suite.py; IfcOpenShell is LGPL-3.0-or-later and only a tool there).
 # One with [localhost-python] has tests/python.test.js from a web server too, with Python, in Edge (P-2836); prov/samlad always has it.
 name: Tests
 on:
@@ -426,6 +428,52 @@ jobs:
           } > >(tee "$RUNNER_TEMP/result.txt")
           sleep 1
           { echo '```'; grep -E '^  (ok|FAIL)|DATASPATIUM-TESTS|FAIL \||OK \||PASS \||cdetasks|cdehomes|cdehistory|=====' "$RUNNER_TEMP/result.txt" | cut -c1-900 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+  # Every change set of ifc-model-ops's own tests done by the app too: the tables mended by their rows against the whole file's (tools/core-changes/suite.py).
+  core-changes:
+    if: startsWith(github.ref, 'refs/heads/prov/') && contains(github.event.head_commit.message, '[core-changes]')
+    name: the core's change sets in the app ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: core
+        name: The commit the app holds
+        run: |
+          commit=$(grep -oE "commit: '[0-9a-f]{40}'" src/data/python-bridge.js | head -1 | grep -oE '[0-9a-f]{40}')
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: marwiss/IFC-Model-Ops
+          ref: ${{ steps.core.outputs.commit }}
+          path: core
+          persist-credentials: false
+      - name: IfcOpenShell and pytest
+        run: |
+          python3 -m venv "$RUNNER_TEMP/drivers"
+          "$RUNNER_TEMP/drivers/bin/pip" install --quiet --only-binary :all: ifcopenshell==0.9.0.post1 pytest pytest-xdist
+      - name: Run
+        env:
+          PART: ${{ matrix.part }}
+          CORE_CHANGES: ${{ runner.temp }}/core-changes
+        run: |
+          app=$PWD; cd core; code=0
+          # Every sixth of the test files, by size, so that the parts take about as long.
+          mapfile -t files < <(ls -S tests/test_*.py | awk -v p="$PART" '(NR - 1) % 6 == p')
+          PYTHONPATH="$app/tools/core-changes" "$RUNNER_TEMP/drivers/bin/python" -m pytest -q -n auto --dist loadfile -p suite "${files[@]}" > "$RUNNER_TEMP/tests.txt" 2>&1 || code=$?
+          tail -30 "$RUNNER_TEMP/tests.txt" | cut -c1-600
+          python3 -I "$app/tools/core-changes/suite.py" "$CORE_CHANGES" > "$RUNNER_TEMP/result.txt" || code=1
+          cat "$RUNNER_TEMP/result.txt"
+          { echo '```'; cat "$RUNNER_TEMP/result.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $code
   # How large a model the server changes and checks (P-2108), a machine for each size.
   dataregium-large:
