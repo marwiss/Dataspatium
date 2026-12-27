@@ -42,7 +42,7 @@
   });
   step('Kartlager, dokument och IDS', async (assert, g) => {
     const l = await wells(g, w.at.made, 'Brunnarna'); await open(g, l); await waitFor(() => g.seen('[data-kindcheck-finding]').length, 15000, 'the findings; ' + g.read()); g.say('layer: ' + g.read() + ' || ' + g.names('.dm-center').join(' | ')); const f = g.seen('[data-kindcheck-finding]')[0]; if (f) { await g.reach(f); await wait(300); g.say('a finding: ' + g.read('.dm-right')); }
-    const d = await has(g, w.at.made, 'Kontroll av taket.\n\nTaket läcker.\n', 'besiktning.txt', 'Besiktningen'); await open(g, d); g.say('document: ' + g.read() + ' || right: ' + g.read('.dm-right'));
+    const d = await has(g, w.at.made, 'Kontroll av taket.\n\nTaket läcker.\n', 'besiktning.txt', 'Besiktningen', { format: 'documents' }); await open(g, d); g.say('document: ' + g.read() + ' || right: ' + g.read('.dm-right'));
     await has(g, w.at.made, ifc({ walls: 3, doors: 1 }), 'hus.ifc', 'Kontrollhuset', { format: 'model' }); const i = await has(g, w.at.made, IDS, 'krav.ids', 'Kraven'); await open(g, i); g.say('IDS: ' + g.read() + ' || ' + g.names('.dm-center').join(' | ')); assert.ok(g.seen('[data-kontrollera-ids-run]').length); return 'ok';
   });
   step('En modell: frågorna, listan, tre valda, ett fynd', async (assert, g) => {

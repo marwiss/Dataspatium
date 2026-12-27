@@ -43,7 +43,7 @@
     typed(await cell(g, 0, 0), 'Köket'); key(g.seen('.dm-cell-editor')[0], 'Enter'); await wait(500); assert.ok(/^Köket/.test(rows(g)[0]), rows(g)[0]); await g.press(t('common.undo')); await wait(500); g.say('undone: ' + rows(g)[0]); await g.press(t('viewbar.redo')); await wait(500); assert.ok(/^Köket/.test(rows(g)[0]), rows(g)[0]); return rows(g)[0];
   });
   step('Ny rad, Ta bort raden, urvalet', async (assert, g) => {
-    const a = await has(g, w.at.made, ROOMS, 'rum3.csv', 'Raderna'); await open(g, a); await g.press(t('bearbeta.row.add')); await wait(600); g.say('added: ' + rows(g).join(' ; ') + ' || ' + g.read('.dm-toast')); assert.equal(rows(g).length, 7); await g.press(t('bearbeta.row.delete')); await wait(600); assert.equal(rows(g).length, 6); g.say('taken away: ' + g.read('.dm-toast'));
+    const a = await has(g, w.at.made, ROOMS, 'rum3.csv', 'Raderna'); await open(g, a); await g.press(t('bearbeta.row.add')); await waitFor(() => rows(g).length === 7, 10000, 'the row added'); g.say('added: ' + rows(g).join(' ; ') + ' || ' + g.read('.dm-toast')); assert.equal(rows(g).length, 7); await g.press(t('bearbeta.row.delete')); await waitFor(() => rows(g).length === 6, 10000, 'the row taken away'); g.say('taken away: ' + g.read('.dm-toast'));
     await filter(g, 'plan 2'); await g.reach(() => g.seen('[data-view-menu="data"] button')[0]); await wait(300); g.say('Data: ' + g.names('.dm-menu').join(' | ')); await g.press(t('selection.use')); await wait(400); g.say(g.read('.dm-toast')); assert.equal(D.require('data/selection').get().rowids.length, 3); return 'ok';
   });
   step('Åtgärder: söka, trimma, dela, räkna ihop, koppla', async (assert, g) => {
@@ -114,4 +114,15 @@
     assert.equal(getComputedStyle(table).display, 'table', 'wide'); dialog.style.width = '358px'; await wait(200); assert.ok(box.scrollWidth <= box.clientWidth + 1, `${box.scrollWidth} in ${box.clientWidth}`);
     const edge = box.getBoundingClientRect().right; const out = Array.from(table.querySelectorAll('td, td *')).filter((/** @type {any} */ x) => x.getBoundingClientRect().right > edge + 1); assert.deepEqual(out.map((/** @type {any} */ x) => x.textContent), [], 'nothing beside it'); assert.ok(/2/.test(table.textContent)); await shut(g);
   }), 60000);
+  test('bearbeta: the rows stand while they are read again, take no writing meanwhile, and then are the new ones in their order', async (assert) => {
+    const el = /** @type {any} */ (document.createElement('dm-table')); el.style.cssText = 'position:fixed;left:0;top:0;width:500px;height:300px;'; el.editable = true; document.body.append(el);
+    const columns = [{ key: 'a', label: 'a', type: 'text' }]; const seen = () => Array.from(el.querySelectorAll('.dm-tr')).map((/** @type {any} */ x) => x.querySelector('.dm-td:not(.dm-rownum)').textContent);
+    try {
+      el.setData({ columns, rowCount: 3, rowProvider: async () => [['1'], ['2'], ['3']] }); await waitFor(() => seen().length === 3, 3000, 'the rows'); let come = /** @type {any} */ (null);
+      el.updateData({ columns: [{ key: 'a', label: 'a', type: 'text' }], rowCount: 4, rowProvider: () => new Promise((f) => { come = f; }) }); await wait(100); assert.deepEqual(seen(), ['1', '2', '3'], 'as they were until then');
+      el.querySelector('.dm-tr .dm-td:not(.dm-rownum)').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); assert.equal(el.querySelector('.dm-cell-editor'), null, 'nothing written in a row on its way out');
+      come([['1'], ['två'], ['3'], ['4']]); await waitFor(() => seen().length === 4, 3000, 'the new ones'); assert.deepEqual(seen(), ['1', 'två', '3', '4']);
+      el.updateData({ rowCount: 1, rowProvider: async () => [['ny']] }); await waitFor(() => seen().join() === 'ny', 3000, 'fewer: ' + seen()); el.updateData({ columns: [{ key: 'b', label: 'b', type: 'text' }], rowCount: 1, rowProvider: () => new Promise(() => {}) }); assert.deepEqual(seen(), [], 'other columns: not the old values under new headings');
+    } finally { el.remove(); }
+  }, 20000);
 })();
