@@ -31,8 +31,8 @@
     const { bridge } = D.require('data/python-bridge'); const datasets = D.require('data/datasets'); const recipes = D.require('data/recipes'); const model = D.require('data/model'); const importer = D.require('io/import');
     await bridge.start(); await bridge.ensurePackages(['ifcopenshell']);
     const out = async (/** @type {string} */ code) => { const r = await bridge.run(code); const said = r.entries.filter((/** @type {any} */ e) => e.kind === 'stdout').map((/** @type {any} */ e) => e.text).join('').trim(); if (!said) throw new Error('Python: ' + r.entries.map((/** @type {any} */ e) => e.text || '').join(' ').slice(-500)); return said; };
-    // The rows of the check without their numbers: a new fault is one that the house did not have.
-    const valid = async (/** @type {Uint8Array} */ bytes) => { await bridge.writeFile('/tmp/facit.ifc', bytes.slice()); return JSON.parse(await out('import ifcopenshell, ifcopenshell.validate as V, json, re\nl = V.json_logger()\nV.validate(ifcopenshell.open("/tmp/facit.ifc"), l)\nprint(json.dumps(sorted(re.sub(r"#\\d+", "#", str(s.get("message")) + " " + str(s.get("instance"))) for s in l.statements)))')); };
+    // The rows of the check without their numbers: a new fault is one that the house did not have. The file is held for as long as its rows are told.
+    const valid = async (/** @type {Uint8Array} */ bytes) => { await bridge.writeFile('/tmp/facit.ifc', bytes.slice()); return JSON.parse(await out('import ifcopenshell, ifcopenshell.validate as V, json, re\nl = V.json_logger()\nf = ifcopenshell.open("/tmp/facit.ifc")\nV.validate(f, l)\nprint(json.dumps(sorted(re.sub(r"#\\d+", "#", str(s.get("message")) + " " + str(s.get("instance"))) for s in l.statements)))')); };
     const made = /** @type {string[]} */ ([]); const faults = /** @type {string[]} */ ([]); const others = /** @type {string[]} */ ([]); const spoiled = /** @type {string[]} */ ([]); let wrong = 0; let held = 0;
     try {
       const houses = /** @type {Record<string, any>} */ ({}); const load = async (/** @type {string} */ which) => {
