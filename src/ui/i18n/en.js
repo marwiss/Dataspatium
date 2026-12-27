@@ -2601,6 +2601,7 @@
     'viz.count': '{n} {n|chart|charts}',
     'viz.gallery': 'Gallery',
     'viz.gallery.empty': 'No saved charts yet. Select a dataset and create a new chart.',
+    'viz.gallery.empty.chosen': 'No saved charts yet. Create a new one from {name}.',
     'viz.gallery.columns': 'Columns',
     'viz.gallery.live': 'Render all (panel)',
     'viz.gallery.open': 'Open',

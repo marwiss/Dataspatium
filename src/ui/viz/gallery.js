@@ -11,7 +11,7 @@
     const { h, t, i18n, replace } = base;
 
     /**
-     * @param {{charts: any[], onOpen: Function, onExport: Function, onDelete: Function, first?: () => any, action?: () => any}} options first the button of an empty gallery, action the head's
+     * @param {{charts: any[], onOpen: Function, onExport: Function, onDelete: Function, first?: () => any, action?: () => any, chosen?: () => any}} options first the button of an empty gallery, action the head's, chosen the dataset that is chosen
      */
     function create(options) {
       let columns = 2; let live = false;
@@ -59,13 +59,17 @@
       }
 
       function render_() {
-        destroy();
+        destroy(); saying = '';
         badge.textContent = String(options.charts.length); act();
         liveBtn.setAttribute('pressed', String(live));
-        replace(body, options.charts.length ? h('div', { class: 'dm-gallery', style: { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } }, options.charts.map(card)) : h('dm-empty-state', { icon: 'chart-column', heading: t('viz.gallery'), text: t('viz.gallery.empty') }, options.first ? options.first() : null));
+        if (options.charts.length) replace(body, h('div', { class: 'dm-gallery', style: { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } }, options.charts.map(card))); else empty();
       }
-      /** The head's one main action, that of the chosen dataset (`options.action`), or none. */
-      function act() { replace(actions, options.action ? options.action() : null); }
+      /** An empty gallery asks for a dataset only when none is chosen (P-3152). */
+      const emptyText = () => { const ds = options.chosen ? options.chosen() : null; return ds ? t('viz.gallery.empty.chosen', { name: ds.name }) : t('viz.gallery.empty'); };
+      let saying = '';
+      function empty() { saying = emptyText(); replace(body, h('dm-empty-state', { icon: 'chart-column', heading: t('viz.gallery'), text: saying }, options.first ? options.first() : null)); }
+      /** What follows the chosen dataset: the head's one main action (`options.action`), or none, and the words of an empty gallery. */
+      function act() { replace(actions, options.action ? options.action() : null); if (saying && !options.charts.length && emptyText() !== saying) empty(); }
       /** The inspector's one part: how many cards stand beside each other. @returns {Array<{id: string, content: any}>} */
       function inspector() {
         const cols = /** @type {any} */ (h('dm-select', { label: t('viz.gallery.columns'), 'data-gallery-columns': '' }));

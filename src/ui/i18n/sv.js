@@ -2617,6 +2617,7 @@
     'viz.count': '{n} diagram',
     'viz.gallery': 'Galleri',
     'viz.gallery.empty': 'Inga sparade diagram ännu. Välj en datamängd och skapa ett nytt diagram.',
+    'viz.gallery.empty.chosen': 'Inga sparade diagram ännu. Skapa ett nytt av {name}.',
     'viz.gallery.columns': 'Kolumner',
     'viz.gallery.live': 'Rendera alla (panel)',
     'viz.gallery.open': 'Öppna',
