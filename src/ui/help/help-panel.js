@@ -282,7 +282,7 @@
         if (el.isConnected && state.query) drawActions();
       };
       searchInput.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => runSearch(searchInput.value), 150); });
-      // The update check is the only network call the app makes on its own, and only on this click.
+      // The update check: only on this click, and with the consent for GitHub (platform/updates).
       const result = h('span', { class: 'dm-help dm-small' });
       const checkBtn = basic.button({ title: t('tip.update.check'), label: t('update.check'), icon: 'refresh-cw', size: 'sm', onClick: async () => {
         checkBtn.loading = true; result.textContent = t('update.checking');
